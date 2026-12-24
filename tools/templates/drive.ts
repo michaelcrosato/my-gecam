@@ -15,11 +15,17 @@ export default game({
     g.cam.mount(car, 'driver'); g.cam.stamp('camcorder');
     g.sound.ambience('highway', { gain: 0.3 });
 
-    const s = { car, road, rivals: ['gt_jp', 'fastback_jp', 'sedan_eu'].map((id, i) => { const at = road.route.at(500 + i * 2600, 1), rival = g.vehicles.add(id, { at: at.point, facing: at.heading, tune: { power: 1.3 + i * 0.2 } }); rival.driver = g.vehicles.follow(road.route, { kmh: 120, overtake: true, skill: 0.7 + i * 0.1 }); return rival; }), now: 0, duel: false };
-    const gap = () => { const a = road.route.nearest(car.position).distance, b = road.route.nearest(s.rivals[s.now]?.position ?? car.position).distance, L = road.route.length; return ((a - b + L * 1.5) % L) - L / 2; };
-    g.ui.gauge('gap', () => (s.duel ? `${Math.round(gap())} m` : ''), {});
+    const s = { car, road, now: 0, duel: false, gap: () => 0, rivals: ['gt_jp', 'fastback_jp', 'sedan_eu'].map((id, i) => {
+      const at = road.route.at(400 + i * 1700, 1), rival = g.vehicles.add(id, { at: at.point, facing: at.heading, tune: { power: 1.3 + i * 0.2 } });
+      rival.driver = g.vehicles.follow(road.route, { kmh: 95, overtake: true, skill: 0.7 + i * 0.1 }); return rival;
+    }) };
+    s.gap = () => {                                        // metres to the rival of the moment, above 0 when he is behind
+      const a = road.route.nearest(car.position).distance, b = road.route.nearest(s.rivals[Math.min(s.now, 2)].position).distance, L = road.route.length;
+      return ((a - b + L * 1.5) % L) - L / 2;
+    };
+    g.ui.gauge('gap', () => (s.duel ? `${Math.round(s.gap())} m` : ''), {});
     g.ui.goal('Find the first rival');
-    return { ...s, gap };
+    return s;
   },
 
   update(g, s) {
