@@ -43,7 +43,7 @@ export class View {
     this.lighting = new Lighting(gpu, width, height, quality);
     this.recorder = new Recorder(gpu, model, width, height, format);
     this.electronics = new Electronics(model);
-    this.air = new AirVolume(gpu, [Math.round(width / 8), Math.round(height / 8), 48], (src) => this.lighting.build(src));
+    this.air = new AirVolume(gpu, [Math.round(width / 16) * 2, Math.round(height / 8), 48], (src) => this.lighting.build(src));
     this.layer = new SeeThrough(renderer, width, height, this.lighting.motion, this.air.texture);
     this.glassPass = gpu.pass('glass', this.lighting.build(GLASS));
     this.behind = [0, 1].map((i) => gpu.texture('through ' + i, width, height, 'rgba16float'));

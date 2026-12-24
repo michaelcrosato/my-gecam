@@ -36,8 +36,15 @@ ${HEAD(nx, ny, nz)}
 @group(2) @binding(4) var airSamp: sampler;
 @group(2) @binding(5) var airOut: texture_storage_3d<rgba16float, write>;
 fn phase(c: f32) -> f32 { let g = air.forward; return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5); }
-@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(vec3f(id) >= N)) { return; }
+fn before(id: vec3u) -> vec4f {
+  let c = rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)); let pp = prevPixel(frame.pos.xyz + c * (sliceZ(f32(id.z) + 0.5) / -dot(c, frame.z.xyz))); let uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
+  if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { return textureSampleLevel(airOld, airSamp, uvw, 0.0); } return vec4f(0.0);
+}
+/// One invocation looks after two neighbours: one gets new light, the other only moves its old light along. They take turns.
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) gid: vec3u) {
+  let turn = (gid.y + gid.z + frame.frame) & 1u; let id = vec3u(gid.x * 2u + turn, gid.yz); let rest = vec3u(gid.x * 2u + 1u - turn, gid.yz);
+  if (any(vec3f(gid) >= vec3f(N.x * 0.5, N.yz))) { return; }
+  let o = before(id); let keep = before(rest);
   var s = pcg3(vec3u(id.xy, id.z * 4096u + frame.frame)).x; let j = vec3f(rnd(&s), rnd(&s), rnd(&s));
   let d = rayDir((vec2f(id.xy) + j.xy) / N.xy * vec2f(frame.size)); let ca = -dot(d, frame.z.xyz); let p = frame.pos.xyz + d * (sliceZ(f32(id.z) + j.z) / ca);
   var L = vec3f(0.0);
@@ -50,9 +57,9 @@ fn phase(c: f32) -> f32 { let g = air.forward; return 0.0795775 * (1.0 - g * g) 
   let z = 1.0 - 2.0 * rnd(&s); let a = 6.2831853 * rnd(&s); let r = sqrt(max(0.0, 1.0 - z * z)); let w = vec3f(r * cos(a), z, r * sin(a)); let h = traceClosest(p, w, 0.0, 400.0, s);
   if (h.tri == NO_HIT) { if (!throughWindow(p, w)) { L += sky(w); } } else { let q = surfaceAt(h, p, w); let c = cacheLookup(q.pos, q.n); L += bounceEmission(q) * frame.white + q.albedo * (c.direct + c.indirect) * frame.white; }
   L = min(L / frame.white, vec3f(200.0));
-  let c = frame.pos.xyz + rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)) * (sliceZ(f32(id.z) + 0.5) / ca); let pp = prevPixel(c); let uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
-  if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { let o = textureSampleLevel(airOld, airSamp, uvw, 0.0); if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, air.tint.w); } }
+  if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, air.tint.w); }
   textureStore(airOut, id, vec4f(L, 1.0));
+  textureStore(airOut, rest, vec4f(select(L, keep.rgb * frame.rescale, keep.w > 0.5 && air.tint.w < 0.2), 1.0));
 }`;
 
 /** Walks from the lens to the surface, losing light and gaining what the air scatters. Then the see-through layer goes on top. */
@@ -143,11 +150,11 @@ export class AirVolume {
   restart(): void { this.fresh = 0; }
   /** Lights the air. Skipped in clear air with nothing floating in it. */
   shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean): void {
-    this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, Math.max(0.08, 1 / ++this.fresh), air.density, air.height, air.base, air.forward]));
+    this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, Math.max(0.12, 1 / ++this.fresh), air.density, air.height, air.base, air.forward]));
     if (!needed && air.density <= 0) return;
     const old = this.vol[this.flip];
     this.flip ^= 1;
-    this.light.run(enc, { ...shared, air: this.u, airOld: old, airSamp: this.samp, airOut: this.vol[this.flip] }, this.size, [4, 4, 4]);
+    this.light.run(enc, { ...shared, air: this.u, airOld: old, airSamp: this.samp, airOut: this.vol[this.flip] }, [this.size[0] / 2, this.size[1], this.size[2]], [4, 4, 4]);
   }
   /** Puts air and the see-through layer between the lens and the world. `lit` is only read; the result goes to `out`. */
   apply(enc: GPUCommandEncoder, shared: Record<string, Bindable>, lit: GPUTexture, dist: GPUTexture, layer: GPUTexture, out: GPUTexture): void {

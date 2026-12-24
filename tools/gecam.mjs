@@ -100,7 +100,7 @@ Start with GUIDE.md.`);
     try {
       await s.call('begin', true, flags.seed ? num('seed') : undefined);
       const list = []; let st = await s.call('status'), at = 0; const step = Math.max(2, max / 60);
-      while (at < max && !st.over) { st = await s.call('advance', step, 0.7); at += step; list.push({ png: await s.photo(640, 480), label: `${Math.round(st.time)}s` }); }
+      while (at < max && !st.over) { st = await s.call('advance', step, 0.7); at += step; list.push({ png: await s.photo(undefined, 640, 480), label: `${Math.round(st.time)}s` }); }
       while (list.length > n) { const keep = [...Array(n)].map((_, i) => Math.round((i * (list.length - 1)) / (n - 1))); list.splice(0, list.length, ...keep.map((k) => list[k])); }
       const { sheet } = await import('./lib/sheet.mjs'), f = path.join(outDir(dir), 'play.png'); fs.writeFileSync(f, sheet(list, 3, 480));
       const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0);
