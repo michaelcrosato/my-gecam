@@ -200,7 +200,7 @@ export const MODELS = {
     id: 'film16color', about: 'Documentary 16 mm colour negative, transferred for television', rate: 24,
     lens: { fov: 46, zoom: 10, f: 2.2, fMin: 22, sensor: 10.26, barrel: 0.03, fringe: 0.001, vignette: 0.2, scatter: 0.045, ghost: 0.0003 },
     sensor: { chips: 3, lux: 170, gain: 10, electrons: 1e6, read: 0, well: 14, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
-    electronics: { aeTarget: 0.44, aeSeconds: 2.5, aePeak: 0.05, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5400, knee: 1, kneeSlope: 1, whiteClip: 1, pedestal: 0, gamma: 0.45, saturation: 1.2, detail: [0, 0], detailWidth: 2 },
+    electronics: { aeTarget: 0.44, aeSeconds: 2.5, aePeak: 0.05, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 6200, knee: 1, kneeSlope: 1, whiteClip: 1, pedestal: 0, gamma: 0.45, saturation: 1.2, detail: [0, 0], detailWidth: 2 },
     film: { mono: false, contrast: 1.0, grain: 0.022, grainSize: 1.9, halation: 0.032, weave: 0.6, flicker: 0.015, dust: 0.06, scratch: 0.03, base: 0.008, white: 0.96 },
     copy: { quant: 0.032, slope: 0.16, keep: 0.8 },
   },

@@ -148,6 +148,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 
 - Say the goal in the first ten seconds, in a few words: `g.ui.goal('...')`. Always a way to win **and** a way to lose.
 - Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise, then let go, then more.
+- The title screen steps aside and shows your autopilot playing: its first half minute is the trailer. Start with a picture worth seeing.
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.

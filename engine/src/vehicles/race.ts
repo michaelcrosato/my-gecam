@@ -85,10 +85,11 @@ export class Race implements Done {
   /** Tells a driver to come in at the end of this lap. */
   call(car: Vehicle): void { const s = this.entry(car, 'race.call'); if (!this.lane) fail('race.call', 'there is no pit road', "pass the whole track, not its route, and tyres: true or fuel: true: g.vehicles.race(track, { cars, laps: 30, tyres: true })."); s.call = true; }
   /** Ready for television: g.ui.race(() => race.board(mine)). */
-  board(car?: Vehicle): { lap?: [number, number]; position?: [number, number]; time: string; speed?: number; rows: { place: number; name: string; gap: string; you: boolean }[] } {
+  board(car?: Vehicle): { lap?: [number, number]; position?: [number, number]; time: string; speed?: number; flag?: 'green' | 'yellow' | 'white' | 'red' | 'checkered'; rows: { place: number; name: string; number?: number; gap: string; you: boolean }[] } {
     const me = car ? this.entry(car, 'race.board') : null, lead = this.list[0];
     return { ...(this.laps ? { lap: [Math.min(this.laps, (me ?? lead).lap + 1), this.laps] as [number, number] } : {}), ...(me ? { position: [me.place, this.list.length] as [number, number], speed: me.car.kmh } : {}), time: clock(me ? (me.finished ?? this.time) - (me.finished !== null ? 0 : me.lapAt) : this.time),
-      rows: this.list.map((s, i) => ({ place: s.place, name: s.name.toUpperCase(), gap: s.out ? 'OUT' : s.pit === 'lane' || s.pit === 'served' ? 'PIT' : i === 0 ? (this.laps ? `LAP ${Math.min(this.laps, s.lap + 1)}` : '') : s.down > 0 ? `+${s.down} LAP${s.down > 1 ? 'S' : ''}` : `+${s.gap.toFixed(1)}`, you: s === me })) };
+      ...(this.state !== 'grid' ? { flag: this.flag as 'green' } : {}),
+      rows: this.list.map((s, i) => ({ place: s.place, name: s.name.toUpperCase(), ...(typeof (s.car as any).number === 'number' ? { number: (s.car as any).number } : {}), gap: s.out ? 'OUT' : s.pit === 'lane' || s.pit === 'served' ? 'PIT' : i === 0 ? (this.laps ? `LAP ${Math.min(this.laps, s.lap + 1)}` : '') : s.down > 0 ? `+${s.down} LAP${s.down > 1 ? 'S' : ''}` : `+${s.gap.toFixed(1)}`, you: s === me })) };
   }
 
   private lamp(c: 'off' | 'red' | 'yellow' | 'green'): void { if ('lights' in this.track) this.track.lights = c; }
