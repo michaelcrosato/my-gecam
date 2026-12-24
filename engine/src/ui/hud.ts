@@ -22,6 +22,13 @@ function hug(box: HTMLElement, text: HTMLElement): void {
   let left = Infinity, right = -Infinity; for (const q of r.getClientRects()) { left = Math.min(left, q.left); right = Math.max(right, q.right); }
   if (right > left) box.style.width = `${Math.ceil(box.offsetWidth - text.clientWidth + right - left) + 2}px`;
 }
+/** The finger or mouse button that opened a menu is still down; letting it go must not choose whatever came up under it. */
+export function ownPress(m: Menu): Menu {
+  let ours = false;
+  m.el.addEventListener('pointerdown', () => { ours = true; }, true);
+  m.el.addEventListener('click', (e) => { if (!ours) { e.stopPropagation(); e.preventDefault(); } }, true);
+  return m;
+}
 /** Finds {names} that are no actions before anybody sees them. */
 export function checkActions(input: Input<any>, text: string, where: string): void { for (const m of text.matchAll(/\{(\w+)\}/g)) input.need(m[1], null, where); }
 
@@ -78,7 +85,7 @@ export class Hud {
     this.box = b; this.shape = shape;
     const s = this.stage.style, set = (k: string, v: number): void => s.setProperty(k, `${v}px`);
     set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
-    this.stage.dataset['shape'] = shape;
+    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x >= 130 ? 'wide' : 'narrow';
   }
   /** Messages go to the side where the picture has nothing written. */
   side(right: boolean): void { this.stage.dataset['side'] = right ? 'right' : 'left'; }
@@ -108,7 +115,7 @@ export class Hud {
       get done() { return state.done; }, get value() { return state.value; }, left: seconds ?? Infinity, seconds: seconds ?? 0, menu: null,
       settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; if (this.menu?.isOpen) this.menu.close(); },
     };
-    const menu = createMenu(this.input, { title: question, className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) });
+    const menu = ownPress(createMenu(this.input, { title: question, className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) }));
     const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
     asked.menu = menu; this.open = asked; menu.open();
     return asked;

@@ -11,8 +11,8 @@ const FEATURES = ['core-features-and-limits', 'timestamp-query', 'float32-filter
 /** Why a player cannot play here, in words for the player. */
 export class NoWebGpu extends Error {}
 
-/** Asks patiently: right after Chrome starts, the first request can come back empty although the card is fine. */
-export async function openDevice(patienceMs = 6000): Promise<GPUDevice> {
+/** Asks patiently: right after Chrome starts, the first request can come back empty although the card is fine. `modest` uses only what every WebGPU device has: the test that phones will do. */
+export async function openDevice(patienceMs = 6000, modest = !!(globalThis as any).__gecamTools?.modest): Promise<GPUDevice> {
   if (!navigator.gpu) throw new NoWebGpu(isSecureContext ? 'This browser has no WebGPU.' : 'WebGPU needs a secure page: open this file directly or over https.');
   const t0 = performance.now();
   let adapter: GPUAdapter | null = null;
@@ -21,6 +21,7 @@ export async function openDevice(patienceMs = 6000): Promise<GPUDevice> {
     if (!adapter) await new Promise((r) => setTimeout(r, 150));
   }
   if (!adapter) throw new NoWebGpu('WebGPU found no graphics card it can use.');
+  if (modest) return adapter.requestDevice({ requiredFeatures: ['core-features-and-limits' as GPUFeatureName].filter((f) => adapter.features.has(f)) });
   const requiredLimits: Record<string, number> = {};
   for (const k in LIMITS) {
     const have = (adapter.limits as unknown as Record<string, number>)[k];

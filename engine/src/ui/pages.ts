@@ -1,11 +1,11 @@
-import type { Genre } from '../contract.ts';
 import type { Session } from '../core/session.ts';
 import { type Input, inputSettings, type MenuItem } from '../input/index.ts';
+import type { Assist } from '../input/menu.ts';
 import { mic } from './extras.ts';
 
 export interface Page { id: string; name: string; items: MenuItem[] }
 /** What the pages may do to the running game. */
-export interface Reach { session: Session; input: Input<any>; genre: Genre; /** The game named enemies, so auto-fire has a meaning. */ autoFire: boolean; changeButtons(): void; /** Something changed by itself: draw the page again. */ repaint(): void }
+export interface Reach { session: Session; input: Input<any>; /** Help for thumbs that means something in this game. */ assists: readonly Assist[]; changeButtons(): void; /** Something changed by itself: draw the page again. */ repaint(): void }
 
 const share = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -19,19 +19,8 @@ export function pagesOf(r: Reach): Page[] {
   ];
   if (!touch && document.fullscreenEnabled) picture.push({ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: (v) => void (v ? input.fullscreen() : document.exitFullscreen().catch(() => undefined)) });
   const sound: MenuItem[] = [{ kind: 'slider', id: 'volume', label: 'Volume', value: p.volume, min: 0, max: 1, step: 0.1, format: share, onChange: (v) => s.settings.set('volume', v) }];
-  const all = inputSettings(input), extras: MenuItem[] = all.filter((i) => i.id === 'dualsense');
-  let controls: MenuItem[];
-  if (touch) {
-    const t = input.settings, set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
-    controls = [
-      { kind: 'slider', id: 'touchSensitivity', label: 'Look speed', value: t.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: share, onChange: set('touchSensitivity') },
-      ...(r.genre === 'shooter' ? [{ kind: 'slider', id: 'touchAim', label: 'Aim help', value: t.touchAim, min: 0, max: 1, step: 0.1, format: share, onChange: set('touchAim') } as MenuItem] : []),
-      ...(r.genre === 'shooter' && r.autoFire ? [{ kind: 'toggle', id: 'touchAutoFire', label: 'Fire by itself', value: t.touchAutoFire, hint: 'Shoots while an enemy is in the sights.', onChange: set('touchAutoFire') } as MenuItem] : []),
-      ...(r.genre === 'drive' ? [{ kind: 'toggle', id: 'touchAutoThrottle', label: 'Accelerate by itself', value: t.touchAutoThrottle, onChange: set('touchAutoThrottle') } as MenuItem] : []),
-      ...all.filter((i) => i.id === 'invertY' || i.id === 'rumble'),
-    ];
-    if (!input.actionNames().some((n) => input.need(n, null, 'settings').type === 'look')) controls.shift();
-  } else controls = [...all.filter((i) => i.id !== 'dualsense'), { id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons }];
+  const all = inputSettings(input, touch ? { assists: r.assists } : {}), extras: MenuItem[] = all.filter((i) => i.id === 'dualsense'), controls = all.filter((i) => i.id !== 'dualsense');
+  if (!touch) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
   if (extras.length) input.dualsense.onChange = r.repaint;
   if (mic.wanted && mic.supported) {
     const item: MenuItem = { kind: 'toggle', id: 'microphone', label: 'Microphone', value: mic.on, hint: 'The game hears how loud you are. Nothing is recorded or sent.', onChange: (v) => { if (!v) { mic.disable(); return; } void mic.enable().then((ok) => { if (!ok) { (item as any).value = false; item.hint = mic.problem; } r.repaint(); }); } };

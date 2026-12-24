@@ -39,3 +39,8 @@ test('a mistake names itself, the fix and the line', { timeout: 600000 }, async 
   const s = await Stage.open(dir('mistake'), { gpu, width: 320, height: 240 });
   try { await assert.rejects(() => s.call('begin', true), (e: Error) => /facade_tokio_shops/.test(e.message) && /facade_tokyo_shops|gecam find/.test(e.message) && /game\.ts/.test(e.message) ? true : assert.fail(e.message)); } finally { await s.close(); }
 });
+
+test('runs on what every WebGPU device guarantees, as phones do', { timeout: 600000 }, async () => {
+  const s = await Stage.open(dir('smoke'), { gpu, width: 640, height: 480, quality: 'low', modest: true });
+  try { await s.call('begin', true); await s.call('advance', 2, soft ? 0.25 : 1.2); const p = look(await s.photo(undefined, 640, 480)); assert.ok(p.mean > 20 && p.spread > 12, `brightness ${p.mean.toFixed(1)}, contrast ${p.spread.toFixed(1)}`); } finally { await s.close(); }
+});

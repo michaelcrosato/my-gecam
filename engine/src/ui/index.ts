@@ -41,6 +41,7 @@ export class Ui implements UiPart {
   private dark = false;
   private sign: string | null = null;
   private spoken = true;
+  private asking = false;
   private stale = true;
   private poll = 0;
   private t = 0;
@@ -153,7 +154,7 @@ export class Ui implements UiPart {
     if (dark !== this.dark) { this.dark = dark; this.stale = true; }
     if (this.title) { const p = captionPhase(this.title.style, this.title.t, this.title.length); if (p !== this.title.phase) { this.title.phase = p; this.stale = true; } }
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
-    if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.stale = true; }
+    if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.asking !== this.asking) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.asking = this.hud.asking; this.stale = true; }
     if (this.stale) { this.sheet.draw((c) => this.paint(c, spec)); }
     if (this.stale || this.own) this.sheet.send(this.own, g.time);
     this.stale = false;
@@ -180,8 +181,8 @@ export class Ui implements UiPart {
     const right = corner === 'tl' || !!this.boardNow?.rows?.length || this.boardNow?.lap !== undefined;
     this.gauges.forEach((x, i) => { if (!(x.hot && this.dark)) paintGauge(c, x, x, right ? W - EDGE.x : EDGE.x, (right && corner === 'tr' ? high : EDGE.top) + i * GAUGE_PITCH, right, fill); });
     if (this.title) paintCaption(c, this.title.style, { title: this.title.title, sub: this.title.sub, station: lookOf(this.g).station }, this.title.phase, low);
-    // Captioners moved speech to the top while a name stood at the bottom.
-    if (this.cues.rows.length && this.hud.captions) paintCues(c, this.cues.rows, this.title ? 112 + cueHeight(this.cues.rows.length) : low);
+    // Captioners moved speech to the top while a name stood at the bottom; a question at the bottom counts too.
+    if (this.cues.rows.length && this.hud.captions) paintCues(c, this.cues.rows, this.title || this.asking ? 112 + cueHeight(this.cues.rows.length) : low);
   }
   /** Blue lights on the player's car, for the police recorder's L. */
   private get siren(): boolean | undefined { return this.peek('player')?.vehicle?.siren; }

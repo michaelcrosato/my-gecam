@@ -3,10 +3,11 @@ import { actionsOf } from '../core/game.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
 import { actionGlyphs, controlsMenu, createMenu, fitPicture, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, promptHTML } from '../input/index.ts';
 import { art, type Card, ENDING, escape } from './art.ts';
+import type { Assist } from '../input/menu.ts';
 import { badge } from './captions.ts';
 import { mic } from './extras.ts';
 import { separateHands } from './hands.ts';
-import { Hud, spoken } from './hud.ts';
+import { Hud, ownPress, spoken } from './hud.ts';
 import { pagesOf } from './pages.ts';
 import { romSVG } from './rom.ts';
 import { Still } from './still.ts';
@@ -60,8 +61,11 @@ export class GameScreens implements Screens {
     s.settings.watch((p) => { this.hud.captions = p.subtitles; this.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
     addEventListener('resize', () => this.fit()); this.fit();
     addEventListener('keydown', (e) => { if (!e.repeat && !QUIET.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) this.any(); });
-    stage.addEventListener('click', (e) => { if (!(e.target as Element).closest('.menu-item, button, a')) this.any(); });
-    this.input.on('device', () => { if (this.phase === 'title') this.dressTitle(); });
+    // A press that began on another screen does not start the game either.
+    let pressed: HTMLElement | null = null;
+    stage.addEventListener('pointerdown', () => { pressed = this.screen; }, true);
+    stage.addEventListener('click', (e) => { if (pressed === this.screen && !(e.target as Element).closest('.menu-item, button, a')) this.any(); });
+    this.input.on('device', (d) => { if (this.phase === 'title') this.dressTitle(); if (d === 'touch' && document.pointerLockElement) document.exitPointerLock(); });
     this.input.on('settings', (c) => { if ('touchAutoThrottle' in c && this.phase !== 'loading') this.controls(this.hands.robot.asked); });
   }
 
@@ -152,7 +156,7 @@ export class GameScreens implements Screens {
 
   private settings(at = 'picture'): void {
     let menu: Menu;
-    const pages = pagesOf({ session: this.s, input: this.input, genre: this.s.spec.controls, autoFire: !!(this.s.run as any)?.made?.get?.('ui')?.foes, repaint: () => { if (menu.isOpen) menu.paint(); }, changeButtons: () => { const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w) }); this.keep(m); m.open(); } });
+    const pages = pagesOf({ session: this.s, input: this.input, assists: this.assists(), repaint: () => { if (menu.isOpen) menu.paint(); }, changeButtons: () => { const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w) }); this.keep(m); m.open(); } });
     const n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { menu.close(); this.sound('move'); this.settings(pages[(n + by + pages.length) % pages.length].id); };
     menu = this.open({ title: 'Settings', className: `page p-${page.id}`, items: page.items });
     const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
@@ -208,7 +212,7 @@ export class GameScreens implements Screens {
     const item: MenuItem = { id, label, onSelect: () => { if (armed) { then(); return; } armed = true; item.label = `${label}? Press again`; const m = this.stack.at(-1); m?.paint(); const off = this.input.addUi(() => { if (m?.isOpen && m.model.current === item) return; off(); armed = false; item.label = label; if (m?.isOpen) m.paint(); }); } };
     return item;
   }
-  private open(o: MenuOptions): Menu { const m = createMenu(this.input, { root: this.layer, onSound: (w) => this.sound(w), ...o }); this.keep(m); m.open(); return m; }
+  private open(o: MenuOptions): Menu { const m = ownPress(createMenu(this.input, { root: this.layer, onSound: (w) => this.sound(w), ...o })); this.keep(m); m.open(); return m; }
   private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); this.cover(); }; this.stack.push(m); this.cover(); }
   /** The title steps back while a page lies on it. */
   private cover(): void { this.screen?.classList.toggle('covered', this.stack.length > 1); }
@@ -238,7 +242,16 @@ export class GameScreens implements Screens {
   private rest(on: boolean): void { if (on === this.resting) return; this.resting = on; if (on) this.input.pushUi(); else this.input.popUi(); }
   private mouse(): void {
     if (this.mouseReady || typeof this.stage.requestPointerLock !== 'function' || !Object.values(actionsOf(this.s.spec)).some((a) => a?.mouse)) return;
+    // Laptops have both: while the mouse is captured every touch arrives at 0, 0. So the stage does not give itself away to a finger.
+    const lock = this.stage.requestPointerLock.bind(this.stage);
+    this.stage.requestPointerLock = (o) => (this.input.device === 'touch' ? Promise.reject(new DOMException('played by touch', 'NotAllowedError')) : lock(o));
     this.mouseReady = true; this.input.captureMouse(this.stage);
+  }
+  /** The touch helpers that mean something in this game: a choice without any effect would only be in the way. */
+  private assists(): Assist[] {
+    const made = (this.s.run as any)?.made, genre = this.s.spec.controls;
+    if (genre === 'shooter') return made?.get('ui')?.foes ? ['aim', 'fire'] : ['aim'];
+    return genre === 'drive' ? ['throttle', ...(made?.get('player')?.manual ? ['gears' as const] : [])] : [];
   }
   /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
   private controls(asked: ReadonlySet<string> | null): void {

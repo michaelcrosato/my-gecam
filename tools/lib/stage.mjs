@@ -17,22 +17,22 @@ function explain(e, dir, where) {
   return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 4)].join('\n');
 }
 export class Stage {
-  static async open(dir, { gpu, width = 960, height = 720, quality, seed = null } = {}) {
+  static async open(dir, { gpu, width = 960, height = 720, quality, seed = null, modest = false } = {}) {
     const s = new Stage(); s.dir = path.resolve(dir); s.free = await takeSlot();
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
-      try { return await s.#open({ gpu, width, height, quality, seed }); } catch (e) {
+      try { return await s.#open({ gpu, width, height, quality, seed, modest }); } catch (e) {
         if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
       }
     }
   }
-  async #open({ gpu, width, height, quality, seed }) {
+  async #open({ gpu, width, height, quality, seed, modest }) {
     const s = this;
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality })}</script><script type="module" src="/game.js"></script>`;
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest })}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
       if (p === '/') return send('text/html; charset=utf-8', html);
