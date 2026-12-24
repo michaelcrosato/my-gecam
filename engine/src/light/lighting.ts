@@ -1,0 +1,243 @@
+import type { PerspectiveCamera } from 'three/webgpu';
+import type { Bindable, ComputePass, Gpu } from '../gpu/gpu.ts';
+import type { GBuffer } from '../render/gbuffer.ts';
+import { MATERIAL_WGSL, type MaterialTable } from '../render/materials.ts';
+import { compose, type Defs } from './compose.ts';
+import { type LampList, MAX_LAMPS } from './lamps.ts';
+import type { RayWorld } from './rays.ts';
+import { LIGHT_SHADERS } from './shaders.ts';
+import { type Sky, SKY_MAP } from './sky.ts';
+import { SURFACE_WGSL, TRACE_WGSL } from './trace.ts';
+
+/** How much work the light may cost. Everything scales; nothing switches to a different look. */
+export interface LightQuality {
+  /** Lamp candidates per pixel, and a second shadow ray for the fresh one. */
+  candidates: number;
+  visInitial: boolean;
+  neighbours: number;
+  radius: number;
+  mcap: number;
+  /** Bounced light at 1/giDiv resolution with giSpp paths each. */
+  giDiv: 1 | 2;
+  giSpp: number;
+  cacheCells: number;
+  cacheKeep: number;
+  cacheAlpha: number;
+  reflections: boolean;
+  directFrames: number;
+  giFrames: number;
+  reflFrames: number;
+  directPasses: number;
+  giPasses: number;
+  reflPasses: number;
+  taaAlpha: number;
+}
+export const LIGHT_QUALITY = {
+  high: { candidates: 8, visInitial: true, neighbours: 4, radius: 18, mcap: 16, giDiv: 2, giSpp: 1, cacheCells: 1 << 17, cacheKeep: 512, cacheAlpha: 0.06, reflections: true, directFrames: 6, giFrames: 24, reflFrames: 12, directPasses: 3, giPasses: 4, reflPasses: 3, taaAlpha: 0.12 },
+  low: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 2, giSpp: 1, cacheCells: 1 << 16, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, directFrames: 8, giFrames: 24, reflFrames: 12, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14 },
+} satisfies Record<string, LightQuality>;
+
+/** Turns three's G-buffer into the compact surface the light passes read, and hands distance and motion to the camera. */
+const PREPARE = /* wgsl */ `
+#include "common"
+#include "frame"
+#include "gsurf"
+@group(2) @binding(0) var nAlbedo: texture_2d<f32>;
+@group(2) @binding(1) var nNormal: texture_2d<f32>;
+@group(2) @binding(2) var nGlow: texture_2d<f32>;
+@group(2) @binding(3) var nVel: texture_2d<f32>;
+@group(2) @binding(4) var nId: texture_2d<u32>;
+@group(2) @binding(5) var nDepth: texture_depth_2d;
+@group(2) @binding(6) var oSurf: texture_storage_2d<rgba32uint, write>;
+@group(2) @binding(7) var oAlbedo: texture_storage_2d<rgba8unorm, write>;
+@group(2) @binding(8) var oMotion: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(9) var oEmit: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(10) var oDepth: texture_storage_2d<r32float, write>;
+@group(2) @binding(11) var oVel: texture_storage_2d<rg32float, write>;
+fn along(p: vec2i) -> f32 { let d = textureLoad(nDepth, clamp(p, vec2i(0), vec2i(frame.size) - 1), 0); let k = bitcast<vec4f>(frame.opt); return select(k.x / (k.y + d * k.z), 1e9, d <= 0.0); }
+fn at(p: vec2i) -> vec3f { let r = pixelRay(p); return r * (along(p) / -dot(r, frame.z.xyz)); }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= frame.size)) { return; }
+  let px = vec2i(id.xy); let size = vec2f(frame.size); let d = pixelRay(px); let here = vec2f(px) + 0.5;
+  let z = along(px); let m = textureLoad(nId, px, 0).x;
+  if (m == 0u || z > 1e8) {
+    let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; var L = sky(d);
+    let c = dot(d, frame.sunDir.xyz); let k = 1.0 / sqrt(1.0 + frame.sunDir.w * frame.sunDir.w); if (frame.sunE.w > 0.0 && c > k) { L += frame.sunE.xyz / (PI * frame.sunDir.w * frame.sunDir.w); }
+    textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 0.0)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0));
+    textureStore(oDepth, px, vec4f(6000.0, 0.0, 0.0, 0.0)); textureStore(oVel, px, vec4f(-mv, 0.0, 0.0)); return;
+  }
+  let g = textureLoad(nNormal, px, 0); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let t = max(-n.z, 0.0); n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0); n = normalize(n);
+  // Flat normal from the depth of whichever neighbours lie on the same surface.
+  let P = at(px); let l = at(px - vec2i(1, 0)); let r = at(px + vec2i(1, 0)); let u = at(px - vec2i(0, 1)); let b = at(px + vec2i(0, 1));
+  let dx = select(r - P, P - l, abs(along(px - vec2i(1, 0)) - z) < abs(along(px + vec2i(1, 0)) - z)); let dy = select(b - P, P - u, abs(along(px - vec2i(0, 1)) - z) < abs(along(px + vec2i(0, 1)) - z));
+  var ng = normalize(cross(dy, dx)); if (dot(ng, d) > 0.0) { ng = -ng; }
+  if (dot(n, ng) < -0.2) { n = -n; } if (dot(ng, n) < 0.1) { ng = n; if (dot(ng, d) > 0.0) { ng = -d; } }
+  let k = dot(n, -d); if (k < 0.02) { n = normalize(n - d * (0.02 - k)); }
+  var s: Surface; let a = textureLoad(nAlbedo, px, 0); s.pos = frame.pos.xyz + P; s.dist = length(P); s.n = n; s.ng = ng; s.rough = a.a; s.metal = g.z; s.mat = m >> 20u;
+  let v = textureLoad(nVel, px, 0).xy * vec2f(0.5, -0.5) * size; // motion in pixels, sub-pixel shift not included
+  let q = prevPixel(s.pos); let ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
+  textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(a.rgb), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, 0.0));
+  textureStore(oEmit, px, vec4f(min(textureLoad(nGlow, px, 0).rgb / frame.white, vec3f(6e4)), 0.0));
+  textureStore(oDepth, px, vec4f(z, 0.0, 0.0, 0.0)); textureStore(oVel, px, vec4f(v, 0.0, 0.0));
+}`;
+
+export interface LightFrame {
+  camera: PerspectiveCamera;
+  time: number;
+  /** Scene light to video level: the camera's exposure. */
+  exposure: number;
+}
+
+const halton = (i: number, b: number) => { let r = 0, k = 1; while (i > 0) { k /= b; r += k * (i % b); i = Math.floor(i / b); } return r; };
+
+/** Lights one view: lamps, sun, sky, bounces and reflections, all by rays, then filtered. */
+export class Lighting {
+  /** Lit picture, linear, multiplied by the exposure. */
+  color!: GPUTexture;
+  /** Metres along the view axis, and motion since the last picture in pixels: what the camera needs for focus and shutter. */
+  readonly depth: GPUTexture;
+  readonly velocity: GPUTexture;
+  /** Sub-pixel shift for this picture; the view applies it to the projection before drawing the G-buffer. */
+  jitter: [number, number] = [0, 0];
+  readonly width: number;
+  readonly height: number;
+  /** Smallest cell of the lamp grid and of the bounce cache, metres. Interiors like them small, cities larger. */
+  lampCell = 1.2;
+  cacheCell = 0.12;
+  private gpu: Gpu;
+  private q: LightQuality;
+  private t: Record<string, GPUTexture> = {};
+  private p: Record<string, ComputePass> = {};
+  private fb: GPUBuffer;
+  private fd = new Float32Array(84);
+  private fu = new Uint32Array(this.fd.buffer);
+  private grid: GPUBuffer;
+  private res: GPUBuffer[];
+  private acc: GPUBuffer;
+  private val: GPUBuffer;
+  private samp: GPUSampler;
+  private wrap: GPUSampler;
+  private frame = 0;
+  private cut = true;
+  private lastExposure = 0;
+
+  constructor(gpu: Gpu, width: number, height: number, quality: LightQuality = LIGHT_QUALITY.high) {
+    this.gpu = gpu; this.width = width; this.height = height; this.q = quality;
+    const q = quality, n = width * height, d = gpu.device;
+    this.fb = gpu.buffer('frame', 336, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    this.grid = gpu.buffer('light grid', 8192 * 32 * 8);
+    this.res = [0, 1, 2].map((i) => gpu.buffer('reservoirs ' + i, n * 16));
+    // One atomic buffer: the cache's sums, then what the lamp grid learned. Eight storage buffers is all a phone allows.
+    this.acc = gpu.buffer('light atomics', (q.cacheCells * 9 + 8192 * (MAX_LAMPS + 1)) * 4);
+    this.val = gpu.buffer('cache', q.cacheCells * 16);
+    this.samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    this.wrap = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat' });
+    const hw = Math.ceil(width / q.giDiv), hh = Math.ceil(height / q.giDiv), F: GPUTextureFormat = 'rgba16float';
+    const T = (name: string, f: GPUTextureFormat = F, w = width, h = height) => (this.t[name] = gpu.texture(name, w, h, f));
+    for (const i of [0, 1]) { T('surf' + i, 'rgba32uint'); T('out' + i); for (const s of ['dir', 'refl']) { T(s + 'H' + i); T(s + 'M' + i); } T('giH' + i, F, hw, hh); T('giM' + i, F, hw, hh); }
+    T('albedo', 'rgba8unorm');
+    for (const s of ['motion', 'emit', 'dir', 'dspec', 'refl', 'hdr', 'dirA', 'dirB', 'reflA', 'reflB']) T(s);
+    for (const s of ['gi', 'giA', 'giB']) T(s, F, hw, hh);
+    this.depth = T('distance', 'r32float');
+    this.velocity = T('motion px', 'rg32float');
+    this.compile();
+  }
+
+  private compile(): void {
+    const { q } = this, files: Record<string, string> = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE };
+    files.frame = SKY_MAP + files.frame;
+    files.head = files.slim = '#include "tracer"\n#include "frame"\n#include "gsurf"\n#include "surface"';
+    files.lite = '#include "common"\n#include "frame"\n#include "gsurf"';
+    const base: Defs = { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, DIV: 1, SPP: 1, BOUNCES: 7 };
+    const make = (key: string, file: string, defs: Defs = {}, constants?: Record<string, number>) => { this.p[key] = this.gpu.pass(key, compose(files, file, { ...base, ...defs }), 'main', constants); };
+    make('prepare', 'prepare');
+    make('light grid', 'lightgrid-build', { GRID_BUILD: true });
+    make('lamps: pick', 'restir-temporal', { GRID_LEARN: true });
+    make('lamps: shade', 'restir-shade');
+    make('bounce', 'gi', { CACHE_WRITE: true, GRID_LEARN: true });
+    make('cache', 'cache-resolve', { CACHE_WRITE: true, CACHE_RESOLVE: true });
+    make('composite', 'composite');
+    make('taa', 'taa');
+    make('dir temporal', 'temporal', { CLAMP_R: 2, CLAMP_K: '1.2', MAXN: q.directFrames.toFixed(1) });
+    make('gi temporal', 'temporal', { DIV: q.giDiv, CLAMP_R: 2, CLAMP_K: '1.5', MAXN: q.giFrames.toFixed(1) });
+    for (let i = 0; i < q.directPasses; i++) make('dir wave ' + i, 'atrous', { KERNEL_R: 1, SIGMA_L: '2.5', NORMAL_POW: '64.0' }, { STEP: 1 << i });
+    for (let i = 0; i < q.giPasses; i++) make('gi wave ' + i, 'atrous', { DIV: q.giDiv, KERNEL_R: 2, SIGMA_L: '5.0', NORMAL_POW: '24.0' }, { STEP: 1 << i });
+    if (q.reflections) {
+      make('reflections', 'reflect');
+      make('refl temporal', 'temporal', { SPEC: true, CLAMP_R: 1, CLAMP_K: '1.5', MAXN: q.reflFrames.toFixed(1) });
+      for (let i = 0; i < q.reflPasses; i++) make('refl wave ' + i, 'atrous', { SPEC: true, KERNEL_R: 1, SIGMA_L: '3.0', NORMAL_POW: '128.0' }, { STEP: 1 << i });
+    }
+  }
+
+  /** Forget what earlier pictures looked like: after a cut to another place. */
+  reset(): void {
+    const e = this.gpu.device.createCommandEncoder();
+    for (const b of [...this.res, this.acc, this.val]) e.clearBuffer(b);
+    this.gpu.device.queue.submit([e.finish()]);
+    this.cut = true;
+  }
+
+  /** Call before drawing the G-buffer: moves on to the next sub-pixel position. */
+  nextJitter(): [number, number] {
+    const i = (this.frame % 16) + 1;
+    return (this.jitter = [halton(i, 2) - 0.5, halton(i, 3) - 0.5]);
+  }
+
+  render(enc: GPUCommandEncoder, f: LightFrame, gb: GBuffer, tex: (t: any) => GPUTexture, rays: RayWorld, lamps: LampList, sky: Sky, table: MaterialTable): void {
+    this.setFrame(f, lamps, sky);
+    const { t, p, q, res } = this, i = this.frame & 1, j = 1 - i, W = [this.width, this.height], H = [t.gi.width, t.gi.height], S = t['surf' + i], P = t['surf' + j];
+    const shared: Record<string, Bindable> = {
+      ...rays.resources, mats: table.buffer, hitTex: this.layers(table), hitSamp: this.wrap, frame: this.fb, lights: lamps.buffer, lightGrid: this.grid, skyMap: sky.map, skySamp: this.wrap,
+      atoms: this.acc, cacheVal: this.val, gSurf: S, pSurf: P, gAlbedo: t.albedo, gMotion: t.motion, gEmit: t.emit, smp: this.samp,
+    };
+    const run = (name: string, r: Record<string, Bindable>, size = W, wg = [8, 8]) => p[name].run(enc, { ...shared, ...r }, size, wg);
+    run('prepare', { nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, oDepth: this.depth, oVel: this.velocity });
+    run('light grid', {}, [8192], [64]);
+    run('lamps: pick', { prevRes: res[j], outRes: res[2] });
+    run('lamps: shade', { inRes: res[2], outRes: res[i], outDiff: t.dir, outSpec: t.dspec });
+    run('bounce', { outGi: t.gi }, H);
+    run('cache', {}, [Math.min(8192, q.cacheCells), Math.ceil(q.cacheCells / 8192)], [64, 1]);
+    if (q.reflections) run('reflections', { outSpec: t.refl });
+    const filter = (s: 'dir' | 'gi' | 'refl', passes: number, feed: number, size: number[]): GPUTexture => {
+      const first = feed > 0 && passes > 0 ? t[s + 'A'] : t[s + 'H' + i], mom = t[s + 'M' + i];
+      run(s + ' temporal', { cur: t[s], hist: t[s + 'H' + j], histM: t[s + 'M' + j], outC: first, outM: mom }, size);
+      let src = first;
+      for (let k = 0; k < passes; k++) {
+        const dst = feed > 0 && k === feed - 1 ? t[s + 'H' + i] : src === t[s + 'A'] ? t[s + 'B'] : t[s + 'A'];
+        run(`${s} wave ${k}`, { src, mom, dst }, size);
+        src = dst;
+      }
+      return src;
+    };
+    const direct = filter('dir', q.directPasses, 0, W), gi = filter('gi', q.giPasses, 1, H), refl = q.reflections ? filter('refl', q.reflPasses, 0, W) : t.refl;
+    run('composite', { direct, spec: t.dspec, refl, gi, outC: t.hdr });
+    this.color = t['out' + i];
+    run('taa', { cur: t.hdr, hist: t['out' + j], outC: this.color });
+    this.frame++;
+  }
+
+  private layerView?: { t: GPUTexture; v: GPUTextureView };
+  private layers(table: MaterialTable): GPUTextureView {
+    if (this.layerView?.t !== table.layers) this.layerView = { t: table.layers, v: table.layers.createView({ dimension: '2d-array' }) };
+    return this.layerView.v;
+  }
+
+  private setFrame(f: LightFrame, lamps: LampList, sky: Sky): void {
+    const { fd, fu } = this, c = f.camera, e = c.matrixWorld.elements, tanY = Math.tan((c.fov * Math.PI) / 360), tanX = tanY * c.aspect;
+    fd.copyWithin(16, 0, 16);
+    fd.copyWithin(38, 36, 38);
+    fd.set([e[12], e[13], e[14], 0, e[0] * tanX, e[1] * tanX, e[2] * tanX, 1 / (tanX * tanX), e[4] * tanY, e[5] * tanY, e[6] * tanY, 1 / (tanY * tanY), e[8], e[9], e[10], 0], 0);
+    fd[36] = this.jitter[0];
+    fd[37] = this.jitter[1];
+    if (this.cut) { fd.copyWithin(16, 0, 16); fd.copyWithin(38, 36, 38); this.cut = false; this.lastExposure = f.exposure; }
+    fu[32] = this.width; fu[33] = this.height; fu[34] = this.frame; fu[35] = lamps.count;
+    fd[40] = 1 / f.exposure; fd[41] = f.time; fd[42] = 0; fd[43] = f.exposure / (this.lastExposure || f.exposure);
+    this.lastExposure = f.exposure;
+    const k = sky.keyDir, E = sky.keyLux;
+    fd.set([k.x, k.y, k.z, Math.tan(sky.keyRadius), E[0], E[1], E[2], E[1] > 0 ? 1 : 0], 44);
+    for (let l = 0; l < 4; l++) { const s = this.lampCell * 2.5 ** l; for (let a = 0; a < 3; a++) fd[60 + l * 4 + a] = Math.floor(e[12 + a] / s) - [8, 4, 8][a]; fd[63 + l * 4] = s; }
+    fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28;
+    fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near;
+    this.gpu.device.queue.writeBuffer(this.fb, 0, fd);
+  }
+}

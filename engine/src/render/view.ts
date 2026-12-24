@@ -1,0 +1,81 @@
+import { Matrix4, type Object3D, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
+import { Electronics } from '../camera/electronics.ts';
+import type { CameraModel } from '../camera/models.ts';
+import { Recorder, type Settings } from '../camera/recorder.ts';
+import type { Gpu } from '../gpu/gpu.ts';
+import type { LampList } from '../light/lamps.ts';
+import { LIGHT_QUALITY, Lighting, type LightQuality } from '../light/lighting.ts';
+import type { RayWorld } from '../light/rays.ts';
+import type { Sky } from '../light/sky.ts';
+import { GBuffer, motion } from './gbuffer.ts';
+import type { MaterialTable } from './materials.ts';
+
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable }
+
+/** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
+export class View {
+  readonly camera = new PerspectiveCamera(50, 4 / 3, 0.05, 6000);
+  readonly electronics: Electronics;
+  readonly recorder: Recorder;
+  readonly lighting: Lighting;
+  readonly gbuffer: GBuffer;
+  settings!: Settings;
+  /** Pictures recorded so far. */
+  index = 0;
+  /** The scene is drawn a little wider than the lens sees, for distortion and shutter blur at the edges. */
+  readonly overscan = 1.12;
+  model: CameraModel;
+  private renderer: WebGPURenderer;
+  private gpu: Gpu;
+  private previous = new Matrix4();
+  private current = new Matrix4();
+  private fresh = true;
+
+  constructor(renderer: WebGPURenderer, gpu: Gpu, model: CameraModel, width = 800, height = 540, quality: LightQuality = LIGHT_QUALITY.high, format: GPUTextureFormat = 'rgba8unorm') {
+    this.renderer = renderer; this.gpu = gpu; this.model = model;
+    this.gbuffer = new GBuffer(renderer, width, height);
+    this.lighting = new Lighting(gpu, width, height, quality);
+    this.recorder = new Recorder(gpu, model, width, height, format);
+    this.electronics = new Electronics(model);
+  }
+
+  /** After a cut: no motion blur between shots, no light remembered from the other place. */
+  cut(): void { this.fresh = true; this.lighting.reset(); this.electronics.reset(); }
+
+  /** Poses the camera; call after the electronics decided the field of view for this picture. */
+  private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
+    const c = this.camera;
+    c.position.copy(position); c.quaternion.copy(rotation);
+    c.aspect = 4 / 3;
+    c.fov = (2 * Math.atan(Math.tan(fov / 2) * 0.75 * this.overscan) * 180) / Math.PI;
+    c.updateProjectionMatrix();
+    c.updateMatrixWorld(true);
+    this.previous.copy(this.current);
+    this.current.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    if (this.fresh) { this.previous.copy(this.current); this.fresh = false; }
+    const [x, y] = this.lighting.nextJitter();
+    // Shift the image by part of a pixel; the light passes know, the motion vectors leave it out.
+    c.projectionMatrix.elements[8] += (2 * x) / this.lighting.width;
+    c.projectionMatrix.elements[9] -= (2 * y) / this.lighting.height;
+    c.projectionMatrixInverse.copy(c.projectionMatrix).invert();
+  }
+
+  /** Records one picture and submits it. The scene sync must already have run for this picture. */
+  record(world: World3, position: Object3D['position'], rotation: Object3D['quaternion'], dt: number, time: number, rand: () => number): { settled: Promise<void> } {
+    const s = (this.settings = this.electronics.update(dt, this.recorder.meter, this.recorder.meterExposure, rand));
+    this.aim(position, rotation, s.fov);
+    motion.current.value.copy(this.current);
+    motion.previous.value.copy(this.previous);
+    this.gbuffer.render(world.scene, this.camera);
+    const enc = this.gpu.device.createCommandEncoder({ label: 'picture' }), tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture;
+    world.sky.record(enc);
+    world.table.flush(enc);
+    this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
+    this.recorder.record(enc, { color: this.lighting.color, depth: this.lighting.depth, velocity: this.lighting.velocity, overscan: this.overscan, preExposure: s.exposure }, s, this.index, time);
+    const back = this.recorder.readMeter(enc), stamps = this.gpu.resolveTimings(enc);
+    this.gpu.device.queue.submit([enc.finish()]);
+    stamps?.();
+    this.index++;
+    return { settled: back?.() ?? Promise.resolve() };
+  }
+}

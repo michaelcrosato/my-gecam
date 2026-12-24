@@ -1,33 +1,6 @@
 /** Shared shader code for anything that shoots rays. Bindings live in group 0; a pass puts its own resources in group 1. */
 export const STACK = 60;
 
-export const RANDOM_WGSL = /* wgsl */ `
-const PI = 3.14159265359;
-fn pcg(v: u32) -> u32 { let s = v * 747796405u + 2891336453u; let w = ((s >> ((s >> 28u) + 4u)) ^ s) * 277803737u; return (w >> 22u) ^ w; }
-fn pcg3(p: vec3u) -> vec3u {
-  var v = p * 1664525u + 1013904223u;
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; v ^= v >> vec3u(16u);
-  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y; return v;
-}
-fn rnd(s: ptr<function, u32>) -> f32 { *s = pcg(*s); return f32(*s >> 8u) * 5.9604644775390625e-8; }
-fn rnd2(s: ptr<function, u32>) -> vec2f { let a = rnd(s); return vec2f(a, rnd(s)); }
-fn seedOf(px: vec2u, frame: u32, salt: u32) -> u32 { return pcg3(vec3u(px, frame * 16u + salt)).x; }
-fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
-fn octDecode16(p: u32) -> vec3f {
-  let e = unpack2x16snorm(p); var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y));
-  let t = max(-n.z, 0.0); n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0);
-  return normalize(n);
-}
-fn basis(n: vec3f) -> mat3x3f { // Duff et al. 2017
-  let s = select(-1.0, 1.0, n.z >= 0.0); let a = -1.0 / (s + n.z); let b = n.x * n.y * a;
-  return mat3x3f(vec3f(1.0 + s * n.x * n.x * a, s * b, -s * n.x), vec3f(b, s + n.y * n.y * a, -n.y), n);
-}
-fn cosineDir(n: vec3f, u: vec2f) -> vec3f {
-  let r = sqrt(u.x); let a = 2.0 * PI * u.y;
-  return normalize(basis(n) * vec3f(r * cos(a), r * sin(a), sqrt(max(0.0, 1.0 - u.x))));
-}
-`;
-
 const walk = (any: boolean) => /* wgsl */ `
 fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f32, seed: u32) -> ${any ? 'bool' : 'Hit'} {
   ${any ? '' : 'var hTri = NO_HIT; var hInst = NO_HIT; var hUv = vec2f(0.0);'}
@@ -75,7 +48,7 @@ fn ${any ? 'traceAny' : 'traceClosest'}(ro: vec3f, rd: vec3f, tmin: f32, tmax: f
 }`;
 
 export const TRACE_WGSL = /* wgsl */ `
-const NO_HIT = 0xffffffffu; const EMPTY = 0xffffffffu;
+const EMPTY = 0xffffffffu;
 struct Hit { t: f32, tri: u32, inst: u32, uv: vec2f }
 /// Rows 0-2 world to object; 3: root node, id, material rows 0-1, tint; 4-6 last picture's object to world; 7: material rows 2-9.
 @group(0) @binding(0) var<storage, read> bvhNodes: array<vec4u>;
@@ -90,31 +63,63 @@ ${walk(false)}
 ${walk(true)}
 `;
 
-/** Looking up what a ray hit: needs the triangle attributes, the material table and the small hit textures. */
+/** Looking up what a ray hit: triangle attributes, the material table and the small hit textures. */
 export const SURFACE_WGSL = (material: string) => /* wgsl */ `
 ${material}
-@group(0) @binding(3) var<storage, read> triAttrs: array<u32>;
-@group(0) @binding(4) var<storage, read> mats: array<Mat>;
-@group(0) @binding(5) var hitTex: texture_2d_array<f32>;
-@group(0) @binding(6) var hitSamp: sampler;
-struct Surf { n: vec3f, ng: vec3f, albedo: vec3f, rough: f32, metal: f32, glow: vec3f, flags: u32 }
+const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u;
+@group(1) @binding(1) var<storage, read> mats: array<Mat>;
+@group(1) @binding(4) var<storage, read> triAttrs: array<u32>;
+@group(1) @binding(7) var hitTex: texture_2d_array<f32>;
+@group(1) @binding(8) var hitSamp: sampler;
+fn isLamp(s: Surface) -> bool { return (mats[s.mat].flags & M_LAMP) != 0u; }
 fn matRow(inst: u32, slot: u32) -> u32 {
   let k = inst * INST_STRIDE;
   if (slot < 2u) { return (bitcast<u32>(bvhInst[k + 3u].z) >> (slot * 16u)) & 0xffffu; }
   let w = bitcast<vec4u>(bvhInst[k + 7u]); return (w[(slot - 2u) >> 1u] >> ((slot & 1u) * 16u)) & 0xffffu;
 }
-fn surfaceAt(h: Hit, rd: vec3f) -> Surf {
-  let a = h.tri * 6u; let w = 1.0 - h.uv.x - h.uv.y;
-  let n = octDecode16(triAttrs[a]) * w + octDecode16(triAttrs[a + 2u]) * h.uv.x + octDecode16(triAttrs[a + 4u]) * h.uv.y;
+fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
+  var s: Surface; let a = h.tri * 6u; let w = 1.0 - h.uv.x - h.uv.y;
+  let no = octDecode(triAttrs[a]) * w + octDecode(triAttrs[a + 2u]) * h.uv.x + octDecode(triAttrs[a + 4u]) * h.uv.y;
   let uv = unpack2x16float(triAttrs[a + 1u]) * w + unpack2x16float(triAttrs[a + 3u]) * h.uv.x + unpack2x16float(triAttrs[a + 5u]) * h.uv.y;
-  let slot = bitcast<u32>(bvhTris[h.tri * 3u].w) & 0xffu; let m = mats[matRow(h.inst, slot)];
-  let ng = nrmToWorld(h.inst, cross(bvhTris[h.tri * 3u + 1u].xyz, bvhTris[h.tri * 3u + 2u].xyz)); let f = select(1.0, -1.0, dot(ng, rd) > 0.0);
-  var s: Surf; s.ng = ng * f; let sn = nrmToWorld(h.inst, n); s.n = select(-sn, sn, dot(sn, s.ng) > 0.0);
-  s.albedo = m.color; s.rough = m.rough; s.metal = m.metal; s.glow = m.glow; s.flags = m.flags;
+  s.pos = ro + rd * h.t; s.dist = h.t; s.inst = h.inst; s.mat = matRow(h.inst, bitcast<u32>(bvhTris[h.tri * 3u].w) & 0xffu);
+  var ng = nrmToWorld(h.inst, cross(bvhTris[h.tri * 3u + 1u].xyz, bvhTris[h.tri * 3u + 2u].xyz)); if (dot(ng, rd) > 0.0) { ng = -ng; } s.ng = ng;
+  var n = nrmToWorld(h.inst, no); if (dot(n, ng) < 0.0) { n = -n; } let k = dot(n, -rd); if (k < 0.02) { n = normalize(n - rd * (0.02 - k)); } s.n = n;
+  let m = mats[s.mat]; s.albedo = m.color; s.rough = m.rough; s.metal = m.metal; s.emit = m.glow;
   if (m.layer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.layer, 0.0).rgb; s.albedo *= c * c; }
-  if (m.glowLayer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.glowLayer, 0.0).rgb; s.glow *= c * c; }
-  let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].w);
-  if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
+  if (m.glowLayer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.glowLayer, 0.0).rgb; s.emit *= c * c; }
+  let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].w); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
   return s;
+}
+/// Start point for a ray leaving a surface. Animated skin starts further out, because rays see it as rigid pieces.
+fn leave(s: Surface) -> vec3f {
+  let soft = select(0.0, 0.012, (mats[s.mat].flags & M_SOFT) != 0u);
+  return s.pos + s.ng * (4e-4 + soft + 6e-5 * (s.dist + max(abs(s.pos.x), max(abs(s.pos.y), abs(s.pos.z))) * 0.05));
+}
+/// The same towards a lamp: thin things may be lit from behind, and skin softens its own shadow line.
+fn leaveTo(s: Surface, l: vec3f) -> vec3f {
+  let f = mats[s.mat].flags; var q = s;
+  if (dot(s.ng, l) < 0.0) { q.ng = -s.ng; }
+  return leave(q) + select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u);
+}
+/// Light from one lamp sample without its shadow; diff leaves out the albedo. Both are divided by white.
+struct Shaded { diff: vec3f, spec: vec3f }
+fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
+  let m = mats[s.mat]; let raw = dot(s.n, ls.dir); let E = ls.li / frame.white;
+  var o = Shaded(vec3f(0.0), vec3f(0.0));
+  if (raw <= 0.0 || dot(s.ng, ls.dir) <= 0.0) {
+    if ((m.flags & M_SKIN) != 0u) { o.diff = E * max((raw + vec3f(0.3, 0.1, 0.04)) / vec3f(1.69, 1.21, 1.08), vec3f(0.0)) / PI; } // blood glows past the shadow line
+    if (m.thin > 0.0 && raw < 0.0) { o.diff = E * (-raw) * m.thin / PI; } // leaves, curtains, lampshades lit from behind
+    return o;
+  }
+  var nl = vec3f(raw);
+  if ((m.flags & M_SKIN) != 0u) { nl = (raw + vec3f(0.3, 0.1, 0.04)) / vec3f(1.69, 1.21, 1.08); }
+  o.diff = E * nl / PI;
+  if (s.rough >= SPEC_TRACED) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw; }
+  if (m.sheen > 0.0) { let h = normalize(v + ls.dir); o.spec += E * raw * m.sheen * pow(1.0 - max(dot(s.n, h), 0.0), 3.0) * 0.12 * max(s.albedo, vec3f(0.1)); }
+  if (m.retro > 0.0) { // glass beads and prisms: a bright cone back towards the lamp, a few degrees wide
+    let a = acos(clamp(dot(v, ls.dir), -1.0, 1.0)) * 57.3;
+    o.spec += E * m.retro * (60.0 * exp(-a * a / 0.6) + 9.0 * exp(-a / 1.6)) * smoothstep(0.0, 0.5, raw) * max(s.albedo, vec3f(0.02));
+  }
+  return o;
 }
 `;

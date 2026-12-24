@@ -1,10 +1,10 @@
 import {
-  type Camera, DepthTexture, FloatType, HalfFloatType, Lighting, NearestFilter, RedIntegerFormat, RenderTarget, RGBAFormat, RGFormat, RGBFormat, type Scene,
+  type Camera, Matrix4, type Object3D, DepthTexture, FloatType, HalfFloatType, Lighting, NearestFilter, RedIntegerFormat, RenderTarget, RGBAFormat, RGFormat, RGBFormat, type Scene,
   SRGBColorSpace, type Texture, UnsignedByteType, UnsignedInt101111Type, UnsignedIntType, type WebGPURenderer,
 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
-const { mrt, vec4, vec3, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, velocity, packNormalToOctahedral, instanceIndex, Fn } = TSL as any;
+const { mrt, vec4, vec3, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, positionLocal, positionPrevious, modelWorldMatrix, packNormalToOctahedral, instanceIndex, Fn } = TSL as any;
 
 /** Row of the material table (1..4095), set by the scene sync; and an id per object so history never leaks between things. */
 const materialId = uniform(0, 'uint').onObjectUpdate(({ material }: any) => material.userData.gid ?? 1);
@@ -14,6 +14,23 @@ const packedId = Fn((builder: any) => {
   const id = object.isInstancedMesh || object.count > 1 ? objectId.add(instanceIndex) : objectId;
   return materialId.shiftLeft(20).bitOr(id.bitAnd(0xfffff));
 }, 'uint');
+
+/**
+ * Motion under the engine's control. three keeps last frame's matrices only while an object is on screen, so something that
+ * comes back into view would streak across the picture; here every object's last matrix is stored every step.
+ * `current` and `previous` are the view's projection x view matrices without sub-pixel shift.
+ */
+export const motion = { current: uniform(new Matrix4()), previous: uniform(new Matrix4()) };
+const lastWorld = new WeakMap<Object3D, Matrix4>();
+const previousWorld = uniform(new Matrix4()).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(lastWorld.get(object) ?? object.matrixWorld); });
+const movement = Fn(() => {
+  const a = motion.current.mul(modelWorldMatrix).mul(positionLocal), b = motion.previous.mul(previousWorld).mul(positionPrevious);
+  return a.xy.div(a.w).sub(b.xy.div(b.w));
+}, 'vec2')();
+/** Once per picture, after the last view has been drawn. */
+export function rememberPlaces(scene: Object3D): void {
+  scene.traverse((o: any) => { if (o.isMesh || o.isPoints || o.isSprite) { let m = lastWorld.get(o); if (!m) lastWorld.set(o, (m = new Matrix4())); m.copy(o.matrixWorld); } });
+}
 
 /**
  * Everything the light needs to know about each pixel, drawn once by three.js:
@@ -52,7 +69,7 @@ export class GBuffer {
       albedo: vec4(diffuseColor.rgb, roughness),
       normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), metalness, 0),
       emissive: vec3(emissive),
-      velocity,
+      velocity: movement,
       id: packedId(),
     });
     this.noLights = new Lighting(); // no light loops in the shaders and no shadow maps: our own passes do the light

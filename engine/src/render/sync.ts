@@ -74,6 +74,7 @@ export class SceneSync {
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const n = (o as InstancedMesh).isInstancedMesh ? (o as InstancedMesh).count : 1;
     if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + Math.max(1, n)) % 0xf0000 || 1; }
+    if ((o as SkinnedMesh).isSkinnedMesh) for (const m of mats) m.userData.soft = true;
     const rows = mats.map((m) => this.table.row(m));
     if (mats[0].transparent || (mats[0] as any).transmission > 0) { this.seeThrough.push(o); return; }
     if (o.userData.rays === false) return;
@@ -123,7 +124,7 @@ export function triangles(g: BufferGeometry, keep?: (a: number, b: number, c: nu
   const P = g.attributes.position, N = g.attributes.normal, T = g.attributes.uv, I = g.index, r = g.drawRange;
   const total = I ? I.count : P.count, start = Math.min(r.start, total), end = Math.min(total, r.start + r.count), list: number[] = [], slots: number[] = [];
   const groups = g.groups.length ? g.groups : [{ start, count: end - start, materialIndex: 0 }];
-  for (const q of groups) for (let i = Math.max(start, q.start); i + 2 < Math.min(end, q.start + q.count) + 0 || i + 3 <= Math.min(end, q.start + q.count); i += 3) {
+  for (const q of groups) for (let i = Math.max(start, q.start); i + 3 <= Math.min(end, q.start + q.count); i += 3) {
     const a = I ? I.getX(i) : i, b = I ? I.getX(i + 1) : i + 1, c = I ? I.getX(i + 2) : i + 2;
     if (a === b || b === c || a === c || (keep && !keep(a, b, c))) continue;
     list.push(a, b, c); slots.push(q.materialIndex ?? 0);
