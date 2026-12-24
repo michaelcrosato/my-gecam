@@ -47,7 +47,8 @@ export function octNormal(x: number, y: number, z: number): number {
   return ((Math.round(u * 32767) & 0xffff) | (Math.round(v * 32767) << 16)) >>> 0;
 }
 
-export function buildMesh(m: MeshInput, kind: BvhKind = 'bvh4', tune: Tuning = {}): BuiltMesh {
+/** `kind` must be the layout the tracing shader reads: the engine's is 'bvh2'. */
+export function buildMesh(m: MeshInput, kind: BvhKind, tune: Tuning = {}): BuiltMesh {
   const t0 = performance.now(), n = m.pos.length / 9;
   const bvh = buildBvh2(triangleBoxes(m.pos, n), n);
   const two = kind === 'bvh2' ? encodeBvh2(bvh, tune.maxLeaf, tune.primCost, tune.nodeCost) : undefined;

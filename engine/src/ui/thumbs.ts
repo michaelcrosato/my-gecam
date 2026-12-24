@@ -65,7 +65,7 @@ export class Thumbs {
     if (!this.rocker) return;
     const spots = touchLayout(w, h, this.touch.safeArea(), this.plan.buttons.length + 1).buttons, main = spots[0], put = (el: HTMLElement, x: number, y: number, rx: number, ry: number): void => { Object.assign(el.style, { left: `${x - rx}px`, top: `${y - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` }); el.style.setProperty('--r', `${rx}px`); };
     put(this.rocker, main.x + main.r * 0.2, main.y, main.r * 0.72, main.r * 1.75);
-    this.plan.buttons.forEach((b, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button[data-touch="${b.action}"]`), p = spots[i + 1]; if (el && p) put(el, p.x - main.r * 0.25, p.y - (p.x > main.x - main.r ? main.r * 0.55 : 0), p.r, p.r); });
+    this.plan.buttons.forEach((b, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button[data-touch="${b.action}"]`), p = spots[i + 1]; if (el && p) put(el, p.x - main.r * 0.25, p.y + (p.x > main.x - main.r ? Math.sign(p.y - main.y) * main.r * 0.6 : 0), p.r, p.r); });
   }
   private makeRocker(action: string): HTMLElement {
     const el = document.createElement('div'), signal = this.off.signal, zoom = action === 'zoom', a = this.input.need(action, ['axis'], 'touch rocker');

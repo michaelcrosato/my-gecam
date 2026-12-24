@@ -66,7 +66,7 @@ export class RayWorld implements RayTarget {
   mesh(t: RayTriangles, materials: Material[]): number {
     const flags = new Uint32Array(Math.max(1, materials.length));
     materials.forEach((m, i) => { const cut = m.alphaTest > 0 || (m as any).alphaHash; flags[i] = ((cut ? TriFlag.Alpha : 0) | (m.userData.surface?.noShadow ? TriFlag.NoShadow : 0) | (Math.round((m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
-    return this.upload(buildMesh({ pos: t.pos, nrm: t.nrm, uv: t.uv, mat: t.slot, matFlags: flags }));
+    return this.upload(buildMesh({ pos: t.pos, nrm: t.nrm, uv: t.uv, mat: t.slot, matFlags: flags }, 'bvh2'));
   }
 
   upload(b: BuiltMesh): number {

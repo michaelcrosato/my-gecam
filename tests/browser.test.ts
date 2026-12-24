@@ -44,3 +44,15 @@ test('runs on what every WebGPU device guarantees, as phones do', { timeout: 600
   const s = await Stage.open(dir('smoke'), { gpu, width: 640, height: 480, quality: 'low', modest: true });
   try { await s.call('begin', true); await s.call('advance', 2, soft ? 0.25 : 1.2); const p = look(await s.photo(undefined, 640, 480)); assert.ok(p.mean > 20 && p.spread > 12, `brightness ${p.mean.toFixed(1)}, contrast ${p.spread.toFixed(1)}`); } finally { await s.close(); }
 });
+
+test('fine models throw shadows, and bounced light softens them', { timeout: 600000 }, async () => {
+  const s = await Stage.open(dir('shadow'), { gpu, width: 960, height: 720 });
+  try {
+    await s.call('begin', true); await s.call('advance', soft ? 2 : 3, soft ? 0.4 : 1.5);
+    const { data, width, height } = decodePng(await s.photo(undefined, 960, 720));
+    const at = async (p: number[]) => { const f = await s.page.eval((q: number[]) => { const g = (globalThis as any).gecam.session.run, v = g.cam.position.clone().set(q[0], q[1], q[2]); return g.cam.inFrame(v); }, p); let l = 0, n = 0; for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const i = ((Math.round(f.y * height) + y) * width + Math.round(f.x * width) + x) * 4; l += 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]; n++; } return l / n; };
+    const shade = await at([-1.5, 0.02, -1.9]), open = await at([1.4, 0.02, -1.5]);
+    assert.ok(open > shade * 1.6, `open ground ${open.toFixed(0)}, under the model ${shade.toFixed(0)}: the model throws no shadow`);
+    assert.ok(shade > 12, `under the model ${shade.toFixed(0)}: no light bounces into the shade`);
+  } finally { await s.close(); }
+});

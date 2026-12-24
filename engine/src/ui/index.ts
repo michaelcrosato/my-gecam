@@ -121,6 +121,7 @@ export class Ui implements UiPart {
   /** Motorsport graphics: running order, lap, position, time, speed. Asked ten times a second; null takes them away. */
   race(read: (() => Board | null) | null): void {
     if (read !== null && typeof read !== 'function') fail('ui.race', `the board is ${typeof read}`, "give a function: g.ui.race(() => ({ lap: [3, 12], rows: [{ place: 1, name: 'Mori' }] })), or null.");
+    if (!read) this.hud.side(false);
     this.board = read; this.boardNow = null; this.boardKey = ''; this.poll = 0; this.stale = true;
   }
   draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null): void {
@@ -142,7 +143,7 @@ export class Ui implements UiPart {
       this.poll = Math.max(0, Math.round(g.engine.view.model.rate / 10) - 1);
       const rows = spec ? stampRows(spec.style, g.sky.time, { lines: spec.lines?.(), lights: this.siren }) : [], key = spec ? `${spec.style}${spec.corner}${rows.join('|')}${spec.style === 'camcorder' ? counter(g.time) : ''}${g.engine.view.model.id}` : '';
       if (key !== this.rowKey) { this.rows = rows; this.rowKey = key; this.stale = true; }
-      if (this.board) { const b = this.board(), k = b ? JSON.stringify(b) : ''; if (k !== this.boardKey) { this.boardNow = b && readBoard(b); this.boardKey = k; this.stale = true; } }
+      if (this.board) { const b = this.board(), k = b ? JSON.stringify(b) : ''; if (k !== this.boardKey) { this.boardNow = b && readBoard(b); this.boardKey = k; this.stale = true; this.hud.side(!!this.boardNow?.rows?.length); } }
     }
     let warned = false;
     for (const x of this.gauges) {

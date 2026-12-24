@@ -74,6 +74,7 @@ export class GameScreens implements Screens {
   show(phase: Phase): void {
     const was = this.phase;
     this.phase = phase; this.stage.dataset['phase'] = phase;
+    if (phase === 'title' && was === 'title' && this.main) return; // the next demo began behind the title: whoever is in a menu stays there
     this.closeAll();
     if (phase === 'play') {
       this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true);

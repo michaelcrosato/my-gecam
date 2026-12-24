@@ -133,7 +133,7 @@ export class Hud {
   }
   /** Between runs nothing of the old one may stay. */
   clear(): void {
-    this.answer(null); this.notices.clear(); this.goal(null); this.texts = [];
+    this.answer(null); this.side(false); this.notices.clear(); this.goal(null); this.texts = [];
     this.prompts.root.querySelectorAll('.offer').forEach((e) => e.remove()); (this.prompts as any).shown?.clear?.();
     this.stage.style.setProperty('--held', '0');
   }

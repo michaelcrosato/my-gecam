@@ -6,7 +6,7 @@ export const MOST = 3;
 const SIZE: Size = { rom: DISPLAY, dx: 1.6, dy: 2 }, CELLS = 5;
 export const GAUGE_PITCH = 42;
 /** Readings every camera of the time had a little picture for. */
-const PICTURE: Record<string, 'battery' | 'tape'> = { battery: 'battery', torch: 'battery', lamp: 'battery', tape: 'tape', film: 'tape' };
+const PICTURE: Record<string, 'battery' | 'tape'> = { battery: 'battery', light: 'battery', torch: 'battery', lamp: 'battery', tape: 'tape' };
 
 /** What a gauge says right now, as text that only changes when the display would. `share` is 0..1 when it is a bar. */
 export function reading(g: GaugeSpec, v: string | number): { text: string; share: number | null; hot: boolean } {

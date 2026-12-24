@@ -71,7 +71,7 @@ const MENUS = `
 .tabs button{all:unset;cursor:pointer;padding:.28em .55em .22em;color:var(--dim);border-bottom:.14em solid #0000}
 .tabs button.on{color:var(--ink);border-color:var(--hot)}
 .tabs .glyph{height:1.75em}.tabs button:has(.glyph){padding:0 .2em}
-.page{justify-content:flex-start;padding-top:calc(var(--py) + var(--u)*11)}.page .menu-list{width:calc(var(--u)*108)}.page .menu-item{min-height:max(1.8em,44px)}.page .menu-hint{min-height:2.4em}
+.page{justify-content:flex-start;padding-top:calc(var(--py) + var(--u)*8.5);background:linear-gradient(90deg,#060709fa var(--px),#060709f2 calc(var(--px) + var(--pw)*.6),#06070900 calc(var(--px) + var(--pw)*1.04))}.page .menu-list{width:calc(var(--u)*108)}.page .menu-item{min-height:max(1.66em,44px)}.page .menu-hint{min-height:2.4em}
 .menu-label{white-space:nowrap}
 .sheet .menu-list,.sheet .menu-hint,.sheet [data-do=select]{display:none}
 .covered .art,.covered .foot{visibility:hidden}.covered{background:none}
@@ -122,7 +122,7 @@ const ART = `
 .tape header span{font-size:.72em}
 .tape h1{font:400 calc(var(--u)*21*var(--k))/.98 ${FACE.hand};color:#1b2550;padding:calc(var(--u)*3.4) 0 calc(var(--u)*.4);letter-spacing:.01em}
 .tape p,.tape li{font:400 calc(var(--u)*7.4)/1.22 ${FACE.hand};color:#1b2550}
-.results .tape .paper{top:7%}.results .tape h1{font-size:calc(var(--u)*15*var(--k));padding-bottom:calc(var(--u)*2.2)}.results .tape li{font-size:calc(var(--u)*5.9)}.results .tape footer i{font-size:calc(var(--u)*5)}
+.results .tape .paper{top:7%;left:5%;width:68%}.results .tape h1{font-size:calc(var(--u)*15*var(--k));padding-bottom:calc(var(--u)*2.2)}.results .tape li{font-size:calc(var(--u)*5.9)}.results .tape footer i{font-size:calc(var(--u)*5)}
 .tape p,.tape li,.tape footer{border-bottom:calc(var(--u)*.16) solid #7f93b880;padding-top:calc(var(--u)*.6)}
 .tape small{position:absolute;margin-top:calc(var(--u)*1);font-size:calc(var(--u)*2.5);color:#20356d}
 .tape footer{display:flex;align-items:center;gap:calc(var(--u)*1.4);font-size:calc(var(--u)*2.5);color:#20356d;border:0;padding-top:calc(var(--u)*1.2)}
@@ -139,7 +139,7 @@ const ART = `
 .evidence h1{font:400 calc(var(--u)*13*var(--k))/1.08 ${FACE.typewriter};padding:calc(var(--u)*2.2) calc(var(--u)*3) calc(var(--u)*.4);text-transform:uppercase;letter-spacing:-.02em}
 .evidence p,.evidence ul{padding:0 calc(var(--u)*3) calc(var(--u)*2)}
 .evidence footer{display:flex;align-items:baseline;gap:calc(var(--u)*2);margin:0 calc(var(--u)*.9);padding:calc(var(--u)*.7) calc(var(--u)*2) 0;border-top:calc(var(--u)*.25) solid #b3202a}
-.results .evidence .paper{top:9%}
+.results .evidence .paper{top:9%;left:5%;width:68%}
 .evidence em{position:absolute;right:4%;bottom:5%;font:400 calc(var(--u)*7.4)/1 var(--sans);text-transform:uppercase;letter-spacing:.04em;color:#24418f;border:calc(var(--u)*.7) solid;padding:.2em .35em .14em;transform:rotate(-11deg);opacity:.78;mix-blend-mode:multiply;-webkit-mask:${GRAIN},linear-gradient(#000d,#000d);mask:${GRAIN},linear-gradient(#000d,#000d)}
 .evidence em.lost{color:#b3202a}
 
@@ -150,7 +150,8 @@ const ART = `
 .race .row::before{content:attr(data-t);position:absolute;left:.12em;top:0;z-index:-1;-webkit-text-stroke:calc(var(--u)*3.4) #0a0a0c;color:#0a0a0c;paint-order:stroke fill}
 .race .tag{display:flex;width:max-content;font:400 calc(var(--u)*6)/1.36 ${FACE.gothic};transform:skewX(-12deg)}
 .race .tag b{font-weight:400;background:#f2c81e;color:#0a0a0c;padding:.02em .5em .06em}.race .tag span{background:#0a0a0c;color:#f6f4ec;padding:.02em .6em .06em}
-.race p,.race ul{margin-top:calc(var(--u)*2.4);font-size:calc(var(--u)*5.8);line-height:1.32;transform:skewX(-12deg);transform-origin:0 0;color:#f5d633;-webkit-text-stroke:calc(var(--u)*1.2) #0a0a0c;paint-order:stroke fill}
+.race p,.race li{transform:skewX(-12deg);transform-origin:0 50%}
+.race p,.race ul{margin-top:calc(var(--u)*2.4);font-size:calc(var(--u)*5.8);line-height:1.32;color:#f5d633;-webkit-text-stroke:calc(var(--u)*1.2) #0a0a0c;paint-order:stroke fill}
 
 .film{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding-bottom:14%;color:#f3ecdb;text-shadow:0 0 calc(var(--u)*.4) #000a,0 calc(var(--u)*.3) calc(var(--u)*1.6) #000c;animation:gc-rise 2.4s ease-out}
 .film h1{font:400 calc(var(--u)*10*var(--k))/1.16 ${FACE.film};letter-spacing:.05em;width:92%}
