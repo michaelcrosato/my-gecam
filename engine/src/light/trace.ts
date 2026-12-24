@@ -108,7 +108,7 @@ fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   var o = Shaded(vec3f(0.0), vec3f(0.0));
   if (raw <= 0.0 || dot(s.ng, ls.dir) <= 0.0) {
     if ((m.flags & M_SKIN) != 0u) { o.diff = E * max((raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145), vec3f(0.0)) / PI; } // blood glows past the shadow line
-    if (m.thin > 0.0 && raw < 0.0) { o.diff = E * (-raw) * m.thin / PI; } // leaves, curtains, lampshades lit from behind
+    if (m.thin > 0.0) { o.diff = E * abs(raw) * m.thin / PI; } // leaves, curtains, lampshades lit from behind; a leaf's normal may point to the sun while its card points away
     return o;
   }
   var nl = vec3f(raw);
