@@ -2,7 +2,11 @@ import { Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Game, Route, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
-import { BodyMotion, type Carrier, HOLDS, type HoldId, MountMotion, Spring } from './motion.ts';
+import { BodyMotion, type Carrier, HOLDS, type HoldId, MountMotion, type Shake, Spring } from './motion.ts';
+
+/** How much the ground shakes whoever walks on it. */
+const ROUGH: Record<string, number> = { carpet: 0.05, tile: 0.1, wood: 0.15, metal: 0.2, concrete: 0.2, asphalt: 0.25, ice: 0.5, grass: 0.6, dirt: 0.7, sand: 0.8, snow: 0.85, gravel: 0.85, mud: 0.95, leaves: 1, water: 1 };
+const QUIET: Shake = { A: [0.12, 0.1, 0], lo: [0.4, 0.4, 0.4], hi: [6, 6, 6] };
 
 /** Whoever or whatever holds a camera. Keeps `eye` up to date and may ask for a zoom. */
 export interface Holder {
@@ -35,7 +39,7 @@ export class Held implements Holder {
   get body() { return { position: this.c.position, speed: this.c.speed, stepped: this.motion.stepped }; }
   step(dt: number, eye: Eye): void {
     const p = this.g.player, c = this.c;
-    c.position.copy(p.position); c.speed = p.speed; c.heading = p.heading * RAD; c.pitch = p.pitch * RAD; c.crouch = p.crouching ? 1 : 0; c.stress = p.fear;
+    c.position.copy(p.position); c.speed = p.speed; c.heading = p.heading * RAD; c.pitch = p.pitch * RAD; c.crouch = p.crouching ? 1 : 0; c.stress = p.fear; c.rough = ROUGH[(p as any).surface as string] ?? 0.6;
     c.onGround = (p as any).grounded ?? true;
     this.motion.step(dt, c);
     eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
@@ -79,7 +83,7 @@ export class Stand implements Holder {
   private t = 0;
   constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number }, seed: number) {
     this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD;
-    this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? {} : { aim: [2.4, 1] as [number, number], reframe: [0, 9] as [number, number], sway: [0.004, 0.003, 0] as [number, number, number] }) }, seed);
+    this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? {} : { aim: [2.4, 1] as [number, number], reframe: [0, 9] as [number, number], still: QUIET, walking: QUIET }) }, seed);
     this.c = { position: at, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
   }
   get shake() { return this.motion.shake; }

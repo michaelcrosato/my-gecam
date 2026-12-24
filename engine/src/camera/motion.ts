@@ -37,6 +37,29 @@ class Drift {
   }
 }
 
+/**
+ * How a held camera shakes, as measured on 60 shots of real tape and film: the angular acceleration is noise of level `A`
+ * (degrees/s2 per root hertz) between two corners. Below `lo` hertz the person corrects it, above `hi` arms and body damp it.
+ * Three numbers each: pan, tilt, roll.
+ */
+export interface Shake { A: V3; lo: V3; hi: V3 }
+type V3 = [number, number, number];
+class Tremble {
+  private x = 0;
+  private v = 0;
+  private soft = new Spring(40, 0.707);
+  private r: Random;
+  constructor(r: Random) { this.r = r; }
+  /** Degrees. */
+  step(dt: number, A: number, lo: number, hi: number): number {
+    const w = 6.2832 * lo, n = A * Math.sqrt(0.5 / dt) * this.r.bell();
+    this.v += (n - 1.414 * w * this.v - w * w * this.x) * dt;
+    this.x += this.v * dt;
+    this.soft.w = 6.2832 * Math.min(hi, 0.35 / dt);
+    return this.soft.step(this.x, dt);
+  }
+}
+
 /** How one way of holding a camera moves. Angles in degrees, distances in metres. */
 export interface HoldSpec {
   about: string;
@@ -46,11 +69,9 @@ export interface HoldSpec {
   right: number;
   /** How quickly and how loosely the camera follows the aim. */
   aim: [speed: number, damping: number];
-  /** Slow sway (pan, tilt, roll) and its corner frequency. */
-  sway: [number, number, number];
-  swayHz: number;
-  /** Fine tremor of the muscles, 6 to 12 Hz. */
-  tremor: number;
+  /** Shake while standing, and while walking on rough ground (a smooth floor is half as bad). */
+  still: Shake;
+  walking: Shake;
   breath: number;
   /** Per step at a walk: up-down (m), side to side (m), pitch jolt, roll, yaw (degrees). Running multiplies them. */
   bob: [number, number, number, number, number];
@@ -62,11 +83,11 @@ export interface HoldSpec {
 }
 
 export const HOLDS = {
-  hand: { about: 'palm-size camcorder in one hand, a little below the eyes', height: 1.55, forward: 0.28, right: 0.1, aim: [15, 0.72], sway: [0.55, 0.45, 0.5], swayHz: 0.55, tremor: 0.07, breath: 0.16, bob: [0.02, 0.018, 0.42, 0.75, 0.5], runs: 3.6, reframe: [0.9, 2.6], lean: 1.6 },
-  shoulder: { about: 'heavy broadcast camera on the right shoulder', height: 1.62, forward: 0.1, right: 0.16, aim: [10, 0.85], sway: [0.3, 0.24, 0.22], swayHz: 0.4, tremor: 0.02, breath: 0.1, bob: [0.024, 0.02, 0.22, 0.5, 0.28], runs: 3.0, reframe: [0.8, 3.4], lean: 0.8 },
-  chest: { about: 'strapped to the chest, turns with the body, not the eyes', height: 1.32, forward: 0.14, right: 0, aim: [11, 0.8], sway: [0.25, 0.2, 0.25], swayHz: 0.6, tremor: 0.02, breath: 0.35, bob: [0.026, 0.024, 0.7, 1.3, 1.5], runs: 3.1, reframe: [0, 9], lean: 1.2 },
-  head: { about: 'on a helmet or headband', height: 1.72, forward: 0.1, right: 0.02, aim: [20, 0.8], sway: [0.3, 0.3, 0.3], swayHz: 0.7, tremor: 0.03, breath: 0.12, bob: [0.024, 0.016, 0.5, 0.5, 0.35], runs: 3.4, reframe: [1.4, 1.8], lean: 1.4 },
-  tripod: { about: 'on a tripod with a fluid head: almost still, slow even pans', height: 1.5, forward: 0, right: 0, aim: [3.2, 1.05], sway: [0.012, 0.01, 0], swayHz: 0.3, tremor: 0.004, breath: 0, bob: [0, 0, 0, 0, 0], runs: 1, reframe: [0.15, 7], lean: 0 },
+  hand: { about: 'palm-size camcorder in one hand, a little below the eyes', height: 1.55, forward: 0.28, right: 0.1, aim: [15, 0.72], still: { A: [13.9, 10.2, 9], lo: [0.43, 0.53, 0.74], hi: [8, 8, 12] }, walking: { A: [47, 56, 48], lo: [0.4, 0.66, 0.69], hi: [6.1, 6.6, 12] }, breath: 0.16, bob: [0.02, 0.018, 0.4, 0.5, 0.4], runs: 2.4, reframe: [0.9, 2.6], lean: 1.6 },
+  shoulder: { about: 'heavy broadcast camera on the right shoulder', height: 1.62, forward: 0.1, right: 0.16, aim: [10, 0.85], still: { A: [13, 10, 5.5], lo: [0.35, 0.6, 0.6], hi: [8.5, 7, 12] }, walking: { A: [19, 17, 32], lo: [0.35, 0.7, 0.9], hi: [4.9, 8.7, 9.2] }, breath: 0.1, bob: [0.024, 0.02, 0.4, 0.5, 0.3], runs: 2.2, reframe: [0.8, 3.4], lean: 0.8 },
+  chest: { about: 'strapped to the chest, turns with the body, not the eyes', height: 1.32, forward: 0.14, right: 0, aim: [11, 0.8], still: { A: [5, 4.5, 4.5], lo: [0.5, 0.5, 0.6], hi: [7, 7, 9] }, walking: { A: [26, 26, 28], lo: [0.6, 0.8, 0.8], hi: [7, 8, 10] }, breath: 0.35, bob: [0.026, 0.024, 0.6, 0.9, 1.1], runs: 2.3, reframe: [0, 9], lean: 1.2 },
+  head: { about: 'on a helmet or headband', height: 1.72, forward: 0.1, right: 0.02, aim: [20, 0.8], still: { A: [11, 9, 7], lo: [0.5, 0.6, 0.7], hi: [8, 8, 12] }, walking: { A: [30, 36, 28], lo: [0.5, 0.7, 0.7], hi: [7, 8, 12] }, breath: 0.12, bob: [0.024, 0.016, 0.45, 0.4, 0.3], runs: 2.4, reframe: [1.4, 1.8], lean: 1.4 },
+  tripod: { about: 'on a tripod with a fluid head: almost still, slow even pans', height: 1.5, forward: 0, right: 0, aim: [3.2, 1.05], still: { A: [0.7, 0.5, 0.5], lo: [0.5, 0.66, 0.5], hi: [10, 14, 14] }, walking: { A: [0.7, 0.5, 0.5], lo: [0.5, 0.66, 0.5], hi: [10, 14, 14] }, breath: 0, bob: [0, 0, 0, 0, 0], runs: 1, reframe: [0.15, 7], lean: 0 },
 } satisfies Record<string, HoldSpec>;
 export type HoldId = keyof typeof HOLDS;
 
@@ -84,6 +105,8 @@ export interface Carrier {
   onGround: boolean;
   /** 0 calm .. 1 terrified or exhausted: stronger breathing and tremor. */
   stress: number;
+  /** 0 smooth floor .. 1 forest floor; 0.5 if not given. */
+  rough?: number;
 }
 
 const DEG = Math.PI / 180;
@@ -105,11 +128,11 @@ export class BodyMotion {
   private yaw: Spring;
   private tilt: Spring;
   private roll = new Spring(7, 0.8);
-  private jolt = [new Spring(52, 0.2), new Spring(40, 0.24), new Spring(34, 0.26)];
+  private jolt = [new Spring(34, 0.34), new Spring(30, 0.36), new Spring(27, 0.36)];
   private knock = [new Spring(24, 0.32), new Spring(28, 0.3), new Spring(26, 0.32)];
   private height = new Spring(16, 0.9);
   private drift: Drift[];
-  private shiver: Drift[];
+  private hands: Tremble[];
   private phase = 0;
   private breathPhase = 0;
   private pace = 0;
@@ -124,8 +147,8 @@ export class BodyMotion {
     this.rng = new Random(seed * 7 + 3);
     this.yaw = new Spring(spec.aim[0], spec.aim[1]);
     this.tilt = new Spring(spec.aim[0], spec.aim[1]);
-    this.drift = [0, 1, 2, 3, 4].map((i) => new Drift(spec.swayHz * (i > 2 ? 0.7 : 1), this.rng.fork('d' + i)));
-    this.shiver = [0, 1, 2].map((i) => new Drift(8, this.rng.fork('t' + i)));
+    this.drift = [3, 4].map((i) => new Drift(0.35, this.rng.fork('d' + i)));
+    this.hands = [0, 1, 2].map((i) => new Tremble(this.rng.fork('h' + i)));
   }
 
   /** A shove: gunshot, landing, collision. Degrees per second for tilt, pan, roll. */
@@ -156,9 +179,9 @@ export class BodyMotion {
         this.stepped = true;
         this.steps++;
         const side = this.steps % 2 ? 1 : -1, hard = amount * (0.75 + 0.5 * r.next());
-        this.jolt[0].kick(-s.bob[2] * DEG * 34 * hard);
-        this.jolt[1].kick(side * s.bob[4] * DEG * 13 * hard * (0.5 + r.next()));
-        this.jolt[2].kick(side * s.bob[3] * DEG * 11 * hard);
+        this.jolt[0].kick(-s.bob[2] * DEG * 17 * hard);
+        this.jolt[1].kick(side * s.bob[4] * DEG * 9 * hard * (0.5 + r.next()));
+        this.jolt[2].kick(side * s.bob[3] * DEG * 9 * hard);
         this.handling = Math.min(1, this.handling + 0.05 + 0.25 * running);
       }
     }
@@ -173,19 +196,19 @@ export class BodyMotion {
     }
     const off0 = this.aimOffS[0].step(this.aimOff[0], dt), off1 = this.aimOffS[1].step(this.aimOff[1], dt);
 
-    const p = this.phase * turn, half = p / 2, d = this.drift.map((q) => q.step(dt)), t = this.shiver.map((q) => q.step(dt));
-    const tremor = s.tremor * (1 + 2.2 * this.winded + 1.6 * c.stress), sway = 1 + 0.7 * this.winded + 0.8 * running;
-    const panRate = this.yaw.v;
+    const p = this.phase * turn, half = p / 2, d = this.drift.map((q) => q.step(dt));
+    const panRate = this.yaw.v, w = Math.min(1, this.pace / 1.35), ground = 0.42 + 0.58 * (c.rough ?? 0.5), nerves = 1 + 0.5 * this.winded + 0.7 * c.stress + 0.5 * running + Math.min(1.5, Math.abs(panRate) * 1.2);
+    const t = this.hands.map((q, i) => q.step(dt, (s.still.A[i] + (s.walking.A[i] * ground - s.still.A[i]) * w) * nerves, s.still.lo[i] + (s.walking.lo[i] - s.still.lo[i]) * w, s.still.hi[i] + (s.walking.hi[i] - s.still.hi[i]) * w));
     const yaw = this.yaw.step(c.heading, dt), tilt = this.tilt.step(c.pitch, dt), roll = this.roll.step(-Math.max(-2.5, Math.min(2.5, panRate)) * s.lean, dt);
     const J = this.jolt.map((q) => q.step(0, dt)), K = this.knock.map((q) => q.step(0, dt));
-    const a = yaw + k * ((d[0] * s.sway[0] * sway + t[0] * tremor + off0) * DEG + J[1] + Math.sin(half + 0.6) * s.bob[4] * amount * DEG) + K[1] * (0.35 + 0.65 * k);
-    const b = tilt + k * ((d[1] * s.sway[1] * sway + t[1] * tremor + off1 + breath) * DEG + J[0] + Math.sin(p - 0.9) * s.bob[2] * 0.45 * amount * DEG) + K[0] * (0.35 + 0.65 * k);
-    const e = k * ((d[2] * s.sway[2] * sway + t[2] * tremor + roll) * DEG + J[2] + Math.sin(half) * s.bob[3] * amount * DEG) + K[2] * k;
+    const a = yaw + k * ((t[0] + off0) * DEG + J[1] + Math.sin(half + 0.6) * s.bob[4] * amount * DEG) + K[1] * (0.35 + 0.65 * k);
+    const b = tilt + k * ((t[1] + off1 + breath) * DEG + J[0] + Math.sin(p - 0.9) * s.bob[2] * 0.45 * amount * DEG) + K[0] * (0.35 + 0.65 * k);
+    const e = k * ((t[2] + roll) * DEG + J[2] + Math.sin(half) * s.bob[3] * amount * DEG) + K[2] * k;
     this.quaternion.setFromAxisAngle(Y, -a).multiply(q0.setFromAxisAngle(X, b)).multiply(q0.setFromAxisAngle(Z, e));
 
     const tall = this.height.step(1 - 0.42 * c.crouch, dt);
-    const up = s.height * tall + k * (Math.abs(Math.sin(p / 2 + 0.25)) - 0.6) * 2 * s.bob[0] * amount + k * breath * 0.012 + d[3] * 0.004 * k;
-    const side = s.right + k * (Math.sin(half) * s.bob[1] * amount + d[4] * 0.006);
+    const up = s.height * tall + k * (Math.abs(Math.sin(p / 2 + 0.25)) - 0.6) * 2 * s.bob[0] * amount + k * breath * 0.012 + d[0] * 0.004 * k;
+    const side = s.right + k * (Math.sin(half) * s.bob[1] * amount + d[1] * 0.006);
     // The arm trails behind a fast pan, so the lens swings round the body instead of spinning on the spot.
     const fx = Math.sin(yaw), fz = -Math.cos(yaw), reach = s.forward * (1 - 0.35 * Math.max(0, Math.sin(-tilt)));
     this.position.set(c.position.x + fx * reach - fz * side, c.position.y + up + Math.sin(tilt) * s.forward * 0.5, c.position.z + fz * reach + fx * side);
