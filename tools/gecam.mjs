@@ -67,7 +67,7 @@ Start with GUIDE.md.`);
       return;
     }
     const hits = search(items, asked[0] ?? '', { kind: flags.kind, max: num('max', asked.length ? 24 : 400) });
-    if (!hits.length) oops(`nothing in the library matches "${rest.join(' ')}"`, `try fewer or simpler words${flags.kind ? ', or leave out --kind' : ''}. Kinds: ${[...new Set(Object.values(items).filter((i) => !i.hidden).map((i) => i.kind))].join(', ')}`);
+    if (!hits.length) oops(`nothing in the library matches "${rest.join(' ')}"`, `${rest.length > 2 ? 'several things at once need commas: ./gecam find tent, radio, truck. Or ' : ''}try fewer or simpler words${flags.kind ? ', or leave out --kind' : ''}. Kinds: ${[...new Set(Object.values(items).filter((i) => !i.hidden).map((i) => i.kind))].join(', ')}`);
     for (const { id, it } of hits) console.log(`${id.padEnd(26)} ${it.kind.padEnd(9)} ${it.about}`);
   },
 

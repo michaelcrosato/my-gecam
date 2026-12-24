@@ -43,7 +43,7 @@ export default game({
   title: 'THE LAST REEL',
   subtitle: 'Found in a car, Garrett County',
   camera: 'hi8',                       // vhs hi8 betacam dashcam onboard cctv film16 film16color
-  date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season too
+  date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season (where: [latitude, longitude] says for which place)
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
   help: ['Find the three reels.', 'It hears you run.'],
@@ -149,6 +149,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Say the goal in the first ten seconds, in a few words: `g.ui.goal('...')`. Always a way to win **and** a way to lose.
 - Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise, then let go, then more.
 - The title screen steps aside and shows your autopilot playing: its first half minute is the trailer. Start with a picture worth seeing.
+- Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`.
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.

@@ -4,7 +4,7 @@ import { game } from 'gecam';
 export default game({
   title: 'MOUNTAIN MAIL',
   subtitle: 'Alaska, 1988',
-  camera: 'film16color', date: '1988-10-14 15:20', where: [61, -153], weather: 'broken', controls: 'fly',
+  camera: 'film16color', date: '1988-10-14 17:20', where: [61, -153], weather: 'broken', controls: 'fly',
   help: ['Land, let the mail be unloaded, take off again.', 'Slow down before the strip: 75 mph on the dial over the fence.'],
 
   build(g) {

@@ -31,6 +31,9 @@ export class GameRun implements Game {
   readonly demo: boolean;
   readonly spec: GameSpec<any>;
   readonly args: Readonly<Record<string, string>>;
+  /** What the checkpoint kept, when this run starts from one; else null. */
+  readonly from: any;
+  onCheckpoint: ((name: string, data: unknown) => void) | null = null;
   over: Results | null = null;
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
@@ -38,8 +41,8 @@ export class GameRun implements Game {
   /** Parts of the engine this run touched, and which places it generated: the packer leaves the rest out. */
   get parts(): string[] { return [...this.made.keys(), ...((this.made.get('place') as any)?.built ?? [])]; }
 
-  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string> = {}) {
-    this.args = args; this.spec = spec; this.engine = engine; this.input = input; this.assets = assets; this.demo = demo;
+  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string> = {}, from: unknown = null) {
+    this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.input = input; this.assets = assets; this.demo = demo;
   }
 
   private part<T>(name: PartName): T {
@@ -64,6 +67,13 @@ export class GameRun implements Game {
   get fx() { return this.part<Game['fx']>('fx'); }
   get sound() { return this.part<Game['sound']>('sound'); }
   get ui() { return this.part<Game['ui']>('ui'); }
+
+  /** From here the player may go on after a loss: "From Moose Bar" on the results screen. The next run finds `data` in g.from. */
+  checkpoint(name: string, data: unknown = {}): void {
+    if (typeof name !== 'string' || !name || name.length > 28) fail('g.checkpoint', `the name is ${JSON.stringify(name)}`, "give a short name players read on a button: g.checkpoint('Moose Bar', { strip: 2 }).");
+    if (data === null || data === undefined) data = {};
+    this.log('checkpoint', name); this.onCheckpoint?.(name, structuredClone(data));
+  }
 
   get time(): number { return this.engine.time; }
   get rng(): Random { return this.engine.rng; }

@@ -12,7 +12,7 @@ const WEATHER: Record<Weather, Look> = {
   overcast: { cover: 1, dense: 0.2, haze: 2.2, air: 0.0003, falling: 0, wet: 0, wind: 3 },
   rain: { cover: 1, dense: 0.5, haze: 3, air: 0.003, falling: 0.6, wet: 1, wind: 5 },
   storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.005, falling: 1, wet: 1, wind: 12 },
-  snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.007, falling: 0.6, wet: 0, wind: 3 },
+  snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.0042, falling: 0.6, wet: 0, wind: 3 },
   fog: { cover: 0.92, dense: 0.1, haze: 4, air: 0.03, falling: 0, wet: 0.35, wind: 0.5 },
 };
 const KEYS = ['cover', 'dense', 'haze', 'air', 'falling', 'wet', 'wind'] as const;

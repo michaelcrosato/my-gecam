@@ -111,26 +111,39 @@ export interface Built { readonly object: Object3D; /** Good spots by name: door
 // ------------------------------------------------------------------------------------------------ people
 export type Mood = 'calm' | 'happy' | 'angry' | 'scared' | 'sad' | 'tired' | 'hurt' | 'drunk';
 export interface Person {
+  /** Stands in captions and in the log. */
   readonly name: string;
+  /** The figure; feet at its origin, its front is +Z. */
   readonly object: Object3D;
+  /** The feet. Set it to put them somewhere else at once. */
   readonly position: Vector3;
+  /** Degrees clockwise from north (-Z); may be set, `face` turns them by themselves. */
   heading: number;
+  /** Shows in face, stance, pace, idle and talk. */
   mood: Mood;
+  /** 100 at first. Set it, or `hit` them; at 0 they fall and are dead. */
   health: number;
   readonly alive: boolean;
   readonly speed: number;
   readonly talking: boolean;
-  /** Walks there round obstacles. `run`, or any speed in m/s. */
+  /**
+   * Walks there round obstacles, up stairs and through doors, which open by themselves unless locked: 1.3 m/s, with `run` 3.7, or `speed` in m/s. Done when
+   * within `near` (0.3 m of a place, 1.1 m of somebody). Where no way leads they go as near as they can, look for a way again for 5 to 20 s, and are done then,
+   * too: compare `position` if it matters. Shut in by accident, on a chair or behind a rail, they get out by themselves.
+   */
   goTo(to: Place | Target, o?: { speed?: number; run?: boolean; near?: number }): Done;
+  /** Keeps `distance` (1.6 m) to somebody until the next order. */
   follow(who: Target, o?: { distance?: number; run?: boolean }): Done;
+  /** Runs until `until` metres (25) away. */
   flee(from: Target, o?: { until?: number }): Done;
+  /** Drops every order and act. A mind (`fight`, `fear`) goes on: `peace()` ends that. */
   stop(): void;
   /** Head and eyes follow it; null lets them wander. */
   lookAt(what: Target | Place | null): void;
   face(f: Facing): Done;
   /** Speaks with moving lips, closed captions and a voice, if one was made for the line. */
   say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: boolean }): Done;
-  /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. */
+  /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down and stay so until the next order. */
   act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number }): Done;
   /**
    * Library id or any object. Models that can be held carry empties: `grip` meets the palm of the main hand, `grip2` the other
@@ -139,17 +152,19 @@ export interface Person {
    */
   hold(item: string | Object3D | null, hand?: 'right' | 'left'): void;
   aimAt(what: Target | Place | null): void;
-  /** Hurts them where they were hit; at 0 health they fall. */
+  /** Hurts them where they were hit (`from`: where it came from, `at`: the point on the body); at 0 health they fall. A hit in the leg makes them limp, one in the arm can cost them the weapon. Refused for children. */
   hit(damage: number, from?: Vector3, at?: Vector3): void;
   /** Where a named joint is: 'head', 'chest', 'rightHand', 'leftFoot', ... */
   joint(name: string): Object3D;
   remove(): void;
 }
 export interface PeoplePart extends System {
+  /** `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. */
   add(id: string, o: { at: Place; facing?: Facing; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person;
   readonly all: readonly Person[];
-  /** Background people who walk about, stand and talk. */
-  crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit' }): Object3D;
+  /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
+  crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
+  /** The nearest living person, for example to `g.player.position`. */
   nearest(to: Vector3, o?: { within?: number; except?: readonly Person[] }): Person | null;
 }
 
@@ -383,6 +398,10 @@ export interface Game {
   readonly demo: boolean;
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
   readonly args: Readonly<Record<string, string>>;
+  /** From here the player may go on after a loss ("From Moose Bar" on the results screen). `data` is plain values; the next run finds it in `g.from`: `if (g.from) start at g.from.strip`. */
+  checkpoint(name: string, data?: unknown): void;
+  /** What the checkpoint kept, when this run starts from one; else null. */
+  readonly from: any;
   /** The three.js scene. Add to it freely, or use g.world.add for solid things. */
   readonly scene: Engine['scene'];
   readonly world: WorldPart;

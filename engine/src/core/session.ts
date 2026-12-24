@@ -38,6 +38,8 @@ export class Session {
   replays = true;
   /** Values from the command line (`--set scene=house`), readable as g.args. */
   args: Record<string, string> = {};
+  /** Where the player may start again after a loss: the last place the game named with g.checkpoint(). */
+  checkpoint: { name: string; data: unknown } | null = null;
   /** Pictures for the command line show the recording as a player sees it (REC), not the tape on the title screen (PLAY). */
   asPlayer = false;
   result: Results | null = null;
@@ -68,13 +70,14 @@ export class Session {
   }
 
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
-  async begin(demo: boolean, seed = (this.spec.seed ?? 1) + (demo ? this.count : 0)): Promise<void> {
+  async begin(demo: boolean, seed = (this.spec.seed ?? 1) + (demo ? this.count : 0), from: unknown = null): Promise<void> {
+    if (from === null) this.checkpoint = null;
     this.count++; this.building = true;
-    try { await this.build(demo, seed); } finally { this.building = false; }
+    try { await this.build(demo, seed, from); } finally { this.building = false; }
     this.debt = 0; this.last = 0;
     this.screens?.show(this.phase, this);
   }
-  private async build(demo: boolean, seed: number): Promise<void> {
+  private async build(demo: boolean, seed: number, from: unknown): Promise<void> {
     if (this.tooSlow) this.engine.lighten();
     this.watched = 0;
     this.engine.reset(seed);
@@ -82,7 +85,8 @@ export class Session {
     if (this.engine.view.model !== model) this.engine.view.setModel(model);
     this.input.bot.clear();
     this.result = null; this.after = 0; this.debt = 0;
-    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo, this.args);
+    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo, this.args, from);
+    this.run.onCheckpoint = (name, data) => { if (!this.run.demo) this.checkpoint = { name, data }; };
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;

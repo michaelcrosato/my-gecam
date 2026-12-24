@@ -16,8 +16,10 @@ export class Places {
     return new Proxy(this, {
       get: (t, k) => {
         if (k in t || typeof k === 'symbol' || k === 'step' || k === 'frame' || k === 'end') return (t as any)[k];
+        // Whoever only looks what this is (a test that walks through a game's state) must not be stopped; whoever calls it must.
+        if (/^(is[A-Z]|then$|toJSON$|constructor$|length$|position$|object$|children$|parent$)/.test(String(k))) return undefined;
         const near = nearest(String(k), Object.keys(ALL));
-        return fail(`g.place.${String(k)}`, 'there is no such place', near.length ? `did you mean g.place.${near[0]}()?` : `places: ${Object.keys(ALL).join(', ')}. See: ./gecam help place`);
+        return () => fail(`g.place.${String(k)}`, 'there is no such place', near.length ? `did you mean g.place.${near[0]}()?` : `places: ${Object.keys(ALL).join(', ')}. See: ./gecam help place`);
       },
     });
   }
