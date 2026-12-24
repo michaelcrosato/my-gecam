@@ -48,10 +48,10 @@ fn phase(c: f32) -> f32 { let g = air.forward; return 0.0795775 * (1.0 - g * g) 
   }
   if (frame.sunE.w > 0.0 && !traceAny(p, frame.sunDir.xyz, 0.0, 1e9, s)) { L += frame.sunE.xyz * phase(dot(frame.sunDir.xyz, d)); }
   let z = 1.0 - 2.0 * rnd(&s); let a = 6.2831853 * rnd(&s); let r = sqrt(max(0.0, 1.0 - z * z)); let w = vec3f(r * cos(a), z, r * sin(a)); let h = traceClosest(p, w, 0.0, 400.0, s);
-  if (h.tri == NO_HIT) { L += sky(w); } else { let q = surfaceAt(h, p, w); let c = cacheLookup(q.pos, q.n); L += bounceEmission(q) * frame.white + q.albedo * (c.direct + c.indirect) * frame.white; }
+  if (h.tri == NO_HIT) { if (!throughWindow(p, w)) { L += sky(w); } } else { let q = surfaceAt(h, p, w); let c = cacheLookup(q.pos, q.n); L += bounceEmission(q) * frame.white + q.albedo * (c.direct + c.indirect) * frame.white; }
   L = min(L / frame.white, vec3f(200.0));
   let c = frame.pos.xyz + rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)) * (sliceZ(f32(id.z) + 0.5) / ca); let pp = prevPixel(c); let uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
-  if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { let o = textureSampleLevel(airOld, airSamp, uvw, 0.0); if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, 0.08); } }
+  if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { let o = textureSampleLevel(airOld, airSamp, uvw, 0.0); if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, air.tint.w); } }
   textureStore(airOut, id, vec4f(L, 1.0));
 }`;
 
@@ -125,6 +125,7 @@ export class AirVolume {
   get texture(): GPUTexture { return this.vol[this.flip]; }
   private vol: GPUTexture[];
   private flip = 0;
+  private fresh = 0;
   private u: GPUBuffer;
   private samp: GPUSampler;
   private light: ComputePass;
@@ -138,9 +139,11 @@ export class AirVolume {
     this.light = gpu.pass('air light', build(AIR_LIGHT(...size)));
     this.applyPass = gpu.pass('air', build(AIR_APPLY(...size)));
   }
+  /** The light changed at once (a cut, a shot, an explosion): forget the air as it was. */
+  restart(): void { this.fresh = 0; }
   /** Lights the air. Skipped in clear air with nothing floating in it. */
   shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean): void {
-    this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, 0, air.density, air.height, air.base, air.forward]));
+    this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, Math.max(0.08, 1 / ++this.fresh), air.density, air.height, air.base, air.forward]));
     if (!needed && air.density <= 0) return;
     const old = this.vol[this.flip];
     this.flip ^= 1;

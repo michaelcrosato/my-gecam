@@ -53,7 +53,7 @@ export class View {
   setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.model = model; this.electronics.reset(); }
 
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
-  cut(): void { this.fresh = true; this.lighting.reset(); this.electronics.reset(); }
+  cut(): void { this.fresh = true; this.lighting.reset(); this.air.restart(); this.electronics.reset(); }
 
   /** Poses the camera; call after the electronics decided the field of view for this picture. */
   private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
