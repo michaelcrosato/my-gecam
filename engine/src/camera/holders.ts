@@ -1,5 +1,5 @@
 import { Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { Game, Route, Target } from '../contract.ts';
+import type { Game, Person, Route, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
 import { BodyMotion, type Carrier, HOLDS, type HoldId, MountMotion, type Shake, Spring } from './motion.ts';
@@ -124,8 +124,8 @@ export const FILM: Record<string, FilmStyle> = {
 
 /**
  * A person with a camera on somebody. They have legs, eyes and habits: they keep a distance, run to keep up, look where the
- * subject was a moment ago, leave room in front of a moving subject, zoom when it gets interesting (often late), and
- * search when a wall gets in the way. The player steers the subject; nobody steers the operator.
+ * subject was a moment ago, leave room in front of a moving subject, close in when somebody talks, swing over to whoever else
+ * is speaking, zoom when it gets interesting (often late), and search when a wall gets in the way. The player steers the subject; nobody steers the operator.
  */
 export class Operator implements Holder {
   readonly motion: BodyMotion;
@@ -154,6 +154,10 @@ export class Operator implements Holder {
   private time = 0;
   private started = false;
   private facing = 0;
+  private heard = false;
+  private listen = 0;
+  /** Somebody near the subject who has the word right now. */
+  private other: Person | null = null;
 
   constructor(g: Game, who: Target, style: FilmStyle, seed: number, rng: Random) {
     this.g = g; this.who = who; this.s = style; this.rng = rng;
@@ -190,17 +194,27 @@ export class Operator implements Holder {
     const head = w.set(this.position.x, this.position.y + 1.55, this.position.z).clone(), visible = this.g.world.sees(head, v.clone().setY(v.y + 1.25), [(this.who as any).object ?? this.who]);
     if (visible) { this.lost = 0; this.seenV.lerp(moved, 1 - Math.exp(-dt * 6)); this.seen.copy(this.past[0].p); } else { this.lost += dt; if (this.lost < 1.2) this.seen.addScaledVector(this.seenV, dt); else if (this.lost > 2.4) this.seen.lerp(v, 1 - Math.exp(-dt * 1.5)); }
 
+    // Ears: a voice makes the operator look and close in, half a second late.
+    const talking = !!(this.who as any).talking;
+    if (talking && !this.heard) this.think = Math.min(this.think, 0.3 + this.rng.next());
+    this.heard = talking;
+    if ((this.listen -= dt) <= 0) {
+      this.listen = 0.35 + 0.4 * this.rng.next();
+      const all = (this.who as any).joint && this.s.side !== 'behind' && !talking && speed < 2 ? this.g.people.all : [];
+      const next = all.find((p) => p !== this.who && p.talking && p.position.distanceTo(this.seen) < 5 && this.g.world.sees(head, p.position.clone().setY(p.position.y + 1.4), [p.object])) ?? null;
+      if (next && next !== this.other) { this.shot = this.rng.chance(0.5) ? 2 : 1; this.think = Math.max(this.think, 3); }
+      this.other = next;
+    }
     // Change of mind: another angle, another framing.
     if ((this.think -= dt) <= 0) {
       this.think = this.s.restless * (0.5 + this.rng.next());
       if (this.rng.chance(0.35)) this.side = -this.side;
       this.angle = this.side * this.rng.range(0.15, this.s.side === 'behind' ? 0.6 : 0.8);
-      const talking = !!(this.who as any).talking;
       this.shot = speed > 2 ? 0 : talking ? (this.rng.chance(0.6) ? 2 : 1) : this.rng.pick([0, 0, 1, 1, 2]);
     }
     if (speed > 2.6 && this.shot > 0 && this.rng.chance(dt * 1.4)) this.shot = 0; // notices late that wide would be better
-    const far = this.position.distanceTo(this.seen);
-    this.wantsZoom = this.s.shots[this.shot] * Math.min(3, Math.max(1, far / (this.s.distance * 1.7)));
+    const far = this.position.distanceTo(this.seen), on = this.other?.position ?? this.seen, there = this.position.distanceTo(on);
+    this.wantsZoom = this.s.shots[this.shot] * Math.min(3, Math.max(1, there / (this.s.distance * 1.7)));
 
     // Legs.
     const goal = this.spot(new Vector3()), off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = far < this.s.distance * 0.55;
@@ -225,7 +239,7 @@ export class Operator implements Holder {
     if (far > 40) { this.started = false; } // left hopelessly behind: the programme cuts to where the crew caught up
 
     // Aim: chest or face, a little ahead of somebody who moves.
-    const tall = ((this.who as any).height ?? 1.75) * (this.shot === 2 ? 0.88 : 0.72), aim = w.set(this.seen.x, this.seen.y + tall, this.seen.z);
+    const tall = ((this.who as any).height ?? 1.75) * (this.shot === 2 ? 0.87 : this.shot === 1 ? 0.78 : 0.68), aim = w.set(on.x, on.y + tall, on.z);
     const across = Math.sin(wrap(Math.atan2(this.seenV.x, -this.seenV.z) - headingTo(this.position, aim))) * Math.min(1, speed / 3);
     this.c.heading = headingTo(this.position, aim) + this.lead.step(across * 7 * RAD, dt);
     this.c.pitch = pitchTo(v.set(this.position.x, this.position.y + this.motion.spec.height, this.position.z), aim);
