@@ -1,0 +1,27 @@
+# g.world and g.props - solid things, rays, models
+
+```ts
+g.world.add(mesh, { at: [3, -2], facing: 90, surface: 'wood' });   // any three.js object: lit, filmed, solid
+g.world.add(door, { moves: true });          // something you move yourself: stays solid where it is now
+g.world.add(ivy, { solid: false });          // decoration
+g.world.remove(mesh);
+g.world.ground(x, z).y                       // floor height; ground(x, z, 5) looks down from 5 m, for upper storeys
+g.world.ray(from, direction, 60)             // first hit: { point, normal, distance, surface, object, person, vehicle } or null
+g.world.sees(a, b)                           // true when nothing solid is between two points
+g.world.path(from, to)                       // corners of a walk round obstacles
+g.world.tumble(crate, { mass: 8, velocity: new THREE.Vector3(2, 1, 0) });  // falls, bounces, rolls, comes to rest
+g.world.near(point, 3)                       // things within 3 m, nearest first
+```
+Surfaces: asphalt concrete gravel dirt grass leaves mud sand snow ice wood carpet tile metal water glass cloth flesh. They decide
+footsteps, bullet marks, tyre grip and dust.
+
+```ts
+g.props.add('sofa_brown', { at: [2, -3], facing: 180 });            // ids: npx gecam find sofa   /  look sofa_brown
+g.props.add('mug', { on: table, at: [0.2, 0.74, 0] });              // `on`: at is in the table's own space
+g.props.scatter(['rock_mossy', 'log_rotten'], { area: { round: [0, 0], radius: 40 }, every: 6, avoid: [{ along: path, width: 3 }] });
+g.props.picture('flat_posters', { at: [1, 1.6, -3.9], facing: 180, width: 1.2 });   // photographed flat; signs and windows glow at night
+g.props.picture('flat_rug_red', { at: [0, 0], facing: 0, lying: true });
+const m = g.props.material('brick_red'); new THREE.Mesh(geometry, m)  // uv 0..1 = one repeat; m.userData.metres says how big that is
+```
+Areas: `{ round: [x, z], radius }`, `{ from: [x, z], to: [x, z] }`, `{ along: [[x, z], ...], width }`.
+Small models (under 35 cm) are not solid unless you say `solid: true`.

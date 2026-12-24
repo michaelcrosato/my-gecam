@@ -1,7 +1,7 @@
 // Menus with one focus for every device: d-pad and stick move it, the mouse moves it by hovering, a tap moves and selects.
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { glyph } from './glyphs.ts';
-import { actionGlyphs, padStyle } from './prompts.ts';
+import { actionGlyphs, padStyle, pressWord } from './prompts.ts';
 import { swipeAway } from './swipe.ts';
 import type { ActionDef } from './actions.ts';
 import type { Input } from './input.ts';
@@ -219,9 +219,23 @@ export function createMenu(input: Input<any>, o: MenuOptions): Menu { return new
 
 // ---- ready-made settings ---------------------------------------------------------------------------------------------------
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
-/** Everything a player may change about the controls. Put these items in the game's own settings menu next to sound and camera shake. */
-export function inputSettings(input: Input<any>): MenuItem[] {
+export type Assist = 'aim' | 'fire' | 'throttle' | 'gears';
+/**
+ * Everything a player may change about the controls. Put these items in the game's own settings menu next to sound and
+ * camera shake. On a phone it lists the touch settings instead, with the assists the game uses: { assists: ['aim', 'fire'] }.
+ */
+export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[] } = {}): MenuItem[] {
   const s = input.settings; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+  if (input.device === 'touch') {
+    const all: Record<Assist, MenuItem> = {
+      aim: { kind: 'slider', id: 'touchAim', label: 'Aim help', value: s.touchAim, min: 0, max: 1, step: 0.1, format: pct, onChange: set('touchAim') }, fire: { kind: 'toggle', id: 'touchAutoFire', label: 'Fire by itself', value: s.touchAutoFire, onChange: set('touchAutoFire') },
+      throttle: { kind: 'toggle', id: 'touchAutoThrottle', label: 'Accelerate by itself', value: s.touchAutoThrottle, onChange: set('touchAutoThrottle') }, gears: { kind: 'toggle', id: 'touchAutoGears', label: 'Change gears by itself', value: s.touchAutoGears, onChange: set('touchAutoGears') },
+    };
+    return [
+      { kind: 'slider', id: 'touchSensitivity', label: 'Drag speed', value: s.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: pct, onChange: set('touchSensitivity') }, { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
+      { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...(o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; }),
+    ];
+  }
   const items: MenuItem[] = [
     { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') },
     { kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') },
@@ -234,8 +248,8 @@ export function inputSettings(input: Input<any>): MenuItem[] {
     const t: ToggleItem = {
       kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: input.dualsense.on, hint: 'Trigger resistance, light bar, tilt to aim. Chrome asks which controller to use.',
       onChange: (on) => {
-        if (!on) { void input.dualsense.disable(); return; }
-        void input.dualsense.enable().then((ok) => { if (!ok) { t.value = false; t.hint = input.dualsense.problem; } });
+        if (!on) { void input.dualsense.disable(); input.set({ dualsense: false }); return; }
+        void input.dualsense.enable().then((ok) => { if (!ok) { t.value = false; t.hint = input.dualsense.problem; } input.set({ dualsense: ok }); });
       },
     };
     items.push(t);
@@ -248,7 +262,7 @@ export function controlsMenu(input: Input<any>, o: Omit<MenuOptions, 'items'> = 
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
   items.push({ id: 'reset-all', label: 'Reset all', onSelect: () => input.resetBindings() });
   const menu = new Menu(input, { title: 'Controls', ...o, items, className: `controls ${o.className ?? ''}` });
-  const show = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } g.innerHTML = actionGlyphs(input, n) || '-'; } };
+  const show = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } const hold = pressWord(input, n); g.innerHTML = `${hold ? `<small>${hold}</small>` : ''}${actionGlyphs(input, n) || '-'}`; } };
   const change = async (n: string): Promise<void> => {
     const a = input.need(n, null, 'controlsMenu') as { type: string; def: ActionDef }; const it = menu.model.item(n);
     if (a.type !== 'button') { it.hint = 'Sticks, triggers and movement keys stay as they are.'; menu.paint(); return; }
@@ -267,7 +281,7 @@ export const controlGlyph = (input: Input<any>, control: string): string => glyp
 export const MENU_CSS = `
 .menu{--f:max(3.4vmin,17px);position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--f)*.5);box-sizing:border-box;
  padding:max(5vh,env(safe-area-inset-top)) max(7vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(7vw,env(safe-area-inset-left));
- font:600 var(--f)/1.2 system-ui,sans-serif;color:#f6f4ee;background:linear-gradient(90deg,#08090cf2,#08090cb0 60%,#08090c55);user-select:none;-webkit-user-select:none;touch-action:pan-y}
+ font:600 var(--f)/1.2 system-ui,sans-serif;color:#f6f4ee;background:linear-gradient(90deg,#08090cf5,#08090ce0 55%,#08090c90);user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .menu.behind{visibility:hidden}
 .menu h2{margin:0;font-size:1.7em;font-weight:700}
 .menu-list{display:flex;flex-direction:column;gap:.12em;overflow-y:auto;width:min(100%,26em);scrollbar-width:none}
@@ -276,8 +290,8 @@ export const MENU_CSS = `
 .menu-item.disabled{opacity:.4}
 .menu-label{flex:1}
 .menu-value{min-width:3.2em;text-align:right;display:flex;justify-content:flex-end;gap:.15em}
-.menu-value .glyph{height:1.55em}
-.menu-track{position:relative;width:8em;height:.42em;border-radius:1em;background:currentColor;flex:none;--v:0}
+.menu-value .glyph{height:1.55em}.menu-value small{align-self:center;font-size:.8em;margin-right:.3em}
+.menu-track{position:relative;width:min(8em,22vw);height:.42em;border-radius:1em;background:currentColor;flex:none;--v:0}
 .menu-track i{position:absolute;top:50%;left:calc(var(--v)*100%);width:.95em;height:.95em;border-radius:50%;transform:translate(-50%,-50%);background:#ffb938;box-shadow:0 0 0 .13em #131418}
 .menu-hint{margin:0;min-height:1.2em;font-size:.78em;font-weight:500;color:#c9c6bd}
 .menu-help{display:flex;gap:1.2em}

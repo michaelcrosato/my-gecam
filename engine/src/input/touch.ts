@@ -58,6 +58,7 @@ export class Touch {
   private pendingTap = 0;
   private now = 0;
   private unhook: (() => void)[] = [];
+  private guarded = false;
 
   constructor(input: Input<any>, o: TouchOptions) {
     this.input = input; this.o = o; this.check();
@@ -76,6 +77,7 @@ export class Touch {
     o.root.addEventListener('pointermove', (e) => this.move(e), { signal });
     o.root.addEventListener('pointerup', (e) => this.up(e, false), { signal }); o.root.addEventListener('pointercancel', (e) => this.up(e, true), { signal });
     o.root.addEventListener('contextmenu', (e) => { if (input.device === 'touch') e.preventDefault(); }, { signal }); // long press
+    window.addEventListener('popstate', () => { if (this.guarded) { this.guarded = false; input.requestPause('back'); } }, { signal });
     window.addEventListener('resize', () => this.place(), { signal }); screen.orientation?.addEventListener('change', () => this.place(), { signal });
     this.unhook = [input.addUi((dt) => this.step(dt)), input.on('device', (d) => this.show(d === 'touch'))];
     this.show(input.device === 'touch'); this.place();
@@ -120,13 +122,14 @@ export class Touch {
   private show(on: boolean): void { this.el.classList.toggle('on', on); this.o.root.classList.toggle('touching', on); if (!on) this.releaseAll(); this.place(); }
   private place(): void {
     const { root, picture } = this.o; const w = root.clientWidth || innerWidth; const h = root.clientHeight || innerHeight;
-    if (this.input.device !== 'touch') { for (const p of ['left', 'top', 'width', 'height', 'position']) picture.style.removeProperty(p); return; }
+    if (this.input.device !== 'touch') { for (const p of ['left', 'top', 'width', 'height', 'position']) picture.style.removeProperty(p); for (const k of ['x', 'w', 'b']) root.style.removeProperty(`--notes-${k}`); return; }
     const l = touchLayout(w, h, this.safeArea(), this.buttons.length, this.o.aspect); this.layout = l;
     this.el.dataset['kind'] = l.kind;
     put(picture, l.picture.x, l.picture.y, l.picture.w, l.picture.h); picture.style.position = 'absolute';
     const body = this.el.querySelector<HTMLElement>('.touch-body')!; body.style.top = l.kind === 'portrait' ? `${l.picture.y + l.picture.h}px` : '0';
     spot(this.base, l.stick); this.buttons.forEach(({ el }, i) => spot(el, l.buttons[i]!)); this.corner.forEach((el, i) => spot(el, l.corner[i]!));
     this.offerBox.style.right = `${l.offers.right}px`; this.offerBox.style.bottom = `${l.offers.bottom}px`;
+    for (const [k, v] of Object.entries({ x: l.notes.x + l.notes.w / 2, w: l.notes.w, b: h - l.notes.y - l.notes.h + 8 })) root.style.setProperty(`--notes-${k}`, `${v}px`);
     this.o.onLayout?.(l);
   }
 
@@ -158,6 +161,8 @@ export class Touch {
   }
   private up(e: PointerEvent, cancelled: boolean): void {
     if (this.o.fullscreen !== false && e.pointerType === 'touch' && !cancelled && !document.fullscreenElement) void this.input.fullscreen(); // lifting a finger counts as a user action, touching does not
+    // Android's back gesture starts where thumbs are. The first one opens the pause menu; a second one in a row leaves the game.
+    if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; history.pushState({ game: 'back guard' }, ''); }
     const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.release(f);
     const g = this.o.gestures; if (cancelled || f.role !== 'look' || !g || f.held) return;
     const long = this.now - f.t0; const dx = f.x - f.x0; const dy = f.y - f.y0;
@@ -220,15 +225,15 @@ export const TOUCH_CSS = `
 .touch-stick.flat::before{content:"";position:absolute;inset:22% -14%;border-radius:var(--r);background:#0b0c0e66;box-shadow:0 0 0 2px #eceae34d,inset 0 0 0 1px #0008}
 .touch-stick.down{opacity:1}
 .touch-knob{position:absolute;inset:27%;border-radius:50%;background:radial-gradient(circle at 50% 35%,#54565e,#33353b 70%);box-shadow:0 2px 6px #000a,inset 0 0 0 1.5px #eceae366}
-.touch-run{position:absolute;left:50%;top:-38%;width:26%;transform:translateX(-50%) rotate(-90deg);opacity:.45}.touch-stick.run .touch-run{opacity:1;color:#ffb938}
+.touch-run{position:absolute;left:50%;top:-56%;width:26%;transform:translateX(-50%) rotate(-90deg);opacity:.45}.touch-stick.run .touch-run{opacity:1;color:#ffb938}
 .touch-button{position:absolute;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;background:#1e2025d9;box-shadow:0 0 0 2px #eceae359,0 3px 8px #0007}
 .touch-button svg{width:44%;height:44%;flex:none}.touch-button span{text-align:center;max-width:calc(var(--r)*1.7);font-size:min(10.5px,calc(var(--r)*.3))}
 .touch-button.text span{font-size:12px;white-space:normal;text-align:center;padding:0 4px}
 .touch-button:first-of-type svg{width:50%;height:50%}
 .touch-button.down,.touch-offer.down{background:#eceae3;color:#17181b;box-shadow:0 0 0 2px #eceae3}
 .touch-button.small span{display:none}.touch-button.small svg{width:54%;height:54%}.touch-button.small{background:#1e2025a6}
-.touch-offers{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px}
-.touch-offer{display:flex;align-items:center;gap:9px;min-height:54px;padding:0 20px 0 14px;border-radius:27px;font-size:16px;background:#ffb938;color:#17181b;box-shadow:0 3px 12px #0009;animation:touch-pop .14s ease-out}
+.touch-offers{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.touch[data-kind=landscape] .touch-offers{flex-direction:row}
+.touch-offer{display:flex;align-items:center;gap:9px;height:54px;white-space:nowrap;padding:0 20px 0 14px;border-radius:27px;font-size:16px;background:#ffb938;color:#17181b;box-shadow:0 3px 12px #0009;animation:touch-pop .14s ease-out}
 .touch-offer svg{width:26px;height:26px}
 @keyframes touch-pop{from{transform:scale(.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){.touch-offer{animation:none}}

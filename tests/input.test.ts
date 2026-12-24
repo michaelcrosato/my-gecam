@@ -1,0 +1,295 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createInput } from '../engine/src/input/input.ts';
+import { presets } from '../engine/src/input/presets.ts';
+import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
+import { FakePad, playScript } from '../engine/src/input/fake.ts';
+import { explains, near, rig } from './helpers/input.ts';
+
+const B = (pad: any, keys: any, more: object = {}) => ({ type: 'button', pad, keys, ...more }) as any;
+
+test('a button is pressed for one frame, held, then released', () => {
+  const { input, pad, frame } = rig({ actions: { jump: B('cross', 'Space') } });
+  pad.press('cross'); frame();
+  assert.deepEqual([input.pressed('jump'), input.held('jump'), input.released('jump')], [true, true, false]);
+  frame(); assert.deepEqual([input.pressed('jump'), input.held('jump')], [false, true]);
+  frame(29); near(input.heldSeconds('jump'), 0.5, 1e-9);
+  pad.release('cross'); frame(); assert.deepEqual([input.held('jump'), input.released('jump')], [false, true]);
+  frame(); assert.equal(input.released('jump'), false);
+});
+
+test('a key tapped between two frames is not lost', () => {
+  const { input, keys, frame } = rig({ actions: { jump: B('cross', 'Space') } });
+  keys.tap('Space'); frame(); assert.equal(input.pressed('jump'), true);
+  frame(); assert.equal(input.released('jump'), true); assert.equal(input.held('jump'), false);
+  keys.down('Space'); frame(3); keys.up('Space'); keys.down('Space'); frame();
+  assert.equal(input.pressed('jump'), true, 'let go and pressed again inside one frame counts as a new press');
+  keys.up('Space'); frame(2);
+});
+
+test('fixed-step code: consume gives each press once and can accept an early one', () => {
+  const { input, keys, frame } = rig({ actions: { jump: B('cross', 'Space') } });
+  keys.tap('Space'); frame();
+  assert.deepEqual([1, 2, 3].map(() => input.consume('jump')), [true, false, false]);
+  keys.tap('Space'); frame(5); // 4 frames ago = 67 ms
+  assert.equal(input.consume('jump'), false); assert.equal(input.consume('jump', 0.1), true); assert.equal(input.consume('jump', 0.1), false);
+  keys.tap('Space'); frame(12); assert.equal(input.consume('jump', 0.1), false, 'too long ago');
+});
+
+test('trigger travel: value, press point with hysteresis', () => {
+  const { input, pad, frame } = rig({ actions: { fire: B('R2', 'MouseLeft', { pressPoint: 0.5 }) } });
+  pad.set('R2', 0.45); frame(); assert.equal(input.held('fire'), false); near(input.value('fire'), (0.45 - 0.04) / 0.92, 1e-9);
+  pad.set('R2', 0.6); frame(); assert.equal(input.pressed('fire'), true);
+  pad.set('R2', 0.42); frame(); assert.equal(input.held('fire'), true, 'still down just below the press point');
+  pad.set('R2', 0.2); frame(); assert.equal(input.held('fire'), false);
+  pad.set('R2', 0.02); frame(); assert.equal(input.value('fire'), 0);
+});
+
+test('tap and hold share a pad button, while keys stay plain presses', () => {
+  const { input, pad, keys, frame, seconds } = rig({ actions: { reload: B('square', 'R', { on: { pad: 'tap' } }), use: B('square', 'F', { on: { pad: 'hold' }, holdSeconds: 0.5 }) } });
+  pad.press('square'); seconds(0.2); assert.equal(input.held('reload'), false); near(input.holdProgress('use'), 0.367, 0.05);
+  pad.release('square'); frame(); assert.equal(input.pressed('reload'), true); assert.equal(input.pressed('use'), false);
+  frame(); assert.equal(input.held('reload'), false);
+  pad.press('square'); let fired = 0; for (let i = 0; i < 60; i++) { frame(); if (input.pressed('use')) fired++; }
+  assert.equal(fired, 1); assert.equal(input.held('use'), true); assert.equal(input.holdProgress('use'), 1);
+  pad.release('square'); frame(); assert.equal(input.pressed('reload'), false, 'a long hold is not a tap'); assert.equal(input.released('use'), true);
+  keys.down('F'); frame(); assert.equal(input.pressed('use'), true, 'on the keyboard F works at once');
+});
+
+test('toggle on the pad, hold on the keyboard, and the player can change it', () => {
+  const { input, pad, keys, frame } = rig({ actions: { crouch: B('circle', 'C', { toggle: 'pad' }) } });
+  pad.press('circle'); frame(); pad.release('circle'); frame(3); assert.equal(input.held('crouch'), true);
+  pad.press('circle'); frame(); assert.equal(input.held('crouch'), false); assert.equal(input.released('crouch'), true); pad.release('circle'); frame();
+  keys.down('C'); frame(2); assert.equal(input.held('crouch'), true); keys.up('C'); frame(); assert.equal(input.held('crouch'), false);
+  input.set({ toggles: { crouch: true } });
+  keys.tap('C'); frame(3); assert.equal(input.held('crouch'), true);
+  input.touch.press('crouch'); frame(2); assert.equal(input.held('crouch'), false, 'a touch button switches it off again');
+});
+
+test('sticks: dead zone without a jump, full tilt before the rim, y is forward', () => {
+  const { input, pad, frame } = rig({ actions: { move: { type: 'vector', pad: 'leftStick', keys: 'WASD' } } });
+  pad.stick('left', 0.08, 0.08); frame(); assert.deepEqual(input.vector('move'), { x: 0, y: 0 });
+  pad.stick('left', 0, 0.13); frame(); assert.ok(input.vector('move').y > 0 && input.vector('move').y < 0.02);
+  pad.stick('left', 0, 0.96); frame(); assert.deepEqual(input.vector('move'), { x: 0, y: 1 });
+  pad.stick('left', 0.7, -0.7); frame(); const v = input.vector('move'); near(v.x, -v.y); near(Math.hypot(v.x, v.y), 1, 1e-9);
+});
+test('keys make a unit vector on diagonals; the stronger device wins', () => {
+  const { input, pad, keys, frame } = rig({ actions: { move: { type: 'vector', pad: 'leftStick', keys: 'WASD+arrows' } } });
+  keys.down('W'); keys.down('Right'); frame(); near(input.vector('move').x, Math.SQRT1_2); near(input.vector('move').y, Math.SQRT1_2);
+  keys.down('S'); keys.up('Right'); frame(); assert.deepEqual(input.vector('move'), { x: 0, y: 0 });
+  keys.up('W'); keys.up('S'); pad.stick('left', -0.5, 0); frame(); assert.ok(input.vector('move').x < -0.4);
+});
+
+test('steering with keys ramps like a wheel, with the pad it is direct', () => {
+  const { input, pad, keys, frame, seconds } = rig({ actions: presets.drive() });
+  keys.down('D'); frame(); const first = input.value('steer'); assert.ok(first > 0 && first < 0.06, String(first));
+  seconds(0.4); assert.equal(input.value('steer'), 1);
+  keys.up('D'); keys.down('A'); frame(3); assert.ok(input.value('steer') < 0.75, 'reversing first lets the wheel fall back fast');
+  seconds(0.6); assert.equal(input.value('steer'), -1); keys.up('A'); seconds(0.3); assert.equal(input.value('steer'), 0);
+  pad.stick('left', 1, 0); frame(); assert.equal(input.value('steer'), 1);
+  pad.set('R2', 0.5); frame(); near(input.value('throttle'), 0.5, 0.001);
+});
+
+test('one wheel notch zooms as far as a short trigger pull, and switches one weapon each', () => {
+  const { input, keys, frame } = rig({ actions: { zoom: { type: 'axis', pad: { minus: 'L2', plus: 'R2' }, keys: { minus: 'WheelDown', plus: 'WheelUp' } } } });
+  let sum = 0; keys.wheel(1); for (let i = 0; i < 30; i++) { frame(); sum += input.value('zoom') / 60; } near(sum, 0.12, 0.02);
+  sum = 0; keys.wheel(-3); for (let i = 0; i < 60; i++) { frame(); sum += input.value('zoom') / 60; } near(sum, -0.36, 0.03);
+  const w = rig({ actions: { next: B('triangle', 'WheelDown') } }); let n = 0;
+  w.keys.wheel(-1); w.keys.wheel(-1); w.keys.wheel(-1); for (let i = 0; i < 30; i++) { w.frame(); if (w.input.pressed('next')) n++; }
+  assert.equal(n, 3, 'three notches inside one frame are three weapons');
+});
+
+test('a trackpad scrolls in crumbs: they add up to notches instead of counting one each', () => {
+  const { input, keys, frame, window } = rig({ actions: { next: B('triangle', 'WheelDown') } }); let n = 0;
+  for (let i = 0; i < 60; i++) { window.dispatchEvent(Object.assign(new Event('wheel', { cancelable: true }), { deltaY: 4, wheelDeltaY: -12, deltaMode: 0 })); frame(); if (input.pressed('next')) n++; }
+  frame(10); assert.ok(n === 6, `${n} notches from 60 crumbs of a tenth`); keys.wheel(1); frame(); assert.equal(input.pressed('next'), false);
+});
+test('look: same sign on every device, radians per frame, independent of frame rate', () => {
+  const run = (fps: number) => { const r = rig({ actions: { look: { type: 'look', pad: 'rightStick', speed: 180 } as any } } as any); return r; };
+  assert.throws(() => run(60), /no keyboard or mouse control/);
+  const turned = (fps: number) => { const r = rig({ actions: { look: { type: 'look', pad: 'rightStick', mouse: true, speed: 180 } } }); r.pad.stick('right', 0.9, 0); let yaw = 0; for (let i = 0; i < fps; i++) { r.input.update(1 / fps); yaw += r.input.look('look').yaw; } return (yaw * 180) / Math.PI; };
+  const a = turned(60); const b = turned(144); near(a, b, 0.5); assert.ok(a < -150 && a > -180, `stick right turns right (negative yaw): ${a}`);
+  const r = rig({ actions: { look: { type: 'look', pad: 'rightStick', mouse: true } } });
+  r.pad.stick('right', 0, 0.9); r.frame(); assert.ok(r.input.look('look').pitch > 0, 'stick up looks up');
+  r.input.set({ invertY: true }); r.frame(); assert.ok(r.input.look('look').pitch < 0);
+  r.input.lookScale = 0.25; const slow = Math.abs((r.frame(), r.input.look('look').pitch)); r.input.lookScale = 1; r.frame(); near(slow * 4, Math.abs(r.input.look('look').pitch), 1e-6);
+});
+
+test('device switching: presses at once, bumps never, clear movement after a moment', () => {
+  const { input, pad, keys, frame, seconds } = rig({ actions: presets.shooter() });
+  const log: string[] = []; input.on('device', (d) => log.push(d));
+  assert.equal(input.device, 'kbm');
+  pad.stick('right', 0.2, 0.1); seconds(3); assert.equal(input.device, 'kbm', 'a drifting stick stays silent');
+  pad.press('cross'); frame(); assert.equal(input.device, 'pad'); pad.release('cross'); pad.rest(); frame();
+  keys.move(8, 3); seconds(0.5); assert.equal(input.device, 'pad', 'a bumped desk does not flip the prompts');
+  for (let i = 0; i < 20; i++) { keys.move(20, 0); frame(); } assert.equal(input.device, 'kbm', 'a real mouse move does');
+  pad.stick('left', 0, 1); seconds(0.6); assert.equal(input.device, 'pad', 'so does a fully pushed stick');
+  for (let i = 0; i < 60; i++) { keys.move(20, 0); frame(); } assert.equal(input.device, 'pad', 'but not while the other device is in use');
+  keys.tap('R'); frame(); assert.equal(input.device, 'kbm');
+  assert.deepEqual(log, ['pad', 'kbm', 'pad', 'kbm']);
+});
+test('soft signals cannot make the prompts flicker', () => {
+  const { input, pad, keys, frame } = rig({ actions: presets.shooter() });
+  let changes = 0; input.on('device', () => changes++);
+  pad.press('cross'); frame(); pad.release('cross');
+  for (let i = 0; i < 600; i++) { pad.stick('left', Math.sin(i / 7) * 0.9, 0); keys.move(15, 0); frame(); } // both at once for ten seconds
+  assert.ok(changes <= 3, `changed ${changes} times in 10 s`);
+});
+
+test('modes: only the right actions live, and a held button does not leak into the next mode', () => {
+  const { input, pad, frame } = rig({ actions: { enter: B('triangle', 'E', { mode: 'foot' }), camera: B('triangle', 'V', { mode: 'car' }), horn: B('L3', 'H', { mode: 'car' }) }, mode: 'foot' });
+  pad.press('triangle'); frame(); assert.equal(input.pressed('enter'), true);
+  input.setMode('car'); frame(3); assert.equal(input.held('camera'), false, 'the press that entered the car must not switch the camera');
+  pad.release('triangle'); frame(); pad.press('triangle'); frame(); assert.equal(input.pressed('camera'), true); assert.equal(input.held('enter'), false);
+  explains(() => input.setMode('boat'), /setMode\('boat'\)/, /foot, car/);
+});
+test('a menu takes the input, and gives it back cleanly', () => {
+  const { input, pad, frame } = rig({ actions: { jump: B('cross', 'Space'), move: { type: 'vector', pad: 'leftStick', keys: 'WASD' } } });
+  pad.press('options'); frame(); assert.equal(input.pressed('pause'), true); input.pushUi(); pad.release('options'); frame();
+  pad.press('cross'); pad.stick('left', 0, 1); frame(); assert.equal(input.pressed('uiAccept'), true); assert.equal(input.held('jump'), false); assert.equal(input.vector('move').y, 0); assert.equal(input.vector('uiMove').y, 1);
+  input.popUi(); frame(); assert.equal(input.held('jump'), false, 'the accept press must not make the player jump');
+  assert.equal(input.vector('move').y, 1, 'sticks carry on');
+  pad.release('cross'); frame(); pad.press('cross'); frame(); assert.equal(input.pressed('jump'), true);
+});
+
+test('lost controller and lost focus arrive as one pause press', () => {
+  const { input, pad, pads, frame } = rig({ actions: presets.walk() });
+  const seen: any[] = []; input.on('pad', (p) => seen.push(p.connected));
+  pad.press('cross'); frame(); pads[0] = null; frame(); assert.equal(input.pressed('pause'), true); assert.equal(input.pauseReason, 'controller'); assert.deepEqual(seen, [false]);
+  frame(); assert.equal(input.pressed('pause'), false);
+  pads[0] = new FakePad(); frame(); assert.deepEqual(seen, [false, true]); assert.equal(input.pad!.brand, 'playstation');
+});
+test('a pad that appears with its first press already down counts, as Chrome reveals pads', () => {
+  const pads: (FakePad | null)[] = [null]; const { input, frame } = rig({ actions: { jump: B('cross', 'Space') }, pads });
+  const p = new FakePad(); p.press('cross'); pads[0] = p; frame(); assert.equal(input.device, 'pad'); assert.equal(input.pressed('jump'), true);
+});
+test('two controllers: the one used last plays', () => {
+  const a = new FakePad({ index: 0 }); const b = new FakePad({ index: 1, id: 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0b12)' });
+  const { input, frame } = rig({ actions: { jump: B('cross', 'Space') }, pads: [a, b] });
+  a.press('cross'); frame(); a.release('cross'); frame(); assert.equal(input.pad!.brand, 'playstation');
+  b.press('cross'); frame(); assert.equal(input.pad!.brand, 'xbox'); assert.equal(input.held('jump'), true); b.release('cross'); frame();
+  a.press('cross'); frame(); assert.equal(input.pad!.brand, 'playstation'); assert.equal(input.held('jump'), true);
+});
+
+test('rumble: bumps ride on the hum, commands stay few, and the motors stop', async () => {
+  const { input, pad, frame, seconds } = rig({ actions: presets.drive() });
+  input.hum('engine', 0, 0.2); frame(); assert.equal(pad.rumbles.length, 0, 'silent while the keyboard is in use');
+  pad.press('cross'); frame(2); pad.release('cross');
+  input.rumble({ strong: 0.8, seconds: 0.2 }); frame();
+  const hit = pad.rumbles.at(-1)!; assert.equal(hit.type, 'dual-rumble'); near(hit.strongMagnitude!, 0.8, 0.05); near(hit.weakMagnitude!, 0.2, 1e-9);
+  seconds(0.5); near(pad.rumbles.at(-1)!.strongMagnitude!, 0); near(pad.rumbles.at(-1)!.weakMagnitude!, 0.2);
+  pad.rumbles.length = 0; seconds(1); assert.ok(pad.rumbles.length <= 8, `${pad.rumbles.length} commands per second for a steady hum`);
+  assert.ok(pad.rumbles.every((r) => r.duration! <= 5000), 'Chrome rejects effects over 5 s');
+  input.pushUi(); frame(2); assert.equal(pad.rumbles.at(-1)!.type, 'reset', 'a paused engine does not buzz on in the menu'); input.popUi(); frame(2); near(pad.rumbles.at(-1)!.weakMagnitude!, 0.2);
+  input.hum('engine', 0, 0); frame(2); assert.equal(pad.rumbles.at(-1)!.type, 'reset');
+  input.set({ rumble: 0 }); pad.rumbles.length = 0; input.rumble({ strong: 1 }); seconds(0.3); assert.equal(pad.rumbles.length, 0);
+});
+test('Xbox trigger motors are used when the pad has them', () => {
+  const p = new FakePad({ triggerRumble: true }); const { input, frame } = rig({ actions: presets.shooter(), pads: [p] });
+  p.press('cross'); frame(); input.rumble({ rightTrigger: 1, seconds: 0.1 }); frame(); assert.equal(p.rumbles.at(-1)!.type, 'trigger-rumble'); assert.equal(p.rumbles.at(-1)!.rightTrigger, 1);
+});
+test('on a phone the same calls reach navigator.vibrate', () => {
+  const { input, frame, vibrations } = rig({ actions: presets.shooter() });
+  input.signal('touch', 1, true); input.rumble({ strong: 1, seconds: 0.1 }); frame(); assert.deepEqual(vibrations.at(-1), [150]);
+});
+
+test('scripts play the game, and a real press takes over', () => {
+  const { input, pad, frame } = rig({ actions: presets.walk() });
+  const run = playScript(input, [{ at: 0, hold: 'move', value: [0, 1], for: 1 }, { at: 0.5, press: 'jump' }, { at: 1, turn: [90, 0], for: 0.5 }]);
+  let forward = 0; let jumps = 0; let yaw = 0; let frames = 0;
+  while (run.step(1 / 60)) { frame(); frames++; forward += input.vector('move').y / 60; jumps += +input.pressed('jump'); yaw += input.look('look').yaw; }
+  near(forward, 1, 0.04); assert.equal(jumps, 1); near(yaw, Math.PI / 2, 1e-6); near(frames / 60, 1.5, 0.05);
+  let who = ''; input.on('takeover', (d) => { who = d; }); input.bot.vector('move', 0, 1); frame(120); assert.ok(input.idleSeconds > 1.9);
+  pad.press('options'); frame(); assert.equal(who, 'pad'); assert.equal(input.vector('move').y, 0); assert.equal(input.idleSeconds, 0);
+});
+
+test('the shot falls where a weapon effect breaks', () => {
+  const { input, pad, frame } = rig({ actions: presets.shooter() }); const e = TriggerEffect.weapon({ from: 2, to: 6, strength: 7 });
+  pad.set('R2', 0.5); frame(); assert.equal(input.held('fire'), true); pad.rest(); frame(); input.setPressPoint('fire', e.breakPoint!); pad.set('R2', 0.5); frame(); assert.equal(input.held('fire'), false); pad.set('R2', 0.68); frame(); assert.equal(input.pressed('fire'), true);
+  pad.rest(); frame(); input.setPressPoint('fire', null); pad.set('R2', 0.5); frame(); assert.equal(input.held('fire'), true); explains(() => input.setPressPoint('fire', 3), /Press point/, /0\.05 to 0\.95/);
+});
+test('keycaps follow the player\'s keyboard, unknown pads are named', async () => {
+  const odd = { id: 'Some Wheel (Vendor: 1234 Product: 5678)', index: 0, connected: true, mapping: '', axes: [0], buttons: [] };
+  const { input, frame } = rig({ actions: presets.walk(), pads: [odd as any], env: { layoutMap: () => Promise.resolve(new Map([['KeyW', 'z'], ['KeyQ', 'a']])) } }); await new Promise((r) => setTimeout(r, 5)); frame();
+  assert.equal(input.label('KeyW'), 'Z'); assert.equal(input.label('ShiftLeft'), 'SHIFT'); assert.equal(input.label('KeyE'), 'E'); assert.match(input.unsupportedPad!, /Some Wheel/); assert.equal(input.pad, null);
+});
+test('rebinding: bind, swap, refuse, cancel, save, load, reset', async () => {
+  const r = rig({ actions: presets.shooter(), storageKey: 'game' }); const { input, pad, keys, frame, storage } = r;
+  let p = input.rebind('melee', 'keys'); frame(); keys.tap('B'); frame(); assert.deepEqual(await p, { status: 'bound', control: 'KeyB' });
+  frame(); assert.equal(input.held('melee'), false, 'the key that was just bound does not fire'); keys.tap('B'); frame(); assert.equal(input.pressed('melee'), true);
+  p = input.rebind('grenade', 'keys'); frame(); keys.tap('B'); frame(); assert.deepEqual(await p, { status: 'swapped', control: 'KeyB', with: 'melee' });
+  assert.deepEqual([input.controls('grenade', 'keys'), input.controls('melee', 'keys')], [['KeyB'], ['KeyG']]);
+  p = input.rebind('grenade', 'keys'); frame(); keys.tap('W'); frame(); assert.deepEqual(await p, { status: 'refused', control: 'KeyW', with: 'move' });
+  p = input.rebind('grenade', 'pad'); frame(); pad.press('options'); frame(); assert.deepEqual(await p, { status: 'cancelled' }); pad.release('options'); frame();
+  p = input.rebind('fire', 'pad'); frame(); pad.press('R1'); frame(); assert.deepEqual(await p, { status: 'swapped', control: 'R1', with: 'grenade' }); pad.release('R1'); frame();
+  assert.deepEqual([input.controls('fire', 'pad'), input.controls('grenade', 'pad')], [['R1'], ['R2']]);
+  input.set({ invertY: true, mouseSensitivity: 2 });
+  const again = createInput({ actions: presets.shooter(), storageKey: 'game', settings: { mouseSensitivity: 0.5 }, env: { window: null, document: null, getGamepads: () => [], storage } });
+  assert.equal(again.settings.invertY, true); assert.equal(again.settings.mouseSensitivity, 2, "the player's choice beats the game's default");
+  assert.deepEqual(again.controls('fire', 'pad'), ['R1']); again.resetBindings(); assert.deepEqual(again.controls('fire', 'pad'), ['R2']);
+});
+test('stale or broken saved data never stops a game', () => {
+  const storage = { getItem: () => '{"settings":{"glyphs":"banana","rumble":9,"gone":1,"toggles":{"nope":true}},"bindings":{"nope":{"pad":"cross"},"fire":{"pad":"cross","keys":"zzz"}}}', setItem() {} };
+  const i = createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage } });
+  assert.deepEqual(i.controls('fire', 'pad'), ['R2']); assert.equal(i.settings.rumble, 1); assert.deepEqual(i.settings.toggles, {});
+  assert.equal(i.settings.glyphs, 'playstation');
+  createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => 'not json', setItem() { throw new Error('full'); } } } }).set({ invertY: true });
+});
+
+test('every preset compiles, works on both devices, and has a label for every action', () => {
+  for (const [name, make] of Object.entries(presets)) {
+    const actions = make() as Record<string, any>; const { input } = rig({ actions });
+    for (const [n, a] of Object.entries(actions)) {
+      assert.ok(a.label, `${name}.${n} has no label`);
+      if (a.pad !== null) assert.ok(input.controls(n as any, 'pad').length, `${name}.${n} pad`);
+      if (a.keys !== null || a.mouse) assert.ok(input.controls(n as any, 'keys').length, `${name}.${n} keys`);
+    }
+  }
+});
+
+test('mistakes explain themselves', () => {
+  const make = (actions: any, more: object = {}) => () => createInput({ actions, env: { window: null, document: null, getGamepads: () => [], storage: null }, ...more } as any);
+  explains(make({ fire: B('A', 'F') }), /'A' is an Xbox name/, /'cross'/);
+  explains(make({ fire: B('r2', 'F') }), /no pad button named 'r2'/, /'R2'/);
+  explains(make({ fire: B('rightStick', 'F') }), /is a stick/, /R3/);
+  explains(make({ fire: B('R2', 'LMB') }), /no mouse control named 'LMB'/, /MouseLeft/);
+  explains(make({ fire: B('R2', 'Spacebar') }), /no key named 'Spacebar'/, /'Space'/);
+  explains(make({ fire: B('R2', 'F11') }), /Chrome toggles fullscreen/, /another key/);
+  explains(make({ fire: B('R2', undefined) }), /no keyboard or mouse control/, /keys: null/);
+  explains(make({ fire: B('touchpad', 'M') }), /many controllers do not have/, /'create'/);
+  explains(make({ duck: B('circle', 'Ctrl') }), /only on Ctrl/, /'C', 'Ctrl'/);
+  explains(make({ fire: { typ: 'button', type: 'button', pad: 'R2', keys: 'F' } }), /unknown field "typ"/, /"type"/);
+  explains(make({ fire: { type: 'trigger', pad: 'R2' } }), /type "trigger"/, /'button'/);
+  explains(make({ move: { type: 'vector', pad: 'leftstick', keys: 'WASD' } }), /no pad stick named 'leftstick'/, /'leftStick'/);
+  explains(make({ steer: { type: 'axis', pad: 'leftStick', keys: 'A' } }), /two directions/, /leftStick\.x/);
+  explains(make({ a: B('cross', 'E'), b: B('cross', 'F') }), /"a" and "b" both use pad control 'cross'/, /different modes/);
+  explains(make({ a: B('cross', 'W'), move: { type: 'vector', pad: 'leftStick', keys: 'WASD' } }), /KeyW/, /free control/);
+  explains(make({ uiAccept: B('cross', 'E') }), /built-in/, /Rename/);
+  explains(make({ 'open door': B('cross', 'E') }), /not a plain word/, /openDoor/);
+  explains(make({ fire: B('R2', 'F') }, { settings: { invertLook: true } }), /No input setting named "invertLook"/, /Write "invertY"|Settings are/);
+  explains(() => createInput({} as any), /needs actions/, /presets\.shooter/);
+  const { input, frame } = rig({ actions: presets.shooter() }); const any = input as any;
+  explains(() => any.pressed('fir'), /pressed\('fir'\): no such action/, /'fire'/);
+  explains(() => any.pressed('move'), /"move" is a 'vector' action/, /input\.vector\('move'\)/);
+  explains(() => any.value('look'), /'look' action/, /input\.look\('look'\)/);
+  explains(() => any.update('16'), /needs the frame time/, /1 \/ 60/);
+  explains(() => { for (let i = 0; i < 4; i++) input.update(16.7); }, /looks like milliseconds/, /\/ 1000/);
+  explains(() => any.on('click', () => {}), /input\.on\('click'\)/, /device, pad/);
+  explains(() => input.rumble({ strong: 2 }), /rumble strong is 2/, /0 to 1/);
+  explains(() => (input as any).rumble({ power: 1 }), /power/, /strong, weak/);
+  explains(() => input.captureMouse(null as any), /needs a page/, /input\.bot/);
+  explains(() => input.bind('fire', { pad: 'cross' }), /already belongs to "jump"/, /rebind\(\)/);
+  explains(() => input.bot.vector('move', 0, 5), /outside/, /-1/);
+  explains(() => playScript(input, [{ at: 0, hold: 'move', value: [0, 1] }]), /without a duration/, /for: 0\.5/);
+  explains(() => playScript(input, [{ at: 0, press: 'jmp' }]), /no such action/, /'jump'/);
+  const idle = createInput({ actions: presets.walk(), env: { window: null, document: null, getGamepads: () => [], storage: null } });
+  explains(() => idle.pressed('jump'), /before the first input\.update/, /start of every frame/);
+  frame();
+});
+
+test('one update costs microseconds', () => {
+  const { input, pad } = rig({ actions: presets.shooter() }); pad.stick('left', 0.5, 0.5); pad.press('R2');
+  for (let i = 0; i < 5000; i++) input.update(1 / 60);
+  const t = performance.now(); for (let i = 0; i < 20000; i++) input.update(1 / 60); const us = ((performance.now() - t) / 20000) * 1000;
+  console.log(`    update(): ${us.toFixed(1)} us with ${Object.keys(presets.shooter()).length + 7} actions`); assert.ok(us < 200);
+});

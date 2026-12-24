@@ -1,0 +1,129 @@
+{
+ "font_broadcast": {
+  "kind": "font",
+  "about": "Bold sans of television captions and news graphics, 1980s and 90s",
+  "tags": [
+   "caption",
+   "news",
+   "sans",
+   "bold",
+   "helvetica"
+  ],
+  "files": {
+   "font": "fonts/broadcast.woff2"
+  },
+  "data": {
+   "family": "gc-broadcast"
+  },
+  "bytes": 15632,
+  "licence": "GUST Font License 1.0",
+  "author": "B. Jackowski and J. M. Nowacki (GUST), after URW",
+  "source": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros",
+  "always": true
+ },
+ "font_race": {
+  "kind": "font",
+  "about": "Wide black italic of racing videos and motorsport titles",
+  "tags": [
+   "race",
+   "title",
+   "italic",
+   "wide"
+  ],
+  "files": {
+   "font": "fonts/race.woff2"
+  },
+  "data": {
+   "family": "gc-race"
+  },
+  "bytes": 7404,
+  "licence": "OFL-1.1",
+  "author": "Omnibus-Type",
+  "source": "https://github.com/Omnibus-Type/Archivo",
+  "always": true
+ },
+ "font_gothic_jp": {
+  "kind": "font",
+  "about": "Heavy Japanese gothic of 1990s television and car videos: kana and the kanji racing needs",
+  "tags": [
+   "japanese",
+   "race",
+   "kanji",
+   "caption"
+  ],
+  "files": {
+   "font": "fonts/gothic-jp.woff2"
+  },
+  "data": {
+   "family": "gc-gothic-jp"
+  },
+  "bytes": 48656,
+  "licence": "OFL-1.1",
+  "author": "The M+ Project Authors",
+  "source": "https://github.com/coz-m/MPLUS_FONTS",
+  "always": true
+ },
+ "font_hand": {
+  "kind": "font",
+  "about": "Felt-tip handwriting as on a cassette label",
+  "tags": [
+   "handwriting",
+   "label",
+   "marker",
+   "tape"
+  ],
+  "files": {
+   "font": "fonts/hand.woff2"
+  },
+  "data": {
+   "family": "gc-hand"
+  },
+  "bytes": 17452,
+  "licence": "OFL-1.1",
+  "author": "Kimberly Geswein",
+  "source": "https://fonts.google.com/specimen/Covered+By+Your+Grace",
+  "always": true
+ },
+ "font_typewriter": {
+  "kind": "font",
+  "about": "Office typewriter for forms, evidence labels and reports",
+  "tags": [
+   "typewriter",
+   "form",
+   "police",
+   "mono"
+  ],
+  "files": {
+   "font": "fonts/typewriter.woff2"
+  },
+  "data": {
+   "family": "gc-typewriter"
+  },
+  "bytes": 11236,
+  "licence": "OFL-1.1",
+  "author": "Alan Dague-Greene for Quote-Unquote Apps",
+  "source": "https://github.com/quoteunquoteapps/CourierPrime",
+  "always": true
+ },
+ "font_film": {
+  "kind": "font",
+  "about": "Bookish serif of documentary film titles",
+  "tags": [
+   "serif",
+   "documentary",
+   "film",
+   "title"
+  ],
+  "files": {
+   "font": "fonts/film.woff2"
+  },
+  "data": {
+   "family": "gc-film"
+  },
+  "bytes": 15812,
+  "licence": "GUST Font License 1.0",
+  "author": "B. Jackowski and J. M. Nowacki (GUST), after URW",
+  "source": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/pagella",
+  "always": true
+ }
+}

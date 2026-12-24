@@ -48,6 +48,15 @@ export class DualSenseAudio {
     await ctx.resume();
     return true;
   }
+  /** Plays a waveform on the coils. False when they cannot be reached; `problem` says why. */
+  wave(f: Waveform, seconds: number): boolean {
+    if (!this.ctx || !this.coilLeft || !this.coilRight) return false;
+    const rate = this.ctx.sampleRate; const n = Math.ceil(seconds * rate); const b = this.ctx.createBuffer(2, n, rate); const l = b.getChannelData(0); const r = b.getChannelData(1);
+    for (let i = 0; i < n; i++) { const v = f(i / rate); if (!v) break; l[i] = Math.tanh(v[0]); r[i] = Math.tanh(v[1]); }
+    const src = new AudioBufferSourceNode(this.ctx, { buffer: b }); const split = new ChannelSplitterNode(this.ctx, { numberOfOutputs: 2 });
+    src.connect(split); split.connect(this.coilLeft, 0); split.connect(this.coilRight, 1); src.start(); src.onended = () => split.disconnect();
+    return true;
+  }
   /** Built-in microphone (two channels, 48 kHz, USB only). Needs the same permission. */
   async microphone(): Promise<MediaStream> {
     const d = await this.find('audioinput');

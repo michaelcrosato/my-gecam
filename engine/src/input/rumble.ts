@@ -26,10 +26,10 @@ export class RumbleMixer {
   }
   clear(): void { this.pulses = []; this.hums.clear(); }
 
-  /** Advance time and return the current mix. Bumps ride on top of the hum instead of replacing it. */
-  mix(dt: number): Mix {
+  /** Advance time and return the current mix. Bumps ride on top of the hum. `muteHums` is for menus: a paused engine must not buzz on. */
+  mix(dt: number, muteHums = false): Mix {
     const m: Mix = { strong: 0, weak: 0, leftTrigger: 0, rightTrigger: 0 };
-    for (const h of this.hums.values()) { m.strong = Math.max(m.strong, h.strong); m.weak = Math.max(m.weak, h.weak); }
+    if (!muteHums) for (const h of this.hums.values()) { m.strong = Math.max(m.strong, h.strong); m.weak = Math.max(m.weak, h.weak); }
     for (const q of this.pulses) {
       const left = 1 - q.age / q.p.seconds;
       const gain = left <= 0 ? 0 : Math.min(1, left * 2); // full for the first half, then fades

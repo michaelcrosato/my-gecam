@@ -36,10 +36,12 @@ export interface Settings {
   toggles: Record<string, boolean>;
   /** Help for touch players, see assists.ts. */
   touchAim: number; touchAutoFire: boolean; touchAutoThrottle: boolean; touchAutoGears: boolean;
+  /** The player switched the DualSense extras on. With a storageKey they come back by themselves on the next visit, without a question. */
+  dualsense: boolean;
 }
 const DEFAULTS: Settings = {
   glyphs: 'playstation', mouseSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, gyroSensitivity: 1, invertY: false, rumble: 1, deadZone: 0.12,
-  toggles: {}, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true,
+  toggles: {}, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: false,
 };
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   mouseSensitivity: [0.05, 10], padSensitivity: [0.1, 4], touchSensitivity: [0.1, 4], gyroSensitivity: [0, 10], rumble: [0, 1], deadZone: [0, 0.5], touchAim: [0, 1],
@@ -138,8 +140,8 @@ export class Input<A extends Record<string, ActionDef>> {
   idleSeconds = 0;
   /** Multiplies every look speed. Set it to tan(fov/2) / tan(normalFov/2) when the lens zooms, so aim feels the same. */
   lookScale = 1;
-  /** Why the last 'pause' press happened: 'button', 'mouse' (Esc or Alt+Tab freed it), 'controller' or 'hidden'. */
-  pauseReason: 'button' | 'mouse' | 'controller' | 'hidden' = 'button';
+  /** Why the last 'pause' press happened: 'button', 'mouse' (Esc or Alt+Tab freed it), 'controller' (unplugged), 'hidden' (other tab or window) or 'back' (Android). */
+  pauseReason: 'button' | 'mouse' | 'controller' | 'hidden' | 'back' = 'button';
   /** Mouse position over the page while it is not captured, in CSS pixels. */
   readonly cursor = { x: 0, y: 0, moved: false };
   layout: ReadonlyMap<string, string> | undefined;
@@ -153,6 +155,7 @@ export class Input<A extends Record<string, ActionDef>> {
   private readonly defaults = new Map<string, ActionDef>();
   private readonly keysDown = new Map<string, KeyState>();
   private readonly swallowed = new Set<string>();
+  private readonly points = new Map<string, number>();
   private readonly tracker: DeviceTracker;
   private readonly mixer = new RumbleMixer();
   private readonly sender = new RumbleSender();
@@ -170,6 +173,7 @@ export class Input<A extends Record<string, ActionDef>> {
   private padButtons: number[] = [];
   private padAxes: readonly number[] = [0, 0, 0, 0];
   private mouseStick = { x: 0, y: 0 };
+  private wheelRest = 0;
   private pausePulse = false;
   private hadFocus = false;
   private keyboardLocked = false;
@@ -200,6 +204,7 @@ export class Input<A extends Record<string, ActionDef>> {
     this.bot = new VirtualSource(this, 'bot');
     this.touch = new VirtualSource(this, 'touch');
     this.connect();
+    if (this.opts.dualsense) void this.dualsense.restore(); // allowed earlier: no prompt, and nothing happens if Chrome forgot it
   }
 
   // ---- once per frame -----------------------------------------------------------------------------------------
@@ -239,7 +244,7 @@ export class Input<A extends Record<string, ActionDef>> {
   /** For on: 'hold' actions: 0..1, for the ring around the glyph. */
   holdProgress(name: ButtonName<A>): number {
     const s = this.read(name, 'button', 'holdProgress'); const d = this.table.get(name)!.def as ButtonDef;
-    return Math.max(...[s.pad, s.keys].map((h) => (h.fired ? 1 : h.raw ? Math.min(1, h.for / (d.holdSeconds ?? 0.4)) : 0)));
+    return Math.max(...(['pad', 'keys'] as const).map((k) => (pressKind(d, k) !== 'hold' ? 0 : s[k].fired ? 1 : s[k].raw ? Math.min(1, s[k].for / (d.holdSeconds ?? 0.4)) : 0)));
   }
   /**
    * True once per press, and forgets it. Use it in fixed-step code, where one frame can run several steps, and to accept
@@ -249,6 +254,14 @@ export class Input<A extends Record<string, ActionDef>> {
     const s = this.read(name, 'button', 'consume');
     if (!(s.pressed || s.pressAge <= within)) return false;
     s.pressAge = Infinity; s.pressed = false; return true;
+  }
+  /**
+   * How far L2 / R2 must travel for a button action, 0.05..0.95; null goes back to its definition. With a DualSense weapon
+   * effect pass effect.breakPoint, so the shot falls exactly when the trigger gives way.
+   */
+  setPressPoint(name: ButtonName<A>, travel: number | null): void {
+    this.need(name, ['button'], 'setPressPoint');
+    if (travel === null) this.points.delete(name); else this.points.set(name, needNumber(`Press point of "${name}"`, travel, 0.05, 0.95));
   }
   /** -1..1 or 0..1. Also works for a button on L2 / R2, as its travel. */
   value(name: AxisName<A> | ButtonName<A>): number { const s = this.read(name, ['axis', 'button'], 'value'); return this.table.get(name)!.type === 'axis' ? s.axis : s.value; }
@@ -322,7 +335,7 @@ export class Input<A extends Record<string, ActionDef>> {
   // ---- rumble -------------------------------------------------------------------------------------------------
   /** One bump: input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.15 }). Bumps add up and never cut each other off. */
   rumble(p: Pulse): void { this.mixer.pulse(p); }
-  /** Steady vibration under a name, until you change it: input.hum('engine', 0.1, rpm * 0.3). hum(name, 0, 0) ends it. */
+  /** Steady vibration under a name, until you change it: input.hum('engine', 0.1, rpm * 0.3). hum(name, 0, 0) ends it. Silent while a menu is open. */
   hum(id: string, strong: number, weak: number): void { this.mixer.hum(id, strong, weak); }
   stopRumble(): void { this.mixer.clear(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
@@ -424,7 +437,7 @@ export class Input<A extends Record<string, ActionDef>> {
     const travel = Math.max(0, ...a.bind.padButtons.map((c) => this.padValue(c)));
     const key = Math.max(0, ...a.bind.keyButtons.map((c) => this.keyValue(c)));
     const virtual = Math.max(this.bot.readValue(a.name), this.touch.readValue(a.name));
-    const point = d.pressPoint ?? 0.3;
+    const point = this.points.get(a.name) ?? d.pressPoint ?? 0.3;
     // Hysteresis on the trigger's travel, so a trembling finger does not chatter.
     const p = this.half(s.pad, travel >= (s.pad.raw ? point * 0.65 : point), false, pressKind(d, 'pad'), a, dt);
     const k = this.half(s.keys, key > 0, a.bind.keyButtons.some((c) => this.keysDown.get(c)?.again), pressKind(d, 'keys'), a, dt);
@@ -600,9 +613,9 @@ export class Input<A extends Record<string, ActionDef>> {
   private meet(i: number, id: string): void { if (!this.known.has(i)) { this.known.set(i, id); this.emit('pad', { id, connected: true }); } }
   /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. */
   private watch(i: number, now: readonly number[], axes: readonly number[], dt: number): boolean {
-    const before = this.pads.get(i); this.pads.set(i, [...now]);
+    const before = this.pads.get(i) ?? []; this.pads.set(i, [...now]); // Chrome reveals a pad by its first press, so that press counts
     if (this.unfocused()) return false;
-    const used = !!before && now.some((v, b) => v >= 0.3 && (before[b] ?? 0) < 0.3);
+    const used = now.some((v, b) => v >= 0.3 && (before[b] ?? 0) < 0.3);
     if (used) this.signal('pad', 1, true);
     const tilt = Math.max(Math.hypot(axes[0] ?? 0, axes[1] ?? 0), Math.hypot(axes[2] ?? 0, axes[3] ?? 0));
     if (tilt > 0.35) { this.tracker.busy('pad'); this.idleSeconds = 0; this.signal('pad', (tilt - 0.3) * dt * 12, false); }
@@ -611,7 +624,8 @@ export class Input<A extends Record<string, ActionDef>> {
   /** Another window has the keyboard: a pad press is meant for that one. Pages that never had focus (embeds) still work. */
   private unfocused(): boolean { const d = this.env.document; if (!d?.hasFocus) return false; if (d.hasFocus()) { this.hadFocus = true; return false; } return this.hadFocus; }
 
-  private requestPause(why: Input<A>['pauseReason']): void { if (this.ui) return; this.pausePulse = true; this.pauseReason = why; }
+  /** @internal */
+  requestPause(why: Input<A>['pauseReason']): void { if (this.ui) return; this.pausePulse = true; this.pauseReason = why; }
 
   private listenStep(): void {
     const l = this.listening!;
@@ -624,7 +638,7 @@ export class Input<A extends Record<string, ActionDef>> {
 
   // ---- rumble out -------------------------------------------------------------------------------------------------
   private rumbleStep(dt: number): void {
-    const m = this.mixer.mix(dt); const g = this.opts.rumble;
+    const m = this.mixer.mix(dt, this.ui > 0); const g = this.opts.rumble;
     const scaled: Mix = { strong: m.strong * g, weak: m.weak * g, leftTrigger: m.leftTrigger * g, rightTrigger: m.rightTrigger * g };
     const what = this.sender.step(scaled, dt);
     if (!what) return;
@@ -672,10 +686,14 @@ export class Input<A extends Record<string, ActionDef>> {
       this.signal('kbm', d / 60, false);
     }, { signal });
     w.addEventListener('wheel', (ev) => {
-      const e = ev as WheelEvent; const notches = Math.max(1, Math.round(Math.abs(e.deltaY) / (e.deltaMode === 1 ? 3 : 100)));
-      if (e.deltaY === 0) return;
+      const e = ev as WheelEvent & { wheelDeltaY?: number }; if (e.deltaY === 0) return;
       const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
       if (bound(c) || this.listening) e.preventDefault();
+      // A mouse notch is always 120 in wheelDeltaY, whatever the system scrolls. A trackpad sends many small steps that add up.
+      const part = (e.wheelDeltaY ? -e.wheelDeltaY / 120 : e.deltaY / (e.deltaMode === 1 ? 3 : 100));
+      this.wheelRest = Math.sign(part) === Math.sign(this.wheelRest) ? this.wheelRest + part : part;
+      const notches = Math.trunc(Math.abs(this.wheelRest) + 1e-6); if (notches === 0) return;
+      this.wheelRest -= Math.sign(this.wheelRest) * notches;
       const k = this.key(c); k.presses = Math.min(5, k.presses + notches); k.again = true; k.wheel = Math.min(5 * WHEEL_HOLD, k.wheel + notches * WHEEL_HOLD);
       this.signal('kbm', 1, true);
     }, { signal, passive: false });

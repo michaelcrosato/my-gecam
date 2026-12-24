@@ -4,6 +4,8 @@ import {
   DUALSENSE_EDGE, HID_FILTERS, NOMINAL, SONY, TriggerEffect, applyCalibration, bluetoothPacket, clampLight, encodeOutput,
   parseCalibration, parseFirmware, parseReport, playerLights, transportOf, usbPacket,
 } from './dualsense-protocol.ts';
+import { BluetoothHaptics, DualSenseAudio } from './dualsense-audio.ts';
+import type { Waveform } from './dualsense-audio.ts';
 import type { Calibration, DualSenseReport, Output, Packet, Touch, Transport, TriggerBytes } from './dualsense-protocol.ts';
 
 /** The parts of WebHID this file uses; TypeScript has no types for it yet, and tests pass a fake. */
@@ -33,9 +35,14 @@ export class DualSense {
   accel: [number, number, number] = [0, 0, 0];
   reports = 0;
   badReports = 0;
+  /** Update version of the pad, such as '6.30'; null until read. */
+  firmware: string | null = null;
+  /** Speaker, microphone and voice coils over USB. Off until audio.enable() is called from a settings item. */
+  readonly audio = new DualSenseAudio();
   onChange: () => void = () => {};
 
   private hid: HidLike | undefined;
+  private stream: BluetoothHaptics | null = null;
   private dev: HidDeviceLike | null = null;
   private wanted = false;
   private cal: Calibration = NOMINAL;
@@ -70,12 +77,12 @@ export class DualSense {
     let picked: HidDeviceLike[];
     try { picked = await this.hid.requestDevice({ filters: HID_FILTERS }); } catch (e) {
       this.wanted = false;
-      throw new InputError(`dualsense.enable() was called without a player's click or button press (${(e as Error).message})`, `Call it first thing inside the settings item's onChange. Do not call it at start-up; use dualsense.restore() there.`);
+      throw new InputError(`dualsense.enable() was called without a player's click or button press (${(e as Error).message})`, `Call it first thing inside the settings item's onChange (inputSettings(input) has one ready). Never at start-up: input brings it back by itself.`);
     }
     if (picked.length === 0) { this.problem = 'No controller was chosen.'; this.wanted = false; this.onChange(); return false; }
     return this.openAny(picked);
   }
-  /** At start-up: switches the extras on again without asking, if the player allowed them on an earlier visit. */
+  /** Switches the extras on again without asking, if the player allowed them on an earlier visit. Input does this by itself when the 'dualsense' setting is on. */
   async restore(): Promise<boolean> {
     if (!this.hid) return false;
     this.wanted = true; this.listen();
@@ -83,6 +90,7 @@ export class DualSense {
   }
   async disable(): Promise<void> {
     this.wanted = false;
+    void this.audio.disable();
     this.hid?.removeEventListener('connect', this.onPlug); this.hid?.removeEventListener('disconnect', this.onUnplug);
     const dev = this.dev;
     if (!dev) return;
@@ -117,6 +125,17 @@ export class DualSense {
     this.rumbling = next;
     this.pending.rumble = next ?? 'audio'; // giving the coils back lets USB audio haptics play again
     void this.flush();
+  }
+  /**
+   * Plays a waveform on the two voice coils, much finer than rumble: f(seconds) returns [left, right], -1..1; around 60 to
+   * 250 Hz feels strongest. Works over Bluetooth at once and over USB after audio.enable(). False means "not possible
+   * here", so write: input.dualsense.wave(f, 0.1) || input.rumble({ weak: 0.6, seconds: 0.1 }).
+   */
+  wave(f: Waveform, seconds: number): boolean {
+    if (typeof f !== 'function' || !(seconds > 0 && seconds <= 10)) throw new InputError('wave() needs a function and a length.', 'Write wave((t) => { const v = Math.sin(t * 2 * Math.PI * 120); return [v, v]; }, 0.2).');
+    if (!this.dev || this.rumbling) return false; // running rumble has the coils
+    if (this.transport === 'usb') return this.audio.wave(f, seconds);
+    this.stream ??= new BluetoothHaptics(this.dev); this.stream.play((t) => (t < seconds ? f(t) : null)); return true;
   }
   /** Built-in speaker or headphone jack, and volume 0..1. The sound itself is a USB sound card, see DualSenseAudio. */
   sound(to: 'speaker' | 'headphones' | 'both', volume: number): void {
@@ -171,7 +190,7 @@ export class DualSense {
     d.addEventListener('inputreport', this.onInput);
     // Reading the calibration also switches a Bluetooth pad from the short report 0x01 to the full 0x31.
     try { this.cal = parseCalibration(await d.receiveFeatureReport(0x05)); } catch { /* stays nominal */ }
-    try { const fw = parseFirmware(await d.receiveFeatureReport(0x20)); this.improvedRumble = this.edge || !fw || fw.updateVersion >= 0x0224; } catch { /* assume current firmware */ }
+    try { const fw = parseFirmware(await d.receiveFeatureReport(0x20)); this.firmware = fw && `${fw.updateVersion >> 8}.${(fw.updateVersion & 255).toString(16).padStart(2, '0')}`; this.improvedRumble = this.edge || !fw || fw.updateVersion >= 0x0224; } catch { /* assume current firmware */ }
     if (this.dev !== d) return false; // unplugged meanwhile
     this.pending = { rumble: 'audio', ...this.keep };
     void this.flush();
@@ -180,7 +199,7 @@ export class DualSense {
   }
   private lost(): void {
     this.dev?.removeEventListener('inputreport', this.onInput);
-    this.dev = null; this.transport = null; this.report = null; this.rumbling = null; this.sending = false; this.pending = {};
+    this.dev = null; this.stream = null; this.transport = null; this.report = null; this.firmware = null; this.rumbling = null; this.sending = false; this.pending = {};
     this.gyro = [0, 0, 0]; this.turn = { yaw: 0, pitch: 0 };
     this.onChange();
   }

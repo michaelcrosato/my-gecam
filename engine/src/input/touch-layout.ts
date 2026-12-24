@@ -16,12 +16,13 @@ export interface TouchLayout {
   buttons: Spot[];
   /** Small buttons at the top edge, away from the thumbs: pause first. */
   corner: Spot[];
-  /** Right end and bottom of the pop-up actions. */
+  /** Pop-up actions: distance of the first one from the right and bottom edge. Portrait stacks them upwards, landscape puts them in a row to the left. */
   offers: { right: number; bottom: number };
   /** Messages sit over the picture's lower part. */
   notes: Box;
 }
 export const MAX_BUTTONS = 6;
+export const OFFER_HEIGHT = 54;
 /** Positions round the main button, in units of its radius: the nearest four are within a thumb's sweep. */
 type Fan = readonly (readonly [number, number, number])[];
 const WIDE: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2.05, 0.72], [-3.45, -0.75, 0.66], [-1.15, 2.05, 0.66]];
@@ -41,21 +42,25 @@ export function touchLayout(width: number, height: number, safe: Insets = { top:
     u = Math.min(u, room / 7); // nearly square screens (foldables) leave little room below the picture
     const y = top + room * 0.6; // where thumbs rest when both hands hold the phone near its lower third
     const main = box(inner.r - u * 1.75, y, u);
+    const spots = TALL.slice(0, buttons).map(([dx, dy, k]) => box(main.x + dx * u, main.y + dy * u, k * u));
     return {
       kind: 'portrait', picture, stickZone: { x: 0, y: top + 56, w: width * 0.46, h: height - top - 56 }, stick: box(inner.l + u * 2.15, y, u * 1.35),
-      buttons: TALL.slice(0, buttons).map(([dx, dy, k]) => box(main.x + dx * u, main.y + dy * u, k * u)),
-      corner: [0, 1, 2].map((i) => ({ x: inner.r - 30 - i * 52, y: top + 30, r: 22 })),
-      offers: { right: 14 + safe.right, bottom: height - (main.y - u * 3.05) },
+      buttons: spots,
+      corner: [0, 1, 2].map((i) => ({ x: inner.l + 30 + i * 52, y: top + 30, r: 22 })), // left, so the pop-ups have the right side
+      offers: { right: 14 + safe.right, bottom: height - Math.min(main.y - main.r, ...spots.map((s) => s.y - s.r)) + 12 },
       notes: { x: 12, y: picture.y + h * 0.62, w: width - 24, h: h * 0.38 },
     };
   }
   const h = height; const w = Math.min(h * aspect, width); const picture = { x: (width - w) / 2, y: (height - w / aspect) / 2, w, h: w / aspect };
   const main = box(inner.r - u * 1.55, height * 0.66, u);
+  const spots = WIDE.slice(0, buttons).map(([dx, dy, k]) => box(main.x + dx * u, main.y + dy * u, k * u));
+  const bottom = Math.max(safe.bottom + 14, height - (main.y + main.r + 20 + OFFER_HEIGHT)); // just under the buttons, also on a tablet
+  const low = spots.filter((s) => s.y + s.r > height - bottom - OFFER_HEIGHT - 6);
   return {
     kind: 'landscape', picture, stickZone: { x: 0, y: height * 0.18, w: Math.max(picture.x + u * 1.5, width * 0.3), h: height * 0.82 }, stick: box(inner.l + u * 1.75, height * 0.66, u * 1.35),
-    buttons: WIDE.slice(0, buttons).map(([dx, dy, k]) => box(main.x + dx * u, main.y + dy * u, k * u)),
+    buttons: spots,
     corner: [0, 1, 2].map((i) => ({ x: inner.r - 30, y: inner.t + 30 + i * 50, r: 22 })),
-    offers: { right: Math.max(width - (picture.x + picture.w) + 10, safe.right + u * 3.4), bottom: height * 0.07 + safe.bottom },
+    offers: { right: width - Math.min(inner.r - 14, ...low.map((s) => s.x - s.r - 12)), bottom },
     notes: { x: picture.x + picture.w * 0.1, y: picture.y + picture.h * 0.66, w: picture.w * 0.8, h: picture.h * 0.3 },
   };
 }

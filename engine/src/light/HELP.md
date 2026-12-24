@@ -1,0 +1,38 @@
+# g.light and g.sky - light, clock, weather
+
+Light is traced: every lamp casts soft shadows, bounces off walls and shows in glass and puddles. There is nothing to bake or tune.
+
+```ts
+g.light.lamp({ kind: 'bulb', lm: 800, kelvin: 2700, at: [2, 2.3, -4] });          // shines everywhere; shows as a glowing ball
+g.light.lamp({ kind: 'tube', lm: 3000, kelvin: 4300, size: 1.2, at: [0, 2.6, 0] }); // fluorescent tube along X
+g.light.lamp({ kind: 'panel', lm: 2000, kelvin: 7500, size: [0.6, 0.45], at: [1, 1, 0] }); // screen or window, shines towards its -Z
+const torch = g.light.lamp({ kind: 'spot', lm: 120, angle: 40, soft: 0.6 });       // beam along -Z
+car.object.add(g.light.lamp({ kind: 'headlamp', lm: 700 }));                       // low beam with a sharp cut-off, along -Z
+```
+`lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. A lamp is a three.js object: parent it, move it.
+`color: '#ff2010'` instead of kelvin for neon and signals. `bare: true` leaves out the visible bulb.
+
+| lumens | | kelvin | |
+|---|---|---|---|
+| candle | 12 | candle, fire | 1850 |
+| television | 150 | sodium street lamp (orange) | 2050 |
+| torch, camera lamp | 60-150 | bulb | 2700 |
+| bulb 40 / 60 / 100 W | 450 / 800 / 1500 | halogen, headlamp | 3200 |
+| fluorescent tube | 3000 | office tube (greenish) | 4300 |
+| street lamp | 6000-20000 | daylight, sky | 5500-7500 |
+| floodlight | 100000 | television, blue flash | 7500-9000 |
+
+Glowing things of your own: `new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 300 })`; intensity is cd/m2 (window at
+night 100, neon 1000, bulb 50000). They light their surroundings by bounce; for real lamps use g.light.lamp.
+
+**Sky and weather**: `date`, `where` and `weather` in game() set the start.
+```ts
+g.sky.time = '1994-10-21 18:05'; g.sky.speed = 60;      // clock runs 60x; g.sky.frozen = true stops it
+g.sky.change('storm', 20);                              // clear hazy broken overcast rain storm snow fog, over 20 s; can be waited for
+g.sky.glow = 0.15;                                      // town light on the clouds: 0 wilderness, 0.03 suburb, 0.15 big city
+g.sky.haze = 0.02;                                      // smoke or mist besides the weather: beams become visible. 0.1 is thick
+g.sky.moonlight = 9;                                    // nights are lifted so they can be played; 1 is the real, black thing
+if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
+```
+Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates, `{ thin: 0.6 }` leaves,
+curtains, lampshades, `{ skin: true }`, `{ sheen: 0.5 }` cloth; `material.userData.glass = true` a window pane (roughness = dirt).

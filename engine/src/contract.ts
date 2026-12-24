@@ -2,7 +2,7 @@
  * What the parts of the engine promise each other and every game. `g` is a `Game`; each part's class implements its interface here.
  * Units: metres, seconds, degrees clockwise from north (0 = -Z, 90 = +X), m/s, lumens, kelvin. A place is [x, z] or [x, y, z].
  */
-import type { Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
 import type { Random } from './core/random.ts';
@@ -93,8 +93,10 @@ export interface PropsPart {
   add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D }): Object3D;
   /** Many of them, instanced, spread by a rule. */
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
+  /** A tiling library material for your own meshes; uv in metres divided by `metres`. */
+  material(id: string, o?: { metres?: number; tint?: string | number; rough?: number }): MeshStandardMaterial;
   /** A photographed flat: poster, sign, rug, facade, shop shelf. Glows by itself at night where it should. */
-  picture(id: string, o: { at: Place; facing: Facing; width?: number; lit?: boolean; lying?: boolean }): Object3D;
+  picture(id: string, o: { at: Place; facing: Facing; width?: number; lit?: boolean; lying?: boolean; /** Cut out a part: x0, y0, x1, y1 from the top left, 0..1. */ part?: [number, number, number, number] }): Object3D;
 }
 /** Where things go: a circle, a rectangle or a strip along a line. */
 export type Area = { round: Place; radius: number } | { from: [number, number]; to: [number, number] } | { along: readonly Place[]; width: number };

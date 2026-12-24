@@ -69,7 +69,7 @@ export class Notices {
   clear(): void { for (const c of [...this.open]) c(); }
 }
 export const NOTICE_CSS = `
-.notices{position:absolute;left:50%;bottom:16%;width:min(80%,44em);transform:translateX(-50%);z-index:12;display:flex;flex-direction:column;gap:.5em;font:500 max(3vmin,16px)/1.3 system-ui,sans-serif;pointer-events:none}
+.notices{position:absolute;left:var(--notes-x,50%);bottom:var(--notes-b,16%);width:min(var(--notes-w,80%),30em);transform:translateX(-50%);z-index:12;display:flex;flex-direction:column;gap:.5em;font:500 max(3vmin,16px)/1.3 system-ui,sans-serif;pointer-events:none}
 .notice{pointer-events:auto;touch-action:none;display:grid;grid-template-columns:1fr auto;gap:.1em .8em;align-items:center;padding:.55em .8em;border-radius:.4em;background:#101114e8;color:#f6f4ee;user-select:none;-webkit-user-select:none}
 .notice b{font-weight:700;color:#ffb938}
 .notice-text{grid-column:1}

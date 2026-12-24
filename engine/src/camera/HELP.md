@@ -1,0 +1,39 @@
+# g.cam - the camera that records the game
+
+The player sees only this recording. Exposure, focus, white balance, noise, smear and tape faults happen by themselves, late and
+imperfect, as they did. You decide which machine it is, who holds it and what it points at.
+
+**Machines** (`camera:` in game(), or `g.cam.use(id)` later): `vhs` soft shoulder camcorder, slow autofocus | `hi8` palm-size, sharper,
+grainy at night, has night shot | `betacam` TV crew: clean, rich colour, 14x zoom | `dashcam` fixed focus, blown highlights | `onboard` wide
+lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film.
+
+**Who holds it** (call one; call again to change)
+```ts
+g.cam.held('hand');                      // 'hand' 'shoulder' 'chest' 'head': carried by the player on foot
+g.cam.mount(car, 'driver');              // vehicle mounts: 'driver' 'dash' 'roof' 'bonnet' 'bumper' 'rear'
+g.cam.mount(boat, [0, 1.2, -2], { look: [15, -5], stiff: 0.8 });  // any object: point in its space, look = [right, up] degrees
+g.cam.film(g.player.person, { style: 'cops' });  // a cameraman follows: 'cops' 'news' 'home' 'documentary' 'sports' 'sneak'
+g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any'
+g.cam.tripod([4, -2], dale);             // stands there and follows the target (or looks at a place)
+g.cam.wall([3, 2.7, -4], [0, 0, 0], { pan: 40 });  // security camera, sweeping 40 degrees each way
+g.cam.trackside(route, car, { every: 150 });       // television cameras along a road, handing over
+g.cam.helicopter(car, { height: 90, distance: 140 });
+g.cam.cut(() => g.cam.tripod([9, 3], dale));        // hard cut: always wrap a change of place or holder in this
+```
+A person who films can only be followed by `film` if there is a body: `g.player.walk({ as: 'man_checked_shirt' })`, then `g.player.person`.
+
+**Lens and extras**
+```ts
+g.cam.zoom(3);            // 1 is widest; the motor takes about a second per doubling. { snap: true } jumps
+g.cam.focus(dale);        // metres, a target, or null for the machine's own autofocus
+g.cam.lamp = true;        // small lamp on the camera
+g.cam.nightShot = true;   // hi8: green infra-red picture, sees a few metres in total darkness
+g.cam.shake(1);           // a knock: 1 is a hard hit, 3 a crash
+g.cam.glitch(0.6, 0.5);   // tape trouble: strength 0..1, seconds
+g.cam.stamp('camcorder'); // date and time in the picture: 'camcorder' 'dashcam' 'cctv' 'bodycam', or null
+g.cam.stamp('dashcam', { corner: 'br', lines: () => [`${Math.round(car.kmh * 0.62)} MPH`] });
+const second = g.cam.inset({ corner: 'bl' }); second.mount(car, 'bumper');   // picture in the corner; second.on = false hides it
+g.cam.inFrame(dale.position)   // { x, y, size } in the picture, or null when out of frame or hidden: for games about filming
+```
+Mistakes people make: moving `g.engine.eye` by hand (a holder overwrites it: write your own with `g.cam.holder = { step(dt, eye) {...}, hit() {}, shake: 1, handling: 0 }`);
+changing place without `cut`, which smears one frame; using `mount` names on something that is not a vehicle.

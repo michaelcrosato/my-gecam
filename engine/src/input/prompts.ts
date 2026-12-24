@@ -2,6 +2,8 @@
 import { InputError } from './errors.ts';
 import { glyph } from './glyphs.ts';
 import type { PadStyle } from './glyphs.ts';
+import { pressKind } from './actions.ts';
+import type { ButtonDef } from './actions.ts';
 import type { AnyName, Input } from './input.ts';
 
 export function padStyle(input: Input<any>): PadStyle { const g = input.settings.glyphs; return g === 'auto' ? (input.pad?.brand ?? 'playstation') : g; }
@@ -19,11 +21,17 @@ export function actionGlyphs(input: Input<any>, action: string): string {
   if (q) return [q.up, q.left, q.down, q.right].map((k) => key(k[0]!)).join('');
   return s ? [...s.minus.slice(0, 1), ...s.plus.slice(0, 1)].map(key).join('') : key(all[0]!);
 }
+/** 'Hold' when the action needs a long press on the device in use, so two actions on one button can be told apart. */
+export function pressWord(input: Input<any>, action: string): string {
+  const a = input.need(action, null, 'pressWord');
+  return a.type === 'button' && input.device !== 'touch' && pressKind(a.def as ButtonDef, input.device === 'pad' ? 'pad' : 'keys') === 'hold' ? 'Hold' : '';
+}
 const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** Glyph plus text. Without text the action's own label is used. */
 export function promptHTML(input: Input<any>, action: string, text?: string): string {
   const a = input.need(action, null, 'promptHTML');
-  return `<span class="prompt">${actionGlyphs(input, action)}<span class="prompt-text">${escape(text ?? a.def.label ?? '')}</span></span>`;
+  const hold = pressWord(input, action);
+  return `<span class="prompt">${hold ? `<span class="prompt-text before">${hold}</span>` : ''}${actionGlyphs(input, action)}<span class="prompt-text">${escape(text ?? a.def.label ?? '')}</span></span>`;
 }
 /** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). */
 export function say(input: Input<any>, text: string): string {
@@ -49,7 +57,7 @@ export class Prompts {
     const a = this.input.need(action, ['button', 'axis', 'vector', 'look'], 'offer');
     const words = text ?? a.def.label ?? '';
     if (this.input.device === 'touch' && this.onTouch) { this.onTouch(action, words); return; }
-    const hold = a.type === 'button' && /hold/.test(JSON.stringify((a.def as { on?: unknown }).on ?? '')) ? this.input.holdProgress(action as never) : 0;
+    const hold = a.type === 'button' ? this.input.holdProgress(action as never) : 0;
     let s = this.shown.get(action);
     if (!s) { const el = document.createElement('div'); el.className = 'offer'; this.root.append(el); s = { el, frame: 0, html: '' }; this.shown.set(action, s); }
     const html = promptHTML(this.input, action, words);
@@ -68,6 +76,7 @@ export const PROMPT_CSS = `
 .glyph{height:1em;width:auto;display:block;flex:none}
 .prompt{display:inline-flex;align-items:center;gap:.16em;font-size:var(--glyph,max(6.7vh,34px));line-height:1;vertical-align:middle}
 .prompt-text{font:600 .52em/1.1 system-ui,sans-serif;color:#f6f4ee;margin-left:.3em;text-shadow:0 0 .12em #000,0 .06em .2em #000}
+.prompt-text.before{margin:0 .3em 0 0}
 .offer{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);white-space:nowrap}
 .offer.at{bottom:auto;transform:translate(-50%,-50%)}
 .offer::after{content:"";position:absolute;left:0;bottom:-.5vh;height:.7vh;border-radius:1vh;background:#ffb938;width:calc(var(--hold,0)*100%)}
