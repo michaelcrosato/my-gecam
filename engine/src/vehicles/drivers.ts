@@ -27,8 +27,8 @@ function steerTo(car: Car, tx: number, tz: number, look: number, extra: number):
   return Math.atan(b.base * bend) + slip + clamp((turn - b.yaw) * clamp(2.4 / v, 0.03, 0.22), -0.12, 0.12) + (Math.abs(drift) > 0.05 ? (drift - Math.sign(drift) * 0.05) * 0.9 : 0) + extra;
 }
 /** Angle of the front wheels that makes the front tyres push sideways with `a` m/s2, whatever the car is doing right now. */
-function push(car: Car, a: number): number {
-  const b = car.body, w = b.wheels[0], most = car.spec.grip * car.hold * w.foot.mu * G * car.press, share = clamp(a / most, -1, 1), v = Math.max(3, b.speed), free = Math.atan2(b.slip + b.yaw * (b.cz - w.z), v);
+function push(car: Car, a: number, wet: number): number {
+  const b = car.body, w = b.wheels[0], most = car.spec.grip * car.hold * w.foot.mu * damp(wet, b.speed) * G * car.press, share = clamp(a / most, -1, 1), v = Math.max(3, b.speed), free = Math.atan2(b.slip + b.yaw * (b.cz - w.z), v);
   return free + Math.sign(share) * slipFor(Math.abs(share)) * car.spec.peakSlip * RAD * w.foot.slip;
 }
 /** Share of the grip that the last call of `keepTo` needs for going sideways. */
@@ -38,11 +38,11 @@ function keepTo(car: Car, l: Line, d: number, side: number, drift: number, sign:
   const b = car.body, v = Math.max(1, b.speed), ahead = 0.1 + 0.04 * clamp(v / 60, 0, 1), p = car.position, q = car.velocity; l.at(d, side); const rx = -l.hz * sign, rz = l.hx * sign;
   // How far off it is, and how fast that changes, measured where it is now; the bend a moment ahead, because tyres and hands are late.
   const across = q.x * rx + q.z * rz, off = (l.x - p.x) * rx + (l.z - p.z) * rz + (drift - across) * ahead, k = l.at(d + sign * v * ahead, side).k * sign, tilt = l.lean * sign * G; // a banked road does part of the work
-  const kp = 2.6 - 0.5 * clamp(v / 70, 0, 1), most = car.spec.grip * car.hold * b.wheels[0].foot.mu * (1 - 0.27 * wet) * G * 0.99 * car.press, bend = v * v * k, mend = clamp(kp * off + 2 * Math.sqrt(kp) * (drift - across), -swing, swing), want = clamp(bend + mend, -most, most); asked = Math.min(1, Math.abs(bend + mend + tilt) / most);
+  const kp = 2.6 - 0.5 * clamp(v / 70, 0, 1), most = car.spec.grip * car.hold * b.wheels[0].foot.mu * damp(wet, b.speed) * G * 0.99 * car.press, bend = v * v * k, mend = clamp(kp * off + 2 * Math.sqrt(kp) * (drift - across), -swing, swing), want = clamp(bend + mend, -most, most); asked = Math.min(1, Math.abs(bend + mend + tilt) / most);
   // Turning faster or slower than the way asks for is damped, or the tail starts to wag.
   const a = clamp(want + tilt + 15 * (want / v - b.yaw), -most, most);
-  if (v > 12) return push(car, a);
-  const near = clamp(4 + v * 0.6, 5, 12); l.at(d + sign * near, side); const slow = steerTo(car, l.x, l.z, near, 0), t = clamp((v - 7) / 5, 0, 1); return t > 0 ? slow + (push(car, a) - slow) * t : slow;
+  if (v > 12) return push(car, a, wet);
+  const near = clamp(4 + v * 0.6, 5, 12); l.at(d + sign * near, side); const slow = steerTo(car, l.x, l.z, near, 0), t = clamp((v - 7) / 5, 0, 1); return t > 0 ? slow + (push(car, a, wet) - slow) * t : slow;
 }
 /** How far the rubber must slip for a share of its grip: the tyre curve backwards. */
 const table = Array.from({ length: 33 }, (_, i) => { let s = 0; while (s < 1 && tyre(s) < i / 32) s += 0.01; return s; });
@@ -98,7 +98,7 @@ export class Follow implements Driver {
     if (car.waiting) { c.gear = undefined; c.steer = 0; c.brake = 1; c.handbrake = true; c.throttle = 0.35 + 0.3 * Math.sin(now * 6 + this.wobble * 9); return; }
     if (!this.started) { this.started = true; this.side = r.side; this.distance = r.d; if (this.lane === null && !this.race) this.lane = l.laneOf(r.side); }
     const moved = l.ahead(this.distance, r.d); if (l.closed && moved > 0 && r.d < this.distance - l.length / 2) this.lap++; this.distance = r.d;
-    const rng = this.rng, s = this.skill, spec = car.spec, foot = b.wheels[0].foot, grip = spec.grip * car.hold * foot.mu * (1 - 0.27 * this.wet) * 0.94, own = car.plan.half;
+    const rng = this.rng, s = this.skill, spec = car.spec, foot = b.wheels[0].foot, grip = spec.grip * car.hold * foot.mu * damp(this.wet, v) * 0.94, own = car.plan.half;
     car.pressed = this.race ? 0.95 : 0.25;
     // ---- mind: ten times a second
     if ((this.think -= dt) <= 0) { this.think = 0.1; this.plan(car, l, r, v); }
@@ -176,6 +176,8 @@ export class Follow implements Driver {
     this.free = free; if (this.ahead && this.gap < 9 && v > 14 && v - this.ahead.speed > 9 && this.rng!.chance(0.12)) car.horn(0.5);
   }
 }
+/** Share of the dry grip that is left: rain, and above 100 km/h the water the tyres no longer push away (as in physics.ts). */
+function damp(wet: number, v: number): number { return 1 - 0.27 * wet - (wet > 0.6 && Math.abs(v) > 28 ? Math.min(0.3, (Math.abs(v) - 28) * 0.012) : 0); }
 const NOWHERE = { d: 0, side: 0, v: 0, high: 0 };
 const others: { gap: number; side: number; to: number; v: number; half: number; car: Car; size: number; beside: boolean }[] = [];
 
