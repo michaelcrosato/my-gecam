@@ -1,0 +1,292 @@
+// Menus with one focus for every device: d-pad and stick move it, the mouse moves it by hovering, a tap moves and selects.
+import { InputError, list, nearest, needNumber } from './errors.ts';
+import { glyph } from './glyphs.ts';
+import { actionGlyphs, padStyle } from './prompts.ts';
+import { swipeAway } from './swipe.ts';
+import type { ActionDef } from './actions.ts';
+import type { Input } from './input.ts';
+
+interface Base {
+  id: string; label: string;
+  /** One line shown while the item has the focus. */
+  hint?: string;
+  disabled?: boolean;
+  /** Places the item over the picture instead of in the list, 0..1 from the top left. For doors, monitors, map marks. */
+  at?: { x: number; y: number };
+}
+export interface ButtonItem extends Base { kind?: 'button'; onSelect?(): void }
+export interface ToggleItem extends Base { kind: 'toggle'; value: boolean; onChange?(v: boolean): void }
+export interface SliderItem extends Base { kind: 'slider'; value: number; min: number; max: number; step: number; format?(v: number): string; onChange?(v: number): void }
+export interface ChoiceItem extends Base { kind: 'choice'; value: string; options: readonly { value: string; label: string }[]; onChange?(v: string): void }
+export type MenuItem = ButtonItem | ToggleItem | SliderItem | ChoiceItem;
+export type Dir = 'up' | 'down' | 'left' | 'right';
+export interface Box { x: number; y: number; w: number; h: number }
+
+/** The item a player means by pressing a direction: mostly ahead, preferably in line. */
+export function neighbour(from: Box, others: readonly { id: string; box: Box }[], dir: Dir): string | null {
+  const c = (b: Box): [number, number] => [b.x + b.w / 2, b.y + b.h / 2];
+  const [fx, fy] = c(from); let best: string | null = null; let score = Infinity;
+  for (const o of others) {
+    const [x, y] = c(o.box); const [ahead, side] = { up: [fy - y, x - fx], down: [y - fy, x - fx], left: [fx - x, y - fy], right: [x - fx, y - fy] }[dir] as [number, number];
+    if (ahead <= 1e-3) continue;
+    const half = dir === 'up' || dir === 'down' ? (from.w + o.box.w) / 2 : (from.h + o.box.h) / 2;
+    const off = Math.max(0, Math.abs(side) - half * 0.8); // overlapping counts as in line
+    const s = ahead + off * 3 + Math.abs(side) * 0.05;
+    if (s < score && off <= ahead * 2) { score = s; best = o.id; }
+  }
+  return best;
+}
+
+/** Turns a held direction into steps: one at once, then a pause, then a steady run. */
+export class Repeater {
+  private dir: Dir | null = null;
+  private wait = 0;
+  held = 0;
+  step(v: { x: number; y: number }, dt: number): Dir | null {
+    const strong = Math.max(Math.abs(v.x), Math.abs(v.y));
+    const now: Dir | null = strong < (this.dir ? 0.35 : 0.5) ? null : Math.abs(v.x) > Math.abs(v.y) ? (v.x > 0 ? 'right' : 'left') : v.y > 0 ? 'up' : 'down';
+    if (now !== this.dir) { this.dir = now; this.wait = 0.38; this.held = 0; return now; }
+    if (!now) return null;
+    this.held += dt; this.wait -= dt;
+    if (this.wait > 0) return null;
+    this.wait += this.held > 1.5 ? 0.05 : 0.11;
+    return now;
+  }
+}
+
+/** Focus and values, without any drawing. Use it alone for menus inside the picture (a camcorder's own display). */
+export class MenuModel {
+  readonly items: MenuItem[];
+  index = 0;
+  onChange: (what: 'focus' | 'value') => void = () => {};
+  constructor(items: readonly MenuItem[]) {
+    if (!Array.isArray(items) || items.length === 0) throw new InputError('A menu needs at least one item.', `Pass items: [{ id: 'resume', label: 'Resume', onSelect: () => menu.close() }].`);
+    const seen = new Set<string>();
+    for (const i of items) {
+      if (!i.id || !i.label) throw new InputError(`Menu item ${JSON.stringify(i)} has no ${i.id ? 'label' : 'id'}.`, `Every item needs both: { id: 'resume', label: 'Resume' }.`);
+      if (seen.has(i.id)) throw new InputError(`Two menu items are called "${i.id}".`, 'Give each its own id.'); seen.add(i.id);
+      const kind = i.kind ?? 'button';
+      if (!['button', 'toggle', 'slider', 'choice'].includes(kind)) throw new InputError(`Menu item "${i.id}" has kind '${String(kind)}'.`, `Use 'button', 'toggle', 'slider' or 'choice'.`);
+      if (i.kind === 'slider') { needNumber(`Slider "${i.id}" step`, i.step, 1e-6, i.max - i.min); needNumber(`Slider "${i.id}" value`, i.value, i.min, i.max); }
+      if (i.kind === 'toggle' && typeof i.value !== 'boolean') throw new InputError(`Toggle "${i.id}" has value ${JSON.stringify(i.value)}.`, 'Give value: true or value: false.');
+      if (i.kind === 'choice' && !(i as ChoiceItem).options?.some((o) => o.value === i.value)) throw new InputError(`Choice "${i.id}" has value ${JSON.stringify(i.value)}, which is not one of its options.`, `Use one of: ${list(((i as ChoiceItem).options ?? []).map((o) => o.value))}, written as options: [{ value: 'a', label: 'A' }].`);
+    }
+    this.items = [...items]; this.index = Math.max(0, this.items.findIndex((i) => !i.disabled));
+  }
+  get current(): MenuItem { return this.items[this.index]!; }
+  item(id: string): MenuItem {
+    const i = this.items.find((x) => x.id === id);
+    if (!i) { const n = nearest(id, this.items.map((x) => x.id)); throw new InputError(`This menu has no item "${id}".`, n ? `Write "${n}".` : `Items: ${list(this.items.map((x) => x.id))}.`); }
+    return i;
+  }
+  focus(id: string): void { const i = this.items.indexOf(this.item(id)); if (i !== this.index && !this.items[i]!.disabled) { this.index = i; this.onChange('focus'); } }
+  /** boxes: where items are on screen; without them the list order counts. */
+  move(dir: Dir, boxes?: ReadonlyMap<string, Box>): void {
+    const c = this.current;
+    if ((dir === 'left' || dir === 'right') && c.kind && c.kind !== 'button' && !c.disabled) { this.adjust(dir === 'right' ? 1 : -1); return; }
+    const open = this.items.filter((i) => !i.disabled);
+    const here = boxes?.get(c.id);
+    if (here) {
+      const others = open.filter((i) => i !== c && boxes!.has(i.id)).map((i) => ({ id: i.id, box: boxes!.get(i.id)! }));
+      const to = neighbour(here, others, dir);
+      if (to) { this.focus(to); return; }
+      if (dir === 'left' || dir === 'right') return;
+    } else if (dir === 'left' || dir === 'right') return;
+    const at = open.indexOf(c); const next = open[(at + (dir === 'down' ? 1 : -1) + open.length) % open.length]; // past the end: wrap round
+    if (next) this.focus(next.id);
+  }
+  adjust(by: 1 | -1): void {
+    const c = this.current;
+    if (c.kind === 'slider') this.setValue(c.id, Math.min(c.max, Math.max(c.min, tidy(c.value + by * c.step, c.step))));
+    else if (c.kind === 'toggle') this.setValue(c.id, by > 0);
+    else if (c.kind === 'choice') { const i = c.options.findIndex((o) => o.value === c.value); this.setValue(c.id, c.options[(i + by + c.options.length) % c.options.length]!.value); }
+  }
+  /** Changes a value as the player would, including onChange. */
+  setValue(id: string, v: boolean | number | string): void {
+    const i = this.item(id) as ToggleItem | SliderItem | ChoiceItem;
+    if (i.value === v) return;
+    (i as { value: unknown }).value = v; (i.onChange as ((x: unknown) => void) | undefined)?.(v); this.onChange('value');
+  }
+  accept(): void {
+    const c = this.current;
+    if (c.disabled) return;
+    if (c.kind === 'toggle') this.setValue(c.id, !c.value); else if (c.kind === 'choice') this.adjust(1); else if (c.kind !== 'slider') (c as ButtonItem).onSelect?.();
+  }
+}
+const tidy = (v: number, step: number): number => { const d = (String(step).split('.')[1] ?? '').length; return Number(v.toFixed(d)); };
+
+export interface MenuOptions {
+  title?: string; items: readonly MenuItem[];
+  /** Circle, Esc or the back arrow. Leave it out and the menu closes. Return false to keep it open. */
+  onBack?(): void | false;
+  /** Element that covers the picture. Default: the page. */
+  root?: HTMLElement;
+  className?: string;
+  /** For sounds: 'move', 'select', 'back', 'change'. */
+  onSound?(what: 'move' | 'select' | 'back' | 'change'): void;
+}
+const stack: Menu[] = [];
+
+export class Menu {
+  readonly model: MenuModel;
+  readonly el: HTMLElement;
+  private readonly input: Input<any>;
+  private readonly o: MenuOptions;
+  private readonly rows = new Map<string, HTMLElement>();
+  private readonly repeat = new Repeater();
+  private unhook: (() => void)[] = [];
+  private drag: string | null = null;
+  constructor(input: Input<any>, o: MenuOptions) {
+    this.input = input; this.o = o; this.model = new MenuModel(o.items);
+    this.model.onChange = (what) => { this.paint(); o.onSound?.(what === 'focus' ? 'move' : 'change'); };
+    this.el = document.createElement('div'); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
+    this.build();
+  }
+  get isOpen(): boolean { return stack.includes(this); }
+  open(): this {
+    if (this.isOpen) throw new InputError(`Menu "${this.o.title ?? ''}" is already open.`, 'Check menu.isOpen first.');
+    stack.at(-1)?.el.classList.add('behind');
+    stack.push(this); (this.o.root ?? document.body).append(this.el); this.input.pushUi();
+    this.unhook = [this.input.addUi((dt) => this.step(dt)), this.input.on('device', () => this.paint()), this.input.on('settings', () => this.paint()), this.input.on('bindings', () => this.paint())];
+    this.paint(); return this;
+  }
+  close(): void {
+    const i = stack.indexOf(this); if (i < 0) return;
+    stack.splice(i, 1); this.unhook.forEach((f) => f()); this.unhook = []; this.el.remove(); this.input.popUi();
+    stack.at(-1)?.el.classList.remove('behind');
+  }
+  /** Moves an item that has `at`, for things that move in the picture. 0..1. */
+  place(id: string, x: number, y: number): void { const i = this.model.item(id); i.at = { x, y }; const r = this.rows.get(id)!; r.style.left = `${x * 100}%`; r.style.top = `${y * 100}%`; }
+  back(): void { this.o.onSound?.('back'); if (this.o.onBack) { if (this.o.onBack() !== false && this.isOpen) this.close(); } else this.close(); }
+  select(): void { this.o.onSound?.('select'); this.model.accept(); }
+
+  private step(dt: number): void {
+    if (stack.at(-1) !== this) return;
+    const i = this.input;
+    if (i.rebinding) return;
+    const d = this.repeat.step(i.vector('uiMove'), dt);
+    if (d) this.model.move(d, this.boxes());
+    if (i.pressed('uiAccept')) this.select();
+    else if (i.pressed('uiBack') || i.pressed('uiStart')) this.back();
+  }
+  private boxes(): Map<string, Box> { return new Map([...this.rows].map(([id, e]) => { const r = e.getBoundingClientRect(); return [id, { x: r.left, y: r.top, w: r.width, h: r.height }]; })); }
+  private build(): void {
+    const free = this.model.items.every((i) => i.at);
+    if (free) this.el.classList.add('free');
+    this.el.innerHTML = `${this.o.title ? '<h2></h2>' : ''}<div class="menu-list" role="menu"></div><p class="menu-hint"></p><div class="menu-help"></div>`;
+    if (this.o.title) this.el.querySelector('h2')!.textContent = this.o.title;
+    const listEl = this.el.querySelector('.menu-list')!;
+    for (const it of this.model.items) {
+      const r = document.createElement('div'); r.className = `menu-item kind-${it.kind ?? 'button'}`; r.setAttribute('role', it.kind === 'toggle' ? 'menuitemcheckbox' : 'menuitem'); r.dataset['id'] = it.id;
+      r.innerHTML = `<span class="menu-label"></span>${it.kind === 'slider' ? '<span class="menu-track"><i></i></span>' : ''}${it.kind && it.kind !== 'button' ? '<span class="menu-value"></span>' : ''}`;
+      if (it.at) { r.classList.add('at'); r.style.left = `${it.at.x * 100}%`; r.style.top = `${it.at.y * 100}%`; }
+      this.rows.set(it.id, r); listEl.append(r);
+      // Only a mouse that really moved takes the focus; a menu that opens under a resting pointer does not jump.
+      r.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) this.model.focus(it.id); if (this.drag === it.id) this.slide(it as SliderItem, e.clientX); });
+      r.addEventListener('pointerdown', (e) => {
+        if (it.disabled || (e.pointerType !== 'touch' && e.button !== 0)) return;
+        this.model.focus(it.id);
+        if (it.kind === 'slider') { this.drag = it.id; r.setPointerCapture(e.pointerId); this.slide(it, e.clientX); }
+      });
+      r.addEventListener('pointerup', () => { this.drag = null; }); r.addEventListener('pointercancel', () => { this.drag = null; });
+      r.addEventListener('click', (e) => { if (it.disabled || it.kind === 'slider') return; e.preventDefault(); this.model.focus(it.id); this.select(); });
+    }
+    if (!free) swipeAway(this.el, { onDismiss: () => this.back() }); // fingers flick a menu away sideways
+    this.el.querySelector('.menu-help')!.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b?.dataset['do'] === 'back') this.back(); else if (b) this.select(); });
+  }
+  private slide(it: SliderItem, clientX: number): void {
+    const t = this.rows.get(it.id)!.querySelector('.menu-track')!.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (clientX - t.left) / t.width));
+    this.model.setValue(it.id, tidy(it.min + Math.round((f * (it.max - it.min)) / it.step) * it.step, it.step));
+  }
+  /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. */
+  paint(): void {
+    for (const it of this.model.items) {
+      const r = this.rows.get(it.id)!; const on = it === this.model.current;
+      r.classList.toggle('focus', on); r.classList.toggle('disabled', !!it.disabled); r.querySelector('.menu-label')!.textContent = it.label;
+      const v = r.querySelector('.menu-value');
+      if (it.kind === 'slider') { v!.textContent = it.format ? it.format(it.value) : String(it.value); (r.querySelector('.menu-track') as HTMLElement).style.setProperty('--v', String((it.value - it.min) / (it.max - it.min))); }
+      if (it.kind === 'toggle') { v!.textContent = it.value ? 'On' : 'Off'; r.setAttribute('aria-checked', String(it.value)); }
+      if (it.kind === 'choice') v!.textContent = it.options.find((o) => o.value === it.value)!.label;
+      if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
+    }
+    this.el.querySelector('.menu-hint')!.textContent = this.model.current.hint ?? '';
+    const touch = this.input.device === 'touch';
+    const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
+    this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>Select</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>Back</span></button>`;
+  }
+}
+export function createMenu(input: Input<any>, o: MenuOptions): Menu { return new Menu(input, o); }
+
+// ---- ready-made settings ---------------------------------------------------------------------------------------------------
+const pct = (v: number): string => `${Math.round(v * 100)}%`;
+/** Everything a player may change about the controls. Put these items in the game's own settings menu next to sound and camera shake. */
+export function inputSettings(input: Input<any>): MenuItem[] {
+  const s = input.settings; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+  const items: MenuItem[] = [
+    { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') },
+    { kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') },
+    { kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') },
+    { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
+    { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } },
+    { kind: 'slider', id: 'deadZone', label: 'Stick dead zone', value: s.deadZone, min: 0, max: 0.4, step: 0.02, format: pct, hint: 'Raise it if the view drifts on its own.', onChange: set('deadZone') },
+  ];
+  if (input.dualsense.supported) {
+    const t: ToggleItem = {
+      kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: input.dualsense.on, hint: 'Trigger resistance, light bar, tilt to aim. Chrome asks which controller to use.',
+      onChange: (on) => {
+        if (!on) { void input.dualsense.disable(); return; }
+        void input.dualsense.enable().then((ok) => { if (!ok) { t.value = false; t.hint = input.dualsense.problem; } });
+      },
+    };
+    items.push(t);
+  }
+  return items;
+}
+/** A screen that shows every action with its control and lets the player change it. */
+export function controlsMenu(input: Input<any>, o: Omit<MenuOptions, 'items'> = {}): Menu {
+  const names = input.actionNames(); let busy = false;
+  const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
+  items.push({ id: 'reset-all', label: 'Reset all', onSelect: () => input.resetBindings() });
+  const menu = new Menu(input, { title: 'Controls', ...o, items, className: `controls ${o.className ?? ''}` });
+  const show = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } g.innerHTML = actionGlyphs(input, n) || '-'; } };
+  const change = async (n: string): Promise<void> => {
+    const a = input.need(n, null, 'controlsMenu') as { type: string; def: ActionDef }; const it = menu.model.item(n);
+    if (a.type !== 'button') { it.hint = 'Sticks, triggers and movement keys stay as they are.'; menu.paint(); return; }
+    if (busy) return; busy = true;
+    const device = input.device === 'pad' ? 'pad' : 'keys'; it.hint = device === 'pad' ? 'Press the new button. Options cancels.' : 'Press the new key or mouse button. Esc cancels.'; menu.paint();
+    const r = await input.rebind(n as never, device); busy = false;
+    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: `That one belongs to ${input.need(r.with ?? n, null, '').def.label}.`, cancelled: '' }[r.status]; menu.paint(); show();
+  };
+  const paint = menu.paint.bind(menu); menu.paint = () => { paint(); show(); };
+  return menu;
+}
+/** Small picture of a control for custom screens, in the player's style. */
+export const controlGlyph = (input: Input<any>, control: string): string => glyph(control, padStyle(input));
+
+/** Text sizes follow the short side of the screen: 37 px at 1080p for the sofa, never under 17 px in the hand. */
+export const MENU_CSS = `
+.menu{--f:max(3.4vmin,17px);position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--f)*.5);box-sizing:border-box;
+ padding:max(5vh,env(safe-area-inset-top)) max(7vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(7vw,env(safe-area-inset-left));
+ font:600 var(--f)/1.2 system-ui,sans-serif;color:#f6f4ee;background:linear-gradient(90deg,#08090cf2,#08090cb0 60%,#08090c55);user-select:none;-webkit-user-select:none;touch-action:pan-y}
+.menu.behind{visibility:hidden}
+.menu h2{margin:0;font-size:1.7em;font-weight:700}
+.menu-list{display:flex;flex-direction:column;gap:.12em;overflow-y:auto;width:min(100%,26em);scrollbar-width:none}
+.menu-item{display:flex;align-items:center;gap:.8em;min-height:max(1.75em,44px);padding:.1em .7em;border-radius:.25em;cursor:pointer;flex:none}
+.menu-item.focus{background:#f6f4ee;color:#131418}
+.menu-item.disabled{opacity:.4}
+.menu-label{flex:1}
+.menu-value{min-width:3.2em;text-align:right;display:flex;justify-content:flex-end;gap:.15em}
+.menu-value .glyph{height:1.55em}
+.menu-track{position:relative;width:8em;height:.42em;border-radius:1em;background:currentColor;flex:none;--v:0}
+.menu-track i{position:absolute;top:50%;left:calc(var(--v)*100%);width:.95em;height:.95em;border-radius:50%;transform:translate(-50%,-50%);background:#ffb938;box-shadow:0 0 0 .13em #131418}
+.menu-hint{margin:0;min-height:1.2em;font-size:.78em;font-weight:500;color:#c9c6bd}
+.menu-help{display:flex;gap:1.2em}
+.menu-help button{all:unset;display:flex;align-items:center;gap:.4em;cursor:pointer;min-height:44px}
+.menu-help .glyph{height:1.7em}
+.menu-arrow{font-size:1.6em;line-height:1}
+.menu.free{background:none;padding:0;touch-action:none}
+.menu.free .menu-list{position:absolute;inset:0;width:auto;overflow:visible;pointer-events:none}
+.menu-item.at{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:#131418cc;border:.1em solid #f6f4ee88}
+.menu-item.at.focus{background:#f6f4ee;border-color:#ffb938}
+.menu.free .menu-hint,.menu.free .menu-help{position:absolute;left:7vw;bottom:5vh}.menu.free .menu-hint{bottom:12vh}
+`;

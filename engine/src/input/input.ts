@@ -1,0 +1,748 @@
+// One input layer for pad, keyboard and mouse, touch and bots. Games name actions; this file knows the devices.
+import { InputError, list, nearest, needNumber } from './errors.ts';
+import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, keyLabel } from './controls.ts';
+import type { PadVector } from './controls.ts';
+import { assertNoClash, compileAction, compileBindings, controlsOf, findClash, pressKind } from './actions.ts';
+import type { Action, ActionDef, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
+import { DeviceTracker } from './tracker.ts';
+import type { DeviceKind } from './tracker.ts';
+import { MouseCapture } from './mouse.ts';
+import { RumbleMixer, RumbleSender } from './rumble.ts';
+import type { Mix, Pulse } from './rumble.ts';
+import { approach, axial, curved, radial } from './stick.ts';
+import { DualSense } from './dualsense.ts';
+import type { HidLike } from './dualsense.ts';
+
+export interface PadLike {
+  readonly id: string; readonly index: number; readonly connected: boolean; readonly mapping: string;
+  readonly axes: readonly number[]; readonly buttons: readonly { readonly value: number }[];
+  readonly vibrationActuator?: null | { readonly effects?: readonly string[]; playEffect(type: string, p: object): Promise<unknown>; reset?(): Promise<unknown> };
+}
+/** What the browser provides. Tests replace any part of it. */
+export interface InputEnv {
+  window: EventTarget | null; document: Document | null; hid: HidLike | undefined;
+  getGamepads(): ArrayLike<PadLike | null> | null;
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null;
+  vibrate(pattern: number[]): boolean;
+  layoutMap(): Promise<ReadonlyMap<string, string>> | undefined;
+  coarse: boolean;
+}
+export interface Settings {
+  /** PlayStation shapes, Xbox letters, or whatever the connected pad has printed on it. */
+  glyphs: 'playstation' | 'xbox' | 'auto';
+  mouseSensitivity: number; padSensitivity: number; touchSensitivity: number; gyroSensitivity: number;
+  invertY: boolean; rumble: number; deadZone: number;
+  /** Per action: press for on, press for off. */
+  toggles: Record<string, boolean>;
+  /** Help for touch players, see assists.ts. */
+  touchAim: number; touchAutoFire: boolean; touchAutoThrottle: boolean; touchAutoGears: boolean;
+}
+const DEFAULTS: Settings = {
+  glyphs: 'playstation', mouseSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, gyroSensitivity: 1, invertY: false, rumble: 1, deadZone: 0.12,
+  toggles: {}, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true,
+};
+const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
+  mouseSensitivity: [0.05, 10], padSensitivity: [0.1, 4], touchSensitivity: [0.1, 4], gyroSensitivity: [0, 10], rumble: [0, 1], deadZone: [0, 0.5], touchAim: [0, 1],
+};
+export interface Events {
+  /** The player picked up another device: 'pad', 'kbm' or 'touch'. */
+  device: DeviceKind; pad: { id: string; connected: boolean }; bindings: string | null; settings: Partial<Settings>;
+  /** A real player touched something while a bot was playing. The bot has been stopped. */
+  takeover: DeviceKind;
+}
+export interface InputOptions<A> {
+  actions: A;
+  /** Mode at start, when actions use modes. */
+  mode?: string;
+  /** Remembers settings and bindings between visits. One key per game. */
+  storageKey?: string;
+  settings?: Partial<Settings>;
+  env?: Partial<InputEnv>;
+}
+
+/** Always there. Menus use the ui ones; a game may define its own "pause". */
+const BUILT_IN = {
+  pause: { type: 'button', pad: 'options', keys: 'Escape', label: 'Pause' },
+  uiMove: { type: 'vector', pad: ['dpad', 'leftStick'], keys: 'WASD+arrows' },
+  uiAccept: { type: 'button', pad: 'cross', keys: ['Enter', 'Space'], label: 'Select' },
+  uiBack: { type: 'button', pad: 'circle', keys: ['Escape', 'Backspace'], label: 'Back' },
+  uiPrev: { type: 'button', pad: 'L1', keys: ['Q', 'PageUp'], label: 'Previous' },
+  uiNext: { type: 'button', pad: 'R1', keys: ['E', 'PageDown'], label: 'Next' },
+  uiStart: { type: 'button', pad: 'options', keys: null, label: 'Close' },
+} as const satisfies Record<string, ActionDef>;
+type BuiltIn = typeof BUILT_IN;
+type NamesOf<A, T extends ActionType> = { [K in keyof A]: A[K] extends { type: T } ? K : never }[keyof A] & string;
+export type ButtonName<A> = NamesOf<A, 'button'> | NamesOf<BuiltIn, 'button'>;
+export type AxisName<A> = NamesOf<A, 'axis'>;
+export type VectorName<A> = NamesOf<A, 'vector'> | 'uiMove';
+export type LookName<A> = NamesOf<A, 'look'>;
+export type AnyName<A> = (keyof A & string) | keyof BuiltIn;
+
+/** `again`: it went down since the last frame, so it is a new press even if the last frame saw it down too. */
+interface KeyState { down: boolean; presses: number; again: boolean; wheel: number }
+/** One device's half of a button action: the physical state, how long, and whether a 'hold' has fired. */
+interface Half { raw: boolean; for: number; fired: boolean }
+interface State {
+  pad: Half; keys: Half; virtual: boolean; down: boolean; pressed: boolean; released: boolean; value: number; downFor: number;
+  toggled: boolean; pressAge: number; axis: number; digital: number; x: number; y: number; yaw: number; pitch: number; ramp: number;
+}
+const half = (): Half => ({ raw: false, for: 0, fired: false });
+const fresh = (): State => ({ pad: half(), keys: half(), virtual: false, down: false, pressed: false, released: false, value: 0, downFor: 0, toggled: false, pressAge: Infinity, axis: 0, digital: 0, x: 0, y: 0, yaw: 0, pitch: 0, ramp: 0 });
+const WHEEL_HOLD = 0.12; // one wheel notch acts like holding a key this long, so wheel and trigger zoom share one speed
+const DEG = Math.PI / 180;
+
+/** Feeds actions directly: the touch screen, a bot, a test script or a replay. */
+export class VirtualSource {
+  private readonly input: Input<any>;
+  readonly name: string;
+  private values = new Map<string, number>();
+  private vectors = new Map<string, { x: number; y: number }>();
+  private pulses = new Map<string, number>();
+  private looks = new Map<string, { yaw: number; pitch: number }>();
+  constructor(input: Input<any>, name: string) { this.input = input; this.name = name; }
+  get active(): boolean { return this.values.size + this.vectors.size + this.pulses.size + this.looks.size > 0; }
+  /** Button (0/1, true/false) or axis (-1..1). Stays until changed. */
+  set(action: string, value: number | boolean): void {
+    const a = this.input.need(action, ['button', 'axis'], `${this.name}.set`);
+    const v = needNumber(`${this.name}.set('${action}')`, Number(value), a.type === 'button' ? 0 : -1, 1);
+    if (v === 0) this.values.delete(action); else this.values.set(action, v);
+  }
+  /** Presses a button for one frame, or for some seconds. */
+  press(action: string, seconds = 0): void { this.input.need(action, ['button'], `${this.name}.press`); this.pulses.set(action, seconds); }
+  /** Stick position, y forward. Stays until changed. */
+  vector(action: string, x: number, y: number): void {
+    this.input.need(action, ['vector'], `${this.name}.vector`);
+    needNumber(`${this.name}.vector x`, x, -1.001, 1.001); needNumber(`${this.name}.vector y`, y, -1.001, 1.001);
+    if (x === 0 && y === 0) this.vectors.delete(action); else this.vectors.set(action, { x, y });
+  }
+  /** Turns the view by this many radians, once. */
+  look(action: string, yaw: number, pitch: number): void {
+    this.input.need(action, ['look'], `${this.name}.look`);
+    const l = this.looks.get(action) ?? { yaw: 0, pitch: 0 };
+    this.looks.set(action, { yaw: l.yaw + yaw, pitch: l.pitch + pitch });
+  }
+  clear(): void { this.values.clear(); this.vectors.clear(); this.pulses.clear(); this.looks.clear(); }
+  /** @internal */ readValue(n: string): number { return Math.max(this.values.get(n) ?? 0, this.pulses.has(n) ? 1 : 0) || (this.values.get(n) ?? 0); }
+  /** @internal */ readVector(n: string): { x: number; y: number } | undefined { return this.vectors.get(n); }
+  /** @internal */ takeLook(n: string): { yaw: number; pitch: number } | undefined { const l = this.looks.get(n); this.looks.delete(n); return l; }
+  /** @internal */ step(dt: number): void { for (const [n, s] of this.pulses) if (s - dt <= 0) this.pulses.delete(n); else this.pulses.set(n, s - dt); }
+}
+
+export class Input<A extends Record<string, ActionDef>> {
+  readonly dualsense: DualSense;
+  /** Drives actions on its own: attract mode, demos, automated tests. A real press stops it (event 'takeover'). */
+  readonly bot: VirtualSource;
+  /** Used by the touch layer. */
+  readonly touch: VirtualSource;
+  /** Seconds since any real device was used. Start the attract mode when it gets long. */
+  idleSeconds = 0;
+  /** Multiplies every look speed. Set it to tan(fov/2) / tan(normalFov/2) when the lens zooms, so aim feels the same. */
+  lookScale = 1;
+  /** Why the last 'pause' press happened: 'button', 'mouse' (Esc or Alt+Tab freed it), 'controller' or 'hidden'. */
+  pauseReason: 'button' | 'mouse' | 'controller' | 'hidden' = 'button';
+  /** Mouse position over the page while it is not captured, in CSS pixels. */
+  readonly cursor = { x: 0, y: 0, moved: false };
+  layout: ReadonlyMap<string, string> | undefined;
+  /** Name of a connected controller Chrome has no standard mapping for, so the title screen can say so. */
+  unsupportedPad: string | null = null;
+  frame = 0;
+
+  private readonly env: InputEnv;
+  private readonly table = new Map<string, Action>();
+  private readonly state = new Map<string, State>();
+  private readonly defaults = new Map<string, ActionDef>();
+  private readonly keysDown = new Map<string, KeyState>();
+  private readonly swallowed = new Set<string>();
+  private readonly tracker: DeviceTracker;
+  private readonly mixer = new RumbleMixer();
+  private readonly sender = new RumbleSender();
+  private readonly off = new AbortController();
+  private readonly listeners = new Map<string, Set<(v: any) => void>>();
+  private mouse: MouseCapture | null = null;
+  private opts: Settings;
+  private modeNow: string | null;
+  private ui = 0;
+  private readonly uiSteps = new Set<(dt: number) => void>();
+  private pads = new Map<number, number[]>();
+  private known = new Map<number, string>();
+  private activePad = -1;
+  private padLike: PadLike | null = null;
+  private padButtons: number[] = [];
+  private padAxes: readonly number[] = [0, 0, 0, 0];
+  private mouseStick = { x: 0, y: 0 };
+  private pausePulse = false;
+  private hadFocus = false;
+  private keyboardLocked = false;
+  private msFrames = 0;
+  private lastUpdate = performance.now();
+  private listening: { device: 'pad' | 'keys'; done: (c: string | null) => void } | null = null;
+  private storageKey: string | undefined;
+
+  constructor(o: InputOptions<A>) {
+    if (!o || typeof o !== 'object' || !o.actions) throw new InputError('createInput() needs actions.', `Write createInput({ actions: presets.shooter() }) or list your own: { jump: { type: 'button', pad: 'cross', keys: 'Space' } }.`);
+    this.env = { ...browserEnv(), ...o.env };
+    for (const [n, d] of Object.entries(o.actions as Record<string, ActionDef>)) {
+      if (n in BUILT_IN && n !== 'pause') throw new InputError(`Action "${n}" is a built-in menu action.`, `Rename yours. Built in: ${list(Object.keys(BUILT_IN))}.`);
+      this.add(n, d);
+    }
+    for (const [n, d] of Object.entries(BUILT_IN) as [string, ActionDef][]) if (!this.table.has(n)) { this.add(n, d); if (n !== 'pause') this.table.get(n)!.modes = ['ui']; }
+    assertNoClash([...this.table.values()]);
+    this.modeNow = null;
+    const modes = this.modes();
+    if (o.mode !== undefined) this.setMode(o.mode);
+    else if (modes.length) this.modeNow = modes[0]!;
+    this.opts = { ...DEFAULTS, toggles: {} };
+    if (o.settings) this.set(o.settings); // no storage key yet, so this cannot overwrite what the player saved
+    this.storageKey = o.storageKey;
+    this.load();
+    this.tracker = new DeviceTracker(this.env.coarse ? 'touch' : 'kbm');
+    this.dualsense = new DualSense(this.env.hid);
+    this.bot = new VirtualSource(this, 'bot');
+    this.touch = new VirtualSource(this, 'touch');
+    this.connect();
+  }
+
+  // ---- once per frame -----------------------------------------------------------------------------------------
+  /** Call once at the start of every frame, before any other input call. dt in seconds. */
+  update(dt: number): void {
+    if (dt < 0 && dt > -1) dt = 0; // the first animation frame often carries a time from just before the script ran
+    if (typeof dt !== 'number' || !Number.isFinite(dt) || dt < 0) throw new InputError(`input.update(${String(dt)}) needs the frame time.`, `Pass the seconds since the last frame, for example input.update(1 / 60).`);
+    const now = performance.now();
+    this.msFrames = dt > 1.5 && (now - this.lastUpdate) / 1000 < dt / 10 ? this.msFrames + 1 : 0;
+    this.lastUpdate = now;
+    if (this.msFrames >= 3) throw new InputError(`input.update(${dt}) looks like milliseconds.`, `Pass seconds: input.update(milliseconds / 1000).`);
+    dt = Math.min(dt, 0.25);
+    this.frame++; this.idleSeconds += dt;
+    this.tracker.step(dt);
+    this.pollPads(dt);
+    if (this.listening) this.listenStep();
+    const m = this.mouse?.take() ?? { dx: 0, dy: 0 };
+    const turn = this.dualsense.on ? this.dualsense.takeTurn() : null;
+    for (const a of this.table.values()) this.evaluate(a, dt, m, turn);
+    const p = this.state.get('pause')!;
+    if (this.pausePulse && this.ui === 0) { p.pressed = true; p.pressAge = 0; } else if (p.pressed) this.pauseReason = 'button';
+    this.pausePulse = false;
+    for (const k of this.keysDown.values()) { k.presses = Math.max(0, k.wheel > 0 ? k.presses - 1 : 0); k.again = k.presses > 0; k.wheel = Math.max(0, k.wheel - dt); }
+    this.bot.step(dt); this.touch.step(dt);
+    this.rumbleStep(dt);
+    for (const f of [...this.uiSteps]) f(dt);
+    this.cursor.moved = false;
+  }
+
+  // ---- reading ------------------------------------------------------------------------------------------------
+  /** True on the frame the button goes down. */
+  pressed(name: ButtonName<A>): boolean { return this.read(name, 'button', 'pressed').pressed; }
+  held(name: ButtonName<A>): boolean { return this.read(name, 'button', 'held').down; }
+  released(name: ButtonName<A>): boolean { return this.read(name, 'button', 'released').released; }
+  /** Seconds the button has been down, 0 when it is up. */
+  heldSeconds(name: ButtonName<A>): number { return this.read(name, 'button', 'heldSeconds').downFor; }
+  /** For on: 'hold' actions: 0..1, for the ring around the glyph. */
+  holdProgress(name: ButtonName<A>): number {
+    const s = this.read(name, 'button', 'holdProgress'); const d = this.table.get(name)!.def as ButtonDef;
+    return Math.max(...[s.pad, s.keys].map((h) => (h.fired ? 1 : h.raw ? Math.min(1, h.for / (d.holdSeconds ?? 0.4)) : 0)));
+  }
+  /**
+   * True once per press, and forgets it. Use it in fixed-step code, where one frame can run several steps, and to accept
+   * a press that came a little early: if (onGround && input.consume('jump', 0.12)) jump().
+   */
+  consume(name: ButtonName<A>, within = 0): boolean {
+    const s = this.read(name, 'button', 'consume');
+    if (!(s.pressed || s.pressAge <= within)) return false;
+    s.pressAge = Infinity; s.pressed = false; return true;
+  }
+  /** -1..1 or 0..1. Also works for a button on L2 / R2, as its travel. */
+  value(name: AxisName<A> | ButtonName<A>): number { const s = this.read(name, ['axis', 'button'], 'value'); return this.table.get(name)!.type === 'axis' ? s.axis : s.value; }
+  /** x right, y forward (up), length at most 1. */
+  vector(name: VectorName<A>): { x: number; y: number } { const s = this.read(name, 'vector', 'vector'); return { x: s.x, y: s.y }; }
+  /** Radians to add to the camera this frame: yaw turns left, pitch looks up (three.js rotation.y and rotation.x). Do not multiply by dt. */
+  look(name: LookName<A>): { yaw: number; pitch: number } { const s = this.read(name, 'look', 'look'); return { yaw: s.yaw, pitch: s.pitch }; }
+
+  // ---- device, modes, settings --------------------------------------------------------------------------------
+  /** The device used last: 'pad', 'kbm' or 'touch'. Prompts follow it. */
+  get device(): DeviceKind { return this.tracker.current; }
+  /** Whether a usable pad is connected, and its name. */
+  get pad(): { id: string; brand: 'playstation' | 'xbox' } | null {
+    return this.padLike ? { id: this.padLike.id, brand: /054c|sony|playstation|dualsense|dualshock/i.test(this.padLike.id) ? 'playstation' : 'xbox' } : null;
+  }
+  get settings(): Readonly<Settings> { return this.opts; }
+  get mode(): string | null { return this.ui ? 'ui' : this.modeNow; }
+  /** Only actions of this mode (and those without a mode) work from now on. A button that is still down does not leak in. */
+  setMode(mode: string): void {
+    const all = this.modes();
+    if (!all.includes(mode)) throw new InputError(`setMode('${mode}') is unknown.`, all.length ? `Use one of: ${list(all)}. Modes come from the actions' "mode" field.` : `No action has a mode. Add one, for example { type: 'button', pad: 'R2', mode: 'car' }.`);
+    if (mode === this.modeNow) return;
+    this.modeNow = mode; this.swallow();
+  }
+  set(change: Partial<Settings>): void {
+    for (const [k, v] of Object.entries(change)) this.checkSetting(k, v);
+    this.opts = { ...this.opts, ...change, toggles: { ...this.opts.toggles, ...change.toggles } };
+    this.save(); this.emit('settings', change);
+  }
+  on<K extends keyof Events>(type: K, fn: (v: Events[K]) => void): () => void {
+    if (!['device', 'pad', 'bindings', 'settings', 'takeover'].includes(type)) throw new InputError(`input.on('${type}') is unknown.`, `Events are: device, pad, bindings, settings, takeover.`);
+    if (!this.listeners.has(type)) this.listeners.set(type, new Set());
+    this.listeners.get(type)!.add(fn);
+    return () => this.listeners.get(type)?.delete(fn);
+  }
+
+  // ---- mouse and page -----------------------------------------------------------------------------------------
+  /** Gives the element mouse look: clicking it hides the cursor and captures the mouse until a menu opens or Esc is pressed. */
+  captureMouse(el: HTMLElement): void {
+    if (!this.mouse) throw new InputError('captureMouse() needs a page.', 'Call it in the browser; tests in Node can drive input.bot instead.');
+    if (![...this.table.values()].some((a) => a.bind.mouse)) throw new InputError('captureMouse() was called, but no action uses mouse movement.', `Add { type: 'look', pad: 'rightStick', mouse: true }, or leave the call out: games without mouse look keep the cursor.`);
+    this.mouse.attach(el); this.mouse.want(this.ui === 0);
+  }
+  /** Show "click to look" while this is true. */
+  get needsClick(): boolean { return this.device === 'kbm' && !!this.mouse?.attached && this.mouse.needsClick; }
+  get mouseCaptured(): boolean { return !!this.mouse?.captured; }
+  get mouseRaw(): boolean { return !!this.mouse?.raw; }
+  /**
+   * Fullscreen plus keyboard lock, from a click or button press. Only then are Ctrl+W and Esc safe game keys: Chrome
+   * otherwise closes the tab or leaves fullscreen. Until then bindings on Ctrl stay silent and prompts show the other key.
+   */
+  async fullscreen(el?: Element): Promise<boolean> {
+    const doc = this.env.document; const target = el ?? doc?.documentElement;
+    if (!doc || !target?.requestFullscreen) return false;
+    try {
+      if (!doc.fullscreenElement) await target.requestFullscreen({ navigationUI: 'hide' });
+      const kb = (globalThis.navigator as Navigator & { keyboard?: { lock?(codes: string[]): Promise<void> } }).keyboard;
+      if (kb?.lock) { await kb.lock(['Escape', 'Tab', 'ControlLeft', 'KeyW', 'KeyT', 'KeyN', 'KeyS', 'KeyD', 'KeyR']); this.keyboardLocked = true; }
+      return true;
+    } catch { return false; }
+  }
+  /** @internal Menus call these. While a menu is open the game's own actions rest and the mouse is free. */
+  pushUi(): void { this.ui++; if (this.ui === 1) { this.swallow(); this.mouse?.want(false); } }
+  /** @internal Runs a menu's code at the end of every update(). */
+  addUi(f: (dt: number) => void): () => void { this.uiSteps.add(f); return () => this.uiSteps.delete(f); }
+  /** The game's own actions, for a controls screen. */
+  actionNames(): string[] { return [...this.table.values()].filter((a) => !a.modes?.includes('ui')).map((a) => a.name); }
+  /** @internal */
+  popUi(): void { if (this.ui === 0) return; this.ui--; if (this.ui === 0) { this.swallow(); if (this.mouse?.attached) this.mouse.want(true); } }
+
+  // ---- rumble -------------------------------------------------------------------------------------------------
+  /** One bump: input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.15 }). Bumps add up and never cut each other off. */
+  rumble(p: Pulse): void { this.mixer.pulse(p); }
+  /** Steady vibration under a name, until you change it: input.hum('engine', 0.1, rpm * 0.3). hum(name, 0, 0) ends it. */
+  hum(id: string, strong: number, weak: number): void { this.mixer.hum(id, strong, weak); }
+  stopRumble(): void { this.mixer.clear(); }
+  /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
+  buzz(pattern: number[]): void { if (this.device === 'touch' && this.opts.rumble > 0) this.env.vibrate(pattern); }
+
+  // ---- bindings -----------------------------------------------------------------------------------------------
+  /** The controls of an action on a device, ready for a glyph. */
+  controls(name: AnyName<A>, device: 'pad' | 'keys' = this.device === 'pad' ? 'pad' : 'keys'): string[] {
+    const a = this.need(name, null, 'controls'); const b = a.bind;
+    if (device === 'pad') return b.padVectors.length ? [...b.padVectors] : b.padAxis ? [b.padAxis] : b.padSide ? [...b.padSide.minus, ...b.padSide.plus] : [...b.padButtons];
+    const c = controlsOf(a).keys.filter((k) => this.ctrlSafe(k));
+    return b.mouse === 'look' ? ['mouse movement'] : c;
+  }
+  label(code: string): string { return keyLabel(code, this.layout); }
+  /** Replaces what an action listens to, for example bind('fire', { pad: 'R1' }). Throws if another action already uses it. */
+  bind(name: AnyName<A>, change: { pad?: unknown; keys?: unknown }): void {
+    const a = this.need(name, null, 'bind');
+    const def = { ...a.def, ...change } as ActionDef;
+    const next: Action = { ...a, def, bind: compileBindings(name, def) };
+    const others = [...this.table.values()].filter((x) => x !== a);
+    const clash = findClash([next, ...others], next);
+    if (clash) { const other = clash.a === next ? clash.b : clash.a; throw new InputError(`'${clash.control}' already belongs to "${other.name}".`, `Bind "${other.name}" to something else first, or use rebind(), which swaps the two.`); }
+    this.replace(name, next); this.save(); this.emit('bindings', name);
+  }
+  /**
+   * For the controls screen: waits for the next button, key or click and makes it the action's first control. If another
+   * button had it, the two swap. 'refused' means it belongs to something that cannot move (a stick, WASD); nothing changed.
+   * Esc or Options cancels.
+   */
+  async rebind(name: ButtonName<A>, device: 'pad' | 'keys'): Promise<{ status: 'bound' | 'swapped' | 'refused' | 'cancelled'; control?: string; with?: string }> {
+    const a = this.need(name, ['button'], 'rebind');
+    if (device !== 'pad' && device !== 'keys') throw new InputError(`rebind('${name}', '${String(device)}') is unknown.`, `Use 'pad' or 'keys' (keyboard and mouse).`);
+    this.listening?.done(null);
+    this.swallow();
+    const control = await new Promise<string | null>((done) => { this.listening = { device, done: (c) => { this.listening = null; this.swallow(); done(c); } }; });
+    if (!control) return { status: 'cancelled' };
+    const of = (x: Action): string[] => (device === 'pad' ? x.bind.padButtons : x.bind.keyButtons);
+    const old = of(a)[0];
+    const next = this.with(a, device, [control, ...of(a).slice(1).filter((c) => c !== control)]);
+    const rest = [...this.table.values()].filter((x) => x !== a);
+    const clash = findClash([next, ...rest], next);
+    if (!clash) { this.replace(name, next); this.save(); this.emit('bindings', name); return { status: 'bound', control }; }
+    const other = clash.a === next ? clash.b : clash.a;
+    if (other.type !== 'button') return { status: 'refused', control, with: other.name };
+    const moved = this.with(other, device, of(other).flatMap((c) => (c !== control ? [c] : old ? [old] : [])));
+    if (findClash([next, moved, ...rest.filter((x) => x !== other)])) return { status: 'refused', control, with: other.name };
+    this.replace(name, next); this.replace(other.name, moved); this.save(); this.emit('bindings', null);
+    return { status: 'swapped', control, with: other.name };
+  }
+  cancelRebind(): void { this.listening?.done(null); }
+  get rebinding(): boolean { return this.listening !== null; }
+  resetBindings(): void { for (const [n, d] of this.defaults) this.replace(n, { ...this.table.get(n)!, def: d, bind: compileBindings(n, d) }); this.save(); this.emit('bindings', null); }
+
+  dispose(): void { this.off.abort(); this.mixer.clear(); void this.dualsense.disable(); this.listeners.clear(); }
+
+  // =============================================================================================================
+  /** @internal Finds an action or explains what exists. */
+  need(name: string, types: readonly ActionType[] | null, call: string): Action {
+    const a = this.table.get(name);
+    if (!a) {
+      const near = nearest(String(name), [...this.table.keys()]);
+      const own = [...this.table.keys()].filter((n) => !(n in BUILT_IN) || n === 'pause');
+      throw new InputError(`${call}('${String(name)}'): no such action.`, near ? `Write '${near}'.` : `Add it to createInput({ actions }), or use one of: ${list(own)}.`);
+    }
+    if (types && !types.includes(a.type)) {
+      const how = { button: `pressed('${name}') or held('${name}')`, axis: `value('${name}')`, vector: `vector('${name}')`, look: `look('${name}')` }[a.type];
+      throw new InputError(`${call}('${name}'): "${name}" is a '${a.type}' action.`, `Read it with input.${how}.`);
+    }
+    return a;
+  }
+  private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
+    this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
+    if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `Call input.update(dt) at the start of every frame, then read.`);
+    return this.state.get(name)!;
+  }
+  private add(name: string, def: ActionDef): void { this.table.set(name, compileAction(name, def)); this.defaults.set(name, def); this.state.set(name, fresh()); }
+  private modes(): string[] { return [...new Set([...this.table.values()].flatMap((a) => (a.modes ?? []).filter((m) => m !== 'ui')))]; }
+  private live(a: Action): boolean { return this.listening ? false : this.ui ? !!a.modes?.includes('ui') : !a.modes || (this.modeNow !== null && a.modes.includes(this.modeNow)); }
+  private emit<K extends keyof Events>(type: K, v: Events[K]): void { for (const f of [...(this.listeners.get(type) ?? [])]) f(v); }
+  private with(a: Action, device: 'pad' | 'keys', controls: string[]): Action { const def = { ...a.def, [device]: controls } as ActionDef; return { ...a, def, bind: compileBindings(a.name, def) }; }
+  private replace(name: string, a: Action): void { this.table.set(name, a); this.state.set(name, fresh()); }
+
+  private evaluate(a: Action, dt: number, m: { dx: number; dy: number }, turn: { yaw: number; pitch: number } | null): void {
+    const s = this.state.get(a.name)!;
+    s.pressed = false; s.released = false; s.pressAge += dt; s.yaw = 0; s.pitch = 0;
+    if (!this.live(a)) {
+      if (s.down) { s.down = false; s.released = true; }
+      Object.assign(s, { pad: half(), keys: half(), virtual: false, value: 0, downFor: 0, axis: 0, digital: 0, x: 0, y: 0, pressAge: Infinity });
+      if (a.type === 'look') { this.bot.takeLook(a.name); this.touch.takeLook(a.name); }
+      return;
+    }
+    if (a.type === 'button') this.button(a, a.def as ButtonDef, s, dt);
+    else if (a.type === 'axis') this.axis(a, a.def as AxisDef, s, dt);
+    else if (a.type === 'vector') this.vec(a, a.def as VectorDef, s, m, dt);
+    else this.turnView(a, a.def as LookDef, s, m, turn, dt);
+  }
+
+  private button(a: Action, d: ButtonDef, s: State, dt: number): void {
+    const travel = Math.max(0, ...a.bind.padButtons.map((c) => this.padValue(c)));
+    const key = Math.max(0, ...a.bind.keyButtons.map((c) => this.keyValue(c)));
+    const virtual = Math.max(this.bot.readValue(a.name), this.touch.readValue(a.name));
+    const point = d.pressPoint ?? 0.3;
+    // Hysteresis on the trigger's travel, so a trembling finger does not chatter.
+    const p = this.half(s.pad, travel >= (s.pad.raw ? point * 0.65 : point), false, pressKind(d, 'pad'), a, dt);
+    const k = this.half(s.keys, key > 0, a.bind.keyButtons.some((c) => this.keysDown.get(c)?.again), pressKind(d, 'keys'), a, dt);
+    const finger = virtual >= point;
+    let down = p.down || k.down || finger;
+    let press = p.press || k.press || (finger && !s.virtual);
+    s.virtual = finger;
+    s.value = Math.max(travel, key, virtual);
+    const was = s.down;
+    if (this.opts.toggles[a.name] ?? (d.toggle === 'pad' ? this.device === 'pad' : d.toggle)) {
+      if (press) s.toggled = !s.toggled;
+      down = s.toggled; press = press && s.toggled;
+    } else s.toggled = false;
+    s.down = down; s.pressed = press; s.released = was && !down;
+    s.downFor = down ? (press ? 0 : s.downFor + dt) : 0;
+    if (press) s.pressAge = 0;
+  }
+  private half(h: Half, raw: boolean, again: boolean | undefined, kind: PressKind, a: Action, dt: number): { down: boolean; press: boolean } {
+    const edge = raw && (!h.raw || !!again);
+    const ended = !raw && h.raw;
+    const lasted = h.for;
+    h.for = raw ? (edge ? 0 : h.for + dt) : 0; h.raw = raw;
+    if (kind === 'press') return { down: raw, press: edge };
+    if (kind === 'tap') { const t = ended && lasted <= this.tapLimit(a); return { down: t, press: t }; }
+    const first = raw && !h.fired && h.for >= ((a.def as ButtonDef).holdSeconds ?? 0.4);
+    h.fired = raw && (h.fired || first);
+    return { down: h.fired, press: first };
+  }
+  /** A tap may last as long as the hold it shares its control with. */
+  private tapLimit(a: Action): number {
+    for (const b of this.table.values()) {
+      if (b === a || b.type !== 'button' || ![pressKind(b.def as ButtonDef, 'pad'), pressKind(b.def as ButtonDef, 'keys')].includes('hold')) continue;
+      if (b.bind.padButtons.some((c) => a.bind.padButtons.includes(c)) || b.bind.keyButtons.some((c) => a.bind.keyButtons.includes(c))) return (b.def as ButtonDef).holdSeconds ?? 0.4;
+    }
+    return (a.def as ButtonDef).holdSeconds ?? 0.3;
+  }
+
+  private axis(a: Action, d: AxisDef, s: State, dt: number): void {
+    let pad = 0;
+    const b = a.bind;
+    if (b.padAxis) pad = this.padAxisValue(b.padAxis, d.curve ?? 1);
+    if (b.padSide) pad = big(pad, Math.max(0, ...b.padSide.plus.map((c) => this.padValue(c))) - Math.max(0, ...b.padSide.minus.map((c) => this.padValue(c))));
+    let key = 0;
+    if (b.keySide) {
+      const side = (cs: string[]): number => Math.max(0, ...cs.map((c) => this.keyValue(c, true)));
+      const target = side(b.keySide.plus) - side(b.keySide.minus);
+      const back = target === 0 || Math.sign(target) !== Math.sign(s.digital || target);
+      const seconds = back ? (d.fall ?? 0) : (d.rise ?? 0);
+      s.digital = seconds > 0 ? approach(s.digital, target, dt / seconds) : target;
+      key = s.digital;
+    }
+    s.axis = [pad, key, this.bot.readValue(a.name), this.touch.readValue(a.name)].reduce(big);
+  }
+
+  private vec(a: Action, d: VectorDef, s: State, m: { dx: number; dy: number }, dt: number): void {
+    const found: { x: number; y: number }[] = a.bind.padVectors.map((v) => { const t = curved(this.padStick(v), d.curve ?? 1); return { x: t.x, y: d.pull && v !== 'dpad' ? -t.y * (this.opts.invertY ? -1 : 1) || 0 : t.y }; });
+    if (a.bind.keyQuad) found.push(this.quad(a.bind.keyQuad));
+    if (a.bind.mouse === 'stick') {
+      const k = (0.0038 * this.opts.mouseSensitivity);
+      const leak = Math.exp(-dt / 0.3);
+      let x = this.mouseStick.x * leak + m.dx * k; let y = this.mouseStick.y * leak + m.dy * k * (this.opts.invertY ? 1 : -1);
+      const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
+      this.mouseStick = { x, y }; found.push(this.mouseStick);
+    }
+    for (const src of [this.bot, this.touch]) { const v = src.readVector(a.name); if (v) found.push(v); }
+    const best = found.reduce((p, q) => (Math.hypot(q.x, q.y) > Math.hypot(p.x, p.y) ? q : p), { x: 0, y: 0 });
+    s.x = best.x; s.y = best.y;
+  }
+
+  private turnView(a: Action, d: LookDef, s: State, m: { dx: number; dy: number }, turn: { yaw: number; pitch: number } | null, dt: number): void {
+    const o = this.opts; const flip = o.invertY ? -1 : 1;
+    const speed = (d.speed ?? 170) * DEG;
+    for (const v of a.bind.padVectors) {
+      const raw = this.padStick(v); const t = curved(raw, d.curve ?? 1.8);
+      s.ramp = raw.tilt > 0.97 ? Math.min(1, s.ramp + dt / 0.4) : 0; // full tilt speeds up after a moment, for turning around
+      const rate = speed * o.padSensitivity * this.lookScale * (1 + 0.5 * s.ramp) * dt;
+      s.yaw -= t.x * rate; s.pitch += t.y * rate * 0.7 * flip;
+    }
+    if (a.bind.keyQuad) { const q = this.quad(a.bind.keyQuad); const rate = speed * 0.6 * this.lookScale * dt; s.yaw -= q.x * rate; s.pitch += q.y * rate * 0.7 * flip; }
+    if (a.bind.mouse === 'look') { const k = 0.04 * DEG * o.mouseSensitivity * this.lookScale; s.yaw -= m.dx * k; s.pitch -= m.dy * k * flip; }
+    if (d.gyro && turn) { s.yaw += turn.yaw * o.gyroSensitivity * this.lookScale; s.pitch += turn.pitch * o.gyroSensitivity * this.lookScale; }
+    const bot = this.bot.takeLook(a.name); if (bot) { s.yaw += bot.yaw; s.pitch += bot.pitch; }
+    const finger = this.touch.takeLook(a.name); if (finger) { const k = o.touchSensitivity * this.lookScale; s.yaw += finger.yaw * k; s.pitch += finger.pitch * k * flip; }
+  }
+
+  // ---- raw controls ---------------------------------------------------------------------------------------------
+  private padValue(c: string): number {
+    if (this.swallowed.has(`pad:${c}`)) return 0;
+    const i = (PAD_BUTTONS as readonly string[]).indexOf(c);
+    const v = this.padButtons[i >= 0 ? i : PAD_BUTTONS.length + (PAD_EXTRA_BUTTONS as readonly string[]).indexOf(c)] ?? 0;
+    return c === 'L2' || c === 'R2' ? axial(v, 0.04, 0.96) : v;
+  }
+  private padStick(v: PadVector): { x: number; y: number; tilt: number } {
+    if (v === 'dpad') {
+      const x = this.padValue('right') - this.padValue('left'); const y = this.padValue('up') - this.padValue('down');
+      const l = Math.hypot(x, y); return l > 0 ? { x: x / l, y: y / l, tilt: 1 } : { x: 0, y: 0, tilt: 0 };
+    }
+    const o = v === 'leftStick' ? 0 : 2;
+    const t = radial(this.padAxes[o] ?? 0, this.padAxes[o + 1] ?? 0, this.opts.deadZone, 0.95);
+    return { x: t.x, y: -t.y || 0, tilt: t.tilt };
+  }
+  private padAxisValue(c: string, curve: number): number {
+    if (c === 'L2' || c === 'R2') return this.padValue(c) ** curve;
+    const i = c.startsWith('left') ? 0 : 2;
+    const v = c.endsWith('.x') ? (this.padAxes[i] ?? 0) : -(this.padAxes[i + 1] ?? 0);
+    const t = axial(v, this.opts.deadZone * 0.7, 0.97);
+    return Math.sign(t) * Math.abs(t) ** curve;
+  }
+  private keyValue(c: string, asAxis = false): number {
+    if (this.swallowed.has(`key:${c}`) || !this.ctrlSafe(c)) return 0;
+    const k = this.keysDown.get(c);
+    return !k ? 0 : k.down || k.presses > 0 || (asAxis && k.wheel > 0) ? 1 : 0;
+  }
+  private quad(q: { up: string[]; down: string[]; left: string[]; right: string[] }): { x: number; y: number } {
+    const v = (cs: string[]): number => Math.max(0, ...cs.map((c) => this.keyValue(c)));
+    const x = v(q.right) - v(q.left); const y = v(q.up) - v(q.down);
+    const l = Math.hypot(x, y); return l > 1 ? { x: x / l, y: y / l } : { x, y };
+  }
+  /** Ctrl+W closes the tab unless the keyboard is locked in fullscreen, so Ctrl is not a game key before that. */
+  private ctrlSafe(c: string): boolean { return !(c === 'ControlLeft' || c === 'ControlRight') || !this.env.document || (this.keyboardLocked && !!this.env.document.fullscreenElement); }
+  /** Controls that are down now must be let go before they mean anything in the new mode. */
+  private swallow(): void {
+    [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS].forEach((c, i) => { if ((this.padButtons[i] ?? 0) > 0.1) this.swallowed.add(`pad:${c}`); });
+    for (const [c, k] of this.keysDown) { if (k.down) this.swallowed.add(`key:${c}`); k.presses = 0; k.wheel = 0; }
+  }
+  private key(c: string): KeyState { let k = this.keysDown.get(c); if (!k) { k = { down: false, presses: 0, again: false, wheel: 0 }; this.keysDown.set(c, k); } return k; }
+  private keyDown(c: string): void { const k = this.key(c); if (!k.down) { k.again = true; k.down = true; k.presses++; } this.signal('kbm', 1, true); }
+  private keyUp(c: string): void { this.key(c).down = false; this.swallowed.delete(`key:${c}`); }
+  private releaseAll(): void { for (const k of this.keysDown.values()) { k.down = false; k.presses = 0; k.wheel = 0; } this.swallowed.clear(); }
+  /** @internal The touch layer reports fingers here. */
+  signal(kind: DeviceKind, amount: number, hard: boolean): void {
+    const changed = hard ? this.tracker.hard(kind) : this.tracker.soft(kind, amount);
+    if (hard || amount > 0.2) this.idleSeconds = 0;
+    if (hard && this.bot.active) { this.bot.clear(); this.emit('takeover', kind); }
+    if (changed) { this.sender.forget(); this.emit('device', kind); }
+  }
+
+  private pollPads(dt: number): void {
+    const list = this.env.getGamepads() ?? [];
+    const seen = new Set<number>();
+    const hid = this.dualsense.on ? this.dualsense.report : null;
+    let best: PadLike | null = null;
+    let used = false;
+    this.unsupportedPad = null;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || !p.connected) continue;
+      if (p.mapping !== 'standard') { this.unsupportedPad = p.id; continue; }
+      // While WebHID is on, the same DualSense is read from its own reports: in Bluetooth's full mode the Gamepad API can freeze.
+      if (hid && /054c.*(0ce6|0df2)|dualsense/i.test(p.id)) continue;
+      seen.add(p.index); this.meet(p.index, p.id);
+      const now = p.buttons.map((b) => b.value);
+      if (this.watch(p.index, now, p.axes, dt)) { best = p; used = true; } else if (!used && this.activePad === p.index) best = p;
+    }
+    if (hid) {
+      seen.add(99); this.meet(99, 'DualSense (054c 0ce6, WebHID)');
+      if (this.watch(99, hid.buttons, hid.axes, dt) || this.activePad === 99 || !best) best = { id: this.known.get(99)!, index: 99, connected: true, mapping: 'standard', axes: hid.axes, buttons: hid.buttons.map((value) => ({ value })) };
+    }
+    for (const [i, id] of this.known) {
+      if (seen.has(i)) continue;
+      this.known.delete(i); this.pads.delete(i);
+      if (i === this.activePad) { this.activePad = -1; if (this.device === 'pad' && ![...seen].length) this.requestPause('controller'); }
+      this.emit('pad', { id, connected: false });
+    }
+    if (!best && seen.size) { const i = [...seen][0]!; best = [...Array(list.length).keys()].map((n) => list[n]).find((p) => p?.index === i) ?? null; }
+    this.padLike = best;
+    if (best) this.activePad = best.index;
+    this.padButtons = best ? best.buttons.map((b) => b.value) : [];
+    this.padAxes = best ? best.axes : [0, 0, 0, 0];
+    if (this.unfocused()) { this.padButtons = []; this.padAxes = [0, 0, 0, 0]; }
+    for (const s of this.swallowed) if (s.startsWith('pad:')) { const i = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS].indexOf(s.slice(4) as never); if ((this.padButtons[i] ?? 0) <= 0.1) this.swallowed.delete(s); }
+  }
+  private meet(i: number, id: string): void { if (!this.known.has(i)) { this.known.set(i, id); this.emit('pad', { id, connected: true }); } }
+  /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. */
+  private watch(i: number, now: readonly number[], axes: readonly number[], dt: number): boolean {
+    const before = this.pads.get(i); this.pads.set(i, [...now]);
+    if (this.unfocused()) return false;
+    const used = !!before && now.some((v, b) => v >= 0.3 && (before[b] ?? 0) < 0.3);
+    if (used) this.signal('pad', 1, true);
+    const tilt = Math.max(Math.hypot(axes[0] ?? 0, axes[1] ?? 0), Math.hypot(axes[2] ?? 0, axes[3] ?? 0));
+    if (tilt > 0.35) { this.tracker.busy('pad'); this.idleSeconds = 0; this.signal('pad', (tilt - 0.3) * dt * 12, false); }
+    return used;
+  }
+  /** Another window has the keyboard: a pad press is meant for that one. Pages that never had focus (embeds) still work. */
+  private unfocused(): boolean { const d = this.env.document; if (!d?.hasFocus) return false; if (d.hasFocus()) { this.hadFocus = true; return false; } return this.hadFocus; }
+
+  private requestPause(why: Input<A>['pauseReason']): void { if (this.ui) return; this.pausePulse = true; this.pauseReason = why; }
+
+  private listenStep(): void {
+    const l = this.listening!;
+    const names = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS];
+    const down = names.filter((c, i) => (this.padButtons[i] ?? 0) > 0.6 && !this.swallowed.has(`pad:${c}`));
+    if (down.includes('options') || (this.keysDown.get('Escape')?.presses ?? 0) > 0) { l.done(null); return; }
+    if (l.device === 'pad') { const c = down.find((x) => x !== 'ps'); if (c) l.done(c); return; }
+    for (const [c, k] of this.keysDown) if (k.presses > 0 && !this.swallowed.has(`key:${c}`)) { l.done(c); return; }
+  }
+
+  // ---- rumble out -------------------------------------------------------------------------------------------------
+  private rumbleStep(dt: number): void {
+    const m = this.mixer.mix(dt); const g = this.opts.rumble;
+    const scaled: Mix = { strong: m.strong * g, weak: m.weak * g, leftTrigger: m.leftTrigger * g, rightTrigger: m.rightTrigger * g };
+    const what = this.sender.step(scaled, dt);
+    if (!what) return;
+    if (this.device === 'touch') { if (what === 'send') this.env.vibrate(phonePattern(scaled)); return; }
+    if (this.device !== 'pad') { if (what === 'send') this.sender.forget(); return; }
+    if (this.dualsense.on) { this.dualsense.rumble(scaled.strong, scaled.weak); return; }
+    const act = this.padLike?.vibrationActuator;
+    if (!act) return;
+    const quiet = (): void => {};
+    if (what === 'stop') { void act.reset?.().catch(quiet); return; }
+    const triggers = scaled.leftTrigger + scaled.rightTrigger > 0.01 && act.effects?.includes('trigger-rumble');
+    void act.playEffect(triggers ? 'trigger-rumble' : 'dual-rumble', { duration: 250, strongMagnitude: scaled.strong, weakMagnitude: scaled.weak, ...(triggers ? { leftTrigger: scaled.leftTrigger, rightTrigger: scaled.rightTrigger } : {}) }).catch(quiet);
+  }
+
+  // ---- page events ------------------------------------------------------------------------------------------------
+  private connect(): void {
+    const w = this.env.window; const doc = this.env.document; const signal = this.off.signal;
+    void this.env.layoutMap()?.then((m) => { this.layout = m; this.emit('bindings', null); }).catch(() => {});
+    if (!w) return;
+    const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]'); };
+    const bound = (c: string): boolean => [...this.table.values()].some((a) => this.live(a) && controlsOf(a).keys.includes(c));
+    w.addEventListener('keydown', (ev) => {
+      const e = ev as KeyboardEvent;
+      if (typing(e)) return;
+      if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
+      if (this.listening || bound(e.code)) e.preventDefault();
+      if (!e.repeat) this.keyDown(e.code);
+    }, { signal });
+    w.addEventListener('keyup', (ev) => this.keyUp((ev as KeyboardEvent).code), { signal });
+    const fromTouch = (e: MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } | null }): boolean => !!e.sourceCapabilities?.firesTouchEvents;
+    w.addEventListener('mousedown', (ev) => {
+      const e = ev as MouseEvent; const c = MOUSE_BUTTON_NAMES[e.button];
+      if (!c || fromTouch(e)) return;
+      if (e.button !== 0 && bound(c)) e.preventDefault(); // no middle-click scrolling, no history back
+      if (this.mouse?.press(e.target)) { this.signal('kbm', 1, true); return; }
+      if (!this.listening && (e.target as Element | null)?.closest?.('button, a, input, select, [data-ui]')) { this.signal('kbm', 1, true); return; }
+      this.keyDown(c);
+    }, { signal });
+    w.addEventListener('mouseup', (ev) => { const e = ev as MouseEvent; const c = MOUSE_BUTTON_NAMES[e.button]; if (!c || fromTouch(e)) return; if (e.button >= 3 && bound(c)) e.preventDefault(); this.keyUp(c); }, { signal });
+    w.addEventListener('mousemove', (ev) => {
+      const e = ev as MouseEvent; if (fromTouch(e)) return;
+      const d = Math.hypot(e.movementX, e.movementY); if (d === 0) return;
+      if (!this.mouse?.captured) { this.cursor.x = e.clientX; this.cursor.y = e.clientY; this.cursor.moved = true; }
+      if (d >= 3) this.tracker.busy('kbm');
+      this.signal('kbm', d / 60, false);
+    }, { signal });
+    w.addEventListener('wheel', (ev) => {
+      const e = ev as WheelEvent; const notches = Math.max(1, Math.round(Math.abs(e.deltaY) / (e.deltaMode === 1 ? 3 : 100)));
+      if (e.deltaY === 0) return;
+      const c = e.deltaY < 0 ? 'WheelUp' : 'WheelDown';
+      if (bound(c) || this.listening) e.preventDefault();
+      const k = this.key(c); k.presses = Math.min(5, k.presses + notches); k.again = true; k.wheel = Math.min(5 * WHEEL_HOLD, k.wheel + notches * WHEEL_HOLD);
+      this.signal('kbm', 1, true);
+    }, { signal, passive: false });
+    w.addEventListener('contextmenu', (e) => { if (bound('MouseRight') || this.mouse?.captured) e.preventDefault(); }, { signal });
+    w.addEventListener('pointerdown', (ev) => { if ((ev as PointerEvent).pointerType === 'touch') this.signal('touch', 1, true); }, { signal });
+    w.addEventListener('blur', () => { this.releaseAll(); if (this.hadFocus) this.requestPause('hidden'); }, { signal });
+    w.addEventListener('pagehide', () => this.dualsense.relax(), { signal });
+    w.addEventListener('beforeunload', (e) => { if (this.mouse?.captured) e.preventDefault(); }, { signal }); // Ctrl+W while playing asks first
+    if (!doc) return;
+    this.mouse = new MouseCapture(doc, signal, () => this.requestPause('mouse'));
+    doc.addEventListener('visibilitychange', () => {
+      if (doc.visibilityState === 'hidden') { this.releaseAll(); this.mixer.clear(); this.dualsense.relax(); this.requestPause('hidden'); } else this.dualsense.resume();
+    }, { signal });
+    doc.addEventListener('fullscreenchange', () => { if (!doc.fullscreenElement) this.keyboardLocked = false; this.emit('bindings', null); }, { signal });
+  }
+
+  // ---- storage ------------------------------------------------------------------------------------------------------
+  private save(): void {
+    if (!this.storageKey || !this.env.storage) return;
+    const bindings: Record<string, { pad?: unknown; keys?: unknown }> = {};
+    for (const [n, a] of this.table) { const d = this.defaults.get(n) as ButtonDef; const now = a.def as ButtonDef; if (JSON.stringify([d.pad, d.keys]) !== JSON.stringify([now.pad, now.keys])) bindings[n] = { pad: now.pad ?? null, keys: now.keys ?? null }; }
+    try { this.env.storage.setItem(this.storageKey, JSON.stringify({ settings: this.opts, bindings })); } catch { /* storage full or blocked: the game still works */ }
+  }
+  private load(): void {
+    if (!this.storageKey || !this.env.storage) return;
+    let saved: { settings?: object; bindings?: Record<string, { pad?: unknown; keys?: unknown }> };
+    try { saved = JSON.parse(this.env.storage.getItem(this.storageKey) ?? '{}'); } catch { return; }
+    // Saved data can be older than the game, so anything that no longer fits is dropped, never thrown.
+    for (const [k, v] of Object.entries(saved.settings ?? {})) try { this.checkSetting(k, v); this.opts = { ...this.opts, [k]: v }; } catch { /* setting is gone or out of range */ }
+    const before = new Map(this.table);
+    try {
+      for (const [n, b] of Object.entries(saved.bindings ?? {})) { const a = this.table.get(n); if (a) { const def = { ...a.def, pad: b.pad ?? undefined, keys: b.keys ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(n, def) }); } }
+      assertNoClash([...this.table.values()]);
+    } catch { for (const [n, a] of before) this.table.set(n, a); }
+  }
+  private checkSetting(k: string, v: unknown): void {
+    const like = DEFAULTS[k as keyof Settings];
+    if (!(k in DEFAULTS)) { const near = nearest(k, Object.keys(DEFAULTS)); throw new InputError(`No input setting named "${k}".`, near ? `Write "${near}".` : `Settings are: ${list(Object.keys(DEFAULTS))}.`); }
+    const r = RANGES[k as keyof Settings];
+    if (r) needNumber(`Setting ${k}`, v, r[0], r[1]);
+    else if (typeof v !== typeof like || v === null) throw new InputError(`Setting ${k} is ${JSON.stringify(v)}.`, `Pass ${typeof like === 'boolean' ? 'true or false' : typeof like === 'object' ? 'an object like { crouch: true }' : "'playstation', 'xbox' or 'auto'"}.`);
+    else if (k === 'glyphs' && !['playstation', 'xbox', 'auto'].includes(v as string)) throw new InputError(`Setting glyphs is ${JSON.stringify(v)}.`, `Use 'playstation', 'xbox' or 'auto'.`);
+    else if (k === 'toggles') for (const n of Object.keys(v as object)) this.need(n, ['button'], 'set({ toggles })');
+  }
+}
+const big = (a: number, b: number): number => (Math.abs(b) > Math.abs(a) ? b : a);
+
+/** Phones have one motor with one strength, so strength becomes the share of each 40 ms it runs. */
+export function phonePattern(m: Mix): number[] {
+  const s = Math.min(1, Math.max(m.strong, m.weak * 0.7, m.leftTrigger * 0.6, m.rightTrigger * 0.6));
+  if (s > 0.85) return [150];
+  const on = Math.max(8, Math.round(40 * s)); const off = Math.max(4, 40 - on);
+  return [on, off, on, off, on, off, on];
+}
+
+function browserEnv(): InputEnv {
+  const g = globalThis as unknown as { window?: Window; document?: Document; navigator?: Navigator & { hid?: HidLike; keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } } };
+  const nav = g.window ? g.navigator : undefined; // Node has a navigator too, but no pads
+  let storage: Storage | null = null;
+  try { storage = g.window?.localStorage ?? null; } catch { /* blocked by the player's privacy settings */ }
+  return {
+    window: g.window ?? null, document: g.document ?? null, hid: nav?.hid, storage,
+    getGamepads: () => (nav?.getGamepads ? (nav.getGamepads() as unknown as ArrayLike<PadLike | null>) : []),
+    vibrate: (p) => (nav?.userActivation?.hasBeenActive === false ? false : (nav?.vibrate?.(p) ?? false)), // Chrome logs an error before the first tap
+    layoutMap: () => nav?.keyboard?.getLayoutMap?.(),
+    coarse: !!g.window?.matchMedia?.('(hover: none) and (pointer: coarse)').matches,
+  };
+}
+
+export function createInput<const A extends Record<string, ActionDef>>(options: InputOptions<A>): Input<A> { return new Input(options); }

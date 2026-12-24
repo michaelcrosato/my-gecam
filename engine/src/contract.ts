@@ -1,0 +1,387 @@
+/**
+ * What the parts of the engine promise each other and every game. `g` is a `Game`; each part's class implements its interface here.
+ * Units: metres, seconds, degrees clockwise from north (0 = -Z, 90 = +X), m/s, lumens, kelvin. A place is [x, z] or [x, y, z].
+ */
+import type { Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { CameraId, CameraModel } from './camera/models.ts';
+import type { HoldId } from './camera/motion.ts';
+import type { Random } from './core/random.ts';
+import type { Running, Sequence } from './core/script.ts';
+import type { Engine, System } from './engine.ts';
+import type { ActionDef } from './input/actions.ts';
+import type { Input, VirtualSource } from './input/input.ts';
+import type { Lamp, LampOptions } from './light/lamps.ts';
+
+export type Place = [number, number] | [number, number, number] | Vector3;
+/** A heading in degrees, or a place to face. */
+export type Facing = number | Place;
+/** Something with a position that may move: a person, a car, any three.js object. */
+export type Target = Object3D | { readonly position: Vector3 };
+/** Anything with `done` can be waited for: `yield ranger.say('...')`. */
+export interface Done { readonly done: boolean }
+
+/** What a surface is made of: decides footsteps, bullet marks, tyre grip, dust and sound. */
+export type Surface = 'asphalt' | 'concrete' | 'gravel' | 'dirt' | 'grass' | 'leaves' | 'mud' | 'sand' | 'snow' | 'ice' | 'wood' | 'carpet' | 'tile' | 'metal' | 'water' | 'glass' | 'cloth' | 'flesh';
+
+// ------------------------------------------------------------------------------------------------ world
+export interface Hit { point: Vector3; normal: Vector3; distance: number; surface: Surface; object: Object3D | null; person: Person | null; vehicle: Vehicle | null }
+export interface Collider {
+  /** 'mesh' uses the real triangles, 'box' its bounding box, false lets everything through. */
+  solid?: 'mesh' | 'box' | false;
+  surface?: Surface;
+  /** Set for things a game moves itself (doors, lifts): kept up to date every step. */
+  moves?: boolean;
+}
+export interface Body extends Done { readonly object: Object3D; push(impulse: Vector3, at?: Vector3): void; remove(): void; readonly speed: number }
+export interface WorldPart extends System {
+  /** Puts any three.js object into the world: lit, filmed, and solid unless told otherwise. */
+  add<T extends Object3D>(object: T, o?: Collider & { at?: Place; facing?: Facing }): T;
+  remove(object: Object3D): void;
+  /** Ground under a point: height, slope and material. `from` = search downwards from this height (for upper floors). */
+  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface };
+  /** Turns a Place into a point, on the ground when no height was given. */
+  point(p: Place): Vector3;
+  heading(f: Facing, from: Vector3): number;
+  /** First thing in the way. People and vehicles count unless left out. */
+  ray(from: Vector3, direction: Vector3, max?: number, o?: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean }): Hit | null;
+  /** True when nothing solid is between two points. */
+  sees(a: Vector3, b: Vector3, ignore?: readonly unknown[]): boolean;
+  /** Moves an upright capsule through the world: walls, slopes, steps, falling. Returns what happened. */
+  walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number };
+  /** Way for somebody on foot round obstacles; empty when there is none. */
+  path(from: Vector3, to: Vector3): Vector3[];
+  /** Lets an object fall, roll and be knocked about. */
+  tumble(object: Object3D, o?: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number }): Body;
+  /** Everything within reach, nearest first. */
+  near(at: Vector3, radius: number): { object: Object3D; distance: number }[];
+}
+
+// ------------------------------------------------------------------------------------------------ sky, weather, light
+export type Weather = 'clear' | 'hazy' | 'broken' | 'overcast' | 'rain' | 'storm' | 'snow' | 'fog';
+export interface SkyPart extends System {
+  /** Clock on the tape, local time: '1994-10-21 23:48'. Moves with the game unless `frozen`. */
+  time: string;
+  frozen: boolean;
+  /** How many game seconds pass on the clock per real second. */
+  speed: number;
+  weather: Weather;
+  /** Changes the weather over some seconds. */
+  change(to: Weather, seconds: number): Done;
+  readonly night: boolean;
+  /** Metres per second and heading it blows towards. */
+  wind: { speed: number; heading: number };
+  /** Rain or snow falling right now, 0..1; wetness of the ground, 0..1. */
+  readonly falling: number;
+  readonly wet: number;
+  /** Town light on the clouds: 0 wilderness, 0.03 suburb, 0.15 big city. */
+  glow: number;
+  /** Moonlight is raised so that nights can be played. 1 is the real thing. */
+  moonlight: number;
+  /** Fog or smoke in the air besides the weather: share of light lost per metre. */
+  haze: number;
+  /** A photographed panorama as far background. */
+  backdrop(id: string | null, o?: { heading?: number; radius?: number }): void;
+}
+export interface LightPart {
+  /** A lamp in the world. Parent it to anything: `car.add(g.light.lamp({ kind: 'spot' }))`. */
+  lamp(o?: LampOptions & { at?: Place; look?: Place }): Lamp;
+}
+
+// ------------------------------------------------------------------------------------------------ things and places
+export interface PropsPart {
+  /** One library model, standing on the ground. */
+  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D }): Object3D;
+  /** Many of them, instanced, spread by a rule. */
+  scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
+  /** A photographed flat: poster, sign, rug, facade, shop shelf. Glows by itself at night where it should. */
+  picture(id: string, o: { at: Place; facing: Facing; width?: number; lit?: boolean; lying?: boolean }): Object3D;
+}
+/** Where things go: a circle, a rectangle or a strip along a line. */
+export type Area = { round: Place; radius: number } | { from: [number, number]; to: [number, number] } | { along: readonly Place[]; width: number };
+/** Every generated place returns one of these, plus what is special about it. */
+export interface Built { readonly object: Object3D; /** Good spots by name: doors, beds, a clearing, the pit lane. */ readonly spots: Record<string, Vector3>; /** Is a point inside it? */ contains(p: Vector3): boolean }
+
+// ------------------------------------------------------------------------------------------------ people
+export type Mood = 'calm' | 'happy' | 'angry' | 'scared' | 'sad' | 'tired' | 'hurt' | 'drunk';
+export interface Person extends Target {
+  readonly name: string;
+  readonly object: Object3D;
+  readonly position: Vector3;
+  heading: number;
+  mood: Mood;
+  health: number;
+  readonly alive: boolean;
+  readonly speed: number;
+  readonly talking: boolean;
+  /** Walks there round obstacles. `run`, or any speed in m/s. */
+  goTo(to: Place | Target, o?: { speed?: number; run?: boolean; near?: number }): Done;
+  follow(who: Target, o?: { distance?: number; run?: boolean }): Done;
+  flee(from: Target, o?: { until?: number }): Done;
+  stop(): void;
+  /** Head and eyes follow it; null lets them wander. */
+  lookAt(what: Target | Place | null): void;
+  face(f: Facing): Done;
+  /** Speaks with moving lips, closed captions and a voice, if one was made for the line. */
+  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: boolean }): Done;
+  /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. */
+  act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number }): Done;
+  hold(item: string | Object3D | null, hand?: 'right' | 'left'): void;
+  aimAt(what: Target | Place | null): void;
+  /** Hurts them where they were hit; at 0 health they fall. */
+  hit(damage: number, from?: Vector3, at?: Vector3): void;
+  /** Where a named joint is: 'head', 'chest', 'rightHand', 'leftFoot', ... */
+  joint(name: string): Object3D;
+  remove(): void;
+}
+export interface PeoplePart extends System {
+  add(id: string, o: { at: Place; facing?: Facing; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person;
+  readonly all: readonly Person[];
+  /** Background people who walk about, stand and talk. */
+  crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit' }): Object3D;
+  nearest(to: Vector3, o?: { within?: number; except?: readonly Person[] }): Person | null;
+}
+
+// ------------------------------------------------------------------------------------------------ vehicles
+export interface Controls { steer: number; throttle: number; brake: number; handbrake?: boolean; gear?: number }
+export interface Vehicle extends Target {
+  readonly id: string;
+  readonly object: Object3D;
+  readonly position: Vector3;
+  readonly velocity: Vector3;
+  heading: number;
+  /** m/s along its own nose; negative backwards. */
+  readonly speed: number;
+  readonly kmh: number;
+  readonly rpm: number;
+  readonly gear: number;
+  readonly damage: number;
+  readonly wrecked: boolean;
+  controls: Controls;
+  lights: 'off' | 'low' | 'high';
+  indicator: 'off' | 'left' | 'right' | 'both';
+  siren: boolean;
+  horn(seconds?: number): void;
+  /** Hands the wheel to a driver; null takes it back. */
+  driver: Driver | null;
+  /** Named places on it: 'driver', 'dash', 'roof', 'bonnet', 'bumper', 'rear', 'wheel_fl', ... */
+  mount(name: string): Object3D;
+  place(at: Place, facing: Facing, speed?: number): void;
+  remove(): void;
+}
+export interface Driver { step(car: Vehicle, dt: number): void }
+export interface VehiclesPart extends System {
+  add(id: string, o: { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null }): Vehicle;
+  readonly all: readonly Vehicle[];
+  /** Follows a road's lane or racing line. `skill` 0..1, `kmh` the speed it wants. */
+  follow(route: Route, o?: { kmh?: number; skill?: number; lane?: number; overtake?: boolean }): Driver;
+  chase(target: Target, o?: { distance?: number; ram?: boolean; skill?: number }): Driver;
+  traffic(route: Route, o: { perKm: number; ids?: readonly string[]; kmh?: number }): { count: number; stop(): void };
+}
+/** The centre line of a road, race track or flight path, sampled by distance. */
+export interface Route { readonly length: number; readonly closed: boolean; readonly lanes: number; readonly laneWidth: number; at(distance: number, side?: number): { point: Vector3; heading: number; bank: number; curve: number }; nearest(p: Vector3): { distance: number; side: number } }
+
+// ------------------------------------------------------------------------------------------------ the camera
+export interface CamPart extends System {
+  /** Which machine records: 'vhs', 'hi8', 'betacam', 'dashcam', 'onboard', 'cctv', 'film16', 'film16color', or your own model. */
+  use(model: CameraId | CameraModel): void;
+  /** In the player's hand, on the shoulder, chest or head. */
+  held(how: HoldId): void;
+  /** Bolted to something that moves. `at` is a mount name of a vehicle or a point in the object's own space. */
+  mount(on: Vehicle | Object3D, at: string | [number, number, number], o?: { look?: [number, number]; fov?: number; stiff?: number }): void;
+  tripod(at: Place, look: Target | Place): void;
+  /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
+  wall(at: Place, look: Place, o?: { pan?: number }): void;
+  /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. */
+  film(who: Target, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any' }): void;
+  /** Cameras along a track that hand over to each other, as on television. */
+  trackside(route: Route, who: Target | (() => Target), o?: { every?: number }): void;
+  helicopter(who: Target, o?: { height?: number; distance?: number }): void;
+  /** Hard cut: do anything to the camera inside, and no blur or old light leaks across. */
+  cut(change: () => void): void;
+  /** 1 = wide. The lens moves at its motor's speed unless `snap`. */
+  zoom(times: number, o?: { snap?: boolean }): void;
+  /** Metres, a target, or null for the camera's own autofocus. */
+  focus(on: number | Target | null): void;
+  /** The small lamp on top of the camera. */
+  lamp: boolean;
+  /** Infra-red mode of home camcorders: green, grainy, sees a few metres in total darkness. */
+  nightShot: boolean;
+  /** A knock: gunshot, landing, crash. 1 is a hard hit. */
+  shake(strength: number): void;
+  /** Tape trouble for a moment: 0..1. */
+  glitch(strength: number, seconds?: number): void;
+  /** Date and time burned into the picture, as the machine does it; null for none. */
+  stamp(style: 'camcorder' | 'dashcam' | 'cctv' | 'bodycam' | null, o?: { corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] }): void;
+  /** Second picture in a corner. Returns a handle with its own camera functions. */
+  inset(o: { corner?: 'tl' | 'tr' | 'bl' | 'br'; size?: number; border?: boolean }): Inset;
+  /** Where the lens is and what it sees. */
+  readonly position: Vector3;
+  readonly quaternion: Quaternion;
+  readonly fov: number;
+  /** Position in the picture, 0..1 from the top left; null when out of frame or behind. */
+  inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
+}
+export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
+
+// ------------------------------------------------------------------------------------------------ the player
+export interface PlayerPart extends System {
+  /** On foot. The body is a library person; the camera is held, worn, or in somebody else's hands. */
+  walk(o?: { at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; jump?: boolean; stamina?: number }): void;
+  drive(car: Vehicle, o?: { gears?: 'automatic' | 'manual' }): void;
+  fly(plane: Vehicle): void;
+  /** Hands off: scripted scenes. */
+  frozen: boolean;
+  readonly position: Vector3;
+  heading: number;
+  pitch: number;
+  health: number;
+  readonly alive: boolean;
+  readonly speed: number;
+  readonly crouching: boolean;
+  /** 0 calm .. 1 terrified: breathing, trembling, heartbeat. Falls by itself. */
+  fear: number;
+  readonly person: Person | null;
+  readonly vehicle: Vehicle | null;
+  /** The torch or camera lamp in use; `battery` 0..1 if it runs down. */
+  torch: { on: boolean; battery: number; drain: number };
+  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. */
+  usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean }): { remove(): void };
+  /** What the player is looking at, within reach. */
+  looking(max?: number): Hit | null;
+  carry: string[];
+  hurt(damage: number, from?: Vector3): void;
+  warp(at: Place, facing?: Facing): void;
+}
+export interface WeaponsPart extends System {
+  /** Puts it in the player's hands: 'pistol', 'revolver', 'rifle', 'shotgun', 'smg', ... or null. */
+  give(id: string | null, o?: { rounds?: number; spare?: number }): void;
+  readonly current: { id: string; rounds: number; spare: number } | null;
+  /** A shot from anyone: sound, flash, recoil, tracer, impact, damage. */
+  fire(id: string, from: Vector3, direction: Vector3, by?: unknown): Hit | null;
+  /** Called for every shot that hits something. */
+  onHit(fn: (hit: Hit, by: unknown) => void): void;
+}
+export type Effect = 'smoke' | 'steam' | 'dust' | 'fire' | 'embers' | 'sparks' | 'muzzle' | 'glass' | 'splinters' | 'blood' | 'splash' | 'exhaust' | 'breath' | 'leaves' | 'explosion' | 'tyre';
+export interface FxPart extends System {
+  /** Something at a place, once or for a while. */
+  burst(kind: Effect, at: Vector3, o?: { size?: number; direction?: Vector3; count?: number; surface?: Surface }): void;
+  /** Keeps going until stopped; follows the object. */
+  stream(kind: Effect, on: Object3D | Place, o?: { size?: number; rate?: number }): { rate: number; stop(): void };
+  /** Marks left on a surface: bullet holes, skid marks, blood, footprints. */
+  mark(kind: 'bullet' | 'crack' | 'scorch' | 'blood' | 'footprint' | 'skid' | 'oil', at: Vector3, normal: Vector3, o?: { size?: number; turn?: number }): void;
+}
+
+// ------------------------------------------------------------------------------------------------ sound
+export interface Playing extends Done { gain: number; rate: number; stop(fade?: number): void }
+export interface SoundPart extends System {
+  /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
+  play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number }): Playing;
+  /** Footstep, hit or scrape of one material on another. */
+  contact(kind: 'step' | 'hit' | 'scrape' | 'drop', surface: Surface, at: Vector3, strength?: number): void;
+  /** An engine that follows rpm and load. */
+  engine(kind: string, on: Target): { rpm: number; load: number; stop(): void };
+  /** Background for a place, faded over: 'forest_night', 'city', 'highway', 'house', ... */
+  ambience(id: string | null, o?: { gain?: number; seconds?: number }): void;
+  /** One spoken line. Used by Person.say; call it for narrators and radio. */
+  speak(text: string, o: { voice: string; at?: Target; radio?: boolean; mood?: Mood; loud?: boolean }): Done & { readonly level: number; readonly seconds: number };
+  /** Music as if it came from something in the scene, or laid over the finished programme. */
+  music(id: string | null, o?: { from?: Target; gain?: number }): void;
+  /** Loudness at the microphone, 0..1: things that listen can use it. */
+  readonly level: number;
+}
+
+// ------------------------------------------------------------------------------------------------ on the screen
+export interface UiPart extends System {
+  /** What to do, in a few words, shown for a while when it changes. */
+  goal(text: string | null): void;
+  /** A short message that goes away by itself. {actions} become the player's buttons: 'Press {interact} to climb'. */
+  tell(text: string, o?: { seconds?: number; title?: string }): void;
+  /** Name or place caption burned into the picture, in the style of the programme. */
+  caption(title: string, sub?: string, o?: { style?: 'news' | 'cops' | 'documentary' | 'race' | 'home'; seconds?: number }): Done;
+  /** Closed captions. Person.say does this by itself. */
+  subtitle(text: string, o?: { who?: string; seconds?: number }): void;
+  /** At most three small readings in the camera's own display: battery, tape left, rounds. A function is asked every picture. */
+  gauge(id: string, read: (() => string | number) | null, o?: { label?: string; bar?: boolean; warn?: (v: number) => boolean }): void;
+  /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
+  ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
+  /** Draw into the picture yourself, before the tape: 720 x 480, called every picture. */
+  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null): void;
+}
+
+// ------------------------------------------------------------------------------------------------ the game
+export interface Results { won: boolean; title?: string; lines?: string[]; score?: number }
+export interface Game {
+  readonly engine: Engine;
+  readonly time: number;
+  readonly rng: Random;
+  /** True while the autopilot plays on the title screen. */
+  readonly demo: boolean;
+  /** The three.js scene. Add to it freely, or use g.world.add for solid things. */
+  readonly scene: Engine['scene'];
+  readonly world: WorldPart;
+  readonly place: PlacePart;
+  readonly props: PropsPart;
+  readonly sky: SkyPart;
+  readonly light: LightPart;
+  readonly people: PeoplePart;
+  readonly vehicles: VehiclesPart;
+  readonly cam: CamPart;
+  readonly player: PlayerPart;
+  readonly weapons: WeaponsPart;
+  readonly fx: FxPart;
+  readonly sound: SoundPart;
+  readonly ui: UiPart;
+  readonly input: Input<any>;
+  /** Runs a sequence: g.run(function* () { yield 2; yield ranger.say('...'); }). */
+  run(sequence: Sequence | (() => Sequence)): Running;
+  after(seconds: number, fn: () => void): Running;
+  every(seconds: number, fn: () => void): Running;
+  /** Ends the run and shows the results. */
+  end(r: Results): void;
+  readonly over: Results | null;
+  /** Anything worth a line in the test report: g.log('found tape', n). */
+  log(...what: unknown[]): void;
+}
+/** Generated places. Each part of the world adds its generators here; `gecam help place` lists them all. */
+export interface PlacePart {}
+
+/** Bot that plays: the title screen, the tests and `gecam play` all use it. */
+export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'look' | 'clear'> {
+  /** Walks and turns like a person towards a point or thing. True when there. */
+  walkTo(to: Place | Target, o?: { run?: boolean; near?: number }): boolean;
+  /** Turns the view towards it at a human pace. True when on it. */
+  lookAt(what: Place | Target, o?: { speed?: number }): boolean;
+  /** Drives the player's car along a route. */
+  drive(route: Route, o?: { kmh?: number; skill?: number }): void;
+  /** Flies the player's aircraft towards a point at a height. */
+  flyTo(to: Place, o?: { height?: number; kmh?: number }): boolean;
+}
+
+export type Genre = 'walk' | 'shooter' | 'drive' | 'fly' | 'camera';
+export interface GameSpec<S> {
+  title: string;
+  /** One line under the title. */
+  subtitle?: string;
+  seed?: number;
+  /** Which machine records it. Default 'vhs'. */
+  camera?: CameraId | CameraModel;
+  /** Clock on the tape: '1994-10-21 23:48'. Also decides sun, moon and stars. */
+  date?: string;
+  /** Latitude and longitude, for the sun. Default Maryland. */
+  where?: [number, number];
+  weather?: Weather;
+  /** Ready-made controls for the genre. */
+  controls: Genre;
+  /** More actions, or changes to the ready-made ones. */
+  actions?: Record<string, ActionDef>;
+  /** Library ids that are not written as plain strings in the source. */
+  assets?: string[];
+  /** Two or three lines on the title screen's "how to play". */
+  help?: string[];
+  /** Who made what, besides the library (whose credits are added by themselves). */
+  credits?: string[];
+  build(g: Game): S;
+  update?(g: Game, s: S, dt: number): void;
+  autopilot(g: Game, s: S, pad: Pad): void;
+}
+export type { Running, Sequence };

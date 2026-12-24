@@ -1,0 +1,72 @@
+// Pointer lock for mouse look: raw counts when the system offers them, one click to get in, one clear signal when it is lost.
+import { InputError } from './errors.ts';
+
+export class MouseCapture {
+  captured = false;
+  /** True when Chrome delivers raw counts, without the system's pointer acceleration. */
+  raw = false;
+  /** Movement since the last take(), in counts. */
+  private dx = 0;
+  private dy = 0;
+  private wanted = false;
+  private el: HTMLElement | null = null;
+  private pending = false;
+  private releasing = false;
+  private rawRefused = false;
+  private retry: ReturnType<typeof setTimeout> | undefined;
+  private readonly doc: Document;
+  private readonly onLost: () => void;
+
+  constructor(doc: Document, signal: AbortSignal, onLost: () => void) {
+    this.doc = doc; this.onLost = onLost;
+    doc.addEventListener('pointerlockchange', () => this.changed(), { signal });
+    doc.addEventListener('mousemove', (e) => { if (this.captured) { this.dx += e.movementX; this.dy += e.movementY; } }, { signal });
+    signal.addEventListener('abort', () => { clearTimeout(this.retry); this.want(false); });
+  }
+  /** The element that shows the picture. Clicking it captures the mouse while the game wants it. */
+  attach(el: HTMLElement): void {
+    if (!el || typeof el.requestPointerLock !== 'function') throw new InputError(`captureMouse() got ${el === null ? 'null' : typeof el}, not a page element.`, `Pass the canvas: input.captureMouse(renderer.domElement).`);
+    this.el = el;
+  }
+  get attached(): boolean { return this.el !== null; }
+  /** The game wants the mouse but Chrome needs a click first. Show "click to look" while this is true. */
+  get needsClick(): boolean { return this.wanted && !this.captured && !this.pending; }
+
+  want(on: boolean): void {
+    if (this.wanted === on) return;
+    this.wanted = on; clearTimeout(this.retry);
+    if (on) void this.lock();
+    else if (this.captured) { this.releasing = true; this.doc.exitPointerLock(); }
+  }
+  /** Returns true when this press was used to capture the mouse, so it must not also fire the gun. */
+  press(target: EventTarget | null): boolean {
+    if (!this.needsClick || !this.el || !(target instanceof Node) || !(this.el === target || this.el.contains(target))) return false;
+    void this.lock();
+    return true;
+  }
+  take(): { dx: number; dy: number } { const m = { dx: this.dx, dy: this.dy }; this.dx = 0; this.dy = 0; return m; }
+
+  private changed(): void {
+    const was = this.captured;
+    this.captured = this.doc.pointerLockElement === this.el && this.el !== null;
+    this.dx = 0; this.dy = 0;
+    if (was && !this.captured) { const ours = this.releasing; this.releasing = false; if (!ours && this.wanted) this.onLost(); }
+  }
+  private async lock(): Promise<void> {
+    if (!this.el || this.captured || this.pending) return;
+    this.pending = true;
+    try {
+      if (!this.rawRefused) {
+        try { await this.el.requestPointerLock({ unadjustedMovement: true }); this.raw = true; } catch (e) {
+          if ((e as Error).name !== 'NotSupportedError') throw e;
+          this.rawRefused = true; // the click still counts for five seconds, so ask again without raw input
+        }
+      }
+      if (this.rawRefused) { await this.el.requestPointerLock(); this.raw = false; }
+    } catch (e) {
+      // NotAllowedError: no click yet. SecurityError: Chrome refuses for 1.25 s after Esc; try once more after that.
+      if ((e as Error).name === 'SecurityError' && this.wanted) this.retry = setTimeout(() => { if (this.wanted) void this.lock(); }, 1300);
+    } finally { this.pending = false; }
+    if (!this.wanted && this.doc.pointerLockElement === this.el) { this.releasing = true; this.doc.exitPointerLock(); }
+  }
+}

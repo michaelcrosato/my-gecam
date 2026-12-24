@@ -1,0 +1,159 @@
+import { Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import type { CameraModel } from './camera/models.ts';
+import { fail } from './core/errors.ts';
+import { Random } from './core/random.ts';
+import { Scripts } from './core/script.ts';
+import { Gpu } from './gpu/gpu.ts';
+import type { Air } from './light/air.ts';
+import { CLEAR_AIR } from './light/air.ts';
+import { LampList } from './light/lamps.ts';
+import { LIGHT_QUALITY } from './light/lighting.ts';
+import { RayWorld } from './light/rays.ts';
+import { Sky } from './light/sky.ts';
+import { openDevice, openRenderer } from './render/device.ts';
+import { rememberPlaces } from './render/gbuffer.ts';
+import { MaterialTable } from './render/materials.ts';
+import { SceneSync } from './render/sync.ts';
+import { View } from './render/view.ts';
+
+/** A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over. */
+export interface System {
+  step?(dt: number): void;
+  frame?(dt: number): void;
+  end?(): void;
+}
+
+/** Where a view's camera is right now. Whoever holds the camera keeps this up to date. */
+export interface Eye { position: Vector3; quaternion: Quaternion }
+
+export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; seed?: number; quality?: keyof typeof LIGHT_QUALITY }
+
+/**
+ * The machine under a game: one scene, its light, its cameras and a clock. The renderer and the graphics card stay open
+ * between runs; `reset` empties the world for the next one.
+ */
+export class Engine {
+  static readonly dt = 1 / 60;
+  readonly renderer: WebGPURenderer;
+  readonly device: GPUDevice;
+  readonly gpu: Gpu;
+  readonly canvas: HTMLCanvasElement;
+  scene = new Scene();
+  rays: RayWorld;
+  sync: SceneSync;
+  readonly table: MaterialTable;
+  readonly lamps: LampList;
+  readonly sky: Sky;
+  air: Air = { ...CLEAR_AIR };
+  readonly view: View;
+  readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
+  /** Extra cameras: insets, monitors. Drawn after the main one, each as often as `every` says. */
+  readonly extra: { view: View; eye: Eye; every: number; on: boolean }[] = [];
+  /** Seconds and steps since the run began. */
+  time = 0;
+  tick = 0;
+  rng: Random;
+  scripts = new Scripts();
+  /** Brightness of the whole picture, for fades. */
+  fade = 1;
+  private systems = new Map<string, System>();
+  private context: GPUCanvasContext;
+  private pictureDebt = 1;
+  private format: GPUTextureFormat;
+
+  static async open(o: EngineOptions): Promise<Engine> {
+    const device = await openDevice();
+    // three.js gets its own small canvas: it only ever draws into textures. The visible canvas belongs to the recorder.
+    const spare = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(4, 4) : document.createElement('canvas');
+    return new Engine(o, device, await openRenderer(spare, device));
+  }
+
+  private constructor(o: EngineOptions, device: GPUDevice, renderer: WebGPURenderer) {
+    this.canvas = o.canvas; this.device = device; this.renderer = renderer;
+    this.gpu = new Gpu(device);
+    this.rng = new Random(o.seed ?? 1);
+    this.format = navigator.gpu.getPreferredCanvasFormat();
+    this.context = o.canvas.getContext('webgpu') as unknown as GPUCanvasContext;
+    this.context.configure({ device, format: this.format, alphaMode: 'opaque', usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    this.table = new MaterialTable(this.gpu, renderer);
+    this.rays = new RayWorld(this.gpu);
+    this.sync = new SceneSync(this.rays, this.table);
+    this.lamps = new LampList(this.gpu);
+    this.sky = new Sky(this.gpu);
+    const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
+    const small = software || phone || o.quality === 'low';
+    this.view = new View(renderer, this.gpu, o.model, software ? 200 : small ? 480 : 800, software ? 136 : small ? 324 : 540, LIGHT_QUALITY[small ? 'low' : 'high'], this.format);
+  }
+
+  /** Adds a system, or replaces the one with that name. Order of first registration is order of running. */
+  use<T extends System>(name: string, system: T): T { this.systems.get(name)?.end?.(); this.systems.set(name, system); return system; }
+  system<T extends System>(name: string): T {
+    const s = this.systems.get(name);
+    if (!s) fail('engine.system', `there is no system called "${name}"`, `running systems: ${[...this.systems.keys()].join(', ') || 'none'}.`);
+    return s as T;
+  }
+
+  /** One sixtieth of a second of game time. */
+  step(): void {
+    this.time += Engine.dt;
+    this.tick++;
+    this.scripts.step(Engine.dt);
+    for (const s of this.systems.values()) s.step?.(Engine.dt);
+    this.pictureDebt += this.view.model.rate / 60;
+  }
+
+  /** Whether the camera is due to take a picture: 60 times a second for video, 24 for film. */
+  get due(): boolean { return this.pictureDebt >= 1 - 1e-6; }
+
+  /** Records one picture with the main camera (and any extra ones) and shows it. */
+  draw(): Promise<void> {
+    this.pictureDebt = Math.min(this.pictureDebt - 1, 1);
+    const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.rng.next;
+    for (const s of this.systems.values()) s.frame?.(dt);
+    this.scene.updateMatrixWorld();
+    this.sync.update(this.scene);
+    this.rays.commit();
+    this.lamps.update(this.scene, this.time, this.eye.position);
+    r.updateFrame?.(dt);
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough };
+    waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
+    for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
+    this.show();
+    rememberPlaces(this.scene);
+    return Promise.all(waits).then(() => undefined);
+  }
+
+  /** Puts the latest picture on the canvas again, for example after a resize or while paused. */
+  show(): void {
+    const enc = this.device.createCommandEncoder({ label: 'show' });
+    this.view.recorder.show(enc, this.context.getCurrentTexture(), this.fade);
+    this.device.queue.submit([enc.finish()]);
+  }
+
+  /** Builds every shader and pipeline before the first picture is shown. */
+  async warmUp(): Promise<void> {
+    this.scene.updateMatrixWorld();
+    this.sync.update(this.scene);
+    await this.view.gbuffer.compile(this.scene, this.view.camera);
+    for (let i = 0; i < 3; i++) await this.draw();
+    await this.device.queue.onSubmittedWorkDone();
+  }
+
+  /** Empties the world for a new run. Loaded library things stay loaded. */
+  reset(seed: number): void {
+    for (const s of [...this.systems.values()].reverse()) s.end?.();
+    this.systems.clear();
+    this.scripts.clear();
+    this.scripts = new Scripts();
+    this.scene = new Scene();
+    this.rays = new RayWorld(this.gpu);
+    this.sync = new SceneSync(this.rays, this.table);
+    this.extra.length = 0;
+    this.air = { ...CLEAR_AIR };
+    this.rng = new Random(seed);
+    this.time = this.tick = 0;
+    this.fade = 1;
+    this.pictureDebt = 1;
+    this.view.cut();
+  }
+}
