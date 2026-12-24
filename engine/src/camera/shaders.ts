@@ -1,0 +1,486 @@
+/**
+ * WGSL for the recording chain, in the order light and signal travel:
+ *   dof -> blur (shutter) -> glare (lens scatter) -> expose (lens geometry, iris) -> columns (CCD smear)
+ *   -> electronics (sensor noise, white balance, knee, gamma) -> field (interlace, detail circuit, burned-in text)
+ *   -> tape (time base, FM luma, colour-under chroma, dropouts) -> playback (comb filter, deinterlace) -> present
+ * Film replaces electronics/field/tape with `film`.
+ */
+
+export const NOISE = /* wgsl */ `
+fn pcg3(p: vec3u) -> vec3u {
+  var v = p * 1664525u + 1013904223u;
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  v ^= v >> vec3u(16u);
+  v.x += v.y * v.z; v.y += v.z * v.x; v.z += v.x * v.y;
+  return v;
+}
+fn rnd3(x: i32, y: i32, z: i32) -> vec3f { return vec3f(pcg3(vec3u(u32(x + 4096), u32(y + 4096), u32(z)))) * (1.0 / 4294967296.0); }
+/** Two independent unit gaussians. */
+fn gauss2(x: i32, y: i32, z: i32) -> vec2f {
+  let r = rnd3(x, y, z);
+  let a = sqrt(-2.0 * log(max(r.x, 1e-7)));
+  return a * vec2f(cos(6.2831853 * r.y), sin(6.2831853 * r.y));
+}
+/** Smooth 1-D noise in -1..1. */
+fn wave(x: f32, seed: i32) -> f32 {
+  let i = floor(x); let f = x - i; let s = f * f * (3.0 - 2.0 * f);
+  return mix(rnd3(i32(i), seed, 77).x, rnd3(i32(i) + 1, seed, 77).x, s) * 2.0 - 1.0;
+}
+`;
+
+const YUV = /* wgsl */ `
+fn toYuv(c: vec3f) -> vec3f { let y = dot(c, vec3f(0.299, 0.587, 0.114)); return vec3f(y, 0.492 * (c.b - y), 0.877 * (c.r - y)); }
+fn toRgb(v: vec3f) -> vec3f { return vec3f(v.x + 1.140 * v.z, v.x - 0.395 * v.y - 0.581 * v.z, v.x + 2.032 * v.y); }
+`;
+
+/** Out-of-focus blur from the real aperture. Depth is in metres along the view axis. */
+export const DOF = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: DofU;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var depth: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+${NOISE}
+fn coc(z: f32) -> f32 { return min(U.k * abs(1.0 / U.focus - 1.0 / max(z, 0.05)), U.maxR); }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let p = vec2i(id.xy); let size = vec2i(U.size);
+  if (any(p >= size)) { return; }
+  let c0 = textureLoad(src, p, 0); let z0 = textureLoad(depth, p, 0).x; let r0 = coc(z0);
+  var sum = c0.rgb; var n = 1.0; var r = 0.7;
+  var a = rnd3(p.x, p.y, i32(U.frame)).x * 6.2831853;
+  for (var i = 0; i < 72 && r < U.maxR; i++) {
+    let q = clamp(p + vec2i(round(vec2f(cos(a) * U.aspect, sin(a)) * r)), vec2i(0), size - 1);
+    let c = textureLoad(src, q, 0).rgb; let z = textureLoad(depth, q, 0).x;
+    var s = coc(z);
+    if (z > z0) { s = min(s, r0 * 2.0); }
+    sum += mix(sum / n, c, smoothstep(r - 0.6, r + 0.6, s)); n += 1.0;
+    a += 2.39996323; r += U.step / r;
+  }
+  textureStore(dst, p, vec4f(sum / n, c0.a));
+}`;
+
+/** Largest motion in each 20 px tile, then in the 3x3 tiles around it. */
+export const TILES = /* wgsl */ `
+@group(0) @binding(0) var velocity: texture_2d<f32>;
+@group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2i(textureDimensions(velocity)); let t = vec2i(id.xy);
+  if (any(t >= vec2i(textureDimensions(dst)))) { return; }
+  var best = vec2f(0.0); var m = 0.0;
+  for (var y = 0; y < 20; y += 1) { for (var x = 0; x < 20; x += 1) {
+    let v = textureLoad(velocity, min(t * 20 + vec2i(x, y), size - 1), 0).xy; let d = dot(v, v);
+    if (d > m) { m = d; best = v; }
+  } }
+  textureStore(dst, t, vec4f(best, 0.0, 0.0));
+}`;
+export const TILES_NEAR = /* wgsl */ `
+@group(0) @binding(0) var tiles: texture_2d<f32>;
+@group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2i(textureDimensions(tiles)); let t = vec2i(id.xy);
+  if (any(t >= size)) { return; }
+  var best = vec2f(0.0); var m = 0.0;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
+    let v = textureLoad(tiles, clamp(t + vec2i(x, y), vec2i(0), size - 1), 0).xy; let d = dot(v, v);
+    if (d > m) { m = d; best = v; }
+  } }
+  textureStore(dst, t, vec4f(best, 0.0, 0.0));
+}`;
+
+/** What the open shutter adds up, reconstructed along the motion (after McGuire 2012). Works on unclipped light, so lamps draw solid streaks. */
+export const BLUR = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: BlurU;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var depth: texture_2d<f32>;
+@group(0) @binding(3) var velocity: texture_2d<f32>;
+@group(0) @binding(4) var tiles: texture_2d<f32>;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+${NOISE}
+fn soft(za: f32, zb: f32) -> f32 { return clamp(1.0 - (za - zb) / (0.02 * min(za, zb) + 0.02), 0.0, 1.0); }
+fn cone(d: f32, v: f32) -> f32 { return clamp(1.0 - d / max(v, 0.001), 0.0, 1.0); }
+fn cyl(d: f32, v: f32) -> f32 { return 1.0 - smoothstep(0.95 * v, 1.05 * v + 0.001, d); }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let p = vec2i(id.xy); let size = vec2i(U.size);
+  if (any(p >= size)) { return; }
+  let c0 = textureLoad(src, p, 0);
+  let j = rnd3(p.x, p.y, i32(U.frame));
+  let tp = clamp((p + vec2i((j.xy - 0.5) * 12.0)) / 20, vec2i(0), vec2i(textureDimensions(tiles)) - 1);
+  let vn = textureLoad(tiles, tp, 0).xy * U.shutter; let ln = length(vn);
+  if (ln < 0.6) { textureStore(dst, p, c0); return; }
+  let vc = textureLoad(velocity, p, 0).xy * U.shutter; let lc = max(length(vc), 0.5);
+  let z0 = textureLoad(depth, p, 0).x;
+  let n = i32(clamp(ln * 0.6, 7.0, U.taps));
+  var w = 1.0 / lc; var sum = c0.rgb * w;
+  for (var i = 0; i < n; i++) {
+    let t = (f32(i) + j.z) / f32(n) - 0.5;
+    let o = select(vn, vc, (i & 1) == 1 && lc > 0.6) * t;
+    let q = clamp(vec2i(floor(vec2f(p) + 0.5 + o)), vec2i(0), size - 1);
+    let c = textureLoad(src, q, 0).rgb; let z = textureLoad(depth, q, 0).x;
+    let lv = max(length(textureLoad(velocity, q, 0).xy * U.shutter), 0.5); let d = length(o);
+    let a = soft(z0, z) * cone(d, lc) + soft(z, z0) * cone(d, lv) + cyl(d, lv) * cyl(d, lc) * 2.0;
+    w += a; sum += c * a;
+  }
+  textureStore(dst, p, vec4f(sum / w, c0.a));
+}`;
+
+/** Light scattered inside the lens: an energy-keeping pyramid, no threshold, so only truly bright things glow. */
+export const GLARE_DOWN = /* wgsl */ `
+@group(0) @binding(0) var src: texture_2d<f32>;
+@group(0) @binding(1) var samp: sampler;
+@group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let d = vec2f(textureDimensions(dst)); let uv = (vec2f(id.xy) + 0.5) / d; let o = 1.0 / d;
+  var c = textureSampleLevel(src, samp, uv, 0.0).rgb * 0.25;
+  c += (textureSampleLevel(src, samp, uv + vec2f(-0.5, -0.5) * o, 0.0).rgb + textureSampleLevel(src, samp, uv + vec2f(0.5, -0.5) * o, 0.0).rgb
+      + textureSampleLevel(src, samp, uv + vec2f(-0.5, 0.5) * o, 0.0).rgb + textureSampleLevel(src, samp, uv + vec2f(0.5, 0.5) * o, 0.0).rgb) * 0.1875;
+  textureStore(dst, id.xy, vec4f(min(c, vec3f(60000.0)), 1.0));
+}`;
+export const GLARE_UP = /* wgsl */ `
+struct G { own: f32, below: f32 }
+@group(0) @binding(0) var<uniform> U: G;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var below: texture_2d<f32>;
+@group(0) @binding(3) var samp: sampler;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let d = vec2f(textureDimensions(dst)); let uv = (vec2f(id.xy) + 0.5) / d; let o = 1.0 / vec2f(textureDimensions(below));
+  var b = textureSampleLevel(below, samp, uv, 0.0).rgb * 0.25;
+  b += (textureSampleLevel(below, samp, uv + vec2f(o.x, 0.0), 0.0).rgb + textureSampleLevel(below, samp, uv - vec2f(o.x, 0.0), 0.0).rgb
+      + textureSampleLevel(below, samp, uv + vec2f(0.0, o.y), 0.0).rgb + textureSampleLevel(below, samp, uv - vec2f(0.0, o.y), 0.0).rgb) * 0.125;
+  b += (textureSampleLevel(below, samp, uv + o, 0.0).rgb + textureSampleLevel(below, samp, uv - o, 0.0).rgb
+      + textureSampleLevel(below, samp, uv + vec2f(o.x, -o.y), 0.0).rgb + textureSampleLevel(below, samp, uv + vec2f(-o.x, o.y), 0.0).rgb) * 0.0625;
+  textureStore(dst, id.xy, vec4f(textureLoad(src, id.xy, 0).rgb * U.own + b * U.below, 1.0));
+}`;
+
+/** The image the lens throws on the sensor: distortion, colour fringing, vignette, scatter, ghosts. 1.0 = 100 IRE before noise. */
+export const EXPOSE = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: LensU;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var glare: texture_2d<f32>;
+@group(0) @binding(3) var wide: texture_2d<f32>;
+@group(0) @binding(4) var samp: sampler;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+fn at(q: vec2f) -> vec2f { return q / vec2f(U.aspect, 1.0) / U.overscan * 0.5 + 0.5; }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2f(textureDimensions(dst));
+  let q = ((vec2f(id.xy) + 0.5) / size * 2.0 - 1.0) * vec2f(U.aspect, 1.0);
+  let r2 = dot(q, q) / (U.aspect * U.aspect + 1.0);
+  let d = q * (1.0 + U.k1 * r2 + U.k2 * r2 * r2) / (1.0 + U.k1 * U.keep + U.k2 * U.keep);
+  let ca = U.fringe * r2;
+  var c = vec3f(
+    textureSampleLevel(src, samp, at(d * (1.0 + ca)), 0.0).r,
+    textureSampleLevel(src, samp, at(d), 0.0).g,
+    textureSampleLevel(src, samp, at(d * (1.0 - ca)), 0.0).b);
+  let g = textureSampleLevel(glare, samp, at(d), 0.0).rgb;
+  c = c * (1.0 - U.scatter) + g * U.scatter;
+  if (U.ghost > 0.0) {
+    c += textureSampleLevel(wide, samp, at(-d * 0.55), 0.0).rgb * vec3f(0.6, 1.0, 0.7) * U.ghost;
+    c += textureSampleLevel(wide, samp, at(-d * 1.35), 0.0).rgb * vec3f(0.9, 0.5, 1.0) * U.ghost * 0.5;
+    c += textureSampleLevel(wide, samp, at(d * 0.38), 0.0).rgb * vec3f(1.0, 0.75, 0.5) * U.ghost * 0.35;
+  }
+  let v = 1.0 / (1.0 + U.tan2 * r2);
+  c *= v * v * (1.0 - U.vignette * smoothstep(0.35, 1.05, r2));
+  textureStore(dst, id.xy, vec4f(max(c * U.exposure * U.filterTint, vec3f(0.0)), 1.0));
+}`;
+
+/** Mean light in every sensor column (CCD smear), and the light meter. */
+export const COLUMNS = /* wgsl */ `
+@group(0) @binding(0) var photo: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> columns: array<vec4f>;
+@compute @workgroup_size(16) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(photo);
+  if (id.x >= size.x) { return; }
+  var s = vec3f(0.0);
+  for (var y = 0u; y < size.y; y++) { s += textureLoad(photo, vec2u(id.x, y), 0).rgb; }
+  columns[id.x] = vec4f(s / f32(size.y), 1.0);
+}`;
+
+/**
+ * Light meter: 32x24 cells reduced on the CPU by the camera's own exposure, white-balance and focus loops.
+ * Each cell is two vec4: mean RGB (exposed) and sharpness; then mean 1/distance, nearest 1/distance, share of blown pixels, share of black ones.
+ */
+export const METER = /* wgsl */ `
+@group(0) @binding(0) var photo: texture_2d<f32>;
+@group(0) @binding(1) var<storage, read_write> cells: array<vec4f>;
+@group(0) @binding(2) var depth: texture_2d<f32>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (id.x >= 32u || id.y >= 24u) { return; }
+  let cell = textureDimensions(photo) / vec2u(32u, 24u);
+  let zs = vec2f(textureDimensions(depth)) / vec2f(textureDimensions(photo));
+  var s = vec3f(0.0); var e = 0.0; var n = 0.0; var iz = 0.0; var near = 0.0; var hot = 0.0; var black = 0.0;
+  for (var y = 1u; y < cell.y; y += 3u) { for (var x = 1u; x < cell.x; x += 2u) {
+    let p = id.xy * cell + vec2u(x, y);
+    let c = min(textureLoad(photo, p, 0).rgb, vec3f(6.0)); let d = min(textureLoad(photo, vec2u(p.x - 1u, p.y), 0).rgb, vec3f(6.0));
+    let i = 1.0 / max(textureLoad(depth, vec2u(vec2f(p) * zs), 0).x, 0.05);
+    let l = dot(c, vec3f(0.3, 0.59, 0.11));
+    s += c; e += abs(sqrt(dot(c, vec3f(0.33))) - sqrt(dot(d, vec3f(0.33)))); n += 1.0;
+    iz += i; near = max(near, i); hot += step(1.0, l); black += step(l, 0.004);
+  } }
+  let k = (id.y * 32u + id.x) * 2u;
+  cells[k] = vec4f(s / n, e / n);
+  cells[k + 1u] = vec4f(iz / n, near, hot / n, black / n);
+}`;
+
+/** Sensor and camera electronics: light in, gamma-coded Y U V out. */
+export const ELECTRONICS = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: ElecU;
+@group(0) @binding(1) var photo: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read> columns: array<vec4f>;
+@group(0) @binding(3) var lagIn: texture_2d<f32>;
+@group(0) @binding(4) var lagOut: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+${NOISE}
+${YUV}
+fn knee(c: vec3f) -> vec3f {
+  let over = max(c - U.knee, vec3f(0.0));
+  return min(min(c, vec3f(U.knee)) + over * U.kneeSlope, vec3f(U.whiteClip));
+}
+fn gamma(c: vec3f) -> vec3f { return select(1.099 * pow(max(c, vec3f(1e-6)), vec3f(U.gamma)) - 0.099, c * U.toe, c < vec3f(U.toeEnd)); }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(photo); if (any(id.xy >= size)) { return; }
+  let p = vec2i(id.xy); let f = i32(U.frame);
+  var s = textureLoad(photo, p, 0).rgb;
+  // Tubes hold on to part of the last picture; the brighter it was, the longer (comet tails).
+  if (U.lag > 0.0) {
+    let old = textureLoad(lagIn, p, 0).rgb;
+    s = max(s, vec3f(0.0)) * (1.0 - U.lag) + min(old, vec3f(U.well * 3.0)) * U.lag;
+    textureStore(lagOut, p, vec4f(max(s, old * U.comet), 1.0));
+  }
+  s += columns[id.x].rgb * U.smear * vec3f(1.15, 0.85, 1.05) + U.dark;
+  s = min(s, vec3f(U.well));
+  // Photon and read noise, in electrons: gain makes both visible in the dark, exactly as on tape.
+  let g0 = gauss2(p.x, p.y, f * 4); let g1 = gauss2(p.x, p.y, f * 4 + 1);
+  let fixedN = gauss2(p.x, p.y, 91).x * U.pattern;
+  let sigma = sqrt(max(s, vec3f(0.0)) * U.shot + U.read * U.read);
+  if (U.chips > 2.0) { s += vec3f(g0, g1.x) * sigma + fixedN; }
+  else {
+    // One chip behind a colour mosaic: brightness noise is fine-grained, colour noise is coarse and stronger.
+    let k = f32(p.x) / 3.0; let i = i32(floor(k)); let t = fract(k);
+    let a = mix(vec3f(gauss2(i, p.y, f * 4 + 2), 0.0), vec3f(gauss2(i + 1, p.y, f * 4 + 2), 0.0), t);
+    s += vec3f(g0.x) * sigma + fixedN + vec3f(a.x, -0.5 * a.x - 0.35 * a.y, a.y) * sigma * U.colorNoise;
+  }
+  s = s * U.balance - U.pedestal;
+  let rgb = gamma(knee(max(s, vec3f(0.0))));
+  var v = toYuv(rgb);
+  let fade = 1.0 - smoothstep(0.86, 1.06, v.x) * 0.55;
+  v = vec3f(v.x, v.yz * U.saturation * fade);
+  textureStore(dst, p, vec4f(v, 1.0));
+}`;
+
+/** One field: two sensor rows summed, the detail circuit, then the character generator's text. */
+export const FIELD = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: FieldU;
+@group(0) @binding(1) var video: texture_2d<f32>;
+@group(0) @binding(2) var titles: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+${YUV}
+fn row(x: i32, j: i32) -> vec3f {
+  let size = vec2i(textureDimensions(video));
+  let r = clamp(2 * j + i32(U.parity), 0, size.y - 1); let q = clamp(x, 0, size.x - 1);
+  return 0.5 * (textureLoad(video, vec2i(q, r), 0).xyz + textureLoad(video, vec2i(q, min(r + 1, size.y - 1)), 0).xyz);
+}
+fn core(d: f32) -> f32 { return sign(d) * min(max(abs(d) - U.coring, 0.0), U.detailClip); }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(dst); if (any(id.xy >= size)) { return; }
+  let x = i32(id.x); let j = i32(id.y);
+  var c = row(x, j);
+  let k = i32(U.detailWidth);
+  let h = c.x - 0.5 * (row(x - k, j).x + row(x + k, j).x);
+  let v = c.x - 0.5 * (row(x, j - 1).x + row(x, j + 1).x);
+  c.x = clamp(c.x + core(h) * U.detailH + core(v) * U.detailV, 0.0, U.whiteClip);
+  let t = textureLoad(titles, vec2i(x, clamp(2 * j + i32(U.parity), 0, i32(textureDimensions(titles).y) - 1)), 0);
+  c = mix(c, toYuv(t.rgb / max(t.a, 0.001)), t.a);
+  textureStore(dst, id.xy, vec4f(c, 1.0));
+}`;
+
+/**
+ * Record and play back. One invocation is one scan line, and the filters run ALONG the line in order, like the real signal,
+ * so smear trails to the right, clipped edges ring, and noise is streaky because it is.
+ */
+export const TAPE = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: TapeU;
+@group(0) @binding(1) var field: texture_2d<f32>;
+@group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+${NOISE}
+fn pick(x: f32, l: i32) -> vec3f {
+  let w = f32(textureDimensions(field).x);
+  if (x < U.blankL || x > w - U.blankR) { return vec3f(0.0); }
+  let e = min(smoothstep(U.blankL, U.blankL + 3.0, x), 1.0 - smoothstep(w - U.blankR - 3.0, w - U.blankR, x));
+  let i = floor(x); let a = i32(i);
+  return mix(textureLoad(field, vec2i(a, l), 0).xyz, textureLoad(field, vec2i(min(a + 1, i32(w) - 1), l), 0).xyz, x - i) * e;
+}
+@compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = vec2i(textureDimensions(field)); let l = i32(id.x);
+  if (l >= size.y) { return; }
+  let f = i32(U.frame); let L = f32(f % 100000) * 262.5 + f32(l);
+  // Time base: slow wander, medium wobble, line jitter, bent top, torn bottom where the heads change over.
+  var tb = U.wander * wave(L / 190.0, 3) + U.wobble * wave(L / 23.0, 5) + U.jitter * gauss2(l, f, 9).x;
+  tb += U.bend * exp(-f32(l) / 9.0) * (0.6 + 0.4 * wave(f32(f) / 7.0, 11));
+  let hs = f32(l) - (f32(size.y) - U.switchLines + 1.5 * wave(f32(f) / 2.0, 13));
+  var torn = 0.0;
+  if (hs > 0.0 && U.switchLines > 0.0) { torn = exp(-hs / 1.2); tb += U.switchShift * (0.35 + 0.65 * exp(-hs / 4.0)) * (1.0 + 0.3 * wave(L / 2.0, 17)); }
+  // Dropout: a flake of missing oxide. The deck patches it with the line above, not always cleanly.
+  let dr = rnd3(l, f, 21); let dr2 = rnd3(l, f, 22);
+  var dropA = -1.0; var dropB = -1.0;
+  if (dr.x < U.dropouts) { dropA = dr.y * f32(size.x); dropB = dropA + 8.0 + 130.0 * dr.z * dr.z; }
+  let hue = U.phase * gauss2(l, f, 23).x + U.phase * 1.5 * wave(L / 60.0, 29);
+  let rot = mat2x2f(cos(hue), sin(hue), -sin(hue), cos(hue));
+
+  var z = array<vec2f, 2>(vec2f(0.0), vec2f(0.0));   // luma low-pass (two biquads)
+  var pe = 0.0; var de = 0.0; var wPrev = 0.0; var low = 0.0;
+  var r1 = 0.0; var r2 = 0.0;
+  var c1 = vec2f(0.0); var c2 = vec2f(0.0); var c3 = vec2f(0.0); var cn = vec2f(0.0); var cn2 = vec2f(0.0);
+  let lagY = i32(U.lagY); let lagC = i32(U.lagC);
+  let end = size.x + max(lagY, lagC);
+  var ring = array<vec2f, 32>();
+  for (var i = -40; i < end; i++) {
+    let x = f32(i) + tb;
+    var v = pick(x, l);
+    let inDrop = f32(i) >= dropA && f32(i) < dropB;
+    if (inDrop) { v = pick(x, max(l - 1, 0)); }
+    // --- luma: band limit, pre-emphasis, clip, FM noise, de-emphasis, playback peaking
+    var y = v.x;
+    for (var b = 0; b < 2; b++) {
+      let o = U.lp.x * y + z[b].x;
+      z[b] = vec2f(U.lp.y * y - U.lpA.x * o + z[b].y, U.lp.x * y - U.lpA.y * o);
+      y = o;
+    }
+    var q = y + U.emph * (y - pe); pe += U.emphA * (y - pe);
+    q = clamp(q, U.darkClip, U.brightClip);
+    let n = gauss2(i, l, f * 2 + 31);
+    q += U.noise * (n.x - 0.75 * wPrev); wPrev = n.x;
+    if (inDrop) { q += (dr2.x - 0.35) * U.dropLevel * step(0.55, dr2.y) + U.noise * 5.0 * n.y; }
+    if (torn > 0.02) { q = mix(q, 0.35 + n.y * 0.5, torn * 0.8); }
+    let yd = (q + U.emph * de) / (1.0 + U.emph); de += U.emphA * (yd - de);
+    low += 0.012 * (n.y - low);
+    r1 += U.playA * (yd - r1); r2 += U.playA * (r1 - r2);
+    let yo = r1 + U.peak * (r1 - r2) + low * U.streak;
+    // --- chroma: under 0.5 MHz, noisy in amplitude and phase, arriving late
+    c1 += U.chromaA * (v.yz - c1); c2 += U.chromaA * (c1 - c2); c3 += U.chromaA * (c2 - c3);
+    cn += U.chromaNoiseA * (n.yx - cn); cn2 += U.chromaNoiseA * (cn - cn2);
+    ring[(i + 64) & 31] = (rot * c3) * (1.0 + 6.0 * U.chromaNoise * cn2.x) + cn2 * U.chromaNoise * 5.0;
+    let oy = i - lagY;
+    if (oy >= 0 && oy < size.x) {
+      // Chroma for this pixel left the filter lagC-lagY samples ago or later; keep both aligned to the source pixel.
+      let c = ring[(i + 64 - max(lagY - lagC, 0)) & 31];
+      textureStore(dst, vec2i(oy, l), vec4f(yo, c * (1.0 - torn), select(0.0, 1.0, inDrop)));
+    }
+  }
+}`;
+
+/** Deck and capture card: chroma comb filter, colour decoding, then both fields put back into one picture. */
+export const PLAYBACK = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: PlayU;
+@group(0) @binding(1) var now: texture_2d<f32>;
+@group(0) @binding(2) var before: texture_2d<f32>;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+${YUV}
+fn line(t: texture_2d<f32>, x: i32, j: i32) -> vec3f {
+  let h = i32(textureDimensions(t).y) - 1;
+  let a = textureLoad(t, vec2i(x, clamp(j, 0, h)), 0).xyz; let b = textureLoad(t, vec2i(x, clamp(j - 1, 0, h)), 0).xyz;
+  return vec3f(a.x, mix(a.yz, b.yz, U.comb));
+}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(dst); if (any(id.xy >= size)) { return; }
+  let x = i32(id.x); let r = i32(id.y); let par = i32(U.parity);
+  var v: vec3f;
+  if (((r - par) & 1) == 0) { v = line(now, x, (r - par) / 2); }
+  else {
+    let j = (r - par - 1) / 2;
+    let a = line(now, x, select(j, 0, r < par)); let b = line(now, x, j + 1);
+    let w = line(before, x, (r - (1 - par)) / 2);
+    let e = vec3f(U.comb2, U.comb2 * 0.5, U.comb2 * 0.5);
+    v = clamp(w, min(a, b) - e, max(a, b) + e);
+    v = mix(0.5 * (a + b), v, U.weave);
+  }
+  let rgb = toRgb(vec3f(v.x * U.contrast + U.bright, v.yz * U.color));
+  textureStore(dst, id.xy, vec4f(clamp(rgb, vec3f(0.0), vec3f(1.0)), 1.0));
+}`;
+
+/** 16 mm film: exposure to density through a curve, grain that lives in the emulsion, gate weave, dust, hairs and scratches. */
+export const FILM = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: FilmU;
+@group(0) @binding(1) var photo: texture_2d<f32>;
+@group(0) @binding(2) var halo: texture_2d<f32>;
+@group(0) @binding(3) var titles: texture_2d<f32>;
+@group(0) @binding(4) var samp: sampler;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+${NOISE}
+fn grain(p: vec2f, s: f32, seed: i32) -> vec3f {
+  let q = p / s; let i = vec2i(floor(q)); let f = fract(q); let w = f * f * (3.0 - 2.0 * f);
+  var o = vec3f(0.0);
+  for (var y = 0; y < 2; y++) { for (var x = 0; x < 2; x++) {
+    let k = vec2f(select(1.0 - w.x, w.x, x == 1), select(1.0 - w.y, w.y, y == 1));
+    o += vec3f(gauss2(i.x + x, i.y + y, seed), gauss2(i.x + x, i.y + y, seed + 1).x) * k.x * k.y;
+  } }
+  return o;
+}
+fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposure
+  let x = log2(max(e, vec3f(1e-5)) / 0.18) * U.contrast;
+  let s = 1.0 / (1.0 + exp(-1.02 * x + 0.28));
+  return U.base + (U.white - U.base) * s;
+}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let size = textureDimensions(dst); if (any(id.xy >= size)) { return; }
+  let f = i32(U.frame); let S = vec2f(size);
+  let weave = vec2f(U.weave * wave(U.time * 2.1, 41) + U.weave * 0.5 * gauss2(f, 1, 43).x, U.weave * 0.8 * wave(U.time * 1.3, 47) + U.weave * 0.6 * gauss2(f, 2, 43).x);
+  let p = vec2f(id.xy) + 0.5 + weave;
+  var e = textureSampleLevel(photo, samp, p / S, 0.0).rgb;
+  let h = textureSampleLevel(halo, samp, p / S, 0.0).rgb;
+  e += h.r * U.halation * vec3f(1.0, 0.28, 0.06);
+  e *= 1.0 + U.flicker * gauss2(f, 3, 51).x;
+  if (U.mono > 0.5) { e = vec3f(dot(e, vec3f(0.36, 0.46, 0.18))); } else { e *= U.balance; }
+  var d = curve(e);
+  // Grain is strongest in the middle greys, and different every frame because it is a different piece of film.
+  var n = grain(vec2f(id.xy) + rnd3(f, 5, 53).xy * 97.0, U.grainSize, f * 3 + 61) * 0.8 + grain(vec2f(id.xy) + rnd3(f, 6, 53).xy * 97.0, U.grainSize * 0.55, f * 3 + 1063) * 0.6;
+  if (U.mono > 0.5) { n = vec3f(n.x); } else { n = mix(vec3f(n.x), n, 0.55); }
+  let l = dot(d, vec3f(0.33));
+  d += n * U.grain * (0.25 + 3.0 * l * (1.0 - l));
+  // Dirt.
+  let q = vec2f(id.xy) / S.y;
+  for (var k = 0; k < 3; k++) {
+    let r = rnd3(f, k, 71); let r2 = rnd3(f, k, 72);
+    if (r.z < U.dust) { let c = vec2f(r.x * S.x / S.y, r.y); let o = q - c; let a = r2.x * 6.28; let o2 = vec2f(o.x * cos(a) + o.y * sin(a), (o.y * cos(a) - o.x * sin(a)) * (1.0 + 3.0 * r2.y)); d = mix(d, vec3f(U.white * step(0.35, r2.z)), smoothstep(0.006 * (0.4 + r2.y), 0.002, length(o2))); }
+  }
+  let sx = 0.5 + 0.48 * wave(U.time * 0.05, 83) + 0.002 * wave(U.time * 9.0, 85);
+  let scr = step(0.55, wave(U.time * 0.35, 87)) * U.scratch;
+  d += scr * smoothstep(0.0014, 0.0004, abs(q.x * S.y / S.x - sx)) * (0.5 + 0.5 * wave(q.y * 7.0 + f32(f) * 3.0, 89));
+  // Gate: soft rounded edge of the aperture plate.
+  let m = min(vec2f(id.xy) + 0.5, S - vec2f(id.xy) - 0.5); let ed = smoothstep(U.gate - 2.0, U.gate + 2.5, min(m.x + weave.x, m.y + weave.y));
+  d = mix(vec3f(0.012), d, ed);
+  let t = textureLoad(titles, id.xy, 0);
+  d = d * (1.0 - t.a) + t.rgb;
+  textureStore(dst, id.xy, vec4f(clamp(d, vec3f(0.0), vec3f(1.0)), 1.0));
+}`;
+
+/** To the canvas: soft bicubic enlargement, black around the 4:3 picture. */
+export const PRESENT = /* wgsl */ `
+struct P { rect: vec4f, size: vec2f, fade: f32, pad: f32 }
+@group(0) @binding(0) var<uniform> U: P;
+@group(0) @binding(1) var pic: texture_2d<f32>;
+@group(0) @binding(2) var samp: sampler;
+@vertex fn vs(@builtin(vertex_index) i: u32) -> @builtin(position) vec4f { return vec4f(f32((i << 1u) & 2u) * 2.0 - 1.0, f32(i & 2u) * 2.0 - 1.0, 0.0, 1.0); }
+fn w4(t: f32) -> vec4f { // Mitchell-like, a little softer than Catmull-Rom
+  let t2 = t * t; let t3 = t2 * t; let B = 0.4; let C = 0.3;
+  return vec4f((-B - 6.0 * C) * t3 + (3.0 * B + 12.0 * C) * t2 + (-3.0 * B - 6.0 * C) * t + B,
+    (12.0 - 9.0 * B - 6.0 * C) * t3 + (-18.0 + 12.0 * B + 6.0 * C) * t2 + (6.0 - 2.0 * B),
+    (-12.0 + 9.0 * B + 6.0 * C) * t3 + (18.0 - 15.0 * B - 12.0 * C) * t2 + (3.0 * B + 6.0 * C) * t + B,
+    (B + 6.0 * C) * t3 - 6.0 * C * t2) / 6.0;
+}
+@fragment fn fs(@builtin(position) pos: vec4f) -> @location(0) vec4f {
+  let uv = (pos.xy - U.rect.xy) / U.rect.zw;
+  if (any(uv < vec2f(0.0)) || any(uv > vec2f(1.0))) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  let s = U.size; let q = uv * s - 0.5; let i = floor(q); let f = q - i;
+  let wx = w4(f.x); let wy = w4(f.y); var c = vec3f(0.0);
+  for (var y = 0; y < 4; y++) { for (var x = 0; x < 4; x++) {
+    c += textureLoad(pic, clamp(vec2i(i) + vec2i(x - 1, y - 1), vec2i(0), vec2i(s) - 1), 0).rgb * wx[x] * wy[y];
+  } }
+  return vec4f(c * U.fade, 1.0);
+}`;

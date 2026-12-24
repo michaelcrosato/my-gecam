@@ -1,0 +1,102 @@
+import type { CameraModel } from './models.ts';
+import type { Settings } from './recorder.ts';
+
+/** Linear RGB (Rec.709) of a black body, green = 1. */
+export function kelvin(t: number): [number, number, number] {
+  const k = Math.min(15000, Math.max(1000, t));
+  // Planckian locus in xy (Kim et al. cubic fit), then XYZ to linear sRGB.
+  const a = 1e9 / k ** 3, b = 1e6 / k ** 2, c = 1e3 / k;
+  const x = k < 4000 ? -0.2661239 * a - 0.234358 * b + 0.8776956 * c + 0.17991 : -3.0258469 * a + 2.1070379 * b + 0.2226347 * c + 0.24039;
+  const y = k < 2222 ? -1.1063814 * x ** 3 - 1.3481102 * x * x + 2.18555832 * x - 0.20219683 : k < 4000 ? -0.9549476 * x ** 3 - 1.37418593 * x * x + 2.09137015 * x - 0.16748867 : 3.081758 * x ** 3 - 5.8733867 * x * x + 3.75112997 * x - 0.37001483;
+  const X = x / y, Z = (1 - x - y) / y;
+  const r = 3.2406 * X - 1.5372 - 0.4986 * Z, g = -0.9689 * X + 1.8758 + 0.0415 * Z, bl = 0.0557 * X - 0.204 + 1.057 * Z;
+  return [Math.max(0.001, r / g), 1, Math.max(0.001, bl / g)];
+}
+
+const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
+const video = (x: number) => (x < 0.018 ? 4.5 * x : 1.099 * x ** 0.45 - 0.099);
+
+/** The camera's servo loops: they see only what the light meter saw a few pictures ago, and they take time. */
+export class Electronics {
+  /** Exposure in stops relative to wide open, 1/60 s, no gain. Positive means gain is on. */
+  private stops = 0;
+  private stopsV = 0;
+  private wbK: number;
+  private focusD = 1 / 4; // dioptres, like a real focus ring
+  private focusV = 0;
+  private hunt = 0;
+  private searchFor = 0;
+  /** 1 wide .. lens.zoom tele. */
+  zoom = 1;
+  /** Set by the holder or the game. Undefined = automatic. */
+  manual: { exposure?: number; focus?: number; kelvin?: number } = {};
+  damage = 0;
+  private settled = false;
+
+  private model: CameraModel;
+
+  constructor(model: CameraModel) {
+    this.model = model;
+    this.wbK = model.electronics.preset;
+  }
+
+  get kelvin(): number { return this.wbK; }
+  get gainDb(): number { return clamp(this.stops * 6.02, 0, this.model.sensor.gain); }
+
+  update(dt: number, meter: Float32Array | undefined, rand: () => number): Settings {
+    const { lens, sensor, electronics: e } = this.model;
+    const minStops = -2 * Math.log2(lens.fMin / lens.f) - 1.5, maxStops = sensor.gain / 6.02;
+    if (meter) {
+      let lum = 0, wsum = 0, hot = 0, r = 0, g = 0, b = 0, cw = 0, iz = 0, izw = 0, sharp = 0;
+      for (let y = 0; y < 24; y++) for (let x = 0; x < 32; x++) {
+        const i = (y * 32 + x) * 8, u = (x - 15.5) / 16, v = (y - 13) / 12;
+        const w = 0.25 + Math.exp(-2.2 * (u * u + v * v));
+        const L = 0.3 * meter[i] + 0.59 * meter[i + 1] + 0.11 * meter[i + 2];
+        lum += w * video(Math.min(L, 1.2)); hot += w * meter[i + 6]; wsum += w;
+        const q = meter[i + 6] < 0.1 && L > 0.01 ? w : 0;
+        r += q * meter[i]; g += q * meter[i + 1]; b += q * meter[i + 2]; cw += q;
+        if (Math.abs(u) < 0.42 && Math.abs(v) < 0.45) { const s = meter[i + 3] * meter[i + 3] + 1e-7; iz += s * (0.4 * meter[i + 4] + 0.6 * meter[i + 5]); izw += s; sharp += meter[i + 3]; }
+      }
+      const level = lum / wsum + e.aePeak * (hot / wsum);
+      const err = clamp(Math.log2(e.aeTarget / Math.max(level, 0.004)) * 1.6, -4, 4);
+      if (!this.settled) { this.stops = clamp(this.stops + err * 0.8, minStops, maxStops); if (Math.abs(err) < 0.25) this.settled = true; }
+      else {
+        // Second-order servo, a little under-damped: it overshoots slightly when a door opens on daylight.
+        const wn = 2.6 / e.aeSeconds, dead = Math.abs(err) < 0.12 ? 0 : err;
+        this.stopsV += (wn * wn * dead - 2 * 0.72 * wn * this.stopsV) * dt;
+        this.stops = clamp(this.stops + this.stopsV * dt, minStops, maxStops);
+        if (this.stops === minStops || this.stops === maxStops) this.stopsV = 0;
+      }
+      if (e.awbSeconds > 0 && cw > 0) {
+        const bal = kelvin(this.wbK), ratio = (r / cw) / Math.max(1e-6, b / cw);
+        let lo = 1800, hi = 12000;
+        for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2, c = kelvin(m); if (c[0] / c[2] > ratio) lo = m; else hi = m; }
+        void bal;
+        const want = clamp(lo * 0.75 + e.preset * 0.25, e.awbRange[0], e.awbRange[1]);
+        this.wbK += (want - this.wbK) * (1 - Math.exp(-dt / e.awbSeconds));
+      }
+      if (e.afSeconds > 0 && this.manual.focus === undefined) {
+        const want = clamp(iz / Math.max(izw, 1e-9), 1 / 60, 1.6), weak = clamp(1 - sharp / 0.9, 0, 1);
+        this.searchFor -= dt;
+        // In poor light or on flat walls the contrast detector loses the peak and the lens goes looking for it.
+        if (Math.abs(want - this.focusD) > 0.18 + this.focusD * 0.25 && this.searchFor < -0.4) this.searchFor = e.afSeconds * (0.5 + 0.5 * rand());
+        if (this.searchFor < -2 && rand() < dt * 0.12 * weak) { this.searchFor = e.afSeconds * 1.2; this.hunt = 0.5 * weak; }
+        this.hunt *= Math.exp(-dt * 1.6 / e.afSeconds);
+        const target = want + this.hunt * Math.sin(this.searchFor * 9 / e.afSeconds);
+        const wn = 4.2 / e.afSeconds;
+        if (this.searchFor > 0 || Math.abs(this.focusV) > 0.01) this.focusV += (wn * wn * (target - this.focusD) - 1.15 * wn * this.focusV) * dt;
+        this.focusD = clamp(this.focusD + this.focusV * dt, 1 / 80, 2.2);
+      }
+    }
+    const stops = this.manual.exposure ?? this.stops;
+    const k0 = Math.PI / (sensor.lux * 0.9);
+    const N = clamp(lens.f * 2 ** (-Math.min(0, stops) / 2), lens.f, lens.fMin);
+    const fov = 2 * Math.atan(Math.tan((lens.fov * Math.PI) / 360) / this.zoom);
+    const bal = kelvin(this.manual.kelvin ?? this.wbK);
+    return {
+      exposure: k0 * 2 ** stops * (sensor.shutter * 60 > 1 ? sensor.shutter * 60 : 1), gain: clamp(stops * 6.02, 0, sensor.gain),
+      balance: [1 / bal[0], 1, 1 / bal[2]], aperture: N, focal: lens.sensor / 2 / Math.tan(fov / 2),
+      focus: this.manual.focus ?? 1 / Math.max(this.focusD, 1 / 80), fov, shutter: sensor.shutter, damage: this.damage,
+    };
+  }
+}

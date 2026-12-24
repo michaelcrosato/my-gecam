@@ -1,0 +1,182 @@
+/** Every number here describes a machine: a lens, a sensor, camera electronics, a tape or film stock. */
+
+export interface LensSpec {
+  /** Horizontal field of view in degrees at the wide end, and how many times it zooms in. */
+  fov: number;
+  zoom: number;
+  /** Largest aperture (f-number), and the smallest before the iris closes. */
+  f: number;
+  fMin: number;
+  /** Width of the light-sensitive area in millimetres. */
+  sensor: number;
+  /** Barrel distortion (0 none, 0.1 consumer wide end, 0.35 screw-on wide converter). */
+  barrel: number;
+  /** Colour fringing at the corner, as a fraction of the picture. */
+  fringe: number;
+  vignette: number;
+  /** Share of all light scattered by glass, dust and fingerprints. */
+  scatter: number;
+  ghost: number;
+}
+
+export interface SensorSpec {
+  chips: 1 | 3;
+  /** Light on a white card, in lux, that gives full video level at the widest aperture, 1/60 s, no gain. */
+  lux: number;
+  /** Most gain the camera will add, in dB. This is what makes the dark noisy instead of black. */
+  gain: number;
+  /** Electrons at white with no gain, read noise in electrons, and saturation as a multiple of white. */
+  electrons: number;
+  read: number;
+  well: number;
+  colorNoise: number;
+  /** Vertical smear of a CCD: share of a column's light that leaks along it. */
+  smear: number;
+  /** Tube cameras only: how much of the last field stays. */
+  lag: number;
+  comet: number;
+  /** 0 = colour, 1 = infra-red night mode is available. */
+  infrared?: boolean;
+  /** Fraction of a second the shutter stays open for each picture. */
+  shutter: number;
+}
+
+export interface ElectronicsSpec {
+  /** Exposure loop: target level, seconds to settle, how much it cares about bright spots. */
+  aeTarget: number;
+  aeSeconds: number;
+  aePeak: number;
+  /** Autofocus: seconds for a full search, 0 = fixed focus. */
+  afSeconds: number;
+  /** White balance: seconds to drift, kelvin range it can reach. 0 = locked at `preset`. */
+  awbSeconds: number;
+  awbRange: [number, number];
+  preset: number;
+  knee: number;
+  kneeSlope: number;
+  whiteClip: number;
+  pedestal: number;
+  gamma: number;
+  saturation: number;
+  /** Detail circuit: strength across and down, halo width in samples. */
+  detail: [number, number];
+  detailWidth: number;
+}
+
+export interface TapeSpec {
+  /** Bandwidths in MHz (3.0 is VHS, about 240 lines; 5.0 Hi8; colour about 0.5 for all home formats). */
+  luma: number;
+  chroma: number;
+  /** Noise as a fraction of white, after playback. */
+  noise: number;
+  chromaNoise: number;
+  /** Line-position errors in samples (1 sample = 1/720 of the width). */
+  jitter: number;
+  wobble: number;
+  wander: number;
+  bend: number;
+  /** Lines torn at the bottom by head switching, and by how many samples. */
+  switchLines: number;
+  switchShift: number;
+  /** Chance per line per field of a dropout. */
+  dropouts: number;
+  /** Colour arriving late, in samples; colour phase error in degrees. */
+  chromaDelay: number;
+  phase: number;
+  peak: number;
+  /** Black borders left and right, in samples. */
+  border: [number, number];
+}
+
+export interface FilmSpec {
+  mono: boolean;
+  contrast: number;
+  grain: number;
+  grainSize: number;
+  halation: number;
+  weave: number;
+  flicker: number;
+  dust: number;
+  scratch: number;
+  base: number;
+  white: number;
+}
+
+export interface CameraModel {
+  id: string;
+  /** What it is, in words. */
+  about: string;
+  /** Pictures per second the camera takes: 60 fields for video, 24 frames for film. */
+  rate: 60 | 24;
+  lens: LensSpec;
+  sensor: SensorSpec;
+  electronics: ElectronicsSpec;
+  tape?: TapeSpec;
+  film?: FilmSpec;
+}
+
+const vhsTape: TapeSpec = {
+  luma: 3.0, chroma: 0.45, noise: 0.018, chromaNoise: 0.05, jitter: 0.32, wobble: 0.55, wander: 1.4, bend: 1.6,
+  switchLines: 5, switchShift: 22, dropouts: 0.0011, chromaDelay: 5, phase: 0.035, peak: 0.55, border: [7, 10],
+};
+
+export const MODELS = {
+  vhs: {
+    id: 'vhs', about: 'Shoulder VHS camcorder, about 1989: soft, smeary colour, noisy in the dark, slow autofocus', rate: 60,
+    lens: { fov: 52, zoom: 8, f: 1.4, fMin: 22, sensor: 6.4, barrel: 0.07, fringe: 0.0022, vignette: 0.16, scatter: 0.075, ghost: 0.0007 },
+    sensor: { chips: 1, lux: 170, gain: 21, electrons: 26000, read: 52, well: 3.2, colorNoise: 1.7, smear: 0.0032, lag: 0, comet: 0, shutter: 1 / 60 },
+    electronics: { aeTarget: 0.44, aeSeconds: 0.9, aePeak: 0.22, afSeconds: 1.5, awbSeconds: 5, awbRange: [2900, 7000], preset: 5000, knee: 0.8, kneeSlope: 0.18, whiteClip: 1.06, pedestal: 0.004, gamma: 0.45, saturation: 1.05, detail: [0.75, 0.45], detailWidth: 3 },
+    tape: vhsTape,
+  },
+  hi8: {
+    id: 'hi8', about: 'Palm-size Hi8 camcorder, about 1994: sharper luma, same poor colour, grainy at night, quick autofocus', rate: 60,
+    lens: { fov: 50, zoom: 12, f: 1.6, fMin: 22, sensor: 4.8, barrel: 0.08, fringe: 0.0018, vignette: 0.14, scatter: 0.06, ghost: 0.0006 },
+    sensor: { chips: 1, lux: 190, gain: 24, electrons: 21000, read: 42, well: 3, colorNoise: 1.8, smear: 0.0024, lag: 0, comet: 0, infrared: true, shutter: 1 / 60 },
+    electronics: { aeTarget: 0.46, aeSeconds: 0.6, aePeak: 0.2, afSeconds: 1.0, awbSeconds: 3, awbRange: [2800, 7500], preset: 5000, knee: 0.82, kneeSlope: 0.2, whiteClip: 1.07, pedestal: 0.004, gamma: 0.45, saturation: 1.12, detail: [0.7, 0.4], detailWidth: 2 },
+    tape: { ...vhsTape, luma: 4.6, chroma: 0.5, noise: 0.012, chromaNoise: 0.04, jitter: 0.2, wobble: 0.35, wander: 0.9, bend: 0.7, switchLines: 3, switchShift: 10, dropouts: 0.0022, chromaDelay: 3, phase: 0.025, peak: 0.45, border: [6, 8] },
+  },
+  betacam: {
+    id: 'betacam', about: 'Three-chip Betacam on a TV crew member\'s shoulder: clean, rich colour, hard edges, sky burns out softly', rate: 60,
+    lens: { fov: 58, zoom: 14, f: 1.7, fMin: 16, sensor: 8.8, barrel: 0.05, fringe: 0.0009, vignette: 0.1, scatter: 0.035, ghost: 0.0003 },
+    sensor: { chips: 3, lux: 85, gain: 18, electrons: 48000, read: 40, well: 6, colorNoise: 1, smear: 0.0005, lag: 0, comet: 0, shutter: 1 / 60 },
+    electronics: { aeTarget: 0.47, aeSeconds: 0.7, aePeak: 0.12, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5400, knee: 0.85, kneeSlope: 0.12, whiteClip: 1.05, pedestal: 0.006, gamma: 0.45, saturation: 1.12, detail: [0.6, 0.45], detailWidth: 2 },
+    tape: { ...vhsTape, luma: 4.1, chroma: 1.3, noise: 0.007, chromaNoise: 0.012, jitter: 0.08, wobble: 0.1, wander: 0.2, bend: 0.2, switchLines: 0, switchShift: 0, dropouts: 0.0002, chromaDelay: 1, phase: 0.008, peak: 0.35, border: [5, 7] },
+  },
+  dashcam: {
+    id: 'dashcam', about: 'Police-car camera on a windscreen bracket, VHS in the boot, about 1995: fixed focus, blown highlights, date burned in', rate: 60,
+    lens: { fov: 56, zoom: 6, f: 1.4, fMin: 32, sensor: 6.4, barrel: 0.1, fringe: 0.003, vignette: 0.2, scatter: 0.1, ghost: 0.001 },
+    sensor: { chips: 1, lux: 150, gain: 26, electrons: 18000, read: 48, well: 2.6, colorNoise: 2.0, smear: 0.0045, lag: 0, comet: 0, shutter: 1 / 60 },
+    electronics: { aeTarget: 0.42, aeSeconds: 0.8, aePeak: 0.1, afSeconds: 0, awbSeconds: 8, awbRange: [3000, 7000], preset: 4800, knee: 0.9, kneeSlope: 0.3, whiteClip: 1.08, pedestal: 0.006, gamma: 0.45, saturation: 1.15, detail: [0.9, 0.5], detailWidth: 3 },
+    tape: { ...vhsTape, luma: 2.6, chroma: 0.4, noise: 0.022, chromaNoise: 0.07, jitter: 0.45, wobble: 0.8, wander: 1.8, dropouts: 0.0025, chromaDelay: 7, phase: 0.05, peak: 0.8 },
+  },
+  onboard: {
+    id: 'onboard', about: 'Lipstick camera bolted inside a race or street car, about 1993, dubbed to VHS: wide, shaking, lamps smear', rate: 60,
+    lens: { fov: 74, zoom: 1, f: 1.8, fMin: 22, sensor: 4.8, barrel: 0.17, fringe: 0.0035, vignette: 0.26, scatter: 0.085, ghost: 0.0009 },
+    sensor: { chips: 1, lux: 170, gain: 24, electrons: 17000, read: 42, well: 2.8, colorNoise: 1.7, smear: 0.0035, lag: 0, comet: 0, shutter: 1 / 60 },
+    electronics: { aeTarget: 0.43, aeSeconds: 0.5, aePeak: 0.15, afSeconds: 0, awbSeconds: 6, awbRange: [3000, 7000], preset: 4600, knee: 0.86, kneeSlope: 0.25, whiteClip: 1.07, pedestal: 0.006, gamma: 0.45, saturation: 0.95, detail: [0.9, 0.5], detailWidth: 3 },
+    tape: { ...vhsTape, luma: 2.8, noise: 0.02, chromaNoise: 0.055, dropouts: 0.0016, chromaDelay: 6 },
+  },
+  cctv: {
+    id: 'cctv', about: 'Security camera on time-lapse VHS: high corner, fixed focus, worn tape, few pictures a second', rate: 60,
+    lens: { fov: 72, zoom: 1, f: 1.4, fMin: 32, sensor: 4.8, barrel: 0.2, fringe: 0.003, vignette: 0.25, scatter: 0.08, ghost: 0.0004 },
+    sensor: { chips: 1, lux: 160, gain: 22, electrons: 15000, read: 48, well: 2.4, colorNoise: 1.4, smear: 0.005, lag: 0, comet: 0, shutter: 1 / 60 },
+    electronics: { aeTarget: 0.45, aeSeconds: 1.6, aePeak: 0.1, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 4300, knee: 0.9, kneeSlope: 0.3, whiteClip: 1.07, pedestal: 0, gamma: 0.45, saturation: 0.55, detail: [1.0, 0.6], detailWidth: 3 },
+    tape: { ...vhsTape, luma: 2.3, chroma: 0.35, noise: 0.03, chromaNoise: 0.06, jitter: 0.6, wobble: 1.1, wander: 2.5, bend: 4, switchLines: 8, switchShift: 40, dropouts: 0.004, chromaDelay: 8, peak: 0.9 },
+  },
+  film16: {
+    id: 'film16', about: 'Hand-held 16 mm camera with black-and-white film: 24 pictures a second, deep grain, drifting frame', rate: 24,
+    lens: { fov: 46, zoom: 1, f: 1.6, fMin: 22, sensor: 10.26, barrel: 0.03, fringe: 0.0008, vignette: 0.28, scatter: 0.05, ghost: 0.0003 },
+    sensor: { chips: 3, lux: 260, gain: 6, electrons: 1e6, read: 0, well: 12, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
+    electronics: { aeTarget: 0.42, aeSeconds: 2.5, aePeak: 0.05, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5000, knee: 1, kneeSlope: 1, whiteClip: 1, pedestal: 0, gamma: 0.45, saturation: 1, detail: [0, 0], detailWidth: 2 },
+    film: { mono: true, contrast: 1.0, grain: 0.11, grainSize: 2.1, halation: 0.02, weave: 0.9, flicker: 0.035, dust: 0.12, scratch: 0.06, base: 0.055, white: 0.86 },
+  },
+  film16color: {
+    id: 'film16color', about: 'Documentary 16 mm colour negative, transferred for television', rate: 24,
+    lens: { fov: 46, zoom: 10, f: 2.2, fMin: 22, sensor: 10.26, barrel: 0.03, fringe: 0.001, vignette: 0.2, scatter: 0.045, ghost: 0.0003 },
+    sensor: { chips: 3, lux: 300, gain: 6, electrons: 1e6, read: 0, well: 14, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
+    electronics: { aeTarget: 0.44, aeSeconds: 2.5, aePeak: 0.05, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5400, knee: 1, kneeSlope: 1, whiteClip: 1, pedestal: 0, gamma: 0.45, saturation: 1, detail: [0, 0], detailWidth: 2 },
+    film: { mono: false, contrast: 0.9, grain: 0.07, grainSize: 1.9, halation: 0.05, weave: 0.6, flicker: 0.02, dust: 0.06, scratch: 0.03, base: 0.04, white: 0.9 },
+  },
+} satisfies Record<string, CameraModel>;
+
+export type CameraId = keyof typeof MODELS;

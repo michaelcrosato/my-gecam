@@ -1,0 +1,100 @@
+# How the engine is built
+
+For whoever changes the engine. Agents who make games read only `GUIDE.md`.
+
+## The idea
+
+A game describes a **world**, **who is in it** and **what happens**. A **camera that exists in that world** films it, and the
+player only ever sees the recording. Nothing is drawn "in the style of" old footage: light is traced, a lens bends and scatters
+it, a sensor counts it, electronics adjust to it late, tape or film damages it, and a body or a mount shakes the lot.
+
+Three rules decide arguments:
+
+1. **Truth goes in, footage comes out.** Worlds are described in real units (metres, lux, kelvin, km/h, dB). How that looks is the
+   camera's business. If a picture looks wrong, fix the light, the lens or the material, never the picture.
+2. **The default is the good version.** One line gives a believable result; options only change it. A game written by an agent who
+   read nothing but the guide must look right.
+3. **A mistake explains itself.** Every public call checks its input and throws a `GecamError`: what was wrong, and what to type instead.
+
+## What a game is
+
+One file, `games/<name>/game.ts`:
+
+```ts
+import { game } from 'gecam';
+
+export default game({
+  title: 'THE HOLLOW',
+  subtitle: 'Tape 4 of 6',
+  seed: 7,
+  camera: 'hi8',                      // which machine records it
+  date: '1994-10-21 23:48',           // clock on the tape, and where the sun and moon are
+  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film
+  build(g) {                          // make the world; whatever you return is your state, typed
+    const woods = g.place.forest({ size: 160 });
+    const ranger = g.people.add('ranger', { at: [4, -12] });
+    return { woods, ranger };
+  },
+  update(g, s, dt) {},                // rules, 60 times a second
+  autopilot(g, s, pad) {},            // plays the game: title screen, tests and `gecam play` all use it
+});
+```
+
+`npx gecam build` turns it into one HTML file. Library ids are plain strings in the source; the packer finds them and packs only those.
+
+## Conventions
+
+- Metres, seconds, kilograms, Y up, -Z is north. Headings in **degrees clockwise from north** (0 = -Z, 90 = +X). Angles in options are degrees.
+- A place is `[x, z]` (put on the ground) or `[x, y, z]`. `facing` takes a heading or a place to look at.
+- Speeds are m/s in code; option names say so when they are not (`kmh`).
+- Light: lamps in lumens (`lm`) and kelvin, daylight in lux. The camera's exposure does the rest.
+- Randomness only from `g.rng` (seeded). Time only from `g.time`. Same seed and same input give the same tape.
+- Sequences are generators: `g.run(function* () { yield 2; yield ranger.say('...'); })`.
+- Engine source: TypeScript that Node can run directly (no enums, namespaces, parameter properties), imports end in `.ts`,
+  WGSL in template strings marked `/* wgsl */`. Public methods start with `options(...)` or `choose(...)` from `core/errors.ts`.
+- Every system is a class with `step(dt)` (fixed 1/60 s) and optionally `frame()` (once per picture), registered with the engine.
+
+## One picture
+
+```
+input -> fixed steps (scripts, game.update, people, vehicles, bodies, camera holder) -> scene sync
+ three.js     G-buffer: albedo+roughness, normal+metal, emission, motion, ids, depth       (engine/src/render)
+ our compute  direct light with traced shadows, bounced light, reflections, fog, denoise   (engine/src/light)
+ three.js     glass, smoke, rain and other see-through things, lit from the same light     (engine/src/render)
+ our compute  lens -> shutter -> sensor -> electronics -> tape or film -> playback         (engine/src/camera)
+ canvas       4:3 picture, black around it
+sound: sources -> distance, walls, room -> microphone -> gain control -> tape -> speakers  (engine/src/sound)
+```
+
+Everything that makes, blocks or bounces light is an ordinary three.js mesh in `g.scene`; the engine converts materials and
+builds the ray structures by itself. A game that adds its own mesh, with its own geometry, gets lit, shadowed, reflected,
+collided with and filmed like everything else.
+
+A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
+a second cameraman are just more views.
+
+## Parts and what they promise
+
+| Folder in `engine/src` | `g.` | Promise |
+|---|---|---|
+| `core/` | `g` | Clock, fixed step, scripts, seeded random, errors, settings, title / pause / results flow, attract mode, clip recorder |
+| `gpu/` | - | Raw WebGPU helpers |
+| `render/` | `g.scene` | Scene sync, G-buffer, materials, instancing, decals, see-through layer, quality scaling |
+| `light/` | `g.light` | Ray structures, lamps, sun and sky light, bounce, reflections, fog |
+| `camera/` | `g.cam` | Camera models, electronics, holders (hand, shoulder, chest, head, dash, tripod, wall, helicopter, a person filming), captions and date stamp, insets, cuts |
+| `world/` | `g.world`, `g.place`, `g.props`, `g.sky` | Ground, collision and rays on the CPU, paths for walkers, placing library models, generated places, weather and time |
+| `people/` | `g.people` | Library people: walk, run, look, talk with lip-sync, gesture, sit, aim, fall; simple minds |
+| `vehicles/` | `g.vehicles` | Cars, aircraft: driving models, drivers, traffic, races, cockpits, lamps, engine sound |
+| `action/` | `g.player`, `g.weapons`, `g.fx` | The player's body, using things, weapons, damage, smoke, fire, sparks, glass, rain |
+| `input/` | `g.input` | Actions over pad, keyboard + mouse and touch; prompts; DualSense extras; virtual pad for autopilots |
+| `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
+| `sound/` | `g.sound` | Library sounds in space, engines, voices, room acoustics, microphone and tape |
+
+`tools/` holds the command line (`gecam new|find|dev|shot|play|film|check|build|test`), `library/` the assets with
+`index.json`, `games/` the games, `tests/` the engine's tests.
+
+## Opening it up
+
+Every class is exported. `g.engine` exposes the systems, the three.js renderer and the `GPUDevice`. A game can pass its own camera
+model object, add a compute pass at a named point of the frame, replace a system by registering another under the same name, or
+take the canvas over completely.

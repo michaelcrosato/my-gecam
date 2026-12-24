@@ -1,0 +1,10 @@
+# Private study material: stills from other people's videos. Never commit.
+reference/
+my-gecam-firstprompt.md
+# Local working files (research, captures, comparison renders)
+.work/
+node_modules/
+dist/
+.cache/
+*.log
+.DS_Store

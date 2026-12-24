@@ -1,0 +1,234 @@
+/**
+ * Thin helpers over raw WebGPU. Compute passes are written as plain WGSL; bindings are matched BY NAME,
+ * so a pass is `gpu.pass('label', wgsl)` and then `pass.run(enc, { src, dst, u }, [w, h])`.
+ */
+
+export type Bindable = GPUTexture | GPUTextureView | GPUBuffer | GPUSampler | { buffer: GPUBuffer; offset?: number; size?: number };
+
+let nextId = 1;
+const ids = new WeakMap<object, number>();
+const idOf = (o: object): number => {
+  let i = ids.get(o);
+  if (!i) ids.set(o, (i = nextId++));
+  return i;
+};
+const views = new WeakMap<GPUTexture, GPUTextureView>();
+const viewOf = (t: GPUTexture): GPUTextureView => {
+  let v = views.get(t);
+  if (!v) views.set(t, (v = t.createView()));
+  return v;
+};
+
+const isTexture = (r: any): r is GPUTexture => typeof GPUTexture !== 'undefined' && r instanceof GPUTexture;
+const isBuffer = (r: any): r is GPUBuffer => typeof GPUBuffer !== 'undefined' && r instanceof GPUBuffer;
+
+function toResource(r: Bindable): GPUBindingResource {
+  if (isTexture(r)) return viewOf(r);
+  if (isBuffer(r)) return { buffer: r };
+  return r as GPUBindingResource;
+}
+
+/** Finds every `@group(g) @binding(b) var<...> name` in a shader. */
+function bindingsOf(code: string): Map<string, { group: number; binding: number }> {
+  const out = new Map<string, { group: number; binding: number }>();
+  const re = /@group\((\d+)\)\s*@binding\((\d+)\)\s*var(?:<[^>]*>)?\s+(\w+)/g;
+  for (let m; (m = re.exec(code)); ) out.set(m[3], { group: +m[1], binding: +m[2] });
+  return out;
+}
+
+export class ComputePass {
+  private cache = new Map<string, GPUBindGroup[]>();
+  private names: Map<string, { group: number; binding: number }>;
+  private used: Set<string>;
+  private gpu: Gpu;
+  readonly label: string;
+  private pipeline: GPUComputePipeline;
+  constructor(gpu: Gpu, label: string, pipeline: GPUComputePipeline, code: string, entry: string) {
+    this.gpu = gpu;
+    this.label = label;
+    this.pipeline = pipeline;
+    this.names = bindingsOf(code);
+    this.used = usedBindings(code, entry, [...this.names.keys()]);
+  }
+
+  /** Records one dispatch. `size` is in pixels/items and is divided by the shader's workgroup size `wg`. */
+  run(enc: GPUCommandEncoder, res: Record<string, Bindable>, size: number[] | { indirect: GPUBuffer; offset?: number }, wg: number[] = [8, 8, 1]): void {
+    const groups = this.bind(res);
+    const pass = enc.beginComputePass({ label: this.label, timestampWrites: this.gpu.stamp(this.label) });
+    pass.setPipeline(this.pipeline);
+    groups.forEach((g, i) => pass.setBindGroup(i, g));
+    if (Array.isArray(size)) {
+      pass.dispatchWorkgroups(Math.ceil(size[0] / wg[0]), Math.ceil((size[1] ?? 1) / (wg[1] ?? 1)), Math.ceil((size[2] ?? 1) / (wg[2] ?? 1)));
+    } else pass.dispatchWorkgroupsIndirect(size.indirect, size.offset ?? 0);
+    pass.end();
+  }
+
+  private bind(res: Record<string, Bindable>): GPUBindGroup[] {
+    let key = '';
+    for (const n of this.used) {
+      const r = res[n];
+      if (!r) throw new Error(`GPU pass "${this.label}" needs a resource called "${n}" but got only: ${Object.keys(res).join(', ') || 'none'}. Pass it in run({ ${n}: ... }).`);
+      key += idOf(r as object) + ',';
+    }
+    let g = this.cache.get(key);
+    if (g) return g;
+    const byGroup: GPUBindGroupEntry[][] = [];
+    for (const n of this.used) {
+      const { group, binding } = this.names.get(n)!;
+      (byGroup[group] ??= []).push({ binding, resource: toResource(res[n]) });
+    }
+    g = byGroup.map((entries, i) => this.gpu.device.createBindGroup({ label: `${this.label}.${i}`, layout: this.pipeline.getBindGroupLayout(i), entries }));
+    if (this.cache.size > 64) this.cache.clear();
+    this.cache.set(key, g);
+    return g;
+  }
+}
+
+/** With layout:'auto' only statically used bindings exist, so follow calls from the entry point. */
+function usedBindings(code: string, entry: string, names: string[]): Set<string> {
+  const src = code.replace(/\/\/[^\n]*/g, '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const fns = new Map<string, string>();
+  const re = /\bfn\s+(\w+)\s*\(/g;
+  for (let m; (m = re.exec(src)); ) {
+    let i = src.indexOf('{', re.lastIndex), depth = 0;
+    const start = m.index;
+    for (; i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) break;
+    }
+    fns.set(m[1], src.slice(start, i + 1));
+  }
+  const seen = new Set<string>(), out = new Set<string>(), todo = [entry];
+  while (todo.length) {
+    const f = todo.pop()!;
+    if (seen.has(f)) continue;
+    seen.add(f);
+    const body = fns.get(f) ?? '';
+    for (const w of new Set(body.match(/\b[A-Za-z_]\w*\b/g) ?? [])) {
+      if (fns.has(w)) todo.push(w);
+      if (names.includes(w)) out.add(w);
+    }
+  }
+  return new Set(names.filter((n) => out.has(n)));
+}
+
+export class Gpu {
+  readonly timings: Record<string, number> = {};
+  private modules = new Map<string, GPUShaderModule>();
+  private q?: { set: GPUQuerySet; resolve: GPUBuffer; free: GPUBuffer[]; labels: string[] };
+
+  readonly device: GPUDevice;
+  constructor(device: GPUDevice) {
+    this.device = device;
+    if (device.features.has('timestamp-query')) {
+      const n = 128;
+      this.q = {
+        set: device.createQuerySet({ type: 'timestamp', count: n }),
+        resolve: device.createBuffer({ size: n * 8, usage: GPUBufferUsage.QUERY_RESOLVE | GPUBufferUsage.COPY_SRC }),
+        free: [0, 1, 2, 3].map(() => device.createBuffer({ size: n * 8, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ })),
+        labels: [],
+      };
+    }
+  }
+
+  /** Turns GPU timing on or off (off by default: it costs a little). */
+  profile = false;
+
+  stamp(label: string): GPUComputePassTimestampWrites | undefined {
+    if (!this.profile || !this.q || this.q.labels.length >= 64) return undefined;
+    const i = this.q.labels.push(label) - 1;
+    return { querySet: this.q.set, beginningOfPassWriteIndex: i * 2, endOfPassWriteIndex: i * 2 + 1 };
+  }
+
+  /** Call once per frame before submitting the last encoder; results appear in `timings` (ms) a few frames later. */
+  resolveTimings(enc: GPUCommandEncoder): (() => void) | undefined {
+    const q = this.q;
+    if (!q || !q.labels.length) return;
+    const labels = q.labels;
+    q.labels = [];
+    const buf = q.free.pop();
+    if (!buf) return;
+    enc.resolveQuerySet(q.set, 0, labels.length * 2, q.resolve, 0);
+    enc.copyBufferToBuffer(q.resolve, 0, buf, 0, labels.length * 16);
+    return () =>
+      void buf.mapAsync(GPUMapMode.READ).then(() => {
+        const t = new BigUint64Array(buf.getMappedRange());
+        const sum: Record<string, number> = {};
+        labels.forEach((l, i) => (sum[l] = (sum[l] ?? 0) + Number(t[i * 2 + 1] - t[i * 2]) / 1e6));
+        for (const l in sum) this.timings[l] = this.timings[l] === undefined ? sum[l] : this.timings[l] * 0.9 + sum[l] * 0.1;
+        buf.unmap();
+        q.free.push(buf);
+      });
+  }
+
+  pass(label: string, code: string, entry = 'main', constants?: Record<string, number>): ComputePass {
+    let module = this.modules.get(code);
+    if (!module) {
+      module = this.device.createShaderModule({ label, code });
+      this.modules.set(code, module);
+    }
+    const pipeline = this.device.createComputePipeline({ label, layout: 'auto', compute: { module, entryPoint: entry, constants } });
+    return new ComputePass(this, label, pipeline, code, entry);
+  }
+
+  texture(label: string, w: number, h: number, format: GPUTextureFormat, opts: { mips?: number; usage?: number; depth?: number } = {}): GPUTexture {
+    return this.device.createTexture({
+      label,
+      size: [w, h, opts.depth ?? 1],
+      format,
+      mipLevelCount: opts.mips ?? 1,
+      usage: opts.usage ?? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
+    });
+  }
+
+  buffer(label: string, size: number, usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC): GPUBuffer {
+    return this.device.createBuffer({ label, size: Math.max(16, (size + 3) & ~3), usage });
+  }
+
+  uniforms<T extends Record<string, number | readonly number[]>>(label: string, init: T): Uniforms<T> {
+    return new Uniforms(this, label, init);
+  }
+}
+
+/**
+ * A uniform block described by a plain object. Field order is the WGSL struct order; numbers are f32, arrays of 2, 3 or 4
+ * are vec2f/vec3f/vec4f, 16 is mat4x4f. `wgsl('Name')` prints the matching struct, so the two can never drift apart.
+ */
+export class Uniforms<T extends Record<string, number | readonly number[]>> {
+  readonly buffer: GPUBuffer;
+  private data: Float32Array<ArrayBuffer>;
+  private at: Record<string, number> = {};
+  readonly value: T;
+  private gpu: Gpu;
+  constructor(gpu: Gpu, label: string, init: T) {
+    this.gpu = gpu;
+    this.value = { ...init };
+    let o = 0;
+    for (const k in init) {
+      const v = init[k];
+      const n = typeof v === 'number' ? 1 : v.length;
+      const align = n === 1 ? 1 : n === 2 ? 2 : 4;
+      o = Math.ceil(o / align) * align;
+      this.at[k] = o;
+      o += n;
+    }
+    this.data = new Float32Array(Math.ceil(o / 4) * 4);
+    this.buffer = gpu.device.createBuffer({ label, size: this.data.byteLength, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+  }
+  wgsl(name: string): string {
+    const f = Object.entries(this.value).map(([k, v]) => `  ${k}: ${typeof v === 'number' ? 'f32' : v.length === 16 ? 'mat4x4f' : `vec${v.length}f`},`);
+    return `struct ${name} {\n${f.join('\n')}\n}\n`;
+  }
+  set(v: Partial<T>): this {
+    Object.assign(this.value, v);
+    return this;
+  }
+  upload(): void {
+    for (const k in this.at) {
+      const v = this.value[k];
+      if (typeof v === 'number') this.data[this.at[k]] = v;
+      else this.data.set(v as readonly number[], this.at[k]);
+    }
+    this.gpu.device.queue.writeBuffer(this.buffer, 0, this.data);
+  }
+}

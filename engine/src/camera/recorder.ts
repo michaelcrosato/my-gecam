@@ -1,0 +1,204 @@
+import { type ComputePass, Gpu, type Uniforms } from '../gpu/gpu.ts';
+import type { CameraModel } from './models.ts';
+import * as S from './shaders.ts';
+
+/** What the renderer hands over: scene light (linear, times `preExposure`), distance along the view axis, and motion. */
+export interface Shot {
+  color: GPUTexture;
+  /** Metres along the view axis, r32float. */
+  depth: GPUTexture;
+  /** Motion since the last picture, in pixels of this texture, rg16float. */
+  velocity: GPUTexture;
+  /** How much wider than the lens the scene was rendered (1.1 = 10% margin all round for distortion and blur). */
+  overscan: number;
+  preExposure: number;
+}
+
+/** The camera's settings for one picture, decided by its own electronics. */
+export interface Settings {
+  /** Light multiplier: scene cd/m2 to video level. */
+  exposure: number;
+  /** Total gain in use, dB. */
+  gain: number;
+  /** Red, green, blue balance. */
+  balance: [number, number, number];
+  aperture: number;
+  /** Focal length in mm. */
+  focal: number;
+  /** Focus distance in metres. */
+  focus: number;
+  /** Horizontal field of view in radians. */
+  fov: number;
+  shutter: number;
+  /** Extra tape damage 0..1. */
+  damage: number;
+}
+
+export const WIDTH = 720;
+export const HEIGHT = 480;
+const MHZ = 13.5;
+
+const biquad = (f: number, q: number) => {
+  const w = (2 * Math.PI * Math.min(f, 6.2)) / MHZ, a = Math.sin(w) / (2 * q), c = Math.cos(w), n = 1 + a;
+  return { b0: (1 - c) / 2 / n, b1: (1 - c) / n, a1: (-2 * c) / n, a2: (1 - a) / n };
+};
+const onePole = (f: number) => 1 - Math.exp((-2 * Math.PI * f) / MHZ);
+
+export class Recorder {
+  readonly picture: GPUTexture;
+  /** Text and captions burned in by the camera or the studio (premultiplied RGBA, 720x480). */
+  readonly titles: GPUTexture;
+  private t: Record<string, GPUTexture> = {};
+  private glare: GPUTexture[] = [];
+  private glareUp: GPUTexture[] = [];
+  private glareU: Uniforms<{ own: number; below: number }>[] = [];
+  private p: Record<string, ComputePass> = {};
+  private samp: GPUSampler;
+  private columns: GPUBuffer;
+  private meterBuf: GPUBuffer;
+  private meterFree: GPUBuffer[];
+  private present: GPURenderPipeline;
+  private presentU: GPUBuffer;
+  private presentBind?: { key: GPUTexture; g: GPUBindGroup };
+  private u;
+  private flip = 0;
+  /** Latest light-meter reading: 32x24 cells of 8 numbers (see METER), or undefined before the first one arrives. */
+  meter?: Float32Array;
+  private gpu: Gpu;
+  private model: CameraModel;
+
+  constructor(gpu: Gpu, model: CameraModel, rw: number, rh: number, canvasFormat: GPUTextureFormat) {
+    this.gpu = gpu;
+    this.model = model;
+    const d = gpu.device;
+    const u = (this.u = {
+      dof: gpu.uniforms('dof', { size: [rw, rh], focus: 5, k: 0, maxR: 22, step: 1.4, frame: 0, aspect: 1 }),
+      blur: gpu.uniforms('blur', { size: [rw, rh], shutter: 1, frame: 0, taps: 28, pad: 0 }),
+      lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, pad: 0, filterTint: [1, 1, 1] }),
+      elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1 }),
+      field: gpu.uniforms('field', { parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
+      tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0 }),
+      play: gpu.uniforms('play', { parity: 0, comb: 0.5, comb2: 0.05, weave: 1, contrast: 1, bright: 0, color: 1 }),
+      film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5 }),
+    });
+    const T = (n: string, w: number, h: number, f: GPUTextureFormat = 'rgba16float') => (this.t[n] = gpu.texture(n, w, h, f));
+    T('focused', rw, rh); T('shuttered', rw, rh);
+    T('tilesA', Math.ceil(rw / 20), Math.ceil(rh / 20)); T('tilesB', Math.ceil(rw / 20), Math.ceil(rh / 20));
+    T('photo', WIDTH, HEIGHT); T('video', WIDTH, HEIGHT); T('lag0', WIDTH, HEIGHT); T('lag1', WIDTH, HEIGHT);
+    T('field', WIDTH, HEIGHT / 2); T('play0', WIDTH, HEIGHT / 2); T('play1', WIDTH, HEIGHT / 2);
+    this.picture = T('picture', WIDTH, HEIGHT);
+    this.titles = d.createTexture({ label: 'titles', size: [WIDTH, HEIGHT], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    let w = rw, h = rh;
+    for (let i = 0; i < 7; i++) {
+      w = Math.max(4, w >> 1); h = Math.max(3, h >> 1);
+      this.glare.push(gpu.texture('glare' + i, w, h, 'rgba16float'));
+      this.glareUp.push(gpu.texture('glareUp' + i, w, h, 'rgba16float'));
+      this.glareU.push(gpu.uniforms('glareU' + i, { own: 0.5, below: 0.5 }));
+    }
+    this.samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge', addressModeV: 'clamp-to-edge' });
+    this.columns = gpu.buffer('columns', WIDTH * 16);
+    this.meterBuf = gpu.buffer('meter', 32 * 24 * 32);
+    this.meterFree = [0, 1, 2].map(() => d.createBuffer({ size: 32 * 24 * 32, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }));
+    this.p = {
+      dof: gpu.pass('dof', S.DOF(u.dof.wgsl('DofU'))), tiles: gpu.pass('tiles', S.TILES), tilesNear: gpu.pass('tilesNear', S.TILES_NEAR),
+      blur: gpu.pass('blur', S.BLUR(u.blur.wgsl('BlurU'))), down: gpu.pass('glareDown', S.GLARE_DOWN), up: gpu.pass('glareUp', S.GLARE_UP),
+      expose: gpu.pass('expose', S.EXPOSE(u.lens.wgsl('LensU'))), columns: gpu.pass('columns', S.COLUMNS), meter: gpu.pass('meter', S.METER),
+      elec: gpu.pass('electronics', S.ELECTRONICS(u.elec.wgsl('ElecU'))), field: gpu.pass('field', S.FIELD(u.field.wgsl('FieldU'))),
+      tape: gpu.pass('tape', S.TAPE(u.tape.wgsl('TapeU'))), play: gpu.pass('playback', S.PLAYBACK(u.play.wgsl('PlayU'))), film: gpu.pass('film', S.FILM(u.film.wgsl('FilmU'))),
+    };
+    const m = d.createShaderModule({ label: 'present', code: S.PRESENT });
+    this.present = d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: canvasFormat }] } });
+    this.presentU = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
+    this.setModel(model);
+  }
+
+  setModel(model: CameraModel): void {
+    this.model = model;
+    // Lens scatter as a sum of wider and wider blurs: the wide tail is what veils night scenes around lamps.
+    const own = [0.42, 0.36, 0.34, 0.36, 0.42, 0.55, 1];
+    this.glareU.forEach((g, i) => { g.set({ own: own[i], below: 1 - own[i] }); g.upload(); });
+  }
+
+  /** Records one picture. `index` counts pictures; `time` is in seconds. */
+  record(enc: GPUCommandEncoder, shot: Shot, set: Settings, index: number, time: number): void {
+    const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
+    const rw = shot.color.width, rh = shot.color.height, S0 = [rw, rh], S1 = [WIDTH, HEIGHT];
+    // Circle of confusion radius in rendered pixels: A*f*(1/focus - 1/z), A = f/N.
+    const focalM = set.focal / 1000, k = ((focalM / set.aperture) * focalM * 0.5) / (lens.sensor / 1000) * (rw / shot.overscan);
+    let img = shot.color;
+    const worst = k * Math.max(1 / set.focus, Math.abs(1 / set.focus - 1 / 0.6));
+    if (worst > 0.7) {
+      u.dof.set({ focus: set.focus, k, frame: index, maxR: 24, aspect: (rw / rh) / (4 / 3) }).upload();
+      p.dof.run(enc, { U: u.dof.buffer, src: img, depth: shot.depth, dst: t.focused }, S0);
+      img = t.focused;
+    }
+    p.tiles.run(enc, { velocity: shot.velocity, dst: t.tilesA }, [t.tilesA.width, t.tilesA.height]);
+    p.tilesNear.run(enc, { tiles: t.tilesA, dst: t.tilesB }, [t.tilesA.width, t.tilesA.height]);
+    u.blur.set({ shutter: Math.min(1, set.shutter * model.rate), frame: index }).upload();
+    p.blur.run(enc, { U: u.blur.buffer, src: img, depth: shot.depth, velocity: shot.velocity, tiles: t.tilesB, dst: t.shuttered }, S0);
+    img = t.shuttered;
+    for (let i = 0; i < 7; i++) p.down.run(enc, { src: i ? this.glare[i - 1] : img, samp: this.samp, dst: this.glare[i] }, [this.glare[i].width, this.glare[i].height]);
+    for (let i = 5; i >= 0; i--) p.up.run(enc, { U: this.glareU[i].buffer, src: this.glare[i], below: i === 5 ? this.glare[6] : this.glareUp[i + 1], samp: this.samp, dst: this.glareUp[i] }, [this.glare[i].width, this.glare[i].height]);
+    const tan = Math.tan(set.fov / 2), wideness = Math.min(1, tan / Math.tan((lens.fov * Math.PI) / 360));
+    const gain = 10 ** (set.gain / 20);
+    u.lens.set({
+      overscan: shot.overscan, k1: lens.barrel * wideness, k2: lens.barrel * 0.25 * wideness, keep: 0, fringe: lens.fringe, scatter: lens.scatter, ghost: lens.ghost,
+      tan2: tan * tan * 1.56 * 0.6, vignette: lens.vignette * (0.4 + 0.6 * wideness), exposure: set.exposure / shot.preExposure,
+    }).upload();
+    p.expose.run(enc, { U: u.lens.buffer, src: img, glare: this.glareUp[0], wide: this.glareUp[3], samp: this.samp, dst: t.photo }, S1);
+    p.meter.run(enc, { photo: t.photo, cells: this.meterBuf, depth: shot.depth }, [32, 24]);
+    if (model.film) {
+      const f = model.film;
+      u.film.set({ balance: set.balance, frame: index, time, contrast: f.contrast, base: f.base, white: f.white, mono: +f.mono, grain: f.grain, grainSize: f.grainSize, halation: f.halation, weave: f.weave, flicker: f.flicker, dust: f.dust, scratch: f.scratch }).upload();
+      p.film.run(enc, { U: u.film.buffer, photo: t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: this.picture }, S1);
+      return;
+    }
+    p.columns.run(enc, { photo: t.photo, columns: this.columns }, [WIDTH], [16]);
+    const e0 = sensor.electrons / gain, lagA = this.flip ? t.lag0 : t.lag1, lagB = this.flip ? t.lag1 : t.lag0;
+    u.elec.set({
+      balance: set.balance, frame: index, chips: sensor.chips, shot: 1 / e0, read: sensor.read / e0, well: Math.max(1.15, sensor.well / Math.sqrt(gain)), pattern: 0.0006 * gain, colorNoise: sensor.colorNoise,
+      smear: sensor.smear, dark: 0.00015 * gain, lag: sensor.lag, comet: sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation,
+    }).upload();
+    p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
+    const parity = index & 1, tp = model.tape!;
+    u.field.set({ parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
+    p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, dst: t.field }, [WIDTH, HEIGHT / 2]);
+    const q = biquad(tp.luma * 1.12, 0.78), bad = 1 + set.damage * 6;
+    u.tape.set({
+      lp: [q.b0, q.b1], lpA: [q.a1, q.a2], frame: index, playA: onePole(Math.max(3.2, tp.luma * 1.5)), peak: tp.peak, noise: tp.noise * 3.4 * Math.sqrt(bad), streak: tp.noise * 10,
+      chromaA: onePole(tp.chroma * 1.9), chromaNoise: tp.chromaNoise * Math.sqrt(bad), chromaNoiseA: onePole(0.16 + tp.chroma * 0.2), phase: tp.phase * Math.sqrt(bad),
+      jitter: tp.jitter * bad, wobble: tp.wobble * bad, wander: tp.wander * Math.sqrt(bad), bend: tp.bend * bad, switchLines: tp.switchLines * (1 + set.damage), switchShift: tp.switchShift,
+      dropouts: tp.dropouts * bad * bad, dropLevel: 1.6, blankL: tp.border[0], blankR: tp.border[1],
+      lagY: Math.round(2 * 0.32 * (MHZ / tp.luma) * 0.62 + 1), lagC: Math.round(2 * 0.32 * (MHZ / tp.luma) * 0.62 + 1 + Math.max(0, 3 / onePole(tp.chroma * 1.9) - 3 - tp.chromaDelay) * 0),
+    }).upload();
+    const now = this.flip ? t.play0 : t.play1, before = this.flip ? t.play1 : t.play0;
+    p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [HEIGHT / 2], [1]);
+    u.play.set({ parity, comb2: 0.045, weave: 1 }).upload();
+    p.play.run(enc, { U: u.play.buffer, now, before, dst: this.picture }, S1);
+    this.flip ^= 1;
+  }
+
+  /** Starts copying the light meter back; `meter` updates a couple of pictures later, like a real servo's delay. */
+  readMeter(enc: GPUCommandEncoder): (() => Promise<void>) | undefined {
+    const b = this.meterFree.pop();
+    if (!b) return;
+    enc.copyBufferToBuffer(this.meterBuf, 0, b, 0, 32 * 24 * 32);
+    return async () => {
+      await b.mapAsync(GPUMapMode.READ);
+      this.meter = new Float32Array(b.getMappedRange().slice(0));
+      b.unmap();
+      this.meterFree.push(b);
+    };
+  }
+
+  show(enc: GPUCommandEncoder, target: GPUTexture, fade = 1): void {
+    const d = this.gpu.device, W = target.width, H = target.height;
+    const h = Math.min(H, (W * 3) / 4), w = (h * 4) / 3;
+    d.queue.writeBuffer(this.presentU, 0, new Float32Array([(W - w) / 2, (H - h) / 2, w, h, WIDTH, HEIGHT, fade, 0]));
+    if (this.presentBind?.key !== this.picture) {
+      this.presentBind = { key: this.picture, g: d.createBindGroup({ layout: this.present.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.presentU } }, { binding: 1, resource: this.picture.createView() }] }) };
+    }
+    const r = enc.beginRenderPass({ label: 'present', colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    r.setPipeline(this.present); r.setBindGroup(0, this.presentBind.g); r.draw(3); r.end();
+  }
+}
