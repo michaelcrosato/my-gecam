@@ -50,7 +50,7 @@ fn before(id: vec3u) -> vec4f {
   var L = vec3f(0.0);
   if (frame.lightCount > 0u) {
     var best: LightSample; var ph = 0.0; var sum = 0.0;
-    for (var k = 0u; k < 4u; k++) { let c = pickLight(p, &s); let ls = sampleLight(c.light, rnd2(&s), p); let q = luma(ls.li) * phase(dot(ls.dir, d)); let w = q * c.inv; sum += w; if (rnd(&s) * sum < w) { best = ls; ph = q; } }
+    for (var k = 0u; k < 4u; k++) { let c = pickLight(p, &s); if (bitcast<u32>(lights[c.light].a.w) == 0u && lights[c.light].c.w > 0.5) { continue; } let ls = sampleLight(c.light, rnd2(&s), p); let q = luma(ls.li) * phase(dot(ls.dir, d)); let w = q * c.inv; sum += w; if (rnd(&s) * sum < w) { best = ls; ph = q; } }
     if (ph > 0.0 && !traceAny(p, best.dir, 0.0, best.dist * 0.999 - 2e-3, s)) { L += best.li * (phase(dot(best.dir, d)) * sum / (4.0 * ph)); }
   }
   if (frame.sunE.w > 0.0 && !traceAny(p, frame.sunDir.xyz, 0.0, 1e9, s)) { L += frame.sunE.xyz * phase(dot(frame.sunDir.xyz, d)); }

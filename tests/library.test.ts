@@ -1,0 +1,33 @@
+// Every library item must be findable, complete, free to ship, and honestly labelled.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { LIBRARY, loadIndex, search, withNeeds } from '../tools/lib/library.mjs';
+
+const items: Record<string, any> = loadIndex(), all = Object.values(items);
+const FREE = /^(CC0(-1\.0)?|CC-BY-(3|4)\.0|MIT|Apache-2\.0|OFL-1\.1|BSD-[23]-Clause|public domain|own work)/i;
+
+describe('library', () => {
+  test('no two things share a name', () => { const seen = new Map<string, string>(); for (const f of fs.readdirSync(path.join(LIBRARY, 'index'))) for (const id of Object.keys(JSON.parse(fs.readFileSync(path.join(LIBRARY, 'index', f), 'utf8')))) { assert.ok(!seen.has(id), `"${id}" is in ${seen.get(id)} and in ${f}`); seen.set(id, f); } });
+  test('ids are plain words', () => { for (const { id, hidden } of all) assert.match(id, hidden ? /^[a-z0-9_:.-]+$/ : /^[a-z][a-z0-9_]*$/, id); });
+  test('every item is complete', () => {
+    for (const it of all) {
+      for (const k of ['kind', 'files', 'licence', 'author', 'source']) assert.ok(it[k] !== undefined && it[k] !== '', `${it.id} has no ${k}`);
+      if (!it.hidden) assert.ok(it.about?.length >= 12, `${it.id}: "about" is all an agent sees in ./gecam find; say what it is, its period and size`);
+      if (!it.hidden) assert.ok(it.about.length <= 320, `${it.id}: "about" is ${it.about.length} letters long; agents pay for each. Keep it under 320.`);
+    }
+  });
+  test('every file is there, and none is left over', () => {
+    const used = new Set<string>();
+    for (const it of all) for (const p of Object.values<string>(it.files)) { assert.ok(fs.existsSync(path.join(LIBRARY, p)), `${it.id}: library/${p} is missing`); used.add(p); }
+    const loose: string[] = [], walk = (d: string) => { for (const e of fs.readdirSync(path.join(LIBRARY, d), { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) { if (!/^(make|index)$/.test(p) && e.name !== 'thumbs') walk(p); } else if (!used.has(p) && !/\.(md|txt|json)$/.test(p)) loose.push(p); } };
+    walk('');
+    assert.deepEqual(loose.slice(0, 5), [], `${loose.length} files in library/ belong to no item`);
+  });
+  test('everything may be shipped in a commercial game', () => { for (const it of all) assert.match(it.licence, FREE, `${it.id}: licence "${it.licence}"`); });
+  test('needs point at items that exist', () => { for (const it of all) for (const n of it.needs ?? []) assert.ok(items[n], `${it.id} needs "${n}", which is not in the library`); });
+  test('needs never run in circles forever', () => { for (const it of all) assert.ok(withNeeds(new Set([it.id]), items).size > 0); });
+  test('search finds things by plain words', () => { for (const [words, id] of [['neon sign', 'sign_neon_jp'], ['motel', 'facade_motel'], ['drinks machine', 'flat_vending']]) assert.ok(search(items, words, {}).slice(0, 5).some((h: any) => h.id === id), `"${words}" should find ${id}`); });
+  test('the whole library stays below 140 MB', () => { let n = 0; for (const it of all) for (const p of Object.values<string>(it.files)) n += fs.statSync(path.join(LIBRARY, p)).size; assert.ok(n < 140e6, `${(n / 1e6).toFixed(0)} MB`); });
+});

@@ -383,6 +383,10 @@ export interface GameSpec<S> {
   actions?: Record<string, ActionDef>;
   /** Library ids that are not written as plain strings in the source. */
   assets?: string[];
+  /** Look of title, results and captions. By itself it follows the camera and the controls. */
+  style?: 'tape' | 'evidence' | 'race' | 'film' | 'station';
+  /** Channel name on a `station` title: '6', 'KDRZ'. */
+  station?: string;
   /** Two or three lines on the title screen's "how to play". */
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */

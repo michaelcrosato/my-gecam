@@ -37,6 +37,8 @@ export class Lamp extends Object3D {
   level = 1;
   /** Failing tube or loose wire: 0 steady .. 1 dying. */
   flicker = 0;
+  /** On for a moment only: a shot, a spark. Lit air and the memory of bounced light leave it out, so nothing glows on after it. */
+  brief = false;
   readonly tint = new Color(1, 1, 1);
   lm: number;
   radius: number;
@@ -78,6 +80,8 @@ export class LampList {
   count = 0;
   /** How many of them are windows. They come first. */
   windows = 0;
+  /** A brief lamp shines in this picture. */
+  flash = false;
   private data = new Float32Array(MAX_LAMPS * 16);
   private kinds = new Uint32Array(this.data.buffer);
   private gpu: Gpu;
@@ -89,6 +93,7 @@ export class LampList {
   /** `from` is where the camera is: distant lamps give way when there are too many. */
   update(root: Object3D, time: number, from: Vector3): void {
     this.count = 0;
+    this.flash = false;
     this.found.length = 0;
     this.walk(root);
     if (this.found.length > MAX_LAMPS) {
@@ -116,11 +121,12 @@ export class LampList {
     let k = l.on ? l.level : 0;
     if (l.flicker > 0 && k > 0) { const w = Math.sin(time * 47 + l.id) * Math.sin(time * 13.7 + l.id * 3) + Math.sin(time * 3.1 + l.id * 7); if (w > 1.6 - 1.7 * l.flicker) k *= 0.08; }
     const o = this.count++ * 16, d = this.data, lm = l.lm * k;
+    if (l.brief && lm > 1) this.flash = true;
     l.matrixWorld.decompose(p, q, s);
     u.set(1, 0, 0).applyQuaternion(q); v.set(0, 1, 0).applyQuaternion(q);
     let level: number;
     if (l.kind === 'window') { level = k; u.multiplyScalar((-l.size[0] / 2) * s.x); v.multiplyScalar((l.size[1] / 2) * s.y); }
-    else if (l.kind === 'bulb') level = lm / (4 * Math.PI * Math.PI * l.radius ** 2);
+    else if (l.kind === 'bulb') { level = lm / (4 * Math.PI * Math.PI * l.radius ** 2); d[o + 11] = l.brief ? 1 : 0; }
     else if (l.kind === 'panel') { level = lm / (Math.PI * l.size[0] * l.size[1] * s.x * s.y); u.multiplyScalar((-l.size[0] / 2) * s.x); v.multiplyScalar((l.size[1] / 2) * s.y); }
     else if (l.kind === 'tube') { level = lm / (Math.PI * Math.PI * 2 * l.radius * l.size[0]); u.multiplyScalar(l.size[0] / 2); }
     else {

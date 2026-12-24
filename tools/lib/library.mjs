@@ -5,8 +5,9 @@ export const LIBRARY = path.join(ROOT, 'library');
 
 /** library/index/*.json put together (one file per part of the engine), plus the game's own assets/index.json if it has one. File paths of the game's own things start with "@game/". */
 export function loadIndex(gameDir) {
-  const dir = path.join(LIBRARY, 'index'), items = {};
-  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))) { if (items[id]) throw new Error(`library: "${id}" is in two index files (${f})`); items[id] = { id, ...it }; }
+  const dir = path.join(LIBRARY, 'index'), items = {}, clashes = [];
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))) { if (items[id]) { clashes.push(`"${id}" is a ${items[id].kind} and a ${it.kind} (${f})`); continue; } items[id] = { id, ...it }; }
+  if (clashes.length) console.error(`library: two things share a name, the first one wins: ${clashes.join('; ')}`);
   const own = gameDir && path.join(gameDir, 'assets/index.json');
   if (own && fs.existsSync(own)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(own, 'utf8')))) items[id] = { id, ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@game/' + v])) };
   return items;
@@ -22,6 +23,7 @@ export function mentioned(gameDir, items) {
   const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), ids = new Set();
   for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) if (Object.hasOwn(items, m[2])) ids.add(m[2]);
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
+  for (const m of text.matchAll(/\bfx\s*\.\s*(?:burst|stream)\s*\(\s*['"`](\w+)/g)) if (Object.hasOwn(items, 'fx:' + m[1])) ids.add('fx:' + m[1]);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
 }

@@ -454,10 +454,10 @@ fn bounceEmission(s: Surface) -> vec3f { return select(s.emit / frame.white, vec
       let q = surfaceAt(h, o, d); t = h.t; let direct = directAt(q, &seed); var ind = vec3f(0.0);
       let d2 = cosineDir(q.n, rnd2(&seed));
       if (dot(d2, q.ng) > 0.0) { let o2 = leave(q); let h2 = traceClosest(o2, d2, 0.0, 1e9, seed); if (h2.tri == NO_HIT) { if (!throughWindow(o2, d2)) { ind = sky(d2) / frame.white; } } else { let q2 = surfaceAt(h2, o2, d2); let c = cacheLookup(q2.pos, q2.n); ind = bounceEmission(q2) + q2.albedo * (c.direct + c.indirect); } }
-      let size = cacheSize(q.pos); let key = cacheKey(q.pos, q.n, size); cacheAdd(key, direct, ind);
+      let size = cacheSize(q.pos); let key = cacheKey(q.pos, q.n, size); let burst = frame.opt.w != 0u; if (!burst) { cacheAdd(key, direct, ind); }
       let c = cacheLookup(q.pos, q.n); let trust = smoothstep(4.0, 24.0, f32(c.n));
       // Close by, a cell would show as a block: use the fresh lamp sample there and only the indirect part of the cell.
-      let far = smoothstep(1.0, 2.5, h.t / size);
+      let far = select(smoothstep(1.0, 2.5, h.t / size), 0.0, burst);
       L = bounceEmission(q) + q.albedo * (mix(direct, c.direct, trust * far) + mix(ind, c.indirect, trust));
     }
     L *= min(1.0, 16.0 / max(luma(L), 1e-6)); sum += vec4f(L, t);
