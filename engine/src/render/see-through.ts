@@ -1,0 +1,69 @@
+import { AdditiveBlending, type Camera, CustomBlending, DepthTexture, FloatType, HalfFloatType, Lighting, type Material, type Mesh, NearestFilter, OneFactor, RenderTarget, RGBAFormat, type Scene, SrcAlphaFactor, UnsignedByteType, type WebGPURenderer, ZeroFactor } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { wrapTexture } from './interop.ts';
+
+const { mrt, vec4, vec3, float, uniform, diffuseColor, emissive, normalWorld, roughness, packNormalToOctahedral, positionView, screenUV, texture, texture3D, log, max, clamp } = TSL as any;
+/** three.js layers used to pick what a pass draws. */
+export const LAYER = { solid: 0, glass: 1, haze: 2 } as const;
+
+/** Decides which pass draws an object, from its material alone. */
+export function layerOf(m: Material): number {
+  const a = m as any;
+  if (m.userData.glass || a.transmission > 0) return LAYER.glass;
+  return m.transparent ? LAYER.haze : LAYER.solid;
+}
+
+const exposure = uniform(1), slices = uniform(48), softness = uniform(0.25);
+
+/** Glass (nearest pane) and haze (smoke, rain, sparks), drawn by three.js after the solid world is lit. */
+export class SeeThrough {
+  readonly glass: RenderTarget;
+  readonly haze: RenderTarget;
+  private renderer: WebGPURenderer;
+  private glassOut: any;
+  private hazeOut: any;
+  private noLights: any;
+  constructor(renderer: WebGPURenderer, w: number, h: number, depth: GPUTexture, air: GPUTexture) {
+    this.renderer = renderer;
+    this.glass = new RenderTarget(w, h, { count: 2, depthBuffer: true, minFilter: NearestFilter, magFilter: NearestFilter, format: RGBAFormat, type: UnsignedByteType });
+    this.glass.depthTexture = new DepthTexture(w, h, FloatType);
+    (this.glass.textures[0] as any).name = 'normal'; (this.glass.textures[0] as any).internalFormat = 'rgb10a2unorm'; this.glass.textures[1].name = 'tint';
+    this.haze = new RenderTarget(w, h, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter, format: RGBAFormat, type: HalfFloatType });
+    this.haze.texture.name = 'output';
+    this.glassOut = mrt({ normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), 0, 1), tint: vec4(diffuseColor.rgb, roughness) });
+    // Hidden behind something solid: fade out over a hand's width, so smoke never shows a hard cut.
+    const scene = texture(wrapTexture(depth)).sample(screenUV).x, z = positionView.z.negate(), show = clamp(scene.sub(z).div(softness), 0, 1);
+    const slice = slices.mul(log(max(z, 0).add(0.4).div(0.4))).div(5.99146).div(slices), light = (this.air = texture3D(this.wrapped(air), vec3(screenUV, slice)));
+    this.hazeOut = mrt({ output: vec4(diffuseColor.rgb.mul(light.rgb).mul(float(1)).add(vec3(emissive).mul(exposure)), diffuseColor.a.mul(show)) });
+    this.noLights = new Lighting();
+    this.noLights.enabled = false;
+  }
+
+  private draw(scene: Scene, camera: Camera, target: RenderTarget, out: any, layer: number): void {
+    const r = this.renderer as any, old = [r.getRenderTarget(), r.getMRT(), r.lighting, scene.background, camera.layers.mask, r.getClearAlpha()];
+    r.setRenderTarget(target); r.setMRT(out); r.lighting = this.noLights; scene.background = null; camera.layers.set(layer); r.setClearAlpha(0);
+    try { r.render(scene, camera); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; scene.background = old[3]; camera.layers.mask = old[4]; r.setClearAlpha(old[5]); }
+  }
+  private air: any;
+  private wraps = new Map<GPUTexture, any>();
+  private wrapped(t: GPUTexture): any { let w = this.wraps.get(t); if (!w) this.wraps.set(t, (w = wrapTexture(t))); return w; }
+  render(scene: Scene, camera: Camera, list: readonly Mesh[], exposed: number, air: GPUTexture): { glass: boolean; haze: boolean } {
+    exposure.value = exposed;
+    this.air.value = this.wrapped(air);
+    let glass = false, haze = false;
+    for (const o of list) { const l = layerOf(Array.isArray(o.material) ? o.material[0] : o.material); if (l === LAYER.glass) glass = true; else if (l === LAYER.haze) haze = true; }
+    if (glass) this.draw(scene, camera, this.glass, this.glassOut, LAYER.glass);
+    if (haze || this.dirty) this.draw(scene, camera, this.haze, this.hazeOut, LAYER.haze);
+    this.dirty = haze;
+    return { glass, haze };
+  }
+  private dirty = true;
+}
+
+/** Adding light must not also cover what is behind it. */
+export function tidyBlending(m: Material): void {
+  if (m.blending !== AdditiveBlending) return;
+  m.blending = CustomBlending;
+  m.blendSrc = SrcAlphaFactor; m.blendDst = OneFactor; m.blendSrcAlpha = ZeroFactor; m.blendDstAlpha = OneFactor;
+  m.needsUpdate = true;
+}

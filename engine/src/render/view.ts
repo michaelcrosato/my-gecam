@@ -1,16 +1,18 @@
-import { Matrix4, type Object3D, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
+import { Matrix4, type Mesh, type Object3D, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { Electronics } from '../camera/electronics.ts';
 import type { CameraModel } from '../camera/models.ts';
 import { Recorder, type Settings } from '../camera/recorder.ts';
-import type { Gpu } from '../gpu/gpu.ts';
+import type { ComputePass, Gpu } from '../gpu/gpu.ts';
 import type { LampList } from '../light/lamps.ts';
+import { type Air, AirVolume, CLEAR_AIR, GLASS } from '../light/air.ts';
 import { LIGHT_QUALITY, Lighting, type LightQuality } from '../light/lighting.ts';
 import type { RayWorld } from '../light/rays.ts';
 import type { Sky } from '../light/sky.ts';
 import { GBuffer, motion } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
+import { SeeThrough } from './see-through.ts';
 
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable }
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; seeThrough: readonly Mesh[] }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -19,6 +21,8 @@ export class View {
   readonly recorder: Recorder;
   readonly lighting: Lighting;
   readonly gbuffer: GBuffer;
+  readonly air: AirVolume;
+  readonly layer: SeeThrough;
   settings!: Settings;
   /** Pictures recorded so far. */
   index = 0;
@@ -30,6 +34,8 @@ export class View {
   private previous = new Matrix4();
   private current = new Matrix4();
   private fresh = true;
+  private glassPass: ComputePass;
+  private behind: GPUTexture[];
 
   constructor(renderer: WebGPURenderer, gpu: Gpu, model: CameraModel, width = 800, height = 540, quality: LightQuality = LIGHT_QUALITY.high, format: GPUTextureFormat = 'rgba8unorm') {
     this.renderer = renderer; this.gpu = gpu; this.model = model;
@@ -37,6 +43,10 @@ export class View {
     this.lighting = new Lighting(gpu, width, height, quality);
     this.recorder = new Recorder(gpu, model, width, height, format);
     this.electronics = new Electronics(model);
+    this.air = new AirVolume(gpu, [Math.round(width / 8), Math.round(height / 8), 48], (src) => this.lighting.build(src));
+    this.layer = new SeeThrough(renderer, width, height, this.lighting.depth, this.air.texture);
+    this.glassPass = gpu.pass('glass', this.lighting.build(GLASS));
+    this.behind = [0, 1].map((i) => gpu.texture('through ' + i, width, height, 'rgba16float'));
   }
 
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
@@ -67,13 +77,25 @@ export class View {
     motion.current.value.copy(this.current);
     motion.previous.value.copy(this.previous);
     this.gbuffer.render(world.scene, this.camera);
-    const enc = this.gpu.device.createCommandEncoder({ label: 'picture' }), tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture;
+    const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = world.seeThrough.length > 0;
+    let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
     world.sky.record(enc);
     world.table.flush(enc);
     this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
-    this.recorder.record(enc, { color: this.lighting.color, depth: this.lighting.depth, velocity: this.lighting.velocity, overscan: this.overscan, preExposure: s.exposure }, s, this.index, time);
+    const air = world.air ?? CLEAR_AIR, shared = this.lighting.shared, size = [this.lighting.width, this.lighting.height];
+    this.air.shine(enc, shared, air, some);
+    q.submit([enc.finish()]);
+    const drew = this.layer.render(world.scene, this.camera, world.seeThrough, s.exposure, this.air.texture);
+    enc = this.gpu.device.createCommandEncoder({ label: 'camera' });
+    let lit = this.lighting.color;
+    if (drew.glass) {
+      this.glassPass.run(enc, { ...shared, glassN: tex(this.layer.glass.textures[0]), glassC: tex(this.layer.glass.textures[1]), glassD: tex(this.layer.glass.depthTexture), lit, dist: this.lighting.depth, outC: this.behind[0] }, size);
+      lit = this.behind[0];
+    }
+    if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.depth, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
+    this.recorder.record(enc, { color: lit, depth: this.lighting.depth, velocity: this.lighting.velocity, overscan: this.overscan, preExposure: s.exposure }, s, this.index, time);
     const back = this.recorder.readMeter(enc), stamps = this.gpu.resolveTimings(enc);
-    this.gpu.device.queue.submit([enc.finish()]);
+    q.submit([enc.finish()]);
     stamps?.();
     this.index++;
     return { settled: back?.() ?? Promise.resolve() };

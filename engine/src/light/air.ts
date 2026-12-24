@@ -1,0 +1,153 @@
+import type { Bindable, ComputePass, Gpu } from '../gpu/gpu.ts';
+
+/** Fog, smoke in the room, dust in a beam. */
+export interface Air {
+  /** Share of light lost per metre: 0 clear, 0.002 hazy, 0.02 fog, 0.1 thick smoke. */
+  density: number;
+  /** Fog lies low: metres above `base` at which it has thinned to a third. 0 = same everywhere. */
+  height: number;
+  base: number;
+  /** Colour of the droplets or dust; white for fog, brown for dust. */
+  tint: [number, number, number];
+  /** How strongly it scatters forward, towards somebody looking at the lamp. */
+  forward: number;
+}
+export const CLEAR_AIR: Air = { density: 0, height: 0, base: 0, tint: [1, 1, 1], forward: 0.55 };
+
+const NEAR = 0.4, FAR = 160;
+const HEAD = (nx: number, ny: number, nz: number) => /* wgsl */ `
+struct AirU { tint: vec4f, density: f32, height: f32, base: f32, forward: f32 }
+const N = vec3f(${nx}.0, ${ny}.0, ${nz}.0);
+fn sliceZ(k: f32) -> f32 { return ${NEAR} * pow(${(FAR / NEAR).toFixed(1)}, k / N.z) - ${NEAR}; }
+fn sliceOf(z: f32) -> f32 { return N.z * log((max(z, 0.0) + ${NEAR}) / ${NEAR}) / ${Math.log(FAR / NEAR).toFixed(5)}; }
+`;
+
+/** Light passing through every small volume of air in view: one lamp and the sun with shadows, plus one ray for all the rest. */
+export const AIR_LIGHT = (nx: number, ny: number, nz: number) => /* wgsl */ `
+#include "head"
+#include "lights"
+#include "lightgrid"
+#include "brdf"
+#include "cache"
+#include "hitlight"
+${HEAD(nx, ny, nz)}
+@group(2) @binding(2) var<uniform> air: AirU;
+@group(2) @binding(3) var airOld: texture_3d<f32>;
+@group(2) @binding(4) var airSamp: sampler;
+@group(2) @binding(5) var airOut: texture_storage_3d<rgba16float, write>;
+fn phase(c: f32) -> f32 { let g = air.forward; return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5); }
+@compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (any(vec3f(id) >= N)) { return; }
+  var s = pcg3(vec3u(id.xy, id.z * 4096u + frame.frame)).x; let j = vec3f(rnd(&s), rnd(&s), rnd(&s));
+  let d = rayDir((vec2f(id.xy) + j.xy) / N.xy * vec2f(frame.size)); let ca = -dot(d, frame.z.xyz); let p = frame.pos.xyz + d * (sliceZ(f32(id.z) + j.z) / ca);
+  var L = vec3f(0.0);
+  if (frame.lightCount > 0u) {
+    var best: LightSample; var ph = 0.0; var sum = 0.0;
+    for (var k = 0u; k < 4u; k++) { let c = pickLight(p, &s); let ls = sampleLight(c.light, rnd2(&s), p); let q = luma(ls.li) * phase(dot(ls.dir, d)); let w = q * c.inv; sum += w; if (rnd(&s) * sum < w) { best = ls; ph = q; } }
+    if (ph > 0.0 && !traceAny(p, best.dir, 0.0, best.dist * 0.999 - 2e-3, s)) { L += best.li * (phase(dot(best.dir, d)) * sum / (4.0 * ph)); }
+  }
+  if (frame.sunE.w > 0.0 && !traceAny(p, frame.sunDir.xyz, 0.0, 1e9, s)) { L += frame.sunE.xyz * phase(dot(frame.sunDir.xyz, d)); }
+  let z = 1.0 - 2.0 * rnd(&s); let a = 6.2831853 * rnd(&s); let r = sqrt(max(0.0, 1.0 - z * z)); let w = vec3f(r * cos(a), z, r * sin(a)); let h = traceClosest(p, w, 0.0, 400.0, s);
+  if (h.tri == NO_HIT) { L += sky(w); } else { let q = surfaceAt(h, p, w); let c = cacheLookup(q.pos, q.n); L += bounceEmission(q) * frame.white + q.albedo * (c.direct + c.indirect) * frame.white; }
+  L = min(L / frame.white, vec3f(200.0));
+  let c = frame.pos.xyz + rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)) * (sliceZ(f32(id.z) + 0.5) / ca); let pp = prevPixel(c); let uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
+  if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { let o = textureSampleLevel(airOld, airSamp, uvw, 0.0); if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, 0.08); } }
+  textureStore(airOut, id, vec4f(L, 1.0));
+}`;
+
+/** Walks from the lens to the surface, losing light and gaining what the air scatters. Then the see-through layer goes on top. */
+export const AIR_APPLY = (nx: number, ny: number, nz: number) => /* wgsl */ `
+#include "common"
+#include "frame"
+${HEAD(nx, ny, nz)}
+@group(2) @binding(0) var<uniform> air: AirU;
+@group(2) @binding(1) var airVol: texture_3d<f32>;
+@group(2) @binding(2) var airSamp: sampler;
+@group(2) @binding(3) var lit: texture_2d<f32>;
+@group(2) @binding(4) var dist: texture_2d<f32>;
+@group(2) @binding(5) var layer: texture_2d<f32>;
+@group(2) @binding(6) var outC: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= frame.size)) { return; }
+  let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb;
+  if (air.density > 0.0) {
+    let zS = textureLoad(dist, px, 0).x; let d = pixelRay(px); let ca = -dot(d, frame.z.xyz); let uv = (vec2f(px) + 0.5) / vec2f(frame.size);
+    var T = 1.0; var S = vec3f(0.0); let j = rnd3s(id.xy); var last = vec3f(0.0);
+    for (var k = 0.0; k < N.z; k += 1.0) {
+      let z0 = sliceZ(k); if (z0 >= zS) { break; } let z1 = min(sliceZ(k + 1.0), zS); let z = mix(z0, z1, j); let y = frame.pos.y + d.y * z / ca;
+      var den = air.density; if (air.height > 0.0) { den *= exp(-max(y - air.base, 0.0) / air.height); }
+      let t = exp(-den * (z1 - z0) / ca); last = textureSampleLevel(airVol, airSamp, vec3f(uv, (sliceOf(z)) / N.z), 0.0).rgb; S += T * (1.0 - t) * last * air.tint.rgb; T *= t;
+    }
+    if (zS > ${FAR}.0) { var den = air.density; if (air.height > 0.0) { den *= exp(-max(frame.pos.y + d.y * ${FAR}.0 / ca - air.base, 0.0) / air.height); } let t = exp(-den * (min(zS, 3000.0) - ${FAR}.0)); S += T * (1.0 - t) * last * air.tint.rgb; T *= t; }
+    c = c * T + S;
+  }
+  let l = textureLoad(layer, px, 0); c = c * (1.0 - clamp(l.a, 0.0, 1.0)) + l.rgb;
+  textureStore(outC, px, vec4f(max(c, vec3f(0.0)), 1.0));
+}
+fn rnd3s(p: vec2u) -> f32 { return f32(pcg3(vec3u(p, frame.frame)).x >> 8u) * 5.96e-8; }`;
+
+/**
+ * Glass nearest to the lens: what is behind it, tinted, plus a traced reflection, plus dirt that lights up when a lamp or the
+ * sun shines on it. Windscreens at night live from this.
+ */
+export const GLASS = /* wgsl */ `
+#include "head"
+#include "lights"
+#include "lightgrid"
+#include "brdf"
+#include "cache"
+#include "hitlight"
+@group(2) @binding(2) var glassN: texture_2d<f32>;
+@group(2) @binding(3) var glassC: texture_2d<f32>;
+@group(2) @binding(4) var glassD: texture_depth_2d;
+@group(2) @binding(5) var lit: texture_2d<f32>;
+@group(2) @binding(6) var dist: texture_2d<f32>;
+@group(2) @binding(7) var outC: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= frame.size)) { return; }
+  let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let k = bitcast<vec4f>(frame.opt); let dd = textureLoad(glassD, px, 0);
+  let z = k.x / (k.y + dd * k.z);
+  if (dd > 0.0 && z < textureLoad(dist, px, 0).x) {
+    let g = textureLoad(glassN, px, 0); let t = textureLoad(glassC, px, 0); let d = pixelRay(px); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); n = normalize(n);
+    if (dot(n, d) > 0.0) { n = -n; } let p = frame.pos.xyz + d * (z / -dot(d, frame.z.xyz)); var s = seedOf(id.xy, frame.frame, 9u);
+    let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
+    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = u.emit / frame.white + u.albedo * (select(directAt(u, &s), m.direct, m.n > 24u) + m.indirect); }
+    var f: Surface; f.pos = p; f.n = -n; f.ng = -n; f.dist = z; let front = directAt(f, &s); f.n = n; f.ng = n; let dirt = g.w * 0.0 + t.a;
+    c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.5) + min(L, vec3f(200.0)) * F + (front * 0.5 + directAt(f, &s) * 0.35) * dirt;
+  }
+  textureStore(outC, px, vec4f(c, 1.0));
+}`;
+
+/** Owns the volume of lit air for one view. */
+export class AirVolume {
+  readonly size: [number, number, number];
+  /** Light in the air, for smoke and rain drawn by three.js: divided by white, laid out by `sliceOf`. */
+  get texture(): GPUTexture { return this.vol[this.flip]; }
+  private vol: GPUTexture[];
+  private flip = 0;
+  private u: GPUBuffer;
+  private samp: GPUSampler;
+  private light: ComputePass;
+  private applyPass: ComputePass;
+  private gpu: Gpu;
+  constructor(gpu: Gpu, size: [number, number, number], build: (src: string) => string) {
+    this.gpu = gpu; this.size = size;
+    this.vol = [0, 1].map((i) => gpu.device.createTexture({ label: 'air ' + i, size, dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
+    this.u = gpu.buffer('air', 32, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
+    this.light = gpu.pass('air light', build(AIR_LIGHT(...size)));
+    this.applyPass = gpu.pass('air', build(AIR_APPLY(...size)));
+  }
+  /** Lights the air. Skipped in clear air with nothing floating in it. */
+  shine(enc: GPUCommandEncoder, shared: Record<string, Bindable>, air: Air, needed: boolean): void {
+    this.gpu.device.queue.writeBuffer(this.u, 0, new Float32Array([...air.tint, 0, air.density, air.height, air.base, air.forward]));
+    if (!needed && air.density <= 0) return;
+    const old = this.vol[this.flip];
+    this.flip ^= 1;
+    this.light.run(enc, { ...shared, air: this.u, airOld: old, airSamp: this.samp, airOut: this.vol[this.flip] }, this.size, [4, 4, 4]);
+  }
+  /** Puts air and the see-through layer between the lens and the world. `lit` is only read; the result goes to `out`. */
+  apply(enc: GPUCommandEncoder, shared: Record<string, Bindable>, lit: GPUTexture, dist: GPUTexture, layer: GPUTexture, out: GPUTexture): void {
+    this.applyPass.run(enc, { ...shared, air: this.u, airVol: this.vol[this.flip], airSamp: this.samp, lit, dist, layer, outC: out }, [out.width, out.height]);
+  }
+}

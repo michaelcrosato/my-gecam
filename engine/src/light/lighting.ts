@@ -104,6 +104,8 @@ export class Lighting {
   /** Smallest cell of the lamp grid and of the bounce cache, metres. Interiors like them small, cities larger. */
   lampCell = 1.2;
   cacheCell = 0.12;
+  /** What every light pass can bind, for passes added on top (air, glass, a game's own). Valid after render(). */
+  shared: Record<string, Bindable> = {};
   private gpu: Gpu;
   private q: LightQuality;
   private t: Record<string, GPUTexture> = {};
@@ -143,12 +145,16 @@ export class Lighting {
     this.compile();
   }
 
+  /** Compiles WGSL that may `#include` any part of the light library: "head", "lights", "lightgrid", "cache", "hitlight", ... */
+  build!: (source: string, defs?: Defs) => string;
+
   private compile(): void {
     const { q } = this, files: Record<string, string> = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE };
     files.frame = SKY_MAP + files.frame;
     files.head = files.slim = '#include "tracer"\n#include "frame"\n#include "gsurf"\n#include "surface"';
     files.lite = '#include "common"\n#include "frame"\n#include "gsurf"';
     const base: Defs = { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, DIV: 1, SPP: 1, BOUNCES: 7 };
+    this.build = (source, defs = {}) => compose({ ...files, extra: source }, 'extra', { ...base, ...defs });
     const make = (key: string, file: string, defs: Defs = {}, constants?: Record<string, number>) => { this.p[key] = this.gpu.pass(key, compose(files, file, { ...base, ...defs }), 'main', constants); };
     make('prepare', 'prepare');
     make('light grid', 'lightgrid-build', { GRID_BUILD: true });
@@ -190,6 +196,7 @@ export class Lighting {
       ...rays.resources, mats: table.buffer, hitTex: this.layers(table), hitSamp: this.wrap, frame: this.fb, lights: lamps.buffer, lightGrid: this.grid, skyMap: sky.map, skySamp: this.wrap,
       atoms: this.acc, cacheVal: this.val, gSurf: S, pSurf: P, gAlbedo: t.albedo, gMotion: t.motion, gEmit: t.emit, smp: this.samp,
     };
+    this.shared = shared;
     const run = (name: string, r: Record<string, Bindable>, size = W, wg = [8, 8]) => p[name].run(enc, { ...shared, ...r }, size, wg);
     run('prepare', { nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, oDepth: this.depth, oVel: this.velocity });
     run('light grid', {}, [8192], [64]);

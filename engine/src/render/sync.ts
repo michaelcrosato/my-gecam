@@ -1,5 +1,6 @@
 import { type BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, type SkinnedMesh } from 'three/webgpu';
 import type { MaterialTable } from './materials.ts';
+import { LAYER, layerOf, tidyBlending } from './see-through.ts';
 
 /** Triangles for the ray builder: nothing shared, one material slot per triangle. */
 export interface RayTriangles {
@@ -76,7 +77,9 @@ export class SceneSync {
     if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + Math.max(1, n)) % 0xf0000 || 1; }
     if ((o as SkinnedMesh).isSkinnedMesh) for (const m of mats) m.userData.soft = true;
     const rows = mats.map((m) => this.table.row(m));
-    if (mats[0].transparent || (mats[0] as any).transmission > 0) { this.seeThrough.push(o); return; }
+    const layer = layerOf(mats[0]);
+    if (o.userData.layer !== layer) { o.userData.layer = layer; o.layers.set(layer); mats.forEach(tidyBlending); }
+    if (layer !== LAYER.solid) { this.seeThrough.push(o); return; }
     if (o.userData.rays === false) return;
     let e = this.entries.get(o);
     if (e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n)) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); e = undefined; }
