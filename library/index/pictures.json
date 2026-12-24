@@ -18,9 +18,9 @@
     18,
     18
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 70929,
+  "bytes": 71867,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -44,9 +44,9 @@
     40,
     40
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 66563,
+  "bytes": 67907,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -70,9 +70,9 @@
     14,
     14
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 81528,
+  "bytes": 82643,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -96,9 +96,9 @@
     12,
     6
    ],
-   "nits": 260
+   "nits": 170
   },
-  "bytes": 56487,
+  "bytes": 56907,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -122,9 +122,9 @@
     15,
     9
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 64470,
+  "bytes": 63569,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -148,9 +148,9 @@
     15,
     9
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 58904,
+  "bytes": 58499,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -174,9 +174,9 @@
     20,
     8
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 41589,
+  "bytes": 41723,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -200,9 +200,9 @@
     24,
     24
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 77842,
+  "bytes": 78265,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -225,9 +225,9 @@
     24,
     8
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 17745,
+  "bytes": 17854,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -251,9 +251,9 @@
     12,
     6
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 26075,
+  "bytes": 26229,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -276,9 +276,9 @@
     24,
     7
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 37926,
+  "bytes": 38232,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -302,9 +302,9 @@
     10,
     5
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 54251,
+  "bytes": 54244,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -328,9 +328,9 @@
     14,
     6
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 43089,
+  "bytes": 42987,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -353,9 +353,9 @@
     12,
     4.5
    ],
-   "nits": 420
+   "nits": 230
   },
-  "bytes": 40077,
+  "bytes": 39839,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -375,7 +375,7 @@
     1.8,
     1.8
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 78026,
   "licence": "CC0-1.0",
@@ -397,7 +397,7 @@
     3.6,
     2.4
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 39951,
   "licence": "CC0-1.0",
@@ -419,7 +419,7 @@
     0.8,
     1.7
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 34042,
   "licence": "CC0-1.0",
@@ -442,7 +442,7 @@
     2.0,
     1.8
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 99127,
   "licence": "CC0-1.0",
@@ -465,7 +465,7 @@
     2.0,
     1.8
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 109416,
   "licence": "CC0-1.0",
@@ -490,9 +490,9 @@
     2.4,
     2.0
    ],
-   "nits": 380
+   "nits": 260
   },
-  "bytes": 115477,
+  "bytes": 113907,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -515,9 +515,9 @@
     2.2,
     1.9
    ],
-   "nits": 380
+   "nits": 260
   },
-  "bytes": 105312,
+  "bytes": 106555,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -538,7 +538,7 @@
     2.0,
     1.4
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 50577,
   "licence": "CC0-1.0",
@@ -560,7 +560,7 @@
     1.8,
     1.2
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 73290,
   "licence": "CC0-1.0",
@@ -582,7 +582,7 @@
     2.4,
     1.6
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 55465,
   "licence": "CC0-1.0",
@@ -605,7 +605,7 @@
     1,
     1
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 108206,
   "licence": "CC0-1.0",
@@ -628,7 +628,7 @@
     3,
     2
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 118292,
   "licence": "CC0-1.0",
@@ -651,7 +651,7 @@
     2.4,
     2.4
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 144213,
   "licence": "CC0-1.0",
@@ -673,7 +673,7 @@
     2,
     2
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 97787,
   "licence": "CC0-1.0",
@@ -695,7 +695,7 @@
     2.4,
     2.2
    ],
-   "nits": 380
+   "nits": 260
   },
   "bytes": 79792,
   "licence": "CC0-1.0",
@@ -721,9 +721,9 @@
     6,
     6
    ],
-   "nits": 420
+   "nits": 380
   },
-  "bytes": 72296,
+  "bytes": 66225,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -747,9 +747,9 @@
     12,
     8
    ],
-   "nits": 420
+   "nits": 380
   },
-  "bytes": 60283,
+  "bytes": 59413,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -770,7 +770,7 @@
     16,
     8
    ],
-   "nits": 420
+   "nits": 380
   },
   "bytes": 42993,
   "licence": "CC0-1.0",
@@ -792,7 +792,7 @@
     16,
     8
    ],
-   "nits": 420
+   "nits": 380
   },
   "bytes": 37612,
   "licence": "CC0-1.0",
@@ -814,7 +814,7 @@
     16,
     8
    ],
-   "nits": 160
+   "nits": 110
   },
   "bytes": 73921,
   "licence": "CC0-1.0",
@@ -836,7 +836,7 @@
     1.1,
     0.42
    ],
-   "nits": 160
+   "nits": 110
   },
   "bytes": 44409,
   "licence": "CC0-1.0",
@@ -858,7 +858,7 @@
     1.0,
     0.7
    ],
-   "nits": 160
+   "nits": 110
   },
   "bytes": 48715,
   "licence": "CC0-1.0",
@@ -880,7 +880,7 @@
     0.9,
     0.3
    ],
-   "nits": 160
+   "nits": 110
   },
   "bytes": 33938,
   "licence": "CC0-1.0",
@@ -902,7 +902,7 @@
     4000,
     1000
    ],
-   "nits": 60
+   "nits": 50
   },
   "bytes": 32238,
   "licence": "CC0-1.0",
@@ -924,7 +924,7 @@
     200,
     40
    ],
-   "nits": 60
+   "nits": 50
   },
   "bytes": 32563,
   "licence": "CC0-1.0",
@@ -950,9 +950,9 @@
     3000,
     600
    ],
-   "nits": 60
+   "nits": 50
   },
-  "bytes": 29494,
+  "bytes": 30774,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"
@@ -976,9 +976,9 @@
     18,
     18
    ],
-   "nits": 160
+   "nits": 110
   },
-  "bytes": 70530,
+  "bytes": 71297,
   "licence": "CC0-1.0",
   "author": "made for this library with an image model",
   "source": "library/make/pictures.json"

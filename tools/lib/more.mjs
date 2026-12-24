@@ -34,7 +34,7 @@ async function testGame(c, dir) {
   const { launch } = await import('./chrome.mjs'), lines = []; let bad = 0;
   const check = (ok, what, fix) => { lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n      Fix: ${fix}`}`); if (!ok) bad++; };
   const file = path.join(dir, 'game.html'); fs.writeFileSync(file, await buildGame(dir, { stage: c.stage }));
-  const b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { takeSlot } = await import('./queue.mjs'), free = await takeSlot(), b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     const p = await b.newPage({ width: 1280, height: 720 }), net = []; await p.send('Network.enable'); p.on('Network.requestWillBeSent', (e) => { if (/^https?:/.test(e.request.url)) net.push(e.request.url); });
     const t0 = performance.now(); await p.goto(file, { timeout: 240000 });
@@ -50,7 +50,7 @@ async function testGame(c, dir) {
       check((await p.eval(() => __gecamSession.input.device)) === 'pad', 'prompts switch to the controller', 'input.device did not change.');
     }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
-  } finally { await b.close(); }
+  } finally { await b.close(); free(); }
   const s = await c.stage(dir); try { await s.call('begin', true); let st, at = 0; while (at < 900) { st = await s.call('advance', 15, 0.1); at += 15; if (st.over) break; } check(!!st.over, st.over ? `the autopilot finishes a run: ${st.over.won ? 'won' : 'lost'} after ${st.time.toFixed(0)} s` : 'the autopilot finishes a run', 'after 15 minutes the game had not ended: call g.end() for both winning and losing.'); } catch (e) { check(false, 'the autopilot finishes a run', e.message.split('\n')[0]); } finally { await s.close(); }
   console.log(lines.join('\n')); console.log(bad ? `${bad} problem${bad > 1 ? 's' : ''}.` : 'Ready to ship: ' + c.rel(file)); if (bad) process.exitCode = 1;
 }

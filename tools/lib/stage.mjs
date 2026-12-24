@@ -1,17 +1,22 @@
 // Runs a game in headless Chrome straight from its sources, under the control of the command line.
 import fs from 'node:fs'; import path from 'node:path';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
-import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs';
+import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { takeSlot } from './queue.mjs';
 
 /** Our own frames say nothing to the person who wrote the game: point at the game's lines first. */
 function explain(e, dir) {
+  if (/OUT_OF_DEVICE_MEMORY|OutOfMemory/.test(String(e?.message ?? e))) return 'The graphics card has no memory left; other programs are using it (nvidia-smi shows which).\n  Fix: try again in a minute, close other browsers or games, or add --soft to run on the processor (slow).';
   const t = String(e?.message ?? e).replace(/^in the page: /, ''), lines = t.split('\n'), first = lines.findIndex((l) => /^\s+at /.test(l));
   const head = first < 0 ? t : lines.slice(0, first).join('\n');
   return head.replace(/^(?:Uncaught )?(?:GecamError|InputError|Error): /, '') + (first < 0 ? '' : '\n' + lines.slice(first).filter((l) => !/engine\/src|three\/src|node_modules|<anonymous>$/.test(l)).slice(0, 4).join('\n').replaceAll(dir, '.'));
 }
 export class Stage {
   static async open(dir, { gpu, width = 960, height = 720, quality, seed = null } = {}) {
-    const s = new Stage(); s.dir = path.resolve(dir);
+    const s = new Stage(); s.dir = path.resolve(dir); s.free = await takeSlot();
+    try { return await s.#open({ gpu, width, height, quality, seed }); } catch (e) { s.free(); throw e; }
+  }
+  async #open({ gpu, width, height, quality, seed }) {
+    const s = this;
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality })}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
@@ -39,5 +44,5 @@ export class Stage {
     try { const r = await this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args); const p = this.problem(); if (p) throw p; return r; } catch (e) { throw this.problem() ?? new Error(explain(e, this.dir)); }
   }
   async photo(file, w = 960, h = 720) { const b = Buffer.from(await this.call('photo', w, h), 'base64'); if (file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, b); } return b; }
-  async close() { await this.browser?.close(); await this.server?.close(); }
+  async close() { await this.browser?.close(); await this.server?.close(); this.free?.(); }
 }
