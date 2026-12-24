@@ -1,0 +1,99 @@
+import { game, THREE } from 'gecam';
+import type { Game } from 'gecam';
+import { type Board, Ui } from 'gecam/ui/index.ts';
+
+/**
+ * Everything the ui part can do. By itself (title screen, `gecam shot`) it is a show reel: every five seconds another machine
+ * with its own stamp, captions, speech and readings. Played, it is a tiny game with prompts, a goal, a question and an ending.
+ * In the browser: ?camera=onboard&controls=drive&style=race&reel=no
+ */
+const ask = new URLSearchParams(globalThis.location?.search ?? ''), query = (k: string, d: string): any => ask.get(k) ?? d;
+
+const spec = game({
+  title: query('title', 'TAPE 4'),
+  subtitle: query('subtitle', 'Black Hollow, October 21 to 23'),
+  camera: query('camera', 'hi8'),
+  date: query('date', '1994-10-21 23:47'),
+  weather: query('weather', 'clear'),
+  controls: query('controls', 'walk'),
+  help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.'],
+  credits: ['Written and built for the test bench'],
+  build(g) {
+    const ui = wire(g), std = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), std(0x3e3e3c, 0.8)), { surface: 'asphalt' });
+    const box = (x: number, z: number, w: number, h: number, d: number, m: THREE.Material, y = h / 2) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.world.add(b); return b; };
+    for (let i = 0; i < 7; i++) box(-15 + i * 5, -14 - (i % 3), 4.7, 5 + ((i * 7) % 5), 5, std([0x8a5a44, 0x9b8f7c, 0x6d6257, 0x7c4b3c][i % 4]));
+    box(3.4, -6.4, 1.8, 0.7, 4.2, std(0xe8e6de, 0.3, 0.2), 0.75); box(3.5, -6.2, 1.5, 0.6, 2, std(0x202428, 0.1, 0.3), 1.35);
+    box(-4.2, -5, 0.9, 2.3, 0.9, std(0x9a2a22, 0.4)); const crate = box(-1.6, -3.4, 0.7, 0.6, 0.6, std(0x7a6a4a));
+    for (const x of [-7, 1.2, 9]) { box(x, -8.6, 0.12, 5, 0.12, std(0x30343a, 0.5, 0.6)); g.light.lamp({ kind: 'bulb', lm: 5200, kelvin: 2100, radius: 0.12, at: [x, 5.1, -8.4] }); }
+    if (g.demo && query('reel', 'yes') !== 'no') { g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); g.run(() => reel(g, ui)); }
+    else play(g, ui, crate);
+    return { crate };
+  },
+  autopilot() {},
+});
+(spec as any).style = ask.get('style') ?? undefined;
+export default spec;
+
+/** Until the lead wires the part in, this puts it where g.ui finds it; parts that do not exist yet stay silent. */
+function wire(g: Game): Ui {
+  const made = (g as any).made as Map<string, unknown>;
+  if (!(made.get('ui') instanceof Ui)) { const ui = new Ui(g); made.set('ui', ui); g.engine.use('ui', ui, 10); }
+  try { g.sound.contact('step', 'asphalt', new THREE.Vector3(), 0); } catch { made.set('sound', new Proxy({}, { get: (_, k) => (k === 'step' || k === 'frame' || k === 'end' ? undefined : () => ({ done: true })) })); }
+  return g.ui as Ui;
+}
+
+const order = (t: number): Board => ({
+  lap: [12, 44], position: [3, 24], speed: 262 + 14 * Math.sin(t),
+  rows: [{ place: 1, name: 'Moreau', gap: '12' }, { place: 2, name: 'Hayashi', gap: '+4.1' }, { place: 3, name: 'Lindqvist', gap: `+${(6.3 + Math.sin(t) * 0.4).toFixed(1)}`, you: true }, { place: 4, name: 'Da Costa', gap: '+9.8' }, { place: 5, name: 'Whitlock', gap: '+21' }],
+});
+
+function* reel(g: Game, ui: Ui) {
+  const shot = (camera: Parameters<Game['cam']['use']>[0], time: string) => { g.cam.stamp(null); for (const id of ['battery', 'tape', 'rounds']) ui.gauge(id, null); ui.race(null); g.cam.use(camera); g.sky.time = time; g.cam.cut(() => undefined); };
+  for (;;) {
+    shot('hi8', '1994-10-21 23:47'); g.cam.stamp('camcorder');
+    ui.gauge('battery', () => 0.62); ui.gauge('tape', () => 41);
+    ui.subtitle('Josh? Josh, if that is you, this is not funny any more.', { who: 'Heather' }); yield 5;
+
+    shot('dashcam', '1996-08-19 00:22'); g.cam.stamp('dashcam');
+    ui.subtitle('Show me on a stop, white pickup, Fifth and Main.', { who: 'Unit 14' }); yield 5;
+
+    shot('cctv', '1995-03-04 02:16'); g.cam.stamp('cctv', { lines: () => ['CAM 03 LOADING BAY'] }); yield 5;
+
+    shot('vhs', '1996-12-14 22:41'); g.cam.stamp('bodycam', { lines: () => ['UNIT 2217'] });
+    ui.gauge('rounds', () => 4, { label: 'RDS', warn: (v) => v < 5 }); ui.gauge('battery', () => 0.15, { warn: (v) => v < 0.2 });
+    ui.subtitle('Police! Search warrant! Hands, let me see your hands!', { who: 'Ofc. Reyes' }); yield 5;
+
+    shot('betacam', '1991-06-08 15:20'); ui.caption('Dale Purvis', 'Garden Center Owner', { style: 'news', seconds: 4.8 });
+    ui.subtitle('I never said it was a bear. I said it was bigger than a bear.', { who: 'Dale' }); yield 5;
+
+    shot('betacam', '1995-07-02 17:40'); ui.caption('Sgt. Ray Moss', 'Domestic Disturbance, 9:42 PM', { style: 'cops', seconds: 4.8 }); yield 5;
+
+    shot('onboard', '1993-05-23 14:10'); ui.race(() => order(g.time)); yield 5;
+
+    shot('onboard', '1993-11-05 00:43'); ui.race(() => ({ speed: 278 + 6 * Math.sin(g.time) })); ui.caption('湾岸線 最終対決', '首都高速 午前0時43分', { style: 'race', seconds: 4.8 }); yield 5;
+
+    shot('onboard', '1993-11-05 05:50'); ui.caption('Kenji Mori', 'Skyline, 620 PS', { style: 'race', seconds: 4.8 }); yield 5;
+
+    shot('film16color', '1988-09-12 18:10'); ui.caption('Ruth Halvorsen', 'Kestrel, Alaska', { style: 'documentary', seconds: 4.8 }); yield 5;
+
+    shot('vhs', '1991-12-25 10:20'); g.cam.stamp('camcorder', { corner: 'br' }); ui.caption('Christmas 1991', "At Grandma's", { style: 'home', seconds: 4.8 }); yield 5;
+  }
+}
+
+function play(g: Game, ui: Ui, crate: THREE.Object3D): void {
+  const drive = spec.controls === 'drive' || spec.controls === 'fly';
+  if (drive) g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); else g.player.walk({ at: [0.3, 3.2], facing: 0 });
+  if (['hi8', 'vhs'].includes(String(spec.camera))) g.cam.stamp('camcorder'); if (spec.camera === 'dashcam') g.cam.stamp('dashcam'); if (spec.camera === 'cctv') g.cam.stamp('cctv');
+  let battery = 1; g.every(1, () => { battery = Math.max(0, battery - 0.01); }); ui.gauge('battery', () => battery, { warn: (v) => v < 0.2 });
+  if (!drive) g.player.usable(crate, { label: 'Open the box', reach: 3, use: () => g.run(function* () {
+    const pick = ui.ask('Take the tape?', { take: 'Take it', leave: 'Leave it here' }, { seconds: 20 }); yield pick; g.log('answer', pick.value);
+    if (pick.value === 'take') g.end({ won: true, title: 'You got out', lines: ['4 of 5 things found', '12 minutes of tape left', 'Seen twice'] });
+    else ui.tell('You leave it where it is.');
+  }) });
+  g.run(function* () {
+    yield 0.6; ui.goal('Look in the box by the wall');
+    yield 1.4; ui.tell(drive ? 'Hold {brake} before the bend' : 'Press {light} for the lamp', { title: 'Lamp' });
+    yield 4; ui.subtitle('Did you hear that? Over by the car.', { who: 'Mike' });
+  });
+}

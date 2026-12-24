@@ -1,0 +1,124 @@
+import { fail } from '../core/errors.ts';
+import { icon } from '../input/icons.ts';
+import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, Notices, Prompts, say } from '../input/index.ts';
+import type { Touch } from '../input/touch.ts';
+import { sheetOfStyles } from './css.ts';
+
+export interface Box { x: number; y: number; w: number; h: number }
+export type Shape = 'wide' | 'portrait' | 'landscape';
+export interface Question { readonly done: boolean; readonly value: string | null }
+interface Asked extends Question { left: number; menu: Menu | null; seconds: number; settle(v: string | null): void }
+
+/** Text for the player with {actions} shown as what they hold: a button, a key, or the picture on the touch control. */
+export function spoken(input: Input<any>, text: string): string {
+  if (input.device !== 'touch') return say(input, text);
+  const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+  return escape(text).replace(/\{(\w+)\}/g, (_, name: string) => { const label = input.need(name, null, 'ui.tell').def.label ?? name, pic = icon(name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
+}
+/** Finds {names} that are no actions before anybody sees them. */
+export function checkActions(input: Input<any>, text: string, where: string): void { for (const m of text.matchAll(/\{(\w+)\}/g)) input.need(m[1], null, where); }
+
+/**
+ * What lies over the picture while playing, crisp and never in a saved clip: prompts, messages, the goal, questions.
+ * There is one per page; the screens and every run share it.
+ */
+export class Hud {
+  private static made = new WeakMap<HTMLCanvasElement, Hud>();
+  static of(canvas: HTMLCanvasElement, input: Input<any>): Hud {
+    let h = Hud.made.get(canvas);
+    if (!h) Hud.made.set(canvas, (h = new Hud(canvas, input)));
+    return h;
+  }
+  readonly stage: HTMLElement;
+  /** Lies exactly on the picture. */
+  readonly root: HTMLElement;
+  readonly input: Input<any>;
+  readonly prompts: Prompts;
+  readonly notices: Notices;
+  touch: Touch | null = null;
+  /** The player's choice: closed captions on or off. */
+  captions = true;
+  /** Set by the screens: a question must not keep the player from pausing. */
+  onPause: (() => void) | null = null;
+  onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined;
+  shape: Shape = 'wide';
+  box: Box = { x: 0, y: 0, w: 0, h: 0 };
+  /** The goal as it stands; the pause screen shows it again. */
+  aim: string | null = null;
+  private goalEl: HTMLElement;
+  private goalLeft = 0;
+  private open: Asked | null = null;
+  private texts: { el: HTMLElement; text: string }[] = [];
+
+  private constructor(canvas: HTMLCanvasElement, input: Input<any>) {
+    this.input = input; this.stage = canvas.parentElement ?? document.body;
+    sheetOfStyles();
+    this.root = document.createElement('div'); this.root.className = 'over'; this.root.hidden = true;
+    this.goalEl = document.createElement('div'); this.goalEl.className = 'goal';
+    this.root.append(this.goalEl); this.stage.append(this.root);
+    this.prompts = new Prompts(input, this.root); this.notices = new Notices(input, this.root);
+    input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword());
+    const fresh = (): void => { if (!this.touch) this.place(fitPicture(this.stage.clientWidth || innerWidth, this.stage.clientHeight || innerHeight), 'wide'); };
+    addEventListener('resize', fresh); fresh();
+  }
+
+  /** Puts everything on the picture's place and sets the measure all sizes follow: one hundredth of its height. */
+  place(b: Box, shape: Shape): void {
+    this.box = b; this.shape = shape;
+    const s = this.stage.style, set = (k: string, v: number): void => s.setProperty(k, `${v}px`);
+    set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
+    this.stage.dataset['shape'] = shape;
+  }
+  show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; }
+
+  goal(text: string | null): void {
+    if (text === this.aim) return;
+    this.aim = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
+    this.goalEl.innerHTML = ''; if (text) { const b = document.createElement('span'); this.word(b, text); this.goalEl.append(b); }
+    this.goalEl.classList.toggle('on', !!text);
+  }
+  tell(text: string, o: { seconds?: number; title?: string }): void {
+    const plain = text.replace(/\{(\w+)\}/g, '$1');
+    this.notices.show({ title: o.title, text: plain, seconds: o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06) });
+    const el = this.notices.el.lastElementChild?.querySelector<HTMLElement>('.notice-text');
+    if (el) this.word(el, text);
+  }
+  offer(action: string, label: string, held: number): void {
+    this.prompts.offer(action, label);
+    this.stage.style.setProperty('--held', String(held));
+  }
+  /** Shows a question. Every device can answer; `seconds` lets the moment pass. */
+  ask(question: string, choices: Record<string, string>, seconds: number | undefined): Question {
+    if (this.open) fail('ui.ask', `"${question}" came while another question is still open`, 'wait for the first one: const pick = g.ui.ask(...); yield pick; then ask the next.');
+    const state = { value: null as string | null, done: false }, hud = this;
+    const asked: Asked = {
+      get done() { return state.done; }, get value() { return state.value; }, left: seconds ?? Infinity, seconds: seconds ?? 0, menu: null,
+      settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; if (this.menu?.isOpen) this.menu.close(); },
+    };
+    const menu = createMenu(this.input, { title: question, className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) });
+    const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
+    asked.menu = menu; this.open = asked; menu.open();
+    return asked;
+  }
+  answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
+  get asking(): boolean { return this.open !== null; }
+
+  /** Game time goes by. */
+  step(dt: number): void {
+    if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.classList.remove('on');
+    const a = this.open;
+    if (a && a.seconds) { a.left -= dt; a.menu!.el.style.setProperty('--left', String(Math.max(0, a.left / a.seconds))); if (a.left <= 0) a.settle(null); }
+    this.prompts.update();
+  }
+  /** Between runs nothing of the old one may stay. */
+  clear(): void {
+    this.answer(null); this.notices.clear(); this.goal(null); this.texts = [];
+    this.prompts.root.querySelectorAll('.offer').forEach((e) => e.remove()); (this.prompts as any).shown?.clear?.();
+    this.stage.style.setProperty('--held', '0');
+  }
+
+  private word(el: HTMLElement, text: string): void { this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text }); el.innerHTML = spoken(this.input, text); }
+  /** The player picked up something else: every button named on screen changes with it. */
+  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) t.el.innerHTML = spoken(this.input, t.text); }
+}
+export { actionGlyphs };

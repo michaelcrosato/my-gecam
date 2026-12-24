@@ -5,7 +5,7 @@ import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './librar
 
 /** Our own frames say nothing to the person who wrote the game: point at the game's lines first. */
 function explain(e, dir) {
-  if (/OUT_OF_DEVICE_MEMORY|OutOfMemory/.test(String(e?.message ?? e))) return 'The graphics card has no memory left; other programs are using it (nvidia-smi shows which).\n  Fix: try again in a minute, close other browsers or games, or add --soft to run on the processor (slow).';
+  if (/OUT_OF_DEVICE_MEMORY|OutOfMemory|vkCreateDevice|INITIALIZATION_FAILED/.test(String(e?.message ?? e))) return 'The graphics card has no memory left; other programs are using it (nvidia-smi shows which).\n  Fix: try again in a minute, close other browsers or games, or add --soft to run on the processor (slow).';
   const t = String(e?.message ?? e).replace(/^in the page: /, ''), lines = t.split('\n'), first = lines.findIndex((l) => /^\s+at /.test(l));
   const head = first < 0 ? t : lines.slice(0, first).join('\n');
   return head.replace(/^(?:Uncaught )?(?:GecamError|InputError|Error): /, '') + (first < 0 ? '' : '\n' + lines.slice(first).filter((l) => !/engine\/src|three\/src|node_modules|<anonymous>$/.test(l)).slice(0, 4).join('\n').replaceAll(dir, '.'));
@@ -13,7 +13,14 @@ function explain(e, dir) {
 export class Stage {
   static async open(dir, { gpu, width = 960, height = 720, quality, seed = null } = {}) {
     const s = new Stage(); s.dir = path.resolve(dir); s.free = await takeSlot();
-    try { return await s.#open({ gpu, width, height, quality, seed }); } catch (e) { s.free(); throw e; }
+    // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
+    for (let tries = 0; ; tries++) {
+      try { return await s.#open({ gpu, width, height, quality, seed }); } catch (e) {
+        if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
+        if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
+        s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
+      }
+    }
   }
   async #open({ gpu, width, height, quality, seed }) {
     const s = this;
@@ -35,7 +42,7 @@ export class Stage {
       await s.page.goto(s.server.url, { timeout: 60000 });
       await s.page.waitFor(() => !!globalThis.gecam, { timeout: 60000 }).catch((e) => { throw s.problem() ?? e; });
       await s.call('load');
-    } catch (e) { const p = s.problem() ?? e; await s.close(); throw p; }
+    } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir)); await s.browser?.close(); await s.server?.close(); throw p; }
     return s;
   }
   /** First thing that went wrong inside the page, if anything did. */
