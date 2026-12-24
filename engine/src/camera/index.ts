@@ -11,7 +11,7 @@ import { HOLDS, type HoldId } from './motion.ts';
 
 export interface StampSpec { style: 'camcorder' | 'dashcam' | 'cctv' | 'bodycam'; corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] }
 /** Lumens and beam of the lamp each kind of camera carries. */
-const TOP_LAMP: Record<string, [lm: number, angle: number, kelvin: number]> = { hi8: [70, 48, 3150], vhs: [110, 52, 3200], betacam: [420, 58, 3300], film16: [160, 50, 3200], film16color: [160, 50, 3200] };
+const TOP_LAMP: Record<string, [lm: number, angle: number, kelvin: number]> = { hi8: [300, 50, 3150], vhs: [340, 54, 3200], betacam: [800, 60, 3300], film16: [600, 52, 3200], film16color: [600, 52, 3200] };
 const isTarget = (x: any): x is Target => !!x && !Array.isArray(x) && !(x instanceof Vector3) && (x.isObject3D || x.position instanceof Vector3);
 
 /** Shared by the main camera and by insets: who holds it, and what it points at. */
@@ -98,7 +98,7 @@ export class Cam extends Rig implements CamPart {
   focus(on: number | Target | null): void { if (typeof on === 'number' && !(on > 0)) fail('cam.focus', `the distance is ${on}`, 'give metres above 0, a target, or null for autofocus.'); this.focusOn = on; if (on === null) this.view.electronics.manual.focus = undefined; }
   get lamp(): boolean { return !!this.top?.on; }
   set lamp(on: boolean) {
-    if (!this.top) { const [lm, angle, kelvin] = TOP_LAMP[this.view.model.id] ?? [90, 50, 3200]; this.top = new Lamp({ kind: 'spot', lm, angle, kelvin, soft: 0.85, radius: 0.025 }); this.g.scene.add(this.top); }
+    if (!this.top) { const [lm, angle, kelvin] = TOP_LAMP[this.view.model.id] ?? [300, 50, 3200]; this.top = new Lamp({ kind: 'spot', lm, angle, kelvin, soft: 0.85, radius: 0.025 }); this.g.scene.add(this.top); }
     this.top.on = on;
   }
   /** The lamp itself, to dim it or let it flicker as the battery runs down. */
