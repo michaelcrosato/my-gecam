@@ -1,0 +1,121 @@
+{
+ "expressway": {
+  "about": "Tokyo's elevated expressway around 1993",
+  "roads": [
+   "asphalt_clean",
+   "concrete_wall",
+   "tiles_tunnel",
+   "fronts",
+   "signs_jp",
+   "marks"
+  ],
+  "also": [
+   "sign_neon_jp",
+   "sign_ads_jp"
+  ]
+ },
+ "mountainRoad": {
+  "about": "A mountain pass road with hairpins, drops and forest",
+  "roads": [
+   "asphalt_cracked",
+   "concrete_wall",
+   "concrete_boards",
+   "rock_face",
+   "wall_stone_japan",
+   "forest_leaves_decay",
+   "signs_jp",
+   "signs_us",
+   "marks",
+   "leaf_fir",
+   "leaf_broad",
+   "leaf_autumn",
+   "leaf_shrub",
+   "leaf_undergrowth",
+   "leaf_grass_dry",
+   "gravel_grey"
+  ],
+  "also": [
+   "flat_vending"
+  ]
+ },
+ "highway": {
+  "about": "An American highway through desert or suburb",
+  "roads": [
+   "asphalt_cracked",
+   "concrete_wall",
+   "sand_dense",
+   "ground_red_dry",
+   "rock_cliff",
+   "grass_withered",
+   "grass_lawn",
+   "signs_us",
+   "leaf_shrub",
+   "leaf_grass_dry",
+   "leaf_broad",
+   "concrete_boards"
+  ],
+  "also": [
+   "sign_ads_us",
+   "facade_motel",
+   "facade_warehouse",
+   "facade_office_us",
+   "facade_house_siding"
+  ]
+ },
+ "raceTrack": {
+  "about": "A race track as televised around 1991",
+  "roads": [
+   "asphalt_track",
+   "asphalt_pit",
+   "concrete_wall",
+   "grass_lawn",
+   "gravel_grey",
+   "signs_us",
+   "leaf_fir",
+   "leaf_broad",
+   "leaf_autumn",
+   "leaf_shrub"
+  ],
+  "also": [
+   "crowd_stand",
+   "sign_sponsors"
+  ]
+ },
+ "countryRoad": {
+  "about": "A two-lane country road",
+  "roads": [
+   "asphalt_cracked",
+   "gravel_road",
+   "grass_withered",
+   "field_dirt_aerial",
+   "signs_us",
+   "leaf_fir",
+   "leaf_broad",
+   "leaf_autumn",
+   "leaf_shrub",
+   "leaf_undergrowth",
+   "leaf_grass_dry",
+   "leaf_grass_green",
+   "grass_lawn"
+  ]
+ },
+ "airfield": {
+  "about": "A small airfield with runway, hangars and tower",
+  "roads": [
+   "asphalt_cracked",
+   "asphalt_pit",
+   "concrete_grey",
+   "grass_withered",
+   "metal_corrugated",
+   "concrete_wall",
+   "signs_us",
+   "marks",
+   "leaf_grass_dry",
+   "leaf_shrub",
+   "leaf_broad",
+   "leaf_grass_green",
+   "grass_lawn"
+  ],
+  "also": []
+ }
+}

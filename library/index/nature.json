@@ -1,0 +1,2213 @@
+{
+ "veg_bark_beech": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "bark beech: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/bark_beech.avif",
+   "normal": "nature/plants/bark_beech.n.avif"
+  },
+  "bytes": 114192,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Bark007"
+ },
+ "veg_bark_birch": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "bark birch: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/bark_birch.avif",
+   "normal": "nature/plants/bark_birch.n.avif"
+  },
+  "bytes": 83283,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "veg_bark_dark": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "bark dark: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/bark_dark.avif",
+   "normal": "nature/plants/bark_dark.n.avif"
+  },
+  "bytes": 74233,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Bark014"
+ },
+ "veg_bark_moss": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "bark moss: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/bark_moss.avif",
+   "normal": "nature/plants/bark_moss.n.avif"
+  },
+  "bytes": 175317,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/bark_brown_02"
+ },
+ "veg_bark_oak": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "bark oak: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/bark_oak.avif",
+   "normal": "nature/plants/bark_oak.n.avif"
+  },
+  "bytes": 320084,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Bark001"
+ },
+ "veg_bark_pine": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "bark pine: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/bark_pine.avif",
+   "normal": "nature/plants/bark_pine.n.avif"
+  },
+  "bytes": 184912,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/pine_bark"
+ },
+ "veg_fern": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "fern: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/fern.avif",
+   "normal": "nature/plants/fern.n.avif"
+  },
+  "bytes": 145648,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "veg_grass_dry": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "grass dry: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/grass_dry.avif",
+   "normal": "nature/plants/grass_dry.n.avif"
+  },
+  "bytes": 196964,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "veg_grass_green": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "grass green: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/grass_green.avif",
+   "normal": "nature/plants/grass_green.n.avif"
+  },
+  "bytes": 196551,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "veg_ground_alpine": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground alpine: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_alpine.avif",
+   "normal": "nature/plants/ground_alpine.n.avif"
+  },
+  "bytes": 48096,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/aerial_grass_rock"
+ },
+ "veg_ground_cliff": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground cliff: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_cliff.avif",
+   "normal": "nature/plants/ground_cliff.n.avif"
+  },
+  "bytes": 53866,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/mossy_rock"
+ },
+ "veg_ground_dry": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground dry: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_dry.avif",
+   "normal": "nature/plants/ground_dry.n.avif"
+  },
+  "bytes": 140512,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/withered_grass"
+ },
+ "veg_ground_furrows": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground furrows: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_furrows.avif",
+   "normal": "nature/plants/ground_furrows.n.avif"
+  },
+  "bytes": 55292,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/farm_furrows"
+ },
+ "veg_ground_grass": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground grass: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_grass.avif",
+   "normal": "nature/plants/ground_grass.n.avif"
+  },
+  "bytes": 136733,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/leafy_grass"
+ },
+ "veg_ground_gravel": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground gravel: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_gravel.avif",
+   "normal": "nature/plants/ground_gravel.n.avif"
+  },
+  "bytes": 173484,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/gravel_floor_02"
+ },
+ "veg_ground_leaves": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground leaves: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_leaves.avif",
+   "normal": "nature/plants/ground_leaves.n.avif"
+  },
+  "bytes": 261269,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/leaves_forest_ground"
+ },
+ "veg_ground_litter": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground litter: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_litter.avif",
+   "normal": "nature/plants/ground_litter.n.avif"
+  },
+  "bytes": 158908,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/dry_decay_leaves"
+ },
+ "veg_ground_moss": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground moss: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_moss.avif",
+   "normal": "nature/plants/ground_moss.n.avif"
+  },
+  "bytes": 89304,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/forest_leaves_02"
+ },
+ "veg_ground_mud": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground mud: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_mud.avif",
+   "normal": "nature/plants/ground_mud.n.avif"
+  },
+  "bytes": 138799,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/brown_mud_leaves_01"
+ },
+ "veg_ground_rock": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground rock: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_rock.avif",
+   "normal": "nature/plants/ground_rock.n.avif"
+  },
+  "bytes": 52225,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/rock_face_03"
+ },
+ "veg_ground_rot": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground rot: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_rot.avif",
+   "normal": "nature/plants/ground_rot.n.avif"
+  },
+  "bytes": 102801,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/forest_leaves_03"
+ },
+ "veg_ground_sand": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground sand: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_sand.avif",
+   "normal": "nature/plants/ground_sand.n.avif"
+  },
+  "bytes": 64135,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/dense_sand"
+ },
+ "veg_ground_snow": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground snow: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_snow.avif",
+   "normal": "nature/plants/ground_snow.n.avif"
+  },
+  "bytes": 28814,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/snow_02"
+ },
+ "veg_ground_stones": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "ground stones: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/ground_stones.avif",
+   "normal": "nature/plants/ground_stones.n.avif"
+  },
+  "bytes": 103932,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/rocky_trail"
+ },
+ "veg_leaf_atlas": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "leaf atlas: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/leaf_atlas.avif",
+   "normal": "nature/plants/leaf_atlas.n.avif"
+  },
+  "bytes": 98413,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_shrub_fall": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "shrub fall: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/shrub_fall.avif",
+   "normal": "nature/plants/shrub_fall.n.avif"
+  },
+  "bytes": 100229,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_shrub_green": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "shrub green: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/shrub_green.avif",
+   "normal": "nature/plants/shrub_green.n.avif"
+  },
+  "bytes": 83019,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_spray_beech": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray beech: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_beech.avif",
+   "normal": "nature/plants/spray_beech.n.avif"
+  },
+  "bytes": 67419,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_spray_birch": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray birch: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_birch.avif",
+   "normal": "nature/plants/spray_birch.n.avif"
+  },
+  "bytes": 70010,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_spray_fir": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray fir: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_fir.avif",
+   "normal": "nature/plants/spray_fir.n.avif"
+  },
+  "bytes": 142418,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "veg_spray_maple": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray maple: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_maple.avif",
+   "normal": "nature/plants/spray_maple.n.avif"
+  },
+  "bytes": 83053,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_spray_maple_fall": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray maple fall: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_maple_fall.avif",
+   "normal": "nature/plants/spray_maple_fall.n.avif"
+  },
+  "bytes": 94077,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_spray_oak": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray oak: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_oak.avif",
+   "normal": "nature/plants/spray_oak.n.avif"
+  },
+  "bytes": 70343,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_spray_oak_fall": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray oak fall: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_oak_fall.avif",
+   "normal": "nature/plants/spray_oak_fall.n.avif"
+  },
+  "bytes": 84111,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
+ },
+ "veg_spray_pine": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray pine: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_pine.avif",
+   "normal": "nature/plants/spray_pine.n.avif"
+  },
+  "bytes": 99907,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "veg_spray_spruce": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "spray spruce: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/spray_spruce.avif",
+   "normal": "nature/plants/spray_spruce.n.avif"
+  },
+  "bytes": 141531,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "veg_twigs_bare": {
+  "kind": "plant",
+  "hidden": true,
+  "about": "twigs bare: picture sheet for generated nature",
+  "tags": [
+   "nature"
+  ],
+  "files": {
+   "color": "nature/plants/twigs_bare.avif",
+   "normal": "nature/plants/twigs_bare.n.avif"
+  },
+  "bytes": 98910,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "drawn by library/make/nature/plants.py"
+ },
+ "alaska_valley": {
+  "kind": "terrain",
+  "about": "Alaskan mountain valley: a long glacial lake, hanging glaciers, spruce flats, a braided river with gravel bars. Real country, 36 km across, 31 to 3372 m.",
+  "tags": [
+   "alaska",
+   "bush",
+   "glacier",
+   "lake",
+   "river",
+   "snow",
+   "mountains"
+  ],
+  "files": {
+   "heights": "nature/terrain/alaska_valley.h",
+   "far": "nature/terrain/alaska_valley.far.h",
+   "color": "nature/terrain/alaska_valley.avif",
+   "mask": "nature/terrain/alaska_valley.mask.avif",
+   "farColor": "nature/terrain/alaska_valley.far.avif"
+  },
+  "data": {
+   "size": 36000,
+   "n": 1200,
+   "step": 0.2,
+   "base": 30.6,
+   "ring": 4.5,
+   "farN": 384,
+   "farStep": 1,
+   "farBase": 0,
+   "min": 30.6,
+   "max": 3371.9,
+   "where": [
+    61.215,
+    -152.42
+   ],
+   "strips": [
+    {
+     "kind": "lake_shore",
+     "at": [
+      -8475,
+      -11475
+     ],
+     "heading": 165,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      -1455,
+      -2775
+     ],
+     "heading": 105,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      -8955,
+      2265
+     ],
+     "heading": 150,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      -1455,
+      -2895
+     ],
+     "heading": 90,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      -7005,
+      2745
+     ],
+     "heading": 15,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      12345,
+      14415
+     ],
+     "heading": 135,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      12465,
+      -1275
+     ],
+     "heading": 30,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -10815,
+      3795
+     ],
+     "heading": 75,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -14265,
+      -9315
+     ],
+     "heading": 30,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "snowfield",
+     "at": [
+      7965,
+      -11175
+     ],
+     "heading": 150,
+     "length": 620,
+     "width": 40
+    },
+    {
+     "kind": "snowfield",
+     "at": [
+      -5805,
+      -9525
+     ],
+     "heading": 15,
+     "length": 620,
+     "width": 40
+    },
+    {
+     "kind": "snowfield",
+     "at": [
+      10965,
+      3615
+     ],
+     "heading": 120,
+     "length": 620,
+     "width": 40
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -8175,
+      -11205
+     ],
+     "heading": 150,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      12435,
+      14505
+     ],
+     "heading": 135,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -1455,
+      -2895
+     ],
+     "heading": 90,
+     "length": 520,
+     "width": 26
+    }
+   ]
+  },
+  "bytes": 1808957,
+  "licence": "CC BY 4.0",
+  "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: Sentinel-2 cloudless 2016 by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2016 (CC BY 4.0). Heights: USGS 3DEP (public domain)",
+  "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://s2maps.eu"
+ },
+ "alps": {
+  "kind": "terrain",
+  "about": "Swiss Alps: high valley with a chain of lakes, larch forest, meadows, bare rock and glaciers. Real country, 32 km across, 1014 to 3977 m.",
+  "tags": [
+   "alpine",
+   "mountains",
+   "lake",
+   "glacier",
+   "europe",
+   "meadow"
+  ],
+  "files": {
+   "heights": "nature/terrain/alps.h",
+   "far": "nature/terrain/alps.far.h",
+   "color": "nature/terrain/alps.avif",
+   "mask": "nature/terrain/alps.mask.avif",
+   "farColor": "nature/terrain/alps.far.avif"
+  },
+  "data": {
+   "size": 32000,
+   "n": 1200,
+   "step": 0.2,
+   "base": 1013.6,
+   "ring": 4.5,
+   "farN": 384,
+   "farStep": 1,
+   "farBase": 188,
+   "min": 1013.6,
+   "max": 3976.9,
+   "where": [
+    46.47,
+    9.86
+   ],
+   "strips": [
+    {
+     "kind": "lake_shore",
+     "at": [
+      2760,
+      -8413
+     ],
+     "heading": 60,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      -6467,
+      3533
+     ],
+     "heading": 15,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      -12067,
+      6947
+     ],
+     "heading": 15,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      3720,
+      -10120
+     ],
+     "heading": 30,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      -9027,
+      5880
+     ],
+     "heading": 75,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      733,
+      -6653
+     ],
+     "heading": 30,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -4760,
+      4893
+     ],
+     "heading": 105,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -11320,
+      1747
+     ],
+     "heading": 0,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      10760,
+      11027
+     ],
+     "heading": 90,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "snowfield",
+     "at": [
+      3213,
+      11667
+     ],
+     "heading": 165,
+     "length": 620,
+     "width": 40
+    },
+    {
+     "kind": "snowfield",
+     "at": [
+      5427,
+      7373
+     ],
+     "heading": 0,
+     "length": 620,
+     "width": 40
+    },
+    {
+     "kind": "snowfield",
+     "at": [
+      -1160,
+      12787
+     ],
+     "heading": 135,
+     "length": 620,
+     "width": 40
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      4573,
+      -11400
+     ],
+     "heading": 30,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      2093,
+      -7587
+     ],
+     "heading": 30,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -6413,
+      3613
+     ],
+     "heading": 105,
+     "length": 520,
+     "width": 26
+    }
+   ]
+  },
+  "bytes": 1816011,
+  "licence": "CC BY 4.0",
+  "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: Sentinel-2 cloudless 2017 by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2017 (CC BY 4.0). Heights: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014, (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
+  "source": "https://esa-worldcover.org https://spacedata.copernicus.eu https://s2maps.eu"
+ },
+ "desert_basin": {
+  "kind": "terrain",
+  "about": "Desert basin in the American West: salt flat, dunes, alluvial fans and bare mountains. Real country, 36 km across, -84 to 2194 m.",
+  "tags": [
+   "desert",
+   "salt",
+   "dunes",
+   "valley",
+   "arid",
+   "war"
+  ],
+  "files": {
+   "heights": "nature/terrain/desert_basin.h",
+   "far": "nature/terrain/desert_basin.far.h",
+   "color": "nature/terrain/desert_basin.avif",
+   "mask": "nature/terrain/desert_basin.mask.avif",
+   "farColor": "nature/terrain/desert_basin.far.avif"
+  },
+  "data": {
+   "size": 36000,
+   "n": 1200,
+   "step": 0.2,
+   "base": -83.8,
+   "ring": 4.5,
+   "farN": 384,
+   "farStep": 1,
+   "farBase": -86,
+   "min": -83.9,
+   "max": 2194.1,
+   "where": [
+    36.5,
+    -117.02
+   ],
+   "strips": [
+    {
+     "kind": "ledge",
+     "at": [
+      -6435,
+      9285
+     ],
+     "heading": 105,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -2985,
+      13515
+     ],
+     "heading": 90,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -915,
+      -1185
+     ],
+     "heading": 105,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      11145,
+      13275
+     ],
+     "heading": 30,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      9735,
+      2625
+     ],
+     "heading": 0,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      10965,
+      -2895
+     ],
+     "heading": 0,
+     "length": 520,
+     "width": 26
+    }
+   ]
+  },
+  "bytes": 1148511,
+  "licence": "CC BY 4.0",
+  "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: USGS 3DEP (public domain)",
+  "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://www.earthdata.nasa.gov/data/tools/gibs"
+ },
+ "forest_hills": {
+  "kind": "terrain",
+  "about": "Appalachian ridges and hollows: endless broadleaf forest with farms on the valley floors. Real country, 32 km across, 306 to 1482 m.",
+  "tags": [
+   "forest",
+   "hills",
+   "appalachia",
+   "farms",
+   "woods"
+  ],
+  "files": {
+   "heights": "nature/terrain/forest_hills.h",
+   "far": "nature/terrain/forest_hills.far.h",
+   "color": "nature/terrain/forest_hills.avif",
+   "mask": "nature/terrain/forest_hills.mask.avif",
+   "farColor": "nature/terrain/forest_hills.far.avif"
+  },
+  "data": {
+   "size": 32000,
+   "n": 1200,
+   "step": 0.2,
+   "base": 306.2,
+   "ring": 4.5,
+   "farN": 384,
+   "farStep": 1,
+   "farBase": 136,
+   "min": 306.3,
+   "max": 1482.2,
+   "where": [
+    38.8,
+    -79.35
+   ],
+   "strips": [
+    {
+     "kind": "ledge",
+     "at": [
+      -3240,
+      -9533
+     ],
+     "heading": 15,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -11027,
+      -8680
+     ],
+     "heading": 165,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -7693,
+      -3880
+     ],
+     "heading": 105,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      6360,
+      840
+     ],
+     "heading": 120,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      4680,
+      7827
+     ],
+     "heading": 30,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -2760,
+      -2707
+     ],
+     "heading": 15,
+     "length": 520,
+     "width": 26
+    }
+   ]
+  },
+  "bytes": 1418338,
+  "licence": "CC BY 4.0",
+  "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: USGS 3DEP (public domain)",
+  "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://www.earthdata.nasa.gov/data/tools/gibs"
+ },
+ "island_coast": {
+  "kind": "terrain",
+  "about": "Tropical island in the Pacific: sea cliffs, jungle valleys, beaches, red canyon, open sea all round. Real country, 52 km across, 0 to 1592 m.",
+  "tags": [
+   "coast",
+   "sea",
+   "island",
+   "jungle",
+   "tropical",
+   "beach",
+   "pacific",
+   "war"
+  ],
+  "files": {
+   "heights": "nature/terrain/island_coast.h",
+   "far": "nature/terrain/island_coast.far.h",
+   "color": "nature/terrain/island_coast.avif",
+   "mask": "nature/terrain/island_coast.mask.avif",
+   "farColor": "nature/terrain/island_coast.far.avif"
+  },
+  "data": {
+   "size": 52000,
+   "n": 1200,
+   "step": 0.2,
+   "base": 0,
+   "ring": 4.5,
+   "farN": 384,
+   "farStep": 1,
+   "farBase": 0,
+   "min": 0,
+   "max": 1591.9,
+   "where": [
+    22.06,
+    -159.53
+   ],
+   "strips": [
+    {
+     "kind": "lake_shore",
+     "at": [
+      18308,
+      11505
+     ],
+     "heading": 0,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      -7908,
+      17918
+     ],
+     "heading": 15,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      -22685,
+      9252
+     ],
+     "heading": 105,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      -22685,
+      9035
+     ],
+     "heading": 105,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      18308,
+      11548
+     ],
+     "heading": 0,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      -7865,
+      17918
+     ],
+     "heading": 0,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -14105,
+      8992
+     ],
+     "heading": 120,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -325,
+      -1885
+     ],
+     "heading": 90,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -6088,
+      368
+     ],
+     "heading": 90,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -21472,
+      9078
+     ],
+     "heading": 150,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      21212,
+      -1148
+     ],
+     "heading": 60,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      19088,
+      3835
+     ],
+     "heading": 150,
+     "length": 520,
+     "width": 26
+    }
+   ]
+  },
+  "bytes": 997913,
+  "licence": "CC BY 4.0",
+  "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: USGS 3DEP (public domain)",
+  "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://www.earthdata.nasa.gov/data/tools/gibs"
+ },
+ "japan_mountains": {
+  "kind": "terrain",
+  "about": "Steep green mountains of central Japan with a great volcano, crater lake, forest and towns below. Real country, 36 km across, -1 to 3764 m.",
+  "tags": [
+   "japan",
+   "volcano",
+   "fuji",
+   "touge",
+   "forest",
+   "mountains"
+  ],
+  "files": {
+   "heights": "nature/terrain/japan_mountains.h",
+   "far": "nature/terrain/japan_mountains.far.h",
+   "color": "nature/terrain/japan_mountains.avif",
+   "mask": "nature/terrain/japan_mountains.mask.avif",
+   "farColor": "nature/terrain/japan_mountains.far.avif"
+  },
+  "data": {
+   "size": 36000,
+   "n": 1200,
+   "step": 0.2,
+   "base": -0.6,
+   "ring": 4.5,
+   "farN": 384,
+   "farStep": 1,
+   "farBase": -1,
+   "min": -0.6,
+   "max": 3764.1,
+   "where": [
+    35.285,
+    138.895
+   ],
+   "strips": [
+    {
+     "kind": "lake_shore",
+     "at": [
+      -3645,
+      -14865
+     ],
+     "heading": 135,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      13305,
+      -13905
+     ],
+     "heading": 45,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      -945,
+      -5715
+     ],
+     "heading": 30,
+     "length": 560,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      405,
+      -14775
+     ],
+     "heading": 45,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      -4155,
+      495
+     ],
+     "heading": 30,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      165,
+      5355
+     ],
+     "heading": 105,
+     "length": 480,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      13095,
+      6345
+     ],
+     "heading": 165,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      14805,
+      -11295
+     ],
+     "heading": 120,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -13035,
+      -6735
+     ],
+     "heading": 165,
+     "length": 380,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -12795,
+      14985
+     ],
+     "heading": 0,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      525,
+      -14865
+     ],
+     "heading": 45,
+     "length": 520,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      4125,
+      -945
+     ],
+     "heading": 15,
+     "length": 520,
+     "width": 26
+    }
+   ]
+  },
+  "bytes": 1486262,
+  "licence": "CC BY 4.0",
+  "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014, (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
+  "source": "https://esa-worldcover.org https://spacedata.copernicus.eu https://www.earthdata.nasa.gov/data/tools/gibs"
+ },
+ "view_airfield_day": {
+  "kind": "backdrop",
+  "about": "Old runway in flat green country, summer afternoon with fair-weather clouds. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "airport",
+   "runway",
+   "summer",
+   "clouds",
+   "sunny"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_airfield_day.avif"
+  },
+  "data": {
+   "nits": 35090.695,
+   "sun": {
+    "azimuth": 36,
+    "altitude": 18.2,
+    "lux": 69892
+   }
+  },
+  "bytes": 252242,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/derelict_airfield_01"
+ },
+ "view_airfield_overcast": {
+  "kind": "backdrop",
+  "about": "Small airfield with a hangar and parked light aircraft under low grey cloud. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "airport",
+   "hangar",
+   "grey",
+   "cloudy",
+   "overcast"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_airfield_overcast.avif"
+  },
+  "data": {
+   "nits": 3956.722
+  },
+  "bytes": 159887,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/hanger_exterior_cloudy"
+ },
+ "view_suburb_garden_day": {
+  "kind": "backdrop",
+  "about": "Back garden in a suburb at midday: lawn, hedges, roofs behind them. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "suburb",
+   "house",
+   "lawn",
+   "summer",
+   "sunny",
+   "day"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_suburb_garden_day.avif"
+  },
+  "data": {
+   "nits": 8321.603,
+   "sun": {
+    "azimuth": 36,
+    "altitude": 64.2,
+    "lux": 90773
+   }
+  },
+  "bytes": 489460,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/suburban_garden"
+ },
+ "view_suburb_park_night": {
+  "kind": "backdrop",
+  "about": "Lawn in a suburb at night, trees in orange street light, purple cloud. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "suburb",
+   "street",
+   "lamps",
+   "sodium",
+   "night"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_suburb_park_night.avif"
+  },
+  "data": {
+   "nits": 0.508,
+   "sun": {
+    "azimuth": 197.2,
+    "altitude": 45.3,
+    "lux": 12
+   }
+  },
+  "bytes": 710101,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/street_lamp"
+ },
+ "view_park_autumn": {
+  "kind": "backdrop",
+  "about": "Park meadow with a ring of autumn trees, flat grey light. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "park",
+   "lawn",
+   "autumn",
+   "fall",
+   "overcast",
+   "trees"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_park_autumn.avif"
+  },
+  "data": {
+   "nits": 2780.126
+  },
+  "bytes": 492915,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/tiergarten"
+ },
+ "view_field_sunny": {
+  "kind": "backdrop",
+  "about": "Harvested field to the horizon under a blue sky. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "field",
+   "farm",
+   "countryside",
+   "summer",
+   "sunny"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_field_sunny.avif"
+  },
+  "data": {
+   "nits": 18667.549,
+   "sun": {
+    "azimuth": 36.1,
+    "altitude": 43.5,
+    "lux": 102610
+   }
+  },
+  "bytes": 523776,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/hay_bales"
+ },
+ "view_field_overcast": {
+  "kind": "backdrop",
+  "about": "Green farmland under heavy cloud. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "field",
+   "farm",
+   "countryside",
+   "overcast",
+   "grey"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_field_overcast.avif"
+  },
+  "data": {
+   "nits": 5023.964
+  },
+  "bytes": 325606,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/farmland_overcast"
+ },
+ "view_field_dusk": {
+  "kind": "backdrop",
+  "about": "Flat country at late dusk, deep blue sky, last light on the horizon. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "field",
+   "countryside",
+   "dusk",
+   "evening",
+   "blue",
+   "hour"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_field_dusk.avif"
+  },
+  "data": {
+   "nits": 75.403
+  },
+  "bytes": 152903,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/rural_evening_road"
+ },
+ "view_forest_fog": {
+  "kind": "backdrop",
+  "about": "Inside a pine plantation in fog, green undergrowth. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "forest",
+   "woods",
+   "pine",
+   "fog",
+   "mist",
+   "morning"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_forest_fog.avif"
+  },
+  "data": {
+   "nits": 6137.926
+  },
+  "bytes": 512961,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/misty_pines"
+ },
+ "view_forest_autumn": {
+  "kind": "backdrop",
+  "about": "Inside a beech wood in late autumn, leaf litter and bare trunks. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "forest",
+   "woods",
+   "autumn",
+   "fall",
+   "leaves"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_forest_autumn.avif"
+  },
+  "data": {
+   "nits": 6429.03
+  },
+  "bytes": 755129,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/autumn_forest_02"
+ },
+ "view_mountain_meadow": {
+  "kind": "backdrop",
+  "about": "Alpine meadow with steep mountains all round, morning sun. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "mountains",
+   "alps",
+   "valley",
+   "meadow",
+   "sunny"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_mountain_meadow.avif"
+  },
+  "data": {
+   "nits": 19358.232,
+   "sun": {
+    "azimuth": 36.1,
+    "altitude": 42.1,
+    "lux": 97057
+   }
+  },
+  "bytes": 513998,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/alps_field"
+ },
+ "view_hills_dawn": {
+  "kind": "backdrop",
+  "about": "Dry rocky hills at dawn, pink and violet sky. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "hills",
+   "desert",
+   "dawn",
+   "sunrise",
+   "pink"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_hills_dawn.avif"
+  },
+  "data": {
+   "nits": 507.872
+  },
+  "bytes": 212114,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/kiara_1_dawn"
+ },
+ "view_city_roofs_dusk": {
+  "kind": "backdrop",
+  "about": "Over the roofs of a big city after sunset, high-rise blocks. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "city",
+   "roof",
+   "skyline",
+   "dusk",
+   "evening"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_city_roofs_dusk.avif"
+  },
+  "data": {
+   "nits": 134.753
+  },
+  "bytes": 194773,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/sunset_jhbcentral"
+ },
+ "view_city_square_night": {
+  "kind": "backdrop",
+  "about": "City square at night with old houses and sodium lamps. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "city",
+   "square",
+   "street",
+   "night",
+   "lamps"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_city_square_night.avif"
+  },
+  "data": {
+   "nits": 6.867,
+   "sun": {
+    "azimuth": 58.4,
+    "altitude": 20.8,
+    "lux": 18
+   }
+  },
+  "bytes": 328525,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/hansaplatz"
+ },
+ "view_desert_noon": {
+  "kind": "backdrop",
+  "about": "Stony desert with bare hills at noon, hard light. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "desert",
+   "war",
+   "arid",
+   "rocks",
+   "sunny",
+   "noon"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_desert_noon.avif"
+  },
+  "data": {
+   "nits": 3853.242,
+   "sun": {
+    "azimuth": 38.9,
+    "altitude": 46.5,
+    "lux": 134580
+   }
+  },
+  "bytes": 445732,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/goegap"
+ },
+ "view_beach_morning": {
+  "kind": "backdrop",
+  "about": "Wide wet beach in a bay, misty early morning. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "beach",
+   "sea",
+   "coast",
+   "shore",
+   "morning",
+   "mist"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_beach_morning.avif"
+  },
+  "data": {
+   "nits": 1754.148
+  },
+  "bytes": 77363,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/fish_hoek_beach"
+ },
+ "view_snow_park": {
+  "kind": "backdrop",
+  "about": "Snowed-in park with bare trees, dull winter day. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "snow",
+   "winter",
+   "christmas",
+   "park",
+   "trees"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_snow_park.avif"
+  },
+  "data": {
+   "nits": 9903.975
+  },
+  "bytes": 287243,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/snowy_park_01"
+ },
+ "view_treeline_night": {
+  "kind": "backdrop",
+  "about": "Open ground with a black line of trees, no moon, faint town glow. For g.sky.backdrop: far view and light.",
+  "tags": [
+   "night",
+   "dark",
+   "forest",
+   "edge",
+   "field"
+  ],
+  "files": {
+   "image": "nature/backdrops/view_treeline_night.avif"
+  },
+  "data": {
+   "nits": 0.468
+  },
+  "bytes": 234476,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven",
+  "source": "https://polyhaven.com/a/moonless_golf"
+ },
+ "place:forest": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "woods to walk in",
+  "files": {},
+  "needs": [
+   "veg_bark_beech",
+   "veg_bark_birch",
+   "veg_bark_dark",
+   "veg_bark_moss",
+   "veg_bark_oak",
+   "veg_bark_pine",
+   "veg_fern",
+   "veg_grass_dry",
+   "veg_grass_green",
+   "veg_leaf_atlas",
+   "veg_shrub_fall",
+   "veg_shrub_green",
+   "veg_spray_beech",
+   "veg_spray_birch",
+   "veg_spray_fir",
+   "veg_spray_maple",
+   "veg_spray_maple_fall",
+   "veg_spray_oak",
+   "veg_spray_oak_fall",
+   "veg_spray_pine",
+   "veg_spray_spruce",
+   "veg_twigs_bare",
+   "veg_ground_leaves",
+   "veg_ground_litter",
+   "veg_ground_rot",
+   "veg_ground_moss",
+   "veg_ground_mud",
+   "veg_ground_cliff"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ },
+ "place:wilderness": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "real mountains to fly over",
+  "files": {},
+  "needs": [
+   "veg_bark_beech",
+   "veg_bark_birch",
+   "veg_bark_dark",
+   "veg_bark_moss",
+   "veg_bark_oak",
+   "veg_bark_pine",
+   "veg_fern",
+   "veg_grass_dry",
+   "veg_grass_green",
+   "veg_ground_alpine",
+   "veg_ground_cliff",
+   "veg_ground_dry",
+   "veg_ground_furrows",
+   "veg_ground_grass",
+   "veg_ground_gravel",
+   "veg_ground_leaves",
+   "veg_ground_litter",
+   "veg_ground_moss",
+   "veg_ground_mud",
+   "veg_ground_rock",
+   "veg_ground_rot",
+   "veg_ground_sand",
+   "veg_ground_snow",
+   "veg_ground_stones",
+   "veg_leaf_atlas",
+   "veg_shrub_fall",
+   "veg_shrub_green",
+   "veg_spray_beech",
+   "veg_spray_birch",
+   "veg_spray_fir",
+   "veg_spray_maple",
+   "veg_spray_maple_fall",
+   "veg_spray_oak",
+   "veg_spray_oak_fall",
+   "veg_spray_pine",
+   "veg_spray_spruce",
+   "veg_twigs_bare"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ },
+ "place:countryside": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "fields, hedges and lanes",
+  "files": {},
+  "needs": [
+   "veg_bark_beech",
+   "veg_bark_birch",
+   "veg_bark_dark",
+   "veg_bark_moss",
+   "veg_bark_oak",
+   "veg_bark_pine",
+   "veg_fern",
+   "veg_grass_dry",
+   "veg_grass_green",
+   "veg_ground_alpine",
+   "veg_ground_cliff",
+   "veg_ground_dry",
+   "veg_ground_furrows",
+   "veg_ground_grass",
+   "veg_ground_gravel",
+   "veg_ground_leaves",
+   "veg_ground_litter",
+   "veg_ground_moss",
+   "veg_ground_mud",
+   "veg_ground_rock",
+   "veg_ground_rot",
+   "veg_ground_sand",
+   "veg_ground_snow",
+   "veg_ground_stones",
+   "veg_leaf_atlas",
+   "veg_shrub_fall",
+   "veg_shrub_green",
+   "veg_spray_beech",
+   "veg_spray_birch",
+   "veg_spray_fir",
+   "veg_spray_maple",
+   "veg_spray_maple_fall",
+   "veg_spray_oak",
+   "veg_spray_oak_fall",
+   "veg_spray_pine",
+   "veg_spray_spruce",
+   "veg_twigs_bare",
+   "barn_red",
+   "grain_silo",
+   "hay_bale",
+   "power_pole_simple"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ },
+ "place:desert": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "sand, rock and scrub",
+  "files": {},
+  "needs": [
+   "veg_bark_beech",
+   "veg_bark_birch",
+   "veg_bark_dark",
+   "veg_bark_moss",
+   "veg_bark_oak",
+   "veg_bark_pine",
+   "veg_fern",
+   "veg_grass_dry",
+   "veg_grass_green",
+   "veg_ground_alpine",
+   "veg_ground_cliff",
+   "veg_ground_dry",
+   "veg_ground_furrows",
+   "veg_ground_grass",
+   "veg_ground_gravel",
+   "veg_ground_leaves",
+   "veg_ground_litter",
+   "veg_ground_moss",
+   "veg_ground_mud",
+   "veg_ground_rock",
+   "veg_ground_rot",
+   "veg_ground_sand",
+   "veg_ground_snow",
+   "veg_ground_stones",
+   "veg_leaf_atlas",
+   "veg_shrub_fall",
+   "veg_shrub_green",
+   "veg_spray_beech",
+   "veg_spray_birch",
+   "veg_spray_fir",
+   "veg_spray_maple",
+   "veg_spray_maple_fall",
+   "veg_spray_oak",
+   "veg_spray_oak_fall",
+   "veg_spray_pine",
+   "veg_spray_spruce",
+   "veg_twigs_bare"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ },
+ "place:shore": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "beach and dunes",
+  "files": {},
+  "needs": [
+   "veg_bark_beech",
+   "veg_bark_birch",
+   "veg_bark_dark",
+   "veg_bark_moss",
+   "veg_bark_oak",
+   "veg_bark_pine",
+   "veg_fern",
+   "veg_grass_dry",
+   "veg_grass_green",
+   "veg_ground_alpine",
+   "veg_ground_cliff",
+   "veg_ground_dry",
+   "veg_ground_furrows",
+   "veg_ground_grass",
+   "veg_ground_gravel",
+   "veg_ground_leaves",
+   "veg_ground_litter",
+   "veg_ground_moss",
+   "veg_ground_mud",
+   "veg_ground_rock",
+   "veg_ground_rot",
+   "veg_ground_sand",
+   "veg_ground_snow",
+   "veg_ground_stones",
+   "veg_leaf_atlas",
+   "veg_shrub_fall",
+   "veg_shrub_green",
+   "veg_spray_beech",
+   "veg_spray_birch",
+   "veg_spray_fir",
+   "veg_spray_maple",
+   "veg_spray_maple_fall",
+   "veg_spray_oak",
+   "veg_spray_oak_fall",
+   "veg_spray_pine",
+   "veg_spray_spruce",
+   "veg_twigs_bare"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ },
+ "place:park": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "lawns and old trees",
+  "files": {},
+  "needs": [
+   "veg_bark_beech",
+   "veg_bark_birch",
+   "veg_bark_dark",
+   "veg_bark_moss",
+   "veg_bark_oak",
+   "veg_bark_pine",
+   "veg_fern",
+   "veg_grass_dry",
+   "veg_grass_green",
+   "veg_ground_alpine",
+   "veg_ground_cliff",
+   "veg_ground_dry",
+   "veg_ground_furrows",
+   "veg_ground_grass",
+   "veg_ground_gravel",
+   "veg_ground_leaves",
+   "veg_ground_litter",
+   "veg_ground_moss",
+   "veg_ground_mud",
+   "veg_ground_rock",
+   "veg_ground_rot",
+   "veg_ground_sand",
+   "veg_ground_snow",
+   "veg_ground_stones",
+   "veg_leaf_atlas",
+   "veg_shrub_fall",
+   "veg_shrub_green",
+   "veg_spray_beech",
+   "veg_spray_birch",
+   "veg_spray_fir",
+   "veg_spray_maple",
+   "veg_spray_maple_fall",
+   "veg_spray_oak",
+   "veg_spray_oak_fall",
+   "veg_spray_pine",
+   "veg_spray_spruce",
+   "veg_twigs_bare",
+   "bench_street",
+   "picnic_table",
+   "swing_set"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ }
+}

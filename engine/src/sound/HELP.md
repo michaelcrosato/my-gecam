@@ -1,0 +1,63 @@
+# g.sound - what the camera's microphone hears
+
+There is no mixing desk. Things have their real loudness where they are; the microphone on the camera picks them up with distance, walls, doors,
+echo, doppler, wind and the hand on the camera, and a gain control that pumps puts them on tape. You say **what** sounds and **where**.
+
+**Comes by itself**: footsteps of everybody (by surface and pace), falls, knocks and rolling things, the voices of `person.say`, engines, tyres, horns
+and sirens of vehicles, shots and hits, rain by where one stands (open sky, roof, car), wind, thunder after its lightning, the breath of a frightened
+or running camera holder, rooms and tunnels that ring, tape hiss, dropouts with `g.cam.glitch`.
+
+```ts
+g.sound.ambience('forest_night');                       // always set one: silence is what gives a scene away. null = none
+g.sound.ambience('old_house', { seconds: 4, gain: 1.3 });          // fades over; outdoor sounds come muffled through walls by themselves
+g.sound.play('branch_snap', { at: [-30, -20] });        // at a place, a person, a vehicle or an object (then it moves along)
+g.sound.play('tape_insert');                            // without `at`: in the hands of whoever films
+const ring = g.sound.play('phone_ring_old', { at: phone }); ring.stop();   // loops go on until stop(fade); also ring.gain, ring.rate, ring.done
+g.sound.contact('hit', 'wood', point, 0.8);             // 'step' 'hit' 'scrape' 'drop' of a surface; strength 0.35 soft .. 1 hard
+const e = g.sound.engine('truck', lorry); e.rpm = 1800; e.load = 0.7;      // vehicles do this themselves; e.stop()
+g.sound.music('music_tension');                         // laid over the programme, as television does; null fades it out
+g.sound.music('music_night_drive', { from: car });      // from a small loudspeaker in the scene
+g.sound.level                                           // 0 silent .. 1 deafening at the camera: for things that listen
+```
+Find sounds with `./gecam find --kind sound door`. Shots are `shot_<weapon>`; far away they turn into the right distant thump by themselves.
+
+**Ambiences** forest_night forest_day country_day country_night suburb_day suburb_night city city_day city_night highway desert_wind mountain_wind
+sea_shore jungle_day summer_heat airfield_day race_day stadium_crowd playground_day swimming_pool building_site war_far war_near road_tunnel train_station
+Indoors: house house_clock old_house damp_basement office_day office_night tv_newsroom police_station hospital_ward school_hall restaurant_busy
+bar_crowded party_house factory_hall warehouse_empty airport_terminal subway_ride bus_ride airliner_cabin
+
+**Music** music_tension music_newsroom (sting) music_race_video music_small_town music_war_report music_training_video music_nature_film music_night_drive
+
+**Engines** car sports_car race_car truck bus tank motorcycle chopper_bike dirt_bike moped chainsaw bush_plane transport_plane warbird jet jet_fighter
+helicopter helicopter_army, or exactly: family4 sport4 turbo4 turbo6 boxer4 rotary flat6 police8 muscle8 stock8 race10 diesel6. `rpm` is the crank's; for jets
+per cent, for helicopters the rotor's (about 390).
+
+## Voices
+```ts
+const ray = g.people.add('ranger', { at: [4, -12], voice: 'man_gravel' });       // without `voice` one is chosen by sex and age
+yield ray.say('Did you hear that?');                                             // waits until it is spoken; lips and captions included
+yield ray.say('Get in the car!', { mood: 'scared', loud: true });                // mood and loud change how it is acted, not only how loud
+yield ray.say('[whisper] It is right behind you.');
+yield g.sound.speak('All units, two eleven in progress.', { voice: 'woman_dispatcher', radio: true });   // no body needed; radio: 'police' (true)
+                                      // 'aircraft' 'army' 'phone' 'megaphone' 'intercom' 'tv'
+```
+**Who**: man man_young man_gravel man_deep man_southern man_british man_japanese man_russian man_latino old_man_slow soldier pilot announcer_tv
+announcer_race narrator woman woman_young woman_warm woman_dispatcher woman_reporter woman_british woman_japanese old_woman boy_teen girl_teen boy girl
+(`./gecam find --kind voice`). Several people with a plain voice such as 'man' each get a throat of their own.
+
+**Where**: `at` a person, thing or place. Without it 'narrator', 'announcer_tv' and 'announcer_race' are laid over the programme; anybody else is the one who holds
+the camera.
+
+**How**: mood 'calm' 'happy' 'angry' 'scared' 'sad' 'tired' 'hurt' 'drunk', `loud`, and in the text [whisper] [laugh] [chuckle] [sigh] [gasp] [groan] [sniff]
+[cough] [clear throat]. Write as people talk: short, broken off, "uh", "I mean". English only; names and numbers as they are spoken ("two eleven").
+
+Voices are rendered on this machine from the lines in your source. **Write sentences out in full**: `say(left > 1 ? 'Two left.' : 'One left.')` and lists work,
+`say(`${left} left`)` only as far as the autopilot happened to say it. A line without a recording is a wordless murmur of the right length.
+The files are in `games/<name>/voices`; keep them with the game.
+
+## Checking without ears
+`./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture (names, spectrum, loudness) and tells in words what was heard and which lines can be
+understood. "Drowned out" means: bring the speaker nearer, let him shout, or silence what is louder.
+
+Mistakes people make: no ambience at all; `gain: 5` to make something frightening (move it nearer instead: the gain control only clips); music from the first
+second to the last; a sound that matters while an engine roars; a loop that nobody ever stops.

@@ -91,6 +91,10 @@ export function camouflage(rgb, size, map, mapSize, skin, name, cloth = () => tr
   const c = CAMO[name], f = size / mapSize, lum = [];
   for (let i = 0; i < size * size; i += 5) { const r = rgb[i * 3], g = rgb[i * 3 + 1], b = rgb[i * 3 + 2], l = 0.3 * r + 0.59 * g + 0.11 * b; if (l > 40 && l < 215) lum.push(l); }
   lum.sort((a, b) => a - b); const mid = lum[lum.length >> 1] ?? 120;
+  // Folds without the printed pixels of the original: brightness averaged over a hand's breadth of cloth, plus a little of the detail.
+  const n = size * size, R = Math.round(size / 110), raw = new Float32Array(n), a = new Float32Array(n), soft = new Float32Array(n); for (let i = 0; i < n; i++) raw[i] = 0.3 * rgb[i * 3] + 0.59 * rgb[i * 3 + 1] + 0.11 * rgb[i * 3 + 2];
+  for (let y = 0; y < size; y++) { let t = 0; for (let x = -R; x < size; x++) { if (x + R < size) t += raw[y * size + x + R]; if (x - R - 1 >= 0) t -= raw[y * size + x - R - 1]; if (x >= 0) a[y * size + x] = t / (Math.min(size - 1, x + R) - Math.max(0, x - R) + 1); } }
+  for (let x = 0; x < size; x++) { let t = 0; for (let y = -R; y < size; y++) { if (y + R < size) t += a[(y + R) * size + x]; if (y - R - 1 >= 0) t -= a[(y - R - 1) * size + x]; if (y >= 0) soft[y * size + x] = t / (Math.min(size - 1, y + R) - Math.max(0, y - R) + 1); } }
   for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) {
     const q = Math.floor(y / f) * mapSize + Math.floor(x / f), i = (y * size + x) * 3; if (map.joint[q] < 0 && !map.any) continue;
     const m = skin ? skin[q] : 0; if (m > 0.55 || !cloth(q)) continue;
@@ -98,7 +102,7 @@ export function camouflage(rgb, size, map, mapSize, skin, name, cloth = () => tr
     if (chroma > 70) continue; // flags and coloured badges stay
     const isCloth = smooth(38, 62, l) * (1 - smooth(225, 245, l)), Y = map.pos[q * 3 + 1], P = [map.pos[q * 3], Y, map.pos[q * 3 + 2]];
     let k = 0; c.cuts.forEach((cut, j) => { const h = c.freq[j]; if (fbm(P[0] * h[0] + j * 13.1, P[1] * h[1] + j * 5.3, P[2] * h[2] - j * 7.7) > cut) k = j + 1; });
-    const shade = clamp((l / mid) ** 0.75, 0.3, 1.45), boot = c.boots && Y < 0.17 ? 1 - smooth(0.12, 0.17, Y) : 0;
+    const shade = clamp((soft[y * size + x] / mid) ** 0.9 * (l / Math.max(12, soft[y * size + x])) ** (l < 45 ? 0.8 : 0.22), 0.25, 1.4), boot = c.boots && Y < 0.17 ? 1 - smooth(0.12, 0.17, Y) : 0;
     for (let j = 0; j < 3; j++) { let v = c.colors[k][j] * shade; if (boot) v = lerp(v, c.boots[j] * (0.5 + l / 130), boot); rgb[i + j] = clamp(lerp(rgb[i + j], v, Math.max(isCloth, boot) * (1 - m)), 0, 255); }
   }
 }

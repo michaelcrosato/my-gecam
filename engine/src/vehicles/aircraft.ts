@@ -1,0 +1,446 @@
+import { type Group, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { Controls, Done, Driver, Facing, Game, Hit, Place, Route, Surface, Vehicle } from '../contract.ts';
+import { Assets } from '../core/assets.ts';
+import { Bot } from '../core/autopilot.ts';
+import { choose, fail, options } from '../core/errors.ts';
+import type { Random } from '../core/random.ts';
+import type { Lamp } from '../light/lamps.ts';
+import type { Hittable, World } from '../world/index.ts';
+import { Air } from './flight-air.ts';
+import { autoland } from './flight-bot.ts';
+import { buildCraft, type Craft, splitGear } from './flight-build.ts';
+import { HeliFlight } from './flight-heli.ts';
+import { type Flown, type Goal, Pilot, RotorPilot, stripOf } from './flight-pilot.ts';
+import { AIRFRAMES, ROTORCRAFT } from './flight-types.ts';
+import { fitPass } from './flight-glass.ts';
+import { Flight, type Floor, type Knock } from './flight.ts';
+import type { Readings, Units } from './panel.ts';
+import { glb } from '../props/load.ts';
+
+const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+// Registered from here, so that a game without aircraft is packed without all of this.
+Bot.pilot = autoland;
+Assets.loader('aircraft', async (item, get) => {
+  if (!item.files.model) return { item, scene: null };
+  const scene = await glb(await get('model')); if (item.data?.gear) splitGear(scene, item.data.gear.material, item.data.gear.below, item.data.gear.behind);
+  return { item, scene };
+});
+
+/** What a game may say when it adds one. */
+export interface AircraftOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis' | 'floats' }
+export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 3 bends something. */ verticalSpeed: number; /** Metres beside the centre line, right positive; NaN when it was no known strip. */ centre: number; /** Metres behind the start of the strip. */ distance: number; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
+declare module '../contract.ts' {
+  interface Vehicle {
+    /** Aircraft: notches 0 to 3. */ flaps?: number;
+    /** Degrees: nose up, right wing down. */ readonly pitch?: number; readonly bank?: number;
+    /** Metres above the sea, and above the ground. */ readonly altitude?: number; readonly height?: number;
+    /** m/s as the airspeed dial has it; up is positive. */ readonly airspeed?: number; readonly verticalSpeed?: number;
+    /** 0..1 of full tanks, and of dangerous ice. */ fuel?: number; ice?: number;
+    readonly stalled?: boolean; readonly onGround?: boolean; readonly lastLanding?: Landing | null;
+  }
+}
+
+/** One sky for all aircraft of a game. */
+const skies = new WeakMap<object, { air: Air; tick: number }>();
+function airOf(g: Game): Air {
+  let s = skies.get(g);
+  if (!s) {
+    const month = () => +g.sky.time.slice(5, 7), hour = () => +g.sky.time.slice(11, 13), lat = Math.abs((((g as any).spec?.where as [number, number]) ?? [39, -77])[0]), south = ((((g as any).spec?.where as number[]) ?? [39])[0] < 0 ? 6 : 0);
+    const air = new Air({
+      wind: () => g.sky.wind, weather: () => g.sky.weather, ground: (x, z) => below(g, x, 6000, z, null).y,
+      temperature: () => { const t = 30 - 0.42 * Math.max(0, lat - 8) + 0.27 * lat * Math.cos(((month() + south - 7) / 6) * Math.PI) + 4 * Math.cos(((hour() - 15) / 12) * Math.PI); return g.sky.weather === 'snow' ? Math.min(t, -1) : t; },
+      sun: () => (g.sky.night ? 0 : clamp(g.engine.sky.keyDir.y * 1.5, 0, 1)),
+    }, ((g as any).spec?.seed ?? 1) * 13 + 5);
+    // A place with clouds of its own says how deep one is in them: through g.clouds, or by how white it makes the air round the camera.
+    let own = false; const at = new Vector3();
+    air.seen = (x, y, z) => { const c = (g as any).clouds; if (typeof c?.at === 'function') return c.at(at.set(x, y, z)) as number; own ||= g.engine.tick % 30 === 0 && !!g.scene.getObjectByName('clouds'); return own ? (at.set(x, y, z).distanceToSquared(g.engine.eye.position) < 1600 ? clamp((g.engine.air.density - 0.0012) / 0.045, 0, 1) ** 0.67 : 0) : null; };
+    skies.set(g, (s = { air, tick: -1 }));
+  }
+  if (s.tick !== g.engine.tick) { s.tick = g.engine.tick; s.air.step(1 / 60); }
+  return s.air;
+}
+const from = new Vector3(), DOWN = new Vector3(0, -1, 0), NONE: Floor = { y: 0, normal: { x: 0, y: 1, z: 0 }, surface: 'dirt' };
+/** First solid thing under a point, without the aircraft itself. */
+function below(g: Game, x: number, y: number, z: number, ignore: readonly unknown[] | null): Floor {
+  const h = g.world.ray(from.set(x, y, z), DOWN, 12000, { people: false, vehicles: false, ignore: ignore ?? undefined });
+  return h ? { y: h.point.y, normal: h.normal, surface: h.surface } : { ...NONE };
+}
+
+/** An aeroplane in the world: flown by the player, by a pilot of its own, or parked. */
+export class Aircraft implements Vehicle {
+  readonly id: string;
+  readonly object = new Object3D();
+  /** The physics. A helicopter has its own, with the same readings. */
+  readonly flight: Flight;
+  readonly rotary: boolean;
+  readonly craft: Craft;
+  readonly air: Air;
+  readonly units: Units;
+  controls: Controls & { pitch: number; rudder: number; boost?: boolean } = { steer: 0, throttle: 0, brake: 0, pitch: 0, rudder: 0 };
+  indicator: 'off' | 'left' | 'right' | 'both' = 'off';
+  siren = false;
+  lastLanding: Landing | null = null;
+  /** Strips it knows: `lastLanding` is measured on them, pilots take off and land there. */
+  readonly strips: Route[] = [];
+  /** The orange needle of the radio compass points here: a place, a vehicle, or null. */
+  homing: Place | { position: Vector3 } | null = null;
+  gone = false;
+  /** Heat for the carburettor: 'auto' lets the pilot see to it. */
+  carbHeat: boolean | 'auto' = 'auto';
+  /** Whoever sits in it. */
+  pilot: any = null;
+  /** Told about every touch and scrape, after sound and dust. */
+  onKnock: ((k: Knock) => void) | null = null;
+  private g: Game;
+  private rng: Random;
+  private self: readonly unknown[];
+  private driving: Driver | null = null;
+  /** Whoever flies it without a player's hands, for the curious. */
+  brain: Pilot | RotorPilot | null = null;
+  private lamps: 'off' | 'low' | 'high' | null = null;
+  private mounts = new Map<string, Object3D>();
+  private lights_: { landing: Lamp[]; nav: Lamp[]; panel: Lamp | null; windows: Lamp[] };
+  private voice: { rpm: number; load: number; stop(): void } | null = null;
+  private down: Landing | null = null;
+  private rolled = new Vector3();
+  private busy = 0;
+  private glassIce = 0;
+  private handRight = new Object3D();
+  private clock = 0;
+
+  constructor(g: Game, id: string, o: AircraftOptions) {
+    this.g = g; this.id = id; this.rng = g.rng.fork(`${id}|${g.engine.tick}|${counter++}`); this.air = airOf(g);
+    const where = ((g as any).spec?.where as [number, number]) ?? [39, -77], rotor = ROTORCRAFT[id], spec = AIRFRAMES[id] ?? rotor, jet = !rotor && spec.engines[0].kind === 'jet'; this.rotary = !!rotor;
+    this.units = o.units ?? (jet || rotor || spec.engines.length > 1 ? 'knots' : where[1] < -50 ? 'mph' : where[1] > 60 ? 'kmh' : 'knots');
+    const floor = (x: number, z: number, y: number) => below(g, x, y, z, this.self); this.flight = rotor ? (new HeliFlight(rotor, this.air, floor) as unknown as Flight) : new Flight(spec, this.air, floor, 1 + Math.floor(this.rng.next() * 900));
+    this.flight.assist = o.assist ?? 'gentle'; if (o.fuel !== undefined) this.fuel = o.fuel; if (o.load !== undefined) this.flight.load = clamp(o.load, 0, spec.most); if (o.gear) this.flight.shoes = o.gear;
+    const coat = LIVERY[id] ?? LIVERY.bush_plane, [base, accent, trim] = coat[Math.floor(this.rng.next() * coat.length)];
+    this.craft = buildCraft(g, id, spec, { base, accent: o.color ?? accent, trim, mark: o.plate ?? registration(where, this.rng), units: this.units, seed: 1 + Math.floor(this.rng.next() * 9999), wear: 0.55 + 0.45 * (o.dirt ?? this.rng.next()) }, ((g as any).assets.get(id, 'aircraft', 'vehicles.add') as { scene: Group | null }).scene);
+    this.object.name = id; this.object.add(this.craft.root); this.object.userData.vehicle = true; this.object.add(this.handRight); g.scene.add(this.object); this.self = [this, this.object];
+    this.lights_ = this.fit();
+    const w = g.world as unknown as World; this.shape = { kind: 'vehicle', ray: (a, b, c, d) => this.shot(a, b, c, d) }; w.hittables?.add(this.shape);
+    this.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) this.driver = o.driver;
+    if (o.parked) { for (const e of this.flight.engines) { e.on = false; e.rpm = 0; } this.flight.sticks.brake = 1; } else this.seat(o.pilot);
+  }
+  private shape: Hittable;
+
+  // ---------------------------------------------------------------------------------------------- what games read
+  get position(): Vector3 { return this.flight.position; }
+  get velocity(): Vector3 { return this.flight.velocity; }
+  get heading(): number { return this.flight.now.heading; }
+  set heading(h: number) { if (!Number.isFinite(h)) fail('aircraft.heading', `the heading is ${h}`, 'give degrees clockwise from north.'); this.place(this.position.clone(), h, this.speed); }
+  get speed(): number { const n = this.flight.now, v = this.velocity; return n.ground > 0.02 ? v.length() : 0; }
+  get kmh(): number { return this.speed * 3.6; }
+  get rpm(): number { return this.flight.engines[0].rpm; }
+  get gear(): number { return 0; }
+  get damage(): number { return this.flight.damage; }
+  get wrecked(): boolean { return this.flight.wrecked; }
+  get flaps(): number { return this.flight.sticks.flaps; }
+  set flaps(n: number) { if (!(n >= 0 && n <= 3)) fail('aircraft.flaps', `flaps are ${n}`, 'use a notch: 0 up, 1 for take-off, 2 for the approach, 3 for landing.'); this.flight.sticks.flaps = Math.round(n); }
+  /** Wheels out: true or false, for aircraft whose wheels fold away. They come out by themselves on a slow, low approach when flying gently. */
+  get wheels(): boolean { return this.flight.sticks.wheels; }
+  set wheels(down: boolean) { this.flight.sticks.wheels = !!down || !this.flight.spec.folds; }
+  get pitch(): number { return this.flight.now.pitch; }
+  get bank(): number { return this.flight.now.bank; }
+  get altitude(): number { return this.position.y; }
+  /** Metres between the wheels and the ground. */
+  get height(): number { return Math.max(0, this.flight.now.height - this.stand); }
+  get airspeed(): number { return this.flight.now.cas; }
+  get verticalSpeed(): number { return -this.flight.now.sink; }
+  private get tank(): number { return this.flight.spec.fuel * (this.rotary ? 0.5 : 1); }
+  get fuel(): number { const f = this.flight; return (f.fuel[0] + f.fuel[1]) / (2 * this.tank); }
+  set fuel(x: number) { if (!(x >= 0 && x <= 1)) fail('aircraft.fuel', `fuel is ${x}`, 'it is a share of full tanks: 0 empty .. 1 full.'); this.flight.fuel = [x * this.tank, x * this.tank]; }
+  get ice(): number { return this.flight.ice; }
+  set ice(x: number) { this.flight.ice = clamp(+x || 0, 0, 1); }
+  /** 0 clear glass .. 1 iced over. */
+  get frost(): number { return this.glassIce; }
+  get stalled(): boolean { return !this.onGround && this.flight.now.loose > 0.35; }
+  get onGround(): boolean { return this.flight.onGround; }
+  /** Depth in cloud, 0..1. */
+  get inCloud(): number { return this.flight.sample.cloud; }
+  /** Degrees Celsius outside. */
+  get outside(): number { return this.flight.sample.celsius; }
+  /** 'gentle' holds the attitude you leave it in and works the rudder; 'expert' is stick and rudder, with stalls and spins. */
+  get assist(): 'gentle' | 'expert' { return this.flight.assist; }
+  set assist(a: 'gentle' | 'expert') { if (a !== 'gentle' && a !== 'expert') choose('aircraft.assist', 'setting', a, { gentle: 1, expert: 1 }); this.flight.assist = a; }
+  /** kg of freight on board: heavier means longer runs and slower climbs. */
+  get load(): number { return this.flight.load; }
+  set load(kg: number) { const most = this.flight.spec.most; if (!(kg >= 0 && kg <= most)) fail('aircraft.load', `the load is ${kg} kg`, `the ${this.id.replace(/_/g, ' ')} takes 0 to ${most} kg.`); this.flight.load = kg; }
+  readonly engine = ((a: Aircraft) => ({
+    /** Runs, or is switched on and off. */
+    get on(): boolean { return a.flight.engines.some((e) => e.running); },
+    set on(v: boolean) { for (const e of a.flight.engines) { e.on = v; if (v) e.starter = true; } },
+    /** Trouble: loses power over some seconds and coughs until it stops. `power` is what is left at the end. */
+    fail(o: { seconds?: number; power?: number; which?: number } = {}): void { const v = options('aircraft.engine.fail', o, { seconds: ['number', 6], power: ['number', 0], which: 'integer?' }); a.trouble = { t: 0, seconds: Math.max(0.1, v.seconds), power: clamp(v.power, 0, 1), which: v.which }; },
+    /** As good as new, and running. */
+    fix(): void { a.trouble = null; for (const e of a.flight.engines) { e.health = 1; e.choke = 0; e.on = true; e.starter = true; } },
+    /** Share of its power it can still give, and ice in the carburettor, 0..1. */
+    get health(): number { return Math.min(...a.flight.engines.map((e) => e.health)); }, get carbIce(): number { return a.flight.engines[0].choke; }, get rpm(): number { return a.rpm; },
+  }))(this);
+  private trouble: { t: number; seconds: number; power: number; which?: number } | null = null;
+  private stand = 1.2;
+
+  get lights(): 'off' | 'low' | 'high' { return this.lamps ?? (this.running ? (this.dark && this.height < 150 ? 'high' : 'low') : 'off'); }
+  set lights(l: 'off' | 'low' | 'high') { if (!['off', 'low', 'high'].includes(l)) choose('vehicle.lights', 'setting', l, { off: 1, low: 1, high: 1 }); this.lamps = l; }
+  private get running(): boolean { return this.flight.engines.some((e) => e.running); }
+  private get dark(): boolean { return this.g.sky.night || this.g.engine.sky.keyDir.y < 0.05; }
+  horn(): void { /* aircraft have none; the stall horn sounds by itself */ }
+
+  get driver(): Driver | null { return this.driving; }
+  set driver(d: Driver | null) { if (d !== null && typeof d?.step !== 'function') fail('aircraft.driver', 'that is not a pilot', 'use plane.land(strip), plane.flyTo(place), plane.follow(other), your own { step(plane, dt) {} }, or null.'); this.driving = d; if (!d) this.controls = { steer: 0, throttle: this.flight.sticks.throttle, brake: 0, pitch: 0, rudder: 0 }; }
+
+  // ---------------------------------------------------------------------------------------------- a pilot of its own
+  /** What a pilot sees of this aircraft. */
+  readonly flown: Flown = ((a: Aircraft): Flown => { const f = () => a.flight; return {
+    get position() { return f().position; }, get velocity() { return f().velocity; }, get now() { return f().now; }, get sticks() { return f().sticks; }, get assist() { return f().assist; }, get onGround() { return f().onGround; }, get spec() { return f().spec; }, get tailwheel() { return f().tailwheel; }, get air() { return a.air; }, get mass() { return f().mass; },
+    get usual() { const s = f().spec; return s.empty + s.fuel * (a.rotary ? 0.8 : 1.5) + s.load; }, land: (x, z) => below(a.g, x, 6000, z, a.self).y,
+  }; })(this);
+  private send(goal: Goal): Done {
+    const p = (this.brain ??= this.rotary ? new RotorPilot(this.flown) : new Pilot(this.flown)), self = this; for (const r of this.strips) p.knows(r); p.set(goal); let done = false;
+    const d: Driver = { step(_c, dt) { done = p.step(dt); self.obey(p, dt); } }; this.driver = d;
+    return { get done() { return done || self.driving !== d || self.wrecked; } };
+  }
+  /** Hands of an AI pilot: the lever moves no faster than a player's. */
+  private obey(p: Pilot | RotorPilot, dt: number): void { const o = p.out, c = this.controls, s = this.flight.sticks; c.steer = o.roll; c.pitch = o.pitch; c.rudder = o.yaw; c.brake = o.brake; c.boost = o.boost; c.throttle = clamp(o.throttle, s.throttle - dt * 0.6, s.throttle + dt * 0.6); s.flaps = o.flaps; s.wheels = o.wheels; }
+  /** Flies to a strip and lands there, from the air or from wherever it is parked. */
+  land(strip: Route | { route: Route }): Done { return this.send({ do: 'land', route: routeOf(strip, 'aircraft.land') }); }
+  /** Flies to a place; `height` above the sea (default: safely over the land), `kmh`. */
+  flyTo(to: Place, o: { height?: number; kmh?: number } = {}): Done { const v = options('aircraft.flyTo', o, { height: 'number?', kmh: 'positive?' }), q = this.g.world.point(to); return this.send({ do: 'to', x: q.x, z: q.z, height: v.height, speed: v.kmh && v.kmh / 3.6 }); }
+  /** Follows a flight path given as a Route. */
+  fly(route: Route, o: { height?: number; kmh?: number } = {}): Done { const v = options('aircraft.fly', o, { height: 'number?', kmh: 'positive?' }); return this.send({ do: 'route', route: routeOf(route, 'aircraft.fly'), height: v.height, speed: v.kmh && v.kmh / 3.6 }); }
+  /** Keeps a place beside another aircraft: metres right, up and behind it. */
+  join(leader: { position: Vector3; velocity: Vector3; heading: number }, o: { right?: number; up?: number; back?: number } = {}): Done { const v = options('aircraft.join', o, { right: ['number', 18], up: ['number', 0], back: ['number', 14] }); if (!leader?.velocity) fail('aircraft.join', 'there is nobody to fly beside', 'pass another aircraft: second.join(first, { right: 20, back: 15 }).'); return this.send({ do: 'follow', who: leader, right: v.right, up: v.up, back: v.back }); }
+  /** Hunts it: stays close behind. */
+  hunt(target: { position: Vector3; velocity: Vector3; heading: number }, o: { distance?: number } = {}): Done { const v = options('aircraft.hunt', o, { distance: ['positive', 90] }); if (!target?.velocity) fail('aircraft.hunt', 'there is nothing to hunt', 'pass a vehicle: enemy.hunt(plane).'); return this.send({ do: 'follow', who: target, right: 0, up: 4, back: v.distance, chase: true }); }
+
+  // ---------------------------------------------------------------------------------------------- places
+  /** 'shoulder' behind the pilot, 'driver' beside his head, 'dash', 'face' (looks at him), 'cabin', 'nose', 'wing_l', 'wing_r', 'strut', 'gear', 'tail', ... */
+  mount(name: string): Object3D {
+    let o = this.mounts.get(name); if (o) return o;
+    const [x, y, z, yaw, pitch] = choose('aircraft.mount', 'place', name, this.craft.mounts); o = new Object3D(); o.name = name; o.position.set(x, y, z); o.rotation.order = 'YXZ'; o.rotation.set(pitch * RAD, -yaw * RAD, 0); this.object.add(o); this.mounts.set(name, o); return o;
+  }
+  /** On its wheels at a place, or in the air when given a height and a speed (m/s). */
+  place(at: Place, facing: Facing, speed = 0): void {
+    const w = this.g.world, flat = Array.isArray(at) && at.length === 2, p = w.point(at), h = w.heading(facing, p), f = this.flight;
+    if (![p.x, p.y, p.z, h, speed].every(Number.isFinite)) fail('aircraft.place', `the place is ${p.x}, ${p.y}, ${p.z}, heading ${h}, speed ${speed}`, 'a calculation before this call produced a broken number.');
+    const g0 = below(this.g, p.x, p.y + 4, p.z, this.self); if (speed > 1 && !flat && p.y < g0.y + 3) fail('aircraft.place', `it is to fly ${speed} m/s at ${p.y.toFixed(0)} m, but the ground there is at ${g0.y.toFixed(0)} m`, 'give a greater height: at: [x, 300, z], speed: 50.');
+    if (speed > 1) f.place(p.x, flat ? g0.y + 300 : p.y, p.z, h, speed); else f.place(p.x, g0.y, p.z, h, 0, g0);
+    this.controls.throttle = f.sticks.throttle; this.controls.steer = this.controls.pitch = this.controls.rudder = 0; this.stand = f.onGround ? f.position.y - g0.y : this.stand; this.down = null;
+    if (this.air.floor === 0 && !this.floored) { this.floored = true; let low = Infinity; for (let i = -2; i <= 2; i++) for (let j = -2; j <= 2; j++) low = Math.min(low, below(this.g, p.x + i * 1500, 6000, p.z + j * 1500, this.self).y); this.air.floor = low; }
+    this.pose();
+  }
+  private floored = false;
+  remove(): void { this.gone = true; this.voice?.stop(); this.pilot?.remove?.(); (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1); }
+
+  // ---------------------------------------------------------------------------------------------- every step
+  step(dt: number): void {
+    if (this.gone) return; airOf(this.g);
+    const f = this.flight, c = this.controls, s = f.sticks, g = this.g; this.clock += dt;
+    if (this.driving && !f.wrecked) this.driving.step(this, dt);
+    s.roll = clamp(c.steer || 0, -1, 1); s.pitch = clamp(c.pitch || 0, -1, 1); s.yaw = clamp(c.rudder || 0, -1, 1); s.throttle = clamp(c.throttle || 0, 0, 1); s.brake = clamp(c.brake || 0, 0, 1); s.boost = !!c.boost;
+    if (!this.driving && !this.mine && !this.running) s.brake = 1;
+    f.wetness = g.sky.wet; f.step(dt);
+    this.weather(dt); this.engineRoom(dt); this.bump(); for (const k of f.knocks) this.knock(k); this.settle(dt); this.pose(); this.near = this.g.engine.eye.position.distanceToSquared(this.position) < 900; if (this.near) this.work(dt); this.crew(); this.hum(dt);
+  }
+  private get mine(): boolean { return (this.g as any).made?.get?.('player')?.vehicle === this; }
+  /** Puts the visible aircraft where the flying one is. */
+  private pose(): void { const f = this.flight; this.object.position.copy(f.position); this.object.quaternion.copy(f.quaternion); }
+
+  /** Ice on wings and glass, ice in the carburettor. */
+  private weather(dt: number): void {
+    const f = this.flight, a = f.sample, falling = this.g.sky.falling, t = a.celsius, wet = Math.max(a.cloud, falling * (t > -6 ? 0.25 : 0.06)), fast = clamp(f.now.tas / 55, 0, 1.3);
+    if (t < 0.5 && t > -22 && wet > 0.05 && !f.onGround) { const k = wet * (t > -12 ? 1 : 0.5) * fast; f.ice = Math.min(1, f.ice + (k * dt) / 230); this.glassIce = Math.min(1, this.glassIce + (k * dt) / 95); }
+    else { const melt = t > 1 ? 1 / 70 : 1 / 700; f.ice = Math.max(0, f.ice - melt * dt); this.glassIce = Math.max(0, this.glassIce - (melt + (this.running ? 1 / 160 : 0)) * dt); }
+    for (const e of f.engines) if (e.spec.kind === 'piston') {
+      const damp = Math.max(this.air.damp, a.cloud), risk = clamp((damp - 0.5) * 2, 0, 1) * clamp(1 - Math.abs(t - 6) / 15, 0, 1) * (1.15 - f.sticks.throttle), auto = this.carbHeat === 'auto';
+      e.heat = auto ? (e.heat ? e.choke > 0.01 : e.choke > 0.14) && f.assist === 'gentle' : (this.carbHeat as boolean);
+      e.choke = clamp(e.choke + (e.heat ? -dt / 11 : e.running ? (risk * dt) / 130 : -dt / 60), 0, 1);
+    }
+  }
+  private engineRoom(dt: number): void {
+    const f = this.flight, q = this.trouble; for (const e of f.engines) if (e.starter && (e.rpm > e.spec.idle * 0.8 || !e.on)) e.starter = false;
+    if (q) { q.t += dt; const k = Math.min(1, q.t / q.seconds); f.engines.forEach((e, i) => { if (q.which === undefined || q.which === i) e.health = Math.min(e.health, 1 - k * (1 - q.power)); }); if (k >= 1) this.trouble = null; }
+  }
+  /** Trees, houses, other solid things in the way of nose and wing tips. */
+  private bump(): void {
+    const f = this.flight, v = f.velocity, l = v.length(); if (l < 4 || f.wrecked) return;
+    const b = f.spec.corners, names = this.rotary ? ['nose', 'blade_l', 'blade_r'] : ['nose', 'wing_l', 'wing_r'], tips = names.map((x) => b[x]), i = this.g.engine.tick % 3, look = dir.copy(v).multiplyScalar(1 / l); for (const k of l > 45 ? [0, 1, 2] : [i, (i + 1) % 3]) { const [x, y, z] = tips[k] as [number, number, number], at = spot.set(x, y, z).applyQuaternion(f.quaternion).add(f.position), h = this.g.world.ray(at, look, l / 24, { people: false, vehicles: false, ignore: this.self }); if (h && h.normal.y < 0.72) { f.hurt(names[k], Math.max(0, -h.normal.dot(v)) * 0.9, l * 0.2, h.surface, h.point.x, h.point.y, h.point.z); v.multiplyScalar(k ? 0.8 : 0.25); if (k) f.spin.y += (k === 1 ? 1 : -1) * Math.min(2.5, l * 0.05); this.log(`hit something with the ${names[k].replace('_l', ' on the left').replace('_r', ' on the right')}`); break; } }
+  }
+  private log(t: string): void { if (this.busy <= 0) { this.g.log(`${this.id}: ${t}`); this.busy = 1; } }
+
+  private knock(k: Knock): void {
+    const g = this.g, at = new Vector3(k.x, k.y, k.z), s = Math.min(1, k.speed / 5), any = g as any;
+    if (k.kind === 'touch') {
+      const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: NaN, distance: NaN, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); for (const r of this.strips) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx; if (a > -80 && a < p.length + 80 && Math.abs(b) < 80) { const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; break; } } this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
+      if (k.speed > TOUGH) { f.damage = Math.min(1, f.damage + (k.speed - TOUGH) * 0.14); if (k.speed > TOUGH * 1.9) f.wreck(); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
+      any.sound?.contact?.('hit', k.surface, at, 0.25 + s * 0.75); if (this.mine) g.input.rumble({ strong: 0.25 + s * 0.75, weak: 0.4, seconds: 0.12 + s * 0.2 });
+      if (DUSTY.has(k.surface)) any.fx?.burst?.('dust', at, { size: 0.8 + s * 2, surface: k.surface });
+    } else { any.sound?.contact?.(k.speed > 3 ? 'hit' : 'scrape', k.surface, at, Math.min(1, 0.3 + s)); any.fx?.burst?.(k.speed > 5 ? 'dust' : 'sparks', at, { size: 1 + s * 3, surface: k.surface }); if (this.mine) g.input.rumble({ strong: 1, weak: 1, seconds: 0.3 }); if (this.flight.wrecked && !this.crashed) { this.crashed = true; this.log(`wrecked, ${k.part.replace(/_/g, ' ')} first`); any.fx?.burst?.('smoke', at, { size: 4 }); } }
+    this.onKnock?.(k);
+  }
+  private crashed = false;
+  private settle(dt: number): void { this.busy -= dt; const d = this.down, f = this.flight; if (!d) return; if (f.onGround) { d.roll = Math.hypot(f.position.x - this.rolled.x, f.position.z - this.rolled.z); if (f.now.ground < 0.4) this.down = null; } else if (f.aloft > 4) this.down = null; }
+  private hum(dt: number): void {
+    const f = this.flight, any = this.g as any; if (this.running && !this.voice) this.voice = any.sound?.engine?.(VOICE[this.id] ?? 'propeller', this) ?? null;
+    if (this.voice) { this.voice.rpm = this.rotary ? (f as any).rotor * (f.spec as any).rotor.rpm : this.rpm; this.voice.load = this.rotary ? (f as any).power : clamp(f.sticks.throttle + f.engines[0].lit, 0, 2); }
+    if (this.mine) { const shake = f.now.buffet * 0.5 + (f.onGround ? Math.min(0.4, f.now.ground * 0.012) : 0); this.g.input.hum('aircraft', shake, Math.min(0.5, 0.05 + this.running_ * 0.08 + f.now.buffet * 0.4)); if (this.stalling !== (f.now.loose > (this.rotary ? 0.35 : 0.1) || (!this.rotary && !f.onGround && f.now.alpha * RAD > f.stallAngle - 4 * RAD))) { this.stalling = !this.stalling; if (this.stalling && !f.onGround) this.warn = any.assets?.has?.('stall_horn') && any.sound?.play?.('stall_horn', { at: this, loop: true, gain: 0.6 }) || null; else { this.warn?.stop?.(0.05); this.warn = null; } } }
+    void dt;
+  }
+  private get running_(): number { return this.flight.engines[0].rpm / this.flight.engines[0].spec.rpm; }
+  private stalling = false; private warn: any = null;
+
+  // ---------------------------------------------------------------------------------------------- every picture
+  frame(dt: number): void {
+    if (this.gone) return; const f = this.flight, c = this.craft, s = f.surfaces, n = f.now, th = f.spec.throws, g = this.g, near = this.near;
+    if (c.rotor) { const h = f as unknown as HeliFlight, R = h.spec.rotor.rpm * h.rotor, sh = g.engine.view.model.sensor.shutter; c.rotor.update(R, dt, sh); c.rotor.object.parent!.rotation.set(-Math.PI / 2 + h.surfaces.elevator * 0.12 - 0.05, 0, 0); c.rotor.object.rotation.y = -h.surfaces.aileron * 0.12; c.tailRotor?.update(R * 5.1, dt, sh); }
+    if (c.gear) for (const o of c.gear) o.visible = s.wheels > 0.4; if (c.flames) c.flames.forEach((o, i) => { const l = f.engines[i].lit; o.visible = l > 0.03; (o.material as any).emissiveIntensity = 70000 * l * (0.8 + 0.3 * Math.sin(this.clock * 90 + i)); o.scale.z = 0.5 + l * (0.6 + 0.12 * Math.sin(this.clock * 61 + i * 2)); });
+    const [ar, al] = c.parts.ailerons; if (ar) ar.rotation.x = -s.aileron * th.aileron * RAD * (s.aileron > 0 ? -1 : -0.8) * -1; if (al) al.rotation.x = s.aileron * th.aileron * RAD * (s.aileron > 0 ? 0.8 : 1);
+    for (const o of c.parts.flaps) { o.rotation.x = s.flaps * 38 * RAD; } for (const o of c.parts.elevators) o.rotation.x = -(s.elevator > 0 ? th.up : th.down) * s.elevator * RAD; for (const o of c.parts.rudders) o.rotation.y = s.rudder * th.rudder * RAD;
+    for (const l of f.legs) { const w = c.parts.wheels.get(l.spec.node); if (!w) continue; const up = Math.min(l.push, l.spec.travel * 1.3); w.hub.position.y = w.home[1] + up; w.tyre.rotation.x = -l.roll % (Math.PI * 2); if (l.spec.steer) w.hub.rotation.y = -l.turn; if (w.leg) { w.leg.position.y = up * 0.5; w.leg.rotation.z = Math.sign(w.home[0]) * up * 0.45; } }
+    const shutter = g.engine.view.model.sensor.shutter; for (const p of c.props) p.propeller.update(f.engines[p.engine].rpm, dt, shutter, f.engines[p.engine].spec.turn);
+    this.shine(); this.freeze(dt); this.fog(); this.iris(dt); if (!near) return;
+    const st = f.sticks;
+    const L = c.levers, pull = (o: Object3D | undefined, k: number, far: number) => { if (o) o.position.z = (o.userData.home as Vector3).z + (1 - k) * far; }; if (c.stick && L.throttle) L.throttle.position.z = (L.throttle.userData.home as Vector3).z + 0.07 - 0.16 * st.throttle; else pull(L.throttle, st.throttle, 0.068); if (L.collective) L.collective.rotation.x = (f as any).collective * 0.42; pull(L.prop, 0.75, 0.05); pull(L.mixture, 0.95, 0.04); pull(L.heat, f.engines[0].heat ? 0 : 1, 0.05); if (L.flaps) L.flaps.rotation.x = -s.flaps * 0.62;
+    for (const p of c.pedals) p.position.z = (p.userData.home as Vector3).z - p.userData.side * s.rudder * 0.05;
+    this.read(dt); this.wear();
+  }
+  private near = false;
+  /** Hands on things: what the stick does shows at the yoke, also for whoever sits beside. */
+  private work(dt: number): void {
+    const s = this.flight.surfaces, st = this.flight.sticks, soft = 1 - Math.exp(-dt * 14); this.hands[0] += (s.aileron * 0.75 + st.roll * 0.25 - this.hands[0]) * soft; this.hands[1] += (s.elevator - this.hands[1]) * soft;
+    for (const y of this.craft.yokes) { const h = y.userData.home as Vector3; if (this.craft.stick) { y.rotation.x = this.hands[1] * 0.28; y.rotation.z = -this.hands[0] * 0.3; } else { y.position.z = h.z + this.hands[1] * 0.085; y.rotation.z = -this.hands[0] * 72 * RAD; } }
+    this.reach(dt);
+  }
+  private hands = [0, 0];
+  private seen: Readings | null = null;
+  private read(dt: number): void {
+    const f = this.flight, n = f.now, c = this.craft; if (!c.panel) return; const t = this.g.sky.time, e = f.engines, b = this.homing, p = b === null ? null : Array.isArray(b) || b instanceof Vector3 ? this.g.world.point(b as Place) : (b as { position: Vector3 }).position;
+    const r = (this.seen ??= { rpm: [], load: [], fuel: [0, 0] } as unknown as Readings); r.cas = n.cas; r.altitude = f.position.y; r.climb = -n.sink; r.pitch = n.pitch; r.bank = n.bank; r.heading = n.heading; r.turn = n.turn; r.ball = n.ball; r.gee = n.gee; r.alpha = n.alpha; r.mach = n.mach;
+    if (this.rotary) { r.rpm[0] = (f as any).rotor * 100; r.load[0] = (f as any).power; } else e.forEach((x, i) => { r.rpm[i] = x.rpm; r.load[i] = x.spec.kind === 'piston' ? clamp(((x.running ? 0.18 + 0.82 * f.sticks.throttle : 1) * (f.sample.density / 1.225) * (1 - 0.6 * x.choke) * 30 - 10) / 25, 0, 1) : x.spec.kind === 'jet' ? x.rpm / 100 : (x.torque * x.rpm) / Math.max(1, (x.spec.max * 60) / (2 * Math.PI)); });
+    r.fuel[0] = f.fuel[0] / this.tank; r.fuel[1] = f.fuel[1] / this.tank; r.oilTemp = e[0].oil; r.oilPressure = e[0].pressure; r.carbTemp = f.sample.celsius - 9 + (e[0].heat ? 38 : 0); r.suction = clamp(e[0].rpm / 1800, 0, 1) * 0.72; r.volts = e[0].running ? 0.18 : -0.12; r.outside = f.sample.celsius; r.flaps = f.surfaces.flaps; r.wheels = f.surfaces.wheels; r.clock = +t.slice(11, 13) * 3600 + +t.slice(14, 16) * 60 + +(t.slice(17, 19) || 0);
+    r.beacon = p ? Math.atan2(p.x - f.position.x, -(p.z - f.position.z)) / RAD : null; r.radar = n.height; r.stall = this.stalling; r.lowFuel = this.fuel < 0.12; r.fire = false; r.shake = clamp((e[0].running ? 0.35 + 0.4 * f.sticks.throttle + e[0].rough * 1.5 : 0) + f.sample.rough * 0.12 + n.buffet * 2 + (f.onGround ? n.ground * 0.03 : 0), 0, 3);
+    c.panel.light = this.glowing; c.panel.lift = this.lift; c.panel.update(r, dt); this.jet(r, dt); c.compass?.update(n.heading, Math.max(this.glowing, clamp(this.g.engine.sky.keyLux[1] / 40000 + (this.g.sky.night ? 0 : 0.6), 0, 2) * 14), dt, clamp(n.ball * 2, -1, 1), clamp((n.gee - 1) * 0.6, -1, 1));
+  }
+  private glowing = 0;
+  /** Radar scope and head-up display. */
+  private jet(r: Readings, dt: number): void {
+    const c = this.craft, f = this.flight; if (!c.scope && !c.headUp) return; const seen = this.echoes; seen.length = 0; const all = (this.g.vehicles as any).flying as Aircraft[]; let best: Aircraft | null = null, close = 1e9;
+    for (const o of all) if (o !== this && !o.wrecked) { const d = o.position.distanceTo(this.position), b = ((Math.atan2(o.position.x - f.position.x, -(o.position.z - f.position.z)) / RAD - f.now.heading + 540) % 360) - 180; seen.push({ bearing: b, distance: d, marked: false }); if (Math.abs(b) < 60 && d < close) { close = d; best = o; } } if (best) seen[all.filter((o) => o !== this && !o.wrecked).indexOf(best)].marked = true;
+    c.scope?.update(seen, dt, this.rng.next, this.glowing); const v = this.velocity, l = Math.max(1, v.length()), local = (q: Vector3) => { const p = a.copy(q).applyQuaternion(qa.copy(this.object.quaternion).invert()); return [Math.atan2(p.x, -p.z) / RAD, -Math.atan2(p.y, Math.hypot(p.x, p.z)) / RAD] as [number, number]; }, slip = l > 15 ? local(b.copy(v)) : ([0, 0] as [number, number]), t = best ? local(b.copy(best.position).sub(this.position)) : null;
+    c.headUp?.update(r, slip, t ? { x: t[0], y: t[1], distance: close } : null, this.glowing > 0.3 ? 60 : 26000, dt);
+  }
+  private echoes: { bearing: number; distance: number; marked: boolean }[] = [];
+
+  // ---------------------------------------------------------------------------------------------- light, glass, pilot
+  private fit(): { landing: Lamp[]; nav: Lamp[]; panel: Lamp | null; windows: Lamp[] } {
+    const g = this.g, c = this.craft, hang = (l: Lamp, at: readonly number[], yaw = 0, pitch = 0) => { l.position.set(at[0], at[1], at[2]); l.rotation.order = 'YXZ'; l.rotation.set(pitch * RAD, -yaw * RAD, 0); this.object.add(l); return l; };
+    const landing = c.lamps.landing.map((m) => hang(g.light.lamp({ kind: 'spot', lm: 5200, kelvin: 3100, angle: 15, soft: 0.7, radius: 0.07 }), m, m[3], m[4])), nav = [[c.lamps.left, '#ff2414', 60], [c.lamps.right, '#10d858', 60], [c.lamps.tail, '#fff0d8', 40]].map(([p, color, lm]) => hang((g.light as any).lamp({ kind: 'bulb', lm, color, radius: 0.02, bare: true }), p as number[]));
+    const windows = c.windows.map((w) => { const l = hang(g.light.lamp({ kind: 'window', size: w.size }), w.at, w.yaw + 180, -w.pitch); l.level = DAYLIGHT; return l; });
+    let panel: Lamp | null = null; if (c.panel) { panel = hang(g.light.lamp({ kind: 'spot', lm: 1.1, color: '#ff5a30', angle: 120, soft: 1, radius: 0.012 }), [-0.02, 0.7, -0.28], 0, -42); panel.on = false; }
+    return { landing, nav, panel, windows };
+  }
+  private shine(): void {
+    const l = this.lights_, k = this.lights, near = this.g.engine.eye.position.distanceToSquared(this.position), dark = clamp(1 - this.g.engine.sky.keyLux[1] / 1500, 0, 1) * (this.g.sky.night || this.g.engine.sky.keyDir.y < 0.12 ? 1 : 0);
+    for (const x of l.landing) x.on = k === 'high'; for (const x of l.nav) x.on = k !== 'off' && near < 90000; this.glowing = k !== 'off' ? dark : 0; if (l.panel) { l.panel.on = this.glowing > 0.05 && near < 400; l.panel.level = this.glowing; } for (const w of l.windows) w.on = near < 100;
+    const m = this.craft.mats as any; for (const [n, e] of [['navLeft', 2600], ['navRight', 2600], ['navTail', 2200]] as const) if (m[n]) m[n].emissiveIntensity = k !== 'off' ? e : 0;
+  }
+  /** On film nobody measures for you: the crew set the iris for the view outside, and lets the cabin go dark. Video cameras decide themselves. */
+  private iris(dt: number): void {
+    const v = this.g.engine.view as any, e = v.electronics, h = (this.g.cam as any).holder, inside = !!v.model.film && h?.on && INSIDE.has(h.on.name) && h.on.parent === this.object;
+    if (!inside) { if (this.metering) { this.metering = false; e.manual.exposure = undefined; this.lift = 0; if (this.crewLamp) this.crewLamp.on = false; } return; }
+    const m = v.recorder.meter as Float32Array | undefined, x = v.recorder.meterExposure as number; if (!m || !(x > 0)) return;
+    let n = 0; const L = this.levels; for (let i = 0; i < 768; i++) if (m[i * 8 + 5] < 0.12 && m[i * 8 + 4] < 0.12) L[n++] = 0.3 * m[i * 8] + 0.59 * m[i * 8 + 1] + 0.11 * m[i * 8 + 2];
+    if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.72) hi = mid; else lo = mid; }
+    const { lens, sensor } = v.model, k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60), want = clamp(Math.log2((x * 2 ** lo) / k0), -2 * Math.log2(lens.fMin / lens.f) - 1.5, sensor.gain / 6.02);
+    if (!this.metering || h !== this.heldBy) { this.metering = true; this.heldBy = h; this.stops = want; this.sure = 8; } this.stops += (want - this.stops) * (this.sure-- > 0 ? 0.8 : 1 - Math.exp(-dt / 1.8)); e.manual.exposure = this.stops;
+    // Their lamp under the roof lifts the shadows as far as a battery allows; at night it stays off.
+    const x2 = k0 * 2 ** this.stops, white = 0.32 / x2, lm = this.fill * Math.min(42000, ((Math.PI * white) / 0.7) * 3.6); this.crewLamp ??= this.hangLamp(); this.crewLamp.lm = Math.max(1, lm); this.crewLamp.on = this.fill > 0 && this.stops < -2.5; this.lift = this.stops < -2.5 ? 0.085 / x2 : 0;
+  }
+  /** Strength of the film crew's lamp in the cabin: 0 off, 1 as usual. */
+  fill = 1;
+  private crewLamp: Lamp | null = null;
+  /** Glow of the luminous paint on the dials that keeps them legible against a bright sky, cd/m2. */
+  private lift = 0;
+  private hangLamp(): Lamp { const l = (this.g.light as any).lamp({ kind: 'panel', lm: 100, kelvin: 5300, size: [0.24, 0.12], bare: true }) as Lamp; const m = this.craft.mounts.shoulder; l.position.set(m[0] + 0.12, m[1] + 0.09, m[2] - 0.04); l.rotation.order = 'YXZ'; l.rotation.set(-0.42, 0.1, 0); this.object.add(l); return l; }
+  private metering = false; private heldBy: unknown = null; private stops = 0; private sure = 0; private levels = new Float32Array(768);
+/** Rain and ice on the panes. */
+  private freeze(dt: number): void {
+    const f = this.flight, sky = this.g.sky, a = f.sample, rain = (sky as any).snowing ? 0 : Math.max(sky.falling, a.celsius > 1 ? a.cloud * 0.45 : 0); this.drops += ((a.cloud > 0.02 || sky.falling > 0 ? rain : 0) - this.drops) * Math.min(1, dt * 0.8);
+    for (const p of this.craft.panes) p.update(this.glassIce, this.drops, f.now.tas, dt, this.g.engine.sky.keyDir); fitPass(this.g.engine.view); for (const x of this.g.engine.extra) fitPass(x.view);
+  }
+  /** Without clouds one can see, the air itself has to turn white inside them. */
+  private fog(): void { const g = this.g, e = g.engine; if ((g as any).clouds || !this.near || g.scene.getObjectByName('clouds')) return; const k = this.flight.sample.cloud; if (k > 0.02) e.air.density = Math.max(e.air.density, 0.045 * k ** 1.5); }
+  private drops = 0;
+
+  /** Puts somebody in the left seat, if the people are there. */
+  private seat(who: string | false | undefined): void {
+    if (who === false || !this.craft.eye) return; const g = this.g as any, id = who ?? PILOTS[this.id]; if (!id) return;
+    if (who === undefined && !g.assets?.has?.(id)) return; // not in this game: the seat stays empty rather than stopping it
+    try { const p = this.position; this.pilot = g.people.add(id, { at: [p.x, p.y, p.z], name: 'pilot' }); } catch (e) { if (who) throw e; this.g.log(`no pilot: ${(e as Error).message.split('\n')[0]}`); return; }
+    const e = this.craft.eye, y = this.craft.yokes[0], p = this.pilot; p.ride(this.object, [e[0], e[1], e[2]]); p.object.userData.solid = false;
+    const own = this.craft.grips; if (own) { if (p.body) p.body.wheel = { left: own.left.matrixWorld, right: own.right.matrixWorld }; } else if (y) { grip(this.handLeft, -1); y.add(this.handLeft); if (p.body) p.body.wheel = { left: this.handLeft.matrixWorld, right: this.handRight.matrixWorld }; }
+    for (const [n, x, h, z] of [['ahead', -1, -1.5, -40], ['panel', -0.32, 0.22, -0.8], ['left', -30, -4, -18], ['right', 14, -3, -30], ['engine', -0.14, 0.27, -0.85], ['up', -4, 6, -30]] as const) { const o = new Object3D(); o.position.set(x, h, z); this.object.add(o); this.sights.set(n, o); }
+    if (this.craft.headset) { this.craft.headset.matrixAutoUpdate = false; this.object.add(this.craft.headset); }
+    this.crew();
+  }
+  /** The headset goes where the head bone was put for this picture. */
+  private wear(): void {
+    const h = this.craft.headset, bones = this.pilot?.body?.bones as Object3D[] | undefined; if (!h || !bones) return; if (this.headBone < 0) this.headBone = bones.findIndex((x) => x.name === 'head'); const o = bones[this.headBone]; if (!o) { h.visible = false; return; }
+    this.object.updateWorldMatrix(true, false); h.matrix.copy(this.object.matrixWorld).invert().multiply(o.matrixWorld); h.visible = !!this.pilot.alive;
+  }
+  private headBone = -1;
+  private handLeft = new Object3D();
+  private sights = new Map<string, Object3D>();
+  private glance = 0;
+  /** Keeps the pilot in the seat and his hands on the controls; he looks where pilots look. */
+  private crew(): void {
+    const p = this.pilot; if (!p || !p.alive) return; const own = this.craft.grips; if (own) { own.left.updateWorldMatrix(true, false); own.right.updateWorldMatrix(true, false); } else if (this.craft.yokes[0]) { this.handLeft.updateWorldMatrix(true, false); this.handRight.updateWorldMatrix(true, false); } p.sitIn?.();
+    if ((this.glance -= 1 / 60) > 0 || !p.lookAt) return; const f = this.flight, low = f.now.height < 60, r = this.rng, turn = f.now.bank > 12 ? 'right' : f.now.bank < -12 ? 'left' : null, k = turn && r.chance(0.6) ? turn : low ? (r.chance(0.25) ? 'panel' : 'ahead') : r.pick(['ahead', 'ahead', 'ahead', 'panel', 'panel', 'left', 'left', 'right', 'engine', 'up']);
+    p.lookAt(this.sights.get(k)!); this.glance = k === 'ahead' ? r.range(2, 6) : r.range(0.8, 2.2);
+  }
+  /** The right hand rests on the yoke, and goes to the throttle when there is something to do there. */
+  private onLever = 0; private lastLever = 0; private leverFor = 0;
+  private reach(dt: number): void {
+    const c = this.craft, y = c.yokes[0], t = c.levers.throttle; if (!this.pilot || !y || !t || c.grips) return; const s = this.flight.sticks; if (Math.abs(s.throttle - this.lastLever) > 0.004 || this.flight.onGround || (this.flight.now.height < 120 && s.flaps > 0)) this.leverFor = 1.6; this.lastLever = s.throttle; this.leverFor -= dt;
+    this.onLever += ((this.leverFor > 0 ? 1 : 0) - this.onLever) * (1 - Math.exp(-dt * 4)); const k = this.onLever * this.onLever * (3 - 2 * this.onLever);
+    grip(tmpA, 1); y.updateMatrix(); a.copy(tmpA.position).applyMatrix4(y.matrix); qa.copy(y.quaternion).multiply(tmpA.quaternion); b.copy(t.position).add(spot.set(0.004, 0.02, 0.055)); qb.set(0.08, 0.7, -0.05, 0.7).normalize();
+    this.handRight.position.lerpVectors(a, b, k).add(spot.set(0, 0.05 * Math.sin(k * Math.PI), 0.03 * Math.sin(k * Math.PI))); this.handRight.quaternion.slerpQuaternions(qa, qb, k);
+  }
+
+  // ---------------------------------------------------------------------------------------------- being hit
+  private shot(a0: Vector3, d0: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
+    if (ignore && (ignore.includes(this) || ignore.includes(this.object))) return null; const r = 11; const m = spot.copy(this.position).sub(a0), t = m.dot(d0); if (t < -r || t > max + r || m.lengthSq() - t * t > r * r) return null;
+    const q = qa.copy(this.object.quaternion).invert(), o = a.copy(a0).sub(this.position).applyQuaternion(q), d = b.copy(d0).applyQuaternion(q); let best = max, axis = -1, sign = 1; const O = [o.x, o.y, o.z], D = [d.x, d.y, d.z];
+    for (const [lo, hi] of this.craft.boxes) { let t0 = 0, t1 = best, ax = 0; for (let i = 0; i < 3; i++) { const k = 1 / (D[i] || 1e-12), u = (lo[i] - O[i]) * k, v = (hi[i] - O[i]) * k, n = Math.min(u, v), f = Math.max(u, v); if (n > t0) { t0 = n; ax = i; } t1 = Math.min(t1, f); } if (t0 < t1 && t0 > 0) { best = t0; axis = ax; sign = -Math.sign(D[ax]); } }
+    if (axis < 0) return null; const n = new Vector3(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0).applyQuaternion(this.object.quaternion); return { point: a0.clone().addScaledVector(d0, best), normal: n, distance: best, surface: 'metal' as Surface, object: this.object, person: null, vehicle: this };
+  }
+}
+let counter = 0;
+const dir = new Vector3(), spot = new Vector3(), a = new Vector3(), b = new Vector3(), qa = new Quaternion(), qb = new Quaternion(), tmpA = new Object3D();
+/** Metres per second downwards that the legs take without harm. */
+const TOUGH = 3.3;
+/** Mounts from which one films out of a dark cabin. */
+/** Share of the sky that comes in at a window. More than one: what the ground, the wing and the walls throw back is in it. */
+const DAYLIGHT = 4.5;
+const INSIDE = new Set(['shoulder', 'driver', 'eyes', 'passenger', 'cabin', 'rear', 'dash', 'face']);
+const DUSTY = new Set<Surface>(['dirt', 'sand', 'gravel', 'snow', 'grass', 'mud', 'leaves']);
+const VOICE: Record<string, string> = { bush_plane: 'bush_plane', trainer: 'propeller', crop_duster: 'transport_plane', twin_prop: 'transport_plane', jet_fighter: 'jet_fighter', helicopter: 'helicopter' };
+const PILOTS: Record<string, string> = { bush_plane: 'man_checked_shirt', trainer: 'pilot_white_shirt', crop_duster: 'farmer', twin_prop: 'pilot_airline', helicopter: 'woman_leather_jacket' };
+/** Palm of a hand on one horn of the yoke: +z along the horn, +y where the thumb lies. */
+function grip(o: Object3D, side: 1 | -1): void { o.position.set(side * 0.156, 0.05, 0.004); o.rotation.set(0, 0, 0); o.quaternion.set(0, Math.SQRT1_2, Math.SQRT1_2, 0); }
+function routeOf(r: any, where: string): Route { const q = typeof r?.at === 'function' ? r : r?.route ?? r?.runway; if (typeof q?.at !== 'function') fail(where, 'that is not a strip', 'pass a strip of g.place.wilderness().strips, an airfield, or any Route.'); return q; }
+/** Two or three paint schemes per type: ground colour, line, letters. */
+const LIVERY: Record<string, [string, string, string][]> = {
+  crop_duster: [['#d6b23c', '#2b2b28', '#1d1d1b'], ['#d9d6cb', '#b5472a', '#3a1a12']], twin_prop: [['#e2e0d8', '#7c2f24', '#3b1712'], ['#dfe0dc', '#2c4f78', '#182c44']],
+  bush_plane: [['#d9d6cb', '#a83a22', '#5a1d14'], ['#d8d3c2', '#2f5a86', '#1b3350'], ['#cfae4a', '#33372f', '#1d201b'], ['#c9ccc6', '#3f6b46', '#22392a']], trainer: [['#dedcd2', '#b2462a', '#4a2318'], ['#dcdad0', '#3a6ea0', '#1f3c5c']],
+};
+/** Letters of a made-up aircraft, in the manner of the country. */
+function registration(where: [number, number], r: Random): string { const L = () => 'ABCDEFGHJKLMNPRSTUVWXYZ'[r.int(0, 22)], [lat, lon] = where; if (lon > 128 && lon < 146 && lat > 24) return `JA${r.int(3000, 3999)}`; if (lon > -12 && lon < 3 && lat > 49) return `G-${L()}${L()}${L()}${L()}`; if (lon > 3 && lon < 20 && lat > 44) return `D-E${L()}${L()}${L()}`; if (lon < -50 && lat > 50 && lon > -135) return `C-F${L()}${L()}${L()}`; return `N${r.int(2, 9)}${r.int(100, 999)}${L()}`; }
+
+/** Builds an aircraft for g.vehicles.add. */
+export function makeAircraft(g: Game, id: string, o: AircraftOptions): Aircraft {
+  const v = options('vehicles.add', o as object, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis|floats?', extra: 'any?' }) as AircraftOptions;
+  if (!AIRFRAMES[id] && !ROTORCRAFT[id]) fail('vehicles.add', `"${id}" cannot fly`, `aircraft: ${[...Object.keys(AIRFRAMES), ...Object.keys(ROTORCRAFT)].join(', ')}.`);
+  return new Aircraft(g, id, v);
+}
+export type { Group };

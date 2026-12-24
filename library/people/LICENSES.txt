@@ -1,0 +1,34 @@
+People and motion: sources and licences
+
+1. Avatars, and clips whose names start with m_ or f_: Microsoft Rocketbox Avatar Library, https://github.com/microsoft/Microsoft-Rocketbox (commit 0943055d)
+   MIT License
+   
+   Copyright (c) 2020 Microsoft
+   
+   Permission is hereby granted, free of charge, to any person obtaining a copy
+   of this software and associated documentation files (the "Software"), to deal
+   in the Software without restriction, including without limitation the rights
+   to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+   copies of the Software, and to permit persons to whom the Software is
+   furnished to do so, subject to the following conditions:
+   
+   The above copyright notice and this permission notice shall be included in all
+   copies or substantial portions of the Software.
+   
+   THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+   IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+   FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+   AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+   SOFTWARE.
+
+2. 100STYLE dataset, Ian Mason, Sebastian Starke, Taku Komura, https://zenodo.org/records/8127870, CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Changed: cut, looped, retargeted.
+   Clips: idle_swat, walk_swat, idle_in_the_dark, walk_followed, walk_in_the_dark, walk_zombie, walk_limp, idle_hands_in_pockets, idle_old, jog_relaxed, walk_crouched, march_loop, walk_backwards, walk_depressed, walk_hands_in_pockets, walk_heavy, walk_old, walk_phone, walk_proud, walk_relaxed, walk_rushed
+
+3. CMU Graphics Lab Motion Capture Database, http://mocap.cs.cmu.edu, BVH conversion by Bruce Hahne. Free for use in research and commercial projects; may be part of a sold product, may not be resold as data, even converted.
+   "The data used in this project was obtained from mocap.cs.cmu.edu. The database was created with funding from NSF EIA-0196217."
+   Clips: gun_draw_fire, signal_advance, fall_back, fall_forward, fall_slip, getup_back, getup_front, lie_down, cower_dodge, crying, duck_cover, duck_quick, scared_look, scared_walk, upset, attack_punch, boxing, punching, threaten_raise, direct_traffic, film_camcorder, smoke_drink, wave_help, limp_hold_leg, cold_shiver, pacing, wait_restless, crawl_loop, ladder_up_down, stairs_up, steps_up_down, creep, creep_loop, flashlight_look, search_ground, argue, quarrel_a, quarrel_b, push_heavy
+
+4. Universal Animation Library 1 and 2, Quaternius, https://quaternius.com, CC0 1.0
+   Clips: pistol_aim, pistol_aim_down, pistol_aim_up, pistol_fire, pistol_idle, pistol_reload, throw_overhand, death_back, punch_cross, punch_jab, zombie_scratch, hit_chest, hit_head, hit_knockback, idle_arms_folded, idle_rail, climb_1m, drive_loop, crouch_walk_loop, torch_idle, idle_phone, kneel_fix, pickup_table, push_loop, use_object, walk_carry

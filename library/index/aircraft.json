@@ -1,0 +1,458 @@
+{
+ "aircraft_skin": {
+  "kind": "material",
+  "about": "White-painted riveted aluminium of an old aircraft, scratched and streaked; tint it",
+  "tags": [
+   "aluminium",
+   "rivets",
+   "metal",
+   "aeroplane",
+   "paint",
+   "white"
+  ],
+  "files": {
+   "color": "aircraft/skin.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "rough": 0.45,
+   "surface": "metal"
+  },
+  "bytes": 23804,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json"
+ },
+ "aircraft_seat": {
+  "kind": "material",
+  "about": "Cracked dark brown vinyl with stitched pleats and a strip of cloth tape",
+  "tags": [
+   "vinyl",
+   "leather",
+   "seat",
+   "upholstery",
+   "brown"
+  ],
+  "files": {
+   "color": "aircraft/seat.avif"
+  },
+  "data": {
+   "metres": 0.62,
+   "rough": 0.5,
+   "surface": "cloth"
+  },
+  "bytes": 42154,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json"
+ },
+ "aircraft_headliner": {
+  "kind": "material",
+  "about": "Cream cloth of a cabin roof, stained by water and smoke",
+  "tags": [
+   "cloth",
+   "fabric",
+   "ceiling",
+   "stained"
+  ],
+  "files": {
+   "color": "aircraft/headliner.avif"
+  },
+  "data": {
+   "metres": 0.8,
+   "rough": 0.95,
+   "surface": "cloth"
+  },
+  "bytes": 33728,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json"
+ },
+ "aircraft_floor": {
+  "kind": "material",
+  "about": "Scratched aluminium cargo floor with tie-down rings, mud and boot prints",
+  "tags": [
+   "metal",
+   "floor",
+   "cargo",
+   "worn",
+   "mud"
+  ],
+  "files": {
+   "color": "aircraft/floor.avif"
+  },
+  "data": {
+   "metres": 1.1,
+   "rough": 0.65,
+   "surface": "metal"
+  },
+  "bytes": 99488,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json"
+ },
+ "aircraft_wrinkle": {
+  "kind": "material",
+  "about": "Black wrinkle paint, cracked and dusty, as on instrument panels",
+  "tags": [
+   "black",
+   "paint",
+   "panel",
+   "crackle"
+  ],
+  "files": {
+   "color": "aircraft/wrinkle.avif"
+  },
+  "data": {
+   "metres": 0.4,
+   "rough": 0.78,
+   "surface": "metal"
+  },
+  "bytes": 24204,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json"
+ },
+ "aircraft_panel": {
+  "kind": "picture",
+  "about": "Instrument panel of an old bush plane without its dials",
+  "tags": [
+   "panel",
+   "cockpit"
+  ],
+  "files": {
+   "color": "aircraft/panel.avif"
+  },
+  "data": {
+   "size": [
+    1.024,
+    0.42
+   ]
+  },
+  "bytes": 231821,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json",
+  "hidden": true
+ },
+ "aircraft_door": {
+  "kind": "picture",
+  "about": "Inside of an old cabin door",
+  "tags": [
+   "door",
+   "cabin"
+  ],
+  "files": {
+   "color": "aircraft/door.avif"
+  },
+  "data": {
+   "size": [
+    0.96,
+    0.72
+   ]
+  },
+  "bytes": 57667,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json",
+  "hidden": true
+ },
+ "mail_sack": {
+  "kind": "picture",
+  "about": "Front of a canvas mail sack",
+  "tags": [
+   "mail",
+   "sack",
+   "post"
+  ],
+  "files": {
+   "color": "aircraft/sack.avif"
+  },
+  "data": {
+   "size": [
+    0.6,
+    0.4
+   ]
+  },
+  "bytes": 44367,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json",
+  "hidden": true
+ },
+ "air_chart": {
+  "kind": "picture",
+  "about": "Folded aeronautical chart of a mountainous coast, coffee ring and pencil line",
+  "tags": [
+   "map",
+   "chart",
+   "paper",
+   "aviation"
+  ],
+  "files": {
+   "color": "aircraft/chart.avif"
+  },
+  "data": {
+   "size": [
+    0.6,
+    0.45
+   ]
+  },
+  "bytes": 115804,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json"
+ },
+ "bush_plane": {
+  "kind": "aircraft",
+  "about": "1950s single-engine high-wing bush plane on big soft tyres, tail wheel, mail sacks in the back, a panel of working dials. Lands on 250 m of gravel. 10.9 m span",
+  "tags": [
+   "aeroplane",
+   "plane",
+   "airplane",
+   "bush",
+   "alaska",
+   "mail",
+   "cessna",
+   "flying",
+   "stol",
+   "pilot"
+  ],
+  "files": {},
+  "needs": [
+   "aircraft_skin",
+   "aircraft_seat",
+   "aircraft_headliner",
+   "aircraft_floor",
+   "aircraft_wrinkle",
+   "aircraft_panel",
+   "aircraft_door",
+   "mail_sack",
+   "air_chart",
+   "man_checked_shirt",
+   "stall_horn"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "my-gecam",
+  "source": "engine/src/vehicles/flight-build.ts"
+ },
+ "trainer": {
+  "kind": "aircraft",
+  "about": "1970s two-seat school aeroplane with nose wheel, forgiving to fly, working dials. 10.9 m span",
+  "tags": [
+   "aeroplane",
+   "plane",
+   "airplane",
+   "school",
+   "light",
+   "flying"
+  ],
+  "files": {},
+  "needs": [
+   "aircraft_skin",
+   "aircraft_seat",
+   "aircraft_headliner",
+   "aircraft_floor",
+   "aircraft_wrinkle",
+   "aircraft_panel",
+   "aircraft_door",
+   "mail_sack",
+   "air_chart",
+   "pilot_white_shirt",
+   "stall_horn"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "my-gecam",
+  "source": "engine/src/vehicles/flight-build.ts"
+ },
+ "aircraft_panel_jet": {
+  "kind": "picture",
+  "about": "Instrument panel of a 1980s jet without its dials",
+  "tags": [
+   "panel",
+   "cockpit",
+   "jet"
+  ],
+  "files": {
+   "color": "aircraft/panel_jet.avif"
+  },
+  "data": {
+   "size": [
+    0.62,
+    0.434
+   ]
+  },
+  "bytes": 94816,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json",
+  "hidden": true
+ },
+ "helicopter": {
+  "kind": "aircraft",
+  "about": "Medium transport and rescue helicopter on skids, two-blade rotor, white and orange, 1970s to 90s; hovers by itself when the stick is let go. Rotor 14.6 m",
+  "tags": [
+   "helicopter",
+   "chopper",
+   "rescue",
+   "police",
+   "army",
+   "news",
+   "flying"
+  ],
+  "files": {
+   "model": "aircraft/helicopter.glb"
+  },
+  "needs": [
+   "aircraft_skin",
+   "aircraft_seat",
+   "aircraft_headliner",
+   "aircraft_floor",
+   "aircraft_wrinkle",
+   "aircraft_panel",
+   "aircraft_door",
+   "mail_sack",
+   "air_chart",
+   "stall_horn",
+   "woman_leather_jacket"
+  ],
+  "data": {},
+  "bytes": 1668692,
+  "licence": "CC-BY-4.0",
+  "author": "helijah (Emmanuel Baranger), changed",
+  "source": "https://sketchfab.com/3d-models/90bf99ba20f948a9838623311bd83da3"
+ },
+ "jet_fighter": {
+  "kind": "aircraft",
+  "about": "Small twin-engined single-seat jet of the 1980s with head-up display, radar scope and afterburner. 14.3 m long",
+  "tags": [
+   "jet",
+   "fighter",
+   "plane",
+   "military",
+   "air force",
+   "dogfight",
+   "flying"
+  ],
+  "files": {
+   "model": "aircraft/jet_fighter.glb"
+  },
+  "needs": [
+   "aircraft_skin",
+   "aircraft_seat",
+   "aircraft_headliner",
+   "aircraft_floor",
+   "aircraft_wrinkle",
+   "aircraft_panel",
+   "aircraft_door",
+   "mail_sack",
+   "air_chart",
+   "stall_horn",
+   "aircraft_panel_jet",
+   "racing_driver"
+  ],
+  "data": {
+   "gear": {
+    "material": "DefaultWhite",
+    "below": 1.32,
+    "behind": -4.6
+   }
+  },
+  "bytes": 1406620,
+  "licence": "CC-BY-4.0",
+  "author": "helijah (Emmanuel Baranger), changed",
+  "source": "https://sketchfab.com/3d-models/d5d22b4b37944f0e9bb1e77ede028f2f"
+ },
+ "radial_engine": {
+  "kind": "picture",
+  "about": "Front of a nine-cylinder radial engine in its cowling ring",
+  "tags": [
+   "engine",
+   "radial",
+   "propeller"
+  ],
+  "files": {
+   "color": "aircraft/radial.avif"
+  },
+  "data": {
+   "size": [
+    1.1,
+    1.1
+   ]
+  },
+  "bytes": 43402,
+  "hidden": true,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/aircraft/pictures.json"
+ },
+ "crop_duster": {
+  "kind": "aircraft",
+  "about": "Low-wing agricultural sprayer with a 600 hp radial engine, caged cockpit, spray booms, tail wheel, 1960s to 90s. 13.5 m span",
+  "tags": [
+   "aeroplane",
+   "plane",
+   "farm",
+   "agricultural",
+   "sprayer",
+   "radial",
+   "flying"
+  ],
+  "files": {},
+  "needs": [
+   "aircraft_skin",
+   "aircraft_seat",
+   "aircraft_headliner",
+   "aircraft_floor",
+   "aircraft_wrinkle",
+   "aircraft_panel",
+   "aircraft_door",
+   "mail_sack",
+   "air_chart",
+   "stall_horn",
+   "radial_engine",
+   "farmer"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "my-gecam",
+  "source": "engine/src/vehicles/flight-build.ts"
+ },
+ "twin_prop": {
+  "kind": "aircraft",
+  "about": "Nineteen-seat commuter airliner with two propeller turbines and folding wheels, 1970s, two-seat cockpit with working dials. 15.4 m span",
+  "tags": [
+   "aeroplane",
+   "plane",
+   "airliner",
+   "commuter",
+   "turboprop",
+   "cargo",
+   "flying"
+  ],
+  "files": {},
+  "needs": [
+   "aircraft_skin",
+   "aircraft_seat",
+   "aircraft_headliner",
+   "aircraft_floor",
+   "aircraft_wrinkle",
+   "aircraft_panel",
+   "aircraft_door",
+   "mail_sack",
+   "air_chart",
+   "stall_horn",
+   "pilot_airline"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "my-gecam",
+  "source": "engine/src/vehicles/flight-build.ts"
+ }
+}

@@ -1,0 +1,95 @@
+import { type Material, MeshStandardMaterial, MeshStandardNodeMaterial, type Texture, Vector4 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { Random } from '../core/random.ts';
+
+const { abs, attribute, cross, dFdx, dFdy, dot, float, fract, length, materialReference, min, mix, normalize, normalView, positionView, screenCoordinate, sign, step: edge, uniform, vec2, vec3, vec4 } = TSL as any;
+
+/** What a person wears today: tint (rgb) and how much of the cloth's own colour stays (a), for top, trousers and shoes. */
+export type Dye = [Vector4, Vector4, Vector4];
+export const PLAIN: Dye = [new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1)];
+const dyeOf = [0, 1, 2].map((k) => uniform(new Vector4(1, 1, 1, 1)).onObjectUpdate(({ object }: any, self: any) => { self.value.copy((object.userData.dye ?? PLAIN)[k]); }));
+/** Hair colour: tint and how much of the original stays. */
+const hairDye = uniform(new Vector4(1, 1, 1, 1)).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(object.userData.hair ?? PLAIN[0]); });
+const LUMA = vec3(0.2126, 0.7152, 0.0722), shade = () => attribute('color', 'vec4').rgb;
+
+export interface Maps { color: Texture; normal?: Texture | null; orm?: Texture | null }
+/** Cloth: the garment's own dye, soft sheen towards the edges, folds a little deeper than photographed. */
+export function cloth(m: Maps, sheen = 0.55): MeshStandardNodeMaterial {
+  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughnessMap: m.orm, metalnessMap: m.orm, roughness: 1, metalness: 1 } as any);
+  x.normalScale.setScalar(1.35);
+  const c = (materialReference('map', 'texture') as any).rgb, code = (materialReference('roughnessMap', 'texture') as any).r.mul(3), at = (k: number) => edge(k - 0.5, code).mul(edge(code, k + 0.5));
+  const d = vec4(1, 1, 1, 1).mul(edge(code, 0.5)).add(dyeOf[0].mul(at(1))).add(dyeOf[1].mul(at(2))).add(dyeOf[2].mul(edge(2.5, code)));
+  x.colorNode = vec4(mix(vec3(dot(c, LUMA)), c, d.a).mul(d.rgb).mul(shade()), 1);
+  x.userData.surface = { sheen };
+  return x;
+}
+/** Skin: lit softly past the shadow line by the engine, with reddish folds baked in. */
+export function skin(m: Maps): MeshStandardNodeMaterial {
+  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughnessMap: m.orm, roughness: 1, metalness: 0 } as any);
+  x.colorNode = vec4((materialReference('map', 'texture') as any).rgb.mul(shade()), 1);
+  x.userData.surface = { skin: true };
+  return x;
+}
+/** The wet ball of the eye, in the shade of its lids. */
+export function eye(m: Maps, glint = 0): MeshStandardNodeMaterial {
+  const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.2, metalness: 0 } as any);
+  x.colorNode = vec4((materialReference('map', 'texture') as any).rgb.mul(shade()), 1);
+  if (glint) x.userData.surface = { retro: glint }; // eyes of the night throw a lamp's light straight back
+  return x;
+}
+/** Strands on cards. The edge dissolves into noise that changes with every picture; the camera's own blur turns it into hair. */
+const tick = uniform(0);
+export const nextGrain = (n: number): void => { tick.value = n % 64; };
+export function hair(m: Maps): MeshStandardNodeMaterial {
+  const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.55, metalness: 0, side: 2 } as any), t = materialReference('map', 'texture') as any;
+  const grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(tick.mul(5.588238)), vec2(0.06711056, 0.00583715)))));
+  x.colorNode = vec4(mix(vec3(dot(t.rgb, LUMA)), t.rgb, hairDye.a).mul(hairDye.rgb).mul(shade()), t.a);
+  x.alphaTest = 0.4; x.alphaTestNode = mix(float(0.22), float(0.62), grain);
+  // Light and dark hairs also lean to either side, so that a highlight breaks up into strands instead of lying on them like varnish.
+  const h = dot(t.rgb, LUMA).add(0.012).log().mul(0.0016), px = dFdx(positionView), py = dFdy(positionView), n = normalView, rx = cross(py, n), ry = cross(n, px), det = dot(px, rx), lean = rx.mul(dFdx(h)).add(ry.mul(dFdy(h))).mul(sign(det)), tilt = lean.div(abs(det).add(1e-9)), much = length(tilt);
+  x.normalNode = normalize(n.sub(tilt.mul(min(float(1), float(0.9).div(much.add(1e-4))))));
+  x.roughnessNode = float(0.74);
+  x.userData.cover = 0.75; x.userData.surface = { thin: 0.25 };
+  return x;
+}
+export function glasses(m: Maps): MeshStandardNodeMaterial { const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.25, metalness: 0.2, side: 2, alphaTest: 0.4 } as any); x.userData.cover = 0.3; return x; }
+
+/** Stands in for a person where only rays look: mirrors, shadows, bounced light. Never drawn. */
+export function forRays(map: Texture | null, o: { skin?: boolean; cut?: number; color?: [number, number, number] } = {}): MeshStandardMaterial {
+  const x = new MeshStandardMaterial({ map, roughness: 0.8 });
+  if (o.color) x.color.setRGB(...o.color);
+  if (o.cut) { x.alphaTest = 0.4; x.userData.cover = o.cut; }
+  if (o.skin) x.userData.surface = { skin: true };
+  x.visible = false;
+  return x;
+}
+
+// ------------------------------------------------------------------------------------------------ what people wore
+type Tone = [string, number]; // colour, how much of the cloth's own colour stays
+/** Tops, trousers and shoes as they were sold between 1980 and 1999: mostly muted and a little faded, now and then one loud thing. */
+const TOPS: Tone[] = [['#6d5b52', 0.25], ['#4d5a68', 0.25], ['#59614f', 0.2], ['#a89f8b', 0.15], ['#7a6a55', 0.2], ['#3a414d', 0.15], ['#85857f', 0.1], ['#bcb7a8', 0.1], ['#4d443c', 0.2], ['#3b3b3d', 0.1], ['#74504b', 0.25], ['#5b6d78', 0.2]];
+const LOUD: Tone[] = [['#7d4741', 0.3], ['#47686a', 0.2], ['#8a7748', 0.25], ['#5f5268', 0.2], ['#4e6a53', 0.2], ['#8b6244', 0.25], ['#465f86', 0.25], ['#7a5060', 0.2]];
+const TROUSERS: Tone[] = [['#55616f', 0.3], ['#3a4350', 0.3], ['#7d8792', 0.3], ['#2f2f31', 0.2], ['#857a68', 0.2], ['#585047', 0.2], ['#686966', 0.2], ['#454b44', 0.2]];
+const SHOES: Tone[] = [['#2a2522', 0.3], ['#544438', 0.3], ['#8d8a84', 0.2], ['#1d1d20', 0.3]];
+const SUITS: Tone[] = [['#36383c', 0.3], ['#2c313b', 0.3], ['#4a443c', 0.3], ['#575859', 0.3], ['#23211f', 0.4], ['#5a544b', 0.3]];
+const TEAMS: Tone[] = [['#96322f', 0.2], ['#30477a', 0.2], ['#b5a248', 0.2], ['#cfcdc3', 0.2], ['#35634c', 0.2], ['#a85f36', 0.2]];
+const linear = (hex: string): [number, number, number] => [1, 3, 5].map((i) => { const c = parseInt(hex.slice(i, i + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }) as [number, number, number];
+const lum = (c: readonly number[]) => 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+/** The tint that brings a cloth of a mean colour to a tone, keeping its pattern. Dark cloth cannot become white, nor white black. */
+function towards(tone: Tone, mean: readonly number[] | null, r: Random): Vector4 {
+  if (!mean) return new Vector4(1, 1, 1, 1);
+  const c = linear(tone[0]), from = Math.max(0.012, lum(mean)), fade = r.range(0.85, 1.15), k = tone[1], l = lum(c);
+  const want = Math.min(Math.max(l, from * 0.22), from * 3.2) * fade, g = want / l; // brightness the cloth can reach
+  return new Vector4(...(c.map((v, i) => Math.min(6, (v * g) / Math.max(0.01, from + (mean[i] - from) * k))) as [number, number, number]), k);
+}
+/** Seeded clothes for one body. The first of a kind keeps the clothes it was photographed in. */
+export function dress(wear: string, info: { mean?: (number[] | null)[]; suit?: boolean } | null, r: Random, original: boolean): Dye {
+  const mean = info?.mean ?? [null, null, null], soft = (k: number) => { const f = r.range(1 - k, 1 + k * 0.6); return new Vector4(f * r.range(0.97, 1.03), f, f * r.range(0.96, 1.02), r.range(0.86, 1)); };
+  if (wear === 'none') return [new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1), new Vector4(1, 1, 1, 1)];
+  if (original || wear === 'uniform') { const a = soft(0.1); return [a, info?.suit ? a.clone() : soft(0.1), soft(0.12)]; }
+  if (wear === 'team') { const a = towards(r.pick(TEAMS), mean[0], r); return [a, a.clone(), towards(['#26262a', 0.3], mean[2], r)]; }
+  if (wear === 'suit' || info?.suit) { const a = towards(r.pick(SUITS), mean[0], r); return [a, a.clone(), soft(0.15)]; }
+  if (wear === 'work') { const a = towards(r.pick<Tone>([['#40506a', 0.3], ['#545c4d', 0.25], ['#5f5a50', 0.25], ['#65503f', 0.25], ['#3f444a', 0.25]]), mean[0], r); return [a, r.chance(0.7) ? a.clone() : towards(r.pick(TROUSERS), mean[1], r), soft(0.2)]; }
+  return [r.chance(0.85) ? towards(r.pick(r.chance(0.22) ? LOUD : TOPS), mean[0], r) : soft(0.15), r.chance(0.75) ? towards(r.pick(TROUSERS), mean[1], r) : soft(0.2), r.chance(0.5) ? towards(r.pick(SHOES), mean[2], r) : soft(0.2)];
+}
+export type AnyMaterial = Material;

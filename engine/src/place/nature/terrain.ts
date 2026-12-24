@@ -1,0 +1,176 @@
+import { BufferAttribute, BufferGeometry, Color, DataTexture, Group, InstancedBufferAttribute, InstancedBufferGeometry, LinearFilter, type Material, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, type PerspectiveCamera, RGBAFormat, SRGBColorSpace, type Texture, Vector3 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { Game } from '../../contract.ts';
+import { wrapTexture } from '../../render/interop.ts';
+import { type Land, LAND_WGSL } from './land.ts';
+import { weather } from './materials.ts';
+import type { Palette } from './palette.ts';
+import { raysOnly } from './planting.ts';
+
+const { Fn, abs, attribute, clamp, dot, exp, float, fract, int, max, min, mix, normalize, positionGeometry, positionPrevious, positionWorld, select, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4, wgsl, wgslFn, cameraPosition, sqrt, asin, atan, length } = TSL as any;
+
+const CELLS = 32, REACH = 3.2, FINEST = 32; // cells along a patch; how many of its own sizes away a patch may be; metres of the smallest
+/** The far side of the air: what light is lost and what is added on the way, for things kilometres away. */
+export interface Distance { /** rgb share of light that arrives */ through: any; /** cd/m2 added by the air */ glow: any }
+
+/** Land to the horizon: one grid, laid out again and again, finer near the camera, bending into the next size before it changes. */
+export class Terrain {
+  readonly root = new Group();
+  readonly mesh: Mesh;
+  readonly land: Land;
+  readonly tex: ReturnType<Land['textures']>;
+  readonly code: string;
+  readonly lib: any;
+  /** height, roughness, shore, strip at a point: landAt(p, foot) */
+  readonly at: (p: any, foot: any) => any;
+  readonly air = { loss: uniform(new Vector3()) };
+  /** Snow lies above this height; how sharp the line is. */
+  readonly snowline = uniform(1e5);
+  readonly clock = uniform(0);
+  /** What the season does to the colour of woods seen from above. */
+  readonly leaves = uniform(new Vector3(1, 1, 1));
+  private g: Game;
+  private list = new Float32Array(1500 * 4);
+  private nodes: InstancedBufferAttribute;
+  private geo: InstancedBufferGeometry;
+  private bounds = new Map<string, [number, number]>();
+  private root0: number;
+  readonly shadows: Mesh[] = [];
+  private white = false;
+
+  constructor(g: Game, land: Land, paint: Palette) {
+    this.g = g; this.land = land; this.tex = land.textures(); this.root.name = 'land';
+    const c = land.c;
+    this.code = LAND_WGSL(c.size, c.n, c.ring, c.farN);
+    this.lib = wgsl(this.code);
+    const f = wgslFn('fn landHere(p: vec2f, foot: f32, nearT: texture_2d<f32>, farT: texture_2d<f32>, gradeT: texture_2d<f32>) -> vec4f { return landAt(p, foot, nearT, farT, gradeT); }', [this.lib]), nearT = texture(this.tex.near), farT = texture(this.tex.far), gradeT = texture(this.tex.grades);
+    this.at = (p, foot) => f({ p, foot, nearT, farT, gradeT });
+    this.root0 = 2 ** Math.ceil(Math.log2((c.size * c.ring) / FINEST)) * FINEST;
+    // One patch, unit size.
+    const P: number[] = [], I: number[] = [], n = CELLS;
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(i / n, 0, j / n);
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const a = j * (n + 1) + i, b = a + 1, d = a + n + 1, e = d + 1; I.push(a, d, e, a, e, b); }
+    const geo = (this.geo = new InstancedBufferGeometry());
+    geo.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); geo.setAttribute('normal', new BufferAttribute(Float32Array.from({ length: P.length }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); geo.setIndex(I);
+    this.nodes = new InstancedBufferAttribute(this.list, 4); this.nodes.setUsage(35048); // changes all the time
+    geo.setAttribute('node', this.nodes); geo.instanceCount = 0;
+    const m = (this.mesh = new Mesh(geo, this.material(paint)));
+    m.name = 'land'; m.frustumCulled = false; m.userData.rays = false; m.userData.solid = false;
+    this.root.add(m);
+    this.cast();
+  }
+
+  /** What the air between here and there does to light, cheaply: the engine's own sky gives the colour of the haze. */
+  distance(p: any): Distance {
+    const v = p.sub(cameraPosition), d = length(v), dir = v.div(d.max(1e-3)), skyT = texture(wrapTexture(this.g.engine.sky.map));
+    // Haze lies low: less of it on lines that climb.
+    const low = exp(p.y.add(cameraPosition.y).mul(0.5).div(2600).negate()), through = exp(this.air.loss.mul(d).mul(low).negate());
+    const y = clamp(dir.y, 0.015, 0.09), e = asin(y).div(1.5707963), uvs = vec2(atan(dir.x, dir.z.negate()).div(6.2831853).add(0.5), float(0.5).sub(sqrt(e).mul(0.5)));
+    return { through, glow: skyT.sample(uvs).level(0).rgb.mul(through.oneMinus()) };
+  }
+
+  private material(paint: Palette): Material {
+    const m = new MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 }), node = attribute('node', 'vec4'), c = this.land.c;
+    const foot0 = (d: any) => d.div(CELLS * REACH);
+    m.positionNode = Fn(() => {
+      const s = node.z, g = positionGeometry.xz, p0 = node.xy.add(g.mul(s)), here = this.at(p0, foot0(length(p0.sub(cameraPosition.xz)))).x, d = length(vec3(p0.x, here, p0.y).sub(cameraPosition));
+      // Every second vertex slides onto its neighbour before the next bigger patch takes over.
+      const k = clamp(d.sub(s.mul(REACH + 1.5)).div(s.mul(REACH - 1.5 - 0.15)), 0, 1), odd = fract(g.mul(CELLS / 2)).mul(2 / CELLS), p = p0.sub(odd.mul(s).mul(k)).toVar();
+      const y = this.at(p, foot0(length(p.sub(cameraPosition.xz)))).x, q = vec3(p.x, y, p.y);
+      positionPrevious.assign(q);
+      return q;
+    })();
+    const w = positionWorld, p = w.xz, view = w.sub(cameraPosition), d = length(view), eps = max(d.mul(0.0013), 0.3).toVar(), h = this.at(p, eps.mul(1.4)).toVar(), hx = this.at(p.add(vec2(eps, 0)), eps.mul(1.4)).x, hz = this.at(p.add(vec2(0, eps)), eps.mul(1.4)).x;
+    const noise = wgslFn('fn landNoise(p: vec2f) -> f32 { return noise2(p); }', [this.lib]), up = normalize(vec3(h.x.sub(hx), eps, h.x.sub(hz))).toVar(), slope = up.y.oneMinus();
+    // Colour from above, corrected for what lies under one's feet.
+    const inner = p.div(c.size).add(0.5), outer = p.div(c.size * c.ring).add(0.5), edge = smoothstep(c.size / 2 - 1900, c.size / 2 - 250, max(abs(p.x), abs(p.y))), n1 = noise(p.div(61)).toVar(), n2 = noise(p.div(13)).toVar(), n3 = noise(p.div(3.7)).toVar();
+    const jog = vec2(n1, noise(p.div(57).add(9))).mul(7), above = mix(texture(this.tex.color, inner.add(jog.div(c.size))).rgb, texture(this.tex.farColor, outer).rgb, edge).toVar();
+    const maskT = this.maskTexture(), mask = texture(maskT, inner.add(jog.div(c.size))).toVar(), wood = mask.r.mul(edge.oneMinus()).toVar(), ice = mask.g.mul(edge.oneMinus()).toVar();
+    const wet = smoothstep(0.8, -0.8, h.z.add(n3.mul(1.2)).add(n2.mul(2).mul(smoothstep(0, 40, d)))).toVar(), beach = smoothstep(34, 6, h.z.add(n2.mul(7))).mul(wet.oneMinus()), rock = smoothstep(0.17, 0.36, slope.add(n2.mul(0.05)).add(n1.mul(0.05))).mul(ice.oneMinus().mul(0.8).add(0.2)).toVar();
+    // Structure at three sizes from the scans, each only while the eye can still make it out.
+    const scan = (id: string, q: any) => { const t = texture(paint.color, q).depth(int(paint.layer(id))), mean = texture(paint.color, q).depth(int(paint.layer(id))).level(7).rgb; return t.rgb.div(dot(mean, vec3(0.33)).max(0.01)); };
+    const lum = (v: any) => dot(v, vec3(0.3, 0.5, 0.2)), side = select(abs(up.x).greaterThan(abs(up.z)), vec2(w.z, w.y), vec2(w.x, w.y)), pick = (q: any, qs: any) => mix(mix(mix(lum(scan('ground_alpine', q)), lum(scan('ground_moss', q)), wood), lum(scan('ground_stones', q)), max(beach, h.w.mul(0.3))), lum(scan('ground_cliff', qs)), rock);
+    const small = pick(p.div(3.1), side.div(3.7)), middle = pick(p.div(29).add(0.3), side.div(23).add(0.1)), big = pick(p.div(230).add(0.7), side.div(170).add(0.6));
+    const grain = mix(1, small, smoothstep(170, 15, d).mul(0.9)).mul(mix(1, middle, smoothstep(2600, 150, d).mul(0.85))).mul(mix(1, big, smoothstep(20000, 1500, d).mul(0.7))).clamp(0.3, 2.1).toVar();
+    // Hollows are darker and moister than ribs: the relief itself shades the ground.
+    const relief = wgslFn('fn landForm(p: vec2f, rough: f32, foot: f32) -> f32 { let a = landRelief(p, rough, foot); return a / (0.35 + 14.0 * rough * rough + 1.2 * rough); }', [this.lib])({ p, rough: h.y, foot: eps.mul(1.4) }), form = clamp(relief.mul(0.75).add(1), 0.45, 1.4).toVar();
+    // Close by, true colours of ground take over from the colour seen from space.
+    const near = smoothstep(420, 25, d), base = above.mul(mix(vec3(1), this.leaves.mul(n2.mul(0.25).add(n1.mul(0.2)).add(0.95)), wood)), own = mix(mix(mix(vec3(0.085, 0.082, 0.040), vec3(0.052, 0.050, 0.026), wood), vec3(0.17, 0.155, 0.13), max(beach, h.w.mul(0.42))), vec3(0.15, 0.142, 0.13), rock), land = mix(base, mix(base, own, 0.6), near).mul(grain).mul(form).mul(n1.mul(0.12).add(1)).toVar();
+    const canopy = noise(p.div(6.1)).mul(0.5).add(noise(p.div(2.9)).mul(0.3)), trees = land.mul(mix(1, canopy.mul(0.55).add(0.72), wood.mul(smoothstep(500, 1500, d)).mul(smoothstep(9000, 3000, d))));
+    const snowy = clamp(smoothstep(-90, 110, w.y.sub(this.snowline).add(n1.mul(55)).add(n2.mul(18)).sub(slope.mul(420))).add(smoothstep(0.34, 0.62, ice.add(n2.mul(0.1)))).add(weather.snow.mul(1.25).sub(slope.mul(1.7)).sub(wood.mul(0.25)).add(n3.mul(0.1))), 0, 1).mul(smoothstep(0.62, 0.40, slope)).mul(wet.oneMinus()).toVar();
+    const blue = smoothstep(0.55, 0.9, ice).mul(smoothstep(0.03, 0.2, slope)).mul(0.5), snow = mix(vec3(0.78, 0.80, 0.83), vec3(0.42, 0.56, 0.66), blue).mul(mix(1, big, 0.10)).mul(n2.mul(0.03).add(0.97));
+    // Lakes keep the colour they have from above, darker; ripples move.
+    const t = this.clock, wave = (q: any) => noise(q.div(vec2(5.3, 3.1)).add(vec2(t.mul(0.31), t.mul(0.12)))).mul(0.5).add(noise(q.div(1.7).sub(vec2(t.mul(0.5), t.mul(-0.2)))).mul(0.32)).add(noise(q.div(0.61).add(t.mul(0.9))).mul(0.16)), calm = smoothstep(2600, 60, d), wind = noise(p.div(410).add(t.mul(0.004))).mul(0.5).add(0.5), we = max(eps, 0.12), w0 = wave(p), ripple = vec2(wave(p.add(vec2(we, 0))).sub(w0), wave(p.add(vec2(0, we))).sub(w0)).div(we).mul(0.055).mul(calm).mul(wind.mul(0.8).add(0.35)), lake = min(above, vec3(0.16)).mul(vec3(0.42, 0.5, 0.5)).add(vec3(0.004, 0.007, 0.008));
+    const ground = mix(mix(trees, snow, snowy), lake, wet), air = this.distance(w);
+    m.colorNode = vec4(ground.mul(air.through), 1);
+    m.emissiveNode = air.glow;
+    m.roughnessNode = mix(mix(0.92, 0.75, snowy), mix(wind.mul(0.09).add(0.06), 0.34, smoothstep(900, 9000, d)), wet);
+    const rough = noise(p.div(1.13)).mul(0.5).add(noise(p.div(0.41)).mul(0.3)), tilt = vec2(rough, noise(p.div(1.13).add(31)).mul(0.5)).mul(smoothstep(90, 8, d)).mul(0.22).mul(snowy.oneMinus()), bumped = normalize(up.add(vec3(tilt.x, 0, tilt.y)));
+    m.normalNode = transformNormalToView(normalize(mix(bumped, vec3(ripple.x.negate(), 1, ripple.y.negate()), wet)));
+    m.color = new Color(0.08, 0.08, 0.05);
+    m.userData.ground = 'dirt';
+    return m;
+  }
+  private maskTexture(): Texture {
+    const c = this.land.c, d = new Uint8Array(c.n * c.n * 4);
+    for (let i = 0; i < c.n * c.n; i++) { d[i * 4] = c.mask[i * 3]; d[i * 4 + 1] = c.mask[i * 3 + 2]; d[i * 4 + 3] = 255; }
+    const t = new DataTexture(d, c.n, c.n, RGBAFormat); t.minFilter = t.magFilter = LinearFilter; t.needsUpdate = true;
+    return t;
+  }
+
+  /** Lays the patches out for one camera. */
+  look(camera: PerspectiveCamera): void {
+    const e = camera.matrixWorld.elements, x = e[12], y = e[13], z = e[14], R = this.root0, list = this.list, planes: number[][] = [];
+    const m = camera.projectionMatrix.clone().multiply(camera.matrixWorldInverse).elements;
+    for (const [a, s] of [[0, 1], [0, -1], [1, 1], [1, -1]] as const) { const p = [m[3] + s * m[a], m[7] + s * m[4 + a], m[11] + s * m[8 + a], m[15] + s * m[12 + a]], l = Math.hypot(p[0], p[1], p[2]); planes.push(p.map((v) => v / l)); }
+    let n = 0;
+    const visit = (a: number, b: number, s: number): void => {
+      const [lo, hi] = this.span(a, b, s);
+      for (const p of planes) if (p[0] * (p[0] > 0 ? a + s : a) + p[1] * (p[1] > 0 ? hi : lo) + p[2] * (p[2] > 0 ? b + s : b) + p[3] < 0) return;
+      const dx = Math.max(a - x, 0, x - a - s), dy = Math.max(lo - y, 0, y - hi), dz = Math.max(b - z, 0, z - b - s);
+      if (s > FINEST && Math.hypot(dx, dy, dz) < REACH * s) { const h = s / 2; visit(a, b, h); visit(a + h, b, h); visit(a, b + h, h); visit(a + h, b + h, h); return; }
+      if (n < 1500) { list[n * 4] = a; list[n * 4 + 1] = b; list[n * 4 + 2] = s; list[n * 4 + 3] = 0; n++; }
+    };
+    for (const a of [-R, 0]) for (const b of [-R, 0]) visit(a, b, R);
+    this.geo.instanceCount = n;
+    this.nodes.clearUpdateRanges(); this.nodes.addUpdateRange(0, n * 4); this.nodes.needsUpdate = true;
+  }
+  private span(a: number, b: number, s: number): [number, number] {
+    const key = `${a},${b},${s}`, had = this.bounds.get(key);
+    if (had) return had;
+    const c = this.land.c, q = 6;
+    let lo = Infinity, hi = -Infinity;
+    for (let j = 0; j <= q; j++) for (let i = 0; i <= q; i++) { const px = a + (s * i) / q, pz = b + (s * j) / q, far = Math.max(Math.abs(px), Math.abs(pz)) > c.size / 2 - 300, S = far ? c.size * c.ring : c.size, N = far ? c.farN : c.n, D = far ? c.far : c.h, u = Math.max(0, Math.min(N - 1, Math.floor((px / S + 0.5) * N))), v = Math.max(0, Math.min(N - 1, Math.floor((pz / S + 0.5) * N))), h = D[v * N + u]; if (h < lo) lo = h; if (h > hi) hi = h; }
+    const room = Math.min(900, 30 + s * 0.35), out: [number, number] = [lo - room, hi + room];
+    if (this.bounds.size > 30000) this.bounds.clear();
+    this.bounds.set(key, out);
+    return out;
+  }
+
+  /** What light meets: the same land, coarse and a little lower, in tiles with their own small pictures. */
+  private cast(): void {
+    const c = this.land.c, T = 4, step = 3, q = c.n / T, make = (h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, drop: (i: number, j: number) => number, im: ImageBitmap | ImageData) => {
+      const m = Math.floor(w / st), pos: number[] = [], uv: number[] = [], idx: number[] = [], cs = size / n, at = (i: number, j: number) => { const a = Math.min(n - 1, i), b = Math.min(n - 1, j); let lo = Infinity; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) lo = Math.min(lo, h[Math.max(0, Math.min(n - 1, b + v * (st >> 1))) * n + Math.max(0, Math.min(n - 1, a + u * (st >> 1)))]); return lo - drop(a, b); };
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const a = i0 + i * st, b = j0 + j * st; pos.push((a + 0.5) * cs - size / 2, at(a, b), (b + 0.5) * cs - size / 2); uv.push(i / m, j / m); }
+      for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = j * (m + 1) + i, d = a + m + 1; idx.push(a, d, d + 1, a, d + 1, a + 1); }
+      const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3)); g.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2)); g.setIndex(idx); g.computeVertexNormals();
+      const s = 128, cv = new OffscreenCanvas(s, s), x = cv.getContext('2d')!; let src: any = im; if ('data' in im) { src = new OffscreenCanvas(im.width, im.height); src.getContext('2d').putImageData(im, 0, 0); } const k = im.width / n; x.drawImage(src, i0 * k, j0 * k, w * k, w * k, 0, 0, s, s);
+      const t = new DataTexture(new Uint8Array(x.getImageData(0, 0, s, s).data.buffer as ArrayBuffer), s, s, RGBAFormat); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
+      const me = raysOnly(new Mesh(g, new MeshStandardMaterial({ map: t, roughness: 0.95 }))); me.name = 'land for light'; me.frustumCulled = false; me.userData.solid = false; this.shadows.push(me); this.root.add(me);
+    };
+    const drop = (i: number, j: number) => 2 + this.land.data[(j * c.n + i) * 4 + 1] ** 2 * 22;
+    for (let b = 0; b < T; b++) for (let a = 0; a < T; a++) make(c.h, c.n, c.size, a * q, b * q, q, step, drop, c.color);
+    make(c.far, c.farN, c.size * c.ring, 0, 0, c.farN, 4, () => 90, c.farColor);
+  }
+
+  /** Once per picture: air as clear or thick as the weather says. */
+  frame(time: number): void {
+    const s = this.g.sky.weather, haze = { clear: 1.3, hazy: 7, broken: 1.8, overcast: 2.6, rain: 5, storm: 5, snow: 6, fog: 12 }[s] ?? 1.5;
+    this.air.loss.value.set(5.8e-6 + 4.4e-6 * haze, 13.6e-6 + 4.4e-6 * haze, 33.1e-6 + 4.4e-6 * haze);
+    this.clock.value = time;
+    // A white country throws more light back at the clouds.
+    const white = weather.snow.value > 0.55;
+    if (white !== this.white) { this.white = white; for (const m of this.shadows) { const x = m.material as MeshStandardMaterial & { was?: Texture | null }; if (white) { x.was = x.map; x.map = null; x.color.setRGB(0.68, 0.71, 0.75); } else { x.map = x.was ?? x.map; x.color.setRGB(1, 1, 1); } } }
+  }
+  dispose(): void { this.geo.dispose(); for (const t of Object.values(this.tex)) (t as Texture).dispose(); for (const m of this.shadows) { m.geometry.dispose(); const x = m.material as MeshStandardMaterial; x.map?.dispose(); } }
+}

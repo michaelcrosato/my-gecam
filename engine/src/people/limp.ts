@@ -1,0 +1,96 @@
+import { Vector3 } from 'three/webgpu';
+import type { World } from '../world/index.ts';
+import type { Body } from './body.ts';
+import { between, J, type Skeleton80 } from './rig.ts';
+
+/** Points of a falling body and how thick it is there. */
+const POINTS: [string, number][] = [['hips', 0.1], ['upperChest', 0.12], ['head', 0.09], ['leftUpperArm', 0.07], ['leftLowerArm', 0.045], ['leftHand', 0.035], ['rightUpperArm', 0.07], ['rightLowerArm', 0.045], ['rightHand', 0.035], ['leftUpperLeg', 0.09], ['leftLowerLeg', 0.06], ['leftFoot', 0.055], ['rightUpperLeg', 0.09], ['rightLowerLeg', 0.06], ['rightFoot', 0.055]];
+const [H, C, HD, LS, LE, LW, RS, RE, RW, LH, LK, LF, RH, RK, RF] = POINTS.map((_, i) => i);
+/** Rods that keep their length; the trunk is braced so that it bends only a little. */
+const RODS: [number, number, number][] = [[H, C, 1], [C, HD, 1], [LS, RS, 1], [LH, RH, 1], [H, LH, 1], [H, RH, 1], [C, LS, 1], [C, RS, 1], [LH, LS, 0.5], [RH, RS, 0.5], [LH, RS, 0.4], [RH, LS, 0.4], [H, LS, 0.5], [H, RS, 0.5], [HD, LS, 0.7], [HD, RS, 0.7], [H, HD, 0.25], [LS, LE, 1], [LE, LW, 1], [RS, RE, 1], [RE, RW, 1], [LH, LK, 1], [LK, LF, 1], [RH, RK, 1], [RK, RF, 1]];
+/** Nothing folds flat: least distance of two points as a share of the stretched limb, at first and once strength has gone. */
+const FOLDS: [number, number, number, number, number][] = [[LS, LE, LW, 0.42, 0.55], [RS, RE, RW, 0.42, 0.55], [LH, LK, LF, 0.4, 0.66], [RH, RK, RF, 0.4, 0.7], [C, H, LK, 0.55, 0.78], [C, H, RK, 0.55, 0.78]];
+
+/** A body without strength: falls, slides, bends over edges and comes to rest on whatever is there. */
+export class Limp {
+  done = false;
+  /** Seconds since it went down. */
+  age = 0;
+  private p: Float64Array; private o: Float64Array; private len: number[]; private fold: number[]; private side = 1;
+  private body: Body; private world: World;
+  private still = 0;
+  private tone: Float64Array;
+  private a = new Vector3(); private b = new Vector3(); private floor = new Float64Array(POINTS.length).fill(-1e9); private turn = 0;
+
+  /** `push` is a speed given to the part nearest to `at`. */
+  constructor(body: Body, world: World, velocity: Vector3, push: Vector3, at: Vector3 | null) {
+    this.body = body; this.world = world;
+    const n = POINTS.length, p = (this.p = new Float64Array(n * 3)), o = (this.o = new Float64Array(n * 3)), v = this.a;
+    POINTS.forEach(([name], i) => { body.jointAt(J[name], v); if (name === 'head') v.y += 0.08; p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z; });
+    const near = (i: number) => (at ? Math.exp(-((p[i * 3] - at.x) ** 2 + (p[i * 3 + 1] - at.y) ** 2 + (p[i * 3 + 2] - at.z) ** 2) / 0.09) : i === C ? 1 : 0.4), dt = 1 / 60;
+    for (let i = 0; i < n; i++) { const k = 0.35 + near(i) * 0.9; o[i * 3] = p[i * 3] - (velocity.x + push.x * k) * dt; o[i * 3 + 1] = p[i * 3 + 1] - (velocity.y + push.y * k - (i === H ? 0.6 : 0)) * dt; o[i * 3 + 2] = p[i * 3 + 2] - (velocity.z + push.z * k) * dt; }
+    const d = (i: number, j: number) => Math.hypot(p[i * 3] - p[j * 3], p[i * 3 + 1] - p[j * 3 + 1], p[i * 3 + 2] - p[j * 3 + 2]);
+    this.len = RODS.map(([i, j]) => d(i, j)); this.fold = FOLDS.map(([i, j, k]) => d(i, j) + d(j, k));
+    this.side = (p[LH * 3] - p[RH * 3]) * (velocity.x + push.x) + (p[LH * 3 + 2] - p[RH * 3 + 2]) * (velocity.z + push.z) >= 0 ? 1 : -1;
+    this.tone = p.slice();
+    body.limp = (sk) => this.pose(sk);
+  }
+  step(dt: number): void {
+    if (this.done) return;
+    this.age += dt;
+    const { p, o, floor } = this, n = POINTS.length; let moved = 0;
+    for (let i = 0; i < n; i++) {
+      const k = i * 3, drag = 0.995, x = p[k], y = p[k + 1], z = p[k + 2]; let vx = (x - o[k]) * drag, vy = (y - o[k + 1]) * drag, vz = (z - o[k + 2]) * drag;
+      const r = POINTS[i][1];
+      if (y < floor[i] + r + 0.012) { const f = Math.exp(-dt * 9); vx *= f; vz *= f; if (vy < 0 && vy > -0.01) vy = 0; } // cloth on the ground does not slide far
+      const l = Math.hypot(vx, vy, vz), max = 0.25; if (l > max) { vx *= max / l; vy *= max / l; vz *= max / l; }
+      o[k] = x; o[k + 1] = y; o[k + 2] = z; p[k] = x + vx; p[k + 1] = y + vy - 9.81 * dt * dt; p[k + 2] = z + vz; moved = Math.max(moved, l);
+      // Walls and furniture.
+      if (l > 0.012) { const hit = this.world.ray(this.a.set(x, y, z), this.b.set(vx, vy, vz), l + r, { people: false }); if (hit && hit.normal.y < 0.6) { const into = (p[k] - hit.point.x) * hit.normal.x + (p[k + 1] - hit.point.y) * hit.normal.y + (p[k + 2] - hit.point.z) * hit.normal.z; if (into < r) { p[k] += hit.normal.x * (r - into); p[k + 1] += hit.normal.y * (r - into); p[k + 2] += hit.normal.z * (r - into); } } }
+    }
+    // The ground under a third of the points each step: it does not change that fast.
+    for (let i = this.turn++ % 3; i < n; i += 3) { const k = i * 3; floor[i] = this.world.ground(p[k], p[k + 2], p[k + 1] + 0.35).y; }
+    // What strength is left in the first moments keeps arms and legs from flailing.
+    const tone = Math.max(0, 0.5 - this.age) * 0.16;
+    if (tone > 0) for (let i = 1; i < n; i++) for (let a = 0; a < 3; a++) { const want = p[a] + (this.tone[i * 3 + a] - this.tone[a]); p[i * 3 + a] += (want - p[i * 3 + a]) * tone * (a === 1 ? 0.5 : 1); }
+    // Nobody sits up without strength: the trunk goes over to one side.
+    const up = p[C * 3 + 1] - p[H * 3 + 1]; if (this.age > 0.35 && up > 0.12) { const x = p[LS * 3] - p[RS * 3], z = p[LS * 3 + 2] - p[RS * 3 + 2], q = (this.side * Math.min(1, up / 0.35) * 5 * dt * dt) / (Math.hypot(x, z) || 1); for (const i of [C, HD, LS, RS]) { p[i * 3] += x * q; p[i * 3 + 2] += z * q; } }
+    const slack = Math.min(1, Math.max(0, (this.age - 0.25) / 0.9));
+    for (let it = 0; it < 8; it++) {
+      RODS.forEach(([i, j, s], c) => this.rod(i, j, this.len[c], s));
+      FOLDS.forEach(([i, , j, tight, loose], c) => { const a = i * 3, b = j * 3, least = this.fold[c] * (tight + (loose - tight) * slack), d = Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]); if (d < least) this.rod(i, j, least, 0.35); });
+      for (let i = 0; i < n; i++) { const k = i * 3 + 1, g = floor[i] + POINTS[i][1]; if (p[k] < g) p[k] = g; }
+    }
+    // Knees bend forwards, elbows do not bend back.
+    this.front(vF); for (const [h, k, f] of [[LH, LK, LF], [RH, RK, RF]]) { const mx = (p[h * 3] + p[f * 3]) / 2, my = (p[h * 3 + 1] + p[f * 3 + 1]) / 2, mz = (p[h * 3 + 2] + p[f * 3 + 2]) / 2, d = (p[k * 3] - mx) * vF.x + (p[k * 3 + 1] - my) * vF.y + (p[k * 3 + 2] - mz) * vF.z; if (d < 0.02) { const q = (0.02 - d) * 0.35; p[k * 3] += vF.x * q; p[k * 3 + 1] += vF.y * q; p[k * 3 + 2] += vF.z * q; } }
+    this.still = moved < 0.0035 ? this.still + dt : 0;
+    if ((this.still > 0.4 && this.age > 0.8) || this.age > 7) this.done = true;
+  }
+  /** Which way the hips face. */
+  private front(out: Vector3): void { const p = this.p; vX.set(p[LH * 3] - p[RH * 3], p[LH * 3 + 1] - p[RH * 3 + 1], p[LH * 3 + 2] - p[RH * 3 + 2]); vY.set(p[C * 3] - p[H * 3], p[C * 3 + 1] - p[H * 3 + 1], p[C * 3 + 2] - p[H * 3 + 2]); out.crossVectors(vX, vY).normalize(); }
+  private rod(i: number, j: number, l: number, s: number): void { const p = this.p, a = i * 3, b = j * 3, x = p[b] - p[a], y = p[b + 1] - p[a + 1], z = p[b + 2] - p[a + 2], d = Math.hypot(x, y, z) || 1e-6, k = ((d - l) / d) * 0.5 * s; p[a] += x * k; p[a + 1] += y * k; p[a + 2] += z * k; p[b] -= x * k; p[b + 1] -= y * k; p[b + 2] -= z * k; }
+  /** Middle of the body, for everybody who asks where it lies. */
+  middle(out: Vector3): Vector3 { return out.set(this.p[0], this.p[1] - 0.1, this.p[2]); }
+
+  /** Puts the skeleton where the points are. */
+  private pose(sk: Skeleton80): void {
+    const root = this.body.root, yaw = root.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw), [sw, sh] = this.body.scale, q = this.p, L = local;
+    for (let i = 0; i < POINTS.length; i++) { const x = q[i * 3] - root.position.x, y = q[i * 3 + 1] - root.position.y, z = q[i * 3 + 2] - root.position.z; L[i * 3] = (x * c - z * s) / sw; L[i * 3 + 1] = y / sh; L[i * 3 + 2] = (x * s + z * c) / sw; }
+    const at = (i: number, v: Vector3) => v.set(L[i * 3], L[i * 3 + 1], L[i * 3 + 2]), basis = (l: number, r: number, from: number, to: number, out: Float64Array) => { vX.subVectors(at(l, vX), at(r, vZ)); vY.subVectors(at(to, vY), at(from, vZ)); vZ.crossVectors(vX, vY).normalize(); vY.normalize(); vX.crossVectors(vY, vZ).normalize(); toQ(vX, vY, vZ, out); };
+    at(H, vX); sk.hips[0] = vX.x; sk.hips[1] = vX.y; sk.hips[2] = vX.z; sk.P[0] = vX.x; sk.P[1] = vX.y; sk.P[2] = vX.z;
+    basis(LH, RH, H, C, qH); basis(LS, RS, H, HD, qC); sk.setQ(J.hips, qH); sk.below(J.hips);
+    for (const [j, w] of [[J.spine, 0.3], [J.chest, 0.65], [J.upperChest, 1]] as const) { mix(qH, qC, w, qM); sk.setQ(j, qM); sk.below(j); }
+    const point = (a: number, b: number, i: number) => { const P = sk.P, x = P[b * 3] - P[a * 3], y = P[b * 3 + 1] - P[a * 3 + 1], z = P[b * 3 + 2] - P[a * 3 + 2]; between(qM, x, y, z, L[i * 3] - P[a * 3], L[i * 3 + 1] - P[a * 3 + 1], L[i * 3 + 2] - P[a * 3 + 2]); sk.turn(a, qM); };
+    point(J.leftUpperArm, J.leftLowerArm, LE); point(J.leftLowerArm, J.leftHand, LW); point(J.rightUpperArm, J.rightLowerArm, RE); point(J.rightLowerArm, J.rightHand, RW);
+    point(J.leftUpperLeg, J.leftLowerLeg, LK); point(J.leftLowerLeg, J.leftFoot, LF); point(J.rightUpperLeg, J.rightLowerLeg, RK); point(J.rightLowerLeg, J.rightFoot, RF);
+  }
+}
+const vX = new Vector3(), vY = new Vector3(), vZ = new Vector3(), vF = new Vector3(), qH = new Float64Array(4), qC = new Float64Array(4), qM = new Float64Array(4), local = new Float64Array(POINTS.length * 3);
+function mix(a: Float64Array, b: Float64Array, w: number, out: Float64Array): void { const s = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3] < 0 ? -w : w; let l = 0; for (let i = 0; i < 4; i++) { out[i] = a[i] * (1 - w) + b[i] * s; l += out[i] * out[i]; } l = Math.sqrt(l) || 1; for (let i = 0; i < 4; i++) out[i] /= l; }
+function toQ(x: Vector3, y: Vector3, z: Vector3, out: Float64Array): void {
+  const t = x.x + y.y + z.z; let s: number;
+  if (t > 0) { s = 0.5 / Math.sqrt(t + 1); out[3] = 0.25 / s; out[0] = (y.z - z.y) * s; out[1] = (z.x - x.z) * s; out[2] = (x.y - y.x) * s; }
+  else if (x.x > y.y && x.x > z.z) { s = 2 * Math.sqrt(1 + x.x - y.y - z.z); out[3] = (y.z - z.y) / s; out[0] = 0.25 * s; out[1] = (y.x + x.y) / s; out[2] = (z.x + x.z) / s; }
+  else if (y.y > z.z) { s = 2 * Math.sqrt(1 + y.y - x.x - z.z); out[3] = (z.x - x.z) / s; out[0] = (y.x + x.y) / s; out[1] = 0.25 * s; out[2] = (z.y + y.z) / s; }
+  else { s = 2 * Math.sqrt(1 + z.z - x.x - y.y); out[3] = (x.y - y.x) / s; out[0] = (z.x + x.z) / s; out[1] = (z.y + y.z) / s; out[2] = 0.25 * s; }
+}

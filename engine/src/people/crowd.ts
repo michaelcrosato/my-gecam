@@ -1,0 +1,158 @@
+import { BufferAttribute, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NearestFilter, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { Area, Game } from '../contract.ts';
+import type { Random } from '../core/random.ts';
+import { inArea } from '../props/index.ts';
+import type { Clip } from './clips.ts';
+import type { Prototype } from './load.ts';
+import { matrices, skinned } from './load.ts';
+import { dress, forRays } from './look.ts';
+import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
+import { geometryOf, type Shape } from './shape.ts';
+
+const { attribute, cos, dot, Fn, float, fract, floor, If, instanceIndex, int, ivec2, materialReference, max, mix, mod, normalLocal, positionGeometry, normalGeometry, positionPrevious, sin, step: edge, texture, varying, vec3, vec4 } = TSL as any;
+
+/** The joints a distant body needs; fingers go with the hand, the face with the head. */
+const MAIN = JOINTS.map((n, i) => i).filter((i) => !/Thumb|Index|Middle|Ring|Little|Eye|jaw/.test(JOINTS[i]) && i < J.lipBottom), MAIN_OF = JOINTS.map((_, i) => { let k = i; while (!MAIN.includes(k)) k = PARENT[k]; return MAIN.indexOf(k); }), WIDE = MAIN.length * 3;
+/** Texels per member: place now, motion now, place before, motion before, three dyes, then the motion being left, now and before. */
+const PER = 9;
+interface Motion { base: number; rows: number; seconds: number; length: number }
+export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit';
+interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number }
+interface Kind { proto: Prototype; members: Member[]; data: Float32Array; tex: DataTexture; shadow: InstancedMesh; table: Table }
+interface Table { tex: DataTexture; motions: Map<string, Motion> }
+
+const rowsOf = (c: Clip, gait: boolean): number => (gait ? 28 : Math.min(96, Math.max(10, Math.round(c.seconds * 8))));
+/** All poses of some clips for one skeleton, one per row, 3 x 4 numbers per joint. */
+function table(proto: Prototype, clips: Clip[]): Table {
+  const motions = new Map<string, Motion>(); let rows = 0; for (const c of clips) { const n = rowsOf(c, !!c.strikes); motions.set(c.name, { base: rows, rows: n, seconds: c.seconds, length: c.strikes ? ((c.speed * proto.hip) / c.hip) * c.seconds : 0 }); rows += n; }
+  const d = new Float32Array(rows * WIDE * 4), sk = new Skeleton80(proto.rest);
+  for (const c of clips) { const m = motions.get(c.name)!; for (let r = 0; r < m.rows; r++) {
+    const t = (r / m.rows) * c.seconds; sk.q.fill(0); sk.hips.fill(0); c.sample(t, 1, sk.q); c.hips(t, 1, proto.hip, sk.hips); for (let i = 0; i < N; i++) { const o = i * 4, l = Math.hypot(sk.q[o], sk.q[o + 1], sk.q[o + 2], sk.q[o + 3]) || 1; for (let k = 0; k < 4; k++) sk.q[o + k] /= l; } sk.solve();
+    const M = matrices(sk, proto.inverse); MAIN.forEach((j, k) => { for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) d[((m.base + r) * WIDE + k * 3 + a) * 4 + b] = M[j * 16 + b * 4 + a]; }); } }
+  return { tex: floats(d, WIDE, rows), motions };
+}
+function floats(d: Float32Array, w: number, h: number): DataTexture { const t = new DataTexture(d as any, w, h, RGBAFormat, FloatType); t.minFilter = t.magFilter = NearestFilter; t.needsUpdate = true; return t; }
+
+/** Skinning by looking poses up in a table; every member has its own movement, phase, place and clothes. */
+function material(kind: { tex: DataTexture; table: Table }, map: any, orm: any, dyed: boolean, cut: boolean): MeshStandardNodeMaterial {
+  const inst = texture(kind.tex), poses = texture(kind.table.tex), at = (k: number) => inst.load(ivec2(k, int(instanceIndex))), idx = attribute('skinIndex', 'uvec4'), wgt = attribute('skinWeight', 'vec4');
+  const x = new MeshStandardNodeMaterial({ map, roughness: 0.85, metalness: 0, ...(orm ? { roughnessMap: orm } : {}), side: cut ? 2 : 0 } as any);
+  const bend = (motion: any, p: any, direction: boolean) => { // motion: first row, rows, phase 0..1, size
+    const f = fract(motion.z).mul(motion.y), r0 = int(motion.x.add(floor(f))), r1 = int(motion.x.add(mod(floor(f).add(1), motion.y))), t = fract(f); let out = vec3(0);
+    for (const c of ['x', 'y', 'z', 'w']) { const j = int(idx[c]).mul(3), row = (a: number) => mix(poses.load(ivec2(j.add(a), r0)), poses.load(ivec2(j.add(a), r1)), t), q = vec4(p, direction ? 0 : 1); out = out.add(vec3(dot(row(0), q), dot(row(1), q), dot(row(2), q)).mul(wgt[c])); }
+    return out; };
+  const turn = (p: any, h: any) => vec3(p.x.mul(cos(h)).add(p.z.mul(sin(h))), p.y, p.z.mul(cos(h)).sub(p.x.mul(sin(h))));
+  x.positionNode = Fn(() => {
+    const a = at(0), m = at(1), b = at(2), n = at(3), u = at(7), v = at(8);
+    const now = bend(m, positionGeometry, false).toVar(), before = bend(n, positionGeometry, false).toVar(), nrm = bend(m, normalGeometry, true).toVar();
+    If(max(u.w, v.w).greaterThan(0.001), () => { now.assign(mix(now, bend(u, positionGeometry, false), u.w)); before.assign(mix(before, bend(v, positionGeometry, false), v.w)); nrm.assign(mix(nrm, bend(u, normalGeometry, true), u.w)); });
+    normalLocal.assign(turn(nrm, a.w));
+    positionPrevious.assign(turn(before.mul(n.w), b.w).add(b.xyz));
+    return turn(now.mul(m.w), a.w).add(a.xyz);
+  })();
+  const c = materialReference('map', 'texture'), shade = attribute('color', 'vec4').rgb;
+  if (dyed) {
+    const d = [4, 5, 6].map((k) => varying(at(k))), code = materialReference('roughnessMap', 'texture').r.mul(3), is = (k: number) => edge(k - 0.5, code).mul(edge(code, k + 0.5)), dye = vec4(1, 1, 1, 1).mul(edge(code, 0.5)).add(d[0].mul(is(1))).add(d[1].mul(is(2))).add(d[2].mul(edge(2.5, code)));
+    x.colorNode = vec4(mix(vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))), c.rgb, dye.a).mul(dye.rgb).mul(shade), 1); x.userData.surface = { sheen: 0.4 };
+  } else x.colorNode = vec4(c.rgb.mul(shade), cut ? c.a : float(1));
+  if (cut) x.alphaTest = 0.42;
+  x.userData.soft = true; // rays start a little off the skin: the figure they meet stands still while this one moves
+  return x;
+}
+const CLIPS: Record<CrowdDoing, { m: string[]; f: string[] }> = {
+  walk: { m: ['m_idle_neutral_01', 'm_idle_look_around_01'], f: ['f_idle_neutral_01', 'f_idle_look_around_01'] },
+  stand: { m: ['m_idle_neutral_01', 'm_idle_waiting_01', 'm_gestic_talk_neutral_02', 'm_gestic_listen_neutral_01', 'm_gestic_talk_relaxed_01', 'idle_hands_in_pockets', 'm_idle_look_around_02'], f: ['f_idle_neutral_01', 'f_idle_waiting_01', 'f_gestic_talk_neutral_01', 'f_gestic_listen_neutral_01', 'f_idle_look_around_01'] },
+  cheer: { m: ['m_cheer_01', 'm_cheer_02', 'm_cheer_04', 'm_claphands_01', 'm_idle_waiting_01'], f: ['f_cheer_01', 'f_cheer_03', 'f_claphands_01', 'f_idle_waiting_01'] },
+  sit: { m: ['m_sit_chair_idle_neutral_01', 'm_sit_chair_idle_nervous_01'], f: ['f_sit_chair_idle_neutral_01'] },
+};
+
+/** Many people for little: one draw per piece of clothing kind, no skeletons on the processor. */
+export class Crowd {
+  readonly object = new Group();
+  readonly members: Member[] = [];
+  private kinds: Kind[] = [];
+  private g: Game; private area: Area; private r: Random; private doing: CrowdDoing; private turn = 0; private panic = 0; private from = new Vector3();
+  constructor(g: Game, protos: Prototype[], clips: ReadonlyMap<string, Clip>, o: { area: Area; count: number; doing: CrowdDoing; look?: Vector3 | null }, r: Random) {
+    this.g = g; this.area = o.area; this.r = r; this.doing = o.doing; this.object.name = 'crowd'; this.object.userData.solid = false;
+    const tables = new Map<string, Table>(), get = (n: string) => clips.get(n)!;
+    const spots = this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
+    protos.forEach((proto, k) => {
+      const list = per[k]; if (!list.length) return; const f = proto.sex === 'f', names = CLIPS[o.doing][f ? 'f' : 'm'], gaits = f ? ['f_walk_neutral', 'f_run_neutral', 'f_walk_slow_01'] : ['m_walk_neutral', 'm_run_neutral', 'm_walk_stroll_01'], key = proto.sex + proto.hip.toFixed(3);
+      let tb = tables.get(key); if (!tb) tables.set(key, (tb = table(proto, [...gaits, ...names].map(get))));
+      const data = new Float32Array(list.length * PER * 4), kind: Kind = { proto, members: [], data, tex: floats(data, PER, list.length), table: tb, shadow: null as any };
+      list.forEach((s, slot) => {
+        const p = spots[s], calm = names.filter((n) => !/talk|listen/.test(n)), group = names.filter((n) => /talk/.test(n)), hears = names.filter((n) => /listen/.test(n)), rest = tb.motions.get(p.role === 'talk' && group.length ? r.pick(group) : p.role === 'hear' && hears.length ? r.pick(hears) : r.pick(calm))!;
+        const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0 };
+        kind.members.push(m); this.members.push(m);
+        const d: readonly Vector4[] = dress(proto.wear, proto.dye, r, slot === 0); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
+      });
+      this.build(kind); this.kinds.push(kind);
+      if (o.look) for (const m of kind.members) m.h = m.look = Math.atan2(o.look.x - m.x, o.look.z - m.z) + r.bell(0.12);
+    });
+    this.frame(); this.frame();
+  }
+  /** Where they stand: groups that talk, rows that watch, or anybody anywhere. */
+  private spread(count: number, doing: CrowdDoing): { x: number; y: number; z: number; h: number; role: string }[] {
+    const out: { x: number; y: number; z: number; h: number; role: string }[] = [], r = this.r, w = this.g.world, free = (x: number, z: number) => out.every((q) => Math.hypot(q.x - x, q.z - z) > 0.6);
+    const put = (x: number, z: number, h: number, role: string): boolean => { const g = w.ground(x, z); if (g.normal.y < 0.8 || !free(x, z)) return false; const c = new Vector3(x, g.y + 1, z); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (w.ray(c, new Vector3(dx, 0, dz), 0.35, { people: false })) return false; out.push({ x, y: g.y, z, h, role }); return true; };
+    for (let tries = 0; out.length < count && tries < count * 14; tries++) {
+      const [x, z] = inArea(this.area, r), h = r.range(0, 6.283);
+      if (doing === 'stand' && r.chance(0.55) && count - out.length > 1) { const n = Math.min(count - out.length, r.int(2, 4)), rad = 0.5 + n * 0.09; let speaks = r.int(0, n - 1); for (let i = 0; i < n; i++) { const a = h + (i / n) * 6.283 + r.range(-0.2, 0.2); if (!put(x + Math.sin(a) * rad, z + Math.cos(a) * rad, a + Math.PI, i === speaks ? 'talk' : 'hear') && i === speaks) speaks++; } } else put(x, z, h, 'alone');
+    }
+    return out;
+  }
+  private build(k: Kind): void {
+    const { shape, ranges, names, maps, orm } = k.proto.far, s: Shape = { ...shape, J: shape.J.map((j) => MAIN_OF[j]) };
+    names.forEach((name, i) => {
+      const g = geometryOf(s), all = g.index!.array.slice(ranges[i][0], ranges[i][0] + ranges[i][1]); g.setIndex(new BufferAttribute(all as any, 1)); g.boundingSphere = new Sphere(new Vector3(), 1e6);
+      const m = new Mesh(g, material(k, maps[i], name === 'body' ? orm[i] : null, name === 'body', name === 'hair')); (m as any).count = k.members.length; m.frustumCulled = false; m.userData.rays = false; m.userData.solid = false; m.name = `crowd ${name}`; this.object.add(m);
+    });
+    // For shadows and mirrors a stiff figure per member is enough.
+    const sk = new Skeleton80(k.proto.rest), t = k.table.tex.image.data as unknown as Float32Array, row = k.members[0].rest.base, M = new Float32Array(N * 16); for (let j = 0; j < N; j++) for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) M[j * 16 + b * 4 + a] = t[(row * WIDE + MAIN_OF[j] * 3 + a) * 4 + b]; void sk;
+    const p = skinned(shape, M); for (let i = 0; i < p.P.length; i++) p.P[i] -= p.N[i] * 0.032; const im = new InstancedMesh(geometryOf({ ...shape, P: p.P, N: p.N }, ranges), names.map((n, i) => forRays(maps[i], { skin: n === 'head', cut: n === 'hair' ? 0.75 : undefined })) as any, k.members.length); im.userData.solid = false; im.frustumCulled = false; im.name = 'crowd rays'; im.instanceColor = new InstancedBufferAttribute(new Float32Array(k.members.length * 3).fill(1), 3); k.shadow = im; this.object.add(im);
+  }
+
+  /** A shot, a crash: everybody runs from it. */
+  scare(at: Vector3, seconds = 9): void { this.panic = seconds; this.from.copy(at); for (const m of this.members) { m.flee = seconds * this.r.range(0.7, 1.3); m.wait = this.r.range(0.1, 0.7); } }
+
+  /** Changes what somebody does over a third of a second. */
+  private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
+  step(dt: number): void {
+    const r = this.r, w = this.g.world, M = this.members, player = (this.g as any).made?.get('player')?.position as Vector3 | undefined; this.turn++;
+    if (this.panic > 0) this.panic -= dt;
+    for (let i = 0; i < M.length; i++) {
+      const m = M[i]; if (m.flee > 0) m.flee -= dt; if (m.fade > 0) { m.fade = Math.max(0, m.fade - dt * 3); m.wasPhase += m.was.length ? (m.speed * dt) / (m.was.length * m.size) : dt / m.was.seconds; }
+      if (m.want === 0) { // standing: until it is time to go somewhere
+        m.speed = Math.max(0, m.speed - dt * 3); if (m.speed < 0.3 && m.motion !== m.rest) this.change(m, m.rest, r.next());
+        if (m.motion === m.rest) m.phase += dt / m.rest.seconds; else m.phase += (m.speed * dt) / (m.motion.length * m.size);
+        if ((m.wait -= dt) > 0) { if (m.motion !== m.rest) { m.x += Math.sin(m.h) * m.speed * dt; m.z += Math.cos(m.h) * m.speed * dt; } continue; }
+        m.wait = r.range(0.3, 1.2);
+        const scared = m.flee > 0; if (this.doing !== 'walk' && !scared) { m.wait = 1e9; continue; }
+        let x: number, z: number; if (scared) { const a = Math.atan2(m.x - this.from.x, m.z - this.from.z) + r.range(-0.7, 0.7), d = r.range(8, 16); x = m.x + Math.sin(a) * d; z = m.z + Math.cos(a) * d; } else [x, z] = inArea(this.area, r);
+        const d = Math.hypot(x - m.x, z - m.z); if (d < 2) continue; const g = w.ground(x, z, m.y + 2); if (Math.abs(g.y - m.y) > 1.5) continue;
+        a.set(m.x, m.y + 0.55, m.z); b.set(x, g.y + 0.55, z); if (!w.sees(a, b)) continue;
+        m.goalX = x; m.goalZ = z; m.want = scared ? r.range(2.8, 3.8) : (m.walk.length / m.walk.seconds) * r.range(0.85, 1.12); this.change(m, scared ? m.run : m.walk, r.next());
+      }
+      let dx = m.goalX - m.x, dz = m.goalZ - m.z; const d = Math.hypot(dx, dz); if (d < 0.4) { m.want = 0; m.wait = m.flee > 0 ? 0.05 : r.chance(0.5) ? r.range(0.2, 1) : r.range(3, 14); continue; }
+      dx /= d; dz /= d;
+      // Neighbours: a few looked at per step is enough to flow round each other.
+      for (let k = 1; k <= 6; k++) { const o = M[(i + k * 7 + this.turn) % M.length]; if (o === m) continue; const ex = m.x - o.x, ez = m.z - o.z, e = Math.hypot(ex, ez); if (e < 1.1 && e > 0.01) { dx += (ex / e) * (1.1 - e) * 2.4; dz += (ez / e) * (1.1 - e) * 2.4; } }
+      if (player) { const ex = m.x - player.x, ez = m.z - player.z, e = Math.hypot(ex, ez); if (e < 1.3 && e > 0.01) { dx += (ex / e) * (1.3 - e) * 3; dz += (ez / e) * (1.3 - e) * 3; } }
+      const want = Math.atan2(dx, dz), turn = want - m.h - Math.round((want - m.h) / 6.283185) * 6.283185; m.h += Math.max(-3.4 * dt, Math.min(3.4 * dt, turn * 6 * dt)); m.speed += Math.max(-3 * dt, Math.min(2.5 * dt, m.want * (Math.abs(turn) > 1.2 ? 0.3 : 1) - m.speed));
+      m.x += Math.sin(m.h) * m.speed * dt; m.z += Math.cos(m.h) * m.speed * dt; m.phase += (m.speed * dt) / (m.motion.length * m.size);
+      if ((i + this.turn) % 12 === 0) { const g = w.ground(m.x, m.z, m.y + 0.8); if (Math.abs(g.y - m.y) < 0.9) m.ground = g.y; else { m.want = 0; m.wait = 0.2; } a.set(m.x, m.y + 0.6, m.z); b.set(Math.sin(m.h), 0, Math.cos(m.h)); if (w.ray(a, b, 0.7, { people: false })) { m.want = 0; m.wait = r.range(0.1, 0.5); m.speed = 0; m.h += 1.6; } }
+      m.y += (m.ground - m.y) * Math.min(1, dt * 8);
+    }
+  }
+  frame(): void {
+    for (const k of this.kinds) {
+      const d = k.data; let moved = false;
+      for (const m of k.members) { const o = m.slot * PER * 4; for (let i = 0; i < 8; i++) d[o + 8 + i] = d[o + i]; moved ||= d[o] !== m.x || d[o + 2] !== m.z || d[o + 3] !== m.h || !this.ready; d[o] = m.x; d[o + 1] = m.y; d[o + 2] = m.z; d[o + 3] = m.h; d[o + 4] = m.motion.base; d[o + 5] = m.motion.rows; d[o + 6] = m.phase - Math.floor(m.phase); d[o + 7] = m.size; for (let i = 0; i < 4; i++) d[o + 32 + i] = d[o + 28 + i]; d[o + 28] = m.was.base; d[o + 29] = m.was.rows; d[o + 30] = m.wasPhase - Math.floor(m.wasPhase); d[o + 31] = m.fade * m.fade * (3 - 2 * m.fade); if (moved) k.shadow.setMatrixAt(m.slot, X.compose(a.set(m.x, m.y, m.z), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.size))); }
+      k.tex.needsUpdate = true; if (moved) k.shadow.instanceMatrix.needsUpdate = true;
+    }
+    this.ready = true;
+  }
+  private ready = false;
+}
+const a = new Vector3(), b = new Vector3(), X = new Matrix4(), Q = new Quaternion(), UP = new Vector3(0, 1, 0);

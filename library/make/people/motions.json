@@ -1,28 +1,31 @@
 {
 "rocketbox": {"licence":"MIT","author":"Microsoft Rocketbox","source":"https://github.com/microsoft/Microsoft-Rocketbox","clips":{
-  "m_walk_neutral":{"use":"gait"},"m_walk_slow_01":{"use":"gait"},"m_walk_fast_01":{"use":"gait"},"m_walk_stroll_01":{"use":"gait"},"m_walk_cool_01":{"use":"gait"},"m_walk_drunk":{"use":"gait"},"m_walk_bruised":{"use":"gait"},"m_run_neutral":{"use":"gait"},"m_run_slow_01":{"use":"gait"},"m_run_fast_01":{"use":"gait"},"m_run_injured":{"use":"gait"},
-  "f_walk_neutral":{"use":"gait"},"f_walk_slow_01":{"use":"gait"},"f_walk_fast_01":{"use":"gait"},"f_walk_injured":{"use":"gait"},"f_run_neutral":{"use":"gait"},"f_run_fast_01":{"use":"gait"},
-  "m_crouch_idle":{},"f_crouch_idle":{},"m_crouch_in":{},"m_crouch_out":{},"f_crouch_in":{},"f_crouch_out":{},"m_crouch_gestic":{},
-  "m_idle_neutral_01":{},"m_idle_neutral_02":{},"m_idle_neutral_03":{"to":18},"m_idle_breathe_01":{},"m_idle_look_around_01":{},"m_idle_look_around_02":{},"m_idle_nervous_01":{"to":16},"m_idle_waiting_01":{"from":2,"to":22},"m_idle_drunk_01":{"to":16},"m_idle_angry_01":{"to":14},"m_idle_cough_01":{},"m_idle_scratch_head_01":{},
-  "f_idle_neutral_01":{},"f_idle_neutral_02":{},"f_idle_breathe_01":{},"f_idle_look_around_01":{},"f_idle_nervous_01":{"to":16},"f_idle_waiting_01":{"from":2,"to":22},
-  "m_gestic_talk_neutral_01":{"from":1,"to":15},"m_gestic_talk_neutral_02":{"from":1,"to":17},"m_gestic_talk_neutral_03":{"from":4,"to":18},"m_gestic_talk_excited_01":{"from":1,"to":13},"m_gestic_talk_nervous_01":{"from":1,"to":14},"m_gestic_talk_relaxed_01":{"from":1,"to":16},"m_gestic_talk_sad_01":{"from":1,"to":14},"m_gestic_talk_angry_01":{"from":1,"to":14},"m_gestic_talk_self_assured_01":{"from":2,"to":16},
-  "m_gestic_listen_neutral_01":{"to":14},"m_gestic_listen_accept_01":{},"m_gestic_listen_deny_01":{},"m_gestic_shrug_01":{},"m_gestic_presentation_left_01":{"to":12},"m_gestic_laugh_loud":{"to":9},
-  "f_gestic_talk_neutral_01":{"from":1,"to":15},"f_gestic_talk_neutral_02":{"from":1,"to":15},"f_gestic_talk_angry_01":{"from":1,"to":13},"f_gestic_talk_nervous_01":{"from":1,"to":13},"f_gestic_talk_sad_01":{"from":1,"to":13},
-  "f_gestic_listen_neutral_01":{"to":12},"f_gestic_listen_accept_01":{},"f_gestic_shrug_01":{},"f_gestic_laugh_loud":{"to":8},
-  "m_cell_phone_talk_01":{"to":14},"m_moderate_01":{"from":1,"to":15},"f_moderate_01":{"from":1,"to":14},
-  "m_sit_chair_idle_neutral_01":{"to":16},"m_sit_chair_idle_nervous_01":{"from":1,"to":14},"m_sit_table_idle_neutral_01":{"to":16},"m_sit_table_idle_look_around":{},"m_sit_table_gestic_shrug_01":{},"m_sit_down_chair_01":{},"m_sit_stand_up_chair_01":{},
-  "f_sit_chair_idle_neutral_01":{"to":16},"f_sit_table_idle_neutral_01":{"to":14},"f_sit_down_chair_01":{},"f_sit_stand_up_chair_01":{},
-  "m_cheer_01":{"to":10},"m_cheer_02":{"to":10},"m_cheer_03":{},"m_cheer_04":{},"f_cheer_01":{"to":9},"f_cheer_02":{"to":9},"f_cheer_03":{},"m_claphands_01":{},"f_claphands_01":{"to":8},"m_wave_01":{},"m_wave_02":{},"f_wave_01":{},
-  "m_dancing_neutral":{"to":12},"m_dancing_silly":{"to":12},"f_dancing_neutral":{"to":12},"f_dancing_cool":{"to":12},
-  "m_knock_door":{},"m_listen_door":{},"m_try_door_inwards":{},"m_take_picture":{},"m_documents_note":{},"m_documents_idle":{"to":12},"m_drink_drinking":{"to":12},"m_drink_idle":{"to":10},"m_work_mid":{}
+  "m_walk_neutral":{"use":"gait"}, "m_walk_slow_01":{"use":"gait"}, "m_walk_fast_01":{"use":"gait"}, "m_walk_stroll_01":{"use":"gait"}, "m_walk_cool_01":{"use":"gait"}, "m_walk_drunk":{"use":"gait"}, "m_walk_bruised":{"use":"gait"}, "m_run_neutral":{"use":"gait"},
+  "m_run_slow_01":{"use":"gait"}, "m_run_fast_01":{"use":"gait"}, "f_walk_neutral":{"use":"gait"}, "f_walk_slow_01":{"use":"gait"}, "f_walk_fast_01":{"use":"gait"}, "f_walk_injured":{"use":"gait"}, "f_run_neutral":{"use":"gait"}, "f_run_fast_01":{"use":"gait"},
+  "m_crouch_idle":{}, "f_crouch_idle":{}, "m_crouch_in":{}, "f_crouch_in":{}, "m_crouch_gestic":{}, "m_idle_neutral_01":{}, "m_idle_neutral_02":{}, "m_idle_neutral_03":{"to":18},
+  "m_idle_breathe_01":{}, "m_idle_look_around_01":{}, "m_idle_look_around_02":{}, "m_idle_nervous_01":{"to":16}, "m_idle_waiting_01":{"from":2,"to":22}, "m_idle_drunk_01":{"to":16}, "m_idle_angry_01":{"to":14}, "m_idle_cough_01":{},
+  "m_idle_scratch_head_01":{}, "f_idle_neutral_01":{}, "f_idle_neutral_02":{}, "f_idle_breathe_01":{}, "f_idle_look_around_01":{}, "f_idle_nervous_01":{"to":16}, "f_idle_waiting_01":{"from":2,"to":22}, "m_gestic_talk_neutral_01":{"from":1,"to":15},
+  "m_gestic_talk_neutral_02":{"from":1,"to":17}, "m_gestic_talk_neutral_03":{"from":4,"to":18}, "m_gestic_talk_excited_01":{"from":1,"to":13}, "m_gestic_talk_nervous_01":{"from":1,"to":14}, "m_gestic_talk_relaxed_01":{"from":1,"to":16}, "m_gestic_talk_sad_01":{"from":1,"to":14}, "m_gestic_talk_angry_01":{"from":1,"to":14}, "m_gestic_talk_self_assured_01":{"from":2,"to":16},
+  "m_gestic_listen_neutral_01":{"to":14}, "m_gestic_listen_accept_01":{}, "m_gestic_listen_deny_01":{}, "m_gestic_shrug_01":{}, "m_gestic_presentation_left_01":{"to":12}, "m_gestic_laugh_loud":{"to":9}, "f_gestic_talk_neutral_01":{"from":1,"to":15}, "f_gestic_talk_neutral_02":{"from":1,"to":15},
+  "f_gestic_talk_angry_01":{"from":1,"to":13}, "f_gestic_talk_nervous_01":{"from":1,"to":13}, "f_gestic_talk_sad_01":{"from":1,"to":13}, "f_gestic_listen_neutral_01":{"to":12}, "f_gestic_listen_accept_01":{}, "f_gestic_shrug_01":{}, "f_gestic_laugh_loud":{"to":8}, "m_cell_phone_talk_01":{"to":14},
+  "m_moderate_01":{"from":1,"to":15}, "f_moderate_01":{"from":1,"to":14}, "m_sit_chair_idle_neutral_01":{"to":16}, "m_sit_chair_idle_nervous_01":{"from":1,"to":14}, "m_sit_table_idle_neutral_01":{"to":16}, "m_sit_down_chair_01":{}, "m_sit_stand_up_chair_01":{}, "f_sit_chair_idle_neutral_01":{"to":16},
+  "f_sit_table_idle_neutral_01":{"to":14}, "f_sit_down_chair_01":{}, "f_sit_stand_up_chair_01":{}, "m_cheer_01":{"to":10}, "m_cheer_02":{"to":10}, "m_cheer_04":{}, "f_cheer_01":{"to":9}, "f_cheer_03":{},
+  "m_claphands_01":{}, "f_claphands_01":{"to":8}, "m_wave_01":{}, "m_wave_02":{}, "f_wave_01":{}, "m_dancing_neutral":{"to":12}, "m_dancing_silly":{"to":12}, "f_dancing_neutral":{"to":12},
+  "f_dancing_cool":{"to":12}, "m_knock_door":{}, "m_listen_door":{}, "m_try_door_inwards":{}, "m_take_picture":{}, "m_documents_note":{}, "m_documents_idle":{"to":12}, "m_drink_drinking":{"to":12},
+  "m_work_mid":{}
 }},
-"100style": {"licence":"CC BY 4.0","author":"100STYLE by I. Mason, S. Starke, T. Komura (cut, looped, retargeted)","source":"https://zenodo.org/records/8127870","clips":{
-  "idle_swat":{},"walk_swat":{"use":"gait"},"idle_in_the_dark":{},"walk_followed":{"use":"gait"},"walk_in_the_dark":{"use":"gait"},"walk_zombie":{"use":"gait"},"walk_limp":{"use":"gait"},"idle_hands_in_pockets":{},"idle_old":{},"jog_relaxed":{"use":"gait"},"walk_crouched":{"use":"gait"},"march_loop":{"use":"gait"},"walk_backwards":{"use":"gait"},"walk_depressed":{"use":"gait"},"walk_hands_in_pockets":{"use":"gait"},"walk_heavy":{"use":"gait"},"walk_old":{"use":"gait"},"walk_phone":{"use":"gait"},"walk_proud":{"use":"gait"},"walk_relaxed":{"use":"gait"},"walk_rushed":{"use":"gait"},"side_left":{"use":"gait"},"side_right":{"use":"gait"}
+"100style": {"licence":"CC-BY-4.0","author":"100STYLE by I. Mason, S. Starke, T. Komura (cut, looped, retargeted)","source":"https://zenodo.org/records/8127870","clips":{
+  "walk_swat":{"use":"gait"}, "walk_followed":{"use":"gait"}, "walk_in_the_dark":{"use":"gait"}, "walk_zombie":{"use":"gait"}, "walk_limp":{"use":"gait"}, "idle_hands_in_pockets":{}, "idle_old":{}, "walk_crouched":{"use":"gait"},
+  "march_loop":{"use":"gait"}, "walk_backwards":{"use":"gait"}, "walk_depressed":{"use":"gait"}, "walk_hands_in_pockets":{"use":"gait"}, "walk_heavy":{"use":"gait"}, "walk_old":{"use":"gait"}, "walk_phone":{"use":"gait"}, "walk_proud":{"use":"gait"},
+  "walk_relaxed":{"use":"gait"}, "walk_rushed":{"use":"gait"}
 }},
-"cmu": {"licence":"free for all uses, not to be resold as data","author":"mocap.cs.cmu.edu, created with funding from NSF EIA-0196217","source":"http://mocap.cs.cmu.edu","clips":{
-  "gun_draw_fire":{},"signal_advance":{},"fall_back":{},"fall_forward":{},"fall_slip":{},"getup_back":{},"getup_front":{},"lie_down":{},"cower_dodge":{},"crying":{},"duck_cover":{},"scared_look":{},"scared_walk":{},"upset":{},"attack_punch":{},"boxing":{},"punching":{},"threaten_raise":{},"direct_traffic":{},"film_camcorder":{},"smoke_drink":{},"wave_help":{},"limp_hold_leg":{},"cold_shiver":{},"pacing":{},"wait_restless":{"to":16},"crawl_loop":{"use":"gait"},"ladder_up_down":{},"stairs_up":{},"creep_loop":{"use":"gait"},"flashlight_look":{},"search_ground":{},"argue":{},"quarrel_a":{},"quarrel_b":{},"push_heavy":{}
+"cmu": {"licence":"LicenseRef-CMU-Mocap","author":"mocap.cs.cmu.edu, created with funding from NSF EIA-0196217","source":"http://mocap.cs.cmu.edu","clips":{
+  "signal_advance":{}, "fall_back":{}, "getup_back":{}, "lie_down":{}, "cower_dodge":{}, "crying":{}, "duck_cover":{}, "scared_look":{},
+  "upset":{}, "boxing":{}, "punching":{}, "threaten_raise":{}, "direct_traffic":{}, "film_camcorder":{}, "smoke_drink":{}, "wave_help":{},
+  "cold_shiver":{}, "pacing":{}, "ladder_up_down":{}, "flashlight_look":{}, "search_ground":{}, "argue":{}, "quarrel_a":{}, "quarrel_b":{}
 }},
 "quaternius": {"licence":"CC0-1.0","author":"Quaternius","source":"https://quaternius.com","clips":{
-  "pistol_aim":{},"pistol_idle":{},"pistol_fire":{},"pistol_reload":{},"throw_overhand":{},"death_back":{},"punch_cross":{},"punch_jab":{},"zombie_scratch":{},"hit_chest":{},"hit_head":{},"hit_knockback":{},"idle_arms_folded":{},"idle_rail":{},"climb_1m":{},"drive_loop":{},"crouch_walk_loop":{"use":"gait"},"torch_idle":{},"idle_phone":{},"kneel_fix":{},"pickup_table":{},"push_loop":{},"use_object":{},"walk_carry":{"use":"gait"}
+  "pistol_fire":{}, "pistol_reload":{}, "throw_overhand":{}, "punch_cross":{}, "punch_jab":{}, "zombie_scratch":{}, "idle_arms_folded":{}, "idle_rail":{},
+  "climb_1m":{}, "drive_loop":{}, "kneel_fix":{}, "pickup_table":{}, "push_loop":{}, "use_object":{}, "walk_carry":{"use":"gait"}
 }}
 }

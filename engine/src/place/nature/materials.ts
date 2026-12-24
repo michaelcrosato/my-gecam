@@ -1,0 +1,170 @@
+import { Color, type Material, MeshStandardNodeMaterial, type Texture } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import { wrapTexture } from '../../render/interop.ts';
+import { type PlantNodes, wind } from './flora.ts';
+import { NOISE_WGSL } from './noise.ts';
+import type { Palette } from './palette.ts';
+
+const { fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, varying, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
+const NOISE = wgsl(NOISE_WGSL);
+/** Smooth noise -1..1 at a point given in metres divided by its size. */
+export const noise = wgslFn('fn plantNoise(p: vec2f) -> f32 { return noise2(p); }', [NOISE]);
+export const fbm = wgslFn('fn plantFbm(p: vec2f, octaves: i32) -> f32 { return fbm2(p, octaves, 0.5); }', [NOISE]);
+
+/** The weather as the plants and the ground feel it. */
+export const weather = { snow: uniform(0), moss: uniform(0.5) };
+const SNOW = vec3(0.80, 0.83, 0.88);
+
+const at = (t: Texture, p: any, layer: any) => texture(t, p).depth(int(layer.add(0.5)));
+/** Normal from the two channels that are stored. */
+const bump = (n: any, k: any) => { const xy = n.rg.mul(2).sub(1).mul(k); return normalMap(vec3(xy.mul(0.5).add(0.5), float(1).sub(dot(xy, xy)).max(0.06).sqrt().mul(0.5).add(0.5))); };
+/**
+ * The same for leaves: their normals fan out from the crown and must stay as they are on both sides of a card. three turns
+ * normals round on the back of a surface, which would light half of all leaves from below.
+ */
+const leafBump = (n: any, k: any) => {
+  const N = normalize(normalViewGeometry), p0 = dFdx(positionView), p1 = dFdy(positionView), u0 = dFdx(uv()), u1 = dFdy(uv()), a = cross(p1, N), b = cross(N, p0), T = a.mul(u0.x).add(b.mul(u1.x)), B = a.mul(u0.y).add(b.mul(u1.y)), s = inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-12)), xy = n.rg.mul(2).sub(1).mul(k);
+  return normalize(T.mul(xy.x.mul(s)).add(B.mul(xy.y.mul(s))).add(N.mul(float(1).sub(dot(xy, xy)).max(0.06).sqrt())));
+};
+const soften = (c: any, k: number) => mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, k);
+
+/** Bark, dead wood and sticks: real depth when a lamp comes close, moss on the shaded side, snow on what faces up or into the wind. */
+export function barkMaterial(p: Palette, n: PlantNodes): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 }), layer = n.extra.w, base = uv();
+  m.positionNode = n.place; m.maskNode = n.mask;
+  // The picture is pushed along the line of sight by its own height, so furrows open and close as the camera moves.
+  const relief = Fn(() => {
+    const q = base.toVar(), z = positionView.z.negate();
+    If(z.lessThan(7), () => {
+      const v = positionViewDirection.mul(TBNViewMatrix), dir = v.xy.div(max(v.z, 0.28)).mul(0.055).mul(smoothstep(7, 4, z)), h = float(1).toVar(), s = float(0).toVar();
+      Loop(9, () => { const d = texture(p.color, base.sub(dir.mul(s))).depth(int(layer.add(0.5))).level(1).a.oneMinus(); If(d.greaterThan(s), () => { s.addAssign(float(1 / 9)); }); h.assign(d); });
+      q.assign(base.sub(dir.mul(mix(s, h, 0.35))));
+    });
+    return q;
+  })().toVar();
+  const c = at(p.color, relief, layer), t = at(p.normal, relief, layer), w = positionWorld, N = normalWorldGeometry;
+  const blot = noise(vec2(w.x.add(w.z).mul(0.9), w.y.mul(0.55))), fine = noise(vec2(w.x.sub(w.z).mul(5.1), w.y.mul(3.3)));
+  const low = smoothstep(2.6, 0, w.y.sub(n.foot.y)), shady = smoothstep(-0.35, 0.75, N.z.negate().mul(0.8).add(N.x.mul(0.25)).add(N.y.mul(1.4)).add(blot.mul(0.55)));
+  const moss = clamp(shady.mul(low.mul(0.8).add(0.2)).add(N.y.mul(0.8)).sub(0.28).add(fine.mul(0.22)).add(c.a.sub(0.5).mul(0.35)), 0, 1).mul(weather.moss).toVar();
+  const bark = soften(c.rgb, 0.85).mul(mix(0.42, 1.12, c.a)).mul(blot.mul(0.16).add(1)).mul(n.luck.mul(0.35).add(0.82)).mul(n.extra.z).mul(n.tint);
+  const green = mix(vec3(0.028, 0.040, 0.010), vec3(0.075, 0.098, 0.022), c.a.mul(0.6).add(fine.mul(0.25)).add(0.2));
+  const drift = smoothstep(0.42, 0.62, N.y.add(fine.mul(0.12)).add(smoothstep(0.55, 0.95, N.x.mul(0.86).add(N.z.mul(0.5))).mul(0.55)).add(c.a.sub(0.5).mul(0.25)).add(smoothstep(blot.mul(0.07).add(0.13), 0, w.y.sub(n.foot.y)).mul(0.5))).mul(weather.snow).toVar();
+  m.colorNode = vec4(mix(mix(bark, green, moss.mul(0.85)), SNOW, drift), 1);
+  m.roughnessNode = mix(clamp(t.b, 0.5, 1), 0.95, max(moss, drift));
+  m.normalNode = bump(t, mix(1.35, 0.5, max(moss.mul(0.6), drift)));
+  m.color = new Color(0.11, 0.09, 0.07);
+  m.userData.ground = 'wood';
+  return m;
+}
+
+/**
+ * Alpha for a cut-out seen small. A blade narrower than a pixel cannot be cut out: averaged, it is a thin veil. So the smaller the
+ * picture, the more the threshold wanders from pixel to pixel and from frame to frame, and the camera sees the veil.
+ */
+export const thinning = (a: any, texels: any, test: number): any => {
+  const mip = log2(max(dot(dFdx(texels), dFdx(texels)), dot(dFdy(texels), dFdy(texels))).max(1)).mul(0.5), px = screenCoordinate.xy.add(wind.frame.mul(5.588238)), n = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189));
+  return a.mul(mip.mul(0.12).add(1)).mul(test).div(mix(test, n.mul(0.86).add(0.07), smoothstep(0.7, 2.6, mip))).min(1);
+};
+/** Leaves, needles, grass, ferns and fallen leaves: cut out, uneven in colour, glowing when the light is behind them. */
+export function leafMaterial(p: Palette, n: PlantNodes, o: { thin?: number; /** The sky's picture and how much of its light shines through. */ sky?: GPUTexture; glow?: number } = {}): Material {
+  const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.7, metalness: 0, alphaTest: 0.42 }), layer = n.extra.w, c = at(p.color, uv(), layer), t = at(p.normal, uv(), layer);
+  m.positionNode = n.place; m.maskNode = n.mask;
+  m.opacityNode = thinning(c.a, uv().mul(p.size), 0.42);
+  const N = normalWorldGeometry, w = positionWorld, wide = noise(w.xz.mul(0.13)), white = smoothstep(0.25, 0.62, N.y.add(noise(w.xz.mul(7.3).add(w.y)).mul(0.25))).mul(weather.snow);
+  m.colorNode = vec4(mix(soften(c.rgb, 0.8).mul(n.extra.z).mul(n.tint).mul(n.luck.mul(0.4).add(0.8)).mul(vec3(wide.mul(0.10).add(1), 1, wide.mul(-0.08).add(1))), SNOW, white.mul(0.85)), 1);
+  m.roughnessNode = clamp(t.b.add(0.05), 0.45, 1);
+  m.normalNode = leafBump(t, 0.8);
+  // Leaves let about as much light through as they throw back: the bright sky behind them makes them glow a little.
+  if (o.sky) { const S = texture(wrapTexture(o.sky)), mean = varying([0.1, 0.35, 0.6, 0.85].map((a) => S.sample(vec2(a, 0.2)).level(0).rgb).reduce((a: any, b: any) => a.add(b)).div(4)); m.emissiveNode = c.rgb.mul(vec3(1.05, 1.1, 0.7)).mul(mean).mul(n.extra.z.mul(n.extra.z)).mul(o.glow ?? 0.22); }
+  m.color = new Color(0.05, 0.07, 0.025);
+  m.userData.surface = { thin: o.thin ?? 0.55 }; m.userData.cover = 0.5; m.userData.ground = 'leaves';
+  return m;
+}
+
+/** Boulders: the picture is laid on from three sides, moss and snow on top. */
+export function stoneMaterial(p: Palette, sheet: string, n?: PlantNodes, tint = 1): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 }), l = float(p.layer(sheet));
+  if (n) { m.positionNode = n.place; m.maskNode = n.mask; }
+  const w = positionWorld.div(1.3), N = normalWorldGeometry, k0 = abs(N).pow(vec3(4)), k = k0.div(k0.x.add(k0.y).add(k0.z)), X = at(p.color, w.zy, l), Y = at(p.color, w.xz, l), Z = at(p.color, w.xy, l), c = X.mul(k.x).add(Y.mul(k.y)).add(Z.mul(k.z));
+  const fine = noise(positionWorld.xz.mul(4.3).add(positionWorld.y)), moss = smoothstep(0.35, 0.8, N.y.add(fine.mul(0.35)).add(c.a.sub(0.5).mul(0.3))).mul(weather.moss), snow = smoothstep(0.3, 0.6, N.y.add(fine.mul(0.2))).mul(weather.snow);
+  m.colorNode = vec4(mix(mix(c.rgb.mul(mix(0.5, 1.1, c.a)).mul(n ? n.extra.z.mul(n.tint) : 1).mul(tint), vec3(0.055, 0.075, 0.018), moss.mul(0.8)), SNOW, snow), 1);
+  m.color = new Color(0.16, 0.15, 0.13);
+  m.userData.ground = 'gravel';
+  return m;
+}
+
+export interface FloorSheets { litter: string; bare: string; green: string; wet: string; /** Metres one repeat covers. */ size?: number; /** Brightness of the litter. */ tint?: number; /** Colour of the green, bare and wet scans, as multipliers. */ greens?: readonly [number, number, number]; bares?: readonly [number, number, number]; wets?: readonly [number, number, number]; /** The fourth scan is only another ground, not wet. */ dry?: boolean; /** How ragged the edge of what is trodden is: 1 a forest path, 0 a kept walk. */ ragged?: number; /** A kept edge: r of `wear` is then a ramp of 0.5 per metre that crosses 0.5 at the edge, so the map's cells do not show. */ kept?: boolean; /** Waves run up this beach; still water at this height. */ sea?: number }
+/**
+ * The forest floor from four scans. `wear` holds: r trodden, g litter, b green, a wet. Where two meet, the higher bits of one
+ * poke through the other; every scan is laid twice at different angles so its repeats never line up.
+ */
+export function floorMaterial(p: Palette, wear: Texture, area: { x0: number; z0: number; size: number }, s: FloorSheets): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.95, metalness: 0 }), w = positionWorld.xz, size = s.size ?? 2.1;
+  const W = texture(wear, w.sub(vec2(area.x0, area.z0)).div(area.size)), far = positionView.z.negate();
+  const steep = normalWorldGeometry, side = smoothstep(0.80, 0.62, steep.y), lie = mix(w, select(abs(steep.x).greaterThan(abs(steep.z)), vec2(positionWorld.y, w.y), vec2(w.x, positionWorld.y)), side.greaterThan(0.5).select(float(1), float(0))).toVar();
+  const a1 = lie.div(size), a2 = vec2(lie.x.mul(0.819).sub(lie.y.mul(0.574)), lie.x.mul(0.574).add(lie.y.mul(0.819))).div(size * 1.47).add(0.37);
+  const n1 = noise(w.mul(0.42)).toVar(), n2 = noise(w.mul(1.9).add(7)).toVar(), n3 = noise(w.mul(0.09).add(3)).toVar();
+  const two = (id: string, k: any, tint?: readonly [number, number, number]) => { const l = float(p.layer(id)), c1 = at(p.color, a1, l), c2 = at(p.color, a2, l), t1 = at(p.normal, a1, l), t2 = at(p.normal, a2, l); const c = mix(c1, c2, k); return { c: tint ? vec4(c.rgb.mul(vec3(...tint)), c.a) : c, t: mix(t1, t2, k) }; };
+  const k = smoothstep(0.32, 0.68, n1.mul(0.5).add(0.5)), A = two(s.litter, k), B = two(s.bare, k, s.bares), C = two(s.green, k, s.greens), D = two(s.wet, k.oneMinus(), s.wets);
+  // Shares of the four grounds, with their own relief deciding the borders.
+  const trod = s.kept ? smoothstep(0.45, 0.55, W.r.add(n2.mul(0.02))) : smoothstep(0.35, 0.75, W.r.add(n2.mul(0.18 * (s.ragged ?? 1)))), green = smoothstep(0.42, 0.72, W.b.add(n1.mul(0.22)).add(n2.mul(0.1))), wet = smoothstep(0.4, 0.8, W.a.add(n2.mul(0.15)));
+  const share = (v: any, h: any) => v.mul(1.4).add(h.mul(v.min(0.5)).mul(Math.min(1, (s.ragged ?? 1) + 0.15))).toVar();
+  const sa = share(max(trod.oneMinus().mul(green.oneMinus()).mul(wet.oneMinus()), 0.12).mul(W.g.mul(0.8).add(0.3)), A.c.a), sb = share(trod.mul(wet.oneMinus()), B.c.a.mul(s.ragged ?? 1)), sc = share(green.mul(trod.oneMinus()).mul(wet.oneMinus()), C.c.a), sd = share(wet, D.c.a);
+  const top = max(max(sa, sb), max(sc, sd)).sub(0.22), ka = sa.sub(top).max(0), kb = sb.sub(top).max(0), kc = sc.sub(top).max(0), kd = sd.sub(top).max(0), sum = ka.add(kb).add(kc).add(kd).max(1e-4);
+  const blend = (x: string) => (A as any)[x].mul(ka).add((B as any)[x].mul(kb)).add((C as any)[x].mul(kc)).add((D as any)[x].mul(kd)).div(sum);
+  const c = blend('c').toVar(), t = blend('t').toVar();
+  const N = normalWorldGeometry, tone = n3.mul(0.16).add(n1.mul(0.10)).add(1);
+  const snow = clamp(weather.snow.mul(1.35).add(n1.mul(0.12)).add(n2.mul(0.07)).sub(c.a.mul(0.32)).sub(W.r.mul(0.12)).sub(0.12), 0, 1).mul(smoothstep(0.3, 0.6, N.y)), cold = smoothstep(0.2, 0.5, snow).toVar();
+  m.colorNode = vec4(mix(soften(c.rgb, 0.85).mul(mix(0.55, 1.12, c.a)).mul(tone).mul(s.tint ?? 1).mul(s.dry ? 1 : mix(1, 0.62, wet)), SNOW.mul(n2.mul(0.02).add(0.98)).mul(mix(1, 0.86, trod)), cold), 1);
+  m.roughnessNode = mix(clamp(t.b.add(0.05), 0.35, 1), 0.8, cold).sub(s.dry ? 0 : wet.mul(0.35)).clamp(0.12, 1);
+  m.normalNode = bump(t, mix(1.25, 0.35, cold).mul(smoothstep(60, 12, far).mul(0.7).add(0.3)));
+  if (s.sea !== undefined) {
+    const up = positionWorld.y.sub(s.sea).toVar(), run = swash(w, up), dry = m.colorNode as any, wetter = run.wet.mul(0.52).oneMinus();
+    m.colorNode = vec4(mix(dry.rgb.mul(wetter), vec3(0.72, 0.74, 0.74), run.foam), 1);
+    m.roughnessNode = mix(mix(m.roughnessNode as any, 0.3, run.wet), 0.08, run.film).add(run.foam.mul(0.6)).clamp(0.08, 1);
+    m.normalNode = bump(t, mix(1.25, 0.1, run.film.max(run.wet.mul(0.6))));
+  }
+  m.color = new Color(0.085, 0.062, 0.04);
+  return m;
+}
+
+const PERIOD = 7.4; // seconds; two waves arrive in that time
+const arrive = (x: any) => noise(vec2(x.div(31), 2.5)).mul(0.45);
+/** Net of foam left on water or sand. */
+const lace = (q: any) => smoothstep(0.16, 0.02, abs(noise(q.mul(1.15).add(noise(q.mul(0.5)).mul(1.4))))).mul(smoothstep(-0.5, 0.35, noise(q.mul(0.31).add(5))));
+/** Waves running up a flat beach, `up` metres above the still sea: the white front, the film of water behind it, and the sand they darken. */
+function swash(w: any, up: any): { foam: any; film: any; wet: any } {
+  const one = (k: number) => {
+    const t = wind.now.div(PERIOD).add(k * 0.5).add(arrive(w.x)), ph = fract(t), reach = noise(vec2(w.x.div(6.5).add(floor(t).mul(3.7)), k)).mul(0.04).add(0.10), level = select(ph.lessThan(0.28), sin(ph.mul(5.61)), smoothstep(1, 0.28, ph)).mul(reach).sub(0.015), under = smoothstep(level, level.sub(0.004), up);
+    return { film: under, foam: under.mul(smoothstep(level.sub(0.022), level.sub(0.006), up).mul(smoothstep(0.75, 0.3, ph)).add(lace(w.mul(1.3).add(floor(t).mul(7))).mul(smoothstep(0.95, 0.35, ph)).mul(0.75))) };
+  };
+  const a = one(0), b = one(1);
+  return { foam: max(a.foam, b.foam).clamp(0, 1), film: max(a.film, b.film), wet: smoothstep(0.2, 0.09, up.add(noise(w.div(3.1)).mul(0.015))) };
+}
+/** The sea at a beach: a low swell that steepens, breaks and leaves foam. Its mesh carries `off`, metres from the still water's edge. */
+export function seaMaterial(): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0, color: 0x0b1c20 }), off = attribute('off', 'float'), far = off.toVarying(), at = positionWorld.xz;
+  const phase = (o: any, x: any, t: any) => log(o.max(0).mul(0.25).add(5)).mul(4).sub(6.438).add(t.mul(2 / PERIOD)).add(arrive(x).mul(2));
+  const height = (o: any, x: any, t: any) => cos(phase(o, x, t).mul(6.2832)).mul(0.5).add(0.5).pow(3).sub(0.3).mul(smoothstep(0.5, 10, o)).mul(smoothstep(110, 28, o).mul(0.8).add(0.2)).mul(noise(vec2(x.div(19), t.div(9))).mul(0.3).add(0.8)).mul(0.36);
+  m.positionNode = Fn(() => { const p = positionGeometry, up = (t: any) => p.add(vec3(0, height(off, p.x, t), 0)); positionPrevious.assign(up(wind.before)); return up(wind.now); })();
+  const t = wind.now, h = (p: any) => noise(vec2(p.x.mul(1.2), p.y.mul(0.54).add(t.mul(0.6)))).mul(0.5).add(noise(vec2(p.x.mul(2.96).add(t.mul(0.4)), p.y.mul(1.9).add(t.mul(1.1)))).mul(0.3)), e = 0.09, calm = smoothstep(260, 30, positionView.z.negate()).mul(0.75).add(0.25);
+  const ripple = vec2(h(at.add(vec2(e, 0))).sub(h(at)), h(at.add(vec2(0, e))).sub(h(at))).div(e).mul(0.055).mul(calm), slope = height(far.add(0.35), at.x, t).sub(height(far.sub(0.35), at.x, t)).div(0.7);
+  m.normalNode = transformNormalToView(normalize(vec3(ripple.x.negate(), 1, ripple.y.add(slope).negate())));
+  const ph = phase(far, at.x, t), since = fract(ph), n = floor(ph.add(0.5)), breaks = smoothstep(0.5, 3, far).mul(smoothstep(24, 11, far)).mul(smoothstep(-0.35, 0.15, noise(vec2(at.x.div(11).add(n.mul(5.3)), n)))), front = smoothstep(0.80, 0.95, max(since, since.oneMinus())).mul(noise(at.mul(2.3)).mul(0.35).add(0.75)), trail = smoothstep(0.55, 0.02, since).mul(lace(at)).mul(0.8);
+  const foam = breaks.mul(max(front, trail)).add(smoothstep(1.6, 0.2, far).mul(lace(at.mul(1.4))).mul(0.6)).clamp(0, 1).toVar();
+  // Shallow water shows the sand below it.
+  m.colorNode = vec4(mix(mix(vec3(0.15, 0.125, 0.085), vec3(0.0033, 0.0116, 0.0144), exp(far.max(0).mul(-0.28)).oneMinus()), vec3(0.72, 0.75, 0.76), foam), 1);
+  m.roughnessNode = foam.mul(0.7).add(0.1);
+  m.userData.ground = 'water';
+  return m;
+}
+
+/** Still or slowly running water: dark, clear, shining; the lit world is mirrored in it. */
+export function waterMaterial(o: { speed?: number; rough?: number; color?: number } = {}): Material {
+  const m = new MeshStandardNodeMaterial({ roughness: o.rough ?? 0.07, metalness: 0, color: o.color ?? 0x14130c }), t = uniform(0).onFrameUpdate((f: any) => f.time), q = uv(), s = o.speed ?? 0.35;
+  const h = (p: any) => noise(vec2(p.x.mul(3.1), p.y.mul(1.4).sub(t.mul(s * 1.7)))).mul(0.5).add(noise(vec2(p.x.mul(7.7).add(t.mul(0.4)), p.y.mul(4.9).sub(t.mul(s * 3.1)))).mul(0.3));
+  const e = 0.03, d = vec2(h(q.add(vec2(e, 0))).sub(h(q)), h(q.add(vec2(0, e))).sub(h(q))).div(e).mul(0.022);
+  m.normalNode = normalMap(vec3(d.negate().mul(0.5).add(0.5), 1));
+  m.userData.ground = 'water';
+  return m;
+}

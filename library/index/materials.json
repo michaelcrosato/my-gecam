@@ -1,0 +1,2977 @@
+{
+ "wall_paint_white": {
+  "kind": "material",
+  "about": "Painted plaster, white with roller texture: tint it for any wall colour (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "plaster",
+   "paint",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/wall_paint_white.c.avif",
+   "normal": "materials/wall_paint_white.n.avif",
+   "orm": "materials/wall_paint_white.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 7175,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Plaster001"
+ },
+ "wall_beige": {
+  "kind": "material",
+  "about": "Smooth beige painted wall (one repeat is 3 m)",
+  "tags": [
+   "wall",
+   "plaster",
+   "paint",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/wall_beige.c.avif",
+   "normal": "materials/wall_beige.n.avif",
+   "orm": "materials/wall_beige.r.avif"
+  },
+  "data": {
+   "metres": 3.0,
+   "surface": "concrete"
+  },
+  "bytes": 1498,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva, Rico Cilliers",
+  "source": "https://polyhaven.com/a/beige_wall_001"
+ },
+ "wall_offwhite": {
+  "kind": "material",
+  "about": "Off-white painted plaster with slight wear (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "plaster",
+   "paint",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/wall_offwhite.c.avif",
+   "normal": "materials/wall_offwhite.n.avif",
+   "orm": "materials/wall_offwhite.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 3911,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/painted_plaster_wall"
+ },
+ "wall_blue": {
+  "kind": "material",
+  "about": "Pale blue painted plaster (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "plaster",
+   "paint",
+   "house",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/wall_blue.c.avif",
+   "normal": "materials/wall_blue.n.avif",
+   "orm": "materials/wall_blue.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 4468,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/blue_plaster_wall"
+ },
+ "wallpaper_peeling": {
+  "kind": "material",
+  "about": "Old brown wallpaper, stained and coming off (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "abandoned",
+   "old"
+  ],
+  "files": {
+   "color": "materials/wallpaper_peeling.c.avif",
+   "normal": "materials/wallpaper_peeling.n.avif",
+   "orm": "materials/wallpaper_peeling.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 10893,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/decrepit_wallpaper"
+ },
+ "wall_peeling_pink": {
+  "kind": "material",
+  "about": "Pink paint peeling off a wall (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "plaster",
+   "abandoned",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/wall_peeling_pink.c.avif",
+   "normal": "materials/wall_peeling_pink.n.avif",
+   "orm": "materials/wall_peeling_pink.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 9596,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/peeling_painted_wall"
+ },
+ "wall_plaster_broken": {
+  "kind": "material",
+  "about": "Plaster fallen off in patches, brick showing (one repeat is 3 m)",
+  "tags": [
+   "wall",
+   "plaster",
+   "brick",
+   "abandoned",
+   "desert",
+   "ruin"
+  ],
+  "files": {
+   "color": "materials/wall_plaster_broken.c.avif",
+   "normal": "materials/wall_plaster_broken.n.avif",
+   "orm": "materials/wall_plaster_broken.r.avif"
+  },
+  "data": {
+   "metres": 3.0,
+   "surface": "concrete"
+  },
+  "bytes": 28455,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/damaged_plaster"
+ },
+ "wall_plaster_dirty": {
+  "kind": "material",
+  "about": "Dirty bare plaster (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "plaster",
+   "abandoned",
+   "basement",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/wall_plaster_dirty.c.avif",
+   "normal": "materials/wall_plaster_dirty.n.avif",
+   "orm": "materials/wall_plaster_dirty.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 8137,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/white_plaster_02"
+ },
+ "wood_panel_dark": {
+  "kind": "material",
+  "about": "Dark square wood panelling (one repeat is 1.5 m)",
+  "tags": [
+   "wall",
+   "panelling",
+   "office",
+   "basement"
+  ],
+  "files": {
+   "color": "materials/wood_panel_dark.c.avif",
+   "normal": "materials/wood_panel_dark.n.avif",
+   "orm": "materials/wood_panel_dark.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "wood"
+  },
+  "bytes": 19631,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/dark_paneled_wood"
+ },
+ "wood_panel_brown": {
+  "kind": "material",
+  "about": "Brown boards (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "boards",
+   "house",
+   "basement"
+  ],
+  "files": {
+   "color": "materials/wood_panel_brown.c.avif",
+   "normal": "materials/wood_panel_brown.n.avif",
+   "orm": "materials/wood_panel_brown.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 14652,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Planks037A"
+ },
+ "ceiling_rough": {
+  "kind": "material",
+  "about": "Rough textured ceiling plaster (one repeat is 2 m)",
+  "tags": [
+   "ceiling",
+   "plaster",
+   "house"
+  ],
+  "files": {
+   "color": "materials/ceiling_rough.c.avif",
+   "normal": "materials/ceiling_rough.n.avif",
+   "orm": "materials/ceiling_rough.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 30195,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/ceiling_interior"
+ },
+ "ceiling_tiles": {
+  "kind": "material",
+  "about": "Suspended ceiling of white tiles (one repeat is 2.4 m)",
+  "tags": [
+   "ceiling",
+   "office",
+   "shop",
+   "basement"
+  ],
+  "files": {
+   "color": "materials/ceiling_tiles.c.avif",
+   "normal": "materials/ceiling_tiles.n.avif",
+   "orm": "materials/ceiling_tiles.r.avif"
+  },
+  "data": {
+   "metres": 2.4,
+   "surface": "concrete"
+  },
+  "bytes": 5260,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/OfficeCeiling001"
+ },
+ "floor_wood_worn": {
+  "kind": "material",
+  "about": "Worn varnished wooden floor, orange brown (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "boards",
+   "house"
+  ],
+  "files": {
+   "color": "materials/floor_wood_worn.c.avif",
+   "normal": "materials/floor_wood_worn.n.avif",
+   "orm": "materials/floor_wood_worn.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 9484,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/wood_floor_worn"
+ },
+ "floor_laminate": {
+  "kind": "material",
+  "about": "Light laminate boards, 1990s (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "boards",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/floor_laminate.c.avif",
+   "normal": "materials/floor_laminate.n.avif",
+   "orm": "materials/floor_laminate.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 7088,
+  "licence": "CC0-1.0",
+  "author": "Dario Barresi, Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/laminate_floor_02"
+ },
+ "floor_wood_light": {
+  "kind": "material",
+  "about": "Light strip wood floor (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "boards",
+   "house",
+   "gym"
+  ],
+  "files": {
+   "color": "materials/floor_wood_light.c.avif",
+   "normal": "materials/floor_wood_light.n.avif",
+   "orm": "materials/floor_wood_light.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 9009,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/WoodFloor051"
+ },
+ "floor_parquet_dark": {
+  "kind": "material",
+  "about": "Dark basket-weave parquet (one repeat is 1.5 m)",
+  "tags": [
+   "floor",
+   "house"
+  ],
+  "files": {
+   "color": "materials/floor_parquet_dark.c.avif",
+   "normal": "materials/floor_parquet_dark.n.avif",
+   "orm": "materials/floor_parquet_dark.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "wood"
+  },
+  "bytes": 8744,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/WoodFloor070"
+ },
+ "floor_parquet_herringbone": {
+  "kind": "material",
+  "about": "Herringbone parquet (one repeat is 1.5 m)",
+  "tags": [
+   "floor",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/floor_parquet_herringbone.c.avif",
+   "normal": "materials/floor_parquet_herringbone.n.avif",
+   "orm": "materials/floor_parquet_herringbone.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "wood"
+  },
+  "bytes": 11773,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden, Sergej Majboroda",
+  "source": "https://polyhaven.com/a/herringbone_parquet"
+ },
+ "floor_boards_old": {
+  "kind": "material",
+  "about": "Old bare floor boards, grey brown (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "boards",
+   "abandoned",
+   "house",
+   "attic"
+  ],
+  "files": {
+   "color": "materials/floor_boards_old.c.avif",
+   "normal": "materials/floor_boards_old.n.avif",
+   "orm": "materials/floor_boards_old.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 12667,
+  "licence": "CC0-1.0",
+  "author": "Guillaume Monsergent",
+  "source": "https://polyhaven.com/a/old_wood_floor"
+ },
+ "carpet_dirty": {
+  "kind": "material",
+  "about": "Grubby dark carpet with cigarette-burn colours (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "carpet",
+   "house",
+   "squat"
+  ],
+  "files": {
+   "color": "materials/carpet_dirty.c.avif",
+   "normal": "materials/carpet_dirty.n.avif",
+   "orm": "materials/carpet_dirty.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "carpet"
+  },
+  "bytes": 33468,
+  "licence": "CC0-1.0",
+  "author": "Rohit Seervi",
+  "source": "https://polyhaven.com/a/dirty_carpet"
+ },
+ "carpet_beige": {
+  "kind": "material",
+  "about": "Beige loop carpet (one repeat is 1 m)",
+  "tags": [
+   "floor",
+   "carpet",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/carpet_beige.c.avif",
+   "normal": "materials/carpet_beige.n.avif",
+   "orm": "materials/carpet_beige.r.avif"
+  },
+  "data": {
+   "metres": 1.0,
+   "surface": "carpet"
+  },
+  "bytes": 24496,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Carpet016"
+ },
+ "carpet_blue": {
+  "kind": "material",
+  "about": "Dark blue cut-pile carpet (one repeat is 0.8 m)",
+  "tags": [
+   "floor",
+   "carpet",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/carpet_blue.c.avif",
+   "normal": "materials/carpet_blue.n.avif",
+   "orm": "materials/carpet_blue.r.avif"
+  },
+  "data": {
+   "metres": 0.8,
+   "surface": "carpet"
+  },
+  "bytes": 45969,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Carpet012"
+ },
+ "carpet_pink": {
+  "kind": "material",
+  "about": "Dusty pink carpet, 1980s (one repeat is 0.8 m)",
+  "tags": [
+   "floor",
+   "carpet",
+   "house",
+   "bathroom"
+  ],
+  "files": {
+   "color": "materials/carpet_pink.c.avif",
+   "normal": "materials/carpet_pink.n.avif",
+   "orm": "materials/carpet_pink.r.avif"
+  },
+  "data": {
+   "metres": 0.8,
+   "surface": "carpet"
+  },
+  "bytes": 55743,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Carpet013"
+ },
+ "lino_old_pattern": {
+  "kind": "material",
+  "about": "Old yellow patterned linoleum (one repeat is 1 m)",
+  "tags": [
+   "floor",
+   "kitchen",
+   "linoleum",
+   "old"
+  ],
+  "files": {
+   "color": "materials/lino_old_pattern.c.avif",
+   "normal": "materials/lino_old_pattern.n.avif",
+   "orm": "materials/lino_old_pattern.r.avif"
+  },
+  "data": {
+   "metres": 1.0,
+   "surface": "tile"
+  },
+  "bytes": 13771,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/old_linoleum_flooring_01"
+ },
+ "lino_brown": {
+  "kind": "material",
+  "about": "Brown linoleum (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "kitchen",
+   "office",
+   "linoleum"
+  ],
+  "files": {
+   "color": "materials/lino_brown.c.avif",
+   "normal": "materials/lino_brown.n.avif",
+   "orm": "materials/lino_brown.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "tile"
+  },
+  "bytes": 6144,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/linoleum_brown"
+ },
+ "tiles_checker": {
+  "kind": "material",
+  "about": "Black and white checked floor (one repeat is 1.2 m)",
+  "tags": [
+   "floor",
+   "kitchen",
+   "shop",
+   "diner"
+  ],
+  "files": {
+   "color": "materials/tiles_checker.c.avif",
+   "normal": "materials/tiles_checker.n.avif",
+   "orm": "materials/tiles_checker.r.avif"
+  },
+  "data": {
+   "metres": 1.2,
+   "surface": "tile"
+  },
+  "bytes": 10748,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Tiles074"
+ },
+ "tiles_white_large": {
+  "kind": "material",
+  "about": "Large white floor tiles (one repeat is 1.2 m)",
+  "tags": [
+   "floor",
+   "shop",
+   "office",
+   "bathroom"
+  ],
+  "files": {
+   "color": "materials/tiles_white_large.c.avif",
+   "normal": "materials/tiles_white_large.n.avif",
+   "orm": "materials/tiles_white_large.r.avif"
+  },
+  "data": {
+   "metres": 1.2,
+   "surface": "tile"
+  },
+  "bytes": 8950,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Tiles107"
+ },
+ "tiles_white_small": {
+  "kind": "material",
+  "about": "Small white wall tiles (one repeat is 0.8 m)",
+  "tags": [
+   "wall",
+   "kitchen",
+   "bathroom"
+  ],
+  "files": {
+   "color": "materials/tiles_white_small.c.avif",
+   "normal": "materials/tiles_white_small.n.avif",
+   "orm": "materials/tiles_white_small.r.avif"
+  },
+  "data": {
+   "metres": 0.8,
+   "surface": "tile"
+  },
+  "bytes": 15453,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Tiles133A"
+ },
+ "tiles_white_broken": {
+  "kind": "material",
+  "about": "Small white tiles, some missing (one repeat is 0.8 m)",
+  "tags": [
+   "wall",
+   "bathroom",
+   "abandoned"
+  ],
+  "files": {
+   "color": "materials/tiles_white_broken.c.avif",
+   "normal": "materials/tiles_white_broken.n.avif",
+   "orm": "materials/tiles_white_broken.r.avif"
+  },
+  "data": {
+   "metres": 0.8,
+   "surface": "tile"
+  },
+  "bytes": 19682,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Tiles133D"
+ },
+ "tiles_tunnel": {
+  "kind": "material",
+  "about": "Long white wall tiles, right for road tunnels (one repeat is 1.5 m)",
+  "tags": [
+   "wall",
+   "tunnel",
+   "underground",
+   "bathroom"
+  ],
+  "files": {
+   "color": "materials/tiles_tunnel.c.avif",
+   "normal": "materials/tiles_tunnel.n.avif",
+   "orm": "materials/tiles_tunnel.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "tile"
+  },
+  "bytes": 15546,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden, Sergej Majboroda",
+  "source": "https://polyhaven.com/a/long_white_tiles"
+ },
+ "tiles_beige_diagonal": {
+  "kind": "material",
+  "about": "Beige diagonal floor tiles (one repeat is 1.5 m)",
+  "tags": [
+   "floor",
+   "kitchen",
+   "shop"
+  ],
+  "files": {
+   "color": "materials/tiles_beige_diagonal.c.avif",
+   "normal": "materials/tiles_beige_diagonal.n.avif",
+   "orm": "materials/tiles_beige_diagonal.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "tile"
+  },
+  "bytes": 12057,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/interior_tiles"
+ },
+ "terrazzo": {
+  "kind": "material",
+  "about": "Terrazzo floor tiles, reddish (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "shop",
+   "office",
+   "school"
+  ],
+  "files": {
+   "color": "materials/terrazzo.c.avif",
+   "normal": "materials/terrazzo.n.avif",
+   "orm": "materials/terrazzo.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "tile"
+  },
+  "bytes": 15845,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/terrazzo_tiles"
+ },
+ "tatami": {
+  "kind": "material",
+  "about": "Tatami mats (one repeat is 1.8 m)",
+  "tags": [
+   "floor",
+   "tokyo",
+   "house"
+  ],
+  "files": {
+   "color": "materials/tatami.c.avif",
+   "normal": "materials/tatami.n.avif",
+   "orm": "materials/tatami.r.avif"
+  },
+  "data": {
+   "metres": 1.8,
+   "surface": "carpet"
+  },
+  "bytes": 6524,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/tatami_mat"
+ },
+ "brick_red": {
+  "kind": "material",
+  "about": "Red brick wall (one repeat is 1.4 m)",
+  "tags": [
+   "wall",
+   "brick",
+   "suburb",
+   "city"
+  ],
+  "files": {
+   "color": "materials/brick_red.c.avif",
+   "normal": "materials/brick_red.n.avif",
+   "orm": "materials/brick_red.r.avif"
+  },
+  "data": {
+   "metres": 1.4,
+   "surface": "concrete"
+  },
+  "bytes": 23070,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/red_brick"
+ },
+ "brick_factory": {
+  "kind": "material",
+  "about": "Sooty old factory brick (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "brick",
+   "warehouse",
+   "city",
+   "old"
+  ],
+  "files": {
+   "color": "materials/brick_factory.c.avif",
+   "normal": "materials/brick_factory.n.avif",
+   "orm": "materials/brick_factory.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 29534,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/factory_brick"
+ },
+ "brick_painted_blue": {
+  "kind": "material",
+  "about": "Blue painted brick (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "brick",
+   "city",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/brick_painted_blue.c.avif",
+   "normal": "materials/brick_painted_blue.n.avif",
+   "orm": "materials/brick_painted_blue.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 35595,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/painted_brick"
+ },
+ "brick_yellow": {
+  "kind": "material",
+  "about": "Yellow brick wall (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "brick",
+   "city",
+   "suburb"
+  ],
+  "files": {
+   "color": "materials/brick_yellow.c.avif",
+   "normal": "materials/brick_yellow.n.avif",
+   "orm": "materials/brick_yellow.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 10001,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Bricks105"
+ },
+ "blocks_concrete": {
+  "kind": "material",
+  "about": "Concrete block wall (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "basement",
+   "warehouse",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/blocks_concrete.c.avif",
+   "normal": "materials/blocks_concrete.n.avif",
+   "orm": "materials/blocks_concrete.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 27240,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/concrete_block_wall"
+ },
+ "wall_brick_plaster": {
+  "kind": "material",
+  "about": "Brick wall with green plaster on the lower half (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "brick",
+   "abandoned",
+   "desert",
+   "city"
+  ],
+  "files": {
+   "color": "materials/wall_brick_plaster.c.avif",
+   "normal": "materials/wall_brick_plaster.n.avif",
+   "orm": "materials/wall_brick_plaster.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 33254,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/plaster_brick_01"
+ },
+ "wall_rubble": {
+  "kind": "material",
+  "about": "Rough broken stone wall (one repeat is 3 m)",
+  "tags": [
+   "wall",
+   "stone",
+   "desert",
+   "abandoned"
+  ],
+  "files": {
+   "color": "materials/wall_rubble.c.avif",
+   "normal": "materials/wall_rubble.n.avif",
+   "orm": "materials/wall_rubble.r.avif"
+  },
+  "data": {
+   "metres": 3.0,
+   "surface": "concrete"
+  },
+  "bytes": 46477,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/broken_wall"
+ },
+ "siding_cream": {
+  "kind": "material",
+  "about": "Cream horizontal wooden siding: tint it for other house colours (one repeat is 1.6 m)",
+  "tags": [
+   "wall",
+   "house",
+   "suburb"
+  ],
+  "files": {
+   "color": "materials/siding_cream.c.avif",
+   "normal": "materials/siding_cream.n.avif",
+   "orm": "materials/siding_cream.r.avif"
+  },
+  "data": {
+   "metres": 1.6,
+   "surface": "wood"
+  },
+  "bytes": 6608,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/WoodSiding009"
+ },
+ "siding_old": {
+  "kind": "material",
+  "about": "Old mossy wooden siding (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "country",
+   "abandoned"
+  ],
+  "files": {
+   "color": "materials/siding_old.c.avif",
+   "normal": "materials/siding_old.n.avif",
+   "orm": "materials/siding_old.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 14521,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/WoodSiding010"
+ },
+ "siding_bare": {
+  "kind": "material",
+  "about": "Bare weathered plank siding (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "country",
+   "forest",
+   "abandoned"
+  ],
+  "files": {
+   "color": "materials/siding_bare.c.avif",
+   "normal": "materials/siding_bare.n.avif",
+   "orm": "materials/siding_bare.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 11405,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/weathered_plank_siding"
+ },
+ "stucco_white": {
+  "kind": "material",
+  "about": "White stucco: tint it (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "house",
+   "desert",
+   "city"
+  ],
+  "files": {
+   "color": "materials/stucco_white.c.avif",
+   "normal": "materials/stucco_white.n.avif",
+   "orm": "materials/stucco_white.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 1211,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/white_stucco"
+ },
+ "wall_wood_japan": {
+  "kind": "material",
+  "about": "Dark Japanese timber wall (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "tokyo"
+  ],
+  "files": {
+   "color": "materials/wall_wood_japan.c.avif",
+   "normal": "materials/wall_wood_japan.n.avif",
+   "orm": "materials/wall_wood_japan.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 7711,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/japanese_wooden_wall"
+ },
+ "wall_stone_japan": {
+  "kind": "material",
+  "about": "Fitted stone retaining wall (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "tokyo",
+   "mountain"
+  ],
+  "files": {
+   "color": "materials/wall_stone_japan.c.avif",
+   "normal": "materials/wall_stone_japan.n.avif",
+   "orm": "materials/wall_stone_japan.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 35788,
+  "licence": "CC0-1.0",
+  "author": "Rico Cilliers, Charlotte Baglioni, Dario Barresi",
+  "source": "https://polyhaven.com/a/japanese_stone_wall"
+ },
+ "wall_stone_dark": {
+  "kind": "material",
+  "about": "Dark dry-stone wall (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "country",
+   "foundation"
+  ],
+  "files": {
+   "color": "materials/wall_stone_dark.c.avif",
+   "normal": "materials/wall_stone_dark.n.avif",
+   "orm": "materials/wall_stone_dark.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 35772,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/rock_wall_08"
+ },
+ "concrete_wall": {
+  "kind": "material",
+  "about": "Plain cast concrete wall (one repeat is 3 m)",
+  "tags": [
+   "wall",
+   "expressway",
+   "city",
+   "warehouse"
+  ],
+  "files": {
+   "color": "materials/concrete_wall.c.avif",
+   "normal": "materials/concrete_wall.n.avif",
+   "orm": "materials/concrete_wall.r.avif"
+  },
+  "data": {
+   "metres": 3.0,
+   "surface": "concrete"
+  },
+  "bytes": 8221,
+  "licence": "CC0-1.0",
+  "author": "Dario Barresi, Rico Cilliers, Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/concrete_wall_007"
+ },
+ "concrete_boards": {
+  "kind": "material",
+  "about": "Board-marked concrete (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "expressway",
+   "city"
+  ],
+  "files": {
+   "color": "materials/concrete_boards.c.avif",
+   "normal": "materials/concrete_boards.n.avif",
+   "orm": "materials/concrete_boards.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 13555,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/concrete_slab_wall_02"
+ },
+ "concrete_grey": {
+  "kind": "material",
+  "about": "Even grey concrete (one repeat is 2.5 m)",
+  "tags": [
+   "wall",
+   "floor",
+   "expressway",
+   "city"
+  ],
+  "files": {
+   "color": "materials/concrete_grey.c.avif",
+   "normal": "materials/concrete_grey.n.avif",
+   "orm": "materials/concrete_grey.r.avif"
+  },
+  "data": {
+   "metres": 2.5,
+   "surface": "concrete"
+  },
+  "bytes": 7323,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Concrete042A"
+ },
+ "facade_tiles_dark": {
+  "kind": "material",
+  "about": "Dark square facade tiles (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "facade",
+   "city",
+   "tokyo"
+  ],
+  "files": {
+   "color": "materials/facade_tiles_dark.c.avif",
+   "normal": "materials/facade_tiles_dark.n.avif",
+   "orm": "materials/facade_tiles_dark.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "tile"
+  },
+  "bytes": 9363,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/concrete_tile_facade"
+ },
+ "concrete_floor": {
+  "kind": "material",
+  "about": "Worn concrete floor (one repeat is 2 m)",
+  "tags": [
+   "floor",
+   "warehouse",
+   "basement"
+  ],
+  "files": {
+   "color": "materials/concrete_floor.c.avif",
+   "normal": "materials/concrete_floor.n.avif",
+   "orm": "materials/concrete_floor.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 4862,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva, Rico Cilliers",
+  "source": "https://polyhaven.com/a/concrete_floor_worn_001"
+ },
+ "concrete_garage": {
+  "kind": "material",
+  "about": "Stained garage floor (one repeat is 2.5 m)",
+  "tags": [
+   "floor",
+   "garage",
+   "basement"
+  ],
+  "files": {
+   "color": "materials/concrete_garage.c.avif",
+   "normal": "materials/concrete_garage.n.avif",
+   "orm": "materials/concrete_garage.r.avif"
+  },
+  "data": {
+   "metres": 2.5,
+   "surface": "concrete"
+  },
+  "bytes": 8810,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden",
+  "source": "https://polyhaven.com/a/garage_floor"
+ },
+ "roof_slate_dark": {
+  "kind": "material",
+  "about": "Dark roof tiles (one repeat is 2.4 m)",
+  "tags": [
+   "roof",
+   "suburb"
+  ],
+  "files": {
+   "color": "materials/roof_slate_dark.c.avif",
+   "normal": "materials/roof_slate_dark.n.avif",
+   "orm": "materials/roof_slate_dark.r.avif"
+  },
+  "data": {
+   "metres": 2.4,
+   "surface": "tile"
+  },
+  "bytes": 15220,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/RoofingTiles013A"
+ },
+ "roof_grey": {
+  "kind": "material",
+  "about": "Grey roof tiles with moss (one repeat is 2.5 m)",
+  "tags": [
+   "roof",
+   "suburb",
+   "tokyo"
+  ],
+  "files": {
+   "color": "materials/roof_grey.c.avif",
+   "normal": "materials/roof_grey.n.avif",
+   "orm": "materials/roof_grey.r.avif"
+  },
+  "data": {
+   "metres": 2.5,
+   "surface": "tile"
+  },
+  "bytes": 30744,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/grey_roof_tiles"
+ },
+ "roof_clay": {
+  "kind": "material",
+  "about": "Red clay roof tiles (one repeat is 2 m)",
+  "tags": [
+   "roof",
+   "desert",
+   "city"
+  ],
+  "files": {
+   "color": "materials/roof_clay.c.avif",
+   "normal": "materials/roof_clay.n.avif",
+   "orm": "materials/roof_clay.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "tile"
+  },
+  "bytes": 38561,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/clay_roof_tiles_02"
+ },
+ "roof_shingle": {
+  "kind": "material",
+  "about": "Weathered brown-grey roof shingles (one repeat is 2 m)",
+  "tags": [
+   "roof",
+   "suburb",
+   "forest"
+  ],
+  "files": {
+   "color": "materials/roof_shingle.c.avif",
+   "normal": "materials/roof_shingle.n.avif",
+   "orm": "materials/roof_shingle.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "tile"
+  },
+  "bytes": 35397,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/roof_slates_02"
+ },
+ "metal_corrugated": {
+  "kind": "material",
+  "about": "Corrugated iron (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "roof",
+   "warehouse",
+   "airfield",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/metal_corrugated.c.avif",
+   "normal": "materials/metal_corrugated.n.avif",
+   "orm": "materials/metal_corrugated.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "metal"
+  },
+  "bytes": 11316,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden, Dimitrios Savva",
+  "source": "https://polyhaven.com/a/corrugated_iron"
+ },
+ "metal_corrugated_dull": {
+  "kind": "material",
+  "about": "Dull grey corrugated sheet (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "roof",
+   "warehouse"
+  ],
+  "files": {
+   "color": "materials/metal_corrugated_dull.c.avif",
+   "normal": "materials/metal_corrugated_dull.n.avif",
+   "orm": "materials/metal_corrugated_dull.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "metal"
+  },
+  "bytes": 5755,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/corrugated_iron_03"
+ },
+ "metal_cladding_green": {
+  "kind": "material",
+  "about": "Green ribbed metal cladding (one repeat is 2.5 m)",
+  "tags": [
+   "wall",
+   "warehouse"
+  ],
+  "files": {
+   "color": "materials/metal_cladding_green.c.avif",
+   "normal": "materials/metal_cladding_green.n.avif",
+   "orm": "materials/metal_cladding_green.r.avif"
+  },
+  "data": {
+   "metres": 2.5,
+   "surface": "metal"
+  },
+  "bytes": 9069,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/factory_wall"
+ },
+ "metal_cladding_red": {
+  "kind": "material",
+  "about": "Red box-profile sheet (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "barn",
+   "warehouse"
+  ],
+  "files": {
+   "color": "materials/metal_cladding_red.c.avif",
+   "normal": "materials/metal_cladding_red.n.avif",
+   "orm": "materials/metal_cladding_red.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "metal"
+  },
+  "bytes": 6334,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/box_profile_metal_sheet"
+ },
+ "shutter_grey": {
+  "kind": "material",
+  "about": "Grey roller shutter (one repeat is 2 m)",
+  "tags": [
+   "shop",
+   "shutter",
+   "city",
+   "tokyo"
+  ],
+  "files": {
+   "color": "materials/shutter_grey.c.avif",
+   "normal": "materials/shutter_grey.n.avif",
+   "orm": "materials/shutter_grey.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "metal"
+  },
+  "bytes": 8698,
+  "licence": "CC0-1.0",
+  "author": "Dario Barresi, Rico Cilliers, Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/painted_metal_shutter"
+ },
+ "shutter_rusty": {
+  "kind": "material",
+  "about": "Rusty roller shutter (one repeat is 2 m)",
+  "tags": [
+   "shop",
+   "shutter",
+   "city",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/shutter_rusty.c.avif",
+   "normal": "materials/shutter_rusty.n.avif",
+   "orm": "materials/shutter_rusty.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "metal"
+  },
+  "bytes": 8524,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/rusty_metal_shutter"
+ },
+ "metal_container": {
+  "kind": "material",
+  "about": "Side of a green shipping container (one repeat is 2.5 m)",
+  "tags": [
+   "wall",
+   "warehouse",
+   "port"
+  ],
+  "files": {
+   "color": "materials/metal_container.c.avif",
+   "normal": "materials/metal_container.n.avif",
+   "orm": "materials/metal_container.r.avif"
+  },
+  "data": {
+   "metres": 2.5,
+   "surface": "metal"
+  },
+  "bytes": 3707,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/container_side"
+ },
+ "metal_rust": {
+  "kind": "material",
+  "about": "Heavy rust with paint remains (one repeat is 2 m)",
+  "tags": [
+   "abandoned",
+   "desert",
+   "warehouse"
+  ],
+  "files": {
+   "color": "materials/metal_rust.c.avif",
+   "normal": "materials/metal_rust.n.avif",
+   "orm": "materials/metal_rust.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "metal"
+  },
+  "bytes": 26482,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/rusty_metal_04"
+ },
+ "metal_tread": {
+  "kind": "material",
+  "about": "Tread plate (one repeat is 1 m)",
+  "tags": [
+   "floor",
+   "warehouse"
+  ],
+  "files": {
+   "color": "materials/metal_tread.c.avif",
+   "normal": "materials/metal_tread.n.avif",
+   "orm": "materials/metal_tread.r.avif"
+  },
+  "data": {
+   "metres": 1.0,
+   "surface": "metal"
+  },
+  "bytes": 27271,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/metal_plate"
+ },
+ "metal_grate": {
+  "kind": "material",
+  "about": "Rusty metal grating (one repeat is 1 m)",
+  "tags": [
+   "floor",
+   "warehouse",
+   "city"
+  ],
+  "files": {
+   "color": "materials/metal_grate.c.avif",
+   "normal": "materials/metal_grate.n.avif",
+   "orm": "materials/metal_grate.r.avif"
+  },
+  "data": {
+   "metres": 1.0,
+   "surface": "metal"
+  },
+  "bytes": 27141,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Dimitrios Savva",
+  "source": "https://polyhaven.com/a/metal_grate_rusty"
+ },
+ "asphalt_cracked": {
+  "kind": "material",
+  "about": "Cracked old asphalt (one repeat is 2 m)",
+  "tags": [
+   "road",
+   "street",
+   "city",
+   "suburb"
+  ],
+  "files": {
+   "color": "materials/asphalt_cracked.c.avif",
+   "normal": "materials/asphalt_cracked.n.avif",
+   "orm": "materials/asphalt_cracked.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "asphalt"
+  },
+  "bytes": 23187,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/asphalt_02"
+ },
+ "asphalt_clean": {
+  "kind": "material",
+  "about": "Even dark asphalt (one repeat is 2 m)",
+  "tags": [
+   "road",
+   "street",
+   "city"
+  ],
+  "files": {
+   "color": "materials/asphalt_clean.c.avif",
+   "normal": "materials/asphalt_clean.n.avif",
+   "orm": "materials/asphalt_clean.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "asphalt"
+  },
+  "bytes": 2794,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/clean_asphalt"
+ },
+ "pavement_slabs": {
+  "kind": "material",
+  "about": "Concrete paving slabs (one repeat is 2 m)",
+  "tags": [
+   "street",
+   "pavement",
+   "sidewalk"
+  ],
+  "files": {
+   "color": "materials/pavement_slabs.c.avif",
+   "normal": "materials/pavement_slabs.n.avif",
+   "orm": "materials/pavement_slabs.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 12339,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/concrete_pavement"
+ },
+ "pavement_bricks": {
+  "kind": "material",
+  "about": "Interlocking concrete pavers (one repeat is 2 m)",
+  "tags": [
+   "street",
+   "pavement",
+   "tokyo"
+  ],
+  "files": {
+   "color": "materials/pavement_bricks.c.avif",
+   "normal": "materials/pavement_bricks.n.avif",
+   "orm": "materials/pavement_bricks.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 14103,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/concrete_pavers_02"
+ },
+ "pavement_tactile": {
+  "kind": "material",
+  "about": "Yellow tactile paving for the blind (one repeat is 1 m)",
+  "tags": [
+   "street",
+   "pavement",
+   "tokyo"
+  ],
+  "files": {
+   "color": "materials/pavement_tactile.c.avif",
+   "normal": "materials/pavement_tactile.n.avif",
+   "orm": "materials/pavement_tactile.r.avif"
+  },
+  "data": {
+   "metres": 1.0,
+   "surface": "concrete"
+  },
+  "bytes": 34799,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/TactilePaving003"
+ },
+ "cobblestone": {
+  "kind": "material",
+  "about": "Rounded cobblestones (one repeat is 2 m)",
+  "tags": [
+   "street",
+   "city",
+   "old"
+  ],
+  "files": {
+   "color": "materials/cobblestone.c.avif",
+   "normal": "materials/cobblestone.n.avif",
+   "orm": "materials/cobblestone.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "concrete"
+  },
+  "bytes": 37175,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/cobblestone_floor_04"
+ },
+ "crosswalk": {
+  "kind": "material",
+  "about": "Zebra crossing of light and dark pavers (one repeat is 3 m)",
+  "tags": [
+   "street",
+   "city",
+   "tokyo"
+  ],
+  "files": {
+   "color": "materials/crosswalk.c.avif",
+   "normal": "materials/crosswalk.n.avif",
+   "orm": "materials/crosswalk.r.avif"
+  },
+  "data": {
+   "metres": 3.0,
+   "surface": "concrete"
+  },
+  "bytes": 12668,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/brick_crosswalk"
+ },
+ "lawn_mown": {
+  "kind": "material",
+  "about": "Mown lawn for gardens (one repeat is 1.5 m)",
+  "tags": [
+   "garden",
+   "lawn",
+   "suburb"
+  ],
+  "files": {
+   "color": "materials/lawn_mown.c.avif",
+   "normal": "materials/lawn_mown.n.avif",
+   "orm": "materials/lawn_mown.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "grass"
+  },
+  "bytes": 25265,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Grass005"
+ },
+ "sand_packed": {
+  "kind": "material",
+  "about": "Packed sand of an unpaved street (one repeat is 2 m)",
+  "tags": [
+   "desert",
+   "town",
+   "ground"
+  ],
+  "files": {
+   "color": "materials/sand_packed.c.avif",
+   "normal": "materials/sand_packed.n.avif",
+   "orm": "materials/sand_packed.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "sand"
+  },
+  "bytes": 20303,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/dense_sand"
+ },
+ "rubble_ground": {
+  "kind": "material",
+  "about": "Ground covered in broken concrete and brick (one repeat is 2 m)",
+  "tags": [
+   "desert",
+   "ruin",
+   "ground"
+  ],
+  "files": {
+   "color": "materials/rubble_ground.c.avif",
+   "normal": "materials/rubble_ground.n.avif",
+   "orm": "materials/rubble_ground.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "gravel"
+  },
+  "bytes": 34517,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/rubble"
+ },
+ "fabric_plaid_red": {
+  "kind": "material",
+  "about": "Red checked cotton, as on kitchen tables (one repeat is 0.6 m)",
+  "tags": [
+   "cloth",
+   "kitchen",
+   "table"
+  ],
+  "files": {
+   "color": "materials/fabric_plaid_red.c.avif",
+   "normal": "materials/fabric_plaid_red.n.avif",
+   "orm": "materials/fabric_plaid_red.r.avif"
+  },
+  "data": {
+   "metres": 0.6,
+   "surface": "cloth"
+  },
+  "bytes": 43447,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/fabric_pattern_07"
+ },
+ "fabric_floral_dark": {
+  "kind": "material",
+  "about": "Dark floral upholstery weave (one repeat is 0.6 m)",
+  "tags": [
+   "cloth",
+   "sofa"
+  ],
+  "files": {
+   "color": "materials/fabric_floral_dark.c.avif",
+   "normal": "materials/fabric_floral_dark.n.avif",
+   "orm": "materials/fabric_floral_dark.r.avif"
+  },
+  "data": {
+   "metres": 0.6,
+   "surface": "cloth"
+  },
+  "bytes": 10239,
+  "licence": "CC0-1.0",
+  "author": "colormass, Rico Cilliers",
+  "source": "https://polyhaven.com/a/floral_jacquard"
+ },
+ "fabric_linen": {
+  "kind": "material",
+  "about": "Plain linen: tint it for curtains (one repeat is 0.5 m)",
+  "tags": [
+   "cloth",
+   "curtain"
+  ],
+  "files": {
+   "color": "materials/fabric_linen.c.avif",
+   "normal": "materials/fabric_linen.n.avif",
+   "orm": "materials/fabric_linen.r.avif"
+  },
+  "data": {
+   "metres": 0.5,
+   "surface": "cloth"
+  },
+  "bytes": 2888,
+  "licence": "CC0-1.0",
+  "author": "colormass, Rico Cilliers",
+  "source": "https://polyhaven.com/a/rough_linen"
+ },
+ "leather_brown": {
+  "kind": "material",
+  "about": "Brown leather (one repeat is 1 m)",
+  "tags": [
+   "leather",
+   "sofa",
+   "car"
+  ],
+  "files": {
+   "color": "materials/leather_brown.c.avif",
+   "normal": "materials/leather_brown.n.avif",
+   "orm": "materials/leather_brown.r.avif"
+  },
+  "data": {
+   "metres": 1.0,
+   "surface": "cloth"
+  },
+  "bytes": 20203,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/brown_leather"
+ },
+ "plywood": {
+  "kind": "material",
+  "about": "Plywood sheet, for boarded windows too (one repeat is 1.5 m)",
+  "tags": [
+   "boards",
+   "window",
+   "workshop"
+  ],
+  "files": {
+   "color": "materials/plywood.c.avif",
+   "normal": "materials/plywood.n.avif",
+   "orm": "materials/plywood.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "wood"
+  },
+  "bytes": 9565,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/plywood"
+ },
+ "cardboard": {
+  "kind": "material",
+  "about": "Corrugated cardboard (one repeat is 0.8 m)",
+  "tags": [
+   "box"
+  ],
+  "files": {
+   "color": "materials/cardboard.c.avif",
+   "normal": "materials/cardboard.n.avif",
+   "orm": "materials/cardboard.r.avif"
+  },
+  "data": {
+   "metres": 0.8,
+   "surface": "wood"
+  },
+  "bytes": 4661,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Cardboard004"
+ },
+ "wood_paint_peeling": {
+  "kind": "material",
+  "about": "White paint peeling off old dark wood: frames, trim, stairs (one repeat is 1.5 m)",
+  "tags": [
+   "trim",
+   "door",
+   "stairs",
+   "abandoned"
+  ],
+  "files": {
+   "color": "materials/wood_paint_peeling.c.avif",
+   "normal": "materials/wood_paint_peeling.n.avif",
+   "orm": "materials/wood_paint_peeling.r.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "surface": "wood"
+  },
+  "bytes": 20691,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel, Dimitrios Savva",
+  "source": "https://polyhaven.com/a/wood_peeling_paint_weathered"
+ },
+ "planks_paint_worn": {
+  "kind": "material",
+  "about": "Painted planks worn through to the wood (one repeat is 2 m)",
+  "tags": [
+   "wall",
+   "floor",
+   "abandoned",
+   "desert"
+  ],
+  "files": {
+   "color": "materials/planks_paint_worn.c.avif",
+   "normal": "materials/planks_paint_worn.n.avif",
+   "orm": "materials/planks_paint_worn.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "wood"
+  },
+  "bytes": 8131,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/distressed_painted_planks"
+ },
+ "wallpaper_roses": {
+  "kind": "material",
+  "about": "Wallpaper: bunches of pink roses between thin stripes on cream, 1950s to 1980s (one repeat is 0.56 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "living",
+   "bedroom",
+   "roses"
+  ],
+  "files": {
+   "color": "materials/wallpaper_roses.c.avif"
+  },
+  "data": {
+   "metres": 0.56,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 7018,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_blue_sprigs": {
+  "kind": "material",
+  "about": "Wallpaper: small blue flowers on pale blue-grey, 1980s (one repeat is 0.42 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "bedroom",
+   "bathroom",
+   "blue"
+  ],
+  "files": {
+   "color": "materials/wallpaper_blue_sprigs.c.avif"
+  },
+  "data": {
+   "metres": 0.42,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 4733,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_orange_70s": {
+  "kind": "material",
+  "about": "Wallpaper: big orange and brown flowers, 1970s (one repeat is 0.5 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "kitchen",
+   "living",
+   "orange",
+   "1970s"
+  ],
+  "files": {
+   "color": "materials/wallpaper_orange_70s.c.avif"
+  },
+  "data": {
+   "metres": 0.5,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 8950,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_daisies": {
+  "kind": "material",
+  "about": "Wallpaper: yellow daisies on pale yellow, 1970s (one repeat is 0.4 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "kitchen",
+   "yellow"
+  ],
+  "files": {
+   "color": "materials/wallpaper_daisies.c.avif"
+  },
+  "data": {
+   "metres": 0.4,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 5706,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_damask": {
+  "kind": "material",
+  "about": "Wallpaper: dull gold ornament on wine red, hall or dining room, 1960s to 1980s (one repeat is 0.6 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "hallway",
+   "living",
+   "red",
+   "dark"
+  ],
+  "files": {
+   "color": "materials/wallpaper_damask.c.avif"
+  },
+  "data": {
+   "metres": 0.6,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 4337,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_damask_tan": {
+  "kind": "material",
+  "about": "Wallpaper: tan ornament on beige, worn sitting rooms, 1970s to 1990s (one repeat is 0.55 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "hallway",
+   "living",
+   "beige"
+  ],
+  "files": {
+   "color": "materials/wallpaper_damask_tan.c.avif"
+  },
+  "data": {
+   "metres": 0.55,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 4935,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_ivy": {
+  "kind": "material",
+  "about": "Wallpaper: ivy leaves on a trellis, 1990s (one repeat is 0.5 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "kitchen",
+   "hallway",
+   "green"
+  ],
+  "files": {
+   "color": "materials/wallpaper_ivy.c.avif"
+  },
+  "data": {
+   "metres": 0.5,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 6154,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_wheat": {
+  "kind": "material",
+  "about": "Wallpaper: brown ears of wheat on beige, 1970s (one repeat is 0.42 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "kitchen",
+   "brown"
+  ],
+  "files": {
+   "color": "materials/wallpaper_wheat.c.avif"
+  },
+  "data": {
+   "metres": 0.42,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 4338,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_tulips": {
+  "kind": "material",
+  "about": "Wallpaper: blue tulips on white, Dutch manner (one repeat is 0.4 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "bathroom",
+   "kitchen",
+   "blue"
+  ],
+  "files": {
+   "color": "materials/wallpaper_tulips.c.avif"
+  },
+  "data": {
+   "metres": 0.4,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 5889,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_cherries": {
+  "kind": "material",
+  "about": "Wallpaper: apples and cherries, kitchen, 1980s (one repeat is 0.4 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "kitchen",
+   "red"
+  ],
+  "files": {
+   "color": "materials/wallpaper_cherries.c.avif"
+  },
+  "data": {
+   "metres": 0.4,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 6893,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_geese": {
+  "kind": "material",
+  "about": "Wallpaper: country geese with blue ribbons, kitchen, about 1987 (one repeat is 0.44 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "kitchen",
+   "country",
+   "blue"
+  ],
+  "files": {
+   "color": "materials/wallpaper_geese.c.avif"
+  },
+  "data": {
+   "metres": 0.44,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 6479,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_boats": {
+  "kind": "material",
+  "about": "Wallpaper: little sailing boats, child's room, 1980s (one repeat is 0.46 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "child",
+   "boy",
+   "blue"
+  ],
+  "files": {
+   "color": "materials/wallpaper_boats.c.avif"
+  },
+  "data": {
+   "metres": 0.46,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 5010,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_ducks": {
+  "kind": "material",
+  "about": "Wallpaper: yellow ducklings, nursery, 1980s (one repeat is 0.42 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "child",
+   "nursery",
+   "yellow"
+  ],
+  "files": {
+   "color": "materials/wallpaper_ducks.c.avif"
+  },
+  "data": {
+   "metres": 0.42,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 4794,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wallpaper_stripes": {
+  "kind": "material",
+  "about": "Wallpaper: wide cream and dusty green stripes, 1980s (one repeat is 0.4 m)",
+  "tags": [
+   "wall",
+   "wallpaper",
+   "house",
+   "hallway",
+   "living",
+   "green"
+  ],
+  "files": {
+   "color": "materials/wallpaper_stripes.c.avif"
+  },
+  "data": {
+   "metres": 0.4,
+   "surface": "concrete",
+   "rough": 0.88
+  },
+  "bytes": 2527,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_plaid_brown": {
+  "kind": "material",
+  "about": "Brown, orange and cream plaid upholstery, 1970s (one repeat is 0.26 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "plaid",
+   "orange"
+  ],
+  "files": {
+   "color": "materials/fabric_plaid_brown.c.avif",
+   "normal": "materials/fabric_plaid_brown.n.avif",
+   "orm": "materials/fabric_plaid_brown.r.avif"
+  },
+  "data": {
+   "metres": 0.261,
+   "surface": "cloth",
+   "aspect": 0.833,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 11516,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_roses": {
+  "kind": "material",
+  "about": "Large faded roses on beige, sofa and curtain cloth, 1980s (one repeat is 0.33 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "curtain",
+   "flowers"
+  ],
+  "files": {
+   "color": "materials/fabric_roses.c.avif",
+   "normal": "materials/fabric_roses.n.avif",
+   "orm": "materials/fabric_roses.r.avif"
+  },
+  "data": {
+   "metres": 0.334,
+   "surface": "cloth",
+   "aspect": 0.977,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 12343,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_tartan_green": {
+  "kind": "material",
+  "about": "Dark green and burgundy tartan (one repeat is 0.20 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "blanket",
+   "tartan"
+  ],
+  "files": {
+   "color": "materials/fabric_tartan_green.c.avif",
+   "normal": "materials/fabric_tartan_green.n.avif",
+   "orm": "materials/fabric_tartan_green.r.avif"
+  },
+  "data": {
+   "metres": 0.197,
+   "surface": "cloth",
+   "aspect": 1.924,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 11698,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_corduroy_mustard": {
+  "kind": "material",
+  "about": "Mustard yellow corduroy, 1970s (one repeat is 0.17 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "yellow"
+  ],
+  "files": {
+   "color": "materials/fabric_corduroy_mustard.c.avif",
+   "normal": "materials/fabric_corduroy_mustard.n.avif",
+   "orm": "materials/fabric_corduroy_mustard.r.avif"
+  },
+  "data": {
+   "metres": 0.172,
+   "surface": "cloth",
+   "aspect": 0.466,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 10138,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_flowers_blue": {
+  "kind": "material",
+  "about": "Blue and mauve watercolour flowers, 1980s (one repeat is 0.51 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "curtain",
+   "flowers"
+  ],
+  "files": {
+   "color": "materials/fabric_flowers_blue.c.avif",
+   "normal": "materials/fabric_flowers_blue.n.avif",
+   "orm": "materials/fabric_flowers_blue.r.avif"
+  },
+  "data": {
+   "metres": 0.51,
+   "surface": "cloth",
+   "aspect": 0.613,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 11947,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_velvet_brown": {
+  "kind": "material",
+  "about": "Brown velvet with a pressed ornament, 1970s (one repeat is 0.32 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "brown"
+  ],
+  "files": {
+   "color": "materials/fabric_velvet_brown.c.avif",
+   "normal": "materials/fabric_velvet_brown.n.avif",
+   "orm": "materials/fabric_velvet_brown.r.avif"
+  },
+  "data": {
+   "metres": 0.323,
+   "surface": "cloth",
+   "aspect": 1.012,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 10521,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_shells_peach": {
+  "kind": "material",
+  "about": "Pale peach cloth with small shells, bathroom and bedroom, late 1980s (one repeat is 0.35 m)",
+  "tags": [
+   "cloth",
+   "curtain",
+   "pink"
+  ],
+  "files": {
+   "color": "materials/fabric_shells_peach.c.avif",
+   "normal": "materials/fabric_shells_peach.n.avif",
+   "orm": "materials/fabric_shells_peach.r.avif"
+  },
+  "data": {
+   "metres": 0.352,
+   "surface": "cloth",
+   "aspect": 0.911,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 11076,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_stripes_wine": {
+  "kind": "material",
+  "about": "Beige cloth with thin wine-red stripes (one repeat is 0.25 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "curtain",
+   "stripes"
+  ],
+  "files": {
+   "color": "materials/fabric_stripes_wine.c.avif",
+   "normal": "materials/fabric_stripes_wine.n.avif",
+   "orm": "materials/fabric_stripes_wine.r.avif"
+  },
+  "data": {
+   "metres": 0.252,
+   "surface": "cloth",
+   "aspect": 0.356,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 9452,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "fabric_diamonds_navy": {
+  "kind": "material",
+  "about": "Navy blue cloth with small cream diamonds (one repeat is 0.17 m)",
+  "tags": [
+   "cloth",
+   "sofa",
+   "curtain",
+   "blue"
+  ],
+  "files": {
+   "color": "materials/fabric_diamonds_navy.c.avif",
+   "normal": "materials/fabric_diamonds_navy.n.avif",
+   "orm": "materials/fabric_diamonds_navy.r.avif"
+  },
+  "data": {
+   "metres": 0.168,
+   "surface": "cloth",
+   "aspect": 0.738,
+   "light": {
+    "sheen": 0.35
+   }
+  },
+  "bytes": 9725,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wood_panel_70s": {
+  "kind": "material",
+  "about": "Dark walnut wall panelling with grooves, basements and dens, 1970s (one repeat is 1.2 m)",
+  "tags": [
+   "wall",
+   "panelling",
+   "basement",
+   "living",
+   "1970s"
+  ],
+  "files": {
+   "color": "materials/wood_panel_70s.c.avif",
+   "normal": "materials/wood_panel_70s.n.avif",
+   "orm": "materials/wood_panel_70s.r.avif"
+  },
+  "data": {
+   "metres": 1.2,
+   "surface": "wood"
+  },
+  "bytes": 16069,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "wood_panel_70s_light": {
+  "kind": "material",
+  "about": "Honey-coloured wall panelling with grooves, 1970s (one repeat is 1.2 m)",
+  "tags": [
+   "wall",
+   "panelling",
+   "basement",
+   "living",
+   "1970s"
+  ],
+  "files": {
+   "color": "materials/wood_panel_70s_light.c.avif",
+   "normal": "materials/wood_panel_70s_light.n.avif",
+   "orm": "materials/wood_panel_70s_light.r.avif"
+  },
+  "data": {
+   "metres": 1.2,
+   "surface": "wood"
+  },
+  "bytes": 17579,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "ceiling_popcorn": {
+  "kind": "material",
+  "about": "Sprayed popcorn ceiling, off-white, 1960s to 1980s (one repeat is 1 m)",
+  "tags": [
+   "ceiling",
+   "house",
+   "office"
+  ],
+  "files": {
+   "color": "materials/ceiling_popcorn.c.avif",
+   "normal": "materials/ceiling_popcorn.n.avif",
+   "orm": "materials/ceiling_popcorn.r.avif"
+  },
+  "data": {
+   "metres": 1,
+   "surface": "concrete"
+  },
+  "bytes": 45318,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "grime": {
+  "kind": "material",
+  "hidden": true,
+  "about": "Blotches, runs and specks that age other materials",
+  "tags": [
+   "dirt"
+  ],
+  "files": {
+   "color": "materials/grime.avif"
+  },
+  "data": {
+   "metres": 4
+  },
+  "bytes": 22733,
+  "licence": "CC0-1.0",
+  "author": "made for this library",
+  "source": "library/make/materials/own.py"
+ },
+ "sheet_household": {
+  "kind": "picture",
+  "about": "Printed things in one sheet of 3 x 2 blocks: 16 grocery boxes, 16 tin and bottle labels, 16 covers (magazines, paperbacks, videos, records), 12 papers (newspaper, letter, bill, drawings, calendar, menu), 12 wall pictures, 9 cloths; cut one out with part",
+  "tags": [
+   "paper",
+   "food",
+   "books",
+   "drawing",
+   "newspaper",
+   "painting",
+   "photograph"
+  ],
+  "files": {
+   "color": "materials/sheet_household.avif"
+  },
+  "data": {
+   "size": [
+    3,
+    2
+   ],
+   "nits": 120
+  },
+  "bytes": 337513,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_tv": {
+  "kind": "picture",
+  "about": "Nine stills of invented television about 1990: news desk, weather map, baseball, western, cartoon, soap opera, show lamps, preacher, colour bars (3 x 3)",
+  "tags": [
+   "television",
+   "screen"
+  ],
+  "files": {
+   "color": "materials/sheet_tv.avif"
+  },
+  "data": {
+   "size": [
+    1.2,
+    1.2
+   ],
+   "nits": 120
+  },
+  "bytes": 34559,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_windows": {
+  "kind": "picture",
+  "about": "Eight views into house windows from the street, by day and lit at night: curtains, room, television light, blinds, kitchen, net curtain, roller blind, hall (4 x 2)",
+  "tags": [
+   "window",
+   "street",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "materials/sheet_windows.avif",
+   "glow": "materials/sheet_windows.glow.avif"
+  },
+  "data": {
+   "size": [
+    4,
+    2.66
+   ],
+   "nits": 95
+  },
+  "bytes": 57739,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_shops": {
+  "kind": "picture",
+  "about": "Six shop windows about 1990: hardware, television repair, clothes, thrift shop, barber, flowers and seeds (3 x 2)",
+  "tags": [
+   "shop",
+   "street",
+   "window"
+  ],
+  "files": {
+   "color": "materials/sheet_shops.avif"
+  },
+  "data": {
+   "size": [
+    9,
+    6
+   ],
+   "nits": 260
+  },
+  "bytes": 83717,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_coats": {
+  "kind": "picture",
+  "about": "Six coats hanging flat from hooks, cut out: corduroy jacket, lumber jacket, trench coat, yellow child raincoat, blue bomber jacket, grey bathrobe (3 x 2)",
+  "tags": [
+   "coat",
+   "jacket",
+   "hallway",
+   "clothes"
+  ],
+  "files": {
+   "color": "materials/sheet_coats.avif"
+  },
+  "data": {
+   "size": [
+    2.1,
+    2.1
+   ],
+   "nits": 120,
+   "cut": true
+  },
+  "bytes": 42452,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_stains": {
+  "kind": "picture",
+  "about": "Nine stains for walls and floors: water, mould, rust run, finger marks, soot, coffee, scuffs, dried blood, cracks (3 x 3)",
+  "tags": [
+   "stain",
+   "dirt",
+   "blood",
+   "mould"
+  ],
+  "files": {
+   "color": "materials/sheet_stains.avif"
+  },
+  "data": {
+   "size": [
+    2.4,
+    2.4
+   ],
+   "nits": 120,
+   "cut": true
+  },
+  "bytes": 63428,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_handprints": {
+  "kind": "picture",
+  "about": "Some forty sooty handprints of children on a wall",
+  "tags": [
+   "handprint",
+   "horror",
+   "cabin",
+   "dirt"
+  ],
+  "files": {
+   "color": "materials/sheet_handprints.avif"
+  },
+  "data": {
+   "size": [
+    1.5,
+    1.5
+   ],
+   "nits": 120,
+   "cut": true
+  },
+  "bytes": 79592,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_graffiti": {
+  "kind": "picture",
+  "about": "Six pieces of spray paint: black tag, blue tag, crossed-out scribble, KEEP OUT, star in a circle, bubble letters (3 x 2)",
+  "tags": [
+   "graffiti",
+   "spray",
+   "street",
+   "abandoned"
+  ],
+  "files": {
+   "color": "materials/sheet_graffiti.avif"
+  },
+  "data": {
+   "size": [
+    3,
+    2
+   ],
+   "nits": 120,
+   "cut": true
+  },
+  "bytes": 54670,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_litter": {
+  "kind": "picture",
+  "about": "Floor of an abandoned house seen from above: plaster, torn wallpaper, newspaper, splinters, glass, an old shoe; torn edge",
+  "tags": [
+   "litter",
+   "floor",
+   "abandoned",
+   "rubble"
+  ],
+  "files": {
+   "color": "materials/sheet_litter.avif"
+  },
+  "data": {
+   "size": [
+    2.6,
+    2.6
+   ],
+   "nits": 120,
+   "cut": true
+  },
+  "bytes": 57009,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_clothes": {
+  "kind": "picture",
+  "about": "Heap of worn clothes from above: jeans, shirts, socks, towel; torn edge",
+  "tags": [
+   "clothes",
+   "floor",
+   "laundry"
+  ],
+  "files": {
+   "color": "materials/sheet_clothes.avif"
+  },
+  "data": {
+   "size": [
+    1.3,
+    1.3
+   ],
+   "nits": 120,
+   "cut": true
+  },
+  "bytes": 30853,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "cover_roses": {
+  "kind": "material",
+  "about": "Quilted flowered bedspread, 1980s, with its folds (1.6 m across)",
+  "tags": [
+   "cloth",
+   "bed",
+   "flowers"
+  ],
+  "files": {
+   "color": "materials/cover_roses.c.avif",
+   "normal": "materials/cover_roses.n.avif",
+   "orm": "materials/cover_roses.r.avif"
+  },
+  "data": {
+   "metres": 1.6,
+   "surface": "cloth",
+   "light": {
+    "sheen": 0.3
+   }
+  },
+  "bytes": 19692,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "cover_stripes": {
+  "kind": "material",
+  "about": "Brown and beige striped blanket, 1970s, with its folds (1.6 m across)",
+  "tags": [
+   "cloth",
+   "bed",
+   "blanket"
+  ],
+  "files": {
+   "color": "materials/cover_stripes.c.avif",
+   "normal": "materials/cover_stripes.n.avif",
+   "orm": "materials/cover_stripes.r.avif"
+  },
+  "data": {
+   "metres": 1.6,
+   "surface": "cloth",
+   "light": {
+    "sheen": 0.3
+   }
+  },
+  "bytes": 15005,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "cover_moons": {
+  "kind": "material",
+  "about": "Child's duvet, yellow stars and moons on blue, about 1990, with its folds (1.6 m across)",
+  "tags": [
+   "cloth",
+   "bed",
+   "child"
+  ],
+  "files": {
+   "color": "materials/cover_moons.c.avif",
+   "normal": "materials/cover_moons.n.avif",
+   "orm": "materials/cover_moons.r.avif"
+  },
+  "data": {
+   "metres": 1.6,
+   "surface": "cloth",
+   "light": {
+    "sheen": 0.3
+   }
+  },
+  "bytes": 10966,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "cover_grubby": {
+  "kind": "material",
+  "about": "Stained and creased white sheet, with its folds (1.6 m across)",
+  "tags": [
+   "cloth",
+   "bed",
+   "squat",
+   "sheet"
+  ],
+  "files": {
+   "color": "materials/cover_grubby.c.avif",
+   "normal": "materials/cover_grubby.n.avif",
+   "orm": "materials/cover_grubby.r.avif"
+  },
+  "data": {
+   "metres": 1.6,
+   "surface": "cloth",
+   "light": {
+    "sheen": 0.3
+   }
+  },
+  "bytes": 10820,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/materials/sheets.json"
+ },
+ "sheet_garden": {
+  "kind": "picture",
+  "about": "Cut-out twigs for garden trees: maple in summer, oak in autumn, bare, fir, shrub, grass (3 x 2 sets of four)",
+  "tags": [
+   "leaves",
+   "tree",
+   "garden"
+  ],
+  "files": {
+   "color": "materials/sheet_garden.avif"
+  },
+  "data": {
+   "size": [
+    3,
+    2
+   ],
+   "nits": 0,
+   "cut": true
+  },
+  "bytes": 188406,
+  "licence": "CC0-1.0",
+  "author": "gecam, from leaves by ambientCG and Poly Haven",
+  "source": "library/make/materials/own.py",
+  "hidden": true
+ },
+ "gravel_yard": {
+  "kind": "material",
+  "about": "Loose grey gravel of drives and car parks (one repeat is 2 m)",
+  "tags": [
+   "garden",
+   "drive",
+   "car",
+   "park",
+   "ground"
+  ],
+  "files": {
+   "color": "materials/gravel_yard.c.avif",
+   "normal": "materials/gravel_yard.n.avif",
+   "orm": "materials/gravel_yard.r.avif"
+  },
+  "data": {
+   "metres": 2.0,
+   "surface": "gravel"
+  },
+  "bytes": 53865,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden, Dimitrios Savva",
+  "source": "https://polyhaven.com/a/gravel_floor_02"
+ },
+ "sheet_lawn": {
+  "kind": "picture",
+  "hidden": true,
+  "about": "Cut-outs for lawns: 4 tufts of mown grass, 16 fallen leaves, dandelions, daisies, clover, cut blades",
+  "tags": [
+   "grass",
+   "garden"
+  ],
+  "files": {
+   "color": "materials/sheet_lawn.avif"
+  },
+  "data": {
+   "size": [
+    2,
+    1
+   ],
+   "nits": 0,
+   "cut": true
+  },
+  "bytes": 70019,
+  "licence": "CC0-1.0",
+  "author": "gecam, leaves by Lennart Demes (ambientCG)",
+  "source": "library/make/materials/lawn.py"
+ }
+}

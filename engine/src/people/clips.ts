@@ -1,0 +1,88 @@
+import { J, N, qmul } from './rig.ts';
+
+/** One moving joint: keys of a rotation vector around its mean rotation, evenly spaced, Catmull-Rom between them. */
+interface Curve { joint: number; step: number; keys: number; unit: number; k: Int32Array; x: number; y: number; z: number; w: number }
+interface Offset { joint: number; step: number; keys: number; unit: number; k: Int32Array | null; x: number; y: number; z: number }
+const RAD = Math.PI / 180, NAMES_TOL = (j: number): number => TOL[j];
+/** Error allowed per joint when the clips were packed; the size of one unit of their keys follows from it. */
+const TOL = (() => { const t = new Float32Array(N).fill(1.2), set = (v: number, ...n: string[]) => n.forEach((x) => { t[J[x]] = v; }); set(0.12, 'hips', 'spine', 'chest', 'upperChest'); set(0.2, 'neck', 'head'); for (const s of ['left', 'right']) { set(0.14, s + 'UpperLeg', s + 'LowerLeg'); set(0.35, s + 'Foot'); set(0.25, s + 'Shoulder', s + 'UpperArm', s + 'LowerArm'); set(0.5, s + 'Hand'); set(1, s + 'Toes'); set(0.7, s + 'Eye'); } set(0.3, 'jaw'); return t; })();
+
+/** A recorded movement. Sampled straight from its curves, so a clip costs a few kilobytes of memory. */
+export class Clip {
+  readonly name: string;
+  readonly seconds: number;
+  readonly loop: boolean;
+  /** Was cut out of a longer one: its ends do not match and want a cross-fade. */
+  readonly cut: boolean;
+  /** Metres per second over the ground, for somebody whose hips are `hip` high. */
+  readonly speed: number;
+  readonly hip: number;
+  readonly fps: number;
+  /** Seconds at which the left and the right foot come down, for walks and runs; and how long each stays. */
+  readonly strikes: { left: number[]; right: number[]; stayL: number; stayR: number } | null;
+  private curves: (Curve | null)[] = new Array(N).fill(null);
+  private hipsAt: Offset;
+  private rootAt: Offset | null = null;
+  readonly face: Offset[] = [];
+
+  constructor(h: any, data: Uint8Array) {
+    this.name = h.name; this.fps = h.fps; this.seconds = (h.n - 1) / h.fps; this.loop = !!h.loop; this.cut = !!h.cut; this.speed = h.v ?? 0; this.hip = h.hip;
+    let o = 0;
+    const read = (): number => { let v = 0, m = 1, b: number; do { b = data[o++]; v += (b & 127) * m; m *= 128; } while (b & 128); return v & 1 ? -(v + 1) / 2 : v / 2; };
+    const keys = (step: number): [number, Int32Array] => { const m = Math.ceil((h.n - 1) / step) + 1, k = new Int32Array(m * 3); for (let a = 0; a < 3; a++) { let p = 0, pp = 0; for (let i = 0; i < m; i++) { const v = read() + (i > 1 ? 2 * p - pp : p); k[i * 3 + a] = v; pp = p; p = v; } } return [m, k]; };
+    for (const [joint, step, ...m] of h.r as number[][]) { const l = Math.hypot(...m), [n, k] = step ? keys(step) : [0, new Int32Array(0)]; this.curves[joint] = { joint, step, keys: n, unit: NAMES_TOL(joint) * RAD * h.tol * 0.5, k, x: m[0] / l, y: m[1] / l, z: m[2] / l, w: m[3] / l }; }
+    this.hipsAt = { joint: -1, step: 0, keys: 0, unit: 0, k: null, x: 0, y: h.hip, z: 0 };
+    for (const [joint, step, tol, x, y, z] of h.p as number[][]) { const [n, k] = step ? keys(step) : [0, null], c: Offset = { joint, step, keys: n, unit: tol * 0.5, k, x, y, z }; if (joint === -1) this.hipsAt = c; else if (joint === -2) this.rootAt = c; else this.face.push(c); }
+    this.strikes = h.use === 'gait' ? this.steps(h.cl, h.cr, h.n * (30 / h.fps)) : null;
+  }
+  private steps(cl: number[] | null, cr: number[] | null, n: number): Clip['strikes'] {
+    if (!cl?.length || !cr?.length) return null;
+    const side = (c: number[]) => { const at: number[] = [], wraps = c[0] <= 1 && c[c.length - 1] >= n - 2 && c.length > 2; let stay = 0; for (let i = 0; i < c.length; i += 2) { stay += c[i + 1] - c[i]; if (!(wraps && i === 0)) at.push(c[i] / 30); } return { at, stay: stay / 30 / Math.max(1, at.length) }; };
+    const l = side(cl), r = side(cr);
+    return { left: l.at, right: r.at, stayL: l.stay, stayR: r.stay };
+  }
+
+  /** Adds this clip's pose at a time to a sum of poses. `q` holds N rotations, `w` is the share. */
+  sample(time: number, w: number, q: Float32Array): void {
+    const f = time * this.fps;
+    for (let j = 0; j < N; j++) {
+      const c = this.curves[j], o = j * 4;
+      let x = 0, y = 0, z = 0, s = 1;
+      if (c) {
+        if (!c.step) { x = c.x; y = c.y; z = c.z; s = c.w; } else {
+          const u = f / c.step, i = Math.floor(u), t = u - i, t2 = t * t, t3 = t2 * t, last = c.keys - 1, k = c.k;
+          const a = (i < 1 ? 0 : i - 1 > last ? last : i - 1) * 3, b = (i < 0 ? 0 : i > last ? last : i) * 3, d = (i + 1 > last ? last : i + 1) * 3, e = (i + 2 > last ? last : i + 2) * 3;
+          const w0 = 0.5 * (-t + 2 * t2 - t3), w1 = 0.5 * (2 - 5 * t2 + 3 * t3), w2 = 0.5 * (t + 4 * t2 - 3 * t3), w3 = 0.5 * (t3 - t2), g = c.unit;
+          const rx = (k[a] * w0 + k[b] * w1 + k[d] * w2 + k[e] * w3) * g, ry = (k[a + 1] * w0 + k[b + 1] * w1 + k[d + 1] * w2 + k[e + 1] * w3) * g, rz = (k[a + 2] * w0 + k[b + 2] * w1 + k[d + 2] * w2 + k[e + 2] * w3) * g;
+          const n = Math.sqrt(rx * rx + ry * ry + rz * rz), h = n < 1e-5 ? 0.5 : Math.sin(n / 2) / n, bx = rx * h, by = ry * h, bz = rz * h, bw = n < 1e-5 ? 1 : Math.cos(n / 2);
+          x = c.w * bx + c.x * bw + c.y * bz - c.z * by; y = c.w * by - c.x * bz + c.y * bw + c.z * bx; z = c.w * bz + c.x * by - c.y * bx + c.z * bw; s = c.w * bw - c.x * bx - c.y * by - c.z * bz;
+        }
+      }
+      const m = q[o] * x + q[o + 1] * y + q[o + 2] * z + q[o + 3] * s < 0 ? -w : w;
+      q[o] += x * m; q[o + 1] += y * m; q[o + 2] += z * m; q[o + 3] += s * m;
+    }
+  }
+  private offset(c: Offset, time: number, out: Float32Array | number[], at: number, w: number): void {
+    if (!c.k) { out[at] += c.x * w; out[at + 1] += c.y * w; out[at + 2] += c.z * w; return; }
+    const u = (time * this.fps) / c.step, i = Math.floor(u), t = u - i, t2 = t * t, t3 = t2 * t, last = c.keys - 1, k = c.k, g = c.unit;
+    const a = Math.min(last, Math.max(0, i - 1)) * 3, b = Math.min(last, Math.max(0, i)) * 3, d = Math.min(last, i + 1) * 3, e = Math.min(last, i + 2) * 3, w0 = 0.5 * (-t + 2 * t2 - t3), w1 = 0.5 * (2 - 5 * t2 + 3 * t3), w2 = 0.5 * (t + 4 * t2 - 3 * t3), w3 = 0.5 * (t3 - t2);
+    out[at] += w * (c.x + (k[a] * w0 + k[b] * w1 + k[d] * w2 + k[e] * w3) * g); out[at + 1] += w * (c.y + (k[a + 1] * w0 + k[b + 1] * w1 + k[d + 1] * w2 + k[e + 1] * w3) * g); out[at + 2] += w * (c.z + (k[a + 2] * w0 + k[b + 2] * w1 + k[d + 2] * w2 + k[e + 2] * w3) * g);
+  }
+  /** Adds the hips' position, scaled to a body with hips at `hip` metres. */
+  hips(time: number, w: number, hip: number, out: Float32Array): void { this.offset(this.hipsAt, time, out, 0, (w * hip) / this.hip); }
+  /** Path over the ground since the start: x, z in metres and yaw in radians, in the clip's own space (front is +z). */
+  root(time: number, hip: number, out: number[]): void { out[0] = out[1] = out[2] = 0; if (!this.rootAt) return; this.offset(this.rootAt, time, out, 0, 1); const k = hip / this.hip; out[0] *= k; out[1] *= k; }
+  get travels(): boolean { return !!this.rootAt; }
+  /** Adds the face's offsets. */
+  faces(time: number, w: number, out: Float32Array): void { for (const c of this.face) this.offset(c, time, out, c.joint * 3, w); }
+}
+
+/** Unpacks a file of clips. */
+export function readPack(raw: Uint8Array): Clip[] {
+  const v = new DataView(raw.buffer, raw.byteOffset, raw.byteLength), text = new TextDecoder(), n = v.getUint32(0, true), out: Clip[] = [];
+  let o = 4;
+  for (let i = 0; i < n; i++) { const h = v.getUint32(o, true), head = JSON.parse(text.decode(raw.subarray(o + 4, o + 4 + h))); o += 4 + h; const d = v.getUint32(o, true); out.push(new Clip(head, raw.subarray(o + 4, o + 4 + d))); o += 4 + d; }
+  return out;
+}
+export async function inflate(bytes: Uint8Array<ArrayBuffer>): Promise<Uint8Array> { return new Uint8Array(await new Response(new Blob([bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); }
+void qmul;

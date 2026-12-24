@@ -1,0 +1,92 @@
+{
+ "dz_police_us80": [
+  "dz_police80",
+  {
+   "gauge": {
+    "style": "us"
+   }
+  }
+ ],
+ "dz_sedan_us80": [
+  "dz_sedan80",
+  {
+   "gauge": {
+    "style": "us"
+   }
+  }
+ ],
+ "dz_van_us75": [
+  "dz_van",
+  {
+   "gauge": {
+    "style": "us",
+    "ray": 1
+   }
+  }
+ ],
+ "dz_wagon_us80": [
+  "dz_wagon80",
+  {
+   "gauge": {
+    "style": "us"
+   }
+  }
+ ],
+ "dz_boxtruck_90": [
+  "dz_truck90",
+  {
+   "gauge": {
+    "style": "eu"
+   }
+  }
+ ],
+ "dz_sedan_us84": [
+  "dz_sedanmid",
+  {
+   "gauge": {
+    "style": "us"
+   }
+  }
+ ],
+ "dz_taxi_us": [
+  "dz_taxi",
+  {
+   "gauge": {
+    "style": "us"
+   }
+  }
+ ],
+ "dz_sedan_jp86": [
+  "dz_jsedan86",
+  {
+   "gauge": {
+    "style": "jp"
+   }
+  }
+ ],
+ "dz_ambulance_us": [
+  "dz_ambulance",
+  {
+   "gauge": {
+    "style": "us",
+    "ray": 1
+   }
+  }
+ ],
+ "dz_hatch_95": [
+  "dz_compact95",
+  {
+   "gauge": {
+    "style": "eu"
+   }
+  }
+ ],
+ "dz_pickup_90": [
+  "dz_pickup90",
+  {
+   "gauge": {
+    "style": "jp"
+   }
+  }
+ ]
+}

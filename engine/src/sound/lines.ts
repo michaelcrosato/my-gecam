@@ -1,0 +1,37 @@
+import { Assets, type LibraryItem } from '../core/assets.ts';
+import { type Asked, keyOf, type Manner } from './cast.ts';
+import { Clip, decode } from './clip.ts';
+import { type LinkId, throughLink } from './links.ts';
+
+/** Id of the item that holds a game's own rendered lines (games/<name>/voices). */
+export const LINES = 'lines';
+/** Speech has little above 12 kHz, and the voices are made at this rate. */
+const RATE = 24000;
+interface Entry { voice: string; how: Manner; text: string; radio?: LinkId }
+
+Assets.loader('lines', async (item: LibraryItem, get) => {
+  const out = new Map<string, Clip>(), all = (item.data ?? {}) as Record<string, Entry>;
+  await Promise.all(Object.keys(item.files).map(async (key) => { const c = new Clip(`line ${key}`, { spl: 63, pa: 0.1 }, await decode(await get(key), RATE), RATE, true), r = all[key]?.radio; out.set(key, c); if (r) through(c, r); }));
+  return out;
+});
+const radios = new Map<string, Clip>();
+/** The same recording as a radio, a telephone or a loudspeaker gives it. Made once and kept as long as the page lives. */
+export function through(c: Clip, link: LinkId): Clip {
+  const key = `${link}:${c.num}`, have = radios.get(key); if (have) return have; const x = c.wave(); if (!x) return c;
+  const r = new Clip(`${c.id} (${link})`, { ...c.info, takes: undefined }, throughLink(x, c.rate, link, 0.86, c.num), c.rate, true); radios.set(key, r); return r;
+}
+
+/** Finds the recording of a spoken line. */
+export class Lines {
+  private assets: Assets;
+  private byText: Map<string, [string, Entry][]> | null = null;
+  constructor(assets: Assets) { this.assets = assets; }
+  /** The line as asked; else the same words in another mood; else in another voice of the game; else null. */
+  find(a: Asked, key = keyOf(a)): Clip | null {
+    if (!this.assets?.source?.items[LINES] || !this.assets.has(LINES)) return null;
+    const all = this.assets.get<Map<string, Clip>>(LINES, 'lines', 'sound.speak'), hit = all.get(key); if (hit) return hit;
+    if (!this.byText) { this.byText = new Map(); for (const [k, e] of Object.entries((this.assets.source.items[LINES].data ?? {}) as Record<string, Entry>)) { const t = e.text.toLowerCase(), l = this.byText.get(t); if (l) l.push([k, e]); else this.byText.set(t, [[k, e]]); } }
+    const same = this.byText.get(a.text.toLowerCase()); if (!same) return null;
+    const best = same.find(([, e]) => e.voice === a.voice) ?? same.find(([, e]) => e.how === a.how) ?? same[0]; return all.get(best[0]) ?? null;
+  }
+}

@@ -1,0 +1,170 @@
+import { Quaternion, Vector3 } from 'three/webgpu';
+import type { Driver, Facing, Game, Hit, Place, Route, Target, Vehicle, VehiclesPart } from '../contract.ts';
+import type { Assets, LibraryItem } from '../core/assets.ts';
+import { fail, options } from '../core/errors.ts';
+import type { Hittable, World } from '../world/index.ts';
+import { makeAircraft } from './aircraft.ts';
+import { bump, collide } from './bump.ts';
+import { Car, type Help, type VehicleData } from './car.ts';
+import { colorFor } from './colors.ts';
+import { Chase, Follow, type FollowOptions, where } from './drivers.ts';
+import { Feel } from './feel.ts';
+import { Fleet } from './look.ts';
+import { registerVehicleLoader } from './load.ts';
+import { plateFor } from './plates.ts';
+import { Race, type RaceOptions } from './race.ts';
+import { Blocks } from './solid.ts';
+import { type DriveSpec, tuned, TUNES } from './spec.ts';
+import { Traffic, type TrafficOptions } from './traffic.ts';
+import { agedData, blows, type Wear, wearOf } from './wear.ts';
+registerVehicleLoader();
+
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has. */ speed?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; extra?: boolean }
+declare module '../contract.ts' {
+  interface VehiclesPart {
+    add(id: string, o: AddOptions): Vehicle;
+    /** Grid, countdown, laps or distance, places, gaps, finish. `yield race` waits for the end. */
+    race(route: Route, o: RaceOptions): Race;
+    /** How much the player's car helps: 'easy', 'normal' or 'off'. */
+    help: Help;
+  }
+  interface Vehicle { /** 0 showroom .. 1 barn find. */ dirt?: number; /** Emergency lights without the siren. */ beacon?: boolean; /** Tyres sliding, 0..1. */ readonly slide?: number; /** Sideways g, to the right. */ readonly lateral?: number }
+}
+const SLICES = 4; // of a sixtieth of a second
+
+/** Cars, vans, trucks: added, driven, crashed and drawn. Aircraft come from their own file. */
+export class Vehicles implements VehiclesPart {
+  readonly g: Game;
+  readonly all: Car[] = [];
+  readonly flying: (Vehicle & { step?(dt: number): void; frame?(dt: number): void })[] = [];
+  readonly fleet: Fleet;
+  readonly feel: Feel;
+  private blocks: Blocks;
+  help: Help = 'normal';
+  time = 0;
+  tick = 0;
+  /** Milliseconds of processor time the last steps took, smoothed: physics and drivers. */
+  ms = 0;
+  private flows: Traffic[] = [];
+  private races: Race[] = [];
+  private focus = new Vector3();
+  private pairs: Car[] = [];
+  private made = 0;
+
+  constructor(g: Game) {
+    this.g = g; this.fleet = new Fleet(this); this.feel = new Feel(this); this.blocks = new Blocks(g);
+    const self = this, h: Hittable = { kind: 'vehicle', ray: (from, dir, max, ignore) => self.ray(from, dir, max, ignore) };
+    (g.world as unknown as World).hittables?.add(h);
+  }
+  get assets(): Assets { return (this.g as any).assets; }
+
+  add(id: string, o: AddOptions): Vehicle {
+    const it = this.item(id, 'vehicles.add');
+    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o); this.flying.push(a); return a; }
+    return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', extra: 'boolean?' }));
+  }
+  private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
+
+  /** Everything `add` does after checking its input. */
+  make(id: string, o: AddOptions): Car {
+    const it = this.item(id, 'vehicles.add'), rng = this.g.rng.fork(`${id}|${this.made++}`), wear = wearOf(o.wear ?? it.data?.wear, 'vehicles.add'), kind = (it.data?.like as string | undefined) ?? id; this.assets.get(kind, 'vehicle', 'vehicles.add');
+    let data = (kind === id ? it.data : { ...this.item(kind, 'vehicles.add').data, ...it.data }) as VehicleData; if (wear) data = agedData(wear, data);
+    let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k] >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); spec = tuned(spec, o.tune); }
+    const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng });
+    if (!o.color && data.colors) car.color = colorFor(data.colors, rng); car.plate = o.plate ?? plateFor(data.plate ?? null, rng, id); car.dirt = o.dirt ?? Math.min(1, Math.max(0.04, 0.3 + rng.bell(0.2)));
+    this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
+    if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
+    this.all.push(car);
+    return car;
+  }
+
+  follow(route: Route, o: FollowOptions = {}): Driver {
+    const v = options('vehicles.follow', o, { kmh: 'positive?', skill: ['number', 0.75], lane: 'integer?', overtake: ['boolean', true] });
+    if (typeof route?.at !== 'function') fail('vehicles.follow', 'the first argument is not a route', 'pass the route a place gives you: g.vehicles.follow(road.route, { kmh: 90 }).');
+    if (v.lane !== undefined && (v.lane < 0 || v.lane >= route.lanes)) fail('vehicles.follow', `lane is ${v.lane}`, `this road has ${route.lanes} lanes: 0 is the leftmost, ${route.lanes - 1} the rightmost.`);
+    return new Follow(this, route, v);
+  }
+  chase(target: Target, o: { distance?: number; ram?: boolean; skill?: number } = {}): Driver {
+    const v = options('vehicles.chase', o, { distance: ['positive', 12], ram: ['boolean', false], skill: ['number', 0.8] });
+    if (!target || !((target as any).position instanceof Vector3)) fail('vehicles.chase', 'there is nobody to chase', 'pass a vehicle, a person or an object: police.driver = g.vehicles.chase(suspect).');
+    return new Chase(this, target, v);
+  }
+  traffic(route: Route, o: TrafficOptions): { readonly count: number; stop(): void } { const t = new Traffic(this, route, o); this.flows.push(t); return t; }
+  race(route: Route, o: RaceOptions): Race { const r = new Race(this, route, o); this.races.push(r); return r; }
+
+  /** Kinds for ordinary traffic: the ones named, or whatever everyday vehicles the game has loaded. */
+  trafficIds(ids?: readonly string[]): readonly string[] {
+    if (ids) { if (!ids.length) fail('vehicles.traffic', 'the list of ids is empty', "name some: ids: ['sedan_us', 'pickup_us', 'van_us']."); for (const id of ids) { const it = this.item(id, 'vehicles.traffic'); if (it.kind !== 'vehicle') fail('vehicles.traffic', `"${id}" is not a road vehicle`, 'leave it out.'); this.assets.get(id, 'vehicle', 'vehicles.traffic'); } return ids; }
+    const have = Object.values(this.assets.source.items).filter((i) => i.kind === 'vehicle' && this.assets.has(i.id)), plain = have.filter((i) => !/police|ambulance|fire_engine|touring|stock_car|tank|wreck|motorcycle|_army|coupe|gt_|fastback/.test(i.id)), list = (plain.length ? plain : have).map((i) => i.id), lon = ((this.g as any).spec?.where as [number, number] | undefined)?.[1] ?? -77, home = lon > 120 && lon < 150 ? /_jp$/ : lon > -12 && lon < 40 ? /_eu$/ : /_us|_old$/, local = list.filter((i) => home.test(i));
+    if (!list.length) fail('vehicles.traffic', 'no vehicles are loaded for it', "name the kinds you want: ids: ['sedan_us', 'taxi_us', 'pickup_us', 'van_us'] or ['sedan_jp', 'taxi_jp', 'truck_jp'].");
+    return local.length ? local : list;
+  }
+
+  /** Whoever the player drives, if it is one of ours. */
+  get mine(): Car | null { const v = (this.g as any).made?.get?.('player')?.vehicle; return v instanceof Car && !v.gone ? v : null; }
+
+  step(dt: number): void {
+    const t0 = performance.now(), g = this.g, wet = g.sky.wet, cam = g.engine.eye.position, mine = this.mine; this.time += dt; this.tick++;
+    this.focus.copy(mine ? mine.position : cam); for (const c of this.all) { const p = c === mine; if (p !== c.player) { c.player = p; if (p) c.help = this.help; } }
+    if (mine) mine.help = this.help;
+    for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i].gone) { this.fleet.drop(this.all[i]); this.all.splice(i, 1); }
+    for (const f of this.flows) f.step(this.focus); for (const c of this.all) { if (c.rail) c.rail.hold(c, dt); else if (c.driver && !c.wrecked) { if (c.driver instanceof Follow) c.driver.wet = wet; c.driver.step(c, dt); } }
+    for (const r of this.races) r.step(dt);
+    const near2 = 60 * 60; for (const c of this.all) if (!c.rail) c.prepare(dt, c === mine || c.position.distanceToSquared(this.focus) < near2 * 0.25);
+    this.findPairs(dt); const h = dt / SLICES;
+    for (let k = 0; k < SLICES; k++) { for (const c of this.all) if (!c.rail) c.slice(h, wet); for (let i = 0; i < this.pairs.length; i += 2) this.touch(this.pairs[i], this.pairs[i + 1]); }
+    for (const c of this.all) if (!c.rail) c.finish(dt);
+    for (const a of this.flying) a.step?.(dt);
+    this.people(); this.blocks.step(this.all); this.feel.step(dt);
+    this.ms += (performance.now() - t0 - this.ms) * 0.05;
+  }
+  frame(dt: number): void { this.fleet.frame(dt); for (const a of this.flying) a.frame?.(dt); }
+  end(): void { this.fleet.end(); }
+
+  private findPairs(dt: number): void {
+    const a = this.all, out = this.pairs; out.length = 0;
+    for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const p = a[i], q = a[j]; if ((p.rail && q.rail) || (p.body.asleep && q.body.asleep)) continue; const dx = p.position.x - q.position.x, dz = p.position.z - q.position.z, r = p.half[2] + q.half[2] + 0.5 + (Math.abs(p.speed) + Math.abs(q.speed)) * dt; if (dx * dx + dz * dz < r * r) { p.rail = q.rail = null; out.push(p, q); } }
+  }
+  private touch(a: Car, b: Car): void {
+    if (!collide(a.body, a.plan, b.body, b.plan)) return;
+    a.touched = b; b.touched = a; if (bump.speed < 0.4) return;
+    a.crash(Math.min(bump.speed, bump.ja * 1.3), bump.x, bump.y, bump.z, bump.nx, 0, bump.nz); b.crash(Math.min(bump.speed, bump.jb * 1.3), bump.x, bump.y, bump.z, -bump.nx, 0, -bump.nz);
+    this.feel.clash(a, b, bump.speed, bump.x, bump.y, bump.z);
+  }
+
+  /** People in the way get hurt, by speed. */
+  private people(): void {
+    const parts = (this.g as any).made as Map<string, any> | undefined, crowd = parts?.get('people')?.all as any[] | undefined, player = parts?.get('player'); if (!crowd?.length && !(player && !player.vehicle && player.alive)) return;
+    for (const c of this.all) {
+      const v = Math.hypot(c.velocity.x, c.velocity.z); if (v < 1.5 || c.rail) continue;
+      const hit = (p: Vector3): boolean => { const dx = p.x - c.position.x, dz = p.z - c.position.z; if (dx * dx + dz * dz > 40 || Math.abs(p.y - c.position.y) > 1.6) return false; const b = c.body, x = dx * b.rx + dz * b.rz, z = dx * b.bx + dz * b.bz; return Math.abs(x) < c.plan.half + 0.22 && z > c.plan.from - 0.25 && z < c.plan.to + 0.25; };
+      if (crowd) for (const p of crowd) if (p.alive && !p.riding && p !== player?.person && hit(p.position)) { p.hit(Math.max(5, v * v * 0.9), c.position.clone()); this.feel.thud(c, p.position, v); }
+      if (player && !player.vehicle && player.alive && hit(player.position)) { player.hurt?.(Math.max(3, v * v * 0.8), c.position.clone()); this.feel.thud(c, player.position, v); }
+    }
+  }
+
+  /** Shots and glances: the real panels of each vehicle. */
+  private ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
+    let best = max, hit: Hit | null = null;
+    for (const c of this.all) {
+      if (ignore && (ignore.includes(c) || ignore.includes(c.object))) continue;
+      const r = c.half[2] + 0.6, ox = c.position.x - from.x, oy = c.position.y + 0.8 - from.y, oz = c.position.z - from.z, along = ox * dir.x + oy * dir.y + oz * dir.z; if (along < -r || along > best + r || ox * ox + oy * oy + oz * oz - along * along > r * r) continue;
+      const mesh = this.fleet.shape(c.look); q.copy(c.object.quaternion).invert(); o.copy(from).sub(c.position).applyQuaternion(q); d.copy(dir).applyQuaternion(q);
+      if (mesh ? !mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best, raw) : !slab(o, d, c, best)) continue;
+      best = raw.t; hit = { point: from.clone().addScaledVector(dir, best), normal: new Vector3(raw.nx, raw.ny, raw.nz).applyQuaternion(c.object.quaternion), distance: best, surface: mesh && this.fleet.isGlass(c.look, raw.tri) ? 'glass' : 'metal', object: c.object, person: null, vehicle: c }; if (hit.normal.dot(dir) > 0) hit.normal.negate();
+    }
+    return hit;
+  }
+  /** Somebody real sits at the wheel: then the figure that comes with the car stays away. */
+  manned(c: Car): boolean { const all = (this.g as any).made?.get?.('people')?.all as { riding?: unknown; position: Vector3 }[] | undefined, e = c.data.points.eye_driver; if (!all?.length || !e) return false; for (const p of all) if (p.riding && p.riding === c.object) { q.copy(c.object.quaternion).invert(); o.copy(p.position).sub(c.position).applyQuaternion(q); if (Math.sign(o.x || e[0]) === Math.sign(e[0]) || Math.abs(e[0]) < 0.15) return true; } return false; }
+  /** Anyone within reach, nearest first. */
+  near(at: Target, within: number): Car[] { const p = where(at, new Vector3()); return this.all.filter((c) => c.position.distanceTo(p) < within).sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)); }
+}
+const q = new Quaternion(), o = new Vector3(), d = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
+function slab(o: Vector3, d: Vector3, c: Car, max: number): boolean {
+  const lo = [-c.plan.half, 0.2, c.plan.from], hi = [c.plan.half, c.plan.high, c.plan.to], O = [o.x, o.y, o.z], D = [d.x, d.y, d.z]; let t0 = 0, t1 = max, ax = 0;
+  for (let i = 0; i < 3; i++) { const k = 1 / (D[i] || 1e-12), a = (lo[i] - O[i]) * k, b = (hi[i] - O[i]) * k, n = Math.min(a, b), f = Math.max(a, b); if (n > t0) { t0 = n; ax = i; } t1 = Math.min(t1, f); if (t0 > t1) return false; }
+  raw.t = t0; raw.tri = 0; raw.nx = ax === 0 ? -Math.sign(D[0]) : 0; raw.ny = ax === 1 ? -Math.sign(D[1]) : 0; raw.nz = ax === 2 ? -Math.sign(D[2]) : 0; return true;
+}
+export { Car } from './car.ts';
+export type { Race, RaceOptions, Standing } from './race.ts';

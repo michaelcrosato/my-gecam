@@ -1,0 +1,1960 @@
+{
+ "road_asphalt_clean": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Even dark asphalt",
+  "files": {
+   "c": "roads/asphalt_clean_c.avif",
+   "n": "roads/asphalt_clean_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.0591,
+    0.0619,
+    0.0609
+   ]
+  },
+  "bytes": 2516,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/clean_asphalt"
+ },
+ "road_asphalt_cracked": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Cracked old asphalt",
+  "files": {
+   "c": "roads/asphalt_cracked_c.avif",
+   "n": "roads/asphalt_cracked_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.105,
+    0.1028,
+    0.0921
+   ]
+  },
+  "bytes": 23061,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/asphalt_02"
+ },
+ "road_asphalt_track": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Race track asphalt",
+  "files": {
+   "c": "roads/asphalt_track_c.avif",
+   "n": "roads/asphalt_track_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.0164,
+    0.0128,
+    0.0116
+   ]
+  },
+  "bytes": 5177,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/asphalt_track"
+ },
+ "road_asphalt_pit": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Pit lane asphalt",
+  "files": {
+   "c": "roads/asphalt_pit_c.avif",
+   "n": "roads/asphalt_pit_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.056,
+    0.0437,
+    0.0369
+   ]
+  },
+  "bytes": 13432,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/asphalt_pit_lane"
+ },
+ "road_concrete_wall": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Plain cast concrete wall",
+  "files": {
+   "c": "roads/concrete_wall_c.avif",
+   "n": "roads/concrete_wall_n.avif"
+  },
+  "data": {
+   "metres": 3,
+   "mean": [
+    0.2553,
+    0.2226,
+    0.1565
+   ]
+  },
+  "bytes": 8260,
+  "licence": "CC0-1.0",
+  "author": "Dario Barresi, Rico Cilliers, Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/concrete_wall_007"
+ },
+ "road_concrete_boards": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Board-marked concrete",
+  "files": {
+   "c": "roads/concrete_boards_c.avif",
+   "n": "roads/concrete_boards_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.2041,
+    0.1852,
+    0.1597
+   ]
+  },
+  "bytes": 14275,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/concrete_slab_wall_02"
+ },
+ "road_concrete_grey": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Even grey concrete",
+  "files": {
+   "c": "roads/concrete_grey_c.avif",
+   "n": "roads/concrete_grey_n.avif"
+  },
+  "data": {
+   "metres": 2.5,
+   "mean": [
+    0.1193,
+    0.111,
+    0.1002
+   ]
+  },
+  "bytes": 8069,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Concrete042A"
+ },
+ "road_tiles_tunnel": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Long white wall tiles, right for road tunnels",
+  "files": {
+   "c": "roads/tiles_tunnel_c.avif",
+   "n": "roads/tiles_tunnel_n.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "mean": [
+    0.6219,
+    0.5757,
+    0.4776
+   ]
+  },
+  "bytes": 16345,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden, Sergej Majboroda",
+  "source": "https://polyhaven.com/a/long_white_tiles"
+ },
+ "road_gravel_grey": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Loose grey gravel, for gravel traps too",
+  "files": {
+   "c": "roads/gravel_grey_c.avif",
+   "n": "roads/gravel_grey_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.413,
+    0.3882,
+    0.3381
+   ]
+  },
+  "bytes": 53911,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden, Dimitrios Savva",
+  "source": "https://polyhaven.com/a/gravel_floor_02"
+ },
+ "road_gravel_road": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Compacted gravel road",
+  "files": {
+   "c": "roads/gravel_road_c.avif",
+   "n": "roads/gravel_road_n.avif"
+  },
+  "data": {
+   "metres": 3,
+   "mean": [
+    0.1929,
+    0.0984,
+    0.0505
+   ]
+  },
+  "bytes": 26327,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/gravel_road"
+ },
+ "road_grass_lawn": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Mown lawn",
+  "files": {
+   "c": "roads/grass_lawn_c.avif",
+   "n": "roads/grass_lawn_n.avif"
+  },
+  "data": {
+   "metres": 1.5,
+   "mean": [
+    0.1331,
+    0.2306,
+    0.0258
+   ]
+  },
+  "bytes": 25219,
+  "licence": "CC0-1.0",
+  "author": "Lennart Demes (ambientCG)",
+  "source": "https://ambientcg.com/a/Grass005"
+ },
+ "road_grass_withered": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Dry withered grass",
+  "files": {
+   "c": "roads/grass_withered_c.avif",
+   "n": "roads/grass_withered_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.4199,
+    0.2952,
+    0.1975
+   ]
+  },
+  "bytes": 36083,
+  "licence": "CC0-1.0",
+  "author": "Charlotte Baglioni",
+  "source": "https://polyhaven.com/a/withered_grass"
+ },
+ "road_rock_face": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Brown rock face",
+  "files": {
+   "c": "roads/rock_face_c.avif",
+   "n": "roads/rock_face_n.avif"
+  },
+  "data": {
+   "metres": 3,
+   "mean": [
+    0.23,
+    0.1435,
+    0.0829
+   ]
+  },
+  "bytes": 34715,
+  "licence": "CC0-1.0",
+  "author": "Dario Barresi, Rico Cilliers",
+  "source": "https://polyhaven.com/a/rock_face_03"
+ },
+ "road_rock_cliff": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Layered cliff",
+  "files": {
+   "c": "roads/rock_cliff_c.avif",
+   "n": "roads/rock_cliff_n.avif"
+  },
+  "data": {
+   "metres": 5,
+   "mean": [
+    0.2109,
+    0.0901,
+    0.0339
+   ]
+  },
+  "bytes": 35272,
+  "licence": "CC0-1.0",
+  "author": "James Ray Cock, Jenelle van Heerden, Dario Barresi",
+  "source": "https://polyhaven.com/a/cliff_side"
+ },
+ "road_wall_stone_japan": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Fitted stone retaining wall",
+  "files": {
+   "c": "roads/wall_stone_japan_c.avif",
+   "n": "roads/wall_stone_japan_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.2055,
+    0.1899,
+    0.1621
+   ]
+  },
+  "bytes": 36939,
+  "licence": "CC0-1.0",
+  "author": "Rico Cilliers, Charlotte Baglioni, Dario Barresi",
+  "source": "https://polyhaven.com/a/japanese_stone_wall"
+ },
+ "road_sand_dense": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Packed sand",
+  "files": {
+   "c": "roads/sand_dense_c.avif",
+   "n": "roads/sand_dense_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.2931,
+    0.2181,
+    0.1249
+   ]
+  },
+  "bytes": 20824,
+  "licence": "CC0-1.0",
+  "author": "Dimitrios Savva",
+  "source": "https://polyhaven.com/a/dense_sand"
+ },
+ "road_ground_red_dry": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Cracked reddish ground",
+  "files": {
+   "c": "roads/ground_red_dry_c.avif",
+   "n": "roads/ground_red_dry_n.avif"
+  },
+  "data": {
+   "metres": 3,
+   "mean": [
+    0.1298,
+    0.0685,
+    0.0347
+   ]
+  },
+  "bytes": 26330,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/cracked_red_ground"
+ },
+ "road_forest_leaves_decay": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Brown rotting leaves",
+  "files": {
+   "c": "roads/forest_leaves_decay_c.avif",
+   "n": "roads/forest_leaves_decay_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.1722,
+    0.0757,
+    0.0357
+   ]
+  },
+  "bytes": 34521,
+  "licence": "CC0-1.0",
+  "author": "Amal Kumar",
+  "source": "https://polyhaven.com/a/dry_decay_leaves"
+ },
+ "road_field_dirt_aerial": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Bare field seen from the air",
+  "files": {
+   "c": "roads/field_dirt_aerial_c.avif",
+   "n": "roads/field_dirt_aerial_n.avif"
+  },
+  "data": {
+   "metres": 30,
+   "mean": [
+    0.1936,
+    0.1266,
+    0.0772
+   ]
+  },
+  "bytes": 11057,
+  "licence": "CC0-1.0",
+  "author": "Rob Tuytel",
+  "source": "https://polyhaven.com/a/dirt_aerial_03"
+ },
+ "road_metal_corrugated": {
+  "kind": "roadskin",
+  "hidden": true,
+  "about": "Corrugated iron",
+  "files": {
+   "c": "roads/metal_corrugated_c.avif",
+   "n": "roads/metal_corrugated_n.avif"
+  },
+  "data": {
+   "metres": 2,
+   "mean": [
+    0.4007,
+    0.4487,
+    0.4265
+   ]
+  },
+  "bytes": 12283,
+  "licence": "CC0-1.0",
+  "author": "Jenelle van Heerden, Dimitrios Savva",
+  "source": "https://polyhaven.com/a/corrugated_iron"
+ },
+ "road_fronts": {
+  "kind": "roadfronts",
+  "hidden": true,
+  "about": "Nine building fronts for whole cities beside a road, with every window lit",
+  "files": {
+   "c": "roads/fronts_c.avif",
+   "e": "roads/fronts_e.avif"
+  },
+  "data": {
+   "fronts": [
+    {
+     "name": "tower",
+     "floors": 8,
+     "columns": 10,
+     "w": 3.2,
+     "h": 3.7,
+     "nits": 62
+    },
+    {
+     "name": "flats",
+     "floors": 6,
+     "columns": 4,
+     "w": 5.6,
+     "h": 2.85,
+     "nits": 34
+    },
+    {
+     "name": "office",
+     "floors": 6,
+     "columns": 5,
+     "w": 3.4,
+     "h": 3.4,
+     "nits": 48
+    },
+    {
+     "name": "narrow",
+     "floors": 5,
+     "columns": 3,
+     "w": 4.6,
+     "h": 3.1,
+     "nits": 60
+    },
+    {
+     "name": "strips",
+     "floors": 12,
+     "columns": 16,
+     "w": 1.7,
+     "h": 3.5,
+     "nits": 46
+    },
+    {
+     "name": "dark",
+     "floors": 12,
+     "columns": 8,
+     "w": 3.2,
+     "h": 3.4,
+     "nits": 48
+    },
+    {
+     "name": "glass",
+     "floors": 16,
+     "columns": 16,
+     "w": 2.2,
+     "h": 3.8,
+     "nits": 42
+    },
+    {
+     "name": "brick",
+     "floors": 6,
+     "columns": 6,
+     "w": 3.0,
+     "h": 3.2,
+     "nits": 34
+    },
+    {
+     "name": "blank",
+     "floors": 6,
+     "columns": 6,
+     "w": 3.0,
+     "h": 3.0,
+     "nits": 0
+    }
+   ]
+  },
+  "bytes": 231947,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model; ambientCG (Lennart Demes)",
+  "source": "library/make/pictures.json, https://ambientcg.com"
+ },
+ "road_signs_jp": {
+  "kind": "roadatlas",
+  "hidden": true,
+  "about": "Japanese expressway and mountain road signs around 1993",
+  "files": {
+   "c": "roads/signs_jp.avif"
+  },
+  "data": {
+   "at": {
+    "exit_lit": [
+     0.0,
+     0.0,
+     0.04232,
+     0.26786,
+     0.5,
+     1.85
+    ],
+    "slow": [
+     0.04492,
+     0.0,
+     0.09505,
+     0.25781,
+     0.7,
+     2.1
+    ],
+    "merge_text": [
+     0.09766,
+     0.0,
+     0.14779,
+     0.25781,
+     0.7,
+     2.1
+    ],
+    "gantry_c1": [
+     0.15039,
+     0.0,
+     0.40755,
+     0.21205,
+     5.2,
+     2.5
+    ],
+    "gantry_wangan": [
+     0.41016,
+     0.0,
+     0.66732,
+     0.21205,
+     5.2,
+     2.5
+    ],
+    "gantry_far": [
+     0.66992,
+     0.0,
+     0.92708,
+     0.21205,
+     5.2,
+     2.5
+    ],
+    "phone": [
+     0.0,
+     0.27232,
+     0.06836,
+     0.46205,
+     0.62,
+     1.0
+    ],
+    "exit_shiba": [
+     0.07096,
+     0.27232,
+     0.28841,
+     0.45089,
+     4.4,
+     2.1
+    ],
+    "exit_500": [
+     0.29102,
+     0.27232,
+     0.50846,
+     0.45089,
+     4.4,
+     2.1
+    ],
+    "exit_shibuya": [
+     0.51107,
+     0.27232,
+     0.72852,
+     0.45089,
+     4.4,
+     2.1
+    ],
+    "pass": [
+     0.73112,
+     0.27232,
+     0.88737,
+     0.43973,
+     2.4,
+     1.5
+    ],
+    "vms_jam": [
+     0.0,
+     0.46652,
+     0.2513,
+     0.62612,
+     4.6,
+     1.7
+    ],
+    "vms_time": [
+     0.25391,
+     0.46652,
+     0.50521,
+     0.62612,
+     4.6,
+     1.7
+    ],
+    "vms_wind": [
+     0.50781,
+     0.46652,
+     0.75911,
+     0.62612,
+     4.6,
+     1.7
+    ],
+    "limit_60": [
+     0.76172,
+     0.46652,
+     0.83984,
+     0.60045,
+     0.8,
+     0.8
+    ],
+    "limit_80": [
+     0.84245,
+     0.46652,
+     0.92057,
+     0.60045,
+     0.8,
+     0.8
+    ],
+    "limit_40": [
+     0.0,
+     0.63058,
+     0.07812,
+     0.76451,
+     0.8,
+     0.8
+    ],
+    "warn_left": [
+     0.08073,
+     0.63058,
+     0.1569,
+     0.76116,
+     0.9,
+     0.9
+    ],
+    "warn_right": [
+     0.15951,
+     0.63058,
+     0.23568,
+     0.76116,
+     0.9,
+     0.9
+    ],
+    "warn_hair_left": [
+     0.23828,
+     0.63058,
+     0.31445,
+     0.76116,
+     0.9,
+     0.9
+    ],
+    "warn_hair_right": [
+     0.31706,
+     0.63058,
+     0.39323,
+     0.76116,
+     0.9,
+     0.9
+    ],
+    "warn_rocks": [
+     0.39583,
+     0.63058,
+     0.47201,
+     0.76116,
+     0.9,
+     0.9
+    ],
+    "warn_merge": [
+     0.47461,
+     0.63058,
+     0.55078,
+     0.76116,
+     0.9,
+     0.9
+    ],
+    "warn_slip": [
+     0.55339,
+     0.63058,
+     0.62956,
+     0.76116,
+     0.9,
+     0.9
+    ],
+    "toll": [
+     0.63216,
+     0.63058,
+     0.83268,
+     0.74777,
+     4.4,
+     1.5
+    ],
+    "parking": [
+     0.83529,
+     0.63058,
+     0.90299,
+     0.74665,
+     0.8,
+     0.8
+    ],
+    "stop": [
+     0.9056,
+     0.63058,
+     0.97852,
+     0.73996,
+     0.8,
+     0.7
+    ],
+    "shrine": [
+     0.0,
+     0.76897,
+     0.07617,
+     0.87054,
+     0.9,
+     0.7
+    ],
+    "tunnel_name": [
+     0.07878,
+     0.76897,
+     0.24805,
+     0.86942,
+     2.6,
+     0.9
+    ],
+    "tunnel_lamp": [
+     0.25065,
+     0.76897,
+     0.36784,
+     0.86942,
+     1.8,
+     0.9
+    ],
+    "red_left": [
+     0.37044,
+     0.76897,
+     0.42122,
+     0.85603,
+     0.6,
+     0.6
+    ],
+    "red_right": [
+     0.42383,
+     0.76897,
+     0.47461,
+     0.85603,
+     0.6,
+     0.6
+    ],
+    "snow": [
+     0.47721,
+     0.76897,
+     0.55599,
+     0.85491,
+     1.1,
+     0.7
+    ],
+    "chevron_left": [
+     0.55859,
+     0.76897,
+     0.68359,
+     0.83594,
+     1.6,
+     0.5
+    ],
+    "chevron_right": [
+     0.6862,
+     0.76897,
+     0.8112,
+     0.83594,
+     1.6,
+     0.5
+    ],
+    "shop": [
+     0.8138,
+     0.76897,
+     0.95703,
+     0.83594,
+     2.2,
+     0.6
+    ],
+    "km_1": [
+     0.0,
+     0.875,
+     0.04948,
+     0.93192,
+     0.45,
+     0.3
+    ],
+    "km_2": [
+     0.05208,
+     0.875,
+     0.10156,
+     0.93192,
+     0.45,
+     0.3
+    ],
+    "height": [
+     0.10417,
+     0.875,
+     0.30339,
+     0.9308,
+     3.4,
+     0.55
+    ]
+   }
+  },
+  "bytes": 83417,
+  "licence": "CC0-1.0",
+  "author": "gecam; lettering Overpass (Delve Withrington) and Noto Sans CJK (Adobe, Google), OFL-1.1",
+  "source": "library/make/roads/signs.py"
+ },
+ "road_signs_us": {
+  "kind": "roadatlas",
+  "hidden": true,
+  "about": "American highway signs, European country signs, race track and airfield boards",
+  "files": {
+   "c": "roads/signs_us.avif"
+  },
+  "data": {
+   "at": {
+    "exit_1": [
+     0.0,
+     0.0,
+     0.20964,
+     0.35243,
+     4.6,
+     2.9
+    ],
+    "exit_2": [
+     0.21224,
+     0.0,
+     0.42188,
+     0.35243,
+     4.6,
+     2.9
+    ],
+    "exit_go": [
+     0.42448,
+     0.0,
+     0.54167,
+     0.29688,
+     2.0,
+     1.9
+    ],
+    "far": [
+     0.54427,
+     0.0,
+     0.76302,
+     0.25521,
+     4.8,
+     2.1
+    ],
+    "service": [
+     0.76562,
+     0.0,
+     0.9388,
+     0.24479,
+     3.6,
+     1.9
+    ],
+    "speed_55": [
+     0.0,
+     0.35938,
+     0.06771,
+     0.58333,
+     0.61,
+     0.76
+    ],
+    "speed_65": [
+     0.07031,
+     0.35938,
+     0.13802,
+     0.58333,
+     0.61,
+     0.76
+    ],
+    "speed_35": [
+     0.14062,
+     0.35938,
+     0.20833,
+     0.58333,
+     0.61,
+     0.76
+    ],
+    "stop": [
+     0.21094,
+     0.35938,
+     0.28906,
+     0.56771,
+     0.75,
+     0.75
+    ],
+    "eu_70": [
+     0.29167,
+     0.35938,
+     0.36979,
+     0.56771,
+     0.8,
+     0.8
+    ],
+    "curve_left": [
+     0.3724,
+     0.35938,
+     0.44401,
+     0.55035,
+     0.85,
+     0.85
+    ],
+    "curve_right": [
+     0.44661,
+     0.35938,
+     0.51823,
+     0.55035,
+     0.85,
+     0.85
+    ],
+    "chevron_left": [
+     0.52083,
+     0.35938,
+     0.57552,
+     0.54167,
+     0.6,
+     0.75
+    ],
+    "chevron_right": [
+     0.57812,
+     0.35938,
+     0.63281,
+     0.54167,
+     0.6,
+     0.75
+    ],
+    "shield": [
+     0.63542,
+     0.35938,
+     0.70182,
+     0.53646,
+     0.6,
+     0.6
+    ],
+    "mile": [
+     0.70443,
+     0.35938,
+     0.73177,
+     0.53646,
+     0.25,
+     0.6
+    ],
+    "board_50": [
+     0.73438,
+     0.35938,
+     0.78125,
+     0.51562,
+     0.8,
+     1.0
+    ],
+    "board_100": [
+     0.78385,
+     0.35938,
+     0.83073,
+     0.51562,
+     0.8,
+     1.0
+    ],
+    "board_150": [
+     0.83333,
+     0.35938,
+     0.88021,
+     0.51562,
+     0.8,
+     1.0
+    ],
+    "board_200": [
+     0.88281,
+     0.35938,
+     0.92969,
+     0.51562,
+     0.8,
+     1.0
+    ],
+    "last": [
+     0.0,
+     0.59028,
+     0.17318,
+     0.74479,
+     3.6,
+     1.2
+    ],
+    "farm": [
+     0.17578,
+     0.59028,
+     0.29036,
+     0.74306,
+     1.6,
+     0.8
+    ],
+    "eu_place": [
+     0.29297,
+     0.59028,
+     0.40755,
+     0.73264,
+     1.6,
+     0.75
+    ],
+    "town": [
+     0.41016,
+     0.59028,
+     0.56641,
+     0.72917,
+     2.4,
+     0.8
+    ],
+    "avgas": [
+     0.56901,
+     0.59028,
+     0.67318,
+     0.72917,
+     1.6,
+     0.8
+    ],
+    "hold": [
+     0.67578,
+     0.59028,
+     0.79753,
+     0.72396,
+     1.7,
+     0.7
+    ],
+    "marshal_4": [
+     0.80013,
+     0.59028,
+     0.84701,
+     0.71528,
+     0.8,
+     0.8
+    ],
+    "marshal_7": [
+     0.84961,
+     0.59028,
+     0.89648,
+     0.71528,
+     0.8,
+     0.8
+    ],
+    "marshal_12": [
+     0.89909,
+     0.59028,
+     0.94596,
+     0.71528,
+     0.8,
+     0.8
+    ],
+    "timing": [
+     0.0,
+     0.75174,
+     0.21094,
+     0.86632,
+     5.4,
+     1.1
+    ],
+    "taxi_a": [
+     0.21354,
+     0.75174,
+     0.27799,
+     0.86632,
+     0.9,
+     0.6
+    ],
+    "taxi_b": [
+     0.2806,
+     0.75174,
+     0.38086,
+     0.86632,
+     1.4,
+     0.6
+    ],
+    "no_pass": [
+     0.38346,
+     0.75174,
+     0.4681,
+     0.86458,
+     1.0,
+     0.5
+    ],
+    "pit": [
+     0.4707,
+     0.75174,
+     0.58008,
+     0.86111,
+     2.4,
+     0.9
+    ],
+    "eu_way": [
+     0.58268,
+     0.75174,
+     0.71875,
+     0.85764,
+     1.9,
+     0.55
+    ],
+    "no_smoking": [
+     0.72135,
+     0.75174,
+     0.79948,
+     0.8559,
+     1.2,
+     0.6
+    ],
+    "office": [
+     0.80208,
+     0.75174,
+     0.94792,
+     0.84896,
+     2.8,
+     0.7
+    ],
+    "paddock": [
+     0.0,
+     0.87326,
+     0.10938,
+     0.95833,
+     2.4,
+     0.7
+    ]
+   }
+  },
+  "bytes": 47534,
+  "licence": "CC0-1.0",
+  "author": "gecam; lettering Overpass (Delve Withrington) and Noto Sans CJK (Adobe, Google), OFL-1.1",
+  "source": "library/make/roads/signs.py"
+ },
+ "road_marks": {
+  "kind": "roadatlas",
+  "hidden": true,
+  "about": "Words, digits and arrows painted on roads and runways",
+  "files": {
+   "c": "roads/marks.avif"
+  },
+  "data": {
+   "at": {
+    "slow_jp": [
+     0.0,
+     0.0,
+     0.05859,
+     0.46875,
+     1.0,
+     4.0
+    ],
+    "tomare": [
+     0.0625,
+     0.0,
+     0.13086,
+     0.41016,
+     1.0,
+     3.0
+    ],
+    "straight": [
+     0.13477,
+     0.0,
+     0.23242,
+     0.39062,
+     1.0,
+     2.0
+    ],
+    "left": [
+     0.23633,
+     0.0,
+     0.33398,
+     0.39062,
+     1.0,
+     2.0
+    ],
+    "right": [
+     0.33789,
+     0.0,
+     0.43555,
+     0.39062,
+     1.0,
+     2.0
+    ],
+    "exit_jp": [
+     0.43945,
+     0.0,
+     0.50781,
+     0.27344,
+     1.0,
+     2.0
+    ],
+    "d0": [
+     0.51172,
+     0.0,
+     0.58691,
+     0.21484,
+     0.7,
+     1.0
+    ],
+    "d1": [
+     0.59082,
+     0.0,
+     0.66602,
+     0.21484,
+     0.7,
+     1.0
+    ],
+    "d2": [
+     0.66992,
+     0.0,
+     0.74512,
+     0.21484,
+     0.7,
+     1.0
+    ],
+    "d3": [
+     0.74902,
+     0.0,
+     0.82422,
+     0.21484,
+     0.7,
+     1.0
+    ],
+    "d4": [
+     0.82812,
+     0.0,
+     0.90332,
+     0.21484,
+     0.7,
+     1.0
+    ],
+    "d5": [
+     0.90723,
+     0.0,
+     0.98242,
+     0.21484,
+     0.7,
+     1.0
+    ],
+    "d6": [
+     0.0,
+     0.47656,
+     0.0752,
+     0.69141,
+     0.7,
+     1.0
+    ],
+    "d7": [
+     0.0791,
+     0.47656,
+     0.1543,
+     0.69141,
+     0.7,
+     1.0
+    ],
+    "d8": [
+     0.1582,
+     0.47656,
+     0.2334,
+     0.69141,
+     0.7,
+     1.0
+    ],
+    "d9": [
+     0.2373,
+     0.47656,
+     0.3125,
+     0.69141,
+     0.7,
+     1.0
+    ],
+    "dL": [
+     0.31641,
+     0.47656,
+     0.3916,
+     0.69141,
+     0.7,
+     1.0
+    ],
+    "dR": [
+     0.39551,
+     0.47656,
+     0.4707,
+     0.69141,
+     0.7,
+     1.0
+    ],
+    "dC": [
+     0.47461,
+     0.47656,
+     0.5498,
+     0.69141,
+     0.7,
+     1.0
+    ],
+    "n40": [
+     0.55371,
+     0.47656,
+     0.71484,
+     0.69141,
+     1.5,
+     1.0
+    ],
+    "n60": [
+     0.71875,
+     0.47656,
+     0.87988,
+     0.69141,
+     1.5,
+     1.0
+    ],
+    "n80": [
+     0.0,
+     0.69922,
+     0.16113,
+     0.91406,
+     1.5,
+     1.0
+    ],
+    "slow": [
+     0.16504,
+     0.69922,
+     0.39355,
+     0.875,
+     2.6,
+     1.0
+    ],
+    "stop": [
+     0.39746,
+     0.69922,
+     0.62598,
+     0.875,
+     2.6,
+     1.0
+    ],
+    "pit": [
+     0.62988,
+     0.69922,
+     0.79688,
+     0.875,
+     1.9,
+     1.0
+    ]
+   }
+  },
+  "bytes": 12420,
+  "licence": "CC0-1.0",
+  "author": "gecam; lettering Overpass (Delve Withrington) and Noto Sans CJK (Adobe, Google), OFL-1.1",
+  "source": "library/make/roads/signs.py"
+ },
+ "road_leaf_fir": {
+  "kind": "roadleaf",
+  "hidden": true,
+  "about": "Foliage cut-outs beside roads: fir",
+  "files": {
+   "c": "roads/leaf_fir.avif"
+  },
+  "data": {
+   "tiles": [
+    {
+     "u": [
+      0.0332,
+      0.0059,
+      0.4668,
+      0.4941
+     ],
+     "w": 1.911,
+     "h": 2.154
+    },
+    {
+     "u": [
+      0.5273,
+      0.0059,
+      0.9727,
+      0.4941
+     ],
+     "w": 1.377,
+     "h": 1.51
+    },
+    {
+     "u": [
+      0.0449,
+      0.5059,
+      0.4531,
+      0.9941
+     ],
+     "w": 1.787,
+     "h": 2.133
+    },
+    {
+     "u": [
+      0.5371,
+      0.5059,
+      0.9629,
+      0.9941
+     ],
+     "w": 1.633,
+     "h": 1.877
+    }
+   ],
+   "mean": [
+    0.0395,
+    0.0573,
+    0.0136
+   ]
+  },
+  "bytes": 33285,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven (CC0)",
+  "source": "https://polyhaven.com"
+ },
+ "road_leaf_shrub": {
+  "kind": "roadleaf",
+  "hidden": true,
+  "about": "Foliage cut-outs beside roads: shrub",
+  "files": {
+   "c": "roads/leaf_shrub.avif"
+  },
+  "data": {
+   "tiles": [
+    {
+     "u": [
+      0.0625,
+      0.0059,
+      0.4355,
+      0.4941
+     ],
+     "w": 1.808,
+     "h": 2.363
+    },
+    {
+     "u": [
+      0.5703,
+      0.0059,
+      0.9277,
+      0.4941
+     ],
+     "w": 1.464,
+     "h": 1.997
+    },
+    {
+     "u": [
+      0.0313,
+      0.5059,
+      0.4668,
+      0.9941
+     ],
+     "w": 1.513,
+     "h": 1.694
+    },
+    {
+     "u": [
+      0.5273,
+      0.5059,
+      0.9727,
+      0.9941
+     ],
+     "w": 1.269,
+     "h": 1.393
+    }
+   ],
+   "mean": [
+    0.1897,
+    0.1904,
+    0.0845
+   ]
+  },
+  "bytes": 38637,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven (CC0)",
+  "source": "https://polyhaven.com"
+ },
+ "road_leaf_undergrowth": {
+  "kind": "roadleaf",
+  "hidden": true,
+  "about": "Foliage cut-outs beside roads: undergrowth",
+  "files": {
+   "c": "roads/leaf_undergrowth.avif"
+  },
+  "data": {
+   "tiles": [
+    {
+     "u": [
+      0.1074,
+      0.0059,
+      0.3906,
+      0.4941
+     ],
+     "w": 0.075,
+     "h": 0.13
+    },
+    {
+     "u": [
+      0.5996,
+      0.0059,
+      0.8984,
+      0.4941
+     ],
+     "w": 0.064,
+     "h": 0.105
+    },
+    {
+     "u": [
+      0.0879,
+      0.5059,
+      0.4121,
+      0.9941
+     ],
+     "w": 0.871,
+     "h": 1.315
+    },
+    {
+     "u": [
+      0.5859,
+      0.5059,
+      0.9121,
+      0.9941
+     ],
+     "w": 0.636,
+     "h": 0.952
+    }
+   ],
+   "mean": [
+    0.0685,
+    0.0882,
+    0.0246
+   ]
+  },
+  "bytes": 25159,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven (CC0)",
+  "source": "https://polyhaven.com"
+ },
+ "road_leaf_grass_dry": {
+  "kind": "roadleaf",
+  "hidden": true,
+  "about": "Foliage cut-outs beside roads: grass dry",
+  "files": {
+   "c": "roads/leaf_grass_dry.avif"
+  },
+  "data": {
+   "tiles": [
+    {
+     "u": [
+      0.0059,
+      0.0605,
+      0.4941,
+      0.4941
+     ],
+     "w": 0.256,
+     "h": 0.228
+    },
+    {
+     "u": [
+      0.5059,
+      0.084,
+      0.9941,
+      0.4941
+     ],
+     "w": 0.307,
+     "h": 0.258
+    },
+    {
+     "u": [
+      0.0352,
+      0.5059,
+      0.4629,
+      0.9941
+     ],
+     "w": 0.354,
+     "h": 0.404
+    },
+    {
+     "u": [
+      0.5059,
+      0.584,
+      0.9941,
+      0.9941
+     ],
+     "w": 0.307,
+     "h": 0.258
+    }
+   ],
+   "mean": [
+    0.3101,
+    0.2769,
+    0.1389
+   ]
+  },
+  "bytes": 21480,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven (CC0)",
+  "source": "https://polyhaven.com"
+ },
+ "road_leaf_grass_green": {
+  "kind": "roadleaf",
+  "hidden": true,
+  "about": "Foliage cut-outs beside roads: grass green",
+  "files": {
+   "c": "roads/leaf_grass_green.avif"
+  },
+  "data": {
+   "tiles": [
+    {
+     "u": [
+      0.0059,
+      0.2695,
+      0.4941,
+      0.4941
+     ],
+     "w": 0.316,
+     "h": 0.146
+    },
+    {
+     "u": [
+      0.5059,
+      0.2012,
+      0.9941,
+      0.4941
+     ],
+     "w": 0.279,
+     "h": 0.167
+    },
+    {
+     "u": [
+      0.0059,
+      0.7461,
+      0.4941,
+      0.9941
+     ],
+     "w": 0.278,
+     "h": 0.141
+    },
+    {
+     "u": [
+      0.5059,
+      0.7695,
+      0.9941,
+      0.9941
+     ],
+     "w": 0.316,
+     "h": 0.146
+    }
+   ],
+   "mean": [
+    0.0814,
+    0.0953,
+    0.0206
+   ]
+  },
+  "bytes": 24384,
+  "licence": "CC0-1.0",
+  "author": "Poly Haven (CC0)",
+  "source": "https://polyhaven.com"
+ },
+ "road_leaf_broad": {
+  "kind": "roadleaf",
+  "hidden": true,
+  "about": "Foliage cut-outs beside roads: broad",
+  "files": {
+   "c": "roads/leaf_broad.avif"
+  },
+  "data": {
+   "tiles": [
+    {
+     "u": [
+      0.002,
+      0.002,
+      0.498,
+      0.498
+     ],
+     "w": 1.7,
+     "h": 1.7
+    },
+    {
+     "u": [
+      0.502,
+      0.002,
+      0.998,
+      0.498
+     ],
+     "w": 1.7,
+     "h": 1.7
+    },
+    {
+     "u": [
+      0.002,
+      0.502,
+      0.498,
+      0.998
+     ],
+     "w": 1.7,
+     "h": 1.7
+    },
+    {
+     "u": [
+      0.502,
+      0.502,
+      0.998,
+      0.998
+     ],
+     "w": 1.7,
+     "h": 1.7
+    }
+   ],
+   "mean": [
+    0.0491,
+    0.0964,
+    0.0131
+   ]
+  },
+  "bytes": 134176,
+  "licence": "CC0-1.0",
+  "author": "ambientCG (CC0)",
+  "source": "https://ambientcg.com"
+ },
+ "road_leaf_autumn": {
+  "kind": "roadleaf",
+  "hidden": true,
+  "about": "Foliage cut-outs beside roads: autumn",
+  "files": {
+   "c": "roads/leaf_autumn.avif"
+  },
+  "data": {
+   "tiles": [
+    {
+     "u": [
+      0.002,
+      0.002,
+      0.498,
+      0.498
+     ],
+     "w": 1.7,
+     "h": 1.7
+    },
+    {
+     "u": [
+      0.502,
+      0.002,
+      0.998,
+      0.498
+     ],
+     "w": 1.7,
+     "h": 1.7
+    },
+    {
+     "u": [
+      0.002,
+      0.502,
+      0.498,
+      0.998
+     ],
+     "w": 1.7,
+     "h": 1.7
+    },
+    {
+     "u": [
+      0.502,
+      0.502,
+      0.998,
+      0.998
+     ],
+     "w": 1.7,
+     "h": 1.7
+    }
+   ],
+   "mean": [
+    0.1243,
+    0.0856,
+    0.0155
+   ]
+  },
+  "bytes": 184805,
+  "licence": "CC0-1.0",
+  "author": "ambientCG (CC0)",
+  "source": "https://ambientcg.com"
+ },
+ "place:expressway": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "Tokyo's elevated expressway around 1993",
+  "files": {},
+  "needs": [
+   "road_asphalt_clean",
+   "road_concrete_wall",
+   "road_tiles_tunnel",
+   "road_fronts",
+   "road_signs_jp",
+   "road_marks",
+   "sign_neon_jp",
+   "sign_ads_jp"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "gecam",
+  "source": "engine/src/place/roads"
+ },
+ "place:mountainRoad": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "A mountain pass road with hairpins, drops and forest",
+  "files": {},
+  "needs": [
+   "road_asphalt_cracked",
+   "road_concrete_wall",
+   "road_concrete_boards",
+   "road_rock_face",
+   "road_wall_stone_japan",
+   "road_forest_leaves_decay",
+   "road_signs_jp",
+   "road_signs_us",
+   "road_marks",
+   "road_leaf_fir",
+   "road_leaf_broad",
+   "road_leaf_autumn",
+   "road_leaf_shrub",
+   "road_leaf_undergrowth",
+   "road_leaf_grass_dry",
+   "road_gravel_grey",
+   "flat_vending"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "gecam",
+  "source": "engine/src/place/roads"
+ },
+ "place:highway": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "An American highway through desert or suburb",
+  "files": {},
+  "needs": [
+   "road_asphalt_cracked",
+   "road_concrete_wall",
+   "road_sand_dense",
+   "road_ground_red_dry",
+   "road_rock_cliff",
+   "road_grass_withered",
+   "road_grass_lawn",
+   "road_signs_us",
+   "road_leaf_shrub",
+   "road_leaf_grass_dry",
+   "road_leaf_broad",
+   "road_concrete_boards",
+   "sign_ads_us",
+   "facade_motel",
+   "facade_warehouse",
+   "facade_office_us",
+   "facade_house_siding"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "gecam",
+  "source": "engine/src/place/roads"
+ },
+ "place:raceTrack": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "A race track as televised around 1991",
+  "files": {},
+  "needs": [
+   "road_asphalt_track",
+   "road_asphalt_pit",
+   "road_concrete_wall",
+   "road_grass_lawn",
+   "road_gravel_grey",
+   "road_signs_us",
+   "road_leaf_fir",
+   "road_leaf_broad",
+   "road_leaf_autumn",
+   "road_leaf_shrub",
+   "crowd_stand",
+   "sign_sponsors"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "gecam",
+  "source": "engine/src/place/roads"
+ },
+ "place:countryRoad": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "A two-lane country road",
+  "files": {},
+  "needs": [
+   "road_asphalt_cracked",
+   "road_gravel_road",
+   "road_grass_withered",
+   "road_field_dirt_aerial",
+   "road_signs_us",
+   "road_leaf_fir",
+   "road_leaf_broad",
+   "road_leaf_autumn",
+   "road_leaf_shrub",
+   "road_leaf_undergrowth",
+   "road_leaf_grass_dry",
+   "road_leaf_grass_green",
+   "road_grass_lawn"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "gecam",
+  "source": "engine/src/place/roads"
+ },
+ "place:airfield": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "A small airfield with runway, hangars and tower",
+  "files": {},
+  "needs": [
+   "road_asphalt_cracked",
+   "road_asphalt_pit",
+   "road_concrete_grey",
+   "road_grass_withered",
+   "road_metal_corrugated",
+   "road_concrete_wall",
+   "road_signs_us",
+   "road_marks",
+   "road_leaf_grass_dry",
+   "road_leaf_shrub",
+   "road_leaf_broad",
+   "road_leaf_grass_green",
+   "road_grass_lawn"
+  ],
+  "data": {},
+  "bytes": 0,
+  "licence": "MIT",
+  "author": "gecam",
+  "source": "engine/src/place/roads"
+ }
+}

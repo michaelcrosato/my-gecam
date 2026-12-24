@@ -1,25 +1,26 @@
 import { game, THREE } from 'gecam';
 import type { Game } from 'gecam';
-import { type Board, Ui } from 'gecam/ui/index.ts';
+import type { Board, Ui } from 'gecam/ui/index.ts';
 
 /**
- * Everything the ui part can do. By itself (title screen, `gecam shot`) it is a show reel: every five seconds another machine
- * with its own stamp, captions, speech and readings. Played, it is a tiny game with prompts, a goal, a question and an ending.
+ * Everything the ui part can do. By itself (title screen, `gecam shot`) it is a show reel of a minute: every five seconds another
+ * machine with its own stamp, captions, speech and readings. Played, it is a tiny game with prompts, a goal, a question and an ending.
  * In the browser: ?camera=onboard&controls=drive&style=race&reel=no
  */
-const ask = new URLSearchParams(globalThis.location?.search ?? ''), query = (k: string, d: string): any => ask.get(k) ?? d;
+const ask = new URLSearchParams(globalThis.location?.search ?? ''), query = (k: string, d?: string): any => ask.get(k) ?? d;
 
 const spec = game({
   title: query('title', 'TAPE 4'),
-  subtitle: query('subtitle', 'Black Hollow, October 21 to 23'),
+  subtitle: query('subtitle', 'Tanner Creek, October 21 to 23'),
   camera: query('camera', 'hi8'),
   date: query('date', '1994-10-21 23:47'),
   weather: query('weather', 'clear'),
   controls: query('controls', 'walk'),
+  style: query('style'), // left out: the one that suits the camera
   help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.'],
   credits: ['Written and built for the test bench'],
   build(g) {
-    const ui = wire(g), std = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const ui = g.ui as Ui, std = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(120, 120).rotateX(-Math.PI / 2), std(0x3e3e3c, 0.8)), { surface: 'asphalt' });
     const box = (x: number, z: number, w: number, h: number, d: number, m: THREE.Material, y = h / 2) => { const b = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); b.position.set(x, y, z); g.world.add(b); return b; };
     for (let i = 0; i < 7; i++) box(-15 + i * 5, -14 - (i % 3), 4.7, 5 + ((i * 7) % 5), 5, std([0x8a5a44, 0x9b8f7c, 0x6d6257, 0x7c4b3c][i % 4]));
@@ -32,30 +33,28 @@ const spec = game({
   },
   autopilot() {},
 });
-(spec as any).style = ask.get('style') ?? undefined;
 export default spec;
-
-/** Until the lead wires the part in, this puts it where g.ui finds it; parts that do not exist yet stay silent. */
-function wire(g: Game): Ui {
-  const made = (g as any).made as Map<string, unknown>;
-  if (!(made.get('ui') instanceof Ui)) { const ui = new Ui(g); made.set('ui', ui); g.engine.use('ui', ui, 10); }
-  try { g.sound.contact('step', 'asphalt', new THREE.Vector3(), 0); } catch { made.set('sound', new Proxy({}, { get: (_, k) => (k === 'step' || k === 'frame' || k === 'end' ? undefined : () => ({ done: true })) })); }
-  return g.ui as Ui;
-}
 
 const order = (t: number): Board => ({
   lap: [12, 44], position: [3, 24], speed: 262 + 14 * Math.sin(t),
   rows: [{ place: 1, name: 'Moreau', gap: '12' }, { place: 2, name: 'Hayashi', gap: '+4.1' }, { place: 3, name: 'Lindqvist', gap: `+${(6.3 + Math.sin(t) * 0.4).toFixed(1)}`, you: true }, { place: 4, name: 'Da Costa', gap: '+9.8' }, { place: 5, name: 'Whitlock', gap: '+21' }],
 });
 
-function* reel(g: Game, ui: Ui) {
-  const shot = (camera: Parameters<Game['cam']['use']>[0], time: string) => { g.cam.stamp(null); for (const id of ['battery', 'tape', 'rounds']) ui.gauge(id, null); ui.race(null); g.cam.use(camera); g.sky.time = time; g.cam.cut(() => undefined); };
-  for (;;) {
-    shot('hi8', '1994-10-21 23:47'); g.cam.stamp('camcorder');
-    ui.gauge('battery', () => 0.62); ui.gauge('tape', () => 41);
-    ui.subtitle('Josh? Josh, if that is you, this is not funny any more.', { who: 'Heather' }); yield 5;
+/** A game's own drawing: the focus frame of a viewfinder, narrow samples and all. */
+function viewfinder(c: OffscreenCanvasRenderingContext2D, time: number) {
+  c.scale(1.125, 1); // from here on 640 x 480 with square corners
+  const s = 46 + 5 * Math.max(0, Math.sin(time * 3)) * (time % 6 < 2 ? 1 : 0);
+  for (const [colour, w] of [['#050505', 8], ['#efefef', 4]] as const) { c.strokeStyle = colour; c.lineWidth = w; c.beginPath(); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(320 + x * s, 240 + y * (s - 18)); c.lineTo(320 + x * s, 240 + y * s); c.lineTo(320 + x * (s - 18), 240 + y * s); } c.stroke(); }
+}
 
-    shot('dashcam', '1996-08-19 00:22'); g.cam.stamp('dashcam');
+function* reel(g: Game, ui: Ui) {
+  const shot = (camera: Parameters<Game['cam']['use']>[0], time: string) => { g.cam.stamp(null); for (const id of ['battery', 'tape', 'rounds']) ui.gauge(id, null); ui.race(null); ui.draw(null); g.cam.use(camera); g.sky.time = time; g.cam.cut(() => undefined); };
+  {
+    shot('hi8', '1994-10-21 23:47'); g.cam.stamp('camcorder');
+    ui.gauge('battery', () => 0.62); ui.gauge('tape', () => 41); ui.draw(viewfinder);
+    ui.subtitle('Owen? Owen, if that is you, this is not funny any more.', { who: 'Colleen' }); yield 5;
+
+    shot('dashcam', '1995-11-02 01:17'); g.cam.stamp('dashcam');
     ui.subtitle('Show me on a stop, white pickup, Fifth and Main.', { who: 'Unit 14' }); yield 5;
 
     shot('cctv', '1995-03-04 02:16'); g.cam.stamp('cctv', { lines: () => ['CAM 03 LOADING BAY'] }); yield 5;
@@ -79,6 +78,7 @@ function* reel(g: Game, ui: Ui) {
 
     shot('vhs', '1991-12-25 10:20'); g.cam.stamp('camcorder', { corner: 'br' }); ui.caption('Christmas 1991', "At Grandma's", { style: 'home', seconds: 4.8 }); yield 5;
   }
+  g.end({ won: true, title: 'End of reel' });
 }
 
 function play(g: Game, ui: Ui, crate: THREE.Object3D): void {
@@ -95,6 +95,6 @@ function play(g: Game, ui: Ui, crate: THREE.Object3D): void {
     yield 0.6; ui.goal('Look in the box by the wall');
     yield 1.4; const say = { drive: 'Hold {brake} before the bend', fly: 'Press {flaps} to come in slowly' } as Record<string, string>;
     ui.tell(say[spec.controls] ?? 'Press {light} for the lamp', { title: 'Lamp' });
-    yield 4; ui.subtitle('Did you hear that? Over by the car.', { who: 'Mike' });
+    yield 4; ui.subtitle('Did you hear that? Over by the car.', { who: 'Theo' });
   });
 }

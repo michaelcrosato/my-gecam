@@ -1,0 +1,71 @@
+import { game, type Game, THREE } from 'gecam';
+
+/**
+ * Everything the people part can do. By itself it is a show reel: every eight seconds another scene, from a face at arm's length
+ * to a crowd of a hundred. Played, one walks among them with a body of one's own. In the browser: ?reel=no&only=fight
+ */
+const ask = new URLSearchParams(globalThis.location?.search ?? ''), LENGTH = 8, v = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+type Scene = (g: Game, x: number, film: boolean) => { cast: { remove(): void }[]; seconds?: number };
+/** A box whose texture coordinates are metres, as library materials want them. */
+const block = (g: Game, material: string, [w, h, d]: [number, number, number], metres = 2) => { const q = new THREE.BoxGeometry(w, h, d), uv = q.attributes.uv, S = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]]; for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * S[i >> 2][0], uv.getY(i) * S[i >> 2][1]); return new THREE.Mesh(q, g.props.material(material, { metres })); };
+const box = (g: Game, material: string, size: [number, number, number], at: [number, number, number], metres = 2) => g.world.add(block(g, material, size, metres), { at });
+const add = (g: Game, id: string, x: number, z: number, facing: number, o: object = {}) => g.people.add(id, { at: [x, z], facing, ...o });
+
+const SCENES: Record<string, Scene> = {
+  // Arm's length, low sun: skin, hair, eyes, lips, hands.
+  talk(g, x, film) {
+    const a = add(g, 'man_heavy_coat', x - 0.45, -2, 100, { name: 'Walt' }), b = add(g, 'woman_long_hair', x + 0.45, -2.1, 250, { name: 'Dana' });
+    if (film) g.cam.tripod([x + 0.1, 1.6, -0.35], [x, 1.55, -2]);
+    g.run(function* () { yield 0.4; yield a.say('Nobody told us anything. We heard the bang and then the lights went out.'); yield b.say('I thought it was the boiler again. It was not the boiler.'); b.act('shrug'); });
+    a.lookAt(b); b.lookAt(a); return { cast: [a, b] };
+  },
+  // Many at once, a few of them real enough to stand next to.
+  street(g, x, film) {
+    const crowd = g.people.crowd({ area: { from: [x - 17, -27], to: [x + 17, -5] }, count: 110, doing: 'walk' }), cast = [add(g, 'man_track_jacket', x - 2.4, -4.5, 180, { doing: 'smoke' }), add(g, 'woman_blue_blouse', x - 1.5, -4.2, 230), add(g, 'grandfather', x + 6, -5.5, 270), add(g, 'boy_blue_sweater', x + 6.6, -5.1, 270)];
+    cast[2].goTo([x - 9, -5]); cast[3].follow(cast[2], { distance: 1 }); g.after(3, () => { cast[1].act('wave'); }); if (film) g.cam.tripod([x, 1.7, 0.5], [x, 1.1, -8]);
+    return { cast: [...cast, { remove: () => crowd.removeFromParent() }] };
+  },
+  // Feet on treads and on a ramp.
+  stairs(g, x, film) {
+    const cast = [add(g, 'woman_navy_suit', x - 0.5, -1.5, 0), add(g, 'man_bald_tie', x + 0.45, -8, 180), add(g, 'man_hoodie', x + 3, -1, 0), add(g, 'guard_old', x - 2.4, -3, 90, { doing: 'guard' })];
+    cast[0].goTo([x - 0.5, 1.02, -7.4]); cast[1].goTo([x + 0.45, 0, 0]); cast[2].goTo([x + 3, 1.02, -8], { run: true }); if (film) g.cam.tripod([x - 3.6, 1.1, 0.6], [x + 0.2, 0.9, -4]); return { cast };
+  },
+  // What people do when nothing happens.
+  idle(g, x, film) {
+    const cast = [add(g, 'man_checked_shirt', x - 1.9, -4, 180, { doing: 'phone' }), add(g, 'mechanic', x - 0.7, -3.4, 150, { doing: 'fix' }), add(g, 'woman_cardigan', x + 1.7, -3.2, 200, { doing: 'drink' }), add(g, 'man_beige_sweater', x + 2.7, -3.9, 250, { doing: 'film' })], who = add(g, 'farmer', x + 0.5, -3.3, 180); who.sit([x + 0.5, 0.45, -4.6], 180);
+    if (film) g.cam.tripod([x + 0.3, 1.5, 0.6], [x + 0.3, 0.95, -4]); return { cast: [...cast, who] };
+  },
+  // Cover, bursts, hits, falls, fear, giving up.
+  fight(g, x, film) {
+    const cops = [add(g, 'police_patrol', x - 5.6, -4, 90), add(g, 'police_vest', x - 5.2, -7.4, 90)], men = [add(g, 'man_hoodie', x + 5.4, -4, 270), add(g, 'man_dark_shirt', x + 5.6, -7, 270)], she = add(g, 'woman_party_blond', x + 0.6, -7.6, 180);
+    she.fear({ of: men }); cops.forEach((p) => p.fight({ against: men, weapon: 'pistol', skill: 0.7, courage: 0.95, warns: false })); men.forEach((p, i) => p.fight({ against: cops, weapon: i ? 'revolver' : 'smg', skill: 0.4, courage: 0.7, warns: false }));
+    if (film) g.cam.tripod([x - 0.6, 2.2, 2.6], [x, 0.8, -5]); return { cast: [...cops, ...men, she], seconds: 13 };
+  },
+  // Weapons in both hands: running with them, aiming, a new magazine.
+  drill(g, x, film) {
+    const men = ['soldier_woodland', 'soldier_olive', 'soldier_cap_woodland'].map((id, i) => { const p = add(g, id, x - 7 - i * 1.4, -3.4 - i * 0.7, 90); p.hold(i === 1 ? 'rifle_ak' : 'rifle'); p.ready = 1; return p; });
+    g.run(function* () { men.forEach((p, i) => p.goTo([x + 1.6 - i * 1.7, -3.2 - i * 0.6], { run: true })); yield 3.4; men.forEach((p) => p.aimAt([x + 30, 1.3, -6])); yield 1.6; men[0].act('reload', { seconds: 2.2 }); men[2].pointAt([x + 30, 2, -10]); });
+    if (film) g.cam.tripod([x, 1.4, 1.4], [x, 1.1, -4]); return { cast: men };
+  },
+  creatures(g, x, film) { const a = add(g, 'creature_ape', x - 5, -9, 90), b = add(g, 'creature_tall', x + 2.4, -7, 200); a.goTo([x + 5, -10]); g.after(3.5, () => { a.lookAt([x, 1.5, 2]); }); if (film) g.cam.tripod([x, 1.6, 0], [x, 1.3, -8]); return { cast: [a, b] }; },
+};
+
+export default game({
+  title: 'EVERYBODY', subtitle: 'Test bench for people', camera: 'betacam', date: '1994-09-18 17:10', weather: 'broken', controls: 'walk', credits: ['Written and built for the test bench'],
+  build(g) {
+    const names = Object.keys(SCENES).filter((n) => !ask.get('only') || n === ask.get('only')), W = 44, film = g.demo && ask.get('reel') !== 'no', long = names.length * W;
+    box(g, 'concrete_grey', [long + 60, 0.4, 90], [long / 2 - W / 2, -0.2, -20], 2.5); names.forEach((n, i) => box(g, ['brick_red', 'wall_brick_plaster', 'concrete_wall', 'brick_yellow', 'brick_factory', 'blocks_concrete', 'concrete_boards'][i % 7], [W - 4, 6.5, 0.4], [i * W, 3.25, n === 'street' ? -29 : -12]));
+    const at = (n: string) => names.indexOf(n) * W;
+    if (names.includes('stairs')) { const x = at('stairs'); for (let i = 0; i < 6; i++) box(g, 'concrete_grey', [2.2, 0.17 * (i + 1), 0.3], [x, 0.085 * (i + 1), -3 - i * 0.3]); box(g, 'concrete_grey', [6, 1.02, 4], [x + 1.6, 0.51, -6.65]); const ramp = block(g, 'concrete_boards', [1.6, 0.2, 4.2]); ramp.rotation.x = 0.247; g.world.add(ramp, { at: [x + 3, 0.42, -2.62] }); }
+    if (names.includes('idle')) box(g, 'concrete_wall', [1.6, 0.45, 0.45], [at('idle') + 0.5, 0.225, -4.75]);
+    if (names.includes('fight')) for (const [x, z, w, h] of [[-3.6, -4.3, 1.2, 1.1], [-3, -7.6, 1.1, 2.1], [3.2, -4.2, 1.8, 1.1], [3.8, -7.4, 1.2, 2.1], [0.4, -8.6, 2.6, 1]]) box(g, 'siding_bare', [w, h, 1.1], [at('fight') + x, h / 2, z], 1);
+    if (film) {
+      g.run(function* () { for (const n of names) { let s!: ReturnType<Scene>; g.cam.cut(() => { s = SCENES[n](g, at(n), true); }); g.log(`scene ${n}`); yield s.seconds ?? LENGTH; s.cast.forEach((p) => p.remove()); } g.end({ won: true, title: 'END OF TAPE' }); });
+    } else {
+      const cast: Record<string, { remove(): void }[]> = {}; names.forEach((n) => { if (n !== 'fight') cast[n] = SCENES[n](g, at(n), false).cast; }); if (names.includes('fight')) g.every(1, () => { if (!cast.fight && Math.abs(g.player.position.x - at('fight')) < 16) cast.fight = SCENES.fight(g, at('fight'), false).cast; });
+      g.player.walk({ at: [0, 4], facing: 0, as: 'man_denim_jacket' }); g.cam.held('hand'); g.ui.goal('Walk along the walls: everybody is here');
+    }
+    return { names, W };
+  },
+  autopilot(g, s, pad) { if (ask.get('reel') === 'no') pad.walkTo(v(Math.min(s.names.length * s.W, g.time * 1.4), 0, 3)); },
+});

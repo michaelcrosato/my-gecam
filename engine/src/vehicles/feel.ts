@@ -1,0 +1,109 @@
+import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { Playing, Surface } from '../contract.ts';
+import { TriggerEffect } from '../input/index.ts';
+import type { Car } from './car.ts';
+import type { Vehicles } from './index.ts';
+
+const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
+/** Library sounds this part plays, by what they are for. Any that is missing is simply not heard. */
+export const SOUNDS = { squeal: 'tire_squeal', skid: 'tire_skid', gravel: 'tire_gravel', road: 'tire_road_in', rough: 'tire_road_rough', horn: 'car_horn', truckHorn: 'truck_horn', wail: 'siren_wail', yelp: 'siren_yelp', hilo: 'siren_hilo', crash: 'car_crash', scrape: 'car_scrape', glass: 'glass_break', start: 'car_start' } as const;
+type Sounds = keyof typeof SOUNDS;
+interface Ears { engine: { rpm: number; load: number; stop(): void } | null; loops: Map<Sounds, Playing>; steam: { rate: number; stop(): void } | null; cool: number; marked: Vector3[]; shifts: number }
+const LOOSE: Partial<Record<Surface, true>> = { gravel: true, dirt: true, grass: true, sand: true, mud: true, leaves: true, snow: true };
+
+/** What driving feels, sounds and leaves behind: motors in the pad, engines, tyres, horns, crashes, smoke, marks on the road. */
+export class Feel {
+  private v: Vehicles;
+  private ears = new Map<Car, Ears>();
+  private hum = false;
+  private look = { yaw: 0, pitch: 0 };
+  private held = 0;
+  private flash = 0;
+  private safe = { p: new Vector3(), h: 0, at: 0, set: false };
+  private jolt = 0;
+  private triggers = '';
+  constructor(v: Vehicles) { this.v = v; }
+
+  private effects: any;
+  /** Smoke, sparks and marks, when that part of the engine is there and its pictures are loaded. */
+  private get fx(): any { if (this.effects === undefined) { try { const f = this.has('fx_sprites') ? (this.v.g as any).fx : null; void f?.burst; this.effects = f ?? null; } catch { this.effects = null; } } return this.effects; }
+  private has(id: string): boolean { const a = this.v.assets; return !!a?.source?.items?.[id] && a.has(id); }
+  private play(s: Sounds, o: { at?: any; gain?: number; rate?: number; loop?: boolean; far?: number }): Playing | null { const id = SOUNDS[s]; if (!this.has(id)) return null; try { return this.v.g.sound.play(id, o); } catch { return null; } }
+  /** A sound that lasts: louder, softer, gone. */
+  private keep(e: Ears, s: Sounds, car: Car, gain: number, rate = 1, far?: number): void {
+    let p = e.loops.get(s); if (gain < 0.02) { if (p) { p.stop?.(0.12); e.loops.delete(s); } return; }
+    if (!p) { const q = this.play(s, { at: car, gain, rate, loop: true, ...(far ? { far } : {}) }); if (!q) return; e.loops.set(s, (p = q)); }
+    p.gain = gain; p.rate = rate;
+  }
+
+  step(dt: number): void {
+    const v = this.v, g = v.g, cam = g.engine.eye.position, fx = this.fx;
+    for (const [c, e] of this.ears) if (c.gone || (c !== v.mine && c.position.distanceToSquared(cam) > 130 * 130)) { this.hush(e); this.ears.delete(c); }
+    // The nearest few are heard one by one; the rest is the murmur of the road.
+    const close = v.all.filter((c) => c === v.mine || (!c.rail && c.position.distanceToSquared(cam) < 110 * 110)); if (close.length > 9) { close.sort((a, b) => (a === v.mine ? -1 : b === v.mine ? 1 : a.position.distanceToSquared(cam) - b.position.distanceToSquared(cam))); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
+    for (const c of close) this.car(c, dt, fx);
+    if (v.mine) this.player(v.mine, dt); else if (this.hum) { g.input.hum('engine', 0, 0); g.input.hum('road', 0, 0); this.hum = false; }
+  }
+  private hush(e: Ears): void { e.engine?.stop?.(); for (const p of e.loops.values()) p.stop?.(0.2); e.steam?.stop(); }
+
+  private car(c: Car, dt: number, fx: any): void {
+    const g = this.v.g, b = c.body; let e = this.ears.get(c); if (!e) this.ears.set(c, (e = { engine: null, loops: new Map(), steam: null, cool: 0, marked: [], shifts: c.shifts }));
+    if (c.running && !c.gone) { if (!e.engine) { try { e.engine = g.sound.engine(c.spec.sound, c) as any; } catch { e.engine = null; } } if (e.engine) { e.engine.rpm = c.rpm; e.engine.load = b.shifting > 0 ? 0 : b.pull * (b.cut ? 0.2 : 1); } } else if (e.engine) { e.engine.stop?.(); e.engine = null; }
+    let skid = 0, lock = 0, loose = 0; for (const w of b.wheels) { if (w.load <= 0) continue; const s = clamp((w.slide - 0.85) * 1.1, 0, 1) * clamp(w.vs / 3, 0, 1); if (LOOSE[w.surface]) loose = Math.max(loose, clamp(w.vs / 6 + Math.abs(c.speed) / 40, 0, 1)); else if (Math.abs(w.spin * w.radius) < Math.abs(c.speed) * 0.25) lock = Math.max(lock, s); else skid = Math.max(skid, s); }
+    const wet = 1 - 0.75 * g.sky.wet; this.keep(e, 'squeal', c, skid * 0.75 * wet, 0.86 + 0.22 * clamp(Math.abs(c.speed) / 40, 0, 1)); this.keep(e, 'skid', c, lock * 0.8 * wet, 0.9 + 0.2 * clamp(Math.abs(c.speed) / 35, 0, 1)); this.keep(e, 'gravel', c, loose * 0.6);
+    if (c === this.v.mine) { const v = clamp(Math.abs(c.speed) / 45, 0, 1.4), rough = !!LOOSE[b.wheels[2].surface]; this.keep(e, 'road', c, b.grounded && !rough ? v * v * 0.55 : 0, 0.75 + 0.35 * v); this.keep(e, 'rough', c, b.grounded && rough ? v * 0.8 : 0, 0.8 + 0.3 * v); }
+    this.keep(e, c.spec.mass > 3000 ? 'truckHorn' : 'horn', c, c.honk > 0 ? 0.9 : 0, 0.94 + 0.12 * ((c.object.id * 0.37) % 1), 220);
+    const code = c.data.beacons === 'jp' ? 'hilo' : (Math.floor((this.v.time + c.object.id) / 7) % 3 === 2 ? 'yelp' : 'wail'); for (const s of ['wail', 'yelp', 'hilo'] as const) this.keep(e, s, c, c.siren && !c.wrecked && s === code ? 1 : 0, 1, 700);
+    this.keep(e, 'scrape', c, c.knock.scrape > 1.5 && !b.asleep ? clamp(c.knock.scrape / 22, 0.1, 0.8) : 0, 0.9 + 0.2 * clamp(c.knock.scrape / 30, 0, 1));
+    // ---- knocks and what flies off
+    e.cool -= dt; const hit = c.knock.speed; if (hit > 1.4 && e.cool <= 0) { e.cool = 0.16; at.set(c.knock.x, c.knock.y, c.knock.z); if (hit > 5.5) this.play('crash', { at: at.clone(), gain: clamp(hit / 16, 0.35, 1.2), rate: 0.92 + (c.object.id % 5) * 0.04 }); else g.sound.contact?.('hit', 'metal', at, clamp(hit / 6, 0.2, 1)); this.debris(c, fx, at, dir.set(c.knock.nx, c.knock.ny, c.knock.nz), hit); }
+    if (c.knock.scrape > 4 && fx && e.cool <= 0.1 && c.knock.surface !== 'grass') { fx.burst?.('sparks', at.set(c.knock.x, c.knock.y, c.knock.z), { size: 0.5, count: Math.round(clamp(c.knock.scrape, 4, 24)), direction: dir.copy(c.velocity).normalize() }); }
+    if (!fx) return;
+    // ---- smoke from the tyres, dust from loose ground, breath of the exhaust, steam from a broken nose
+    if (skid > 0.35 || lock > 0.3 || loose > 0.35) { if ((this.v.tick + c.object.id) % 3 === 0) for (const w of b.wheels) if (w.load > 0 && w.slide > 1 && w.vs > 2.2) { const soft = LOOSE[w.surface]; fx.burst?.(soft ? 'dust' : g.sky.wet > 0.4 ? 'splash' : 'tyre', at.set(w.cx, w.cy + 0.06, w.cz), { size: clamp(w.vs / 9, 0.35, 1.3), count: 1, surface: w.surface }); } }
+    if (loose > 0.25 && Math.abs(c.speed) > 6 && (this.v.tick + c.object.id) % 5 === 0) { const w = b.wheels[2 + ((this.v.tick >> 2) & 1)]; if (w.load > 0) fx.burst?.('dust', at.set(w.cx, w.cy + 0.1, w.cz), { size: clamp(Math.abs(c.speed) / 18, 0.3, 1.4), count: 1, surface: w.surface }); }
+    for (let i = 0; i < 4; i++) { const w = b.wheels[i]; if (w.load > 0 && w.slide > 1.05 && w.vs > 2 && !LOOSE[w.surface] && g.sky.wet < 0.3) { const last = (e.marked[i] ??= new Vector3(1e9, 0, 0)); at.set(w.cx, w.cy + 0.004, w.cz); if (last.distanceToSquared(at) > 0.16) { last.copy(at); fx.mark?.('skid', at, dir.set(w.nx, w.ny, w.nz), { size: w.width * 1.1, turn: Math.atan2(c.velocity.x, -c.velocity.z) / RAD }); } } }
+    if (!c.wear && (c.damage > 0.5 || c.wrecked)) { if (!e.steam) { try { e.steam = fx.stream?.('steam', this.leak(c), { size: 0.32, rate: 1.5 }) ?? null; } catch { e.steam = null; } } if (e.steam) e.steam.rate = clamp(1 + 2.5 * c.damage - Math.abs(c.speed) * 0.02, 0.6, 3.5); }
+  }
+  /** Where a broken radiator steams: the front corner away from the driver, so that whoever drives still sees the road. */
+  private leak(c: Car): Object3D { const p = c.data.points, o = new Object3D(), L = c.data.outline; o.name = 'leak'; o.position.set((p.eye_driver?.[0] ?? -0.3) < 0 ? 0.62 : -0.62, ((p.cam_bonnet as number[] | undefined)?.[1] ?? 1) - 0.12, L.from + 0.35); c.object.add(o); return o; }
+  private debris(c: Car, fx: any, p: Vector3, n: Vector3, speed: number): void {
+    if (!fx) return; if (speed > 2.5) fx.burst?.('sparks', p, { size: clamp(speed / 10, 0.3, 1.4), count: Math.round(clamp(speed * 2, 6, 40)), direction: n }); if (speed > 6.5) { fx.burst?.('glass', p, { size: clamp(speed / 14, 0.4, 1.2), count: Math.round(clamp(speed * 1.6, 8, 40)), direction: n }); this.play('glass', { at: p.clone(), gain: 0.7 }); } if (speed > 9) fx.burst?.('dust', p, { size: 1.2, count: 5 }); void c;
+  }
+  /** Two vehicles hit each other. */
+  clash(a: Car, b: Car, speed: number, x: number, y: number, z: number): void {
+    for (const c of [a, b]) if (speed > c.knock.speed) { c.knock.speed = 0; } at.set(x, y, z); const e = this.ears.get(a) ?? this.ears.get(b); if (e && e.cool > 0) return; if (e) e.cool = 0.16; const fx = this.fx;
+    if (speed > 5) this.play('crash', { at: at.clone(), gain: clamp(speed / 14, 0.35, 1.2) }); else if (speed > 0.8) this.v.g.sound.contact?.('hit', 'metal', at, clamp(speed / 5, 0.2, 1)); this.debris(a, fx, at, dir.set(0, 0.6, 0), speed); if (a.player || b.player) this.bump(speed);
+  }
+  thud(c: Car, p: Vector3, speed: number): void { this.v.g.sound.contact?.('hit', 'flesh', p, clamp(speed / 10, 0.3, 1)); if (c.player) this.bump(speed * 0.25); }
+
+  /** A blow the player feels: hands, camera, tape. */
+  private bump(speed: number): void {
+    const g = this.v.g, k = clamp(speed / 14, 0, 1); if (k < 0.06) return; g.input.rumble({ strong: clamp(0.3 + k, 0, 1), weak: clamp(0.2 + k * 0.7, 0, 1), seconds: 0.12 + k * 0.4 }); g.cam.shake(k * 2.6); if (k > 0.45) g.cam.glitch?.(k * 0.7, 0.15 + k * 0.5);
+  }
+
+  /** Only for the car the player sits in: rumble, triggers, looking round, lights, getting back on the road. */
+  private player(c: Car, dt: number): void {
+    const g = this.v.g, i = g.input as any, b = c.body, names = i.actionNames() as string[], v = Math.abs(c.speed), have = (n: string) => names.includes(n); this.hum = true;
+    // ---- pad motors: engine in the light one, road and tyres in the heavy one
+    const turn = c.running ? c.rpm / c.spec.red : 0, load = b.shifting > 0 ? 0 : b.pull; let rough = 0, slip = 0; for (const w of b.wheels) if (w.load > 0) { rough = Math.max(rough, w.foot.bump * 26 * clamp(v / 14, 0, 1)); slip = Math.max(slip, clamp((w.slide - 0.75) * 0.8, 0, 1) * clamp(w.vs / 3, 0, 1)); const k = Math.abs(w.knock); if (k > 0.012 && v > 4) this.jolt = Math.max(this.jolt, clamp(k * 7, 0.12, 1)); }
+    i.hum('engine', b.cut ? 0.25 : 0, clamp(0.015 + 0.05 * load * turn + (b.cut ? 0.2 : 0), 0, 1)); i.hum('road', clamp(rough * 0.55 + slip * 0.14, 0, 1), clamp(rough * 0.4 + slip * 0.4, 0, 1));
+    if (this.jolt > 0) { i.rumble({ strong: clamp(this.jolt * 0.8, 0, 1), weak: clamp(this.jolt * 0.5, 0, 1), seconds: 0.06 }); if (this.jolt > 0.25) g.cam.shake(this.jolt * 0.6); g.sound.contact?.('hit', b.wheels[0].surface, c.position, this.jolt * 0.5); this.jolt = 0; }
+    const e = this.ears.get(c); if (e && e.shifts !== c.shifts) { e.shifts = c.shifts; if (!c.spec.auto) i.rumble({ strong: 0.18, weak: 0.3, seconds: 0.05 }); }
+    if (c.knock.speed > 1) this.bump(c.knock.speed); if (c.knock.scrape > 2) i.rumble({ strong: 0.25, weak: 0.5, seconds: 0.05 });
+    const ds = i.dualsense; if (ds?.on) { // the brake pedal gets heavier and shudders when a wheel locks; the throttle goes light when they spin
+      const lock = b.brake > 0.3 && b.wheels.some((w) => w.load > 0 && w.sx < -0.2), spin = b.pull > 0.4 && b.wheels.some((w) => w.share > 0 && w.sx > 0.22), key = `${lock}|${spin}|${v > 3}`;
+      if (key !== this.triggers) { this.triggers = key; ds.trigger('L2', lock ? TriggerEffect.vibration({ from: 2, strength: 5, hertz: 22 }) : TriggerEffect.feedback({ from: 2, strength: v > 3 ? 4 : 2 })); ds.trigger('R2', spin ? TriggerEffect.vibration({ from: 3, strength: 3, hertz: 30 }) : TriggerEffect.feedback({ from: 5, strength: 1 })); }
+    }
+    // ---- looking round from the seat
+    const o = c.mount('driver'), eyes = have('glance') ? i.vector('glance') : { x: 0, y: 0 }, behind = have('lookBack') && i.held('lookBack'), yaw = behind ? 158 : eyes.x * 78, pitch = behind ? -4 : eyes.y * 26, k = 1 - Math.exp(-dt * 9); this.look.yaw += (yaw - this.look.yaw) * k; this.look.pitch += (pitch - this.look.pitch) * k;
+    if (Math.abs(this.look.yaw) + Math.abs(this.look.pitch) > 0.05 || o.userData.turned) { o.quaternion.setFromAxisAngle(UP, -this.look.yaw * RAD).multiply(o.userData.home).multiply(tilt.setFromAxisAngle(X, this.look.pitch * RAD)); o.userData.turned = Math.abs(this.look.yaw) + Math.abs(this.look.pitch) > 0.05; }
+    // ---- lights: a tap flashes them, holding switches them
+    if (have('headlights')) { if (i.held('headlights')) { this.held += dt; if (this.held > 0.55 && this.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; this.flash = 0; } } else { if (this.held > 0 && this.held < 0.55) this.flash = 0.62; this.held = 0; } }
+    this.flash = Math.max(0, this.flash - dt); c.flashing = this.flash > 0.4 || (this.flash > 0 && this.flash < 0.24);
+    // ---- always a way out: the last place where it stood well
+    if ((this.safe.at -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && c.slide < 0.2 && v > 4 && !LOOSE[b.wheels[0].surface]) { this.safe.at = 1.2; this.safe.p.copy(c.position); this.safe.h = c.heading; this.safe.set = true; }
+    if (have('reset') && i.pressed('reset') && this.safe.set) { g.cam.cut(() => c.place([this.safe.p.x, this.safe.p.y + 0.1, this.safe.p.z], this.safe.h, 0)); g.log('player reset the car'); }
+  }
+}
+const at = new Vector3(), dir = new Vector3(), UP = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0), tilt = new Quaternion();

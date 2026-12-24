@@ -1,0 +1,807 @@
+{
+ "pistol": {
+  "kind": "model",
+  "about": "Black 9 mm service pistol, 15 rounds, as police and armies carried from 1985 on (22 cm)",
+  "tags": [
+   "gun",
+   "weapon",
+   "police",
+   "army",
+   "handgun",
+   "9mm"
+  ],
+  "files": {
+   "model": "items/pistol.glb"
+  },
+  "data": {
+   "size": [
+    0.14,
+    0.038,
+    0.217
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "pistol"
+  },
+  "bytes": 192824,
+  "licence": "CC-BY-4.0",
+  "author": "Hung Do",
+  "source": "https://sketchfab.com/3d-models/94b88255551048d7990252946b5195be (\"Beretta M9A1\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_pistol_light",
+   "shot_pistol_away",
+   "reload_pistol",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "revolver": {
+  "kind": "model",
+  "about": "Six-shot .357 revolver with wooden grip, 1970s to 90s police and detectives (23 cm)",
+  "tags": [
+   "gun",
+   "weapon",
+   "police",
+   "detective",
+   "handgun"
+  ],
+  "files": {
+   "model": "items/revolver.glb"
+  },
+  "data": {
+   "size": [
+    0.203,
+    0.038,
+    0.232
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "pistol"
+  },
+  "bytes": 137248,
+  "licence": "CC-BY-4.0",
+  "author": "Artem Goyko",
+  "source": "https://sketchfab.com/3d-models/360c6276282e48109fcca66f31004d81 (\"Revolver .357 Magnum\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_revolver",
+   "shot_pistol_away",
+   "reload_pistol",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "smg": {
+  "kind": "model",
+  "about": "Compact 9 mm submachine gun of 1980s and 90s police tactical teams, 30 rounds (63 cm)",
+  "tags": [
+   "gun",
+   "weapon",
+   "police",
+   "swat",
+   "automatic",
+   "9mm"
+  ],
+  "files": {
+   "model": "items/smg.glb"
+  },
+  "data": {
+   "size": [
+    0.287,
+    0.052,
+    0.63
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "long"
+  },
+  "bytes": 131216,
+  "licence": "CC-BY-4.0",
+  "author": "Michael Karel",
+  "source": "https://sketchfab.com/3d-models/2a9ce66fe96643fc8f20927401e5054c (\"MP5 submachinegun\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_pistol_light",
+   "shot_pistol_away",
+   "reload_rifle",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "rifle": {
+  "kind": "model",
+  "about": "American army assault rifle, black, 30 rounds, 1970s to 90s (99 cm)",
+  "tags": [
+   "gun",
+   "weapon",
+   "army",
+   "soldier",
+   "war",
+   "automatic"
+  ],
+  "files": {
+   "model": "items/rifle.glb"
+  },
+  "data": {
+   "size": [
+    0.222,
+    0.074,
+    0.99
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "long"
+  },
+  "bytes": 249564,
+  "licence": "CC-BY-4.0",
+  "author": "DavidFalke",
+  "source": "https://sketchfab.com/3d-models/3579009c6e444cf5bd8d2646954e45d7 (\"M16A1 - Gameasset\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_rifle",
+   "shot_rifle_away",
+   "shot_rifle_far",
+   "reload_rifle",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "rifle_ak": {
+  "kind": "model",
+  "about": "Eastern assault rifle with wooden stock and curved magazine (87 cm)",
+  "tags": [
+   "gun",
+   "weapon",
+   "army",
+   "soldier",
+   "war",
+   "rebel",
+   "automatic"
+  ],
+  "files": {
+   "model": "items/rifle_ak.glb"
+  },
+  "data": {
+   "size": [
+    0.314,
+    0.07,
+    1.047
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "long"
+  },
+  "bytes": 145936,
+  "licence": "CC-BY-4.0",
+  "author": "quick_loop",
+  "source": "https://sketchfab.com/3d-models/46a36e92379341d495fdcd7750a7ebc3 (\"AK-47 (Assault rifle)\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_rifle_ak",
+   "shot_rifle_away",
+   "shot_rifle_far",
+   "reload_rifle",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "rifle_bolt": {
+  "kind": "model",
+  "about": "Old bolt-action rifle with a small telescope and cloth-wrapped stock (1.23 m)",
+  "tags": [
+   "gun",
+   "weapon",
+   "hunting",
+   "sniper",
+   "army",
+   "war"
+  ],
+  "files": {
+   "model": "items/rifle_bolt.glb"
+  },
+  "data": {
+   "size": [
+    0.205,
+    0.067,
+    1.231
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "long"
+  },
+  "bytes": 363884,
+  "licence": "CC0-1.0",
+  "author": "Mateusz Sadek",
+  "source": "https://polyhaven.com/a/bolt_action_rifle_7_62",
+  "needs": [
+   "arm_plain",
+   "shot_rifle_bolt",
+   "shot_rifle_away",
+   "shot_rifle_far",
+   "reload_rifle",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "machine_gun": {
+  "kind": "model",
+  "about": "Belt-fed light machine gun with box magazine, 1984 on (1.04 m)",
+  "tags": [
+   "gun",
+   "weapon",
+   "army",
+   "soldier",
+   "war",
+   "automatic"
+  ],
+  "files": {
+   "model": "items/machine_gun.glb"
+  },
+  "data": {
+   "size": [
+    0.457,
+    0.206,
+    1.04
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "long"
+  },
+  "bytes": 239028,
+  "licence": "CC-BY-4.0",
+  "author": "Kendrick Russell",
+  "source": "https://sketchfab.com/3d-models/bf0105376a2d4c37926f3ce95316460d (\"M249 Machine Gun\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_machine_gun",
+   "shot_rifle_away",
+   "shot_rifle_far",
+   "reload_rifle",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "grenade": {
+  "kind": "model",
+  "about": "Round olive hand grenade with pin and lever (10 cm)",
+  "tags": [
+   "weapon",
+   "army",
+   "war",
+   "explosive",
+   "bomb"
+  ],
+  "files": {
+   "model": "items/grenade.glb"
+  },
+  "data": {
+   "size": [
+    0.096,
+    0.064,
+    0.068
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "ball"
+  },
+  "bytes": 61916,
+  "licence": "CC-BY-4.0",
+  "author": "Zahar Kobyakov",
+  "source": "https://sketchfab.com/3d-models/aed63c3b9ab34404877f99b6e14f4b68 (\"Grenade M67\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "grenade_pin",
+   "explosion_close",
+   "explosion_far",
+   "explosion_debris",
+   "impact_thud"
+  ]
+ },
+ "torch": {
+  "kind": "model",
+  "about": "Long black aluminium police torch (35 cm); shines after dark",
+  "tags": [
+   "flashlight",
+   "lamp",
+   "light",
+   "police",
+   "night"
+  ],
+  "files": {
+   "model": "items/torch.glb"
+  },
+  "data": {
+   "size": [
+    0.053,
+    0.053,
+    0.345
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "torch",
+   "lamps": [
+    {
+     "at": [
+      0,
+      0.027,
+      0.23
+     ],
+     "look": [
+      0,
+      0.027,
+      2
+     ],
+     "kind": "spot",
+     "lm": 110,
+     "kelvin": 2950,
+     "angle": 26,
+     "soft": 0.9,
+     "radius": 0.02
+    }
+   ]
+  },
+  "bytes": 40060,
+  "licence": "CC-BY-4.0",
+  "author": "DJMaesen",
+  "source": "https://sketchfab.com/3d-models/12d6911e84154d2ab485d983361df76f (\"Flashlight\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "torch_switch"
+  ],
+  "always": true
+ },
+ "torch_old": {
+  "kind": "model",
+  "about": "Yellow plastic household torch (23 cm); shines after dark",
+  "tags": [
+   "flashlight",
+   "lamp",
+   "light",
+   "home",
+   "camping",
+   "night"
+  ],
+  "files": {
+   "model": "items/torch_old.glb"
+  },
+  "data": {
+   "size": [
+    0.1,
+    0.055,
+    0.227
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "torch",
+   "lamps": [
+    {
+     "at": [
+      0,
+      0.028,
+      0.14
+     ],
+     "look": [
+      0,
+      0.028,
+      2
+     ],
+     "kind": "spot",
+     "lm": 55,
+     "kelvin": 2700,
+     "angle": 34,
+     "soft": 1,
+     "radius": 0.022
+    }
+   ]
+  },
+  "bytes": 93704,
+  "licence": "CC0-1.0",
+  "author": "Abiyyu Panggalih",
+  "source": "https://polyhaven.com/a/small_plastic_torch",
+  "needs": [
+   "arm_plain",
+   "torch_switch"
+  ]
+ },
+ "radio": {
+  "kind": "model",
+  "about": "Black two-way hand radio with short aerial, police, guards and crews of the 90s (27 cm)",
+  "tags": [
+   "walkie",
+   "talkie",
+   "police",
+   "security",
+   "crew"
+  ],
+  "files": {
+   "model": "items/radio.glb"
+  },
+  "data": {
+   "size": [
+    0.068,
+    0.27,
+    0.07
+   ],
+   "solid": false,
+   "surface": "tile",
+   "hold": "radio"
+  },
+  "bytes": 47324,
+  "licence": "CC-BY-4.0",
+  "author": "abdillaamy",
+  "source": "https://sketchfab.com/3d-models/fb603b46093d4f22a9b5cc6692cd3707 (\"High Detailed Walkie Talkie\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "radio_signals"
+  ]
+ },
+ "microphone": {
+  "kind": "model",
+  "about": "Reporter microphone with a blank station cube (18 cm)",
+  "tags": [
+   "reporter",
+   "news",
+   "tv",
+   "interview"
+  ],
+  "files": {
+   "model": "items/microphone.glb"
+  },
+  "data": {
+   "size": [
+    0.175,
+    0.062,
+    0.062
+   ],
+   "solid": false,
+   "surface": "tile",
+   "hold": "mic"
+  },
+  "bytes": 40960,
+  "licence": "CC-BY-4.0",
+  "author": "anathlyst",
+  "source": "https://sketchfab.com/3d-models/cf9580db045e4bd6818306d50f2fa2ce (\"Microphone\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain"
+  ]
+ },
+ "camcorder": {
+  "kind": "model",
+  "about": "Black palm-size home camcorder, about 1992 (24 cm)",
+  "tags": [
+   "camera",
+   "video",
+   "home",
+   "film"
+  ],
+  "files": {
+   "model": "items/camcorder.glb"
+  },
+  "data": {
+   "size": [
+    0.074,
+    0.114,
+    0.235
+   ],
+   "solid": false,
+   "surface": "tile",
+   "hold": "camera"
+  },
+  "bytes": 130076,
+  "licence": "CC-BY-4.0",
+  "author": "Arthur Vanneste",
+  "source": "https://sketchfab.com/3d-models/64bc8b9060f24d72848307ef9be1b9bd (\"Panasonic VHS-C MOVIE CAMERA NV-A3\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "camcorder_beep"
+  ]
+ },
+ "crowbar": {
+  "kind": "model",
+  "about": "Red painted crowbar, chipped (66 cm)",
+  "tags": [
+   "tool",
+   "weapon",
+   "burglar",
+   "club",
+   "iron"
+  ],
+  "files": {
+   "model": "items/crowbar.glb"
+  },
+  "data": {
+   "size": [
+    0.175,
+    0.063,
+    0.66
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "club"
+  },
+  "bytes": 38056,
+  "licence": "CC-BY-4.0",
+  "author": "MaX3Dd",
+  "source": "https://sketchfab.com/3d-models/e8d518d575b04fb39d2581a757d932fb (\"Crowbar\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "punch",
+   "impact_wood",
+   "impact_metal",
+   "impact_thud",
+   "glass_break",
+   "cloth_move"
+  ]
+ },
+ "bat": {
+  "kind": "model",
+  "about": "Wooden baseball bat with taped handle (84 cm)",
+  "tags": [
+   "baseball",
+   "sport",
+   "weapon",
+   "club"
+  ],
+  "files": {
+   "model": "items/bat.glb"
+  },
+  "data": {
+   "size": [
+    0.055,
+    0.055,
+    0.84
+   ],
+   "solid": false,
+   "surface": "wood",
+   "hold": "club"
+  },
+  "bytes": 40896,
+  "licence": "CC-BY-4.0",
+  "author": "DVLT",
+  "source": "https://sketchfab.com/3d-models/2669cf86386747449611396c0409db47 (\"Baseball bat\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "punch",
+   "impact_wood",
+   "impact_metal",
+   "impact_thud",
+   "glass_break",
+   "cloth_move"
+  ]
+ },
+ "extinguisher": {
+  "kind": "model",
+  "about": "Red fire extinguisher with hose, worn (52 cm)",
+  "tags": [
+   "fire",
+   "safety",
+   "office",
+   "school",
+   "garage"
+  ],
+  "files": {
+   "model": "items/extinguisher.glb"
+  },
+  "data": {
+   "size": [
+    0.176,
+    0.52,
+    0.304
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "carry"
+  },
+  "bytes": 128576,
+  "licence": "CC-BY-4.0",
+  "author": "Artem Goyko",
+  "source": "https://sketchfab.com/3d-models/de1f1f8e6f774b47b8d3e3dc7c1a1af3 (\"Extinguisher\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain"
+  ]
+ },
+ "arm_gloved": {
+  "kind": "arm",
+  "hidden": true,
+  "about": "Dark field jacket, half-finger gloves: tactical police, soldiers",
+  "tags": [
+   "hands"
+  ],
+  "files": {
+   "model": "items/arm_gloved.glb"
+  },
+  "bytes": 42168,
+  "licence": "MIT",
+  "author": "Microsoft (Rocketbox)",
+  "source": "https://github.com/microsoft/Microsoft-Rocketbox (Police_Male_02)"
+ },
+ "arm_plain": {
+  "kind": "arm",
+  "hidden": true,
+  "about": "Grey-blue shirt sleeve, bare hand: guards, detectives, everybody else",
+  "tags": [
+   "hands"
+  ],
+  "files": {
+   "model": "items/arm_plain.glb"
+  },
+  "bytes": 36416,
+  "licence": "MIT",
+  "author": "Microsoft (Rocketbox)",
+  "source": "https://github.com/microsoft/Microsoft-Rocketbox (Security_Male_01)"
+ },
+ "arm_bare": {
+  "kind": "arm",
+  "hidden": true,
+  "about": "Pushed-up brown sweatshirt sleeve, bare forearms, digital watch: civilians",
+  "tags": [
+   "hands"
+  ],
+  "files": {
+   "model": "items/arm_bare.glb"
+  },
+  "bytes": 39412,
+  "licence": "MIT",
+  "author": "Microsoft (Rocketbox)",
+  "source": "https://github.com/microsoft/Microsoft-Rocketbox (Male_Adult_20)",
+  "data": {
+   "watch": true
+  }
+ },
+ "shotgun": {
+  "kind": "model",
+  "about": "Black pump-action police shotgun with plastic stock, 1980s and 90s (99 cm)",
+  "tags": [
+   "gun",
+   "weapon",
+   "police",
+   "swat",
+   "pump"
+  ],
+  "files": {
+   "model": "items/shotgun.glb"
+  },
+  "data": {
+   "size": [
+    0.189,
+    0.037,
+    1.005
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "long"
+  },
+  "bytes": 97632,
+  "licence": "CC-BY-4.0",
+  "author": "Urpo",
+  "source": "https://sketchfab.com/3d-models/05a6a02909ee4fcfa5cde3d76cb067f0 (\"Remington 870 Shotgun\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_shotgun_police",
+   "shot_rifle_away",
+   "shot_rifle_far",
+   "reload_shotgun",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ },
+ "shotgun_hunting": {
+  "kind": "model",
+  "about": "Hunting pump-action shotgun with walnut stock and fore-end (1.17 m)",
+  "tags": [
+   "gun",
+   "weapon",
+   "hunting",
+   "farm",
+   "pump"
+  ],
+  "files": {
+   "model": "items/shotgun_hunting.glb"
+  },
+  "data": {
+   "size": [
+    0.182,
+    0.065,
+    1.17
+   ],
+   "solid": false,
+   "surface": "metal",
+   "hold": "long"
+  },
+  "bytes": 138612,
+  "licence": "CC-BY-4.0",
+  "author": "Urpo",
+  "source": "https://sketchfab.com/3d-models/05dbb757fcfb4159a0980c1ab0bc6971 (\"Remington 870\", changed: turned, scaled, split into parts, simplified)",
+  "needs": [
+   "arm_plain",
+   "shot_shotgun_pump",
+   "shot_rifle_away",
+   "shot_rifle_far",
+   "reload_shotgun",
+   "gun_dry",
+   "gun_casing",
+   "bullet_impact",
+   "bullet_ricochet",
+   "bullet_whizz",
+   "impact_metal",
+   "impact_wood",
+   "impact_thud",
+   "glass_break",
+   "punch",
+   "cloth_move"
+  ]
+ }
+}

@@ -1,0 +1,173 @@
+import { type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import type { Game } from '../../contract.ts';
+import type { Random } from '../../core/random.ts';
+import type { LampOptions } from '../../light/lamps.ts';
+import { TriMesh } from '../../world/trimesh.ts';
+import type { Look } from './look.ts';
+import { cellOf } from './look.ts';
+import type { Builder, Solids, V3 } from './mesh.ts';
+import type { Plan, PlanRoom } from './plan.ts';
+import type { WindowPlace } from './shell.ts';
+import { type Edge, Space, type Spot, type WallWish } from './space.ts';
+import type { RoomLamp } from './system.ts';
+import { Things, type Wood } from './things.ts';
+
+export type State = 'tidy' | 'lived_in' | 'squalid' | 'abandoned' | 'christmas' | 'birthday';
+/** How much lies about, and how worn everything is. */
+export const STATES: Record<State, { clutter: number; age: number; broken: number }> = {
+  tidy: { clutter: 0.3, age: 0.15, broken: 0 }, lived_in: { clutter: 0.7, age: 0.35, broken: 0 }, squalid: { clutter: 1, age: 0.75, broken: 0.05 },
+  abandoned: { clutter: 1, age: 1, broken: 0.5 }, christmas: { clutter: 0.7, age: 0.25, broken: 0 }, birthday: { clutter: 0.75, age: 0.25, broken: 0 },
+};
+type P2 = { x: number; z: number };
+const RAD = Math.PI / 180;
+const tops = new WeakMap<object, { t: TriMesh; m: Mesh }[]>();
+
+/** Everything a room needs to furnish itself. */
+export class Room {
+  readonly g: Game; readonly plan: Plan; readonly index: number; readonly info: PlanRoom; readonly look: Look; readonly r: Random; readonly space: Space; readonly t: Things; readonly b: Builder; readonly solids: Solids; readonly zone: Object3D;
+  readonly state: State; readonly clutter: number; readonly age: number; readonly night: boolean; readonly y: number; readonly height: number;
+  readonly windows: WindowPlace[];
+  readonly lamps: RoomLamp[] = [];
+  readonly spots: Record<string, V3> = {};
+  readonly tall: Spot[] = [];
+  readonly tvs: { lamp: any; seed: number }[] = [];
+  /** Does the light burn at night? */
+  readonly lit: boolean;
+  private zoneName: string;
+  /** Lets the same helpers place things in the open air, `drop` metres below this floor. */
+  outdoors(zone: Object3D, name: string, drop: number, fn: () => void): void { const old = [this.zone, this.zoneName, this.y] as const, me = this as any; me.zone = zone; me.zoneName = name; me.y = this.y - drop; try { fn(); } finally { [me.zone, me.zoneName, me.y] = old; } }
+
+  constructor(o: { g: Game; plan: Plan; index: number; look: Look; rng: Random; b: Builder; solids: Solids; zone: Object3D; zoneName: string; state: State; clutter?: number; night: boolean; windows: WindowPlace[]; lit: boolean; height?: number }) {
+    this.g = o.g; this.plan = o.plan; this.index = o.index; this.info = o.plan.rooms[o.index]; this.look = o.look; this.r = o.rng; this.b = o.b; this.solids = o.solids; this.zone = o.zone; this.zoneName = o.zoneName; this.state = o.state; this.night = o.night; this.windows = o.windows; this.lit = o.lit;
+    this.clutter = o.clutter ?? STATES[o.state].clutter; this.age = STATES[o.state].age;
+    const L = o.plan.levels[this.info.level]; this.y = L.y; this.height = o.height ?? L.height;
+    this.space = new Space(o.plan, o.index, o.rng.fork('floor')); this.t = new Things(o.b, o.look, o.rng.fork('things'), this.age);
+  }
+  has(id: string): boolean { return this.look.has(id); }
+  pick(ids: readonly string[]): string | null { return this.look.pick(ids, this.r); }
+  chance(p: number): boolean { return this.r.chance(p); }
+
+  // ---------------------------------------------------------------- putting things down
+  /** Library model at a place in the room. */
+  /** Library things standing in the room, solid ones. */
+  readonly props: Object3D[] = [];
+  add(id: string | null, x: number, z: number, facing: number, o: { y?: number; solid?: any; lit?: boolean; scale?: number; tilt?: number } = {}): Object3D | null {
+    if (!id || !this.has(id)) return null;
+    const m = this.g.props.add(id, { on: this.zone, at: [x, this.y + (o.y ?? 0), z], facing, scale: o.scale ?? 1, tilt: o.tilt ?? 0, ...(o.solid !== undefined ? { solid: o.solid } : {}), lit: o.lit ?? false });
+    if (o.solid !== false) this.props.push(m);
+    for (const lamp of m.userData.lamps ?? []) this.lamps.push({ lamp, level: 1, works: true });
+    if (o.lit) for (const l of m.userData.lamps ?? []) l.on = true;
+    return m;
+  }
+  size(id: string): [number, number, number] { return (this.look.prefab(id).size ?? [1, 1, 1]) as [number, number, number]; }
+  /** Library model against a wall. */
+  wall(id: string | null, o: WallWish & { lit?: boolean; turn?: number; w?: number; d?: number; solid?: any } = {}): Spot | null {
+    if (!id || !this.has(id)) return null;
+    const [w, h, d] = this.size(id), s = this.space.wall(o.w ?? w + 0.04, o.d ?? d, h, o);
+    if (!s) return null;
+    this.add(id, s.x, s.z, s.facing + (o.turn ?? this.r.bell(this.age * 1.5)), { lit: o.lit, solid: o.solid });
+    this.tall.push(s);
+    return s;
+  }
+  /** Something made in code against a wall, with a solid box round it. */
+  made(w: number, d: number, h: number, o: WallWish & { surface?: string; solid?: boolean }, fn: () => void): Spot | null {
+    const s = this.space.wall(w, d, h, o);
+    if (!s) return null;
+    this.at(s, fn);
+    if (o.solid !== false) this.block(s, o.surface ?? 'wood');
+    this.tall.push(s);
+    return s;
+  }
+  at(s: { x: number; z: number; facing: number }, fn: () => void, y = 0): void { this.b.zone = this.zoneName; this.b.at(s.x, this.y + y, s.z, s.facing - 180, fn); }
+  block(s: Spot, surface = 'wood', h = s.h): void { const a = Math.abs(Math.sin((s.facing - 180) * RAD)), c = Math.abs(Math.cos((s.facing - 180) * RAD)), w = (s.w * c + s.d * a) / 2, d = (s.w * a + s.d * c) / 2; this.solids.box(surface, s.x - w, this.y, s.z - d, s.x + w, this.y + h, s.z + d); }
+  /** A point given in the furniture's own directions: x to its right hand side as seen from the front, z forwards. */
+  from(s: { x: number; z: number; facing: number }, dx: number, dz: number): P2 { const a = (180 - s.facing) * RAD, c = Math.cos(a), n = Math.sin(a); return { x: s.x + dx * c + dz * n, z: s.z - dx * n + dz * c }; }
+  /** Small things standing on furniture. */
+  on(s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, turn: number, fn: () => void): void { const p = this.from(s, dx, dz); this.at({ x: p.x, z: p.z, facing: s.facing + turn }, fn, height); }
+  put(id: string | null, s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, turn = 0, o: { lit?: boolean } = {}): Object3D | null { const p = this.from(s, dx, dz); return this.add(id, p.x, p.z, s.facing + turn, { y: height, solid: false, lit: o.lit }); }
+  /** Height of a library model's surface under a point of its own. */
+  top(id: string, dx = 0, dz = 0, below = 9): number {
+    const p = this.look.prefab(id);
+    let l = tops.get(p);
+    if (!l) { l = []; p.scene.updateMatrixWorld(true); p.scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) l!.push({ t: TriMesh.of(m.geometry), m }); }); tops.set(p, l); }
+    let best = 0;
+    const out = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, a = new Vector3(), d = new Vector3();
+    for (const { t, m } of l) { const inv = m.matrixWorld.clone().invert(); a.set(dx, below, dz).applyMatrix4(inv); d.set(dx, below - 1, dz).applyMatrix4(inv).sub(a); const k = d.length(); d.multiplyScalar(1 / k); if (t.ray(a.x, a.y, a.z, d.x, d.y, d.z, 99, out)) best = Math.max(best, below - out.t / k); }
+    return best;
+  }
+  /** A handful of things spread over a flat top w x d. */
+  strew(s: { x: number; z: number; facing: number }, height: number, w: number, d: number, list: readonly (() => void)[], o: { size?: number; cx?: number; cz?: number } = {}): void {
+    const used: [number, number][] = [], gap = o.size ?? 0.17;
+    for (const fn of list) for (let k = 0; k < 24; k++) { const x = (o.cx ?? 0) + this.r.range(-w / 2, w / 2), z = (o.cz ?? 0) + this.r.range(-d / 2, d / 2); if (used.some(([a, b]) => Math.hypot(a - x, b - z) < gap)) continue; used.push([x, z]); this.on(s, height, x, z, this.r.bell(18), fn); break; }
+  }
+  /** Something on a wall: x runs to the right of who looks at it, y = 0 is the floor. */
+  hang(e: Edge, s: number, fn: () => void): void { const along = e.axis === 'x', facing = along ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270; this.at({ x: along ? s : e.plane, z: along ? e.plane : s, facing }, fn); }
+  hangModel(id: string | null, e: Edge, s: number, y: number): Object3D | null { const along = e.axis === 'x'; return this.add(id, along ? s : e.plane + 0.004 * e.sign, along ? e.plane + 0.004 * e.sign : s, along ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270, { y, solid: false }); }
+  light(x: number, y: number, z: number, o: LampOptions & { bare?: boolean }, on: boolean, works = true): RoomLamp { const lamp = this.g.light.lamp(o as LampOptions); lamp.position.set(x, this.y + y, z); lamp.on = on && works; this.zone.add(lamp); const q = { lamp, level: 1, works }; this.lamps.push(q); return q; }
+
+  // ---------------------------------------------------------------- parts every kind of room shares
+  ceilingLamp(kind: 'bulb' | 'globe' | 'shade' | 'dish' | 'tube', o: { lm?: number; kelvin?: number; x?: number; z?: number; on?: boolean; turn?: number } = {}): void {
+    const s = this.space, x = o.x ?? (s.x0 + s.x1) / 2, z = o.z ?? (s.z0 + s.z1) / 2, works = !(this.state === 'abandoned') && !(this.age > 0.6 && this.chance(0.25)), on = o.on ?? this.lit;
+    if (this.plan.at(this.info.level, x, z) !== this.index) return;
+    let down = 0;
+    this.at({ x, z, facing: 180 + (o.turn ?? 0) }, () => { down = this.t.hanging(kind); }, this.height);
+    if (this.state === 'abandoned' && kind !== 'tube') return;
+    const lm = o.lm ?? { bulb: 780, globe: 850, shade: 800, dish: 900, tube: 2900 }[kind];
+    if (kind === 'tube') { const l = this.light(x, this.height + down, z, { kind: 'tube', lm, kelvin: o.kelvin ?? 4100, size: 1.18 }, on, works); l.lamp.rotation.y = -(o.turn ?? 0) * RAD; if (this.age > 0.6 && this.chance(0.4)) l.lamp.flicker = 0.35; } else { const l = this.light(x, this.height + down, z, { kind: 'bulb', lm, kelvin: o.kelvin ?? 2680, radius: kind === 'bulb' ? 0.03 : 0.045 }, on, works); if (this.age > 0.6 && this.chance(0.12)) l.lamp.flicker = 0.2; }
+  }
+  /** Standing or table lamp made in code; `s` where it stands, `height` of the table under it. */
+  smallLamp(s: { x: number; z: number; facing: number }, height: number, dx = 0, dz = 0, floor = false): void { let up = 0; const p = this.from(s, dx, dz); this.at({ ...p, facing: s.facing }, () => { up = floor ? this.t.floorLamp() : this.t.tableLamp(); }, height); this.light(p.x, height + up, p.z, { kind: 'bulb', lm: floor ? 900 : 560, kelvin: 2620, radius: 0.032 }, this.lit && this.chance(0.85)); }
+  /** A television: the set, its light and its picture. */
+  television(s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, on: boolean, id = this.pick(this.age > 0.5 ? ['tv_wood_70s', 'tv_portable_80s', 'tv_crt_90s', 'tv_wood_dark'] : ['tv_crt_90s', 'tv_wood_dark', 'tv_wood_70s'])): void {
+    if (!id) return;
+    this.put(id, s, height, dx, dz, this.r.bell(4));
+    const data = this.look.prefab(id).item.data?.screen as { at: V3; size: [number, number] } | undefined;
+    if (!data || !on || this.state === 'abandoned') return;
+    const p = this.from(s, dx + data.at[0], dz + data.at[2]), y = height + data.at[1], [w, h] = data.size, still = cellOf(this.r.int(0, 7), 3, 3, 0.03), glow = this.look.print('sheet_tv', { rough: 0.2, glow: 180 });
+    glow.userData.surface = { lamp: true };
+    this.at({ ...p, facing: s.facing }, () => this.b.sheet(glow, 6, 5, (u, v) => [(u - 0.5) * w, y + (v - 0.5) * h, 0.012 * (1 - ((u - 0.5) * 2) ** 2) * (1 - ((v - 0.5) * 2) ** 2) + 0.004], (u, v) => [still[0] + (still[2] - still[0]) * u, still[3] + (still[1] - still[3]) * v]));
+    const l = this.light(p.x, y, p.z, { kind: 'panel', lm: 170, kelvin: 8200, size: [w, h], bare: true }, true), a = (180 - s.facing) * RAD;
+    l.lamp.position.x += Math.sin(a) * 0.03; l.lamp.position.z += Math.cos(a) * 0.03; l.lamp.rotation.y = a + Math.PI;
+    this.tvs.push({ lamp: l.lamp, seed: this.r.range(0, 99) });
+  }
+  curtains(cloth: string | null, o: { shut?: number; net?: boolean; long?: boolean; tint?: string; lets?: number } = {}): void {
+    const net = o.net ? this.look.cloth(null, { tint: '#efece2', lets: 0.42, thin: 0.5, net: true }) : null, m = this.look.cloth(cloth, { tint: o.tint, lets: o.lets ?? 0.05, thin: 0.4, age: this.age * 0.8 });
+    for (const w of this.windows) { const e = this.edgeAt(w), s = w.wall.axis === 'x' ? w.x : w.z, bottom = w.y - w.height / 2 - this.y, top = w.y + w.height / 2 - this.y, floor = (o.long ?? this.chance(0.5)) && !this.tall.some((t) => t.edge === e && Math.abs(t.s - s) < (t.w + w.width) / 2) ? 0.03 : bottom - 0.16; if (e) this.hang(e, s, () => this.t.curtains(w.width, top + 0.12, floor, m, o.shut ?? this.r.range(0.25, 0.5), { net })); }
+  }
+  blinds(o: { drop?: number; tilt?: number } = {}): void { for (const w of this.windows) { const e = this.edgeAt(w); if (e) this.hang(e, w.wall.axis === 'x' ? w.x : w.z, () => this.t.blind(w.width + 0.04, w.y + w.height / 2 - this.y + 0.02, w.height + 0.05, o.drop ?? this.r.range(0.4, 1), o.tilt ?? this.r.range(0.2, 1.1))); } }
+  edgeAt(w: WindowPlace): Edge | null { const s = w.wall.axis === 'x' ? w.x : w.z; return this.space.edges.find((e) => e.axis === w.wall.axis && Math.abs(e.plane - w.wall.c) < 0.09 && s > e.a && s < e.b) ?? null; }
+  /** Pictures on the walls, over furniture first. */
+  pictures(n: number, kinds: readonly ('paintings' | 'photos' | 'drawings' | 'covers')[] = ['paintings', 'photos']): void {
+    for (let i = 0; i < n; i++) {
+      const kind = this.r.pick(kinds), w = kind === 'photos' ? this.r.range(0.16, 0.3) : kind === 'drawings' ? 0.22 : this.r.range(0.34, 0.72), h = kind === 'photos' ? w * 1.27 : kind === 'drawings' ? 0.29 : w * this.r.range(0.72, 0.8), y = this.r.range(1.48, 1.66) + (kind === 'drawings' ? -0.25 : 0), p = this.space.bare(w + 0.06, y - h / 2 - 0.05, y + h / 2 + 0.05, this.tall);
+      if (!p) return;
+      const crooked = this.r.bell(0.01 + this.age * 0.02), j = kind === 'photos' ? this.r.int(7, 10) : kind === 'drawings' ? this.r.int(5, 7) : this.r.pick([0, 1, 2, 3, 4, 5, 6, 11]);
+      this.hang(p.edge, p.s, () => { this.b.with(spin(y, crooked), () => this.t.picture(kind === 'drawings' ? 'papers' : kind === 'covers' ? 'covers' : 'paintings', kind === 'covers' ? this.r.int(8, 15) : j, w, h, y, kind === 'drawings' || kind === 'covers' ? 'none' : this.r.pick(['wood', 'wood', 'gold', 'thin']))); });
+    }
+  }
+  /** Stains, scuffs and worse, by age. */
+  dirt(): void {
+    const a = this.age, n = a < 0.3 ? 1 : a < 0.6 ? 3 : 7;
+    for (let i = 0; i < n; i++) {
+      const e = this.r.pick(this.space.edges.filter((q) => q.b - q.a > 0.8));
+      if (!e) break;
+      const kind = this.r.pick(a > 0.6 ? [0, 1, 2, 3, 4, 5, 6, 6, 8, 8] : [3, 6, 6, 5]), low = kind === 6 || kind === 3, w = this.r.range(0.25, a > 0.6 ? 1.1 : 0.4), y = kind === 0 || kind === 2 ? this.height - w * 0.45 : low ? this.r.range(0.3, 1.2) : this.r.range(0.4, 2), s = this.r.range(e.a + w / 2, Math.max(e.a + w / 2 + 0.01, e.b - w / 2));
+      if ([...e.doors, ...e.windows.map((q) => [q.a, q.b])].some(([p, q]) => s + w / 2 > p && s - w / 2 < q)) continue;
+      this.hang(e, s, () => this.b.tinted(kind === 0 || kind === 5 ? 0.62 : 1, () => this.t.stain('sheet_stains', kind, w, w, Math.min(y, this.height - w / 2))));
+    }
+    if (a > 0.5) for (let i = 0; i < 1 + this.space.area / 7; i++) { const x = this.r.range(this.space.x0, this.space.x1), z = this.r.range(this.space.z0, this.space.z1), w = this.r.range(0.3, 1.1); if (this.space.fits(x, z, 180, w, w, true)) this.at({ x, z, facing: this.r.range(0, 360) }, () => this.b.tinted(0.6, () => this.t.spill('sheet_stains', this.r.pick([0, 5, 6, 1]), w))); }
+  }
+  /** Loose things on the floor, where nobody has to step over them. */
+  litter(list: readonly (() => void)[], size = 0.3): void { for (const fn of list) { const s = this.space.floor(size, size, 0.1, { loose: true, tries: 25 }); if (s) this.at(s, fn); } }
+  socketsAndSwitch(): V3 | null {
+    let at: V3 | null = null;
+    for (const e of this.space.edges) for (const [a, b] of e.doors) if (!at) { const right = e.b - b > 0.3, s = right ? b + 0.2 : a - 0.2; if (s < e.a + 0.06 || s > e.b - 0.06) continue; this.hang(e, s, () => this.t.plateOnWall(1.2, false)); at = e.axis === 'x' ? [s, this.y + 1.2, e.plane + 0.03 * e.sign] : [e.plane + 0.03 * e.sign, this.y + 1.2, s]; }
+    for (let i = 0; i < 3; i++) { const e = this.r.pick(this.space.edges.filter((q) => q.b - q.a > 1)); if (!e) break; const s = this.r.range(e.a + 0.2, e.b - 0.2); if (!e.doors.some(([a, b]) => s > a - 0.12 && s < b + 0.12)) this.hang(e, s, () => this.t.plateOnWall(0.32, true)); }
+    return at;
+  }
+  radiators(id = 'radiator'): void { for (const w of this.windows) { const e = this.edgeAt(w), s = w.wall.axis === 'x' ? w.x : w.z; if (e && w.y - w.height / 2 - this.y > 0.62 && this.has(id)) { const [rw, , rd] = this.size(id), off = e.plane + e.sign * (rd / 2 + 0.04), sp: Spot = { x: e.axis === 'x' ? s : off, z: e.axis === 'x' ? off : s, facing: e.axis === 'x' ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270, w: rw, d: rd + 0.06, h: 0.62, edge: e, s }; if (this.space.claim(sp)) { this.add(id, sp.x, sp.z, sp.facing); this.tall.push(sp); } } } }
+  get dark(): Wood { return this.r.pick(['walnut', 'dark', 'cherry', 'oak']); }
+}
+import { Matrix4 } from 'three/webgpu';
+/** Turned a little in the plane of the wall, about a point y up. */
+const spin = (y: number, a: number) => new Matrix4().makeTranslation(0, y, 0).multiply(new Matrix4().makeRotationZ(a)).multiply(new Matrix4().makeTranslation(0, -y, 0));

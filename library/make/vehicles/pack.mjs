@@ -98,7 +98,7 @@ async function atlas(tris, size, file, weight, extra) {
     for (const u of list) {
       const src = u.tex ? await get(u) : null; let b;
       if (src) {
-        const im = sharp(src.data).removeAlpha(), md = await im.metadata(), l = clamp(Math.floor(u.lo[0] * md.width), 0, md.width - 1), t = clamp(Math.floor(u.lo[1] * md.height), 0, md.height - 1), w = clamp(Math.ceil((u.hi[0] - u.lo[0]) * md.width), 1, md.width - l), h = clamp(Math.ceil((u.hi[1] - u.lo[1]) * md.height), 1, md.height - t);
+        const rgb = await sharp(src.data).removeAlpha().toColourspace('srgb').raw().toBuffer({ resolveWithObject: true }), md = rgb.info, im = sharp(rgb.data, { raw: { width: md.width, height: md.height, channels: md.channels } }) /* some pictures are grey: always three channels */, l = clamp(Math.floor(u.lo[0] * md.width), 0, md.width - 1), t = clamp(Math.floor(u.lo[1] * md.height), 0, md.height - 1), w = clamp(Math.ceil((u.hi[0] - u.lo[0]) * md.width), 1, md.width - l), h = clamp(Math.ceil((u.hi[1] - u.lo[1]) * md.height), 1, md.height - t);
         let q = im.extract({ left: l, top: t, width: w, height: h }).resize(u.w, u.h, { fit: 'fill', kernel: 'lanczos3' }); if (src.linear) q = q.linear(src.linear[0], src.linear[1]);
         b = await q.extend({ top: Math.min(3, u.y), left: Math.min(3, u.x), right: 3, bottom: 3, extendWith: 'copy' }).png().toBuffer();
       } else { const f = flat(u); b = await sharp({ create: { width: u.w + 3 + Math.min(3, u.x), height: u.h + 3 + Math.min(3, u.y), channels: 3, background: { r: f[0], g: f[1], b: f[2] } } }).png().toBuffer(); }
@@ -146,9 +146,9 @@ function mirror(r) {
 }
 
 async function make(id, spec) {
-  const r = await read(path.join(RAW, spec.from + '.glb')), far = fs.existsSync(path.join(RAW, spec.from + '_lod.glb')) ? await read(path.join(RAW, spec.from + '_lod.glb')) : null;
+  const r = spec.shape ? spec.shape() : await read(path.join(RAW, spec.from + '.glb')), far = spec.shape ? spec.shape(true) : fs.existsSync(path.join(RAW, spec.from + '_lod.glb')) ? await read(path.join(RAW, spec.from + '_lod.glb')) : null;
   if (spec.mirror) { mirror(r); if (far) mirror(far); }
-  spec.edit?.(r, far);
+  spec.build?.(r, far);
   const groups = {}; for (const t of r.tris) { const p = partOf(t); if (p) (groups[p] ??= []).push(t); else if (/^gauges$/.test(t.node)) (groups.$gauges ??= []).push(t); else if (/^plate/.test(t.node)) (groups['$' + t.node] ??= []).push(t); }
   const farOf = (t) => { const n = t.node, m = t.mat?.getName() ?? ''; return /^glass/.test(m) ? 'far_glass' : /^lamp_/.test(n) ? null : m === 'paint' ? 'far_paint' : 'far_shell'; }, fg = {}; for (const t of far?.tris ?? []) { const p = farOf(t); if (p) (fg[p] ??= []).push(t); }
   // Lamp glass keeps its own small picture inside the outside's atlas.
@@ -173,7 +173,10 @@ async function make(id, spec) {
     const vs = tris.flatMap((t) => t.v), n = vs.reduce((s, v) => s.map((x, i) => x + v.n[i]), [0, 0, 0]), l = Math.hypot(...n); n.forEach((_, i) => (n[i] /= l)); let up = Math.abs(n[1]) > 0.9 ? [0, 0, n[1] > 0 ? -1 : 1] : [0, 1, 0]; const d = up[0] * n[0] + up[1] * n[1] + up[2] * n[2]; up = up.map((x, i) => x - n[i] * d); const ul = Math.hypot(...up); up = up.map((x) => x / ul); const ri = [up[1] * n[2] - up[2] * n[1], up[2] * n[0] - up[0] * n[2], up[0] * n[1] - up[1] * n[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2], u = vs.map((v) => dot(v.p, ri)), w = vs.map((v) => dot(v.p, up)), z = vs.map((v) => dot(v.p, n)), m = (a) => (Math.min(...a) + Math.max(...a)) / 2, c = [m(u), m(w), Math.max(...z)];
     return { at: ri.map((x, i) => round(x * c[0] + up[i] * c[1] + n[i] * c[2])), n: n.map((x) => round(x)), up: up.map((x) => round(x)), w: round(Math.max(...u) - Math.min(...u)), h: round(Math.max(...w) - Math.min(...w)) };
   };
-  if (groups.$gauges) data.gauges = quad(groups.$gauges); for (const k of ['front', 'rear']) if (groups['$plate_' + k]) (data.plates ??= {})[k] = quad(groups['$plate_' + k]);
+  if (groups.$gauges) data.gauges = quad(groups.$gauges);
+  const dials = JSON.parse(fs.readFileSync(path.join(import.meta.dirname, 'tex/gauges.json'), 'utf8')); for (const k in r.nodes) if (/^needle_/.test(k) && r.nodes[k].extras.a0 !== undefined) {
+    const e = r.nodes[k].extras, pv = r.nodes['pivot_' + k.slice(7)] ?? r.nodes[k], m = pv.matrix, side = pv.mirrored ? -1 : 1, z = dir(m, [0, 0, 1]), y = dir(m, [0, 1, 0]); z[0] *= side; y[0] *= side; const like = Object.entries(dials).filter(([, g]) => g[k.slice(7)] && Math.abs((g[k.slice(7)].a0 * Math.PI) / 180 - e.a0) < 0.02 && g[k.slice(7)].v1 === e.v1)[0];
+    (data.needles ??= {})[k.slice(7)] = { at: [m[12], m[13], m[14]].map((x) => round(x)), n: z.map((x) => round(x)), up: y.map((x) => round(x)), a0: round(e.a0), a1: round(e.a1), v0: e.v0, v1: e.v1, unit: e.unit, r: round(like?.[1][k.slice(7)].r ?? 0.4, 3) }; } for (const k of ['front', 'rear']) if (groups['$plate_' + k]) (data.plates ??= {})[k] = quad(groups['$plate_' + k]);
   for (const k of lamps) { const vs = groups[k], b = box(vs), left = vs.filter((t) => t.v[0].p[0] < 0), right = vs.filter((t) => t.v[0].p[0] >= 0); (data.lamps ??= {})[k.slice(5)] = [left, right].filter((x) => x.length).map((x) => { const q = box(x); return [...q.mid, ...q.size].map((y) => round(y, 3)); }); void b; }
   const solid = box([...(groups.paint ?? []), ...(groups.shell ?? [])]), pb = box(groups.paint ?? groups.shell); data.size = solid.size.map((x) => round(x, 3)); data.body = { lo: pb.lo.map((x) => round(x, 3)), hi: pb.hi.map((x) => round(x, 3)) };
   // Outline seen from above and roof height along the car, for collisions: width and height in ten slices from nose to tail.
@@ -188,10 +191,18 @@ async function make(id, spec) {
 
 const indexFile = path.join(ROOT, 'library/index/vehicles.json'), index = fs.existsSync(indexFile) ? JSON.parse(fs.readFileSync(indexFile, 'utf8')) : {};
 for (const [id, spec] of Object.entries(VEHICLES)) {
-  if (only.length && !only.includes(id)) continue;
-  const made = spec.like ? null : await make(id, spec);
-  index[id] = { kind: spec.kind ?? 'vehicle', about: spec.about, tags: spec.tags, files: made?.files ?? {}, ...(spec.like ? { needs: [spec.like] } : {}), data: { ...(made?.data ?? {}), ...(spec.like ? { like: spec.like } : {}), ...spec.data }, bytes: made?.bytes ?? 0, licence: spec.licence, author: spec.author, source: spec.source };
+  if (process.env.MERGE || (only.length && !only.includes(id))) continue;
+  const made = spec.like ? null : await make(id, spec), own = spec.like ? VEHICLES[spec.like] : spec;
+  const item = { kind: spec.kind ?? 'vehicle', about: spec.about, tags: spec.tags, files: made?.files ?? {}, ...(spec.like ? { needs: [spec.like] } : {}), data: { ...(made?.data ?? {}), ...(spec.like ? { like: spec.like } : {}), ...spec.data }, bytes: made?.bytes ?? 0, licence: own.licence, author: own.author, source: own.source };
+  if (process.env.PART) fs.writeFileSync(path.join(process.env.PART, id + '.json'), JSON.stringify(item)); else index[id] = item;
 }
-const order = Object.keys(VEHICLES), sorted = Object.fromEntries(order.filter((k) => index[k]).map((k) => [k, index[k]]));
+if (process.env.PART) process.exit(0); // several at once: each writes its own part, `MERGE=<folder>` without ids puts them together
+if (process.env.MERGE) for (const f of fs.readdirSync(process.env.MERGE)) index[f.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(process.env.MERGE, f), 'utf8'));
+const order = Object.keys(VEHICLES), sorted = Object.fromEntries([...order, ...Object.keys(index).filter((k) => /^(arms|crew)$/.test(index[k].kind)).sort()].filter((k) => index[k]).map((k) => [k, index[k]]));
+/** Who drives it, and whose arms the player sees. */
+const arms = (k) => VEHICLES[k].arms ?? (/^police/.test(k) ? 'arms_police' : /_army$/.test(k) ? 'arms_soldier' : /touring|stock/.test(k) || (/_jp$/.test(k) && sorted[k].data.colors === 'jp_sport') ? 'arms_jacket' : /pickup|truck|van|bus|wagon/.test(k) ? 'arms_denim' : /taxi_us|compact|hatch/.test(k) ? 'arms_hoodie' : 'arms_suit');
+const crew = (k) => (/^police/.test(k) ? ['driver_police'] : /jeep_army/.test(k) ? ['driver_soldier'] : /carrier/.test(k) ? [] : /touring|stock/.test(k) ? ['driver_racer'] : k === 'motorcycle' ? ['rider_helmet'] : /pickup|truck|van|bus|taxi|fire|ambulance/.test(k) ? ['driver_cap', 'driver_man'] : ['driver_man', 'driver_woman', 'driver_suit']);
+for (const k of order) if (sorted[k] && VEHICLES[k].like) sorted[k].data.size = sorted[VEHICLES[k].like].data.size;
+for (const k of order) if (sorted[k] && !VEHICLES[k].like) sorted[k].needs = [...(sorted[k].data.steering ? [arms(k)] : []), ...crew(k)].filter((n) => sorted[n]);
 fs.writeFileSync(indexFile, JSON.stringify(sorted, null, 1) + '\n');
 console.log(`${Object.keys(sorted).length} vehicles, ${(Object.values(sorted).reduce((s, v) => s + v.bytes, 0) / 1e6).toFixed(1)} MB`);

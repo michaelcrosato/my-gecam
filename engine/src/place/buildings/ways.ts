@@ -1,0 +1,220 @@
+import { Vector3 } from 'three/webgpu';
+import type { World } from '../../world/index.ts';
+import type { Door } from './doors.ts';
+import type { Line, Space } from './space.ts';
+import type { Building } from './system.ts';
+
+type Path = World['path'];
+/** A passage: doorway, front steps or flight of stairs. Walked along its points, never left on the way. Rooms are 0, 1, 2 ...; -1 is outdoors. */
+interface Link { a: number; b: number; points: Vector3[]; door: Door | null; wide: number }
+/** A piece of the way inside one room or outdoors. `there` is false when it ends short of where it should lead. */
+interface Leg { way: Vector3[]; there: boolean; length: number }
+const OUT = -1, NOWHERE = -2;
+const flat = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z), size = (from: Vector3, way: Vector3[]) => { let l = 0, p = from; for (const q of way) { l += p.distanceTo(q); p = q; } return l; };
+const FAILED: Leg = { way: [], there: false, length: Infinity };
+
+/**
+ * Finds ways through and between buildings. Every piece is really tried before it is given out, so a way that comes back can be walked.
+ * It ends in front of the first locked door (forcing it has a price, so a short way round is preferred), or as near to the goal as one gets.
+ */
+export class Ways {
+  private w: World;
+  private all: readonly Building[];
+  private plain: Path;
+  private time: () => number;
+  private links = new WeakMap<Building, { at: number; list: Link[] }>();
+  private legs = new WeakMap<Building, Map<string, Leg>>();
+  /** Searches outdoors that led nowhere, and when: they are the dear ones. */
+  private lost = new Map<string, number>();
+  constructor(w: World, all: readonly Building[], plain: Path, time: () => number) { this.w = w; this.all = all; this.plain = plain; this.time = time; }
+
+  /** The way, with a point every 30 cm: whoever follows it aims half a metre ahead, and so keeps clear of corners. */
+  find(from: Vector3, to: Vector3): Vector3[] {
+    const way = this.seek(from, to), out: Vector3[] = [];
+    let at = from;
+    for (const p of way) { const n = Math.ceil(at.distanceTo(p) / 0.3); for (let i = 1; i < n; i++) out.push(new Vector3().lerpVectors(at, p, i / n)); out.push(p); at = p; }
+    return out;
+  }
+  private seek(from: Vector3, to: Vector3): Vector3[] {
+    const a = this.all.find((x) => this.room(x, from) >= 0), b = this.all.find((x) => this.room(x, to) >= 0);
+    if (a && b && a !== b) { // from house to house
+      const gate = this.gate(b, from, to), first = this.through(a, from, gate);
+      return first.length && flat(first[first.length - 1], gate) < 0.3 ? [...first, ...this.through(b, gate, to)] : first;
+    }
+    if (a || b) return this.through((a ?? b)!, from, to);
+    const over = this.all.find((x) => x.plan && this.crosses(x, from, to));
+    if (!over) return this.plain(from, to);
+    const l = this.outdoors(from, to);
+    return l.there ? l.way : this.through(over, from, to); // from the street to the yard behind: through the house
+  }
+  /** Room a point stands in; -1 when it is not in this building. */
+  room(b: Building, p: Vector3): number {
+    if (!b.plan) return OUT;
+    const v = b.root.worldToLocal(new Vector3().copy(p));
+    let r = OUT;
+    b.plan.levels.forEach((l, i) => { if (v.y > l.y - 0.4 && v.y < l.y + l.height) { const k = b.plan.at(i, v.x, v.z); if (k >= 0) r = k; } });
+    return r;
+  }
+
+  /** Looks at what is really solid in a room: once when it is built, and again when the game has put something into it. */
+  learn(b: Building, room: number): void {
+    const space = b.spaces?.[room], solids = (this.w as any).solids as { box: { min: Vector3; max: Vector3 } }[], old = space ? this.learned.get(space) : undefined;
+    if (!space || old === solids.length) return;
+    const y = b.plan.levels[b.plan.rooms[room].level].y, A = b.root.localToWorld(new Vector3(space.x0, y, space.z0)), B = b.root.localToWorld(new Vector3(space.x1, y + 2, space.z1)), lo = new Vector3().copy(A).min(B), hi = new Vector3().copy(A).max(B);
+    if (old !== undefined && solids.length > old && !solids.slice(old).some(({ box: k }) => k.min.x < hi.x && k.max.x > lo.x && k.min.y < hi.y && k.max.y > lo.y + 0.3 && k.min.z < hi.z && k.max.z > lo.z)) { this.learned.set(space, solids.length); return; }
+    this.learned.set(space, solids.length);
+    const ignore = b.doors.map((d) => d.solid), from = new Vector3(), dir = new Vector3(), p = new Vector3();
+    space.learn((x0, z0, x1, z1, h) => {
+      from.copy(b.root.localToWorld(p.set(x0, y + h, z0))); dir.copy(b.root.localToWorld(p.set(x1, y + h, z1))).sub(from);
+      const l = dir.length(), out: number[] = [];
+      dir.divideScalar(l);
+      for (let t = 0, n = 0; t < l && n < 90; n++) { const k = this.w.ray(p.copy(from).addScaledVector(dir, t), dir, l - t, { ignore, people: false, vehicles: false }); if (!k) break; t += k.distance; out.push(t); t += 0.02; }
+      return out;
+    });
+  }
+  private learned = new WeakMap<Space, number>();
+
+  /** The shortest way by rooms and passages. Distances are guessed first; the pieces of the best way are then tried one by one, and what fails is struck out. */
+  private through(b: Building, from: Vector3, to: Vector3, depth = 0): Vector3[] {
+    const links = this.passages(b), n = links.length * 2 + 2, S = 0, T = 1, on = links.map((l) => this.along(l, from)), at = links.map((l) => this.along(l, to));
+    const iS = on.findIndex((k) => k >= 0), iT = at.findIndex((k) => k >= 0), region = [iS >= 0 ? NOWHERE : this.room(b, from), iT >= 0 ? NOWHERE : this.room(b, to), ...links.flatMap((l) => [l.a, l.b])], spot = [from, to, ...links.flatMap((l) => [l.points[0], l.points[l.points.length - 1]])];
+    const known = new Map<number, Leg>(), id = (u: number, v: number) => u * n + v;
+    /** Along a passage; from its middle when somebody stands in it. */
+    const pass = (u: number, v: number): Vector3[] | null => {
+      const i = (u >> 1) - 1, j = (v >> 1) - 1;
+      if (u > T && v > T) return i === j ? ((v & 1) ? links[i].points.slice(1) : [...links[i].points].reverse().slice(1)) : null;
+      if (u === S && v > T && j === iS) return (v & 1) ? links[j].points.slice(on[j] + 1) : links[j].points.slice(0, on[j] + 1).reverse();
+      if (v === T && u > T && i === iT) return [...((u & 1) ? links[i].points.slice(at[i] + 1, -1).reverse() : links[i].points.slice(1, at[i] + 1)), to];
+      if (u === S && v === T && iS >= 0 && iS === iT) return [to];
+      return null;
+    };
+    const cost = (u: number, v: number): number => {
+      const p = pass(u, v);
+      if (p) return size(spot[u], p) + (u > T && v > T ? price(links[(u >> 1) - 1].door) : 0);
+      if (region[u] !== region[v] || region[u] === NOWHERE) return Infinity;
+      const k = known.get(id(u, v));
+      return k ? (k.there ? k.length : Infinity) : spot[u].distanceTo(spot[v]) * (region[u] === OUT ? 1.1 : 1);
+    };
+    let dist: number[] = [];
+    for (let round = 0; round < 60; round++) {
+      dist = new Array<number>(n).fill(Infinity);
+      const back = new Array<number>(n).fill(-1), done = new Set<number>();
+      dist[S] = 0;
+      for (;;) {
+        let u = -1;
+        for (let k = 0; k < n; k++) if (!done.has(k) && dist[k] < Infinity && (u < 0 || dist[k] < dist[u])) u = k;
+        if (u < 0 || u === T) break;
+        done.add(u);
+        for (let v = 1; v < n; v++) if (!done.has(v)) { const d = dist[u] + cost(u, v); if (d < dist[v]) { dist[v] = d; back[v] = u; } }
+      }
+      if (dist[T] === Infinity) break;
+      const chain: number[] = [];
+      for (let k: number = T; k >= 0; k = back[k]) chain.unshift(k);
+      const way: Vector3[] = [];
+      let good = true;
+      for (let k = 1; k < chain.length && good; k++) {
+        const u = chain[k - 1], v = chain[k], p = pass(u, v);
+        if (p) {
+          const i = ((u > T ? u : v) >> 1) - 1, d = links[i]?.door;
+          if (d?.locked && u > T && v > T) return [...way, ...this.upTo(links[i], u, d)]; // the rest when it is open
+          way.push(...p.map((q) => q.clone()));
+          continue;
+        }
+        let l = known.get(id(u, v));
+        if (!l) known.set(id(u, v), (l = this.leg(b, region[u], spot[u], spot[v], u > T && v > T ? `${u}>${v}` : null)));
+        if (l.there) way.push(...l.way.map((q) => q.clone())); else good = false;
+      }
+      if (good) return way;
+    }
+    // No way at all: as near as one gets, through the doors that do lead closer.
+    let near = -1, least = from.distanceTo(to) - 0.4;
+    if (depth < 2) for (let v = 2; v < n; v++) if (dist[v] < Infinity && spot[v].distanceTo(to) < least) { least = spot[v].distanceTo(to); near = v; }
+    if (near >= 0) { const way = this.through(b, from, spot[near], depth + 1), end = way[way.length - 1]; if (end && flat(end, spot[near]) < 0.3) return region[near] >= 0 ? [...way, ...this.inside(b, region[near], spot[near], to).way] : way; if (way.length > 1) return way; }
+    if (region[S] >= 0) { const l = this.inside(b, region[S], from, to); if (l.way.length) return l.way; }
+    return [from.clone()];
+  }
+  /** The near side of a shut door, then its middle, so that whoever comes there faces it. */
+  private upTo(l: Link, u: number, d: Door): Vector3[] { const p = (u & 1) ? [...l.points].reverse() : l.points, k = p.reduce((m, q, i) => (flat(q, d.position) < flat(p[m], d.position) - 0.01 ? i : m), 0); return [...p.slice(1, k + 1).map((q) => q.clone()), d.position.clone()]; }
+
+  private leg(b: Building, room: number, from: Vector3, to: Vector3, key: string | null): Leg {
+    if (!key) return room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to);
+    let m = this.legs.get(b);
+    if (!m) this.legs.set(b, (m = new Map()));
+    const k = room >= 0 ? key + b.doors.map((d) => (d.rooms.includes(b.names[room]) ? (d.angle > 15 ? 'o' : 's') : '')).join('') : key; // open doors stand in the way
+    let l = m.get(k);
+    if (!l) { l = room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to); if (m.size > 400) m.clear(); if (l.there || room >= 0) m.set(k, l); }
+    return l;
+  }
+  private outdoors(from: Vector3, to: Vector3): Leg {
+    const c = (p: Vector3) => `${Math.round(p.x / 1.5)},${Math.round(p.z / 1.5)},${Math.round(p.y)}`, key = c(from) + '>' + c(to), bad = this.lost.get(key), now = this.time();
+    if (bad !== undefined && now - bad < 25 && now >= bad) return FAILED;
+    const way = this.plain(from, to), end = way[way.length - 1];
+    if (end && flat(end, to) < 0.35 && Math.abs(end.y - to.y) < 0.9) return { way, there: true, length: size(from, way) };
+    if (this.lost.size > 300) this.lost.clear();
+    this.lost.set(key, now);
+    return { way, there: false, length: Infinity };
+  }
+  /** Round the furniture of one room. */
+  private inside(b: Building, room: number, from: Vector3, to: Vector3): Leg {
+    const space = b.spaces?.[room];
+    if (!space) return this.outdoors(from, to);
+    this.learn(b, room);
+    const y = b.plan.levels[b.plan.rooms[room].level].y, local = (p: Vector3) => b.root.worldToLocal(new Vector3().copy(p)), a = local(from), c = local(to), leaves: Line[] = [], name = b.names[room];
+    for (const d of b.doors) if (d.angle > 15 && d.rooms.includes(name)) { const h = local(d.object.getWorldPosition(new Vector3())), t = local(d.object.localToWorld(new Vector3(d.width, 0, 0))); leaves.push([h.x, h.z, t.x, t.z]); }
+    let r = space.route(a, c, leaves);
+    if (!r?.there && leaves.length) { const q = space.route(a, c); if (q?.there) r = q; }
+    if (!r) return this.outdoors(from, to);
+    const way = r.way.map((p) => b.root.localToWorld(new Vector3(p.x, y, p.z)));
+    return { way, there: r.there, length: r.there ? size(from, way) : Infinity };
+  }
+
+  /** Doorways with the steps in front of them, archways and stairs. Looked up again now and then, for the ground outside may come later. */
+  private passages(b: Building): Link[] {
+    const now = this.time(), old = this.links.get(b);
+    if (old && now - old.at < 6 && now >= old.at) return old.list;
+    const list: Link[] = [], world = (x: number, y: number, z: number) => b.root.localToWorld(new Vector3(x, y, z));
+    for (const p of b.portals) {
+      if (p.window) continue;
+      const m = (p.from + p.to) / 2, y = b.plan.levels[p.level].y, at = (o: number) => (p.axis === 'x' ? world(m, y, p.c + o) : world(p.c + o, y, m)), points = [at(-0.55), at(0.55)]; // from the low side to the high one
+      if (p.a === OUT) { const f = this.foot(points[0], points[1]); if (f) points.unshift(f); }
+      if (p.b === OUT) { const f = this.foot(points[points.length - 1], points[0]); if (f) points.push(f); }
+      list.push({ a: p.a, b: p.b, points, door: p.door, wide: 0.3 });
+    }
+    for (const s of b.plan.stairs) {
+      const [x0, z0, x1, z1] = s.rect, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, up = b.plan.at(s.level + 1, cx, cz), y = b.plan.levels[s.level].y, t = b.plan.levels[s.level + 1]?.y;
+      if (up < 0 || t === undefined) continue;
+      const foot = s.up === 'n' ? [cx, z1 + 0.35] : s.up === 's' ? [cx, z0 - 0.35] : s.up === 'e' ? [x0 - 0.35, cz] : [x1 + 0.35, cz], head = s.up === 'n' ? [cx, z0 - 0.35] : s.up === 's' ? [cx, z1 + 0.35] : s.up === 'e' ? [x1 + 0.35, cz] : [x0 - 0.35, cz];
+      list.push({ a: s.room, b: up, points: [world(foot[0], y, foot[1]), world(head[0], t, head[1])], door: null, wide: Math.min(x1 - x0, z1 - z0) / 2 });
+    }
+    this.links.set(b, { at: now, list });
+    return list;
+  }
+  /** Foot of the steps that lead straight away from an outside door, or null on level ground. */
+  private foot(out: Vector3, inside: Vector3): Vector3 | null {
+    const dir = new Vector3(out.x - inside.x, 0, out.z - inside.z).normalize(), q = new Vector3(), p = new Vector3();
+    let y = out.y, level = 0, stepped = false;
+    for (let k = 0.15; k < 4.5; k += 0.15) {
+      p.copy(q.lengthSq() ? q : out).setY(y + 0.9); q.copy(out).addScaledVector(dir, k);
+      const g = this.w.ground(q.x, q.z, y + 0.5);
+      if (Math.abs(g.y - y) > 0.42 || !this.w.sees(p, new Vector3(q.x, g.y + 0.9, q.z))) return null;
+      if (Math.abs(g.y - y) > 0.03) { stepped = true; level = 0; } else level += 0.15;
+      y = g.y;
+      if (stepped && level >= 0.6) return new Vector3(q.x, y, q.z);
+      if (!stepped && level > 2.7) return null;
+    }
+    return null;
+  }
+  /** Piece of a passage somebody stands on, or -1. */
+  private along(l: Link, p: Vector3): number {
+    for (let i = 0; i + 1 < l.points.length; i++) {
+      const a = l.points[i], b = l.points[i + 1], x = b.x - a.x, z = b.z - a.z, len = Math.hypot(x, z), t = ((p.x - a.x) * x + (p.z - a.z) * z) / len, side = Math.abs((p.x - a.x) * z - (p.z - a.z) * x) / len, y = a.y + ((b.y - a.y) * t) / len;
+      if (t > 0.03 && t < len - (l.door || l.wide < 0.35 ? 0.03 : 0.25) && side < l.wide && Math.abs(p.y - y) < 0.75) return i;
+    }
+    return -1;
+  }
+  /** Outside end of the entrance somebody would take who comes from there. */
+  private gate(b: Building, from: Vector3, to: Vector3): Vector3 { let best = to, d = Infinity; for (const l of this.passages(b)) if (l.a === OUT || l.b === OUT) { const o = l.a === OUT ? l.points[0] : l.points[l.points.length - 1], k = o.distanceTo(from) + o.distanceTo(to) + price(l.door); if (k < d) { d = k; best = o; } } return best; }
+  private crosses(b: Building, from: Vector3, to: Vector3): boolean { const a = b.root.worldToLocal(new Vector3().copy(from)), c = b.root.worldToLocal(new Vector3().copy(to)); for (let i = 1; i < 24; i++) if (b.plan.at(0, a.x + ((c.x - a.x) * i) / 24, a.z + ((c.z - a.z) * i) / 24) >= 0) return true; return false; }
+}
+/** What a door costs, in metres one would rather walk. */
+function price(d: Door | null): number { return !d || d.angle > 60 ? 0 : !d.locked ? 0.6 : d.strength > 0 ? 5 + d.strength * 2.5 : 250; }

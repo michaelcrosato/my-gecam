@@ -1,0 +1,98 @@
+{
+ "dz_sedanmid": {
+  "uid": "e2678da920cc4be68dbc193727919ffb",
+  "path": "glbs/000-031/e2678da920cc4be68dbc193727919ffb.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/e2678da920cc4be68dbc193727919ffb",
+  "name": "80s Generic midsize sedan - Low poly model"
+ },
+ "dz_sedan80": {
+  "uid": "892b2684fb37442299bfad9222cf331c",
+  "path": "glbs/000-078/892b2684fb37442299bfad9222cf331c.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/892b2684fb37442299bfad9222cf331c",
+  "name": "80 American Sedan - Low poly model"
+ },
+ "dz_wagon80": {
+  "uid": "aa0becb6e854422596cac6b21bf79787",
+  "path": "glbs/000-124/aa0becb6e854422596cac6b21bf79787.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/aa0becb6e854422596cac6b21bf79787",
+  "name": "'80s Generic USA Station wagon - Low poly model"
+ },
+ "dz_jsedan86": {
+  "uid": "5c17c582ef9549798f694b660feea42a",
+  "path": "glbs/000-084/5c17c582ef9549798f694b660feea42a.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/5c17c582ef9549798f694b660feea42a",
+  "name": "Japanese sedan '86 - Low poly model"
+ },
+ "dz_compact95": {
+  "uid": "122a22d210234596ad23623588d0d166",
+  "path": "glbs/000-065/122a22d210234596ad23623588d0d166.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/122a22d210234596ad23623588d0d166",
+  "name": "City Compact '95 - Low poly model"
+ },
+ "dz_police80": {
+  "uid": "61766c1e6e1e4b2b803c174f33433a74",
+  "path": "glbs/000-024/61766c1e6e1e4b2b803c174f33433a74.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/61766c1e6e1e4b2b803c174f33433a74",
+  "name": "80s Generic police car - Low poly model"
+ },
+ "dz_taxi": {
+  "uid": "9e8f92a215784f3d8aaaaeab1bef54c4",
+  "path": "glbs/000-142/9e8f92a215784f3d8aaaaeab1bef54c4.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/9e8f92a215784f3d8aaaaeab1bef54c4",
+  "name": "Old Taxicab - Low poly model"
+ },
+ "dz_van": {
+  "uid": "09d718c9cf72401b8534d265a06a803f",
+  "path": "glbs/000-087/09d718c9cf72401b8534d265a06a803f.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/09d718c9cf72401b8534d265a06a803f",
+  "name": "Old Chevy van - Low poly model"
+ },
+ "dz_pickup90": {
+  "uid": "6c48c94be8974dc7a5932f697c0ba68f",
+  "path": "glbs/000-089/6c48c94be8974dc7a5932f697c0ba68f.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/6c48c94be8974dc7a5932f697c0ba68f",
+  "name": "Generic 90s light pickup - Low poly model"
+ },
+ "dz_truck90": {
+  "uid": "663a0953c038434a918cb85725c88ffa",
+  "path": "glbs/000-119/663a0953c038434a918cb85725c88ffa.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/663a0953c038434a918cb85725c88ffa",
+  "name": "'90 Light Commercial Truck - Low poly model"
+ },
+ "dz_ambulance": {
+  "uid": "2856dd3c61f940909dced9a5c0379484",
+  "path": "glbs/000-046/2856dd3c61f940909dced9a5c0379484.glb",
+  "licence": "CC-BY 4.0",
+  "author": "Daniel Zhabotinsky",
+  "source": "https://sketchfab.com/3d-models/2856dd3c61f940909dced9a5c0379484",
+  "name": "Old Ambulance van - Low Poly model"
+ },
+ "moto_xs1": {
+  "uid": "a72bb4dc5bd2484d88b3a7fdaeaaa8c8",
+  "path": "glbs/000-134/a72bb4dc5bd2484d88b3a7fdaeaaa8c8.glb",
+  "licence": "CC-BY 4.0",
+  "author": "freeReef",
+  "source": "https://sketchfab.com/3d-models/a72bb4dc5bd2484d88b3a7fdaeaaa8c8",
+  "name": "Yamaha Sports650 XS1 1970"
+ }
+}

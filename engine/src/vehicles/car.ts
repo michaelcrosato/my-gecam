@@ -1,0 +1,271 @@
+import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { Controls, Driver, Facing, Game, Place, Vehicle } from '../contract.ts';
+import { choose, fail } from '../core/errors.ts';
+import type { Random } from '../core/random.ts';
+import type { World } from '../world/index.ts';
+import type { Plan } from './bump.ts';
+import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
+import { Chassis } from './physics.ts';
+import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
+import type { Wear } from './wear.ts';
+
+const RAD = Math.PI / 180, RPM = 60 / (2 * Math.PI), clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+/** The library entry's data: shape measured on the model, how it drives, how it is dressed. */
+export interface VehicleData extends ShapeSpec {
+  drive: DriveSpec; plate?: 'us' | 'jp' | 'eu' | null; colors?: string; paint?: string; beacons?: 'us' | 'jp' | 'red'; sign?: string;
+  steering?: { at: [number, number, number]; axis: [number, number, number]; radius: number };
+  gauges?: { at: [number, number, number]; n: [number, number, number]; up: [number, number, number]; w: number; h: number };
+  plates?: Record<string, { at: [number, number, number]; n: [number, number, number]; up: [number, number, number]; w: number; h: number }>;
+  lamps?: Record<string, number[][]>;
+}
+/** One dent: where, which way, how deep, all in the vehicle's own space. */
+export interface Dent { x: number; y: number; z: number; nx: number; ny: number; nz: number; speed: number }
+export type Help = 'easy' | 'normal' | 'off';
+/** How much the car helps: steering that catches slides, feet that feel the grip, a calming hand on the turning. */
+const HELP: Record<Help, { hands: number; care: number; calm: number }> = { easy: { hands: 0.85, care: 0.97, calm: 0.75 }, normal: { hands: 0.62, care: 0.8, calm: 0.25 }, off: { hands: 0, care: 0, calm: 0 } };
+
+export class Car implements Vehicle {
+  readonly id: string;
+  readonly object = new Object3D();
+  readonly position = new Vector3();
+  readonly velocity = new Vector3();
+  readonly body: Chassis;
+  readonly data: VehicleData;
+  readonly spec: DriveSpec;
+  readonly rng: Random;
+  readonly balls: Ball[];
+  readonly plan: Plan;
+  readonly half: [number, number, number];
+  controls: Controls = { steer: 0, throttle: 0, brake: 0 };
+  indicator: 'off' | 'left' | 'right' | 'both' = 'off';
+  /** Lights and siren of emergency vehicles. `siren` gives sound and lights, `beacon` only the lights. */
+  beacon = false;
+  color: string;
+  plate: string;
+  /** 0 showroom .. 1 barn find. */
+  dirt = 0.3;
+  damage = 0;
+  wrecked = false;
+  help: Help = 'normal';
+  /** Seconds the horn still sounds. */
+  honk = 0;
+  /** Dents waiting for the bodywork, all dents so far, and which corners have lost their lamps: 'head_l', 'tail_r', ... */
+  readonly fresh: Dent[] = [];
+  readonly dents: Dent[] = [];
+  readonly broken = new Set<string>();
+  glass = 0;
+  /** Gear shown on the lever: also while shifting. */
+  reversing = false;
+  /** Set by traffic while it only slides along its lane, far from any camera. */
+  rail: { hold(car: Car, dt: number): void } | null = null;
+  /** What it last ran into, for sound and rumble; cleared by whoever reads it. */
+  readonly knock: Knock = { speed: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, surface: 'metal', scrape: 0 };
+  /** Set when another vehicle was hit. */
+  touched: Car | null = null;
+  player = false;
+  gone = false;
+  parked = false;
+  /** Which model it is drawn with, and what became of it. */
+  readonly kind: string; wear: Wear | null = null;
+  get look(): string { return this.wear ? `${this.kind}|${this.wear}` : this.kind; }
+  /** Waiting on a starting grid: the driver holds the brake and plays with the throttle. */
+  waiting = false;
+  private g: Game;
+  private driving: Driver | null = null;
+  private lamps: 'off' | 'low' | 'high' | null = null;
+  private wheel = 0;
+  private foot = 0;
+  private wait = 0;
+  private back = 0;
+  private idle = 0;
+  private asked: number | undefined;
+  private mounts = new Map<string, Object3D>();
+  private readonly walls = new Walls();
+  private spared = 0;
+
+  constructor(g: Game, id: string, data: VehicleData, spec: DriveSpec, o: { color: string; plate: string; rng: Random; kind?: string }) {
+    this.g = g; this.id = id; this.kind = o.kind ?? id; this.data = data; this.spec = spec; this.color = o.color; this.plate = o.plate; this.rng = o.rng;
+    this.body = new Chassis(spec, data); this.body.care = 0.8;
+    const L = data.outline, high = Math.max(...L.top); this.balls = ballsOf(data, Math.max(0.16, Math.min(0.42, data.body.lo[1])));
+    this.plan = { half: Math.max(...L.half.slice(2, 8)), from: L.from, to: L.to, high }; this.half = [Math.max(...L.half) + 0.05, high / 2, Math.max(-L.from, L.to) + 0.05];
+    this.object.name = id; this.object.rotation.order = 'YXZ';
+    // Not drawn: tells anybody who measures the object how big the vehicle is, whatever is shown of it right now.
+    const size = new Object3D() as Object3D & { geometry?: BoxGeometry }; size.name = 'size'; size.geometry = new BoxGeometry(this.plan.half * 2, high, L.to - L.from).translate(0, high / 2, (L.from + L.to) / 2); this.object.add(size);
+  }
+
+  // ---------------------------------------------------------------------------------- what others read
+  get heading(): number { return ((Math.atan2(-this.body.bx, this.body.bz) / RAD) + 360) % 360; }
+  set heading(h: number) { if (!Number.isFinite(h)) fail('vehicle.heading', `the heading is ${h}`, 'give degrees clockwise from north.'); this.place(this.position, h, this.speed); }
+  get speed(): number { return this.body.speed; }
+  get kmh(): number { return Math.abs(this.speed) * 3.6; }
+  get rpm(): number { return this.running ? this.body.rpm : 0; }
+  get gear(): number { return this.body.gear; }
+  get running(): boolean { return !this.wrecked && !this.parked; }
+  /** Sideways and forward g on whoever sits in it. */
+  get lateral(): number { return this.body.ay / G; }
+  get surge(): number { return this.body.ax / G; }
+  /** Angle of the front wheels in degrees, right positive. */
+  get steerAngle(): number { return this.wheel / RAD; }
+  get braking(): boolean { return this.running && (this.reversing ? this.controls.throttle > 0.05 : this.controls.brake > 0.03); }
+  /** How hard the tyres slide, 0 rolling .. 1 fully gone, and on what. */
+  get slide(): number { let s = 0; for (const w of this.body.wheels) if (w.load > 0) s = Math.max(s, Math.min(1, (w.slide - 0.9) * 0.9) * Math.min(1, w.vs / 2.5)); return Math.max(0, s); }
+  get airborne(): boolean { return this.body.grounded === 0; }
+  get upsideDown(): boolean { return this.body.uy < 0.2; }
+
+  get driver(): Driver | null { return this.driving; }
+  set driver(d: Driver | null) {
+    if (d !== null && typeof d?.step !== 'function') fail('vehicle.driver', 'that is not a driver', 'use g.vehicles.follow(route), g.vehicles.chase(target), your own { step(car, dt) {} }, or null.');
+    this.driving = d; if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.parked = false; this.body.asleep = 0; }
+  }
+  get lights(): 'off' | 'low' | 'high' { return this.lamps ?? (this.running && (this.driving || this.player || this.rail) && this.dark ? 'low' : 'off'); }
+  set lights(l: 'off' | 'low' | 'high') { if (!['off', 'low', 'high'].includes(l)) choose('vehicle.lights', 'setting', l, { off: 1, low: 1, high: 1 }); this.lamps = l; }
+  private get dark(): boolean { const s = this.g.sky; return s.night || s.weather === 'fog' || s.weather === 'storm' || s.weather === 'rain'; }
+  private wail = false;
+  get siren(): boolean { return this.wail; }
+  set siren(on: boolean) { if (on && !this.data.beacons) fail('vehicle.siren', `"${this.id}" has no siren`, 'only emergency vehicles do: police_us, police_jp, ambulance_us, fire_engine.'); this.wail = on; this.beacon = on; }
+  horn(seconds = 0.45): void { this.honk = Math.max(this.honk, seconds); }
+
+  /** Named places on it. They can be looked round from: turn the object that comes back. */
+  mount(name: string): Object3D {
+    let o = this.mounts.get(name);
+    if (o) return o;
+    const p = this.data.points, eye = p.eye_driver ?? [0, 1.1, 0.2], s = eye[0] < 0 ? 1 : -1, L = this.data.outline, high = this.plan.high, w = this.data.wheels, V = (x: number, y: number, z: number, yaw = 0, pitch = 0): [number, number, number, number, number] => [x, y, z, yaw, pitch], glass = p.cam_dash ?? [0, eye[1] - 0.1, eye[2] - 0.75];
+    const table: Record<string, () => [number, number, number, number, number]> = {
+      driver: () => (this.spec.bike ? V(0, eye[1] + 0.05, eye[2] + 0.04, 0, -14) : V(eye[0] + s * 0.19, eye[1] + 0.035, eye[2] + 0.16, 0, -4.5)), eyes: () => V(eye[0], eye[1], eye[2], 0, -3), passenger: () => V((p.eye_passenger ?? eye)[0], eye[1], eye[2] + 0.1, 0, -4),
+      dash: () => V(glass[0], glass[1] + 0.05, glass[2], 0, -2), rear: () => V(s * -0.02, eye[1] + 0.05, (p.cam_cabin ?? [0, 0, eye[2] + 0.5])[2] + 0.12, 0, -4), behind: () => V(0, eye[1] - 0.02, Math.min(L.to - 0.75, eye[2] + 1.15), 180, -3), face: () => V(eye[0] + s * 0.28, eye[1] - 0.08, eye[2] - 0.62, 180 - s * 24, 4),
+      roof: () => V(0, high + 0.22, (L.from + L.to) * 0.5, 0, -4), bonnet: () => V(0, (p.cam_bonnet ?? [0, 1.05, 0])[1] + 0.05, (p.cam_bonnet ?? [0, 0, L.from * 0.5])[2], 0, -2), bumper: () => V(0.25, 0.42, L.from - 0.06, 0, 1), tail: () => V(0, 0.75, L.to + 0.08, 180, 0), chase: () => V(0, high + 0.75, L.to + 4.2, 0, -8),
+    };
+    for (const k of ['fl', 'fr', 'rl', 'rr']) if (w[k]) table['wheel_' + k] = () => { const q = w[k], side = q[0] < 0 ? -1 : 1; return V(q[0] + side * 0.42, q[1] + 0.34, q[2] + 1.05, side * -8, -13); };
+    const [x, y, z, yaw, pitch] = choose('vehicle.mount', 'place', name, table)();
+    o = new Object3D(); o.name = name; o.position.set(x, y, z); o.rotation.order = 'YXZ'; o.rotation.set(pitch * RAD, -yaw * RAD, 0); o.userData.home = o.quaternion.clone();
+    this.object.add(o); this.mounts.set(name, o);
+    return o;
+  }
+
+  place(at: Place, facing: Facing, speed = 0): void {
+    const w = this.g.world, p = Array.isArray(at) ? w.point(at) : new Vector3(at.x, at.y, at.z), h = w.heading(facing, p), W = w as unknown as World;
+    if (![p.x, p.y, p.z, h, speed].every(Number.isFinite)) fail('vehicle.place', `the place is ${p.x}, ${p.y}, ${p.z}, heading ${h}, speed ${speed}`, 'a calculation before this call produced a broken number.');
+    // Stand on whatever is under the four corners.
+    const sn = Math.sin(h * RAD), cs = Math.cos(h * RAD), b = this.body, y = (x: number, z: number) => (floorBelow(W, p.x + x * cs - z * sn, p.y + 1.2, p.z + x * sn + z * cs, 4) ? spot.y : p.y), [fl, fr, rl, rr] = b.wheels, a0 = y(fl.x, fl.z), a1 = y(fr.x, fr.z), a2 = y(rl.x, rl.z), a3 = y(rr.x, rr.z);
+    const long = (a2 + a3 - a0 - a1) / 2 / (rl.z - fl.z), across = (a1 + a3 - a0 - a2) / 2 / (fr.x - fl.x), nx = -(across * cs - long * sn), nz = -(across * sn + long * cs), l = 1 / Math.hypot(nx, 1, nz), mid = (a0 + a1 + a2 + a3) / 4 - ((fl.z + rl.z) / 2) * long;
+    b.put(p.x, mid, p.z, nx * l, l, nz * l, h * RAD, speed); this.wheel = 0; this.reversing = false; this.idle = 0; this.pose();
+    this.jumped = true;
+  }
+  /** True for one picture after it was put somewhere else: nothing smears across the frame. */
+  jumped = true;
+  remove(): void { this.gone = true; this.object.removeFromParent(); }
+
+  // ---------------------------------------------------------------------------------- hands and feet
+  /** Steering input that gives this angle of the front wheels (rad): the way back through the shaping below, for drivers. */
+  steerFor(angle: number): number {
+    const m = this.map(), y = clamp((angle - m.free * m.k) / Math.max(1e-4, (1 - m.k) * m.reach + m.k * m.bite), -1, 1); let s = clamp(y / m.lin, -1, 1);
+    for (let i = 0; i < 4; i++) s -= (m.lin * s + (1 - m.lin) * s * s * s - y) / (m.lin + 3 * (1 - m.lin) * s * s);
+    return clamp(s, -1, 1);
+  }
+  private readonly m = { free: 0, reach: 0, bite: 0, lin: 1, k: 0 };
+  /** How the stick is translated right now. */
+  private map() {
+    const b = this.body, d = this.spec, m = this.m, v = b.speed, av = Math.abs(v), lock = d.lock * RAD, a = b.cz - b.wheels[0].z, peak = d.peakSlip * RAD * b.wheels[0].foot.slip;
+    // Left alone, the front wheels trail the way the car is really going: that is what catches a slide.
+    m.free = v > 1 ? clamp(Math.atan2(b.slip + b.yaw * a, v), -lock, lock) : 0;
+    m.reach = Math.min(lock, Math.atan((b.base * d.grip * b.wheels[0].foot.mu * G) / Math.max(4, v * v)) + peak * 1.2);
+    m.bite = peak * 1.12; m.lin = lerp(1, 0.42, clamp((av - 8) / 45, 0, 1)); m.k = v > 0 ? HELP[this.help].hands * clamp((av - 5) / 9, 0, 1) : 0;
+    if (d.tracks) { m.reach = lock; m.k = 0; m.lin = 1; }
+    return m;
+  }
+
+  /** Before the physics of a step: hands and feet, gearbox, the road under the wheels, walls nearby. */
+  prepare(dt: number, near: boolean): void {
+    const b = this.body, d = this.spec, c = this.controls, v = b.speed, help = HELP[this.help], W = this.g.world as unknown as World;
+    let gas = clamp(+c.throttle || 0, 0, 1), stop = clamp(+c.brake || 0, 0, 1); const steer = clamp(+c.steer || 0, -1, 1), manual = c.gear !== undefined;
+    // Without a clutch pedal the brake also asks for reverse once the car stands.
+    if (!manual) {
+      if (this.reversing) { if (gas > 0.1 && v > -0.6) this.reversing = false; else { const g0 = gas; gas = stop * 0.75; stop = g0; } } else if (stop > 0.15 && gas < 0.05 && Math.abs(v) < 0.5 && !this.driving) { if ((this.back += dt) > 0.28) this.reversing = true; } else this.back = 0;
+      if (this.reversing && stop < 0.05 && gas < 0.02 && Math.abs(v) < 0.2) stop = 0.3;
+    } else this.reversing = b.gear < 0;
+    if (!this.running) { gas = 0; stop = this.parked ? 1 : 0.25; }
+    // ---- steering
+    const m = this.map(), shaped = m.lin * steer + (1 - m.lin) * steer * steer * steer, want = clamp(lerp(shaped * m.reach, m.free + shaped * m.bite, m.k), -d.lock * RAD, d.lock * RAD), rate = lerp(2.6, 1.5, clamp(Math.abs(v) / 45, 0, 1)) * dt;
+    this.wheel += clamp(want - this.wheel, -rate, rate);
+    const w = this.wheel + this.bent, t = Math.tan(w), tr = b.track / 2; b.wheels[0].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base - tr * -t)); b.wheels[1].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base + tr * -t));
+    // ---- feet
+    this.foot += (gas - this.foot) * Math.min(1, dt * (gas > this.foot ? 14 : 20)); b.pull = b.shifting > 0 && !d.auto ? 0 : this.foot; b.brake = stop; b.hand = c.handbrake ? 1 : 0; b.power = this.spared ? 1 : 1 - 0.55 * Math.max(0, this.damage - 0.35) / 0.65; b.dead = !this.running;
+    b.care = this.driving ? 0.9 : help.care; b.care = Math.max(b.care, v < 3 && !this.player ? 0.8 : 0);
+    if (help.calm > 0 && Math.abs(v) > 6 && b.grounded > 2 && !this.driving) { // easy hands: turning that nobody asked for dies down
+      const asked = (v * Math.tan(this.wheel - m.free * 0.5)) / b.base, cap = (d.grip * G) / Math.max(6, v), extra = b.yaw - clamp(asked, -cap, cap); if (Math.abs(extra) > 0.12 && !c.handbrake) { const k = extra * help.calm * dt * 2.2; b.wx += b.ux * k; b.wy += b.uy * k; b.wz += b.uz * k; }
+    }
+    if (d.tracks) { const turn = steer * clamp(1.1 - Math.abs(v) * 0.03, 0.35, 1.1) * (v < -0.5 ? -1 : 1), k = (b.yaw - turn) * Math.min(1, dt * 5) * (b.grounded > 1 ? 1 : 0); b.wx += b.ux * k; b.wy += b.uy * k; b.wz += b.uz * k; }
+    this.gears(dt, gas, stop, manual);
+    // ---- sleep: a car that nobody drives and nothing pushes costs nothing
+    const still = gas < 0.01 && Math.abs(v) < 0.06 && Math.abs(b.slip) < 0.06 && Math.abs(b.yaw) < 0.02 && b.grounded > 2 && (stop > 0.05 || this.parked || b.hand > 0 || !this.running);
+    this.idle = still ? this.idle + dt : 0; if (this.idle > 0.4) { b.asleep = 1; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; } else b.asleep = 0;
+    if (b.asleep) return;
+    for (const q of b.wheels) feel(W, b, q, dt, near);
+    gather(W, b, this.half, dt, this.walls); this.knock.speed = 0; this.knock.scrape = 0;
+  }
+  /** High beam flashed by the player. */
+  flashing = false;
+  /** Toe knocked out by a crash, rad. */
+  bent = 0;
+
+  private gears(dt: number, gas: number, stop: number, manual: boolean): void {
+    const b = this.body, d = this.spec, n = d.gears.length, R = b.wheels[d.layout === 'fwd' ? 0 : 2].radius; this.wait -= dt;
+    if (b.shifting > 0) return;
+    const rpmIn = (g: number) => (Math.abs(b.speed) / R) * d.gears[g - 1] * d.final * RPM, shift = (g: number, t = d.auto ? 0.1 : d.shift) => { if (g === b.gear) return; b.gear = g; b.shifting = t; b.locked = false; this.wait = 0.45; this.shifts++; };
+    if (manual) {
+      const want = clamp(Math.round(this.controls.gear!), -1, n);
+      if (want !== this.asked) { this.asked = want; if (want < 0 && b.speed > 1.5) this.controls.gear = b.gear; else if (want > 0 && want < b.gear && rpmIn(want) > d.red * 1.05) this.controls.gear = b.gear; else shift(want, d.shift * 0.75); }
+      return;
+    }
+    this.asked = undefined;
+    if (this.reversing) { if (b.gear !== -1) shift(-1, 0.15); return; }
+    if (b.gear < 1) { shift(1, 0.12); return; }
+    if (this.wait > 0 || b.grounded === 0) return;
+    const push = Math.max(gas, this.pressed), up = lerp(d.red * 0.46, d.red * 0.985, clamp(push * 1.15 - 0.1, 0, 1) ** 1.4), driven = b.wheels[d.layout === 'fwd' ? 0 : 2], spinning = driven.slide > 1.6 && Math.abs(driven.sx) > 0.12;
+    if (b.gear < n && b.rpm > up && !spinning && rpmIn(b.gear) > up * 0.93 && rpmIn(b.gear + 1) > d.idle * 1.25) return shift(b.gear + 1);
+    if (b.gear > 1) { const low = rpmIn(b.gear - 1), kick = push > 0.8 ? d.red * 0.8 : push > 0.4 ? d.red * 0.52 : stop > 0.2 ? d.red * 0.66 : d.red * 0.36; if (low < kick && low < up * 0.9) shift(b.gear - 1, d.auto ? 0.1 : d.shift * 0.7); }
+  }
+  /** Drivers who race keep the revs up. 0..1 */
+  pressed = 0;
+  /** Counts gear changes, for the ear and the hand on the lever. */
+  shifts = 0;
+
+  /** One small slice of time; the caller runs all vehicles through it together. */
+  slice(h: number, wet: number): void {
+    if (this.body.asleep) return;
+    this.body.step(h, wet);
+    if (this.walls.n) resolve(this.body, this.balls, this.walls, this.knock);
+  }
+
+  /** After the physics of a step. */
+  finish(dt: number): void {
+    const b = this.body;
+    if (this.honk > 0) this.honk -= dt;
+    if (!Number.isFinite(b.px + b.py + b.pz + b.qw)) { b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; this.place(this.position.x === this.position.x ? this.position : new Vector3(), 0); }
+    if (this.knock.speed > 0.5) this.crash(this.knock.speed, this.knock.x, this.knock.y, this.knock.z, this.knock.nx, this.knock.ny, this.knock.nz);
+    if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); }
+    this.pose();
+  }
+  /** How far a motorcycle leans, radians, right positive. */
+  private lean = 0;
+  /** Copies the physics into what everybody else reads. */
+  pose(): void {
+    const b = this.body; b.originInto(this.position); this.velocity.set(b.vx, b.vy, b.vz);
+    this.object.position.copy(this.position); this.object.quaternion.set(b.qx, b.qy, b.qz, b.qw); if (this.lean) this.object.quaternion.multiply(turn.setFromAxisAngle(NOSE, this.lean));
+  }
+
+  /** Bodywork meets something at `speed` m/s; the normal points towards this vehicle. */
+  crash(speed: number, x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
+    if (speed < 1.2) return;
+    const b = this.body, inv = invert.compose(this.object.position, this.object.quaternion, one).invert(), p = at.set(x, y, z).applyMatrix4(inv), n = dir.set(nx, ny, nz).applyQuaternion(turn.copy(this.object.quaternion).invert());
+    const hurt = ((Math.max(0, speed - 2.2) / 19) ** 1.7) * (this.spec.mass > 3000 ? 0.4 : 1) * this.fragile; if (hurt > 0.002) { const dent: Dent = { x: p.x, y: p.y, z: p.z, nx: n.x, ny: n.y, nz: n.z, speed }; this.fresh.push(dent); this.dents.push(dent); if (this.dents.length > 24) this.dents.shift(); }
+    this.damage = Math.min(1, this.damage + hurt);
+    if (speed > 4.5) for (const k in this.data.points) if (/^(head|tail|brake|ind_|reverse|beacon)/.test(k)) { const q = this.data.points[k]; if (Math.hypot(q[0] - p.x, (q[1] - p.y) * 0.6, q[2] - p.z) < 0.35 + speed * 0.022) this.broken.add(k); }
+    if (speed > 7) this.glass = Math.min(1, this.glass + (speed - 5) * 0.035);
+    if (speed > 8 && Math.abs(p.z) > b.base * 0.3) this.bent = clamp(this.bent + (p.x > 0 ? -1 : 1) * (speed - 7) * 0.0012, -0.03, 0.03);
+    if (this.damage >= 1 && !this.wrecked) { this.wrecked = true; this.driving = null; this.g.log(`${this.id} wrecked`); }
+  }
+  /** 1 = as strong as the real thing; games may toughen a car. */
+  fragile = 1;
+}
+const NOSE = new Vector3(0, 0, -1), invert = new Matrix4(), one = new Vector3(1, 1, 1), at = new Vector3(), dir = new Vector3(), turn = new Quaternion();

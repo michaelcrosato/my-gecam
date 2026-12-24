@@ -1,0 +1,88 @@
+import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import * as TSL from 'three/tsl';
+import type { Game } from '../../contract.ts';
+import type { Palette } from './palette.ts';
+import { LEAVES } from './plants.ts';
+
+const { Fn, attribute, positionGeometry, positionPrevious, texture, uniform, uv, vec3, vec4, sin, int, abs } = TSL as any;
+const m4 = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), axis = new Vector3();
+interface Bird { at: Vector3; v: Vector3; phase: number; wait: number }
+
+/** Small movements that make a wood alive: leaves that come down, birds that go up when somebody runs. */
+export class Life {
+  readonly object = new Group();
+  private g: Game;
+  private o: { leaves: Palette; falling: number; kinds: readonly string[]; trees: readonly { position: Vector3; radius: number }[]; size: number };
+  private drift: InstancedMesh | null = null;
+  private leaf: { at: Vector3; spin: Vector3; angle: number; rate: number; size: number; phase: number }[] = [];
+  private flock: InstancedMesh | null = null;
+  private birds: Bird[] = [];
+  private flap = uniform(0);
+  private flapWas = uniform(0);
+  private clock = 0;
+  private ran = 0;
+  private rest = 25;
+
+  constructor(g: Game, o: Life['o']) { this.g = g; this.o = o; this.object.name = 'life'; g.scene.add(this.object); }
+
+  ready(): void {
+    const r = this.g.rng.fork('life'), n = Math.round(70 * this.o.falling);
+    if (n > 2) {
+      const geo = new BufferGeometry(), cells = new Float32Array(n * 2), sheet = this.o.leaves;
+      geo.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, -0.5, 0.5, 0.06, -0.5, 0.5, 0, 0.5, -0.5, 0.06, 0.5]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); geo.setIndex([0, 2, 1, 0, 3, 2]);
+      for (let i = 0; i < n; i++) { const [first, many] = LEAVES[r.pick(this.o.kinds)], c = first + r.int(0, many - 1); cells.set([(c % 8) / 8, Math.floor(c / 8) / 8], i * 2); this.leaf.push({ at: new Vector3(r.range(-9, 9), r.range(-3, 8), r.range(-9, 9)), spin: new Vector3(r.range(-1, 1), r.range(-0.4, 0.4), r.range(-1, 1)).normalize(), angle: r.range(0, 6), rate: r.range(1.5, 5), size: r.range(0.05, 0.1), phase: r.range(0, 6.28) }); }
+      geo.setAttribute('cell', new InstancedBufferAttribute(cells, 2));
+      const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.7, alphaTest: 0.4 }), c = texture(sheet.color, attribute('cell', 'vec2').add(uv().mul(0.121)).add(0.002)).depth(int(sheet.layer('leaf_atlas')));
+      m.colorNode = vec4(c.rgb.mul(0.9), 1); m.opacityNode = c.a; m.userData.surface = { thin: 0.5 };
+      this.drift = this.mesh(new InstancedMesh(geo, m, n));
+    }
+    const wing = new BufferGeometry(), P = [0, 0, -0.13, 0.03, 0, 0, 0, 0, 0.13, -0.03, 0, 0, 0, 0, -0.05, 0.24, 0, 0.03, 0, 0, 0.05, 0, 0, -0.05, -0.24, 0, 0.03, 0, 0, 0.05], b = new MeshStandardNodeMaterial({ side: 2, roughness: 0.9, color: 0x14120f }), ph = attribute('phase', 'float');
+    wing.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); wing.setAttribute('normal', new BufferAttribute(Float32Array.from({ length: 30 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3)); wing.setAttribute('uv', new BufferAttribute(new Float32Array(20), 2)); wing.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 7, 9, 8]);
+    wing.setAttribute('phase', new InstancedBufferAttribute(Float32Array.from({ length: 24 }, () => r.range(0, 6.28)), 1));
+    const beat = (t: any) => positionGeometry.add(vec3(0, sin(t.mul(52).add(ph)).mul(abs(positionGeometry.x)).mul(0.9), 0));
+    b.positionNode = Fn(() => { positionPrevious.assign(beat(this.flapWas)); return beat(this.flap); })(); b.color = new Color(0x14120f);
+    this.flock = this.mesh(new InstancedMesh(wing, b, 24));
+    for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); // always drawn, so its shader is ready when they fly
+  }
+  private mesh(im: InstancedMesh): InstancedMesh { im.instanceMatrix.setUsage(DynamicDrawUsage); im.frustumCulled = false; im.userData.rays = false; im.userData.solid = false; this.object.add(im); return im; }
+
+  scare(at: Vector3): void {
+    if (!this.flock || this.birds.length) return;
+    const r = this.g.rng, away = p.copy(at).sub(this.g.cam.position).setY(0).normalize().clone(), n = r.int(7, 18), cross = new Vector3(-away.z, 0, away.x).multiplyScalar(r.chance(0.5) ? 1 : -1); // they break out of the undergrowth and cross the picture
+    for (let i = 0; i < n; i++) this.birds.push({ at: at.clone().add(new Vector3(r.range(-3, 3), r.range(0.6, 5.5), r.range(-3, 3))), v: away.clone().multiplyScalar(r.range(1.5, 4.5)).addScaledVector(cross, r.range(3.5, 7.5)).add(new Vector3(r.range(-1.2, 1.2), r.range(1.6, 4.2), r.range(-1.2, 1.2))), phase: r.range(0, 6.28), wait: r.next() * 0.7 });
+    this.sound('birds_take_off', at) || this.sound('wings', at);
+  }
+  /** Plays a library sound if there is one of that name; a wood without sound still works. */
+  private sound(id: string, at: Vector3): boolean { const items = (this.g as any).assets?.source?.items; if (!items?.[id] || !(this.g as any).assets.has(id)) return false; this.g.sound.play(id, { at: [at.x, at.y + 7, at.z] }); return true; }
+
+  step(dt: number): void {
+    this.clock += dt;
+    this.rest -= dt;
+    const player = (this.g as any).made?.get('player');
+    this.ran = player && player.speed > 3.6 ? this.ran + dt : 0;
+    if (this.ran > 1.4 && this.rest < 0 && this.g.rng.chance(dt * 0.35)) {
+      const c = this.g.cam.position, look = new Vector3(0, 0, -1).applyQuaternion(this.g.cam.quaternion), t = this.o.trees.filter((x) => { const dx = x.position.x - c.x, dz = x.position.z - c.z, d = Math.hypot(dx, dz); return d > 9 && d < 24 && (dx * look.x + dz * look.z) / d > 0.55; });
+      if (t.length) { this.rest = this.g.rng.range(50, 130); this.scare(this.g.rng.pick(t).position); }
+    }
+    for (const b of this.birds) { if ((b.wait -= dt) > 0) continue; b.at.addScaledVector(b.v, dt); b.v.y += (2.2 - b.v.y) * dt * 0.6; b.v.x += Math.sin(this.clock * 2 + b.phase) * dt * 3; b.v.z += Math.cos(this.clock * 1.7 + b.phase) * dt * 3; }
+    if (this.birds.length && this.birds.every((b) => b.wait <= 0 && b.at.distanceTo(this.g.cam.position) > 85)) { this.birds.length = 0; if (this.flock) { for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); this.flock.instanceMatrix.needsUpdate = true; } }
+    if (this.drift) {
+      const w = this.g.sky.wind, a = (w.heading * Math.PI) / 180, sx = Math.sin(a) * w.speed * 0.22, sz = -Math.cos(a) * w.speed * 0.22;
+      for (const l of this.leaf) { l.angle += l.rate * dt; const k = this.clock * 1.6 + l.phase; l.at.x += (sx + Math.sin(k) * 0.55) * dt; l.at.z += (sz + Math.cos(k * 0.8) * 0.55) * dt; l.at.y -= (0.75 + 0.35 * Math.sin(k * 1.3)) * dt; }
+    }
+  }
+  frame(): void {
+    this.flapWas.value = this.flap.value; this.flap.value = this.clock;
+    if (this.drift) {
+      // The leaves live in a box that travels with the camera, so there are always some in the picture.
+      const c = this.g.cam.position, fold = (v: number, o: number, r: number) => o + ((((v - o + r) % (2 * r)) + 2 * r) % (2 * r)) - r;
+      this.leaf.forEach((l, i) => { p.set(fold(l.at.x, c.x, 9), fold(l.at.y, c.y + 2, 6), fold(l.at.z, c.z, 9)); this.drift!.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(l.spin, l.angle), s.setScalar(l.size))); });
+      this.drift.instanceMatrix.needsUpdate = true;
+    }
+    if (this.flock && this.birds.length) {
+      for (let i = 0; i < 24; i++) { const b = this.birds[i]; if (!b || b.wait > 0) { this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; } q.setFromAxisAngle(axis.set(0, 1, 0), Math.atan2(-b.v.x, -b.v.z)); this.flock.setMatrixAt(i, m4.compose(b.at, q, s.setScalar(1.35))); }
+      this.flock.instanceMatrix.needsUpdate = true;
+    }
+  }
+  end(): void { this.drift?.geometry.dispose(); this.flock?.geometry.dispose(); }
+}

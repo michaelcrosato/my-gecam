@@ -11,7 +11,7 @@ import { fbm2, hash2, noise2 } from '../engine/src/place/nature/noise.ts';
 import { fern, litter, log, rock, snag, sticks, stump, tuft } from '../engine/src/place/nature/plants.ts';
 import { pose, post, solidOnly, Spacing } from '../engine/src/place/nature/planting.ts';
 import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from '../engine/src/place/nature/trees.ts';
-import { straight } from '../engine/src/place/nature/wilderness.ts';
+import { sitesOf, straight } from '../engine/src/place/nature/wilderness.ts';
 import { World } from '../engine/src/world/index.ts';
 
 (globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } }; // Node has none
@@ -94,11 +94,18 @@ test('wild land: heights follow the map, water is level, strips are flat, far ra
   const lake: number[] = []; for (let i = 0; i < 4000 && lake.length < 40; i++) { const x = ((i * 97) % 12000) - 6000, z = ((i * 61) % 12000) - 6000; if (land.shore(x, z) < -60 && land.shore(x + 40, z) < -60) lake.push(Math.abs(land.y(x, z) - land.y(x + 40, z))); } assert.ok(lake.length > 5 && Math.max(...lake) < 1.2, 'no hills in the water');
 });
 test('library: files are there, small enough, and may be sold', () => {
-  const items = JSON.parse(fs.readFileSync(path.join(LIB, 'index/nature.json'), 'utf8')) as Record<string, any>; let sum = 0;
+  const items = JSON.parse(fs.readFileSync(path.join(LIB, 'index/nature.json'), 'utf8')) as Record<string, any>, all = Object.assign({}, ...fs.readdirSync(path.join(LIB, 'index')).map((f) => JSON.parse(fs.readFileSync(path.join(LIB, 'index', f), 'utf8')))); let sum = 0;
   for (const [id, it] of Object.entries(items)) {
     assert.match(id, /^[a-z][a-z0-9_:]*$/); for (const f of Object.values(it.files) as string[]) assert.ok(fs.existsSync(path.join(LIB, f)), `${id}: ${f}`);
     assert.ok(it.about && it.author && it.source, id); assert.match(it.licence, /^(CC0|CC BY 4\.0|public domain)/, id); assert.doesNotMatch(JSON.stringify(it), /NonCommercial|by-nc|\.work/i, id); sum += it.bytes;
-    for (const n of it.needs ?? []) assert.ok(items[n] || !n.startsWith('veg_'), `${id} needs ${n}`);
+    // Everything a place pulls in must exist, whoever made it. If this fails, somebody renamed a model: run library/make/nature/index.mjs.
+    for (const n of it.needs ?? []) assert.ok(all[n], `${id} needs "${n}", which is not in the library`);
   }
   assert.ok(sum < 26e6, `${(sum / 1e6).toFixed(1)} MB`); assert.ok(Object.values(items).filter((i) => i.kind === 'backdrop').length >= 12); assert.equal(Object.values(items).filter((i) => i.kind === 'terrain').length, 6);
+});
+test('strips in made-up country are dry from end to end', () => {
+  for (let seed = 1; seed <= 6; seed++) {
+    const land = new Land(madeUp(seed)), sites = sitesOf(land); assert.ok(sites.length >= 4, `seed ${seed}: ${sites.length} places to land`);
+    for (const s of sites) for (let t = -0.5; t <= 0.5; t += 0.05) { const a = (s.heading * Math.PI) / 180, x = s.at[0] + Math.sin(a) * t * s.length, z = s.at[1] - Math.cos(a) * t * s.length; assert.ok(land.shore(x, z) > 8, `seed ${seed}: ${s.kind} at ${s.at} runs into water`); }
+  }
 });

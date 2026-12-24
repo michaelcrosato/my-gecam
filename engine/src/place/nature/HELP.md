@@ -1,0 +1,55 @@
+# g.place: forest, wilderness, countryside, desert, shore, park - and backdrops
+
+One call makes the whole place: ground, plants, collision, wind, seasons. The game's `date` decides leaves and snow line, `weather`
+decides fog and falling snow. North is -Z. Everything stands round [0, 0]. Give `seed` for another place of the same kind.
+
+```ts
+const woods = g.place.forest({ size: 150, paths: [[[0, 45], [6, 5], [-20, -45]]], clearings: [{ at: [-20, -45], radius: 9 }] });
+g.place.forest({ kind: 'spruce', stream: true, paths: 2, clearings: 1, hills: 0.8, mist: 0.6 });   // numbers: it makes them up
+```
+`kind`: `autumn` `summer` `bare` (left out, the date chooses), `pine` `spruce` `birch` `rain`. `size` 20..600 m: the part people walk in;
+more wood stands round it. `density` 0.5 open .. 1.5 hard to get through. `hills` 0..1. `stream: true` or its points. `mist` 0..1.
+`snow` 0..1 (1 by itself when weather is 'snow'). `undergrowth` 0..2.
+
+```ts
+woods.spots.path_start  .path_middle  .path_end  .clearing  .clearing2  .stream  .deep     // Vector3, on the ground
+woods.trees             // { position, radius }[]: trunks to hide behind (filled on the first step)
+woods.paths[0]          // the path as walked, a point every half metre
+woods.height(x, z)      // ground height
+woods.clear({ round: [10, 4], radius: 6 });   // keep a place free of plants (in build() only)
+woods.scare([12, -8]);  // birds go up; also happens by itself when somebody runs
+```
+**Put things in after the forest**: plants are set on the first step and leave room for everything build() has added - cabins, cars,
+props, people, the player. Trunks, logs and stones are solid, leaves are not. Night needs a lamp: `g.player.torch.on = true` or `g.cam.lamp = true`.
+
+```ts
+const land = g.place.wilderness({ terrain: 'alaska_valley', strips: 4 }), [home, ...stops] = land.strips;
+const start = home.route.at(20);   // { point, heading }: put the aircraft here
+g.ui.goal(`${stops[0].name}, ${stops[0].hint}`);   // "Barrier Bar, beach at the lake, 7 miles north-west"
+```
+Real country, 30 to 50 km across with mountains far beyond: `alaska_valley` lake, glaciers, spruce | `alps` lakes, meadows, high peaks |
+`desert_basin` salt flat, bare ranges | `forest_hills` Appalachian woods and farms | `japan_mountains` with the great volcano |
+`island_coast` tropical island, cliffs, sea all round. Without `terrain` the land is made up from `seed`. `snow: 1200` = white above 1200 m.
+Strips come easiest first: `{ kind, name, hint, position, length, width, route }`; the route runs in the direction to land. Each has a wind sock,
+drums at the corners, fuel and crates at the side and no trees in the way in; home has a hut.
+```ts
+land.height(x, z)   land.shore(x, z) /* m to water, < 0 on it */   land.trees(x, z) /* 0..1 */
+land.cloud(p)   land.shower(p)       // 0..1 inside a cloud or a shower: for icing, bumps, blind flying
+```
+Clouds hang between the peaks and can be flown into; their number and height follow g.sky.weather, slowly: `g.sky.change('snow', 60)`.
+
+```ts
+g.place.countryside({ size: 300, lanes: [[[-150, 10], [150, -5]]], farm: true, wires: true });  // fields, hedges, barn, power line
+g.place.desert({ kind: 'dunes' });      // or 'stony' with scrub, boulders and a dry river
+g.place.shore({ size: 260 });           // sea to the south (+Z), dunes to the north
+g.place.park({ size: 160, pond: true });
+```
+All four return `spots`, `paths`, `height(x, z)` and `clear(area)` like the forest. Spots: `lane_start lane_end farm crossing` |
+`middle track_start track_end wadi` | `beach water dune path_start` | `middle gate pond`.
+
+**Backdrops** are photographed panoramas as far view and light, for small places that need a wide world: `g.sky.backdrop('view_park_autumn')`,
+`{ heading: 90 }` turns it. See `./gecam find --kind backdrop`: airfield, suburb, park, field, forest, mountains, city, desert, beach, snow; day, dusk, night.
+Put your own ground under the camera: the photograph starts where your ground ends.
+
+Mistakes people make: calling two of these at once (their grounds overlap: use one, and a backdrop for the distance); a cabin on a path or in the
+brook; a noon game in `kind: 'spruce'`, which is as dark as the real thing; expecting `woods.trees` to be filled inside build().

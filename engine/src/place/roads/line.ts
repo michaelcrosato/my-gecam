@@ -159,10 +159,12 @@ export class RoadLine implements Route {
   stations(from: number, to: number, o: { off?: number; most?: number; half?: number; also?: readonly number[] } = {}): number[] {
     const { off = 0.012, most = 9, half = 6, also = [] } = o, out = [from], q = { ...tmp };
     for (let d = from; d < to - 0.01; ) {
-      let c = 0;
-      for (let e = 0; e <= most; e += 3) { const p = this.pose(d + e, q); c = Math.max(c, Math.abs(p.curve)); }
-      const s = Math.min(most, Math.max(1.5, Math.sqrt((8 * off) / Math.max(1e-6, c / Math.max(0.3, 1 - half * c)))));
-      d = to - d < s * 1.4 ? to : d + s;
+      let c = 0, far = most;
+      const { lean, grade } = this.pose(d, q);
+      // Bends need short pieces, and so do hilltops, dips and a surface that twists.
+      for (let e = 0; e <= most; e += 1.5) { const p = this.pose(d + e, q); c = Math.max(c, Math.abs(p.curve)); if (e > 0 && (Math.abs(p.lean - lean) * half > 0.09 || (Math.abs(p.grade - grade) * e) / 8 > off)) { far = Math.max(1.5, e); break; } }
+      const s = Math.min(far, Math.max(1.5, Math.sqrt((8 * off) / Math.max(1e-6, c / Math.max(0.3, 1 - half * c)))));
+      const rest = to - d; d = rest <= s * 1.02 ? to : rest < s * 1.6 ? d + rest / 2 : d + s;
       out.push(d);
     }
     if (also.length) { for (const a of also) if (a > from + 0.01 && a < to - 0.01) out.push(a); out.sort((a, b) => a - b); return out.filter((v, i) => i === 0 || v - out[i - 1] > 0.02); }
@@ -172,6 +174,9 @@ export class RoadLine implements Route {
 const key = (x: number, z: number) => (x + 4096) * 8192 + (z + 4096), cell = (x: number, z: number) => key(Math.floor(x / CELL), Math.floor(z / CELL));
 const tmp: Pose = { x: 0, y: 0, z: 0, rx: 1, rz: 0, grade: 0, lean: 0, curve: 0, heading: 0 };
 export const newPose = (): Pose => ({ ...tmp });
+
+/** Points across a surface, close enough together that it can twist without folding. */
+export function across(a: number, b: number, y = 0, step = 3.6): (readonly [number, number])[] { const n = Math.max(1, Math.ceil(Math.abs(b - a) / step)); return Array.from({ length: n + 1 }, (_, i) => [a + ((b - a) * i) / n, y] as const); }
 
 /** Running average, repeated: three rounds come close to a bell curve. Open ends stay where they are. */
 export function smooth(a: Float64Array | number[], radius: number, closed: boolean, rounds = 3): void {

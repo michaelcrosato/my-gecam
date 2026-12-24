@@ -22,7 +22,9 @@ before(async () => {
   server = await serve(LIBRARY, { handler: async (_q: any, r: any, url: URL) => {
     const p = decodeURIComponent(url.pathname), send = (type: string, body: any) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
     if (p === '/') return send('text/html; charset=utf-8', html); if (p === '/game.js') return send('text/javascript; charset=utf-8', code); if (p === '/pack/library.json') return send('application/json', JSON.stringify(items));
-    return p.startsWith('/pack/lib/') ? send('application/octet-stream', fs.readFileSync(fileOf(p.slice(10), dir))) : false;
+    if (!p.startsWith('/pack/lib/')) return false;
+    for (let tries = 0; tries < 40; tries++) try { return send('application/octet-stream', fs.readFileSync(fileOf(p.slice(10), dir))); } catch { await wait(250); } // the library may be written anew at this very moment
+    return false;
   } } as any);
   browser = await launch({ gpu: soft ? 'swiftshader' : undefined, timeout: 240000 });
 });
@@ -48,11 +50,7 @@ async function openNow(shape: keyof typeof SHAPES, query: Record<string, string>
     async until(want: string, ms = 20000) { for (const t = Date.now(); Date.now() - t < ms * slow; await wait(40)) { if ((await phase()) === want) return; if (p.errors.length) break; } assert.fail(`the game never got to "${want}", it is at "${await phase()}". ${p.errors.map((e: any) => e.text).slice(0, 2).join('\n')}`); },
     async see(sel: string, ms = 6000) { for (const t = Date.now(); Date.now() - t < ms * slow; await wait(40)) { const b = await p.eval((s: string) => { const e = [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden').at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.x, w: r.width }; }, sel); if (b) return b; } assert.fail(`nothing on the screen matches ${sel}`); },
     focus: () => p.eval(() => [...document.querySelectorAll('.menu:not(.behind) .menu-item.focus')].at(-1)?.getAttribute('data-id')),
-    async key(code: string) {
-      if (code !== 'Enter') { await p.keyDown(code); await beat(); await p.keyUp(code); } // the driver cannot spell Enter
-      else for (const type of ['keyDown', 'keyUp']) { await p.send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}) }); await beat(); }
-      await beat();
-    },
+    async key(code: string) { await p.keyDown(code); await beat(); await p.keyUp(code); await beat(); },
     async pad(button: number) { await p.gamepad.set({ buttons: { [button]: 1 } }); await beat(); await p.gamepad.set({ buttons: { [button]: 0 } }); await beat(); },
     async click(sel: string) { const b = await h.see(sel); await p.click(b.x, b.y); await beat(); },
     async tap(sel: string) { const b = await h.see(sel); await p.touch([{ id: 1, x: b.x, y: b.y }]); await beat(); await p.touch([]); await beat(); },
@@ -150,10 +148,11 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
   });
 
   test('results show what the game said, and lead on', async () => {
-    const h = await open(); await h.key('Enter'); await h.until('play'); await h.eval(() => { const s = (globalThis as any).__gecamSession; Object.defineProperty(s, 'clip', { value: null, writable: true }); s.run.end({ won: false, title: 'Lost <again>', lines: ['one', 'two', 'three', 'four', 'five'] }); }); await h.until('over');
+    // The session's own recorder is ready some time after the start: it must not take the place of these stand-ins.
+    const h = await open(); await h.key('Enter'); await h.until('play'); await h.eval(() => { const s = (globalThis as any).__gecamSession; Object.defineProperty(s, 'clip', { get: () => null, set() {}, configurable: true }); s.run.end({ won: false, title: 'Lost <again>', lines: ['one', 'two', 'three', 'four', 'five'] }); }); await h.until('over');
     await h.see('.results.lost'); assert.equal(await h.eval(() => document.querySelector('.results h1')!.textContent), 'Lost <again>'); assert.equal(await h.eval(() => document.querySelectorAll('.results li').length), 4); assert.equal(await h.eval(() => document.querySelectorAll('[data-id=clip]').length), 0);
     await h.key('Enter'); await h.until('play');
-    await h.eval(() => { const s = (globalThis as any).__gecamSession; s.clip = { frame() {}, save: () => new Promise((r) => setTimeout(r, 200)) }; s.run.end({ won: true }); }); await h.until('over'); await h.click('[data-id=clip]'); await h.beat(30); assert.equal(await h.eval(() => document.querySelector('[data-id=clip] .menu-label')!.textContent), 'Clip saved');
+    await h.eval(() => { const s = (globalThis as any).__gecamSession; const clip = { frame() {}, save: () => new Promise((r) => setTimeout(r, 200)) }; Object.defineProperty(s, 'clip', { get: () => clip, set() {}, configurable: true }); s.run.end({ won: true }); }); await h.until('over'); await h.click('[data-id=clip]'); await h.beat(30); assert.equal(await h.eval(() => document.querySelector('[data-id=clip] .menu-label')!.textContent), 'Clip saved');
     await h.click('[data-id=title]'); await wait(200); await h.until('title');
     // Nobody there any more: after two minutes the title plays again, and is started once only.
     await h.key('Enter'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: true })); await h.until('over'); const n = await h.eval(() => (globalThis as any).__gecamSession.count);
@@ -184,6 +183,8 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     const fires = async (seconds: number) => { let hit = false; for (const t = Date.now(); Date.now() - t < seconds * 1000 * slow && !hit; ) { hit = (await h.eval(() => (globalThis as any).__gecamSession.input.value('fire'))) > 0; await wait(20); } return hit; };
     assert.equal(await fires(0.9), false, 'it fired at a bystander');
     await h.eval(() => (globalThis as any).__gecamSession.run.ui.targets(() => [(globalThis as any).__who])); assert.equal(await fires(3), true, 'it does not fire at an enemy in the sights');
+    const pulls = await h.eval(async () => { const i = (globalThis as any).__gecamSession.input, up = i.update.bind(i); let n = 0, steps = 0; i.update = (dt: number) => { up(dt); steps++; if (i.pressed('fire')) n++; }; while (steps < 120) await new Promise((r) => setTimeout(r, 10)); delete i.update; return n; });
+    assert.ok(pulls >= 3 && pulls <= 6, `a pistol wants a new pull for every shot: there were ${pulls} in two seconds`);
     await h.eval(() => { (globalThis as any).__who.alive = false; }); await h.beat(24); assert.equal(await fires(0.5), false, 'it goes on firing at a dead man'); await h.close();
   });
 

@@ -1,0 +1,70 @@
+import type { Clip } from './clips.ts';
+
+/** One walk or run, measured: how fast it goes and when its feet come down. */
+interface Pace { clip: Clip; speed: number; cycles: number; length: number; stay: number }
+const wrap = (x: number) => x - Math.floor(x);
+
+/**
+ * Walking and running by blending recorded gaits at the same moment of the step. Phase 0 is the left foot coming down, 0.5 the
+ * right one; the phase advances with the distance covered, so feet keep pace with the ground at any speed.
+ */
+export class Gait {
+  /** Steps taken, in cycles of two. */
+  phase = 0;
+  /** Metres covered by one cycle right now. */
+  length = 1.4;
+  readonly mix: { pace: Pace; w: number }[] = [];
+  private paces: Pace[] = [];
+  private back: Pace | null = null;
+  private low: Pace | null = null;
+  style: Pace | null = null;
+  styleShare = 0;
+  hip: number;
+
+  constructor(clips: ReadonlyMap<string, Clip>, sex: 'm' | 'f', hip: number, old: boolean) {
+    this.hip = hip;
+    const names = sex === 'm' ? ['m_walk_slow_01', 'm_walk_neutral', 'm_run_slow_01', 'm_run_neutral', 'm_run_fast_01'] : ['f_walk_slow_01', 'f_walk_neutral', 'f_walk_fast_01', 'f_run_neutral', 'f_run_fast_01'];
+    for (const n of names) { const p = this.pace(clips.get(n)); if (p) this.paces.push(p); }
+    this.back = this.pace(clips.get('walk_backwards'));
+    this.low = this.pace(clips.get('walk_crouched'));
+    void old;
+  }
+  /** Turns a clip into a pace for this body. */
+  pace(clip: Clip | undefined): Pace | null {
+    if (!clip?.strikes) return null;
+    const cycles = clip.strikes.left.length, speed = (clip.speed * this.hip) / clip.hip;
+    return { clip, speed, cycles, length: (speed * clip.seconds) / cycles, stay: (clip.strikes.stayL + clip.strikes.stayR) / 2 / (clip.seconds / cycles) };
+  }
+  /** Time in a clip at a phase. */
+  time(p: Pace, phase: number): number {
+    const s = p.clip.strikes!, k = Math.floor(((phase % p.cycles) + p.cycles) % p.cycles), f = wrap(phase), l = s.left[k], next = k + 1 < p.cycles ? s.left[k + 1] : s.left[0] + p.clip.seconds;
+    let r = s.right.find((x) => x > l && x < next) ?? s.right.map((x) => x + p.clip.seconds).find((x) => x > l && x < next) ?? (l + next) / 2;
+    if (!(r > l)) r = (l + next) / 2;
+    return (f < 0.5 ? l + (r - l) * f * 2 : r + (next - r) * (f - 0.5) * 2) % p.clip.seconds;
+  }
+  /** Decides which gaits play at this speed. Negative = backwards. `low` 0..1 how crouched. */
+  choose(speed: number, low: number): void {
+    const m = this.mix, a = Math.abs(speed), P = this.paces; m.length = 0;
+    const put = (pace: Pace | null, w: number) => { if (pace && w > 0.004) m.push({ pace, w }); };
+    const up = 1 - low;
+    if (speed < -0.05 && this.back) put(this.back, up);
+    else if (P.length) {
+      let i = 0; while (i < P.length - 2 && a > P[i + 1].speed) i++;
+      const p = P[i], q = P[Math.min(i + 1, P.length - 1)];
+      let u = q === p ? 0 : Math.min(1, Math.max(0, (a - p.speed) / (q.speed - p.speed)));
+      // Nobody half walks and half runs: the change happens quickly, somewhere around two metres a second.
+      if (p.speed < 1.95 && q.speed > 2.2) { u = Math.min(1, Math.max(0, (a - 1.75) / 0.45)); u = u * u * (3 - 2 * u); }
+      const s = this.style && a < 2 && low < 0.3 ? this.styleShare * Math.min(1, Math.max(0, (2 - a) / 0.5)) : 0;
+      put(p, up * (1 - u) * (1 - s)); put(q, up * u * (1 - s)); if (s) put(this.style, up * s);
+    }
+    put(this.low, low);
+    let L = 0, W = 0; for (const { pace, w } of m) { L += pace.length * w; W += w; }
+    this.length = W ? L / W : 1.4;
+  }
+  advance(metres: number, amount: number): number { const was = this.phase; this.phase += metres / Math.max(0.35, this.length * Math.max(0.25, amount)); return was; }
+  sample(w: number, q: Float32Array, hips: Float32Array, faces: Float32Array | null): void { for (const { pace, w: k } of this.mix) { const t = this.time(pace, this.phase); pace.clip.sample(t, w * k, q); pace.clip.hips(t, w * k, this.hip, hips); if (faces) pace.clip.faces(t, w * k, faces); } }
+  /** How much of its time on the ground this foot has behind it, 0..1. */
+  stance(left: boolean): number { let s = 0, W = 0; const f = wrap(this.phase + (left ? 0 : 0.5)); for (const { pace, w } of this.mix) { s += w * Math.min(1, f / pace.stay); W += w; } return W ? s / W : 0; }
+  /** Is this foot on the ground at the present phase? */
+  planted(left: boolean): boolean { let s = 0, W = 0; const f = wrap(this.phase + (left ? 0 : 0.5)); for (const { pace, w } of this.mix) { if (f < pace.stay) s += w; W += w; } return W > 0 && s > W * 0.5; }
+}

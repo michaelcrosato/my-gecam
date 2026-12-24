@@ -1,0 +1,86 @@
+# Tiling materials. One per line:  id | survey name | metres per repeat | surface | tags | what it is
+wall_paint_white | wall_paint_white | 2 | concrete | wall plaster paint house office | Painted plaster, white with roller texture: tint it for any wall colour
+wall_beige | wall_beige | 3 | concrete | wall plaster paint house office | Smooth beige painted wall
+wall_offwhite | wall_offwhite | 2 | concrete | wall plaster paint house office | Off-white painted plaster with slight wear
+wall_blue | wall_blue | 2 | concrete | wall plaster paint house desert | Pale blue painted plaster
+wallpaper_peeling | wallpaper_peeling | 2 | concrete | wall wallpaper abandoned old | Old brown wallpaper, stained and coming off
+wall_peeling_pink | wall_peeling_pink | 2 | concrete | wall plaster abandoned desert | Pink paint peeling off a wall
+wall_plaster_broken | wall_plaster_broken | 3 | concrete | wall plaster brick abandoned desert ruin | Plaster fallen off in patches, brick showing
+wall_plaster_dirty | wall_plaster_dirty | 2 | concrete | wall plaster abandoned basement desert | Dirty bare plaster
+wood_panel_dark | wood_panel_dark | 1.5 | wood | wall panelling office basement | Dark square wood panelling
+wood_panel_brown | wood_panel_brown | 2 | wood | wall boards house basement | Brown boards
+ceiling_rough | ceiling_rough | 2 | concrete | ceiling plaster house | Rough textured ceiling plaster
+ceiling_tiles | ceiling_tiles | 2.4 | concrete | ceiling office shop basement | Suspended ceiling of white tiles
+floor_wood_worn | floor_wood_worn | 2 | wood | floor boards house | Worn varnished wooden floor, orange brown
+floor_laminate | floor_laminate | 2 | wood | floor boards house office | Light laminate boards, 1990s
+floor_wood_light | floor_wood_light | 2 | wood | floor boards house gym | Light strip wood floor
+floor_parquet_dark | floor_parquet_dark | 1.5 | wood | floor house | Dark basket-weave parquet
+floor_parquet_herringbone | floor_parquet_herringbone | 1.5 | wood | floor house office | Herringbone parquet
+floor_boards_old | floor_boards_old | 2 | wood | floor boards abandoned house attic | Old bare floor boards, grey brown
+carpet_dirty | carpet_dirty | 2 | carpet | floor carpet house squat | Grubby dark carpet with cigarette-burn colours
+carpet_beige | carpet_beige | 1 | carpet | floor carpet house office | Beige loop carpet
+carpet_blue | carpet_blue | 0.8 | carpet | floor carpet house office | Dark blue cut-pile carpet
+carpet_pink | carpet_pink | 0.8 | carpet | floor carpet house bathroom | Dusty pink carpet, 1980s
+lino_old_pattern | lino_old_pattern | 1 | tile | floor kitchen linoleum old | Old yellow patterned linoleum
+lino_brown | lino_brown | 2 | tile | floor kitchen office linoleum | Brown linoleum
+tiles_checker | tiles_checker | 1.2 | tile | floor kitchen shop diner | Black and white checked floor
+tiles_white_large | tiles_white_large | 1.2 | tile | floor shop office bathroom | Large white floor tiles
+tiles_white_small | tiles_white_small | 0.8 | tile | wall kitchen bathroom | Small white wall tiles
+tiles_white_broken | tiles_white_broken | 0.8 | tile | wall bathroom abandoned | Small white tiles, some missing
+tiles_tunnel | tiles_tunnel | 1.5 | tile | wall tunnel underground bathroom | Long white wall tiles, right for road tunnels
+tiles_beige_diagonal | tiles_beige_diagonal | 1.5 | tile | floor kitchen shop | Beige diagonal floor tiles
+terrazzo | terrazzo | 2 | tile | floor shop office school | Terrazzo floor tiles, reddish
+tatami | tatami | 1.8 | carpet | floor tokyo house | Tatami mats
+brick_red | brick_red | 1.4 | concrete | wall brick suburb city | Red brick wall
+brick_factory | brick_factory | 2 | concrete | wall brick warehouse city old | Sooty old factory brick
+brick_painted_blue | brick_painted_blue | 2 | concrete | wall brick city desert | Blue painted brick
+brick_yellow | brick_yellow | 2 | concrete | wall brick city suburb | Yellow brick wall
+blocks_concrete | blocks_concrete | 2 | concrete | wall basement warehouse desert | Concrete block wall
+wall_brick_plaster | wall_brick_plaster | 2 | concrete | wall brick abandoned desert city | Brick wall with green plaster on the lower half
+wall_rubble | wall_rubble | 3 | concrete | wall stone desert abandoned | Rough broken stone wall
+siding_cream | siding_cream | 1.6 | wood | wall house suburb | Cream horizontal wooden siding: tint it for other house colours
+siding_old | siding_old | 2 | wood | wall country abandoned | Old mossy wooden siding
+siding_bare | siding_bare | 2 | wood | wall country forest abandoned | Bare weathered plank siding
+stucco_white | stucco_white | 2 | concrete | wall house desert city | White stucco: tint it
+wall_wood_japan | wall_wood_japan | 2 | wood | wall tokyo | Dark Japanese timber wall
+wall_stone_japan | wall_stone_japan | 2 | concrete | wall tokyo mountain | Fitted stone retaining wall
+wall_stone_dark | wall_stone_dark | 2 | concrete | wall country foundation | Dark dry-stone wall
+concrete_wall | concrete_wall | 3 | concrete | wall expressway city warehouse | Plain cast concrete wall
+concrete_boards | concrete_boards | 2 | concrete | wall expressway city | Board-marked concrete
+concrete_grey | concrete_grey | 2.5 | concrete | wall floor expressway city | Even grey concrete
+facade_tiles_dark | facade_tiles_dark | 2 | tile | wall facade city tokyo | Dark square facade tiles
+concrete_floor | concrete_floor | 2 | concrete | floor warehouse basement | Worn concrete floor
+concrete_garage | concrete_garage | 2.5 | concrete | floor garage basement | Stained garage floor
+roof_slate_dark | roof_slate_dark | 2.4 | tile | roof suburb | Dark roof tiles
+roof_grey | roof_grey | 2.5 | tile | roof suburb tokyo | Grey roof tiles with moss
+roof_clay | roof_clay | 2 | tile | roof desert city | Red clay roof tiles
+roof_shingle | roof_shingle | 2 | tile | roof suburb forest | Weathered brown-grey roof shingles
+metal_corrugated | metal_corrugated | 2 | metal | wall roof warehouse airfield desert | Corrugated iron
+metal_corrugated_dull | metal_corrugated_dull | 2 | metal | wall roof warehouse | Dull grey corrugated sheet
+metal_cladding_green | metal_cladding_green | 2.5 | metal | wall warehouse | Green ribbed metal cladding
+metal_cladding_red | metal_cladding_red | 2 | metal | wall barn warehouse | Red box-profile sheet
+shutter_grey | shutter_grey | 2 | metal | shop shutter city tokyo | Grey roller shutter
+shutter_rusty | shutter_rusty | 2 | metal | shop shutter city desert | Rusty roller shutter
+metal_container | metal_container | 2.5 | metal | wall warehouse port | Side of a green shipping container
+metal_rust | metal_rust | 2 | metal | abandoned desert warehouse | Heavy rust with paint remains
+metal_tread | metal_tread | 1 | metal | floor warehouse | Tread plate
+metal_grate | metal_grate | 1 | metal | floor warehouse city | Rusty metal grating
+asphalt_cracked | asphalt_cracked | 2 | asphalt | road street city suburb | Cracked old asphalt
+asphalt_clean | asphalt_clean | 2 | asphalt | road street city | Even dark asphalt
+pavement_slabs | pavement_slabs | 2 | concrete | street pavement sidewalk | Concrete paving slabs
+pavement_bricks | pavement_bricks | 2 | concrete | street pavement tokyo | Interlocking concrete pavers
+pavement_tactile | pavement_tactile | 1 | concrete | street pavement tokyo | Yellow tactile paving for the blind
+cobblestone | cobblestone | 2 | concrete | street city old | Rounded cobblestones
+crosswalk | crosswalk | 3 | concrete | street city tokyo | Zebra crossing of light and dark pavers
+lawn_mown | grass_lawn | 1.5 | grass | garden lawn suburb | Mown lawn for gardens
+sand_packed | sand_dense | 2 | sand | desert town ground | Packed sand of an unpaved street
+rubble_ground | rubble_ground | 2 | gravel | desert ruin ground | Ground covered in broken concrete and brick
+gravel_yard | gravel_grey | 2 | gravel | garden drive car park ground | Loose grey gravel of drives and car parks
+fabric_plaid_red | fabric_plaid_red | 0.6 | cloth | cloth kitchen table | Red checked cotton, as on kitchen tables
+fabric_floral_dark | fabric_floral | 0.6 | cloth | cloth sofa | Dark floral upholstery weave
+fabric_linen | fabric_linen | 0.5 | cloth | cloth curtain | Plain linen: tint it for curtains
+leather_brown | leather_brown | 1 | cloth | leather sofa car | Brown leather
+plywood | plywood | 1.5 | wood | boards window workshop | Plywood sheet, for boarded windows too
+cardboard | cardboard | 0.8 | wood | box | Corrugated cardboard
+wood_paint_peeling | wood_paint_peeling | 1.5 | wood | trim door stairs abandoned | White paint peeling off old dark wood: frames, trim, stairs
+planks_paint_worn | planks_paint_worn | 2 | wood | wall floor abandoned desert | Painted planks worn through to the wood

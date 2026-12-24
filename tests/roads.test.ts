@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
-import { Matrix4, Vector3 } from 'three/webgpu';
+import { Vector3 } from 'three/webgpu';
 import { Random } from '../engine/src/core/random.ts';
 import { hills, Land } from '../engine/src/place/roads/land.ts';
 import { arcs, JOINT_LIFT, RoadLine, through } from '../engine/src/place/roads/line.ts';
@@ -67,4 +67,3 @@ test('everything the generators ask the library for is on their lists', () => {
   for (const it of Object.values(index) as any[]) for (const f of Object.values(it.files) as string[]) assert.ok(fs.existsSync(path.join(root, 'library', f)), f);
   const mb = (Object.values(index) as any[]).reduce((s, i) => s + i.bytes, 0) / 1e6; assert.ok(mb < 8, `${mb} MB`);
 });
-void Matrix4;

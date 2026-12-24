@@ -1,0 +1,43 @@
+#!/usr/bin/env node
+// Cuts one arm with sleeve and hand out of a converted Rocketbox person (MIT) for the hands in front of the camera (maintainers only).
+//   node library/make/items/arms.mjs --from <folder with the converted people .glb> --tools <folder with node_modules, see build.mjs>
+// Only the right arm is stored; the engine mirrors it. The skeleton keeps its names and its T-pose: fingers along -X, palm down, thumb +Z.
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+const args = process.argv.slice(2), take = (n) => { const i = args.indexOf(n); return i < 0 ? '.' : args.splice(i, 2)[1]; }, from = path.resolve(take('--from')), req = createRequire(path.join(path.resolve(take('--tools')), 'x.js')), load = async (n) => { const m = await import(pathToFileURL(req.resolve(n))); return m.default && !m.NodeIO && !m.MeshoptDecoder ? m.default : m; };
+const { NodeIO, Document } = await load('@gltf-transform/core'), { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureAVIF } = await load('@gltf-transform/extensions'), { quantize, reorder, weld } = await load('@gltf-transform/functions'), { MeshoptDecoder, MeshoptEncoder } = await load('meshoptimizer'), sharp = await load('sharp');
+await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }), lib = path.resolve(import.meta.dirname, '../..');
+const ARMS = {
+  arm_gloved: { file: 'Police_Male_02', about: 'Dark field jacket, half-finger gloves: tactical police, soldiers', q: 56 },
+  arm_plain: { file: 'Security_Male_01', about: 'Grey-blue shirt sleeve, bare hand: guards, detectives, everybody else', q: 56 },
+  arm_bare: { file: 'Male_Adult_20', about: 'Pushed-up brown sweatshirt sleeve, bare forearms, digital watch: civilians', q: 56, data: { watch: true } },
+};
+const index = JSON.parse(fs.readFileSync(path.join(lib, 'index/items.json'), 'utf8'));
+for (const [id, spec] of Object.entries(ARMS)) {
+  const d = await io.read(path.join(from, spec.file + '.glb')), skin = d.getRoot().listSkins()[0], J = skin.listJoints(), names = J.map((j) => j.getName()), node = d.getRoot().listNodes().find((n) => n.getMesh()?.getName() === 'body'), p = node.getMesh().listPrimitives()[0], A = (s) => p.getAttribute(s), idx = p.getIndices(), n = A('POSITION').getCount();
+  const mine = new Set(names.map((x, i) => (/^right(UpperArm|LowerArm|Hand|Thumb|Index|Middle|Ring|Little)/.test(x) ? i : -1)).filter((i) => i >= 0)), keep = [...mine], v = [], w = [], share = new Float32Array(n);
+  // The mesh is stored with hanging arms; every vertex is carried into the T-pose by its bones, as the graphics card would do it.
+  const at = (j) => { const m = j.getWorldMatrix(); return [m[12], m[13], m[14]]; }, shoulder = at(J[names.indexOf('rightUpperArm')]), elbow = at(J[names.indexOf('rightLowerArm')]), IB = skin.getInverseBindMatrices(), mul = (a, b) => { const r = Array(16).fill(0); for (let c = 0; c < 4; c++) for (let q = 0; q < 4; q++) for (let k = 0; k < 4; k++) r[c * 4 + q] += a[k * 4 + q] * b[c * 4 + k]; return r; }, M = J.map((j, i) => mul(j.getWorldMatrix(), IB.getElement(i, []))), jj = [], ww = [];
+  const carry = (i, attr, dir) => { const q = A(attr).getElement(i, []), r = [0, 0, 0]; A('JOINTS_0').getElement(i, jj); A('WEIGHTS_0').getElement(i, ww); for (let k = 0; k < 4; k++) if (ww[k]) { const m = M[jj[k]]; for (let a = 0; a < 3; a++) r[a] += ww[k] * (m[a] * q[0] + m[4 + a] * q[1] + m[8 + a] * q[2] + (dir ? 0 : m[12 + a])); } if (dir) { const l = Math.hypot(...r) || 1; return r.map((x) => x / l); } return r; };
+  for (let i = 0; i < n; i++) { A('JOINTS_0').getElement(i, v); A('WEIGHTS_0').getElement(i, w); for (let k = 0; k < 4; k++) if (mine.has(v[k])) share[i] += w[k]; }
+  const tris = []; for (let i = 0; i < idx.getCount(); i += 3) { const t = [0, 1, 2].map((k) => idx.getScalar(i + k)); if (t.every((q) => { if (share[q] < 0.6) return false; return carry(q, 'POSITION')[0] < shoulder[0] - 0.10; })) tris.push(t); }
+  // The part of the picture that is used, as one rectangle.
+  let lo = [9, 9], hi = [-9, -9]; for (const t of tris) for (const q of t) { A('TEXCOORD_0').getElement(q, v); for (let k = 0; k < 2; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); } }
+  lo = lo.map((x) => Math.max(0, x - 0.004)); hi = hi.map((x) => Math.min(1, x + 0.004));
+  const map = new Map(), P = [], N = [], U = [], JO = [], WE = [], I = []; for (const t of tris) for (const q of t) { let k = map.get(q); if (k === undefined) { map.set(q, (k = P.length / 3)); const x = carry(q, 'POSITION'); P.push(x[0] - shoulder[0], x[1] - shoulder[1], x[2] - shoulder[2]); N.push(...carry(q, 'NORMAL', true)); A('TEXCOORD_0').getElement(q, v); U.push((v[0] - lo[0]) / (hi[0] - lo[0]), (v[1] - lo[1]) / (hi[1] - lo[1])); A('JOINTS_0').getElement(q, v); A('WEIGHTS_0').getElement(q, w); const l = [0, 1, 2, 3].map((i) => [keep.indexOf(v[i]), w[i]]).map(([j, x]) => (j < 0 ? [0, 0] : [j, x])), sum = l.reduce((a, b) => a + b[1], 0); JO.push(...l.map((x) => x[0])); WE.push(...l.map((x) => x[1] / sum)); } I.push(k); }
+  const doc = new Document(), buf = doc.createBuffer(), acc = (type, arr) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buf), root = doc.createNode(id), out = keep.map((i) => doc.createNode(names[i]).setTranslation(names[i] === 'rightUpperArm' ? [0, 0, 0] : J[i].getTranslation())); doc.createScene(id).addChild(root);
+  doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER }); doc.createExtension(EXTTextureAVIF).setRequired(true);
+  keep.forEach((i, k) => { const up = keep.indexOf(names.indexOf(J[i].getParentNode()?.getName())); (up < 0 ? root : out[up]).addChild(out[k]); });
+  const ibm = new Float32Array(keep.length * 16); keep.forEach((i, k) => { const q = at(J[i]); ibm.set([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, shoulder[0] - q[0], shoulder[1] - q[1], shoulder[2] - q[2], 1], k * 16); });
+  const sk = doc.createSkin('arm').setInverseBindMatrices(acc('MAT4', ibm)); out.forEach((j) => sk.addJoint(j));
+  const m0 = p.getMaterial(), mat = doc.createMaterial('arm').setRoughnessFactor(1).setMetallicFactor(0), put = async (t, size, q) => { const im = sharp(Buffer.from(t.getImage())), mm = await im.metadata(), box = { left: Math.floor(lo[0] * mm.width), top: Math.floor(lo[1] * mm.height), width: Math.ceil((hi[0] - lo[0]) * mm.width), height: Math.ceil((hi[1] - lo[1]) * mm.height) }; box.width = Math.min(box.width, mm.width - box.left); box.height = Math.min(box.height, mm.height - box.top); const h = Math.round((size * box.height) / box.width / 4) * 4; return doc.createTexture().setMimeType('image/avif').setImage(await im.extract(box).removeAlpha().resize(size, h, { fit: 'fill' }).avif({ quality: q, effort: 6, chromaSubsampling: '4:4:4' }).toBuffer()); };
+  mat.setBaseColorTexture(await put(m0.getBaseColorTexture(), 384, spec.q)).setNormalTexture(await put(m0.getNormalTexture(), 384, 56)).setMetallicRoughnessTexture(await put(m0.getMetallicRoughnessTexture(), 192, 50));
+  const mesh = doc.createMesh('arm').addPrimitive(doc.createPrimitive().setIndices(acc('SCALAR', new Uint16Array(I))).setAttribute('POSITION', acc('VEC3', new Float32Array(P))).setAttribute('NORMAL', acc('VEC3', new Float32Array(N))).setAttribute('TEXCOORD_0', acc('VEC2', new Float32Array(U))).setAttribute('JOINTS_0', acc('VEC4', new Uint8Array(JO))).setAttribute('WEIGHTS_0', acc('VEC4', new Float32Array(WE))).setMaterial(mat));
+  root.addChild(doc.createNode('sleeve').setMesh(mesh).setSkin(sk));
+  await doc.transform(weld(), reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ pattern: /^(NORMAL|TEXCOORD_\d|WEIGHTS_\d)$/, quantizeNormal: 10, quantizeTexcoord: 12 }));
+  const f = path.join(lib, 'items', id + '.glb'); await io.write(f, doc);
+  const hy = P.filter((_, i) => i % 3 === 0).reduce((a, b) => Math.min(a, b), 0);
+  console.log(id, tris.length, 'triangles', (fs.statSync(f).size / 1024).toFixed(0) + ' kB', 'uv', lo.map((x) => x.toFixed(3)), hi.map((x) => x.toFixed(3)), 'reach', hy.toFixed(3), 'elbow', (elbow[0] - shoulder[0]).toFixed(3));
+  index[id] = { kind: 'arm', hidden: true, about: spec.about, tags: ['hands'], files: { model: `items/${id}.glb` }, data: spec.data, bytes: fs.statSync(f).size, licence: 'MIT', author: 'Microsoft (Rocketbox)', source: 'https://github.com/microsoft/Microsoft-Rocketbox (' + spec.file + ')' };
+}
+fs.writeFileSync(path.join(lib, 'index/items.json'), JSON.stringify(index, null, 1));

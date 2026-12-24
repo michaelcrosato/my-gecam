@@ -1,0 +1,174 @@
+{
+ "fx_sprites": {
+  "kind": "fx",
+  "hidden": true,
+  "always": true,
+  "about": "Smoke, flames, explosions and marks behind g.fx",
+  "tags": [
+   "fx"
+  ],
+  "files": {
+   "sprites": "fx/sprites.avif",
+   "marks": "fx/marks.avif",
+   "normal": "fx/marks.normal.avif"
+  },
+  "data": {
+   "size": [
+    2048,
+    2048
+   ],
+   "strips": {
+    "wisp": {
+     "x": 0,
+     "y": 0,
+     "w": 128,
+     "h": 128,
+     "cols": 16,
+     "frames": 32,
+     "fps": 15,
+     "loop": true
+    },
+    "curl": {
+     "x": 0,
+     "y": 256,
+     "w": 128,
+     "h": 128,
+     "cols": 16,
+     "frames": 16,
+     "fps": 9,
+     "loop": true
+    },
+    "haze": {
+     "x": 0,
+     "y": 384,
+     "w": 128,
+     "h": 128,
+     "cols": 16,
+     "frames": 16,
+     "fps": 9,
+     "loop": true
+    },
+    "puff": {
+     "x": 0,
+     "y": 512,
+     "w": 128,
+     "h": 128,
+     "cols": 16,
+     "frames": 16,
+     "fps": 8,
+     "loop": true
+    },
+    "flame": {
+     "x": 0,
+     "y": 640,
+     "w": 128,
+     "h": 256,
+     "cols": 16,
+     "frames": 32,
+     "fps": 16,
+     "loop": true
+    },
+    "tongue": {
+     "x": 0,
+     "y": 1152,
+     "w": 64,
+     "h": 128,
+     "cols": 32,
+     "frames": 32,
+     "fps": 18,
+     "loop": true
+    },
+    "blast": {
+     "x": 0,
+     "y": 1280,
+     "w": 192,
+     "h": 192,
+     "cols": 10,
+     "frames": 25,
+     "fps": 25,
+     "loop": false
+    },
+    "burst": {
+     "x": 0,
+     "y": 1856,
+     "w": 128,
+     "h": 128,
+     "cols": 16,
+     "frames": 8,
+     "fps": 24,
+     "loop": true
+    },
+    "ball": {
+     "x": 1024,
+     "y": 1856,
+     "w": 128,
+     "h": 128,
+     "cols": 8,
+     "frames": 8,
+     "fps": 12,
+     "loop": true
+    }
+   }
+  },
+  "bytes": 313020,
+  "licence": "CC0-1.0",
+  "author": "Unity Labs Paris (flipbooks), this project (marks)",
+  "source": "https://unity.com/blog/engine-platform/free-vfx-image-sequences-flipbooks; library/make/items/fx.py"
+ },
+ "fx:fire": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "Sounds of the effect \"fire\"",
+  "files": {},
+  "needs": [
+   "fire_camp",
+   "fire_big"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "this project",
+  "source": "library/make/items/needs.mjs"
+ },
+ "fx:explosion": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "Sounds of the effect \"explosion\"",
+  "files": {},
+  "needs": [
+   "explosion_close",
+   "explosion_far",
+   "explosion_debris"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "this project",
+  "source": "library/make/items/needs.mjs"
+ },
+ "fx:glass": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "Sounds of the effect \"glass\"",
+  "files": {},
+  "needs": [
+   "glass_break",
+   "step_glass"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "this project",
+  "source": "library/make/items/needs.mjs"
+ },
+ "fx:sparks": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "Sounds of the effect \"sparks\"",
+  "files": {},
+  "needs": [
+   "electric_arc"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "this project",
+  "source": "library/make/items/needs.mjs"
+ }
+}

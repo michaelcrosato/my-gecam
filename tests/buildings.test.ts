@@ -62,9 +62,10 @@ describe('furnishing', () => {
     for (let seed = 1; seed < 25; seed++) {
       const p = draw(FLAT), r = new Random(seed); openUp(p, r, { state: 'lived_in' });
       const s = new Space(p, 0, r); let n = 0;
+      for (const { wall, high } of p.around(0)) for (const o of wall.openings) if (o.kind !== 'window') { const m = (o.a + o.b) / 2, c = wall.c + (high ? HALF : -HALF); s.keepDoor(wall.axis === 'x' ? m : c, wall.axis === 'x' ? c : m, o.b - o.a, wall.axis, high ? 1 : -1, true); }
       for (let i = 0; i < 30; i++) { const spot = s.wall(r.range(0.4, 2), r.range(0.3, 0.9), 1, { want: 'corner' }); if (spot) n++; assert.ok(s.open(), `seed ${seed}: the doors are cut off from each other`); if (spot?.edge) for (const [a, b] of spot.edge.doors) assert.ok(spot.s + spot.w / 2 <= a || spot.s - spot.w / 2 >= b, 'something stands in a doorway'); }
       assert.ok(n >= 4, `only ${n} things fitted`); const at = s.stand(); assert.ok(s.fits(at.x, at.z, 180, 0.6, 0.6, true));
-      for (const k of s.keys) { const way = s.route(k, at); assert.ok(way && way.length < 9, `seed ${seed}: no way from the door to where one stands`); let q: { x: number; z: number } = k; for (const w of way!) { const n = Math.ceil(Math.hypot(w.x - q.x, w.z - q.z) / 0.05); for (let i = 3; i <= n; i++) assert.ok(s.fits(q.x + ((w.x - q.x) * i) / n, q.z + ((w.z - q.z) * i) / n, 180, 0.24, 0.24, true), `seed ${seed}: the way leads through furniture`); q = w; } }
+      for (const k of s.keys) { const found = s.route(k, at), way = found?.way; assert.ok(found?.there && way!.length < 9, `seed ${seed}: no way from the door to where one stands`); let q: { x: number; z: number } = k; for (const w of way!) { const n = Math.ceil(Math.hypot(w.x - q.x, w.z - q.z) / 0.05); for (let i = 3; i <= n; i++) assert.ok(s.fits(q.x + ((w.x - q.x) * i) / n, q.z + ((w.z - q.z) * i) / n, 180, 0.24, 0.24, true), `seed ${seed}: the way leads through furniture`); q = w; } }
     }
   });
 });

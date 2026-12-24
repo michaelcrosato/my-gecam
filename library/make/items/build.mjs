@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 // Turns raw models into held items for library/items (maintainers only).
 //   node library/make/items/build.mjs --from <folder with the raw .glb files> --tools <folder whose node_modules has
-//        @gltf-transform/{core,extensions,functions}, meshoptimizer and sharp> [--probe] [id ...]
+//        @gltf-transform/{core,extensions,functions}, meshoptimizer and sharp> [--probe] [--draft] [id ...]
 // Result: metres, +Y up, business end +Z. Scene > (resting pose) > node `grip` with the main hand at its origin; inside it the
 // moving parts and the empties grip2, muzzle, eject, beam, sight. The specs with sources and licences are in spec.mjs.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { ITEMS } from './spec.mjs';
 const args = process.argv.slice(2), take = (n) => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = (n) => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); };
-const from = path.resolve(take('--from') ?? '.'), tools = path.resolve(take('--tools') ?? '.'), probe = flag('--probe'), req = createRequire(path.join(tools, 'x.js'));
+const from = path.resolve(take('--from') ?? '.'), tools = path.resolve(take('--tools') ?? '.'), probe = flag('--probe'), draft = flag('--draft'), req = createRequire(path.join(tools, 'x.js'));
 const load = async (n) => { const m = await import(pathToFileURL(req.resolve(n))); return m.default && !m.NodeIO && !m.MeshoptDecoder ? m.default : m; };
 const { NodeIO, Document } = await load('@gltf-transform/core'), { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureAVIF } = await load('@gltf-transform/extensions'), { quantize, reorder, weld } = await load('@gltf-transform/functions'), { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } = await load('meshoptimizer'), sharp = await load('sharp');
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -22,7 +22,7 @@ async function read(file, spec) {
     if (!m || (spec.keep && !spec.keep.test(name)) || (spec.drop && spec.drop.test(name))) continue;
     const W = n.getWorldMatrix(), flip = W[0] * (W[5] * W[10] - W[6] * W[9]) - W[4] * (W[1] * W[10] - W[2] * W[9]) + W[8] * (W[1] * W[6] - W[2] * W[5]) < 0;
     for (const p of m.listPrimitives()) {
-      const mat = p.getMaterial(), g = groups.get(mat) ?? groups.set(mat, { mat, P: [], N: [], U: [], src: [] }).get(mat), P = p.getAttribute('POSITION'), N = p.getAttribute('NORMAL'), U = p.getAttribute('TEXCOORD_0'), I = p.getIndices(), c = I ? I.getCount() : P.getCount(), v = [];
+      const mat = p.getMaterial(), node = spec.nodes?.[n.getName()] ?? spec.nodes?.[n.getParentNode()?.getName()] ?? '', key = `${node}|${groups.size && [...groups.values()].findIndex((x) => x.mat === mat && x.node === node)}|${mat?.getName()}|${n.getName()}`, g = [...groups.values()].find((x) => x.mat === mat && x.node === node) ?? groups.set(key, { mat, node, P: [], N: [], U: [] }).get(key), P = p.getAttribute('POSITION'), N = p.getAttribute('NORMAL'), U = p.getAttribute('TEXCOORD_0'), I = p.getIndices(), c = I ? I.getCount() : P.getCount(), v = [];
       for (let i = 0; i < c; i++) {
         const k = flip ? i - (i % 3) + [0, 2, 1][i % 3] : i, j = I ? I.getScalar(k) : k;
         P.getElement(j, v); g.P.push(W[0] * v[0] + W[4] * v[1] + W[8] * v[2] + W[12], W[1] * v[0] + W[5] * v[1] + W[9] * v[2] + W[13], W[2] * v[0] + W[6] * v[1] + W[10] * v[2] + W[14]);
@@ -36,13 +36,24 @@ async function read(file, spec) {
 const turn = (axis, deg) => { const c = Math.cos(deg * RAD), s = Math.sin(deg * RAD); return axis === 'x' ? [1, 0, 0, 0, c, -s, 0, s, c] : axis === 'y' ? [c, 0, s, 0, 1, 0, -s, 0, c] : [c, -s, 0, s, c, 0, 0, 0, 1]; };
 const apply = (g, m) => { for (const A of [g.P, g.N]) for (let i = 0; i < A.length; i += 3) { const [x, y, z] = [A[i], A[i + 1], A[i + 2]]; A[i] = m[0] * x + m[1] * y + m[2] * z; A[i + 1] = m[3] * x + m[4] * y + m[5] * z; A[i + 2] = m[6] * x + m[7] * y + m[8] * z; } };
 const box = (groups) => { const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const g of groups) for (let i = 0; i < g.P.length; i++) { lo[i % 3] = Math.min(lo[i % 3], g.P[i]); hi[i % 3] = Math.max(hi[i % 3], g.P[i]); } return { lo, hi }; };
-/** Turns the longest direction of the thing to Z. */
-function align(groups) {
+/** Turns the longest direction of the thing to Z; `along` turns with it. */
+function align(groups, along = groups) {
   let n = 0; const m = [0, 0, 0], C = new Float64Array(9);
   for (const g of groups) for (let i = 0; i < g.P.length; i += 3) { n++; for (let k = 0; k < 3; k++) m[k] += g.P[i + k]; } m.forEach((_, k) => (m[k] /= n));
   for (const g of groups) for (let i = 0; i < g.P.length; i += 3) for (let a = 0; a < 3; a++) for (let b = 0; b < 3; b++) C[a * 3 + b] += (g.P[i + a] - m[a]) * (g.P[i + b] - m[b]);
   let v = [0.3, 0.2, 0.9]; for (let k = 0; k < 200; k++) { const w = [0, 1, 2].map((a) => C[a * 3] * v[0] + C[a * 3 + 1] * v[1] + C[a * 3 + 2] * v[2]), l = Math.hypot(...w); v = w.map((x) => x / l); }
-  const yaw = Math.atan2(v[0], v[2]) / RAD, pitch = Math.asin(v[1]) / RAD; for (const g of groups) { apply(g, turn('y', -yaw)); apply(g, turn('x', pitch)); }
+  const yaw = Math.atan2(v[0], v[2]) / RAD, pitch = Math.asin(v[1]) / RAD; for (const g of new Set([...groups, ...along])) { apply(g, turn('y', -yaw)); apply(g, turn('x', pitch)); }
+}
+/** Guns that were modelled in some pose: the piece with that many triangles is the barrel and goes along Z, the rest hangs below it. */
+function straighten(groups, tris) {
+  let barrel = null; for (const g of groups) for (const p of pieces(g)) if (p.t.length === tris) { barrel = { P: p.t.flatMap((t) => g.P.slice(t * 9, t * 9 + 9)), N: [] }; }
+  if (!barrel) throw new Error(`no piece of ${tris} triangles`);
+  align([barrel], groups);
+  const flat = []; for (const g of groups) for (let i = 0; i < g.P.length; i += 3) flat.push([g.P[i], g.P[i + 1]]);
+  let best = [1e9, 0]; for (let a = -90; a < 90; a += 0.5) { const c = Math.cos(a * RAD), s = Math.sin(a * RAD); let lo = 1e9, hi = -1e9; for (const [x, y] of flat) { const q = c * x - s * y; lo = Math.min(lo, q); hi = Math.max(hi, q); } if (hi - lo < best[0]) best = [hi - lo, a]; }
+  for (const g of groups) apply(g, turn('z', best[1])); apply(barrel, turn('z', best[1]));
+  const mean = (l) => l.reduce((n, x) => n + x, 0) / l.length, all = groups.flatMap((g) => g.P); if (mean(all.filter((_, i) => i % 3 === 1)) > mean(barrel.P.filter((_, i) => i % 3 === 1))) for (const g of groups) apply(g, turn('z', 180));
+  if (mean(all.filter((_, i) => i % 3 === 2)) > mean(barrel.P.filter((_, i) => i % 3 === 2))) for (const g of groups) apply(g, turn('y', 180));
 }
 /** Pieces that hang together, so that slides, magazines and bolts can be told from the rest by where they are. */
 function pieces(g) {
@@ -56,27 +67,29 @@ function pieces(g) {
 async function image(t, size, q, kind) {
   const im = sharp(Buffer.from(t.getImage())), m = await im.metadata(), w = Math.min(size, m.width);
   let p = im.resize(w, Math.round((w * m.height) / m.width)); p = kind === 'color' ? p.removeAlpha() : p.removeAlpha();
-  return { bytes: await p.avif({ quality: q, effort: 7, chromaSubsampling: '4:4:4' }).toBuffer(), mean: (await p.clone().stats()).channels.map((c) => c.mean / 255) };
+  return { bytes: await p.avif({ quality: q, effort: 5, chromaSubsampling: '4:4:4' }).toBuffer(), mean: (await p.clone().stats()).channels.map((c) => c.mean / 255) };
 }
 
 async function make(id) {
   const s = ITEMS[id], groups = (await Promise.all([].concat(s.file).map((f) => read(f, s)))).flat();
   if (!groups.length) throw new Error(id + ': nothing left of the model');
   if (s.align) align(groups);
+  if (s.axis) straighten(groups, s.axis);
   for (const [a, d] of s.turn ?? []) for (const g of groups) apply(g, turn(a, d));
-  let b = box(groups); const k = s.length ? s.length / (b.hi[2] - b.lo[2]) : s.height ? s.height / (b.hi[1] - b.lo[1]) : 1; for (const g of groups) for (let i = 0; i < g.P.length; i++) g.P[i] *= k;
-  b = box(groups); const o = (s.grip ?? [0.5, 0.5, 0.5]).map((f, i) => (s.gripAt ? s.gripAt[i] : b.lo[i] + (b.hi[i] - b.lo[i]) * f)); for (const g of groups) for (let i = 0; i < g.P.length; i++) g.P[i] -= o[i % 3];
+  let b = box(groups); const k = s.length ? s.length / (b.hi[2] - b.lo[2]) : s.height ? s.height / (b.hi[1] - b.lo[1]) : s.scale ?? 1; for (const g of groups) for (let i = 0; i < g.P.length; i++) g.P[i] *= k;
+  b = box(groups); const o = s.gripAt ?? (s.grip ?? [0, 0, 0]).map((f, i) => (b.lo[i] + b.hi[i]) / 2 + f); for (const g of groups) for (let i = 0; i < g.P.length; i++) g.P[i] -= o[i % 3];
   b = box(groups);
   const size = b.hi.map((h, i) => +(h - b.lo[i]).toFixed(3)), total = groups.reduce((n, g) => n + g.P.length / 9, 0), f3 = (v) => v.map((x) => x.toFixed(3)).join(' ');
   if (probe) { console.log(`== ${id}  ${total} triangles  box ${f3(b.lo)} .. ${f3(b.hi)}  scale ${k.toFixed(5)}`); for (const g of groups) { console.log('  material', g.mat?.getName()); for (const p of pieces(g).filter((p) => p.t.length > 24).sort((x, y) => y.t.length - x.t.length).slice(0, 60)) console.log('   ', String(p.t.length).padStart(6), f3(p.lo), '..', f3(p.hi), s.part?.({ lo: p.lo, hi: p.hi, n: p.t.length }) ?? ''); } }
   const doc = new Document(), root = doc.createNode(id), held = doc.createNode('grip'), scene = doc.createScene(id).addChild(root), buf = doc.createBuffer(); root.addChild(held); void scene;
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER }); doc.createExtension(EXTTextureAVIF).setRequired(true);
+  const qmul = (a, b2) => [a[3] * b2[0] + a[0] * b2[3] + a[1] * b2[2] - a[2] * b2[1], a[3] * b2[1] - a[0] * b2[2] + a[1] * b2[3] + a[2] * b2[0], a[3] * b2[2] + a[0] * b2[1] - a[1] * b2[0] + a[2] * b2[3], a[3] * b2[3] - a[0] * b2[0] - a[1] * b2[1] - a[2] * b2[2]], quat = (l) => l.reduce((q, [ax, d]) => qmul([ax === 'x' ? Math.sin((d * RAD) / 2) : 0, ax === 'y' ? Math.sin((d * RAD) / 2) : 0, ax === 'z' ? Math.sin((d * RAD) / 2) : 0, Math.cos((d * RAD) / 2)], q), [0, 0, 0, 1]);
   // Triangles by part and material.
   const parts = new Map(), cut = s.tris ? Math.min(1, s.tris / total) : 1;
-  for (const g of groups) for (const p of pieces(g)) { const n = s.part?.({ lo: p.lo, hi: p.hi, n: p.t.length }) ?? 'body'; if (n === 'drop' || (p.t.length < (s.least ?? 0))) continue; const q = parts.get(n) ?? parts.set(n, new Map()).get(n), l = q.get(g) ?? q.set(g, []).get(g); for (const t of p.t) l.push(t); }
+  for (const g of groups) for (const p of pieces(g)) { const n = g.node || (s.part?.({ lo: p.lo, hi: p.hi, n: p.t.length }) ?? 'body'); if (n === 'drop' || (p.t.length < (s.least ?? 0))) continue; const q = parts.get(n) ?? parts.set(n, new Map()).get(n), l = q.get(g) ?? q.set(g, []).get(g); for (const t of p.t) l.push(t); }
   const mats = new Map(); let tris = 0;
   for (const [name, by] of parts) {
-    const pivot = s.pivot?.[name] ?? [0, 0, 0], node = doc.createNode(name).setTranslation(pivot), mesh = doc.createMesh(name); held.addChild(node.setMesh(mesh));
+    const pivot = s.pivot?.[name] ?? [0, 0, 0], node = doc.createNode(name).setTranslation(pivot).setRotation(quat(s.pose?.[name] ?? [])), mesh = doc.createMesh(name); held.addChild(node.setMesh(mesh));
     for (const [g, list] of by) {
       const P = new Float32Array(list.length * 9), N = new Float32Array(list.length * 9), U = new Float32Array(list.length * 6); list.forEach((t, i) => { for (let q = 0; q < 9; q++) { P[i * 9 + q] = g.P[t * 9 + q] - pivot[q % 3]; N[i * 9 + q] = g.N[t * 9 + q]; } for (let q = 0; q < 6; q++) U[i * 6 + q] = g.U[t * 6 + q]; });
       // Shared corners, then fewer triangles where the shape allows it.
@@ -91,14 +104,13 @@ async function make(id) {
         const a = g.mat, look = s.look?.(a?.getName() ?? '') ?? {}; m = doc.createMaterial(a?.getName() ?? 'plain').setBaseColorFactor(look.color ? [...look.color, 1] : [...(a?.getBaseColorFactor().slice(0, 3) ?? [0.5, 0.5, 0.5]), 1]).setRoughnessFactor(look.rough ?? a?.getRoughnessFactor() ?? 0.6).setMetallicFactor(look.metal ?? a?.getMetallicFactor() ?? 0); mats.set(a, m);
         const put = async (t, size, q, kind, set) => { if (!t) return; const r = await image(t, size, q, kind); set(doc.createTexture(`${a.getName()} ${kind}`).setImage(r.bytes).setMimeType('image/avif')); if (probe) console.log('   ', kind, (r.bytes.length / 1024).toFixed(0) + ' kB', r.mean.map((x) => x.toFixed(2)).join(' ')); };
         const [c, n, r] = s.maps ?? [1024, 512, 512];
-        if (!look.plain) { await put(a?.getBaseColorTexture(), c, s.q ?? 50, 'color', (t) => m.setBaseColorTexture(t)); await put(a?.getNormalTexture(), n, 54, 'normal', (t) => m.setNormalTexture(t)); await put(a?.getMetallicRoughnessTexture(), r, 46, 'rough', (t) => m.setMetallicRoughnessTexture(t)); }
+        if (!look.plain && !draft) { await put(a?.getBaseColorTexture(), c, s.q ?? 50, 'color', (t) => m.setBaseColorTexture(t)); await put(a?.getNormalTexture(), n, 54, 'normal', (t) => m.setNormalTexture(t)); await put(a?.getMetallicRoughnessTexture(), r, 46, 'rough', (t) => m.setMetallicRoughnessTexture(t)); }
         if (look.glow) m.setEmissiveFactor(look.glow);
       }
       const A = (type, arr) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buf);
       mesh.addPrimitive(doc.createPrimitive().setIndices(A('SCALAR', I2)).setAttribute('POSITION', A('VEC3', new Float32Array(P2))).setAttribute('NORMAL', A('VEC3', new Float32Array(N2))).setAttribute('TEXCOORD_0', A('VEC2', new Float32Array(U2))).setMaterial(m));
     }
   }
-  const qmul = (a, b2) => [a[3] * b2[0] + a[0] * b2[3] + a[1] * b2[2] - a[2] * b2[1], a[3] * b2[1] - a[0] * b2[2] + a[1] * b2[3] + a[2] * b2[0], a[3] * b2[2] + a[0] * b2[1] - a[1] * b2[0] + a[2] * b2[3], a[3] * b2[3] - a[0] * b2[0] - a[1] * b2[1] - a[2] * b2[2]], quat = (l) => l.reduce((q, [ax, d]) => qmul([ax === 'x' ? Math.sin((d * RAD) / 2) : 0, ax === 'y' ? Math.sin((d * RAD) / 2) : 0, ax === 'z' ? Math.sin((d * RAD) / 2) : 0, Math.cos((d * RAD) / 2)], q), [0, 0, 0, 1]);
   for (const [n, at] of Object.entries(s.at ?? {})) held.addChild(doc.createNode(n).setTranslation(at.slice(0, 3)).setRotation(quat(at[3] ?? [])));
   // Resting pose: lying on its side, or standing.
   const rest = s.rest ?? [['z', 90]]; { const g2 = groups.map((g) => ({ P: g.P.slice(), N: [] })); for (const [a, d] of rest) for (const g of g2) apply(g, turn(a, d)); const r = box(g2); held.setRotation(quat(rest)).setTranslation([-(r.lo[0] + r.hi[0]) / 2, -r.lo[1], -(r.lo[2] + r.hi[2]) / 2]); }

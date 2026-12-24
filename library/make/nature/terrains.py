@@ -32,10 +32,11 @@ def crs(lat, lon): return f'+proj=aeqd +lat_0={lat} +lon_0={lon} +datum=WGS84 +u
 def grid(size, n): return from_origin(-size / 2, size / 2, size / n, size / n)
 def corners(lat, lon, size):
     t = Transformer.from_crs(crs(lat, lon), 'EPSG:4326', always_xy=True); g = np.linspace(-size / 2, size / 2, 9); x, y = np.meshgrid(g, g); lo, la = t.transform(x.ravel(), y.ravel()); return lo.min(), la.min(), lo.max(), la.max()
-def warp(url, lat, lon, size, n, how, nodata=None):
+def warp(url, lat, lon, size, n, how):
+    # Copernicus files do not say that the 0 outside a tile means nothing: tell it here, or the first tile wins with zeros.
     for k in range(4):
         try:
-            with rasterio.open(url) as d, WarpedVRT(d, crs=crs(lat, lon), transform=grid(size, n), width=n, height=n, resampling=how, nodata=nodata if nodata is not None else d.nodata, warp_mem_limit=256) as v: return v.read(1, masked=True)
+            with rasterio.open(url) as d, WarpedVRT(d, crs=crs(lat, lon), transform=grid(size, n), width=n, height=n, resampling=how, nodata=0 if 'copernicus-dem' in url else d.nodata, warp_mem_limit=256) as v: return v.read(1, masked=True)
         except rasterio.errors.RasterioIOError as e:
             if '404' in str(e) or 'does not exist' in str(e) or 'not recognized' in str(e): return None
             time.sleep(3 * (k + 1))
@@ -95,7 +96,8 @@ def still_water(h, wet, cell):
         if hi - lo < 5: level[o] = np.where(m, np.float32(np.percentile(v, 30)), level[o]); kinds.append(('lake', float(area[i]) * cell * cell / 1e6))
         else: level[o] = np.where(m, soft[o] - .6, level[o]); kinds.append(('river', float(area[i]) * cell * cell / 1e6))
     d, (iy, ix) = ndi.distance_transform_edt(~wet, return_indices=True); inside = ndi.distance_transform_edt(wet); near = level[iy, ix]; sd = np.where(wet, -(inside - .5), d - .5) * cell
-    beach = near + .15 + np.clip(d - 1, 0, None) * cell * .03; k = np.clip((d - 1.6) / 3.2, 0, 1); k = k * k * (3 - 2 * k); land = np.maximum(np.where(np.isnan(near), h, beach * (1 - k) + h * k), np.where(np.isnan(near), h, near + .1)); return np.where(wet, level, land).astype(np.float32), wet, sd.astype(np.float32), kinds
+    beach = near + .15 + np.clip(d - 1, 0, None) * cell * .03; k = np.clip((d - 1.6) / 3.2, 0, 1); k = k * k * (3 - 2 * k); close = (d < 5) & ~np.isnan(near)       # only the banks: far below a mountain lake its level means nothing
+    land = np.where(close, np.maximum(beach * (1 - k) + h * k, near + .1), h); return np.where(wet, level, land).astype(np.float32), wet, sd.astype(np.float32), kinds
 def pack(h, step):
     """Heights as whole steps, second differences, low and high bytes apart, deflated."""
     q = np.round(h / step).astype(np.int32); base = int(q.min()); q -= base; p = q.copy(); p[:, 1:] -= q[:, :-1]; r = p.copy(); r[1:] -= p[:-1]; z = np.where(r >= 0, r * 2, -r * 2 - 1).astype(np.uint16); return zlib.compress((z & 255).astype(np.uint8).tobytes() + (z >> 8).astype(np.uint8).tobytes(), 9), base * step

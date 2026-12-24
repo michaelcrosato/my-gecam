@@ -17,4 +17,5 @@ for (const [name, p] of Object.entries(packs)) {
   index['motions_' + name] = { kind: 'motions', about: `Movements for people (${list.length} clips)`, hidden: true, files: { data: file }, bytes: z.length, licence: p.licence, author: p.author, source: p.source };
   console.log(name, list.length, 'clips', (z.length / 1024).toFixed(0), 'KB', 'unpacked', (raw.length / 1024).toFixed(0));
 }
-const f = path.join(LIB, 'index/people.json'), old = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}; fs.writeFileSync(f, JSON.stringify({ ...index, ...Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith('motions_'))) }, null, 0).replace(/\},"(?=\w+":\{"kind)/g, '},\n"') + '\n');
+const f = path.join(LIB, 'index/people.json'), old = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}, all = { ...index, ...Object.fromEntries(Object.entries(old).filter(([k]) => !k.startsWith('motions_'))) };
+fs.writeFileSync(f, '{\n' + Object.entries(all).map(([k, v]) => `${JSON.stringify(k)}: ${JSON.stringify(v)}`).join(',\n') + '\n}\n');

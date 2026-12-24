@@ -1,0 +1,29 @@
+import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three/webgpu';
+import type { Game } from '../contract.ts';
+import type { Car } from './car.ts';
+
+const nothing = new MeshBasicMaterial(), shapes = new Map<string, BoxGeometry[]>();
+/** Two boxes a little inside the bodywork: people walk round them, shots meet the real panels first. */
+function boxesOf(c: Car): BoxGeometry[] {
+  let b = shapes.get(c.id); if (b) return b; const o = c.data.outline, L = o.to - o.from, hood = Math.min(...o.top.slice(0, 3)), roof = c.plan.high, w = c.plan.half - 0.09, box = (x: number, y0: number, y1: number, z0: number, z1: number) => new BoxGeometry(x * 2, y1 - y0, z1 - z0).translate(0, (y0 + y1) / 2, (z0 + z1) / 2), high = o.top.map((t, i) => (t > roof - 0.3 ? i : -1)).filter((i) => i >= 0);
+  b = [box(w, 0.12, Math.max(0.5, hood - 0.08), o.from + 0.1, o.to - 0.1)]; if (roof - hood > 0.25) b.push(box(w * 0.84, 0.3, roof - 0.1, o.from + (high[0] * L) / 10 + 0.12, o.from + ((high[high.length - 1] + 1) * L) / 10 - 0.12)); shapes.set(c.id, b); return b;
+}
+const MOST = 6;
+
+/** Makes vehicles solid for people on foot. Standing ones block paths like walls; moving ones only near somebody who walks. */
+export class Blocks {
+  private g: Game; private still = new Map<Car, Object3D>(); private pool: { o: Object3D; car: Car | null }[] = []; private n = 0;
+  constructor(g: Game) { this.g = g; }
+  private build(c: Car, moves: boolean): Object3D { const o = new Object3D(); o.name = 'vehicle block'; o.userData.vehicle = c; for (const b of boxesOf(c)) { const m = new Mesh(b, nothing); m.visible = false; m.userData.vehicle = c; m.userData.rays = false; o.add(m); } o.position.copy(c.object.position); o.quaternion.copy(c.object.quaternion); this.g.world.add(o, { solid: 'mesh', surface: 'metal', moves }); return o; }
+  step(cars: readonly Car[]): void {
+    const made = (this.g as any).made as Map<string, any> | undefined, player = made?.get('player'), people = made?.get('people')?.all as { position: Vector3 }[] | undefined, onFoot = !!player && !player.vehicle; if (!onFoot && !people?.length) return;
+    for (const [c, o] of this.still) if (c.gone || !c.body.asleep) { this.g.world.remove(o); this.still.delete(c); }
+    for (const c of cars) if (c.body.asleep && !c.gone && !this.still.has(c)) this.still.set(c, this.build(c, false));
+    if (this.n++ % 3 && this.pool.length === 0) return;
+    // Moving ones: the few that are closest to somebody walking.
+    const close = (c: Car): boolean => { if (c.body.asleep || c.rail) return false; const near = (p: Vector3) => p.distanceToSquared(c.position) < 100; if (onFoot && near(player.position)) return true; if (people) for (const p of people) if (near(p.position)) return true; return false; };
+    for (const p of this.pool) if (p.car && (p.car.gone || !close(p.car))) { this.g.world.remove(p.o); p.car = null; } this.pool = this.pool.filter((p) => p.car);
+    for (const c of cars) { if (this.pool.length >= MOST) break; if (!this.pool.some((p) => p.car === c) && close(c)) this.pool.push({ o: this.build(c, true), car: c }); }
+    for (const p of this.pool) if (p.o.position.distanceToSquared(p.car!.position) > 0.0025) { p.o.position.copy(p.car!.position); p.o.quaternion.copy(p.car!.object.quaternion); }
+  }
+}

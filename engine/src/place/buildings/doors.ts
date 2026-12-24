@@ -1,0 +1,183 @@
+import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three/webgpu';
+import type { Done, Game } from '../../contract.ts';
+import type { Look } from './look.ts';
+import { Builder, type V3 } from './mesh.ts';
+import type { MeshStandardMaterial } from 'three/webgpu';
+
+export const RAD = Math.PI / 180;
+/** Plays a library sound if the game has it. */
+export function sfx(g: Game, id: string, at: Vector3, gain = 1): void {
+  const a = (g as any).assets;
+  if (a.source.items[id] && a.has(id)) try { g.sound.play(id, { at, gain }); } catch { /* the sound part is missing */ }
+}
+/** Something from a part that may not exist. */
+export function maybe(fn: () => void): void { try { fn(); } catch (e) { if (!/not built yet|there is no/.test(String((e as Error).message))) throw e; } }
+
+export type DoorStyle = 'panel' | 'flush' | 'front' | 'glass' | 'screen' | 'boards' | 'metal';
+export interface DoorSpec { style?: DoorStyle; color?: string; locked?: boolean; /** 0 shut .. 1 wide open. */ open?: number; /** Kicks it takes to burst it; 0 = cannot be forced. */ strength?: number; hinge?: 'a' | 'b'; swing?: 'low' | 'high'; age?: number }
+
+/** Draws a door leaf: hinge at x = 0, reaching to x = w, standing on y = 0, middle of its thickness at z = 0. */
+export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: number, color: string, age: number): void {
+  const T = style === 'front' || style === 'metal' ? 0.044 : 0.036, t = T / 2, m = style === 'boards' && look.has('planks_paint_worn') ? look.tile('planks_paint_worn', { age, tint: color }) : age > 0.7 && look.has('wood_paint_peeling') && style !== 'metal' ? look.tile('wood_paint_peeling', { age, tint: '#cfc8b8' }) : look.paint(color, { rough: style === 'metal' ? 0.45 : 0.5, age: 0.25 + age * 0.75 });
+  const slab = (x0: number, y0: number, x1: number, y1: number, d = t, faces = 'xXyYzZ') => b.box(m, x0, y0, -d, x1, y1, d, faces, 'y');
+  /** A sunk panel with sloping edges on both faces. */
+  const sunk = (x0: number, y0: number, x1: number, y1: number) => {
+    const e = 0.022, d = t - 0.012;
+    for (const s of [1, -1]) {
+      const q = (p: V3[]) => b.quad(m, s > 0 ? p : [...p].reverse(), [[0, 0], [0.1, 0], [0.1, 0.1], [0, 0.1]], [0.82, 0.82, 0.82, 0.82]);
+      q([[x0, y0, t * s], [x1, y0, t * s], [x1 - e, y0 + e, d * s], [x0 + e, y0 + e, d * s]]); q([[x1, y0, t * s], [x1, y1, t * s], [x1 - e, y1 - e, d * s], [x1 - e, y0 + e, d * s]]);
+      q([[x1, y1, t * s], [x0, y1, t * s], [x0 + e, y1 - e, d * s], [x1 - e, y1 - e, d * s]]); q([[x0, y1, t * s], [x0, y0, t * s], [x0 + e, y0 + e, d * s], [x0 + e, y1 - e, d * s]]);
+      b.quad(m, s > 0 ? [[x0 + e, y0 + e, d], [x1 - e, y0 + e, d], [x1 - e, y1 - e, d], [x0 + e, y1 - e, d]] : [[x1 - e, y0 + e, -d], [x0 + e, y0 + e, -d], [x0 + e, y1 - e, -d], [x1 - e, y1 - e, -d]], [[x0, -y0], [x1, -y0], [x1, -y1], [x0, -y1]]);
+    }
+  };
+  if (style === 'flush' || style === 'metal' || style === 'boards') {
+    slab(0, 0, w, h);
+    if (style === 'boards') for (const y of [0.2, h * 0.5, h - 0.35]) b.box(m, 0.03, y, t, w - 0.03, y + 0.12, t + 0.02, undefined, 'x', 0.8);
+  } else {
+    const S = 0.105, top = 0.115, foot = 0.21, lock = 0.9, rows: [number, number, number][] = style === 'glass' || style === 'screen' ? [[foot, lock - 0.1, 1]] : style === 'front' ? [[foot, 0.78, 2], [0.92, 1.42, 2]] : [[foot, 0.82, 2], [1.0, 1.52, 2], [1.62, h - top, 2]];
+    slab(0, 0, S, h); slab(w - S, 0, w, h); slab(S, 0, w - S, foot, t, 'yYzZ'); slab(S, h - top, w - S, h, t, 'yYzZ');
+    let y = foot;
+    for (const [y0, y1, n] of rows) {
+      if (y0 > y) slab(S, y, w - S, y0, t, 'yYzZ');
+      const mid = n === 2 ? 0.09 : 0, pw = (w - 2 * S - mid) / n;
+      for (let i = 0; i < n; i++) { const x = S + i * (pw + mid); sunk(x, y0, x + pw, y1); if (i) slab(x - mid, y0, x, y1, t, 'xXzZ'); }
+      y = y1;
+    }
+    if (y < h - top) {
+      if (style === 'panel') slab(S, y, w - S, h - top, t, 'yYzZ');
+      else { // lights: a pane of glass, on front doors small and high up
+        const y0 = y + 0.1, pane = look.glass(0.25);
+        slab(S, y, w - S, y0, t, 'yYzZ');
+        b.quad(pane, [[S, y0, 0], [w - S, y0, 0], [w - S, h - top, 0], [S, h - top, 0]], [[0, 0], [1, 0], [1, 1], [0, 1]]);
+        const c = style === 'glass' ? 2 : 3, r = style === 'glass' ? 3 : 1;
+        for (let i = 1; i < c; i++) { const x = S + ((w - 2 * S) * i) / c; slab(x - 0.011, y0, x + 0.011, h - top, 0.012); }
+        for (let i = 1; i < r; i++) { const q = y0 + ((h - top - y0) * i) / r; slab(S, q - 0.011, w - S, q + 0.011, 0.012); }
+      }
+    }
+  }
+  const metal = age > 0.6 ? look.paint('#6a5a40', { rough: 0.5, metal: 1 }) : style === 'metal' ? look.steel : look.brass;
+  for (const s of [1, -1]) { // knobs with their plates
+    b.block(metal, w - 0.06, 0.9, (t + 0.002) * s, 0.045, 0.16, 0.004);
+    b.with(new Object3D().matrix.clone().makeRotationX((Math.PI / 2) * s).setPosition(w - 0.06, 0.98, t * s), () => b.lathe(metal, 0, 0, 0, [[0.012, 0], [0.011, 0.025], [0.024, 0.036], [0.029, 0.05], [0.024, 0.062], [0, 0.066]], 12));
+  }
+  for (const y of [0.22, h - 0.25]) b.bar(metal, [[-0.004, y - 0.045, t + 0.002], [-0.004, y + 0.045, t + 0.002]], 0.007, 6);
+}
+
+let hidden: MeshBasicMaterial | null = null;
+/** A real door: swings, creaks, is solid where it is, can be locked, knocked at and kicked in. */
+export class Door {
+  /** Turn and move nothing here yourself; use open(), close(). */
+  readonly object = new Group();
+  /** Middle of the doorway on the floor, in the world. */
+  readonly position = new Vector3();
+  /** Standing places a step away on either side. */
+  readonly sides: [Vector3, Vector3] = [new Vector3(), new Vector3()];
+  /** Names of the rooms it joins; 'outside' for the open air. */
+  readonly rooms: [string, string];
+  readonly width: number;
+  /** What stops people and bullets. */
+  readonly solid: Object3D;
+  locked: boolean;
+  strength: number;
+  broken = false;
+  /** Degrees it stands open now. */
+  angle = 0;
+  /** What stands behind it opens no further than this. */
+  max = 96;
+  private g: Game;
+  private rest: number;
+  private way: number;
+  private from = 0;
+  private to = 0;
+  private t = 1;
+  private seconds = 1;
+  private burst = 0;
+  private knob = new Object3D();
+  private rattle = 0;
+  private toHigh: boolean;
+
+  constructor(g: Game, o: { root: Object3D; at: V3; yaw: number; way: number; width: number; height: number; rooms: [string, string]; look: Look; spec: DoorSpec; across: V3; high: boolean }) {
+    this.g = g; this.rooms = o.rooms; this.toHigh = o.high; this.width = o.width; this.rest = o.yaw; this.way = o.way;
+    const s = o.spec, w = o.width - 0.006, h = o.height - 0.012, b = new Builder();
+    this.locked = !!s.locked; this.strength = s.strength ?? 1;
+    leaf(b, o.look, s.style ?? 'panel', w, h, s.color ?? '#d6cfbf', s.age ?? 0.3);
+    for (const [, group] of b.meshes()) for (const m of [...group.children]) this.object.add(m);
+    hidden ??= new MeshBasicMaterial();
+    const solid = new Mesh(new BoxGeometry(w, h, 0.045).translate(w / 2, h / 2, 0), hidden);
+    solid.visible = false; solid.userData.door = this; this.solid = solid;
+    this.object.add(solid);
+    this.knob.position.set(w - 0.06, 0.98, 0); this.object.add(this.knob);
+    this.object.position.set(o.at[0], o.at[1] + 0.008, o.at[2]);
+    this.object.name = 'door';
+    o.root.add(this.object);
+    this.angle = this.from = this.to = (s.open ?? 0) * 92;
+    this.pose();
+    this.object.updateWorldMatrix(true, true);
+    g.world.add(solid, { solid: 'mesh', moves: true, surface: s.style === 'metal' ? 'metal' : 'wood' });
+    const mid = new Vector3(o.at[0] + Math.cos(o.yaw) * (o.width / 2), o.at[1], o.at[2] - Math.sin(o.yaw) * (o.width / 2)), n = new Vector3(...o.across);
+    this.position.copy(o.root.localToWorld(mid.clone()));
+    this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -0.75))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, 0.75)));
+    const at = this.knob, can = () => !this.moving;
+    g.player.usable(at, { label: 'Open the door', use: () => void this.open(), reach: 1.9, when: () => can() && this.angle < 8 && !this.locked });
+    g.player.usable(at, { label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && this.angle >= 8 && !this.broken });
+    g.player.usable(at, { label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 });
+    g.player.usable(at, { label: 'Try the door', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 });
+  }
+  /** Does it swing into the room on the high side (south or east) of its wall? */
+  sweeps(high: boolean): boolean { return this.toHigh === high; }
+  get moving(): boolean { return this.t < 1; }
+  get isOpen(): boolean { return this.angle > 50; }
+  private pose(): void { this.object.rotation.y = this.rest + this.way * this.angle * RAD + Math.sin(this.rattle * 60) * this.rattle * 0.02; }
+  private go(to: number, seconds: number): Done {
+    this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
+    const self = this;
+    return { get done() { return self.t >= 1; } };
+  }
+  /** Opens it over some seconds; `share` 1 is wide open. A locked door only rattles. */
+  open(seconds = 1.1, share = 1): Done {
+    if (this.locked) { this.try(); return { done: true }; }
+    sfx(this.g, seconds > 1.6 ? 'door_open_creak' : 'door_open_wood', this.position);
+    return this.go(this.max * share, seconds);
+  }
+  close(seconds = 0.9): Done { sfx(this.g, seconds < 0.35 ? 'door_slam' : 'door_close_wood', this.position); return this.go(0, seconds); }
+  toggle(): Done { return this.angle > 8 ? this.close() : this.open(); }
+  /** Rattles the handle of a locked door. */
+  try(): void { this.rattle = 0.5; sfx(this.g, 'door_handle', this.position); }
+  knock(): void { sfx(this.g, 'knock_door', this.position); maybe(() => this.g.sound.contact('hit', 'wood', this.position, 0.5)); }
+  /** One kick. True when the door has burst open. */
+  kick(): boolean {
+    this.g.cam.shake(1.1);
+    sfx(this.g, 'knock_pound', this.position, 1.4); maybe(() => this.g.sound.contact('hit', 'wood', this.position, 1));
+    if (this.strength <= 0 && this.locked) { this.rattle = 0.5; return false; }
+    if (this.locked && --this.strength > 0) { this.rattle = 0.5; return false; }
+    const at = this.object.localToWorld(new Vector3(this.width - 0.03, 1, 0));
+    maybe(() => { this.g.fx.burst('splinters', at, { size: 0.5 }); this.g.fx.burst('dust', at, { size: 0.6 }); });
+    if (this.locked) this.broken = true;
+    this.locked = false; this.burst = 1;
+    sfx(this.g, 'door_slam', this.position, 1.5);
+    this.go(this.max, 0.22);
+    return true;
+  }
+  step(dt: number): void {
+    if (this.rattle > 0) { this.rattle = Math.max(0, this.rattle - dt * 1.6); this.pose(); }
+    if (this.t >= 1) return;
+    const t = Math.min(1, this.t + dt / this.seconds), e = this.burst ? t : t * t * (3 - 2 * t), next = this.from + (this.to - this.from) * e;
+    if (!this.burst) { // it pushes whoever stands there aside, slowly, and never pins anybody to the wall
+      const touch = this.blocked(next);
+      if (touch === 2) return;
+      if (touch === 1) { this.t = Math.min(1, this.t + (dt / this.seconds) * 0.35); const k = this.t * this.t * (3 - 2 * this.t); this.angle = this.from + (this.to - this.from) * k; this.pose(); return; }
+    }
+    this.t = t; this.angle = next;
+    if (t >= 1 && this.burst) { this.burst = 0; this.from = this.angle; this.to = this.max - 9; this.t = 0; this.seconds = 0.5; } // bounces off the wall behind
+    this.pose();
+  }
+  /** 0 free, 1 the leaf touches the player, 2 it would squeeze them. */
+  private blocked(next: number): 0 | 1 | 2 {
+    if (this.g.player.vehicle) return 0;
+    const sign = Math.sign(next - this.angle) * this.way, p = new Vector3().copy(this.g.player.position);
+    this.object.worldToLocal(p);
+    if (p.y < -1.6 || p.y > 2 || p.x < -0.05 || p.x > this.width + 0.2 || -p.z * sign < -0.02 || -p.z * sign > 0.31) return 0;
+    return p.x < 0.42 || next > 68 ? 2 : 1;
+  }
+}
+export type { MeshStandardMaterial };

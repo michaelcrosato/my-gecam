@@ -8,7 +8,7 @@ const { default: sharp } = await need('sharp'), { Document, NodeIO } = await nee
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
 const HERE = import.meta.dirname, LIB = path.resolve(HERE, '../..'), CAST = JSON.parse(fs.readFileSync(path.join(HERE, 'cast.json'), 'utf8'));
 const [RAW, ROOTS, ...rest] = process.argv.slice(2), opt = (k, d) => { const i = rest.indexOf('--' + k); return i < 0 ? d : rest[i + 1]; };
-const roots = (ROOTS ?? '').split(','), OUT = opt('out', path.join(LIB, 'people')), DEBUG = opt('debug', null), Q = +opt('q', 52), S = 2; // positions are stored as p / 2 in normalised int16
+const roots = (ROOTS ?? '').split(','), OUT = opt('out', path.join(LIB, 'people')), DEBUG = opt('debug', null), Q = +opt('q', 52); let S = 2; // positions are stored as p / S in normalised int16
 sharp.concurrency(3); fs.mkdirSync(OUT, { recursive: true });
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x)), lerp = (a, b, t) => a + (b - a) * t, med = (a) => a.sort((x, y) => x - y)[a.length >> 1];
 const qrotInv = (q, v) => { const [x, y, z, w] = [-q[0], -q[1], -q[2], q[3]], tx = 2 * (y * v[2] - z * v[1]), ty = 2 * (z * v[0] - x * v[2]), tz = 2 * (x * v[1] - y * v[0]); return [v[0] + w * tx + y * tz - z * ty, v[1] + w * ty + z * tx - x * tz, v[2] + w * tz + x * ty - y * tx]; };
@@ -29,10 +29,12 @@ function load(avatar) {
 }
 const kindOf = (m) => (/_head$/.test(m) ? 'head' : /_body$/.test(m) ? 'body' : /glass/.test(m) ? 'glasses' : /opacity/.test(m) ? 'hair' : 'gear');
 
+/** Khaki, sand and beige cloth has the colour of skin: `bare` in the cast says where skin may show besides hands and neck: f forearms, u upper arms, l legs, t trunk. */
+const mayBeBare = (c, tm, i) => { const j = tm.joint[i], b = c.bare ?? '', y = tm.pos[i * 3 + 1] / (c.child ? 0.79 : 1), x = Math.abs(tm.pos[i * 3]); if (j < 0) return false; const n = NAMES[j]; return /Hand|Thumb|Index|Middle|Ring|Little|neck|head|jaw/.test(n) || (/LowerArm/.test(n) ? b.includes('f') : /UpperArm|Shoulder/.test(n) ? b.includes('u') || (y > 1.36 && x < 0.13) : /Leg|Foot|Toes/.test(n) ? b.includes('l') || (b.includes('k') && y < 0.52) : b.includes('t') || (!b.includes('x') && y > (c.sex === 'f' || /Female/.test(c.from) ? 1.16 : 1.31) && x < 0.13)); };
 async function build(id) {
   const t0 = Date.now(), c = CAST[id], a = load(c.from); for (const p of a.prims) p.kind = kindOf(p.material);
   if (c.drop) a.prims = a.prims.filter((p) => !new RegExp(c.drop).test(p.material));
-  await RECIPES[c.recipe]?.shape?.(a, c, NAMES);
+  await RECIPES[c.recipe]?.shape?.(a, c, NAMES); S = a.height > 1.95 ? 3 : 2;
   // How open every vertex is to the sky, and how thin the body is there.
   { const solid = (p) => p.kind !== 'hair' && p.kind !== 'glasses'; let nv = 0, ni = 0; for (const p of a.prims) { nv += p.nv; if (solid(p)) ni += p.I.length; } const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), I = new Uint32Array(ni); let v = 0, q = 0; for (const p of a.prims) { P.set(p.P, v * 3); N.set(p.N, v * 3); if (solid(p)) { for (let i = 0; i < p.I.length; i++) I[q + i] = p.I[i] + v; q += p.I.length; } p.v0 = v; v += p.nv; } const r = bakeAO(P, N, makeBVH(P, I)); for (const p of a.prims) { p.ao = r.ao.slice(p.v0, p.v0 + p.nv); p.thin = r.thin.slice(p.v0, p.v0 + p.nv); } }
   const of = (k) => a.prims.filter((p) => p.kind === k), jn = NAMES, head = of('head')[0], body = of('body')[0];
@@ -43,7 +45,7 @@ async function build(id) {
   a.joints.forEach((x, i) => { const p = x.parent ? a.joints[NAMES.indexOf(x.parent)] : null; (p ? nodes[NAMES.indexOf(x.parent)] : root).addChild(nodes[i]); nodes[i].setTranslation((p ? qrotInv(p.N, x.pos.map((v, k) => v - p.pos[k])) : x.pos).map((v) => +v.toFixed(5))); skin.addJoint(nodes[i]); ibm.push(...inverseBind(x.pos, x.N, S)); });
   skin.setInverseBindMatrices(doc.createAccessor('ibm', buf).setType('MAT4').setArray(new Float32Array(ibm))).setSkeleton(nodes[0]);
   // ---- skin colour of this person: median texel at cheeks and brow
-  const texOf = (p, k) => (p.images[k] ? readTGA(where(c.from, p.images[k])) : null), hc = texOf(head, 'color'), at = (t, u, v) => { const x = clamp(Math.floor(u * t.w), 0, t.w - 1), y = clamp(Math.floor(v * t.h), 0, t.h - 1), o = (y * t.w + x) * 4; return [t.data[o], t.data[o + 1], t.data[o + 2]]; }, ref = [[], [], []];
+  const texOf = (p, k) => p.tex ? p.tex[k] ?? null : (p.images[k] ? readTGA(where(c.from, p.images[k])) : null), hc = texOf(head, 'color'), at = (t, u, v) => { const x = clamp(Math.floor(u * t.w), 0, t.w - 1), y = clamp(Math.floor(v * t.h), 0, t.h - 1), o = (y * t.w + x) * 4; return [t.data[o], t.data[o + 1], t.data[o + 2]]; }, ref = [[], [], []];
   for (let i = 0; i < head.nv; i++) { let w = 0; for (let k = 0; k < 4; k++) if (/Cheek|BrowInner|browMiddle|nose/.test(jn[head.J[i * 4 + k]])) w += head.W[i * 4 + k]; if (w > 0.25) { const q = at(hc, head.U[i * 2], head.U[i * 2 + 1]); for (let k = 0; k < 3; k++) ref[k].push(q[k]); } }
   const sk = ref.map((x) => (x.length ? med(x) : 150)), lr0 = Math.log((sk[0] + 8) / (sk[1] + 8)), lb0 = Math.log((sk[2] + 8) / (sk[1] + 8)), Y0 = sk[0] * 0.3 + sk[1] * 0.59 + sk[2] * 0.11;
   const like = (r, g, b) => { const lr = Math.log((r + 8) / (g + 8)) - lr0, lb = Math.log((b + 8) / (g + 8)) - lb0, ly = Math.log((r * 0.3 + g * 0.59 + b * 0.11 + 4) / (Y0 + 4)); return Math.exp(-((lr * lr) / 0.05 + (lb * lb) / 0.09) / 2) * smooth(-1.6, -0.75, ly) * (1 - smooth(0.75, 1.1, ly)); };
@@ -54,9 +56,9 @@ async function build(id) {
   async function maps(p, k, w, h, nw, nh) {
     const src = texOf(p, 'color'), col = await resize(src, w, h, 3), oz = Math.min(512, w), oh = Math.round((oz * h) / w), lo = await resize(src, oz, oh, 3), sp = texOf(p, 'specular'), spec = sp ? await resize(sp, oz, oh, 3) : null, nt = texOf(p, 'normal'), nrm = nt ? await resize(nt, nw, nh, 3) : null, n = oz * oh, mask = new Float32Array(n), tm = oz === oh ? texelMap(p, oz) : null;
     if (k !== 'gear') for (let i = 0; i < n; i++) mask[i] = like(lo[i * 3], lo[i * 3 + 1], lo[i * 3 + 2]);
-    if (k === 'body') { // whole pieces of the unwrapped body are skin or cloth
+    if (k === 'body' && c.recipe && /tall|ape/.test(c.recipe)) { p.mask = mask; p.mz = oz; } else if (k === 'body') { // whole pieces of the unwrapped body are skin or cloth
       const isl = islands(p.I, p.nv), sum = {}, cnt = {}, hand = {}, ok = new Uint8Array(n); raster(p.I, p.U, oz, oh, (px, t) => { const r = isl(p.I[t * 3]); sum[r] = (sum[r] || 0) + mask[px]; cnt[r] = (cnt[r] || 0) + 1; }); for (let i = 0; i < p.nv; i++) if (isHand(i, p)) hand[isl(i)] = 1;
-      raster(p.I, p.U, oz, oh, (px, t) => { const r = isl(p.I[t * 3]); if (sum[r] / cnt[r] > (hand[r] ? 0.12 : 0.45)) ok[px] = 1; }); for (let i = 0; i < n; i++) if (!ok[i]) mask[i] = 0; p.mask = mask; p.mz = oz;
+      raster(p.I, p.U, oz, oh, (px, t) => { const r = isl(p.I[t * 3]); if (sum[r] / cnt[r] > (hand[r] ? 0.12 : 0.45)) ok[px] = 1; }); for (let i = 0; i < n; i++) if (!ok[i] || !mayBeBare(c, tm, i)) mask[i] = 0; p.mask = mask; p.mz = oz;
     }
     if (c.camo && tm) camouflage(col, w, tm, oz, mask, c.camo, k === 'head' ? (q) => tm.pos[q * 3 + 1] > 1.66 : undefined);
     if (c.camo && k === 'gear') { const g = texelMap(p, oz); g.any = false; camouflage(col, w, g, oz, null, c.camo); }
@@ -106,12 +108,12 @@ async function build(id) {
   }
   { // hands, neck and bare arms are skin to the light, the rest is cloth
     const cloth = [], bare = [], z = body.mz; for (let t = 0; t < body.I.length; t += 3) { let s = 0; for (const [u, v, w] of [[1 / 3, 1 / 3, 1 / 3], [0.6, 0.2, 0.2], [0.2, 0.6, 0.2], [0.2, 0.2, 0.6]]) { const x = body.U[body.I[t] * 2] * u + body.U[body.I[t + 1] * 2] * v + body.U[body.I[t + 2] * 2] * w, y = body.U[body.I[t] * 2 + 1] * u + body.U[body.I[t + 1] * 2 + 1] * v + body.U[body.I[t + 2] * 2 + 1] * w; s += body.mask[clamp(Math.floor(y * z), 0, z - 1) * z + clamp(Math.floor(x * z), 0, z - 1)]; } (s > 1.7 ? bare : cloth).push(body.I[t], body.I[t + 1], body.I[t + 2]); }
-    mesh('body', [{ p: body, I: cloth, part: 'cloth', material: mats.body }, ...(bare.length ? [{ p: body, I: bare, part: 'skin', material: mats.body }] : [])]);
+    mesh('body', [...(cloth.length ? [{ p: body, I: cloth, part: 'cloth', material: mats.body }] : []), ...(bare.length ? [{ p: body, I: bare, part: 'skin', material: mats.body }] : [])]);
     const eye = [NAMES.indexOf('leftEye'), NAMES.indexOf('rightEye')], isEye = (i) => eye.includes(head.J[i * 4]) && head.W[i * 4] > 0.99, e = [], r = []; for (let t = 0; t < head.I.length; t += 3) (isEye(head.I[t]) && isEye(head.I[t + 1]) && isEye(head.I[t + 2]) ? e : r).push(head.I[t], head.I[t + 1], head.I[t + 2]);
     mesh('head', [{ p: head, I: r, part: 'head', material: mats.head }]); if (e.length) mesh('eyes', [{ p: { ...head, T: {} }, I: e, part: 'eyes', material: mats.eyes }]);
   }
   for (const k of ['hair', 'glasses', 'gear']) { const l = of(k); if (l.length) mesh(k, [{ p: joinPrims(l), I: null, part: k, material: mats[k] }].map((x) => ({ ...x, I: x.p.I }))); }
-  root.setExtras({ id, sex: c.sex ?? (/Female/.test(c.from) ? 'f' : 'm'), height: +a.height.toFixed(3), hip: +a.hip.toFixed(4), skin: sk.map((v, i) => +((v * gain[i]) / 255).toFixed(3)), dye: dye ? { share: dye.share, mean: dye.mean, suit: dye.suit } : null });
+  root.setExtras({ id, unit: S, sex: c.sex ?? (/Female/.test(c.from) ? 'f' : 'm'), height: +a.height.toFixed(3), hip: +a.hip.toFixed(4), skin: sk.map((v, i) => +((v * gain[i]) / 255).toFixed(3)), dye: dye ? { share: dye.share, mean: dye.mean, suit: dye.suit } : null });
   doc.getRoot().getAsset().copyright = '(c) 2020 Microsoft, MIT licence. Microsoft Rocketbox avatar library, converted.'; doc.getRoot().getAsset().generator = 'gecam';
   const io = new NodeIO().registerExtensions([KHRMeshQuantization, EXTMeshoptCompression, EXTTextureAVIF]).registerDependencies({ 'meshopt.encoder': MeshoptEncoder }), glb = await io.writeBinary(doc); fs.writeFileSync(`${OUT}/${id}.glb`, glb);
   console.log(`${id.padEnd(24)} ${(glb.length / 1024).toFixed(0).padStart(4)} KB  ${tris} triangles ${JSON.stringify(stats)} garments ${JSON.stringify(dye?.share ?? null)}${dye?.suit ? ' suit' : ''}  ${((Date.now() - t0) / 1000).toFixed(0)} s`);
