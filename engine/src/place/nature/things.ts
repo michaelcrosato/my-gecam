@@ -32,13 +32,14 @@ function joined(list: BufferGeometry[]): BufferGeometry {
   const o = new BufferGeometry(); o.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3)); o.setAttribute('normal', new BufferAttribute(Float32Array.from(nrm), 3)); o.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2)); o.setIndex(idx);
   return o;
 }
-const drum = (): BufferGeometry => joined([new CylinderGeometry(0.285, 0.285, 0.86, 16).translate(0, 0.44, 0), ...[0.02, 0.3, 0.58, 0.86].map((y) => new CylinderGeometry(0.297, 0.297, 0.03, 16).translate(0, y, 0)), new CylinderGeometry(0.035, 0.035, 0.03, 8).translate(0.17, 0.885, 0)]);
+/** An oil drum. */
+export const drum = (): BufferGeometry => joined([new CylinderGeometry(0.285, 0.285, 0.86, 16).translate(0, 0.44, 0), ...[0.02, 0.3, 0.58, 0.86].map((y) => new CylinderGeometry(0.297, 0.297, 0.03, 16).translate(0, y, 0)), new CylinderGeometry(0.035, 0.035, 0.03, 8).translate(0.17, 0.885, 0)]);
 const crate = (): BufferGeometry => joined([new BoxGeometry(0.74, 0.44, 0.5).translate(0, 0.24, 0), ...[0.05, 0.24, 0.43].flatMap((y) => [-0.262, 0.262].map((z) => new BoxGeometry(0.8, 0.13, 0.02).translate(0, y, z))), ...[-0.36, 0.36].flatMap((x) => [-0.275, 0.275].map((z) => new BoxGeometry(0.07, 0.48, 0.02).translate(x, 0.24, z)))]);
-interface Ground { at(d: number, side: number): { point: Vector3; heading: number }; length: number; width: number; /** An airfield: boards along the edges, a second hut. */ field?: boolean }
+interface Ground { at(d: number, side: number): { point: Vector3; heading: number }; length: number; width: number; /** An airfield has a second hut. */ field?: boolean }
 
 /** What a bush strip gets from whoever uses it: drums at its corners, a wind sock, fuel and crates at the side; the first one a hut. All on the flatter, drier side. */
 export function furnish(g: Game, strips: readonly Ground[], root: Object3D): void {
-  const colours = [0x5e2417, 0x23405e, 0x3b402a], drums: Matrix4[][] = colours.map(() => []), crates: Matrix4[] = [], boards: Matrix4[] = [], q = new Quaternion(), up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1);
+  const colours = [0x5e2417, 0x23405e, 0x3b402a], drums: Matrix4[][] = colours.map(() => []), crates: Matrix4[] = [], q = new Quaternion(), up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1);
   strips.forEach((s, n) => {
     const r = g.rng.fork(`strip ${n}`), w = s.width / 2, home = n === 0, off = (e: number) => { const d = s.length * (home ? 0.24 : 0.5), p = s.at(d, e * (w + 26)).point; return g.world.ground(p.x, p.z).surface === 'water' ? 99 : Math.abs(p.y - s.at(d, 0).point.y); }, side = off(1) <= off(-1) ? 1 : -1, base = s.at(s.length * (home ? 0.24 : 0.5), side * (w + 13)), a = (base.heading * Math.PI) / 180, colour = r.int(0, 2);
     const put = (list: Matrix4[], p: Vector3, lying = false) => { const e = new Quaternion().setFromAxisAngle(up, r.range(0, 6.28)); if (lying) e.multiply(q.setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2)); list.push(new Matrix4().compose(lying ? p.clone().setY(p.y + 0.28) : p, e, one)); }, by = (x: number, z: number) => { const X = base.point.x + Math.cos(a) * x * side + Math.sin(a) * z, Z = base.point.z + Math.sin(a) * x * side - Math.cos(a) * z; return new Vector3(X, g.world.ground(X, Z).y, Z); };
@@ -46,11 +47,10 @@ export function furnish(g: Game, strips: readonly Ground[], root: Object3D): voi
     windSock(g, s.at(s.length * 0.18, side * (w + 9)).point);
     for (let i = 0; i < (home ? 9 : 4); i++) put(drums[r.chance(0.6) ? colour : r.int(0, 2)], by((i % 3) * 0.66 + r.range(-0.05, 0.05), Math.floor(i / 3) * 0.68), i === 3);
     for (let i = 0; i < (home ? 4 : 2); i++) put(crates, by(0.3 + i * 0.95, -1.6 - r.range(0, 0.4)));
-    if (home || s.field) hut(g, by(12, 9), base.heading + (side > 0 ? -90 : 90)); if (s.field) { hut(g, by(13, 24), base.heading + (side > 0 ? -90 : 90)); for (let d = 0; d <= s.length + 1; d += s.length / 10) for (const e of [-1, 1]) { const p = s.at(d, e * (w + 0.8)); boards.push(new Matrix4().compose(p.point, new Quaternion().setFromAxisAngle(up, (-p.heading * Math.PI) / 180), one)); } }
+    if (home || s.field) hut(g, by(12, 9), base.heading + (side > 0 ? -90 : 90)); if (s.field) { hut(g, by(13, 24), base.heading + (side > 0 ? -90 : 90)); }
   });
   const many = (geo: BufferGeometry, at: Matrix4[], m: MeshStandardMaterial, name: string, surface: 'metal' | 'wood') => { if (!at.length) return; const im = new InstancedMesh(geo, m, at.length); at.forEach((x, i) => im.setMatrixAt(i, x)); im.name = name; im.computeBoundingSphere(); root.add(im); g.world.add(im, { surface }); };
   colours.forEach((c, i) => many(drum(), drums[i], new MeshStandardMaterial({ color: c, roughness: 0.62, metalness: 0.25 }), 'drums', 'metal'));
-  many(new BoxGeometry(0.32, 0.36, 1.5).translate(0, 0.14, 0), boards, new MeshStandardMaterial({ color: 0xc9c4b4, roughness: 0.8 }), 'edge boards', 'wood');
   many(crate(), crates, new MeshStandardMaterial({ color: 0x7d6440, roughness: 0.9 }), 'crates', 'wood');
 }
 /** A board hut with a tin roof, a door, a window and a stove pipe. */

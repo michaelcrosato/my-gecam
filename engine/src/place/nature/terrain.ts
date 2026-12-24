@@ -7,7 +7,7 @@ import { weather } from './materials.ts';
 import type { Palette } from './palette.ts';
 import { raysOnly } from './planting.ts';
 
-const { Fn, abs, attribute, clamp, dot, exp, float, fract, int, max, min, mix, normalize, positionGeometry, positionPrevious, positionWorld, select, smoothstep, texture, transformNormalToView, uniform, vec2, vec3, vec4, wgsl, wgslFn, cameraPosition, sqrt, asin, atan, length } = TSL as any;
+const { Fn, abs, attribute, clamp, dot, exp, float, floor, fract, int, max, min, mix, normalize, positionGeometry, positionPrevious, positionWorld, select, smoothstep, texture, transformNormalToView, uniform, varying, vec2, vec3, vec4, wgsl, wgslFn, cameraPosition, sqrt, asin, atan, length } = TSL as any;
 
 const CELLS = 32, REACH = 3.2, FINEST = 32; // cells along a patch; how many of its own sizes away a patch may be; metres of the smallest
 /** The far side of the air: what light is lost and what is added on the way, for things kilometres away. */
@@ -89,22 +89,33 @@ export class Terrain {
     const wet = smoothstep(0.8, -0.8, h.z.add(n3.mul(1.2)).add(n2.mul(2).mul(smoothstep(0, 40, d)))).toVar(), beach = smoothstep(34, 6, h.z.add(n2.mul(7))).mul(wet.oneMinus()), rock = smoothstep(0.17, 0.36, slope.add(n2.mul(0.05)).add(n1.mul(0.05))).mul(ice.oneMinus().mul(0.8).add(0.2)).toVar();
     // Structure at three sizes from the scans, each only while the eye can still make it out.
     const scan = (id: string, q: any) => { const t = texture(paint.color, q).depth(int(paint.layer(id))), mean = texture(paint.color, q).depth(int(paint.layer(id))).level(7).rgb; return t.rgb.div(dot(mean, vec3(0.33)).max(0.01)); };
-    const lum = (v: any) => dot(v, vec3(0.3, 0.5, 0.2)), side = select(abs(up.x).greaterThan(abs(up.z)), vec2(w.z, w.y), vec2(w.x, w.y)), pick = (q: any, qs: any) => mix(mix(mix(lum(scan('ground_alpine', q)), lum(scan('ground_moss', q)), wood), lum(scan('ground_stones', q)), max(beach, h.w.mul(0.3))), lum(scan('ground_cliff', qs)), rock);
+    const lum = (v: any) => dot(v, vec3(0.3, 0.5, 0.2)), side = select(abs(up.x).greaterThan(abs(up.z)), vec2(w.z, w.y), vec2(w.x, w.y)), pick = (q: any, qs: any) => mix(mix(mix(lum(scan('ground_alpine', q)), lum(scan('ground_moss', q)), wood), lum(scan('ground_stones', q)), max(beach, h.w.mul(0.12))), lum(scan('ground_cliff', qs)), rock);
     const small = pick(p.div(3.1), side.div(3.7)), middle = pick(p.div(29).add(0.3), side.div(23).add(0.1)), big = pick(p.div(230).add(0.7), side.div(170).add(0.6));
     const grain = mix(1, small, smoothstep(170, 15, d).mul(0.9)).mul(mix(1, middle, smoothstep(2600, 150, d).mul(0.85))).mul(mix(1, big, smoothstep(20000, 1500, d).mul(0.7))).clamp(0.3, 2.1).toVar();
     // Hollows are darker and moister than ribs: the relief itself shades the ground.
     const relief = wgslFn('fn landForm(p: vec2f, rough: f32, foot: f32) -> f32 { let a = landRelief(p, rough, foot); return a / (0.35 + 14.0 * rough * rough + 1.2 * rough); }', [this.lib])({ p, rough: h.y, foot: eps.mul(1.4) }), form = clamp(relief.mul(0.75).add(1), 0.45, 1.4).toVar();
     // Close by, true colours of ground take over from the colour seen from space.
-    const near = smoothstep(420, 25, d), base = above.mul(mix(vec3(1), this.leaves.mul(n2.mul(0.25).add(n1.mul(0.2)).add(0.95)), wood)), own = mix(mix(mix(vec3(0.085, 0.082, 0.040), vec3(0.052, 0.050, 0.026), wood), vec3(0.17, 0.155, 0.13), max(beach, h.w.mul(0.42))), vec3(0.15, 0.142, 0.13), rock), land = mix(base, mix(base, own, 0.6), near).mul(grain).mul(form).mul(n1.mul(0.12).add(1)).toVar();
+    const near = smoothstep(420, 25, d), base = above.mul(mix(vec3(1), this.leaves.mul(n2.mul(0.25).add(n1.mul(0.2)).add(0.95)), wood)), own = mix(mix(mix(vec3(0.085, 0.082, 0.040), vec3(0.052, 0.050, 0.026), wood), vec3(0.17, 0.155, 0.13), max(beach, h.w.mul(0.10))), vec3(0.15, 0.142, 0.13), rock), land = mix(base, mix(base, own, 0.6), near).mul(grain).mul(form).mul(n1.mul(0.12).add(1)).toVar();
     const canopy = noise(p.div(6.1)).mul(0.5).add(noise(p.div(2.9)).mul(0.3)), trees = land.mul(mix(1, canopy.mul(0.55).add(0.72), wood.mul(smoothstep(500, 1500, d)).mul(smoothstep(9000, 3000, d))));
     const snowy = clamp(smoothstep(-90, 110, w.y.sub(this.snowline).add(n1.mul(55)).add(n2.mul(18)).sub(slope.mul(420))).add(smoothstep(0.34, 0.62, ice.add(n2.mul(0.1)))).add(weather.snow.mul(1.25).sub(slope.mul(1.7)).sub(wood.mul(0.25)).add(n3.mul(0.1))), 0, 1).mul(smoothstep(0.62, 0.40, slope)).mul(wet.oneMinus()).toVar();
     const blue = smoothstep(0.55, 0.9, ice).mul(smoothstep(0.03, 0.2, slope)).mul(0.5), snow = mix(vec3(0.78, 0.80, 0.83), vec3(0.42, 0.56, 0.66), blue).mul(mix(1, big, 0.10)).mul(n2.mul(0.03).add(0.97));
     // Lakes keep the colour they have from above, darker; ripples move.
     const t = this.clock, wave = (q: any) => noise(q.div(vec2(5.3, 3.1)).add(vec2(t.mul(0.31), t.mul(0.12)))).mul(0.5).add(noise(q.div(1.7).sub(vec2(t.mul(0.5), t.mul(-0.2)))).mul(0.32)).add(noise(q.div(0.61).add(t.mul(0.9))).mul(0.16)), calm = smoothstep(2600, 60, d), wind = noise(p.div(410).add(t.mul(0.004))).mul(0.5).add(0.5), we = max(eps, 0.12), w0 = wave(p), ripple = vec2(wave(p.add(vec2(we, 0))).sub(w0), wave(p.add(vec2(0, we))).sub(w0)).div(we).mul(0.055).mul(calm).mul(wind.mul(0.8).add(0.35)), lake = min(above, vec3(0.16)).mul(vec3(0.42, 0.5, 0.5)).add(vec3(0.004, 0.007, 0.008));
-    const ground = mix(mix(trees, snow, snowy), lake, wet), air = this.distance(w);
+    // The strips: a track worn pale where the land is dark, dark where it is bright; ruts, threshold cloths, a landing T.
+    const S = wgslFn('fn landTrack(p: vec2f, gradeT: texture_2d<f32>) -> vec4f { return landStrip(p, gradeT); }', [this.lib])({ p, gradeT: texture(this.tex.grades) }).toVar(), v = S.x, along = S.z, half = S.w.sub(2.4), fine = noise(p.div(1.3)).toVar(), fray = n3.mul(0.9).add(fine.mul(0.5));
+    const tone = this.tone(p, maskT).toVar(), patchy = smoothstep(half, 1.5, abs(v)).mul(0.2).add(0.8).mul(smoothstep(0.25, 0.75, n2.add(n3.mul(0.3))).mul(0.2).oneMinus());
+    const worn = smoothstep(half.add(1.3), half.sub(1.5), abs(v).add(fray)).mul(smoothstep(-5, 5, S.y.add(n2.mul(3)))).mul(mix(patchy, 1, tone));
+    const rut = (off: number, seed: number) => { const mid = noise(vec2(along.div(75), float(seed))).mul(1.9).add(off); const q = v.sub(mid), wheel = smoothstep(0.24, 0.05, abs(abs(q).sub(1.3)).add(fine.mul(0.09))), tail = smoothstep(0.12, 0.03, abs(q).add(fine.mul(0.05))).mul(0.5); return max(wheel, tail).mul(noise(vec2(along.div(8.3), float(seed + 5))).mul(0.45).add(0.72)); }, ruts = max(max(rut(-2.3, 3.7), rut(0.4, 11.1)), rut(2.9, 23.9)).mul(smoothstep(700, 160, d)).mul(worn).toVar();
+    const dirt = mix(vec3(0.42, 0.38, 0.315), vec3(0.078, 0.068, 0.055), tone).mul(grain.mul(0.35).add(0.65)), // Fallen snow is ploughed down to the gravel, a glacier only rolled hard; ash marks the edges, for orange cloth is a grey spot on black and white film.
+      ash = smoothstep(1.15, 0.55, abs(abs(v).sub(half.sub(0.6))).add(fine.mul(0.35))).mul(smoothstep(-3, 0, S.y)), ploughed = mix(vec3(0.085, 0.078, 0.068), vec3(0.42, 0.44, 0.48), smoothstep(0.5, 1.1, n2.mul(0.5).add(n3.mul(0.5)).add(fine.mul(0.45))).mul(0.6)), packed = mix(mix(ploughed, vec3(0.20, 0.21, 0.23).mul(n2.mul(0.12).add(n3.mul(0.12)).add(1)), smoothstep(0.35, 0.6, ice)), vec3(0.045, 0.045, 0.048), ash), track = mix(dirt, packed, snowy).mul(ruts.mul(0.5).oneMinus()).mul(fine.mul(0.05).add(n3.mul(0.05)).add(1));
+    const box = (x: any, y: any, wide: number, long: number) => smoothstep(wide + 0.06, wide - 0.06, abs(x)).mul(smoothstep(long + 0.06, long - 0.06, abs(y))), pale = mix(vec3(0.78, 0.77, 0.72), vec3(0.80, 0.17, 0.02), tone), alarm = vec3(0.80, 0.17, 0.02);
+    const lane = abs(v).div(3.5), bar = box(fract(lane).sub(0.5).mul(3.5), float(0), 0.85, 1).mul(smoothstep(half.add(0.4), half, abs(v))), odd = floor(lane).mod(2), cloth = bar.mul(max(box(float(0), along.sub(7), 1, 5.5), box(float(0), S.y.sub(4), 1, 2.5)));
+    const tee = max(box(v.add(S.w).add(8), along.sub(34), 0.75, 4.2), box(v.add(S.w).add(8), along.sub(37.4), 3.4, 0.75));
+    const strip = mix(mix(mix(trees, snow, snowy), track, worn.mul(0.95)), mix(mix(pale, alarm, odd), pale, tee.greaterThan(cloth).select(float(1), float(0))), max(cloth, tee).mul(wet.oneMinus())), ground = mix(strip, lake, wet), air = this.distance(w);
     m.colorNode = vec4(ground.mul(air.through), 1);
     m.emissiveNode = air.glow;
-    m.roughnessNode = mix(mix(0.92, 0.75, snowy), mix(wind.mul(0.09).add(0.06), 0.34, smoothstep(900, 9000, d)), wet);
+    // The track is as rough as can be: anything smoother shines in low sun, just when one looks along it.
+    m.roughnessNode = mix(mix(mix(0.92, 0.75, snowy), 1, worn), mix(wind.mul(0.09).add(0.06), 0.34, smoothstep(900, 9000, d)), wet);
     const rough = noise(p.div(1.13)).mul(0.5).add(noise(p.div(0.41)).mul(0.3)), tilt = vec2(rough, noise(p.div(1.13).add(31)).mul(0.5)).mul(smoothstep(90, 8, d)).mul(0.22).mul(snowy.oneMinus()), bumped = normalize(up.add(vec3(tilt.x, 0, tilt.y)));
     m.normalNode = transformNormalToView(normalize(mix(bumped, vec3(ripple.x.negate(), 1, ripple.y.negate()), wet)));
     m.color = new Color(0.08, 0.08, 0.05);
@@ -163,6 +174,15 @@ export class Terrain {
     make(c.far, c.farN, c.size * c.ring, 0, 0, c.farN, 4, () => 90, c.farColor);
   }
 
+  /**
+   * 1 where the land round the strip nearest to `p` is bright (snow, salt, dry grass), else 0. Track, cloths and smoke take the other tone.
+   * One hard choice for a whole strip: anything blended meets, somewhere, exactly the colour it lies on.
+   */
+  tone(p: any, mask = this.maskTexture()): any {
+    const size = this.land.c.size, at = wgslFn('fn landTone(p: vec2f, size: f32, gradeT: texture_2d<f32>, colorT: texture_2d<f32>) -> vec4f { return landBeside(p, size, gradeT, colorT); }', [this.lib])({ p, size: float(size), gradeT: texture(this.tex.grades), colorT: texture(this.tex.color) }).toVar(), ice = smoothstep(0.35, 0.6, texture(mask, at.zw.div(size).add(0.5)).level(0).g);
+    // Worked out at the corners of the ground and the same all round a strip, so it costs nothing per pixel.
+    return select(varying(mix(at.x, 0.8, clamp(smoothstep(-90, 110, at.y.sub(this.snowline)).add(ice).add(weather.snow.mul(1.25)), 0, 1))).greaterThan(0.125), float(1), float(0)); // below the middle between the two tracks: film and tape press bright tones together, so on half-bright land the dark one shows better
+  }
   /** Once per picture: air as clear or thick as the weather says. */
   frame(time: number): void {
     const s = this.g.sky.weather, haze = { clear: 1.3, hazy: 7, broken: 1.8, overcast: 2.6, rain: 5, storm: 5, snow: 6, fog: 12 }[s] ?? 1.5;

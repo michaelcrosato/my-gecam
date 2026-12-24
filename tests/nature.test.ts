@@ -7,11 +7,12 @@ import { Random } from '../engine/src/core/random.ts';
 import { Ground, wander, woodland, laneMap } from '../engine/src/place/nature/ground.ts';
 import { addHeights, HeightSolid } from '../engine/src/place/nature/heights.ts';
 import { Land, madeUp } from '../engine/src/place/nature/land.ts';
+import { Markers, marks } from '../engine/src/place/nature/markers.ts';
 import { fbm2, hash2, noise2 } from '../engine/src/place/nature/noise.ts';
 import { fern, litter, log, rock, snag, sticks, stump, tuft } from '../engine/src/place/nature/plants.ts';
 import { pose, post, solidOnly, Spacing } from '../engine/src/place/nature/planting.ts';
 import { bush, dress, grow, shadowTree, shapeTree, SPECIES, WEARS, YOUNG } from '../engine/src/place/nature/trees.ts';
-import { chooseStrips, flight, HARD, kindOf, type StripKind, wished } from '../engine/src/place/nature/strips.ts';
+import { chooseStrips, flight, HARD, kindOf, really, type StripKind, wished } from '../engine/src/place/nature/strips.ts';
 import { KIND, LOCAL, NAMES, sitesOf, straight } from '../engine/src/place/nature/wilderness.ts';
 import { World } from '../engine/src/world/index.ts';
 
@@ -153,4 +154,29 @@ test('strips by wish: the kinds asked for, in that order, real ones where the la
     // Made-up country has lakes and rivers but no ice: only the snowfield is a makeshift.
     if (kinds.includes('snowfield')) assert.deepEqual(r.filter((s) => !s.natural).map((s) => s.kind), ['snowfield']);
   }
+});
+test('a strip is marked on both sides every 40 to 60 m and at both ends, and nothing stands where wheels roll', () => {
+  for (const [length, width] of [[380, 26], [430, 26], [580, 26], [620, 26], [680, 40], [820, 32]]) for (const snow of [false, true]) for (const lit of [false, true]) {
+    const all = marks(length, width, { snow, lit }), of = (...k: string[]) => all.filter((m) => k.includes(m.kind)), what = `${length} m${snow ? ', snow' : ''}${lit ? ', lit' : ''}`;
+    for (const e of [-1, 1]) {
+      const line = of('gate', snow ? 'flag' : 'board').filter((m) => Math.sign(m.side) === e).map((m) => m.along).sort((a, b) => a - b); assert.ok(line[0] === 0 && Math.abs(line.at(-1)! - length) < 1e-6, `${what}: from end to end`);
+      for (let i = 1; i < line.length; i++) assert.ok(line[i] - line[i - 1] >= 40 && line[i] - line[i - 1] <= 60, `${what}: ${(line[i] - line[i - 1]).toFixed(0)} m apart`);
+      if (snow) assert.equal(of('bough').filter((m) => Math.sign(m.side) === e).length, line.length - 1, `${what}: a bough between every two flags`);
+      if (lit) assert.equal(of('fire').filter((m) => Math.sign(m.side) === e).length, line.length, `${what}: a fire at every board`);
+    }
+    assert.equal(of('gate').length, 4); assert.equal(of('pot').length, 1); for (const lee of [-1, 1] as const) { const pot = marks(length, width, { lee }).find((m) => m.kind === 'pot')!; assert.ok(Math.sign(pot.side) === lee && pot.along < 0, `${what}: smoke drifts away from the strip`); } if (!lit) assert.equal(of('fire').length, 0); if (snow) assert.equal(of('board').length, 0); else assert.equal(of('flag', 'bough').length, 0);
+    for (const m of all) assert.ok(Math.abs(m.side) - 2.4 > width / 2 - 2.4, `${what}: a ${m.kind} ${Math.abs(m.side).toFixed(1)} m from the middle of a ${width} m strip`);
+  }
+});
+test('a wished snowfield is only called one where there is ice', () => {
+  let without = 0;
+  for (let seed = 1; seed <= 6; seed++) { const land = new Land(madeUp(seed)); for (const s of wished(land, ['airfield', 'snowfield'], 1)) { const ice = land.ice(s.at[0], s.at[1]) > 0.6, what = really(land, s); if (s.kind === 'snowfield') { assert.equal(what === 'snowfield', ice, `seed ${seed}: ${what}, ice ${ice}`); if (!ice) without++; } else assert.equal(what, s.kind); } }
+  assert.ok(without > 0, 'some of the made-up lands have no glacier in reach');
+});
+test('no marker is solid: a wheel that rolls onto a burning drum tips the plane over', () => {
+  const root = new THREE.Group(), strip = { at: (d: number, side: number) => ({ point: new THREE.Vector3(side, 0, -d), heading: 0 }), length: 430, width: 26, snow: false }, lamps: unknown[] = [];
+  const g: any = { time: 0, rng: { fork: () => ({ range: (a: number) => a, bell: () => 0 }) }, sky: { wind: { heading: 90, speed: 5 }, night: true }, cam: { position: new THREE.Vector3() }, light: { lamp: () => { const l = { position: new THREE.Vector3(), lm: 0 }; lamps.push(l); return l; } }, world: { ground: () => ({ y: 0 }), add: () => assert.fail('a marker was made solid') }, engine: { sky: { map: { width: 4, height: 4, depthOrArrayLayers: 1, format: 'rgba16float' }, keyLux: [1, 1, 1] }, view: { model: {} } } };
+  const m = new Markers(g, [strip, { ...strip, snow: true }], root, true, (p) => p.x); m.frame(); m.end();
+  assert.ok(root.children.length >= 7, `${root.children.length} kinds of things`); for (const o of root.children) assert.equal(o.userData.solid, false, `${o.name} lets wheels and wings through`);
+  assert.ok(lamps.length > 0 && lamps.length <= 16, `${lamps.length} lamps for all fires together`);
 });

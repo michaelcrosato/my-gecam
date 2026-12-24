@@ -43,6 +43,9 @@ export function kindOf(land: Land, x: number, z: number): StripKind {
   return y - low > 100 ? 'ledge' : 'meadow';
 }
 
+/** What a chosen site really is. A snowfield was wished where no glacier can be reached: then what lies there instead, so that nobody is sent to look for snow on a valley floor. */
+export function really(land: Land, s: Pick<Site, 'kind' | 'at' | 'natural'>): StripKind { return s.natural === false && s.kind === 'snowfield' ? kindOf(land, s.at[0], s.at[1]) : s.kind; }
+
 /** Steepest line from the threshold to anything below the way in, as height per metre. `ex, ez` point away from the strip. */
 function wayIn(land: Land, x: number, z: number, y: number, ex: number, ez: number): number {
   let most = -1;

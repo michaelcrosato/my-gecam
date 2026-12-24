@@ -183,6 +183,25 @@ fn landAt(p: vec2f, foot: f32, nearT: texture_2d<f32>, farT: texture_2d<f32>, gr
     if (k > 0.0) { y = mix(y, b.z + b.w * clamp(u, -b.x - 40.0, b.x + 40.0) + 0.03 * noise2(p / 3.1), k); strip = max(strip, k); }
   }
   return vec4f(y, rough, shore, strip);
+}
+/// Where a place lies on a strip: metres right of the middle line, metres inside the nearer end, metres past the threshold, half width. x = 1e4: on none.
+fn landStrip(p: vec2f, gradeT: texture_2d<f32>) -> vec4f {
+  for (var i = 0; i < ${MOST_GRADES}; i++) {
+    let a = textureLoad(gradeT, vec2i(0, i), 0); let b = textureLoad(gradeT, vec2i(1, i), 0); if (b.x <= 0.0) { break; } let d = p - a.xy; if (dot(d, d) > 360000.0) { continue; }
+    let u = dot(d, a.zw); let v = d.y * a.z - d.x * a.w; if (abs(v) < b.y + 16.0 && abs(u) < b.x + 24.0) { return vec4f(v, b.x - abs(u), u + b.x, b.y); }
+  }
+  return vec4f(1e4, -1e4, 0.0, 13.0);
+}
+/// One answer for all of the strip nearest to a place: how bright the land right beside it is (x), its height (y), its middle (zw).
+fn landBeside(p: vec2f, size: f32, gradeT: texture_2d<f32>, colorT: texture_2d<f32>) -> vec4f {
+  var best = 1e12; var a = vec4f(0.0); var b = vec4f(0.0);
+  for (var i = 0; i < ${MOST_GRADES}; i++) { let e = textureLoad(gradeT, vec2i(1, i), 0); if (e.x <= 0.0) { break; } let c = textureLoad(gradeT, vec2i(0, i), 0); let d = p - c.xy; if (dot(d, d) < best) { best = dot(d, d); a = c; b = e; } }
+  let texels = vec2f(textureDimensions(colorT, 1)); var sum = 0.0;
+  for (var k = 0; k < 10; k++) {
+    let q = a.xy + a.zw * b.x * (f32(k % 5) * 0.45 - 0.9) + vec2f(-a.w, a.z) * (b.y + 14.0) * select(-1.0, 1.0, k > 4);
+    sum += dot(textureLoad(colorT, vec2i((q / size + 0.5) * texels), 1).rgb, vec3f(0.3, 0.5, 0.2));
+  }
+  return vec4f(sum * 0.1, b.z, a.xy);
 }`;
 /** Country from nothing but a seed: ranges, valleys that rivers run in, a lake, a snow line. */
 export function madeUp(seed: number, size = 32768, n = 1024): Country {

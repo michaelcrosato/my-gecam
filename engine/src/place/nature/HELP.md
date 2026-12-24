@@ -31,11 +31,13 @@ Real country, 30 to 50 km across with mountains far beyond: `alaska_valley` lake
 `desert_basin` salt flat, bare ranges | `forest_hills` Appalachian woods and farms | `japan_mountains` with the great volcano |
 `island_coast` tropical island, cliffs, sea all round. Without `terrain` the land is made up from `seed`. `snow: 1200` = white above 1200 m.
 `strips: 4` takes the easiest first; or say which, home first, up to 6: `strips: ['airfield', 'lake_shore', { kind: 'snowfield', name: 'Kestrel' }]`.
-Kinds: `airfield` trivial, 820 m, boards along its edges | `meadow` easy | `lake_shore` fair | `gravel_bar` by a river, tricky | `ledge` on a
+Kinds: `airfield` trivial, 820 m | `meadow` easy | `lake_shore` fair | `gravel_bar` by a river, tricky | `ledge` on a
 slope, 430 m, hard | `snowfield` on a glacier, hardest. Where a land has none in reach the nearest thing is graded; the hint says what ("dry wash").
 Each strip is `{ kind, name, hint, position, length, width, route }`: `position` its middle, `route.at(20)` = `{ point, heading }` 20 m into the
 strip, looking the way one lands. First leg 2.5 to 4 km, the others 3 to 6: two to four minutes for the autopilot; `spread: 2` doubles that
-(0.8 to 3). One end is free above 3 degrees. Drums mark the corners, a wind sock and fuel stand beside; home and airfields have huts.
+(0.8 to 3). One end is free above 3 degrees. All can be read from 1.5 km: a worn track, orange boards every
+50 m (flags and spruce boughs in snow), threshold cloths, a landing T and a smoke pot that shows the wind; none of it is solid.
+`lit: true` lights barrel fires along them (by itself when the game starts at night; `false`: never). A wind sock and fuel stand beside; home and airfields have huts.
 ```ts
 land.height(x, z)   land.shore(x, z) /* m to water, < 0 on it */   land.trees(x, z) /* 0..1 */
 land.cloud(p)   land.shower(p)       // 0..1 inside a cloud or a shower: for icing, bumps, blind flying

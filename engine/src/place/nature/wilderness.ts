@@ -5,11 +5,12 @@ import { Clouds } from './clouds.ts';
 import { addHeights } from './heights.ts';
 import { type Country, type Grade, Land, madeUp } from './land.ts';
 import { weather } from './materials.ts';
+import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { ghosts, melted, pose, post, solidOnly } from './planting.ts';
 import { type Cover, Scrub } from './scrub.ts';
 import { type Rule, Sower, STEP, treeIn } from './sow.ts';
-import { chooseStrips, type StripKind, wished } from './strips.ts';
+import { chooseStrips, really, type StripKind, wished } from './strips.ts';
 import { Terrain } from './terrain.ts';
 import { furnish } from './things.ts';
 import { grow, shadowTree, shapeTree, SPECIES, type Species } from './trees.ts';
@@ -18,7 +19,7 @@ export interface WildernessOptions {
   /** Real country from the library: 'alaska_valley', 'alps', 'desert_basin', 'forest_hills', 'japan_mountains', 'island_coast'. Without it the land is made up from the seed. */
   terrain?: string;
   /** Strips to land on: how many (the easiest first, default 4), or which kinds in which order, home first: `['airfield', 'lake_shore', { kind: 'ledge', name: 'Kestrel' }]`. */
-  strips?: number | readonly (StripKind | { kind: StripKind; name?: string })[]; /** How far apart: 1 = 2.5 to 6 km from strip to strip (one to two minutes in a bush plane), 2 = twice that. Default 1. */ spread?: number;
+  strips?: number | readonly (StripKind | { kind: StripKind; name?: string })[]; /** How far apart: 1 = 2.5 to 6 km from strip to strip (one to two minutes in a bush plane), 2 = twice that. Default 1. */ spread?: number; /** Barrel fires along the strips, for dusk and night. Default: when the game starts after sunset. */ lit?: boolean;
   /** Snow lies above this height in metres. Default: what the season asks for. */
   snow?: number;
   seed?: number;
@@ -83,7 +84,7 @@ export function straight(land: Land, g: Grade): Route {
 }
 
 export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
-  const o = options('place.wilderness', opts, { terrain: 'string?', strips: ['any', 4], spread: ['positive', 1], snow: 'number?', seed: 'number?' }), seed = (o.seed ?? 1) as number;
+  const o = options('place.wilderness', opts, { terrain: 'string?', strips: ['any', 4], spread: ['positive', 1], lit: 'boolean?', snow: 'number?', seed: 'number?' }), seed = (o.seed ?? 1) as number;
   const list = Array.isArray(o.strips) ? (o.strips as readonly (StripKind | { kind: StripKind; name?: string })[]).map((s) => (typeof s === 'string' ? { kind: s } : { ...s })) as { kind: StripKind; name?: string }[] : null, many = list ? list.length : o.strips;
   if (!Number.isInteger(many) || many < 0 || many > 6) fail('place.wilderness', `strips: ${JSON.stringify(o.strips)}`, "give a number from 0 to 6, or up to 6 kinds in order: strips: ['airfield', 'gravel_bar', { kind: 'ledge', name: 'Kestrel' }].");
   for (const s of list ?? []) { if (!(s.kind in KIND)) fail('place.wilderness', `there is no strip of kind "${s.kind}"`, `kinds: ${Object.keys(KIND).join(', ')}.`); const odd = Object.keys(s).find((k) => k !== 'kind' && k !== 'name'); if (odd) fail('place.wilderness', `a strip has no option "${odd}"`, 'give { kind, name }.'); }
@@ -96,9 +97,10 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   chosen.forEach((s, i) => {
     const a = (s.heading * Math.PI) / 180, grade: Grade = { x: s.at[0], z: s.at[1], dx: Math.sin(a), dz: -Math.cos(a), long: s.length / 2, wide: s.width / 2, y: s.y, rise: s.rise };
     land.grades.push(grade);
-    const name = list?.[i].name ?? [...(NAMES[country.name]?.[s.kind] ?? []), ...MADE].find((n) => !used.has(n)) ?? `Strip ${i + 1}`;
+    const real = really(land, s), words = LOCAL[country.name]?.[real] ?? KIND[real];
+    const name = list?.[i].name ?? [...(NAMES[country.name]?.[real] ?? []), ...MADE].find((n) => !used.has(n)) ?? `Strip ${i + 1}`;
     used.add(name);
-    const say = ((s.natural === false && INSTEAD[s.kind]) || (LOCAL[country.name]?.[s.kind] ?? KIND[s.kind])) + (s.rise > 0.025 ? ', uphill' : ''), prev = chosen[i - 1], mx = prev ? s.at[0] - prev.at[0] : 0, mz = prev ? s.at[1] - prev.at[1] : 0, miles = Math.max(1, Math.round(Math.hypot(mx, mz) / 1609)), wind = WINDS[Math.round((((Math.atan2(mx, -mz) * 180) / Math.PI + 360) % 360) / 45) % 8];
+    const say = (s.natural !== false ? words : real === s.kind ? INSTEAD[s.kind] ?? words : real === 'ledge' ? INSTEAD.snowfield : words) + (s.rise > 0.025 ? ', uphill' : ''), prev = chosen[i - 1], mx = prev ? s.at[0] - prev.at[0] : 0, mz = prev ? s.at[1] - prev.at[1] : 0, miles = Math.max(1, Math.round(Math.hypot(mx, mz) / 1609)), wind = WINDS[Math.round((((Math.atan2(mx, -mz) * 180) / Math.PI + 360) % 360) / 45) % 8];
     strips.push({ kind: s.kind, name, hint: prev ? `${say}, ${miles} mile${miles > 1 ? 's' : ''} ${wind}` : `home, ${say}`, position: new Vector3(grade.x, grade.y, grade.z), length: s.length, width: s.width, route: straight(land, grade) });
   });
   land.forget();
@@ -130,8 +132,9 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   const cover = COVER[country.name] ?? COVER.alaska_valley, green = month >= 5 && month <= 9 ? cover.grass : 'grass_dry';
   const scrub = new Scrub(g, terrain, Palette.of(g, [green, cover.bush], 'place.wilderness', 512), Palette.of(g, ['bark_dark'], 'place.wilderness', 512), paint, 'ground_cliff', { ...cover, grass: green });
   furnish(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, field: s.kind === 'airfield' })), root);
+  const markers = new Markers(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, snow: weather.snow.value > 0.5 || land.ice(s.position.x, s.position.z) > 0.5 || s.position.y > line + 60 })), root, o.lit ?? g.sky.night, (p) => terrain.tone(p));
   if (sorts.length) sower = new Sower(g, terrain, sorts, kinds, rule, bark, leaf);
-  g.engine.use('wilderness', { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); }, end() { sower?.end(); scrub.flora.end(); clouds.dispose(); for (const v of views) v.camera.far = 6000; terrain.dispose(); } }, -1);
+  g.engine.use('wilderness', { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); markers.frame(); }, end() { markers.end(); sower?.end(); scrub.flora.end(); clouds.dispose(); for (const v of views) v.camera.far = 6000; terrain.dispose(); } }, -1);
   const spots: Record<string, Vector3> = {};
   strips.forEach((s, i) => { spots[i ? `strip${i}` : 'home'] = s.position.clone(); });
   return { object: root, spots, strips, height: (x, z) => land.y(x, z), trees: (x, z) => land.trees(x, z), shore: (x, z) => land.shore(x, z), cloud: (p) => clouds.at(p), shower: (p) => clouds.shower(p), contains: (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) < country.size / 2 };
