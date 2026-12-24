@@ -76,12 +76,29 @@ async function look(c) {
   for (const t of things) { const i = seen.indexOf(t), z = i >= 0 && !['material', 'picture'].includes(t.kind) ? ` [${size[i].map((v) => v.toFixed(2)).join(' x ')} m]` : ''; console.log(`${i >= 0 ? `${i + 1}. ` : ''}${t.id}  ${t.kind}${z}  ${items[t.id].about}`); }
 }
 
+/** The screens around the game as a player sees them: title, play, pause, results. */
+async function screens(c) {
+  const dir = c.gameDir(), phone = !!c.flags.phone, sizes = phone ? [[844, 390], [390, 844]] : [[1280, 720]], wait = (ms) => new Promise((r) => setTimeout(r, ms)), list = [];
+  for (const [width, height] of sizes) {
+    const s = await c.stage(dir, { page: true, width, height, mobile: phone }), p = s.page, snap = async () => { const bad = s.problem(); if (bad) throw bad; list.push({ png: await p.screenshot(undefined, { source: 'page' }) }); };
+    try {
+      await wait(3000); await snap();
+      if (phone) { await p.touch([{ x: width / 2, y: height / 2, id: 1 }]); await p.touch([]); await wait(400); }
+      await p.eval(() => { const x = __gecamSession; if (x.phase === 'title') return x.begin(false); }); await wait(3500); await snap();
+      await p.eval(() => __gecamSession.pause(true)); await wait(900); await snap();
+      await p.eval(() => { __gecamSession.pause(false); __gecamSession.run.end({ won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }); }); await wait(4500); await snap();
+    } finally { await s.close(); }
+  }
+  const { sheet } = await import('./sheet.mjs'), f = path.join(c.outDir(dir), 'screens.png');
+  fs.writeFileSync(f, sheet(list, phone ? 4 : 2, phone ? 420 : 800, phone ? null : 9 / 16)); console.log(`${c.rel(f)}   (title, playing, pause, results${phone ? '; first lying, then upright' : ''})`);
+}
+
 async function test(c) {
   if (c.rest.length) return testGame(c, c.gameDir());
   const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
   const r = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...files], { cwd: ROOT, env, stdio: 'inherit' }); process.exitCode = r.status ?? 1;
 }
 const wrap = (fn) => (c) => fn(c);
-const commands = { new: wrap(make), look: wrap(look), build: wrap(build), test: wrap(test) };
+const commands = { new: wrap(make), look: wrap(look), screens: wrap(screens), build: wrap(build), test: wrap(test) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;

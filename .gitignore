@@ -9,4 +9,5 @@ dist/
 *.log
 .DS_Store
 games/*/out/
+tests/games/*/out/
 .tools/

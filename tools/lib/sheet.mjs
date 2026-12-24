@@ -15,8 +15,9 @@ function label(im, text) {
   for (const c of text) { const g = FONT[c]; if (g) for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) if ((parseInt(g[r], 16) >> (3 - k)) & 1) for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const o = ((6 + r * 3 + j) * im.width + x + k * 3 + i) * 4; im.data[o] = 255; im.data[o + 1] = 230; im.data[o + 2] = 60; } x += 15; }
 }
 /** pictures: [{ png, label }] -> one PNG with `columns` across. */
-export function sheet(pictures, columns, cell = 640) {
-  const list = pictures.map((p) => { const im = shrink(decodePng(p.png), cell, Math.round(cell * 0.75)); if (p.label) label(im, p.label); return im; }), rows = Math.ceil(list.length / columns), gap = 6, ch = Math.round(cell * 0.75), W = columns * (cell + gap) - gap, H = rows * (ch + gap) - gap, out = Buffer.alloc(W * H * 4, 24);
+export function sheet(pictures, columns, cell = 640, shape = 0.75) {
+  const fit = (im) => { if (shape) return shrink(im, cell, Math.round(cell * shape)); const k = cell / Math.max(im.width, im.height), a = shrink(im, Math.round(im.width * k), Math.round(im.height * k)), out = Buffer.alloc(cell * cell * 4, 24); for (let y = 0; y < a.height; y++) a.data.copy(out, ((y + ((cell - a.height) >> 1)) * cell + ((cell - a.width) >> 1)) * 4, y * a.width * 4, (y + 1) * a.width * 4); return { width: cell, height: cell, data: out }; };
+  const list = pictures.map((p) => { const im = fit(decodePng(p.png)); if (p.label) label(im, p.label); return im; }), rows = Math.ceil(list.length / columns), gap = 6, ch = Math.round(cell * (shape || 1)), W = columns * (cell + gap) - gap, H = rows * (ch + gap) - gap, out = Buffer.alloc(W * H * 4, 24);
   list.forEach((im, i) => { const ox = (i % columns) * (cell + gap), oy = Math.floor(i / columns) * (ch + gap); for (let y = 0; y < ch; y++) im.data.copy(out, ((oy + y) * W + ox) * 4, y * cell * 4, (y + 1) * cell * 4); });
   return encodePng(out, W, H);
 }

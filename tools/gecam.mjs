@@ -6,7 +6,7 @@ process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
 const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
-for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['draft', 'page', 'json', 'human', 'soft', 'keep', 'all'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
+for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['json', 'soft', 'phone', 'all'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
 class Oops extends Error {}
 const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
 const num = (n, d) => { if (flags[n] === undefined) return d; const v = +flags[n]; if (!Number.isFinite(v)) oops(`--${n} is "${flags[n]}"`, `give a number: --${n} ${d ?? 5}`); return v; };
@@ -37,9 +37,10 @@ const commands = {
   look <id> [<id> ...]                                a picture of library things
   help <topic>                                        exact calls for one part: people, place, vehicles, sound, camera, ...
   check <game>                                        types and common mistakes, in seconds
-  shot <game> --at 2,10,30 [--demo no] [--page]       pictures at those seconds, as one sheet
+  shot <game> --at 2,10,30 [--demo no]                pictures at those seconds, as one sheet
   film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
   play <game> [--seconds 300]                         the autopilot plays; what happened, pictures, problems, speed
+  screens <game> [--phone]                            title, play, pause and results as a player sees them
   build <game>                                        one self-contained HTML file
   test [<game>]                                       checks a finished game, or the engine itself
 
@@ -109,6 +110,6 @@ commands['-h'] = commands['--help'] = commands.help;
 
 const run = commands[cmd] ?? (await import('./lib/more.mjs')).commands[cmd];
 try {
-  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'build', 'test'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: ./gecam help` : 'see: ./gecam help'); }
+  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'screens', 'build', 'test'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: ./gecam help` : 'see: ./gecam help'); }
   await run({ rest, flags, num, gameDir, outDir, stage, oops, rel, journal });
 } catch (e) { console.error(e instanceof Oops || !process.env.DEBUG ? e.message : e); process.exitCode = 1; }

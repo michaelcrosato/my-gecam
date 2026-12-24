@@ -217,12 +217,14 @@ const PHONE = `
 #stage[data-shape=landscape][data-bars=wide] .goal,#stage[data-shape=landscape][data-bars=wide] .notices{font-size:15px}#stage[data-shape=landscape][data-bars=wide] .notice{padding:.45em .6em}#stage[data-shape=landscape][data-bars=wide] .notice-close{display:none}
 #stage[data-shape=landscape] .screen{left:0;top:0;width:100%;height:100%;background:none}
 #stage[data-shape=landscape] .screen .art{inset:auto;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph)}#stage[data-shape=landscape] .results .art{background:#000000a6}
-#stage[data-shape=landscape] .foot{left:auto;right:max(14px,env(safe-area-inset-right));top:0;bottom:0;width:clamp(148px,calc(var(--px) + 14px),230px);padding:0;display:flex;flex-direction:column;justify-content:center}
+#stage[data-shape=landscape]{--foot:clamp(148px,calc(var(--px) + 14px),230px)}
+#stage[data-shape=landscape] .screen .art:not(.station){width:calc(100% - var(--px) - var(--foot) - 28px)}
+#stage[data-shape=landscape] .foot{left:auto;right:max(14px,env(safe-area-inset-right));top:0;bottom:0;width:var(--foot);padding:0;display:flex;flex-direction:column;justify-content:center}
 #stage[data-shape=landscape] .foot .menu-list{grid-template-columns:1fr;justify-content:stretch;gap:8px}
 #stage[data-shape=landscape] .foot .menu-item{justify-content:center;min-height:50px;padding:0 6px;background:#22252bf0;box-shadow:inset 0 0 0 1px #eceae32b,0 2px 10px #0008;font-size:17px;text-shadow:none;opacity:1}
 #stage[data-shape=landscape] .foot .menu-label{flex:none}
 #stage[data-shape=landscape] .foot :is([data-id=play],[data-id=again]){justify-self:stretch;min-height:92px;margin:0;font-size:22px;background:var(--ink);color:var(--coal)}
-#stage[data-shape=landscape] .title .paper{top:16%;left:4%;width:86%}#stage[data-shape=landscape] .results .paper{left:4%;width:86%;top:9%}#stage[data-shape=landscape] .station .group{bottom:16%}#stage[data-shape=landscape] .race .group{top:22%;left:3%}#stage[data-shape=landscape] .film{padding-bottom:0}
+#stage[data-shape=landscape] .title .paper{top:16%;left:4%;width:93%}#stage[data-shape=landscape] .results .paper{left:4%;width:93%;top:9%}#stage[data-shape=landscape] .station .group{bottom:16%}#stage[data-shape=landscape] .race .group{top:22%;left:3%}#stage[data-shape=landscape] .film{padding-bottom:0}
 #stage[data-shape=landscape] .tabs{width:min(58vw,30em);gap:0}
 #stage[data-shape=landscape] .screens>.menu{padding:calc(var(--u)*5) max(calc(var(--px)*.35),env(safe-area-inset-left),20px);gap:8px;background:linear-gradient(90deg,#060709fa 0,#060709ec 46%,#06070900 80%)}
 #stage[data-shape=landscape] .screens>.menu .menu-list{width:min(58vw,30em)}

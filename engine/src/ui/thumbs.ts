@@ -59,7 +59,10 @@ export class Thumbs {
     this.hud.place(l.picture, l.kind);
     const s = this.hud.stage.style, h = this.hud.stage.clientHeight || innerHeight, w = this.hud.stage.clientWidth || innerWidth;
     s.setProperty('--deck', `${l.kind === 'portrait' ? l.picture.y + l.picture.h : 0}px`); s.setProperty('--thumb', `${h - l.buttons.reduce((y, b) => Math.min(y, b.y - b.r), l.stick.y - l.stick.r)}px`);
-    if (!this.rocker || !this.touch) return;
+    if (!this.touch) return;
+    // Beside a wide picture bar the small buttons lie in a row, out of the way of the thumb's fan.
+    if (l.kind === 'landscape' && l.picture.x >= 60 + 50 * this.plan.corner.length) ['pause', ...this.plan.corner].forEach((a, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${a}"]`), p = l.corner[0]; if (el) { el.style.left = `${p.x - p.r - i * 50}px`; el.style.top = `${p.y - p.r}px`; } });
+    if (!this.rocker) return;
     const spots = touchLayout(w, h, this.touch.safeArea(), this.plan.buttons.length + 1).buttons, main = spots[0], put = (el: HTMLElement, x: number, y: number, rx: number, ry: number): void => { Object.assign(el.style, { left: `${x - rx}px`, top: `${y - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` }); el.style.setProperty('--r', `${rx}px`); };
     put(this.rocker, main.x + main.r * 0.2, main.y, main.r * 0.72, main.r * 1.75);
     this.plan.buttons.forEach((b, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button[data-touch="${b.action}"]`), p = spots[i + 1]; if (el && p) put(el, p.x - main.r * 0.25, p.y - (p.x > main.x - main.r ? main.r * 0.55 : 0), p.r, p.r); });
