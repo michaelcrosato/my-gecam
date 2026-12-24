@@ -30,6 +30,8 @@ export function mentioned(gameDir, items) {
   for (const m of text.matchAll(/\bambience\s*\(\s*(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'amb_' + m[2])) ids.add('amb_' + m[2]);
   // A crowd without names takes everyday people: the same ones every time.
   if (/\bcrowd\s*\((?:(?!\bids\b)[^)])*\)/.test(text)) for (const id of CIVILIANS) if (Object.hasOwn(items, id)) ids.add(id);
+  // Traffic without names: everyday cars, Japanese ones where the road is.
+  if (/\btraffic\s*\((?:(?!\bids\b)[^;])*\)/.test(text)) for (const id of /expressway|tokyo|_jp'/.test(text) ? ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] : ['sedan_us', 'sedan_us_old', 'pickup_us', 'truck_box']) if (Object.hasOwn(items, id)) ids.add(id);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
 }

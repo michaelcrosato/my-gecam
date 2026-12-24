@@ -30,21 +30,20 @@ A closed route goes round: distances past `route.length` start again. `at(distan
 | expressway, highway | `lane(n)` metres to the right of lane n; `opposite` route of oncoming traffic; `zones` and `tunnels` as `{ from, to }`; `route.joints` where the deck thumps | start, tower (the straight that leads to it), tunnel1.., ramp1.., crossing1.., bridge (highway: start) |
 | mountainRoad | `route` the whole two-lane road (for racing); `ours`, `oncoming` one lane each (for traffic); `hairpins`, `tunnels`, `height(x, z)` | start, pass, shrine, hairpin1.., tunnel1.., end |
 | countryRoad | `route`, `ours`, `oncoming`, `height(x, z)` | start, farm1.., end |
-| raceTrack | `line` the racing line (give this to drivers), `pit` lane, `stalls(n)` where a car stops in it (`stallCount`), `corners` `{ at, from, to, right, radius }`, `sectors`, `grid(n)` start places, `lights = 'off' \| 'red' \| 'yellow' \| 'green'`, `height(x, z)` | start, pit, corner1.., stand1..; paddock; oval: tower, infield, flagstand |
+| raceTrack | `line` the racing line (give drivers the `track` itself), `pit` lane, `stalls(n)` where a car stops in it (`stallCount`), `corners` `{ at, from, to, right, radius }`, `sectors`, `grid(n)` start places, `lights = 'off' \| 'red' \| 'yellow' \| 'green'`, `height(x, z)` | start, pit, corner1.., stand1..; paddock; oval: tower, infield, flagstand |
 | airfield | `route` the runway, `taxiway`, `heading`, `height(x, z)` | threshold, far_threshold, apron, hangar, tower, office, pump, windsock, gate |
 
 Race tracks and mountainRoad also know where television would stand: `route.cameras` is a list of `{ position, from, to }` in metres along the route,
 without gaps, each with a free view of its stretch. `g.cam.trackside(track.route, car)` can use them.
 A spot is a point on the road (or in front of the building): `const d = road.route.nearest(road.spots.tunnel1).distance`.
 
-A race in a few lines:
+A race with grid, lights, laps, places and pit stops is one call, see `./gecam help vehicles`: `g.vehicles.race(track, { cars, laps: 10 })`. By hand:
 ```ts
 const track = g.place.raceTrack({ layout: 'hill_park' });
 const cars = [0, 1, 2, 3].map((n) => { const s = track.grid(n), c = g.vehicles.add('touring_car', { at: s.point, facing: s.heading });
-  if (n) c.driver = g.vehicles.follow(track.line, { kmh: 220, skill: 0.8 }); return c; });
-g.player.drive(cars[0]);
+  if (n) c.driver = g.vehicles.follow(track, { skill: 0.9 }); return c; });
+g.player.drive(cars[0]); g.cam.trackside(track.route, cars[0]);
 track.lights = 'red'; g.after(4, () => { track.lights = 'green'; });
-g.cam.trackside(track.route, cars[0]);
 ```
 Night traffic: `g.vehicles.traffic(road.route, { perKm: 6, kmh: 90 }); g.vehicles.traffic(road.opposite, { perKm: 8, kmh: 90 });`
 

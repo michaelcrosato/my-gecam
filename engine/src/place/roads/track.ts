@@ -86,6 +86,7 @@ export function raceTrack(g: Game, opts: TrackOptions = {}): RaceTrack {
   smooth(off, 3, true, 2);
   const lineAt = (d: number) => { const f = ((((d % L) + L) % L) / L) * M, i = Math.floor(f) % M; return off[i] + (off[(i + 1) % M] - off[i]) * (f - Math.floor(f)); };
   const ideal = (() => { const x: number[] = [], z: number[] = [], y: number[] = [], n = Math.round(L / 2); for (let i = 0; i < n; i++) { const q = route.at((i / n) * L, lineAt((i / n) * L)).point; x.push(q.x); z.push(q.z); y.push(q.y); } const l = new RoadLine({ x, z, closed: true }, { lanes: 1, laneWidth: 3, y }); for (let i = 0; i < l.rows; i++) l.lean[i] = route.pose(route.nearest({ x: l.px[i], z: l.pz[i] }).distance, P).lean; return l; })();
+  (ideal as { wide?: RoadLine }).wide = route; // drivers told to follow the line may still use the whole width to overtake
 
   const inside = (d: number, a: number, b: number) => { const t = (((d - a) % L) + L) % L; return t < b - a; };
   // How far away the barriers stand on each side.

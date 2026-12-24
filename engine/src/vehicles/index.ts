@@ -86,7 +86,7 @@ export class Vehicles implements VehiclesPart {
     if (!o.color && data.colors) car.color = colorFor(data.colors, rng); car.plate = o.plate ?? plateFor(data.plate ?? null, rng, id); car.dirt = o.dirt ?? Math.min(1, Math.max(0.04, 0.3 + rng.bell(0.2)));
     if (o.number !== undefined && !(o.number >= 0 && o.number <= 99)) fail('vehicles.add', `the number is ${o.number}`, 'race numbers go from 0 to 99.'); if (o.number !== undefined && !data.numbers) fail('vehicles.add', `"${id}" has no place for a race number`, 'only racing cars wear one: stock_car, touring_car.');
     if (data.numbers) { const taken = new Set(this.all.map((c) => c.number)), r = rng.fork('number'); let n = o.number ?? r.int(1, 99); while (o.number === undefined && taken.has(n) && taken.size < 90) n = r.int(1, 99); car.number = n; }
-    car.name = o.name ?? id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' '); this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
+    car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
     if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
     this.all.push(car);
     return car;

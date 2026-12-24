@@ -84,8 +84,8 @@ export class Follow implements Driver {
   private blink = 0;
   /** Share of what the car could do in bends: from 0.95 up nearly all of it, at 0.85 about 88 %, at 0.5 a careful 60 %. */
   private readonly pace: number;
-  /** 1 with others around, 0 alone: in company it keeps some grip in hand to steer round them. */
-  private busy = 0; private crowd = false;
+  /** How much grip it keeps in hand to steer round others: 1 when it comes up fast behind slow ones, little among equals, 0 alone. */
+  private busy = 0; private crowd = 0;
   constructor(company: Company, route: Route, o: FollowOptions) {
     this.company = company; this.route = route; this.skill = clamp(o.skill ?? 0.75, 0, 1); this.kmh = o.kmh ?? 400; this.lane = o.lane ?? null; this.overtake = o.overtake ?? true;
     this.race = o.lane === undefined && this.kmh >= 150; const x = 1 - this.skill, t = Math.min(1, x / 0.12); this.pace = 1 - 0.8 * x * t * t * (3 - 2 * t);
@@ -102,7 +102,7 @@ export class Follow implements Driver {
     car.pressed = this.race ? 0.95 : 0.25;
     // ---- mind: ten times a second
     if ((this.think -= dt) <= 0) { this.think = 0.1; this.plan(car, l, r, v); }
-    this.busy = clamp(this.busy + (this.crowd ? dt * 2.5 : -dt * 0.8), 0, 1);
+    this.busy += clamp(this.crowd - this.busy, -dt * 0.8, dt * 2.5);
     // ---- where to be
     const look = clamp(5 + v * (this.race ? 0.42 : 0.55), 6, 55), edge = Math.max(0.2, l.half - own - 0.15), told = car.orders, mid = told?.side ?? this.goal ?? (this.race ? l.fast(r.d + look) : l.lane(this.lane ?? 0)), sideSpeed = (told?.side != null ? clamp(v * 0.36, 1, v > 20 ? 3.2 : 5) : this.race ? clamp(v * 0.075, 0.6, 4.4) : clamp(v * 0.06, 0.4, 1.6)) * dt; this.side += clamp(mid - this.side, -sideSpeed, sideSpeed);
     if ((this.wobble += (this.wobbleTo - this.wobble) * dt * 0.7, Math.abs(this.wobble - this.wobbleTo) < 0.1)) this.wobbleTo = rng.range(-1, 1);
@@ -151,7 +151,7 @@ export class Follow implements Driver {
       const w = o.detour ?? o.driver, f = w instanceof Follow && w.line === l ? w : null, to = f && o.orders?.side != null ? o.orders.side : f && f.goal !== null ? f.goal : o.indicator === 'left' ? q.side - l.route.laneWidth : o.indicator === 'right' ? q.side + l.route.laneWidth : q.side; others.push({ gap: g < 0 ? Math.min(0, g + size) : Math.max(0, g - size), side: q.side, to, v: q.v * sign, half: o.plan.half, car: o, size, beside: Math.abs(g) < size + 1.2 });
     }
     const line = race ? clamp(l.fast(r.d + v * 0.9), -edge, edge) : l.lane(this.lane ?? l.laneOf(s0));
-    this.crowd = race && others.some((o) => o.beside || (o.gap > 0 && o.gap < 18 + Math.max(0, v - o.v) * 2.4)); if (race && !others.length) { this.goal = null; this.free = 90; return; }
+    this.crowd = 0; if (race) for (const o of others) if (o.beside) this.crowd = Math.max(this.crowd, 0.2); else if (o.gap > 0 && o.gap < 18 + Math.max(0, v - o.v) * 2.4) this.crowd = Math.max(this.crowd, clamp((v - o.v - 1) / 11, 0.12, 1)); if (race && !others.length) { this.goal = null; this.free = 90; return; }
     // In a bend the tyres are busy already: moving across takes longer.
     const used = Math.min(1, (Math.abs(l.at(r.d + v * 0.8).k) * v * v) / (car.spec.grip * G * car.press)), move = (race ? clamp(v * 0.06, 1.2, 3.2) : clamp(v * 0.06, 0.4, 1.5)) * Math.max(0.3, 1 - used * 0.8), shy = 1 - this.skill, room = race ? 0.48 + shy * 1.3 : 0.55, a = race ? 6 - shy * 6 : 2.6, n = l.route.lanes; let best = clamp(s0, -edge, edge), top = -1e9, free = 0;
     for (let i = 0; i < n + (race ? 2 : 0); i++) {

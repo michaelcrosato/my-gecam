@@ -56,6 +56,7 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
   // The way round: high into a turn, low through its middle, high out of it.
   const low = -half + 1.8, high = half - 3, lineAt = (d: number) => high + (low - high) * Math.sin(Math.PI * Math.min(1, Math.max(0, (into(d) + 34) / (turn + 68)))) ** 1.7;
   const ideal = (() => { const x: number[] = [], z: number[] = [], y: number[] = [], n = Math.round(L / 2); for (let i = 0; i < n; i++) { const q = route.at((i / n) * L, lineAt((i / n) * L)).point; x.push(q.x); z.push(q.z); y.push(q.y); } const l = new RoadLine({ x, z, closed: true }, { lanes: 1, laneWidth: 3, y }); for (let i = 0; i < l.rows; i++) l.lean[i] = route.pose(route.nearest({ x: l.px[i], z: l.pz[i] }).distance, P).lean; return l; })();
+  (ideal as { wide?: RoadLine }).wide = route; // drivers told to follow the line may still use the whole width to overtake
   const corners: Corner[] = [0, 1, 2, 3].map((k) => { const from = (k > 1 ? L / 2 : 0) + S / 2 + (k % 2) * (turn / 2); return { from, to: from + turn / 2, at: from + turn / 4, right: false, radius: R }; });
 
   // Pit road: off the apron after turn four, along the front stretch, back onto the apron before turn one.

@@ -106,9 +106,9 @@ export class Bot implements Pad {
   drive(route: Route, o: { kmh?: number; skill?: number } = {}): void {
     const car = this.g.player.vehicle;
     if (!car) fail('autopilot.drive', 'the player is not in a vehicle', 'call g.player.drive(car) in build().');
-    const d = this.g.vehicles.follow(route, { kmh: o.kmh, skill: o.skill ?? 0.8 }), keep = { ...car.controls };
-    this.driver ??= d;
-    this.driver.step(car, 1 / 60);
+    const keep = { ...car.controls };
+    if (this.line !== route || this.pace !== o.kmh) { this.driver = this.g.vehicles.follow(route, { kmh: o.kmh, skill: o.skill ?? 0.8 }); this.line = route; this.pace = o.kmh; }
+    this.driver!.step(car, 1 / 60);
     const c = car.controls;
     this.v.set('steer', Math.max(-1, Math.min(1, c.steer)));
     this.v.set('throttle', Math.max(0, Math.min(1, c.throttle)));
@@ -116,6 +116,8 @@ export class Bot implements Pad {
     car.controls = keep;
   }
   private driver: { step(car: any, dt: number): void } | null = null;
+  private line: Route | null = null;
+  private pace: number | undefined;
 
   land(route: Route): boolean {
     const plane = this.g.player.vehicle;

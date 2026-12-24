@@ -10,7 +10,7 @@ export default game({
   build(g) {
     const road = g.place.expressway({ km: 14, seed: 4, tunnels: 3 }), start = road.route.at(0, road.lane(1));
     const car = g.vehicles.add('coupe_jp', { at: start.point, facing: start.heading, color: '#1b1d22', tune: { power: 1.6 } });
-    g.vehicles.traffic(road.route, { perKm: 7, kmh: 90 });
+    g.vehicles.traffic(road.route, { perKm: 7, kmh: 90, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
     g.player.drive(car);
     g.cam.mount(car, 'driver'); g.cam.stamp('camcorder');
     g.sound.ambience('highway', { gain: 0.3 });
