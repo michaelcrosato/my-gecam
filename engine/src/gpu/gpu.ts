@@ -179,17 +179,27 @@ export class Gpu {
   }
 
   texture(label: string, w: number, h: number, format: GPUTextureFormat, opts: { mips?: number; usage?: number; depth?: number } = {}): GPUTexture {
-    return this.device.createTexture({
+    const t = this.device.createTexture({
       label,
       size: [w, h, opts.depth ?? 1],
       format,
       mipLevelCount: opts.mips ?? 1,
       usage: opts.usage ?? GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.COPY_SRC | GPUTextureUsage.COPY_DST,
     });
+    this.made?.push(t);
+    return t;
+  }
+  private made: { destroy(): void }[] | null = null;
+  /** Runs `fn` and hands back what gives all textures and buffers made in it back to the card. */
+  owned<T>(fn: () => T): { value: T; free: () => void } {
+    const outer = this.made, mine: { destroy(): void }[] = (this.made = []);
+    try { const value = fn(); return { value, free: () => { for (const x of mine) x.destroy(); mine.length = 0; } }; } finally { this.made = outer; }
   }
 
   buffer(label: string, size: number, usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC): GPUBuffer {
-    return this.device.createBuffer({ label, size: Math.max(16, (size + 3) & ~3), usage });
+    const b = this.device.createBuffer({ label, size: Math.max(16, (size + 3) & ~3), usage });
+    this.made?.push(b);
+    return b;
   }
 
   uniforms<T extends Record<string, number | readonly number[]>>(label: string, init: T): Uniforms<T> {

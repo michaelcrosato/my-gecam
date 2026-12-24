@@ -28,6 +28,12 @@ describe('a game in the browser', { timeout: 1200000 }, () => {
     const run = async () => { await s.call('begin', true, 5); const st = await s.call('advance', 60, 0); const at = await s.page.eval(() => { const g = (globalThis as any).gecam.session.run; return [g.player.position.toArray(), g.time, g.world.near(g.player.position, 30).length]; }); return JSON.stringify([st.journal, st.time, at]); };
     assert.equal(await run(), await run());
   });
+  test('a machine that cannot keep up gets a lighter picture that still looks right', async () => {
+    if (soft) return; // light already
+    await s.call('begin', true, 1); await s.call('advance', 2, 1.2); const full = look(await s.photo(undefined, 640, 480));
+    await s.page.eval(() => (globalThis as any).gecam.session.engine.lighten()); await s.call('begin', true, 1); await s.call('advance', 2, 1.2);
+    const light = look(await s.photo(undefined, 640, 480)); assert.ok(Math.abs(light.mean - full.mean) < full.mean * 0.15 + 4, `brightness ${full.mean.toFixed(1)} full, ${light.mean.toFixed(1)} light`);
+  });
   test('every camera gives a picture', async () => {
     for (const id of ['vhs', 'hi8', 'betacam', 'dashcam', 'onboard', 'cctv', 'film16', 'film16color']) {
       await s.call('begin', true, 1); await s.page.eval((m: string) => (globalThis as any).gecam.session.run.cam.use(m), id); await s.call('advance', 1.5, soft ? 0.2 : 0.8);

@@ -27,6 +27,9 @@ export class Session {
   private wantsClip = true;
   /** Milliseconds of processor time one screen refresh takes, averaged over about a second. */
   cpuMs = 0;
+  /** Seconds between pictures on screen, averaged; and for how long that was watched. */
+  private pace = 1 / 60;
+  private watched = 0;
   run!: GameRun;
   phase: Phase = 'loading';
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
@@ -61,6 +64,8 @@ export class Session {
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
   async begin(demo: boolean, seed = (this.spec.seed ?? 1) + (demo ? this.count : 0)): Promise<void> {
     this.count++;
+    if (this.tooSlow) this.engine.lighten();
+    this.watched = 0;
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
     if (this.engine.view.model !== model) this.engine.view.setModel(model);
@@ -124,6 +129,7 @@ export class Session {
       requestAnimationFrame(tick);
       const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt;
       this.last = now;
+      this.watch(dt);
       const began = performance.now();
       this.debt = Math.min(this.debt + dt * 60, 4);
       let stepped = false;
@@ -135,4 +141,13 @@ export class Session {
     requestAnimationFrame(tick);
   }
   stop(): void { this.looping = false; }
+
+  /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
+  private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
+  private watch(dt: number): void {
+    if (this.engine.low || document.hidden || dt >= 0.1) return;
+    this.pace += (dt - this.pace) * 0.015;
+    this.watched += dt;
+    if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }
+  }
 }

@@ -49,7 +49,7 @@ export class Engine {
   air: Air = { ...CLEAR_AIR };
   /** Rain on the ground, 0..1: darker, shinier, with puddles, wherever the sky can reach. */
   wet = 0;
-  readonly view: View;
+  view!: View;
   readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
   /** Extra cameras: insets, monitors. Drawn after the main one, each as often as `every` says. */
   readonly extra: { view: View; eye: Eye; every: number; on: boolean }[] = [];
@@ -87,8 +87,21 @@ export class Engine {
     this.lamps = new LampList(this.gpu);
     this.sky = new Sky(this.gpu);
     const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
-    const small = (this.low = software || phone || o.quality === 'low');
-    this.view = new View(renderer, this.gpu, o.model, software ? 200 : small ? 480 : 800, software ? 136 : small ? 324 : 540, LIGHT_QUALITY[small ? 'low' : 'high'], this.format);
+    this.low = software || phone || o.quality === 'low';
+    this.build(o.model, software ? [200, 136] : this.low ? [480, 324] : [800, 540]);
+  }
+  private freeView = () => {};
+  private build(model: CameraModel, [w, h]: [number, number]): void {
+    const { value, free } = this.gpu.owned(() => new View(this.renderer, this.gpu, model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format));
+    this.view = value; this.freeView = free;
+  }
+  /** For machines that cannot keep up: a smaller picture and fewer rays from now on. Call between runs only, parts hold on to the view. */
+  lighten(): void {
+    if (this.low) return;
+    this.low = true;
+    const free = this.freeView;
+    this.build(this.view.model, [480, 324]);
+    void this.device.queue.onSubmittedWorkDone().then(free);
   }
 
   /** Adds a system, or replaces the one with that name. Lower `order` runs earlier in each step; the engine's own parts use 0 to 10. */
