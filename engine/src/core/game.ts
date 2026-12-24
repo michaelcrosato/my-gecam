@@ -34,6 +34,8 @@ export class GameRun implements Game {
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
   private made = new Map<string, any>();
+  /** Parts of the engine this run touched, and which places it generated: the packer leaves the rest out. */
+  get parts(): string[] { return [...this.made.keys(), ...((this.made.get('place') as any)?.built ?? [])]; }
 
   constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean) {
     this.spec = spec; this.engine = engine; this.input = input; this.assets = assets; this.demo = demo;

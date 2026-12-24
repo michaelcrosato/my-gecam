@@ -55,7 +55,7 @@ export class GameScreens implements Screens {
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading';
     stage.append(this.layer, this.hint, this.veil);
     this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
-    this.hud.titled = true; this.hud.onPause = () => s.pause(true);
+    this.hud.sign = 'PLAY ▶'; this.hud.onPause = () => s.pause(true);
     this.controls(null);
     s.settings.watch((p) => { this.hud.captions = p.subtitles; this.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
     addEventListener('resize', () => this.fit()); this.fit();
@@ -80,7 +80,7 @@ export class GameScreens implements Screens {
     this.rest(true); this.hud.show(false);
     if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
     else if (phase === 'pause') { this.still.start(); this.pause(); }
-    else if (phase === 'over') this.results(this.s.result!);
+    else if (phase === 'over') { this.hud.sign = 'STOP ■'; this.results(this.s.result!); }
   }
   frame(dt: number): void {
     if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
@@ -155,7 +155,8 @@ export class GameScreens implements Screens {
     const pages = pagesOf({ session: this.s, input: this.input, genre: this.s.spec.controls, autoFire: !!(this.s.run as any)?.made?.get?.('ui')?.foes, repaint: () => { if (menu.isOpen) menu.paint(); }, changeButtons: () => { const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w) }); this.keep(m); m.open(); } });
     const n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { menu.close(); this.sound('move'); this.settings(pages[(n + by + pages.length) % pages.length].id); };
     menu = this.open({ title: 'Settings', className: `page p-${page.id}`, items: page.items });
-    const tabs = div('tabs', `<button data-turn="-1" tabindex="-1">${actionGlyphs(this.input, 'uiPrev')}</button>${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${p.name}</button>`).join('')}<button data-turn="1" tabindex="-1">${actionGlyphs(this.input, 'uiNext')}</button>`);
+    const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
+    const tabs = div('tabs', `${turner(-1, 'uiPrev')}${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${p.name}</button>`).join('')}${turner(1, 'uiNext')}`);
     tabs.dataset['noswipe'] = '';
     menu.el.querySelector('h2')!.after(tabs);
     tabs.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return; if (b.dataset['page'] && b.dataset['page'] !== page.id) { menu.close(); this.sound('move'); this.settings(b.dataset['page']); } else if (b.dataset['turn']) turn(+b.dataset['turn']); });
@@ -227,6 +228,7 @@ export class GameScreens implements Screens {
     if (this.busy) return;
     this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
+    this.hud.sign = demo ? 'PLAY ▶' : null;
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
     try { await this.s.begin(demo); this.s.loop(); } catch (e: any) { this.veil.classList.add('blue'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String(e?.message ?? e).split('\n')[0])}</p></div>`; throw e; } finally { this.busy = false; }
   }

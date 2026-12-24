@@ -9,8 +9,10 @@ const ALL: Record<string, Maker> = { ...nature, ...roads, ...buildings };
 
 /** `g.place.<name>(options)` for every generator. Each lives in its own folder and adds its own types to the contract. */
 export class Places {
+  /** Names of generators used so far, as 'place:forest'. */
+  readonly built = new Set<string>();
   constructor(g: Game) {
-    for (const name in ALL) (this as any)[name] = (o?: object) => { const b = ALL[name](g, o); g.log(`place: ${name}`); return b; };
+    for (const name in ALL) (this as any)[name] = (o?: object) => { this.built.add('place:' + name); return ALL[name](g, o); };
     return new Proxy(this, {
       get: (t, k) => {
         if (k in t || typeof k === 'symbol' || k === 'step' || k === 'frame' || k === 'end') return (t as any)[k];

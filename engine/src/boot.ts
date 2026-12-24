@@ -68,7 +68,7 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], timings: s.engine.gpu.timings, rays: s.engine.rays.stats }),
+    status: () => ({ time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], parts: s.run.parts, timings: s.engine.gpu.timings, rays: s.engine.rays.stats }),
     photo: (w = 960, h = 720) => png(w, h),
   };
 }

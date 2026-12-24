@@ -39,6 +39,8 @@ export class Ui implements UiPart {
   private rows: string[] = [];
   private rowKey = '';
   private dark = false;
+  private sign: string | null = null;
+  private spoken = true;
   private stale = true;
   private poll = 0;
   private t = 0;
@@ -151,6 +153,7 @@ export class Ui implements UiPart {
     if (dark !== this.dark) { this.dark = dark; this.stale = true; }
     if (this.title) { const p = captionPhase(this.title.style, this.title.t, this.title.length); if (p !== this.title.phase) { this.title.phase = p; this.stale = true; } }
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
+    if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.stale = true; }
     if (this.stale) { this.sheet.draw((c) => this.paint(c, spec)); }
     if (this.stale || this.own) this.sheet.send(this.own, g.time);
     this.stale = false;
@@ -161,8 +164,8 @@ export class Ui implements UiPart {
     const model = this.g.engine.view.model, fill = shimmer(c, model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, this.t);
     const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null;
     let low = H - 40, high = EDGE.top;
-    if (this.g.demo && this.hud.titled) { // a title lies over the picture: only the deck's own sign stays, so that nothing is written on top of anything
-      if (model.tape) romText(c, STAMP.camcorder.size, 'PLAY ▶', W - EDGE.x, EDGE.top, { fill, right: true });
+    if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
+      if (model.tape) romText(c, STAMP.camcorder.size, this.sign, W - EDGE.x, EDGE.top, { fill, right: true });
       return;
     }
     if (spec) { const n = paintStamp(c, spec.style, this.rows, corner!, fill); if (corner![0] === 'b') low = H - EDGE.bottom - n - 4; else high += n + 6; }

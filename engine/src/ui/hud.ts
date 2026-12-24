@@ -43,8 +43,8 @@ export class Hud {
   readonly prompts: Prompts;
   readonly notices: Notices;
   touch: Touch | null = null;
-  /** The screens are there: demos run under a title. Tools show games without one. */
-  titled = false;
+  /** What the deck writes into the picture instead of the camera's own stamps: PLAY under a title, STOP under the results. */
+  sign: string | null = null;
   /** The player's choice: closed captions on or off. */
   captions = true;
   /** Set by the screens: a question must not keep the player from pausing. */
@@ -96,6 +96,7 @@ export class Hud {
     if (el) this.word(el, text);
   }
   offer(action: string, label: string, held: number): void {
+    if (this.open) return; // one thing at a time
     this.prompts.offer(action, label);
     this.stage.style.setProperty('--held', String(held));
   }

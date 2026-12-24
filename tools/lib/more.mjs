@@ -18,7 +18,7 @@ async function buildGame(dir, { stage, seconds = 60, say = () => {} }) {
   const items = loadIndex(dir), s = await stage(dir); let st;
   try { await s.call('begin', true); st = await s.call('advance', seconds, 0.1); } finally { await s.close(); }
   const written = [...mentioned(dir, items)].filter((id) => !id.startsWith('place:') || items[id]?.always), ids = [...withNeeds(new Set([...st.used, ...written]), items)].filter((id) => !id.includes(':'));
-  const { code } = await bundle(dir, { minify: true }), files = {}, index = {}, by = {};
+  const { code } = await bundle(dir, { minify: true, only: new Set([...st.parts, ...st.used]) }), files = {}, index = {}, by = {};
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index);
   const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
@@ -56,12 +56,32 @@ async function testGame(c, dir) {
 }
 const html = (f) => fs.statSync(f).size;
 
+/** Pictures of library things, side by side, with a striped rod for scale. Sounds and voices are described in words. */
+async function look(c) {
+  const items = loadIndex(), { nearest } = await import('../../engine/src/core/errors.ts');
+  if (!c.rest.length) c.oops('gecam look needs at least one id', './gecam look sofa_brown lamp_desk   (ids come from ./gecam find <words>)');
+  const things = c.rest.slice(0, 12).map((id) => { const it = items[id]; if (!it || it.hidden) { const n = nearest(id, Object.keys(items).filter((k) => !items[k].hidden)); c.oops(`there is nothing called "${id}" in the library`, `${n.length ? `did you mean ${n.join(' or ')}? ` : ''}Search: ./gecam find ${id.replace(/_/g, ' ')}`); } return { id, kind: it.kind }; });
+  const seen = things.filter((t) => ['model', 'person', 'vehicle', 'aircraft', 'picture', 'material'].includes(t.kind)), size = [];
+  if (seen.length) {
+    const dir = path.join(ROOT, '.cache/look', String(process.pid)); fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(path.join(dir, 'game.ts'), fs.readFileSync(path.join(ROOT, 'tools/studio.ts'), 'utf8').replace('[/* THINGS */]', JSON.stringify(seen)));
+    const s = await c.stage(dir), list = [];
+    try {
+      await s.call('begin', true);
+      for (let i = 0; i < seen.length; i++) { size.push(await s.page.eval((k) => { gecam.session.state.show(k); return gecam.session.state.size(k); }, i)); await s.call('advance', 1.2, 0.9); list.push({ png: await s.photo(undefined, 640, 480), label: String(i + 1) }); }
+    } finally { await s.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+    const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(ROOT, '.cache/look.png'));
+    fs.writeFileSync(f, list.length === 1 ? list[0].png : sheet(list, list.length > 4 ? 3 : 2, 480)); console.log(`${c.rel(f)}   (rod: 1.8 m in bands of 20 cm; ruler: bands of 10 cm)`);
+  }
+  for (const t of things) { const i = seen.indexOf(t), z = i >= 0 && !['material', 'picture'].includes(t.kind) ? ` [${size[i].map((v) => v.toFixed(2)).join(' x ')} m]` : ''; console.log(`${i >= 0 ? `${i + 1}. ` : ''}${t.id}  ${t.kind}${z}  ${items[t.id].about}`); }
+}
+
 async function test(c) {
   if (c.rest.length) return testGame(c, c.gameDir());
   const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
   const r = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...files], { cwd: ROOT, env, stdio: 'inherit' }); process.exitCode = r.status ?? 1;
 }
 const wrap = (fn) => (c) => fn(c);
-const commands = { new: wrap(make), build: wrap(build), test: wrap(test) };
+const commands = { new: wrap(make), look: wrap(look), build: wrap(build), test: wrap(test) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;

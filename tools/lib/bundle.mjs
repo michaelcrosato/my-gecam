@@ -17,12 +17,28 @@ const threeSmall = { name: 'three', setup(b) {
   b.onResolve({ filter: /\.js$/ }, (a) => { for (const k in STUBS) if (a.path.endsWith(k) && a.importer.includes('/three/src/')) return { path: k, namespace: 'stub' }; });
   b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] }));
 } };
-const engine = (minify) => ({ name: 'gecam', setup(b) {
+/** Leaves out the engine parts a game neither mentions nor touched during its test run. */
+function slim(gameDir, only) {
+  const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), used = (n) => only.has(n) || new RegExp(`\\.\\s*${n}\\b`).test(text);
+  return {
+    parts(src) { for (const [, name, cls] of [...src.matchAll(/(\w+): ([A-Z]\w*)(?=[,\s])/g)]) if (!used(name)) src = src.replace(new RegExp(`import \\{ ${cls} \\} from '[^']+';\\n`), '').replace(`${name}: ${cls}`, `${name}: quiet()`); return src; },
+    places(src) {
+      for (const [line, group, file] of [...src.matchAll(/import \{ (\w+) \} from '\.\/(\w+)\/index\.ts';\n/g)]) {
+        const names = /export const \w+\s*(?::[^=]+)?=\s*\{([^}]*)\}/.exec(fs.readFileSync(path.join(SRC, 'place', file, 'index.ts'), 'utf8'))?.[1].match(/\w+/g) ?? [];
+        if (!names.some((n) => only.has('place:' + n) || used(n))) src = src.replace(line, '').replace(`...${group}, `, '').replace(`, ...${group}`, '');
+      }
+      return src;
+    },
+  };
+}
+const engine = (minify, thin) => ({ name: 'gecam', setup(b) {
   b.onResolve({ filter: /^gecam$/ }, () => ({ path: path.join(SRC, 'index.ts') }));
   b.onResolve({ filter: /^gecam\// }, (a) => ({ path: path.join(SRC, a.path.slice(6)) }));
   if (minify) b.onLoad({ filter: /engine\/src\/.*\.ts$/ }, async (a) => {
     // Comments and indentation inside shader strings are dead weight in the finished page.
-    const s = await fs.promises.readFile(a.path, 'utf8');
+    let s = await fs.promises.readFile(a.path, 'utf8');
+    if (thin && a.path === path.join(SRC, 'parts.ts')) s = thin.parts(s);
+    if (thin && a.path === path.join(SRC, 'place/index.ts')) s = thin.places(s);
     return { loader: 'ts', contents: s.replace(/\/\* wgsl \*\/ `((?:\\[\s\S]|\$\{(?:[^{}]|\{[^{}]*\})*\}|[^`\\])*)`/g, (_, w) => '`' + w.replace(/^\s*\/\/\/?.*$/gm, '').replace(/(^|[\s;{}])\/\/[^\n]*$/gm, '$1').replace(/\/\*[\s\S]*?\*\//g, '').replace(/[ \t]+$/gm, '').replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n') + '`') };
   });
 } });
@@ -32,13 +48,13 @@ export function entryOf(gameDir) {
   if (!f) throw new Error(`${gameDir} has no game.ts.\n  Fix: make one with: ./gecam new <name>`);
   return f;
 }
-export async function bundle(gameDir, { minify = false } = {}) {
+export async function bundle(gameDir, { minify = false, only = null } = {}) {
   const entry = entryOf(gameDir), t = performance.now();
   try {
     const r = await build({
       stdin: { contents: `import spec from ${JSON.stringify(entry)};\nimport { boot } from 'gecam/boot.ts';\nif (!spec || typeof spec.build !== 'function') throw new Error('game.ts must end with: export default game({ ... })');\nvoid boot(spec);`, resolveDir: ROOT, loader: 'ts' },
       bundle: true, write: false, format: 'esm', target: 'es2024', minify, legalComments: 'none', logLevel: 'silent', sourcemap: minify ? false : 'inline', sourcesContent: false,
-      plugins: [threeSmall, engine(minify)], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, treeShaking: true,
+      plugins: [threeSmall, engine(minify, only && slim(gameDir, only))], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, treeShaking: true,
     });
     return { code: r.outputFiles[0].text, ms: Math.round(performance.now() - t), meta: r.metafile };
   } catch (e) {
@@ -46,4 +62,3 @@ export async function bundle(gameDir, { minify = false } = {}) {
     throw new Error(list.length ? `The game does not compile:\n  ${list.join('\n  ')}` : String(e));
   }
 }
-void sources;
