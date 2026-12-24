@@ -32,7 +32,6 @@ export class Session {
   private bot: Bot | null = null;
   private debt = 0;
   private last = 0;
-  private idle = 0;
   private after = 0;
   private looping = false;
 
@@ -127,6 +126,4 @@ export class Session {
     requestAnimationFrame(tick);
   }
   stop(): void { this.looping = false; }
-  /** Nobody has touched anything for a while. */
-  get abandoned(): boolean { return (this.idle = this.input.idleSeconds) > 120; }
 }
