@@ -18,7 +18,7 @@
     "test": "node tools/gecam.mjs test",
     "check": "tsc -p ."
   },
-  "license": "MIT",
+  "license": "UNLICENSED",
   "dependencies": {
     "esbuild": "^0.28.2",
     "three": "^0.188.0"

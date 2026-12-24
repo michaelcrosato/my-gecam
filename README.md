@@ -1,7 +1,31 @@
-# my-gecam
+# gecam
 
-A first-person 3D game engine for AI agents. Every game it makes looks like real camera footage from the 1980s and 90s,
-because the camera is simulated, not imitated: traced light, a lens, a sensor, late electronics, tape or film, a microphone,
-and the body or mount that shakes them.
+A first-person 3D game engine for AI agents. Every game it makes looks like real camera footage from the 1980s and 90s, because
+the camera is simulated, not imitated: traced light, a lens, a sensor, electronics that adjust late, tape or film, a microphone,
+and the body or mount that shakes them all.
 
-Work in progress. How it is built: [docs/DESIGN.md](docs/DESIGN.md).
+![A living room by daylight and a rainy Tokyo street, on simulated VHS](docs/img/room-and-street.jpg)
+
+Somebody who films, half a second late, and finds whoever is talking:
+
+![Twelve moments of an interview](docs/img/interview.jpg)
+
+A whip pan, frame by frame. Nothing in these pictures is a filter:
+
+![A whip pan from a window to a sofa](docs/img/whip-pan.jpg)
+
+## Start
+
+```
+./setup                                  # Node, Chrome, packages, voices: one command on a clean machine
+./gecam new night-walk --like walk       # or shooter, drive, fly, camera
+./gecam play games/night-walk            # the autopilot plays it and shows what happened
+./gecam test games/night-walk            # one self-contained HTML file, tried like a player would
+```
+
+Agents who make games read [GUIDE.md](GUIDE.md), one page. How the engine is built: [docs/DESIGN.md](docs/DESIGN.md).
+
+Games need a browser with WebGPU: Chrome on a computer with a graphics card, or on a recent phone.
+
+Library items keep their own licences (CC0, CC-BY, MIT, public domain; see `library/index/*.json`); every game's credits screen
+names those who must be named.
