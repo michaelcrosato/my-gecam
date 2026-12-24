@@ -82,7 +82,7 @@ export class Electronics {
       else {
         // Second-order servo, a little under-damped: it overshoots slightly when a door opens on daylight.
         const err = want - this.stops, wn = 3 / e.aeSeconds, dead = Math.abs(err) < 0.1 ? 0 : clamp(err, -3, 3);
-        this.stopsV += (wn * wn * dead - 2 * 0.72 * wn * this.stopsV) * dt;
+        this.stopsV += (wn * wn * dead - 2 * 0.55 * wn * this.stopsV) * dt;
         this.stops = clamp(this.stops + this.stopsV * dt, minStops, maxStops);
         if (this.stops === minStops || this.stops === maxStops) this.stopsV = 0;
       }

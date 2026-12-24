@@ -361,7 +361,7 @@ fn pick(x: f32, l: i32) -> vec3f {
     var q = y + U.emph * (y - pe); pe += U.emphA * (y - pe);
     q = clamp(q, U.darkClip, U.brightClip);
     let n = gauss2(i, l, f * 2 + 31);
-    q += U.noise * (n.x - 0.75 * wPrev); wPrev = n.x;
+    q += U.noise * (n.x - U.hiss * wPrev); wPrev = n.x;
     if (inDrop) { q += (dr2.x - 0.35) * U.dropLevel * step(0.55, dr2.y) + U.noise * 5.0 * n.y; }
     if (torn > 0.02) { q = mix(q, 0.35 + n.y * 0.5, torn * 0.8); }
     let yd = (q + U.emph * de) / (1.0 + U.emph); de += U.emphA * (yd - de);

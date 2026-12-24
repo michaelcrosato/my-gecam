@@ -79,7 +79,7 @@ export class Recorder {
       lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, pad: 0, filterTint: [1, 1, 1] }),
       elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
       field: gpu.uniforms('field', { inset: [0, 0, 0, 0], border: 1, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
-      tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0 }),
+      tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0, hiss: 0.75 }),
       play: gpu.uniforms('play', { parity: 0, comb: 0.5, comb2: 0.05, weave: 1, contrast: 1, bright: 0, color: 1, lines: 0.25 }),
       film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5, saturation: 1 }),
       copy: gpu.uniforms('copy', { quant: 0.03, slope: 0.15, dead: 0.17, panic: 0.03, keep: 1, overscan: 1 }),
@@ -183,7 +183,7 @@ export class Recorder {
     p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field }, [WIDTH, HEIGHT / 2]);
     const q = biquad(tp.luma * 1.12, 0.78), late = MHZ / (0.78 * Math.PI * tp.luma * 1.12) + 0.5, bad = 1 + set.damage * 6;
     u.tape.set({
-      lp: [q.b0, q.b1], lpA: [q.a1, q.a2], frame: index, playA: onePole(Math.max(1.7, tp.luma * 1.05)), peak: tp.peak, noise: tp.noise * 3.4 * Math.sqrt(bad), streak: tp.noise * tp.streak,
+      lp: [q.b0, q.b1], lpA: [q.a1, q.a2], frame: index, playA: onePole(Math.max(1.7, tp.luma * 1.05)), peak: tp.peak, noise: tp.noise * 3.4 * Math.sqrt(bad), streak: tp.noise * tp.streak, hiss: tp.hiss,
       chromaA: onePole(tp.chroma * 1.9), chromaNoise: tp.chromaNoise * Math.sqrt(bad), chromaNoiseA: onePole(0.16 + tp.chroma * 0.2), phase: tp.phase * Math.sqrt(bad),
       jitter: tp.jitter * bad, wobble: tp.wobble * bad, wander: tp.wander * Math.sqrt(bad), bend: tp.bend * bad, switchLines: tp.switchLines * (1 + set.damage), switchShift: tp.switchShift,
       dropouts: tp.dropouts * bad * bad, dropLevel: 1.6, blankL: tp.border[0], blankR: tp.border[1],
