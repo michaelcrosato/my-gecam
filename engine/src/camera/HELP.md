@@ -16,8 +16,8 @@ g.cam.film(g.player.person, { style: 'cops' });  // a cameraman follows: 'cops' 
 g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any'
 g.cam.tripod([4, -2], dale);             // stands there and follows the target (or looks at a place)
 g.cam.wall([3, 2.7, -4], [0, 0, 0], { pan: 40 });  // security camera, sweeping 40 degrees each way
-g.cam.trackside(route, car, { every: 150 });       // television cameras along a road, handing over
-g.cam.helicopter(car, { height: 90, distance: 140 });
+g.cam.trackside(route, car, { every: 150 });       // men with cameras along any road, handing over: on the towers of a track, at the rail of an expressway, in its tunnels
+g.cam.helicopter(car, { height: 90, distance: 140 });      // goes where it can see: along the road, or steeply above it between houses
 g.cam.cut(() => g.cam.tripod([9, 3], dale));        // hard cut: always wrap a change of place or holder in this
 ```
 A person who films can only be followed by `film` if there is a body: `g.player.walk({ as: 'man_checked_shirt' })`, then `g.player.person`.
@@ -34,7 +34,7 @@ g.cam.shake(1);           // a knock: 1 is a hard hit, 3 a crash
 g.cam.glitch(0.6, 0.5);   // tape trouble: strength 0..1, seconds
 g.cam.stamp('camcorder'); // date and time in the picture: 'camcorder' 'dashcam' 'cctv' 'bodycam', or null
 g.cam.stamp('dashcam', { corner: 'br', lines: () => [`${Math.round(car.kmh * 0.62)} MPH`] });
-const second = g.cam.inset({ corner: 'bl' }); second.mount(car, 'bumper');   // picture in the corner; second.on = false hides it
+const second = g.cam.inset({ corner: 'bl' }); second.trackside(route, car);   // picture in the corner, also mount tripod wall film helicopter; second.on = false hides it
 g.cam.inFrame(dale.position)   // { x, y, size } in the picture, or null when out of frame or hidden: for games about filming
 ```
 Long lenses in the sun see hot air: far things swim and far roads mirror the sky. It comes by itself from sun, weather and season (`g.sky.heat = 0..1` sets it).

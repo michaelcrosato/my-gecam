@@ -29,6 +29,7 @@ export class GameRun implements Game {
   readonly input: Input<any>;
   readonly assets: Assets;
   readonly demo: boolean;
+  readonly auto: boolean;
   readonly spec: GameSpec<any>;
   readonly args: Readonly<Record<string, string>>;
   /** What the checkpoint kept, when this run starts from one; else null. */
@@ -41,7 +42,8 @@ export class GameRun implements Game {
   /** Parts of the engine this run touched, and which places it generated: the packer leaves the rest out. */
   get parts(): string[] { return [...this.made.keys(), ...((this.made.get('place') as any)?.built ?? [])]; }
 
-  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string> = {}, from: unknown = null) {
+  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string> = {}, from: unknown = null, auto = demo) {
+    this.auto = auto;
     this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.input = input; this.assets = assets; this.demo = demo;
   }
 

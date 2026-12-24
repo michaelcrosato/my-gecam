@@ -1,6 +1,6 @@
 // The exact TypeScript of one part, cut out of the contract and of what the part's folder adds to it: `./gecam help <part> --types`.
 import fs from 'node:fs'; import path from 'node:path';
-import { ROOT } from './library.mjs';
+import { ROOT } from './library.mjs'; import { nearest } from '../../engine/src/core/errors.ts';
 
 const SRC = path.join(ROOT, 'engine/src');
 /** Which interfaces belong to which help page, and where the part adds calls of its own. */
@@ -34,7 +34,26 @@ export function typesOf(part) {
   const own = (fs.existsSync(path.join(SRC, dir)) ? files(path.join(SRC, dir)) : []).filter((f) => !skip?.test(path.relative(SRC, f))).map((f) => fs.readFileSync(f, 'utf8')), done = new Set(names);
   for (let round = 0; round < 3; round++) for (const n of new Set(out.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'/g, '').match(/\b[A-Z][A-Za-z]{3,}\b/g))) {
     if (done.has(n)) continue; done.add(n);
+    if (n === 'CameraModel') { out.push("/** Your own machine: `{ ...MODELS.hi8, id: 'mine', lens: { ...MODELS.hi8.lens, fov: 70 } }`, with `import { MODELS } from 'gecam'`. All numbers of lens, sensor, electronics, tape and film are explained in engine/src/camera/models.ts. */\ntype CameraModel = typeof MODELS.hi8;"); for (const x of ['LensSpec', 'SensorSpec', 'ElectronicsSpec', 'TapeSpec', 'FilmSpec', 'CopySpec']) done.add(x); continue; }
     for (const t of own) { const m = new RegExp(`^((?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?)(?:export )?(?:interface|type) ${n}\\b`, 'm').exec(t); if (m) { const b = m[1] + block(t, m.index + m[1].length); if (b.length < 2500) out.push(b); break; } }
   }
   return out.join('\n').replace(/^export /gm, '');
+}
+
+/** One call or property of a part, with its comment and the types it mentions: `./gecam help ui.gauge`. */
+export function callOf(part, name) {
+  const places = /^place/.test(part) || part === 'place' ? ['place/buildings', 'place/nature', 'place/roads'] : [part === 'flight' ? 'vehicles/flight' : part], out = [], names = new Set();
+  for (const p of PARTS[places[0]] || places.length > 1 ? places : []) {
+    const text = typesOf(p), lines = text.split('\n');
+    for (let i = 0; i < lines.length; i++) {
+      const m = /^\s+(?:readonly |get |set )?([A-Za-z]\w*)\??\s*[(:<]/.exec(lines[i]); if (!m || /^\s*(\/\/|\*)/.test(lines[i])) continue; names.add(m[1]); if (m[1] !== name) continue;
+      let a = i; if (/\*\/\s*$/.test(lines[a - 1] ?? '')) { do a--; while (a > 0 && !/\/\*\*/.test(lines[a])); }
+      let e = i, deep = 0; for (; e < lines.length; e++) { for (const c of lines[e].replace(/\/\/.*|\/\*.*?\*\/|'[^']*'/g, '')) if ('({['.includes(c)) deep++; else if (')}]'.includes(c)) deep--; if (deep <= 0 && /[;}]\s*(\/\/.*|\/\*.*\*\/\s*)?$/.test(lines[e])) break; }
+      const own = lines.slice(a, e + 1).join('\n'), extra = []; let look = own; const had = new Set();
+      for (let round = 0; round < 2; round++) for (const n of new Set(look.replace(/\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'/g, '').match(/\b[A-Z][A-Za-z]{3,}\b/g))) { if (had.has(n)) continue; had.add(n); const t = new RegExp(`(?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?^(?:interface|type) ${n}\\b`, 'm').exec(text); if (t) { const b = block(text, t.index); if (b.length < 1800) { extra.push(b); look += '\n' + b; } } }
+      out.push([own, ...extra].join('\n')); i = e;
+    }
+  }
+  const like = [...names].filter((n) => n.toLowerCase().includes(name.toLowerCase())), near = [...new Set([...like, ...nearest(name, [...names])])].slice(0, 3).join(', ');
+  return { text: [...new Set(out)].join('\n'), near };
 }

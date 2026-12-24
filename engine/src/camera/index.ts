@@ -34,7 +34,7 @@ class Rig {
     if (!on || (!car && !(on as any).isObject3D)) fail('cam.mount', 'there is nothing to mount on', 'pass a vehicle from g.vehicles.add() or a three.js object first.');
     let base = car ? car.object : (on as Object3D), where = new Vector3();
     if (typeof at === 'string') { if (!car) fail('cam.mount', `"${at}" is a mount name, but this is not a vehicle`, 'give the point in the object\'s own space instead: [x, y, z].'); base = car.mount(at); } else where.fromArray(at);
-    this.set(new Mounted(base, where, v.look, Math.min(1, Math.max(0, v.stiff)), () => ({ rpm: car?.rpm ?? 0, load: car ? Math.abs(car.controls.throttle) : 0, rough: car ? Math.min(1.5, Math.abs(car.speed) / 45) : 0 }), this.seed++));
+    this.set(new Mounted(base, where, v.look, Math.min(1, Math.max(0, v.stiff)), () => ({ rpm: car?.rpm ?? 0, load: car ? Math.abs(car.controls.throttle) : 0, rough: car ? Math.min(3, Math.abs(car.speed) / 45 + Math.max(0, Math.abs(car.speed) - 50) / 80) : 0 }), this.seed++));
     if (v.fov) this.zoom(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / Math.tan((v.fov * Math.PI) / 360), { snap: true });
   }
   tripod(at: Place, look: Target | Place): void { const p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 1.5; this.set(new Stand(p, this.target(look, 'cam.tripod'), { human: true }, this.seed++)); }
@@ -45,7 +45,8 @@ class Rig {
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
     this.set(new Operator(this.g, t, { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, this.seed++, this.g.rng.fork('operator' + this.seed), () => this.view.cut()));
   }
-  helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
+  helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(this.g, t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
+  trackside(route: Route, who: Target | (() => Target), o: { every?: number } = {}): void { const v = options('cam.trackside', o, { every: ['positive', 160] }); this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => this.view.cut())); }
   cut(change: () => void): void { change(); this.holder?.step(1 / 60, this.eye); this.view.cut(); }
   zoom(times: number, o: { snap?: boolean } = {}): void {
     if (!(times > 0) || !Number.isFinite(times)) fail('cam.zoom', `the zoom is ${times}`, '1 is the widest, 8 is eight times closer.');
@@ -95,7 +96,6 @@ export class Cam extends Rig implements CamPart {
 
   use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) this.lamp = this.lamp; }
   held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); this.set(new Held(this.g, how, this.seed++)); }
-  trackside(route: Route, who: Target | (() => Target), o: { every?: number } = {}): void { const v = options('cam.trackside', o, { every: ['positive', 160] }); this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => this.view.cut())); }
   focus(on: number | Target | null): void { if (typeof on === 'number' && !(on > 0)) fail('cam.focus', `the distance is ${on}`, 'give metres above 0, a target, or null for autofocus.'); this.focusOn = on; if (on === null) this.view.electronics.manual.focus = undefined; }
   get exposure(): number { return this.view.electronics.bias; }
   set exposure(stops: number) { if (!(Math.abs(stops) <= 4)) fail('cam.exposure', `the correction is ${stops}`, 'give stops from -4 to 4: 1 lets in twice the light, -1 half, 0 leaves it to the camera.'); this.view.electronics.bias = stops; }

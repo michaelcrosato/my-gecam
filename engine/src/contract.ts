@@ -252,7 +252,7 @@ export interface CamPart extends System {
   /** Position in the picture, 0..1 from the top left; null when out of frame or behind. */
   inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
-export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
+export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
 
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {
@@ -370,8 +370,8 @@ export interface UiPart extends System {
   banner(text: string | null, o?: { color?: 'red' | 'yellow' | 'green' | 'blue' | 'white'; seconds?: number }): Done;
   /** Closed captions. Person.say does this by itself. */
   subtitle(text: string, o?: { who?: string; seconds?: number }): void;
-  /** At most three small readings in the camera's own display: battery, tape left, rounds. A function is asked every picture. */
-  gauge(id: string, read: (() => string | number) | null, o?: { label?: string; bar?: boolean; warn?: (v: number) => boolean }): void;
+  /** At most three small readings in the camera's own display: battery, tape left, rounds. A function is asked every picture; while it returns '' or null the gauge is gone, label and all. */
+  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; warn?: (v: number) => boolean }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. */
@@ -394,8 +394,10 @@ export interface Game {
   readonly engine: Engine;
   readonly time: number;
   readonly rng: Random;
-  /** True while the autopilot plays on the title screen. */
+  /** True while the autopilot plays on the title screen (not in `play` and `shot`; `shot --title` shows that run). For a shorter way to something worth seeing. */
   readonly demo: boolean;
+  /** True whenever the autopilot plays: title screen, `play`, tests. */
+  readonly auto: boolean;
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
   readonly args: Readonly<Record<string, string>>;
   /** From here the player may go on after a loss ("From Moose Bar" on the results screen). `data` is plain values; the next run finds it in `g.from`: `if (g.from) start at g.from.strip`. */

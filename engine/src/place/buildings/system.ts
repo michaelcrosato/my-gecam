@@ -74,7 +74,7 @@ export class Buildings implements System {
     const people = (this.g as any).made?.get('people')?.all as { position: Vector3; speed: number; heading: number; alive: boolean }[] | undefined;
     if (people) for (const p of people) { const a = (p.heading * Math.PI) / 180; if (p.alive && p.speed > 0.15 && comes(p.position, Math.sin(a) * p.speed, -Math.cos(a) * p.speed)) return void d.open(d.towards(p.position) ? 0.45 : 0.7); }
     const me = this.g.player as any;
-    if (this.g.demo && !me.vehicle && !this.g.input.actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) d.open(0.6);
+    if (this.g.auto && !me.vehicle && !this.g.input.actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) d.open(0.6);
   }
 
   frame(): void {

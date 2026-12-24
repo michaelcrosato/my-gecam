@@ -57,7 +57,7 @@ function hook(s: Session): void {
     session: s,
     load: () => s.load(),
     // No seed arrives as null from outside: it must mean the same run in every tool.
-    begin: (demo: boolean, seed?: number | null) => { tail = 60; return s.begin(demo, seed ?? undefined); },
+    begin: (demo: boolean, seed?: number | null, title = false) => { tail = 60; s.asPlayer = !title; return s.begin(demo, seed ?? undefined); },
     /** Runs game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. */
     async advance(seconds: number, warm = 1.2): Promise<object> {
       let n = Math.round(seconds * 60);

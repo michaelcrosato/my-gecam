@@ -40,7 +40,7 @@ export class Session {
   args: Record<string, string> = {};
   /** Where the player may start again after a loss: the last place the game named with g.checkpoint(). */
   checkpoint: { name: string; data: unknown } | null = null;
-  /** Pictures for the command line show the recording as a player sees it (REC), not the tape on the title screen (PLAY). */
+  /** The command line shows the game as a player gets it, though the autopilot plays: REC instead of PLAY on the tape, and g.demo is false. */
   asPlayer = false;
   result: Results | null = null;
   private state: any;
@@ -85,7 +85,7 @@ export class Session {
     if (this.engine.view.model !== model) this.engine.view.setModel(model);
     this.input.bot.clear();
     this.result = null; this.after = 0; this.debt = 0;
-    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo, this.args, from);
+    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo);
     this.run.onCheckpoint = (name, data) => { if (!this.run.demo) this.checkpoint = { name, data }; };
     const g = this.run as any;
     void g.sky; // clock and weather always run

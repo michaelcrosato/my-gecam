@@ -20,7 +20,11 @@ export class RayWorld implements RayTarget {
   attrs: GPUBuffer;
   readonly inst: GPUBuffer;
   private gpu: Gpu;
-  private meshes: { root: number; depth: number; bounds: Float32Array }[] = [];
+  private meshes: { root: number; depth: number; bounds: Float32Array; tree?: Tree }[] = [];
+  /** The top trees as the graphics card has them, for `clear`. */
+  private tops: { root: number; tree: Tree }[] = [];
+  /** Keep a copy of every tree in main memory, so that `clear` can answer (80 bytes per triangle). */
+  keeps = true;
   private nodeAt = 1 + STILL + MOVING;
   private triAt = 0;
   private depth = 0;
@@ -79,7 +83,7 @@ export class RayWorld implements RayTarget {
     q.writeBuffer(this.nodes, at * 64, b.nodes as Uint32Array<ArrayBuffer>, 0, n * 16);
     q.writeBuffer(this.tris, this.triAt * 48, b.tris as Float32Array<ArrayBuffer>);
     q.writeBuffer(this.attrs, this.triAt * 24, b.attrs as Uint32Array<ArrayBuffer>);
-    this.meshes.push({ root: link(b.root), depth: b.depth, bounds: b.bounds });
+    this.meshes.push({ root: link(b.root), depth: b.depth, bounds: b.bounds, ...(this.keeps ? { tree: { nodes: b.nodes, box: new Float32Array(b.nodes.buffer, b.nodes.byteOffset, b.nodes.length), at: at, tris: b.tris, bits: new Uint32Array(b.tris.buffer, b.tris.byteOffset, b.tris.length), first: this.triAt } } : {}) });
     this.depth = Math.max(this.depth, b.depth);
     this.nodeAt += n;
     this.triAt += b.triCount;
@@ -139,7 +143,7 @@ export class RayWorld implements RayTarget {
   /** Builds one top tree and its instance records. */
   private tree(list: number[], nodeBase: number, recBase: number, which: 'still' | 'moving'): { root: number; depth: number; box: Float32Array } {
     const n = list.length;
-    if (!n) return { root: EMPTY, depth: 0, box: new Float32Array(6) };
+    if (!n) { delete this.tops[which === 'still' ? 0 : 1]; return { root: EMPTY, depth: 0, box: new Float32Array(6) }; }
     const M = this.m, box = new Float32Array(n * 6);
     for (let k = 0; k < n; k++) {
       const i = list[k], b = this.meshes[this.meshOf[i]].bounds, o = i * 12, c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2], e = [(b[3] - b[0]) / 2, (b[4] - b[1]) / 2, (b[5] - b[2]) / 2];
@@ -168,8 +172,36 @@ export class RayWorld implements RayTarget {
       for (let q = 0; q < 12; q++) P[m + q] = M[m + q];
       this.placed[i] = 1;
     }
+    this.tops[which === 'still' ? 0 : 1] = { root: link(e.root), tree: { nodes, box: new Float32Array(nodes.buffer, nodes.byteOffset, nodes.length), at: nodeBase } };
     const f = b2.f32;
     return { root: link(e.root), depth: e.depth, box: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
+  }
+
+  /**
+   * True when nothing that can be seen stands between two points, as of the last picture: what a camera needs that looks for a place. Exact down to the
+   * triangle and independent of what is solid; a few microseconds. Leaves and lace hide as much as they cover, glass hides nothing.
+   */
+  clear(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
+    let left = 1; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, R = this.rec;
+    for (const top of this.tops) {
+      if (top && walk(top.tree, top.root, a.x, a.y, a.z, dx, dy, dz, (inst) => {
+        const mesh = this.meshes[this.meshOf[this.recU[inst * REC + 13]]], t = mesh?.tree; if (!t) return false; const o = inst * REC;
+        const ox = R[o] * a.x + R[o + 1] * a.y + R[o + 2] * a.z + R[o + 3], oy = R[o + 4] * a.x + R[o + 5] * a.y + R[o + 6] * a.z + R[o + 7], oz = R[o + 8] * a.x + R[o + 9] * a.y + R[o + 10] * a.z + R[o + 11];
+        const ex = R[o] * dx + R[o + 1] * dy + R[o + 2] * dz, ey = R[o + 4] * dx + R[o + 5] * dy + R[o + 6] * dz, ez = R[o + 8] * dx + R[o + 9] * dy + R[o + 10] * dz, T = t.tris!, B = t.bits!;
+        return walk(t, mesh.root, ox, oy, oz, ex, ey, ez, (first, count) => {
+          for (let i = first - t.first!, e = i + count; i < e; i++) {
+            const k = i * 12, fl = B[k + 3]; if (fl & TriFlag.NoShadow) continue;
+            const ax = T[k + 4], ay = T[k + 5], az = T[k + 6], bx = T[k + 8], by = T[k + 9], bz = T[k + 10], px = ey * bz - ez * by, py = ez * bx - ex * bz, pz = ex * by - ey * bx, det = ax * px + ay * py + az * pz; if (!det) continue;
+            const f = 1 / det, tx = ox - T[k], ty = oy - T[k + 1], tz = oz - T[k + 2], u = (tx * px + ty * py + tz * pz) * f; if (u < 0 || u > 1) continue;
+            const qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax, v = (ex * qx + ey * qy + ez * qz) * f; if (v < 0 || u + v > 1) continue;
+            const h = (bx * qx + by * qy + bz * qz) * f; if (h <= 0 || h >= 1) continue;
+            left *= fl & TriFlag.Alpha ? 1 - ((fl >>> 16) & 255) / 255 : 0; if (left < 0.4) return true;
+          }
+          return false;
+        });
+      })) return false;
+    }
+    return true;
   }
 
   /** Gives the graphics memory back. */
@@ -177,4 +209,20 @@ export class RayWorld implements RayTarget {
 
   /** Bind these by name in any pass that includes TRACE_WGSL. */
   get resources(): Record<string, GPUBuffer> { return { bvhNodes: this.nodes, bvhTris: this.tris, bvhInst: this.inst, triAttrs: this.attrs }; }
+}
+
+/** One tree in main memory: nodes as the shader reads them, `at` = number of its first node, and for meshes the triangles from number `first` on. */
+interface Tree { nodes: Uint32Array; box: Float32Array; at: number; tris?: Float32Array; bits?: Uint32Array; first?: number }
+/** Follows the segment o..o+d through a tree until `leaf` says stop. Leaves of top trees give the object's number. */
+function walk(t: Tree, root: number, ox: number, oy: number, oz: number, dx: number, dy: number, dz: number, leaf: (first: number, count: number) => boolean): boolean {
+  if (root === EMPTY) return false; const N = t.nodes, F = t.box, ix = 1 / (dx || 1e-18), iy = 1 / (dy || 1e-18), iz = 1 / (dz || 1e-18), stack = [root];
+  while (stack.length) {
+    const l = stack.pop()!; if (l >= 0x80000000) { if (l !== EMPTY && leaf((l & 0x7fffffff) >>> 4, l & 15)) return true; continue; }
+    const q = (l - t.at) * 16;
+    for (let s = 0; s < 2; s++) {
+      const p = q + s * 4, r = q + 8 + s * 2, x0 = (F[p] - ox) * ix, x1 = (F[p + 1] - ox) * ix, y0 = (F[p + 2] - oy) * iy, y1 = (F[p + 3] - oy) * iy, z0 = (F[r] - oz) * iz, z1 = (F[r + 1] - oz) * iz;
+      const near = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0), far = Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), 1); if (near <= far * 1.0000004) stack.push(N[q + 12 + s]);
+    }
+  }
+  return false;
 }

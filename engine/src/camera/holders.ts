@@ -27,6 +27,9 @@ const pitchTo = (from: Vector3, to: Vector3) => Math.atan2(to.y - from.y, Math.h
 const wrap = (a: number) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
 export const placeOf = (t: Target, out: Vector3): Vector3 => ((t as Object3D).isObject3D ? (t as Object3D).getWorldPosition(out) : out.copy(t.position));
 
+/** Whether a lens at `from` sees a place: by what is drawn, or, on phones, by what is solid. */
+const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Target): boolean => g.engine.clear?.(from, to, short) ?? g.world.sees(from, to, ignore ? [ignore] : undefined);
+
 /** The player carries it: hand, shoulder, chest or head. */
 export class Held implements Holder {
   readonly motion: BodyMotion;
@@ -316,7 +319,7 @@ export class Trackside implements Holder {
   private g: Game;
   private route: Route;
   private who: () => Target;
-  private posts: { p: Vector3; d: number; reach: number }[] = [];
+  private posts: { p: Vector3 | null; d: number; reach: number; tries: Vector3[]; best: number }[] = [];
   private now = -1;
   private stand: Stand | null = null;
   private onCut: () => void;
@@ -328,18 +331,33 @@ export class Trackside implements Holder {
   constructor(g: Game, route: Route, who: () => Target, every: number, rng: Random, onCut: () => void) {
     this.g = g; this.route = route; this.who = who; this.onCut = onCut; this.rng = rng;
     const own = (route as Route & { cameras?: TrackCamera[] }).cameras, L = route.length;
-    if (own?.length) { for (const c of own) { const span = c.to >= c.from ? c.to - c.from : c.to + L - c.from; this.posts.push({ p: c.position.clone(), d: (c.from + span / 2) % L, reach: span / 2 }); } return; }
-    const n = Math.max(2, Math.round(L / every)), edge = (route.lanes * route.laneWidth) / 2;
-    for (let i = 0; i < n; i++) {
-      const d = ((i + 0.3 * rng.next()) / n) * L, inside = route.at(d).curve > 0 ? 1 : -1; let best: Vector3 | null = null, top = -Infinity;
-      for (const side of [-inside, inside]) for (const off of [7, 13, 22]) for (const up of [1.7, 4, 7, 11]) {
-        const p = route.at(d, side * (edge + off)).point.clone(); p.y = Math.max(p.y, g.world.ground(p.x, p.z).y) + up;
-        let free = 0; for (let k = -4; k <= 4; k++) { const q = route.at(route.closed ? d + k * 20 : Math.min(L, Math.max(0, d + k * 20))).point; w.set(q.x, q.y + 0.8, q.z); if (g.world.sees(p, w)) free++; }
-        const score = free * 2 - up * 0.22 - off * 0.05 + (side === -inside ? 0.6 : 0) + rng.next() * 1.4;
-        if (score > top) { top = score; best = p; }
-      }
-      this.posts.push({ p: best!, d, reach: every * 0.7 });
+    if (own?.length) { for (const c of own) { const span = c.to >= c.from ? c.to - c.from : c.to + L - c.from; this.posts.push({ p: c.position.clone(), d: (c.from + span / 2) % L, reach: span / 2, tries: [], best: 0 }); } return; }
+    const n = Math.max(2, Math.round(L / every)), edge = (route.lanes * route.laneWidth) / 2; this.edge = edge;
+    for (let i = 0; i < n; i++) this.posts.push({ p: null, d: ((i + 0.3 * rng.next()) / n) * L, reach: every * 0.7, tries: [], best: -Infinity });
+  }
+  private edge = 0;
+  /** Where a crew could stand for one stretch: on the walkway behind the kerb, or further out and higher. */
+  private places(d: number): Vector3[] {
+    const { route, edge, g } = this, inside = route.at(d).curve > 0 ? 1 : -1, out: Vector3[] = [];
+    for (const side of [-inside, inside]) for (const off of [1.1, 7, 13, 22]) for (const up of off < 2 ? [1.5, 2.6] : [1.7, 4, 7, 11]) {
+      const p = route.at(d, side * (edge + off)).point.clone(), h = g.world.ground(p.x, p.z); p.y = Math.max(p.y, h.y) + up;
+      (p as any).worth = -up * 0.22 - off * 0.05 - (off < 2 ? 4 : 0) - (off > 2 && up < 3 && h.surface === 'asphalt' ? 5 : 0) + (side === -inside ? 0.6 : 0) + this.rng.next() * 1.4; out.push(p);
     }
+    return out;
+  }
+  /** Tests up to `n` places for a camera and keeps the one that sees most of its stretch. */
+  private scout(i: number, n: number): void {
+    const x = this.posts[i], { route, g } = this, L = route.length; if (x.best === -Infinity && !x.tries.length) x.tries = this.places(x.d);
+    for (; n > 0 && x.tries.length; n--) {
+      const p = x.tries.pop()!; let free = 0; for (let k = -4; k <= 4; k++) { const q = route.at(route.closed ? x.d + k * 20 : Math.min(L, Math.max(0, x.d + k * 20))).point; if (inView(g, p, w.set(q.x, q.y + 0.8, q.z), 0.3)) free++; }
+      const score = free * 2 + (p as any).worth; if (score > x.best) { x.best = score; x.p = p; }
+    }
+  }
+  private post(i: number): Vector3 { if (!this.posts[i].p || this.posts[i].tries.length) this.scout(i, 99); return this.posts[i].p!; }
+  /** Of the cameras near by, the nearest that has the subject in view now. */
+  private free(at: number, p: Vector3, t: Target): number {
+    const L = this.route.length, near = this.posts.map((x, i) => { let a = x.d - at; if (this.route.closed) a = ((((a + L / 2) % L) + L) % L) - L / 2; return [Math.abs(a - 25), i] as const; }).filter(([d, i]) => d < 260 && i !== this.now).sort((a, b) => a[0] - b[0]);
+    return near.slice(0, 5).find(([, i]) => inView(this.g, this.post(i), w.set(p.x, p.y + 1.3, p.z), 3.2, t))?.[1] ?? this.pick(at, this.now);
   }
   private pick(at: number, skip = -1): number {
     const L = this.route.length; let best = -1, score = Infinity;
@@ -353,12 +371,13 @@ export class Trackside implements Holder {
   step(dt: number, eye: Eye): void {
     const t = this.who(), p = placeOf(t, v).clone(), at = this.route.nearest(p).distance;
     this.held += dt; this.look += dt;
-    if (this.stand && this.look > 0.2) { this.look = 0; const free = this.g.world.sees(this.posts[this.now].p, w.set(p.x, p.y + 1.3, p.z), [t]); this.blind = free ? 0 : this.blind + 0.2; }
+    if (this.stand && this.look > 0.2) { this.look = 0; const free = inView(this.g, this.post(this.now), w.set(p.x, p.y + 1.3, p.z), 3.2, t); this.blind = free ? 0 : this.blind + 0.2; }
     let best = this.pick(at);
-    if (this.blind > 0.7 && best === this.now) best = this.pick(at, this.now);
+    const L = this.route.length; for (let i = 0; i < this.posts.length; i++) { const x = this.posts[i]; if (x.p && !x.tries.length) continue; let a = x.d - at; if (this.route.closed) a = ((((a + L / 2) % L) + L) % L) - L / 2; if (a > -60 && a < 420) { this.scout(i, 2); break; } } // the crew ahead gets ready
+    if (this.blind > 0.7) best = this.free(at, p, t);
     if (best !== this.now && (this.held > 2.8 || this.now < 0 || this.blind > 0.7)) {
       this.now = best; this.held = 0; this.blind = 0; this.tight = this.rng.pick([7, 9, 9, 12, 16]);
-      this.stand = new Stand(this.posts[best].p, t, { human: true, aim: [8, 0.95] }, best + 1); this.stand.shake = this.shake; this.onCut();
+      this.stand = new Stand(this.post(best), t, { human: true, aim: [8, 0.95] }, best + 1); this.stand.shake = this.shake; this.onCut();
     } else if (this.stand) (this.stand as any).look = t;
     this.stand!.step(dt, eye);
     this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / this.tight));
@@ -366,7 +385,7 @@ export class Trackside implements Holder {
   hit(): void {}
 }
 
-/** From a helicopter: long lens, slow orbit, the whole cabin humming. */
+/** From a helicopter: long lens, slow orbit, the whole cabin humming. Between tall buildings the pilot goes where the subject can be seen: along the road, or steeply above it. */
 export class Helicopter implements Holder {
   shake = 1;
   handling = 0.35;
@@ -378,18 +397,43 @@ export class Helicopter implements Holder {
   private aim = [new Spring(2.6, 0.8), new Spring(2.6, 0.8)];
   private rng: Random;
   private started = false;
-  constructor(who: Target, o: { height: number; distance: number }, rng: Random) { this.who = who; this.o = o; this.rng = rng; this.t = rng.range(0, 60); }
+  private g: Game;
+  /** Where the pilot wants to be: bearing from the subject, angle above it, and when that was last checked. */
+  private bearing: number;
+  private rise: number;
+  private look = 0;
+  private last = new Vector3();
+  private vel = new Vector3();
+  /** Seconds without a view of the subject (a tunnel): the operator pulls back and waits. */
+  private blind = 0;
+  constructor(g: Game, who: Target, o: { height: number; distance: number }, rng: Random) { this.g = g; this.who = who; this.o = o; this.rng = rng; this.t = rng.range(0, 60); this.bearing = this.t * 0.055; this.rise = Math.atan2(o.height, o.distance); }
+  /** The place at a bearing and an angle above the subject, as far away as was asked for. */
+  private spot(p: Vector3, bearing: number, rise: number, out: Vector3): Vector3 { const far = Math.hypot(this.o.height, this.o.distance), flat = Math.cos(rise) * far; return out.set(p.x + Math.sin(bearing) * flat, p.y + Math.sin(rise) * far, p.z + Math.cos(bearing) * flat); }
+  /** Of now and the next seconds, how much of the subject's way can be seen from there. */
+  private sees(p: Vector3, bearing: number, rise: number): number {
+    let n = 0; for (const s of [0, 1.5, 3]) { const a = p.clone().addScaledVector(this.vel, s); a.y += 1.2; if (inView(this.g, this.spot(a, bearing, rise, new Vector3()), a, 4, this.who)) n += s ? 1 : 2; } return n;
+  }
+  private choose(p: Vector3): void {
+    const now = this.sees(p, this.bearing, this.rise), least = Math.atan2(this.o.height, this.o.distance); this.blind = now ? 0 : this.blind + 0.6; if (now >= 4 && this.rise <= least + 0.01) return;
+    let best = now * 3 + (now ? 1 : 0), to = [this.bearing, this.rise];
+    for (let i = 0; i < 12; i++) for (const rise of [least, Math.max(least, 0.95), Math.max(least, 1.3)]) {
+      const b = (i / 12) * Math.PI * 2, turn = Math.abs(wrap(b - this.bearing)), s = this.sees(p, b, rise) * 3 - turn * 0.7 - (rise - least) * 2.2; if (s > best + 0.4) { best = s; to = [b, rise]; }
+    }
+    this.bearing = to[0]; this.rise = to[1];
+  }
   step(dt: number, eye: Eye): void {
     this.t += dt;
-    const p = placeOf(this.who, v).clone(), a = this.t * 0.055, goal = w.set(p.x + Math.sin(a) * this.o.distance, p.y + this.o.height + Math.sin(this.t * 0.4) * 3, p.z + Math.cos(a) * this.o.distance);
+    const p = placeOf(this.who, v).clone(); if (this.started && dt > 0) { const u = p.clone().sub(this.last).divideScalar(dt); if (u.length() < 400) this.vel.lerp(u, 1 - Math.exp(-dt * 2)); } this.last.copy(p);
+    this.bearing += dt * 0.055; if ((this.look -= dt) <= 0) { this.look = 0.6; this.choose(p); }
+    const goal = this.spot(p, this.bearing, this.rise, w); goal.y += Math.sin(this.t * 0.4) * 3;
     if (!this.started) { this.at.copy(goal); this.aim[0].jump(headingTo(goal, p)); this.aim[1].jump(pitchTo(goal, p)); this.started = true; }
-    this.at.lerp(goal, 1 - Math.exp(-dt * 0.5));
+    this.at.addScaledVector(this.vel, dt * 0.9).lerp(goal, 1 - Math.exp(-dt * 0.7));
     const h = headingTo(this.at, p);
     if (Math.abs(h - this.aim[0].x) > Math.PI) this.aim[0].x += Math.round((h - this.aim[0].x) / (2 * Math.PI)) * 2 * Math.PI;
     const k = this.shake * RAD, y = this.aim[0].step(h, dt) + k * (0.14 * Math.sin(this.t * 0.9) + 0.03 * Math.sin(this.t * 34) + 0.05 * this.rng.bell()), x = this.aim[1].step(pitchTo(this.at, p), dt) + k * (0.1 * Math.sin(this.t * 1.3 + 1) + 0.03 * Math.sin(this.t * 41));
     eye.position.copy(this.at);
     eye.quaternion.setFromAxisAngle(UP, -y).multiply(q.setFromAxisAngle(w.set(1, 0, 0), x)).multiply(q.setFromAxisAngle(w.set(0, 0, 1), k * 1.2 * Math.sin(this.t * 0.3)));
-    this.wantsZoom = Math.max(2, this.at.distanceTo(p) / 14);
+    this.wantsZoom = this.blind > 1 ? 1.6 : Math.min(16, Math.max(2, this.at.distanceTo(p) / 14));
   }
   hit(): void {}
 }

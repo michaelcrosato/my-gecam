@@ -47,9 +47,13 @@ async function testGame(c, dir) {
       await p.press('Enter', 80); check(await until('play', slow ? 60000 : 15000), 'starts with a key', 'the title menu did not react to Enter.');
       if (!slow) {
         // The card may be shared with other programs: what counts is what the game itself needs.
-        const f0 = await p.eval(() => { __gecamSession.engine.gpu.profile = true; return __gecamSession.engine.view.index; }); await wait(4000);
-        const m = await p.eval(() => { const s = __gecamSession, e = s.engine; e.gpu.profile = false; return { index: e.view.index, want: e.view.model.rate, cpu: s.cpuMs, gpu: Object.values(e.gpu.timings).reduce((a, b) => a + b, 0) }; }), fps = (m.index - f0) / 4, room = 1000 / 60;
-        check(fps > m.want * 0.92 || (m.cpu < room * 0.75 && m.gpu < room * 0.75), `${fps.toFixed(0)} pictures a second of ${m.want}; one picture takes ${m.cpu.toFixed(1)} ms of processor and ${m.gpu.toFixed(1)} ms of graphics card (${room.toFixed(1)} ms are there)${fps > m.want * 0.92 ? '' : ', so the machine is busy with something else'}`, m.cpu > m.gpu ? 'too much for the processor: fewer separate moving things and people, g.props.scatter for repeated ones.' : 'too much for the graphics card: fewer smoke and glass layers, less dense plants.');
+        const room = 1000 / 60, good = () => fps > m.want * 0.92 || (m.cpu < room * 0.75 && m.gpu < room * 0.75); let m, fps, tries = 0;
+        do {
+          if (tries) await wait(5000);
+          const f0 = await p.eval(() => { __gecamSession.engine.gpu.profile = true; return __gecamSession.engine.view.index; }); await wait(4000);
+          m = await p.eval(() => { const s = __gecamSession, e = s.engine; e.gpu.profile = false; return { index: e.view.index, want: e.view.model.rate, cpu: s.cpuMs, gpu: Object.values(e.gpu.timings).reduce((a, b) => a + b, 0) }; }); fps = (m.index - f0) / 4;
+        } while (!good() && ++tries < 3);
+        check(good(), `${fps.toFixed(0)} pictures a second of ${m.want}; one picture takes ${m.cpu.toFixed(1)} ms of processor and ${m.gpu.toFixed(1)} ms of graphics card (${room.toFixed(1)} ms are there)${fps > m.want * 0.92 ? '' : good() ? ': the game itself is fast enough, something else keeps this machine busy' : ''}`, `${m.cpu > m.gpu ? 'the processor is the slow part: fewer separate moving things and people; repeated things belong in g.props.scatter, background people in g.people.crowd.' : 'the graphics card is the slow part: fewer lamps that light the same spot, less smoke, glass and dense plants close to the camera.'} Measured three times; if other programs use this machine now (other gecam runs count), test again when they are done.`);
       }
       await p.press('Escape', 80); check(await until('pause', 8000), 'pauses with Esc', 'the pause action does not reach the session.'); await p.press('Enter', 80); check(await until('play', 8000), 'resumes', 'Resume must be the first item of the pause menu.');
       await p.gamepad.connect(); await wait(300); await p.gamepad.set({ buttons: { 9: 1 } }); await wait(150); await p.gamepad.set({ buttons: { 9: 0 } }); check(await until('pause', 8000), 'pauses with the controller', 'the Options button is not read.');

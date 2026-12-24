@@ -27,6 +27,7 @@ export interface System {
 export interface Eye { position: Vector3; quaternion: Quaternion }
 
 /** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
+const _to = new Vector3();
 const quiet = (s: Scene): Scene => { s.matrixWorldAutoUpdate = false; return s; };
 
 export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; seed?: number; quality?: keyof typeof LIGHT_QUALITY }
@@ -153,6 +154,16 @@ export class Engine {
     return Promise.all(waits).then(() => undefined);
   }
 
+  /**
+   * Whether something at `b` can be seen from `a`: by what is drawn, not by what is solid (that is `g.world.sees`). `short` metres before `b` do not count,
+   * so that a thing does not hide itself. Null on phones, which do not keep the trees for it.
+   */
+  clear(a: Vector3, b: Vector3, short = 0.2): boolean | null {
+    if (this.low) return null;
+    if (!this.rays.stats.still && !this.rays.stats.moving) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit(); }
+    const l = a.distanceTo(b); return l <= short + 0.1 || this.rays.clear(a, _to.copy(b).lerp(a, short / l));
+  }
+
   /** Puts the latest picture on the canvas again, for example after a resize or while paused. */
   show(): void {
     const enc = this.device.createCommandEncoder({ label: 'show' });
@@ -195,7 +206,7 @@ export class Engine {
     release(this.scene);
     this.rays.dispose();
     this.scene = quiet(new Scene());
-    this.rays = new RayWorld(this.gpu);
+    this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
     this.sync = new SceneSync(this.rays, this.table);
     this.extra.length = 0;
     this.air = { ...CLEAR_AIR };
