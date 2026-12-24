@@ -57,6 +57,8 @@ fn before(id: vec3u) -> vec4f {
   let z = 1.0 - 2.0 * rnd(&s); let a = 6.2831853 * rnd(&s); let r = sqrt(max(0.0, 1.0 - z * z)); let w = vec3f(r * cos(a), z, r * sin(a)); let h = traceClosest(p, w, 0.0, 400.0, s);
   if (h.tri == NO_HIT) { if (!throughWindow(p, w)) { L += sky(w); } } else { let q = surfaceAt(h, p, w); let c = cacheLookup(q.pos, q.n); L += bounceEmission(q) * frame.white + q.albedo * (c.direct + c.indirect) * frame.white; }
   L = min(L / frame.white, vec3f(200.0));
+  // One lucky ray next to a lamp must not leave a bright dot in the smoke: a new sample may outshine the old light only so far.
+  if (o.w > 0.5) { L *= min(1.0, (5.0 * luma(o.rgb * frame.rescale) + 0.3) / max(luma(L), 1e-4)); }
   if (o.w > 0.5) { L = mix(o.rgb * frame.rescale, L, air.tint.w); }
   textureStore(airOut, id, vec4f(L, 1.0));
   textureStore(airOut, rest, vec4f(select(L, keep.rgb * frame.rescale, keep.w > 0.5 && air.tint.w < 0.2), 1.0));
