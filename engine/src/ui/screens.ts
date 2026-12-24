@@ -1,8 +1,252 @@
+import type { Results } from '../contract.ts';
+import { actionsOf } from '../core/game.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
-/** Title, pause, settings and results. */
+import { actionGlyphs, controlsMenu, createMenu, fitPicture, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, promptHTML } from '../input/index.ts';
+import { art, type Card, ENDING, escape } from './art.ts';
+import { badge } from './captions.ts';
+import { mic } from './extras.ts';
+import { separateHands } from './hands.ts';
+import { Hud, spoken } from './hud.ts';
+import { pagesOf } from './pages.ts';
+import { romSVG } from './rom.ts';
+import { Still } from './still.ts';
+import { lookOf } from './style.ts';
+import { planTouch, Thumbs } from './thumbs.ts';
+
+const div = (cls: string, html = ''): HTMLElement => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
+const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
+/** Keys that move through a menu or belong to the browser; every other one starts the game. */
+const QUIET = /^(Arrow|Key[WASD]$|Enter$|NumpadEnter$|Space$|Escape$|Backspace$|Tab$|Shift|Control|Alt|Meta|OS|CapsLock|F\d|Audio|Media|Volume|PrintScreen|ContextMenu|Page)/;
+/** Pad buttons that belong to the menu: cross, circle, the d-pad, and the one that belongs to the console. */
+const MENU_BUTTONS = new Set([0, 1, 12, 13, 14, 15, 16]);
+
+/** Loading, title, how to play, settings, credits, pause and results: the deck the tape is played on. */
 export class GameScreens implements Screens {
-  constructor(_s: Session, stage: HTMLElement, canvas: HTMLCanvasElement) { stage.style.cssText = 'position:fixed;inset:0;background:#000'; canvas.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain'; }
-  show(_phase: Phase, _s: Session): void {}
-  frame(_dt: number): void {}
-  loading(_share: number): void {}
+  private s: Session;
+  private hud: Hud;
+  private stage: HTMLElement;
+  private canvas: HTMLCanvasElement;
+  private input: Input<any>;
+  private hands: ReturnType<typeof separateHands>;
+  private look: ReturnType<typeof lookOf>;
+  private still: Still;
+  /** Holds every screen; the picture shows through. */
+  private layer = div('screens');
+  private veil = div('veil');
+  private hint = div('look');
+  private thumbs: Thumbs | null = null;
+  private stack: Menu[] = [];
+  private screen: HTMLElement | null = null;
+  private main: Menu | null = null;
+  private phase: Phase = 'loading';
+  private busy = false;
+  private resting = false;
+  private mouseReady = false;
+  private pads: boolean[][] = [];
+  private asleep: (() => void) | null = null;
+  private volume = 0;
+
+  constructor(s: Session, stage: HTMLElement, canvas: HTMLCanvasElement) {
+    this.s = s; this.stage = stage; this.canvas = canvas;
+    this.hands = separateHands(s); this.input = this.hands.real;
+    this.look = lookOf({ spec: s.spec });
+    this.hud = Hud.of(canvas, this.input);
+    this.still = new Still(s.engine);
+    stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading';
+    stage.append(this.layer, this.hint, this.veil);
+    this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
+    this.hud.onPause = () => s.pause(true);
+    this.controls(null);
+    s.settings.watch((p) => { this.hud.captions = p.subtitles; this.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
+    addEventListener('resize', () => this.fit()); this.fit();
+    addEventListener('keydown', (e) => { if (!e.repeat && !QUIET.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) this.any(); });
+    stage.addEventListener('click', (e) => { if (!(e.target as Element).closest('.menu-item, button, a')) this.any(); });
+    this.input.on('device', () => { if (this.phase === 'title') this.dressTitle(); });
+    this.input.on('settings', (c) => { if ('touchAutoThrottle' in c && this.phase !== 'loading') this.controls(this.hands.robot.asked); });
+  }
+
+  // ---- what the session calls -----------------------------------------------------------------------------------------
+  loading(share: number): void { this.veil.style.setProperty('--share', String(share)); }
+  show(phase: Phase): void {
+    const was = this.phase;
+    this.phase = phase; this.stage.dataset['phase'] = phase;
+    this.closeAll();
+    if (phase === 'play') {
+      this.still.stop(); this.rest(false); this.hud.show(true); this.lift();
+      if (was !== 'pause') { (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.hands.robot.asked); }
+      this.mouse(); this.asleep ??= keepAwake();
+      return;
+    }
+    this.rest(true); this.hud.show(false);
+    if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
+    else if (phase === 'pause') { this.still.start(); this.pause(); }
+    else if (phase === 'over') this.results(this.s.result!);
+  }
+  frame(dt: number): void {
+    if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
+    if (this.phase === 'title') { this.watchPads(); this.screen?.classList.toggle('idle', this.input.idleSeconds > 9 && this.stack.length === 1); }
+    if (this.phase === 'pause') this.still.frame(dt);
+    if ((this.phase === 'over' || this.phase === 'pause') && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again
+    const click = this.phase === 'play' && this.input.needsClick && !this.hud.asking;
+    if (this.hint.hidden === click) { this.hint.hidden = !click; if (click) this.hint.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">Click to look around</span></span>`; }
+  }
+
+  // ---- screens ----------------------------------------------------------------------------------------------------------
+  private title(): void {
+    this.screen = div('screen title', art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', [])));
+    const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
+    this.finish(this.screen);
+    this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
+      { id: 'play', label: 'Play', onSelect: () => void this.go(false) },
+      { id: 'how', label: 'How to play', onSelect: () => this.how() },
+      { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
+      { id: 'credits', label: 'Credits', onSelect: () => this.credits() },
+    ] });
+    this.input.idleSeconds = 0;
+    this.dressTitle();
+  }
+  /** "Press X to start", with whatever the player holds. */
+  private dressTitle(): void {
+    const row = this.main?.el.querySelector<HTMLElement>('[data-id="play"]');
+    if (!row) return;
+    const touch = this.input.device === 'touch';
+    let p = row.querySelector('.press');
+    if (!p) { p = document.createElement('span'); p.className = 'press'; row.append(p); }
+    p.innerHTML = touch ? 'Tap to start' : `Press ${actionGlyphs(this.input, 'uiAccept')} to start`;
+    const odd = this.input.unsupportedPad;
+    this.screen?.querySelector('.odd')?.remove();
+    if (odd) this.screen?.append(div('odd', `The browser does not know this controller: ${escape(odd.replace(/\s*\(.*$/, ''))}`));
+  }
+
+  private how(): void {
+    const spec = this.s.spec, touch = this.input.device === 'touch', asked = this.hands.robot.asked, names = this.input.actionNames().filter((n) => n !== 'pause' && asked.has(n));
+    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, l)}</p>`).join('');
+    let keys = '';
+    if (!touch) keys = names.map((n) => ({ g: actionGlyphs(this.input, n), t: this.input.need(n, null, 'how to play').def.label ?? n })).filter((x) => x.g).slice(0, 10).map((x) => `<div class="key">${x.g}<span>${escape(x.t)}</span></div>`).join('');
+    else { const p = this.thumbs?.plan; const row = (g: string, t: string): string => `<div class="key">${g}<span>${t}</span></div>`; keys = (p?.stick ? row(glyph('drag'), `Left thumb: ${(this.input.need(p.stick, null, 'how').def.label ?? 'move').toLowerCase()}`) : '') + (p?.look ? row(glyph('drag'), 'Right thumb: look around') : '') + (p?.run ? row(glyph('swipeUp'), 'Push further: run') : '') + row(glyph('swipeRight'), 'Swipe messages away'); }
+    this.sheet('How to play', `<div class="words">${lines}</div><div class="keys">${keys}</div>`, 'how');
+  }
+  private credits(): void {
+    const own = (this.s.spec.credits ?? []).map((l) => `<p>${escape(l)}</p>`).join(''), library = this.s.assets.credits().map((l) => { const i = l.lastIndexOf(': '); return `<p><small>${escape(l.slice(0, i))}</small>${escape(l.slice(i + 2))}</p>`; }).join('');
+    this.sheet('Credits', `<div class="roll">${own}${library}<p>Made with gecam and three.js</p></div>`, 'credits');
+  }
+  /** A page to read, closed by any of the usual buttons. */
+  private sheet(name: string, html: string, cls: string): void {
+    const m = this.open({ title: name, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html);
+    body.dataset['noswipe'] = '';
+    m.el.querySelector('.menu-list')!.before(body);
+    // The stick, the arrows and the wheel turn the page; the menu itself has only one item.
+    const roll = this.input.addUi((dt) => { if (!m.isOpen) { roll(); return; } if (this.stack.at(-1) === m) body.scrollTop -= this.input.vector('uiMove').y * dt * body.clientHeight * 1.6; });
+  }
+
+  private settings(at = 'picture'): void {
+    let menu: Menu;
+    const pages = pagesOf({ session: this.s, input: this.input, genre: this.s.spec.controls, autoFire: !!(this.s.run as any)?.made?.get?.('ui')?.foes, repaint: () => { if (menu.isOpen) menu.paint(); }, changeButtons: () => { const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w) }); this.keep(m); m.open(); } });
+    const n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { menu.close(); this.sound('move'); this.settings(pages[(n + by + pages.length) % pages.length].id); };
+    menu = this.open({ title: 'Settings', className: `page p-${page.id}`, items: page.items });
+    const tabs = div('tabs', `<button data-turn="-1" tabindex="-1">${actionGlyphs(this.input, 'uiPrev')}</button>${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${p.name}</button>`).join('')}<button data-turn="1" tabindex="-1">${actionGlyphs(this.input, 'uiNext')}</button>`);
+    tabs.dataset['noswipe'] = '';
+    menu.el.querySelector('h2')!.after(tabs);
+    tabs.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return; if (b.dataset['page'] && b.dataset['page'] !== page.id) { menu.close(); this.sound('move'); this.settings(b.dataset['page']); } else if (b.dataset['turn']) turn(+b.dataset['turn']); });
+    const watch = this.input.addUi(() => {
+      if (!menu.isOpen) { watch(); return; }
+      if (this.stack.at(-1) !== menu) return;
+      if (this.input.pressed('uiNext')) turn(1); else if (this.input.pressed('uiPrev')) turn(-1);
+    });
+    const dress = this.input.on('device', () => { if (!menu.isOpen) { dress(); return; } if (this.stack.at(-1) === menu) { menu.close(); this.settings(page.id); } }); // another device has other settings
+  }
+
+  private pause(): void {
+    const m = this.open({ className: 'pause', items: [
+      { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.clip(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
+      this.sure('restart', 'Restart', () => void this.go(false)), this.sure('quit', 'Quit', () => void this.go(true)),
+    ], onBack: () => this.s.pause(false) });
+    m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
+  }
+  private results(r: Results): void {
+    const names = ENDING[this.look.style];
+    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title ?? names[r.won ? 0 : 1], '', [...(r.lines ?? []), ...(r.score !== undefined ? [`Score ${r.score}`] : [])].slice(0, 4)), won: r.won }));
+    const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
+    this.finish(this.screen);
+    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [{ id: 'again', label: 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
+  }
+
+  // ---- parts of screens ---------------------------------------------------------------------------------------------------
+  private card(title: string, sub: string, lines: readonly string[]): Card { const { camera, date } = this.s.spec; return { title, sub, lines, date: date ?? '', machine: typeof camera === 'object' ? camera.id : camera ?? 'vhs', station: this.look.station }; }
+  /** Lettering that has to be measured or painted: long titles shrink until they fit, the station gets its sign. */
+  private finish(el: HTMLElement): void {
+    for (const h of el.querySelectorAll<HTMLElement>('h1')) for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (h.scrollWidth <= h.clientWidth + 1) break; }
+    const c = el.querySelector<HTMLCanvasElement>('canvas.sign');
+    if (c) { const p = c.getContext('2d')!; p.clearRect(0, 0, 360, 360); badge(p as any, 168, 164, 156, c.dataset['channel'] ?? '6'); }
+  }
+  /** "Save clip", only where another part of the engine can do it. */
+  private clip(): MenuItem[] {
+    const clip = (this.s as any).clip as { save(): unknown } | undefined;
+    if (!clip) return [];
+    const item: MenuItem = { id: 'clip', label: 'Save clip', onSelect: () => {
+      const say = (label: string, off: boolean): void => { item.label = label; item.disabled = off; this.stack.at(-1)?.paint(); };
+      say('Saving...', true);
+      Promise.resolve().then(() => clip.save()).then(() => say('Clip saved', false), (e) => { console.warn(e); say('Could not save', false); });
+    } };
+    return [item];
+  }
+  /** Things that cannot be undone ask once more, in place. */
+  private sure(id: string, label: string, then: () => void): MenuItem {
+    let armed = false;
+    const item: MenuItem = { id, label, onSelect: () => { if (armed) { then(); return; } armed = true; item.label = `${label}? Press again`; const m = this.stack.at(-1); m?.paint(); const off = this.input.addUi(() => { if (m?.isOpen && m.model.current === item) return; off(); armed = false; item.label = label; if (m?.isOpen) m.paint(); }); } };
+    return item;
+  }
+  private open(o: MenuOptions): Menu { const m = createMenu(this.input, { root: this.layer, onSound: (w) => this.sound(w), ...o }); this.keep(m); m.open(); return m; }
+  private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); }; this.stack.push(m); }
+  private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; }
+
+  // ---- starting and stopping ------------------------------------------------------------------------------------------------
+  /** Any other button on the title starts the game as well, unless a page lies on top of it. */
+  private any(): void { if (this.phase === 'title' && this.main && this.stack.length === 1) { this.sound('select'); void this.go(false); } }
+  private watchPads(): void {
+    const list = navigator.getGamepads?.() ?? [];
+    let hit = false;
+    for (let i = 0; i < list.length; i++) { const p = list[i], before = this.pads[i], now = p ? p.buttons.map((b) => b.value > 0.5) : []; if (p && before) for (let b = 0; b < now.length; b++) if (now[b] && !before[b] && !MENU_BUTTONS.has(b)) hit = true; this.pads[i] = now; }
+    if (hit) this.any();
+  }
+  /** A new run: with a player, or by itself on the title screen. */
+  private async go(demo: boolean): Promise<void> {
+    if (this.busy) return;
+    this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
+    this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
+    this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
+    try { await this.s.begin(demo); this.s.loop(); } catch (e: any) { this.veil.classList.add('blue'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String(e?.message ?? e).split('\n')[0])}</p></div>`; throw e; } finally { this.busy = false; }
+  }
+  private lift(): void { this.veil.classList.remove('on', 'blue'); this.veil.classList.add('off'); }
+  /** While a screen is open the game's own buttons rest and the mouse is free. */
+  private rest(on: boolean): void { if (on === this.resting) return; this.resting = on; if (on) this.input.pushUi(); else this.input.popUi(); }
+  private mouse(): void {
+    if (this.mouseReady || typeof this.stage.requestPointerLock !== 'function' || !Object.values(actionsOf(this.s.spec)).some((a) => a?.mouse)) return;
+    this.mouseReady = true; this.input.captureMouse(this.stage);
+  }
+  /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
+  private controls(asked: ReadonlySet<string> | null): void {
+    const spec = this.s.spec;
+    this.thumbs?.dispose();
+    this.thumbs = new Thumbs(this.input, this.hud, this.canvas, spec.controls, planTouch(spec.controls, actionsOf(spec), asked?.size ? asked : null, { throttleByItself: this.input.settings.touchAutoThrottle }));
+    (this.hud as any).thumbs = this.thumbs;
+    this.fit();
+  }
+
+  // ---- the picture ------------------------------------------------------------------------------------------------------------
+  /** The canvas gets as many pixels as it covers, up to what old footage can use. */
+  private fit(): void {
+    const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight, touch = this.input.device === 'touch' ? this.thumbs?.touch.layout : undefined, b = touch?.picture ?? fitPicture(w, h);
+    this.hud.place(b, touch?.kind ?? 'wide');
+    const high = Math.round(Math.min(1080, Math.max(480, b.h * (globalThis.devicePixelRatio || 1))) / 4) * 4, wide = Math.round((high * 4) / 3);
+    if (this.canvas.height !== high || this.canvas.width !== wide) { this.canvas.width = wide; this.canvas.height = high; if (this.phase !== 'loading') this.still.again(); }
+  }
+  /** Brightness as a curve, like the knob on a television: the dark comes up, white stays white. */
+  private gamma(b: number): string {
+    let f = document.getElementById('gc-bright') as unknown as SVGElement | null;
+    if (!f) { document.body.insertAdjacentHTML('beforeend', '<svg width="0" height="0" style="position:absolute"><filter id="gc-bright" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncR type="gamma"/><feFuncG type="gamma"/><feFuncB type="gamma"/></feComponentTransfer></filter></svg>'); f = document.getElementById('gc-bright') as unknown as SVGElement; }
+    f.querySelectorAll('feFuncR, feFuncG, feFuncB').forEach((e) => e.setAttribute('exponent', String(Math.round(100 / b) / 100)));
+    return 'url(#gc-bright)';
+  }
+  private sound(what: 'move' | 'select' | 'back' | 'change'): void { void what; void this.volume; void mic; void promptHTML; }
 }

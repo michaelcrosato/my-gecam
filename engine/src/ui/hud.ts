@@ -54,9 +54,11 @@ export class Hud {
     this.input = input; this.stage = canvas.parentElement ?? document.body;
     sheetOfStyles();
     this.root = document.createElement('div'); this.root.className = 'over'; this.root.hidden = true;
+    const column = document.createElement('div'), offers = document.createElement('div');
+    column.className = 'message'; offers.className = 'offers';
     this.goalEl = document.createElement('div'); this.goalEl.className = 'goal';
-    this.root.append(this.goalEl); this.stage.append(this.root);
-    this.prompts = new Prompts(input, this.root); this.notices = new Notices(input, this.root);
+    column.append(this.goalEl); this.root.append(column, offers); this.stage.append(this.root);
+    this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
     input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword());
     const fresh = (): void => { if (!this.touch) this.place(fitPicture(this.stage.clientWidth || innerWidth, this.stage.clientHeight || innerHeight), 'wide'); };
     addEventListener('resize', fresh); fresh();
@@ -69,6 +71,8 @@ export class Hud {
     set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
     this.stage.dataset['shape'] = shape;
   }
+  /** Messages go to the side where the picture has nothing written. */
+  side(right: boolean): void { this.stage.dataset['side'] = right ? 'right' : 'left'; }
   show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; }
 
   goal(text: string | null): void {

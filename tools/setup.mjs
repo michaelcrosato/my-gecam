@@ -8,7 +8,7 @@ fs.mkdirSync(TOOLS, { recursive: true });
 // ---- packages
 const stamp = path.join(ROOT, 'node_modules/.gecam-lock'), lock = fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8');
 if (!fs.existsSync(stamp) || fs.readFileSync(stamp, 'utf8') !== lock) {
-  const r = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32' });
+  const r = spawnSync('npm', ['ci', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: ROOT, stdio: ['ignore', 'ignore', 'inherit'], shell: process.platform === 'win32', env: { ...process.env, npm_config_update_notifier: 'false' } });
   if (r.status !== 0) stop('npm could not install the packages.', 'check the network connection, then ./setup again.');
   fs.writeFileSync(stamp, lock);
 }
@@ -51,6 +51,7 @@ say('chrome', `${execFileSync(chrome, ['--version'], { encoding: 'utf8' }).trim(
 if (fs.existsSync(path.join(ROOT, 'tools/lib/voices.mjs'))) { const v = await import('./lib/voices.mjs'); if (v.install) say('voices', await v.install(TOOLS, (t) => say('voices', t))); }
 
 // ---- proof
+process.env.CHROME_PATH = chrome;
 const { launch } = await import('./lib/chrome.mjs'), b = await launch({ timeout: 120000 }).catch((e) => stop(`Chrome does not start: ${e.message}`, 'run DEBUG=1 ./setup for details.'));
 say('graphics', b.gpu.hardware ? b.gpu.summary : `${b.gpu.summary}. Everything works, only slower.`); await b.close();
 console.log(`Ready in ${((Date.now() - t0) / 1000).toFixed(0)} s. Read GUIDE.md, then: ./gecam new my-game`);

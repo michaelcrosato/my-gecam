@@ -44,7 +44,7 @@ export class View {
     this.recorder = new Recorder(gpu, model, width, height, format);
     this.electronics = new Electronics(model);
     this.air = new AirVolume(gpu, [Math.round(width / 8), Math.round(height / 8), 48], (src) => this.lighting.build(src));
-    this.layer = new SeeThrough(renderer, width, height, this.lighting.depth, this.air.texture);
+    this.layer = new SeeThrough(renderer, width, height, this.lighting.motion, this.air.texture);
     this.glassPass = gpu.pass('glass', this.lighting.build(GLASS));
     this.behind = [0, 1].map((i) => gpu.texture('through ' + i, width, height, 'rgba16float'));
   }
@@ -92,11 +92,11 @@ export class View {
     enc = this.gpu.device.createCommandEncoder({ label: 'camera' });
     let lit = this.lighting.color;
     if (drew.glass) {
-      this.glassPass.run(enc, { ...shared, glassN: tex(this.layer.glass.textures[0]), glassC: tex(this.layer.glass.textures[1]), glassD: tex(this.layer.glass.depthTexture), lit, dist: this.lighting.depth, outC: this.behind[0] }, size);
+      this.glassPass.run(enc, { ...shared, glassN: tex(this.layer.glass.textures[0]), glassC: tex(this.layer.glass.textures[1]), glassD: tex(this.layer.glass.depthTexture), lit, dist: this.lighting.motion, outC: this.behind[0] }, size);
       lit = this.behind[0];
     }
-    if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.depth, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
-    this.recorder.record(enc, { color: lit, depth: this.lighting.depth, velocity: this.lighting.velocity, overscan: this.overscan, preExposure: s.exposure }, s, this.index, time);
+    if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
+    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure }, s, this.index, time);
     const back = this.recorder.readMeter(enc), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();

@@ -5,10 +5,8 @@ import * as S from './shaders.ts';
 /** What the renderer hands over: scene light (linear, times `preExposure`), distance along the view axis, and motion. */
 export interface Shot {
   color: GPUTexture;
-  /** Metres along the view axis, r32float. */
-  depth: GPUTexture;
-  /** Motion since the last picture, in pixels of this texture, rg16float. */
-  velocity: GPUTexture;
+  /** rgba32float: xy = way back to where the point was in the last picture, in pixels of this texture; w = metres along the view axis. */
+  motion: GPUTexture;
   /** How much wider than the lens the scene was rendered (1.1 = 10% margin all round for distortion and blur). */
   overscan: number;
   preExposure: number;
@@ -147,13 +145,13 @@ export class Recorder {
     const worst = k * Math.max(1 / set.focus, Math.abs(1 / set.focus - 1 / 0.6));
     if (worst > 0.7) {
       u.dof.set({ focus: set.focus, k, frame: index, maxR: 24, aspect: (rw / rh) / (4 / 3) }).upload();
-      p.dof.run(enc, { U: u.dof.buffer, src: img, depth: shot.depth, dst: t.focused }, S0);
+      p.dof.run(enc, { U: u.dof.buffer, src: img, motion: shot.motion, dst: t.focused }, S0);
       img = t.focused;
     }
-    p.tiles.run(enc, { velocity: shot.velocity, dst: t.tilesA }, [t.tilesA.width, t.tilesA.height]);
+    p.tiles.run(enc, { motion: shot.motion, dst: t.tilesA }, [t.tilesA.width, t.tilesA.height]);
     p.tilesNear.run(enc, { tiles: t.tilesA, dst: t.tilesB }, [t.tilesA.width, t.tilesA.height]);
     u.blur.set({ shutter: Math.min(1, set.shutter * model.rate), frame: index }).upload();
-    p.blur.run(enc, { U: u.blur.buffer, src: img, depth: shot.depth, velocity: shot.velocity, tiles: t.tilesB, dst: t.shuttered }, S0);
+    p.blur.run(enc, { U: u.blur.buffer, src: img, motion: shot.motion, tiles: t.tilesB, dst: t.shuttered }, S0);
     img = t.shuttered;
     for (let i = 0; i < 7; i++) p.down.run(enc, { src: i ? this.glare[i - 1] : img, samp: this.samp, dst: this.glare[i] }, [this.glare[i].width, this.glare[i].height]);
     for (let i = 5; i >= 0; i--) p.up.run(enc, { U: this.glareU[i].buffer, src: this.glare[i], below: i === 5 ? this.glare[6] : this.glareUp[i + 1], samp: this.samp, dst: this.glareUp[i] }, [this.glare[i].width, this.glare[i].height]);
@@ -164,7 +162,7 @@ export class Recorder {
       tan2: tan * tan * 1.56 * 0.6, vignette: lens.vignette * (0.4 + 0.6 * wideness), exposure: set.exposure / shot.preExposure,
     }).upload();
     p.expose.run(enc, { U: u.lens.buffer, src: img, glare: this.glareUp[0], wide: this.glareUp[3], samp: this.samp, dst: t.photo }, S1);
-    p.meter.run(enc, { photo: t.photo, cells: this.meterBuf, depth: shot.depth }, [32, 24]);
+    p.meter.run(enc, { photo: t.photo, cells: this.meterBuf, motion: shot.motion }, [32, 24]);
     if (model.film) {
       const f = model.film;
       u.film.set({ balance: set.balance, frame: index, time, contrast: f.contrast, base: f.base, white: f.white, mono: +f.mono, grain: f.grain, grainSize: f.grainSize, halation: f.halation, weave: f.weave, flicker: f.flicker, dust: f.dust, scratch: f.scratch }).upload();
@@ -205,7 +203,7 @@ export class Recorder {
     const before = this.copyFlip ? t.ref0 : t.ref1, after = this.copyFlip ? t.ref1 : t.ref0;
     this.copyFlip ^= 1;
     u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 ? 0 : 1, overscan: 1 / shot.overscan }).upload();
-    p.copy.run(enc, { U: u.copy.buffer, src: t.master, before, velocity: shot.velocity, samp: this.samp, dst: t.coded }, S1);
+    p.copy.run(enc, { U: u.copy.buffer, src: t.master, before, motion: shot.motion, samp: this.samp, dst: t.coded }, S1);
     p.deblock.run(enc, { U: u.copy.buffer, src: t.coded, dst: after, picture: this.picture }, S1);
   }
 

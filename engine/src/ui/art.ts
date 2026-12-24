@@ -1,0 +1,30 @@
+import type { Style } from './style.ts';
+
+/** What stands on a title or on the results. */
+export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string }
+
+export const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+const hash = (t: string): number => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); return h >>> 0; };
+const when = (d: string): { short: string; clock: string; year: string } => { const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d:\d\d)/.exec(d); return m ? { short: `${m[2]}/${m[3]}/${m[1].slice(2)}`, clock: m[4], year: m[1] } : { short: '', clock: '', year: '' }; };
+/** A long title takes two rows, broken where it reads best. */
+export function twoRows(t: string, from: number): string[] {
+  if (t.length <= from) return [t];
+  const w = t.split(' '); let best = 0, score = Infinity;
+  for (let i = 1; i < w.length; i++) { const a = w.slice(0, i).join(' ').length, b = w.slice(i).join(' ').length, s = Math.abs(a - b) - (/[,:;-]$/.test(w[i - 1]) ? 6 : 0); if (s < score) { score = s; best = i; } }
+  return best ? [w.slice(0, best).join(' '), w.slice(best).join(' ')] : [t];
+}
+const CASSETTE: Record<string, string> = { hi8: '8 mm video cassette', vhs: 'VHS cassette', dashcam: 'VHS cassette', cctv: 'VHS cassette, time-lapse', onboard: 'VHS cassette', betacam: '1/2 inch video cassette', film16: '16 mm film, 1 reel', film16color: '16 mm film, 1 reel' };
+
+/** The programme's own lettering for a title or an ending. Everything is text, so it stays sharp on any screen. */
+export function art(style: Style, c: Card): string {
+  const over = c.won !== undefined, d = when(c.date), rows = (from: number): string => twoRows(c.title, from).map((r) => `<span class="row" data-t="${escape(r)}">${escape(r)}</span>`).join(''), lines = c.lines.map((l) => `<li>${escape(l)}</li>`).join(''), list = lines ? `<ul>${lines}</ul>` : '', sub = c.sub ? `<p>${escape(c.sub)}</p>` : '';
+  switch (style) {
+    case 'tape': return `<div class="art tape"><div class="paper"><header><b>${/^hi8$/.test(c.machine) ? 'Hi8' : 'T-120'}</b><span>${/^hi8$/.test(c.machine) ? 'P6-120' : 'High grade'}</span></header><h1>${rows(13)}</h1>${over ? list : sub}<footer><span>Date</span><i>${d.short}</i></footer></div></div>`;
+    case 'evidence': return `<div class="art evidence"><div class="paper"><header>Evidence</header><dl><div><dt>Case no.</dt><dd>${d.year.slice(2)}-${String(hash(c.date) % 90000 + 10000)}</dd></div><div><dt>Date</dt><dd>${d.short}</dd></div><div><dt>Time</dt><dd>${d.clock}</dd></div></dl><h1>${rows(16)}</h1>${over ? list : sub}<footer><span>Item</span><i>${escape(CASSETTE[c.machine] ?? 'Video cassette')}</i></footer>${over ? `<em class="${c.won ? 'won' : 'lost'}">${c.won ? 'Closed' : 'Unsolved'}</em>` : ''}</div></div>`;
+    case 'race': return `<div class="art race"><div class="tag"><b lang="ja">${over ? (c.won ? '勝利' : '敗北') : '実録'}</b><span lang="ja">${over ? '結果発表' : '車載カメラ'}</span></div><h1>${rows(12)}</h1>${over ? list : sub}</div>`;
+    case 'film': return `<div class="art film"><h1>${rows(18)}</h1>${over ? list : sub}</div>`;
+    case 'station': return `<div class="art station"><div class="band"><h1>${rows(16)}</h1></div>${over ? list : sub}<canvas class="sign" width="360" height="360" data-channel="${escape(c.station)}"></canvas></div>`;
+  }
+}
+/** What an ending is called when the game gives it no name. */
+export const ENDING: Record<Style, [won: string, lost: string]> = { tape: ['Made it', 'The tape ends here'], evidence: ['Case closed', 'End of recording'], race: ['Winner', 'Retired'], film: ['The End', 'The End'], station: ['That was the news', 'We lost the picture'] };

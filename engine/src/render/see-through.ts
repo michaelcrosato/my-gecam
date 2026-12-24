@@ -23,7 +23,7 @@ export class SeeThrough {
   private glassOut: any;
   private hazeOut: any;
   private noLights: any;
-  constructor(renderer: WebGPURenderer, w: number, h: number, depth: GPUTexture, air: GPUTexture) {
+  constructor(renderer: WebGPURenderer, w: number, h: number, motion: GPUTexture, air: GPUTexture) {
     this.renderer = renderer;
     this.glass = new RenderTarget(w, h, { count: 2, depthBuffer: true, minFilter: NearestFilter, magFilter: NearestFilter, format: RGBAFormat, type: UnsignedByteType });
     this.glass.depthTexture = new DepthTexture(w, h, FloatType);
@@ -32,7 +32,7 @@ export class SeeThrough {
     this.haze.texture.name = 'output';
     this.glassOut = mrt({ normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), 0, 1), tint: vec4(diffuseColor.rgb, roughness) });
     // Hidden behind something solid: fade out over a hand's width, so smoke never shows a hard cut.
-    const scene = texture(wrapTexture(depth)).sample(screenUV).x, z = positionView.z.negate(), show = clamp(scene.sub(z).div(softness), 0, 1);
+    const scene = texture(wrapTexture(motion)).sample(screenUV).w, z = positionView.z.negate(), show = clamp(scene.sub(z).div(softness), 0, 1);
     const slice = slices.mul(log(max(z, 0).add(0.4).div(0.4))).div(5.99146).div(slices), light = (this.air = texture3D(this.wrapped(air), vec3(screenUV, slice)));
     this.hazeOut = mrt({ output: vec4(diffuseColor.rgb.mul(light.rgb).mul(float(1)).add(vec3(emissive).mul(exposure)), diffuseColor.a.mul(show)) });
     this.noLights = new Lighting();

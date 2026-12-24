@@ -225,7 +225,14 @@ export async function launch(o = {}) {
   }
 }
 
+// Containers, root shells and some Linux systems do not let Chrome build its sandbox. The only pages opened here are the
+// agent's own local games, so it then runs without one instead of not at all.
+let sandbox = !(process.platform === 'linux' && process.getuid?.() === 0);
 async function start(mode, o) {
+  try { return await startOnce(mode, o); }
+  catch (e) { if (!sandbox || !/sandbox/i.test(e.said ?? '')) throw e; sandbox = false; return startOnce(mode, o); }
+}
+async function startOnce(mode, o) {
   guardExit();
   const base = resolve(o.tmp ?? tmpdir());
   mkdirSync(base, { recursive: true });
@@ -239,11 +246,11 @@ async function start(mode, o) {
     else extra.push(a);
   }
   const args = [
-    ...COMMON, ...spec.flags.filter((f) => !o.drop?.includes(f)), `--user-data-dir=${profile}`,
+    ...[...COMMON, ...spec.flags].filter((f) => !o.drop?.includes(f)), `--user-data-dir=${profile}`,
     ...(o.autoplay === false ? [] : ['--autoplay-policy=no-user-gesture-required']),
     ...(o.uncapped ? ['--disable-frame-rate-limit', '--disable-gpu-vsync'] : []),
     ...(enable.length ? [`--enable-features=${enable.join(',')}`] : []), `--disable-features=${disable.join(',')}`,
-    ...extra, 'about:blank',
+    ...(sandbox ? [] : ['--no-sandbox']), ...extra, 'about:blank',
   ];
   const chrome = o.chrome ?? findChrome();
   const child = spawn(chrome, args, {
@@ -257,7 +264,11 @@ async function start(mode, o) {
   browser.connect();
   if (o.lifetime) browser.armLifetime(o.lifetime);
   try { browser.version = (await browser.cdp.send('Browser.getVersion', {}, undefined, o.timeout ?? 30000)).product; }
-  catch (e) { const said = browser.stderrTail(); await browser.close(); throw new DriverError(`Chrome did not answer after starting: ${e.message}${said ? `\n${said}` : ''}`); }
+  catch (e) {
+    const said = browser.stderrTail(200); await browser.close();
+    const why = said.split('\n').find((l) => /FATAL|ERROR|error while loading/.test(l)) ?? said.split('\n').slice(-3).join('\n');
+    throw new DriverError(`Chrome did not answer after starting: ${e.message}${why ? `\n${why}` : ''}`, { said });
+  }
   await browser.cdp.send('Target.setDiscoverTargets', { discover: true });
   return browser;
 }

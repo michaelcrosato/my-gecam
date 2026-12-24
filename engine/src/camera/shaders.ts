@@ -38,19 +38,19 @@ export const DOF = (u: string) => /* wgsl */ `
 ${u}
 @group(0) @binding(0) var<uniform> U: DofU;
 @group(0) @binding(1) var src: texture_2d<f32>;
-@group(0) @binding(2) var depth: texture_2d<f32>;
+@group(0) @binding(2) var motion: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
 ${NOISE}
 fn coc(z: f32) -> f32 { return min(U.k * abs(1.0 / U.focus - 1.0 / max(z, 0.05)), U.maxR); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy); let size = vec2i(U.size);
   if (any(p >= size)) { return; }
-  let c0 = textureLoad(src, p, 0); let z0 = textureLoad(depth, p, 0).x; let r0 = coc(z0);
+  let c0 = textureLoad(src, p, 0); let z0 = textureLoad(motion, p, 0).w; let r0 = coc(z0);
   var sum = c0.rgb; var n = 1.0; var r = 0.7;
   var a = rnd3(p.x, p.y, i32(U.frame)).x * 6.2831853;
   for (var i = 0; i < 72 && r < U.maxR; i++) {
     let q = clamp(p + vec2i(round(vec2f(cos(a) * U.aspect, sin(a)) * r)), vec2i(0), size - 1);
-    let c = textureLoad(src, q, 0).rgb; let z = textureLoad(depth, q, 0).x;
+    let c = textureLoad(src, q, 0).rgb; let z = textureLoad(motion, q, 0).w;
     var s = coc(z);
     if (z > z0) { s = min(s, r0 * 2.0); }
     sum += mix(sum / n, c, smoothstep(r - 0.6, r + 0.6, s)); n += 1.0;
@@ -61,14 +61,14 @@ fn coc(z: f32) -> f32 { return min(U.k * abs(1.0 / U.focus - 1.0 / max(z, 0.05))
 
 /** Largest motion in each 20 px tile, then in the 3x3 tiles around it. */
 export const TILES = /* wgsl */ `
-@group(0) @binding(0) var velocity: texture_2d<f32>;
+@group(0) @binding(0) var motion: texture_2d<f32>;
 @group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  let size = vec2i(textureDimensions(velocity)); let t = vec2i(id.xy);
+  let size = vec2i(textureDimensions(motion)); let t = vec2i(id.xy);
   if (any(t >= vec2i(textureDimensions(dst)))) { return; }
   var best = vec2f(0.0); var m = 0.0;
   for (var y = 0; y < 20; y += 1) { for (var x = 0; x < 20; x += 1) {
-    let v = textureLoad(velocity, min(t * 20 + vec2i(x, y), size - 1), 0).xy; let d = dot(v, v);
+    let v = -textureLoad(motion, min(t * 20 + vec2i(x, y), size - 1), 0).xy; let d = dot(v, v);
     if (d > m) { m = d; best = v; }
   } }
   textureStore(dst, t, vec4f(best, 0.0, 0.0));
@@ -92,8 +92,7 @@ export const BLUR = (u: string) => /* wgsl */ `
 ${u}
 @group(0) @binding(0) var<uniform> U: BlurU;
 @group(0) @binding(1) var src: texture_2d<f32>;
-@group(0) @binding(2) var depth: texture_2d<f32>;
-@group(0) @binding(3) var velocity: texture_2d<f32>;
+@group(0) @binding(2) var motion: texture_2d<f32>;
 @group(0) @binding(4) var tiles: texture_2d<f32>;
 @group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
 ${NOISE}
@@ -108,16 +107,16 @@ fn cyl(d: f32, v: f32) -> f32 { return 1.0 - smoothstep(0.95 * v, 1.05 * v + 0.0
   let tp = clamp((p + vec2i((j.xy - 0.5) * 12.0)) / 20, vec2i(0), vec2i(textureDimensions(tiles)) - 1);
   let vn = textureLoad(tiles, tp, 0).xy * U.shutter; let ln = length(vn);
   if (ln < 0.6) { textureStore(dst, p, c0); return; }
-  let vc = textureLoad(velocity, p, 0).xy * U.shutter; let lc = max(length(vc), 0.5);
-  let z0 = textureLoad(depth, p, 0).x;
+  let here = textureLoad(motion, p, 0); let vc = -here.xy * U.shutter; let lc = max(length(vc), 0.5);
+  let z0 = here.w;
   let n = i32(clamp(ln * 0.6, 7.0, U.taps));
   var w = 1.0 / lc; var sum = c0.rgb * w;
   for (var i = 0; i < n; i++) {
     let t = (f32(i) + j.z) / f32(n) - 0.5;
     let o = select(vn, vc, (i & 1) == 1 && lc > 0.6) * t;
     let q = clamp(vec2i(floor(vec2f(p) + 0.5 + o)), vec2i(0), size - 1);
-    let c = textureLoad(src, q, 0).rgb; let z = textureLoad(depth, q, 0).x;
-    let lv = max(length(textureLoad(velocity, q, 0).xy * U.shutter), 0.5); let d = length(o);
+    let c = textureLoad(src, q, 0).rgb; let z = textureLoad(motion, q, 0).w;
+    let lv = max(length(textureLoad(motion, q, 0).xy * U.shutter), 0.5); let d = length(o);
     let a = soft(z0, z) * cone(d, lc) + soft(z, z0) * cone(d, lv) + cyl(d, lv) * cyl(d, lc) * 2.0;
     w += a; sum += c * a;
   }
@@ -204,16 +203,16 @@ export const COLUMNS = /* wgsl */ `
 export const METER = /* wgsl */ `
 @group(0) @binding(0) var photo: texture_2d<f32>;
 @group(0) @binding(1) var<storage, read_write> cells: array<vec4f>;
-@group(0) @binding(2) var depth: texture_2d<f32>;
+@group(0) @binding(2) var motion: texture_2d<f32>;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= 32u || id.y >= 24u) { return; }
   let cell = textureDimensions(photo) / vec2u(32u, 24u);
-  let zs = vec2f(textureDimensions(depth)) / vec2f(textureDimensions(photo));
+  let zs = vec2f(textureDimensions(motion)) / vec2f(textureDimensions(photo));
   var s = vec3f(0.0); var e = 0.0; var n = 0.0; var iz = 0.0; var near = 0.0; var hot = 0.0; var black = 0.0;
   for (var y = 1u; y < cell.y; y += 3u) { for (var x = 1u; x < cell.x; x += 2u) {
     let p = id.xy * cell + vec2u(x, y);
     let c = min(textureLoad(photo, p, 0).rgb, vec3f(6.0)); let d = min(textureLoad(photo, vec2u(p.x - 1u, p.y), 0).rgb, vec3f(6.0));
-    let i = 1.0 / max(textureLoad(depth, vec2u(vec2f(p) * zs), 0).x, 0.05);
+    let i = 1.0 / max(textureLoad(motion, vec2u(vec2f(p) * zs), 0).w, 0.05);
     let l = dot(c, vec3f(0.3, 0.59, 0.11));
     s += c; e += abs(sqrt(dot(c, vec3f(0.33))) - sqrt(dot(d, vec3f(0.33)))); n += 1.0;
     iz += i; near = max(near, i); hot += step(1.0, l); black += step(l, 0.004);
@@ -478,7 +477,7 @@ ${u}
 @group(0) @binding(0) var<uniform> U: CopyU;
 @group(0) @binding(1) var src: texture_2d<f32>;
 @group(0) @binding(2) var before: texture_2d<f32>;
-@group(0) @binding(3) var velocity: texture_2d<f32>;
+@group(0) @binding(3) var motion: texture_2d<f32>;
 @group(0) @binding(4) var samp: sampler;
 @group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
 ${YUV}
@@ -488,8 +487,8 @@ fn C(k: u32, n: u32) -> f32 { return select(0.5, 0.35355339, k == 0u) * cos((2.0
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) q: vec3u, @builtin(workgroup_id) w: vec3u) {
   let size = vec2f(textureDimensions(dst)); let i = q.y * 8u + q.x;
   let mid = (vec2f(w.xy) * 8.0 + 4.0) / size;
-  let vs = vec2f(textureDimensions(velocity));
-  let mv = round(textureLoad(velocity, vec2u(clamp((mid - 0.5) / U.overscan + 0.5, vec2f(0.0), vec2f(0.999)) * vs), 0).xy / vs * size * U.overscan * 4.0) * 0.25;
+  let vs = vec2f(textureDimensions(motion));
+  let mv = round(-textureLoad(motion, vec2u(clamp((mid - 0.5) / U.overscan + 0.5, vec2f(0.0), vec2f(0.999)) * vs), 0).xy / vs * size * U.overscan * 4.0) * 0.25;
   let uv = (vec2f(id.xy) + 0.5 - mv) / size;
   let pred = textureSampleLevel(before, samp, uv, 0.0).xyz;
   let cur = toYuv(textureLoad(src, min(id.xy, vec2u(size) - 1u), 0).rgb);

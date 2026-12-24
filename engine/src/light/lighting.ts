@@ -50,10 +50,8 @@ const PREPARE = /* wgsl */ `
 @group(2) @binding(5) var nDepth: texture_depth_2d;
 @group(2) @binding(6) var oSurf: texture_storage_2d<rgba32uint, write>;
 @group(2) @binding(7) var oAlbedo: texture_storage_2d<rgba8unorm, write>;
-@group(2) @binding(8) var oMotion: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(8) var oMotion: texture_storage_2d<rgba32float, write>;
 @group(2) @binding(9) var oEmit: texture_storage_2d<rgba16float, write>;
-@group(2) @binding(10) var oDepth: texture_storage_2d<r32float, write>;
-@group(2) @binding(11) var oVel: texture_storage_2d<rg32float, write>;
 @group(2) @binding(12) var photo: texture_2d<f32>;
 /// The far view: the computed sky, or a photograph at full sharpness.
 fn seen(d: vec3f) -> vec3f { if (frame.skyZ.x <= 0.0) { return sky(d); } let uv = vec2f(fract(atan2(d.x, -d.z) / 6.2831853 + 0.5 - frame.skyZ.y), acos(clamp(d.y, -1.0, 1.0)) / PI); let c = textureSampleLevel(photo, skySamp, uv, 0.0).rgb; return c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * frame.skyZ.x; }
@@ -68,8 +66,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   if (m == 0u || z > 1e8) {
     let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; var L = seen(d);
     let c = dot(d, frame.sunDir.xyz); let k = 1.0 / sqrt(1.0 + frame.sunDir.w * frame.sunDir.w); if (frame.sunE.w > 0.0 && c > k) { L += frame.sunE.xyz / (PI * frame.sunDir.w * frame.sunDir.w); }
-    textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 0.0)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0));
-    textureStore(oDepth, px, vec4f(6000.0, 0.0, 0.0, 0.0)); textureStore(oVel, px, vec4f(-mv, 0.0, 0.0)); return;
+    textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 6000.0)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0)); return;
   }
   let g = textureLoad(nNormal, px, 0); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let t = max(-n.z, 0.0); n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0); n = normalize(n);
   // Flat normal from the depth of whichever neighbours lie on the same surface.
@@ -88,9 +85,8 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   }
   let v = textureLoad(nVel, px, 0).xy * vec2f(0.5, -0.5) * size; // motion in pixels, sub-pixel shift not included
   let q = prevPixel(s.pos); let ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
-  textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(col), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, 0.0));
+  textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(col), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, z));
   textureStore(oEmit, px, vec4f(min(textureLoad(nGlow, px, 0).rgb / frame.white, vec3f(6e4)), 0.0));
-  textureStore(oDepth, px, vec4f(z, 0.0, 0.0, 0.0)); textureStore(oVel, px, vec4f(v, 0.0, 0.0));
 }`;
 
 export interface LightFrame {
@@ -108,9 +104,8 @@ const halton = (i: number, b: number) => { let r = 0, k = 1; while (i > 0) { k /
 export class Lighting {
   /** Lit picture, linear, multiplied by the exposure. */
   color!: GPUTexture;
-  /** Metres along the view axis, and motion since the last picture in pixels: what the camera needs for focus and shutter. */
-  readonly depth: GPUTexture;
-  readonly velocity: GPUTexture;
+  /** What the camera needs for focus and shutter: xy = way back to where the point was in the last picture, in pixels; w = metres along the view axis. */
+  readonly motion: GPUTexture;
   /** Sub-pixel shift for this picture; the view applies it to the projection before drawing the G-buffer. */
   jitter: [number, number] = [0, 0];
   readonly width: number;
@@ -152,10 +147,9 @@ export class Lighting {
     const T = (name: string, f: GPUTextureFormat = F, w = width, h = height) => (this.t[name] = gpu.texture(name, w, h, f));
     for (const i of [0, 1]) { T('surf' + i, 'rgba32uint'); T('out' + i); for (const s of ['dir', 'refl']) { T(s + 'H' + i); T(s + 'M' + i); } T('giH' + i, F, hw, hh); T('giM' + i, F, hw, hh); }
     T('albedo', 'rgba8unorm');
-    for (const s of ['motion', 'emit', 'dir', 'dspec', 'refl', 'hdr', 'dirA', 'dirB', 'reflA', 'reflB']) T(s);
+    for (const s of ['emit', 'dir', 'dspec', 'refl', 'hdr', 'dirA', 'dirB', 'reflA', 'reflB']) T(s);
     for (const s of ['gi', 'giA', 'giB']) T(s, F, hw, hh);
-    this.depth = T('distance', 'r32float');
-    this.velocity = T('motion px', 'rg32float');
+    this.motion = T('motion', 'rgba32float');
     this.compile();
   }
 
@@ -212,7 +206,7 @@ export class Lighting {
     };
     this.shared = shared;
     const run = (name: string, r: Record<string, Bindable>, size = W, wg = [8, 8]) => p[name].run(enc, { ...shared, ...r }, size, wg);
-    run('prepare', { nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, oDepth: this.depth, oVel: this.velocity, photo: sky.backdrop?.texture ?? sky.map });
+    run('prepare', { nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, photo: sky.backdrop?.texture ?? sky.map });
     run('light grid', {}, [8192], [64]);
     run('lamps: pick', { prevRes: res[j], outRes: res[2] });
     run('lamps: shade', { inRes: res[2], outRes: res[i], outDiff: t.dir, outSpec: t.dspec });

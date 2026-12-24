@@ -71,7 +71,7 @@ ${HEAD(nx, ny, nz)}
   if (any(id.xy >= frame.size)) { return; }
   let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb;
   if (air.density > 0.0) {
-    let zS = textureLoad(dist, px, 0).x; let d = pixelRay(px); let ca = -dot(d, frame.z.xyz); let uv = (vec2f(px) + 0.5) / vec2f(frame.size);
+    let zS = textureLoad(dist, px, 0).w; let d = pixelRay(px); let ca = -dot(d, frame.z.xyz); let uv = (vec2f(px) + 0.5) / vec2f(frame.size);
     var T = 1.0; var S = vec3f(0.0); let j = rnd3s(id.xy); var last = vec3f(0.0);
     for (var k = 0.0; k < N.z; k += 1.0) {
       let z0 = sliceZ(k); if (z0 >= zS) { break; } let z1 = min(sliceZ(k + 1.0), zS); let z = mix(z0, z1, j); let y = frame.pos.y + d.y * z / ca;
@@ -107,7 +107,7 @@ export const GLASS = /* wgsl */ `
   if (any(id.xy >= frame.size)) { return; }
   let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let k = bitcast<vec4f>(frame.opt); let dd = textureLoad(glassD, px, 0);
   let z = k.x / (k.y + dd * k.z);
-  if (dd > 0.0 && z < textureLoad(dist, px, 0).x) {
+  if (dd > 0.0 && z < textureLoad(dist, px, 0).w) {
     let g = textureLoad(glassN, px, 0); let t = textureLoad(glassC, px, 0); let d = pixelRay(px); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); n = normalize(n);
     if (dot(n, d) > 0.0) { n = -n; } let p = frame.pos.xyz + d * (z / -dot(d, frame.z.xyz)); var s = seedOf(id.xy, frame.frame, 9u);
     let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;

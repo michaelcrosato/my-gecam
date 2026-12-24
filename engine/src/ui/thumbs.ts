@@ -1,0 +1,112 @@
+import type { Game, Genre } from '../contract.ts';
+import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type Input, presets, type Touch, touchLayout, type TouchLayout } from '../input/index.ts';
+import type { Hud } from './hud.ts';
+
+/** What a phone shows for a game: the left thumb's stick, buttons for the right one, small ones in the corner, a rocker. */
+export interface TouchPlan { stick?: string; run?: string; look?: string; buttons: { action: string; drag?: boolean }[]; corner: string[]; /** Two-way control under the right thumb: zoom, or the throttle lever. */ rocker?: string }
+
+/** Most important first. `*` lets the finger that holds the button aim with it. Things to use pop up by themselves as offers. */
+const BY_GENRE: Record<Genre, { stick: string; run?: string; look?: string; buttons: string[]; corner: string[]; rocker?: string }> = {
+  walk: { stick: 'move', run: 'run', look: 'look', buttons: ['light', 'crouch', 'jump', 'nightShot'], corner: ['notes'], rocker: 'zoom' },
+  shooter: { stick: 'move', run: 'sprint', look: 'look', buttons: ['fire*', 'aim*', 'reload', 'crouch', 'nextWeapon', 'grenade', 'jump', 'melee', 'gadget'], corner: ['light', 'map'] },
+  drive: { stick: 'steer', buttons: ['brake', 'handbrake', 'headlights', 'horn', 'lookBack'], corner: ['camera', 'reset'] },
+  fly: { stick: 'stick', buttons: ['flaps', 'airbrake', 'fire', 'missile', 'gear', 'boost'], corner: ['camera'], rocker: 'throttle' },
+  camera: { stick: 'move', run: 'run', look: 'look', buttons: ['record', 'light', 'nightShot', 'steady', 'autoFocus'], corner: [], rocker: 'zoom' },
+};
+const MOST = 6;
+
+/**
+ * Chooses the controls. `asked` holds the actions the game has read so far (null: not known yet); buttons nobody reads stay
+ * away, and actions the game added itself get a button of their own.
+ */
+export function planTouch(genre: Genre, actions: Record<string, { type: string }>, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean } = {}): TouchPlan {
+  const g = BY_GENRE[genre], has = (a: string | undefined): a is string => !!a && a in actions, wanted = (a: string): boolean => has(a) && (!asked || asked.has(a)), base = presets[genre]();
+  const own = Object.keys(actions).filter((a) => !(a in base) && a !== 'pause' && actions[a].type === 'button' && wanted(a));
+  const buttons = g.buttons.map((b) => ({ action: b.replace('*', ''), ...(b.endsWith('*') ? { drag: true } : {}) })).filter((b) => wanted(b.action));
+  if (genre === 'drive' && !o.throttleByItself && has('throttle')) buttons.unshift({ action: 'throttle' });
+  if (genre === 'drive' && o.shiftByHand) buttons.splice(2, 0, ...['shiftUp', 'shiftDown'].filter(has).map((action) => ({ action })));
+  buttons.splice(Math.min(2, buttons.length), 0, ...own.map((action) => ({ action }))); // what makes this game special comes right after its main two
+  const rocker = g.rocker && (genre === 'walk' ? asked?.has(g.rocker) && has(g.rocker) : has(g.rocker)) ? g.rocker : undefined, room = MOST - (rocker ? 1 : 0), corner = g.corner.filter(wanted);
+  for (const b of buttons.splice(room)) if (corner.length < 2 && actions[b.action].type === 'button') corner.push(b.action);
+  return { stick: has(g.stick) ? g.stick : undefined, run: has(g.run) && has(g.stick) ? g.run : undefined, look: has(g.look) ? g.look : undefined, buttons, corner: corner.slice(0, 2), rocker };
+}
+
+/** The touch layer of one run: the input module's controls by the plan, our rocker, and help for what thumbs do badly. */
+export class Thumbs {
+  readonly plan: TouchPlan;
+  readonly touch: Touch;
+  private input: Input<any>;
+  private hud: Hud;
+  private rocker: HTMLElement | null = null;
+  private off = new AbortController();
+  private assist = new AimAssist();
+  private trigger = new AutoFire();
+  private genre: Genre;
+
+  constructor(input: Input<any>, hud: Hud, picture: HTMLElement, genre: Genre, plan: TouchPlan) {
+    this.input = input; this.hud = hud; this.plan = plan; this.genre = genre;
+    if (plan.rocker) this.rocker = this.makeRocker(plan.rocker);
+    this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, onLayout: (l) => this.arrange(l) });
+    if (this.rocker) this.touch.el.append(this.rocker);
+    hud.touch = this.touch;
+    this.touch.el.classList.add(genre);
+    if (this.touch.layout) this.arrange(this.touch.layout);
+  }
+  dispose(): void { this.off.abort(); if (this.plan.rocker) this.input.touch.set(this.plan.rocker, 0); this.touch.dispose(); this.hud.touch = null; }
+
+  /** The rocker takes the main button's place and the others fan out round it. */
+  private arrange(l: TouchLayout): void {
+    this.hud.place(l.picture, l.kind);
+    const s = this.hud.stage.style, h = this.hud.stage.clientHeight || innerHeight, w = this.hud.stage.clientWidth || innerWidth;
+    s.setProperty('--deck', `${l.kind === 'portrait' ? l.picture.y + l.picture.h : 0}px`); s.setProperty('--thumb', `${h - l.buttons.reduce((y, b) => Math.min(y, b.y - b.r), l.stick.y - l.stick.r)}px`);
+    if (!this.rocker || !this.touch) return;
+    const spots = touchLayout(w, h, this.touch.safeArea(), this.plan.buttons.length + 1).buttons, main = spots[0], put = (el: HTMLElement, x: number, y: number, rx: number, ry: number): void => { Object.assign(el.style, { left: `${x - rx}px`, top: `${y - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` }); el.style.setProperty('--r', `${rx}px`); };
+    put(this.rocker, main.x + main.r * 0.2, main.y, main.r * 0.72, main.r * 1.75);
+    this.plan.buttons.forEach((b, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button[data-touch="${b.action}"]`), p = spots[i + 1]; if (el && p) put(el, p.x - main.r * 0.25, p.y - (p.x > main.x - main.r ? main.r * 0.55 : 0), p.r, p.r); });
+  }
+  private makeRocker(action: string): HTMLElement {
+    const el = document.createElement('div'), signal = this.off.signal, zoom = action === 'zoom', a = this.input.need(action, ['axis'], 'touch rocker');
+    el.className = 'rocker'; el.dataset['ui'] = ''; el.setAttribute('role', 'slider'); el.setAttribute('aria-label', a.def.label ?? action);
+    el.innerHTML = `<b>${zoom ? 'T' : '+'}</b><i></i><b>${zoom ? 'W' : '−'}</b>`;
+    let id = -1;
+    const push = (e: PointerEvent): void => { const r = el.getBoundingClientRect(), v = Math.max(-1, Math.min(1, (r.top + r.height / 2 - e.clientY) / (r.height * 0.36))), k = Math.abs(v) < 0.18 ? 0 : v; el.style.setProperty('--v', String(k)); this.input.touch.set(action, k); };
+    const rest = (): void => { id = -1; el.style.setProperty('--v', '0'); el.classList.remove('down'); this.input.touch.set(action, 0); };
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType === 'mouse' || this.input.mode === 'ui') return; id = e.pointerId; el.setPointerCapture(id); el.classList.add('down'); haptic(this.input, 'tick'); push(e); }, { signal });
+    el.addEventListener('pointermove', (e) => { if (e.pointerId === id) push(e); }, { signal });
+    el.addEventListener('pointerup', (e) => { if (e.pointerId === id) rest(); }, { signal }); el.addEventListener('pointercancel', (e) => { if (e.pointerId === id) rest(); }, { signal });
+    return el;
+  }
+
+  /** Runs once per step while the player uses the glass; pads and keyboards never come here. */
+  step(dt: number, g: Game, foes: readonly any[] | null): void {
+    const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
+    if (i.device !== 'touch' || i.mode === 'ui') return;
+    if (this.genre === 'drive' && s.touchAutoThrottle && !this.plan.buttons.some((b) => b.action === 'throttle')) {
+      const car = player?.vehicle;
+      i.touch.set('throttle', autoThrottle({ speed: car?.speed ?? 0, brake: i.value('brake'), handbrake: 'handbrake' in this.actions && i.held('handbrake') }));
+    }
+    if (this.genre === 'fly' && 'rudder' in this.actions) { // feet follow the hand; on the ground they do the steering
+      const x = i.vector('stick').x, slow = (player?.vehicle?.speed ?? 0) < 28;
+      i.touch.set('rudder', Math.max(-1, Math.min(1, x * (slow ? 1 : 0.35))));
+    }
+    if (this.genre === 'shooter' && player && this.plan.look) this.aim(dt, g, player, foes);
+  }
+  private get actions(): Record<string, true> { return (this.names ??= Object.fromEntries(this.input.actionNames().map((n) => [n, true]))); }
+  private names: Record<string, true> | null = null;
+
+  private aim(dt: number, g: Game, player: any, foes: readonly any[] | null): void {
+    const i = this.input, s = i.settings, people = foes ?? ((g as any).made.get('people')?.all as readonly any[] | undefined) ?? [], p = g.cam.position;
+    const targets = people.filter((x) => x.alive !== false && x !== player.person).map((x) => ({ id: x.name, position: { x: x.position.x, y: x.position.y + 1.15, z: x.position.z }, radius: 0.32, who: x }));
+    const view = { position: p, yaw: (-player.heading * Math.PI) / 180, pitch: (player.pitch * Math.PI) / 180 }, m = i.vector(this.plan.stick ?? 'move'), look = i.look(this.plan.look!);
+    if (s.touchAim > 0 && targets.length) {
+      const to = this.assist.adjust(dt, view, look, targets, { strength: s.touchAim, moving: Math.hypot(m.x, m.y) > 0.1, aimStarted: 'aim' in this.actions && i.pressed('aim') }), k = s.touchSensitivity * i.lookScale || 1;
+      const dy = (to.yaw - look.yaw) / k, dp = ((to.pitch - look.pitch) / k) * (s.invertY ? -1 : 1);
+      if (dy || dp) i.touch.look(this.plan.look!, dy, dp);
+    }
+    // The trigger pulls itself only at people the game has named as enemies: never at a bystander.
+    if (foes && s.touchAutoFire && 'fire' in this.actions) {
+      const was = this.trigger.firing, on = this.trigger.step(dt, aimedAt(view, targets), (t) => g.world.sees(p, (t as any).who.position.clone().setY(t.position.y), [(t as any).who, (t as any).who.object, player.person, player.person?.object]));
+      if (on !== was && !this.touch.el.querySelector('[data-touch="fire"].down')) i.touch.set('fire', on);
+    }
+  }
+}
