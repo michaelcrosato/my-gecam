@@ -1,10 +1,12 @@
 import { Vector3 } from 'three/webgpu';
 import type { ComputePass, Gpu } from '../gpu/gpu.ts';
 import { type SkyBody } from './astronomy.ts';
+import { CLOUD_BYTES, CLOUD_DETAIL, CLOUD_SHAPE, CLOUDS } from './clouds.ts';
 
 /**
  * A physical sky after Hillaire 2020: air, haze and ozone scatter sunlight; the result is real luminance in cd/m2, so the
- * camera's exposure behaves outdoors exactly as it does under a lamp. Clouds are a lit layer on top.
+ * camera's exposure behaves outdoors exactly as it does under a lamp. Clouds (clouds.ts) stand in front of it: coarse in the map
+ * that lights the world, sharp in the picture itself.
  */
 const AIR = /* wgsl */ `
 const R0 = 6360.0; const R1 = 6460.0; const TAU = 6.2831853;
@@ -62,14 +64,11 @@ export const SKY_MAP = /* wgsl */ `
 fn skyUv(d: vec3f) -> vec2f { let e = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963; return vec2f(atan2(d.x, -d.z) / 6.2831853 + 0.5, 0.5 - 0.5 * sign(e) * sqrt(abs(e))); }
 fn skyDir(uv: vec2f) -> vec3f { let k = 1.0 - 2.0 * uv.y; let e = sign(k) * k * k * 1.5707963; let a = (uv.x - 0.5) * 6.2831853; return vec3f(sin(a) * cos(e), sin(e), -cos(a) * cos(e)); }
 `;
-const MAP = /* wgsl */ `${AIR}${SKY_MAP}
+const BARE = /* wgsl */ `${AIR}${SKY_MAP}
 @group(0) @binding(1) var tr: texture_2d<f32>;
 @group(0) @binding(2) var ms: texture_2d<f32>;
 @group(0) @binding(3) var samp: sampler;
 @group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
-fn hash(p: vec2f) -> f32 { let q = fract(p * vec2f(0.1031, 0.1130)); let k = dot(q, q.yx + 33.33); return fract((q.x + k) * (q.y + k) * 17.17); }
-fn noise(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), u.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), u.x), u.y); }
-fn fbm(q: vec2f) -> f32 { var p = q; var a = 0.5; var s = 0.0; for (var i = 0; i < 6; i++) { s += a * noise(p); p = mat2x2f(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
 fn scatter(d: vec3f, sun: vec3f, E: vec3f) -> vec3f {
   let o = vec3f(0.0, R0 + 0.05, 0.0); let g = hitSphere(o, d, R0); let t = select(hitSphere(o, d, R1), g, g > 0.0);
   let c = dot(d, sun); let pr = 0.0596831 * (1.0 + c * c); let gg = 0.8;
@@ -90,25 +89,27 @@ fn scatter(d: vec3f, sun: vec3f, E: vec3f) -> vec3f {
   let sunE = vec3f(1.0, 0.965, 0.93) * 128000.0; let moonE = vec3f(0.92, 0.97, 1.0) * U.moon.w;
   var L = scatter(d, U.sun.xyz, sunE) + scatter(d, U.moon.xyz, moonE);
   L += vec3f(0.6, 0.8, 1.0) * 0.0004; // airglow and starlight
-  // Clouds: one lit sheet. Thin edges glow around the sun, thick parts go grey, and full cover follows the CIE overcast sky.
-  if (d.y > 0.0 && U.cover > 0.0) {
-    let q = d.xz / (d.y + 0.09) * 1.15 + U.wind; let w = vec2f(fbm(q + U.seed), fbm(q + U.seed + 7.7));
-    let n = fbm(q * 1.4 + w * 1.6 + U.seed); let edge = mix(0.78, 0.12, U.cover); let thick = smoothstep(edge, edge + mix(0.28, 0.6, U.cover), n + 0.12 * U.cover);
-    let toSun = normalize(U.sun.xz + 1e-4) * 0.16; let shade = clamp((fbm((q + toSun) * 1.4 + w * 1.6 + U.seed) - n) * 3.0 + 0.55, 0.15, 1.2);
-    let up = max(U.sun.y, 0.0); let trSun = textureSampleLevel(tr, samp, lutUv(1.5, U.sun.y), 0.0).rgb * sunE;
-    let amb = scatter(vec3f(0.0, 1.0, 0.0), U.sun.xyz, sunE) + scatter(vec3f(0.0, 1.0, 0.0), U.moon.xyz, moonE) + textureSampleLevel(tr, samp, lutUv(1.5, U.moon.y), 0.0).rgb * moonE * max(U.moon.y, 0.0) * 0.1;
-    let fwd = pow(max(dot(d, U.sun.xyz), 0.0), 24.0) * 1.6 * (1.0 - 0.8 * thick);
-    let dark = mix(1.0, 0.32, U.dense * thick);
-    var c = (trSun * (0.19 * up + 0.03 * sqrt(max(up, 0.0)) + 0.09 * fwd) * shade + amb * 0.9) * dark;
-    let over = trSun * up * 0.105 * (1.0 - 0.75 * U.dense) * (1.0 + 2.0 * d.y) / 3.0 * (0.82 + 0.36 * n) + amb * 0.5 * (1.0 + 2.0 * d.y) / 3.0;
-    c = mix(c, over, smoothstep(0.75, 1.0, U.cover));
-    let far = smoothstep(0.0, 0.16, d.y); let k = max(thick * 0.95 * mix(U.cover, 1.0, far), smoothstep(0.72, 0.97, U.cover));
-    L = mix(L, c, k);
-  }
   // Town light on the haze, strongest at the horizon.
-  L += U.glowTint.rgb * U.glow * (0.25 + 0.75 * exp(-max(d.y, 0.0) * 5.0)) * (1.0 + 2.5 * U.cover);
-  L += vec3f(0.8, 0.9, 1.1) * U.p0 * (0.4 + 0.6 * max(d.y, 0.0)); // lightning inside the cloud
+  L += U.glowTint.rgb * U.glow * (0.25 + 0.75 * exp(-max(d.y, 0.0) * 5.0));
   textureStore(dst, id.xy, vec4f(min(L * U.bright, vec3f(60000.0)), 1.0));
+}`;
+
+/** What lights the world: the bare sky with the clouds in front of it. */
+const MAP = /* wgsl */ `${SKY_MAP}
+@group(0) @binding(0) var<uniform> cu: Clouds;
+@group(0) @binding(1) var cShape: texture_3d<f32>;
+@group(0) @binding(2) var cDetail: texture_3d<f32>;
+@group(0) @binding(3) var cSamp: sampler;
+@group(0) @binding(4) var cSun: texture_2d<f32>;
+@group(0) @binding(5) var skyBare: texture_2d<f32>;
+@group(0) @binding(6) var samp: sampler;
+@group(0) @binding(7) var dst: texture_storage_2d<rgba16float, write>;
+fn bareSky(d: vec3f) -> vec3f { return textureSampleLevel(skyBare, samp, skyUv(d), 0.0).rgb; }
+${CLOUDS}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let s = vec2f(textureDimensions(dst)); if (any(id.xy >= vec2u(s))) { return; }
+  let d = skyDir((vec2f(id.xy) + 0.5) / s); let c = cloudsAt(d, 20, 0.5); let o = ceiling(d);
+  textureStore(dst, id.xy, vec4f(min((bareSky(d) * c.w + c.rgb) * o.w + o.rgb, vec3f(60000.0)), 1.0));
 }`;
 
 /** A photographed panorama (equirectangular, north in the middle). `nits` is the luminance of its white. */
@@ -149,6 +150,12 @@ const bodyDir = (b: SkyBody) => { const a = (b.azimuth * Math.PI) / 180, e = (b.
 export class Sky {
   /** Luminance of the whole sky in cd/m2 (sun and moon discs left out), addressed with `skyUv`. */
   readonly map: GPUTexture;
+  /** The same without clouds. */
+  readonly bare: GPUTexture;
+  /** Kilometres the wind has carried the clouds. */
+  readonly drift: [number, number] = [0, 0];
+  /** Coarser clouds, for phones. */
+  small = false;
   /** The stronger of sun and moon: direction to it, and illuminance in lux (RGB) on a surface facing it. */
   readonly keyDir = new Vector3(0, 1, 0);
   readonly keyLux: [number, number, number] = [0, 0, 0];
@@ -164,6 +171,11 @@ export class Sky {
   private gpu: Gpu;
   private dirty = true;
   private data = new Float32Array(28);
+  private cu: GPUBuffer;
+  private cloud = new Float32Array(CLOUD_BYTES / 4);
+  private noise: { shape: GPUTexture; detail: GPUTexture } | null = null;
+  private wrap: GPUSampler;
+  private carried = [1e9, 0];
   /** Shown and used as light instead of the computed sky while set. */
   private photo: Backdrop | null = null;
   private photoPass: ComputePass | null = null;
@@ -174,11 +186,14 @@ export class Sky {
   constructor(gpu: Gpu) {
     this.gpu = gpu;
     this.map = gpu.texture('sky', 512, 256, 'rgba16float');
+    this.bare = gpu.texture('sky without clouds', 512, 256, 'rgba16float');
+    this.cu = gpu.buffer('clouds', CLOUD_BYTES, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    this.wrap = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', addressModeW: 'repeat' });
     this.tr = gpu.texture('sky transmittance', 256, 64, 'rgba16float');
     this.ms = gpu.texture('sky multiple scattering', 32, 32, 'rgba16float');
     this.u = gpu.buffer('sky', this.data.byteLength, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge' });
-    this.passes = [gpu.pass('sky air', TRANSMIT), gpu.pass('sky multi', MULTI), gpu.pass('sky map', MAP)];
+    this.passes = [gpu.pass('sky air', TRANSMIT), gpu.pass('sky multi', MULTI), gpu.pass('sky map', BARE), gpu.pass('sky light', MAP)];
   }
 
   set(s: SkyState): void {
@@ -187,21 +202,38 @@ export class Sky {
     this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux / (s.moonlight ?? 1) ** 0.75, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, this.flash * 1800, 0, 0]);
     const byDay = s.sun.altitude > -1.5, d = byDay ? sun : moon, T = transmittance(d.y, s.haze);
     const E = byDay ? [128000, 123500, 119000] : [0.92 * moonLux, 0.97 * moonLux, moonLux];
-    const through = (1 - s.cover) ** 1.5 * 0.97 + 0.03 * (1 - s.dense) * (1 - s.cover); // broken cloud dims, closed cloud hides
+    const q = Math.min(1, Math.max(0, (s.cover - 0.3) / 0.62)), through = 0.98 * (1 - q * q * (3 - 2 * q)); // between broken clouds the sun comes through, closed cloud hides it
     this.keyDir.copy(d);
     for (let i = 0; i < 3; i++) this.keyLux[i] = d.y > 0 ? E[i] * T[i] * through : 0;
-    this.keyRadius = 0.00465 * (1 + 18 * s.cover * s.cover);
+    this.keyRadius = 0.00465 * (1 + 18 * s.cover ** 4);
     if (this.flash > 0) { this.keyDir.set(0.25, 0.93, 0.27).normalize(); this.keyLux[0] = 15000 * this.flash; this.keyLux[1] = 17500 * this.flash; this.keyLux[2] = 21000 * this.flash; this.keyRadius = 0.05; }
     if (this.photo) { // the photograph decides where the light comes from
       const s2 = this.photo.sun;
       if (s2) { this.keyDir.copy(bodyDir({ altitude: s2.altitude, azimuth: s2.azimuth + this.photo.heading })); this.keyLux[0] = s2.lux * 1.02; this.keyLux[1] = s2.lux; this.keyLux[2] = s2.lux * 0.92; this.keyRadius = 0.006; } else this.keyLux.fill(0);
     }
+    // Sun or moon above the air, the clouds' own place in the world, and the disc as it looks through a gap.
+    const c = this.cloud, lux = byDay ? E : [0.92, 0.97, 1].map((x) => (x * moonLux) / (s.moonlight ?? 1) ** 0.75), base = 1.35 - 0.4 * s.dense, rare = (s.seed * 0.618) % 1, open = this.photo ? this.keyRadius : 0.00465, disc = 1 / (Math.PI * Math.tan(open) ** 2);
+    c.set([d.x, d.y, d.z, 0, lux[0], lux[1], lux[2], 0, s.cover, s.dense, s.seed % 211, s.haze, this.drift[0], this.drift[1], base, base + 0.5 + 0.7 * s.cover + 2.4 * s.dense, ...s.glowTint, s.glow, this.flash * 1800, (1 - s.cover) * (0.2 + 0.8 * rare), 0, 0]);
+    for (let i = 0; i < 3; i++) c[24 + i] = this.photo ? this.keyLux[i] * disc : d.y > 0 ? E[i] * T[i] * disc : 0; c[27] = Math.cos(open);
     this.dirty = true;
   }
 
+  /** What a pass needs that draws the clouds itself: the bindings `CLOUDS` in clouds.ts asks for. */
+  get cloudBindings(): Record<string, GPUTexture | GPUBuffer | GPUSampler> { const n = this.noise!; return { cu: this.cu, cShape: n.shape, cDetail: n.detail, cSamp: this.wrap, cSun: this.tr, skyBare: this.bare }; }
+  private carve(enc: GPUCommandEncoder): void {
+    const make = (label: string, n: number, code: string): GPUTexture => {
+      const t = this.gpu.device.createTexture({ label, size: [n, n, n], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
+      this.gpu.pass(label, code).run(enc, { dst: t }, [n, n, n], [4, 4, 4]); return t;
+    };
+    this.noise = { shape: make('cloud shapes', this.small ? 64 : 128, CLOUD_SHAPE), detail: make('cloud detail', 32, CLOUD_DETAIL) };
+  }
+
   record(enc: GPUCommandEncoder): void {
-    if (!this.dirty) return;
-    this.dirty = false;
+    if (!this.noise) this.carve(enc);
+    this.cloud[12] = this.drift[0]; this.cloud[13] = this.drift[1]; this.gpu.device.queue.writeBuffer(this.cu, 0, this.cloud);
+    const moved = !this.photo && this.cloud[8] > 0 && Math.hypot(this.drift[0] - this.carried[0], this.drift[1] - this.carried[1]) > 0.04;
+    if (!this.dirty && !moved) return;
+    const fresh = this.dirty; this.dirty = false; this.carried = [...this.drift];
     if (this.photo) {
       this.photoPass ??= this.gpu.pass('sky from photo', FROM_PHOTO);
       this.photoU ??= this.gpu.buffer('sky photo', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
@@ -209,11 +241,14 @@ export class Sky {
       this.photoPass.run(enc, { U: this.photoU, photo: this.photo.texture, samp: this.samp, dst: this.map }, [512, 256]);
       return;
     }
-    this.gpu.device.queue.writeBuffer(this.u, 0, this.data);
     const { u: U, tr, ms, samp } = this;
-    this.passes[0].run(enc, { U, dst: tr }, [256, 64]);
-    this.passes[1].run(enc, { U, tr, samp, dst: ms }, [32, 32]);
-    this.passes[2].run(enc, { U, tr, ms, samp, dst: this.map }, [512, 256]);
+    if (fresh) {
+      this.gpu.device.queue.writeBuffer(this.u, 0, this.data);
+      this.passes[0].run(enc, { U, dst: tr }, [256, 64]);
+      this.passes[1].run(enc, { U, tr, samp, dst: ms }, [32, 32]);
+      this.passes[2].run(enc, { U, tr, ms, samp, dst: this.bare }, [512, 256]);
+    }
+    this.passes[3].run(enc, { ...this.cloudBindings, samp, dst: this.map }, [512, 256]);
   }
 }
 

@@ -3,7 +3,9 @@ import { fail } from '../core/errors.ts';
 import { icon } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, Notices, Prompts, say } from '../input/index.ts';
 import type { Touch } from '../input/touch.ts';
+import { corner, type Rect, SIDE, type Spot } from './corner.ts';
 import { sheetOfStyles } from './css.ts';
+import { H, W } from './lettering.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Shape = 'wide' | 'portrait' | 'landscape';
@@ -91,8 +93,22 @@ export class Hud {
     set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
     this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
   }
-  /** Messages go to the side where the picture has room, below what is written there. `from` is a share of its height; `line` the same for the title screen's small line, which may stand higher. */
-  side(right: boolean, from: number, line = from): void { this.stage.dataset['side'] = right ? 'right' : 'left'; const at = (k: number): string => `${Math.round(k * 1000) / 10}%`; this.stage.style.setProperty('--from', at(Math.max(0.2, from + 0.02))); this.stage.style.setProperty('--line', at(line)); }
+  /** Messages go to the side where the picture has room, below what is written there. `from` is a share of its height. */
+  side(right: boolean, from: number): void { this.stage.dataset['side'] = right ? 'right' : 'left'; this.stage.style.setProperty('--from', `${Math.round(Math.max(0.2, from + 0.02) * 1000) / 10}%`); }
+  /** The title screen's small line while it stands on the running demo; null under the card and while playing. */
+  get small(): HTMLElement | null { return this.line; }
+  set small(el: HTMLElement | null) { this.line = el; this.spot = null; if (el) delete el.dataset['at']; }
+  private line: HTMLElement | null = null;
+  private spot: Spot | null = null;
+  /** Finds the small line a corner that nothing written on the picture uses, or takes it off for the moment. */
+  corner(taken: readonly Rect[]): void {
+    const el = this.line;
+    if (!el || !this.box.w) return;
+    const to = corner((el.offsetWidth / this.box.w) * W, (el.offsetHeight / this.box.h) * H, taken, this.spot);
+    if (to === this.spot && el.dataset['at']) return;
+    this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
+    if (to) { const edge = `${(SIDE / W) * 100}%`; Object.assign(el.style, { top: `${(to.y / H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
+  }
   show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; }
 
   goal(text: string | null): void {

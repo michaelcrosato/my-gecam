@@ -6,9 +6,10 @@ import { art, ENDING, twoRows } from '../engine/src/ui/art.ts';
 import { balanced, bannerLength, bannerPhase, settings } from '../engine/src/ui/banner.ts';
 import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
 import { captionLength, captionPhase, captionTop } from '../engine/src/ui/captions.ts';
-import { COLUMNS, cueHeight, Cues, CUES_TOP, pages, readingTime } from '../engine/src/ui/cues.ts';
+import { area, clash, corner, type Rect } from '../engine/src/ui/corner.ts';
+import { COLUMNS, cueHeight, Cues, CUES_TOP, pages, PRINT, PRINTED, readingTime } from '../engine/src/ui/cues.ts';
 import { reading } from '../engine/src/ui/gauges.ts';
-import { Robot } from '../engine/src/ui/hands.ts';
+import { Robot, separateHands } from '../engine/src/ui/hands.ts';
 import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
 import { DECODER, DISPLAY, dots, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
@@ -84,6 +85,7 @@ describe('readings in the camera display', () => {
   test('a battery shows bars that change in steps, and is only empty when it is empty', () => {
     assert.equal(reading(g('battery'), 0.62).share, 0.8); assert.equal(reading(g('battery'), 0.01).share, 0.2); assert.equal(reading(g('battery'), 0).share, 0); assert.equal(reading(g('light', { bar: true }), 7).share, 1);
   });
+  test('with nothing to say a gauge is gone, label and all', () => { for (const v of ['', null, undefined]) assert.deepEqual(reading(g('gap', { label: 'GAP', warn: () => true }), v as never), { text: '', share: null, hot: false, mute: true }); assert.equal(reading(g('gap'), 0).mute, false); assert.equal(reading(g('battery'), 0).mute, false); });
   test('a network draws finer bars', () => { assert.equal(reading(g('tires', { bar: true }), 0.62, 24).share, 15 / 24); assert.equal(reading(g('tires', { bar: true }), 0.62).share, 4 / 5); });
   test('tape, rounds and words', () => {
     assert.equal(reading(g('tape'), 40.2).text, '41MIN'); assert.equal(reading(g('rounds'), 12).text, '12'); assert.equal(reading(g('speed'), 58.26).text, '58.3'); assert.equal(reading(g('alt'), 1320.7).text, '1321'); assert.equal(reading(g('mode'), 'LP').text, 'LP');
@@ -115,6 +117,34 @@ describe('running order', () => {
 describe('lettering for a game of its own', () => {
   test('everything the help page names can be imported', async () => { const api = await import('../engine/src/index.ts') as Record<string, unknown>; for (const n of ['write', 'fit', 'shadowText', 'ringText', 'thinText', 'romText']) assert.equal(typeof api[n], 'function', n); for (const n of ['FACE', 'DISPLAY', 'DECODER', 'MATRIX']) assert.equal(typeof api[n], 'object', n); });
   test('a wrong word is explained before anything is drawn', () => { const pen = null as never; assert.throws(() => write(pen, 'A', 0, 0, { face: 'netwrk' as never }), /did you mean face: "network"/); assert.throws(() => write(pen, 'A', 0, 0, { align: 'centre' as never }), /did you mean align: "center"/); assert.throws(() => write(pen, 'A', 0, 0, { colour: 'red' } as never), /did you mean "color"/); assert.throws(() => write(pen, 'A', 0, 0, { size: 0 }), /number above 0/); });
+});
+
+describe('subtitles of a film', () => {
+  const film = (): Cues => new Cues(PRINTED);
+  test('upper and lower case, real quotation marks, longer lines, still two rows at most', () => {
+    assert.deepEqual(pages('Lake, river. "Same as always," I said.', PRINTED), [['Lake, river. \u201cSame as always,\u201d I said.']]); assert.deepEqual(pages("Don't tell 'em... all right?", PRINTED), [['Don\u2019t tell \u2018em\u2026 all right?']]);
+    const long = pages('November, nineteen eighty-eight. The Postal Service is closing Route seventy-eight, and nobody in the valley has been asked about it.', PRINTED); for (const q of long) { assert.ok(q.length <= 2); for (const r of q) assert.ok(r.length <= PRINTED.columns, r); }
+    assert.equal(long.flat().join(' ').replace(/\s+/g, ' '), 'November, nineteen eighty-eight. The Postal Service is closing Route seventy-eight, and nobody in the valley has been asked about it.');
+  });
+  test('a voice without a name comes from outside the picture: a narrator, in italics', () => { const c = film(); c.add('November.', { seconds: 2 }); assert.deepEqual([c.rows, c.aside], [['November.'], [true]]); c.step(3); c.add('He never lost a letter.', { who: 'Walt', seconds: 2 }); assert.deepEqual([c.rows, c.aside], [['He never lost a letter.'], [false]]); });
+  test('a name only for somebody who is not there, and dashes for two at once', () => { const c = film(); c.add('Lake, river.', { who: 'Ray', unclear: true, seconds: 2 }); assert.deepEqual(c.rows, ['Ray: Lake, river.']); c.add('And then?', { who: 'Walt', seconds: 2 }); assert.deepEqual(c.rows, ['\u2013 Ray: Lake, river.', '\u2013 And then?']); const d = new Cues(); d.add('One.', { who: 'A' }); d.add('Two.', { who: 'B' }); assert.deepEqual(d.rows, ['ONE.', 'TWO.'], 'a decoder has no dashes'); });
+  test('they stand at 415 to 455, or at 30 to 71 above an instrument panel', () => { assert.ok(PRINT.bottom - PRINT.high >= 410 && PRINT.bottom <= 456 && PRINT.top === 30 && PRINT.top + PRINT.high <= 72); });
+});
+
+describe('the small title finds a corner', () => {
+  const w = 190, h = 60, at = (what: string, x0: number, y0: number, x1: number, y1: number): Rect => ({ what, x0, y0, x1, y1 });
+  test('top left when nothing is there, and it stays wherever it is as long as that is free', () => { const a = corner(w, h, [], null)!; assert.equal(a.right, false); assert.ok(a.y < 36); const low = { right: true, y: 300 }; assert.equal(corner(w, h, [at('board', 30, 30, 300, 200)], low), low); });
+  test('it leaves for the nearest free place when something comes', () => {
+    const first = corner(w, h, [], null), speech = [at('speech', 60, 24, 580, 84)], b = corner(w, h, speech, first)!; assert.ok(b.y > 84 && b.y < 100, 'right below speech that runs across the top'); assert.ok(!speech.some((r) => clash([r, area(b, w, h)])));
+    const c = corner(w, h, [at('board', 40, 30, 330, 290)], first)!; assert.equal(c.right, true); assert.ok(c.y < 40);
+  });
+  test('it steps aside when there is no corner left', () => assert.equal(corner(w, h, [at('all', 0, 0, 640, 480)], { right: false, y: 31 }), null));
+  test('what is only kept free is no collision', () => { assert.equal(clash([at('place', 0, 0, 100, 100), at('name', 50, 50, 90, 90)]), null); assert.equal(clash([at('stamp', 0, 0, 100, 100), at('name', 50, 50, 90, 90)])!.length, 2); assert.equal(clash([at('a', 0, 0, 100, 100), at('b', 100, 0, 200, 100)]), null, 'touching is not lying on each other'); });
+});
+
+test('a run from a checkpoint gets through to the session with all it was given', async () => {
+  const calls: unknown[][] = [], s = { spec: { controls: 'walk' }, input: 'real', begin: async (...a: unknown[]) => { calls.push(a); } }, hands = separateHands(s as never);
+  await s.begin(false, undefined, { strip: 2 }); assert.deepEqual(calls, [[false, undefined, { strip: 2 }]]); assert.equal(s.input, 'real'); await s.begin(true); assert.deepEqual(calls[1], [true]); assert.equal(s.input, hands.robot);
 });
 
 describe('banners', () => {
@@ -159,7 +189,8 @@ describe('styles', () => {
   });
   test('long titles take two rows where they read best', () => { assert.deepEqual(twoRows('BIG FEET, SMALL TOWN', 16), ['BIG FEET,', 'SMALL TOWN']); assert.deepEqual(twoRows('WARRANT', 16), ['WARRANT']); assert.deepEqual(twoRows('ABCDEFGHIJKLMNOPQRS', 16), ['ABCDEFGHIJKLMNOPQRS']); });
   test('the network card shows its letters, and says LIVE without', () => { assert.match(art('network', card), /<b>CTN<\/b><i>SPORTS<\/i>/); assert.match(art('network', { ...card, letters: '' }), /<b>LIVE<\/b>/); assert.match(art('network', { ...card, won: false }), /<i>Final<\/i>/); });
-  test('speech stands above the faces while a name shows, and never on the name', () => { assert.ok(CUES_TOP >= 24 && CUES_TOP + cueHeight(2) <= 90); for (const s of ['news', 'cops', 'documentary', 'race', 'home', 'network'] as const) { assert.ok(captionTop(s, 440) > CUES_TOP + cueHeight(2) + 100, s); assert.ok(captionTop(s, 372) <= captionTop(s, 440), s); } });
+  test('speech stands above the faces while a name shows, and never on the name', () => { assert.ok(CUES_TOP >= 24 && CUES_TOP + cueHeight(2) <= 90); for (const s of ['news', 'cops', 'documentary', 'race', 'home', 'network'] as const) { assert.ok(captionTop(s, 440, 'Dale Purvis', 'Garden Center Owner') > CUES_TOP + cueHeight(2) + 100, s); assert.ok(captionTop(s, 372, 'Dale Purvis', 'Garden Center Owner') <= captionTop(s, 440, 'Dale Purvis', 'Garden Center Owner'), s); } });
+  test('a camcorder puts a long second line below a long name, not on it', () => { const top = (t: string, sub: string): number => captionTop('home', 440, t, sub); assert.equal(top('Christmas 1991', "At Grandma's") - top('Christmas 1991', 'Assistant to the county garden inspector'), 42); assert.ok(top('Bartholomew Featherstonehaugh', 'Assistant to the county garden inspector') < top('Bartholomew Featherstonehaugh', 'x')); });
   test('captions come, stay and go', () => { for (const s of ['news', 'cops', 'documentary', 'race', 'home', 'network'] as const) { const n = captionLength('Dale Purvis', 'Garden Center Owner'); assert.ok(n > 3.5 && n < 6); assert.equal(captionPhase(s, n / 2, n), 1, s); if (s !== 'home') { assert.ok(captionPhase(s, 0, n) < 0.1, s); assert.ok(captionPhase(s, n, n) < 0.1, s); } } });
 });
 

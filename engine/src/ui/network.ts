@@ -1,4 +1,4 @@
-import type { Board, BoardRow, Flag } from './board.ts';
+import type { Board, BoardRow, Flag, Room } from './board.ts';
 import type { GaugeSpec } from './gauges.ts';
 import { fit, type Ink, shadowText, W, write } from './lettering.ts';
 
@@ -37,9 +37,9 @@ export function lapLine(b: Board): { text: string; flag?: keyof typeof FLAGS } |
 }
 
 export interface Placed { left: number; right: number; /** How far the two columns reach towards the middle. */ from: number; to: number }
-/** Laps, flag, place and time on the left, the running order on the right, the speed at the foot. `foot` is the line the speed stands on, or null while a name covers it. */
-export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], top: number, other: number, foot: number | null, dark: boolean): Placed {
-  let y = top, z = other, from = SIDE, to = W - SIDE;
+/** Laps, flag, place and time on the left, the running order on the right, the speed at the foot. */
+export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { left, right, foot, dark }: Room): Placed {
+  let y = left, z = right, from = SIDE, to = W - SIDE;
   const wide = (x: number): void => { from = Math.max(from, SIDE + x); };
   if (b.replay) { if (!dark) write(c, 'REPLAY', SIDE, y + 35, { size: 46, face, color: YELLOW }); return { left: y + 46, right: z, from: SIDE + 126, to }; }
   if (b.lap !== undefined) { wide(write(c, typeof b.lap === 'string' ? b.lap.toUpperCase() : `LAP ${b.lap[0]}`, SIDE, y + 30, { size: 42, face, color: YELLOW })); y += 38; }

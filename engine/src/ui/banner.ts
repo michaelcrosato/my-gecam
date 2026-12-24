@@ -1,4 +1,5 @@
 import { slab } from './captions.ts';
+import type { Rect } from './corner.ts';
 import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, shadowText, type Size, W } from './lettering.ts';
 import { DISPLAY } from './rom.ts';
 import type { Style } from './style.ts';
@@ -49,8 +50,8 @@ export function bannerPhase(style: Style, t: number, length: number): number {
 /** Where it may stand: between the columns at the top (`from`..`to`), else beside the taller one, else below both. */
 export interface Gap { from: number; to: number; top: number; beside: { from: number; to: number; top: number }; below: number }
 
-/** Returns the line under it, also in the dark moments of blinking: whatever has to keep clear of it stays where it is. */
-export function paintBanner(c: Ink, style: Style, text: string, color: BannerColor, k: number, gap: Gap): number {
+/** Returns the place it takes, also in the dark moments of blinking: whatever has to keep clear of it stays where it is. */
+export function paintBanner(c: Ink, style: Style, text: string, color: BannerColor, k: number, gap: Gap): Rect {
   const h = HANDS[style], paint = COLORS[color], jp = isJapanese(text), face: Face | null = jp ? 'gothic' : h.face, pad = h.bar ? 16 : 0, half = Math.min(W / 2 - gap.from, gap.to - W / 2) - 8 - pad, side = gap.beside, ways = settings(face === 'film' || jp ? text : text.toUpperCase());
   const rom = (dx: number): Size => ({ rom: DISPLAY, dx, dy: 2 }), measure = (t: string, size: number): number => (face ? fit(c, t, face, size, 9999, { track: 0.02, word: 0.1 }).width : [...t].length * DISPLAY.w * size), wide = (rows: readonly string[], size: number): number => Math.max(...rows.map((r) => measure(r, size)));
   c.save(); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.globalAlpha = k;
@@ -60,8 +61,8 @@ export function paintBanner(c: Ink, style: Style, text: string, color: BannerCol
   if (!set && (set = into(side.to - side.from - pad * 2 - 16))) { y = side.top; mid = (side.from + side.to) / 2; }
   if (!set) { y = gap.below; const rows = ways[ways.length - 1]; set = into(528) ?? { rows, size: (h.size * 528) / wide(rows, h.size) }; }
   const { rows, size } = set;
-  const pitch = face ? size * 0.98 : 44, high = rows.length * pitch + (h.bar ? 13 : 0), w = wide(rows, size) + pad * 2, x = mid - w / 2;
-  if (k <= 0) { c.restore(); return y + high; }
+  const pitch = face ? size * 0.98 : 44, high = rows.length * pitch + (h.bar ? 13 : 0), w = wide(rows, size) + pad * 2, x = mid - w / 2, place: Rect = { x0: x - (h.leans ? high * 0.2 : 0), x1: x + w + (h.leans ? high * 0.2 : 0) + 6, y0: y, y1: y + high + 4 };
+  if (k <= 0) { c.restore(); return place; }
   if (h.bar) {
     const bar = (dx: number, dy: number, fill: string): void => { c.fillStyle = fill; if (h.leans) slab(c, x + dx, y + dy, w, high); else c.fillRect(x + dx, y + dy, w, high); };
     bar(5, 6, '#050507'); bar(0, 0, paint.fill); if (!h.leans) { c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(x, y, w, 3); c.fillStyle = 'rgba(0,0,0,.34)'; c.fillRect(x, y + high - 4, w, 4); }
@@ -73,5 +74,5 @@ export function paintBanner(c: Ink, style: Style, text: string, color: BannerCol
     else if (jp) ringText(c, r, left, base, paint.letter, [['#0a0a0a', 11]], f.squeeze); else shadowText(c, r, left, base, paint.letter, 3, f.squeeze);
   });
   c.restore();
-  return y + high;
+  return place;
 }

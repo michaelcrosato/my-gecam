@@ -4,6 +4,7 @@ import type { GBuffer } from '../render/gbuffer.ts';
 import { MATERIAL_WGSL, type MaterialTable } from '../render/materials.ts';
 import { compose, type Defs } from './compose.ts';
 import { type LampList, MAX_LAMPS } from './lamps.ts';
+import { CLOUDS } from './clouds.ts';
 import type { RayWorld } from './rays.ts';
 import { LIGHT_SHADERS } from './shaders.ts';
 import { type Sky, SKY_MAP } from './sky.ts';
@@ -31,11 +32,40 @@ export interface LightQuality {
   giPasses: number;
   reflPasses: number;
   taaAlpha: number;
+  /** Steps through a cloud, for every second pixel. */
+  cloudSteps: number;
 }
 export const LIGHT_QUALITY = {
-  high: { candidates: 8, visInitial: true, neighbours: 4, radius: 18, mcap: 16, giDiv: 2, giSpp: 1, cacheCells: 1 << 17, cacheKeep: 512, cacheAlpha: 0.06, reflections: true, directFrames: 6, giFrames: 24, reflFrames: 12, directPasses: 3, giPasses: 4, reflPasses: 3, taaAlpha: 0.12 },
-  low: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 2, giSpp: 1, cacheCells: 1 << 16, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, directFrames: 8, giFrames: 24, reflFrames: 12, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14 },
+  high: { candidates: 8, visInitial: true, neighbours: 4, radius: 18, mcap: 16, giDiv: 2, giSpp: 1, cacheCells: 1 << 17, cacheKeep: 512, cacheAlpha: 0.06, reflections: true, directFrames: 6, giFrames: 24, reflFrames: 12, directPasses: 3, giPasses: 4, reflPasses: 3, taaAlpha: 0.12, cloudSteps: 72 },
+  low: { candidates: 4, visInitial: false, neighbours: 2, radius: 14, mcap: 12, giDiv: 2, giSpp: 1, cacheCells: 1 << 16, cacheKeep: 256, cacheAlpha: 0.08, reflections: true, directFrames: 8, giFrames: 24, reflFrames: 12, directPasses: 2, giPasses: 3, reflPasses: 2, taaAlpha: 0.14, cloudSteps: 24 },
 } satisfies Record<string, LightQuality>;
+
+const CLOUD_BINDINGS = /* wgsl */ `
+@group(3) @binding(0) var<uniform> cu: Clouds;
+@group(3) @binding(1) var cShape: texture_3d<f32>;
+@group(3) @binding(2) var cDetail: texture_3d<f32>;
+@group(3) @binding(3) var cSamp: sampler;
+@group(3) @binding(4) var cSun: texture_2d<f32>;
+@group(3) @binding(5) var skyBare: texture_2d<f32>;
+fn bareSky(d: vec3f) -> vec3f { return textureSampleLevel(skyBare, skySamp, skyUv(d), 0.0).rgb; }
+${CLOUDS}`;
+/** Clouds for the picture itself, at half its size and only where sky can be seen. Light relative to white, and in w how much sky shows through. */
+const CLOUD_VIEW = /* wgsl */ `
+#include "common"
+#include "frame"
+@group(2) @binding(0) var nId: texture_2d<u32>;
+@group(2) @binding(1) var nDepth: texture_depth_2d;
+@group(2) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+${CLOUD_BINDINGS}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= textureDimensions(dst))) { return; }
+  let p = vec2i(id.xy) * 2; let last = vec2i(frame.size) - 1; var open = false;
+  for (var y = -1; y <= 2; y++) { for (var x = -1; x <= 2; x++) { let q = clamp(p + vec2i(x, y), vec2i(0), last); open = open || textureLoad(nId, q, 0).x == 0u || textureLoad(nDepth, q, 0) <= 0.0; } }
+  if (!open) { textureStore(dst, id.xy, vec4f(0.0, 0.0, 0.0, 1.0)); return; }
+  let d = rayDir(vec2f(p) + 1.0 + frame.jitter); let k = vec2f(id.xy) + 5.588238 * f32(frame.frame & 63u);
+  let c = cloudsAt(d, $CLOUD_STEPS, fract(52.9829189 * fract(dot(k, vec2f(0.06711056, 0.00583715))))); let o = ceiling(d);
+  textureStore(dst, id.xy, vec4f(min((c.rgb * o.w + o.rgb) / frame.white, vec3f(6e4)), c.w * o.w));
+}`;
 
 /** Turns three's G-buffer into the compact surface the light passes read, and hands distance and motion to the camera. */
 const PREPARE = /* wgsl */ `
@@ -53,8 +83,11 @@ const PREPARE = /* wgsl */ `
 @group(2) @binding(8) var oMotion: texture_storage_2d<rgba32float, write>;
 @group(2) @binding(9) var oEmit: texture_storage_2d<rgba16float, write>;
 @group(2) @binding(12) var photo: texture_2d<f32>;
-/// The far view: the computed sky, or a photograph at full sharpness.
-fn seen(d: vec3f) -> vec3f { if (frame.skyZ.x <= 0.0) { return sky(d); } let uv = vec2f(fract(atan2(d.x, -d.z) / 6.2831853 + 0.5 - frame.skyZ.y), acos(clamp(d.y, -1.0, 1.0)) / PI); let c = textureSampleLevel(photo, skySamp, uv, 0.0).rgb; return c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * frame.skyZ.x; }
+@group(2) @binding(13) var veil: texture_2d<f32>;
+@group(2) @binding(14) var smp: sampler;
+${CLOUD_BINDINGS}
+/// The far view: the computed sky with its clouds, or a photograph at full sharpness.
+fn seen(d: vec3f, v: vec4f) -> vec3f { if (frame.skyZ.x <= 0.0) { return bareSky(d) * v.w + v.rgb * frame.white; } let uv = vec2f(fract(atan2(d.x, -d.z) / 6.2831853 + 0.5 - frame.skyZ.y), acos(clamp(d.y, -1.0, 1.0)) / PI); let c = textureSampleLevel(photo, skySamp, uv, 0.0).rgb; return c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * frame.skyZ.x; }
 fn along(p: vec2i) -> f32 { let d = textureLoad(nDepth, clamp(p, vec2i(0), vec2i(frame.size) - 1), 0); let k = bitcast<vec4f>(frame.opt); return select(k.x / (k.y + d * k.z), 1e9, d <= 0.0); }
 fn at(p: vec2i) -> vec3f { let r = pixelRay(p); return r * (along(p) / -dot(r, frame.z.xyz)); }
 fn hash2(p: vec2f) -> f32 { return f32(pcg3(vec3u(bitcast<vec2u>(vec2i(floor(p))), 7u)).x >> 8u) * 5.96e-8; }
@@ -64,8 +97,8 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   let px = vec2i(id.xy); let size = vec2f(frame.size); let d = pixelRay(px); let here = vec2f(px) + 0.5;
   let z = along(px); let m = textureLoad(nId, px, 0).x;
   if (m == 0u || z > 1e8) {
-    let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; var L = seen(d);
-    let c = dot(d, frame.sunDir.xyz); let k = 1.0 / sqrt(1.0 + frame.sunDir.w * frame.sunDir.w); if (frame.sunE.w > 0.0 && c > k) { L += frame.sunE.xyz / (PI * frame.sunDir.w * frame.sunDir.w); }
+    let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; let half = vec2f(textureDimensions(veil)); let v = textureSampleLevel(veil, smp, (vec2f(px) * 0.5 + 0.25) / half, 0.0); var L = seen(d, v);
+    if (cu.disc.x > 0.0 && dot(d, cu.key.xyz) > cu.disc.w) { L += cu.disc.rgb * select(v.w * v.w * v.w, 1.0, frame.skyZ.x > 0.0); }
     textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 1e6)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0)); return;
   }
   let g = textureLoad(nNormal, px, 0); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let t = max(-n.z, 0.0); n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0); n = normalize(n);
@@ -157,6 +190,7 @@ export class Lighting {
     T('albedo', 'rgba8unorm');
     for (const s of ['emit', 'dir', 'dspec', 'refl', 'hdr', 'dirA', 'dirB', 'reflA', 'reflB']) T(s);
     for (const s of ['gi', 'giA', 'giB']) T(s, F, hw, hh);
+    T('veil', F, Math.ceil(width / 2), Math.ceil(height / 2));
     this.motion = T('motion', 'rgba32float');
     this.compile();
   }
@@ -165,13 +199,14 @@ export class Lighting {
   build!: (source: string, defs?: Defs) => string;
 
   private compile(): void {
-    const { q } = this, files: Record<string, string> = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE };
+    const { q } = this, files: Record<string, string> = { ...LIGHT_SHADERS, surface: SURFACE_WGSL(MATERIAL_WGSL), tracer: `#include "common"\n${TRACE_WGSL}`, prepare: PREPARE, clouds: CLOUD_VIEW };
     files.frame = SKY_MAP + files.frame;
     files.head = files.slim = '#include "tracer"\n#include "frame"\n#include "gsurf"\n#include "surface"';
     files.lite = '#include "common"\n#include "frame"\n#include "gsurf"';
     const base: Defs = { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, DIV: 1, SPP: 1, BOUNCES: 7 };
     this.build = (source, defs = {}) => compose({ ...files, extra: source }, 'extra', { ...base, ...defs });
     const make = (key: string, file: string, defs: Defs = {}, constants?: Record<string, number>) => { this.p[key] = this.gpu.pass(key, compose(files, file, { ...base, ...defs }), 'main', constants); };
+    make('clouds', 'clouds', { CLOUD_STEPS: q.cloudSteps });
     make('prepare', 'prepare');
     make('light grid', 'lightgrid-build', { GRID_BUILD: true });
     make('lamps: pick', 'restir-temporal', { GRID_LEARN: true });
@@ -214,7 +249,8 @@ export class Lighting {
     };
     this.shared = shared;
     const run = (name: string, r: Record<string, Bindable>, size = W, wg = [8, 8]) => p[name].run(enc, { ...shared, ...r }, size, wg);
-    run('prepare', { nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, photo: sky.backdrop?.texture ?? sky.map });
+    const clouds = sky.cloudBindings; if (!sky.backdrop) run('clouds', { ...clouds, nId: tex(gb.id), nDepth: tex(gb.depth), dst: t.veil }, [t.veil.width, t.veil.height]);
+    run('prepare', { ...clouds, veil: t.veil, nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, photo: sky.backdrop?.texture ?? sky.map });
     run('light grid', {}, [8192], [64]);
     run('lamps: pick', { prevRes: res[j], outRes: res[2] });
     run('lamps: shade', { inRes: res[2], outRes: res[i], outDiff: t.dir, outSpec: t.dspec });

@@ -4,7 +4,8 @@ import { fail, options } from '../core/errors.ts';
 import { type BannerColor, bannerLength, bannerPhase, paintBanner } from './banner.ts';
 import { type Board, type BoardLook, lookFor, paintBoard, readBoard } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, captionTop, paintCaption } from './captions.ts';
-import { cueHeight, cueReach, Cues, CUES_TOP, paintCues } from './cues.ts';
+import { clash, type Rect } from './corner.ts';
+import { cueHeight, cueReach, Cues, CUES_TOP, DECODED, paintCues, paintSubtitles, PRINT, PRINTED } from './cues.ts';
 import { GAUGE_PITCH, type GaugeSpec, MOST, paintGauge, reading } from './gauges.ts';
 import { mic } from './mic.ts';
 import { checkActions, Hud } from './hud.ts';
@@ -32,14 +33,22 @@ export class Ui implements UiPart {
   readonly hud: Hud;
   private g: Game;
   private sheet: Sheet;
-  private cues = new Cues();
+  private cues: Cues;
   private seenCues = 0;
   private look: ReturnType<typeof lookOf>;
   /** The title screen plays a tape back; a player records one, and so do the pictures of the command line. */
   private playback: boolean;
+  /** Speech is printed into a film instead of coming from a caption decoder; at the top of it where the foot of the picture is an instrument panel. */
+  private film: boolean;
+  private cockpit: boolean;
+  /** What is written on the picture and where, for whoever has to keep clear of it. */
+  private taken: Rect[] = [];
+  /** The same for what a game draws itself, looked up now and then. */
+  private blocks: Rect[] = [];
+  private looked = 0;
   private title: Shown | null = null;
   private shout: Shout | null = null;
-  private gauges: (GaugeSpec & { text: string; share: number | null; hot: boolean })[] = [];
+  private gauges: (GaugeSpec & { text: string; share: number | null; hot: boolean; mute: boolean })[] = [];
   private board: (() => Board | null) | null = null;
   private boardLook: BoardLook = 'race';
   private boardNow: Board | null = null;
@@ -61,7 +70,9 @@ export class Ui implements UiPart {
 
   constructor(g: Game) {
     this.g = g; this.look = lookOf(g);
-    this.playback = g.demo && !(globalThis as any).gecam?.session?.asPlayer;
+    this.film = this.look.style === 'film'; this.cockpit = this.film && (g as unknown as { spec: { controls: string } }).spec.controls === 'fly';
+    this.cues = new Cues(this.film ? PRINTED : DECODED);
+    this.playback = g.demo;
     this.sheet = new Sheet(g.engine.device, g.engine.view.recorder.titles);
     this.hud = Hud.of(g.engine.canvas, g.input);
     this.hud.clear(); this.hud.show(!g.demo);
@@ -87,7 +98,7 @@ export class Ui implements UiPart {
     if (typeof question !== 'string' || !question.trim()) fail('ui.ask', 'the question is empty', "g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
     if (!ids.length || ids.length > 6) fail('ui.ask', `there are ${ids.length} answers`, "give one to six: g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
     for (const k of ids) if (typeof choices[k] !== 'string' || !choices[k]) fail('ui.ask', `answer "${k}" has no text`, `write ${k}: 'What the player reads'.`);
-    if (this.g.demo) { // nobody is there to answer on the title screen: the autopilot does, or it answers itself after reading
+    if (this.g.auto) { // nobody is there to answer on the title screen: the autopilot does, or it answers itself after reading
       const state = { done: false, value: null as string | null };
       this.robot = { left: 1.4 + question.length * 0.04, pick: ids[0] };
       this.settle = (id) => { state.value = id; state.done = true; this.robot = null; };
@@ -142,13 +153,13 @@ export class Ui implements UiPart {
     const v = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?' });
     if (text.trim()) this.cues.add(text, { ...v, unclear: this.unclear(v.who) });
   }
-  gauge(id: string, read: (() => string | number) | null, o: { label?: string; bar?: boolean; warn?: (v: number) => boolean } = {}): void {
+  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; warn?: (v: number) => boolean } = {}): void {
     const v = options('ui.gauge', o, { label: 'string?', bar: 'boolean?', warn: 'function?' }), at = this.gauges.findIndex((x) => x.id === id);
     this.stale = true;
     if (read === null) { if (at >= 0) this.gauges.splice(at, 1); return; }
     if (typeof read !== 'function') fail('ui.gauge', `the reading of "${id}" is ${typeof read}`, `give a function that is asked every picture: g.ui.gauge('${id}', () => ${JSON.stringify(read) ?? '1'}).`);
     if (at < 0 && this.gauges.length >= MOST) fail('ui.gauge', `there are already ${MOST} readings: ${this.gauges.map((x) => x.id).join(', ')}`, `take one away first: g.ui.gauge('${this.gauges[0].id}', null).`);
-    const made = { id, read, ...v, text: '', share: null, hot: false };
+    const made = { id, read, ...v, text: '', share: null, hot: false, mute: true };
     if (at >= 0) this.gauges[at] = made; else this.gauges.push(made);
   }
   /** Motorsport graphics: running order, laps, flag, position, time, speed. Asked ten times a second; null takes them away. */
@@ -184,7 +195,7 @@ export class Ui implements UiPart {
     let warned = !!this.boardNow?.replay;
     for (const x of this.gauges) {
       const r = reading(x, x.read(), this.net ? 24 : undefined);
-      if (r.text !== x.text || r.share !== x.share || r.hot !== x.hot) { x.text = r.text; x.share = r.share; x.hot = r.hot; this.stale = true; }
+      if (r.text !== x.text || r.share !== x.share || r.hot !== x.hot || r.mute !== x.mute) { Object.assign(x, r); this.stale = true; }
       warned ||= x.hot;
     }
     const dark = warned && (this.t * 1.5) % 1 > 0.68; // two thirds on, one third off
@@ -198,70 +209,96 @@ export class Ui implements UiPart {
     let fresh = !!own;
     if (own && this.every) { fresh = this.t + 1e-6 >= this.due; if (fresh) this.due = Math.max(this.t, this.due) + this.every; }
     if (this.stale || fresh) this.sheet.send(own, g.time, { keep: this.every > 0, fresh });
+    if (this.hud.small && !this.sign) { // the title screen's small line keeps clear of all this at once, and within half a second of what a game draws itself
+      const look = !!own && this.t - this.looked > 0.5;
+      if (look) { this.looked = this.t; this.blocks = this.sheet.busy(); }
+      if (look || this.stale) this.hud.corner(own ? [...this.taken, ...this.blocks] : this.taken);
+    }
     this.stale = false;
   }
   end(): void { this.sheet.draw(() => undefined); this.sheet.send(null, 0); this.hud.clear(); }
 
   /** The network's graphics are on: by the game's style, or on this board only. */
   private get net(): boolean { return this.look.style === 'network' || (this.boardNow !== null && this.boardLook === 'network'); }
-  private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null): void {
+  /** Writes everything. Where there is not enough room for all of it at once, `relief` lets the running order step back, then the name, the readings, the whole board; speech, banners and stamps stay. */
+  private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, relief = 0): void {
     const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE;
-    const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null, board = this.boardNow, { net, title } = this;
+    const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null, board = relief > 3 ? null : this.boardNow, { net } = this, title = relief > 1 ? null : this.title, gauges = relief > 2 ? [] : this.gauges.filter((x) => !x.mute);
     if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       if (model.tape) romText(c, STAMP.camcorder.size, this.sign, W - EDGE.x, EDGE.top, { fill, right: true });
       return;
     }
     // Everything at the top stacks up in one of two columns, so nothing lies on anything else; `reach` is how far they come towards the middle, `low` the last free line at the foot.
-    const top = { left: EDGE.top, right: EDGE.top }, reach = { from: EDGE.x, to: W - EDGE.x }, takes = (right: boolean, wide: number): void => { if (right) reach.to = Math.min(reach.to, W - EDGE.x - wide); else reach.from = Math.max(reach.from, EDGE.x + wide); };
+    const { film, cockpit } = this, head = cockpit ? PRINT.top + PRINT.high + 9 : EDGE.top, taken: Rect[] = (this.taken = []), take = (what: string, x0: number, y0: number, x1: number, y1: number): void => { if (x1 > x0 && y1 > y0) taken.push({ what, x0, y0, x1, y1 }); };
+    const top = { left: head, right: head }, reach = { from: EDGE.x, to: W - EDGE.x }, takes = (right: boolean, wide: number): void => { if (right) reach.to = Math.min(reach.to, W - EDGE.x - wide); else reach.from = Math.max(reach.from, EDGE.x + wide); };
     // While a name stands at the bottom, captioners put speech on the very first lines, above the faces; a question at the bottom counts too.
     // Only where a board or a banner has that place it goes right above the name. What the boxes would half cover steps back meanwhile.
-    const { rows } = this.cues, speaks = rows.length > 0 && this.hud.captions, first = speaks && (this.asking || (!!title && !board && !this.shout)), box = cueReach(rows), hidden = (right: boolean, wide: number): boolean => first && (right ? box.to > W - EDGE.x - wide : box.from < EDGE.x + wide);
+    const { rows } = this.cues, speaks = rows.length > 0 && this.hud.captions, first = speaks && !cockpit && (this.asking || (!film && !!title && !board && !this.shout)), box = film ? { from: 46, to: W - 46 } : cueReach(rows), hidden = (right: boolean, wide: number): boolean => first && (right ? box.to > W - EDGE.x - wide : box.from < EDGE.x + wide);
     let low = H - 40;
     if (spec) {
       const { size: { rom, dx }, pitch } = STAMP[spec.style], n = this.rows.length * pitch, wide = Math.max(0, ...this.rows.map((r) => r.length)) * rom.w * dx, high = corner![0] === 't', right = corner![1] === 'r';
       if (!high || !hidden(right, wide)) paintStamp(c, spec.style, this.rows, corner!, fill);
-      if (high) { top[right ? 'right' : 'left'] += n + 4; takes(right, wide); } else low = H - EDGE.bottom - n - 4;
+      const x = right ? W - EDGE.x - wide : EDGE.x, y = high ? top[right ? 'right' : 'left'] : H - EDGE.bottom - n; if (!high || !hidden(right, wide)) take('stamp', x, y, x + wide, y + n);
+      if (high) { top[right ? 'right' : 'left'] += n + 4; takes(right, wide); } else low = Math.min(low, H - EDGE.bottom - n - 4);
     }
     if (spec?.style === 'camcorder') { // the machine's own state, in the corner the date leaves free
       const side = corner === 'tr' ? 'left' : 'right', right = side === 'right', x = right ? W - EDGE.x : EDGE.x, y = top[side], size = STAMP.camcorder.size, time = counter(this.g.time), wide = time.length * size.rom.w * size.dx, off = hidden(right, wide);
       if (off) { /* covered by speech */ } else if (this.playback) romText(c, size, 'PLAY ▶', x, y, { fill, right });
       else { const w = romText(c, size, 'REC', right ? x : x + size.rom.w * size.dx * 1.55, y, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x, y, { fill: '#f0241c' }); }
       if (!off) romText(c, size, time, x, y + STAMP.camcorder.pitch, { fill, right });
-      takes(right, wide);
+      takes(right, wide); if (!off) take('state', right ? x - wide : x, y, right ? x : x + wide, y + STAMP.camcorder.pitch * 2);
       top[side] += STAMP.camcorder.pitch * 2 + 4;
     }
     // A sports network keeps the foot of the picture free for closed captions once somebody has spoken: sign and speed stand above them.
-    const bug = this.cues.version && this.hud.captions ? 372 : H - 42;
+    const bug = Math.min(this.cues.version && this.hud.captions ? 372 : H - 42, corner === 'br' ? low - 4 : H);
     if (board) {
-      const car = this.boardLook === 'race', used = paintBoard(c, board, this.boardLook, { left: top.left, right: top.right, foot: car ? 434 : title ? null : bug - 27, dark: this.dark });
+      const car = this.boardLook === 'race', mirror = car && corner === 'br', foot = car ? 434 : bug - 27, fast = board.speed !== undefined && !board.replay && (car || !title), heard = !!this.cues.version && this.hud.captions && !film;
+      if (fast && (car || low < H - 40)) low = Math.min(low, foot - (car ? 62 : 48)); // speech and names stand above the speed
+      const floor = relief ? 0 : (title ? captionTop(title.style, low, title.title, title.sub) - 6 : low) - (heard ? cueHeight(2) + 6 : 0), used = paintBoard(c, board, this.boardLook, { left: top.left, right: top.right, foot: fast ? foot : null, dark: this.dark, floor, mirror });
+      take('left', 40, top.left, used.from, used.left - 6); take('right', used.to, top.right, W - 40, used.right - 6); if (fast) take('speed', mirror ? 40 : car ? 330 : 430, foot - (car ? 52 : 42), mirror ? 300 : W - 40, foot + (car ? 8 : 4));
       top.left = used.left; top.right = used.right; reach.from = Math.max(reach.from, used.from); reach.to = Math.min(reach.to, used.to);
-      if (car && board.speed !== undefined && !board.replay) low = Math.min(low, 372);
     }
-    if (net && !title && !(board?.replay && !this.look.letters)) paintBug(c, this.look.letters, bug); // without letters it says LIVE, which a replay is not
-    if (net) { if (!board?.replay && !hidden(false, 160)) for (const x of this.gauges) { reach.from = Math.max(reach.from, paintReading(c, x, x, top.left, this.dark)); top.left += READING_PITCH; } }
+    if (net && !title && !(board?.replay && !this.look.letters)) { paintBug(c, this.look.letters, bug); take('bug', 410, bug - 21, W - 40, bug + 6); } // without letters it says LIVE, which a replay is not
+    if (net) { if (!board?.replay && !hidden(false, 160)) for (const x of gauges) { const to = paintReading(c, x, x, top.left, this.dark); reach.from = Math.max(reach.from, to); take('reading', 40, top.left, to, top.left + READING_PITCH - 1); top.left += READING_PITCH; } }
     else {
       const right = top.left > top.right, side = right ? 'right' : 'left';
-      if (!hidden(right, 150)) for (const x of this.gauges) { if (!(x.hot && this.dark)) takes(right, paintGauge(c, x, x, right ? W - EDGE.x : EDGE.x, top[side], right, fill)); top[side] += GAUGE_PITCH; }
+      if (!hidden(right, 150)) for (const x of gauges) {
+        if (!(x.hot && this.dark)) takes(right, paintGauge(c, x, x, right ? W - EDGE.x : EDGE.x, top[side], right, fill));
+        take('gauge', right ? reach.to : 40, top[side], right ? W - 40 : reach.from, top[side] + GAUGE_PITCH - 1); top[side] += GAUGE_PITCH;
+      }
     }
+    const line = film && !cockpit ? (low < H - 40 ? low - 5 : PRINT.bottom) : null; // where the subtitles of a film stand; names keep above them, whether anybody speaks or not
+    if (line) low = line - PRINT.high - 18;
     if (title) paintCaption(c, title.style, { title: title.title, sub: title.sub, station: title.style === 'network' ? this.look.letters : this.look.station }, title.phase, low);
-    if (speaks) { const high = cueHeight(rows.length), over = title && !first ? captionTop(title.style, low) - 6 : low; paintCues(c, rows, first || over - high < 150 ? CUES_TOP + high : over); }
-    const { shout } = this, under = shout ? paintBanner(c, net ? 'network' : this.look.style, shout.text, shout.color, shout.phase, { ...reach, top: EDGE.top, beside: top.left > top.right ? { from: reach.from + 8, to: W - EDGE.x, top: top.right + 4 } : { from: EDGE.x, to: reach.to - 8, top: top.left + 4 }, below: Math.min(Math.max(top.left, top.right) + 6, 240) }) + 4 : 0;
+    if (title) take('name', 24, captionTop(title.style, low, title.title, title.sub), W - 24, Math.min(low, 440));
+    // Where people speak at all, their place is kept free, or the title screen's line would hop about between two sentences.
+    if (film) {
+      const foot = this.asking ? null : line, y = foot === null ? PRINT.top : foot - PRINT.high;
+      if (speaks) paintSubtitles(c, rows, this.cues.aside, foot);
+      if (this.hud.captions && (this.cues.version || cockpit)) take(speaks ? 'speech' : 'place', box.from, y, box.to, y + PRINT.high + 4);
+    } else if (speaks) {
+      const high = cueHeight(rows.length), over = title && !first ? captionTop(title.style, low, title.title, title.sub) - 6 : low, foot = first || over - high < 150 ? CUES_TOP + high : over;
+      paintCues(c, rows, foot); take('speech', box.from, foot - high, box.to, foot);
+    }
+    if (!film && this.cues.version && this.hud.captions) take('place', 70, low - cueHeight(2), W - 70, low);
+    const { shout } = this, place = shout ? paintBanner(c, net ? 'network' : this.look.style, shout.text, shout.color, shout.phase, { ...reach, top: head, beside: top.left > top.right ? { from: reach.from + 8, to: W - EDGE.x, top: top.right + 4 } : { from: EDGE.x, to: reach.to - 8, top: top.left + 4 }, below: Math.min(Math.max(top.left, top.right) + 6, 240) }) : null;
+    if (place) taken.push({ ...place, what: 'banner' });
+    if (relief < 4 && clash(taken)) { c.clearRect(0, 0, W, H); this.paint(c, spec, relief + 1); return; }
     // Goal and messages go below all that, on the side with more room.
     const right = top.left > 200 && top.left > top.right;
-    const from = Math.max(under, Math.min(right ? top.right : top.left, 226));
-    this.hud.side(right, from / H, Math.max(from, title ? CUES_TOP + cueHeight(2) + 8 : 0) / H);
+    this.hud.side(right, Math.max(place ? place.y1 + 4 : 0, Math.min(right ? top.right : top.left, 226)) / H);
   }
   /** Blue lights on the player's car, for the police recorder's L. */
   private get siren(): boolean | undefined { return this.peek('player')?.vehicle?.siren; }
   /** A part of the engine only if the game uses it already. */
   private peek(name: string): any { return (this.g as any).made?.get?.(name); }
-  /** Can a viewer tell who speaks? Only when that person is in the picture, close enough to see the lips. */
+  /** Can a viewer tell who speaks? Only when that person is in the picture, close enough to see the lips; a film trusts its viewers and names only who is not there. */
   private unclear(who: string | undefined): boolean {
     if (!who) return false;
     const p = (this.peek('people')?.all as readonly any[] | undefined)?.find?.((x) => x.name === who);
     if (!p) return true;
     const head = p.position.clone(); head.y += 1.6;
     const seen = this.g.cam.inFrame(head);
-    return !seen || seen.size * 0.24 < 0.05;
+    return !seen || (!this.film && seen.size * 0.24 < 0.05);
   }
 }

@@ -1,9 +1,15 @@
-import { type Ink, romText, type Size, W } from './lettering.ts';
+import { fit, type Ink, romText, type Size, W } from './lettering.ts';
 import { DECODER, spell } from './rom.ts';
 
 /** A caption decoder has 32 columns; captioners kept to about 30 so that nothing touched the edge of the tube. */
 export const COLUMNS = 30;
 const SIZE: Size = { rom: DECODER, dx: 1.04, dy: 2 }, PITCH = 30;
+
+/** How speech is set: by a caption decoder in capitals and 30 columns, or printed into a film as subtitles. */
+export interface Setting { columns: number; spell(text: string): string; film?: boolean }
+export const DECODED: Setting = { columns: COLUMNS, spell: (t) => spell(DECODER, t) };
+/** Typeset like a title: upper and lower case, real quotation marks. */
+export const PRINTED: Setting = { columns: 42, film: true, spell: (t) => t.replace(/(^|[\s([])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s([\u201c])'/g, '$1\u2018').replace(/'/g, '\u2019').replace(/\.\.\./g, '\u2026').replace(/\s-\s/g, ' \u2013 ') };
 
 /** Characters a viewer reads in a second while also watching the picture, and the shortest a caption may stand. */
 const READING = 15, SHORTEST = 1.3;
@@ -12,8 +18,8 @@ const READING = 15, SHORTEST = 1.3;
  * Cuts speech into pages of at most two rows, all about equally full, so that no single word is left for the last one.
  * Pages end where sentences or clauses do, if that is anywhere near.
  */
-export function pages(text: string, columns = COLUMNS): string[][] {
-  const words = spell(DECODER, text).split(/\s+/).filter(Boolean).flatMap((w) => (w.length <= columns ? [w] : w.match(new RegExp(`.{1,${columns}}`, 'g'))!)), n = words.length;
+export function pages(text: string, set: Setting = DECODED): string[][] {
+  const { columns } = set, words = set.spell(text).split(/\s+/).filter(Boolean).flatMap((w) => (w.length <= columns ? [w] : w.match(new RegExp(`.{1,${columns}}`, 'g'))!)), n = words.length;
   if (!n) return [];
   const length = (i: number, j: number): number => { let l = j - i - 1; for (let k = i; k < j; k++) l += words[k].length; return l; };
   /** Best place to break words i..j into two rows; -1 when one row is enough, null when two are not. */
@@ -34,7 +40,7 @@ export function pages(text: string, columns = COLUMNS): string[][] {
 /** Seconds a page has to stand to be read. */
 export const readingTime = (rows: readonly string[]): number => Math.max(SHORTEST, rows.join(' ').length / READING + 0.5);
 
-interface Cue { who: string | null; rows: string[][]; until: number[]; from: number }
+interface Cue { who: string | null; rows: string[][]; until: number[]; from: number; aside: boolean }
 
 /** What the decoder shows at any moment. People may talk over each other; two rows are the limit. */
 export class Cues {
@@ -44,11 +50,15 @@ export class Cues {
   /** Goes up whenever the rows change. */
   version = 0;
   rows: readonly string[] = [];
+  /** For each row: does the voice come from outside the picture, like a narrator's? Film sets those in italics. */
+  aside: readonly boolean[] = [];
+  private set: Setting;
+  constructor(set: Setting = DECODED) { this.set = set; }
 
   /** `seconds` is how long the voice speaks. `name` says who it is, for viewers who cannot tell. */
   add(text: string, o: { who?: string; seconds?: number; unclear?: boolean } = {}): void {
     const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8;
-    const rows = pages(who && o.unclear && !again ? `${who}: ${text}` : text);
+    const rows = pages(who && o.unclear && !again ? `${who}: ${text}` : text, this.set);
     if (!rows.length) return;
     // Pages share the voice's time by their length; nobody gets less than it takes to read.
     const chars = rows.reduce((n, r) => n + r.join(' ').length, 0), until: number[] = [];
@@ -56,7 +66,7 @@ export class Cues {
     for (const r of rows) { const need = readingTime(r); at += o.seconds ? Math.max(need * 0.62, (o.seconds * r.join(' ').length) / chars) : need; until.push(at); }
     if (o.seconds) until[until.length - 1] = Math.max(at, this.t + o.seconds + 0.45);
     this.list = this.list.filter((c) => c.who !== who || who === null); // the same mouth: the new line replaces the old
-    this.list.push({ who, rows, until, from: this.t });
+    this.list.push({ who, rows, until, from: this.t, aside: who === null });
     this.spoke = { who, at: until[until.length - 1] };
     this.show();
   }
@@ -65,9 +75,10 @@ export class Cues {
 
   private show(): void {
     this.list = this.list.filter((c) => c.until[c.until.length - 1] > this.t);
-    let rows: string[] = [];
-    for (const c of this.list) rows.push(...c.rows[Math.max(0, c.until.findIndex((u) => u > this.t))]);
-    rows = rows.slice(-2);
+    const now = this.list.flatMap((c) => c.rows[Math.max(0, c.until.findIndex((u) => u > this.t))].map((text) => ({ text, c }))).slice(-2);
+    // Two people in one subtitle: a dash in front of each, as film has always done it.
+    const two = !!this.set.film && now.length === 2 && now[0].c !== now[1].c, rows = now.map((r) => (two ? `\u2013 ${r.text}` : r.text));
+    this.aside = now.map((r) => r.c.aside);
     if (rows.length !== this.rows.length || rows.some((r, i) => r !== this.rows[i])) { this.rows = rows; this.version++; }
   }
 }
@@ -87,3 +98,19 @@ export const cueReach = (rows: readonly string[]): { from: number; to: number } 
 export const cueHeight = (rows: number): number => rows * PITCH;
 /** The first line inside the safe area: two rows end at 84, above the faces of people who are filmed. */
 export const CUES_TOP = 24;
+
+/** Subtitles of a 16 mm print: small, slightly warm letters with a thin dark edge, no box. Two lines end at 455, or begin at 30 where the foot of the picture is an instrument panel. */
+const TYPE = 24, LEAD = 25;
+export const PRINT = { top: 30, bottom: 455, high: 41 } as const;
+const measured = (c: Ink, row: string): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE, 548, { min: 20, track: 0.014, word: 0.08 });
+/** `foot` is the line the last row stands on, or null at the top of the picture. */
+export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number | null): void {
+  c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
+  rows.forEach((r, i) => {
+    const f = measured(c, r), y = foot === null ? PRINT.top + 17 + i * LEAD : foot - (rows.length - 1 - i) * LEAD;
+    c.save(); c.translate(W / 2 - f.width / 2, y); if (aside[i]) c.transform(1, 0, -0.21, 1, 0, 0); c.scale(f.squeeze, 1);
+    c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.4; c.strokeText(r, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(r, 0, 0);
+    c.restore();
+  });
+  c.restore();
+}

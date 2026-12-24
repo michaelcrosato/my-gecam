@@ -8,10 +8,10 @@ interface Look { cover: number; dense: number; haze: number; air: number; fallin
 const WEATHER: Record<Weather, Look> = {
   clear: { cover: 0.08, dense: 0, haze: 1.2, air: 0, falling: 0, wet: 0, wind: 2 },
   hazy: { cover: 0.22, dense: 0, haze: 5, air: 0.0007, falling: 0, wet: 0, wind: 1 },
-  broken: { cover: 0.5, dense: 0.1, haze: 1.7, air: 0, falling: 0, wet: 0, wind: 4 },
+  broken: { cover: 0.45, dense: 0.1, haze: 1.7, air: 0, falling: 0, wet: 0, wind: 4 },
   overcast: { cover: 1, dense: 0.2, haze: 2.2, air: 0.0003, falling: 0, wet: 0, wind: 3 },
-  rain: { cover: 1, dense: 0.5, haze: 3, air: 0.003, falling: 0.6, wet: 1, wind: 5 },
-  storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.005, falling: 1, wet: 1, wind: 12 },
+  rain: { cover: 1, dense: 0.5, haze: 3, air: 0.002, falling: 0.6, wet: 1, wind: 5 },
+  storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.0028, falling: 1, wet: 1, wind: 12 },
   snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.0042, falling: 0.6, wet: 0, wind: 3 },
   fog: { cover: 0.92, dense: 0.1, haze: 4, air: 0.03, falling: 0, wet: 0.35, wind: 0.5 },
 };
@@ -38,6 +38,8 @@ export class SkyPart implements Contract {
   private kind: Weather;
   private stale = 0;
   private drawn = '';
+  /** Every game has clouds of its own. */
+  private shape: number;
   private bolt = 0;
   private strike = 6;
   /** Told when lightning strikes, with its distance in metres. */
@@ -46,6 +48,7 @@ export class SkyPart implements Contract {
   constructor(g: Game) {
     this.g = g;
     const spec = (g as any).spec;
+    this.shape = spec.seed && spec.seed !== 1 ? spec.seed : [...String(spec.title ?? '')].reduce((a: number, c: string) => (a * 31 + c.charCodeAt(0)) % 9973, 7);
     this.start = parse(spec.date);
     this.kind = spec.weather;
     this.now = { ...WEATHER[this.kind] }; this.from = { ...this.now }; this.to = this.now;
@@ -92,6 +95,8 @@ export class SkyPart implements Contract {
   step(dt: number): void {
     if (this.now.falling > 0) void this.g.fx; // it draws the rain and the snow
     if (!this.frozen) this.passed += dt * this.speed;
+    // Clouds go with the wind, which blows twice as hard up there. A clock that runs fast makes them race.
+    if (!this.frozen && this.now.cover > 0) { const k = (this.wind.speed * 2 * dt * Math.min(60, Math.max(1, this.speed))) / 1000, h = (this.wind.heading * Math.PI) / 180, d = this.g.engine.sky.drift; d[0] -= Math.sin(h) * k; d[1] += Math.cos(h) * k; }
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.length);
       for (const k of KEYS) this.now[k] = this.from[k] + (this.to[k] - this.from[k]) * this.t;
@@ -113,7 +118,7 @@ export class SkyPart implements Contract {
     e.heat = this.heat;
     if (key === this.drawn) return;
     this.drawn = key;
-    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: spec.seed, moonlight: this.moonlight });
+    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: this.shape, moonlight: this.moonlight });
   }
 }
 function parse(t: string): number {

@@ -1,19 +1,20 @@
 import { type Ink, type Paint, romText, type Size, WHITE } from './lettering.ts';
 import { DISPLAY } from './rom.ts';
 
-export interface GaugeSpec { id: string; read: () => string | number; label?: string; bar?: boolean; warn?: (v: number) => boolean }
+export interface GaugeSpec { id: string; read: () => string | number | null | undefined; label?: string; bar?: boolean; warn?: (v: number) => boolean }
 export const MOST = 3;
 const SIZE: Size = { rom: DISPLAY, dx: 1.6, dy: 2 }, CELLS = 5;
 export const GAUGE_PITCH = 42;
 /** Readings every camera of the time had a little picture for. */
 const PICTURE: Record<string, 'battery' | 'tape'> = { battery: 'battery', light: 'battery', torch: 'battery', lamp: 'battery', tape: 'tape' };
 
-/** What a gauge says right now, as text that only changes when the display would. `share` is 0..1 when it is a bar. */
-export function reading(g: GaugeSpec, v: string | number, cells = CELLS): { text: string; share: number | null; hot: boolean } {
+/** What a gauge says right now, as text that only changes when the display would. `share` is 0..1 when it is a bar. With nothing to say ('' or null) it is `mute`: not even its label is shown. */
+export function reading(g: GaugeSpec, v: string | number | null | undefined, cells = CELLS): { text: string; share: number | null; hot: boolean; mute: boolean } {
+  if (v === null || v === undefined || v === '') return { text: '', share: null, hot: false, mute: true };
   const n = typeof v === 'number' ? v : parseFloat(v), bar = typeof v === 'number' && (g.bar ?? PICTURE[g.id] === 'battery');
   const share = bar ? Math.max(0, Math.ceil(Math.min(1, Math.max(0, n)) * cells - 1e-6)) / cells : null;
   const text = share !== null ? '' : typeof v === 'string' ? v : PICTURE[g.id] === 'tape' && g.label === undefined ? `${Math.ceil(n)}MIN` : Number.isInteger(n) || Math.abs(n) >= 100 ? String(Math.round(n)) : n.toFixed(1);
-  return { text, share, hot: !!g.warn && Number.isFinite(n) && g.warn(n) };
+  return { text, share, hot: !!g.warn && Number.isFinite(n) && g.warn(n), mute: false };
 }
 
 function battery(c: Ink, x: number, y: number, share: number): number {

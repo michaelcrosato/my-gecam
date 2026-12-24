@@ -24,7 +24,7 @@ const DEAF = { window: null, document: null, hid: undefined, getGamepads: () => 
 export function separateHands(s: Session): { real: Input<any>; robot: Robot; readonly demo: boolean } {
   const real = s.input, robot = new Robot({ actions: actionsOf(s.spec), env: DEAF }), hands = { real, robot, demo: true };
   const begin = s.begin.bind(s);
-  s.begin = (demo: boolean, seed?: number) => { hands.demo = demo; return seed === undefined ? begin(demo) : begin(demo, seed); };
+  s.begin = (demo: boolean, ...rest: [seed?: number, from?: unknown]) => { hands.demo = demo; return begin(demo, ...rest); };
   Object.defineProperty(s, 'input', { configurable: true, get: () => (hands.demo ? robot : real) });
   return hands;
 }

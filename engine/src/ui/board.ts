@@ -48,12 +48,13 @@ export function chosen(rows: readonly BoardRow[], most = MOST_ROWS): BoardRow[] 
 }
 
 const pair = (v: string | [number, number]): string => (typeof v === 'string' ? v : `${v[0]}/${v[1]}`);
-export interface Room { /** Next free line on the left and on the right. */ left: number; right: number; /** Where the speed may stand, or null while a name covers it. */ foot: number | null; /** The dark half of blinking. */ dark: boolean }
+export interface Room { /** Next free line on the left and on the right. */ left: number; right: number; /** Where the speed may stand, or null while a name covers it. */ foot: number | null; /** The dark half of blinking. */ dark: boolean; /** Down to which line the running order may go: it shows as many rows as fit, or none. */ floor: number; /** The right corner at the foot is taken: the speed goes to the left one. */ mirror: boolean }
 
 /** Draws it below what is there already on each side. Says which lines are free after that. */
 export function paintBoard(c: Ink, b: Board, look: BoardLook, room: Room): Placed {
   c.save(); c.textBaseline = 'alphabetic';
-  const rows = chosen(b.rows ?? []), done = look === 'network' ? paintNetwork(c, b, rows, room.left, room.right, room.foot, room.dark) : paintRace(c, b, rows, room);
+  const { lap } = b, flag = !!cloth(b.flag) && b.flag !== 'green', net = look === 'network', from = net ? room.right + 9 : room.left + (lap !== undefined ? 42 : 0) + (flag ? 40 : 0) + 8, fits = Math.min(MOST_ROWS, Math.floor((room.floor - from) / (net ? 28 : 32))), rows = fits < Math.min(3, b.rows?.length ?? 0) ? [] : chosen(b.rows ?? [], fits);
+  const done = net ? paintNetwork(c, b, rows, room) : paintRace(c, b, rows, room);
   c.restore();
   return done;
 }
@@ -98,9 +99,9 @@ function paintRace(c: Ink, b: Board, rows: readonly BoardRow[], room: Room): Pla
   }
   if (b.speed !== undefined && room.foot !== null) {
     // Car videos put the speed over the road in big slanted figures.
-    const mph = b.unit === 'mph', n = String(Math.round(Math.abs(b.speed) / (mph ? 1.609344 : 1))), u = mph ? 'mph' : 'km/h'; c.textAlign = 'right';
-    fit(c, n, 'race', 62, 240); ringText(c, n, W - x - 72, 434, '#f4f4f0', [['#0a0a0a', 11]]);
-    fit(c, u, 'broadcast', 28, 90); c.save(); c.transform(1, 0, -0.2, 1, W - x, 434); ringText(c, u, 0, 0, '#f5d633', [['#0a0a0a', 8]]); c.restore();
+    const mph = b.unit === 'mph', n = String(Math.round(Math.abs(b.speed) / (mph ? 1.609344 : 1))), u = mph ? 'mph' : 'km/h', wide = fit(c, n, 'race', 62, 240).width; c.textAlign = 'right';
+    const end = room.mirror ? x + wide + 80 : W - x; ringText(c, n, end - 72, room.foot, '#f4f4f0', [['#0a0a0a', 11]]);
+    fit(c, u, 'broadcast', 28, 90); c.save(); c.transform(1, 0, -0.2, 1, end, room.foot); ringText(c, u, 0, 0, '#f5d633', [['#0a0a0a', 8]]); c.restore();
   }
   return { left: y, right: z, from, to };
 }

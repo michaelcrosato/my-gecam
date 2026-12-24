@@ -4,7 +4,7 @@ import { DISPLAY } from './rom.ts';
 
 export type CaptionStyle = 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network';
 export interface CaptionText { title: string; sub: string; station: string }
-interface Look { into: number; out: number; /** Lowest line it writes on, to keep clear of a date stamp. */ foot: number; /** Its uppermost line. */ head: number; /** Comes in from the left instead of fading. */ slides?: boolean; paint(c: Ink, t: CaptionText): void }
+interface Look { into: number; out: number; /** Lowest line it writes on, to keep clear of a date stamp. */ foot: number; /** Its uppermost line, which may depend on how many rows the text needs. */ head: number | ((title: string, sub: string) => number); /** Comes in from the left instead of fading. */ slides?: boolean; paint(c: Ink, t: CaptionText): void }
 
 /** The station's sign: a blue disc with speed lines, the channel standing on it. */
 export function badge(c: Ink, x: number, y: number, r: number, channel: string): void {
@@ -21,6 +21,13 @@ export function badge(c: Ink, x: number, y: number, r: number, channel: string):
 }
 
 const LEFT = 52;
+/** A camcorder's title generator breaks lines only between words; the big name stands above all rows of the small text. */
+function homeRows(t: string, big: boolean): string[] {
+  const columns = Math.floor(568 / (DISPLAY.w * (big ? 2.9 : 1.7))), rows = [''];
+  for (const w of t.split(' ')) { const r = rows[rows.length - 1]; if (r && r.length + 1 + w.length > columns) rows.push(w); else rows[rows.length - 1] = r ? `${r} ${w}` : w; }
+  return rows;
+}
+const homeLine = (sub: string): number => (sub ? 296 - (homeRows(sub, false).length - 1) * 42 : 326);
 const styles: Record<CaptionStyle, Look> = {
   // Early-90s local news: name in white, programme or job in yellow, a rule in the station's red, everything with a hard shadow.
   news: { into: 0.28, out: 0.28, foot: 434, head: 334, paint(c, { title, sub, station }) {
@@ -64,13 +71,9 @@ const styles: Record<CaptionStyle, Look> = {
     }
   } },
   // The title function of a home camcorder: its own block letters in one of eight colours.
-  home: { into: 0, out: 0, foot: 414, head: 218, paint(c, { title, sub }) {
-    const put = (t: string, y: number, fill: string, big: boolean): void => {
-      const [least, most] = big ? [2.9, 3.5] : [1.7, 1.95], columns = Math.floor(568 / (DISPLAY.w * least)), rows = [''];
-      for (const w of t.split(' ')) { const r = rows[rows.length - 1]; if (r && r.length + 1 + w.length > columns) rows.push(w); else rows[rows.length - 1] = r ? `${r} ${w}` : w; }
-      rows.forEach((r, i) => romText(c, { rom: DISPLAY, dx: Math.min(most, 568 / (r.length * DISPLAY.w)), dy: big ? 4 : 2 }, r, W / 2, y + (i - rows.length + 1) * (big ? 78 : 42), { fill, centre: true }));
-    };
-    put(title, sub ? 296 : 326, '#f0e24a', title.length <= 32);
+  home: { into: 0, out: 0, foot: 414, head: (title, sub) => { const big = title.length <= 32; return homeLine(sub) - (homeRows(title, big).length - 1) * (big ? 78 : 42); }, paint(c, { title, sub }) {
+    const put = (t: string, y: number, fill: string, big: boolean): void => { const rows = homeRows(t, big); rows.forEach((r, i) => romText(c, { rom: DISPLAY, dx: Math.min(big ? 3.5 : 1.95, 568 / (r.length * DISPLAY.w)), dy: big ? 4 : 2 }, r, W / 2, y + (i - rows.length + 1) * (big ? 78 : 42), { fill, centre: true })); };
+    put(title, homeLine(sub), '#f0e24a', title.length <= 32);
     if (sub) put(sub, 376, '#e9e9e9', false);
   } },
   // American network sports: the box slides in, with the car's number in front of the name.
@@ -78,8 +81,8 @@ const styles: Record<CaptionStyle, Look> = {
 };
 /** How far a caption is moved up so as not to write over what stands at the foot. */
 const lift = (look: Look, low: number): number => 2 * Math.ceil(Math.max(0, look.foot - low) / 2);
-/** The first line a caption leaves free above itself. */
-export const captionTop = (style: CaptionStyle, low: number): number => styles[style].head - lift(styles[style], low);
+/** The line a caption begins at. */
+export function captionTop(style: CaptionStyle, low: number, title: string, sub: string): number { const look = styles[style]; return (typeof look.head === 'number' ? look.head : look.head(title, sub)) - lift(look, low); }
 /** A leaning bar, as the graphics computers of the time drew them. */
 export function slab(c: Ink, x: number, y: number, w: number, h: number): void { const s = h * 0.2; c.beginPath(); c.moveTo(x + s, y); c.lineTo(x + w + s, y); c.lineTo(x + w - s, y + h); c.lineTo(x - s, y + h); c.closePath(); c.fill(); }
 

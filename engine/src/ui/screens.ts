@@ -127,7 +127,7 @@ export class GameScreens implements Screens {
   // ---- screens ----------------------------------------------------------------------------------------------------------
   private title(): void {
     this.turns = new Turns(); this.sign('PLAY ▶');
-    this.screen = div('screen title', `${art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', []))}<div class="attract"><b>${escape(this.s.spec.title)}</b><span class="press"></span></div>`);
+    this.screen = div('screen title', `${art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', []))}<div class="attract" style="--s:${Math.max(0.66, Math.min(1, 21 / this.s.spec.title.length)).toFixed(2)}"><b>${escape(this.s.spec.title)}</b><span class="press"></span></div>`);
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => void this.go(false) },
@@ -159,6 +159,7 @@ export class GameScreens implements Screens {
     const { away } = this.turns;
     this.screen?.classList.toggle('away', away); this.screen?.classList.toggle('now', now);
     this.sign(away ? null : 'PLAY ▶'); // alone, the recording shows everything that is written on it
+    this.hud.small = away ? this.screen!.querySelector<HTMLElement>('.attract') : null; // and the small line finds itself a free corner
     if (away) this.main?.model.focus('play'); // the menu is out of sight: the button has to do what the line says
     if (!now && this.look.style !== 'film') (this.s.run as any).cam?.glitch?.(0.75, 0.5);
   }
@@ -214,7 +215,7 @@ export class GameScreens implements Screens {
   private pause(): void {
     const m = this.open({ className: 'pause', items: [
       { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.clip(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
-      this.sure('restart', 'Restart', () => void this.go(false)), this.sure('quit', 'Quit', () => void this.go(true)),
+      this.sure('restart', 'Restart', () => void this.go(false)), ...this.checkpoint(true), this.sure('quit', 'Quit', () => void this.go(true)),
     ], onBack: () => this.s.pause(false) });
     m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
   }
@@ -222,7 +223,7 @@ export class GameScreens implements Screens {
     const names = ENDING[this.look.style];
     this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title ?? names[r.won ? 0 : 1], '', [...(r.lines ?? []).slice(0, r.score !== undefined ? 3 : 4), ...(r.score !== undefined ? [`Score ${r.score}`] : [])]), won: r.won }));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
-    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [{ id: 'again', label: 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
+    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.s.checkpoint ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
     this.finish(this.screen);
   }
 
@@ -241,6 +242,13 @@ export class GameScreens implements Screens {
     const r = body.getBoundingClientRect(), b = this.hud.box; if (!el.classList.contains('away')) this.tall = r.top < b.y + u * 13.2 && r.right > b.x + b.w * 0.74; this.sign(this.word); // the deck's sign ends at 14, and labels lie a little crooked
     const c = el.querySelector<HTMLCanvasElement>('canvas.sign');
     if (c) { const p = c.getContext('2d')!; p.clearRect(0, 0, 360, 360); badge(p as any, 168, 164, 156, c.dataset['channel'] ?? '6'); }
+  }
+  /** "From Moose Bar": back to the last place the game has kept. In the middle of a run it asks once more. */
+  private checkpoint(ask: boolean): MenuItem[] {
+    const at = this.s.checkpoint;
+    if (!at) return [];
+    const go = (): void => void this.go(false, at.data ?? {}), label = `From ${at.name.replace(/^(The|A|An) /, (w) => w.toLowerCase())}`;
+    return [ask ? this.sure('from', label, go) : { id: 'from', label, onSelect: go }];
   }
   /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there. */
   private sign(word: string | null): void { this.word = word; this.hud.sign = word && this.tall ? ' ' : word; }
@@ -267,7 +275,7 @@ export class GameScreens implements Screens {
   private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); this.cover(); }; this.stack.push(m); this.cover(); }
   /** The title steps back while a page lies on it. */
   private cover(): void { this.screen?.classList.toggle('covered', this.stack.length > 1); }
-  private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; this.tall = false; }
+  private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; this.tall = false; this.hud.small = null; }
 
   // ---- starting and stopping ------------------------------------------------------------------------------------------------
   /** Any other button on the title starts the game as well, unless a page lies on top of it. */
@@ -283,14 +291,14 @@ export class GameScreens implements Screens {
     if (start) this.any(); // before the card is woken: while it is away the first press only brings it back
     if (touched) this.wake();
   }
-  /** A new run: with a player, or by itself on the title screen. */
-  private async go(demo: boolean): Promise<void> {
+  /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
+  private async go(demo: boolean, from: unknown = null): Promise<void> {
     if (this.busy) return;
     this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
-    try { await this.s.begin(demo); this.s.loop(); } catch (e: any) { this.veil.classList.add('blue'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String(e?.message ?? e).split('\n')[0])}</p></div>`; throw e; } finally { this.busy = false; }
+    try { await this.s.begin(demo, undefined, from); this.s.loop(); } catch (e: any) { this.veil.classList.add('blue'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String(e?.message ?? e).split('\n')[0])}</p></div>`; throw e; } finally { this.busy = false; }
   }
   /** Recordings start with a cut; the title may come up softly. */
   private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on', 'blue'); }

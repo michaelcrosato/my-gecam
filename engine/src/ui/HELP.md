@@ -24,14 +24,15 @@ g.run(function* () {
 | `tell(text, o)` | `seconds` (by length), `title` |
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
-| `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice |
-| `gauge(id, read, o)` | three at most; `null` removes. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar; `label`; `warn` blinks |
+| `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
+| `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar; `label`; `warn` blinks |
 | `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile |
 
 **Look**: title, results, captions, banner and board share one, picked from camera and controls. Choose with `style` in game():
 `tape` cassette label (hi8, vhs) - `evidence` police label (dashcam, cctv, shooter) - `race` Japanese street-race video (onboard, drive) -
 `film` documentary (film16, film16color) - `station` local television, `station: '6'` (betacam) - `network` American sports of the
 1980s, `station: 'CTN'` (betacam with drive). Results: `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found'] })`, four lines.
+After a loss they begin with "From Moose Bar" if the game has called `g.checkpoint('Moose Bar', { strip: 2 })`; the pause menu offers it too.
 
 **Date stamps** belong to the camera: `g.cam.stamp('camcorder')` REC, counter and date; `'dashcam'` big clock with M and L; `'cctv'`
 camera name and date, `lines: () => ['CAM 03 LOBBY']`; `'bodycam'` one line, `lines: () => ['UNIT 2217']`. `corner: 'tl' | 'tr' | 'bl' | 'br'`.
@@ -55,7 +56,8 @@ g.ui.draw((c, time) => { c.scale(1.125, 1); write(c, 'WIND 14', 42, 316, { color
 broadcast network race gothic (Japanese) hand typewriter film, `color`, `align` left center right, `width` at most, `edge` shadow ring none.
 Also from 'gecam': `FACE` (font families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', x, y)`
 for camera lettering (DISPLAY, DECODER, MATRIX). Under size 22, or strokes under 3 units, nothing survives the tape. Taken already: boards and
-readings at the top left and right, banners at the top centre, names y 330 to 432, speech y 380 to 440 (24 to 84 while a name shows).
+readings at the top left and right, banners at the top centre, names y 330 to 432, speech y 380 to 440 (24 to 84 while a name shows; in `film` 414 to 455,
+with `controls: 'fly'` 30 to 71, off the dials). When all of it does not fit, the running order steps back first, then the name, then readings.
 
 **Phones**: controls follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first;
 `pad: null, keys: null` takes an action away everywhere. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say

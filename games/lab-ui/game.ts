@@ -5,9 +5,9 @@ import type { Board, Ui } from 'gecam/ui/index.ts';
 /**
  * Everything the ui part can do. By itself (title screen, `gecam shot`) it is a show reel of a minute: every five seconds another
  * machine with its own stamp, captions, speech and readings. Played, it is a tiny game with prompts, a goal, a question and an ending.
- * In the browser: ?camera=onboard&controls=drive&style=race&reel=no
+ * In the browser: ?camera=onboard&controls=drive&style=race&reel=no; on the command line: --set style=film,camera=film16color
  */
-const ask = new URLSearchParams(globalThis.location?.search ?? ''), query = (k: string, d?: string): any => ask.get(k) ?? d;
+const ask = new URLSearchParams(globalThis.location?.search ?? ''), set = (globalThis as any).__gecamTools?.args ?? {}, query = (k: string, d?: string): any => set[k] ?? ask.get(k) ?? d;
 
 const spec = game({
   title: query('title', 'TAPE 4'),
@@ -27,7 +27,7 @@ const spec = game({
     box(3.4, -6.4, 1.8, 0.7, 4.2, std(0xe8e6de, 0.3, 0.2), 0.75); box(3.5, -6.2, 1.5, 0.6, 2, std(0x202428, 0.1, 0.3), 1.35);
     box(-4.2, -5, 0.9, 2.3, 0.9, std(0x9a2a22, 0.4)); const crate = box(-1.6, -3.4, 0.7, 0.6, 0.6, std(0x7a6a4a));
     for (const x of [-7, 1.2, 9]) { box(x, -8.6, 0.12, 5, 0.12, std(0x30343a, 0.5, 0.6)); g.light.lamp({ kind: 'bulb', lm: 5200, kelvin: 2100, radius: 0.12, at: [x, 5.1, -8.4] }); }
-    if (g.demo && query('reel', 'yes') !== 'no') { g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); g.run(() => reel(g, ui)); }
+    if (g.auto && query('reel', 'yes') !== 'no') { g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); g.run(() => reel(g, ui)); }
     else play(g, ui, crate);
     return { crate };
   },
