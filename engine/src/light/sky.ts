@@ -183,7 +183,8 @@ export class Sky {
 
   set(s: SkyState): void {
     const sun = bodyDir(s.sun), moon = bodyDir(s.moon), moonLux = 0.3 * s.moon.lit ** 2.2 * (s.moonlight ?? 1);
-    this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, this.flash * 1800, 0, 0]);
+    // The boost that makes nights playable is for the ground. Lit clouds get far less of it, or they would outshine the street.
+    this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux / (s.moonlight ?? 1) ** 0.75, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, this.flash * 1800, 0, 0]);
     const byDay = s.sun.altitude > -1.5, d = byDay ? sun : moon, T = transmittance(d.y, s.haze);
     const E = byDay ? [128000, 123500, 119000] : [0.92 * moonLux, 0.97 * moonLux, moonLux];
     const through = (1 - s.cover) ** 1.5 * 0.97 + 0.03 * (1 - s.dense) * (1 - s.cover); // broken cloud dims, closed cloud hides
