@@ -61,6 +61,7 @@ export class SceneSync {
 
   update(scene: Object3D): void {
     this.tick++;
+    this.table.begin();
     this.seeThrough.length = 0;
     this.walk(scene);
     for (const [o, e] of this.entries) if (e.seen !== this.tick) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); }

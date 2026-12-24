@@ -26,6 +26,9 @@ export interface System {
 /** Where a view's camera is right now. Whoever holds the camera keeps this up to date. */
 export interface Eye { position: Vector3; quaternion: Quaternion }
 
+/** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
+const quiet = (s: Scene): Scene => { s.matrixWorldAutoUpdate = false; return s; };
+
 export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; seed?: number; quality?: keyof typeof LIGHT_QUALITY }
 
 /**
@@ -40,7 +43,7 @@ export class Engine {
   readonly device: GPUDevice;
   readonly gpu: Gpu;
   readonly canvas: HTMLCanvasElement;
-  scene = new Scene();
+  scene = quiet(new Scene());
   rays: RayWorld;
   sync: SceneSync;
   readonly table: MaterialTable;
@@ -191,7 +194,7 @@ export class Engine {
     this.scripts = new Scripts();
     release(this.scene);
     this.rays.dispose();
-    this.scene = new Scene();
+    this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu);
     this.sync = new SceneSync(this.rays, this.table);
     this.extra.length = 0;

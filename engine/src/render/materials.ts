@@ -21,6 +21,7 @@ export interface Surface {
   /** Its glow is already in the scene as a lamp, so bounce light must not count it twice. */
   lamp?: boolean;
 }
+const NONE = { r: 0, g: 0, b: 0 };
 export const FLAG = { alpha: 1, skin: 2, noShadow: 4, lamp: 8, twoSided: 16, soft: 32 } as const;
 const ROW = 16; // floats per material
 const LAYER = 128; // hit textures are tiny: a bounce ray only needs the gist
@@ -34,7 +35,7 @@ export class MaterialTable {
   readonly layers: GPUTexture;
   private gpu: Gpu;
   private renderer: WebGPURenderer;
-  private rows = new Map<Material, { id: number; version: number; key: string }>();
+  private rows = new Map<Material, { id: number; seen: number; key: number[] }>();
   private data = new Float32Array(256 * ROW);
   private ints = new Int32Array(this.data.buffer);
   private next = 1;
@@ -63,18 +64,27 @@ export class MaterialTable {
 }`);
   }
 
+  /** A new picture begins: every material is looked at once more. */
+  begin(): void { this.tick++; }
+  private tick = 0;
   /** Row number for a material; registers or refreshes it. */
   row(m: Material): number {
     let r = this.rows.get(m);
+    if (r && r.seen === this.tick) return r.id; // many meshes share it
     if (!r) {
       const id = this.free.pop() ?? this.next++;
       if (id > 4095) fail('materials', 'more than 4095 materials are in use', 'share materials: make each once and reuse it for all meshes that look the same.');
-      this.rows.set(m, (r = { id, version: -1, key: '' }));
+      this.rows.set(m, (r = { id, seen: -1, key: new Array(13).fill(NaN) as number[] }));
       m.userData.gid = id;
       m.addEventListener('dispose', () => { this.rows.delete(m); this.free.push(id); });
     }
-    const a = m as any, key = `${m.version}|${a.color?.getHex()}|${a.emissive?.getHex()}|${a.emissiveIntensity}|${a.roughness}|${a.metalness}|${a.map?.id}|${a.emissiveMap?.id}|${m.opacity}`;
-    if (r.key !== key) { r.key = key; this.write(r.id, a); }
+    r.seen = this.tick;
+    // Compared number by number: building a text for every material of a house costs a third of a millisecond.
+    const a = m as any, c = a.color ?? NONE, e = a.emissive ?? NONE, k = r.key;
+    if (k[0] !== m.version || k[1] !== c.r || k[2] !== c.g || k[3] !== c.b || k[4] !== e.r || k[5] !== e.g || k[6] !== e.b || k[7] !== (a.emissiveIntensity ?? 1) || k[8] !== (a.roughness ?? -1) || k[9] !== (a.metalness ?? -1) || k[10] !== (a.map?.id ?? -1) || k[11] !== (a.emissiveMap?.id ?? -1) || k[12] !== m.opacity) {
+      k[0] = m.version; k[1] = c.r; k[2] = c.g; k[3] = c.b; k[4] = e.r; k[5] = e.g; k[6] = e.b; k[7] = a.emissiveIntensity ?? 1; k[8] = a.roughness ?? -1; k[9] = a.metalness ?? -1; k[10] = a.map?.id ?? -1; k[11] = a.emissiveMap?.id ?? -1; k[12] = m.opacity;
+      this.write(r.id, a);
+    }
     return r.id;
   }
 
