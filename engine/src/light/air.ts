@@ -38,7 +38,9 @@ ${HEAD(nx, ny, nz)}
 fn phase(c: f32) -> f32 { let g = air.forward; return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5); }
 fn before(id: vec3u) -> vec4f {
   let c = rayDir((vec2f(id.xy) + 0.5) / N.xy * vec2f(frame.size)); let pp = prevPixel(frame.pos.xyz + c * (sliceZ(f32(id.z) + 0.5) / -dot(c, frame.z.xyz))); let uvw = vec3f(pp.xy / vec2f(frame.size), sliceOf(pp.z) / N.z);
-  if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { return textureSampleLevel(airOld, airSamp, uvw, 0.0); } return vec4f(0.0);
+  if (pp.z > 0.0 && all(uvw > vec3f(0.0)) && all(uvw < vec3f(1.0))) { let o = textureSampleLevel(airOld, airSamp, uvw, 0.0); if (o.w > 0.5) { return o; } }
+  // At speed there is always new air at the lens, which no earlier picture has lit: what hung in this place of the picture is the best guess.
+  if (distance(frame.pos.xyz, frame.ppos.xyz) > 0.4) { return textureSampleLevel(airOld, airSamp, (vec3f(id) + 0.5) / N, 0.0); } return vec4f(0.0);
 }
 /// One invocation looks after two neighbours: one gets new light, the other only moves its old light along. They take turns.
 @compute @workgroup_size(4, 4, 4) fn main(@builtin(global_invocation_id) gid: vec3u) {

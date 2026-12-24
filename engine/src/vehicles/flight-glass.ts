@@ -2,7 +2,7 @@ import { CanvasTexture, Color, MeshStandardNodeMaterial, RepeatWrapping, Vector3
 import * as TSL from 'three/tsl';
 import type { View } from '../render/view.ts';
 
-const { abs, cameraViewMatrix, cos, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, length, max, min, mix, normalView, normalize, positionView, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } = TSL as any;
+const { abs, cameraViewMatrix, color, cos, cross, dFdx, dFdy, dot, exp, float, floor, Fn, fract, length, max, min, mix, normalView, normalize, positionView, screenCoordinate, sin, smoothstep, step, texture, uniform, uv, vec2, vec3, vec4 } = TSL as any;
 
 /**
  * Glass nearest to the lens, with what a windscreen needs on top of a window pane: dirt and scratches glow round the sun and nowhere
@@ -23,21 +23,40 @@ export const WINDSCREEN = /* wgsl */ `
 @group(2) @binding(6) var dist: texture_2d<f32>;
 @group(2) @binding(7) var outC: texture_storage_2d<rgba16float, write>;
 fn paneZ(px: vec2i) -> f32 { let k = bitcast<vec4f>(frame.opt); let d = textureLoad(glassD, clamp(px, vec2i(0), vec2i(frame.size) - 1), 0); return select(k.x / (k.y + d * k.z), 1e9, d <= 0.0); }
+fn paneN(px: vec2i) -> vec3f { let e = textureLoad(glassN, clamp(px, vec2i(0), vec2i(frame.size) - 1), 0).xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); return normalize(n); }
 fn paneAt(px: vec2i) -> vec3f { let r = pixelRay(px); return r * (paneZ(px) / -dot(r, frame.z.xyz)); }
+/// Light at a point without dice: the sun with one ray, and the openings it stands near. Quiet from picture to picture.
+fn lightNow(u: Surface, seed: u32) -> vec3f {
+  var e = vec3f(0.0);
+  for (var i = 0u; i < min(u32(frame.skyZ.z), 32u); i++) { let c = lights[i].a.xyz - u.pos; if (dot(c, c) > 9.0) { continue; }
+    for (var k = 0u; k < 4u; k++) { let l = sampleLight(i, vec2f(0.25 + 0.5 * f32(k & 1u), 0.25 + 0.5 * f32(k >> 1u)), u.pos); e += l.li * (0.25 * max(0.0, dot(u.n, l.dir))); } }
+  if (frame.sunE.w > 0.0) { let nl = dot(u.n, frame.sunDir.xyz); if (nl > 0.0 && dot(u.ng, frame.sunDir.xyz) > 0.0 && !traceAny(leaveTo(u, frame.sunDir.xyz), frame.sunDir.xyz, 0.0, 1e9, seed)) { e += frame.sunE.xyz * nl; } }
+  return e / (PI * frame.white);
+}
+const TAPS = array<vec2i, 12>(vec2i(2, 1), vec2i(-1, 2), vec2i(-2, -1), vec2i(1, -2), vec2i(4, -2), vec2i(2, 4), vec2i(-4, 2), vec2i(-2, -4), vec2i(6, 3), vec2i(-3, 6), vec2i(-6, -3), vec2i(3, -6));
 fn spread(c: f32, g: f32) -> f32 { return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-4), 1.5); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= frame.size)) { return; }
   let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let z = paneZ(px);
   if (z < 1e8 && z < textureLoad(dist, px, 0).w) {
-    let g = textureLoad(glassN, px, 0); let t = textureLoad(glassC, px, 0); let d = pixelRay(px); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); n = normalize(n);
+    let t = textureLoad(glassC, px, 0); let d = pixelRay(px); var n = paneN(px);
+    // Ten bits a normal are steps of a fifth of a degree, and a mirror shows them as saw teeth. The dry pane dithers them; here they are smoothed out.
+    if (t.b >= t.g * 0.915) { var sum = n; for (var i = 0; i < 12; i++) { let o = px + TAPS[i]; if (abs(paneZ(o) - z) < z * 0.04) { let m = paneN(o); if (dot(m, n) > 0.9992) { sum += m; } } } n = normalize(sum); }
     if (dot(n, d) > 0.0) { n = -n; } let P = d * (z / -dot(d, frame.z.xyz)); let p = frame.pos.xyz + P; var s = seedOf(id.xy, frame.frame, 9u);
     // A drop is a little lens: how far its surface leans away from the pane decides where one looks through it.
     let sx = select(1, -1, abs(paneZ(px + vec2i(1, 0)) - z) > abs(paneZ(px - vec2i(1, 0)) - z)); let sy = select(1, -1, abs(paneZ(px + vec2i(0, 1)) - z) > abs(paneZ(px - vec2i(0, 1)) - z));
     var flat = cross(paneAt(px + vec2i(sx, 0)) - P, paneAt(px + vec2i(0, sy)) - P); let fl = length(flat); let sure = fl > 0.0 && abs(paneZ(px + vec2i(sx, 0)) - z) < z * 0.05 && abs(paneZ(px + vec2i(0, sy)) - z) < z * 0.05; flat = flat / max(fl, 1e-20); if (dot(flat, d) > 0.0) { flat = -flat; }
     let lean = n - flat; let bend = vec2f(dot(lean, normalize(frame.x.xyz)), -dot(lean, normalize(frame.y.xyz)));
-    if (sure && dot(bend, bend) > 0.004) { let to = clamp(px + vec2i(bend * f32(frame.size.y) * 0.34), vec2i(0), vec2i(frame.size) - 1); if (textureLoad(dist, to, 0).w > z) { c = textureLoad(lit, to, 0).rgb; } c *= 1.0 - 0.86 * smoothstep(0.25, 0.85, length(bend)) + 0.2 * smoothstep(0.05, 0.4, -bend.y) * (1.0 - smoothstep(0.4, 0.7, length(bend))); }
+    if (sure && t.b < t.g * 0.915 && dot(bend, bend) > 0.004) { // panes with drops on them say so in their blue
+      let to = clamp(px + vec2i(bend * f32(frame.size.y) * 0.34), vec2i(0), vec2i(frame.size) - 1); if (textureLoad(dist, to, 0).w > z) { c = textureLoad(lit, to, 0).rgb; } c *= 1.0 - 0.86 * smoothstep(0.25, 0.85, length(bend)) + 0.2 * smoothstep(0.05, 0.4, -bend.y) * (1.0 - smoothstep(0.4, 0.7, length(bend))); }
     let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.25); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
-    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = min(u.emit / frame.white + u.albedo * (m.direct + m.indirect), vec3f(4.0)); } // the remembered light only: a fresh sample per pixel would sparkle
+    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n);
+      // Light is remembered by where in the world it falls. In an aircraft at speed the panel is somewhere else every picture, and what is remembered comes in blocks.
+      let known = smoothstep(4.0, 24.0, f32(m.n)) * (1.0 - smoothstep(0.02, 0.15, distance(frame.pos.xyz, frame.ppos.xyz)));
+      var now = vec3f(0.0); if (known < 1.0) { now = lightNow(u, s) * 1.2; }
+      L = min(u.emit / frame.white + u.albedo * mix(now, m.direct + m.indirect, known) * select(1.0, 0.13, h.t < 2.5), vec3f(4.0)); } // cockpits are matt for a reason; lit dials show at night all the same
+    if (h.tri == NO_HIT && r.y < 0.0) { L *= 0.12; } // down through a gap in the floor of the cockpit: dark in there, not the bright haze below the horizon
+    L *= t.rgb * t.rgb; // glass that is tinted is coated as well: a head-up display must not mirror the sun behind the pilot
     var f: Surface; f.pos = p; f.n = -n; f.ng = -n; f.dist = z; let dirt = min(t.a, 0.5); let frost = clamp(t.a * 2.0 - 1.0, 0.0, 1.0);
     // One looks through a clean enough pane without noticing it. Only within some 30 degrees of the sun does it show what it has been through.
     var veil = vec3f(0.0); let toward = dot(d, frame.sunDir.xyz);
@@ -97,7 +116,7 @@ export class Pane {
   private clock = 0;
   /** `clear`: where the warm air keeps the ice away longest, in shares of the pane from its lower left. */
   constructor(seed: number, wear: number, tint: string, clear: readonly [number, number, number][] = []) {
-    const m = (this.material = new MeshStandardNodeMaterial({ color: new Color(tint), roughness: 0.3 })); m.userData.glass = true; const map = texture(worn(seed, wear, clear), uv()), { frost, rain, speed, time } = this;
+    const m = (this.material = new MeshStandardNodeMaterial({ color: new Color(tint), roughness: 0.3 })); m.userData.glass = true; const wet = this.rain.greaterThan(0.01); m.colorNode = color(new Color(tint)).mul(wet.select(vec3(1, 1, 0.92), vec3(1, 1, 1))); const map = texture(worn(seed, wear, clear), uv()), { frost, rain, speed, time } = this;
     const reach = smoothstep(map.b, map.b.add(0.2), frost.mul(1.12)).mul(map.r.mul(1.1).add(0.32)).min(1), scratch = map.g.mul(0.9).add(rain.mul(0.006)).add(arcs(this.sun).mul(0.2 * wear));
     m.roughnessNode = mix(scratch.min(0.5), reach.mul(0.5).add(0.5), step(0.02, reach));
     // Drops: they land, are pushed up and outwards by the air, get smaller, and are gone. The faster, the longer and quicker.
@@ -110,7 +129,7 @@ export class Pane {
       }
       // The light pass takes a surface that leans away from the pane for a drop, so a dry one may do so only a little, however coarse its mesh.
       const plain = normalize(cross(dFdx(positionView), dFdy(positionView))), face = plain.mul(dot(plain, positionView).negate().sign()), own = normalView.mul(dot(normalView, face).sign()), lean = own.sub(face), dry = face.add(lean.mul(min(float(1), float(0.045).div(max(length(lean), 1e-5)))));
-      return normalize(dry.add(vec3(bend.x, bend.y, 0).mul(1.1).mul(float(1).sub(reach))));
+      return wet.select(normalize(dry.add(vec3(bend.x, bend.y, 0).mul(1.1).mul(float(1).sub(reach)))), normalize(own.add(vec3(rand(screenCoordinate), rand(screenCoordinate.yx.add(71)).x).sub(0.5).mul(0.0022))));
     })();
   }
   /** `frost`, `rain` 0..1, `air` speed in m/s. */

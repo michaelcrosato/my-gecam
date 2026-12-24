@@ -1,10 +1,10 @@
-import { AdditiveBlending, CanvasTexture, DoubleSide, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, PlaneGeometry, SRGBColorSpace } from 'three/webgpu';
+import { AdditiveBlending, CanvasTexture, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, PlaneGeometry, SRGBColorSpace } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Readings } from './panel.ts';
 
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 type C2 = OffscreenCanvasRenderingContext2D;
-const { abs, cameraPosition, color, float, mix, modelWorldMatrixInverse, positionLocal, smoothstep, step, texture, uniform, vec4 } = TSL as any;
+const { abs, cameraPosition, color, modelWorldMatrixInverse, positionLocal, step, texture, uniform, vec2, vec4 } = TSL as any;
 /** Something the radar sees: bearing off the nose in degrees, distance in metres, whether it is the one that matters. */
 export interface Echo { bearing: number; distance: number; marked: boolean }
 
@@ -40,24 +40,23 @@ export class HeadUp {
   private wait = 0;
   private flash = 0;
   on = true;
-  /** `glass`: middle, width and height of the combiner. The picture is seen only through it, as with the real thing. */
-  constructor(eye: readonly [number, number, number], glass: { at: readonly [number, number, number]; width: number; height: number }) {
+  /** Middle, width, height and lean (radians) of the combiner. The picture lies on it, but which part one sees depends on the direction one looks through it, so it seems to float far ahead. */
+  constructor(glass: { at: readonly [number, number, number]; width: number; height: number; lean: number }) {
     const k = new OffscreenCanvas(512, 512); this.c = k.getContext('2d')!; this.t = new CanvasTexture(k as any); this.t.colorSpace = SRGBColorSpace; this.t.anisotropy = 4;
-    // Far away and large: 16 degrees across, seen from the pilot's eye.
-    const far = 60, size = 2 * far * Math.tan(7.5 * RAD); const m = new MeshStandardNodeMaterial({ color: 0x000000, transparent: true, blending: AdditiveBlending, depthWrite: false, side: DoubleSide }), at = [eye[0], eye[1] - far * Math.tan(2.6 * RAD), eye[2] - far], [gx, gy, gz] = glass.at.map((x, i) => x - at[i]);
-    // Where the line from the lens to this point goes through the plane of the glass, and whether the glass is there.
-    const lens = modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz, hit = mix(lens, positionLocal, float(gz).sub(lens.z).div(positionLocal.z.sub(lens.z))), side = (x: any, half: number) => smoothstep(half * 0.94, half, abs(x)).oneMinus(), seen = side(hit.x.sub(gx), glass.width / 2).mul(side(hit.y.sub(gy), glass.height / 2)).mul(step(gz, lens.z)).mul(step(lens.z, gz + 1.6));
-    const ink = texture(this.t).a.mul(seen).toVar(); m.emissiveNode = color('#48ff58').mul(ink).mul(this.bright); m.opacityNode = ink; this.mesh = new Mesh(new PlaneGeometry(size, size), m); this.mesh.position.set(at[0], at[1], at[2]); this.mesh.userData.solid = false; this.mesh.userData.rays = false;
+    const m = new MeshStandardNodeMaterial({ color: 0x000000, transparent: true, blending: AdditiveBlending, depthWrite: false }), co = Math.cos(glass.lean), si = Math.sin(glass.lean), way = positionLocal.sub(modelWorldMatrixInverse.mul(vec4(cameraPosition, 1)).xyz), ahead = way.y.mul(si).add(way.z.mul(co)).negate();
+    // Fifteen degrees across, middle a little below the nose.
+    const at = vec2(way.x, way.y.mul(co).sub(way.z.mul(si))).div(ahead).add(vec2(0, Math.tan(2.6 * RAD))).div(2 * Math.tan(7.5 * RAD)).add(0.5), inside = step(abs(at.x.sub(0.5)), 0.5).mul(step(abs(at.y.sub(0.5)), 0.5)).mul(step(0.01, ahead));
+    const ink = texture(this.t, at).a.mul(inside).toVar(); m.emissiveNode = color('#48ff58').mul(ink).mul(this.bright); m.opacityNode = ink; this.mesh = new Mesh(new PlaneGeometry(glass.width, glass.height), m); this.mesh.rotation.x = glass.lean; this.mesh.position.set(glass.at[0], glass.at[1] - si * 0.004, glass.at[2] + co * 0.004); this.mesh.userData.solid = false; this.mesh.userData.rays = false;
   }
   /** `slip`: where the aircraft is really going, degrees right and down of the nose. */
   update(r: Readings, slip: [number, number], target: { x: number; y: number; distance: number } | null, bright: number, dt: number): void {
     this.mesh.visible = this.on; this.bright.value = bright; this.flash += dt; if (!this.on || (this.wait -= dt) > 0) return; this.wait = 1 / 30; const c = this.c, s = 512 / 15, G = '#ffffff';
     c.clearRect(0, 0, 512, 512); c.save(); c.translate(256, 256 - 2.6 * s); c.strokeStyle = c.fillStyle = G; c.lineWidth = 6; c.font = '700 27px "Courier New", "Liberation Mono", monospace'; c.textAlign = 'center'; c.textBaseline = 'middle';
-    c.save(); c.beginPath(); c.rect(-160, -136, 320, 400); c.clip(); c.rotate(-r.bank * RAD); for (let p = -90; p <= 90; p += 5) { const y = (r.pitch - p) * -s * -1; if (Math.abs(y) > 230) continue; c.setLineDash(p < 0 ? [9, 7] : []); const w = p ? 58 : 150, g = p ? 26 : 34; for (const q of [-1, 1]) { c.beginPath(); c.moveTo(q * g, y); c.lineTo(q * w, y); if (p) c.lineTo(q * w, y + (p > 0 ? 9 : -9)); c.stroke(); } if (p) { c.fillText(String(Math.abs(p)), -w - 24, y); c.fillText(String(Math.abs(p)), w + 24, y); } } c.setLineDash([]); c.restore();
+    c.save(); c.beginPath(); c.rect(-160, -136, 320, 340); c.clip(); c.rotate(-r.bank * RAD); for (let p = -90; p <= 90; p += 5) { const y = (r.pitch - p) * -s * -1; if (Math.abs(y) > 230) continue; c.setLineDash(p < 0 ? [9, 7] : []); const w = p ? 58 : 150, g = p ? 26 : 34; for (const q of [-1, 1]) { c.beginPath(); c.moveTo(q * g, y); c.lineTo(q * w, y); if (p) c.lineTo(q * w, y + (p > 0 ? 9 : -9)); c.stroke(); } if (p) { c.fillText(String(Math.abs(p)), -w - 24, y); c.fillText(String(Math.abs(p)), w + 24, y); } } c.setLineDash([]); c.restore();
     const vx = clamp(slip[0], -5, 5) * s, vy = clamp(slip[1], -4, 6) * s; c.beginPath(); c.arc(vx, vy, 12, 0, 7); c.moveTo(vx - 32, vy); c.lineTo(vx - 12, vy); c.moveTo(vx + 12, vy); c.lineTo(vx + 32, vy); c.moveTo(vx, vy - 12); c.lineTo(vx, vy - 24); c.stroke();
-    const box = (x: number, y: number, t: string, w: number) => { c.strokeRect(x - w / 2, y - 18, w, 36); c.fillText(t, x, y + 1); }; box(-204, 0, String(Math.round(r.cas * 1.94384)), 66); box(200, 0, String(Math.round((r.altitude * 3.28084) / 10) * 10), 96);
-    c.fillText(`${r.mach.toFixed(2)}`, -204, 44); c.fillText(`${r.gee.toFixed(1)}`, -204, 76); if (r.radar < 1500) c.fillText(`R${Math.round((r.radar * 3.28084) / 10) * 10}`, 200, 44);
-    c.save(); c.beginPath(); c.rect(-130, -188, 260, 44); c.clip(); for (let d = -20; d <= 20; d++) { const h = Math.round(r.heading) + d, x = (h - r.heading) * 14; if (h % 5 === 0) { c.beginPath(); c.moveTo(x, -150); c.lineTo(x, h % 10 === 0 ? -160 : -155); c.stroke(); if (h % 10 === 0) c.fillText(String((((h % 360) + 360) % 360) / 10).padStart(2, '0'), x, -174); } } c.restore(); c.beginPath(); c.moveTo(0, -146); c.lineTo(-6, -137); c.lineTo(6, -137); c.closePath(); c.stroke();
+    const box = (x: number, y: number, t: string, w: number) => { c.strokeRect(x - w / 2, y - 18, w, 36); c.fillText(t, x, y + 1); }; box(-204, 56, String(Math.round(r.cas * 1.94384)), 66); box(200, 56, String(Math.round((r.altitude * 3.28084) / 10) * 10), 96);
+    c.fillText(`${r.mach.toFixed(2)}`, -204, 100); c.fillText(`${r.gee.toFixed(1)}`, -204, 132); if (r.radar < 1500) c.fillText(`R${Math.round((r.radar * 3.28084) / 10) * 10}`, 200, 100);
+    c.save(); c.beginPath(); c.rect(-130, 224, 260, 52); c.clip(); for (let d = -20; d <= 20; d++) { const h = Math.round(r.heading) + d, x = (h - r.heading) * 14; if (h % 5 === 0) { c.beginPath(); c.moveTo(x, 232); c.lineTo(x, h % 10 === 0 ? 242 : 237); c.stroke(); if (h % 10 === 0) c.fillText(String((((h % 360) + 360) % 360) / 10).padStart(2, '0'), x, 258); } } c.restore(); c.beginPath(); c.moveTo(0, 228); c.lineTo(-6, 219); c.lineTo(6, 219); c.closePath(); c.stroke();
     if (target) { const x = clamp(target.x, -5.6, 5.6) * s, y = clamp(target.y, -4.5, 7) * s; c.strokeRect(x - 15, y - 15, 30, 30); c.fillText((target.distance / 1852).toFixed(1), x, y + 27); } if (r.stall && this.flash % 0.5 < 0.3) { c.font = '700 26px "Courier New", "Liberation Mono", monospace'; c.fillText('PULL UP', 0, 96); } c.restore(); this.t.needsUpdate = true;
   }
 }

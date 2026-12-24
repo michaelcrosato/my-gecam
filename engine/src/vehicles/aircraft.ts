@@ -22,7 +22,7 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ?
 Bot.pilot = autoland; Bot.flyer = autofly;
 Assets.loader('aircraft', async (item, get) => {
   if (!item.files.model) return { item, scene: null };
-  const scene = await glb(await get('model')); if (item.data?.gear) splitGear(scene, item.data.gear.material, item.data.gear.below, item.data.gear.behind);
+  const scene = await glb(await get('model')); if (item.data?.gear) splitGear(scene, item.data.gear);
   return { item, scene };
 });
 
@@ -310,7 +310,9 @@ export class Aircraft implements Vehicle {
   frame(dt: number): void {
     if (this.gone) return; const f = this.flight, c = this.craft, s = f.surfaces, n = f.now, th = f.spec.throws, g = this.g, near = this.near;
     if (c.rotor) { const h = f as unknown as HeliFlight, R = h.spec.rotor.rpm * h.rotor, sh = g.engine.view.model.sensor.shutter; c.rotor.update(R, dt, sh); c.rotor.object.parent!.rotation.set(-Math.PI / 2 + h.surfaces.elevator * 0.12 - 0.05, 0, 0); c.rotor.object.rotation.y = -h.surfaces.aileron * 0.12; c.tailRotor?.update(R * 5.1, dt, sh); }
-    if (c.gear) for (const o of c.gear) o.visible = s.wheels > 0.4; if (c.flames) c.flames.forEach((o, i) => { const l = f.engines[i].lit; o.visible = l > 0.03; (o.material as any).emissiveIntensity = 70000 * l * (0.8 + 0.3 * Math.sin(this.clock * 90 + i)); o.scale.z = 0.5 + l * (0.6 + 0.12 * Math.sin(this.clock * 61 + i * 2)); });
+    // Under a low canopy there is no room beside the helmet: a lens that close is where his head would be.
+    if (c.low && this.pilot) { const on = (g.cam as any).holder?.on as Object3D | undefined; this.pilot.object.visible = !(on?.parent === this.object && on.position.distanceToSquared(spot.set(c.eye![0], c.eye![1], c.eye![2] + 0.05)) < 0.07); }
+    if (c.gear) for (const o of c.gear) o.visible = s.wheels > 0.4; if (c.lids) c.lids.visible = s.wheels <= 0.4; if (c.flames) c.flames.forEach((o, i) => { const l = f.engines[i].lit; o.visible = l > 0.03; (o.material as any).emissiveIntensity = 70000 * l * (0.8 + 0.3 * Math.sin(this.clock * 90 + i)); o.scale.z = 0.5 + l * (0.6 + 0.12 * Math.sin(this.clock * 61 + i * 2)); });
     const [ar, al] = c.parts.ailerons; if (ar) ar.rotation.x = -s.aileron * th.aileron * RAD * (s.aileron > 0 ? -1 : -0.8) * -1; if (al) al.rotation.x = s.aileron * th.aileron * RAD * (s.aileron > 0 ? 0.8 : 1);
     for (const o of c.parts.flaps) { o.rotation.x = s.flaps * 38 * RAD; } for (const o of c.parts.elevators) o.rotation.x = -(s.elevator > 0 ? th.up : th.down) * s.elevator * RAD; for (const o of c.parts.rudders) o.rotation.y = s.rudder * th.rudder * RAD;
     for (const l of f.legs) { const w = c.parts.wheels.get(l.spec.node); if (!w) continue; const up = Math.min(l.push, l.spec.travel * 1.3); w.hub.position.y = w.home[1] + up; w.tyre.rotation.x = -l.roll % (Math.PI * 2); if (l.spec.steer) w.hub.rotation.y = -l.turn; if (w.leg) { w.leg.position.y = up * 0.5; w.leg.rotation.z = Math.sign(w.home[0]) * up * 0.45; } }
@@ -361,20 +363,20 @@ export class Aircraft implements Vehicle {
     for (const x of l.landing) x.on = k === 'high'; for (const x of l.nav) x.on = k !== 'off' && near < 90000; this.glowing = k !== 'off' ? dark : 0; if (l.panel) { l.panel.on = this.glowing > 0.05 && near < 400; l.panel.level = this.glowing; } for (const w of l.windows) w.on = near < 100;
     const m = this.craft.mats as any; for (const [n, e] of [['navLeft', 2600], ['navRight', 2600], ['navTail', 2200]] as const) if (m[n]) m[n].emissiveIntensity = k !== 'off' ? e : 0;
   }
-  /** On film nobody measures for you: the crew set the iris for the view outside, and lets the cabin go dark. Video cameras decide themselves. */
+  /** On film nobody measures for you: the crew sets the iris for the view outside, lets the brightest of it burn, and lifts the cabin with a small lamp. Video cameras decide themselves. */
   private iris(dt: number): void {
     const v = this.g.engine.view as any, e = v.electronics, h = (this.g.cam as any).holder, inside = !!v.model.film && h?.on && INSIDE.has(h.on.name) && h.on.parent === this.object;
     if (!inside) { if (this.metering) { this.metering = false; e.manual.exposure = undefined; this.lift = 0; if (this.crewLamp) this.crewLamp.on = false; } return; }
     const m = v.recorder.meter as Float32Array | undefined, x = v.recorder.meterExposure as number; if (!m || !(x > 0)) return;
     let n = 0; const L = this.levels; for (let i = 0; i < 768; i++) if (m[i * 8 + 5] < 0.12 && m[i * 8 + 4] < 0.12) L[n++] = 0.3 * m[i * 8] + 0.59 * m[i * 8 + 1] + 0.11 * m[i * 8 + 2];
-    if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.72) hi = mid; else lo = mid; }
-    const { lens, sensor } = v.model, k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60), want = clamp(Math.log2((x * 2 ** lo) / k0), -2 * Math.log2(lens.fMin / lens.f) - 1.5, sensor.gain / 6.02);
+    if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.8) hi = mid; else lo = mid; }
+    const { lens, sensor } = v.model, k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60), want = clamp(Math.log2((x * 2 ** lo) / k0) + (e.bias ?? 0), -2 * Math.log2(lens.fMin / lens.f) - 1.5, sensor.gain / 6.02);
     if (!this.metering || h !== this.heldBy) { this.metering = true; this.heldBy = h; this.stops = want; this.sure = 8; } this.stops += (want - this.stops) * (this.sure-- > 0 ? 0.8 : 1 - Math.exp(-dt / 1.8)); e.manual.exposure = this.stops;
     // Their lamp under the roof lifts the shadows as far as a battery allows; at night it stays off.
     const x2 = k0 * 2 ** this.stops, white = 0.32 / x2, lm = this.fill * Math.min(42000, ((Math.PI * white) / 0.7) * 3.6); this.crewLamp ??= this.hangLamp(); this.crewLamp.lm = Math.max(1, lm); this.crewLamp.on = this.fill > 0 && this.stops < -2.5; this.lift = this.stops < -2.5 ? 0.085 / x2 : 0;
   }
   /** Strength of the film crew's lamp in the cabin: 0 off, 1 as usual. */
-  fill = 1;
+  fill = 2.2;
   private crewLamp: Lamp | null = null;
   /** Glow of the luminous paint on the dials that keeps them legible against a bright sky, cd/m2. */
   private lift = 0;
@@ -394,7 +396,8 @@ export class Aircraft implements Vehicle {
     if (who === false || !this.craft.eye) return; const g = this.g as any, id = who ?? PILOTS[this.id]; if (!id) return;
     if (who === undefined && !g.assets?.has?.(id)) return; // not in this game: the seat stays empty rather than stopping it
     try { const p = this.position; this.pilot = g.people.add(id, { at: [p.x, p.y, p.z], name: 'pilot' }); } catch (e) { if (who) throw e; this.g.log(`no pilot: ${(e as Error).message.split('\n')[0]}`); return; }
-    const e = this.craft.eye, y = this.craft.yokes[0], p = this.pilot; p.ride(this.object, [e[0], e[1], e[2]]); p.object.userData.solid = false;
+    const e = this.craft.eye, y = this.craft.yokes[0], p = this.pilot; if (this.craft.low) { const o = new Object3D(); o.position.set(e[0], e[1] + 0.03, e[2] + 0.12); o.rotation.x = 0.48; this.object.add(o); p.ride(this.object, o); if (p.body) p.body.lean = [0.25, 0, 0]; } else p.ride(this.object, [e[0], e[1], e[2]]); // feet forward, trunk not as far back as the legs
+    p.object.userData.solid = false;
     const own = this.craft.grips; if (own) { if (p.body) p.body.wheel = { left: own.left.matrixWorld, right: own.right.matrixWorld }; } else if (y) { grip(this.handLeft, -1); y.add(this.handLeft); if (p.body) p.body.wheel = { left: this.handLeft.matrixWorld, right: this.handRight.matrixWorld }; }
     for (const [n, x, h, z] of [['ahead', -1, -1.5, -40], ['panel', -0.32, 0.22, -0.8], ['left', -15, -3, -30], ['right', 14, -3, -30], ['engine', -0.14, 0.27, -0.85], ['up', -4, 6, -30]] as const) { const o = new Object3D(); o.position.set(x, h, z); this.object.add(o); this.sights.set(n, o); }
     if (this.craft.headset) { this.craft.headset.matrixAutoUpdate = false; this.object.add(this.craft.headset); }
@@ -442,7 +445,7 @@ const DAYLIGHT = 4.5;
 const INSIDE = new Set(['shoulder', 'driver', 'eyes', 'passenger', 'cabin', 'rear', 'dash', 'face']);
 const DUSTY = new Set<Surface>(['dirt', 'sand', 'gravel', 'snow', 'grass', 'mud', 'leaves']);
 const VOICE: Record<string, string> = { bush_plane: 'bush_plane', trainer: 'propeller', crop_duster: 'transport_plane', twin_prop: 'transport_plane', jet_fighter: 'jet_fighter', helicopter: 'helicopter' };
-const PILOTS: Record<string, string> = { bush_plane: 'man_checked_shirt', trainer: 'pilot_white_shirt', crop_duster: 'farmer', twin_prop: 'pilot_airline', helicopter: 'woman_leather_jacket' };
+const PILOTS: Record<string, string> = { bush_plane: 'man_checked_shirt', trainer: 'pilot_white_shirt', crop_duster: 'farmer', twin_prop: 'pilot_airline', helicopter: 'woman_leather_jacket', jet_fighter: 'racing_driver' };
 /** Palm of a hand on one horn of the yoke: +z along the horn, +y where the thumb lies. */
 function grip(o: Object3D, side: 1 | -1): void { o.position.set(side * 0.156, 0.05, 0.004); o.rotation.set(0, 0, 0); o.quaternion.set(0, Math.SQRT1_2, Math.SQRT1_2, 0); }
 function routeOf(r: any, where: string): Route { const q = typeof r?.at === 'function' ? r : r?.route ?? r?.runway; if (typeof q?.at !== 'function') fail(where, 'that is not a strip', 'pass a strip of g.place.wilderness().strips, an airfield, or any Route.'); return q; }

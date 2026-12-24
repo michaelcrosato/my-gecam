@@ -8,7 +8,7 @@ g.player.fly(plane);   g.cam.mount(plane, 'shoulder');                          
 ```
 `bush_plane` 1950s high-wing single, big tyres, mail bags | `trainer` | `crop_duster` radial sprayer, one seat | `twin_prop` 19-seat commuter |
 `jet_fighter` 1980s, radar and head-up display | `helicopter`. Name the id as a plain string, so that it gets packed.
-Options: `at`, `facing`, `speed`, `color`, `plate`, `parked: true` (engine off, empty), `pilot: 'woman_leather_jacket'` or `false`, `dirt` 0..1,
+Options: `at`, `facing`, `speed`, `color`, `plate`, `parked: true` (engine off, empty), `pilot: 'woman_leather_jacket'` or `false`, `dirt` 0..1 (paint and glass),
 `units: 'mph' | 'knots' | 'kmh'` on the dials, `fuel` 0..1, `load` in kg, `gear: 'skis'` (single-engined ones, for snow), `assist: 'expert'`,
 `tune: { power: 1.2, drag: 0.9, weight: 1.1 }`. Aircraft take no `driver` to fly by themselves: see pilots below.
 

@@ -31,6 +31,7 @@ export interface CabinSpec {
   panel: PanelSpec; load: 'mail' | 'seats' | 'none'; brace: boolean; yoke: 'wheel' | 'stick';
   /** Lower edge of the windscreen, -1 left .. 1 right: the dash runs up to it. */ base: (t: number) => P3;
   /** Width of the cockpit compared with a light aircraft's. */ wide?: number;
+  /** Half the width of the cowling where the firewall stands: it is round there, and nothing may stick out of it. */ nose: (y: number) => number;
 }
 export interface Cabin { object: Group; panel: Panel; compass: SpiritCompass | null; yokes: Object3D[]; levers: Record<string, Object3D>; pedals: Object3D[] }
 
@@ -55,7 +56,7 @@ export function cabin(outer: (z: number, y: number) => number, c: CabinSpec, m: 
   // --- floor, firewall, ceiling, rear wall
   const wide0 = c.wide ?? 1;
   k.skin('floor', 6, 2, (u, v) => { const z = lerp(c.front, c.back, u), w = Math.min(outer(z, c.floor) - 0.01, 0.52 * wide0); return [lerp(-w, w, v), c.floor + 0.002, z]; }, { inside: false, uv: (u, v, p) => [p[0] / 1.1, p[2] / 1.1] });
-  k.poly('edge', ([[-0.52, c.floor, c.front], [0.52, c.floor, c.front], [0.5, foot.y, c.front], [-0.5, foot.y, c.front]] as P3[]).map(([x, y, z]) => [x * wide0, y, z] as P3));
+  { const side: P3[] = []; for (let i = 0; i <= 10; i++) { const y = lerp(c.floor, foot.y, i / 10); side.push([Math.max(0, Math.min(0.52 * wide0, c.nose(y) - 0.015)), y, c.front]); } k.poly('edge', [...side, ...side.reverse().map(([x, y, z]): P3 => [-x, y, z])]); }
   k.skin('cloth', 14, 8, (u, v) => { const z = lerp(head.z + 0.01, c.back, u), w = outer(z, c.roof) - inner + 0.004, x = lerp(-1, 1, v); return [x * w, c.roof + 0.018 * (1 - x * x) - 0.006 * Math.abs(Math.sin(u * 9.4)), z]; }, { inside: true, uv: (u, v, p) => [p[0] / 0.8, p[2] / 0.8] });
   k.poly('canvas', ([[0.5, c.floor, c.back], [-0.5, c.floor, c.back], [-0.47, c.roof, c.back], [0.47, c.roof, c.back]] as P3[]).map(([x, y, z]) => [x * wide0, y, z] as P3), [[0, 1.4], [1.2, 1.4], [1.2, 0], [0, 0]]);
   for (const z of [head.z + 0.17, head.z + 0.95]) if (z < c.back) k.tube('tube', [[-0.47 * wide0, c.roof - 0.012, z], [0, c.roof - 0.004, z], [0.47 * wide0, c.roof - 0.012, z]], 0.0135, 8);

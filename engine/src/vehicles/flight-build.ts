@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, DoubleSide, Group, type Material, Matrix4, Mesh, type MeshStandardMaterial, Object3D } from 'three/webgpu';
+import { AdditiveBlending, type BufferAttribute, Color, DoubleSide, Group, type Material, Matrix4, Mesh, type MeshStandardMaterial, Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../contract.ts';
 import { Kit, move, type P2, type P3, rounded } from './flight-kit.ts';
 import { clamp, coat, Hull, lerp, lettering, type Paint, Propeller, slab, wheel, wingHalf, type WingShape } from './flight-shape.ts';
@@ -6,6 +6,7 @@ import type { Airframe, RotorSpec } from './flight-types.ts';
 import { Panel, SpiritCompass, type Units } from './panel.ts';
 import { Scope, HeadUp } from './panel-jet.ts';
 import { Pane } from './flight-glass.ts';
+import { weathered, type Weathering } from './flight-paint.ts';
 import { cabin, type Mats, materials } from './panel-cabin.ts';
 
 const RAD = Math.PI / 180;
@@ -25,7 +26,7 @@ export interface Craft {
   boxes: [P3, P3][]; hot: P3[];
   /** The yoke is a stick between the knees. */ stick?: boolean; headset?: Object3D;
   /** Where the pilot's hands stay, when there is no yoke to move them. */ grips?: { left: Object3D; right: Object3D };
-  scope?: Scope; headUp?: HeadUp; /** Parts that show only with the wheels out. */ gear?: Object3D[]; flames?: Mesh[];
+  scope?: Scope; headUp?: HeadUp; /** The seat stands on the floor as in a low car: the pilot leans back and stretches his legs. */ low?: boolean; /** Parts that show only with the wheels out, and what closes the holes when they are in. */ gear?: Object3D[]; lids?: Object3D; flames?: Mesh[];
 }
 export interface Dress { base: string; accent: string; trim: string; mark: string; units: Units; seed: number; wear: number }
 
@@ -55,7 +56,7 @@ function dressed(model: Group, at: P3, mats: Mats, drop: RegExp, old: RegExp): G
 
 /** Medium helicopter on skids: the library's model outside, our own panel, sticks and rotors. */
 function rotorcraft(g: Game, f: RotorSpec, d: Dress, model: Group): Craft {
-  const mats = materials(g, d), at: P3 = [0, 1.53, -2.94], root = dressed(model, at, mats, /^rotor_|^needle_/, /_(ai|alt|asi|vsi|torque|rad-alt|chronograph|fuellbs|Fuelflow|bigpanel|buttons|screen|vents|weight)\.png/), add = shop(mats, root), k = new Kit(), R = f.rotor;
+  const mats = materials(g, d), at: P3 = [0, 1.53, -2.94], root = dressed(model, at, mats, /^rotor_|^needle_/, /_(ai|alt|asi|vsi|torque|rad-alt|chronograph|fuellbs|Fuelflow|bigpanel|buttons|screen|vents|weight)\.png/), add = shop(mats, root), k = new Kit(), R = f.rotor; ageModel(root, /^DefaultWhite(_texture\.png)?(\.\d+)?$/, d, { at, exhausts: [[-0.5, 0.95, 1.5], [0.5, 0.95, 1.5]] });
   const main = new Propeller(add, R.radius, R.blades, { chord: R.chord, hub: 0.35, spinner: 0, angles: [9, 4], tips: 'yellow' }), tail = new Propeller(add, f.tail.radius, 2, { chord: 0.21, hub: 0.12, spinner: 0, angles: [16, 9], tips: 'red' }), mast = new Object3D(), side = new Object3D();
   mast.position.set(...R.at); mast.rotation.x = -Math.PI / 2; mast.add(main.object); side.position.set(...f.tail.at); side.rotation.y = Math.PI / 2; side.add(tail.object); root.add(mast, side);
   // Panel in front of both seats, on a stand between the feet.
@@ -64,11 +65,12 @@ function rotorcraft(g: Game, f: RotorSpec, d: Dress, model: Group): Craft {
     ['speed', -0.447, 0.352, 0.092], ['horizon', -0.342, 0.352, 0.092], ['altitude', -0.237, 0.352, 0.092], ['turn', -0.447, 0.243, 0.092], ['heading', -0.342, 0.243, 0.092], ['climb', -0.237, 0.243, 0.092], ['rpm', -0.132, 0.352, 0.092], ['manifold', -0.132, 0.243, 0.092],
     ['oilPressure', -0.045, 0.375, 0.054], ['oilTemp', 0.02, 0.375, 0.054], ['fuelLeft', -0.045, 0.309, 0.054], ['fuelRight', 0.02, 0.309, 0.054], ['amps', -0.045, 0.243, 0.054], ['exhaust', 0.02, 0.243, 0.054], ['clock', 0.352, 0.366, 0.06], ['outside', 0.352, 0.293, 0.054], ['beacon', 0.44, 0.335, 0.092],
   ] }, { metal: mats.metal, dark: mats.dark, glass: mats.pane }); holder.add(panel.object); holder.add(plate(panel, mats));
-  k.box('wrinkle', 0, 0.112, -2.95, 1.06, 0.03, 0.3); k.tube('dark', [[-0.53, 0.118, -2.79], [0.53, 0.118, -2.79]], 0.02, 8); k.box('dark', 0, -0.62, -2.78, 0.42, 0.6, 0.26);
+  { const top: P2[] = [[-0.53, -2.79], [0.53, -2.79], [0.53, -2.925], [0.3, -2.98], [-0.3, -2.98], [-0.53, -2.925]], at = (y: number) => (x: number, z: number): P3 => [x, y, z]; k.sheet('wrinkle', top, [], at(0.127), { inside: true }); k.sheet('wrinkle', top, [], at(0.097)); k.rim('wrinkle', top, at(0.127), at(0.097), true); } // up to the windscreen, not through it
+  k.tube('dark', [[-0.53, 0.118, -2.79], [0.53, 0.118, -2.79]], 0.02, 8); k.box('dark', 0, -0.62, -2.78, 0.42, 0.6, 0.26);
   const stick = new Kit(); stick.tube('metal', [[0, 0, 0], [0, 0.26, -0.03], [0, 0.4, 0.05], [0, 0.46, 0.03]], 0.0125, 10); stick.tube('knobBlack', [[0, 0.44, 0.035], [0, 0.5, 0.05], [0, 0.58, 0.045]], [0.018, 0.022, 0.019], 10); stick.disc('red', [0.0, 0.575, 0.065], 0.007, 10); const yokes = [-0.44, 0.44].map((x) => { const o = add(stick, 'yoke'); o.position.set(x, -0.72, -2.32); o.userData.home = o.position.clone(); return o; });
   const lever = new Kit(); lever.tube('metal', [[0, 0, 0], [0, 0.08, -0.36]], 0.0135, 8); lever.tube('knobBlack', [[0, 0.08, -0.36], [0, 0.112, -0.52]], 0.02, 10); const coll = add(lever, 'collective'); coll.position.set(-0.76, -0.66, -1.72);
   const left = new Object3D(), right = new Object3D(); left.position.set(0, 0.1, -0.45); left.quaternion.set(0, 0.98, 0.17, 0).normalize(); coll.add(left); right.position.set(0, 0.5, 0.05); right.quaternion.set(0, Math.SQRT1_2, Math.SQRT1_2, 0); yokes[0].add(right);
-  const compass = new SpiritCompass({ dark: mats.dark, metal: mats.metal, glass: mats.pane }); compass.object.position.set(0.02, 0.63, -2.75); root.add(compass.object);
+  const compass = new SpiritCompass({ dark: mats.dark, metal: mats.metal, glass: mats.pane }); compass.object.position.set(0.0, 0.46, -2.65); root.add(compass.object);
   const pane = new Pane(d.seed, d.wear, '#eef4ef', [[0.5, 0.3, 0.3]]), old = mats.glass; root.traverse((o) => { if ((o as Mesh).material === old) (o as Mesh).material = pane.material; }); root.add(k.build(mats)); const eye: P3 = [-0.44, 0.25, -2.02];
   return {
     root, mats, parts: { ailerons: [], flaps: [], elevators: [], rudders: [], wheels: new Map() }, props: [], rotor: main, tailRotor: tail, panel, compass, yokes, levers: { collective: coll }, pedals: [], eye, stick: true, grips: { left, right }, headset: headset(mats),
@@ -83,6 +85,10 @@ function plate(panel: Panel, mats: Mats): Group {
   p.sheet('panel', [[-0.512, 0], [0.512, 0], [0.512, 0.39], [0.47, 0.42], [-0.47, 0.42], [-0.512, 0.39]], round, (x, y) => [x, y, 0], { uv: (x, y) => [(x + 0.512) / 1.024, 1 - y / 0.42] }); p.poly('edge', [[-0.51, 0, -0.1], [0.51, 0, -0.1], [0.51, 0.42, -0.1], [-0.51, 0.42, -0.1]]); p.box('dark', 0, -0.012, -0.045, 1.03, 0.022, 0.12, 0.004); return p.build(mats);
 }
 
+/** Puts years of work on the painted parts. Before anything is built with them. */
+function age(mats: Mats, d: Dress, o: Omit<Weathering, 'dirt' | 'seed'>): void { for (const k of ['paint', 'accent', 'trim']) mats[k] = weathered(mats[k], { ...o, dirt: clamp((d.wear - 0.5) * 2, 0.1, 1), seed: d.seed }); }
+/** The same for the painted parts of a model from the library. */
+function ageModel(root: Object3D, name: RegExp, d: Dress, o: Omit<Weathering, 'dirt' | 'seed'>): MeshStandardMaterial | null { const made = new Map<Material, MeshStandardMaterial>(); let first: MeshStandardMaterial | null = null; root.traverse((q) => { const m = q as Mesh; if (!m.isMesh || !name.test((m.material as Material).name)) return; let w = made.get(m.material as Material); if (!w) { made.set(m.material as Material, (w = weathered(m.material as MeshStandardMaterial, { ...o, dirt: clamp((d.wear - 0.5) * 2, 0.1, 1), seed: d.seed }))); first ??= w; } m.material = w; }); return first; }
 /** Skis under the tyres, flat on the snow when the aircraft stands. */
 export function skis(craft: Craft, f: Airframe): void {
   const tail = f.wheels.find((w) => w.at[2] > 2), main = f.wheels[0], lean = tail ? Math.atan((tail.at[1] - tail.radius - main.at[1] + main.radius) / (tail.at[2] - main.at[2])) : 0;
@@ -98,7 +104,7 @@ function along(hull: Hull, foot: { y: number }, z: number, angle: number): numbe
 
 /** A strut-braced high-wing single with a cabin for four: bush plane on big tyres, or trainer on a nose wheel. */
 function highWing(g: Game, f: Airframe, d: Dress, trainer: boolean): Craft {
-  const mats = materials(g, d), root = new Group(), add = shop(mats, root), k = new Kit(); Object.assign(k.size, { paint: 1.5, accent: 1.5, trim: 1.5 });
+  const mats = materials(g, d); age(mats, d, { exhausts: [[-0.23, -0.68, -1.24], [0.23, -0.68, -1.24]], oil: { front: -2.2, length: 2.6, y: -0.3 } }); const root = new Group(), add = shop(mats, root), k = new Kit(); Object.assign(k.size, { paint: 1.5, accent: 1.5, trim: 1.5 });
   const hull = new Hull([
     [-2.2, 0.27, -0.2, 0.2, 0.02, 2.1, 2.1], [-2.13, 0.355, -0.31, 0.275, 0.01, 2.4, 2.4], [-1.85, 0.43, -0.42, 0.335, 0.0, 2.8, 2.7], [-1.25, 0.525, -0.59, 0.4, 0.0, 3.2, 3.0], [-0.95, 0.56, -0.66, 0.47, 0.05, 3.4, 3.2], [-0.45, 0.575, -0.68, 1.07, 0.1, 3.6, 3.6],
     [0.45, 0.575, -0.66, 1.07, 0.1, 3.6, 3.6], [1.12, 0.54, -0.58, 1.0, 0.1, 3.1, 3.0], [1.75, 0.45, -0.41, 0.85, 0.13, 2.7, 2.5], [3.0, 0.285, -0.12, 0.64, 0.21, 2.4, 2.2], [4.3, 0.125, 0.08, 0.47, 0.27, 2.2, 2.0], [5.02, 0.035, 0.2, 0.4, 0.3, 2, 2],
@@ -152,7 +158,7 @@ function highWing(g: Game, f: Airframe, d: Dress, trainer: boolean): Craft {
   // --- cabin
   const eye: P3 = [-0.265, 0.63, -0.1], seat: P3 = [-0.265, -0.13, 0.02], sp = f.speeds, tank = f.fuel;
   const c = cabin(wall, {
-    floor: -0.46, roof: 0.822, panelZ: -0.79, panelY: -0.052, panelTilt: 7, eye, seat, windows, front: -1.22, back: 1.1, foot, head, base: low, load: trainer ? 'none' : 'mail', brace: false, yoke: 'wheel',
+    floor: -0.46, roof: 0.822, panelZ: -0.79, panelY: -0.052, panelTilt: 7, eye, seat, windows, front: -1.22, nose: (y) => hull.half(-1.22, y), back: 1.1, foot, head, base: low, load: trainer ? 'none' : 'mail', brace: false, yoke: 'wheel',
     panel: { units: d.units, redline: E.rpm, tank: 1, marks: { flapsLow: 24.5, flapsHigh: 44, stall: 27, caution: f.never * 0.86, never: f.never }, slots: [
       ['speed', -0.447, 0.352, 0.092], ['horizon', -0.342, 0.352, 0.092], ['altitude', -0.237, 0.352, 0.092], ['turn', -0.447, 0.243, 0.092], ['heading', -0.342, 0.243, 0.092], ['climb', -0.237, 0.243, 0.092], ['rpm', -0.132, 0.352, 0.092], ['manifold', -0.132, 0.243, 0.092],
       ['oilPressure', -0.045, 0.375, 0.054], ['oilTemp', 0.02, 0.375, 0.054], ['fuelLeft', -0.045, 0.309, 0.054], ['fuelRight', 0.02, 0.309, 0.054], ['amps', -0.045, 0.243, 0.054], ['carbTemp', 0.02, 0.243, 0.054], ['clock', 0.352, 0.366, 0.06], ['outside', 0.352, 0.293, 0.054], ['suction', 0.352, 0.226, 0.054], ['beacon', 0.44, 0.335, 0.092],
@@ -165,7 +171,7 @@ function highWing(g: Game, f: Airframe, d: Dress, trainer: boolean): Craft {
   return {
     root, mats, parts: { ailerons: moving.aileron, flaps: moving.flap, elevators, rudders: [rudder], wheels }, props: [{ propeller: prop, engine: 0 }], panel: c.panel, compass: c.compass, yokes: c.yokes, levers: c.levers, pedals: c.pedals, eye,
     mounts: {
-      driver: [eye[0], eye[1], eye[2] - 0.12, 0, -2.5], eyes: [eye[0], eye[1], eye[2] - 0.12, 0, -8], shoulder: [0.08, 0.7, 0.55, -7, -6], passenger: [0.265, 0.6, -0.08, -9, -8], dash: [0.02, 0.47, -0.9, 0, -2], face: [0.1, 0.47, -0.86, 196, 1], cabin: [0.2, 0.7, 0.92, -9, -9], rear: [0, 0.68, 1.0, 0, -8],
+      driver: [eye[0], eye[1], eye[2] - 0.12, 0, -2.5], eyes: [eye[0], eye[1], eye[2] - 0.12, 0, -8], shoulder: [0.06, 0.71, 0.62, -10, -6], passenger: [0.265, 0.6, -0.08, -9, -8], dash: [0.02, 0.47, -0.9, 0, -2], face: [0.1, 0.47, -0.86, 196, 1], cabin: [0.2, 0.7, 0.92, -9, -9], rear: [0, 0.68, 1.0, 0, -8],
       nose: [0, 0.57, -1.35, 0, -6], bonnet: [0, 0.57, -1.35, 0, -6], wing_l: [-3.2, 0.69, -0.05, 4, -7], wing_r: [3.2, 0.69, -0.05, -4, -7], strut: [2.2, 0.35, -0.5, -62, -4], tail: [0, 1.95, 4.4, 0, -10], roof: [0, 1.32, 0.2, 0, -8], belly: [0, -0.72, 0.4, 0, -4], gear: [-1.75, -0.45, 0.5, 14, -10], bumper: [0, -0.5, -1.2, 0, -4],
     },
     windows: [{ at: [0, 0.65, -0.84], size: [0.92, 0.68], yaw: 0, pitch: 40 }, ...[-1, 1].flatMap((s) => windows.map((w) => ({ at: [s * 0.5, (w.y0 + w.y1) / 2, (w.z0 + w.z1) / 2] as P3, size: [w.z1 - w.z0 - 0.04, w.y1 - w.y0 - 0.04] as P2, yaw: s * 90, pitch: 0 })))],
@@ -176,23 +182,30 @@ function highWing(g: Game, f: Airframe, d: Dress, trainer: boolean): Craft {
 
 /** A small twin-engined jet of the 1980s: the library's model outside and round the seat, our panel, radar scope and head-up display. */
 function jet(g: Game, f: Airframe, d: Dress, model: Group): Craft {
-  const mats = materials(g, d), at: P3 = [0, 1.64, 1], root = dressed(model, at, mats, /^needle_/, /_(adi|ai|asi|clock|alt|aoa|egt|flaps|tac|transponder|trbn1|vsi|fuel|fuelctrl|fuelflow|gears|hsi|hydrolic|intercom|gmeter|master|oil|ralt|NONE)(\.png)?$|^DefaultWhite_NONE/), add = shop(mats, root), k = new Kit(), eye: P3 = [0, 0.55, -3.7];
-  const holder = new Object3D(); holder.position.set(0, -0.02, -4.32); holder.rotation.x = -0.2; root.add(holder); const W = 0.62, H = 0.434, X = (px: number) => (px / 1499 - 0.5) * W, Y = (py: number) => (1 - py / 1049) * H, D = (r: number) => (r / 1499) * W * 2 * 0.98;
+  const mats = materials(g, d), at: P3 = [0, 1.64, 1], root = dressed(model, at, mats, /^needle_/, /_(adi|ai|asi|clock|alt|aoa|egt|flaps|tac|transponder|trbn1|vsi|fuel|fuelctrl|fuelflow|gears|hsi|hydrolic|intercom|gmeter|master|oil|ralt|NONE)(\.png)?$|^DefaultWhite_NONE/), add = shop(mats, root), k = new Kit(), eye: P3 = [0, 0.47, -3.7];
+  const holder = new Object3D(); holder.position.set(0, -0.12, -4.29); holder.rotation.x = -0.04; root.add(holder); const W = 0.62, H = 0.434, X = (px: number) => (px / 1499 - 0.5) * W, Y = (py: number) => (1 - py / 1049) * H, D = (r: number) => (r / 1499) * W * 2 * 0.98;
   const panel = new Panel({ units: 'knots', redline: 100, turbine: true, tank: 1, marks: { flapsLow: 60, flapsHigh: 118, stall: 75, caution: 260, never: f.never }, slots: [
     ['speed', X(298), Y(312), D(117)], ['altitude', X(1208), Y(312), D(117)], ['horizon', X(750), Y(170), D(134)], ['heading', X(447), Y(530), D(90)], ['climb', X(1056), Y(530), D(90)], ['alpha', X(165), Y(710), D(78)], ['accel', X(362), Y(718), D(70)], ['exhaust', X(1125), Y(718), D(70)], ['mach', X(1326), Y(710), D(80)], ['rpm', X(619), Y(878), D(100)], ['fuelLeft', X(885), Y(878), D(100)],
   ] }, { metal: mats.steel, dark: mats.dark, glass: mats.pane }, '#ffb890'); holder.add(panel.object);
   const p = new Kit(), holes = panel.hollow.map(([x, y, r]) => { const l: P2[] = []; for (let i = 0; i < 26; i++) l.push([x + Math.cos((i / 26) * 6.2832) * r * 0.99, y + Math.sin((i / 26) * 6.2832) * r * 0.99]); return l; }), scope = new Scope(X(752), Y(548), 0.142); holes.push([[X(585), Y(712)], [X(919), Y(712)], [X(919), Y(386)], [X(585), Y(386)]]);
   p.sheet('jetPanel', [[-W / 2, 0], [W / 2, 0], [W / 2, H * 0.8], [W * 0.36, H], [-W * 0.36, H], [-W / 2, H * 0.8]], holes, (x, y) => [x, y, 0], { uv: (x, y) => [x / W + 0.5, 1 - y / H] }); p.poly('edge', [[-W / 2, 0, -0.07], [W / 2, 0, -0.07], [W / 2, H, -0.07], [-W / 2, H, -0.07]]); mats.jetPanel = (g.props as any).flat('aircraft_panel_jet', false).clone(); mats.jetPanel.roughness = 0.6; holder.add(p.build(mats), scope.mesh);
-  k.skin('wrinkle', 6, 10, (u, v) => { const x = lerp(-0.34, 0.34, v), q = 1 - (x / 0.36) ** 2; return [x, 0.415 + 0.05 * q - 0.05 * u, lerp(-4.36, -4.85, u)]; }, { inside: true }); k.tube('dark', [[-0.33, 0.42, -4.36], [-0.2, 0.452, -4.365], [0, 0.466, -4.37], [0.2, 0.452, -4.365], [0.33, 0.42, -4.36]], 0.012, 8); // glareshield
+  // Everything on top of the panel has to fit under the low glass: `hood` is the glareshield's height, cut to the inside of the windscreen.
+  const hood = (x: number, z: number) => Math.min(0.352 - 0.35 * x * x + 0.11 * (z + 4.25), 0.473 + (z < -4.4 ? 0.42 : 0.3) * (z + 4.4) - 0.27 * (Math.abs(x) / 0.32) ** 2.6);
+  k.skin('wrinkle', 6, 14, (u, v) => { const x = lerp(-0.31, 0.31, v), z = lerp(-4.25, -4.74, u); return [x, hood(x, z), z]; }, { inside: true }); k.tube('dark', [-0.305, -0.24, -0.15, 0, 0.15, 0.24, 0.305].map((x): P3 => [x, hood(x, -4.25) - 0.006, -4.25]), 0.011, 8);
   // Combiner glass on its posts, and the picture that floats far ahead in it.
-  k.at(move(0, 0.545, -4.53, 0.52), () => { k.box('combiner', 0, 0, 0, 0.2, 0.17, 0.004, 0.0005); for (const s of [-1, 1]) k.box('dark', s * 0.104, -0.02, 0, 0.006, 0.16, 0.012, 0.001); }); k.box('dark', 0, 0.463, -4.5, 0.15, 0.03, 0.17); const headUp = new HeadUp(eye, { at: [0, 0.545, -4.53], width: 0.2, height: 0.15 }); root.add(headUp.mesh);
+  k.at(move(0, 0.424, -4.327, 0.52), () => { k.box('combiner', 0, 0, 0, 0.19, 0.148, 0.004, 0.0005); for (const s of [-1, 1]) k.box('dark', s * 0.099, -0.014, 0, 0.006, 0.14, 0.012, 0.001); }); k.box('dark', 0, 0.357, -4.42, 0.14, 0.04, 0.12, 0.006); const headUp = new HeadUp({ at: [0, 0.424, -4.327], width: 0.186, height: 0.144, lean: 0.52 }); root.add(headUp.mesh);
   const st = new Kit(); st.tube('dark', [[0, 0, 0], [0, 0.2, -0.02], [0, 0.25, 0.0]], 0.02, 10); st.tube('knobBlack', [[0, 0.24, 0], [0, 0.31, 0.015], [0, 0.4, 0.0]], [0.021, 0.024, 0.022], 10); st.box('knobBlack', 0, 0.405, 0.004, 0.05, 0.03, 0.04); st.disc('red', [-0.012, 0.408, 0.026], 0.006, 8); const stick = add(st, 'yoke'); stick.position.set(0, -0.42, -3.98); stick.userData.home = stick.position.clone();
   const tl = new Kit(); tl.box('knobBlack', 0, 0.03, 0, 0.055, 0.055, 0.11, 0.012); tl.box('dark', 0, -0.03, 0, 0.02, 0.08, 0.04); const throttle = add(tl, 'throttle'); throttle.position.set(-0.3, 0.02, -3.82); throttle.userData.home = throttle.position.clone(); const left = new Object3D(), right = new Object3D(); left.position.set(0, 0.065, 0.02); left.quaternion.set(0, 1, 0, 0); throttle.add(left); right.position.set(0, 0.34, 0.012); right.quaternion.set(0, Math.SQRT1_2, Math.SQRT1_2, 0); stick.add(right);
   const flames = f.engines.map((e) => { const q = new Kit(); q.ring('flame', [0, 0, 0], [[0.23, 0], [0.24, 0.35], [0.2, 1.1], [0.12, 2.1], [0.02, 3.2]] as P2[], 16, undefined, true); const m = mats.white.clone(); m.color = new Color('#000000'); m.emissive = new Color('#ffb070'); m.emissiveIntensity = 0; m.transparent = true; m.opacity = 0.5; m.depthWrite = false; m.blending = AdditiveBlending; m.side = DoubleSide; const o = q.build({ ...mats, flame: m }).children[0] as Mesh; o.position.set(e.at[0], e.at[1] + 0.18, 5.65); o.visible = false; o.userData.solid = false; o.userData.rays = false; root.add(o); return o; });
   const pane = new Pane(d.seed, d.wear * 0.5, '#f2f6f3'), old = mats.glass; root.traverse((o) => { if ((o as Mesh).material === old) (o as Mesh).material = pane.material; }); const gear: Object3D[] = []; root.traverse((o) => { if (o.name === 'gear') gear.push(o); }); root.add(k.build(mats));
+  // The model knows its wheel wells only open. These lids close them, flush with the skin and with its picture running on across them.
+  const lid = new Kit(), wing: P2[] = [[0.65, 0.39], [0.9, 0.322], [1.698, 0.553], [1.698, 0.825], [1.683, 1.1], [1.53, 0.985], [1.475, 0.925], [1.3, 0.908], [0.65, 0.887]]; mats.hull = ageModel(root, /^DefaultWhite$/, d, { at, exhausts: [] }) ?? mats.paint;
+  for (const s of [1, -1]) lid.sheet('hull', wing.map(([x, z]): P2 => [x * s, z]), [], (x, z) => [x, -0.402 + 0.015 * (Math.abs(x) - 0.7) + 0.0333 * (z - 0.3), z], { uv: (x, z) => [(s > 0 ? 0.2818 : 0.3185) - 0.083 * (x - s * 0.7), 0.2579 - 0.0831 * (z - 0.3)] });
+  for (const [x0, x1, z0, z1] of [[-0.288, -0.002, -5.365, -4.905], [0.002, 0.288, -5.365, -4.905], [-0.17, -0.002, -5.465, -5.367], [0.002, 0.17, -5.465, -5.367]]) lid.skin('hull', 6, 2, (u, v) => { const x = lerp(x0, x1, u), z = lerp(z0, z1, v); return [x, -0.676 - 0.0288 * (z + 5.52) + 0.66 * x * x, z]; }, { uv: (_u, _v, [x, , z]) => [0.3109 + 0.0577 * (z + 5.52), 0.7558 - 0.0588 * x] });
+  const lids = lid.build(mats); root.add(lids);
   return {
-    root, mats, parts: { ailerons: [], flaps: [], elevators: [], rudders: [], wheels: new Map() }, props: [], panel, compass: null, yokes: [stick], levers: { throttle }, pedals: [], eye, stick: true, grips: { left, right }, scope, headUp, gear, flames,
-    mounts: { driver: [eye[0], eye[1] + 0.02, eye[2] - 0.04, 0, -9], eyes: [eye[0], eye[1], eye[2], 0, -5], shoulder: [0.13, 0.6, -3.6, -6, -12.5], passenger: [0, 0.75, -2.6, 0, -8], dash: [0, 0.5, -4.42, 0, -2], face: [0.05, 0.5, -4.32, 183, 4], cabin: [0.12, 0.65, -3.2, -4, -10], rear: [0, 0.85, -2.4, 0, -8], nose: [0, 0.35, -5.9, 0, -5], bonnet: [0, 0.35, -5.9, 0, -5], wing_l: [-3.3, 0.35, 0.9, 9, -4], wing_r: [3.3, 0.35, 0.9, -9, -4], tail: [0, 2.6, 4.5, 0, -9], roof: [0, 1.0, -1.9, 0, -6], belly: [0, -0.75, -1.7, 0, -3], gear: [-0.9, -0.7, 0.9, 6, -6], bumper: [0, -0.1, -8.1, 0, 0] },
+    root, mats, parts: { ailerons: [], flaps: [], elevators: [], rudders: [], wheels: new Map() }, props: [], panel, compass: null, yokes: [stick], levers: { throttle }, pedals: [], eye, stick: true, low: true, grips: { left, right }, scope, headUp, gear, lids, flames,
+    mounts: { driver: [eye[0], eye[1] + 0.02, eye[2] - 0.04, 0, -9], eyes: [eye[0], eye[1], eye[2], 0, -5], shoulder: [0.1, 0.51, -3.6, -5, -11.5], passenger: [0, 0.64, -2.6, 0, -8], dash: [0, 0.4, -4.5, 0, -2], face: [0.06, 0.42, -4.2, 185, 4], cabin: [0.2, 0.57, -3.25, -8, -10], rear: [0, 0.68, -2.3, 0, -8], nose: [0, 0.35, -5.9, 0, -5], bonnet: [0, 0.35, -5.9, 0, -5], wing_l: [-3.3, 0.35, 0.9, 9, -4], wing_r: [3.3, 0.35, 0.9, -9, -4], tail: [0, 2.6, 4.5, 0, -9], roof: [0, 1.0, -1.9, 0, -6], belly: [0, -0.75, -1.7, 0, -3], gear: [-0.9, -0.7, 0.9, 6, -6], bumper: [0, -0.1, -8.1, 0, 0] },
     windows: [{ at: [0, 0.9, -3.8], size: [0.62, 1.7], yaw: 0, pitch: 90 }, ...[-1, 1].map((s) => ({ at: [s * 0.36, 0.55, -3.8] as P3, size: [1.4, 0.4] as P2, yaw: s * 90, pitch: 25 }))], panes: [pane],
     lamps: { landing: [[0, -0.9, -5.1, 0, -3]], left: [-3.9, -0.02, 0.3], right: [3.9, -0.02, 0.3], tail: [0, 0.3, 6.2] }, boxes: [[[-0.6, -0.85, -8.1], [0.6, 0.9, 6]], [[-3.9, -0.25, -1.2], [3.9, 0, 1.4]], [[-0.1, 0.4, 2.5], [0.1, 2.4, 6]]], hot: [[-0.42, 0.1, 6], [0.42, 0.1, 6]],
   };
@@ -209,7 +222,7 @@ function tailplane(k: Kit, root: Group, mats: Mats, o: { root: number; tip: numb
 
 /** Low-wing sprayer: radial engine, hopper in front of a high, caged cockpit, booms under the wing. */
 function duster(g: Game, f: Airframe, d: Dress): Craft {
-  const mats = materials(g, d), root = new Group(), add = shop(mats, root), k = new Kit(); Object.assign(k.size, { paint: 1.5, accent: 1.5, trim: 1.5, vinyl: 0.62, wrinkle: 0.4 }); lampPaint(mats); mats.engine = (g.props as any).flat('radial_engine', false).clone(); mats.engine.roughness = 0.6;
+  const mats = materials(g, d); age(mats, d, { exhausts: [[-0.62, -0.46, -1.1], [0.62, -0.46, -1.1]], oil: { front: -2.62, length: 3.4, y: -0.15 } }); const root = new Group(), add = shop(mats, root), k = new Kit(); Object.assign(k.size, { paint: 1.5, accent: 1.5, trim: 1.5, vinyl: 0.62, wrinkle: 0.4 }); lampPaint(mats); mats.engine = (g.props as any).flat('radial_engine', false).clone(); mats.engine.roughness = 0.6;
   const hull = new Hull([[-2.62, 0.55, -0.48, 0.64, 0.08, 2, 2], [-2.5, 0.63, -0.55, 0.71, 0.08, 2, 2], [-1.8, 0.65, -0.58, 0.74, 0.08, 2, 2], [-1.55, 0.55, -0.6, 0.6, 0.02, 2.8, 2.4], [-0.4, 0.55, -0.66, 0.7, 0, 3, 2.6], [0.3, 0.53, -0.64, 0.8, 0, 3, 2.6], [1.35, 0.47, -0.55, 0.78, 0.02, 2.8, 2.3], [2.6, 0.32, -0.32, 0.62, 0.1, 2.4, 2.2], [4.3, 0.14, 0.02, 0.5, 0.25, 2.2, 2], [5.25, 0.04, 0.16, 0.42, 0.3, 2, 2]]);
   // The body, open on top where the cockpit is.
   const o0 = 0.1, o1 = 1.34, line = (z: number) => lerp(0.0, 0.3, clamp(z / 5, 0, 1)), dress: Paint = { coats: ['paint', 'trim', 'paint'], lines: [(z) => line(z) - 0.05, (z) => line(z) + 0.04] }, rim = (z: number) => { const [, w, , , , , hi] = hull.at(z); return 180 - Math.asin(clamp((0.415 / w) ** (hi / 2), 0, 1)) / RAD; };
@@ -241,7 +254,7 @@ function legs(f: Airframe, add: (k: Kit, n: string) => Object3D, root: Group, k:
 
 /** Nineteen-seat commuter with two propeller turbines: a real cockpit in front, dark cabin windows behind. */
 function commuter(g: Game, f: Airframe, d: Dress): Craft {
-  const mats = materials(g, d), root = new Group(), add = shop(mats, root), k = new Kit(); Object.assign(k.size, { paint: 1.5, accent: 1.5, trim: 1.5 }); lampPaint(mats);
+  const mats = materials(g, d); age(mats, d, { exhausts: f.engines.flatMap((e) => [-0.47, 0.47].map((x): P3 => [e.at[0] + x, e.at[1] - 0.08, -1.2])) }); const root = new Group(), add = shop(mats, root), k = new Kit(); Object.assign(k.size, { paint: 1.5, accent: 1.5, trim: 1.5 }); lampPaint(mats);
   const hull = new Hull([[-6, 0.05, -0.12, 0.05, -0.04, 2, 2], [-5.75, 0.27, -0.36, 0.2, -0.07, 2, 2], [-5.0, 0.58, -0.68, 0.4, -0.07, 2.2, 2.2], [-4.3, 0.77, -0.84, 0.56, -0.03, 2.4, 2.4], [-3.35, 0.86, -0.9, 1.12, 0.05, 2.7, 2.7], [-2.3, 0.88, -0.92, 1.14, 0.05, 2.7, 2.7], [2.6, 0.88, -0.92, 1.14, 0.05, 2.7, 2.7], [4.4, 0.6, -0.5, 1.05, 0.2, 2.4, 2.3], [6.2, 0.24, 0.1, 0.88, 0.42, 2.2, 2], [7.2, 0.07, 0.34, 0.74, 0.5, 2, 2]]);
   const sill = 0.24, roof = 0.9, foot = { z: -4.2, side: 0.7, y: 0.5 }, head = { z: -3.42, y: 0.9, half: 0.6 }, back = -2.35, wall = (z: number, y: number): number => { const w = hull.half(z, Math.min(y, sill)); return y <= sill ? w : w - 0.27 * clamp((y - sill) / 0.66, 0, 1.1) ** 1.7; }, line = (z: number) => lerp(0.02, 0.36, clamp((z + 5) / 12, 0, 1)), dress: Paint = { coats: ['paint', 'trim', 'accent', 'paint'], lines: [(z) => line(z) - 0.1, (z) => line(z) - 0.04, (z) => line(z) + 0.1] };
   coat(k, hull, -6, foot.z, 16, 34, dress, { wide: 4, end: (a) => foot.z - 0.3 * (1 - along(hull, foot, foot.z - 0.15, a) ** 2.2) });
@@ -256,7 +269,7 @@ function commuter(g: Game, f: Airframe, d: Dress): Craft {
   const nac = new Hull([[-2.05, 0.2, -0.26, 0.2, -0.03, 2, 2], [-1.95, 0.27, -0.4, 0.26, -0.05, 2, 2], [-1.2, 0.36, -0.5, 0.34, -0.06, 2.3, 2.2], [0.2, 0.36, -0.46, 0.36, -0.05, 2.3, 2.2], [1.4, 0.24, -0.18, 0.3, 0.05, 2.2, 2], [2.1, 0.05, 0.05, 0.2, 0.12, 2, 2]]), mv = wings(k, root, mats, W);
   for (const [i, e] of f.engines.entries()) { const s = Math.sign(e.at[0]); k.at(move(e.at[0], e.at[1] - 0.02, 0), () => { coat(k, nac, -2.05, 2.1, 22, 24, { coats: ['accent', 'paint'], lines: [() => -0.02] }, { wide: 1.6 }); k.box('edge', 0, -0.28, -2.02, 0.26, 0.11, 0.05, 0.02); for (const q of [-1, 1]) k.tube('soot', [[q * 0.3, -0.05, -1.55], [q * 0.44, -0.06, -1.42], [q * 0.47, -0.06, -1.2]], 0.065, 10, { flat: 0.6 }); }); const p = new Propeller(add, e.prop!.diameter / 2, 3, { chord: 0.21, hub: 0.12, spinner: 0.2, turn: e.turn, tips: 'white' }); p.object.position.set(...e.at); root.add(p.object); props.push({ propeller: p, engine: i }); void s; }
   const elevators = tailplane(k, root, mats, { root: 1.5, tip: 0.8, half: 3.05, y: 1.35, z: 5.75, sweep: 8, from: 0.03 }), rudder = slab(k, { root: 2.3, tip: 1.05, height: 2.5, y: 0.7, z: 4.7, sweep: 32, thick: 0.1, hinge: 0.36, upright: true }, 'accent', add, 'rudder'), wheels = legs(f, add, root, k, mats, 0.42, (w) => (w.brake ? [w.at[0], -0.3, w.at[2] - 0.1] : [0, -0.6, w.at[2]]), gear);
-  const eye: P3 = [-0.42, 0.62, -3.08], E = f.engines[0], c = cabin(wall, { floor: -0.55, roof: 0.86, panelZ: -3.86, panelY: 0.0, panelTilt: 9, eye, seat: [-0.42, -0.16, -2.95], windows: wins, front: -4.35, back: back - 0.02, foot, head, base: low, load: 'none', brace: false, yoke: 'wheel', wide: 1.4, panel: { units: d.units, redline: 100, turbine: true, tank: 1, marks: { flapsLow: 42, flapsHigh: 80, stall: 47, caution: 104, never: f.never }, slots: [
+  const eye: P3 = [-0.42, 0.62, -3.08], E = f.engines[0], c = cabin(wall, { floor: -0.55, roof: 0.86, panelZ: -3.86, panelY: 0.0, panelTilt: 9, eye, seat: [-0.42, -0.16, -2.95], windows: wins, front: -4.35, nose: (y) => hull.half(-4.35, y), back: back - 0.02, foot, head, base: low, load: 'none', brace: false, yoke: 'wheel', wide: 1.4, panel: { units: d.units, redline: 100, turbine: true, tank: 1, marks: { flapsLow: 42, flapsHigh: 80, stall: 47, caution: 104, never: f.never }, slots: [
     ['speed', -0.447, 0.352, 0.092], ['horizon', -0.342, 0.352, 0.092], ['altitude', -0.237, 0.352, 0.092], ['turn', -0.447, 0.243, 0.092], ['heading', -0.342, 0.243, 0.092], ['climb', -0.237, 0.243, 0.092], ['rpm', -0.132, 0.352, 0.092], ['rpm2', -0.03, 0.352, 0.092], ['manifold', -0.132, 0.243, 0.092], ['torque2', -0.03, 0.243, 0.092], ['fuelLeft', 0.352, 0.366, 0.054], ['fuelRight', 0.352, 0.3, 0.054], ['clock', 0.352, 0.232, 0.054], ['beacon', 0.44, 0.335, 0.092], ['oilPressure', 0.42, 0.24, 0.054], ['oilTemp', 0.482, 0.24, 0.054]] } }, mats, add); root.add(c.object);
   const front = new Pane(d.seed, d.wear * 0.7, '#eef4ef', [[0.28, 0.12, 0.2], [0.72, 0.12, 0.2]]), side = new Pane(d.seed + 7, d.wear * 0.7, '#eef4ef', [[0.4, 0.4, 0.2]]); mats.glass = side.material as any; (mats as any).screen = front.material; letters(root, hull, d, 3.4, 0.68, 0.32, d.trim); k.ring('navTail', [0, 0.6, 7.25], [[0, 0.03], [0.014, 0.024], [0.02, 0]] as P2[], 10); k.tube('metal', [[0, 1.13, -1.5], [0, 1.3, -1.4]], 0.01, 6); root.add(k.build(mats));
   return { root, mats, parts: { ailerons: mv.aileron, flaps: mv.flap, elevators, rudders: [rudder], wheels }, props, panel: c.panel, compass: c.compass, yokes: c.yokes, levers: c.levers, pedals: c.pedals, eye, headset: headset(mats), gear, panes: [front, side],
@@ -264,15 +277,22 @@ function commuter(g: Game, f: Airframe, d: Dress): Craft {
     windows: [{ at: [0, 0.72, -3.85], size: [1.25, 0.72], yaw: 0, pitch: 42 }, ...[-1, 1].flatMap((s) => wins.map((w) => ({ at: [s * 0.72, 0.54, (w.z0 + w.z1) / 2] as P3, size: [w.z1 - w.z0, 0.4] as P2, yaw: s * 90, pitch: 12 })))], lamps: { landing: [[-1.2, -0.3, -1.1, 0, -4], [1.2, -0.3, -1.1, 0, -4]], left: [-7.7, 0.36, 0], right: [7.7, 0.36, 0], tail: [0, 0.6, 7.3] }, boxes: [[[-0.9, -0.95, -5.9], [0.9, 1.15, 3]], [[-0.55, -0.4, 3], [0.55, 1.1, 7]], [[-7.7, -0.6, -0.6], [7.7, 0.45, 1.7]], [[-3.05, 1.2, 5.6], [3.05, 1.5, 7.3]], [[-0.1, 0.7, 4.8], [0.1, 3.3, 7.4]]], hot: [[-2.9, -0.16, -1.1], [2.9, -0.16, -1.1]] };
 }
 
-/** Cuts the small separate pieces below a height out of a mesh, so that wheels can fold away: they become a mesh called 'gear'. */
-export function splitGear(scene: Group, material: string, below: number, behind: number): void {
-  const all: Mesh[] = []; scene.traverse((o) => { const m = o as Mesh; if (m.isMesh && (m.material as Material).name === material && m.geometry.index) all.push(m); });
+/** Part of a model that folds away with the wheels: |x|, y and z from .. to, in the model's own frame. */
+export type DoorBox = readonly [x: readonly [number, number], y: readonly [number, number], z: readonly [number, number]];
+/**
+ * Wheels, legs and doors of a model that came in one piece with its body: separate small bits low on it, and whatever lies wholly inside
+ * one of the `doors`, because some are welded on. They become meshes named 'gear' that can be hidden.
+ */
+export function splitGear(scene: Group, o: { material: string; below: number; behind: number; doors?: readonly DoorBox[] }): void {
+  const all: Mesh[] = [], at = new Vector3(), frame = new Matrix4(); scene.updateMatrixWorld(true); const back = scene.matrixWorld.clone().invert(); scene.traverse((q) => { const m = q as Mesh; if (m.isMesh && (m.material as Material).name === o.material && m.geometry.index) all.push(m); });
   for (const m of all) {
     const P = m.geometry.attributes.position, I = m.geometry.index!, key = new Map<string, number>(), up: number[] = [], id = new Int32Array(P.count), root = (a: number): number => { while (up[a] !== a) a = up[a] = up[up[a]]; return a; };
     for (let i = 0; i < P.count; i++) { const k = `${Math.round(P.getX(i) * 500)},${Math.round(P.getY(i) * 500)},${Math.round(P.getZ(i) * 500)}`; let v = key.get(k); if (v === undefined) { key.set(k, (v = up.length)); up.push(v); } id[i] = v; }
     for (let i = 0; i < I.count; i += 3) { const a = root(id[I.getX(i)]); up[root(id[I.getX(i + 1)])] = a; up[root(id[I.getX(i + 2)])] = a; }
     const box = new Map<number, [number, number]>(); for (let i = 0; i < I.count; i++) { const v = I.getX(i), r = root(id[v]), b = box.get(r) ?? [-9, 9], y = P.getY(v), z = P.getZ(v); b[0] = Math.max(b[0], y); b[1] = Math.min(b[1], z); box.set(r, b); }
-    const stay: number[] = [], fold: number[] = []; for (let i = 0; i < I.count; i += 3) { const b = box.get(root(id[I.getX(i)]))!; (b[0] < below && b[1] > behind ? fold : stay).push(I.getX(i), I.getX(i + 1), I.getX(i + 2)); }
+    // Which doors a corner lies in, one bit each.
+    frame.multiplyMatrices(back, m.matrixWorld); const inside = new Uint8Array(P.count); (o.doors ?? []).forEach(([x, y, z], n) => { for (let i = 0; i < P.count; i++) { at.fromBufferAttribute(P as BufferAttribute, i).applyMatrix4(frame); const a = Math.abs(at.x); if (a >= x[0] && a <= x[1] && at.y >= y[0] && at.y <= y[1] && at.z >= z[0] && at.z <= z[1]) inside[i] |= 1 << n; } });
+    const stay: number[] = [], fold: number[] = []; for (let i = 0; i < I.count; i += 3) { const t = [I.getX(i), I.getX(i + 1), I.getX(i + 2)], b = box.get(root(id[t[0]]))!; ((b[0] < o.below && b[1] > o.behind) || inside[t[0]] & inside[t[1]] & inside[t[2]] ? fold : stay).push(...t); }
     if (!fold.length) continue; const g = m.geometry.clone(); g.setIndex(fold); m.geometry = m.geometry.clone(); m.geometry.setIndex(stay); const legs = new Mesh(g, m.material); legs.name = 'gear'; m.add(legs);
   }
 }

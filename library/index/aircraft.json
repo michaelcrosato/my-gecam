@@ -359,10 +359,40 @@
    "gear": {
     "material": "DefaultWhite",
     "below": 1.32,
-    "behind": -4.6
+    "behind": -4.6,
+    "doors": [
+     [
+      [
+       1.3,
+       2
+      ],
+      [
+       -9,
+       1.31
+      ],
+      [
+       1.1,
+       2.3
+      ]
+     ],
+     [
+      [
+       0,
+       0.3
+      ],
+      [
+       -9,
+       1.02
+      ],
+      [
+       -4.7,
+       -3.6
+      ]
+     ]
+    ]
    }
   },
-  "bytes": 1406620,
+  "bytes": 1469504,
   "licence": "CC-BY-4.0",
   "author": "helijah (Emmanuel Baranger), changed",
   "source": "https://sketchfab.com/3d-models/d5d22b4b37944f0e9bb1e77ede028f2f"
