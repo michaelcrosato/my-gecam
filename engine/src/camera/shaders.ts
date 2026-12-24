@@ -460,6 +460,81 @@ fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposur
   textureStore(dst, id.xy, vec4f(clamp(d, vec3f(0.0), vec3f(1.0)), 1.0));
 }`;
 
+/**
+ * How old footage reaches people: captured and squeezed by a video codec. This is one, small but real: every 8x8 block is
+ * predicted from the last decoded picture along its motion, and only the difference that survives quantising is added.
+ * Faint noise and texture never make it through, strong edges do, dark areas go flat and slightly blocky, fast motion breaks up.
+ */
+export const COPY = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: CopyU;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var before: texture_2d<f32>;
+@group(0) @binding(3) var velocity: texture_2d<f32>;
+@group(0) @binding(4) var samp: sampler;
+@group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+${YUV}
+var<workgroup> a: array<vec3f, 64>;
+var<workgroup> b: array<vec3f, 64>;
+fn C(k: u32, n: u32) -> f32 { return select(0.5, 0.35355339, k == 0u) * cos((2.0 * f32(n) + 1.0) * f32(k) * 0.19634954); }
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u, @builtin(local_invocation_id) q: vec3u, @builtin(workgroup_id) w: vec3u) {
+  let size = vec2f(textureDimensions(dst)); let i = q.y * 8u + q.x;
+  let mid = (vec2f(w.xy) * 8.0 + 4.0) / size;
+  let vs = vec2f(textureDimensions(velocity));
+  let mv = round(textureLoad(velocity, vec2u(clamp((mid - 0.5) / U.overscan + 0.5, vec2f(0.0), vec2f(0.999)) * vs), 0).xy / vs * size * U.overscan * 4.0) * 0.25;
+  let uv = (vec2f(id.xy) + 0.5 - mv) / size;
+  let pred = textureSampleLevel(before, samp, uv, 0.0).xyz;
+  let cur = toYuv(textureLoad(src, min(id.xy, vec2u(size) - 1u), 0).rgb);
+  a[i] = cur - pred * U.keep;
+  workgroupBarrier();
+  var s = vec3f(0.0);
+  for (var k = 0u; k < 8u; k++) { s += a[q.y * 8u + k] * C(q.x, k); }
+  b[i] = s;
+  workgroupBarrier();
+  s = vec3f(0.0);
+  for (var k = 0u; k < 8u; k++) { s += b[k * 8u + q.x] * C(q.y, k); }
+  // Quantise: coarser for fine detail, coarser still in fast motion, colour at half resolution.
+  let f = f32(q.x + q.y);
+  let stepY = U.quant * (1.0 + f * U.slope) * (1.0 + min(length(mv) * U.panic, 1.5));
+  let stepC = U.quant * 1.3 * (1.0 + f * U.slope * 1.6);
+  let st = vec3f(stepY, stepC, stepC);
+  let level = floor(abs(s) / st + vec3f(0.5 - U.dead));
+  a[i] = sign(s) * level * st;
+  if (q.x > 3u || q.y > 3u) { a[i].y = 0.0; a[i].z = 0.0; }
+  workgroupBarrier();
+  s = vec3f(0.0);
+  for (var k = 0u; k < 8u; k++) { s += a[k * 8u + q.x] * C(k, q.y); }
+  b[i] = s;
+  workgroupBarrier();
+  s = vec3f(0.0);
+  for (var k = 0u; k < 8u; k++) { s += b[q.y * 8u + k] * C(k, q.x); }
+  textureStore(dst, id.xy, vec4f(pred * U.keep + s, 1.0));
+}`;
+/** The codec's own smoothing across block edges; the result is also what the next picture is predicted from. */
+export const DEBLOCK = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: CopyU;
+@group(0) @binding(1) var src: texture_2d<f32>;
+@group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(3) var picture: texture_storage_2d<rgba16float, write>;
+${YUV}
+fn at(p: vec2i) -> vec3f { return textureLoad(src, clamp(p, vec2i(0), vec2i(textureDimensions(src)) - 1), 0).xyz; }
+fn edge(c: vec3f, p: vec2i, k: i32, d: vec2i) -> vec3f { // k: position within the block along d
+  if (k > 1 && k < 6) { return c; }
+  let s = select(-1, 1, k >= 6); let near = at(p + d * s * select(1, 2, k == 1 || k == 6)); let far = at(p - d * s);
+  let gap = abs(near - c); let flatness = abs(c - far);
+  let w = select(0.0, select(0.18, 0.36, k == 0 || k == 7), gap.x < U.quant * 1.3 && flatness.x < U.quant * 0.7);
+  return mix(c, near, w);
+}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  if (any(id.xy >= textureDimensions(dst))) { return; }
+  let p = vec2i(id.xy);
+  let c = at(p);
+  let o = 0.5 * (edge(c, p, p.x & 7, vec2i(1, 0)) + edge(c, p, p.y & 7, vec2i(0, 1)));
+  textureStore(dst, p, vec4f(o, 1.0));
+  textureStore(picture, p, vec4f(clamp(toRgb(o), vec3f(0.0), vec3f(1.0)), 1.0));
+}`;
+
 /** To the canvas: soft bicubic enlargement, black around the 4:3 picture. */
 export const PRESENT = /* wgsl */ `
 struct P { rect: vec4f, size: vec2f, fade: f32, pad: f32 }

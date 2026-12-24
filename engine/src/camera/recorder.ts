@@ -45,6 +45,7 @@ const biquad = (f: number, q: number) => {
 const onePole = (f: number) => 1 - Math.exp((-2 * Math.PI * f) / MHZ);
 
 export class Recorder {
+  /** The finished picture, 720x480 RGB. */
   readonly picture: GPUTexture;
   /** Text and captions burned in by the camera or the studio (premultiplied RGBA, 720x480). */
   readonly titles: GPUTexture;
@@ -80,12 +81,14 @@ export class Recorder {
       tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0 }),
       play: gpu.uniforms('play', { parity: 0, comb: 0.5, comb2: 0.05, weave: 1, contrast: 1, bright: 0, color: 1 }),
       film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5 }),
+      copy: gpu.uniforms('copy', { quant: 0.03, slope: 0.15, dead: 0.17, panic: 0.03, keep: 1, overscan: 1 }),
     });
     const T = (n: string, w: number, h: number, f: GPUTextureFormat = 'rgba16float') => (this.t[n] = gpu.texture(n, w, h, f));
     T('focused', rw, rh); T('shuttered', rw, rh);
     T('tilesA', Math.ceil(rw / 20), Math.ceil(rh / 20)); T('tilesB', Math.ceil(rw / 20), Math.ceil(rh / 20));
     T('photo', WIDTH, HEIGHT); T('video', WIDTH, HEIGHT); T('lag0', WIDTH, HEIGHT); T('lag1', WIDTH, HEIGHT);
     T('field', WIDTH, HEIGHT / 2); T('play0', WIDTH, HEIGHT / 2); T('play1', WIDTH, HEIGHT / 2);
+    T('master', WIDTH, HEIGHT); T('coded', WIDTH, HEIGHT); T('ref0', WIDTH, HEIGHT); T('ref1', WIDTH, HEIGHT);
     this.picture = T('picture', WIDTH, HEIGHT);
     this.titles = d.createTexture({ label: 'titles', size: [WIDTH, HEIGHT], format: 'rgba8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
     let w = rw, h = rh;
@@ -105,6 +108,7 @@ export class Recorder {
       expose: gpu.pass('expose', S.EXPOSE(u.lens.wgsl('LensU'))), columns: gpu.pass('columns', S.COLUMNS), meter: gpu.pass('meter', S.METER),
       elec: gpu.pass('electronics', S.ELECTRONICS(u.elec.wgsl('ElecU'))), field: gpu.pass('field', S.FIELD(u.field.wgsl('FieldU'))),
       tape: gpu.pass('tape', S.TAPE(u.tape.wgsl('TapeU'))), play: gpu.pass('playback', S.PLAYBACK(u.play.wgsl('PlayU'))), film: gpu.pass('film', S.FILM(u.film.wgsl('FilmU'))),
+      copy: gpu.pass('copy', S.COPY(u.copy.wgsl('CopyU'))), deblock: gpu.pass('deblock', S.DEBLOCK(u.copy.wgsl('CopyU'))),
     };
     const m = d.createShaderModule({ label: 'present', code: S.PRESENT });
     this.present = d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: canvasFormat }] } });
@@ -150,7 +154,8 @@ export class Recorder {
     if (model.film) {
       const f = model.film;
       u.film.set({ balance: set.balance, frame: index, time, contrast: f.contrast, base: f.base, white: f.white, mono: +f.mono, grain: f.grain, grainSize: f.grainSize, halation: f.halation, weave: f.weave, flicker: f.flicker, dust: f.dust, scratch: f.scratch }).upload();
-      p.film.run(enc, { U: u.film.buffer, photo: t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: this.picture }, S1);
+      p.film.run(enc, { U: u.film.buffer, photo: t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: t.master }, S1);
+      this.copy(enc, shot, index);
       return;
     }
     p.columns.run(enc, { photo: t.photo, columns: this.columns }, [WIDTH], [16]);
@@ -174,8 +179,19 @@ export class Recorder {
     const now = this.flip ? t.play0 : t.play1, before = this.flip ? t.play1 : t.play0;
     p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [HEIGHT / 2], [1]);
     u.play.set({ parity, comb2: 0.045, weave: 1 }).upload();
-    p.play.run(enc, { U: u.play.buffer, now, before, dst: this.picture }, S1);
+    p.play.run(enc, { U: u.play.buffer, now, before, dst: t.master }, S1);
+    this.copy(enc, shot, index);
     this.flip ^= 1;
+  }
+
+  private copyFlip = 0;
+  private copy(enc: GPUCommandEncoder, shot: Shot, index: number): void {
+    const { u, p, t } = this, c = this.model.copy, S1 = [WIDTH, HEIGHT];
+    const before = this.copyFlip ? t.ref0 : t.ref1, after = this.copyFlip ? t.ref1 : t.ref0;
+    this.copyFlip ^= 1;
+    u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 ? 0 : 1, overscan: 1 / shot.overscan }).upload();
+    p.copy.run(enc, { U: u.copy.buffer, src: t.master, before, velocity: shot.velocity, samp: this.samp, dst: t.coded }, S1);
+    p.deblock.run(enc, { U: u.copy.buffer, src: t.coded, dst: after, picture: this.picture }, S1);
   }
 
   /** Starts copying the light meter back; `meter` updates a couple of pictures later, like a real servo's delay. */

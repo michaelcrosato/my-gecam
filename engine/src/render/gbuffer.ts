@@ -1,0 +1,72 @@
+import {
+  type Camera, DepthTexture, FloatType, HalfFloatType, Lighting, NearestFilter, RedIntegerFormat, RenderTarget, RGBAFormat, RGFormat, RGBFormat, type Scene,
+  SRGBColorSpace, type Texture, UnsignedByteType, UnsignedInt101111Type, UnsignedIntType, type WebGPURenderer,
+} from 'three/webgpu';
+import * as TSL from 'three/tsl';
+
+const { mrt, vec4, vec3, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, velocity, packNormalToOctahedral, instanceIndex, Fn } = TSL as any;
+
+/** Row of the material table (1..4095), set by the scene sync; and an id per object so history never leaks between things. */
+const materialId = uniform(0, 'uint').onObjectUpdate(({ material }: any) => material.userData.gid ?? 1);
+const objectId = uniform(0, 'uint').onObjectUpdate(({ object }: any) => object.userData.gid ?? object.id);
+const packedId = Fn((builder: any) => {
+  const { object } = builder;
+  const id = object.isInstancedMesh || object.count > 1 ? objectId.add(instanceIndex) : objectId;
+  return materialId.shiftLeft(20).bitOr(id.bitAnd(0xfffff));
+}, 'uint');
+
+/**
+ * Everything the light needs to know about each pixel, drawn once by three.js:
+ *   albedo   rgba8unorm-srgb  base colour, roughness
+ *   normal   rgb10a2unorm     world normal (octahedral), metalness
+ *   emissive rg11b10ufloat    light given off, cd/m2 divided by EMISSIVE_SCALE
+ *   velocity rg16float        NDC motion since the last picture, y up
+ *   id       r32uint          material << 20 | object
+ *   depth    depth32float     reversed: 1 near, 0 far
+ */
+export class GBuffer {
+  readonly target: RenderTarget;
+  readonly albedo: Texture;
+  readonly normal: Texture;
+  readonly emissive: Texture;
+  readonly velocity: Texture;
+  readonly id: Texture;
+  readonly depth: DepthTexture;
+  private renderer: WebGPURenderer;
+  private outputs: any;
+  private noLights: any;
+
+  constructor(renderer: WebGPURenderer, width: number, height: number) {
+    this.renderer = renderer;
+    const rt = (this.target = new RenderTarget(width, height, { count: 5, depthBuffer: true, minFilter: NearestFilter, magFilter: NearestFilter, format: RGBAFormat, type: UnsignedByteType }));
+    this.depth = rt.depthTexture = new DepthTexture(width, height, FloatType);
+    const [a, n, e, v, i] = rt.textures as any[];
+    a.name = 'albedo'; a.colorSpace = SRGBColorSpace;
+    n.name = 'normal'; n.internalFormat = 'rgb10a2unorm';
+    e.name = 'emissive';
+    if (renderer.hasFeature('rg11b10ufloat-renderable')) { e.format = RGBFormat; e.type = UnsignedInt101111Type; } else e.type = HalfFloatType;
+    v.name = 'velocity'; v.format = RGFormat; v.type = HalfFloatType; // three finds the motion output by this name
+    i.name = 'id'; i.format = RedIntegerFormat; i.type = UnsignedIntType;
+    [this.albedo, this.normal, this.emissive, this.velocity, this.id] = [a, n, e, v, i];
+    this.outputs = mrt({
+      albedo: vec4(diffuseColor.rgb, roughness),
+      normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), metalness, 0),
+      emissive: vec3(emissive),
+      velocity,
+      id: packedId(),
+    });
+    this.noLights = new Lighting(); // no light loops in the shaders and no shadow maps: our own passes do the light
+    this.noLights.enabled = false;
+  }
+
+  private within<T>(fn: () => T): T {
+    const r = this.renderer as any, old = [r.getRenderTarget(), r.getMRT(), r.lighting, r.transparent];
+    r.setRenderTarget(this.target); r.setMRT(this.outputs); r.lighting = this.noLights; r.transparent = false;
+    try { return fn(); } finally { r.setRenderTarget(old[0]); r.setMRT(old[1]); r.lighting = old[2]; r.transparent = old[3]; }
+  }
+
+  render(scene: Scene, camera: Camera): void { this.within(() => this.renderer.render(scene, camera)); }
+  /** Builds every pipeline up front, so nothing stutters when it first appears. */
+  compile(scene: Scene, camera: Camera): Promise<unknown> { return this.within(() => (this.renderer as any).compileAsync(scene, camera)); }
+  dispose(): void { this.target.dispose(); }
+}

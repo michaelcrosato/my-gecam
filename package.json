@@ -1,0 +1,31 @@
+{
+  "name": "gecam",
+  "version": "0.1.0",
+  "private": true,
+  "description": "First-person 3D game engine for AI agents: every game looks like real 1980s and 90s camera footage",
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "bin": {
+    "gecam": "tools/gecam.mjs"
+  },
+  "exports": {
+    ".": "./engine/src/index.ts",
+    "./*": "./engine/src/*"
+  },
+  "scripts": {
+    "test": "node tools/gecam.mjs test",
+    "check": "tsc -p ."
+  },
+  "license": "MIT",
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.188.0",
+    "@webgpu/types": "^0.1.74",
+    "typescript": "^7.1.2"
+  }
+}
