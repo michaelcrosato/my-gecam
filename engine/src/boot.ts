@@ -15,6 +15,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
   try {
     const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality });
     if (tools) { hook(session); return; }
+    (globalThis as any).__gecamSession = session; // for tests and the curious
     const { GameScreens } = await import('./ui/screens.ts');
     session.screens = new GameScreens(session, stage, canvas);
     await session.load((s) => session.screens!.loading(s));

@@ -105,8 +105,8 @@ Start with GUIDE.md.`);
 };
 commands['-h'] = commands['--help'] = commands.help;
 
-const run = commands[cmd] ?? (await import('./lib/more.mjs').catch(() => ({})))[cmd];
+const run = commands[cmd] ?? (await import('./lib/more.mjs')).commands[cmd];
 try {
-  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, Object.keys(commands))[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: npx gecam help` : 'see: npx gecam help'); }
+  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'build', 'test'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: npx gecam help` : 'see: npx gecam help'); }
   await run({ rest, flags, num, gameDir, outDir, stage, oops, rel, journal });
 } catch (e) { console.error(e instanceof Oops || !process.env.DEBUG ? e.message : e); process.exitCode = 1; }

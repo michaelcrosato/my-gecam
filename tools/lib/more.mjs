@@ -1,0 +1,67 @@
+// The less frequent commands: new, look, build, test.
+import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, loadIndex, mentioned, ROOT, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
+const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
+const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
+
+async function make(c) {
+  const [name] = c.rest; if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) c.oops(`"${name ?? ''}" cannot be a game's name`, 'use small letters, digits and dashes: npx gecam new night-shift --like shooter');
+  const like = c.flags.like ?? 'walk', from = path.join(ROOT, 'tools/templates', like + '.ts'), have = fs.readdirSync(path.join(ROOT, 'tools/templates')).map((f) => f.replace('.ts', ''));
+  if (!fs.existsSync(from)) c.oops(`there is no template "${like}"`, `templates: ${have.join(', ')}`);
+  const dir = path.resolve('games', name); if (fs.existsSync(dir)) c.oops(`${c.rel(dir)} exists already`, 'pick another name, or edit that game.');
+  fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'game.ts'), fs.readFileSync(from, 'utf8'));
+  console.log(`${c.rel(dir)}/game.ts\nNext: edit it, then  npx gecam play ${c.rel(dir)}`);
+}
+
+/** Runs the game once to learn exactly which library things it uses, then packs those and nothing else. */
+async function buildGame(dir, { stage, seconds = 60, say = () => {} }) {
+  const items = loadIndex(dir), s = await stage(dir); let st;
+  try { await s.call('begin', true); st = await s.call('advance', seconds, 0.1); } finally { await s.close(); }
+  const written = [...mentioned(dir, items)].filter((id) => !id.startsWith('place:') || items[id]?.always), ids = [...withNeeds(new Set([...st.used, ...written]), items)].filter((id) => !id.includes(':'));
+  const { code } = await bundle(dir, { minify: true }), files = {}, index = {}, by = {};
+  for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
+  files['library.json'] = JSON.stringify(index);
+  const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
+  return html;
+}
+async function build(c) {
+  const dir = c.gameDir(), html = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 60), say: (t) => console.log(t) }), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html'));
+  fs.writeFileSync(out, html); console.log(`${c.rel(out)}  ${kb(html.length)}`);
+}
+
+/** Opens the finished file the way a player does, and tries it with every device. */
+async function testGame(c, dir) {
+  const { launch } = await import('./chrome.mjs'), lines = []; let bad = 0;
+  const check = (ok, what, fix) => { lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n      Fix: ${fix}`}`); if (!ok) bad++; };
+  const file = path.join(dir, 'game.html'); fs.writeFileSync(file, await buildGame(dir, { stage: c.stage }));
+  const b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  try {
+    const p = await b.newPage({ width: 1280, height: 720 }), net = []; await p.send('Network.enable'); p.on('Network.requestWillBeSent', (e) => { if (/^https?:/.test(e.request.url)) net.push(e.request.url); });
+    const t0 = performance.now(); await p.goto(file, { timeout: 240000 });
+    const phase = () => p.eval(() => globalThis.__gecamSession?.phase), until = async (want, ms) => { const t = performance.now(); while (performance.now() - t < ms) { if ((await phase()) === want) return true; if (p.errors.length) return false; await wait(100); } return false; };
+    const up = await until('title', slow ? 240000 : 60000); check(up, `opens from disk and reaches the title screen (${((performance.now() - t0) / 1000).toFixed(1)} s)`, p.errors[0]?.text.split('\n')[0] ?? 'the page never got there; run gecam play for the error.');
+    check(!net.length, 'uses no network', `it asked for ${net[0]}`); check(html(file) < 60e6, `file size ${kb(html(file))}`, 'over 60 MB: use fewer different models or shorter sounds.');
+    if (up) {
+      const t = await p.eval(() => __gecamSession.engine.time); await wait(1500); check((await p.eval(() => __gecamSession.engine.time)) > t, 'the title screen plays by itself', 'nothing moved: does autopilot() do anything?');
+      await p.press('Enter', 80); check(await until('play', slow ? 60000 : 15000), 'starts with a key', 'the title menu did not react to Enter.');
+      if (!slow) { const f0 = await p.eval(() => __gecamSession.engine.view.index); await wait(4000); const fps = ((await p.eval(() => __gecamSession.engine.view.index)) - f0) / 4, want = await p.eval(() => __gecamSession.engine.view.model.rate); check(fps > want * 0.92, `${fps.toFixed(0)} pictures a second (wants ${want})`, 'too slow: fewer moving objects or people; gecam play prints the graphics time.'); }
+      await p.press('Escape', 80); check(await until('pause', 8000), 'pauses with Esc', 'the pause action does not reach the session.'); await p.press('Enter', 80); check(await until('play', 8000), 'resumes', 'Resume must be the first item of the pause menu.');
+      await p.gamepad.connect(); await wait(300); await p.gamepad.set({ buttons: { 9: 1 } }); await wait(150); await p.gamepad.set({ buttons: { 9: 0 } }); check(await until('pause', 8000), 'pauses with the controller', 'the Options button is not read.');
+      check((await p.eval(() => __gecamSession.input.device)) === 'pad', 'prompts switch to the controller', 'input.device did not change.');
+    }
+    check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
+  } finally { await b.close(); }
+  const s = await c.stage(dir); try { await s.call('begin', true); let st, at = 0; while (at < 900) { st = await s.call('advance', 15, 0.1); at += 15; if (st.over) break; } check(!!st.over, st.over ? `the autopilot finishes a run: ${st.over.won ? 'won' : 'lost'} after ${st.time.toFixed(0)} s` : 'the autopilot finishes a run', 'after 15 minutes the game had not ended: call g.end() for both winning and losing.'); } catch (e) { check(false, 'the autopilot finishes a run', e.message.split('\n')[0]); } finally { await s.close(); }
+  console.log(lines.join('\n')); console.log(bad ? `${bad} problem${bad > 1 ? 's' : ''}.` : 'Ready to ship: ' + c.rel(file)); if (bad) process.exitCode = 1;
+}
+const html = (f) => fs.statSync(f).size;
+
+async function test(c) {
+  if (c.rest.length) return testGame(c, c.gameDir());
+  const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
+  const r = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...files], { cwd: ROOT, env, stdio: 'inherit' }); process.exitCode = r.status ?? 1;
+}
+const wrap = (fn) => (c) => fn(c);
+const commands = { new: wrap(make), build: wrap(build), test: wrap(test) };
+export default commands; export { commands };
+export const { build: buildCommand } = commands;
