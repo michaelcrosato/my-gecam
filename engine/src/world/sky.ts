@@ -1,0 +1,107 @@
+import type { Done, Game, SkyPart as Contract, Weather } from '../contract.ts';
+import { choose, fail, nearest } from '../core/errors.ts';
+import { moonAt, sunAt } from '../light/astronomy.ts';
+
+interface Look { cover: number; dense: number; haze: number; air: number; falling: number; wet: number; wind: number }
+/** What each weather means: cloud, how dark it is, haze, fog in the air, rain or snow, wet ground, wind in m/s. */
+const WEATHER: Record<Weather, Look> = {
+  clear: { cover: 0.08, dense: 0, haze: 1.2, air: 0, falling: 0, wet: 0, wind: 2 },
+  hazy: { cover: 0.22, dense: 0, haze: 5, air: 0.0007, falling: 0, wet: 0, wind: 1 },
+  broken: { cover: 0.5, dense: 0.1, haze: 1.7, air: 0, falling: 0, wet: 0, wind: 4 },
+  overcast: { cover: 1, dense: 0.2, haze: 2.2, air: 0.0003, falling: 0, wet: 0, wind: 3 },
+  rain: { cover: 1, dense: 0.5, haze: 3, air: 0.003, falling: 0.6, wet: 1, wind: 5 },
+  storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.005, falling: 1, wet: 1, wind: 12 },
+  snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.007, falling: 0.6, wet: 0, wind: 3 },
+  fog: { cover: 0.92, dense: 0.1, haze: 4, air: 0.03, falling: 0, wet: 0.35, wind: 0.5 },
+};
+const KEYS = ['cover', 'dense', 'haze', 'air', 'falling', 'wet', 'wind'] as const;
+
+/** Clock, sun, moon and weather. */
+export class SkyPart implements Contract {
+  frozen = false;
+  speed = 1;
+  wind = { speed: 2, heading: 60 };
+  glow = 0;
+  moonlight = 9;
+  haze = 0;
+  private g: Game;
+  private start: number;
+  private passed = 0;
+  private now: Look;
+  private from: Look;
+  private to: Look;
+  private t = 1;
+  private length = 1;
+  private kind: Weather;
+  private stale = 0;
+  private drawn = '';
+  private bolt = 0;
+  private strike = 6;
+  /** Told when lightning strikes, with its distance in metres. */
+  onLightning: ((distance: number) => void) | null = null;
+
+  constructor(g: Game) {
+    this.g = g;
+    const spec = (g as any).spec;
+    this.start = parse(spec.date);
+    this.kind = spec.weather;
+    this.now = { ...WEATHER[this.kind] }; this.from = { ...this.now }; this.to = this.now;
+    this.wind.speed = this.now.wind;
+    this.wind.heading = g.rng.fork('wind').range(0, 360);
+    this.apply();
+  }
+  get time(): string { const d = new Date(this.start + this.passed * 1000), p = (n: number) => String(n).padStart(2, '0'); return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`; }
+  set time(t: string) { this.start = parse(t); this.passed = 0; this.stale = 0; this.apply(); }
+  get weather(): Weather { return this.kind; }
+  set weather(w: Weather) { this.change(w, 0); }
+  get falling(): number { return this.now.falling; }
+  get wet(): number { return this.now.wet; }
+  get snowing(): boolean { return this.kind === 'snow'; }
+  get night(): boolean { return sunAt(this.time.slice(0, 16), ...((this.g as any).spec.where as [number, number])).altitude < -4; }
+
+  change(to: Weather, seconds: number): Done {
+    choose('sky.change', 'weather', to, WEATHER);
+    if (!(seconds >= 0)) fail('sky.change', `the time is ${seconds}`, 'give the seconds it should take, 0 for at once.');
+    this.kind = to; this.from = { ...this.now }; this.to = WEATHER[to]; this.length = Math.max(1e-3, seconds); this.t = seconds ? 0 : 1;
+    if (!seconds) { this.now = { ...this.to }; this.stale = 0; this.apply(); }
+    const self = this;
+    return { get done() { return self.t >= 1; } };
+  }
+
+  /** A photographed panorama behind everything, from the library. */
+  backdrop(id: string | null, o: { heading?: number; radius?: number } = {}): void {
+    void o;
+    if (id !== null) { const all = Object.values((this.g as any).assets.source.items).filter((x: any) => x.kind === 'backdrop').map((x: any) => x.id), near = nearest(id, all); if (!all.includes(id)) fail('sky.backdrop', `there is no backdrop called "${id}"`, near.length ? `did you mean "${near[0]}"?` : 'list them with: npx gecam find --kind backdrop'); }
+    (this.g.engine as any).backdrop = id === null ? null : (this.g as any).assets.get(id, 'backdrop');
+  }
+
+  step(dt: number): void {
+    if (!this.frozen) this.passed += dt * this.speed;
+    if (this.t < 1) {
+      this.t = Math.min(1, this.t + dt / this.length);
+      for (const k of KEYS) this.now[k] = this.from[k] + (this.to[k] - this.from[k]) * this.t;
+      this.wind.speed = this.now.wind;
+      this.stale = Math.min(this.stale, 0.1);
+    }
+    if (this.kind === 'storm' && this.now.dense > 0.7) {
+      if ((this.strike -= dt) <= 0) { const r = this.g.rng; this.strike = r.range(5, 18); this.bolt = 1; const d = r.range(300, 5000); this.g.engine.sky.flash = Math.min(1, 900 / d); this.onLightning?.(d); }
+    }
+    if (this.bolt > 0) { this.bolt -= dt * 4; const f = this.g.engine.sky; f.flash = this.bolt > 0 ? f.flash * (this.g.rng.next() < 0.35 ? 0.25 : 1) : 0; this.stale = 0; }
+    if ((this.stale -= dt) <= 0) { this.stale = 0.5; this.apply(); }
+  }
+
+  private apply(): void {
+    const e = this.g.engine, w = this.now, spec = (this.g as any).spec, [lat, lon] = spec.where as [number, number], at = this.time.slice(0, 16);
+    const key = `${at}|${KEYS.map((k) => w[k].toFixed(3))}|${this.glow}|${this.moonlight}|${e.sky.flash}`;
+    e.air.density = w.air + this.haze;
+    e.wet = w.wet;
+    if (key === this.drawn) return;
+    this.drawn = key;
+    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: spec.seed, moonlight: this.moonlight });
+  }
+}
+function parse(t: string): number {
+  const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)(?::(\d\d))?$/.exec(t);
+  if (!m) fail('sky.time', `the time is "${t}"`, "write it as '1994-10-21 23:48'.");
+  return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
+}

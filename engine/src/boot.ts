@@ -1,0 +1,69 @@
+import type { GameSpec } from './contract.ts';
+import type { AssetSource, LibraryItem } from './core/assets.ts';
+import { Session } from './core/session.ts';
+import { NoWebGpu } from './render/device.ts';
+
+declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void };
+
+/** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
+export async function boot(spec: GameSpec<any>): Promise<void> {
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low' };
+  const stage = document.createElement('div'), canvas = document.createElement('canvas');
+  stage.id = 'stage'; canvas.id = 'picture'; canvas.width = 960; canvas.height = 720;
+  stage.append(canvas); document.body.append(stage);
+  document.title = spec.title;
+  try {
+    const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality });
+    if (tools) { hook(session); return; }
+    const { GameScreens } = await import('./ui/screens.ts');
+    session.screens = new GameScreens(session, stage, canvas);
+    await session.load((s) => session.screens!.loading(s));
+    await session.begin(true);
+    gcPack?.ready?.();
+    session.loop();
+  } catch (e) {
+    if (e instanceof NoWebGpu) { document.body.innerHTML = `<main style="position:fixed;inset:0;display:grid;place-content:center;gap:1em;padding:8vw;background:#000;color:#ddd;font:600 clamp(18px,3vmin,40px)/1.4 system-ui;text-align:center"><p>${e.message}</p><p style="font-weight:400;opacity:.75">Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.</p></main>`; return; }
+    throw e;
+  }
+}
+
+async function source(tools?: { library: string; preload: string[] }): Promise<AssetSource> {
+  if (tools) {
+    const items = (await (await fetch(tools.library + 'index.json')).json()) as Record<string, LibraryItem>;
+    return { items, preload: tools.preload, bytes: async (p: string) => { const r = await fetch(tools.library + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); } } as AssetSource;
+  }
+  if (typeof gcPack === 'undefined') throw new Error('This page has no game data in it. Build it with: npx gecam build');
+  const items = JSON.parse(new TextDecoder().decode(await gcPack.bytes('library.json'))) as Record<string, LibraryItem>;
+  return { items, bytes: (p) => gcPack.bytes('lib/' + p) };
+}
+
+/** For the command line: steps the game without a screen, and answers questions about it. */
+function hook(s: Session): void {
+  const png = async (w: number, h: number) => {
+    const c = new OffscreenCanvas(w, h);
+    c.getContext('2d')!.putImageData(new ImageData(await s.engine.photo(w, h), w, h), 0, 0);
+    const b = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer());
+    let t = '';
+    for (let i = 0; i < b.length; i += 0x8000) t += String.fromCharCode(...b.subarray(i, i + 0x8000));
+    return btoa(t);
+  };
+  s.engine.gpu.profile = true;
+  (globalThis as any).gecam = {
+    session: s,
+    load: () => s.load(),
+    begin: (demo: boolean, seed?: number) => s.begin(demo, seed),
+    /** Runs game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. */
+    async advance(seconds: number, warm = 1.2): Promise<object> {
+      const n = Math.round(seconds * 60), from = n - Math.round(warm * 60);
+      for (let i = 0; i < n && !(s.run.over && i > 0 && s.phase === 'over'); i++) {
+        s.step();
+        if (i === from && from > 0) s.engine.view.electronics.reset();
+        if (i >= from && s.engine.due) await s.engine.draw(); else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (i % 240 === 239) await new Promise((r) => setTimeout(r));
+      }
+      return this.status();
+    },
+    status: () => ({ time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], timings: s.engine.gpu.timings, rays: s.engine.rays.stats }),
+    photo: (w = 960, h = 720) => png(w, h),
+  };
+}

@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2024", "lib": ["ES2024", "DOM", "DOM.Iterable", "ESNext.Disposable"], "module": "ESNext", "moduleResolution": "bundler",
     "strict": true, "noEmit": true, "skipLibCheck": true, "allowImportingTsExtensions": true, "erasableSyntaxOnly": true, "verbatimModuleSyntax": true,
-    "resolveJsonModule": true, "types": ["@webgpu/types"], "paths": { "gecam": ["./engine/src/index.ts"], "gecam/*": ["./engine/src/*"] }
+    "resolveJsonModule": true, "types": ["@webgpu/types", "node"], "paths": { "gecam": ["./engine/src/index.ts"], "gecam/*": ["./engine/src/*"] }
   },
   "include": ["engine/src", "games", "tests"]
 }

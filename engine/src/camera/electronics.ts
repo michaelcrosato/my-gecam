@@ -31,13 +31,15 @@ export class Electronics {
   /** Set by the holder or the game. Undefined = automatic. */
   manual: { exposure?: number; focus?: number; kelvin?: number } = {};
   damage = 0;
+  /** Light the sensor gets on top: 5 in infra-red mode, when the blocking filter swings away. */
+  sensitivity = 1;
   private settled = false;
   private readings = 0;
   private L = new Float32Array(192);
   private W = new Float32Array(192);
   private H = new Float32Array(192);
 
-  private model: CameraModel;
+  model: CameraModel;
 
   constructor(model: CameraModel) {
     this.model = model;
@@ -54,7 +56,7 @@ export class Electronics {
   update(dt: number, meter: Float32Array | undefined, exposure: number, rand: () => number): Settings {
     const { lens, sensor, electronics: e } = this.model;
     const minStops = -2 * Math.log2(lens.fMin / lens.f) - 1.5, maxStops = sensor.gain / 6.02;
-    const k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60);
+    const k0 = ((Math.PI * this.sensitivity) / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60);
     if (meter && exposure > 0) {
       let wsum = 0, r = 0, g = 0, b = 0, cw = 0, iz = 0, izw = 0, sharp = 0;
       const { L, W, H } = this;

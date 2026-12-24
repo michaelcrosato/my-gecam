@@ -1,0 +1,86 @@
+import type { Game, GameSpec, PlacePart, Results } from '../contract.ts';
+import { MODELS } from '../camera/models.ts';
+import { Engine } from '../engine.ts';
+import type { Input } from '../input/input.ts';
+import { presets } from '../input/presets.ts';
+import { PARTS, type PartName } from '../parts.ts';
+import type { Assets } from './assets.ts';
+import { choose, fail, options } from './errors.ts';
+import type { Random } from './random.ts';
+import type { Running, Sequence } from './script.ts';
+
+/** Checks a game's description and hands it back. The default export of every game.ts. */
+export function game<S>(spec: GameSpec<S>): GameSpec<S> {
+  const s = options('game', spec as any, {
+    title: 'string', subtitle: 'string?', seed: ['number', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
+    controls: 'walk|shooter|drive|fly|camera', actions: 'object?', assets: 'array?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function',
+  }) as GameSpec<S>;
+  if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
+  if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
+  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.');
+  return s;
+}
+
+/** Order in which the parts run in every step; the camera comes after everything it might film. */
+const ORDER: Record<string, number> = { game: 0, sky: 1, player: 2, people: 3, vehicles: 4, world: 5, weapons: 6, fx: 7, cam: 8, sound: 9, ui: 10 };
+
+export class GameRun implements Game {
+  readonly engine: Engine;
+  readonly input: Input<any>;
+  readonly assets: Assets;
+  readonly demo: boolean;
+  readonly spec: GameSpec<any>;
+  over: Results | null = null;
+  /** Everything the test report wants to know: [seconds, words]. */
+  readonly journal: [number, string][] = [];
+  private made = new Map<string, any>();
+
+  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean) {
+    this.spec = spec; this.engine = engine; this.input = input; this.assets = assets; this.demo = demo;
+  }
+
+  private part<T>(name: PartName): T {
+    let p = this.made.get(name);
+    if (!p) {
+      p = new (PARTS[name] as any)(this);
+      this.made.set(name, p);
+      if (p.step || p.frame || p.end) this.engine.use(name, p, ORDER[name] ?? 11);
+    }
+    return p;
+  }
+  get world() { return this.part<Game['world']>('world'); }
+  get place() { return this.part<PlacePart>('place'); }
+  get props() { return this.part<Game['props']>('props'); }
+  get sky() { return this.part<Game['sky']>('sky'); }
+  get light() { return this.part<Game['light']>('light'); }
+  get people() { return this.part<Game['people']>('people'); }
+  get vehicles() { return this.part<Game['vehicles']>('vehicles'); }
+  get cam() { return this.part<Game['cam']>('cam'); }
+  get player() { return this.part<Game['player']>('player'); }
+  get weapons() { return this.part<Game['weapons']>('weapons'); }
+  get fx() { return this.part<Game['fx']>('fx'); }
+  get sound() { return this.part<Game['sound']>('sound'); }
+  get ui() { return this.part<Game['ui']>('ui'); }
+
+  get time(): number { return this.engine.time; }
+  get rng(): Random { return this.engine.rng; }
+  get scene() { return this.engine.scene; }
+
+  run(sequence: Sequence | (() => Sequence)): Running { return this.engine.scripts.run(sequence, typeof sequence === 'function' ? sequence.name || 'g.run' : 'g.run'); }
+  after(seconds: number, fn: () => void): Running { return this.run(function* () { yield seconds; fn(); }); }
+  every(seconds: number, fn: () => void): Running {
+    if (!(seconds > 0)) fail('g.every', `the interval is ${seconds}`, 'use a number of seconds above 0.');
+    return this.run(function* () { for (;;) { yield seconds; fn(); } });
+  }
+  end(r: Results): void {
+    if (this.over) return;
+    this.over = options('g.end', r as any, { won: 'boolean', title: 'string?', lines: 'array?', score: 'number?' });
+    this.log(`END ${r.won ? 'won' : 'lost'}${r.title ? `: ${r.title}` : ''}${r.score !== undefined ? ` (score ${r.score})` : ''}`);
+  }
+  log(...what: unknown[]): void {
+    if (this.journal.length < 2000) this.journal.push([+this.time.toFixed(2), what.map((w) => (typeof w === 'string' ? w : JSON.stringify(w))).join(' ')]);
+  }
+}
+
+/** The genre's controls with the game's own changes. */
+export function actionsOf(spec: GameSpec<any>): Record<string, any> { return { ...choose('game', 'set of controls', spec.controls, presets)(), ...spec.actions }; }

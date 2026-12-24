@@ -1,0 +1,81 @@
+import { fail, nearest } from './errors.ts';
+
+/** One entry of library/index.json. `files` are paths inside the pack; parts read what their kind needs from `data`. */
+export interface LibraryItem {
+  id: string;
+  /** 'model', 'material', 'picture', 'person', 'clip', 'vehicle', 'backdrop', 'sound', 'voice', 'font', ... */
+  kind: string;
+  about: string;
+  tags?: string[];
+  files: Record<string, string>;
+  /** Other ids this one cannot do without. */
+  needs?: string[];
+  data?: Record<string, any>;
+  bytes: number;
+  licence: string;
+  author: string;
+  source: string;
+}
+/** Where the bytes come from: the pack inside the HTML file, or the development server. */
+export interface AssetSource {
+  readonly items: Record<string, LibraryItem>;
+  bytes(path: string): Promise<Uint8Array<ArrayBuffer>>;
+}
+/** Turns an item's files into something ready to use. Registered by the part that owns the kind. */
+export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Array<ArrayBuffer>>) => Promise<unknown>;
+
+export class Assets {
+  readonly source: AssetSource;
+  /** Everything a run asked for: the packer packs exactly this. */
+  readonly used = new Set<string>();
+  private static loaders = new Map<string, Loader>();
+  private ready = new Map<string, unknown>();
+  private pending = new Map<string, Promise<unknown>>();
+  constructor(source: AssetSource) { this.source = source; }
+
+  static loader(kind: string, fn: Loader): void { Assets.loaders.set(kind, fn); }
+
+  /** The library entry, or an error that names the closest ids. */
+  item(id: string, kind?: string, where = 'library'): LibraryItem {
+    const it = Object.prototype.hasOwnProperty.call(this.source.items, id) ? this.source.items[id] : undefined;
+    if (!it) {
+      const same = Object.values(this.source.items).filter((x) => !kind || x.kind === kind), near = nearest(id, same.map((x) => x.id));
+      fail(where, `there is no ${kind ?? 'library item'} called "${id}"`, `${near.length ? `did you mean ${near.map((n) => `"${n}"`).join(' or ')}? ` : ''}Search with: npx gecam find ${kind ? `--kind ${kind} ` : ''}${id.replace(/_/g, ' ')}`);
+    }
+    if (kind && it.kind !== kind) fail(where, `"${id}" is a ${it.kind}, not a ${kind}`, `pick one from: npx gecam find --kind ${kind}`);
+    return it;
+  }
+
+  has(id: string): boolean { return this.ready.has(id); }
+
+  /** The decoded thing. It must have been loaded: ids written as plain strings in the game are, by themselves. */
+  get<T>(id: string, kind?: string, where = 'library'): T {
+    const it = this.item(id, kind, where);
+    this.used.add(id);
+    if (!this.ready.has(id)) fail(where, `"${id}" (${it.kind}) is not loaded yet`, `write the id as a plain string somewhere in the game's source, or list it: assets: ['${id}'].`);
+    return this.ready.get(id) as T;
+  }
+
+  load(id: string): Promise<unknown> {
+    const have = this.pending.get(id);
+    if (have) return have;
+    const it = this.item(id), fn = Assets.loaders.get(it.kind);
+    const get = (file: string) => { const path = it.files[file]; if (!path) throw new Error(`"${id}" has no file "${file}"; it has ${Object.keys(it.files).join(', ')}`); return this.source.bytes(path); };
+    const p = Promise.all([...(it.needs ?? []).map((n) => this.load(n)), fn ? fn(it, get) : Promise.resolve(it)]).then((r) => { const v = r[r.length - 1]; this.ready.set(id, v); return v; }, (e) => { throw new Error(`Loading "${id}" failed: ${e?.message ?? e}`); });
+    this.pending.set(id, p);
+    return p;
+  }
+
+  async loadAll(ids: Iterable<string>, progress?: (share: number) => void): Promise<void> {
+    const list = [...new Set(ids)];
+    let done = 0;
+    await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length))));
+  }
+
+  /** Licence lines for the credits screen, for everything in the pack that asks to be named. */
+  credits(): string[] {
+    const by = new Map<string, Set<string>>();
+    for (const i of Object.values(this.source.items)) if (!/^CC0|public domain/i.test(i.licence)) { const k = `${i.author} (${i.licence})`; by.set(k, (by.get(k) ?? new Set()).add(i.id.replace(/_/g, ' '))); }
+    return [...by].map(([who, what]) => `${[...what].slice(0, 6).join(', ')}${what.size > 6 ? ' and more' : ''}: ${who}`);
+  }
+}

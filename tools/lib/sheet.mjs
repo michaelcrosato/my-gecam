@@ -1,0 +1,22 @@
+// Contact sheets without any image program: shrinks our own PNGs and writes labelled rows.
+import { decodePng, encodePng } from './png.mjs';
+export function shrink(im, w, h) {
+  const out = Buffer.alloc(w * h * 4);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const x0 = Math.floor((x * im.width) / w), x1 = Math.max(x0 + 1, Math.floor(((x + 1) * im.width) / w)), y0 = Math.floor((y * im.height) / h), y1 = Math.max(y0 + 1, Math.floor(((y + 1) * im.height) / h)), s = [0, 0, 0]; let n = 0;
+    for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) { const o = (j * im.width + i) * 4; s[0] += im.data[o]; s[1] += im.data[o + 1]; s[2] += im.data[o + 2]; n++; }
+    const o = (y * w + x) * 4; out[o] = s[0] / n; out[o + 1] = s[1] / n; out[o + 2] = s[2] / n; out[o + 3] = 255;
+  }
+  return { width: w, height: h, data: out };
+}
+const FONT = { '0': 'e999e', '1': '26227', '2': 'e168f', '3': 'e161e', '4': '99f11', '5': 'f8e1e', '6': '68e96', '7': 'f1244', '8': '69696', '9': '6971e', '.': '00004', s: '07861', ':': '04040', '-': '00f00', ' ': '00000' };
+function label(im, text) {
+  let x = 6;
+  for (const c of text) { const g = FONT[c]; if (g) for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) if ((parseInt(g[r], 16) >> (3 - k)) & 1) for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const o = ((6 + r * 3 + j) * im.width + x + k * 3 + i) * 4; im.data[o] = 255; im.data[o + 1] = 230; im.data[o + 2] = 60; } x += 15; }
+}
+/** pictures: [{ png, label }] -> one PNG with `columns` across. */
+export function sheet(pictures, columns, cell = 640) {
+  const list = pictures.map((p) => { const im = shrink(decodePng(p.png), cell, Math.round(cell * 0.75)); if (p.label) label(im, p.label); return im; }), rows = Math.ceil(list.length / columns), gap = 6, ch = Math.round(cell * 0.75), W = columns * (cell + gap) - gap, H = rows * (ch + gap) - gap, out = Buffer.alloc(W * H * 4, 24);
+  list.forEach((im, i) => { const ox = (i % columns) * (cell + gap), oy = Math.floor(i / columns) * (ch + gap); for (let y = 0; y < ch; y++) im.data.copy(out, ((oy + y) * W + ox) * 4, y * cell * 4, (y + 1) * cell * 4); });
+  return encodePng(out, W, H);
+}

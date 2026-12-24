@@ -1,0 +1,130 @@
+import { MODELS } from '../camera/models.ts';
+import type { GameSpec, Results } from '../contract.ts';
+import { Engine } from '../engine.ts';
+import { createInput, type Input } from '../input/index.ts';
+import type { AssetSource } from './assets.ts';
+import { Assets } from './assets.ts';
+import { Bot } from './autopilot.ts';
+import { GecamError } from './errors.ts';
+import { actionsOf, GameRun } from './game.ts';
+import { Settings } from './settings.ts';
+
+export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
+/** Screens around the game. The ui folder supplies the real ones; tools run without any. */
+export interface Screens { show(phase: Phase, session: Session): void; frame(dt: number): void; loading(share: number): void }
+
+/** One visit: loads once, then runs the game again and again: by itself on the title screen, or with a player. */
+export class Session {
+  readonly spec: GameSpec<any>;
+  readonly engine: Engine;
+  readonly input: Input<any>;
+  readonly assets: Assets;
+  readonly settings: Settings;
+  screens: Screens | null = null;
+  run!: GameRun;
+  phase: Phase = 'loading';
+  /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
+  count = 0;
+  result: Results | null = null;
+  private state: any;
+  private bot: Bot | null = null;
+  private debt = 0;
+  private last = 0;
+  private idle = 0;
+  private after = 0;
+  private looping = false;
+
+  static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' } = {}): Promise<Session> {
+    const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
+    const engine = await Engine.open({ canvas, model, seed: spec.seed, quality: o.quality });
+    return new Session(spec, source, engine);
+  }
+  private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine) {
+    this.spec = spec; this.engine = engine;
+    this.assets = new Assets(source);
+    this.settings = new Settings(spec.title);
+    this.input = createInput({ actions: actionsOf(spec), storageKey: `gecam-input:${spec.title}` }) as Input<any>;
+    this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
+  }
+
+  async load(progress?: (share: number) => void): Promise<void> {
+    await this.assets.loadAll([...Object.keys(this.assets.source.items).filter((id) => (this.assets.source as any).preload?.includes(id) ?? true), ...(this.spec.assets ?? [])], progress);
+  }
+
+  /** Builds the world afresh. `demo` puts the autopilot in charge. */
+  async begin(demo: boolean, seed = (this.spec.seed ?? 1) + (demo ? this.count : 0)): Promise<void> {
+    this.count++;
+    this.engine.reset(seed);
+    const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
+    if (this.engine.view.model !== model) this.engine.view.setModel(model);
+    this.input.bot.clear();
+    this.result = null; this.after = 0; this.debt = 0;
+    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo);
+    const g = this.run as any;
+    void g.sky; // clock and weather always run
+    g.shake = this.settings.value.shake;
+    this.state = this.guard('build', () => this.spec.build(g));
+    void g.cam; void g.ui; void g.sound;
+    this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
+    this.bot = demo ? new Bot(g) : null;
+    if (g.cam.holder) g.cam.holder.shake = this.settings.value.shake;
+    this.input.update(0);
+    this.engine.step();
+    await this.engine.warmUp();
+    this.phase = demo ? 'title' : 'play';
+    this.screens?.show(this.phase, this);
+  }
+
+  private update(dt: number): void {
+    const g = this.run as any;
+    if (this.run.over) return;
+    if (this.bot) this.guard('autopilot', () => this.spec.autopilot(g, this.state, this.bot!));
+    this.guard('update', () => this.spec.update?.(g, this.state, dt));
+  }
+  /** Errors in a game's own code say which function they came from. */
+  private guard<T>(where: string, fn: () => T): T {
+    try { return fn(); } catch (e: any) { if (e instanceof GecamError || !(e instanceof Error)) throw e; e.message = `In ${where}() of ${this.spec.title}, ${this.run.time.toFixed(1)} s into the run: ${e.message}`; throw e; }
+  }
+
+  /** One step of game time, input included. */
+  step(): void {
+    this.input.update(Engine.dt);
+    if (this.phase === 'pause') return;
+    this.engine.step();
+    if (this.run.over && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
+      this.result = this.run.over;
+      if (this.run.demo) { this.after = -1e9; void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.screens?.show('over', this); }
+    }
+  }
+  private async fadeTo(then: () => Promise<void>): Promise<void> {
+    const e = this.engine;
+    for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); }
+    await then();
+  }
+
+  pause(on: boolean): void {
+    if (on && this.phase === 'play') { this.phase = 'pause'; this.screens?.show('pause', this); }
+    else if (!on && this.phase === 'pause') { this.phase = 'play'; this.last = 0; this.screens?.show('play', this); }
+  }
+
+  /** Real time: called by the browser before every screen refresh. */
+  loop(): void {
+    if (this.looping) return;
+    this.looping = true;
+    const tick = (now: number) => {
+      if (!this.looping) return;
+      requestAnimationFrame(tick);
+      const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt;
+      this.last = now;
+      this.debt = Math.min(this.debt + dt * 60, 4);
+      let stepped = false;
+      while (this.debt >= 1) { this.debt--; this.step(); stepped = true; if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
+      if (stepped && this.phase !== 'pause' && this.engine.due) void this.engine.draw();
+      this.screens?.frame(dt);
+    };
+    requestAnimationFrame(tick);
+  }
+  stop(): void { this.looping = false; }
+  /** Nobody has touched anything for a while. */
+  get abandoned(): boolean { return (this.idle = this.input.idleSeconds) > 120; }
+}

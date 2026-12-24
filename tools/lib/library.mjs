@@ -1,0 +1,44 @@
+// The asset library: index, search, and which ids a game needs.
+import fs from 'node:fs'; import path from 'node:path';
+export const ROOT = path.resolve(import.meta.dirname, '../..');
+export const LIBRARY = path.join(ROOT, 'library');
+
+/** index.json of the library, plus the game's own assets/index.json if it has one. File paths of the game's own things start with "@game/". */
+export function loadIndex(gameDir) {
+  const f = path.join(LIBRARY, 'index.json'), items = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
+  const own = gameDir && path.join(gameDir, 'assets/index.json');
+  if (own && fs.existsSync(own)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(own, 'utf8')))) items[id] = { ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@game/' + v])) };
+  return items;
+}
+export const fileOf = (p, gameDir) => (p.startsWith('@game/') ? path.join(gameDir, 'assets', p.slice(6)) : path.join(LIBRARY, p));
+
+export function sources(gameDir) {
+  const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'node_modules'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js|mjs)$/.test(e.name)) out.push(p); } };
+  walk(gameDir); return out;
+}
+/** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */
+export function mentioned(gameDir, items) {
+  const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), ids = new Set();
+  for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) if (Object.hasOwn(items, m[2])) ids.add(m[2]);
+  for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
+  for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
+  return ids;
+}
+export function withNeeds(ids, items) {
+  const all = new Set(), todo = [...ids];
+  while (todo.length) { const id = todo.pop(); if (all.has(id) || !items[id]) continue; all.add(id); todo.push(...(items[id].needs ?? [])); }
+  return all;
+}
+
+/** Words in any order; whole words beat parts of words, ids and tags beat descriptions. */
+export function search(items, words, { kind, max = 24 } = {}) {
+  const q = words.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean), hits = [];
+  for (const [id, it] of Object.entries(items)) {
+    if (it.hidden || (kind && it.kind !== kind)) continue;
+    const name = id.toLowerCase(), tags = (it.tags ?? []).join(' ').toLowerCase(), about = (it.about ?? '').toLowerCase();
+    let s = 0, missing = 0;
+    for (const w of q) { const one = w.replace(/(es|s)$/, ''), a = (name.split(/[_:]/).some((x) => x === w || x === one) ? 6 : name.includes(one) ? 3 : 0) + (tags.split(' ').some((x) => x === w || x === one) ? 4 : tags.includes(one) ? 2 : 0) + (new RegExp(`\\b${one}`).test(about) ? 2 : 0); if (!a) missing++; s += a; }
+    if (!q.length || s > 0) hits.push({ id, it, s: s - missing * 3 });
+  }
+  return hits.filter((h) => !q.length || h.s > 0).sort((a, b) => b.s - a.s || a.id.localeCompare(b.id)).slice(0, max);
+}

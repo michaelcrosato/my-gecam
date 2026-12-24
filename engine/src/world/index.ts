@@ -1,0 +1,255 @@
+import { Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
+import { fail, options } from '../core/errors.ts';
+import { type Bvh2, buildBvh2 } from '../light/bvh/build.ts';
+import { findPath } from './paths.ts';
+import { segmentTriangle, TriMesh } from './trimesh.ts';
+import { Tumbling } from './tumble.ts';
+
+/** One solid mesh in the world. */
+interface Solid { object: Object3D; mesh: TriMesh; toWorld: Matrix4; toLocal: Matrix4; box: Box3; surface: Surface; moves: boolean; owner: Object3D }
+/** People and vehicles answer rays themselves: they are not made of triangles here. */
+export interface Hittable { kind: 'person' | 'vehicle'; ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null }
+
+const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
+const raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
+const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), s = new Vector3(), q = new Vector3(), tri = [new Vector3(), new Vector3(), new Vector3()];
+
+/** Ground, walls, rays, walking and falling. Everything added here is lit and filmed, and solid unless told otherwise. */
+export class World implements WorldPart {
+  readonly hittables = new Set<Hittable>();
+  private g: Game;
+  private solids: Solid[] = [];
+  private moving: Solid[] = [];
+  private top?: Bvh2;
+  private dirty = true;
+  private stack = new Int32Array(128);
+  private bodies: Tumbling;
+  /** Counts changes, so remembered paths know when they are out of date. */
+  version = 0;
+
+  constructor(g: Game) { this.g = g; this.bodies = new Tumbling(this); }
+
+  add<T extends Object3D>(object: T, opts: Collider & { at?: Place; facing?: Facing } = {}): T {
+    if (!(object as any)?.isObject3D) fail('world.add', 'the first argument is not a three.js object', 'pass a Mesh or Group: g.world.add(new THREE.Mesh(geometry, material)). Library models come from g.props.add(id).');
+    const v = options('world.add', opts, { solid: ['any', 'mesh'], surface: 'string?', moves: ['boolean', false], at: 'point?', facing: 'number|point?' });
+    if (v.at) object.position.copy(this.point(v.at));
+    if (v.facing !== undefined) object.rotation.y = -(this.heading(v.facing, object.position) * Math.PI) / 180;
+    if (!object.parent) this.g.scene.add(object);
+    object.updateWorldMatrix(true, true);
+    if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves);
+    return object;
+  }
+
+  private solidify(owner: Object3D, asBox: boolean, surface: Surface | undefined, moves: boolean): void {
+    const put = (object: Object3D, mesh: TriMesh, m: Matrix4, mat?: Material) => {
+      const s: Solid = { object, owner, mesh, toWorld: m.clone(), toLocal: m.clone().invert(), box: new Box3(), surface: surface ?? (mat?.userData.ground as Surface) ?? 'concrete', moves };
+      s.box.set(mesh.min, mesh.max).applyMatrix4(s.toWorld);
+      (moves ? this.moving : this.solids).push(s);
+    };
+    if (asBox) {
+      const inv = new Matrix4().copy(owner.matrixWorld).invert(), box = new Box3(), part = new Box3();
+      owner.traverse((c) => { const m = c as Mesh; if (m.isMesh) { m.geometry.computeBoundingBox(); box.union(part.copy(m.geometry.boundingBox!).applyMatrix4(inv.clone().multiply(m.matrixWorld))); } });
+      if (!box.isEmpty()) put(owner, boxMesh(box), owner.matrixWorld);
+    } else {
+      owner.traverse((c) => {
+        const m = c as Mesh;
+        if (!m.isMesh || m.userData.solid === false || (m as any).isSkinnedMesh) return;
+        const mat = Array.isArray(m.material) ? m.material[0] : m.material;
+        if (mat.transparent && !mat.userData.glass) return;
+        const tm = TriMesh.of(m.geometry), im = m as InstancedMesh;
+        if (im.isInstancedMesh) { const x = new Matrix4(); for (let i = 0; i < im.count; i++) { im.getMatrixAt(i, x); put(m, tm, x.premultiply(m.matrixWorld), mat); } } else put(m, tm, m.matrixWorld, mat);
+      });
+    }
+    this.dirty = true;
+    this.version++;
+  }
+
+  remove(object: Object3D): void {
+    const under = (x: Object3D | null): boolean => { for (; x; x = x.parent) if (x === object) return true; return false; };
+    this.solids = this.solids.filter((x) => !under(x.owner) && !under(x.object));
+    this.moving = this.moving.filter((x) => !under(x.owner) && !under(x.object));
+    this.dirty = true;
+    this.version++;
+    object.removeFromParent();
+  }
+
+  step(dt: number): void {
+    for (const m of this.moving) {
+      m.object.updateWorldMatrix(true, false);
+      if (!m.toWorld.equals(m.object.matrixWorld)) { m.toWorld.copy(m.object.matrixWorld); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; }
+    }
+    this.bodies.step(dt);
+  }
+
+  private tree(): Bvh2 | undefined {
+    if (this.dirty) {
+      this.dirty = false;
+      const box = new Float32Array(this.solids.length * 6);
+      this.solids.forEach((x, i) => { box.set([x.box.min.x, x.box.min.y, x.box.min.z, x.box.max.x, x.box.max.y, x.box.max.z], i * 6); });
+      this.top = this.solids.length ? buildBvh2(box, this.solids.length, { maxLeaf: 2 }) : undefined;
+    }
+    return this.top;
+  }
+
+  /** Calls `fn` for every solid whose box touches the given one. */
+  around(min: Vector3, max: Vector3, fn: (s: Solid) => void): void {
+    const t = this.tree(), st = this.stack;
+    if (t) {
+      let sp = 0;
+      st[sp++] = 0;
+      while (sp) {
+        const k = st[--sp], z = k * 8, f = t.f32;
+        if (f[z] > max.x || f[z + 4] < min.x || f[z + 1] > max.y || f[z + 5] < min.y || f[z + 2] > max.z || f[z + 6] < min.z) continue;
+        const first = t.u32[z + 3], count = t.u32[z + 7];
+        if (count) for (let i = 0; i < count; i++) fn(this.solids[t.order[first + i]]);
+        else { st[sp++] = first; st[sp++] = first + 1; }
+      }
+    }
+    for (const m of this.moving) if (m.box.min.x <= max.x && m.box.max.x >= min.x && m.box.min.y <= max.y && m.box.max.y >= min.y && m.box.min.z <= max.z && m.box.max.z >= min.z) fn(m);
+  }
+
+  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): Hit | null {
+    let best = max, found: Solid | null = null;
+    const normal = new Vector3(), test = (x: Solid) => {
+      if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner))) return;
+      o.copy(from).applyMatrix4(x.toLocal);
+      d.copy(dir).transformDirection(x.toLocal);
+      // Lengths differ when the object is scaled: measure along the local ray.
+      const e = x.toLocal.elements, k = Math.hypot(e[0] * dir.x + e[4] * dir.y + e[8] * dir.z, e[1] * dir.x + e[5] * dir.y + e[9] * dir.z, e[2] * dir.x + e[6] * dir.y + e[10] * dir.z);
+      if (x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best * k, raw)) { best = raw.t / k; found = x; normal.set(raw.nx, raw.ny, raw.nz).transformDirection(x.toWorld); }
+    };
+    const t = this.tree();
+    if (t) {
+      const f = t.f32, st = this.stack, ix = 1 / (dir.x || 1e-12), iy = 1 / (dir.y || 1e-12), iz = 1 / (dir.z || 1e-12);
+      const enter = (k: number): number => {
+        const z = k * 8, x0 = (f[z] - from.x) * ix, x1 = (f[z + 4] - from.x) * ix, y0 = (f[z + 1] - from.y) * iy, y1 = (f[z + 5] - from.y) * iy, z0 = (f[z + 2] - from.z) * iz, z1 = (f[z + 6] - from.z) * iz;
+        const lo = Math.max(Math.min(x0, x1), Math.min(y0, y1), Math.min(z0, z1), 0), hi = Math.min(Math.max(x0, x1), Math.max(y0, y1), Math.max(z0, z1), best);
+        return lo <= hi * 1.0000002 ? lo : Infinity;
+      };
+      let sp = 0;
+      st[sp++] = 0;
+      while (sp) {
+        const k = st[--sp];
+        if (enter(k) === Infinity) continue;
+        const first = t.u32[k * 8 + 3], count = t.u32[k * 8 + 7];
+        if (count) for (let i = 0; i < count; i++) test(this.solids[t.order[first + i]]);
+        else { const l = enter(first), r = enter(first + 1); if (l <= r) { if (r < Infinity) st[sp++] = first + 1; if (l < Infinity) st[sp++] = first; } else { if (l < Infinity) st[sp++] = first; st[sp++] = first + 1; } }
+      }
+    }
+    for (const m of this.moving) test(m);
+    if (!found) return null;
+    if (normal.dot(dir) > 0) normal.negate();
+    const hit = found as Solid;
+    return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: null };
+  }
+
+  ray(from: Vector3, direction: Vector3, max = 1000, opts: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean } = {}): Hit | null {
+    const l = direction.length();
+    if (!(l > 1e-9) || !Number.isFinite(l)) fail('world.ray', `the direction is ${direction.toArray().join(', ')}`, 'pass a direction, not a target: target.clone().sub(from).');
+    const dir = direction.clone().multiplyScalar(1 / l);
+    let best = this.solidRay(from, dir, max, opts.ignore);
+    for (const h of this.hittables) {
+      if ((h.kind === 'person' && opts.people === false) || (h.kind === 'vehicle' && opts.vehicles === false)) continue;
+      const r = h.ray(from, dir, best?.distance ?? max, opts.ignore);
+      if (r) best = r;
+    }
+    return best;
+  }
+
+  sees(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
+    const dir = to.clone().sub(from), l = dir.length();
+    return l < 0.05 || !this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+  }
+
+  /** The lowest floor with room to stand on; with `from`, the first floor below that height. */
+  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface } {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) fail('world.ground', `the point is ${x}, ${z}`, 'a calculation before this call produced a broken number.');
+    let y = from ?? 5000, ceiling = Infinity, best: Hit | null = null;
+    const p = new Vector3(x, y, z);
+    for (let i = 0; i < 12; i++) {
+      p.y = y;
+      const h = this.solidRay(p, DOWN, 12000);
+      if (!h) break;
+      if (h.normal.y > 0.45 && (from !== undefined || ceiling - h.point.y > 1.5)) { best = h; if (from !== undefined) break; }
+      ceiling = h.point.y;
+      y = h.point.y - 0.02;
+    }
+    return best ? { y: best.point.y, normal: best.normal, surface: best.surface } : { y: 0, normal: UP.clone(), surface: 'dirt' };
+  }
+
+  point(p: Place): Vector3 {
+    if (Array.isArray(p)) return p.length === 2 ? new Vector3(p[0], this.ground(p[0], p[1]).y, p[1]) : new Vector3(p[0], p[1], p[2]);
+    return new Vector3(p.x, p.y, p.z);
+  }
+  heading(f: Facing, from: Vector3): number {
+    if (typeof f === 'number') return f;
+    const x = Array.isArray(f) ? f[0] : f.x, z = Array.isArray(f) ? f[f.length - 1] : f.z;
+    return (Math.atan2(x - from.x, -(z - from.z)) * 180) / Math.PI;
+  }
+
+  walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
+    const { position: p, velocity: v, radius: R, height: H } = body, steps = Math.max(1, Math.ceil((v.length() * dt) / (R * 0.5))), h = dt / steps;
+    let grounded = false, surface: Surface = 'dirt', hitWall: Vector3 | null = null;
+    const falling = v.y, wasX = v.x, wasZ = v.z;
+    for (let i = 0; i < steps; i++) {
+      p.addScaledVector(v, h);
+      for (let k = 0; k < 4; k++) {
+        let deepest = 0;
+        const push = new Vector3(), foot = p.y + R, head = p.y + Math.max(R + 0.01, H - R);
+        a.set(p.x, foot, p.z); b.set(p.x, head, p.z);
+        this.around(s.set(p.x - R, p.y, p.z - R), q.set(p.x + R, p.y + H, p.z + R), (x) => {
+          const inv = x.toLocal, box = new Box3().set(new Vector3(p.x - R, p.y - 0.02, p.z - R), new Vector3(p.x + R, p.y + H, p.z + R)).applyMatrix4(inv), P = x.mesh.pos;
+          x.mesh.touching(box.min.x, box.min.y, box.min.z, box.max.x, box.max.y, box.max.z, (t) => {
+            for (let c = 0; c < 3; c++) tri[c].set(P[t * 9 + c * 3], P[t * 9 + c * 3 + 1], P[t * 9 + c * 3 + 2]).applyMatrix4(x.toWorld);
+            const on = new Vector3(), at = new Vector3(), d2 = segmentTriangle(a, b, tri, on, at);
+            if (d2 >= R * R) return;
+            const dist = Math.sqrt(d2);
+            n.subVectors(tri[1], tri[0]).cross(new Vector3().subVectors(tri[2], tri[0])).normalize();
+            const away = dist > 1e-5 ? on.sub(at).multiplyScalar(1 / dist) : n.clone().multiplyScalar(n.dot(new Vector3().subVectors(a, tri[0])) < 0 ? -1 : 1);
+            // Kerbs and stairs: a low edge lifts the foot instead of stopping it.
+            const low = at.y - p.y;
+            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { away.set(0, 1, 0); const lift = low + 0.005; if (lift > deepest) { deepest = Math.min(lift, 0.12); push.set(0, 1, 0); surface = x.surface; grounded = true; } return; }
+            if (away.y > 0.62 || (Math.abs(n.y) > 0.62 && low < R)) { grounded = true; surface = x.surface; } else if (Math.abs(away.y) < 0.5) hitWall = away.clone();
+            const depth = R - dist;
+            if (depth > deepest) { deepest = depth; push.copy(away); }
+          });
+        });
+        if (deepest < 1e-4) break;
+        // On walkable slopes push straight up, so standing people do not slide.
+        if (push.y > 0.62) { p.y += deepest / push.y; if (v.y < 0) v.y = 0; } else {
+          // Too steep to walk on counts as a wall: it pushes back, never up.
+          if (push.y > 0) { const flat = Math.hypot(push.x, push.z); if (flat > 0.05) { deepest /= flat; push.set(push.x / flat, 0, push.z / flat); } }
+          p.addScaledVector(push, deepest); const into = v.dot(push); if (into < 0) v.addScaledVector(push, -into); }
+      }
+    }
+    void wasX; void wasZ;
+    // Stay on the ground when walking down steps and slopes.
+    if (!grounded && falling <= 0.01) {
+      const g = this.solidRay(s.set(p.x, p.y + 0.3, p.z), DOWN, 0.3 + 0.36);
+      if (g && g.normal.y > 0.62 && falling > -2.5) { p.y = g.point.y; v.y = 0; grounded = true; surface = g.surface; }
+    }
+    if (grounded && v.y < 0) v.y = 0;
+    return { grounded, surface, hitWall, fell: grounded && falling < -3 ? -falling : 0 };
+  }
+
+  path(from: Vector3, to: Vector3): Vector3[] { return findPath(this, from, to); }
+
+  tumble(object: Object3D, opts: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number } = {}) {
+    if (!object.parent) this.g.scene.add(object);
+    return this.bodies.add(object, options('world.tumble', opts, { mass: ['positive', 5], surface: ['string', 'wood'], velocity: 'any?', spin: 'any?', bounce: ['number', 0.25] }));
+  }
+
+  near(at: Vector3, radius: number): { object: Object3D; distance: number }[] {
+    const seen = new Map<Object3D, number>(), r = new Vector3(radius, radius, radius);
+    this.around(at.clone().sub(r), at.clone().add(r), (x) => { const e = x.box.distanceToPoint(at); if (e <= radius) seen.set(x.owner, Math.min(seen.get(x.owner) ?? Infinity, e)); });
+    return [...seen].map(([object, distance]) => ({ object, distance })).sort((x, y) => x.distance - y.distance);
+  }
+}
+
+function boxMesh(box: Box3): TriMesh {
+  const { min: l, max: h } = box, c = [[l.x, l.y, l.z], [h.x, l.y, l.z], [h.x, h.y, l.z], [l.x, h.y, l.z], [l.x, l.y, h.z], [h.x, l.y, h.z], [h.x, h.y, h.z], [l.x, h.y, h.z]];
+  const f = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [3, 7, 6], [3, 6, 2], [0, 4, 7], [0, 7, 3], [1, 2, 6], [1, 6, 5]];
+  return new TriMesh(Float32Array.from(f.flatMap((t) => t.flatMap((i) => c[i]))), new Uint16Array(12));
+}
+void BufferGeometry;

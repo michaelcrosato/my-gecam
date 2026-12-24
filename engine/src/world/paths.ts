@@ -1,0 +1,73 @@
+import { Vector3 } from 'three/webgpu';
+import type { World } from './index.ts';
+
+const CELL = 0.45, STEP = 0.42, BODY = 0.28;
+interface Node { x: number; z: number; y: number; cost: number; guess: number; from: Node | null; open: boolean }
+const remembered = new WeakMap<World, { version: number; floors: Map<string, number | null>; links: Map<string, boolean> }>();
+
+/** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
+export function findPath(w: World, from: Vector3, to: Vector3, limit = 6000): Vector3[] {
+  let mem = remembered.get(w);
+  if (!mem || mem.version !== w.version) remembered.set(w, (mem = { version: w.version, floors: new Map(), links: new Map() }));
+  const { floors, links } = mem, key = (x: number, z: number, y: number) => `${x},${z},${Math.round(y / 0.8)}`;
+  const floor = (x: number, z: number, y: number): number | null => {
+    const k = key(x, z, y);
+    let f = floors.get(k);
+    if (f === undefined) { const g = w.ground(x * CELL, z * CELL, y + 0.9); f = Math.abs(g.y - y) < 1.1 && g.normal.y > 0.62 ? g.y : null; floors.set(k, f); }
+    return f;
+  };
+  const p = new Vector3(), q = new Vector3(), side = new Vector3();
+  /** Room for a body to walk straight from one point to the other? */
+  const clear = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean => {
+    side.set(bz - az, 0, ax - bx).normalize().multiplyScalar(BODY);
+    for (const h of [0.5, 1.35]) for (const s of [-1, 1]) if (!w.sees(p.set(ax + side.x * s, ay + h, az + side.z * s), q.set(bx + side.x * s, by + h, bz + side.z * s))) return false;
+    return true;
+  };
+  const straight = (a: Vector3, b: Vector3): boolean => {
+    if (Math.abs(a.y - b.y) > 0.5 || !clear(a.x, a.y, a.z, b.x, b.y, b.z)) return false;
+    const n = Math.ceil(a.distanceTo(b) / 0.6);
+    for (let i = 1; i < n; i++) { const t = i / n, y = a.y + (b.y - a.y) * t, g = w.ground(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, y + 0.9); if (Math.abs(g.y - y) > STEP) return false; }
+    return true;
+  };
+  if (straight(from, to)) return [to.clone()];
+  const gx = Math.round(to.x / CELL), gz = Math.round(to.z / CELL), nodes = new Map<string, Node>(), heap: Node[] = [];
+  const guess = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5;
+  const push = (n: Node) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const u = (i - 1) >> 1; if (heap[u].cost + heap[u].guess <= n.cost + n.guess) break; heap[i] = heap[u]; i = u; } heap[i] = n; };
+  const pop = (): Node => { const top = heap[0], n = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1].cost + heap[c + 1].guess < heap[c].cost + heap[c].guess) c++; if (heap[c].cost + heap[c].guess >= n.cost + n.guess) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
+  const sx = Math.round(from.x / CELL), sz = Math.round(from.z / CELL), start: Node = { x: sx, z: sz, y: from.y, cost: 0, guess: guess(sx, sz, from.y), from: null, open: true };
+  nodes.set(key(sx, sz, from.y), start);
+  push(start);
+  let best = start, count = 0;
+  while (heap.length && count++ < limit) {
+    const c = pop();
+    if (!c.open) continue;
+    c.open = false;
+    if (c.guess < best.guess) best = c;
+    if (c.guess < CELL * 1.5) { best = c; break; }
+    for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
+      if (!dx && !dz) continue;
+      const x = c.x + dx, z = c.z + dz, y = floor(x, z, c.y);
+      if (y === null || Math.abs(y - c.y) > STEP) continue;
+      const link = `${c.x},${c.z},${x},${z},${Math.round(c.y / 0.8)}`;
+      let ok = links.get(link);
+      if (ok === undefined) links.set(link, (ok = clear(c.x * CELL, c.y, c.z * CELL, x * CELL, y, z * CELL)));
+      if (!ok) continue;
+      const cost = c.cost + Math.hypot(dx, dz) * CELL + Math.abs(y - c.y), k = key(x, z, y), old = nodes.get(k);
+      if (old && old.cost <= cost) continue;
+      const n: Node = { x, z, y, cost, guess: guess(x, z, y), from: c, open: true };
+      if (old) old.open = false;
+      nodes.set(k, n);
+      push(n);
+    }
+  }
+  if (best === start || best.guess > Math.max(1.5, start.guess * 0.5)) return [];
+  const way: Vector3[] = [];
+  for (let n: Node | null = best; n && n !== start; n = n.from) way.push(new Vector3(n.x * CELL, n.y, n.z * CELL));
+  way.reverse();
+  if (best.guess < CELL * 1.6) way.push(to.clone());
+  // Pull the string tight: skip corners nobody needs to take.
+  const out: Vector3[] = [];
+  let at = from, i = 0;
+  while (i < way.length) { let j = Math.min(way.length - 1, i + 40); while (j > i && !straight(at, way[j])) j--; out.push((at = way[j])); i = j + 1; }
+  return out;
+}

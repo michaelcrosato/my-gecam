@@ -107,6 +107,7 @@ fn scatter(d: vec3f, sun: vec3f, E: vec3f) -> vec3f {
   }
   // Town light on the haze, strongest at the horizon.
   L += U.glowTint.rgb * U.glow * (0.25 + 0.75 * exp(-max(d.y, 0.0) * 5.0)) * (1.0 + 2.5 * U.cover);
+  L += vec3f(0.8, 0.9, 1.1) * U.p0 * (0.4 + 0.6 * max(d.y, 0.0)); // lightning inside the cloud
   textureStore(dst, id.xy, vec4f(min(L * U.bright, vec3f(60000.0)), 1.0));
 }`;
 
@@ -123,6 +124,8 @@ export interface SkyState {
   glow: number;
   glowTint: [number, number, number];
   seed: number;
+  /** Moonlight times this. */
+  moonlight?: number;
 }
 
 const bodyDir = (b: SkyBody) => { const a = (b.azimuth * Math.PI) / 180, e = (b.altitude * Math.PI) / 180; return new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
@@ -135,6 +138,8 @@ export class Sky {
   readonly keyLux: [number, number, number] = [0, 0, 0];
   /** Apparent radius in radians; clouds soften it. */
   keyRadius = 0.00465;
+  /** Lightning, 0..1: lights everything from above for a moment. */
+  flash = 0;
   private passes: ComputePass[];
   private u: GPUBuffer;
   private tr: GPUTexture;
@@ -155,14 +160,15 @@ export class Sky {
   }
 
   set(s: SkyState): void {
-    const sun = bodyDir(s.sun), moon = bodyDir(s.moon), moonLux = 0.3 * s.moon.lit ** 2.2;
-    this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, 0, 0, 0]);
+    const sun = bodyDir(s.sun), moon = bodyDir(s.moon), moonLux = 0.3 * s.moon.lit ** 2.2 * (s.moonlight ?? 1);
+    this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, this.flash * 1800, 0, 0]);
     const byDay = s.sun.altitude > -1.5, d = byDay ? sun : moon, T = transmittance(d.y, s.haze);
     const E = byDay ? [128000, 123500, 119000] : [0.92 * moonLux, 0.97 * moonLux, moonLux];
     const through = (1 - s.cover) ** 1.5 * 0.97 + 0.03 * (1 - s.dense) * (1 - s.cover); // broken cloud dims, closed cloud hides
     this.keyDir.copy(d);
     for (let i = 0; i < 3; i++) this.keyLux[i] = d.y > 0 ? E[i] * T[i] * through : 0;
     this.keyRadius = 0.00465 * (1 + 18 * s.cover * s.cover);
+    if (this.flash > 0) { this.keyDir.set(0.25, 0.93, 0.27).normalize(); this.keyLux[0] = 15000 * this.flash; this.keyLux[1] = 17500 * this.flash; this.keyLux[2] = 21000 * this.flash; this.keyRadius = 0.05; }
     this.dirty = true;
   }
 

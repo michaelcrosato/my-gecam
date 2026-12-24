@@ -45,6 +45,8 @@ export class Engine {
   readonly lamps: LampList;
   readonly sky: Sky;
   air: Air = { ...CLEAR_AIR };
+  /** Rain on the ground, 0..1: darker, shinier, with puddles, wherever the sky can reach. */
+  wet = 0;
   readonly view: View;
   readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
   /** Extra cameras: insets, monitors. Drawn after the main one, each as often as `every` says. */
@@ -57,6 +59,7 @@ export class Engine {
   /** Brightness of the whole picture, for fades. */
   fade = 1;
   private systems = new Map<string, System>();
+  private order = new Map<string, number>();
   private context: GPUCanvasContext;
   private pictureDebt = 1;
   private format: GPUTextureFormat;
@@ -85,8 +88,14 @@ export class Engine {
     this.view = new View(renderer, this.gpu, o.model, software ? 200 : small ? 480 : 800, software ? 136 : small ? 324 : 540, LIGHT_QUALITY[small ? 'low' : 'high'], this.format);
   }
 
-  /** Adds a system, or replaces the one with that name. Order of first registration is order of running. */
-  use<T extends System>(name: string, system: T): T { this.systems.get(name)?.end?.(); this.systems.set(name, system); return system; }
+  /** Adds a system, or replaces the one with that name. Lower `order` runs earlier in each step; the engine's own parts use 0 to 10. */
+  use<T extends System>(name: string, system: T, order = 11): T {
+    this.systems.get(name)?.end?.();
+    this.systems.set(name, system);
+    this.order.set(name, order);
+    this.systems = new Map([...this.systems].sort((a, b) => this.order.get(a[0])! - this.order.get(b[0])!));
+    return system;
+  }
   system<T extends System>(name: string): T {
     const s = this.systems.get(name);
     if (!s) fail('engine.system', `there is no system called "${name}"`, `running systems: ${[...this.systems.keys()].join(', ') || 'none'}.`);
@@ -115,7 +124,7 @@ export class Engine {
     this.rays.commit();
     this.lamps.update(this.scene, this.time, this.eye.position);
     r.updateFrame?.(dt);
-    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough };
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, wet: this.wet };
     waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
     this.show();
@@ -130,8 +139,25 @@ export class Engine {
     this.device.queue.submit([enc.finish()]);
   }
 
+  /** The latest picture as it looks on screen, RGBA. */
+  async photo(width = 960, height = 720): Promise<Uint8ClampedArray<ArrayBuffer>> {
+    const d = this.device, row = Math.ceil((width * 4) / 256) * 256;
+    const t = d.createTexture({ size: [width, height], format: this.format, usage: GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.COPY_SRC });
+    const b = d.createBuffer({ size: row * height, usage: GPUBufferUsage.COPY_DST | GPUBufferUsage.MAP_READ }), e = d.createCommandEncoder();
+    this.view.recorder.show(e, t, this.fade);
+    e.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [width, height]);
+    d.queue.submit([e.finish()]);
+    await b.mapAsync(GPUMapMode.READ);
+    const src = new Uint8Array(b.getMappedRange()), out = new Uint8ClampedArray(width * height * 4), bgra = this.format.startsWith('bgra');
+    for (let y = 0; y < height; y++) out.set(src.subarray(y * row, y * row + width * 4), y * width * 4);
+    if (bgra) for (let i = 0; i < out.length; i += 4) { const r = out[i]; out[i] = out[i + 2]; out[i + 2] = r; }
+    b.destroy(); t.destroy();
+    return out;
+  }
+
   /** Builds every shader and pipeline before the first picture is shown. */
   async warmUp(): Promise<void> {
+    await this.gpu.ready();
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
     await this.view.gbuffer.compile(this.scene, this.view.camera);
@@ -150,6 +176,7 @@ export class Engine {
     this.sync = new SceneSync(this.rays, this.table);
     this.extra.length = 0;
     this.air = { ...CLEAR_AIR };
+    this.wet = 0;
     this.rng = new Random(seed);
     this.time = this.tick = 0;
     this.fade = 1;

@@ -79,8 +79,8 @@ export class Recorder {
       dof: gpu.uniforms('dof', { size: [rw, rh], focus: 5, k: 0, maxR: 22, step: 1.4, frame: 0, aspect: 1 }),
       blur: gpu.uniforms('blur', { size: [rw, rh], shutter: 1, frame: 0, taps: 28, pad: 0 }),
       lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, pad: 0, filterTint: [1, 1, 1] }),
-      elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1 }),
-      field: gpu.uniforms('field', { parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
+      elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
+      field: gpu.uniforms('field', { inset: [0, 0, 0, 0], border: 1, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
       tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0 }),
       play: gpu.uniforms('play', { parity: 0, comb: 0.5, comb2: 0.05, weave: 1, contrast: 1, bright: 0, color: 1 }),
       film: gpu.uniforms('film', { balance: [1, 1, 1], frame: 0, time: 0, contrast: 1, base: 0.05, white: 0.9, mono: 1, grain: 0.1, grainSize: 2, halation: 0, weave: 0, flicker: 0, dust: 0, scratch: 0, gate: 5 }),
@@ -117,6 +117,16 @@ export class Recorder {
     this.present = d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: canvasFormat }] } });
     this.presentU = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
     this.setModel(model);
+  }
+
+  /** 1 while the infra-red mode is on. */
+  night = 0;
+  private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean } | null = null;
+  /** Another camera's picture in a corner, mixed in before the tape. `size` is its share of the width. */
+  setInset(o: { texture: GPUTexture; corner: 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean } | null): void {
+    if (!o) { this.inset = null; return; }
+    const m = 0.045, x = o.corner[1] === 'l' ? m : 1 - m - o.size, y = o.corner[0] === 't' ? m : 1 - m - o.size;
+    this.inset = { texture: o.texture, rect: [x, y, x + o.size, y + o.size], border: o.border, on: o.on };
   }
 
   setModel(model: CameraModel): void {
@@ -166,12 +176,13 @@ export class Recorder {
     const e0 = sensor.electrons / gain, lagA = this.flip ? t.lag0 : t.lag1, lagB = this.flip ? t.lag1 : t.lag0;
     u.elec.set({
       balance: set.balance, frame: index, chips: sensor.chips, shot: 1 / e0, read: sensor.read / e0, well: Math.max(1.15, sensor.well / Math.sqrt(gain)), pattern: 0.0006 * gain, colorNoise: sensor.colorNoise,
-      smear: sensor.smear, dark: 0.00015 * gain, lag: sensor.lag, comet: sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation,
+      night: this.night, smear: sensor.smear, dark: 0.00015 * gain, lag: sensor.lag, comet: sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation,
     }).upload();
     p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
     const parity = index & 1, tp = model.tape!;
-    u.field.set({ parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
-    p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, dst: t.field }, [WIDTH, HEIGHT / 2]);
+    const ins = this.inset?.on() ? this.inset : null;
+    u.field.set({ inset: ins ? ins.rect : [0, 0, 0, 0], border: ins?.border ? 1 : 0, parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
+    p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field }, [WIDTH, HEIGHT / 2]);
     const q = biquad(tp.luma * 1.12, 0.78), bad = 1 + set.damage * 6;
     u.tape.set({
       lp: [q.b0, q.b1], lpA: [q.a1, q.a2], frame: index, playA: onePole(Math.max(3.2, tp.luma * 1.5)), peak: tp.peak, noise: tp.noise * 3.4 * Math.sqrt(bad), streak: tp.noise * 10,

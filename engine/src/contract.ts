@@ -48,7 +48,7 @@ export interface WorldPart extends System {
   sees(a: Vector3, b: Vector3, ignore?: readonly unknown[]): boolean;
   /** Moves an upright capsule through the world: walls, slopes, steps, falling. Returns what happened. */
   walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number };
-  /** Way for somebody on foot round obstacles; empty when there is none. */
+  /** Way for somebody on foot round obstacles. When the place cannot be reached it ends as near as one can get. */
   path(from: Vector3, to: Vector3): Vector3[];
   /** Lets an object fall, roll and be knocked about. */
   tumble(object: Object3D, o?: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number }): Body;
@@ -103,7 +103,7 @@ export interface Built { readonly object: Object3D; /** Good spots by name: door
 
 // ------------------------------------------------------------------------------------------------ people
 export type Mood = 'calm' | 'happy' | 'angry' | 'scared' | 'sad' | 'tired' | 'hurt' | 'drunk';
-export interface Person extends Target {
+export interface Person {
   readonly name: string;
   readonly object: Object3D;
   readonly position: Vector3;
@@ -143,7 +143,7 @@ export interface PeoplePart extends System {
 
 // ------------------------------------------------------------------------------------------------ vehicles
 export interface Controls { steer: number; throttle: number; brake: number; handbrake?: boolean; gear?: number }
-export interface Vehicle extends Target {
+export interface Vehicle {
   readonly id: string;
   readonly object: Object3D;
   readonly position: Vector3;

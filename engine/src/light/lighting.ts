@@ -39,7 +39,7 @@ export const LIGHT_QUALITY = {
 
 /** Turns three's G-buffer into the compact surface the light passes read, and hands distance and motion to the camera. */
 const PREPARE = /* wgsl */ `
-#include "common"
+#include "tracer"
 #include "frame"
 #include "gsurf"
 @group(2) @binding(0) var nAlbedo: texture_2d<f32>;
@@ -56,6 +56,8 @@ const PREPARE = /* wgsl */ `
 @group(2) @binding(11) var oVel: texture_storage_2d<rg32float, write>;
 fn along(p: vec2i) -> f32 { let d = textureLoad(nDepth, clamp(p, vec2i(0), vec2i(frame.size) - 1), 0); let k = bitcast<vec4f>(frame.opt); return select(k.x / (k.y + d * k.z), 1e9, d <= 0.0); }
 fn at(p: vec2i) -> vec3f { let r = pixelRay(p); return r * (along(p) / -dot(r, frame.z.xyz)); }
+fn hash2(p: vec2f) -> f32 { return f32(pcg3(vec3u(bitcast<vec2u>(vec2i(floor(p))), 7u)).x >> 8u) * 5.96e-8; }
+fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(p), hash2(p + vec2f(1.0, 0.0)), u.x), mix(hash2(p + vec2f(0.0, 1.0)), hash2(p + vec2f(1.0, 1.0)), u.x), u.y); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= frame.size)) { return; }
   let px = vec2i(id.xy); let size = vec2f(frame.size); let d = pixelRay(px); let here = vec2f(px) + 0.5;
@@ -74,9 +76,16 @@ fn at(p: vec2i) -> vec3f { let r = pixelRay(p); return r * (along(p) / -dot(r, f
   if (dot(n, ng) < -0.2) { n = -n; } if (dot(ng, n) < 0.1) { ng = n; if (dot(ng, d) > 0.0) { ng = -d; } }
   let k = dot(n, -d); if (k < 0.02) { n = normalize(n - d * (0.02 - k)); }
   var s: Surface; let a = textureLoad(nAlbedo, px, 0); s.pos = frame.pos.xyz + P; s.dist = length(P); s.n = n; s.ng = ng; s.rough = a.a; s.metal = g.z; s.mat = m >> 20u;
+  // Rain: water darkens what it soaks into and lies in the hollows of anything level, if the sky is open above.
+  var col = a.rgb;
+  if (frame.fogDensity > 0.0 && n.y > -0.2 && !traceAny(s.pos + ng * 0.02, normalize(vec3f(0.05, 1.0, 0.03)), 0.0, 200.0, pcg(id.x + id.y * 4096u))) {
+    let w = frame.fogDensity; let level = smoothstep(0.86, 0.985, ng.y); let q = s.pos.xz; let pool = level * smoothstep(0.56, 0.7, blot(q * 0.55) * 0.65 + blot(q * 2.1) * 0.35 + 0.12 * w) * w;
+    col *= mix(1.0, 0.52, w * (0.35 + 0.65 * max(n.y, 0.0))); s.rough = mix(s.rough, mix(0.34, 0.2, level), w * 0.8); s.rough = mix(s.rough, 0.045, pool);
+    s.n = normalize(mix(n, mix(n, ng, 0.6), w * level)); s.n = normalize(mix(s.n, ng + vec3f(blot(q * 9.0 + frame.time * 1.7) - 0.5, 0.0, blot(q * 9.0 + 40.0 - frame.time * 1.9) - 0.5) * 0.03, pool)); col = mix(col, col * 0.6, pool);
+  }
   let v = textureLoad(nVel, px, 0).xy * vec2f(0.5, -0.5) * size; // motion in pixels, sub-pixel shift not included
   let q = prevPixel(s.pos); let ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
-  textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(a.rgb), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, 0.0));
+  textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(col), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, 0.0));
   textureStore(oEmit, px, vec4f(min(textureLoad(nGlow, px, 0).rgb / frame.white, vec3f(6e4)), 0.0));
   textureStore(oDepth, px, vec4f(z, 0.0, 0.0, 0.0)); textureStore(oVel, px, vec4f(v, 0.0, 0.0));
 }`;
@@ -86,6 +95,8 @@ export interface LightFrame {
   time: number;
   /** Scene light to video level: the camera's exposure. */
   exposure: number;
+  /** Rain on the ground, 0..1. */
+  wet?: number;
 }
 
 const halton = (i: number, b: number) => { let r = 0, k = 1; while (i > 0) { k /= b; r += k * (i % b); i = Math.floor(i / b); } return r; };
@@ -238,7 +249,7 @@ export class Lighting {
     fd[37] = this.jitter[1];
     if (this.cut) { fd.copyWithin(16, 0, 16); fd.copyWithin(38, 36, 38); this.cut = false; this.lastExposure = f.exposure; }
     fu[32] = this.width; fu[33] = this.height; fu[34] = this.frame; fu[35] = lamps.count;
-    fd[40] = 1 / f.exposure; fd[41] = f.time; fd[42] = 0; fd[43] = f.exposure / (this.lastExposure || f.exposure);
+    fd[40] = 1 / f.exposure; fd[41] = f.time; fd[42] = f.wet ?? 0; fd[43] = f.exposure / (this.lastExposure || f.exposure);
     this.lastExposure = f.exposure;
     const k = sky.keyDir, E = sky.keyLux;
     fd.set([k.x, k.y, k.z, Math.tan(sky.keyRadius), E[0], E[1], E[2], E[1] > 0 ? 1 : 0], 44);

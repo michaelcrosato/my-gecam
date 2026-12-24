@@ -265,6 +265,7 @@ fn gamma(c: vec3f) -> vec3f { return select(1.099 * pow(max(c, vec3f(1e-6)), vec
   s = s * U.balance - U.pedestal;
   let rgb = gamma(knee(max(s, vec3f(0.0))));
   var v = toYuv(rgb);
+  if (U.night > 0.5) { let y = dot(rgb, vec3f(0.4, 0.35, 0.25)); textureStore(dst, p, vec4f(y, y * -0.13, y * -0.2, 1.0)); return; } // infra-red has no colour; the maker tinted it green
   let fade = 1.0 - smoothstep(0.86, 1.06, v.x) * 0.55;
   v = vec3f(v.x, v.yz * U.saturation * fade);
   textureStore(dst, p, vec4f(v, 1.0));
@@ -277,6 +278,7 @@ ${u}
 @group(0) @binding(1) var video: texture_2d<f32>;
 @group(0) @binding(2) var titles: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var inset: texture_2d<f32>;
 ${YUV}
 fn row(x: i32, j: i32) -> vec3f {
   let size = vec2i(textureDimensions(video));
@@ -292,6 +294,12 @@ fn core(d: f32) -> f32 { return sign(d) * min(max(abs(d) - U.coring, 0.0), U.det
   let h = c.x - 0.5 * (row(x - k, j).x + row(x + k, j).x);
   let v = c.x - 0.5 * (row(x, j - 1).x + row(x, j + 1).x);
   c.x = clamp(c.x + core(h) * U.detailH + core(v) * U.detailV, 0.0, U.whiteClip);
+  // Second picture, mixed in before the tape: a white line round it, slightly soft like any wipe generator's.
+  let uv = vec2f(f32(x) + 0.5, f32(2 * j + i32(U.parity)) + 0.5) / vec2f(textureDimensions(video));
+  if (U.inset.z > U.inset.x) {
+    let q = (uv - U.inset.xy) / (U.inset.zw - U.inset.xy); let e = min(min(q.x, 1.0 - q.x) * (U.inset.z - U.inset.x) * 1.3333, min(q.y, 1.0 - q.y) * (U.inset.w - U.inset.y));
+    if (e > 0.0) { let n = vec2i(q * vec2f(textureDimensions(inset))); c = toYuv(textureLoad(inset, n, 0).rgb); if (U.border > 0.5) { c = mix(vec3f(0.86, 0.0, 0.0), c, smoothstep(0.004, 0.0075, e)); } }
+  }
   let t = textureLoad(titles, vec2i(x, clamp(2 * j + i32(U.parity), 0, i32(textureDimensions(titles).y) - 1)), 0);
   c = mix(c, toYuv(t.rgb / max(t.a, 0.001)), t.a);
   textureStore(dst, id.xy, vec4f(c, 1.0));

@@ -42,14 +42,19 @@ export class ComputePass {
   private used: Set<string>;
   private gpu: Gpu;
   readonly label: string;
-  private pipeline: GPUComputePipeline;
-  constructor(gpu: Gpu, label: string, pipeline: GPUComputePipeline, code: string, entry: string) {
+  /** Compiled in the background; used before it is ready, it is compiled again on the spot. */
+  private made: GPUComputePipeline | null = null;
+  private make: () => GPUComputePipeline;
+  constructor(gpu: Gpu, label: string, desc: GPUComputePipelineDescriptor, code: string, entry: string) {
     this.gpu = gpu;
     this.label = label;
-    this.pipeline = pipeline;
+    this.make = () => gpu.device.createComputePipeline(desc);
+    gpu.compiling.push(gpu.device.createComputePipelineAsync(desc).then((p) => void (this.made ??= p), () => undefined));
     this.names = bindingsOf(code);
     this.used = usedBindings(code, entry, [...this.names.keys()]);
   }
+
+  private get pipeline(): GPUComputePipeline { return (this.made ??= this.make()); }
 
   /** Records one dispatch. `size` is in pixels/items and is divided by the shader's workgroup size `wg`. */
   run(enc: GPUCommandEncoder, res: Record<string, Bindable>, size: number[] | { indirect: GPUBuffer; offset?: number }, wg: number[] = [8, 8, 1]): void {
@@ -114,6 +119,9 @@ function usedBindings(code: string, entry: string, names: string[]): Set<string>
 
 export class Gpu {
   readonly timings: Record<string, number> = {};
+  /** Pipelines still being compiled, all at once on the browser's own threads. */
+  readonly compiling: Promise<void>[] = [];
+  async ready(): Promise<void> { while (this.compiling.length) await Promise.all(this.compiling.splice(0)); }
   private modules = new Map<string, GPUShaderModule>();
   private q?: { set: GPUQuerySet; resolve: GPUBuffer; free: GPUBuffer[]; labels: string[] };
 
@@ -167,8 +175,7 @@ export class Gpu {
       module = this.device.createShaderModule({ label, code });
       this.modules.set(code, module);
     }
-    const pipeline = this.device.createComputePipeline({ label, layout: 'auto', compute: { module, entryPoint: entry, constants } });
-    return new ComputePass(this, label, pipeline, code, entry);
+    return new ComputePass(this, label, { label, layout: 'auto', compute: { module, entryPoint: entry, constants } }, code, entry);
   }
 
   texture(label: string, w: number, h: number, format: GPUTextureFormat, opts: { mips?: number; usage?: number; depth?: number } = {}): GPUTexture {

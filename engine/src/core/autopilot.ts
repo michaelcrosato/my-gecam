@@ -1,0 +1,84 @@
+import { Vector3 } from 'three/webgpu';
+import type { Game, Pad, Place, Route, Target } from '../contract.ts';
+import type { VirtualSource } from '../input/input.ts';
+import { fail } from './errors.ts';
+
+const RAD = Math.PI / 180;
+const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
+
+/** The bot's hands: presses the same actions a player would, with a person's pace and small mistakes. */
+export class Bot implements Pad {
+  private g: Game;
+  private v: VirtualSource;
+  private route: { to: Vector3; way: Vector3[]; at: number } | null = null;
+  private stuck = 0;
+  private was = new Vector3();
+  constructor(g: Game) { this.g = g; this.v = g.input.bot; }
+  set(action: string, value: number | boolean): void { this.v.set(action, value); }
+  press(action: string, seconds = 0): void { this.v.press(action, seconds); }
+  vector(action: string, x: number, y: number): void { this.v.vector(action, x, y); }
+  look(action: string, yaw: number, pitch: number): void { this.v.look(action, yaw, pitch); }
+  clear(): void { this.v.clear(); this.route = null; }
+
+  private where(t: Place | Target): Vector3 {
+    if (t instanceof Vector3) return t.clone();
+    if (Array.isArray(t)) return this.g.world.point(t);
+    const p = (t as any)?.position;
+    if (!p) fail('autopilot', 'the target is not a place or a thing', 'pass [x, z], a Vector3, a person, a vehicle or an object.');
+    return (t as any).isObject3D ? (t as any).getWorldPosition(new Vector3()) : p.clone();
+  }
+
+  lookAt(what: Place | Target, o: { speed?: number } = {}): boolean {
+    const p = this.g.player, to = this.where(what), eye = this.g.cam.position;
+    if ((what as any)?.object || (what as any)?.joint) to.y += 1.3;
+    const yaw = wrap((Math.atan2(to.x - eye.x, -(to.z - eye.z)) / RAD) - p.heading), pitch = Math.atan2(to.y - eye.y, Math.hypot(to.x - eye.x, to.z - eye.z)) / RAD - p.pitch;
+    const max = (o.speed ?? 150) / 60, ease = (d: number) => Math.sign(d) * Math.min(max, Math.abs(d) * 0.14 + 0.05);
+    if (Math.abs(yaw) > 0.4 || Math.abs(pitch) > 0.4) this.v.look('look', -ease(yaw) * RAD, ease(pitch) * RAD);
+    return Math.abs(yaw) < 3 && Math.abs(pitch) < 3;
+  }
+
+  walkTo(to: Place | Target, o: { run?: boolean; near?: number } = {}): boolean {
+    const p = this.g.player, goal = this.where(to), near = o.near ?? 0.9, d = Math.hypot(goal.x - p.position.x, goal.z - p.position.z);
+    if (d < near && Math.abs(goal.y - p.position.y) < 1.6) { this.v.vector('move', 0, 0); this.v.set('run' in (this.g.input as any).actionNames?.() ? 'run' : this.runName(), false); this.route = null; return true; }
+    if (!this.route || this.route.to.distanceTo(goal) > 1 || this.g.time - this.route.at > 2.5 || !this.route.way.length) this.route = { to: goal, way: this.g.world.path(p.position, goal), at: this.g.time };
+    const way = this.route.way;
+    while (way.length > 1 && Math.hypot(way[0].x - p.position.x, way[0].z - p.position.z) < 0.55) way.shift();
+    const next = way[0] ?? goal, want = Math.atan2(next.x - p.position.x, -(next.z - p.position.z)) / RAD, off = wrap(want - p.heading);
+    this.v.look('look', -Math.sign(off) * Math.min(3.2, Math.abs(off) * 0.12) * RAD, -(p.pitch + 3) * 0.05 * RAD);
+    // Walk where the path leads even while still turning, as people do.
+    this.v.vector('move', Math.sin(off * RAD) * 0.95, Math.cos(off * RAD) * 0.95);
+    this.v.set(this.runName(), !!o.run && Math.abs(off) < 40);
+    // Caught on something: sidestep, and look for another way.
+    this.stuck = p.position.distanceTo(this.was) < 0.004 ? this.stuck + 1 / 60 : 0;
+    this.was.copy(p.position);
+    if (this.stuck > 0.6) { this.v.vector('move', this.g.rng.chance(0.5) ? 0.9 : -0.9, -0.3); if (this.stuck > 1.1) { this.route = null; this.stuck = 0; } }
+    return false;
+  }
+  private runName(): string { return this.g.input.actionNames().includes('run') ? 'run' : this.g.input.actionNames().includes('sprint') ? 'sprint' : 'crouch'; }
+
+  drive(route: Route, o: { kmh?: number; skill?: number } = {}): void {
+    const car = this.g.player.vehicle;
+    if (!car) fail('autopilot.drive', 'the player is not in a vehicle', 'call g.player.drive(car) in build().');
+    const d = this.g.vehicles.follow(route, { kmh: o.kmh, skill: o.skill ?? 0.8 }), keep = { ...car.controls };
+    this.driver ??= d;
+    this.driver.step(car, 1 / 60);
+    const c = car.controls;
+    this.v.set('steer', Math.max(-1, Math.min(1, c.steer)));
+    this.v.set('throttle', Math.max(0, Math.min(1, c.throttle)));
+    this.v.set('brake', Math.max(0, Math.min(1, c.brake)));
+    car.controls = keep;
+  }
+  private driver: { step(car: any, dt: number): void } | null = null;
+
+  flyTo(to: Place, o: { height?: number; kmh?: number } = {}): boolean {
+    const plane = this.g.player.vehicle;
+    if (!plane) fail('autopilot.flyTo', 'the player is not in an aircraft', 'call g.player.fly(plane) in build().');
+    const goal = this.where(to), p = plane.position, d = Math.hypot(goal.x - p.x, goal.z - p.z), height = o.height ?? goal.y;
+    const turn = wrap(Math.atan2(goal.x - p.x, -(goal.z - p.z)) / RAD - plane.heading), bank = Math.max(-32, Math.min(32, turn * 0.9)), roll = ((plane as any).bank as number) ?? 0;
+    const climb = Math.max(-9, Math.min(8, (height - p.y) * 0.09)), pitch = ((plane as any).pitch as number) ?? 0;
+    this.v.vector('stick', Math.max(-1, Math.min(1, (bank - roll) * 0.035)), Math.max(-1, Math.min(1, (climb - pitch) * 0.07 + Math.abs(roll) * 0.004)));
+    const want = (o.kmh ?? 170) / 3.6;
+    this.v.set('throttle', Math.max(-1, Math.min(1, (want - plane.speed) * 0.2)));
+    return d < 60;
+  }
+}

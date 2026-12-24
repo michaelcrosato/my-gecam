@@ -12,7 +12,7 @@ import { GBuffer, motion } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
 import { SeeThrough } from './see-through.ts';
 
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; seeThrough: readonly Mesh[] }
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; seeThrough: readonly Mesh[] }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -49,6 +49,9 @@ export class View {
     this.behind = [0, 1].map((i) => gpu.texture('through ' + i, width, height, 'rgba16float'));
   }
 
+  /** Swaps the machine: another lens, sensor and tape from the next picture on. */
+  setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.model = model; this.electronics.reset(); }
+
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
   cut(): void { this.fresh = true; this.lighting.reset(); this.electronics.reset(); }
 
@@ -81,7 +84,7 @@ export class View {
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
     world.sky.record(enc);
     world.table.flush(enc);
-    this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
+    this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
     const air = world.air ?? CLEAR_AIR, shared = this.lighting.shared, size = [this.lighting.width, this.lighting.height];
     this.air.shine(enc, shared, air, some);
     q.submit([enc.finish()]);

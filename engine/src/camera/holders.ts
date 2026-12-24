@@ -1,0 +1,297 @@
+import { Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { Game, Route, Target } from '../contract.ts';
+import type { Random } from '../core/random.ts';
+import type { Eye } from '../engine.ts';
+import { BodyMotion, type Carrier, HOLDS, type HoldId, MountMotion, Spring } from './motion.ts';
+
+/** Whoever or whatever holds a camera. Keeps `eye` up to date and may ask for a zoom. */
+export interface Holder {
+  step(dt: number, eye: Eye): void;
+  hit(strength: number): void;
+  shake: number;
+  /** Handling noise for the microphone, 0..1. */
+  handling: number;
+  /** Zoom this holder wants right now, or null when it leaves the lens alone. */
+  wantsZoom?: number | null;
+  /** The body carrying the camera, for footsteps and breath; none for brackets. */
+  readonly body?: { position: Vector3; speed: number; stepped: boolean };
+}
+const RAD = Math.PI / 180, UP = new Vector3(0, 1, 0);
+const v = new Vector3(), w = new Vector3(), q = new Quaternion(), m = new Matrix4();
+const headingTo = (from: Vector3, to: Vector3) => Math.atan2(to.x - from.x, -(to.z - from.z));
+const pitchTo = (from: Vector3, to: Vector3) => Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z));
+const wrap = (a: number) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+export const placeOf = (t: Target, out: Vector3): Vector3 => ((t as Object3D).isObject3D ? (t as Object3D).getWorldPosition(out) : out.copy(t.position));
+
+/** The player carries it: hand, shoulder, chest or head. */
+export class Held implements Holder {
+  readonly motion: BodyMotion;
+  private g: Game;
+  private c: Carrier = { position: new Vector3(), speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
+  constructor(g: Game, how: HoldId, seed: number) { this.g = g; this.motion = new BodyMotion(HOLDS[how], seed); }
+  get shake() { return this.motion.shake; }
+  set shake(x: number) { this.motion.shake = x; }
+  get handling() { return this.motion.handling; }
+  get body() { return { position: this.c.position, speed: this.c.speed, stepped: this.motion.stepped }; }
+  step(dt: number, eye: Eye): void {
+    const p = this.g.player, c = this.c;
+    c.position.copy(p.position); c.speed = p.speed; c.heading = p.heading * RAD; c.pitch = p.pitch * RAD; c.crouch = p.crouching ? 1 : 0; c.stress = p.fear;
+    c.onGround = (p as any).grounded ?? true;
+    this.motion.step(dt, c);
+    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+  }
+  private flip = 1;
+  hit(s: number): void { this.flip = -this.flip; this.motion.hit(s * 5, s * 2 * this.flip, s * 2.5); }
+}
+
+/** Bolted to a car, an aircraft or anything else that moves. */
+export class Mounted implements Holder {
+  readonly motion: MountMotion;
+  private on: Object3D;
+  private local = new Matrix4();
+  /** Engine speed, load and road roughness, if the thing has them. */
+  private feel: () => { rpm: number; load: number; rough: number };
+  constructor(on: Object3D, at: Vector3, look: [number, number], stiff: number, feel: () => { rpm: number; load: number; rough: number }, seed: number) {
+    this.on = on; this.feel = feel;
+    this.motion = new MountMotion(7 + 14 * stiff, 0.05 + 0.1 * (1 - stiff), seed);
+    this.local.compose(at, new Quaternion().setFromAxisAngle(UP, -look[0] * RAD).multiply(q.setFromAxisAngle(new Vector3(1, 0, 0), look[1] * RAD)), new Vector3(1, 1, 1));
+  }
+  get shake() { return this.motion.shake; }
+  set shake(x: number) { this.motion.shake = x; }
+  get handling() { return this.motion.handling; }
+  step(dt: number, eye: Eye): void {
+    this.on.updateWorldMatrix(true, false);
+    m.multiplyMatrices(this.on.matrixWorld, this.local).decompose(v, q, w);
+    const f = this.feel();
+    this.motion.step(dt, v, q, f.rpm, f.load, f.rough);
+    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+  }
+  hit(s: number): void { this.motion.quaternion.multiply(q.setFromAxisAngle(UP, s * 0.02)); (this.motion as any).s?.forEach((x: Spring) => x.kick(s * 0.9)); }
+}
+
+/** On a stand, in a corner, or anywhere fixed; follows with a heavy fluid head. */
+export class Stand implements Holder {
+  readonly motion: BodyMotion;
+  private at: Vector3;
+  private look: Target | Vector3;
+  private c: Carrier;
+  private sweep: number;
+  private t = 0;
+  constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number }, seed: number) {
+    this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD;
+    this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? {} : { aim: [2.4, 1] as [number, number], reframe: [0, 9] as [number, number], sway: [0.004, 0.003, 0] as [number, number, number] }) }, seed);
+    this.c = { position: at, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
+  }
+  get shake() { return this.motion.shake; }
+  set shake(x: number) { this.motion.shake = x; }
+  get handling() { return this.motion.handling * 0.3; }
+  step(dt: number, eye: Eye): void {
+    this.t += dt;
+    const p = this.look instanceof Vector3 ? v.copy(this.look) : placeOf(this.look, v).add(w.set(0, 1.2, 0));
+    this.c.heading = headingTo(this.at, p) + (this.sweep ? this.sweep * Math.max(-1, Math.min(1, 1.6 * Math.sin(this.t * 0.35))) : 0);
+    this.c.pitch = pitchTo(this.at, p);
+    this.motion.step(dt, this.c);
+    eye.position.copy(this.at).add(w.copy(this.motion.position).sub(this.at)); eye.quaternion.copy(this.motion.quaternion);
+  }
+  hit(s: number): void { this.motion.hit(s * 1.2); }
+}
+
+export interface FilmStyle {
+  hold: HoldId;
+  /** Metres to the subject, and how far that may stretch before the operator moves. */
+  distance: number;
+  slack: number;
+  side: 'behind' | 'front' | 'any';
+  /** Seconds before the operator reacts. */
+  late: number;
+  /** Zoom ratios used for wide, medium and close, and seconds between changes of mind. */
+  shots: [number, number, number];
+  restless: number;
+  top: number;
+}
+export const FILM: Record<string, FilmStyle> = {
+  cops: { hold: 'shoulder', distance: 2.7, slack: 0.5, side: 'behind', late: 0.16, shots: [1, 1.25, 1.8], restless: 9, top: 6 },
+  news: { hold: 'shoulder', distance: 3.4, slack: 0.7, side: 'front', late: 0.2, shots: [1, 1.5, 2.4], restless: 12, top: 4.5 },
+  home: { hold: 'hand', distance: 2.6, slack: 0.9, side: 'any', late: 0.26, shots: [1, 1.6, 3], restless: 6, top: 4.5 },
+  documentary: { hold: 'shoulder', distance: 3.2, slack: 0.9, side: 'any', late: 0.2, shots: [1, 1.5, 2.6], restless: 11, top: 5 },
+  sports: { hold: 'shoulder', distance: 6, slack: 2, side: 'any', late: 0.14, shots: [1.3, 2, 3.4], restless: 8, top: 6.5 },
+  sneak: { hold: 'hand', distance: 11, slack: 3, side: 'any', late: 0.3, shots: [1.6, 3.5, 6], restless: 7, top: 3.5 },
+};
+
+/**
+ * A person with a camera on somebody. They have legs, eyes and habits: they keep a distance, run to keep up, look where the
+ * subject was a moment ago, leave room in front of a moving subject, zoom when it gets interesting (often late), and
+ * search when a wall gets in the way. The player steers the subject; nobody steers the operator.
+ */
+export class Operator implements Holder {
+  readonly motion: BodyMotion;
+  readonly position = new Vector3();
+  wantsZoom: number | null = 1;
+  /** Seconds the subject has been out of sight. */
+  lost = 0;
+  private g: Game;
+  private who: Target;
+  private s: FilmStyle;
+  private rng: Random;
+  private vel = new Vector3();
+  private feet: any;
+  private c: Carrier;
+  private past: { p: Vector3; t: number }[] = [];
+  private seen = new Vector3();
+  private seenV = new Vector3();
+  private last = new Vector3();
+  private angle = 0;
+  private side = 1;
+  private think = 0;
+  private shot = 0;
+  private route: Vector3[] = [];
+  private replan = 0;
+  private lead = new Spring(2.2, 1);
+  private time = 0;
+  private started = false;
+  private facing = 0;
+
+  constructor(g: Game, who: Target, style: FilmStyle, seed: number, rng: Random) {
+    this.g = g; this.who = who; this.s = style; this.rng = rng;
+    this.motion = new BodyMotion(HOLDS[style.hold], seed);
+    this.feet = { position: this.position, velocity: this.vel, radius: 0.24, height: 1.75 };
+    this.c = { position: this.position, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
+  }
+  get shake() { return this.motion.shake; }
+  set shake(x: number) { this.motion.shake = x; }
+  get handling() { return this.motion.handling; }
+  get body() { return { position: this.position, speed: this.c.speed, stepped: this.motion.stepped }; }
+
+  private front(): number { const h = (this.who as any).heading; return typeof h === 'number' ? h * RAD : this.facing; }
+
+  /** Where the operator would like to stand. */
+  private spot(out: Vector3): Vector3 {
+    const base = this.s.side === 'behind' ? this.front() + Math.PI : this.s.side === 'front' ? this.front() : headingTo(this.seen, this.position);
+    const a = base + (this.s.side === 'any' ? 0 : this.angle);
+    return out.set(this.seen.x + Math.sin(a) * this.s.distance, this.seen.y, this.seen.z - Math.cos(a) * this.s.distance);
+  }
+
+  step(dt: number, eye: Eye): void {
+    this.time += dt;
+    placeOf(this.who, v);
+    if (!this.started) { this.seen.copy(v); this.last.copy(v); this.angle = 0.35 * (this.rng.chance(0.5) ? 1 : -1); this.position.copy(this.spot(w)); this.position.y = this.g.world.ground(this.position.x, this.position.z, v.y + 1.5).y; if (!this.g.world.sees(w.copy(this.position).setY(this.position.y + 1.5), v.clone().setY(v.y + 1.2))) this.position.copy(v); this.started = true; }
+    const moved = w.subVectors(v, this.last).divideScalar(dt);
+    this.last.copy(v);
+    if (moved.lengthSq() > 900) moved.setScalar(0);
+    const speed = Math.hypot(moved.x, moved.z);
+    if (speed > 0.6) this.facing = Math.atan2(moved.x, -moved.z);
+    // Eyes and hands are late.
+    this.past.push({ p: v.clone(), t: this.time });
+    while (this.past.length > 2 && this.past[1].t < this.time - this.s.late) this.past.shift();
+    const head = w.set(this.position.x, this.position.y + 1.55, this.position.z).clone(), visible = this.g.world.sees(head, v.clone().setY(v.y + 1.25), [(this.who as any).object ?? this.who]);
+    if (visible) { this.lost = 0; this.seenV.lerp(moved, 1 - Math.exp(-dt * 6)); this.seen.copy(this.past[0].p); } else { this.lost += dt; if (this.lost < 1.2) this.seen.addScaledVector(this.seenV, dt); else if (this.lost > 2.4) this.seen.lerp(v, 1 - Math.exp(-dt * 1.5)); }
+
+    // Change of mind: another angle, another framing.
+    if ((this.think -= dt) <= 0) {
+      this.think = this.s.restless * (0.5 + this.rng.next());
+      if (this.rng.chance(0.35)) this.side = -this.side;
+      this.angle = this.side * this.rng.range(0.15, this.s.side === 'behind' ? 0.6 : 0.8);
+      const talking = !!(this.who as any).talking;
+      this.shot = speed > 2 ? 0 : talking ? (this.rng.chance(0.6) ? 2 : 1) : this.rng.pick([0, 0, 1, 1, 2]);
+    }
+    if (speed > 2.6 && this.shot > 0 && this.rng.chance(dt * 1.4)) this.shot = 0; // notices late that wide would be better
+    const far = this.position.distanceTo(this.seen);
+    this.wantsZoom = this.s.shots[this.shot] * Math.min(3, Math.max(1, far / (this.s.distance * 1.7)));
+
+    // Legs.
+    const goal = this.spot(new Vector3()), off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = far < this.s.distance * 0.55;
+    const must = !visible || off > this.s.slack + this.s.distance * 0.35 || near || speed > 1.2;
+    let want = 0;
+    const dir = new Vector3();
+    if (must && off > 0.25) {
+      if ((this.replan -= dt) <= 0) {
+        this.replan = 0.45;
+        const eyeGoal = goal.clone().setY(goal.y + 1.2);
+        this.route = this.g.world.sees(w.copy(this.position).setY(this.position.y + 0.6), eyeGoal.setY(goal.y + 0.6)) && visible ? [] : this.g.world.path(this.position, visible ? goal : v.clone());
+      }
+      while (this.route.length && Math.hypot(this.route[0].x - this.position.x, this.route[0].z - this.position.z) < 0.45) this.route.shift();
+      dir.subVectors(this.route[0] ?? goal, this.position).setY(0);
+      if (near && visible) dir.subVectors(this.position, this.seen).setY(0);
+      want = Math.min(this.s.top, Math.max(0.9, speed * 1.08 + (off - this.s.slack) * 1.1));
+      dir.normalize().multiplyScalar(want);
+    }
+    const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? 3.2 : 5));
+    this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt;
+    this.g.world.walk(this.feet, dt);
+    if (far > 40) { this.started = false; } // left hopelessly behind: the programme cuts to where the crew caught up
+
+    // Aim: chest or face, a little ahead of somebody who moves.
+    const tall = ((this.who as any).height ?? 1.75) * (this.shot === 2 ? 0.88 : 0.72), aim = w.set(this.seen.x, this.seen.y + tall, this.seen.z);
+    const across = Math.sin(wrap(Math.atan2(this.seenV.x, -this.seenV.z) - headingTo(this.position, aim))) * Math.min(1, speed / 3);
+    this.c.heading = headingTo(this.position, aim) + this.lead.step(across * 7 * RAD, dt);
+    this.c.pitch = pitchTo(v.set(this.position.x, this.position.y + this.motion.spec.height, this.position.z), aim);
+    this.c.speed = Math.hypot(this.vel.x, this.vel.z);
+    if (this.lost > 1.5) this.c.heading += Math.sin(this.time * 1.7) * 0.35; // looks about
+    this.motion.step(dt, this.c);
+    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+  }
+  hit(s: number): void { this.motion.hit(s * 4, s * 2, s * 2); }
+}
+
+/** Television at a race: a row of cameras beside the track, each following with a long lens until the next one has a better view. */
+export class Trackside implements Holder {
+  shake = 1;
+  handling = 0;
+  wantsZoom: number | null = 4;
+  private g: Game;
+  private route: Route;
+  private who: () => Target;
+  private posts: { p: Vector3; d: number }[] = [];
+  private now = -1;
+  private stand: Stand | null = null;
+  private onCut: () => void;
+  private held = 0;
+  constructor(g: Game, route: Route, who: () => Target, every: number, rng: Random, onCut: () => void) {
+    this.g = g; this.route = route; this.who = who; this.onCut = onCut;
+    const n = Math.max(2, Math.round(route.length / every));
+    for (let i = 0; i < n; i++) {
+      const d = ((i + 0.3 * rng.next()) / n) * route.length, a = route.at(d), edge = (route.lanes * route.laneWidth) / 2, s = (a.curve > 0 ? -1 : 1) * (edge + rng.range(6, 14)), p = route.at(d, s).point.clone();
+      p.y = Math.max(p.y, g.world.ground(p.x, p.z).y) + rng.pick([1.7, 3.5, 6]);
+      this.posts.push({ p, d });
+    }
+  }
+  step(dt: number, eye: Eye): void {
+    const t = this.who(), p = placeOf(t, v).clone(), at = this.route.nearest(p).distance, L = this.route.length;
+    this.held += dt;
+    let best = this.now, score = Infinity;
+    this.posts.forEach((x, i) => { let ahead = x.d - at; if (this.route.closed) ahead = ((((ahead + L / 2) % L) + L) % L) - L / 2; const c = Math.abs(ahead - 25) + (i === this.now ? -45 : 0); if (c < score) { score = c; best = i; } });
+    if (best !== this.now && (this.held > 2.5 || this.now < 0)) { this.now = best; this.held = 0; this.stand = new Stand(this.posts[best].p, t, { human: true }, best + 1); this.stand.shake = this.shake; this.onCut(); }
+    else if (this.stand) (this.stand as any).look = t;
+    this.stand!.step(dt, eye);
+    this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / 9));
+  }
+  hit(): void {}
+}
+
+/** From a helicopter: long lens, slow orbit, the whole cabin humming. */
+export class Helicopter implements Holder {
+  shake = 1;
+  handling = 0.35;
+  wantsZoom: number | null = 5;
+  private who: Target;
+  private o: { height: number; distance: number };
+  private t: number;
+  private at = new Vector3();
+  private aim = [new Spring(2.6, 0.8), new Spring(2.6, 0.8)];
+  private rng: Random;
+  private started = false;
+  constructor(who: Target, o: { height: number; distance: number }, rng: Random) { this.who = who; this.o = o; this.rng = rng; this.t = rng.range(0, 60); }
+  step(dt: number, eye: Eye): void {
+    this.t += dt;
+    const p = placeOf(this.who, v).clone(), a = this.t * 0.055, goal = w.set(p.x + Math.sin(a) * this.o.distance, p.y + this.o.height + Math.sin(this.t * 0.4) * 3, p.z + Math.cos(a) * this.o.distance);
+    if (!this.started) { this.at.copy(goal); this.aim[0].jump(headingTo(goal, p)); this.aim[1].jump(pitchTo(goal, p)); this.started = true; }
+    this.at.lerp(goal, 1 - Math.exp(-dt * 0.5));
+    const h = headingTo(this.at, p);
+    if (Math.abs(h - this.aim[0].x) > Math.PI) this.aim[0].x += Math.round((h - this.aim[0].x) / (2 * Math.PI)) * 2 * Math.PI;
+    const k = this.shake * RAD, y = this.aim[0].step(h, dt) + k * (0.14 * Math.sin(this.t * 0.9) + 0.03 * Math.sin(this.t * 34) + 0.05 * this.rng.bell()), x = this.aim[1].step(pitchTo(this.at, p), dt) + k * (0.1 * Math.sin(this.t * 1.3 + 1) + 0.03 * Math.sin(this.t * 41));
+    eye.position.copy(this.at);
+    eye.quaternion.setFromAxisAngle(UP, -y).multiply(q.setFromAxisAngle(w.set(1, 0, 0), x)).multiply(q.setFromAxisAngle(w.set(0, 0, 1), k * 1.2 * Math.sin(this.t * 0.3)));
+    this.wantsZoom = Math.max(2, this.at.distanceTo(p) / 14);
+  }
+  hit(): void {}
+}

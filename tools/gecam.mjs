@@ -1,0 +1,112 @@
+#!/usr/bin/env node
+// The engine's command line. Everything an agent needs to make a game without a human: npx gecam help
+import fs from 'node:fs'; import path from 'node:path';
+import { ROOT, loadIndex, search } from './lib/library.mjs';
+
+const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
+for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['draft', 'page', 'json', 'human', 'soft', 'keep', 'all'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
+class Oops extends Error {}
+const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
+const num = (n, d) => { if (flags[n] === undefined) return d; const v = +flags[n]; if (!Number.isFinite(v)) oops(`--${n} is "${flags[n]}"`, `give a number: --${n} ${d ?? 5}`); return v; };
+const rel = (p) => path.relative(process.cwd(), p) || '.';
+const gameDir = () => {
+  const n = rest[0]; if (!n) oops(`gecam ${cmd} needs a game`, `npx gecam ${cmd} games/<name>`);
+  const d = [n, path.join('games', n), path.join(ROOT, 'games', n)].map((p) => path.resolve(p)).find((p) => fs.existsSync(path.join(p, 'game.ts')) || fs.existsSync(path.join(p, 'game.js')));
+  if (!d) { const have = [path.resolve('games'), path.join(ROOT, 'games')].filter(fs.existsSync).flatMap((g) => fs.readdirSync(g)); oops(`there is no game in "${n}"`, have.length ? `games here: ${[...new Set(have)].join(', ')}` : 'make one: npx gecam new <name>'); }
+  return d;
+};
+const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
+const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
+const journal = (list, max = 40) => { const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
+
+const commands = {
+  async help() {
+    const topic = rest[0];
+    if (topic) {
+      const dirs = { camera: 'camera', cam: 'camera', place: 'place', places: 'place', props: 'props', people: 'people', vehicles: 'vehicles', cars: 'vehicles', aircraft: 'vehicles', player: 'action', weapons: 'action', fx: 'action', action: 'action', sound: 'sound', voices: 'sound', ui: 'ui', input: 'input', controls: 'input', world: 'world', sky: 'world', weather: 'world', light: 'light', lamps: 'light' };
+      const f = path.join(ROOT, 'engine/src', dirs[topic] ?? topic, 'HELP.md');
+      if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, `topics: ${[...new Set(Object.values(dirs))].filter((d) => fs.existsSync(path.join(ROOT, 'engine/src', d, 'HELP.md'))).join(', ')}`);
+      return console.log(fs.readFileSync(f, 'utf8').trim());
+    }
+    console.log(`gecam - make games that look like real 1980s and 90s footage
+
+  new <name> [--like walk|shooter|drive|fly|camera]   a new game in games/<name>, ready to run
+  find <words> [--kind model|person|vehicle|sound|...] search the library
+  look <id> [<id> ...]                                a picture of library things
+  help <topic>                                        exact calls for one part: people, place, vehicles, sound, camera, ...
+  check <game>                                        types and common mistakes, in seconds
+  shot <game> --at 2,10,30 [--demo no] [--page]       pictures at those seconds, as one sheet
+  film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
+  play <game> [--seconds 300]                         the autopilot plays; what happened, pictures, problems, speed
+  build <game>                                        one self-contained HTML file
+  test [<game>]                                       checks a finished game, or the engine itself
+
+Start with GUIDE.md.`);
+  },
+
+  async find() {
+    const items = loadIndex(), hits = search(items, rest.join(' '), { kind: flags.kind, max: num('max', 24) });
+    if (!hits.length) oops(`nothing in the library matches "${rest.join(' ')}"`, `try fewer or simpler words${flags.kind ? ', or leave out --kind' : ''}. Kinds: ${[...new Set(Object.values(items).filter((i) => !i.hidden).map((i) => i.kind))].join(', ')}`);
+    for (const { id, it } of hits) console.log(`${id.padEnd(26)} ${it.kind.padEnd(9)} ${it.about}`);
+  },
+
+  async check() {
+    const dir = gameDir(), { execFileSync } = await import('node:child_process'), { bundle, entryOf } = await import('./lib/bundle.mjs');
+    entryOf(dir); await bundle(dir);
+    const cfg = path.join(outDir(dir), 'tsconfig.json');
+    fs.writeFileSync(cfg, JSON.stringify({ extends: path.join(ROOT, 'tsconfig.json'), compilerOptions: { paths: { gecam: [path.join(ROOT, 'engine/src/index.ts')], 'gecam/*': [path.join(ROOT, 'engine/src/*')] }, typeRoots: [path.join(ROOT, 'node_modules/@types'), path.join(ROOT, 'node_modules')] }, include: [path.join(dir, '**/*.ts')], exclude: [path.join(dir, 'out')] }));
+    const bad = [];
+    try { execFileSync(path.join(ROOT, 'node_modules/.bin/tsc'), ['-p', cfg], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { bad.push(...String(e.stdout).split('\n').filter((l) => /error TS/.test(l) && !/engine\/src/.test(l.split('(')[0]))); }
+    const { sources } = await import('./lib/library.mjs');
+    for (const f of sources(dir)) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { const at = `${rel(f)}:${i + 1}`; if (/\bMath\.random\s*\(/.test(l)) bad.push(`${at}: Math.random makes every run different.\n  Fix: use g.rng.next(), g.rng.range(a, b) or g.rng.pick(list).`); if (/\b(Date\.now|performance\.now)\s*\(/.test(l)) bad.push(`${at}: real time breaks replays and tests.\n  Fix: use g.time.`); if (/\b(setTimeout|setInterval)\s*\(/.test(l)) bad.push(`${at}: timers run on while the game is paused.\n  Fix: use g.after(seconds, fn) or g.run(function* () { yield seconds; ... }).`); });
+    if (bad.length) { console.log(bad.slice(0, 20).join('\n') + (bad.length > 20 ? `\n... and ${bad.length - 20} more` : '')); process.exitCode = 1; } else console.log('No mistakes found.');
+  },
+
+  async shot() {
+    const dir = gameDir(), at = String(flags.at ?? '3').split(',').map(Number).sort((a, b) => a - b);
+    if (at.some((t) => !(t > 0))) oops(`--at is "${flags.at}"`, 'give seconds of game time: --at 2,10,30');
+    const s = await stage(dir, { seed: num('seed', null) });
+    try {
+      await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined);
+      const list = []; let now = 0, st;
+      for (const t of at) { st = await s.call('advance', t - now); now = t; list.push({ png: await s.photo(), label: `${t}s` }); if (st.over) break; }
+      const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'shot.png'));
+      fs.writeFileSync(f, list.length === 1 ? list[0].png : sheet(list, list.length > 4 ? 3 : 2));
+      console.log(rel(f)); if (st.journal.length) console.log(journal(st.journal, 16));
+    } finally { await s.close(); }
+  },
+
+  async film() {
+    const dir = gameDir(), from = num('from', 2), to = num('to', from + 2), every = num('every', Math.max(1 / 30, (to - from) / 11));
+    if (!(to > from)) oops(`--to ${to} is not after --from ${from}`, 'for example --from 5 --to 8');
+    const s = await stage(dir);
+    try {
+      await s.call('begin', flags.demo !== 'no'); await s.call('advance', from);
+      const list = [{ png: await s.photo(), label: `${from}s` }];
+      for (let t = from + every; t <= to + 1e-6 && list.length < 24; t += every) { await s.call('advance', every, every); list.push({ png: await s.photo(), label: t.toFixed(2) }); }
+      const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'film.png'));
+      fs.writeFileSync(f, sheet(list, 4, 480)); console.log(rel(f));
+    } finally { await s.close(); }
+  },
+
+  async play() {
+    const dir = gameDir(), max = num('seconds', 300), s = await stage(dir), t0 = Date.now(), n = num('pictures', 9);
+    try {
+      await s.call('begin', true, flags.seed ? num('seed') : undefined);
+      const list = []; let st = await s.call('status'), at = 0; const step = Math.max(2, max / 60);
+      while (at < max && !st.over) { st = await s.call('advance', step, 0.7); at += step; list.push({ png: await s.photo(640, 480), label: `${Math.round(st.time)}s` }); }
+      while (list.length > n) { const keep = [...Array(n)].map((_, i) => Math.round((i * (list.length - 1)) / (n - 1))); list.splice(0, list.length, ...keep.map((k) => list[k])); }
+      const { sheet } = await import('./lib/sheet.mjs'), f = path.join(outDir(dir), 'play.png'); fs.writeFileSync(f, sheet(list, 3, 480));
+      const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0);
+      console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.` : `Still going after ${max} s of play: the autopilot neither won nor lost.`);
+      if (st.journal.length) console.log(journal(st.journal)); console.log(`Pictures: ${rel(f)}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run${gpu ? `, graphics ${gpu.toFixed(1)} ms per picture` : ''})`);
+    } finally { await s.close(); }
+  },
+};
+commands['-h'] = commands['--help'] = commands.help;
+
+const run = commands[cmd] ?? (await import('./lib/more.mjs').catch(() => ({})))[cmd];
+try {
+  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, Object.keys(commands))[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: npx gecam help` : 'see: npx gecam help'); }
+  await run({ rest, flags, num, gameDir, outDir, stage, oops, rel, journal });
+} catch (e) { console.error(e instanceof Oops || !process.env.DEBUG ? e.message : e); process.exitCode = 1; }

@@ -1,0 +1,59 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import { World } from '../engine/src/world/index.ts';
+
+const make = () => { const scene = new THREE.Scene(), g: any = { scene }, w = new World(g); g.world = w; return w; };
+const box = (x: number, y: number, z: number, w: number, h: number, d: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial()); m.position.set(x, y, z); return m; };
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
+const stroll = (w: World, body: any, vx: number, vz: number, seconds: number) => { let r: any; for (let i = 0; i < seconds * 60; i++) { body.velocity.x = vx; body.velocity.z = vz; body.velocity.y -= 9.81 / 60; r = w.walk(body, 1 / 60); } return r; };
+const floor = (w: World) => w.add(box(0, -0.5, 0, 60, 1, 60), { surface: 'concrete' });
+
+test('ground finds the floor under a roof, not the roof', () => {
+  const w = make(); floor(w); w.add(box(5, 3, 5, 4, 0.2, 4), { surface: 'metal' });
+  assert.ok(Math.abs(w.ground(5, 5).y) < 1e-4); assert.equal(w.ground(5, 5).surface, 'concrete');
+  assert.ok(Math.abs(w.ground(5, 5, 10).y - 3.1) < 1e-4);
+});
+test('rays hit scaled and turned objects at the true distance', () => {
+  const w = make(), m = box(0, 1, -5, 1, 1, 1); m.scale.set(2, 2, 2); m.rotation.y = Math.PI / 4; w.add(m);
+  const h = w.ray(V(0, 1, 0), V(0, 0, -3))!;
+  assert.ok(Math.abs(h.distance - (5 - Math.SQRT2)) < 1e-3, String(h.distance)); assert.equal(h.object, m);
+  assert.equal(w.ray(V(0, 5, 0), V(0, 0, -1)), null);
+  assert.throws(() => w.ray(V(0, 0, 0), V(0, 0, 0)), /direction/);
+});
+test('walking: stops at walls, slides along them, stays on the floor', () => {
+  const w = make(); floor(w); w.add(box(0, 1.5, -3, 10, 3, 0.3));
+  const b = { position: V(0, 0.5, 0), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }, r = stroll(w, b, 1.0, -2, 3);
+  assert.ok(b.position.z > -2.86 && b.position.z < -2.4, `z ${b.position.z}`); assert.ok(b.position.x > 2.4, `x ${b.position.x}`); assert.ok(Math.abs(b.position.y) < 0.02, `y ${b.position.y}`); assert.ok(r.grounded && r.hitWall);
+});
+test('walking: climbs stairs and comes down again without falling', () => {
+  const w = make(); floor(w); for (let i = 0; i < 10; i++) w.add(box(0, 0.09 + i * 0.09, -2 - i * 0.28, 1.4, 0.18 + i * 0.18, 0.28)); w.add(box(0, 0.9, -6.6, 3, 1.8, 3.7));
+  const b = { position: V(0, 0, 0), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }; stroll(w, b, 0, -1.4, 4.2);
+  assert.ok(b.position.y > 1.75 && b.position.y < 1.85, `top ${b.position.y} at ${b.position.z}`);
+  const r = stroll(w, b, 0, 1.4, 4.4); assert.ok(b.position.y < 0.05 && r.grounded, `bottom ${b.position.y} at ${b.position.z}`);
+});
+test('walking: up a 25 degree slope, not up a 60 degree one', () => {
+  for (const [deg, up] of [[25, true], [60, false]] as const) {
+    const w = make(); floor(w); const s = box(0, 0, -8, 6, 0.4, 14); s.rotation.x = (deg * Math.PI) / 180; s.position.y = Math.sin((deg * Math.PI) / 180) * 6.6; w.add(s);
+    const b = { position: V(0, 0, 1), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }; stroll(w, b, 0, -1.6, 5);
+    assert.equal(b.position.y > 1.2, up, `${deg} degrees: height ${b.position.y.toFixed(2)}`);
+  }
+});
+test('paths go round walls and through doors, and end nearby when shut out', () => {
+  const w = make(); floor(w); w.add(box(-3, 1.5, 0, 14, 3, 0.2)); w.add(box(7.2, 1.5, 0, 4.4, 3, 0.2)); // gap from x 4 to 5
+  const p = w.path(V(0, 0, 4), V(0, 0, -4)); assert.ok(p.length >= 2, 'has corners'); const through = p.some((q) => q.x > 3.9 && q.x < 5.1); assert.ok(through, p.map((q) => q.toArray().map((x) => x.toFixed(1))).join(' | '));
+  assert.ok(p.at(-1)!.distanceTo(V(0, 0, -4)) < 0.7);
+  for (const [x, z, a, b2] of [[20, 18, 4, 0.2], [20, 22, 4, 0.2], [18, 20, 0.2, 4], [22, 20, 0.2, 4]]) w.add(box(x, 1.5, z, a, 3, b2));
+  const t = performance.now(), end = w.path(V(0, 0, 4), V(20, 0, 20)).at(-1)!, away = Math.max(Math.abs(end.x - 20), Math.abs(end.z - 20)); assert.ok(away > 2 && away < 4, `stops outside, ${away} m from the middle`); assert.ok(performance.now() - t < 3000, `${performance.now() - t} ms`);
+});
+test('a dropped crate falls, settles flat and rests on the floor', () => {
+  const w = make(); floor(w); const c = box(0, 2, 0, 0.4, 0.4, 0.4); c.rotation.set(0.5, 0.3, 0.8); w.add(c, { solid: false });
+  const b = w.tumble(c, { mass: 4, spin: V(1, 2, 0) }); let n = 0; while (!b.done && n++ < 600) w.step(1 / 60);
+  assert.ok(b.done, 'comes to rest'); assert.ok(Math.abs(c.position.y - 0.2) < 0.04, `height ${c.position.y}`);
+});
+test('moving things are solid where they are now', () => {
+  const w = make(); floor(w); const door = box(0, 1, -2, 1, 2, 0.1); w.add(door, { moves: true }); assert.ok(w.ray(V(0, 1, 0), V(0, 0, -1))); door.position.x = 3; w.step(1 / 60); assert.equal(w.ray(V(0, 1, 0), V(0, 0, -1)), null); assert.ok(w.ray(V(3, 1, 0), V(0, 0, -1)));
+});
+test('mistakes explain themselves', () => {
+  const w = make(); assert.throws(() => w.add({} as any), /Mesh or Group/); assert.throws(() => w.add(box(0, 0, 0, 1, 1, 1), { surfce: 'wood' } as any), /did you mean "surface"/); assert.throws(() => w.ground(NaN, 0), /broken number/);
+});
