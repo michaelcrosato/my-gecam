@@ -78,6 +78,7 @@ export class SkyPart implements Contract {
   }
 
   step(dt: number): void {
+    if (this.now.falling > 0) void this.g.fx; // it draws the rain and the snow
     if (!this.frozen) this.passed += dt * this.speed;
     if (this.t < 1) {
       this.t = Math.min(1, this.t + dt / this.length);

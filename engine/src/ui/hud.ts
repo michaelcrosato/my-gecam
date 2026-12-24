@@ -1,3 +1,4 @@
+import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
 import { icon } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, Notices, Prompts, say } from '../input/index.ts';
@@ -50,6 +51,8 @@ export class Hud {
   readonly prompts: Prompts;
   readonly notices: Notices;
   touch: Touch | null = null;
+  /** Help for thumbs, run once per step while the player uses the glass. */
+  thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void } | null = null;
   /** What the deck writes into the picture instead of the camera's own stamps: PLAY under a title, STOP under the results. */
   sign: string | null = null;
   /** The player's choice: closed captions on or off. */

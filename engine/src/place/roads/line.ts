@@ -1,0 +1,236 @@
+import { Vector3 } from 'three/webgpu';
+import type { Route } from '../../contract.ts';
+
+/** A road seen from above as many points, about a metre apart. */
+export interface Plan { x: number[]; z: number[]; closed: boolean }
+export interface LineOptions {
+  lanes: number;
+  laneWidth: number;
+  /** Height for every point of the plan, or one number. */
+  y?: ArrayLike<number> | number;
+  /** Lean in curves: the speed in m/s the road was built for, and the steepest lean as a slope. */
+  bank?: { speed: number; max: number } | null;
+  /** Slope from the middle to both edges on straights, so that water runs off. */
+  crown?: number;
+  /** Distances of expansion joints, sorted: the surface rises a centimetre over each. */
+  joints?: readonly number[];
+}
+/** Where the road is at one distance: position, unit vector to the right, slopes. Reused, so copy what you keep. */
+export interface Pose { x: number; y: number; z: number; rx: number; rz: number; grade: number; lean: number; curve: number; heading: number }
+
+const DEG = 180 / Math.PI;
+/** Height and half length of the hump at an expansion joint. */
+export const JOINT_LIFT = 0.012, JOINT_HALF = 0.85;
+const CELL = 48;
+
+/** The middle line of a road by distance. Everything is looked up in tables a metre apart, so `at` and `nearest` cost well under a microsecond. */
+export class RoadLine implements Route {
+  readonly length: number;
+  readonly closed: boolean;
+  readonly lanes: number;
+  readonly laneWidth: number;
+  readonly crown: number;
+  readonly joints: readonly number[];
+  /** Metres between table rows. */
+  readonly step: number;
+  /** Table rows; a closed road repeats the first one at the end. */
+  readonly rows: number;
+  readonly px: Float64Array;
+  readonly py: Float64Array;
+  readonly pz: Float64Array;
+  /** Heading in radians, never jumping by a full turn. */
+  readonly th: Float64Array;
+  readonly k: Float64Array;
+  /** Fall per metre to the right: positive in right-hand bends. */
+  readonly lean: Float64Array;
+  private grid = new Map<number, number[]>();
+  private coarse: number;
+
+  constructor(plan: Plan, o: LineOptions) {
+    this.closed = plan.closed; this.lanes = o.lanes; this.laneWidth = o.laneWidth; this.crown = o.crown ?? 0; this.joints = o.joints ?? [];
+    const n0 = plan.x.length, seg = plan.closed ? n0 : n0 - 1, run = new Float64Array(seg + 1);
+    for (let i = 0; i < seg; i++) { const j = (i + 1) % n0; run[i + 1] = run[i] + Math.hypot(plan.x[j] - plan.x[i], plan.z[j] - plan.z[i]); }
+    const L = (this.length = run[seg]), n = Math.max(2, Math.round(L)), m = n + 1, step = (this.step = L / n), Y = o.y;
+    this.rows = m;
+    const x = (this.px = new Float64Array(m)), y = (this.py = new Float64Array(m)), z = (this.pz = new Float64Array(m)), th = (this.th = new Float64Array(m)), k = (this.k = new Float64Array(m)), lean = (this.lean = new Float64Array(m));
+    for (let i = 0, s = 0; i < m; i++) {
+      const d = Math.min(L, i * step);
+      while (s < seg - 1 && run[s + 1] < d) s++;
+      const t = Math.min(1, Math.max(0, (d - run[s]) / (run[s + 1] - run[s] || 1))), a = s, b = (s + 1) % n0;
+      x[i] = plan.x[a] + (plan.x[b] - plan.x[a]) * t; z[i] = plan.z[a] + (plan.z[b] - plan.z[a]) * t;
+      y[i] = Y === undefined ? 0 : typeof Y === 'number' ? Y : Y[a] + (Y[b] - Y[a]) * t;
+    }
+    // Heading from the chord between the neighbours, unrolled; curvature from its change over a few metres.
+    for (let i = 0; i < m; i++) {
+      const a = i === 0 ? (this.closed ? m - 2 : 0) : i - 1, b = i === m - 1 ? (this.closed ? 1 : m - 1) : i + 1;
+      let h = Math.atan2(x[b] - x[a], -(z[b] - z[a]));
+      if (i) { const was = th[i - 1]; h += Math.round((was - h) / (2 * Math.PI)) * 2 * Math.PI; }
+      th[i] = h;
+    }
+    const turn = th[m - 1] - th[0], H = (i: number) => (i < 0 ? (this.closed ? th[i + m - 1] - turn : th[0]) : i >= m ? (this.closed ? th[i - m + 1] + turn : th[m - 1]) : th[i]), w = 3;
+    for (let i = 0; i < m; i++) k[i] = (H(i + w) - H(i - w)) / (2 * w * step);
+    if (o.bank) {
+      const { speed, max } = o.bank;
+      for (let i = 0; i < m; i++) lean[i] = Math.max(-max, Math.min(max, ((speed * speed * k[i]) / 9.81) * 0.45));
+      smooth(lean, Math.round(18 / step), this.closed, 3);
+    }
+    this.coarse = Math.max(1, Math.round(12 / step));
+    for (let i = 0; i < m; i += this.coarse) { const c = cell(x[i], z[i]), l = this.grid.get(c); if (l) l.push(i); else this.grid.set(c, [i]); }
+  }
+
+  /** Table position for a distance: row, and how far towards the next. Open roads go straight on past their ends. */
+  private row(d: number): number { return this.closed ? (((d % this.length) + this.length) % this.length) / this.step : d / this.step; }
+
+  /** Rise of the surface at joints. */
+  lift(d: number): number {
+    const J = this.joints;
+    if (!J.length) return 0;
+    if (this.closed) d = ((d % this.length) + this.length) % this.length;
+    let lo = 0, hi = J.length - 1;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (J[mid] < d - JOINT_HALF) lo = mid + 1; else hi = mid; }
+    const e = Math.abs(J[lo] - d);
+    return e < JOINT_HALF ? JOINT_LIFT * (0.5 + 0.5 * Math.cos((Math.PI * e) / JOINT_HALF)) : 0;
+  }
+
+  pose(d: number, o: Pose): Pose {
+    const f = this.row(d), i = Math.max(0, Math.min(this.rows - 2, Math.floor(f))), t = f - i, u = Math.min(1, Math.max(0, t)), j = i + 1, h = this.th[i] + (this.th[j] - this.th[i]) * u;
+    o.x = this.px[i] + (this.px[j] - this.px[i]) * t; o.z = this.pz[i] + (this.pz[j] - this.pz[i]) * t;
+    o.y = this.py[i] + (this.py[j] - this.py[i]) * t;
+    o.grade = (this.py[j] - this.py[i]) / this.step; o.heading = h; o.rx = Math.cos(h); o.rz = Math.sin(h);
+    o.lean = this.lean[i] + (this.lean[j] - this.lean[i]) * u; o.curve = this.k[i] + (this.k[j] - this.k[i]) * u;
+    return o;
+  }
+  /** Height of the surface beside the middle line, relative to it: lean in bends, crown on straights. */
+  cross(lean: number, side: number): number { const c = this.crown; return -side * lean - (c > 0 ? Math.abs(side) * Math.max(0, c - Math.abs(lean)) : 0); }
+
+  at(distance: number, side = 0): { point: Vector3; heading: number; bank: number; curve: number } {
+    const p = this.pose(distance, tmp);
+    return { point: new Vector3(p.x + p.rx * side, p.y + this.cross(p.lean, side) + this.lift(distance), p.z + p.rz * side), heading: (((p.heading * DEG) % 360) + 360) % 360, bank: Math.atan(p.lean) * DEG, curve: p.curve };
+  }
+
+  nearest(p: { x: number; y?: number; z: number }): { distance: number; side: number } {
+    const X = p.x, Z = p.z, Y = p.y, cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), { px, py, pz } = this;
+    let best = -1, d2 = Infinity;
+    // Where a road crosses itself on another level, height decides.
+    const look = (i: number) => { const a = px[i] - X, b = pz[i] - Z, c = Y === undefined ? 0 : (py[i] - Y) * 1.5, d = a * a + b * b + c * c; if (d < d2) { d2 = d; best = i; } };
+    for (let r = 0; r < 3; r++) {
+      for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const l = this.grid.get(key(cx + a, cz + b)); if (l) for (const i of l) look(i); }
+      if (best >= 0 && d2 < (r * CELL) ** 2) break;
+    }
+    if (best < 0) for (let i = 0; i < this.rows; i += this.coarse) look(i);
+    // Down to the single row, then onto the line itself.
+    for (let s = this.coarse >> 1; s >= 1; s >>= 1) for (;;) { const b0 = best; if (b0 - s >= 0) look(b0 - s); else if (this.closed) look(b0 - s + this.rows - 1); if (b0 + s < this.rows) look(b0 + s); else if (this.closed) look(b0 + s - this.rows + 1); if (best === b0) break; }
+    let d = best * this.step, side = 0;
+    for (let i = 0; i < 4; i++) {
+      const q = this.pose(d, tmp), ex = X - q.x, ez = Z - q.z, along = ex * q.rz - ez * q.rx;
+      side = ex * q.rx + ez * q.rz;
+      if (Math.abs(along) < 1e-5) break;
+      d += along / Math.max(0.2, 1 - side * q.curve);
+      if (!this.closed && (d < 0 || d > this.length)) { d = Math.min(this.length, Math.max(0, d)); const e = this.pose(d, tmp); side = (X - e.x) * e.rx + (Z - e.z) * e.rz; break; }
+    }
+    if (this.closed) d = ((d % this.length) + this.length) % this.length;
+    return { distance: d, side };
+  }
+
+  /** Metres from a point to the middle line, seen from above; stops looking beyond `far`. */
+  away(x: number, z: number, far = Infinity): number {
+    const r = Math.min(3, Math.ceil(far / CELL) + 1), cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
+    let best = Infinity, at = -1;
+    for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const l = this.grid.get(key(cx + a, cz + b)); if (l) for (const i of l) { const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2; if (d < best) { best = d; at = i; } } }
+    if (at < 0) return Infinity;
+    for (let i = Math.max(0, at - this.coarse), e = Math.min(this.rows - 1, at + this.coarse); i <= e; i++) { const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2; if (d < best) best = d; }
+    return Math.sqrt(best);
+  }
+
+  /** A line beside this one, for one lane or the other carriageway; `reverse` for traffic that comes towards us. */
+  beside(side: number, o: { lanes: number; laneWidth?: number; reverse?: boolean }): RoadLine {
+    const x: number[] = [], z: number[] = [], y: number[] = [], n = this.closed ? this.rows - 1 : this.rows, q = { ...tmp }, joints: number[] = [];
+    for (let i = 0; i < n; i++) { const d = i * this.step, p = this.pose(d, q); x.push(p.x + p.rx * side); z.push(p.z + p.rz * side); y.push(p.y + this.cross(p.lean, side)); }
+    if (o.reverse) { x.reverse(); y.reverse(); z.reverse(); }
+    const l = new RoadLine({ x, z, closed: this.closed }, { lanes: o.lanes, laneWidth: o.laneWidth ?? this.laneWidth, y });
+    // Lean and joints come from the parent: it is the same surface.
+    for (let i = 0; i < l.rows; i++) { const s = this.pose(this.nearest({ x: l.px[i], y: l.py[i], z: l.pz[i] }).distance, q).lean; l.lean[i] = o.reverse ? -s : s; }
+    for (const j of this.joints) { const p = this.pose(j, q); joints.push(l.nearest({ x: p.x + p.rx * side, y: p.y, z: p.z + p.rz * side }).distance); }
+    (l as { joints: readonly number[] }).joints = joints.sort((a, b) => a - b);
+    return l;
+  }
+
+  /** Distances at which the road is cut into pieces so that no edge is further than `off` metres from the true curve. */
+  stations(from: number, to: number, o: { off?: number; most?: number; half?: number; also?: readonly number[] } = {}): number[] {
+    const { off = 0.012, most = 9, half = 6, also = [] } = o, out = [from], q = { ...tmp };
+    for (let d = from; d < to - 0.01; ) {
+      let c = 0;
+      for (let e = 0; e <= most; e += 3) { const p = this.pose(d + e, q); c = Math.max(c, Math.abs(p.curve)); }
+      const s = Math.min(most, Math.max(1.5, Math.sqrt((8 * off) / Math.max(1e-6, c / Math.max(0.3, 1 - half * c)))));
+      d = to - d < s * 1.4 ? to : d + s;
+      out.push(d);
+    }
+    if (also.length) { for (const a of also) if (a > from + 0.01 && a < to - 0.01) out.push(a); out.sort((a, b) => a - b); return out.filter((v, i) => i === 0 || v - out[i - 1] > 0.02); }
+    return out;
+  }
+}
+const key = (x: number, z: number) => (x + 4096) * 8192 + (z + 4096), cell = (x: number, z: number) => key(Math.floor(x / CELL), Math.floor(z / CELL));
+const tmp: Pose = { x: 0, y: 0, z: 0, rx: 1, rz: 0, grade: 0, lean: 0, curve: 0, heading: 0 };
+export const newPose = (): Pose => ({ ...tmp });
+
+/** Running average, repeated: three rounds come close to a bell curve. Open ends stay where they are. */
+export function smooth(a: Float64Array | number[], radius: number, closed: boolean, rounds = 3): void {
+  const n = a.length, r = Math.max(0, Math.round(radius));
+  if (!r || n < 3) return;
+  const src = new Float64Array(n), last = closed && a instanceof Float64Array ? n - 1 : n; // tables of closed roads repeat their first row
+  for (let k = 0; k < rounds; k++) {
+    src.set(a);
+    const get = (i: number) => (closed ? src[((i % last) + last) % last] : i < 0 ? 2 * src[0] - src[Math.min(n - 1, -i)] : i >= n ? 2 * src[n - 1] - src[Math.max(0, 2 * n - 2 - i)] : src[i]);
+    let s = 0;
+    for (let i = -r; i <= r; i++) s += get(i);
+    for (let i = 0; i < n; i++) { a[i] = s / (2 * r + 1); s += get(i + r + 1) - get(i - r); }
+  }
+  if (last !== n) a[n - 1] = a[0];
+}
+
+/** Straights joined by arcs: corner points and the radius wanted at each, as roads are laid out on paper. */
+export function arcs(points: readonly (readonly number[])[], radius: (i: number) => number, closed: boolean): Plan {
+  const n = points.length, x: number[] = [], z: number[] = [], put = (a: number, b: number) => { const l = x.length; if (!l || Math.hypot(x[l - 1] - a, z[l - 1] - b) > 0.05) { x.push(a); z.push(b); } };
+  const cut: { ax: number; az: number; bx: number; bz: number; cx: number; cz: number; r: number; from: number; sweep: number }[] = [];
+  for (let i = 0; i < n; i++) {
+    const p = points[i], a = points[(i - 1 + n) % n], b = points[(i + 1) % n];
+    const ux = a[0] - p[0], uz = a[1] - p[1], vx = b[0] - p[0], vz = b[1] - p[1], lu = Math.hypot(ux, uz), lv = Math.hypot(vx, vz), cos = Math.max(-1, Math.min(1, (ux * vx + uz * vz) / (lu * lv))), half = Math.acos(cos) / 2;
+    if ((!closed && (i === 0 || i === n - 1)) || half > 1.56) { cut.push({ ax: p[0], az: p[1], bx: p[0], bz: p[1], cx: 0, cz: 0, r: 0, from: 0, sweep: 0 }); continue; }
+    const t = Math.min(radius(i) / Math.tan(half), 0.47 * Math.min(lu, lv)), r = t * Math.tan(half), ax = p[0] + (ux / lu) * t, az = p[1] + (uz / lu) * t, bx = p[0] + (vx / lv) * t, bz = p[1] + (vz / lv) * t, h = r / Math.sin(half);
+    const mx = ux / lu + vx / lv, mz = uz / lu + vz / lv, ml = Math.hypot(mx, mz), cx = p[0] + (mx / ml) * h, cz = p[1] + (mz / ml) * h, from = Math.atan2(az - cz, ax - cx);
+    let sweep = Math.atan2(bz - cz, bx - cx) - from;
+    sweep -= Math.round(sweep / (2 * Math.PI)) * 2 * Math.PI;
+    cut.push({ ax, az, bx, bz, cx, cz, r, from, sweep });
+  }
+  const line = (ax: number, az: number, bx: number, bz: number) => { const l = Math.hypot(bx - ax, bz - az), c = Math.max(1, Math.round(l / 1.5)); for (let i = 0; i <= c; i++) put(ax + ((bx - ax) * i) / c, az + ((bz - az) * i) / c); };
+  for (let i = 0; i < n; i++) {
+    const c = cut[i], q = cut[(i + 1) % n];
+    if (c.r) { const m = Math.max(2, Math.ceil(Math.abs(c.sweep * c.r) / 1.2)); for (let j = 0; j <= m; j++) { const a = c.from + (c.sweep * j) / m; put(c.cx + Math.cos(a) * c.r, c.cz + Math.sin(a) * c.r); } }
+    if (closed || i < n - 1) line(c.bx, c.bz, q.ax, q.az);
+  }
+  if (closed && Math.hypot(x[0] - x[x.length - 1], z[0] - z[z.length - 1]) < 0.3) { x.pop(); z.pop(); }
+  return ease({ x, z, closed }, 9);
+}
+
+/** A soft curve through given points. */
+export function through(points: readonly (readonly number[])[], closed: boolean, soften = 6): Plan & { t: number[] } {
+  const n = points.length, x: number[] = [], z: number[] = [], t: number[] = [], P = (i: number) => (closed ? points[((i % n) + n) % n] : points[Math.max(0, Math.min(n - 1, i))]);
+  for (let i = 0; i < (closed ? n : n - 1); i++) {
+    const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2), m = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 1.2)), len = (p: readonly number[], q: readonly number[]) => Math.sqrt(Math.hypot(p[0] - q[0], p[1] - q[1])) || 1e-3;
+    // Centripetal: no loops and no overshoot at points that lie close together.
+    const t1 = len(a, b), t2 = t1 + len(b, c), t3 = t2 + len(c, d);
+    for (let k = 0; k < m; k++) {
+      const u = t1 + ((t2 - t1) * k) / m, e = (j: 0 | 1) => {
+        const A1 = a === b ? b[j] : (a[j] * (t1 - u) + b[j] * u) / t1, A2 = (b[j] * (t2 - u) + c[j] * (u - t1)) / (t2 - t1), A3 = c === d ? c[j] : (c[j] * (t3 - u) + d[j] * (u - t2)) / (t3 - t2);
+        const B1 = (A1 * (t2 - u) + A2 * u) / t2, B2 = (A2 * (t3 - u) + A3 * (u - t1)) / (t3 - t1);
+        return (B1 * (t2 - u) + B2 * (u - t1)) / (t2 - t1);
+      };
+      x.push(e(0)); z.push(e(1)); t.push(i + k / m);
+    }
+  }
+  if (!closed) { x.push(points[n - 1][0]); z.push(points[n - 1][1]); t.push(n - 1); }
+  return { ...ease({ x, z, closed }, soften), t };
+}
+
+/** Rounds the change from straight to bend, as a driver turns the wheel. Points stay about where they were. */
+function ease(p: Plan, metres: number): Plan { const r = Math.round(metres / 1.25); smooth(p.x, r, p.closed, 3); smooth(p.z, r, p.closed, 3); return p; }

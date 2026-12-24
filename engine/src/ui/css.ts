@@ -18,8 +18,8 @@ const BASE = `
 #stage [hidden]{display:none!important}
 .rom{height:1em;width:auto;display:block}
 .screens{position:absolute;inset:0;z-index:20;pointer-events:none}.screens>*{pointer-events:auto}
-.veil{position:absolute;inset:0;z-index:40;background:#000;opacity:0;visibility:hidden;transition:opacity .35s,visibility 0s .35s}
-.veil.on,.veil.blue{opacity:1;visibility:visible;transition:none}.veil.cut{transition:none}.veil:not(.on,.blue)>*{display:none}
+.veil{position:absolute;inset:0;z-index:40;background:#000;opacity:0;visibility:hidden;pointer-events:none;transition:opacity .35s,visibility 0s .35s}
+.veil.on,.veil.blue{opacity:1;visibility:visible;pointer-events:auto;transition:none}.veil.cut{transition:none}.veil:not(.on,.blue)>*{display:none}
 .tube,.standby{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);box-sizing:border-box}
 .tube{background:#1a27a6;padding:calc(var(--u)*9) calc(var(--u)*9);font-size:calc(var(--u)*7.6)}
 .tube p{font-size:max(calc(var(--u)*3.6),15px);max-width:34em;margin:1em 0}

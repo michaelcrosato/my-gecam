@@ -1,10 +1,11 @@
-import type { Done, Game, UiPart } from '../contract.ts';
+import type { Done, Game, Person, UiPart } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { type Board, paintBoard, readBoard } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, paintCaption } from './captions.ts';
 import { cueHeight, Cues, paintCues } from './cues.ts';
 import { GAUGE_PITCH, type GaugeSpec, MOST, paintGauge, reading } from './gauges.ts';
+import { mic } from './extras.ts';
 import { checkActions, Hud } from './hud.ts';
 import { H, type Ink, romText, shimmer, W } from './lettering.ts';
 import { DISPLAY } from './rom.ts';
@@ -94,6 +95,15 @@ export class Ui implements UiPart {
     return this.hud.answer(id);
   }
 
+  /** Who the enemies are, for players without a trigger: thumbs aim at them more easily, and the gun fires by itself while one is in the sights. */
+  targets(fn: (() => readonly Person[]) | null): void {
+    if (fn !== null && typeof fn !== 'function') fail('ui.targets', `got ${typeof fn}`, 'give a function that lists the enemies right now: g.ui.targets(() => guards.filter((p) => p.alive)).');
+    this.foes = fn;
+  }
+  foes: (() => readonly Person[]) | null = null;
+  /** How loud the player is at their own microphone, 0..1; 0 until they allow it in Settings, where the switch appears once a game has asked. */
+  get voice(): number { return mic.level; }
+
   // ---- in the picture -----------------------------------------------------------------------------------------------
   caption(title: string, sub = '', o: { style?: CaptionStyle; seconds?: number } = {}): Done {
     if (typeof title !== 'string' || !title.trim()) fail('ui.caption', 'the caption is empty', "g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district').");
@@ -135,7 +145,7 @@ export class Ui implements UiPart {
     this.cues.step(dt);
     if (this.title) { this.title.t += dt; if (this.title.t >= this.title.length) { this.title.done = true; this.title = null; this.stale = true; } }
     if (this.robot && (this.robot.left -= dt) <= 0) this.settle!(this.robot.pick);
-    if (!this.g.demo) this.hud.step(dt);
+    if (!this.g.demo) { this.hud.step(dt); this.hud.thumbs?.step(dt, this.g, this.foes); }
   }
   frame(): void {
     const { g } = this, spec = (g.cam as any).stampSpec as import('../camera/index.ts').StampSpec | null;

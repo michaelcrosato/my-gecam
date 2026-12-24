@@ -259,7 +259,7 @@ export class GameScreens implements Screens {
     const spec = this.s.spec;
     this.thumbs?.dispose();
     this.thumbs = new Thumbs(this.input, this.hud, this.canvas, spec.controls, planTouch(spec.controls, actionsOf(spec), asked?.size ? asked : null, { throttleByItself: this.input.settings.touchAutoThrottle }));
-    (this.hud as any).thumbs = this.thumbs;
+    this.hud.thumbs = this.thumbs;
     this.fit();
   }
 

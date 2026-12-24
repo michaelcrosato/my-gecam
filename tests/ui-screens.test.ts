@@ -3,7 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { after, before, describe, test } from 'node:test';
+import { after, afterEach, before, describe, test } from 'node:test';
 import { bundle } from '../tools/lib/bundle.mjs';
 import { launch } from '../tools/lib/chrome.mjs';
 import { fileOf, LIBRARY, loadIndex, mentioned, withNeeds } from '../tools/lib/library.mjs';
@@ -26,6 +26,7 @@ before(async () => {
   } } as any);
   browser = await launch({ gpu: soft ? 'swiftshader' : undefined, timeout: 240000 });
 });
+afterEach(async () => { for (const p of [...(browser?.pages ?? [])]) await p.close(); }); // also those of a failed test: each one holds a whole game
 after(async () => { await browser?.close(); await server?.close(); free?.(); });
 
 const SHAPES = { tv: { width: 1280, height: 720 }, flat: { width: 844, height: 390, mobile: true, touch: true }, tall: { width: 390, height: 844, mobile: true, touch: true } };
@@ -79,11 +80,11 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
   });
 
   test('pause stops time and shows the goal; every way back works', async () => {
-    const h = await open(); await h.key('Enter'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal('Find the box'));
+    const h = await open(); await h.key('Enter'); await h.until('play'); await h.see('.goal.on'); // the lab sets it after a moment
     const ways: [() => Promise<unknown>, () => Promise<unknown>][] = [[() => h.key('Escape'), () => h.key('Enter')], [() => h.key('Escape'), () => h.key('Escape')], [() => h.pad(9), () => h.pad(0)], [() => h.pad(9), () => h.pad(1)], [() => h.pad(9), () => h.pad(9)], [() => h.key('Escape'), () => h.click('.pause [data-id=resume]')]];
     await h.p.gamepad.connect();
     for (const [stop, go] of ways) {
-      await stop(); await h.until('pause'); assert.match(await h.eval(() => document.querySelector('.pause .deck p')?.textContent), /Find the box/);
+      await stop(); await h.until('pause'); assert.match(await h.eval(() => document.querySelector('.pause .deck p')?.textContent), /Look in the box/);
       const t = await h.eval(() => (globalThis as any).__gecamSession.engine.time); await wait(300 * slow); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.engine.time), t); await go(); await h.until('play'); await wait(150 * slow);
     }
     await h.close();

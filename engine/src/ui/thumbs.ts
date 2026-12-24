@@ -1,4 +1,4 @@
-import type { Game, Genre } from '../contract.ts';
+import type { Game, Genre, Person } from '../contract.ts';
 import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type Input, presets, type Touch, touchLayout, type TouchLayout } from '../input/index.ts';
 import type { Hud } from './hud.ts';
 
@@ -81,7 +81,7 @@ export class Thumbs {
   }
 
   /** Runs once per step while the player uses the glass; pads and keyboards never come here. */
-  step(dt: number, g: Game, foes: readonly any[] | null): void {
+  step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
     const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
     if (i.device !== 'touch' || i.mode === 'ui') return;
     if (this.genre === 'drive' && s.touchAutoThrottle && !this.plan.buttons.some((b) => b.action === 'throttle')) {
@@ -92,14 +92,14 @@ export class Thumbs {
       const x = i.vector('stick').x, slow = (player?.vehicle?.speed ?? 0) < 28;
       i.touch.set('rudder', Math.max(-1, Math.min(1, x * (slow ? 1 : 0.35))));
     }
-    if (this.genre === 'shooter' && player && this.plan.look) this.aim(dt, g, player, foes);
+    if (this.genre === 'shooter' && player && this.plan.look) this.aim(dt, g, player, foes ? foes() : null);
   }
   private get actions(): Record<string, true> { return (this.names ??= Object.fromEntries(this.input.actionNames().map((n) => [n, true]))); }
   private names: Record<string, true> | null = null;
 
-  private aim(dt: number, g: Game, player: any, foes: readonly any[] | null): void {
-    const i = this.input, s = i.settings, people = foes ?? ((g as any).made.get('people')?.all as readonly any[] | undefined) ?? [], p = g.cam.position;
-    const targets = people.filter((x) => x.alive !== false && x !== player.person).map((x) => ({ id: x.name, position: { x: x.position.x, y: x.position.y + 1.15, z: x.position.z }, radius: 0.32, who: x }));
+  private aim(dt: number, g: Game, player: any, foes: readonly Person[] | null): void {
+    const i = this.input, s = i.settings, people: readonly Person[] = foes ?? ((g as any).made.get('people')?.all as readonly Person[] | undefined) ?? [], p = g.cam.position;
+    const targets = people.filter((x) => x.alive && x !== player.person).map((x) => ({ id: x.name, position: { x: x.position.x, y: x.position.y + 1.15, z: x.position.z }, radius: 0.32, who: x }));
     const view = { position: p, yaw: (-player.heading * Math.PI) / 180, pitch: (player.pitch * Math.PI) / 180 }, m = i.vector(this.plan.stick ?? 'move'), look = i.look(this.plan.look!);
     if (s.touchAim > 0 && targets.length) {
       const to = this.assist.adjust(dt, view, look, targets, { strength: s.touchAim, moving: Math.hypot(m.x, m.y) > 0.1, aimStarted: 'aim' in this.actions && i.pressed('aim') }), k = s.touchSensitivity * i.lookScale || 1;

@@ -127,6 +127,11 @@ export interface Person {
   say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: boolean }): Done;
   /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. */
   act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number }): Done;
+  /**
+   * Library id or any object. Models that can be held carry empties: `grip` meets the palm of the main hand, `grip2` the other
+   * hand's (none = one-handed); +Z of both is the business end (barrel, beam, lens), +Y the thumb side. `data.hold` in the index
+   * says how: 'pistol' | 'long' | 'torch' | 'mic' | 'radio' | 'camera' | 'club' | 'ball' | 'carry'.
+   */
   hold(item: string | Object3D | null, hand?: 'right' | 'left'): void;
   aimAt(what: Target | Place | null): void;
   /** Hurts them where they were hit; at 0 health they fall. */

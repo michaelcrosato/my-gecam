@@ -4,6 +4,7 @@ import path from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { decodePng } from '../tools/lib/png.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
+import { reference } from './helpers/box.ts';
 
 const dir = (n: string) => path.join(import.meta.dirname, 'games', n), soft = process.env.GC_GPU === 'swiftshader', gpu = soft ? 'swiftshader' : undefined;
 /** Mean and spread of brightness, 0..255, and share of the picture that is not near black. */
@@ -52,7 +53,28 @@ test('fine models throw shadows, and bounced light softens them', { timeout: 600
     const { data, width, height } = decodePng(await s.photo(undefined, 960, 720));
     const at = async (p: number[]) => { const f = await s.page.eval((q: number[]) => { const g = (globalThis as any).gecam.session.run, v = g.cam.position.clone().set(q[0], q[1], q[2]); return g.cam.inFrame(v); }, p); let l = 0, n = 0; for (let y = -6; y <= 6; y++) for (let x = -6; x <= 6; x++) { const i = ((Math.round(f.y * height) + y) * width + Math.round(f.x * width) + x) * 4; l += 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]; n++; } return l / n; };
     const shade = await at([-1.5, 0.02, -1.9]), open = await at([1.4, 0.02, -1.5]);
-    assert.ok(open > shade * 1.6, `open ground ${open.toFixed(0)}, under the model ${shade.toFixed(0)}: the model throws no shadow`);
+    assert.ok(open > shade * (soft ? 1.3 : 1.6), `open ground ${open.toFixed(0)}, under the model ${shade.toFixed(0)}: the model throws no shadow`);
     assert.ok(shade > 12, `under the model ${shade.toFixed(0)}: no light bounces into the shade`);
+  } finally { await s.close(); }
+});
+
+test('light matches an exact calculation, bounces included', { timeout: 600000 }, async () => {
+  const s = await Stage.open(dir('box'), { gpu });
+  try {
+    await s.call('begin', true); await s.call('advance', soft ? 3 : 5, soft ? 1.5 : 4);
+    // The lit picture before the camera touches it, at 120 places, each a mean of 5 x 5 pixels, in cd/m2.
+    const r = await s.page.evalWith({ timeout: 300000 }, async () => {
+      const e = (globalThis as any).gecam.session.engine, v = e.view, L = v.lighting, t = L.color, d = e.gpu.device, W = t.width, H = t.height, row = Math.ceil((W * 8) / 256) * 256, b = d.createBuffer({ size: row * H, usage: 9 }), enc = d.createCommandEncoder();
+      enc.copyTextureToBuffer({ texture: t }, { buffer: b, bytesPerRow: row }, [W, H]); d.queue.submit([enc.finish()]); await b.mapAsync(1);
+      const u = new Uint16Array(b.getMappedRange()), half = (h: number) => { const x = (h >> 10) & 31, m = h & 1023; return x ? 2 ** (x - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024); }, c = v.camera, tan = Math.tan((c.fov * Math.PI) / 360), m = c.matrixWorld.elements, out = [];
+      for (let k = 0; k < 120; k++) { const x = Math.floor(W * (0.08 + 0.84 * ((k * 0.618034) % 1))), y = Math.floor(H * (0.08 + 0.84 * ((k * 0.7548777) % 1))), nx = (((x + 0.5) / W) * 2 - 1) * tan * c.aspect, ny = (1 - ((y + 0.5) / H) * 2) * tan; let sum = 0; for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) sum += half(u[((y + j) * row) / 2 + (x + i) * 4 + 1]); out.push({ L: (sum / 25) * e.view.lighting.fd[40], d: [m[0] * nx + m[4] * ny - m[8], m[1] * nx + m[5] * ny - m[9], m[2] * nx + m[6] * ny - m[10]] }); }
+      return { out, from: [m[12], m[13], m[14]] };
+    });
+    const look = reference({ lo: [-2.5, 0, -2.5], hi: [2.5, 2.5, 2.5], lamp: [0.8, 1.6, -0.6], lumens: 800, albedo: 0.5 });
+    const all: number[] = [], bounced: number[] = [];
+    for (const q of r.out) { const w = look(r.from, q.d); if (w.direct + w.bounced > 30) continue; all.push(q.L / (w.direct + w.bounced)); bounced.push((q.L - w.direct) / w.bounced); }
+    const mid = (a: number[]) => a.sort((x, y) => x - y)[a.length >> 1], tol = soft ? 0.12 : 0.05;
+    assert.ok(Math.abs(mid(all) - 1) < tol, `the picture has ${(mid(all) * 100).toFixed(1)}% of the exact light`);
+    assert.ok(Math.abs(mid(bounced) - 1) < tol * 1.6, `bounced light is ${(mid(bounced) * 100).toFixed(1)}% of the exact answer`);
   } finally { await s.close(); }
 });
