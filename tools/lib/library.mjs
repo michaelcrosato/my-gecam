@@ -3,11 +3,12 @@ import fs from 'node:fs'; import path from 'node:path';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
 
-/** index.json of the library, plus the game's own assets/index.json if it has one. File paths of the game's own things start with "@game/". */
+/** library/index/*.json put together (one file per part of the engine), plus the game's own assets/index.json if it has one. File paths of the game's own things start with "@game/". */
 export function loadIndex(gameDir) {
-  const f = path.join(LIBRARY, 'index.json'), items = fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {};
+  const dir = path.join(LIBRARY, 'index'), items = {};
+  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))) { if (items[id]) throw new Error(`library: "${id}" is in two index files (${f})`); items[id] = { id, ...it }; }
   const own = gameDir && path.join(gameDir, 'assets/index.json');
-  if (own && fs.existsSync(own)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(own, 'utf8')))) items[id] = { ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@game/' + v])) };
+  if (own && fs.existsSync(own)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(own, 'utf8')))) items[id] = { id, ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@game/' + v])) };
   return items;
 }
 export const fileOf = (p, gameDir) => (p.startsWith('@game/') ? path.join(gameDir, 'assets', p.slice(6)) : path.join(LIBRARY, p));
