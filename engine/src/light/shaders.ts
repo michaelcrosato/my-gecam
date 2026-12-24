@@ -35,6 +35,9 @@ fn cosineDir(n: vec3f, u: vec2f) -> vec3f {
   return normalize(basis(n) * vec3f(r * cos(a), r * sin(a), sqrt(max(0.0, 1.0 - u.x))));
 }
 fn luma(c: vec3f) -> f32 { return dot(c, vec3f(0.2126, 0.7152, 0.0722)); }
+fn sane(x: f32) -> f32 { return select(x, 0.0, (bitcast<u32>(x) & 0x7fffffffu) >= 0x7f800000u); }
+fn sane3(v: vec3f) -> vec3f { return select(v, vec3f(0.0), any((bitcast<vec3u>(v) & vec3u(0x7fffffffu)) >= vec3u(0x7f800000u))); }
+fn sane4(v: vec4f) -> vec4f { return select(v, vec4f(0.0), any((bitcast<vec4u>(v) & vec4u(0x7fffffffu)) >= vec4u(0x7f800000u))); }
 `,
   "frame": /* wgsl */ `
 // Per-frame constants (group 1). Filled by Lighting.setFrame().
@@ -334,11 +337,12 @@ const NEIGHBOURS = $NEIGHBOURSu;
       if (visible(s, ls, seed)) { let c = shadeSample(s, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = ls.dist; } else { r.w = 0.0; }
     }
   }
-  outRes[i] = packRes(r);
+  r.w = sane(r.w); r.m = sane(r.m); outRes[i] = packRes(r);
   if (frame.sunE.w > 0.0) {
     let f = basis(frame.sunDir.xyz); let u = rnd2(&seed); let an = 6.2832 * u.y; let l = normalize(frame.sunDir.xyz + (f[0] * cos(an) + f[1] * sin(an)) * (sqrt(u.x) * frame.sunDir.w));
     let ls = LightSample(l, 1e9, frame.sunE.xyz); let c = shadeSample(s, -d, ls); if (luma(c.diff) > 0.0 && !traceAny(leaveTo(s, l), l, 0.0, 1e9, seed)) { diff += c.diff; spec += c.spec; }
   }
+  diff = sane3(diff); spec = sane3(spec);
   // Fireflies: nothing brighter than 64 times white survives.
   let k = min(1.0, 64.0 / max(luma(diff), 1e-6)); let ks = min(1.0, 64.0 / max(luma(spec), 1e-6)); textureStore(outDiff, px, vec4f(diff * k, hitT)); textureStore(outSpec, px, vec4f(spec * ks, hitT));
 }
@@ -462,7 +466,7 @@ fn bounceEmission(s: Surface) -> vec3f { return select(s.emit / frame.white, vec
     }
     L *= min(1.0, 16.0 / max(luma(L), 1e-6)); sum += vec4f(L, t);
   }
-  textureStore(outGi, id.xy, sum / $GI_SPP.0);
+  textureStore(outGi, id.xy, sane4(sum / $GI_SPP.0));
 }
 `,
   "reflect": /* wgsl */ `
@@ -489,7 +493,7 @@ const SPEC_MAX = 0.6;
     let c = cacheLookup(q.pos, q.n); var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); if (s.rough < 0.06) { for (var k = 0; k < 9; k++) { direct += directAt(q, &seed); } direct *= 0.1; } }
     L = select(q.emit / frame.white, vec3f(0.0), isLamp && s.rough >= SPEC_TRACED) + q.albedo * (direct + c.indirect);
   }
-  textureStore(outSpec, px, vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), t));
+  textureStore(outSpec, px, sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), t)));
 }
 `,
   "temporal": /* wgsl */ `
@@ -507,13 +511,13 @@ const SPEC_MAX = 0.6;
 const DIV = $DIV;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(textureDimensions(cur)); let px = vec2i(id.xy); if (any(px >= size)) { return; }
-  let full = min(px * DIV, vec2i(frame.size) - 1); let g = textureLoad(gSurf, full, 0); let c = textureLoad(cur, px, 0);
+  let full = min(px * DIV, vec2i(frame.size) - 1); let g = textureLoad(gSurf, full, 0); let c = sane4(textureLoad(cur, px, 0));
   if (g.x == 0u || c.w < 0.0) { textureStore(outC, px, vec4f(0.0)); textureStore(outM, px, vec4f(0.0)); return; }
   let d = pixelRay(full); let s = unpackSurface(g, vec3f(1.0), frame.pos.xyz, d); let tol = 0.006 * s.dist * f32(DIV) + 0.004;
   // Spread of the fresh signal around this pixel, same surface only.
   var m1 = vec3f(0.0); var m2 = vec3f(0.0); var w = 0.0;
   for (var y = -$CLAMP_R; y <= $CLAMP_R; y++) { for (var x = -$CLAMP_R; x <= $CLAMP_R; x++) {
-    let q = clamp(px + vec2i(x, y), vec2i(0), size - 1); let f = min(q * DIV, vec2i(frame.size) - 1); let qg = textureLoad(gSurf, f, 0); let e = textureLoad(cur, q, 0); if (qg.x == 0u || e.w < 0.0) { continue; }
+    let q = clamp(px + vec2i(x, y), vec2i(0), size - 1); let f = min(q * DIV, vec2i(frame.size) - 1); let qg = textureLoad(gSurf, f, 0); let e = sane4(textureLoad(cur, q, 0)); if (qg.x == 0u || e.w < 0.0) { continue; }
     let k = select(0.0, 1.0, dot(octDecode(qg.y), s.n) > 0.85 && abs(dot(frame.pos.xyz + pixelRay(f) * bitcast<f32>(qg.x) - s.pos, s.ng)) < tol * 3.0); m1 += e.xyz * k; m2 += e.xyz * e.xyz * k; w += k;
   } }
   m1 /= max(w, 1.0); m2 /= max(w, 1.0); let sd = sqrt(max(m2 - m1 * m1, vec3f(0.0)));
@@ -536,8 +540,8 @@ const DIV = $DIV;
 #else
     if (abs(dot(e - here, s.ng)) > tol * 2.0) { continue; }
 #endif
-    let m = textureLoad(histM, t, 0); if (m.z <= 0.0) { continue; }
-    let u = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) + 1e-4; h += textureLoad(hist, t, 0).xyz * u; hm += m * u; hw += u;
+    let m = sane4(textureLoad(histM, t, 0)); if (m.z <= 0.0) { continue; }
+    let u = select(1.0 - f.x, f.x, o.x == 1) * select(1.0 - f.y, f.y, o.y == 1) + 1e-4; h += sane3(textureLoad(hist, t, 0).xyz) * u; hm += m * u; hw += u;
   }
   let l = luma(c.xyz); var out = c.xyz; var n = 1.0; var mm = vec2f(l, l * l); var ht = c.w;
   if (hw > 0.01) {
@@ -626,12 +630,12 @@ const R = $KERNEL_R;
 fn squeeze(c: vec3f) -> vec3f { return c / (1.0 + max(c.r, max(c.g, c.b))); }
 fn expand(c: vec3f) -> vec3f { return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b))); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= frame.size)) { return; } let px = vec2i(id.xy); let lim = vec2i(frame.size) - 1; var near = 1e30; var at = px; var m1 = vec3f(0.0); var m2 = vec3f(0.0); let c = squeeze(textureLoad(cur, px, 0).xyz); var lo = c; var hi = c;
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let q = clamp(px + vec2i(x, y), vec2i(0), lim); let e = squeeze(textureLoad(cur, q, 0).xyz); m1 += e; m2 += e * e; lo = min(lo, e); hi = max(hi, e); let z = textureLoad(gSurf, q, 0).x; if (z != 0u && bitcast<f32>(z) < near) { near = bitcast<f32>(z); at = q; } } }
+  if (any(id.xy >= frame.size)) { return; } let px = vec2i(id.xy); let lim = vec2i(frame.size) - 1; var near = 1e30; var at = px; var m1 = vec3f(0.0); var m2 = vec3f(0.0); let c = squeeze(sane3(textureLoad(cur, px, 0).xyz)); var lo = c; var hi = c;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let q = clamp(px + vec2i(x, y), vec2i(0), lim); let e = squeeze(sane3(textureLoad(cur, q, 0).xyz)); m1 += e; m2 += e * e; lo = min(lo, e); hi = max(hi, e); let z = textureLoad(gSurf, q, 0).x; if (z != 0u && bitcast<f32>(z) < near) { near = bitcast<f32>(z); at = q; } } }
   m1 /= 9.0; let sd = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0.0))); let uv = (vec2f(px) + 0.5 + textureLoad(gMotion, at, 0).xy) / vec2f(frame.size);
   let sm = textureLoad(gSurf, px, 0).z; let mirror = ((sm >> 16u) & 255u) < 14u && (sm >> 24u) > 128u;
   var o = c; if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) { let h = squeeze(textureSampleLevel(hist, smp, uv, 0.0).xyz * frame.rescale); o = mix(clamp(h, max(lo, m1 - sd * 1.5), min(hi, m1 + sd * 1.5)), c, select($TAA_ALPHA, 0.6, mirror)); }
-  textureStore(outC, px, vec4f(expand(o), 1.0));
+  textureStore(outC, px, vec4f(sane3(expand(o)), 1.0));
 }
 `,
 };
