@@ -1,0 +1,16 @@
+# A clean machine without a graphics card: one command to set up, then every test on Chrome's software renderer.
+name: tests
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_dispatch:
+concurrency: { group: '${{ github.ref }}', cancel-in-progress: true }
+permissions: { contents: read }
+jobs:
+  clean-machine:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./setup
+      - run: ./gecam test --soft

@@ -161,11 +161,15 @@ export class Ui implements UiPart {
     const model = this.g.engine.view.model, fill = shimmer(c, model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, this.t);
     const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null;
     let low = H - 40, high = EDGE.top;
+    if (this.g.demo && this.hud.titled) { // a title lies over the picture: only the deck's own sign stays, so that nothing is written on top of anything
+      if (model.tape) romText(c, STAMP.camcorder.size, 'PLAY ▶', W - EDGE.x, EDGE.top, { fill, right: true });
+      return;
+    }
     if (spec) { const n = paintStamp(c, spec.style, this.rows, corner!, fill); if (corner![0] === 'b') low = H - EDGE.bottom - n - 4; else high += n + 6; }
     if (spec?.style === 'camcorder') { // the machine's own state, in the corner the date leaves free
       const right = corner !== 'tr', x = right ? W - EDGE.x : EDGE.x, size = STAMP.camcorder.size, play = this.g.demo;
       if (play) romText(c, size, 'PLAY ▶', x, EDGE.top, { fill, right });
-      else { const w = romText(c, size, 'REC', x, EDGE.top, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.35 : x + w + dot * 0.35, EDGE.top, { fill: '#f0241c' }); }
+      else { const w = romText(c, size, 'REC', x, EDGE.top, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x + w + dot * 0.55, EDGE.top, { fill: '#f0241c' }); }
       romText(c, size, counter(this.g.time), x, EDGE.top + STAMP.camcorder.pitch, { fill, right });
       if (corner === 'tl' || corner === 'tr') high = Math.max(high, EDGE.top + 86);
     }

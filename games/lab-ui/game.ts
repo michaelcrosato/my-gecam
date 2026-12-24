@@ -93,7 +93,8 @@ function play(g: Game, ui: Ui, crate: THREE.Object3D): void {
   }) });
   g.run(function* () {
     yield 0.6; ui.goal('Look in the box by the wall');
-    yield 1.4; ui.tell(drive ? 'Hold {brake} before the bend' : 'Press {light} for the lamp', { title: 'Lamp' });
+    yield 1.4; const say = { drive: 'Hold {brake} before the bend', fly: 'Press {flaps} to come in slowly' } as Record<string, string>;
+    ui.tell(say[spec.controls] ?? 'Press {light} for the lamp', { title: 'Lamp' });
     yield 4; ui.subtitle('Did you hear that? Over by the car.', { who: 'Mike' });
   });
 }

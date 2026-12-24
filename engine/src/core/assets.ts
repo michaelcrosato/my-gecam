@@ -24,6 +24,9 @@ export interface AssetSource {
 /** Turns an item's files into something ready to use. Registered by the part that owns the kind. */
 export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Array<ArrayBuffer>>) => Promise<unknown>;
 
+/** Which call takes which kind, for error messages. */
+const CALLS: Record<string, string> = { model: 'g.props.add', picture: 'g.props.picture', material: 'g.props.material', person: 'g.people.add', vehicle: 'g.vehicles.add', aircraft: 'g.vehicles.add', sound: 'g.sound.play', ambience: 'g.sound.ambience', music: 'g.sound.music', voice: "the voice option of g.people.add", backdrop: 'g.sky.backdrop' };
+
 export class Assets {
   readonly source: AssetSource;
   /** Everything a run asked for: the packer packs exactly this. */
@@ -39,10 +42,12 @@ export class Assets {
   item(id: string, kind?: string, where = 'library'): LibraryItem {
     const it = Object.prototype.hasOwnProperty.call(this.source.items, id) ? this.source.items[id] : undefined;
     if (!it) {
-      const same = Object.values(this.source.items).filter((x) => !kind || x.kind === kind), near = nearest(id, same.map((x) => x.id));
+      const all = Object.values(this.source.items).filter((x) => !(x as any).hidden), near = nearest(id, all.filter((x) => !kind || x.kind === kind).map((x) => x.id));
+      const other = near.length || !kind ? [] : nearest(id, all.map((x) => x.id)); // right name, wrong kind of thing
+      if (other.length) fail(where, `there is no ${kind} called "${id}"`, `"${other[0]}" exists, but it is a ${this.source.items[other[0]].kind}${CALLS[this.source.items[other[0]].kind] ? `: use ${CALLS[this.source.items[other[0]].kind]}` : ''}. Or search: ./gecam find --kind ${kind} ${id.replace(/_/g, ' ')}`);
       fail(where, `there is no ${kind ?? 'library item'} called "${id}"`, `${near.length ? `did you mean ${near.map((n) => `"${n}"`).join(' or ')}? ` : ''}Search with: ./gecam find ${kind ? `--kind ${kind} ` : ''}${id.replace(/_/g, ' ')}`);
     }
-    if (kind && it.kind !== kind) fail(where, `"${id}" is a ${it.kind}, not a ${kind}`, `pick one from: ./gecam find --kind ${kind}`);
+    if (kind && it.kind !== kind) fail(where, `"${id}" is a ${it.kind}, not a ${kind}`, `${CALLS[it.kind] ? `use ${CALLS[it.kind]}, or ` : ''}pick one from: ./gecam find --kind ${kind}`);
     return it;
   }
 

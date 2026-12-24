@@ -1,14 +1,20 @@
 // Runs a game in headless Chrome straight from its sources, under the control of the command line.
 import fs from 'node:fs'; import path from 'node:path';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
-import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { takeSlot } from './queue.mjs';
+import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs';
 
-/** Our own frames say nothing to the person who wrote the game: point at the game's lines first. */
-function explain(e, dir) {
-  if (/OUT_OF_DEVICE_MEMORY|OutOfMemory|vkCreateDevice|INITIALIZATION_FAILED/.test(String(e?.message ?? e))) return 'The graphics card has no memory left; other programs are using it (nvidia-smi shows which).\n  Fix: try again in a minute, close other browsers or games, or add --soft to run on the processor (slow).';
-  const t = String(e?.message ?? e).replace(/^in the page: /, ''), lines = t.split('\n'), first = lines.findIndex((l) => /^\s+at /.test(l));
-  const head = first < 0 ? t : lines.slice(0, first).join('\n');
-  return head.replace(/^(?:Uncaught )?(?:GecamError|InputError|Error): /, '') + (first < 0 ? '' : '\n' + lines.slice(first).filter((l) => !/engine\/src|three\/src|node_modules|<anonymous>$/.test(l)).slice(0, 4).join('\n').replaceAll(dir, '.'));
+/** Our own frames say nothing to the person who wrote the game: keep the message, and point at the game's own lines. */
+function explain(e, dir, where) {
+  const t = String(e?.message ?? e).replace(/^in the page: /, '');
+  if (/OUT_OF_DEVICE_MEMORY|OutOfMemory|vkCreateDevice|INITIALIZATION_FAILED/.test(t)) return 'The graphics card has no memory left; other programs are using it (nvidia-smi shows which).\n  Fix: try again in a minute, close other browsers or games, or add --soft to run on the processor (slow).';
+  const lines = t.split('\n'), first = lines.findIndex((l) => /^\s+at /.test(l)), head = (first < 0 ? t : lines.slice(0, first).join('\n')).replace(/^(?:Uncaught )?(?:\(in promise\) )?(?:GecamError|InputError|Error): /, '');
+  const own = [], ours = [];
+  for (const l of first < 0 ? [] : lines.slice(first)) {
+    const m = /^\s+at (?:(?:async )?(.*?) \()?.*?\/game\.js:(\d+):(\d+)\)?$/.exec(l), p = m && where?.(+m[2], +m[3]); if (!p) continue;
+    (p.file.startsWith(dir + path.sep) ? own : ours).push(`    at ${path.relative(process.cwd(), p.file)}:${p.line}${m[1] && !/<anonymous>|^Object\./.test(m[1]) ? ` (${m[1].split('.').pop()})` : ''}`);
+  }
+  // No line of the game on the stack: then the engine itself is at fault, and its lines are the clue.
+  return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 4)].join('\n');
 }
 export class Stage {
   static async open(dir, { gpu, width = 960, height = 720, quality, seed = null } = {}) {
@@ -25,6 +31,7 @@ export class Stage {
   async #open({ gpu, width, height, quality, seed }) {
     const s = this;
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
+    s.where = sourceMapper(code, ROOT);
     const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality })}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
@@ -42,13 +49,13 @@ export class Stage {
       await s.page.goto(s.server.url, { timeout: 60000 });
       await s.page.waitFor(() => !!globalThis.gecam, { timeout: 60000 }).catch((e) => { throw s.problem() ?? e; });
       await s.call('load');
-    } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir)); await s.browser?.close(); await s.server?.close(); throw p; }
+    } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir, s.where)); await s.browser?.close(); await s.server?.close(); throw p; }
     return s;
   }
   /** First thing that went wrong inside the page, if anything did. */
-  problem() { const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir)) : null; }
+  problem() { const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir, this.where)) : null; }
   async call(name, ...args) {
-    try { const r = await this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args); const p = this.problem(); if (p) throw p; return r; } catch (e) { throw this.problem() ?? new Error(explain(e, this.dir)); }
+    try { const r = await this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args); const p = this.problem(); if (p) throw p; return r; } catch (e) { throw this.problem() ?? new Error(explain(e, this.dir, this.where)); }
   }
   async photo(file, w = 960, h = 720) { const b = Buffer.from(await this.call('photo', w, h), 'base64'); if (file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, b); } return b; }
   async close() { await this.browser?.close(); await this.server?.close(); this.free?.(); }

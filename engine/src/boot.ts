@@ -49,14 +49,18 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
+  s.replays = false;
+  let tail = 60;
   (globalThis as any).gecam = {
     session: s,
     load: () => s.load(),
-    begin: (demo: boolean, seed?: number) => s.begin(demo, seed),
+    begin: (demo: boolean, seed?: number) => { tail = 60; return s.begin(demo, seed); },
     /** Runs game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. */
     async advance(seconds: number, warm = 1.2): Promise<object> {
-      const n = Math.round(seconds * 60), from = n - Math.round(warm * 60);
-      for (let i = 0; i < n && !(s.run.over && i > 0 && s.phase === 'over'); i++) {
+      let n = Math.round(seconds * 60);
+      const from = n - Math.round(warm * 60);
+      for (let i = 0; i < n; i++) {
+        if (s.run.over) { if (tail === 0) break; n = Math.min(n, i + tail); tail = 0; } // a second of aftermath, then the run is done
         s.step();
         if (i === from && from > 0) s.engine.view.electronics.reset();
         if (i >= from && s.engine.due) await s.engine.draw(); else if (s.engine.due) (s.engine as any).pictureDebt -= 1;

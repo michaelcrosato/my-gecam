@@ -55,7 +55,7 @@ export class GameScreens implements Screens {
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading';
     stage.append(this.layer, this.hint, this.veil);
     this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
-    this.hud.onPause = () => s.pause(true);
+    this.hud.titled = true; this.hud.onPause = () => s.pause(true);
     this.controls(null);
     s.settings.watch((p) => { this.hud.captions = p.subtitles; this.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
     addEventListener('resize', () => this.fit()); this.fit();
@@ -72,7 +72,7 @@ export class GameScreens implements Screens {
     this.phase = phase; this.stage.dataset['phase'] = phase;
     this.closeAll();
     if (phase === 'play') {
-      this.still.stop(); this.rest(false); this.hud.show(true); this.lift();
+      this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true);
       if (was !== 'pause') { (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.hands.robot.asked); }
       this.mouse(); this.asleep ??= keepAwake();
       return;
@@ -102,6 +102,9 @@ export class GameScreens implements Screens {
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       { id: 'credits', label: 'Credits', onSelect: () => this.credits() },
     ] });
+    // From the wide first row "down" means the first of the small ones, whatever lies nearest.
+    const model = this.main.model, move = model.move.bind(model);
+    model.move = (dir, boxes) => { if (dir === 'down' && model.current.id === 'play') model.focus('how'); else move(dir, boxes); };
     this.input.idleSeconds = 0;
     this.dressTitle();
   }
@@ -119,15 +122,16 @@ export class GameScreens implements Screens {
   }
 
   private how(): void {
-    const spec = this.s.spec, touch = this.input.device === 'touch', asked = this.hands.robot.asked, names = this.input.actionNames().filter((n) => n !== 'pause' && asked.has(n));
+    const spec = this.s.spec, touch = this.input.device === 'touch', player = (this.s.run as any)?.made?.get?.('player'), names = this.input.actionNames().filter((n) => n !== 'pause' && (this.hands.robot.asked.has(n) || (n === 'interact' && player?.usables?.length)));
     const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, l)}</p>`).join('');
+    const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
     let keys = '';
-    if (!touch) keys = names.map((n) => ({ g: actionGlyphs(this.input, n), t: this.input.need(n, null, 'how to play').def.label ?? n })).filter((x) => x.g).slice(0, 10).map((x) => `<div class="key">${x.g}<span>${escape(x.t)}</span></div>`).join('');
-    else { const p = this.thumbs?.plan; const row = (g: string, t: string): string => `<div class="key">${g}<span>${t}</span></div>`; keys = (p?.stick ? row(glyph('drag'), `Left thumb: ${(this.input.need(p.stick, null, 'how').def.label ?? 'move').toLowerCase()}`) : '') + (p?.look ? row(glyph('drag'), 'Right thumb: look around') : '') + (p?.run ? row(glyph('swipeUp'), 'Push further: run') : '') + row(glyph('swipeRight'), 'Swipe messages away'); }
+    if (!touch) keys = names.map((n) => ({ g: actionGlyphs(this.input, n), t: this.input.need(n, null, 'how to play').def.label ?? n })).filter((x) => x.g).slice(0, 10).map((x) => row(x.g, escape(x.t))).join('');
+    else { const p = this.thumbs?.plan; keys = (p?.stick ? row(glyph('drag'), `Left thumb: ${(this.input.need(p.stick, null, 'how').def.label ?? 'move').toLowerCase()}`) : '') + (p?.look ? row(glyph('drag'), 'Right thumb: look around') : '') + (p?.run ? row(glyph('swipeUp'), 'Push further: run') : '') + row(glyph('swipeRight'), 'Swipe messages away'); }
     this.sheet('How to play', `<div class="words">${lines}</div><div class="keys">${keys}</div>`, 'how');
   }
   private credits(): void {
-    const own = (this.s.spec.credits ?? []).map((l) => `<p>${escape(l)}</p>`).join(''), library = this.s.assets.credits().map((l) => { const i = l.lastIndexOf(': '); return `<p><small>${escape(l.slice(0, i))}</small>${escape(l.slice(i + 2))}</p>`; }).join('');
+    const own = (this.s.spec.credits ?? []).map((l) => `<p>${escape(l)}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
     this.sheet('Credits', `<div class="roll">${own}${library}<p>Made with gecam and three.js</p></div>`, 'credits');
   }
   /** A page to read, closed by any of the usual buttons. */
@@ -136,7 +140,14 @@ export class GameScreens implements Screens {
     body.dataset['noswipe'] = '';
     m.el.querySelector('.menu-list')!.before(body);
     // The stick, the arrows and the wheel turn the page; the menu itself has only one item.
-    const roll = this.input.addUi((dt) => { if (!m.isOpen) { roll(); return; } if (this.stack.at(-1) === m) body.scrollTop -= this.input.vector('uiMove').y * dt * body.clientHeight * 1.6; });
+    // Left alone, it rolls on by itself like the end of a film.
+    let at = 0, rest = 0;
+    const roll = this.input.addUi((dt) => {
+      if (!m.isOpen) { roll(); return; }
+      const y = this.input.vector('uiMove').y;
+      if (Math.abs(at - body.scrollTop) > 2 || y) rest = 0; else rest += dt;
+      at = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + (at - Math.trunc(at)) + (y ? -y * 1.6 : rest > 2.5 ? 0.07 : 0) * dt * body.clientHeight)); body.scrollTop = at;
+    });
   }
 
   private settings(at = 'picture'): void {
@@ -197,7 +208,9 @@ export class GameScreens implements Screens {
     return item;
   }
   private open(o: MenuOptions): Menu { const m = createMenu(this.input, { root: this.layer, onSound: (w) => this.sound(w), ...o }); this.keep(m); m.open(); return m; }
-  private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); }; this.stack.push(m); }
+  private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); this.cover(); }; this.stack.push(m); this.cover(); }
+  /** The title steps back while a page lies on it. */
+  private cover(): void { this.screen?.classList.toggle('covered', this.stack.length > 1); }
   private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; }
 
   // ---- starting and stopping ------------------------------------------------------------------------------------------------
@@ -217,7 +230,8 @@ export class GameScreens implements Screens {
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
     try { await this.s.begin(demo); this.s.loop(); } catch (e: any) { this.veil.classList.add('blue'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String(e?.message ?? e).split('\n')[0])}</p></div>`; throw e; } finally { this.busy = false; }
   }
-  private lift(): void { this.veil.classList.remove('on', 'blue'); this.veil.classList.add('off'); }
+  /** Recordings start with a cut; the title may come up softly. */
+  private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on', 'blue'); }
   /** While a screen is open the game's own buttons rest and the mouse is free. */
   private rest(on: boolean): void { if (on === this.resting) return; this.resting = on; if (on) this.input.pushUi(); else this.input.popUi(); }
   private mouse(): void {

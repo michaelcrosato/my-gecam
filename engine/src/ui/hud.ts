@@ -15,6 +15,13 @@ export function spoken(input: Input<any>, text: string): string {
   const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   return escape(text).replace(/\{(\w+)\}/g, (_, name: string) => { const label = input.need(name, null, 'ui.tell').def.label ?? name, pic = icon(name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
 }
+/** Makes a box as narrow as its longest line: a browser leaves it as wide as the unbroken text would have been. */
+function hug(box: HTMLElement, text: HTMLElement): void {
+  box.style.width = '';
+  const r = document.createRange(); r.selectNodeContents(text);
+  let left = Infinity, right = -Infinity; for (const q of r.getClientRects()) { left = Math.min(left, q.left); right = Math.max(right, q.right); }
+  if (right > left) box.style.width = `${Math.ceil(box.offsetWidth - text.clientWidth + right - left) + 2}px`;
+}
 /** Finds {names} that are no actions before anybody sees them. */
 export function checkActions(input: Input<any>, text: string, where: string): void { for (const m of text.matchAll(/\{(\w+)\}/g)) input.need(m[1], null, where); }
 
@@ -36,6 +43,8 @@ export class Hud {
   readonly prompts: Prompts;
   readonly notices: Notices;
   touch: Touch | null = null;
+  /** The screens are there: demos run under a title. Tools show games without one. */
+  titled = false;
   /** The player's choice: closed captions on or off. */
   captions = true;
   /** Set by the screens: a question must not keep the player from pausing. */
@@ -78,8 +87,7 @@ export class Hud {
   goal(text: string | null): void {
     if (text === this.aim) return;
     this.aim = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
-    this.goalEl.innerHTML = ''; if (text) { const b = document.createElement('span'); this.word(b, text); this.goalEl.append(b); }
-    this.goalEl.classList.toggle('on', !!text);
+    this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, text);
   }
   tell(text: string, o: { seconds?: number; title?: string }): void {
     const plain = text.replace(/\{(\w+)\}/g, '$1');
@@ -109,7 +117,8 @@ export class Hud {
 
   /** Game time goes by. */
   step(dt: number): void {
-    if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.classList.remove('on');
+    if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
+    else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aim && (this.goalLeft -= dt) <= -1) this.goalEl.className = 'goal';
     const a = this.open;
     if (a && a.seconds) { a.left -= dt; a.menu!.el.style.setProperty('--left', String(Math.max(0, a.left / a.seconds))); if (a.left <= 0) a.settle(null); }
     this.prompts.update();
@@ -121,8 +130,9 @@ export class Hud {
     this.stage.style.setProperty('--held', '0');
   }
 
-  private word(el: HTMLElement, text: string): void { this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text }); el.innerHTML = spoken(this.input, text); }
+  private word(el: HTMLElement, text: string): void { this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text }); el.innerHTML = spoken(this.input, text); this.fit(el); }
+  private fit(el: HTMLElement): void { const card = el.closest<HTMLElement>('.notice'); if (el === this.goalEl) { el.style.width = ''; const s = getComputedStyle(el), pad = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + parseFloat(s.borderLeftWidth); const r = document.createRange(); r.selectNodeContents(el); let a = Infinity, b = -Infinity; for (const q of r.getClientRects()) { a = Math.min(a, q.left); b = Math.max(b, q.right); } if (b > a) el.style.width = `${Math.ceil(b - a + pad) + 2}px`; } else if (card) hug(card, el); }
   /** The player picked up something else: every button named on screen changes with it. */
-  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) t.el.innerHTML = spoken(this.input, t.text); }
+  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) { t.el.innerHTML = spoken(this.input, t.text); this.fit(t.el); } }
 }
 export { actionGlyphs };

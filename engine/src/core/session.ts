@@ -25,6 +25,8 @@ export class Session {
   phase: Phase = 'loading';
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
   count = 0;
+  /** The title screen starts the next demo when one ends. The command line wants to see the end instead. */
+  replays = true;
   result: Results | null = null;
   private state: any;
   private bot: Bot | null = null;
@@ -91,7 +93,7 @@ export class Session {
     this.input.update(Engine.dt);
     if (this.phase === 'pause') return;
     this.engine.step();
-    if (this.run.over && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
+    if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
       this.result = this.run.over;
       if (this.run.demo) { this.after = -1e9; void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.screens?.show('over', this); }
     }
