@@ -25,6 +25,8 @@ An engine for exactly this kind of game is in ./engine, already set up. Read ./e
 if (arm === 'engine') {
   execFileSync('git', ['clone', '--quiet', '--depth', '1', 'file://' + repo, path.join(work, 'engine')], { stdio: 'inherit' });
   fs.rmSync(path.join(work, 'engine/bench'), { recursive: true, force: true });
+  // The downloads of ./setup (Chrome, voice model) are shared, so that five agents do not fetch them five times.
+  if (fs.existsSync(path.join(repo, '.tools'))) fs.symlinkSync(path.join(repo, '.tools'), path.join(work, 'engine/.tools'));
   execFileSync('./setup', [], { cwd: path.join(work, 'engine'), stdio: 'inherit' });
 }
 const TOOLS = 'Bash,Read,Write,Edit,WebSearch,WebFetch,Task,Monitor,TaskStop';
