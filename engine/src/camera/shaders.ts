@@ -469,6 +469,8 @@ fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposur
   e *= 1.0 + U.flicker * gauss2(f, 3, 51).x;
   if (U.mono > 0.5) { e = vec3f(dot(e, vec3f(0.36, 0.46, 0.18))); } else { e *= U.balance; }
   var d = curve(e); if (U.mono < 0.5) { let y = dot(d, vec3f(0.3, 0.59, 0.11)); d = max(vec3f(0.0), y + (d - y) * U.saturation); }
+  // Titles are printed into the film: they move with its gate and share grain, dust and scratches.
+  let t = textureSampleLevel(titles, samp, p / S, 0.0); d = d * (1.0 - t.a) + t.rgb;
   // Grain is strongest in the middle greys, and different every frame because it is a different piece of film.
   var n = grain(vec2f(id.xy) + rnd3(f, 5, 53).xy * 97.0, U.grainSize, f * 3 + 61) * 0.8 + grain(vec2f(id.xy) + rnd3(f, 6, 53).xy * 97.0, U.grainSize * 0.55, f * 3 + 1063) * 0.6;
   if (U.mono > 0.5) { n = vec3f(n.x); } else { n = mix(vec3f(n.x), n, 0.55); }
@@ -486,8 +488,6 @@ fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposur
   // Gate: soft rounded edge of the aperture plate.
   let m = min(vec2f(id.xy) + 0.5, S - vec2f(id.xy) - 0.5); let ed = smoothstep(U.gate - 2.0, U.gate + 2.5, min(m.x + weave.x, m.y + weave.y));
   d = mix(vec3f(0.012), d, ed);
-  let t = textureLoad(titles, id.xy, 0);
-  d = d * (1.0 - t.a) + t.rgb;
   textureStore(dst, id.xy, vec4f(clamp(d, vec3f(0.0), vec3f(1.0)), 1.0));
 }`;
 
