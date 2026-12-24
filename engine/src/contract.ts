@@ -242,7 +242,16 @@ export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'helico
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {
   /** On foot. The body is a library person; the camera is held, worn, or in somebody else's hands. */
-  walk(o?: { at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; jump?: boolean; stamina?: number }): void;
+  walk(o?: {
+    at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; jump?: boolean; stamina?: number;
+    /** After a bullet has hit, further ones do a fifth of their harm for this many seconds. 0.8 with 'shooter' controls, otherwise 0. */
+    mercy?: number;
+    /** Seconds without a new wound until health comes back by itself. 6 with 'shooter' controls, otherwise 0: never. */
+    heals?: number;
+    /** What the two forearms in the picture wear when there is no body: 'shirt' 'bare' 'jacket' 'desert' 'woodland' 'olive' 'black' 'denim' or a colour like '#6b5a44'. */
+    sleeves?: string;
+    gloves?: boolean;
+  }): void;
   drive(car: Vehicle, o?: { gears?: 'automatic' | 'manual' }): void;
   fly(plane: Vehicle): void;
   /** Hands off: scripted scenes. */
@@ -254,6 +263,11 @@ export interface PlayerPart extends System {
   readonly alive: boolean;
   readonly speed: number;
   readonly crouching: boolean;
+  /** -1 leaning out to the left .. 1 to the right, as far as walls allow. The action `lean` does it; set it yourself in games without one. */
+  lean: number;
+  /** Where head and chest are now, crouching and leaning included: for whoever looks or aims at the player. */
+  readonly head: Vector3;
+  readonly chest: Vector3;
   /** 0 calm .. 1 terrified: breathing, trembling, heartbeat. Falls by itself. */
   fear: number;
   readonly person: Person | null;
@@ -335,21 +349,23 @@ export interface UiPart extends System {
   goal(text: string | null): void;
   /** A short message that goes away by itself. {actions} become the player's buttons: 'Press {interact} to climb'. */
   tell(text: string, o?: { seconds?: number; title?: string }): void;
-  /** Name or place caption burned into the picture, in the style of the programme. */
-  caption(title: string, sub?: string, o?: { style?: 'news' | 'cops' | 'documentary' | 'race' | 'home'; seconds?: number }): Done;
+  /** Name or place caption burned into the picture, in the style of the programme. In the network style '#43 Dale Rainey' puts the number in a box of its own. */
+  caption(title: string, sub?: string, o?: { style?: 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network'; seconds?: number }): Done;
+  /** A big short message at the top of the picture for a few seconds: 'WRECK AHEAD - GO LOW'. ' - ' starts a new row. A new one replaces the old; null takes it away. */
+  banner(text: string | null, o?: { color?: 'red' | 'yellow' | 'green' | 'blue' | 'white'; seconds?: number }): Done;
   /** Closed captions. Person.say does this by itself. */
   subtitle(text: string, o?: { who?: string; seconds?: number }): void;
   /** At most three small readings in the camera's own display: battery, tape left, rounds. A function is asked every picture. */
   gauge(id: string, read: (() => string | number) | null, o?: { label?: string; bar?: boolean; warn?: (v: number) => boolean }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
-  /** Draw into the picture yourself, before the tape: 720 x 480, called every picture. */
-  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null): void;
+  /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. */
+  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null, o?: { every?: number }): void;
   /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. `held` 0 to 1 fills the ring. */
   offer(action: string, label: string, held?: number): void;
-  /** The race board of a television broadcast: positions, laps, times. The function is asked ten times a second. */
-  race(read: (() => Board | null) | null): void;
-  /** Whom the automatic trigger on touch screens may shoot. Without it: everybody hostile. */
+  /** The race board of a television broadcast: laps, flag, place, time, speed, running order. The function is asked ten times a second. `look` follows the game's style: 'race' Japanese and international 1990s, 'network' American 1980s. */
+  race(read: (() => Board | null) | null, o?: { look?: 'race' | 'network' }): void;
+  /** Phones only: the enemies right now. Thumbs aim at them more easily, and the gun fires by itself while one is in the sights. Without it the trigger stays with the player. Never list bystanders. */
   targets(fn: (() => readonly Person[]) | null): void;
   /** Picks an option of the open question, as a player would. For autopilots. */
   answer(id: string): boolean;
@@ -432,8 +448,8 @@ export interface GameSpec<S> {
   /** Library ids that are not written as plain strings in the source. */
   assets?: string[];
   /** Look of title, results and captions. By itself it follows the camera and the controls. */
-  style?: 'tape' | 'evidence' | 'race' | 'film' | 'station';
-  /** Channel name on a `station` title: '6', 'KDRZ'. */
+  style?: 'tape' | 'evidence' | 'race' | 'film' | 'station' | 'network';
+  /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). */
   station?: string;
   /** Two or three lines on the title screen's "how to play". */
   help?: string[];

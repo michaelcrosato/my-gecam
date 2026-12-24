@@ -48,8 +48,8 @@ before(async () => {
 /** Presses of a player, by name. */
 class Pad {
   down = new Set<string>(); fresh = new Set<string>(); rumbles = 0; x = 0; y = 0;
-  actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch', 'lean', 'jump'];
-  tilt = 0; value = (n: string) => (n === 'lean' ? this.tilt : 0);
+  actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch', 'lean', 'jump', 'stick', 'throttle', 'rudder', 'airbrake', 'boost', 'gear', 'flaps'];
+  tilt = 0; push = 0; value = (n: string) => (n === 'lean' ? this.tilt : n === 'throttle' ? this.push : 0);
   held = (n: string) => this.down.has(n);
   pressed = (n: string) => this.fresh.has(n);
   released = () => false;
@@ -226,6 +226,13 @@ describe('help for the stick of a controller', () => {
   test('goes by the setting and by the list of the game', () => { const free = turned({ foe: false }); assert.ok(Math.abs(turned({ help: 0 }) - free) < 1e-6); assert.ok(turned({ help: 1 }) < turned({ help: 0.3 })); assert.ok(turned({ foe: false, named: true }) < free * 0.8); });
   test('comes to him a little when aiming starts', () => { const k = turned({ side: 0.9, aim: true }); assert.ok(k > 0.8 && k < 5.1, `${k} of 5.1 degrees`); assert.ok(Math.abs(turned({ side: 0.9, aim: true, help: 0 })) < 1e-6); });
   test('never touches the mouse', () => { assert.ok(Math.abs(turned({ mouse: true }) - turned({ mouse: true, foe: false })) < 1e-9); });
+});
+
+describe('at the stick', () => {
+  const plane = () => ({ controls: { steer: 0, throttle: 0.4, brake: 0 } as any, driver: null, position: V(0, 300, 0), velocity: V(0, 0, -60), heading: 0, speed: 60, wrecked: false, onGround: false, wheels: true, flaps: 0 });
+  test('the gear button folds the wheels and brings them out, but not while it stands on them', () => { const { g, press, run } = lab(), a = plane(); g.player.fly(a); press('gear'); run(0.05); assert.equal(a.wheels, false); run(1); assert.equal(a.wheels, false, 'once per press'); press('gear'); run(0.05); assert.equal(a.wheels, true); a.onGround = true; press('gear'); run(0.05); assert.equal(a.wheels, true); });
+  test('full power lasts as long as the button is held, then the lever is where it was', () => { const { g, pad, run } = lab(), a = plane(), c = a.controls; g.player.fly(a); run(0.1); assert.equal(c.boost, false); pad.down.add('boost'); run(0.5); assert.ok(c.boost && c.throttle === 1); pad.push = -1; run(0.3); pad.push = 1; run(0.2); pad.push = 0; pad.down.delete('boost'); run(0.05); assert.equal(c.boost, false); assert.ok(c.throttle > 0.8 && c.throttle < 1, `${c.throttle}: the hand takes a moment`); run(0.5); assert.ok(Math.abs(c.throttle - 0.51) < 0.01, `${c.throttle}: more could be asked for meanwhile, less not`); g.player.frozen = true; pad.down.add('boost'); run(0.1); assert.equal(c.boost, false); });
+  test('flaps, air brake and lever as before', () => { const { g, pad, press, run } = lab(), a = plane(); g.player.fly(a); for (const n of [1, 2, 3, 0]) { press('flaps'); run(0.05); assert.equal(a.flaps, n); } pad.down.add('airbrake'); pad.push = -1; run(0.2); assert.equal(a.controls.brake, 1); assert.ok(Math.abs(a.controls.throttle - 0.29) < 0.01); });
 });
 
 describe('the help page', () => {

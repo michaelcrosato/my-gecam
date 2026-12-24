@@ -58,6 +58,8 @@ export class Player implements PlayerPart {
   private started = false;
   private assist = new AimAssist();
   private bare = false;
+  /** Where the throttle lever of an aircraft was when full power was asked for; null while it is not. */
+  private lever: number | null = null;
 
   constructor(g: Game) { this.g = g; if ((g as any).spec?.controls === 'shooter') { this.o.mercy = 0.8; this.o.heals = 6; } }
   get alive(): boolean { return this.health > 0; }
@@ -88,7 +90,7 @@ export class Player implements PlayerPart {
   fly(plane: Vehicle): void {
     if (!plane?.controls) fail('player.fly', 'that is not an aircraft', "pass what g.vehicles.add('bush_plane', { at: [0, 0] }) returned.");
     this.need(['stick', 'throttle', 'rudder'], 'player.fly', "'fly'");
-    plane.driver = null; this.vehicle = plane; this.mode = 'fly';
+    plane.driver = null; this.vehicle = plane; this.mode = 'fly'; this.lever = null;
     if (!(this.g.cam as any).holder) this.g.cam.mount(plane, 'driver');
   }
   private need(actions: string[], where: string, controls: string): void {
@@ -225,11 +227,16 @@ export class Player implements PlayerPart {
       if (can && i.actionNames().includes('horn') && i.pressed('horn')) car.horn();
       return;
     }
-    const s = can ? i.vector('stick') : { x: 0, y: 0 };
+    const s = can ? i.vector('stick') : { x: 0, y: 0 }, a = car as any, has = (n: string) => can && i.actionNames().includes(n), full = has('boost') && i.held('boost');
     c.steer = s.x; (c as any).pitch = s.y; (c as any).rudder = can ? i.value('rudder') : 0;
-    c.throttle = clamp(c.throttle + (can ? i.value('throttle') : 0) * dt * 0.55, 0, 1); // the lever stays where it is left
-    c.brake = can && i.actionNames().includes('airbrake') && i.held('airbrake') ? 1 : 0;
-    if (can && i.pressed('flaps')) (car as any).flaps = (((car as any).flaps ?? 0) + 1) % 4;
+    // The lever stays where it is left. The button for full power (with afterburner, where there is one) pushes it to the stop for as long as it is held; then the hand
+    // brings it back. Meanwhile it can only be asked for more: a bot that sees full power would otherwise pull the remembered place down.
+    const push = can ? i.value('throttle') : 0, lever = clamp((this.lever ?? c.throttle) + (full ? Math.max(0, push) : push) * dt * 0.55, 0, 1);
+    c.throttle = full ? Math.min(1, c.throttle + dt * 2) : this.lever === null ? lever : Math.max(lever, c.throttle - dt * 2);
+    this.lever = full || c.throttle > lever ? lever : null; (c as any).boost = full;
+    c.brake = has('airbrake') && i.held('airbrake') ? 1 : 0;
+    if (has('flaps') && i.pressed('flaps')) a.flaps = ((a.flaps ?? 0) + 1) % 4;
+    if (has('gear') && i.pressed('gear') && !(a.onGround && a.wheels)) a.wheels = !a.wheels; // as in real ones, a lock keeps the wheels out while it stands on them
   }
 
   /** The nearest usable thing in front gets a prompt; pressing or holding the button uses it. */

@@ -197,7 +197,7 @@ export class World implements WorldPart {
   walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
     const { position: p, velocity: v, radius: R, height: H } = body, steps = Math.max(1, Math.ceil((v.length() * dt) / (R * 0.5))), h = dt / steps;
     let grounded = false, surface: Surface = 'dirt', hitWall: Vector3 | null = null;
-    const falling = v.y, wasX = v.x, wasZ = v.z;
+    const falling = v.y, y0 = p.y;
     for (let i = 0; i < steps; i++) {
       p.addScaledVector(v, h);
       for (let k = 0; k < 4; k++) {
@@ -225,11 +225,14 @@ export class World implements WorldPart {
         // On walkable slopes push straight up, so standing people do not slide.
         if (push.y > 0.62) { p.y += deepest / push.y; if (v.y < 0) v.y = 0; } else {
           // Too steep to walk on counts as a wall: it pushes back, never up.
-          if (push.y > 0) { const flat = Math.hypot(push.x, push.z); if (flat > 0.05) { deepest /= flat; push.set(push.x / flat, 0, push.z / flat); } }
+          // And whoever stands on a floor is never pushed down into it by the edge of a table: sideways then, or not at all.
+          if (push.y > 0 || (push.y < 0 && grounded)) { const flat = Math.hypot(push.x, push.z); if (flat > 0.05) { deepest /= flat; push.set(push.x / flat, 0, push.z / flat); } else if (push.y < 0) break; }
+          deepest = Math.min(deepest, R);
           p.addScaledVector(push, deepest); const into = v.dot(push); if (into < 0) v.addScaledVector(push, -into); }
       }
     }
-    void wasX; void wasZ;
+    // Squeezed between things a body may have been pushed through the floor it stood on: put it back on top.
+    if (p.y < y0 - 0.12) { const g = this.solidRay(s.set(p.x, y0 + 0.45, p.z), DOWN, y0 + 0.45 - p.y); if (g && g.normal.y > 0.62 && g.point.y > p.y + 0.03 && g.point.y < y0 + 0.1) { p.y = g.point.y; if (v.y < 0) v.y = 0; grounded = true; surface = g.surface; } }
     // Stay on the ground when walking down steps and slopes.
     if (!grounded && falling <= 0.01) {
       const g = this.solidRay(s.set(p.x, p.y + 0.3, p.z), DOWN, 0.3 + 0.36);

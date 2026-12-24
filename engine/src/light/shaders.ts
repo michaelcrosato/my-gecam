@@ -451,8 +451,8 @@ fn bounceEmission(s: Surface) -> vec3f { return select(s.emit / frame.white, vec
   let px = min(vec2i(id.xy * $GI_DIVu), vec2i(frame.size) - 1); let g = textureLoad(gSurf, px, 0); if (g.x == 0u) { textureStore(outGi, id.xy, vec4f(0.0)); return; }
   let s = unpackSurface(g, vec3f(1.0), frame.pos.xyz, pixelRay(px)); var sum = vec4f(0.0); var seed = seedOf(id.xy, frame.frame, 3u);
   for (var spp = 0u; spp < $GI_SPPu; spp++) {
-    let d = cosineDir(s.n, rnd2(&seed)); if (dot(d, s.ng) <= 0.0) { continue; }
-    let o = leave(s); let h = traceClosest(o, d, 0.0, 1e9, seed); var L = vec3f(0.0); var t = 1e3;
+    let thin = mats[s.mat].thin; var d = cosineDir(s.n, rnd2(&seed)); if (thin > 0.0 && rnd(&seed) * (1.0 + thin) < thin) { d = -d; if (dot(d, s.ng) >= 0.0) { continue; } } else if (dot(d, s.ng) <= 0.0) { continue; }
+    let o = leaveTo(s, d); let h = traceClosest(o, d, 0.0, 1e9, seed); var L = vec3f(0.0); var t = 1e3;
     if (h.tri == NO_HIT) { if (!throughWindow(o, d)) { L = sky(d) / frame.white; } }
     else {
       let q = surfaceAt(h, o, d); t = h.t; let direct = directAt(q, &seed); var ind = vec3f(0.0);
@@ -464,7 +464,7 @@ fn bounceEmission(s: Surface) -> vec3f { return select(s.emit / frame.white, vec
       let far = select(smoothstep(1.0, 2.5, h.t / size), 0.0, burst);
       L = bounceEmission(q) + q.albedo * (mix(direct, c.direct, trust * far) + mix(ind, c.indirect, trust));
     }
-    L *= min(1.0, 16.0 / max(luma(L), 1e-6)); sum += vec4f(L, t);
+    L *= (1.0 + thin) * min(1.0, 16.0 / max(luma(L), 1e-6)); sum += vec4f(L, t);
   }
   textureStore(outGi, id.xy, sane4(sum / $GI_SPP.0));
 }

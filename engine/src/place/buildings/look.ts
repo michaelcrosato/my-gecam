@@ -160,9 +160,8 @@ export class Look {
   }
   /** Coats, heaps of clothes, litter: solid shapes with a cut edge. */
   cut(id: string, o: { decal?: boolean } = {}): MeshStandardMaterial {
-    return this.once(`${id}|cut|${!!o.decal}`, () => { const m = new MeshStandardNodeMaterial({ map: this.flat(id).color, roughness: 0.95, alphaTest: 0.5, side: 2, vertexColors: true }); if (id === 'sheet_garden') { // crowns are lit as a whole, not leaf by leaf, and the sky shines through a little
-        const S = texture(wrapTexture(this.sky)), mean = varying([0.1, 0.35, 0.6, 0.85].map((x) => S.sample(vec2(x, 0.2)).level(0).rgb).reduce((p: any, q: any) => p.add(q)).div(4)), t = texture(this.flat(id).color, uv()).rgb;
-        m.normalNode = normalViewGeometry; m.emissiveNode = t.mul(vec3(1.05, 1.1, 0.7)).mul(mean).mul(0.3);
+    return this.once(`${id}|cut|${!!o.decal}`, () => { const m = new MeshStandardNodeMaterial({ map: this.flat(id).color, roughness: 0.95, alphaTest: 0.5, side: 2, vertexColors: true }); if (id === 'sheet_garden') { // crowns are lit as a whole, not leaf by leaf
+        m.normalNode = normalViewGeometry;
       }
       m.userData.cover = id === 'sheet_garden' ? 0.32 : 0.7; if (id === 'sheet_garden') { m.userData.surface = { thin: 0.6 }; m.color.set('#fff6dc'); } m.userData.decal = !!o.decal; return m as Material; }) as unknown as MeshStandardMaterial;
   }

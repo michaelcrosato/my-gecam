@@ -3,15 +3,18 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actionsOf } from '../engine/src/core/game.ts';
 import { art, ENDING, twoRows } from '../engine/src/ui/art.ts';
-import { chosen, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
-import { captionLength, captionPhase } from '../engine/src/ui/captions.ts';
-import { COLUMNS, Cues, pages, readingTime } from '../engine/src/ui/cues.ts';
+import { balanced, bannerLength, bannerPhase, settings } from '../engine/src/ui/banner.ts';
+import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
+import { captionLength, captionPhase, captionTop } from '../engine/src/ui/captions.ts';
+import { COLUMNS, cueHeight, Cues, CUES_TOP, pages, readingTime } from '../engine/src/ui/cues.ts';
 import { reading } from '../engine/src/ui/gauges.ts';
 import { Robot } from '../engine/src/ui/hands.ts';
+import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
 import { DECODER, DISPLAY, dots, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
+import { CARD, DEMO, STAY, Turns } from '../engine/src/ui/turns.ts';
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./'";
 
@@ -80,6 +83,7 @@ describe('readings in the camera display', () => {
   test('a battery shows bars that change in steps, and is only empty when it is empty', () => {
     assert.equal(reading(g('battery'), 0.62).share, 0.8); assert.equal(reading(g('battery'), 0.01).share, 0.2); assert.equal(reading(g('battery'), 0).share, 0); assert.equal(reading(g('light', { bar: true }), 7).share, 1);
   });
+  test('a network draws finer bars', () => { assert.equal(reading(g('tires', { bar: true }), 0.62, 24).share, 15 / 24); assert.equal(reading(g('tires', { bar: true }), 0.62).share, 4 / 5); });
   test('tape, rounds and words', () => {
     assert.equal(reading(g('tape'), 40.2).text, '41MIN'); assert.equal(reading(g('rounds'), 12).text, '12'); assert.equal(reading(g('speed'), 58.26).text, '58.3'); assert.equal(reading(g('alt'), 1320.7).text, '1321'); assert.equal(reading(g('mode'), 'LP').text, 'LP');
   });
@@ -91,7 +95,42 @@ describe('running order', () => {
   test('always holds the player and the car ahead', () => { const c = chosen(rows); assert.equal(c.length, MOST_ROWS); assert.deepEqual(c.map((r) => r.place), [1, 2, 3, 4, 8, 9]); assert.deepEqual(chosen(rows.slice(0, 3)).length, 3); });
   test('a typo says what is wrong', () => {
     assert.throws(() => readBoard({ laps: [1, 2] }), /unknown option "laps"[\s\S]*did you mean "lap"/); assert.throws(() => readBoard({ rows: [{ pos: 1, name: 'A' }] }), /unknown option "pos"/); assert.throws(() => readBoard({ rows: [{ place: 1 }] }), /"name" is missing/);
+    assert.throws(() => readBoard({ flag: 'yelow' }), /did you mean flag: "yellow"/); assert.throws(() => readBoard({ unit: 'kmh' }), /unit/); assert.throws(() => lookFor('nascar'), /no look called "nascar"[\s\S]*network/);
   });
+  test('flags, car numbers and replays are for both looks, and both spellings of the last flag are understood', () => {
+    const b = readBoard({ lap: [171, 200], flag: 'checkered', replay: false, unit: 'mph', speed: 200, rows: [{ place: 1, number: 43, name: 'Rainey', you: true }] }); assert.equal(cloth(b.flag), 'chequered'); assert.equal(b.rows![0].number, 43); assert.equal(cloth('yellow'), 'yellow'); assert.equal(cloth(undefined), undefined);
+  });
+  test('American television counts down the laps, and the flag says the rest', () => {
+    assert.deepEqual(lapLine({ lap: [171, 200] }), { text: '30 TO GO' }); assert.deepEqual(lapLine({ lap: [199, 200], flag: 'green' }), { text: '2 TO GO' });
+    assert.deepEqual(lapLine({ lap: [200, 200] }), { text: 'LAST LAP', flag: 'white' }); assert.deepEqual(lapLine({ lap: [180, 200], flag: 'yellow' }), { text: 'CAUTION', flag: 'yellow' });
+    assert.deepEqual(lapLine({ lap: [200, 200], flag: 'checkered' }), { text: 'FINISH', flag: 'chequered' }); assert.deepEqual(lapLine({ flag: 'green' }), { text: 'GREEN FLAG', flag: 'green' }); assert.equal(lapLine({ lap: 'PACE LAPS' }), null); assert.equal(lapLine({}), null);
+  });
+  test('places and letters', () => {
+    assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 43, 111].map(ordinal), ['1ST', '2ND', '3RD', '4TH', '11TH', '12TH', '13TH', '21ST', '22ND', '43RD', '111TH']);
+    assert.deepEqual(letters('ctn'), ['CTN', 'SPORTS']); assert.deepEqual(letters('CTN Motorsport'), ['CTN', 'MOTORSPORT']); assert.deepEqual(letters(''), ['LIVE', '']);
+  });
+});
+
+describe('banners', () => {
+  test('a message is broken where the game says so, then in ever more rows', () => {
+    assert.deepEqual(settings('WRECK AHEAD - GO LOW'), [['WRECK AHEAD', 'GO LOW'], ['WRECK', 'AHEAD', 'GO LOW']]); assert.deepEqual(settings('Oil on the road').map((r) => r.length), [1, 2, 3]);
+    assert.deepEqual(balanced(['TWO', 'MINUTES', 'TO', 'GO'], 2), ['TWO MINUTES', 'TO GO']); assert.deepEqual(settings('one\ntwo\nthree'), [['one', 'two', 'three']]);
+  });
+  test('a single word, or rows of one word each, cannot be broken and still work', () => { assert.deepEqual(settings('STOP'), [['STOP']]); assert.deepEqual(settings('BATTERY LOW'), [['BATTERY LOW'], ['BATTERY', 'LOW']]); assert.deepEqual(settings('事故発生'), [['事故発生']]); assert.deepEqual(settings('-'), [['-']]); });
+  test('machines blink twice to be seen, film fades; both are gone in time', () => {
+    const n = bannerLength('WRECK AHEAD - GO LOW'); assert.ok(n > 3 && n < 4.5);
+    const at = (style: 'network' | 'film', t: number): number => bannerPhase(style, t, n); assert.deepEqual([0, 0.2, 0.4, 0.6, 0.9, 1.1, n - 0.01, n].map((t) => at('network', t)), [1, 1, 0, 1, 0, 1, 1, 0]);
+    assert.ok(at('film', 0.05) < 0.2); assert.equal(at('film', n / 2), 1); assert.ok(at('film', n - 0.05) < 0.2);
+  });
+});
+
+describe('the title takes turns with the demo', () => {
+  const run = (t: Turns, seconds: number, o = { busy: false, cut: false }): number[] => { const at: number[] = []; for (let i = 1; i <= seconds * 60; i++) if (t.step(1 / 60, o)) at.push(Math.round(i / 6) / 10); return at; };
+  test('the card, the demo by itself, the card again', () => { const t = new Turns(); assert.deepEqual(run(t, CARD + DEMO + 1), [CARD, CARD + DEMO]); assert.equal(t.away, false); assert.ok(CARD >= 6 && CARD <= 8 && DEMO >= 20 && DEMO <= 25); });
+  test('a touch brings the card back at once and gives time to read', () => { const t = new Turns(); run(t, CARD + 3); assert.equal(t.away, true); assert.equal(t.wake(), true); assert.equal(t.away, false); assert.equal(t.waking, true); t.wake(); run(t, 0.6); assert.equal(t.waking, false, 'going on moving the mouse does not lock the buttons'); assert.deepEqual(run(t, STAY), [STAY - 0.6]); });
+  test('whoever moves through the menu keeps it', () => { const t = new Turns(); for (let i = 0; i < 5; i++) { assert.deepEqual(run(t, 5), []); assert.equal(t.wake(), false); } });
+  test('it never leaves while a page is open', () => { const t = new Turns(); assert.deepEqual(run(t, 60, { busy: true, cut: false }), []); assert.deepEqual(run(t, CARD + 0.1), [CARD]); });
+  test('the card covers the end of a demo and the start of the next', () => { const t = new Turns(); run(t, CARD + 4); assert.equal(t.away, true); assert.equal(t.step(1 / 60, { busy: false, cut: true }), true); assert.equal(t.away, false); assert.deepEqual(run(t, 30, { busy: false, cut: true }), []); const [left] = run(t, 20); assert.ok(left >= 3 && left <= CARD, `it left ${left} s into the next demo`); });
 });
 
 describe('styles', () => {
@@ -99,9 +138,13 @@ describe('styles', () => {
     assert.equal(styleFor({ camera: 'hi8', controls: 'walk' }), 'tape'); assert.equal(styleFor({ camera: 'vhs', controls: 'shooter' }), 'evidence'); assert.equal(styleFor({ camera: 'onboard', controls: 'drive' }), 'race');
     assert.equal(styleFor({ camera: 'film16color', controls: 'fly' }), 'film'); assert.equal(styleFor({ camera: 'betacam', controls: 'walk' }), 'station'); assert.equal(styleFor({ controls: 'walk' }), 'tape'); assert.equal(styleFor({ camera: 'cctv', controls: 'walk' }), 'evidence');
   });
-  test('a game may choose its own', () => { const l = lookOf({ spec: { camera: 'hi8', controls: 'walk', style: 'station', station: '9' } as never }); assert.deepEqual(l, { style: 'station', caption: 'news', station: '9' }); });
+  test('a television camera at a race means American network sports', () => { assert.equal(styleFor({ camera: 'betacam', controls: 'drive' }), 'network'); assert.equal(styleFor({ camera: 'hi8', controls: 'drive' }), 'race'); });
+  test('a game may choose its own', () => {
+    assert.deepEqual(lookOf({ spec: { camera: 'hi8', controls: 'walk', style: 'station', station: '9' } as never }), { style: 'station', caption: 'news', station: '9', letters: '9' });
+    assert.deepEqual(lookOf({ spec: { camera: 'hi8', controls: 'walk', style: 'network' } as never }), { style: 'network', caption: 'network', station: '6', letters: '' }); // no letters: the sign says LIVE, never the local station's channel
+  });
   test('a style that does not exist names the ones that do', () => { assert.throws(() => lookOf({ spec: { controls: 'walk', style: 'tapes' } as never }), /no style called "tapes"[\s\S]*"tape"/); });
-  const card = { title: 'BIG <FEET>, SMALL TOWN', sub: 'a & b', lines: [], date: '1991-06-08 15:20', machine: 'betacam', station: '6' };
+  const card = { title: 'BIG <FEET>, SMALL TOWN', sub: 'a & b', lines: [], date: '1991-06-08 15:20', machine: 'betacam', station: '6', letters: 'CTN' };
   test('titles and endings in every style, with the text made safe', () => {
     for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) {
       const t = art(s, card); assert.ok(t.includes('&lt;FEET&gt;') && !t.includes('<FEET>'), s); assert.ok(t.includes('a &amp; b'), s);
@@ -109,15 +152,28 @@ describe('styles', () => {
     }
   });
   test('long titles take two rows where they read best', () => { assert.deepEqual(twoRows('BIG FEET, SMALL TOWN', 16), ['BIG FEET,', 'SMALL TOWN']); assert.deepEqual(twoRows('WARRANT', 16), ['WARRANT']); assert.deepEqual(twoRows('ABCDEFGHIJKLMNOPQRS', 16), ['ABCDEFGHIJKLMNOPQRS']); });
-  test('captions come, stay and go', () => { for (const s of ['news', 'cops', 'documentary', 'race', 'home'] as const) { const n = captionLength('Dale Purvis', 'Garden Center Owner'); assert.ok(n > 3.5 && n < 6); assert.equal(captionPhase(s, n / 2, n), 1, s); if (s !== 'home') { assert.ok(captionPhase(s, 0, n) < 0.1, s); assert.ok(captionPhase(s, n, n) < 0.1, s); } } });
+  test('the network card shows its letters, and says LIVE without', () => { assert.match(art('network', card), /<b>CTN<\/b><i>SPORTS<\/i>/); assert.match(art('network', { ...card, letters: '' }), /<b>LIVE<\/b>/); assert.match(art('network', { ...card, won: false }), /<i>Final<\/i>/); });
+  test('speech stands above the faces while a name shows, and never on the name', () => { assert.ok(CUES_TOP >= 24 && CUES_TOP + cueHeight(2) <= 90); for (const s of ['news', 'cops', 'documentary', 'race', 'home', 'network'] as const) { assert.ok(captionTop(s, 440) > CUES_TOP + cueHeight(2) + 100, s); assert.ok(captionTop(s, 372) <= captionTop(s, 440), s); } });
+  test('captions come, stay and go', () => { for (const s of ['news', 'cops', 'documentary', 'race', 'home', 'network'] as const) { const n = captionLength('Dale Purvis', 'Garden Center Owner'); assert.ok(n > 3.5 && n < 6); assert.equal(captionPhase(s, n / 2, n), 1, s); if (s !== 'home') { assert.ok(captionPhase(s, 0, n) < 0.1, s); assert.ok(captionPhase(s, n, n) < 0.1, s); } } });
 });
 
 describe('thumb controls', () => {
-  const plan = (genre: any, asked: string[] | null, o = {}, actions = {}) => planTouch(genre, actionsOf({ controls: genre, actions } as never), asked && new Set(asked), o);
+  const plan = (genre: any, asked: string[] | null, o = {}, actions = {}) => planTouch(genre, actionsOf({ controls: genre, actions } as never), asked && new Set(asked), { own: Object.keys(actions), ...o });
+  const names = (p: ReturnType<typeof plan>): string[] => p.buttons.map((b) => b.action), off = { type: 'button', pad: null, keys: null }, gun = ['move', 'look', 'sprint', 'fire', 'aim', 'reload', 'crouch', 'jump', 'melee', 'grenade', 'light'];
   test('every genre has a stick, and never more than a thumb can reach', () => { for (const g of ['walk', 'shooter', 'drive', 'fly', 'camera']) { const p = plan(g, null); assert.ok(p.stick, g); assert.ok(p.buttons.length + (p.rocker ? 1 : 0) <= 6, g); assert.ok(p.corner.length <= 2, g); } });
   test('buttons nobody reads stay away', () => { const p = plan('shooter', ['fire', 'aim', 'move', 'look']); assert.deepEqual(p.buttons, [{ action: 'fire', drag: true }, { action: 'aim', drag: true }]); assert.deepEqual(p.corner, []); });
   test("a game's own action gets a button next to the main ones", () => { const p = plan('walk', ['light', 'crouch', 'jump', 'shout'], {}, { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' } }); assert.deepEqual(p.buttons.map((b) => b.action), ['light', 'crouch', 'shout', 'jump']); });
   test('driving: the foot is down by itself unless the player wants the pedal', () => { assert.ok(!plan('drive', null, { throttleByItself: true }).buttons.some((b) => b.action === 'throttle')); assert.equal(plan('drive', null).buttons[0].action, 'throttle'); assert.equal(plan('drive', null, { throttleByItself: true }).buttons[0].action, 'brake'); });
+  test('an action taken off pad and keys is gone from the glass too', () => {
+    const p = plan('drive', ['steer', 'brake', 'handbrake', 'horn', 'headlights', 'reset', 'pit', 'camera', 'lookBack'], { throttleByItself: true, shiftByHand: true }, { pit: { type: 'button', pad: 'square', keys: 'P' }, camera: { type: 'button', pad: 'triangle', keys: 'C' }, lookBack: { type: 'button', pad: 'circle', keys: 'B' }, handbrake: off, horn: off, reset: off, headlights: off, shiftUp: off, shiftDown: off });
+    assert.deepEqual(names(p), ['brake', 'pit', 'lookBack']); assert.deepEqual(p.corner, ['camera']); assert.equal(plan('walk', ['move', 'look'], {}, { move: { type: 'vector', pad: null, keys: null } }).stick, undefined);
+    assert.equal(plan('walk', ['look'], {}, { look: { type: 'look', pad: null, keys: null, mouse: true } }).look, 'look', 'the mouse still turns the head, so a thumb may as well');
+  });
+  test('the free action gets a button as soon as the game reads it, before what every shooter has', () => {
+    assert.deepEqual(names(plan('shooter', [...gun, 'gadget'])), ['fire', 'aim', 'gadget', 'reload', 'crouch', 'grenade']); assert.deepEqual(names(plan('shooter', [...gun, 'gadget'], {}, { gadget: { type: 'button', pad: 'L1', keys: 'X', label: 'Call out' } })).slice(0, 3), ['fire', 'aim', 'gadget']);
+    assert.ok(!names(plan('shooter', gun)).includes('gadget')); assert.ok(!names(plan('shooter', null)).includes('gadget'), 'nobody knows yet whether the game reads it');
+  });
+  test('things to use pop up by themselves, also when a game gives them another name', () => { assert.ok(!names(plan('walk', ['interact', 'light'], {}, { interact: { type: 'button', pad: 'square', keys: 'E', label: 'Take' } })).includes('interact')); });
   test('rocker for the throttle lever and for the zoom', () => { assert.equal(plan('fly', null).rocker, 'throttle'); assert.equal(plan('camera', null).rocker, 'zoom'); assert.equal(plan('walk', ['move']).rocker, undefined); assert.equal(plan('walk', ['zoom']).rocker, 'zoom'); });
 });
 

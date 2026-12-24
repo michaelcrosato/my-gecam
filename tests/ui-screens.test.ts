@@ -78,6 +78,27 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.close();
   });
 
+  test('the card gives way to the demo, and everything brings it back', async () => {
+    const h = await open('tv', { style: 'network' }); await h.p.gamepad.connect(); await h.beat(12);
+    /** Lets the present turn end now instead of in some seconds. */
+    const turn = async (away: boolean) => { await h.eval((away: boolean) => { const t = (globalThis as any).__gecamSession.screens.turns; if (t.away !== away) t.t = 1e3; }, away); for (let i = 0; i < 200 && (await look()).away !== away; i++) await wait(20); assert.equal((await look()).away, away); };
+    const look = () => h.eval(() => { const s = (globalThis as any).__gecamSession, q = (x: string) => document.querySelector<HTMLElement>(x)!, seen = (x: string) => getComputedStyle(q(x)).visibility === 'visible' && +getComputedStyle(q(x)).opacity > 0.5; return { away: s.screens.turns.away, phase: s.phase, card: seen('.title .art'), menu: seen('.title .foot'), line: seen('.attract'), dark: +getComputedStyle(q('.title'), '::before').opacity, sign: s.screens.hud.sign, focus: s.screens.main.model.current.id }; });
+    let now = await look(); assert.ok(now.card && now.menu && !now.line && now.sign, 'first the card'); await h.key('ArrowDown'); assert.equal((await look()).focus, 'how');
+    await turn(true); await wait(1500); now = await look(); assert.ok(!now.card && !now.menu && now.line, 'then the demo with one line'); assert.equal(now.dark, 0, 'the picture is still darkened'); assert.equal(now.sign, null, 'the recording shows what is written on it'); assert.equal(now.focus, 'play', 'the button must do what the line says');
+    assert.match(await h.eval(() => document.querySelector('.attract')!.textContent), /start/);
+    const back: Record<string, () => Promise<unknown>> = { 'a key': () => h.key('KeyK'), 'an arrow': () => h.key('ArrowDown'), 'Escape': () => h.key('Escape'), 'the mouse': async () => { for (let i = 0; i < 4; i++) await h.p.mouseMove(400 + i * 4, 300); await h.beat(); }, 'a click': () => h.p.click(900, 200), 'circle': () => h.pad(1), 'options': () => h.pad(9), 'the d-pad': () => h.pad(13), 'the stick': async () => { await h.p.gamepad.set({ axes: { 1: 1 } }); await h.beat(); await h.p.gamepad.set({ axes: { 1: 0 } }); await h.beat(); } };
+    for (const [what, touch] of Object.entries(back)) { await turn(true); await touch(); await wait(250); now = await look(); assert.ok(!now.away && now.card && now.menu && !now.line, `${what} does not bring the card back`); assert.equal(now.phase, 'title', `${what} must not start the game yet`); assert.equal(now.focus, 'play', `${what} moved through a menu nobody saw`); }
+    await turn(true); await turn(false); await wait(700); assert.ok((await look()).card, 'by itself it comes back too');
+    await h.key('ArrowDown'); await h.key('Enter'); await h.see('.sheet .words'); await h.eval(() => { (globalThis as any).__gecamSession.screens.turns.t = 6.9; }); await h.beat(30); assert.equal((await look()).away, false, 'it left while somebody was reading'); await h.key('Escape'); await h.beat(5);
+    await turn(true); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: true })); await h.beat(20); assert.equal((await look()).away, false, 'the card covers the change to the next demo'); await h.close();
+  });
+  test('Enter and cross start the game even while the card is away; a tap wakes it first', async () => {
+    const h = await open(), off = () => h.eval(() => { (globalThis as any).__gecamSession.screens.turns.t = 1e3; }), away = async () => { await off(); for (let i = 0; i < 200 && !(await h.eval(() => (globalThis as any).__gecamSession.screens.turns.away)); i++) await wait(20); };
+    await away(); await h.key('Enter'); await h.until('play'); await h.toTitle(); await h.p.gamepad.connect(); await h.beat(12); await away(); await h.pad(0); await h.until('play'); await h.close();
+    const t = await open('tall'); await t.eval(() => { (globalThis as any).__gecamSession.screens.turns.t = 1e3; }); for (let i = 0; i < 200 && !(await t.eval(() => (globalThis as any).__gecamSession.screens.turns.away)); i++) await wait(20);
+    await t.see('.title .foot [data-id=play]'); await t.p.touch([{ id: 1, x: 190, y: 120 }]); await t.beat(); await t.p.touch([]); await t.beat(12); assert.equal(await t.eval(() => (globalThis as any).__gecamSession.phase), 'title'); assert.equal(await t.eval(() => (globalThis as any).__gecamSession.screens.turns.away), false);
+    await t.eval(() => { (globalThis as any).__gecamSession.screens.turns.t = 1e3; }); await t.beat(10); await t.tap('[data-id=play]'); await t.until('play'); await t.close(); // the big button is there all the time and means what it says
+  });
   test('the demo goes on while somebody reads the menu', async () => {
     const h = await open(); await h.key('ArrowDown'); await h.key('Enter'); await h.see('.sheet .words');
     const before = await h.eval(() => (globalThis as any).__gecamSession.engine.time); await h.beat(30); assert.ok((await h.eval(() => (globalThis as any).__gecamSession.engine.time)) > before);
@@ -204,10 +225,38 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     }
   });
 
+  test('every style fits every phone and screen, title and ending', async () => {
+    const over = () => [...document.querySelectorAll('.screen .art h1 .row, .screen .art p, .screen .art li, .screen .net, .foot .menu-item')].filter((e) => { const r = e.getBoundingClientRect(), b = document.querySelector('#picture')!.getBoundingClientRect(), top = e.closest('.foot') ? 0 : b.top; return r.width && (r.left < -1 || r.right > innerWidth + 1 || r.top < top - 1 || r.bottom > innerHeight + 1); }).map((e) => (e.textContent ?? '').trim());
+    for (const style of ['network', 'station', 'race']) for (const shape of ['tv', 'flat', 'tall'] as const) {
+      const h = await open(shape, { style, title: 'THE LAST SUNDAY OF SEPTEMBER', subtitle: 'Live from Cedar Gap, Tennessee' }); assert.deepEqual(await h.eval(over), [], `title, ${style}, ${shape}`);
+      if (shape === 'tv') await h.key('Enter'); else await h.tap('[data-id=play]'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: true, title: 'You won the whole thing in the last lap', lines: ['1st of 22, by 0.4 seconds', 'Best lap 17.42', 'Two pit stops', 'One broken fender'] })); await h.until('over'); await wait(200);
+      assert.deepEqual(await h.eval(over), [], `ending, ${style}, ${shape}`); await h.close();
+    }
+  });
+  test('speech goes to the first lines while a name shows, and messages keep clear of a banner', async () => {
+    const h = await open('tv', { camera: 'betacam' }); await h.key('Enter'); await h.until('play');
+    /** Is there one of the decoder's black boxes at this line of the sheet? */
+    const box = (y: number) => h.eval((y: number) => { const d = (globalThis as any).__gecamSession.run.ui.sheet.still.getContext('2d').getImageData(330, y, 60, 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) n++; return n > 50; }, y);
+    await h.eval(() => { const ui = (globalThis as any).__gecamSession.run.ui; ui.gauge('battery', null); ui.goal(null); ui.subtitle('It was about so big. And it was mad.', { who: 'Dale', seconds: 9 }); }); await h.beat(6); assert.equal(await box(412), true, 'speech belongs to the bottom'); assert.equal(await box(40), false);
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.caption('Dale Pruitt', 'Has seen it', { style: 'news', seconds: 9 })); await h.beat(30); assert.equal(await box(40), true, 'above the faces'); assert.equal(await box(120), false, 'over a face'); assert.equal(await box(412), false);
+    const from = () => h.eval(() => parseFloat(document.querySelector<HTMLElement>('#stage')!.style.getPropertyValue('--from'))), before = await from(); await h.eval(() => (globalThis as any).__gecamSession.run.ui.banner('Flood warning - Leave the valley now', { color: 'red', seconds: 9 })); await h.beat(20); assert.ok((await from()) > before + 5, `messages stay at ${await from()} %, under the banner`);
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.banner(null)); await h.beat(10); assert.equal(await from(), before); await h.close();
+  });
+  test('a game may draw less often than pictures are taken', async () => {
+    const h = await open('tv', { camera: 'betacam' }); await h.key('Enter'); await h.until('play'); await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.ui.gauge('battery', null); (globalThis as any).__n = 0; g.ui.draw(() => { (globalThis as any).__n++; }, { every: 0.25 }); });
+    const at = () => h.eval(() => [(globalThis as any).__n, (globalThis as any).__gecamSession.run.time]), [n0, t0] = await at(); await h.beat(150); const [n1, t1] = await at(), want = (t1 - t0) / 0.25; assert.ok(Math.abs(n1 - n0 - want) <= 1.6, `${n1 - n0} drawings in ${(t1 - t0).toFixed(2)} s`);
+    // What it drew stays while something of ours changes, and is gone with null.
+    const lit = () => h.eval(() => { const s = (globalThis as any).__gecamSession.run.ui.sheet; return s.moving.getContext('2d').getImageData(100, 300, 1, 1).data[3]; });
+    await h.eval(() => { const ui = (globalThis as any).__gecamSession.run.ui; ui.draw((c: any) => { c.fillStyle = '#fff'; c.fillRect(90, 290, 20, 20); }, { every: 1000 }); }); await h.beat(6); assert.equal(await lit(), 255); await h.eval(() => (globalThis as any).__gecamSession.run.ui.gauge('rounds', () => 7)); await h.beat(6); assert.equal(await lit(), 255); await h.close();
+  });
+  test('pictures of the command line show a recording, the title screen a tape', async () => {
+    const h = await open(); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.run.ui.playback), true);
+    await h.eval(async () => { const s = (globalThis as any).__gecamSession; (globalThis as any).gecam = { session: { asPlayer: true } }; await s.begin(true); delete (globalThis as any).gecam; }); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.run.ui.playback), false); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.run.demo), true); await h.close();
+  });
   test('mistakes in calls say what to write', async () => {
     const h = await open(); await h.key('Enter'); await h.until('play');
     const say = (code: string) => h.eval((c: string) => { try { new Function('ui', c)((globalThis as any).__gecamSession.run.ui); return 'no error'; } catch (e: any) { return e.message; } }, code);
-    for (const [code, want] of [["ui.goal('')", /say what to do in a few words/], ["ui.tell('Press {intract}')", /Write 'interact'/], ["ui.caption('A', 'B', { style: 'new' })", /did you mean style: "news"/], ["ui.caption('A', { seconds: 2 })", /write the second line as text/], ["ui.gauge('a', 5)", /give a function/], ["for (const i of 'abcde') ui.gauge(i, () => 1)", /take one away first/], ["ui.ask('Well?', {})", /give one to six/], ["ui.subtitle('A', { by: 'B' })", /unknown option "by"/], ["ui.draw(1)", /pass a function/], ["ui.race({})", /give a function/]] as [string, RegExp][]) assert.match(await say(code), want, code);
+    for (const [code, want] of [["ui.goal('')", /say what to do in a few words/], ["ui.tell('Press {intract}')", /Write 'interact'/], ["ui.caption('A', 'B', { style: 'new' })", /did you mean style: "news"/], ["ui.caption('A', { seconds: 2 })", /write the second line as text/], ["ui.gauge('a', 5)", /give a function/], ["for (const i of 'abcde') ui.gauge(i, () => 1)", /take one away first/], ["ui.ask('Well?', {})", /give one to six/], ["ui.subtitle('A', { by: 'B' })", /unknown option "by"/], ["ui.draw(1)", /pass a function/], ["ui.race({})", /give a function/], ["ui.race(() => null, { look: 'netwrok' })", /network/], ["ui.banner('')", /WRECK AHEAD/], ["ui.banner('A', { color: 'orange' })", /red/], ["ui.draw(() => {}, { every: 0 })", /number above 0/], ["ui.draw(() => {}, 0.1)", /options must be an object/]] as [string, RegExp][]) assert.match(await say(code), want, code);
     await h.close();
   });
 

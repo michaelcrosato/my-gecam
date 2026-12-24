@@ -8,7 +8,9 @@ const ROOM = [[0.34, -1], [0.34, 1], [0.34, 0], [1.35, -1], [1.35, 1], [1, 0]] a
 const remembered = new WeakMap<World, { version: number; floors: Map<string, number | null>; links: Map<string, boolean> }>();
 
 /** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
-export function findPath(w: World, from: Vector3, to: Vector3, limit = 6000): Vector3[] {
+export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): Vector3[] {
+  // Short ways are searched for the shortest. Over long ones the search presses on towards the goal, or it would visit half the town first.
+  const eager = Math.min(2.2, Math.max(1, from.distanceTo(to) / 14));
   let mem = remembered.get(w);
   if (!mem || mem.version !== w.version) remembered.set(w, (mem = { version: w.version, floors: new Map(), links: new Map() }));
   const { floors, links } = mem, key = (x: number, z: number, y: number) => `${x},${z},${Math.round(y / 0.8)}`;
@@ -33,7 +35,7 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 6000): Ve
   };
   if (straight(from, to)) return [to.clone()];
   const gx = Math.round(to.x / CELL), gz = Math.round(to.z / CELL), nodes = new Map<string, Node>(), heap: Node[] = [];
-  const guess = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5;
+  const left = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5, guess = (x: number, z: number, y: number) => left(x, z, y) * eager;
   const push = (n: Node) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const u = (i - 1) >> 1; if (heap[u].cost + heap[u].guess <= n.cost + n.guess) break; heap[i] = heap[u]; i = u; } heap[i] = n; };
   const pop = (): Node => { const top = heap[0], n = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1].cost + heap[c + 1].guess < heap[c].cost + heap[c].guess) c++; if (heap[c].cost + heap[c].guess >= n.cost + n.guess) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
   const sx = Math.round(from.x / CELL), sz = Math.round(from.z / CELL), start: Node = { x: sx, z: sz, y: from.y, cost: 0, guess: guess(sx, sz, from.y), from: null, open: true };
@@ -45,7 +47,7 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 6000): Ve
     if (!c.open) continue;
     c.open = false;
     if (c.guess < best.guess) best = c;
-    if (c.guess < CELL * 1.5) { best = c; break; }
+    if (c.guess < CELL * 1.5 * eager) { best = c; break; }
     for (let dz = -1; dz <= 1; dz++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dz) continue;
       const x = c.x + dx, z = c.z + dz, y = floor(x, z, c.y);
@@ -62,11 +64,11 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 6000): Ve
       push(n);
     }
   }
-  if (best === start || best.guess > Math.max(1.5, start.guess * 0.5)) return [];
+  if (best === start || best.guess > Math.max(1.5 * eager, start.guess * 0.5)) return [];
   const way: Vector3[] = [];
   for (let n: Node | null = best; n && n !== start; n = n.from) way.push(new Vector3(n.x * CELL, n.y, n.z * CELL));
   way.reverse();
-  if (best.guess < CELL * 1.6) way.push(to.clone());
+  if (best.guess < CELL * 1.6 * eager) way.push(to.clone());
   // Pull the string tight: skip corners nobody needs to take.
   const out: Vector3[] = [];
   let at = from, i = 0;

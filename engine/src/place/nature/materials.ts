@@ -75,8 +75,6 @@ export function leafMaterial(p: Palette, n: PlantNodes, o: { thin?: number; /** 
   m.colorNode = vec4(mix(soften(c.rgb, 0.8).mul(n.extra.z).mul(n.tint).mul(n.luck.mul(0.4).add(0.8)).mul(vec3(wide.mul(0.10).add(1), 1, wide.mul(-0.08).add(1))), SNOW, white.mul(0.85)), 1);
   m.roughnessNode = clamp(t.b.add(0.05), 0.45, 1);
   m.normalNode = leafBump(t, 0.8);
-  // Leaves let about as much light through as they throw back: the bright sky behind them makes them glow a little.
-  if (o.sky) { const S = texture(wrapTexture(o.sky)), mean = varying([0.1, 0.35, 0.6, 0.85].map((a) => S.sample(vec2(a, 0.2)).level(0).rgb).reduce((a: any, b: any) => a.add(b)).div(4)); m.emissiveNode = c.rgb.mul(vec3(1.05, 1.1, 0.7)).mul(mean).mul(n.extra.z.mul(n.extra.z)).mul(o.glow ?? 0.22); }
   m.color = new Color(0.05, 0.07, 0.025);
   m.userData.surface = { thin: o.thin ?? 0.55 }; m.userData.cover = 0.5; m.userData.ground = 'leaves';
   return m;

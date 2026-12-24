@@ -147,6 +147,11 @@ export const FILM: Record<string, FilmStyle> = {
   sneak: { hold: 'hand', distance: 11, slack: 3, side: 'any', late: 0.3, shots: [1.6, 3.5, 6], restless: 7, top: 3.5 },
 };
 
+/** Six ways round a body, to feel whether there is room for shoulders and lens. */
+const ROUND = [0, 60, 120, 180, 240, 300].map((a) => [Math.sin(a * RAD), -Math.cos(a * RAD)] as const);
+/** Places to try, the ones closest to the wanted angle and distance first: [degrees off, share of the distance]. */
+const TRIES = [0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120, 150, -150, 180].flatMap((a) => [1, 0.75, 1.3, 0.52].map((k) => [a, k] as const)).sort((a, b) => Math.abs(a[0]) / 55 + Math.abs(Math.log(a[1])) * 2 - Math.abs(b[0]) / 55 - Math.abs(Math.log(b[1])) * 2);
+
 /**
  * A person with a camera on somebody. They have legs, eyes and habits: they keep a distance, run to keep up, look where the
  * subject was a moment ago, leave room in front of a moving subject, close in when somebody talks, swing over to whoever else
@@ -184,10 +189,14 @@ export class Operator implements Holder {
   /** Somebody near the subject who has the word right now. */
   private other: Person | null = null;
 
-  constructor(g: Game, who: Target, style: FilmStyle, seed: number, rng: Random) {
-    this.g = g; this.who = who; this.s = style; this.rng = rng;
+  private goal: Vector3 | null = null;
+  private scout = 0;
+  private onCut: () => void;
+
+  constructor(g: Game, who: Target, style: FilmStyle, seed: number, rng: Random, onCut: () => void = () => {}) {
+    this.g = g; this.who = who; this.s = style; this.rng = rng; this.onCut = onCut;
     this.motion = new BodyMotion(HOLDS[style.hold], seed);
-    this.feet = { position: this.position, velocity: this.vel, radius: 0.24, height: 1.75 };
+    this.feet = { position: this.position, velocity: this.vel, radius: 0.28, height: 1.75 };
     this.c = { position: this.position, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
   }
   get shake() { return this.motion.shake; }
@@ -197,17 +206,32 @@ export class Operator implements Holder {
 
   private front(): number { const h = (this.who as any).heading; return typeof h === 'number' ? h * RAD : this.facing; }
 
-  /** Where the operator would like to stand. */
-  private spot(out: Vector3): Vector3 {
+  /** Seen from the subject, where the operator would like to stand: radians clockwise from north. */
+  private wanted(): number {
     const base = this.s.side === 'behind' ? this.front() + Math.PI : this.s.side === 'front' ? this.front() : headingTo(this.seen, this.position);
-    const a = base + (this.s.side === 'any' ? 0 : this.angle);
-    return out.set(this.seen.x + Math.sin(a) * this.s.distance, this.seen.y, this.seen.z - Math.cos(a) * this.s.distance);
+    return base + (this.s.side === 'any' ? 0 : this.angle);
+  }
+  /** Room for a person with a camera, on the subject's floor, with a free view of face and hips? Puts `p` on the ground. */
+  private good(p: Vector3, of: Vector3): boolean {
+    const W = this.g.world, q = W.ground(p.x, p.z, of.y + 1.2), a = new Vector3(), b = new Vector3(), skip = [(this.who as any).object ?? this.who, this.who];
+    if ((q as any).none || Math.abs(q.y - of.y) > 1.4) return false;
+    p.y = q.y; a.set(p.x, p.y + 1.5, p.z);
+    for (const [x, z] of ROUND) if (!W.sees(a, b.set(p.x + x * 0.45, p.y + 1.35, p.z + z * 0.45))) return false;
+    return W.sees(a, b.set(of.x, of.y + 1.5, of.z), skip) && W.sees(a, b.set(of.x, of.y + 0.8, of.z), skip);
+  }
+  /** The best place to film from: near the wanted angle and distance, with a free view. Null where there is none. */
+  private place(of: Vector3): Vector3 | null {
+    const a0 = this.wanted(), p = new Vector3();
+    for (const [off, k] of TRIES) { const a = a0 + off * RAD, d = this.s.distance * k; if (this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of)) return p; }
+    return null;
   }
 
   step(dt: number, eye: Eye): void {
     this.time += dt;
     placeOf(this.who, v);
-    if (!this.started) { this.seen.copy(v); this.last.copy(v); this.angle = 0.35 * (this.rng.chance(0.5) ? 1 : -1); this.position.copy(this.spot(w)); this.position.y = this.g.world.ground(this.position.x, this.position.z, v.y + 1.5).y; if (!this.g.world.sees(w.copy(this.position).setY(this.position.y + 1.5), v.clone().setY(v.y + 1.2))) this.position.copy(v); this.started = true; }
+    if (!this.started) { this.seen.copy(v); this.last.copy(v); this.angle = 0.35 * (this.rng.chance(0.5) ? 1 : -1); const at = this.place(v), a = this.wanted();
+      if (at) this.position.copy(at); else { this.position.set(v.x + Math.sin(a) * 0.9, v.y, v.z - Math.cos(a) * 0.9); this.position.y = this.g.world.ground(this.position.x, this.position.z, v.y + 1.2).y; } // nowhere to stand: as close as it gets
+      this.vel.setScalar(0); this.goal = at?.clone() ?? null; this.scout = 1; this.lost = 0; this.past = []; this.route = []; this.started = true; }
     const moved = w.subVectors(v, this.last).divideScalar(dt);
     this.last.copy(v);
     if (moved.lengthSq() > 900) moved.setScalar(0);
@@ -241,8 +265,9 @@ export class Operator implements Holder {
     const far = this.position.distanceTo(this.seen), on = this.other?.position ?? this.seen, there = this.position.distanceTo(on);
     this.wantsZoom = this.s.shots[this.shot] * Math.min(3, Math.max(1, there / (this.s.distance * 1.7)));
 
-    // Legs.
-    const goal = this.spot(new Vector3()), off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = far < this.s.distance * 0.55;
+    // Legs. Looks round for a better place when the subject moves or something is in the way, and only now and then otherwise.
+    if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = speed > 1.2 || !visible ? 0.3 : 1; const of = this.lost > 0.8 ? v.clone() : this.seen, at = this.place(of); if (at) { if (!this.goal || at.distanceTo(this.goal) > 0.5 || !visible) this.goal = at.clone(); } else if (!this.goal) this.goal = this.position.clone(); }
+    const goal = this.goal!, off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = far < this.s.distance * 0.55;
     const must = !visible || off > this.s.slack + this.s.distance * 0.35 || near || speed > 1.2;
     let want = 0;
     const dir = new Vector3();
@@ -250,18 +275,18 @@ export class Operator implements Holder {
       if ((this.replan -= dt) <= 0) {
         this.replan = 0.45;
         const eyeGoal = goal.clone().setY(goal.y + 1.2);
-        this.route = this.g.world.sees(w.copy(this.position).setY(this.position.y + 0.6), eyeGoal.setY(goal.y + 0.6)) && visible ? [] : this.g.world.path(this.position, visible ? goal : v.clone());
+        this.route = this.g.world.sees(w.copy(this.position).setY(this.position.y + 0.6), eyeGoal.setY(goal.y + 0.6)) ? [] : this.g.world.path(this.position, goal);
       }
       while (this.route.length && Math.hypot(this.route[0].x - this.position.x, this.route[0].z - this.position.z) < 0.45) this.route.shift();
       dir.subVectors(this.route[0] ?? goal, this.position).setY(0);
-      if (near && visible) dir.subVectors(this.position, this.seen).setY(0);
+      if (near && visible && far > 0.3 && off < 0.6) dir.subVectors(this.position, this.seen).setY(0);
       want = Math.min(this.s.top, Math.max(0.9, speed * 1.08 + (off - this.s.slack) * 1.1));
       dir.normalize().multiplyScalar(want);
     }
     const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? 3.2 : 5));
     this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt;
     this.g.world.walk(this.feet, dt);
-    if (far > 40) { this.started = false; } // left hopelessly behind: the programme cuts to where the crew caught up
+    if (far > 40 || this.lost > 5) { this.started = false; this.lost = 0; this.onCut(); } // left hopelessly behind, or walled in: the programme cuts to where the crew caught up
 
     // Aim: chest or face, a little ahead of somebody who moves.
     const tall = ((this.who as any).height ?? 1.75) * (this.shot === 2 ? 0.87 : this.shot === 1 ? 0.78 : 0.68), aim = w.set(on.x, on.y + tall, on.z);

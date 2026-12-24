@@ -43,7 +43,7 @@ class Rig {
     const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?' });
     const t = this.target(who, 'cam.film');
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
-    this.set(new Operator(this.g, t, { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, this.seed++, this.g.rng.fork('operator' + this.seed)));
+    this.set(new Operator(this.g, t, { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, this.seed++, this.g.rng.fork('operator' + this.seed), () => this.view.cut()));
   }
   helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
   cut(change: () => void): void { change(); this.holder?.step(1 / 60, this.eye); this.view.cut(); }
