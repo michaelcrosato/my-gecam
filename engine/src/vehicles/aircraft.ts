@@ -30,6 +30,16 @@ Assets.loader('aircraft', async (item, get) => {
 export interface AircraftOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis' }
 export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 3 bends something. */ verticalSpeed: number; /** Metres beside the centre line, right positive; NaN when it was no known strip. */ centre: number; /** Metres behind the start of the strip. */ distance: number; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
 declare module '../contract.ts' {
+  // One line per id: TypeScript then knows that these fly.
+  interface VehiclesPart {
+    /** An aeroplane or helicopter with cockpit and pilot, on its wheels or, given a height and a speed in m/s, in the air. */
+    add(id: 'bush_plane', o: AircraftOptions): Aircraft;
+    add(id: 'trainer', o: AircraftOptions): Aircraft;
+    add(id: 'crop_duster', o: AircraftOptions): Aircraft;
+    add(id: 'twin_prop', o: AircraftOptions): Aircraft;
+    add(id: 'jet_fighter', o: AircraftOptions): Aircraft;
+    add(id: 'helicopter', o: AircraftOptions): Aircraft;
+  }
   interface Vehicle {
     /** Aircraft: notches 0 to 3. */ flaps?: number;
     /** Degrees: nose up, right wing down. */ readonly pitch?: number; readonly bank?: number;

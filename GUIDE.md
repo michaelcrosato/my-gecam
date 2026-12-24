@@ -11,7 +11,8 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 
 ```
 ./gecam new night-walk --like walk        # a complete small game to change: walk, shooter, drive, fly or camera
-./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed
+./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed (--log: every event)
+./gecam play games/night-walk --runs 8    # eight runs without pictures, in seconds: who wins, how long, which seed gets stuck
 ./gecam shot games/night-walk --at 3,20   # pictures at those seconds
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
 ./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
@@ -28,7 +29,8 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 | `fly` | mail plane in the mountains, 16 mm film from behind the pilot |
 | `camera` | you are the cameraman: a birthday, and what you catch of it counts |
 
-**Work like this**: write a complete first version early, `play` it, open the picture sheet, fix the worst thing, repeat. `play` tells
+**Work like this**: write a complete first version early, `play` it, open the picture sheet, fix the worst thing, repeat. To look at a
+later part without playing up to it, start there: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'` in `build`. `play` tells
 you whether the autopilot won or lost and what happened when; that is your eyes and your tester. Read help pages before
 writing, not after. Change starters freely: they are short on purpose.
 
@@ -159,7 +161,8 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - **Autopilot stuck**: look at the picture sheet, and `g.log(g.player.position)`.
 - **Slow**: `play` prints milliseconds per picture. Hundreds of the same thing belong in `g.props.scatter`, many people in a crowd.
 - **Anything can be opened up**: `g.engine` has the renderer, the GPU device, the ray world and every system;
-  `g.engine.use('name', { step(dt) {} })` adds a system of your own or replaces one.
+  `g.engine.use('name', { step(dt) {} }, 3.5)` adds a system of your own or replaces one; the number is its place in the order: your
+  `update` 0, sky 1, player 2, people 3, vehicles 4, camera 8, sound 9, screen 10.
 
 ## Done
 

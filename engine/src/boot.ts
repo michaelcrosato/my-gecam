@@ -7,7 +7,7 @@ declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boo
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low' };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string> };
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = 960; canvas.height = 720;
   stage.append(canvas); document.body.append(stage);
@@ -51,7 +51,7 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
-  s.replays = false;
+  s.replays = false; s.asPlayer = true; s.args = (globalThis as any).__gecamTools?.args ?? {};
   let tail = 60;
   (globalThis as any).gecam = {
     session: s,

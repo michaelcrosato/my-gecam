@@ -6,7 +6,7 @@ process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
 const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
-for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['json', 'soft', 'phone', 'all', 'fresh', 'types'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
+for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['json', 'soft', 'phone', 'all', 'fresh', 'types', 'log'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
 class Oops extends Error {}
 const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
 const num = (n, d) => { if (flags[n] === undefined) return d; const v = +flags[n]; if (!Number.isFinite(v)) oops(`--${n} is "${flags[n]}"`, `give a number: --${n} ${d ?? 5}`); return v; };
@@ -18,8 +18,10 @@ const gameDir = () => {
   return d;
 };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
-const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
-const journal = (list, max = 40) => { const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
+/** --set scene=house,foes=0 */
+const settings = () => Object.fromEntries(String(flags.set ?? '').split(',').filter(Boolean).map((p) => { const i = p.indexOf('='); return i < 0 ? [p.trim(), 'true'] : [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
+const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
+const journal = (list, max = 40) => { if (flags.log) max = 1e9; const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more: --log shows all of it`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
 
 const commands = {
   async help() {
@@ -41,7 +43,9 @@ const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'v
   check <game>                                        types and common mistakes, in seconds
   shot <game> --at 2,10,30 [--demo no] [--phone]      pictures at those seconds, as one sheet (--phone: the lighter light of phones)
   film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
-  play <game> [--seconds 300]                         the autopilot plays; what happened, pictures, problems, speed
+  play <game> [--seconds 300] [--seed 3] [--log]      the autopilot plays; what happened, pictures, problems, speed
+  play <game> --runs 10                               ten runs without pictures: who wins, how long, what gets stuck
+  ... --set scene=house                               with shot, film, play, sound: g.args.scene, to start in the middle
   sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture
   screens <game> [--phone]                            title, play, pause and results as a player sees them
   voices <game>                                       records the spoken lines (build and test do it too)
@@ -101,7 +105,7 @@ Start with GUIDE.md.`);
     if (!(to > from)) oops(`--to ${to} is not after --from ${from}`, 'for example --from 5 --to 8');
     const s = await stage(dir);
     try {
-      await s.call('begin', flags.demo !== 'no'); await s.call('advance', from);
+      await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined); await s.call('advance', from);
       const list = [{ png: await s.photo(), label: `${from}s` }];
       for (let t = from + every; t <= to + 1e-6 && list.length < 24; t += every) { await s.call('advance', every, every); list.push({ png: await s.photo(), label: t.toFixed(2) }); }
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'film.png'));
@@ -111,6 +115,18 @@ Start with GUIDE.md.`);
 
   async play() {
     const dir = gameDir(), max = num('seconds', 300), s = await stage(dir), t0 = Date.now(), n = num('pictures', 9);
+    if (flags.runs) {
+      // The same game many times, without pictures: for balancing, and to find the run that gets stuck.
+      try {
+        const runs = num('runs', 6), rows = [];
+        for (let i = 1; i <= runs; i++) {
+          await s.call('begin', true, i); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < max && !st.over);
+          rows.push(st); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'open'}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`);
+        }
+        const won = rows.filter((r) => r.over?.won), times = rows.filter((r) => r.over).map((r) => r.time).sort((a, b) => a - b);
+        return console.log(`${won.length} of ${runs} won, ${rows.filter((r) => !r.over).length} never ended${times.length ? `, half of them ended within ${times[times.length >> 1].toFixed(0)} s` : ''}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run)\nOne of them in pictures: ./gecam play ${rest[0]} --seed <n>`);
+      } finally { await s.close(); }
+    }
     try {
       await s.call('begin', true, flags.seed ? num('seed') : undefined);
       const list = []; let st = await s.call('status'), at = 0; const step = Math.max(2, max / 60);

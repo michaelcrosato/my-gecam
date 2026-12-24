@@ -393,6 +393,7 @@ export class Flight {
       const px = fn * p.nx, py = fn * p.ny, pz = -ff; // the chord's forward is -z
       FX += px; FY += py; FZ += pz; MX += p.y * pz - p.z * py + (p.kind === 0 ? Q * p.chord * cm * (1 - 0.5 * L) : 0); MY += p.z * px - p.x * pz; MZ += p.x * py - p.y * px;
     }
+    if (!area) area = 1; // no air over the wing at all: a jet that rolls as fast as the wind behind it
     const CL = lift / area; this.lastCL += (CL - this.lastCL) * Math.min(1, h * 12);
     const down = (this.lastCL * 1.75 * (0.35 + 0.65 * close)) / (Math.PI * (S.wing.span ** 2 / S.wing.area)); this.eps += (down - this.eps) * Math.min(1, (h * Math.max(8, -bz)) / S.tail.z);
     this.now.loose = loose / area;

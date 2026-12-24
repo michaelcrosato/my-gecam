@@ -90,6 +90,8 @@ export const HOLDS = {
   tripod: { about: 'on a tripod with a fluid head: almost still, slow even pans', height: 1.5, forward: 0, right: 0, aim: [3.2, 1.05], still: { A: [0.7, 0.5, 0.5], lo: [0.5, 0.66, 0.5], hi: [10, 14, 14] }, walking: { A: [0.7, 0.5, 0.5], lo: [0.5, 0.66, 0.5], hi: [10, 14, 14] }, breath: 0, bob: [0, 0, 0, 0, 0], runs: 1, reframe: [0.15, 7], lean: 0 },
 } satisfies Record<string, HoldSpec>;
 export type HoldId = keyof typeof HOLDS;
+/** Leaning round a corner as far as it goes: metres to the side at the height of the head, degrees the view tilts. */
+export const LEAN = { out: 0.35, roll: 12 };
 
 /** What the body under the camera is doing, supplied by the player's controller or a person. */
 export interface Carrier {
@@ -107,6 +109,10 @@ export interface Carrier {
   stress: number;
   /** 0 smooth floor .. 1 forest floor; 0.5 if not given. */
   rough?: number;
+  /** -1 .. 1: the upper body leans out to the left or to the right, as far as LEAN says. */
+  lean?: number;
+  /** Where a whole body, if one is worn, really carries the lens: replaces height, forward, right and the way out to the side. */
+  at?: Vector3 | null;
 }
 
 const DEG = Math.PI / 180;
@@ -203,15 +209,16 @@ export class BodyMotion {
     const J = this.jolt.map((q) => q.step(0, dt)), K = this.knock.map((q) => q.step(0, dt));
     const a = yaw + k * ((t[0] + off0) * DEG + J[1] + Math.sin(half + 0.6) * s.bob[4] * amount * DEG) + K[1] * (0.35 + 0.65 * k);
     const b = tilt + k * ((t[1] + off1 + breath) * DEG + J[0] + Math.sin(p - 0.9) * s.bob[2] * 0.45 * amount * DEG) + K[0] * (0.35 + 0.65 * k);
-    const e = k * ((t[2] + roll) * DEG + J[2] + Math.sin(half) * s.bob[3] * amount * DEG) + K[2] * k;
+    const e = k * ((t[2] + roll) * DEG + J[2] + Math.sin(half) * s.bob[3] * amount * DEG) + K[2] * k - (c.lean ?? 0) * LEAN.roll * DEG;
     this.quaternion.setFromAxisAngle(Y, -a).multiply(q0.setFromAxisAngle(X, b)).multiply(q0.setFromAxisAngle(Z, e));
 
     const tall = this.height.step(1 - 0.42 * c.crouch, dt);
-    const up = s.height * tall + k * (Math.abs(Math.sin(p / 2 + 0.25)) - 0.6) * 2 * s.bob[0] * amount + k * breath * 0.012 + d[0] * 0.004 * k;
-    const side = s.right + k * (Math.sin(half) * s.bob[1] * amount + d[1] * 0.006);
+    const out = c.lean ?? 0, rise = k * (Math.abs(Math.sin(p / 2 + 0.25)) - 0.6) * 2 * s.bob[0] * amount + k * breath * 0.012 + d[0] * 0.004 * k, sway = k * (Math.sin(half) * s.bob[1] * amount + d[1] * 0.006);
+    const up = s.height * tall + rise - 0.05 * out * out, side = s.right + sway + out * LEAN.out;
     // The arm trails behind a fast pan, so the lens swings round the body instead of spinning on the spot.
     const fx = Math.sin(yaw), fz = -Math.cos(yaw), reach = s.forward * (1 - 0.35 * Math.max(0, Math.sin(-tilt)));
-    this.position.set(c.position.x + fx * reach - fz * side, c.position.y + up + Math.sin(tilt) * s.forward * 0.5, c.position.z + fz * reach + fx * side);
+    if (c.at) this.position.set(c.at.x - fz * sway, c.at.y + rise, c.at.z + fx * sway);
+    else this.position.set(c.position.x + fx * reach - fz * side, c.position.y + up + Math.sin(tilt) * s.forward * 0.5, c.position.z + fz * reach + fx * side);
     this.handling *= Math.exp(-dt * 5);
     this.handling = Math.min(1, Math.max(this.handling, Math.abs(panRate) * 0.05));
   }

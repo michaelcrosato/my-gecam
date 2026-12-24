@@ -12,7 +12,7 @@ Options: `at`, `facing`, `speed`, `color`, `plate`, `parked: true` (engine off, 
 `units: 'mph' | 'knots' | 'kmh'` on the dials, `fuel` 0..1, `load` in kg, `gear: 'skis'` (single-engined ones, for snow), `assist: 'expert'`,
 `tune: { power: 1.2, drag: 0.9, weight: 1.1 }`. Aircraft take no `driver` to fly by themselves: see pilots below.
 
-**Mounts** for `g.cam.mount(plane, name)`: `shoulder` behind the pilot: horizon, nose and dials | `driver` his own eyes | `passenger` `cabin` `rear` |
+**Mounts** for `g.cam.mount(plane, name)`: `shoulder` behind the pilot: horizon, nose and dials | `driver` his own eyes, most of the view | `passenger` `cabin` `rear` |
 `dash` ahead without the panel | `face` looks at the pilot | outside `strut` `wing_l` `wing_r` `nose` `tail` `roof` `belly` `gear`. From the ground:
 `g.cam.tripod([30, 2, 0], plane)`. On film the crew sets the iris for the view outside; `plane.fill` 0..2 is their lamp in the cabin.
 
@@ -41,4 +41,5 @@ ace.join(plane, { right: 25, back: 15, up: 0 });       // formation, in metres
 enemy.hunt(plane, { distance: 90 });
 ```
 The bot: `autopilot(g, s, pad) { pad.land(s.stops[s.next].route); }` flies the player's aircraft with what a player can press: takes off, crosses the
-mountains, lands, goes round again if it must. A game with several stops needs nothing else. Its landings touch at 1 to 2.5 m/s.
+mountains, lands, goes round again if it must. A game with several stops needs nothing else. A leg of 3 km takes it 90 to 150 s with the turn on the
+ground, more when the next strip lies much higher; it touches down at 1 to 3 m/s. `pad.flyTo([x, z], { height: 600 })` only flies there.

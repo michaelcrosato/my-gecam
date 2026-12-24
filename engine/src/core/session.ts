@@ -36,6 +36,10 @@ export class Session {
   count = 0;
   /** The title screen starts the next demo when one ends. The command line wants to see the end instead. */
   replays = true;
+  /** Values from the command line (`--set scene=house`), readable as g.args. */
+  args: Record<string, string> = {};
+  /** Pictures for the command line show the recording as a player sees it (REC), not the tape on the title screen (PLAY). */
+  asPlayer = false;
   result: Results | null = null;
   private state: any;
   private bot: Bot | null = null;
@@ -78,7 +82,7 @@ export class Session {
     if (this.engine.view.model !== model) this.engine.view.setModel(model);
     this.input.bot.clear();
     this.result = null; this.after = 0; this.debt = 0;
-    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo);
+    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo, this.args);
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;

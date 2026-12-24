@@ -15,7 +15,9 @@ export class Running {
   private seq: Sequence;
   readonly name: string;
   constructor(seq: Sequence, name: string) { this.seq = seq; this.name = name; }
-  stop(): void { if (!this.done) { this.done = true; this.seq.return?.(undefined); } }
+  /** Ends it. A sequence may also stop itself, from inside: it then ends at its next yield. */
+  stop(): void { if (!this.done) { this.done = true; if (!this.inside) this.seq.return?.(undefined); } }
+  private inside = false;
   step(dt: number): void {
     for (let guard = 0; !this.done; guard++) {
       if (guard > 1000) fail(`script "${this.name}"`, 'ran 1000 steps without waiting', 'put a yield with a time, such as `yield 0.1`, inside the loop.');
@@ -23,7 +25,9 @@ export class Running {
       if (typeof w === 'number') { this.left -= dt; dt = 0; if (this.left > 0) return; }
       else if (typeof w === 'function') { if (!w()) return; }
       else if (w && typeof w === 'object') { if (!w.done) return; }
-      const r = this.seq.next();
+      this.inside = true; let r: IteratorResult<Wait, unknown>;
+      try { r = this.seq.next(); } finally { this.inside = false; }
+      if (this.done) { this.seq.return?.(undefined); return; }
       if (r.done) { this.done = true; return; }
       this.wait = r.value;
       if (typeof this.wait === 'number') { if (!Number.isFinite(this.wait)) fail(`script "${this.name}"`, `yielded ${this.wait}`, 'yield a number of seconds.'); this.left += this.wait; if (this.left <= 0) this.left = 1e-9; }

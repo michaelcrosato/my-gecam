@@ -11,7 +11,7 @@ export async function takeSlot(patience = 900000) {
       try { fs.writeFileSync(f, String(process.pid), { flag: 'wx' }); const free = () => { try { if (fs.readFileSync(f, 'utf8') === String(process.pid)) fs.unlinkSync(f); } catch { /* gone already */ } }; process.once('exit', free); return free; } catch { /* taken */ }
       try { if (!alive(+fs.readFileSync(f, 'utf8'))) fs.unlinkSync(f); } catch { /* just released */ }
     }
-    if (!told && Date.now() - t0 > 4000) { console.log('(waiting for the graphics card: other games are being tested)'); told = true; }
+    if (!told && Date.now() - t0 > 4000) { console.log('(waiting for a place on the graphics card: four games already run on this machine)'); told = true; }
     if (Date.now() - t0 > patience) throw new Error('The graphics card was busy for 15 minutes.\n  Fix: see who uses it with nvidia-smi, or run with --soft.');
     await new Promise((r) => setTimeout(r, 300 + Math.random() * 400));
   }

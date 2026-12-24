@@ -80,6 +80,8 @@ export interface SkyPart extends System {
   moonlight: number;
   /** Fog or smoke in the air besides the weather: share of light lost per metre. */
   haze: number;
+  /** Colour of what floats in the air: white for fog, '#d8b98a' for dust, '#777' for smoke. */
+  hazeTint: string | number;
   /** Hot air over sunlit ground, 0..1: far things swim in a long lens and far roads mirror the sky. By itself from sun, weather and season. */
   heat: number;
   /** A photographed panorama as far background. */
@@ -363,6 +365,8 @@ export interface Game {
   readonly rng: Random;
   /** True while the autopilot plays on the title screen. */
   readonly demo: boolean;
+  /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
+  readonly args: Readonly<Record<string, string>>;
   /** The three.js scene. Add to it freely, or use g.world.add for solid things. */
   readonly scene: Engine['scene'];
   readonly world: WorldPart;

@@ -120,6 +120,9 @@ export class Recorder {
     this.setModel(model);
   }
 
+  /** The next picture comes from another place: nothing of the last one stays in the tube, in the comb filter or in the copy. */
+  cut(): void { this.fresh = true; }
+  private fresh = true;
   /** 1 while the infra-red mode is on. */
   night = 0;
   private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean } | null = null;
@@ -141,6 +144,7 @@ export class Recorder {
   record(enc: GPUCommandEncoder, shot: Shot, set: Settings, index: number, time: number): void {
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
     this.lastExposure = set.exposure;
+    const fresh = this.fresh; this.fresh = false; if (fresh) this.skip = true;
     const rw = shot.color.width, rh = shot.color.height, S0 = [rw, rh], S1 = [WIDTH, HEIGHT];
     // Circle of confusion radius in rendered pixels: A*f*(1/focus - 1/z), A = f/N.
     const focalM = set.focal / 1000, k = ((focalM / set.aperture) * focalM * 0.5) / (lens.sensor / 1000) * (rw / shot.overscan);
@@ -179,7 +183,7 @@ export class Recorder {
     const e0 = sensor.electrons / gain, lagA = this.flip ? t.lag0 : t.lag1, lagB = this.flip ? t.lag1 : t.lag0;
     u.elec.set({
       balance: set.balance, frame: index, chips: sensor.chips, shot: 1 / e0, read: sensor.read / e0, well: Math.max(1.15, sensor.well / Math.sqrt(gain)), pattern: 0.0006 * gain, colorNoise: sensor.colorNoise,
-      night: this.night, smear: sensor.smear, dark: 0.00015 * gain, lag: sensor.lag, comet: sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation,
+      night: this.night, smear: sensor.smear, dark: 0.00015 * gain, lag: fresh ? 0 : sensor.lag, comet: fresh ? 0 : sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation,
     }).upload();
     p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
     const parity = index & 1, tp = model.tape!;
@@ -197,18 +201,20 @@ export class Recorder {
     }).upload();
     const now = this.flip ? t.play0 : t.play1, before = this.flip ? t.play1 : t.play0;
     p.tape.run(enc, { U: u.tape.buffer, field: t.field, dst: now }, [HEIGHT / 2], [1]);
-    u.play.set({ parity, comb2: 0.045, weave: 1, lines: tp.lines, bright: tp.lift, contrast: 1 - tp.lift * 0.9 }).upload();
+    u.play.set({ parity, comb2: fresh ? 0 : 0.045, weave: fresh ? 0 : 1, lines: tp.lines, bright: tp.lift, contrast: 1 - tp.lift * 0.9 }).upload();
     p.play.run(enc, { U: u.play.buffer, now, before, dst: t.master }, S1);
     this.copy(enc, shot, index);
     this.flip ^= 1;
   }
 
   private copyFlip = 0;
+  private skip = false;
   private copy(enc: GPUCommandEncoder, shot: Shot, index: number): void {
     const { u, p, t } = this, c = this.model.copy, S1 = [WIDTH, HEIGHT];
     const before = this.copyFlip ? t.ref0 : t.ref1, after = this.copyFlip ? t.ref1 : t.ref0;
     this.copyFlip ^= 1;
-    u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 ? 0 : c.keep, overscan: 1 / shot.overscan }).upload();
+    u.copy.set({ quant: Math.max(0.002, c.quant), slope: c.slope, keep: index === 0 || this.skip ? 0 : c.keep, overscan: 1 / shot.overscan }).upload();
+    this.skip = false;
     p.copy.run(enc, { U: u.copy.buffer, src: t.master, before, motion: shot.motion, samp: this.samp, dst: t.coded }, S1);
     p.deblock.run(enc, { U: u.copy.buffer, src: t.coded, dst: after, picture: this.picture }, S1);
   }

@@ -33,7 +33,7 @@ export class Bot implements Pad {
 
   lookAt(what: Place | Target, o: { speed?: number } = {}): boolean {
     const p = this.g.player, to = this.where(what), eye = this.g.cam.position;
-    if ((what as any)?.object || (what as any)?.joint) to.y += 1.3;
+    if (typeof (what as any)?.joint === 'function') (what as Person).joint('chest').getWorldPosition(to); else if ((what as any)?.object) to.y += 1.3; // people wherever their chest is, also on the ground
     const yaw = wrap((Math.atan2(to.x - eye.x, -(to.z - eye.z)) / RAD) - p.heading), pitch = Math.atan2(to.y - eye.y, Math.hypot(to.x - eye.x, to.z - eye.z)) / RAD - p.pitch;
     const max = (o.speed ?? 150) / 60, ease = (d: number) => Math.sign(d) * Math.min(max, Math.abs(d) * 0.14 + 0.05);
     if (Math.abs(yaw) > 0.4 || Math.abs(pitch) > 0.4) this.v.look('look', -ease(yaw) * RAD, ease(pitch) * RAD);

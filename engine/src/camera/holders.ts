@@ -40,9 +40,22 @@ export class Held implements Holder {
   step(dt: number, eye: Eye): void {
     const p = this.g.player, c = this.c;
     c.position.copy(p.position); c.speed = p.speed; c.heading = p.heading * RAD; c.pitch = p.pitch * RAD; c.crouch = p.crouching ? 1 : 0; c.stress = p.fear; c.rough = ROUGH[(p as any).surface as string] ?? 0.6;
-    c.onGround = (p as any).grounded ?? true;
+    c.onGround = (p as any).grounded ?? true; c.lean = p.vehicle ? 0 : p.lean;
+    c.at = p.person && !p.vehicle && this.motion.spec === HOLDS.head ? this.brow(p.person, dt) : null;
     this.motion.step(dt, c);
     eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+  }
+  private who: Person | null = null;
+  private skull: Object3D | null = null;
+  private way = new Vector3();
+  private lens = new Vector3();
+  /** On the forehead of a worn body, just in front of helmets and caps. It goes where the head goes (down when crouching, out when leaning), but does not copy every nod of the walk. */
+  private brow(who: Person, dt: number): Vector3 {
+    const c = this.c, fresh = this.who !== who; if (fresh) { this.who = who; this.skull = who.joint('head'); }
+    v.setFromMatrixPosition(this.skull!.matrixWorld).sub(c.position);
+    if (fresh || v.distanceTo(this.way) > 1.5) this.way.copy(v); else this.way.lerp(v, 1 - Math.exp(-dt * 8));
+    const t = Math.max(-0.7, Math.min(0.7, c.pitch)), up = 0.13 * Math.cos(t) + 0.19 * Math.sin(t), ahead = 0.19 * Math.cos(t) - 0.13 * Math.sin(t);
+    return this.lens.set(c.position.x + this.way.x + Math.sin(c.heading) * ahead, c.position.y + this.way.y + up, c.position.z + this.way.z - Math.cos(c.heading) * ahead);
   }
   private flip = 1;
   hit(s: number): void { this.flip = -this.flip; this.motion.hit(s * 5, s * 2 * this.flip, s * 2.5); }

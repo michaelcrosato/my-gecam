@@ -1,3 +1,4 @@
+import { Color } from 'three/webgpu';
 import type { Done, Game, SkyPart as Contract, Weather } from '../contract.ts';
 import { choose, fail, nearest, options } from '../core/errors.ts';
 import { moonAt, sunAt } from '../light/astronomy.ts';
@@ -24,6 +25,7 @@ export class SkyPart implements Contract {
   glow = 0;
   moonlight = 9;
   haze = 0;
+  hazeTint: string | number = 0xffffff;
   private warm: number | null = null;
   private g: Game;
   private start: number;
@@ -106,7 +108,7 @@ export class SkyPart implements Contract {
   private apply(): void {
     const e = this.g.engine, w = this.now, spec = (this.g as any).spec, [lat, lon] = spec.where as [number, number], at = this.time.slice(0, 16);
     const key = `${at}|${KEYS.map((k) => w[k].toFixed(3))}|${this.glow}|${this.moonlight}|${e.sky.flash}`;
-    e.air.density = w.air + this.haze;
+    e.air.density = w.air + this.haze; const tint = new Color(this.hazeTint); e.air.tint = [tint.r, tint.g, tint.b];
     e.wet = w.wet;
     e.heat = this.heat;
     if (key === this.drawn) return;

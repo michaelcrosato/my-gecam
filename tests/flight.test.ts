@@ -67,6 +67,7 @@ describe('what every aeroplane must do', () => {
   test('thin air: less power and lift high up, more room needed', () => {
     const run = (h: number) => { const k = make('bush_plane', { ground: () => h, celsius: 15 - 0.0065 * h }), f = k.f; f.place(0, h, 0, 0, 0); f.sticks.flaps = 1; let roll = 0; k.run(70, (t) => { f.sticks.throttle = Math.min(1, t); if (!roll && f.aloft > 1) roll = -f.position.z; }); return roll; }; const low = run(0), high = run(2000); assert.ok(high > low * 1.3 && high < low * 2.4, `${low.toFixed(0)} m at the sea, ${high.toFixed(0)} m at 2000 m`); assert.ok(density(2000) < 1.02);
   });
+  test('no wind over the wings, or wind from behind, breaks nothing', () => { for (const id of Object.keys(AIRFRAMES)) for (const wind of [0, 4]) { const k = make(id, { wind, to: 0 }), f = k.f; f.place(0, 0, 0, 0, 0); k.run(12, (t) => { f.sticks.throttle = Math.min(1, t); }); assert.ok(Number.isFinite(f.position.y) && f.now.ground > 5, `${id}: ${f.now.ground}`); } });
   test('ice makes it stall sooner and climb worse', () => { const climb = (ice: number) => { const k = make('bush_plane'), f = k.f, V = f.spec.speeds.climb; f.place(0, 300, 0, 0, V); f.sticks.throttle = 1; k.run(40, () => { f.ice = ice; f.sticks.pitch = clamp((f.now.cas - V) * 0.12, -0.6, 0.6); }); return (f.position.y - 300) / 40; }; const clean = climb(0), iced = climb(0.8); assert.ok(iced < clean * 0.75, `${clean.toFixed(1)} m/s clean, ${iced.toFixed(1)} iced`); });
 });
 

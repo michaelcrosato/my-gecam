@@ -70,9 +70,10 @@ export class Vehicles implements VehiclesPart {
   }
   get assets(): Assets { return (this.g as any).assets; }
 
-  add(id: string, o: AddOptions): RoadVehicle {
+  /** Games see the exact types in the contract: a RoadVehicle, or an aircraft for the ids of aircraft. */
+  add(id: string, o: AddOptions): any {
     const it = this.item(id, 'vehicles.add');
-    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o); this.flying.push(a); return a as unknown as RoadVehicle; }
+    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o); this.flying.push(a); return a; }
     return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', extra: 'boolean?' }));
   }
   private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
