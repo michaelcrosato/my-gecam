@@ -68,11 +68,15 @@ export class Speaker {
   async look(a) { return (await this.embed.run({ input_ids: this.ids(a) })).inputs_embeds; }
   /** Speech tokens have to be looked up one at a time: the model takes longer lists for text. */
   async row(t) { let r = this.rows.get(t); if (!r) this.rows.set(t, (r = Float32Array.from((await this.look([t])).data))); return r; }
-  /** What the model needs to know of a voice in one manner. */
+  /**
+   * What the model needs to know of a voice in one manner. Acting and person come from different places, or somebody who starts to shout turns into
+   * somebody else: the language model hears the acted sample, the part that makes the sound hears two calm seconds first, then the acted ones.
+   */
   async voice(name, how) {
-    const key = `${name}.${how}`; let v = this.voices.get(key); if (v) return v; const all = readVoice(path.join(ROOT, 'library/voices', name + '.bin')), m = INSTEAD[how].map((h) => all[h]).find(Boolean) ?? Object.values(all)[0], T = (d, dims) => new this.ort.Tensor('float32', d, dims);
+    const key = `${name}.${how}`; let v = this.voices.get(key); if (v) return v; const all = readVoice(path.join(ROOT, 'library/voices', name + '.bin')), m = INSTEAD[how].map((h) => all[h]).find(Boolean) ?? all.calm, T = (d, dims) => new this.ort.Tensor('float32', d, dims);
     const D = m.speaker.length, cond = new Float32Array(D * (1 + m.cond.length)); cond.set(m.speaker); for (let i = 0; i < m.cond.length; i++) cond.set(await this.row(m.cond[i]), D * (i + 1));
-    this.voices.set(key, (v = { cond, D, prompt: m.prompt, x: T(m.x, [1, m.x.length]), mel: T(m.mel, [1, m.mel.length / 80, 80]) })); return v;
+    const lead = m === all.calm ? 0 : 50, prompt = [...all.calm.prompt.slice(0, lead), ...m.prompt], mel = new Float32Array(prompt.length * 160); mel.set(all.calm.mel.subarray(0, lead * 160)); mel.set(m.mel, lead * 160);
+    this.voices.set(key, (v = { cond, D, prompt, x: T(all.calm.x, [1, all.calm.x.length]), mel: T(mel, [1, mel.length / 80, 80]) })); return v;
   }
   async say(text, name, how, seed = 1, { temp = 0.8, most = 900 } = {}) {
     const v = await this.voice(name, how), D = v.D; let q = (seed * 2654435761) | 0 || 1; const rnd = () => { q ^= q << 13; q ^= q >>> 17; q ^= q << 5; return (q >>> 0) / 4294967296; };
@@ -87,11 +91,11 @@ export class Speaker {
     const w = await this.decoder.run({ speech_tokens: this.ids([...v.prompt, ...out.slice(1).filter((t) => t < START), SILENCE, SILENCE, SILENCE]), speaker_embeddings: v.x, speaker_features: v.mel }), x = Float32Array.from(w.waveform.data); x.ended = ended; return x;
   }
 }
-/** library/voices/<name>.bin: for each manner the speaker's vector, two short lists of speech tokens and ten seconds of spectrum in 8 bits. Written by library/make/sounds/pack_voices.mjs. */
+/** library/voices/<name>.bin: for each manner the speaker's vector, two short lists of speech tokens and three to five seconds of spectrum in 8 bits. Written by library/make/sounds/pack_voices.mjs. */
 export const MEL = [-11.6, 2.4];
 export function readVoice(file) {
   const b = fs.readFileSync(file), n = b.readUInt32LE(0), head = JSON.parse(b.toString('utf8', 4, 4 + n)), d = brotliDecompressSync(b.subarray(4 + n)), at = (o, len) => d.buffer.slice(d.byteOffset + o, d.byteOffset + o + len), out = {};
-  for (const [how, h] of Object.entries(head)) { const mel = new Uint8Array(at(h.mel[0], h.mel[1])), W = 80; for (let i = W; i < mel.length; i++) mel[i] = (mel[i] + mel[i - W]) & 255; out[how] = { speaker: new Float32Array(at(h.speaker[0], h.speaker[1] * 4)), cond: new Uint16Array(at(h.cond[0], h.cond[1] * 2)), prompt: new Uint16Array(at(h.prompt[0], h.prompt[1] * 2)), x: new Float32Array(at(h.x[0], h.x[1] * 4)), mel: Float32Array.from(mel, (v) => MEL[0] + (v / 255) * (MEL[1] - MEL[0])) }; }
+  for (const [how, h] of Object.entries(head)) { const mel = new Uint8Array(at(h.mel[0], h.mel[1])), W = 80; for (let i = W; i < mel.length; i++) mel[i] = (mel[i] + mel[i - W]) & 255; out[how] = { speaker: new Float32Array(at(h.speaker[0], h.speaker[1] * 4)), cond: new Uint16Array(at(h.cond[0], h.cond[1] * 2)), prompt: new Uint16Array(at(h.prompt[0], h.prompt[1] * 2)), ...(h.x ? { x: new Float32Array(at(h.x[0], h.x[1] * 4)) } : {}), mel: Float32Array.from(mel, (v) => MEL[0] + (v / 255) * (MEL[1] - MEL[0])) }; }
   return out;
 }
 

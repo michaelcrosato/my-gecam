@@ -3,19 +3,21 @@ import fs from 'node:fs'; import path from 'node:path';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
 
-/** library/index/*.json put together (one file per part of the engine), plus the game's own assets/index.json if it has one. File paths of the game's own things start with "@game/". */
+/** library/index/*.json put together (one file per part of the engine), plus the game's own assets/index.json and its rendered voices. File paths of the game's own things start with "@game/" and "@voices/". */
 export function loadIndex(gameDir) {
   const dir = path.join(LIBRARY, 'index'), items = {}, clashes = [];
   for (const f of fs.existsSync(dir) ? fs.readdirSync(dir).filter((x) => x.endsWith('.json')).sort() : []) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(path.join(dir, f), 'utf8')))) { if (items[id]) { clashes.push(`"${id}" is a ${items[id].kind} and a ${it.kind} (${f})`); continue; } items[id] = { id, ...it }; }
   if (clashes.length) console.error(`library: two things share a name, the first one wins: ${clashes.join('; ')}`);
   const own = gameDir && path.join(gameDir, 'assets/index.json');
   if (own && fs.existsSync(own)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(own, 'utf8')))) items[id] = { id, ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@game/' + v])) };
+  const said = gameDir && path.join(gameDir, 'voices/index.json');
+  if (said && fs.existsSync(said)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(said, 'utf8')))) items[id] = { id, ...it, files: Object.fromEntries(Object.entries(it.files).map(([k, v]) => [k, '@voices/' + v])) };
   return items;
 }
-export const fileOf = (p, gameDir) => (p.startsWith('@game/') ? path.join(gameDir, 'assets', p.slice(6)) : path.join(LIBRARY, p));
+export const fileOf = (p, gameDir) => (p.startsWith('@game/') ? path.join(gameDir, 'assets', p.slice(6)) : p.startsWith('@voices/') ? path.join(gameDir, 'voices', p.slice(8)) : path.join(LIBRARY, p));
 
 export function sources(gameDir) {
-  const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'node_modules'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js|mjs)$/.test(e.name)) out.push(p); } };
+  const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'voices', 'node_modules'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js|mjs)$/.test(e.name)) out.push(p); } };
   walk(gameDir); return out;
 }
 /** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */

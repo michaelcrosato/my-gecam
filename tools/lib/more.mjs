@@ -15,6 +15,7 @@ async function make(c) {
 
 /** Runs the game once to learn exactly which library things it uses, then packs those and nothing else. */
 async function buildGame(dir, { stage, seconds = 60, say = () => {} }) {
+  const { prepareVoices } = await import('./voices.mjs'); await prepareVoices(dir, { stage, say });
   const items = loadIndex(dir), s = await stage(dir); let st;
   try { await s.call('begin', true); st = await s.call('advance', seconds, 0.1); } finally { await s.close(); }
   const written = [...mentioned(dir, items)].filter((id) => !id.startsWith('place:') || items[id]?.always), ids = [...withNeeds(new Set([...st.used, ...written]), items)].filter((id) => !id.includes(':'));
@@ -33,7 +34,7 @@ async function build(c) {
 async function testGame(c, dir) {
   const { launch } = await import('./chrome.mjs'), lines = []; let bad = 0;
   const check = (ok, what, fix) => { lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n      Fix: ${fix}`}`); if (!ok) bad++; };
-  const file = path.join(dir, 'game.html'); fs.writeFileSync(file, await buildGame(dir, { stage: c.stage }));
+  const file = path.join(dir, 'game.html'); fs.writeFileSync(file, await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur/.test(t)) console.log(t); } }));
   const { takeSlot } = await import('./queue.mjs'), free = await takeSlot(), b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     const p = await b.newPage({ width: 1280, height: 720 }), net = []; await p.send('Network.enable'); p.on('Network.requestWillBeSent', (e) => { if (/^https?:/.test(e.request.url)) net.push(e.request.url); });
@@ -98,12 +99,23 @@ async function screens(c) {
   fs.writeFileSync(f, sheet(list, phone ? 4 : 2, phone ? 420 : 800, phone ? null : 9 / 16)); console.log(`${c.rel(f)}   (title, playing, pause, results${phone ? '; first lying, then upright' : ''})`);
 }
 
+/** Renders the spoken lines of a game that have no recording yet. `build` and `test` do this by themselves. */
+async function voices(c) {
+  const dir = c.gameDir(), { prepareVoices } = await import('./voices.mjs'), r = await prepareVoices(dir, { stage: c.stage, fresh: !!c.flags.fresh });
+  console.log(r.lines ? `${r.lines} lines, ${r.missing ? `${r.missing} still without a voice` : 'all with a voice'}   (${c.rel(path.join(dir, 'voices'))})` : 'Nobody says anything in this game.');
+}
+/** What the camera's microphone recorded, for those who cannot listen: a WAV file, a picture and words. */
+async function sound(c) {
+  const dir = c.gameDir(), from = c.num('from', 5), to = c.num('to', from + 15), { listen } = await import('./voices.mjs'), s = await c.stage(dir);
+  try { await s.call('begin', true, c.flags.seed ? c.num('seed') : undefined); const r = await listen(s, { from, to }), out = c.outDir(dir); fs.writeFileSync(path.join(out, 'sound.wav'), r.wav); fs.writeFileSync(path.join(out, 'sound.png'), r.png); console.log(`${r.text}\n${c.rel(path.join(out, 'sound.png'))}, sound.wav`); } finally { await s.close(); }
+}
+
 async function test(c) {
   if (c.rest.length) return testGame(c, c.gameDir());
   const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
   const r = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...files], { cwd: ROOT, env, stdio: 'inherit' }); process.exitCode = r.status ?? 1;
 }
 const wrap = (fn) => (c) => fn(c);
-const commands = { new: wrap(make), look: wrap(look), screens: wrap(screens), build: wrap(build), test: wrap(test) };
+const commands = { new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;
