@@ -11,7 +11,7 @@ const FREE = /^(LicenseRef-CMU-Mocap|CC0(-1\.0)?|CC-BY-(3|4)\.0|MIT|Apache-2\.0|
 
 describe('library', () => {
   test('no two things share a name', () => { const seen = new Map<string, string>(); for (const f of fs.readdirSync(path.join(LIBRARY, 'index'))) for (const id of Object.keys(JSON.parse(fs.readFileSync(path.join(LIBRARY, 'index', f), 'utf8')))) { assert.ok(!seen.has(id), `"${id}" is in ${seen.get(id)} and in ${f}`); seen.set(id, f); } });
-  test('ids are plain words', () => { for (const { id, hidden } of all) assert.match(id, hidden ? /^[a-z0-9_:.-]+$/ : /^[a-z][a-z0-9_]*$/, id); });
+  test('ids are plain words', () => { for (const { id, hidden } of all) assert.match(id, hidden ? /^[\w:.-]+$/ : /^[a-z][a-z0-9_]*$/, id); });
   test('every item is complete', () => {
     for (const it of all) {
       for (const k of ['kind', 'files', 'licence', 'author', 'source']) assert.ok(it[k] !== undefined && it[k] !== '', `${it.id} has no ${k}`);

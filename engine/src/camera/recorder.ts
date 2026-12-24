@@ -75,7 +75,7 @@ export class Recorder {
     const d = gpu.device;
     const u = (this.u = {
       dof: gpu.uniforms('dof', { size: [rw, rh], focus: 5, k: 0, maxR: 22, step: 1.4, frame: 0, aspect: 1 }),
-      blur: gpu.uniforms('blur', { size: [rw, rh], shutter: 1, frame: 0, taps: 28, pad: 0 }),
+      blur: gpu.uniforms('blur', { size: [rw, rh], shutter: 1, frame: 0, taps: rw > 600 ? 64 : 24, pad: 0 }),
       lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, pad: 0, filterTint: [1, 1, 1] }),
       elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
       field: gpu.uniforms('field', { inset: [0, 0, 0, 0], border: 1, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
