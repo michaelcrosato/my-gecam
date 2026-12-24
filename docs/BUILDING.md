@@ -1,0 +1,51 @@
+# Building a part of the engine
+
+Read `docs/DESIGN.md` first. This page is how work on a part is done and when it counts as finished.
+
+## Who owns what
+
+You own the folders named in your task and nothing else. Other people are editing the rest of this tree at the same time.
+
+- Need a change in a folder you do not own? Work round it, and list the change you want in your final report.
+- `engine/src/index.ts`, `engine/src/engine.ts`, `package.json`, `GUIDE.md` belong to the lead. Your part exports one class or
+  factory from `engine/src/<part>/index.ts`; the lead wires it in.
+- Type errors in other folders are not yours. `npx tsc -p . | grep engine/src/<part>` must be empty for yours.
+- Do not commit, push, install packages or touch files outside the repository, except your own scratch files under `.work/<part>/`.
+- Stop every browser and server you start. Only ever stop processes you started.
+
+## What a part delivers
+
+1. **Code** in `engine/src/<part>/`, following the conventions in `DESIGN.md`. Every public call checks its input with
+   `options()` / `choose()` and explains mistakes. No dead options, no stubs, no "TODO".
+2. **`engine/src/<part>/HELP.md`**, printed by `gecam help <part>`: at most 70 lines, for an agent who will never read your
+   source. Exact calls with real arguments, the ids or kinds it accepts, defaults, one short complete example, the mistakes people make.
+3. **A lab scene** `games/lab-<part>/game.ts` that shows the part at its best and its hardest. It is how you look at your work.
+4. **Tests** `tests/<part>.test.ts` (Node's own test runner, no browser unless truly needed): behaviour, limits, error messages.
+
+## The loop
+
+```
+node tools/gecam.mjs shot games/lab-<part> --at 1,3,6        # pictures at those seconds, as one contact sheet
+node tools/gecam.mjs film games/lab-<part> --from 2 --to 6   # a strip of frames, to judge motion
+node tools/gecam.mjs play games/lab-<part> --seconds 60      # the autopilot plays; errors, timings and events
+```
+
+Look at every picture you make at full size. Then say what gives it away as computer-made, fix the worst thing, and look again.
+Do this until you run out of things a stranger would notice, not until it works. The real stills to compare with are in
+`reference/` (private: never copy, commit or publish them). Judge motion from strips, not single frames.
+
+## The bar
+
+- **At a glance, real.** Next to the reference stills, a stranger should have to look twice. Correct sizes and proportions, real
+  light levels, nothing perfectly clean, straight, new, evenly spaced or repeated where one can see it.
+- **One line is enough.** The shortest call gives the good version. Agents pay for every line they write and every line they read.
+- **Same seed, same result.** Use `g.rng` or a fork of it. Never `Math.random`, `Date` or `performance.now` in game logic.
+- **Fast.** The whole frame has 16.6 ms on an RTX 4070 and phones exist. Say what your part costs, in ms on the processor and on the card.
+  Allocate nothing per step in code that runs every step.
+- **Small.** Everything a game uses is packed into one HTML file. Reuse library assets, share textures, instance repeated things.
+- **Playable.** This is a game engine: things must respond at once, be fair, and never trap the player.
+
+## Reporting back
+
+Say what works, what it costs, what you looked at and what still gives it away, plainly. If something failed or is untested, say so.
+List changes you need in other parts as exact requests: file, what, why.

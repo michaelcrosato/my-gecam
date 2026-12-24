@@ -1,0 +1,191 @@
+import { Vector3 } from 'three/webgpu';
+import type { ComputePass, Gpu } from '../gpu/gpu.ts';
+import { type SkyBody } from './astronomy.ts';
+
+/**
+ * A physical sky after Hillaire 2020: air, haze and ozone scatter sunlight; the result is real luminance in cd/m2, so the
+ * camera's exposure behaves outdoors exactly as it does under a lamp. Clouds are a lit layer on top.
+ */
+const AIR = /* wgsl */ `
+const R0 = 6360.0; const R1 = 6460.0; const TAU = 6.2831853;
+struct SkyU { sun: vec4f, moon: vec4f, haze: f32, cover: f32, dense: f32, glow: f32, glowTint: vec4f, wind: vec2f, seed: f32, ground: f32, bright: f32, p0: f32, p1: f32, p2: f32 }
+@group(0) @binding(0) var<uniform> U: SkyU;
+struct Air { ray: vec3f, mie: f32, ext: vec3f }
+fn air(h: f32) -> Air {
+  let r = vec3f(5.802e-3, 13.558e-3, 33.1e-3) * exp(-h / 8.0);
+  let m = 3.996e-3 * U.haze * exp(-h / 1.2); let ma = 0.44e-3 * U.haze * exp(-h / 1.2);
+  let o = vec3f(0.65e-3, 1.881e-3, 0.085e-3) * max(0.0, 1.0 - abs(h - 25.0) / 15.0);
+  return Air(r, m, r + m + ma + o);
+}
+fn hitSphere(p: vec3f, d: vec3f, r: f32) -> f32 {
+  let b = dot(p, d); let c = dot(p, p) - r * r; let k = b * b - c;
+  if (k < 0.0) { return -1.0; }
+  let s = sqrt(k); let a = -b - s; let e = -b + s;
+  return select(select(-1.0, e, e >= 0.0), a, a >= 0.0);
+}
+fn lutUv(h: f32, mu: f32) -> vec2f { return vec2f(mu * 0.5 + 0.5, clamp(h / (R1 - R0), 0.0, 1.0)); }
+`;
+const TRANSMIT = /* wgsl */ `${AIR}
+@group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let s = vec2f(textureDimensions(dst)); let uv = (vec2f(id.xy) + 0.5) / s;
+  let mu = uv.x * 2.0 - 1.0; let p = vec3f(0.0, R0 + 0.01 + uv.y * (R1 - R0 - 0.02), 0.0); let d = vec3f(sqrt(max(0.0, 1.0 - mu * mu)), mu, 0.0);
+  let g = hitSphere(p, d, R0); var o = vec3f(0.0);
+  if (g > 0.0) { textureStore(dst, id.xy, vec4f(0.0)); return; }
+  let t = hitSphere(p, d, R1);
+  for (var i = 0; i < 40; i++) { o += air(length(p + d * t * (f32(i) + 0.5) / 40.0) - R0).ext * t / 40.0; }
+  textureStore(dst, id.xy, vec4f(exp(-o), 1.0));
+}`;
+const MULTI = /* wgsl */ `${AIR}
+@group(0) @binding(1) var tr: texture_2d<f32>;
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let s = vec2f(textureDimensions(dst)); let uv = (vec2f(id.xy) + 0.5) / s;
+  let mu = uv.x * 2.0 - 1.0; let sun = vec3f(sqrt(max(0.0, 1.0 - mu * mu)), mu, 0.0); let o = vec3f(0.0, R0 + 0.01 + uv.y * (R1 - R0 - 0.02), 0.0);
+  var L = vec3f(0.0); var F = vec3f(0.0);
+  for (var k = 0; k < 48; k++) {
+    let z = 1.0 - (2.0 * f32(k) + 1.0) / 48.0; let a = 2.39996323 * f32(k); let r = sqrt(1.0 - z * z); let d = vec3f(r * cos(a), z, r * sin(a));
+    let g = hitSphere(o, d, R0); let t = select(hitSphere(o, d, R1), g, g > 0.0); var T = vec3f(1.0);
+    for (var i = 0; i < 16; i++) {
+      let p = o + d * t * (f32(i) + 0.5) / 16.0; let h = length(p) - R0; let q = air(h); let e = exp(-q.ext * t / 16.0); let sc = q.ray + q.mie;
+      let k1 = (T - T * e) / max(q.ext, vec3f(1e-9));
+      let up = p / length(p);
+      L += k1 * sc * textureSampleLevel(tr, samp, lutUv(h, dot(up, sun)), 0.0).rgb / (2.0 * TAU); F += k1 * sc; T *= e;
+    }
+    if (g > 0.0) { let up = normalize(o + d * g); L += T * textureSampleLevel(tr, samp, lutUv(0.0, dot(up, sun)), 0.0).rgb * max(dot(up, sun), 0.0) * U.ground / 3.14159; }
+  }
+  textureStore(dst, id.xy, vec4f(L / 48.0 / (1.0 - F / 48.0), 1.0));
+}`;
+/** Direction for a texel of the sky map, and back. Rows are bunched at the horizon, where the picture needs them. */
+export const SKY_MAP = /* wgsl */ `
+fn skyUv(d: vec3f) -> vec2f { let e = asin(clamp(d.y, -1.0, 1.0)) / 1.5707963; return vec2f(atan2(d.x, -d.z) / 6.2831853 + 0.5, 0.5 - 0.5 * sign(e) * sqrt(abs(e))); }
+fn skyDir(uv: vec2f) -> vec3f { let k = 1.0 - 2.0 * uv.y; let e = sign(k) * k * k * 1.5707963; let a = (uv.x - 0.5) * 6.2831853; return vec3f(sin(a) * cos(e), sin(e), -cos(a) * cos(e)); }
+`;
+const MAP = /* wgsl */ `${AIR}${SKY_MAP}
+@group(0) @binding(1) var tr: texture_2d<f32>;
+@group(0) @binding(2) var ms: texture_2d<f32>;
+@group(0) @binding(3) var samp: sampler;
+@group(0) @binding(4) var dst: texture_storage_2d<rgba16float, write>;
+fn hash(p: vec2f) -> f32 { let q = fract(p * vec2f(0.1031, 0.1130)); let k = dot(q, q.yx + 33.33); return fract((q.x + k) * (q.y + k) * 17.17); }
+fn noise(p: vec2f) -> f32 { let i = floor(p); let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash(i), hash(i + vec2f(1.0, 0.0)), u.x), mix(hash(i + vec2f(0.0, 1.0)), hash(i + vec2f(1.0, 1.0)), u.x), u.y); }
+fn fbm(q: vec2f) -> f32 { var p = q; var a = 0.5; var s = 0.0; for (var i = 0; i < 6; i++) { s += a * noise(p); p = mat2x2f(1.6, 1.2, -1.2, 1.6) * p; a *= 0.5; } return s; }
+fn scatter(d: vec3f, sun: vec3f, E: vec3f) -> vec3f {
+  let o = vec3f(0.0, R0 + 0.05, 0.0); let g = hitSphere(o, d, R0); let t = select(hitSphere(o, d, R1), g, g > 0.0);
+  let c = dot(d, sun); let pr = 0.0596831 * (1.0 + c * c); let gg = 0.8;
+  let pm = 0.1193662 * (1.0 - gg * gg) * (1.0 + c * c) / ((2.0 + gg * gg) * pow(max(1.0 + gg * gg - 2.0 * gg * c, 1e-4), 1.5));
+  var T = vec3f(1.0); var L = vec3f(0.0); var last = 0.0;
+  for (var i = 0; i < 30; i++) {
+    let e = pow((f32(i) + 1.0) / 30.0, 2.0) * t; let dt = e - last; let p = o + d * (last + dt * 0.5); last = e;
+    let h = length(p) - R0; let q = air(h); let up = p / length(p); let mu = dot(up, sun); let x = exp(-q.ext * dt);
+    let lit = textureSampleLevel(tr, samp, lutUv(h, mu), 0.0).rgb; let more = textureSampleLevel(ms, samp, lutUv(h, mu), 0.0).rgb;
+    L += (T - T * x) / max(q.ext, vec3f(1e-9)) * (lit * (q.ray * pr + q.mie * pm) + more * (q.ray + q.mie)); T *= x;
+  }
+  if (g > 0.0) { let up = normalize(o + d * g); L += T * textureSampleLevel(tr, samp, lutUv(0.0, dot(up, sun)), 0.0).rgb * max(dot(up, sun), 0.0) * U.ground / 3.14159; }
+  return L * E;
+}
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let s = vec2f(textureDimensions(dst)); if (any(id.xy >= vec2u(s))) { return; }
+  let d = skyDir((vec2f(id.xy) + 0.5) / s);
+  let sunE = vec3f(1.0, 0.965, 0.93) * 128000.0; let moonE = vec3f(0.92, 0.97, 1.0) * U.moon.w;
+  var L = scatter(d, U.sun.xyz, sunE) + scatter(d, U.moon.xyz, moonE);
+  L += vec3f(0.6, 0.8, 1.0) * 0.0004; // airglow and starlight
+  // Clouds: one lit sheet. Thin edges glow around the sun, thick parts go grey, and full cover follows the CIE overcast sky.
+  if (d.y > 0.0 && U.cover > 0.0) {
+    let q = d.xz / (d.y + 0.09) * 1.15 + U.wind; let w = vec2f(fbm(q + U.seed), fbm(q + U.seed + 7.7));
+    let n = fbm(q * 1.4 + w * 1.6 + U.seed); let edge = mix(0.78, 0.12, U.cover); let thick = smoothstep(edge, edge + mix(0.28, 0.6, U.cover), n + 0.12 * U.cover);
+    let toSun = normalize(U.sun.xz + 1e-4) * 0.16; let shade = clamp((fbm((q + toSun) * 1.4 + w * 1.6 + U.seed) - n) * 3.0 + 0.55, 0.15, 1.2);
+    let up = max(U.sun.y, 0.0); let trSun = textureSampleLevel(tr, samp, lutUv(1.5, U.sun.y), 0.0).rgb * sunE;
+    let amb = scatter(vec3f(0.0, 1.0, 0.0), U.sun.xyz, sunE) + scatter(vec3f(0.0, 1.0, 0.0), U.moon.xyz, moonE) + textureSampleLevel(tr, samp, lutUv(1.5, U.moon.y), 0.0).rgb * moonE * max(U.moon.y, 0.0) * 0.1;
+    let fwd = pow(max(dot(d, U.sun.xyz), 0.0), 24.0) * 1.6 * (1.0 - 0.8 * thick);
+    let dark = mix(1.0, 0.32, U.dense * thick);
+    var c = (trSun * (0.19 * up + 0.03 * sqrt(max(up, 0.0)) + 0.09 * fwd) * shade + amb * 0.9) * dark;
+    let over = trSun * up * 0.105 * (1.0 - 0.75 * U.dense) * (1.0 + 2.0 * d.y) / 3.0 * (0.82 + 0.36 * n) + amb * 0.5 * (1.0 + 2.0 * d.y) / 3.0;
+    c = mix(c, over, smoothstep(0.75, 1.0, U.cover));
+    let far = smoothstep(0.0, 0.16, d.y); let k = max(thick * 0.95 * mix(U.cover, 1.0, far), smoothstep(0.72, 0.97, U.cover));
+    L = mix(L, c, k);
+  }
+  // Town light on the haze, strongest at the horizon.
+  L += U.glowTint.rgb * U.glow * (0.25 + 0.75 * exp(-max(d.y, 0.0) * 5.0)) * (1.0 + 2.5 * U.cover);
+  textureStore(dst, id.xy, vec4f(min(L * U.bright, vec3f(60000.0)), 1.0));
+}`;
+
+export interface SkyState {
+  sun: SkyBody;
+  moon: SkyBody & { lit: number };
+  /** 0 clear .. 1 closed cloud. */
+  cover: number;
+  /** 0 fair-weather cloud .. 1 thunderstorm. */
+  dense: number;
+  /** 1 clean air, 4 hazy, 10 smog. */
+  haze: number;
+  /** Town light on the sky, cd/m2: 0 wilderness, 0.03 suburb, 0.15 big city. */
+  glow: number;
+  glowTint: [number, number, number];
+  seed: number;
+}
+
+const bodyDir = (b: SkyBody) => { const a = (b.azimuth * Math.PI) / 180, e = (b.altitude * Math.PI) / 180; return new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
+
+export class Sky {
+  /** Luminance of the whole sky in cd/m2 (sun and moon discs left out), addressed with `skyUv`. */
+  readonly map: GPUTexture;
+  /** The stronger of sun and moon: direction to it, and illuminance in lux (RGB) on a surface facing it. */
+  readonly keyDir = new Vector3(0, 1, 0);
+  readonly keyLux: [number, number, number] = [0, 0, 0];
+  /** Apparent radius in radians; clouds soften it. */
+  keyRadius = 0.00465;
+  private passes: ComputePass[];
+  private u: GPUBuffer;
+  private tr: GPUTexture;
+  private ms: GPUTexture;
+  private samp: GPUSampler;
+  private gpu: Gpu;
+  private dirty = true;
+  private data = new Float32Array(28);
+
+  constructor(gpu: Gpu) {
+    this.gpu = gpu;
+    this.map = gpu.texture('sky', 512, 256, 'rgba16float');
+    this.tr = gpu.texture('sky transmittance', 256, 64, 'rgba16float');
+    this.ms = gpu.texture('sky multiple scattering', 32, 32, 'rgba16float');
+    this.u = gpu.buffer('sky', this.data.byteLength, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+    this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge' });
+    this.passes = [gpu.pass('sky air', TRANSMIT), gpu.pass('sky multi', MULTI), gpu.pass('sky map', MAP)];
+  }
+
+  set(s: SkyState): void {
+    const sun = bodyDir(s.sun), moon = bodyDir(s.moon), moonLux = 0.3 * s.moon.lit ** 2.2;
+    this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, 0, 0, 0]);
+    const byDay = s.sun.altitude > -1.5, d = byDay ? sun : moon, T = transmittance(d.y, s.haze);
+    const E = byDay ? [128000, 123500, 119000] : [0.92 * moonLux, 0.97 * moonLux, moonLux];
+    const through = (1 - s.cover) ** 1.5 * 0.97 + 0.03 * (1 - s.dense) * (1 - s.cover); // broken cloud dims, closed cloud hides
+    this.keyDir.copy(d);
+    for (let i = 0; i < 3; i++) this.keyLux[i] = d.y > 0 ? E[i] * T[i] * through : 0;
+    this.keyRadius = 0.00465 * (1 + 18 * s.cover * s.cover);
+    this.dirty = true;
+  }
+
+  record(enc: GPUCommandEncoder): void {
+    if (!this.dirty) return;
+    this.dirty = false;
+    this.gpu.device.queue.writeBuffer(this.u, 0, this.data);
+    const { u: U, tr, ms, samp } = this;
+    this.passes[0].run(enc, { U, dst: tr }, [256, 64]);
+    this.passes[1].run(enc, { U, tr, samp, dst: ms }, [32, 32]);
+    this.passes[2].run(enc, { U, tr, ms, samp, dst: this.map }, [512, 256]);
+  }
+}
+
+/** Colour and share of sunlight that reaches the ground, same air as the shader. */
+export function transmittance(sinAlt: number, haze: number): [number, number, number] {
+  const o = [0, 0, 0], p = [0, 6360.05], d = [Math.sqrt(Math.max(0, 1 - sinAlt * sinAlt)), sinAlt];
+  const b = p[1] * d[1], t = -b + Math.sqrt(Math.max(0, b * b - p[1] * p[1] + 6460 * 6460)), n = 48;
+  for (let i = 0; i < n; i++) {
+    const s = (t * (i + 0.5)) / n, h = Math.hypot(d[0] * s, p[1] + d[1] * s) - 6360;
+    if (h < 0) return [0, 0, 0];
+    const r = Math.exp(-h / 8), m = Math.exp(-h / 1.2) * haze * 4.436e-3, z = Math.max(0, 1 - Math.abs(h - 25) / 15);
+    o[0] += ((5.802e-3 * r + m + 0.65e-3 * z) * t) / n; o[1] += ((13.558e-3 * r + m + 1.881e-3 * z) * t) / n; o[2] += ((33.1e-3 * r + m + 0.085e-3 * z) * t) / n;
+  }
+  return [Math.exp(-o[0]), Math.exp(-o[1]), Math.exp(-o[2])];
+}
