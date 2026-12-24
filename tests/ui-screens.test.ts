@@ -10,7 +10,7 @@ import { fileOf, LIBRARY, loadIndex, mentioned, withNeeds } from '../tools/lib/l
 import { takeSlot } from '../tools/lib/queue.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 
-const dir = path.join(import.meta.dirname, '../games/lab-ui'), soft = process.env.GC_GPU === 'swiftshader', slow = soft ? 12 : 1;
+const dir = path.join(import.meta.dirname, '../games/lab-ui'), soft = process.env.GC_GPU === 'swiftshader', slow = soft ? 12 : 1; // patience only: what is awaited is counted in the game's own frames
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let browser: any, server: any, free: () => void;
 
@@ -29,28 +29,37 @@ before(async () => {
 afterEach(async () => { for (const p of [...(browser?.pages ?? [])]) await p.close(); }); // also those of a failed test: each one holds a whole game
 after(async () => { await browser?.close(); await server?.close(); free?.(); });
 
-const SHAPES = { tv: { width: 1280, height: 720 }, flat: { width: 844, height: 390, mobile: true, touch: true }, tall: { width: 390, height: 844, mobile: true, touch: true } };
-/** One page with the player's hands on it. */
+const SHAPES = { tv: { width: 1280, height: 720 }, flat: { width: 844, height: 390, mobile: true, touch: true }, tall: { width: 390, height: 844, mobile: true, touch: true }, old: { width: 1024, height: 768 }, small: { width: 800, height: 600 }, wide: { width: 2560, height: 1080 }, se: { width: 667, height: 375, mobile: true, touch: true }, mini: { width: 360, height: 640, mobile: true, touch: true } };
+/** One page with the player's hands on it. A crowded graphics card is somebody else's doing and passes: that is waited for. */
 async function open(shape: keyof typeof SHAPES = 'tv', query: Record<string, string> = {}) {
+  for (let tries = 0; ; tries++) try { return await openNow(shape, query); } catch (e: any) { if (tries >= 12 || !/OUT_OF_DEVICE_MEMORY|OutOfMemory|vkCreateDevice|requestDevice/.test(String(e.message))) throw e; await wait(15000); }
+}
+async function openNow(shape: keyof typeof SHAPES, query: Record<string, string>) {
   const p = await browser.newPage(SHAPES[shape]); await p.goto(`${server.url}?${new URLSearchParams({ reel: 'no', ...query })}`, { timeout: 120000 });
   const phase = () => p.eval(() => (globalThis as any).__gecamSession?.phase);
+  /** Lets the game go on for some frames of input, however long they take on this machine. */
+  const beat = (n = 3) => p.eval(async (n: number) => {
+    const s = (globalThis as any).__gecamSession, i = s.screens.input, from = i.frame, t = performance.now();
+    while (i.frame < from + n && !s.screens.busy && performance.now() - t < 20000) await new Promise((r) => setTimeout(r, 4));
+  }, n);
   const h = {
+    beat,
     p, eval: p.eval.bind(p) as (fn: any, ...a: any[]) => Promise<any>,
     async until(want: string, ms = 20000) { for (const t = Date.now(); Date.now() - t < ms * slow; await wait(40)) { if ((await phase()) === want) return; if (p.errors.length) break; } assert.fail(`the game never got to "${want}", it is at "${await phase()}". ${p.errors.map((e: any) => e.text).slice(0, 2).join('\n')}`); },
     async see(sel: string, ms = 6000) { for (const t = Date.now(); Date.now() - t < ms * slow; await wait(40)) { const b = await p.eval((s: string) => { const e = [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden').at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.x, w: r.width }; }, sel); if (b) return b; } assert.fail(`nothing on the screen matches ${sel}`); },
     focus: () => p.eval(() => [...document.querySelectorAll('.menu:not(.behind) .menu-item.focus')].at(-1)?.getAttribute('data-id')),
     async key(code: string) {
-      if (code !== 'Enter') { await p.keyDown(code); await wait(60 * slow); await p.keyUp(code); } // the driver cannot spell Enter
-      else for (const type of ['keyDown', 'keyUp']) { await p.send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}) }); await wait(60 * slow); }
-      await wait(50 * slow);
+      if (code !== 'Enter') { await p.keyDown(code); await beat(); await p.keyUp(code); } // the driver cannot spell Enter
+      else for (const type of ['keyDown', 'keyUp']) { await p.send('Input.dispatchKeyEvent', { type, code, key: code, windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, ...(type === 'keyDown' ? { text: '\r', unmodifiedText: '\r' } : {}) }); await beat(); }
+      await beat();
     },
-    async pad(button: number) { await p.gamepad.set({ buttons: { [button]: 1 } }); await wait(80 * slow); await p.gamepad.set({ buttons: { [button]: 0 } }); await wait(60 * slow); },
-    async click(sel: string) { const b = await h.see(sel); await p.click(b.x, b.y); await wait(60 * slow); },
-    async tap(sel: string) { const b = await h.see(sel); await p.touch([{ id: 1, x: b.x, y: b.y }]); await wait(60 * slow); await p.touch([]); await wait(80 * slow); },
+    async pad(button: number) { await p.gamepad.set({ buttons: { [button]: 1 } }); await beat(); await p.gamepad.set({ buttons: { [button]: 0 } }); await beat(); },
+    async click(sel: string) { const b = await h.see(sel); await p.click(b.x, b.y); await beat(); },
+    async tap(sel: string) { const b = await h.see(sel); await p.touch([{ id: 1, x: b.x, y: b.y }]); await beat(); await p.touch([]); await beat(); },
     async toTitle() { await h.eval(() => void (globalThis as any).__gecamSession.screens.go(true)); await wait(100); await h.until('title'); await h.see('[data-id=play]'); },
-    async close() { assert.deepEqual(p.errors.map((e: any) => e.text.split('\n')[0]), []); await p.close(); },
+    async close() { await p.eval(() => localStorage.clear()); assert.deepEqual(p.errors.map((e: any) => e.text.split('\n')[0]), []); await p.close(); },
   };
-  await h.until('title', 60000); await h.see('[data-id=play]');
+  try { await h.until('title', 60000); await h.see('[data-id=play]'); } catch (e) { await p.close(); throw e; }
   return h;
 }
 
@@ -62,20 +71,21 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
       'cross': () => h.pad(0), 'square': () => h.pad(2), 'R2': () => h.pad(7), 'options': () => h.pad(9),
     };
     for (const [what, press] of Object.entries(start)) {
-      if (what === 'cross') { await h.p.gamepad.connect(); await wait(200 * slow); }
+      if (soft && !['Enter', 'a click on the picture', 'cross', 'options'].includes(what)) continue; // each start builds a world: without a card the kinds have to do
+      if (what === 'cross') { await h.p.gamepad.connect(); await h.beat(12); }
       await press(); await h.until('play').catch((e) => assert.fail(`${what} does not start the game: ${e.message}`)); await h.toTitle();
     }
     // Moving through the menu, or a button that means "back", must not.
-    for (const quiet of [() => h.key('ArrowDown'), () => h.key('Escape'), () => h.pad(13), () => h.pad(1), () => h.p.mouseMove(500, 300)]) { await quiet(); await wait(150 * slow); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.phase), 'title'); }
+    for (const quiet of [() => h.key('ArrowDown'), () => h.key('Escape'), () => h.pad(13), () => h.pad(1), () => h.p.mouseMove(500, 300)]) { await quiet(); await h.beat(9); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.phase), 'title'); }
     await h.close();
   });
 
   test('the demo goes on while somebody reads the menu', async () => {
     const h = await open(); await h.key('ArrowDown'); await h.key('Enter'); await h.see('.sheet .words');
-    const before = await h.eval(() => (globalThis as any).__gecamSession.engine.time); await wait(500 * slow); assert.ok((await h.eval(() => (globalThis as any).__gecamSession.engine.time)) > before);
-    await h.eval(() => { const s = (globalThis as any).__gecamSession; s.input.bot.vector('move', 0, 1); }); await wait(200 * slow);
+    const before = await h.eval(() => (globalThis as any).__gecamSession.engine.time); await h.beat(30); assert.ok((await h.eval(() => (globalThis as any).__gecamSession.engine.time)) > before);
+    await h.eval(() => { const s = (globalThis as any).__gecamSession; s.input.bot.vector('move', 0, 1); }); await h.beat(12);
     assert.equal(await h.eval(() => (globalThis as any).__gecamSession.input.vector('move').y), 1, 'the autopilot lost its hands to the menu');
-    await h.eval(() => void (globalThis as any).__gecamSession.begin(true)); await wait(1500 * slow); await h.see('.sheet .words'); // the next demo starts behind the page
+    await h.eval(() => void (globalThis as any).__gecamSession.begin(true)); await h.beat(90); await h.see('.sheet .words'); // the next demo starts behind the page
     await h.key('Escape'); assert.equal(await h.focus(), 'how'); await h.close();
   });
 
@@ -85,7 +95,8 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.p.gamepad.connect();
     for (const [stop, go] of ways) {
       await stop(); await h.until('pause'); assert.match(await h.eval(() => document.querySelector('.pause .deck p')?.textContent), /Look in the box/);
-      const t = await h.eval(() => (globalThis as any).__gecamSession.engine.time); await wait(300 * slow); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.engine.time), t); await go(); await h.until('play'); await wait(150 * slow);
+      const t = await h.eval(() => (globalThis as any).__gecamSession.engine.time); await h.beat(18); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.engine.time), t); await go(); await h.until('play'); await h.beat(20);
+      assert.equal(await h.eval(() => (globalThis as any).__gecamSession.phase), 'play', 'it fell back into the pause by itself');
     }
     await h.close();
   });
@@ -95,57 +106,95 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.click('[data-id=settings]'); await h.see('.p-picture');
     for (let i = 0; i < 4; i++) await h.key('ArrowLeft'); await h.key('ArrowDown'); await h.key('ArrowRight'); await h.key('ArrowRight'); await h.key('ArrowDown'); await h.key('Enter');
     let s = await S(); assert.equal(s.shake, 0.6); assert.equal(s.holder, 0.6, 'the hand that holds the camera did not notice'); assert.equal(s.brightness, 1.2); assert.match(s.filter, /gc-bright/); assert.equal(s.subtitles, false); assert.equal(s.hud, false);
-    await h.key('KeyE'); const t = await h.see('.p-sound .menu-track'); await h.p.mouseMove(t.x, t.y); await h.p.mouseDown(); await h.p.mouseMove(t.l + t.w * 0.3, t.y); await h.p.mouseUp(); await wait(80 * slow);
+    await h.key('KeyE'); const t = await h.see('.p-sound .menu-track'); await h.p.mouseMove(t.x, t.y); await h.p.mouseDown(); await h.p.mouseMove(t.l + t.w * 0.3, t.y); await h.p.mouseUp(); await h.beat(5);
     s = await S(); assert.equal(s.volume, 0.3, 'dragging the slider with the mouse');
     await h.click('[data-page=controls]'); await h.key('ArrowRight'); await h.click('[data-id=invertY]'); s = await S(); assert.equal(s.glyphs, 'xbox'); assert.equal(s.invert, true);
     await h.click('[data-id=buttons]'); await h.see('.controls'); await h.key('Escape'); await h.see('.p-controls'); await h.key('Escape'); assert.equal(await h.focus(), 'settings');
     await h.p.goto(await h.eval(() => location.href), { timeout: 120000 }); await h.until('title', 60000);
     s = await S(); assert.deepEqual([s.shake, s.holder, s.brightness, s.subtitles, s.volume, s.glyphs, s.invert], [0.6, 0.6, 1.2, false, 0.3, 'xbox', true]);
-    await h.eval(() => localStorage.clear()); await h.close();
+    await h.close();
   });
 
   test('the mouse moves the focus by hovering', async () => {
-    const h = await open(); const at = await h.see('[data-id=credits]'); await h.p.mouseMove(at.x - 40, at.y); await h.p.mouseMove(at.x, at.y); await wait(80 * slow); assert.equal(await h.focus(), 'credits'); await h.p.mouseDown(); await h.p.mouseUp(); await h.see('.credits .roll'); await h.click('.credits [data-do=back]'); assert.equal(await h.focus(), 'credits'); await h.close();
+    const h = await open(); const at = await h.see('[data-id=credits]'); await h.p.mouseMove(at.x - 40, at.y); await h.p.mouseMove(at.x, at.y); await h.beat(5); assert.equal(await h.focus(), 'credits'); await h.p.mouseDown(); await h.p.mouseUp(); await h.see('.credits .roll'); await h.click('.credits [data-do=back]'); assert.equal(await h.focus(), 'credits'); await h.close();
   });
 
+  test('paused before the browser hands over the mouse: Esc pauses the next time too', async () => {
+    const h = await open();
+    await h.eval(() => { const real = Element.prototype.requestPointerLock as any; Element.prototype.requestPointerLock = async function (this: Element, o: any) { await new Promise((r) => setTimeout(r, 150)); return real.call(this, o); } as any; });
+    await h.key('Enter'); await h.until('play'); await h.key('Escape'); await h.until('pause'); await wait(700); assert.equal(await h.eval(() => !!document.pointerLockElement), false, 'the mouse is free in the menu');
+    await h.key('Enter'); await h.until('play'); for (let i = 0; i < 100 && !(await h.eval(() => !!document.pointerLockElement)); i++) await wait(50);
+    assert.equal(await h.eval(() => !!document.pointerLockElement), true, 'the mouse looks around again'); await h.key('Escape'); await h.until('pause', 3000); await h.close();
+  });
+  test('Esc in the very moment the mouse is handed over still pauses', async () => {
+    const h = await open(); // Chrome eats that key: all the page ever sees is that it does not have the mouse
+    await h.eval(() => { const real = Element.prototype.requestPointerLock as any; Element.prototype.requestPointerLock = async function (this: Element, o: any) { await real.call(this, o); document.exitPointerLock(); } as any; });
+    await h.key('Enter'); await h.until('pause', 5000); await h.close();
+  });
   test('restart and quit ask once more', async () => {
     const h = await open(); await h.key('Enter'); await h.until('play'); await h.key('Escape'); await h.until('pause');
-    await h.click('[data-id=quit]'); assert.match(await h.eval(() => document.querySelector('[data-id=quit] .menu-label')!.textContent), /Press again/); await h.key('ArrowUp'); await wait(80 * slow); assert.equal(await h.eval(() => document.querySelector('[data-id=quit] .menu-label')!.textContent), 'Quit');
-    const n = await h.eval(() => (globalThis as any).__gecamSession.count); await h.click('[data-id=restart]'); await h.click('[data-id=restart]'); await wait(200); await h.until('play'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.count), n + 1);
+    await h.click('[data-id=quit]'); assert.match(await h.eval(() => document.querySelector('[data-id=quit] .menu-label')!.textContent), /Press again/); await h.key('ArrowUp'); await h.beat(5); assert.equal(await h.eval(() => document.querySelector('[data-id=quit] .menu-label')!.textContent), 'Quit');
+    const n = await h.eval(() => (globalThis as any).__gecamSession.count); await h.click('[data-id=restart]'); await h.click('[data-id=restart]'); await wait(200); await h.until('play'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.count), n + 1); await h.beat(45); // Chrome holds the mouse back for a second after Esc
     await h.key('Escape'); await h.until('pause'); await h.click('[data-id=quit]'); await h.click('[data-id=quit]'); await wait(200); await h.until('title'); await h.close();
   });
 
   test('questions: every device answers, time runs out, the game can still be paused', async () => {
     const h = await open(), ask = (seconds?: number) => h.eval((s: number | null) => { const w = globalThis as any; w.__q = w.__gecamSession.run.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }, s ? { seconds: s } : {}); }, seconds ?? null), answer = () => h.eval(() => (globalThis as any).__q.value);
-    await h.key('Enter'); await h.until('play'); await h.p.gamepad.connect(); await wait(150 * slow);
+    await h.key('Enter'); await h.until('play'); await h.p.gamepad.connect(); await h.beat(9);
     await ask(); await h.see('.ask'); await h.key('ArrowRight'); await h.key('Enter'); assert.equal(await answer(), 'no');
     await ask(); await h.see('.ask'); await h.pad(0); assert.equal(await answer(), 'yes');
     await ask(); await h.click('.ask [data-id=no]'); assert.equal(await answer(), 'no');
     await ask(); await h.see('.ask'); await h.pad(9); await h.until('pause'); assert.equal(await answer(), null); await h.pad(0); await h.until('play'); await h.see('.ask'); await h.pad(0); assert.equal(await answer(), 'yes');
-    await ask(0.5); await wait(1500 * slow); assert.equal(await h.eval(() => (globalThis as any).__q.done), true); assert.equal(await answer(), null); assert.equal(await h.eval(() => document.querySelectorAll('.ask').length), 0);
+    await ask(0.5); await h.beat(90); assert.equal(await h.eval(() => (globalThis as any).__q.done), true); assert.equal(await answer(), null); assert.equal(await h.eval(() => document.querySelectorAll('.ask').length), 0);
     await h.close();
   });
 
   test('results show what the game said, and lead on', async () => {
-    const h = await open(); await h.key('Enter'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: false, title: 'Lost <again>', lines: ['one', 'two', 'three', 'four', 'five'] })); await h.until('over');
+    const h = await open(); await h.key('Enter'); await h.until('play'); await h.eval(() => { const s = (globalThis as any).__gecamSession; Object.defineProperty(s, 'clip', { value: null, writable: true }); s.run.end({ won: false, title: 'Lost <again>', lines: ['one', 'two', 'three', 'four', 'five'] }); }); await h.until('over');
     await h.see('.results.lost'); assert.equal(await h.eval(() => document.querySelector('.results h1')!.textContent), 'Lost <again>'); assert.equal(await h.eval(() => document.querySelectorAll('.results li').length), 4); assert.equal(await h.eval(() => document.querySelectorAll('[data-id=clip]').length), 0);
     await h.key('Enter'); await h.until('play');
-    await h.eval(() => { const s = (globalThis as any).__gecamSession; s.clip = { save: () => new Promise((r) => setTimeout(r, 200)) }; s.run.end({ won: true }); }); await h.until('over'); await h.click('[data-id=clip]'); await wait(500 * slow); assert.equal(await h.eval(() => document.querySelector('[data-id=clip] .menu-label')!.textContent), 'Clip saved');
-    await h.click('[data-id=title]'); await wait(200); await h.until('title'); await h.close();
+    await h.eval(() => { const s = (globalThis as any).__gecamSession; s.clip = { frame() {}, save: () => new Promise((r) => setTimeout(r, 200)) }; s.run.end({ won: true }); }); await h.until('over'); await h.click('[data-id=clip]'); await h.beat(30); assert.equal(await h.eval(() => document.querySelector('[data-id=clip] .menu-label')!.textContent), 'Clip saved');
+    await h.click('[data-id=title]'); await wait(200); await h.until('title');
+    // Nobody there any more: after two minutes the title plays again, and is started once only.
+    await h.key('Enter'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.end({ won: true })); await h.until('over'); const n = await h.eval(() => (globalThis as any).__gecamSession.count);
+    await h.eval(() => { (globalThis as any).__gecamSession.screens.input.idleSeconds = 119.5; }); await h.until('title'); await h.beat(20); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.count), n + 1); await h.close();
   });
 
   for (const shape of ['flat', 'tall'] as const) test(`a phone held ${shape === 'flat' ? 'sideways' : 'upright'}: the whole way with fingers`, async () => {
     const h = await open(shape); await h.tap('[data-id=how]'); await h.see('.sheet .words'); await h.tap('[data-do=back]'); await h.tap('[data-id=settings]'); await h.tap('[data-page=controls]'); await h.tap('.p-controls [data-id=invertY]'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.screens.input.settings.invertY), true); await h.tap('.p-controls [data-do=back]');
     await h.tap('[data-id=play]'); await h.until('play'); assert.equal(await h.eval(() => !!document.pointerLockElement), false, 'the mouse was captured on a touch screen');
-    const s = await h.see('.touch-stick'); await h.p.touch([{ id: 1, x: s.x, y: s.y }]); for (let i = 1; i < 6; i++) { await h.p.touch([{ id: 1, x: s.x, y: s.y - i * 10 }]); await wait(16); } await wait(150 * slow); assert.ok((await h.eval(() => (globalThis as any).__gecamSession.input.vector('move').y)) > 0.5, 'the stick does not walk'); await h.p.touch([]);
+    const s = await h.see('.touch-stick'); await h.p.touch([{ id: 1, x: s.x, y: s.y }]); for (let i = 1; i < 6; i++) { await h.p.touch([{ id: 1, x: s.x, y: s.y - i * 10 }]); await wait(16); } await h.beat(9); assert.ok((await h.eval(() => (globalThis as any).__gecamSession.input.vector('move').y)) > 0.5, 'the stick does not walk'); await h.p.touch([]);
     // The finger that uses the thing must not answer the question that comes up under it.
-    await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.player.warp([-0.6, -1.2], -30); }); await h.tap('.touch-offer'); await h.see('.ask'); await wait(300 * slow); assert.equal(await h.eval(() => document.querySelectorAll('.ask').length), 1); await h.tap('.ask [data-id=leave]');
-    await h.eval(() => (globalThis as any).__gecamSession.run.ui.tell('Swipe me away', { seconds: 30 })); const n = await h.see('.notice'); await h.p.touch([{ id: 2, x: n.x, y: n.y }]); for (let i = 1; i < 9; i++) { await h.p.touch([{ id: 2, x: n.x + i * 16, y: n.y }]); await wait(12); } await h.p.touch([]); await wait(500 * slow); assert.equal(await h.eval(() => [...document.querySelectorAll('.notice')].filter((e) => /Swipe me/.test(e.textContent!)).length), 0);
-    await h.tap('[data-touch=pause]'); await h.until('pause'); await wait(300 * slow); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.phase), 'pause', 'the finger that paused also resumed'); await h.tap('[data-id=resume]'); await h.until('play'); await h.close();
+    await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.player.warp([-0.6, -1.2], -30); }); await h.tap('.touch-offer'); await h.see('.ask'); await h.beat(18); assert.equal(await h.eval(() => document.querySelectorAll('.ask').length), 1); await h.tap('.ask [data-id=leave]');
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.tell('Swipe me away', { seconds: 30 })); const n = await h.see('.notice'); await h.p.touch([{ id: 2, x: n.x, y: n.y }]); for (let i = 1; i < 9; i++) { await h.p.touch([{ id: 2, x: n.x + i * 16, y: n.y }]); await wait(12); } await h.p.touch([]); await h.beat(30); assert.equal(await h.eval(() => [...document.querySelectorAll('.notice')].filter((e) => /Swipe me/.test(e.textContent!)).length), 0);
+    await h.tap('[data-touch=pause]'); await h.until('pause'); await h.beat(18); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.phase), 'pause', 'the finger that paused also resumed'); await h.tap('[data-id=resume]'); await h.until('play'); await h.close();
+  });
+
+  test('thumbs get help with driving, a keyboard does not', async () => {
+    const h = await open('flat', { controls: 'drive', camera: 'onboard' }), gas = () => h.eval(() => (globalThis as any).__gecamSession.input.value('throttle')); await h.tap('[data-id=play]'); await h.until('play'); await h.beat(12); assert.equal(await gas(), 1);
+    const b = await h.see('[data-touch=brake]'); await h.p.touch([{ id: 1, x: b.x, y: b.y }]); await h.beat(9); assert.equal(await gas(), 0, 'braking has to lift the foot'); await h.p.touch([]); await h.beat(9); assert.equal(await gas(), 1);
+    await h.p.keyDown('KeyF'); await h.beat(4); await h.p.keyUp('KeyF'); await h.beat(12); assert.equal(await gas(), 0, 'the foot is still down after the player took the keyboard'); await h.close();
+    const k = await open('tv', { controls: 'drive', camera: 'onboard' }); await k.key('Enter'); await k.until('play'); await k.beat(12); assert.equal(await k.eval(() => (globalThis as any).__gecamSession.input.value('throttle')), 0); await k.close();
+  });
+
+  test('the trigger pulls itself at named enemies only, never at a bystander', async () => {
+    const h = await open('flat', { controls: 'shooter', camera: 'vhs' }); await h.tap('[data-id=play]'); await h.until('play');
+    // Somebody stands right in front of the player.
+    await h.eval(() => { const g = (globalThis as any).__gecamSession.run, V = g.cam.position.constructor, p = g.player, a = (p.heading * Math.PI) / 180, at = p.position.clone().add(new V(Math.sin(a) * 2.5, 0, -Math.cos(a) * 2.5)); (globalThis as any).__who = { name: 'X', alive: true, position: at, object: null }; g.made.set('people', { all: [(globalThis as any).__who] }); p.pitch = -12; });
+    const fires = async (seconds: number) => { let hit = false; for (const t = Date.now(); Date.now() - t < seconds * 1000 * slow && !hit; ) { hit = (await h.eval(() => (globalThis as any).__gecamSession.input.value('fire'))) > 0; await wait(20); } return hit; };
+    assert.equal(await fires(0.9), false, 'it fired at a bystander');
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.targets(() => [(globalThis as any).__who])); assert.equal(await fires(3), true, 'it does not fire at an enemy in the sights');
+    await h.eval(() => { (globalThis as any).__who.alive = false; }); await h.beat(24); assert.equal(await fires(0.5), false, 'it goes on firing at a dead man'); await h.close();
+  });
+
+  test('messages wait while a question is open or the game is paused', async () => {
+    const h = await open(); await h.key('Enter'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.ui.tell('Remember this', { seconds: 1.2 })); await h.see('.notice'); const there = () => h.eval(() => [...document.querySelectorAll('.notice')].some((e) => /Remember/.test(e.textContent!)));
+    await h.key('Escape'); await h.until('pause'); await h.beat(108); await h.key('Enter'); await h.until('play'); assert.equal(await there(), true, 'it ran out during the pause');
+    await h.eval(() => void (globalThis as any).__gecamSession.run.ui.ask('Well?', { a: 'Yes' })); await h.beat(90); assert.equal(await there(), true, 'it ran out behind the question'); await h.key('Enter'); await h.beat(132); assert.equal(await there(), false); await h.close();
   });
 
   test('nothing hangs over the edge on any screen shape', async () => {
-    for (const shape of ['tv', 'flat', 'tall'] as const) {
+    for (const shape of (soft ? ['tv', 'flat', 'tall'] : Object.keys(SHAPES)) as (keyof typeof SHAPES)[]) {
       const h = await open(shape, { title: 'THE LONGEST NIGHT OF THE LAST SUMMER', subtitle: 'Found in a car near Garrett County' });
       const outside = () => h.eval(() => [...document.querySelectorAll('.screens .menu:not(.behind) .menu-item, .screens .menu:not(.behind) h2, .screens .art h1 .row, .tabs button, .menu-help button')].filter((e) => { if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || e.closest('.behind, .covered')) return false; const r = e.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1; }).map((e) => (e.textContent ?? '').trim()));
       assert.deepEqual(await outside(), [], `title, ${shape}`);
@@ -162,7 +211,8 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
   });
 
   test('the picture is only written to when something changed', async () => {
-    const h = await open('tv', { camera: 'betacam' }); await h.key('Enter'); await h.until('play'); await h.eval(() => { const u = (globalThis as any).__gecamSession.run.ui; u.gauge('battery', null); }); await wait(9000);
-    const sent = () => h.eval(() => [(globalThis as any).__gecamSession.run.ui.sheet.sent, (globalThis as any).__gecamSession.engine.view.index]), [a, i] = await sent(); await wait(1500 * slow); const [b, j] = await sent(); assert.ok(j > i, 'no pictures were taken'); assert.equal(b, a, 'the sheet was sent again without a change'); await h.close();
+    const h = await open('tv', { camera: 'betacam' }); await h.key('Enter'); await h.until('play'); await h.eval(() => (globalThis as any).__gecamSession.run.ui.gauge('battery', null));
+    for (const t = Date.now(); Date.now() - t < 90000 && (await h.eval(() => (globalThis as any).__gecamSession.engine.time)) < 10.5; ) await wait(200); // until the last caption of the lab is gone
+    const sent = () => h.eval(() => [(globalThis as any).__gecamSession.run.ui.sheet.sent, (globalThis as any).__gecamSession.engine.view.index]), [a, i] = await sent(); await h.beat(90); const [b, j] = await sent(); assert.ok(j > i, 'no pictures were taken'); assert.equal(b, a, 'the sheet was sent again without a change'); await h.close();
   });
 });

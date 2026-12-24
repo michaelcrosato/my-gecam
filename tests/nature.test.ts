@@ -1,0 +1,104 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import { Random } from '../engine/src/core/random.ts';
+import { Ground, wander, woodland } from '../engine/src/place/nature/ground.ts';
+import { addHeights, HeightSolid } from '../engine/src/place/nature/heights.ts';
+import { Land, madeUp } from '../engine/src/place/nature/land.ts';
+import { fbm2, hash2, noise2 } from '../engine/src/place/nature/noise.ts';
+import { fern, litter, log, rock, snag, sticks, stump, tuft } from '../engine/src/place/nature/plants.ts';
+import { pose, post, solidOnly, Spacing } from '../engine/src/place/nature/planting.ts';
+import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from '../engine/src/place/nature/trees.ts';
+import { straight } from '../engine/src/place/nature/wilderness.ts';
+import { World } from '../engine/src/world/index.ts';
+
+(globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } }; // Node has none
+const LIB = path.resolve(import.meta.dirname, '../library');
+const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), layer = () => 0;
+const world = () => { const g: any = { scene: new THREE.Scene(), rng: new Random(3) }, w = new World(g); g.world = w; return { g, w }; };
+const wood = (o: Partial<ConstructorParameters<typeof Ground>[0]> = {}) => new Ground({ size: 160, seed: 5, shape: woodland(5, 0.6, 50), inner: 50, cells: 256, ...o });
+
+test('noise is steady, smooth and stays in range', () => {
+  assert.equal(hash2(3, -7), hash2(3, -7)); assert.notEqual(hash2(3, -7), hash2(-7, 3));
+  let lo = 1, hi = -1, step = 0;
+  for (let i = 0; i < 4000; i++) { const x = i * 0.037 - 60, v = noise2(x, x * 0.7); lo = Math.min(lo, v); hi = Math.max(hi, v); step = Math.max(step, Math.abs(noise2(x + 0.001, x * 0.7) - v)); assert.ok(Math.abs(fbm2(x, 3, 5)) <= 1); }
+  assert.ok(lo >= -1 && hi <= 1 && hi - lo > 1.4); assert.ok(step < 0.01, `jumps by ${step}`);
+});
+test('ground answers rays and feet the same as its own height', () => {
+  const g = wood(), s = new HeightSolid(g), r = new Random(9), out: any = {};
+  for (let i = 0; i < 1500; i++) {
+    const x = r.range(-70, 70), z = r.range(-70, 70), y = s.height(x, z)!, a = r.range(0, 6.28), e = r.range(-1.3, -0.05), d = [Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)];
+    assert.ok(s.ray(x, y + 9, z, 0, -1, 0, 100, out)); assert.ok(Math.abs(out.t - 9) < 1e-3);
+    if (s.ray(x, y + 5, z, d[0], d[1], d[2], 300, out)) assert.ok(Math.abs(s.height(x + d[0] * out.t, z + d[2] * out.t)! - (y + 5 + d[1] * out.t)) < 2e-3);
+  }
+});
+test('the drawn mesh keeps to the walkable ground and has no torn edges', () => {
+  const g = wood({ trails: [{ points: wander([[0, 45], [6, 5], [-20, -45]], 3), width: 1.2 }] }), m = g.mesh(0.03, 0.3), s = new HeightSolid(g), uses = new Map<string, number>();
+  for (let i = 0; i < m.index.length; i += 3) {
+    const [a, b, c] = [m.index[i], m.index[i + 1], m.index[i + 2]], P = (k: number) => V(m.position[k * 3], m.position[k * 3 + 1], m.position[k * 3 + 2]), mid = P(a).add(P(b)).add(P(c)).divideScalar(3);
+    if (Math.max(Math.abs(mid.x), Math.abs(mid.z)) < 48) assert.ok(Math.abs(mid.y - s.height(mid.x, mid.z)!) < 0.16, 'within a hand of the true ground');
+    assert.ok(P(b).sub(P(a)).cross(P(c).sub(P(a))).y > 0, 'faces up');
+    for (const [p, q] of [[a, b], [b, c], [c, a]]) { const k = p < q ? `${p},${q}` : `${q},${p}`; uses.set(k, (uses.get(k) ?? 0) + 1); }
+  }
+  const rim = 79.9; let open = 0;
+  for (const [k, n] of uses) if (n === 1) { const [p, q] = k.split(',').map(Number); if (![p, q].every((v) => Math.max(Math.abs(m.position[v * 3]), Math.abs(m.position[v * 3 + 2])) > rim)) open++; }
+  assert.equal(open, 0, 'every inner edge has two triangles'); assert.ok(m.index.length / 3 < 90000);
+});
+test('people walk on it, stop at trunks and find ways round them', () => {
+  const { g, w } = world(), ground = wood(), floor = new THREE.Object3D();
+  g.scene.add(floor); addHeights(g, floor, ground);
+  const at = pose(0, ground.y(0, -4), -4, 0, 1), t = grow(SPECIES.oak, 4), stems = new THREE.Group(); for (const m of solidOnly([{ mold: post(t.radius), at: [at] }], 30)) { stems.add(m); assert.equal(m.userData.rays, false); }
+  w.add(stems, { surface: 'wood' });
+  const b = { position: V(0, ground.y(0, 0) + 0.5, 0), velocity: V(0, 0, 0), radius: 0.27, height: 1.78 };
+  let near = 9, high = 0; for (let i = 0; i < 300; i++) { b.velocity.x = 0; b.velocity.z = -1.6; b.velocity.y -= 9.81 / 60; w.walk(b, 1 / 60); near = Math.min(near, Math.hypot(b.position.x, b.position.z + 4)); if (i > 30) high = Math.max(high, Math.abs(b.position.y - ground.y(b.position.x, b.position.z))); }
+  assert.ok(near > t.radius + 0.2, `never inside the trunk: ${near.toFixed(2)} m from its middle`); assert.ok(high < 0.13, `does not climb it: ${high.toFixed(2)} m`);
+  const c = { position: V(20, ground.y(20, 20) + 0.4, 20), velocity: V(0, 0, 0), radius: 0.27, height: 1.78 }; let worst = 0; for (let i = 0; i < 600; i++) { c.velocity.x = 1.5; c.velocity.z = -1.1; c.velocity.y -= 9.81 / 60; w.walk(c, 1 / 60); if (i > 30) worst = Math.max(worst, Math.abs(c.position.y - ground.y(c.position.x, c.position.z))); } assert.ok(worst < 0.13 && c.position.x > 34, `feet follow the ground: ${worst.toFixed(3)} m, x ${c.position.x.toFixed(1)}`);
+  assert.equal(w.sees(V(0, ground.y(0, 0) + 1.5, 0), V(0, ground.y(0, -9) + 1.5, -9)), false, 'a trunk hides what is behind it');
+  const way = w.path(V(0, ground.y(0, 0), 0), V(0, ground.y(0, -9), -9)); assert.ok(way.length >= 2 && way.at(-1)!.distanceTo(V(0, ground.y(0, -9), -9)) < 1.2);
+  w.remove(floor); assert.equal(w.ground(30, 30).y, 0, 'gone with its owner');
+});
+test('a brook runs downhill, below its banks, and a path is worn in', () => {
+  const shape = woodland(8, 0.8, 50), g = new Ground({ size: 160, seed: 8, shape, inner: 50, cells: 512, streams: [{ points: wander([[-70, -10], [0, 8], [70, -5]], 4, 2), width: 2 }], trails: [{ points: wander([[0, 60], [4, 25]], 2), width: 1.2 }] }), b = g.brooks[0];
+  for (let i = 1; i < b.level.length; i++) assert.ok(b.level[i] < b.level[i - 1], 'always down');
+  let below = 0; for (let i = 20; i < b.points.length - 20; i += 7) { const [x, z] = b.points[i]; if (g.y(x, z) < b.level[i]) below++; } assert.ok(below > 10, 'the bed lies under water');
+  assert.ok(g.read(g.toPath, 0, 60) < 0.7 && g.read(g.toPath, 30, 40) > 5);
+});
+test('trees: right sizes, whole numbers, fewer triangles with every level, the same for the same seed', () => {
+  for (const [name, s] of [...Object.entries(SPECIES), ...Object.entries(YOUNG)] as [string, any][]) {
+    const t = grow(s, 11), tris = [0, 1, 2, 3].map((l) => { const p = shapeTree(t, l as 0, layer, layer); for (const m of Object.values(p)) { assert.ok([...m.position, ...m.normal, ...m.uv, ...m.extra].every(Number.isFinite), `${name} level ${l}`); assert.ok(m.index.every((i: number) => i < m.count)); } return Object.values(p).reduce((a, m) => a + m.triangles, 0); });
+    assert.ok(t.height >= s.h[0] && t.height <= s.h[1], name); assert.ok(tris[0] > tris[1] && tris[1] >= tris[2] && tris[2] >= tris[3], `${name}: ${tris}`); assert.ok(tris[0] < 22000, `${name}: ${tris[0]}`);
+    const again = shapeTree(grow(s, 11), 1, layer, layer); assert.deepEqual(again.bark.position.slice(0, 60), shapeTree(t, 1, layer, layer).bark.position.slice(0, 60));
+  }
+});
+test('bark faces outwards, and what light meets stays inside what is drawn', () => {
+  const t = grow(SPECIES.beech, 6), B = shapeTree(t, 0, layer, layer).bark, T = shadowTree(t).trunk;
+  let out = 0, all = 0; for (let i = 0; i < 16 * 20 * 6; i += 3) { const [a, b, c] = [0, 1, 2].map((k) => V(B.position[B.index[i + k] * 3], B.position[B.index[i + k] * 3 + 1], B.position[B.index[i + k] * 3 + 2])), n = b.clone().sub(a).cross(c.clone().sub(a)), k = B.index[i] * 3; all++; if (n.dot(V(B.normal[k], B.normal[k + 1], B.normal[k + 2])) > 0) out++; }
+  assert.ok(out / all > 0.97, `${out} of ${all}`);
+  const width = (m: { position: number[] }, y0: number, y1: number) => { let r = 0; for (let i = 0; i < m.position.length; i += 3) if (m.position[i + 1] > y0 && m.position[i + 1] < y1) r = Math.max(r, Math.hypot(m.position[i], m.position[i + 2])); return r; };
+  assert.ok(width(T, 1, 5) < width(B, 1, 5), 'slimmer than the bark');
+});
+test('small things are sound', () => {
+  const parts = [fern(1, layer, 0).leaf, tuft('grass_dry', 1, layer).leaf, litter(['oak_dry'], 1, layer, 60).leaf, sticks(1, layer, 9).bark, log(2, layer, 0).look.bark, stump(3, layer, 0).look.bark, snag(4, layer, 1).look.bark, rock(5, 0, 2)];
+  for (const m of parts) { assert.ok(m.triangles > 1); assert.ok([...m.position, ...m.normal].every(Number.isFinite)); }
+  const s = new Spacing(6); s.take(0, 0, 3); assert.equal(s.free(2, 1, 1), false); assert.equal(s.free(4, 0, 1), true);
+});
+test('wild land: heights follow the map, water is level, strips are flat, far rays hit', () => {
+  const land = new Land(madeUp(4, 16384, 512)), c = land.c;
+  let off = 0; for (let i = 0; i < 400; i++) { const a = 60 + ((i * 37) % 390), b = 60 + ((i * 91) % 390), x = (a + 0.5) * 32 - 8192, z = (b + 0.5) * 32 - 8192; if (land.shore(x, z) > 80) off = Math.max(off, Math.abs(land.y(x, z) - c.h[b * 512 + a])); } assert.ok(off < 90, `made-up relief stays small: ${off.toFixed(1)} m`);
+  const grade = { x: 1200, z: -900, dx: 0.6, dz: -0.8, long: 250, wide: 13, y: land.y(1200, -900), rise: 0.02 }; land.grades.push(grade); land.forget();
+  const r = straight(land, grade), y0 = r.at(0).point.y; for (let d = 0; d <= 500; d += 20) for (const s of [-10, 0, 10]) assert.ok(Math.abs(r.at(d, s).point.y - (y0 + d * 0.02)) < 0.12, 'graded');
+  assert.equal(r.length, 500); assert.ok(Math.abs(r.at(0).heading - 36.87) < 0.01); const p = r.at(120, 6).point, n = r.nearest(p); assert.ok(Math.abs(n.distance - 120) < 1e-6 && Math.abs(n.side - 6) < 1e-6);
+  const h = new HeightSolid(land), o: any = {}; assert.ok(h.ray(1200, grade.y + 400, -900, 0.8, -0.2, 0.55, 9000, o)); assert.ok(h.ray(1200, 5000, -900, 0, -1, 0, 9000, o) && Math.abs(5000 - o.t - grade.y) < 0.2);
+  const lake: number[] = []; for (let i = 0; i < 4000 && lake.length < 40; i++) { const x = ((i * 97) % 12000) - 6000, z = ((i * 61) % 12000) - 6000; if (land.shore(x, z) < -60 && land.shore(x + 40, z) < -60) lake.push(Math.abs(land.y(x, z) - land.y(x + 40, z))); } assert.ok(lake.length > 5 && Math.max(...lake) < 1.2, 'no hills in the water');
+});
+test('library: files are there, small enough, and may be sold', () => {
+  const items = JSON.parse(fs.readFileSync(path.join(LIB, 'index/nature.json'), 'utf8')) as Record<string, any>; let sum = 0;
+  for (const [id, it] of Object.entries(items)) {
+    assert.match(id, /^[a-z][a-z0-9_:]*$/); for (const f of Object.values(it.files) as string[]) assert.ok(fs.existsSync(path.join(LIB, f)), `${id}: ${f}`);
+    assert.ok(it.about && it.author && it.source, id); assert.match(it.licence, /^(CC0|CC BY 4\.0|public domain)/, id); assert.doesNotMatch(JSON.stringify(it), /NonCommercial|by-nc|\.work/i, id); sum += it.bytes;
+    for (const n of it.needs ?? []) assert.ok(items[n] || !n.startsWith('veg_'), `${id} needs ${n}`);
+  }
+  assert.ok(sum < 26e6, `${(sum / 1e6).toFixed(1)} MB`); assert.ok(Object.values(items).filter((i) => i.kind === 'backdrop').length >= 12); assert.equal(Object.values(items).filter((i) => i.kind === 'terrain').length, 6);
+});

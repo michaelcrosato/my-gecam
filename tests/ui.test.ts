@@ -66,8 +66,8 @@ describe('closed captions', () => {
   });
   test('with a voice it lasts as long as the voice', () => { const c = new Cues(); c.add('Did you hear that?', { seconds: 5 }); show(c, 5); assert.equal(c.rows.length, 1); show(c, 0.7); assert.equal(c.rows.length, 0); });
   test('an unseen speaker is named once, not in every sentence', () => {
-    const c = new Cues(); c.add('Over here.', { who: 'Mike', unclear: true }); assert.deepEqual(c.rows, ['MIKE: OVER HERE.']); show(c, 2); c.add('Hurry up.', { who: 'Mike', unclear: true }); assert.deepEqual(c.rows, ['HURRY UP.']);
-    show(c, 12); c.add('Still here.', { who: 'Mike', unclear: true }); assert.deepEqual(c.rows, ['MIKE: STILL HERE.']); c.add('Yes.', { who: 'Josh', unclear: false }); assert.deepEqual(c.rows, ['MIKE: STILL HERE.', 'YES.']);
+    const c = new Cues(); c.add('Over here.', { who: 'Theo', unclear: true }); assert.deepEqual(c.rows, ['THEO: OVER HERE.']); show(c, 2); c.add('Hurry up.', { who: 'Theo', unclear: true }); assert.deepEqual(c.rows, ['HURRY UP.']);
+    show(c, 12); c.add('Still here.', { who: 'Theo', unclear: true }); assert.deepEqual(c.rows, ['THEO: STILL HERE.']); c.add('Yes.', { who: 'Owen', unclear: false }); assert.deepEqual(c.rows, ['THEO: STILL HERE.', 'YES.']);
   });
   test('people who talk over each other still get two rows only; a new line replaces the same mouth', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A' }); c.add('Two is talking here.', { who: 'B' }); c.add('Three is as well.', { who: 'C' }); assert.equal(c.rows.length, 2); assert.equal(c.rows[1], 'THREE IS AS WELL.');
@@ -100,6 +100,7 @@ describe('styles', () => {
     assert.equal(styleFor({ camera: 'film16color', controls: 'fly' }), 'film'); assert.equal(styleFor({ camera: 'betacam', controls: 'walk' }), 'station'); assert.equal(styleFor({ controls: 'walk' }), 'tape'); assert.equal(styleFor({ camera: 'cctv', controls: 'walk' }), 'evidence');
   });
   test('a game may choose its own', () => { const l = lookOf({ spec: { camera: 'hi8', controls: 'walk', style: 'station', station: '9' } as never }); assert.deepEqual(l, { style: 'station', caption: 'news', station: '9' }); });
+  test('a style that does not exist names the ones that do', () => { assert.throws(() => lookOf({ spec: { controls: 'walk', style: 'tapes' } as never }), /no style called "tapes"[\s\S]*"tape"/); });
   const card = { title: 'BIG <FEET>, SMALL TOWN', sub: 'a & b', lines: [], date: '1991-06-08 15:20', machine: 'betacam', station: '6' };
   test('titles and endings in every style, with the text made safe', () => {
     for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) {

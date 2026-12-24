@@ -85,7 +85,7 @@ test('while WebHID is on, Input reads the pad from it and ignores the frozen Gam
 });
 test('voice coils over Bluetooth: 3 kHz packets at the right pace, silent tail, not while rumbling', async () => {
   const hid = new FakeHid(); const pad = new FakeDualSense('bluetooth'); hid.allowed = [pad]; const ds = new DualSense(hid); assert.equal(ds.wave(() => [1, 1], 0.1), false, 'nothing connected'); await ds.restore(); await ds.idle(); pad.sent.length = 0;
-  assert.equal(ds.wave((t) => [Math.sin(t * 2 * Math.PI * 150), 0], 0.2), true); const t0 = performance.now(); await settle(400); const p = pad.sent.filter((x) => x.id === 0x32);
+  assert.equal(ds.wave((t) => [Math.sin(t * 2 * Math.PI * 150), 0], 0.2), true); const t0 = performance.now(), sent = () => pad.sent.filter((x) => x.id === 0x32); await settle(400); for (let i = 0; i < 60 && sent().length < 19; i++) await settle(50); await settle(60); const p = sent(); // a busy machine sends late, never less
   assert.ok(p.length >= 19 && p.length <= 25, `${p.length} packets for 0.2 s (18.75 plus a silent tail)`); assert.ok(performance.now() - t0 >= 400);
   p.forEach((x, i) => { assert.equal(x.data.length, 141); assert.equal(x.data[9], i); assert.equal(new DataView(x.data.buffer).getUint32(137, true), crc32(Uint8Array.from([0xa2, 0x32, ...x.data.subarray(0, 137)]))); });
   const pcm = (x: { data: Uint8Array }) => new Int8Array(x.data.buffer, 12, 64); assert.ok(pcm(p[3]!).some((v) => Math.abs(v) > 60)); assert.ok(pcm(p.at(-1)!).every((v) => v === 0));

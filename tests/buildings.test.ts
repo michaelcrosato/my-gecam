@@ -1,0 +1,102 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { Random } from '../engine/src/core/random.ts';
+import { HALF, Plan, type PlanRoom, readText } from '../engine/src/place/buildings/plan.ts';
+import { nameRooms, openUp } from '../engine/src/place/buildings/rooms.ts';
+import { around } from '../engine/src/place/buildings/shell.ts';
+import { Space } from '../engine/src/place/buildings/space.ts';
+import { Stage } from '../tools/lib/stage.mjs';
+
+const ROOT = path.resolve(import.meta.dirname, '..');
+const draw = (text: string, names = {}): Plan => { const list: PlanRoom[] = [], st: any[] = []; readText(text, 0, 1, names, list, st); nameRooms(list); return new Plan(list, st.map((s) => ({ ...s, level: 0, room: 0 })), [{ y: 0, height: 2.45 }]); };
+const FLAT = 'LLLLLKKKK\nLLLLLKKKK\nLLLLLKKKK\nHHHHHHHWW\nBBBBHHHWW\nBBBBCCCCC\nBBBBCCCCC\nBBBBCCCCC';
+
+describe('plans', () => {
+  test('letters become rooms, and walls stand between them', () => {
+    const p = draw(FLAT);
+    assert.deepEqual(p.rooms.map((r) => r.name), ['living', 'kitchen', 'hallway', 'bathroom', 'bedroom', 'child']);
+    assert.equal(p.at(0, -4, -3.5), 0); assert.equal(p.at(0, 40, 0), -1);
+    const w = p.between(0, 1); assert.equal(w.length, 1); assert.equal(w[0].b - w[0].a, 3);
+  });
+  test('wall faces stop short in inner corners and run past outer ones', () => {
+    const p = draw('LLK\nLLK\nLL.'), w = p.walls.find((q) => q.axis === 'z' && q.low === 0 && q.high === 1)!;
+    assert.equal(p.end(w, false, false, HALF), -HALF); // the living room's corner at the outside wall
+    assert.equal(p.end(w, false, true, HALF), 0);      // its wall simply goes on
+  });
+  test('every room can be reached and has light, for many seeds', () => {
+    for (let seed = 1; seed < 40; seed++) {
+      const p = draw(FLAT); openUp(p, new Random(seed), { state: 'lived_in' });
+      const have = p.connected(-1); p.rooms.forEach((r, i) => assert.ok(have.has(i), `seed ${seed}: ${r.name} is walled in`));
+      assert.ok(p.walls.some((w) => w.openings.some((o) => o.kind === 'window' && (w.low === 0 || w.high === 0))), `seed ${seed}: no window in the living room`);
+      for (const w of p.walls) for (const o of w.openings) { assert.ok(o.a >= w.a + HALF - 1e-6 && o.b <= w.b - HALF + 1e-6, 'an opening runs into a corner'); for (const q of w.openings) if (q !== o) assert.ok(o.b < q.a || o.a > q.b, 'two openings overlap'); }
+    }
+  });
+  test('nothing opens onto a flight of stairs', () => {
+    const p = draw('LLLHH\nLLL^H\nLLL^H\nLLL^H\nLLLHH'), hall = p.rooms.findIndex((r) => r.type === 'hallway');
+    openUp(p, new Random(3), { state: 'lived_in' });
+    for (const w of p.between(0, hall)) for (const o of w.openings) assert.ok(o.b <= -1.5 + 1e-6 || o.a >= 1.5 - 1e-6, `door at ${o.a}..${o.b}`);
+  });
+  test('mistakes say what to do', () => {
+    assert.throws(() => draw('LLQ\nLLQ'), /letter "Q".*\n.*Fix: letters: L living/s);
+    assert.throws(() => draw('LLb', { b: 'bedrom' }), /did you mean "bedroom"/);
+    assert.throws(() => draw('LL^\nLLL\nLLL'), /too steep to climb.*\n.*at least 3 arrows/s);
+    assert.throws(() => draw('  \n '), /the plan is empty/);
+    assert.throws(() => openUp(draw(FLAT), new Random(1), { state: 'tidy', doors: [['living', 'child']] }), /do not touch.*rooms next to "living"/s);
+    assert.throws(() => openUp(draw(FLAT), new Random(1), { state: 'tidy', doors: [['cellar', 'child']] }), /which is no room here/);
+  });
+  test('openings above each other are both cut out', () => {
+    const area = around(0, 4, 0, 6, [{ a: 1, b: 2, y0: 1, y1: 2 }, { a: 0.5, b: 2.5, y0: 3, y1: 5 }]).reduce((s, [a, y0, b, y1]) => s + (b - a) * (y1 - y0), 0);
+    assert.ok(Math.abs(area - (24 - 1 - 4)) < 1e-6, `${area}`);
+  });
+});
+
+describe('furnishing', () => {
+  test('furniture keeps out of doorways and never walls anybody in', () => {
+    for (let seed = 1; seed < 25; seed++) {
+      const p = draw(FLAT), r = new Random(seed); openUp(p, r, { state: 'lived_in' });
+      const s = new Space(p, 0, r); let n = 0;
+      for (let i = 0; i < 30; i++) { const spot = s.wall(r.range(0.4, 2), r.range(0.3, 0.9), 1, { want: 'corner' }); if (spot) n++; assert.ok(s.open(), `seed ${seed}: the doors are cut off from each other`); if (spot?.edge) for (const [a, b] of spot.edge.doors) assert.ok(spot.s + spot.w / 2 <= a || spot.s - spot.w / 2 >= b, 'something stands in a doorway'); }
+      assert.ok(n >= 4, `only ${n} things fitted`); const at = s.stand(); assert.ok(s.fits(at.x, at.z, 180, 0.6, 0.6, true));
+    }
+  });
+});
+
+describe('the furniture and material library', () => {
+  const read = (f: string) => JSON.parse(fs.readFileSync(path.join(ROOT, 'library/index', f), 'utf8')) as Record<string, any>, models = read('models.json'), materials = read('materials.json');
+  test('every file is there, licensed, described and of a sensible size', () => {
+    let bytes = 0;
+    for (const [id, it] of Object.entries({ ...models, ...materials })) {
+      for (const f of Object.values(it.files) as string[]) { const p = path.join(ROOT, 'library', f); assert.ok(fs.existsSync(p), `${id}: ${f} is missing`); bytes += fs.statSync(p).size; }
+      assert.match(it.licence, /^(CC0-1\.0|CC-BY-4\.0)$/, id); assert.ok(it.author && it.source, `${id}: who made it?`); assert.match(id, /^(place:\w+|[a-z][a-z0-9_]*)$/);
+      if (it.kind === 'model') { const [w, h, d] = it.data.size; assert.ok(Math.max(w, h, d) > 0.02 && Math.max(w, h, d) < 62, `${id} is ${it.data.size} m`); assert.ok(it.about.length > 15, id); }
+    }
+    assert.ok(bytes < 34e6, `${(bytes / 1e6).toFixed(1)} MB`); assert.ok(Object.keys(models).length > 250 && Object.keys(materials).length > 90);
+  });
+  test('generators only ask for things that exist', () => {
+    const all = new Set(fs.readdirSync(path.join(ROOT, 'library/index')).flatMap((f) => Object.keys(read(f))));
+    for (const [id, it] of Object.entries(models)) if (it.kind === 'kit') { assert.ok(it.hidden); for (const n of it.needs) assert.ok(all.has(n), `${id} needs "${n}"`); }
+  });
+});
+
+describe('in the browser', { timeout: 1200000 }, () => {
+  const soft = process.env.GC_GPU === 'swiftshader'; let s: any;
+  before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/rooms'), { gpu: soft ? 'swiftshader' : undefined, width: 480, height: 360 }); });
+  after(async () => { await s?.close(); });
+  test('one can walk from room to room and up the stairs', async () => {
+    await s.call('begin', true, 1); const st = await s.call('advance', 115, 0);
+    assert.equal(st.over?.won, true, JSON.stringify(st.journal));
+  });
+  test('doors lock, burst, close and let light through', async () => {
+    await s.call('begin', false, 1); await s.call('advance', 0.5, 0);
+    const r = await s.page.eval(async () => {
+      const x = (globalThis as any).gecam.session, g = x.run, d = x.state.row.door(), steps = (n: number) => { for (let i = 0; i < n; i++) x.engine.step(); }, out: any = { rooms: d.rooms };
+      d.close(0.1); steps(20); out.shut = d.angle; out.blind = g.world.sees(d.sides[0].clone().setY(d.position.y + 1.2), d.sides[1].clone().setY(d.position.y + 1.2));
+      d.locked = true; d.strength = 2; d.open(); steps(60); out.locked = d.angle; out.first = d.kick(); out.second = d.kick(); steps(60); out.burst = d.angle; out.through = g.world.sees(d.sides[0].clone().setY(d.position.y + 1.2), d.sides[1].clone().setY(d.position.y + 1.2));
+      const room = x.state.row.rooms.living; room.light(true); out.on = room.lamps.some((l: any) => l.on); room.light(false); out.off = room.lamps.every((l: any) => !l.on); out.where = x.state.row.roomAt(x.state.row.spots.kitchen);
+      return out;
+    });
+    assert.ok(r.rooms.includes('outside')); assert.equal(r.shut, 0); assert.equal(r.blind, false); assert.equal(r.locked, 0); assert.equal(r.first, false); assert.equal(r.second, true); assert.ok(r.burst > 60, `${r.burst}`); assert.equal(r.through, true); assert.equal(r.on, true); assert.equal(r.off, true); assert.equal(r.where, 'kitchen');
+  });
+});
