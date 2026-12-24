@@ -210,13 +210,13 @@ function release(root: Object3D): void {
   root.traverse((o) => {
     const m = o as Mesh;
     if (!m.isMesh) return;
-    if ((m as any).isInstancedMesh) (m as any).dispose();
-    if (!m.geometry.userData.keep && !seen.has(m.geometry)) { seen.add(m.geometry); m.geometry.dispose(); }
+    if ((m as any).isInstancedMesh) (m as any).dispose?.();
+    if (!m.geometry.userData.keep && !seen.has(m.geometry)) { seen.add(m.geometry); m.geometry.dispose?.(); }
     for (const a of Array.isArray(m.material) ? m.material : [m.material]) {
       if (seen.has(a) || a.userData.keep) continue;
       seen.add(a);
-      for (const k in a) { const t = (a as any)[k]; if (t?.isTexture && !t.userData.keep && !seen.has(t)) { seen.add(t); t.dispose(); } }
-      a.dispose();
+      for (const k in a) { const t = (a as any)[k]; if (t?.isTexture && !t.userData.keep && !seen.has(t)) { seen.add(t); t.dispose?.(); } }
+      a.dispose?.();
     }
   });
 }
