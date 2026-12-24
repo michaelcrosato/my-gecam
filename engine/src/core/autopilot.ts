@@ -55,6 +55,7 @@ export class Bot implements Pad {
       return along > 0.4 && along < far + 14 && off.addScaledVector(dir, -along).length() < 0.35 + along * 0.05 && g.world.sees(eye, c, [who, who.object, p, p.object, ...mine]);
     });
     if (risk) { if (g.time > this.aside.until) this.aside = { until: g.time + 0.9, way: this.aside.way * (g.time - this.aside.until < 0.2 ? -1 : 1) }; this.v.vector('move', this.aside.way * 0.7, 0); this.steady = 0; return true; }
+    this.v.vector('move', 0, 0);
     const gun = g.weapons.current;
     if (gun && gun.rounds === 0) { if (g.time - this.fired > 0.6) { this.fired = g.time; this.v.press('reload'); } return true; }
     if (this.steady > 0.3 && g.time - this.fired > 0.33) { this.fired = g.time; this.v.press('fire'); }
@@ -67,8 +68,8 @@ export class Bot implements Pad {
 
   walkTo(to: Place | Target, o: { run?: boolean; near?: number } = {}): boolean {
     const p = this.g.player, goal = this.where(to), near = o.near ?? 0.9, d = Math.hypot(goal.x - p.position.x, goal.z - p.position.z);
-    // Near means near on foot: three metres away behind a wall is not there yet.
-    if (d < near && Math.abs(goal.y - p.position.y) < 1.6 && (d < 0.8 || this.onFoot(goal) < near * 1.6 + 0.8)) { this.v.vector('move', 0, 0); this.v.set('run' in (this.g.input as any).actionNames?.() ? 'run' : this.runName(), false); this.route = null; return true; }
+    // Near means near on foot and in view: three metres away behind a wall or a closed door is not there yet.
+    if (d < near && Math.abs(goal.y - p.position.y) < 1.6 && (d < 0.8 || (this.onFoot(goal) < near * 1.6 + 0.8 && this.inView(goal, to)))) { this.v.vector('move', 0, 0); this.v.set('run' in (this.g.input as any).actionNames?.() ? 'run' : this.runName(), false); this.route = null; return true; }
     if (!this.route || this.route.to.distanceTo(goal) > 1 || this.g.time - this.route.at > 2.5 || !this.route.way.length) this.route = { to: goal, way: this.g.world.path(p.position, goal), at: this.g.time };
     const way = this.route.way;
     while (way.length > 1 && Math.hypot(way[0].x - p.position.x, way[0].z - p.position.z) < 0.55) way.shift();
@@ -85,6 +86,10 @@ export class Bot implements Pad {
     this.was.copy(p.position);
     if (this.stuck > 0.6) { this.v.vector('move', this.g.rng.chance(0.5) ? 0.9 : -0.9, -0.3); if (this.stuck > 1.1) { this.route = null; this.stuck = 0; } }
     return false;
+  }
+  private inView(goal: Vector3, what: unknown): boolean {
+    const g = this.g, me = g.player.person, skip = [what, (what as any)?.object, g.player, me, me?.object];
+    return [1.2, 0.25].some((up) => g.world.sees(g.cam.position, goal.clone().setY(goal.y + up), skip));
   }
   /** Metres still to walk along the path to a place, worked out twice a second. */
   private onFoot(goal: Vector3): number {

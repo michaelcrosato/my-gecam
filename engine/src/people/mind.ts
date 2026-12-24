@@ -45,7 +45,9 @@ abstract class Watcher {
     for (const f of this.foes) {
       if (!standing(f.who)) { f.seen = false; f.notice = 0; continue; }
       headOf(f.who, v); const d = v.distanceTo(eye), off = Math.abs(wrap((Math.atan2(v.x - eye.x, -(v.z - eye.z)) * 180) / Math.PI - p.heading));
-      let clear = d < 90 && (off < 75 || (off < 105 && d < 9) || d < 1.6);
+      // Behind their back they hear steps, and see their own shadow jump on the wall when a torch is pointed at them.
+      const b = f.who as any, steps = d < 4.5 && (b.speed ?? 0) > 0.6 && !b.crouching, beam = b.torch?.on && d < 12 && Math.abs(wrap((Math.atan2(eye.x - v.x, -(eye.z - v.z)) * 180) / Math.PI - (b.heading ?? 0))) < 14;
+      let clear = d < 90 && (off < 75 || (off < 105 && d < 9) || d < 1.6 || steps || beam);
       if (clear && !this.g.world.sees(eye, v)) { chestOf(f.who, w); clear = this.g.world.sees(eye, w); }
       if (!clear) { f.seen = false; f.notice = Math.max(0, f.notice - span * 0.25); continue; }
       const lit = this.people.lightAt(v), t = f.who as any, moving = t.speed ?? 0, range = (lit > 3 ? 70 : 4 + lit * 20) * (t.crouching ? 0.6 : 1) * (moving > 3 ? 1.35 : 1) * (t.torch?.on ? 3 : 1) * (off > 45 ? 0.55 : 1);

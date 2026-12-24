@@ -11633,6 +11633,14 @@
    "paint": "#e5e5e2",
    "plate": null,
    "colors": "race",
+   "numbers": {
+    "door": [
+     -0.035,
+     0.605,
+     0.31
+    ],
+    "ink": "black"
+   },
    "drive": {
     "layout": "rwd",
     "cg": 0.41,
@@ -11684,7 +11692,7 @@
     }
    }
   },
-  "bytes": 186490,
+  "bytes": 185970,
   "licence": "CC0-1.0",
   "author": "made for this library",
   "source": "library/make/vehicles/cargen.py",
@@ -12002,6 +12010,18 @@
    "paint": "#273fa0",
    "plate": null,
    "colors": "race",
+   "numbers": {
+    "door": [
+     -0.01,
+     0.6,
+     0.47
+    ],
+    "roof": [
+     0.38,
+     0.86
+    ],
+    "ink": "white"
+   },
    "drive": {
     "layout": "rwd",
     "cg": 0.42,
@@ -12051,7 +12071,7 @@
     }
    }
   },
-  "bytes": 154002,
+  "bytes": 153200,
   "licence": "CC0-1.0",
   "author": "made for this library",
   "source": "library/make/vehicles/cargen.py",

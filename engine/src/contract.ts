@@ -398,7 +398,7 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'l
   walkTo(to: Place | Target, o?: { run?: boolean; near?: number }): boolean;
   /** Turns the view towards it at a human pace. True when on it. */
   lookAt(what: Place | Target, o?: { speed?: number }): boolean;
-  /** Aims and fires at somebody when the sights are steady, spares whoever stands in front of or behind them, reloads. False while there is no free line: walk on then. */
+  /** Stands, aims and fires at somebody when the sights are steady, steps aside for whoever is in front of or behind them, reloads. False while there is no free line: walk on then. */
   shoot(who: Person): boolean;
   /** Drives the player's car along a route. */
   drive(route: Route, o?: { kmh?: number; skill?: number }): void;

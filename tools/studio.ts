@@ -16,7 +16,7 @@ export default game({
       else if (kind === 'vehicle' || kind === 'aircraft') what = g.vehicles.add(id, { at: [x, 0], facing: 215 });
       else if (kind === 'picture') what = g.props.picture(id, { at: [x, 0], facing: 180, lit: false });
       else if (kind === 'material') { const m = g.props.material(id), t = (m.userData.metres as number) ?? 2, wall = new THREE.PlaneGeometry(3, 2.4), floor = new THREE.PlaneGeometry(3, 2).rotateX(-Math.PI / 2); for (const [p, w, h] of [[wall, 3, 2.4], [floor, 3, 2]] as const) for (let k = 0; k < 4; k++) p.attributes.uv.setXY(k, (p.attributes.uv.getX(k) * w) / t, (p.attributes.uv.getY(k) * h) / t); g.world.add(new THREE.Mesh(wall, m), { at: [x, 1.2, -1], solid: false }); g.world.add(new THREE.Mesh(floor, m), { at: [x, 0.01, 0], solid: false }); size.set(3, 2.4, 2); centre.set(x, 1.1, -0.4); }
-      else what = g.props.add(id, { at: [x, 0], facing: 25, solid: false });
+      else what = g.props.add(id, { at: [x, 0], facing: 158, solid: false });
       if (what && kind !== 'material') { const o = 'object' in what && !(what as any).isObject3D ? (what as Person).object : (what as THREE.Object3D); o.updateMatrixWorld(true); const b = new THREE.Box3().setFromObject(o); b.getSize(size); b.getCenter(centre); }
       const small = size.y < 0.6 && Math.max(size.x, size.z) < 1.2;
       if (kind !== 'material') rod(small ? x - 0.15 : x - size.x / 2 - 0.25, small ? size.z / 2 + 0.07 : 0, small);

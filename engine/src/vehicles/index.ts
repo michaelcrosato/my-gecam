@@ -19,14 +19,14 @@ import { Traffic, type TrafficOptions } from './traffic.ts';
 import { agedData, blows, type Wear, wearOf } from './wear.ts';
 registerVehicleLoader();
 
-export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has. */ speed?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; extra?: boolean }
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has. */ speed?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; extra?: boolean }
 /** What a road vehicle tells on top of what every vehicle has. */
 export interface RoadVehicle extends Vehicle {
   /** 0 showroom .. 1 barn find. */ dirt: number; /** Emergency lights without the siren. */ beacon: boolean;
   /** Tyres sliding: 0 rolling .. 1 gone. */ readonly slide: number; /** Sideways g, to the right. */ readonly lateral: number;
   readonly onGround: boolean; readonly upsideDown: boolean; /** What the front wheels stand on: 'asphalt', 'grass', 'gravel', ... */ readonly surface: Surface;
   /** Engine off, nobody in it. */ parked: boolean; /** How easily it breaks: 1 like the real thing, 0.3 for a film hero. */ fragile: number;
-  /** What captions, lists and race graphics call it. */ name: string; /** How well it sits in the slipstream of the car in front, 0..1. */ readonly draft: number;
+  /** What captions, lists and race graphics call it. */ name: string; /** Race number, racing cars only. */ number: number | null; /** How well it sits in the slipstream of the car in front, 0..1. */ readonly draft: number;
   /** Tread of the worst tyre and petrol, 1 .. 0. They only go down in a race with those rules. */ tyres: number; fuel: number;
   /** No faster than this, m/s: pit road, a tow. */ limit: number; /** A tyre bursts: 'fl' 'fr' 'rl' 'rr'. */ puncture(wheel?: 'fl' | 'fr' | 'rl' | 'rr'): void;
 }
@@ -73,7 +73,7 @@ export class Vehicles implements VehiclesPart {
   add(id: string, o: AddOptions): RoadVehicle {
     const it = this.item(id, 'vehicles.add');
     if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o); this.flying.push(a); return a as unknown as RoadVehicle; }
-    return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', extra: 'boolean?' }));
+    return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', extra: 'boolean?' }));
   }
   private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
 
@@ -84,6 +84,8 @@ export class Vehicles implements VehiclesPart {
     let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k] >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); spec = tuned(spec, o.tune); }
     const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng });
     if (!o.color && data.colors) car.color = colorFor(data.colors, rng); car.plate = o.plate ?? plateFor(data.plate ?? null, rng, id); car.dirt = o.dirt ?? Math.min(1, Math.max(0.04, 0.3 + rng.bell(0.2)));
+    if (o.number !== undefined && !(o.number >= 0 && o.number <= 99)) fail('vehicles.add', `the number is ${o.number}`, 'race numbers go from 0 to 99.'); if (o.number !== undefined && !data.numbers) fail('vehicles.add', `"${id}" has no place for a race number`, 'only racing cars wear one: stock_car, touring_car.');
+    if (data.numbers) { const taken = new Set(this.all.map((c) => c.number)), r = rng.fork('number'); let n = o.number ?? r.int(1, 99); while (o.number === undefined && taken.has(n) && taken.size < 90) n = r.int(1, 99); car.number = n; }
     car.name = o.name ?? id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' '); this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
     if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
     this.all.push(car);

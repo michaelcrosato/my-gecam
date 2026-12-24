@@ -1,8 +1,10 @@
 import { Vector3 } from 'three/webgpu';
 import type { World } from './index.ts';
 
-const CELL = 0.45, STEP = 0.42, BODY = 0.28;
+const CELL = 0.45, STEP = 0.36, BODY = 0.28; // what `walk` can climb, with a little to spare
 interface Node { x: number; z: number; y: number; cost: number; guess: number; from: Node | null; open: boolean }
+/** Where a body needs room: heights, and sides of the line it walks. The middle finds thin walls and table edges. */
+const ROOM = [[0.42, -1], [0.42, 1], [0.42, 0], [1.35, -1], [1.35, 1], [1.1, 0]] as const;
 const remembered = new WeakMap<World, { version: number; floors: Map<string, number | null>; links: Map<string, boolean> }>();
 
 /** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
@@ -20,7 +22,7 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 6000): Ve
   /** Room for a body to walk straight from one point to the other? */
   const clear = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean => {
     side.set(bz - az, 0, ax - bx).normalize().multiplyScalar(BODY);
-    for (const h of [0.5, 1.35]) for (const s of [-1, 1]) if (!w.sees(p.set(ax + side.x * s, ay + h, az + side.z * s), q.set(bx + side.x * s, by + h, bz + side.z * s))) return false;
+    for (const [h, s] of ROOM) if (!w.sees(p.set(ax + side.x * s, ay + h, az + side.z * s), q.set(bx + side.x * s, by + h, bz + side.z * s))) return false;
     return true;
   };
   const straight = (a: Vector3, b: Vector3): boolean => {

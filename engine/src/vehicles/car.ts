@@ -17,6 +17,8 @@ export interface VehicleData extends ShapeSpec {
   gauges?: { at: [number, number, number]; n: [number, number, number]; up: [number, number, number]; w: number; h: number };
   plates?: Record<string, { at: [number, number, number]; n: [number, number, number]; up: [number, number, number]; w: number; h: number }>;
   lamps?: Record<string, number[][]>;
+  /** Racing cars: where the number goes. */
+  numbers?: { door?: [number, number, number]; roof?: [number, number]; ink?: 'white' | 'black' };
 }
 /** One dent: where, which way, how deep, all in the vehicle's own space. */
 export interface Dent { x: number; y: number; z: number; nx: number; ny: number; nz: number; speed: number }
@@ -28,6 +30,8 @@ export class Car implements Vehicle {
   readonly id: string;
   /** What captions and lists call it. */
   name = '';
+  /** Race number on doors and roof, 0 to 99. */
+  number: number | null = null;
   readonly object = new Object3D();
   readonly position = new Vector3();
   readonly velocity = new Vector3();

@@ -19,7 +19,7 @@ export default game({
     const s = { partner, house, people: [] as { who: Person; armed: boolean; done: boolean }[] };
     ['living', 'kitchen', 'bedroom'].forEach((room, i) => {
       const armed = i !== 1, who = g.people.add(armed ? 'man_hoodie' : 'woman_pink_blouse', { at: house.spots[room], doing: 'wait', mood: 'scared' });
-      if (armed) who.fight({ against: [g.player], weapon: 'revolver', skill: 0.35, courage: g.rng.range(0.2, 0.7) }); else who.fear({ of: g.player });
+      if (armed) who.fight({ against: [g.player], weapon: 'revolver', skill: 0.25, courage: g.rng.range(0.2, 0.6) }); else who.fear({ of: g.player });
       s.people.push({ who, armed, done: false });
     });
     g.weapons.onHit((hit, by) => { const p = s.people.find((x) => x.who === hit.person); if (p && !p.armed && by === g.player) g.end({ won: false, title: 'SHE WAS UNARMED' }); });
@@ -36,8 +36,7 @@ export default game({
   autopilot(g, s, pad) {
     const next = s.people.find((p) => !p.done);
     if (!next) return;
-    const near = pad.walkTo(next.who, { near: 3 });
-    if (next.armed && next.who.mood === 'angry') pad.shoot(next.who);   // aims, waits for steady sights, spares bystanders
-    else if (near) { pad.set('aim', true); pad.lookAt(next.who); }      // a pistol pointed at them makes most people give up
+    if (next.armed && next.who.mood === 'angry' && pad.shoot(next.who)) return;                  // aims, waits for steady sights, spares bystanders
+    if (pad.walkTo(next.who, { near: 3 })) { pad.set('aim', true); pad.lookAt(next.who); }      // a pistol pointed at them makes most people give up
   },
 });

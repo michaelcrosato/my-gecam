@@ -421,15 +421,15 @@ fn directAt(s: Surface, seed: ptr<function, u32>) -> vec3f {
   var e = vec3f(0.0);
   if (frame.lightCount > 0u) {
     var best: LightSample; var id = 0u; var ph = 0.0; var sum = 0.0;
-    for (var k = 0u; k < 4u; k++) { let c = pickLight(s.pos, seed); let ls = sampleLight(c.light, rnd2(seed), s.pos); let p = luma(ls.li) * max(0.0, dot(s.n, ls.dir)) * step(0.0, dot(s.ng, ls.dir)); let w = p * c.inv; sum += w; if (rnd(seed) * sum < w) { best = ls; ph = p; id = c.light; } }
+    for (var k = 0u; k < 4u; k++) { let c = pickLight(s.pos, seed); let ls = sampleLight(c.light, rnd2(seed), s.pos); let p = luma(ls.li) * max(0.0, dot(s.n, ls.dir)) * select(step(0.0, dot(s.ng, ls.dir)), 1.0, mats[s.mat].thin > 0.0); let w = p * c.inv; sum += w; if (rnd(seed) * sum < w) { best = ls; ph = p; id = c.light; } }
     if (ph > 0.0) {
-      let seen = !traceAny(leave(s), best.dir, 0.0, best.dist * 0.999 - 2e-3, *seed); if (seen) { e = best.li * (max(0.0, dot(s.n, best.dir)) * sum / (4.0 * ph)); }
+      let seen = !traceAny(leaveTo(s, best.dir), best.dir, 0.0, best.dist * 0.999 - 2e-3, *seed); if (seen) { e = best.li * (max(0.0, dot(s.n, best.dir)) * sum / (4.0 * ph)); }
 #if GRID_LEARN
       learn(s.pos, id, seen);
 #endif
     }
   }
-  if (frame.sunE.w > 0.0) { let nl = dot(s.n, frame.sunDir.xyz); if (nl > 0.0 && dot(s.ng, frame.sunDir.xyz) > 0.0 && !traceAny(leave(s), frame.sunDir.xyz, 0.0, 1e9, *seed)) { e += frame.sunE.xyz * nl; } }
+  if (frame.sunE.w > 0.0) { let nl = dot(s.n, frame.sunDir.xyz); if (nl > 0.0 && (dot(s.ng, frame.sunDir.xyz) > 0.0 || mats[s.mat].thin > 0.0) && !traceAny(leaveTo(s, frame.sunDir.xyz), frame.sunDir.xyz, 0.0, 1e9, *seed)) { e += frame.sunE.xyz * nl; } }
   return e / (PI * frame.white);
 }
 /// Emission seen by a diffuse bounce: lamps are skipped because they are sampled directly.

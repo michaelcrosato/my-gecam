@@ -29,6 +29,9 @@ export default game({
       g.cam.tripod([5.4, 1.5, -10.4], [0.8, 0.6, -8.6]);
     } else if (scene === 16) { // army, motorcycle, wrecks
       ground(g, 'sand_packed'); ['jeep_army', 'motorcycle', 'wreck_crashed', 'wreck_rusty', 'carrier_army', 'wreck_burnt', 'wreck_jp'].forEach((id, i) => s.cars.push(g.vehicles.add(id, { at: [(i % 4) * 4.4 - 6.4, i < 4 ? 0 : 8.5], facing: 205 + (i % 3) * 7 }))); g.cam.tripod([-1.2, 1.75, -9.4], [0, 0.5, 3]);
+    } else if (scene === 20) { // a television race: oval, pit stops, a tyre that bursts in the middle of the field
+      const track = g.place.raceTrack({ layout: 'oval' }); s.cars = Array.from({ length: 12 }, (_, i) => { const c = g.vehicles.add('stock_car', { at: [0, 0], tune: { power: 1 + (i % 4) * 0.01 } }); if (i !== 6) c.driver = g.vehicles.follow(track, { skill: 0.94 - (i % 5) * 0.005 }); return c; }); s.car = s.cars[6]; s.route = track.route; g.player.drive(s.car);
+      const race = (s.race = g.vehicles.race(track, { cars: s.cars, laps: 20, countdown: 3, tyres: true, fuel: true, cautions: true })); g.ui.race(() => race.board(s.car!)); g.after(70, () => race.standings[3].car.puncture('fr')); g.cam.trackside(track.route, s.car);
     } else { // 17 a motorcycle on the pass from behind, 18 from the saddle, 19 a jeep across a field
       const r = scene === 19 ? oval() : pass(); lay(g, r, { rails: scene !== 19 }); const p = r.at(20, 1.6); s.car = g.vehicles.add(scene === 19 ? 'jeep_army' : 'motorcycle', { at: p.point, facing: p.heading }); if (scene === 18) { s.route = r; g.player.drive(s.car); g.cam.mount(s.car, 'driver'); } else s.car.driver = g.vehicles.follow(r, { kmh: 95, skill: 0.85 }); if (scene === 18) g.sky.time = '1991-06-18 09:10'; else g.cam.mount(s.car, 'chase');
     }
@@ -36,7 +39,7 @@ export default game({
   },
   update(g, s) {
     if (s.scene === 15 && s.cars[1]) for (const c of s.cars.slice(0, 2)) c.controls.throttle = g.time < 1 ? 0.6 : 0;
-    if (s.race && g.time > 1 && Math.floor(g.time * 60) % 600 === 0) g.log('order', s.race.standings.slice(0, 4).map((x: any) => `${x.car.id} ${x.distance.toFixed(0)}`).join(', '));
+    if (s.race && g.time > 1 && Math.floor(g.time * 60) % 600 === 0) g.log('order', s.race.standings.slice(0, 4).map((x: any) => `${x.car.id} ${x.car.number ?? ''} ${x.distance.toFixed(0)}`).join(', '));
     if (g.time > 600) g.end({ won: true });
   },
   autopilot(_g, s, pad) { if (s.route && s.car) pad.drive(s.route, { skill: 0.85, kmh: s.scene === 9 || s.scene === 10 || s.scene === 18 ? 110 : 150 }); },
