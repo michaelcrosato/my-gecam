@@ -14,13 +14,13 @@ export class Light implements LightPart {
     return l;
   }
 }
-/** The visible part of a lamp. Its light already comes from the lamp, so rays skip it. */
+/** The visible part of a lamp. Its light already comes from the lamp, so shadow and bounce rays skip it; mirrors and puddles show it. */
 export function glow(l: Lamp): Mesh {
   const m = new MeshStandardMaterial({ color: 0x000000, emissive: l.tint.clone(), emissiveIntensity: Math.min(60000, l.nits), roughness: 1 });
   m.userData.surface = { lamp: true, noShadow: true };
   const g = l.kind === 'panel' ? new PlaneGeometry(l.size[0], l.size[1]).rotateY(Math.PI) : l.kind === 'tube' ? new CylinderGeometry(l.radius, l.radius, l.size[0], 10).rotateZ(Math.PI / 2) : new SphereGeometry(l.radius, 16, 12);
   const mesh = new Mesh(g, m), rated = m.emissiveIntensity;
-  mesh.userData.solid = false; mesh.userData.rays = false;
+  mesh.userData.solid = false;
   mesh.onBeforeRender = () => { m.emissiveIntensity = l.on ? rated * l.level : 0; };
   return mesh;
 }

@@ -486,7 +486,7 @@ const SPEC_MAX = 0.6;
   if (h.tri == NO_HIT) { L = sky(d) / frame.white; }
   else {
     let q = surfaceAt(h, o, d); t = h.t; let isLamp = isLamp(q);
-    let c = cacheLookup(q.pos, q.n); var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); }
+    let c = cacheLookup(q.pos, q.n); var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); if (s.rough < 0.06) { for (var k = 0; k < 9; k++) { direct += directAt(q, &seed); } direct *= 0.1; } }
     L = select(q.emit / frame.white, vec3f(0.0), isLamp && s.rough >= SPEC_TRACED) + q.albedo * (direct + c.indirect);
   }
   textureStore(outSpec, px, vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), t));
@@ -519,7 +519,9 @@ const DIV = $DIV;
   m1 /= max(w, 1.0); m2 /= max(w, 1.0); let sd = sqrt(max(m2 - m1 * m1, vec3f(0.0)));
   // Find the same point (or the same mirrored point) one frame ago.
   let mo = textureLoad(gMotion, full, 0); var at = vec2f(full) + 0.5 + mo.xy;
+  var most = $MAXN;
 #if SPEC
+  if (s.rough < 0.35 && distance(prevPixel(s.pos).xy, vec2f(full) + 0.5 + mo.xy) > 0.6) { most = floor(s.rough * 14.0); }
   let blend = smoothstep(0.35, 0.12, s.rough); if (blend > 0.0) { let v = prevPixel(s.pos + d * c.w); let moved = s.pos + d * 0.0; let p0 = prevPixel(moved); at = mix(at, v.xy + (vec2f(full) + 0.5 + mo.xy - p0.xy) * 0.0, blend); }
 #endif
   let q = at / f32(DIV) - 0.5; let b = vec2i(floor(q)); let f = fract(q); var h = vec3f(0.0); var hm = vec4f(0.0); var hw = 0.0; let was = s.dist * mo.z;
@@ -539,7 +541,7 @@ const DIV = $DIV;
   }
   let l = luma(c.xyz); var out = c.xyz; var n = 1.0; var mm = vec2f(l, l * l); var ht = c.w;
   if (hw > 0.01) {
-    h *= frame.rescale / hw; hm /= hw; hm.x *= frame.rescale; hm.y *= frame.rescale * frame.rescale; n = min(hm.z, $MAXN) + 1.0;
+    h *= frame.rescale / hw; hm /= hw; hm.x *= frame.rescale; hm.y *= frame.rescale * frame.rescale; n = min(hm.z, most) + 1.0;
     // History that no longer fits what is seen now is pulled in and forgotten faster (moving lamps, moving shadows).
     let hc = clamp(h, m1 - sd * $CLAMP_K - 1e-4, m1 + sd * $CLAMP_K + 1e-4); let off = luma(abs(hc - h)) / (luma(max(h, hc)) + 1e-3); n = max(1.0, mix(n, min(n, 3.0), clamp(off * 2.0, 0.0, 1.0)));
     let a = 1.0 / n; out = mix(hc, c.xyz, a); mm = mix(hm.xy, mm, max(a, 0.1)); ht = mix(hm.w, c.w, max(a, 0.2));
@@ -627,7 +629,8 @@ fn expand(c: vec3f) -> vec3f { return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b)
   if (any(id.xy >= frame.size)) { return; } let px = vec2i(id.xy); let lim = vec2i(frame.size) - 1; var near = 1e30; var at = px; var m1 = vec3f(0.0); var m2 = vec3f(0.0); let c = squeeze(textureLoad(cur, px, 0).xyz); var lo = c; var hi = c;
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let q = clamp(px + vec2i(x, y), vec2i(0), lim); let e = squeeze(textureLoad(cur, q, 0).xyz); m1 += e; m2 += e * e; lo = min(lo, e); hi = max(hi, e); let z = textureLoad(gSurf, q, 0).x; if (z != 0u && bitcast<f32>(z) < near) { near = bitcast<f32>(z); at = q; } } }
   m1 /= 9.0; let sd = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0.0))); let uv = (vec2f(px) + 0.5 + textureLoad(gMotion, at, 0).xy) / vec2f(frame.size);
-  var o = c; if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) { let h = squeeze(textureSampleLevel(hist, smp, uv, 0.0).xyz * frame.rescale); o = mix(clamp(h, max(lo, m1 - sd * 1.5), min(hi, m1 + sd * 1.5)), c, $TAA_ALPHA); }
+  let sm = textureLoad(gSurf, px, 0).z; let mirror = ((sm >> 16u) & 255u) < 14u && (sm >> 24u) > 128u;
+  var o = c; if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) { let h = squeeze(textureSampleLevel(hist, smp, uv, 0.0).xyz * frame.rescale); o = mix(clamp(h, max(lo, m1 - sd * 1.5), min(hi, m1 + sd * 1.5)), c, select($TAA_ALPHA, 0.6, mirror)); }
   textureStore(outC, px, vec4f(expand(o), 1.0));
 }
 `,
