@@ -28,6 +28,8 @@ for f in (LIB / 'index').glob('*.json'):
     if f.name == 'materials.json': continue
     for k in json.loads(f.read_text()):
         if k in index: print(f'left out "{k}": {f.name} has it already'); del index[k]
-(LIB / 'index' / 'materials.json').write_text(json.dumps(index, indent=1) + '\n')
+old = LIB / 'index' / 'materials.json'  # pictures drawn by other scripts (library/make/models/own/textures.py) stay
+if old.exists(): index.update({k: v for k, v in json.loads(old.read_text()).items() if k not in index and 'make/models/' in v['source']})
+old.write_text(json.dumps(index, indent=1) + '\n')
 import subprocess; subprocess.run([sys.executable, str(pathlib.Path(__file__).parent / 'lawn.py'), str(LIB), str(LIB / 'nature/plants/leaf_atlas.avif')], check=True)
 print(len(index), 'materials', round(sum(i['bytes'] for i in index.values()) / 1e6, 2), 'MB')

@@ -66,6 +66,5 @@ Good to know
 - expressway, mountainRoad and countryRoad turn the moonlight down so that lamps matter; set `g.sky.moonlight` afterwards if you want more.
 - Cost: about 1 ms of processor and 2 to 5 ms of light per picture, 3 seconds to load.
 - One road per game: they all start around [0, 0] and two would lie on top of each other. Only `airfield` has `at`.
-
 Mistakes people make: passing a lane number as `side`; calling `at()` with a point (use `nearest`); points of a track that are not in driving order;
 putting a car on `route` of a mountain road with side 0 (that is the middle of the road: use `pass.ours`).

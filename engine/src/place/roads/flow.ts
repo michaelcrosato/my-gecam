@@ -51,7 +51,7 @@ export function flowing(r: Random, metres: number, start: number, mixed: boolean
       for (let i = 0; i < n; i++) { total += free[i]; const miss = edges[i] ? Math.max(0, SHORT + 6 - free[i], free[i] - LONG + 6) : Math.max(0, 25 - free[i]); bad[i] += miss / 80; bad[(i + 1) % n] += miss / 80; }
       R *= metres / total;
     }
-    return bad.reduce((a, b) => a + b, 0) + (Math.abs(total - metres) > 40 ? Math.abs(total - metres) / 100 : 0);
+    return Math.round((bad.reduce((a, b) => a + b, 0) + (Math.abs(total - metres) > 40 ? Math.abs(total - metres) / 100 : 0)) * 1e6) / 1e6; // rounded: the last digits of sines differ between machines, the road must not
   };
   let score = 1;
   for (let count = !mixed && metres < 13500 ? 0 : Math.floor(wide.filter(Boolean).length / 4); score > 0 && count >= 0; count--) { // a short loop has no room to swing

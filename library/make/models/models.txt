@@ -204,9 +204,9 @@ satellite_dish | tv:929f056abe02416da19d7b1aa805d235 | tris=1500 h=0.9 pivot=wal
 cardboard_box | ph:cardboard_box_01 | tris=600 s=wood | box attic basement moving | Closed cardboard box
 cardboard_box_taped | bk:b863f961-9644-4b69-8743-c06901e4e8aa | tris=300 w=0.45 s=wood | box attic basement moving shop | Taped cardboard box, flat
 shelving_boxes | tv:788cc9b477684951934ff8b1ebb978e1 | tris=500 h=2 s=metal | shelf warehouse shop basement | Metal shelving stacked with boxes
-toolbox | ph:metal_toolbox | tris=1500 s=metal | tools garage workshop | Green metal toolbox, open
+toolbox | ph:metal_toolbox | tris=1500 s=metal | tool box tools garage workshop | Green metal toolbox, open
 ladder | ph:ladder_sectioned_01 | tris=2000 s=metal | garage warehouse | Aluminium ladder
-jerrycan | ph:metal_jerrycan | tris=1200 s=metal | garage petrol desert | Red metal jerrycan
+jerrycan | ph:metal_jerrycan | tris=1200 s=metal | jerry can petrol gas fuel canister garage desert car | Red metal jerrycan
 crate_wood | ph:wooden_crate_01 | tris=700 s=wood | box warehouse attic | Long wooden crate
 crates_dirty | tv:1ebaf13ac44748baa845ab7f5cb3fc9f | tris=1500 size=1.8 s=wood | box abandoned warehouse | Two dirty wooden crates, one broken
 crate_plastic | ph:plastic_crate_02 | tris=1200 s=wood | box shop warehouse | Yellow plastic bottle crate
@@ -254,7 +254,7 @@ garden_gnome | tv:ecd3a33e9b7747afbb7920c82b3e05e2 | tris=1500 h=0.42 s=tile sol
 flower_pot | tv:f1e65795599f4c0b8ee2ac437ad32ad1 | tris=320 h=0.24 s=tile solid=no | garden shed | Empty clay flower pot
 bird_feeder | tv:8c43b19261ee47089804e0b65daa373c | tris=1200 h=1.7 s=wood | garden | Bird table on a pole
 swing_set | tv:159f3bf2bc1f472da8a94d0dc5c8aa3f | tris=4000 h=2.3 s=metal rot=90 | garden park playground child | Wooden frame with three swings
-firewood_stack | tv:4ce601cf47374acf87695fedf2482db8 | tris=2500 h=1.2 s=wood | garden cabin yard | Stack of split firewood
+firewood_stack | tv:4ce601cf47374acf87695fedf2482db8 | tris=2500 h=1.2 s=wood | firewood wood logs pile garden cabin camp yard | Stack of split firewood
 brick_pile | tv:084cce49c70c45db8d86337b4d248eca | tris=2500 size=2.4 s=concrete | yard building site | Heap of old bricks
 picket_fence | tv:1643f9063685468281720464337c1bf7 | tris=250 h=1 s=wood rot=90 | garden suburb | Short run of dark wooden picket fence
 iron_gate | ph:large_iron_gate | tris=4000 s=metal | garden street | Tall double iron gate
@@ -340,3 +340,62 @@ water_tower | tv:009519e5a3d441c480f730702a9f2b45 | tris=3500 h=30 s=metal | bui
 transmission_tower | tv:72b2db5379654983a292a40a322240cd | tris=5000 h=35 s=metal | country mountain | Steel lattice power pylon
 stone_well | tv:894f4c79c97c45b693d5d39e8c3ea3ab | tris=2500 h=2.4 s=concrete | forest country | Stone well with a wooden roof
 hay_bale | tv:aba27461d84f45f7b8451beb728da241 | tris=600 d=1.0 s=grass | country farm | Rectangular hay bale
+# --- small things that tell stories: camp and woods
+camping_tent | own:camping_tent | tris=3600 pivot=keep s=cloth solid=mesh | tent camp camping woods forest shelter ridge nylon hike | Orange nylon ridge tent of the 1980s, one flap tied back so that one looks in, guy lines and pegs
+camping_tent_torn | own:camping_tent_torn | tris=6200 pivot=keep s=cloth solid=mesh | tent camp camping woods forest destroyed ripped collapsed horror abandoned | Old olive ridge tent, slashed and half collapsed, one pole down
+sleeping_bag | tv:b1b452fe764a4cc9af3030f69939f506 | tris=900 size=1.95 s=cloth solid=no | camp camping bed sleep tent woods | Orange mummy sleeping bag, unrolled and slept in
+campfire | own:campfire | tris=3800 spare=1500 pivot=keep s=wood solid=no | fire pit fireplace camp camping ash logs burnt cold woods | Burnt-out campfire: charred logs on ash and stones, cold
+campfire_burning | own:campfire_burning | tris=4200 spare=1500 pivot=keep palette=no s=wood solid=no | fire pit flames embers glow camp camping woods night light | Campfire with glowing embers that light the camp; flames that move: g.fx.stream('fire', at, { size: 1 })
+camping_lantern | tv:aec617d6dec441ff894b4a5d31588715 | tris=2600 h=0.32 glow=3500 s=metal solid=no grip=0:0.31:0 | lamp light gas petrol camp camping tent night | Green gas lantern for camping, glows after dark
+lantern_kerosene | tv:de640c71b7034669b723c167b0189c9a | tris=1600 h=0.34 s=metal solid=no grip=0:0.335:0 | lamp light oil paraffin storm hurricane camp barn cabin old | Green kerosene storm lantern with a wire handle, glows after dark
+cooler_box | tv:66b863640a69459b8995ea5897355218 | tris=2600 w=0.6 s=metal | cooler ice chest camp camping picnic beach beer cool box | Steel cooler box with a latch, scratched, 1970s to 1980s
+folding_chair_camp | own:folding_chair_camp | tris=1200 s=cloth | chair lawn garden camp camping beach fishing aluminium | Aluminium folding chair with green and white woven straps, 1980s
+canteen | tv:95c42806fc5c4a759e3c8be0a9416dd6 | tris=2000 h=0.2 s=metal solid=no grip=0:0.18:0 | water bottle flask army hike camp drink | Dented army water bottle of aluminium
+thermos | tv:58913c76400144b7a72beb38502dc410 | tris=2600 h=0.31 s=metal solid=no grip=0:0.285:0 | flask coffee tea drink hot camp work lunch | Blue thermos flask with steel cup and handle, scuffed
+axe | ph:wooden_axe_02 | tris=1800 size=0.78 rx=90 rz=90 s=wood solid=no grip=-0.099:0.028:-0.2:0:0:90 | axe hatchet wood chop tool weapon woods camp firewood | Felling axe with a wooden handle, rusty head
+log_seat | own:log_seat | tris=900 s=wood | bench log trunk sit camp campfire woods forest | Log to sit on beside a fire, bark worn off on top
+stone_cairn | tv:8517c20b3d2247bea17c2c9fcd677832 | tris=2400 h=0.62 dye=#b5aa9a s=concrete | stones pile rocks marker trail sign woods strange stacked | Stack of flat stones, man-made, knee-high
+twig_figure | own:twig_figure | tris=4000 pivot=keep s=wood solid=no grip=-0.016:0.43:0.006 | stick figure doll twigs branches string woods strange ritual sign horror | Small standing figure of twigs and string with a ring for a head, antlers and red wool
+twig_bundle | own:twig_bundle | tris=2300 pivot=keep s=wood solid=no | sticks twigs branches string hanging woods strange ritual sign horror | Bundle of twigs hanging from a string (origin is the knot on the branch above)
+rope_coil | own:rope_coil | tris=3800 pivot=keep s=cloth solid=no | rope line cord climbing boat camp tie coil | Coil of hemp rope lying on the ground, one end loose
+tarp_blue | own:tarp_blue | tris=5100 s=cloth solid=no | tarpaulin sheet cover plastic camp rain woods body hidden | Blue tarpaulin, rumpled, with something flat under it
+boots_muddy | tv:6c3e11a9a9a845b7b8642f3080eef860 | tris=1900 h=0.29 squeeze=x:0.13 s=cloth solid=no paint=mud | boots shoes hiking work muddy dirt pair | Pair of worn boots caked with dried mud
+wool_hat | tv:464b526d68664e40bd6bf31f1f42e6f4 | tris=1500 w=0.25 s=cloth solid=no dye=#d9cfc4 | hat cap beanie bobble knitted winter lost clothing | Knitted bobble hat with red and grey stripes, 1980s
+# --- clues and papers
+map_folded | own:map_folded | tris=200 s=cloth solid=no tex=512 grip=0:0.007:-0.09:-90:90:0 | map paper trail hike forest clue travel | Folded trail map of an invented state forest, 1986
+map_open | own:map_open | tris=1000 s=cloth solid=no tex=1024 | map paper trail hike forest clue spread topographic | Trail map spread out, with contour lines, a red circle and a pencilled question
+compass | ph:seadogs_compass | tris=2600 size=0.105 s=metal solid=no grip=0:0.012:0.02:-90:90:0 | compass north hike navigation army clue | Old brass sighting compass, open lid
+notebook_diary | tv:79f30cb4af5a40c482e487c8e7c3c58d | tris=1800 tex=256 size=0.21 s=cloth solid=no grip=0:0.016:-0.075:-90:90:0 | notebook diary journal book notes write clue leather | Leather-bound diary with a ribbon, worn
+letter_envelope | own:letter_envelope | tris=300 s=cloth solid=no tex=512 grip=0:0.003:-0.035:-90:90:0 | letter envelope mail post paper stamp clue handwriting | Letter with a handwritten address and an October postmark
+polaroid_photo | own:polaroid_photo | tris=200 s=cloth solid=no tex=512 grip=0:0.003:-0.035:-90:90:0 | photo photograph picture instant snapshot clue evidence | Instant photograph of autumn woods with somebody between the trees; "who is that? 10/92"
+compact_cassette | own:compact_cassette | tris=60 s=tile solid=no tex=512 grip=0:0.006:-0.015:-90:90:0 | cassette tape audio music recording clue | Audio cassette, label "camp, last night"
+cassette_recorder | tv:5234f90d955b4d8fb57f2d6e7514be67 | tris=2800 size=0.27 rot=180 s=tile solid=no grip=0:0.023:-0.1:-90:90:0 | tape recorder cassette audio dictaphone portable 80s sound record clue | Flat portable cassette recorder, 1980s
+camera_35mm | tv:c9f7688b9b0d4e2ea8e660c2b08de980 | tris=2700 w=0.142 s=tile solid=no grip=0:0.045:-0.035 | camera photo photograph film slr reporter tourist | 35 mm reflex camera, black and chrome, 1970s to 1980s
+camcorder_90s | tv:e2e7962ef5534fce86c433d93e0f8284 | tris=2600 size=0.36 rot=270 s=tile solid=no grip=0:0.06:0 | camcorder video camera vhs lost found footage tape record | White and grey VHS camcorder lying where somebody dropped it, about 1990
+binoculars | tv:b38216dc4d5248428060d4b854c3d9e5 | tris=2200 size=0.185 rot=270 s=tile solid=no grip=0:0.026:-0.03 | binoculars field glasses watch spy hunting bird look | Black binoculars, worn
+key_ring | tv:f42f220e93294b3f8385e186a791fcd5 | tris=2400 size=0.105 dye=#cdbf9f s=metal solid=no grip=-0.035:0.03:0 | keys key ring house car open lock clue | Three keys on a steel ring
+wallet | tv:25a75902f3e5446a893b0de552f42862 | tris=1500 size=0.18 rx=-90 rz=11 paint=tone:#54371f s=cloth solid=no grip=0:0.09:0 | wallet purse money leather clue lost evidence | Worn brown leather wallet, dropped face down
+watch | ph:digital_wrist_watch | tris=2600 size=0.215 s=metal solid=no grip=0:0.004:-0.05:-90:90:0 | watch wristwatch clock time digital steel lost clue | Digital wristwatch with a steel strap, 1980s
+doll_old | tv:5be2b6019f804566a8a390c6e0725e25 | tris=3000 h=0.42 rx=8 rot=180 tex=512 dye=#dccdb0 s=cloth solid=no grip=0:0.29:0 | doll toy child old porcelain creepy attic horror | Old porcelain doll with fair hair and staring eyes, its dress yellowed
+music_box_wood | tv:ec38d0550ad44eefae903a3ffd5f7577 | tris=2600 w=0.17 tex=256 s=wood solid=no | music box jewellery box melody child old creepy | Wooden music box, lid open, cylinder showing (its tune: the sound music_box)
+candle_stub | own:candle_stub | tris=1200 palette=no pivot=keep s=metal solid=no | candle light flame wax cabin ritual dark | Burning stub of a candle on a tin lid
+knife_hunting | tv:564a0209db8e4568bf39abb2da13a098 | tris=2600 size=0.27 crop=x:-0.1:-0.01 s=metal solid=no grip=0:0.011:-0.07:0:0:90 | knife hunting blade weapon camp skinning evidence | Hunting knife with a wooden handle, used
+knife_sheath | tv:564a0209db8e4568bf39abb2da13a098 | tris=2600 size=0.27 crop=x:-0.01:0.1 s=cloth solid=no | knife sheath leather belt hunting empty clue evidence | Empty leather sheath of the hunting knife
+flare_road | own:flare_road | tris=300 palette=no s=cloth solid=no grip=0:0.0135:-0.06 | flare road signal emergency accident red light burning car | Burning road flare, hissing red light
+matches | tv:b5128b76afab40fa80c0954ea513aa80 | tris=1500 tex=256 size=0.058 s=cloth solid=no grip=0:0.006:0:-90:90:0 | matches matchbox fire light candle cigarette | Box of safety matches, half open, one match on top
+# --- work and television
+camera_tripod | own:camera_tripod | tris=1500 s=metal | tripod stand camera film television news crew photo | Heavy camera tripod with a fluid head and a pan bar, scuffed (head at 1.33 m)
+betacam_camera | own:betacam_camera | tris=2800 s=tile solid=no grip=0.07:0.15:0.2 | camera television tv news shoulder broadcast video reporter crew | Shoulder camera of a small television station, no brand, about 1988
+boom_microphone | own:boom_microphone | tris=1700 s=metal solid=no grip=0:0.0155:-0.86 | microphone mic boom pole sound film television crew | Microphone in a furry windshield on a 1.7 m pole with a coiled cable
+clipboard | own:clipboard | tris=2000 tex=512 s=wood solid=no grip=0:0.006:-0.1:-90:90:0 | clipboard list paper inspector police nurse work office | Scratched clipboard with a filled-in form under its steel clip
+mail_bag | own:mail_bag | tris=2100 pivot=keep s=cloth tex=512 | mail sack bag post postman letters canvas cargo delivery | Full canvas mail sack, stencilled MAIL
+mail_crate | own:mail_crate | tris=600 s=tile | mail crate tote tray letters post office sorting plastic | Grey plastic mail tray full of letters
+parcel_1980s | own:parcel_1980s | tris=1000 s=cloth tex=512 | parcel package box post delivery brown paper string gift | Brown paper parcel tied with string, handwritten label and stamps
+first_aid_kit | tv:77858c2215cb4ae0b5ecf0898bb962c5 | tris=1400 w=0.3 s=metal solid=no paint=greencross grip=0:0.275:0:0:90:0 | first aid medical bandage emergency doctor box kit | Old tin first aid box, rusty, with a green cross
+cage_trap | own:cage_trap | tris=2400 s=metal | trap cage live animal dog catch bait woods hunter ranger | Wire cage trap, big enough for a dog, sliding door held up
+bear_trap | tv:e58a7e4eec724ee8b8696665e5c49c96 | tris=2800 size=0.75 dye=#b39a84 s=metal solid=no | trap bear leg hold jaw iron teeth hunter poacher woods danger | Rusty iron bear trap, jaws open, on its chain
+net_heap | own:net_heap | tris=4700 s=cloth solid=no | net fishing fish nets boat harbour trap floats heap | Heap of fishing net with cork floats
+bucket_bait | own:bucket_bait | tris=3200 pivot=keep s=metal grip=0:0.28:0.16:0:90:0 | bucket bait apples food animal trap farm horse | Zinc bucket full of bruised apples, bait for a trap
+footprint_cast | own:footprint_cast | tris=3600 pivot=keep s=concrete solid=no | footprint cast plaster foot track bigfoot sasquatch evidence creature giant | Plaster cast of a bare foot 43 cm long, with a tag
+footprint_big | own:footprint_big | tris=2600 pivot=keep s=dirt solid=no | footprint track print foot barefoot mud trail bigfoot sasquatch creature giant evidence | Huge bare footprint in the earth, 45 cm long, a right foot; object.scale.x = -1 makes it a left one; strides 1.3 m apart
+sign_hand_painted | own:sign_hand_painted | tris=700 pivot=keep s=wood | sign board post wood painted blank warning trail farm | Wooden sign on a post, painted board with nothing on it yet (paint your words there: board 0.92 x 0.5 m, middle at 1.07 m)

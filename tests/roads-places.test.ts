@@ -4,9 +4,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { DataArrayTexture, type InstancedMesh, type Mesh, Scene, Texture, Vector3 } from 'three/webgpu';
+import { Assets } from '../engine/src/core/assets.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { roads } from '../engine/src/place/roads/index.ts';
 import { newPose, type RoadLine } from '../engine/src/place/roads/line.ts';
+import { Vehicles } from '../engine/src/vehicles/index.ts';
 import { World } from '../engine/src/world/index.ts';
 
 type Any = any;
@@ -40,12 +42,37 @@ const asked = new Map<string, Set<string>>();
 const build = (name: keyof typeof roads, o: Any = {}, night = true) => { const g = stage(night), get = g.assets.get, ids = asked.get(name) ?? new Set<string>(); asked.set(name, ids); g.assets.get = (id: string, kind: string) => { ids.add(id); return get(id, kind); }; return { g, road: (roads[name] as Any)(g, o) }; };
 const count = (road: Any) => { let tris = 0, meshes = 0; road.object.traverse((m: Any) => { if (m.isMesh && m.geometry.index) { tris += (m.geometry.index.count / 3) * (m.isInstancedMesh ? m.count : 1); meshes++; } }); return { tris, meshes }; };
 
-for (const [seed, km, tunnels, lanes, style] of [[4, 16, 3, 3, 'mixed'], [1, 14, 3, 3, 'mixed'], [7, 10, 2, 2, 'city'], [11, 20, 4, 4, 'mixed'], [3, 12, 0, 3, 'bay']] as const) test(`expressway ${style} ${km} km, seed ${seed}, ${lanes} lanes: both carriageways are free and carry cars`, () => {
-  const { g, road } = build('expressway', { seed, km, tunnels, lanes, style }), side = Array.from({ length: lanes }, (_, i) => road.lane(i)); assert.ok(Math.abs(road.route.length - km * 1000) < 250, `${road.route.length}`);
+for (const [seed, km, tunnels, lanes, style, bends] of [[4, 16, 3, 3, 'mixed', 'city'], [1, 14, 3, 3, 'mixed', 'city'], [7, 10, 2, 2, 'city', 'city'], [11, 20, 4, 4, 'mixed', 'city'], [3, 12, 0, 3, 'bay', 'city'], [4, 20, 3, 3, 'mixed', 'sweeping'], [2, 8, 1, 2, 'city', 'sweeping'], [9, 18, 0, 4, 'bay', 'sweeping'], [4, 16, 3, 3, 'mixed', 'mixed']] as const) test(`expressway ${style} ${km} km, seed ${seed}, ${lanes} lanes, bends ${bends}: both carriageways are free and carry cars`, () => {
+  const { g, road } = build('expressway', { seed, km, tunnels, lanes, style, bends }), side = Array.from({ length: lanes }, (_, i) => road.lane(i)); assert.ok(Math.abs(road.route.length - km * 1000) < 250, `${road.route.length}`);
   level(g, road.route, side); level(g, road.opposite, side); free(road, road.route, side, [0.5, 1.2, 3.8], 12, 'our side'); free(road, road.opposite, side, [0.5, 1.2, 3.8], 12, 'their side');
   // The tower stands straight ahead for the last 400 m of its approach, and nothing of it on the road.
   if (style !== 'bay') { const d = road.route.nearest(road.spots.tower).distance, a = road.route.at(d), b = road.route.at(d + 300), turn = Math.abs(((b.heading - a.heading + 540) % 360) - 180); assert.ok(turn < 25, `the road turns by ${turn} degrees on the way to the tower`); } else assert.equal(road.spots.tower, undefined);
   if (tunnels) assert.ok(road.tunnels.length >= 1, 'has a tunnel'); assert.ok(road.route.joints.length > 100); const c = count(road); assert.ok(c.tris < 1.2e6, `${c.tris} triangles`);
+});
+/** Bends of a finished route as a driver meets them: where, how tight, which way. */
+const bendsOf = (l: RoadLine) => { const out: { from: number; to: number; radius: number; right: boolean }[] = []; let from = -1, top = 0; for (let d = 0; d < l.length; d += 4) { const k = l.at(d).curve; if (Math.abs(k) > 1 / 5000) { if (from < 0) { from = d; top = 0; } if (Math.abs(k) > Math.abs(top)) top = k; } else if (from >= 0) { if (from > 0) out.push({ from, to: d, radius: 1 / Math.abs(top), right: top > 0 }); from = -1; } } return out; };
+test('sweeping bends: 700 to 1500 m, entered slowly, a little banked, with straights of 600 to 1500 m between them', () => {
+  let left = 0, all = 0; for (const [seed, km, style] of [[4, 20, 'mixed'], [1, 16, 'mixed'], [7, 8, 'city'], [3, 30, 'mixed'], [5, 14, 'bay'], [12, 40, 'city'], [2, 11, 'mixed']] as const) {
+    const { road } = build('expressway', { seed, km, style, tunnels: 2, bends: 'sweeping' }), l = road.route, where = `seed ${seed}, ${km} km`; assert.ok(Math.abs(l.length - km * 1000) < 120, `${where}: ${l.length} m`);
+    for (const b of bendsOf(l)) { all++; if (!b.right) left++; assert.ok(b.radius > 700 && b.radius < 1530, `${where}: a bend of ${b.radius.toFixed(0)} m at ${b.from}`); } for (const s of l.straights(1)) assert.ok(s.to - s.from > 570 && s.to - s.from < 1570, `${where}: a straight of ${s.to - s.from} m at ${s.from}`);
+    let was = l.at(-4).curve; for (let d = 0; d < l.length; d += 4) { const p = l.at(d); assert.ok(Math.abs(p.curve - was) / 4 < 1 / (700 * 70), `${where}: the bend at ${d} begins with a jerk`); was = p.curve; assert.ok(Math.abs(p.bank) < 4.2, `${p.bank} degrees`); if (Math.abs(p.curve) > 1 / 1600) assert.ok(p.bank * Math.sign(p.curve) > 1, `${where}: leans ${p.bank} degrees in a bend at ${d}`); }
+    assert.ok(l.limit(0, 0.9, l.length) > 300, `${where}: ${l.limit(0, 0.9, l.length)} km/h`); for (const z of road.zones) assert.ok(z.kmh >= 300, `${z.kind} ${z.kmh}`);
+  }
+  assert.ok(left > all * 0.1, `${left} of ${all} bends go left`);
+});
+test('mixed bends: stretches for 300 km/h and stretches to brake for, and the zones say which', () => {
+  for (const [seed, km] of [[4, 16], [2, 10], [6, 24]] as const) { const { road } = build('expressway', { seed, km, tunnels: 1, bends: 'mixed' }), l = road.route; let at = 0; for (const z of road.zones) { assert.ok(Math.abs(z.from - at) < 0.01, 'zones follow each other'); at = z.to; const real = l.limit(z.from, 0.9, z.to - z.from); assert.ok(z.kmh <= real && z.kmh > real - 5.1, `${z.kmh} against ${real}`); } assert.ok(Math.abs(at - l.length) < 0.01); const long = (f: (k: number) => boolean) => road.zones.filter((z: Any) => f(z.kmh)).reduce((s: number, z: Any) => s + z.to - z.from, 0); assert.ok(long((k) => k >= 300) > km * 400, `${long((k) => k >= 300)} m are fast`); assert.ok(long((k) => k < 200) > km * 100, `${long((k) => k < 200)} m are slow`); }
+  assert.throws(() => build('expressway', { km: 6, bends: 'sweeping' }), /8 to 40 with bends: 'sweeping'/); assert.throws(() => build('expressway', { km: 8, bends: 'mixed' }), /10 to 40/); assert.throws(() => build('expressway', { bends: 'sweepin' }), /did you mean bends: "sweeping"/);
+});
+test('a tuned coupe holds 250 km/h all the way round a sweeping road, and only there', async () => {
+  const read = (f: string) => JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, `../library/index/${f}.json`), 'utf8')), items: Any = {}, cars = read('vehicles'), sounds = read('sounds'), quiet = (): Any => { const no: Any = new Proxy(function () {}, { get: (_, k) => (k === 'done' ? true : typeof k === 'symbol' ? undefined : no), apply: () => no, set: () => true }); return no; }; for (const j of [cars, sounds]) for (const k in j) items[k] = { id: k, ...j[k] };
+  const real = new Assets({ items, bytes: async () => new Uint8Array(0) }); await real.loadAll(['coupe_jp']);
+  const lap = (bends: string): { slow: number; side: number } => {
+    const g = stage(), fake = g.assets; g.assets = new Proxy(real as Any, { get: (t, k) => (k === 'get' ? (id: string, kind: string, who: string) => (cars[id] || sounds[id] ? t.get(id, kind, who) : fake.get(id, kind)) : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }); Object.assign(g.sky, { wet: 0, falling: 0, weather: 'clear' }); Object.assign(g, { log() {}, made: new Map(), sound: quiet(), fx: quiet(), cam: quiet(), ui: quiet(), input: quiet(), light: quiet(), player: quiet(), spec: { where: [35, 139] } }); g.vehicles = new Vehicles(g);
+    const road = roads.expressway(g, { km: 20, seed: 4, bends: bends as Any }), l = road.route, p = l.at(20, road.lane(1)), c = g.vehicles.add('coupe_jp', { at: p.point, facing: p.heading, speed: 65, tune: { power: 1.6 } }); c.driver = g.vehicles.follow(l, { kmh: 300, skill: 0.95 });
+    let slow = 999, side = 0, gone = 0, last = 20; for (let i = 0; i < 60 * 600 && gone < l.length; i++) { g.time = i / 60; g.vehicles.step(1 / 60); const q = l.nearest(c.position); gone += ((q.distance - last + l.length * 1.5) % l.length) - l.length / 2; last = q.distance; if (gone > 1500) { slow = Math.min(slow, c.kmh); side = Math.max(side, Math.abs(q.side)); } } assert.ok(gone >= l.length, `came ${gone.toFixed(0)} m far`); return { slow, side };
+  };
+  const fast = lap('sweeping'), town = lap('city'); assert.ok(fast.slow > 250, `${fast.slow.toFixed(0)} km/h at the slowest place`); assert.ok(fast.side < 4.9, `${fast.side.toFixed(1)} m from the middle`); assert.ok(town.slow < 170, `${town.slow.toFixed(0)} km/h in town`);
 });
 for (const [seed, o] of [[3, { km: 6 }], [1, {}], [2, { km: 3, tunnels: 0, style: 'alpine' }], [5, { km: 9, forest: 'autumn', tunnels: 2 }], [8, { km: 5 }]] as [number, Any][]) test(`mountain road seed ${seed} ${JSON.stringify(o)}: free, level, and it climbs`, () => {
   const { g, road } = build('mountainRoad', { seed, ...o }), y = [...road.route.py]; level(g, road.route, [-2.6, 0, 2.6]); free(road, road.route, [-1.55, 1.55], [0.5, 1.2, 3.2], 6); assert.ok(road.hairpins.length >= 2, `${road.hairpins.length} hairpins`); televised(road, 190); assert.ok(Math.max(...y) - Math.min(...y) > (o.km ?? 6) * 18, `climbs ${Math.max(...y) - Math.min(...y)} m`);
@@ -75,6 +102,15 @@ test('a game loads exactly what its road needs: nothing missing, nothing for not
 test('places mean the same as everywhere in the engine: [x, z], [x, height, z] or a Vector3', () => {
   const along: Any[] = [[0, 0, 0], [120, 8, -60], new Vector3(40, 18, -160), [160, 30, -260]], m = build('mountainRoad', { along, tunnels: 0 }).road; let near = m.route.nearest({ x: 40, y: 0, z: -160 }); assert.ok(Math.abs(near.side) < 1.5); assert.ok(Math.abs(m.route.at(near.distance).point.y - 18) < 2.5, `${m.route.at(near.distance).point.y}`);
   const a = build('airfield', { at: new Vector3(300, 12, -40) }, false).road.route, p = a.at(a.length / 2).point; assert.ok(Math.abs(p.x - 300) < 0.5 && Math.abs(p.z + 40) < 0.5 && Math.abs(p.y - 12) < 0.3, `${p.x} ${p.y} ${p.z}`);
+});
+test('the same seed builds the same road on every machine: nothing hangs on the last digit of a sine', () => {
+  // Sines, roots and powers differ in their last digit between browsers and processors. Here they are wrong on purpose.
+  const names = ['sin', 'cos', 'tan', 'atan', 'atan2', 'exp', 'log', 'log10', 'asin', 'acos', 'pow', 'hypot'] as const, real = Object.fromEntries(names.map((n) => [n, Math[n]])) as Any; let seed = 7; const wrong = (on: boolean) => { for (const n of names) (Math as Any)[n] = on ? (...a: number[]) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return real[n](...a) * (1 + ((seed >>> 30) - 1.5) * 1.5e-16); } : real[n]; };
+  const parts = (r: Any) => { const out: Any[] = []; r.object.traverse((m: Any) => { if (m.geometry?.attributes?.position) out.push([m.name, m.geometry.attributes.position.array]); if (m.instanceMatrix) out.push([m.name, m.instanceMatrix.array]); }); return out; };
+  for (const [name, o] of [['expressway', { km: 14, seed: 4 }], ['expressway', { km: 20, seed: 4, bends: 'sweeping' }], ['expressway', { km: 16, seed: 2, bends: 'mixed' }], ['mountainRoad', { seed: 3 }], ['highway', { scene: 'suburb', seed: 8, km: 8 }], ['raceTrack', { layout: 'oval' }], ['countryRoad', { seed: 6 }], ['airfield', {}]] as [keyof typeof roads, Any][]) {
+    const a = parts(build(name, o).road); wrong(true); let b: Any[]; try { b = parts(build(name, o).road); } finally { wrong(false); } assert.equal(b.length, a.length, `${name}: as many meshes`);
+    a.forEach(([what, p], i) => { const q = b[i][1]; assert.equal(q.length, p.length, `${name}: ${what} has as many corners`); let off = 0; for (let k = 0; k < p.length; k++) off = Math.max(off, Math.abs(p[k] - q[k])); assert.ok(off < 0.005, `${name}: ${what} lies ${off.toFixed(3)} m elsewhere`); });
+  }
 });
 test('mistakes explain themselves', () => {
   const g = stage(); assert.throws(() => roads.expressway(g, { tunels: 3 } as Any), /did you mean "tunnels"/); assert.throws(() => roads.raceTrack(g, { layout: 'forest_rng' as Any }), /did you mean "forest_ring"/); assert.throws(() => roads.countryRoad(g, { along: [[0, 0]] }), /at least two/); assert.throws(() => roads.raceTrack(g, { points: [[0, 0], [1, 1]] }), /at least three/); assert.throws(() => roads.raceTrack(g, { points: [[-200, 0], [200, 0], [-200, 200], [200, 200]] }), /meets itself near/); assert.throws(() => roads.highway(g, { scene: 'moon' as Any }), /desert/); assert.throws(() => roads.mountainRoad(g, { along: [[0, NaN], [1, 2]] }), /along must be/);

@@ -263,12 +263,13 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   // The city and the bay.
   const R0 = L / (2 * Math.PI), dry = (x: number, z: number) => !(inBay(bay, Math.atan2(z, x)) && o.style !== 'city' && Math.hypot(x, z) > R0 - 330);
   land(w, R0, dry);
-  // The orange tower stands where the road points at it for as long as possible, then bends away.
+  // The orange tower stands where the road points at it for as long as possible, then bends away. On a straight many sites are equally good: the first one is
+  // taken, not the one that rounding makes a hair better, or the tower would stand elsewhere on another machine.
   let tower: { x: number; z: number; from: number; sx: number; sz: number; fx: number; fz: number; far: number } | null = null, best = 9; const view = newPose();
   if (o.style !== 'bay') for (let d = 560; d < L; d += 40) for (const far of [620, 780, 940]) {
     const q = axis.pose(d, newPose()), x = q.x + Math.sin(q.heading) * far, z = q.z - Math.cos(q.heading) * far, near = axis.nearest({ x, z }); if (tunnelAt(d, 60) || !dry(x, z) || Math.abs(near.side) < 105) continue;
     let off = 0; for (let k = 1; k <= 4; k++) { const v = axis.pose(d - k * 130, view), a = Math.atan2(x - v.x, v.z - z) - v.heading; off = Math.max(off, tunnelAt(d - k * 130, 20) ? 9 : Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))); }
-    if (off < best) { best = off; tower = { x, z, from: d - 420, sx: q.x, sz: q.z, fx: Math.sin(q.heading), fz: -Math.cos(q.heading), far }; }
+    if (off < best - 1e-9) { best = off; tower = { x, z, from: d - 420, sx: q.x, sz: q.z, fx: Math.sin(q.heading), fz: -Math.cos(q.heading), far }; }
   }
   /** How much of its height a house may have here: none at the foot of the tower, little in front of it. */
   const room = (x: number, z: number) => { if (!tower) return 1; const u = (x - tower.sx) * tower.fx + (z - tower.sz) * tower.fz, v = Math.abs((x - tower.sx) * -tower.fz + (z - tower.sz) * tower.fx); return Math.hypot(x - tower.x, z - tower.z) < 74 ? 0 : u > 20 && u < tower.far && v < 46 ? 0.45 : 1; };

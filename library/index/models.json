@@ -5145,6 +5145,8 @@
   "kind": "model",
   "about": "Green metal toolbox, open (0.40 x 0.30 x 0.27 m wide, high, deep)",
   "tags": [
+   "tool",
+   "box",
    "tools",
    "garage",
    "workshop"
@@ -5192,9 +5194,15 @@
   "kind": "model",
   "about": "Red metal jerrycan (0.35 x 0.45 x 0.17 m wide, high, deep)",
   "tags": [
-   "garage",
+   "jerry",
+   "can",
    "petrol",
-   "desert"
+   "gas",
+   "fuel",
+   "canister",
+   "garage",
+   "desert",
+   "car"
   ],
   "files": {
    "model": "models/jerrycan.glb"
@@ -6324,8 +6332,13 @@
   "kind": "model",
   "about": "Stack of split firewood (3.5 x 1.2 x 0.99 m wide, high, deep)",
   "tags": [
+   "firewood",
+   "wood",
+   "logs",
+   "pile",
    "garden",
    "cabin",
+   "camp",
    "yard"
   ],
   "files": {
@@ -8320,6 +8333,1851 @@
   "author": "jakerc10",
   "source": "https://sketchfab.com/3d-models/aba27461d84f45f7b8451beb728da241"
  },
+ "camping_tent": {
+  "kind": "model",
+  "about": "Orange nylon ridge tent of the 1980s, one flap tied back so that one looks in, guy lines and pegs (2.6 x 1.3 x 4.1 m wide, high, deep)",
+  "tags": [
+   "tent",
+   "camp",
+   "camping",
+   "woods",
+   "forest",
+   "shelter",
+   "ridge",
+   "nylon",
+   "hike"
+  ],
+  "files": {
+   "model": "models/camping_tent.glb"
+  },
+  "data": {
+   "size": [
+    2.626,
+    1.291,
+    4.116
+   ],
+   "surface": "cloth",
+   "solid": "mesh",
+   "surfaces": {
+    "cloth": {
+     "thin": 0.6,
+     "lets": 0.3
+    }
+   }
+  },
+  "bytes": 33532,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "camping_tent_torn": {
+  "kind": "model",
+  "about": "Old olive ridge tent, slashed and half collapsed, one pole down (2.1 x 1.3 x 3.5 m wide, high, deep)",
+  "tags": [
+   "tent",
+   "camp",
+   "camping",
+   "woods",
+   "forest",
+   "destroyed",
+   "ripped",
+   "collapsed",
+   "horror",
+   "abandoned"
+  ],
+  "files": {
+   "model": "models/camping_tent_torn.glb"
+  },
+  "data": {
+   "size": [
+    2.126,
+    1.291,
+    3.489
+   ],
+   "surface": "cloth",
+   "solid": "mesh",
+   "surfaces": {
+    "cloth": {
+     "thin": 0.6,
+     "lets": 0.25
+    }
+   }
+  },
+  "bytes": 56516,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "sleeping_bag": {
+  "kind": "model",
+  "about": "Orange mummy sleeping bag, unrolled and slept in (1.9 x 0.21 x 0.73 m wide, high, deep)",
+  "tags": [
+   "camp",
+   "camping",
+   "bed",
+   "sleep",
+   "tent",
+   "woods"
+  ],
+  "files": {
+   "model": "models/sleeping_bag.glb"
+  },
+  "data": {
+   "size": [
+    1.95,
+    0.215,
+    0.735
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 19100,
+  "licence": "CC-BY-4.0",
+  "author": "Joe",
+  "source": "https://sketchfab.com/3d-models/b1b452fe764a4cc9af3030f69939f506"
+ },
+ "campfire": {
+  "kind": "model",
+  "about": "Burnt-out campfire: charred logs on ash and stones, cold (1.1 x 0.41 x 1.1 m wide, high, deep)",
+  "tags": [
+   "fire",
+   "pit",
+   "fireplace",
+   "camp",
+   "camping",
+   "ash",
+   "logs",
+   "burnt",
+   "cold",
+   "woods"
+  ],
+  "files": {
+   "model": "models/campfire.glb"
+  },
+  "data": {
+   "size": [
+    1.138,
+    0.409,
+    1.078
+   ],
+   "surface": "wood",
+   "solid": false
+  },
+  "bytes": 100336,
+  "licence": "CC-BY-4.0",
+  "author": "digrafstudio",
+  "source": "https://sketchfab.com/3d-models/efd0ac8c5cca46bfaae91b3851b9c75f"
+ },
+ "campfire_burning": {
+  "kind": "model",
+  "about": "Campfire with glowing embers that light the camp; flames that move: g.fx.stream('fire', at, { size: 1 }) (1.1 x 0.41 x 1.1 m wide, high, deep)",
+  "tags": [
+   "fire",
+   "pit",
+   "flames",
+   "embers",
+   "glow",
+   "camp",
+   "camping",
+   "woods",
+   "night",
+   "light"
+  ],
+  "files": {
+   "model": "models/campfire_burning.glb"
+  },
+  "data": {
+   "size": [
+    1.138,
+    0.409,
+    1.078
+   ],
+   "surface": "wood",
+   "solid": false,
+   "lamps": [
+    {
+     "at": [
+      0,
+      0.27,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 950,
+     "kelvin": 1900,
+     "radius": 0.13,
+     "bare": true
+    }
+   ],
+   "surfaces": {
+    "embers": {
+     "lamp": true
+    },
+    "embers_dim": {
+     "lamp": true
+    }
+   }
+  },
+  "bytes": 111880,
+  "licence": "CC-BY-4.0",
+  "author": "digrafstudio",
+  "source": "https://sketchfab.com/3d-models/efd0ac8c5cca46bfaae91b3851b9c75f"
+ },
+ "camping_lantern": {
+  "kind": "model",
+  "about": "Green gas lantern for camping, glows after dark (0.17 x 0.32 x 0.17 m wide, high, deep)",
+  "tags": [
+   "lamp",
+   "light",
+   "gas",
+   "petrol",
+   "camp",
+   "camping",
+   "tent",
+   "night"
+  ],
+  "files": {
+   "model": "models/camping_lantern.glb"
+  },
+  "data": {
+   "size": [
+    0.169,
+    0.32,
+    0.166
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "lamps": [
+    {
+     "at": [
+      0,
+      0.19,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 700,
+     "kelvin": 2900,
+     "radius": 0.025,
+     "bare": true
+    }
+   ],
+   "surfaces": {
+    "mantle": {
+     "lamp": true,
+     "noShadow": true
+    },
+    "glass": {
+     "noShadow": true
+    }
+   }
+  },
+  "bytes": 40524,
+  "licence": "CC-BY-4.0",
+  "author": "Loïc",
+  "source": "https://sketchfab.com/3d-models/aec617d6dec441ff894b4a5d31588715"
+ },
+ "lantern_kerosene": {
+  "kind": "model",
+  "about": "Green kerosene storm lantern with a wire handle, glows after dark (0.15 x 0.34 x 0.13 m wide, high, deep)",
+  "tags": [
+   "lamp",
+   "light",
+   "oil",
+   "paraffin",
+   "storm",
+   "hurricane",
+   "camp",
+   "barn",
+   "cabin",
+   "old"
+  ],
+  "files": {
+   "model": "models/lantern_kerosene.glb"
+  },
+  "data": {
+   "size": [
+    0.152,
+    0.34,
+    0.127
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry",
+   "lamps": [
+    {
+     "at": [
+      0,
+      0.13,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 60,
+     "kelvin": 1900,
+     "radius": 0.012,
+     "bare": true
+    }
+   ],
+   "surfaces": {
+    "glass": {
+     "thin": 0.7,
+     "lets": 0.6
+    }
+   }
+  },
+  "bytes": 34692,
+  "licence": "CC-BY-4.0",
+  "author": "CKModels",
+  "source": "https://sketchfab.com/3d-models/de640c71b7034669b723c167b0189c9a"
+ },
+ "cooler_box": {
+  "kind": "model",
+  "about": "Steel cooler box with a latch, scratched, 1970s to 1980s (0.60 x 0.41 x 0.40 m wide, high, deep)",
+  "tags": [
+   "cooler",
+   "ice",
+   "chest",
+   "camp",
+   "camping",
+   "picnic",
+   "beach",
+   "beer",
+   "cool",
+   "box"
+  ],
+  "files": {
+   "model": "models/cooler_box.glb"
+  },
+  "data": {
+   "size": [
+    0.6,
+    0.411,
+    0.399
+   ],
+   "surface": "metal"
+  },
+  "bytes": 56784,
+  "licence": "CC-BY-4.0",
+  "author": "chiwei",
+  "source": "https://sketchfab.com/3d-models/66b863640a69459b8995ea5897355218"
+ },
+ "folding_chair_camp": {
+  "kind": "model",
+  "about": "Aluminium folding chair with green and white woven straps, 1980s (0.59 x 0.87 x 0.65 m wide, high, deep)",
+  "tags": [
+   "chair",
+   "lawn",
+   "garden",
+   "camp",
+   "camping",
+   "beach",
+   "fishing",
+   "aluminium"
+  ],
+  "files": {
+   "model": "models/folding_chair_camp.glb"
+  },
+  "data": {
+   "size": [
+    0.592,
+    0.872,
+    0.654
+   ],
+   "surface": "cloth"
+  },
+  "bytes": 19980,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "canteen": {
+  "kind": "model",
+  "about": "Dented army water bottle of aluminium (0.14 x 0.20 x 0.10 m wide, high, deep)",
+  "tags": [
+   "water",
+   "bottle",
+   "flask",
+   "army",
+   "hike",
+   "camp",
+   "drink"
+  ],
+  "files": {
+   "model": "models/canteen.glb"
+  },
+  "data": {
+   "size": [
+    0.137,
+    0.2,
+    0.098
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 23140,
+  "licence": "CC-BY-4.0",
+  "author": "Fochdog",
+  "source": "https://sketchfab.com/3d-models/95c42806fc5c4a759e3c8be0a9416dd6"
+ },
+ "thermos": {
+  "kind": "model",
+  "about": "Blue thermos flask with steel cup and handle, scuffed (0.13 x 0.31 x 0.15 m wide, high, deep)",
+  "tags": [
+   "flask",
+   "coffee",
+   "tea",
+   "drink",
+   "hot",
+   "camp",
+   "work",
+   "lunch"
+  ],
+  "files": {
+   "model": "models/thermos.glb"
+  },
+  "data": {
+   "size": [
+    0.125,
+    0.31,
+    0.154
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 28428,
+  "licence": "CC-BY-4.0",
+  "author": "Konstsntin",
+  "source": "https://sketchfab.com/3d-models/58913c76400144b7a72beb38502dc410"
+ },
+ "axe": {
+  "kind": "model",
+  "about": "Felling axe with a wooden handle, rusty head (0.25 x 0.06 x 0.78 m wide, high, deep)",
+  "tags": [
+   "axe",
+   "hatchet",
+   "wood",
+   "chop",
+   "tool",
+   "weapon",
+   "woods",
+   "camp",
+   "firewood"
+  ],
+  "files": {
+   "model": "models/axe.glb"
+  },
+  "data": {
+   "size": [
+    0.25,
+    0.056,
+    0.78
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "club"
+  },
+  "bytes": 23960,
+  "licence": "CC0-1.0",
+  "author": "Ulan Cabanilla",
+  "source": "https://polyhaven.com/a/wooden_axe_02"
+ },
+ "log_seat": {
+  "kind": "model",
+  "about": "Log to sit on beside a fire, bark worn off on top (1.6 x 0.37 x 0.42 m wide, high, deep)",
+  "tags": [
+   "bench",
+   "log",
+   "trunk",
+   "sit",
+   "camp",
+   "campfire",
+   "woods",
+   "forest"
+  ],
+  "files": {
+   "model": "models/log_seat.glb"
+  },
+  "data": {
+   "size": [
+    1.55,
+    0.373,
+    0.421
+   ],
+   "surface": "wood"
+  },
+  "bytes": 44504,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "stone_cairn": {
+  "kind": "model",
+  "about": "Stack of flat stones, man-made, knee-high (0.24 x 0.62 x 0.25 m wide, high, deep)",
+  "tags": [
+   "stones",
+   "pile",
+   "rocks",
+   "marker",
+   "trail",
+   "sign",
+   "woods",
+   "strange",
+   "stacked"
+  ],
+  "files": {
+   "model": "models/stone_cairn.glb"
+  },
+  "data": {
+   "size": [
+    0.239,
+    0.62,
+    0.252
+   ],
+   "surface": "concrete"
+  },
+  "bytes": 29456,
+  "licence": "CC-BY-4.0",
+  "author": "bimage",
+  "source": "https://sketchfab.com/3d-models/8517c20b3d2247bea17c2c9fcd677832"
+ },
+ "twig_figure": {
+  "kind": "model",
+  "about": "Small standing figure of twigs and string with a ring for a head, antlers and red wool (0.34 x 0.53 x 0.09 m wide, high, deep)",
+  "tags": [
+   "stick",
+   "figure",
+   "doll",
+   "twigs",
+   "branches",
+   "string",
+   "woods",
+   "strange",
+   "ritual",
+   "sign",
+   "horror"
+  ],
+  "files": {
+   "model": "models/twig_figure.glb"
+  },
+  "data": {
+   "size": [
+    0.343,
+    0.531,
+    0.092
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 39408,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "twig_bundle": {
+  "kind": "model",
+  "about": "Bundle of twigs hanging from a string (origin is the knot on the branch above) (0.10 x 0.83 x 0.15 m wide, high, deep)",
+  "tags": [
+   "sticks",
+   "twigs",
+   "branches",
+   "string",
+   "hanging",
+   "woods",
+   "strange",
+   "ritual",
+   "sign",
+   "horror"
+  ],
+  "files": {
+   "model": "models/twig_bundle.glb"
+  },
+  "data": {
+   "size": [
+    0.102,
+    0.83,
+    0.155
+   ],
+   "surface": "wood",
+   "solid": false
+  },
+  "bytes": 23724,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "rope_coil": {
+  "kind": "model",
+  "about": "Coil of hemp rope lying on the ground, one end loose (0.65 x 0.09 x 0.40 m wide, high, deep)",
+  "tags": [
+   "rope",
+   "line",
+   "cord",
+   "climbing",
+   "boat",
+   "camp",
+   "tie",
+   "coil"
+  ],
+  "files": {
+   "model": "models/rope_coil.glb"
+  },
+  "data": {
+   "size": [
+    0.649,
+    0.092,
+    0.404
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 37668,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "tarp_blue": {
+  "kind": "model",
+  "about": "Blue tarpaulin, rumpled, with something flat under it (2.5 x 0.36 x 2.0 m wide, high, deep)",
+  "tags": [
+   "tarpaulin",
+   "sheet",
+   "cover",
+   "plastic",
+   "camp",
+   "rain",
+   "woods",
+   "body",
+   "hidden"
+  ],
+  "files": {
+   "model": "models/tarp_blue.glb"
+  },
+  "data": {
+   "size": [
+    2.491,
+    0.359,
+    1.959
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "surfaces": {
+    "tarp": {
+     "thin": 0.4,
+     "lets": 0.12
+    }
+   }
+  },
+  "bytes": 35072,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "boots_muddy": {
+  "kind": "model",
+  "about": "Pair of worn boots caked with dried mud (0.33 x 0.29 x 0.29 m wide, high, deep)",
+  "tags": [
+   "boots",
+   "shoes",
+   "hiking",
+   "work",
+   "muddy",
+   "dirt",
+   "pair"
+  ],
+  "files": {
+   "model": "models/boots_muddy.glb"
+  },
+  "data": {
+   "size": [
+    0.328,
+    0.29,
+    0.287
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 24868,
+  "licence": "CC-BY-4.0",
+  "author": "GoldGryphon",
+  "source": "https://sketchfab.com/3d-models/6c3e11a9a9a845b7b8642f3080eef860"
+ },
+ "wool_hat": {
+  "kind": "model",
+  "about": "Knitted bobble hat with red and grey stripes, 1980s (0.25 x 0.23 x 0.25 m wide, high, deep)",
+  "tags": [
+   "hat",
+   "cap",
+   "beanie",
+   "bobble",
+   "knitted",
+   "winter",
+   "lost",
+   "clothing"
+  ],
+  "files": {
+   "model": "models/wool_hat.glb"
+  },
+  "data": {
+   "size": [
+    0.25,
+    0.225,
+    0.248
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 26972,
+  "licence": "CC-BY-4.0",
+  "author": "Viktor™",
+  "source": "https://sketchfab.com/3d-models/464b526d68664e40bd6bf31f1f42e6f4"
+ },
+ "map_folded": {
+  "kind": "model",
+  "about": "Folded trail map of an invented state forest, 1986 (0.12 x 0.01 x 0.23 m wide, high, deep)",
+  "tags": [
+   "map",
+   "paper",
+   "trail",
+   "hike",
+   "forest",
+   "clue",
+   "travel"
+  ],
+  "files": {
+   "model": "models/map_folded.glb"
+  },
+  "data": {
+   "size": [
+    0.117,
+    0.015,
+    0.235
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 32720,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "map_open": {
+  "kind": "model",
+  "about": "Trail map spread out, with contour lines, a red circle and a pencilled question (0.92 x 0.04 x 0.63 m wide, high, deep)",
+  "tags": [
+   "map",
+   "paper",
+   "trail",
+   "hike",
+   "forest",
+   "clue",
+   "spread",
+   "topographic"
+  ],
+  "files": {
+   "model": "models/map_open.glb"
+  },
+  "data": {
+   "size": [
+    0.92,
+    0.038,
+    0.63
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 73792,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "compass": {
+  "kind": "model",
+  "about": "Old brass sighting compass, open lid (0.06 x 0.06 x 0.10 m wide, high, deep)",
+  "tags": [
+   "compass",
+   "north",
+   "hike",
+   "navigation",
+   "army",
+   "clue"
+  ],
+  "files": {
+   "model": "models/compass.glb"
+  },
+  "data": {
+   "size": [
+    0.059,
+    0.063,
+    0.105
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 36892,
+  "licence": "CC0-1.0",
+  "author": "Benny Weimer",
+  "source": "https://polyhaven.com/a/seadogs_compass"
+ },
+ "notebook_diary": {
+  "kind": "model",
+  "about": "Leather-bound diary with a ribbon, worn (0.19 x 0.03 x 0.21 m wide, high, deep)",
+  "tags": [
+   "notebook",
+   "diary",
+   "journal",
+   "book",
+   "notes",
+   "write",
+   "clue",
+   "leather"
+  ],
+  "files": {
+   "model": "models/notebook_diary.glb"
+  },
+  "data": {
+   "size": [
+    0.189,
+    0.033,
+    0.21
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 24012,
+  "licence": "CC-BY-4.0",
+  "author": "SCANIMATE.IO",
+  "source": "https://sketchfab.com/3d-models/79f30cb4af5a40c482e487c8e7c3c58d"
+ },
+ "letter_envelope": {
+  "kind": "model",
+  "about": "Letter with a handwritten address and an October postmark (0.22 x 0.01 x 0.11 m wide, high, deep)",
+  "tags": [
+   "letter",
+   "envelope",
+   "mail",
+   "post",
+   "paper",
+   "stamp",
+   "clue",
+   "handwriting"
+  ],
+  "files": {
+   "model": "models/letter_envelope.glb"
+  },
+  "data": {
+   "size": [
+    0.223,
+    0.005,
+    0.111
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 20748,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "polaroid_photo": {
+  "kind": "model",
+  "about": "Instant photograph of autumn woods with somebody between the trees; \"who is that? 10/92\" (0.09 x 0.01 x 0.11 m wide, high, deep)",
+  "tags": [
+   "photo",
+   "photograph",
+   "picture",
+   "instant",
+   "snapshot",
+   "clue",
+   "evidence"
+  ],
+  "files": {
+   "model": "models/polaroid_photo.glb"
+  },
+  "data": {
+   "size": [
+    0.088,
+    0.005,
+    0.107
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 9524,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "compact_cassette": {
+  "kind": "model",
+  "about": "Audio cassette, label \"camp, last night\" (0.10 x 0.01 x 0.06 m wide, high, deep)",
+  "tags": [
+   "cassette",
+   "tape",
+   "audio",
+   "music",
+   "recording",
+   "clue"
+  ],
+  "files": {
+   "model": "models/compact_cassette.glb"
+  },
+  "data": {
+   "size": [
+    0.1,
+    0.012,
+    0.064
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 8988,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "cassette_recorder": {
+  "kind": "model",
+  "about": "Flat portable cassette recorder, 1980s (0.14 x 0.05 x 0.27 m wide, high, deep)",
+  "tags": [
+   "tape",
+   "recorder",
+   "cassette",
+   "audio",
+   "dictaphone",
+   "portable",
+   "80s",
+   "sound",
+   "record",
+   "clue"
+  ],
+  "files": {
+   "model": "models/cassette_recorder.glb"
+  },
+  "data": {
+   "size": [
+    0.144,
+    0.046,
+    0.27
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 38016,
+  "licence": "CC-BY-4.0",
+  "author": "dehayalniz",
+  "source": "https://sketchfab.com/3d-models/5234f90d955b4d8fb57f2d6e7514be67"
+ },
+ "camera_35mm": {
+  "kind": "model",
+  "about": "35 mm reflex camera, black and chrome, 1970s to 1980s (0.14 x 0.10 x 0.11 m wide, high, deep)",
+  "tags": [
+   "camera",
+   "photo",
+   "photograph",
+   "film",
+   "slr",
+   "reporter",
+   "tourist"
+  ],
+  "files": {
+   "model": "models/camera_35mm.glb"
+  },
+  "data": {
+   "size": [
+    0.142,
+    0.098,
+    0.11
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "camera"
+  },
+  "bytes": 32712,
+  "licence": "CC-BY-4.0",
+  "author": "Klasy",
+  "source": "https://sketchfab.com/3d-models/c9f7688b9b0d4e2ea8e660c2b08de980"
+ },
+ "camcorder_90s": {
+  "kind": "model",
+  "about": "White and grey VHS camcorder lying where somebody dropped it, about 1990 (0.12 x 0.18 x 0.36 m wide, high, deep)",
+  "tags": [
+   "camcorder",
+   "video",
+   "camera",
+   "vhs",
+   "lost",
+   "found",
+   "footage",
+   "tape",
+   "record"
+  ],
+  "files": {
+   "model": "models/camcorder_90s.glb"
+  },
+  "data": {
+   "size": [
+    0.12,
+    0.181,
+    0.36
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "camera"
+  },
+  "bytes": 37204,
+  "licence": "CC-BY-4.0",
+  "author": "Nokaisho",
+  "source": "https://sketchfab.com/3d-models/e2e7962ef5534fce86c433d93e0f8284"
+ },
+ "binoculars": {
+  "kind": "model",
+  "about": "Black binoculars, worn (0.17 x 0.05 x 0.18 m wide, high, deep)",
+  "tags": [
+   "binoculars",
+   "field",
+   "glasses",
+   "watch",
+   "spy",
+   "hunting",
+   "bird",
+   "look"
+  ],
+  "files": {
+   "model": "models/binoculars.glb"
+  },
+  "data": {
+   "size": [
+    0.171,
+    0.052,
+    0.185
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "camera"
+  },
+  "bytes": 29768,
+  "licence": "CC-BY-4.0",
+  "author": "TORI106",
+  "source": "https://sketchfab.com/3d-models/b38216dc4d5248428060d4b854c3d9e5"
+ },
+ "key_ring": {
+  "kind": "model",
+  "about": "Three keys on a steel ring (0.10 x 0.04 x 0.07 m wide, high, deep)",
+  "tags": [
+   "keys",
+   "key",
+   "ring",
+   "house",
+   "car",
+   "open",
+   "lock",
+   "clue"
+  ],
+  "files": {
+   "model": "models/key_ring.glb"
+  },
+  "data": {
+   "size": [
+    0.105,
+    0.044,
+    0.071
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 25508,
+  "licence": "CC-BY-4.0",
+  "author": "kropaman",
+  "source": "https://sketchfab.com/3d-models/f42f220e93294b3f8385e186a791fcd5"
+ },
+ "wallet": {
+  "kind": "model",
+  "about": "Worn brown leather wallet, dropped face down (0.18 x 0.10 x 0.10 m wide, high, deep)",
+  "tags": [
+   "wallet",
+   "purse",
+   "money",
+   "leather",
+   "clue",
+   "lost",
+   "evidence"
+  ],
+  "files": {
+   "model": "models/wallet.glb"
+  },
+  "data": {
+   "size": [
+    0.18,
+    0.098,
+    0.103
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 21780,
+  "licence": "CC-BY-4.0",
+  "author": "Sergey Filin",
+  "source": "https://sketchfab.com/3d-models/25a75902f3e5446a893b0de552f42862"
+ },
+ "watch": {
+  "kind": "model",
+  "about": "Digital wristwatch with a steel strap, 1980s (0.04 x 0.01 x 0.21 m wide, high, deep)",
+  "tags": [
+   "watch",
+   "wristwatch",
+   "clock",
+   "time",
+   "digital",
+   "steel",
+   "lost",
+   "clue"
+  ],
+  "files": {
+   "model": "models/watch.glb"
+  },
+  "data": {
+   "size": [
+    0.036,
+    0.008,
+    0.215
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 48428,
+  "licence": "CC0-1.0",
+  "author": "Adrian C",
+  "source": "https://polyhaven.com/a/digital_wrist_watch"
+ },
+ "doll_old": {
+  "kind": "model",
+  "about": "Old porcelain doll with fair hair and staring eyes, its dress yellowed (0.28 x 0.42 x 0.27 m wide, high, deep)",
+  "tags": [
+   "doll",
+   "toy",
+   "child",
+   "old",
+   "porcelain",
+   "creepy",
+   "attic",
+   "horror"
+  ],
+  "files": {
+   "model": "models/doll_old.glb"
+  },
+  "data": {
+   "size": [
+    0.277,
+    0.42,
+    0.273
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 64340,
+  "licence": "CC-BY-4.0",
+  "author": "Znyth Technologies",
+  "source": "https://sketchfab.com/3d-models/5be2b6019f804566a8a390c6e0725e25"
+ },
+ "music_box_wood": {
+  "kind": "model",
+  "about": "Wooden music box, lid open, cylinder showing (its tune: the sound music_box) (0.17 x 0.18 x 0.11 m wide, high, deep)",
+  "tags": [
+   "music",
+   "box",
+   "jewellery",
+   "box",
+   "melody",
+   "child",
+   "old",
+   "creepy"
+  ],
+  "files": {
+   "model": "models/music_box_wood.glb"
+  },
+  "data": {
+   "size": [
+    0.17,
+    0.182,
+    0.112
+   ],
+   "surface": "wood",
+   "solid": false
+  },
+  "bytes": 81672,
+  "licence": "CC-BY-4.0",
+  "author": "Weirdo.ar",
+  "source": "https://sketchfab.com/3d-models/ec38d0550ad44eefae903a3ffd5f7577"
+ },
+ "candle_stub": {
+  "kind": "model",
+  "about": "Burning stub of a candle on a tin lid (0.09 x 0.08 x 0.09 m wide, high, deep)",
+  "tags": [
+   "candle",
+   "light",
+   "flame",
+   "wax",
+   "cabin",
+   "ritual",
+   "dark"
+  ],
+  "files": {
+   "model": "models/candle_stub.glb"
+  },
+  "data": {
+   "size": [
+    0.091,
+    0.083,
+    0.092
+   ],
+   "surface": "metal",
+   "solid": false,
+   "lamps": [
+    {
+     "at": [
+      0.0025,
+      0.067,
+      0
+     ],
+     "kind": "bulb",
+     "lm": 13,
+     "kelvin": 1850,
+     "radius": 0.007,
+     "bare": true
+    }
+   ],
+   "surfaces": {
+    "flame": {
+     "lamp": true
+    }
+   }
+  },
+  "bytes": 11404,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "knife_hunting": {
+  "kind": "model",
+  "about": "Hunting knife with a wooden handle, used (0.05 x 0.02 x 0.23 m wide, high, deep)",
+  "tags": [
+   "knife",
+   "hunting",
+   "blade",
+   "weapon",
+   "camp",
+   "skinning",
+   "evidence"
+  ],
+  "files": {
+   "model": "models/knife_hunting.glb"
+  },
+  "data": {
+   "size": [
+    0.05,
+    0.021,
+    0.235
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "club"
+  },
+  "bytes": 24032,
+  "licence": "CC-BY-4.0",
+  "author": "Andriy",
+  "source": "https://sketchfab.com/3d-models/564a0209db8e4568bf39abb2da13a098"
+ },
+ "knife_sheath": {
+  "kind": "model",
+  "about": "Empty leather sheath of the hunting knife (0.05 x 0.04 x 0.27 m wide, high, deep)",
+  "tags": [
+   "knife",
+   "sheath",
+   "leather",
+   "belt",
+   "hunting",
+   "empty",
+   "clue",
+   "evidence"
+  ],
+  "files": {
+   "model": "models/knife_sheath.glb"
+  },
+  "data": {
+   "size": [
+    0.046,
+    0.039,
+    0.27
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 13672,
+  "licence": "CC-BY-4.0",
+  "author": "Andriy",
+  "source": "https://sketchfab.com/3d-models/564a0209db8e4568bf39abb2da13a098"
+ },
+ "flare_road": {
+  "kind": "model",
+  "about": "Burning road flare, hissing red light (0.03 x 0.04 x 0.28 m wide, high, deep)",
+  "tags": [
+   "flare",
+   "road",
+   "signal",
+   "emergency",
+   "accident",
+   "red",
+   "light",
+   "burning",
+   "car"
+  ],
+  "files": {
+   "model": "models/flare_road.glb"
+  },
+  "data": {
+   "size": [
+    0.029,
+    0.037,
+    0.279
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "torch",
+   "lamps": [
+    {
+     "at": [
+      0,
+      0.014,
+      0.11
+     ],
+     "kind": "bulb",
+     "lm": 900,
+     "color": "#ff2a18",
+     "radius": 0.02,
+     "bare": true
+    }
+   ],
+   "surfaces": {
+    "flame": {
+     "lamp": true
+    },
+    "core": {
+     "lamp": true
+    }
+   }
+  },
+  "bytes": 8716,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "matches": {
+  "kind": "model",
+  "about": "Box of safety matches, half open, one match on top (0.06 x 0.01 x 0.03 m wide, high, deep)",
+  "tags": [
+   "matches",
+   "matchbox",
+   "fire",
+   "light",
+   "candle",
+   "cigarette"
+  ],
+  "files": {
+   "model": "models/matches.glb"
+  },
+  "data": {
+   "size": [
+    0.058,
+    0.011,
+    0.028
+   ],
+   "surface": "cloth",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 28288,
+  "licence": "CC-BY-4.0",
+  "author": "ACortes2018",
+  "source": "https://sketchfab.com/3d-models/b5128b76afab40fa80c0954ea513aa80"
+ },
+ "camera_tripod": {
+  "kind": "model",
+  "about": "Heavy camera tripod with a fluid head and a pan bar, scuffed (head at 1.33 m) (0.93 x 1.3 x 0.98 m wide, high, deep)",
+  "tags": [
+   "tripod",
+   "stand",
+   "camera",
+   "film",
+   "television",
+   "news",
+   "crew",
+   "photo"
+  ],
+  "files": {
+   "model": "models/camera_tripod.glb"
+  },
+  "data": {
+   "size": [
+    0.932,
+    1.328,
+    0.98
+   ],
+   "surface": "metal"
+  },
+  "bytes": 12364,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "betacam_camera": {
+  "kind": "model",
+  "about": "Shoulder camera of a small television station, no brand, about 1988 (0.23 x 0.33 x 0.60 m wide, high, deep)",
+  "tags": [
+   "camera",
+   "television",
+   "tv",
+   "news",
+   "shoulder",
+   "broadcast",
+   "video",
+   "reporter",
+   "crew"
+  ],
+  "files": {
+   "model": "models/betacam_camera.glb"
+  },
+  "data": {
+   "size": [
+    0.227,
+    0.328,
+    0.596
+   ],
+   "surface": "tile",
+   "solid": false,
+   "hold": "camera"
+  },
+  "bytes": 19152,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "boom_microphone": {
+  "kind": "model",
+  "about": "Microphone in a furry windshield on a 1.7 m pole with a coiled cable (0.09 x 0.10 x 2.0 m wide, high, deep)",
+  "tags": [
+   "microphone",
+   "mic",
+   "boom",
+   "pole",
+   "sound",
+   "film",
+   "television",
+   "crew"
+  ],
+  "files": {
+   "model": "models/boom_microphone.glb"
+  },
+  "data": {
+   "size": [
+    0.089,
+    0.104,
+    2.04
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "mic"
+  },
+  "bytes": 13356,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "clipboard": {
+  "kind": "model",
+  "about": "Scratched clipboard with a filled-in form under its steel clip (0.22 x 0.04 x 0.33 m wide, high, deep)",
+  "tags": [
+   "clipboard",
+   "list",
+   "paper",
+   "inspector",
+   "police",
+   "nurse",
+   "work",
+   "office"
+  ],
+  "files": {
+   "model": "models/clipboard.glb"
+  },
+  "data": {
+   "size": [
+    0.224,
+    0.041,
+    0.33
+   ],
+   "surface": "wood",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 51268,
+  "licence": "CC0-1.0",
+  "author": "ProgrammerOnCoffee",
+  "source": "https://polyhaven.com/a/clipboard"
+ },
+ "mail_bag": {
+  "kind": "model",
+  "about": "Full canvas mail sack, stencilled MAIL (0.56 x 0.80 x 0.45 m wide, high, deep)",
+  "tags": [
+   "mail",
+   "sack",
+   "bag",
+   "post",
+   "postman",
+   "letters",
+   "canvas",
+   "cargo",
+   "delivery"
+  ],
+  "files": {
+   "model": "models/mail_bag.glb"
+  },
+  "data": {
+   "size": [
+    0.565,
+    0.8,
+    0.451
+   ],
+   "surface": "cloth"
+  },
+  "bytes": 26096,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "mail_crate": {
+  "kind": "model",
+  "about": "Grey plastic mail tray full of letters (0.51 x 0.29 x 0.36 m wide, high, deep)",
+  "tags": [
+   "mail",
+   "crate",
+   "tote",
+   "tray",
+   "letters",
+   "post",
+   "office",
+   "sorting",
+   "plastic"
+  ],
+  "files": {
+   "model": "models/mail_crate.glb"
+  },
+  "data": {
+   "size": [
+    0.506,
+    0.286,
+    0.356
+   ],
+   "surface": "tile"
+  },
+  "bytes": 24064,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "parcel_1980s": {
+  "kind": "model",
+  "about": "Brown paper parcel tied with string, handwritten label and stamps (0.35 x 0.21 x 0.26 m wide, high, deep)",
+  "tags": [
+   "parcel",
+   "package",
+   "box",
+   "post",
+   "delivery",
+   "brown",
+   "paper",
+   "string",
+   "gift"
+  ],
+  "files": {
+   "model": "models/parcel_1980s.glb"
+  },
+  "data": {
+   "size": [
+    0.348,
+    0.209,
+    0.259
+   ],
+   "surface": "cloth"
+  },
+  "bytes": 29504,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "first_aid_kit": {
+  "kind": "model",
+  "about": "Old tin first aid box, rusty, with a green cross (0.30 x 0.29 x 0.27 m wide, high, deep)",
+  "tags": [
+   "first",
+   "aid",
+   "medical",
+   "bandage",
+   "emergency",
+   "doctor",
+   "box",
+   "kit"
+  ],
+  "files": {
+   "model": "models/first_aid_kit.glb"
+  },
+  "data": {
+   "size": [
+    0.3,
+    0.286,
+    0.27
+   ],
+   "surface": "metal",
+   "solid": false,
+   "hold": "carry"
+  },
+  "bytes": 25372,
+  "licence": "CC-BY-4.0",
+  "author": "Nieznvny",
+  "source": "https://sketchfab.com/3d-models/77858c2215cb4ae0b5ecf0898bb962c5"
+ },
+ "cage_trap": {
+  "kind": "model",
+  "about": "Wire cage trap, big enough for a dog, sliding door held up (0.51 x 1.1 x 1.3 m wide, high, deep)",
+  "tags": [
+   "trap",
+   "cage",
+   "live",
+   "animal",
+   "dog",
+   "catch",
+   "bait",
+   "woods",
+   "hunter",
+   "ranger"
+  ],
+  "files": {
+   "model": "models/cage_trap.glb"
+  },
+  "data": {
+   "size": [
+    0.511,
+    1.078,
+    1.259
+   ],
+   "surface": "metal"
+  },
+  "bytes": 13576,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "bear_trap": {
+  "kind": "model",
+  "about": "Rusty iron bear trap, jaws open, on its chain (0.75 x 0.14 x 0.53 m wide, high, deep)",
+  "tags": [
+   "trap",
+   "bear",
+   "leg",
+   "hold",
+   "jaw",
+   "iron",
+   "teeth",
+   "hunter",
+   "poacher",
+   "woods",
+   "danger"
+  ],
+  "files": {
+   "model": "models/bear_trap.glb"
+  },
+  "data": {
+   "size": [
+    0.75,
+    0.14,
+    0.533
+   ],
+   "surface": "metal",
+   "solid": false
+  },
+  "bytes": 55464,
+  "licence": "CC-BY-4.0",
+  "author": "balchinostudio",
+  "source": "https://sketchfab.com/3d-models/e58a7e4eec724ee8b8696665e5c49c96"
+ },
+ "net_heap": {
+  "kind": "model",
+  "about": "Heap of fishing net with cork floats (1.4 x 0.42 x 1.1 m wide, high, deep)",
+  "tags": [
+   "net",
+   "fishing",
+   "fish",
+   "nets",
+   "boat",
+   "harbour",
+   "trap",
+   "floats",
+   "heap"
+  ],
+  "files": {
+   "model": "models/net_heap.glb"
+  },
+  "data": {
+   "size": [
+    1.433,
+    0.421,
+    1.132
+   ],
+   "surface": "cloth",
+   "solid": false
+  },
+  "bytes": 47472,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "bucket_bait": {
+  "kind": "model",
+  "about": "Zinc bucket full of bruised apples, bait for a trap (0.31 x 0.32 x 0.31 m wide, high, deep)",
+  "tags": [
+   "bucket",
+   "bait",
+   "apples",
+   "food",
+   "animal",
+   "trap",
+   "farm",
+   "horse"
+  ],
+  "files": {
+   "model": "models/bucket_bait.glb"
+  },
+  "data": {
+   "size": [
+    0.306,
+    0.315,
+    0.309
+   ],
+   "surface": "metal",
+   "hold": "carry"
+  },
+  "bytes": 32852,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "footprint_cast": {
+  "kind": "model",
+  "about": "Plaster cast of a bare foot 43 cm long, with a tag (0.37 x 0.06 x 0.56 m wide, high, deep)",
+  "tags": [
+   "footprint",
+   "cast",
+   "plaster",
+   "foot",
+   "track",
+   "bigfoot",
+   "sasquatch",
+   "evidence",
+   "creature",
+   "giant"
+  ],
+  "files": {
+   "model": "models/footprint_cast.glb"
+  },
+  "data": {
+   "size": [
+    0.373,
+    0.06,
+    0.565
+   ],
+   "surface": "concrete",
+   "solid": false
+  },
+  "bytes": 29156,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "footprint_big": {
+  "kind": "model",
+  "about": "Huge bare footprint in the earth, 45 cm long, a right foot; object.scale.x = -1 makes it a left one; strides 1.3 m apart (0.24 x 0.01 x 0.47 m wide, high, deep)",
+  "tags": [
+   "footprint",
+   "track",
+   "print",
+   "foot",
+   "barefoot",
+   "mud",
+   "trail",
+   "bigfoot",
+   "sasquatch",
+   "creature",
+   "giant",
+   "evidence"
+  ],
+  "files": {
+   "model": "models/footprint_big.glb"
+  },
+  "data": {
+   "size": [
+    0.244,
+    0.014,
+    0.474
+   ],
+   "surface": "dirt",
+   "solid": false
+  },
+  "bytes": 16556,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
+ "sign_hand_painted": {
+  "kind": "model",
+  "about": "Wooden sign on a post, painted board with nothing on it yet (paint your words there: board 0.92 x 0.5 m, middle at 1.07 m) (0.94 x 1.6 x 0.12 m wide, high, deep)",
+  "tags": [
+   "sign",
+   "board",
+   "post",
+   "wood",
+   "painted",
+   "blank",
+   "warning",
+   "trail",
+   "farm"
+  ],
+  "files": {
+   "model": "models/sign_hand_painted.glb"
+  },
+  "data": {
+   "size": [
+    0.94,
+    1.557,
+    0.122
+   ],
+   "surface": "wood"
+  },
+  "bytes": 23724,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
+ },
  "place:rooms": {
   "kind": "kit",
   "hidden": true,
@@ -8465,6 +10323,7 @@
    "photocopier",
    "piano_upright",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -8745,6 +10604,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -9044,6 +10904,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -9338,6 +11199,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -9684,6 +11546,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -10064,6 +11927,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -10444,6 +12308,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -10786,6 +12651,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -11097,6 +12963,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -11408,6 +13275,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -11719,6 +13587,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",
@@ -12030,6 +13899,7 @@
    "pickup_us",
    "picnic_table",
    "pillows",
+   "place:trees",
    "planks_paint_worn",
    "plant_big_leaf",
    "plant_potted",

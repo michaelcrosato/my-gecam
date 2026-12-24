@@ -196,7 +196,7 @@ export function furnishStreet(c: Construction, o: { x0: number; x1: number; near
   for (let x = o.x0 + o.every * 0.35; x < o.x1; x += o.every, k++) { let q = x; while (!free(q)) q += 1; const side = k % 2 ? o.far : o.near; lampPost(c, q, side, o.y, k % 2 ? -1 : 1, o); }
   if (o.wires) { const poles: number[] = []; for (let x = o.x0 + 4; x < o.x1; x += 29) { let q = x; while (!free(q)) q += 1.2; poles.push(q); put(poles.length % 3 ? 'power_pole_simple' : 'power_pole', q, o.far + 0.35, 90); } const m = look.paint('#141414', { rough: 0.8 }); for (let i = 1; i < poles.length; i++) for (const [h, d, s] of [[8.55, -0.9, 0.7], [8.55, 0.9, 0.75], [8.55, 0.3, 0.72], [6.6, 0.12, 0.95], [6.2, 0.12, 0.8]]) wire(b, m, [poles[i - 1], o.y + h, o.far + 0.35 + d], [poles[i], o.y + h, o.far + 0.35 + d], s, h < 7 ? 0.016 : 0.008); }
   for (let x = o.x0 + 12; x < o.x1; x += 47) if (free(x)) put(o.r.chance(0.5) ? 'fire_hydrant' : 'fire_hydrant_old', x, o.near - 0.25, 90);
-  for (let x = o.x0 + 20; x < o.x1; x += 38) put('manhole_cover', x, (o.near + o.far) / 2 + o.r.bell(0.8), 0, { solid: false }); void solids;
+  for (let x = o.x0 + 20; x < o.x1; x += 38) { const q = o.r.bell(0.8); put('manhole_cover', x, (o.near + o.far) / 2 + Math.sign(q || 1) * (1.1 + Math.min(0.7, Math.abs(q))), 0, { solid: false })?.translateY(-0.193); } void solids; // sunk into the lane, a finger's breadth proud
 }
 /** Steel post with an arm over the road and a sodium lamp, on after dark. */
 export function lampPost(c: Construction, x: number, z: number, y: number, way: 1 | -1, o: { lamp?: string; kelvin?: number; lm?: number; r: Random }, h = 7.6): void {

@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // Builds library/models and library/index/models.json from models.txt and data.json (maintainers only; see optimize.mjs for what to install).
 //   node build.mjs <folder with the raw downloads> [id ...] [--jobs 4] [--index]     raw/<source>/<id>/model.glb + meta.json (licence, author, source)
+// Sources "own:" are made by script: own/textures.py draws their pictures, own/props.mjs writes raw/own/<id>.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { fork } from 'node:child_process';
 const HERE = import.meta.dirname, LIB = path.resolve(process.env.GECAM_LIBRARY ?? path.join(HERE, '../..')), OUT = path.join(LIB, 'models'), STATE = path.join(HERE, 'built.json');
 /** Ids other parts of the library own. */

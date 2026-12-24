@@ -2973,5 +2973,37 @@
   "licence": "CC0-1.0",
   "author": "gecam, leaves by Lennart Demes (ambientCG)",
   "source": "library/make/materials/lawn.py"
+ },
+ "missing_poster": {
+  "kind": "picture",
+  "about": "Photocopied poster of a missing young woman, October 1992, rained on (letter size; name, place and number are invented)",
+  "tags": [
+   "missing",
+   "poster",
+   "notice",
+   "person",
+   "search",
+   "lost",
+   "police",
+   "clue",
+   "paper",
+   "flyer",
+   "horror",
+   "woods"
+  ],
+  "files": {
+   "color": "materials/missing_poster.avif"
+  },
+  "data": {
+   "size": [
+    0.216,
+    0.279
+   ],
+   "nits": 0
+  },
+  "bytes": 33846,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "library/make/models/own/textures.py"
  }
 }

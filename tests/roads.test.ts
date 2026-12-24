@@ -59,6 +59,15 @@ test('land is level beside the road, never above it, and meets the hills further
   const p = l.at(200, 90).point; assert.ok(Math.abs(land.height(p.x, p.z) - (20 + h(p.x / 60, p.z / 60) * 14)) < 0.01);
 });
 
+test('limit: the speed a bend allows, by its radius, its banking and the grip', () => {
+  const ring = (radius: number, lean: number) => { const N = Math.round(radius * 2 * Math.PI), x: number[] = [], z: number[] = []; for (let i = 0; i < N; i++) { const a = (i / N) * 2 * Math.PI; x.push(Math.sin(a) * radius); z.push(-Math.cos(a) * radius); } const l = new RoadLine({ x, z, closed: true }, { lanes: 2, laneWidth: 3.5 }); l.lean.fill(lean); return l; }, near = (a: number, b: number) => assert.ok(Math.abs(a - b) < b * 0.012, `${a} against ${b}`);
+  near(ring(100, 0).limit(30), Math.sqrt(9.81 * 100) * 3.6); near(ring(400, 0).limit(30, 0.5), Math.sqrt(9.81 * 0.5 * 400) * 3.6); assert.ok(ring(100, 0).at(10).curve > 0, 'this ring turns right');
+  near(ring(100, 0.2).limit(30), Math.sqrt((9.81 * 100 * 1.2) / 0.8) * 3.6); assert.ok(ring(100, -0.1).limit(30) < ring(100, 0).limit(30), 'leaning outwards costs speed');
+  // A straight of 900 m, a bend of 150 m radius, a straight: seen from far away and from close by.
+  const x: number[] = [], z: number[] = []; let th = 0, X = 0, Z = 0; for (let d = 0; d < 2036; d += 1) { x.push(X); z.push(Z); if (d > 900 && d < 1136) th += 1 / 150; X += Math.sin(th); Z -= Math.cos(th); } const road = new RoadLine({ x, z, closed: false }, { lanes: 2, laneWidth: 3.5 }), bend = Math.sqrt(9.81 * 150) * 3.6;
+  assert.equal(road.limit(300), 400); assert.equal(road.limit(300, 1, 200), 400); near(road.limit(1000), bend); near(road.limit(700, 1, 400), road.limit(850, 1, 300)); assert.ok(road.limit(700, 1, 400) <= bend * 1.01);
+  const s = road.straights(600); assert.equal(s.length, 2); assert.ok(Math.abs(s[0].to - 900) < 30 && Math.abs(s[1].from - 1136) < 30, JSON.stringify(s)); assert.equal(road.straights(950).length, 0);
+});
 test('the ring of lamps keeps each lamp in its place while the camera drives round', () => {
   const sites = Array.from({ length: 300 }, (_, i) => ({ d: i * 10, at: [i, 0, 0] as [number, number, number], aim: [0, -1, 0] as [number, number, number], lm: 1000, kelvin: 2000, angle: 120, soft: 0.5, radius: 0.1 })), r = new LampRing({ add() {} } as any, sites, true, 60, true); let moved = 0, was = r.lamps.map((l) => l.position.x);
   for (let d = 0; d < 6500; d += 1.3) { r.frame(d % 3000); const now = r.lamps.map((l) => l.position.x), n = now.filter((x, i) => x !== was[i]).length; if (d > 0) { moved += n; assert.ok(n <= 2, `${n} lamps jumped at once at ${d}`); } was = now; assert.equal(new Set(now).size, 60, 'no lamp twice'); assert.ok(now.includes(Math.round((d % 3000) / 10) % 300), 'the nearest lamp is lit'); }

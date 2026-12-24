@@ -207,7 +207,7 @@ export class RoadLine implements Route {
       // Bends need short pieces, and so do hilltops, dips and a surface that twists.
       for (let e = 0; e <= most; e += 1.5) { const p = this.pose(d + e, q); c = Math.max(c, Math.abs(p.curve)); if (e > 0 && (Math.abs(p.lean - lean) * half > 0.09 || (Math.abs(p.grade - grade) * e) / 8 > off)) { far = Math.max(1.5, e); break; } }
       const s = Math.min(far, Math.max(1.5, Math.sqrt((8 * off) / Math.max(1e-6, c / Math.max(0.3, 1 - half * c)))));
-      const rest = to - d; d = rest <= s * 1.02 ? to : rest < s * 1.6 ? d + rest / 2 : d + s;
+      const rest = to - d; d = rest <= s * 1.02 ? to : rest < s * 1.6 - 1e-6 ? d + rest / 2 : d + s;
       out.push(d);
     }
     if (also.length) { for (const a of also) if (a > from + 0.01 && a < to - 0.01) out.push(a); out.sort((a, b) => a - b); return out.filter((v, i) => i === 0 || v - out[i - 1] > 0.02); }
