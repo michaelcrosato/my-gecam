@@ -64,6 +64,17 @@ export function ringText(c: Ink, text: string, x: number, y: number, fill: strin
   c.restore();
 }
 
+let scratch: OffscreenCanvas | null = null;
+/** The bold sans with a little taken off all round: the medium weight programmes used for names. `thin` is in units. */
+export function thinText(c: Ink, text: string, x: number, y: number, fill: string, thin: number, shadow: number, squeeze = 1): void {
+  scratch ??= new OffscreenCanvas(720, 120);
+  const s = scratch.getContext('2d')!, k = 720 / W;
+  s.reset(); s.setTransform(k * squeeze, 0, 0, 1, 360, 80);
+  s.font = c.font; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = 'center'; s.lineJoin = 'round';
+  s.fillStyle = fill; s.fillText(text, 0, 0); s.globalCompositeOperation = 'destination-out'; s.lineWidth = thin; s.strokeText(text, 0, 0);
+  c.save(); c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = shadow; c.shadowOffsetX = 1.5; c.shadowOffsetY = 1.5; c.drawImage(scratch, x - W / 2, y - 80, W, 120); c.restore();
+}
+
 /** 0 before and after, 1 in between, with soft or quick ends. */
 export function presence(t: number, length: number, into: number, out: number): number {
   const a = into > 0 ? t / into : 1, b = out > 0 ? (length - t) / out : 1, k = Math.min(1, Math.max(0, Math.min(a, b)));

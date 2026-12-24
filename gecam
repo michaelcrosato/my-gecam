@@ -1,0 +1,6 @@
+#!/bin/sh
+# The engine's command line: ./gecam help
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
+if [ -x "$here/.tools/node/bin/node" ]; then PATH="$here/.tools/node/bin:$PATH"; export PATH; fi
+[ -d "$here/node_modules/three" ] || { echo "Not set up yet. Fix: run $here/setup" >&2; exit 1; }
+exec node --disable-warning=ExperimentalWarning "$here/tools/gecam.mjs" "$@"

@@ -40,7 +40,7 @@ export default game({
 });
 ```
 
-`npx gecam build` turns it into one HTML file. Library ids are plain strings in the source; the packer finds them and packs only those.
+`./gecam build` turns it into one HTML file. Library ids are plain strings in the source; the packer finds them and packs only those.
 
 ## Conventions
 

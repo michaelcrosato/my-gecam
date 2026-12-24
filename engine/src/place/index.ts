@@ -15,7 +15,7 @@ export class Places {
       get: (t, k) => {
         if (k in t || typeof k === 'symbol' || k === 'step' || k === 'frame' || k === 'end') return (t as any)[k];
         const near = nearest(String(k), Object.keys(ALL));
-        return fail(`g.place.${String(k)}`, 'there is no such place', near.length ? `did you mean g.place.${near[0]}()?` : `places: ${Object.keys(ALL).join(', ')}. See: npx gecam help place`);
+        return fail(`g.place.${String(k)}`, 'there is no such place', near.length ? `did you mean g.place.${near[0]}()?` : `places: ${Object.keys(ALL).join(', ')}. See: ./gecam help place`);
       },
     });
   }

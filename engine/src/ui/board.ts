@@ -26,9 +26,9 @@ export function paintBoard(c: Ink, b: Board, top: number): void {
   const x = 44, rowH = 30;
   let y = top;
   const tag = (label: string, value: string, right: boolean, at: number): void => {
-    const f = fit(c, value, 'race', 27, 200, { min: 20 }), l = 44 + (label.length > 3 ? 22 : 0), w = l + f.width + 26, left = right ? W - x - w : x;
+    const f = fit(c, value, 'race', 27, 200, { min: 20 }), l = 54 + (label.length > 3 ? 16 : 0), w = l + f.width + 26, left = right ? W - x - w : x;
     c.fillStyle = '#0b0b0e'; slab(c, left, at, w, 34); c.fillStyle = '#f2c81e'; slab(c, left, at, l, 34);
-    c.fillStyle = '#0b0b0e'; c.textAlign = 'center'; fit(c, label, 'broadcast', 22, l - 12, { min: 15 }); c.save(); c.transform(1, 0, -0.2, 1, left + l / 2, at + 25); c.fillText(label, 0, 0); c.restore();
+    c.fillStyle = '#0b0b0e'; c.textAlign = 'center'; fit(c, label, 'broadcast', 22, l - 10, { min: 19 }); c.save(); c.transform(1, 0, -0.2, 1, left + l / 2, at + 25); c.fillText(label, 0, 0); c.restore();
     c.textAlign = 'left'; fit(c, value, 'race', 27, 200, { min: 20 }); c.fillStyle = '#f2f2ee'; c.fillText(value, left + l + 9, at + 27);
   };
   if (b.lap !== undefined) { tag('LAP', pair(b.lap), false, y); y += 42; }

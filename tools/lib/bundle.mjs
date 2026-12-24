@@ -29,7 +29,7 @@ const engine = (minify) => ({ name: 'gecam', setup(b) {
 
 export function entryOf(gameDir) {
   const f = ['game.ts', 'game.js'].map((n) => path.join(gameDir, n)).find((p) => fs.existsSync(p));
-  if (!f) throw new Error(`${gameDir} has no game.ts.\n  Fix: make one with: npx gecam new <name>`);
+  if (!f) throw new Error(`${gameDir} has no game.ts.\n  Fix: make one with: ./gecam new <name>`);
   return f;
 }
 export async function bundle(gameDir, { minify = false } = {}) {

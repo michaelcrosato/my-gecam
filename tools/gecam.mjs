@@ -1,7 +1,9 @@
 #!/usr/bin/env node
-// The engine's command line. Everything an agent needs to make a game without a human: npx gecam help
+// The engine's command line. Everything an agent needs to make a game without a human: ./gecam help
 import fs from 'node:fs'; import path from 'node:path';
-import { ROOT, loadIndex, search } from './lib/library.mjs';
+import { ROOT, loadIndex, search } from './lib/library.mjs'; import { findChrome } from './lib/find-chrome.mjs';
+process.env.CHROME_PATH ??= findChrome() ?? '';
+if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
 const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
 for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['draft', 'page', 'json', 'human', 'soft', 'keep', 'all'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
@@ -10,9 +12,9 @@ const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
 const num = (n, d) => { if (flags[n] === undefined) return d; const v = +flags[n]; if (!Number.isFinite(v)) oops(`--${n} is "${flags[n]}"`, `give a number: --${n} ${d ?? 5}`); return v; };
 const rel = (p) => path.relative(process.cwd(), p) || '.';
 const gameDir = () => {
-  const n = rest[0]; if (!n) oops(`gecam ${cmd} needs a game`, `npx gecam ${cmd} games/<name>`);
+  const n = rest[0]; if (!n) oops(`gecam ${cmd} needs a game`, `./gecam ${cmd} games/<name>`);
   const d = [n, path.join('games', n), path.join(ROOT, 'games', n)].map((p) => path.resolve(p)).find((p) => fs.existsSync(path.join(p, 'game.ts')) || fs.existsSync(path.join(p, 'game.js')));
-  if (!d) { const have = [path.resolve('games'), path.join(ROOT, 'games')].filter(fs.existsSync).flatMap((g) => fs.readdirSync(g)); oops(`there is no game in "${n}"`, have.length ? `games here: ${[...new Set(have)].join(', ')}` : 'make one: npx gecam new <name>'); }
+  if (!d) { const have = [path.resolve('games'), path.join(ROOT, 'games')].filter(fs.existsSync).flatMap((g) => fs.readdirSync(g)); oops(`there is no game in "${n}"`, have.length ? `games here: ${[...new Set(have)].join(', ')}` : 'make one: ./gecam new <name>'); }
   return d;
 };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
@@ -107,6 +109,6 @@ commands['-h'] = commands['--help'] = commands.help;
 
 const run = commands[cmd] ?? (await import('./lib/more.mjs')).commands[cmd];
 try {
-  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'build', 'test'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: npx gecam help` : 'see: npx gecam help'); }
+  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'build', 'test'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: ./gecam help` : 'see: ./gecam help'); }
   await run({ rest, flags, num, gameDir, outDir, stage, oops, rel, journal });
 } catch (e) { console.error(e instanceof Oops || !process.env.DEBUG ? e.message : e); process.exitCode = 1; }

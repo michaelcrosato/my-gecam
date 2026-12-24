@@ -5,12 +5,12 @@ const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
 async function make(c) {
-  const [name] = c.rest; if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) c.oops(`"${name ?? ''}" cannot be a game's name`, 'use small letters, digits and dashes: npx gecam new night-shift --like shooter');
+  const [name] = c.rest; if (!name || !/^[a-z][a-z0-9-]*$/.test(name)) c.oops(`"${name ?? ''}" cannot be a game's name`, 'use small letters, digits and dashes: ./gecam new night-shift --like shooter');
   const like = c.flags.like ?? 'walk', from = path.join(ROOT, 'tools/templates', like + '.ts'), have = fs.readdirSync(path.join(ROOT, 'tools/templates')).map((f) => f.replace('.ts', ''));
   if (!fs.existsSync(from)) c.oops(`there is no template "${like}"`, `templates: ${have.join(', ')}`);
   const dir = path.resolve('games', name); if (fs.existsSync(dir)) c.oops(`${c.rel(dir)} exists already`, 'pick another name, or edit that game.');
   fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'game.ts'), fs.readFileSync(from, 'utf8'));
-  console.log(`${c.rel(dir)}/game.ts\nNext: edit it, then  npx gecam play ${c.rel(dir)}`);
+  console.log(`${c.rel(dir)}/game.ts\nNext: edit it, then  ./gecam play ${c.rel(dir)}`);
 }
 
 /** Runs the game once to learn exactly which library things it uses, then packs those and nothing else. */

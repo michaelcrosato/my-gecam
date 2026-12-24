@@ -1,0 +1,28 @@
+#!/bin/sh
+# One command on a clean machine: ./setup
+# Installs what the engine needs inside this folder (.tools and node_modules). Safe to run again; finishes in seconds when all is there.
+set -eu
+cd "$(dirname "$0")"
+good() { "$1" -e 'const [a, b] = process.versions.node.split(".").map(Number); process.exit(a > 23 || (a === 23 && b >= 6) || (a === 22 && b >= 18) ? 0 : 1)' 2>/dev/null; }
+get() { if command -v curl >/dev/null; then curl -fsSL --retry 3 "$1"; elif command -v wget >/dev/null; then wget -qO- "$1"; else echo "Neither curl nor wget is installed. Fix: apt-get install -y curl ca-certificates (or your system's equivalent), then ./setup" >&2; exit 1; fi; }
+
+if command -v node >/dev/null && good node; then NODE=$(command -v node)
+elif [ -x .tools/node/bin/node ] && good .tools/node/bin/node; then NODE=$PWD/.tools/node/bin/node
+else
+  case "$(uname -s)" in Linux) os=linux;; Darwin) os=darwin;; *) echo "This script knows Linux and macOS. On Windows use WSL, or install Node 24 and Chrome yourself and run: node tools/setup.mjs" >&2; exit 1;; esac
+  case "$(uname -m)" in x86_64|amd64) arch=x64;; arm64|aarch64) arch=arm64;; *) echo "No Node build for $(uname -m)." >&2; exit 1;; esac
+  base=https://nodejs.org/dist/latest-v24.x
+  mkdir -p .tools/node.new
+  get $base/SHASUMS256.txt > .tools/node.sums
+  file=$(grep -o "node-v[0-9.]*-$os-$arch\.tar\.gz" .tools/node.sums | head -1)
+  echo "Node: downloading $file"
+  get "$base/$file" > ".tools/$file"
+  want=$(grep " $file\$" .tools/node.sums | cut -d' ' -f1)
+  have=$( (sha256sum ".tools/$file" 2>/dev/null || shasum -a 256 ".tools/$file") | cut -d' ' -f1)
+  [ "$want" = "$have" ] || { echo "The download of Node is damaged. Fix: run ./setup again." >&2; exit 1; }
+  tar -xzf ".tools/$file" -C .tools/node.new --strip-components=1
+  rm -rf .tools/node ".tools/$file"; mv .tools/node.new .tools/node
+  NODE=$PWD/.tools/node/bin/node
+fi
+PATH="$(dirname "$NODE"):$PATH"; export PATH
+exec "$NODE" tools/setup.mjs "$@"

@@ -33,7 +33,7 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
     const items = (await (await fetch(tools.library + 'index.json')).json()) as Record<string, LibraryItem>;
     return { items, preload: tools.preload, bytes: async (p: string) => { const r = await fetch(tools.library + p); if (!r.ok) throw new Error(`${p}: ${r.status}`); return new Uint8Array(await r.arrayBuffer()); } } as AssetSource;
   }
-  if (typeof gcPack === 'undefined') throw new Error('This page has no game data in it. Build it with: npx gecam build');
+  if (typeof gcPack === 'undefined') throw new Error('This page has no game data in it. Build it with: ./gecam build');
   const items = JSON.parse(new TextDecoder().decode(await gcPack.bytes('library.json'))) as Record<string, LibraryItem>;
   return { items, bytes: (p) => gcPack.bytes('lib/' + p) };
 }

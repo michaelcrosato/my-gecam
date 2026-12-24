@@ -1,33 +1,34 @@
 import { type Ink, romText, type Size, W } from './lettering.ts';
 import { DECODER, spell } from './rom.ts';
 
-/** A caption decoder has 32 columns; captioners kept to about 28 so that nothing touched the edge of the tube. */
-export const COLUMNS = 28;
-const SIZE: Size = { rom: DECODER, dx: 1.17, dy: 2 }, PITCH = 30;
+/** A caption decoder has 32 columns; captioners kept to about 30 so that nothing touched the edge of the tube. */
+export const COLUMNS = 30;
+const SIZE: Size = { rom: DECODER, dx: 1.04, dy: 2 }, PITCH = 30;
 
 /** Characters a viewer reads in a second while also watching the picture, and the shortest a caption may stand. */
 const READING = 15, SHORTEST = 1.3;
 
-/** Cuts speech into pages of at most two rows. Rows break where it reads best: after a comma, and about equally long. */
+/**
+ * Cuts speech into pages of at most two rows, all about equally full, so that no single word is left for the last one.
+ * Pages end where sentences or clauses do, if that is anywhere near.
+ */
 export function pages(text: string, columns = COLUMNS): string[][] {
-  const words = spell(DECODER, text).split(/\s+/).filter(Boolean).flatMap((w) => (w.length <= columns ? [w] : w.match(new RegExp(`.{1,${columns}}`, 'g'))!)), out: string[][] = [];
-  while (words.length) {
-    // As many words as two rows hold...
-    let n = 0, row = 0, used = 0;
-    for (const w of words) { const need = used ? used + 1 + w.length : w.length; if (need <= columns) used = need; else if (row === 0) { row = 1; used = w.length; } else break; n++; }
-    // ...but rather stop at the end of a sentence than carry two words of the next one along.
-    if (n < words.length) for (let i = n; i > n / 2; i--) if (/[.!?]["')]*$/.test(words[i - 1])) { n = i; break; }
-    const page = words.splice(0, n), whole = page.join(' ');
-    if (whole.length <= columns) { out.push([whole]); continue; }
-    let best = 1, score = Infinity;
-    for (let i = 1; i < page.length; i++) {
-      const a = page.slice(0, i).join(' ').length, b = page.slice(i).join(' ').length;
-      if (a > columns || b > columns) continue;
-      const s = Math.abs(a - b) - (/[,;:.!?]$/.test(page[i - 1]) ? 7 : 0);
-      if (s < score) { score = s; best = i; }
-    }
-    out.push([page.slice(0, best).join(' '), page.slice(best).join(' ')]);
-  }
+  const words = spell(DECODER, text).split(/\s+/).filter(Boolean).flatMap((w) => (w.length <= columns ? [w] : w.match(new RegExp(`.{1,${columns}}`, 'g'))!)), n = words.length;
+  if (!n) return [];
+  const length = (i: number, j: number): number => { let l = j - i - 1; for (let k = i; k < j; k++) l += words[k].length; return l; };
+  /** Best place to break words i..j into two rows; -1 when one row is enough, null when two are not. */
+  const split = (i: number, j: number): number | null => {
+    if (length(i, j) <= columns) return -1;
+    let best: number | null = null, score = Infinity;
+    for (let k = i + 1; k < j; k++) { const a = length(i, k), b = length(k, j); if (a > columns || b > columns) continue; const s = Math.abs(a - b) - (/[,;:.!?]$/.test(words[k - 1]) ? 7 : 0); if (s < score) { score = s; best = k; } }
+    return best;
+  };
+  const end = (j: number): number => (j === n || /[.!?]["')]*$/.test(words[j - 1]) ? 0 : /[,;:]$/.test(words[j - 1]) ? 90 : 320), ideal = Math.min(length(0, n), columns * 1.7);
+  const cost = new Array(n + 1).fill(Infinity) as number[], from = new Array(n + 1).fill(0) as number[];
+  cost[0] = 0;
+  for (let j = 1; j <= n; j++) for (let i = j - 1; i >= 0 && length(i, j) <= columns * 2 + 1; i--) { if (split(i, j) === null) continue; const short = Math.max(0, ideal - length(i, j)), c = cost[i] + 200 + short * short + end(j); if (c < cost[j]) { cost[j] = c; from[j] = i; } }
+  const out: string[][] = [];
+  for (let j = n; j > 0; j = from[j]) { const i = from[j], k = split(i, j)!; out.unshift(k < 0 ? [words.slice(i, j).join(' ')] : [words.slice(i, k).join(' '), words.slice(k, j).join(' ')]); }
   return out;
 }
 /** Seconds a page has to stand to be read. */

@@ -1,9 +1,9 @@
-import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, shadowText, W } from './lettering.ts';
+import { fit, type Ink, isJapanese, presence, ringText, romText, shadowText, thinText, W } from './lettering.ts';
 import { DISPLAY } from './rom.ts';
 
 export type CaptionStyle = 'news' | 'cops' | 'documentary' | 'race' | 'home';
 export interface CaptionText { title: string; sub: string; station: string }
-interface Look { into: number; out: number; /** Lowest and highest line it covers, so that speech can keep clear. */ paint(c: Ink, t: CaptionText, k: number): void }
+interface Look { into: number; out: number; /** Lowest line it writes on, to keep clear of a date stamp. */ foot: number; paint(c: Ink, t: CaptionText, k: number): void }
 
 /** The station's sign: a blue disc with speed lines, the channel standing on it. */
 export function badge(c: Ink, x: number, y: number, r: number, channel: string): void {
@@ -22,7 +22,7 @@ export function badge(c: Ink, x: number, y: number, r: number, channel: string):
 const LEFT = 52;
 const styles: Record<CaptionStyle, Look> = {
   // Early-90s local news: name in white, programme or job in yellow, a rule in the station's red, everything with a hard shadow.
-  news: { into: 0.28, out: 0.28, paint(c, { title, sub, station }, k) {
+  news: { into: 0.28, out: 0.28, foot: 434, paint(c, { title, sub, station }, k) {
     c.globalAlpha = k;
     const bx = W - 92, by = 384, name = title.toUpperCase(), width = bx - 42 - LEFT, a = fit(c, name, 'broadcast', 45, width, { min: 33, track: 0.035, word: 0.16 });
     shadowText(c, name, LEFT, 369, '#ededec', 5, a.squeeze);
@@ -33,25 +33,23 @@ const styles: Record<CaptionStyle, Look> = {
     badge(c, bx, by, 38, station);
   } },
   // The police programme: plain medium sans, not quite white, no shadow to speak of.
-  cops: { into: 0.35, out: 0.45, paint(c, { title, sub }, k) {
-    c.globalAlpha = k * 0.98; c.textAlign = 'center';
+  cops: { into: 0.35, out: 0.45, foot: 426, paint(c, { title, sub }, k) {
+    c.globalAlpha = k;
     const rows: [string, number, number][] = sub ? [[title, 35, 384], [sub, 29, 419]] : [[title, 35, 404]];
     for (const [t, size, y] of rows) {
       const f = fit(c, t, 'broadcast', size, 540, { min: size * 0.75, track: 0.03, word: 0.2 });
-      c.save(); c.translate(W / 2, y); c.scale(f.squeeze, 1);
-      c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = 5; c.shadowOffsetX = 1.5; c.shadowOffsetY = 1.5; c.fillStyle = '#d3d3d1'; c.fillText(t, 0, 0);
-      c.restore();
+      thinText(c, t, W / 2, y, '#d6d6d4', 1.25, 4, f.squeeze);
     }
   } },
   // Film titles: a bookish serif that comes and goes slowly.
-  documentary: { into: 0.9, out: 0.9, paint(c, { title, sub }, k) {
+  documentary: { into: 0.9, out: 0.9, foot: 419, paint(c, { title, sub }, k) {
     c.globalAlpha = k;
-    const put = (t: string, size: number, y: number, track: number): void => { const f = fit(c, t, 'film', size, 500, { min: size * 0.72, track, word: 0.08 }); c.save(); c.translate(LEFT + 6, y); c.scale(f.squeeze, 1); c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 7; c.shadowOffsetX = 1; c.shadowOffsetY = 2; c.fillStyle = '#efe9da'; c.fillText(t, 0, 0); c.restore(); };
+    const put = (t: string, size: number, y: number, track: number): void => { const f = fit(c, t, 'film', size, 500, { min: size * 0.72, track, word: 0.08 }); c.save(); c.translate(LEFT + 6, y); c.scale(f.squeeze, 1); c.filter = 'blur(0.55px)'; c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 7; c.shadowOffsetX = 1; c.shadowOffsetY = 2; c.fillStyle = '#efe9da'; c.fillText(t, 0, 0); c.restore(); };
     put(title, 40, sub ? 374 : 404, 0.01);
     if (sub) put(sub, 29, 411, 0.02);
   } },
   // Motorsport television and car videos: fast, slanted, loud. Japanese text gets the heavy outlined gothic.
-  race: { into: 0.16, out: 0.12, paint(c, { title, sub }, k) {
+  race: { into: 0.16, out: 0.12, foot: 424, paint(c, { title, sub }, k) {
     const slide = (1 - k) * -620, jp = isJapanese(title);
     c.translate(slide, 0);
     if (jp) {
@@ -69,13 +67,13 @@ const styles: Record<CaptionStyle, Look> = {
     }
   } },
   // The title function of a home camcorder: its own block letters in one of eight colours.
-  home: { into: 0, out: 0, paint(c, { title, sub }) {
+  home: { into: 0, out: 0, foot: 414, paint(c, { title, sub }) {
     const put = (t: string, y: number, fill: string, big: boolean): void => {
-      const most = 540 / (DISPLAY.w * (big ? 3.4 : 1.95)), words = t.split(' '), rows = [''];
-      for (const w of words) { const r = rows[rows.length - 1]; if (r && r.length + 1 + w.length > most) rows.push(w); else rows[rows.length - 1] = r ? `${r} ${w}` : w; }
-      rows.forEach((r, i) => { const n = Math.min(big ? 3.4 : 1.95, 560 / (r.length * DISPLAY.w)); romText(c, { rom: DISPLAY, dx: n, dy: big ? 4 : 2 }, r, W / 2, y + (i - rows.length + 1) * (big ? 78 : 42), { fill, centre: true }); });
+      const [least, most] = big ? [2.9, 3.5] : [1.7, 1.95], columns = Math.floor(568 / (DISPLAY.w * least)), rows = [''];
+      for (const w of t.split(' ')) { const r = rows[rows.length - 1]; if (r && r.length + 1 + w.length > columns) rows.push(w); else rows[rows.length - 1] = r ? `${r} ${w}` : w; }
+      rows.forEach((r, i) => romText(c, { rom: DISPLAY, dx: Math.min(most, 568 / (r.length * DISPLAY.w)), dy: big ? 4 : 2 }, r, W / 2, y + (i - rows.length + 1) * (big ? 78 : 42), { fill, centre: true }));
     };
-    put(title, sub ? 296 : 326, '#f0e24a', title.length <= 26);
+    put(title, sub ? 296 : 326, '#f0e24a', title.length <= 32);
     if (sub) put(sub, 376, '#e9e9e9', false);
   } },
 };
@@ -86,8 +84,8 @@ export const captionLength = (title: string, sub: string): number => 3.4 + (titl
 
 /** Draws a caption `t` seconds after it came up. Returns how present it is, 0..1, in the steps in which it is redrawn. */
 export function captionPhase(style: CaptionStyle, t: number, length: number): number { const s = styles[style]; return Math.round(presence(t, length, s.into, s.out) * 24) / 24; }
-export function paintCaption(c: Ink, style: CaptionStyle, text: CaptionText, k: number): void {
+/** `low` is the lowest line that is free: a caption moves up rather than write over a date or a speed. */
+export function paintCaption(c: Ink, style: CaptionStyle, text: CaptionText, k: number, low: number): void {
   if (k <= 0) return;
-  c.save(); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; styles[style].paint(c, text, k); c.restore();
+  c.save(); c.translate(0, -2 * Math.ceil(Math.max(0, styles[style].foot - low) / 2)); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; styles[style].paint(c, text, k); c.restore();
 }
-export type { Face };

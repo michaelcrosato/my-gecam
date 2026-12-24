@@ -4,17 +4,17 @@ You describe a world, who is in it and what happens. A camera that exists in tha
 sees the recording: a 1994 camcorder, a TV crew, a police dashcam, 16 mm film. Light, lens, tape, microphone and the hand that
 holds the camera are simulated, so **you never add a "retro" effect**. You make the place, the people, the light and the game.
 
-This page replaces reading the source. `npx gecam help <topic>` has the exact calls of each part when you need them.
+This page replaces reading the source. `./gecam help <topic>` has the exact calls of each part when you need them.
 
 ## Start
 
 ```
-npx gecam new night-walk --like walk      # also: shooter, drive, fly, camera
-npx gecam play games/night-walk           # the autopilot plays it: story of the run, nine pictures, errors, speed
-npx gecam shot games/night-walk --at 3,20 # pictures at those seconds
-npx gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
-npx gecam check games/night-walk          # types and common mistakes, in seconds
-npx gecam test games/night-walk           # packs game.html and tries it like a player, with every device
+./gecam new night-walk --like walk      # also: shooter, drive, fly, camera
+./gecam play games/night-walk           # the autopilot plays it: story of the run, nine pictures, errors, speed
+./gecam shot games/night-walk --at 3,20 # pictures at those seconds
+./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
+./gecam check games/night-walk          # types and common mistakes, in seconds
+./gecam test games/night-walk           # packs game.html and tries it like a player, with every device
 ```
 
 Work in this loop: write a first complete version early, `play` it, look at the picture sheet, fix the worst thing, repeat.
@@ -84,7 +84,7 @@ export default game({
 - Headings are degrees clockwise from north: 0 north (-Z), 90 east (+X). `facing` takes a heading or a place to look at.
 - `update` runs 60 times per second of game time. Use `g.time`, `g.rng`, `g.after(seconds, fn)`, `g.run(function* () {...})`; never
   `Math.random`, `Date` or `setTimeout`.
-- Library ids are plain strings (`g.props.add('sofa_brown')`), found with `npx gecam find <words>`. The packer packs what you name.
+- Library ids are plain strings (`g.props.add('sofa_brown')`), found with `./gecam find <words>`. The packer packs what you name.
 - Every call checks what you pass. An error says what was wrong and what to write instead; do that first.
 - Everything is a normal three.js object underneath: `import { THREE } from 'gecam'`, build your own mesh, `g.world.add(mesh)`,
   and it is lit, shadowed, reflected, solid and filmed like the rest.

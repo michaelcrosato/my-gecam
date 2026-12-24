@@ -40,9 +40,9 @@ export class Assets {
     const it = Object.prototype.hasOwnProperty.call(this.source.items, id) ? this.source.items[id] : undefined;
     if (!it) {
       const same = Object.values(this.source.items).filter((x) => !kind || x.kind === kind), near = nearest(id, same.map((x) => x.id));
-      fail(where, `there is no ${kind ?? 'library item'} called "${id}"`, `${near.length ? `did you mean ${near.map((n) => `"${n}"`).join(' or ')}? ` : ''}Search with: npx gecam find ${kind ? `--kind ${kind} ` : ''}${id.replace(/_/g, ' ')}`);
+      fail(where, `there is no ${kind ?? 'library item'} called "${id}"`, `${near.length ? `did you mean ${near.map((n) => `"${n}"`).join(' or ')}? ` : ''}Search with: ./gecam find ${kind ? `--kind ${kind} ` : ''}${id.replace(/_/g, ' ')}`);
     }
-    if (kind && it.kind !== kind) fail(where, `"${id}" is a ${it.kind}, not a ${kind}`, `pick one from: npx gecam find --kind ${kind}`);
+    if (kind && it.kind !== kind) fail(where, `"${id}" is a ${it.kind}, not a ${kind}`, `pick one from: ./gecam find --kind ${kind}`);
     return it;
   }
 

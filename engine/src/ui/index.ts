@@ -147,7 +147,7 @@ export class Ui implements UiPart {
       if (r.text !== x.text || r.share !== x.share || r.hot !== x.hot) { x.text = r.text; x.share = r.share; x.hot = r.hot; this.stale = true; }
       warned ||= x.hot;
     }
-    const dark = warned && Math.floor(this.t * 3.2) % 2 === 1;
+    const dark = warned && (this.t * 1.5) % 1 > 0.68; // two thirds on, one third off
     if (dark !== this.dark) { this.dark = dark; this.stale = true; }
     if (this.title) { const p = captionPhase(this.title.style, this.title.t, this.title.length); if (p !== this.title.phase) { this.title.phase = p; this.stale = true; } }
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
@@ -172,7 +172,7 @@ export class Ui implements UiPart {
     if (this.boardNow) { paintBoard(c, this.boardNow, high); if (this.boardNow.speed !== undefined) low = Math.min(low, 372); }
     const right = corner === 'tl' || !!this.boardNow?.rows?.length || this.boardNow?.lap !== undefined;
     this.gauges.forEach((x, i) => { if (!(x.hot && this.dark)) paintGauge(c, x, x, right ? W - EDGE.x : EDGE.x, (right && corner === 'tr' ? high : EDGE.top) + i * GAUGE_PITCH, right, fill); });
-    if (this.title) paintCaption(c, this.title.style, { title: this.title.title, sub: this.title.sub, station: lookOf(this.g).station }, this.title.phase);
+    if (this.title) paintCaption(c, this.title.style, { title: this.title.title, sub: this.title.sub, station: lookOf(this.g).station }, this.title.phase, low);
     // Captioners moved speech to the top while a name stood at the bottom.
     if (this.cues.rows.length && this.hud.captions) paintCues(c, this.cues.rows, this.title ? 112 + cueHeight(this.cues.rows.length) : low);
   }
