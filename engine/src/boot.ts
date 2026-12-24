@@ -35,7 +35,9 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
   }
   if (typeof gcPack === 'undefined') throw new Error('This page has no game data in it. Build it with: ./gecam build');
   const items = JSON.parse(new TextDecoder().decode(await gcPack.bytes('library.json'))) as Record<string, LibraryItem>;
-  return { items, bytes: (p) => gcPack.bytes('lib/' + p) };
+  // Freed once read, unless several things share the file.
+  const users = new Map<string, number>(); for (const it of Object.values(items)) for (const f of Object.values(it.files)) users.set(f, (users.get(f) ?? 0) + 1);
+  return { items, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
 }
 
 /** For the command line: steps the game without a screen, and answers questions about it. */

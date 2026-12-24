@@ -1,11 +1,11 @@
 import type { Vector3 } from 'three/webgpu';
-import type { Game } from '../../contract.ts';
-import { fail, options } from '../../core/errors.ts';
+import type { Game, Place } from '../../contract.ts';
+import { options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import type { Road, Zone } from './expressway.ts';
 import { Green } from './green.ts';
 import { hills, Land } from './land.ts';
-import { across, arcs, newPose, type Plan, RoadLine, smooth, through } from './line.ts';
+import { across, arcs, course, newPose, type Plan, RoadLine, smooth, through, within } from './line.ts';
 import { extra, hue, shift, spot, sweep } from './mesh.ts';
 import { dashes, GREY, lampPost, line as ink, rail, sign, STEEL, stripe, WHITE, YELLOW_LINE } from './parts.ts';
 import { barn, billboard, down, fence, house, overpass, wires } from './roadside.ts';
@@ -20,7 +20,7 @@ export interface HighwayOptions {
   /** Lanes in our direction. */
   lanes?: number;
   /** Your own course: [x, z] places; the road then has two ends. */
-  along?: number[][];
+  along?: readonly Place[];
 }
 export interface Highway extends Road { height(x: number, z: number): number }
 
@@ -28,9 +28,9 @@ const LANE = 3.66, INNER = 1.2, OUTER = 3;
 
 export function highway(g: Game, opts: HighwayOptions = {}): Highway {
   const o = options('place.highway', opts, { seed: ['integer', 1], km: ['positive', 14], scene: ['desert|suburb', 'desert'], lanes: ['integer', 2], along: 'array?' }) as HighwayOptions & Required<Pick<HighwayOptions, 'seed' | 'km' | 'scene' | 'lanes'>>;
-  const desert = o.scene === 'desert', r = new Random(o.seed * 19 + 1), metres = Math.max(4, Math.min(40, o.km)) * 1000, lanes = Math.max(2, Math.min(5, o.lanes)), h = hills(o.seed * 41 + 3), MID = desert ? 7 : 5.5, road = lanes * LANE, C = MID + INNER + road / 2, W = MID + INNER + road + OUTER, P = newPose();
+  const desert = o.scene === 'desert', r = new Random(o.seed * 19 + 1), metres = within('place.highway', 'km', o.km, 4, 40) * 1000, lanes = within('place.highway', 'lanes', o.lanes, 2, 5), h = hills(o.seed * 41 + 3), MID = desert ? 7 : 5.5, road = lanes * LANE, C = MID + INNER + road / 2, W = MID + INNER + road + OUTER, P = newPose();
   let plan!: Plan;
-  if (o.along) { if (o.along.length < 2 || !o.along.every((p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite))) fail('place.highway', 'along must be a list of places', 'write at least two: along: [[0, 0], [900, -300], [2400, -200]].'); plan = through(o.along, false, 30); }
+  if (o.along) plan = through(course('place.highway', 'along', o.along, 2), false, 30);
   else { const q = r.fork('plan'), pts: number[][] = []; let sum = 0; const e: number[] = []; while (sum < metres) { const l = q.range(700, 2100); e.push(l); sum += l; } let a = 0, k = 1; const R = metres / (2 * Math.PI); for (const l of e) { const off = q.range(-160, 160); pts.push([Math.cos(a) * (R + off), Math.sin(a) * (R + off)]); a += (l / sum) * 2 * Math.PI; } for (let i = 0; i < 3; i++) { const b = q.fork('bends'); plan = arcs(pts.map((p) => [p[0] * k, p[1] * k]), () => b.range(500, 1300), true); let L = 0; for (let j = 0; j < plan.x.length; j++) { const n = (j + 1) % plan.x.length; L += Math.hypot(plan.x[n] - plan.x[j], plan.z[n] - plan.z[j]); } k *= metres / L; } }
   const base = (x: number, z: number) => h(x / 900, z / 900) * (desert ? 16 : 9) + h(x / 260, z / 260) * (desert ? 3 : 2.4), y = Float64Array.from(plan.x, (x, i) => base(x, plan.z[i])); smooth(y, 130, plan.closed, 3);
   const axis = new RoadLine(plan, { lanes, laneWidth: LANE, y, bank: { speed: 30, max: 0.06 } }), L = axis.length, route = axis.beside(C, { lanes }), opposite = axis.beside(-C, { lanes, reverse: true });

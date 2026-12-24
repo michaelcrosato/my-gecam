@@ -129,7 +129,7 @@ export const GLASS = /* wgsl */ `
     let g = textureLoad(glassN, px, 0); let t = textureLoad(glassC, px, 0); let d = pixelRay(px); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); n = normalize(n);
     if (dot(n, d) > 0.0) { n = -n; } let p = frame.pos.xyz + d * (z / -dot(d, frame.z.xyz)); var s = seedOf(id.xy, frame.frame, 9u);
     let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
-    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = u.emit / frame.white + u.albedo * (select(directAt(u, &s), m.direct, m.n > 24u) + m.indirect); }
+    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = u.emit / frame.white + u.albedo * (m.direct + m.indirect); /* the remembered light only: one fresh sample per pixel would sparkle */ }
     var f: Surface; f.pos = p; f.n = -n; f.ng = -n; f.dist = z; let front = directAt(f, &s); f.n = n; f.ng = n; let dirt = g.w * 0.0 + t.a;
     c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.5) + min(L, vec3f(200.0)) * F + (front * 0.5 + directAt(f, &s) * 0.35) * dirt;
   }

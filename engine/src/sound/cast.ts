@@ -21,8 +21,14 @@ const TUNE = [1, 0.95, 1.055, 0.915, 1.03, 0.97];
 /** The nth person with the same voice: which recording, and how much faster and higher it runs. */
 export function throatOf(voice: VoiceId, nth: number): { voice: VoiceId; rate: number } { const kin = KIN[voice] ?? [voice]; return { voice: kin[nth % kin.length], rate: TUNE[Math.floor(nth / kin.length) % TUNE.length] }; }
 
+/** Voices that belong over the programme: without a place in the world that is where they are. */
+export const OFF = /^(narrator|announcer_tv|announcer_race)$/;
+/** Where a voice over the programme is recorded: close to a good microphone in a studio, or with a headset in a commentary booth. */
+export type RoomId = 'studio' | 'booth';
+export const roomOf = (v: string): RoomId => (v === 'narrator' || v === 'announcer_tv' ? 'studio' : 'booth');
+
 /** Loudness of speech at 1 m, dB SPL. */
-export const SPEECH: Record<Manner, number> = { calm: 63, loud: 87, scared: 68, sad: 57, air: 43 };
+export const SPEECH: Record<Manner, number> = { calm: 63, loud: 87, scared: 68, sad: 58, air: 49 };
 /** Stage directions in square brackets: the ones the voices can act, and [whisper]. */
 export const SOUNDS_OF_MOUTH = ['laugh', 'chuckle', 'cough', 'sigh', 'gasp', 'groan', 'sniff', 'clear throat', 'shush'] as const;
 const WHISPER = /\[\s*(?:whisper|whispers|whispering|whispered)\s*\]\s*/gi;

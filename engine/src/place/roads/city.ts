@@ -17,7 +17,7 @@ export interface CityOptions {
   /** Is there land here, and how high may houses be (1 = as usual, 0 = none)? */
   build: (x: number, z: number, d: number) => number;
   /** Distances where nothing stands beside the road (tunnels). */
-  skip?: (d: number) => boolean;
+  skip?: (d: number, gap: number) => boolean;
   /** Metres to both sides that are filled with plain blocks. */
   deep?: number;
 }
@@ -66,7 +66,7 @@ export function city(w: Works, line: RoadLine, r: Random, o: CityOptions): void 
     for (let d = r.range(0, 20); d < line.length - 10; ) {
       const W = r.range(front[0], front[1]), D = r.range(9, 20) + (gap > 40 ? 8 : 0), m = d + W / 2, back = gap + (gap < 20 ? r.range(0, 9) : r.range(-4, 10));
       d += W + (r.chance(0.3) ? r.range(2.5, 9) : r.range(0.4, 1.6));
-      if (r.next() > density || o.skip?.(m)) continue;
+      if (r.next() > density || o.skip?.(m, gap)) continue;
       const p = line.pose(m, POSE), off = side * (o.half + back + D / 2), x = p.x + p.rx * off, z = p.z + p.rz * off, rad = Math.hypot(W, D) / 2, room = o.build(x, z, m);
       if (room <= 0 || line.away(x, z, 60) < o.half + Math.min(back, 4) + D * 0.42 || !free(x, z, rad)) continue;
       take(x, z, rad);

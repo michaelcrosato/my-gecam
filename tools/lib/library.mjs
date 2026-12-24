@@ -20,6 +20,7 @@ export function sources(gameDir) {
   const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'voices', 'node_modules'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js|mjs)$/.test(e.name)) out.push(p); } };
   walk(gameDir); return out;
 }
+const CIVILIANS = ['man_blue_shirt', 'man_denim_cap', 'woman_long_hair', 'woman_cardigan', 'man_balding', 'woman_pink_blouse'];
 /** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */
 export function mentioned(gameDir, items) {
   const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), ids = new Set();
@@ -27,6 +28,8 @@ export function mentioned(gameDir, items) {
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
   for (const m of text.matchAll(/\bfx\s*\.\s*(?:burst|stream)\s*\(\s*['"`](\w+)/g)) if (Object.hasOwn(items, 'fx:' + m[1])) ids.add('fx:' + m[1]);
   for (const m of text.matchAll(/\bambience\s*\(\s*(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'amb_' + m[2])) ids.add('amb_' + m[2]);
+  // A crowd without names takes everyday people: the same ones every time.
+  if (/\bcrowd\s*\((?:(?!\bids\b)[^)])*\)/.test(text)) for (const id of CIVILIANS) if (Object.hasOwn(items, id)) ids.add(id);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
 }

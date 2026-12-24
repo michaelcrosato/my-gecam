@@ -1,10 +1,10 @@
 import type { Vector3 } from 'three/webgpu';
-import type { Game } from '../../contract.ts';
-import { fail, options } from '../../core/errors.ts';
+import type { Game, Place } from '../../contract.ts';
+import { options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import { Green, type Plant } from './green.ts';
 import { hills, Land } from './land.ts';
-import { newPose, RoadLine, smooth, through } from './line.ts';
+import { course, newPose, RoadLine, smooth, through, within } from './line.ts';
 import { extra, hue, shift, spot, sweep } from './mesh.ts';
 import type { TwoWayRoad } from './mountain.ts';
 import { dashes, GREY, lampPost, line as ink, sign, STEEL, stripe, WHITE, WOOD, YELLOW_LINE } from './parts.ts';
@@ -13,7 +13,7 @@ import { type Section, Works } from './works.ts';
 
 export interface CountryOptions {
   /** Where the road goes: [x, z] or [x, z, height]. Without it a road is made from the seed. */
-  along?: number[][];
+  along?: readonly Place[];
   seed?: number;
   km?: number;
   /** 'us': yellow middle line, mailboxes, red barns. 'eu': white dashes, hedges, tiled roofs. */
@@ -30,10 +30,9 @@ export type CountryRoad = TwoWayRoad;
 
 export function countryRoad(g: Game, opts: CountryOptions = {}): CountryRoad {
   const o = options('place.countryRoad', opts, { along: 'array?', seed: ['integer', 1], km: ['positive', 4], style: ['us|eu', 'us'], surface: ['paved|gravel', 'paved'], season: ['summer|autumn', 'summer'], width: ['positive', 6], land: ['boolean', true] }) as CountryOptions & Required<Omit<CountryOptions, 'along'>>;
-  const r = new Random(o.seed * 23 + 9), us = o.style === 'us', paved = o.surface === 'paved', lane = Math.max(2.2, Math.min(4, o.width / 2)), half = lane + (paved ? 0.35 : 0.1), h = hills(o.seed * 53 + 1), P = newPose();
-  let pts = o.along;
-  if (pts) { if (pts.length < 2 || !pts.every((p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite))) fail('place.countryRoad', 'along must be a list of places', 'write at least two: along: [[0, 0], [80, -40], [200, -30]].'); }
-  else { pts = [[0, 0]]; let a = r.range(-0.4, 0.4), n = 0; while (n < o.km * 1000) { const l = r.range(110, 330); a = a * 0.75 + r.range(-0.75, 0.75); const p = pts[pts.length - 1]; pts.push([p[0] + Math.sin(a) * l, p[1] - Math.cos(a) * l]); n += l; } }
+  const r = new Random(o.seed * 23 + 9), us = o.style === 'us', paved = o.surface === 'paved', lane = within('place.countryRoad', 'width', o.width, 4.4, 8, 'metres') / 2, long = within('place.countryRoad', 'km', o.km, 0.1, 30) * 1000, half = lane + (paved ? 0.35 : 0.1), h = hills(o.seed * 53 + 1), P = newPose();
+  let pts = o.along && course('place.countryRoad', 'along', o.along, 2);
+  if (!pts) { pts = [[0, 0]]; let a = r.range(-0.4, 0.4), n = 0; while (n < long) { const l = r.range(110, 330); a = a * 0.75 + r.range(-0.75, 0.75); const p = pts[pts.length - 1]; pts.push([p[0] + Math.sin(a) * l, p[1] - Math.cos(a) * l]); n += l; } }
   const plan = through(pts, false, 9), base = (x: number, z: number) => h(x / 420, z / 420) * 9 + h(x / 130, z / 130) * 2.6;
   const given = pts.some((p) => p.length > 2), y = Float64Array.from(plan.x, (x, i) => { if (given) { const t = plan.t[i], a = Math.floor(t), b = Math.min(pts!.length - 1, a + 1); return (pts![a][2] ?? 0) * (1 - t + a) + (pts![b][2] ?? 0) * (t - a); } return o.land ? base(x, plan.z[i]) : g.world.ground(x, plan.z[i]).y; }); smooth(y, o.land ? 32 : 7, false, 3);
   if (!o.land) for (let i = 0; i < y.length; i++) y[i] = Math.max(y[i], g.world.ground(plan.x[i], plan.z[i]).y) + 0.04;

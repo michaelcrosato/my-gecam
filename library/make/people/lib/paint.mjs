@@ -106,3 +106,19 @@ export function camouflage(rgb, size, map, mapSize, skin, name, cloth = () => tr
     for (let j = 0; j < 3; j++) { let v = c.colors[k][j] * shade; if (boot) v = lerp(v, c.boots[j] * (0.5 + l / 130), boot); rgb[i + j] = clamp(lerp(rgb[i + j], v, Math.max(isCloth, boot) * (1 - m)), 0, 255); }
   }
 }
+
+/**
+ * Takes prints and makers' names off cloth. Rectangles [x0, y0, x1, y1] on a picture of 1024 points are filled with the cloth to
+ * the left and right of them, mirrored to and fro within a band of 38 points; with a fifth entry 'pale' only the pale points go, for lettering on a dark stripe.
+ */
+export function blank(col, w, h, rects) {
+  const src = Buffer.from(col), at = (x, y, k) => src[(Math.min(h - 1, Math.max(0, y)) * w + Math.min(w - 1, Math.max(0, x))) * 3 + k];
+  for (const [a, b, c, d, how] of rects) {
+    const s = w / 1024, x0 = Math.round(a * s), y0 = Math.round(b * s), x1 = Math.round(c * s), y1 = Math.round(d * s), B = Math.round(38 * s), fro = (q) => { const r = q % (2 * B); return r < B ? r : 2 * B - 1 - r; }, pale = (x, y) => Math.min(at(x, y, 0), at(x, y, 1), at(x, y, 2)) > 30;
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const o = (y * w + x) * 3;
+      if (how === 'pale') { if (!pale(x, y)) continue; const near = []; for (let r = 1; r < 14 && near.length < 9; r++) for (const [i, j] of [[r, 0], [-r, 0], [0, r], [0, -r], [r, r], [-r, -r], [r, -r], [-r, r]]) if (!pale(x + i, y + j) && at(x + i, y + j, 2) < 60) near.push([x + i, y + j]); if (near.length) for (let k = 0; k < 3; k++) col[o + k] = near.reduce((t, [i, j]) => t + at(i, j, k), 0) / near.length; continue; }
+      const u = (x - x0 + 0.5) / (x1 - x0), t = u * u * (3 - 2 * u), v = Math.min(1, Math.min(y - y0, y1 - 1 - y) / (6 * s)); for (let k = 0; k < 3; k++) { const f = at(x0 - 1 - fro(x - x0), y, k) * (1 - t) + at(x1 + fro(x1 - 1 - x), y, k) * t; col[o + k] = at(x, y, k) * (1 - v) + f * v; }
+    }
+  }
+}

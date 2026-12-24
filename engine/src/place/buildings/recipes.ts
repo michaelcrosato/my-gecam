@@ -5,8 +5,12 @@ import type { Spot } from './space.ts';
 import type { Things } from './things.ts';
 
 type Fn = () => void;
-const SOFAS = { good: ['sofa_floral', 'sofa_skirted_cream', 'sofa_brown', 'sofa_flowers_blue', 'sofa_stripes', 'loveseat_tartan'], worn: ['sofa_green_old', 'sofa_beige_worn', 'sofa_plaid', 'sofa_velvet', 'sofa_floral'] };
-const CHAIRS = { good: ['wingback_beige', 'recliner_leather', 'armchair_pattern_70s', 'wingback_floral', 'armchair_green'], worn: ['recliner_leather', 'armchair_pattern_70s', 'armchair_green', 'wingback_velvet', 'rocking_chair_old'] };
+const SOFAS = { good: ['sofa_skirted_cream', 'sofa_brown', 'loveseat_skirted_grey', 'sofa_skirted_cream'], worn: ['sofa_green_old', 'sofa_beige_worn', 'sofa_skirted_cream', 'loveseat_skirted_grey'] };
+/** Plain seats that get a fabric of their time. */
+const PLAIN: Record<string, { good: string[]; worn: string[] }> = { sofa_skirted_cream: { good: ['fabric_roses', 'fabric_flowers_blue', 'fabric_stripes_wine', 'fabric_shells_peach'], worn: ['fabric_plaid_brown', 'fabric_floral_dark', 'fabric_corduroy_mustard'] }, loveseat_skirted_grey: { good: ['fabric_tartan_green', 'fabric_flowers_blue'], worn: ['fabric_plaid_brown', 'fabric_velvet_brown'] }, wingback_beige: { good: ['fabric_floral_dark', 'fabric_stripes_wine', ''], worn: ['fabric_velvet_brown', 'fabric_corduroy_mustard'] } };
+/** Puts a fabric on the seat that was placed last. */
+function dress(m: Room, id: string): void { const list = PLAIN[id]?.[m.age > 0.5 ? 'worn' : 'good'], f = m.r.next(); if (list) m.cover(m.props[m.props.length - 1], list[Math.floor(f * list.length)]); }
+const CHAIRS = { good: ['wingback_beige', 'recliner_leather', 'armchair_pattern_70s', 'wingback_beige', 'armchair_green'], worn: ['recliner_leather', 'armchair_pattern_70s', 'armchair_green', 'wingback_beige', 'rocking_chair_old'] };
 const CURTAINS = { living: ['fabric_velvet_brown', 'fabric_roses', 'fabric_stripes_wine', 'fabric_flowers_blue'], bedroom: ['fabric_roses', 'fabric_flowers_blue', 'fabric_shells_peach', 'fabric_stripes_wine'], kitchen: ['fabric_plaid_red', 'fabric_flowers_blue', 'fabric_stripes_wine'], child: ['fabric_diamonds_navy', 'fabric_flowers_blue'] };
 const COVERS = ['cover_roses', 'cover_stripes', 'fabric_tartan_green', 'fabric_flowers_blue'];
 
@@ -50,11 +54,11 @@ function living(m: Room): void {
       for (const dist of [2.6, 2.9, 2.3, 3.2]) { if (sofa) break; const p = m.from(tv, r.bell(0.15), dist), s: Spot = { x: p.x, z: p.z, facing: (tv.facing + 180) % 360, w: w + 0.05, d, h, edge: null, s: 0 }; if (r.chance(0.55) && space.claim(s)) { sofa = s; m.add(sofaId, s.x, s.z, s.facing + r.bell(1.5)); } }
     }
     sofa ??= m.wall(sofaId, { across: tv, want: 'middle', gap: 0.05 });
+    if (sofa) dress(m, sofaId);
   }
   if (sofa) {
     const a = m.from(sofa, r.bell(0.1), sofa.d / 2 + 0.62), id = m.pick(['coffee_table_wood', 'coffee_table_oak_round', 'coffee_table_wood']);
-    const rug = m.pick(['rug_medallion_red', 'rug_tribal_blue']);
-    if (rug && m.chance(0.75)) m.add(rug, a.x, a.z, sofa.facing + r.bell(3), { y: 0.004, solid: false });
+    if (m.chance(0.75)) m.rug(a.x, a.z, sofa.facing + r.bell(3), 0.95, !worn && r.chance(0.4));
     if (id) { const [w, h, d] = m.size(id), s: Spot = { x: a.x, z: a.z, facing: sofa.facing, w, d, h, edge: null, s: 0 }; if (space.claim(s)) { m.add(id, s.x, s.z, s.facing + r.bell(4)); m.strew(s, m.top(id), w * 0.76, d * 0.62, lounge(m, t)); } }
     m.on(sofa, m.top(sofaId!, 0.5, 0.05), 0.5, 0.12, r.bell(20), () => { if (m.clutter > 0.5) t.pile('newspapers', 1); });
     if (m.has('pillows') && m.chance(0.4)) m.put('pillows', sofa, m.top(sofaId!, -0.55, 0) + 0.02, -0.55, -0.02, r.bell(10));
@@ -66,7 +70,7 @@ function living(m: Room): void {
     const id = m.pick(worn ? CHAIRS.worn : CHAIRS.good);
     if (!id || !focus) continue;
     const [w, h, d] = m.size(id), s = space.wall(w, d + 0.1, h, { near: sofa ? m.from(sofa, 0, 1.2) : undefined, want: 'corner', gap: 0.08 }) ?? space.floor(w, d, h, { near: m.from(focus, 0, 1.8), within: 1.6 });
-    if (s) { const look = (Math.atan2(focus.x - s.x, -(focus.z - s.z)) * 180) / Math.PI, turn = ((look - s.facing + 540) % 360) - 180; m.add(id, s.x, s.z, s.facing + Math.max(-28, Math.min(28, turn * 0.5))); if (s.edge) m.tall.push(s); }
+    if (s) { const look = (Math.atan2(focus.x - s.x, -(focus.z - s.z)) * 180) / Math.PI, turn = ((look - s.facing + 540) % 360) - 180; m.add(id, s.x, s.z, s.facing + Math.max(-28, Math.min(28, turn * 0.5))); dress(m, id); if (s.edge) m.tall.push(s); }
   }
   if (m.state === 'christmas') tree(m); else if (m.chance(0.5) && m.has('piano_upright') && space.area > 20) { const p = m.wall('piano_upright', { front: 0.5 }); if (p) { const h = m.top('piano_upright'); m.strew(p, h, 1.1, 0.12, [() => t.photo(), () => t.photo(), () => t.candle(), () => t.bowl()], { size: 0.2 }); } }
   const bw = r.pick([0.8, 1.0, 1.2]), book = m.made(bw, 0.27, 1.85, { want: 'corner', front: 0.4 }, () => {});
@@ -76,6 +80,7 @@ function living(m: Room): void {
   const plant = m.pick(['plant_big_leaf', 'plant_potted', 'plant_snake']);
   if (plant && !worn) m.wall(plant, { want: 'window', gap: 0.05, cover: true });
   if (m.has('grandfather_clock') && m.chance(0.2)) m.wall('grandfather_clock', { want: 'corner' });
+  if (!m.lamps.length) { const s = space.wall(0.4, 0.4, 1.6, { want: 'corner' }); if (s) m.smallLamp(s, 0, 0, 0, true); else m.ceilingLamp('dish'); } // no living room without a lamp
   m.curtains(cloth(m, CURTAINS.living), { net: m.chance(worn ? 0.2 : 0.65), long: true, shut: m.night ? r.range(0.4, 0.95) : r.range(0.25, 0.4) });
   if (m.has('wall_clock') && m.chance(0.4)) { const p = space.bare(0.34, 1.6, 2, m.tall); if (p) m.hangModel('wall_clock', p.edge, p.s, 1.85); }
   if (!worn || m.chance(0.4)) flats(m, 'flat_family_photos', FAMILY, [0.3, 0.46], r.int(1, 4), 1.62);
@@ -166,7 +171,8 @@ function table(m: Room, kind: string, things: Fn[], o: { w?: number; d?: number;
   const real: Spot = { ...s, w, d }, top = lib ? m.top(lib) : kind === 'formica' ? 0.753 : 0.76;
   if (lib) m.add(lib, s.x, s.z, s.facing + r.bell(2)); else { m.at(s, () => (kind === 'formica' ? t.formica(w, d, r.pick(['#b9473c', '#c9b04a', '#7f9a8c', '#c8c4b8'])) : t.table(w, d, 0.76, t.wood(m.dark), 0.055, o.cloth && m.has(o.cloth) ? m.look.tile(o.cloth, { twoSided: true }) : undefined))); m.block({ ...real, h: 0.76 }); }
   m.strew(s, top + (o.cloth ? 0.004 : 0), w * 0.72, d * 0.62, things, { size: 0.19 });
-  if (chair) { const n = o.chairs ?? r.int(2, 4), seats: [number, number, number][] = [[0, d / 2 + 0.12, 0], [0, -d / 2 - 0.12, 180], [w / 2 + 0.14, 0, 270], [-w / 2 - 0.14, 0, 90], [w * 0.28, d / 2 + 0.12, 0], [-w * 0.28, -d / 2 - 0.12, 180]]; for (const [x, z, f] of (w > 1.5 ? [[-w * 0.24, d / 2 + 0.12, 0], [w * 0.24, d / 2 + 0.12, 0], [-w * 0.24, -d / 2 - 0.12, 180], [w * 0.24, -d / 2 - 0.12, 180], [w / 2 + 0.16, 0, 270], [-w / 2 - 0.16, 0, 90]] as [number, number, number][] : seats).slice(0, n)) { const out = r.chance(0.35) ? r.range(0.1, 0.32) : 0, a = m.from(s, x + Math.sign(x) * (Math.abs(x) > w / 2 ? out : 0), z + Math.sign(z) * (Math.abs(z) > d / 2 ? out : 0)); if (space.at(a.x, a.z) !== 1) m.add(chair, a.x, a.z, s.facing + f + 180 + r.bell(7 + out * 60)); } }
+  if (chair) { const n = o.chairs ?? r.int(2, 4), seats: [number, number, number][] = [[0, d / 2 + 0.12, 0], [0, -d / 2 - 0.12, 180], [w / 2 + 0.14, 0, 270], [-w / 2 - 0.14, 0, 90], [w * 0.28, d / 2 + 0.12, 0], [-w * 0.28, -d / 2 - 0.12, 180]]; for (const [x, z, f] of (w > 1.5 ? [[-w * 0.24, d / 2 + 0.12, 0], [w * 0.24, d / 2 + 0.12, 0], [-w * 0.24, -d / 2 - 0.12, 180], [w * 0.24, -d / 2 - 0.12, 180], [w / 2 + 0.16, 0, 270], [-w / 2 - 0.16, 0, 90]] as [number, number, number][] : seats).slice(0, n)) { const [cw, , cd] = m.size(chair); // pulled out where there is room, tucked in or left away where somebody has to pass
+      for (const out of r.chance(0.35) ? [r.range(0.1, 0.32), 0] : [0]) { const a = m.from(s, x + Math.sign(x) * (Math.abs(x) > w / 2 ? out : 0), z + Math.sign(z) * (Math.abs(z) > d / 2 ? out : 0)), facing = s.facing + f + 180 + r.bell(7 + out * 60); if (space.join({ x: a.x, z: a.z, facing, w: cw + 0.06, d: cd + 0.06, h: 0.9, edge: null, s: 0 })) { m.add(chair, a.x, a.z, facing); break; } } } }
   return real;
 }
 
@@ -202,7 +208,7 @@ function bedroom(m: Room): void {
   if (dr) { const id = ['dresser_mirror_old', 'chest_of_drawers', 'dresser_dark'].find((q) => m.has(q) && Math.abs(m.size(q)[0] + 0.04 - dr.w) < 0.01) ?? 'chest_of_drawers', h = m.top(id, 0.2, 0.05, 1.2); m.strew(dr, h, dr.w * 0.8, dr.d * 0.4, r.shuffle([() => t.photo(), () => t.photo(undefined, 0.17), () => t.bottle('wine'), () => t.bowl(), () => t.book(), () => t.pile('mail', 2), () => t.tissue(), () => t.candle()]).slice(0, 2 + Math.round(m.clutter * 5)), { size: 0.18, cz: 0.05 }); if (dr.edge && id !== 'dresser_mirror_old' && !dr.edge.windows.some((q) => dr.s > q.a - 0.4 && dr.s < q.b + 0.4)) m.hang(dr.edge, dr.s, () => t.mirror(0.7, 0.85, 1.55)); if (m.chance(0.5)) m.television(dr, h, -dr.w * 0.25, 0, m.night && m.chance(0.3), m.pick(['tv_portable_80s', 'tv_crt_90s'])); }
   if (!small || !dr) m.wall(m.pick(['wardrobe_old', '']) || null, { want: 'corner', front: 0.6 }) ?? m.made(1.1, 0.58, 2.02, { want: 'corner', front: 0.6 }, () => t.cupboard(1.1, 1.98, 0.56, t.wood(m.dark), 2, m.clutter > 0.6 ? 35 : 0));
   const ch = m.wall(m.pick(['chair_painted', 'dining_chair_cross', 'armchair_green']), { want: 'corner', gap: 0.06, turn: r.bell(14) }); if (ch && m.clutter > 0.4) m.at(ch, () => t.b.sheet(m.look.cloth(m.pick(['fabric_denim', 'fabric_plaid_red', 'fabric_tartan_green']), { lets: 0 }), 10, 12, (u, v) => { const y = 0.47 + Math.max(0, v - 0.45) * 0.9, z = 0.2 - Math.min(v, 0.5) * 0.62 - Math.max(0, v - 0.5) * 0.12; return [(u - 0.5) * (0.42 + 0.05 * Math.sin(v * 9)), Math.min(y, 0.97) + 0.02 * Math.sin(u * 13 + v * 7) + 0.02, z]; }));
-  if (!worn && m.has('rug_tribal_blue') && m.chance(0.5) && bed) { const p = m.from(bed, w / 2 + 0.6, 0.3); m.add('rug_tribal_blue', p.x, p.z, bed.facing + 90 + r.bell(4), { y: 0.004, solid: false }); }
+  if (!worn && m.chance(0.5) && bed) { const p = m.from(bed, w / 2 + 0.6, 0.3); m.rug(p.x, p.z, bed.facing + 90 + r.bell(4), 0.6, r.chance(0.3)); }
   if (m.has('laundry_basket_full') && m.chance(0.6)) m.wall('laundry_basket_full', { want: 'corner' });
   if (m.clutter > 0.5) { const n = worn ? 3 : 1; for (let i = 0; i < n; i++) m.litter([() => t.heap(r.range(0.7, 1.2), r.range(0.05, 0.13), m.look.cut('sheet_clothes'))], 0.7); m.litter([() => t.shoes(), ...(worn ? [() => t.can(10, 0.033, 0.12), () => t.bottle('beer'), () => t.pile('magazines', 2)] : [])], 0.3); }
   m.curtains(cloth(m, CURTAINS.bedroom), { net: !worn && m.chance(0.6), shut: m.night ? r.range(0.5, 1) : r.range(0.25, 0.6) });
@@ -246,7 +252,7 @@ function hallway(m: Room): void {
   const { r, t, space } = m, worn = m.age > 0.5, wide = Math.min(space.x1 - space.x0, space.z1 - space.z0) > 1.5;
   const c = space.bare(1.0, 0.7, 1.85, m.tall); if (c) { const n = r.int(2, 4), which = r.shuffle([0, 1, 2, 4, 0, 1]).slice(0, n - 1).concat(m.chance(0.4) ? [3] : [2]); m.hang(c.edge, c.s, () => t.coats(0.32 * Math.max(3, n), which)); const al = c.edge.axis === 'x', off = c.edge.plane + c.edge.sign * 0.17; for (let i = 0; i < 3; i++) { const q = c.s + (i - 1) * 0.32, p = { x: al ? q : off, z: al ? off : q, facing: al ? (c.edge.sign > 0 ? 180 : 0) : c.edge.sign > 0 ? 90 : 270 }; if (space.at(p.x, p.z) !== 1) m.at(p, () => t.shoe()); if (r.chance(0.5)) m.at({ ...m.from(p, 0.11, 0.01), facing: p.facing + r.bell(10) }, () => t.shoe()); } }
   if (wide || space.area > 6) { const s = m.wall(m.pick(['console_table_wood']), { front: 0.4 }) ?? m.made(0.7, 0.3, 0.78, { front: 0.4 }, () => t.table(0.7, 0.3, 0.76, t.wood(m.dark), 0.04)); if (s) { const h = m.has('console_table_wood') && s.w > 1 ? m.top('console_table_wood') : 0.765; m.put(m.pick(['phone_black', 'phone_rotary_blue', 'phone_cordless']), s, h, -s.w * 0.22, 0, 8); m.on(s, h, s.w * 0.12, 0.04, 15, () => t.pile('mail', 5)); if (s.w > 1) m.smallLamp(s, h, s.w * 0.33, -0.02); if (s.edge) m.hang(s.edge, s.s, () => t.mirror(0.5, 0.66, 1.52)); } }
-  const run = m.pick(['rug_runner_red']); if (run && !worn) { const x = (space.x0 + space.x1) / 2, z = (space.z0 + space.z1) / 2, long = space.x1 - space.x0 > space.z1 - space.z0; if (Math.max(space.x1 - space.x0, space.z1 - space.z0) > 2.6 && space.at(x, z) !== 1 && space.at(x, z) !== 2) m.add(run, x, z, (long ? 180 : 90) + r.bell(1.5), { y: 0.004, solid: false }); }
+  if (!worn && m.has('flat_rug_red')) { const x = (space.x0 + space.x1) / 2, z = (space.z0 + space.z1) / 2, long = space.x1 - space.x0 > space.z1 - space.z0; if (Math.max(space.x1 - space.x0, space.z1 - space.z0) > 2.6 && space.at(x, z) !== 1 && space.at(x, z) !== 2) m.rug(x, z, long ? 180 : 90, 0.62); }
   if (m.chance(0.3)) m.wall('plant_snake', { want: 'corner' });
   m.curtains(cloth(m, CURTAINS.living), { long: false, net: true }); if (!worn) flats(m, 'flat_family_photos', FAMILY, [0.24, 0.36], r.int(1, 3), 1.6); m.pictures(worn ? 1 : 3, ['photos', 'photos', 'paintings']);
   const long = Math.max(space.x1 - space.x0, space.z1 - space.z0), alongX = space.x1 - space.x0 > space.z1 - space.z0;
@@ -332,6 +338,7 @@ const RECIPES: Partial<Record<RoomType, (m: Room) => void>> = { living, dining, 
 
 /** Furnishes one room by what it is for and the state it is in. */
 export function furnish(m: Room): void {
+  if (typeof m.info.extra.furnish === 'function') { (m.info.extra.furnish as (q: Room) => void)(m); return; }
   if (m.state === 'abandoned') abandoned(m); else RECIPES[m.info.type]?.(m);
   if (m.state === 'birthday' && ['living', 'dining', 'kitchen'].includes(m.info.type)) { garlands(m, undefined, 0.28); for (let i = 0; i < 7; i++) { const e = m.r.pick(m.space.edges); m.hang(e, m.r.range(e.a + 0.2, e.b - 0.2), () => m.t.b.at(0, m.height - 0.32 - m.r.range(0, 0.5), 0.14, 0, () => m.t.balloon())); } }
   if (m.state === 'christmas' && m.info.type !== 'living' && m.chance(0.4)) garlands(m, ['#1f5a2a', '#a81e22'], 0.25);

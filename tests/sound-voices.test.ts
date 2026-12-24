@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import { launch } from '../tools/lib/chrome.mjs';
 import { findChrome } from '../tools/lib/find-chrome.mjs';
 import { serve } from '../tools/lib/serve.mjs';
-import { opus, prepareVoices } from '../tools/lib/voices.mjs';
+import { keyOf, plan } from '../engine/src/sound/cast.ts';
+import { opus, ownLines, prepareVoices, readyMade } from '../tools/lib/voices.mjs';
 
 process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
@@ -32,5 +33,25 @@ test('a machine without the speech model keeps every game going, and says what t
     // What somebody else rendered and committed is used as it is.
     fs.mkdirSync(path.join(dir, 'voices')); const key = (await import('../engine/src/sound/cast.ts')).keyOf({ voice: 'man_gravel', how: 'calm', text: 'Did you hear that?' }); fs.writeFileSync(path.join(dir, 'voices', key + '.opus'), 'x'); fs.writeFileSync(path.join(dir, 'voices/index.json'), JSON.stringify({ lines: { kind: 'lines', files: { [key]: key + '.opus' }, data: { [key]: { voice: 'man_gravel', how: 'calm', text: 'Did you hear that?', seconds: 1 } } } }));
     const again = await prepareVoices(dir, { tools: path.join(dir, 'none'), say: () => {} }); assert.equal(again.missing, 0); assert.ok(JSON.parse(fs.readFileSync(path.join(dir, 'voices/index.json'), 'utf8')).lines.files[key]);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('short lines lie ready in the library, whole and under the right name', () => {
+  const at = new URL('../library/voices/phrases', import.meta.url), all = Object.entries(JSON.parse(fs.readFileSync(at.pathname + '.json', 'utf8'))) as [string, [number, number, number, string]][], sound = fs.readFileSync(at.pathname + '.bin'); assert.ok(all.length > 200, `${all.length}`); let end = 0;
+  for (const [key, [from, size, seconds, text]] of all) { const [voice, how] = key.split('.'); assert.equal(from, end, 'one after the other'); end = from + size; assert.equal(sound.toString('latin1', from, from + 4), 'OggS', key); assert.ok(seconds > 0.25 && seconds < 5, `${key}: ${seconds} s`); assert.equal(keyOf({ voice: voice as any, how: how as any, text }), key); }
+  assert.equal(end, sound.length); assert.ok(readyMade({ voice: 'woman_dispatcher', how: 'calm', text: 'copy that' }), 'commas, stops and capitals do not matter'); assert.equal(readyMade({ voice: 'man_russian', how: 'calm', text: 'Copy that.' }), null);
+  // What people shout by themselves is read from the engine's source: the usual voices have nearly all of it.
+  const own = ownLines(), have = own.filter((l: any) => readyMade(plan(l.text, 'man', l.mood as any, l.loud))); assert.ok(own.length >= 8, `${own.length} lines found in people/mind.ts`); assert.ok(have.length >= own.length * 0.6, `only ${have.length} of ${own.length} are ready: run library/make/sounds/bake_phrases.mjs`);
+});
+
+test('ready lines need no model, and whoever fights or fears gets his cries', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-voices-')), told: string[] = [];
+  try {
+    fs.writeFileSync(path.join(dir, 'game.ts'), "g.sound.speak('Copy that.', { voice: 'woman_dispatcher', radio: true }); g.sound.speak('And here they come!', { voice: 'announcer_race', loud: true }); for (const t of table) g.sound.speak(t, { voice: 'man', over: true });");
+    const asked = { lines: [{ voice: 'man', how: 'calm', text: 'The hometown car is slipping back.', radio: 'booth' }], cast: { guard: { voice: 'man', mood: 'angry', fights: true }, girl: { voice: 'girl', mood: 'scared', fears: true } } };
+    const r = await prepareVoices(dir, { asked: asked as any, tools: path.join(dir, 'none'), say: (t: string) => told.push(t) }), own = ownLines(), index = JSON.parse(fs.readFileSync(path.join(dir, 'voices/index.json'), 'utf8')).lines;
+    assert.equal(r.missing, 1, told.join('\n')); assert.equal(r.ready, 2 + own.length); assert.equal(r.lines, 3 + own.length); assert.doesNotMatch(told.join('\n'), /put together while the game runs/, 'the table was said by the autopilot');
+    const find = (text: string) => Object.entries<any>(index.data).find(([, l]) => l.text === text)!; assert.equal(find('Copy that.')[1].radio, 'police'); assert.equal(find('And here they come!')[1].radio, 'booth', 'an announcer without a place sits in the booth'); assert.equal(find("Please, don't!")[1].voice, 'girl');
+    for (const [k, f] of Object.entries<string>(index.files)) assert.equal(fs.readFileSync(path.join(dir, 'voices', f)).toString('latin1', 0, 4), 'OggS', k);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });

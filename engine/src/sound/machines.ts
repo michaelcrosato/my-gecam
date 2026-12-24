@@ -19,8 +19,8 @@ const MIC = {
 } satisfies Record<string, MicSpec>;
 const GAIN = {
   /** Consumer chip: fast down, slow up. Loud sounds clip first and then duck everything. */
-  consumer: { lo: 50, hi: 92, target: -18, attack: 0.018, hold: 0.06, release: 1.6 },
-  cheap: { lo: 53, hi: 88, target: -17, attack: 0.028, hold: 0.05, release: 2.2 },
+  consumer: { lo: 46, hi: 92, target: -18, attack: 0.018, hold: 0.06, release: 1.6 },
+  cheap: { lo: 48, hi: 88, target: -17, attack: 0.028, hold: 0.05, release: 2.2 },
   /** News crew: level set by hand, a limiter, little pumping. */
   crew: { lo: 58, hi: 98, target: -20, attack: 0.004, hold: 0.15, release: 1.0 },
   /** Automatic of a one-man documentary recorder. */

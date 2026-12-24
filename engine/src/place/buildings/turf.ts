@@ -22,10 +22,16 @@ class Cards {
     return g;
   }
 }
-/** Six tufts of mown grass within an arm's length. */
+/**
+ * Tufts of mown grass within an arm's length: cards that lean over, drawn from above only. Upright ones would be black on
+ * their shady side, for the sun is reckoned with the real face of a card.
+ */
 function grass(r: Random): Cards {
   const c = new Cards();
-  for (let k = 0; k < 6; k++) { const a = r.range(0, Math.PI), q = r.range(0, 6.283), d = 0.2 * Math.sqrt(r.next()), x = Math.cos(q) * d, z = Math.sin(q) * d, w = r.range(0.07, 0.105), h = r.range(0.062, 0.088), t = r.bell(0.02), X = Math.cos(a) * w, Z = Math.sin(a) * w; c.card([[x - X, -0.008, z - Z], [x + X, -0.008, z + Z], [x + X - Z * t * 9, h, z + Z + X * t * 9], [x - X - Z * t * 9, h, z - Z + X * t * 9]], [r.int(0, 3) * 256, 0, 256, 192], 0.8, 1.02, [r.bell(0.16), 1, r.bell(0.16)]); }
+  for (let k = 0; k < 9; k++) {
+    const a = r.range(0, 6.283), q = r.range(0, 6.283), d = 0.22 * Math.sqrt(r.next()), x = Math.cos(q) * d, z = Math.sin(q) * d, w = r.range(0.07, 0.105), l = r.range(0.07, 0.1), lean = r.range(0.7, 0.98), h = l * Math.cos(lean), o = l * Math.sin(lean), X = Math.cos(a) * w, Z = Math.sin(a) * w, DX = -Math.sin(a) * o, DZ = Math.cos(a) * o;
+    c.card([[x + X, -0.004, z + Z], [x - X, -0.004, z - Z], [x - X + DX, h, z - Z + DZ], [x + X + DX, h, z + Z + DZ]], [r.int(0, 3) * 256, 0, 256, 192], 0.82, 1.02, [r.bell(0.14), 1, r.bell(0.14)]);
+  }
   return c;
 }
 /** Things lying on the grass: fallen leaves or little flowers over a patch of two metres. */
@@ -53,7 +59,7 @@ export function sow(g: Game, look: Look, r: Random, o: { box: readonly [number, 
   };
   for (let z = Z0, c = 0; z < Z1 - 0.2; z += SIDE) for (let x = X0; x < X1 - 0.2; x += SIDE, c++) {
     const w = Math.min(SIDE, X1 - x), d = Math.min(SIDE, Z1 - z);
-    plant(shapes[c % 4], blades, x, z, SIDE, Math.round(w * d * 34 * (o.thick ?? 1)), 3, 13, () => { const a = x + r.next() * w, b = z + r.next() * d, k = o.share(a, b); return r.next() < k ? [a, b, r.range(0.8, 1.15) * (0.75 + 0.3 * k)] : null; });
+    plant(shapes[c % 4], blades, x, z, SIDE, Math.round(w * d * 32 * (o.thick ?? 1)), 3, 13, () => { const a = x + r.next() * w, b = z + r.next() * d, k = o.share(a, b); return r.next() < k ? [a, b, r.range(0.8, 1.15) * (0.75 + 0.3 * k)] : null; });
   }
   const free = () => { for (let i = 0; i < 8; i++) { const a = r.range(X0, X1), b = r.range(Z0, Z1); if (o.share(a, b) > 0.35) return [a, b] as const; } return null; }, area = (X1 - X0) * (Z1 - Z0), mid = Math.max(X1 - X0, Z1 - Z0);
   if (o.season === 'summer') {

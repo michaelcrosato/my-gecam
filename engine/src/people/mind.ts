@@ -96,14 +96,14 @@ export class Fighter extends Watcher {
     this.stress = Math.max(0, this.stress - dt * 0.03);
     if (f && this.threatened(f)) this.stress += dt * (f.at.distanceTo(p.position) < 7 ? 0.17 : 0.03) * (this.state === 'fight' && this.burst > 0 ? 0.2 : 1) * (this.cover ? 0.4 : 1) * (1.15 - this.courage);
     if (!p.holding()) { // disarmed: hands up when somebody is there to see it, otherwise away
-      p.aimAt(null); p.ready = 0; p.body.duck = 0; if (f && f.at.distanceTo(p.position) < 14) this.giveUp(); else if (p.busy !== 'walk') { this.state = 'flees'; p.strafing = null; p.flee(this.foes[0].who, { until: 40 }); } return;
+      p.aimAt(null); p.ready = 0; p.body.duck = 0; if (f && f.at.distanceTo(p.position) < 14) this.giveUp(); else if (p.busy !== 'walk' && this.foes.length) { this.state = 'flees'; p.strafing = null; p.flee(this.foes[0].who, { until: 40 }); } return;
     }
     if (this.breaks(f)) return;
     if (this.reloading > 0) { this.reloading -= dt; if (this.reloading <= 0) this.rounds = this.arm.rounds; }
     this.wait -= dt;
     if (f) {
       if (this.state !== 'fight') {
-        if (this.state !== 'warn') { p.stop(); p.ready = 1; p.aimAt(f.who); this.state = 'warn'; this.warned = t; this.aimFor = this.warns && f.at.distanceTo(p.position) > 2.5 ? p.rng.range(1.3, 2.4) : 0.75 - 0.35 * this.skill; if (this.warns) p.say(p.rng.pick(['Stay back!', 'Get out of here!', "Don't come any closer!", 'Drop it!']), { loud: true, mood: 'angry' }); else p.mood = 'angry'; }
+        if (this.state !== 'warn') { p.stop(); p.ready = 1; p.aimAt(f.who); this.state = 'warn'; this.warned = t; this.aimFor = this.warns && f.at.distanceTo(p.position) > 2.5 ? p.rng.range(1.3, 2.4) : 0.75 - 0.35 * this.skill; if (this.warns) p.shout(p.rng.pick(['Stay back!', 'Get out of here!', "Don't come any closer!", 'Drop it!']), { loud: true, mood: 'angry' }); else p.mood = 'angry'; }
         // Being shot at, or time up, ends the talking.
         if (t - this.warned > this.aimFor) { this.state = 'fight'; p.mood = 'angry'; this.settled = 0; this.wait = p.rng.range(0.1, 0.35); this.people.alarm(p, f.who); }
         return;
@@ -167,6 +167,7 @@ export class Fighter extends Watcher {
 
   /** Nobody in sight: goes to where he last saw or heard somebody, carefully, then calms down. */
   private search(dt: number): void {
+    if (!this.foes.length) { this.state = 'calm'; this.p.aimAt(null); this.p.ready = 0; return; } // nobody left on the list
     const p = this.p, last = this.foes.reduce((a, b) => (b.last > a.last ? b : a)); this.burst = 0; p.strafing = null; p.body.duck = 0;
     if (this.state === 'warn') { this.state = 'alert'; this.hunt = 12; }
     if (this.state === 'fight' || this.state === 'alert') {
@@ -187,7 +188,7 @@ export class Fighter extends Watcher {
   }
   giveUp(): void {
     const p = this.p; if (this.state === 'gave up') return; this.state = 'gave up'; p.aimAt(null); p.ready = 0; p.strafing = null; p.body.duck = 0; p.gait(null); p.stop(); p.drop('right'); p.act(p.rng.chance(0.5) ? 'surrender' : 'surrender_kneel');
-    p.say(p.rng.pick(['Okay! Okay!', "Don't shoot!", 'All right, I give up!', "I'm putting it down!"]), { loud: true }); p.mood = 'calm'; this.g.log(`${p.name} gives up`); for (const q of this.people.all) if (q !== p && q.mind instanceof Fighter && q.position.distanceTo(p.position) < 14 && !(this.foes.some((x) => x.who === q))) q.mind.shaken(0.15);
+    p.shout(p.rng.pick(['Okay! Okay!', "Don't shoot!", 'All right, I give up!', "I'm putting it down!"]), { loud: true }); p.mood = 'calm'; this.g.log(`${p.name} gives up`); for (const q of this.people.all) if (q !== p && q.mind instanceof Fighter && q.position.distanceTo(p.position) < 14 && !(this.foes.some((x) => x.who === q))) q.mind.shaken(0.15);
   }
 }
 
@@ -204,7 +205,7 @@ export class Afraid extends Watcher {
     if (this.state === 'calm') { this.state = 'startled'; this.since = 0; p.stop(); p.mood = 'scared'; p.body.knock(-0.16, 0, 0, -0.12, 0, 0); p.body.face.wink(); p.face(f.at); return; }
     if (this.state === 'startled') {
       if (d < 7 || this.threatened(f)) this.near += dt; else this.near = Math.max(0, this.near - dt);
-      if (this.near > 0.8 + this.courage) { this.state = 'gave up'; p.stop(); p.act(p.rng.chance(0.7) ? 'surrender' : 'cower'); p.say(p.rng.pick(["Please, don't!", "Don't shoot, please!", "I didn't do anything!", 'Okay, okay!']), { loud: true }); p.mood = 'calm'; this.g.log(`${p.name} gives up`); return; }
+      if (this.near > 0.8 + this.courage) { this.state = 'gave up'; p.stop(); p.act(!p.child && p.rng.chance(0.7) ? 'surrender' : 'cower'); p.shout(p.rng.pick(["Please, don't!", "Don't shoot, please!", "I didn't do anything!", 'Okay, okay!']), { loud: true }); p.mood = 'calm'; this.g.log(`${p.name} gives up`); return; }
       if (this.since > 0.9 && d > 7 && p.busy !== 'walk') p.flee(f.who, { until: 28 });
       else if (d < 5 && this.since < 3) { p.strafing = f.at; const l = Math.max(0.5, d), back = 0.8; from.set(p.position.x, p.position.y + 0.8, p.position.z); v.set((p.position.x - f.at.x) / l, 0, (p.position.z - f.at.z) / l); if (!this.g.world.ray(from, v, 0.7, { people: false })) { p.velocity.x += (v.x * back - p.velocity.x) * Math.min(1, dt * 5); p.velocity.z += (v.z * back - p.velocity.z) * Math.min(1, dt * 5); } }
     }

@@ -6,7 +6,7 @@ import type { Vehicles } from './index.ts';
 
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** Library sounds this part plays, by what they are for. Any that is missing is simply not heard. */
-export const SOUNDS = { squeal: 'tire_squeal', skid: 'tire_skid', gravel: 'tire_gravel', road: 'tire_road_in', rough: 'tire_road_rough', horn: 'car_horn', truckHorn: 'truck_horn', wail: 'siren_wail', yelp: 'siren_yelp', hilo: 'siren_hilo', crash: 'car_crash', scrape: 'car_scrape', glass: 'glass_break', start: 'car_start' } as const;
+export const SOUNDS = { squeal: 'tire_squeal', skid: 'tire_skid', gravel: 'tire_gravel', horn: 'car_horn', truckHorn: 'truck_horn', wail: 'siren_wail', yelp: 'siren_yelp', hilo: 'siren_hilo', crash: 'car_crash', scrape: 'car_scrape', glass: 'glass_break', start: 'car_start' } as const;
 type Sounds = keyof typeof SOUNDS;
 interface Ears { engine: { rpm: number; load: number; stop(): void } | null; loops: Map<Sounds, Playing>; steam: { rate: number; stop(): void } | null; cool: number; marked: Vector3[]; shifts: number }
 const LOOSE: Partial<Record<Surface, true>> = { gravel: true, dirt: true, grass: true, sand: true, mud: true, leaves: true, snow: true };
@@ -51,7 +51,6 @@ export class Feel {
     if (c.running && !c.gone) { if (!e.engine) { try { e.engine = g.sound.engine(c.spec.sound, c) as any; } catch { e.engine = null; } } if (e.engine) { e.engine.rpm = c.rpm; e.engine.load = b.shifting > 0 ? 0 : b.pull * (b.cut ? 0.2 : 1); } } else if (e.engine) { e.engine.stop?.(); e.engine = null; }
     let skid = 0, lock = 0, loose = 0; for (const w of b.wheels) { if (w.load <= 0) continue; const s = clamp((w.slide - 0.85) * 1.1, 0, 1) * clamp(w.vs / 3, 0, 1); if (LOOSE[w.surface]) loose = Math.max(loose, clamp(w.vs / 6 + Math.abs(c.speed) / 40, 0, 1)); else if (Math.abs(w.spin * w.radius) < Math.abs(c.speed) * 0.25) lock = Math.max(lock, s); else skid = Math.max(skid, s); }
     const wet = 1 - 0.75 * g.sky.wet; this.keep(e, 'squeal', c, skid * 0.75 * wet, 0.86 + 0.22 * clamp(Math.abs(c.speed) / 40, 0, 1)); this.keep(e, 'skid', c, lock * 0.8 * wet, 0.9 + 0.2 * clamp(Math.abs(c.speed) / 35, 0, 1)); this.keep(e, 'gravel', c, loose * 0.6);
-    if (c === this.v.mine) { const v = clamp(Math.abs(c.speed) / 45, 0, 1.4), rough = !!LOOSE[b.wheels[2].surface]; this.keep(e, 'road', c, b.grounded && !rough ? v * v * 0.55 : 0, 0.75 + 0.35 * v); this.keep(e, 'rough', c, b.grounded && rough ? v * 0.8 : 0, 0.8 + 0.3 * v); }
     this.keep(e, c.spec.mass > 3000 ? 'truckHorn' : 'horn', c, c.honk > 0 ? 0.9 : 0, 0.94 + 0.12 * ((c.object.id * 0.37) % 1), 220);
     const code = c.data.beacons === 'jp' ? 'hilo' : (Math.floor((this.v.time + c.object.id) / 7) % 3 === 2 ? 'yelp' : 'wail'); for (const s of ['wail', 'yelp', 'hilo'] as const) this.keep(e, s, c, c.siren && !c.wrecked && s === code ? 1 : 0, 1, 700);
     this.keep(e, 'scrape', c, c.knock.scrape > 1.5 && !b.asleep ? clamp(c.knock.scrape / 22, 0.1, 0.8) : 0, 0.9 + 0.2 * clamp(c.knock.scrape / 30, 0, 1));

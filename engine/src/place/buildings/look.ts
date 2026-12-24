@@ -6,8 +6,9 @@ import type { Random } from '../../core/random.ts';
 import type { Surface } from '../../render/materials.ts';
 import type { Flat, Prefab, Tile } from '../../props/load.ts';
 import type { Rect } from './mesh.ts';
+import { wrapTexture } from '../../render/interop.ts';
 
-const { texture, uv, vec3, vec4, float, normalWorld, materialColor, materialRoughness, materialReference, mix, clamp, vec2, positionWorld, smoothstep, sin, normalViewGeometry } = TSL as any;
+const { texture, uv, vec3, vec4, float, normalWorld, materialColor, materialRoughness, materialReference, mix, clamp, vec2, positionWorld, smoothstep, sin, normalViewGeometry, varying, positionGeometry, normalGeometry } = TSL as any;
 export interface Finish { tint?: string | number; metres?: number; rough?: number; /** 0 new .. 1 neglected for decades. */ age?: number; surface?: Surface; twoSided?: boolean; metal?: number; glow?: number }
 
 /** Blocks of the printed household sheet and how each is divided. */
@@ -28,7 +29,9 @@ const LAWN = [0.133, 0.235, 0.0216], BLADE = [0.258, 0.197, 0.104];
 export class Look {
   readonly assets: Assets;
   private made: Map<string, Material>;
+  private sky: GPUTexture;
   constructor(g: Game) {
+    this.sky = g.engine.sky.map;
     this.assets = (g as any).assets;
     let m = made.get(this.assets);
     if (!m) made.set(this.assets, (m = new Map()));
@@ -89,6 +92,15 @@ export class Look {
     const lane = clamp(sin(P.x.mul(0.35).add(P.y.mul(0.94)).mul(6.283 / 1.08).add(big.r.mul(2.2))).mul(2.4), -1, 1);
     return c.mul(float(1).add(lane.mul(0.075)).add(small.b.mul(0.3)));
   }
+  /** A plain material with a patterned fabric on it, laid on from three sides; folds and shade of the original stay. */
+  covered(from: MeshStandardMaterial, fabric: string): MeshStandardMaterial {
+    return this.once(`${from.uuid}|${fabric}`, () => {
+      const t = this.assets.get<Tile>(fabric, 'material', 'place'), map = t.material.map!, k = 1 / (t.metres || 1), P = positionGeometry.mul(k), N = normalGeometry.abs().pow(4), w = N.div(N.x.add(N.y).add(N.z)), m = new MeshStandardNodeMaterial();
+      const cloth = texture(map, P.zy).rgb.mul(w.x).add(texture(map, P.xz).rgb.mul(w.y)).add(texture(map, P.xy).rgb.mul(w.z)), shade = from.map ? texture(from.map, uv()).g.div(0.5).clamp(0.45, 1.5) : float(1);
+      m.map = map; m.normalMap = from.normalMap; m.normalScale.copy(from.normalScale); m.roughness = 0.92; m.colorNode = vec4(cloth.mul(shade), 1); m.userData = { ...from.userData, surface: { sheen: 0.3 } };
+      return m as Material;
+    }) as unknown as MeshStandardMaterial;
+  }
   /** Ground of a lawn. */
   lawn(dry: number): MeshStandardMaterial {
     return this.once(`lawn|${dry}`, () => {
@@ -102,8 +114,8 @@ export class Look {
   /** Blades standing on it: their picture gives light and dark, the ground its colour. */
   blades(dry: number): Material {
     return this.once(`blades|${dry}`, () => {
-      const map = this.flat('sheet_lawn').color, t = texture(map, uv()), m = new MeshStandardNodeMaterial({ side: 2, alphaTest: 0.42, roughness: 0.85 });
-      m.map = map; m.vertexColors = true; m.colorNode = vec4(this.soil(dry).mul(t.rgb.div(vec3(...BLADE)).mul(0.62).add(0.42)).mul(1.1), t.a); m.normalNode = normalViewGeometry; // the same light on both sides of a card, as on the ground
+      const map = this.flat('sheet_lawn').color, t = texture(map, uv()), m = new MeshStandardNodeMaterial({ alphaTest: 0.42, roughness: 0.85 });
+      m.map = map; m.vertexColors = true; m.colorNode = vec4(this.soil(dry).mul(t.rgb.div(vec3(...BLADE)).mul(0.62).add(0.42)).mul(1.1), t.a); m.normalNode = normalViewGeometry;
       m.userData = { cover: 0.4, rays: false, surface: { thin: 0.5 } };
       return m as Material;
     });
@@ -148,7 +160,10 @@ export class Look {
   }
   /** Coats, heaps of clothes, litter: solid shapes with a cut edge. */
   cut(id: string, o: { decal?: boolean } = {}): MeshStandardMaterial {
-    return this.once(`${id}|cut|${!!o.decal}`, () => { const m = new MeshStandardNodeMaterial({ map: this.flat(id).color, roughness: 0.95, alphaTest: 0.5, side: 2, vertexColors: true }); if (id === 'sheet_garden') m.normalNode = normalViewGeometry; // crowns are lit as a whole, not leaf by leaf
+    return this.once(`${id}|cut|${!!o.decal}`, () => { const m = new MeshStandardNodeMaterial({ map: this.flat(id).color, roughness: 0.95, alphaTest: 0.5, side: 2, vertexColors: true }); if (id === 'sheet_garden') { // crowns are lit as a whole, not leaf by leaf, and the sky shines through a little
+        const S = texture(wrapTexture(this.sky)), mean = varying([0.1, 0.35, 0.6, 0.85].map((x) => S.sample(vec2(x, 0.2)).level(0).rgb).reduce((p: any, q: any) => p.add(q)).div(4)), t = texture(this.flat(id).color, uv()).rgb;
+        m.normalNode = normalViewGeometry; m.emissiveNode = t.mul(vec3(1.05, 1.1, 0.7)).mul(mean).mul(0.3);
+      }
       m.userData.cover = id === 'sheet_garden' ? 0.32 : 0.7; if (id === 'sheet_garden') { m.userData.surface = { thin: 0.6 }; m.color.set('#fff6dc'); } m.userData.decal = !!o.decal; return m as Material; }) as unknown as MeshStandardMaterial;
   }
   /** Curtains and shades: light comes through and makes them glow. `net` can be seen through. */

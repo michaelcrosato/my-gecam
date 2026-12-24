@@ -91,7 +91,7 @@ describe('getting about', { timeout: 1200000 }, () => {
   let s: any;
   before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/visits'), { gpu: process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, width: 320, height: 240 }); });
   after(async () => { await s?.close(); });
-  for (const name of ['rowhouse', 'house', 'ranch', 'birthday', 'cabin', 'shop', 'diner', 'office', 'warehouse', 'gardenCentre', 'rooms']) test(`the bot walks into every room of the ${name}, through a locked front door`, async () => {
+  for (const name of ['rowhouse', 'house', 'ranch', 'birthday', 'cabin', 'shop', 'diner', 'office', 'warehouse', 'gardenCentre', 'rooms', 'mud1', 'mud2', 'row1', 'suburb1']) test(`the bot walks into every room of the ${name}, through a locked front door`, async () => {
     await s.page.evalWith({}, (n: string) => { (globalThis as any).visit = n; }, name);
     await s.call('begin', true, 1);
     let st: any;
@@ -133,5 +133,30 @@ describe('in the browser', { timeout: 1200000 }, () => {
       return out;
     });
     assert.ok(r.rooms.includes('outside')); assert.equal(r.shut, 0); assert.equal(r.blind, false); assert.equal(r.locked, 0); assert.equal(r.first, false); assert.equal(r.second, true); assert.ok(r.burst > 60, `${r.burst}`); assert.equal(r.through, true); assert.equal(r.on, true); assert.equal(r.off, true); assert.equal(r.where, 'kitchen');
+  });
+});
+
+describe('a town to fight in', { timeout: 600000 }, () => {
+  let s: any;
+  before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/town'), { gpu: process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, width: 320, height: 240 }); await s.call('begin', false, 1); await s.call('advance', 0.3, 0); });
+  after(async () => { await s?.close(); });
+  test('has houses to enter, windows to shoot from, cover and lanes', async () => {
+    const r = await s.page.eval(() => {
+      const x = (globalThis as any).gecam.session, g = x.run, t = x.state.t, out: any = { houses: Object.keys(t.houses), lanes: t.lanes.length, cover: t.cover.length, kinds: [...new Set(t.cover.map((c: any) => c.behind))] }, eye = (p: any, h: number) => p.clone().setY(p.y + h);
+      out.sees = Object.values(t.houses).map((h: any) => h.windows.filter((w: any) => w.open && Array.from({ length: 51 }, (_, i) => t.path[0].clone().lerp(t.path[8], i / 50)).some((p: any) => g.world.sees(eye(w.at, 1.5), eye(p, 1.2)))).length);
+      const ahead = (c: any, d: number) => { const a = (c.facing * Math.PI) / 180, p = c.at.clone(); p.x += Math.sin(a) * d; p.z -= Math.cos(a) * d; return p; };
+      out.hides = t.cover.filter((c: any) => c.behind !== 'corner').filter((c: any) => !g.world.sees(eye(c.at, 0.4), eye(ahead(c, 7), 0.4))).length; out.low = t.cover.filter((c: any) => c.behind !== 'corner').length;
+      out.free = t.cover.filter((c: any) => { const b = { position: eye(c.at, 0.03), velocity: c.at.clone().set(0, 0, 0), radius: 0.25, height: 1.7 }; g.world.walk(b, 1 / 60); return Math.hypot(b.position.x - c.at.x, b.position.z - c.at.z) < 0.1; }).length;
+      out.walk = t.lanes.map((l: any) => { const w = g.world.path(l[1], l[7]); return w.length ? w[w.length - 1].distanceTo(l[7]) : 99; }); out.roofs = Object.values(t.houses).map((h: any) => h.spots.roof.y - h.spots.living.y);
+      out.views = Object.values(t.houses).every((h: any) => Object.keys(h.spots).every((k) => Number.isFinite(h.views[k]))); return out;
+    });
+    assert.deepEqual(r.houses, ['house1', 'house2', 'house3']); assert.equal(r.lanes, 3); assert.ok(r.cover >= 12, `${r.cover} places to hide`); assert.ok(r.kinds.length >= 3, r.kinds.join());
+    for (const n of r.sees) assert.ok(n >= 2, `only ${n} windows look onto the street`);
+    assert.ok(r.hides >= r.low * 0.85, `${r.hides} of ${r.low} hide somebody who kneels`); assert.ok(r.free >= r.cover * 0.85, `one can stand at ${r.free} of ${r.cover}`);
+    for (const d of r.walk) assert.ok(d < 1.5, `a lane is blocked: ${d.toFixed(1)} m short`); for (const y of r.roofs) assert.ok(y > 2.8 && y < 3.3); assert.equal(r.views, true);
+  });
+  test('says what is wrong with a street that cannot be built', async () => {
+    const say = (o: object) => s.page.evalWith({}, (q: any) => { try { (globalThis as any).gecam.session.run.place.street(q); return 'built'; } catch (e) { return (e as Error).message; } }, o);
+    assert.match(await say({ kind: 'tokyo', enter: 1 }), /fronts only/); assert.match(await say({ kind: 'suburb', length: 40, enter: 6 }), /no room for 6/); assert.match(await say({ kind: 'main', crossroads: true }), /crossroads: true goes with kind: 'desert'/);
   });
 });

@@ -3,6 +3,7 @@
 masters_dir holds manifest.json (cut, looped, levelled sounds with licence, author and source) and the files it names; how they were cut: master.py; extra.py adds more.
 Everything a game hears is recorded over again by a simulated microphone and tape, so 26 to 40 kbit/s are plenty. Needs ffmpeg."""
 import json, os, subprocess, sys
+sys.dont_write_bytecode = True
 from concurrent.futures import ThreadPoolExecutor
 HERE = os.path.dirname(os.path.abspath(__file__)); LIB = os.path.dirname(os.path.dirname(HERE)); sys.path.insert(0, HERE)
 from voices import V
@@ -29,14 +30,19 @@ HIDDEN = ("bed_", "room_")
 kbps = lambda s: 26 if s["kind"] == "loop" else 34 if s["kind"] == "seq" else 42
 pick = lambda table, k, d=None: next((v for p, v in table.items() if k.startswith(p)), d)
 
-def encode(src, dst, rate):
-    r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ac", "1", "-c:a", "libopus", "-b:a", f"{rate}k", "-vbr", "on", "-application", "audio", "-frame_duration", "20", "-map_metadata", "-1", dst], capture_output=True)
+def sound(path):
+    """What is inside an Ogg file without its container, which carries a random number."""
+    b = open(path, "rb").read(); o = 0; out = []
+    while b[o:o + 4] == b"OggS": n = b[o + 26]; size = sum(b[o + 27:o + 27 + n]); out.append(b[o + 27 + n:o + 27 + n + size]); o += 27 + n + size
+    return b"".join(x for x in out if x[:8] != b"OpusTags") # nor the name of the program that wrote it
+def encode(src, final, rate):
+    dst = final + ".new.opus"; r = subprocess.run(["ffmpeg", "-v", "error", "-y", "-i", src, "-ac", "1", "-c:a", "libopus", "-b:a", f"{rate}k", "-vbr", "on", "-application", "audio", "-frame_duration", "20", "-map_metadata", "-1", "-fflags", "+bitexact", "-flags:a", "+bitexact", dst], capture_output=True)
     if r.returncode: raise SystemExit(r.stderr.decode()[:300])
-def count(s, n): return f" ({n} takes)" if n > 1 else ""
+    if os.path.exists(final) and sound(final) == sound(dst): os.remove(dst) # nothing new: leave the file alone, for the sake of the repository
+    else: os.replace(dst, final)
 
 out, jobs = {}, []
 os.makedirs(f"{LIB}/sounds", exist_ok=True)
-for f in os.listdir(f"{LIB}/sounds"): os.remove(f"{LIB}/sounds/{f}")
 for old, s in man.items():
     i = NAME.get(old, "bed_" + old[4:] if old.startswith("amb_") else old); f = f"sounds/{i}.opus"; jobs.append((s["file"], f"{LIB}/{f}", kbps(s)))
     far = FROM.get(old, 1); spl = s["spl"]; 
@@ -66,13 +72,16 @@ for i, (sex, age, how) in V.items():
     say = {"calm": "talks", "loud": "shouts", "scared": "panics", "sad": "sad"}; about = how["calm"][0].split(" Natural, unpolished")[0].split(" Clear Japanese")[0].split(" Heavy Russian")[0].split(" Strong Mexican")[0].split(" Radio talk")[0].split(" A real child")[0].split(" Live from")[0].strip().rstrip(".")
     out[i] = {"kind": "voice", "about": f"{about}. Can: {', '.join(say[m] for m in how)}, whisper", "tags": ["voice", "man" if sex == "m" else "woman", "speech"], "files": {}, "data": {"sex": sex, "age": age, "manners": list(how)}, "bytes": 0, "licence": "CC0-1.0", "author": "designed for this library, nobody's real voice", "source": "library/make/sounds/voices.py"}
 if os.path.isdir(f"{LIB}/voices") and any(f.endswith(".bin") for f in os.listdir(f"{LIB}/voices")):
-    out["voice:models"] = {"kind": "voicedata", "hidden": True, "about": "what the speech model needs to know about each voice; only the voice tool reads it", "files": {f[:-4]: f"voices/{f}" for f in sorted(os.listdir(f"{LIB}/voices")) if f.endswith(".bin")}, "data": {}, "bytes": 0, "licence": "CC0-1.0", "author": "designed for this library", "source": "library/make/sounds/voices.py"}
+    out["voice:models"] = {"kind": "voicedata", "hidden": True, "about": "what the speech model needs to know about each voice; only the voice tool reads it", "files": {f[:-4]: f"voices/{f}" for f in sorted(os.listdir(f"{LIB}/voices")) if f.endswith(".bin") and f != "phrases.bin"}, "data": {}, "bytes": 0, "licence": "CC0-1.0", "author": "designed for this library", "source": "library/make/sounds/voices.py"}
+if os.path.exists(f"{LIB}/voices/phrases.bin"):
+    out["voice:phrases"] = {"kind": "voicedata", "hidden": True, "about": "short lines the voices have ready: radio, commentators, police, soldiers, fear; the voice tool copies them into games that use them", "files": {"list": "voices/phrases.json", "sound": "voices/phrases.bin"}, "data": {}, "bytes": 0, "licence": "CC0-1.0", "author": "designed for this library", "source": "library/make/sounds/phrases.mjs"}
 if MUSIC:
     for m in json.load(open(f"{MUSIC}/music.json")):
         f = f"sounds/{m['id']}.opus"; jobs.append((f"{MUSIC}/{m['file']}", f"{LIB}/{f}", 48)); d = {"spl": 72, "pa": m["pa"]}
         if m.get("loop"): d["loop"] = m["loop"]
         out[m["id"]] = {"kind": "music", "about": m["about"], "tags": m["tags"], "files": {"audio": f}, "data": d, "bytes": 0, "licence": m["licence"], "author": m["author"], "source": m["source"]}
 with ThreadPoolExecutor(6) as ex: list(ex.map(lambda j: encode(*j), jobs))
+for f in set(os.listdir(f"{LIB}/sounds")) - {os.path.basename(j[1]) for j in jobs}: os.remove(f"{LIB}/sounds/{f}")
 for it in out.values(): it["bytes"] = sum(os.path.getsize(f"{LIB}/{p}") for p in it["files"].values())
 # ids are shared with every other part of the library
 for f in sorted(os.listdir(f"{LIB}/index")):

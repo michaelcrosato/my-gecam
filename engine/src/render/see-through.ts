@@ -4,7 +4,7 @@ import { wrapTexture } from './interop.ts';
 
 const { mrt, vec4, vec3, float, uniform, diffuseColor, emissive, normalWorld, roughness, packNormalToOctahedral, positionView, screenUV, texture, texture3D, log, max, clamp } = TSL as any;
 /** three.js layers used to pick what a pass draws. */
-export const LAYER = { solid: 0, glass: 1, haze: 2 } as const;
+export const LAYER = { solid: 0, glass: 1, haze: 2, rays: 9 } as const;
 
 /** Decides which pass draws an object, from its material alone. */
 export function layerOf(m: Material): number {
@@ -30,7 +30,7 @@ export class SeeThrough {
     (this.glass.textures[0] as any).name = 'normal'; (this.glass.textures[0] as any).internalFormat = 'rgb10a2unorm'; this.glass.textures[1].name = 'tint';
     this.haze = new RenderTarget(w, h, { depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter, format: RGBAFormat, type: HalfFloatType });
     this.haze.texture.name = 'output';
-    this.glassOut = mrt({ normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), 0, 1), tint: vec4(diffuseColor.rgb, roughness) });
+    this.glassOut = mrt({ normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), 0, 1), tint: vec4(diffuseColor.rgb, max(roughness.sub(0.055), 0).div(0.945)) }); // three.js never lets roughness fall below about 0.05: clean glass must stay clean
     // Hidden behind something solid: fade out over a hand's width, so smoke never shows a hard cut.
     const scene = texture(wrapTexture(motion)).sample(screenUV).w, z = positionView.z.negate(), show = clamp(scene.sub(z).div(softness), 0, 1);
     const slice = slices.mul(log(max(z, 0).add(0.4).div(0.4))).div(5.99146).div(slices), light = (this.air = texture3D(this.wrapped(air), vec3(screenUV, slice)));

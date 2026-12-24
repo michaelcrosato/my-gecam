@@ -4,14 +4,15 @@ import path from 'node:path';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Random } from '../engine/src/core/random.ts';
-import { Ground, wander, woodland } from '../engine/src/place/nature/ground.ts';
+import { Ground, wander, woodland, laneMap } from '../engine/src/place/nature/ground.ts';
 import { addHeights, HeightSolid } from '../engine/src/place/nature/heights.ts';
 import { Land, madeUp } from '../engine/src/place/nature/land.ts';
 import { fbm2, hash2, noise2 } from '../engine/src/place/nature/noise.ts';
 import { fern, litter, log, rock, snag, sticks, stump, tuft } from '../engine/src/place/nature/plants.ts';
 import { pose, post, solidOnly, Spacing } from '../engine/src/place/nature/planting.ts';
 import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from '../engine/src/place/nature/trees.ts';
-import { sitesOf, straight } from '../engine/src/place/nature/wilderness.ts';
+import { chooseStrips, flight, HARD } from '../engine/src/place/nature/strips.ts';
+import { KIND, LOCAL, NAMES, sitesOf, straight } from '../engine/src/place/nature/wilderness.ts';
 import { World } from '../engine/src/world/index.ts';
 
 (globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } }; // Node has none
@@ -108,4 +109,27 @@ test('strips in made-up country are dry from end to end', () => {
     const land = new Land(madeUp(seed)), sites = sitesOf(land); assert.ok(sites.length >= 4, `seed ${seed}: ${sites.length} places to land`);
     for (const s of sites) for (let t = -0.5; t <= 0.5; t += 0.05) { const a = (s.heading * Math.PI) / 180, x = s.at[0] + Math.sin(a) * t * s.length, z = s.at[1] - Math.cos(a) * t * s.length; assert.ok(land.shore(x, z) > 8, `seed ${seed}: ${s.kind} at ${s.at} runs into water`); }
   }
+});
+test('a round of strips: short legs, one clear way in, harder as it goes, and it can be stretched', () => {
+  const far = (a: { at: [number, number] }, b: { at: [number, number] }) => Math.hypot(a.at[0] - b.at[0], a.at[1] - b.at[1]);
+  for (const [seed, spread, wind] of [[1, 1, 60], [4, 1, 250], [2, 2, 60]]) {
+    const land = new Land(madeUp(seed)), r = chooseStrips(land, sitesOf(land), 4, spread, wind); assert.equal(r.length, 4, `seed ${seed}`);
+    r.forEach((s, i) => { assert.ok(s.clear < 0.056, `seed ${seed}, strip ${i}: ${((Math.atan(s.clear) * 180) / Math.PI).toFixed(1)} degrees in the way`); if (!i) return; const d = far(r[i - 1], s), [lo, hi] = i === 1 ? [2500, 4000] : [3000, 6000]; assert.ok(d >= lo * spread - 2 && d <= hi * spread + 2, `leg ${i} is ${d.toFixed(0)} m`); const t = flight(land, r[i - 1], s, wind); assert.ok(t > 90 && t < 460 * spread, `leg ${i} takes ${t.toFixed(0)} s`); });
+    assert.ok(HARD[r[0].kind] <= 2 && r.slice(1).some((s) => HARD[s.kind] >= 2), r.map((s) => s.kind).join(', '));
+  }
+});
+test('every real terrain comes with a round that the pilot has flown', () => {
+  const items = JSON.parse(fs.readFileSync(path.join(LIB, 'index/nature.json'), 'utf8')) as Record<string, any>;
+  for (const [id, it] of Object.entries(items)) if (it.kind === 'terrain') {
+    const r = it.data.round as { kind: string; at: [number, number]; length: number }[]; assert.ok(r?.length >= 6, `${id} has no round: run library/make/nature/rounds.mjs`);
+    r.forEach((s, i) => { assert.ok(s.kind in HARD && s.length >= 380); if (i) { const d = Math.hypot(s.at[0] - r[i - 1].at[0], s.at[1] - r[i - 1].at[1]); assert.ok(d >= 2490 && d <= (i === 1 ? 4010 : 6010), `${id}: leg ${i} is ${d.toFixed(0)} m`); } });
+  }
+});
+test('lanes are kept as distances: the edge is right to a few centimetres between the cells', () => {
+  const lanes = [{ points: [[-40, -3], [0, 4], [40, 1]] as [number, number][], width: 3 }], n = 128, size = 100, m = laneMap(lanes, -50, -50, size, n), at = (x: number, z: number, e: number) => { const u = ((x + 50) / size) * n - 0.5, v = ((z + 50) / size) * n - 0.5, i = Math.floor(u), j = Math.floor(v), f = u - i, g = v - j, q = (a: number, b: number) => m[(b * n + a) * 4 + e] / 255; return ((q(i, j) * (1 - f) + q(i + 1, j) * f) * (1 - g) + (q(i, j + 1) * (1 - f) + q(i + 1, j + 1) * f) * g) * 8 - 4; };
+  const L = Math.hypot(40, 7), nx = -7 / L, nz = 40 / L; // right of the first piece is +Z
+  for (const t of [0.2, 0.4, 0.6, 0.8]) for (const o of [-2.2, -1.5, -0.7, 0, 0.7, 1.5, 2.2]) { const x = -40 + 40 * t + nx * o, z = -3 + 7 * t + nz * o; assert.ok(Math.abs(at(x, z, 0) - o) < 0.06, `side ${at(x, z, 0).toFixed(2)} for ${o}`); if (Math.abs(o) > 0.6) assert.ok(Math.abs(at(x, z, 1) - (Math.abs(o) - 1.5)) < 0.09, `edge ${at(x, z, 1).toFixed(2)} for ${o}`); }
+});
+test('a strip with its hint fits into a goal line', () => {
+  for (const land in NAMES) for (const kind in NAMES[land]) for (const name of NAMES[land][kind]) { const line = `${name}, ${LOCAL[land]?.[kind] ?? KIND[kind]}, uphill, 3 miles north-east`; assert.ok(line.length <= 60, `${line.length} letters: ${line}`); }
 });

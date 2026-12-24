@@ -43,6 +43,19 @@ export interface LandOptions {
   mouth?: (d: number) => boolean;
 }
 
+/** A sheet of points as smooth ground: `m` columns, `n` rows along the road. `flip` when columns run to the left. `V` holds metres beside the road, for what is mown along it. */
+export function sheet(out: Soup, X: Float64Array, Y: Float64Array, Z: Float64Array, E: Uint32Array, m: number, n: number, flip: boolean, keep: (i: number, k: number) => boolean, pitch = m, V?: Float64Array): void {
+  const base = out.count, f = flip ? -1 : 1;
+  for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) {
+    const c = i * pitch + k, a = i * pitch + Math.max(0, k - 1), b = i * pitch + Math.min(m - 1, k + 1), d = Math.max(0, i - 1) * pitch + k, e = Math.min(n - 1, i + 1) * pitch + k;
+    const ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a], vx = X[e] - X[d], vy = Y[e] - Y[d], vz = Z[e] - Z[d];
+    let nx = (uy * vz - uz * vy) * f, ny = (uz * vx - ux * vz) * f, nz = (ux * vy - uy * vx) * f; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    if (ny < 0) { nx = 0; ny = 1; nz = 0; }
+    out.vert(X[c], Y[c], Z[c], nx, ny, nz, 0, V ? V[c] : 0, E[c]);
+  }
+  for (let i = 0; i < n - 1; i++) for (let k = 0; k < m - 1; k++) { if (!keep(i, k)) continue; const a = base + i * m + k, b = a + 1, c = a + m + 1, d = a + m; if (flip) out.quad(b, a, d, c); else out.quad(a, b, c, d); }
+}
+
 /** Ground that fits itself to roads: natural hills far away, cuttings and banks where the road needs them, level ground beneath it. */
 export class Land {
   readonly o: LandOptions;
@@ -77,7 +90,7 @@ export class Land {
     for (const { road, list } of sections) for (const s of list) {
       const { line, half } = this.o.roads[road], at = line.stations(s.from, s.to, { half: half + 4, most: 7, off: 0.05 }), out = s.soup(material), hull = s.solid(surface), q = newPose();
       for (const side of [-1, 1]) {
-        const m = T.length + 1, n = at.length, X = new Float64Array(m * n), Y = new Float64Array(m * n), Z = new Float64Array(m * n), E = new Uint32Array(m * n);
+        const m = T.length + 1, n = at.length, X = new Float64Array(m * n), Y = new Float64Array(m * n), Z = new Float64Array(m * n), E = new Uint32Array(m * n), V = new Float64Array(m * n);
         for (let i = 0; i < n; i++) {
           const p = line.pose(at[i], q), px = p.x, pz = p.z, rx = p.rx * side, rz = p.rz * side;
           // How far out does this piece of ground belong to this piece of road?
@@ -86,28 +99,15 @@ export class Land {
           for (let k = 1; k < T.length; k++) if (!mine(T[k] * near)) { let lo = T[k - 1] * near, hi = T[k] * near; for (let j = 0; j < 7; j++) { const mid = (lo + hi) / 2; if (mine(mid)) lo = mid; else hi = mid; } reach = Math.max(0.2, lo); break; }
           for (let k = 0; k < T.length; k++) {
             const r = T[k] * reach - (k === 0 ? 0.35 : 0), x = px + rx * (half + r), z = pz + rz * (half + r), c = i * m + k;
-            X[c] = x; Z[c] = z; Y[c] = this.heightAt(x, z, r, at[i], side * (half + r), road); E[c] = this.o.tone?.(x, z, r, road, at[i], side * (half + r)) ?? extra(0, 0);
+            X[c] = x; Z[c] = z; V[c] = side * (half + r); Y[c] = this.heightAt(x, z, r, at[i], side * (half + r), road); E[c] = this.o.tone?.(x, z, r, road, at[i], side * (half + r)) ?? extra(0, 0);
           }
-          const c = i * m + m - 1; X[c] = X[c - 1]; Z[c] = Z[c - 1]; Y[c] = Y[c - 1] - 2.5; E[c] = E[c - 1];
+          const c = i * m + m - 1; V[c] = V[c - 1]; X[c] = X[c - 1]; Z[c] = Z[c - 1]; Y[c] = Y[c - 1] - 2.5; E[c] = E[c - 1];
         }
         const keep = (i: number) => !this.o.gap?.((at[i] + at[i + 1]) / 2, side);
-        this.surface(out, X, Y, Z, E, m, n, side < 0, keep); this.surface(hull, X, Y, Z, E, m - 1, n, side < 0, keep, m);
+        sheet(out, X, Y, Z, E, m, n, side < 0, keep, m, V); sheet(hull, X, Y, Z, E, m - 1, n, side < 0, keep, m);
       }
     }
     this.grid(w);
-  }
-
-  /** A sheet of points as smooth ground. `flip` when columns run to the left. */
-  private surface(out: Soup, X: Float64Array, Y: Float64Array, Z: Float64Array, E: Uint32Array, m: number, n: number, flip: boolean, keep: (i: number, k: number) => boolean, pitch = m): void {
-    const base = out.count, f = flip ? -1 : 1;
-    for (let i = 0; i < n; i++) for (let k = 0; k < m; k++) {
-      const c = i * pitch + k, a = i * pitch + Math.max(0, k - 1), b = i * pitch + Math.min(m - 1, k + 1), d = Math.max(0, i - 1) * pitch + k, e = Math.min(n - 1, i + 1) * pitch + k;
-      const ux = X[b] - X[a], uy = Y[b] - Y[a], uz = Z[b] - Z[a], vx = X[e] - X[d], vy = Y[e] - Y[d], vz = Z[e] - Z[d];
-      let nx = (uy * vz - uz * vy) * f, ny = (uz * vx - ux * vz) * f, nz = (ux * vy - uy * vx) * f; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-      if (ny < 0) { nx = 0; ny = 1; nz = 0; }
-      out.vert(X[c], Y[c], Z[c], nx, ny, nz, 0, 0, E[c]);
-    }
-    for (let i = 0; i < n - 1; i++) for (let k = 0; k < m - 1; k++) { if (!keep(i, k)) continue; const a = base + i * m + k, b = a + 1, c = a + m + 1, d = a + m; if (flip) out.quad(b, a, d, c); else out.quad(a, b, c, d); }
   }
 
   private grid(w: Works): void {
@@ -116,7 +116,7 @@ export class Land {
     for (const { line } of roads) for (let i = 0; i < line.rows; i += 8) { x0 = Math.min(x0, line.px[i]); x1 = Math.max(x1, line.px[i]); z0 = Math.min(z0, line.pz[i]); z1 = Math.max(z1, line.pz[i]); }
     x0 -= margin; z0 -= margin; x1 += margin; z1 += margin;
     this.box = [x0, z0, x1, z1];
-    const sheet = (ax: number, az: number, bx: number, bz: number, c: number, hole: [number, number, number, number] | null, mat: Material, solid: boolean) => {
+    const area = (ax: number, az: number, bx: number, bz: number, c: number, hole: [number, number, number, number] | null, mat: Material, solid: boolean) => {
       const nx = Math.max(1, Math.round((bx - ax) / c)), nz = Math.max(1, Math.round((bz - az) / c)), sx = (bx - ax) / nx, sz = (bz - az) / nz, H = new Float64Array((nx + 1) * (nz + 1)), A = new Float64Array(H.length), lifted = new Set<number>();
       for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
         const x = ax + i * sx, z = az + j * sz, k = j * (nx + 1) + i, e = hole ? null : this.edge(x, z);
@@ -136,11 +136,11 @@ export class Land {
         if (most < 1e8) return four.every((q) => A[q] > 6);
         return four.every((q) => A[q] > 9 || lifted.has(q)); // over a tunnel: nothing may hang down into the road before it
       };
-      this.surface(s.soup(mat), X, H, Z, E, m, n, true, keep); if (solid) this.surface(s.solid(surface), X, H, Z, E, m, n, true, keep);
+      sheet(s.soup(mat), X, H, Z, E, m, n, true, keep); if (solid) sheet(s.solid(surface), X, H, Z, E, m, n, true, keep);
       s.far = true;
     };
-    sheet(x0, z0, x1, z1, cell, null, material, true);
-    if (this.o.far) { const f = this.o.far; sheet(x0 - f, z0 - f, x1 + f, z1 + f, Math.max(60, f / 28), [x0, z0, x1, z1], this.o.farMaterial ?? material, false); }
+    area(x0, z0, x1, z1, cell, null, material, true);
+    if (this.o.far) { const f = this.o.far; area(x0 - f, z0 - f, x1 + f, z1 + f, Math.max(60, f / 28), [x0, z0, x1, z1], this.o.farMaterial ?? material, false); }
   }
   /** x0, z0, x1, z1 of the finely gridded land. */
   box: [number, number, number, number] = [0, 0, 0, 0];

@@ -118,7 +118,7 @@ export class Door {
     this.position.copy(o.root.localToWorld(mid.clone()));
     this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -0.75))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, 0.75)));
     const at = this.knob, can = () => !this.moving;
-    g.player.usable(at, { label: 'Open the door', use: () => void this.open(), reach: 1.9, when: () => can() && this.angle < 8 && !this.locked });
+    g.player.usable(at, { label: 'Open the door', use: () => void this.open(this.towards(g.player.position) ? 0.6 : 1.1), reach: 1.9, when: () => can() && this.angle < 8 && !this.locked });
     g.player.usable(at, { label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && this.angle >= 8 && !this.broken });
     g.player.usable(at, { label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 });
     g.player.usable(at, { label: 'Try the door', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 });
@@ -171,13 +171,19 @@ export class Door {
     if (t >= 1 && this.burst) { this.burst = 0; this.from = this.angle; this.to = this.max - 9; this.t = 0; this.seconds = 0.5; } // bounces off the wall behind
     this.pose();
   }
+  /** Does it swing towards somebody standing there? One pulls it open with a quick step back. */
+  towards(p: Vector3): boolean { const at = (k: number) => Math.hypot(this.sides[k].x - p.x, this.sides[k].z - p.z); return (at(1) < at(0)) === this.toHigh; }
   /** 0 free, 1 the leaf touches the player, 2 it would squeeze them. */
   private blocked(next: number): 0 | 1 | 2 {
     if (this.g.player.vehicle) return 0;
     const sign = Math.sign(next - this.angle) * this.way, p = new Vector3().copy(this.g.player.position);
     this.object.worldToLocal(p);
     if (p.y < -1.6 || p.y > 2 || p.x < -0.05 || p.x > this.width + 0.2 || -p.z * sign < -0.02 || -p.z * sign > 0.31) return 0;
-    return p.x < 0.42 || next > 68 ? 2 : 1;
+    if (-p.z * sign < 0.2 || p.x < 0.36) return 2;
+    // It pushes only as long as there is room behind them: nobody is ever squeezed against a wall.
+    const w = this.g.world, from = new Vector3(), push = new Vector3(0, 0, -sign).transformDirection(this.object.matrixWorld).setY(0).normalize(), dir = new Vector3();
+    for (const a of [0, 0.7, -0.7]) for (const h of [0.45, 1.2]) if (w.ray(from.copy(this.g.player.position).setY(this.g.player.position.y + h), dir.set(push.x * Math.cos(a) + push.z * Math.sin(a), 0, push.z * Math.cos(a) - push.x * Math.sin(a)), 0.4, { ignore: [this.solid], people: false })) return 2;
+    return 1;
   }
 }
 export type { MeshStandardMaterial };

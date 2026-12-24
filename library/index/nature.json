@@ -776,10 +776,72 @@
      "length": 520,
      "width": 26
     }
+   ],
+   "round": [
+    {
+     "kind": "meadow",
+     "at": [
+      5643,
+      -1192
+     ],
+     "heading": 285,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      7635,
+      543
+     ],
+     "heading": 270,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      11773,
+      -1498
+     ],
+     "heading": 45,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      14962,
+      -760
+     ],
+     "heading": 300,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "snowfield",
+     "at": [
+      13001,
+      -3800
+     ],
+     "heading": 345,
+     "length": 680,
+     "width": 40
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      9308,
+      -1785
+     ],
+     "heading": 300,
+     "length": 430,
+     "width": 26
+    }
    ]
   },
   "bytes": 1808957,
-  "licence": "CC BY 4.0",
+  "licence": "CC-BY-4.0",
   "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: Sentinel-2 cloudless 2016 by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2016 (CC BY 4.0). Heights: USGS 3DEP (public domain)",
   "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://s2maps.eu"
  },
@@ -967,10 +1029,72 @@
      "length": 520,
      "width": 26
     }
+   ],
+   "round": [
+    {
+     "kind": "meadow",
+     "at": [
+      3489,
+      -10467
+     ],
+     "heading": 225,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "gravel_bar",
+     "at": [
+      1973,
+      -7904
+     ],
+     "heading": 225,
+     "length": 580,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      1949,
+      -3647
+     ],
+     "heading": 165,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      2340,
+      -542
+     ],
+     "heading": 210,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -441,
+      -2240
+     ],
+     "heading": 240,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -3679,
+      714
+     ],
+     "heading": 180,
+     "length": 620,
+     "width": 26
+    }
    ]
   },
   "bytes": 1816011,
-  "licence": "CC BY 4.0",
+  "licence": "CC-BY-4.0",
   "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: Sentinel-2 cloudless 2017 by EOX IT Services GmbH, contains modified Copernicus Sentinel data 2017 (CC BY 4.0). Heights: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014, (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
   "source": "https://esa-worldcover.org https://spacedata.copernicus.eu https://s2maps.eu"
  },
@@ -1068,10 +1192,72 @@
      "length": 520,
      "width": 26
     }
+   ],
+   "round": [
+    {
+     "kind": "meadow",
+     "at": [
+      4947,
+      -1111
+     ],
+     "heading": 240,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      1809,
+      -3384
+     ],
+     "heading": 315,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -152,
+      -6424
+     ],
+     "heading": 315,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -651,
+      -3394
+     ],
+     "heading": 210,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -2797,
+      -5771
+     ],
+     "heading": 240,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -2813,
+      -8777
+     ],
+     "heading": 300,
+     "length": 430,
+     "width": 26
+    }
    ]
   },
   "bytes": 1148511,
-  "licence": "CC BY 4.0",
+  "licence": "CC-BY-4.0",
   "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: USGS 3DEP (public domain)",
   "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://www.earthdata.nasa.gov/data/tools/gibs"
  },
@@ -1168,10 +1354,72 @@
      "length": 520,
      "width": 26
     }
+   ],
+   "round": [
+    {
+     "kind": "meadow",
+     "at": [
+      5646,
+      2414
+     ],
+     "heading": 195,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      6449,
+      4792
+     ],
+     "heading": 180,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      9465,
+      8
+     ],
+     "heading": 225,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      12508,
+      560
+     ],
+     "heading": 60,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      11621,
+      -2375
+     ],
+     "heading": 210,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      7645,
+      -2489
+     ],
+     "heading": 240,
+     "length": 620,
+     "width": 26
+    }
    ]
   },
   "bytes": 1418338,
-  "licence": "CC BY 4.0",
+  "licence": "CC-BY-4.0",
   "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: USGS 3DEP (public domain)",
   "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://www.earthdata.nasa.gov/data/tools/gibs"
  },
@@ -1331,10 +1579,72 @@
      "length": 520,
      "width": 26
     }
+   ],
+   "round": [
+    {
+     "kind": "meadow",
+     "at": [
+      9597,
+      278
+     ],
+     "heading": 240,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      9955,
+      4043
+     ],
+     "heading": 210,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "lake_shore",
+     "at": [
+      13047,
+      -457
+     ],
+     "heading": 0,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      12662,
+      3661
+     ],
+     "heading": 195,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      10624,
+      7439
+     ],
+     "heading": 255,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      7429,
+      3433
+     ],
+     "heading": 330,
+     "length": 430,
+     "width": 26
+    }
    ]
   },
   "bytes": 997913,
-  "licence": "CC BY 4.0",
+  "licence": "CC-BY-4.0",
   "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: USGS 3DEP (public domain)",
   "source": "https://esa-worldcover.org https://www.usgs.gov/3d-elevation-program https://www.earthdata.nasa.gov/data/tools/gibs"
  },
@@ -1492,10 +1802,72 @@
      "length": 520,
      "width": 26
     }
+   ],
+   "round": [
+    {
+     "kind": "meadow",
+     "at": [
+      2354,
+      1808
+     ],
+     "heading": 210,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      -747,
+      4113
+     ],
+     "heading": 240,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      -1167,
+      7494
+     ],
+     "heading": 225,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      3177,
+      5606
+     ],
+     "heading": 75,
+     "length": 430,
+     "width": 26
+    },
+    {
+     "kind": "meadow",
+     "at": [
+      1139,
+      9384
+     ],
+     "heading": 195,
+     "length": 620,
+     "width": 26
+    },
+    {
+     "kind": "ledge",
+     "at": [
+      4737,
+      13285
+     ],
+     "heading": 135,
+     "length": 430,
+     "width": 26
+    }
    ]
   },
   "bytes": 1486262,
-  "licence": "CC BY 4.0",
+  "licence": "CC-BY-4.0",
   "author": "Land cover: ESA WorldCover 2021, contains modified Copernicus Sentinel data 2021 (CC BY 4.0). Colour: NASA Landsat WELD 1999 (public domain). Heights: Copernicus DEM GLO-30 (c) DLR e.V. 2010-2014, (c) Airbus Defence and Space GmbH 2014-2018, provided under COPERNICUS by the European Union and ESA",
   "source": "https://esa-worldcover.org https://spacedata.copernicus.eu https://www.earthdata.nasa.gov/data/tools/gibs"
  },

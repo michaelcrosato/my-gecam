@@ -1,10 +1,10 @@
-import { BufferAttribute, BufferGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import type { Palette } from './palette.ts';
 import { LEAVES } from './plants.ts';
 
-const { Fn, attribute, positionGeometry, positionPrevious, texture, uniform, uv, vec3, vec4, sin, int, abs } = TSL as any;
+const { attribute, positionGeometry, positionLocal, texture, uniform, uv, vec3, vec4, sin, int, abs } = TSL as any;
 const m4 = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), axis = new Vector3();
 interface Bird { at: Vector3; v: Vector3; phase: number; wait: number }
 
@@ -18,7 +18,6 @@ export class Life {
   private flock: InstancedMesh | null = null;
   private birds: Bird[] = [];
   private flap = uniform(0);
-  private flapWas = uniform(0);
   private clock = 0;
   private ran = 0;
   private rest = 25;
@@ -36,11 +35,17 @@ export class Life {
       m.colorNode = vec4(c.rgb.mul(0.9), 1); m.opacityNode = c.a; m.userData.surface = { thin: 0.5 };
       this.drift = this.mesh(new InstancedMesh(geo, m, n));
     }
-    const wing = new BufferGeometry(), P = [0, 0, -0.13, 0.03, 0, 0, 0, 0, 0.13, -0.03, 0, 0, 0, 0, -0.05, 0.24, 0, 0.03, 0, 0, 0.05, 0, 0, -0.05, -0.24, 0, 0.03, 0, 0, 0.05], b = new MeshStandardNodeMaterial({ side: 2, roughness: 0.9, color: 0x14120f }), ph = attribute('phase', 'float');
-    wing.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); wing.setAttribute('normal', new BufferAttribute(Float32Array.from({ length: 30 }, (_, i) => (i % 3 === 1 ? 1 : 0)), 3)); wing.setAttribute('uv', new BufferAttribute(new Float32Array(20), 2)); wing.setIndex([0, 1, 2, 0, 2, 3, 4, 5, 6, 7, 9, 8]);
+    // A wood pigeon, 78 cm from tip to tip: spindle, tail, wings in two pieces with the white bar that flashes as it goes up.
+    const wing = new BufferGeometry(), P: number[] = [], N: number[] = [], T: number[] = [], I: number[] = [], vert = (x: number, y: number, z: number, nx: number, ny: number, nz: number, tone: number) => (P.push(x, y, z), N.push(nx, ny, nz), T.push(tone), P.length / 3 - 1), b = new MeshStandardNodeMaterial({ side: 2, roughness: 0.85 }), ph = attribute('phase', 'float');
+    const rings = [[-0.21, 0.004, 0.13], [-0.17, 0.034, 0.10], [-0.05, 0.066, 0.13], [0.08, 0.055, 0.10], [0.2, 0.02, 0.07]]; // z (head first), radius, how pale
+    rings.forEach(([z, R, tone], j) => { for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.2832; vert(Math.cos(a) * R, Math.sin(a) * R, z, Math.cos(a), Math.sin(a), 0, tone); if (j) { const k = j * 6 + i, l = j * 6 + ((i + 1) % 6); I.push(k - 6, l - 6, l, k - 6, l, k); } } });
+    const flat = (q: number[][]) => { const f = q.map(([x, z, tone]) => vert(x, 0.012, z, 0, 1, 0, tone)); for (let i = 1; i + 1 < f.length; i++) I.push(f[0], f[i], f[i + 1]); };
+    flat([[-0.02, 0.17, 0.12], [0.02, 0.17, 0.12], [0.065, 0.33, 0.04], [-0.065, 0.33, 0.04]]);
+    for (const e of [-1, 1]) { flat([[0.04 * e, -0.1, 0.09], [0.19 * e, -0.13, 0.09], [0.19 * e, 0.05, 0.07], [0.04 * e, 0.08, 0.08]]); flat([[0.18 * e, -0.13, 0.55], [0.215 * e, -0.12, 0.55], [0.215 * e, 0.0, 0.4], [0.18 * e, 0.0, 0.4]]); flat([[0.22 * e, -0.12, 0.1], [0.39 * e, -0.02, 0.05], [0.37 * e, 0.03, 0.05], [0.22 * e, 0.045, 0.1]]); }
+    wing.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); wing.setAttribute('normal', new BufferAttribute(Float32Array.from(N), 3)); wing.setAttribute('tone', new BufferAttribute(Float32Array.from(T), 1)); wing.setAttribute('uv', new BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); wing.setIndex(I);
     wing.setAttribute('phase', new InstancedBufferAttribute(Float32Array.from({ length: 24 }, () => r.range(0, 6.28)), 1));
-    const beat = (t: any) => positionGeometry.add(vec3(0, sin(t.mul(52).add(ph)).mul(abs(positionGeometry.x)).mul(0.9), 0));
-    b.positionNode = Fn(() => { positionPrevious.assign(beat(this.flapWas)); return beat(this.flap); })(); b.color = new Color(0x14120f);
+    const beat = (t: any) => vec3(0, sin(t.mul(46).add(ph).sub(abs(positionGeometry.x).mul(3.5))).add(0.15).mul(abs(positionGeometry.x).sub(0.06).max(0)).mul(1.15), 0); // added to where the instance has put it
+    b.positionNode = positionLocal.add(beat(this.flap)); // where it was a picture ago comes from the instances; reading it here would give the bare shape b.colorNode = vec4(vec3(0.95, 1, 1.06).mul(attribute('tone', 'float')), 1); b.color = new Color(0.17, 0.18, 0.19);
     this.flock = this.mesh(new InstancedMesh(wing, b, 24));
     for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); // always drawn, so its shader is ready when they fly
   }
@@ -72,7 +77,7 @@ export class Life {
     }
   }
   frame(): void {
-    this.flapWas.value = this.flap.value; this.flap.value = this.clock;
+    this.flap.value = this.clock;
     if (this.drift) {
       // The leaves live in a box that travels with the camera, so there are always some in the picture.
       const c = this.g.cam.position, fold = (v: number, o: number, r: number) => o + ((((v - o + r) % (2 * r)) + 2 * r) % (2 * r)) - r;
@@ -80,7 +85,7 @@ export class Life {
       this.drift.instanceMatrix.needsUpdate = true;
     }
     if (this.flock && this.birds.length) {
-      for (let i = 0; i < 24; i++) { const b = this.birds[i]; if (!b || b.wait > 0) { this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; } q.setFromAxisAngle(axis.set(0, 1, 0), Math.atan2(-b.v.x, -b.v.z)); this.flock.setMatrixAt(i, m4.compose(b.at, q, s.setScalar(1.35))); }
+      for (let i = 0; i < 24; i++) { const b = this.birds[i]; if (!b || b.wait > 0) { this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; } q.setFromAxisAngle(axis.set(0, 1, 0), Math.atan2(-b.v.x, -b.v.z)); this.flock.setMatrixAt(i, m4.compose(b.at, q, s.setScalar(1.3))); }
       this.flock.instanceMatrix.needsUpdate = true;
     }
   }

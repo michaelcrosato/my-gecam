@@ -64,20 +64,22 @@ export class LampRing {
 
 /** Points of light that are seen from far away. */
 export class Glints {
-  private p: number[] = []; private r: number[] = []; private e: number[] = [];
+  private p: number[] = []; private r: number[] = []; private e: number[] = []; private m: number[] = [];
   /** `nits` of the glowing part, `radius` in metres, `near`: closer than this the real thing is there. `blink` 0 steady, else its phase. */
-  add(x: number, y: number, z: number, hex: number, nits: number, radius: number, near = 0, blink = 0): void { this.p.push(x, y, z); this.r.push(radius, Math.log10(nits), near); this.e.push(hue(hex, blink)); }
+  add(x: number, y: number, z: number, hex: number, nits: number, radius: number, near = 0, blink = 0): void { this.p.push(x, y, z); this.r.push(radius, Math.log10(nits), near); this.e.push(hue(hex, blink)); this.m.push(0, 0, 0, 0); }
+  /** The lamps of a car that drives `length` metres that way and starts again: in a row of them, spaced by that length, traffic flows without end. */
+  car(x: number, y: number, z: number, dx: number, dz: number, length: number, speed: number): void { this.add(x, y, z, 0xffffff, 9000, 0.22); this.m.splice(-4, 4, dx, dz, length, speed); }
   get count(): number { return this.e.length; }
   mesh(look: Look): Mesh | null {
     const n = this.e.length;
     if (!n) return null;
-    const pos = new Float32Array(n * 12), ray = new Float32Array(n * 12), uv = new Float32Array(n * 8), ex = new Uint32Array(n * 4), nor = new Int16Array(n * 16), ix = new Uint32Array(n * 6);
+    const pos = new Float32Array(n * 12), ray = new Float32Array(n * 12), uv = new Float32Array(n * 8), move = new Float32Array(n * 16), ex = new Uint32Array(n * 4), nor = new Int16Array(n * 16), ix = new Uint32Array(n * 6);
     for (let i = 0; i < n; i++) {
-      for (let k = 0; k < 4; k++) { for (let j = 0; j < 3; j++) { pos[(i * 4 + k) * 3 + j] = this.p[i * 3 + j]; ray[(i * 4 + k) * 3 + j] = this.r[i * 3 + j]; } uv[(i * 4 + k) * 2] = k === 1 || k === 2 ? 1 : 0; uv[(i * 4 + k) * 2 + 1] = k > 1 ? 1 : 0; ex[i * 4 + k] = this.e[i]; nor[(i * 4 + k) * 4 + 1] = 32767; }
+      for (let k = 0; k < 4; k++) { for (let j = 0; j < 3; j++) { pos[(i * 4 + k) * 3 + j] = this.p[i * 3 + j]; ray[(i * 4 + k) * 3 + j] = this.r[i * 3 + j]; } for (let j = 0; j < 4; j++) move[(i * 4 + k) * 4 + j] = this.m[i * 4 + j]; uv[(i * 4 + k) * 2] = k === 1 || k === 2 ? 1 : 0; uv[(i * 4 + k) * 2 + 1] = k > 1 ? 1 : 0; ex[i * 4 + k] = this.e[i]; nor[(i * 4 + k) * 4 + 1] = 32767; }
       ix.set([i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3], i * 6);
     }
     const g = new BufferGeometry();
-    g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 4, true)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setAttribute('ray', new BufferAttribute(ray, 3)); g.setAttribute('ex', new BufferAttribute(new Uint8Array(ex.buffer), 4, true));
+    g.setAttribute('position', new BufferAttribute(pos, 3)); g.setAttribute('normal', new BufferAttribute(nor, 4, true)); g.setAttribute('uv', new BufferAttribute(uv, 2)); g.setAttribute('ray', new BufferAttribute(ray, 3)); g.setAttribute('travel', new BufferAttribute(move, 4)); g.setAttribute('ex', new BufferAttribute(new Uint8Array(ex.buffer), 4, true));
     g.setIndex(new BufferAttribute(ix, 1));
     g.boundingSphere = new Sphere(new Vector3(), 1e6);
     const m = new Mesh(g, look.glints());
@@ -156,6 +158,8 @@ export class Works {
   /** Something that is not tied to one piece of road, shown up to `reach` metres away. */
   scatter(mesh: Mesh, reach: number): void { mesh.frustumCulled = false; this.patches.push({ mesh, reach }); this.object.add(mesh); }
 
+  /** One more piece after everything else is finished, such as scaffolds for cameras that had to see the rest first. */
+  late(fill: (s: Section) => void): void { const s = new Section(0, 0, 0, this.look); fill(s); s.far = true; this.triangles += s.finish(); s.group.traverse((o) => { o.matrixAutoUpdate = false; o.frustumCulled = false; }); this.sections.push(s); this.object.add(s.group); }
   /** The piece of road at a distance along the line. */
   pieceAt(d: number): Section { return this.sections.find((s) => s.number > 0 && s.to > s.from && d >= s.from && d <= s.to) ?? this.sections[0]; }
   private pieces = 0;
@@ -191,8 +195,8 @@ export class Works {
       frame: (dt: number) => {
         const eye = g.engine.eye.position;
         this.pictures++;
-        if (this.pictures === 5) { specks.removeFromParent(); for (const s of this.sections) s.group.traverse((o) => { o.frustumCulled = true; }); for (const p of this.patches) p.mesh.frustumCulled = true; }
-        if ((check -= dt) <= 0) { check = 1; const n = g.sky.night; if (n !== night) { night = n; look.dusk(n); this.ring!.shining = n; } }
+        if (this.pictures === 5) { if (far) far.visible = night; specks.removeFromParent(); for (const s of this.sections) s.group.traverse((o) => { o.frustumCulled = true; }); for (const p of this.patches) p.mesh.frustumCulled = true; }
+        if ((check -= dt) <= 0) { check = 1; const n = g.sky.night; if (n !== night) { night = n; if (far) far.visible = n; look.dusk(n); this.ring!.shining = n; } }
         look.time.value = g.time;
         // Everything is shown for the first pictures, so that the graphics card has it all before the game starts.
         if (this.pictures > 4) for (const s of this.sections) { if (s.far) continue; const b = s.ball, d = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) - b.radius, on = s.group.visible ? d < this.reach + 120 : d < this.reach, fine = s.small.visible ? d < this.smallReach + 60 : d < this.smallReach; if (on !== s.group.visible) s.group.visible = on; if (fine !== s.small.visible) s.small.visible = fine; }

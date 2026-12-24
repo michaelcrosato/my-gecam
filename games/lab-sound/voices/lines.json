@@ -1,0 +1,87 @@
+{
+ "source": "bb99f78e4eb2",
+ "lines": [
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Is this thing on? Okay. Okay, uh, we are rolling."
+  },
+  {
+   "voice": "woman_dispatcher",
+   "how": "calm",
+   "text": "All units, two eleven in progress, liquor store at Sixth and Alvarado.",
+   "radio": "police"
+  },
+  {
+   "voice": "old_man_slow",
+   "how": "loud",
+   "text": "Who is there? I have got a gun!"
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Evening. You the fella with the camera?"
+  },
+  {
+   "voice": "man_southern",
+   "how": "air",
+   "text": "Keep your voice down. He is right behind that wall."
+  },
+  {
+   "voice": "man_southern",
+   "how": "scared",
+   "text": "Get down! Get down on the floor!"
+  },
+  {
+   "voice": "man",
+   "how": "scared",
+   "text": "What the hell was that?"
+  },
+  {
+   "voice": "announcer_race",
+   "how": "loud",
+   "text": "And here they come, out of turn four!",
+   "radio": "booth"
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Look at that blue car. He set that up a whole lap ago, Ken.",
+   "radio": "booth"
+  },
+  {
+   "voice": "announcer_race",
+   "how": "calm",
+   "text": "Two laps to go.",
+   "radio": "booth"
+  },
+  {
+   "voice": "announcer_race",
+   "how": "loud",
+   "text": "Trouble! Big trouble in turn one!",
+   "radio": "booth"
+  },
+  {
+   "voice": "man_southern",
+   "how": "calm",
+   "text": "Oh my. Oh my goodness.",
+   "radio": "booth"
+  },
+  {
+   "voice": "narrator",
+   "how": "calm",
+   "text": "In the evening, the valley belongs to the crickets again.",
+   "radio": "studio"
+  }
+ ],
+ "cast": {
+  "Neighbour": {
+   "voice": "man_southern",
+   "mood": "scared"
+  },
+  "neighbour": {
+   "voice": "man_southern",
+   "mood": "scared"
+  }
+ }
+}

@@ -2,7 +2,7 @@ import { CanvasTexture, Group, type Mesh, MeshBasicMaterial, MeshStandardMateria
 import type { Built, Game } from '../../contract.ts';
 import type { Random } from '../../core/random.ts';
 import type { Construction } from './assemble.ts';
-import { Look } from './look.ts';
+import { cellOf, Look } from './look.ts';
 import { Builder, type Rect, Solids, type V3 } from './mesh.ts';
 import { groundThere } from './surround.ts';
 import { Things } from './things.ts';
@@ -14,7 +14,7 @@ export function openAir(g: Game, where: string, at: Vector3, facing: number, rng
   root.name = where.replace('place.', ''); root.position.copy(at); root.rotation.y = ((180 - facing) * Math.PI) / 180;
   g.scene.add(root); root.updateMatrixWorld(true);
   const zone = (name: string) => { let z = zones.get(name); if (!z) { zones.set(name, (z = new Group())); z.name = name; root.add(z); } return z; };
-  const c: Open = { ground: groundThere(g, at.x, at.y, at.z), g, root, b, solids, look, rng, plan: null as never, shell: null as never, zone, rooms: [], night: g.sky.night, spots, t: new Things(b, look, rng.fork('things'), age) };
+  const c: Open = { outer: [], ground: groundThere(g, at.x, at.y, at.z), g, root, b, solids, look, rng, plan: null as never, shell: null as never, zone, rooms: [], night: g.sky.night, spots, t: new Things(b, look, rng.fork('things'), age) };
   draw(c);
   for (const [name, group] of b.meshes()) { const z = zone(name); for (const m of [...group.children]) { z.add(m); if (name === 'terrain') g.world.add(m, { solid: 'mesh', surface: ((m as Mesh).material as any).userData.ground ?? 'grass' }); } }
   const hidden = new MeshBasicMaterial();
@@ -51,3 +51,5 @@ export class Signs {
     return r;
   }
 }
+/** Loose paper, cans and leaves in gutters and corners. */
+export function rubbish(c: Open, r: Random, n: number, at: () => [number, number, number]): void { const { b, t } = c; for (let i = 0; i < n; i++) { const [x, y, z] = at(), k = r.int(0, 4); b.at(x, y, z, r.range(0, 360), () => { if (k === 0) b.lying(t.sheet, 0, 0.003, 0, 0.28, 0.38, cellOf(0, 12, 6, 0)); else if (k < 3) t.dye(r.pick(['#d8d2c4', '#b8b0a0', '#a08a64']), (m) => b.sheet(m, 3, 3, (u, w) => [(u - 0.5) * 0.2, 0.01 + 0.02 * Math.sin(u * 5 + w * 3 + i), (0.5 - w) * 0.17]), true); else t.dye(r.pick(['#b02a22', '#c9c9c4', '#2a5ab0']), (m) => b.bar(m, [[-0.05, 0.03, 0], [0.05, 0.03, 0]], 0.03, 7)); }); } }

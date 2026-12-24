@@ -49,13 +49,23 @@ export class Room {
 
   // ---------------------------------------------------------------- putting things down
   /** Library model at a place in the room. */
+  /** A rug on the floor, `share` of its real size: the oriental one or, about 1990, the one with shapes. */
+  rug(x: number, z: number, facing: number, share = 1, modern = false): void {
+    const id = modern && this.look.has('flat_rug_90s') ? 'flat_rug_90s' : 'flat_rug_red';
+    if (!this.look.has(id)) return;
+    const [w, d] = id === 'flat_rug_red' ? [2.7 * share, 1.8 * share] : [2.1 * share, 2.1 * share], fade = 1 - this.age * 0.35;
+    this.b.zone = this.zoneName;
+    this.at({ x, z, facing }, () => this.b.tinted(fade, () => { const m = this.look.print(id, { rough: 0.95 }); this.b.box(m, -w / 2, 0, -d / 2, w / 2, 0.009, d / 2, 'xXzZ'); this.b.lying(m, 0, 0.0095, 0, w, d); }));
+  }
+  /** Upholstery in one of the library's fabrics over a plain seat. */
+  cover(seat: Object3D | null, fabric: string): void { if (!seat || !this.look.has(fabric)) return; seat.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.material = this.look.covered(m.material as any, fabric); }); }
   /** Library things standing in the room, solid ones. */
   readonly props: Object3D[] = [];
   add(id: string | null, x: number, z: number, facing: number, o: { y?: number; solid?: any; lit?: boolean; scale?: number; tilt?: number } = {}): Object3D | null {
     if (!id || !this.has(id)) return null;
     const m = this.g.props.add(id, { on: this.zone, at: [x, this.y + (o.y ?? 0), z], facing, scale: o.scale ?? 1, tilt: o.tilt ?? 0, ...(o.solid !== undefined ? { solid: o.solid } : {}), lit: o.lit ?? false });
     if (o.solid !== false) this.props.push(m);
-    for (const lamp of m.userData.lamps ?? []) this.lamps.push({ lamp, level: 1, works: true });
+    if (!this.look.prefab(id).item.data?.screen) for (const lamp of m.userData.lamps ?? []) this.lamps.push({ lamp, level: 1, works: true }); // a television is not worked by the wall switch
     if (o.lit) for (const l of m.userData.lamps ?? []) l.on = true;
     return m;
   }
@@ -120,15 +130,15 @@ export class Room {
   /** A television: the set, its light and its picture. */
   television(s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, on: boolean, id = this.pick(this.age > 0.5 ? ['tv_wood_70s', 'tv_portable_80s', 'tv_crt_90s', 'tv_wood_dark'] : ['tv_crt_90s', 'tv_wood_dark', 'tv_wood_70s'])): void {
     if (!id) return;
-    this.put(id, s, height, dx, dz, this.r.bell(4));
-    const data = this.look.prefab(id).item.data?.screen as { at: V3; size: [number, number] } | undefined;
+    this.put(id, s, height, dx, dz, this.r.bell(4), { lit: false }); // its light comes below, with a picture and a flicker
+    const data = this.look.prefab(id).item.data?.screen as { at: V3; size: [number, number]; bulge?: number } | undefined, bulge = data?.bulge ?? 0.012, show = this.r.int(0, 7), seed = this.r.range(0, 99); // drawn even when it is off, so that a room looks the same at any hour
     if (!data || !on || this.state === 'abandoned') return;
-    const p = this.from(s, dx + data.at[0], dz + data.at[2]), y = height + data.at[1], [w, h] = data.size, still = cellOf(this.r.int(0, 7), 3, 3, 0.03), glow = this.look.print('sheet_tv', { rough: 0.2, glow: 180 });
+    const p = this.from(s, dx + data.at[0], dz + data.at[2]), y = height + data.at[1], [w, h] = data.size, still = cellOf(show, 3, 3, 0.03), glow = this.look.print('sheet_tv', { rough: 0.2, glow: 180 });
     glow.userData.surface = { lamp: true };
-    this.at({ ...p, facing: s.facing }, () => this.b.sheet(glow, 6, 5, (u, v) => [(u - 0.5) * w, y + (v - 0.5) * h, 0.012 * (1 - ((u - 0.5) * 2) ** 2) * (1 - ((v - 0.5) * 2) ** 2) + 0.004], (u, v) => [still[0] + (still[2] - still[0]) * u, still[3] + (still[1] - still[3]) * v]));
+    this.at({ ...p, facing: s.facing }, () => this.b.sheet(glow, 10, 8, (u, v) => [(u - 0.5) * w, y + (v - 0.5) * h, bulge * (1 - ((u - 0.5) * 2) ** 2) * (1 - ((v - 0.5) * 2) ** 2) + 0.004], (u, v) => [still[0] + (still[2] - still[0]) * u, still[3] + (still[1] - still[3]) * v]));
     const l = this.light(p.x, y, p.z, { kind: 'panel', lm: 170, kelvin: 8200, size: [w, h], bare: true }, true), a = (180 - s.facing) * RAD;
     l.lamp.position.x += Math.sin(a) * 0.03; l.lamp.position.z += Math.cos(a) * 0.03; l.lamp.rotation.y = a + Math.PI;
-    this.tvs.push({ lamp: l.lamp, seed: this.r.range(0, 99) });
+    this.tvs.push({ lamp: l.lamp, seed });
   }
   curtains(cloth: string | null, o: { shut?: number; net?: boolean; long?: boolean; tint?: string; lets?: number } = {}): void {
     const net = o.net ? this.look.cloth(null, { tint: '#efece2', lets: 0.42, thin: 0.5, net: true }) : null, m = this.look.cloth(cloth, { tint: o.tint, lets: o.lets ?? 0.05, thin: 0.4, age: this.age * 0.8 });

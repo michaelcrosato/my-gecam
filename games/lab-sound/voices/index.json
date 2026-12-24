@@ -1,0 +1,114 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "announcer_race.calm.icg1l29rq": "announcer_race.calm.icg1l29rq.opus",
+   "announcer_race.loud.dya5qfqd1": "announcer_race.loud.dya5qfqd1.opus",
+   "announcer_race.loud.r3h68xheh": "announcer_race.loud.r3h68xheh.opus",
+   "man.calm.1csp7wnjw3": "man.calm.1csp7wnjw3.opus",
+   "man.scared.1nh2i8kr5m": "man.scared.1nh2i8kr5m.opus",
+   "man_southern.air.12f2907yj9": "man_southern.air.12f2907yj9.opus",
+   "man_southern.calm.1fhh48e4hy": "man_southern.calm.1fhh48e4hy.opus",
+   "man_southern.calm.9311hl31": "man_southern.calm.9311hl31.opus",
+   "man_southern.calm.kti9kde2v": "man_southern.calm.kti9kde2v.opus",
+   "man_southern.scared.1qxpo6j0if": "man_southern.scared.1qxpo6j0if.opus",
+   "narrator.calm.1ssfhox41j": "narrator.calm.1ssfhox41j.opus",
+   "old_man_slow.loud.ua2w9b0bt": "old_man_slow.loud.ua2w9b0bt.opus",
+   "woman_dispatcher.calm.1lk1isv0o7": "woman_dispatcher.calm.1lk1isv0o7.opus"
+  },
+  "data": {
+   "announcer_race.calm.icg1l29rq": {
+    "voice": "announcer_race",
+    "how": "calm",
+    "text": "Two laps to go.",
+    "seconds": 1,
+    "radio": "booth"
+   },
+   "announcer_race.loud.dya5qfqd1": {
+    "voice": "announcer_race",
+    "how": "loud",
+    "text": "Trouble! Big trouble in turn one!",
+    "seconds": 2.84,
+    "radio": "booth"
+   },
+   "announcer_race.loud.r3h68xheh": {
+    "voice": "announcer_race",
+    "how": "loud",
+    "text": "And here they come, out of turn four!",
+    "seconds": 3.05,
+    "radio": "booth"
+   },
+   "man.calm.1csp7wnjw3": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Is this thing on? Okay. Okay, uh, we are rolling.",
+    "seconds": 3.62
+   },
+   "man.scared.1nh2i8kr5m": {
+    "voice": "man",
+    "how": "scared",
+    "text": "What the hell was that?",
+    "seconds": 1.13
+   },
+   "man_southern.air.12f2907yj9": {
+    "voice": "man_southern",
+    "how": "air",
+    "text": "Keep your voice down. He is right behind that wall.",
+    "seconds": 2.68
+   },
+   "man_southern.calm.1fhh48e4hy": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Evening. You the fella with the camera?",
+    "seconds": 2.99
+   },
+   "man_southern.calm.9311hl31": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Oh my. Oh my goodness.",
+    "seconds": 2.44,
+    "radio": "booth"
+   },
+   "man_southern.calm.kti9kde2v": {
+    "voice": "man_southern",
+    "how": "calm",
+    "text": "Look at that blue car. He set that up a whole lap ago, Ken.",
+    "seconds": 3.49,
+    "radio": "booth"
+   },
+   "man_southern.scared.1qxpo6j0if": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Get down! Get down on the floor!",
+    "seconds": 1.78
+   },
+   "narrator.calm.1ssfhox41j": {
+    "voice": "narrator",
+    "how": "calm",
+    "text": "In the evening, the valley belongs to the crickets again.",
+    "seconds": 3.16,
+    "radio": "studio"
+   },
+   "old_man_slow.loud.ua2w9b0bt": {
+    "voice": "old_man_slow",
+    "how": "loud",
+    "text": "Who is there? I have got a gun!",
+    "seconds": 2.07
+   },
+   "woman_dispatcher.calm.1lk1isv0o7": {
+    "voice": "woman_dispatcher",
+    "how": "calm",
+    "text": "All units, two eleven in progress, liquor store at Sixth and Alvarado.",
+    "seconds": 3.91,
+    "radio": "police"
+   }
+  },
+  "bytes": 110589,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

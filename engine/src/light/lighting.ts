@@ -66,7 +66,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   if (m == 0u || z > 1e8) {
     let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; var L = seen(d);
     let c = dot(d, frame.sunDir.xyz); let k = 1.0 / sqrt(1.0 + frame.sunDir.w * frame.sunDir.w); if (frame.sunE.w > 0.0 && c > k) { L += frame.sunE.xyz / (PI * frame.sunDir.w * frame.sunDir.w); }
-    textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 6000.0)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0)); return;
+    textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 1e6)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0)); return;
   }
   let g = textureLoad(nNormal, px, 0); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let t = max(-n.z, 0.0); n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0); n = normalize(n);
   // Flat normal from the depth of whichever neighbours lie on the same surface.

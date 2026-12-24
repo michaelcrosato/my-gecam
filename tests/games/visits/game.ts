@@ -11,6 +11,8 @@ export default game({
     const make = {
       rowhouse: () => g.place.rowhouse({ cars: 0 }), house: () => g.place.house({ cars: 0 }), ranch: () => g.place.house({ kind: 'ranch', cars: 0 }), birthday: () => g.place.house({ state: 'birthday', cars: 0 }),
       cabin: () => g.place.cabin(), shop: () => g.place.shop(), diner: () => g.place.diner(), office: () => g.place.office(), warehouse: () => g.place.warehouse(), gardenCentre: () => g.place.gardenCentre(),
+      mud1: () => g.place.desertTown({ length: 80, houses: 2 }).houses.house1 as any, mud2: () => g.place.desertTown({ length: 80, houses: 2 }).houses.house2 as any,
+      row1: () => g.place.street({ kind: 'rowhouses', length: 70, enter: 1, life: 0 }).houses.house1 as any, suburb1: () => g.place.street({ kind: 'suburb', length: 80, enter: 1, life: 0 }).houses.house1 as any,
       rooms: () => g.place.rooms({ plan: 'LLLLLKKK\nLLLLLKKK\nLLLLHHHH\nBBBBHWWW\nBBBBHWWW\nBBBBHWWW' }),
     } as Record<string, () => ReturnType<typeof g.place.rowhouse>>;
     const name = ((globalThis as any).visit as string) ?? 'rowhouse', b = make[name](), rooms = Object.keys(b.rooms), outside = b.doors.filter((d) => d.rooms.includes('outside'));

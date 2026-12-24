@@ -81,7 +81,7 @@ export class Soup {
       const t = (i / sides) * Math.PI * 2, c = Math.cos(t), n = Math.sin(t), x = px * c + qx * n, y = py * c + qy * n, z = pz * c + qz * n, N = W(x, y, z, 0), A = W(a[0] + x * r0, a[1] + y * r0, a[2] + z * r0, 1), B = W(b[0] + x * r1, b[1] + y * r1, b[2] + z * r1, 1);
       this.vert(A[0], A[1], A[2], N[0], N[1], N[2], i / sides, 0, e); this.vert(B[0], B[1], B[2], N[0], N[1], N[2], i / sides, l, e);
     }
-    for (let i = 0; i < sides; i++) { const k = base + i * 2; this.quad(k, k + 1, k + 3, k + 2); }
+    for (let i = 0; i < sides; i++) { const k = base + i * 2; this.quad(k, k + 2, k + 3, k + 1); }
   }
   /** A pole with closed ends: wheels, tanks, drums. */
   drum(s: Spot, a: readonly [number, number, number], b: readonly [number, number, number], r: number, sides: number, e: Extra, end = e): void {

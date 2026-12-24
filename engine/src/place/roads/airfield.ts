@@ -1,12 +1,13 @@
 import { Group, Mesh, MeshStandardMaterial, CylinderGeometry, DoubleSide, type Vector3 } from 'three/webgpu';
-import type { Built, Game } from '../../contract.ts';
+import type { Built, Game, Place } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import { Green } from './green.ts';
 import { hills, Land } from './land.ts';
-import { RoadLine } from './line.ts';
+import { RoadLine, within, xzh } from './line.ts';
 import { extra, hue, shift, spot, type Spot, sweep } from './mesh.ts';
 import { BLACK, dashes, glyph, GREY, lampPost, line as ink, RED, sign, STEEL, stripe, WHITE, YELLOW_LINE } from './parts.ts';
+import { clutter } from './ramp.ts';
 import { corner, fuelTruck, house, parkedPlane, ZERO } from './roadside.ts';
 import { type Section, Works } from './works.ts';
 
@@ -17,7 +18,7 @@ export interface AirfieldOptions {
   /** Compass heading of the runway, degrees. */
   heading?: number;
   /** Middle of the runway. */
-  at?: [number, number] | [number, number, number];
+  at?: Place;
   surface?: 'paved' | 'grass';
   seed?: number;
   /** How many aircraft stand about. */
@@ -36,7 +37,7 @@ export interface Airfield extends Built {
 
 export function airfield(g: Game, opts: AirfieldOptions = {}): Airfield {
   const o = options('place.airfield', opts, { length: ['positive', 1100], width: ['positive', 26], heading: ['number', 90], at: ['point', [0, 0]], surface: ['paved|grass', 'paved'], seed: ['integer', 1], parked: ['integer', 6], land: ['boolean', true] }) as Required<AirfieldOptions>;
-  const r = new Random(o.seed * 29 + 17), a = (o.heading * Math.PI) / 180, sx = Math.sin(a), sz = -Math.cos(a), at = o.at as number[], X0 = at[0], Z0 = at[at.length - 1], Y0 = at.length === 3 ? at[1] : 0, half = o.width / 2, long = Math.max(200, Math.min(4000, o.length)), paved = o.surface === 'paved', h = hills(o.seed * 7 + 2);
+  const r = new Random(o.seed * 29 + 17), a = (o.heading * Math.PI) / 180, sx = Math.sin(a), sz = -Math.cos(a), [X0, Z0, Y0 = 0] = xzh(o.at as Place), half = within('place.airfield', 'width', o.width, 8, 80, 'metres') / 2, long = within('place.airfield', 'length', o.length, 200, 4000, 'metres'), paved = o.surface === 'paved', h = hills(o.seed * 7 + 2);
   const strip = (off: number, from: number, to: number, lanes: number, width: number) => { const x: number[] = [], z: number[] = []; for (let d = from; d <= to + 0.1; d += (to - from) / 20) { x.push(X0 + sx * d - sz * off); z.push(Z0 + sz * d + sx * off); } return new RoadLine({ x, z, closed: false }, { lanes, laneWidth: width, y: Y0 }); };
   const route = strip(0, -long / 2, long / 2, 1, o.width), taxi = strip(half + 62, -long / 2, long / 2, 1, 9), w = new Works(g, 'airfield'), look = w.look, us = look.atlas('signs_us'), marks = look.atlas('marks'), count = Math.max(2, Math.round(long / 420)), list: Section[] = []; w.reach = 2600; w.lampCount = 48;
   const field = { x0: -long / 2 - 140, x1: long / 2 + 140, z0: -110, z1: half + 230 }, flat = (x: number, z: number) => { const u = (x - X0) * sx + (z - Z0) * sz, v = -(x - X0) * sz + (z - Z0) * sx; return Math.max(field.x0 - u, u - field.x1, field.z0 - v, v - field.z1, 0); };
@@ -44,10 +45,10 @@ export function airfield(g: Game, opts: AirfieldOptions = {}): Airfield {
   for (let i = 0; i < count; i++) list.push(w.section((i / count) * long, ((i + 1) / count) * long));
   /** How dry the meadow is, 0..1. */
   const wild = (x: number, z: number) => 0.5 + 0.5 * h(x / 60, z / 60);
-  const grass = look.ground('airfield', { flat: 'grass_lawn', other: 'grass_withered', otherTint: 0.5, tint: 0.34, dull: '#7c7a44', surface: 'grass', woods: '#2a341e' });
+  const grass = look.ground('airfield', { flat: 'grass_lawn', other: 'grass_withered', otherTint: 0.4, otherHue: '#e8dcc0', tint: 0.34, turf: true, surface: 'grass', woods: '#1f2a16' });
   const land = new Land({ roads: [{ line: route, half }], natural, cut: 0.2, fill: 0.2, near: 46, cell: 34, margin: 620, far: 5200, bench: 3, material: grass, surface: 'grass', tone: (x, z, e) => extra(wild(x, z), e < 0.3 && paved ? 0.3 : 0, Math.min(1, flat(x, z) / 300)) });
   if (o.land) land.build(w, [{ road: 0, list }]);
-  const H = o.land ? land.height.bind(land) : () => Y0, tar = look.road({ skin: 'asphalt_cracked', lanes: 0, laneWidth: 4, half: half, age: 0.95, tint: 1.25, dust: '#77705a' }), slab = look.ground('apron', { flat: 'concrete_grey', other: 'asphalt_pit', otherTint: 1.6, tint: 1.1, surface: 'concrete' }), green = new Green(w), P2 = (d: number, x: number, y = 0.02) => { const q = route.at(d, x).point; return [q.x, q.y + y, q.z] as const; };
+  const H = o.land ? land.height.bind(land) : () => Y0, tar = look.road({ skin: 'asphalt_cracked', lanes: 0, laneWidth: 4, half: half, age: 0.95, tint: 1.25, dust: '#77705a' }), slab = look.apron(o.heading), green = new Green(w), P2 = (d: number, x: number, y = 0.02) => { const q = route.at(d, x).point; return [q.x, q.y + y, q.z] as const; };
 
   list.forEach((s, i) => {
     const st = [s.from, (s.from + s.to) / 2, s.to], n = extra(0.5, 0, (i + 1) / 255, 0), paint = s.soup(look.paint(), false), kit = s.soup(look.kit(), false);
@@ -71,20 +72,19 @@ export function airfield(g: Game, opts: AirfieldOptions = {}): Airfield {
 
   // The apron with everything that lives on an airfield.
   const mid = long * 0.5, A = list[Math.floor(count / 2)], kit = A.soup(look.kit()), conc = A.soup(look.concrete()), x0 = half + 66, HX = x0 + 54, HY = Y0;
-  { const n = 8, m = 4, soup = A.soup(slab), hull = A.solid('concrete'); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const d0 = mid - 120 + (240 * i) / n, d1 = d0 + 240 / n, u0 = x0 + (56 * j) / m, u1 = u0 + 56 / m, e = extra(((i * 7 + j * 3) % 5) / 9, 0), l = [P2(d0, u0, 0.012), P2(d0, u1, 0.012), P2(d1, u1, 0.012), P2(d1, u0, 0.012)]; soup.face(l[0], l[1], l[2], l[3], 0, 0, 1, 1, e); hull.face(l[0], l[1], l[2], l[3], 0, 0, 1, 1, 0); }
-    const lines = A.soup(look.kit(), false); for (let d = mid - 120; d <= mid + 120; d += 6) { const l = [P2(d, x0, 0.016), P2(d, x0 + 52, 0.016), P2(d + 0.04, x0 + 52, 0.016), P2(d + 0.04, x0, 0.016)]; lines.face(l[0], l[1], l[2], l[3], 0, 0, 1, 1, hue(0x3a3a38, 0.9)); } for (let u = x0; u <= x0 + 52; u += 6.5) { const l = [P2(mid - 120, u, 0.016), P2(mid - 120, u + 0.04, 0.016), P2(mid + 120, u + 0.04, 0.016), P2(mid + 120, u, 0.016)]; lines.face(l[0], l[1], l[2], l[3], 0, 0, 1, 1, hue(0x3a3a38, 0.9)); } }
+  { const n = 8, m = 4, soup = A.soup(slab), hull = A.solid('concrete'); for (let i = 0; i < n; i++) for (let j = 0; j < m; j++) { const d0 = mid - 120 + (240 * i) / n, d1 = d0 + 240 / n, u0 = x0 + (56 * j) / m, u1 = u0 + 56 / m, e = extra(j === 0 ? 0.75 : j === m - 1 ? 0.6 : 0.2, 0), l = [P2(d0, u0, 0.012), P2(d0, u1, 0.012), P2(d1, u1, 0.012), P2(d1, u0, 0.012)]; soup.face(l[0], l[1], l[2], l[3], 0, 0, 1, 1, e); hull.face(l[0], l[1], l[2], l[3], 0, 0, 1, 1, 0); } }
   hangar(mid - 84, 26, 24, 8, false); hangar(mid - 48, 26, 24, 8, true); hangar(mid + 66, 20, 18, 6.2, false); tower(mid + 4); office(mid + 30);
-  const pq = r.fork('planes'); for (let k = 0; k < Math.max(0, Math.min(24, o.parked)); k++) parkedPlane(A, look, spot(route, mid - 104 + (k % 12) * 16.5 + pq.bell(0.5), x0 + 13 + (k > 11 ? 18 : 0) + pq.bell(0.4), 0.012, 90 + pq.bell(5)), pq.pick([0xb02018, 0x1c4a94, 0x207048, 0xd8a818, 0x303438, 0x8a4a1c]), pq, pq.chance(0.2));
+  const pq = r.fork('planes'); for (let k = 0; k < within('place.airfield', 'parked', o.parked, 0, 24); k++) parkedPlane(A, look, spot(route, mid - 104 + (k % 12) * 16.5 + pq.bell(0.5), x0 + 13 + (k > 11 ? 18 : 0) + pq.bell(0.4), 0.012, 90 + pq.bell(5)), pq.pick([0xb02018, 0x1c4a94, 0x207048, 0xd8a818, 0x303438, 0x8a4a1c]), pq, pq.chance(0.2));
   fuelTruck(A, look, spot(route, mid + 52, x0 + 36, 0.012, 24)); pump(); mast(); perimeter();
-  windsock();
+  windsock(); clutter(A, look, route, green, { mid, near: x0, far: HX, long: 240, door: mid - 48, y: Y0 + 0.012, heading: o.heading }, H, r.fork('clutter'));
   green.finish(r.fork('shapes'));
   w.finish(route);
 
   function hangar(d: number, W: number, D: number, Hh: number, open: boolean): void {
-    const p = { ...spot(route, d, HX, 0, 90), y: HY }, tin = A.soup(look.ground('tin', { flat: 'metal_corrugated', steep: 'metal_corrugated', tint: 0.5, surface: 'metal', steepAt: [2, 1.9] })), x = W / 2, F = (a2: number, b: number, c: number) => corner(p, a2, b, c), n = 10, roof: [number, number][] = []; for (let k = 0; k <= n; k++) { const t = (k / n) * Math.PI; roof.push([-Math.cos(t) * x, Hh * 0.55 + Math.sin(t) * Hh * 0.62]); }
-    for (let k = 0; k < n; k++) { const [a0, b0] = roof[k], [a1, b1] = roof[k + 1]; tin.face(F(a0, b0, 0), F(a1, b1, 0), F(a1, b1, -D), F(a0, b0, -D), 0, 0, 3, D, 0); tin.face(F(a1, b1 - 0.1, 0), F(a0, b0 - 0.1, 0), F(a0, b0 - 0.1, -D), F(a1, b1 - 0.1, -D), 0, 0, 3, D, 0); kit.face(F(a0, 5.2, 0.02), F(a1, 5.2, 0.02), F(a1, Math.max(5.2, b1), 0.02), F(a0, Math.max(5.2, b0), 0.02), 0, 0, 2, 3, hue(0x8c938e, 0.7)); }
-    tin.face(F(-x, 0, -D), F(-x, 0, 0), F(-x, roof[0][1], 0), F(-x, roof[0][1], -D), 0, 0, D, 4, 0); tin.face(F(x, 0, 0), F(x, 0, -D), F(x, roof[0][1], -D), F(x, roof[0][1], 0), 0, 0, D, 4, 0); kit.box(p, -x, -0.3, -D - 0.1, x, Hh, -D, hue(0x7c827e, 0.75)); for (const f of [-1, 1]) kit.box(p, f > 0 ? x - 3 : -x, 0, -0.1, f > 0 ? x : -x + 3, 5.2, 0.02, hue(0x8c938e, 0.7), 'D');
-    const door = hue(r.pick([0x5a6e64, 0x7a8490, 0x86785c]), 0.65); for (let k = 0; k < 4; k++) { const wd = (W - 6) / 4, x2 = -x + 3 + k * wd, gone = open && k > 0; if (gone) { kit.box(p, x - 3 + 0.2 * k, 0, 0.1 + k * 0.12, x - 3 + 0.2 * k + wd * 0.8, 5.1, 0.16 + k * 0.12, door); continue; } kit.box(p, x2, 0, -0.02 + (k % 2) * 0.12, x2 + wd, 5.15, 0.06 + (k % 2) * 0.12, door, 'D'); }
+    const p = { ...spot(route, d, HX, 0, 90), y: HY }, tin = A.soup(look.sheet()), paint = hue(r.pick([0xb8bcb4, 0xa8b0a4, 0xb4b2a4]), 0.7), front = hue(r.pick([0x9aa49c, 0xa4a498, 0x98a2a8]), 0.7), x = W / 2, F = (a2: number, b: number, c: number) => corner(p, a2, b, c), n = 10, roof: [number, number][] = []; for (let k = 0; k <= n; k++) { const t = (k / n) * Math.PI; roof.push([-Math.cos(t) * x, Hh * 0.55 + Math.sin(t) * Hh * 0.62]); }
+    for (let k = 0; k < n; k++) { const [a0, b0] = roof[k], [a1, b1] = roof[k + 1]; const v = (t: number) => 3 + Math.min(t, n - t) * 1.9; tin.face(F(a1, b1, 0), F(a1, b1, -D), F(a0, b0, -D), F(a0, b0, 0), 0, v(k + 1), D, v(k), paint); tin.face(F(a0, b0 - 0.1, 0), F(a0, b0 - 0.1, -D), F(a1, b1 - 0.1, -D), F(a1, b1 - 0.1, 0), 0, v(k), D, v(k + 1), paint); tin.face(F(a0, 5.2, 0.02), F(a1, 5.2, 0.02), F(a1, Math.max(5.2, b1), 0.02), F(a0, Math.max(5.2, b0), 0.02), a0 + x, 5.2, a1 + x, Math.max(b0, b1), front); }
+    tin.face(F(-x, 0, -D), F(-x, 0, 0), F(-x, roof[0][1], 0), F(-x, roof[0][1], -D), 0, 0, D, 4, paint); tin.face(F(x, 0, 0), F(x, 0, -D), F(x, roof[0][1], -D), F(x, roof[0][1], 0), 0, 0, D, 4, paint); tin.box(p, -x, -0.3, -D - 0.1, x, Hh, -D, paint); for (const f of [-1, 1]) tin.box(p, f > 0 ? x - 3 : -x, 0, -0.1, f > 0 ? x : -x + 3, 5.2, 0.02, front, 'D');
+    const door = hue(r.pick([0x5a6e64, 0x7a8490, 0x86785c]), 0.65); for (let k = 0; k < 4; k++) { const wd = (W - 6) / 4, x2 = -x + 3 + k * wd, gone = open && k > 0; if (gone) { tin.box(p, x - 3 + 0.2 * k, 0, 0.1 + k * 0.12, x - 3 + 0.2 * k + wd * 0.8, 5.1, 0.16 + k * 0.12, door); continue; } tin.box(p, x2, 0, -0.02 + (k % 2) * 0.12, x2 + wd, 5.15, 0.06 + (k % 2) * 0.12, door, 'D'); }
     if (open) { const f = A.soup(slab); f.face(F(-x, 0.02, 0), F(x, 0.02, 0), F(x, 0.02, -D), F(-x, 0.02, -D), 0, 0, 1, 1, extra(0.9, 0.2)); parkedPlane(A, look, shift({ ...p, r: [-p.r[0], 0, -p.r[2]], b: [-p.b[0], 0, -p.b[2]] }, 0, 0, 11), 0xb02018, r); for (const z of [-7, -17]) { const l = shift(p, 0, Hh * 0.95, z); A.soup(look.glow('mercury', '#dfeeff', 26000)).pole(l, [0, -0.3, 0], [0, 0, 0], 0.22, 0.1, 10, 0); w.lamps.push({ d: mid, at: [l.x, l.y - 0.4, l.z], aim: [0, -1, 0], lm: 9000, kelvin: 4100, angle: 140, soft: 0.8, radius: 0.2 }); } kit.box(p, -x + 0.5, 0, -D + 0.3, -x + 5, 0.95, -D + 1, hue(0x6e5a40, 0.85)); for (let k = 0; k < 4; k++) kit.drum(shift(p, x - 1.2 - k * 0.7, 0, -D + 1.2), [0, 0, 0], [0, 0.88, 0], 0.29, 12, k % 2 ? RED : hue(0x2c4c70, 0.6)); }
     const l = shift(p, 0, Hh * 0.55 + Hh * 0.45, 0.4); kit.box(l, -0.2, 0, -0.3, 0.2, 0.15, 0.2, GREY); w.lamps.push({ d: mid, at: [l.x, l.y - 0.1, l.z], aim: [p.b[0] * 0.5, -1, p.b[2] * 0.5], lm: 7000, kelvin: 4300, angle: 150, soft: 0.8, radius: 0.12 }); w.glints.add(l.x, l.y, l.z, 0xe8f2ff, 20000, 0.18, 22);
     A.solid('metal').box(p, -x, 0, -D - 0.1, -x + 0.2, 5, 0, 0); A.solid('metal').box(p, x - 0.2, 0, -D - 0.1, x, 5, 0, 0); A.solid('metal').box(p, -x, 0, -D - 0.2, x, 5, -D, 0); if (!open) A.solid('metal').box(p, -x, 0, -0.1, x, 5, 0.1, 0);

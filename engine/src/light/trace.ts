@@ -107,12 +107,12 @@ fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   let m = mats[s.mat]; let raw = dot(s.n, ls.dir); let E = ls.li / frame.white;
   var o = Shaded(vec3f(0.0), vec3f(0.0));
   if (raw <= 0.0 || dot(s.ng, ls.dir) <= 0.0) {
-    if ((m.flags & M_SKIN) != 0u) { o.diff = E * max((raw + vec3f(0.3, 0.1, 0.04)) / vec3f(1.69, 1.21, 1.08), vec3f(0.0)) / PI; } // blood glows past the shadow line
+    if ((m.flags & M_SKIN) != 0u) { o.diff = E * max((raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145), vec3f(0.0)) / PI; } // blood glows past the shadow line
     if (m.thin > 0.0 && raw < 0.0) { o.diff = E * (-raw) * m.thin / PI; } // leaves, curtains, lampshades lit from behind
     return o;
   }
   var nl = vec3f(raw);
-  if ((m.flags & M_SKIN) != 0u) { nl = (raw + vec3f(0.3, 0.1, 0.04)) / vec3f(1.69, 1.21, 1.08); }
+  if ((m.flags & M_SKIN) != 0u) { nl = (raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145); }
   o.diff = E * nl / PI;
   if (s.rough >= SPEC_TRACED) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw; }
   if (m.sheen > 0.0) { let h = normalize(v + ls.dir); o.spec += E * raw * m.sheen * pow(1.0 - max(dot(s.n, h), 0.0), 3.0) * 0.12 * max(s.albedo, vec3f(0.1)); }

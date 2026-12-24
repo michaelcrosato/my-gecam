@@ -16,7 +16,7 @@ export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sk
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
-  readonly camera = new PerspectiveCamera(50, 4 / 3, 0.05, 6000);
+  readonly camera = new PerspectiveCamera(50, 4 / 3, 0.05, 130000);
   readonly electronics: Electronics;
   readonly recorder: Recorder;
   readonly lighting: Lighting;

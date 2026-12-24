@@ -1,7 +1,7 @@
 """design_voices.py out_dir [names]: speech for every voice and manner in voices.py, several takes each, with Qwen3-TTS VoiceDesign (Apache-2.0).
 Needs a graphics card with 5.5 GB free and: pip install qwen-tts soundfile. pick_voices.py chooses among the takes afterwards."""
 import os, sys, time, json, torch, soundfile as sf
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from voices import V
 out = sys.argv[1]; names = sys.argv[2:] or list(V); os.makedirs(out, exist_ok=True); BATCH = int(os.environ.get("BATCH", "6"))
 jobs = [(f"{n}.{m}.{t}", how, line) for t in range(1, 4) for n in names for m, (how, line) in V[n][2].items() if not (m == "calm" and t == 3)]

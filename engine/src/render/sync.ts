@@ -43,7 +43,8 @@ const toRow = (e: ArrayLike<number>, out: Float32Array | Float64Array, at = 0): 
 
 /**
  * Reads an ordinary three.js scene once per picture and keeps the ray world and the material table in step with it.
- * Leave something out of the light with `object.userData.rays = false` (grass, dust); it is still drawn and lit.
+ * Leave something out of the light with `object.userData.rays = false` (grass, dust); it is still drawn and lit. The other way round,
+ * `userData.rays = 'only'` is never drawn but casts shadows and shows in mirrors: a simple stand-in for something drawn in detail.
  */
 export class SceneSync {
   private entries = new Map<Object3D, Entry>();
@@ -78,7 +79,7 @@ export class SceneSync {
     if ((o as SkinnedMesh).isSkinnedMesh) for (const m of mats) m.userData.soft = true;
     const rows = mats.map((m) => this.table.row(m));
     const layer = layerOf(mats[0]);
-    if (o.userData.layer !== layer) { o.userData.layer = layer; o.layers.set(layer); mats.forEach(tidyBlending); }
+    if (o.userData.layer !== layer) { o.userData.layer = layer; o.layers.set(o.userData.rays === 'only' ? LAYER.rays : layer); mats.forEach(tidyBlending); }
     if (layer !== LAYER.solid) { this.seeThrough.push(o); return; }
     if (o.userData.rays === false) return;
     let e = this.entries.get(o);

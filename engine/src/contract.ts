@@ -39,7 +39,7 @@ export interface WorldPart extends System {
   add<T extends Object3D>(object: T, o?: Collider & { at?: Place; facing?: Facing }): T;
   remove(object: Object3D): void;
   /** Ground under a point: height, slope and material. `from` = search downwards from this height (for upper floors). */
-  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface };
+  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface; /** There is no ground at all here; y is 0. */ none?: true };
   /** Turns a Place into a point, on the ground when no height was given. */
   point(p: Place): Vector3;
   heading(f: Facing, from: Vector3): number;
@@ -274,6 +274,8 @@ export interface WeaponsPart extends System {
   fire(id: string, from: Vector3, direction: Vector3, by?: unknown): Hit | null;
   /** An explosion with all it does to people, cars, loose things and the player: 1 = hand grenade, 3 = a car. */
   blast(at: Vector3, size?: number, by?: unknown): void;
+  /** Who would be hit if the player pulled the trigger now. For autopilots, and for people who notice a gun pointed at them. */
+  readonly inSight: Person | null;
   /** Called for every shot that hits something. */
   onHit(fn: (hit: Hit, by: unknown) => void): void;
 }
@@ -396,6 +398,8 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'l
   walkTo(to: Place | Target, o?: { run?: boolean; near?: number }): boolean;
   /** Turns the view towards it at a human pace. True when on it. */
   lookAt(what: Place | Target, o?: { speed?: number }): boolean;
+  /** Aims and fires at somebody when the sights are steady, spares whoever stands in front of or behind them, reloads. False while there is no free line: walk on then. */
+  shoot(who: Person): boolean;
   /** Drives the player's car along a route. */
   drive(route: Route, o?: { kmh?: number; skill?: number }): void;
   /** Takes off if need be, flies to a strip and lands there. True when it stands. */

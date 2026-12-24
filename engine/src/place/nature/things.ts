@@ -36,11 +36,11 @@ const drum = (): BufferGeometry => joined([new CylinderGeometry(0.285, 0.285, 0.
 const crate = (): BufferGeometry => joined([new BoxGeometry(0.74, 0.44, 0.5).translate(0, 0.24, 0), ...[0.05, 0.24, 0.43].flatMap((y) => [-0.262, 0.262].map((z) => new BoxGeometry(0.8, 0.13, 0.02).translate(0, y, z))), ...[-0.36, 0.36].flatMap((x) => [-0.275, 0.275].map((z) => new BoxGeometry(0.07, 0.48, 0.02).translate(x, 0.24, z)))]);
 interface Ground { at(d: number, side: number): { point: Vector3; heading: number }; length: number; width: number }
 
-/** What a bush strip gets from whoever uses it: drums at its corners, a wind sock, fuel and crates at the side; the first one a hut. */
+/** What a bush strip gets from whoever uses it: drums at its corners, a wind sock, fuel and crates at the side; the first one a hut. All on the flatter, drier side. */
 export function furnish(g: Game, strips: readonly Ground[], root: Object3D): void {
   const colours = [0x5e2417, 0x23405e, 0x3b402a], drums: Matrix4[][] = colours.map(() => []), crates: Matrix4[] = [], q = new Quaternion(), up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1);
   strips.forEach((s, n) => {
-    const r = g.rng.fork(`strip ${n}`), side = r.chance(0.5) ? 1 : -1, w = s.width / 2, home = n === 0, base = s.at(s.length * (home ? 0.24 : 0.5), side * (w + 13)), a = (base.heading * Math.PI) / 180, colour = r.int(0, 2);
+    const r = g.rng.fork(`strip ${n}`), w = s.width / 2, home = n === 0, off = (e: number) => { const d = s.length * (home ? 0.24 : 0.5), p = s.at(d, e * (w + 26)).point; return g.world.ground(p.x, p.z).surface === 'water' ? 99 : Math.abs(p.y - s.at(d, 0).point.y); }, side = off(1) <= off(-1) ? 1 : -1, base = s.at(s.length * (home ? 0.24 : 0.5), side * (w + 13)), a = (base.heading * Math.PI) / 180, colour = r.int(0, 2);
     const put = (list: Matrix4[], p: Vector3, lying = false) => { const e = new Quaternion().setFromAxisAngle(up, r.range(0, 6.28)); if (lying) e.multiply(q.setFromAxisAngle(new Vector3(0, 0, 1), Math.PI / 2)); list.push(new Matrix4().compose(lying ? p.clone().setY(p.y + 0.28) : p, e, one)); }, by = (x: number, z: number) => { const X = base.point.x + Math.cos(a) * x * side + Math.sin(a) * z, Z = base.point.z + Math.sin(a) * x * side - Math.cos(a) * z; return new Vector3(X, g.world.ground(X, Z).y, Z); };
     for (const d of [4, s.length - 4]) for (const e of [-1, 1]) put(drums[colour], s.at(d, e * (w + 1.5)).point);
     windSock(g, s.at(s.length * 0.18, side * (w + 9)).point);
@@ -58,6 +58,7 @@ function hut(g: Game, at: Vector3, heading: number): void {
   const boards: BufferGeometry[] = [new BoxGeometry(W - 0.06, H, D - 0.06).translate(0, H / 2, 0)];
   for (let i = 0; i < 12; i++) { const y = 0.1 + i * 0.19; boards.push(new BoxGeometry(W, 0.165, D).rotateX((i % 2 ? 1 : -1) * 0.003).translate((i % 3) * 0.004, y, 0)); }
   for (let i = 0; i < 7; i++) { const w = W * (1 - (i + 0.5) / 7); boards.push(new BoxGeometry(w, R / 7 - 0.015, D - 0.02).translate(0, H + ((i + 0.5) * R) / 7, 0)); }
+  add([new BoxGeometry(W + 0.1, 1.6, D + 0.1).translate(0, -0.78, 0)], mat(0x55524c)); // footing: the ground may slope
   add(boards, mat(0x4d4032)); add([-1, 1].map((e) => new BoxGeometry(half, 0.05, D + 0.7).rotateZ(-e * slope).translate((e * W) / 4 * 1.08, H + R / 2 + 0.06, 0)), mat(0x7b6d5f, 0.55, 0.6));
   add([new BoxGeometry(0.86, 1.95, 0.08).translate(-0.7, 0.98, D / 2 + 0.02)], mat(0x2d3a34, 0.8)); add([new BoxGeometry(0.9, 0.7, 0.06).translate(0.95, 1.45, D / 2 + 0.02)], mat(0x0c0e10, 0.08)); add([new BoxGeometry(1.0, 0.08, 0.1).translate(0.95, 1.06, D / 2 + 0.04), new BoxGeometry(1.0, 0.08, 0.1).translate(0.95, 1.84, D / 2 + 0.04), new BoxGeometry(0.08, 0.8, 0.1).translate(0.45, 1.45, D / 2 + 0.04), new BoxGeometry(0.08, 0.8, 0.1).translate(1.45, 1.45, D / 2 + 0.04), new BoxGeometry(1.7, 0.18, 0.7).translate(-0.7, 0.09, D / 2 + 0.4)], mat(0x8d8574));
   add([new CylinderGeometry(0.08, 0.08, 1.5, 10).translate(1.1, H + R + 0.15, -1.2)], mat(0x2a2624, 0.6, 0.5));

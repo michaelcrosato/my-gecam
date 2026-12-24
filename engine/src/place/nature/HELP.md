@@ -25,12 +25,13 @@ props, people, the player. Trunks, logs and stones are solid, leaves are not. Ni
 ```ts
 const land = g.place.wilderness({ terrain: 'alaska_valley', strips: 4 }), [home, ...stops] = land.strips;
 const start = home.route.at(20);   // { point, heading }: put the aircraft here
-g.ui.goal(`${stops[0].name}, ${stops[0].hint}`);   // "Barrier Bar, beach at the lake, 7 miles north-west"
+g.ui.goal(`${stops[0].name}, ${stops[0].hint}`);   // "Barrier Bar, gravel bar, uphill, 3 miles north-west"
 ```
 Real country, 30 to 50 km across with mountains far beyond: `alaska_valley` lake, glaciers, spruce | `alps` lakes, meadows, high peaks |
 `desert_basin` salt flat, bare ranges | `forest_hills` Appalachian woods and farms | `japan_mountains` with the great volcano |
 `island_coast` tropical island, cliffs, sea all round. Without `terrain` the land is made up from `seed`. `snow: 1200` = white above 1200 m.
-Strips come easiest first: `{ kind, name, hint, position, length, width, route }`; the route runs in the direction to land. Each has a wind sock,
+Strips come easiest first: `{ kind, name, hint, position, length, width, route }`; the route runs in the direction to land. The first leg is
+2.5 to 4 km, the others 3 to 6: two to four minutes for the autopilot. `spread: 2` doubles that (0.8 to 3). One end is always free above 3 degrees. Each has a wind sock,
 drums at the corners, fuel and crates at the side and no trees in the way in; home has a hut.
 ```ts
 land.height(x, z)   land.shore(x, z) /* m to water, < 0 on it */   land.trees(x, z) /* 0..1 */

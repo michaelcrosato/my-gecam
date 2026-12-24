@@ -9,6 +9,7 @@ import { glassMaterial, paneOf } from './glass.ts';
 import type { Vehicles } from './index.ts';
 import type { CrewModel, VehicleModel } from './load.ts';
 import { Plates } from './plates.ts';
+import { type Cut, press, RayBody, RayKit } from './rays.ts';
 import { aged, agedData, agedModel, type Wear } from './wear.ts';
 
 const { attribute, texture, uv, vec2, vec3, float, mix, smoothstep, uniform, positionGeometry, normalGeometry, mx_noise_float, normalMap, positionViewDirection, transformNormalToView, dot, pow, max, clamp: clampN, materialColor } = TSL as any;
@@ -22,9 +23,9 @@ const film = (() => { const p = positionGeometry, low = smoothstep(sillOf.add(0.
 const MUD = vec3(0.112, 0.094, 0.074);
 const level = uniform(0).onObjectUpdate(({ material }: any) => material.userData.level ?? 0);
 
-interface Kit { id: string; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; pool: Pool | null; crew: CrewModel[] }
+interface Kit { id: string; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; pool: Pool | null; crew: CrewModel[] }
 /** Distant ones of one kind, all in one go. */
-interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; free: number[]; size: number }
+interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number }
 
 const EMIT: Record<string, { color: [number, number, number]; nits: number; beam?: 1 | -1 }> = {
   head: { color: [1, 0.86, 0.66], nits: 52000, beam: 1 }, tail: { color: [1, 0.035, 0.015], nits: 900 }, brake: { color: [1, 0.035, 0.015], nits: 7500 }, reverse: { color: [1, 0.9, 0.74], nits: 7000 }, indicator_l: { color: [1, 0.36, 0.03], nits: 7500 }, indicator_r: { color: [1, 0.36, 0.03], nits: 7500 },
@@ -77,16 +78,16 @@ class Shell {
   private paintMat: MeshStandardNodeMaterial;
 
   constructor(kit: Kit, fleet: Fleet) {
-    this.kit = kit; const part = kit.model.parts, d = kit.data, add = (g: BufferGeometry | undefined | null, m: Material, rays = true): Mesh | null => { if (!g) return null; const o = new Mesh(g, m); o.frustumCulled = false; o.userData.solid = false; if (!rays) o.userData.rays = false; this.group.add(o); return o; };
+    this.kit = kit; const part = kit.model.parts, d = kit.data, add = (g: BufferGeometry | undefined | null, m: Material): Mesh | null => { if (!g) return null; const o = new Mesh(g, m); o.frustumCulled = false; o.userData.solid = false; o.userData.rays = false; this.group.add(o); return o; }; // rays see one mesh for the whole car instead: rays.ts
     this.group.name = 'near';
-    const pm = (this.paintMat = new MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0, side: 2 })), base = kit.paintMap ? texture(kit.paintMap, uv()).rgb : materialColor; pm.colorNode = mix(base, MUD, film.mul(0.9)); pm.roughnessNode = mix(float(kit.paintMap ? 0.2 : 0.15), float(0.86), film); pm.userData.surface = { lacquer: 1 }; if ((d as any).matte) pm.roughnessNode = float(0.78); if (kit.wear && kit.wear !== 'crashed') { const a = aged(kit.wear, pm.colorNode, pm.roughnessNode, float(0), true); pm.colorNode = a.color; pm.roughnessNode = a.rough; pm.metalnessNode = a.metal; pm.userData.surface = {}; } if (kit.paintMap) pm.color.setRGB(0.5, 0.5, 0.5);
-    this.paint = add(part.get('paint'), pm); this.body = add(part.get('shell'), kit.shell)!; this.cabin = kit.cabin ? add(part.get('cabin'), kit.cabin, false) : null; this.glass = add(part.get('glass'), kit.glass);
+    const pm = (this.paintMat = new MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0, side: 2 })), base = kit.paintMap ? texture(kit.paintMap, uv()).rgb : materialColor; pm.colorNode = mix(base, MUD, film.mul(0.9)); pm.roughnessNode = mix(float(kit.paintMap ? 0.2 : 0.15), float(0.86), film); pm.userData.surface = { lacquer: 1 }; pm.userData.soft = true; if ((d as any).matte) pm.roughnessNode = float(0.78); if (kit.wear && kit.wear !== 'crashed') { const a = aged(kit.wear, pm.colorNode, pm.roughnessNode, float(0), true); pm.colorNode = a.color; pm.roughnessNode = a.rough; pm.metalnessNode = a.metal; pm.userData.surface = {}; } if (kit.paintMap) pm.color.setRGB(0.5, 0.5, 0.5);
+    this.paint = add(part.get('paint'), pm); this.body = add(part.get('shell'), kit.shell)!; this.cabin = kit.cabin ? add(part.get('cabin'), kit.cabin) : null; this.glass = add(part.get('glass'), kit.glass);
     const st = part.get('steering'); if (st && kit.cabin && d.steering) { const o = new Group(), turn = new Group(); o.position.set(...d.steering.at); o.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...d.steering.axis).normalize()); const m = new Mesh(unturn(st, o), kit.cabin); m.userData.rays = false; m.userData.solid = false; m.frustumCulled = false; turn.add(m); o.add(turn); this.group.add(o); this.steering = turn; }
-    for (const [k, of] of [['fl', 0], ['fr', 1], ['rl', 2], ['rr', 3], ['f', 0], ['r', 2]] as const) { const w = d.wheels[k]; if (!w) continue; const hub = new Group(), g = (k[0] === 'r' && part.get('wheel_rear')) || part.get('wheel')!, mesh = new Mesh(g, kit.wheel); mesh.frustumCulled = false; mesh.userData.solid = false; if (k[1] === 'r') { const flip = new Group(); flip.rotation.y = Math.PI; flip.add(mesh); hub.add(flip); } else hub.add(mesh); hub.position.set(w[0], w[1], w[2]); hub.rotation.order = 'YXZ'; this.group.add(hub); this.wheels.push({ hub, mesh, of }); }
+    for (const [k, of] of [['fl', 0], ['fr', 1], ['rl', 2], ['rr', 3], ['f', 0], ['r', 2]] as const) { const w = d.wheels[k]; if (!w) continue; const hub = new Group(), g = (k[0] === 'r' && part.get('wheel_rear')) || part.get('wheel')!, mesh = new Mesh(g, kit.wheel); mesh.frustumCulled = false; mesh.userData.solid = false; mesh.userData.rays = false; if (k[1] === 'r') { const flip = new Group(); flip.rotation.y = Math.PI; flip.add(mesh); hub.add(flip); } else hub.add(mesh); hub.position.set(w[0], w[1], w[2]); hub.rotation.order = 'YXZ'; this.group.add(hub); this.wheels.push({ hub, mesh, of }); }
     for (const fn of kit.lamps) { const m = add(part.get('lamp_' + fn), lampMaterial(kit, fn)); if (m) this.lamps.set(fn, m); }
-    if (d.plates && fleet.plates.texture && kit.wear !== 'burnt') { const quads = Object.values(d.plates).map((p) => plateQuad(p)); this.plates = add(merge(quads), fleet.plateMat, false); }
-    this.mirrors = add(merge(['mirror_in', 'mirror_l', 'mirror_r'].map((k) => part.get(k))), kit.mirror, false);
-    if (kit.crew.length) { this.crew = add(kit.crew[0].body, kit.crew[0].material, false); const e = (d as any).crewAt ?? d.points.eye_driver; if (this.crew && e) this.crew.position.set(e[0], e[1], e[2]); }
+    if (d.plates && fleet.plates.texture && kit.wear !== 'burnt') { const quads = Object.values(d.plates).map((p) => plateQuad(p)); this.plates = add(merge(quads), fleet.plateMat); }
+    this.mirrors = add(merge(['mirror_in', 'mirror_l', 'mirror_r'].map((k) => part.get(k))), kit.mirror);
+    if (kit.crew.length) { this.crew = add(kit.crew[0].body, kit.crew[0].material); const e = (d as any).crewAt ?? d.points.eye_driver; if (this.crew && e) this.crew.position.set(e[0], e[1], e[2]); }
     // ---- light it gives
     const head = d.lamps?.head ?? []; for (const [i, s] of [[0, -1], [1, 1]] as const) { const h = head[i] ?? head[0], l = new Lamp({ kind: 'headlamp', lm: 620, kelvin: 3150 }); l.on = false; if (h) l.position.set(head.length > 1 ? h[0] : (s * h[3]) / 2.4, h[1], h[2] - h[5] / 2 - 0.06); else l.position.set(s * 0.55, 0.65, d.outline.from - 0.05); l.rotation.set(-0.012, s * -0.012, 0); this.group.add(l); this.heads.push(l); }
     this.beam = new Lamp({ kind: 'spot', lm: 900, kelvin: 3200, angle: 17, soft: 0.95, radius: 0.08 }); this.beam.on = false; this.beam.position.set(0, this.heads[0].position.y, this.heads[0].position.z - 0.02); this.beam.rotation.x = -0.004; this.group.add(this.beam);
@@ -107,11 +108,7 @@ class Shell {
   bend(list: readonly Dent[]): void {
     this.dents += list.length; const L = this.kit.data.outline.to - this.kit.data.outline.from;
     for (const m of [this.paint, this.body, this.glass, ...this.lamps.values(), this.plates]) {
-      if (!m) continue; let g = m.geometry; if (!this.own.includes(g)) { m.userData.whole ??= g; } const c = g.clone(), p = c.attributes.position as BufferAttribute, a = p.array as Float32Array; let any = false;
-      for (const k of list) {
-        const deep = Math.min(0.62, (k.speed - 1.2) * 0.026), wide = Math.min(L * 0.3, 0.32 + k.speed * 0.045), flat = Math.hypot(k.nx, k.nz) || 1, nx = k.nx / flat, nz = k.nz / flat;
-        for (let i = 0; i < a.length; i += 3) { const dx = a[i] - k.x, dy = (a[i + 1] - k.y) * 0.8, dz = a[i + 2] - k.z, r = Math.sqrt(dx * dx + dy * dy + dz * dz) / wide; if (r >= 1) continue; any = true; const f = 1 - r * r, w = Math.sin(a[i] * 21 + a[i + 2] * 17) * Math.sin(a[i + 1] * 25 + a[i] * 9), s = deep * f * f * (0.8 + 0.42 * w); a[i] += nx * s; a[i + 1] += deep * f * 0.14 * w - deep * f * f * 0.07; a[i + 2] += nz * s; }
-      }
+      if (!m) continue; const g = m.geometry; if (!this.own.includes(g)) { m.userData.whole ??= g; } const c = g.clone(), a = (c.attributes.position as BufferAttribute).array as Float32Array, any = press(a, list, L);
       if (!any) { c.dispose(); continue; } if (this.own.includes(g)) { this.own.splice(this.own.indexOf(g), 1); g.dispose(); }
       // Torn metal catches light in every direction: normals from the bent faces.
       const old = (c.attributes.normal.array as Float32Array).slice(); c.computeVertexNormals(); const n = c.attributes.normal.array as Float32Array, was = g.attributes.position.array as Float32Array; for (let i = 0; i < a.length; i += 3) if (Math.abs(a[i] - was[i]) + Math.abs(a[i + 1] - was[i + 1]) + Math.abs(a[i + 2] - was[i + 2]) < 1e-3) { n[i] = old[i]; n[i + 1] = old[i + 1]; n[i + 2] = old[i + 2]; }
@@ -151,7 +148,7 @@ function plateQuad(p: { at: number[]; n: number[]; up: number[]; w: number; h: n
   g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array([...n.toArray(), ...n.toArray(), ...n.toArray(), ...n.toArray()]), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); g.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1)); return g;
 }
 
-type Mode = { shell: Shell | null; slot: number; swap: number; far: boolean };
+type Mode = { shell: Shell | null; slot: number; swap: number; far: boolean; ray: RayBody | null; cut: Cut; still: boolean };
 /** Draws all vehicles: full models near the camera, instanced simple ones further off, and only lamps in the distance. */
 export class Fleet {
   readonly plates = new Plates();
@@ -173,7 +170,7 @@ export class Fleet {
     const T = model.tex, surf = (color: any, orm: any, nor: any, dirty: number, dash = false): MeshStandardNodeMaterial => { const m = new MeshStandardNodeMaterial({ color: 0x5a5a5a, roughness: 0.6, metalness: 0, side: 2 }), t = uv(), c = color ? texture(color, t).rgb : vec3(0.2), o = orm ? texture(orm, t) : null, f = film.mul(dirty); m.colorNode = mix(c, MUD, f); m.roughnessNode = mix(o ? max(o.g, 0.07) : float(0.6), float(0.88), f); if (dash) { const z = it.data?.points?.eye_driver?.[2] ?? 0; m.roughnessNode = mix(m.roughnessNode, float(0.33), smoothstep(0.35, 0.8, normalGeometry.y).mul(smoothstep(z - 0.3, z - 0.42, positionGeometry.z)).mul(0.92)); /* polished vinyl in front of the driver: lamps run along it */ } m.metalnessNode = o ? o.b.mul(float(1).sub(f)) : float(0); if (nor) m.normalNode = normalMap(texture(nor, t), vec2(1, 1)); if (wear) { const a = aged(wear, m.colorNode, m.roughnessNode, m.metalnessNode, false); m.colorNode = a.color; m.roughnessNode = a.rough; m.metalnessNode = a.metal; if (wear === 'burnt') m.color.setRGB(0.09, 0.05, 0.03); } return m; };
     const pane = model.parts.get('glass') ? paneOf(model.parts.get('glass')!, it.data?.points?.eye_driver ?? [-0.35, 1.1, 0.2]) : null, glass = glassMaterial(pane);
     const mirror = new MeshStandardMaterial({ color: new Color(0.86, 0.87, 0.88), metalness: 1, roughness: 0.02 }), lamps = [...model.parts.keys()].filter((p) => p.startsWith('lamp_')).map((p) => p.slice(5)), overlay = lamps.includes('brake') && lamps.includes('tail') && it.data?.lamps?.brake && same(it.data.lamps.brake, it.data.lamps.tail);
-    k = { id: look, wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pool: null, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; this.kits.set(look, k);
+    k = { id: look, rays: new RayKit(model, data, wear), wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pool: null, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; this.kits.set(look, k);
     return k;
   }
   /** Triangles for shots and looks: the distant model is close enough. */
@@ -181,15 +178,17 @@ export class Fleet {
   isGlass(id: string, tri: number): boolean { return tri >= (this.kits.get(id)?.glassFrom ?? 1e9); }
 
   private pool(k: Kit): Pool {
-    if (k.pool) return k.pool; const P = k.model.parts, size = 28, make = (g: BufferGeometry, m: Material): InstancedMesh => { const i = new InstancedMesh(g, m, size); i.instanceMatrix.setUsage(DynamicDrawUsage); i.frustumCulled = false; i.userData.solid = false; for (let n = 0; n < size; n++) i.setMatrixAt(n, parked); this.v.g.scene.add(i); return i; };
+    if (k.pool) return k.pool; const P = k.model.parts, size = 28, make = (g: BufferGeometry, m: Material): InstancedMesh => { const i = new InstancedMesh(g, m, size); i.instanceMatrix.setUsage(DynamicDrawUsage); i.frustumCulled = false; i.userData.solid = false; i.userData.rays = false; i.name = 'far ' + k.id; for (let n = 0; n < size; n++) i.setMatrixAt(n, parked); this.v.g.scene.add(i); return i; };
     const paint = new MeshStandardNodeMaterial({ roughness: 0.16, metalness: 0, color: 0xffffff }); if (k.paintMap) paint.map = k.paintMap; paint.colorNode = mix(k.paintMap ? texture(k.paintMap, uv()).rgb : vec3(1), MUD.mul(2.2), clampN(film.mul(0.55), 0, 0.5)); if (k.wear && k.wear !== 'crashed') { const w = aged(k.wear, paint.colorNode, float(0.5), float(0), true); paint.colorNode = w.color; paint.roughnessNode = w.rough; } const a = make(P.get('far_paint') ?? P.get('paint')!, paint); a.instanceColor = new InstancedBufferAttribute(new Float32Array(size * 3).fill(0.4), 3); a.instanceColor.setUsage(DynamicDrawUsage);
-    const g = P.get('far_glass'), dark = new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06 }); k.pool = { paint: a, shell: make(P.get('far_shell') ?? P.get('shell')!, k.shell), glass: g ? make(g, dark) : null, free: Array.from({ length: size }, (_, i) => size - 1 - i), size }; return k.pool;
+    const g = P.get('far_glass'), dark = new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06 }); k.pool = { paint: a, shell: make(P.get('far_shell') ?? P.get('shell')!, k.shell), glass: g ? make(g, dark) : null, free: Array.from({ length: size }, (_, i) => i), used: new Uint8Array(size), size, age: 0 }; return k.pool;
   }
+  /** The lowest free place, so that only as many are drawn as there are. */
+  private seat(p: Pool): number { let k = 0; for (let i = 1; i < p.free.length; i++) if (p.free[i] < p.free[k]) k = i; const n = p.free[k]; p.free[k] = p.free[p.free.length - 1]; p.free.pop(); p.used[n] = 1; return n; }
   private put(p: Pool, slot: number, m: Matrix4): void { for (const i of [p.paint, p.shell, p.glass]) if (i) { i.setMatrixAt(slot, m); i.instanceMatrix.needsUpdate = true; } }
 
-  private mode(c: Car): Mode { let m = this.modes.get(c); if (!m) this.modes.set(c, (m = { shell: null, slot: -1, swap: 0, far: false })); return m; }
-  drop(c: Car): void { const m = this.modes.get(c); if (!m) return; if (m.shell) { m.shell.take(this.limbo); this.spare.push(m.shell); } if (m.slot >= 0) this.leave(c, m); this.modes.delete(c); }
-  private leave(c: Car, m: Mode): void { const p = this.kits.get(c.look)?.pool; if (p && m.slot >= 0) { this.put(p, m.slot, parked); p.free.push(m.slot); } m.slot = -1; m.far = false; }
+  private mode(c: Car): Mode { let m = this.modes.get(c); if (!m) this.modes.set(c, (m = { shell: null, slot: -1, swap: 0, far: false, ray: null, cut: 'closed', still: false })); return m; }
+  drop(c: Car): void { const m = this.modes.get(c); if (!m) return; if (m.shell) { m.shell.take(this.limbo); this.spare.push(m.shell); } if (m.slot >= 0) this.leave(c, m); m.ray?.drop(); this.modes.delete(c); }
+  private leave(c: Car, m: Mode): void { const p = this.kits.get(c.look)?.pool; if (p && m.slot >= 0) { this.put(p, m.slot, parked); p.used[m.slot] = 0; p.free.push(m.slot); } m.slot = -1; m.far = false; }
   end(): void { this.modes.clear(); this.spare.length = 0; }
 
   frame(dt: number): void {
@@ -205,18 +204,27 @@ export class Fleet {
         s.near = off < 30; if ((v.tick + c.object.id) % 20 === 0 || s.hidden > 0) s.manned = v.manned(c); if (c === mine) { const p = c.data.points.eye_driver; s.inside = !!p && at.set(p[0], p[1], p[2]).applyQuaternion(c.object.quaternion).add(c.object.position).distanceToSquared(e.eye.position) < 0.3; } s.update(this.time, c === mine, dark); if (s.hidden > 0 && --s.hidden === 0) { s.show(true); if (m.slot >= 0) this.leave(c, m); }
         if (c === mine) { s.cockpit ??= new Cockpit(s, v); s.cockpit.update(c, dt, dark, s.inside); } else s.cockpit?.hide();
         if (!want) { // going away: the simple model takes its place inside the old one first
-          const p = this.pool(k); if (m.swap === 0 && p.free.length) { m.slot = p.free.pop()!; this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, small)); m.swap = 1; } else if (m.swap === 1) { this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, one)); m.swap = 0; m.far = true; s.take(this.limbo); this.spare.push(s); m.shell = null; }
+          const p = this.pool(k); if (m.swap === 0 && p.free.length) { m.slot = this.seat(p); this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, small)); m.swap = 1; } else if (m.swap === 1) { this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, one)); m.swap = 0; m.far = true; s.take(this.limbo); this.spare.push(s); m.shell = null; }
           continue;
         }
         m.swap = 0;
       }
       if (!m.shell || m.slot >= 0) {
         if (off > 1700) { if (m.slot >= 0) this.leave(c, m); continue; }
-        const p = this.pool(k); if (m.slot < 0) { if (!p.free.length) continue; m.slot = p.free.pop()!; this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, tiny)); m.far = true; } else this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, c.jumped ? tiny : one));
+        const p = this.pool(k); if (m.slot < 0) { if (!p.free.length) continue; m.slot = this.seat(p); this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, tiny)); m.far = true; m.still = false; } else if (!m.still || !c.body.asleep || c.jumped) { this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, c.jumped ? tiny : one)); m.still = c.body.asleep > 0 && !c.jumped; }
         if (off < 420 && c.lights !== 'off') heads.push(c);
       }
     }
-    this.distant(order, dark); this.beamsFor(heads); for (const c of order) c.jumped = false;
+    this.distant(order, dark); this.beamsFor(heads); this.forRays(order, mine, dt); for (const c of order) c.jumped = false;
+    for (const k of this.kits.values()) { const p = k?.pool; if (!p) continue; let n = 0; for (let i = 0; i < p.size; i++) if (p.used[i]) n = i + 1; if (n && p.age++ === 0) n = p.size; /* the first picture reserves room for all */ for (const i of [p.paint, p.shell, p.glass]) if (i) { i.count = n; i.visible = n > 0; } }
+  }
+  /** One mesh for each car that is near enough to throw a shadow or show in a mirror. */
+  private forRays(list: readonly Car[], mine: Car | null, dt: number): void {
+    const eye = this.v.g.engine.eye.position, blink = (this.time * 1.42) % 1 < 0.52;
+    for (const c of list) {
+      const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if ((c as any).off > 420) { m.ray?.hide(); continue; } const d = c.position.distanceToSquared(eye); m.cut = c === mine && d < 36 ? 'fine' : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
+      const on = c.lights !== 'off', live = c.running; (m.ray ??= new RayBody(k.rays, c)).update(c, m.cut, dt, (l) => { if (!live) return 0; const e = 0.3 * EMIT[l].nits; if (l === 'head') return on || c.flashing ? e * (c.lights === 'high' || c.flashing ? 1.5 : 1) * (c.broken.has('head_l') && c.broken.has('head_r') ? 0 : 1) : 0; if (l === 'tail') return e * (c.braking ? 8 : on ? 1 : 0); if (l[0] === 'i') return blink && (c.indicator === 'both' || c.indicator === (l === 'indicator_l' ? 'left' : 'right')) ? e : 0; return c.beacon && (Math.floor(this.time * 7) % 2 === 0) === (l === 'beacon_l') ? e : 0; });
+    }
   }
   private tint(p: Pool, i: number, c: Car): void { const k = this.kits.get(c.look)!, q = k.paintMap ? [1, 1, 1] : paintOf(c.color).rgb; p.paint.instanceColor!.setXYZ(i, q[0], q[1], q[2]); p.paint.instanceColor!.needsUpdate = true; }
 
@@ -245,18 +253,20 @@ const same = (a: number[][], b: number[][]): boolean => a.length === b.length &&
 
 /** Pairs of glowing discs, instanced for the whole fleet. */
 class Dots {
-  private mesh: InstancedMesh; private n = 0; private most: number; private back: boolean; private single: boolean;
-  constructor(v: Vehicles, kind: string, most: number) {
-    const e = { head: EMIT.head, tail: EMIT.tail, brake: EMIT.brake, left: EMIT.indicator_l, right: EMIT.indicator_r, red: EMIT.beacon_r, blue: EMIT.beacon_l }[kind]!; this.back = kind !== 'head'; this.single = !['head', 'tail', 'brake'].includes(kind); this.most = most;
+  private mesh: InstancedMesh | null = null; private v: Vehicles; private kind: string; private age = 0; private n = 0; private most: number; private back: boolean; private single: boolean;
+  constructor(v: Vehicles, kind: string, most: number) { this.v = v; this.kind = kind; this.most = most; this.back = kind !== 'head'; this.single = !['head', 'tail', 'brake'].includes(kind); }
+  /** Made when the first one is needed. */
+  private make(): InstancedMesh {
+    const { v, kind, most } = this;
+    const e = { head: EMIT.head, tail: EMIT.tail, brake: EMIT.brake, left: EMIT.indicator_l, right: EMIT.indicator_r, red: EMIT.beacon_r, blue: EMIT.beacon_l }[kind]!;
     const disc = (x: number) => { const g = new CircleGeometry(kind === 'head' ? 0.085 : 0.1, 8).toNonIndexed(); if (kind === 'head') g.rotateY(Math.PI); g.translate(x, 0, 0); return g; }, a = disc(this.single ? 0 : -0.65), g = new BufferGeometry(); if (this.single) g.copy(a as any); else { const b = disc(0.65); for (const k of ['position', 'normal', 'uv']) { const p = a.attributes[k].array as Float32Array, q = b.attributes[k].array as Float32Array, s = new Float32Array(p.length + q.length); s.set(p); s.set(q, p.length); g.setAttribute(k, new BufferAttribute(s, a.attributes[k].itemSize)); } }
     const m = new MeshStandardNodeMaterial({ color: 0x000000, roughness: 0.3 }); m.emissive.setRGB(...e.color); m.emissiveIntensity = e.nits * (e.beam ? 0.3 : 0.8); m.userData.surface = { lamp: true, noShadow: true }; if (e.beam) { const f = max(dot(positionViewDirection, (TSL as any).normalView), 0); m.emissiveNode = vec3(...e.color).mul(e.nits).mul(pow(f, 30).mul(0.9).add(pow(f, 3).mul(0.05)).add(0.004)); }
-    this.mesh = new InstancedMesh(g, m, most); this.mesh.instanceMatrix.setUsage(DynamicDrawUsage); this.mesh.frustumCulled = false; this.mesh.userData.solid = false; for (let i = 0; i < most; i++) this.mesh.setMatrixAt(i, parked); v.g.scene.add(this.mesh);
+    const o = new InstancedMesh(g, m, most); o.name = 'far lamps ' + kind; o.instanceMatrix.setUsage(DynamicDrawUsage); o.frustumCulled = false; o.userData.solid = false; o.userData.rays = false; for (let i = 0; i < most; i++) o.setMatrixAt(i, parked); v.g.scene.add(o); return o;
   }
-  private was = 0;
   begin(): void { this.n = 0; }
-  add(c: Car, half: number, y: number, z: number): void { if (this.n >= this.most) return; at.set(0, y, z).applyQuaternion(c.object.quaternion).add(c.object.position); this.mesh.setMatrixAt(this.n++, tmp.compose(at, c.object.quaternion, wide.set(half / 0.65, 1, 1))); }
-  one(c: Car, x: number, y: number, z: number, front = false): void { if (this.n >= this.most) return; at.set(x, y, z).applyQuaternion(c.object.quaternion).add(c.object.position); turn.quaternion.copy(c.object.quaternion); if (front) turn.rotateY(Math.PI); this.mesh.setMatrixAt(this.n++, tmp.compose(at, turn.quaternion, wide.set(1, 1, 1))); }
-  finish(): void { const n = this.n; for (let i = n; i < this.was; i++) this.mesh.setMatrixAt(i, parked); if (n || this.was) this.mesh.instanceMatrix.needsUpdate = true; this.was = n; }
+  add(c: Car, half: number, y: number, z: number): void { if (this.n >= this.most) return; at.set(0, y, z).applyQuaternion(c.object.quaternion).add(c.object.position); (this.mesh ??= this.make()).setMatrixAt(this.n++, tmp.compose(at, c.object.quaternion, wide.set(half / 0.65, 1, 1))); }
+  one(c: Car, x: number, y: number, z: number, front = false): void { if (this.n >= this.most) return; at.set(x, y, z).applyQuaternion(c.object.quaternion).add(c.object.position); turn.quaternion.copy(c.object.quaternion); if (front) turn.rotateY(Math.PI); (this.mesh ??= this.make()).setMatrixAt(this.n++, tmp.compose(at, turn.quaternion, wide.set(1, 1, 1))); }
+  finish(): void { const o = this.mesh; if (!o) return; o.visible = this.n > 0; if (!this.n) return; for (let i = this.n; i < this.most && this.age === 0; i++) o.setMatrixAt(i, parked); o.count = this.age++ ? this.n : this.most; o.instanceMatrix.needsUpdate = true; }
 }
 const at = new Vector3(), wide = new Vector3(), turn = new Object3D();
 void attribute;

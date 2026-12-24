@@ -160,10 +160,10 @@
    "surface": "metal",
    "hold": "long"
   },
-  "bytes": 249564,
+  "bytes": 233296,
   "licence": "CC-BY-4.0",
   "author": "DavidFalke",
-  "source": "https://sketchfab.com/3d-models/3579009c6e444cf5bd8d2646954e45d7 (\"M16A1 - Gameasset\", changed: turned, scaled, split into parts, simplified)",
+  "source": "https://sketchfab.com/3d-models/3579009c6e444cf5bd8d2646954e45d7 (\"M16A1 - Gameasset\", changed: turned, scaled, split into parts, simplified, writing on it removed)",
   "needs": [
    "arm_plain",
    "shot_rifle",

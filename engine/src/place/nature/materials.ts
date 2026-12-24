@@ -5,7 +5,7 @@ import { type PlantNodes, wind } from './flora.ts';
 import { NOISE_WGSL } from './noise.ts';
 import type { Palette } from './palette.ts';
 
-const { fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, varying, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
+const { fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, varying, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
 const NOISE = wgsl(NOISE_WGSL);
 /** Smooth noise -1..1 at a point given in metres divided by its size. */
 export const noise = wgslFn('fn plantNoise(p: vec2f) -> f32 { return noise2(p); }', [NOISE]);
@@ -29,7 +29,7 @@ const leafBump = (n: any, k: any) => {
 const soften = (c: any, k: number) => mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, k);
 
 /** Bark, dead wood and sticks: real depth when a lamp comes close, moss on the shaded side, snow on what faces up or into the wind. */
-export function barkMaterial(p: Palette, n: PlantNodes): Material {
+export function barkMaterial(p: Palette, n: PlantNodes, o: { /** 1 = as the picture is; trees that stand in the open are darker, streaked by rain. */ dark?: number } = {}): Material {
   const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 }), layer = n.extra.w, base = uv();
   m.positionNode = n.place; m.maskNode = n.mask;
   // The picture is pushed along the line of sight by its own height, so furrows open and close as the camera moves.
@@ -47,9 +47,10 @@ export function barkMaterial(p: Palette, n: PlantNodes): Material {
   const low = smoothstep(2.6, 0, w.y.sub(n.foot.y)), shady = smoothstep(-0.35, 0.75, N.z.negate().mul(0.8).add(N.x.mul(0.25)).add(N.y.mul(1.4)).add(blot.mul(0.55)));
   const moss = clamp(shady.mul(low.mul(0.8).add(0.2)).add(N.y.mul(0.8)).sub(0.28).add(fine.mul(0.22)).add(c.a.sub(0.5).mul(0.35)), 0, 1).mul(weather.moss).toVar();
   const bark = soften(c.rgb, 0.85).mul(mix(0.42, 1.12, c.a)).mul(blot.mul(0.16).add(1)).mul(n.luck.mul(0.35).add(0.82)).mul(n.extra.z).mul(n.tint);
+  const streak = o.dark ? noise(vec2(base.x.mul(3.3), base.y.mul(0.31))).mul(0.24).add(noise(vec2(base.x.mul(9.7).add(5), base.y.mul(0.8))).mul(0.16)).add(1).mul(mix(0.55, 1.18, smoothstep(0.25, 0.75, c.a))).mul(o.dark) : float(1);
   const green = mix(vec3(0.028, 0.040, 0.010), vec3(0.075, 0.098, 0.022), c.a.mul(0.6).add(fine.mul(0.25)).add(0.2));
   const drift = smoothstep(0.42, 0.62, N.y.add(fine.mul(0.12)).add(smoothstep(0.55, 0.95, N.x.mul(0.86).add(N.z.mul(0.5))).mul(0.55)).add(c.a.sub(0.5).mul(0.25)).add(smoothstep(blot.mul(0.07).add(0.13), 0, w.y.sub(n.foot.y)).mul(0.5))).mul(weather.snow).toVar();
-  m.colorNode = vec4(mix(mix(bark, green, moss.mul(0.85)), SNOW, drift), 1);
+  m.colorNode = vec4(mix(mix(bark.mul(streak), green, moss.mul(0.85)), SNOW, drift), 1);
   m.roughnessNode = mix(clamp(t.b, 0.5, 1), 0.95, max(moss, drift));
   m.normalNode = bump(t, mix(1.35, 0.5, max(moss.mul(0.6), drift)));
   m.color = new Color(0.11, 0.09, 0.07);
@@ -93,7 +94,9 @@ export function stoneMaterial(p: Palette, sheet: string, n?: PlantNodes, tint = 
   return m;
 }
 
-export interface FloorSheets { litter: string; bare: string; green: string; wet: string; /** Metres one repeat covers. */ size?: number; /** Brightness of the litter. */ tint?: number; /** Colour of the green, bare and wet scans, as multipliers. */ greens?: readonly [number, number, number]; bares?: readonly [number, number, number]; wets?: readonly [number, number, number]; /** The fourth scan is only another ground, not wet. */ dry?: boolean; /** How ragged the edge of what is trodden is: 1 a forest path, 0 a kept walk. */ ragged?: number; /** A kept edge: r of `wear` is then a ramp of 0.5 per metre that crosses 0.5 at the edge, so the map's cells do not show. */ kept?: boolean; /** Waves run up this beach; still water at this height. */ sea?: number }
+/** White flowers strewn over cells of size 1: some cells have one, each at its own place. */
+const daisies = wgslFn('fn plantDaisies(p: vec2f) -> f32 { let i = vec2i(floor(p)); let f = fract(p); let a = hash2(i * 3); let c = vec2f(0.2) + 0.6 * vec2f(hash2(i * 3 + 1), hash2(i * 3 + 2)); return step(0.72, a) * smoothstep(0.085, 0.05, distance(f, c)); }', [NOISE]);
+export interface FloorSheets { litter: string; bare: string; green: string; wet: string; /** Metres one repeat covers. */ size?: number; /** Brightness of the litter. */ tint?: number; /** Colour of the scans, as multipliers. */ litters?: readonly [number, number, number]; greens?: readonly [number, number, number]; bares?: readonly [number, number, number]; wets?: readonly [number, number, number]; /** The fourth scan is only another ground, not wet. */ dry?: boolean; /** How ragged the edge of what is trodden is: 1 a forest path, 0 a kept walk. */ ragged?: number; /** What the lanes are: a kept walk with worn edges, or two wheel tracks with grass between them. Needs `lanes`. */ track?: 'walk' | 'ruts'; /** From laneMap(). */ lanes?: Texture; /** How much bare earth shows along the tracks, 0..1. */ worn?: number; /** Mown grass: stripes, clover, dry and worn spots, 1 = daisies as well. */ lawn?: number; /** Leaves that gather along the walks, 0..1. */ drift?: number; /** Waves run up this beach; still water at this height. */ sea?: number }
 /**
  * The forest floor from four scans. `wear` holds: r trodden, g litter, b green, a wet. Where two meet, the higher bits of one
  * poke through the other; every scan is laid twice at different angles so its repeats never line up.
@@ -105,13 +108,36 @@ export function floorMaterial(p: Palette, wear: Texture, area: { x0: number; z0:
   const a1 = lie.div(size), a2 = vec2(lie.x.mul(0.819).sub(lie.y.mul(0.574)), lie.x.mul(0.574).add(lie.y.mul(0.819))).div(size * 1.47).add(0.37);
   const n1 = noise(w.mul(0.42)).toVar(), n2 = noise(w.mul(1.9).add(7)).toVar(), n3 = noise(w.mul(0.09).add(3)).toVar();
   const two = (id: string, k: any, tint?: readonly [number, number, number]) => { const l = float(p.layer(id)), c1 = at(p.color, a1, l), c2 = at(p.color, a2, l), t1 = at(p.normal, a1, l), t2 = at(p.normal, a2, l); const c = mix(c1, c2, k); return { c: tint ? vec4(c.rgb.mul(vec3(...tint)), c.a) : c, t: mix(t1, t2, k) }; };
-  const k = smoothstep(0.32, 0.68, n1.mul(0.5).add(0.5)), A = two(s.litter, k), B = two(s.bare, k, s.bares), C = two(s.green, k, s.greens), D = two(s.wet, k.oneMinus(), s.wets);
+  const k = smoothstep(0.32, 0.68, n1.mul(0.5).add(0.5)), A = two(s.litter, k, s.litters), B = two(s.bare, k, s.bares), C = two(s.green, k, s.greens), D = two(s.wet, k.oneMinus(), s.wets);
   // Shares of the four grounds, with their own relief deciding the borders.
-  const trod = s.kept ? smoothstep(0.45, 0.55, W.r.add(n2.mul(0.02))) : smoothstep(0.35, 0.75, W.r.add(n2.mul(0.18 * (s.ragged ?? 1)))), green = smoothstep(0.42, 0.72, W.b.add(n1.mul(0.22)).add(n2.mul(0.1))), wet = smoothstep(0.4, 0.8, W.a.add(n2.mul(0.15)));
-  const share = (v: any, h: any) => v.mul(1.4).add(h.mul(v.min(0.5)).mul(Math.min(1, (s.ragged ?? 1) + 0.15))).toVar();
-  const sa = share(max(trod.oneMinus().mul(green.oneMinus()).mul(wet.oneMinus()), 0.12).mul(W.g.mul(0.8).add(0.3)), A.c.a), sb = share(trod.mul(wet.oneMinus()), B.c.a.mul(s.ragged ?? 1)), sc = share(green.mul(trod.oneMinus()).mul(wet.oneMinus()), C.c.a), sd = share(wet, D.c.a);
+  let trod: any = s.track === 'ruts' ? smoothstep(0.12, 0.95, W.r.add(n1.mul(0.14)).add(n2.mul(0.16)).add(noise(w.mul(5.3).add(17)).mul(0.12))) : smoothstep(0.35, 0.75, W.r.add(n2.mul(0.18 * (s.ragged ?? 1)))), earth: any = float(0), drift: any = float(0), wet: any = smoothstep(0.4, 0.8, W.a.add(n2.mul(0.15))), field: any = W.g;
+  if (s.lanes) {
+    // Metres from the lanes, frayed by noise from a hand's breadth down to a finger's.
+    const L = texture(s.lanes, w.sub(vec2(area.x0, area.z0)).div(area.size)).mul(8).sub(4).toVar(), fine = noise(w.mul(5.3).add(17)).mul(0.055).add(noise(w.mul(14.1).add(3)).mul(0.035)), fray = n1.mul(0.09).add(n2.mul(0.085)).add(fine).toVar(), some = smoothstep(-0.45, 0.3, noise(w.mul(0.61).add(11))).toVar();
+    if (s.track === 'walk') {
+      const e = min(L.y, L.w).toVar(), out = e.add(n1.mul(0.035)).add(n2.mul(0.045)).add(fine.mul(1.25)).toVar();
+      // Gravel gets thinner stone by stone, then trodden earth, then grass.
+      trod = smoothstep(0.24, -0.22, out); earth = smoothstep(0.5, 0.12, abs(out.sub(0.2))).mul(some.mul(0.65).add(0.4));
+      drift = smoothstep(1.25, 0.05, abs(e.add(0.02))).mul(smoothstep(-0.2, 0.42, noise(w.mul(0.9).add(23)).add(n2.mul(0.35)))).mul(s.drift ?? 0);
+    } else {
+      const rut = (side: any, e: any, wide: number, soft: number) => smoothstep(wide + soft, wide, abs(abs(side).sub(0.86)).add(n1.mul(0.03)).add(n2.mul(0.05)).add(fine.mul(1.3))).mul(smoothstep(1.6, 0.7, e));
+      const off = smoothstep(-0.1, 0.9, min(L.y, L.w).add(n1.mul(0.25)).add(fray)); wet = wet.mul(off); field = field.mul(off); // crops end at the verge
+      trod = max(trod, max(rut(L.x, L.y, 0.12, 0.26), rut(L.z, L.w, 0.12, 0.26))); earth = max(rut(L.x, L.y, 0.26, 0.45), rut(L.z, L.w, 0.26, 0.45)).mul(some.mul(0.5).add(0.45)).mul(s.worn ?? 1);
+    }
+  }
+  const bald = s.lawn !== undefined ? smoothstep(0.46, 0.72, noise(w.mul(0.13).add(5)).add(n2.mul(0.16)).add(noise(w.mul(0.047).add(2)).mul(0.35))).toVar() : float(0); if (s.lawn !== undefined) earth = max(earth, bald.mul(0.75));
+  const green = smoothstep(0.42, 0.72, W.b.add(n1.mul(0.22)).add(n2.mul(0.1)).sub(drift.mul(0.75)).sub(earth.mul(0.18)));
+  const share = (v: any, h: any) => v.mul(1.4).add(h.mul(v.min(0.5)).mul(s.track === 'walk' ? 1.5 : s.lanes ? 1.2 : Math.min(1, (s.ragged ?? 1) + 0.15))).toVar();
+  const sa = share(max(trod.oneMinus().mul(green.oneMinus()).mul(wet.oneMinus()), 0.12).mul(field.add(drift).mul(0.8).add(0.3)), A.c.a), sb = share(trod.mul(wet.oneMinus()), B.c.a.mul(s.lanes ? 1 : s.ragged ?? 1)), sc = share(green.mul(trod.oneMinus()).mul(wet.oneMinus()), C.c.a), sd = share(max(wet, earth.mul(trod.oneMinus())), D.c.a);
   const top = max(max(sa, sb), max(sc, sd)).sub(0.22), ka = sa.sub(top).max(0), kb = sb.sub(top).max(0), kc = sc.sub(top).max(0), kd = sd.sub(top).max(0), sum = ka.add(kb).add(kc).add(kd).max(1e-4);
   const blend = (x: string) => (A as any)[x].mul(ka).add((B as any)[x].mul(kb)).add((C as any)[x].mul(kc)).add((D as any)[x].mul(kd)).div(sum);
+  if (s.lawn !== undefined) {
+    // Mown in stripes that lean to and fro, clover and dry patches, clumps a hand wide. Daisies stand in the clover.
+    const near = smoothstep(150, 25, far), band = smoothstep(-0.3, 0.3, sin(w.x.mul(0.42).add(w.y.mul(0.9)).mul(2.6).add(n3.mul(1.7)))).mul(2).sub(1), patchy = noise(w.mul(0.37).add(31)).add(n2.mul(0.22)), clover = smoothstep(0.22, 0.42, patchy).toVar(), dry = smoothstep(0.15, 0.62, noise(w.mul(0.17).add(9)).add(n1.mul(0.25)));
+    const clump = noise(w.mul(3.1)).mul(0.13).add(noise(w.mul(8.3).add(4)).mul(0.13)).add(noise(w.mul(21)).mul(0.10)).mul(smoothstep(40, 6, far).mul(0.7).add(0.3));
+    const daisy = s.lawn > 0 ? daisies(w.mul(6.2)).mul(clover.mul(0.8).add(0.12)).mul(smoothstep(16, 7, far)).mul(s.lawn) : float(0);
+    C.c = vec4(mix(C.c.rgb.mul(mix(vec3(1), vec3(0.74, 0.92, 0.78), clover)).mul(mix(vec3(1), vec3(1.5, 1.12, 0.8), dry.mul(0.75))).mul(band.mul(0.085).mul(near).add(1).add(clump)), vec3(0.72, 0.72, 0.66), daisy), C.c.a);
+  }
   const c = blend('c').toVar(), t = blend('t').toVar();
   const N = normalWorldGeometry, tone = n3.mul(0.16).add(n1.mul(0.10)).add(1);
   const snow = clamp(weather.snow.mul(1.35).add(n1.mul(0.12)).add(n2.mul(0.07)).sub(c.a.mul(0.32)).sub(W.r.mul(0.12)).sub(0.12), 0, 1).mul(smoothstep(0.3, 0.6, N.y)), cold = smoothstep(0.2, 0.5, snow).toVar();
@@ -145,7 +171,7 @@ function swash(w: any, up: any): { foam: any; film: any; wet: any } {
 export function seaMaterial(): Material {
   const m = new MeshStandardNodeMaterial({ roughness: 0.12, metalness: 0, color: 0x0b1c20 }), off = attribute('off', 'float'), far = off.toVarying(), at = positionWorld.xz;
   const phase = (o: any, x: any, t: any) => log(o.max(0).mul(0.25).add(5)).mul(4).sub(6.438).add(t.mul(2 / PERIOD)).add(arrive(x).mul(2));
-  const height = (o: any, x: any, t: any) => cos(phase(o, x, t).mul(6.2832)).mul(0.5).add(0.5).pow(3).sub(0.3).mul(smoothstep(0.5, 10, o)).mul(smoothstep(110, 28, o).mul(0.8).add(0.2)).mul(noise(vec2(x.div(19), t.div(9))).mul(0.3).add(0.8)).mul(0.36);
+  const height = (o: any, x: any, t: any) => cos(phase(o, x, t).mul(6.2832)).mul(0.5).add(0.5).pow(3).mul(smoothstep(0.5, 10, o)).mul(smoothstep(110, 28, o).mul(0.8).add(0.2)).mul(noise(vec2(x.div(19), t.div(9))).mul(0.3).add(0.8)).mul(0.36);
   m.positionNode = Fn(() => { const p = positionGeometry, up = (t: any) => p.add(vec3(0, height(off, p.x, t), 0)); positionPrevious.assign(up(wind.before)); return up(wind.now); })();
   const t = wind.now, h = (p: any) => noise(vec2(p.x.mul(1.2), p.y.mul(0.54).add(t.mul(0.6)))).mul(0.5).add(noise(vec2(p.x.mul(2.96).add(t.mul(0.4)), p.y.mul(1.9).add(t.mul(1.1)))).mul(0.3)), e = 0.09, calm = smoothstep(260, 30, positionView.z.negate()).mul(0.75).add(0.25);
   const ripple = vec2(h(at.add(vec2(e, 0))).sub(h(at)), h(at.add(vec2(0, e))).sub(h(at))).div(e).mul(0.055).mul(calm), slope = height(far.add(0.35), at.x, t).sub(height(far.sub(0.35), at.x, t)).div(0.7);

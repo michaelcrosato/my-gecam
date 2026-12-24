@@ -21,13 +21,13 @@ export type StudioMail =
 
 /** Where the numbers of one step stand. HEAD numbers, then echoes, sounds and engines, each with a fixed length. */
 export const LAYOUT = { HEAD: 20, ECHO: 4, SOUND: 8, ENGINE: 17 } as const;
-export interface Meter { /** dB SPL at the microphone. */ level: number; /** Gain from sound pressure to tape, dB. */ gain: number; clipped: number }
+export interface Meter { /** dB SPL at the microphone. */ level: number; /** What the camera adds itself: wind, hand, motor, hiss. */ own: number; /** Energy of the original sound on the tape beneath voices and music laid over it. */ beneath: number; /** Gain from sound pressure to tape, dB. */ gain: number; clipped: number }
 export interface StudioCore {
   mail(m: StudioMail): void;
   /** Renders 128 samples. False when nothing was heard from the game for a while and the tape stands still. */
   process(outL: Float32Array, outR: Float32Array): boolean;
   meter(): Meter;
-  /** What reached the microphone from each sound since the last call: mean square pressure in pascal. For the tools. */
+  /** What reached the microphone from each sound since the last call: mean square pressure in pascal, low notes counting less, as for an ear. Of what is laid over the programme: its energy on the tape, full scale = 1. */
   shares(): { sounds: Map<number, number>; total: number; out: number };
 }
 
@@ -37,25 +37,25 @@ export interface StudioCore {
  */
 export function createStudioCore(sr: number, makeRecorder: typeof createRecorderCore, makeEngine: typeof createEngineCore): StudioCore {
   const B = 128, HEAD = 20, ECHO = 4, SOUND = 8, ENGINE = 17, TAU = Math.PI * 2, UNIT = 1 / 32768;
-  const pole = (hz: number) => (hz > 17500 ? 1 : 1 - Math.exp((-TAU * hz) / sr)), kShelf = pole(3000);
+  const pole = (hz: number) => (hz > 17500 ? 1 : 1 - Math.exp((-TAU * hz) / sr)), kShelf = pole(3000), kDeep = pole(500);
   let seed = 88172645; const rnd = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
 
   // ---- what is playing
   interface Buf { x: Int16Array; rate: number }
   interface Head { p: number; q: number; mix: number; left: number }
   /** One path from a sound to the microphone: two gains, treble lost in walls and air, treble lost behind the camera. */
-  interface Path { gl: number; gr: number; room: number; k: number; hi: number; tl: number; tr: number; troom: number; tk: number; thi: number; a: number; b: number; c: number; e: number }
+  interface Path { gl: number; gr: number; room: number; k: number; hi: number; tl: number; tr: number; troom: number; tk: number; thi: number; a: number; b: number; c: number; w: number; e: number }
   interface Voice extends Path { id: number; x: Int16Array; ratio: number; p: number; end: number; lo: number; span: number; inc: number; tinc: number; wait: number; env: number; slope: number; fresh: boolean; over: boolean; heads: Head[] | null; wander: [number, number]; dead: boolean }
   interface Port extends Path { ring: Float32Array; d: number; v: number; td: number }
   interface Motor { id: number; core: EngineCore | null; ports: Port[]; turns: Turns | null; tyre: Turns | null; pos: number[]; ctl: { speed: number; load: number; air: number }; want: [number, number, number]; env: number; slope: number; fresh: boolean; dead: boolean; t: number }
   /** Short loops of an engine at a few speeds, made once for every engine too far away to be worth computing. */
   interface Turns { spec: EngineSpec; loops: { x: Float32Array; at: number }[]; todo: { at: number; load: number; n: number }[]; core: EngineCore | null; raw: Float32Array; done: number }
   const bufs = new Map<number, Buf>(), voices: Voice[] = [], motors: Motor[] = [], turns = new Map<string, Turns>();
-  const path = (): Path => ({ gl: 0, gr: 0, room: 0, k: 1, hi: 1, tl: 0, tr: 0, troom: 0, tk: 1, thi: 1, a: 0, b: 0, c: 0, e: 0 });
+  const path = (): Path => ({ gl: 0, gr: 0, room: 0, k: 1, hi: 1, tl: 0, tr: 0, troom: 0, tk: 1, thi: 1, a: 0, b: 0, c: 0, w: 0, e: 0 });
 
   // ---- busses
   const micL = new Float32Array(B), micR = new Float32Array(B), room = new Float32Array(B), over = new Float32Array(B), one = new Float32Array(B), two = new Float32Array(B), hallL = new Float32Array(B), hallR = new Float32Array(B);
-  let hasOver = false, now = 0, silent = 1 << 30, live = 0, duck = 1, tduck = 1, under = 1, tunder = 1, jump = false, outE = 0, micE = 0, heard = 0;
+  let hasOver = false, now = 0, silent = 1 << 30, live = 0, duck = 1, tduck = 1, under = 1, tunder = 1, jump = false, outE = 0, micE = 0, micW = 0, heard = 0;
   const state: RecorderState = { wind: 0, handling: 0, motor: 1, zoom: 0, wear: 0 }, want: RecorderState = { ...state };
   let machine: RecorderCore | null = null; const machines = new Map<string, RecorderCore>();
 
@@ -63,12 +63,12 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   function send(p: Path, g0: number, g1: number, from: number, to: number): void {
     if (jump) { p.gl = p.tl; p.gr = p.tr; p.room = p.troom; p.k = p.tk; p.hi = p.thi; }
     const s = 0.22, n = 1 / B, gl1 = p.gl + (p.tl - p.gl) * s, gr1 = p.gr + (p.tr - p.gr) * s, rm1 = p.room + (p.troom - p.room) * s; p.k += (p.tk - p.k) * 0.12; p.hi += (p.thi - p.hi) * 0.12;
-    const k = p.k, hi = p.hi, dl = (gl1 * g1 - p.gl * g0) * n, dr = (gr1 * g1 - p.gr * g0) * n, dm = (rm1 * g1 - p.room * g0) * n; let gl = p.gl * g0 + dl * from, gr = p.gr * g0 + dr * from, gm = p.room * g0 + dm * from, a = p.a, b = p.b, c = p.c, e = 0;
+    const k = p.k, hi = p.hi, dl = (gl1 * g1 - p.gl * g0) * n, dr = (gr1 * g1 - p.gr * g0) * n, dm = (rm1 * g1 - p.room * g0) * n; let gl = p.gl * g0 + dl * from, gr = p.gr * g0 + dr * from, gm = p.room * g0 + dm * from, a = p.a, b = p.b, c = p.c, w = p.w, e = 0;
     for (let i = from; i < to; i++) {
       a += (one[i] - a) * k; b += (a - b) * k; c += (b - c) * kShelf; const y = c + (b - c) * hi, l = y * gl;
-      micL[i] += l; micR[i] += y * gr; room[i] += b * gm; e += l * l; gl += dl; gr += dr; gm += dm;
+      const r = y * gr, m = (l + r) * 0.5; micL[i] += l; micR[i] += r; room[i] += b * gm; w += (m - w) * kDeep; e += (m - w) * (m - w); gl += dl; gr += dr; gm += dm;
     }
-    p.a = a + 1e-20; p.b = b; p.c = c; p.gl = gl1; p.gr = gr1; p.room = rm1; p.e += e;
+    p.a = a + 1e-20; p.b = b; p.c = c; p.w = w; p.gl = gl1; p.gr = gr1; p.room = rm1; p.e += e;
   }
 
   function play(v: Voice): void {
@@ -85,7 +85,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
       p += inc; if (v.span > 0 && p >= v.end) p -= v.span;
     }
     v.p = p; v.env = g1;
-    if (v.over) { hasOver = true; const d = (g1 - g0) / B, s = 0.03, t = v.gl + (v.tl - v.gl) * s, dg = (t - v.gl) / B; let g = g0, q = v.gl, e = 0; for (let i = from; i < to; i++) { const y = one[i] * g * q; over[i] += y; e += y * y; g += d; q += dg; } v.gl = t; v.e += e; } else send(v, g0, g1, from, to);
+    if (v.over) { hasOver = true; const d = (g1 - g0) / B, s = 0.03, t = v.gl + (v.tl - v.gl) * s, dg = (t - v.gl) / B; let g = g0, q = v.gl, e = 0, w = v.w; for (let i = from; i < to; i++) { const y = one[i] * g * q; over[i] += y; w += (y - w) * kDeep; e += (y - w) * (y - w); g += d; q += dg; } v.gl = t; v.w = w; v.e += e; } else send(v, g0, g1, from, to);
     if ((v.slope < 0 && g1 <= 0) || (to < B && v.span <= 0)) v.dead = true;
   }
 
@@ -101,7 +101,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
       for (let i = 0; i < B; i++) {
         let k = p | 0, f = p - k, y = x[k] + (x[k + 1] - x[k]) * f; p += inc; if (p >= v.end) p -= v.span;
         if (both) { k = q | 0; f = q - k; y = y * u + (x[k] + (x[k + 1] - x[k]) * f) * w; q += inc; if (q >= v.end) q -= v.span; u += da; w += db; }
-        s += (y * UNIT - s) * v.k; const z = s * g; out[i] += z; e += z * z; g += d;
+        s += (y * UNIT - s) * v.k; const z = s * g; out[i] += z; if (!h) { v.w += (z - v.w) * kDeep; e += (z - v.w) * (z - v.w); } g += d;
       }
       o.p = p; o.q = q; o.mix = m1; if (h) v.b = s; else { v.a = s; v.e += e; }
     }
@@ -256,7 +256,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     for (let i = 0; i < B; i++) {
       micL[i] += hallL[i]; micR[i] += hallR[i];
       if (cabin > 0.01) { const x = (micL[i] + micR[i]) * 0.5; let y = 0; for (const o of body) { const z = o.b * (x - o.x2) - o.c * o.y1 - o.d * o.y2; o.x2 = o.x1; o.x1 = x; o.y2 = o.y1; o.y1 = z; y += z; } y *= cabin; micL[i] += y; micR[i] += y; }
-      micE += micL[i] * micL[i];
+      const m = (micL[i] + micR[i]) * 0.5; micW += (m - micW) * kDeep; micE += (m - micW) * (m - micW);
     }
     state.wind += (want.wind - state.wind) * 0.05; state.handling += (want.handling - state.handling) * 0.2; state.motor += (want.motor - state.motor) * 0.05; state.zoom += (want.zoom - state.zoom) * 0.1; state.wear += (want.wear - state.wear) * 0.3;
     under += (tunder - under) * 0.008; if (machine) machine.process(micL, micR, outL, outR, state, hasOver ? over : null, under); else { outL.fill(0); outR.fill(0); }
@@ -267,7 +267,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   }
   return {
     mail, process,
-    meter() { const m = machine?.meter(); return { level: m?.level ?? 0, gain: m?.gainDb ?? 0, clipped: m?.clipped ?? 0 }; },
+    meter() { const m = machine?.meter(); return { level: m?.level ?? 0, own: m?.own ?? 0, beneath: m?.beneath ?? 0, gain: m?.gainDb ?? 0, clipped: m?.clipped ?? 0 }; },
     shares() { const n = Math.max(1, heard), sounds = new Map<number, number>(); for (const v of voices) { sounds.set(v.id, v.e / n); v.e = 0; } for (const m of motors) { let e = 0; for (const p of m.ports) { e += p.e; p.e = 0; } sounds.set(m.id, e / n); } const r = { sounds, total: micE / n, out: outE / n }; micE = outE = heard = 0; return r; },
   };
 }

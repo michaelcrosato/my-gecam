@@ -1,6 +1,6 @@
 import type { Vector3 } from 'three/webgpu';
 import type { Route } from '../contract.ts';
-import type { Air } from './flight-air.ts';
+import { type Air, density } from './flight-air.ts';
 import { type Sticks, wrap } from './flight.ts';
 
 const RAD = Math.PI / 180, G = 9.81;
@@ -88,7 +88,6 @@ export class Pilot {
   private circling = 0;
   private last = 0;
   private want = 0;
-  private escape = 0;
   private stuck = 0;
   private rolled = 0;
   private lined = false;
@@ -128,15 +127,18 @@ export class Pilot {
   // ---------------------------------------------------------------------------------------------- on the ground
   private parked(g: Goal): boolean {
     const a = this.a, p = a.position, o = this.out; o.roll = o.pitch = o.yaw = 0; o.throttle = 0; o.brake = 1; o.flaps = 0;
-    const under = this.strips.find((s) => { const d = along(s, p.x, p.z); return d > -60 && d < s.length + 60 && Math.abs(beside(s, p.x, p.z)) < 60; });
-    if (g.do === 'land') { const s = stripOf(g.route), d = along(s, p.x, p.z); if (d > -80 && d < s.length + 80 && Math.abs(beside(s, p.x, p.z)) < 70) { this.phase = 'stopped'; return a.now.ground < 0.8; } }
+    // Rolled out over the end? Then it taxies back onto the strip it came down on.
+    const on = (more: number) => this.strips.find((s) => { const d = along(s, p.x, p.z); return d > -more && d < s.length + more && Math.abs(beside(s, p.x, p.z)) < 60 + more * 0.1; }), under = on(60) ?? on(450);
+    if (g.do === 'land') { const s = stripOf(g.route), d = along(s, p.x, p.z); if (d > -80 && d < s.length + 80 && Math.abs(beside(s, p.x, p.z)) < 70) { this.phase = 'stopped'; return a.now.ground < 0.8; }
+      // Over the end, but near: no need to fly again, it taxies back.
+      if (d > -450 && d < s.length + 450 && Math.abs(beside(s, p.x, p.z)) < 110) { this.here = d > 0 ? s : stripOf(g.route, true); this.lined = false; this.phase = 'turning'; return false; } }
     this.rolled = 0; this.lined = false;
     if (!under) { // An unknown field: trust that somebody parked it pointing the right way.
       const h = a.now.heading * RAD, dx = Math.sin(h), dz = -Math.cos(h), l = 900; this.here = { ax: p.x, ay: p.y, az: p.z, bx: p.x + dx * l, by: p.y, bz: p.z + dz * l, length: l, heading: h, dx, dz, slope: 0 }; this.phase = 'rolling'; return false;
     }
     // Which way out: room, hills in the way, wind on the nose.
     let best: Strip | null = null, low = Infinity; const w = this.wind();
-    for (const s of this.strips) if (Math.abs(along(s, p.x, p.z)) < s.length + 200 && Math.abs(beside(s, p.x, p.z)) < 60) {
+    for (const s of this.strips) if (along(s, p.x, p.z) > -500 && along(s, p.x, p.z) < s.length + 500 && Math.abs(beside(s, p.x, p.z)) < 110) {
       const hill = this.obstacle(s.bx, s.by, s.bz, s.dx, s.dz, 2600), head = -(w.x * s.dx + w.z * s.dz), c = Math.max(0, hill - 0.055) * 900 - head * 4 + s.slope * 260 + (Math.abs(wrap(s.heading - a.now.heading * RAD)) > 1.5 ? 8 : 0);
       if (c < low) { low = c; best = s; }
     }
@@ -145,7 +147,7 @@ export class Pilot {
     return false;
   }
   /** Metres it wants for taking off. */
-  private runway(): number { const v = this.a.spec.speeds.off; return (v * v) / 2.6; }
+  private runway(): number { const v = this.a.spec.speeds.off; return (v * v) / 2.6 / (density(this.a.position.y) / 1.225) ** 2; }
   private wind(): XZ { return this.windAt ??= this.a.air.at(this.a.position.x, this.a.position.y + 10, this.a.position.z, 10, { turn: 0, e: 0, w: 0, s: 0, n: 0, dx: 0, dz: 0 }, { x: 0, y: 0, z: 0, density: 0, celsius: 0, cloud: 0, rough: 0 }); }
   private windAt: XZ | null = null;
   /** Steepest angle (as a slope) from a point over the land ahead. */
@@ -154,7 +156,8 @@ export class Pilot {
   }
   /** Back to the start of the strip and round, at a brisk walk. */
   private taxi(): void {
-    const a = this.a, p = a.position, s = this.here!, o = this.out, d = along(s, p.x, p.z), off = beside(s, p.x, p.z), h = a.now.heading * RAD, room = Math.min(s.length * 0.72, this.runway() * 1.1), start = Math.max(12, Math.min(30, s.length * 0.05));
+    const a = this.a, p = a.position, s = this.here!, o = this.out, d = along(s, p.x, p.z), off = beside(s, p.x, p.z), g = this.goal; if (g?.do === 'land' && d > 0 && d < s.length + 40 && Math.abs(off) < 40) { const q = stripOf(g.route); if (Math.abs(q.ax - s.ax) + Math.abs(q.az - s.az) < 3 || Math.abs(q.bx - s.ax) + Math.abs(q.bz - s.az) < 3) { o.throttle = 0; o.brake = 1; if (a.now.ground < 0.5) this.phase = 'stopped'; return; } }
+    const h = a.now.heading * RAD, room = Math.min(s.length * 0.72, this.runway() * 1.1), start = Math.max(12, Math.min(30, s.length * 0.05));
     let to: number, v = 7; this.lined ||= s.length - d > room || d < start;
     if (this.lined) { to = s.heading - clamp(off / 14, -0.6, 0.6); v = Math.abs(wrap(to - h)) > 0.4 ? 2.6 : 4; if (Math.abs(wrap(s.heading - h)) < 0.09 && Math.abs(off) < 5) { this.phase = 'rolling'; this.stuck = 0; return; } } else { to = s.heading + Math.PI + clamp((off - 4) / 14, -0.6, 0.6); if (Math.abs(wrap(to - h)) > 0.5) v = 2.6; else if (d < start + 40 || s.length - d > room - 25) v = 3.5; }
     const e = wrap(to - h); o.yaw = clamp(e * 1.6, -1, 1); o.roll = 0; o.pitch = 0; o.flaps = 0;
@@ -162,7 +165,7 @@ export class Pilot {
   }
   private roll(dt: number): void {
     const a = this.a, p = a.position, s = this.here!, o = this.out, off = beside(s, p.x, p.z), v = Math.max(8, a.now.ground), aim = s.heading - clamp(off / (v * 1.6), -0.3, 0.3), e = wrap(aim - a.now.heading * RAD);
-    this.rolled += dt; o.flaps = 1; o.throttle = Math.min(1, this.rolled / 1.6); o.yaw = Math.abs(e) > 0.012 ? clamp(e * 2.4, -0.7, 0.7) : 0; o.roll = 0;
+    this.rolled += dt; o.flaps = s.length < this.runway() * 1.25 ? 2 : 1; o.throttle = Math.min(1, this.rolled / 1.6); o.yaw = Math.abs(e) > 0.012 ? clamp(e * 2.4, -0.7, 0.7) : 0; o.roll = 0;
     const off2 = a.spec.speeds.off; o.pitch = a.now.cas > off2 * 0.96 ? clamp((9 - a.now.pitch) * 0.14, -0.4, 0.9) : 0;
     if (!a.onGround && a.now.height > 7) { this.phase = 'climbing'; this.want = s.heading; }
     // Not coming off: too short, too heavy. Stop while there is room.
@@ -171,31 +174,27 @@ export class Pilot {
 
   // ---------------------------------------------------------------------------------------------- in the air
   private climb(dt: number): void {
-    const a = this.a, s = this.here, o = this.out, n = a.now; o.flaps = n.height > 60 || n.cas > a.spec.speeds.climb * 0.98 ? 0 : 1; const line = s ? s.heading - clamp(beside(s, a.position.x, a.position.z) / 200, -0.3, 0.3) : this.want;
-    this.low(line, dt); if (n.height > 90) { this.phase = 'cruising'; this.free = null; this.shut = false; }
+    const a = this.a, s = this.here, o = this.out, n = a.now; o.flaps = n.cas > a.spec.speeds.climb * (n.height > 60 ? 0.86 : 0.98) ? 0 : 1; const line = s ? s.heading - clamp(beside(s, a.position.x, a.position.z) / 200, -0.3, 0.3) : this.want;
+    this.low(line, dt); if (n.height > 90 && (n.cas > a.spec.speeds.climb * 0.86 || n.height > 220)) { this.phase = 'cruising'; this.free = null; this.shut = false; }
   }
   /** Close to the ground nothing matters but the way out: straight on while it is open, else where the land stays lowest. */
   private low(line: number, dt: number): void {
-    const a = this.a, n = a.now, h = n.track * RAD, k = a.spec.speeds.cruise > 150 ? 0.25 : 0.085; if ((this.look -= dt) <= 0) {
-      this.look = 0.35; const now = this.rising(this.free ?? line); if (now < k * 0.7 && this.free !== null && this.rising(line) < k * 0.7) this.free = null;
-      else if (now > k) { let low = now, best = this.free ?? line; for (const t of [0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 3.1]) { const c = this.rising(h + t) + Math.abs(t) * 0.012 + (this.free !== null && Math.sign(t) !== Math.sign(wrap(this.free - h)) ? 0.03 : 0); if (c < low - 0.015) { low = c; best = h + t; } } this.shut = low > k * 0.45; if (best !== line && !this.shut) this.free = best; }
+    const a = this.a, n = a.now, h = n.track * RAD, k = this.slope, p = a.position; if ((this.scan -= dt) <= 0) {
+      this.scan = 0.35; const now = this.rising(this.free ?? line); if (now < k * 0.7 && this.free !== null && this.rising(line) < k * 0.7) this.free = null;
+      else if (now > k) { let low = now, best = this.free ?? line; for (const t of [0.35, -0.35, 0.7, -0.7, 1.1, -1.1, 1.6, -1.6, 2.2, -2.2, 3.1]) { const c = this.rising(h + t) + Math.abs(t) * 0.012 + (this.free !== null && Math.sign(t) !== Math.sign(wrap(this.free - h)) ? 0.03 : 0); if (c < low - 0.015) { low = c; best = h + t; } } this.shut = low > k * 0.45; if (best !== line) this.free = best; }
     }
-    // Walls all round: up in tight circles over the floor of the valley.
-    if (this.shut && n.height > 7) { const v = a.spec.speeds.climb * 0.87; this.well ??= this.hollow(this.floors(), v); const w = this.well, most = clamp(0.3 + n.height * 0.02, 0.3, 0.85); this.circle(w, 6, v, dt); if (a.assist === 'gentle') this.out.roll = clamp(this.out.roll, -most, most); this.out.flaps = n.height < 80 ? 1 : 0; return; }
-    this.steer(this.free ?? line, a.position.y + 400, a.spec.speeds.climb, dt, true); const most = clamp(0.1 + n.height * 0.012, 0.1, 0.6); if (a.assist === 'gentle') this.out.roll = clamp(this.out.roll, -most, most);
+    // Walls all round: up in tight circles over the floor of the valley, once there is height and speed for it.
+    const way = this.free ?? line; if (this.shut && n.height > 45 && n.cas > a.spec.speeds.climb * 0.88) { const v = a.spec.speeds.climb * 0.87; this.well ??= this.hollow(this.floors(), v); const w = this.well, most = clamp(0.3 + n.height * 0.02, 0.3, 0.85); this.circle(w, 6, v, dt); if (a.assist === 'gentle') this.out.roll = clamp(this.out.roll, -most, most); this.out.flaps = n.height < 80 ? 1 : 0; return; }
+    const flaps = this.out.flaps; if (n.height > 5 && this.heed(null, way, p.y + 300, dt)) { this.out.flaps = flaps; return; }
+    const S = a.spec.speeds; this.steer(way, p.y + 400, S.cruise > 150 ? S.off * 1.3 : S.climb, dt, true); const most = clamp(0.1 + n.height * 0.012, 0.1, 0.6); if (a.assist === 'gentle') this.out.roll = clamp(this.out.roll, -most, most);
   }
+  private scan = 0;
   private free: number | null = null;
   private shut = false;
   /** Places over which circling is likely to be safe: here, and along the strip it left. */
   private floors(): XZ[] { const s = this.here, p = this.a.position; return [p, ...(s && Math.hypot(s.ax - p.x, s.az - p.z) < 3000 ? [{ x: (s.ax + s.bx) / 2, z: (s.az + s.bz) / 2 }, { x: s.ax, z: s.az }, { x: s.bx, z: s.bz }] : [])]; }
   /** Steepest climb asked for by the land in a direction, over the next kilometre or so, as a slope. */
   private rising(h: number): number { const a = this.a, p = a.position; let most = -1; for (const d of [120, 220, 340, 480, 660, 900, 1250]) for (const w of [-0.14, 0, 0.14]) most = Math.max(most, (a.land(p.x + Math.sin(h + w) * d, p.z - Math.cos(h + w) * d) + Math.min(40, 8 + d * 0.06) - p.y) / d); return most; }
-  /** How much steeper than now it has to climb to clear what lies ahead, as a slope; below 0 all is well. */
-  private ahead(seconds: number, turn = 0): number {
-    const a = this.a, h = a.now.track * RAD + turn, v = Math.max(20, a.now.tas), up = -a.now.sink / v; let worst = -1;
-    for (const t of [3, 6, 10, 15, 22, 30]) if (t <= seconds) { const d = v * t, y = this.a.land(a.position.x + Math.sin(h) * d, a.position.z - Math.cos(h) * d) + 45; worst = Math.max(worst, (y - a.position.y) / d - up); }
-    return worst;
-  }
   /** Turns, climbs and keeps speed. Angles in radians, height in metres above the sea, speed as the airspeed indicator shows it. */
   private steer(heading: number, height: number, speed: number, dt: number, climbing = false): void {
     const a = this.a, n = a.now, o = this.out, S = a.spec.speeds, V = Math.max(15, n.tas), turn = wrap(heading - n.track * RAD), jet = S.cruise > 150;
@@ -203,13 +202,15 @@ export class Pilot {
     const best = a.spec.cruise < 0.65 && jet ? 25 : 0.075 * V + 1.2; let rise = clamp((height - a.position.y) * 0.1, -Math.min(jet ? 25 : 5.5, V * 0.085), best);
     // Speed comes before height: the nose goes down when it gets slow, and stays up until it has slowed down.
     if (n.cas > speed + 5 && rise < -1.2) rise = Math.max(rise, -1.2 - Math.max(0, a.position.y - height - 60) * 0.03);
-    const slow = n.cas - S.climb * (o.flaps ? 0.88 : 0.95), lim = slow < 0 ? slow * 0.55 : slow * 0.9 + 1.5, vs = Math.min(rise, best > lim && rise > lim ? Math.max(lim, -3) : rise);
+    const slow = n.cas - Math.min(S.climb * (o.flaps ? 0.88 : 0.95), speed * 0.93), lim = slow < 0 ? slow * 0.55 : slow * 0.9 + 1.5, vs = Math.min(rise, best > lim && rise > lim ? Math.max(lim, -3) : rise);
     this.aim(bank, vs, dt);
     const power = clamp(a.spec.cruise + (rise * a.mass * G) / Math.max(1, this.pull()) * 0.9 + (speed - n.cas) * 0.045, 0.08, 1);
     this.lever += (power - this.lever) * Math.min(1, dt * 0.9); o.throttle = climbing || (rise > best * 0.7 && slow < 8) ? 1 : clamp(this.lever, 0, 1); this.want = heading;
   }
   /** Bank, and metres per second up. The angle that carries the weight is learnt from what the climb dial says, slowly. */
   private aim(bank: number, vs: number, dt: number): void {
+    // Slow means no steep turns: in a bank the wings have to carry more.
+    { const a = this.a, stall = a.spec.speeds.approach * 0.92 * Math.sqrt(a.mass / a.usual) * (a.sticks.flaps > 1 ? 0.93 : 1), most = Math.max(0.12, Math.acos(clamp((stall / Math.max(12, a.now.cas)) ** 2, 0.4, 0.995))); bank = clamp(bank, -most, most); }
     const n = this.a.now, V = Math.max(15, n.tas), S = this.a.spec.speeds, off = vs + n.sink, guess = clamp(0.085 * (S.approach * 1.2 / Math.max(12, n.cas)) ** 2 - 0.045 - 0.05 * this.a.sticks.flaps / 3, -0.09, 0.22);
     if (Math.abs(this.a.now.bank) < 40) this.alpha = clamp(this.alpha + (clamp(off / V, -0.06, 0.06) * 0.35) * dt, -0.08, 0.1);
     const lean = (1 / Math.max(0.5, Math.cos(n.bank * RAD)) - 1) * (guess + 0.07); this.fly(bank, vs / V + guess + this.alpha + lean + clamp(off / V, -0.05, 0.05) * 0.35, dt);
@@ -241,35 +242,59 @@ export class Pilot {
         const w = this.sinking, floor = this.under(w) + 75; if (p.y < Math.max(fits - 12, floor + 8) || (this.circling += dt / 200) > 3) { this.sinking = null; this.path = this.way(p, gate, 0, app); this.at = 0; } else { this.circle(w, -clamp((p.y - fits) * 0.12, 1.5, 5), S.approach * 1.3, dt); return false; }
       }
       if (this.at >= this.path.length - 1 || left < 60) { if (p.y > fits + 25 && this.circling < 2.4) { this.circling += 0.3; this.sinking = this.hollow([gate, { x: s.ax, z: s.az }, { x: (s.ax + s.bx) / 2, z: (s.az + s.bz) / 2 }, { x: s.bx, z: s.bz }, p], S.approach * 1.25); return false; } if (p.y < gateHigh - 45 && this.circling < 3.5) { this.circling += dt / 60; this.well ??= this.hollow([gate, p], S.climb); this.circle(this.well, 6, S.climb, dt); this.rejoin = true; return false; } if (this.rejoin) { this.rejoin = false; this.well = null; this.path = this.way(p, gate, 0, app); this.at = 0; return false; } this.phase = 'approach'; this.last = 0; this.lever = 0.3; return false; }
-      if (this.well ? this.short() > -25 : left > 1500 && this.short() > 0) { this.spiral(dt); return false; } this.well = null;
-      const safe = this.lowest(900) + (left < 1800 ? 70 : 110), roof = a.air.base - 70, early = gateHigh - Math.max(0, left - 900) * (S.cruise > 150 ? 0.2 : 0.06), height = Math.max(Math.min(clamp(high, safe, safe + (left > 6000 ? 120 : 45)), Math.max(safe - 40, roof)), Math.min(high, early)), near = left < 4200;
-      this.guard(this.bearing(), height, near ? S.approach * (left < 1500 ? 1.18 : 1.35) : S.cruise * 0.96, dt); if (left < 3200 && a.now.cas < S.approach * 1.6) o.flaps = left < 1300 && a.now.cas < S.approach * 1.35 ? 2 : 1; return false;
+      if (this.gaining(left > 1500)) { this.spiral(dt); return false; }
+      const safe = this.lowest(900) + (left < 1800 ? 70 : 110), roof = a.air.base - 70, early = gateHigh - Math.max(0, left - (S.cruise > 150 ? 4000 : 900)) * (S.cruise > 150 ? 0.1 : 0.06), height = Math.max(Math.min(clamp(high, safe, safe + (left > 6000 ? 120 : 45)), Math.max(safe - 40, roof)), Math.min(high, early), left > 1500 ? p.y + this.short() + 70 : -1e9), jet = S.cruise > 150, near = left < (jet ? 26000 : 4200);
+      this.guard(this.bearing(), height, near ? S.approach * (left < (jet ? 9000 : 1500) ? 1.18 : jet && left > 15000 ? 1.9 : 1.35) : S.cruise * 0.96, dt); if (jet && near && a.now.cas > S.approach * (left < 9000 ? 1.25 : left > 15000 ? 2 : 1.45)) { o.brake = 1; o.throttle = Math.min(o.throttle, 0.05); } if (left < 3200 && a.now.cas < S.approach * 1.6) o.flaps = left < 1300 && a.now.cas < S.approach * 1.35 ? 2 : 1; return false;
     }
     const goal = { x: g.x, z: g.z }, d = Math.hypot(goal.x - p.x, goal.z - p.z); if (!this.path.length) this.path = this.way(p, goal, 0, null);
-    if (d < (g.near ?? Math.max(60, a.now.tas * 1.4))) { this.path = [goal]; this.at = 0; return true; }
-    this.follow2(); if (g.height === undefined) { if (this.well ? this.short() > -25 : this.short() > 0) { this.spiral(dt); return false; } this.well = null; }
-    this.guard(this.bearing(), g.height ?? this.lowest(1600) + 160, g.speed ?? S.cruise, dt); return false;
+    if (d < (g.near ?? Math.max(60, a.now.tas * 1.4, S.cruise > 150 ? a.now.tas ** 2 / 28 : 0))) { // a jet needs kilometres to turn: passing by is arriving
+      this.path = [goal]; this.at = 0; return true; }
+    this.follow2(); if (g.height === undefined && this.gaining(true)) { this.spiral(dt); return false; }
+    this.guard(this.bearing(), g.height ?? Math.max(this.lowest(1600) + 160, p.y + this.short() + 70), g.speed ?? S.cruise, dt); return false;
   }
   /** Like steer, but with an eye on the mountains. */
-  private guard(heading: number, height: number, speed: number, dt: number): void {
-    const a = this.a;
-    if ((this.look -= dt) <= 0) {
-      this.look = 0.4; const can = a.spec.speeds.cruise > 150 ? 0.35 : 0.07, n = this.ahead(this.path.length ? 10 : 22, clamp(wrap(heading - a.now.track * RAD), -0.6, 0.6));
-      if (n > can) { // cannot climb over it: turn to where the land is lowest, and keep that up until it is clear
-        let best = 0, low = 1e9; for (const t of [0.5, -0.5, 0.95, -0.95, 1.5, -1.5, 2.2, -2.2, 3]) { const c = Math.max(0, this.ahead(22, t) - can * 0.6) * 60 + Math.abs(wrap(a.now.track * RAD + t - heading)) * 0.5 + (Math.sign(t) !== Math.sign(this.escape) && this.escape ? 0.6 : 0); if (c < low) { low = c; best = t; } }
-        this.escape = best; this.need = 2.5;
-      } else if ((this.need -= 0.4) <= 0) this.escape = 0;
+  private guard(heading: number, height: number, speed: number, dt: number): void { if (!this.heed(null, heading, height, dt)) this.steer(heading, height, speed, dt); }
+  /** Metres it climbs per metre flown, at this height and weight. */
+  private get slope(): number { const a = this.a; return (a.spec.speeds.cruise > 150 ? 0.25 : 0.078) * clamp((density(a.position.y) / 1.225 - 0.45) / 0.55, 0.2, 1) * Math.min(1, (a.usual / a.mass) ** 1.5); }
+  /**
+   * Plays the next seconds in the head: turning towards a heading, or with a bank that is held, going for a height. Returns the smallest
+   * height over the land on that way, less a margin that grows with time; `end` is where it points then.
+   */
+  private foresee(bank: number | null, heading: number, height: number, seconds: number): number {
+    const a = this.a, n = a.now, p = a.position, V = Math.max(20, n.ground), S = a.spec.speeds, jet = S.cruise > 150, most = jet ? 0.95 : 0.52; let track = n.track * RAD, b = n.bank * RAD, x = p.x, z = p.z, y = p.y, up = -n.sink, spare = Math.max(0, (n.cas ** 2 - (S.climb * 0.95) ** 2) / (2 * G)) * 0.6, worst = 1e9; const h0 = Math.max(0, n.height - 2) * 0.45;
+    for (let t = 1; t <= seconds; t++) {
+      b += clamp((bank ?? clamp(wrap(heading - track) * 1.25, -most, most)) - b, -0.5, 0.5); track += (G * Math.tan(b)) / V; const more = Math.min(spare, 4), can = V * this.slope * (1.25 - 0.25 / Math.max(0.5, Math.cos(b)) ** 2) + more; spare -= more; up += clamp(clamp((height - y) * 0.1, -5.5, can) - up, -2.5, 2.5);
+      x += Math.sin(track) * V; z -= Math.cos(track) * V; y += up; worst = Math.min(worst, y - a.land(x, z) - Math.min(12 + 1.6 * t, h0 + 2.2 * t));
     }
-    if (this.escape) this.steer(a.now.track * RAD + clamp(this.escape, -1.2, 1.2), a.position.y + 200, a.spec.speeds.climb, dt, true); else this.steer(heading, height, speed, dt);
+    this.end = track; return worst;
+  }
+  private end = 0;
+  private dodge: { bank: number | null } | null = null;
+  /** Takes over when the plan would end in a hillside: the turn that keeps the most air under the wheels, climbing. True while it does. */
+  private heed(bank: number | null, heading: number, height: number, dt: number): boolean {
+    const a = this.a, p = a.position, n = a.now, S = a.spec.speeds, was = this.dodge;
+    if ((this.look -= dt) <= 0) {
+      this.look = 0.3; const T = 15;
+      if (this.foresee(bank, heading, height, T) < (was ? 25 : 0)) {
+        let top = -1e9, best: number | null = null; const lim = clamp(0.1 + n.height * 0.014, 0.12, 0.85); for (const q of [null, 0, 0.35, -0.35, 0.62, -0.62, 0.85, -0.85]) { const b = q === null ? q : clamp(q, -lim, lim), gap = this.foresee(b, heading, p.y + 300, T), c = Math.min(gap, 45) - Math.abs(wrap(this.end - heading)) * 3 - Math.abs(b ?? 0) * 3 + (was && (was.bank === b || (b !== null && was.bank !== null && b * was.bank > 0)) ? 12 : 0); if (c > top) { top = c; best = b; } }
+        this.dodge = { bank: best }; this.need = 1.2;
+      } else if ((this.need -= 0.3) <= 0) this.dodge = null;
+    }
+    const d = this.dodge; if (!d) return false; if (d.bank === null) { this.steer(heading, p.y + 200, S.climb, dt, true); return true; }
+    this.aim(d.bank, clamp((n.cas - S.climb * 0.93) * 0.6 + 2, n.height < 35 ? 0.2 : -1.5, S.cruise > 150 ? 25 : 8), dt); this.out.flaps = 0; this.out.throttle = 1; this.lever = 0.9; this.want = heading; return true;
   }
   /** Metres missing to clear the way that is left, climbing as well as it can. Above 0: gain height first. */
   private short(): number {
     if (this.time - this.shortAt < 0.5) return this.shortOf; this.shortAt = this.time;
-    const a = this.a, p = a.position, S = a.spec.speeds, k = S.cruise > 150 ? 0.25 : 0.078; let worst = -1e9, d = 0, q: XZ = p;
+    const a = this.a, p = a.position, S = a.spec.speeds, k = this.slope; let worst = -1e9, d = 0, q: XZ = p; void S;
     for (let i = this.at; i < this.path.length && d < 9000; i++) { const r = this.path[i], l = Math.max(1, Math.hypot(r.x - q.x, r.z - q.z)), nx = (r.x - q.x) / l, nz = (r.z - q.z) / l; for (let s = d ? 0 : 150; s < l && d + s < 9000; s += 110) for (const w of [-90, 0, 90]) worst = Math.max(worst, a.land(q.x + nx * s - nz * w, q.z + nz * s + nx * w) + Math.min(95, 35 + (d + s) * 0.08) - (p.y + (d + s) * k)); d += l; q = r; }
     return (this.shortOf = worst);
   }
   private shortAt = -9; private shortOf = 0;
+  /** Whether to circle for height first. Once begun it goes on until there is some to spare and the nose points the right way. */
+  private gaining(far: boolean): boolean {
+    const s = this.short(); if (!this.well) return far && s > 0; const off = Math.abs(wrap(this.bearing() - this.a.now.track * RAD)); if (s < -45 && off < 0.35) { this.well = null; return false; } return true;
+  }
   /** Circles over the lowest ground around, to gain height before a ridge or to lose it before a landing. */
   private well: (XZ & { way: number; r: number }) | null = null;
   /** The best circle near some places: over the lowest land, tight between steep hills, wide where there is room. */
@@ -284,9 +309,8 @@ export class Pilot {
   /** One step on the circle, going up or down by so many m/s. */
   private circle(w: XZ & { way: number; r: number }, vs: number, speed: number, dt: number): void {
     const a = this.a, p = a.position, dx = p.x - w.x, dz = p.z - w.z, d = Math.hypot(dx, dz), out = Math.atan2(dx, -dz), V = Math.max(15, a.now.tas), to = d > w.r * 1.8 ? out + Math.PI - w.way * Math.asin(clamp(w.r / d, 0, 1)) : out + w.way * (Math.PI / 2 + clamp((d - w.r) / w.r, -0.8, 0.8));
-    if (d > w.r * 1.8 && a.now.height > 90 && this.ahead(18) > (a.spec.speeds.cruise > 150 ? 0.3 : 0.06)) { this.guard(to, p.y + 150, speed, dt); return; }
     const S = a.spec.speeds, slow = a.now.cas - Math.min(speed, S.climb) * 0.95, up = vs > 0 ? clamp(slow * 0.6 + 2, -1.5, vs) : vs, lean = d < w.r * 1.8 ? (w.way * V * V) / (G * w.r) : 0, e = wrap(to - a.now.track * RAD);
-    const most = Math.atan((V * V) / (G * w.r)) * 1.25; this.aim(clamp(Math.atan(lean) + e * 1.1, -Math.min(0.8, most), Math.min(0.8, most)), up, dt); this.out.flaps = 0; this.want = a.now.track * RAD;
+    const most = Math.min(0.8, Math.atan((V * V) / (G * w.r)) * 1.25), bank = clamp(Math.atan(lean) + e * 1.1, -most, most); if (a.now.height > 12 && this.heed(d > w.r * 1.8 ? null : bank, to, p.y + vs * 15, dt)) return; this.aim(bank, up, dt); this.out.flaps = 0; this.want = a.now.track * RAD;
     if (vs > 0) { this.out.throttle = 1; this.lever = 0.9; } else { this.lever += (clamp(a.spec.cruise * 0.62 + (speed - a.now.cas) * 0.05 + vs * 0.03, 0.05, 0.9) - this.lever) * Math.min(1, dt); this.out.throttle = this.lever; }
   }
   private spiral(dt: number): void {
@@ -349,8 +373,8 @@ export class Pilot {
     const w = this.wind(); let best: Approach | null = null;
     for (const back of [false, true]) {
       const s = stripOf(r, back), head = -(w.x * s.dx + w.z * s.dz), touch = clamp(s.length * 0.2 - 62, 8, 60), base = Math.tan(this.a.spec.glide * RAD);
-      for (const final of [3200, 2400, 1700, 1150, 750]) {
-        let steep = base; for (let d = 100; d <= final + 260; d += 90) for (const q of [-60, 0, 60]) { const y = this.a.land(s.ax - s.dx * d - s.dz * q * Math.min(1, d / 300), s.az - s.dz * d + s.dx * q * Math.min(1, d / 300)) + clamp((d - 50) * 0.13, 0, 30) + d * 0.004; steep = Math.max(steep, (y - s.ay) / (d + touch)); }
+      const jet = this.a.spec.speeds.cruise > 150; for (const final of jet ? [9000, 7000, 5200, 3800] : [3200, 2400, 1700, 1150, 750]) {
+        let steep = base; for (let d = 100; d <= final + 260; d += 90) for (const q of [-60, 0, 60]) { const y = this.a.land(s.ax - s.dx * d - s.dz * q * Math.min(1, d / 300), s.az - s.dz * d + s.dx * q * Math.min(1, d / 300)) + clamp((d - 50) * (jet ? 0.045 : 0.13), 0, 30) + d * 0.004; steep = Math.max(steep, (y - s.ay) / (d + touch)); }
         const gx = s.ax - s.dx * (final + 260), gz = s.az - s.dz * (final + 260), may = s.ay + Math.max(steep, 0.118) * (final + 260 + touch) + 6; let rim = -1e9; for (let i = 0; i < 8; i++) for (const k of [350, 750]) rim = Math.max(rim, this.a.land(gx + Math.sin(i * 0.785) * k, gz - Math.cos(i * 0.785) * k) - (k > 500 ? 40 : 0)); const shut = Math.max(0, rim + 70 - may), walls = Math.max(0, this.obstacle(s.bx, s.by, s.bz, s.dx, s.dz, 1500) - 0.09), cost = Math.max(0, steep - base) * 2600 + Math.max(0, Math.atan(steep) / RAD - 7.5) * 260 - head * 14 - s.slope * 420 + walls * 160 + (final < 1200 ? 10 : 0) + final * 0.004 + shut * 1.4;
         if (!best || cost < best.cost) best = { strip: s, angle: Math.min(Math.atan(steep), 9 * RAD), final, touch, cost };
       }
@@ -372,7 +396,7 @@ export class Pilot {
     const h = p.y - a.land(p.x, p.z);
     // A bad approach is thrown away, not saved.
     if (d < 420 && d > 60 && (Math.abs(off) > 14 + d * 0.06 || e > 16 + d * 0.07 || e < -14 - d * 0.02 || Math.abs(n.bank) > 32) || d < -s.length * 0.35 || (e < -70 && d > 420)) return this.again();
-    if (h < clamp(2.8 + n.sink * 1.25, 5, 12) && d < 200) { this.phase = 'flare'; this.sank = n.sink; }
+    const close = Math.max(0, n.sink + V * s.slope); if (h < clamp(2.4 + close * 0.7 + close * close * 0.2, 5, 26) && d < 240) { this.phase = 'flare'; this.sank = n.sink; }
   }
   private lastV = 0; private sank = 0;
   private gusty(): number { return Math.min(4, Math.hypot(this.wind().x, this.wind().z) * 0.25); }
@@ -380,25 +404,29 @@ export class Pilot {
   private flare(dt: number): void {
     const a = this.a, p = a.position, app = this.app!, s = app.strip, n = a.now, o = this.out, V = Math.max(12, n.tas), h = Math.max(0, p.y - a.land(p.x, p.z) - (a.tailwheel ? 1.3 : 1.1)), off = beside(s, p.x, p.z), drift = -a.velocity.x * s.dz + a.velocity.z * s.dx, rot = wrap(s.heading - n.heading * RAD);
     o.flaps = 3; o.throttle = Math.max(0, o.throttle - dt * 0.7); this.lever = o.throttle;
-    const sink = 0.3 + 0.36 * h; void V; this.fly(clamp(-off * 0.018 - drift * 0.075, -0.16, 0.16), Math.min(n.pitch * RAD + clamp((n.sink - (this.sank - n.sink) / dt * 0.65 - sink) * 0.055, -0.012, 0.12), (a.tailwheel ? 11.5 : 9) * RAD), dt); this.sank = n.sink;
+    const sink = 0.3 + 0.36 * h - s.slope * V; // along the ground, also when that rises
+     this.fly(clamp(-off * 0.018 - drift * 0.075, -0.16, 0.16), Math.min(n.pitch * RAD + clamp((n.sink - (this.sank - n.sink) / dt * 0.65 - sink) * 0.055, -0.012, 0.12), (a.tailwheel ? 11.5 : 9) * RAD + Math.max(0, s.slope)), dt); this.sank = n.sink;
     // Straighten the nose along the strip just before the wheels touch, the low wing into the wind.
     if (h < 1.8) o.yaw = clamp(rot * 2.6, -0.8, 0.8);
     if (a.onGround) { this.phase = 'stopping'; this.rolled = 0; } else if (along(s, p.x, p.z) > Math.min(s.length * 0.62, s.length - 215) && h > 0.5) this.again();
   }
   private stop(): boolean {
     const a = this.a, p = a.position, s = this.app?.strip ?? this.here!, n = a.now, o = this.out, off = beside(s, p.x, p.z), v = Math.max(6, n.ground), e = wrap(s.heading - clamp(off / (v * 2), -0.2, 0.2) - n.heading * RAD); this.rolled += 1 / 60;
-    o.throttle = 0; o.roll = 0; o.pitch = a.tailwheel && a.onGround && n.cas < a.spec.speeds.off * 0.85 ? 0.7 : 0; o.yaw = Math.abs(e) > 0.015 ? clamp(e * 2.2, -0.8, 0.8) : 0;
+    o.throttle = 0; o.roll = 0; o.pitch = a.tailwheel && a.onGround && n.cas < a.spec.speeds.off * 0.8 ? 0.7 : 0; if (a.onGround && this.rolled > 0.4) o.flaps = 0; // weight on the wheels, not on the wing
+    o.yaw = Math.abs(e) > 0.015 ? clamp(e * 2.2, -0.8, 0.8) : 0;
     const room = s.length - along(s, p.x, p.z), stopIn = (n.ground * n.ground) / (2 * Math.max(8, room - 25)); o.brake = this.rolled < (s.length < 460 ? 0.25 : 0.8) ? 0 : n.ground < 6 ? 0.8 : clamp(0.35 + stopIn * 0.32, 0.35, 1); if (!a.onGround && n.height > 3.5 && n.cas > a.spec.speeds.off * 0.8) { this.phase = this.app ? 'flare' : 'climbing'; this.want = n.heading * RAD; }
     if (n.ground < 0.5) { this.phase = 'stopped'; this.lever = 0; this.windAt = null; return !!this.app; } return false;
   }
 
   // ---------------------------------------------------------------------------------------------- with others
+  private lag = 0;
   /** Keeps a place beside, or behind, somebody who moves. */
   private follow(g: Goal & { do: 'follow' }, dt: number): boolean {
     const a = this.a, p = a.position, w = g.who, h = w.heading * RAD, s = Math.sin(h), c = Math.cos(h), x = w.position.x + g.right * c - g.back * s, z = w.position.z + g.right * s + g.back * c, y = w.position.y + g.up, speed = Math.hypot(w.velocity.x, w.velocity.z), dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz), front = dx * s - dz * c, side = dx * c + dz * s;
     // Far away: cut the corner. Close: fly the same way and close the gap gently.
     const t = clamp(d / Math.max(20, a.now.tas), 0, 12), far = d > 260, to = far ? Math.atan2(dx + w.velocity.x * t, -(dz + w.velocity.z * t)) : h + clamp(side / 90, -0.5, 0.5), floor = a.land(p.x, p.z) + (g.chase ? 25 : 45);
-    const want = Math.max(a.spec.speeds.approach, speed + clamp(front * 0.07, -9, far ? 60 : 12)); this.guard(to, Math.max(floor, y), want, dt); if (!far) this.out.throttle = clamp(a.spec.cruise + (want - a.now.tas) * 0.09 + (y - p.y) * 0.012, 0, 1);
+    const drift = a.now.tas - a.now.ground, want = Math.max(a.spec.speeds.approach - drift, speed + clamp(front * 0.09, -9, far ? 60 : 12)); this.guard(to, Math.max(floor, y), want + drift, dt);
+    if (!far) { this.lag = clamp(this.lag + clamp(front, -25, 25) * 0.0011 * dt, -0.35, 0.35); this.out.throttle = clamp(a.spec.cruise + this.lag + (want - a.now.ground) * 0.09 + (y - p.y) * 0.012, 0, 1); }
     return d < 25;
   }
 }

@@ -3,7 +3,7 @@ import type { Built, Game } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import { city, landmark } from './city.ts';
-import { across, arcs, JOINT_HALF, type Plan, RoadLine, smooth } from './line.ts';
+import { across, arcs, JOINT_HALF, newPose, type Plan, RoadLine, smooth, within } from './line.ts';
 import { extra, hue, place, shift, spot, type Spot, sweep } from './mesh.ts';
 import { BLACK, dashes, DARK, glyph, GREEN, GREY, lampPost, line as ink, rail, RED, sign, STEEL, stripe } from './parts.ts';
 import { type Section, Works } from './works.ts';
@@ -53,12 +53,12 @@ const inBay = (bay: [number, number], a: number) => { const t = (((a - bay[0]) %
 
 export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   const o = options('place.expressway', opts, { seed: ['integer', 1], km: ['positive', 16], tunnels: ['integer', 3], lanes: ['integer', 3], style: ['mixed|city|bay', 'mixed'] }) as Required<ExpresswayOptions>;
-  const lanes = Math.max(2, Math.min(4, o.lanes)), metres = Math.max(4, Math.min(40, o.km)) * 1000, r = new Random(o.seed * 7 + 3), { plan, bay } = loop(r.fork('plan'), metres, o.style);
+  const lanes = within('place.expressway', 'lanes', o.lanes, 2, 4), metres = within('place.expressway', 'km', o.km, 4, 40) * 1000, r = new Random(o.seed * 7 + 3), { plan, bay } = loop(r.fork('plan'), metres, o.style);
   const bare = new RoadLine(plan, { lanes, laneWidth: LANE }), L = bare.length, n = plan.x.length, zones: Zone[] = [], tunnels: { from: number; to: number }[] = [];
 
   // Tunnels: the first one early, the others spread over the city.
   const wet = (d: number) => { const i = Math.round((d / L) * (bare.rows - 1)); return inBay(bay, Math.atan2(bare.pz[i], bare.px[i])); }, q = r.fork('tunnels');
-  for (let i = 0; i < o.tunnels; i++) { const land = o.style === 'mixed' ? L * 0.68 : L, from = 900 + (land - 2200) * ((i + (i ? q.range(0.1, 0.5) : 0.12)) / Math.max(1, o.tunnels)), to = from + q.range(420, 980); if (!wet(from) && !wet(to) && to < land - 300) tunnels.push({ from, to }); }
+  for (let i = 0; i < within('place.expressway', 'tunnels', o.tunnels, 0, 9); i++) { const land = o.style === 'mixed' ? L * 0.68 : L, from = 900 + (land - 2200) * ((i + (i ? q.range(0.1, 0.5) : 0.12)) / Math.max(1, o.tunnels)), to = from + q.range(420, 980); if (!wet(from) && !wet(to) && to < land - 300) tunnels.push({ from, to }); }
   const tunnelAt = (d: number, more = 0) => tunnels.find((t) => d > t.from - more && d < t.to + more);
   for (let d = 0; d < L; d += 10) { const kind = tunnelAt(d) ? 'tunnel' : wet(d) ? 'bay' : 'city', z = zones[zones.length - 1]; if (z?.kind === kind) z.to = Math.min(L, d + 10); else zones.push({ from: d, to: Math.min(L, d + 10), kind }); }
 
@@ -250,8 +250,18 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   // The city and the bay.
   const R0 = L / (2 * Math.PI), dry = (x: number, z: number) => !(inBay(bay, Math.atan2(z, x)) && o.style !== 'city' && Math.hypot(x, z) > R0 - 330);
   land(w, R0, dry);
-  city(w, axis, r.fork('city'), { street: 0, half: W, build: (x, z) => (dry(x, z) && merges.every((m) => m.ramp.away(x, z, 60) > 17) && crossings.every((c) => { const u = (x - c.x) * c.fx + (z - c.z) * c.fz, v = (x - c.x) * -c.fz + (z - c.z) * c.fx; return Math.abs(u) > CROSS / 2 + 25 || Math.abs(v) > 22; }) ? 1 : 0), skip: (d) => !!tunnelAt(d, 12) });
-  if (o.style !== 'bay') { const at = tunnels[0] ? tunnels[0].to + 1000 : L * 0.2, a = axis.at(at, 330).point, e = axis.at(at, -330).point, p = Math.hypot(a.x, a.z) < Math.hypot(e.x, e.z) ? a : e; landmark(w, p.x, p.z, 0, 20); }
+  // The orange tower stands where the road points at it for as long as possible, then bends away.
+  let tower: { x: number; z: number; from: number; sx: number; sz: number; fx: number; fz: number; far: number } | null = null, best = 9; const view = newPose();
+  if (o.style !== 'bay') for (let d = 560; d < L; d += 40) for (const far of [620, 780, 940]) {
+    const q = axis.pose(d, newPose()), x = q.x + Math.sin(q.heading) * far, z = q.z - Math.cos(q.heading) * far, near = axis.nearest({ x, z }); if (tunnelAt(d, 60) || !dry(x, z) || Math.abs(near.side) < 105) continue;
+    let off = 0; for (let k = 1; k <= 4; k++) { const v = axis.pose(d - k * 130, view), a = Math.atan2(x - v.x, v.z - z) - v.heading; off = Math.max(off, tunnelAt(d - k * 130, 20) ? 9 : Math.abs(Math.atan2(Math.sin(a), Math.cos(a)))); }
+    if (off < best) { best = off; tower = { x, z, from: d - 420, sx: q.x, sz: q.z, fx: Math.sin(q.heading), fz: -Math.cos(q.heading), far }; }
+  }
+  /** How much of its height a house may have here: none at the foot of the tower, little in front of it. */
+  const room = (x: number, z: number) => { if (!tower) return 1; const u = (x - tower.sx) * tower.fx + (z - tower.sz) * tower.fz, v = Math.abs((x - tower.sx) * -tower.fz + (z - tower.sz) * tower.fx); return Math.hypot(x - tower.x, z - tower.z) < 74 ? 0 : u > 20 && u < tower.far && v < 46 ? 0.45 : 1; };
+  city(w, axis, r.fork('city'), { street: 0, half: W, build: (x, z) => (dry(x, z) && merges.every((m) => m.ramp.away(x, z, 60) > 17) && crossings.every((c) => { const u = (x - c.x) * c.fx + (z - c.z) * c.fz, v = (x - c.x) * -c.fz + (z - c.z) * c.fx; return Math.abs(u) > CROSS / 2 + 25 || Math.abs(v) > 22; }) ? room(x, z) : 0), skip: (d, gap) => gap < 20 && !!tunnelAt(d, 12) });
+  if (tower) landmark(w, tower.x, tower.z, 0, 20);
+  avenues(w, axis, r.fork('avenues'), dry);
   if (bridge > 0) pylons(w, axis, bridge, W);
   w.finish(axis);
   // A city lights its own sky; the moonlight that makes other nights playable would only turn it grey.
@@ -259,6 +269,7 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   if (g.sky.moonlight === 9) g.sky.moonlight = 1;
 
   const lane = (k: number) => (Math.max(0, Math.min(lanes - 1, k)) - (lanes - 1) / 2) * LANE, spots: Record<string, Vector3> = { start: route.at(0).point };
+  if (tower) spots.tower = route.at(route.nearest(axis.at(tower.from, -C).point).distance).point;
   tunnels.forEach((t, i) => { spots['tunnel' + (i + 1)] = route.at(route.nearest(axis.at(t.from, -C).point).distance).point; });
   const ourSpot = (d: number) => route.at(route.nearest(axis.at(d, -C).point).distance).point; merges.forEach((m, i) => { spots['ramp' + (i + 1)] = ourSpot(m.at); }); crossings.forEach((c, i) => { spots['crossing' + (i + 1)] = ourSpot(c.d); });
   if (bridge > 0) spots.bridge = route.at(route.nearest(axis.at(bridge, -C).point).distance).point;
@@ -277,6 +288,15 @@ function land(w: Works, R: number, dry: (x: number, z: number) => boolean): void
     const j = (i + 1) % N; if (wet !== wetAt(j, k)) { const l = [P(b, rings[k], -3), P(b, rings[k + 1], -3), P(b, rings[k + 1], 0), P(b, rings[k], 0)]; if (wet) l.reverse(); conc.face(l[0], l[1], l[2], l[3], 0, 0, 90, 3, extra(0.5, 0.3, 0.5, 0)); }
   }
   s.far = true;
+}
+
+/** Headlamps and tail lamps on the avenues of the ground picture (see Look.streets: every 444 and 406 metres, a little turned). */
+function avenues(w: Works, axis: RoadLine, r: Random, dry: (x: number, z: number) => boolean): void {
+  const GAP = 62, reach = axis.length / (2 * Math.PI) + 1100;
+  for (const [apart, along] of [[444, true], [406, false]] as const) for (let k = Math.floor(-reach / apart); k * apart < reach; k++) for (const f of [1, -1]) {
+    const u = (k + 0.5) * apart - f * r.range(3, 8), speed = r.range(9, 15), start = r.range(0, GAP), X = (p: number, q: number) => 0.94 * p - 0.34 * q, Z = (p: number, q: number) => 0.34 * p + 0.94 * q, dx = along ? X(0, f) : X(f, 0), dz = along ? Z(0, f) : Z(f, 0);
+    for (let v = -reach + start; v < reach; v += GAP) { if (r.chance(0.3)) continue; const x = along ? X(u, v) : X(v, u), z = along ? Z(u, v) : Z(v, u); if (Math.abs(axis.nearest({ x, z }).side) < 850 && dry(x, z) && dry(x + dx * GAP, z + dz * GAP)) w.glints.car(x, 0.75, z, dx, dz, GAP, speed); }
+  }
 }
 
 /** Metres from the middle of the bridge to each of its gates. */

@@ -10,13 +10,13 @@ import { Vehicles } from '../engine/src/vehicles/index.ts';
 import { World } from '../engine/src/world/index.ts';
 import { oval, pass, TestRoute } from '../games/lab-cars/route.ts';
 
-const index = JSON.parse(fs.readFileSync(new URL('../library/index/vehicles.json', import.meta.url), 'utf8')), ROAD = Object.keys(index).filter((k) => index[k].data?.drive);
+const read = (f: string) => JSON.parse(fs.readFileSync(new URL(`../library/index/${f}.json`, import.meta.url), 'utf8')), index = read('vehicles'), sounds = read('sounds'), ROAD = Object.keys(index).filter((k) => index[k].data?.drive);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 /** Stands in for the parts of the engine that are not tested here: answers every call with itself. */
 const quiet = (): any => { const no: any = new Proxy(function () {}, { get: (_, k) => (k === 'done' ? true : typeof k === 'symbol' ? undefined : no), apply: () => no, set: () => true }); return no; };
 /** A game with a world, vehicles and nothing else. */
 async function make(seed = 5) {
-  const items: any = {}; for (const k in index) items[k] = { id: k, ...index[k] };
+  const items: any = {}; for (const all of [index, sounds]) for (const k in all) items[k] = { id: k, ...all[k] };
   const assets = new Assets({ items, bytes: async () => new Uint8Array(0) }), g: any = { scene: new THREE.Scene(), rng: new Random(seed), made: new Map(), assets, lines: [] as string[], log(...w: unknown[]) { g.lines.push(w.join(' ')); }, time: 0, sky: { night: false, wet: 0, falling: 0, weather: 'clear' }, sound: quiet(), cam: quiet(), input: quiet(), spec: { where: [39, -77] }, engine: { eye: { position: V(0, 2, 0), quaternion: new THREE.Quaternion() }, view: { electronics: { zoom: 1 } }, extra: [] } };
   g.world = new World(g); g.vehicles = new Vehicles(g); await assets.loadAll(Object.keys(index)); return g as { world: World; vehicles: Vehicles; scene: THREE.Scene; sky: any; engine: any; lines: string[]; made: Map<string, any>; rng: Random };
 }

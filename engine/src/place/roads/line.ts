@@ -1,5 +1,20 @@
 import { Vector3 } from 'three/webgpu';
-import type { Route } from '../../contract.ts';
+import type { Place, Route } from '../../contract.ts';
+import { fail } from '../../core/errors.ts';
+
+/** A place as everywhere in the engine, [x, z], [x, y, z] or a Vector3, as x, z and, where given, height. */
+export function xzh(q: Place): number[] { if (Array.isArray(q)) return q.length === 3 ? [q[0], q[2], q[1]] : [...q]; const v = q as Vector3; return v?.y === undefined ? [v?.x, v?.z] : [v.x, v.z, v.y]; }
+/** A list of places to lay a road along. */
+export function course(part: string, name: string, list: readonly Place[], least: 2 | 3): number[][] {
+  const out = list.map(xzh);
+  if (out.length < least || !out.every((q) => (q.length === 2 || q.length === 3) && q.every(Number.isFinite))) fail(part, `${name} must be a list of at least ${least === 2 ? 'two' : 'three'} places`, `write ${name}: ${least === 2 ? '[[0, 0], [120, -60], [180, -200]]' : '[[-300, 0], [300, 0], [380, 250], [-200, 300]]'}, each [x, z] or [x, height, z] in metres.`);
+  return out;
+}
+/** Says so when a number is outside of what a place can be built with. */
+export function within(part: string, name: string, value: number, low: number, high: number, unit = ''): number {
+  if (!(value >= low && value <= high)) fail(part, `${name} is ${value}`, `${name} can be ${low} to ${high}${unit && ' ' + unit}.`);
+  return value;
+}
 
 /** A road seen from above as many points, about a metre apart. */
 export interface Plan { x: number[]; z: number[]; closed: boolean }
@@ -24,9 +39,16 @@ export const JOINT_LIFT = 0.012, JOINT_HALF = 0.85;
 const CELL = 48;
 
 /** The middle line of a road by distance. Everything is looked up in tables a metre apart, so `at` and `nearest` cost well under a microsecond. */
+/** A place for a television camera: where its lens is, and which part of the road it films best (metres along the route). */
+export interface TvCamera { position: Vector3; from: number; to: number }
+
 export class RoadLine implements Route {
   readonly length: number;
   readonly closed: boolean;
+  private crew: readonly TvCamera[] | (() => readonly TvCamera[]) = [];
+  /** Where a television crew would film this road from, in driving order and without gaps; empty on roads nobody races on. Looked for when somebody asks. */
+  get cameras(): readonly TvCamera[] { if (typeof this.crew === 'function') this.crew = this.crew(); return this.crew; }
+  set cameras(c: readonly TvCamera[] | (() => readonly TvCamera[])) { this.crew = c; }
   readonly lanes: number;
   readonly laneWidth: number;
   readonly crown: number;

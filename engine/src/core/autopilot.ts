@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import type { Game, Pad, Place, Route, Target, Vehicle } from '../contract.ts';
+import type { Game, Pad, Person, Place, Route, Target, Vehicle } from '../contract.ts';
 import type { VirtualSource } from '../input/input.ts';
 import { fail } from './errors.ts';
 
@@ -39,6 +39,31 @@ export class Bot implements Pad {
     if (Math.abs(yaw) > 0.4 || Math.abs(pitch) > 0.4) this.v.look('look', -ease(yaw) * RAD, ease(pitch) * RAD);
     return Math.abs(yaw) < 3 && Math.abs(pitch) < 3;
   }
+
+  shoot(who: Person): boolean {
+    const g = this.g, eye = g.cam.position, me = g.player.person, chest = who.joint('chest').getWorldPosition(new Vector3()), mine = [g.player, me, me?.object];
+    const free = who.alive && g.world.sees(eye, chest, [who, who.object, ...mine]);
+    if (this.mark !== who) { this.mark = who; this.steady = 0; }
+    this.v.set('aim', free);
+    if (!free) { this.steady = 0; return false; }
+    this.steady = this.lookAt(who) && g.weapons.inSight === who ? this.steady + 1 / 60 : Math.max(0, this.steady - 1 / 30);
+    // Whoever stands in front of or behind them could catch a bullet that misses or goes through: step aside first.
+    const dir = chest.clone().sub(eye).normalize(), far = eye.distanceTo(chest);
+    const risk = g.people.all.find((p) => {
+      if (p === who || p === me || !p.alive || p.mood === 'angry') return false;
+      const c = p.joint('chest').getWorldPosition(new Vector3()), off = c.clone().sub(eye), along = off.dot(dir);
+      return along > 0.4 && along < far + 14 && off.addScaledVector(dir, -along).length() < 0.35 + along * 0.05 && g.world.sees(eye, c, [who, who.object, p, p.object, ...mine]);
+    });
+    if (risk) { if (g.time > this.aside.until) this.aside = { until: g.time + 0.9, way: this.aside.way * (g.time - this.aside.until < 0.2 ? -1 : 1) }; this.v.vector('move', this.aside.way * 0.7, 0); this.steady = 0; return true; }
+    const gun = g.weapons.current;
+    if (gun && gun.rounds === 0) { if (g.time - this.fired > 0.6) { this.fired = g.time; this.v.press('reload'); } return true; }
+    if (this.steady > 0.3 && g.time - this.fired > 0.33) { this.fired = g.time; this.v.press('fire'); }
+    return true;
+  }
+  private mark: Person | null = null;
+  private steady = 0;
+  private fired = -9;
+  private aside = { until: -9, way: 1 };
 
   walkTo(to: Place | Target, o: { run?: boolean; near?: number } = {}): boolean {
     const p = this.g.player, goal = this.where(to), near = o.near ?? 0.9, d = Math.hypot(goal.x - p.position.x, goal.z - p.position.z);

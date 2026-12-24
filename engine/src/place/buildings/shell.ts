@@ -253,15 +253,16 @@ function opening(s: Shell, w: Wall, o: Opening): void {
     const q: V3[] = x ? (way > 0 ? [[a0, y + h0, d], [a1, y + h0, d], [a1, y + h1, d], [a0, y + h1, d]] : [[a1, y + h0, d], [a0, y + h0, d], [a0, y + h1, d], [a1, y + h1, d]]) : way > 0 ? [[d, y + h0, a1], [d, y + h0, a0], [d, y + h1, a0], [d, y + h1, a1]] : [[d, y + h0, a0], [d, y + h0, a1], [d, y + h1, a1], [d, y + h1, a0]];
     b.quad(pane, q, [[0, 0], [1, 0], [1, 1], [0, 1]]);
   };
+  const open = kind === 'open'; // a hole in a mud wall: one can see, shoot and be shot through it
   const cols = o.o.cols ?? (width > 1.3 ? 1 : 2), rows = o.o.rows ?? 1, a0 = o.a + F * 0.6, a1 = o.b - F * 0.6, h0 = o.y0 + 0.02, h1 = o.y1 - F * 0.6;
-  if (kind === 'sash') {
+  if (open) { /* no frame, no pane */ } else if (kind === 'sash') {
     const n = Math.max(1, Math.round(width / 1.15)), up = o.o.open ? 0.32 * (h1 - h0) : 0;
     for (let i = 0; i < n; i++) { const p = a0 + ((a1 - a0) * i) / n, q = a0 + ((a1 - a0) * (i + 1)) / n, m = (h0 + h1) / 2; frame(p, m - 0.02, q, h1, at, cols, rows); frame(p, h0 + up, q, m + 0.02 + up, at + D * way, cols, rows); if (i) bx(sash, p - 0.03, h0, at - 0.03, p + 0.03, h1, at + 0.06, undefined, 'y'); }
   } else if (kind === 'fixed') { const n = Math.max(1, Math.round(width / 1.6)); for (let i = 0; i < n; i++) frame(a0 + ((a1 - a0) * i) / n, h0, a0 + ((a1 - a0) * (i + 1)) / n, h1, at, cols, rows, 0.05); }
   else { frame(a0, h0, (a0 + a1) / 2 + 0.02, h1, at, 1, rows); frame((a0 + a1) / 2 - 0.02, h0, a1, h1, at + D * way, 1, rows); } // slider
-  casing(room, face, way, 0.07, 0.016, true);
+  if (!open) casing(room, face, way, 0.07, 0.016, true);
   zoneOf(room);
-  { const p = face + 0.05 * way; bx(trim, o.a - 0.1, o.y0 - 0.028, Math.min(at + 0.03 * way, p), o.b + 0.1, o.y0 + 0.002, Math.max(at + 0.03 * way, p), undefined, 'x', tone); bx(trim, o.a - 0.07, o.y0 - 0.1, Math.min(face, face + 0.014 * way), o.b + 0.07, o.y0 - 0.028, Math.max(face, face + 0.014 * way), undefined, 'x', tone); }
+  if (!open) { const p = face + 0.05 * way; bx(trim, o.a - 0.1, o.y0 - 0.028, Math.min(at + 0.03 * way, p), o.b + 0.1, o.y0 + 0.002, Math.max(at + 0.03 * way, p), undefined, 'x', tone); bx(trim, o.a - 0.07, o.y0 - 0.1, Math.min(face, face + 0.014 * way), o.b + 0.07, o.y0 - 0.028, Math.max(face, face + 0.014 * way), undefined, 'x', tone); }
   if (s.outside) {
     b.zone = 'outside';
     const m = s.outside.trim, f = outer - 0.02 * way, k = 1 - s.outside.age * 0.25;
@@ -270,7 +271,7 @@ function opening(s: Shell, w: Wall, o: Opening): void {
     const sl = outer - 0.06 * way; bx(s.outside.sill ?? m, o.a - 0.1, o.y0 - 0.07, Math.min(outer + 0.07 * way, sl), o.b + 0.1, o.y0, Math.max(outer + 0.07 * way, sl), undefined, 'x', k);
     if (s.outside.shutters && width < 1.4) for (const e of [o.a - 0.1 - width * 0.42, o.b + 0.1]) { const g = outer - 0.03 * way, W = width * 0.42, lo2 = Math.min(outer, g), hi2 = Math.max(outer, g), sh = s.outside.shutters; bx(sh, e, o.y0 - 0.03, lo2, e + W, o.y1 + 0.03, hi2, undefined, 'y', 0.8); for (let q = o.y0 + 0.05; q < o.y1 - 0.04; q += 0.055) bx(sh, e + 0.04, q, Math.min(g, g - 0.01 * way), e + W - 0.04, q + 0.035, Math.max(g, g - 0.01 * way), undefined, 'x', 1.05); }
   }
-  s.solids.box('glass', ...(x ? [o.a, y + o.y0, at - 0.01] : [at - 0.01, y + o.y0, o.a]) as V3, ...(x ? [o.b, y + o.y1, at + 0.01] : [at + 0.01, y + o.y1, o.b]) as V3);
+  if (!open) s.solids.box('glass', ...(x ? [o.a, y + o.y0, at - 0.01] : [at - 0.01, y + o.y0, o.a]) as V3, ...(x ? [o.b, y + o.y1, at + 0.01] : [at + 0.01, y + o.y1, o.b]) as V3);
   s.windows.push({ wall: w, o, level: w.level, inside: room, x: x ? mid : at, y: y + (o.y0 + o.y1) / 2, z: x ? at : mid, way, width: width - 2 * F, height: height - 2 * F });
 }
 

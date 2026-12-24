@@ -6,13 +6,15 @@ lamps after dark, and switch far pieces off by themselves. Set the time with `da
 ```ts
 const road = g.place.expressway({ km: 16, seed: 4, tunnels: 3 });         // Tokyo 1993, closed loop, traffic on the left
 const pass = g.place.mountainRoad({ km: 6, seed: 3, tunnels: 1 });        // hairpins up and over; style: 'japan' | 'alpine', forest: 'cedar' | 'mixed' | 'autumn'
-const track = g.place.raceTrack({ layout: 'forest_ring' });               // also 'hill_park' 'airfield' 'oval'; or points: [[-300, 0], [300, 0], [380, 250], ...]
+const track = g.place.raceTrack({ layout: 'forest_ring' });               // also 'hill_park' 'airfield'; or points: [[-300, 0], [300, 0], [380, 250], ...]
+const speedway = g.place.raceTrack({ layout: 'oval', km: 1.1, banking: 18 }); // American short track, left turns only: 0.9 to 1.6 km, 12 to 24 degrees
 const hw = g.place.highway({ scene: 'desert', km: 14 });                  // or 'suburb'; American, closed loop; along: [[x, z], ...] gives it two ends
 const lane = g.place.countryRoad({ along: [[0, 0], [80, -40], [210, -60]] }); // or km and seed; style 'us' | 'eu', surface 'paved' | 'gravel', season 'summer' | 'autumn'
 const field = g.place.airfield({ length: 1100, heading: 90, at: [0, 0] });    // surface 'paved' | 'grass', parked: 6 aircraft
 ```
 More options: expressway and highway `lanes` (per direction, default 3 and 2), expressway `style: 'mixed' | 'city' | 'bay'`; raceTrack `width`, `crowd` 0..1;
-countryRoad and airfield `land: false` to lie on ground you made before.
+countryRoad and airfield `land: false` to lie on ground you made before. Points in `along` and `points` are `[x, z]` or `[x, height, z]`; mountainRoad takes `along` too.
+Lengths: expressway and highway 4 to 40 km, mountainRoad 1 to 16, countryRoad 0.1 to 30.
 
 **Routes.** Every place has `route`, the middle line by distance in metres:
 ```ts
@@ -25,12 +27,14 @@ A closed route goes round: distances past `route.length` start again. `at(distan
 
 | place | besides `route`, `spots`, `object`, `contains(p)` | `spots` |
 |---|---|---|
-| expressway, highway | `lane(n)` metres to the right of lane n; `opposite` route of oncoming traffic; `zones` and `tunnels` as `{ from, to }`; `route.joints` where the deck thumps | start, tunnel1.., ramp1.., crossing1.., bridge (highway: start) |
+| expressway, highway | `lane(n)` metres to the right of lane n; `opposite` route of oncoming traffic; `zones` and `tunnels` as `{ from, to }`; `route.joints` where the deck thumps | start, tower (the straight that leads to it), tunnel1.., ramp1.., crossing1.., bridge (highway: start) |
 | mountainRoad | `route` the whole two-lane road (for racing); `ours`, `oncoming` one lane each (for traffic); `hairpins`, `tunnels`, `height(x, z)` | start, pass, shrine, hairpin1.., tunnel1.., end |
 | countryRoad | `route`, `ours`, `oncoming`, `height(x, z)` | start, farm1.., end |
-| raceTrack | `line` the racing line (give this to drivers), `pit` lane, `corners` `{ at, from, to, right, radius }`, `sectors`, `grid(n)` start places, `lights = 'off' \| 'red' \| 'green'`, `height(x, z)` | start, pit, paddock, corner1.., stand1.. |
+| raceTrack | `line` the racing line (give this to drivers), `pit` lane, `stalls(n)` where a car stops in it (`stallCount`), `corners` `{ at, from, to, right, radius }`, `sectors`, `grid(n)` start places, `lights = 'off' \| 'red' \| 'yellow' \| 'green'`, `height(x, z)` | start, pit, corner1.., stand1..; paddock; oval: tower, infield, flagstand |
 | airfield | `route` the runway, `taxiway`, `heading`, `height(x, z)` | threshold, far_threshold, apron, hangar, tower, office, pump, windsock, gate |
 
+Race tracks and mountainRoad also know where television would stand: `route.cameras` is a list of `{ position, from, to }` in metres along the route,
+without gaps, each with a free view of its stretch. `g.cam.trackside(track.route, car)` can use them.
 A spot is a point on the road (or in front of the building): `const d = road.route.nearest(road.spots.tunnel1).distance`.
 
 A race in a few lines:
@@ -51,5 +55,5 @@ Good to know
 - Cost: about 1 ms of processor and 2 to 5 ms of light per picture, 3 seconds to load.
 - One road per game: they all start around [0, 0] and two would lie on top of each other. Only `airfield` has `at`.
 
-Mistakes people make: passing a lane number as `side`; calling `at()` with a point (use `nearest`); points of a track crossing each other;
+Mistakes people make: passing a lane number as `side`; calling `at()` with a point (use `nearest`); points of a track that are not in driving order;
 putting a car on `route` of a mountain road with side 0 (that is the middle of the road: use `pass.ours`).

@@ -94,7 +94,8 @@ export class Line {
     if (v) return v;
     const n = this.n, K = race ? (this.pull(), this.racingK!) : null; v = new Float32Array(n);
     const holds = new Float32Array(n); // grip at each point, with what the banking gives or takes
-    for (let i = 0; i < n; i++) { let k = K ? K[i] : 0; if (!K) for (let j = -1; j <= 1; j++) k += this.at((i + j) * this.ds).k / 3; this.at(i * this.ds); holds[i] = grip + Math.max(-0.1, Math.min(0.15, -this.lean * Math.sign(k))); const q = Math.abs(k), a = q - down * G; v[i] = a <= 1e-5 ? 140 : Math.min(140, Math.sqrt((holds[i] * G) / a)); }
+    for (let i = 0; i < n; i++) { let k = K ? K[i] : 0; if (!K) for (let j = -1; j <= 1; j++) k += this.at((i + j) * this.ds).k / 3; this.at(i * this.ds); const t = Math.max(-0.2, Math.min(0.62, -this.lean * Math.sign(k))), hold = (g: number) => (g + t) / Math.max(0.45, 1 - g * t), N = Math.max(0, (1 + hold(grip) * t) / Math.sqrt(1 + t * t) - 1); holds[i] = hold(grip * (1 - (0.15 * N) / (1 + 0.35 * N))); // a banked bend carries part of the car and presses on the tyres, which then hold a little less for their load
+      const q = Math.abs(k), a = q - down * G; v[i] = a <= 1e-5 ? 140 : Math.min(140, Math.sqrt((holds[i] * G) / a)); }
     // Brake early enough: from each point back along the road, with what grip the bend leaves over.
     for (let round = 0; round < (this.closed ? 2 : 1); round++) for (let i = n - 1; i >= 0; i--) { const j = i + 1 < n ? i + 1 : this.closed ? 0 : i, w = v[j], k = K ? Math.abs(K[i]) : Math.abs(this.at(i * this.ds).k), side = Math.min(1, (w * w * k) / (holds[i] * G + down * G * w * w)), a = brake * G * Math.sqrt(Math.max(0.12, 1 - side * side)); v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * a * this.ds)); }
     this.limits.set(key, v);

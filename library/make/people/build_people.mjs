@@ -3,7 +3,7 @@
 // Works from the avatars listed in cast.json. Geometry is quantised and meshopt-compressed, pictures are AVIF.
 import fs from 'node:fs'; import path from 'node:path'; import { fork } from 'node:child_process';
 import { need } from './lib/need.mjs'; import { readTGA } from './lib/tga.mjs'; import { bakeAO, makeBVH } from './lib/bake.mjs';
-import { camouflage, garments, raster, smooth, texelMap } from './lib/paint.mjs'; import { RECIPES } from './lib/recipes.mjs';
+import { camouflage, garments, raster, smooth, texelMap, blank } from './lib/paint.mjs'; import { RECIPES } from './lib/recipes.mjs';
 const { default: sharp } = await need('sharp'), { Document, NodeIO } = await need('@gltf-transform/core'), { KHRMeshQuantization, EXTMeshoptCompression, EXTTextureAVIF } = await need('@gltf-transform/extensions'), { MeshoptEncoder, MeshoptSimplifier } = await need('meshoptimizer');
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready;
 const HERE = import.meta.dirname, LIB = path.resolve(HERE, '../..'), CAST = JSON.parse(fs.readFileSync(path.join(HERE, 'cast.json'), 'utf8'));
@@ -35,8 +35,8 @@ async function build(id) {
   const t0 = Date.now(), c = CAST[id], a = load(c.from); for (const p of a.prims) p.kind = kindOf(p.material);
   if (c.drop) a.prims = a.prims.filter((p) => !new RegExp(c.drop).test(p.material));
   await RECIPES[c.recipe]?.shape?.(a, c, NAMES); S = a.height > 1.95 ? 3 : 2;
-  // How open every vertex is to the sky, and how thin the body is there.
-  { const solid = (p) => p.kind !== 'hair' && p.kind !== 'glasses'; let nv = 0, ni = 0; for (const p of a.prims) { nv += p.nv; if (solid(p)) ni += p.I.length; } const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), I = new Uint32Array(ni); let v = 0, q = 0; for (const p of a.prims) { P.set(p.P, v * 3); N.set(p.N, v * 3); if (solid(p)) { for (let i = 0; i < p.I.length; i++) I[q + i] = p.I[i] + v; q += p.I.length; } p.v0 = v; v += p.nv; } const r = bakeAO(P, N, makeBVH(P, I)); for (const p of a.prims) { p.ao = r.ao.slice(p.v0, p.v0 + p.nv); p.thin = r.thin.slice(p.v0, p.v0 + p.nv); } }
+  // How open every vertex is to the sky.
+  { const solid = (p) => p.kind !== 'hair' && p.kind !== 'glasses'; let nv = 0, ni = 0; for (const p of a.prims) { nv += p.nv; if (solid(p)) ni += p.I.length; } const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), I = new Uint32Array(ni); let v = 0, q = 0; for (const p of a.prims) { P.set(p.P, v * 3); N.set(p.N, v * 3); if (solid(p)) { for (let i = 0; i < p.I.length; i++) I[q + i] = p.I[i] + v; q += p.I.length; } p.v0 = v; v += p.nv; } const ao = bakeAO(P, N, makeBVH(P, I)); for (const p of a.prims) p.ao = ao.slice(p.v0, p.v0 + p.nv); }
   const of = (k) => a.prims.filter((p) => p.kind === k), jn = NAMES, head = of('head')[0], body = of('body')[0];
   const doc = new Document(), buf = doc.createBuffer(); doc.createExtension(KHRMeshQuantization).setRequired(true); doc.createExtension(EXTTextureAVIF).setRequired(true); doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.QUANTIZE });
   const root = doc.createNode(id), scene = doc.createScene(id).addChild(root); doc.getRoot().setDefaultScene(scene);
@@ -55,6 +55,7 @@ async function build(id) {
   let dye = null;
   async function maps(p, k, w, h, nw, nh) {
     const src = texOf(p, 'color'), col = await resize(src, w, h, 3), oz = Math.min(512, w), oh = Math.round((oz * h) / w), lo = await resize(src, oz, oh, 3), sp = texOf(p, 'specular'), spec = sp ? await resize(sp, oz, oh, 3) : null, nt = texOf(p, 'normal'), nrm = nt ? await resize(nt, nw, nh, 3) : null, n = oz * oh, mask = new Float32Array(n), tm = oz === oh ? texelMap(p, oz) : null;
+    if (k === 'body' && c.blank) blank(col, w, h, c.blank);
     if (k !== 'gear') for (let i = 0; i < n; i++) mask[i] = like(lo[i * 3], lo[i * 3 + 1], lo[i * 3 + 2]);
     if (k === 'body' && c.recipe && /tall|ape/.test(c.recipe)) { p.mask = mask; p.mz = oz; } else if (k === 'body') { // whole pieces of the unwrapped body are skin or cloth
       const isl = islands(p.I, p.nv), sum = {}, cnt = {}, hand = {}, ok = new Uint8Array(n); raster(p.I, p.U, oz, oh, (px, t) => { const r = isl(p.I[t * 3]); sum[r] = (sum[r] || 0) + mask[px]; cnt[r] = (cnt[r] || 0) + 1; }); for (let i = 0; i < p.nv; i++) if (isHand(i, p)) hand[isl(i)] = 1;
@@ -95,7 +96,7 @@ async function build(id) {
   const shadeOf = (p, i, part) => { const o = p.ao[i], w = (re) => { let s = 0; for (let k = 0; k < 4; k++) if (re.test(jn[p.J[i * 4 + k]])) s += p.W[i * 4 + k]; return s; }; if (part === 'eyes') { const v = 0.42 + 0.58 * Math.max(o, 0.3); return [v * 0.86, v * 0.83, v * 0.82]; } if (part === 'hair') { const v = clamp(0.35 + 0.65 * o); return [v, v, v]; } if (part === 'head' || part === 'skin') { const inside = part === 'head' && o < 0.3 && w(/jaw|lip|Lip|tongue|Mouth/) > 0.4; if (inside) return [0.62, 0.36, 0.33]; return [clamp(Math.pow(o, 0.62)), clamp(Math.pow(o, 0.92)), clamp(Math.pow(o, 1.0))].map((v) => Math.max(v, 0.12)); } const v = Math.max(0.1, Math.pow(o, 0.95)); return [v, v, v]; };
   function mesh(nm, parts) { // parts: [{ p, I, material }] of one vertex pool
     const P = [], N = [], U = [], J = [], W = [], A = [], T = {}, I = parts.map(() => []); let base = 0; const tn = [...new Set(parts.flatMap(({ p }) => Object.keys(p.T)))].filter(() => nm !== 'eyes'); for (const t of tn) T[t] = [];
-    const seen = new Map(); parts.forEach(({ p, I: src, part }, g) => { if (!seen.has(p)) seen.set(p, new Map()); const keep = seen.get(p); for (const i of src) { const key = i * 2 + (part === 'skin' ? 1 : 0); if (!keep.has(key)) { keep.set(key, base++); for (let k = 0; k < 3; k++) { P.push(p.P[i * 3 + k]); N.push(p.N[i * 3 + k]); for (const t of tn) T[t].push(p.T[t]?.[i * 3 + k] ?? 0); } U.push(p.U[i * 2], p.U[i * 2 + 1]); for (let k = 0; k < 4; k++) { J.push(p.J[i * 4 + k]); W.push(p.W[i * 4 + k]); } A.push(...shadeOf(p, i, part), p.thin[i]); } I[g].push(keep.get(key)); } });
+    const seen = new Map(); parts.forEach(({ p, I: src, part }, g) => { if (!seen.has(p)) seen.set(p, new Map()); const keep = seen.get(p); for (const i of src) { const key = i * 2 + (part === 'skin' ? 1 : 0); if (!keep.has(key)) { keep.set(key, base++); for (let k = 0; k < 3; k++) { P.push(p.P[i * 3 + k]); N.push(p.N[i * 3 + k]); for (const t of tn) T[t].push(p.T[t]?.[i * 3 + k] ?? 0); } U.push(p.U[i * 2], p.U[i * 2 + 1]); for (let k = 0; k < 4; k++) { J.push(p.J[i * 4 + k]); W.push(p.W[i * 4 + k]); } A.push(...shadeOf(p, i, part), 1); } I[g].push(keep.get(key)); } });
     const all = new Uint32Array(I.flat()), [remap, un] = MeshoptEncoder.reorderMesh(all, true, true), re = (x, k) => { const r = new Float32Array(un * k); for (let i = 0; i < base; i++) if (remap[i] !== 0xffffffff) for (let j = 0; j < k; j++) r[remap[i] * k + j] = x[i * k + j]; return r; };
     const idx = I.map((l) => Uint32Array.from(l, (i) => remap[i])), nv = un, Pn = re(P, 3), Nn = re(N, 3), Un = re(U, 2), Jn = re(J, 4), Wn = re(W, 4), An = re(A, 4), step = 4;
     const n8 = new Int8Array(nv * 3), w8 = new Uint8Array(nv * 4), ac = (t, x, norm = false) => doc.createAccessor('', buf).setType(t).setArray(x).setNormalized(norm);
@@ -120,7 +121,7 @@ async function build(id) {
   return glb.length;
 }
 /** Several pieces that share one material become one. */
-function joinPrims(l) { if (l.length === 1) return l[0]; const cat = (k, C = Float32Array) => { const n = l.reduce((s, p) => s + p[k].length, 0), r = new C(n); let o = 0; for (const p of l) { r.set(p[k], o); o += p[k].length; } return r; }; let v = 0; const I = []; for (const p of l) { for (const i of p.I) I.push(i + v); v += p.nv; } const T = {}; for (const t of new Set(l.flatMap((p) => Object.keys(p.T)))) { T[t] = new Float32Array(v * 3); let o = 0; for (const p of l) { if (p.T[t]) T[t].set(p.T[t], o); o += p.nv * 3; } } return { nv: v, P: cat('P'), N: cat('N'), U: cat('U'), J: cat('J', Uint8Array), W: cat('W'), ao: cat('ao'), thin: cat('thin'), I: Uint32Array.from(I), T }; }
+function joinPrims(l) { if (l.length === 1) return l[0]; const cat = (k, C = Float32Array) => { const n = l.reduce((s, p) => s + p[k].length, 0), r = new C(n); let o = 0; for (const p of l) { r.set(p[k], o); o += p[k].length; } return r; }; let v = 0; const I = []; for (const p of l) { for (const i of p.I) I.push(i + v); v += p.nv; } const T = {}; for (const t of new Set(l.flatMap((p) => Object.keys(p.T)))) { T[t] = new Float32Array(v * 3); let o = 0; for (const p of l) { if (p.T[t]) T[t].set(p.T[t], o); o += p.nv * 3; } } return { nv: v, P: cat('P'), N: cat('N'), U: cat('U'), J: cat('J', Uint8Array), W: cat('W'), ao: cat('ao'), I: Uint32Array.from(I), T }; }
 
 const only = opt('only', null)?.split(','), jobs = +opt('jobs', 1), ids = only ?? Object.keys(CAST), stale = rest.includes('--force') || only ? ids : ids.filter((id) => !fs.existsSync(`${OUT}/${id}.glb`));
 if (jobs > 1) { // one process per person at a time: encoding AVIF is slow

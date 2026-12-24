@@ -13,6 +13,7 @@ const plants = Object.keys(items), kit = (name, about, needs) => { items['place:
 const INDEX = path.join(L, 'index/nature.json'); if (fs.existsSync(INDEX)) for (const [id, it] of Object.entries(JSON.parse(fs.readFileSync(INDEX, 'utf8')))) if (it.kind === 'terrain' || it.kind === 'backdrop') items[id] = it;
 for (const f of extra ? fs.readdirSync(extra).filter((x) => /^entries_.*\.json$/.test(x)).sort() : []) Object.assign(items, JSON.parse(fs.readFileSync(path.join(extra, f), 'utf8')));
 if (extra && fs.existsSync(path.join(extra, 'backdrops.json'))) Object.assign(items, JSON.parse(fs.readFileSync(path.join(extra, 'backdrops.json'), 'utf8')));
+for (const [id, it] of Object.entries(items)) if (it.kind === 'terrain' && extra && fs.existsSync(path.join(extra, `rounds_${id}.json`))) it.data.round = JSON.parse(fs.readFileSync(path.join(extra, `rounds_${id}.json`), 'utf8')); // from rounds.mjs
 const wood = plants.filter((p) => /^veg_(bark|spray|twigs|leaf|fern|shrub|grass)/.test(p)), floor = ['leaves', 'litter', 'rot', 'moss', 'mud', 'cliff'].map((n) => 'veg_ground_' + n);
 kit('forest', 'woods to walk in', [...wood, ...floor]);
 // Models other parts made: only those that exist.

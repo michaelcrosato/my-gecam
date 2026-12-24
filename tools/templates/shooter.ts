@@ -36,10 +36,8 @@ export default game({
   autopilot(g, s, pad) {
     const next = s.people.find((p) => !p.done);
     if (!next) return;
-    const inside = s.house.roomAt(g.player.position), seen = inside && g.world.sees(g.cam.position, next.who.joint('chest').getWorldPosition(g.cam.position.clone()), [next.who, g.player]);
-    pad.set('aim', !!seen);
-    if (!seen) return void pad.walkTo(next.who, { near: 1.5 });
-    if (g.player.position.distanceTo(next.who.position) > 3) pad.walkTo(next.who, { near: 3 }); else pad.vector('move', 0, 0);
-    if (pad.lookAt(next.who) && next.armed && next.who.mood === 'angry') pad.press('fire');
+    const near = pad.walkTo(next.who, { near: 3 });
+    if (next.armed && next.who.mood === 'angry') pad.shoot(next.who);   // aims, waits for steady sights, spares bystanders
+    else if (near) { pad.set('aim', true); pad.lookAt(next.who); }      // a pistol pointed at them makes most people give up
   },
 });

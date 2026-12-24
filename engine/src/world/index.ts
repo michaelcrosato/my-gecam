@@ -41,6 +41,12 @@ export class World implements WorldPart {
     return object;
   }
 
+  /** Makes something that is not a mesh solid, for example ground worked out by a function: it answers the same questions as a TriMesh, in world space. Taken away with remove(owner). */
+  heights(owner: Object3D, solid: { min: Vector3; max: Vector3; surface: Surface }): void {
+    this.solids.push({ object: owner, owner, mesh: solid as unknown as TriMesh, toWorld: new Matrix4(), toLocal: new Matrix4(), box: new Box3(solid.min.clone(), solid.max.clone()), get surface() { return solid.surface; }, moves: false } as Solid);
+    this.dirty = true; this.version++;
+  }
+
   private solidify(owner: Object3D, asBox: boolean, surface: Surface | undefined, moves: boolean): void {
     const put = (object: Object3D, mesh: TriMesh, m: Matrix4, mat?: Material) => {
       const s: Solid = { object, owner, mesh, toWorld: m.clone(), toLocal: m.clone().invert(), box: new Box3(), surface: surface ?? (mat?.userData.ground as Surface) ?? 'concrete', moves };
@@ -163,7 +169,7 @@ export class World implements WorldPart {
   }
 
   /** The lowest floor with room to stand on; with `from`, the first floor below that height. */
-  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface } {
+  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface; none?: true } {
     if (!Number.isFinite(x) || !Number.isFinite(z)) fail('world.ground', `the point is ${x}, ${z}`, 'a calculation before this call produced a broken number.');
     let y = from ?? 5000, ceiling = Infinity, best: Hit | null = null;
     const p = new Vector3(x, y, z);
@@ -175,7 +181,7 @@ export class World implements WorldPart {
       ceiling = h.point.y;
       y = h.point.y - 0.02;
     }
-    return best ? { y: best.point.y, normal: best.normal, surface: best.surface } : { y: 0, normal: UP.clone(), surface: 'dirt' };
+    return best ? { y: best.point.y, normal: best.normal, surface: best.surface } : { y: 0, normal: UP.clone(), surface: 'dirt', none: true };
   }
 
   point(p: Place): Vector3 {

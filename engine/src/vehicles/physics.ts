@@ -67,6 +67,8 @@ export class Chassis {
   readonly curve: (rpm: number) => number;
   readonly maxTorque: number;
   private readonly flywheel: number; private readonly drag0: number; private readonly peak: number; private readonly kp = 0.115;
+  /** Share of the air drag that somebody driving in front takes away. */
+  tow = 0;
   /** Forward acceleration and sideways acceleration in m/s2 felt by the driver, smoothed. */
   ax = 0; ay = 0; az = 0;
   /** Forces pushed on from outside this step (wind, tests). */
@@ -231,7 +233,7 @@ export class Chassis {
       q.turn += q.spin * h;
     }
     // ---- air
-    const v2 = this.vx * this.vx + this.vy * this.vy + this.vz * this.vz, v = Math.sqrt(v2), dragF = 0.6 * d.cda * v; this.fx -= this.vx * dragF; this.fy -= this.vy * dragF; this.fz -= this.vz * dragF;
+    const v2 = this.vx * this.vx + this.vy * this.vy + this.vz * this.vz, v = Math.sqrt(v2), dragF = 0.6 * d.cda * (1 - this.tow) * v; this.fx -= this.vx * dragF; this.fy -= this.vy * dragF; this.fz -= this.vz * dragF;
     if (d.lift[0] || d.lift[1]) { const s = this.speed, q = 0.6 * s * s, [fl, , rl] = W, za = fl.z - this.cz, zb = rl.z - this.cz, a = q * d.lift[0], b = q * d.lift[1]; this.push(ux * a, uy * a, uz * a, this.px + bx * za, this.py + by * za, this.pz + bz * za); this.push(ux * b, uy * b, uz * b, this.px + bx * zb, this.py + by * zb, this.pz + bz * zb); }
     // ---- move
     const im = h / m, gx = this.fx * im, gy = this.fy * im, gz = this.fz * im; this.vx += gx; this.vy += gy; this.vz += gz;

@@ -86,6 +86,12 @@ export class Space {
     if (!this.fits(s.x, s.z, s.facing, s.w, s.d)) return false;
     if (o.front) { const a = (180 - s.facing) * RAD, k = (s.d + o.front) / 2; if (!this.fits(s.x + Math.sin(a) * k, s.z + Math.cos(a) * k, s.facing, s.w * 0.8, o.front, true)) return false; }
     if (o.low) { this.fill(s.x, s.z, s.facing, s.w, s.d, THING); return true; }
+    return this.settle(s);
+  }
+  /** The same for something that stands partly under or against other furniture, like a chair at a table. */
+  join(s: Spot): boolean { return this.cells(s.x, s.z, s.facing, s.w, s.d, (i) => i >= 0 && this.grid[i] !== WALL && this.grid[i] !== KEEP) && this.settle(s); }
+  /** Takes the floor for it, unless somebody would then be walled in. */
+  private settle(s: Spot): boolean {
     this.body ??= BODIES.find(([lo, hi]) => { const f = this.flood(lo, hi); this.lost = f.lost; return f.all; }) ?? null; // as the empty room allows
     const old = this.grid.slice();
     this.fill(s.x, s.z, s.facing, s.w, s.d, THING);
@@ -234,6 +240,14 @@ export class Space {
     }
     return null;
   }
+  /** Some places one can stand on and get to, for whoever wants to choose the best. */
+  places(n: number): { x: number; z: number }[] {
+    const reach = this.keys.length ? this.flood(...BODIES[1]).seen : null, out: { x: number; z: number }[] = [];
+    for (let i = 0; i < 400 && out.length < n; i++) { const x = this.rng.range(this.x0 + 0.3, this.x1 - 0.3), z = this.rng.range(this.z0 + 0.3, this.z1 - 0.3); if ((!reach || reach[Math.floor((z - this.z0) / CELL) * this.nx + Math.floor((x - this.x0) / CELL)] === 1) && this.fits(x, z, 180, 0.62, 0.62, true) && this.empty(x, z)) out.push({ x, z }); }
+    return out;
+  }
+  /** Nearest free standing place to a point, within `reach` metres. */
+  close(x: number, z: number, reach = 0.6): { x: number; z: number } | null { const k = this.nearest(this.sums([], false), x, z, BODIES[1], Math.round(reach / CELL)); return k < 0 ? null : { x: this.x0 + ((k % this.nx) + 0.5) * CELL, z: this.z0 + (Math.floor(k / this.nx) + 0.5) * CELL }; }
   /** Is there really nothing solid within arm's reach of the hips? */
   private empty(x: number, z: number): boolean { return !this.real || this.cells(x, z, 180, 0.62, 0.62, (i) => i >= 0 && !this.real![i]); }
   /** A place on the floor for a person: free all round, far from the doors if wanted. */

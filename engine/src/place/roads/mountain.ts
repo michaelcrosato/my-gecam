@@ -1,12 +1,14 @@
-import type { Built, Game } from '../../contract.ts';
+import type { Built, Game, Place } from '../../contract.ts';
 import { fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import type { Vector3 } from 'three/webgpu';
+import { person } from './crowd.ts';
 import { Green } from './green.ts';
 import { hills, Land } from './land.ts';
-import { newPose, type Plan, RoadLine, smooth, through } from './line.ts';
+import { course, newPose, type Plan, RoadLine, smooth, through, within } from './line.ts';
 import { extra, hue, shift, spot, type Spot, sweep } from './mesh.ts';
 import { DARK, dashes, glyph, GREY, lampPost, line as ink, ORANGE, poster, rail, RED, RUST, sign, STEEL, stripe, WHITE, YELLOW_LINE } from './parts.ts';
+import { Sight, television } from './television.ts';
 import { type Section, Works } from './works.ts';
 
 export interface MountainOptions {
@@ -18,7 +20,7 @@ export interface MountainOptions {
   style?: 'japan' | 'alpine';
   forest?: 'cedar' | 'mixed' | 'autumn';
   /** Your own course as [x, z] or [x, z, height]; the mountain is then built around it. */
-  along?: number[][];
+  along?: readonly Place[];
 }
 export interface TwoWayRoad extends Built {
   /** Middle of the whole road, two lanes wide: for racing lines. `at(distance, side)`: side is metres to the right. */
@@ -76,11 +78,10 @@ function climb(M: Heights, r: Random, metres: number, crest: number, grade: numb
 export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad {
   const o = options('place.mountainRoad', opts, { seed: ['integer', 1], km: ['positive', 6], tunnels: ['integer', 1], style: ['japan|alpine', 'japan'], forest: 'cedar|mixed|autumn?', along: 'array?' }) as MountainOptions & Required<Pick<MountainOptions, 'seed' | 'km' | 'tunnels' | 'style'>>;
   clear.length = 0;
-  const r = new Random(o.seed * 13 + 5), metres = Math.max(1, Math.min(16, o.km)) * 1000, grade = 0.066, slope = 0.44, crest = -((metres / 2) * grade) / slope - 20, h = hills(o.seed * 31 + 7), japan = o.style === 'japan', forest = o.forest ?? (japan ? 'cedar' : 'mixed');
+  const r = new Random(o.seed * 13 + 5), along = o.along && course('place.mountainRoad', 'along', o.along, 2), metres = within('place.mountainRoad', 'km', o.km, 1, 16) * 1000, grade = 0.066, slope = 0.44, crest = -((metres / 2) * grade) / slope - 20, h = hills(o.seed * 31 + 7), japan = o.style === 'japan', forest = o.forest ?? (japan ? 'cedar' : 'mixed');
   let plan!: Plan, pins: { i: number; right: boolean }[] = [], y: Float64Array, shape: Heights;
-  if (o.along) {
-    if (o.along.length < 2 || !o.along.every((p) => Array.isArray(p) && p.length >= 2 && p.every(Number.isFinite))) fail('place.mountainRoad', 'along must be a list of places', 'write at least two: along: [[0, 0, 0], [120, -60, 8], [40, -160, 18]] with x, z and height in metres.');
-    const t = through(o.along, false, 5); plan = t; y = Float64Array.from(t.t, (v) => { const a = Math.floor(v), b = Math.min(o.along!.length - 1, a + 1); return (o.along![a][2] ?? 0) * (1 - (v - a)) + (o.along![b][2] ?? 0) * (v - a); }); smooth(y, 20, false);
+  if (along) {
+    const t = through(along, false, 5); plan = t; y = Float64Array.from(t.t, (v) => { const a = Math.floor(v), b = Math.min(along.length - 1, a + 1); return (along[a][2] ?? 0) * (1 - (v - a)) + (along[b][2] ?? 0) * (v - a); }); smooth(y, 20, false);
     const l = new RoadLine(plan, { lanes: 2, laneWidth: LANE, y }), side = r.chance(0.5) ? 1 : -1; // a hillside that falls across the road
     shape = (x, z) => { const q = l.nearest({ x, z }), p = l.pose(q.distance, newPose()); return p.y + q.side * side * slope + h(x / 60, z / 60) * Math.min(9, Math.abs(q.side) * 0.25); };
   } else {
@@ -97,7 +98,7 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
   // Which side is the hill on?
   const rough: Heights = (x, z) => shape(x, z) + h(x / 23, z / 23) * 2.1 + h(x / 7.5, z / 7.5) * 0.6, uphill = (d: number) => { const p = route.pose(d, P), a = shape(p.x + p.rx * 13, p.z + p.rz * 13), b = shape(p.x - p.rx * 13, p.z - p.rz * 13); return a > b ? 1 : -1; };
   const tunnels: { from: number; to: number }[] = [], tr = r.fork('tunnels');
-  for (let i = 0; i < o.tunnels; i++) for (let k = 0; k < 30; k++) { const len = tr.range(110, 240), from = tr.range(L * 0.12, L * 0.85), to = from + len; if (to > L - 100 || hair.some((q) => q.at > from - 60 && q.at < to + 60) || tunnels.some((t) => from < t.to + 300 && to > t.from - 300)) continue; let bend = 0; for (let d = from; d < to; d += 8) bend = Math.max(bend, Math.abs(route.pose(d, P).curve)); if (bend < 0.02) { tunnels.push({ from, to }); break; } }
+  for (let i = 0; i < within('place.mountainRoad', 'tunnels', o.tunnels, 0, 5); i++) for (let k = 0; k < 30; k++) { const len = tr.range(110, 240), from = tr.range(L * 0.12, L * 0.85), to = from + len; if (to > L - 100 || hair.some((q) => q.at > from - 60 && q.at < to + 60) || tunnels.some((t) => from < t.to + 300 && to > t.from - 300)) continue; let bend = 0; for (let d = from; d < to; d += 8) bend = Math.max(bend, Math.abs(route.pose(d, P).curve)); if (bend < 0.02) { tunnels.push({ from, to }); break; } }
   const IN = 20, inside = (d: number, m = 0) => tunnels.some((t) => d > t.from + m && d < t.to - m), mounds = tunnels.map((t) => { const a = route.pose((t.from + t.to) / 2, newPose()); return { x: a.x, z: a.z, y: a.y, r: (t.to - t.from) * 0.5 - 6 }; });
   const natural: Heights = (x, z) => { let n = rough(x, z); for (const m of mounds) { const d = Math.hypot(x - m.x, z - m.z) / (m.r * 1.35); if (d < 1) { const k = 1 - d * d; n = Math.max(n, n * (1 - k) + (m.y + 17 + h(x / 20, z / 20) * 3) * k); } } return n; };
 
@@ -113,7 +114,7 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
   const asphalt = look.road({ skin: 'asphalt_cracked', lanes: 2, laneWidth: LANE, half: HALF, age: 0.85, tint: 0.82, dust: '#6a5f4c', oil: 0.8 }), cq = r.fork('walls'), green = new Green(w);
   const every = (from: number, to: number, step: number, fn: (d: number) => void, off = 0) => { for (let i = Math.ceil((from - off) / step), d = i * step + off; d < to; i++, d += step) fn(d); };
   list.forEach((s, i) => {
-    const u0 = s.from, at = route.stations(s.from, s.to, { half: HALF, most: 7 }), paint = s.soup(look.paint(), false), fine = s.soup(look.kit(), false), signs = s.soup(look.signs(japan ? 'signs_jp' : 'signs_us')), q = r.fork('section' + i), number = extra(0, 0, (i + 1) / 255, 0);
+    const u0 = s.from, at = route.stations(s.from, s.to, { half: HALF, most: 7 }), paint = s.soup(look.paint(), false), kit = s.soup(look.kit()), fine = s.soup(look.kit(), false), signs = s.soup(look.signs(japan ? 'signs_jp' : 'signs_us')), q = r.fork('section' + i), number = extra(0, 0, (i + 1) / 255, 0);
     sweep(s.soup(asphalt), route, at, [[-HALF, 0], [0, 0], [HALF, 0]], { e: number, v0: -HALF, u0 }); sweep(s.solid('asphalt'), route, at, [[-HALF, 0], [0, 0], [HALF, 0]]);
     for (const x of [-LANE + 0.05, LANE - 0.05]) stripe(paint, route, at, x, 0.14, ink(0.55), u0);
     if (japan) stripe(paint, route, at, 0, 0.14, ink(0.5, YELLOW_LINE), u0); else dashes(paint, route, s.from, s.to, 0, 0.12, 3, 6, ink(0.45), u0);
@@ -146,6 +147,8 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
       const out = b.right ? -1 : 1;
       for (let e = -14; e <= 14; e += 4) { const p = spot(route, b.at + e, out * (HALF + 0.75), 0, out * 40); fine.box(p, -0.03, 0, -0.03, 0.03, 1.2, 0.03, GREY, 'D'); sign(signs, jp, japan ? (b.right ? 'red_right' : 'red_left') : b.right ? 'chevron_right' : 'chevron_left', shift(p, 0, 1.35, 0.05), { back: fine }); }
       if (japan) { mirror(s, spot(route, b.at, out * (HALF + 1.1), 0, out * 52)); mirror(s, spot(route, b.at + 3, out * (HALF + 1.1), 0, out * 128)); }
+      // People who know where to stand at night.
+      if (q.chance(0.5)) for (let n = q.int(4, 8), at = b.at - 11 + q.range(0, 6); n > 0; n--) { at += q.range(0.55, 2.6); const wall = uphill(at) === out, p = spot(route, at, out * (HALF + (wall ? q.range(0.66, 0.8) : q.range(0.74, 1.1))), 0, out * 90 + q.bell(35)); person(kit, shift(p, 0, Math.max(land.height(p.x, p.z) - p.y, -0.14), 0), q.pick([0x34383e, 0x40557c, 0xd8d4c8, 0x7a2a26, 0x5c5a54, 0x8a9aae]), q, q.chance(0.15)); } // right behind the rail: a step further the bank falls away
       if (q.chance(japan ? 0.6 : 0.25)) lamp(s, b.at + 6, out * (HALF + 1.6), b.right ? 0 : 180, q.chance(0.5));
       const before = b.at - 95; if (before > 10) { board(s, before, japan ? (b.right ? 'warn_hair_right' : 'warn_hair_left') : b.right ? 'curve_right' : 'curve_left', 1); if (japan && q.chance(0.7)) glyph(s.soup(look.marks(), false), marks, route, 'slow_jp', before + 25, -LANE / 2 - 0.1, 1.5, 11, ink(0.55)); }
     }
@@ -162,12 +165,14 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
       const kind = forest === 'cedar' ? (q.chance(0.78) ? 'fir' : 'broad') : forest === 'autumn' ? q.pick(['autumn', 'autumn', 'broad', 'fir'] as const) : q.pick(['fir', 'broad', 'broad', 'fir', 'autumn'] as const), size = kind === 'fir' ? q.range(0.75, 1.5) : q.range(0.75, 1.35);
       green.add(kind, x, land.height(x, z) - 0.1, z, size, q.range(0, 6.28), q, e.edge < 55, q.range(0.9, 1.25));
     }
-    for (let k = 0, n = Math.round(len * 3.4); k < n; k++) { const d = s.from + q.next() * len, side = q.chance(0.5) ? 1 : -1, off = side * (HALF + 0.75 + 15 * q.next() ** 1.5), p = route.pose(d, P), x = p.x + p.rx * off, z = p.z + p.rz * off; if (inside(d, -2) || yard(d) || land.edge(x, z).edge < 0.6) continue; const t = q.next(); green.add(t < 0.34 ? 'dry' : t < 0.72 ? 'fern' : 'bush', x, land.height(x, z), z, q.range(0.7, 1.35), q.range(0, 6.28), q, false); }
+    for (let k = 0, n = Math.round(len * 3.4); k < n; k++) { const d = s.from + q.next() * len, side = q.chance(0.5) ? 1 : -1, off = side * (HALF + 0.75 + 15 * q.next() ** 1.5), p = route.pose(d, P), x = p.x + p.rx * off, z = p.z + p.rz * off; if (inside(d, -2) || yard(d) || land.edge(x, z).edge < 0.6) continue; const t = q.next(); green.add(t < 0.16 ? 'dry' : t < 0.68 ? 'fern' : 'bush', x, land.height(x, z), z, q.range(0.7, 1.35), q.range(0, 6.28), q, false); }
   });
   green.finish(r.fork('shapes'));
   // The lights of a town in the valley.
-  const tq = r.fork('town'); if (!o.along) for (let k = 0; k < 420; k++) { const a = tq.range(-0.9, 0.9), d = 1500 + 3200 * tq.next() ** 0.7, x = Math.sin(a) * d, z = Math.cos(a) * d; w.glints.add(x, natural(x, z) + 6, z, tq.pick([0xffc080, 0xffd8a0, 0xffb060, 0xf0f6ff, 0xc8ffe0]), tq.range(600, 5000), 0.3); }
+  const tq = r.fork('town'); if (!along) for (let k = 0; k < 420; k++) { const a = tq.range(-0.9, 0.9), d = 1500 + 3200 * tq.next() ** 0.7, x = Math.sin(a) * d, z = Math.cos(a) * d; w.glints.add(x, natural(x, z) + 6, z, tq.pick([0xffc080, 0xffd8a0, 0xffb060, 0xf0f6ff, 0xc8ffe0]), tq.range(600, 5000), 0.3); }
   w.finish(route);
+  // Someone with a camera beside the road, up the bank or on the walkway of a tunnel; most of them at the bends.
+  route.cameras = () => television(route, new Sight(w.object), r.fork('television'), { edge: () => HALF + 0.4, ground: (x, z) => land.height(x, z), heights: [0], behind: [0.9, 2.4, 5, 9, 14], most: 120, least: 34, line: () => -LANE / 2, perches: tunnels.flatMap((t) => Array.from({ length: Math.floor((t.to - t.from) / 45) + 1 }, (_, k) => route.at(t.from + 6 + k * 45, HALF + 0.25).point).map((p) => p.setY(p.y + 1.7))) });
   if (g.sky.moonlight === 9) g.sky.moonlight = 2.5; // headlamps light this road; behind them it is dark
 
   function lamp(s: Section, d: number, x: number, yaw: number, warm: boolean): void {

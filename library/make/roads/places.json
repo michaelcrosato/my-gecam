@@ -74,7 +74,8 @@
    "leaf_fir",
    "leaf_broad",
    "leaf_autumn",
-   "leaf_shrub"
+   "leaf_shrub",
+   "marks"
   ],
   "also": [
    "crowd_stand",
@@ -103,7 +104,6 @@
   "about": "A small airfield with runway, hangars and tower",
   "roads": [
    "asphalt_cracked",
-   "asphalt_pit",
    "concrete_grey",
    "grass_withered",
    "metal_corrugated",

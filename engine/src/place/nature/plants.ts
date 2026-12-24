@@ -27,6 +27,17 @@ export function tuft(sheet: string, seed: number, layer: Layers, o: { size?: num
   return { leaf: m };
 }
 
+/** Mown grass, blade by blade: bent strips of two pieces. The picture only lends its colour, a spot inside a green leaf. */
+export function blades(seed: number, layer: Layers, o: { count: number; tall: number; wide: number; spread: number }): Look {
+  const g = new Random(seed * 41 + 13), m = new Mold(), l = layer('leaf_atlas');
+  for (let i = 0; i < o.count; i++) {
+    const a = g.range(0, 6.28), r = Math.sqrt(g.next()) * o.spread, x = Math.cos(a) * r, z = Math.sin(a) * r, h = o.tall * g.range(0.45, 1.15), w = o.wide * g.range(0.7, 1.25) * 0.5, b = g.range(0, 6.28), D = [Math.cos(b), Math.sin(b)], lean = g.range(0.15, 0.85), cell = 12 + g.int(0, 11), u = ((cell % 8) + g.range(0.42, 0.58)) / 8, v = (Math.floor(cell / 8) + g.range(0.42, 0.58)) / 8, N = unit([D[0] * 0.35, 1, D[1] * 0.35]), shade = g.range(0.72, 1.25), sway = 0.02 * g.next(), n = m.count;
+    for (const [e, y, s, dim] of [[-1, 0, 1, 0.45], [1, 0, 1, 0.45], [-1, 0.55, 0.85, 0.9], [1, 0.55, 0.85, 0.9], [0, 0.95, 0, 1.15]]) { const f = h * lean * y * y; m.vert(x + D[0] * f - D[1] * w * s * e, h * y - 0.006, z + D[1] * f + D[0] * w * s * e, N[0], N[1], N[2], u, v, sway * y, i * 0.37, shade * dim, l); }
+    m.quad(n, n + 1, n + 3, n + 2); m.tri(n + 2, n + 3, n + 4);
+  }
+  return { leaf: m };
+}
+
 /** Fallen leaves that really lie on each other: single leaves, curled and tilted, over a patch about 1.8 m wide. */
 export function litter(kinds: readonly string[], seed: number, layer: Layers, count: number, big = 1): Look {
   const g = new Random(seed * 101 + 7), o = new Mold(), l = layer('leaf_atlas');

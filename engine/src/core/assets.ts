@@ -1,4 +1,5 @@
 import { fail, nearest } from './errors.ts';
+import { notices } from './licences.ts';
 
 /** One entry of library/index.json. `files` are paths inside the pack; parts read what their kind needs from `data`. */
 export interface LibraryItem {
@@ -78,9 +79,10 @@ export class Assets {
   }
 
   /** Licence lines for the credits screen, for everything in the pack that asks to be named. */
+  /** Who made the things in this game, and under which terms. */
   credits(): string[] {
     const by = new Map<string, Set<string>>();
     for (const i of Object.values(this.source.items)) if (!/^CC0|public domain/i.test(i.licence)) { const k = `${i.author} (${i.licence})`; by.set(k, (by.get(k) ?? new Set()).add(i.id.replace(/_/g, ' '))); }
-    return [...by].map(([who, what]) => `${[...what].slice(0, 6).join(', ')}${what.size > 6 ? ' and more' : ''}: ${who}`);
+    return [...by].map(([who, what]) => `${[...what].slice(0, 6).join(', ')}${what.size > 6 ? ' and more' : ''}: ${who}`).concat(notices(Object.values(this.source.items)));
   }
 }

@@ -203,6 +203,8 @@ const order = Object.keys(VEHICLES), sorted = Object.fromEntries([...order, ...O
 const arms = (k) => VEHICLES[k].arms ?? (/^police/.test(k) ? 'arms_police' : /_army$/.test(k) ? 'arms_soldier' : /touring|stock/.test(k) || (/_jp$/.test(k) && sorted[k].data.colors === 'jp_sport') ? 'arms_jacket' : /pickup|truck|van|bus|wagon/.test(k) ? 'arms_denim' : /taxi_us|compact|hatch/.test(k) ? 'arms_hoodie' : 'arms_suit');
 const crew = (k) => (/^police/.test(k) ? ['driver_police'] : /jeep_army/.test(k) ? ['driver_soldier'] : /carrier/.test(k) ? [] : /touring|stock/.test(k) ? ['driver_racer'] : k === 'motorcycle' ? ['rider_helmet'] : /pickup|truck|van|bus|taxi|fire|ambulance/.test(k) ? ['driver_cap', 'driver_man'] : ['driver_man', 'driver_woman', 'driver_suit']);
 for (const k of order) if (sorted[k] && VEHICLES[k].like) sorted[k].data.size = sorted[VEHICLES[k].like].data.size;
-for (const k of order) if (sorted[k] && !VEHICLES[k].like) sorted[k].needs = [...(sorted[k].data.steering ? [arms(k)] : []), ...crew(k)].filter((n) => sorted[n]);
+/** What one hears of it, besides the engine. */
+const heard = (k) => ['tire_squeal', 'tire_skid', 'tire_gravel', sorted[k].data.drive.mass > 3000 ? 'truck_horn' : 'car_horn', 'car_crash', 'car_scrape', 'glass_break', 'car_start', ...(/touring|stock/.test(k) ? ['tire_blowout'] : []), ...(sorted[k].data.beacons === 'jp' ? ['siren_hilo'] : sorted[k].data.beacons ? ['siren_wail', 'siren_yelp'] : [])];
+for (const k of order) if (sorted[k] && !VEHICLES[k].like) sorted[k].needs = [...[...(sorted[k].data.steering ? [arms(k)] : []), ...crew(k)].filter((n) => sorted[n]), ...heard(k)];
 fs.writeFileSync(indexFile, JSON.stringify(sorted, null, 1) + '\n');
 console.log(`${Object.keys(sorted).length} vehicles, ${(Object.values(sorted).reduce((s, v) => s + v.bytes, 0) / 1e6).toFixed(1)} MB`);

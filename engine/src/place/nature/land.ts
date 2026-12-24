@@ -17,6 +17,8 @@ export interface Country {
   /** Everything beyond the inner part that lies this low is sea; null where there is none. */
   sea: number | null;
   strips: { kind: string; at: [number, number]; heading: number; length: number; width: number }[];
+  /** A round of strips that the engine's pilot has flown: library/make/nature/rounds.mjs. */
+  round?: { kind: string; at: [number, number]; heading: number; length: number; width: number }[];
 }
 
 async function inflate(b: Uint8Array<ArrayBuffer>): Promise<Uint8Array> { return new Uint8Array(await new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer()); }
@@ -31,7 +33,7 @@ export function registerTerrain(): void {
     const d = item.data!, f = item.files, [h, far, mask, color, farColor] = await Promise.all([get('heights').then(inflate), get('far').then(inflate), get('mask').then((b) => image(b, f.mask)), get('color').then((b) => image(b, f.color)), get('farColor').then((b) => image(b, f.farColor))]);
     const p = pixels(mask), m = new Uint8Array(d.n * d.n * 3);
     for (let i = 0; i < d.n * d.n; i++) { m[i * 3] = p[i * 4]; m[i * 3 + 1] = p[i * 4 + 1]; m[i * 3 + 2] = p[i * 4 + 2]; }
-    return { name: item.id, size: d.size, n: d.n, h: heights(h, d.n, d.step, d.base), mask: m, color, ring: d.ring, farN: d.farN, far: heights(far, d.farN, d.farStep, d.farBase), farColor, sea: d.min < 1 ? 0.6 : null, strips: d.strips };
+    return { name: item.id, size: d.size, n: d.n, h: heights(h, d.n, d.step, d.base), mask: m, color, ring: d.ring, farN: d.farN, far: heights(far, d.farN, d.farStep, d.farBase), farColor, sea: d.min < 1 ? 0.6 : null, strips: d.strips, round: d.round };
   });
 }
 

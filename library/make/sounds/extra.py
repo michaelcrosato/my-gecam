@@ -2,7 +2,7 @@
 """extra.py out_dir: sounds added after the big collection, each cut from one CC0 clip of the FSD50K set (freesound.org). Writes out_dir/manifest.json for pack.py.
 Add a line, run it, run pack.py. Needs numpy scipy soundfile soxr requests and ffmpeg."""
 import json, math, os, sys, numpy as np, requests
-sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+sys.dont_write_bytecode = True; sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import master as M
 OUT = sys.argv[1]; os.makedirs(OUT + "/raw", exist_ok=True)
 BASE = "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/"

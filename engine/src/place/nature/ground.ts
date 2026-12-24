@@ -175,3 +175,16 @@ export function woodland(seed: number, hills: number, inner: number, rim = 1): G
     return y;
   };
 }
+
+/**
+ * Where lanes run, as metres and not as a mask, so that a coarse map still gives a clean edge: for the first lane and for all others
+ * the distance to the right of the middle (r, b) and outside the edge (g, a), -4 to 4 m in a byte. The floor draws edges from it.
+ */
+export function laneMap(lanes: readonly { points: readonly P2[]; width: number }[], x0: number, z0: number, size: number, n = 1024): Uint8Array<ArrayBuffer> {
+  const cell = size / n, out = new Uint8Array(n * n * 4).fill(255), best = [0, 1].map(() => new Float32Array(n * n).fill(1e9)), byte = (v: number) => Math.round(255 * Math.max(0, Math.min(1, (v + 4) / 8)));
+  lanes.forEach((l, k) => { const c = Math.min(1, k), low = best[c]; for (let i = 1; i < l.points.length; i++) {
+    const [ax, az] = l.points[i - 1], [bx, bz] = l.points[i], dx = bx - ax, dz = bz - az, L = Math.hypot(dx, dz) || 1e-6, far = l.width / 2 + 4.2, i0 = Math.max(0, Math.floor((Math.min(ax, bx) - far - x0) / cell)), i1 = Math.min(n - 1, Math.ceil((Math.max(ax, bx) + far - x0) / cell)), j0 = Math.max(0, Math.floor((Math.min(az, bz) - far - z0) / cell)), j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz) + far - z0) / cell));
+    for (let j = j0; j <= j1; j++) for (let q = i0; q <= i1; q++) { const px = x0 + (q + 0.5) * cell - ax, pz = z0 + (j + 0.5) * cell - az, t = Math.max(0, Math.min(1, (px * dx + pz * dz) / (L * L))), d = Math.hypot(px - dx * t, pz - dz * t), at = j * n + q; if (d >= low[at]) continue; low[at] = d; out[at * 4 + c * 2] = byte(dx * pz - dz * px > 0 ? d : -d); out[at * 4 + c * 2 + 1] = byte(d - l.width / 2); }
+  } });
+  return out;
+}

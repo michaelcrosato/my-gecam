@@ -508,7 +508,15 @@
    "arms_suit",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "sedan_us_old": {
@@ -1016,7 +1024,15 @@
    "arms_suit",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "wagon_us": {
@@ -1503,7 +1519,15 @@
    "arms_denim",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "sedan_jp": {
@@ -2007,7 +2031,15 @@
    "arms_suit",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "coupe_jp": {
@@ -2551,7 +2583,15 @@
    "arms_jacket",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "gt_jp": {
@@ -3091,7 +3131,15 @@
    "arms_jacket",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "fastback_jp": {
@@ -3631,7 +3679,15 @@
    "arms_jacket",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "sedan_eu": {
@@ -4167,7 +4223,15 @@
    "arms_suit",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "hatch_eu": {
@@ -4692,7 +4756,15 @@
    "arms_hoodie",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "compact_eu": {
@@ -5213,7 +5285,15 @@
    "arms_hoodie",
    "driver_man",
    "driver_woman",
-   "driver_suit"
+   "driver_suit",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "police_us": {
@@ -5765,7 +5845,17 @@
   "source": "https://sketchfab.com/3d-models/61766c1e6e1e4b2b803c174f33433a74",
   "needs": [
    "arms_police",
-   "driver_police"
+   "driver_police",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start",
+   "siren_wail",
+   "siren_yelp"
   ]
  },
  "police_jp": {
@@ -6329,7 +6419,16 @@
   "source": "library/make/vehicles/cargen.py",
   "needs": [
    "arms_police",
-   "driver_police"
+   "driver_police",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start",
+   "siren_hilo"
   ]
  },
  "taxi_us": {
@@ -6758,7 +6857,15 @@
   "needs": [
    "arms_hoodie",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "taxi_jp": {
@@ -7315,7 +7422,15 @@
   "needs": [
    "arms_suit",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "van_us": {
@@ -7821,7 +7936,15 @@
   "needs": [
    "arms_denim",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "pickup_us": {
@@ -8338,7 +8461,15 @@
   "needs": [
    "arms_denim",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "truck_box": {
@@ -8848,7 +8979,15 @@
   "needs": [
    "arms_denim",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "truck_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "truck_jp": {
@@ -9353,7 +9492,15 @@
   "needs": [
    "arms_denim",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "truck_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "bus_city": {
@@ -9940,7 +10087,15 @@
   "needs": [
    "arms_denim",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "truck_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "ambulance_us": {
@@ -10476,7 +10631,17 @@
   "needs": [
    "arms_suit",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "truck_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start",
+   "siren_wail",
+   "siren_yelp"
   ]
  },
  "fire_engine": {
@@ -10977,7 +11142,17 @@
   "needs": [
    "arms_suit",
    "driver_cap",
-   "driver_man"
+   "driver_man",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "truck_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start",
+   "siren_wail",
+   "siren_yelp"
   ]
  },
  "touring_car": {
@@ -11515,7 +11690,16 @@
   "source": "library/make/vehicles/cargen.py",
   "needs": [
    "arms_jacket",
-   "driver_racer"
+   "driver_racer",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start",
+   "tire_blowout"
   ]
  },
  "stock_car": {
@@ -11873,7 +12057,16 @@
   "source": "library/make/vehicles/cargen.py",
   "needs": [
    "arms_jacket",
-   "driver_racer"
+   "driver_racer",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start",
+   "tire_blowout"
   ]
  },
  "jeep_army": {
@@ -12249,7 +12442,15 @@
   "source": "library/make/vehicles/shapes.mjs",
   "needs": [
    "arms_soldier",
-   "driver_soldier"
+   "driver_soldier",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "carrier_army": {
@@ -12494,7 +12695,16 @@
   "licence": "CC0-1.0",
   "author": "made for this library",
   "source": "library/make/vehicles/shapes.mjs",
-  "needs": []
+  "needs": [
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "truck_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
+  ]
  },
  "motorcycle": {
   "kind": "vehicle",
@@ -12753,7 +12963,15 @@
   "author": "freeReef",
   "source": "https://sketchfab.com/3d-models/a72bb4dc5bd2484d88b3a7fdaeaaa8c8",
   "needs": [
-   "rider_helmet"
+   "rider_helmet",
+   "tire_squeal",
+   "tire_skid",
+   "tire_gravel",
+   "car_horn",
+   "car_crash",
+   "car_scrape",
+   "glass_break",
+   "car_start"
   ]
  },
  "wreck_crashed": {

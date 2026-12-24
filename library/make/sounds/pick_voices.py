@@ -2,7 +2,7 @@
 Measures: words understood by a speech recogniser (openai/whisper-small), likeness to the calm voice of the same person (speaker vectors from
 pack_voices.mjs vectors), pitch and effort, and how well CLAP finds the manner. judge_dir holds judge.py with the CLAP helper of the sound library."""
 import json, os, re, sys, warnings, numpy as np, torch, librosa; warnings.filterwarnings("ignore")
-TAKES, JUDGE = sys.argv[1:3]; sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), JUDGE]
+TAKES, JUDGE = sys.argv[1:3]; sys.dont_write_bytecode = True; sys.path[:0] = [os.path.dirname(os.path.abspath(__file__)), JUDGE]
 import judge as J
 from voices import V
 from transformers import WhisperForConditionalGeneration, WhisperProcessor

@@ -1,33 +1,38 @@
 import { Vector3 } from 'three/webgpu';
-import type { Built, Facing, Game, Place } from '../../contract.ts';
+import type { Built, Facing, Game, Place, Route } from '../../contract.ts';
 import { fail, options } from '../../core/errors.ts';
+import { atDusk } from './system.ts';
 import type { Random } from '../../core/random.ts';
 import type { BuiltHouse } from './assemble.ts';
-import { furnishStreet, lampPost, park, roadway, shellHouse } from './house.ts';
+import { maybe } from './doors.ts';
+import { furnishStreet, house, lampPost, park, roadway, shellHouse } from './house.ts';
 import { cellOf } from './look.ts';
 import type { Rect } from './mesh.ts';
 import { awning, boardFence, cornice, front, type FrontHole, Garden, hull, patch, steps, tileOr, wire } from './outside.ts';
-import { rowShell, rowStyle } from './rowhouse.ts';
-import { diner, gardenCentre, shop } from './shops.ts';
-import { type Open, openAir, Signs } from './stage.ts';
+import { rowhouse, rowShell, rowStyle } from './rowhouse.ts';
+import { diner, gardenCentre, office, shop } from './shops.ts';
+import { type Open, openAir, rubbish, Signs } from './stage.ts';
+import { type Cover, CROSS, desert, type DesertLot, FRONT, mudHouse } from './desert.ts';
 import { surround } from './surround.ts';
 
 export type StreetKind = 'main' | 'rowhouses' | 'suburb' | 'tokyo' | 'desert';
 export interface StreetOptions {
   /** Middle of the street. */
   at?: Place; /** Heading along it. */ facing?: Facing; kind?: StreetKind; length?: number; cars?: number;
-  /** Shops one can walk into: 'shop', 'diner'. */
-  open?: readonly ('shop' | 'diner')[]; seed?: string;
+  /** Shops one can walk into: 'shop', 'diner', 'office'. */
+  open?: readonly ('shop' | 'diner' | 'office')[];
+  /** How many of its houses can be entered: they come back as houses.house1, house2 ... (on a main street the shops). */
+  enter?: number;
+  /** 0 deserted .. 1 busy: parked cars, people on the pavements, now and then a car, litter. Default 0.5; a desert town is empty. */
+  life?: number;
+  /** Desert only: a street that crosses it, and lanes behind the houses. */
+  crossroads?: boolean; seed?: string;
 }
-export interface Street extends Built { /** Points along the middle of the road, from one end to the other. */ readonly path: Vector3[]; readonly houses: Record<string, BuiltHouse> }
+export interface Street extends Built { /** Points along the middle of the road, from one end to the other. */ readonly path: Vector3[]; readonly houses: Record<string, BuiltHouse>; /** Other ways, each from end to end: the street that crosses, lanes behind the houses. */ readonly lanes: Vector3[][]; /** Places behind walls, wrecks, stalls, sandbags. */ readonly cover: Cover[]; /** Heading to look at first from every spot. */ readonly views: Record<string, number> }
 const sign = (r: Random): 1 | -1 => (r.next() < 0.5 ? -1 : 1);
 type Lot = { x: number; w: number; side: -1 | 1; name?: string };
-const RULES = { at: ['point', [0, 0]], facing: ['number|point', 0], length: ['positive', 130], cars: ['integer', 5], open: ['array', []] } as const;
+const RULES = { at: ['point', [0, 0]], facing: ['number|point', 0], length: ['positive', 130], cars: 'integer?', open: ['array', []], enter: ['integer', 0], life: 'number?', crossroads: ['boolean', false] } as const;
 
-/** Filled sack: 60 x 34 x 15 cm. */
-function bag(b: any, m: any, r: Random): void { const s = r.range(0, 9); b.sheet(m, 9, 7, (u: number, v: number) => { const p = (u - 0.5) * 2, q = (v - 0.5) * 2; return [p * 0.3, 0.15 * Math.pow(Math.max(0, (1 - p ** 6) * (1 - q ** 4)), 0.45) + 0.006 * Math.sin(p * 7 + s), -q * 0.175]; }, (u: number, v: number) => [u * 1.2, v * 0.7], (_u: number, v: number) => 0.8 + 0.25 * Math.sin(v * Math.PI)); }
-/** Loose paper, cans and leaves in gutters and corners. */
-function rubbish(c: Open, r: Random, n: number, at: () => [number, number, number]): void { const { b, t } = c; for (let i = 0; i < n; i++) { const [x, y, z] = at(), k = r.int(0, 4); b.at(x, y, z, r.range(0, 360), () => { if (k === 0) b.lying(t.sheet, 0, 0.003, 0, 0.28, 0.38, cellOf(0, 12, 6, 0)); else if (k < 3) t.dye(r.pick(['#d8d2c4', '#b8b0a0', '#a08a64']), (m) => b.sheet(m, 3, 3, (u, w) => [(u - 0.5) * 0.2, 0.01 + 0.02 * Math.sin(u * 5 + w * 3 + i), (0.5 - w) * 0.17]), true); else t.dye(r.pick(['#b02a22', '#c9c9c4', '#2a5ab0']), (m) => b.bar(m, [[-0.05, 0.03, 0], [0.05, 0.03, 0]], 0.03, 7)); }); } }
 
 const NAMES: [string, string, string, 'block' | 'serif' | 'hand', number][] = [['HARDWARE', '#8c2a1e', '#efe6cc', 'block', 0], ['RADIO & TV REPAIR', '#23405e', '#eadfae', 'block', 1], ["LADIES' WEAR", '#e6dcc2', '#5a2a3a', 'serif', 2], ['THRIFT SHOP', '#d9c77a', '#3a2a1a', 'block', 3], ["EARL'S BARBER SHOP", '#efeadb', '#8c1e1e', 'serif', 4], ['FLOWERS & SEED', '#2f5a34', '#efe6cc', 'serif', 5], ['DRUGS', '#d8d2c0', '#1e4a7a', 'block', 0], ['VIDEO RENTAL', '#1c1c22', '#e8c23a', 'block', 1], ['SHOES', '#5a2a22', '#efe0c0', 'serif', 2], ['PAWN SHOP', '#e0b83a', '#1c1c1c', 'block', 3], ['LIQUORS', '#1f2a4a', '#e85a3a', 'block', 0], ['BAKERY', '#e8dcc0', '#7a4a2a', 'hand', 5], ['INSURANCE', '#c9cdbc', '#2a3a3a', 'serif', 4], ['LAUNDROMAT', '#a9c6cf', '#1e3a5a', 'block', 1]];
 /** Two-storey brick block with a shop below, x from 0 to w, pavement at y = 0. */
@@ -85,7 +90,7 @@ function tokyo(c: Open, r: Random, L: number, signs: Signs): void {
   }
   const add = (id: string, x: number, s: number, d: number, f = 0, q: object = {}) => { if (look.has(id)) g.props.add(id, { on: zone, at: [x, 0, s * (edge - d)], facing: (s < 0 ? 180 : 0) + f, ...q }); };
   for (let x = -L / 2 + 3; x < L / 2; x += 5.2) { const s = sign(r), k = r.next(); if (k < 0.3 && look.has('flat_vending')) vending(c, x, s, edge, r); else add(r.pick(['bicycle', 'crate_plastic', 'beer_crate', 'traffic_cone', 'aircon_outdoor', 'trash_bag', 'postbox_japan', 'bicycle', 'plant_snake']), x, s, 0.42, r.pick([0, 90, 84]), {}); }
-  const poles: number[] = []; for (let x = -L / 2 + 6; x < L / 2; x += 23) { poles.push(x); const s = poles.length % 2 ? 1 : -1, m = tileOr(look, 'concrete_grey', { age: 0.7 }, '#8f8b82'); b.lathe(m, x, 0, s * (edge - 0.25), [[0.16, 0], [0.11, 9.5]], 10); solids.box('concrete', x - 0.15, 0, s * (edge - 0.25) - 0.15, x + 0.15, 9, s * (edge - 0.25) + 0.15); b.box(m, x - 0.9, 8.4, s * (edge - 0.25) - 0.05, x + 0.9, 8.5, s * (edge - 0.25) + 0.05); b.lathe(look.paint('#7f8486', { rough: 0.5, age: 0.6 }), x + 0.45, 6.6, s * (edge - 0.25), [[0.24, 0], [0.26, 0.05], [0.26, 0.75], [0, 0.85]], 12); const l = g.light.lamp({ kind: 'tube', lm: 2600, kelvin: 4600, size: 0.55 }); l.position.set(x, 4.9, s * (edge - 1.0)); l.on = night && !r.chance(0.1); if (r.chance(0.12)) l.flicker = 0.45; zone.add(l); b.bar(look.steel, [[x, 4.95, s * (edge - 0.25)], [x, 5.05, s * (edge - 1.1)]], 0.02, 6); b.box(look.steel, x - 0.3, 4.94, s * (edge - 1.0) - 0.07, x + 0.3, 5.0, s * (edge - 1.0) + 0.07); }
+  const poles: number[] = []; for (let x = -L / 2 + 6; x < L / 2; x += 23) { poles.push(x); const s = poles.length % 2 ? 1 : -1, m = tileOr(look, 'concrete_grey', { age: 0.7 }, '#8f8b82'); b.lathe(m, x, 0, s * (edge - 0.25), [[0.16, 0], [0.11, 9.5]], 10); solids.box('concrete', x - 0.15, 0, s * (edge - 0.25) - 0.15, x + 0.15, 9, s * (edge - 0.25) + 0.15); b.box(m, x - 0.9, 8.4, s * (edge - 0.25) - 0.05, x + 0.9, 8.5, s * (edge - 0.25) + 0.05); b.lathe(look.paint('#7f8486', { rough: 0.5, age: 0.6 }), x + 0.45, 6.6, s * (edge - 0.25), [[0.24, 0], [0.26, 0.05], [0.26, 0.75], [0, 0.85]], 12); const l = g.light.lamp({ kind: 'tube', lm: 2600, kelvin: 4600, size: 0.55 }); l.position.set(x, 4.9, s * (edge - 1.0)); atDusk(g, l, night, !r.chance(0.1)); if (r.chance(0.12)) l.flicker = 0.45; zone.add(l); b.bar(look.steel, [[x, 4.95, s * (edge - 0.25)], [x, 5.05, s * (edge - 1.1)]], 0.02, 6); b.box(look.steel, x - 0.3, 4.94, s * (edge - 1.0) - 0.07, x + 0.3, 5.0, s * (edge - 1.0) + 0.07); }
   const cable = look.paint('#101010', { rough: 0.8 }); for (let i = 1; i < poles.length; i++) for (let k = 0; k < 7; k++) { const s0 = i % 2 ? 1 : -1, s1 = -s0, h = 5.6 + k * 0.45; wire(b, cable, [poles[i - 1] + r.bell(0.3), h, s0 * (edge - 0.25)], [poles[i] + r.bell(0.3), h + r.bell(0.15), s1 * (edge - 0.25)], r.range(0.25, 0.7), k < 3 ? 0.017 : 0.008); } for (let i = 0; i < 16; i++) { const p = r.pick(poles), s = sign(r); wire(b, cable, [p, r.range(5.6, 8), s * 0.2], [p + r.range(-9, 9), r.range(3.2, 7), sign(r) * edge], 0.3, 0.007); }
   rubbish(c, r, 16, () => [r.range(-L / 2, L / 2), 0.012, sign(r) * (edge - r.range(0.05, 0.3))]);
 }
@@ -93,81 +98,90 @@ const inB = (b: any, x: number, y: number, z: number): [number, number, number] 
 /** Drinks machine: a photographed front that lights the pavement. */
 function vending(c: Open, x: number, s: number, edge: number, r: Random): void { const { b, look, solids, g, night } = c, w = 0.82, h = 1.83, d = 0.68; b.at(x, 0.05, s * (edge - d / 2 - 0.04), s < 0 ? 0 : 180, () => { b.box(look.paint(r.pick(['#c9cbc8', '#a81e22', '#d8d8d2']), { rough: 0.35, age: 0.4 }), -w / 2, 0, -d / 2, w / 2, h, d / 2 - 0.005, 'xXYz'); const k = r.int(0, 2); b.card(look.print('flat_vending', { rough: 0.25, glow: night ? 150 : 30 }), 0, 0, d / 2, w, h, [k / 3 + 0.004, 0.02, (k + 1) / 3 - 0.004, 0.985]); }); solids.box('metal', x - w / 2, 0, s * (edge - d / 2) - d / 2, x + w / 2, h, s * (edge - d / 2) + d / 2); if (night) { const l = g.light.lamp({ kind: 'panel', lm: 420, kelvin: 6200, size: [0.8, 0.9], bare: true } as any); l.position.set(x, 1.25, s * (edge - d - 0.06)); l.rotation.y = s < 0 ? Math.PI : 0; c.zone('outside').add(l); } }
 
-function desert(c: Open, r: Random, L: number): void {
-  const { b, look, solids, g, night } = c, zone = c.zone('outside'), W = 7.4, sand = tileOr(look, 'sand_packed', { age: 0.7, tint: '#f0e2cc' }, '#a08a66'), rubble = tileOr(look, 'rubble_ground', { age: 0.8, tint: '#e6d3b4' }, '#8a7a60');
-  const y = (x: number, z: number) => 0.05 * Math.sin(x * 0.31) * Math.sin(z * 0.6) + 0.1 * Math.max(0, Math.abs(z) - W / 2 + 0.6) * 0.4 - 0.03 * Math.exp(-((Math.abs(z) - 0.85) ** 2) / 0.05);
-  patch(b, sand, -L / 2 - 60, -W / 2 - 3, L / 2 + 60, W / 2 + 3, y, (x, z) => 0.92 + 0.1 * Math.sin(x * 0.5) * Math.sin(z * 0.9) - 0.1 * Math.exp(-((Math.abs(z) - 0.85) ** 2) / 0.1), 1); solids.box('sand', -L / 2 - 60, -0.6, -70, L / 2 + 60, 0, 70); patch(b, sand, -L / 2 - 60, -70, L / 2 + 60, -W / 2 - 3, () => 0.09, (x, z) => 0.9 + 0.08 * Math.sin(x * 0.2 + z * 0.3), 5); patch(b, sand, -L / 2 - 60, W / 2 + 3, L / 2 + 60, 70, () => 0.09, (x, z) => 0.9 + 0.08 * Math.sin(x * 0.2 - z * 0.3), 5);
-  const roofs: [number, number, number][] = [];
-  for (let row = 0; row < 2; row++) for (const side of [-1, 1] as const) for (let x = -L / 2; x < L / 2 - 3; ) {
-    const w = r.range(5, 10.5), n = r.pick([1, 1, 2, 2, 3]), h = n * 3.05 + r.range(0.5, 1), z = side * (W / 2 + 0.9 + r.range(0, 0.7) + row * 13), ruined = r.chance(0.16), wall = tileOr(look, r.chance(0.07) ? 'wall_blue' : r.pick(['stucco_white', 'stucco_white', 'stucco_white', 'wall_plaster_dirty', 'wall_plaster_broken', 'wall_plaster_broken', 'concrete_wall', 'wall_offwhite']), { tint: r.pick(['#ecdcbc', '#e0cca6', '#eadfc8', '#d4c09c', '#f2eadb', '#d9cbb4']), age: 0.9 }, '#b89c70'), trim = look.paint(r.pick(['#6a7a70', '#7a5a40', '#5a6a78', '#8a7a5a', '#8a7a5a']), { rough: 0.6, age: 0.85 }), holes: FrontHole[] = [];
-    const dx = r.range(0.5, w - 1.9), gate = look.has('facade_desert_house') && r.chance(0.6), shutter = (k: number) => ({ id: 'facade_desert_shops', part: ([[0.165, 0.4, 0.375, 0.985], [0.41, 0.3, 0.655, 0.985], [0.69, 0.4, 0.91, 0.985]] as Rect[])[k] }), bars = () => (look.has('facade_desert_house') ? { id: 'facade_desert_house', part: (r.chance(0.5) ? [0.058, 0.235, 0.178, 0.575] : [0.812, 0.235, 0.93, 0.575]) as Rect } : undefined); holes.push(gate ? { a: dx, b: dx + 1.35, y0: 0.06, y1: 2.5, kind: 'door', photo: { id: 'facade_desert_house', part: [0.372, 0.15, 0.634, 0.985] } } : { a: dx, b: dx + 1.05, y0: 0.1, y1: 2.3, kind: 'door', color: r.pick(['#4a6a62', '#6a4a30', '#44586a']) }); for (let q = 0.4; q < w - 1; q += r.range(1.7, 2.9)) if (q + 1 < dx - 0.2 || q > dx + 1.3) holes.push(row === 0 && r.chance(0.4) && q + 2.2 < w - 0.2 && (q + 2.2 < dx - 0.2 || q > dx + 1.55) ? { a: q, b: (q += 1.3) + 0.9, y0: 0.1, y1: 2.6, kind: 'boarded', photo: look.has('facade_desert_shops') ? shutter(r.int(0, 2)) : undefined } : { a: q, b: q + 0.85, y0: 1.2, y1: 2.35, kind: 'window', lit: night && r.chance(0.2), photo: r.chance(0.65) ? bars() : undefined }); for (let f = 1; f < n; f++) for (let q = 0.6; q < w - 1.2; q += r.range(1.8, 2.8)) holes.push({ a: q, b: q + 0.95, y0: f * 3.05 + 1, y1: f * 3.05 + 2.3, kind: r.chance(0.2) ? 'boarded' : 'window', lit: night && r.chance(0.25) });
-    b.at(side < 0 ? x : x + w, 0, z, side < 0 ? 0 : 180, () => {
-      front(b, look, r, { w, h: ruined ? h * 0.6 : h, wall, trim, holes: holes.filter((q) => !ruined || q.y1 < h * 0.6 - 0.2), age: 0.85, deep: 0.24 });
-      for (const q of holes) if (q.kind === 'boarded' && !q.photo) b.box(tileOr(look, r.chance(0.6) ? 'shutter_rusty' : 'shutter_grey', { age: 0.7, tint: r.pick(['#ffffff', '#a9c2b4', '#9ab0c4']) }, '#7c7468'), q.a, q.y0, -0.1, q.b, q.y1, -0.06, 'Z'); if (row === 0 && r.chance(0.35)) b.at(dx - 1.2, 2.75, 0, 0, () => awning(b, look, 3.2, 0, 1.6, r.pick(['#a8885a', '#7a8a8c', '#9a4a34']), r.chance(0.4)));
-      for (const s of [0, 1]) b.at(s ? w : 0, 0, s ? 0 : -9, s ? -90 : 90, () => front(b, look, r, { w: 9, h: h, wall, trim, holes: s ? [{ a: 3, b: 3.9, y0: 1.2, y1: 2.3, kind: 'window' }] : [{ a: 5, b: 5.9, y0: 1.2, y1: 2.3, kind: 'window' }], age: 0.85 })); b.box(wall, 0, h - 0.75, -9, w, h - 0.6, 0, 'Y'); b.box(wall, 0, h - 0.75, -0.25, w, h, -0.01, 'Yz');
-      if (r.chance(0.3)) b.at(r.range(1, w - 1), r.range(1.5, h - 1), 0.012, 0, () => { if (look.has('sheet_stains')) b.card(look.marks('sheet_stains'), 0, -1, 0, 2.2, 2.2, cellOf(4, 3, 3, 0.01)); });
-      if (row === 0) for (let q = 0; q < 14; q++) if (r.chance(0.4)) { const px = r.range(0.2, w - 0.2), py = r.range(0.6, Math.min(3, h)); b.tinted([0.25, 0.2, 0.16], () => b.lathe(look.matt, px, py, 0.004, [[0, 0], [0.035, 0.004]], 6)); }
-    });
-    solids.box('concrete', x, 0, side < 0 ? z - 9 : z, x + w, h, side < 0 ? z : z + 9); if (!ruined) roofs.push([x + w / 2, h - 0.6, z + side * 4]); if (row === 0 && ruined && look.has('rubble_concrete')) { g.props.add('rubble_concrete', { on: zone, at: [x + w / 2, 0, z - side * 1.1], facing: r.range(0, 360) }); patch(b, rubble, x + 0.3, side < 0 ? z : z - 2.2, x + w - 0.3, side < 0 ? z + 2.2 : z, (px, pz) => 0.1 + 0.16 * Math.exp(-((Math.abs(pz - z) / 1.2) ** 2)) * (1 + 0.5 * Math.sin(px * 3)), () => 0.95, 0.4); }
-    x += w + (r.chance(0.35) ? r.range(1.2, 3.2) : 0.03);
-  }
-  const add = (id: string, x: number, z: number, f: number, q: object = {}) => { if (look.has(id)) g.props.add(id, { on: zone, at: [x, (q as any).y ?? 0.02, z], facing: f, ...Object.fromEntries(Object.entries(q).filter(([k]) => k !== 'y')) }); };
-  for (const [x, h, z] of roofs) { if (r.chance(0.4)) add('water_tank_black', x + r.bell(1), z + r.bell(1), r.range(0, 360), { y: h }); if (r.chance(0.3)) add('aerial_roof', x + 1.2, z, r.range(0, 360), { y: h, solid: false }); }
-  for (const [id, n] of [['market_stall', 3], ['car_burnt_shell', 1], ['car_destroyed', 1], ['oil_drum_blue', 5], ['tyre_old', 4], ['jersey_barrier', 3], ['litter_spread', 4], ['jerrycan', 2], ['crates_dirty', 3], ['ibc_tank', 1], ['chair_plastic', 4], ['trash_bags_pile', 2]] as const) for (let i = 0; i < n; i++) add(id, r.range(-L / 2, L / 2), sign(r) * (W / 2 - r.range(-0.2, 0.9)), r.range(0, 360)); { const x = L * 0.3; const jute = look.paint('#a5946c', { rough: 0.95, age: 0.9 }); for (let j = 0; j < 5; j++) for (let i = 0; i < 9 - (j >> 1); i++) b.at(x + r.bell(0.03), 0.02 + j * 0.135, -2.6 + (i + (j % 2) * 0.5) * 0.56, 90 + r.bell(5), () => bag(b, jute, r)); solids.box('sand', x - 0.2, 0, -2.9, x + 0.2, 0.7, 2.2); add('barrier_striped', x + 1.5, 1.6, 90); }
-  const m = look.paint('#141414', { rough: 0.8 }), post = tileOr(look, 'siding_bare', { age: 0.7 }, '#5a4c3e'), px: number[] = []; for (let x = -L / 2 + 5; x < L / 2; x += 24) { px.push(x); b.lathe(post, x, 0, W / 2 + 0.45, [[0.11, 0], [0.08, 6.8]], 8); solids.box('wood', x - 0.1, 0, W / 2 + 0.35, x + 0.1, 6, W / 2 + 0.55); if (px.length % 2) lampPost(c, x + 1.2, W / 2 + 0.5, 0, -1, { r, kelvin: 4200, lm: 2600 }, 5.6); } for (let i = 1; i < px.length; i++) for (let k = 0; k < 4; k++) wire(b, m, [px[i - 1], 6.6 - k * 0.22, W / 2 + 0.45], [px[i], 6.6 - k * 0.22, W / 2 + 0.45], r.range(0.4, 1), 0.01);
-  rubbish(c, r, 50, () => { const x = r.range(-L / 2, L / 2), z = sign(r) * r.range(W / 2 - 1.2, W / 2 + 0.7); return [x, y(x, z) + 0.01, z]; });
-  void steps;
-}
-
 /** A street with houses on both sides, one can walk along: American main street, row houses, suburb, Tokyo back street or desert town. */
 export function street(g: Game, opts: StreetOptions = {}): Street {
   const v = options('place.street', opts, { ...RULES, kind: ['main|rowhouses|suburb|tokyo|desert', 'main'], seed: ['string', 'street'] } as any), kind = v.kind as StreetKind, L = v.length as number, rng = g.rng.fork(v.seed), at = g.world.point(v.at), along = g.world.heading(v.facing, at);
   if (L < 40 || L > 400) fail('place.street', `the street is ${L} m long`, 'use 40 to 400 metres.');
-  const signs = new Signs(), houses: Record<string, BuiltHouse> = {}, lots: Lot[] = [];
-  if (v.open.length && kind !== 'main') fail('place.street', `a ${kind} street has no shops to open`, "leave out `open`, or use kind: 'main'. For a house inside a suburb use g.place.house().");
-  (v.open as string[]).forEach((n, i) => { if (n !== 'shop' && n !== 'diner') fail('place.street', `"${n}" cannot be opened`, "open: ['shop'], ['diner'] or both."); lots.push({ name: n, side: i % 2 ? 1 : -1, x: -5 + i * 14 - 7, w: n === 'diner' ? 15 : 9.6 }); });
+  const signs = new Signs(), houses: Record<string, BuiltHouse> = {}, lots: Lot[] = [], life = Math.max(0, Math.min(1, v.life ?? (kind === 'desert' ? 0 : 0.5))), cars = v.cars ?? Math.round((life * L) / 13), row = kind === 'rowhouses';
+  if (v.open.length && kind !== 'main') fail('place.street', `a ${kind} street has no shops to open`, "leave out `open`, or use kind: 'main'. Houses to go into: enter: 2.");
+  if (v.crossroads && kind !== 'desert') fail('place.street', `a ${kind} street has no crossroads`, "crossroads: true goes with kind: 'desert' (or g.place.desertTown).");
+  if (v.enter < 0 || v.enter > 6) fail('place.street', `${v.enter} houses to enter`, 'enter: 0 to 6. Every one costs about 0.4 s to build.');
+  if (v.enter && kind === 'tokyo') fail('place.street', 'the houses of a Tokyo street are fronts only', "leave out `enter`; for rooms next to it use g.place.rooms({ outside: 'concrete' }).");
+  const open = v.open.length || kind !== 'main' ? (v.open as string[]) : ['shop', 'diner', 'office'].slice(0, v.enter);
+  open.forEach((n, i) => { if (n !== 'shop' && n !== 'diner' && n !== 'office') fail('place.street', `"${n}" cannot be opened`, "open: ['shop'], ['diner'], ['office'] or several."); lots.push({ name: n, side: i % 2 ? 1 : -1, x: -5 + i * 14 - 7, w: n === 'diner' ? 15 : n === 'office' ? 18.4 : 9.6 }); });
+  // Which plots of the row or of the suburb get a real house; the rest are fronts.
+  const real: { x: number; side: -1 | 1 }[] = [], dry: DesertLot[] = [];
+  if (row) for (let k = 0; k < v.enter; k++) { const n = Math.floor(L / 4.4), i = Math.round(n / 2 + (k % 2 ? -1 : 1) * (2 + 2 * k)); if (i > 0 && i < n - 1) real.push({ x: -L / 2 + (i + 0.5) * 4.4, side: k % 2 ? 1 : -1 }); }
+  if (kind === 'suburb') { const at0: number[] = []; for (let x = -L / 2 + 11; x < L / 2 - 6; x += 23) at0.push(x); at0.sort((p, q) => Math.abs(p) - Math.abs(q)); for (let k = 0; k < v.enter && k < at0.length * 2; k++) real.push({ x: at0[k >> 1], side: k % 2 ? 1 : -1 }); }
+  if (kind === 'desert') { for (const [x, side, storeys] of [[8.4, -1, 2], [-16, 1, 1], [27, 1, 2], [-37, -1, 1], [47, -1, 1], [-54, 1, 2]] as const) if (dry.length < v.enter && Math.abs(x) + 8 < L / 2) dry.push({ x, side, storeys }); }
+  if ((row || kind === 'suburb') && real.length < v.enter || (kind === 'desert' && dry.length < v.enter)) fail('place.street', `a street of ${L} m has no room for ${v.enter} houses to enter`, 'make it longer, about 25 metres for each, or ask for fewer.');
+  let covers: ReturnType<typeof desert> = [];
   const s = openAir(g, 'place.street', at, along + 90, rng, 0.6, (c) => {
     const r = rng.fork('build'), { b, look, solids } = c;
-    if (kind === 'main') mainStreet(c, r, L, lots, signs); else if (kind === 'tokyo') tokyo(c, r, L, signs); else if (kind === 'desert') desert(c, r, L); else {
-      const row = kind === 'rowhouses', road = tileOr(look, 'asphalt_cracked', { age: 0.8 }, '#4a4a48'), slab = tileOr(look, row ? 'pavement_slabs' : 'concrete_grey', { age: 0.75, tint: '#e0dbd0' }, '#8f8b82'), grass = tileOr(look, 'lawn_mown', { age: 0.8, tint: '#dcc696' }, '#4a5a30'), W = row ? 8.6 : 7.4, verge = row ? 0 : 1.4, walk = row ? 2.6 : 1.5, edge = W / 2 + 0.16 + verge + walk;
+    if (kind === 'main') mainStreet(c, r, L, lots, signs); else if (kind === 'tokyo') tokyo(c, r, L, signs); else if (kind === 'desert') covers = desert(c, r, L, { cross: v.crossroads, lots: dry }); else {
+      const road = tileOr(look, 'asphalt_cracked', { age: 0.8 }, '#4a4a48'), slab = tileOr(look, row ? 'pavement_slabs' : 'concrete_grey', { age: 0.75, tint: '#e0dbd0' }, '#8f8b82'), grass = look.lawn(0.5), W = row ? 8.6 : 7.4, verge = row ? 0 : 1.4, walk = row ? 2.6 : 1.5, edge = W / 2 + 0.16 + verge + walk;
       roadway(b, solids, look, r, { x0: -L / 2 - 30, x1: L / 2 + 30, z0: -W / 2, width: W, y: 0, walk, verge, road, slab, grass });
       const G = new Garden(g, look, r.fork('plants'));
-      if (row) for (const side of [-1, 1]) { const n = Math.floor(L / 4.4); for (let i = 0; i < n; i++) b.at(side < 0 ? -L / 2 + i * 4.4 : -L / 2 + (i + 1) * 4.4, 0, side * edge, side < 0 ? 0 : 180, () => rowShell(c, r.fork(`${side}${i}`), rowStyle(look, r.fork(`${side}s${i}`), 0.6))); solids.box('concrete', -L / 2, 0, side < 0 ? -edge - 12 : edge, L / 2, 7, side < 0 ? -edge : edge + 12); }
-      else { for (const side of [-1, 1]) { b.zone = 'outside'; patch(b, grass, -L / 2 - 30, side < 0 ? -edge - 60 : edge, L / 2 + 30, side < 0 ? -edge : edge + 60, () => -0.03, (x, z) => 0.82 + 0.15 * Math.sin(x * 0.4) * Math.sin(z * 0.33), 3); solids.box('grass', -L / 2 - 30, -0.5, side < 0 ? -edge - 60 : edge, L / 2 + 30, -0.03, side < 0 ? -edge : edge + 60); for (let x = -L / 2 + 11; x < L / 2 - 6; x += 23) shellHouse(raised(c), x + r.bell(1.5), side * (edge + 12), side < 0 ? 180 : 0, r.fork(`${side}${x}`), G, side * edge); for (let x = -L / 2 + 4; x < L / 2; x += 14) if (r.chance(0.7)) G.tree(x + r.bell(1), 0, side * (W / 2 + 0.85), r.range(6.5, 10)); for (let i = 0; i < 16; i++) G.tree(r.range(-L / 2 - 25, L / 2 + 25), 0, side * r.range(edge + 24, edge + 55), r.range(8, 14)); } }
+      if (row) for (const side of [-1, 1]) { const n = Math.floor(L / 4.4); for (let i = 0; i < n; i++) if (!real.some((q) => q.side === side && Math.abs(q.x + L / 2 - (i + 0.5) * 4.4) < 1)) b.at(side < 0 ? -L / 2 + i * 4.4 : -L / 2 + (i + 1) * 4.4, 0, side * edge, side < 0 ? 0 : 180, () => rowShell(c, r.fork(`${side}${i}`), rowStyle(look, r.fork(`${side}s${i}`), 0.6))); const ends = [-L / 2, ...real.filter((q) => q.side === side).map((q) => q.x).sort((p, q) => p - q).flatMap((x) => [x - 2.2, x + 2.2]), L / 2]; for (let i = 0; i < ends.length; i += 2) solids.box('concrete', ends[i], 0, side < 0 ? -edge - 12 : edge, ends[i + 1], 7, side < 0 ? -edge : edge + 12); }
+      else { for (const side of [-1, 1]) { b.zone = 'outside'; patch(b, grass, -L / 2 - 30, side < 0 ? -edge - 60 : edge, L / 2 + 30, side < 0 ? -edge : edge + 60, () => -0.03, (x, z) => 0.82 + 0.15 * Math.sin(x * 0.4) * Math.sin(z * 0.33), 3); solids.box('grass', -L / 2 - 30, -0.5, side < 0 ? -edge - 60 : edge, L / 2 + 30, -0.03, side < 0 ? -edge : edge + 60); for (let x = -L / 2 + 11; x < L / 2 - 6; x += 23) if (!real.some((q) => q.side === side && Math.abs(q.x - x) < 1)) shellHouse(c, x + r.bell(1.5), side * (edge + 12), side < 0 ? 180 : 0, r.fork(`${side}${x}`), G, side * edge, 0); for (let x = -L / 2 + 4; x < L / 2; x += 14) if (r.chance(0.7)) G.tree(x + r.bell(1), 0, side * (W / 2 + 0.85), r.range(6.5, 10)); for (let i = 0; i < 16; i++) G.tree(r.range(-L / 2 - 25, L / 2 + 25), 0, side * r.range(edge + 24, edge + 55), r.range(8, 14)); } }
       furnishStreet(c, { x0: -L / 2, x1: L / 2, near: -W / 2 - (row ? 0.45 : 0.6), far: W / 2 + (row ? 0.45 : 0.6), y: 0, r, every: 30, wires: true, skip: [] });
       if (row) rubbish(c, r, 40, () => [r.range(-L / 2, L / 2), 0.012, sign(r) * r.range(edge - 2, edge - 0.1)]); c.zone('outside').add(G.commit(solids));
     }
     surround(c, kind === 'tokyo' ? 'tokyo' : kind === 'desert' ? 'desert' : kind === 'rowhouses' ? 'city' : 'country', kind === 'desert' ? [-L / 2 - 60, -70, L / 2 + 60, 70] : [-L / 2 - 30, kind === 'main' ? -23.5 : kind === 'suburb' ? -60 : -18, L / 2 + 30, kind === 'main' ? 23.5 : kind === 'suburb' ? 60 : 18], kind === 'desert' ? 0.12 : 0, r.fork('far'));
-    const W = kind === 'main' ? 11.6 : 8, cars: [number, number, number][] = []; for (let i = 0; i < v.cars && kind !== 'tokyo' && kind !== 'desert'; i++) { const s2 = i % 2 ? 1 : -1; cars.push([r.range(-L / 2 + 6, L / 2 - 6), s2 * (W / 2 - 1.15), s2 < 0 ? 90 : 270]); } park(c, ['sedan_us', 'hatch_eu', 'pickup_us', 'van_us', 'sedan_jp', 'taxi_us'], cars, -0.17, r);
+    const W = kind === 'main' ? 11.6 : 8, parked: [number, number, number][] = []; for (let i = 0; i < cars && kind !== 'tokyo' && kind !== 'desert'; i++) { const s2 = i % 2 ? 1 : -1; parked.push([r.range(-L / 2 + 6, L / 2 - 6), s2 * (W / 2 - 1.15), s2 < 0 ? 90 : 270]); } park(c, ['sedan_us', 'hatch_eu', 'pickup_us', 'van_us', 'sedan_jp', 'taxi_us', 'wagon_us', 'compact_eu'], parked, -0.17, r);
     c.spots.start = [-L / 2 + 4, 0, 0]; c.spots.end = [L / 2 - 4, 0, 0]; c.spots.middle = [0, 0, 0]; c.spots.pavement = [0, 0, W / 2 + 1.2];
   });
-  // Shops with an inside stand in the gaps left for them.
-  for (const q of lots) { const edge = 11.6 / 2 + 0.16 + 3.1, p = s.root.localToWorld(new Vector3(q.x + q.w / 2, 0, q.side * edge)), f = along + 90 + (q.side < 0 ? 0 : 180); houses[q.name!] = q.name === 'diner' ? diner(g, { at: [p.x, p.y, p.z], facing: f, front: true }) : shop(g, { at: [p.x, p.y, p.z], facing: f, front: true }); }
-  const path = Array.from({ length: 9 }, (_, i) => s.root.localToWorld(new Vector3(-L / 2 + (L * i) / 8, 0, 0)));
-  for (const [n, h] of Object.entries(houses)) { s.spots[n] = h.spots.door; }
-  return { object: s.object, spots: s.spots, contains: (p) => { const l = s.root.worldToLocal(p.clone()); return Math.abs(l.x) < L / 2 && Math.abs(l.z) < 30; }, path, houses };
+  // Houses with an inside stand in the gaps left for them.
+  const place = (x: number, y: number, z: number) => s.root.localToWorld(new Vector3(x, y, z)), towards = (side: number) => along + 90 + (side < 0 ? 0 : 180), xyz = (p: Vector3) => [p.x, p.y, p.z] as [number, number, number];
+  for (const q of lots) { const o = { at: xyz(place(q.x + q.w / 2, 0, q.side * (11.6 / 2 + 0.16 + 3.1))), facing: towards(q.side), front: true }; houses[q.name!] = q.name === 'diner' ? diner(g, o) : q.name === 'office' ? office(g, o) : shop(g, o); }
+  real.forEach((q, i) => { const seed = `${v.seed} house${i + 1}`; houses[`house${i + 1}`] = row ? rowhouse(g, { at: xyz(place(q.x, 0, q.side * (8.6 / 2 + 0.16 + 2.6 + 6))), facing: towards(q.side), street: false, cars: 0, locked: false, seed }) : house(g, { at: xyz(place(q.x, 0, q.side * (7.4 / 2 + 0.16 + 1.4 + 1.5 + 12.72))), facing: towards(q.side), street: false, cars: 1, seed }); });
+  dry.forEach((q, i) => { houses[`house${i + 1}`] = mudHouse(g, `place.desertTown house${i + 1}`, { at: place(q.x, 0.16, q.side * (FRONT + 0.26)), facing: towards(q.side), storeys: q.storeys, flip: i % 2 === 1, rng: rng.fork('mud' + i), lights: 'some' }); });
+  const line = (x0: number, z0: number, x1: number, z1: number) => Array.from({ length: 9 }, (_, i) => { const p = place(x0 + ((x1 - x0) * i) / 8, 0.5, z0 + ((z1 - z0) * i) / 8); return p.setY(g.world.ground(p.x, p.z, p.y).y); }), path = Array.from({ length: 9 }, (_, i) => place(-L / 2 + (L * i) / 8, 0, 0));
+  const lanes = kind !== 'desert' ? [] : [...(v.crossroads ? [line(0, -58, 0, 58)] : []), line(-L / 2, -16.3, L / 2, -16.3), line(-L / 2, 16.3, L / 2, 16.3)];
+  const cover = covers.map(([x, z, dx, dz, behind, high]) => { const p = place(x, 0.5, z), to = place(x + dx * 5, 0.5, z + dz * 5); p.y = g.world.ground(p.x, p.z, p.y).y; return { at: p, facing: g.world.heading(to, p), behind, high }; });
+  for (const [n, h] of Object.entries(houses)) s.spots[n] = h.spots.door;
+  if (life > 0 && kind !== 'desert') people(g, kind, life, L, line, rng.fork('life'));
+  const views: Record<string, number> = { start: along, middle: along, pavement: along, end: (along + 180) % 360 };
+  for (const [n, h] of Object.entries(houses)) views[n] = h.views.door;
+  return { object: s.object, spots: s.spots, contains: (p) => { const l = s.root.worldToLocal(p.clone()); return Math.abs(l.x) < L / 2 && Math.abs(l.z) < 30; }, path, houses, lanes, cover, views };
 }
-/** Neighbour houses are drawn 42 cm below a house floor; streets have their ground at 0. */
-const raised = (c: Open): Open => ({ ...c, b: new Proxy(c.b, { get: (t, k) => (k === 'at' ? (x: number, y: number, z: number, a: number, fn: () => void, s?: number) => t.at(x, y === -0.42 ? 0 : y, z, a, fn, s) : typeof (t as any)[k] === 'function' ? (t as any)[k].bind(t) : (t as any)[k]), set: (t, k, val) => { (t as any)[k] = val; return true; } }) });
+/** Who walks and drives there. */
+const WALK: Partial<Record<StreetKind, readonly string[]>> = {
+  main: ['man_denim_jacket', 'woman_cardigan', 'man_balding', 'woman_pink_blouse', 'man_checked_shirt', 'woman_long_hair'], suburb: ['woman_cardigan', 'man_beige_sweater', 'runner', 'woman_short_blond'],
+  rowhouses: ['man_hoodie', 'man_dark_tshirt', 'woman_leather_jacket', 'man_afro', 'man_grey_jacket'], tokyo: ['man_black_suit', 'man_white_shirt', 'woman_navy_suit', 'man_dark_shirt', 'woman_long_hair'],
+}, DRIVE: Partial<Record<StreetKind, readonly string[]>> = { main: ['sedan_us', 'pickup_us', 'wagon_us', 'sedan_jp'], suburb: ['wagon_us', 'sedan_us'], rowhouses: ['sedan_us_old', 'sedan_us', 'van_us'], tokyo: ['taxi_jp', 'sedan_jp'] };
+/** People on both pavements and a car now and then. A crowd costs as much as two people, however many walk in it. */
+function people(g: Game, kind: StreetKind, life: number, L: number, line: (x0: number, z0: number, x1: number, z1: number) => Vector3[], r: Random): void {
+  const have = (list: readonly string[] | undefined) => (list ?? []).filter((id) => (g as any).assets.has(id)), W = { main: 11.6, suburb: 7.4, rowhouses: 8.6, tokyo: 5 }[kind as 'main'] ?? 8, z = W / 2 + (kind === 'main' ? 1.7 : kind === 'tokyo' ? -0.9 : kind === 'suburb' ? 2.3 : 1.4), n = Math.round((life * L) / (kind === 'suburb' ? 26 : 9)), ids = have(WALK[kind]), rides = have(DRIVE[kind]);
+  if (ids.length && n) maybe(() => { for (const s of [-1, 1]) g.people.crowd({ area: { along: [line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[0], line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[8]], width: kind === 'main' ? 2 : 1.2 }, count: Math.max(1, Math.round(n / 2)), ids, doing: 'walk' }); });
+  if (rides.length && life > 0.15) maybe(() => { g.vehicles.traffic(lane(line(-L / 2 - 26, 0, L / 2 + 26, 0), W), { perKm: 3 + life * 14, ids: rides, kmh: kind === 'main' ? 38 : 26 }); });
+  void r;
+}
+/** The straight middle of a road as something cars can follow. */
+function lane(p: Vector3[], width: number): Route {
+  const a = p[0], b = p[p.length - 1], length = a.distanceTo(b), d = b.clone().sub(a).divideScalar(length), heading = (Math.atan2(d.x, -d.z) * 180) / Math.PI;
+  const at = (s: number, side = 0) => ({ point: a.clone().addScaledVector(d, Math.max(0, Math.min(length, s))).add(new Vector3(-d.z * side, 0, d.x * side)), heading, bank: 0, curve: 0 });
+  return { length, closed: false, lanes: 2, laneWidth: Math.min(3.2, width / 2 - 0.6), at, nearest: (q: Vector3) => { const v = q.clone().sub(a), s = Math.max(0, Math.min(length, v.dot(d))); return { distance: s, side: v.x * -d.z + v.z * d.x }; } } as unknown as Route;
+}
 
-export interface TownOptions { at?: Place; facing?: Facing; /** Which special places it has. */ places?: readonly ('diner' | 'garden_centre' | 'church' | 'gas_station' | 'shop')[]; length?: number; cars?: number; seed?: string }
+export interface TownOptions { at?: Place; facing?: Facing; /** Which special places it has. */ places?: readonly ('diner' | 'garden_centre' | 'church' | 'gas_station' | 'shop')[]; length?: number; cars?: number; /** 0 deserted .. 1 busy. */ life?: number; seed?: string }
 /** Small American town: main street with shops, church, diner, garden centre, water tower, and the woods where the road ends. */
 export function town(g: Game, opts: TownOptions = {}): Street {
-  const v = options('place.town', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], places: ['array', ['diner', 'garden_centre', 'church', 'gas_station']], length: ['positive', 120], cars: ['integer', 6], seed: ['string', 'town'] }), all = ['diner', 'garden_centre', 'church', 'gas_station', 'shop'];
+  const v = options('place.town', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], places: ['array', ['diner', 'garden_centre', 'church', 'gas_station']], length: ['positive', 120], cars: 'integer?', life: ['number', 0.5], seed: ['string', 'town'] }), all = ['diner', 'garden_centre', 'church', 'gas_station', 'shop'];
   for (const p of v.places) if (!all.includes(p)) fail('place.town', `"${p}" is not a place a town can have`, `places: ${all.join(', ')}.`);
-  const at = g.world.point(v.at), along = g.world.heading(v.facing, at), L = v.length as number, s = street(g, { at: [at.x, at.y, at.z], facing: along, kind: 'main', length: L, cars: v.cars, seed: v.seed, open: v.places.filter((p: string) => p === 'diner' || p === 'shop') }), rng = g.rng.fork(v.seed + ' outskirts');
+  const at = g.world.point(v.at), along = g.world.heading(v.facing, at), L = v.length as number, s = street(g, { at: [at.x, at.y, at.z], facing: along, kind: 'main', length: L, cars: v.cars, life: v.life, seed: v.seed, open: v.places.filter((p: string) => p === 'diner' || p === 'shop') }), rng = g.rng.fork(v.seed + ' outskirts');
   const out = openAir(g, 'place.town', at, along + 90, rng, 0.5, (c) => {
     const { b, look, solids } = c, r = rng, E = L / 2, G = new Garden(g, look, r.fork('plants')), grass = tileOr(look, 'lawn_mown', { age: 0.85, tint: '#dcc696' }, '#4a5a30'), put = (id: string, x: number, z: number, f: number, q: object = {}) => { if (look.has(id)) g.props.add(id, { on: c.zone('outside'), at: [x, 0, z], facing: f, ...q }); };
     for (const [x0, z0, x1, z1] of [[-E - 180, -190, E + 180, -23], [-E - 180, 23, E + 180, 190], [E, -23, E + 180, -9.1], [E, 9.1, E + 180, 23], [-E - 180, -23, -E, -9.1], [-E - 180, 9.1, -E, 23]] as const) { patch(b, grass, x0, z0, x1, z1, (x, z) => -0.05 + 0.05 * Math.sin(x * 0.11) * Math.sin(z * 0.13), (x, z) => 0.82 + 0.14 * Math.sin(x * 0.17 + 2) * Math.sin(z * 0.13), 5); solids.box('grass', x0, -0.6, z0, x1, -0.05, z1); }
     // The road runs on between trees and goes into the woods.
     const road = tileOr(look, 'asphalt_cracked', { age: 0.8, tint: '#d9d9d6' }, '#4a4a48'); for (const k of [-1, 1]) { patch(b, road, k < 0 ? -E - 180 : E + 45, -3.6, k < 0 ? -E - 45 : E + 180, 3.6, () => -0.11, (x, z) => 0.9 + 0.08 * Math.sin(x * 0.4 + z), 3); solids.box('asphalt', k < 0 ? -E - 180 : E + 45, -0.6, -3.6, k < 0 ? -E - 45 : E + 180, -0.11, 3.6); patch(b, grass, k < 0 ? -E - 180 : E + 45, -9.1, k < 0 ? -E - 45 : E + 180, -3.6, () => -0.09, () => 0.85, 3); patch(b, grass, k < 0 ? -E - 180 : E + 45, 3.6, k < 0 ? -E - 45 : E + 180, 9.1, () => -0.09, () => 0.85, 3); }
     for (let i = 0; i < 230; i++) { const x = E + r.range(62, 178), z = sign(r) * r.range(6.5, 90); if (r.chance(0.6)) G.fir(x, -0.05, z, r.range(8, 17)); else G.tree(x, -0.05, z, r.range(9, 16)); } for (let i = 0; i < 60; i++) G.tree(r.range(-E - 100, E + 60), -0.05, sign(r) * r.range(60, 150), r.range(8, 15)); for (let i = 0; i < 90; i++) { const x = E + r.range(58, 120), z = sign(r) * r.range(5, 40); G.shrub(x, -0.05, z, r.range(0.8, 1.8)); }
-    for (const x of [-E + 14, 4, E - 18]) for (const s2 of [-1, 1]) if (r.chance(0.8)) shellHouse(raised(c), x + r.bell(3), s2 * 42, s2 < 0 ? 0 : 180, r.fork('b' + x + s2), G, s2 * 60);
+    for (const x of [-E + 14, 4, E - 18]) for (const s2 of [-1, 1]) if (r.chance(0.8)) shellHouse(c, x + r.bell(3), s2 * 42, s2 < 0 ? 0 : 180, r.fork('b' + x + s2), G, s2 * 60, 0);
     if (v.places.includes('church')) church(c, -E - 16, -19, r); if (v.places.includes('gas_station')) put('gas_station_old', E + 16, 20, 0); put('water_tower', 10, -66, 0); put('power_pole', E + 4, -9.6, 90);
     c.zone('outside').add(G.commit(solids)); c.spots.church = [-E - 16, 0, -9]; c.spots.woods = [E + 70, 0, 0]; c.spots.gas_station = [E + 16, 0, 11]; c.spots.edge = [E + 50, 0, 0];
   });
   if (v.places.includes('garden_centre')) { const p = out.root.localToWorld(new Vector3(-L / 2 - 30, 0, 31)); s.houses.garden_centre = gardenCentre(g, { at: [p.x, p.y, p.z], facing: along - 90, front: true } as any) as any; s.spots.garden_centre = s.houses.garden_centre.spots.yard; }
-  return { ...s, spots: { ...s.spots, ...out.spots }, contains: s.contains };
+  return { ...s, spots: { ...s.spots, ...out.spots }, views: { ...s.views, church: along - 90 + 90, woods: along, edge: along, gas_station: along + 90 }, contains: s.contains };
 }
 /** White wooden church with a steeple, front towards +z. */
 function church(c: Open, x: number, z: number, r: Random): void {
@@ -177,7 +191,10 @@ function church(c: Open, x: number, z: number, r: Random): void {
 }
 import { gable } from './outside.ts';
 function gableAt(c: Open, x0: number, z0: number, x1: number, z1: number, y: number, wall: any, trim: any): void { gable(c.b, c.look, null, x0, z0, x1, z1, y, { pitch: 42, ridge: 'z', wall, trim, tiles: tileOr(c.look, 'roof_slate_dark', { age: 0.6 }, '#3a3a3c'), over: 0.3 }); }
-export interface DesertTownOptions { at?: Place; facing?: Facing; length?: number; seed?: string }
+export interface DesertTownOptions { at?: Place; facing?: Facing; length?: number; /** A street across, lanes behind the houses. */ crossroads?: boolean; /** Houses that can be entered: houses.house1 ... */ houses?: number; seed?: string }
 /** Dusty town in a desert war: flat roofs, shutters, wrecks, sandbags. */
-export function desertTown(g: Game, opts: DesertTownOptions = {}): Street { const v = options('place.desertTown', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], length: ['positive', 120], seed: ['string', 'desert town'] }); return street(g, { ...v, kind: 'desert' }); }
+export function desertTown(g: Game, opts: DesertTownOptions = {}): Street {
+  const v = options('place.desertTown', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], length: ['positive', 120], crossroads: ['boolean', true], houses: ['integer', 3], seed: ['string', 'desert town'] });
+  return street(g, { at: v.at, facing: v.facing, length: v.length, seed: v.seed, kind: 'desert', crossroads: v.crossroads, enter: v.houses });
+}
 export type { Rect };

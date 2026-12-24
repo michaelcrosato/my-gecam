@@ -37,25 +37,29 @@ fn spread(c: f32, g: f32) -> f32 { return 0.0795775 * (1.0 - g * g) / pow(max(1.
     let lean = n - flat; let bend = vec2f(dot(lean, normalize(frame.x.xyz)), -dot(lean, normalize(frame.y.xyz)));
     if (sure && dot(bend, bend) > 0.004) { let to = clamp(px + vec2i(bend * f32(frame.size.y) * 0.34), vec2i(0), vec2i(frame.size) - 1); if (textureLoad(dist, to, 0).w > z) { c = textureLoad(lit, to, 0).rgb; } c *= 1.0 - 0.86 * smoothstep(0.25, 0.85, length(bend)) + 0.2 * smoothstep(0.05, 0.4, -bend.y) * (1.0 - smoothstep(0.4, 0.7, length(bend))); }
     let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.25); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
-    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = u.emit / frame.white + u.albedo * (select(directAt(u, &s), m.direct, m.n > 24u) + m.indirect); }
-    var f: Surface; f.pos = p; f.n = -n; f.ng = -n; f.dist = z; let front = directAt(f, &s); f.n = n; f.ng = n; let dirt = min(t.a, 0.5); let frost = clamp(t.a * 2.0 - 1.0, 0.0, 1.0);
+    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = min(u.emit / frame.white + u.albedo * (m.direct + m.indirect), vec3f(4.0)); } // the remembered light only: a fresh sample per pixel would sparkle
+    var f: Surface; f.pos = p; f.n = -n; f.ng = -n; f.dist = z; let dirt = min(t.a, 0.5); let frost = clamp(t.a * 2.0 - 1.0, 0.0, 1.0);
     // One looks through a clean enough pane without noticing it. Only within some 30 degrees of the sun does it show what it has been through.
     var veil = vec3f(0.0); let toward = dot(d, frame.sunDir.xyz);
     if (frame.sunE.w > 0.0 && toward > 0.8 && dirt > 0.001) { let open = select(0.0, 1.0, !traceAny(p - n * 0.004, normalize(frame.sunDir.xyz + (vec3f(rnd(&s), rnd(&s), rnd(&s)) - 0.5) * 0.03), 0.0, 1e9, s)); veil = frame.sunE.xyz / frame.white * open * dirt * smoothstep(0.8, 0.95, toward) * (spread(toward, 0.93) * 0.5 + spread(toward, 0.8) * 0.06); }
     // Frost lets light in from everywhere and nothing through.
+    var front = vec3f(0.0); if (frost > 0.01) { front = min(directAt(f, &s), vec3f(2.0)); }
     let glow = (sky(normalize(d * 0.4 - n * 0.6 + vec3f(0.0, 0.35, 0.0))) + sky(vec3f(0.0, 1.0, 0.0))) * 0.5 / frame.white; let behind = c;
     c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.12) + min(L, vec3f(200.0)) * F * (1.0 - frost) + min(veil, vec3f(60.0));
-    let pale = mix(glow, vec3f(luma(glow)), 0.7); let ice = max(pale * 0.95, mix(behind, vec3f(luma(behind)), 0.5) * 0.72) * (0.8 + 0.45 * frost) + front * 0.4 + frame.sunE.xyz / frame.white * 0.022 * max(dot(-n, frame.sunDir.xyz), 0.0);
-    c = mix(c, ice, min(1.0, frost * 1.15) * 0.94);
+    let pale = mix(glow, vec3f(luma(glow)), 0.7); let ice = max(pale * 0.95, mix(behind, vec3f(luma(behind)), 0.6) * 0.5) * (0.5 + 0.72 * frost) + front * 0.22 + frame.sunE.xyz / frame.white * 0.022 * max(dot(-n, frame.sunDir.xyz), 0.0);
+    c = mix(c, ice, min(1.0, frost * 1.35) * 0.94);
   }
   textureStore(outC, px, vec4f(c, 1.0));
 }`;
 /** Puts the windscreen pass into a view, unless the engine's own already knows drops and frost. */
 export function fitPass(view: View): void { const v = view as any; if (v.windscreen || !v.lighting?.build) return; v.windscreen = true; v.glassPass = v.gpu.pass('glass', v.lighting.build(WINDSCREEN)); }
 
+const panes = new Map<string, CanvasTexture>();
 /** Picture of a used pane: green = grime, blue = when ice reaches a spot (0 first .. 1 last), red = its crystals. */
 function worn(seed: number, wear: number, clear: readonly [x: number, y: number, r: number][]): CanvasTexture {
-  let s = (seed * 48271) % 2147483647 || 1; const r = () => ((s = (s * 48271) % 2147483647) / 2147483647), n = 1024, c = new OffscreenCanvas(n, n), g = c.getContext('2d', { willReadFrequently: true })!;
+  // Three sorts of grime are enough for a whole airfield.
+  const key = `${(seed = 1 + (seed % 3))}|${(wear = Math.round(wear * 4) / 4)}|${clear}`, had = panes.get(key); if (had) return had;
+  let s = (seed * 48271) % 2147483647 || 1; const r = () => ((s = (s * 48271) % 2147483647) / 2147483647), n = 512, c = new OffscreenCanvas(n, n), g = c.getContext('2d', { willReadFrequently: true })!;
   g.fillStyle = `rgb(0,${Math.round(2 + 4 * wear)},0)`; g.fillRect(0, 0, n, n); g.globalCompositeOperation = 'lighter'; g.lineCap = 'round';
   for (let i = 0; i < 26; i++) { const x = r() * n, y = r() * n, R = 40 + r() * 190, q = g.createRadialGradient(x, y, 0, x, y, R), a = r() * 0.022 * wear; q.addColorStop(0, `rgba(0,255,0,${a})`); q.addColorStop(1, 'rgba(0,255,0,0)'); g.fillStyle = q; g.fillRect(x - R, y - R, 2 * R, 2 * R); }
   for (let i = 0; i < 120; i++) { g.fillStyle = `rgba(0,255,0,${(0.02 + r() * 0.07) * wear})`; g.beginPath(); g.arc(r() * n, r() * n, 0.7 + r() * r() * 2.6, 0, 6.3); g.fill(); }
@@ -64,7 +68,7 @@ function worn(seed: number, wear: number, clear: readonly [x: number, y: number,
   for (const [x, y] of [[0, 0], [256, 0], [0, 80], [256, 80], [0, 159], [64, 164], [128, 168], [192, 164], [256, 159], [0, 256], [128, 256], [256, 256]]) blot(x, y, 88, 6, 0.9); for (let i = 0; i < 70; i++) blot(r() * 256, r() * 256, 14 + r() * 40, r() < 0.5 ? 90 : 225, 0.4); for (const [x, y, R] of clear) blot(x * 256, y * 256, R * 256 * 1.25, 255, 1);
   const crystals = new OffscreenCanvas(n, n), k = crystals.getContext('2d')!; k.fillStyle = '#6a6a6a'; k.fillRect(0, 0, n, n); for (let i = 0; i < 900; i++) { const x = r() * n, y = r() * n, a = r() * 6.28, l = 12 + r() * 60; k.strokeStyle = `rgba(${r() < 0.6 ? '255,255,255' : '0,0,0'},${0.08 + r() * 0.2})`; k.lineWidth = 0.8 + r() * 1.6; for (let j = 0; j < 3; j++) { const b = a + (j - 1) * 0.5; k.beginPath(); k.moveTo(x, y); k.lineTo(x + Math.cos(b) * l, y + Math.sin(b) * l); k.stroke(); } }
   g.globalCompositeOperation = 'source-over'; const A = g.getImageData(0, 0, n, n), big = new OffscreenCanvas(n, n), m = big.getContext('2d')!; m.drawImage(ice, 0, 0, n, n); const B = m.getImageData(0, 0, n, n).data, C = k.getImageData(0, 0, n, n).data; for (let i = 0; i < A.data.length; i += 4) { A.data[i] = C[i]; A.data[i + 2] = Math.max(0, Math.min(255, B[i] + (C[i] - 106) * 0.45)); A.data[i + 3] = 255; } g.putImageData(A, 0, 0);
-  const t = new CanvasTexture(c as any); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; t.flipY = false; return t;
+  const t = new CanvasTexture(c as any); t.wrapS = t.wrapT = RepeatWrapping; t.anisotropy = 8; t.flipY = false; panes.set(key, t); return t;
 }
 
 const rand = Fn(([p]: any) => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, vec2(269.5, 183.3)))).mul(43758.5453)));
@@ -74,10 +78,10 @@ const rand = Fn(([p]: any) => fract(sin(vec2(dot(p, vec2(127.1, 311.7)), dot(p, 
  * so of a thousand scratches one sees the short arcs round the sun, and others when the aircraft turns.
  */
 const arcs = Fn(([sun]: any) => {
-  const p = uv(), px = dFdx(p), py = dFdy(p), f = dot(normalize(positionView), cameraViewMatrix.mul(vec4(sun, 0)).xyz), fx = dFdx(f), fy = dFdy(f), det = px.x.mul(py.y).sub(px.y.mul(py.x)), up = vec2(fx.mul(py.y).sub(fy.mul(px.y)), fy.mul(px.x).sub(fx.mul(py.x))).mul(det.sign()), way = up.div(max(length(up), 1e-20)), foot = max(length(px), length(py)).mul(0.75), sum = float(0).toVar();
+  const p = uv(), px = dFdx(p), py = dFdy(p), f = dot(normalize(positionView), cameraViewMatrix.mul(vec4(sun, 0)).xyz), fx = dFdx(f), fy = dFdy(f), det = px.x.mul(py.y).sub(px.y.mul(py.x)), up = vec2(fx.mul(py.y).sub(fy.mul(px.y)), fy.mul(px.x).sub(fx.mul(py.x))).mul(det.sign()), way = up.div(max(length(up), 1e-20)), foot = max(length(px), length(py)).mul(1.3), sum = float(0).toVar();
   for (const [n, k] of [[5, 1], [8, 2], [13, 3], [19, 4], [27, 5], [36, 6]] as const) {
     const q = p.mul(n).add(k * 1.37), id = floor(q), a = rand(id.add(k * 13.1)), b = rand(id.add(k * 29.7 + 3)), t = a.x.mul(Math.PI), axis = vec2(cos(t), sin(t)), d = fract(q).sub(0.5).sub(vec2(a.y, b.x).sub(0.5).mul(0.35)), along = dot(d, axis), bow = along.mul(along).mul(b.y.sub(0.5)).mul(0.7), across = abs(dot(d, vec2(axis.y.negate(), axis.x)).add(bow)).div(n), wide = max(foot, 0.0003), slope = dot(way, axis).div(0.09);
-    sum.addAssign(smoothstep(0, 1, across.div(wide)).oneMinus().mul(float(0.00045).div(wide)).mul(smoothstep(0.2, 0.32, abs(along)).oneMinus()).mul(exp(slope.mul(slope).negate())).mul(b.y.mul(0.8).add(0.2)));
+    sum.addAssign(smoothstep(0, 1, across.div(wide)).oneMinus().mul(float(0.0004).div(wide).min(0.8)).mul(smoothstep(0.2, 0.32, abs(along)).oneMinus()).mul(exp(slope.mul(slope).negate())).mul(b.y.mul(0.8).add(0.2)));
   }
   return sum.min(1);
 });
@@ -94,7 +98,7 @@ export class Pane {
   /** `clear`: where the warm air keeps the ice away longest, in shares of the pane from its lower left. */
   constructor(seed: number, wear: number, tint: string, clear: readonly [number, number, number][] = []) {
     const m = (this.material = new MeshStandardNodeMaterial({ color: new Color(tint), roughness: 0.3 })); m.userData.glass = true; const map = texture(worn(seed, wear, clear), uv()), { frost, rain, speed, time } = this;
-    const reach = smoothstep(map.b, map.b.add(0.2), frost.mul(1.12)).mul(map.r.mul(0.8).add(0.5)).min(1), scratch = map.g.mul(0.9).add(rain.mul(0.006)).add(arcs(this.sun).mul(0.3 * wear));
+    const reach = smoothstep(map.b, map.b.add(0.2), frost.mul(1.12)).mul(map.r.mul(1.1).add(0.32)).min(1), scratch = map.g.mul(0.9).add(rain.mul(0.006)).add(arcs(this.sun).mul(0.2 * wear));
     m.roughnessNode = mix(scratch.min(0.5), reach.mul(0.5).add(0.5), step(0.02, reach));
     // Drops: they land, are pushed up and outwards by the air, get smaller, and are gone. The faster, the longer and quicker.
     m.normalNode = Fn(() => {

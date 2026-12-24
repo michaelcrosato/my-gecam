@@ -18,6 +18,8 @@ export interface Building {
   portals: { a: number; b: number; axis: 'x' | 'z'; c: number; from: number; to: number; level: number; door: Door | null; window: boolean }[];
   zones: Map<string, Object3D>; zoneOf: (room: number) => string;
   tvs: { lamp: Lamp; seed: number }[];
+  /** Stairs outside that lead onto the roof: points from foot to head, on the plan. */
+  outer?: readonly (readonly [number, number, number])[][];
   /** Free floor of every room. */
   spaces?: (Space | null)[];
 }
@@ -33,6 +35,9 @@ export class Buildings implements System {
     return s;
   }
   readonly all: Building[] = [];
+  /** Told when it gets dark or light during a game: street lamps, and the lamps people would switch on. */
+  readonly dusk: ((night: boolean) => void)[] = [];
+  private dark: boolean | null = null;
   /** Lawns with real grass near the camera. */
   readonly sods: Sod[] = [];
   private g: Game;
@@ -47,7 +52,7 @@ export class Buildings implements System {
   private constructor(g: Game) {
     this.g = g;
     const w = g.world as World & { path: World['path'] };
-    this.ways = new Ways(w, this.all, w.path.bind(w), () => g.time);
+    this.ways = new Ways(w, this.all, () => g.time);
     w.path = (from: Vector3, to: Vector3): Vector3[] => this.ways.find(from, to); // people and the autopilot go by rooms and doors
   }
   add(b: Building): void { this.all.push(b); }
@@ -56,6 +61,7 @@ export class Buildings implements System {
 
   step(dt: number): void {
     const t = this.g.time;
+    if (this.count % 30 === 0) { const now = this.g.sky.night; if (this.dark !== null && this.dark !== now) for (const f of this.dusk) f(now); this.dark = now; }
     for (const b of this.all) {
       for (const d of b.doors) { d.step(dt); if (this.count % 6 === 0 && !d.locked && !d.moving && d.angle < 70) this.pass(d); }
       for (const s of b.tvs) if (s.lamp.on && this.count % 2 === 0) { const k = Math.floor(t * 0.7 + s.seed) * 12.9898, cut = Math.abs(Math.sin(k) * 43758.5453) % 1; s.lamp.level = 0.55 + cut * 0.6 + Math.sin(t * 9 + s.seed) * 0.05; }
@@ -66,7 +72,7 @@ export class Buildings implements System {
   private pass(d: Door): void {
     const comes = (p: Vector3, vx: number, vz: number) => { const x = d.position.x - p.x, z = d.position.z - p.z, l = Math.hypot(x, z); return Math.abs(p.y - d.position.y) < 1.2 && l < 2 && (l < 0.75 || (vx * x + vz * z) / l > 0.25 * Math.hypot(vx, vz) + 0.12); };
     const people = (this.g as any).made?.get('people')?.all as { position: Vector3; speed: number; heading: number; alive: boolean }[] | undefined;
-    if (people) for (const p of people) { const a = (p.heading * Math.PI) / 180; if (p.alive && p.speed > 0.15 && comes(p.position, Math.sin(a) * p.speed, -Math.cos(a) * p.speed)) return void d.open(0.6); }
+    if (people) for (const p of people) { const a = (p.heading * Math.PI) / 180; if (p.alive && p.speed > 0.15 && comes(p.position, Math.sin(a) * p.speed, -Math.cos(a) * p.speed)) return void d.open(d.towards(p.position) ? 0.45 : 0.7); }
     const me = this.g.player as any;
     if (this.g.demo && !me.vehicle && !this.g.input.actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) d.open(0.6);
   }
@@ -125,6 +131,8 @@ export class Buildings implements System {
   room(b: Building, p: Vector3): number { return this.ways.room(b, p); }
   end(): void { Buildings.of.delete(this.g.engine); }
 }
+/** A lamp outdoors: burns in the dark, whenever that comes. */
+export function atDusk(g: Game, lamp: Lamp, night: boolean, works: boolean): void { lamp.on = night && works; Buildings.get(g).dusk.push((n) => { lamp.on = n && works; }); }
 /** The click of a switch and what it does. */
 export function toggle(g: Game, lamps: RoomLamp[], at: Vector3, on?: boolean): void {
   const now = on ?? !lamps.some((l) => l.lamp.on);

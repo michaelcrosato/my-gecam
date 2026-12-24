@@ -8,10 +8,10 @@ import type { Lamp } from '../light/lamps.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { Air } from './flight-air.ts';
 import { autoland } from './flight-bot.ts';
-import { buildCraft, type Craft, splitGear } from './flight-build.ts';
+import { buildCraft, type Craft, skis, splitGear } from './flight-build.ts';
 import { HeliFlight } from './flight-heli.ts';
 import { type Flown, type Goal, Pilot, RotorPilot, stripOf } from './flight-pilot.ts';
-import { AIRFRAMES, ROTORCRAFT } from './flight-types.ts';
+import { type Airframe, AIRFRAMES, ROTORCRAFT, type RotorSpec } from './flight-types.ts';
 import { fitPass } from './flight-glass.ts';
 import { Flight, type Floor, type Knock } from './flight.ts';
 import type { Readings, Units } from './panel.ts';
@@ -27,7 +27,7 @@ Assets.loader('aircraft', async (item, get) => {
 });
 
 /** What a game may say when it adds one. */
-export interface AircraftOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis' | 'floats' }
+export interface AircraftOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis' }
 export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 3 bends something. */ verticalSpeed: number; /** Metres beside the centre line, right positive; NaN when it was no known strip. */ centre: number; /** Metres behind the start of the strip. */ distance: number; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
 declare module '../contract.ts' {
   interface Vehicle {
@@ -40,6 +40,12 @@ declare module '../contract.ts' {
   }
 }
 
+/** The numbers it flies by, with a game's factors for power, drag and weight. */
+function tuned(id: string, tune: Record<string, number> | undefined): { rotor: RotorSpec | undefined; spec: Airframe } {
+  const t = options('vehicles.add tune', tune ?? {}, { power: ['positive', 1], drag: ['positive', 1], weight: ['positive', 1] }), f = AIRFRAMES[id], h = ROTORCRAFT[id];
+  const rotor = h && { ...h, empty: h.empty * t.weight, power: h.power * t.power, body: { ...h.body, front: h.body.front * t.drag } }; if (rotor) return { rotor, spec: rotor as unknown as Airframe };
+  return { rotor: undefined, spec: { ...f, empty: f.empty * t.weight, engines: f.engines.map((e) => ({ ...e, max: e.max * t.power })), body: { ...f.body, drag: f.body.drag * t.drag, washed: f.body.washed * t.drag } } };
+}
 /** One sky for all aircraft of a game. */
 const skies = new WeakMap<object, { air: Air; tick: number }>();
 function airOf(g: Game): Air {
@@ -110,12 +116,13 @@ export class Aircraft implements Vehicle {
 
   constructor(g: Game, id: string, o: AircraftOptions) {
     this.g = g; this.id = id; this.rng = g.rng.fork(`${id}|${g.engine.tick}|${counter++}`); this.air = airOf(g);
-    const where = ((g as any).spec?.where as [number, number]) ?? [39, -77], rotor = ROTORCRAFT[id], spec = AIRFRAMES[id] ?? rotor, jet = !rotor && spec.engines[0].kind === 'jet'; this.rotary = !!rotor;
+    const where = ((g as any).spec?.where as [number, number]) ?? [39, -77], { rotor, spec } = tuned(id, o.tune), jet = !rotor && spec.engines[0].kind === 'jet'; this.rotary = !!rotor;
     this.units = o.units ?? (jet || rotor || spec.engines.length > 1 ? 'knots' : where[1] < -50 ? 'mph' : where[1] > 60 ? 'kmh' : 'knots');
     const floor = (x: number, z: number, y: number) => below(g, x, y, z, this.self); this.flight = rotor ? (new HeliFlight(rotor, this.air, floor) as unknown as Flight) : new Flight(spec, this.air, floor, 1 + Math.floor(this.rng.next() * 900));
     this.flight.assist = o.assist ?? 'gentle'; if (o.fuel !== undefined) this.fuel = o.fuel; if (o.load !== undefined) this.flight.load = clamp(o.load, 0, spec.most); if (o.gear) this.flight.shoes = o.gear;
     const coat = LIVERY[id] ?? LIVERY.bush_plane, [base, accent, trim] = coat[Math.floor(this.rng.next() * coat.length)];
     this.craft = buildCraft(g, id, spec, { base, accent: o.color ?? accent, trim, mark: o.plate ?? registration(where, this.rng), units: this.units, seed: 1 + Math.floor(this.rng.next() * 9999), wear: 0.55 + 0.45 * (o.dirt ?? this.rng.next()) }, ((g as any).assets.get(id, 'aircraft', 'vehicles.add') as { scene: Group | null }).scene);
+    if (o.gear === 'skis') skis(this.craft, spec);
     this.object.name = id; this.object.add(this.craft.root); this.object.userData.vehicle = true; this.object.add(this.handRight); g.scene.add(this.object); this.self = [this, this.object];
     this.lights_ = this.fit();
     const w = g.world as unknown as World; this.shape = { kind: 'vehicle', ray: (a, b, c, d) => this.shot(a, b, c, d) }; w.hittables?.add(this.shape);
@@ -326,7 +333,7 @@ export class Aircraft implements Vehicle {
   private jet(r: Readings, dt: number): void {
     const c = this.craft, f = this.flight; if (!c.scope && !c.headUp) return; const seen = this.echoes; seen.length = 0; const all = (this.g.vehicles as any).flying as Aircraft[]; let best: Aircraft | null = null, close = 1e9;
     for (const o of all) if (o !== this && !o.wrecked) { const d = o.position.distanceTo(this.position), b = ((Math.atan2(o.position.x - f.position.x, -(o.position.z - f.position.z)) / RAD - f.now.heading + 540) % 360) - 180; seen.push({ bearing: b, distance: d, marked: false }); if (Math.abs(b) < 60 && d < close) { close = d; best = o; } } if (best) seen[all.filter((o) => o !== this && !o.wrecked).indexOf(best)].marked = true;
-    c.scope?.update(seen, dt, this.rng.next, this.glowing); const v = this.velocity, l = Math.max(1, v.length()), local = (q: Vector3) => { const p = a.copy(q).applyQuaternion(qa.copy(this.object.quaternion).invert()); return [Math.atan2(p.x, -p.z) / RAD, -Math.atan2(p.y, Math.hypot(p.x, p.z)) / RAD] as [number, number]; }, slip = l > 15 ? local(b.copy(v)) : ([0, 0] as [number, number]), t = best ? local(b.copy(best.position).sub(this.position)) : null;
+    c.scope?.update(seen, dt, this.rng.next, this.glowing, this.lift); const v = this.velocity, l = Math.max(1, v.length()), local = (q: Vector3) => { const p = a.copy(q).applyQuaternion(qa.copy(this.object.quaternion).invert()); return [Math.atan2(p.x, -p.z) / RAD, -Math.atan2(p.y, Math.hypot(p.x, p.z)) / RAD] as [number, number]; }, slip = l > 15 ? local(b.copy(v)) : ([0, 0] as [number, number]), t = best ? local(b.copy(best.position).sub(this.position)) : null;
     c.headUp?.update(r, slip, t ? { x: t[0], y: t[1], distance: close } : null, this.glowing > 0.3 ? 60 : 26000, dt);
   }
   private echoes: { bearing: number; distance: number; marked: boolean }[] = [];
@@ -439,8 +446,9 @@ function registration(where: [number, number], r: Random): string { const L = ()
 
 /** Builds an aircraft for g.vehicles.add. */
 export function makeAircraft(g: Game, id: string, o: AircraftOptions): Aircraft {
-  const v = options('vehicles.add', o as object, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis|floats?', extra: 'any?' }) as AircraftOptions;
+  const v = options('vehicles.add', o as object, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis?', extra: 'any?' }) as AircraftOptions;
   if (!AIRFRAMES[id] && !ROTORCRAFT[id]) fail('vehicles.add', `"${id}" cannot fly`, `aircraft: ${[...Object.keys(AIRFRAMES), ...Object.keys(ROTORCRAFT)].join(', ')}.`);
+  if (v.gear === 'skis' && (!AIRFRAMES[id] || AIRFRAMES[id].folds)) fail('vehicles.add', `the ${id.replace(/_/g, ' ')} takes no skis`, 'skis fit bush_plane, trainer and crop_duster.');
   return new Aircraft(g, id, v);
 }
 export type { Group };

@@ -35,6 +35,8 @@ export class Limp {
     this.tone = p.slice();
     body.limp = (sk) => this.pose(sk);
   }
+  /** Moved by the game: comes to rest again where it is put. */
+  shift(by: Vector3): void { for (let i = 0; i < this.p.length; i += 3) for (const q of [this.p, this.o]) { q[i] += by.x; q[i + 1] += by.y; q[i + 2] += by.z; } this.done = false; this.still = 0; this.age = Math.min(this.age, 5); }
   step(dt: number): void {
     if (this.done) return;
     this.age += dt;

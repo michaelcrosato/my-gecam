@@ -15,7 +15,7 @@ g.sound.play('tape_insert');                            // without `at`: in the 
 const ring = g.sound.play('phone_ring_old', { at: phone }); ring.stop();   // loops go on until stop(fade); also ring.gain, ring.rate, ring.done
 g.sound.contact('hit', 'wood', point, 0.8);             // 'step' 'hit' 'scrape' 'drop' of a surface; strength 0.35 soft .. 1 hard
 const e = g.sound.engine('truck', lorry); e.rpm = 1800; e.load = 0.7;      // vehicles do this themselves; e.stop()
-g.sound.music('music_tension');                         // laid over the programme, as television does; null fades it out
+g.sound.music('music_tension');                         // laid over the programme: titles, credits, scores, jingles; null fades it out
 g.sound.music('music_night_drive', { from: car });      // from a small loudspeaker in the scene
 g.sound.level                                           // 0 silent .. 1 deafening at the camera: for things that listen
 ```
@@ -25,7 +25,6 @@ Find sounds with `./gecam find --kind sound door`. Shots are `shot_<weapon>`; fa
 sea_shore jungle_day summer_heat airfield_day race_day stadium_crowd playground_day swimming_pool building_site war_far war_near road_tunnel train_station
 Indoors: house house_clock old_house damp_basement office_day office_night tv_newsroom police_station hospital_ward school_hall restaurant_busy
 bar_crowded party_house factory_hall warehouse_empty airport_terminal subway_ride bus_ride airliner_cabin
-
 **Music** music_tension music_newsroom (sting) music_race_video music_small_town music_war_report music_training_video music_nature_film music_night_drive
 
 **Engines** car sports_car race_car truck bus tank motorcycle chopper_bike dirt_bike moped chainsaw bush_plane transport_plane warbird jet jet_fighter
@@ -38,22 +37,30 @@ const ray = g.people.add('ranger', { at: [4, -12], voice: 'man_gravel' });      
 yield ray.say('Did you hear that?');                                             // waits until it is spoken; lips and captions included
 yield ray.say('Get in the car!', { mood: 'scared', loud: true });                // mood and loud change how it is acted, not only how loud
 yield ray.say('[whisper] It is right behind you.');
-yield g.sound.speak('All units, two eleven in progress.', { voice: 'woman_dispatcher', radio: true });   // no body needed; radio: 'police' (true)
-                                      // 'aircraft' 'army' 'phone' 'megaphone' 'intercom' 'tv'
+yield g.sound.speak('All units, stand by.', { voice: 'woman_dispatcher', radio: true });   // radio: 'police' (= true) 'aircraft' 'army' 'phone' 'megaphone' 'intercom' 'tv'
 ```
 **Who**: man man_young man_gravel man_deep man_southern man_british man_japanese man_russian man_latino old_man_slow soldier pilot announcer_tv
 announcer_race narrator woman woman_young woman_warm woman_dispatcher woman_reporter woman_british woman_japanese old_woman boy_teen girl_teen boy girl
 (`./gecam find --kind voice`). Several people with a plain voice such as 'man' each get a throat of their own.
 
-**Where**: `at` a person, thing or place. Without it 'narrator', 'announcer_tv' and 'announcer_race' are laid over the programme; anybody else is the one who holds
-the camera.
+**Where**: `at` a person, thing or place; who is far off or in another room raises his voice by himself, up to 40 m. Without `at` it is the one who holds the camera.
+**Over the programme**, `over: true`: commentators and narrators sit in a booth or studio, after the microphone; the recording goes down 8 dB under them. One speaks at a
+time: a line waits for the last one, or breaks in with `interrupt: true`. 'narrator', 'announcer_tv' and 'announcer_race' do it without being told, unless they get an `at`.
+```ts
+const ken = { voice: 'announcer_race', over: true, name: 'Ken' }, buddy = { voice: 'man_southern', over: true, name: 'Buddy' };    // name: for the captions
+g.run(function* () { yield g.sound.speak('And here they come!', { ...ken, loud: true }); yield g.sound.speak('Look at that blue car go.', buddy); });
+if (g.sound.booth === 0) g.sound.speak('Two laps to go.', ken);        // booth: seconds of talk still to come; small remarks wait for silence, old news is wrong
+if (crash) g.sound.speak('Trouble! Big trouble in turn one!', { ...ken, loud: true, interrupt: true });
+g.sound.music('music_nature_film', { over: true }); yield g.sound.speak('At night, the valley belongs to the crickets.', { voice: 'narrator' });    // the score ducks
+```
 
 **How**: mood 'calm' 'happy' 'angry' 'scared' 'sad' 'tired' 'hurt' 'drunk', `loud`, and in the text [whisper] [laugh] [chuckle] [sigh] [gasp] [groan] [sniff]
 [cough] [clear throat]. Write as people talk: short, broken off, "uh", "I mean". English only; names and numbers as they are spoken ("two eleven").
 
-Voices are rendered on this machine from the lines in your source. **Write sentences out in full**: `say(left > 1 ? 'Two left.' : 'One left.')` and lists work,
-`say(`${left} left`)` only as far as the autopilot happened to say it. A line without a recording is a wordless murmur of the right length.
-The files are in `games/<name>/voices`; keep them with the game.
+Voices are rendered on this machine from the lines in your source: `./gecam build` and `test` do it by themselves, `./gecam voices games/x` at once. **Write sentences out
+in full**: `say(left > 1 ? 'Two left.' : 'One left.')` and lists work, `say(`${left} left`)` only as far as the autopilot said it. For lines from tables and helpers call
+`g.sound.prepare(text, { voice })` once at the start (options as in `speak`). Without a recording a line is a wordless murmur. 260 short ones are ready-made:
+`grep announcer_race library/voices/phrases.json`. The files are in `games/<name>/voices`; keep them with the game.
 
 ## Checking without ears
 `./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture (names, spectrum, loudness) and tells in words what was heard and which lines can be

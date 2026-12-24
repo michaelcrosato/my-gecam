@@ -27,10 +27,10 @@ const KINDS: Record<Plant, Kind> = {
   } },
   broad: { leaf: 'broad', tint: 0.8, make: crown },
   autumn: { leaf: 'autumn', tint: 0.9, make: crown },
-  bush: { leaf: 'shrub', tint: 0.75, make(r, leaves, l) { for (let i = 0; i < 9; i++) { const a = r.range(0, 6.28), d = r.range(0, 0.4); card(leaves, l, r, V(Math.cos(a) * d, -0.12, Math.sin(a) * d), V(Math.cos(a) * 0.55, 1.1, Math.sin(a) * 0.55), V(0, -0.6, 0), r.range(0.42, 0.62), r.range(0.55, 1), [0, 1, 2]); } } },
+  bush: { leaf: 'shrub', tint: 0.44, make(r, leaves, l) { for (let i = 0; i < 9; i++) { const a = r.range(0, 6.28), d = r.range(0, 0.4); card(leaves, l, r, V(Math.cos(a) * d, -0.12, Math.sin(a) * d), V(Math.cos(a) * 0.55, 1.1, Math.sin(a) * 0.55), V(0, -0.6, 0), r.range(0.42, 0.62), r.range(0.55, 1), [0, 1, 2]); } } },
   fern: { leaf: 'undergrowth', tint: 0.8, make(r, leaves, l) { for (let i = 0; i < 6; i++) { const a = r.range(0, 6.28), young = i === 0; card(leaves, l, r, V(Math.cos(a) * 0.28 * i * 0.3, -0.04, Math.sin(a) * 0.28 * i * 0.3), V(Math.cos(a) * 0.5, 1.2, Math.sin(a) * 0.5), V(0, -1, 0), young ? 0.7 : 3.2, r.range(0.6, 1), young ? [2, 3] : [0, 1]); } } },
   grass: { leaf: 'grass_green', tint: 0.75, make: (r, leaves, l) => tuft(r, leaves, l, 2.3) },
-  dry: { leaf: 'grass_dry', tint: 0.8, make: (r, leaves, l) => tuft(r, leaves, l, 1.7) },
+  dry: { leaf: 'grass_dry', tint: 0.5, make: (r, leaves, l) => tuft(r, leaves, l, 1.7) },
 };
 function tuft(r: Random, leaves: Soup, l: Leaf, size: number): void { for (let i = 0; i < 5; i++) { const a = r.range(0, 6.28); card(leaves, l, r, V(Math.cos(a) * 0.22, -0.04, Math.sin(a) * 0.22), V(Math.cos(a) * 0.3, 1, Math.sin(a) * 0.3), V(0, -3, 0), size * r.range(0.8, 1.2), r.range(0.6, 1)); } }
 function crown(r: Random, leaves: Soup, l: Leaf): void {

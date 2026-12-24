@@ -6,7 +6,7 @@ import { Vector3 } from 'three/webgpu';
 import { Random } from '../engine/src/core/random.ts';
 import { hills, Land } from '../engine/src/place/roads/land.ts';
 import { arcs, JOINT_LIFT, RoadLine, through } from '../engine/src/place/roads/line.ts';
-import { extra, hue, place, Soup, spot, sweep } from '../engine/src/place/roads/mesh.ts';
+import { extra, hue, place, shift, Soup, spot, sweep } from '../engine/src/place/roads/mesh.ts';
 import { LAYOUTS } from '../engine/src/place/roads/track.ts';
 import { LampRing } from '../engine/src/place/roads/works.ts';
 import { TriMesh } from '../engine/src/world/trimesh.ts';
@@ -43,6 +43,14 @@ test('spots: a sign beside the road faces back, one turned by 90 on the right fa
   const l = new RoadLine(through([[0, 0], [0, -100], [0, -200]], false), { lanes: 2, laneWidth: 3 }), a = spot(l, 50, 4), b = spot(l, 50, 4, 0, 90); assert.ok(Math.abs(a.b[2] - 1) < 1e-6, 'front looks south to a driver going north'); assert.ok(b.b[0] < -0.999, 'front looks west, at the road'); assert.ok(Math.abs(a.x - 4) < 1e-6 && Math.abs(a.z + 50) < 0.01);
 });
 test('boxes are closed and face outwards', () => { const s = new Soup(); s.box(place(0, 0, 0, 30), -1, 0, -2, 1, 3, 2, 0); const g = s.geometry(), P = g.attributes.position, I = g.index!, c = new Vector3(0, 1.5, 0); let v = 0; for (let i = 0; i < I.count; i += 3) { const [a, b, d] = [0, 1, 2].map((k) => new Vector3().fromBufferAttribute(P as any, I.getX(i + k))); const n = b.clone().sub(a).cross(d.clone().sub(a)); assert.ok(n.dot(a.clone().sub(c)) > 0); v += a.dot(b.clone().cross(d)) / 6; } assert.ok(Math.abs(v - 24) < 1e-3, `volume ${v}`); });
+test('poles and drums face outwards, whichever way they point', () => {
+  for (const kind of ['pole', 'drum'] as const) for (const [x, y, z] of [[0, 1, 0], [0, -1, 0], [0.03, 1, -0.02], [1, 0, 0], [-1, 0, 0], [0, 0, 1], [0, 0, -1], [1, 1, 0], [-0.4, 1, 0.7], [0.2, -1, 0.5]]) for (const turn of [0, 90, 200]) {
+    const s = new Soup(), at = place(5, 2, -3, turn); if (kind === 'pole') s.pole(at, [0, 0, 0], [x, y, z], 0.2, 0.2, 7, 0); else s.drum(at, [0, 0, 0], [x, y, z], 0.2, 7, 0);
+    const g = s.geometry(), P = g.attributes.position, I = g.index!, c = shift(at, x / 2, y / 2, z / 2); let wrong = 0;
+    for (let i = 0; i < I.count; i += 3) { const p = [0, 1, 2].map((k) => { const j = I.getX(i + k); return [P.getX(j), P.getY(j), P.getZ(j)]; }), u = p[1].map((v, k) => v - p[0][k]), w = p[2].map((v, k) => v - p[0][k]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], m = [c.x, c.y, c.z].map((v, k) => (p[0][k] + p[1][k] + p[2][k]) / 3 - v); if (n[0] * m[0] + n[1] * m[1] + n[2] * m[2] <= 0) wrong++; }
+    assert.equal(wrong, 0, `${wrong} of ${I.count / 3} faces of a ${kind} along ${x}, ${y}, ${z} look inwards`);
+  }
+});
 test('extras survive the way into the geometry', () => { const s = new Soup(), e = extra(1, 0.5, 0, 0.25); s.tri(s.vert(0, 0, 0, 0, 1, 0, 0, 0, e), s.vert(1, 0, 0, 0, 1, 0, 0, 0, e), s.vert(0, 0, 1, 0, 1, 0, 0, 0, hue(0xff8000, 1))); const x = s.geometry().attributes.ex; assert.ok(Math.abs(x.getX(0) - 1) < 0.01 && Math.abs(x.getY(0) - 0.5) < 0.01 && Math.abs(x.getW(0) - 0.25) < 0.01 && Math.abs(x.getY(2) - 0.5) < 0.01 && x.getW(2) === 1); });
 
 test('land is level beside the road, never above it, and meets the hills further out', () => {
@@ -57,12 +65,12 @@ test('the ring of lamps keeps each lamp in its place while the camera drives rou
   assert.ok(moved > 500); assert.ok(r.lamps.every((l) => l.level > 0), 'none leaves the list');
 });
 test('every circuit is one clean loop, wide enough apart from itself', () => {
-  for (const [name, q] of Object.entries(LAYOUTS)) { const l = new RoadLine(arcs(q.points, (i) => q.points[i][2], true), { lanes: 3, laneWidth: 4 }); assert.ok(l.length > 1500 && l.length < 6500, `${name} ${l.length}`); let turn = l.th[l.rows - 1] - l.th[0]; assert.ok(Math.abs(turn - 2 * Math.PI) < 0.05, `${name} turns ${turn}`); for (let i = 0; i < l.rows; i += 9) for (let j = i + 120; j < l.rows && l.rows - 1 - j + i > 120; j += 9) assert.ok(Math.hypot(l.px[i] - l.px[j], l.pz[i] - l.pz[j]) > 30, `${name} comes too close to itself at ${i} and ${j}`); }
+  for (const [name, q] of Object.entries(LAYOUTS)) { if (!q.points.length) continue; const l = new RoadLine(arcs(q.points, (i) => q.points[i][2], true), { lanes: 3, laneWidth: 4 }); assert.ok(l.length > 1500 && l.length < 6500, `${name} ${l.length}`); let turn = l.th[l.rows - 1] - l.th[0]; assert.ok(Math.abs(turn - 2 * Math.PI) < 0.05, `${name} turns ${turn}`); for (let i = 0; i < l.rows; i += 9) for (let j = i + 120; j < l.rows && l.rows - 1 - j + i > 120; j += 9) assert.ok(Math.hypot(l.px[i] - l.px[j], l.pz[i] - l.pz[j]) > 30, `${name} comes too close to itself at ${i} and ${j}`); }
 });
 
 test('everything the generators ask the library for is on their lists', () => {
   const root = path.resolve(import.meta.dirname, '..'), dir = path.join(root, 'engine/src/place/roads'), index = JSON.parse(fs.readFileSync(path.join(root, 'library/index/roads.json'), 'utf8')), text = (f: string) => fs.readFileSync(path.join(dir, f + '.ts'), 'utf8');
-  const files: Record<string, string[]> = { expressway: ['expressway', 'city'], mountainRoad: ['mountain'], highway: ['highway', 'roadside'], raceTrack: ['track'], countryRoad: ['country'], airfield: ['airfield'] }, names = Object.keys(index).filter((k) => k.startsWith('road_')).map((k) => k.slice(5));
+  const files: Record<string, string[]> = { expressway: ['expressway', 'city'], mountainRoad: ['mountain'], highway: ['highway', 'roadside'], raceTrack: ['track', 'oval', 'crowd'], countryRoad: ['country'], airfield: ['airfield'] }, names = Object.keys(index).filter((k) => k.startsWith('road_')).map((k) => k.slice(5));
   for (const [place_, list] of Object.entries(files)) { const src = list.map(text).join('\n'), needs = new Set<string>(index['place:' + place_].needs); for (const n of names) if (new RegExp(`['"]${n}['"]`).test(src)) assert.ok(needs.has('road_' + n), `${place_} uses ${n}`); if (/look\.concrete\(\)/.test(src)) assert.ok(needs.has('road_concrete_wall'), place_); for (const m of src.matchAll(/look\.flat\((?:q\.pick\(|)'(\w+)'/g)) if (place_ !== 'countryRoad' && place_ !== 'airfield') assert.ok(needs.has(m[1]), `${place_} uses ${m[1]}`); }
   for (const it of Object.values(index) as any[]) for (const f of Object.values(it.files) as string[]) assert.ok(fs.existsSync(path.join(root, 'library', f)), f);
   const mb = (Object.values(index) as any[]).reduce((s, i) => s + i.bytes, 0) / 1e6; assert.ok(mb < 8, `${mb} MB`);

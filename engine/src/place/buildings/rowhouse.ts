@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Facing, Game, Place } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
+import { atDusk } from './system.ts';
 import type { Random } from '../../core/random.ts';
 import { type BuiltHouse, type Construction, construct, placeOf } from './assemble.ts';
 import type { State } from './furnish.ts';
@@ -69,11 +70,11 @@ export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
     flatRoof(c, 0.1); const topY = TOP + 0.35; b.at(-W / 2, 0, F, 0, () => { b.box(out.wall, 0, TOP - 0.04, -0.3, W, topY, 0, 'YZz'); cornice(b, look.paint('#4a3a30', { rough: 0.6, age: 0.8 }), W, topY - 0.5); });
     const marble = tileOr(look, 'stucco_white', { age: 0.7, tint: '#dcd7cb' }, '#cfcac0'); // three worn white steps, straight onto the pavement
     { const x = -1.45; for (let i = 0; i < 3; i++) { b.box(marble, x - 0.62, -DROP, F, x + 0.62, -0.01 - (i * DROP) / 3, F + 0.4 + i * 0.29, 'xXYZ', undefined, 1 - i * 0.04); } solids.hexa('concrete', [[x - 0.62, -DROP - 0.1, F], [x + 0.62, -DROP - 0.1, F], [x + 0.62, -DROP - 0.1, F + 1.15], [x - 0.62, -DROP - 0.1, F + 1.15], [x - 0.62, -0.01, F + 0.3], [x + 0.62, -0.01, F + 0.3], [x + 0.62, -DROP, F + 1.15], [x - 0.62, -DROP, F + 1.15]]); solids.box('concrete', x - 0.62, -DROP, F, x + 0.62, -0.01, F + 0.36); const iron = look.paint('#1c1c1c', { rough: 0.5, age: 0.5 }); b.bar(iron, [[x + 0.58, -0.01, F + 0.03], [x + 0.58, 0.86, F + 0.03], [x + 0.58, 0.82, F + 0.4], [x + 0.58, 0.3, F + 1.05], [x + 0.58, -DROP, F + 1.05]], 0.015, 6); }
-    const lamp = g.light.lamp({ kind: 'bulb', lm: 380, kelvin: 2700, radius: 0.04 }); lamp.position.set(-0.72, 2.25, F + 0.12); lamp.on = c.night && v.lights !== 'off' && r.chance(0.7); c.zone('outside').add(lamp); b.block(look.paint('#22201e', { rough: 0.5 }), -0.72, 2.3, F + 0.07, 0.1, 0.08, 0.14);
+    const lamp = g.light.lamp({ kind: 'bulb', lm: 380, kelvin: 2700, radius: 0.04 }); lamp.position.set(-0.72, 2.25, F + 0.12); atDusk(c.g, lamp, c.night, v.lights !== 'off' && r.chance(0.7)); c.zone('outside').add(lamp); b.block(look.paint('#22201e', { rough: 0.5 }), -0.72, 2.3, F + 0.07, 0.1, 0.08, 0.14);
     if (r.chance(0.7) && look.has('aircon_window')) g.props.add('aircon_window', { on: c.zone('outside'), at: [1.1, H + FLOOR + 0.66, F], facing: 180, solid: false });
     // Back: a small landing and steps to the yard.
     const S = tileOr(look, 'concrete_grey', { age: 0.7 }, '#8f8b82'); b.at(0, 0, 0, 180, () => {}); { const x = 1.45, z = B; b.box(S, x - 0.6, -DROP - 0.1, z - 1.0, x + 0.6, -0.02, z); solids.box('concrete', x - 0.6, -DROP - 0.1, z - 1.0, x + 0.6, -0.02, z); for (let i = 1; i <= 2; i++) b.box(S, x - 0.6, -DROP - 0.1, z - 1.0 - i * 0.29, x + 0.6, -0.02 - (i * DROP) / 3, z - 1.0 - (i - 1) * 0.29); solids.hexa('concrete', [[x - 0.6, -DROP - 0.1, z - 1.9], [x + 0.6, -DROP - 0.1, z - 1.9], [x + 0.6, -DROP - 0.1, z - 1], [x - 0.6, -DROP - 0.1, z - 1], [x - 0.6, -DROP, z - 1.9], [x + 0.6, -DROP, z - 1.9], [x + 0.6, -0.02, z - 1], [x - 0.6, -0.02, z - 1]]); }
-    yardAndAlley(c, r, B); if (v.street) street(c, r, F, B, v.cars); surround(c, 'city', v.street ? [-56, B - 19, 56, F + 27] : [-3, B - 13, 3, F + 3], -DROP - 0.1, r.fork('far'));
+    yardAndAlley(c, r, B); if (v.street) street(c, r, F, B, v.cars); surround(c, 'city', v.street ? [-56, B - 19, 56, F + 27] : [-3, B - 13, 3, F + 3], v.street ? -DROP - 0.1 : -DROP, r.fork('far'), v.street);
     void steps; void wire;
   }, after: (c, h) => { const w = (x: number, z: number, y = -DROP) => c.root.localToWorld(new Vector3(x, y, z)); h.spots.street = w(-1.45, 13.2); h.spots.pavement = w(-1.45, 8.2); h.spots.yard = w(0, -10.5); h.spots.alley = w(-1, -16.6); (h.door('living', 'outside') as any).front = true; } });
 }

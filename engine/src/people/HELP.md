@@ -41,6 +41,7 @@ Moods: calm happy angry scared sad tired hurt drunk. They show in face, stance, 
 **act** names. People: wave wave_long wave_help cheer cheer_wild clap dance dance_wild laugh shrug nod shake_head point present argue quarrel+quarrel_back.
 Alone: look_around scratch_head cough breathe wait pace shiver stagger hands_in_pockets arms_folded lean_rail. Things: smoke drink phone write read
 take_picture film work fix search pick_up use push knock listen_at_door try_door direct_traffic look_with_torch throw climb ladder reload.
+Waving, cheering and presenting go to whoever he looks at (`lookAt`), otherwise into the camera; speakers turn to the nearest listener.
 Down: sit sit_table sit_nervous stand_up crouch crouch_talk kneel lie get_up fall. Trouble: surrender surrender_kneel cower shield scared cry upset
 punch jab fight box threaten scratch signal. Sitting, lying, kneeling, cowering and surrender last until the next order.
 
@@ -62,5 +63,6 @@ g.people.crowd({ area: { along: [[0, 5], [60, 5]], width: 4 }, count: 120, doing
 **Your own body**: `g.player.walk({ as: 'police_vest' })`; `g.player.person` is that person: film it, give it things, let it speak.
 **Creatures**: `creature_tall`, `creature_ape` take the same orders (they cannot speak). Show little of them: dark, far, half behind a tree.
 
-Mistakes people make: more than about 12 full people near the camera (use a crowd behind them); children in violent parts (`fight`, `hit`, weapons are
+Mistakes people make: more than about 12 full people near the camera (use a crowd behind them); more than about 12 different ids in one game
+(each takes 28 MB of graphics memory and 0.4 MB of download; the same id again costs next to nothing and wears other colours); children in violent parts (`fight`, `hit`, weapons are
 refused, shots pass them by); `act` in every `update` step (it starts anew each time: call it once); no ground under `at`.

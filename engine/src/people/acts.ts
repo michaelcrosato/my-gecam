@@ -15,24 +15,26 @@ export interface Act {
   /** Moves the body along the ground as recorded. */
   travels?: boolean;
   mood?: string;
+  /** Meant for somebody: turns to whoever he looks at, otherwise to a camera this near. */
+  shows?: number;
   about: string;
 }
 export const ACTS: Record<string, Act> = {
   // with people
-  wave: { m: 'm_wave_01', f: 'f_wave_01', upper: true, about: 'waves' },
-  wave_long: { m: 'm_wave_02', f: 'f_wave_01', upper: true, about: 'waves for some time' },
-  wave_help: { m: 'wave_help', upper: true, about: 'waves both arms over the head: here! help!' },
-  cheer: { m: 'm_cheer_04', f: 'f_cheer_03', loops: true, about: 'cheers' },
-  cheer_wild: { m: 'm_cheer_02', f: 'f_cheer_01', loops: true, about: 'jumps and cheers like a fan' },
+  wave: { shows: 25, m: 'm_wave_01', f: 'f_wave_01', upper: true, about: 'waves' },
+  wave_long: { shows: 25, m: 'm_wave_02', f: 'f_wave_01', upper: true, about: 'waves for some time' },
+  wave_help: { shows: 60, m: 'wave_help', upper: true, about: 'waves both arms over the head: here! help!' },
+  cheer: { shows: 9, m: 'm_cheer_04', f: 'f_cheer_03', loops: true, about: 'cheers' },
+  cheer_wild: { shows: 9, m: 'm_cheer_02', f: 'f_cheer_01', loops: true, about: 'jumps and cheers like a fan' },
   clap: { m: 'm_claphands_01', f: 'f_claphands_01', upper: true, loops: true, about: 'claps' },
   dance: { m: 'm_dancing_neutral', f: 'f_dancing_neutral', loops: true, about: 'dances, calm' },
   dance_wild: { m: 'm_dancing_silly', f: 'f_dancing_cool', loops: true, about: 'dances, showing off' },
   laugh: { m: 'm_gestic_laugh_loud', f: 'f_gestic_laugh_loud', upper: true, about: 'laughs out loud' },
-  shrug: { m: 'm_gestic_shrug_01', f: 'f_gestic_shrug_01', upper: true, about: 'shrugs' },
+  shrug: { shows: 5, m: 'm_gestic_shrug_01', f: 'f_gestic_shrug_01', upper: true, about: 'shrugs' },
   nod: { m: 'm_gestic_listen_accept_01', f: 'f_gestic_listen_accept_01', upper: true, about: 'nods' },
   shake_head: { m: 'm_gestic_listen_deny_01', upper: true, about: 'shakes the head' },
   point: { m: 'm_gestic_presentation_left_01', upper: true, from: 0.6, to: 5, about: 'points something out at one side' },
-  present: { m: 'm_moderate_01', f: 'f_moderate_01', upper: true, loops: true, about: 'speaks to an audience or camera, without words' },
+  present: { shows: 25, m: 'm_moderate_01', f: 'f_moderate_01', upper: true, loops: true, about: 'speaks to an audience or camera, without words' },
   argue: { m: 'argue', upper: true, about: 'argues with big gestures' },
   quarrel: { m: 'quarrel_a', about: 'has a quarrel (quarrel_back is the other person)' },
   quarrel_back: { m: 'quarrel_b', about: 'the other half of quarrel' },

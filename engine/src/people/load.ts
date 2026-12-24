@@ -32,6 +32,12 @@ export interface Prototype {
   dye: { share: number[]; mean: (number[] | null)[]; suit: boolean } | null;
 }
 
+/** Phones draw 324 lines: pictures of half the size look the same there and take a quarter of the memory. */
+async function halve(t: Texture): Promise<void> {
+  const i = t.image as ImageBitmap; if (i.width < 512) return;
+  t.image = await createImageBitmap(i, { resizeWidth: i.width >> 1, resizeHeight: i.height >> 1, resizeQuality: 'medium', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); t.needsUpdate = true; i.close?.();
+}
+
 let gltf: GLTFLoader | null = null;
 export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
   gltf ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -47,6 +53,7 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
     inverses.push(m); m.toArray(inverse, i * 16);
   });
   const parts: Part[] = [], far: { name: string; shape: Shape; map: Texture | null; orm: Texture | null }[] = [], phone = typeof navigator !== 'undefined' && /Android|Mobile/i.test(navigator.userAgent);
+  if (phone) { const all = new Set<Texture>(); for (const m of meshes.values()) { const x = m.material as MeshStandardMaterial; for (const t of [x.map, x.normalMap, x.roughnessMap]) if (t) all.add(t); } await Promise.all([...all].map(halve)); }
   const made = new Map<string, AnyMaterial>();
   for (const [name, m] of meshes) {
     const src = m.material as MeshStandardMaterial, maps = { color: src.map!, normal: src.normalMap, orm: src.roughnessMap }, targets = Object.entries(m.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map((e) => e[0]);

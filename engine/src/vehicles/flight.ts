@@ -121,7 +121,7 @@ export class Powerplant {
   warm(): void { this.rpm = this.spec.idle; this.oil = 68; this.pressure = 0.7; this.spin = 0.07; }
 }
 
-/** One wheel, ski or float corner. */
+/** One wheel or ski. */
 export class Leg {
   readonly spec: WheelSpec;
   /** How far it is pushed in, metres; load in newtons; turning angle; steering angle in radians; what it stands on. */
@@ -181,8 +181,8 @@ export class Flight {
   aloft = 0;
   /** Asks the world for the ground below a point, from a height. */
   ground: (x: number, z: number, from: number) => Floor;
-  /** Fit skis or floats instead of wheels. */
-  shoes: 'wheels' | 'skis' | 'floats' = 'wheels';
+  /** Skis instead of wheels: they glide on snow and drag on everything else. */
+  shoes: 'wheels' | 'skis' = 'wheels';
   private pieces: Piece[];
   private corners: { part: string; x: number; y: number; z: number; hit: boolean }[];
   private land = flatLand();
@@ -234,7 +234,7 @@ export class Flight {
     } else {
       // Settle on three legs, on the slope that is there.
       const main = this.legs[0].spec, last = this.legs[this.legs.length - 1].spec, sag = (l: WheelSpec, n: number) => l.radius - Math.min(l.travel, (this.mass * G * n) / l.spring);
-      const a = main.at[1] - sag(main, 0.44), b = last.at[1] - sag(last, 0.12), pitch = Math.atan2(b - a, last.at[2] - main.at[2]), n = floor?.normal ?? { x: 0, y: 1, z: 0 };
+      const a = main.at[1] - sag(main, 0.44), b = last.at[1] - sag(last, 0.12), pitch = Math.atan((b - a) / (last.at[2] - main.at[2])), n = floor?.normal ?? { x: 0, y: 1, z: 0 };
       q2.setFromUnitVectors(UP, v1.set(n.x, n.y, n.z)); q.copy(q2).multiply(q1.setFromAxisAngle(UP, h)).multiply(q3.setFromAxisAngle(RIGHT, pitch));
       const c = v1.set(0, a, main.at[2]).applyQuaternion(q); // the point under the main wheels
       this.position.set(x, y - (a * Math.cos(pitch) - main.at[2] * Math.sin(pitch)) + 0.005, z); void c;
@@ -249,7 +249,7 @@ export class Flight {
   /** One sixtieth of a second. */
   step(dt: number): void {
     const p = this.position, s = this.surfaces, st = this.sticks, n = this.now, N = 4, h = dt / N, f = this.fuel;
-    n.time += dt; this.knocks.length = 0;
+    n.time += dt; this.knocks.length = 0; this.trend += ((n.cas - this.wasFast) / dt - this.trend) * Math.min(1, dt * 3); this.wasFast = n.cas;
     // Ground and air are asked once a step; between, they are planes and straight lines.
     const high = p.y - this.floorAt > 25;
     if (!high || this.tick++ % 6 === 0) { const g = this.ground(p.x, p.z, p.y + 3); this.floorAt = g.y; this.under = g; if (high) for (const l of this.legs) { l.floor = g; l.fx = p.x; l.fz = p.z; } this.spot.x = p.x; this.spot.z = p.z; }
@@ -280,6 +280,8 @@ export class Flight {
   /** The ground right below. */
   under: Floor = { y: 0, normal: { x: 0, y: 1, z: 0 }, surface: 'grass' };
 
+  /** Metres per second the speed changes each second, smoothed. */
+  private trend = 0; private wasFast = 0;
   /** Turns sticks into surfaces: straight through for experts, with a helping hand otherwise. */
   private law(h: number): void {
     const st = this.sticks, s = this.surfaces, n = this.now, w = this.spin, S = this.spec.speeds, cas = Math.max(n.cas, 6), k = clamp((S.approach * 1.15 / cas) ** 2, 0.06, 4), o = this.hold, go = (now: number, to: number, rate: number) => now + clamp(clamp(to, -1, 1) - now, -rate * h, rate * h);
@@ -303,7 +305,10 @@ export class Flight {
       o.level = false; o.calm = 0; o.lever = st.throttle;
       const fast = cas > S.off * (tail ? 0.55 : 0.84), power = st.throttle > 0.4;
       if (busy) o.theta = clamp(theta + st.pitch * 9 * RAD, -3 * RAD, 13 * RAD);
-      else if (power && fast) { const up = cas > S.off * 0.97 ? 9.5 : tail ? 5 : 0.5; o.theta += clamp(up * RAD - o.theta, -7 * RAD * h, 6 * RAD * h); } else if (cas > S.off * 0.72) o.theta = Math.min(o.theta, theta, 6 * RAD); else o.theta = theta;
+      else if (power && fast) { const up = cas > S.off * 0.97 ? 9.5 : tail ? 5 : 0.5; o.theta += clamp(up * RAD - o.theta, -7 * RAD * h, 6 * RAD * h); } else if (cas > S.off * 0.72) {
+        // Rolling out: a tail wheel comes down as soon as the wing no longer lifts, because it is what steers.
+        const down = clamp((S.off * 1.02 - cas) / (S.off * 0.22), 0, 1), from = clamp(o.theta, 3 * RAD, 7 * RAD); if (tail) o.theta += clamp(from + (this.rest * RAD - from) * down - o.theta, -9 * RAD * h, 9 * RAD * h); else o.theta = Math.min(o.theta, theta, 6 * RAD);
+      } else o.theta = theta;
       if (!busy && !(power && fast) && cas <= S.off * 0.72) { s.elevator = go(s.elevator, tail ? clamp(0.3 + (S.off * 0.72 - cas) / S.off, 0.3, 0.8) : 0.05, 2.5); o.trimE = s.elevator; this.feet(h, k, cas, r, rolling); return; }
     } else {
       o.alpha += (alpha - o.alpha) * h * (o.level ? 0.3 : 1);
@@ -323,6 +328,8 @@ export class Flight {
     const ask = busy && !rolling ? st.pitch * (jet ? 26 : 12) * RAD : clamp(1.7 * (need - theta), jet ? -0.5 : -0.3, jet ? 0.6 : 0.32); let wantQ = ask / Math.max(0.5, Math.cos(phi)) + ((G / V) * Math.sin(phi) ** 2) / Math.max(0.5, Math.cos(phi));
     if (!rolling && busy) { const up = (jet ? 75 : 24) * RAD, down = (jet ? -75 : -22) * RAD; if (theta > up - 0.1) wantQ = Math.min(wantQ, (up - theta) * 2); if (theta < down + 0.1) wantQ = Math.max(wantQ, (down - theta) * 2); }
     const guard = 2.6 * (limit - alpha) - 0.5 * q; if (guard < wantQ) { wantQ = Math.max(guard, -0.3); if (guard < 0 && !busy) o.theta = Math.min(o.theta, theta + 1.5 * RAD); }
+    // Nor does it let the speed run out: the nose comes down in time, however hard one pulls. In the last metres before a landing it may.
+    if (!rolling && n.height > 5) { const slow = (S.approach / 1.3) * Math.sqrt(this.mass / (this.spec.empty + this.spec.fuel * 1.5 + this.spec.load)) * (1 - 0.1 * s.flaps) * (1 + 0.12 * this.ice), low = 0.05 * (cas + 2.2 * Math.min(0, this.trend) - slow * 1.13) - 0.4 * q; if (low < wantQ) { wantQ = Math.max(low, -0.35); if (low < 0 && !busy) o.theta = Math.min(o.theta, theta + 1.5 * RAD); } }
     const most2 = this.spec.limit[0] * 0.92; if (n.gee > most2) wantQ -= (n.gee - most2) * 0.25;
     const err = wantQ - q, gain = jet ? 0.55 : 1.15;
     if (Math.abs(s.elevator) < 0.97 || Math.sign(err) !== Math.sign(s.elevator)) o.trimE = clamp(o.trimE + err * (jet ? 1.1 : 1.9) * k * h, -1, 1);
@@ -404,7 +411,7 @@ export class Flight {
   private frame = new Float64Array(9);
 
   private leg(l: Leg, h: number, f: number[]): void {
-    const c = l.spec, R = this.frame, [x, y, z] = c.at, p = this.position, v = this.velocity, w = this.spin, n = l.floor.normal, float = this.shoes === 'floats';
+    const c = l.spec, R = this.frame, [x, y, z] = c.at, p = this.position, v = this.velocity, w = this.spin, n = l.floor.normal;
     const hx = R[0] * x + R[3] * y + R[6] * z, hy = R[1] * x + R[4] * y + R[7] * z, hz = R[2] * x + R[5] * y + R[8] * z, wx = p.x + hx, wz = p.z + hz, g = GROUND[l.floor.surface] ?? GROUND.grass, soft = this.shoes === 'skis' ? 0.4 : Math.min(1, 0.3 / c.radius);
     // Rough ground: small bumps that a bigger tyre swallows.
     const bump = g[2] ? g[2] * soft * (Math.sin(wx * 2.1 + Math.sin(wz * 0.7) * 2) * Math.sin(wz * 1.7 + wx * 0.31) + 0.5 * Math.sin(wx * 5.3 + wz * 4.1)) : 0;
@@ -414,7 +421,7 @@ export class Flight {
     // Speed of the contact point: the body's turning is kept in body axes.
     const ox = R[0] * w.x + R[3] * w.y + R[6] * w.z, oy = R[1] * w.x + R[4] * w.y + R[7] * w.z, oz = R[2] * w.x + R[5] * w.y + R[8] * w.z, vx = v.x + oy * cz - oz * cy, vy = v.y + oz * cx - ox * cz, vz = v.z + ox * cy - oy * cx, vn = vx * n.x + vy * n.y + vz * n.z;
     let N = c.spring * push + (push > c.travel ? c.spring * 5 * (push - c.travel) : 0) - c.damp * vn * (vn > 0 ? c.rebound * (this.assist === 'gentle' ? 1.35 : 1) : 1);
-    const water = l.floor.surface === 'water'; if (water && !float) N *= 0.3;
+    if (l.floor.surface === 'water') N *= 0.3;
     if (N <= 0) { l.push = push; l.load = 0; return; }
     N = Math.min(N, c.spring * 1.6);
     const steer = c.steer * RAD * (this.assist === 'gentle' ? this.surfaces.rudder : this.sticks.yaw) * clamp(1.15 - this.now.ground / 45, 0.12, 1) * (z > 0 ? -1 : 1), sn = Math.sin(steer), cs = Math.cos(steer);
@@ -423,9 +430,9 @@ export class Flight {
     const sx = fy * n.z - fz * n.y, sy = fz * n.x - fx * n.z, sz = fx * n.y - fy * n.x, along = vx * fx + vy * fy + vz * fz, across = vx * sx + vy * sy + vz * sz;
     let resist = g[0] * (c.radius > 0.3 ? 0.8 : 1), grip = g[1];
     if (this.shoes === 'skis') { resist = l.floor.surface === 'snow' || l.floor.surface === 'ice' ? 0.045 : 0.35; grip = 0.4; }
-    if (float) { resist = water ? 0.05 + 0.17 * Math.exp(-(((Math.abs(along) - 9) / 5) ** 2)) : 0.4; grip = water ? 0.45 : 0.5; }
     // Tyres bend before they slide: this holds the aircraft still on a slope and in a wind, without creeping.
-    const stop = c.brake * (this.assist === 'gentle' && this.tailwheel ? clamp((this.now.pitch - this.rest + 9) / 7, 0, 1) * clamp(1 + this.spin.x * 3, 0, 1) : 1), wet = this.wetness, cap = (grip * (1 - 0.35 * wet) + 0) * N, hold = this.wrecked ? 0.4 : this.sticks.brake, held = Math.min(cap, resist * N + (this.shoes === 'wheels' ? hold * stop * (this.now.ground < 1 ? 1.6 : 1) : 0)), bend = 0.02 + 0.03 * c.radius;
+    // The gentle setting brakes the wheels one by one, as feet do: more on the side it wants to turn to, or the tail would come round.
+    const toe = this.assist === 'gentle' && c.at[0] ? clamp(1 + this.surfaces.rudder * Math.sign(c.at[0]) * 1.7, 0, 1.35) : 1, stop = c.brake * toe * (this.assist === 'gentle' && this.tailwheel ? clamp((this.now.pitch - this.rest + 9) / 7, 0, 1) * clamp(1 + this.spin.x * 3, 0, 1) : 1), wet = this.wetness, cap = (grip * (1 - 0.35 * wet) + 0) * N, hold = this.wrecked ? 0.4 : this.sticks.brake, held = Math.min(cap, resist * N + (this.shoes === 'wheels' ? hold * stop * (this.now.ground < 1 ? 1.6 : 1) : 0)), bend = 0.02 + 0.03 * c.radius;
     l.dx = (l.dx + along * h) / (1 + (Math.abs(along) * h) / bend); l.dy = (l.dy + across * h) / (1 + (Math.abs(across) * h) / bend);
     const Fl = -held * (l.dx / bend), Fs = -Math.sqrt(Math.max(0, cap * cap - Fl * Fl)) * clamp(l.dy / bend, -1, 1), X = n.x * N + fx * Fl + sx * Fs, Y = n.y * N + fy * Fl + sy * Fs, Z = n.z * N + fz * Fl + sz * Fs;
     const bX = R[0] * X + R[1] * Y + R[2] * Z, bY = R[3] * X + R[4] * Y + R[5] * Z, bZ = R[6] * X + R[7] * Y + R[8] * Z, qx = R[0] * cx + R[1] * cy + R[2] * cz, qy = R[3] * cx + R[4] * cy + R[5] * cz, qz = R[6] * cx + R[7] * cy + R[8] * cz;

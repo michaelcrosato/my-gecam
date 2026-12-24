@@ -6,7 +6,7 @@ import { fail } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import { type Flat, image, texture as load } from '../../props/load.ts';
 
-const { abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, distance, dot, exp, float, floor, Fn, fract, hash, int, max, mix, normalize, normalMap, normalWorldGeometry, positionGeometry, positionPrevious, positionWorld, pow, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } = TSL as any;
+const { abs, attribute, cameraPosition, cameraProjectionMatrix, cameraViewMatrix, clamp, distance, dot, exp, float, floor, Fn, fract, fwidth, hash, int, length, max, min, mix, normalize, normalMap, normalWorldGeometry, positionGeometry, positionPrevious, positionWorld, pow, screenCoordinate, sin, smoothstep, sqrt, step, texture, uniform, uniformArray, uv, vec2, vec3, vec4 } = TSL as any;
 
 /** A tiling surface: colour, and one picture with normal x, y and roughness. `mean` is its average colour, linear. */
 export interface Skin { c: Texture; n: Texture; metres: number; mean: [number, number, number] }
@@ -229,17 +229,56 @@ export class Look {
   marksDark(): MeshStandardNodeMaterial { return this.once('cuts', () => { const m = this.base([0.03, 0.03, 0.03], 0.9, 'asphalt'); m.colorNode = vec3(0.028); return m; }); }
   /** Rubber of locked wheels, thinning out. uv along starts at 0 for each mark; extra r how dark, g length / 64 m. */
   skid(): MeshStandardNodeMaterial {
-    return this.once('skid', () => { const m = this.base([0.02, 0.02, 0.02], 0.55, 'asphalt'), ex = attribute('ex', 'vec4'), n = texture(grime(), vec2(uv().x.div(3.1), positionWorld.x.div(1.3))), t = uv().x.div(ex.y.mul(64).max(1)); m.colorNode = vec3(0.012); m.opacityNode = ex.x.mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.7, t)).mul(n.r.mul(0.6).add(0.55)); m.alphaHash = true; m.userData.cover = 0.5; return m; });
+    return this.once('skid', () => { const m = this.base([0.02, 0.02, 0.02], 0.9, 'asphalt'), ex = attribute('ex', 'vec4'), n = texture(grime(), vec2(uv().x.div(3.1), positionWorld.x.div(1.3))), t = uv().x.div(ex.y.mul(64).max(1)); m.colorNode = vec3(0.012); const thin = ex.x.mul(smoothstep(0, 0.12, t)).mul(smoothstep(1, 0.7, t)).mul(n.r.mul(0.6).add(0.55)), grain = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233)).add(this.time.mul(61.7))).mul(43758.5453)); m.opacityNode = step(grain, thin); m.alphaTest = 0.5; m.userData.cover = 0.5; return m; }); // new grain in every picture: the eye and the tape blend it to grey
   }
   /** Woven wire. Far away its lines are thinner than a pixel, and it becomes a veil. uv in metres. */
+  /** Chain-link. Wires are drawn only while the lens can hold them apart: once a mesh covers fewer than four pixels nothing is left but posts, as on video. */
   fence(): MeshStandardNodeMaterial {
-    return this.once('fence', () => { const m = this.base([0.35, 0.36, 0.35], 0.5, 'metal'), a = uv().x.add(uv().y).div(0.09), b = uv().x.sub(uv().y).div(0.09), far = distance(positionWorld, cameraPosition), w = clamp(far.div(34), 0.09, 0.5), wire = max(step(abs(fract(a).sub(0.5)), w.mul(0.5)), step(abs(fract(b).sub(0.5)), w.mul(0.5))); m.colorNode = vec3(0.3, 0.31, 0.3); m.opacityNode = mix(wire, float(0.17), smoothstep(5, 13, far)); m.alphaHash = true; m.userData.cover = 0.15; m.side = DoubleSide; m.roughnessNode = float(0.5); return m; });
+    return this.once('fence', () => {
+      const m = this.base([0.35, 0.36, 0.35], 0.5, 'metal'), a = uv().x.add(uv().y).div(0.09), b = uv().x.sub(uv().y).div(0.09), pa = fwidth(a), pb = fwidth(b), pixels = float(1).div(max(max(pa, pb), 1e-5));
+      const thick = (v: any, p: any) => step(abs(fract(v).sub(0.5)), max(float(0.03), p.mul(0.55))), wire = max(thick(a, pa), thick(b, pb));
+      m.colorNode = vec3(0.3, 0.31, 0.3).mul(mix(float(0.6), float(1), smoothstep(4, 16, pixels))); m.opacityNode = wire.mul(step(4, pixels)); m.alphaTest = 0.5; m.userData.cover = 0.08; m.side = DoubleSide; m.roughnessNode = float(0.5);
+      return m;
+    });
   }
   /** Polished steel: shows the world. */
   mirror(): MeshStandardNodeMaterial { return this.once('mirror', () => { const m = this.base([0.86, 0.87, 0.88], 0.03, 'glass'); m.metalness = 1; return m; }); }
   /** Glass of lamps: seen, but their light comes from real lamps. */
   glow(name: string, hex: string, nits: number): MeshStandardNodeMaterial {
     return this.once('glow|' + name, () => { const m = this.base([0.02, 0.02, 0.02], 0.5, 'glass', { lamp: true, noShadow: true }); m.emissive.set(hex); m.emissiveIntensity = nits; const c = m.emissive; m.emissiveNode = vec3(c.r, c.g, c.b).mul(nits).mul(this.night); return m; });
+  }
+  /** Old concrete slabs of six metres, laid along a heading: joints of tar, broken edges, oil where engines dripped, no two slabs alike. Extra r is how oily it is. */
+  apron(heading: number): MeshStandardNodeMaterial {
+    return this.once('apron|' + heading, () => {
+      const k = this.skin('concrete_grey'), G = grime(), a = (heading * Math.PI) / 180, P = positionWorld, q = vec2(P.x.mul(Math.sin(a)).sub(P.z.mul(Math.cos(a))), P.x.mul(Math.cos(a)).add(P.z.mul(Math.sin(a)))), ex = attribute('ex', 'vec4'), m = this.base(k.mean.map((v) => v * 1.25), 0.85, 'concrete');
+      const slab = floor(q.div(6)), id = slab.x.mul(57).add(slab.y.mul(131)).add(7000), tone = hash(id).mul(0.3).add(0.84), f = fract(q.div(6)).mul(6), edge = min(min(f.x, f.y), min(float(6).sub(f.x), float(6).sub(f.y))), shiftBy = vec2(hash(id.add(3)).mul(9), hash(id.add(5)).mul(9)), c = texture(k.c, q.add(shiftBy).div(k.metres)).rgb, n = texture(k.n, q.add(shiftBy).div(k.metres));
+      const big = texture(G, q.div(53)), mid = texture(G, q.div(11.3)), fine = texture(G, q.div(2.7)), grit = texture(G, q.div(0.9));
+      let col = c.mul(1.3).mul(tone).mul(big.r.mul(0.35).add(0.82)).mul(mid.r.mul(0.35).add(0.82)).mul(grit.r.mul(0.3).add(0.85));
+      // Joints: tar, and along it the slab has crumbled.
+      const crumble = fine.r.mul(0.09), joint = smoothstep(crumble.add(0.03), crumble.mul(0.4).add(0.008), edge); col = mix(col, vec3(0.016), joint.mul(0.88)); col = col.mul(smoothstep(0.0, 0.55, edge.add(fine.r.mul(0.3))).mul(0.3).add(0.7));
+      // Some slabs have cracked from side to side.
+      const bent = f.x.add(texture(G, vec2(f.y.div(17), hash(id))).r.sub(0.5).mul(3.4)).add(texture(G, vec2(f.y.div(2.9), hash(id.add(9)))).r.sub(0.5).mul(0.5)), crack = smoothstep(0.022, 0.006, abs(bent.sub(hash(id.add(1)).mul(3).add(1.5)))).mul(step(hash(id.add(2)), 0.34)); col = mix(col, vec3(0.03, 0.028, 0.022), crack.mul(0.85));
+      // Oil: broad old stains and single drops, more of them where machines stand.
+      const pool = smoothstep(0.7, 0.86, mid.r.mul(0.62).add(big.r.mul(0.22)).add(ex.x.mul(0.2))), cell = q.div(0.72), ci = floor(cell).add(3000), h = hash(ci.x.add(ci.y.mul(311))), drop = smoothstep(0.02, -0.02, length(fract(cell).sub(vec2(hash(ci.x.mul(3).add(ci.y.mul(7))).mul(0.5).add(0.25), hash(ci.x.mul(11).add(ci.y.mul(5))).mul(0.5).add(0.25)))).add(fine.r.sub(0.5).mul(0.3)).add(grit.r.sub(0.5).mul(0.16)).sub(h.mul(h).mul(h).mul(0.26).add(0.03))).mul(step(hash(ci.x.mul(17).add(ci.y.mul(13))), ex.x.mul(0.2).add(0.025)));
+      col = col.mul(float(1).sub(pool.mul(0.55))).mul(float(1).sub(drop.mul(0.5))); const rust = smoothstep(0.72, 0.9, fine.g.mul(0.5).add(mid.b.mul(0.12)).add(big.g.mul(0.35))); col = mix(col, col.mul(vec3(1.15, 0.8, 0.55)), rust.mul(0.5));
+      m.colorNode = col; m.roughnessNode = clamp(n.b.mul(0.2).add(0.76).sub(pool.mul(0.3)).sub(drop.mul(0.25)).sub(joint.mul(0.25)), 0.35, 1); m.normalNode = this.relief(n, float(0.5));
+      return m;
+    });
+  }
+  /** Corrugated sheet, painted long ago: uv in metres with v upwards. Extra is the colour of the paint; it runs, fades and rusts from below and from the bolts. */
+  sheet(): MeshStandardNodeMaterial {
+    return this.once('sheet', () => {
+      const k = this.skin('metal_corrugated'), G = grime(), p = uv(), ex = attribute('ex', 'vec4'), m = this.base([0.24, 0.25, 0.24], 0.6, 'metal'), c = texture(k.c, p.div(k.metres)).rgb, n = texture(k.n, p.div(k.metres)), panel = floor(p.x.div(0.95)).add(floor(p.y.div(2.7)).mul(71)).add(900);
+      const run = texture(G, vec2(p.x.div(4.7), p.y.div(37))).g, blot = texture(G, p.div(vec2(13, 9))).r, fine = texture(G, p.div(vec2(1.9, 2.6))), foot = smoothstep(1.5, 0, p.y.add(blot.sub(0.5).mul(1.6))), lap = smoothstep(0.05, 0.01, abs(fract(p.y.div(2.7)).mul(2.7).sub(0.04)));
+      let col = ex.rgb.mul(ex.rgb).mul(c.g.div(k.mean[1]).mul(0.6).add(0.45)).mul(hash(panel).mul(0.24).add(0.86)).mul(blot.mul(0.4).add(0.78)).mul(run.mul(0.5).add(0.72)); col = col.mul(float(1).sub(lap.mul(0.45)));
+      const rust = smoothstep(0.5, 0.78, run.mul(0.5).add(fine.r.mul(0.28)).add(foot.mul(0.42)).add(hash(panel.add(33)).mul(0.14)).sub(0.06)); col = mix(col, vec3(0.13, 0.05, 0.022).mul(fine.r.mul(0.9).add(0.5)), rust.mul(0.85));
+      m.colorNode = col; m.roughnessNode = mix(float(0.55), float(0.92), rust); m.metalnessNode = float(0.15).mul(rust.oneMinus()); m.normalNode = this.relief(n, float(0.8));
+      return m;
+    });
+  }
+  /** Amber bulbs of a scoreboard: bright enough to be read in the sun, turned down after dark. */
+  bulbs(): MeshStandardNodeMaterial {
+    return this.once('glow|bulbs', () => { const m = this.base([0.3, 0.16, 0.02], 0.5, 'glass', { lamp: true, noShadow: true }); m.emissive.set(0xffa81c); m.emissiveIntensity = 260; m.colorNode = vec3(0.3, 0.16, 0.02); m.emissiveNode = vec3(1, 0.4, 0.012).mul(mix(float(17000), float(260), this.night)); return m; });
   }
   /** Signs: glass beads in the foil, and lit from inside where extra r says so (cd/m2 / 400). */
   signs(set: 'signs_jp' | 'signs_us'): MeshStandardNodeMaterial {
@@ -295,10 +334,11 @@ export class Look {
   /** Leaves and grass as cut-outs. extra r shade, g how far it bends in the wind. */
   foliage(name: string, tint = 1): MeshStandardNodeMaterial {
     return this.once(`leaf|${name}|${tint}`, () => {
-      const l = this.leaf(name), m = this.base(l.mean.map((v) => v * tint), 0.85, 'leaves', { thin: 0.45 }), ex = attribute('ex', 'vec4'), t = texture(l.c, uv()), far = clamp(distance(positionWorld, cameraPosition).sub(8).div(40), 0, 1), P = positionWorld;
+      const l = this.leaf(name), m = this.base(l.mean.map((v) => v * tint), 0.85, 'leaves', { thin: 0.45 }), ex = attribute('ex', 'vec4'), t = texture(l.c, uv()), P = positionWorld, grain = length(fwidth(P)), far = clamp(grain.sub(0.012).div(0.06), 0, 1); // metres of tree in one pixel: a long lens sees twigs where the eye sees a clump
       // Small copies of a twig melt into one flat leaf: far away, clumps of light and dark and ragged edges come from noise in space instead.
       const clump = texture(grime(), vec2(P.x.add(P.z.mul(0.7)).div(3.3), P.y.sub(P.z.mul(0.6)).div(2.9))), fleck = texture(grime(), vec2(P.x.sub(P.y.mul(0.4)).div(1.1), P.z.add(P.y).div(1.2)));
-      m.side = DoubleSide; m.colorNode = t.rgb.mul(ex.x.mul(1.25)).mul(tint).mul(mix(float(1), clump.r.mul(1.15).add(fleck.r.mul(0.7)).add(0.05), far)); m.opacityNode = clamp(t.a.mul(mix(float(1.15), float(({ fir: 4.6, shrub: 3.2, undergrowth: 3, grass_dry: 3.4, grass_green: 3 } as Record<string, number>)[name] ?? 2.2), far)).sub(mix(float(0), clump.g.mul(0.9).add(fleck.g.mul(1.3)).sub(0.42), far)), 0, 1); m.alphaTest = 0.5; m.userData.cover = 0.5; m.roughnessNode = float(0.82);
+      const dull = mix(t.rgb, dot(t.rgb, vec3(0.3, 0.6, 0.1)).mul(vec3(1.04, 1, 0.62)), 0.5); // leaves are greyer than one thinks, above all on video
+      m.side = DoubleSide; m.colorNode = dull.mul(ex.x.mul(1.25)).mul(tint).mul(mix(float(1), clump.r.mul(1.15).add(fleck.r.mul(0.7)).add(0.05), far)); m.opacityNode = clamp(t.a.mul(mix(float(1.15), float(({ fir: 4.6, shrub: 3.2, undergrowth: 3, grass_dry: 3.4, grass_green: 3 } as Record<string, number>)[name] ?? 2.2), far)).sub(mix(float(0), clump.g.mul(0.9).add(fleck.g.mul(1.3)).sub(0.42), far)), 0, 1); m.alphaTest = 0.5; m.userData.cover = 0.5; m.roughnessNode = float(0.82);
       const wood = step(0.5, ex.y); m.colorNode = mix(m.colorNode as any, vec3(0.115, 0.095, 0.07).mul(ex.x).mul(fleck.g.mul(0.7).add(0.55)), wood); m.opacityNode = max(m.opacityNode as any, wood);
       return m;
     });
@@ -315,11 +355,22 @@ export class Look {
   }
 
   /** Ground that is not road: two surfaces that mix by extra r, both laid by world position so that pieces meet without a seam. */
-  ground(name: string, o: { flat: string; steep?: string; other?: string; tint?: number; surface: string; steepAt?: [number, number]; woods?: string; otherTint?: number; otherHue?: string; dull?: string; rugged?: boolean }): MeshStandardNodeMaterial {
+  ground(name: string, o: { flat: string; steep?: string; other?: string; tint?: number; surface: string; steepAt?: [number, number]; woods?: string; otherTint?: number; otherHue?: string; dull?: string; rugged?: boolean; turf?: boolean }): MeshStandardNodeMaterial {
     return this.once(`ground|${name}|${JSON.stringify(o)}`, () => {
       const A = this.skin(o.flat), B = o.steep ? this.skin(o.steep) : null, C = o.other ? this.skin(o.other) : null, G = grime(), tint = o.tint ?? 1, m = this.base(A.mean.map((v) => v * tint), 0.95, o.surface), ex = attribute('ex', 'vec4'), P = positionWorld, N = abs(normalWorldGeometry);
       const big = texture(G, P.xz.div(67)).r, small = texture(G, P.xz.div(9.3)).r, plan = (k: Skin, q: any) => { const u = q.div(k.metres); return { c: texture(k.c, u).rgb.mul(0.6).add(texture(k.c, vec2(u.y, u.x).mul(0.29).add(0.17)).rgb.mul(0.4)), n: texture(k.n, u) }; };
       const a = plan(A, P.xz); if (o.rugged) a.c = a.c.mul(pow(a.c.g.div(A.mean[1]), 0.8).clamp(0.25, 2.4)); let col = a.c.mul(tint), rough: any = a.n.b.mul(0.3).add(0.68), nr: any = a.n.rg.mul(2).sub(1);
+      if (o.turf) {
+        // Mown grass as video shows it: dull olive, dry in places, dark clumps, and stripes where the mower went up and down beside the road.
+        const broad = texture(G, vec2(P.x.mul(0.83).add(P.z.mul(0.56)), P.z.mul(0.83).sub(P.x.mul(0.56))).div(739)).r, away = smoothstep(0.12, 0.9, length(fwidth(P))), calm = (v: any) => mix(v, float(0.5), away.mul(0.85)); // from the air the small patterns would show their tiles
+        const mid = calm(texture(G, P.xz.div(23)).r), clump = texture(G, P.xz.div(4.3)), tiny = texture(G, P.xz.div(1.3)), across = uv().y;
+        col = mix(vec3(0.06, 0.066, 0.026), vec3(0.145, 0.122, 0.064), smoothstep(0.4, 0.78, calm(big).mul(0.34).add(broad.mul(0.3)).add(mid.mul(0.3)).add(calm(clump.r).mul(0.16))).mul(0.8));
+        col = mix(col, vec3(0.028, 0.036, 0.015), smoothstep(0.56, 0.8, clump.r).mul(0.6)).mul(pow(a.c.g.div(A.mean[1]), 0.85).clamp(0.35, 1.9)).mul(tiny.r.mul(0.5).add(0.75));
+        col = col.mul(smoothstep(-0.3, 0.3, sin(across.mul(Math.PI / 2.3))).sub(0.5).mul(0.22).mul(step(0.01, abs(across))).add(1));
+        // Along the tarmac it is worn down to earth and grey with dust, and crumbs of rubber lie in it.
+        const worn = smoothstep(0.35, 0.8, ex.w.add(clump.r.sub(0.5).mul(0.7)).add(mid.sub(0.5).mul(0.4)));
+        col = mix(col, vec3(0.125, 0.106, 0.08).mul(tiny.r.mul(0.6).add(0.7)), worn.mul(0.85)); col = mix(col, vec3(0.018), step(0.88, tiny.a).mul(smoothstep(0.5, 1, ex.w)).mul(0.75)); m.color.setRGB(0.085, 0.08, 0.036);
+      }
       if (o.dull) { const D = new Color(o.dull); col = mix(col, vec3(D.r, D.g, D.b).mul(a.c.g.mul(5)).min(0.5), big.mul(0.5).add(small.mul(0.3))); }
       if (C) { const c = plan(C, P.xz), k = smoothstep(0.35, 0.65, ex.x.add(small.sub(0.5).mul(0.5)).add(big.sub(0.5).mul(0.3))); { const q = new Color(o.otherHue ?? '#ffffff'); col = mix(col, c.c.mul(o.otherTint ?? 1).mul(vec3(q.r, q.g, q.b)), k); } nr = mix(nr, c.n.rg.mul(2).sub(1), k); }
       if (B) {
@@ -332,10 +383,10 @@ export class Look {
         }
         col = mix(col, b.c, k); nr = mix(nr, b.n.rg.mul(2).sub(1).mul(1.3), k); rough = mix(rough, float(0.85), k);
       }
-      col = col.mul(big.mul(0.5).add(0.75)).mul(small.mul(0.35).add(0.82)).mul(ex.y.mul(0.8).oneMinus());
+      col = col.mul(o.turf ? float(1) : big.mul(0.5).add(0.75)).mul(o.turf ? float(1) : small.mul(0.35).add(0.82)).mul(ex.y.mul(0.8).oneMinus());
       // Far off, woods are only a rough dark fleece: extra b.
-      const f1 = texture(G, P.xz.div(31)), f2 = texture(G, P.xz.div(88).add(0.3)), wood = ex.z.mul(f2.r.mul(1.6).add(0.2)).min(1), W = new Color(o.woods ?? '#2c3a20');
-      col = mix(col, vec3(W.r, W.g, W.b).mul(f1.r.mul(1.1).add(0.25)).mul(f2.g.mul(0.5).add(0.7)), wood);
+      const f1 = texture(G, P.xz.div(31)), f2 = texture(G, P.xz.div(88).add(0.3)), f3 = texture(G, vec2(P.x.mul(0.71).add(P.z.mul(0.7)), P.y.mul(2.7)).div(27)), wood = ex.z.mul(f2.r.mul(1.6).add(0.2)).min(1), W = new Color(o.woods ?? '#2c3a20');
+      col = mix(col, vec3(W.r, W.g, W.b).mul(f1.r.mul(0.5).add(f3.r.mul(0.75)).add(0.15)).mul(f2.g.mul(0.5).add(0.7)), wood); // f3 climbs with the hill: from the side woods are high, not lines
       const n = normalize(normalWorldGeometry.add(vec3(nr.x, 0, nr.y).mul(0.55)).add(vec3(f1.r.sub(0.5), 0, f1.g.sub(0.5)).mul(wood).mul(1.3)));
       m.colorNode = col; m.roughnessNode = clamp(rough, 0.4, 1); m.normalNode = normalize(cameraViewMatrix.mul(vec4(n, 0)).xyz);
       return m;
@@ -360,13 +411,15 @@ export class Look {
    */
   glints(): MeshStandardNodeMaterial {
     return this.once('glints', () => {
-      const m = this.base([0, 0, 0], 1), ex = attribute('ex', 'vec4'), ray = attribute('ray', 'vec3'), c = uv().sub(0.5).mul(2), P = positionGeometry, away = distance(P, cameraPosition), pixel = away.mul(2).div(cameraProjectionMatrix.element(int(1)).y.mul(540)), size = max(ray.x, pixel.mul(1.15));
+      const m = this.base([0, 0, 0], 1), ex = attribute('ex', 'vec4'), ray = attribute('ray', 'vec3'), move = attribute('travel', 'vec4'), c = uv().sub(0.5).mul(2), P = positionGeometry.add(vec3(move.x, 0, move.y).mul(fract(this.time.mul(move.w).div(max(move.z, 1))).mul(move.z))), away = distance(P, cameraPosition), pixel = away.mul(2).div(cameraProjectionMatrix.element(int(1)).y.mul(540)), size = max(ray.x, pixel.mul(1.15));
       const R = vec3(cameraViewMatrix.element(int(0)).x, cameraViewMatrix.element(int(1)).x, cameraViewMatrix.element(int(2)).x), U = vec3(cameraViewMatrix.element(int(0)).y, cameraViewMatrix.element(int(1)).y, cameraViewMatrix.element(int(2)).y);
       const show = smoothstep(ray.z, ray.z.mul(1.5).add(0.01), away);
       m.positionNode = Fn(() => { const p = P.add(R.mul(c.x).add(U.mul(c.y)).mul(size).mul(show)); positionPrevious.assign(p); return p; })();
       const blink = mix(float(1), smoothstep(-0.2, 0.5, sin(this.time.mul(2.6).add(ex.w.mul(40)))), step(0.002, ex.w));
       m.colorNode = vec3(0); m.roughnessNode = float(1); m.opacityNode = step(dot(c, c), 1); m.alphaTest = 0.5;
-      m.emissiveNode = ex.rgb.mul(ex.rgb).mul(pow(float(10), ray.y)).mul(pow(ray.x.div(size), 2)).mul(blink).mul(this.night);
+      // A car that comes towards us shows white, one that drives away red.
+      const car = step(0.5, move.z), back = step(move.x.mul(cameraPosition.x.sub(P.x)).add(move.y.mul(cameraPosition.z.sub(P.z))), 0), tint = mix(vec3(1), mix(vec3(1, 0.86, 0.66), vec3(0.16, 0.008, 0.004), back), car);
+      m.emissiveNode = ex.rgb.mul(ex.rgb).mul(tint).mul(pow(float(10), ray.y)).mul(pow(ray.x.div(size), 2)).mul(blink).mul(this.night);
       return m;
     });
   }

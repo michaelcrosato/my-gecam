@@ -46,7 +46,7 @@ export class Stage {
       // The driver's own shader cache survives between runs, which makes every start after the first one quick.
       const cache = path.join(ROOT, '.cache/shaders'); fs.mkdirSync(cache, { recursive: true });
       s.browser = await launch({ gpu, timeout: 240000, env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
-      s.page = await s.browser.newPage({ width, height, seed, mobile });
+      s.page = await s.browser.newPage({ width, height, seed, mobile, userAgent: mobile ? 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36' : undefined });
       await s.page.goto(s.server.url, { timeout: 60000 });
       if (page) { await s.page.waitFor(() => globalThis.__gecamSession?.phase === 'title', { timeout: 240000 }).catch((e) => { throw s.problem() ?? e; }); return s; }
       await s.page.waitFor(() => !!globalThis.gecam, { timeout: 60000 }).catch((e) => { throw s.problem() ?? e; });

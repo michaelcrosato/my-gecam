@@ -8,6 +8,7 @@ import { barkMaterial, leafMaterial, thinning, weather } from './materials.ts';
 import { Mold } from './mold.ts';
 import { hash2, noise2 } from './noise.ts';
 import { type Palette, shrink, wrap } from './palette.ts';
+import { FELLED } from './strips.ts';
 import type { Terrain } from './terrain.ts';
 import { shapeTree, type Tree } from './trees.ts';
 
@@ -98,7 +99,7 @@ export function treeIn(land: Land, r: Rule, i: number, j: number): { x: number; 
   const cover = land.trees(x, z), like = cover + noise2(x / 37, z / 37) * 0.28 * (cover > 0.02 ? 1 : 0);
   if (c > like * r.dense) return null;
   if (land.shore(x, z) < 16) return null;
-  for (const g of land.grades) { const u = Math.abs((x - g.x) * g.dx + (z - g.z) * g.dz) - g.long, v = Math.abs((z - g.z) * g.dx - (x - g.x) * g.dz); if (v < g.wide + 16 + Math.max(0, u) * 0.14 && u < 320) return null; }
+  for (const g of land.grades) { const u = Math.abs((x - g.x) * g.dx + (z - g.z) * g.dz) - g.long, v = Math.abs((z - g.z) * g.dx - (x - g.x) * g.dz); if (v < g.wide + 16 + Math.max(0, u) * 0.14 && u < FELLED) return null; }
   const y = land.y(x, z);
   if (y > r.line) return null;
   return { x, y, z, size: r.tall * (0.55 + 0.6 * d) * (0.6 + 0.4 * Math.min(1, cover * 1.3)), kind: Math.min(r.kinds - 1, Math.floor(e * r.kinds)), turn: a * 6.2831, tint: 0.72 + 0.45 * b };
@@ -115,7 +116,7 @@ fn treeIn(c: vec2i, every: i32, foot: f32) -> Found {
   var f = Found(vec3f(0.0), 0.0, 0u, 0.0, 0.0); let q = c * every; let k = q * 7; let a = hash2(k + vec2i(1, 3)); let b = hash2(k + vec2i(2, 5)); let s = ${STEP.toFixed(2)} * f32(every); let p = (vec2f(c) + 0.12 + 0.76 * vec2f(a, b)) * s;
   let v = cover(p); if (v <= 0.02) { return f; } let like = v + noise2(p / 37.0) * 0.28; if (hash2(k + vec2i(4, 1)) > like * ${r.dense.toFixed(3)}) { return f; }
   let d = p - view.eye.xz; for (var i = 0; i < 4; i++) { let P = view.planes[i]; if (abs(P.y) < 0.2 && dot(P.xz, p) + P.y * view.eye.y + P.w < -60.0 - length(d) * abs(P.y)) { return f; } }
-  for (var i = 0; i < 12; i++) { let g = textureLoad(gradeT, vec2i(0, i), 0); let h = textureLoad(gradeT, vec2i(1, i), 0); if (h.x <= 0.0) { break; } let o = p - g.xy; let u = abs(dot(o, g.zw)) - h.x; let w = abs(o.y * g.z - o.x * g.w); if (w < h.y + 16.0 + max(0.0, u) * 0.14 && u < 320.0) { return f; } }
+  for (var i = 0; i < 12; i++) { let g = textureLoad(gradeT, vec2i(0, i), 0); let h = textureLoad(gradeT, vec2i(1, i), 0); if (h.x <= 0.0) { break; } let o = p - g.xy; let u = abs(dot(o, g.zw)) - h.x; let w = abs(o.y * g.z - o.x * g.w); if (w < h.y + 16.0 + max(0.0, u) * 0.14 && u < ${FELLED.toFixed(1)}) { return f; } }
   let l = landAt(p, foot, nearT, farT, gradeT); if (l.z < 16.0 || l.x > ${r.line.toFixed(1)}) { return f; }
   f.at = vec3f(p.x, l.x, p.y); f.size = ${r.tall.toFixed(3)} * (0.55 + 0.6 * hash2(k + vec2i(6, 2))) * (0.6 + 0.4 * min(1.0, v * 1.3)); f.kind = min(${r.kinds - 1}u, u32(hash2(k + vec2i(3, 6)) * ${r.kinds}.0)); f.turn = a * 6.2831; f.tint = 0.72 + 0.45 * b; return f;
 }

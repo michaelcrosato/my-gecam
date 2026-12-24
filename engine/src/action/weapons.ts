@@ -71,6 +71,7 @@ export class Weapons implements WeaponsPart {
     this.bag.push(c); this.next = c;
   }
   get current(): { id: string; rounds: number; spare: number } | null { const c = this.next ?? this.now; return c && this.next !== null ? { id: c.id, rounds: c.rounds, spare: c.spare } : null; }
+  get inSight(): Person | null { const l = this.line(), me = this.g.player.person; return this.g.world.ray(l.from, l.dir, 150, { ignore: me ? [this.g.player, me, me.object] : [this.g.player] })?.person ?? null; }
   onHit(fn: (hit: Hit, by: unknown) => void): void { if (typeof fn !== 'function') fail('weapons.onHit', 'that is not a function', 'pass one: g.weapons.onHit((hit, by) => { ... }).'); this.listeners.push(fn); }
 
   fire(id: string, from: Vector3, direction: Vector3, by?: unknown): Hit | null {

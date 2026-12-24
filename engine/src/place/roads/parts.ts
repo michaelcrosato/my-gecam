@@ -30,6 +30,8 @@ export function dashes(out: Soup, l: RoadLine, from: number, to: number, x: numb
   const p = on + off;
   for (let d = Math.ceil(from / p) * p; d < to; d += p) { const b = Math.min(d + on, to); if (b - d > 0.3) sweep(out, l, on > 5 ? [d, (d + b) / 2, b] : [d, b], [[x - width / 2, up], [x + width / 2, up]], { e, v0: x, u0 }); }
 }
+/** The chequered line that a race starts and ends on. */
+export function chequers(out: Soup, l: RoadLine, d: number, half: number): void { for (let k = 0; k < Math.round(half * 4); k++) for (let j = 0; j < 2; j++) if ((k + j) % 2) { const x = -half + k * 0.5; sweep(out, l, [d + j * 0.5, d + 0.5 + j * 0.5], [[x, 0.005], [x + 0.5, 0.005]], { e: line(0.1), v0: x }); } }
 /** One word, digit or arrow on the road, stretched so that a driver can read it. `x` is its middle, `d` where it begins. */
 export function glyph(out: Soup, a: Atlas, l: RoadLine, id: string, d: number, x: number, width: number, length: number, e: Extra, flip = false, up = 0.006): void {
   const [u0, v0, u1, v1] = a.at[id], n = Math.max(1, Math.ceil(length / 5)), s = flip ? -1 : 1;

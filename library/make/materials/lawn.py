@@ -1,5 +1,5 @@
 # Draws sheet_lawn: short grass for lawns, fallen leaves and small flowers in one cut-out sheet of 1024 x 512.
-#   python lawn.py <library> <leaf atlas: 8 x 8 single leaves with alpha>      adds it to index/materials.json; build.py runs it, too
+#   python lawn.py <library> <leaf atlas: 8 x 8 single leaves with alpha> [preview.png]      adds it to index/materials.json; build.py runs it, too
 # Row 1 (192 high): 4 tufts of mown grass, 256 wide, brightness only: the lawn material gives them the colour of the ground they stand on.
 # Rows 2 and 3 (128 high): 16 fallen leaves. Row 4 (64 high): 4 dandelions, 4 daisies, 4 clover heads, 4 blades of cut grass.
 import json, math, pathlib, sys
@@ -51,4 +51,4 @@ f = LIB / 'materials/sheet_lawn.avif'; sheet.save(f, quality=54, speed=4)
 p = LIB / 'index/materials.json'; index = json.loads(p.read_text())
 index['sheet_lawn'] = dict(kind='picture', hidden=True, about='Cut-outs for lawns: 4 tufts of mown grass, 16 fallen leaves, dandelions, daisies, clover, cut blades', tags=['grass', 'garden'], files={'color': 'materials/sheet_lawn.avif'}, data=dict(size=[2, 1], nits=0, cut=True), bytes=f.stat().st_size, licence='CC0-1.0', author='gecam, leaves by Lennart Demes (ambientCG)', source='library/make/materials/lawn.py')
 p.write_text(json.dumps(index, indent=1) + '\n'); a = np.asarray(sheet, np.float32) / 255; t = a[:192]; print('sheet_lawn', f.stat().st_size, 'bytes; mean linear of the grass', ((t[..., :3] ** 2.2) * t[..., 3:]).sum((0, 1)) / t[..., 3].sum(), 'cover', t[..., 3].mean())
-bg = Image.new('RGB', sheet.size, (150, 70, 150)); bg.paste(sheet.convert('RGB'), mask=sheet.getchannel('A')); bg.save('/tmp/claude-1000/s/811642183367/scratchpad/lawn.png') if len(sys.argv) > 3 else None
+if len(sys.argv) > 3: bg = Image.new('RGB', sheet.size, (150, 70, 150)); bg.paste(sheet.convert('RGB'), mask=sheet.getchannel('A')); bg.save(sys.argv[3])  # a look at it
