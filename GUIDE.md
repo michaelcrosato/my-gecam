@@ -126,7 +126,7 @@ Decide first **who is filming and why**. It is what makes the game look like foo
 | Whose eyes | Call | Good for |
 |---|---|---|
 | The player films | `g.cam.held('hand')` (or `'shoulder'`) | horror, home video, reporters |
-| Strapped on | `g.player.walk({ as: 'police_vest' }); g.cam.held('chest')` or `'head'` | police, soldiers: own arms and gun in frame |
+| Strapped on | `g.player.walk({ as: 'police_patrol' }); g.cam.held('chest')` or `'head'` | police, soldiers: own arms and gun in frame, in the sleeves of the figure |
 | In a vehicle | `g.cam.mount(car, 'driver')`, `'dash'`, `'rear'`, `'bumper'`, `'shoulder'` | racing, flying, police cars |
 | Somebody films the player | `g.cam.film(g.player.person, { style: 'documentary' })`; also cops, news, home, sports, sneak | reality TV, mockumentary |
 | On television | `g.cam.trackside(track.route, car)`, `g.cam.helicopter(car)` | sport, chases |

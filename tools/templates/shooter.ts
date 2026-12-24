@@ -9,12 +9,12 @@ export default game({
 
   build(g) {
     const house = g.place.rowhouse({ at: [0, 0], facing: 180 });
-    g.player.walk({ at: house.spots.street, facing: house.spots.door, as: 'police_vest', health: 100 });
+    g.player.walk({ at: house.spots.street, facing: house.spots.door, as: 'police_patrol', health: 100 });
     g.cam.held('chest'); g.cam.stamp('bodycam');
     g.weapons.give('pistol', { rounds: 15, spare: 30 });
     g.player.torch = { on: true, battery: 1, drain: 0 };
     g.sound.ambience('city_night');
-    const partner = g.people.add('police_patrol', { at: house.spots.street, name: 'Ruiz' }); partner.follow(g.player, { distance: 2.2 });
+    const partner = g.people.add('police_vest', { at: house.spots.street, name: 'Ruiz' }); partner.follow(g.player, { distance: 2.2 });
 
     const s = { partner, house, people: [] as { who: Person; armed: boolean; done: boolean }[] };
     ['living', 'kitchen', 'bedroom'].forEach((room, i) => {
