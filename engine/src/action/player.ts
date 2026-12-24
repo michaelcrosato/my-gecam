@@ -20,6 +20,9 @@ export class Player implements PlayerPart {
   person: Person | null = null;
   vehicle: Vehicle | null = null;
   torch = { on: false, battery: 1, drain: 0 };
+  private readonly none = this.torch;
+  /** The game gave the player one, lit or not. */
+  hasTorch = false;
   carry: string[] = [];
   grounded = true;
   crouching = false;
@@ -104,7 +107,7 @@ export class Player implements PlayerPart {
     const i = this.g.input;
     this.fear = Math.max(0, this.fear - dt * 0.045);
     this.since += dt;
-    if (this.torch.on) void this.g.weapons; // it makes the lamp and puts it into the hand
+    if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
     if (this.torch.on && this.torch.drain > 0) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
     if (this.mode === 'walk') this.onFoot(dt);
     else if (this.vehicle) this.atWheel(dt);

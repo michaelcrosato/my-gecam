@@ -12,6 +12,7 @@ export class Bot implements Pad {
   private v: VirtualSource;
   private route: { to: Vector3; way: Vector3[]; at: number } | null = null;
   private stuck = 0;
+  private knocked = -9;
   private was = new Vector3();
   constructor(g: Game) { this.g = g; this.v = g.input.bot; }
   set(action: string, value: number | boolean): void { this.v.set(action, value); }
@@ -48,6 +49,9 @@ export class Bot implements Pad {
     // Walk where the path leads even while still turning, as people do.
     this.v.vector('move', Math.sin(off * RAD) * 0.95, Math.cos(off * RAD) * 0.95);
     this.v.set(this.runName(), !!o.run && Math.abs(off) < 40);
+    // Doors in the way are opened, locked ones kicked in, as the prompt offers it.
+    const hand = (p as any).atHand as string | null;
+    if (hand && /door/i.test(hand) && !/^close/i.test(hand) && this.g.time - this.knocked > 0.9) { this.knocked = this.g.time; this.v.press('interact'); }
     // Caught on something: sidestep, and look for another way.
     this.stuck = p.position.distanceTo(this.was) < 0.004 ? this.stuck + 1 / 60 : 0;
     this.was.copy(p.position);
