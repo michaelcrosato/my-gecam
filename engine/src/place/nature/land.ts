@@ -40,6 +40,8 @@ export function registerTerrain(): void {
 /** A graded strip: middle, direction it runs (unit), half length, half width, height in the middle, rise per metre along it. */
 export interface Grade { x: number; z: number; dx: number; dz: number; long: number; wide: number; y: number; rise: number }
 export const MOST_GRADES = 12;
+/** Metres over which the graded ground beside a strip runs out into the land: room to roll wide and to turn round. */
+export const SHOULDER = 42;
 
 /**
  * Height of the land as a function: smooth curves through the measured heights, water kept level, relief below the
@@ -103,9 +105,11 @@ export class Land implements HeightSource {
     let y = h0 + Land.relief(x, z, rough), far = 0;
     y = mix(level, y, smooth(-1, 9, sd));
     if (edge > 0) { const f = this.spline(this.farData, c.farN, c.size * c.ring, x, z); far = f[0] + (f[3] < 0 ? 0 : Land.relief(x, z, 0.6)); y = mix(y, far, edge); }
-    for (const g of this.grades) { const a = (x - g.x) * g.dx + (z - g.z) * g.dz, b = Math.abs((z - g.z) * g.dx - (x - g.x) * g.dz), k = smooth(26, 0, b - g.wide) * smooth(60, 0, Math.abs(a) - g.long); if (k > 0) y = mix(y, g.y + g.rise * clamp(a, -g.long - 40, g.long + 40) + 0.03 * noise2(x / 3.1, z / 3.1), k); }
+    for (const g of this.grades) { const a = (x - g.x) * g.dx + (z - g.z) * g.dz, b = Math.abs((z - g.z) * g.dx - (x - g.x) * g.dz), k = smooth(SHOULDER, 0, b - g.wide) * smooth(60, 0, Math.abs(a) - g.long); if (k > 0) y = mix(y, g.y + g.rise * clamp(a, -g.long - 40, g.long + 40) + 0.03 * noise2(x / 3.1, z / 3.1), k); }
     return y;
   }
+  /** The measured height next to a place (0) or metres to the shore there (3), without curves and relief: thirty times quicker, for looking round. */
+  rough(x: number, z: number, what: 0 | 3 = 0): number { const c = this.c, k = c.size / c.n, i = Math.round(clamp((x + c.size / 2) / k - 0.5, 0, c.n - 1)), j = Math.round(clamp((z + c.size / 2) / k - 0.5, 0, c.n - 1)); return this.data[(j * c.n + i) * 4 + what]; }
   /** Metres to the nearest shore; negative on the water. */
   shore(x: number, z: number): number { const c = this.c; return Math.max(Math.abs(x), Math.abs(z)) > c.size / 2 - 250 ? (c.sea !== null ? this.spline(this.farData, c.farN, c.size * c.ring, x, z)[3] : 100) : this.spline(this.data, c.n, c.size, x, z)[3]; }
   private pick(x: number, z: number, e: number): number { const c = this.c, k = c.size / c.n, i = Math.round(clamp((x + c.size / 2) / k - 0.5, 0, c.n - 1)), j = Math.round(clamp((z + c.size / 2) / k - 0.5, 0, c.n - 1)); return c.mask[(j * c.n + i) * 3 + e] / 255; }
@@ -126,7 +130,7 @@ export class Land implements HeightSource {
     let lo = Infinity, hi = -Infinity, r = 0;
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = (j * c.n + i) * 4; lo = Math.min(lo, this.data[k], this.data[k + 2]); hi = Math.max(hi, this.data[k], this.data[k + 2]); r = Math.max(r, this.data[k + 1]); }
     if (Math.max(Math.abs(x), Math.abs(z)) + this.block > c.size / 2 - 1900) { lo -= 400; hi += 400; }
-    for (const g of this.grades) if (Math.abs(g.x - x) < 500 && Math.abs(g.z - z) < 500) { lo = Math.min(lo, g.y - 30); hi = Math.max(hi, g.y + 30); }
+    for (const g of this.grades) if (Math.abs(g.x - x) < 620 && Math.abs(g.z - z) < 620) { lo = Math.min(lo, g.y - 30); hi = Math.max(hi, g.y + 30); }
     const m = 1 + r * 4 + r * r * 24, out: [number, number] = [lo - m, hi + m];
     if (this.blocks.size > 40000) this.blocks.clear();
     this.blocks.set(key, out);
@@ -175,7 +179,7 @@ fn landAt(p: vec2f, foot: f32, nearT: texture_2d<f32>, farT: texture_2d<f32>, gr
   if (edge > 0.0) { let f = landSpline(farT, RING_N, RING, p); y = mix(y, f.x + select(landRelief(p, 0.6, foot), 0.0, f.w < 0.0), edge); shore = mix(shore, f.w, edge); rough = mix(rough, 0.6, edge); }
   for (var i = 0; i < ${MOST_GRADES}; i++) {
     let a = textureLoad(gradeT, vec2i(0, i), 0); let b = textureLoad(gradeT, vec2i(1, i), 0); if (b.x <= 0.0) { break; } let d = p - a.xy; if (dot(d, d) > 490000.0) { continue; }
-    let u = dot(d, a.zw); let v = abs(d.y * a.z - d.x * a.w); let k = smoothstep(26.0, 0.0, v - b.y) * smoothstep(60.0, 0.0, abs(u) - b.x);
+    let u = dot(d, a.zw); let v = abs(d.y * a.z - d.x * a.w); let k = smoothstep(${SHOULDER}.0, 0.0, v - b.y) * smoothstep(60.0, 0.0, abs(u) - b.x);
     if (k > 0.0) { y = mix(y, b.z + b.w * clamp(u, -b.x - 40.0, b.x + 40.0) + 0.03 * noise2(p / 3.1), k); strip = max(strip, k); }
   }
   return vec4f(y, rough, shore, strip);

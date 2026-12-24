@@ -174,13 +174,18 @@ export function construct(s: Spec): BuiltHouse {
     info[r.name] = { name: r.name, type: r.type, at, min: new Vector3(Math.min(box[0].x, box[1].x), box[0].y, Math.min(box[0].z, box[1].z)), max: new Vector3(Math.max(box[0].x, box[1].x), box[1].y, Math.max(box[0].z, box[1].z)), lamps: lamps.map((l) => l.lamp), light: (on) => toggle(g, lamps, at, on), contains: (p) => system.room(building, p) === i };
   });
   const depth = (d: Door) => root.worldToLocal(new Vector3().copy(d.position)).z, front = doors.filter((d) => d.rooms.includes('outside')).sort((p, q) => depth(q) - depth(p))[0] ?? doors[0]; // the front looks along +z
-  if (front) {
+  const within = (p: Vector3) => { const i = system.room(building, p); return i < 0 ? undefined : info[plan.rooms[i].name]; };
+  // Where customers come in: an open archway counts, if it lies in front of every door.
+  const arch = plan.walls.flatMap((w) => (w.level === 0 && w.axis === 'x' && (w.low < 0 || w.high < 0) ? w.openings.filter((o) => o.kind === 'arch').map((o) => ({ x: (o.a + o.b) / 2, z: w.c, way: w.high < 0 ? 1 : -1 })) : [])).filter((a) => g.world.sees(world([a.x, plan.levels[0].y + 1, a.z - 0.5]), world([a.x, plan.levels[0].y + 1, a.z + 0.5]))).sort((p, q) => q.z - p.z)[0];
+  if (arch && arch.way > 0 && (!front || arch.z > depth(front) + 0.5)) {
+    const y = plan.levels[0].y; out.door = world([arch.x, y, arch.z + 1.6]); out.door.y = g.world.ground(out.door.x, out.door.z, out.door.y + 0.4).y; views.door = g.world.heading(world([arch.x, y, arch.z]), out.door); out.entry = world([arch.x, y, arch.z - 0.8]); views.entry = outlook(g, out.entry, within(out.entry)).heading;
+  } else if (front) {
     // Outside the front door as far back as the landing allows, looking at it; and just inside, looking into the house.
     const o = front.rooms[0] === 'outside' ? 0 : 1, away = front.sides[o].clone().sub(front.position).setY(0).normalize(), y = front.position.y;
     let far = 0.75;
     for (let k = 0.9; k <= 1.8; k += 0.15) { const p = front.position.clone().addScaledVector(away, k); if (Math.abs(g.world.ground(p.x, p.z, y + 0.4).y - y) > 0.06 || !g.world.sees(front.sides[o].clone().setY(y + 1), p.clone().setY(y + 1))) break; far = k; }
     out.door = front.position.clone().addScaledVector(away, far); views.door = g.world.heading(front.position, out.door);
-    out.entry = front.sides[1 - o].clone(); views.entry = outlook(g, out.entry).heading;
+    out.entry = front.sides[1 - o].clone(); views.entry = outlook(g, out.entry, within(out.entry)).heading;
   }
   for (const [k, p] of Object.entries(spots)) out[k] = world(p);
   // Places at the windows, those that look out to the front first.

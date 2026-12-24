@@ -118,6 +118,7 @@ export class Flora implements System {
     const scene = g.scene as any, was = scene.onBeforeRender;
     scene.onBeforeRender = (...a: any[]) => { was?.apply(scene, a); this.look(a[2]); };
     this.stands = [];
+    for (const k of kinds) for (const l of k.looks) l.parts = {}; // hundreds of thousands of numbers, all on the graphics card by now
   }
 
   /** Runs before each camera draws: sorts out what it sees. */

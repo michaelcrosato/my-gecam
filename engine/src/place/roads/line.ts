@@ -130,6 +130,27 @@ export class RoadLine implements Route {
     return { point: new Vector3(p.x + p.rx * side, p.y + this.cross(p.lean, side) + this.lift(distance), p.z + p.rz * side), heading: (((p.heading * DEG) % 360) + 360) % 360, bank: Math.atan(p.lean) * DEG, curve: p.curve };
   }
 
+  /**
+   * Speed in km/h at which the bend at a distance can be taken; 400 where nothing stands in the way of flat out. `grip` is what the car holds
+   * sideways, in g: 0.9 for a good road car, 0.65 for the same car in the rain. With `ahead` it is the slowest of the next so many metres: what to brake for.
+   */
+  limit(distance: number, grip = 1, ahead = 0): number {
+    let most = 400;
+    for (let e = 0; ; e = Math.min(ahead, e + 4)) {
+      const p = this.pose(distance + e, tmp), k = Math.abs(p.curve), tilt = Math.sign(p.curve) * p.lean; // a road that leans into the bend carries part of the load
+      if (k > 1e-6) most = Math.min(most, 3.6 * Math.sqrt((9.81 * Math.max(0.05, grip + tilt)) / (Math.max(0.2, 1 - grip * tilt) * k)));
+      if (e >= ahead) return most;
+    }
+  }
+
+  /** Where the road runs straight for at least so many metres, in driving order. On a closed road the last one may go on past the start line: `to` is then more than `length`. */
+  straights(metres = 400): { from: number; to: number }[] {
+    const L = this.length, bent = (d: number) => Math.abs(this.pose(d, tmp).curve) > 1 / 5000, out: { from: number; to: number }[] = []; let begin = 0;
+    if (this.closed) while (begin < L && !bent(begin)) begin += 5; // starts counting in a bend, so that none is cut in two
+    let from = -1; for (let d = begin; d <= begin + L; d += 5) { const b = bent(d) || d + 5 > begin + L; if (!b && from < 0) from = d; if (b && from >= 0) { if (d - from >= metres) out.push(from >= L ? { from: from - L, to: d - L } : { from, to: d }); from = -1; } }
+    return out.map((q) => ({ from: Math.round(q.from), to: Math.round(q.to) })).sort((a, b) => a.from - b.from);
+  }
+
   nearest(p: { x: number; y?: number; z: number }): { distance: number; side: number } {
     const X = p.x, Z = p.z, Y = p.y, cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), { px, py, pz } = this;
     let best = -1, d2 = Infinity;

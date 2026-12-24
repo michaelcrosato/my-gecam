@@ -1,11 +1,10 @@
 import { Color, type Material, MeshStandardNodeMaterial, type Texture } from 'three/webgpu';
 import * as TSL from 'three/tsl';
-import { wrapTexture } from '../../render/interop.ts';
 import { type PlantNodes, wind } from './flora.ts';
 import { NOISE_WGSL } from './noise.ts';
 import type { Palette } from './palette.ts';
 
-const { fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, varying, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
+const { fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
 const NOISE = wgsl(NOISE_WGSL);
 /** Smooth noise -1..1 at a point given in metres divided by its size. */
 export const noise = wgslFn('fn plantNoise(p: vec2f) -> f32 { return noise2(p); }', [NOISE]);
@@ -22,6 +21,11 @@ const bump = (n: any, k: any) => { const xy = n.rg.mul(2).sub(1).mul(k); return 
  * The same for leaves: their normals fan out from the crown and must stay as they are on both sides of a card. three turns
  * normals round on the back of a surface, which would light half of all leaves from below.
  */
+/**
+ * Foliage normals fan out from the crown and often point away from the viewer, or off to the side of a flat card. The light takes a
+ * normal that leans too far back for a mistake and turns it round, which would light crowns from below; so it leans back only so far.
+ */
+export const upright = (n: any) => { const flat = normalize(cross(dFdx(positionView), dFdy(positionView))).toVar(), F = flat.mul(select(dot(flat, positionView).greaterThan(0), float(-1), float(1))), c = dot(n, F); return normalize(n.sub(F.mul(c.add(0.12).min(0)))); };
 const leafBump = (n: any, k: any) => {
   const N = normalize(normalViewGeometry), p0 = dFdx(positionView), p1 = dFdy(positionView), u0 = dFdx(uv()), u1 = dFdy(uv()), a = cross(p1, N), b = cross(N, p0), T = a.mul(u0.x).add(b.mul(u1.x)), B = a.mul(u0.y).add(b.mul(u1.y)), s = inverseSqrt(max(max(dot(T, T), dot(B, B)), 1e-12)), xy = n.rg.mul(2).sub(1).mul(k);
   return normalize(T.mul(xy.x.mul(s)).add(B.mul(xy.y.mul(s))).add(N.mul(float(1).sub(dot(xy, xy)).max(0.06).sqrt())));
@@ -67,14 +71,14 @@ export const thinning = (a: any, texels: any, test: number): any => {
   return a.mul(mip.mul(0.12).add(1)).mul(test).div(mix(test, n.mul(0.86).add(0.07), smoothstep(0.7, 2.6, mip))).min(1);
 };
 /** Leaves, needles, grass, ferns and fallen leaves: cut out, uneven in colour, glowing when the light is behind them. */
-export function leafMaterial(p: Palette, n: PlantNodes, o: { thin?: number; /** The sky's picture and how much of its light shines through. */ sky?: GPUTexture; glow?: number } = {}): Material {
+export function leafMaterial(p: Palette, n: PlantNodes, o: { thin?: number; /** For clumps: how strongly single leaves stand out of a card, and how much of their colour is kept. */ relief?: number; rich?: number; /** The sky's picture and how much of its light shines through. */ sky?: GPUTexture; glow?: number } = {}): Material {
   const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.7, metalness: 0, alphaTest: 0.42 }), layer = n.extra.w, c = at(p.color, uv(), layer), t = at(p.normal, uv(), layer);
   m.positionNode = n.place; m.maskNode = n.mask;
   m.opacityNode = thinning(c.a, uv().mul(p.size), 0.42);
   const N = normalWorldGeometry, w = positionWorld, wide = noise(w.xz.mul(0.13)), white = smoothstep(0.25, 0.62, N.y.add(noise(w.xz.mul(7.3).add(w.y)).mul(0.25))).mul(weather.snow);
-  m.colorNode = vec4(mix(soften(c.rgb, 0.8).mul(n.extra.z).mul(n.tint).mul(n.luck.mul(0.4).add(0.8)).mul(vec3(wide.mul(0.10).add(1), 1, wide.mul(-0.08).add(1))), SNOW, white.mul(0.85)), 1);
+  m.colorNode = vec4(mix(soften(c.rgb, o.rich ?? 0.8).mul(n.extra.z).mul(n.tint).mul(n.luck.mul(0.4).add(0.8)).mul(vec3(wide.mul(0.10).add(1), 1, wide.mul(-0.08).add(1))), SNOW, white.mul(0.85)), 1);
   m.roughnessNode = clamp(t.b.add(0.05), 0.45, 1);
-  m.normalNode = leafBump(t, 0.8);
+  m.normalNode = upright(leafBump(t, o.relief ?? 0.8));
   m.color = new Color(0.05, 0.07, 0.025);
   m.userData.surface = { thin: o.thin ?? 0.55 }; m.userData.cover = 0.5; m.userData.ground = 'leaves';
   return m;

@@ -2379,6 +2379,26 @@
   "author": "gecam",
   "source": "engine/src/place/nature"
  },
+ "place:trees": {
+  "kind": "kit",
+  "hidden": true,
+  "about": "single trees, bushes and hedges",
+  "files": {},
+  "needs": [
+   "veg_bark_beech",
+   "veg_bark_dark",
+   "veg_bark_moss",
+   "veg_bark_oak",
+   "veg_leaf_atlas",
+   "veg_spray_fir",
+   "veg_spray_spruce",
+   "veg_twigs_bare"
+  ],
+  "bytes": 0,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "engine/src/place/nature"
+ },
  "place:countryside": {
   "kind": "kit",
   "hidden": true,

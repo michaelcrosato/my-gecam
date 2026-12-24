@@ -1,0 +1,86 @@
+import { type Object3D, Vector3 } from 'three/webgpu';
+import type { Built, Game, Place } from '../../contract.ts';
+import { fail, options } from '../../core/errors.ts';
+import type { Flora } from './flora.ts';
+import { Flora as Plants } from './flora.ts';
+import { barkMaterial, leafMaterial, weather } from './materials.ts';
+import { Palette } from './palette.ts';
+import { Planter } from './planter.ts';
+import { pictureMaterial } from './sow.ts';
+import { SPECIES, type Species, WEARS } from './trees.ts';
+
+export type TreeKind = 'oak' | 'maple' | 'beech' | 'spruce' | 'fir' | 'bush' | 'hedge';
+export type TreeSeason = 'summer' | 'autumn' | 'winter';
+export interface TreesOptions {
+  /** Where they stand: `[x, z]` is on the ground there, `[x, y, z]` as given. `{ at, height, kind }` for one of its own. */
+  at: readonly (Place | { at: Place; height?: number; kind?: TreeKind })[];
+  /** Which; several are mixed. Default oak and maple. */
+  kind?: TreeKind | readonly TreeKind[];
+  /** Metres, one number or from and to. Default 9 to 14 for trees, 1 to 1.7 for bushes, 1.8 for a hedge. */
+  height?: number | readonly [number, number];
+  /** Green, coloured or bare. Default: by the date. */
+  season?: TreeSeason;
+  /** Can one walk into the trunks? Default true; bushes never stop anybody. */
+  solid?: boolean;
+  /** Positions are measured in this object, a house for example, wherever it stands at the first step. */
+  within?: Object3D;
+  /** Another mix of the same trees. */
+  seed?: number;
+}
+declare module '../../contract.ts' { interface PlacePart { /** Single trees, bushes and hedges on any ground: `g.place.trees({ at: [[12, -4], [15, 3]], kind: 'maple' })`. For gardens, streets, yards. */ trees(o: TreesOptions): Built } }
+
+const KINDS: readonly TreeKind[] = ['oak', 'maple', 'beech', 'spruce', 'fir', 'bush', 'hedge'], USUAL: Record<string, readonly [number, number]> = { bush: [1, 1.7], hedge: [1.7, 1.9] }, low = (k: TreeKind) => k === 'bush' || k === 'hedge';
+interface Order { kind: TreeKind; season: TreeSeason; at: Place; height: number; solid: boolean; within?: Object3D }
+/** The species a kind is in a season, and what its crown wears. */
+const species = (k: TreeKind, s: TreeSeason) => (k === 'spruce' || k === 'fir' ? k : s === 'winter' ? (k === 'beech' ? 'bare_beech' : 'bare') : s === 'autumn' ? `${k}_fall` : k) as keyof typeof SPECIES;
+const leaves = (s: TreeSeason) => (s === 'summer' ? 'clump_bush' : 'clump_bush_fall');
+
+/** Everything a game plants before its first step stands in one grove: the gardens of a whole street cost as much as one. */
+const groves = new WeakMap<Game, Grove>();
+class Grove extends Planter {
+  flora!: Flora; sheets!: Palette; barks!: Palette;
+  readonly orders: Order[] = [];
+  private level = 0;
+  constructor(g: Game) {
+    super(g, g.rng.fork('trees')); this.root.name = 'trees'; g.scene.add(this.root); groves.set(g, this);
+    g.engine.use('trees' + this.root.id, { step: (dt: number) => { if (groves.get(g) === this) this.grow(); this.flora?.step(dt); }, frame: (dt: number) => this.flora?.frame(dt), end: () => { if (groves.get(g) === this) groves.delete(g); this.flora?.end(); this.pictures?.dispose(); } }, -1);
+  }
+  protected y(): number { return this.level; }
+  protected up(): readonly [number, number, number] { return [0, 1, 0]; }
+  private grow(): void {
+    const g = this.g, sorts = new Map<string, Order>(); groves.delete(g);
+    for (const o of this.orders) sorts.set(`${o.kind} ${o.season}${o.solid ? '' : ' soft'}`, o);
+    const all = [...sorts.values()]; if (!all.length) return;
+    if (g.sky.weather === 'snow') weather.snow.value = 1;
+    this.sheets = Palette.of(g, all.flatMap((o): readonly string[] => (low(o.kind) ? [leaves(o.season)] : (WEARS[species(o.kind, o.season)] ?? SPECIES[species(o.kind, o.season)].leaf))), 'place.trees');
+    this.barks = Palette.of(g, [...new Set(['bark_dark', ...all.flatMap((o) => (low(o.kind) ? [] : [SPECIES[species(o.kind, o.season)].bark]))])], 'place.trees', 512);
+    this.flora = new Plants(g, { leaf: (n) => leafMaterial(this.sheets, n, { relief: 1.2, rich: 1.15, thin: 0.6 }), bark: (n) => barkMaterial(this.barks, n, { dark: 0.5 }), picture: (n) => pictureMaterial(this.pictures!, n, 0.95) }); this.flora.reach = 900;
+    const ids = new Map<string, { ids: number[]; tall: number }>();
+    for (const [name, { kind: k, season, solid }] of sorts) {
+      const q = species(k, season), S = SPECIES[q] as Species, wear = WEARS[q];
+      if (low(k)) { const tall = k === 'bush' ? 1.3 : 1.8; ids.set(name, { tall, ids: this.bushes(name, { clumps: [leaves(season)], height: [tall, tall], wide: k === 'bush' ? [0.7, 0.95] : [0.8, 0.95] }, 4) }); }
+      else ids.set(name, { tall: 12, ids: this.trees(name, (S.conifer ? { ...S, h: [12, 12], clear: 0.05 } : { ...S, clear: 0.2, crown: S.crown * 1.1, h: [12, 12], n1: 24, n2: wear ? 7 : 9, per: 2 }) as Species, 3, S.conifer ? [30, 70] : undefined, wear ? { clumps: wear, full: season === 'autumn' ? 0.46 : 0.55 } : undefined, solid) });
+    }
+    const p = new Vector3();
+    for (const o of this.orders) {
+      const m = ids.get(`${o.kind} ${o.season}${o.solid ? '' : ' soft'}`)!, flat = Array.isArray(o.at) && o.at.length === 2;
+      p.copy(g.world.point(o.at)); if (o.within) { if (Array.isArray(o.at)) p.set(o.at[0], flat ? 0 : (o.at as readonly number[])[1], o.at[flat ? 1 : 2] as number); o.within.updateWorldMatrix(true, false); p.applyMatrix4(o.within.matrixWorld); }
+      this.level = flat ? g.world.ground(p.x, p.z).y : p.y; this.put(this.rng.pick(m.ids), p.x, p.z, o.height / m.tall);
+    }
+    this.plant(40);
+  }
+}
+
+/** Trees that belong to no wood: in gardens, along streets, round a yard. They grow on the first step, on whatever ground is there then. */
+export function trees(g: Game, opts: TreesOptions): Built {
+  const o = options('place.trees', opts, { at: 'array', kind: 'any?', height: 'any?', season: 'summer|autumn|winter?', solid: ['boolean', true], within: 'any?', seed: ['integer', 1] }) as any, many = (o.kind === undefined ? ['oak', 'maple'] : Array.isArray(o.kind) ? o.kind : [o.kind]) as TreeKind[], r = g.rng.fork(`trees ${o.seed} ${o.at.length}`);
+  const own = (q: any): q is { at: Place; height?: number; kind?: TreeKind } => !!q && typeof q === 'object' && !Array.isArray(q) && 'at' in q, month = +g.sky.time.slice(5, 7), season: TreeSeason = o.season ?? (month >= 12 || month <= 3 ? 'winter' : month >= 10 ? 'autumn' : 'summer');
+  const grove = groves.get(g) ?? new Grove(g);
+  for (const q of o.at as TreesOptions['at']) {
+    const one = own(q) ? q : { at: q as Place }, kind = one.kind ?? r.pick(many), usual = USUAL[kind] ?? [9, 14], h = one.height ?? (typeof o.height === 'number' ? o.height * r.range(0.92, 1.08) : r.range(...((o.height ?? usual) as [number, number])));
+    if (!KINDS.includes(kind)) fail('place.trees', `the kind is "${kind}"`, `use one of: ${KINDS.join(', ')}.`);
+    if (!(h > 0.2 && h < 45)) fail('place.trees', `a ${kind} ${h} m high`, 'give the height in metres: 6 to 25 for trees, 0.6 to 3 for bushes.');
+    grove.orders.push({ kind, season, at: one.at, height: h, solid: o.solid && !low(kind), within: o.within });
+  }
+  return { object: grove.root, spots: {}, contains: () => false };
+}

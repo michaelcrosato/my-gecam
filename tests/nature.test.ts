@@ -10,8 +10,8 @@ import { Land, madeUp } from '../engine/src/place/nature/land.ts';
 import { fbm2, hash2, noise2 } from '../engine/src/place/nature/noise.ts';
 import { fern, litter, log, rock, snag, sticks, stump, tuft } from '../engine/src/place/nature/plants.ts';
 import { pose, post, solidOnly, Spacing } from '../engine/src/place/nature/planting.ts';
-import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from '../engine/src/place/nature/trees.ts';
-import { chooseStrips, flight, HARD } from '../engine/src/place/nature/strips.ts';
+import { bush, dress, grow, shadowTree, shapeTree, SPECIES, WEARS, YOUNG } from '../engine/src/place/nature/trees.ts';
+import { chooseStrips, flight, HARD, kindOf, type StripKind, wished } from '../engine/src/place/nature/strips.ts';
 import { KIND, LOCAL, NAMES, sitesOf, straight } from '../engine/src/place/nature/wilderness.ts';
 import { World } from '../engine/src/world/index.ts';
 
@@ -131,5 +131,26 @@ test('lanes are kept as distances: the edge is right to a few centimetres betwee
   for (const t of [0.2, 0.4, 0.6, 0.8]) for (const o of [-2.2, -1.5, -0.7, 0, 0.7, 1.5, 2.2]) { const x = -40 + 40 * t + nx * o, z = -3 + 7 * t + nz * o; assert.ok(Math.abs(at(x, z, 0) - o) < 0.06, `side ${at(x, z, 0).toFixed(2)} for ${o}`); if (Math.abs(o) > 0.6) assert.ok(Math.abs(at(x, z, 1) - (Math.abs(o) - 1.5)) < 0.09, `edge ${at(x, z, 1).toFixed(2)} for ${o}`); }
 });
 test('a strip with its hint fits into a goal line', () => {
-  for (const land in NAMES) for (const kind in NAMES[land]) for (const name of NAMES[land][kind]) { const line = `${name}, ${LOCAL[land]?.[kind] ?? KIND[kind]}, uphill, 3 miles north-east`; assert.ok(line.length <= 60, `${line.length} letters: ${line}`); }
+  for (const land in NAMES) for (const kind in NAMES[land]) for (const name of NAMES[land][kind]) { const line = `${name}, ${LOCAL[land]?.[kind] ?? KIND[kind]}${kind === 'airfield' ? '' : ', uphill'}, 3 miles north-east`; assert.ok(line.length <= 60, `${line.length} letters: ${line}`); }
+});
+test('crowns in the open are closed: hardly any sky inside the outline, dark in the heart, light on top, and affordable', () => {
+  for (const k of ['oak', 'maple', 'beech', 'maple_fall'] as const) for (const seed of [2, 5]) {
+    const S = SPECIES[k], t = dress(grow({ ...S, clear: 0.2, crown: S.crown * 1.1, h: [12, 12], n1: 24, n2: 7, per: 0 } as any, seed), { clumps: WEARS[k] }), leaf = shapeTree(t, 1, layer, layer).leaf!, near = shapeTree(t, 0, layer, layer);
+    assert.ok(near.leaf!.triangles + near.bark!.triangles < 36000 && leaf.triangles < 26000, `${k}: ${near.leaf!.triangles} and ${leaf.triangles} triangles`);
+    // Seen from the side, on a grid of 25 cm: cells inside the crown's outline that no card covers. A card fills about half of its square.
+    const c = 0.25, seen = new Set<string>(), rows = new Map<number, [number, number]>();
+    for (const s of t.sprays) { const m = [s.at[0] + s.dir[0] * s.size / 2, s.at[1] + s.dir[1] * s.size / 2], r = s.size * 0.42; for (let y = Math.floor((m[1] - r) / c); y <= (m[1] + r) / c; y++) for (let x = Math.floor((m[0] - r) / c); x <= (m[0] + r) / c; x++) { seen.add(`${x},${y}`); const q = rows.get(y) ?? [x, x]; rows.set(y, [Math.min(q[0], x), Math.max(q[1], x)]); } }
+    let inside = 0, open = 0; for (const [y, [a, b]] of rows) for (let x = a; x <= b; x++) { inside++; if (!seen.has(`${x},${y}`)) open++; } assert.ok(open / inside < 0.14, `${k} ${seed}: ${((open / inside) * 100).toFixed(0)} % open`);
+    const mid = (f: (s: (typeof t.sprays)[0]) => boolean) => { const l = t.sprays.filter(f); return l.reduce((a, s) => a + s.shade!, 0) / l.length; }, top = Math.max(...t.lobes!.map((l) => l.c[1]));
+    assert.ok(mid((s) => s.at[1] > top) > 1.25 * mid((s) => Math.hypot(s.at[0], s.at[2]) < 1.5 && s.at[1] < top - 2), `${k}: lighter on top than inside`);
+  }
+  for (const seed of [1, 2, 3]) { const b = bush(seed, { clumps: ['clump_bush'], height: 1.3, wide: 0.8 }); for (const s of b.sprays) assert.ok(s.at[1] > -0.35 && s.at[1] < 1.6 && Math.hypot(s.at[0], s.at[2]) < 1.35, 'a bush keeps its size'); }
+});
+test('strips by wish: the kinds asked for, in that order, real ones where the land has them, distances as ever', () => {
+  for (const [seed, kinds, spread] of [[1, ['airfield', 'lake_shore', 'gravel_bar', 'ledge', 'snowfield'], 1], [5, ['meadow', 'ledge', 'gravel_bar'], 1], [1, ['lake_shore', 'airfield', 'meadow'], 2]] as [number, StripKind[], number][]) {
+    const land = new Land(madeUp(seed)), r = wished(land, kinds, spread); assert.deepEqual(r.map((s) => s.kind), kinds);
+    r.forEach((s, i) => { assert.ok(s.clear < 0.063, `${s.kind}: ${((Math.atan(s.clear) * 180) / Math.PI).toFixed(1)} degrees in the way in`); if (s.natural && s.kind !== 'airfield') { const k = kindOf(land, ...s.at); assert.ok(k === s.kind || s.kind === 'meadow' || s.kind === 'ledge', `${s.kind} stands on a ${k}`); } if (i) { const d = Math.hypot(s.at[0] - r[i - 1].at[0], s.at[1] - r[i - 1].at[1]), [lo, hi] = i === 1 ? [2500, 4000] : [3000, 6000]; assert.ok(d >= lo * spread - 2 && d <= hi * spread + 2, `leg ${i}: ${d.toFixed(0)} m`); } });
+    // Made-up country has lakes and rivers but no ice: only the snowfield is a makeshift.
+    if (kinds.includes('snowfield')) assert.deepEqual(r.filter((s) => !s.natural).map((s) => s.kind), ['snowfield']);
+  }
 });

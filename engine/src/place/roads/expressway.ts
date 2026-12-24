@@ -3,6 +3,7 @@ import type { Built, Game } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
 import { city, landmark } from './city.ts';
+import { flowing, type Stretch } from './flow.ts';
 import { across, arcs, JOINT_HALF, newPose, type Plan, RoadLine, smooth, within } from './line.ts';
 import { extra, hue, place, shift, spot, type Spot, sweep } from './mesh.ts';
 import { BLACK, dashes, DARK, glyph, GREEN, GREY, lampPost, line as ink, rail, RED, sign, STEEL, stripe } from './parts.ts';
@@ -13,14 +14,20 @@ export interface ExpresswayOptions {
   seed?: number;
   /** Length of the loop. */
   km?: number;
+  /** How many tunnels; none with style 'bay', which is all bridges over water. */
   tunnels?: number;
   /** Lanes in our direction. */
   lanes?: number;
   /** 'mixed' runs through the city and along the bay, 'city' stays between buildings, 'bay' is wide and fast. */
   style?: 'mixed' | 'city' | 'bay';
+  /**
+   * How it bends. 'city' (default): corners of 95 to 420 m between the buildings, wide ones only along the bay. 'sweeping': made for 280 km/h, bends of
+   * 700 to 1500 m that tighten slowly, straights of 600 to 1500 m, from 8 km. 'mixed': stretches of both, from 10 km.
+   */
+  bends?: 'city' | 'mixed' | 'sweeping';
 }
-/** What a stretch of road is like, by distance. */
-export interface Zone { from: number; to: number; kind: 'city' | 'bay' | 'tunnel' }
+/** What a stretch of road is like, by distance along `route`. `kmh` is what a good driver in a good road car (0.9 g) can hold through its tightest bend; 400 = flat out. */
+export interface Zone { from: number; to: number; kind: 'city' | 'bay' | 'tunnel' | 'desert' | 'suburb'; kmh: number }
 /** What every generated road offers besides its shape. */
 export interface Road extends Built {
   /** Middle of our own carriageway. `route.at(distance, side)`: side is metres to the right, not a lane number. */
@@ -49,21 +56,27 @@ function loop(r: Random, metres: number, style: string): { plan: Plan; bay: [num
   for (let i = 0; i < 3; i++) { const q = r.fork('bends'); plan = arcs(pts.map((p) => [p[0] * k, p[1] * k]), (j) => (edges[j][1] ? q.range(900, 1700) : q.chance(0.22) ? q.range(95, 140) : q.range(150, 420)), true); let L = 0; for (let j = 0; j < plan.x.length; j++) { const n = (j + 1) % plan.x.length; L += Math.hypot(plan.x[n] - plan.x[j], plan.z[n] - plan.z[j]); } k *= metres / L; }
   return { plan, bay };
 }
+/** The same place in the world with bends for speed. Along the water they stay close to the coast; elsewhere the road may swing inland and turn the other way. */
+function swiftLoop(r: Random, metres: number, style: string, mixed: boolean): { plan: Plan; bay: [number, number]; stretches: Stretch[] } {
+  const a0 = r.range(0, 6.28), share = style === 'bay' ? 1 : style === 'city' ? 0 : 0.3, bay: [number, number] = [a0, a0 + share * 2 * Math.PI];
+  return { bay, ...flowing(r.fork('flow'), metres, bay[1], mixed, (a) => (style === 'bay' ? [-470, 320] : inBay(bay, a) ? [-110, 320] : [-520, 320])) };
+}
 const inBay = (bay: [number, number], a: number) => { const t = (((a - bay[0]) % 6.283185307) + 6.283185307) % 6.283185307; return t < bay[1] - bay[0]; };
 
 export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
-  const o = options('place.expressway', opts, { seed: ['integer', 1], km: ['positive', 16], tunnels: ['integer', 3], lanes: ['integer', 3], style: ['mixed|city|bay', 'mixed'] }) as Required<ExpresswayOptions>;
-  const lanes = within('place.expressway', 'lanes', o.lanes, 2, 4), metres = within('place.expressway', 'km', o.km, 4, 40) * 1000, r = new Random(o.seed * 7 + 3), { plan, bay } = loop(r.fork('plan'), metres, o.style);
-  const bare = new RoadLine(plan, { lanes, laneWidth: LANE }), L = bare.length, n = plan.x.length, zones: Zone[] = [], tunnels: { from: number; to: number }[] = [];
+  const o = options('place.expressway', opts, { seed: ['integer', 1], km: ['positive', 16], tunnels: ['integer', 3], lanes: ['integer', 3], style: ['mixed|city|bay', 'mixed'], bends: ['city|mixed|sweeping', 'city'] }) as Required<ExpresswayOptions>, swift = o.bends !== 'city';
+  const lanes = within('place.expressway', 'lanes', o.lanes, 2, 4), metres = within('place.expressway', 'km', o.km, o.bends === 'sweeping' ? 8 : swift ? 10 : 4, 40, swift ? `with bends: '${o.bends}'` : '') * 1000, r = new Random(o.seed * 7 + 3), { plan, bay, stretches } = swift ? swiftLoop(r.fork('plan'), metres, o.style, o.bends === 'mixed') : { ...loop(r.fork('plan'), metres, o.style), stretches: [] as Stretch[] };
+  const bare = new RoadLine(plan, { lanes, laneWidth: LANE }), L = bare.length, n = plan.x.length, zones: { from: number; to: number; kind: 'city' | 'bay' | 'tunnel'; fast: boolean }[] = [], tunnels: { from: number; to: number }[] = [];
 
   // Tunnels: the first one early, the others spread over the city.
   const wet = (d: number) => { const i = Math.round((d / L) * (bare.rows - 1)); return inBay(bay, Math.atan2(bare.pz[i], bare.px[i])); }, q = r.fork('tunnels');
   for (let i = 0; i < within('place.expressway', 'tunnels', o.tunnels, 0, 9); i++) { const land = o.style === 'mixed' ? L * 0.68 : L, from = 900 + (land - 2200) * ((i + (i ? q.range(0.1, 0.5) : 0.12)) / Math.max(1, o.tunnels)), to = from + q.range(420, 980); if (!wet(from) && !wet(to) && to < land - 300) tunnels.push({ from, to }); }
   const tunnelAt = (d: number, more = 0) => tunnels.find((t) => d > t.from - more && d < t.to + more);
-  for (let d = 0; d < L; d += 10) { const kind = tunnelAt(d) ? 'tunnel' : wet(d) ? 'bay' : 'city', z = zones[zones.length - 1]; if (z?.kind === kind) z.to = Math.min(L, d + 10); else zones.push({ from: d, to: Math.min(L, d + 10), kind }); }
+  const fastAt = (d: number) => stretches.some((s) => s.fast && d >= s.from && d < s.to);
+  for (let d = 0; d < L; d += 10) { const kind = tunnelAt(d) ? 'tunnel' : wet(d) ? 'bay' : 'city', fast = fastAt(d), z = zones[zones.length - 1]; if (z?.kind === kind && z.fast === fast) z.to = Math.min(L, d + 10); else zones.push({ from: d, to: Math.min(L, d + 10), kind, fast }); }
 
   // Heights: twelve metres above the streets, down to the ground for tunnels, high over the shipping lane.
-  const y = new Float64Array(n), hq = r.fork('heights'), knots = Array.from({ length: Math.ceil(L / 310) }, () => hq.range(9.5, 15.5));
+  const y = new Float64Array(n), hq = r.fork('heights'), knots = Array.from({ length: Math.ceil(L / (swift ? 640 : 310)) }, () => hq.range(9.5, 15.5));
   let bridge = -1;
   for (const z of zones) if (z.kind === 'bay' && z.to - z.from > 1800) bridge = (z.from + z.to) / 2;
   for (let i = 0, d = 0; i < n; i++) {
@@ -76,7 +89,7 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   // Joints: every span ends in a comb of steel.
   const joints: number[] = [], spans: number[] = [];
   { const s = r.fork('spans'); let len = 38; for (let d = 25; d < L - 20; d += len) { if (joints.length % 17 === 0) len = s.pick([32, 36, 40, 44]); spans.push(d); if (!tunnelAt(d, 60)) joints.push(d); } }
-  const axis = new RoadLine(plan, { lanes, laneWidth: LANE, y, bank: { speed: o.style === 'bay' ? 28 : 23, max: 0.075 }, joints });
+  const axis = new RoadLine(plan, { lanes, laneWidth: LANE, y, bank: { speed: swift ? 38 : o.style === 'bay' ? 28 : 23, max: swift ? 0.07 : 0.075 }, joints });
   const road = lanes * LANE, C = MID + INNER + road / 2, W = MID + INNER + road + OUTER, route = axis.beside(-C, { lanes }), opposite = axis.beside(C, { lanes, reverse: true });
 
   // Ramps join and leave on the outer side; other expressways cross overhead.
@@ -269,12 +282,13 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   if (g.sky.moonlight === 9) g.sky.moonlight = 1;
 
   const lane = (k: number) => (Math.max(0, Math.min(lanes - 1, k)) - (lanes - 1) / 2) * LANE, spots: Record<string, Vector3> = { start: route.at(0).point };
+  { const long = route.straights(200).sort((a, b) => b.to - b.from - (a.to - a.from))[0]; if (long) spots.straight = route.at(long.from).point; }
   if (tower) spots.tower = route.at(route.nearest(axis.at(tower.from, -C).point).distance).point;
   tunnels.forEach((t, i) => { spots['tunnel' + (i + 1)] = route.at(route.nearest(axis.at(t.from, -C).point).distance).point; });
   const ourSpot = (d: number) => route.at(route.nearest(axis.at(d, -C).point).distance).point; merges.forEach((m, i) => { spots['ramp' + (i + 1)] = ourSpot(m.at); }); crossings.forEach((c, i) => { spots['crossing' + (i + 1)] = ourSpot(c.d); });
   if (bridge > 0) spots.bridge = route.at(route.nearest(axis.at(bridge, -C).point).distance).point;
   const own = (d: number) => route.nearest(axis.at(d, -C).point).distance;
-  return { object: w.object, route, opposite, lane, spots, zones: zones.map((z) => ({ kind: z.kind, from: own(z.from), to: z.to >= L ? route.length : own(z.to) })), tunnels: tunnels.map((t) => ({ from: own(t.from), to: own(t.to) })), contains: (p) => axis.away(p.x, p.z, W + 1) < W };
+  return { object: w.object, route, opposite, lane, spots, zones: zones.map((z) => ({ kind: z.kind, from: own(z.from), to: z.to >= L ? route.length : own(z.to) })).map((z) => ({ ...z, kmh: Math.floor(route.limit(z.from, 0.9, z.to - z.from) / 5) * 5 })), tunnels: tunnels.map((t) => ({ from: own(t.from), to: own(t.to) })), contains: (p) => axis.away(p.x, p.z, W + 1) < W };
 }
 const pose = { x: 0, y: 0, z: 0, rx: 1, rz: 0, grade: 0, lean: 0, curve: 0, heading: 0 };
 

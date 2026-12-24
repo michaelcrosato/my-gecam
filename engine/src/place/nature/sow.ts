@@ -4,7 +4,7 @@ import type { Game } from '../../contract.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
 import { blendMask, Flora, type Kind, type PlantNodes } from './flora.ts';
 import type { Land } from './land.ts';
-import { barkMaterial, leafMaterial, thinning, weather } from './materials.ts';
+import { barkMaterial, leafMaterial, thinning, upright, weather } from './materials.ts';
 import { Mold } from './mold.ts';
 import { hash2, noise2 } from './noise.ts';
 import { type Palette, shrink, wrap } from './palette.ts';
@@ -38,7 +38,7 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
 @fragment fn fs(v: V) -> O {
   let c = textureSampleBias(pic, samp, v.uv, i32(v.e.w + 0.5), -1.6); if (c.a * u.right.w + (1.0 - u.right.w) < 0.38) { discard; }
   var n = normalize(v.n); var q = vec3f(dot(n, u.right.xyz), dot(n, u.up.xyz), dot(n, u.back.xyz)); if (q.z < 0.0) { q.z = -q.z; }
-  let g = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722)); return O(vec4f(mix(vec3f(g), c.rgb, 0.8) * v.e.z, 1.0), vec4f(normalize(q) * 0.5 + 0.5, 1.0));
+  let g = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722)); return O(vec4f(mix(vec3f(g), c.rgb, u.up.w) * v.e.z, 1.0), vec4f(normalize(q) * 0.5 + 0.5, 1.0));
 }`;
     const mod = d.createShaderModule({ code }), F = (n: number, slot: number): GPUVertexBufferLayout => ({ arrayStride: n * 4, attributes: [{ shaderLocation: slot, offset: 0, format: `float32x${n}` as GPUVertexFormat }] });
     const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: mod, buffers: [F(3, 0), F(3, 1), F(2, 2), F(4, 3)] }, fragment: { module: mod, targets: [{ format: color.format }, { format: normal.format }] }, primitive: { cullMode: 'none' }, depthStencil: { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: true } }), samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 4 });
@@ -59,7 +59,7 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
         const row = (v: number[], s: number, o: number) => [v[0] * s, v[1] * s, v[2] * s, -v[1] * mid * s + o], X = row([1, 0, 0], 1 / wide, 0), Y = row(up, 1 / half, 0), Z = row(back, -0.5 / far, 0.5), M = [X[0], Y[0], Z[0], 0, X[1], Y[1], Z[1], 0, X[2], Y[2], Z[2], 0, X[3], Y[3], Z[3], 1], l = i * VIEWS.length + k;
         const at = (t2: GPUTexture) => t2.createView({ dimension: '2d', baseArrayLayer: l, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }), pass = enc.beginRenderPass({ colorAttachments: [{ view: at(color), loadOp: 'clear', storeOp: 'store', clearValue: [0.02, 0.026, 0.012, 0] }, { view: at(normal), loadOp: 'clear', storeOp: 'store', clearValue: [0.5, 0.6, 0.9, 1] }], depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 } });
         pass.setPipeline(pipe);
-        for (const p of drawn) { const u = buf(new Float32Array([...M, 1, 0, 0, p.leaf ? 1 : 0, ...up, 0, ...back, 0]), GPUBufferUsage.UNIFORM); pass.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: u } }, { binding: 1, resource: (p.leaf ? leaf : bark).gpu.color.createView({ dimension: '2d-array' }) }, { binding: 2, resource: samp }] })); p.b.forEach((b, s) => pass.setVertexBuffer(s, b)); pass.setIndexBuffer(p.i, 'uint32'); pass.drawIndexed(p.n); }
+        for (const p of drawn) { const u = buf(new Float32Array([...M, 1, 0, 0, p.leaf ? 1 : 0, ...up, t.lobes ? 1.15 : 0.8, ...back, 0]), GPUBufferUsage.UNIFORM); pass.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: u } }, { binding: 1, resource: (p.leaf ? leaf : bark).gpu.color.createView({ dimension: '2d-array' }) }, { binding: 2, resource: samp }] })); p.b.forEach((b, s) => pass.setVertexBuffer(s, b)); pass.setIndexBuffer(p.i, 'uint32'); pass.drawIndexed(p.n); }
         pass.end();
       });
     });
@@ -76,13 +76,14 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
 
 /** The farthest level of a tree: one card that always faces the camera and shows the right picture. Its frame travels in the normals. */
 export function pictureCard(p: Pictures, i: number): Mold { const m = new Mold(), [w, h, y] = [p.frames[i * 4], p.frames[i * 4 + 1], p.frames[i * 4 + 2]]; for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.vert(x, z, 0, w, h, y, x * 0.5 + 0.5, 0.5 - z * 0.5, 0, 0, 1, i); m.quad(0, 1, 2, 3); return m; }
-export function pictureMaterial(pictures: Pictures, n: PlantNodes): Material {
+/** `out`: closed crowns throw shade, and a flat picture inside its own crown would catch it in stripes. So it stands that share of its half width nearer to the eye; seen from there nothing changes. */
+export function pictureMaterial(pictures: Pictures, n: PlantNodes, out = 0): Material {
   const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: 2, alphaTest: 0.4 }), frame = attribute('normal', 'vec3'), middle = n.stand.xyz.add(vec3(0, frame.z.mul(n.size), 0)), back = normalize(cameraPosition.sub(middle)), right = normalize(cross(vec3(0, 1, 0), back).add(vec3(1e-5, 0, 0))), up = cross(back, right);
-  m.positionNode = Fn(() => { const p = middle.add(right.mul(positionGeometry.x).mul(frame.x).mul(n.size)).add(up.mul(positionGeometry.y).mul(frame.y).mul(n.size)); positionPrevious.assign(p); return p; })();
+  m.positionNode = Fn(() => { const p = middle.add(right.mul(positionGeometry.x).mul(frame.x).mul(n.size)).add(up.mul(positionGeometry.y).mul(frame.y).mul(n.size)); positionPrevious.assign(p); return out ? mix(p, cameraPosition, frame.x.mul(n.size).mul(out).div(cameraPosition.sub(middle).length()).min(0.5)) : p; })();
   const s = seenFrom(pictures, varying(back), varying(right), varying(up), varying(n.stand.w.sub(3.14159).sign()), n.extra.w, positionGeometry.xy.toVarying());
   const white = smoothstep(0.05, 0.6, s.world.y).mul(weather.snow);
-  m.colorNode = vec4(mix(s.color.rgb.mul(n.tint).mul(n.luck.mul(0.4).add(0.8)), vec3(0.78, 0.81, 0.86), white.mul(0.8)), 1); m.opacityNode = thinning(s.color.a.mul(1.25), uv.mul(vec2(PW, PH)), 0.4); m.maskNode = n.mask; m.normalNode = transformNormalToView(s.world);
-  m.userData.surface = { thin: 0.35 }; m.userData.cover = 0.6;
+  m.colorNode = vec4(mix(s.color.rgb.mul(n.tint).mul(n.luck.mul(0.4).add(0.8)), vec3(0.78, 0.81, 0.86), white.mul(0.8)), 1); m.opacityNode = thinning(s.color.a.mul(1.25), uv.mul(vec2(PW, PH)), 0.4); m.maskNode = n.mask; m.normalNode = upright(transformNormalToView(s.world));
+  m.userData.surface = { thin: out ? 0.6 : 0.35 }; m.userData.cover = 0.6;
   return m;
 }
 /** Colour and normal of a tree picture for the height it is seen from, blended between the two nearest views. */

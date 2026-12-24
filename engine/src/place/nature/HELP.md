@@ -1,4 +1,4 @@
-# g.place: forest, wilderness, countryside, desert, shore, park - and backdrops
+# g.place: forest, wilderness, countryside, desert, shore, park, trees - and backdrops
 
 One call makes the whole place: ground, plants, collision, wind, seasons. The game's `date` decides leaves and snow line, `weather`
 decides fog and falling snow. North is -Z. Everything stands round [0, 0]. Give `seed` for another place of the same kind.
@@ -30,9 +30,12 @@ g.ui.goal(`${stops[0].name}, ${stops[0].hint}`);   // "Barrier Bar, gravel bar, 
 Real country, 30 to 50 km across with mountains far beyond: `alaska_valley` lake, glaciers, spruce | `alps` lakes, meadows, high peaks |
 `desert_basin` salt flat, bare ranges | `forest_hills` Appalachian woods and farms | `japan_mountains` with the great volcano |
 `island_coast` tropical island, cliffs, sea all round. Without `terrain` the land is made up from `seed`. `snow: 1200` = white above 1200 m.
-Strips come easiest first: `{ kind, name, hint, position, length, width, route }`; the route runs in the direction to land. The first leg is
-2.5 to 4 km, the others 3 to 6: two to four minutes for the autopilot. `spread: 2` doubles that (0.8 to 3). One end is always free above 3 degrees. Each has a wind sock,
-drums at the corners, fuel and crates at the side and no trees in the way in; home has a hut.
+`strips: 4` takes the easiest first; or say which, home first, up to 6: `strips: ['airfield', 'lake_shore', { kind: 'snowfield', name: 'Kestrel' }]`.
+Kinds: `airfield` trivial, 820 m, boards along its edges | `meadow` easy | `lake_shore` fair | `gravel_bar` by a river, tricky | `ledge` on a
+slope, 430 m, hard | `snowfield` on a glacier, hardest. Where a land has none in reach the nearest thing is graded; the hint says what ("dry wash").
+Each strip is `{ kind, name, hint, position, length, width, route }`: `position` its middle, `route.at(20)` = `{ point, heading }` 20 m into the
+strip, looking the way one lands. First leg 2.5 to 4 km, the others 3 to 6: two to four minutes for the autopilot; `spread: 2` doubles that
+(0.8 to 3). One end is free above 3 degrees. Drums mark the corners, a wind sock and fuel stand beside; home and airfields have huts.
 ```ts
 land.height(x, z)   land.shore(x, z) /* m to water, < 0 on it */   land.trees(x, z) /* 0..1 */
 land.cloud(p)   land.shower(p)       // 0..1 inside a cloud or a shower: for icing, bumps, blind flying
@@ -47,6 +50,13 @@ g.place.park({ size: 160, pond: true });
 ```
 All four return `spots`, `paths`, `height(x, z)` and `clear(area)` like the forest. Spots: `lane_start lane_end farm crossing` |
 `middle track_start track_end wadi` | `beach water dune path_start` | `middle gate pond`.
+
+**Single trees** for gardens, streets and yards stand on whatever ground is there at the first step, together with any of the places:
+```ts
+g.place.trees({ at: [[12, -4], [15, 3]], kind: 'maple', height: [9, 13] });   // oak maple beech spruce fir bush hedge, or a list to mix
+g.place.trees({ at: [{ at: [4, 0, -6], height: 1.4, kind: 'bush' }, [20, 8]], season: 'autumn', within: house, solid: false });
+```
+`[x, z]` is put on the ground, `[x, y, z]` taken as given; `within` measures in an object. Call it as often as you like before the first step: it stays one set.
 
 **Backdrops** are photographed panoramas as far view and light, for small places that need a wide world: `g.sky.backdrop('view_park_autumn')`,
 `{ heading: 90 }` turns it. See `./gecam find --kind backdrop`: airfield, suburb, park, field, forest, mountains, city, desert, beach, snow; day, dusk, night.

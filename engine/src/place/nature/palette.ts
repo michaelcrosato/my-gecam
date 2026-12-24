@@ -3,6 +3,7 @@ import { Assets, type LibraryItem } from '../../core/assets.ts';
 import type { Game } from '../../contract.ts';
 import { image } from '../../props/load.ts';
 import { wrapTexture } from '../../render/interop.ts';
+import { bakeClumps, isClump } from './clumps.ts';
 
 /** Colour with cut-out or height in alpha, and normal x, normal y, roughness. */
 export interface Sheet { item: LibraryItem; color: ImageBitmap; normal: ImageBitmap }
@@ -17,7 +18,7 @@ struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f }
 @fragment fn fs(v: V) -> @location(0) vec4f { return textureSampleLevel(src, samp, v.uv, 0.0); }`;
 const kept = new WeakMap<GPUDevice, Map<string, Palette>>();
 
-/** Several sheets as the layers of two texture arrays, so one material can paint everything of a kind. */
+/** Several sheets as the layers of two texture arrays, so one material can paint everything of a kind. Clumps of foliage are painted here from the leaf atlas. */
 export class Palette {
   readonly ids: readonly string[];
   readonly color: Texture;
@@ -27,18 +28,21 @@ export class Palette {
   readonly gpu: { color: GPUTexture; normal: GPUTexture };
 
   static of(g: Game, ids: readonly string[], where: string, max = 1024): Palette {
-    const d = g.engine.device, list = [...new Set(ids)], key = `${max}|${list.join()}`, all = kept.get(d) ?? new Map<string, Palette>();
+    const d = g.engine.device, list = [...new Set(ids.some(isClump) ? [...ids, 'leaf_atlas'] : ids)], key = `${max}|${list.join()}`, all = kept.get(d) ?? new Map<string, Palette>();
     kept.set(d, all);
     let p = all.get(key);
-    const sheets = list.map((id) => (g as any).assets.get('veg_' + id, 'plant', where) as Sheet);
+    const sheets = list.map((id) => (isClump(id) ? null : ((g as any).assets.get('veg_' + id, 'plant', where) as Sheet)));
     if (!p) all.set(key, (p = new Palette(d, list, sheets, max)));
     return p;
   }
-  private constructor(d: GPUDevice, ids: readonly string[], sheets: Sheet[], max: number) {
+  private constructor(d: GPUDevice, ids: readonly string[], sheets: (Sheet | null)[], max: number) {
+    const real = sheets.filter((s) => s !== null);
     this.ids = ids;
-    this.size = Math.min(max, Math.max(...sheets.map((s) => s.color.width)));
-    const half = Math.min(this.size, Math.max(...sheets.map((s) => s.normal.width)));
-    this.gpu = { color: stack(d, 'plants colour', sheets.map((s) => s.color), this.size, 'rgba8unorm-srgb'), normal: stack(d, 'plants normal', sheets.map((s) => s.normal), half, 'rgba8unorm') };
+    this.size = Math.min(max, Math.max(...real.map((s) => s.color.width)));
+    const half = Math.min(this.size, Math.max(...real.map((s) => s.normal.width)));
+    this.gpu = { color: stack(d, 'plants colour', sheets.map((s) => s && s.color), this.size, 'rgba8unorm-srgb'), normal: stack(d, 'plants normal', sheets.map((s) => s && s.normal), half, 'rgba8unorm') };
+    const made = ids.flatMap((id, layer) => (sheets[layer] ? [] : [{ id, layer }]));
+    if (made.length) { const layer = ids.indexOf('leaf_atlas'); bakeClumps(d, this.gpu, made, { bitmap: sheets[layer]!.color, layer }); for (const t of [this.gpu.color, this.gpu.normal]) shrink(d, t, made.map((x) => x.layer)); }
     this.color = wrap(this.gpu.color);
     this.normal = wrap(this.gpu.normal);
   }
@@ -47,18 +51,19 @@ export class Palette {
 export function wrap(t: GPUTexture): Texture { const w = wrapTexture(t) as any; w.isArrayTexture = true; w.minFilter = LinearMipmapLinearFilter; w.wrapS = w.wrapT = RepeatWrapping; w.anisotropy = 8; return w; }
 
 /** Fills in the smaller copies of every layer. */
-export function shrink(d: GPUDevice, t: GPUTexture): void {
+export function shrink(d: GPUDevice, t: GPUTexture, layers = Array.from({ length: t.depthOrArrayLayers }, (_, l) => l)): void {
   const m = d.createShaderModule({ code: BLIT }), samp = d.createSampler({ minFilter: 'linear', magFilter: 'linear' }), pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: t.format }] } }), enc = d.createCommandEncoder();
   const view = (l: number, k: number) => t.createView({ dimension: '2d', baseArrayLayer: l, arrayLayerCount: 1, baseMipLevel: k, mipLevelCount: 1 });
-  for (let l = 0; l < t.depthOrArrayLayers; l++) for (let k = 1; k < t.mipLevelCount; k++) { const p = enc.beginRenderPass({ colorAttachments: [{ view: view(l, k), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: view(l, k - 1) }, { binding: 1, resource: samp }] })); p.draw(3); p.end(); }
+  for (const l of layers) for (let k = 1; k < t.mipLevelCount; k++) { const p = enc.beginRenderPass({ colorAttachments: [{ view: view(l, k), loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: view(l, k - 1) }, { binding: 1, resource: samp }] })); p.draw(3); p.end(); }
   d.queue.submit([enc.finish()]);
 }
-function stack(d: GPUDevice, label: string, list: ImageBitmap[], size: number, format: GPUTextureFormat): GPUTexture {
+function stack(d: GPUDevice, label: string, list: (ImageBitmap | null)[], size: number, format: GPUTextureFormat): GPUTexture {
   const mips = Math.log2(size) - 1, U = GPUTextureUsage, t = d.createTexture({ label, size: [size, size, Math.max(2, list.length)], format, mipLevelCount: mips, usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT }), m = d.createShaderModule({ code: BLIT }), samp = d.createSampler({ minFilter: 'linear', magFilter: 'linear' });
   const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format }] } }), enc = d.createCommandEncoder({ label }), spare: GPUTexture[] = [];
   const blit = (from: GPUTextureView, to: GPUTextureView) => { const p = enc.beginRenderPass({ colorAttachments: [{ view: to, loadOp: 'clear', storeOp: 'store' }] }); p.setPipeline(pipe); p.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: from }, { binding: 1, resource: samp }] })); p.draw(3); p.end(); };
   const view = (l: number, k: number) => t.createView({ dimension: '2d', baseArrayLayer: l, arrayLayerCount: 1, baseMipLevel: k, mipLevelCount: 1 });
   list.forEach((im, l) => {
+    if (!im) return;
     const same = im.width === size && im.height === size, s = same ? t : d.createTexture({ size: [im.width, im.height], format, usage: U.TEXTURE_BINDING | U.COPY_DST | U.RENDER_ATTACHMENT });
     d.queue.copyExternalImageToTexture({ source: im }, { texture: s, origin: [0, 0, same ? l : 0], premultipliedAlpha: false, colorSpace: 'srgb' }, [im.width, im.height]);
     if (!same) { spare.push(s); blit(s.createView(), view(l, 0)); }

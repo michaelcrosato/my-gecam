@@ -1,18 +1,34 @@
 import type { Land } from './land.ts';
 import { noise2 } from './noise.ts';
 
-export type StripKind = 'meadow' | 'lake_shore' | 'gravel_bar' | 'ledge' | 'snowfield';
+export type StripKind = 'airfield' | 'meadow' | 'lake_shore' | 'gravel_bar' | 'ledge' | 'snowfield';
 /** A place to land. `heading` is the way to land; `y` and `rise` say how it gets graded; `clear` is the steepest thing in the way in (3 degrees = 0.052). */
-export interface Site { kind: StripKind; at: [number, number]; heading: number; length: number; width: number; y: number; rise: number; clear: number; cost: number }
+export interface Site { kind: StripKind; at: [number, number]; heading: number; length: number; width: number; y: number; rise: number; clear: number; cost: number; /** False where the land had no place of this kind in reach and the nearest thing was graded. */ natural?: boolean }
 type Raw = { kind: string; at: [number, number]; heading: number; length: number; width: number };
 
 /** How hard each kind is, how long it is made. */
-export const HARD: Record<string, number> = { meadow: 0, lake_shore: 1, gravel_bar: 2, ledge: 3, snowfield: 4 };
-const SIZE: Record<StripKind, [number, number]> = { meadow: [620, 26], lake_shore: [620, 26], gravel_bar: [580, 26], ledge: [430, 26], snowfield: [680, 40] };
+export const HARD: Record<string, number> = { airfield: 0, meadow: 0, lake_shore: 1, gravel_bar: 2, ledge: 3, snowfield: 4 };
+const SIZE: Record<StripKind, [number, number]> = { airfield: [820, 32], meadow: [620, 26], lake_shore: [620, 26], gravel_bar: [580, 26], ledge: [430, 26], snowfield: [680, 40] };
 /** Trees within this many metres of the ends of a strip are felled; sow.ts, scrub.ts and the shaders use it too. */
 export const FELLED = 420;
 const GLIDE = 0.0524, FINAL = 1500, TREE = 15;
 
+/** What is round a place: how deep the nearest water reaches (metres from its shore, 0 = none near), height above the valley, ice. */
+function lie(land: Land, x: number, z: number): { water: number; above: number; ice: boolean } {
+  const y = land.rough(x, z); let water = 0, low = y;
+  if (land.rough(x, z, 3) < 126) for (let i = 0; i < 12; i++) for (const r of [80, 160, 260, 380]) water = Math.max(water, -land.rough(x + Math.cos(i * 0.5236) * r, z + Math.sin(i * 0.5236) * r, 3));
+  for (let i = 0; i < 10; i++) for (const r of [500, 1000, 1500]) low = Math.min(low, land.rough(x + Math.cos(i * 0.6283) * r, z + Math.sin(i * 0.6283) * r));
+  return { water, above: y - low, ice: land.ice(x, z) > 0.6 };
+}
+/** How far a place is from being of a kind, in the currency of earth moved: 0 is the real thing. */
+function strange(kind: StripKind, p: { water: number; above: number; ice: boolean }): number {
+  const lake = p.water > 75, river = !lake && p.water > 4, ice = p.ice && kind !== 'snowfield' ? 30 : 0;
+  if (kind === 'lake_shore') return ice + (lake ? 0 : river ? 14 : 24 + p.above / 20);
+  if (kind === 'gravel_bar') return ice + (river ? 0 : lake ? 10 : 22 + p.above / 20);
+  if (kind === 'ledge') return ice + Math.max(0, 100 - p.above) / 6;
+  if (kind === 'snowfield') return p.ice ? 0 : 28 - Math.min(20, p.above / 25);
+  return ice + Math.max(0, p.above - 90) / 10;
+}
 /** What kind of place this is: by the water, on the ice, high on a slope or in the valley. */
 export function kindOf(land: Land, x: number, z: number): StripKind {
   if (land.ice(x, z) > 0.6) return 'snowfield';
@@ -37,6 +53,10 @@ function wayIn(land: Land, x: number, z: number, y: number, ex: number, ez: numb
   return most;
 }
 
+/** Metres that something sticks up close behind an end, where a wheel or a wing would touch it just after leaving the ground. */
+function doorstep(land: Land, x: number, z: number, y: number, ex: number, ez: number): number {
+  let most = 0; for (const d of [45, 80, 120, 165, 220, 290, 380]) for (const o of [-22, 0, 22]) most = Math.max(most, land.y(x + ex * d - ez * o, z + ez * d + ex * o) - y - 1.5 - 0.04 * d); return most;
+}
 /** Fits a straight strip to the ground there: null where it would touch water. Costs are in "metres of earth moved", roughly. */
 function fit(land: Land, x: number, z: number, heading: number, kind: StripKind): Site | null {
   const a = (heading * Math.PI) / 180, dx = Math.sin(a), dz = -Math.cos(a), [L, W] = SIZE[kind], n = 9, ys: number[] = [];
@@ -45,8 +65,8 @@ function fit(land: Land, x: number, z: number, heading: number, kind: StripKind)
   ys.forEach((v) => (y += v / n)); ys.forEach((v, i) => { const t = (i / (n - 1) - 0.5) * (L + 40); m += t * (v - y); q += t * t; });
   const rise = m / q, most = kind === 'ledge' || kind === 'snowfield' ? 0.1 : 0.035, used = Math.max(-most, Math.min(most, rise));
   ys.forEach((v, i) => { off = Math.max(off, Math.abs(v - y - used * (i / (n - 1) - 0.5) * (L + 40))); });
-  for (const t of [-0.35, 0, 0.35]) { const px = x + dx * t * L, pz = z + dz * t * L, o = W / 2 + 14; tilt = Math.max(tilt, Math.abs(land.y(px - dz * o, pz + dx * o) - land.y(px + dz * o, pz - dx * o)) / (2 * o)); }
-  return { kind, at: [Math.round(x), Math.round(z)], heading, length: L, width: W, y, rise: used, clear: 0, cost: off * 1.5 + Math.max(0, off - 7) * 5 + tilt * 34 + Math.max(0, tilt - 0.22) * 200 + land.trees(x, z) * 2 };
+  for (const t of [-0.35, 0, 0.35]) { const px = x + dx * t * L, pz = z + dz * t * L, o = W / 2 + 28; tilt = Math.max(tilt, Math.abs(land.y(px - dz * o, pz + dx * o) - land.y(px + dz * o, pz - dx * o)) / (2 * o)); }
+  return { kind, at: [Math.round(x), Math.round(z)], heading, length: L, width: W, y, rise: used, clear: 0, cost: off * 1.5 + Math.max(0, off - 7) * 5 + tilt * 44 + Math.max(0, tilt - 0.17) * 260 + land.trees(x, z) * 2 };
 }
 const RAD = Math.PI / 180, turned = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 /** Where a leg starts, and where the wind blows to (degrees), as strong as usual. */
@@ -88,8 +108,10 @@ export function flight(land: Land, a: Site, b: Site, wind: number): number {
 }
 /** Chooses the end to come in over: clear of hills, uphill where it is steep, into the wind and quick to reach. Adds what that costs. */
 function direct(land: Land, s: Site, leg: Leg): Site {
-  const a = s.heading * RAD, dx = Math.sin(a), dz = -Math.cos(a), h = s.length / 2, end = (e: number) => wayIn(land, s.at[0] + dx * h * e, s.at[1] + dz * h * e, s.y + s.rise * h * e, dx * e, dz * e), start = end(-1), far = end(1), one: Site = { ...s, clear: start }, two: Site = { ...s, heading: (s.heading + 180) % 360, rise: -s.rise, clear: far };
-  const price = (q: Site, go: number) => Math.max(0, q.clear - GLIDE) * 1500 + Math.max(0, go - 0.13) * 60 + Math.max(0, -q.rise - 0.02) * 500 + 7 * (1 + Math.cos((q.heading - leg.wind) * RAD)) + (leg.from ? Math.max(0, flight(land, leg.from, q, leg.wind) - 140) * 0.2 : 0), p1 = price(one, far), p2 = price(two, start);
+  const a = s.heading * RAD, dx = Math.sin(a), dz = -Math.cos(a), h = s.length / 2, end = (e: number) => wayIn(land, s.at[0] + dx * h * e, s.at[1] + dz * h * e, s.y + s.rise * h * e, dx * e, dz * e), start = end(-1), far = end(1), bumps = [-1, 1].reduce((c, e) => c + doorstep(land, s.at[0] + dx * h * e, s.at[1] + dz * h * e, s.y + s.rise * h * e, dx * e, dz * e), 0) * 3.5, one: Site = { ...s, clear: start }, two: Site = { ...s, heading: (s.heading + 180) % 360, rise: -s.rise, clear: far };
+  // Air sinks behind an edge: a cliff right before the threshold is for daredevils.
+  const drop = (e: number) => Math.min(14, Math.max(0, s.y + s.rise * h * e - land.y(s.at[0] + dx * (h + 100) * e, s.at[1] + dz * (h + 100) * e) - 9) * 0.4);
+  const price = (q: Site, go: number) => Math.max(0, q.clear - GLIDE) * 1500 + Math.max(0, go - 0.13) * 60 + Math.max(0, -q.rise - 0.006) * 900 + 7 * (1 + Math.cos((q.heading - leg.wind) * RAD)) + (leg.from ? Math.max(0, flight(land, leg.from, q, leg.wind) - 140) * 0.2 : 0), p1 = price(one, far) + bumps + drop(-1), p2 = price(two, start) + bumps + drop(1);
   return p1 <= p2 ? { ...one, cost: s.cost + p1 } : { ...two, cost: s.cost + p2 };
 }
 /** A surveyed place, moved and turned a little until it fits best; null where there is only water. */
@@ -121,6 +143,37 @@ export function chooseStrips(land: Land, known: readonly Raw[], count: number, s
     rounds = more.sort((a, b) => a.cost - b.cost).slice(0, 4);
   }
   return rounds[0].way;
+}
+/**
+ * A round of kinds somebody asked for, in that order, with the same distances. Real places of each kind are found where the land has
+ * them; home is put where the others can follow. Where there is none in reach the closest thing is graded (`natural` is false).
+ */
+export function wished(land: Land, kinds: readonly StripKind[], spread = 1, wind = 60): Site[] {
+  if (!kinds.length) return [];
+  const edge = land.c.size / 2 - 2700, inside = (x: number, z: number) => Math.max(Math.abs(x), Math.abs(z)) < edge, ring = (leg: number): [number, number] => (leg === 1 ? [2500 * spread, 4000 * spread] : [3000 * spread, 6000 * spread]);
+  // A rough map of what there is, to look ahead with.
+  const rare = [...new Set(kinds.slice(1))], map = new Map<StripKind, [number, number][]>(rare.map((k) => [k, []])), steep = (x: number, z: number) => Math.hypot(land.rough(x + 110, z) - land.rough(x - 110, z), land.rough(x, z + 110) - land.rough(x, z - 110)) / 220;
+  for (let i = 0; i < 1500; i++) { const x = (((i * 0.754877666 + 0.2) % 1) * 2 - 1) * edge, z = (((i * 0.569840291 + 0.6) % 1) * 2 - 1) * edge; if (land.rough(x, z, 3) < 20 || steep(x, z) > 0.2) continue; const p = lie(land, x, z); for (const k of rare) if (strange(k, p) < 1) map.get(k)!.push([x, z]); }
+  /** Price of a place because of what cannot follow from there. */
+  const ahead = (x: number, z: number, leg: number): number => { let c = 0; for (let k = leg + 1; k < kinds.length; k++) { const [lo] = ring(k), far = (k - leg) * ring(k)[1] * 0.85; if (!map.get(kinds[k])!.some(([a, b]) => { const d = Math.hypot(a - x, b - z); return d < far && (k > leg + 1 || d > lo); })) c += 42 / (k - leg); } return c; };
+  const next = (leg: number, from: Site | null, taken: readonly Site[], best: number): Site[] => {
+    const kind = kinds[leg], [lo, hi] = from ? ring(leg) : [0, land.c.size * 0.34], [cx, cz] = from?.at ?? [0, 0], apart = Math.min(2300, 2000 * spread), found: { x: number; z: number; far: number; odd: number }[] = [];
+    for (let i = 0; i < (from ? 800 : 1400); i++) {
+      const u = (i * 0.754877666 + 0.31) % 1, v = (i * 0.569840291 + 0.77) % 1, r = Math.sqrt(lo * lo + (hi * hi - lo * lo) * u), x = cx + Math.cos(v * 6.28319) * r, z = cz + Math.sin(v * 6.28319) * r;
+      if (!inside(x, z) || land.rough(x, z, 3) < 16 || taken.some((t) => Math.hypot(t.at[0] - x, t.at[1] - z) < apart)) continue;
+      const up = from ? land.rough(x, z) - from.y : 0; if (up > r * 0.085 + 20 || -up > r * 0.12 + 30) continue;
+      const s = steep(x, z); if (s > (kind === 'ledge' ? 0.32 : 0.24)) continue;
+      const odd = strange(kind, lie(land, x, z)); found.push({ x, z, odd, far: (odd < 1 ? odd : 45 + odd) + s * 60 + ahead(x, z, leg) + (from ? Math.abs(up) * 0.03 : Math.hypot(x, z) / 1400) });
+    }
+    const got: [number, Site][] = [];
+    for (const p of found.sort((a, b) => a.far - b.far).slice(0, 84)) for (let h = 0; h < 180; h += 15) { const s = fit(land, p.x, p.z, h, kind); if (s) got.push([s.cost + p.far + 7 * (1 - Math.abs(Math.cos((h - wind) * RAD))), { ...s, cost: s.cost + p.far, natural: p.odd < 1 }]); }
+    const good = got.sort((a, b) => a[0] - b[0]).slice(0, 80).map(([, s]) => direct(land, s, { from, wind })).sort((a, b) => a.cost - b.cost), out: Site[] = [];
+    for (const s of good) { if (out.length >= best) break; if (out.every((t) => Math.hypot(t.at[0] - s.at[0], t.at[1] - s.at[1]) > 1100)) out.push(s); }
+    return out;
+  };
+  let rounds = next(0, null, [], 6).map((s) => ({ way: [s], cost: s.cost }));
+  for (let leg = 1; leg < kinds.length; leg++) { const more = rounds.flatMap((r) => next(leg, r.way[leg - 1], r.way, 3).map((s) => ({ way: [...r.way, s], cost: r.cost + s.cost }))); if (!more.length) break; rounds = more.sort((a, b) => a.cost - b.cost).slice(0, 5); }
+  return rounds[0]?.way ?? [];
 }
 /** The best places for the next leg of a round. */
 export function around(land: Land, leg: Leg, taken: readonly Site[], ring: [number, number], want: number, inside: (x: number, z: number) => boolean, best: number): Site[] {

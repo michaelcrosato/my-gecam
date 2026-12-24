@@ -9,7 +9,7 @@ import { Palette } from './palette.ts';
 import { ghosts, melted, pose, post, solidOnly } from './planting.ts';
 import { type Cover, Scrub } from './scrub.ts';
 import { type Rule, Sower, STEP, treeIn } from './sow.ts';
-import { chooseStrips } from './strips.ts';
+import { chooseStrips, type StripKind, wished } from './strips.ts';
 import { Terrain } from './terrain.ts';
 import { furnish } from './things.ts';
 import { grow, shadowTree, shapeTree, SPECIES, type Species } from './trees.ts';
@@ -17,16 +17,15 @@ import { grow, shadowTree, shapeTree, SPECIES, type Species } from './trees.ts';
 export interface WildernessOptions {
   /** Real country from the library: 'alaska_valley', 'alps', 'desert_basin', 'forest_hills', 'japan_mountains', 'island_coast'. Without it the land is made up from the seed. */
   terrain?: string;
-  /** How many strips to land on, the easiest first. Default 4. */
-  strips?: number; /** How far apart: 1 = 2.5 to 6 km from strip to strip (one to two minutes in a bush plane), 2 = twice that. Default 1. */ spread?: number;
+  /** Strips to land on: how many (the easiest first, default 4), or which kinds in which order, home first: `['airfield', 'lake_shore', { kind: 'ledge', name: 'Kestrel' }]`. */
+  strips?: number | readonly (StripKind | { kind: StripKind; name?: string })[]; /** How far apart: 1 = 2.5 to 6 km from strip to strip (one to two minutes in a bush plane), 2 = twice that. Default 1. */ spread?: number;
   /** Snow lies above this height in metres. Default: what the season asks for. */
   snow?: number;
   seed?: number;
 }
 /** A place to land. */
 export interface Strip {
-  /** 'lake_shore' | 'gravel_bar' | 'meadow' | 'ledge' | 'snowfield' */
-  readonly kind: string;
+  readonly kind: StripKind;
   readonly name: string;
   /** What a pilot would be told: 'gravel bar on the river, 9 miles east'. */
   readonly hint: string;
@@ -49,16 +48,18 @@ export interface Wilderness extends Built {
 declare module '../../contract.ts' { interface PlacePart { /** Mountains to fly over, 30 km across and more: `g.place.wilderness({ terrain: 'alaska_valley', strips: 4 })`. */ wilderness(o?: WildernessOptions): Wilderness } }
 
 /** What a pilot would be told. Short: name, kind, slope, distance and direction have to fit into 60 letters of a goal line. */
-export const KIND: Record<string, string> = { meadow: 'valley grass', lake_shore: 'lake beach', gravel_bar: 'gravel bar', ledge: 'hillside ledge', snowfield: 'high snowfield' };
+export const KIND: Record<string, string> = { airfield: 'airfield', meadow: 'valley grass', lake_shore: 'lake beach', gravel_bar: 'gravel bar', ledge: 'hillside ledge', snowfield: 'high snowfield' };
+/** What there is when the land has no such place in reach. */
+const INSTEAD: Record<string, string> = { lake_shore: 'old lake bed', gravel_bar: 'dry wash', ledge: 'low terrace', snowfield: 'high saddle' };
 /** The same kinds, as people there would call them. */
 export const LOCAL: Record<string, Record<string, string>> = { desert_basin: { meadow: 'salt flat', lake_shore: 'edge of the pan', gravel_bar: 'dry wash', ledge: 'mountain bench' }, island_coast: { meadow: 'coast pasture', lake_shore: 'sea beach', gravel_bar: 'river mouth', ledge: 'coast shelf' }, forest_hills: { meadow: 'hay field', lake_shore: 'lakeside field', gravel_bar: 'river bottom', ledge: 'ridge-top bald' }, japan_mountains: { meadow: 'plateau field', gravel_bar: 'dry river bed', ledge: 'volcano shoulder' }, alps: { meadow: 'valley meadow', gravel_bar: 'river flats', ledge: 'high alp' } };
 export const NAMES: Record<string, Record<string, string[]>> = {
-  alaska_valley: { meadow: ['Shamrock Camp', 'Dall Creek', 'Moose Flat'], lake_shore: ['Barrier Beach', 'Chakachamna Point'], gravel_bar: ['Barrier Bar', 'Nagishlamina Bar'], ledge: ['Sourdough Ledge', 'Kestrel', 'Tin Cup'], snowfield: ['Shamrock Glacier', 'Neacola'] },
-  alps: { meadow: ['Samaden', 'Plaun', 'Bever'], lake_shore: ['Isola', 'Sankt Gian'], gravel_bar: ['Punt Muragl', 'Champagna'], ledge: ['Alp Surlej', 'Alp Muottas', 'Alp Languard'], snowfield: ['Vadret', 'Diavolezza'] },
-  desert_basin: { meadow: ['Stovepipe', 'Borax Flat', 'Badwater'], lake_shore: ['Salt Creek'], gravel_bar: ['Furnace Wash', 'Lost Wagon'], ledge: ['Emigrant Bench', 'Echo Mine', 'Keane Wonder', 'Skidoo'] },
-  forest_hills: { meadow: ['Seneca Farm', 'Harman Field', 'Judy Gap'], gravel_bar: ['North Fork', 'Dry Run'], ledge: ['Spruce Knob', 'Dolly Sods', 'Roaring Plains', 'Bear Rocks'] },
-  japan_mountains: { meadow: ['Asagiri', 'Gotemba', 'Fujino'], lake_shore: ['Yamanaka', 'Shoji'], gravel_bar: ['Sakawa', 'Oshino'], ledge: ['Hakone Ridge', 'Hoei', 'Gogome', 'Ashigara'] },
-  island_coast: { meadow: ['Hanapepe', 'Kilauea', 'Poipu'], lake_shore: ['Hanalei', 'Barking Sands'], gravel_bar: ['Wailua', 'Waimea Mouth'], ledge: ['Kokee', 'Kalalau', 'Kapahi'] },
+  alaska_valley: { airfield: ['Merrill Camp'], meadow: ['Shamrock Camp', 'Dall Creek', 'Moose Flat'], lake_shore: ['Barrier Beach', 'Chakachamna Point'], gravel_bar: ['Barrier Bar', 'Nagishlamina Bar'], ledge: ['Sourdough Ledge', 'Kestrel', 'Tin Cup'], snowfield: ['Shamrock Glacier', 'Neacola'] },
+  alps: { airfield: ['Samedan'], meadow: ['Samaden', 'Plaun', 'Bever'], lake_shore: ['Isola', 'Sankt Gian'], gravel_bar: ['Punt Muragl', 'Champagna'], ledge: ['Alp Surlej', 'Alp Muottas', 'Alp Languard'], snowfield: ['Vadret', 'Diavolezza'] },
+  desert_basin: { airfield: ['Furnace Creek'], meadow: ['Stovepipe', 'Borax Flat', 'Badwater'], lake_shore: ['Salt Creek'], gravel_bar: ['Furnace Wash', 'Lost Wagon'], ledge: ['Emigrant Bench', 'Echo Mine', 'Keane Wonder', 'Skidoo'] },
+  forest_hills: { airfield: ['Elkins'], meadow: ['Seneca Farm', 'Harman Field', 'Judy Gap'], gravel_bar: ['North Fork', 'Dry Run'], ledge: ['Spruce Knob', 'Dolly Sods', 'Roaring Plains', 'Bear Rocks'] },
+  japan_mountains: { airfield: ['Fujigawa'], meadow: ['Asagiri', 'Gotemba', 'Fujino'], lake_shore: ['Yamanaka', 'Shoji'], gravel_bar: ['Sakawa', 'Oshino'], ledge: ['Hakone Ridge', 'Hoei', 'Gogome', 'Ashigara'] },
+  island_coast: { airfield: ['Lihue'], meadow: ['Hanapepe', 'Kilauea', 'Poipu'], lake_shore: ['Hanalei', 'Barking Sands'], gravel_bar: ['Wailua', 'Waimea Mouth'], ledge: ['Kokee', 'Kalalau', 'Kapahi'] },
 };
 /** What grows there: species with changes, how full the woods are, highest wood in metres, size. */
 const WOODS: Record<string, { trees: (month: number) => [keyof typeof SPECIES, Partial<Species>][]; dense: number; line: number; tall: number }> = {
@@ -82,20 +83,22 @@ export function straight(land: Land, g: Grade): Route {
 }
 
 export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
-  const o = options('place.wilderness', opts, { terrain: 'string?', strips: ['integer', 4], spread: ['positive', 1], snow: 'number?', seed: 'number?' }), seed = (o.seed ?? 1) as number;
-  if (o.strips < 0 || o.strips > 6) fail('place.wilderness', `${o.strips} strips`, 'ask for 0 to 6; the first is the home strip, each next one is harder.');
+  const o = options('place.wilderness', opts, { terrain: 'string?', strips: ['any', 4], spread: ['positive', 1], snow: 'number?', seed: 'number?' }), seed = (o.seed ?? 1) as number;
+  const list = Array.isArray(o.strips) ? (o.strips as readonly (StripKind | { kind: StripKind; name?: string })[]).map((s) => (typeof s === 'string' ? { kind: s } : { ...s })) as { kind: StripKind; name?: string }[] : null, many = list ? list.length : o.strips;
+  if (!Number.isInteger(many) || many < 0 || many > 6) fail('place.wilderness', `strips: ${JSON.stringify(o.strips)}`, "give a number from 0 to 6, or up to 6 kinds in order: strips: ['airfield', 'gravel_bar', { kind: 'ledge', name: 'Kestrel' }].");
+  for (const s of list ?? []) { if (!(s.kind in KIND)) fail('place.wilderness', `there is no strip of kind "${s.kind}"`, `kinds: ${Object.keys(KIND).join(', ')}.`); const odd = Object.keys(s).find((k) => k !== 'kind' && k !== 'name'); if (odd) fail('place.wilderness', `a strip has no option "${odd}"`, 'give { kind, name }.'); }
   if (o.spread < 0.8 || o.spread > 3) fail('place.wilderness', `the spread is ${o.spread}`, 'use 0.8 to 3: 1 puts 3 to 6 km between strips, 2 twice as much.');
   const country: Country = o.terrain ? (g as any).assets.get(o.terrain, 'terrain', 'place.wilderness') : madeUp(seed), land = new Land(country), root = new Group();
   root.name = 'wilderness';
   g.scene.add(root);
   // Strips: the easiest first, each next one harder and a short flight from the one before.
-  const chosen = chooseStrips(land, country.strips.length ? country.strips : sitesOf(land), o.strips, o.spread, g.sky.wind.heading, country.round), used = new Set<string>(), strips: Strip[] = [];
+  const chosen = list ? wished(land, list.map((s) => s.kind), o.spread, g.sky.wind.heading) : chooseStrips(land, country.strips.length ? country.strips : sitesOf(land), many, o.spread, g.sky.wind.heading, country.round), used = new Set<string>(list?.flatMap((s) => s.name ?? []) ?? []), strips: Strip[] = [];
   chosen.forEach((s, i) => {
     const a = (s.heading * Math.PI) / 180, grade: Grade = { x: s.at[0], z: s.at[1], dx: Math.sin(a), dz: -Math.cos(a), long: s.length / 2, wide: s.width / 2, y: s.y, rise: s.rise };
     land.grades.push(grade);
-    const name = [...(NAMES[country.name]?.[s.kind] ?? []), ...MADE].find((n) => !used.has(n)) ?? `Strip ${i + 1}`;
+    const name = list?.[i].name ?? [...(NAMES[country.name]?.[s.kind] ?? []), ...MADE].find((n) => !used.has(n)) ?? `Strip ${i + 1}`;
     used.add(name);
-    const say = (LOCAL[country.name]?.[s.kind] ?? KIND[s.kind]) + (s.rise > 0.025 ? ', uphill' : ''), prev = chosen[i - 1], mx = prev ? s.at[0] - prev.at[0] : 0, mz = prev ? s.at[1] - prev.at[1] : 0, miles = Math.max(1, Math.round(Math.hypot(mx, mz) / 1609)), wind = WINDS[Math.round((((Math.atan2(mx, -mz) * 180) / Math.PI + 360) % 360) / 45) % 8];
+    const say = ((s.natural === false && INSTEAD[s.kind]) || (LOCAL[country.name]?.[s.kind] ?? KIND[s.kind])) + (s.rise > 0.025 ? ', uphill' : ''), prev = chosen[i - 1], mx = prev ? s.at[0] - prev.at[0] : 0, mz = prev ? s.at[1] - prev.at[1] : 0, miles = Math.max(1, Math.round(Math.hypot(mx, mz) / 1609)), wind = WINDS[Math.round((((Math.atan2(mx, -mz) * 180) / Math.PI + 360) % 360) / 45) % 8];
     strips.push({ kind: s.kind, name, hint: prev ? `${say}, ${miles} mile${miles > 1 ? 's' : ''} ${wind}` : `home, ${say}`, position: new Vector3(grade.x, grade.y, grade.z), length: s.length, width: s.width, route: straight(land, grade) });
   });
   land.forget();
@@ -126,7 +129,7 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
     const shade = new Group(), block = new Group(), stems: Parameters<typeof melted>[0][number][] = [], posts: typeof stems = []; sorts.forEach((t, i) => { if (!at[i].length) return; const sh = shadowTree(t); stems.push({ mold: sh.trunk, at: at[i] }); posts.push({ mold: post(t.radius, t.height * 0.8), at: at[i] }); if (sh.crown && leafy[i].length) { const c = ghosts(sh.crown, leafy[i], { color: 0x26331a, cover: sh.cover, thin: 0.4, name: 'crowns' }); c.userData.solid = false; shade.add(c); } }); for (const m of melted(stems, { color: 0x3a3026, cell: 120, name: 'trunks' })) shade.add(m); for (const m of solidOnly(posts, 120)) block.add(m); root.add(shade, block); if (block.children.length) g.world.add(block, { solid: 'mesh', surface: 'wood' }); }
   const cover = COVER[country.name] ?? COVER.alaska_valley, green = month >= 5 && month <= 9 ? cover.grass : 'grass_dry';
   const scrub = new Scrub(g, terrain, Palette.of(g, [green, cover.bush], 'place.wilderness', 512), Palette.of(g, ['bark_dark'], 'place.wilderness', 512), paint, 'ground_cliff', { ...cover, grass: green });
-  furnish(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width })), root);
+  furnish(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, field: s.kind === 'airfield' })), root);
   if (sorts.length) sower = new Sower(g, terrain, sorts, kinds, rule, bark, leaf);
   g.engine.use('wilderness', { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); }, end() { sower?.end(); scrub.flora.end(); clouds.dispose(); for (const v of views) v.camera.far = 6000; terrain.dispose(); } }, -1);
   const spots: Record<string, Vector3> = {};

@@ -191,6 +191,7 @@ function floors(s: Shell): void {
         flatPiece(b, R.ceiling, ...r, y + 0.16, false, () => 0.6);
         const long = r[2] - r[0] < r[3] - r[1];
         for (let q = (long ? r[1] : r[0]) + 0.2; q < (long ? r[3] : r[2]); q += 0.41) if (long) b.box(R.trim, r[0], y - 0.03, q - 0.022, r[2], y + 0.16, q + 0.022, 'yzZ', 'x', 0.8); else b.box(R.trim, q - 0.022, y - 0.03, r[1], q + 0.022, y + 0.16, r[3], 'yxX', 'z', 0.8);
+        for (const { wall: w, high } of plan.around(room)) { const g = high ? 1 : -1, c = w.c + HALF * g; if (w.axis === 'x' ? c < r[1] - 0.1 || c > r[3] + 0.1 : c < r[0] - 0.1 || c > r[2] + 0.1) continue; wallPiece(b, R.wall, w.axis, c, g, w.a - plan.end(w, high, false, HALF), w.b + plan.end(w, high, true, HALF), y - 0.01, y + 0.17); } // the walls go up between the beams
       } else flatPiece(b, R.ceiling, ...r, y, false, (x, z) => clamp(1 - (0.08 + R.age) * (0.28 * Math.exp(-d(x, z) / 0.25) + 0.12 * (1 + Math.sin(x * 1.3 + room * 5) * Math.sin(z * 1.1 + room))), 0.3, 1.03));
       solids.box('concrete', r[0], y + (R.joists ? 0.16 : 0), r[1], r[2], y + (R.joists ? 0.2 : 0.1), r[3]);
     }

@@ -98,6 +98,6 @@ export function highway(g: Game, opts: HighwayOptions = {}): Highway {
       for (let k = 0, n = Math.round(len * 0.42); k < n; k++) { const d = s.from + q.next() * len, off = f * (W + 7 + 75 * q.next() ** 1.2), p = axis.pose(d, P), x = p.x + p.rx * off, z = p.z + p.rz * off; if (land.edge(x, z).edge < 6 || (wall && f > 0 && Math.abs(off) < W + 12)) continue; green.add(q.chance(0.75) ? 'broad' : 'bush', x, land.height(x, z) - 0.1, z, q.range(0.7, 1.25), q.range(0, 6.28), q, Math.abs(off) < W + 60); }
     }
   }
-  const lane = (k: number) => (Math.max(0, Math.min(lanes - 1, k)) - (lanes - 1) / 2) * LANE, zones: Zone[] = [], spots: Record<string, Vector3> = { start: route.at(0).point };
+  const lane = (k: number) => (Math.max(0, Math.min(lanes - 1, k)) - (lanes - 1) / 2) * LANE, zones: Zone[] = [{ from: 0, to: route.length, kind: o.scene, kmh: Math.floor(route.limit(0, 0.9, route.length) / 5) * 5 }], spots: Record<string, Vector3> = { start: route.at(0).point };
   return { object: w.object, route, opposite, lane, zones, spots, height: (x, z) => land.height(x, z), contains: (p) => axis.away(p.x, p.z, W + 4) < W };
 }

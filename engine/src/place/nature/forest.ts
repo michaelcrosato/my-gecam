@@ -121,7 +121,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const mist = (o.mist ?? W.mist) as number;
   if (mist > 0) { g.sky.haze = Math.max(g.sky.haze, mist * (g.sky.night ? 0.006 : 0.013)); g.engine.air.height = 9; g.engine.air.base = ground.y(at[0], at[1]) - 1; }
 
-  const trunks: { position: Vector3; radius: number }[] = [], keep: Area[] = [], flora: Flora = new Flora(g, { bark: (n) => barkMaterial(sheets, n), leaf: (n) => leafMaterial(leaves, n, { sky: g.engine.sky.map, glow: 0.1 }), stone: (n) => stoneMaterial(floors, 'ground_cliff', n, 0.8), picture: (n) => pictureMaterial(pictures!, n) }), life = new Life(g, { leaves, falling: W.falling, kinds: W.fallen, trees: trunks, size: half });
+  const trunks: { position: Vector3; radius: number }[] = [], keep: Area[] = [], flora: Flora = new Flora(g, { bark: (n) => barkMaterial(sheets, n), leaf: (n) => leafMaterial(leaves, n, { rich: kind === 'summer' || kind === 'rain' ? 1.0 : 0.88 }), stone: (n) => stoneMaterial(floors, 'ground_cliff', n, 0.8), picture: (n) => pictureMaterial(pictures!, n) }), life = new Life(g, { leaves, falling: W.falling, kinds: W.fallen, trees: trunks, size: half });
   let planted = false, pictures: Pictures | null = null;
   const system = {
     step(dt: number) { if (!planted) { planted = true; plant(); } flora.step(dt); life.step(dt); if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },

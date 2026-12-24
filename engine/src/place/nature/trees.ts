@@ -62,8 +62,10 @@ export const YOUNG = {
 } satisfies Record<string, Species>;
 
 interface Limb { p: V3[]; r: number[]; level: number }
-interface Spray { at: V3; dir: V3; across: V3; size: number; tile: number; layer: string; pick: number; deep: number }
-export interface Tree { s: Species; seed: number; height: number; radius: number; limbs: Limb[]; sprays: Spray[]; crown: V3; span: number }
+interface Spray { at: V3; dir: V3; across: V3; size: number; tile: number; layer: string; pick: number; deep: number; /** Dressed trees: light that gets there, and the middle of the lobe it belongs to. */ shade?: number; mid?: V3 }
+/** A lobe of a crown: middle, radius, which clump it is made of. */
+interface Lobe { c: V3; r: number; layer: string }
+export interface Tree { s: Species; seed: number; height: number; radius: number; limbs: Limb[]; sprays: Spray[]; crown: V3; span: number; /** Set when the crown is made of clumps. */ lobes?: Lobe[] }
 
 const PROFILE = {
   round: (t: number) => Math.sqrt(Math.max(0, 1 - Math.abs((t - 0.45) / 0.58) ** 2.2)), egg: (t: number) => Math.max(0, Math.sin(Math.PI * Math.min(1, t * 0.92 + 0.08) ** 0.72)) ** 0.75,
@@ -148,6 +150,56 @@ export function grow(s: Species, seed: number): Tree {
   return { s, seed, height: H, radius: R, limbs, sprays, crown: [0, (H * (clear + 1)) / 2, 0], span: s.crown };
 }
 
+/** What a crown in the open wears: clump pictures (several mix from lobe to lobe), metres a card is wide, how closed the skin of a lobe is. */
+export interface Dress { clumps: readonly string[]; card?: number; lobe?: number; full?: number }
+/** Clumps for the summer and autumn trees. */
+export const WEARS: Record<string, readonly string[]> = { oak: ['clump_oak'], maple: ['clump_maple'], beech: ['clump_beech'], oak_fall: ['clump_oak_fall', 'clump_oak_fall', 'clump_oak_late'], maple_fall: ['clump_maple_fall', 'clump_maple_fall', 'clump_maple_late'], beech_fall: ['clump_beech_fall', 'clump_beech_fall', 'clump_beech'] };
+
+/**
+ * Trees that stand in the open have closed crowns: hundreds of clumps of small leaves on lobes round the branch ends, the lobes
+ * light on top and dark where they shade each other, and dark foliage inside that hides the sky.
+ */
+export function dress(t: Tree, o: Dress): Tree {
+  const g = new Random(t.seed * 613 + 7), lobe = o.lobe ?? 0.92, lobes: Lobe[] = [], young = t.height < 5;
+  const put = (c: V3, r: number, near = 0.52) => { if (lobes.every((l) => len(sub(l.c, c)) > (l.r + r) * near)) lobes.push({ c, r, layer: g.pick(o.clumps) }); };
+  const long = (b: Limb) => len(sub(b.p[b.p.length - 1], b.p[0])), on = (b: Limb, f: number): V3 => { const k = Math.min(b.p.length - 1.001, f * (b.p.length - 1)), i = Math.floor(k); return lerp3(b.p[i], b.p[i + 1], k - i); };
+  const trunk = t.limbs[0], main = t.limbs.filter((b) => b.level === 1), sidey = t.limbs.filter((b) => b.level === 2), up: V3 = [0, 1, 0];
+  put(add(trunk.p[trunk.p.length - 1], up, -0.2 * lobe), lobe * 0.8);
+  for (const b of main) { const L = long(b); put(on(b, 1), lobe * g.range(0.8, 1.2) * clamp(0.45 + L / 4, 0.5, 1.1)); if (L > 1.6) put(add(on(b, 0.68), up, lobe * 0.25), lobe * g.range(0.7, 1.05)); if (L > 3) put(add(on(b, 0.42), up, lobe * 0.3), lobe * g.range(0.6, 0.9)); }
+  for (const b of sidey) if (long(b) > (young ? 0.15 : 0.55)) put(on(b, 1), lobe * g.range(0.55, 0.9));
+  // Branches leave holes; a crown that had light from all sides grew into them. Its outline is closed, with bumps.
+  if (!young) { const prof = PROFILE[t.s.shape], y0 = t.crown[1] * 2 - t.height, tall = t.height - y0; for (let i = 0; i < 90; i++) { const u = 0.06 + 0.9 * ((i + 0.5) / 90), a = i * GOLDEN + g.range(-0.25, 0.25), R = Math.max(0.2, t.s.crown * prof(u) * g.range(0.7, 0.88) - lobe * 0.35), k = on(trunk, Math.min(1, (y0 + tall * u) / t.height)); put([k[0] + Math.cos(a) * R, y0 + tall * u, k[2] + Math.sin(a) * R], lobe * g.range(0.7, 1.05), 0.6); } }
+  return clothe(t, lobes, o, g);
+}
+/** Fills lobes with cards and works out how much light reaches each. */
+function clothe(t: Tree, lobes: Lobe[], o: Dress, g: Random): Tree {
+  const size = o.card ?? 0.38, heart: V3 = [0, 0, 0], sprays: Spray[] = [], low = Math.min(...lobes.map((l) => l.c[1] - l.r)), high = Math.max(...lobes.map((l) => l.c[1] + l.r)), ball = (): V3 => { const z = g.range(-1, 1), a = g.range(0, 6.2832), q = Math.sqrt(1 - z * z); return [q * Math.cos(a), z, q * Math.sin(a)]; };
+  // Lobes that lie over a point, or outside of it, take its light.
+  const light = (p: V3, u: V3, around: readonly Lobe[]): number => { const q: V3 = [p[0] + u[0] * 0.45, p[1] + u[1] * 0.45 + 0.35, p[2] + u[2] * 0.45]; let shut = 0; for (const l of around) { const d = Math.hypot(q[0] - l.c[0], q[1] - l.c[1], q[2] - l.c[2]) / l.r; if (d < 1.35) shut += smooth(1.35, 0.45, d); } return 0.30 + 0.70 * Math.exp(-0.85 * shut); };
+  const card = (p: V3, n: V3, s: number, shade: number, l: Lobe) => {
+    let d = unit([n[0] * -n[1] + g.range(-0.5, 0.5), 1 - n[1] * n[1] + 0.15, n[2] * -n[1] + g.range(-0.5, 0.5)]); const k = dot3(d, n); d = unit([d[0] - n[0] * k, d[1] - n[1] * k, d[2] - n[2] * k]);
+    sprays.push({ at: add(p, d, -s * 0.5), dir: d, across: unit(cross3(d, n)), size: s, tile: g.int(0, 3), layer: l.layer, pick: g.next(), deep: 1, shade, mid: lerp3(l.c, heart, 0.3) });
+  };
+  for (const l of lobes) for (let i = 0; i < 3; i++) heart[i] += l.c[i] / lobes.length;
+  for (const l of lobes) {
+    const around = lobes.filter((k) => k !== l && len(sub(k.c, l.c)) < l.r + k.r * 1.35 + 0.95);
+    const n = Math.max(5, Math.round(((o.full ?? 0.55) * 4 * Math.PI * l.r * l.r) / (size * size * 0.55)));
+    for (let i = 0; i < n; i++) {
+      const b = ball(), u = unit([b[0], b[1] + 0.22, b[2]]), p = add(l.c, [u[0], u[1] * 0.88, u[2]], l.r * (0.62 + 0.34 * g.next())), flat = g.chance(0.68), n0 = flat ? unit([u[0] + g.range(-0.5, 0.5), u[1] + g.range(-0.3, 0.6), u[2] + g.range(-0.5, 0.5)]) : unit(cross3(u, ball()));
+      card(p, n0, size * g.range(0.8, 1.22), light(p, u, around) * (0.62 + 0.48 * smooth(-0.75, 0.85, u[1])) * (0.88 + 0.2 * (p[1] - low) / (high - low)) * g.range(0.86, 1.14), l);
+    }
+    // Dark leaves in the heart of it.
+    for (let i = 0; i < 3; i++) { const u = ball(); card(add(l.c, u, l.r * 0.3 * g.next()), unit([u[0], u[1] * 0.4, u[2]]), l.r * g.range(1.0, 1.25), g.range(0.14, 0.24), l); }
+  }
+  return { ...t, sprays, lobes, span: Math.max(t.span, ...lobes.map((l) => Math.hypot(l.c[0], l.c[2]) + l.r)) };
+}
+/** A shrub or a piece of hedge: stems from one root under a dome of lobes. */
+export function bush(seed: number, o: Dress & { height: number; wide: number }): Tree {
+  const g = new Random(seed * 877 + 3), H = o.height, W = o.wide, t = grow({ ...YOUNG.brush, h: [H * 0.8, H * 0.8], n1: 4, n2: 2, per: 0, crown: W * 0.8 } as Species, seed), r = o.lobe ?? Math.min(H, W * 2) * 0.24, lobes: Lobe[] = [], n = Math.round(4 + (W * W * 5 + W * H * 6) / (r * r * 14));
+  for (let i = 0; i < n; i++) { const u = (i + 0.5) / n, y = 1 - u * 0.86, a = i * GOLDEN + g.range(-0.3, 0.3), q = Math.sqrt(1 - Math.max(0, y - 0.1) ** 2), k = r * g.range(0.78, 1.25); lobes.push({ c: [Math.cos(a) * q * Math.max(0.05, W - k), Math.max(k * 0.75, H * (0.16 + 0.84 * y) - k * 0.8), Math.sin(a) * q * Math.max(0.05, W - k)], r: k, layer: g.pick(o.clumps) }); }
+  return clothe({ ...t, height: H }, lobes, { card: 0.34, full: 0.6, ...o }, g);
+}
+
 /** How wide one repeat of each bark is, and how tall, in metres. */
 export const BARK: Record<string, [number, number]> = { bark_oak: [0.5, 1], bark_pine: [0.9, 0.9], bark_moss: [1.1, 1.1], bark_beech: [0.8, 0.8], bark_dark: [0.8, 0.8], bark_birch: [0.55, 0.55] };
 
@@ -200,7 +252,7 @@ export type Layers = (id: string) => number;
 /** Level 0 to 3 of a tree, as parts for the bark and the leaf material. */
 export function shapeTree(t: Tree, level: 0 | 1 | 2 | 3, bark: Layers, leaf: Layers): Look {
   const { s, height: H } = t, B = new Mold(), L = new Mold(), tile = BARK[s.bark], bl = bark(s.bark), young = H < 5, big = t.radius > 0.09;
-  for (const b of t.limbs) {
+  if (!(t.lobes && young && level)) for (const b of t.limbs) {
     if (b.level === 0) tube(B, b, young ? [5, 4, 3, 3][level] : big ? [16, 9, 6, 4][level] : [8, 6, 4, 3][level], young ? [6, 4, 2, 1][level] : [22, 10, 5, 3][level], H, tile, bl, t.seed, level < 3 ? s.roots ?? 0 : 0, 0, s.conifer ? t.crown[1] * 2 - H + 0.4 : Infinity);
     else if (b.level < 1) tube(B, b, [9, 6, 4, 3][level], [9, 5, 3, 2][level], H, tile, bl, t.seed);
     else if (b.level === 1) { if (level === 0) tube(B, b, young ? 3 : s.conifer ? 3 : 5, s.conifer ? 3 : 6, H, tile, bl, t.seed); else if (level === 1) tube(B, b, 3, s.conifer ? 2 : 3, H, tile, bl, t.seed); else if (level === 2 && !s.conifer && b.r[0] > 0.02) tube(B, b, 3, 2, H, tile, bl, t.seed); }
@@ -209,6 +261,11 @@ export function shapeTree(t: Tree, level: 0 | 1 | 2 | 3, bark: Layers, leaf: Lay
   }
   const foot = t.crown[1] * 2 - H - t.span * (s.conifer ? 1.2 : 0.45); // normals fan out from below the crown: light comes from above
   const want = [Infinity, 0.5, 0.2, 0.075][level], few = Math.max(young ? 6 : 14, Math.round(t.sprays.length * want)), keep = Math.min(1, few / t.sprays.length), list = keep < 1 ? t.sprays.filter((c) => c.pick < keep) : t.sprays, wide = keep < 1 ? Math.min([1, 1.36, 2.0, 2.9][level], (1 / keep) ** 0.46) : 1, puff = s.bare ? 0 : s.conifer ? 0.3 : 0.5;
+  if (t.lobes) { // clumps: every card up close, four in five from a dozen metres on, a little bigger
+    const some = level ? t.sprays.filter((c) => c.pick < 0.82) : t.sprays, k = level ? 1.1 : 1;
+    for (const c of some) card(L, { ...c, size: c.size * k, at: add(c.at, c.dir, -c.size * (k - 1) * 0.5) }, leaf(c.layer), 1, 0.9, c.mid!, (Math.max(0, c.at[1]) / Math.max(4, H)) ** 1.5 * 0.5, c.shade!, 0.1, 0);
+    return { bark: B, leaf: L };
+  }
   for (const c of list) {
     const deep = clamp(Math.hypot(c.at[0], c.at[2]) / (t.span * 0.8)), shade = s.bare ? 0.85 + 0.3 * c.pick : 0.5 + 0.5 * Math.max(deep, c.deep ** 2);
     card(L, { ...c, size: c.size * wide }, leaf(c.layer), level === 0 ? 2 : 1, puff, [0, foot, 0], (Math.max(0, c.at[1]) / H) ** 1.5 * 0.55, shade, s.conifer ? -0.1 : 0.12, s.conifer ? 0.08 : s.bare ? 0 : 0.1);
@@ -222,6 +279,11 @@ export function shadowTree(t: Tree): { trunk: Mold; crown: Mold | null; cover: n
   // Well inside the drawn bark: a surface must not stand in its own shadow.
   for (const b of t.limbs) if (b.level < 1) tube(T, { ...b, r: b.r.map((r) => Math.max(0.003, r * 0.74)) }, young ? 3 : 5, young ? 2 : b.level ? 3 : 7, H, [1, 1], 0, t.seed, (s.roots ?? 0) * 0.8);
   if (s.bare && !young) for (const b of t.limbs) if (b.level === 1 && b.r[0] > 0.028) tube(C, b, 3, 1, H, [1, 1], 0, t.seed);
+  if (t.lobes) { // ragged discs, two to a lobe: their shadows have no corners
+    const g = new Random(t.seed + 5);
+    for (const l of t.lobes) for (let i = 0; i < 2; i++) { const N = unit([g.range(-1, 1), g.range(-0.2, 1), g.range(-1, 1)]), x = side(N), y = cross3(N, x), c = add(l.c, N, l.r * g.range(-0.5, 0.6)), b = C.count, m = 7, a0 = g.range(0, 6.28); C.vert(c[0], c[1], c[2], N[0], N[1], N[2], 0, 0, 0, 0, 1, 0); for (let k = 0; k < m; k++) { const a = a0 + (k / m) * 6.2832, q = l.r * g.range(0.55, 1.15), p = add(add(c, x, Math.cos(a) * q), y, Math.sin(a) * q); C.vert(p[0], p[1], p[2], N[0], N[1], N[2], 0, 0, 0, 0, 1, 0); } for (let k = 0; k < m; k++) C.tri(b, b + 1 + k, b + 1 + ((k + 1) % m)); }
+    return { trunk: T, crown: C, cover: 0.44 };
+  }
   const n = young ? 7 : s.conifer ? 26 : 30, keep = n / Math.max(n, t.sprays.length), list = t.sprays.filter((c) => c.pick < keep), wide = Math.min(young ? 2 : 3.1, (1 / keep) ** 0.5);
   for (const c of list) { // the middle of the spray only: its corners are empty
     const z = c.size * wide * 0.62, a = add(c.at, c.dir, c.size * wide * 0.22), b = C.count, N = unit(cross3(c.across, c.dir));
