@@ -11,7 +11,7 @@ const PICTURE: Record<string, 'battery' | 'tape'> = { battery: 'battery', light:
 /** What a gauge says right now, as text that only changes when the display would. `share` is 0..1 when it is a bar. */
 export function reading(g: GaugeSpec, v: string | number): { text: string; share: number | null; hot: boolean } {
   const n = typeof v === 'number' ? v : parseFloat(v), bar = typeof v === 'number' && (g.bar ?? PICTURE[g.id] === 'battery');
-  const share = bar ? Math.ceil(Math.min(1, Math.max(0, n)) * CELLS - 1e-6) / CELLS : null;
+  const share = bar ? Math.max(0, Math.ceil(Math.min(1, Math.max(0, n)) * CELLS - 1e-6)) / CELLS : null;
   const text = share !== null ? '' : typeof v === 'string' ? v : PICTURE[g.id] === 'tape' && g.label === undefined ? `${Math.ceil(n)}MIN` : Number.isInteger(n) || Math.abs(n) >= 100 ? String(Math.round(n)) : n.toFixed(1);
   return { text, share, hot: !!g.warn && Number.isFinite(n) && g.warn(n) };
 }

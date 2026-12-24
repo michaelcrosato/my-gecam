@@ -1,7 +1,7 @@
 # g.world and g.props - solid things, rays, models
 
 ```ts
-g.world.add(mesh, { at: [3, -2], facing: 90, surface: 'wood' });   // any three.js object: lit, filmed, solid
+g.world.add(mesh, { at: [3, -2], facing: 90, surface: 'wood' });   // any three.js object: lit, filmed, solid; its +Z side is the front
 g.world.add(door, { moves: true });          // something you move yourself: stays solid where it is now
 g.world.add(ivy, { solid: false });          // decoration
 g.world.remove(mesh);

@@ -8,6 +8,8 @@ export interface Surface {
   retro?: number;
   /** Light passes through and glows on the far side: leaves, curtains, lampshades, ears. 0..1 */
   thin?: number;
+  /** Share of light that goes straight on through it, scattered: lampshades and net curtains 0.4, thick curtains 0.05. */
+  lets?: number;
   /** Skin: soft terminator with red bleeding, oily sheen. */
   skin?: boolean;
   /** Cloth: bright soft rim instead of a highlight. 0..1 */

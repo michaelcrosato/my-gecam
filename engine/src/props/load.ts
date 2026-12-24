@@ -59,7 +59,12 @@ function prepare(m: Material, g: BufferGeometry): void {
 
 /** Registers the loaders. Called once by the props part. */
 export function registerLoaders(): void {
-  Assets.loader('model', async (item, get): Promise<Prefab> => ({ item, scene: await glb(await get('model')), size: item.data?.size ?? [1, 1, 1], ground: item.data?.surface }));
+  // data.surfaces: { materialName or '*': Surface } says how its materials treat light (lampshade, curtain, mirror, ...).
+  Assets.loader('model', async (item, get): Promise<Prefab> => {
+    const scene = await glb(await get('model')), special = item.data?.surfaces as Record<string, object> | undefined;
+    if (special) scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) for (const x of Array.isArray(m.material) ? m.material : [m.material]) { const s = special[x.name] ?? special['*']; if (s) x.userData.surface = { ...x.userData.surface, ...s }; } });
+    return { item, scene, size: item.data?.size ?? [1, 1, 1], ground: item.data?.surface };
+  });
   Assets.loader('material', async (item, get): Promise<Tile> => {
     const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { srgb: k === 'color', tile: true }) : null)));
     const m = new MeshStandardMaterial({ map: color, normalMap: normal, roughnessMap: orm, metalnessMap: item.data?.metal ? orm : null, roughness: orm ? 1 : item.data?.rough ?? 0.85, metalness: item.data?.metal ? 1 : 0, color: new Color(item.data?.tint ?? 0xffffff) });

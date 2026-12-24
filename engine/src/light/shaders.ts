@@ -94,6 +94,12 @@ fn sampleLight(i: u32, uv: vec2f, p: vec3f) -> LightSample {
     g = 4.0 * max(0.0, -dot(dir, cross(L.c.xyz, L.d.xyz))) / d2;
     return LightSample(dir, dist, L.b.xyz * g);
   }
+  if (kind == 5u) { // window: what the sky sends from this direction, if nothing outside stands in the way
+    q += L.c.xyz * (2.0 * uv.x - 1.0) + L.d.xyz * (2.0 * uv.y - 1.0);
+    let v = q - p; let d2 = max(dot(v, v), 1e-6); let dir = v / sqrt(d2);
+    g = 4.0 * max(0.0, -dot(dir, cross(L.c.xyz, L.d.xyz))) / d2;
+    return LightSample(dir, 1e9, L.b.xyz * sky(dir) * g);
+  }
   if (kind == 2u) { // tube
     let ax = L.c.xyz; let len = length(ax); q += ax * (2.0 * uv.x - 1.0);
     let v = q - p; let d2 = max(dot(v, v), r * r); let dist = sqrt(d2); let dir = v / dist; let s = sqrt(max(0.0, 1.0 - pow(dot(dir, ax / len), 2.0)));
@@ -115,11 +121,20 @@ fn lightWeight(i: u32, centre: vec3f, r: f32) -> f32 {
   switch (kind) {
     case 0u: { w *= PI * L.b.w * L.b.w; }
     case 1u: { let n = cross(L.c.xyz, L.d.xyz); let a = length(n); w *= 4.0 * a * clamp(dot(dir, n / a) + spread, 0.02, 1.0); }
+    case 5u: { let n = cross(L.c.xyz, L.d.xyz); let a = length(n); w *= luma(sky(normalize(vec3f(0.0, 0.35, 0.0) - n / a))) * 4.0 * a * clamp(dot(dir, n / a) + spread, 0.02, 1.0); }
     case 2u: { w *= 4.0 * length(L.c.xyz) * L.b.w; }
     case 3u: { w *= max(0.002, smoothstep(L.d.w - 0.27, L.c.w, dot(dir, L.c.xyz) + spread)); }
     default: { let k = acos(clamp(dot(dir, L.c.xyz), -1.0, 1.0)) - asin(spread); w *= max(0.003, exp(-max(0.0, k) * max(0.0, k) / 0.06)); }
   }
   return w / d2;
+}
+fn throughWindow(p: vec3f, d: vec3f) -> bool {
+  for (var i = 0u; i < u32(frame.skyZ.z); i++) { // windows come first in the list
+    let L = lights[i]; let n = cross(L.c.xyz, L.d.xyz); let k = dot(d, n); if (k >= 0.0) { continue; }
+    let t = dot(L.a.xyz - p, n) / k; if (t <= 0.0) { continue; }
+    let q = p + d * t - L.a.xyz; if (abs(dot(q, L.c.xyz)) <= dot(L.c.xyz, L.c.xyz) && abs(dot(q, L.d.xyz)) <= dot(L.d.xyz, L.d.xyz)) { return true; }
+  }
+  return false;
 }
 `,
   "lightgrid": /* wgsl */ `
@@ -434,11 +449,11 @@ fn bounceEmission(s: Surface) -> vec3f { return select(s.emit / frame.white, vec
   for (var spp = 0u; spp < $GI_SPPu; spp++) {
     let d = cosineDir(s.n, rnd2(&seed)); if (dot(d, s.ng) <= 0.0) { continue; }
     let o = leave(s); let h = traceClosest(o, d, 0.0, 1e9, seed); var L = vec3f(0.0); var t = 1e3;
-    if (h.tri == NO_HIT) { L = sky(d) / frame.white; }
+    if (h.tri == NO_HIT) { if (!throughWindow(o, d)) { L = sky(d) / frame.white; } }
     else {
       let q = surfaceAt(h, o, d); t = h.t; let direct = directAt(q, &seed); var ind = vec3f(0.0);
       let d2 = cosineDir(q.n, rnd2(&seed));
-      if (dot(d2, q.ng) > 0.0) { let o2 = leave(q); let h2 = traceClosest(o2, d2, 0.0, 1e9, seed); if (h2.tri == NO_HIT) { ind = sky(d2) / frame.white; } else { let q2 = surfaceAt(h2, o2, d2); let c = cacheLookup(q2.pos, q2.n); ind = bounceEmission(q2) + q2.albedo * (c.direct + c.indirect); } }
+      if (dot(d2, q.ng) > 0.0) { let o2 = leave(q); let h2 = traceClosest(o2, d2, 0.0, 1e9, seed); if (h2.tri == NO_HIT) { if (!throughWindow(o2, d2)) { ind = sky(d2) / frame.white; } } else { let q2 = surfaceAt(h2, o2, d2); let c = cacheLookup(q2.pos, q2.n); ind = bounceEmission(q2) + q2.albedo * (c.direct + c.indirect); } }
       let size = cacheSize(q.pos); let key = cacheKey(q.pos, q.n, size); cacheAdd(key, direct, ind);
       let c = cacheLookup(q.pos, q.n); let trust = smoothstep(4.0, 24.0, f32(c.n));
       // Close by, a cell would show as a block: use the fresh lamp sample there and only the indirect part of the cell.
@@ -614,39 +629,6 @@ fn expand(c: vec3f) -> vec3f { return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b)
   m1 /= 9.0; let sd = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0.0))); let uv = (vec2f(px) + 0.5 + textureLoad(gMotion, at, 0).xy) / vec2f(frame.size);
   var o = c; if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) { let h = squeeze(textureSampleLevel(hist, smp, uv, 0.0).xyz * frame.rescale); o = mix(clamp(h, max(lo, m1 - sd * 1.5), min(hi, m1 + sd * 1.5)), c, $TAA_ALPHA); }
   textureStore(outC, px, vec4f(expand(o), 1.0));
-}
-`,
-  "pathtrace": /* wgsl */ `
-// Reference: plain path tracing with the same lamps and materials, averaged over many frames.
-#include "head"
-#include "lights"
-#include "lightgrid"
-#include "brdf"
-#include "restir-common"
-@group(2) @binding(0) var<storage, read_write> acc: array<vec4f>;
-@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= frame.size)) { return; } let i = id.y * frame.size.x + id.x; var sum = vec3f(0.0); var seed = seedOf(id.xy, frame.frame, 9u);
-  for (var spp = 0u; spp < $SPPu; spp++) {
-    var o = frame.pos.xyz; var d = rayDir(vec2f(id.xy) + rnd2(&seed)); var T = vec3f(1.0); var mirror = true; var L = vec3f(0.0); var tmin = 0.02;
-    for (var b = 0; b < $BOUNCES; b++) {
-      let h = traceClosest(o, d, tmin, 1e9, seed); tmin = 0.0; if (h.tri == NO_HIT) { L += T * sky(d) / frame.white; break; }
-      let s = surfaceAt(h, o, d); if (mirror || (materials[min(s.mat, 255u)].flags & MAT_LIGHT) == 0u) { L += T * s.emit / frame.white; }
-      if (frame.lightCount > 0u) {
-        var best: LightSample; var ph = 0.0; var tot = 0.0;
-        for (var k = 0u; k < 8u; k++) { let c = pickLight(s.pos, &seed); let ls = sampleLight(c.light, rnd2(&seed), s.pos); let e = shadeSample(s, -d, ls); let p = luma(e.diff * max(diffuseOf(s), vec3f(0.05)) + e.spec); let w = p * c.inv; tot += w; if (rnd(&seed) * tot < w) { best = ls; ph = p; } }
-        if (ph > 0.0 && visible(s, best, seed)) { let e = shadeSample(s, -d, best); L += T * (e.diff * diffuseOf(s) + e.spec) * (tot / (8.0 * ph)); }
-      }
-      if (frame.sunE.w > 0.0) { let f = basis(frame.sunDir.xyz); let u = rnd2(&seed); let an = 6.2832 * u.y; let l = normalize(frame.sunDir.xyz + (f[0] * cos(an) + f[1] * sin(an)) * (sqrt(u.x) * frame.sunDir.w)); let e = shadeSample(s, -d, LightSample(l, 1e9, frame.sunE.xyz)); if (luma(e.diff) > 0.0 && !traceAny(leave(s), l, 0.0, 1e9, seed)) { L += T * (e.diff * diffuseOf(s) + e.spec); } }
-      let f0 = f0Of(s); let env = envBrdf(f0, s.rough, max(dot(s.n, -d), 0.0)); let ls = luma(env); let ldf = luma(diffuseOf(s)); let ps = clamp(ls / max(ls + ldf, 1e-5), 0.1, 1.0); o = leave(s);
-      if (rnd(&seed) < ps) {
-        let v = -d; let m = sampleVndf(s.n, v, s.rough, rnd2(&seed)); d = reflect(d, m); let nl = dot(s.n, d); if (nl <= 0.0 || dot(s.ng, d) <= 0.0) { break; }
-        let a2 = pow(max(s.rough * s.rough, 0.002), 2.0); let F = f0 + (1.0 - f0) * pow(1.0 - max(dot(v, m), 0.0), 5.0); T *= F * (2.0 * nl / (nl + sqrt(a2 + (1.0 - a2) * nl * nl))) / ps; mirror = s.rough < SPEC_TRACED;
-      } else { d = cosineDir(s.n, rnd2(&seed)); if (dot(s.ng, d) <= 0.0) { break; } T *= diffuseOf(s) / (1.0 - ps); mirror = false; }
-      if (b > 2) { let q = clamp(luma(T), 0.05, 1.0); if (rnd(&seed) > q) { break; } T /= q; }
-    }
-    sum += min(L, vec3f(400.0));
-  }
-  acc[i] = select(acc[i], vec4f(0.0), frame.opt.x == 1u) + vec4f(sum, $SPP.0);
 }
 `,
 };

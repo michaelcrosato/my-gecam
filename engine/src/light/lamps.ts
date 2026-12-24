@@ -3,8 +3,8 @@ import { kelvin } from '../camera/electronics.ts';
 import { fail, options } from '../core/errors.ts';
 import type { Gpu } from '../gpu/gpu.ts';
 
-export type LampKind = 'bulb' | 'panel' | 'tube' | 'spot' | 'headlamp';
-const TYPE: Record<LampKind, number> = { bulb: 0, panel: 1, tube: 2, spot: 3, headlamp: 4 };
+export type LampKind = 'bulb' | 'panel' | 'tube' | 'spot' | 'headlamp' | 'window';
+const TYPE: Record<LampKind, number> = { bulb: 0, panel: 1, tube: 2, spot: 3, headlamp: 4, window: 5 };
 
 export interface LampOptions {
   kind?: LampKind;
@@ -16,7 +16,7 @@ export interface LampOptions {
   color?: string | number;
   /** Bulb and spot: radius of the glowing part in metres. Bigger is softer. */
   radius?: number;
-  /** Panel: width and height. Tube: length. */
+  /** Panel and window: width and height. Tube: length. */
   size?: [number, number] | number;
   /** Spot: full angle of the beam, degrees, and how soft its edge is (0..1). */
   angle?: number;
@@ -26,6 +26,8 @@ export interface LampOptions {
 /**
  * A lamp is an Object3D: parent it to a car, a hand or a ceiling. Spots and headlamps shine along -Z, panels from their -Z side,
  * tubes lie along X. `on` and `level` can change every step.
+ * A window is not a lamp but an opening: put one into every window of a room, shining in, and daylight, dusk and moonlight come
+ * through it cleanly. Its `level` is what glass and net curtains let through.
  */
 export class Lamp extends Object3D {
   readonly isLamp = true;
@@ -44,14 +46,15 @@ export class Lamp extends Object3D {
 
   constructor(o: LampOptions = {}) {
     super();
-    const v = options('lamp', o, { kind: ['bulb|panel|tube|spot|headlamp', 'bulb'], lm: 'positive?', kelvin: ['positive', 2900], color: 'color?', radius: 'positive?', size: 'array|positive?', angle: 'positive?', soft: ['number', 0.4] });
+    const v = options('lamp', o, { kind: ['bulb|panel|tube|spot|headlamp|window', 'bulb'], lm: 'positive?', kelvin: ['positive', 2900], color: 'color?', radius: 'positive?', size: 'array|positive?', angle: 'positive?', soft: ['number', 0.4] });
     this.kind = v.kind;
-    this.lm = v.lm ?? { bulb: 800, panel: 2000, tube: 3000, spot: 120, headlamp: 700 }[this.kind];
-    this.radius = v.radius ?? { bulb: 0.03, panel: 0, tube: 0.016, spot: 0.02, headlamp: 0.06 }[this.kind];
+    this.lm = v.lm ?? { bulb: 800, panel: 2000, tube: 3000, spot: 120, headlamp: 700, window: 1 }[this.kind];
+    this.radius = v.radius ?? { bulb: 0.03, panel: 0, tube: 0.016, spot: 0.02, headlamp: 0.06, window: 0 }[this.kind];
     this.size = Array.isArray(v.size) ? v.size : [v.size ?? (this.kind === 'tube' ? 1.2 : 1), 1];
     this.angle = v.angle ?? 40;
     this.soft = v.soft;
     if (this.angle >= 180) fail('lamp', `a beam ${this.angle} degrees wide`, "use kind: 'bulb' for light in all directions; a spot's angle is below 180.");
+    if (this.kind === 'window') { this.level = 0.85; if (v.color !== undefined) this.tint.set(v.color); return; }
     this.tint.fromArray(kelvin(v.kelvin));
     if (v.color !== undefined) this.tint.set(v.color);
     // Lumens describe how bright it looks, so a deep red lamp needs more of its one colour.
@@ -73,6 +76,8 @@ const p = new Vector3(), u = new Vector3(), v = new Vector3(), q = new Quaternio
 export class LampList {
   readonly buffer: GPUBuffer;
   count = 0;
+  /** How many of them are windows. They come first. */
+  windows = 0;
   private data = new Float32Array(MAX_LAMPS * 16);
   private kinds = new Uint32Array(this.data.buffer);
   private gpu: Gpu;
@@ -87,13 +92,15 @@ export class LampList {
     this.found.length = 0;
     this.walk(root);
     if (this.found.length > MAX_LAMPS) {
-      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, (l.lm * l.level) / (25 + p.distanceToSquared(from))); }
+      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, ((l.kind === 'window' ? 4000 : l.lm) * l.level) / (25 + p.distanceToSquared(from))); }
       this.found.sort((a, b) => this.rank.get(b)! - this.rank.get(a)!);
       this.found.length = MAX_LAMPS;
       // Same order every picture, so the light passes recognise last picture's lamps.
       this.found.sort((a, b) => a.id - b.id);
     }
-    for (const l of this.found) this.put(l, time);
+    this.windows = 0;
+    for (const l of this.found) if (l.kind === 'window') { this.put(l, time); this.windows++; }
+    for (const l of this.found) if (l.kind !== 'window') this.put(l, time);
     this.gpu.device.queue.writeBuffer(this.buffer, 0, this.data, 0, Math.max(1, this.count) * 16);
   }
 
@@ -112,7 +119,8 @@ export class LampList {
     l.matrixWorld.decompose(p, q, s);
     u.set(1, 0, 0).applyQuaternion(q); v.set(0, 1, 0).applyQuaternion(q);
     let level: number;
-    if (l.kind === 'bulb') level = lm / (4 * Math.PI * Math.PI * l.radius ** 2);
+    if (l.kind === 'window') { level = k; u.multiplyScalar((-l.size[0] / 2) * s.x); v.multiplyScalar((l.size[1] / 2) * s.y); }
+    else if (l.kind === 'bulb') level = lm / (4 * Math.PI * Math.PI * l.radius ** 2);
     else if (l.kind === 'panel') { level = lm / (Math.PI * l.size[0] * l.size[1] * s.x * s.y); u.multiplyScalar((-l.size[0] / 2) * s.x); v.multiplyScalar((l.size[1] / 2) * s.y); }
     else if (l.kind === 'tube') { level = lm / (Math.PI * Math.PI * 2 * l.radius * l.size[0]); u.multiplyScalar(l.size[0] / 2); }
     else {

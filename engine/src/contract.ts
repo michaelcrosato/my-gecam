@@ -90,7 +90,7 @@ export interface LightPart {
 // ------------------------------------------------------------------------------------------------ things and places
 export interface PropsPart {
   /** One library model, standing on the ground. */
-  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D }): Object3D;
+  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
   /** Many of them, instanced, spread by a rule. */
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
   /** A tiling library material for your own meshes; uv in metres divided by `metres`. */

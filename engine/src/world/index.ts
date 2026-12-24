@@ -34,7 +34,7 @@ export class World implements WorldPart {
     if (!(object as any)?.isObject3D) fail('world.add', 'the first argument is not a three.js object', 'pass a Mesh or Group: g.world.add(new THREE.Mesh(geometry, material)). Library models come from g.props.add(id).');
     const v = options('world.add', opts, { solid: ['any', 'mesh'], surface: 'string?', moves: ['boolean', false], at: 'point?', facing: 'number|point?' });
     if (v.at) object.position.copy(this.point(v.at));
-    if (v.facing !== undefined) object.rotation.y = -(this.heading(v.facing, object.position) * Math.PI) / 180;
+    if (v.facing !== undefined) object.rotation.y = ((180 - this.heading(v.facing, object.position)) * Math.PI) / 180; // the +Z side is the front, as in glTF files
     if (!object.parent) this.g.scene.add(object);
     object.updateWorldMatrix(true, true);
     if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves);

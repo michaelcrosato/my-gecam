@@ -8,7 +8,7 @@ export class Light implements LightPart {
   constructor(g: Game) { this.g = g; }
   lamp(o: LampOptions & { at?: Place; look?: Place; bare?: boolean } = {}): Lamp {
     const { at, look, bare, ...rest } = o, l = new Lamp(rest);
-    if (!bare && l.kind !== 'spot' && l.kind !== 'headlamp') l.add(glow(l));
+    if (!bare && l.kind !== 'spot' && l.kind !== 'headlamp' && l.kind !== 'window') l.add(glow(l));
     if (at) { l.position.copy(this.g.world.point(at)); this.g.scene.add(l); }
     if (look) { const p = this.g.world.point(look); l.lookAt(new Vector3().copy(l.position).multiplyScalar(2).sub(p)); }
     return l;

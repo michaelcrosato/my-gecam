@@ -16,15 +16,17 @@ export class Props implements PropsPart {
   /** The loaded model itself, for parts that place things their own way. */
   prefab(id: string, where = 'props.add'): Prefab { return this.assets.get<Prefab>(id, 'model', where); }
 
-  add(id: string, o: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D } = {}): Object3D {
-    const v = options('props.add', o, { at: 'point?', facing: ['number|point', 0], scale: ['positive', 1], tilt: ['number', 0], on: 'object?', solid: ['any', undefined], surface: 'string?', moves: ['boolean', false] }), p = this.prefab(id);
+  add(id: string, o: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D; lit?: boolean } = {}): Object3D {
+    const v = options('props.add', o, { at: 'point?', facing: ['number|point', 180], scale: ['positive', 1], tilt: ['number', 0], on: 'object?', solid: ['any', undefined], surface: 'string?', moves: ['boolean', false], lit: 'boolean?' }), p = this.prefab(id);
     const c = p.scene.clone();
     c.name = id;
     c.scale.multiplyScalar(v.scale);
     c.rotation.z = (v.tilt * Math.PI) / 180;
+    // Lamps bring their own light: data.lamps = [{ at: [x, y, z] in the model, kind, lm, kelvin, ... }]. On after dark unless told otherwise.
+    if (p.item.data?.lamps) c.userData.lamps = (p.item.data.lamps as any[]).map(({ at, look, ...q }) => { const l = this.g.light.lamp(q); l.position.fromArray(at); if (look) l.lookAt(new Vector3().fromArray(at).multiplyScalar(2).sub(new Vector3().fromArray(look))); l.on = v.lit ?? this.g.sky.night; c.add(l); return l; });
     // Small things block nobody's way; big ones do, by their real shape.
     const small = Math.max(...p.size) * v.scale < 0.35, solid = v.solid ?? (p.item.data?.solid ?? (small ? false : 'mesh'));
-    if (v.on) { if (v.at) c.position.copy(Array.isArray(v.at) ? new Vector3(v.at[0], v.at.length === 3 ? v.at[1] : 0, v.at[v.at.length - 1]) : v.at); v.on.add(c); if (typeof v.facing === 'number') c.rotation.y = (-v.facing * Math.PI) / 180; if (solid) this.g.world.add(c, { solid, surface: v.surface ?? p.ground, moves: v.moves }); return c; }
+    if (v.on) { if (v.at) c.position.copy(Array.isArray(v.at) ? new Vector3(v.at[0], v.at.length === 3 ? v.at[1] : 0, v.at[v.at.length - 1]) : v.at); v.on.add(c); if (typeof v.facing === 'number') c.rotation.y = ((180 - v.facing) * Math.PI) / 180; if (solid) this.g.world.add(c, { solid, surface: v.surface ?? p.ground, moves: v.moves }); return c; }
     return this.g.world.add(c, { at: v.at ?? [0, 0], facing: v.facing, solid, surface: v.surface ?? p.ground, moves: v.moves });
   }
 
