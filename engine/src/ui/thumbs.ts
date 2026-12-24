@@ -16,16 +16,19 @@ const BY_GENRE: Record<Genre, { stick: string; run?: string; look?: string; butt
 const MOST = 6;
 
 /**
- * Chooses the controls. `asked` holds the actions the game has read so far (null: not known yet); buttons nobody reads stay
- * away, and actions the game added itself get a button of their own.
+ * Chooses the controls. `asked` holds the actions the game has read so far (null: not known yet): buttons nobody reads stay away,
+ * and so do actions the game took off pad and keys (`pad: null, keys: null`). What makes this game special, `own` actions it added
+ * or described anew and the free `gadget`, comes right after the genre's main two.
  */
-export function planTouch(genre: Genre, actions: Record<string, { type: string }>, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean } = {}): TouchPlan {
-  const g = BY_GENRE[genre], has = (a: string | undefined): a is string => !!a && a in actions, wanted = (a: string): boolean => has(a) && (!asked || asked.has(a)), base = presets[genre]();
-  const own = Object.keys(actions).filter((a) => !(a in base) && a !== 'pause' && actions[a].type === 'button' && wanted(a));
-  const buttons = g.buttons.map((b) => ({ action: b.replace('*', ''), ...(b.endsWith('*') ? { drag: true } : {}) })).filter((b) => wanted(b.action));
+export function planTouch(genre: Genre, actions: Record<string, { type: string; pad?: unknown; keys?: unknown; mouse?: unknown }>, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean; own?: readonly string[] } = {}): TouchPlan {
+  const g = BY_GENRE[genre], base = presets[genre](), bare = (b: string): string => b.replace('*', ''), gone = (a: string): boolean => actions[a].pad === null && actions[a].keys === null && !actions[a].mouse;
+  const has = (a: string | undefined): a is string => !!a && a in actions && !gone(a), wanted = (a: string): boolean => has(a) && (!asked || asked.has(a));
+  const placed = [...g.buttons.slice(0, 2).map(bare), ...g.corner, g.run, 'interact', 'pause'], special = (a: string): boolean => !(a in base) || !!o.own?.includes(a) || (a === 'gadget' && !!asked);
+  const own = [...new Set([...(o.own ?? []), ...Object.keys(actions)])].filter((a) => actions[a]?.type === 'button' && !placed.includes(a) && special(a) && wanted(a));
+  const buttons = g.buttons.map((b) => ({ action: bare(b), ...(b.endsWith('*') ? { drag: true } : {}) })).filter((b) => wanted(b.action) && !own.includes(b.action) && (b.action !== 'gadget' || asked));
   if (genre === 'drive' && !o.throttleByItself && has('throttle')) buttons.unshift({ action: 'throttle' });
   if (genre === 'drive' && o.shiftByHand) buttons.splice(2, 0, ...['shiftUp', 'shiftDown'].filter(has).map((action) => ({ action })));
-  buttons.splice(Math.min(2, buttons.length), 0, ...own.map((action) => ({ action }))); // what makes this game special comes right after its main two
+  buttons.splice(Math.min(2, buttons.length), 0, ...own.map((action) => ({ action })));
   const rocker = g.rocker && (genre === 'walk' ? asked?.has(g.rocker) && has(g.rocker) : has(g.rocker)) ? g.rocker : undefined, room = MOST - (rocker ? 1 : 0), corner = g.corner.filter(wanted);
   for (const b of buttons.splice(room)) if (corner.length < 2 && actions[b.action].type === 'button') corner.push(b.action);
   return { stick: has(g.stick) ? g.stick : undefined, run: has(g.run) && has(g.stick) ? g.run : undefined, look: has(g.look) ? g.look : undefined, buttons, corner: corner.slice(0, 2), rocker };

@@ -9,9 +9,9 @@ export const GAUGE_PITCH = 42;
 const PICTURE: Record<string, 'battery' | 'tape'> = { battery: 'battery', light: 'battery', torch: 'battery', lamp: 'battery', tape: 'tape' };
 
 /** What a gauge says right now, as text that only changes when the display would. `share` is 0..1 when it is a bar. */
-export function reading(g: GaugeSpec, v: string | number): { text: string; share: number | null; hot: boolean } {
+export function reading(g: GaugeSpec, v: string | number, cells = CELLS): { text: string; share: number | null; hot: boolean } {
   const n = typeof v === 'number' ? v : parseFloat(v), bar = typeof v === 'number' && (g.bar ?? PICTURE[g.id] === 'battery');
-  const share = bar ? Math.max(0, Math.ceil(Math.min(1, Math.max(0, n)) * CELLS - 1e-6)) / CELLS : null;
+  const share = bar ? Math.max(0, Math.ceil(Math.min(1, Math.max(0, n)) * cells - 1e-6)) / cells : null;
   const text = share !== null ? '' : typeof v === 'string' ? v : PICTURE[g.id] === 'tape' && g.label === undefined ? `${Math.ceil(n)}MIN` : Number.isInteger(n) || Math.abs(n) >= 100 ? String(Math.round(n)) : n.toFixed(1);
   return { text, share, hot: !!g.warn && Number.isFinite(n) && g.warn(n) };
 }
@@ -36,12 +36,13 @@ function cassette(c: Ink, x: number, y: number): number {
   return w + 8;
 }
 
-/** One reading per row, in the camera's own display. `dark` leaves a blinking one out for now. */
-export function paintGauge(c: Ink, g: GaugeSpec, r: { text: string; share: number | null }, x: number, y: number, right: boolean, fill: Paint): void {
+/** One reading per row, in the camera's own display. Returns its width. */
+export function paintGauge(c: Ink, g: GaugeSpec, r: { text: string; share: number | null }, x: number, y: number, right: boolean, fill: Paint): number {
   const cell = SIZE.rom.w * SIZE.dx, kind = PICTURE[g.id], label = g.label ?? (kind ? '' : g.id), segments = r.share === null ? '' : '▮'.repeat(Math.round(r.share * CELLS)) + '▯'.repeat(CELLS - Math.round(r.share * CELLS));
   const words = `${label}${label && (r.text || (segments && kind !== 'battery')) ? ' ' : ''}${kind === 'battery' ? '' : segments}${r.text}`, pic = kind === 'battery' ? 54 : kind === 'tape' ? 48 : 0, gap = pic && words ? 6 : 0, wide = pic + gap + [...words].length * cell;
   let at = right ? x - wide : x;
   if (kind === 'battery') at += battery(c, at, y + 8, r.share ?? 1) + gap;
   if (kind === 'tape') at += cassette(c, at, y + 6) + gap;
   if (words) romText(c, SIZE, words, at, y, { fill });
+  return wide;
 }

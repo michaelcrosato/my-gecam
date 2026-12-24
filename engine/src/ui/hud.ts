@@ -91,8 +91,8 @@ export class Hud {
     set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
     this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
   }
-  /** Messages go to the side where the picture has room, below what is written there. `from` is a share of its height. */
-  side(right: boolean, from: number): void { this.stage.dataset['side'] = right ? 'right' : 'left'; this.stage.style.setProperty('--from', `${Math.round(Math.max(0.2, from + 0.02) * 1000) / 10}%`); }
+  /** Messages go to the side where the picture has room, below what is written there. `from` is a share of its height; `line` the same for the title screen's small line, which may stand higher. */
+  side(right: boolean, from: number, line = from): void { this.stage.dataset['side'] = right ? 'right' : 'left'; const at = (k: number): string => `${Math.round(k * 1000) / 10}%`; this.stage.style.setProperty('--from', at(Math.max(0.2, from + 0.02))); this.stage.style.setProperty('--line', at(line)); }
   show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; }
 
   goal(text: string | null): void {

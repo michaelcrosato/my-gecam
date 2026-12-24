@@ -1,7 +1,8 @@
+import { letters } from './network.ts';
 import type { Style } from './style.ts';
 
 /** What stands on a title or on the results. */
-export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string }
+export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string; /** The network's, if the game named one. */ letters: string }
 
 export const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const hash = (t: string): number => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); return h >>> 0; };
@@ -24,7 +25,8 @@ export function art(style: Style, c: Card): string {
     case 'race': return `<div class="art race"><div class="group"><div class="tag"><b lang="ja">${over ? (c.won ? '勝利' : '敗北') : '実録'}</b><span lang="ja">${over ? '結果発表' : '車載カメラ'}</span></div><h1>${rows(12)}</h1>${over ? list : sub}</div></div>`;
     case 'film': return `<div class="art film"><h1>${rows(18)}</h1>${over ? list : sub}</div>`;
     case 'station': return `<div class="art station"><div class="group"><div class="band"><h1>${rows(16)}</h1><canvas class="sign" width="360" height="360" data-channel="${escape(c.station)}"></canvas></div>${over ? list : sub}</div></div>`;
+    case 'network': { const [net, more] = c.letters ? letters(c.letters) : over ? ['SPORTS', ''] : ['LIVE', 'SPORTS']; return `<div class="art network"><div class="group"><div class="net"><b>${escape(net)}</b><i>${over ? 'Final' : escape(more)}</i></div><div class="band"><h1>${rows(14)}</h1></div>${over ? list : sub}</div></div>`; }
   }
 }
 /** What an ending is called when the game gives it no name. */
-export const ENDING: Record<Style, [won: string, lost: string]> = { tape: ['Made it', 'The tape ends here'], evidence: ['Case closed', 'End of recording'], race: ['Winner', 'Retired'], film: ['The End', 'The End'], station: ['That was the news', 'We lost the picture'] };
+export const ENDING: Record<Style, [won: string, lost: string]> = { tape: ['Made it', 'The tape ends here'], evidence: ['Case closed', 'End of recording'], race: ['Winner', 'Retired'], film: ['The End', 'The End'], station: ['That was the news', 'We lost the picture'], network: ['Winner', 'Out of the race'] };

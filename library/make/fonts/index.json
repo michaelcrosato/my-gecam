@@ -21,6 +21,29 @@
   "source": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros",
   "always": true
  },
+ "font_network": {
+  "kind": "font",
+  "about": "Condensed bold sans of American network sports graphics, 1980s",
+  "tags": [
+   "sports",
+   "scoreboard",
+   "network",
+   "condensed",
+   "race",
+   "helvetica"
+  ],
+  "files": {
+   "font": "fonts/network.woff2"
+  },
+  "data": {
+   "family": "gc-network"
+  },
+  "bytes": 11448,
+  "licence": "GUST Font License 1.0",
+  "author": "B. Jackowski and J. M. Nowacki (GUST), after URW",
+  "source": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros",
+  "always": true
+ },
  "font_race": {
   "kind": "font",
   "about": "Wide black italic of racing videos and motorsport titles",

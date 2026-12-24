@@ -14,11 +14,14 @@ import { romSVG } from './rom.ts';
 import { Still } from './still.ts';
 import { lookOf } from './style.ts';
 import { planTouch, Thumbs } from './thumbs.ts';
+import { Turns } from './turns.ts';
 
 const div = (cls: string, html = ''): HTMLElement => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
 /** Keys that move through a menu or belong to the browser; every other one starts the game. */
 const QUIET = /^(Arrow|Key[WASD]$|Enter$|NumpadEnter$|Space$|Escape$|Backspace$|Tab$|Shift|Control|Alt|Meta|OS|CapsLock|F\d|Audio|Media|Volume|PrintScreen|ContextMenu|Page)/;
+/** What the line on the running demo names: these start the game even while the card is away. */
+const START = /^(Enter|NumpadEnter|Space)$/;
 /** Pad buttons that belong to the menu: cross, circle, the d-pad, and the one that belongs to the console. */
 const MENU_BUTTONS = new Set([0, 1, 12, 13, 14, 15, 16]);
 
@@ -46,7 +49,10 @@ export class GameScreens implements Screens {
   private mouseReady = false;
   /** Esc is down right now. */
   private escape = false;
-  private pads: boolean[][] = [];
+  private pads: { down: boolean[]; tilt: boolean }[] = [];
+  /** The title card and the demo take turns; `woken`: the press that brought the card back must not move through the menu as well. */
+  private turns = new Turns();
+  private woken = false;
   private asleep: (() => void) | null = null;
   private clicks = new Clicks();
   private odd: string | null = null;
@@ -60,7 +66,7 @@ export class GameScreens implements Screens {
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading';
     stage.append(this.layer, this.hint, this.veil);
     this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
-    this.hud.sign = 'PLAY ▶'; this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
+    this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
     s.settings.watch((p) => { this.hud.captions = p.subtitles; this.clicks.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
     // The touch layer arranges itself on the same events: measure after it.
@@ -68,10 +74,18 @@ export class GameScreens implements Screens {
     addEventListener('resize', later); this.fit();
     document.addEventListener('fullscreenchange', () => { const m = this.stack.at(-1), item = m?.model.items.find((i) => i.id === 'fullscreen') as { value?: boolean } | undefined; if (item) { item.value = !!document.fullscreenElement; m!.paint(); } });
     addEventListener('keydown', (e) => { if (e.code === 'Escape') this.escape = true; }, true); addEventListener('keyup', (e) => { if (e.code === 'Escape') this.escape = false; }, true); addEventListener('blur', () => { this.escape = false; });
-    addEventListener('keydown', (e) => { if (!e.repeat && !QUIET.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) this.any(); });
+    addEventListener('keydown', (e) => {
+      if (e.repeat) return;
+      if (this.turns.away) { if (!START.test(e.code)) this.wake(); return; }
+      this.wake(); if (!QUIET.test(e.code) && !e.ctrlKey && !e.metaKey && !e.altKey) this.any();
+    });
+    // A hand on the mouse, not a table that shakes: some pixels within a moment.
+    let moved = 0, then = 0;
+    addEventListener('mousemove', (e) => { if (e.timeStamp - then > 400) moved = 0; then = e.timeStamp; moved += Math.abs(e.movementX) + Math.abs(e.movementY); if (moved > 5) this.wake(); });
+    addEventListener('wheel', () => this.wake(), { passive: true });
     // A press that began on another screen does not start the game either.
     let pressed: HTMLElement | null = null;
-    stage.addEventListener('pointerdown', () => { pressed = this.screen; }, true);
+    stage.addEventListener('pointerdown', () => { pressed = this.turns.away ? null : this.screen; this.wake(); }, true);
     stage.addEventListener('click', (e) => { if (pressed === this.screen && !(e.target as Element).closest('.menu-item, button, a')) this.any(); });
     this.input.on('device', (d) => { later(); if (this.phase === 'title') this.dressTitle(); if (d === 'touch' && document.pointerLockElement) document.exitPointerLock(); });
     this.input.on('bindings', () => { if (this.phase === 'title') this.dressTitle(); });
@@ -86,7 +100,7 @@ export class GameScreens implements Screens {
     if (phase === 'title' && was === 'title' && this.main) return; // the next demo began behind the title: whoever is in a menu stays there
     this.closeAll();
     if (phase === 'play') {
-      this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true);
+      this.sign(null); this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
       if (was !== 'pause') { (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.hands.robot.asked); }
       this.mouse(); this.asleep ??= keepAwake();
       return;
@@ -94,15 +108,14 @@ export class GameScreens implements Screens {
     this.rest(true); this.hud.show(false);
     if (phase === 'title') { this.asleep?.(); this.asleep = null; this.lift(); this.title(); }
     else if (phase === 'pause') { this.still.start(); this.pause(); }
-    else if (phase === 'over') { this.hud.sign = 'STOP ■'; this.results(this.s.result!); }
+    else if (phase === 'over') { this.sign('STOP ■'); this.results(this.s.result!); }
   }
   frame(dt: number): void {
     if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
     if (this.phase === 'title') {
       this.watchPads();
-      const idle = this.input.idleSeconds > 9 && this.stack.length === 1;
-      if (idle && !this.screen?.classList.contains('idle')) this.main?.model.focus('play'); // the small items fade away: what is left must be what the button does
-      this.screen?.classList.toggle('idle', idle);
+      if (this.woken) { this.woken = false; this.main?.model.focus('play'); }
+      if (this.turns.step(dt, { busy: this.stack.length > 1, cut: !!this.s.run.over || this.s.phase !== 'title' })) this.turn(false);
       if (this.input.unsupportedPad !== this.odd) this.dressTitle();
     }
     if (this.phase === 'pause') this.still.frame(dt);
@@ -113,7 +126,8 @@ export class GameScreens implements Screens {
 
   // ---- screens ----------------------------------------------------------------------------------------------------------
   private title(): void {
-    this.screen = div('screen title', art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', [])));
+    this.turns = new Turns(); this.sign('PLAY ▶');
+    this.screen = div('screen title', `${art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', []))}<div class="attract"><b>${escape(this.s.spec.title)}</b><span class="press"></span></div>`);
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => void this.go(false) },
@@ -124,7 +138,6 @@ export class GameScreens implements Screens {
     // From the wide first row "down" means the first of the small ones, whatever lies nearest.
     const model = this.main.model, move = model.move.bind(model);
     model.move = (dir, boxes) => { if (dir === 'down' && model.current.id === 'play') model.focus('how'); else move(dir, boxes); };
-    this.input.idleSeconds = 0;
     this.dressTitle(); this.finish(this.screen);
   }
   /** "Press X to start", with whatever the player holds. */
@@ -132,12 +145,22 @@ export class GameScreens implements Screens {
     const row = this.main?.el.querySelector<HTMLElement>('[data-id="play"]');
     if (!row) return;
     const touch = this.input.device === 'touch';
-    let p = row.querySelector('.press');
-    if (!p) { p = document.createElement('span'); p.className = 'press'; row.append(p); }
-    p.innerHTML = touch ? 'Tap to start' : `Press ${actionGlyphs(this.input, 'uiAccept')} to start`;
+    if (!row.querySelector('.press')) { const p = document.createElement('span'); p.className = 'press'; row.append(p); }
+    for (const p of this.screen!.querySelectorAll('.press')) p.innerHTML = touch ? 'Tap to start' : `Press ${actionGlyphs(this.input, 'uiAccept')} to start`;
     const odd = (this.odd = this.input.unsupportedPad);
     this.screen?.querySelector('.odd')?.remove();
     if (odd) this.screen?.append(div('odd', `The browser does not know this controller: ${escape(odd.replace(/\s*\(.*$/, ''))}`));
+  }
+
+  /** Somebody touched something: the card comes back at once, if it was away, and stays long enough to read the menu. */
+  private wake(): void { if (this.phase === 'title' && this.turns.wake()) { this.woken = true; this.turn(true); } }
+  /** The card leaves the picture to the demo or comes back over it, with a dip in the tracking like a tape that is touched. */
+  private turn(now: boolean): void {
+    const { away } = this.turns;
+    this.screen?.classList.toggle('away', away); this.screen?.classList.toggle('now', now);
+    this.sign(away ? null : 'PLAY ▶'); // alone, the recording shows everything that is written on it
+    if (away) this.main?.model.focus('play'); // the menu is out of sight: the button has to do what the line says
+    if (!now && this.look.style !== 'film') (this.s.run as any).cam?.glitch?.(0.75, 0.5);
   }
 
   private how(): void {
@@ -204,7 +227,7 @@ export class GameScreens implements Screens {
   }
 
   // ---- parts of screens ---------------------------------------------------------------------------------------------------
-  private card(title: string, sub: string, lines: readonly string[]): Card { const { camera, date } = this.s.spec; return { title, sub, lines, date: date ?? '', machine: typeof camera === 'object' ? camera.id : camera ?? 'vhs', station: this.look.station }; }
+  private card(title: string, sub: string, lines: readonly string[]): Card { const { camera, date } = this.s.spec; return { title, sub, lines, date: date ?? '', machine: typeof camera === 'object' ? camera.id : camera ?? 'vhs', station: this.look.station, letters: this.look.letters }; }
   /** Lettering that has to be measured or painted: long titles and long endings shrink until they fit, the station gets its sign. */
   private finish(el: HTMLElement): void {
     const all = el.querySelector<HTMLElement>('.art')!, foot = el.querySelector('.foot'), wide = this.hud.shape === 'wide', u = this.hud.box.h / 100;
@@ -213,11 +236,16 @@ export class GameScreens implements Screens {
     for (let size = 1; size > 0.5; size -= 0.04) {
       if (size < 1) all.style.setProperty('--u', `${(u * size).toFixed(2)}px`);
       for (const h of all.querySelectorAll<HTMLElement>('h1')) for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (h.scrollWidth <= h.clientWidth + 1) break; }
-      if (body.getBoundingClientRect().bottom <= end) break;
+      const r = body.getBoundingClientRect(); if (r.bottom <= end && r.top >= this.hud.box.y + u * 2) break; // some stand on the menu and grow upwards
     }
+    const r = body.getBoundingClientRect(), b = this.hud.box; if (!el.classList.contains('away')) this.tall = r.top < b.y + u * 13.2 && r.right > b.x + b.w * 0.74; this.sign(this.word); // the deck's sign ends at 14, and labels lie a little crooked
     const c = el.querySelector<HTMLCanvasElement>('canvas.sign');
     if (c) { const p = c.getContext('2d')!; p.clearRect(0, 0, 360, 360); badge(p as any, 168, 164, 156, c.dataset['channel'] ?? '6'); }
   }
+  /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there. */
+  private sign(word: string | null): void { this.word = word; this.hud.sign = word && this.tall ? ' ' : word; }
+  private word: string | null = null;
+  private tall = false;
   /** "Save clip", only where the browser can make one. */
   private clip(): MenuItem[] {
     const { clip } = this.s;
@@ -239,23 +267,28 @@ export class GameScreens implements Screens {
   private keep(m: Menu): void { const close = m.close.bind(m); m.close = () => { this.stack = this.stack.filter((x) => x !== m); close(); this.cover(); }; this.stack.push(m); this.cover(); }
   /** The title steps back while a page lies on it. */
   private cover(): void { this.screen?.classList.toggle('covered', this.stack.length > 1); }
-  private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; }
+  private closeAll(): void { for (const m of [...this.stack].reverse()) m.close(); this.main = null; this.screen?.remove(); this.screen = null; this.tall = false; }
 
   // ---- starting and stopping ------------------------------------------------------------------------------------------------
   /** Any other button on the title starts the game as well, unless a page lies on top of it. */
-  private any(): void { if (this.phase === 'title' && this.main && this.stack.length === 1) { this.sound('select'); void this.go(false); } }
+  private any(): void { if (this.phase === 'title' && this.main && this.stack.length === 1 && !this.turns.away && !this.turns.waking) { this.sound('select'); void this.go(false); } }
   private watchPads(): void {
     const list = navigator.getGamepads?.() ?? [];
-    let hit = false;
-    for (let i = 0; i < list.length; i++) { const p = list[i], before = this.pads[i], now = p ? p.buttons.map((b) => b.value > 0.5) : []; if (p && before) for (let b = 0; b < now.length; b++) if (now[b] && !before[b] && !MENU_BUTTONS.has(b)) hit = true; this.pads[i] = now; }
-    if (hit) this.any();
+    let start = false, touched = false;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i], before = this.pads[i], now = { down: p ? p.buttons.map((b) => b.value > 0.5) : [], tilt: !!p?.axes.some((a) => Math.abs(a) > 0.45) };
+      if (p && before) { now.down.forEach((d, b) => { if (d && !before.down[b]) { if (b) touched = true; if (!MENU_BUTTONS.has(b)) start = true; } }); if (now.tilt && !before.tilt) touched = true; } // cross starts the game by itself
+      this.pads[i] = now;
+    }
+    if (start) this.any(); // before the card is woken: while it is away the first press only brings it back
+    if (touched) this.wake();
   }
   /** A new run: with a player, or by itself on the title screen. */
   private async go(demo: boolean): Promise<void> {
     if (this.busy) return;
     this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
-    this.hud.sign = demo ? 'PLAY ▶' : null;
+    this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
     try { await this.s.begin(demo); this.s.loop(); } catch (e: any) { this.veil.classList.add('blue'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String(e?.message ?? e).split('\n')[0])}</p></div>`; throw e; } finally { this.busy = false; }
   }
@@ -290,7 +323,7 @@ export class GameScreens implements Screens {
   private controls(asked: ReadonlySet<string> | null): void {
     const spec = this.s.spec, set = this.input.settings;
     this.thumbs?.dispose();
-    this.thumbs = new Thumbs(this.input, this.hud, this.canvas, spec.controls, planTouch(spec.controls, actionsOf(spec), asked?.size ? asked : null, { throttleByItself: set.touchAutoThrottle, shiftByHand: !set.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }));
+    this.thumbs = new Thumbs(this.input, this.hud, this.canvas, spec.controls, planTouch(spec.controls, actionsOf(spec), asked?.size ? asked : null, { own: Object.keys(spec.actions ?? {}), throttleByItself: set.touchAutoThrottle, shiftByHand: !set.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }));
     this.hud.thumbs = this.thumbs;
     this.fit();
   }

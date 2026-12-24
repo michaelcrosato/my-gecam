@@ -9,6 +9,7 @@ import { captionLength, captionPhase, captionTop } from '../engine/src/ui/captio
 import { COLUMNS, cueHeight, Cues, CUES_TOP, pages, readingTime } from '../engine/src/ui/cues.ts';
 import { reading } from '../engine/src/ui/gauges.ts';
 import { Robot } from '../engine/src/ui/hands.ts';
+import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
 import { DECODER, DISPLAY, dots, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
@@ -101,7 +102,7 @@ describe('running order', () => {
     const b = readBoard({ lap: [171, 200], flag: 'checkered', replay: false, unit: 'mph', speed: 200, rows: [{ place: 1, number: 43, name: 'Rainey', you: true }] }); assert.equal(cloth(b.flag), 'chequered'); assert.equal(b.rows![0].number, 43); assert.equal(cloth('yellow'), 'yellow'); assert.equal(cloth(undefined), undefined);
   });
   test('American television counts down the laps, and the flag says the rest', () => {
-    assert.deepEqual(lapLine({ lap: [171, 200] }), { text: '30 TO GO' }); assert.deepEqual(lapLine({ lap: [199, 200], flag: 'green' }), { text: '2 TO GO' });
+    assert.deepEqual(lapLine({ lap: [171, 200] }), { text: '30 TO GO' }); assert.deepEqual(lapLine({ lap: [199, 200], flag: 'green' }), { text: '2 TO GO' }); assert.deepEqual(lapLine({ lap: [0, 200] }), { text: '200 TO GO' });
     assert.deepEqual(lapLine({ lap: [200, 200] }), { text: 'LAST LAP', flag: 'white' }); assert.deepEqual(lapLine({ lap: [180, 200], flag: 'yellow' }), { text: 'CAUTION', flag: 'yellow' });
     assert.deepEqual(lapLine({ lap: [200, 200], flag: 'checkered' }), { text: 'FINISH', flag: 'chequered' }); assert.deepEqual(lapLine({ flag: 'green' }), { text: 'GREEN FLAG', flag: 'green' }); assert.equal(lapLine({ lap: 'PACE LAPS' }), null); assert.equal(lapLine({}), null);
   });
@@ -109,6 +110,11 @@ describe('running order', () => {
     assert.deepEqual([1, 2, 3, 4, 11, 12, 13, 21, 22, 43, 111].map(ordinal), ['1ST', '2ND', '3RD', '4TH', '11TH', '12TH', '13TH', '21ST', '22ND', '43RD', '111TH']);
     assert.deepEqual(letters('ctn'), ['CTN', 'SPORTS']); assert.deepEqual(letters('CTN Motorsport'), ['CTN', 'MOTORSPORT']); assert.deepEqual(letters(''), ['LIVE', '']);
   });
+});
+
+describe('lettering for a game of its own', () => {
+  test('everything the help page names can be imported', async () => { const api = await import('../engine/src/index.ts') as Record<string, unknown>; for (const n of ['write', 'fit', 'shadowText', 'ringText', 'thinText', 'romText']) assert.equal(typeof api[n], 'function', n); for (const n of ['FACE', 'DISPLAY', 'DECODER', 'MATRIX']) assert.equal(typeof api[n], 'object', n); });
+  test('a wrong word is explained before anything is drawn', () => { const pen = null as never; assert.throws(() => write(pen, 'A', 0, 0, { face: 'netwrk' as never }), /did you mean face: "network"/); assert.throws(() => write(pen, 'A', 0, 0, { align: 'centre' as never }), /did you mean align: "center"/); assert.throws(() => write(pen, 'A', 0, 0, { colour: 'red' } as never), /did you mean "color"/); assert.throws(() => write(pen, 'A', 0, 0, { size: 0 }), /number above 0/); });
 });
 
 describe('banners', () => {

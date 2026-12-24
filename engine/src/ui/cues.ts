@@ -82,4 +82,8 @@ export function paintCues(c: Ink, rows: readonly string[], bottom: number): void
     romText(c, SIZE, r, left, y + 2, { edge: null, fill: '#ececec' });
   });
 }
+/** How far the black boxes reach to either side. */
+export const cueReach = (rows: readonly string[]): { from: number; to: number } => { const half = (Math.max(0, ...rows.map((r) => r.length)) / 2 + 0.8) * SIZE.rom.w * SIZE.dx; return { from: W / 2 - half, to: W / 2 + half }; };
 export const cueHeight = (rows: number): number => rows * PITCH;
+/** The first line inside the safe area: two rows end at 84, above the faces of people who are filmed. */
+export const CUES_TOP = 24;

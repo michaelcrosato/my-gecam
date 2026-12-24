@@ -1,3 +1,4 @@
+import { options } from '../core/errors.ts';
 import { type Rom, runs, spell } from './rom.ts';
 
 /** Everything in the picture is drawn in a space of 640 x 480 square units; the sheet stretches it to the 720 samples of a line. */
@@ -8,6 +9,7 @@ export type Ink = OffscreenCanvasRenderingContext2D;
 /** Families of the library's own fonts, each with something every computer has behind it. */
 export const FACE = {
   broadcast: '"gc-broadcast", "Helvetica Neue", Helvetica, Arial, sans-serif',
+  network: '"gc-network", "Helvetica Neue Condensed", "Arial Narrow", "gc-broadcast", Arial, sans-serif',
   race: '"gc-race", "Arial Black", Arial, sans-serif',
   gothic: '"gc-gothic-jp", "Hiragino Sans", "Yu Gothic", Meiryo, "Noto Sans CJK JP", sans-serif',
   hand: '"gc-hand", "Marker Felt", "Segoe Print", cursive',
@@ -85,6 +87,28 @@ export function ringText(c: Ink, text: string, x: number, y: number, fill: strin
   for (const [colour, w] of rings) { c.strokeStyle = colour; c.lineWidth = w; c.strokeText(text, 0, 0); }
   c.fillStyle = fill; c.fillText(text, 0, 0);
   c.restore();
+}
+
+export interface Writing {
+  /** Capitals are 0.72 of it. Under 22 the tape eats them. Default 28. */
+  size?: number;
+  face?: Face;
+  color?: string;
+  align?: 'left' | 'center' | 'right';
+  /** At most this wide: first smaller letters, then narrower ones. */
+  width?: number;
+  /** What keeps it readable on any picture: a hard shadow (television, the default), a black ring (car videos), nothing (on a box of your own). */
+  edge?: 'shadow' | 'ring' | 'none';
+}
+/** One line of lettering that survives the tape, for a game's own `g.ui.draw`: `write(c, 'WIND 14', 42, 316, { color: '#f6d31f' })`. `y` is the line it stands on. Returns how wide it is. */
+export function write(c: Ink, text: string | number, x: number, y: number, o: Writing = {}): number {
+  const v = options('write', o, { size: ['positive', 28], face: [Object.keys(FACE).join('|'), 'broadcast'], color: ['string', '#efefea'], align: ['left|center|right', 'left'], width: ['positive', W], edge: ['shadow|ring|none', 'shadow'] }) as Required<Writing>, t = String(text);
+  c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
+  const f = fit(c, t, v.face, v.size, v.width, { min: v.size * 0.7, track: 0.02, word: 0.1 }), left = v.align === 'right' ? x - f.width : v.align === 'center' ? x - f.width / 2 : x;
+  if (v.edge === 'shadow') shadowText(c, t, left, y, v.color, Math.max(2, Math.round(v.size / 9)), f.squeeze);
+  else ringText(c, t, left, y, v.color, v.edge === 'ring' ? [['#0a0a0a', Math.max(5, v.size * 0.2)]] : [], f.squeeze);
+  c.restore();
+  return f.width;
 }
 
 let scratch: OffscreenCanvas | null = null;

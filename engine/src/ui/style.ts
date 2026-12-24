@@ -10,6 +10,7 @@ export const STYLES: Record<Style, { about: string; caption: CaptionStyle }> = {
   race: { about: 'the opening of a Japanese street-racing video', caption: 'race' },
   film: { about: 'the title card of a documentary film', caption: 'documentary' },
   station: { about: 'the opening of a local television programme', caption: 'news' },
+  network: { about: 'American network sports of the 1980s', caption: 'network' },
 };
 
 /** The style that suits a game that did not choose one: the camera says most, the genre the rest. */
@@ -17,13 +18,13 @@ export function styleFor(spec: Pick<GameSpec<any>, 'camera' | 'controls'>): Styl
   const id = typeof spec.camera === 'object' ? spec.camera.id : spec.camera ?? 'vhs';
   if ((typeof spec.camera === 'object' && spec.camera.film) || /^film/.test(id)) return 'film';
   if (id === 'dashcam' || id === 'cctv') return 'evidence';
+  if (id === 'betacam') return spec.controls === 'drive' ? 'network' : 'station';
   if (spec.controls === 'drive' || id === 'onboard') return 'race';
-  if (id === 'betacam') return 'station';
   if (spec.controls === 'shooter') return 'evidence';
   return 'tape';
 }
-/** The game's own choice or the one that suits it, with the channel on the station's sign. */
-export function lookOf(g: Game | { spec: GameSpec<any> }): { style: Style; caption: CaptionStyle; station: string } {
+/** The game's own choice or the one that suits it, with the channel on the station's sign and the network's letters. */
+export function lookOf(g: Game | { spec: GameSpec<any> }): { style: Style; caption: CaptionStyle; station: string; letters: string } {
   const spec = (g as { spec: GameSpec<any> }).spec, style = spec.style ?? styleFor(spec);
-  return { style, caption: choose('game', 'style', style, STYLES).caption, station: spec.station ?? '6' };
+  return { style, caption: choose('game', 'style', style, STYLES).caption, station: spec.station ?? '6', letters: spec.station ?? '' };
 }

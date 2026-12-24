@@ -1,9 +1,10 @@
 import { fit, H, type Ink, isJapanese, presence, ringText, romText, SHEET, shadowText, thinText, W } from './lettering.ts';
+import { paintLowerThird } from './network.ts';
 import { DISPLAY } from './rom.ts';
 
-export type CaptionStyle = 'news' | 'cops' | 'documentary' | 'race' | 'home';
+export type CaptionStyle = 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network';
 export interface CaptionText { title: string; sub: string; station: string }
-interface Look { into: number; out: number; /** Lowest line it writes on, to keep clear of a date stamp. */ foot: number; /** Comes in from the left instead of fading. */ slides?: boolean; paint(c: Ink, t: CaptionText): void }
+interface Look { into: number; out: number; /** Lowest line it writes on, to keep clear of a date stamp. */ foot: number; /** Its uppermost line. */ head: number; /** Comes in from the left instead of fading. */ slides?: boolean; paint(c: Ink, t: CaptionText): void }
 
 /** The station's sign: a blue disc with speed lines, the channel standing on it. */
 export function badge(c: Ink, x: number, y: number, r: number, channel: string): void {
@@ -22,7 +23,7 @@ export function badge(c: Ink, x: number, y: number, r: number, channel: string):
 const LEFT = 52;
 const styles: Record<CaptionStyle, Look> = {
   // Early-90s local news: name in white, programme or job in yellow, a rule in the station's red, everything with a hard shadow.
-  news: { into: 0.28, out: 0.28, foot: 434, paint(c, { title, sub, station }) {
+  news: { into: 0.28, out: 0.28, foot: 434, head: 334, paint(c, { title, sub, station }) {
     const bx = W - 92, by = 384, name = title.toUpperCase(), width = bx - 42 - LEFT, a = fit(c, name, 'broadcast', 45, width, { min: 33, track: 0.035, word: 0.16 });
     shadowText(c, name, LEFT, 369, '#ededec', 5, a.squeeze);
     const bar = c.createLinearGradient(0, 378, 0, 388); bar.addColorStop(0, '#ea2a50'); bar.addColorStop(1, '#a30f34');
@@ -32,7 +33,7 @@ const styles: Record<CaptionStyle, Look> = {
     badge(c, bx, by, 38, station);
   } },
   // The police programme: plain medium sans, not quite white, no shadow to speak of.
-  cops: { into: 0.35, out: 0.45, foot: 426, paint(c, { title, sub }) {
+  cops: { into: 0.35, out: 0.45, foot: 426, head: 356, paint(c, { title, sub }) {
     const rows: [string, number, number][] = sub ? [[title, 35, 384], [sub, 29, 419]] : [[title, 35, 404]];
     for (const [t, size, y] of rows) {
       const f = fit(c, t, 'broadcast', size, 540, { min: size * 0.75, track: 0.03, word: 0.2 });
@@ -40,13 +41,13 @@ const styles: Record<CaptionStyle, Look> = {
     }
   } },
   // Film titles: a bookish serif that comes and goes slowly.
-  documentary: { into: 0.9, out: 0.9, foot: 419, paint(c, { title, sub }) {
+  documentary: { into: 0.9, out: 0.9, foot: 419, head: 342, paint(c, { title, sub }) {
     const put = (t: string, size: number, y: number, track: number): void => { const f = fit(c, t, 'film', size, 500, { min: size * 0.72, track, word: 0.08 }); c.save(); c.translate(LEFT + 6, y); c.scale(f.squeeze, 1); c.filter = 'blur(0.55px)'; c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 7; c.shadowOffsetX = 1; c.shadowOffsetY = 2; c.fillStyle = '#efe9da'; c.fillText(t, 0, 0); c.restore(); };
     put(title, 40, sub ? 374 : 404, 0.01);
     if (sub) put(sub, 29, 411, 0.02);
   } },
   // Motorsport television and car videos: fast, slanted, loud. Japanese text gets the heavy outlined gothic.
-  race: { into: 0.16, out: 0.12, foot: 424, slides: true, paint(c, { title, sub }) {
+  race: { into: 0.16, out: 0.12, foot: 424, head: 326, slides: true, paint(c, { title, sub }) {
     const jp = isJapanese(title);
     if (jp) {
       const f = fit(c, title, 'gothic', 50, 540, { min: 34, track: 0.02 });
@@ -63,7 +64,7 @@ const styles: Record<CaptionStyle, Look> = {
     }
   } },
   // The title function of a home camcorder: its own block letters in one of eight colours.
-  home: { into: 0, out: 0, foot: 414, paint(c, { title, sub }) {
+  home: { into: 0, out: 0, foot: 414, head: 218, paint(c, { title, sub }) {
     const put = (t: string, y: number, fill: string, big: boolean): void => {
       const [least, most] = big ? [2.9, 3.5] : [1.7, 1.95], columns = Math.floor(568 / (DISPLAY.w * least)), rows = [''];
       for (const w of t.split(' ')) { const r = rows[rows.length - 1]; if (r && r.length + 1 + w.length > columns) rows.push(w); else rows[rows.length - 1] = r ? `${r} ${w}` : w; }
@@ -72,7 +73,13 @@ const styles: Record<CaptionStyle, Look> = {
     put(title, sub ? 296 : 326, '#f0e24a', title.length <= 32);
     if (sub) put(sub, 376, '#e9e9e9', false);
   } },
+  // American network sports: the box slides in, with the car's number in front of the name.
+  network: { into: 0.2, out: 0.16, foot: 432, head: 334, slides: true, paint(c, { title, sub, station }) { paintLowerThird(c, title, sub, station); } },
 };
+/** How far a caption is moved up so as not to write over what stands at the foot. */
+const lift = (look: Look, low: number): number => 2 * Math.ceil(Math.max(0, look.foot - low) / 2);
+/** The first line a caption leaves free above itself. */
+export const captionTop = (style: CaptionStyle, low: number): number => styles[style].head - lift(styles[style], low);
 /** A leaning bar, as the graphics computers of the time drew them. */
 export function slab(c: Ink, x: number, y: number, w: number, h: number): void { const s = h * 0.2; c.beginPath(); c.moveTo(x + s, y); c.lineTo(x + w + s, y); c.lineTo(x + w - s, y + h); c.lineTo(x - s, y + h); c.closePath(); c.fill(); }
 
@@ -91,5 +98,5 @@ export function paintCaption(c: Ink, style: CaptionStyle, text: CaptionText, k: 
     look.paint(p, text); p.restore();
     done = { key, sheet };
   }
-  c.save(); c.setTransform(1, 0, 0, 1, look.slides ? Math.round((1 - k) * -SHEET) : 0, -2 * Math.ceil(Math.max(0, look.foot - low) / 2)); c.globalAlpha = look.slides ? 1 : k; c.drawImage(done.sheet, 0, 0); c.restore();
+  c.save(); c.setTransform(1, 0, 0, 1, look.slides ? Math.round((1 - k) * -SHEET) : 0, -lift(look, low)); c.globalAlpha = look.slides ? 1 : k; c.drawImage(done.sheet, 0, 0); c.restore();
 }

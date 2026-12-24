@@ -1,4 +1,4 @@
-import { game, THREE } from 'gecam';
+import { game, THREE, write } from 'gecam';
 import type { Game } from 'gecam';
 import type { Board, Ui } from 'gecam/ui/index.ts';
 
@@ -40,6 +40,12 @@ const order = (t: number): Board => ({
   rows: [{ place: 1, name: 'Moreau', gap: '12' }, { place: 2, name: 'Hayashi', gap: '+4.1' }, { place: 3, name: 'Lindqvist', gap: `+${(6.3 + Math.sin(t) * 0.4).toFixed(1)}`, you: true }, { place: 4, name: 'Da Costa', gap: '+9.8' }, { place: 5, name: 'Whitlock', gap: '+21' }],
 });
 
+/** The same for American television: car numbers, laps to go, flags. */
+const sunday = (t: number, more: Partial<Board> = {}): Board => ({
+  lap: [171, 200], position: [16, 22], speed: 268 + 9 * Math.sin(t), ...more,
+  rows: [['Rainey', 7], ['Castle', 11], ['Whitlock', 28], ['Mayfield', 3], ['Dempsey', 17], ['Spears', 88], ['Barlow', 30], ['Tarpley', 60], ['Orrick', 67], ['Kowalski', 15], ['Bodine', 9], ['Pruitt', 21], ['Hale', 5], ['Sutter', 44], ['Coyle', 71], ['Ware', 43]].map(([name, number], i) => ({ place: i + 1, name: String(name), number, you: i === 15 })),
+});
+
 /** A game's own drawing: the focus frame of a viewfinder, narrow samples and all. */
 function viewfinder(c: OffscreenCanvasRenderingContext2D, time: number) {
   c.scale(1.125, 1); // from here on 640 x 480 with square corners
@@ -47,8 +53,11 @@ function viewfinder(c: OffscreenCanvasRenderingContext2D, time: number) {
   for (const [colour, w] of [['#050505', 8], ['#efefef', 4]] as const) { c.strokeStyle = colour; c.lineWidth = w; c.beginPath(); for (const [x, y] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) { c.moveTo(320 + x * s, 240 + y * (s - 18)); c.lineTo(320 + x * s, 240 + y * s); c.lineTo(320 + x * (s - 18), 240 + y * s); } c.stroke(); }
 }
 
+/** Another one, in ready-made lettering and only twice a second. */
+function wind(c: OffscreenCanvasRenderingContext2D) { c.scale(1.125, 1); write(c, 'WIND 14 MPH', 42, 366, { face: 'network', color: '#f6d31f', size: 26 }); }
+
 function* reel(g: Game, ui: Ui) {
-  const shot = (camera: Parameters<Game['cam']['use']>[0], time: string) => { g.cam.stamp(null); for (const id of ['battery', 'tape', 'rounds']) ui.gauge(id, null); ui.race(null); ui.draw(null); g.cam.use(camera); g.sky.time = time; g.cam.cut(() => undefined); };
+  const shot = (camera: Parameters<Game['cam']['use']>[0], time: string) => { g.cam.stamp(null); for (const id of ['battery', 'tape', 'rounds', 'tires', 'fuel']) ui.gauge(id, null); ui.race(null); ui.draw(null); g.cam.use(camera); g.sky.time = time; g.cam.cut(() => undefined); };
   {
     shot('hi8', '1994-10-21 23:47'); g.cam.stamp('camcorder');
     ui.gauge('battery', () => 0.62); ui.gauge('tape', () => 41); ui.draw(viewfinder);
@@ -73,6 +82,11 @@ function* reel(g: Game, ui: Ui) {
     shot('onboard', '1993-11-05 00:43'); ui.race(() => ({ speed: 278 + 6 * Math.sin(g.time) })); ui.caption('湾岸線 最終対決', '首都高速 午前0時43分', { style: 'race', seconds: 4.8 }); yield 5;
 
     shot('onboard', '1993-11-05 05:50'); ui.caption('Kenji Mori', 'Skyline, 620 PS', { style: 'race', seconds: 4.8 }); yield 5;
+
+    shot('betacam', '1987-09-27 15:10'); ui.race(() => sunday(g.time), { look: 'network' }); ui.gauge('tires', () => 0.62, { bar: true }); ui.gauge('fuel', () => '9 LAPS'); ui.draw(wind, { every: 0.5 });
+    ui.subtitle('Thirty to go, and nobody down there is lifting.', { who: 'Booth' }); yield 5;
+    ui.race(() => sunday(g.time, { flag: 'yellow' }), { look: 'network' }); ui.banner('WRECK AHEAD - GO LOW', { color: 'red', seconds: 3.5 }); yield 3.8;
+    ui.draw(null); ui.race(() => ({ replay: true }), { look: 'network' }); ui.caption('#43 Dale Rainey', 'Cedar Gap, Tennessee', { style: 'network', seconds: 3.6 }); yield 4;
 
     shot('film16color', '1988-09-12 18:10'); ui.caption('Ruth Halvorsen', 'Kestrel, Alaska', { style: 'documentary', seconds: 4.8 }); yield 5;
 

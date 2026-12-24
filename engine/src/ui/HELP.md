@@ -1,12 +1,14 @@
 # g.ui - what is written on the screen
 
-Two layers. **In the picture** (stamps, captions, speech, readings) goes through the tape and is in saved clips. **Over the picture**
-(goal, messages, prompts, questions, all screens) stays sharp and is not. Title, how to play, pause, settings, results, credits and
-the phone layout are there already: do not build your own.
+Two layers. **In the picture** (stamps, captions, speech, readings, boards) goes through the tape and is in saved clips. **Over the
+picture** (goal, messages, prompts, questions, all screens) stays sharp and is not. Title, how to play, pause, settings, results,
+credits and the phone layout are there already: do not build your own. The title card gives way to the running demo after a few
+seconds, with everything your game writes: let the autopilot begin with something worth watching.
 
 ```ts
 g.ui.goal('Find the three reels');                    // under 60 letters; shown a while when it changes and again in the pause menu
 g.ui.tell('Hold {crouch} to hide', { title: 'Tip' }); // {action} becomes the player's own button, key or touch picture
+g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }); // big and short, at the top of the picture; ' - ' starts a new row
 g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district'); // name or place, in the style of the programme; can be waited for
 g.ui.subtitle('Did you hear that?', { who: 'Owen' }); // closed captions; person.say() does this by itself
 g.ui.gauge('battery', () => g.player.torch.battery, { warn: (v) => v < 0.2 });
@@ -20,44 +22,47 @@ g.run(function* () {
 | call | options and defaults |
 |---|---|
 | `tell(text, o)` | `seconds` (by length), `title` |
-| `caption(title, sub, o)` | `style` news, cops, documentary, race, home (follows the camera), `seconds` (about 4) |
+| `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
+| `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
 | `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice |
 | `gauge(id, read, o)` | three at most; `null` removes. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar; `label`; `warn` blinks |
 | `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile |
-| `draw((c, time) => ...)` | your own drawing before the tape, every picture, 720 x 480. Pixels are narrow: `c.scale(1.125, 1)` first makes it 640 x 480 with round circles. Strokes under 3 units do not survive the tape |
-| `race(() => ({ ... }))` | motorsport graphics, below |
+
+**Look**: title, results, captions, banner and board share one, picked from camera and controls. Choose with `style` in game():
+`tape` cassette label (hi8, vhs) - `evidence` police label (dashcam, cctv, shooter) - `race` Japanese street-race video (onboard, drive) -
+`film` documentary (film16, film16color) - `station` local television, `station: '6'` (betacam) - `network` American sports of the
+1980s, `station: 'CTN'` (betacam with drive). Results: `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found'] })`, four lines.
 
 **Date stamps** belong to the camera: `g.cam.stamp('camcorder')` REC, counter and date; `'dashcam'` big clock with M and L; `'cctv'`
 camera name and date, `lines: () => ['CAM 03 LOBBY']`; `'bodycam'` one line, `lines: () => ['UNIT 2217']`. `corner: 'tl' | 'tr' | 'bl' | 'br'`.
-Captions, speech and readings keep clear of them.
 
-**Racing**, asked ten times a second; leave out what you do not need. Your row stays visible in a long list. Japanese text is fine:
+**Racing**, asked ten times a second; leave out what you do not need. Your row stays visible in a long list; Japanese text is fine.
 ```ts
-g.ui.race(() => ({ lap: [3, 12], position: [2, 8], time: '1:42.7', speed: car.kmh,
-  rows: order.map((c, i) => ({ place: i + 1, name: c.name, gap: c.gap, you: c === car })) }));
-g.ui.caption('湾岸線 最終対決', '午前0時43分', { style: 'race' });
+const race = g.vehicles.race(track, { cars, laps: 30 });  g.ui.race(() => race.board(car), { look: 'network' });   // it has everything ready; or by hand:
+g.ui.race(() => ({ lap: [171, 200], position: [16, 22], time: '1:42.7', speed: car.kmh, flag: 'yellow',   // green yellow white red chequered
+  rows: order.map((c, i) => ({ place: i + 1, number: c.no, name: c.name, gap: c.gap, you: c === car })) }));
+g.ui.race(() => ({ replay: true }));                  // slow motion: only the word REPLAY. g.ui.race(null) takes the board away
+g.ui.caption('#43 Dale Rainey', 'Cedar Gap, Tennessee', { style: 'network' });   // the car's number gets a box of its own
 ```
+`look` `race` (laps done, km/h) or `network` (laps to go, mph; TIRES and FUEL as gauges); by itself it follows `style`.
 
-**Title, results and captions share one look**, picked from the camera and the controls. Choose with `style` in game():
+**Your own drawing**, before the tape, in 720 x 480 narrow samples: scale first, then work in 640 x 480 with round circles.
+```ts
+import { write } from 'gecam';
+g.ui.draw((c, time) => { c.scale(1.125, 1); write(c, 'WIND 14', 42, 316, { color: '#f6d31f', face: 'network' }); }, { every: 0.1 });
+```
+`every` (seconds) keeps the last drawing in between; without it every picture costs 1 to 2 ms. `write(c, text, x, y, o)`: `size` 28, `face`
+broadcast network race gothic (Japanese) hand typewriter film, `color`, `align` left center right, `width` at most, `edge` shadow ring none.
+Also from 'gecam': `FACE` (font families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', x, y)`
+for camera lettering (DISPLAY, DECODER, MATRIX). Under size 22, or strokes under 3 units, nothing survives the tape. Taken already: boards and
+readings at the top left and right, banners at the top centre, names y 330 to 432, speech y 380 to 440 (24 to 84 while a name shows).
 
-| style | looks like | picked for |
-|---|---|---|
-| `tape` | cassette label, handwritten | hi8, vhs |
-| `evidence` | police label, typed | dashcam, cctv, shooter |
-| `race` | Japanese street-race video | onboard, drive |
-| `film` | documentary title card | film16, film16color |
-| `station` | local television, channel on the sign (`station: '6'`) | betacam |
+**Phones**: controls follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first;
+`pad: null, keys: null` takes an action away everywhere. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say
+who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() => suspects.filter((p) => p.alive))`. Never put bystanders in that list.
 
-Results come from `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found', 'Seen twice'] })`: four lines at most.
-
-**Phones**: thumb controls follow from `controls` and from what your game reads; your own button actions get a button. Things to use pop
-up next to the thumb. Cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger:
-`g.ui.targets(() => suspects.filter((p) => p.alive && !p.surrendered))`. Never put bystanders in that list.
-
-**Listening player**: `g.ui.voice` is how loud the player is at the microphone, 0..1. Reading it adds the switch to Settings; it stays 0
-until the player turns it on, so the game must work without.
-
-**Autopilot**: on the title screen questions answer themselves with the first answer after a moment; `g.ui.answer('leave')` picks another.
+**Also**: `g.ui.voice` is how loud the player is at the microphone, 0..1; reading it adds the switch to Settings, and it stays 0 until the player
+turns it on. On the title screen questions answer themselves with the first answer; `g.ui.answer('leave')` in the autopilot picks another.
 
 Mistakes people make: long goals (nobody reads while running), a `tell` for what a prompt already says, `gauge(id, value)` instead of a
 function, calling `caption` for speech, reading `pick.value` before `yield pick`.
