@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import type { Game, Pad, Place, Route, Target } from '../contract.ts';
+import type { Game, Pad, Place, Route, Target, Vehicle } from '../contract.ts';
 import type { VirtualSource } from '../input/input.ts';
 import { fail } from './errors.ts';
 
@@ -8,6 +8,8 @@ const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 
 /** The bot's hands: presses the same actions a player would, with a person's pace and small mistakes. */
 export class Bot implements Pad {
+  /** How to land an aircraft: put here by the aircraft themselves, so that games without them do not carry it. */
+  static pilot: ((g: Game, pad: Pad, plane: Vehicle, route: Route) => boolean) | null = null;
   private g: Game;
   private v: VirtualSource;
   private route: { to: Vector3; way: Vector3[]; at: number } | null = null;
@@ -73,6 +75,13 @@ export class Bot implements Pad {
     car.controls = keep;
   }
   private driver: { step(car: any, dt: number): void } | null = null;
+
+  land(route: Route): boolean {
+    const plane = this.g.player.vehicle;
+    if (!plane || !Bot.pilot) fail('autopilot.land', 'the player is not in an aircraft', 'call g.player.fly(plane) in build().');
+    if (!route?.at) fail('autopilot.land', 'there is no strip to land on', "pass a strip's route: pad.land(land.strips[1].route).");
+    return Bot.pilot(this.g, this, plane, route);
+  }
 
   flyTo(to: Place, o: { height?: number; kmh?: number } = {}): boolean {
     const plane = this.g.player.vehicle;

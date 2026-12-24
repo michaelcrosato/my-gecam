@@ -364,6 +364,8 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'l
   lookAt(what: Place | Target, o?: { speed?: number }): boolean;
   /** Drives the player's car along a route. */
   drive(route: Route, o?: { kmh?: number; skill?: number }): void;
+  /** Takes off if need be, flies to a strip and lands there. True when it stands. */
+  land(route: Route): boolean;
   /** Flies the player's aircraft towards a point at a height. */
   flyTo(to: Place, o?: { height?: number; kmh?: number }): boolean;
 }

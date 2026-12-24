@@ -31,7 +31,7 @@ function slim(gameDir, only) {
     },
   };
 }
-const engine = (minify, thin) => ({ name: 'gecam', setup(b) {
+const engine = (minify, thin, only) => ({ name: 'gecam', setup(b) {
   b.onResolve({ filter: /^gecam$/ }, () => ({ path: path.join(SRC, 'index.ts') }));
   b.onResolve({ filter: /^gecam\// }, (a) => ({ path: path.join(SRC, a.path.slice(6)) }));
   if (minify) b.onLoad({ filter: /engine\/src\/.*\.ts$/ }, async (a) => {
@@ -39,6 +39,7 @@ const engine = (minify, thin) => ({ name: 'gecam', setup(b) {
     let s = await fs.promises.readFile(a.path, 'utf8');
     if (thin && a.path === path.join(SRC, 'parts.ts')) s = thin.parts(s);
     if (thin && a.path === path.join(SRC, 'place/index.ts')) s = thin.places(s);
+    if (thin && a.path === path.join(SRC, 'vehicles/aircraft.ts') && !only.has('kind:aircraft')) s = `export const makeAircraft = (): any => { throw new Error('This game was packed without aircraft. Fix: name the aircraft as a plain string in the source.'); };`;
     return { loader: 'ts', contents: s.replace(/\/\* wgsl \*\/ `((?:\\[\s\S]|\$\{(?:[^{}]|\{[^{}]*\})*\}|[^`\\])*)`/g, (_, w) => '`' + w.replace(/^\s*\/\/\/?.*$/gm, '').replace(/(^|[\s;{}])\/\/[^\n]*$/gm, '$1').replace(/\/\*[\s\S]*?\*\//g, '').replace(/[ \t]+$/gm, '').replace(/^[ \t]+/gm, '').replace(/\n{2,}/g, '\n') + '`') };
   });
 } });
@@ -54,7 +55,7 @@ export async function bundle(gameDir, { minify = false, only = null } = {}) {
     const r = await build({
       stdin: { contents: `import spec from ${JSON.stringify(entry)};\nimport { boot } from 'gecam/boot.ts';\nif (!spec || typeof spec.build !== 'function') throw new Error('game.ts must end with: export default game({ ... })');\nvoid boot(spec);`, resolveDir: ROOT, loader: 'ts' },
       bundle: true, write: false, format: 'esm', target: 'es2024', minify, legalComments: 'none', logLevel: 'silent', sourcemap: minify ? false : 'inline', sourcesContent: false,
-      plugins: [threeSmall, engine(minify, only && slim(gameDir, only))], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, treeShaking: true,
+      plugins: [threeSmall, engine(minify, only && slim(gameDir, only), only)], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, treeShaking: true,
     });
     return { code: r.outputFiles[0].text, ms: Math.round(performance.now() - t), meta: r.metafile };
   } catch (e) {

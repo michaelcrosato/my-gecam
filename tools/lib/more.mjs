@@ -18,7 +18,7 @@ async function buildGame(dir, { stage, seconds = 60, say = () => {} }) {
   const items = loadIndex(dir), s = await stage(dir); let st;
   try { await s.call('begin', true); st = await s.call('advance', seconds, 0.1); } finally { await s.close(); }
   const written = [...mentioned(dir, items)].filter((id) => !id.startsWith('place:') || items[id]?.always), ids = [...withNeeds(new Set([...st.used, ...written]), items)].filter((id) => !id.includes(':'));
-  const { code } = await bundle(dir, { minify: true, only: new Set([...st.parts, ...st.used]) }), files = {}, index = {}, by = {};
+  const { code } = await bundle(dir, { minify: true, only: new Set([...st.parts, ...st.used, ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index);
   const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
