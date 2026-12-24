@@ -21,6 +21,10 @@ export interface Flown {
   readonly mass: number;
   /** Weight the speeds are written for. */
   readonly usual: number;
+  /** Ice on the wings, 0..1. */
+  readonly ice?: number;
+  /** How well brakes hold there: 1 on dry ground, less on snow. */
+  grip?(x: number, z: number): number;
   /** Height of the ground, without trees. */
   land(x: number, z: number): number;
 }
@@ -97,7 +101,7 @@ export class Pilot {
   constructor(a: Flown) { this.a = a; this.alpha = 0; this.lever = a.sticks.throttle; }
 
   /** Approach speed for today's weight. */
-  private get slowly(): number { const a = this.a; return a.spec.speeds.approach * 0.95 * Math.sqrt(a.mass / a.usual); }
+  private get slowly(): number { const a = this.a; return a.spec.speeds.approach * 0.95 * Math.sqrt(a.mass / a.usual) * (1 + 0.16 * (a.ice ?? 0)); }
   /** What to do next. The same goal again changes nothing. */
   set(goal: Goal): void {
     const g = this.goal as any, n = goal as any;
@@ -166,7 +170,7 @@ export class Pilot {
     let to: number, v = 11; this.lined ||= s.length - d > room || d < start;
     if (this.lined) { to = s.heading - clamp(off / 14, -0.6, 0.6); v = Math.abs(wrap(to - h)) > 0.4 ? 4.2 : 6; if (Math.abs(wrap(s.heading - h)) < 0.22 && Math.abs(off) < 8) { this.phase = 'rolling'; this.stuck = 0; return; } } else { to = s.heading + Math.PI + clamp((off - 4) / 14, -0.6, 0.6); if (Math.abs(wrap(to - h)) > 0.5) v = 4.2; else if (d < start + 45 || s.length - d > room - 45) v = 5; }
     const e = wrap(to - h); o.yaw = clamp(e * 1.6, -1, 1); o.roll = 0; o.pitch = 0; o.flaps = 0;
-    const err = v - a.now.ground; o.throttle = clamp(0.1 + err * 0.16 + this.stuck, 0, 0.9); o.brake = clamp((-err - 0.4) * 0.45, 0, 0.7); this.stuck = a.now.ground < 0.6 ? Math.min(0.5, this.stuck + 0.004) : this.stuck * 0.98;
+    const err = v - a.now.ground; o.throttle = clamp(0.1 + err * 0.16 + this.stuck, 0, this.stuck > 0.45 ? 1 : 0.9); o.brake = clamp((-err - 0.4) * 0.45, 0, 0.7); this.stuck = a.now.ground < 0.6 ? Math.min(0.5, this.stuck + 0.004) : this.stuck * 0.98;
   }
   private roll(dt: number): void {
     const a = this.a, p = a.position, s = this.here!, o = this.out, off = beside(s, p.x, p.z), v = Math.max(8, a.now.ground), aim = s.heading - clamp(off / (v * 1.6), -0.3, 0.3), e = wrap(aim - a.now.heading * RAD);
@@ -217,7 +221,7 @@ export class Pilot {
   /** Bank, and metres per second up. The angle that carries the weight is learnt from what the climb dial says, slowly. */
   private aim(bank: number, vs: number, dt: number): void {
     // Slow means no steep turns: in a bank the wings have to carry more.
-    { const a = this.a, stall = a.spec.speeds.approach * 0.92 * Math.sqrt(a.mass / a.usual) * (a.sticks.flaps > 1 ? 0.93 : 1), most = Math.max(0.12, Math.acos(clamp((stall / Math.max(12, a.now.cas)) ** 2, 0.4, 0.995))); bank = clamp(bank, -most, most); }
+    { const a = this.a, stall = a.spec.speeds.approach * 0.92 * Math.sqrt(a.mass / a.usual) * (a.sticks.flaps > 1 ? 0.93 : 1) * (1 + 0.16 * (a.ice ?? 0)), most = Math.max(0.12, Math.acos(clamp((stall / Math.max(12, a.now.cas)) ** 2, 0.4, 0.995))); bank = clamp(bank, -most, most); }
     const n = this.a.now, V = Math.max(15, n.tas), S = this.a.spec.speeds, off = vs + n.sink, guess = clamp(0.085 * (S.approach * 1.2 / Math.max(12, n.cas)) ** 2 - 0.045 - 0.05 * this.a.sticks.flaps / 3, -0.09, 0.22);
     if (Math.abs(this.a.now.bank) < 40) this.alpha = clamp(this.alpha + (clamp(off / V, -0.06, 0.06) * 0.35) * dt, -0.08, 0.1);
     const lean = (1 / Math.max(0.5, Math.cos(n.bank * RAD)) - 1) * (guess + 0.07); this.fly(bank, vs / V + guess + this.alpha + lean + clamp(off / V, -0.05, 0.05) * 0.35, dt);
@@ -259,7 +263,7 @@ export class Pilot {
       // Low over the land, as fast as it goes, until height and speed together are just what the flaps can still take away before the strip.
       const safe = this.lowest(700) + clamp(36 + left * 0.025, 36, 72), want = gateHigh + left * 0.05, height = Math.max(Math.min(clamp(want, safe, safe + 30), Math.max(safe - 30, roof)), Math.min(want, gateHigh - Math.max(0, left - 500) * this.slope * 0.6), left > 1500 ? p.y + this.short() + 60 : -1e9), end = this.slowly * 1.06, thin = a.now.tas / Math.max(1, a.now.cas);
       const D = Math.max(0, left + app.final + MORE - 120), may = Math.sqrt(end * end + 2 * G * Math.max(0, 0.115 * Math.min(D, 800) + 0.062 * Math.max(0, D - 800) - Math.max(0, p.y - s.ay - 8))) / thin, speed = clamp(may, S.approach * 1.14, S.cruise * 1.14), fast = a.now.cas - speed;
-      this.guard(this.bearing(), height, speed, dt); if (fast > 2 && !this.dodge) { o.throttle = Math.min(o.throttle, 0.04); this.lever = Math.min(this.lever, 0.1); if (a.now.cas < S.approach * 1.62) o.flaps = a.now.cas < S.approach * 1.44 ? (left < 1200 ? 3 : 2) : 1; } else if (left < 700 && a.now.cas < S.approach * 1.35) o.flaps = 2; return false;
+      this.guard(this.bearing(), height, speed, dt); if (fast > 2 && !this.dodge) { o.throttle = Math.min(o.throttle, 0.04); this.lever = Math.min(this.lever, 0.1); if (a.now.cas < S.approach * 1.62) o.flaps = a.now.cas < S.approach * 1.44 ? (left < 1200 ? 3 : 2) : 1; } else if (left < 700 && a.now.cas < S.approach * 1.35 && p.y > gateHigh - 25) o.flaps = 2; return false;
     }
     const goal = { x: g.x, z: g.z }, d = Math.hypot(goal.x - p.x, goal.z - p.z); if (!this.path.length) this.path = this.way(p, goal, 0, null);
     if (d < (g.near ?? Math.max(60, a.now.tas * 1.4, S.cruise > 150 ? a.now.tas ** 2 / 28 : 0))) { // a jet needs kilometres to turn: passing by is arriving
@@ -270,7 +274,7 @@ export class Pilot {
   /** Like steer, but with an eye on the mountains. */
   private guard(heading: number, height: number, speed: number, dt: number): void { if (!this.heed(null, heading, height, dt)) this.steer(heading, height, speed, dt); }
   /** Metres it climbs per metre flown, at this height and weight. */
-  private get slope(): number { const a = this.a; return (a.spec.speeds.cruise > 150 ? 0.25 : 0.078) * clamp((density(a.position.y) / 1.225 - 0.45) / 0.55, 0.2, 1) * Math.min(1, (a.usual / a.mass) ** 1.5); }
+  private get slope(): number { const a = this.a; return (a.spec.speeds.cruise > 150 ? 0.25 : 0.078) * clamp((density(a.position.y) / 1.225 - 0.45) / 0.55, 0.2, 1) * Math.min(1, (a.usual / a.mass) ** 1.5) * (1 - 0.65 * (a.ice ?? 0)); }
   /**
    * Plays the next seconds in the head: turning towards a heading, or with a bank that is held, going for a height. Returns the smallest
    * height over the land on that way, less a margin that grows with time; `end` is where it points then.
@@ -390,25 +394,29 @@ export class Pilot {
   private hilly(p: XZ[], app: Approach): number { let c = 0, s = 0; const y = app.strip.ay + Math.tan(app.angle) * app.final; for (let i = p.length - 1; i >= 0; i -= 2) { const h = this.a.land(p[i].x, p[i].z) + 70 - (y + 20 + s * 0.05); if (h > 0) c += h * 14; s += 180; } return c; }
 
   // ---------------------------------------------------------------------------------------------- landing
-  /** The quick way did not work: now with a long straight and time to slow down. */
-  private get patient(): boolean { return this.tries + this.rounds > 0; }
+  /** The quick way did not work, or ice or thin air leave nothing to spare: a long straight, and time to slow down. */
+  private get patient(): boolean { return this.tries + this.rounds > 0 || (this.a.ice ?? 0) > 0.35 || (this.goal?.do === 'land' && density(this.goal.route.at(0).point.y) < 0.955); }
   private rounds = 0;
   /** Which end, how steep, and how long a last straight: the shortest way in that hills, wind and the length of the strip allow. */
   private choose(r: Route): Approach {
-    const a = this.a, p = a.position, S = a.spec.speeds, w = this.wind(), jet = S.cruise > 150, h0 = a.now.track * RAD, R = this.radius(), size = Math.max(1, S.approach / 36); let best: Approach | null = null;
+    const a = this.a, p = a.position, S = a.spec.speeds, w = this.wind(), jet = S.cruise > 150, h0 = a.now.track * RAD, R = this.radius(), size = Math.max(1, S.approach / 36); const ends: (Approach | null)[] = [null, null], mid = r.at(r.length / 2).point, hold = a.grip?.(mid.x, mid.z) ?? 1;
     for (const back of [false, true]) {
-      const s = stripOf(r, back), head = -(w.x * s.dx + w.z * s.dz), touch = clamp(s.length * 0.2 - 62 + Math.max(0, s.slope) * 500, 8, 80), base = Math.tan(a.spec.glide * RAD), tail = Math.max(0, -head);
-      for (const final of jet ? [9000, 7000, 5200, 3800] : this.patient ? [3200, 2400, 1700, 1150] : [1700, 1150, 850, 620].map((x) => x * size)) {
-        let steep = base; for (let d = 100; d <= final + MORE; d += 90) for (const q of [-60, 0, 60]) { const y = a.land(s.ax - s.dx * d - s.dz * q * Math.min(1, d / 300), s.az - s.dz * d + s.dx * q * Math.min(1, d / 300)) + clamp((d - 50) * (jet ? 0.045 : 0.13), 0, 30) + d * 0.004; steep = Math.max(steep, (y - s.ay) / (d + touch)); }
+      const s = stripOf(r, back), head = -(w.x * s.dx + w.z * s.dz), near = clamp(s.length * 0.2 - 62 + Math.max(0, s.slope) * 500, 8, 80), base = Math.tan(a.spec.glide * RAD), tail = Math.max(0, -head);
+      // A hump just before the strip: aim further down it, as far as the length allows.
+      for (const touch of [near, near + 45, near + 90, near + 135]) if (touch === near || touch < s.length * 0.4) for (const final of jet ? [9000, 7000, 5200, 3800] : this.patient ? [3200, 2400, 1700, 1150] : [1700, 1150, 850, 620].map((x) => x * size)) {
+        let steep = base; for (let d = 30; d <= final + MORE; d += d < 120 ? 18 : 90) for (const q of d < 100 ? [-9, 0, 9] : [-60, 0, 60]) { const y = a.land(s.ax - s.dx * d - s.dz * q * Math.min(1, d / 300), s.az - s.dz * d + s.dx * q * Math.min(1, d / 300)) + (d < 100 ? 3.2 : 0) + clamp((d - 50) * (jet ? 0.045 : 0.13), 0, 30) + d * 0.004; steep = Math.max(steep, (y - s.ay - s.slope * touch) / (d + touch)); }
         const gx = s.ax - s.dx * (final + MORE), gz = s.az - s.dz * (final + MORE), may = s.ay + Math.max(steep, STEEP) * (final + MORE + touch) + 6; let rim = -1e9; for (let i = 0; i < 8; i++) for (const k of [350, 750]) rim = Math.max(rim, a.land(gx + Math.sin(i * 0.785) * k, gz - Math.cos(i * 0.785) * k) - (k > 500 ? 40 : 0));
         // Metres to fly: to the gate, with both turns, and down the last straight.
         const d = Math.hypot(gx - p.x, gz - p.z), to = Math.atan2(gx - p.x, -(gz - p.z)), way = d + R * (d < 300 ? 0 : Math.abs(wrap(to - h0))) * 0.6 + R * Math.abs(wrap(s.heading - (d < 300 ? h0 : to))) + final;
-        const shut = Math.max(0, rim + 70 - may), walls = Math.max(0, this.obstacle(s.bx, s.by, s.bz, s.dx, s.dz, 1500) - 0.09), roll = Math.max(0, 150 * ((S.approach + tail) / S.approach) ** 2 * (s.slope < -0.02 ? 1.5 : 1) + 90 - s.length * 0.8);
-        const cost = Math.max(0, steep - base) * 1500 + Math.max(0, Math.atan(steep) / RAD - 7) * 260 + tail * tail * 2.4 - Math.min(head, 6) * 2.5 - s.slope * 420 + roll * 0.9 + walls * 160 + way * (jet || this.patient ? 0.002 : 0.028) + shut * 1.4;
-        if (!best || cost < best.cost) best = { strip: s, angle: Math.min(Math.atan(steep), 9 * RAD), final, touch, cost };
+        const shut = Math.max(0, rim + 70 - may), walls = Math.max(0, this.obstacle(s.bx, s.by, s.bz, s.dx, s.dz, 1500) - 0.09), roll = Math.max(0, (150 / hold) * ((S.approach + tail) / S.approach) ** 2 * (s.slope < -0.02 ? 1.5 : 1) + 90 - (s.length - touch + near) * 0.8);
+        const cost = Math.max(0, steep - base) * 1500 + Math.max(0, Math.atan(steep) / RAD - 7) * 260 + tail * tail * 2.4 - Math.min(head, 6) * 2.5 - s.slope * 420 + Math.max(0, -s.slope - 0.015) * 900 + (back ? 16 : 0) + roll * 0.9 + walls * 160 + (touch - near) * 0.07 + way * (jet || this.patient ? 0.002 : 0.028) + shut * 1.4;
+        const e = +back, best = ends[e]; if (!best || cost < best.cost) ends[e] = { strip: s, angle: Math.min(Math.atan(steep), 9 * RAD), final, touch, cost };
       }
     }
-    return best!;
+    const [one, two] = ends as [Approach, Approach];
+    // From far away the nearer end may lie behind a mountain: compare what the ways there really cost.
+    if (!jet && Math.hypot(one.strip.ax - p.x, one.strip.az - p.z) > 5000 && Math.abs(one.cost - two.cost) < 400) for (const e of [one, two]) { let top = -1e9, long = 0, q: XZ = p; for (const x of this.way(p, this.gate(e, MORE), 0, e)) { const l = Math.hypot(x.x - q.x, x.z - q.z); for (let d = 0; d < l; d += 300) top = Math.max(top, a.land(q.x + ((x.x - q.x) * d) / l, q.z + ((x.z - q.z) * d) / l)); long += l; q = x; } e.cost += Math.max(0, top + 70 - p.y) * 0.25 + long * 0.004; }
+    return one.cost <= two.cost ? one : two;
   }
   private gate(p: Approach, more: number): XZ { const s = p.strip, d = p.final + more; return { x: s.ax - s.dx * d, z: s.az - s.dz * d }; }
   private toTouch(p: Approach): number { return p.touch - along(p.strip, this.a.position.x, this.a.position.z); }

@@ -10,6 +10,8 @@ const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 export class Bot implements Pad {
   /** How to land an aircraft: put here by the aircraft themselves, so that games without them do not carry it. */
   static pilot: ((g: Game, pad: Pad, plane: Vehicle, route: Route) => boolean) | null = null;
+  /** How to take off, cross mountains and get to a place: from the aircraft as well. */
+  static flyer: ((g: Game, pad: Pad, plane: Vehicle, to: Place, o: { height?: number; kmh?: number }) => boolean) | null = null;
   private g: Game;
   private v: VirtualSource;
   private route: { to: Vector3; way: Vector3[]; at: number } | null = null;
@@ -135,13 +137,7 @@ export class Bot implements Pad {
 
   flyTo(to: Place, o: { height?: number; kmh?: number } = {}): boolean {
     const plane = this.g.player.vehicle;
-    if (!plane) fail('autopilot.flyTo', 'the player is not in an aircraft', 'call g.player.fly(plane) in build().');
-    const goal = this.where(to), p = plane.position, d = Math.hypot(goal.x - p.x, goal.z - p.z), height = o.height ?? goal.y;
-    const turn = wrap(Math.atan2(goal.x - p.x, -(goal.z - p.z)) / RAD - plane.heading), bank = Math.max(-32, Math.min(32, turn * 0.9)), roll = ((plane as any).bank as number) ?? 0;
-    const climb = Math.max(-9, Math.min(8, (height - p.y) * 0.09)), pitch = ((plane as any).pitch as number) ?? 0;
-    this.v.vector('stick', Math.max(-1, Math.min(1, (bank - roll) * 0.035)), Math.max(-1, Math.min(1, (climb - pitch) * 0.07 + Math.abs(roll) * 0.004)));
-    const want = (o.kmh ?? 170) / 3.6;
-    this.v.set('throttle', Math.max(-1, Math.min(1, (want - plane.speed) * 0.2)));
-    return d < 60;
+    if (!plane || !Bot.flyer) fail('autopilot.flyTo', 'the player is not in an aircraft', 'call g.player.fly(plane) in build().');
+    return Bot.flyer(this.g, this, plane, to, o);
   }
 }

@@ -10,7 +10,7 @@ import type { RayWorld } from '../light/rays.ts';
 import type { Sky } from '../light/sky.ts';
 import { GBuffer, motion } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
-import { SeeThrough } from './see-through.ts';
+import { SeeThrough, smoky } from './see-through.ts';
 
 export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[] }
 
@@ -83,7 +83,7 @@ export class View {
     motion.current.value.copy(this.current);
     motion.previous.value.copy(this.previous);
     this.gbuffer.render(world.scene, this.camera);
-    const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = world.seeThrough.length > 0;
+    const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = smoky(world.seeThrough);
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
     world.sky.record(enc);
     world.table.flush(enc);

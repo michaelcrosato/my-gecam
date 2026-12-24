@@ -114,6 +114,7 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   addHeights(g, terrain.mesh, land);
   land.ground = (x, z) => (land.shore(x, z) < 0 ? 'water' : land.ice(x, z) > 0.5 || land.y(x, z) > (line as number) + 60 || weather.snow.value > 0.6 ? 'snow' : land.shore(x, z) < 45 ? 'gravel' : land.trees(x, z) > 0.4 ? 'dirt' : 'grass');
   const clouds = new Clouds(g, strips[0]?.position.y ?? land.y(0, 0), (x, z) => land.y(x, z));
+  (g as any).clouds = clouds; // aircraft ask how deep they are in one: ice, bumps, blindness
   const scene = g.scene as any, was = scene.onBeforeRender, views = new Set<any>();
   scene.onBeforeRender = (...a: any[]) => { was?.apply(scene, a); if (a[2].layers.mask & 1) terrain.look(a[2]); };
   const see = () => { for (const v of [g.engine.view, ...g.engine.extra.map((x) => x.view)]) if (v.camera.far < 1e5) { v.camera.far = 130000; views.add(v); } };

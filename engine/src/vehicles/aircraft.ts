@@ -7,7 +7,7 @@ import type { Random } from '../core/random.ts';
 import type { Lamp } from '../light/lamps.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { Air } from './flight-air.ts';
-import { autoland } from './flight-bot.ts';
+import { autofly, autoland } from './flight-bot.ts';
 import { buildCraft, type Craft, skis, splitGear } from './flight-build.ts';
 import { HeliFlight } from './flight-heli.ts';
 import { type Flown, type Goal, Pilot, RotorPilot, stripOf } from './flight-pilot.ts';
@@ -19,7 +19,7 @@ import { glb } from '../props/load.ts';
 
 const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 // Registered from here, so that a game without aircraft is packed without all of this.
-Bot.pilot = autoland;
+Bot.pilot = autoland; Bot.flyer = autofly;
 Assets.loader('aircraft', async (item, get) => {
   if (!item.files.model) return { item, scene: null };
   const scene = await glb(await get('model')); if (item.data?.gear) splitGear(scene, item.data.gear.material, item.data.gear.below, item.data.gear.behind);
@@ -209,8 +209,8 @@ export class Aircraft implements Vehicle {
   // ---------------------------------------------------------------------------------------------- a pilot of its own
   /** What a pilot sees of this aircraft. */
   readonly flown: Flown = ((a: Aircraft): Flown => { const f = () => a.flight; return {
-    get position() { return f().position; }, get velocity() { return f().velocity; }, get now() { return f().now; }, get sticks() { return f().sticks; }, get assist() { return f().assist; }, get onGround() { return f().onGround; }, get spec() { return f().spec; }, get tailwheel() { return f().tailwheel; }, get air() { return a.air; }, get mass() { return f().mass; },
-    get usual() { const s = f().spec; return s.empty + s.fuel * (a.rotary ? 0.8 : 1.5) + s.load; }, land: (x, z) => below(a.g, x, 6000, z, a.self).y,
+    get position() { return f().position; }, get velocity() { return f().velocity; }, get now() { return f().now; }, get sticks() { return f().sticks; }, get assist() { return f().assist; }, get onGround() { return f().onGround; }, get spec() { return f().spec; }, get tailwheel() { return f().tailwheel; }, get air() { return a.air; }, get mass() { return f().mass; }, get ice() { return f().ice; },
+    get usual() { const s = f().spec; return s.empty + s.fuel * (a.rotary ? 0.8 : 1.5) + s.load; }, land: (x, z) => below(a.g, x, 6000, z, a.self).y, grip: (x, z) => ({ snow: 0.5, ice: 0.3, water: 0.3, mud: 0.7 } as Record<string, number>)[below(a.g, x, 6000, z, a.self).surface] ?? 1,
   }; })(this);
   private send(goal: Goal): Done {
     const p = (this.brain ??= this.rotary ? new RotorPilot(this.flown) : new Pilot(this.flown)), self = this; for (const r of this.strips) p.knows(r); p.set(goal); let done = false;
@@ -396,7 +396,7 @@ export class Aircraft implements Vehicle {
     try { const p = this.position; this.pilot = g.people.add(id, { at: [p.x, p.y, p.z], name: 'pilot' }); } catch (e) { if (who) throw e; this.g.log(`no pilot: ${(e as Error).message.split('\n')[0]}`); return; }
     const e = this.craft.eye, y = this.craft.yokes[0], p = this.pilot; p.ride(this.object, [e[0], e[1], e[2]]); p.object.userData.solid = false;
     const own = this.craft.grips; if (own) { if (p.body) p.body.wheel = { left: own.left.matrixWorld, right: own.right.matrixWorld }; } else if (y) { grip(this.handLeft, -1); y.add(this.handLeft); if (p.body) p.body.wheel = { left: this.handLeft.matrixWorld, right: this.handRight.matrixWorld }; }
-    for (const [n, x, h, z] of [['ahead', -1, -1.5, -40], ['panel', -0.32, 0.22, -0.8], ['left', -30, -4, -18], ['right', 14, -3, -30], ['engine', -0.14, 0.27, -0.85], ['up', -4, 6, -30]] as const) { const o = new Object3D(); o.position.set(x, h, z); this.object.add(o); this.sights.set(n, o); }
+    for (const [n, x, h, z] of [['ahead', -1, -1.5, -40], ['panel', -0.32, 0.22, -0.8], ['left', -15, -3, -30], ['right', 14, -3, -30], ['engine', -0.14, 0.27, -0.85], ['up', -4, 6, -30]] as const) { const o = new Object3D(); o.position.set(x, h, z); this.object.add(o); this.sights.set(n, o); }
     if (this.craft.headset) { this.craft.headset.matrixAutoUpdate = false; this.object.add(this.craft.headset); }
     this.crew();
   }

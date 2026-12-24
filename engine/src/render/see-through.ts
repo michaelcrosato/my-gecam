@@ -16,6 +16,9 @@ export function layerOf(m: Material): number {
 const exposure = uniform(1), slices = uniform(48), softness = uniform(0.25);
 
 /** Glass (nearest pane) and haze (smoke, rain, sparks), drawn by three.js after the solid world is lit. */
+/** Is there smoke, rain or anything else that the air's light must reach? Window panes do not count. */
+export const smoky = (list: readonly Mesh[]): boolean => list.some((o) => o.visible && layerOf(Array.isArray(o.material) ? o.material[0] : o.material) === LAYER.haze && ((o as any).count ?? 1) > 0 && ((o.geometry as any).instanceCount ?? 1) > 0);
+
 export class SeeThrough {
   readonly glass: RenderTarget;
   readonly haze: RenderTarget;
@@ -51,7 +54,8 @@ export class SeeThrough {
     exposure.value = exposed;
     this.air.value = this.wrapped(air);
     let glass = false, haze = false;
-    for (const o of list) { const l = layerOf(Array.isArray(o.material) ? o.material[0] : o.material); if (l === LAYER.glass) glass = true; else if (l === LAYER.haze) haze = true; }
+    for (const o of list) { const l = layerOf(Array.isArray(o.material) ? o.material[0] : o.material); if (l === LAYER.glass) glass = true; }
+    haze = smoky(list);
     if (glass) this.draw(scene, camera, this.glass, this.glassOut, LAYER.glass);
     if (haze || this.dirty) this.draw(scene, camera, this.haze, this.hazeOut, LAYER.haze);
     this.dirty = haze;
