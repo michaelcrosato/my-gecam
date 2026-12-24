@@ -65,6 +65,9 @@ export class Recorder {
   private flip = 0;
   /** Latest light-meter reading: 32x24 cells of 8 numbers (see METER), or undefined before the first one arrives. */
   meter?: Float32Array;
+  /** The exposure that reading was taken with. */
+  meterExposure = 0;
+  private lastExposure = 0;
   private gpu: Gpu;
   private model: CameraModel;
 
@@ -126,6 +129,7 @@ export class Recorder {
   /** Records one picture. `index` counts pictures; `time` is in seconds. */
   record(enc: GPUCommandEncoder, shot: Shot, set: Settings, index: number, time: number): void {
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
+    this.lastExposure = set.exposure;
     const rw = shot.color.width, rh = shot.color.height, S0 = [rw, rh], S1 = [WIDTH, HEIGHT];
     // Circle of confusion radius in rendered pixels: A*f*(1/focus - 1/z), A = f/N.
     const focalM = set.focal / 1000, k = ((focalM / set.aperture) * focalM * 0.5) / (lens.sensor / 1000) * (rw / shot.overscan);
@@ -199,8 +203,10 @@ export class Recorder {
     const b = this.meterFree.pop();
     if (!b) return;
     enc.copyBufferToBuffer(this.meterBuf, 0, b, 0, 32 * 24 * 32);
+    const exposure = this.lastExposure;
     return async () => {
       await b.mapAsync(GPUMapMode.READ);
+      this.meterExposure = exposure;
       this.meter = new Float32Array(b.getMappedRange().slice(0));
       b.unmap();
       this.meterFree.push(b);

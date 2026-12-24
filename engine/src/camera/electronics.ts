@@ -32,6 +32,10 @@ export class Electronics {
   manual: { exposure?: number; focus?: number; kelvin?: number } = {};
   damage = 0;
   private settled = false;
+  private readings = 0;
+  private L = new Float32Array(192);
+  private W = new Float32Array(192);
+  private H = new Float32Array(192);
 
   private model: CameraModel;
 
@@ -43,35 +47,47 @@ export class Electronics {
   get kelvin(): number { return this.wbK; }
   get gainDb(): number { return clamp(this.stops * 6.02, 0, this.model.sensor.gain); }
 
-  update(dt: number, meter: Float32Array | undefined, rand: () => number): Settings {
+  /** Forget the past, as after switching on: the first reading sets exposure at once. */
+  reset(): void { this.settled = false; this.readings = 0; this.stopsV = 0; }
+
+  /** `meter` is what the sensor saw a few pictures ago and `exposure` the multiplier it was taken with. */
+  update(dt: number, meter: Float32Array | undefined, exposure: number, rand: () => number): Settings {
     const { lens, sensor, electronics: e } = this.model;
     const minStops = -2 * Math.log2(lens.fMin / lens.f) - 1.5, maxStops = sensor.gain / 6.02;
-    if (meter) {
-      let lum = 0, wsum = 0, hot = 0, r = 0, g = 0, b = 0, cw = 0, iz = 0, izw = 0, sharp = 0;
+    const k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60);
+    if (meter && exposure > 0) {
+      let wsum = 0, r = 0, g = 0, b = 0, cw = 0, iz = 0, izw = 0, sharp = 0;
+      const { L, W, H } = this;
+      L.fill(0); W.fill(0); H.fill(0);
       for (let y = 0; y < 24; y++) for (let x = 0; x < 32; x++) {
-        const i = (y * 32 + x) * 8, u = (x - 15.5) / 16, v = (y - 13) / 12;
-        const w = 0.25 + Math.exp(-2.2 * (u * u + v * v));
-        const L = 0.3 * meter[i] + 0.59 * meter[i + 1] + 0.11 * meter[i + 2];
-        lum += w * video(Math.min(L, 1.2)); hot += w * meter[i + 6]; wsum += w;
-        const q = meter[i + 6] < 0.1 && L > 0.01 ? w : 0;
+        const i = (y * 32 + x) * 8, u = (x - 15.5) / 16, v = (y - 13) / 12, c = (y >> 1) * 16 + (x >> 1);
+        const w = 0.25 + Math.exp(-2.2 * (u * u + v * v)), l = 0.3 * meter[i] + 0.59 * meter[i + 1] + 0.11 * meter[i + 2];
+        L[c] += l / 4; W[c] += w; H[c] += meter[i + 6] / 4; wsum += w;
+        const q = meter[i + 6] < 0.1 && l > 0.01 ? w : 0;
         r += q * meter[i]; g += q * meter[i + 1]; b += q * meter[i + 2]; cw += q;
         if (Math.abs(u) < 0.42 && Math.abs(v) < 0.45) { const s = meter[i + 3] * meter[i + 3] + 1e-7; iz += s * (0.4 * meter[i + 4] + 0.6 * meter[i + 5]); izw += s; sharp += meter[i + 3]; }
       }
-      const level = lum / wsum + e.aePeak * (hot / wsum);
-      const err = clamp(Math.log2(e.aeTarget / Math.max(level, 0.004)) * 1.6, -4, 4);
-      if (!this.settled) { this.stops = clamp(this.stops + err * 0.8, minStops, maxStops); if (Math.abs(err) < 0.25) this.settled = true; }
+      // Which exposure would have brought that same scene to the target level?
+      let lo = -9, hi = 9;
+      for (let k = 0; k < 12; k++) {
+        const mid = (lo + hi) / 2, m = 2 ** mid;
+        let level = 0;
+        for (let c = 0; c < 192; c++) { const l = L[c] * m; level += W[c] * (video(Math.min(l, 1.2)) + e.aePeak * Math.min(1, l > 1 ? 1 : H[c] * m)); }
+        if (level / wsum > e.aeTarget) hi = mid; else lo = mid;
+      }
+      const want = clamp(Math.log2((exposure * 2 ** lo) / k0), minStops, maxStops);
+      if (!this.settled) { this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; }
       else {
         // Second-order servo, a little under-damped: it overshoots slightly when a door opens on daylight.
-        const wn = 2.6 / e.aeSeconds, dead = Math.abs(err) < 0.12 ? 0 : err;
+        const err = want - this.stops, wn = 3 / e.aeSeconds, dead = Math.abs(err) < 0.1 ? 0 : clamp(err, -3, 3);
         this.stopsV += (wn * wn * dead - 2 * 0.72 * wn * this.stopsV) * dt;
         this.stops = clamp(this.stops + this.stopsV * dt, minStops, maxStops);
         if (this.stops === minStops || this.stops === maxStops) this.stopsV = 0;
       }
       if (e.awbSeconds > 0 && cw > 0) {
-        const bal = kelvin(this.wbK), ratio = (r / cw) / Math.max(1e-6, b / cw);
+        const ratio = r / cw / Math.max(1e-6, b / cw);
         let lo = 1800, hi = 12000;
         for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2, c = kelvin(m); if (c[0] / c[2] > ratio) lo = m; else hi = m; }
-        void bal;
         const want = clamp(lo * 0.75 + e.preset * 0.25, e.awbRange[0], e.awbRange[1]);
         this.wbK += (want - this.wbK) * (1 - Math.exp(-dt / e.awbSeconds));
       }
@@ -89,12 +105,11 @@ export class Electronics {
       }
     }
     const stops = this.manual.exposure ?? this.stops;
-    const k0 = Math.PI / (sensor.lux * 0.9);
     const N = clamp(lens.f * 2 ** (-Math.min(0, stops) / 2), lens.f, lens.fMin);
     const fov = 2 * Math.atan(Math.tan((lens.fov * Math.PI) / 360) / this.zoom);
     const bal = kelvin(this.manual.kelvin ?? this.wbK);
     return {
-      exposure: k0 * 2 ** stops * (sensor.shutter * 60 > 1 ? sensor.shutter * 60 : 1), gain: clamp(stops * 6.02, 0, sensor.gain),
+      exposure: k0 * 2 ** stops, gain: clamp(stops * 6.02, 0, sensor.gain),
       balance: [1 / bal[0], 1, 1 / bal[2]], aperture: N, focal: lens.sensor / 2 / Math.tan(fov / 2),
       focus: this.manual.focus ?? 1 / Math.max(this.focusD, 1 / 80), fov, shutter: sensor.shutter, damage: this.damage,
     };

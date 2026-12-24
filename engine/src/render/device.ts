@@ -32,7 +32,7 @@ export async function openDevice(patienceMs = 6000): Promise<GPUDevice> {
 }
 
 export async function openRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, device: GPUDevice): Promise<WebGPURenderer> {
-  const r = new WebGPURenderer({ canvas: canvas as HTMLCanvasElement, device, antialias: false, alpha: false } as any);
+  const r = new WebGPURenderer({ canvas: canvas as HTMLCanvasElement, device, antialias: false, alpha: false, reversedDepthBuffer: true } as any);
   await r.init();
   if (!(r.backend as any).isWebGPUBackend) throw new NoWebGpu('three.js did not start on WebGPU.');
   r.setPixelRatio(1);
