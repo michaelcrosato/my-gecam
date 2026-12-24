@@ -6,6 +6,7 @@ import { Light } from './light/index.ts';
 import { People } from './people/index.ts';
 import { Places } from './place/index.ts';
 import { Props } from './props/index.ts';
+import { Sound } from './sound/index.ts';
 import { Ui } from './ui/index.ts';
 import { Vehicles } from './vehicles/index.ts';
 import { SkyPart } from './world/sky.ts';
@@ -18,6 +19,6 @@ export const quiet = () => class { constructor() { const no: any = new Proxy(fun
 export const PARTS = {
   world: World, sky: SkyPart, light: Light, cam: Cam,
   place: Places, props: Props, people: People, vehicles: Vehicles, player: Player,
-  weapons: Weapons, fx: Fx, sound: quiet(), ui: Ui,
+  weapons: Weapons, fx: Fx, sound: Sound, ui: Ui,
 } as const;
 export type PartName = keyof typeof PARTS;

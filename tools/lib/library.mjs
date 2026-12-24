@@ -24,6 +24,7 @@ export function mentioned(gameDir, items) {
   for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) if (Object.hasOwn(items, m[2])) ids.add(m[2]);
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
   for (const m of text.matchAll(/\bfx\s*\.\s*(?:burst|stream)\s*\(\s*['"`](\w+)/g)) if (Object.hasOwn(items, 'fx:' + m[1])) ids.add('fx:' + m[1]);
+  for (const m of text.matchAll(/\bambience\s*\(\s*(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'amb_' + m[2])) ids.add('amb_' + m[2]);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
 }
