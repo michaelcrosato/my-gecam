@@ -98,7 +98,7 @@ test('library: files are there, small enough, and may be sold', () => {
   const items = JSON.parse(fs.readFileSync(path.join(LIB, 'index/nature.json'), 'utf8')) as Record<string, any>, all = Object.assign({}, ...fs.readdirSync(path.join(LIB, 'index')).map((f) => JSON.parse(fs.readFileSync(path.join(LIB, 'index', f), 'utf8')))); let sum = 0;
   for (const [id, it] of Object.entries(items)) {
     assert.match(id, /^[a-z][a-z0-9_:]*$/); for (const f of Object.values(it.files) as string[]) assert.ok(fs.existsSync(path.join(LIB, f)), `${id}: ${f}`);
-    assert.ok(it.about && it.author && it.source, id); assert.match(it.licence, /^(CC0|CC BY 4\.0|public domain)/, id); assert.doesNotMatch(JSON.stringify(it), /NonCommercial|by-nc|\.work/i, id); sum += it.bytes;
+    assert.ok(it.about && it.author && it.source, id); assert.match(it.licence, /^(CC0|CC-BY-4\.0|public domain)/, id); assert.doesNotMatch(JSON.stringify(it), /NonCommercial|by-nc|\.work/i, id); sum += it.bytes;
     // Everything a place pulls in must exist, whoever made it. If this fails, somebody renamed a model: run library/make/nature/index.mjs.
     for (const n of it.needs ?? []) assert.ok(all[n], `${id} needs "${n}", which is not in the library`);
   }
