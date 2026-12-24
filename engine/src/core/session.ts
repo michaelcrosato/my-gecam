@@ -25,6 +25,8 @@ export class Session {
   /** Saves the last minute as a video. Set once somebody plays and the browser can encode. */
   clip: ClipSaver | null = null;
   private wantsClip = true;
+  /** Milliseconds of processor time one screen refresh takes, averaged over about a second. */
+  cpuMs = 0;
   run!: GameRun;
   phase: Phase = 'loading';
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
@@ -122,11 +124,13 @@ export class Session {
       requestAnimationFrame(tick);
       const dt = this.last ? Math.min(0.1, (now - this.last) / 1000) : Engine.dt;
       this.last = now;
+      const began = performance.now();
       this.debt = Math.min(this.debt + dt * 60, 4);
       let stepped = false;
       while (this.debt >= 1) { this.debt--; this.step(); stepped = true; if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
       if (stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
       this.screens?.frame(dt);
+      this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
     };
     requestAnimationFrame(tick);
   }
