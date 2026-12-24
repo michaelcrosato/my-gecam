@@ -265,6 +265,8 @@ export interface WeaponsPart extends System {
   readonly current: { id: string; rounds: number; spare: number } | null;
   /** A shot from anyone: sound, flash, recoil, tracer, impact, damage. */
   fire(id: string, from: Vector3, direction: Vector3, by?: unknown): Hit | null;
+  /** An explosion with all it does to people, cars, loose things and the player: 1 = hand grenade, 3 = a car. */
+  blast(at: Vector3, size?: number, by?: unknown): void;
   /** Called for every shot that hits something. */
   onHit(fn: (hit: Hit, by: unknown) => void): void;
 }
@@ -276,6 +278,8 @@ export interface FxPart extends System {
   stream(kind: Effect, on: Object3D | Place, o?: { size?: number; rate?: number }): { rate: number; stop(): void };
   /** Marks left on a surface: bullet holes, skid marks, blood, footprints. */
   mark(kind: 'bullet' | 'crack' | 'scorch' | 'blood' | 'footprint' | 'skid' | 'oil', at: Vector3, normal: Vector3, o?: { size?: number; turn?: number }): void;
+  /** Rain on the lens, 0..1: drops that sit, run and dry. 0 = off. */
+  lens: number;
 }
 
 // ------------------------------------------------------------------------------------------------ sound
