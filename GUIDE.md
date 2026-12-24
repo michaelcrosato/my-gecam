@@ -4,21 +4,31 @@ You describe a world, who is in it and what happens. A camera that exists in tha
 sees the recording: a 1994 camcorder, a TV crew, a police dashcam, 16 mm film. Light, lens, tape, microphone and the hand that
 holds the camera are simulated, so **you never add a "retro" effect**. You make the place, the people, the light and the game.
 
-This page replaces reading the source. `./gecam help <topic>` has the exact calls of each part when you need them.
+This page replaces reading the source. `./gecam help <part>` has the exact calls of one part: read it for the parts you use.
 
 ## Start
 
 ```
-./gecam new night-walk --like walk      # also: shooter, drive, fly, camera
-./gecam play games/night-walk           # the autopilot plays it: story of the run, nine pictures, errors, speed
-./gecam shot games/night-walk --at 3,20 # pictures at those seconds
+./gecam new night-walk --like walk        # a complete small game to change: walk, shooter, drive, fly or camera
+./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed
+./gecam shot games/night-walk --at 3,20   # pictures at those seconds
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
-./gecam check games/night-walk          # types and common mistakes, in seconds
-./gecam test games/night-walk           # packs game.html and tries it like a player, with every device
+./gecam find old sofa                     # search the library;  look <id> <id> ... shows pictures of what you found
+./gecam check games/night-walk            # types and common mistakes, in seconds
+./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
 ```
 
-Work in this loop: write a first complete version early, `play` it, look at the picture sheet, fix the worst thing, repeat.
-`play` tells you whether the autopilot won or lost, what it logged, and shows nine moments. That is your eyes and your tester.
+| starter | what it is |
+|---|---|
+| `walk` | found footage: a camcorder in your hand, a wood at night, something that hears you (the game shown below) |
+| `shooter` | first through the door of a row house, camera on your chest, partner behind you |
+| `drive` | duels on Tokyo's expressway, camera beside the driver's head |
+| `fly` | mail plane in the mountains, 16 mm film from behind the pilot |
+| `camera` | you are the cameraman: a birthday, and what you catch of it counts |
+
+**Work like this**: write a complete first version early, `play` it, open the picture sheet, fix the worst thing, repeat. `play` tells
+you whether the autopilot won or lost and what happened when; that is your eyes and your tester. Read help pages before
+writing, not after. Change starters freely: they are short on purpose.
 
 ## A whole game
 
@@ -28,85 +38,82 @@ import { game } from 'gecam';
 export default game({
   title: 'THE LAST REEL',
   subtitle: 'Found in a car, Garrett County',
-  camera: 'hi8',                       // vhs, hi8, betacam, dashcam, onboard, cctv, film16, film16color
-  date: '1994-10-21 23:10',            // clock on the tape; decides sun and moon too
+  camera: 'hi8',                       // vhs hi8 betacam dashcam onboard cctv film16 film16color
+  date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season too
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
-  controls: 'walk',                    // walk shooter drive fly camera: full pad, keyboard+mouse and touch controls
+  controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
   help: ['Find the three reels.', 'It hears you run.'],
 
-  build(g) {
-    const woods = g.place.forest({ size: 140, paths: [[[0, 40], [5, 0], [-20, -45]]], clearings: [{ at: [-20, -45], radius: 9 }] });
-    const cabin = g.props.add('cabin_forest', { at: [-20, -50], facing: 20 });
-    g.player.walk({ at: [0, 40], facing: 0 });
-    g.cam.held('hand');
-    g.cam.stamp('camcorder');
-    g.player.torch = { on: true, battery: 1, drain: 1 / 420 };
+  build(g) {                           // make the world; what you return is your state
+    g.place.forest({ size: 150, paths: [[[0, 45], [6, 5], [-20, -45]]], clearings: [{ at: [-20, -45], radius: 9 }] });
+    g.place.cabin({ at: [-20, -56], facing: 180 });
+    g.player.walk({ at: [0, 44], facing: 0 });
+    g.player.torch = { on: true, battery: 1, drain: 1 / 480 };
+    g.cam.held('hand'); g.cam.stamp('camcorder');
     g.ui.gauge('light', () => g.player.torch.battery, { bar: true });
     g.sound.ambience('forest_night');
-
-    const s = { found: 0, reels: [] as any[], hunter: g.people.add('man_heavy_coat', { at: [-60, -60], health: 1e9 }) };
-    for (const at of [[12, 18], [-9, -14], [-20, -46]] as [number, number][]) {
-      const reel = g.props.add('film_reel', { at });
-      s.reels.push(reel);
-      g.player.usable(reel, { label: 'Take the reel', use() {
-        g.world.remove(reel); s.found++; g.sound.play('tape_insert');
-        g.ui.goal(s.found < 3 ? `${3 - s.found} left` : 'Get back to the road');
-      } });
-    }
     g.ui.goal('Find the three reels');
-    g.run(function* () {                // a sequence: yield seconds, a condition, or anything that finishes
-      yield () => s.found === 2;
-      g.sound.play('branch_snap', { at: [-30, -20], gain: 1.5 });
-      g.player.fear = 1;
-      s.hunter.follow(g.player, { distance: 1.2 });
+
+    const s = { found: 0, reels: [[12, 18], [-9, -14], [-20, -44]].map(([x, z]) => g.props.add('film_reel', { at: [x, z] })), hunter: g.people.add('creature_tall', { at: [-60, -60], health: 1e9 }) };
+    for (const reel of s.reels) g.player.usable(reel, { label: 'Take the reel', use() {
+      g.world.remove(reel); s.found++; g.sound.play('tape_insert'); g.log('reel', s.found);
+      g.ui.goal(s.found < 3 ? `${3 - s.found} left` : 'Back to the car');
+    } });
+    g.run(function* () {               // a sequence: yield seconds, a condition, or anything that finishes
+      yield () => s.found === 1; g.sound.play('branch_snap', { at: [-30, -20], gain: 1.5 }); g.player.fear = 0.7;
+      yield () => s.found === 2; yield 12; s.hunter.follow(g.player, { distance: 1 });
     });
-    return s;                           // your state, handed to update() and autopilot()
+    return s;
   },
 
-  update(g, s) {
+  update(g, s) {                       // rules, 60 times a second
     const d = s.hunter.position.distanceTo(g.player.position);
-    if (d < 6) g.cam.glitch(1 - d / 6);
+    if (d < 7) g.cam.glitch(1 - d / 7);
+    if (g.player.speed > 3.5 && g.rng.chance(1 / 240)) s.hunter.goTo(g.player.position, { run: true });   // it hears you run
     if (d < 1.4) g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: [`${s.found} of 3 reels`] });
-    if (s.found === 3 && g.player.position.z > 38) g.end({ won: true, title: 'YOU MADE IT OUT' });
+    if (s.found === 3 && g.player.position.z > 41) g.end({ won: true, title: 'YOU MADE IT OUT' });
   },
 
-  autopilot(g, s, pad) {                // plays by pressing the same buttons a player has
+  autopilot(g, s, pad) {               // plays with the same buttons a player has: title screen, tests and `play` use it
     const next = s.reels.find((r) => r.parent);
-    if (!next) return void pad.walkTo([0, 42], { run: true });
-    if (pad.walkTo(next, { near: 1.4 }) && pad.lookAt(next)) pad.press('interact');
+    if (!next) return void pad.walkTo([0, 44], { run: true });
+    if (pad.walkTo(next, { near: 1.3 }) && pad.lookAt(next)) pad.press('interact');
   },
 });
 ```
 
 ## Rules of the world
 
-- Metres, seconds, kilograms. Y is up. A place is `[x, z]` (put on the ground) or `[x, y, z]`. North is -Z.
-- Headings are degrees clockwise from north: 0 north (-Z), 90 east (+X). `facing` takes a heading or a place to look at.
-- `update` runs 60 times per second of game time. Use `g.time`, `g.rng`, `g.after(seconds, fn)`, `g.run(function* () {...})`; never
-  `Math.random`, `Date` or `setTimeout`.
-- Library ids are plain strings (`g.props.add('sofa_brown')`), found with `./gecam find <words>`. The packer packs what you name.
-- Every call checks what you pass. An error says what was wrong and what to write instead; do that first.
-- Everything is a normal three.js object underneath: `import { THREE } from 'gecam'`, build your own mesh, `g.world.add(mesh)`,
-  and it is lit, shadowed, reflected, solid and filmed like the rest.
+- Metres, seconds, kilograms. Y is up, north is -Z. A place is `[x, z]` (put on the ground) or `[x, y, z]` or a Vector3.
+- Headings are degrees clockwise from north: 0 north (-Z), 90 east (+X), 180 south. `facing` takes a heading or a place to look at.
+- `update` runs 60 times per second of game time. Time is `g.time`, chance is `g.rng.range(a, b)`, `g.rng.pick(list)`, `g.rng.chance(0.3)`;
+  later is `g.after(seconds, fn)`, `g.every(seconds, fn)`, `g.run(function* () {...})`. Never `Math.random`, `Date`, `setTimeout`.
+- Library ids are plain strings in your source (`g.props.add('sofa_floral')`): that is how the packer knows what to pack.
+- Every call checks what you pass. An error says what was wrong, what to write instead, and in which line. Do that first.
+- Underneath everything is three.js: `import { THREE } from 'gecam'`, build a mesh, `g.world.add(mesh, { at: [3, 0, 2] })`, and it is lit,
+  shadowed, reflected, solid and filmed like the rest.
 
 ## What you have
 
-| | |
-|---|---|
-| `g.place` | whole places in one call: forest, house, rowhouse, street, town, expressway, mountain road, race track, airfield, wilderness, ... `help place` |
-| `g.props` | single library models, scattering many, photographed flats (posters, signs, facades) |
-| `g.people` | people who walk, run, talk with moving lips, look, gesture, sit, aim, flee, fight, fall. `help people` |
-| `g.vehicles` | cars, vans, trucks, aircraft; drivers, traffic, chases, races. `help vehicles` |
-| `g.player` | on foot, driving or flying; torch, health, fear, things to use |
-| `g.weapons`, `g.fx` | guns that feel right; smoke, fire, sparks, glass, rain, marks on walls. `help action` |
-| `g.cam` | who holds the camera, zoom, focus, cuts, insets, date stamp, glitches. `help camera` |
-| `g.sky`, `g.light` | clock, weather, wind, fog; lamps in lumens and kelvin. `help light` |
-| `g.sound` | library sounds heard by the camera's microphone, engines, ambience, voices, music. `help sound` |
-| `g.ui` | goal, messages, captions, closed captions, gauges, questions. `help ui` |
-| `g.world` | rays, line of sight, ground, paths, things that fall |
+| part | what it does | help |
+|---|---|---|
+| `g.place` | whole places in one call: `house rowhouse cabin rooms shop diner office warehouse street town desertTown gardenCentre` | `buildings` |
+| | `forest wilderness countryside desert shore park`, photographed backdrops | `nature` |
+| | `expressway mountainRoad raceTrack highway countryRoad airfield` | `roads` |
+| `g.people` | people who walk, talk with lips and voice, look, gesture, sit, hold, fight, fear, fall; crowds; creatures | `people` |
+| `g.vehicles` | cars, vans, trucks, police, motorcycles; drivers, traffic, chases, races | `vehicles` |
+| | aircraft and helicopters | `flight` |
+| `g.player` | on foot, driving, flying; torch, health, fear, things to use | `action` |
+| `g.weapons` `g.fx` | guns, blasts; smoke, fire, sparks, glass, rain on the lens, marks | `action` |
+| `g.cam` | who holds the camera; zoom, focus, cuts, second picture, date stamp, glitches | `camera` |
+| `g.sky` `g.light` | clock, weather, wind, fog; lamps in lumens and kelvin | `light` |
+| `g.sound` | sounds in the world heard by the camera's microphone, engines, ambience, voices, music | `sound` |
+| `g.ui` | goal, messages, captions, readings, questions, race graphics | `ui` |
+| `g.input` | rumble, your own actions, triggers and light bar of the DualSense | `input` |
+| `g.world` `g.props` | your own meshes, single library models, rays, line of sight, paths, falling things | `world` |
 
-Title screen, how-to-play, pause, settings (camera shake, sound, captions, controls, controller extras), results, saving a clip,
-prompts for the device in use, phone controls: all there already. Do not build your own.
+Title screen that plays itself, how to play, pause, settings, results, saving a clip, prompts for the device in use, phone controls:
+all there. Do not build your own.
 
 ## Choosing the camera
 
@@ -115,39 +122,45 @@ Decide first **who is filming and why**. It is what makes the game look like foo
 | Whose eyes | Call | Good for |
 |---|---|---|
 | The player films | `g.cam.held('hand')` (or `'shoulder'`) | horror, home video, reporters |
-| Strapped on | `g.cam.held('chest')` / `'head'` with `g.player.walk({ as: 'police_vest' })` | police, soldiers: own arms and gun in frame |
-| In a vehicle | `g.cam.mount(car, 'driver')`, `'dash'`, `'roof'`, `'bumper'` | racing, flying, police cars |
-| Somebody films the player | `g.cam.film(g.player.person, { style: 'cops' })` | reality TV, documentary, mockumentary |
-| On television | `g.cam.trackside(route, car)`, `g.cam.helicopter(car)` | sport, chases |
+| Strapped on | `g.player.walk({ as: 'police_vest' }); g.cam.held('chest')` or `'head'` | police, soldiers: own arms and gun in frame |
+| In a vehicle | `g.cam.mount(car, 'driver')`, `'dash'`, `'rear'`, `'bumper'`, `'shoulder'` | racing, flying, police cars |
+| Somebody films the player | `g.cam.film(g.player.person, { style: 'documentary' })`; also cops, news, home, sports, sneak | reality TV, mockumentary |
+| On television | `g.cam.trackside(track.route, car)`, `g.cam.helicopter(car)` | sport, chases |
 | Nobody | `g.cam.wall(at, look, { pan: 40 })` | security rooms, burglaries |
 
+Whoever films is a person: they come late, close in on who talks, swing over to who answers, lose people and find them again.
 `g.cam.cut(() => ...)` is a hard cut: use it between scenes and cameras. `g.cam.inset()` is a second camera in the corner.
 
 ## Making it look real
 
-1. **Light it like the time.** Night needs a reason to be visible: one or two hard lamps and darkness behind them. A street lamp is
-   7000 lm at 2050 K, a bulb 800 lm at 2700 K, a tube 3000 lm at 4300 K, a camera lamp `g.cam.lamp = true`. Old cameras cannot
-   hold bright and dark at once, so let lamps burn out and corners go black.
+1. **Give the light a reason.** By day: one window, one side in shade. By night: one or two hard lamps and darkness behind them. Old
+   cameras cannot hold bright and dark at once: let lamps and windows burn out, let corners go black.
 2. **Put something close to the lens**: a door frame, a shoulder, a dashboard, branches.
-3. **Nothing new, clean, straight or empty.** Clutter, stains, things left lying. Real rooms are full.
-4. **People are the hardest test.** Keep them doing something, looking at something, partly in shadow, partly out of frame.
-5. **Let the camera be human.** Do not cut to perfect angles. Give players a reason to run, turn and lose sight of things.
-6. **Less is more frightening, and more believable.** What is heard, or half seen, beats what is shown.
+3. **Nothing new, clean, straight or empty.** Real rooms are full, real streets are dirty.
+4. **People are the hardest test.** Keep them doing something, looking at something, talking to each other, partly out of frame.
+5. **Less is more frightening, and more believable.** What is heard, or half seen, beats what is shown.
 
 ## Making it a game
 
-- Say the goal in the first ten seconds, in a few words: `g.ui.goal('...')`. Always have a way to win **and** a way to lose.
-- Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise.
-- First run 5 to 10 minutes. Test the length with `play`.
+- Say the goal in the first ten seconds, in a few words: `g.ui.goal('...')`. Always a way to win **and** a way to lose.
+- Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise, then let go, then more.
+- A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
-- Give every action an answer within a tenth of a second: sound, rumble (`g.input.rumble`), movement.
+- Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.
+- Write people's lines like people talk: short, unfinished, about something else than the plot.
 - `g.log('...')` marks what happened, for the report of `play`.
 
 ## When something is wrong
 
-- **Too dark**: more lumens, or a lamp nearer; `g.cam.lamp = true`. **Everything grey**: too much light from everywhere; remove lamps.
-- **Player stuck or falling**: `g.world.add(mesh, { solid: false })` for decoration; every floor needs a solid mesh.
-- **Autopilot stuck**: it walks real paths; print `g.player.position` with `g.log`, and look at the picture sheet.
-- **Slow**: `play` prints milliseconds per picture. Hundreds of the same thing belong in `g.props.scatter`, not a loop.
-- Anything can be opened up: `g.engine` has the renderer, the GPU device, the ray world and every system;
-  `g.engine.use('name', { step(dt) {} })` adds your own system or replaces one.
+- **Too dark**: more lumens, a lamp nearer, `g.cam.lamp = true`. **Everything grey**: light from everywhere; take lamps away.
+- **Player stuck or falling**: `{ solid: false }` for decoration; every floor of your own needs a solid mesh.
+- **Autopilot stuck**: look at the picture sheet, and `g.log(g.player.position)`.
+- **Slow**: `play` prints milliseconds per picture. Hundreds of the same thing belong in `g.props.scatter`, many people in a crowd.
+- **Anything can be opened up**: `g.engine` has the renderer, the GPU device, the ray world and every system;
+  `g.engine.use('name', { step(dt) {} })` adds a system of your own or replaces one.
+
+## Done
+
+`./gecam test games/<name>` must say "Ready to ship"; the finished file is `games/<name>/game.html` (`./gecam build games/<name> --out <file>`
+puts it elsewhere). One file, opens from disk, no network. Then play once more in your head: is the first minute clear, does the
+middle surprise, would you show it to a stranger?

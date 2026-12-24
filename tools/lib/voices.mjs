@@ -1,5 +1,270 @@
-// Voices for a game's spoken lines, and ears for whoever has none: what the microphone recorded, as a WAV file, a picture and words.
-import fs from 'node:fs'; import path from 'node:path';
+// Voices for a game's spoken lines, made on this machine, and ears for whoever has none.
+//
+//   await install(toolsDir, say)                       the speech model, once (./setup calls it); a machine without it still builds and plays every game
+//   await prepareVoices(gameDir, { stage, say })       learns who says what, renders what is missing into games/<name>/voices
+//   await listen(stage, { from: 5, to: 20 })           what the microphone recorded: WAV file, picture, words
+//
+// The voices belong to nobody: they were designed from descriptions (library/make/sounds). The model is Chatterbox Turbo by Resemble AI (MIT).
+import { spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { brotliDecompressSync } from 'node:zlib';
+import { CAST, keyOf, plan, secondsOf } from '../../engine/src/sound/cast.ts';
+const ROOT = path.resolve(import.meta.dirname, '../..'), HOME = path.join(ROOT, '.tools'), RATE = 24000;
+
+// ------------------------------------------------------------------------------------------------ the speech model
+const REPO = 'https://huggingface.co/ResembleAI/chatterbox-turbo-ONNX/resolve/d21799bd0354adb85e348b8a0442a8405110a2cf/';
+/** File, bytes, SHA-256. */
+export const MODEL = [
+  ['tokenizer.json', 3562272, '3f04e34bea22f9144d1a19151154095bc9ce0430bf421304f5797e716288a906'], ['tokenizer_config.json', 414, '0d637373c70a54c3c7202c0c12b40ff4f346c329960283f5a88031717d73c66f'],
+  ['onnx/embed_tokens_q4.onnx', 2844, 'fd6ba1d22902e8f539d3dd6d7c1c44b98ebb4c84ebbb5e47fcb826ddcf667561'], ['onnx/embed_tokens_q4.onnx_data', 37286384, 'f54a51e234b509b64c3a03bb79e1149fba7e2eba6c2d9c222f18883379e1f5d8'],
+  ['onnx/language_model_q4.onnx', 274572, 'b39d03d3f8b943b9e60c6fce3fb41191dbc1df4589f913291db1e214eef669b1'], ['onnx/language_model_q4.onnx_data', 204456572, '2c029dc0acf48752473d8c74c72b5ceaaad76b9886fe106eaf2022142d5b5d5e'],
+  ['onnx/conditional_decoder_q4.onnx', 2179022, 'dccb7a6cea3472dc7f7d070eeb70ade18e6327fb4ec61a3d62cf211bfed90ea2'], ['onnx/conditional_decoder_q4.onnx_data', 246397384, 'b5c5317e0b79a1a19dd3d5e2b2091ea06b15716716ab801a54eaeb906c6971ec'],
+];
+const PACKAGES = { 'onnxruntime-node': '1.31.1', '@huggingface/tokenizers': '0.2.0' };
+const place = (tools) => path.join(tools, 'voices'), have = (tools) => fs.existsSync(path.join(place(tools), 'ready.json'));
+const mb = (n) => `${Math.round(n / 1e6)} MB`;
+
+/** Called by ./setup. Never stops it: without the model lines are captions with a murmur. Returns one line for the person at the screen. */
+export async function install(tools = HOME, say = () => {}) {
+  const dir = place(tools);
+  if (process.env.GECAM_VOICES === 'no') return 'left out (GECAM_VOICES=no): lines appear as captions with a murmur';
+  if (have(tools)) return 'speech model ready';
+  try {
+    fs.mkdirSync(path.join(dir, 'model/onnx'), { recursive: true });
+    if (!fs.existsSync(path.join(dir, 'node_modules/onnxruntime-node/dist'))) {
+      fs.writeFileSync(path.join(dir, 'package.json'), JSON.stringify({ private: true, dependencies: PACKAGES }));
+      const r = spawnSync('npm', ['install', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: dir, encoding: 'utf8', shell: process.platform === 'win32' }); if (r.status !== 0) throw new Error(`npm: ${String(r.stderr || r.error).trim().split('\n').pop()}`);
+      // The package brings the runtime for every system; keep ours.
+      const bin = path.join(dir, 'node_modules/onnxruntime-node/bin'); for (const v of fs.readdirSync(bin)) for (const p of fs.readdirSync(path.join(bin, v))) for (const a of fs.readdirSync(path.join(bin, v, p))) if (p !== process.platform || a !== process.arch) fs.rmSync(path.join(bin, v, p, a), { recursive: true, force: true });
+    }
+    const missing = MODEL.filter(([f, n]) => { try { return fs.statSync(path.join(dir, 'model', f)).size !== n; } catch { return true; } });
+    if (missing.length) say(`downloading the speech model, ${mb(missing.reduce((a, m) => a + m[1], 0))}`);
+    for (const m of missing) await fetchFile(path.join(dir, 'model', m[0]), m);
+    const s = await Speaker.open(tools); if (fs.existsSync(path.join(ROOT, 'library/voices/man.bin'))) { const x = await s.say('Testing.', 'man', 'calm', 1); if (!(x.length > RATE * 0.2)) throw new Error('the model loads but does not speak'); }
+    fs.writeFileSync(path.join(dir, 'ready.json'), JSON.stringify({ packages: PACKAGES, model: REPO })); return 'speech model ready: lines in games get voices';
+  } catch (e) { return `not installed (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}). Games still build and play, with captions and a murmur. Try again with ./setup`; }
+}
+async function fetchFile(to, [file, size, sum]) {
+  const part = to + '.part';
+  for (let tries = 0; ; tries++) {
+    try {
+      const from = fs.existsSync(part) ? fs.statSync(part).size : 0;
+      if (from < size) { const r = await fetch(REPO + file, { headers: { 'user-agent': 'gecam-setup', ...(from ? { range: `bytes=${from}-` } : {}) } }); if (!r.ok) throw new Error(`${r.status} for ${file}`); const w = fs.createWriteStream(part, { flags: from && r.status === 206 ? 'a' : 'w' }); for await (const c of r.body) if (!w.write(c)) await new Promise((f) => w.once('drain', f)); await new Promise((f, no) => w.end((e) => (e ? no(e) : f()))); }
+      const h = createHash('sha256'); for await (const c of fs.createReadStream(part)) h.update(c); if (h.digest('hex') !== sum) { fs.rmSync(part, { force: true }); throw new Error(`${file} arrived damaged`); }
+      fs.renameSync(part, to); return;
+    } catch (e) { if (tries >= 3) throw e; await new Promise((f) => setTimeout(f, 1500 * (tries + 1))); }
+  }
+}
+
+const START = 6561, STOP = 6562, SILENCE = 4299;
+/** What a voice falls back on when it cannot do a manner. */
+const INSTEAD = { calm: ['calm'], loud: ['loud', 'scared', 'calm'], scared: ['scared', 'loud', 'calm'], sad: ['sad', 'calm'], air: ['calm'] };
+/** Text in, speech out, on the processor. Two lines may be spoken at the same time. */
+export class Speaker {
+  static async open(tools = HOME, threads = Math.max(2, Math.min(8, os.availableParallelism() >> 1))) {
+    const s = new Speaker(), dir = place(tools), req = createRequire(path.join(dir, 'package.json')); s.ort = req('onnxruntime-node'); s.voices = new Map(); s.rows = new Map(); s.dir = path.join(dir, 'model'); s.options = { intraOpNumThreads: threads, logSeverityLevel: 3 };
+    const { Tokenizer } = req('@huggingface/tokenizers'), json = (f) => JSON.parse(fs.readFileSync(path.join(s.dir, f), 'utf8')); s.words = new Tokenizer(json('tokenizer.json'), json('tokenizer_config.json'));
+    [s.embed, s.lm, s.decoder] = await Promise.all(['embed_tokens_q4', 'language_model_q4', 'conditional_decoder_q4'].map((n) => s.ort.InferenceSession.create(path.join(s.dir, 'onnx', n + '.onnx'), s.options))); return s;
+  }
+  ids(a) { return new this.ort.Tensor('int64', BigInt64Array.from(a, BigInt), [1, a.length]); }
+  async look(a) { return (await this.embed.run({ input_ids: this.ids(a) })).inputs_embeds; }
+  /** Speech tokens have to be looked up one at a time: the model takes longer lists for text. */
+  async row(t) { let r = this.rows.get(t); if (!r) this.rows.set(t, (r = Float32Array.from((await this.look([t])).data))); return r; }
+  /** What the model needs to know of a voice in one manner. */
+  async voice(name, how) {
+    const key = `${name}.${how}`; let v = this.voices.get(key); if (v) return v; const all = readVoice(path.join(ROOT, 'library/voices', name + '.bin')), m = INSTEAD[how].map((h) => all[h]).find(Boolean) ?? Object.values(all)[0], T = (d, dims) => new this.ort.Tensor('float32', d, dims);
+    const D = m.speaker.length, cond = new Float32Array(D * (1 + m.cond.length)); cond.set(m.speaker); for (let i = 0; i < m.cond.length; i++) cond.set(await this.row(m.cond[i]), D * (i + 1));
+    this.voices.set(key, (v = { cond, D, prompt: m.prompt, x: T(m.x, [1, m.x.length]), mel: T(m.mel, [1, m.mel.length / 80, 80]) })); return v;
+  }
+  async say(text, name, how, seed = 1, { temp = 0.8, most = 900 } = {}) {
+    const v = await this.voice(name, how), D = v.D; let q = (seed * 2654435761) | 0 || 1; const rnd = () => { q ^= q << 13; q ^= q >>> 17; q ^= q << 5; return (q >>> 0) / 4294967296; };
+    const te = await this.look(Array.from(this.words.encode(text).ids, Number)), first = new Float32Array(v.cond.length + te.data.length); first.set(v.cond); first.set(te.data, v.cond.length);
+    let e = new this.ort.Tensor('float32', first, [1, first.length / D, D]), n = e.dims[1], pos = Array.from({ length: n }, (_, i) => i); const past = {}, names = this.lm.inputNames.filter((k) => k.startsWith('past')); for (const k of names) past[k] = new this.ort.Tensor('float32', new Float32Array(0), [1, 16, 0, 64]);
+    const out = [START]; let ended = false;
+    while (out.length < most) {
+      const r = await this.lm.run({ inputs_embeds: e, attention_mask: this.ids(Array(n).fill(1)), position_ids: this.ids(pos), ...past }), V = r.logits.dims[2], raw = r.logits.data, l = raw.slice(raw.length - V); for (const t of new Set(out)) l[t] = l[t] < 0 ? l[t] * 1.2 : l[t] / 1.2;
+      let m = -Infinity; for (const x of l) if (x > m) m = x; const c = []; for (let i = 0; i < V; i++) { const p = Math.exp((l[i] - m) / temp); if (p > 1e-6) c.push([p, i]); } c.sort((a, b) => b[0] - a[0]); let tot = 0; for (const x of c) tot += x[0]; let acc = 0, k = 0; while (k < c.length && acc < 0.95 * tot) acc += c[k++][0]; let u = rnd() * acc, t = c[0][1]; for (let i = 0; i < k; i++) { u -= c[i][0]; if (u <= 0) { t = c[i][1]; break; } }
+      if (t === STOP) { ended = true; break; } out.push(t); e = new this.ort.Tensor('float32', await this.row(t), [1, 1, D]); n++; pos = [n - 1]; for (const p of names) past[p] = r[p.replace('past_key_values', 'present')];
+    }
+    const w = await this.decoder.run({ speech_tokens: this.ids([...v.prompt, ...out.slice(1).filter((t) => t < START), SILENCE, SILENCE, SILENCE]), speaker_embeddings: v.x, speaker_features: v.mel }), x = Float32Array.from(w.waveform.data); x.ended = ended; return x;
+  }
+}
+/** library/voices/<name>.bin: for each manner the speaker's vector, two short lists of speech tokens and ten seconds of spectrum in 8 bits. Written by library/make/sounds/pack_voices.mjs. */
+export const MEL = [-11.6, 2.4];
+export function readVoice(file) {
+  const b = fs.readFileSync(file), n = b.readUInt32LE(0), head = JSON.parse(b.toString('utf8', 4, 4 + n)), d = brotliDecompressSync(b.subarray(4 + n)), at = (o, len) => d.buffer.slice(d.byteOffset + o, d.byteOffset + o + len), out = {};
+  for (const [how, h] of Object.entries(head)) { const mel = new Uint8Array(at(h.mel[0], h.mel[1])), W = 80; for (let i = W; i < mel.length; i++) mel[i] = (mel[i] + mel[i - W]) & 255; out[how] = { speaker: new Float32Array(at(h.speaker[0], h.speaker[1] * 4)), cond: new Uint16Array(at(h.cond[0], h.cond[1] * 2)), prompt: new Uint16Array(at(h.prompt[0], h.prompt[1] * 2)), x: new Float32Array(at(h.x[0], h.x[1] * 4)), mel: Float32Array.from(mel, (v) => MEL[0] + (v / 255) * (MEL[1] - MEL[0])) }; }
+  return out;
+}
+
+// ------------------------------------------------------------------------------------------------ from speech to a file
+/** Cuts silence off both ends, takes out rumble and brings speech to one loudness. */
+export function clean(x) {
+  let a1 = 0, y1 = 0; const y = new Float32Array(x.length); for (let i = 0; i < x.length; i++) { y1 = 0.985 * (y1 + x[i] - a1); a1 = x[i]; y[i] = y1; }
+  const H = 240, e = []; for (let p = 0; p + H <= y.length; p += H) { let s = 0; for (let i = p; i < p + H; i++) s += y[i] * y[i]; e.push(Math.sqrt(s / H)); } const top = [...e].sort((a, b) => b - a)[Math.floor(e.length * 0.05)] || 1e-6, on = e.map((v) => v > top * 0.035); let a = on.indexOf(true), b = on.lastIndexOf(true); if (a < 0) { a = 0; b = e.length - 1; }
+  const from = Math.max(0, a * H - 0.04 * RATE), to = Math.min(y.length, (b + 1) * H + 0.12 * RATE), z = y.slice(from, to); let s = 0, n = 0; e.forEach((v) => { if (v > top * 0.15) { s += v * v; n++; } }); const g = 0.13 / (Math.sqrt(s / Math.max(1, n)) || 1);
+  for (let i = 0; i < z.length; i++) { let v = z[i] * g; const m = Math.abs(v); if (m > 0.7) v = Math.sign(v) * (0.7 + 0.28 * Math.tanh((m - 0.7) / 0.28)); z[i] = v * Math.min(1, i / 120, (z.length - 1 - i) / 960); } return z;
+}
+/** A real whisper: the shape of mouth and throat stays, the buzz of the vocal cords becomes breath, vowels grow weaker than consonants. */
+export function whisper(x, seed = 1) {
+  const N = 1024, H = N >> 2, out = new Float32Array(x.length + N), win = Float32Array.from({ length: N }, (_, i) => Math.sin((Math.PI * (i + 0.5)) / N)), lift = Math.round(RATE * 0.0019), frames = []; let s = (seed * 2654435761) | 0 || 1; const rnd = () => { s ^= s << 13; s ^= s >>> 17; s ^= s << 5; return (s >>> 0) / 4294967296; };
+  for (let p = -N + H; p < x.length; p += H) {
+    const re = new Float64Array(N), im = new Float64Array(N); let e = 0; for (let i = 0; i < N; i++) { const v = (x[p + i] ?? 0) * win[i]; re[i] = v; e += v * v; } fft(re, im);
+    const c = new Float64Array(N), z = new Float64Array(N); for (let k = 0; k < N; k++) c[k] = Math.log(Math.hypot(re[k], im[k]) + 1e-7) / N; fft(z, c); for (let k = 0; k < N; k++) { const d = Math.min(k, N - k), w = d > lift ? 0 : d === 0 ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * d) / lift); c[k] *= w; z[k] *= w; } fft(c, z); frames.push({ p, e: Math.sqrt(e / N), env: c.map(Math.exp) });
+  }
+  const top = Math.max(...frames.map((f) => f.e)) || 1;
+  for (const f of frames) {
+    const re = new Float64Array(N), im = new Float64Array(N); let lo = 0, hi = 0; for (let k = 1; k < N / 2; k++) { const hz = (k * RATE) / N, m = f.env[k] ** 2; if (hz < 1000) lo += m; else if (hz > 2500) hi += m; } const voiced = Math.min(1, Math.max(0, (Math.log10((lo + 1e-12) / (hi + 1e-12)) + 0.3) / 1.5)), g = Math.max(1e-5, f.e / top) ** -0.42 * (1 - 0.72 * voiced);
+    for (let k = 1; k < N / 2; k++) { const hz = (k * RATE) / N, j = k * (hz < 1800 ? 0.9 : 0.9 + 0.1 * Math.min(1, (hz - 1800) / 1500)), a = Math.floor(j), env = f.env[a] + (f.env[a + 1] - f.env[a]) * (j - a), tilt = (Math.max(hz, 200) / 1000) ** (0.12 * voiced) * (hz < 260 ? (hz / 260) ** 2 : 1) * (hz > 5000 ? 5000 / hz : 1), ph = 2 * Math.PI * rnd(), m = env * tilt * g; re[k] = re[N - k] = m * Math.cos(ph); im[k] = m * Math.sin(ph); im[N - k] = -im[k]; }
+    fft(im, re); for (let i = 0; i < N; i++) if (f.p + i >= 0 && f.p + i < out.length) out[f.p + i] += (re[i] / N) * win[i] * 0.5;
+  }
+  return out.slice(0, x.length);
+}
+/** Compresses speech with the Opus encoder of the browser that is here anyway: no other program is needed. Returns Ogg files. */
+export async function opus(list, kbps = 26) {
+  const { launch } = await import('./chrome.mjs'), { serve } = await import('./serve.mjs'), { findChrome } = await import('./find-chrome.mjs'); process.env.CHROME_PATH ??= findChrome() ?? ''; if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
+  const srv = await serve(ROOT, { handler: (q, r, u) => { if (u.pathname !== '/') return false; r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>voices</title>'); return true; } }), b = await launch({ gpu: 'swiftshader', timeout: 60000 }), out = [];
+  try {
+    const p = await b.newPage({ width: 320, height: 200 }); await p.goto(srv.url, { timeout: 30000 });
+    for (const x of list) {
+      const pcm = Int16Array.from(x, (v) => Math.max(-1, Math.min(1, v)) * 32767), packs = await p.evalWith({ timeout: 60000 }, async (t, rate, bitrate) => {
+        const u = Uint8Array.from(atob(t), (c) => c.charCodeAt(0)), s = new Int16Array(u.buffer), f = Float32Array.from(s, (v) => v / 32768), got = [], enc = new AudioEncoder({ output: (c) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); got.push(d); }, error: (e) => { throw e; } });
+        enc.configure({ codec: 'opus', sampleRate: rate, numberOfChannels: 1, bitrate, opus: { application: 'voip', signal: 'voice', frameDuration: 20000, complexity: 10 } }); for (let i = 0; i < f.length + 1200; i += 2400) { const d = new Float32Array(2400); d.set(f.subarray(i, i + 2400)); enc.encode(new AudioData({ format: 'f32', sampleRate: rate, numberOfFrames: 2400, numberOfChannels: 1, timestamp: Math.round((i / rate) * 1e6), data: d })); } await enc.flush(); enc.close();
+        return got.map((d) => btoa(String.fromCharCode(...d)));
+      }, Buffer.from(pcm.buffer).toString('base64'), RATE, kbps * 1000);
+      out.push(ogg(packs.map((q) => Buffer.from(q, 'base64')), x.length * 2));
+    }
+  } finally { await b.close(); await srv.close(); }
+  return out;
+}
+const CRC = new Uint32Array(256).map((_, i) => { let r = i << 24; for (let k = 0; k < 8; k++) r = r & 0x80000000 ? (r << 1) ^ 0x04c11db7 : r << 1; return r >>> 0; });
+/** Opus packets of 20 ms into an Ogg file whose length is exact to the sample (48 kHz). */
+function ogg(packets, samples) {
+  const SKIP = 312, pages = []; let seq = 0; const page = (list, pos, flags) => { const lace = []; for (const p of list) { let n = p.length; while (n >= 255) { lace.push(255); n -= 255; } lace.push(n); } const h = Buffer.alloc(27 + lace.length); h.write('OggS'); h[5] = flags; h.writeBigInt64LE(BigInt(pos), 6); h.writeUInt32LE(0x6765, 14); h.writeUInt32LE(seq++, 18); h[26] = lace.length; Buffer.from(lace).copy(h, 27); const b = Buffer.concat([h, ...list]); let c = 0; for (const v of b) c = ((c << 8) ^ CRC[((c >>> 24) ^ v) & 255]) >>> 0; b.writeUInt32LE(c, 22); pages.push(b); };
+  const id = Buffer.alloc(19); id.write('OpusHead'); id[8] = 1; id[9] = 1; id.writeUInt16LE(SKIP, 10); id.writeUInt32LE(RATE, 12); const tags = Buffer.alloc(8 + 4 + 5 + 4); tags.write('OpusTags'); tags.writeUInt32LE(5, 8); tags.write('gecam', 12); page([id], 0, 2); page([tags], 0, 0);
+  const need = Math.min(packets.length, Math.ceil((samples + SKIP) / 960)); let run = []; for (let i = 0; i < need; i++) { run.push(packets[i]); const last = i === need - 1; if (last || run.length === 40) { page(run, last ? samples + SKIP : (i + 1) * 960, last ? 4 : 0); run = []; } } return Buffer.concat(pages);
+}
+
+// ------------------------------------------------------------------------------------------------ who says what
+/** Splits source text into code, strings and comments. Returns the text with strings and comments blanked, and the strings. */
+function lex(t) {
+  const code = t.split(''), strings = []; let i = 0; const blank = (a, b) => { for (let k = a; k < b; k++) if (code[k] !== '\n') code[k] = ' '; };
+  while (i < t.length) {
+    const c = t[i];
+    if (c === '/' && t[i + 1] === '/') { let j = t.indexOf('\n', i); if (j < 0) j = t.length; blank(i, j); i = j; continue; }
+    if (c === '/' && t[i + 1] === '*') { let j = t.indexOf('*/', i + 2); j = j < 0 ? t.length : j + 2; blank(i, j); i = j; continue; }
+    if (c === "'" || c === '"' || c === '`') {
+      let j = i + 1, dynamic = false, raw = ''; while (j < t.length && t[j] !== c) { if (t[j] === '\\') { raw += t[j] + t[j + 1]; j += 2; continue; } if (c === '`' && t[j] === '$' && t[j + 1] === '{') { dynamic = true; let d = 1; const from = j; j += 2; while (j < t.length && d) { if (t[j] === '{') d++; else if (t[j] === '}') d--; j++; } raw += '${' + t.slice(from + 2, j - 1) + '}'; continue; } if (c !== '`' && t[j] === '\n') break; raw += t[j++]; }
+      const value = raw.replace(/\\(u\{?[0-9a-fA-F]+\}?|x[0-9a-fA-F]{2}|.)/g, (_, e) => (e[0] === 'u' || e[0] === 'x' ? String.fromCodePoint(parseInt(e.replace(/[ux{}]/g, ''), 16)) : { n: ' ', t: ' ', r: ' ' }[e] ?? e)); strings.push({ from: i, to: j + 1, value, dynamic }); blank(i + 1, j); i = j + 1; continue;
+    }
+    if (c === '/' && /[=(,:;!&|?{}\n[]\s*$/.test(t.slice(Math.max(0, i - 12), i))) { const m = /^\/(?:\\.|\[(?:\\.|[^\]\\])*\]|[^/\\\n])+\/[a-z]*/.exec(t.slice(i)); if (m) { blank(i, i + m[0].length); i += m[0].length; continue; } }
+    i++;
+  }
+  return { code: code.join(''), strings };
+}
+const closing = (code, i) => { const pair = { '(': ')', '[': ']', '{': '}' }[code[i]], open = code[i]; let d = 0; for (let k = i; k < code.length; k++) { if (code[k] === open) d++; else if (code[k] === pair && !--d) return k; } return code.length; };
+/** Arguments of the call whose bracket opens at `i`, as ranges. */
+function args(code, i) { const end = closing(code, i), out = []; let d = 0, from = i + 1; for (let k = i + 1; k < end; k++) { if ('([{'.includes(code[k])) d++; else if (')]}'.includes(code[k])) d--; else if (code[k] === ',' && !d) { out.push([from, k]); from = k + 1; } } if (code.slice(from, end).trim() || /['"`]/.test(code.slice(from, end))) out.push([from, end]); return out; }
+const speech = (v) => /[a-z]{2}/i.test(v) && (/[\s.!?\u2026]/.test(v.trim())) && !/^[a-z0-9_:./-]+$/.test(v);
+
+/** Every spoken line in a game's source: who.say('...'), g.sound.speak('...'), and what lists, choices and small helper functions feed into them. */
+export function written(files) {
+  const out = [], texts = files.map((f) => (typeof f === 'string' ? { file: f, text: fs.readFileSync(f, 'utf8') } : f));
+  for (const { file, text } of texts) {
+    const { code, strings } = lex(text), line = (i) => text.slice(0, i).split('\n').length, inside = (a, b) => strings.filter((s) => s.from >= a && s.to <= b);
+    // Strings that are compared with something, or pick something, are not spoken.
+    const said = (a, b) => inside(a, b).filter((s) => !/(?:[=!]==?|\bcase|\bin)\s*$/.test(code.slice(Math.max(a, s.from - 12), s.from)) && !/^\s*(?:[=!]==?|\bin\b)/.test(code.slice(s.to, s.to + 8)) && !/^\s*:/.test(code.slice(s.to, s.to + 3).replace(/^\s*:(?=[^=]*$)/, (m) => (/[?]/.test(code.slice(a, s.from)) ? '' : m))));
+    const seen = new Set();
+    /** Lines a name in the code stands for. */
+    const behind = (name, depth = 0) => {
+      if (depth > 3 || seen.has(name)) return []; seen.add(name); const got = []; let m;
+      const take = (a, b) => { got.push(...inside(a, b).filter((s) => speech(s.value))); for (const q of code.slice(a, b).matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)(?!\s*[\w$(:])/g)) got.push(...behind(q[1], depth + 1)); };
+      const until = (i) => { let d = 0; for (let k = i; k < code.length; k++) { if ('([{'.includes(code[k])) d++; else if (')]}'.includes(code[k])) { if (!d) return k; d--; } else if (!d && (code[k] === ';' || (code[k] === ',' ) || (code[k] === '\n' && !/[,+?:&|=(\[{]\s*$/.test(code.slice(i, k)) && !/^\s*[?:+.&|]/.test(code.slice(k + 1, k + 30))))) return k; } return code.length; };
+      const N = name.replace(/\$/g, '\\$'), let1 = new RegExp(`\\b(?:const|let|var)\\s+${N}\\s*(?::[^=\\n]+)?=\\s*`, 'g'), of = new RegExp(`\\bfor\\s*\\(\\s*(?:const|let)\\s+(?:${N}|[\\[{][^\\]}]*\\b${N}\\b[^\\]}]*[\\]}])\\s+of\\s+`, 'g'), un = new RegExp(`\\b(?:const|let)\\s+[\\[{][^\\]}=]*\\b${N}\\b[^\\]}]*[\\]}]\\s*=\\s*`, 'g');
+      while ((m = let1.exec(code))) take(m.index + m[0].length, until(m.index + m[0].length)); while ((m = of.exec(code))) take(m.index + m[0].length, closing(code, code.lastIndexOf('(', m.index + m[0].length))); while ((m = un.exec(code))) take(m.index + m[0].length, until(m.index + m[0].length));
+      // Another part of the same statement: `a = [...], name = [...]`, and callbacks: list.forEach((name) => ...), pick from it.
+      const comma = new RegExp(`,\\s*${N}\\s*=\\s*(?=[\\['"\`])`, 'g'); while ((m = comma.exec(code))) take(m.index + m[0].length, until(m.index + m[0].length));
+      const each = new RegExp(`([\\w$.\\])]+)\\s*\\.\\s*(?:forEach|map)\\s*\\(\\s*\\(?\\s*(?:[\\[{][^\\]}]*)?\\b${N}\\b`, 'g'); while ((m = each.exec(code))) { const e = m.index + m[1].length, at = code[e - 1] === ']' ? (() => { let d = 0; for (let k = e - 1; k >= 0; k--) { if (code[k] === ']') d++; else if (code[k] === '[' && !--d) return k; } return e; })() : m.index; take(at, e); }
+      return got;
+    };
+    for (const m of code.matchAll(/\.\s*(say|speak)\s*\(/g)) {
+      const open = m.index + m[0].length - 1, list = args(code, open); if (!list.length) continue; const [a, b] = list[0], opt = list[1] ? text.slice(...list[1]) : '', word = (k) => new RegExp(`\\b${k}\\s*:\\s*(['"\`])([^'"\`]*)\\1`).exec(opt)?.[2];
+      // Who: the last name before the dot, skipping calls and indexes.
+      let k = m.index - 1, who = ''; for (; k >= 0; k--) { if (/\s/.test(code[k])) continue; if (code[k] === ')' || code[k] === ']') { let d = 0; const o = code[k] === ')' ? '(' : '[', c = code[k]; for (; k >= 0; k--) { if (code[k] === c) d++; else if (code[k] === o && !--d) break; } continue; } if (/[?!]/.test(code[k])) continue; const w = /([\w$]+)$/.exec(code.slice(Math.max(0, k - 60), k + 1)); who = w?.[1] ?? ''; break; }
+      const base = { file, line: line(m.index), who, call: m[1], mood: word('mood'), voice: word('voice'), loud: /\bloud\s*:\s*true/.test(opt), radio: word('radio') ?? (/\bradio\s*:\s*true/.test(opt) ? 'police' : undefined) }, add = (s, o = {}) => out.push({ ...base, text: s.value, dynamic: s.dynamic, ...o });
+      const direct = said(a, b); direct.filter((s) => speech(s.value) || direct.length === 1).forEach((s) => add(s)); if (direct.length) continue;
+      const arg = code.slice(a, b), prop = /\.\s*([A-Za-z_$][\w$]*)\s*$/.exec(arg)?.[1]; seen.clear(); const got = []; for (const q of arg.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)(?!\s*[\w$(:])/g)) got.push(...behind(q[1]));
+      if (prop) for (const q of code.matchAll(new RegExp(`(?<![.\\w$])${prop}\\s*:\\s*(?=['"\`])`, 'g'))) { const s = strings.find((x) => x.from === q.index + q[0].length); if (s) got.push(s); }
+      // A helper: const talk = (who, words) => who.say(words). Its calls hold the lines, and perhaps the speaker.
+      const name = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(arg)?.[1]; let helped = 0;
+      if (name) for (const f of code.slice(0, m.index).matchAll(/(?:function\s*\*?\s*([\w$]+)\s*|([\w$]+)\s*[=:]\s*(?:async\s+)?(?:function\s*\*?\s*)?)\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*(?::[^={]+)?(?:=>|\{)/g)) {
+        const list2 = f[3].split(',').map((p) => /^\s*([\w$]+)/.exec(p)?.[1]), at = list2.indexOf(name); if (at < 0) continue; const speaker = list2.indexOf(who), fn = f[1] ?? f[2];
+        for (const c of code.matchAll(new RegExp(`(?<![\\w$])${fn}\\s*\\(`, 'g'))) { if (c.index >= f.index && c.index < f.index + f[0].length) continue; const g = args(code, c.index + c[0].length - 1); if (!g[at]) continue; for (const s of said(...g[at])) { add(s, { line: line(c.index), who: speaker >= 0 && g[speaker] ? /([\w$]+)\W*$/.exec(code.slice(...g[speaker]))?.[1] ?? who : who }); helped++; } }
+      }
+      if (got.length) [...new Set(got)].forEach((s) => add(s, { indirect: true })); else if (!helped) out.push({ ...base, text: null, dynamic: true, code: text.slice(a, b).trim() });
+    }
+    // Who is who: const ranger = g.people.add('ranger', { name: 'Ray', voice: 'man_gravel' })
+    out.cast ??= {}; for (const m of code.matchAll(/([\w$]+)\s*(?::\s*[\w<>[\]| ]+)?\s*[=:]\s*(?:this\.)?[\w$.]*\bpeople\s*\.\s*add\s*\(/g)) { const l = args(code, m.index + m[0].length - 1), id = l[0] && inside(...l[0])[0]?.value, o = l[1] ? text.slice(...l[1]) : ''; out.cast[m[1]] ??= { id, name: /\bname\s*:\s*(['"`])([^'"`]*)\1/.exec(o)?.[2], voice: /\bvoice\s*:\s*(['"`])([^'"`]*)\1/.exec(o)?.[2], mood: /\bmood\s*:\s*(['"`])([^'"`]*)\1/.exec(o)?.[2] }; }
+  }
+  return out;
+}
+
+const sources = (dir) => { const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'voices', 'node_modules'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js|mjs)$/.test(e.name)) out.push(p); } }; walk(dir); return out; };
+const seedOf = (key, k) => { let h = 7 + k * 977; for (const c of key) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return (h % 100000) + 1; };
+
+/**
+ * Gives a game's spoken lines a voice. Learns them from a run of the autopilot and from the source, renders what is not there yet and keeps it in
+ * <game>/voices (belongs into the repository: then nobody else needs the model). Quick when nothing changed.
+ *   stage   (dir) => Promise<Stage>: runs the game when its source changed since the last time
+ *   asked   instead of that: what `gecam.session.run.sound.wanted()` said after a run that took place anyway
+ */
+export async function prepareVoices(gameDir, { stage, asked = null, say = console.log, seconds = 300, tools = HOME, fresh = false } = {}) {
+  const dir = path.join(gameDir, 'voices'), files = sources(gameDir), index = path.join(dir, 'index.json'), memo = path.join(dir, 'lines.json'), read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
+  const plain = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, missing: 0, notes: [] };
+  const print = createHash('sha1').update(plain).digest('hex').slice(0, 12), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
+  if (!asked && (old.source !== print || fresh) && stage) {
+    const s = await stage(gameDir); try { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); asked = await s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); } finally { await s.close(); }
+  }
+  // Lines heard in earlier runs of the same source stay wanted: another run may take another turn.
+  const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, src = written(files), want = new Map(), notes = [], lost = [], byText = new Map(), byWho = new Map();
+  for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(); if (!byText.has(t)) byText.set(t, l); }
+  for (const l of src) if (l.text) { const h = byText.get(plan(l.text, 'man').text.toLowerCase()); if (h && !byWho.has(l.who)) byWho.set(l.who, h); }
+  const everyone = [...new Set(Object.values(cast).map((c) => c.voice))], where = (l) => `${path.relative(process.cwd(), l.file)}:${l.line}`;
+  for (const l of src) {
+    if (!l.text || l.dynamic) { const shape = l.text?.replace(/\$\{[^}]*\}/g, '...') ?? l.code; if (!l.text || !heard.some((h) => matches(l.text, h.text))) notes.push(`${where(l)}: "${shape}" is put together while the game runs, and the autopilot never said it.\n  Fix: write the possible sentences out in full in the source, for example in a list; until then it is a murmur.`); continue; }
+    if (byText.has(plan(l.text, 'man').text.toLowerCase())) continue;
+    const person = cast[l.who] ?? cast[src.cast[l.who]?.name] ?? null, voice = l.voice ?? person?.voice ?? byWho.get(l.who)?.voice ?? (src.cast[l.who]?.voice || null) ?? (l.call === 'say' && everyone.length === 1 ? everyone[0] : null);
+    if (!voice || !CAST[voice]) { lost.push([plan(l.text, 'man').text.toLowerCase(), voice ? `${where(l)}: there is no voice "${voice}".\n  Fix: ./gecam find --kind voice` : `${where(l)}: nobody knows who says "${l.text}".\n  Fix: keep the speaker in the state that build() returns, under the name "${l.who}", or let the autopilot get there.`]); continue; }
+    const p = plan(l.text, voice, l.mood ?? person?.mood ?? src.cast[l.who]?.mood ?? byWho.get(l.who)?.mood ?? 'calm', l.loud); if (p.text) want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text, ...(l.radio ? { radio: l.radio } : {}) });
+  }
+  // The same words may have been found twice, once with and once without their speaker.
+  const sure = new Set([...want.values()].map((l) => l.text.toLowerCase())); for (const [t, n] of lost) if (!sure.has(t)) notes.push(n);
+  const todo = [...want].filter(([k]) => !known[k] || !fs.existsSync(path.join(dir, k + '.opus'))), gone = Object.keys(known).filter((k) => !want.has(k)); let made = 0, spoken = 0;
+  if (todo.length && !have(tools)) { say(`voices: ${todo.length} of ${want.size} lines have no voice yet and will be a murmur.\n  Fix: ./setup installs the speech model (490 MB), then run this again.`); }
+  else if (todo.length) {
+    say(`voices: rendering ${todo.length} line${todo.length > 1 ? 's' : ''}`); fs.mkdirSync(dir, { recursive: true }); const t0 = Date.now(), speaker = await Speaker.open(tools), sound = []; let next = 0, told = Date.now();
+    const work = async () => { while (next < todo.length) { const [key, l] = todo[next++], x = await render(speaker, key, l); sound.push([key, l, x]); if (Date.now() - told > 15000) { told = Date.now(); say(`voices: ${sound.length} of ${todo.length}`); } } }; await Promise.all([work(), work()]);
+    const packed = await opus(sound.map((q) => q[2])); sound.forEach(([key, l, x], i) => { fs.writeFileSync(path.join(dir, key + '.opus'), packed[i]); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: +(x.length / RATE).toFixed(2), ...(l.radio ? { radio: l.radio } : {}), ...(x.doubt ? { doubt: x.doubt } : {}) }; made++; spoken += x.length / RATE; if (x.doubt) notes.push(`"${l.text}" (${l.voice}): ${x.doubt}.\n  Fix: reword it a little, then listen with ./gecam sound.`); });
+    say(`voices: ${made} lines, ${spoken.toFixed(0)} s of speech in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  }
+  for (const k of gone) { delete known[k]; fs.rmSync(path.join(dir, k + '.opus'), { force: true }); }
+  const keys = Object.keys(known).filter((k) => fs.existsSync(path.join(dir, k + '.opus'))).sort();
+  if (keys.length || fs.existsSync(index)) {
+    fs.mkdirSync(dir, { recursive: true }); const entry = { kind: 'lines', about: 'Spoken lines of this game', hidden: true, always: true, files: Object.fromEntries(keys.map((k) => [k, k + '.opus'])), data: Object.fromEntries(keys.map((k) => [k, known[k]])), bytes: keys.reduce((n, k) => n + fs.statSync(path.join(dir, k + '.opus')).size, 0), licence: 'CC0-1.0', author: 'rendered for this game with designed voices', source: 'tools/lib/voices.mjs' };
+    const put = (f, v) => { const t = JSON.stringify(v, null, 1) + '\n'; if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t) fs.writeFileSync(f, t); }; put(index, { lines: entry });
+    if (asked || old.source === print) put(memo, { source: print, lines: [...new Map(heard.map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}) }])).values()], cast });
+  }
+  for (const n of [...new Set(notes)].slice(0, 12)) say(n); return { lines: want.size, made, missing: [...want.keys()].filter((k) => !known[k]).length, notes: [...new Set(notes)] };
+}
+/** Could this template have produced that sentence? */
+function matches(template, text) { const r = template.split(/\$\{[^}]*\}/).map((p) => plan(p, 'man').text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*'); return new RegExp(`^${r}$`, 'i').test(text) || new RegExp(r, 'i').test(text); }
+/** One line, spoken again when it came out much too short, too long or never ended. */
+async function render(speaker, key, l) {
+  const want = secondsOf(l.text); let best = null, off = Infinity;
+  for (let k = 0; k < 4; k++) {
+    const x = clean(await speaker.say(l.text, l.voice, l.how, seedOf(key, k), { most: Math.round(want * 25 * 2.6 + 60) })), s = x.length / RATE, wrong = Math.abs(Math.log(s / want)); const bad = !x.ended && false;
+    if (wrong < off) { off = wrong; best = x; } if (!bad && s > want * 0.45 && s < want * 2.1 + 0.8) break;
+  }
+  const x = l.how === 'air' ? clean(whisper(best, seedOf(key, 9))) : best, s = x.length / RATE; if (s < want * 0.35 || s > want * 2.6 + 1) x.doubt = `came out ${s < want ? 'very short' : 'very long'} (${s.toFixed(1)} s)`; return x;
+}
 
 // ------------------------------------------------------------------------------------------------ ears
 /** WAV file from interleaved 16-bit samples. */
@@ -15,12 +280,12 @@ export async function listen(stage, { from = 5, to = 20 } = {}) {
   if (!(to > from)) throw new Error(`--to ${to} is not after --from ${from}.\n  Fix: for example --from 5 --to 20`);
   // Two seconds of run-up: the gain control and the hall need to know what came before.
   const lead = Math.min(2, from); if (from > lead) await stage.call('advance', from - lead, 0);
-  await stage.page.eval(() => gecam.session.run.sound.listen()); const st = await stage.call('advance', to - from + lead, 0);
+  await stage.page.eval(() => gecam.session.run.sound.listen()); await stage.call('advance', to - from + lead, 0);
   const got = await stage.page.evalWith({ timeout: 120000 }, () => { const h = gecam.session.run.sound.heard(), u = new Uint8Array(h.pcm.buffer); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return { rate: h.rate, pcm: btoa(t), heard: h.heard, curve: h.curve, clipped: h.clipped }; });
   const raw = Buffer.from(got.pcm, 'base64'), all = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), pcm = all.subarray(Math.round(lead * got.rate) * 2);
   const heard = got.heard.map((h) => ({ ...h, at: h.at - lead + from })).filter((h) => h.at + h.seconds > from), curve = got.curve.map(([t, l, g]) => [t - lead + from, l, g]).filter(([t]) => t >= from);
   const a = analyse(pcm, got.rate), png = Buffer.from(await stage.page.evalWith({ timeout: 60000 }, paint, { from, to, curve, heard, spec: a.spec, bands: a.bands, tape: a.level }), 'base64');
-  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a, st), heard, curve, ...a };
+  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a), heard, curve, ...a };
 }
 /** Loudness of the recording ten times a second in dBFS, and its spectrum in 40 bands. */
 function analyse(pcm, rate) {
@@ -35,14 +300,14 @@ function analyse(pcm, rate) {
 }
 function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const a = (-2 * Math.PI) / l, wr = Math.cos(a), wi = Math.sin(a); for (let i = 0; i < n; i += l) { let cr = 1, ci = 0; for (let k = 0; k < l / 2; k++) { const p = i + k, r = p + l / 2, tr = re[r] * cr - im[r] * ci, ti = re[r] * ci + im[r] * cr; re[r] = re[p] - tr; im[r] = im[p] - ti; re[p] += tr; im[p] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
 /** What an ear would tell: how loud, what stood out, which lines can be understood. */
-function words(heard, curve, a, st) {
+function words(heard, curve, a) {
   const lv = curve.map((c) => c[1]).sort((x, y) => x - y), mid = lv[lv.length >> 1] ?? 0, out = [], quiet = a.level.filter((x) => x < -50).length / Math.max(1, a.level.length);
   out.push(`At the microphone: ${Math.round(lv[Math.floor(lv.length * 0.1)] ?? 0)} to ${Math.round(lv.at(-1) ?? 0)} dB SPL, mostly ${Math.round(mid)}. On tape: ${a.loud} dBFS on average, peak ${a.peak}${quiet > 0.5 ? '; more than half of it is nearly silent' : ''}.`);
   const lines = heard.filter((h) => h.speech), rest = heard.filter((h) => !h.speech && h.above > -16);
   for (const h of lines) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}  ${h.above >= 6 ? 'clear' : h.above >= 0 ? 'understandable' : h.above >= -6 ? 'hard to understand: something is as loud' : 'drowned out'} (${h.db} dB, ${h.above >= 0 ? '+' : ''}${h.above} dB against everything else)`);
   const same = new Map(); for (const h of rest) { const k = same.get(h.what); if (k) { k.n++; k.db = Math.max(k.db, h.db); k.last = h.at; } else same.set(h.what, { ...h, n: 1, last: h.at }); }
   for (const h of [...same.values()].sort((x, y) => x.at - y.at).slice(0, 30)) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}${h.n > 1 ? ` x ${h.n} until ${h.last.toFixed(1)} s` : ''}  ${h.db} dB${h.above > 3 ? ', stands out' : ''}`);
-  if (!heard.length) out.push('  Nothing but the surroundings was heard.'); void st; return out.join('\n');
+  if (!heard.length) out.push('  Nothing but the surroundings was heard.'); return out.join('\n');
 }
 /** Runs in the page: loudness and spectrum over time, with names where things begin. */
 async function paint({ from, to, curve, heard, spec, bands, tape }) {
@@ -58,4 +323,3 @@ async function paint({ from, to, curve, heard, spec, bands, tape }) {
   const rows = []; for (const h of heard.filter((q) => q.speech || q.above > -12)) { const name = h.what.length > 46 ? h.what.slice(0, 44) + '...' : h.what, a = X(Math.max(from, h.at)), w = x.measureText(name).width + 14; let r = rows.findIndex((e) => e < a); if (r < 0) { if (rows.length > 10) continue; r = rows.length; rows.push(0); } rows[r] = a + w; const y = top - 14 - r * 17; x.fillStyle = h.speech ? '#7fd1ff' : h.above > 3 ? '#ffffff' : '#a7b0b8'; x.fillText(name, a + 4, y); x.strokeStyle = x.fillStyle; x.globalAlpha = 0.5; x.beginPath(); x.moveTo(a, y - 9); x.lineTo(a, top); x.stroke(); x.globalAlpha = 1; }
   const u = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t);
 }
-void fs; void path;

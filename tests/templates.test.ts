@@ -11,12 +11,12 @@ const root = path.resolve(import.meta.dirname, '..'), soft = process.env.GC_GPU 
 const games: Record<string, string> = Object.fromEntries(fs.readdirSync(path.join(root, 'tools/templates')).map((f) => [f.replace('.ts', ''), fs.readFileSync(path.join(root, 'tools/templates', f), 'utf8')]));
 const guide = /```ts\n(import \{ game[\s\S]*?)```/.exec(fs.readFileSync(path.join(root, 'GUIDE.md'), 'utf8'))?.[1];
 let home = '';
-before(() => { home = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-templates-')); for (const [n, s] of Object.entries({ ...games, guide: guide! })) { fs.mkdirSync(path.join(home, n)); fs.writeFileSync(path.join(home, n, 'game.ts'), s); } });
+before(() => { home = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-templates-')); for (const [n, s] of Object.entries(games)) { fs.mkdirSync(path.join(home, n)); fs.writeFileSync(path.join(home, n, 'game.ts'), s); } });
 after(() => fs.rmSync(home, { recursive: true, force: true }));
 
-test('the guide has a whole game in it', () => assert.ok(guide && guide.includes('autopilot(')));
+test('the guide shows the walk starter, word for word', () => assert.equal(guide, games.walk));
 describe('starter games', { timeout: 3600000 }, () => {
-  for (const name of [...Object.keys(games), 'guide']) {
+  for (const name of Object.keys(games)) {
     test(`${name}: compiles`, async () => { const { code } = await bundle(path.join(home, name)); assert.ok(code.length > 1000); });
     // On the processor one run is enough to see that nothing breaks; the card plays each to its end.
     test(`${name}: plays to an end by itself`, async () => {

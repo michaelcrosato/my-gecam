@@ -25,9 +25,10 @@ const commands = {
   async help() {
     const topic = rest[0];
     if (topic) {
-      const dirs = { camera: 'camera', cam: 'camera', place: 'place', places: 'place', props: 'props', people: 'people', vehicles: 'vehicles', cars: 'vehicles', aircraft: 'vehicles', player: 'action', weapons: 'action', fx: 'action', action: 'action', sound: 'sound', voices: 'sound', ui: 'ui', input: 'input', controls: 'input', world: 'world', sky: 'world', weather: 'world', light: 'light', lamps: 'light' };
+const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
+      if (/^places?$/.test(topic)) return console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).');
       const f = path.join(ROOT, 'engine/src', dirs[topic] ?? topic, 'HELP.md');
-      if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, `topics: ${[...new Set(Object.values(dirs))].filter((d) => fs.existsSync(path.join(ROOT, 'engine/src', d, 'HELP.md'))).join(', ')}`);
+      if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, 'parts: buildings, nature, roads, people, vehicles, flight, action (player, weapons, fx), camera, light (sky, weather), sound, ui, input, world (props)');
       return console.log(fs.readFileSync(f, 'utf8').trim());
     }
     console.log(`gecam - make games that look like real 1980s and 90s footage
@@ -35,7 +36,7 @@ const commands = {
   new <name> [--like walk|shooter|drive|fly|camera]   a new game in games/<name>, ready to run
   find <words> [--kind model|person|vehicle|sound|...] search the library
   look <id> [<id> ...]                                a picture of library things
-  help <topic>                                        exact calls for one part: people, place, vehicles, sound, camera, ...
+  help <topic>                                        exact calls of one part: buildings nature roads people vehicles flight action camera light sound ui input world
   check <game>                                        types and common mistakes, in seconds
   shot <game> --at 2,10,30 [--demo no] [--phone]      pictures at those seconds, as one sheet (--phone: the lighter light of phones)
   film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion

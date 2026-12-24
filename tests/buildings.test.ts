@@ -20,6 +20,11 @@ describe('plans', () => {
     assert.equal(p.at(0, -4, -3.5), 0); assert.equal(p.at(0, 40, 0), -1);
     const w = p.between(0, 1); assert.equal(w.length, 1); assert.equal(w[0].b - w[0].a, 3);
   });
+  test('points exactly on the line of a wall further back belong to a room, too', () => {
+    const p = draw('KKH\nKKH\nLLL\nLLL'); // the wall between kitchen and hallway ends at the living room
+    for (let z = -0.05; z < 2; z += 0.1) for (const x of [-1.5, -0.5, 0.5]) assert.equal(p.at(0, x, z < 0 ? 0 : z), 2, `${x}, ${z}`);
+    assert.equal(p.at(0, 0.5, -1), 1); assert.equal(p.at(0, 1.5, 1), -1);
+  });
   test('wall faces stop short in inner corners and run past outer ones', () => {
     const p = draw('LLK\nLLK\nLL.'), w = p.walls.find((q) => q.axis === 'z' && q.low === 0 && q.high === 1)!;
     assert.equal(p.end(w, false, false, HALF), -HALF); // the living room's corner at the outside wall
@@ -59,6 +64,7 @@ describe('furnishing', () => {
       const s = new Space(p, 0, r); let n = 0;
       for (let i = 0; i < 30; i++) { const spot = s.wall(r.range(0.4, 2), r.range(0.3, 0.9), 1, { want: 'corner' }); if (spot) n++; assert.ok(s.open(), `seed ${seed}: the doors are cut off from each other`); if (spot?.edge) for (const [a, b] of spot.edge.doors) assert.ok(spot.s + spot.w / 2 <= a || spot.s - spot.w / 2 >= b, 'something stands in a doorway'); }
       assert.ok(n >= 4, `only ${n} things fitted`); const at = s.stand(); assert.ok(s.fits(at.x, at.z, 180, 0.6, 0.6, true));
+      for (const k of s.keys) { const way = s.route(k, at); assert.ok(way && way.length < 9, `seed ${seed}: no way from the door to where one stands`); let q: { x: number; z: number } = k; for (const w of way!) { const n = Math.ceil(Math.hypot(w.x - q.x, w.z - q.z) / 0.05); for (let i = 3; i <= n; i++) assert.ok(s.fits(q.x + ((w.x - q.x) * i) / n, q.z + ((w.z - q.z) * i) / n, 180, 0.24, 0.24, true), `seed ${seed}: the way leads through furniture`); q = w; } }
     }
   });
 });
