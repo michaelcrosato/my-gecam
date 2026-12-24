@@ -5,10 +5,16 @@ Light is traced: every lamp casts soft shadows, bounces off walls and shows in g
 ```ts
 g.light.lamp({ kind: 'bulb', lm: 800, kelvin: 2700, at: [2, 2.3, -4] });          // shines everywhere; shows as a glowing ball
 g.light.lamp({ kind: 'tube', lm: 3000, kelvin: 4300, size: 1.2, at: [0, 2.6, 0] }); // fluorescent tube along X
-g.light.lamp({ kind: 'panel', lm: 2000, kelvin: 7500, size: [0.6, 0.45], at: [1, 1, 0] }); // screen or window, shines towards its -Z
+g.light.lamp({ kind: 'panel', lm: 2000, kelvin: 7500, size: [0.6, 0.45], at: [1, 1, 0] }); // glowing screen, shines towards its -Z
 const torch = g.light.lamp({ kind: 'spot', lm: 120, angle: 40, soft: 0.6 });       // beam along -Z
 car.object.add(g.light.lamp({ kind: 'headlamp', lm: 700 }));                       // low beam with a sharp cut-off, along -Z
+g.light.lamp({ kind: 'window', size: [1.8, 1.2], at: [-2.6, 1.5, 0], look: [0, 1.5, 0] });  // an opening, not a lamp: see below
 ```
+**Rooms by day**: put a `window` into every window opening of rooms you build yourself, looking into the room. It hands the real sky in,
+clean and at the right strength, for any hour and weather; sunbeams come through by themselves. (Generated houses have theirs.)
+Library lamps (`./gecam find lamp`) bring their light with them and shine after dark: `g.props.add('floor_lamp_brass', { at, lit: true })`,
+then `lamp.userData.lamps[0].on = false`.
+
 `lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. A lamp is a three.js object: parent it, move it.
 `color: '#ff2010'` instead of kelvin for neon and signals. `bare: true` leaves out the visible bulb.
 
@@ -34,5 +40,5 @@ g.sky.haze = 0.02;                                      // smoke or mist besides
 g.sky.moonlight = 9;                                    // nights are lifted so they can be played; 1 is the real, black thing
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```
-Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates, `{ thin: 0.6 }` leaves,
-curtains, lampshades, `{ skin: true }`, `{ sheen: 0.5 }` cloth; `material.userData.glass = true` a window pane (roughness = dirt).
+Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates, `{ thin: 0.6 }` leaves lit from behind,
+`{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth; `material.userData.glass = true` a window pane (roughness = dirt).
