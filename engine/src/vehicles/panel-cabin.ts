@@ -2,7 +2,7 @@ import { Color, type Group, type Material, MeshStandardMaterial, Object3D } from
 import type { Game } from '../contract.ts';
 import { Kit, move, type P2, type P3, rounded } from './flight-kit.ts';
 import { clamp, lerp } from './flight-shape.ts';
-import { Panel, type PanelSpec, SpiritCompass } from './panel.ts';
+import { type DialId, Panel, type PanelSpec, type Slot, SpiritCompass } from './panel.ts';
 
 const RAD = Math.PI / 180;
 export type Mats = Record<string, MeshStandardMaterial>;
@@ -20,6 +20,32 @@ export function materials(g: Game, o: { base: string; accent: string; trim: stri
   };
 }
 
+/** Where things sit on a panel: slots of the dials, left edge of the radios, and half the width of the plate. */
+export interface Layout { slots: Slot[]; radios: number; half: number; pitch: number; columns: number }
+/** Two rows of large dials from the left edge, small gauges below the radios. `size`: 1 as in most aircraft of their time, 1.4 legible on narrow film. */
+export function arrange(top: readonly DialId[], low: readonly DialId[], gauges: readonly DialId[], size: number, half = 0.512): Layout {
+  const wide = 0.092 * size, pitch = Math.max(0.147, wide + 0.0095), left = -half + 0.006, y = 0.4165 - pitch / 2, radios = left + pitch * top.length + 0.008, row = (l: readonly DialId[], h: number) => l.map((id, i): Slot => [id, left + pitch * (i + 0.5), h, wide]);
+  return { radios, half, pitch, columns: top.length, slots: [...row(top, y), ...row(low, y - pitch), ...gauges.map((id, i): Slot => [id, radios + 0.118 + ((i % 3) - 1) * 0.068, 0.2105 - 0.0625 * Math.floor(i / 3), 0.054])] };
+}
+/** The plate behind the dials, put together from one photograph: worn paint, a row of switches below, two radios. `shaft`: where the yokes come out. */
+export function board(panel: Panel, l: Layout, m: Mats, shaft = NaN): Group {
+  const k = new Kit(), top = 0.42, S = 0.1165;
+  // A piece of the plate from x0 to x1, y0 to y1; its picture begins u metres from the left and w metres from the top of the photograph.
+  const piece = (x0: number, x1: number, y0: number, y1: number, u: number, w: number, o: { flip?: boolean; cut?: -1 | 1 } = {}) => {
+    const holes = panel.hollow.filter(([x, y]) => x > x0 && x < x1 && y > y0 && y < y1).map(([x, y, r]) => { const h: P2[] = []; for (let i = 0; i < 28; i++) h.push([x + Math.cos((i / 28) * 6.2832) * r * 0.99, y + Math.sin((i / 28) * 6.2832) * r * 0.99]); return h; });
+    k.sheet('panel', o.cut === -1 ? [[x0, y0], [x1, y0], [x1, y1], [x0 + 0.042, y1], [x0, y1 - 0.03]] : o.cut === 1 ? [[x0, y0], [x1, y0], [x1, y1 - 0.03], [x1 - 0.042, y1], [x0, y1]] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]], holes, (x, y) => [x, y, 0], { uv: (x, y) => [(u + (o.flip ? x1 - x : x - x0)) / 1.024, (w + y1 - y) / top] });
+  };
+  // Behind the large dials: the plain left part of the photograph, there and back again.
+  for (let x = -l.half, n = 0, back = false; n < l.columns; back = !back) { n = Math.min(l.columns, n + 3); const to = n === l.columns ? l.radios : -l.half + 0.006 + l.pitch * n; piece(x, to, S, top, back ? 0.447 - (to - x) : 0, 0, { flip: back, cut: x === -l.half ? -1 : undefined }); x = to; }
+  // Radios: the set for talking, below it the one for the beacon, below that the engine's gauges.
+  const a = l.radios, b = a + 0.2365; piece(a, b, 0.3315, top, 0.5775, 0); piece(a, b, 0.2435, 0.3315, 0.5775, 0.173); piece(a, b, S, 0.2435, 0.1, 0.12); piece(b, l.half, S, top, 1.024 - (l.half - b), 0, { cut: 1 });
+  // Switches; where a yoke's shaft comes out there is none.
+  const w = top - S, cells = [0, 0.0835, 0.1507, 0.219, 0.2867, 0.35, 0.4155, 0.482]; for (let i = 0; i < 7; i++) { const x0 = cells[i] - 0.512, x1 = cells[i + 1] - 0.512; piece(x0, x1, 0, S, Math.abs((x0 + x1) / 2 + Math.abs(shaft)) < 0.036 ? 0.49 : cells[i], w); }
+  piece(-0.03, 0.19, 0, S, 0.482, w); piece(0.19, 0.395, 0, S, 0.775, w); piece(0.395, 0.512, 0, S, l.half > 0.52 ? 0.5 : 0.907, w); if (l.half > 0.52) for (const s of [-1, 1]) piece(s < 0 ? -l.half : 0.512, s < 0 ? -0.512 : l.half, 0, S, 0.485, w);
+  k.box('dark', 0, S, 0.0004, l.half * 2 - 0.01, 0.0016, 0.0012); k.box('dark', 0, -0.012, 0.004, l.half * 2 + 0.006, 0.022, 0.014, 0.004); k.poly('edge', [[-l.half, 0, -0.1], [l.half, 0, -0.1], [l.half, top, -0.1], [-l.half, top, -0.1]]);
+  return k.build(m);
+}
+
 export interface CabinSpec {
   /** Floor and ceiling height, front edge of the panel, height of its lower edge, width inside at the panel. */
   floor: number; roof: number; panelZ: number; panelY: number; panelTilt: number;
@@ -28,7 +54,7 @@ export interface CabinSpec {
   windows: { z0: number; z1: number; y0: number; y1: number }[];
   /** Front and back of the cabin; windscreen foot and head. */
   front: number; back: number; foot: { z: number; side: number; y: number }; head: { z: number; y: number; half: number };
-  panel: PanelSpec; load: 'mail' | 'seats' | 'none'; brace: boolean; yoke: 'wheel' | 'stick';
+  panel: Omit<PanelSpec, 'slots'>; layout: Layout; load: 'mail' | 'seats' | 'none'; brace: boolean; yoke: 'wheel' | 'stick';
   /** Lower edge of the windscreen, -1 left .. 1 right: the dash runs up to it. */ base: (t: number) => P3;
   /** Width of the cockpit compared with a light aircraft's. */ wide?: number;
   /** Half the width of the cowling where the firewall stands: it is round there, and nothing may stick out of it. */ nose: (y: number) => number;
@@ -67,22 +93,18 @@ export function cabin(outer: (z: number, y: number) => number, c: CabinSpec, m: 
   const wide = c.wide ?? 1, top = c.panelY + 0.42, lipZ = c.panelZ + 0.035, bulge = (x: number) => 0.028 * (1 - (x / 0.52) ** 2);
   k.skin('wrinkle', 8, 16, (u, v) => { const x = lerp(-0.525, 0.525, v), e = c.base(lerp(-1, 1, v)); return [lerp(x * wide, e[0], u), lerp(top + 0.012 + bulge(x), e[1] + 0.004, u ** 1.2) - 0.012 * Math.sin(u * Math.PI), lerp(lipZ, e[2] - 0.004, u)]; }, { inside: true, uv: (u, v, p) => [p[0] / 0.4, p[2] / 0.4] });
   { const l: P3[] = []; for (let i = 0; i <= 14; i++) { const x = lerp(-0.525, 0.525, i / 14); l.push([x * wide, top + 0.004 + bulge(x), lipZ + 0.004]); } k.tube('dark', l, 0.0135, 8); }
-  if (wide > 1.05) for (const s of [-1, 1]) k.box('wrinkle', s * (0.512 + 0.262 * (wide - 1) * 2 * 0.5 * 1), c.panelY + 0.2, c.panelZ - 0.012, 0.525 * (wide - 1), 0.4, 0.02);
-  // --- the panel itself, a plate with one deep opening for the horizon
+  // --- the panel itself
   const holder = new Object3D(); holder.position.set(0, c.panelY, c.panelZ); holder.rotation.x = -c.panelTilt * RAD;
-  const panel = new Panel(c.panel, { metal: m.metal, dark: m.dark, glass: m.pane }); holder.add(panel.object);
-  const plate = new Kit(), round = panel.hollow.map(([x, y, r]) => { const l: P2[] = []; for (let i = 0; i < 28; i++) l.push([x + Math.cos((i / 28) * 6.2832) * r * 0.99, y + Math.sin((i / 28) * 6.2832) * r * 0.99]); return l; });
-  plate.sheet('panel', [[-0.512, 0], [0.512, 0], [0.512, 0.39], [0.47, 0.42], [-0.47, 0.42], [-0.512, 0.39]], round, (x, y) => [x, y, 0], { uv: (x, y) => [(x + 0.512) / 1.024, 1 - y / 0.42] });
-  plate.box('dark', 0, -0.012, 0.004, 1.03, 0.022, 0.014, 0.004); plate.poly('edge', [[-0.51, 0, -0.1], [0.51, 0, -0.1], [0.51, 0.42, -0.1], [-0.51, 0.42, -0.1]]);
-  holder.add(plate.build(m)); k.box('edge', 0, c.panelY - 0.03, c.panelZ - 0.05, 1.02, 0.01, 0.14);
+  const panel = new Panel({ ...c.panel, slots: c.layout.slots }, { metal: m.metal, dark: m.dark, glass: m.pane }), sx = Math.abs(c.seat[0]); holder.add(panel.object, board(panel, c.layout, m, c.yoke === 'wheel' ? sx : NaN));
+  k.box('edge', 0, c.panelY - 0.03, c.panelZ - 0.05, 1.02, 0.01, 0.14);
   // --- yokes or sticks
-  const yokes: Object3D[] = [], sx = Math.abs(c.seat[0]);
+  const yokes: Object3D[] = [], hub = 0.0785; // below the dials, where the switches are
   if (c.yoke === 'wheel') for (const s of [-1, 1]) {
-    k.ring('metal', [s * sx, c.panelY + 0.155, c.panelZ + 0.002], [[0.011, 0.012], [0.02, 0.01], [0.026, 0]] as P2[], 16);
+    k.ring('metal', [s * sx, c.panelY + hub, c.panelZ + 0.002], [[0.011, 0.012], [0.02, 0.01], [0.026, 0]] as P2[], 16);
     const y = new Kit(); y.tube('metal', [[0, 0, -0.26], [0, 0, -0.012]], 0.0095, 10); y.box('knobBlack', 0, 0, 0, 0.074, 0.05, 0.036, 0.008); y.disc('metal', [0, 0, 0.0185], 0.016, 16);
     const path: P3[] = [[-0.152, 0.108, 0.004], [-0.158, 0.06, 0.004], [-0.15, 0.004, 0.003], [-0.12, -0.026, 0.002], [-0.06, -0.022, 0], [0, -0.006, 0], [0.06, -0.022, 0], [0.12, -0.026, 0.002], [0.15, 0.004, 0.003], [0.158, 0.06, 0.004], [0.152, 0.108, 0.004]]; y.tube('knobBlack', path, [0.0135, 0.0155, 0.0145, 0.0125, 0.0115, 0.012, 0.0115, 0.0125, 0.0145, 0.0155, 0.0135], 10);
     if (s < 0) { y.disc('red', [0.152, 0.096, 0.02], 0.0065, 10); y.tube('dark', [[0.03, -0.02, 0.012], [0.05, -0.09, 0.05], [0.0, -0.16, 0.02], [-0.03, -0.2, -0.1]], 0.0028, 6); } // microphone button and its cable
-    const o = add(y, 'yoke'); o.position.set(s * sx, c.panelY + 0.155, c.panelZ + 0.17); o.userData.home = o.position.clone(); yokes.push(o);
+    const o = add(y, 'yoke'); o.position.set(s * sx, c.panelY + hub, c.panelZ + 0.17); o.userData.home = o.position.clone(); yokes.push(o);
   } else { const y = new Kit(); y.tube('metal', [[0, 0, 0], [0, 0.24, -0.02], [0, 0.3, 0.03]], 0.012, 10); y.tube('knobBlack', [[0, 0.29, 0.024], [0, 0.34, 0.04], [0, 0.42, 0.036]], [0.017, 0.02, 0.018], 10); y.disc('red', [0, 0.405, 0.055], 0.007, 10); const o = add(y, 'yoke'); o.position.set(c.seat[0], c.floor + 0.03, c.seat[2] - 0.42); o.userData.home = o.position.clone(); yokes.push(o); }
   // --- knobs that push and pull
   const levers: Record<string, Object3D> = {}, knob = (name: string, x: number, y: number, mat: string, r: number, long: number, ribs = false) => { const q = new Kit(); q.tube('metal', [[0, 0, -long], [0, 0, 0.004]], 0.0042, 8); q.ring(mat, [0, 0, 0], ([[0, 0.026], [r * 0.72, 0.0255], [r * 0.96, 0.021], [r, 0.014], [r * 0.95, 0.007], [r * 0.6, 0.002], [0.005, 0]] as P2[]), ribs ? 10 : 20, undefined, !ribs); const o = add(q, name); o.position.set(x, c.panelY + y * Math.cos(c.panelTilt * RAD), c.panelZ - y * Math.sin(c.panelTilt * RAD) + 0.03); o.userData.home = o.position.clone(); levers[name] = o; k.ring('metal', [x, c.panelY + y, c.panelZ - y * Math.sin(c.panelTilt * RAD)], [[0.0055, 0.006], [0.009, 0.006], [0.011, 0.001]] as P2[], 12); };
@@ -97,7 +119,6 @@ export function cabin(outer: (z: number, y: number) => number, c: CabinSpec, m: 
   // --- what lies about
   k.at(move(0.3, top + 0.032, c.panelZ - 0.13, -0.02, -0.25), () => { k.skin('chart', 4, 6, (u, v) => [lerp(-0.13, 0.13, v), 0.006 * Math.sin(v * 9) + 0.004 * u, lerp(0.09, -0.08, u)], { inside: true, uv: (u, v) => [0.1 + v * 0.6, 0.75 - u * 0.6] }); k.box('white', 0.01, -0.004, 0.0, 0.25, 0.007, 0.16, 0.001); });
   k.tube('yellow', [[0.13, top + 0.045, c.panelZ - 0.07], [0.26, top + 0.046, c.panelZ - 0.1]], 0.0038, 6);
-  k.box('white', -0.42, c.panelY + 0.395, c.panelZ + 0.006, 0.075, 0.03, 0.002, 0.0005);
   if (c.load === 'mail') {
     const sack = (x: number, y: number, z: number, w: number, h: number, d: number, ry: number, rz: number, n: number) => k.at(move(x, y, z, 0, ry, rz), () => k.skin('sack', 12, 18, (u, v) => { const t = u * Math.PI, a = v * Math.PI * 2, e = (q: number, p: number) => Math.sign(q) * Math.abs(q) ** p, lump = 1 + 0.05 * Math.sin(a * 3 + n) * Math.sin(t * 2) + 0.03 * Math.sin(a * 7 + n * 2 + t * 5), r = e(Math.sin(t), 0.62) * lump, neck = u < 0.1 ? 0.55 + u * 4.5 : 1; return [Math.cos(a) * r * w * neck * -1, Math.cos(t) * h * (u < 0.1 ? 1.05 : 1), Math.sin(a) * r * d * neck]; }, { uv: (u, v) => [((v * 2) % 1.0001), clamp(u * 1.15 - 0.05, 0, 1)] }));
     const f = c.floor; sack(-0.25, f + 0.22, 0.72, 0.21, 0.25, 0.17, 0.3, 0.12, 1); sack(0.24, f + 0.24, 0.66, 0.22, 0.26, 0.18, -0.35, -0.08, 2); sack(0.02, f + 0.2, 0.95, 0.24, 0.22, 0.16, 0.1, 0.05, 3); sack(-0.22, f + 0.56, 0.86, 0.19, 0.2, 0.16, 0.7, 0.5, 4); sack(0.27, f + 0.58, 0.88, 0.2, 0.19, 0.17, -0.5, -0.35, 5); sack(sx, c.seat[1] + 0.2, c.seat[2] + 0.02, 0.17, 0.2, 0.15, 0.15, 0.1, 6);

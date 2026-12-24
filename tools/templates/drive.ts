@@ -12,7 +12,7 @@ export default game({
     const car = g.vehicles.add('coupe_jp', { at: start.point, facing: start.heading, color: '#1b1d22', tune: { power: 1.6 } });
     g.vehicles.traffic(road.route, { perKm: 7, kmh: 90, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
     g.player.drive(car);
-    g.cam.mount(car, 'driver'); g.cam.stamp('camcorder');
+    g.cam.views(car, ['driver', 'bumper', 'rear']); g.cam.stamp('camcorder');
     g.sound.ambience('highway', { gain: 0.3 });
 
     const s = { car, road, now: 0, duel: false, gap: () => 0, rivals: ['gt_jp', 'fastback_jp', 'sedan_eu'].map((id, i) => {

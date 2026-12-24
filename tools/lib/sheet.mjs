@@ -9,7 +9,7 @@ export function shrink(im, w, h) {
   }
   return { width: w, height: h, data: out };
 }
-const FONT = { '0': '69996', '1': '26227', '2': 'e168f', '3': 'e161e', '4': '99f11', '5': 'f8e1e', '6': '68e96', '7': 'f1244', '8': '69696', '9': '6971e', '.': '00004', s: '07861', ':': '04040', '-': '00f00', ' ': '00000' };
+const FONT = { '0': '69996', '1': '26227', '2': 'e168f', '3': 'e161e', '4': '99f11', '5': 'f8e1e', '6': '68e96', '7': 'f1244', '8': '69696', '9': '6971e', '.': '00004', s: '7861e', ':': '04040', '-': '00f00', ' ': '00000' };
 function label(im, text) {
   let x = 6;
   for (const c of text) { const g = FONT[c]; if (g) for (let r = 0; r < 5; r++) for (let k = 0; k < 4; k++) if ((parseInt(g[r], 16) >> (3 - k)) & 1) for (let j = 0; j < 3; j++) for (let i = 0; i < 3; i++) { const o = ((6 + r * 3 + j) * im.width + x + k * 3 + i) * 4; im.data[o] = 255; im.data[o + 1] = 230; im.data[o + 2] = 60; } x += 15; }

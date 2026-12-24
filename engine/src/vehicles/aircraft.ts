@@ -1,4 +1,5 @@
-import { type Group, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { Color, type Group, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { kelvin } from '../camera/electronics.ts';
 import type { Controls, Done, Driver, Facing, Game, Hit, Place, Route, Surface, Vehicle } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { Bot } from '../core/autopilot.ts';
@@ -27,26 +28,21 @@ Assets.loader('aircraft', async (item, get) => {
 });
 
 /** What a game may say when it adds one. */
-export interface AircraftOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis' }
+export interface AircraftOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis'; dials?: number; thirst?: number; icing?: number }
 export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 3 bends something. */ verticalSpeed: number; /** Metres beside the centre line, right positive; NaN when it was no known strip. */ centre: number; /** Metres behind the start of the strip. */ distance: number; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
+type Flying = Aircraft;
 declare module '../contract.ts' {
+  /** An aeroplane or helicopter: what `add` gives for their ids. For a game's own state: `import { game, type Aircraft } from 'gecam'`. */
+  export type Aircraft = Flying;
   // One line per id: TypeScript then knows that these fly.
   interface VehiclesPart {
     /** An aeroplane or helicopter with cockpit and pilot, on its wheels or, given a height and a speed in m/s, in the air. */
-    add(id: 'bush_plane', o: AircraftOptions): Aircraft;
-    add(id: 'trainer', o: AircraftOptions): Aircraft;
-    add(id: 'crop_duster', o: AircraftOptions): Aircraft;
-    add(id: 'twin_prop', o: AircraftOptions): Aircraft;
-    add(id: 'jet_fighter', o: AircraftOptions): Aircraft;
-    add(id: 'helicopter', o: AircraftOptions): Aircraft;
-  }
-  interface Vehicle {
-    /** Aircraft: notches 0 to 3. */ flaps?: number;
-    /** Degrees: nose up, right wing down. */ readonly pitch?: number; readonly bank?: number;
-    /** Metres above the sea, and above the ground. */ readonly altitude?: number; readonly height?: number;
-    /** m/s as the airspeed dial has it; up is positive. */ readonly airspeed?: number; readonly verticalSpeed?: number;
-    /** 0..1 of full tanks, and of dangerous ice. */ fuel?: number; ice?: number;
-    readonly stalled?: boolean; readonly onGround?: boolean; readonly lastLanding?: Landing | null;
+    add(id: 'bush_plane', o: AircraftOptions): Flying;
+    add(id: 'trainer', o: AircraftOptions): Flying;
+    add(id: 'crop_duster', o: AircraftOptions): Flying;
+    add(id: 'twin_prop', o: AircraftOptions): Flying;
+    add(id: 'jet_fighter', o: AircraftOptions): Flying;
+    add(id: 'helicopter', o: AircraftOptions): Flying;
   }
 }
 
@@ -121,6 +117,7 @@ export class Aircraft implements Vehicle {
   private rolled = new Vector3();
   private busy = 0;
   private glassIce = 0;
+  private freezing = 1;
   private handRight = new Object3D();
   private clock = 0;
 
@@ -129,9 +126,9 @@ export class Aircraft implements Vehicle {
     const where = ((g as any).spec?.where as [number, number]) ?? [39, -77], { rotor, spec } = tuned(id, o.tune), jet = !rotor && spec.engines[0].kind === 'jet'; this.rotary = !!rotor;
     this.units = o.units ?? (jet || rotor || spec.engines.length > 1 ? 'knots' : where[1] < -50 ? 'mph' : where[1] > 60 ? 'kmh' : 'knots');
     const floor = (x: number, z: number, y: number) => below(g, x, y, z, this.self); this.flight = rotor ? (new HeliFlight(rotor, this.air, floor) as unknown as Flight) : new Flight(spec, this.air, floor, 1 + Math.floor(this.rng.next() * 900));
-    this.flight.assist = o.assist ?? 'gentle'; if (o.fuel !== undefined) this.fuel = o.fuel; if (o.load !== undefined) this.flight.load = clamp(o.load, 0, spec.most); if (o.gear) this.flight.shoes = o.gear;
+    this.flight.assist = o.assist ?? 'gentle'; if (o.fuel !== undefined) this.fuel = o.fuel; if (o.load !== undefined) this.flight.load = clamp(o.load, 0, spec.most); if (o.gear) this.flight.shoes = o.gear; if (o.thirst !== undefined) this.thirst = o.thirst; if (o.icing !== undefined) this.icing = o.icing;
     const coat = LIVERY[id] ?? LIVERY.bush_plane, [base, accent, trim] = coat[Math.floor(this.rng.next() * coat.length)];
-    this.craft = buildCraft(g, id, spec, { base, accent: o.color ?? accent, trim, mark: o.plate ?? registration(where, this.rng), units: this.units, seed: 1 + Math.floor(this.rng.next() * 9999), wear: 0.55 + 0.45 * (o.dirt ?? this.rng.next()) }, ((g as any).assets.get(id, 'aircraft', 'vehicles.add') as { scene: Group | null }).scene);
+    this.craft = buildCraft(g, id, spec, { base, accent: o.color ?? accent, trim, mark: o.plate ?? registration(where, this.rng), units: this.units, dials: o.dials ?? 1.4, seed: 1 + Math.floor(this.rng.next() * 9999), wear: 0.55 + 0.45 * (o.dirt ?? this.rng.next()) }, ((g as any).assets.get(id, 'aircraft', 'vehicles.add') as { scene: Group | null }).scene);
     if (o.gear === 'skis') skis(this.craft, spec);
     this.object.name = id; this.object.add(this.craft.root); this.object.userData.vehicle = true; this.object.add(this.handRight); g.scene.add(this.object); this.self = [this, this.object];
     this.lights_ = this.fit();
@@ -167,10 +164,17 @@ export class Aircraft implements Vehicle {
   private get tank(): number { return this.flight.spec.fuel * (this.rotary ? 0.5 : 1); }
   get fuel(): number { const f = this.flight; return (f.fuel[0] + f.fuel[1]) / (2 * this.tank); }
   set fuel(x: number) { if (!(x >= 0 && x <= 1)) fail('aircraft.fuel', `fuel is ${x}`, 'it is a share of full tanks: 0 empty .. 1 full.'); this.flight.fuel = [x * this.tank, x * this.tank]; }
+  /** How many times faster than in reality it burns its fuel. A game of ten minutes wants 6 to 10. */
+  get thirst(): number { return this.flight.thirst; }
+  set thirst(x: number) { if (!(x >= 0)) fail('aircraft.thirst', `the thirst is ${x}`, 'give how many times faster than in reality it burns its fuel: 1 as real, 8 for a short game, 0 never.'); this.flight.thirst = x; }
   get ice(): number { return this.flight.ice; }
   set ice(x: number) { this.flight.ice = clamp(+x || 0, 0, 1); }
   /** 0 clear glass .. 1 iced over. */
   get frost(): number { return this.glassIce; }
+  set frost(x: number) { this.glassIce = clamp(+x || 0, 0, 1); }
+  /** How many times faster than in reality ice gathers on wings and glass and in the carburettor. */
+  get icing(): number { return this.freezing; }
+  set icing(x: number) { if (!(x >= 0)) fail('aircraft.icing', `the icing is ${x}`, 'give how many times faster than in reality ice gathers: 1 as real, 3 for a short game, 0 never.'); this.freezing = x; }
   get stalled(): boolean { return !this.onGround && this.flight.now.loose > 0.35; }
   get onGround(): boolean { return this.flight.onGround; }
   /** Depth in cloud, 0..1. */
@@ -266,12 +270,12 @@ export class Aircraft implements Vehicle {
   /** Ice on wings and glass, ice in the carburettor. */
   private weather(dt: number): void {
     const f = this.flight, a = f.sample, falling = this.g.sky.falling, t = a.celsius, wet = Math.max(a.cloud, falling * (t > -6 ? 0.25 : 0.06)), fast = clamp(f.now.tas / 55, 0, 1.3);
-    if (t < 0.5 && t > -22 && wet > 0.05 && !f.onGround) { const k = wet * (t > -12 ? 1 : 0.5) * fast; f.ice = Math.min(1, f.ice + (k * dt) / 230); this.glassIce = Math.min(1, this.glassIce + (k * dt) / 95); }
+    if (t < 0.5 && t > -22 && wet > 0.05 && !f.onGround) { const k = wet * (t > -12 ? 1 : 0.5) * fast * this.freezing; f.ice = Math.min(1, f.ice + (k * dt) / 230); this.glassIce = Math.min(1, this.glassIce + (k * dt) / 95); }
     else { const melt = t > 1 ? 1 / 70 : 1 / 700; f.ice = Math.max(0, f.ice - melt * dt); this.glassIce = Math.max(0, this.glassIce - (melt + (this.running ? 1 / 160 : 0)) * dt); }
     for (const e of f.engines) if (e.spec.kind === 'piston') {
       const damp = Math.max(this.air.damp, a.cloud), risk = clamp((damp - 0.5) * 2, 0, 1) * clamp(1 - Math.abs(t - 6) / 15, 0, 1) * (1.15 - f.sticks.throttle), auto = this.carbHeat === 'auto';
       e.heat = auto ? (e.heat ? e.choke > 0.01 : e.choke > 0.14) && f.assist === 'gentle' : (this.carbHeat as boolean);
-      e.choke = clamp(e.choke + (e.heat ? -dt / 11 : e.running ? (risk * dt) / 130 : -dt / 60), 0, 1);
+      e.choke = clamp(e.choke + (e.heat ? -dt / 11 : e.running ? (risk * dt * this.freezing) / 130 : -dt / 60), 0, 1);
     }
   }
   private engineRoom(dt: number): void {
@@ -363,18 +367,23 @@ export class Aircraft implements Vehicle {
     for (const x of l.landing) x.on = k === 'high'; for (const x of l.nav) x.on = k !== 'off' && near < 90000; this.glowing = k !== 'off' ? dark : 0; if (l.panel) { l.panel.on = this.glowing > 0.05 && near < 400; l.panel.level = this.glowing; } for (const w of l.windows) w.on = near < 100;
     const m = this.craft.mats as any; for (const [n, e] of [['navLeft', 2600], ['navRight', 2600], ['navTail', 2200]] as const) if (m[n]) m[n].emissiveIntensity = k !== 'off' ? e : 0;
   }
-  /** On film nobody measures for you: the crew sets the iris for the view outside, lets the brightest of it burn, and lifts the cabin with a small lamp. Video cameras decide themselves. */
+  /** On film nobody measures for you: the crew sets the iris for the view outside and lets the brightest of it burn. Video cameras decide themselves. Whoever films, a lamp under the roof and the paint of the dials follow the iris, so that pilot and dials keep their place in the picture from morning to night. */
   private iris(dt: number): void {
-    const v = this.g.engine.view as any, e = v.electronics, h = (this.g.cam as any).holder, inside = !!v.model.film && h?.on && INSIDE.has(h.on.name) && h.on.parent === this.object;
-    if (!inside) { if (this.metering) { this.metering = false; e.manual.exposure = undefined; this.lift = 0; if (this.crewLamp) this.crewLamp.on = false; } return; }
-    const m = v.recorder.meter as Float32Array | undefined, x = v.recorder.meterExposure as number; if (!m || !(x > 0)) return;
-    let n = 0; const L = this.levels; for (let i = 0; i < 768; i++) if (m[i * 8 + 5] < 0.12 && m[i * 8 + 4] < 0.12) L[n++] = 0.3 * m[i * 8] + 0.59 * m[i * 8 + 1] + 0.11 * m[i * 8 + 2];
-    if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.8) hi = mid; else lo = mid; }
-    const { lens, sensor } = v.model, k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60), want = clamp(Math.log2((x * 2 ** lo) / k0) + (e.bias ?? 0), -2 * Math.log2(lens.fMin / lens.f) - 1.5, sensor.gain / 6.02);
-    if (!this.metering || h !== this.heldBy) { this.metering = true; this.heldBy = h; this.stops = want; this.sure = 8; } this.stops += (want - this.stops) * (this.sure-- > 0 ? 0.8 : 1 - Math.exp(-dt / 1.8)); e.manual.exposure = this.stops;
-    // Their lamp under the roof lifts the shadows as far as a battery allows; at night it stays off.
-    const x2 = k0 * 2 ** this.stops, white = 0.32 / x2, lm = this.fill * Math.min(42000, ((Math.PI * white) / 0.7) * 3.6); this.crewLamp ??= this.hangLamp(); this.crewLamp.lm = Math.max(1, lm); this.crewLamp.on = this.fill > 0 && this.stops < -2.5; this.lift = this.stops < -2.5 ? 0.085 / x2 : 0;
+    const v = this.g.engine.view as any, e = v.electronics, h = (this.g.cam as any).holder, inside = h?.on && INSIDE.has(h.on.name) && h.on.parent === this.object, film = !!v.model.film;
+    if (this.metering && !(inside && film)) { this.metering = false; e.manual.exposure = undefined; }
+    if (!inside) { this.lift = this.white = 0; if (this.crewLamp) this.crewLamp.on = false; return; }
+    const m = v.recorder.meter as Float32Array | undefined, x = v.recorder.meterExposure as number; if (!m || !(x > 0)) return; let seen = x;
+    if (film) {
+      let n = 0; const L = this.levels; for (let i = 0; i < 768; i++) if (m[i * 8 + 5] < 0.12 && m[i * 8 + 4] < 0.12) L[n++] = 0.3 * m[i * 8] + 0.59 * m[i * 8 + 1] + 0.11 * m[i * 8 + 2];
+      if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.8) hi = mid; else lo = mid; }
+      const { lens, sensor } = v.model, k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60), want = clamp(Math.log2((x * 2 ** lo) / k0) + (e.bias ?? 0), -2 * Math.log2(lens.fMin / lens.f) - 1.5, sensor.gain / 6.02);
+      if (!this.metering || h !== this.heldBy) { this.metering = true; this.heldBy = h; this.stops = want; this.sure = 8; } this.stops += (want - this.stops) * (this.sure-- > 0 ? 0.8 : 1 - Math.exp(-dt / 1.8)); e.manual.exposure = this.stops; seen = k0 * 2 ** this.stops;
+    }
+    // What comes out as full white now, cd/m2. The lamp gives a share of it, as far as a battery allows; from dusk on it is turned low, a small amber light.
+    const white = 0.32 / seen; this.white = this.white > 0 && !film ? this.white * (white / this.white) ** (1 - Math.exp(-dt / 0.6)) : white; const u = clamp((6.8 - Math.log2(this.white)) / 4.4, 0, 1), late = u * u * (3 - 2 * u), l = (this.crewLamp ??= this.hangLamp());
+    l.lm = Math.max(0.01, this.fill * (this.craft.airy ? 0.3 : 1) * (film ? 1 : 0.45) * (1 - NIGHTLY * late) * Math.min(42000, ((Math.PI * this.white) / 0.7) * 3.6)); l.on = this.fill > 0; l.tint.copy(DAYLAMP).lerp(NIGHTLAMP, late); this.lift = this.white * (film ? 0.27 : 0.4);
   }
+  private white = 0;
   /** Strength of the film crew's lamp in the cabin: 0 off, 1 as usual. */
   fill = 2.2;
   private crewLamp: Lamp | null = null;
@@ -397,6 +406,8 @@ export class Aircraft implements Vehicle {
     if (who === undefined && !g.assets?.has?.(id)) return; // not in this game: the seat stays empty rather than stopping it
     try { const p = this.position; this.pilot = g.people.add(id, { at: [p.x, p.y, p.z], name: 'pilot' }); } catch (e) { if (who) throw e; this.g.log(`no pilot: ${(e as Error).message.split('\n')[0]}`); return; }
     const e = this.craft.eye, y = this.craft.yokes[0], p = this.pilot; if (this.craft.low) { const o = new Object3D(); o.position.set(e[0], e[1] + 0.03, e[2] + 0.12); o.rotation.x = 0.48; this.object.add(o); p.ride(this.object, o); if (p.body) p.body.lean = [0.25, 0, 0]; } else p.ride(this.object, [e[0], e[1], e[2]]); // feet forward, trunk not as far back as the legs
+    // Men on chairs lean forward every quarter of a minute, a pilot into his dials: he keeps to the calm part, whose ends are alike.
+    const sits = p.deed?.layer; if (sits && p.body?.proto?.sex !== 'f') { sits.from = sits.t = 4; sits.until = 13; }
     p.object.userData.solid = false;
     const own = this.craft.grips; if (own) { if (p.body) p.body.wheel = { left: own.left.matrixWorld, right: own.right.matrixWorld }; } else if (y) { grip(this.handLeft, -1); y.add(this.handLeft); if (p.body) p.body.wheel = { left: this.handLeft.matrixWorld, right: this.handRight.matrixWorld }; }
     for (const [n, x, h, z] of [['ahead', -1, -1.5, -40], ['panel', -0.32, 0.22, -0.8], ['left', -15, -3, -30], ['right', 14, -3, -30], ['engine', -0.14, 0.27, -0.85], ['up', -4, 6, -30]] as const) { const o = new Object3D(); o.position.set(x, h, z); this.object.add(o); this.sights.set(n, o); }
@@ -437,11 +448,13 @@ export class Aircraft implements Vehicle {
 }
 let counter = 0;
 const dir = new Vector3(), spot = new Vector3(), a = new Vector3(), b = new Vector3(), qa = new Quaternion(), qb = new Quaternion(), tmpA = new Object3D();
+/** The crew's lamp by day and at night, and how far they turn it down. */
+const DAYLAMP = new Color().fromArray(kelvin(5300)), NIGHTLAMP = new Color().fromArray(kelvin(2700)), NIGHTLY = 0.7;
 /** Metres per second downwards that the legs take without harm. */
 const TOUGH = 3.3;
-/** Mounts from which one films out of a dark cabin. */
 /** Share of the sky that comes in at a window. More than one: what the ground, the wing and the walls throw back is in it. */
 const DAYLIGHT = 4.5;
+/** Mounts from which one films out of a dark cabin. */
 const INSIDE = new Set(['shoulder', 'driver', 'eyes', 'passenger', 'cabin', 'rear', 'dash', 'face']);
 const DUSTY = new Set<Surface>(['dirt', 'sand', 'gravel', 'snow', 'grass', 'mud', 'leaves']);
 const VOICE: Record<string, string> = { bush_plane: 'bush_plane', trainer: 'propeller', crop_duster: 'transport_plane', twin_prop: 'transport_plane', jet_fighter: 'jet_fighter', helicopter: 'helicopter' };
@@ -459,9 +472,10 @@ function registration(where: [number, number], r: Random): string { const L = ()
 
 /** Builds an aircraft for g.vehicles.add. */
 export function makeAircraft(g: Game, id: string, o: AircraftOptions): Aircraft {
-  const v = options('vehicles.add', o as object, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis?', extra: 'any?' }) as AircraftOptions;
+  const v = options('vehicles.add', o as object, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis?', dials: 'positive?', thirst: 'number?', icing: 'number?', extra: 'any?' }) as AircraftOptions;
   if (!AIRFRAMES[id] && !ROTORCRAFT[id]) fail('vehicles.add', `"${id}" cannot fly`, `aircraft: ${[...Object.keys(AIRFRAMES), ...Object.keys(ROTORCRAFT)].join(', ')}.`);
   if (v.gear === 'skis' && (!AIRFRAMES[id] || AIRFRAMES[id].folds)) fail('vehicles.add', `the ${id.replace(/_/g, ' ')} takes no skis`, 'skis fit bush_plane, trainer and crop_duster.');
+  if (v.dials !== undefined && (id === 'jet_fighter' || v.dials < 1 || v.dials > 1.5)) fail('vehicles.add', id === 'jet_fighter' ? 'the dials of the jet come in one size' : `dials are ${v.dials} times the real size`, id === 'jet_fighter' ? 'leave `dials` out: speed and height stand in its head-up display.' : 'give 1 (as in a real cockpit) to 1.5; without it they are 1.4, which can be read on 16 mm film.');
   return new Aircraft(g, id, v);
 }
 export type { Group };

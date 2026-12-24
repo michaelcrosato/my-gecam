@@ -1,9 +1,10 @@
-import { BufferGeometry, CanvasTexture, CylinderGeometry, Float32BufferAttribute, Group, LinearMipmapLinearFilter, type Material, Mesh, MeshStandardMaterial, Object3D, SphereGeometry, SRGBColorSpace } from 'three/webgpu';
+import { BufferGeometry, CanvasTexture, Color, CylinderGeometry, Float32BufferAttribute, Group, LinearMipmapLinearFilter, type Material, Mesh, MeshStandardMaterial, Object3D, PlaneGeometry, SphereGeometry, SRGBColorSpace } from 'three/webgpu';
 import { Kit } from './flight-kit.ts';
 
 type C2 = OffscreenCanvasRenderingContext2D;
 const RAD = Math.PI / 180, INK = '#efe9d8', FACE = '#0d0e10', clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
+const BY_DAY = new Color('#f4ecd8');
 /** Everything the instruments read, once per picture. Speeds in m/s, heights in metres, angles in degrees. */
 export interface Readings {
   cas: number; altitude: number; climb: number; pitch: number; bank: number; heading: number; turn: number; ball: number; gee: number; alpha: number; mach: number;
@@ -39,12 +40,11 @@ class Sheet {
 }
 /** Angles run clockwise from the top. */
 const spot = (a: number, r: number): [number, number] => [Math.sin(a * RAD) * r, -Math.cos(a * RAD) * r];
-function ticks(c: C2, from: number, to: number, n: number, every: number, o: { r?: number; long?: number; short?: number; wide?: number; thin?: number; color?: string } = {}): void {
-  const r = o.r ?? 92; c.strokeStyle = o.color ?? INK;
-  for (let i = 0; i <= n; i++) { const big = i % every === 0, a = from + ((to - from) * i) / n, [x, y] = spot(a, r), [u, v] = spot(a, r - (big ? o.long ?? 16 : o.short ?? 9)); c.lineWidth = big ? o.wide ?? 4 : o.thin ?? 2.2; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); }
-}
+/** One mark on the scale, from radius to radius. */
+function bar(c: C2, a: number, from: number, to: number, color: string, wide: number): void { const [x, y] = spot(a, from), [u, v] = spot(a, to); c.strokeStyle = color; c.lineWidth = wide; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); }
 function word(c: C2, t: string, x: number, y: number, size: number, o: { color?: string; weight?: number; turn?: number } = {}): void { c.save(); c.translate(x, y); if (o.turn) c.rotate(o.turn * RAD); c.fillStyle = o.color ?? INK; c.font = `${o.weight ?? 700} ${size}px "Helvetica Neue", Arial, "Liberation Sans", sans-serif`; c.fillText(t, 0, 0); c.restore(); }
 function band(c: C2, from: number, to: number, color: string, r = 95, w = 7): void { c.strokeStyle = color; c.lineWidth = w; c.beginPath(); c.arc(0, 0, r, (from - 90) * RAD, (to - 90) * RAD); c.stroke(); }
+const at = (c: C2, t: string, a: number, r: number, size: number, turn = 0) => { const [x, y] = spot(a, r); word(c, t, x, y, size, { turn }); };
 /** Decades of sun and fingerprints: never quite black, never evenly so. */
 function age(c: C2): void { const g = c.createRadialGradient(-20, -30, 10, 0, 0, 110); g.addColorStop(0, 'rgba(150,140,110,0.07)'); g.addColorStop(1, 'rgba(0,0,0,0.25)'); c.fillStyle = g; c.fillRect(-102, -102, 204, 204); }
 
@@ -75,19 +75,39 @@ function pointer(length: number, wide: number, tail: number, tip = 0.35): Buffer
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); g.setAttribute('uv', new Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0.5), 2)); return g;
 }
 
-export type DialId = 'speed' | 'horizon' | 'altitude' | 'turn' | 'heading' | 'climb' | 'rpm' | 'rpm2' | 'manifold' | 'torque2' | 'oilPressure' | 'oilTemp' | 'fuelLeft' | 'fuelRight' | 'amps' | 'carbTemp' | 'suction' | 'clock' | 'outside' | 'beacon' | 'accel' | 'alpha' | 'exhaust' | 'exhaust2' | 'mach';
+/** Needle of the radio compass: an arrow one can tell from its tail across a cabin. */
+function arrow(r: number): BufferGeometry {
+  const h = 0.0007, w = r * 0.055, v = [[-w, -r * 0.74], [w, -r * 0.74], [w, r * 0.42], [-w, -r * 0.74], [w, r * 0.42], [-w, r * 0.42], [-r * 0.21, r * 0.38], [r * 0.21, r * 0.38], [0, r * 0.86], [-r * 0.13, -r * 0.8], [r * 0.13, -r * 0.8], [0, -r * 0.5]].flatMap(([x, y]) => [x, y, h]);
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); g.setAttribute('uv', new Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0.5), 2)); return g;
+}
+/** Figures on small drums behind a window, for those who do not read hands. */
+class Counter {
+  readonly mesh: Mesh;
+  readonly material: MeshStandardMaterial;
+  private c: C2;
+  private t: CanvasTexture;
+  private shown = NaN;
+  constructor(width: number, height: number) {
+    const k = new OffscreenCanvas(192, 66); this.c = k.getContext('2d')!; this.t = new CanvasTexture(k as any); this.t.colorSpace = SRGBColorSpace; this.t.anisotropy = 4;
+    this.material = new MeshStandardMaterial({ map: this.t, emissiveMap: this.t, roughness: 0.6 }); this.mesh = new Mesh(new PlaneGeometry(width, height), this.material); this.mesh.userData.solid = false;
+  }
+  show(v: number): void {
+    const n = Math.max(0, Math.round(v / 10) * 10); if (n === this.shown) return; this.shown = n; const c = this.c, t = String(n).padStart(4, '0'), w = 192 / t.length;
+    c.fillStyle = '#060607'; c.fillRect(0, 0, 192, 66); c.fillStyle = INK; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `700 ${t.length > 4 ? 60 : 70}px "Helvetica Neue", Arial, "Liberation Sans", sans-serif`; [...t].forEach((d, i) => { c.fillText(d, w * (i + 0.5), 36); if (i) { c.fillStyle = '#2a2a2c'; c.fillRect(w * i - 1, 0, 2, 66); c.fillStyle = INK; } }); this.t.needsUpdate = true;
+  }
+}
+
+export type DialId = 'speed' | 'horizon' | 'altitude' | 'turn' | 'heading' | 'climb' | 'rpm' | 'rpm2' | 'manifold' | 'torque2' | 'oilPressure' | 'oilTemp' | 'fuelLeft' | 'fuelRight' | 'amps' | 'carbTemp' | 'suction' | 'clock' | 'outside' | 'beacon' | 'fuel' | 'flaps' | 'accel' | 'alpha' | 'exhaust' | 'exhaust2' | 'mach';
 /** A dial on the panel: which, where its middle is (metres on the panel, right and up), and its diameter. */
 export type Slot = [id: DialId, x: number, y: number, size: number];
 export interface PanelSpec {
   slots: readonly Slot[];
   units: Units;
-  /** Marks on the speed dial, m/s: flap range, stall, cruise limit, never exceed. */
-  marks: { flapsLow: number; flapsHigh: number; stall: number; caution: number; never: number };
+  /** Marks on the speed dial, m/s: flap range, stall, cruise limit, never exceed, and a strip of white tape at the approach. */
+  marks: { flapsLow: number; flapsHigh: number; stall: number; caution: number; never: number; approach: number };
   /** rpm: red line, green from; and what `load` 0..1 reads on the second dial. */
   redline: number;
   turbine?: boolean;
-  /** Litres in one full tank. */
-  tank: number;
 }
 
 /**
@@ -99,7 +119,12 @@ export class Panel {
   private hands = new Map<string, Hand>();
   private face: MeshStandardMaterial;
   private white: MeshStandardMaterial;
-  private discs: { heading?: Object3D; ball?: Object3D; horizon?: Object3D; slip?: Object3D } = {};
+  private discs: { ball?: Object3D; horizon?: Object3D } = {};
+  /** Compass cards, which turn with the aircraft. */
+  private cards: Object3D[] = [];
+  private counter: Counter | null = null;
+  private flag: Mesh | null = null;
+  private low: MeshStandardMaterial | null = null;
   private slow = { alt: NaN, climb: 0, cas: 0, heading: NaN, pitch: 0, bank: 0, ball: 0, wasAlt: NaN };
   private spec: PanelSpec;
   private t = 0;
@@ -110,28 +135,29 @@ export class Panel {
   light = 0;
   /** Glow of the markings by day, cd/m2: fresh luminous paint, for cameras that are set for the view outside. */
   lift = 0;
-  private glow: string;
+  private lamps: Color;
 
   constructor(spec: PanelSpec, mats: { metal: Material; dark: Material; glass: Material }, glow = '#ffb070') {
-    this.spec = spec; this.glow = glow;
-    const kit = new Kit(), sheet = new Sheet(6, 5, 256), f = SPEED[spec.units][0];
+    this.spec = spec; this.lamps = new Color(glow);
+    const kit = new Kit(), sheet = new Sheet(6, 4, 320), f = SPEED[spec.units][0], fast = speeds(spec);
     this.face = new MeshStandardMaterial({ roughness: 0.62 }); this.white = new MeshStandardMaterial({ color: '#efe8d6', roughness: 0.6 });
     const orange = new MeshStandardMaterial({ color: '#e8762a', roughness: 0.55 }), black = new MeshStandardMaterial({ color: '#0b0b0c', roughness: 0.5 });
     for (const m of [this.white, orange]) m.userData.surface = { noShadow: false };
     const discMat = this.face;
     for (const [id, x, y, size] of spec.slots) {
-      const r = size / 2, deep = -0.007, small = size < 0.07, uv = sheet.add(FACES[id](spec, f));
+      const r = size / 2, deep = -0.007, small = size < 0.07, uv = sheet.add(FACES[id](spec)), rim = Math.min(r * 0.125, 0.0058);
       if (id !== 'horizon') kit.disc('face', [x, y, deep], r * 0.97, 40, uv); this.hollow.push([x, y, r]);
       // Case, bezel with its bright worn edge, four screws, pane.
-      kit.ring('dark', [x, y, 0], [[r * 0.965, deep], [r * 0.965, 0.0035], [r * 1.0, 0.0062], [r * 1.07, 0.0055], [r * 1.12, 0.002], [r * 1.125, -0.001]], 40);
+      kit.ring('dark', [x, y, 0], [[r * 0.965, deep], [r * 0.965, 0.0035], [r, 0.0062], [r + rim * 0.56, 0.0055], [r + rim * 0.96, 0.002], [r + rim, -0.001]], 40);
       kit.ring('metal', [x, y, 0], [[r * 0.985, 0.0052], [r * 1.0, 0.0068], [r * 1.02, 0.0062]], 40);
       if (!small) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) kit.disc('metal', [x + a * r * 0.93, y + b * r * 0.93, 0.0015], 0.0034, 10);
       kit.disc('glass', [x, y, 0.0045], r * 0.98, 28, undefined, 0.0016);
       const pin = (key: string, geo: BufferGeometry, map: (v: number) => number, speed: number, damp = 0.75, tremble = 0.4, z = 0.0016, mat: Material = this.white, dx = 0, dy = 0) => { const m = new Mesh(geo, mat); m.position.set(x + dx, y + dy, deep + z); m.userData.solid = false; this.object.add(m); this.hands.set(key, new Hand(m, map, speed, damp, tremble)); return m; };
       const hub = (dx = 0, dy = 0, h = 0.0036, rr = 0.052) => kit.disc('dark', [x + dx, y + dy, deep + h], Math.max(0.0028, size * rr), 14);
-      const long = r * 0.86, wide = size * 0.045;
-      if (id === 'speed') { pin(id, pointer(long, wide, r * 0.22), (v) => speedAngle(v * f, spec.units), 9, 0.7, 0.5); hub(); }
-      else if (id === 'altitude') { pin('alt3', pointer(r * 0.92, wide * 0.55, r * 0.1), (v) => (v / 100000) * 360, 6, 1, 0.1, 0.001); pin('alt2', pointer(r * 0.5, wide * 1.7, r * 0.14, 0.7), (v) => (v / 10000) * 360, 7, 0.9, 0.15, 0.002); pin('alt1', pointer(long, wide * 0.95, r * 0.24), (v) => (v / 1000) * 360, 9, 0.75, 0.35, 0.003); hub(0, 0, 0.0046); }
+      const long = r * 0.84, wide = size * 0.07, unit = (r * 0.97) / 102; // one unit of the drawn face
+      if (id === 'speed') { pin(id, pointer(long, wide, r * 0.22), (v) => fast.at(v * f), 9, 0.7, 0.5); hub(); const a = fast.at(spec.marks.approach * f) * RAD, w = size * 0.026, p = (q: number, s: number): [number, number, number] => [x + Math.sin(a) * q + Math.cos(a) * s, y + Math.cos(a) * q - Math.sin(a) * s, 0.0078]; if (spec.marks.approach > 0) kit.poly('white', [p(r * 0.86, -w), p(r * 0.86, w), p(r + rim, w), p(r + rim, -w)]); }
+      else if (id === 'altitude') { pin(id, pointer(r * 0.86, wide * 0.85, r * 0.2), (v) => (v / 1000) * 360, 9, 0.75, 0.35, 0.003); hub(0, 0, 0.0046); this.counter = new Counter(unit * 89, unit * 31); this.counter.mesh.position.set(x, y + unit * 28, deep + 0.0012); this.object.add(this.counter.mesh); }
+      else if (id === 'fuel') { pin(id, pointer(long, wide, r * 0.2), (v) => -118 + 236 * clamp(v, -0.03, 1.03), 2.2, 0.35, 0.6); hub(); this.low = new MeshStandardMaterial({ color: '#3a0a06', roughness: 0.3, emissive: '#ff2010', emissiveIntensity: 0 }); kit.disc('low', [x, y - unit * 36, deep + 0.0014], unit * 9, 14); }
       else if (id === 'climb') { pin(id, pointer(long, wide, r * 0.2), (v) => -90 + 172 * clamp((v * 196.85) / (spec.turbine ? 6000 : 2000), -1, 1) , 5, 0.9, 0.35); hub(); }
       else if (id === 'rpm' || id === 'rpm2') { pin(id, pointer(long, wide, r * 0.2), (v) => (spec.turbine ? -140 + 280 * clamp(v / 110, 0, 1) : -135 + 270 * clamp(v / 3500, 0, 1)), 14, 0.6, 0.8); hub(); }
       else if (id === 'manifold' || id === 'torque2') { pin(id, pointer(long, wide, r * 0.2), (v) => -140 + 280 * clamp(v, 0, 1), 11, 0.7, 0.8); hub(); }
@@ -139,11 +165,14 @@ export class Panel {
         pin(id, pointer(r * 0.72, wide * 1.15, r * 0.02), (v) => clamp(v * 7.3, -42, 42), 11, 0.55, 0.5, 0.0016, this.white, 0, -r * 0.08); hub(0, -r * 0.08);
         const b = new Mesh(new SphereGeometry(r * 0.105, 14, 10), black); b.position.set(x, y - r * 0.52, deep + r * 0.03); b.userData.solid = false; b.scale.z = 0.5; this.object.add(b); this.discs.ball = b; b.userData.home = [x, y - r * 0.52, r];
       } else if (id === 'heading' || id === 'beacon') {
-        const card = new Object3D(), k2 = new Kit(); k2.disc('face', [0, 0, 0], r * 0.9, 48, sheet.add(rose(id === 'beacon')));
+        const card = new Object3D(), k2 = new Kit(); k2.disc('face', [0, 0, 0], r * 0.9, 48, sheet.add(rose));
         const m = k2.build({ face: discMat }).children[0]; card.add(m); card.position.set(x, y, deep + 0.0012); this.object.add(card);
-        if (id === 'heading') { this.discs.heading = card; kit.plane('orange', x, y, deep + 0.0036, r, PLANE_FROM_ABOVE); } else { pin(id, pointer(r * 0.78, wide * 1.1, r * 0.7, 0.2), (v) => v, 3, 0.8, 0.3, 0.003, orange); hub(0, 0, 0.004); }
+        this.cards.push(card); kit.poly('white', [[x, y + r * 0.72, deep + 0.0034], [x + r * 0.11, y + r * 0.97, deep + 0.0034], [x - r * 0.11, y + r * 0.97, deep + 0.0034]]); // the card is read under this mark
+        if (id === 'heading') kit.plane('orange', x, y, deep + 0.0036, r, PLANE_FROM_ABOVE);
+        else { pin(id, arrow(r), (v) => v, 3, 0.8, 0.3, 0.003, orange); hub(0, 0, 0.0042); const k3 = new Kit(); k3.poly('face', [[-r * 0.3, -r * 0.15, 0], [r * 0.3, -r * 0.15, 0], [r * 0.3, r * 0.15, 0], [-r * 0.3, r * 0.15, 0]], ((u) => [[u[0], u[3]], [u[2], u[3]], [u[2], u[1]], [u[0], u[1]]] as [number, number][])(sheet.add((c) => { c.fillStyle = '#c81e14'; c.fillRect(-102, -102, 204, 204); c.scale(1, 2); word(c, 'OFF', 0, 3, 88); }))); this.flag = k3.build({ face: discMat }).children[0] as Mesh; this.flag.position.set(x, y - r * 0.34, deep + 0.0036); this.flag.visible = false; this.object.add(this.flag); }
       } else if (id === 'horizon') {
-        const ball = new Object3D(), g = new SphereGeometry(r * 1.02, 32, 24), m = new Mesh(g, new MeshStandardMaterial({ map: horizonMap(), roughness: 0.7 })); (this.horizonMat = m.material as MeshStandardMaterial); m.userData.solid = false; ball.add(m); ball.position.set(x, y, deep - r * 0.62); m.rotation.order = 'XYZ'; this.object.add(ball); this.discs.horizon = ball;
+        // The front of the ball lies just behind the little aeroplane.
+        const ball = new Object3D(), g = new SphereGeometry(r * 1.15, 40, 30), m = new Mesh(g, new MeshStandardMaterial({ map: horizonMap(), roughness: 0.7 })); (this.horizonMat = m.material as MeshStandardMaterial); m.userData.solid = false; ball.add(m); ball.position.set(x, y, deep + 0.0005 - r * 1.15); m.rotation.order = 'XYZ'; this.object.add(ball); this.discs.horizon = ball;
         kit.ring('face', [x, y, deep + 0.0012], [[r * 0.8, 0], [r * 0.985, 0.001]], 48, uv); kit.plane('orange', x, y, deep + 0.0042, r, WINGS);
       } else if (id === 'clock') { pin('hour', pointer(r * 0.5, wide * 1.5, r * 0.12), (v) => (v / 43200) * 360, 20, 1, 0); pin('minute', pointer(r * 0.8, wide * 1.1, r * 0.16), (v) => (v / 3600) * 360, 20, 1, 0, 0.0024); pin('second', pointer(r * 0.84, wide * 0.5, r * 0.25), (v) => (Math.floor(v * 5) / 300) * 360, 60, 0.8, 0, 0.0032, orange); hub(0, 0, 0.0044); }
       else { const [lo, hi, a, b] = SMALL[id]!; pin(id, pointer(r * 0.8, size * 0.07, r * 0.2), (v) => a + (b - a) * clamp((v - lo) / (hi - lo), -0.04, 1.04), id.startsWith('fuel') ? 2.2 : 3, id.startsWith('fuel') ? 0.35 : 0.8, 0.6); hub(0, 0, 0.0034, 0.075); }
@@ -151,9 +180,8 @@ export class Panel {
     const map = sheet.texture(); this.face.map = map; this.face.emissiveMap = map; this.face.emissive.set(glow); this.face.emissiveIntensity = 0; this.white.emissive.set(glow); this.white.emissiveIntensity = 0;
     this.orange = orange; orange.emissive.set('#ff6a20'); orange.emissiveIntensity = 0;
     if (this.horizonMat) { this.horizonMat.emissiveMap = this.horizonMat.map; this.horizonMat.emissive.set(glow); this.horizonMat.emissiveIntensity = 0; }
-    this.object.add(kit.build({ face: this.face, dark: mats.dark, metal: mats.metal, glass: mats.glass, orange }));
+    this.object.add(kit.build({ face: this.face, dark: mats.dark, metal: mats.metal, glass: mats.glass, white: this.white, orange, ...(this.low ? { low: this.low } : {}) }));
   }
-  private bright = false;
   private orange!: MeshStandardMaterial;
   private horizonMat: MeshStandardMaterial | null = null;
 
@@ -162,69 +190,75 @@ export class Panel {
     if (Number.isNaN(s.alt)) { s.alt = s.wasAlt = r.altitude; s.cas = r.cas; s.heading = r.heading; }
     // Air has to creep through thin pipes: speed and height come late, the climb dial seconds late.
     s.cas += (r.cas - s.cas) * k(0.25); s.alt += (r.altitude - s.alt) * k(0.35); s.climb += (r.climb - s.climb) * k(this.spec.turbine ? 1.2 : 2.6);
-    show('speed', s.cas); const ft = s.alt * 3.28084; show('alt1', ft); show('alt2', ft); show('alt3', ft); show('climb', s.climb + (r.gee - 1) * 0.35);
+    show('speed', s.cas); const ft = s.alt * 3.28084; show('altitude', ft); this.counter?.show(ft); show('climb', s.climb + (r.gee - 1) * 0.35);
     show('rpm', r.rpm[0]); if (r.rpm.length > 1) show('rpm2', r.rpm[1]); show('manifold', r.load[0]); if (r.load.length > 1) show('torque2', r.load[1]);
     show('turn', r.turn); show('oilPressure', r.oilPressure); show('oilTemp', r.oilTemp); show('amps', r.volts); show('carbTemp', r.carbTemp); show('suction', r.suction); show('outside', r.outside); show('exhaust', r.load[0]); show('exhaust2', r.load[1] ?? 0); show('accel', r.gee); show('alpha', r.alpha); show('mach', r.mach);
     // Fuel sloshes, and the floats with it.
-    show('fuelLeft', r.fuel[0] / this.spec.tank + (r.ball * 0.4 + r.pitch * 0.002 + (r.gee - 1) * 0.05)); show('fuelRight', r.fuel[1] / this.spec.tank + (-r.ball * 0.4 + r.pitch * 0.002 + (r.gee - 1) * 0.05));
+    const wash = r.pitch * 0.002 + (r.gee - 1) * 0.05; show('fuelLeft', r.fuel[0] + r.ball * 0.4 + wash); show('fuelRight', r.fuel[1] - r.ball * 0.4 + wash); show('fuel', (r.fuel[0] + r.fuel[1]) / 2 + wash * 0.6); show('flaps', r.flaps); if (this.low) this.low.emissiveIntensity = r.lowFuel ? 400 + this.lift * 6 : 0;
     show('hour', r.clock); show('minute', r.clock); show('second', r.clock);
     s.ball += (r.ball - s.ball) * k(0.12); if (this.discs.ball) { const [x, y, R] = this.discs.ball.userData.home, u = clamp(-s.ball * 3.4, -1, 1) * -1; this.discs.ball.position.x = x + u * R * 0.42; this.discs.ball.position.y = y + u * u * R * 0.07; }
-    const turn = ((r.heading - s.heading + 540) % 360) - 180; s.heading += turn * k(0.08); if (this.discs.heading) this.discs.heading.rotation.z = s.heading * RAD;
-    show('beacon', r.beacon === null ? 90 + 3 * Math.sin(t * 0.7) : ((((r.beacon - r.heading) % 360) + 360) % 360), true);
+    const turn = ((r.heading - s.heading + 540) % 360) - 180; s.heading += turn * k(0.08); for (const c of this.cards) c.rotation.z = s.heading * RAD;
+    if (this.flag) this.flag.visible = r.beacon === null; show('beacon', r.beacon === null ? 90 : ((((r.beacon - r.heading) % 360) + 360) % 360), true);
     // The gyro leans a degree or two after long turns and comes back.
     this.drift.p += (clamp(-Math.abs(r.turn) * 0.12, -1.6, 0) - this.drift.p) * k(14); this.drift.b += (clamp(r.turn * 0.14, -1.8, 1.8) - this.drift.b) * k(16);
     s.pitch += (r.pitch + this.drift.p - s.pitch) * k(0.09); let db = r.bank + this.drift.b - s.bank; db -= 360 * Math.round(db / 360); s.bank += db * k(0.09);
     if (this.discs.horizon) { this.discs.horizon.rotation.z = s.bank * RAD; (this.discs.horizon.children[0] as Mesh).rotation.set(clamp(s.pitch * 1.15, -78, 78) * RAD, 0, 0); }
-    const on = this.light; const day = this.lift > 0 && on < 0.2; if (day !== this.bright) { this.bright = day; for (const m of [this.face, this.white]) m.emissive.set(day ? '#f4ecd8' : this.glow); this.orange.emissive.set(day ? '#ff7a2c' : '#ff6a20'); this.horizonMat?.emissive.set(day ? '#ffffff' : this.glow); } this.face.emissiveIntensity = on * 11 + this.lift; this.white.emissiveIntensity = on * 12 + this.lift * 1.5; this.orange.emissiveIntensity = on * 5 + this.lift * 0.9; if (this.horizonMat) this.horizonMat.emissiveIntensity = on * 3 + this.lift * 0.55;
+        // By day fresh luminous paint, at night the warm lamps in the panel, and every share of both in between.
+    const on = this.light, night = (on * 11) / Math.max(1e-6, on * 11 + this.lift); for (const m of [this.face, this.white]) m.emissive.copy(BY_DAY).lerp(this.lamps, night); this.orange.emissive.set('#ff7326'); this.horizonMat?.emissive.set('#ffffff').lerp(this.lamps, night); this.face.emissiveIntensity = on * 11 + this.lift; if (this.counter) { this.counter.material.emissive.copy(this.face.emissive); this.counter.material.emissiveIntensity = this.face.emissiveIntensity; } this.white.emissiveIntensity = on * 12 + this.lift * 1.5; this.orange.emissiveIntensity = on * 5 + this.lift * 0.9; if (this.horizonMat) this.horizonMat.emissiveIntensity = on * 3 + this.lift * 0.55;
   }
 }
-const speedAngle = (v: number, u: Units): number => { const [a, b] = u === 'mph' ? [40, 200] : u === 'knots' ? [40, 180] : [60, 320]; return v < a ? (v / a) * 28 : 28 + ((v - a) / (b - a)) * 300; };
+/** Scale of the speed dial in its own units: both ends, the distance between figures, and the angle of a speed. Few figures, so that they can be large. */
+function speeds(s: PanelSpec): { lo: number; hi: number; big: number; at(v: number): number } {
+  const f = SPEED[s.units][0], lo = Math.round((s.marks.stall * f * 0.6) / 10) * 10, most = s.marks.never * f * 1.06, big = [20, 40, 50, 80, 100].find((b) => (most - lo) / b < 4.7) ?? 200, hi = Math.ceil(most / (big / 2)) * (big / 2);
+  return { lo, hi, big, at: (v) => (v < lo ? (v / lo) * 36 : 36 + ((v - lo) / (hi - lo)) * 288) };
+}
 /** Small gauges: value at both ends of the scale, and the angles there. */
 const SMALL: Partial<Record<DialId, [number, number, number, number]>> = {
-  oilPressure: [0, 1.1, -62, 62], oilTemp: [20, 120, -62, 62], fuelLeft: [0, 1, -62, 62], fuelRight: [0, 1, -62, 62], amps: [-1, 1, -62, 62], carbTemp: [-30, 40, -62, 62], suction: [0, 1.4, -130, 130], outside: [-40, 40, -130, 130], accel: [-3, 9, -150, 150], alpha: [-5, 30, -150, 150], exhaust: [0, 1.1, -140, 140], exhaust2: [0, 1.1, -140, 140], mach: [0.2, 1.5, -140, 150],
+  oilPressure: [0, 1.1, -62, 62], oilTemp: [20, 120, -62, 62], fuelLeft: [0, 1, -62, 62], fuelRight: [0, 1, -62, 62], amps: [-1, 1, -62, 62], carbTemp: [-30, 40, -62, 62], suction: [0, 1.4, -130, 130], outside: [-40, 40, -130, 130], flaps: [0, 1, -100, 100], accel: [-3, 9, -150, 150], alpha: [-5, 30, -150, 150], exhaust: [0, 1.1, -140, 140], exhaust2: [0, 1.1, -140, 140], mach: [0.2, 1.5, -140, 150],
 };
-const small = (title: string, unit: string, labels: string[], green: [number, number] | null, red: number[] = []) => () => (c: C2) => {
-  const n = labels.length - 1; if (green) band(c, green[0], green[1], '#2f8a3c', 84, 12); for (const q of red) { const [x, y] = spot(q, 92), [u, v] = spot(q, 66); c.strokeStyle = '#d03020'; c.lineWidth = 7; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); }
-  ticks(c, -62, 62, n * 2, 2, { long: 24, short: 14, wide: 7, thin: 4 }); labels.forEach((t, i) => { const [x, y] = spot(-62 + (124 * i) / n, 50); word(c, t, x, y, 27); }); word(c, title, 0, 34, 27); word(c, unit, 0, 62, 19, { weight: 600 }); age(c);
+const GREEN = '#27a244', YELLOW = '#e8b818', RED = '#e0281c';
+const small = (title: string, labels: string[], green: [number, number] | null, red: number[] = [], span = 62) => () => (c: C2) => {
+  const n = labels.length - 1; if (green) band(c, green[0], green[1], GREEN, 90, 18); for (const q of red) bar(c, q, 101, 66, RED, 9);
+  for (let i = 0; i <= n * 2; i++) bar(c, -span + (span * i) / n, 100, i % 2 ? 84 : 74, INK, i % 2 ? 5 : 9); labels.forEach((t, i) => at(c, t, -span + (2 * span * i) / n, 50, 34)); word(c, title, 0, 46, 32); age(c);
 };
-const FACES: Record<DialId, (s: PanelSpec, f: number) => (c: C2) => void> = {
-  speed: (s, f) => (c) => {
-    const u = s.units, [lo, hi, big, step] = u === 'mph' ? [40, 200, 20, 5] : u === 'knots' ? [40, 180, 20, 5] : [60, 320, 40, 10], at = (v: number) => speedAngle(v, u), m = s.marks;
-    band(c, at(m.flapsLow * f), at(m.flapsHigh * f), '#e8e4d6', 84, 6); band(c, at(m.stall * f), at(m.caution * f), '#2f9040', 94, 9); band(c, at(m.caution * f), at(m.never * f), '#d8b020', 94, 9); { const a = at(m.never * f), [x, y] = spot(a, 100), [q, v] = spot(a, 72); c.strokeStyle = '#d83020'; c.lineWidth = 6; c.beginPath(); c.moveTo(x, y); c.lineTo(q, v); c.stroke(); }
-    for (let v = lo; v <= hi; v += step) { const a = at(v), b = v % big === 0, [x, y] = spot(a, 89), [q, w] = spot(a, b ? 70 : v % (big / 2) === 0 ? 74 : 79); c.strokeStyle = INK; c.lineWidth = b ? 5 : 2.6; c.beginPath(); c.moveTo(x, y); c.lineTo(q, w); c.stroke(); if (b) { const [e, g] = spot(a, 53); word(c, String(v), e, g, v >= 100 ? 22 : 25); } }
-    word(c, 'AIRSPEED', 0, -22, 13, { weight: 600 }); word(c, SPEED[u][1], 0, 26, 14, { weight: 600 }); age(c);
+/** Round scale with even steps: figures at every `every`th mark. */
+function scale(c: C2, from: number, to: number, steps: number, every: number, label: (i: number) => string, size: number, r = 54): void { for (let i = 0; i < steps + (to - from < 359 ? 1 : 0); i++) { const a = from + ((to - from) * i) / steps, b = i % every === 0; bar(c, a, 100, b ? 76 : 87, INK, b ? 8 : 4); if (b) at(c, label(i / every), a, r, size); } }
+const FACES: Record<DialId, (s: PanelSpec) => (c: C2) => void> = {
+  speed: (s) => (c) => {
+    const q = speeds(s), f = SPEED[s.units][0], m = s.marks, to = (v: number) => q.at(v * f), step = q.big / 4;
+    band(c, to(m.flapsLow), to(m.flapsHigh), '#efe9d8', 78, 6); band(c, to(m.stall), to(m.caution), GREEN, 92, 17); band(c, to(m.caution), to(m.never), YELLOW, 92, 17);
+    for (let v = Math.ceil(q.lo / step) * step; v <= q.hi; v += step) { const b = v % q.big === 0; bar(c, q.at(v), 101, b ? 72 : 82, INK, b ? 8 : 4); if (b) at(c, String(v), q.at(v), v >= 100 ? 47 : 51, v >= 100 ? 32 : 37); }
+    bar(c, to(m.never), 102, 66, RED, 10); word(c, SPEED[s.units][1], 0, -76, 17); age(c);
   },
-  altitude: () => (c) => { ticks(c, 0, 360, 50, 5, { long: 20, short: 11, wide: 5 }); for (let i = 0; i < 10; i++) { const [x, y] = spot(i * 36, 60); word(c, String(i), x, y, 32); } word(c, '100 FT', 0, -30, 12, { weight: 600 }); word(c, 'ALT', -24, 6, 15); c.fillStyle = '#d8d2c0'; c.fillRect(24, -8, 38, 17); word(c, '29.92', 43, 1, 14, { color: '#101010' }); age(c); },
-  climb: (s) => (c) => { const n = s.turbine ? 6 : 20, k = s.turbine ? 6 : 4; ticks(c, -90 - 172, -90 + 172, s.turbine ? 24 : 40, s.turbine ? 4 : 5, { long: 18, short: 10, wide: 5 }); const L = s.turbine ? [0, 2, 4, 6] : [0, 5, 10, 15, 20]; for (const v of L) for (const g of v ? [1, -1] : [1]) { const [x, y] = spot(-90 + (g * 172 * v) / n, 58); word(c, String(v), x, y, 26); } void k; word(c, 'UP', -30, -26, 13); word(c, 'DOWN', -28, 28, 13); word(c, s.turbine ? '1000 FT/MIN' : '100 FT/MIN', 22, 0, 11, { weight: 600 }); age(c); },
-  horizon: () => (c) => { for (const a of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) { const [x, y] = spot(a, 99), [u, v] = spot(a, a % 30 === 0 ? 82 : 88); c.strokeStyle = INK; c.lineWidth = a % 30 === 0 ? 5 : 3; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); } },
+  altitude: () => (c) => { scale(c, 0, 360, 50, 5, (i) => String(i), 29, 69); c.fillStyle = '#8f8a78'; c.fillRect(-47, -46, 94, 36); word(c, 'FEET', 0, 32, 20); age(c); },
+  fuel: () => (c) => { band(c, -118, -88, RED, 91, 20); for (let i = 0; i <= 8; i++) bar(c, -118 + 29.5 * i, 101, i % 4 ? (i % 2 ? 86 : 78) : 72, INK, i % 4 ? 5 : 10); at(c, 'E', -118, 50, 45); at(c, 'F', 118, 50, 45); word(c, 'FUEL', 0, 70, 30); c.fillStyle = '#8f8a78'; c.beginPath(); c.arc(0, 36, 12, 0, 7); c.fill(); age(c); },
+  climb: (s) => (c) => { const L = s.turbine ? [0, 2, 4, 6] : [0, 5, 10, 15, 20], k = L.length - 1; for (const g of [1, -1]) for (let i = 0; i <= k * 4; i++) { const a = -90 + (g * 172 * i) / (k * 4), b = i % 4 === 0; bar(c, a, 100, b ? 76 : 87, INK, b ? 8 : 4); if (b && (i || g > 0) && (g > 0 || i < k * 4)) at(c, String(L[i / 4]), a, 57, 31); } word(c, 'CLIMB', 14, -20, 16); word(c, s.turbine ? 'x 1000' : 'x 100', 14, 22, 15); age(c); },
+  horizon: () => (c) => { for (const a of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) bar(c, a, 99, a % 30 === 0 ? 81 : 87, INK, a % 30 === 0 ? 7 : 4); },
   turn: () => (c) => {
-    for (const a of [-22, 0, 22]) { const [x, y] = spot(a, 78); c.save(); c.translate(x, y - 2); c.rotate(a * RAD); c.fillStyle = INK; if (a) { c.beginPath(); c.moveTo(-9, -12); c.lineTo(0, -21); c.lineTo(9, -12); c.lineTo(9, 5); c.lineTo(-9, 5); c.fill(); } else c.fillRect(-7, -18, 14, 23); c.restore(); }
+    for (const a of [-22, 0, 22]) { const [x, y] = spot(a, 78); c.save(); c.translate(x, y - 2); c.rotate(a * RAD); c.fillStyle = INK; if (a) { c.beginPath(); c.moveTo(-10, -12); c.lineTo(0, -22); c.lineTo(10, -12); c.lineTo(10, 7); c.lineTo(-10, 7); c.fill(); } else c.fillRect(-8, -20, 16, 27); c.restore(); }
     // The curved glass tube for the ball.
-    c.strokeStyle = '#cfc9a8'; c.lineWidth = 27; c.lineCap = 'round'; c.beginPath(); c.arc(0, -84, 137, 107 * RAD, 73 * RAD, true); c.stroke(); c.lineCap = 'butt'; c.strokeStyle = '#141414'; c.lineWidth = 3; for (const x of [-15, 15]) { c.beginPath(); c.moveTo(x, 36); c.lineTo(x, 68); c.stroke(); }
-    word(c, 'L', -70, -46, 24); word(c, 'R', 70, -46, 24); word(c, '2 MIN TURN', 0, 84, 13, { weight: 600 }); age(c);
+    c.strokeStyle = '#cfc9a8'; c.lineWidth = 27; c.lineCap = 'round'; c.beginPath(); c.arc(0, -84, 137, 107 * RAD, 73 * RAD, true); c.stroke(); c.lineCap = 'butt'; c.strokeStyle = '#141414'; c.lineWidth = 4; for (const x of [-15, 15]) { c.beginPath(); c.moveTo(x, 36); c.lineTo(x, 68); c.stroke(); }
+    word(c, 'L', -66, -34, 34); word(c, 'R', 66, -34, 34); word(c, '2 MIN TURN', 0, 85, 15); age(c);
   },
-  heading: () => (c) => { for (let a = 0; a < 360; a += 45) { const [x, y] = spot(a, 99), [u, v] = spot(a, 92); c.strokeStyle = '#e8762a'; c.lineWidth = a ? 4 : 8; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); } },
-  beacon: () => (c) => { for (let a = 0; a < 360; a += 45) { const [x, y] = spot(a, 99), [u, v] = spot(a, 92); c.strokeStyle = INK; c.lineWidth = a ? 4 : 8; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); } },
-  rpm: (s) => (c) => { if (s.turbine) { band(c, -140 + (280 * 50) / 110, -140 + (280 * 100) / 110, '#2f9040', 94, 9); ticks(c, -140, 140, 22, 2, { wide: 5 }); for (let i = 0; i <= 11; i += 1) if (i % 2 === 0) { const [x, y] = spot(-140 + (280 * i) / 11, 56); word(c, String(i * 10), x, y, 24); } word(c, '% RPM', 0, 36, 19); age(c); return; }
-    const at = (v: number) => -135 + (270 * v) / 3500; band(c, at(s.redline * 0.8), at(s.redline), '#2f9040', 94, 9); { const [x, y] = spot(at(s.redline), 100), [u, v] = spot(at(s.redline), 72); c.strokeStyle = '#d83020'; c.lineWidth = 6; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); } ticks(c, -135, 135, 35, 5, { long: 19, wide: 5 }); for (let i = 0; i <= 7; i++) { const [x, y] = spot(-135 + (270 * i) / 7, 54); word(c, String(i * 5), x, y, 28); } word(c, 'RPM', 0, 40, 19); word(c, 'x 100', 0, 62, 14, { weight: 600 }); age(c); },
-  rpm2: (s, f) => FACES.rpm(s, f),
-  manifold: (s) => (c) => { if (s.turbine) { band(c, -140 + 280 * 0.3, -140 + 280 * 0.9, '#2f9040', 94, 9); ticks(c, -140, 140, 20, 2, { wide: 5 }); for (let i = 0; i <= 10; i += 2) { const [x, y] = spot(-140 + 28 * i, 55); word(c, String(i * 10), x, y, 24); } word(c, 'TORQUE', 0, 34, 17); word(c, '%', 0, 56, 17); age(c); return; }
-    band(c, -140 + 280 * 0.24, -140 + 280 * 0.6, '#2f9040', 94, 9); ticks(c, -140, 140, 25, 5, { long: 19, wide: 5 }); [10, 15, 20, 25, 30, 35].forEach((v, i) => { const [x, y] = spot(-140 + 56 * i, 55); word(c, String(v), x, y, 26); }); word(c, 'MANIFOLD', 0, 34, 14); word(c, 'IN. HG', 0, 54, 14, { weight: 600 }); age(c); },
-  torque2: (s, f) => FACES.manifold(s, f),
-  oilPressure: small('OIL', 'PSI', ['0', '50', '100'], [-10, 38], [-34, 52]), oilTemp: small('OIL', '°F', ['75', '150', '225'], [-20, 40], [52]),
-  fuelLeft: small('LEFT', 'FUEL', ['E', '½', 'F'], null, [-62]), fuelRight: small('RIGHT', 'FUEL', ['E', '½', 'F'], null, [-62]), amps: small('AMPS', '', ['-60', '0', '60'], null), carbTemp: small('CARB', 'AIR °C', ['-30', '5', '40'], null),
-  suction: () => (c) => { ticks(c, -130, 130, 20, 5, { long: 24, wide: 7, thin: 4 }); [0, 2, 4, 6, 8].forEach((v, i) => { const [x, y] = spot(-130 + 65 * i, 48); word(c, String(v), x, y, 28); }); word(c, 'SUCTION', 0, 60, 20); age(c); },
-  outside: () => (c) => { ticks(c, -130, 130, 16, 4, { long: 24, wide: 7, thin: 4 }); [-40, -20, 0, 20, 40].forEach((v, i) => { const [x, y] = spot(-130 + 65 * i, 46); word(c, String(v), x, y, 26); }); word(c, 'AIR °C', 0, 62, 20); age(c); },
-  clock: () => (c) => { ticks(c, 0, 360, 60, 5, { long: 18, short: 8, wide: 6, thin: 2.5 }); for (let i = 1; i <= 12; i++) { const [x, y] = spot(i * 30, 60); word(c, String(i), x, y, 26); } word(c, '8 DAYS', 0, -26, 11, { weight: 600 }); age(c); },
-  accel: () => (c) => { ticks(c, -150, 150, 24, 2, { wide: 6 }); for (let v = -2; v <= 8; v += 2) { const [x, y] = spot(-150 + (300 * (v + 3)) / 12, 54); word(c, String(v), x, y, 28); } word(c, 'G', 0, 40, 26); age(c); },
-  alpha: () => (c) => { band(c, -150 + (300 * 23) / 35, 150, '#d83020', 94, 10); ticks(c, -150, 150, 35, 5, { wide: 6 }); for (let v = 0; v <= 30; v += 10) { const [x, y] = spot(-150 + (300 * (v + 5)) / 35, 54); word(c, String(v), x, y, 26); } word(c, 'AOA', 0, 40, 22); age(c); },
-  exhaust: () => (c) => { band(c, -70, 100, '#2f9040', 92, 10); ticks(c, -140, 140, 20, 4, { long: 22, wide: 6, thin: 3 }); [0, 2, 4, 6, 8, 10].forEach((v, i) => { const [x, y] = spot(-140 + 56 * i, 50); word(c, String(v), x, y, 26); }); word(c, 'EGT', 0, 44, 24); age(c); }, exhaust2: (s, f) => FACES.exhaust(s, f),
-  mach: () => (c) => { ticks(c, -140, 150, 26, 2, { wide: 6 }); for (let v = 2; v <= 14; v += 2) { const [x, y] = spot(-140 + (290 * (v - 2)) / 13, 54); word(c, (v / 10).toFixed(1).replace('0.', '.'), x, y, 24); } word(c, 'MACH', 0, 40, 20); age(c); },
+  heading: () => () => {}, beacon: () => () => {},
+  rpm: (s) => (c) => { if (s.turbine) { band(c, -140 + (280 * 50) / 110, -140 + (280 * 100) / 110, GREEN, 92, 17); scale(c, -140, 140, 22, 4, (i) => String(i * 20), 28, 52); word(c, '% RPM', 0, 74, 21); age(c); return; }
+    const to = (v: number) => -135 + (270 * v) / 3500; band(c, to(s.redline * 0.8), to(s.redline), GREEN, 92, 17); scale(c, -135, 135, 35, 10, (i) => String(i * 10), 38, 52); bar(c, to(s.redline), 102, 66, RED, 10); word(c, 'RPM', 0, 44, 26); word(c, 'x 100', 0, 68, 17); age(c); },
+  rpm2: (s) => FACES.rpm(s),
+  manifold: (s) => (c) => { if (s.turbine) { band(c, -140 + 280 * 0.3, -140 + 280 * 0.9, GREEN, 92, 17); scale(c, -140, 140, 20, 4, (i) => String(i * 20), 28, 52); word(c, 'TORQUE', 0, 76, 17); age(c); return; }
+    band(c, -140 + 280 * 0.24, -140 + 280 * 0.6, GREEN, 92, 17); scale(c, -140, 140, 25, 10, (i) => String(10 + i * 10), 38, 52); word(c, 'MANIF.', 0, 68, 22); word(c, 'IN. HG', 0, 88, 15); age(c); },
+  torque2: (s) => FACES.manifold(s),
+  oilPressure: small('OIL PR', ['0', '100'], [-10, 38], [-34, 52]), oilTemp: small('OIL T', ['75', '225'], [-20, 40], [52]), fuelLeft: small('LEFT', ['E', 'F'], null, [-62]), fuelRight: small('RIGHT', ['E', 'F'], null, [-62]), amps: small('AMPS', ['−', '+'], null), carbTemp: small('CARB', ['-30', '40'], null),
+  suction: small('SUCT', ['0', '4', '8'], null, [], 130), outside: small('AIR °C', ['-40', '0', '40'], null, [], 130), flaps: small('FLAPS', ['0', '1', '2', '3'], null, [], 100),
+  clock: () => (c) => { for (let i = 0; i < 60; i++) bar(c, i * 6, 100, i % 5 ? 92 : 80, INK, i % 5 ? 3 : 7); for (const h of [3, 6, 9, 12]) at(c, String(h), h * 30, 58, 36); age(c); },
+  accel: () => (c) => { scale(c, -150, 150, 24, 4, (i) => String(i * 2 - 3), 32); word(c, 'G', 0, 76, 28); age(c); },
+  alpha: () => (c) => { band(c, -150 + (300 * 23) / 35, 150, RED, 92, 14); scale(c, -150, 150, 35, 10, (i) => String(i * 10 - 5), 30); word(c, 'AOA', 0, 78, 22); age(c); },
+  exhaust: () => (c) => { band(c, -70, 100, GREEN, 92, 15); scale(c, -140, 140, 20, 8, (i) => String(i * 4), 34); word(c, 'EGT', 0, 74, 26); age(c); }, exhaust2: (s) => FACES.exhaust(s),
+  mach: () => (c) => { scale(c, -140, 150, 26, 4, (i) => (0.2 + i * 0.2).toFixed(1).replace('0.', '.'), 28); word(c, 'MACH', 0, 76, 21); age(c); },
 };
 /** Compass card for the gyro and the radio compass. */
-const rose = (plain: boolean) => (c: C2) => {
-  c.fillStyle = plain ? '#101114' : '#121317'; c.fillRect(-102, -102, 204, 204); for (let a = 0; a < 360; a += 5) { const b = a % 10 === 0, [x, y] = spot(a, 101), [u, v] = spot(a, b ? 84 : 92); c.strokeStyle = INK; c.lineWidth = b ? 4 : 2.4; c.beginPath(); c.moveTo(x, y); c.lineTo(u, v); c.stroke(); }
-  ['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33'].forEach((t, i) => { const [x, y] = spot(i * 30, 66); word(c, t, x, y, /[NESW]/.test(t) ? 34 : 27, { turn: i * 30 }); }); age(c);
+const rose = (c: C2) => {
+  c.fillStyle = '#101114'; c.fillRect(-102, -102, 204, 204); for (let a = 0; a < 360; a += 10) bar(c, a, 101, a % 30 ? 90 : a % 90 ? 80 : 86, INK, a % 30 ? 3.5 : 7);
+  ['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33'].forEach((t, i) => at(c, t, i * 30, i % 3 ? 65 : 60, i % 3 ? 24 : 52, i * 30)); age(c);
 };
 /** Sky above, earth below, on a ball: seen from the front the picture's middle faces the pilot. */
 function horizonMap(): CanvasTexture {

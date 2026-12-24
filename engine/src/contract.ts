@@ -215,6 +215,8 @@ export interface CamPart extends System {
   held(how: HoldId): void;
   /** Bolted to something that moves. `at` is a mount name of a vehicle or a point in the object's own space. */
   mount(on: Vehicle | Object3D, at: string | [number, number, number], o?: { look?: [number, number]; fov?: number; stiff?: number }): void;
+  /** The views of the camera button (controls 'drive' and 'fly'): mount names, points, or functions. Starts with the first, each press is a hard cut to the next. */
+  views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void;
   tripod(at: Place, look: Target | Place): void;
   /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
   wall(at: Place, look: Place, o?: { pan?: number }): void;

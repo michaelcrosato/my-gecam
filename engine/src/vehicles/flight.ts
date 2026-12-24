@@ -158,6 +158,8 @@ export class Flight {
   assist: 'gentle' | 'expert' = 'gentle';
   /** kg in the left and right tank, and of load. */
   fuel: [number, number];
+  /** How many times faster than in reality it burns it. */
+  thirst = 1;
   load: number;
   /** Ice on the wings, 0..1. */
   ice = 0;
@@ -272,7 +274,7 @@ export class Flight {
       this.forces(h, a, i * h);
       this.integrate(h);
     }
-    let burn = 0; for (const e of this.engines) burn += e.flow * dt;
+    let burn = 0; for (const e of this.engines) burn += e.flow * dt * this.thirst;
     // Both tanks feed; one always a little faster.
     f[0] = Math.max(0, f[0] - burn * (f[1] > 0 ? 0.52 : 1)); f[1] = Math.max(0, f[1] - burn * (f[0] > 0 ? 0.48 : 1));
     this.read(dt);

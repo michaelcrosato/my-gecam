@@ -101,6 +101,12 @@ export class Cam extends Rig implements CamPart {
   set exposure(stops: number) { if (!(Math.abs(stops) <= 4)) fail('cam.exposure', `the correction is ${stops}`, 'give stops from -4 to 4: 1 lets in twice the light, -1 half, 0 leaves it to the camera.'); this.view.electronics.bias = stops; }
   get balance(): number | null { return this.view.electronics.manual.kelvin ?? null; }
   set balance(k: number | null) { if (k !== null && !(k >= 1800 && k <= 12000)) fail('cam.balance', `the white balance is ${k}`, 'give kelvin from 1800 to 12000 (3200 is set for bulbs, 5600 for daylight), or null for the automatic one.'); this.view.electronics.manual.kelvin = k ?? undefined; }
+  private seats: (() => void)[] = [];
+  private seat = 0;
+  views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void {
+    if (!Array.isArray(list) || !list.length) fail('cam.views', 'there are no views to step through', "list mounts and functions: g.cam.views(car, ['driver', 'bumper', () => g.cam.helicopter(car)]).");
+    this.seats = list.map((x) => (typeof x === 'function' ? x : () => this.mount(on, x))); this.seat = 0; this.cut(this.seats[0]);
+  }
   get lamp(): boolean { return !!this.top?.on; }
   set lamp(on: boolean) {
     if (!this.top) { const [lm, angle, kelvin] = TOP_LAMP[this.view.model.id] ?? [300, 50, 3200]; this.top = new Lamp({ kind: 'spot', lm, angle, kelvin, soft: 0.85, radius: 0.025 }); this.g.scene.add(this.top); }
@@ -138,6 +144,7 @@ export class Cam extends Rig implements CamPart {
 
   step(dt: number): void {
     const e = this.view.electronics;
+    if (this.seats.length > 1 && this.g.input.actionNames().includes('camera') && this.g.input.pressed('camera')) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
     if (!this.holder) this.held('hand');
     this.holder!.step(dt, this.eye);
     this.lens(dt);

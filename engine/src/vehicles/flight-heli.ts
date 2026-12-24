@@ -22,6 +22,7 @@ export class HeliFlight {
   /** 'gentle' keeps the attitude, hovers by itself when the stick is let go and holds its height; 'expert' is the bare machine. */
   assist: 'gentle' | 'expert' = 'gentle';
   fuel: [number, number];
+  thirst = 1;
   load: number;
   ice = 0;
   damage = 0;
@@ -77,7 +78,7 @@ export class HeliFlight {
     this.under = this.ground(p.x, p.z, p.y + 2); this.ux = p.x; this.uz = p.z; if (p.y - this.under.y < 9) for (const l of this.legs) { v1.set(...l.spec.at).applyQuaternion(this.quaternion).add(p); l.floor = this.ground(v1.x, v1.z, v1.y + 1.4); l.fx = v1.x; l.fz = v1.z; } else for (const l of this.legs) { l.floor = this.under; l.fx = p.x; l.fz = p.z; }
     this.air.terrain(p.x, p.z, this.land); const a = this.air.at(p.x, p.y, p.z, p.y - this.under.y, this.land, this.sample);
     for (let i = 0; i < N; i++) this.slice(h, a.density);
-    const f = this.fuel, burn = this.engines[0].flow * dt * 0.5; f[0] = Math.max(0, f[0] - burn); f[1] = Math.max(0, f[1] - burn); this.read(dt);
+    const f = this.fuel, burn = this.engines[0].flow * dt * 0.5 * this.thirst; f[0] = Math.max(0, f[0] - burn); f[1] = Math.max(0, f[1] - burn); this.read(dt);
   }
 
   private slice(h: number, rho: number): void {
