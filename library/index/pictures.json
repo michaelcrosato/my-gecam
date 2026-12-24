@@ -1,0 +1,986 @@
+{
+ "facade_tokyo_flats": {
+  "kind": "picture",
+  "about": "A seven-storey 1970s Japanese public-housing apartment block: rows of identical balconies with railings, sliding glass doors, laundry on some balconies, air-conditioner units, water stains (18 x 18 m)",
+  "tags": [
+   "facade",
+   "tokyo",
+   "flats",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_tokyo_flats.avif",
+   "glow": "pictures/facade_tokyo_flats.glow.avif"
+  },
+  "data": {
+   "size": [
+    18,
+    18
+   ],
+   "nits": 160
+  },
+  "bytes": 70929,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_tokyo_tower": {
+  "kind": "picture",
+  "about": "Ten storeys of a large 1980s Tokyo office tower: long ribbon windows, brown tiles between the floors, blinds at different heights (40 x 40 m)",
+  "tags": [
+   "facade",
+   "tokyo",
+   "tower",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_tokyo_tower.avif",
+   "glow": "pictures/facade_tokyo_tower.glow.avif"
+  },
+  "data": {
+   "size": [
+    40,
+    40
+   ],
+   "nits": 160
+  },
+  "bytes": 66563,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_tokyo_narrow": {
+  "kind": "picture",
+  "about": "Three narrow five-storey mixed-use buildings side by side in a Tokyo back street, small glazed tiles, frosted windows, outdoor stair, blank vertical sign boxes, tangled cables, vents (14 x 14 m)",
+  "tags": [
+   "facade",
+   "tokyo",
+   "narrow",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_tokyo_narrow.avif",
+   "glow": "pictures/facade_tokyo_narrow.glow.avif"
+  },
+  "data": {
+   "size": [
+    14,
+    14
+   ],
+   "nits": 160
+  },
+  "bytes": 81528,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_tokyo_shops": {
+  "kind": "picture",
+  "about": "Street level of a Japanese shopping street: a closed roller shutter, a small noodle restaurant with cloth curtains and paper lanterns, a tobacconist with a window counter, a bicycle shop (12 x 6 m)",
+  "tags": [
+   "facade",
+   "tokyo",
+   "shops",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_tokyo_shops.avif",
+   "glow": "pictures/facade_tokyo_shops.glow.avif"
+  },
+  "data": {
+   "size": [
+    12,
+    6
+   ],
+   "nits": 260
+  },
+  "bytes": 56487,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_rowhouse_brick": {
+  "kind": "picture",
+  "about": "Three attached two-storey red-brick row houses in Baltimore, each with white marble steps, a door with a transom, sash windows, painted cornice; one has a boarded-up window (15 x 9 m)",
+  "tags": [
+   "facade",
+   "rowhouse",
+   "brick",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_rowhouse_brick.avif",
+   "glow": "pictures/facade_rowhouse_brick.glow.avif"
+  },
+  "data": {
+   "size": [
+    15,
+    9
+   ],
+   "nits": 160
+  },
+  "bytes": 64470,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_rowhouse_stone": {
+  "kind": "picture",
+  "about": "Three attached two-storey Baltimore row houses faced in grey and beige imitation stone, metal awnings, window air conditioners, iron railings, storm doors (15 x 9 m)",
+  "tags": [
+   "facade",
+   "rowhouse",
+   "stone",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_rowhouse_stone.avif",
+   "glow": "pictures/facade_rowhouse_stone.glow.avif"
+  },
+  "data": {
+   "size": [
+    15,
+    9
+   ],
+   "nits": 160
+  },
+  "bytes": 58904,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_main_street": {
+  "kind": "picture",
+  "about": "A small-town American main street block of brick buildings from the 1920s: hardware shop, diner, barber and an empty shop at street level with awnings and blank sign boards, offices with sash windows above (20 x 8 m)",
+  "tags": [
+   "facade",
+   "main",
+   "street",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_main_street.avif",
+   "glow": "pictures/facade_main_street.glow.avif"
+  },
+  "data": {
+   "size": [
+    20,
+    8
+   ],
+   "nits": 160
+  },
+  "bytes": 41589,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_office_us": {
+  "kind": "picture",
+  "about": "Six storeys of a plain 1970s American office building in beige concrete panels with square tinted windows and blinds (24 x 24 m)",
+  "tags": [
+   "facade",
+   "office",
+   "us",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_office_us.avif",
+   "glow": "pictures/facade_office_us.glow.avif"
+  },
+  "data": {
+   "size": [
+    24,
+    24
+   ],
+   "nits": 160
+  },
+  "bytes": 77842,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_warehouse": {
+  "kind": "picture",
+  "about": "The long side of a corrugated metal warehouse with two roller loading doors, a small steel door, a high row of dirty wired-glass windows, rust streaks (24 x 8 m)",
+  "tags": [
+   "facade",
+   "warehouse",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_warehouse.avif",
+   "glow": "pictures/facade_warehouse.glow.avif"
+  },
+  "data": {
+   "size": [
+    24,
+    8
+   ],
+   "nits": 160
+  },
+  "bytes": 17745,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_house_siding": {
+  "kind": "picture",
+  "about": "The front of a single-storey 1960s American suburban house with pale aluminium siding, a picture window with curtains, a front door with a small porch, a garage door (12 x 6 m)",
+  "tags": [
+   "facade",
+   "house",
+   "siding",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_house_siding.avif",
+   "glow": "pictures/facade_house_siding.glow.avif"
+  },
+  "data": {
+   "size": [
+    12,
+    6
+   ],
+   "nits": 160
+  },
+  "bytes": 26075,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_motel": {
+  "kind": "picture",
+  "about": "A two-storey roadside motel: a row of identical painted doors and curtained windows on both floors, a walkway with a metal railing, ice machine, numbers on the doors (24 x 7 m)",
+  "tags": [
+   "facade",
+   "motel",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_motel.avif",
+   "glow": "pictures/facade_motel.glow.avif"
+  },
+  "data": {
+   "size": [
+    24,
+    7
+   ],
+   "nits": 160
+  },
+  "bytes": 37926,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_desert_house": {
+  "kind": "picture",
+  "about": "The street wall of a poor flat-roofed house in a Middle Eastern desert town: cracked mud plaster over concrete blocks, a rusty painted metal double door, two small barred windows, bullet pocks (10 x 5 m)",
+  "tags": [
+   "facade",
+   "desert",
+   "house",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_desert_house.avif",
+   "glow": "pictures/facade_desert_house.glow.avif"
+  },
+  "data": {
+   "size": [
+    10,
+    5
+   ],
+   "nits": 160
+  },
+  "bytes": 54251,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_desert_shops": {
+  "kind": "picture",
+  "about": "A row of small shops in a Middle Eastern desert town around 1990: painted metal roller shutters, faded hand-painted boards without readable text, torn awnings, dusty concrete, one open workshop (14 x 6 m)",
+  "tags": [
+   "facade",
+   "desert",
+   "shops",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_desert_shops.avif",
+   "glow": "pictures/facade_desert_shops.glow.avif"
+  },
+  "data": {
+   "size": [
+    14,
+    6
+   ],
+   "nits": 160
+  },
+  "bytes": 43089,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_convenience": {
+  "kind": "picture",
+  "about": "The glass front of a 1990 Japanese convenience store: full-width windows with magazine racks, shelves and a counter visible inside, automatic door, blank three-colour sign band above (12 x 4.5 m)",
+  "tags": [
+   "facade",
+   "convenience",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_convenience.avif",
+   "glow": "pictures/facade_convenience.glow.avif"
+  },
+  "data": {
+   "size": [
+    12,
+    4.5
+   ],
+   "nits": 420
+  },
+  "bytes": 40077,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_bookshelf": {
+  "kind": "picture",
+  "about": "A wooden bookshelf packed with worn paperbacks, encyclopaedias, video cassettes, ornaments and a small framed photograph (1.8 x 1.8 m)",
+  "tags": [
+   "flat",
+   "bookshelf"
+  ],
+  "files": {
+   "color": "pictures/flat_bookshelf.avif"
+  },
+  "data": {
+   "size": [
+    1.8,
+    1.8
+   ],
+   "nits": 380
+  },
+  "bytes": 78026,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_kitchen": {
+  "kind": "picture",
+  "about": "A run of American kitchen units around 1988: oak-veneer cupboards above and below, beige laminate worktop with a toaster, canisters and a sink, tiles between (3.6 x 2.4 m)",
+  "tags": [
+   "flat",
+   "kitchen"
+  ],
+  "files": {
+   "color": "pictures/flat_kitchen.avif"
+  },
+  "data": {
+   "size": [
+    3.6,
+    2.4
+   ],
+   "nits": 380
+  },
+  "bytes": 39951,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_fridge": {
+  "kind": "picture",
+  "about": "The front of a cream-coloured 1980s fridge-freezer covered with magnets, children's crayon drawings, a calendar page and a shopping list (0.8 x 1.7 m)",
+  "tags": [
+   "flat",
+   "fridge"
+  ],
+  "files": {
+   "color": "pictures/flat_fridge.avif"
+  },
+  "data": {
+   "size": [
+    0.8,
+    1.7
+   ],
+   "nits": 380
+  },
+  "bytes": 34042,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_shelf_food": {
+  "kind": "picture",
+  "about": "Supermarket shelves stacked with cereal boxes, crisps, biscuits and jars in invented generic packaging in 1990 colours, small price tags (2.0 x 1.8 m)",
+  "tags": [
+   "flat",
+   "shelf",
+   "food"
+  ],
+  "files": {
+   "color": "pictures/flat_shelf_food.avif"
+  },
+  "data": {
+   "size": [
+    2.0,
+    1.8
+   ],
+   "nits": 380
+  },
+  "bytes": 99127,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_shelf_cans": {
+  "kind": "picture",
+  "about": "Shop shelves of tinned food, washing powder and bottles in invented generic packaging in 1990 colours, small price tags (2.0 x 1.8 m)",
+  "tags": [
+   "flat",
+   "shelf",
+   "cans"
+  ],
+  "files": {
+   "color": "pictures/flat_shelf_cans.avif"
+  },
+  "data": {
+   "size": [
+    2.0,
+    1.8
+   ],
+   "nits": 380
+  },
+  "bytes": 109416,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_cooler": {
+  "kind": "picture",
+  "about": "Three glass doors of a drinks refrigerator in a shop, filled with bottles, cans and milk cartons in invented generic packaging (2.4 x 2.0 m)",
+  "tags": [
+   "flat",
+   "cooler",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/flat_cooler.avif",
+   "glow": "pictures/flat_cooler.glow.avif"
+  },
+  "data": {
+   "size": [
+    2.4,
+    2.0
+   ],
+   "nits": 380
+  },
+  "bytes": 115477,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_vending": {
+  "kind": "picture",
+  "about": "Three Japanese drinks vending machines from 1990 side by side, red, white and blue, rows of sample cans behind glass, invented generic designs (2.2 x 1.9 m)",
+  "tags": [
+   "flat",
+   "vending",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/flat_vending.avif",
+   "glow": "pictures/flat_vending.glow.avif"
+  },
+  "data": {
+   "size": [
+    2.2,
+    1.9
+   ],
+   "nits": 380
+  },
+  "bytes": 105312,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_family_photos": {
+  "kind": "picture",
+  "about": "A living-room wall with a cluster of framed 1970s and 80s family photographs of invented people: school portraits, a wedding, a fishing trip, a dog; mixed wooden and brass frames on beige wallpaper (2.0 x 1.4 m)",
+  "tags": [
+   "flat",
+   "family",
+   "photos"
+  ],
+  "files": {
+   "color": "pictures/flat_family_photos.avif"
+  },
+  "data": {
+   "size": [
+    2.0,
+    1.4
+   ],
+   "nits": 380
+  },
+  "bytes": 50577,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_noticeboard": {
+  "kind": "picture",
+  "about": "A cork notice board crowded with curling flyers, lost-dog notices, business cards, a hand-drawn map and lined-paper notes from 1991 (1.8 x 1.2 m)",
+  "tags": [
+   "flat",
+   "noticeboard"
+  ],
+  "files": {
+   "color": "pictures/flat_noticeboard.avif"
+  },
+  "data": {
+   "size": [
+    1.8,
+    1.2
+   ],
+   "nits": 380
+  },
+  "bytes": 73290,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_posters": {
+  "kind": "picture",
+  "about": "Six invented posters from about 1990 pinned to a bedroom wall in two rows: a heavy-metal band, a sports car, a horror film, a basketball player from behind, a surfer, a space shuttle (2.4 x 1.6 m)",
+  "tags": [
+   "flat",
+   "posters"
+  ],
+  "files": {
+   "color": "pictures/flat_posters.avif"
+  },
+  "data": {
+   "size": [
+    2.4,
+    1.6
+   ],
+   "nits": 380
+  },
+  "bytes": 55465,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_presents_paper": {
+  "kind": "picture",
+  "about": "Six different patterns of 1980s Christmas wrapping paper laid flat side by side in a neat two by three grid: snowmen, holly, stripes, stars, bells, tartan (1 x 1 m)",
+  "tags": [
+   "flat",
+   "presents",
+   "paper"
+  ],
+  "files": {
+   "color": "pictures/flat_presents_paper.avif"
+  },
+  "data": {
+   "size": [
+    1,
+    1
+   ],
+   "nits": 380
+  },
+  "bytes": 108206,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_rug_red": {
+  "kind": "picture",
+  "about": "A worn red and navy oriental rug seen exactly from above, with fringes at both short ends (3 x 2 m)",
+  "tags": [
+   "flat",
+   "rug",
+   "red"
+  ],
+  "files": {
+   "color": "pictures/flat_rug_red.avif"
+  },
+  "data": {
+   "size": [
+    3,
+    2
+   ],
+   "nits": 380
+  },
+  "bytes": 118292,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_rug_90s": {
+  "kind": "picture",
+  "about": "A 1990 living-room rug seen exactly from above: teal, pink and grey abstract shapes on short pile (2.4 x 2.4 m)",
+  "tags": [
+   "flat",
+   "rug",
+   "90s"
+  ],
+  "files": {
+   "color": "pictures/flat_rug_90s.avif"
+  },
+  "data": {
+   "size": [
+    2.4,
+    2.4
+   ],
+   "nits": 380
+  },
+  "bytes": 144213,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_quilt": {
+  "kind": "picture",
+  "about": "A patchwork bed quilt seen exactly from above, faded cottons, slightly rumpled (2 x 2 m)",
+  "tags": [
+   "flat",
+   "quilt"
+  ],
+  "files": {
+   "color": "pictures/flat_quilt.avif"
+  },
+  "data": {
+   "size": [
+    2,
+    2
+   ],
+   "nits": 380
+  },
+  "bytes": 97787,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "flat_curtain": {
+  "kind": "picture",
+  "about": "Closed 1980s floral curtains hanging in soft folds, dusty pink and green (2.4 x 2.2 m)",
+  "tags": [
+   "flat",
+   "curtain"
+  ],
+  "files": {
+   "color": "pictures/flat_curtain.avif"
+  },
+  "data": {
+   "size": [
+    2.4,
+    2.2
+   ],
+   "nits": 380
+  },
+  "bytes": 79792,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "sign_neon_jp": {
+  "kind": "picture",
+  "about": "Six different vertical Japanese shop signs from 1990 standing side by side against a black wall, light boxes and neon tubes, with only generic words such as \u9152, \u85ac, \u55ab\u8336, \u5bff\u53f8, \u30ab\u30e9\u30aa\u30b1, \u99d0\u8eca\u5834 (6 x 6 m)",
+  "tags": [
+   "sign",
+   "neon",
+   "jp",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/sign_neon_jp.avif",
+   "glow": "pictures/sign_neon_jp.glow.avif"
+  },
+  "data": {
+   "size": [
+    6,
+    6
+   ],
+   "nits": 420
+  },
+  "bytes": 72296,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "sign_ads_jp": {
+  "kind": "picture",
+  "about": "Four invented Japanese advertising billboards from 1992 in a two by two grid with thin steel frames: a frosty glass of beer, a pocket camera, a music cassette, a woman with sunglasses (12 x 8 m)",
+  "tags": [
+   "sign",
+   "ads",
+   "jp",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/sign_ads_jp.avif",
+   "glow": "pictures/sign_ads_jp.glow.avif"
+  },
+  "data": {
+   "size": [
+    12,
+    8
+   ],
+   "nits": 420
+  },
+  "bytes": 60283,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "sign_ads_us": {
+  "kind": "picture",
+  "about": "Four invented American roadside billboards from 1990 in a two by two grid with wooden frames: a fried-chicken meal, a car dealer's sale, a lawyer pointing, a cold drink (16 x 8 m)",
+  "tags": [
+   "sign",
+   "ads",
+   "us"
+  ],
+  "files": {
+   "color": "pictures/sign_ads_us.avif"
+  },
+  "data": {
+   "size": [
+    16,
+    8
+   ],
+   "nits": 420
+  },
+  "bytes": 42993,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "sign_sponsors": {
+  "kind": "picture",
+  "about": "Eight invented motor-racing sponsor boards from 1991 in two columns of four, bold flat colours and made-up company names for oil, tyres, tools, spark plugs, a bank, cigarettes-style stripes without words, batteries and a beer (16 x 8 m)",
+  "tags": [
+   "sign",
+   "sponsors"
+  ],
+  "files": {
+   "color": "pictures/sign_sponsors.avif"
+  },
+  "data": {
+   "size": [
+    16,
+    8
+   ],
+   "nits": 420
+  },
+  "bytes": 37612,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "crowd_stand": {
+  "kind": "picture",
+  "about": "A packed race-track grandstand of spectators in 1991 summer clothes seen from the front, rows of seated and standing people, caps, sunglasses, flags, umbrellas, evenly lit, no single person stands out (16 x 8 m)",
+  "tags": [
+   "crowd",
+   "stand"
+  ],
+  "files": {
+   "color": "pictures/crowd_stand.avif"
+  },
+  "data": {
+   "size": [
+    16,
+    8
+   ],
+   "nits": 160
+  },
+  "bytes": 73921,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "panel_aircraft": {
+  "kind": "picture",
+  "about": "The bare instrument panel of an old single-engine bush plane, worn black crackle paint, screws, stencilled placards, switches, knobs and levers, a radio stack at the right; six round holes in two rows of three on the left and four smaller ones in the middle are plain flat black discs with no dials (1.1 x 0.42 m)",
+  "tags": [
+   "panel",
+   "aircraft"
+  ],
+  "files": {
+   "color": "pictures/panel_aircraft.avif"
+  },
+  "data": {
+   "size": [
+    1.1,
+    0.42
+   ],
+   "nits": 160
+  },
+  "bytes": 44409,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "panel_jet": {
+  "kind": "picture",
+  "about": "The bare instrument panel of a 1980s fighter jet, grey-black paint, scratched edges, rows of toggle switches, guarded buttons, warning-light blocks; the round and square instrument openings are plain flat black with no dials (1.0 x 0.7 m)",
+  "tags": [
+   "panel",
+   "jet"
+  ],
+  "files": {
+   "color": "pictures/panel_jet.avif"
+  },
+  "data": {
+   "size": [
+    1.0,
+    0.7
+   ],
+   "nits": 160
+  },
+  "bytes": 48715,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "panel_car": {
+  "kind": "picture",
+  "about": "The centre console and dashboard face of a tuned 1990 Japanese sports coupe, black plastic, heater sliders, a cassette radio with a dark display, three small round openings for extra gauges that are plain flat black discs (0.9 x 0.3 m)",
+  "tags": [
+   "panel",
+   "car"
+  ],
+  "files": {
+   "color": "pictures/panel_car.avif"
+  },
+  "data": {
+   "size": [
+    0.9,
+    0.3
+   ],
+   "nits": 160
+  },
+  "bytes": 33938,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "strip_mountains": {
+  "kind": "picture",
+  "about": "A very wide panorama of a distant snowy Alaskan mountain range seen from the air at midday, hazy blue foothills with dark spruce at the bottom, plain pale featureless sky above the ridge line (4000 x 1000 m)",
+  "tags": [
+   "strip",
+   "mountains"
+  ],
+  "files": {
+   "color": "pictures/strip_mountains.avif"
+  },
+  "data": {
+   "size": [
+    4000,
+    1000
+   ],
+   "nits": 60
+  },
+  "bytes": 32238,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "strip_treeline": {
+  "kind": "picture",
+  "about": "A long straight edge of a mixed autumn forest seen from across a field, trunks and undergrowth at the bottom; the sky above the crowns is one plain flat white with a crisp edge (200 x 40 m)",
+  "tags": [
+   "strip",
+   "treeline"
+  ],
+  "files": {
+   "color": "pictures/strip_treeline.avif"
+  },
+  "data": {
+   "size": [
+    200,
+    40
+   ],
+   "nits": 60
+  },
+  "bytes": 32563,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "strip_skyline_tokyo": {
+  "kind": "picture",
+  "about": "The distant skyline of Tokyo in 1992 from across the bay, dense mid-rise blocks and a few towers, hazy, under one plain flat pale sky (3000 x 600 m)",
+  "tags": [
+   "strip",
+   "skyline",
+   "tokyo",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/strip_skyline_tokyo.avif",
+   "glow": "pictures/strip_skyline_tokyo.glow.avif"
+  },
+  "data": {
+   "size": [
+    3000,
+    600
+   ],
+   "nits": 60
+  },
+  "bytes": 29494,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ },
+ "facade_tokyo_office": {
+  "kind": "picture",
+  "about": "Six storeys of a stained concrete office building in Tokyo: sliding windows, air conditioners, drainpipes (18 x 18 m)",
+  "tags": [
+   "facade",
+   "tokyo",
+   "office",
+   "night",
+   "lit"
+  ],
+  "files": {
+   "color": "pictures/facade_tokyo_office.avif",
+   "glow": "pictures/facade_tokyo_office.glow.avif"
+  },
+  "data": {
+   "size": [
+    18,
+    18
+   ],
+   "nits": 160
+  },
+  "bytes": 70530,
+  "licence": "CC0-1.0",
+  "author": "made for this library with an image model",
+  "source": "library/make/pictures.json"
+ }
+}
