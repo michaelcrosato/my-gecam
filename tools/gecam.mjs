@@ -18,7 +18,7 @@ const gameDir = () => {
   return d;
 };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
-const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
+const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
 const journal = (list, max = 40) => { const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
 
 const commands = {
@@ -37,7 +37,7 @@ const commands = {
   look <id> [<id> ...]                                a picture of library things
   help <topic>                                        exact calls for one part: people, place, vehicles, sound, camera, ...
   check <game>                                        types and common mistakes, in seconds
-  shot <game> --at 2,10,30 [--demo no]                pictures at those seconds, as one sheet
+  shot <game> --at 2,10,30 [--demo no] [--phone]      pictures at those seconds, as one sheet (--phone: the lighter light of phones)
   film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
   play <game> [--seconds 300]                         the autopilot plays; what happened, pictures, problems, speed
   screens <game> [--phone]                            title, play, pause and results as a player sees them
