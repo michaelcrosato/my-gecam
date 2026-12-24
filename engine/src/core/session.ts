@@ -43,6 +43,8 @@ export class Session {
   private last = 0;
   private after = 0;
   private looping = false;
+  /** A new world is being built: time stands still until it is ready. */
+  private building = false;
 
   static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
@@ -63,7 +65,12 @@ export class Session {
 
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
   async begin(demo: boolean, seed = (this.spec.seed ?? 1) + (demo ? this.count : 0)): Promise<void> {
-    this.count++;
+    this.count++; this.building = true;
+    try { await this.build(demo, seed); } finally { this.building = false; }
+    this.debt = 0; this.last = 0;
+    this.screens?.show(this.phase, this);
+  }
+  private async build(demo: boolean, seed: number): Promise<void> {
     if (this.tooSlow) this.engine.lighten();
     this.watched = 0;
     this.engine.reset(seed);
@@ -85,7 +92,6 @@ export class Session {
     await this.engine.warmUp();
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
-    this.screens?.show(this.phase, this);
   }
 
   private update(dt: number): void {
@@ -133,7 +139,7 @@ export class Session {
       const began = performance.now();
       this.debt = Math.min(this.debt + dt * 60, 4);
       let stepped = false;
-      while (this.debt >= 1) { this.debt--; this.step(); stepped = true; if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
+      while (this.debt >= 1 && !this.building) { this.debt--; this.step(); stepped = true; if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
       if (stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
       this.screens?.frame(dt);
       this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;

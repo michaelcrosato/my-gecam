@@ -50,7 +50,8 @@ export class MouseCapture {
     const was = this.captured;
     this.captured = this.doc.pointerLockElement === this.el && this.el !== null;
     this.dx = 0; this.dy = 0;
-    if (was && !this.captured) { const ours = this.releasing; this.releasing = false; if (!ours && this.wanted) this.onLost(); }
+    const ours = this.releasing; this.releasing = false;
+    if (was && !this.captured && !ours && this.wanted) this.onLost();
   }
   private async lock(): Promise<void> {
     if (!this.el || this.captured || this.pending) return;

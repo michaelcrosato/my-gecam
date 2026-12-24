@@ -11,6 +11,7 @@ import type { Engine, System } from './engine.ts';
 import type { ActionDef } from './input/actions.ts';
 import type { Input, VirtualSource } from './input/input.ts';
 import type { Lamp, LampOptions } from './light/lamps.ts';
+import type { Board } from './ui/board.ts';
 
 export type Place = [number, number] | [number, number, number] | Vector3;
 /** A heading in degrees, or a place to face. */
@@ -317,6 +318,16 @@ export interface UiPart extends System {
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /** Draw into the picture yourself, before the tape: 720 x 480, called every picture. */
   draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null): void;
+  /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. `held` 0 to 1 fills the ring. */
+  offer(action: string, label: string, held?: number): void;
+  /** The race board of a television broadcast: positions, laps, times. The function is asked ten times a second. */
+  race(read: (() => Board | null) | null): void;
+  /** Whom the automatic trigger on touch screens may shoot. Without it: everybody hostile. */
+  targets(fn: (() => readonly Person[]) | null): void;
+  /** Picks an option of the open question, as a player would. For autopilots. */
+  answer(id: string): boolean;
+  /** Loudness of the player's voice, 0 to 1. Stays 0 unless the player turned the microphone on in the settings. */
+  readonly voice: number;
 }
 
 // ------------------------------------------------------------------------------------------------ the game
