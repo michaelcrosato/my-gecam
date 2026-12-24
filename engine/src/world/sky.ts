@@ -1,5 +1,5 @@
 import type { Done, Game, SkyPart as Contract, Weather } from '../contract.ts';
-import { choose, fail, nearest } from '../core/errors.ts';
+import { choose, fail, nearest, options } from '../core/errors.ts';
 import { moonAt, sunAt } from '../light/astronomy.ts';
 
 interface Look { cover: number; dense: number; haze: number; air: number; falling: number; wet: number; wind: number }
@@ -70,9 +70,11 @@ export class SkyPart implements Contract {
 
   /** A photographed panorama behind everything, from the library. */
   backdrop(id: string | null, o: { heading?: number; radius?: number } = {}): void {
-    void o;
+    const v = options('sky.backdrop', o, { heading: ['number', 0], radius: 'number?' });
     if (id !== null) { const all = Object.values((this.g as any).assets.source.items).filter((x: any) => x.kind === 'backdrop').map((x: any) => x.id), near = nearest(id, all); if (!all.includes(id)) fail('sky.backdrop', `there is no backdrop called "${id}"`, near.length ? `did you mean "${near[0]}"?` : 'list them with: npx gecam find --kind backdrop'); }
-    (this.g.engine as any).backdrop = id === null ? null : (this.g as any).assets.get(id, 'backdrop');
+    this.g.engine.sky.backdrop = id === null ? null : { ...(this.g as any).assets.get(id, 'backdrop'), heading: v.heading };
+    this.drawn = '';
+    this.apply();
   }
 
   step(dt: number): void {

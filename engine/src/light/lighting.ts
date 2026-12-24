@@ -54,6 +54,9 @@ const PREPARE = /* wgsl */ `
 @group(2) @binding(9) var oEmit: texture_storage_2d<rgba16float, write>;
 @group(2) @binding(10) var oDepth: texture_storage_2d<r32float, write>;
 @group(2) @binding(11) var oVel: texture_storage_2d<rg32float, write>;
+@group(2) @binding(12) var photo: texture_2d<f32>;
+/// The far view: the computed sky, or a photograph at full sharpness.
+fn seen(d: vec3f) -> vec3f { if (frame.skyZ.x <= 0.0) { return sky(d); } let uv = vec2f(fract(atan2(d.x, -d.z) / 6.2831853 + 0.5 - frame.skyZ.y), acos(clamp(d.y, -1.0, 1.0)) / PI); let c = textureSampleLevel(photo, skySamp, uv, 0.0).rgb; return c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * frame.skyZ.x; }
 fn along(p: vec2i) -> f32 { let d = textureLoad(nDepth, clamp(p, vec2i(0), vec2i(frame.size) - 1), 0); let k = bitcast<vec4f>(frame.opt); return select(k.x / (k.y + d * k.z), 1e9, d <= 0.0); }
 fn at(p: vec2i) -> vec3f { let r = pixelRay(p); return r * (along(p) / -dot(r, frame.z.xyz)); }
 fn hash2(p: vec2f) -> f32 { return f32(pcg3(vec3u(bitcast<vec2u>(vec2i(floor(p))), 7u)).x >> 8u) * 5.96e-8; }
@@ -63,7 +66,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   let px = vec2i(id.xy); let size = vec2f(frame.size); let d = pixelRay(px); let here = vec2f(px) + 0.5;
   let z = along(px); let m = textureLoad(nId, px, 0).x;
   if (m == 0u || z > 1e8) {
-    let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; var L = sky(d);
+    let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; var L = seen(d);
     let c = dot(d, frame.sunDir.xyz); let k = 1.0 / sqrt(1.0 + frame.sunDir.w * frame.sunDir.w); if (frame.sunE.w > 0.0 && c > k) { L += frame.sunE.xyz / (PI * frame.sunDir.w * frame.sunDir.w); }
     textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 0.0)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0));
     textureStore(oDepth, px, vec4f(6000.0, 0.0, 0.0, 0.0)); textureStore(oVel, px, vec4f(-mv, 0.0, 0.0)); return;
@@ -209,7 +212,7 @@ export class Lighting {
     };
     this.shared = shared;
     const run = (name: string, r: Record<string, Bindable>, size = W, wg = [8, 8]) => p[name].run(enc, { ...shared, ...r }, size, wg);
-    run('prepare', { nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, oDepth: this.depth, oVel: this.velocity });
+    run('prepare', { nAlbedo: tex(gb.albedo), nNormal: tex(gb.normal), nGlow: tex(gb.emissive), nVel: tex(gb.velocity), nId: tex(gb.id), nDepth: tex(gb.depth), oSurf: S, oAlbedo: t.albedo, oMotion: t.motion, oEmit: t.emit, oDepth: this.depth, oVel: this.velocity, photo: sky.backdrop?.texture ?? sky.map });
     run('light grid', {}, [8192], [64]);
     run('lamps: pick', { prevRes: res[j], outRes: res[2] });
     run('lamps: shade', { inRes: res[2], outRes: res[i], outDiff: t.dir, outSpec: t.dspec });
@@ -254,6 +257,7 @@ export class Lighting {
     const k = sky.keyDir, E = sky.keyLux;
     fd.set([k.x, k.y, k.z, Math.tan(sky.keyRadius), E[0], E[1], E[2], E[1] > 0 ? 1 : 0], 44);
     for (let l = 0; l < 4; l++) { const s = this.lampCell * 2.5 ** l; for (let a = 0; a < 3; a++) fd[60 + l * 4 + a] = Math.floor(e[12 + a] / s) - [8, 4, 8][a]; fd[63 + l * 4] = s; }
+    fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360;
     fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28;
     fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near;
     this.gpu.device.queue.writeBuffer(this.fb, 0, fd);

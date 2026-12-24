@@ -69,5 +69,12 @@ export function registerLoaders(): void {
     if (item.data?.cut) { m.alphaTest = 0.45; m.side = 2; m.userData.cover = coverOf(color); }
     return { item, material: m, metres: item.data?.metres ?? 1 };
   });
+  // Panoramas go straight to the graphics card, with smaller copies for soft light.
+  Assets.loader('backdrop', async (item, get) => {
+    const im = await image(await get('image'), item.files.image), d = (globalThis as any).__gecamDevice as GPUDevice, mips = 5;
+    const t = d.createTexture({ label: item.id, size: [im.width, im.height], format: 'rgba8unorm-srgb', mipLevelCount: mips, usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
+    for (let i = 0, w = im.width, h = im.height; i < mips; i++, w >>= 1, h >>= 1) d.queue.copyExternalImageToTexture({ source: i ? await createImageBitmap(im, { resizeWidth: w, resizeHeight: h, resizeQuality: 'medium' }) : im }, { texture: t, mipLevel: i, colorSpace: 'srgb' }, [w, h]);
+    return { texture: t, nits: item.data?.nits ?? 4000, heading: 0, sun: item.data?.sun };
+  });
   Assets.loader('picture', async (item, get): Promise<Flat> => ({ item, color: await texture(await get('color'), item.files.color, { srgb: true }), glow: item.files.glow ? await texture(await get('glow'), item.files.glow, { srgb: true }) : null, size: item.data?.size ?? [1, 1], nits: item.data?.nits ?? 120 }));
 }

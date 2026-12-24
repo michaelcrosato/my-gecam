@@ -111,6 +111,22 @@ fn scatter(d: vec3f, sun: vec3f, E: vec3f) -> vec3f {
   textureStore(dst, id.xy, vec4f(min(L * U.bright, vec3f(60000.0)), 1.0));
 }`;
 
+/** A photographed panorama (equirectangular, north in the middle). `nits` is the luminance of its white. */
+export interface Backdrop { texture: GPUTexture; nits: number; heading: number; /** Sun in the picture, if it shows: compass heading before turning, height, lux. */ sun?: { azimuth: number; altitude: number; lux: number; kelvin?: number } }
+const FROM_PHOTO = /* wgsl */ `${SKY_MAP}
+struct B { nits: f32, turn: f32, p0: f32, p1: f32 }
+@group(0) @binding(0) var<uniform> U: B;
+@group(0) @binding(1) var photo: texture_2d<f32>;
+@group(0) @binding(2) var samp: sampler;
+@group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
+  let s = vec2f(textureDimensions(dst)); if (any(id.xy >= vec2u(s))) { return; }
+  let d = skyDir((vec2f(id.xy) + 0.5) / s); let uv = vec2f(fract(atan2(d.x, -d.z) / 6.2831853 + 0.5 - U.turn), acos(clamp(d.y, -1.0, 1.0)) / 3.14159265);
+  let lod = log2(f32(textureDimensions(photo).x) / s.x); let c = textureSampleLevel(photo, samp, uv, lod).rgb;
+  // Whites that the photograph clipped were brighter than white.
+  textureStore(dst, id.xy, vec4f(c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * U.nits, 1.0));
+}`;
+
 export interface SkyState {
   sun: SkyBody;
   moon: SkyBody & { lit: number };
@@ -148,6 +164,12 @@ export class Sky {
   private gpu: Gpu;
   private dirty = true;
   private data = new Float32Array(28);
+  /** Shown and used as light instead of the computed sky while set. */
+  private photo: Backdrop | null = null;
+  private photoPass: ComputePass | null = null;
+  private photoU: GPUBuffer | null = null;
+  get backdrop(): Backdrop | null { return this.photo; }
+  set backdrop(b: Backdrop | null) { this.photo = b; this.dirty = true; }
 
   constructor(gpu: Gpu) {
     this.gpu = gpu;
@@ -169,12 +191,23 @@ export class Sky {
     for (let i = 0; i < 3; i++) this.keyLux[i] = d.y > 0 ? E[i] * T[i] * through : 0;
     this.keyRadius = 0.00465 * (1 + 18 * s.cover * s.cover);
     if (this.flash > 0) { this.keyDir.set(0.25, 0.93, 0.27).normalize(); this.keyLux[0] = 15000 * this.flash; this.keyLux[1] = 17500 * this.flash; this.keyLux[2] = 21000 * this.flash; this.keyRadius = 0.05; }
+    if (this.photo) { // the photograph decides where the light comes from
+      const s2 = this.photo.sun;
+      if (s2) { this.keyDir.copy(bodyDir({ altitude: s2.altitude, azimuth: s2.azimuth + this.photo.heading })); this.keyLux[0] = s2.lux * 1.02; this.keyLux[1] = s2.lux; this.keyLux[2] = s2.lux * 0.92; this.keyRadius = 0.006; } else this.keyLux.fill(0);
+    }
     this.dirty = true;
   }
 
   record(enc: GPUCommandEncoder): void {
     if (!this.dirty) return;
     this.dirty = false;
+    if (this.photo) {
+      this.photoPass ??= this.gpu.pass('sky from photo', FROM_PHOTO);
+      this.photoU ??= this.gpu.buffer('sky photo', 16, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
+      this.gpu.device.queue.writeBuffer(this.photoU, 0, new Float32Array([this.photo.nits, this.photo.heading / 360, 0, 0]));
+      this.photoPass.run(enc, { U: this.photoU, photo: this.photo.texture, samp: this.samp, dst: this.map }, [512, 256]);
+      return;
+    }
     this.gpu.device.queue.writeBuffer(this.u, 0, this.data);
     const { u: U, tr, ms, samp } = this;
     this.passes[0].run(enc, { U, dst: tr }, [256, 64]);

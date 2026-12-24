@@ -74,6 +74,7 @@ export class Engine {
   private constructor(o: EngineOptions, device: GPUDevice, renderer: WebGPURenderer) {
     this.canvas = o.canvas; this.device = device; this.renderer = renderer;
     this.gpu = new Gpu(device);
+    (globalThis as any).__gecamDevice = device; // loaders of panoramas write to the card directly
     this.rng = new Random(o.seed ?? 1);
     this.format = navigator.gpu.getPreferredCanvasFormat();
     this.context = o.canvas.getContext('webgpu') as unknown as GPUCanvasContext;
@@ -176,6 +177,7 @@ export class Engine {
     this.sync = new SceneSync(this.rays, this.table);
     this.extra.length = 0;
     this.air = { ...CLEAR_AIR };
+    this.sky.backdrop = null;
     this.wet = 0;
     this.rng = new Random(seed);
     this.time = this.tick = 0;
