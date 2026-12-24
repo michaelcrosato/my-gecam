@@ -54,6 +54,14 @@ describe('driving', () => {
     assert.ok(dry < wet && wet < gravel && gravel < grass && grass < snow && snow < ice, [dry, wet, gravel, grass, snow, ice].map((x) => x.toFixed(0)).join(' < '));
   });
   test('stands still on a hill, for as long as one likes', async () => { const g = await make(), m = new THREE.Mesh(new THREE.PlaneGeometry(200, 200).rotateX(-Math.PI / 2 + 0.17), new THREE.MeshStandardMaterial()); g.world.add(m, { surface: 'asphalt' }); const c = g.vehicles.add('van_us', { at: [0, 0], parked: true }) as Car, p = c.position.clone(); run(g, 30); assert.ok(c.position.distanceTo(p) < 0.12, `rolled ${c.position.distanceTo(p).toFixed(2)} m`); });
+  test('a car without a driver stands like a rock: on the flat, on 15 degrees whichever way it points, and again after a hard hit', async () => {
+    for (const tilt of [0, 15]) for (const facing of [0, 65, 90, 180]) {
+      const g = await make(), m = new THREE.Mesh(new THREE.PlaneGeometry(300, 300).rotateX(-Math.PI / 2 + (tilt * Math.PI) / 180), new THREE.MeshStandardMaterial()); g.world.add(m, { surface: 'asphalt' }); const ids = ['sedan_us', 'coupe_jp', 'truck_box', 'motorcycle'], cars = ids.map((id, i) => g.vehicles.add(id, { at: [i * 12 - 18, 0], facing }) as Car), was = cars.map((c) => c.position.clone()); run(g, 20);
+      cars.forEach((c, i) => assert.ok(c.position.distanceTo(was[i]) < 0.1, `${ids[i]} facing ${facing} on ${tilt} degrees moved ${c.position.distanceTo(was[i]).toFixed(2)} m`));
+    }
+    const g = await make(); floor(g); const c = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car, d = g.vehicles.add('pickup_us', { at: [0, 9], speed: 11 }) as Car; run(g, 8); const p = c.position.clone(); assert.ok(p.z < -0.3 && p.z > -12, `pushed ${(-p.z).toFixed(1)} m`); run(g, 10); assert.ok(c.position.distanceTo(p) < 0.02 && c.body.asleep, 'and stands again'); void d;
+    c.controls.throttle = 1; run(g, 3); assert.ok(c.speed > 5, `drives off when it is told to: ${c.speed}`);
+  });
   test('gearbox: changes up and down without hunting, reverses when the brake is held', async () => {
     const g = await make(); floor(g); const c = g.vehicles.add('sedan_eu', { at: [0, 0] }) as Car; c.controls.throttle = 0.55; run(g, 25, () => { keep(c); }); assert.ok(c.gear >= 4, `cruises in gear ${c.gear}`); const n = c.shifts; run(g, 12, () => { keep(c); c.controls.throttle = 0.35; }); assert.ok(c.shifts - n <= 3, `hunts: ${c.shifts - n} changes in 12 s`);
     c.controls.throttle = 0; c.controls.brake = 1; run(g, 12, () => { keep(c); }); assert.ok(c.speed < -1, `should be backing up: ${c.speed}`); assert.equal(c.gear, -1); c.controls.brake = 0; c.controls.throttle = 1; run(g, 5, () => { keep(c); }); assert.ok(c.speed > 5, `drives off again: ${c.speed}`);

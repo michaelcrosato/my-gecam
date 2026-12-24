@@ -10,6 +10,9 @@ export interface Shot {
   /** How much wider than the lens the scene was rendered (1.1 = 10% margin all round for distortion and blur). */
   overscan: number;
   preExposure: number;
+  /** Hot air over the ground, 0..1, and how far the camera looks up, in radians. */
+  heat?: number;
+  pitch?: number;
 }
 
 /** The camera's settings for one picture, decided by its own electronics. */
@@ -74,9 +77,9 @@ export class Recorder {
     this.model = model;
     const d = gpu.device;
     const u = (this.u = {
-      dof: gpu.uniforms('dof', { size: [rw, rh], focus: 5, k: 0, maxR: 22, step: 1.4, frame: 0, aspect: 1 }),
-      blur: gpu.uniforms('blur', { size: [rw, rh], shutter: 1, frame: 0, taps: rw > 600 ? 64 : 24, pad: 0 }),
-      lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, pad: 0, filterTint: [1, 1, 1] }),
+      dof: gpu.uniforms('dof', { size: [rw, rh], focus: 5, k: 0, maxR: 22, count: rw > 600 ? 240 : 90, frame: 0, aspect: 1 }),
+      blur: gpu.uniforms('blur', { size: [rw, rh], shutter: 1, frame: 0, taps: rw > 600 ? 128 : 32, pad: 0 }),
+      lens: gpu.uniforms('lens', { aspect: 4 / 3, overscan: 1, k1: 0, k2: 0, keep: 0, fringe: 0, scatter: 0, ghost: 0, tan2: 0, vignette: 0, exposure: 1, heat: 0, filterTint: [1, 1, 1], cells: 10, tan: 1, pitch: 0, time: 0 }),
       elec: gpu.uniforms('elec', { balance: [1, 1, 1], frame: 0, chips: 1, shot: 0, read: 0, well: 3, pattern: 0, colorNoise: 1, smear: 0, dark: 0, lag: 0, comet: 0, knee: 0.8, kneeSlope: 0.2, whiteClip: 1.05, pedestal: 0, gamma: 0.45, toe: 4.5, toeEnd: 0.018, saturation: 1, night: 0 }),
       field: gpu.uniforms('field', { inset: [0, 0, 0, 0], border: 1, parity: 0, detailH: 0, detailV: 0, detailClip: 0.12, coring: 0.012, detailWidth: 2, whiteClip: 1.06 }),
       tape: gpu.uniforms('tape', { lp: [0, 0], lpA: [0, 0], frame: 0, emph: 3, emphA: 0.056, playA: 0.7, peak: 0.5, noise: 0, darkClip: -0.6, brightClip: 1.9, streak: 0, chromaA: 0.2, chromaNoise: 0, chromaNoiseA: 0.06, phase: 0, jitter: 0, wobble: 0, wander: 0, bend: 0, switchLines: 0, switchShift: 0, dropouts: 0, dropLevel: 1, blankL: 0, blankR: 0, lagY: 0, lagC: 0, hiss: 0.75 }),
@@ -142,14 +145,14 @@ export class Recorder {
     // Circle of confusion radius in rendered pixels: A*f*(1/focus - 1/z), A = f/N.
     const focalM = set.focal / 1000, k = ((focalM / set.aperture) * focalM * 0.5) / (lens.sensor / 1000) * (rw / shot.overscan);
     let img = shot.color;
+    p.tiles.run(enc, { motion: shot.motion, dst: t.tilesA }, [t.tilesA.width, t.tilesA.height]);
+    p.tilesNear.run(enc, { tiles: t.tilesA, dst: t.tilesB }, [t.tilesA.width, t.tilesA.height]);
     const worst = k * Math.max(1 / set.focus, Math.abs(1 / set.focus - 1 / 0.6));
     if (worst > 0.7) {
       u.dof.set({ focus: set.focus, k, frame: index, maxR: 24, aspect: (rw / rh) / (4 / 3) }).upload();
-      p.dof.run(enc, { U: u.dof.buffer, src: img, motion: shot.motion, dst: t.focused }, S0);
+      p.dof.run(enc, { U: u.dof.buffer, src: img, motion: shot.motion, tiles: t.tilesB, dst: t.focused }, S0);
       img = t.focused;
     }
-    p.tiles.run(enc, { motion: shot.motion, dst: t.tilesA }, [t.tilesA.width, t.tilesA.height]);
-    p.tilesNear.run(enc, { tiles: t.tilesA, dst: t.tilesB }, [t.tilesA.width, t.tilesA.height]);
     u.blur.set({ shutter: Math.min(1, set.shutter * model.rate), frame: index }).upload();
     p.blur.run(enc, { U: u.blur.buffer, src: img, motion: shot.motion, tiles: t.tilesB, dst: t.shuttered }, S0);
     img = t.shuttered;
@@ -160,8 +163,10 @@ export class Recorder {
     u.lens.set({
       overscan: shot.overscan, k1: lens.barrel * wideness, k2: lens.barrel * 0.25 * wideness, keep: 0, fringe: lens.fringe, scatter: lens.scatter, ghost: lens.ghost,
       tan2: tan * tan * 1.56 * 0.6, vignette: lens.vignette * (0.4 + 0.6 * wideness), exposure: set.exposure / shot.preExposure,
+      // How far light strays in turbulent air over hot ground: about 85 microradians after 300 m. Its eddies are about 12 cm wide, half way out.
+      heat: ((shot.heat ?? 0) * 1.15e-5) / (tan * 0.75), cells: Math.min(45, Math.max(3, (tan * 0.75 * set.focus * 0.5) / 0.12)), tan: tan * 0.75, pitch: shot.pitch ?? 0, time: time % 600,
     }).upload();
-    p.expose.run(enc, { U: u.lens.buffer, src: img, glare: this.glareUp[0], wide: this.glareUp[3], samp: this.samp, dst: t.photo }, S1);
+    p.expose.run(enc, { U: u.lens.buffer, src: img, glare: this.glareUp[0], wide: this.glareUp[3], samp: this.samp, dst: t.photo, motion: shot.motion }, S1);
     p.meter.run(enc, { photo: t.photo, cells: this.meterBuf, motion: shot.motion }, [32, 24]);
     if (model.film) {
       const f = model.film;

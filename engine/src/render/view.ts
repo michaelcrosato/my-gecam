@@ -12,7 +12,7 @@ import { GBuffer, motion } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
 import { SeeThrough } from './see-through.ts';
 
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; seeThrough: readonly Mesh[] }
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[] }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -34,6 +34,8 @@ export class View {
   private previous = new Matrix4();
   private current = new Matrix4();
   private fresh = true;
+  /** Radians the camera looks up. */
+  private pitch = 0;
   private glassPass: ComputePass;
   private behind: GPUTexture[];
 
@@ -59,6 +61,7 @@ export class View {
   private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
     const c = this.camera;
     c.position.copy(position); c.quaternion.copy(rotation);
+    this.pitch = Math.asin(Math.max(-1, Math.min(1, 2 * (rotation.w * rotation.x - rotation.y * rotation.z))));
     c.aspect = 4 / 3;
     c.fov = (2 * Math.atan(Math.tan(fov / 2) * 0.75 * this.overscan) * 180) / Math.PI;
     c.updateProjectionMatrix();
@@ -84,7 +87,7 @@ export class View {
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
     world.sky.record(enc);
     world.table.flush(enc);
-    this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
+    this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet, heat: world.heat }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);
     const air = world.air ?? CLEAR_AIR, shared = this.lighting.shared, size = [this.lighting.width, this.lighting.height];
     this.air.shine(enc, shared, air, some);
     q.submit([enc.finish()]);
@@ -96,7 +99,7 @@ export class View {
       lit = this.behind[0];
     }
     if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
-    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure }, s, this.index, time);
+    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch }, s, this.index, time);
     const back = this.recorder.readMeter(enc), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();

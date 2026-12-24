@@ -113,7 +113,7 @@ export class Electronics {
     return {
       exposure: k0 * 2 ** stops, gain: clamp(stops * 6.02, 0, sensor.gain),
       balance: [1 / bal[0], 1, 1 / bal[2]], aperture: N, focal: lens.sensor / 2 / Math.tan(fov / 2),
-      focus: this.manual.focus ?? 1 / Math.max(this.focusD, 1 / 80), fov, shutter: sensor.shutter, damage: this.damage,
+      focus: this.manual.focus ?? 1 / Math.max(this.focusD, 1 / 400), fov, shutter: sensor.shutter, damage: this.damage,
     };
   }
 }

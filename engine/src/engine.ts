@@ -49,6 +49,8 @@ export class Engine {
   air: Air = { ...CLEAR_AIR };
   /** Rain on the ground, 0..1: darker, shinier, with puddles, wherever the sky can reach. */
   wet = 0;
+  /** Hot air over the ground, 0..1: far things swim in a long lens, far roads mirror the sky. */
+  heat = 0;
   view!: View;
   readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
   /** Extra cameras: insets, monitors. Drawn after the main one, each as often as `every` says. */
@@ -140,7 +142,7 @@ export class Engine {
     this.rays.commit();
     this.lamps.update(this.scene, this.time, this.eye.position);
     r.updateFrame?.(dt);
-    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, wet: this.wet };
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, wet: this.wet, heat: this.heat };
     waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
     this.show();
@@ -196,6 +198,7 @@ export class Engine {
     this.air = { ...CLEAR_AIR };
     this.sky.backdrop = null;
     this.wet = 0;
+    this.heat = 0;
     this.rng = new Random(seed);
     this.time = this.tick = 0;
     this.fade = 1;

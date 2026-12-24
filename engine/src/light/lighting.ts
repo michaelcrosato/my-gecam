@@ -74,7 +74,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   let dx = select(r - P, P - l, abs(along(px - vec2i(1, 0)) - z) < abs(along(px + vec2i(1, 0)) - z)); let dy = select(b - P, P - u, abs(along(px - vec2i(0, 1)) - z) < abs(along(px + vec2i(0, 1)) - z));
   var ng = cross(dy, dx); let nl = dot(ng, ng); ng = select(n, ng * inverseSqrt(max(nl, 1e-30)), nl > 1e-22); if (dot(ng, d) > 0.0) { ng = -ng; }
   if (dot(n, ng) < -0.2) { n = -n; } if (dot(ng, n) < 0.1) { ng = n; if (dot(ng, d) > 0.0) { ng = -d; } }
-  let k = dot(n, -d); if (k < 0.02) { n = normalize(n - d * (0.02 - k)); }
+  let k = dot(n, -d); let grazing = max(k, -d.y); if (k < 0.02) { n = normalize(n - d * (0.02 - k)); }
   var s: Surface; let a = textureLoad(nAlbedo, px, 0); s.pos = frame.pos.xyz + P; s.dist = length(P); s.n = n; s.ng = ng; s.rough = a.a; s.metal = g.z; s.mat = m >> 20u;
   // Rain: water darkens what it soaks into and lies in the hollows of anything level, if the sky is open above.
   var col = a.rgb;
@@ -82,6 +82,12 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
     let w = frame.fogDensity; let level = smoothstep(0.86, 0.985, ng.y); let q = s.pos.xz; let pool = level * smoothstep(0.56, 0.7, blot(q * 0.55) * 0.65 + blot(q * 2.1) * 0.35 + 0.12 * w) * w;
     col *= mix(1.0, 0.52, w * (0.35 + 0.65 * max(n.y, 0.0))); s.rough = mix(s.rough, mix(0.34, 0.2, level), w * 0.8); s.rough = mix(s.rough, 0.045, pool);
     s.n = normalize(mix(n, mix(n, ng, 0.6), w * level)); s.n = normalize(mix(s.n, ng + vec3f(blot(q * 9.0 + frame.time * 1.7) - 0.5, 0.0, blot(q * 9.0 + 40.0 - frame.time * 1.9) - 0.5) * 0.03, pool)); col = mix(col, col * 0.6, pool);
+  }
+  // Hot ground: light that grazes it is bent back up by the thin hot layer, so the far road shows the sky like water.
+  if (frame.skyZ.w > 0.0 && ng.y > 0.9) {
+    let slope = grazing; let edge = 0.0085 * frame.skyZ.w * (0.72 + 0.3 * blot(s.pos.xz * 0.02 + frame.time * 0.3) + 0.3 * blot(s.pos.xz * vec2f(0.4, 0.4) + vec2f(frame.time * 2.1, frame.time * 1.3)));
+    let k = 1.0 - smoothstep(edge * 0.6, edge, slope);
+    if (k > 0.0 && slope > 0.0) { col = mix(col, vec3f(0.94), k); s.rough = mix(s.rough, 0.03, k); s.metal = mix(s.metal, 1.0, k); s.n = normalize(mix(s.n, vec3f(0.0, 1.0, 0.0), k)); s.ng = s.n; }
   }
   let v = textureLoad(nVel, px, 0).xy * vec2f(0.5, -0.5) * size; // motion in pixels, sub-pixel shift not included
   let q = prevPixel(s.pos); let ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
@@ -96,6 +102,8 @@ export interface LightFrame {
   exposure: number;
   /** Rain on the ground, 0..1. */
   wet?: number;
+  /** Hot air over the ground, 0..1. */
+  heat?: number;
 }
 
 const halton = (i: number, b: number) => { let r = 0, k = 1; while (i > 0) { k /= b; r += k * (i % b); i = Math.floor(i / b); } return r; };
@@ -251,7 +259,7 @@ export class Lighting {
     const k = sky.keyDir, E = sky.keyLux;
     fd.set([k.x, k.y, k.z, Math.tan(sky.keyRadius), E[0], E[1], E[2], E[1] > 0 ? 1 : 0], 44);
     for (let l = 0; l < 4; l++) { const s = this.lampCell * 2.5 ** l; for (let a = 0; a < 3; a++) fd[60 + l * 4 + a] = Math.floor(e[12 + a] / s) - [8, 4, 8][a]; fd[63 + l * 4] = s; }
-    fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows;
+    fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows; fd[55] = f.heat ?? 0;
     fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28;
     fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near; fu[83] = lamps.flash ? 1 : 0;
     this.gpu.device.queue.writeBuffer(this.fb, 0, fd);

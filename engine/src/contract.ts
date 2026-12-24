@@ -80,6 +80,8 @@ export interface SkyPart extends System {
   moonlight: number;
   /** Fog or smoke in the air besides the weather: share of light lost per metre. */
   haze: number;
+  /** Hot air over sunlit ground, 0..1: far things swim in a long lens and far roads mirror the sky. By itself from sun, weather and season. */
+  heat: number;
   /** A photographed panorama as far background. */
   backdrop(id: string | null, o?: { heading?: number; radius?: number }): void;
 }

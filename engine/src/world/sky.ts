@@ -24,6 +24,7 @@ export class SkyPart implements Contract {
   glow = 0;
   moonlight = 9;
   haze = 0;
+  private warm: number | null = null;
   private g: Game;
   private start: number;
   private passed = 0;
@@ -58,6 +59,15 @@ export class SkyPart implements Contract {
   get wet(): number { return this.now.wet; }
   get snowing(): boolean { return this.kind === 'snow'; }
   get night(): boolean { return sunAt(this.time.slice(0, 16), ...((this.g as any).spec.where as [number, number])).altitude < -4; }
+
+  /** Hot air over the ground. By itself: from the height of the sun, the clouds, wet ground, season and latitude. */
+  get heat(): number {
+    if (this.warm !== null) return this.warm;
+    const [lat, lon] = (this.g as any).spec.where as [number, number], sun = Math.max(0, Math.sin((sunAt(this.time.slice(0, 16), lat, lon).altitude * Math.PI) / 180)), month = +this.time.slice(5, 7);
+    const summer = Math.abs(lat) < 28 ? 0.9 : 0.5 + 0.5 * Math.cos(((month - 7) / 6) * Math.PI) * Math.sign(lat);
+    return Math.min(1, sun * 1.2) * (1 - 0.85 * Math.min(1, this.now.cover * 0.9 + this.now.dense)) * (1 - this.now.wet) * (0.15 + 0.85 * summer);
+  }
+  set heat(x: number) { if (!(x >= 0 && x <= 1)) fail('sky.heat', `the heat is ${x}`, 'give 0 (cold ground) to 1 (desert at noon).'); this.warm = x; this.drawn = ''; this.apply(); }
 
   change(to: Weather, seconds: number): Done {
     choose('sky.change', 'weather', to, WEATHER);
@@ -98,6 +108,7 @@ export class SkyPart implements Contract {
     const key = `${at}|${KEYS.map((k) => w[k].toFixed(3))}|${this.glow}|${this.moonlight}|${e.sky.flash}`;
     e.air.density = w.air + this.haze;
     e.wet = w.wet;
+    e.heat = this.heat;
     if (key === this.drawn) return;
     this.drawn = key;
     e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: spec.seed, moonlight: this.moonlight });

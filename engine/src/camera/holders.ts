@@ -251,7 +251,14 @@ export class Operator implements Holder {
   hit(s: number): void { this.motion.hit(s * 4, s * 2, s * 2); }
 }
 
-/** Television at a race: a row of cameras beside the track, each following with a long lens until the next one has a better view. */
+/** Where a television camera stands beside a road, and which part of it that camera covers (metres along the route). */
+export interface TrackCamera { position: Vector3; from: number; to: number }
+
+/**
+ * Television at a race: cameras beside the track, each following with a long lens until the next one has a better view.
+ * They stand on the towers the track brings (`route.cameras`), or where a crew would have put them: high enough and on the side
+ * from which nothing hides the road. When something gets in the way all the same, the director cuts to another camera.
+ */
 export class Trackside implements Holder {
   shake = 1;
   handling = 0;
@@ -259,29 +266,52 @@ export class Trackside implements Holder {
   private g: Game;
   private route: Route;
   private who: () => Target;
-  private posts: { p: Vector3; d: number }[] = [];
+  private posts: { p: Vector3; d: number; reach: number }[] = [];
   private now = -1;
   private stand: Stand | null = null;
   private onCut: () => void;
   private held = 0;
+  private blind = 0;
+  private look = 0;
+  private tight = 9;
+  private rng: Random;
   constructor(g: Game, route: Route, who: () => Target, every: number, rng: Random, onCut: () => void) {
-    this.g = g; this.route = route; this.who = who; this.onCut = onCut;
-    const n = Math.max(2, Math.round(route.length / every));
+    this.g = g; this.route = route; this.who = who; this.onCut = onCut; this.rng = rng;
+    const own = (route as Route & { cameras?: TrackCamera[] }).cameras, L = route.length;
+    if (own?.length) { for (const c of own) { const span = c.to >= c.from ? c.to - c.from : c.to + L - c.from; this.posts.push({ p: c.position.clone(), d: (c.from + span / 2) % L, reach: span / 2 }); } return; }
+    const n = Math.max(2, Math.round(L / every)), edge = (route.lanes * route.laneWidth) / 2;
     for (let i = 0; i < n; i++) {
-      const d = ((i + 0.3 * rng.next()) / n) * route.length, a = route.at(d), edge = (route.lanes * route.laneWidth) / 2, s = (a.curve > 0 ? -1 : 1) * (edge + rng.range(6, 14)), p = route.at(d, s).point.clone();
-      p.y = Math.max(p.y, g.world.ground(p.x, p.z).y) + rng.pick([1.7, 3.5, 6]);
-      this.posts.push({ p, d });
+      const d = ((i + 0.3 * rng.next()) / n) * L, inside = route.at(d).curve > 0 ? 1 : -1; let best: Vector3 | null = null, top = -Infinity;
+      for (const side of [-inside, inside]) for (const off of [7, 13, 22]) for (const up of [1.7, 4, 7, 11]) {
+        const p = route.at(d, side * (edge + off)).point.clone(); p.y = Math.max(p.y, g.world.ground(p.x, p.z).y) + up;
+        let free = 0; for (let k = -4; k <= 4; k++) { const q = route.at(route.closed ? d + k * 20 : Math.min(L, Math.max(0, d + k * 20))).point; w.set(q.x, q.y + 0.8, q.z); if (g.world.sees(p, w)) free++; }
+        const score = free * 2 - up * 0.22 - off * 0.05 + (side === -inside ? 0.6 : 0) + rng.next() * 1.4;
+        if (score > top) { top = score; best = p; }
+      }
+      this.posts.push({ p: best!, d, reach: every * 0.7 });
     }
   }
+  private pick(at: number, skip = -1): number {
+    const L = this.route.length; let best = -1, score = Infinity;
+    this.posts.forEach((x, i) => {
+      if (i === skip) return;
+      let ahead = x.d - at; if (this.route.closed) ahead = ((((ahead + L / 2) % L) + L) % L) - L / 2;
+      const c = Math.abs(ahead - 0.35 * x.reach) / Math.max(20, x.reach) + (i === this.now ? -0.45 : 0); if (c < score) { score = c; best = i; }
+    });
+    return best < 0 ? 0 : best;
+  }
   step(dt: number, eye: Eye): void {
-    const t = this.who(), p = placeOf(t, v).clone(), at = this.route.nearest(p).distance, L = this.route.length;
-    this.held += dt;
-    let best = this.now, score = Infinity;
-    this.posts.forEach((x, i) => { let ahead = x.d - at; if (this.route.closed) ahead = ((((ahead + L / 2) % L) + L) % L) - L / 2; const c = Math.abs(ahead - 25) + (i === this.now ? -45 : 0); if (c < score) { score = c; best = i; } });
-    if (best !== this.now && (this.held > 2.5 || this.now < 0)) { this.now = best; this.held = 0; this.stand = new Stand(this.posts[best].p, t, { human: true }, best + 1); this.stand.shake = this.shake; this.onCut(); }
-    else if (this.stand) (this.stand as any).look = t;
+    const t = this.who(), p = placeOf(t, v).clone(), at = this.route.nearest(p).distance;
+    this.held += dt; this.look += dt;
+    if (this.stand && this.look > 0.2) { this.look = 0; const free = this.g.world.sees(this.posts[this.now].p, w.set(p.x, p.y + 1.3, p.z), [t]); this.blind = free ? 0 : this.blind + 0.2; }
+    let best = this.pick(at);
+    if (this.blind > 0.7 && best === this.now) best = this.pick(at, this.now);
+    if (best !== this.now && (this.held > 2.8 || this.now < 0 || this.blind > 0.7)) {
+      this.now = best; this.held = 0; this.blind = 0; this.tight = this.rng.pick([7, 9, 9, 12, 16]);
+      this.stand = new Stand(this.posts[best].p, t, { human: true }, best + 1); this.stand.shake = this.shake; this.onCut();
+    } else if (this.stand) (this.stand as any).look = t;
     this.stand!.step(dt, eye);
-    this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / 9));
+    this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / this.tight));
   }
   hit(): void {}
 }

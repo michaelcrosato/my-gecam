@@ -40,38 +40,44 @@ ${u}
 @group(0) @binding(1) var src: texture_2d<f32>;
 @group(0) @binding(2) var motion: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(4) var tiles: texture_2d<f32>;
 ${NOISE}
 fn coc(z: f32) -> f32 { return min(U.k * abs(1.0 / U.focus - 1.0 / max(z, 0.05)), U.maxR); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let p = vec2i(id.xy); let size = vec2i(U.size);
   if (any(p >= size)) { return; }
-  let c0 = textureLoad(src, p, 0); let z0 = textureLoad(motion, p, 0).w; let r0 = coc(z0);
-  var sum = c0.rgb; var n = 1.0; var r = 0.7;
+  let c0 = textureLoad(src, p, 0);
+  // Nothing around here is blurred wider than this: the nearest and the farthest thing in the tiles nearby say so.
+  let near = textureLoad(tiles, p / 20, 0).zw; let reach = max(coc(near.x), coc(near.y)) + 0.6;
+  if (reach < 0.9) { textureStore(dst, p, c0); return; }
+  let z0 = textureLoad(motion, p, 0).w; let r0 = coc(z0);
+  // Samples on a spiral, close together in the middle: slight blur needs them as much as strong blur does.
+  var sum = c0.rgb; var n = 1.0; var r = 0.55;
   var a = rnd3(p.x, p.y, i32(U.frame)).x * 6.2831853;
-  for (var i = 0; i < 72 && r < U.maxR; i++) {
+  for (var i = 0; i < i32(U.count) && r < reach; i++) {
     let q = clamp(p + vec2i(round(vec2f(cos(a) * U.aspect, sin(a)) * r)), vec2i(0), size - 1);
     let c = textureLoad(src, q, 0).rgb; let z = textureLoad(motion, q, 0).w;
     var s = coc(z);
     if (z > z0) { s = min(s, r0 * 2.0); }
     sum += mix(sum / n, c, smoothstep(r - 0.6, r + 0.6, s)); n += 1.0;
-    a += 2.39996323; r += U.step / r;
+    a += 2.39996323; r += (0.4 + 0.07 * r) / r;
   }
   textureStore(dst, p, vec4f(sum / n, c0.a));
 }`;
 
-/** Largest motion in each 20 px tile, then in the 3x3 tiles around it. */
+/** Largest motion, nearest and farthest thing in each 20 px tile, then in the 3x3 tiles around it. */
 export const TILES = /* wgsl */ `
 @group(0) @binding(0) var motion: texture_2d<f32>;
 @group(0) @binding(1) var dst: texture_storage_2d<rgba16float, write>;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(textureDimensions(motion)); let t = vec2i(id.xy);
   if (any(t >= vec2i(textureDimensions(dst)))) { return; }
-  var best = vec2f(0.0); var m = 0.0;
+  var best = vec2f(0.0); var m = 0.0; var z = vec2f(6e4, 0.0);
   for (var y = 0; y < 20; y += 1) { for (var x = 0; x < 20; x += 1) {
-    let v = -textureLoad(motion, min(t * 20 + vec2i(x, y), size - 1), 0).xy; let d = dot(v, v);
-    if (d > m) { m = d; best = v; }
+    let c = textureLoad(motion, min(t * 20 + vec2i(x, y), size - 1), 0); let d = dot(c.xy, c.xy); let far = clamp(c.w, 0.05, 6e4); z = vec2f(min(z.x, far), max(z.y, far));
+    if (d > m) { m = d; best = -c.xy; }
   } }
-  textureStore(dst, t, vec4f(best, 0.0, 0.0));
+  textureStore(dst, t, vec4f(best, z));
 }`;
 export const TILES_NEAR = /* wgsl */ `
 @group(0) @binding(0) var tiles: texture_2d<f32>;
@@ -79,12 +85,12 @@ export const TILES_NEAR = /* wgsl */ `
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(textureDimensions(tiles)); let t = vec2i(id.xy);
   if (any(t >= size)) { return; }
-  var best = vec2f(0.0); var m = 0.0;
+  var best = vec2f(0.0); var m = 0.0; var z = vec2f(6e4, 0.0);
   for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) {
-    let v = textureLoad(tiles, clamp(t + vec2i(x, y), vec2i(0), size - 1), 0).xy; let d = dot(v, v);
+    let c = textureLoad(tiles, clamp(t + vec2i(x, y), vec2i(0), size - 1), 0); let v = c.xy; let d = dot(v, v); z = vec2f(min(z.x, c.z), max(z.y, c.w));
     if (d > m) { m = d; best = v; }
   } }
-  textureStore(dst, t, vec4f(best, 0.0, 0.0));
+  textureStore(dst, t, vec4f(best, z));
 }`;
 
 /** What the open shutter adds up, reconstructed along the motion (after McGuire 2012). Works on unclipped light, so lamps draw solid streaks. */
@@ -109,7 +115,8 @@ fn cyl(d: f32, v: f32) -> f32 { return 1.0 - smoothstep(0.95 * v, 1.05 * v + 0.0
   if (ln < 0.6) { textureStore(dst, p, c0); return; }
   let here = textureLoad(motion, p, 0); let vc = -here.xy * U.shutter; let lc = max(length(vc), 0.5);
   let z0 = here.w;
-  let n = i32(clamp(ln * 0.6, 7.0, U.taps));
+  // One sample per pixel of the streak for each of the two directions: fewer leave a mosaic on fast cars.
+  let n = i32(clamp(ln * 2.0, 8.0, U.taps));
   var w = 1.0 / lc; var sum = c0.rgb * w;
   for (var i = 0; i < n; i++) {
     let t = (f32(i) + j.z) / f32(n) - 0.5;
@@ -161,12 +168,28 @@ ${u}
 @group(0) @binding(3) var wide: texture_2d<f32>;
 @group(0) @binding(4) var samp: sampler;
 @group(0) @binding(5) var dst: texture_storage_2d<rgba16float, write>;
+@group(0) @binding(6) var motion: texture_2d<f32>;
+${NOISE}
+fn corner(i: vec3i) -> vec2f { return rnd3(i.x, i.y, i.z + 991).xy * 2.0 - 1.0; }
+/** Smoothly changing eddies, two directions at once. */
+fn swirl(p: vec3f) -> vec2f {
+  let i = vec3i(floor(p)); let f = fract(p); let u = f * f * (3.0 - 2.0 * f);
+  let a = mix(mix(corner(i), corner(i + vec3i(1, 0, 0)), u.x), mix(corner(i + vec3i(0, 1, 0)), corner(i + vec3i(1, 1, 0)), u.x), u.y);
+  let b = mix(mix(corner(i + vec3i(0, 0, 1)), corner(i + vec3i(1, 0, 1)), u.x), mix(corner(i + vec3i(0, 1, 1)), corner(i + vec3i(1, 1, 1)), u.x), u.y);
+  return mix(a, b, u.z);
+}
 fn at(q: vec2f) -> vec2f { return q / vec2f(U.aspect, 1.0) / U.overscan * 0.5 + 0.5; }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2f(textureDimensions(dst));
   let q = ((vec2f(id.xy) + 0.5) / size * 2.0 - 1.0) * vec2f(U.aspect, 1.0);
   let r2 = dot(q, q) / (U.aspect * U.aspect + 1.0);
-  let d = q * (1.0 + U.k1 * r2 + U.k2 * r2 * r2) / (1.0 + U.k1 * U.keep + U.k2 * U.keep);
+  var d = q * (1.0 + U.k1 * r2 + U.k2 * r2 * r2) / (1.0 + U.k1 * U.keep + U.k2 * U.keep);
+  if (U.heat > 0.0) {
+    // Light bends to and fro in the hot layer over the ground; rays that climb out of it soon are left alone.
+    let z = textureLoad(motion, clamp(vec2i(at(d) * vec2f(textureDimensions(motion))), vec2i(0), vec2i(textureDimensions(motion)) - 1), 0).w;
+    let way = min(min(z, 1500.0), 6.0 / max(abs(U.pitch - d.y * U.tan), 0.003)); let drift = vec2f(U.time * 12.0, U.time * 7.0);
+    d += (swirl(vec3f(d * U.cells + drift, U.time * 5.0)) + 0.5 * swirl(vec3f(d * U.cells * 2.3 + 31.0 + drift * 1.3, U.time * 9.0))) * vec2f(0.8, 1.0) * U.heat * sqrt(way);
+  }
   let ca = U.fringe * r2;
   var c = vec3f(
     textureSampleLevel(src, samp, at(d * (1.0 + ca)), 0.0).r,

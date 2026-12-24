@@ -87,6 +87,20 @@ describe('the furniture and material library', () => {
   });
 });
 
+describe('getting about', { timeout: 1200000 }, () => {
+  let s: any;
+  before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/visits'), { gpu: process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, width: 320, height: 240 }); });
+  after(async () => { await s?.close(); });
+  for (const name of ['rowhouse', 'house', 'ranch', 'birthday', 'cabin', 'shop', 'diner', 'office', 'warehouse', 'gardenCentre', 'rooms']) test(`the bot walks into every room of the ${name}, through a locked front door`, async () => {
+    await s.page.evalWith({}, (n: string) => { (globalThis as any).visit = n; }, name);
+    await s.call('begin', true, 1);
+    let st: any;
+    for (let i = 0; i < 60; i++) { st = await s.call('advance', 45, 0); if (st.over) break; }
+    const log = st.journal.map((q: any) => q[1] as string).filter((q: string) => q.startsWith(name));
+    assert.deepEqual(log.filter((q: string) => /NOT REACHED/.test(q)), []); assert.ok(log.length >= 8, `only ${log.length} places`); assert.equal(st.over?.won, true);
+  });
+});
+
 describe('in the browser', { timeout: 1200000 }, () => {
   const soft = process.env.GC_GPU === 'swiftshader'; let s: any;
   before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/rooms'), { gpu: soft ? 'swiftshader' : undefined, width: 480, height: 360 }); });
@@ -94,6 +108,20 @@ describe('in the browser', { timeout: 1200000 }, () => {
   test('one can walk from room to room and up the stairs', async () => {
     await s.call('begin', true, 1); const st = await s.call('advance', 115, 0);
     assert.equal(st.over?.won, true, JSON.stringify(st.journal));
+  });
+  test('a way ends in front of a locked door and goes on when it is open', async () => {
+    await s.call('begin', false, 1); await s.call('advance', 0.3, 0);
+    const r = await s.page.eval(async () => {
+      const x = (globalThis as any).gecam.session, g = x.run, h = x.state.row, V = g.player.position.constructor, d = h.door(), out: any = {}, side = d.rooms[0] === 'outside' ? 0 : 1, from = d.sides[side].clone().lerp(d.position, -2.2), inside = h.spots.living, side1 = (p: any) => Math.sign(p.clone().sub(d.position).dot(d.sides[side].clone().sub(d.position)));
+      for (const q of h.doors) if (q.rooms.includes('outside')) { q.close(0.05); q.locked = true; q.strength = 2; }
+      for (let i = 0; i < 10; i++) x.engine.step();
+      from.y = g.world.ground(from.x, from.z, from.y + 0.5).y;
+      const shut = g.world.path(from, inside); out.end = shut.at(-1).distanceTo(d.position); out.through = shut.slice(0, -1).some((p: any) => side1(p) < 0);
+      for (const q of h.doors) if (q.rooms.includes('outside')) q.strength = 0; out.hard = g.world.path(from, inside).at(-1).distanceTo(inside); // cannot be forced: still only up to it
+      d.strength = 2; out.kicks = d.kick() ? 1 : d.kick() ? 2 : 3; for (let i = 0; i < 60; i++) x.engine.step();
+      const open = g.world.path(from, inside); out.there = open.at(-1).distanceTo(inside); void V; return out;
+    });
+    assert.ok(r.end < 0.1, `ends ${r.end} m from the door`); assert.equal(r.through, false); assert.ok(r.hard > 1); assert.equal(r.kicks, 2); assert.ok(r.there < 0.2, `${r.there}`);
   });
   test('doors lock, burst, close and let light through', async () => {
     await s.call('begin', false, 1); await s.call('advance', 0.5, 0);
