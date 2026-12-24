@@ -8,7 +8,7 @@ the phone layout are there already: do not build your own.
 g.ui.goal('Find the three reels');                    // under 60 letters; shown a while when it changes and again in the pause menu
 g.ui.tell('Hold {crouch} to hide', { title: 'Tip' }); // {action} becomes the player's own button, key or touch picture
 g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district'); // name or place, in the style of the programme; can be waited for
-g.ui.subtitle('Did you hear that?', { who: 'Josh' }); // closed captions; person.say() does this by itself
+g.ui.subtitle('Did you hear that?', { who: 'Owen' }); // closed captions; person.say() does this by itself
 g.ui.gauge('battery', () => g.player.torch.battery, { warn: (v) => v < 0.2 });
 g.ui.gauge('rounds', () => g.weapons.current?.rounds ?? 0, { label: 'RDS', warn: (v) => v < 4 });
 g.run(function* () {

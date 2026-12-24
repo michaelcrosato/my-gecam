@@ -1,7 +1,7 @@
 import type { Session } from '../core/session.ts';
 import { type Input, inputSettings, type MenuItem } from '../input/index.ts';
 import type { Assist } from '../input/menu.ts';
-import { mic } from './extras.ts';
+import { mic } from './mic.ts';
 
 export interface Page { id: string; name: string; items: MenuItem[] }
 /** What the pages may do to the running game. */

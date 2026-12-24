@@ -1,8 +1,9 @@
 import type { Game, GameSpec } from '../contract.ts';
+import { choose } from '../core/errors.ts';
 import type { CaptionStyle } from './captions.ts';
 
 /** How a programme presents itself: title, results, name captions. */
-export type Style = 'tape' | 'evidence' | 'race' | 'film' | 'station';
+export type Style = NonNullable<GameSpec<any>['style']>;
 export const STYLES: Record<Style, { about: string; caption: CaptionStyle }> = {
   tape: { about: 'a home cassette with a handwritten label', caption: 'home' },
   evidence: { about: 'a police evidence label with typed fields', caption: 'cops' },
@@ -23,6 +24,6 @@ export function styleFor(spec: Pick<GameSpec<any>, 'camera' | 'controls'>): Styl
 }
 /** The game's own choice or the one that suits it, with the channel on the station's sign. */
 export function lookOf(g: Game | { spec: GameSpec<any> }): { style: Style; caption: CaptionStyle; station: string } {
-  const spec = (g as any).spec as GameSpec<any> & { style?: Style; station?: string }, style = spec.style ?? styleFor(spec);
-  return { style, caption: STYLES[style].caption, station: spec.station ?? '6' };
+  const spec = (g as { spec: GameSpec<any> }).spec, style = spec.style ?? styleFor(spec);
+  return { style, caption: choose('game', 'style', style, STYLES).caption, station: spec.station ?? '6' };
 }

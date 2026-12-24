@@ -53,7 +53,7 @@ def fetch(f):
     return p
 
 def make(id, f):
-    font = TTFont(fetch(f))
+    font = TTFont(fetch(f), recalcTimestamp=False)  # the same input gives the same file
     if 'axes' in f: font = instancer.instantiateVariableFont(font, f['axes'], inplace=False)
     have = set(font.getBestCmap())
     o = subset.Options(flavor='woff2', layout_features=['kern', 'liga', 'mark', 'mkmk', 'ccmp', 'locl', 'vert', 'vrt2'], name_IDs=[0, 13, 14], hinting=False, desubroutinize=True, notdef_outline=True, drop_tables=['DSIG', 'FFTM', 'GDEF'] if 'jp' in id else ['DSIG', 'FFTM'])
@@ -61,6 +61,8 @@ def make(id, f):
     n = font['name']
     n.names = [r for r in n.names if r.nameID in (0, 13, 14) and r.platformID == 3 and r.langID == 0x409][:3] + []
     for i, t in ((1, f['name']), (2, 'Regular'), (4, f['name']), (6, f['name'].replace(' ', ''))): n.setName(t, i, 3, 1, 0x409)
+    if 'GUST' in f['licence']: # these keep their licence in a file beside the font; ours carries it along
+        n.setName('Released under the GUST Font License, a free licence based on the LPPL. Changed from the original: fewer letters, another name.', 13, 3, 1, 0x409); n.setName('https://www.gust.org.pl/fonts/licenses/GUST-FONT-LICENSE.txt', 14, 3, 1, 0x409)
     out = OUT / (f['file'] + '.woff2'); OUT.mkdir(parents=True, exist_ok=True)
     font.flavor = 'woff2'; font.save(out)
     lost = sorted(f['chars'] - have)

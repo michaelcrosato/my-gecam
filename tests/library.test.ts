@@ -7,7 +7,7 @@ import { LIBRARY, loadIndex, search, withNeeds } from '../tools/lib/library.mjs'
 
 const items: Record<string, any> = loadIndex(), all = Object.values(items);
 // CMU's motion capture may be used in commercial products but not sold as data: fine inside games, and named in the credits.
-const FREE = /^(LicenseRef-CMU-Mocap|CC0(-1\.0)?|CC-BY-(3|4)\.0|MIT|Apache-2\.0|OFL-1\.1|BSD-[23]-Clause|public domain|own work)/i;
+const FREE = /^(LicenseRef-CMU-Mocap|GUST Font License|CC0(-1\.0)?|CC-BY-(3|4)\.0|MIT|Apache-2\.0|OFL-1\.1|BSD-[23]-Clause|public domain|own work)/i;
 
 describe('library', () => {
   test('no two things share a name', () => { const seen = new Map<string, string>(); for (const f of fs.readdirSync(path.join(LIBRARY, 'index'))) for (const id of Object.keys(JSON.parse(fs.readFileSync(path.join(LIBRARY, 'index', f), 'utf8')))) { assert.ok(!seen.has(id), `"${id}" is in ${seen.get(id)} and in ${f}`); seen.set(id, f); } });

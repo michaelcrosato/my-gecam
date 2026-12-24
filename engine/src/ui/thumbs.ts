@@ -1,4 +1,4 @@
-import type { Game, Genre, Person } from '../contract.ts';
+import type { Game, Genre, Person, Vehicle } from '../contract.ts';
 import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type Input, presets, type Touch, touchLayout, type TouchLayout } from '../input/index.ts';
 import type { Hud } from './hud.ts';
 
@@ -52,7 +52,7 @@ export class Thumbs {
     this.touch.el.classList.add(genre);
     if (this.touch.layout) this.arrange(this.touch.layout);
   }
-  dispose(): void { this.off.abort(); if (this.plan.rocker) this.input.touch.set(this.plan.rocker, 0); this.touch.dispose(); this.hud.touch = null; }
+  dispose(): void { this.off.abort(); this.letGo(); if (this.plan.rocker) this.input.touch.set(this.plan.rocker, 0); this.touch.dispose(); this.hud.touch = null; }
 
   /** The rocker takes the main button's place and the others fan out round it. */
   private arrange(l: TouchLayout): void {
@@ -83,10 +83,15 @@ export class Thumbs {
   /** Runs once per step while the player uses the glass; pads and keyboards never come here. */
   step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
     const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
-    if (i.device !== 'touch' || i.mode === 'ui') return;
+    if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }
+    this.helping = true;
     if (this.genre === 'drive' && s.touchAutoThrottle && !this.plan.buttons.some((b) => b.action === 'throttle')) {
       const car = player?.vehicle;
       i.touch.set('throttle', autoThrottle({ speed: car?.speed ?? 0, brake: i.value('brake'), handbrake: 'handbrake' in this.actions && i.held('handbrake') }));
+    }
+    if (this.genre === 'drive' && player?.manual && player.vehicle) { // without a gear asked for, the car changes by itself
+      const car = player.vehicle as Vehicle;
+      if (!s.touchAutoGears) car.controls.gear ??= car.gear; else if (car.controls.gear !== undefined) { this.lever = car; car.controls.gear = undefined; }
     }
     if (this.genre === 'fly' && 'rudder' in this.actions) { // feet follow the hand; on the ground they do the steering
       const x = i.vector('stick').x, slow = (player?.vehicle?.speed ?? 0) < 28;
@@ -96,6 +101,17 @@ export class Thumbs {
   }
   private get actions(): Record<string, true> { return (this.names ??= Object.fromEntries(this.input.actionNames().map((n) => [n, true]))); }
   private names: Record<string, true> | null = null;
+  private helping = false;
+  /** Another device took over: what was held for the thumbs is let go, so that pad and keyboard play the game as it is. */
+  private letGo(): void {
+    this.helping = this.pulled = false; this.pull = 0; for (const a of ['throttle', 'rudder', 'fire']) if (a in this.actions) this.input.touch.set(a, 0);
+    if (this.lever) { this.lever.controls.gear ??= this.lever.gear; this.lever = null; }
+  }
+  /** Seconds into the present pull of the trigger, and whether it is back right now. */
+  private pull = 0;
+  private pulled = false;
+  /** The car whose gears were changed by hand before the thumbs came. */
+  private lever: Vehicle | null = null;
 
   private aim(dt: number, g: Game, player: any, foes: readonly Person[] | null): void {
     const i = this.input, s = i.settings, people: readonly Person[] = foes ?? ((g as any).made.get('people')?.all as readonly Person[] | undefined) ?? [], p = g.cam.position;
@@ -108,8 +124,11 @@ export class Thumbs {
     }
     // The trigger pulls itself only at people the game has named as enemies: never at a bystander.
     if (foes && s.touchAutoFire && 'fire' in this.actions) {
-      const was = this.trigger.firing, on = this.trigger.step(dt, aimedAt(view, targets), (t) => g.world.sees(p, (t as any).who.position.clone().setY(t.position.y), [(t as any).who, (t as any).who.object, player.person, player.person?.object]));
-      if (on !== was && !this.touch.el.querySelector('[data-touch="fire"].down')) i.touch.set('fire', on);
+      const on = this.trigger.step(dt, aimedAt(view, targets), (t) => g.world.sees(p, (t as any).who.position.clone().setY(t.position.y), [(t as any).who, (t as any).who.object, player.person, player.person?.object]));
+      // In short pulls: a pistol wants a new one for every shot, and an automatic fires bursts.
+      this.pull = on ? (this.pull + dt) % 0.42 : 0;
+      const fire = on && this.pull < 0.3;
+      if (fire !== this.pulled && !this.touch.el.querySelector('[data-touch="fire"].down')) { this.pulled = fire; i.touch.set('fire', fire); }
     }
   }
 }

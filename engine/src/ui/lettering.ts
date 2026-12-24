@@ -20,21 +20,44 @@ export const isJapanese = (t: string): boolean => /[\u3040-\u30ff\u3400-\u9fff]/
 /** One size of a character generator: a dot is `dx` units wide and `dy` lines high. Even lines, or the two fields would differ. */
 export interface Size { rom: Rom; dx: number; dy: number }
 
-/** Composite tape cannot tell fine white detail from colour: white lettering shimmers in pale pink, violet and green. */
-export function shimmer(c: Ink, strength: number, phase: number): CanvasGradient | string {
-  if (strength < 0.05) return '#efefef';
-  const g = c.createLinearGradient(0, 0, W, 0), hues = [[255, 222, 214], [226, 205, 255], [206, 236, 255], [212, 255, 220], [255, 246, 206], [255, 212, 238]];
-  for (let i = 0; i <= 14; i++) { const h = hues[(((i * 5 + Math.floor(phase)) % 6) + 6) % 6]; g.addColorStop(i / 14, `rgb(${h.map((v) => Math.round(240 + (v - 240) * strength * 1.5)).map((v) => Math.min(255, Math.max(120, v))).join(',')})`); }
-  return g;
+/** Lettering of a machine: a colour, or white that shimmers. Composite tape cannot tell fine white detail from colour, so there it plays in pale pink, violet and green; `shimmer` 0..1 says how much. */
+export type Paint = string | { readonly shimmer: number };
+export const WHITE: Paint = '#efefef';
+const HUES = [[255, 222, 214], [226, 205, 255], [206, 236, 255], [212, 255, 220], [255, 246, 206], [255, 212, 238]];
+
+const kept = new Map<string, OffscreenCanvas>();
+const hash = (t: string): number => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
+/** One finished line, as samples of the sheet. A clock changes one line a second; everything else is only laid down again. */
+function lineOf(s: Size, text: string, paint: Paint, edge: string | null): OffscreenCanvas {
+  const key = `${s.rom.w} ${s.dx} ${s.dy} ${typeof paint === 'string' ? paint : paint.shimmer.toFixed(2)} ${edge} ${text}`;
+  let made = kept.get(key);
+  if (made) { kept.delete(key); kept.set(key, made); return made; }
+  const kx = (SHEET / W) * s.dx, list = runs(s.rom, text), wide = Math.ceil([...text].length * s.rom.w * kx) + 6;
+  made = new OffscreenCanvas(wide, (s.rom.h + 2) * s.dy);
+  const c = made.getContext('2d')!;
+  c.translate(3, s.dy);
+  if (edge) { c.fillStyle = edge; for (const r of list) c.fillRect((r.x - 1) * kx, (r.y - 1) * s.dy, (r.n + 2) * kx, 3 * s.dy); }
+  if (typeof paint === 'string') c.fillStyle = paint;
+  else {
+    const g = c.createLinearGradient(0, 0, wide, 0), n = Math.max(2, Math.round(wide / 48)), from = hash(text);
+    for (let i = 0; i <= n; i++) { const h = HUES[(from + i * 5) % 6]; g.addColorStop(i / n, `rgb(${h.map((v) => Math.min(255, Math.max(120, Math.round(240 + (v - 240) * paint.shimmer * 1.5)))).join(',')})`); }
+    c.fillStyle = g;
+  }
+  for (const r of list) c.fillRect(r.x * kx, r.y * s.dy, r.n * kx, s.dy);
+  kept.set(key, made);
+  if (kept.size > 48) kept.delete(kept.keys().next().value!);
+  return made;
 }
+/** Samples in a line of the sheet. */
+export const SHEET = 720;
 
 /** Draws a line of generator lettering with its hard black edge. `x` is the left or right end. Returns the width. */
-export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: { fill?: string | CanvasGradient; edge?: string | null; right?: boolean; centre?: boolean } = {}): number {
-  const t = spell(s.rom, text), w = [...t].length * s.rom.w * s.dx, left = o.right ? x - w : o.centre ? x - w / 2 : x, top = Math.round(y / 2) * 2, list = runs(s.rom, t);
-  if (o.edge !== null) { c.fillStyle = o.edge ?? '#050505'; c.beginPath(); for (const r of list) c.rect(left + (r.x - 1) * s.dx, top + (r.y - 1) * s.dy, (r.n + 2) * s.dx, 3 * s.dy); c.fill(); }
-  c.fillStyle = o.fill ?? '#efefef'; c.beginPath();
-  for (const r of list) c.rect(left + r.x * s.dx, top + r.y * s.dy, r.n * s.dx, s.dy);
-  c.fill();
+export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: { fill?: Paint; edge?: string | null; right?: boolean; centre?: boolean } = {}): number {
+  const t = spell(s.rom, text), w = [...t].length * s.rom.w * s.dx, left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
+  // On whole samples and even lines, or the two fields would differ.
+  c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
+  c.drawImage(lineOf(s, t, o.fill ?? WHITE, o.edge === undefined ? '#050505' : o.edge), Math.round(left * m.a + m.e) - 3, 2 * Math.round((y + m.f) / 2) - s.dy);
+  c.restore();
   return w;
 }
 
@@ -66,13 +89,13 @@ export function ringText(c: Ink, text: string, x: number, y: number, fill: strin
 
 let scratch: OffscreenCanvas | null = null;
 /** The bold sans with a little taken off all round: the medium weight programmes used for names. `thin` is in units. */
-export function thinText(c: Ink, text: string, x: number, y: number, fill: string, thin: number, shadow: number, squeeze = 1): void {
-  scratch ??= new OffscreenCanvas(720, 120);
-  const s = scratch.getContext('2d')!, k = 720 / W;
-  s.reset(); s.setTransform(k * squeeze, 0, 0, 1, 360, 80);
-  s.font = c.font; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = 'center'; s.lineJoin = 'round';
+export function thinText(c: Ink, text: string, x: number, y: number, fill: string, thin: number, shadow: number, squeeze = 1, left = false): void {
+  scratch ??= new OffscreenCanvas(SHEET, 120);
+  const s = scratch.getContext('2d')!, k = SHEET / W;
+  s.reset(); s.setTransform(k * squeeze, 0, 0, 1, left ? 20 : 360, 80);
+  s.font = c.font; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = left ? 'left' : 'center'; s.lineJoin = 'round';
   s.fillStyle = fill; s.fillText(text, 0, 0); s.globalCompositeOperation = 'destination-out'; s.lineWidth = thin; s.strokeText(text, 0, 0);
-  c.save(); c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = shadow; c.shadowOffsetX = 1.5; c.shadowOffsetY = 1.5; c.drawImage(scratch, x - W / 2, y - 80, W, 120); c.restore();
+  c.save(); if (shadow) { c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = shadow; c.shadowOffsetX = 1.5; c.shadowOffsetY = 1.5; } for (let i = 0; i < (shadow ? 2 : 1); i++) c.drawImage(scratch, x - (left ? 20 / k : W / 2), y - 80, W, 120); c.restore();
 }
 
 /** 0 before and after, 1 in between, with soft or quick ends. */

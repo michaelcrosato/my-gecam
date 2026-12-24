@@ -5,9 +5,9 @@ import { type Board, paintBoard, readBoard } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, paintCaption } from './captions.ts';
 import { cueHeight, Cues, paintCues } from './cues.ts';
 import { GAUGE_PITCH, type GaugeSpec, MOST, paintGauge, reading } from './gauges.ts';
-import { mic } from './extras.ts';
+import { mic } from './mic.ts';
 import { checkActions, Hud } from './hud.ts';
-import { H, type Ink, romText, shimmer, W } from './lettering.ts';
+import { H, type Ink, type Paint, romText, W, WHITE } from './lettering.ts';
 import { DISPLAY } from './rom.ts';
 import { Sheet } from './sheet.ts';
 import { counter, EDGE, paintStamp, STAMP, stampRows } from './stamps.ts';
@@ -115,7 +115,7 @@ export class Ui implements UiPart {
     return { get done() { return c.done; } };
   }
   subtitle(text: string, o: { who?: string; seconds?: number } = {}): void {
-    if (typeof text !== 'string') fail('ui.subtitle', `the text is ${typeof text}`, "g.ui.subtitle('Did you hear that?', { who: 'Josh' }).");
+    if (typeof text !== 'string') fail('ui.subtitle', `the text is ${typeof text}`, "g.ui.subtitle('Did you hear that?', { who: 'Owen' }).");
     const v = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?' });
     if (text.trim()) this.cues.add(text, { ...v, unclear: this.unclear(v.who) });
   }
@@ -131,7 +131,6 @@ export class Ui implements UiPart {
   /** Motorsport graphics: running order, lap, position, time, speed. Asked ten times a second; null takes them away. */
   race(read: (() => Board | null) | null): void {
     if (read !== null && typeof read !== 'function') fail('ui.race', `the board is ${typeof read}`, "give a function: g.ui.race(() => ({ lap: [3, 12], rows: [{ place: 1, name: 'Mori' }] })), or null.");
-    if (!read) this.hud.side(false);
     this.board = read; this.boardNow = null; this.boardKey = ''; this.poll = 0; this.stale = true;
   }
   draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null): void {
@@ -153,7 +152,7 @@ export class Ui implements UiPart {
       this.poll = Math.max(0, Math.round(g.engine.view.model.rate / 10) - 1);
       const rows = spec ? stampRows(spec.style, g.sky.time, { lines: spec.lines?.(), lights: this.siren }) : [], key = spec ? `${spec.style}${spec.corner}${rows.join('|')}${spec.style === 'camcorder' ? counter(g.time) : ''}${g.engine.view.model.id}` : '';
       if (key !== this.rowKey) { this.rows = rows; this.rowKey = key; this.stale = true; }
-      if (this.board) { const b = this.board(), k = b ? JSON.stringify(b) : ''; if (k !== this.boardKey) { this.boardNow = b && readBoard(b); this.boardKey = k; this.stale = true; this.hud.side(!!this.boardNow?.rows?.length); } }
+      if (this.board) { const b = this.board(), k = b ? JSON.stringify(b) : ''; if (k !== this.boardKey) { this.boardNow = b && readBoard(b); this.boardKey = k; this.stale = true; } }
     }
     let warned = false;
     for (const x of this.gauges) {
@@ -167,30 +166,35 @@ export class Ui implements UiPart {
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
     if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.asking !== this.asking) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.asking = this.hud.asking; this.stale = true; }
     if (this.stale) { this.sheet.draw((c) => this.paint(c, spec)); }
-    if (this.stale || this.own) this.sheet.send(this.own, g.time);
+    const own = this.sign ? null : this.own; // a game's own writing steps back under a title as well
+    if (this.stale || own) this.sheet.send(own, g.time);
     this.stale = false;
   }
   end(): void { this.sheet.draw(() => undefined); this.sheet.send(null, 0); this.hud.clear(); }
 
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null): void {
-    const model = this.g.engine.view.model, fill = shimmer(c, model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, this.t);
-    const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null;
-    let low = H - 40, high = EDGE.top;
+    const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE;
+    const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null, board = this.boardNow;
     if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       if (model.tape) romText(c, STAMP.camcorder.size, this.sign, W - EDGE.x, EDGE.top, { fill, right: true });
       return;
     }
-    if (spec) { const n = paintStamp(c, spec.style, this.rows, corner!, fill); if (corner![0] === 'b') low = H - EDGE.bottom - n - 4; else high += n + 6; }
+    // Everything at the top stacks up in one of two columns, so nothing lies on anything else; `low` is the last free line at the foot.
+    const top = { left: EDGE.top, right: EDGE.top };
+    let low = H - 40;
+    if (spec) { const n = paintStamp(c, spec.style, this.rows, corner!, fill); if (corner![0] === 'b') low = H - EDGE.bottom - n - 4; else top[corner === 'tl' ? 'left' : 'right'] += n + 4; }
     if (spec?.style === 'camcorder') { // the machine's own state, in the corner the date leaves free
-      const right = corner !== 'tr', x = right ? W - EDGE.x : EDGE.x, size = STAMP.camcorder.size, play = this.g.demo;
-      if (play) romText(c, size, 'PLAY ▶', x, EDGE.top, { fill, right });
-      else { const w = romText(c, size, 'REC', x, EDGE.top, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x + w + dot * 0.55, EDGE.top, { fill: '#f0241c' }); }
-      romText(c, size, counter(this.g.time), x, EDGE.top + STAMP.camcorder.pitch, { fill, right });
-      if (corner === 'tl' || corner === 'tr') high = Math.max(high, EDGE.top + 86);
+      const side = corner === 'tr' ? 'left' : 'right', right = side === 'right', x = right ? W - EDGE.x : EDGE.x, y = top[side], size = STAMP.camcorder.size;
+      if (this.g.demo) romText(c, size, 'PLAY ▶', x, y, { fill, right });
+      else { const w = romText(c, size, 'REC', right ? x : x + size.rom.w * size.dx * 1.55, y, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x, y, { fill: '#f0241c' }); }
+      romText(c, size, counter(this.g.time), x, y + STAMP.camcorder.pitch, { fill, right });
+      top[side] += STAMP.camcorder.pitch * 2 + 4;
     }
-    if (this.boardNow) { paintBoard(c, this.boardNow, high); if (this.boardNow.speed !== undefined) low = Math.min(low, 372); }
-    const right = corner === 'tl' || !!this.boardNow?.rows?.length || this.boardNow?.lap !== undefined;
-    this.gauges.forEach((x, i) => { if (!(x.hot && this.dark)) paintGauge(c, x, x, right ? W - EDGE.x : EDGE.x, (right && corner === 'tr' ? high : EDGE.top) + i * GAUGE_PITCH, right, fill); });
+    if (board) { const used = paintBoard(c, board, top.left, top.right); top.left = used.left; top.right = used.right; if (board.speed !== undefined) low = Math.min(low, 372); }
+    const right = top.left > top.right;
+    this.gauges.forEach((x, i) => { if (!(x.hot && this.dark)) paintGauge(c, x, x, right ? W - EDGE.x : EDGE.x, top[right ? 'right' : 'left'] + i * GAUGE_PITCH, right, fill); });
+    top[right ? 'right' : 'left'] += this.gauges.length * GAUGE_PITCH;
+    this.hud.side(top.left > 200 && top.left > top.right, Math.min(top.left > 200 && top.left > top.right ? top.right : top.left, 200) / H);
     if (this.title) paintCaption(c, this.title.style, { title: this.title.title, sub: this.title.sub, station: lookOf(this.g).station }, this.title.phase, low);
     // Captioners moved speech to the top while a name stood at the bottom; a question at the bottom counts too.
     if (this.cues.rows.length && this.hud.captions) paintCues(c, this.cues.rows, this.title || this.asking ? 112 + cueHeight(this.cues.rows.length) : low);

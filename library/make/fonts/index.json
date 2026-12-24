@@ -15,7 +15,7 @@
   "data": {
    "family": "gc-broadcast"
   },
-  "bytes": 15632,
+  "bytes": 15756,
   "licence": "GUST Font License 1.0",
   "author": "B. Jackowski and J. M. Nowacki (GUST), after URW",
   "source": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/heros",
@@ -36,7 +36,7 @@
   "data": {
    "family": "gc-race"
   },
-  "bytes": 7404,
+  "bytes": 7408,
   "licence": "OFL-1.1",
   "author": "Omnibus-Type",
   "source": "https://github.com/Omnibus-Type/Archivo",
@@ -57,7 +57,7 @@
   "data": {
    "family": "gc-gothic-jp"
   },
-  "bytes": 48656,
+  "bytes": 55388,
   "licence": "OFL-1.1",
   "author": "The M+ Project Authors",
   "source": "https://github.com/coz-m/MPLUS_FONTS",
@@ -78,7 +78,7 @@
   "data": {
    "family": "gc-hand"
   },
-  "bytes": 17452,
+  "bytes": 17500,
   "licence": "OFL-1.1",
   "author": "Kimberly Geswein",
   "source": "https://fonts.google.com/specimen/Covered+By+Your+Grace",
@@ -120,7 +120,7 @@
   "data": {
    "family": "gc-film"
   },
-  "bytes": 15812,
+  "bytes": 16012,
   "licence": "GUST Font License 1.0",
   "author": "B. Jackowski and J. M. Nowacki (GUST), after URW",
   "source": "https://www.gust.org.pl/projects/e-foundry/tex-gyre/pagella",

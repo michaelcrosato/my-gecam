@@ -1,5 +1,5 @@
 import type { StampSpec } from '../camera/index.ts';
-import { H, type Ink, romText, type Size, W } from './lettering.ts';
+import { H, type Ink, type Paint, romText, type Size, W } from './lettering.ts';
 import { DISPLAY, MATRIX } from './rom.ts';
 
 export type StampStyle = StampSpec['style'];
@@ -34,7 +34,7 @@ export const STAMP: Record<StampStyle, { size: Size; pitch: number; corner: Corn
 export const EDGE = { x: 40, top: 32, bottom: 34 };
 
 /** Draws the rows into their corner. Returns how many lines of the picture they take there. */
-export function paintStamp(c: Ink, style: StampStyle, rows: readonly string[], corner: Corner, fill: string | CanvasGradient): number {
+export function paintStamp(c: Ink, style: StampStyle, rows: readonly string[], corner: Corner, fill: Paint): number {
   const { size, pitch } = STAMP[style], right = corner[1] === 'r', high = rows.length * pitch, y0 = corner[0] === 't' ? EDGE.top : H - EDGE.bottom - high + (pitch - size.rom.h * size.dy);
   // Recorders put every line in a fixed column: right-hand stamps end together.
   rows.forEach((r, i) => romText(c, size, r, right ? W - EDGE.x : EDGE.x, y0 + i * pitch, { fill, right }));

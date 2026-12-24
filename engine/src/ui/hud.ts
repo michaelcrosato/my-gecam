@@ -68,6 +68,7 @@ export class Hud {
   private goalLeft = 0;
   private open: Asked | null = null;
   private texts: { el: HTMLElement; text: string }[] = [];
+  private messages: { left: number; close(): void }[] = [];
 
   private constructor(canvas: HTMLCanvasElement, input: Input<any>) {
     this.input = input; this.stage = canvas.parentElement ?? document.body;
@@ -88,10 +89,10 @@ export class Hud {
     this.box = b; this.shape = shape;
     const s = this.stage.style, set = (k: string, v: number): void => s.setProperty(k, `${v}px`);
     set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
-    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x >= 130 ? 'wide' : 'narrow';
+    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
   }
-  /** Messages go to the side where the picture has nothing written. */
-  side(right: boolean): void { this.stage.dataset['side'] = right ? 'right' : 'left'; }
+  /** Messages go to the side where the picture has room, below what is written there. `from` is a share of its height. */
+  side(right: boolean, from: number): void { this.stage.dataset['side'] = right ? 'right' : 'left'; this.stage.style.setProperty('--from', `${Math.round(Math.max(0.2, from + 0.02) * 1000) / 10}%`); }
   show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; }
 
   goal(text: string | null): void {
@@ -101,7 +102,8 @@ export class Hud {
   }
   tell(text: string, o: { seconds?: number; title?: string }): void {
     const plain = text.replace(/\{(\w+)\}/g, '$1');
-    this.notices.show({ title: o.title, text: plain, seconds: o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06) });
+    // Timed by the game's clock: what comes up just before a pause is still there after it.
+    this.messages.push({ left: o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), close: this.notices.show({ title: o.title, text: plain, seconds: 1e6 }) });
     const el = this.notices.el.lastElementChild?.querySelector<HTMLElement>('.notice-text');
     if (el) this.word(el, text);
   }
@@ -119,25 +121,31 @@ export class Hud {
       settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; if (this.menu?.isOpen) this.menu.close(); },
     };
     const menu = ownPress(createMenu(this.input, { title: question, className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) }));
+    this.dropOffers();
     const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
     asked.menu = menu; this.open = asked; menu.open();
     return asked;
   }
+  private dropOffers(): void { this.prompts.root.replaceChildren(); (this.prompts as any).shown.clear(); }
   answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
   get asking(): boolean { return this.open !== null; }
 
   /** Game time goes by. */
   step(dt: number): void {
+    const a = this.open;
+    if (a) { // one thing at a time: while a question is open, goal and messages wait for it
+      if (a.seconds) { a.left -= dt; a.menu!.el.style.setProperty('--left', String(Math.max(0, a.left / a.seconds))); if (a.left <= 0) a.settle(null); }
+      return;
+    }
     if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
     else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aim && (this.goalLeft -= dt) <= -1) this.goalEl.className = 'goal';
-    const a = this.open;
-    if (a && a.seconds) { a.left -= dt; a.menu!.el.style.setProperty('--left', String(Math.max(0, a.left / a.seconds))); if (a.left <= 0) a.settle(null); }
+    if (this.messages.length) this.messages = this.messages.filter((m) => { if ((m.left -= dt) > 0) return true; m.close(); return false; });
     this.prompts.update();
   }
   /** Between runs nothing of the old one may stay. */
   clear(): void {
-    this.answer(null); this.side(false); this.notices.clear(); this.goal(null); this.texts = [];
-    this.prompts.root.querySelectorAll('.offer').forEach((e) => e.remove()); (this.prompts as any).shown?.clear?.();
+    this.answer(null); this.side(false, 0); this.notices.clear(); this.goal(null); this.texts = []; this.messages = [];
+    this.dropOffers();
     this.stage.style.setProperty('--held', '0');
   }
 
