@@ -40,14 +40,19 @@ export function collide(a: Chassis, pa: Plan, b: Chassis, pb: Plan): boolean {
   } else {
     d2 = 1e9; edges(A, Q, false); edges(Q, A, true); if (d2 >= 4 * R * R) return false; const d = Math.sqrt(d2) || 1e-6; nx = (ax - bx) / d; nz = (az - bz) / d; over = 2 * R - d; x = (ax + bx) / 2; z = (az + bz) / 2;
   }
-  const y = Math.max(a.py - a.cg, b.py - b.cg) + 0.52, rx = x - a.px, ry = y - a.py, rz = z - a.pz, sx = x - b.px, sy = y - b.py, sz = z - b.pz;
-  const vx = a.vx + a.wy * rz - a.wz * ry - (b.vx + b.wy * sz - b.wz * sy), vy = a.vy + a.wz * rx - a.wx * rz - (b.vy + b.wz * sx - b.wx * sz), vz = a.vz + a.wx * ry - a.wy * rx - (b.vz + b.wx * sy - b.wy * sx), vn = vx * nx + vz * nz;
-  const share = b.mass / (a.mass + b.mass), out = Math.min(0.1, over * 0.4); a.px += nx * out * share; a.pz += nz * out * share; b.px -= nx * out * (1 - share); b.pz -= nz * out * (1 - share); a.asleep = b.asleep = 0;
+  const y = Math.max(a.py - a.cg, b.py - b.cg) + 0.52; let mx = nx, my = 0, mz = nz, ax1 = x - a.px, ay1 = y - a.py, az1 = z - a.pz, bx1 = x - b.px, by1 = y - b.py, bz1 = z - b.pz;
+  const sa = a.stands, sb = b.stands, flat = sa || sb; let gx = 0, gy = 1, gz = 0;
+  if (flat) { // both on their wheels, or one of them: they push each other along the road, not over
+    gx = (sa ? a.road.x : 0) + (sb ? b.road.x : 0); gy = (sa ? a.road.y : 0) + (sb ? b.road.y : 0); gz = (sa ? a.road.z : 0) + (sb ? b.road.z : 0); const l = Math.hypot(gx, gy, gz) || 1; gx /= l; gy /= l; gz /= l; const t = mx * gx + mz * gz; mx -= gx * t; my -= gy * t; mz -= gz * t; const m = Math.hypot(mx, my, mz) || 1; mx /= m; my /= m; mz /= m;
+    if (sa) { const u = ax1 * gx + ay1 * gy + az1 * gz; ax1 -= gx * u; ay1 -= gy * u; az1 -= gz * u; } if (sb) { const u = bx1 * gx + by1 * gy + bz1 * gz; bx1 -= gx * u; by1 -= gy * u; bz1 -= gz * u; }
+  }
+  const vx = a.vx + a.wy * az1 - a.wz * ay1 - (b.vx + b.wy * bz1 - b.wz * by1), vy = a.vy + a.wz * ax1 - a.wx * az1 - (b.vy + b.wz * bx1 - b.wx * bz1), vz = a.vz + a.wx * ay1 - a.wy * ax1 - (b.vz + b.wx * by1 - b.wy * bx1), vn = vx * mx + vy * my + vz * mz;
+  const share = b.mass / (a.mass + b.mass), out = Math.min(0.1, over * 0.4); a.px += mx * out * share; a.py += my * out * share; a.pz += mz * out * share; b.px -= mx * out * (1 - share); b.py -= my * out * (1 - share); b.pz -= mz * out * (1 - share); a.asleep = b.asleep = 0;
   bump.speed = 0; bump.x = x; bump.y = y; bump.z = z; bump.nx = nx; bump.nz = nz;
   if (vn < 0) {
-    const tx = vx - nx * vn, tz = vz - nz * vn, vt = Math.hypot(tx, vy, tz), j = (-(vn < -2 ? 1.14 : 1) * vn) / (a.yields(nx, 0, nz, x, y, z) + b.yields(nx, 0, nz, x, y, z)); let jt = 0;
-    if (vt > 0.05) jt = Math.min(j * 0.3, vt / (a.yields(tx / vt, vy / vt, tz / vt, x, y, z) + b.yields(tx / vt, vy / vt, tz / vt, x, y, z)));
-    const k = vt > 0.05 ? jt / vt : 0, jx = nx * j - tx * k, jy = -vy * k, jz = nz * j - tz * k; a.kick(jx, jy, jz, x, y, z); b.kick(-jx, -jy, -jz, x, y, z);
+    let tx = vx - mx * vn, ty = vy - my * vn, tz = vz - mz * vn; if (flat) { const u = tx * gx + ty * gy + tz * gz; tx -= gx * u; ty -= gy * u; tz -= gz * u; } const vt = Math.hypot(tx, ty, tz), A1 = [a.px + ax1, a.py + ay1, a.pz + az1] as const, B1 = [b.px + bx1, b.py + by1, b.pz + bz1] as const, j = (-(vn < -2 ? 1.14 : 1) * vn) / (a.yields(mx, my, mz, ...A1) + b.yields(mx, my, mz, ...B1)); let jt = 0;
+    if (vt > 0.05) jt = Math.min(j * 0.3, vt / (a.yields(tx / vt, ty / vt, tz / vt, ...A1) + b.yields(tx / vt, ty / vt, tz / vt, ...B1)));
+    const k = vt > 0.05 ? jt / vt : 0, jx = mx * j - tx * k, jy = my * j - ty * k, jz = mz * j - tz * k; a.kick(jx, jy, jz, ...A1); b.kick(-jx, -jy, -jz, ...B1);
     bump.speed = -vn; bump.ja = j / a.mass; bump.jb = j / b.mass;
   }
   return true;

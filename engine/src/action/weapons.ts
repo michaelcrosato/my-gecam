@@ -2,12 +2,14 @@ import { type Mesh, Object3D, Vector3 } from 'three/webgpu';
 import type { Game, Hit, Person, Surface, WeaponsPart } from '../contract.ts';
 import { choose, fail, nearest, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
+import { HOLDS } from '../camera/motion.ts';
 import { TriggerEffect } from '../input/dualsense-protocol.ts';
 import type { Prefab } from '../props/load.ts';
 import type { Fx } from './fx.ts';
 import { type Gun, GUNS, TOOLS } from './guns.ts';
 import { type ArmModel, fist, type HandPlace, openHand } from './hands.ts';
 import type { Player } from './player.ts';
+import { dressed, sleevesOf } from './sleeves.ts';
 import { Beam, lens } from './torch.ts';
 import { ease, type Frame, hill, InHands, makeThing, ramp, type Thing } from './view.ts';
 
@@ -56,10 +58,16 @@ export class Weapons implements WeaponsPart {
 
   constructor(g: Game) {
     this.g = g; this.fx = g.fx as Fx; this.rng = g.rng.fork('weapons');
-    const a = (g as any).assets, arm = ['arm_gloved', 'arm_bare', 'arm_plain'].find((id) => a.source.items[id] && a.has(id));
-    this.hands = arm ? new InHands(g, a.get(arm, 'arm', 'weapons') as ArmModel) : null;
+    this.worn = (g.player as Player).wear;
+    this.hands = (g as any).assets.has('arm_plain') ? new InHands(g, this.arms()) : null;
     g.scene.add(this.beam);
   }
+
+  /** The forearms in the clothes the player wears. */
+  private arms(): ArmModel { const { sleeves, gloves } = this.worn, { arm, cloth } = sleevesOf(sleeves, 'player.walk'), m = (this.g as any).assets.get(arm, 'arm', 'player.walk') as ArmModel; return { ...m, material: dressed(m.material, cloth, gloves, arm === 'arm_bare' ? 0.68 : 0) }; }
+  private worn: Player['wear'];
+  /** A gun is in the player's hands: help with aiming makes sense. */
+  get armed(): boolean { return !!this.now?.gun; }
 
   // ------------------------------------------------------------------------------------------------ calls for games
   give(id: string | null, o: { rounds?: number; spare?: number } = {}): void {
@@ -115,7 +123,7 @@ export class Weapons implements WeaponsPart {
       const loose = this.looseThing(p, d, Math.min(left, 60)), h = w.ray(p, d, left, { ignore }) as Hit | null;
       if (loose && (!h || loose.distance < h.distance)) { this.knock(loose.object, p.clone().addScaledVector(d, loose.distance), d, power); power *= 0.8; }
       const bare = by === g.player ? null : this.throughPlayer(p, d, h?.distance ?? left);
-      if (bare !== null) { const y = p.y + d.y * bare - g.player.position.y; g.player.hurt(gun.damage * (power / gun.energy) * 0.5 ** ((gone + bare) / gun.half) * (y > 1.48 ? 3 : y < 0.8 ? 0.5 : 1) * 0.45, start); return first; }
+      if (bare !== null) { const y = p.y + d.y * bare - g.player.position.y; (g.player as Player).shot(gun.damage * (power / gun.energy) * 0.5 ** ((gone + bare) / gun.half) * (y > 1.48 ? 3 : y < 0.8 ? 0.5 : 1) * 0.45, start); return first; }
       if (!h) return first;
       gone += h.distance; left -= h.distance; h.distance = gone; first ??= h;
       const damage = gun.damage * (power / gun.energy) * 0.5 ** (gone / gun.half);
@@ -139,13 +147,14 @@ export class Weapons implements WeaponsPart {
   /** A player without a body is no obstacle for rays, but bullets find him: how far along the shot he stands, or null. */
   private throughPlayer(from: Vector3, d: Vector3, max: number): number | null {
     const p = this.g.player; if (p.person || p.vehicle || !p.alive) return null;
-    const flat = d.x * d.x + d.z * d.z, t = flat < 1e-6 ? 0 : ((p.position.x - from.x) * d.x + (p.position.z - from.z) * d.z) / flat; if (t <= 0 || t > max) return null;
-    const y = from.y + d.y * t - p.position.y; return Math.hypot(from.x + d.x * t - p.position.x, from.z + d.z * t - p.position.z) < 0.25 && y > 0 && y < (p.crouching ? 1.15 : 1.78) ? t : null;
+    // He stands on his feet and leans with his head: the higher the bullet comes, the further out he is.
+    const flat = d.x * d.x + d.z * d.z, at = (x: number, z: number) => (flat < 1e-6 ? 0 : ((x - from.x) * d.x + (z - from.z) * d.z) / flat), y0 = from.y + d.y * at(p.position.x, p.position.z) - p.position.y, k = clamp(y0 / Math.max(0.5, p.head.y - p.position.y), 0, 1), x = p.position.x + (p.head.x - p.position.x) * k, z = p.position.z + (p.head.z - p.position.z) * k, t = at(x, z); if (t <= 0 || t > max) return null;
+    const y = from.y + d.y * t - p.position.y; return Math.hypot(from.x + d.x * t - x, from.z + d.z * t - z) < 0.25 && y > 0 && y < (p.crouching ? 1.15 : 1.78) ? t : null;
   }
   private hurt(h: Hit, who: Person, damage: number, from: Vector3, by: unknown): void {
     let k = 1; const part = (h as any).part as string | undefined;
     if (part) k = /head|neck/i.test(part) ? 3.2 : /arm|hand|leg|foot/i.test(part) ? 0.5 : 1; else { const y = h.point.y - who.position.y; k = y > 1.48 ? 3 : y < 0.8 ? 0.5 : 1; }
-    if (who === this.g.player.person) { this.g.player.hurt(damage * k * 0.45, from); return; }
+    if (who === this.g.player.person) { (this.g.player as Player).shot(damage * k * 0.45, from); return; }
     who.hit(damage * k, from, h.point);
   }
   /** Sound of the hit, by what was hit. */
@@ -187,15 +196,16 @@ export class Weapons implements WeaponsPart {
   // ------------------------------------------------------------------------------------------------ the player's hands
   private has(a: string): boolean { return this.g.input.actionNames().includes(a); }
   private get able(): boolean { const p = this.g.player; return p.alive && !p.frozen && !p.vehicle; }
-  /** Where the player's shots start and go. */
+  /** Where the player's shots start and go: out of the lens, if the player carries it, so that the middle of the picture is what gets hit. */
   private line(): { from: Vector3; dir: Vector3 } {
-    const p = this.g.player as Player, h = p.heading * RAD, t = p.pitch * RAD, dir = new Vector3(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t)), cam = this.g.cam.position, own = !!(this.g.cam as any).holder?.body && !p.person && cam.distanceToSquared(v0.set(p.position.x, p.position.y + 1.4, p.position.z)) < 1.2;
-    return { from: own ? cam.clone() : new Vector3(p.position.x, p.position.y + (p.crouching ? 0.95 : 1.52), p.position.z), dir };
+    const p = this.g.player as Player, h = p.heading * RAD, t = p.pitch * RAD, dir = new Vector3(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t)), cam = this.g.cam.position, own = !!(this.g.cam as any).holder?.body && cam.distanceToSquared(p.head) < 1;
+    return { from: own ? cam.clone() : p.head.clone(), dir };
   }
 
   step(dt: number): void {
     const g = this.g, p = g.player as Player, c = this.now, gun = c?.gun ?? null, I = g.input as any, can = this.able, hands = this.hands;
     this.tick++;
+    if (p.wear !== this.worn) { this.worn = p.wear; hands?.dress(this.arms()); }
     this.wait = Math.max(0, this.wait - dt); this.heat = Math.max(0, this.heat - dt * 0.55); this.spin = Math.max(0, this.spin - dt);
     // The aim climbs with every shot and comes back most of the way.
     if (this.climb > 0) { const k = Math.min(this.climb, dt * 60); p.pitch = Math.min(85, p.pitch + k * 0.5); this.climb -= k * 0.5; this.settle += k * 0.28; if (this.climb < 0.01) this.climb = 0; } else if (this.settle > 0 && this.wait <= 0) { const k = Math.min(this.settle, dt * 5); p.pitch -= k; this.settle -= k; }
@@ -259,7 +269,8 @@ export class Weapons implements WeaponsPart {
     if (this.hungLeft !== (side?.object ?? null)) { this.hungLeft = side?.object ?? null; who.hold(this.hungLeft, 'left'); }
     if (!main) return;
     const l = this.line(), guns = main.kind === 'pistol' || main.kind === 'long', points = guns || main === lit || /^torch/.test(main.id);
-    try { (who as any).ready = run ? 0 : guns ? 0.55 + 0.45 * Math.max(want, this.wait > 0 || this.heat > 0.1 ? 1 : 0) : points ? 0.6 : 0; who.aimAt(points && !run ? l.from.clone().addScaledVector(l.dir, 25) : null); } catch { /* bodies that cannot aim */ }
+    // Seen from the forehead the gun comes up only for aiming.
+    try { const worn = (this.g.cam as any).holder?.motion?.spec === HOLDS.head; (who as any).ready = run ? 0 : guns ? 0.55 + 0.45 * Math.max(want, !worn && (this.wait > 0 || this.heat > 0.1) ? 1 : 0) : points ? 0.6 : worn ? 1 : 0; who.aimAt(points && !run ? l.from.clone().addScaledVector(l.dir, 25) : null); } catch { /* bodies that cannot aim */ }
   }
   /** A point of the thing in a body's hands. */
   private fromBody(name: string, at: Vector3, dir?: Vector3): boolean { const o = this.hung && this.now?.thing.points[name]; if (!o || !this.hung!.parent) return false; o.updateWorldMatrix(true, false); at.setFromMatrixPosition(o.matrixWorld); dir?.set(0, 0, 1).transformDirection(o.matrixWorld); return true; }
@@ -350,9 +361,11 @@ export class Weapons implements WeaponsPart {
 
   // ------------------------------------------------------------------------------------------------ blows, grenades, tools
   private blow(c: Carried, damage: number, how: 'thrust' | 'swing'): void {
-    const heavy = TOOLS[c.id]?.damage, s = how === 'swing' ? 0.62 : 0.46; this.fx.sound('cloth_move', this.g.cam.position, { gain: 0.7 });
+    this.play('punch'); const heavy = TOOLS[c.id]?.damage, s = how === 'swing' ? 0.62 : 0.46; this.fx.sound('cloth_move', this.g.cam.position, { gain: 0.7 });
     this.act = { name: 'blow', t: 0, seconds: s, at: [[s * 0.36, () => this.land(heavy ?? damage, how)]], run: (f, _t, k) => { const wind = hill(k, 0, 0.22, 0.24, 0.36), go = hill(k, 0.24, 0.42, 0.5, 1); f.pose = how === 'swing' ? [0.1 * wind - 0.24 * go, 0.14 * wind - 0.02 * go, 0.12 * wind - 0.22 * go, 38 * wind - 62 * go, -34 * wind + 58 * go, 20 * wind - 48 * go] : [-0.05 * go, 0.03 * wind + 0.05 * go, 0.09 * wind - 0.24 * go, 10 * wind + 16 * go, 8 * wind - 30 * go, -30 * go]; } };
   }
+  /** A worn body makes the movement too. */
+  private play(name: string): void { try { (this.g.player.person as any)?.act?.(name); } catch { /* bodies that do not know it */ } }
   private land(damage: number, how: 'thrust' | 'swing'): void {
     const g = this.g, l = this.line(), p = g.player, own = [p.person, p.person?.object].filter(Boolean); let h: Hit | null = null;
     for (const a of [0, 9, -9, 18, -18]) { const d = l.dir.clone().applyAxisAngle(UP, a * RAD), x = g.world.ray(l.from, d, how === 'swing' ? 1.75 : 1.4, { ignore: own }); if (x && (!h || (x.person && !h.person))) h = x; }
@@ -367,7 +380,7 @@ export class Weapons implements WeaponsPart {
 
   private lob(): void {
     const c = this.bag.find((x) => x.id === 'grenade'); if (!c || c.rounds + c.spare <= 0) return;
-    const inHand = this.now === c;
+    const inHand = this.now === c; this.play('throw');
     this.fx.sound('grenade_pin', this.g.cam.position, { gain: 1 }); this.g.log('grenade thrown');
     this.act = { name: 'throw', t: 0, seconds: 1.05, at: [[0.56, () => { if (c.rounds > 0) c.rounds--; else c.spare--; if (!c.rounds && c.spare) { c.spare--; c.rounds = 1; } this.release(); if (inHand && !c.rounds) { this.bag = this.bag.filter((x) => x !== c); this.next = this.bag[0] ?? null; } }]], run: (f, t) => { if (inHand) { const w = hill(t, 0, 0.34, 0.4, 0.56), go = hill(t, 0.42, 0.58, 0.66, 1); f.pose = [0.08 * w - 0.1 * go, 0.2 * w + 0.16 * go, 0.26 * w - 0.34 * go, 50 * w - 40 * go, 0, 0]; } else { f.pose = [0.06, -0.12, 0.05, -14, 0, 0].map((x) => x * hill(t, 0, 0.18, 0.78, 1.05)) as Frame['pose']; f.left.camera = true; f.left.away = hill(t, 0.02, 0.2, 0.8, 1.05); f.left.place = { fingers: [0.15, 0.4, -1], palm: [0.5, 0, -1] }; const w = ramp(t, 0.1, 0.4), go = ramp(t, 0.42, 0.6); f.left.at.set(-0.26 + 0.16 * go, -0.3 + 0.24 * w + 0.02 * go, -0.18 + 0.1 * w - 0.42 * go); f.left.grip = go > 0.6 ? openHand() : fist(); f.left.close = go > 0.6 ? 1 : 0.6; } } };
   }
@@ -422,8 +435,9 @@ export class Weapons implements WeaponsPart {
     const c = this.now, b = this.beam, l = this.line(), far = l.from.clone().addScaledVector(l.dir, 14), at = new Vector3(), out = new Vector3(), own = c && /^torch/.test(c.id) ? c.thing : this.torchThing, lit = own?.points.beam;
     if (h?.root.visible && lit && (h.thing === own || h.other === own)) { lit.updateWorldMatrix(true, false); at.setFromMatrixPosition(lit.matrixWorld); out.set(0, 0, 1).transformDirection(lit.matrixWorld); b.position.copy(at).addScaledVector(out, 0.012); b.lookAt(v0.copy(b.position).add(out)); }
     else if (h?.root.visible && h.thing) { const g2 = h.thing.points.grip2 ?? h.thing.object; g2.updateWorldMatrix(true, false); out.set(0, 0, 1).transformDirection(h.thing.object.matrixWorld); b.position.setFromMatrixPosition(g2.matrixWorld).addScaledVector(out, 0.16).add(v0.set(0, -0.045, 0)); b.lookAt(v0.copy(b.position).add(out)); }
-    else if (lit && own!.object.parent && (this.hung === own!.object || this.hungLeft === own!.object)) { lit.updateWorldMatrix(true, false); b.position.setFromMatrixPosition(lit.matrixWorld); b.lookAt(far); }
-    else { const side = v1.set(Math.cos(p.heading * RAD), 0, Math.sin(p.heading * RAD)), cam = this.g.cam as any, film = cam.holder?.body && !p.person; if (film) { b.position.copy(cam.position).addScaledVector(side, -0.17).add(v0.set(0, -0.2, 0)).addScaledVector(l.dir, 0.12); if (!this.lag) this.lag = l.dir.clone(); this.lag.lerp(l.dir, 0.22).normalize(); b.lookAt(v0.copy(b.position).addScaledVector(this.lag, 10).add(v1.set(Math.sin(this.g.time * 1.3), Math.sin(this.g.time * 1.7 + 1), Math.sin(this.g.time * 1.1 + 2)).multiplyScalar(0.12))); } else { b.position.copy(l.from).addScaledVector(side, 0.18).add(v0.set(0, -0.35, 0)).addScaledVector(l.dir, 0.42); b.lookAt(far); } }
+    // Out of a hand that hangs down, strikes or reloads it would only light the own leg: then it comes from in front of the chest.
+    else if (lit && own!.object.parent && (this.hung === own!.object || (this.hungLeft === own!.object && c?.thing.kind === 'pistol' && !this.act))) { lit.updateWorldMatrix(true, false); b.position.setFromMatrixPosition(lit.matrixWorld); b.lookAt(far); }
+    else { const side = v1.set(Math.cos(p.heading * RAD), 0, Math.sin(p.heading * RAD)), cam = this.g.cam as any, film = cam.holder?.body && !p.person; if (film) { b.position.copy(cam.position).addScaledVector(side, -0.17).add(v0.set(0, -0.2, 0)).addScaledVector(l.dir, 0.12); if (!this.lag) this.lag = l.dir.clone(); this.lag.lerp(l.dir, 0.22).normalize(); b.lookAt(v0.copy(b.position).addScaledVector(this.lag, 10).add(v1.set(Math.sin(this.g.time * 1.3), Math.sin(this.g.time * 1.7 + 1), Math.sin(this.g.time * 1.1 + 2)).multiplyScalar(0.12))); } else { b.position.copy(p.chest).addScaledVector(side, this.hungLeft ? -0.2 : 0.18).addScaledVector(l.dir, 0.5); b.lookAt(far); } }
   }
   private lag: Vector3 | null = null;
   end(): void { this.hands?.remove(); this.beam.removeFromParent(); }

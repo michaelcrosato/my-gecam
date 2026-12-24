@@ -62,8 +62,9 @@ export class RayKit {
   shape(cut: Cut): BufferGeometry { let g = this.shapes.get(cut); if (!g) this.shapes.set(cut, (g = melt(this.parts(cut), (this.data.body.lo[1] + this.data.body.hi[1]) / 2))); return g; }
   /** A dented one of its own. The dents go deeper than the ones that are drawn, for the same reason as `tuck`. */
   bent(dents: readonly Dent[]): BufferGeometry { const g = melt(this.parts('open'), (this.data.body.lo[1] + this.data.body.hi[1]) / 2); press(g.attributes.position.array as Float32Array, dents, this.data.outline.to - this.data.outline.from, 1.12); return g; }
-  materials(c: Car): Material[] {
-    const q = paintOf(c.color), burnt = this.wear === 'burnt', paint = burnt ? this.shell : new MeshStandardMaterial({ map: this.paintMap, roughness: this.wear === 'rusty' ? 0.8 : 0.16, metalness: this.wear ? 0 : q.flake, side: 2 }); if (paint !== this.shell) { const p = paint as MeshStandardMaterial; if (!this.paintMap) p.color.setRGB(...q.rgb).multiplyScalar(1 - 0.3 * c.dirt); if (!this.wear) p.userData.surface = { lacquer: 1 }; }
+  /** `skin`: the small picture of a livery. */
+  materials(c: Car, skin: Texture | null): Material[] {
+    const q = paintOf(c.color), burnt = this.wear === 'burnt', paint = burnt ? this.shell : new MeshStandardMaterial({ map: skin ?? this.paintMap, roughness: this.wear === 'rusty' ? 0.8 : 0.16, metalness: this.wear ? 0 : q.flake, side: 2 }); if (paint !== this.shell) { const p = paint as MeshStandardMaterial; if (!this.paintMap && !skin) p.color.setRGB(...q.rgb).multiplyScalar(1 - 0.3 * c.dirt); if (!this.wear) p.userData.surface = { lacquer: 1 }; }
     return [paint, this.shell, GLASS, this.rubber, ...this.lamps.map((l) => { const m = new MeshStandardMaterial({ color: 0x000000, roughness: 0.3 }); m.emissive.setRGB(...GLOW[l]); m.emissiveIntensity = 0; m.userData.surface = { lamp: true, noShadow: true }; return m; })];
   }
 }
@@ -74,7 +75,7 @@ const GLASS = new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06, side:
 export class RayBody {
   private kit: RayKit; private mats: Material[]; private mesh: Mesh | null = null; private rolled = true;
   private bent: BufferGeometry | null = null; private dents = 0; private wait = 0; private times = 0;
-  constructor(kit: RayKit, c: Car) { this.kit = kit; this.mats = kit.materials(c); }
+  constructor(kit: RayKit, c: Car, skin: Texture | null) { this.kit = kit; this.mats = kit.materials(c, skin); }
   /** `glow` answers how bright a lamp is, in nits. */
   update(c: Car, cut: Cut, dt: number, glow: (lamp: string) => number): void {
     if (c.dents.length !== this.dents) { this.wait += dt; if (this.wait > 0.18 && this.times < 14) { this.wait = -1; this.times++; this.dents = c.dents.length; this.bent = c.dents.length ? this.kit.bent(c.dents) : null; } } else if (this.wait < 0) this.wait = Math.min(0, this.wait + dt);

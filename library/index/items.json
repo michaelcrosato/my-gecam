@@ -677,7 +677,10 @@
   "bytes": 42168,
   "licence": "MIT",
   "author": "Microsoft (Rocketbox)",
-  "source": "https://github.com/microsoft/Microsoft-Rocketbox (Police_Male_02)"
+  "source": "https://github.com/microsoft/Microsoft-Rocketbox (Police_Male_02)",
+  "data": {
+   "sleeves": "jacket"
+  }
  },
  "arm_plain": {
   "kind": "arm",
@@ -692,7 +695,10 @@
   "bytes": 36416,
   "licence": "MIT",
   "author": "Microsoft (Rocketbox)",
-  "source": "https://github.com/microsoft/Microsoft-Rocketbox (Security_Male_01)"
+  "source": "https://github.com/microsoft/Microsoft-Rocketbox (Security_Male_01)",
+  "data": {
+   "sleeves": "shirt"
+  }
  },
  "arm_bare": {
   "kind": "arm",
@@ -709,7 +715,8 @@
   "author": "Microsoft (Rocketbox)",
   "source": "https://github.com/microsoft/Microsoft-Rocketbox (Male_Adult_20)",
   "data": {
-   "watch": true
+   "watch": true,
+   "sleeves": "bare"
   }
  },
  "shotgun": {

@@ -139,6 +139,15 @@ export class Chassis {
     const im = 1 / this.mass; this.vx += jx * im; this.vy += jy * im; this.vz += jz * im;
     const ax = x - this.px, ay = y - this.py, az = z - this.pz; this.twist(ay * jz - az * jy, az * jx - ax * jz, ax * jy - ay * jx); this.asleep = 0;
   }
+  /** The road it stands on, as a direction: what is up for a car on a banked track. */
+  readonly road = { x: 0, y: 1, z: 0 }; private hop = 9;
+  /**
+   * True while it stands on its wheels, or has only just hopped off the ground. Blows then push it along the road and turn it round, but do not
+   * lever it over: on a banked track every nudge would end on the roof otherwise. Once it lies badly, anything goes.
+   */
+  get stands(): boolean { const g = this.road; return this.hop < 0.6 && this.ux * g.x + this.uy * g.y + this.uz * g.z > 0.72; }
+  /** Called once per step, after the wheels have found the ground. */
+  feelRoad(dt: number): void { let n = 0, x = 0, y = 0, z = 0; for (const q of this.wheels) if (q.hit && q.load > 0) { x += q.nx; y += q.ny; z += q.nz; n++; } if (n >= 2) { const l = Math.hypot(x, y, z) || 1; this.road.x = x / l; this.road.y = y / l; this.road.z = z / l; this.hop = 0; } else this.hop += dt; }
   /** Adds turning from an angular push in world axes. */
   private twist(tx: number, ty: number, tz: number): void {
     const a = (tx * this.rx + ty * this.ry + tz * this.rz) / this.ix, b = (tx * this.ux + ty * this.uy + tz * this.uz) / this.iy, c = (tx * this.bx + ty * this.by + tz * this.bz) / this.iz;

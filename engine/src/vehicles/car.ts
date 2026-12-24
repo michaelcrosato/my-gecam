@@ -7,6 +7,7 @@ import type { Plan } from './bump.ts';
 import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
 import { Chassis } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
+import type { Livery } from './livery.ts';
 import type { Wear } from './wear.ts';
 
 const RAD = Math.PI / 180, RPM = 60 / (2 * Math.PI), clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -19,6 +20,10 @@ export interface VehicleData extends ShapeSpec {
   lamps?: Record<string, number[][]>;
   /** Racing cars: where the number goes. */
   numbers?: { door?: [number, number, number]; roof?: [number, number]; ink?: 'white' | 'black' };
+  /** Its whole skin is a canvas for a livery. */
+  livery?: boolean;
+  /** Police cars and taxis: where the name of the town goes. */
+  town?: { z: number; y: number; w: number; h: number; ink: string };
 }
 /** One dent: where, which way, how deep, all in the vehicle's own space. */
 export interface Dent { x: number; y: number; z: number; nx: number; ny: number; nz: number; speed: number }
@@ -32,6 +37,9 @@ export class Car implements Vehicle {
   name = '';
   /** Race number on doors and roof, 0 to 99. */
   number: number | null = null;
+  livery: Livery | null = null;
+  /** On the doors of police cars and taxis. */
+  town = '';
   readonly object = new Object3D();
   readonly position = new Vector3();
   readonly velocity = new Vector3();
@@ -188,7 +196,7 @@ export class Car implements Vehicle {
 
   /** Before the physics of a step: hands and feet, gearbox, the road under the wheels, walls nearby. */
   prepare(dt: number, near: boolean): void {
-    if (this.life.tyres || this.life.fuel || this.flat >= 0 || this.draft > 0 || this.rubbed) { this.rubbed = this.draft > 0 || this.flat >= 0 || this.life.tyres > 0 || this.tyres < 1; this.rub(dt); }
+    if (this.life.tyres || this.life.fuel || this.flat >= 0 || this.draft > 0 || this.rubbed) { this.rubbed = this.draft > 0 || this.flat >= 0 || this.life.tyres > 0 || this.tyres < 1 || this.slick !== 1; this.rub(dt); }
     const b = this.body, d = this.spec, c = this.controls, v = b.speed, help = HELP[this.help], W = this.g.world as unknown as World;
     let gas = clamp(+c.throttle || 0, 0, 1), stop = clamp(+c.brake || 0, 0, 1); const steer = clamp(+c.steer || 0, -1, 1), manual = c.gear !== undefined;
     // Without a clutch pedal the brake also asks for reverse once the car stands.
@@ -199,6 +207,7 @@ export class Car implements Vehicle {
     if (!this.running) { gas = 0; stop = this.parked ? 1 : 0.25; }
     if (this.tank <= 0) gas = 0; else if (this.tank < 0.012 && Math.sin(this.tank * 9000 + this.position.x) > 0.2) gas = 0; // coughs, then rolls out
     if (v > this.limit) { gas = 0; stop = Math.max(stop, clamp((v - this.limit) * 0.12, 0.05, 0.6)); } else if (v > this.limit - 1) gas = Math.min(gas, 0.35);
+    if (this.stay) { gas = 0; stop = 1; this.reversing = false; this.back = 0; }
     // Nobody at the wheel: once it stands, the parking brake is on, until somebody drives off. A hard hit pushes it along with locked wheels.
     if (gas > 0.02 || this.driving || this.player) this.held = false; else if (Math.abs(v) < 1.5) this.held = true;
     if (this.held) stop = Math.abs(v) < 0.8 ? 1 : Math.max(stop, 0.35); else if (gas < 0.02 && !manual && Math.abs(v) < 0.4) stop = Math.max(stop, 0.4); // and nobody creeps or rolls back while the player reads the sign
@@ -207,7 +216,7 @@ export class Car implements Vehicle {
     this.wheel += clamp(want - this.wheel, -rate, rate);
     const w = this.wheel + this.bent, t = Math.tan(w), tr = b.track / 2; b.wheels[0].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base - tr * -t)); b.wheels[1].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base + tr * -t));
     // ---- feet
-    this.foot += (gas - this.foot) * Math.min(1, dt * (gas > this.foot ? 14 : 20)); b.pull = b.shifting > 0 && !d.auto ? 0 : this.foot; b.brake = stop; b.hand = c.handbrake || this.held ? 1 : 0; b.power = this.spared ? 1 : 1 - 0.55 * Math.max(0, this.damage - 0.35) / 0.65; b.dead = !this.running || this.tank <= 0;
+    this.foot += (gas - this.foot) * Math.min(1, dt * (gas > this.foot ? 14 : 20)); b.pull = b.shifting > 0 && !d.auto ? 0 : this.foot; b.brake = stop; b.hand = c.handbrake || this.held || this.stay ? 1 : 0; b.power = this.spared ? 1 : 1 - 0.55 * Math.max(0, this.damage - 0.35) / 0.65; b.dead = !this.running || this.tank <= 0;
     b.care = this.driving ? 0.9 : help.care; b.care = Math.max(b.care, v < 3 && !this.player ? 0.8 : 0);
     if (help.calm > 0 && Math.abs(v) > 6 && b.grounded > 2 && !this.driving) { // easy hands: turning that nobody asked for dies down
       const asked = (v * Math.tan(this.wheel - m.free * 0.5)) / b.base, cap = (d.grip * G) / Math.max(6, v), extra = b.yaw - clamp(asked, -cap, cap); if (Math.abs(extra) > 0.12 && !c.handbrake) { const k = extra * help.calm * dt * 2.2; b.wx += b.ux * k; b.wy += b.uy * k; b.wz += b.uz * k; }
@@ -217,7 +226,7 @@ export class Car implements Vehicle {
     // ---- sleep: a car that nobody drives and nothing pushes costs nothing
     const calm = this.held ? 0.25 : 0.06, still = gas < 0.01 && Math.abs(v) < calm && Math.abs(b.slip) < calm && Math.abs(b.yaw) < calm * 0.4 && b.grounded > 2 && (stop > 0.05 || b.hand > 0); if (still && this.held) { const k = Math.exp(-dt * 9); b.vx *= k; b.vz *= k; b.wy *= k; }
     this.idle = still ? this.idle + dt : 0; if (this.idle > 0.4) { b.asleep = 1; b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; } else b.asleep = 0;
-    if (b.asleep) return;
+    this.contact.speed = 0; this.contact.car = null; if (b.asleep) return;
     for (const q of b.wheels) feel(W, b, q, dt, near);
     gather(W, b, this.half, dt, this.walls); this.knock.speed = 0; this.knock.scrape = 0;
   }
@@ -258,8 +267,9 @@ export class Car implements Vehicle {
   /** After the physics of a step. */
   finish(dt: number): void {
     const b = this.body;
-    if (this.honk > 0) this.honk -= dt; let load = 0; for (const q of b.wheels) load += q.load; this.press += (clamp(load / (b.mass * G), 0.5, 2.6) - this.press) * Math.min(1, dt * 9);
+    b.feelRoad(dt); if (this.honk > 0) this.honk -= dt; let load = 0; for (const q of b.wheels) load += q.load; this.press += (clamp(load / (b.mass * G), 0.5, 2.6) - this.press) * Math.min(1, dt * 9);
     if (!Number.isFinite(b.px + b.py + b.pz + b.qw)) { b.vx = b.vy = b.vz = b.wx = b.wy = b.wz = 0; this.place(this.position.x === this.position.x ? this.position : new Vector3(), 0); }
+    b.ox = b.oy = b.oz = 0; if (this.knock.speed > this.contact.speed) { this.contact.speed = this.knock.speed; this.contact.surface = this.knock.surface; this.contact.car = null; }
     if (this.knock.speed > 0.5) this.crash(this.knock.speed, this.knock.x, this.knock.y, this.knock.z, this.knock.nx, this.knock.ny, this.knock.nz);
     if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); }
     this.pose();
@@ -276,10 +286,20 @@ export class Car implements Vehicle {
   /** Petrol left: 1 full .. 0 empty. */
   get fuel(): number { return this.tank; }
   set fuel(x: number) { this.tank = clamp(x, 0, 1); }
+  /** Tyre grip while it drives, as a factor: 1 as built, 0.5 on oil, 0.2 on ice. */
+  get grip(): number { return this.slick; }
+  set grip(x: number) { if (!(x >= 0) || !Number.isFinite(x)) fail('vehicle.grip', `the grip is ${x}`, 'give a factor: 1 as built, 0.5 on oil.'); this.slick = x; this.rubbed = true; }
+  private slick = 1;
+  /** An outside force in newtons for this step: wind, a tow rope, a push. Call it in every update for as long as it lasts. */
+  push(x: number, y: number, z: number): void { if (![x, y, z].every(Number.isFinite)) fail('vehicle.push', `the force is ${x}, ${y}, ${z}`, 'give newtons along x, y and z: car.push(0, 0, -4000).'); const b = this.body; b.ox += x; b.oy += y; b.oz += z; b.asleep = 0; this.idle = 0; }
+  /** The hardest blow of this step: metres per second, what it was, and the other car if it was one. Speed 0: nothing touched it. */
+  readonly contact: { speed: number; surface: Surface; car: Car | null } = { speed: 0, surface: 'metal', car: null };
   /** How well it sits in somebody's slipstream, 0..1. */
   draft = 0;
   /** Pit road and the like: no faster than this, m/s. */
   limit = Infinity;
+  /** Held where it is, whatever the pedals say: on the jack, in a car wash. */
+  stay = false;
   /** What the pit wall or the race director says, for whichever driver sits in it: be on this side of the road, no faster than this (m/s), nobody overtakes. */
   orders: { side: number | null; top: number; hold: boolean } | null = null;
   /** Somebody who takes over for a while, on another road: the way through the pits. */
@@ -291,13 +311,13 @@ export class Car implements Vehicle {
   /** How hard the road carries it, 1 standing on the flat: more in a banked bend, a dip or with wings, less over a crest. Smoothed. */
   press = 1;
   /** Grip that the tyres have left, as a share of new ones. */
-  get hold(): number { const w = this.worn; return 1 - 0.17 * ((w[0] + w[1] + w[2] + w[3]) / 4) ** 1.4; }
+  get hold(): number { const w = this.worn; return (1 - 0.17 * ((w[0] + w[1] + w[2] + w[3]) / 4) ** 1.4) * Math.min(1, this.slick); }
   /** A tyre bursts: 'fl', 'fr', 'rl', 'rr'. */
   puncture(wheel: 'fl' | 'fr' | 'rl' | 'rr' = 'fr'): void { this.flat = choose('vehicle.puncture', 'wheel', wheel, { fl: 0, fr: 1, rl: 2, rr: 3 }); this.burst = true; }
   /** For whoever plays the bang. */
   burst = false;
   private rub(dt: number): void {
-    const b = this.body, W = b.wheels, g = this.spec.grip, wash = this.draft > 0.5 && Math.abs(b.ay) > 4 ? 0.03 * this.draft : 0; // the air behind another car carries less
+    const b = this.body, W = b.wheels, g = this.spec.grip * this.slick, wash = this.draft > 0.5 && Math.abs(b.ay) > 4 ? 0.03 * this.draft : 0; // the air behind another car carries less
     for (let i = 0; i < W.length; i++) { const q = W[i], k = i & 3; if (this.life.tyres && q.load > 0) { const s = Math.min(2.5, q.slide); this.worn[k] = Math.min(1, this.worn[k] + ((Math.abs(b.speed) * dt) / this.life.tyres) * (0.34 + 0.75 * s * s) * (0.5 + (0.5 * q.load) / q.f0)); } q.mu0 = g * (1 - 0.17 * this.worn[k] ** 1.4) * (q.front ? 1 - wash : 1) * (this.flat === k ? 0.42 : 1); }
     if (this.life.fuel) this.tank = Math.max(0, this.tank - ((Math.abs(b.speed) * dt) / this.life.fuel) * (0.35 + 0.85 * b.pull) - (dt / this.life.fuel) * 2);
     if (this.flat >= 0) { const v = b.speed, q = W[Math.min(W.length - 1, this.flat)], f = clamp(v * 0.5, -5, 5) * (q.load > 0 ? 1 : 0) * dt * 0.16; b.vx += b.bx * f; b.vz += b.bz * f; b.wy += (q.x < 0 ? 1 : -1) * f * 0.03; }

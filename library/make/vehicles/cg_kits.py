@@ -47,8 +47,8 @@ def apply(s):
         for x in(-.40,.40): rbox(M,'body','paint',(x,y-.01,float(s.T(abs(x),y))+.05),(.05,.12,.12),.015,1)
         box(M,'lamp_brake','lens_red',(0,y-.107,top+.014),(.30,.005,.014),faces='yZz')
     elif S.get('wing'):
-        y=s.sR+.02; z=float(s.T(0,y))+.16; w=1.36; pr=roundpoly([(-.12,-.010),(.12,.012),(.12,.024),(0,.030),(-.12,.004)],.006,1); X=np.linspace(-w/2,w/2,2); extrude(M,'body','paint2',pr,(-w/2,y,z),(0,1,0),(0,0,1),(1,0,0),w)
-        for x in(-w/2,w/2): box(M,'body','paint2',(x,y,z-.02),(.008,.28,.12))
+        y=s.sR+.02; z=float(s.T(0,y))+.16; w=1.36; pr=roundpoly([(-.12,-.010),(.12,.012),(.12,.024),(0,.030),(-.12,.004)],.006,1); X=np.linspace(-w/2,w/2,2); extrude(M,'body','paint' if S.get('bare') else 'paint2',pr,(-w/2,y,z),(0,1,0),(0,0,1),(1,0,0),w)
+        for x in(-w/2,w/2): box(M,'body','paint' if S.get('bare') else 'paint2',(x,y,z-.02),(.008,.28,.12))
         for x in(-.42,.42): box(M,'body','trim',(x,y,z-.085),(.012,.12,.17))
     if 'police' in K:
         a,b=S['door_front'],S['pillars']['B']; s.regions.append((doorloop(s,S['door_front'],S['door_rear']-.02),'paint2')); ro=st(S['pillars']['B']-.10); zr=float(s.Tr(0,ro)); jp=S.get('policekit')=='jp'; lightbar(s,ro,zr+.015,1.0 if jp else 1.12,cols=('lens_red','lens_red') if jp else ('lens_red','lens_blue'))
@@ -73,12 +73,13 @@ def apply(s):
                     z=.60+j*.036; q=sh.uq([st(a0+i*w),st(a0+(i+1)*w)]*1+[st(a0+(i+1)*w),st(a0+i*w)],[z,z,z+.036,z+.036]); M.add('body','gap',sh.P(q,.0125),sh.N(q),[(0,1,2),(0,2,3)],True)
         label(s,'body','gap','TAXI',(S['door_front']+S['pillars']['B'])/2,.80,.11,.72)
     if 'race' in K:
-        n=S['number']; sta=(S['door_front']+S['door_rear'])/2; z=.60; sh=s.sh
-        if 'stock' not in K: q=[(sta+.27*math.cos(a),z+.205*math.sin(a)) for a in np.linspace(0,2*math.pi,25)[:-1]]; l=sh.uq([st(a) for a,_ in q],[b for _,b in q]); s.regions.append((l,'white')); label(s,'body','gap',n,sta,z,.27,.62)
+        n=S['number']; sta=(S['door_front']+S['door_rear'])/2; z=.60; sh=s.sh; bare=S.get('bare',False)   # bare: the engine paints stripes, sponsors and numbers
+        if bare: pass
+        elif 'stock' not in K: q=[(sta+.27*math.cos(a),z+.205*math.sin(a)) for a in np.linspace(0,2*math.pi,25)[:-1]]; l=sh.uq([st(a) for a,_ in q],[b for _,b in q]); s.regions.append((l,'white')); label(s,'body','gap',n,sta,z,.27,.62)
         else: label(s,'body','white',n,sta,.60,.42,.66)
         # stripe along the body and over bonnet / roof
-        u=np.linspace(sh.uF[1]*.4,sh.L-.05,40); z0,z1=(.20,.36) if 'stock' not in K else (.10,.30); s.regions.append((np.vstack([np.stack([u,np.full(40,z0*sh.Hs)],1),np.stack([u,np.full(40,z1*sh.Hs)],1)[::-1]]),'paint2'))
-        yF,yR=s.sF,s.sR; s.capreg.append((np.array([(.16,yF+.1),(.34,yF+.1),(.34,yR-.1),(.16,yR-.1)]),'paint2'))
+        u=np.linspace(sh.uF[1]*.4,sh.L-.05,40); z0,z1=(.20,.36) if 'stock' not in K else (.10,.30); (lambda r: None if bare else s.regions.append(r))((np.vstack([np.stack([u,np.full(40,z0*sh.Hs)],1),np.stack([u,np.full(40,z1*sh.Hs)],1)[::-1]]),'paint2'))
+        yF,yR=s.sF,s.sR; (lambda r: None if bare else s.capreg.append(r))((np.array([(.16,yF+.1),(.34,yF+.1),(.34,yR-.1),(.16,yR-.1)]),'paint2'))
         # roll cage
         W=S['wroof']-.05; zt=S['z_ws']-.06; yb=st(S['pillars']['B'])-.08; ya=st(S['wst'])-.02; wb=S['W']/2-.20; zf=S['sill']+.10; r=.019; m='white' if 'stock' in K else 'brightwork'
         hoop=[(-wb,yb,zf),(-wb,yb,.80),(-W,yb,zt),(W,yb,zt),(wb,yb,.80),(wb,yb,zf)]; tube(M,'interior',m,resample(hoop,.3),r,6)
@@ -86,7 +87,7 @@ def apply(s):
             tube(M,'interior',m,resample([(sg*W,yb,zt),(sg*W,ya,zt),(sg*(wb+.02),st(S['cowl'])-.12,S['z_cowl']-.05),(sg*wb,st(S['cowl'])-.10,zf)],.35),r,6); tube(M,'interior',m,[(sg*W*.9,yb,zt-.02),(sg*(wb-.15),st(S['blb'])+.05,S['z_deck']-.10)],r,6); tube(M,'interior',m,[(sg*wb,yb,.52),(sg*wb,st(S['cowl'])-.12,.42)],r,6)
         tube(M,'interior',m,[(-wb,yb,zf+.05),(W*.95,yb,zt-.03)],r,6)
         if 'stock' in K:
-            y=s.sR+.015; X=np.linspace(-.74,.74,7); z=np.array([float(s.T(abs(x),y)) for x in X]); A=np.stack([X,0*X+y,z-.005],1); B=np.stack([X,0*X+y-.05,z+.15],1); n1=np.tile([0,.95,.3],(7,1)); strip(M,'body','paint2',A,B,n1,n1); strip(M,'body','trim',A-[0,.004,0],B-[0,.004,0],-n1,-n1)
+            y=s.sR+.015; X=np.linspace(-.74,.74,7); z=np.array([float(s.T(abs(x),y)) for x in X]); A=np.stack([X,0*X+y,z-.005],1); B=np.stack([X,0*X+y-.05,z+.15],1); n1=np.tile([0,.95,.3],(7,1)); strip(M,'body','paint' if bare else 'paint2',A,B,n1,n1); strip(M,'body','trim',A-[0,.004,0],B-[0,.004,0],-n1,-n1)
             for x0 in(.14,.42): pass
             sh=s.sh; l=s.rectF(0,.52,.27,.36,.02); s.recess(l,.05,'trim','dark')   # radiator opening
             # window net
@@ -94,7 +95,7 @@ def apply(s):
             # painted-on lamps and grille, sponsor blocks (fictional)
             for x0,x1,z0,z1,m in((.46,.76,.52,.62,'white'),(0,.40,.47,.585,'gap')): l=s.rectF(x0,x1,z0,z1,.012); patch(M,sh,'body',m,l,off=.002,step=(.1,.08),dmin=.03)
             for x0,x1,m in((.42,.74,'lens_red'),): l=s.rectF(x0,x1,.60,.70,.012,'R'); patch(M,sh,'body',m,l,off=.002,step=(.1,.08),dmin=.03)
-            label(s,'body','white','PISTON',4.45,.62,.13,.66)
+            if not bare: label(s,'body','white','PISTON',4.45,.62,.13,.66)
     if 'bus' in K:
         sh=s.sh; H=g.Hs; W=S['W']/2; L=S['L']
         for a,b,m in((.70,.80,'paint2'),(.84,.875,'paint2')): u=np.linspace(0,sh.L,50); s.regions.append((np.vstack([np.stack([u,np.full(50,a*sh.Hs)],1),np.stack([u,np.full(50,b*sh.Hs)],1)[::-1]]),m))

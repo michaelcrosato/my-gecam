@@ -6,10 +6,11 @@ import type { Hittable, World } from '../world/index.ts';
 import { makeAircraft } from './aircraft.ts';
 import { bump, collide } from './bump.ts';
 import { Car, type Help, type VehicleData } from './car.ts';
-import { colorFor } from './colors.ts';
+import { colorFor, hexOf } from './colors.ts';
 import { Chase, Follow, type FollowOptions, where } from './drivers.ts';
 import { Feel } from './feel.ts';
 import { Fleet } from './look.ts';
+import { type Livery, liveryFor } from './livery.ts';
 import { registerVehicleLoader } from './load.ts';
 import { plateFor } from './plates.ts';
 import { Race, type RaceOptions, roadOf, type Track } from './race.ts';
@@ -19,16 +20,18 @@ import { Traffic, type TrafficOptions } from './traffic.ts';
 import { agedData, blows, type Wear, wearOf } from './wear.ts';
 registerVehicleLoader();
 
-export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has. */ speed?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; extra?: boolean }
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has. */ speed?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
 /** What a road vehicle tells on top of what every vehicle has. */
 export interface RoadVehicle extends Vehicle {
   /** 0 showroom .. 1 barn find. */ dirt: number; /** Emergency lights without the siren. */ beacon: boolean;
   /** Tyres sliding: 0 rolling .. 1 gone. */ readonly slide: number; /** Sideways g, to the right. */ readonly lateral: number;
   readonly onGround: boolean; readonly upsideDown: boolean; /** What the front wheels stand on: 'asphalt', 'grass', 'gravel', ... */ readonly surface: Surface;
   /** Engine off, nobody in it. */ parked: boolean; /** How easily it breaks: 1 like the real thing, 0.3 for a film hero. */ fragile: number;
-  /** What captions, lists and race graphics call it. */ name: string; /** Race number, racing cars only. */ number: number | null; /** How well it sits in the slipstream of the car in front, 0..1. */ readonly draft: number;
+  /** What captions, lists and race graphics call it. */ name: string; /** Race number, racing cars only. */ number: number | null; /** How it is painted, racing cars only. */ readonly livery: Livery | null; /** How well it sits in the slipstream of the car in front, 0..1. */ readonly draft: number;
   /** Tread of the worst tyre and petrol, 1 .. 0. They only go down in a race with those rules. */ tyres: number; fuel: number;
-  /** No faster than this, m/s: pit road, a tow. */ limit: number; /** A tyre bursts: 'fl' 'fr' 'rl' 'rr'. */ puncture(wheel?: 'fl' | 'fr' | 'rl' | 'rr'): void;
+  /** No faster than this, m/s: pit road, a tow. */ limit: number; /** Tyre grip while it drives: 1 as built, 0.5 on oil. */ grip: number;
+  /** An outside force in newtons for this step: wind, a tow rope. Call it in every update for as long as it lasts. */ push(x: number, y: number, z: number): void;
+  /** The hardest blow of this step in m/s (0: none), what it met, and the other car if it was one. */ readonly contact: { readonly speed: number; readonly surface: Surface; readonly car: Vehicle | null }; /** A tyre bursts: 'fl' 'fr' 'rl' 'rr'. */ puncture(wheel?: 'fl' | 'fr' | 'rl' | 'rr'): void;
 }
 declare module '../contract.ts' {
   interface VehiclesPart {
@@ -74,7 +77,7 @@ export class Vehicles implements VehiclesPart {
   add(id: string, o: AddOptions): any {
     const it = this.item(id, 'vehicles.add');
     if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o); this.flying.push(a); return a; }
-    return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', extra: 'boolean?' }));
+    return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', livery: 'object?', extra: 'boolean?' }));
   }
   private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
 
@@ -85,8 +88,11 @@ export class Vehicles implements VehiclesPart {
     let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k] >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); spec = tuned(spec, o.tune); }
     const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng });
     if (!o.color && data.colors) car.color = colorFor(data.colors, rng); car.plate = o.plate ?? plateFor(data.plate ?? null, rng, id); car.dirt = o.dirt ?? Math.min(1, Math.max(0.04, 0.3 + rng.bell(0.2)));
+    if (o.livery?.number !== undefined && o.number === undefined) o = { ...o, number: o.livery.number };
     if (o.number !== undefined && !(o.number >= 0 && o.number <= 99)) fail('vehicles.add', `the number is ${o.number}`, 'race numbers go from 0 to 99.'); if (o.number !== undefined && !data.numbers) fail('vehicles.add', `"${id}" has no place for a race number`, 'only racing cars wear one: stock_car, touring_car.');
     if (data.numbers) { const taken = new Set(this.all.map((c) => c.number)), r = rng.fork('number'); let n = o.number ?? r.int(1, 99); while (o.number === undefined && taken.has(n) && taken.size < 90) n = r.int(1, 99); car.number = n; }
+    if (data.livery) { car.livery = liveryFor(o.livery, o.color === undefined ? undefined : hexOf(String(o.color)), rng.fork('livery'), this.all.map((c) => c.livery)); car.color = car.livery.base; if (data.numbers?.ink === 'black') { car.livery.ink = o.livery?.ink ?? '#141416'; car.livery.edge = o.livery?.edge ?? '#f1eee5'; } }
+    else if (o.livery) { const { town, ...more } = o.livery; if (!data.town || typeof town !== 'string' || !town || Object.keys(more).length) fail('vehicles.add', `"${id}" cannot wear that livery`, 'colours, design and sponsors are for stock_car and touring_car; police cars and taxis take { town: \'Harlan County\' }.'); car.town = town; }
     car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
     if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
     this.all.push(car);
@@ -153,7 +159,7 @@ export class Vehicles implements VehiclesPart {
   }
   private touch(a: Car, b: Car): void {
     if (!collide(a.body, a.plan, b.body, b.plan)) return;
-    a.touched = b; b.touched = a; if (bump.speed < 0.4) return;
+    a.touched = b; b.touched = a; for (const [c, o] of [[a, b], [b, a]] as const) if (bump.speed > c.contact.speed) { c.contact.speed = bump.speed; c.contact.surface = 'metal'; c.contact.car = o; } if (bump.speed < 0.4) return;
     a.crash(Math.min(bump.speed, bump.ja * 1.3), bump.x, bump.y, bump.z, bump.nx, 0, bump.nz); b.crash(Math.min(bump.speed, bump.jb * 1.3), bump.x, bump.y, bump.z, -bump.nx, 0, -bump.nz);
     this.feel.clash(a, b, bump.speed, bump.x, bump.y, bump.z);
   }
@@ -173,7 +179,7 @@ export class Vehicles implements VehiclesPart {
   private run(c: Car, who: { position: Vector3; velocity?: Vector3 }, v: number, hurt: (damage: number) => void): void {
     const m = this.met.get(who), again = m && m.car === c && this.time - m.at < 0.8; if (m) { m.car = c; m.at = this.time; } else this.met.set(who, { car: c, at: this.time });
     if (who.velocity) { const u = who.velocity, k = v < 3.5 ? 1 : 0.6; if (u.x * c.velocity.x + u.z * c.velocity.z < v * v * k) { u.x += (c.velocity.x * 1.1 - u.x) * 0.35 * k; u.z += (c.velocity.z * 1.1 - u.z) * 0.35 * k; } }
-    if (again || v < 3.5) return; hurt(Math.max(5, v * v * 0.9)); this.feel.thud(c, who.position, v);
+    if (again || v < 3.5 || (who as any).crew) return; /* people who work in the pits know how to jump aside */ hurt(Math.max(5, v * v * 0.9)); this.feel.thud(c, who.position, v);
   }
   private met = new WeakMap<object, { car: Car; at: number }>();
 
@@ -201,4 +207,5 @@ function slab(o: Vector3, d: Vector3, c: Car, max: number): boolean {
   raw.t = t0; raw.tri = 0; raw.nx = ax === 0 ? -Math.sign(D[0]) : 0; raw.ny = ax === 1 ? -Math.sign(D[1]) : 0; raw.nz = ax === 2 ? -Math.sign(D[2]) : 0; return true;
 }
 export { Car } from './car.ts';
+export type { Livery } from './livery.ts';
 export type { Race, RaceOptions, Standing, Track } from './race.ts';

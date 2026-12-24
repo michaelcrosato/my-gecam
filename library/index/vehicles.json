@@ -5789,6 +5789,13 @@
      0.9
     ]
    },
+   "town": {
+    "z": 0.62,
+    "y": 0.6,
+    "w": 0.78,
+    "h": 0.085,
+    "ink": "#16295c"
+   },
    "plate": "us",
    "beacons": "us",
    "drive": {
@@ -6362,6 +6369,13 @@
     ]
    },
    "paint": "#1d1d1f",
+   "town": {
+    "z": 0.62,
+    "y": 0.72,
+    "w": 0.6,
+    "h": 0.085,
+    "ink": "#141416"
+   },
    "plate": "jp",
    "beacons": "jp",
    "drive": {
@@ -6799,6 +6813,13 @@
      1.2,
      1.16
     ]
+   },
+   "town": {
+    "z": 0.78,
+    "y": 0.66,
+    "w": 0.7,
+    "h": 0.085,
+    "ink": "#141416"
    },
    "plate": "us",
    "sign": "taxi",
@@ -7364,6 +7385,13 @@
     ]
    },
    "paint": "#e5bc27",
+   "town": {
+    "z": 0.62,
+    "y": 0.8,
+    "w": 0.62,
+    "h": 0.085,
+    "ink": "#141416"
+   },
    "plate": "jp",
    "sign": "taxi",
    "drive": {
@@ -11599,7 +11627,7 @@
     "hi": [
      0.976,
      1.258,
-     2.209
+     2.315
     ]
    },
    "outline": {
@@ -11619,20 +11647,21 @@
     ],
     "top": [
      0.73,
-     0.79,
-     0.87,
+     0.8,
+     0.88,
      1,
      1.26,
      1.26,
      1.25,
      1.1,
      0.97,
-     0.94
+     1.13
     ]
    },
    "paint": "#e5e5e2",
    "plate": null,
    "colors": "race",
+   "livery": true,
    "numbers": {
     "door": [
      -0.035,
@@ -11692,7 +11721,7 @@
     }
    }
   },
-  "bytes": 185970,
+  "bytes": 183171,
   "licence": "CC0-1.0",
   "author": "made for this library",
   "source": "library/make/vehicles/cargen.py",
@@ -11976,7 +12005,7 @@
     "hi": [
      0.947,
      1.296,
-     2.516
+     2.551
     ]
    },
    "outline": {
@@ -11996,7 +12025,7 @@
     ],
     "top": [
      0.79,
-     0.83,
+     0.84,
      0.88,
      0.98,
      1.28,
@@ -12004,12 +12033,13 @@
      1.29,
      1.18,
      0.96,
-     0.94
+     1.09
     ]
    },
    "paint": "#273fa0",
    "plate": null,
    "colors": "race",
+   "livery": true,
    "numbers": {
     "door": [
      -0.01,
@@ -12071,7 +12101,7 @@
     }
    }
   },
-  "bytes": 153200,
+  "bytes": 149188,
   "licence": "CC0-1.0",
   "author": "made for this library",
   "source": "library/make/vehicles/cargen.py",

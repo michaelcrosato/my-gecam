@@ -1,6 +1,10 @@
 import { Object3D, Vector3 } from 'three/webgpu';
+import { HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
+import { AimAssist, type AimTarget } from '../input/assists.ts';
+import { behead } from './headless.ts';
+import { sleevesOf } from './sleeves.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
@@ -33,9 +37,13 @@ export class Player implements PlayerPart {
   /** Aim down the sights: slower, steadier. Set by the weapons. */
   aiming = false;
   height = 1.78;
+  readonly head = new Vector3(0, 1.62, 0);
+  readonly chest = new Vector3(0, 1.25, 0);
+  /** Clothes of the two forearms one sees without a body. A new object means: change them. */
+  wear = { sleeves: 'shirt', gloves: false };
   private g: Game;
   private mode: 'none' | 'walk' | 'drive' | 'fly' = 'none';
-  private o = { speed: 1.75, run: 4.6, jump: true, stamina: 14, health: 100 };
+  private o = { speed: 1.75, run: 4.6, jump: true, stamina: 14, health: 100, mercy: 0, heals: 0 };
   private feet = { position: this.position, velocity: this.velocity, radius: 0.27, height: 1.78 };
   private usables: Usable[] = [];
   private stride = 0;
@@ -43,19 +51,31 @@ export class Player implements PlayerPart {
   private manual = false;
   private since = 10;
   private focus: Usable | null = null;
+  private out = 0;
+  private wish = 0;
+  /** When the bullet struck that opened the time of mercy. */
+  private struck = -1e9;
+  private started = false;
+  private assist = new AimAssist();
+  private bare = false;
 
-  constructor(g: Game) { this.g = g; }
+  constructor(g: Game) { this.g = g; if ((g as any).spec?.controls === 'shooter') { this.o.mercy = 0.8; this.o.heals = 6; } }
   get alive(): boolean { return this.health > 0; }
   get speed(): number { return this.vehicle ? Math.abs(this.vehicle.speed) : Math.hypot(this.velocity.x, this.velocity.z); }
 
-  walk(opts: { at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; jump?: boolean; stamina?: number } = {}): void {
-    const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string?', health: ['positive', 100], speed: ['positive', 1.75], run: ['positive', 4.6], jump: ['boolean', true], stamina: ['positive', 14] });
+  /** What a later call does not name stays as it was: whoever gets out of a car keeps wounds, pace and clothes. */
+  walk(opts: NonNullable<Parameters<PlayerPart['walk']>[0]> = {}): void {
+    const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string?', health: 'positive?', speed: 'positive?', run: 'positive?', jump: 'boolean?', stamina: 'positive?', mercy: 'number?', heals: 'number?', sleeves: 'string?', gloves: 'boolean?' }), o = this.o;
     this.need(['move', 'look'], 'player.walk', "'walk', 'shooter' or 'camera'");
-    this.o = { speed: v.speed, run: Math.max(v.run, v.speed), jump: v.jump, stamina: v.stamina, health: v.health };
-    this.health = v.health;
-    this.mode = 'walk'; this.vehicle = null;
+    for (const k of ['mercy', 'heals']) if (v[k] < 0) fail('player.walk', `"${k}" is ${v[k]}`, 'give seconds, or 0 for none.');
+    if (v.sleeves !== undefined) sleevesOf(v.sleeves, 'player.walk');
+    if ((v.sleeves !== undefined || v.gloves) && (v.as ?? this.person)) fail('player.walk', 'sleeves and gloves are for a player without a body', 'leave them out: a body comes in its own clothes. Choose another with ./gecam find <words> --kind person.');
+    for (const k of ['speed', 'run', 'jump', 'stamina', 'health', 'mercy', 'heals'] as const) if (v[k] !== undefined) (o as any)[k] = v[k];
+    o.run = Math.max(o.run, o.speed); if (v.health !== undefined || !this.started) this.health = o.health;
+    if ((v.sleeves ?? this.wear.sleeves) !== this.wear.sleeves || (v.gloves ?? this.wear.gloves) !== this.wear.gloves) this.wear = { sleeves: v.sleeves ?? this.wear.sleeves, gloves: v.gloves ?? this.wear.gloves };
+    this.mode = 'walk'; this.vehicle = null; this.started = true;
     this.warp(v.at, v.facing);
-    if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: 'you' }); }
+    if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: 'you' }); this.bare = false; }
     if (!(this.g.cam as any).holder) this.g.cam.held(this.person ? 'chest' : 'hand');
   }
   drive(car: Vehicle, opts: { gears?: 'automatic' | 'manual' } = {}): void {
@@ -79,6 +99,28 @@ export class Player implements PlayerPart {
     this.position.copy(this.g.world.point(at));
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);
+    this.locate();
+  }
+
+  get lean(): number { return this.out; }
+  set lean(x: number) { if (!Number.isFinite(x)) fail('player.lean', `the lean is ${x}`, 'give -1 (left) to 1 (right), 0 to stand straight.'); this.wish = clamp(x, -1, 1); }
+  /** Bends the upper body to a side as far as walls and cars allow. The feet stay where they are. */
+  private bend(to: number, dt: number): void {
+    const side = Math.sign(to || this.out); if (!side) return;
+    const most = this.beside(side); this.out += (side * Math.min(Math.abs(to), most) - this.out) * (1 - Math.exp(-dt * 12));
+    if (this.out * side > most) this.out = side * most; // a wall that comes nearer pushes him back
+    if (!to && Math.abs(this.out) < 0.003) this.out = 0;
+  }
+  /** Share of the way out that is free on this side: head and shoulder, where the body stands and a little ahead of it. */
+  private beside(side: number): number {
+    const h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h), p = this.position; let free = 1; way.set(c * side, 0, s * side);
+    for (const y of this.crouching ? [1, 0.72] : [1.6, 1.2]) for (const ahead of [0, 0.2]) { const hit = this.g.world.ray(from.set(p.x + s * ahead, p.y + y, p.z - c * ahead), way, LEAN.out + 0.2, { people: false }); if (hit) free = Math.min(free, Math.max(0, (hit.distance - 0.2) / LEAN.out)); }
+    return free;
+  }
+  /** Keeps `head` and `chest` where they are now. Both go out as far as the lens: whoever can see him round a corner can also be shot at. */
+  private locate(): void {
+    const p = this.position, h = this.heading * RAD, c = Math.cos(h), s = Math.sin(h), tall = this.height / 1.78, L = this.out * LEAN.out, [up, mid] = this.vehicle ? [1.1, 0.9] : this.crouching ? [1.05, 0.75] : [1.62 * tall, 1.25 * tall];
+    this.head.set(p.x + c * L, p.y + up - 0.05 * this.out * this.out, p.z + s * L); this.chest.set(p.x + c * L, p.y + mid, p.z + s * L);
   }
 
   usable(what: Object3D | Person | Place, opts: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean }): { remove(): void } {
@@ -92,6 +134,11 @@ export class Player implements PlayerPart {
     const dir = new Vector3(0, 0, -1).applyQuaternion(this.g.cam.quaternion);
     return this.g.world.ray(this.g.cam.position, dir, max, { ignore: this.person ? [this.person, this.person.object] : [] });
   }
+  /** A bullet. Shortly after one has hit, the next ones do a fifth: a burst from round a corner frightens before it kills. All pellets of one shot count as one. */
+  shot(damage: number, from?: Vector3): void {
+    const since = this.g.time - this.struck; if (since > 0) { if (since < this.o.mercy) damage *= 0.2; else this.struck = this.g.time; }
+    this.hurt(damage, from);
+  }
   hurt(damage: number, from?: Vector3): void {
     if (!this.alive || !(damage > 0)) return;
     this.health = Math.max(0, this.health - damage);
@@ -104,15 +151,17 @@ export class Player implements PlayerPart {
   }
 
   step(dt: number): void {
-    const i = this.g.input;
     this.fear = Math.max(0, this.fear - dt * 0.045);
     this.since += dt;
+    if (this.o.heals > 0 && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt);
     if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
     if (this.torch.on && this.torch.drain > 0) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
     if (this.mode === 'walk') this.onFoot(dt);
-    else if (this.vehicle) this.atWheel(dt);
+    else if (this.vehicle) { this.out = 0; this.atWheel(dt); }
+    this.locate();
+    // A lens on the forehead must not look at the inside of its own helmet.
+    const bare = !!this.person && this.alive && !this.vehicle && (this.g.cam as any).holder?.motion?.spec === HOLDS.head; if (bare !== this.bare) behead(this.person, (this.bare = bare));
     if (this.mode !== 'none' && !this.frozen && this.alive) this.using(dt);
-    void i;
   }
 
   private onFoot(dt: number): void {
@@ -120,7 +169,7 @@ export class Player implements PlayerPart {
     // A longer lens turns more slowly, so aiming through it stays possible.
     const zoom = this.g.engine.view.electronics.zoom;
     if (zoom !== this.lens) { this.lens = zoom; i.lookScale = 1 / Math.max(1, zoom); }
-    const m = can ? i.vector('move') : { x: 0, y: 0 }, l = can ? i.look('look') : { yaw: 0, pitch: 0 };
+    const m = can ? i.vector('move') : { x: 0, y: 0 }, l = can ? this.helped(i.look('look'), m, dt) : { yaw: 0, pitch: 0 };
     this.heading = (((this.heading - l.yaw / RAD) % 360) + 360) % 360;
     this.pitch = clamp(this.pitch + l.pitch / RAD, -82, 82);
     const runKey = have('run') ? 'run' : have('sprint') ? 'sprint' : null;
@@ -128,7 +177,7 @@ export class Player implements PlayerPart {
     const wantsRun = !!runKey && i.held(runKey) && m.y > 0.3 && !this.crouching && !this.aiming && this.tired < 1;
     // Out of breath: slows down first, then needs a while.
     this.tired = clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
-    const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1);
+    const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.out));
     const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
     const wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow, grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
     this.velocity.x += (wx - this.velocity.x) * k; this.velocity.z += (wz - this.velocity.z) * k;
@@ -137,11 +186,33 @@ export class Player implements PlayerPart {
     this.feet.height = this.crouching ? 1.15 : this.height;
     const r = this.g.world.walk(this.feet, dt);
     this.grounded = r.grounded; this.surface = r.surface;
+    this.bend(can && this.grounded && !wantsRun ? clamp((have('lean') ? i.value('lean') : 0) || this.wish, -1, 1) : 0, dt);
     if (r.fell > 3.2) { this.g.cam.shake(Math.min(3, r.fell / 4)); this.g.sound.contact('hit', r.surface, this.position, Math.min(1, r.fell / 9)); if (r.fell > 8) this.hurt((r.fell - 8) * 14); }
     if (this.position.y < -200) fail('player', 'fell out of the world', 'there is no ground under the player: add some with g.place or g.world.add before g.player.walk, or start at another place.');
     const v = this.speed;
     if (this.grounded && v > 0.4) { this.stride += v * dt; const len = 0.62 + 0.19 * v; if (this.stride > len) { this.stride -= len; this.g.sound.contact('step', this.surface, this.position, (this.crouching ? 0.25 : 0.4) + v * 0.11); } }
-    if (this.person) (this.person as unknown as Puppet).drive?.({ position: this.position, heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
+    // A worn body bends at the waist and puts its weight on the outer leg.
+    const b = (this.person as any)?.body, side = this.out * 0.2; if (b?.lean) b.lean[1] = -0.5 * this.out;
+    if (this.person) (this.person as unknown as Puppet).drive?.({ position: from.set(this.position.x + c * side, this.position.y, this.position.z + s * side), heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
+  }
+
+  /** Help for the stick of a gamepad, never for a mouse: the view turns more slowly over an enemy, goes along with him a little, and comes to him when the player starts to aim. */
+  private helped(look: { yaw: number; pitch: number }, move: { x: number; y: number }, dt: number): { yaw: number; pitch: number } {
+    const g = this.g, i = g.input as any, k = i.settings?.padAim ?? 0, made = (g as any).made as Map<string, any> | undefined;
+    if (!(k > 0) || i.device !== 'pad' || g.demo || !made?.get('weapons')?.armed) return look;
+    const eye = g.cam.position, h = this.heading * RAD, t = this.pitch * RAD, dir = way.set(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t)), mine = [this, this.person, this.person?.object], near: AimTarget[] = [];
+    for (const p of this.foes(made)) {
+      if (!p.alive || p === this.person) continue;
+      const at = (p as any).at && p.joint ? p.joint('chest').getWorldPosition(new Vector3()) : p.position.clone().setY(p.position.y + 1.2), off = from.copy(at).sub(eye), d = off.length();
+      if (d < 0.5 || d > 60 || off.dot(dir) < d * 0.9 || !g.world.sees(eye, at, [p, p.object, ...mine])) continue; // nobody behind a wall is given away
+      near.push({ id: p.name, position: at, radius: 0.3 });
+    }
+    return this.assist.adjust(dt, { position: eye, yaw: -h, pitch: t }, look, near, { strength: k, moving: Math.hypot(move.x, move.y) > 0.1, aimStarted: i.actionNames().includes('aim') && i.pressed('aim'), range: 60 });
+  }
+  /** Whom that help may find: the game's own list (g.ui.targets), or everybody who fights the player. */
+  private foes(made: Map<string, any>): readonly Person[] {
+    const named = made.get('ui')?.foes as (() => readonly Person[]) | null | undefined, people = made.get('people');
+    return named ? named() : people ? (people.all as readonly Person[]).filter((p) => people.hostile(p, this)) : [];
   }
 
   private atWheel(dt: number): void {
@@ -186,3 +257,4 @@ export class Player implements PlayerPart {
   /** What the prompt is about right now. */
   get atHand(): string | null { return this.focus?.label ?? null; }
 }
+const from = new Vector3(), way = new Vector3();

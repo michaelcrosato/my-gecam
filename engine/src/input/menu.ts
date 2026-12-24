@@ -239,6 +239,7 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
   const items: MenuItem[] = [
     { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') },
     { kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') },
+    ...(['aim', 'fire'].every((a) => input.actionNames().includes(a)) ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []),
     { kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') },
     { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
     { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } },

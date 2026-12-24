@@ -1,5 +1,5 @@
 import { Group, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import { HOLDS, type HoldSpec, Spring } from '../camera/motion.ts';
+import { HOLDS, type HoldSpec, LEAN, Spring } from '../camera/motion.ts';
 import type { Game } from '../contract.ts';
 import type { Prefab } from '../props/load.ts';
 import { Arm, type ArmModel, fist, type Grip, handOn, type HandPlace, mixGrip, openHand, shapeNear } from './hands.ts';
@@ -50,6 +50,7 @@ export function makeThing(id: string, p: Prefab, weight: number): Thing {
   const parts: Record<string, Object3D> = {}, points: Record<string, Object3D> = {}, rest: Record<string, Vector3> = {};
   let far = 0.2;
   object.traverse((o) => { if (o === object) return; if (/^(muzzle|eject|sight|grip2|beam|mic|lens|nozzle|tip)$/.test(o.name)) points[o.name] = o; else if (o.name && !parts[o.name] && !(o as Mesh).isMesh || /^(slide|mag|pump|bolt|cylinder|trigger|hammer|body|bipod)$/.test(o.name)) { parts[o.name] = o; rest[o.name] = o.position.clone(); } if ((o as Mesh).isMesh) { o.userData.solid = false; o.frustumCulled = false; const g = (o as Mesh).geometry; g.computeBoundingBox(); far = Math.max(far, g.boundingBox!.max.z + o.position.z); } });
+  if (points.sight) object.userData.sightHeight = points.sight.position.y; // for a body that looks along it
   return { id, kind: (p.item.data?.hold as HoldKind) ?? 'torch', object, parts, rest, points, length: far, fit: null, sight: points.sight?.position.clone() ?? null, weight };
 }
 
@@ -93,6 +94,9 @@ export class InHands {
     this.root.name = 'hands'; this.root.add(this.arms.right.root, this.arms.left.root); this.root.visible = false;
     g.scene.add(this.root);
   }
+
+  /** Other clothes: new arms on the same shoulders. */
+  dress(model: ArmModel): void { for (const a of [this.arms.right, this.arms.left]) a.root.removeFromParent(); this.arms = { right: new Arm(model, 'right'), left: new Arm(model, 'left') }; this.root.add(this.arms.right.root, this.arms.left.root); }
 
   take(t: Thing | null): void {
     if (this.thing) this.root.remove(this.thing.object);
@@ -152,8 +156,10 @@ export class InHands {
     const p = g.player, k = Math.min(1, this.pace / 1.4) * (1 + 0.9 * clamp((this.pace - 2) / 2.5, 0, 1)) * (1 - 0.72 * this.aim), a = this.stride * Math.PI, h = this.turn[0].x, up = this.turn[1].x, shake = (holder.shake ?? 1);
     // The body under the camera, without the camera's own trembling.
     const fx = Math.sin(h), fz = -Math.cos(h), tall = spec.height * this.tall, reach = spec.forward * (1 - 0.35 * Math.max(0, Math.sin(-up)));
-    this.frameP.set(p.position.x + fx * reach - fz * spec.right, p.position.y + tall + Math.sin(up) * spec.forward * 0.5, p.position.z + fz * reach + fx * spec.right);
-    this.frameQ.setFromAxisAngle(Y, -h).multiply(q0.setFromAxisAngle(X, up));
+    const lean = p.lean, beside = spec.right + lean * LEAN.out;
+    this.frameP.set(p.position.x + fx * reach - fz * beside, p.position.y + tall - 0.05 * lean * lean + Math.sin(up) * spec.forward * 0.5, p.position.z + fz * reach + fx * beside);
+    // The hands tilt with the head when it looks along the sights, less when they carry something at the hip.
+    this.frameQ.setFromAxisAngle(Y, -h).multiply(q0.setFromAxisAngle(X, up)).multiply(q0.setFromAxisAngle(Z, -lean * LEAN.roll * RAD * (0.6 + 0.4 * this.aim)));
     this.root.position.copy(this.frameP); this.root.quaternion.copy(this.frameQ);
     const fear = (p as any).fear ?? 0, tired = (p as any).tired ?? 0, breath = Math.sin(this.t * (1.5 + 2.4 * tired)) * (0.35 + 1.1 * tired), calm = (1 - 0.55 * this.aim), T = this.t, tremble = fear * 0.35;
     const x = this.pose, sx = x[0].x + shake * k * 0.011 * Math.sin(a), sy = x[1].x - k * 0.013 * Math.abs(Math.sin(a + 0.35)) + breath * 0.0022, sz = x[2].x + this.back.x, ex = x[3].x + this.rise[0].x + k * 0.9 * Math.sin(2 * a + 0.8) + calm * (0.35 * Math.sin(T * 1.13) + 0.2 * Math.sin(T * 2.71 + 1)) + breath * 0.25 + tremble * Math.sin(T * 47), ey = x[4].x + this.rise[1].x + k * 1.1 * Math.sin(a + 0.5) + calm * (0.4 * Math.sin(T * 0.83 + 2) + 0.2 * Math.sin(T * 2.3)) + tremble * Math.sin(T * 53 + 1), ez = x[5].x + this.rise[2].x + k * 1.6 * Math.sin(a) + calm * 0.4 * Math.sin(T * 0.7);

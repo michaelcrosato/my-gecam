@@ -8,9 +8,9 @@ const { NodeIO, Document } = await load('@gltf-transform/core'), { ALL_EXTENSION
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready]);
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder, 'meshopt.encoder': MeshoptEncoder }), lib = path.resolve(import.meta.dirname, '../..');
 const ARMS = {
-  arm_gloved: { file: 'Police_Male_02', about: 'Dark field jacket, half-finger gloves: tactical police, soldiers', q: 56 },
-  arm_plain: { file: 'Security_Male_01', about: 'Grey-blue shirt sleeve, bare hand: guards, detectives, everybody else', q: 56 },
-  arm_bare: { file: 'Male_Adult_20', about: 'Pushed-up brown sweatshirt sleeve, bare forearms, digital watch: civilians', q: 56, data: { watch: true } },
+  arm_gloved: { file: 'Police_Male_02', about: 'Dark field jacket, half-finger gloves: tactical police, soldiers', q: 56, data: { sleeves: 'jacket' } },
+  arm_plain: { file: 'Security_Male_01', about: 'Grey-blue shirt sleeve, bare hand: guards, detectives, everybody else', q: 56, data: { sleeves: 'shirt' } },
+  arm_bare: { file: 'Male_Adult_20', about: 'Pushed-up brown sweatshirt sleeve, bare forearms, digital watch: civilians', q: 56, data: { watch: true, sleeves: 'bare' } },
 };
 const index = JSON.parse(fs.readFileSync(path.join(lib, 'index/items.json'), 'utf8'));
 for (const [id, spec] of Object.entries(ARMS)) {

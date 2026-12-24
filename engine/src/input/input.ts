@@ -34,6 +34,8 @@ export interface Settings {
   invertY: boolean; rumble: number; deadZone: number;
   /** Per action: press for on, press for off. */
   toggles: Record<string, boolean>;
+  /** Help with aiming a stick, 0..1: slower over an enemy, a little pull when aiming starts. Never for the mouse. */
+  padAim: number;
   /** Help for touch players, see assists.ts. */
   touchAim: number; touchAutoFire: boolean; touchAutoThrottle: boolean; touchAutoGears: boolean;
   /** The player switched the DualSense extras on. With a storageKey they come back by themselves on the next visit, without a question. */
@@ -41,10 +43,10 @@ export interface Settings {
 }
 const DEFAULTS: Settings = {
   glyphs: 'playstation', mouseSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, gyroSensitivity: 1, invertY: false, rumble: 1, deadZone: 0.12,
-  toggles: {}, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: false,
+  toggles: {}, padAim: 0.5, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: false,
 };
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
-  mouseSensitivity: [0.05, 10], padSensitivity: [0.1, 4], touchSensitivity: [0.1, 4], gyroSensitivity: [0, 10], rumble: [0, 1], deadZone: [0, 0.5], touchAim: [0, 1],
+  mouseSensitivity: [0.05, 10], padSensitivity: [0.1, 4], touchSensitivity: [0.1, 4], gyroSensitivity: [0, 10], rumble: [0, 1], deadZone: [0, 0.5], padAim: [0, 1], touchAim: [0, 1],
 };
 export interface Events {
   /** The player picked up another device: 'pad', 'kbm' or 'touch'. */

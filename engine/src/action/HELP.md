@@ -2,48 +2,54 @@
 
 ```ts
 import { game } from 'gecam';
-export default game({
-  title: 'UNIT 12', camera: 'hi8', date: '1993-11-12 23:20', weather: 'rain', controls: 'shooter',
+export default game({ title: 'UNIT 12', camera: 'hi8', date: '1993-11-12 23:20', weather: 'rain', controls: 'shooter',
   build(g) {
     g.place.forest({ size: 80 });
-    g.player.walk({ at: [0, 12], facing: 0, as: 'police_vest' });   // `as`: a body of his own, filmed from the chest, both hands on the gun
-    g.player.torch.on = true;  g.weapons.give('pistol');
+    g.player.walk({ at: [0, 12], facing: 0, as: 'police_vest' });  g.player.torch.on = true;  g.weapons.give('pistol');
     g.fx.stream('fire', [2, -6], { size: 1.3 });                    // burns, crackles and lights the wood
     const man = g.people.add('man_hoodie', { at: [-1, -9], facing: 0 });
     man.fight({ against: [g.player], weapon: 'revolver', skill: 0.3 });
     return { man };
   },
   update(g, s) { if (!g.player.alive) g.end({ won: false, title: 'OFFICER DOWN' }); else if (!s.man.alive) g.end({ won: true, title: 'SUSPECT DOWN' }); },
-  autopilot(g, s, pad) { pad.set('aim', true); if (pad.lookAt(s.man) && g.time % 0.8 < 0.02) pad.press('fire'); },   // press, let go, press
+  autopilot(g, s, pad) { if (!pad.shoot(s.man)) pad.walkTo(s.man, { near: 4 }); },
 });
 ```
 **Player**
 ```ts
-g.player.walk({ at: [0, 4], facing: 0 });   // more: as, health 100, speed 1.75, run 4.6 (m/s), jump true, stamina 14 (seconds of running)
+g.player.walk({ at: [0, 4], facing: 0 });   // more: as, health 100, speed 1.75, run 4.6 (m/s), jump true, stamina 14 (seconds of running), mercy, heals, sleeves, gloves
 g.player.drive(car);  g.player.drive(car, { gears: 'manual' });  g.player.fly(plane);
-g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // gets out
-g.player.usable(door, { label: 'Open', use: () => open() });      // prompt when near and facing it; more: reach 2.1, hold 0 (seconds), when: () => boolean
-g.player.torch = { on: true, battery: 1, drain: 1 / 300 };        // 350 lm: 10 m clear, 20 m shapes; weak and yellow below 15 %. The light button switches it, also when it starts off
-g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;   // fear: trembling hands and view, fades
-g.player.position  .heading  .pitch  .speed  .health  .alive  .crouching  .looking(3)?.object  .person  .vehicle  .carry   // carry: a list of strings, yours
+g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // gets out. What a later walk() does not name stays: wounds, pace, clothes
+const open = g.player.usable(door, { label: 'Open', use: () => swing(), hold: 0, reach: 2.1, when: () => !locked });  open.remove();
+g.player.torch = { on: true, battery: 1, drain: 1 / 300 };        // 350 lm: 10 m clear, 20 m shapes; weak and yellow below 15 %. The light button switches it
+g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;  g.player.lean = 1;   // fear: trembling, fades
+g.player.position  .heading  .pitch  .speed  .health  .alive  .crouching  .lean  .head  .chest  .looking(3)?.object  .person  .vehicle  .carry   // carry: your own list of strings
 ```
+**usable** takes an object, a person or a place. The prompt shows within `reach` metres, less than 57 degrees off the way the player faces, up to 2.2 m higher or lower,
+while `when` says so; the best placed one wins. `hold: 2` = keep the button down for 2 s. Works from a car too. Doors of generated houses bring their own.
+**What one sees.** Without `as`: two forearms and what they hold; no legs, shadow or reflection, and nothing at all with empty hands. With `as` (any person): own arms and gun from
+'chest' and 'head' (there along the sights), own shadow and reflection, and others can film you. `sleeves` for the two forearms: shirt (default) bare jacket desert woodland olive black
+denim or '#6b5a44'; `gloves: true`. A body wears its own clothes.
+**Wounds.** The player has 100 health and suffers 45 % of the harm listed below. With 'shooter' controls a hit is followed by `mercy: 0.8` seconds in which further bullets do a fifth, and
+after `heals: 6` seconds without a wound health comes back within 5 s; 0 turns either off, as in all other games. Five rifle rounds in half a second from 25 m: 47, without mercy 130.
+**Buttons** the engine reads itself: move look run/sprint crouch lean jump interact light fire aim reload melee grenade nextWeapon previousWeapon. Yours: `gadget` (L1 / X) and `map`
+(touchpad / Tab) in 'shooter', `zoom` `nightShot` `notes` in 'walk': `if (g.input.consume('gadget')) ...`. Leaning puts head, lens and shots 35 cm to the side, as far as walls allow.
+Controllers get help with aiming: the view slows down over enemies (`g.ui.targets(fn)`, else whoever fights the player). Strength in the settings, never for the mouse.
+
 **Weapons**: hands, recoil, light, smoke, cartridges, magazines, holes, ricochets and sounds come by themselves. Needs `controls: 'shooter'`.
 ```ts
 g.weapons.give('shotgun');  g.weapons.give('pistol', { rounds: 3, spare: 0 });   // given twice = more ammunition; several: next weapon changes over
-g.weapons.give(null);                                            // empty hands
-g.weapons.current                                                // { id, rounds, spare } or null; for a gauge: () => g.weapons.current?.rounds ?? 0
+g.weapons.give(null);  g.weapons.current;  g.weapons.inSight;    // empty hands;  { id, rounds, spare } or null;  the person a shot would hit now
 g.weapons.onHit((hit, by) => {});                                // every bullet, blow or blast that hits: hit.person .object .surface .point; by === g.player
 g.weapons.fire('rifle', from, to.clone().sub(from), guard);      // a shot from anywhere; people with fight() do this themselves
 g.weapons.blast(point, 1);                                       // explosion that hurts: 1 hand grenade, 3 a car
 ```
-Guns (rounds): pistol 15, revolver 6, shotgun 7, shotgun_hunting 5, smg 30, rifle 30, rifle_ak 30, rifle_bolt 5 (telescope), machine_gun 100; smg, rifles
-and machine_gun fire while held, rifle_bolt does not. Also: grenade, torch, torch_old, radio, microphone, camcorder, crowbar, bat, extinguisher
-(fire button: throw, switch, squelch, raise, swing, spray for 14 s; it puts `fire` streams out and sets their rate to 0).
-A person has 100 health: pistol 42 to the chest, three times that to the head, half to arms and legs, less with distance. The player suffers 45 % of it.
-Bullets go through glass, cloth, leaves and thin wood. Small props fall over, bottles and glasses break. Standing still, crouching and aiming make
-shots good; running, fear and rapid fire spoil them. The gun sinks when running and is pushed back by walls.
-Without a body one sees two forearms: grey-blue sleeves; `assets: ['arm_gloved']` gives a field jacket and gloves, `['arm_bare']` bare
-forearms and a digital watch.
+Rounds, seconds to reload, harm of one shot to a chest at 5/25/100 m (people have 100 health; a head takes three times that, arms and legs half):
+pistol 15, 2.2 s, 40/31/13 | revolver 6, 3.9 s, 59/48/23 | smg 30, 2.6 s, 34/29/14 | rifle 30, 2.7 s, 61/58/47 | rifle_ak 30, 3.1 s, 67/63/50 | machine_gun 100, 6.2 s, 63/60/51
+rifle_bolt 5, 3.4 s, 114/111/100 (telescope) | shotgun 7, 0.6 s a shell, 133/38/1 | shotgun_hunting 5, 0.7 s a shell, 145/56/3. Smg, rifle, rifle_ak and machine_gun fire while held.
+Also: grenade, torch, torch_old, radio, microphone, camcorder, crowbar, bat, extinguisher (fire button: throw, switch, squelch, raise, swing, spray for 14 s; it puts `fire` streams out).
+Bullets go through glass, cloth, leaves and thin wood. Small props fall over, bottles and glasses break. Standing still, crouching and aiming make shots good; running, fear and rapid
+fire spoil them. The gun sinks when running and is pushed back by walls.
 
 **Effects**: all are lit by the lamps, fire and sky of the scene.
 ```ts
@@ -53,14 +59,10 @@ g.fx.stream('exhaust', car.mount('exhaust'));                    // on an object
 g.fx.mark('blood', hit.point, hit.normal, { size: 0.4 });        // sizes in metres; turn in degrees
 g.fx.lens = 0.7;                                                 // rain on the camera's glass, 0..1; it dries when set to 0
 ```
-Kinds: smoke steam dust fire embers sparks muzzle glass splinters blood splash exhaust breath leaves explosion tyre. Size 1 = a camp fire, a
-kicked-up cloud of a metre, a broken pane, a hand grenade (looks and noise only: `weapons.blast` also hurts).
+Kinds: smoke steam dust fire embers sparks muzzle glass splinters blood splash exhaust breath leaves explosion tyre. Size 1 = a camp fire, a metre of dust, a broken pane, a hand grenade.
 Marks (usual size): bullet 0.085 (fits what it hits), crack 0.42, scorch 1.6, blood 0.38, footprint 0.3, skid 0.24 wide (one every half metre), oil 0.7.
-Rain, snow, splashes, dripping roofs, breath in the cold: from the weather (`help sky`), only under open sky. Cars smoke, spark and leave tracks alone.
+Rain, snow, splashes, dripping roofs, breath in the cold come from the weather (`help sky`), only under open sky. Cars smoke, spark and leave tracks alone.
 
-Mistakes people make
-- `burst` in every `update` step where a `stream` belongs. There is room for about 4,000 particles; what is too much is left out.
-- A target passed as a direction: write `to.clone().sub(from)`.
-- Ids only in variables: `give(list[i])` finds nothing to load. Write every id once as a plain string, or list it: `assets: ['rifle', 'smg']`.
-- `controls: 'walk'` with a gun: there is no fire button. Weapon games take 'shooter', and `g.cam.held('head')` when there is no body.
-- A pane that should fall out of its frame must be one mesh of its own with `material.userData.glass = true` and `surface: 'glass'`.
+Mistakes people make: `burst` in every `update` step where a `stream` belongs (room for about 4,000 particles, the rest is left out) | a target passed as a direction: write
+`to.clone().sub(from)` | ids only in variables: write every id once as a plain string, or list it: `assets: ['rifle', 'smg']` | `controls: 'walk'` with a gun: there is no fire button |
+a pane that should fall out of its frame must be one mesh with `material.userData.glass = true` and `surface: 'glass'`.

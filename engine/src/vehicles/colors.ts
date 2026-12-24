@@ -16,11 +16,15 @@ export function colorFor(kind: string, r: Random): string {
   for (const [c, n] of list) if ((t -= n) <= 0) return c;
   return list[0][0];
 }
+const NAMED: Record<string, string> = { white: '#e2e1dc', black: '#17181b', red: '#971419', blue: '#17254a', silver: '#a7abad', grey: '#5f6366', gray: '#5f6366', green: '#26392d', yellow: '#c39a18', beige: '#b3a283', brown: '#5a4231', gold: '#94804f', orange: '#b4500f', maroon: '#5b1a20' };
+/** '#rrggbb' out of whatever a game wrote for a colour. */
+export function hexOf(css: string, where = 'vehicles.add'): string {
+  const t = String(css).trim().toLowerCase(), m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/.exec(t); if (m) return m[1].length === 3 ? '#' + [...m[1]].map((x) => x + x).join('') : t;
+  return NAMED[t] ?? fail(where, `color is "${css}"`, `write it as '#1b1d22', or one of: ${Object.keys(NAMED).join(', ')}.`);
+}
 /** Linear colour, and whether it is one of the greys, silvers and deep blues that had metal flakes in the lacquer. */
 export function paintOf(css: string, where = 'vehicles.add'): { rgb: [number, number, number]; flake: number } {
-  const m = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(css.trim()), named: Record<string, string> = { white: '#e2e1dc', black: '#17181b', red: '#971419', blue: '#17254a', silver: '#a7abad', grey: '#5f6366', gray: '#5f6366', green: '#26392d', yellow: '#c39a18', beige: '#b3a283', brown: '#5a4231', gold: '#94804f', orange: '#b4500f', maroon: '#5b1a20' };
-  if (!m) { const n = named[css.trim().toLowerCase()]; if (n) return paintOf(n); fail(where, `color is "${css}"`, `write it as '#1b1d22', or one of: ${Object.keys(named).join(', ')}.`); }
-  const h = m[1].length === 3 ? [...m[1]].map((x) => x + x).join('') : m[1], c = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), max = Math.max(...c), min = Math.min(...c), sat = max ? (max - min) / max : 0;
+  const h = hexOf(css, where).slice(1), c = [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255), max = Math.max(...c), min = Math.min(...c), sat = max ? (max - min) / max : 0;
   const lin = c.map((x) => (x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4)) as [number, number, number];
   return { rgb: lin, flake: (sat < 0.13 && max > 0.24 && max < 0.72) || (sat > 0.35 && sat < 0.75 && max > 0.2 && max < 0.62 && c[2] >= c[0]) ? 0.4 : 0 };
 }

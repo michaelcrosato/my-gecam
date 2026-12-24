@@ -97,13 +97,17 @@ export function resolve(c: Chassis, balls: readonly Ball[], walls: Walls, out: K
       if (over) { const p = b.r - d; if (p > deep) { deep = p; nx = tx; ny = ty; nz = tz; kind = i; } } else if (d > 0 && l2 < b.r * b.r) { const l = Math.sqrt(l2), p = b.r - l; if (p > deep && l > 1e-4) { deep = p; nx = ex / l; ny = ey / l; nz = ez / l; kind = i; } }
     }
     if (kind < 0) continue;
-    const hx = x - nx * b.r, hy = y - ny * b.r, hz = z - nz * b.r, ax = hx - c.px, ay = hy - c.py, az = hz - c.pz, vx = c.vx + c.wy * az - c.wz * ay, vy = c.vy + c.wz * ax - c.wx * az, vz = c.vz + c.wx * ay - c.wy * ax, vn = vx * nx + vy * ny + vz * nz, tx = vx - nx * vn, ty = vy - ny * vn, tz = vz - nz * vn, vt = Math.hypot(tx, ty, tz);
+    let hx = x - nx * b.r, hy = y - ny * b.r, hz = z - nz * b.r; const at = [hx, hy, hz], g = c.road, tilt = nx * g.x + ny * g.y + nz * g.z, flat = Math.abs(tilt) < 0.75 && c.stands;
+    if (flat) { // a wall beside the road: the push stays in the plane of the road and goes through the middle of the car
+      nx -= g.x * tilt; ny -= g.y * tilt; nz -= g.z * tilt; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l; const up = (hx - c.px) * g.x + (hy - c.py) * g.y + (hz - c.pz) * g.z; hx -= g.x * up; hy -= g.y * up; hz -= g.z * up;
+    }
+    const ax = hx - c.px, ay = hy - c.py, az = hz - c.pz, vx = c.vx + c.wy * az - c.wz * ay, vy = c.vy + c.wz * ax - c.wx * az, vz = c.vz + c.wx * ay - c.wy * ax, vn = vx * nx + vy * ny + vz * nz; let tx = vx - nx * vn, ty = vy - ny * vn, tz = vz - nz * vn; if (flat) { const u = tx * g.x + ty * g.y + tz * g.z; tx -= g.x * u; ty -= g.y * u; tz -= g.z * u; } const vt = Math.hypot(tx, ty, tz);
     if (vn < 0) {
       const j = (-(vn < -1.5 ? 1.12 : 1) * vn) / c.yields(nx, ny, nz, hx, hy, hz); let jt = 0; if (vt > 0.01) jt = Math.min(j * 0.32, vt / c.yields(tx / vt, ty / vt, tz / vt, hx, hy, hz));
       c.kick(nx * j - (tx / (vt || 1)) * jt, ny * j - (ty / (vt || 1)) * jt, nz * j - (tz / (vt || 1)) * jt, hx, hy, hz);
-      if (-vn > out.speed) { out.speed = -vn; out.x = hx; out.y = hy; out.z = hz; out.nx = nx; out.ny = ny; out.nz = nz; out.surface = kinds[kind]; }
+      if (-vn > out.speed) { out.speed = -vn; out.x = at[0]; out.y = at[1]; out.z = at[2]; out.nx = nx; out.ny = ny; out.nz = nz; out.surface = kinds[kind]; }
     }
-    out.scrape = Math.max(out.scrape, vt); if (out.speed <= 0) { out.x = hx; out.y = hy; out.z = hz; out.nx = nx; out.ny = ny; out.nz = nz; out.surface = kinds[kind]; }
+    out.scrape = Math.max(out.scrape, vt); if (out.speed <= 0) { out.x = at[0]; out.y = at[1]; out.z = at[2]; out.nx = nx; out.ny = ny; out.nz = nz; out.surface = kinds[kind]; }
     const p = Math.min(0.12, deep * 0.45); c.px += nx * p; c.py += ny * p; c.pz += nz * p; c.asleep = 0;
   }
 }

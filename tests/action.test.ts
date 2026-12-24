@@ -2,20 +2,30 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Fx } from '../engine/src/action/fx.ts';
 import { GUNS, TOOLS } from '../engine/src/action/guns.ts';
 import { rounder } from '../engine/src/action/hands.ts';
+import { behead } from '../engine/src/action/headless.ts';
 import { Player } from '../engine/src/action/player.ts';
+import { paint, SLEEVES, sleevesOf } from '../engine/src/action/sleeves.ts';
 import { Weapons } from '../engine/src/action/weapons.ts';
+import { Held } from '../engine/src/camera/holders.ts';
+import { HOLDS } from '../engine/src/camera/motion.ts';
 import type { Hit } from '../engine/src/contract.ts';
 import { Assets } from '../engine/src/core/assets.ts';
 import { GecamError } from '../engine/src/core/errors.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { Scripts } from '../engine/src/core/script.ts';
+import { presets } from '../engine/src/input/presets.ts';
+import { readPerson } from '../engine/src/people/load.ts';
+import { J, JOINTS, PARENT } from '../engine/src/people/rig.ts';
 import { registerLoaders } from '../engine/src/props/load.ts';
 import { World } from '../engine/src/world/index.ts';
+import { mentioned } from '../tools/lib/library.mjs';
+import { rig } from './helpers/input.ts';
 
 const LIB = path.join(import.meta.dirname, '../library'), read = (n: string): Record<string, any> => JSON.parse(fs.readFileSync(path.join(LIB, `index/${n}.json`), 'utf8'));
 const items = read('items'), fxs = read('fx'), sounds = read('sounds'), all: Record<string, any> = Object.fromEntries(Object.entries({ ...items, ...fxs, ...sounds }).map(([id, it]) => [id, { id, ...it }]));
@@ -38,7 +48,8 @@ before(async () => {
 /** Presses of a player, by name. */
 class Pad {
   down = new Set<string>(); fresh = new Set<string>(); rumbles = 0; x = 0; y = 0;
-  actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch'];
+  actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch', 'lean', 'jump'];
+  tilt = 0; value = (n: string) => (n === 'lean' ? this.tilt : 0);
   held = (n: string) => this.down.has(n);
   pressed = (n: string) => this.fresh.has(n);
   released = () => false;
@@ -46,17 +57,18 @@ class Pad {
   vector = () => ({ x: this.x, y: this.y }); look = () => ({ yaw: 0, pitch: 0 }); rumble = () => { this.rumbles++; }; hum = () => {}; lookScale = 1;
 }
 interface Lab { g: any; pad: Pad; w: Weapons; fx: Fx; lines: string[]; heard: string[]; run(seconds: number, each?: (t: number) => void): void; press(n: string): void }
-/** A concrete floor and nothing else. `player: false` leaves out the one who holds things. */
-function lab(o: { seed?: number; player?: boolean } = {}): Lab {
+/** A concrete floor and nothing else. `player: false` leaves out the one who holds things; `lens` films through a real holder; `input` replaces the scripted pad. */
+function lab(o: { seed?: number; player?: boolean; controls?: string; lens?: 'hand' | 'head' | 'chest'; input?: any } = {}): Lab {
   const assets = new Assets({ items: all, bytes: async () => new Uint8Array() }), scripts = new Scripts(), pad = new Pad(), lines: string[] = [], heard: string[] = [], eye = V(0, 1.6, 0);
   for (const [k, v] of loaded) (assets as any).ready.set(k, v);
   const view: any = { index: 0, overscan: 1.06, lighting: { width: 720, height: 540, motion: { format: 'rgba16float', width: 720, height: 540, depthOrArrayLayers: 1, dimension: '2d' } }, model: { sensor: { shutter: 1 / 60 } }, settings: { exposure: 0.01 }, electronics: { zoom: 1 } };
-  const g: any = { scene: new THREE.Scene(), rng: new Random(o.seed ?? 1), assets, time: 0, made: new Map(), engine: { view }, input: pad, sky: { wind: { speed: 1.5, heading: 40 }, falling: 0, wet: 0, snowing: false }, lines, log: (...x: unknown[]) => lines.push(x.join(' ')),
+  const g: any = { scene: new THREE.Scene(), rng: new Random(o.seed ?? 1), assets, time: 0, made: new Map(), engine: { view, tick: 0 }, spec: { controls: o.controls ?? 'walk' }, input: o.input ?? pad, sky: { wind: { speed: 1.5, heading: 40 }, falling: 0, wet: 0, snowing: false }, lines, log: (...x: unknown[]) => lines.push(x.join(' ')),
     cam: { position: eye, quaternion: new THREE.Quaternion(), fov: 60, shakes: 0, shake() { g.cam.shakes++; }, focus() {}, focusOn: null, holder: { body: true, shake: 1 }, held() {} }, sound: { play: (id: string) => { heard.push(id); return { stop() {} }; }, contact() {} }, ui: {},
     after: (t: number, fn: () => void) => scripts.run(function* () { yield t; fn(); }, 'after') };
   g.world = new World(g); g.world.add(box(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); g.player = new Player(g); if (o.player !== false) g.player.walk({ at: [0, 0], facing: 0 }); else g.player.warp([60, 60]);
-  g.fx = new Fx(g); g.weapons = new Weapons(g);
-  const step = () => { g.time += DT; scripts.step(DT); if (o.player !== false) { g.player.step(DT); eye.set(g.player.position.x, g.player.position.y + 1.6, g.player.position.z); g.cam.quaternion.setFromEuler(new THREE.Euler((g.player.pitch * Math.PI) / 180, (-g.player.heading * Math.PI) / 180, 0, 'YXZ')); } g.world.step(DT); g.weapons.step(DT); g.fx.step(DT); g.weapons.frame(); g.fx.frame(DT); view.index++; pad.fresh.clear(); };
+  g.fx = new Fx(g); g.weapons = new Weapons(g); g.made.set('player', g.player); g.made.set('weapons', g.weapons);
+  const real = o.lens ? new Held(g, o.lens, 1) : null; if (real) { real.shake = 0; g.cam.holder = real; }
+  const step = () => { g.time += DT; scripts.step(DT); o.input?.update(DT); if (o.player !== false) { g.player.step(DT); if (!real) eye.set(g.player.position.x, g.player.position.y + 1.6, g.player.position.z); if (!real) g.cam.quaternion.setFromEuler(new THREE.Euler((g.player.pitch * Math.PI) / 180, (-g.player.heading * Math.PI) / 180, 0, 'YXZ')); } g.world.step(DT); g.weapons.step(DT); g.fx.step(DT); real?.step(DT, g.cam); g.weapons.frame(); g.fx.frame(DT); view.index++; pad.fresh.clear(); };
   return { g, pad, w: g.weapons, fx: g.fx, lines, heard, press: (n) => pad.fresh.add(n), run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { each?.(i / 60); step(); } } };
 }
 const box = (x: number, y: number, z: number, w: number, h: number, d: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial()); m.position.set(x, y, z); return m; };
@@ -148,6 +160,81 @@ describe('effects', () => {
   test('sparks bounce and nothing falls through the floor', () => { const { fx, run } = lab({ player: false }); fx.burst('sparks', V(0, 1.5, -4), { count: 60 }); let low = 9; run(1.5, () => { for (let i = 0; i < fx.sprites.n; i++) low = Math.min(low, fx.sprites.place(i, V(0, 0, 0)).y); }); assert.ok(low > -0.2, `${low}`); });
   test('marks stick to what moves and go when it goes', () => { const { g, fx, run } = lab({ player: false }), door = g.world.add(box(0, 1, -3, 1, 2, 0.05), { surface: 'wood', moves: true }); fx.impact(g.world.ray(V(0, 1, 0), V(0, 0, -1), 9)!, V(0, 0, -1)); run(0.05); const m = new THREE.Matrix4(), p = V(0, 0, 0), where = () => { fx.marks.mesh.getMatrixAt(0, m); return p.setFromMatrixPosition(m); }; assert.ok(Math.abs(where().z + 2.97) < 0.01); door.position.x = 2; door.updateMatrixWorld(true); run(0.05); assert.ok(Math.abs(where().x - 2) < 0.02); g.world.remove(door); run(0.05); assert.ok(where().y < -1000); });
   test('drops come onto the lens when asked and dry afterwards', () => { const { fx, run } = lab({ player: false }), drops = () => (fx as any).glassy?.drops.length ?? 0; run(1); assert.equal((fx as any).glassy, null, 'costs nothing until it is asked for'); fx.lens = 1; run(20); assert.ok(drops() > 20 && drops() <= 46, `${drops()}`); fx.lens = 0; run(25); assert.equal(drops(), 0); });
+});
+
+describe('leaning', () => {
+  const tilt = (g: any) => (new THREE.Euler().setFromQuaternion(g.cam.quaternion, 'YXZ').z * 180) / Math.PI;
+  test('moves the lens 35 cm to the side, tilts it 12 degrees, and comes back', () => {
+    for (const how of ['hand', 'head', 'chest'] as const) { const { g, pad, run } = lab({ lens: how }); run(1); const x = g.cam.position.x, y = g.cam.position.y; pad.tilt = 1; run(0.8); assert.ok(Math.abs(g.cam.position.x - x - 0.35) < 0.02, `${how}: ${g.cam.position.x - x}`); assert.ok(Math.abs(tilt(g) + 12) < 0.5, `${how}: ${tilt(g)}`); assert.ok(y - g.cam.position.y < 0.08); assert.ok(g.player.lean > 0.99 && g.player.position.x === 0, 'the feet stay'); pad.tilt = -1; run(1); assert.ok(Math.abs(g.cam.position.x - x + 0.35) < 0.02); assert.ok(tilt(g) > 11); pad.tilt = 0; run(1); assert.equal(g.player.lean, 0); assert.ok(Math.abs(g.cam.position.x - x) < 0.02); }
+  });
+  test('shots come from round the corner, and hands and lens stay together', () => {
+    const go = (lean: number) => { const { g, w, pad, run } = lab({ lens: 'head' }); g.world.add(box(-1.65, 1.5, -1, 3.6, 3, 0.3), { surface: 'concrete' }); const p = dummy(g, 0.36, -8); w.give('rifle', { rounds: 5 }); pad.down.add('aim'); pad.tilt = lean; run(1); const seen = w.inSight === p; pad.down.add('fire'); run(0.1); const sight = w.hands!.thing!.points.sight.getWorldPosition(V(0, 0, 0)); return { hits: p.hits.length, seen, off: Math.abs(sight.x - g.cam.position.x) }; };
+    const out = go(1), back = go(0); assert.ok(out.hits > 0 && out.seen); assert.ok(back.hits === 0 && !back.seen); assert.ok(out.off < 0.03, `the sights are ${out.off} beside the lens`);
+  });
+  test('stops at walls, also when they come nearer', () => { const at = (wall: number) => { const { g, pad, run } = lab(); g.world.add(box(wall + 0.1, 1.5, 0, 0.2, 3, 6), { surface: 'concrete' }); pad.tilt = 1; run(1); const right = g.player.lean; pad.tilt = -1; run(1); assert.ok(g.player.lean < -0.99, 'the other side is free'); return right; }; assert.ok(at(3) > 0.99); assert.ok(Math.abs(at(0.41) - 0.6) < 0.02, `${at(0.41)}`); assert.ok(at(0.28) < 0.25); });
+  test('running ends it, walking does not', () => { const { g, pad, run } = lab(); pad.tilt = 1; pad.y = 1; run(1); assert.ok(g.player.lean > 0.99); const slow = g.player.speed; pad.down.add('sprint'); run(1); assert.ok(g.player.lean < 0.02 && g.player.speed > 2 * slow); });
+  test('bullets find the head where it is, not where it was, and the legs where they are', () => { const shot = (x: number, y: number) => { const { g, w, pad, run } = lab(); pad.tilt = 1; run(1); w.fire('pistol', V(x, y, -6), V(0, 0, 1), {}); return g.player.health < 100; }; assert.ok(shot(0.35, 1.58)); assert.ok(!shot(0, 1.58)); assert.ok(shot(0.05, 0.4)); assert.ok(!shot(0.4, 0.4)); });
+  test('works by itself in games without the button, and says what is wrong', () => { const { g, pad, run } = lab(); g.player.lean = -1; run(1); assert.ok(g.player.lean < -0.99); assert.ok(Math.abs(g.player.head.x + 0.35) < 0.01 && g.player.chest.x < -0.2); pad.tilt = 1; run(1); assert.ok(g.player.lean > 0.99, 'the button wins'); explains(() => { g.player.lean = NaN; }, /NaN/, /-1/); });
+  test('a worn body bends too', () => { const { g, pad, run } = lab(), seen: any = {}; g.player.person = { alive: true, body: { lean: [0, 0, 0], meshes: [] }, object: new THREE.Object3D(), position: V(0, 0, 0), hold() {}, aimAt() {}, drive(o: any) { seen.x = o.position.x; } }; pad.tilt = 1; run(1); assert.ok(g.player.person.body.lean[1] < -0.45); assert.ok(Math.abs(seen.x - 0.2) < 0.01); });
+});
+
+describe('wounds', () => {
+  const burst = (o: object, n = 5) => { const { g, w, run } = lab({ controls: 'shooter' }); g.player.walk({ at: [0, 0], ...o }); run(0.1); for (let i = 0; i < n; i++) { w.fire('rifle', V(0, 1.2, -25), V(0, 0, 1), {}); run(0.1); } return 100 - g.player.health; };
+  test('a burst from round a corner frightens, it does not kill at once', () => { const soft = burst({}), hard = burst({ mercy: 0 }); assert.ok(soft > 40 && soft < 55, `${soft}`); assert.equal(hard, 100); assert.equal(burst({}, 14), 100, 'staying in the open does'); });
+  test('all pellets of one shot count', () => { const { g, w, run } = lab({ controls: 'shooter' }); run(0.1); w.fire('shotgun', V(0, 1.2, -4), V(0, 0, 1), {}); assert.ok(g.player.health < 60, `${g.player.health}`); });
+  test('health comes back after some quiet, if the game wants it', () => {
+    const { g, w, run } = lab({ controls: 'shooter' }); w.fire('rifle', V(0, 1.2, -5), V(0, 0, 1), {}); const low = g.player.health; run(5.5); assert.equal(g.player.health, low); g.player.hurt(5); run(5.5); assert.equal(g.player.health, low - 5, 'a new wound starts the wait again'); run(6); assert.equal(g.player.health, 100);
+    const h = lab({ controls: 'shooter' }); h.g.player.walk({ at: [0, 0], heals: 0 }); h.g.player.hurt(30); h.run(20); assert.equal(h.g.player.health, 70); const o = lab({ controls: 'walk' }); o.g.player.hurt(30); o.run(20); assert.equal(o.g.player.health, 70, 'only shooters heal by themselves'); const d = lab({ controls: 'shooter' }); d.g.player.hurt(200); d.run(20); assert.equal(d.g.player.alive, false);
+  });
+  test('whoever gets out of a car keeps wounds, pace and clothes', () => { const { g } = lab(); g.player.walk({ at: [0, 0], health: 80, speed: 2, sleeves: 'olive' }); g.player.hurt(30); g.player.walk({ at: [3, 0] }); assert.equal(g.player.health, 50); assert.equal((g.player as any).o.speed, 2); assert.equal(g.player.wear.sleeves, 'olive'); g.player.walk({ at: [3, 0], health: 100 }); assert.equal(g.player.health, 100); });
+  test('mistakes are explained', () => { const { g } = lab(); explains(() => g.player.walk({ mercy: -1 }), /mercy/, /0 for none/); explains(() => g.player.walk({ heal: 3 }), /heal/, /heals/); });
+});
+
+describe('sleeves and gloves', () => {
+  test('cloth is painted over cloth and leather over skin, light and dark stay', () => {
+    const px = () => Uint8ClampedArray.from([[70, 70, 75], [35, 35, 38], [200, 150, 125], [110, 75, 60]].flatMap((c) => [...c, 255])), warm = (a: Uint8ClampedArray, i: number) => a[i * 4] - a[i * 4 + 2];
+    const red = px(); paint(red, 4, 1, { base: [160, 56, 48] }, false); assert.ok(warm(red, 0) > 70 && red[0] > red[4], 'red cloth, its fold darker'); assert.deepEqual([...red.slice(8)], [...px().slice(8)], 'skin stays skin');
+    const glove = px(); paint(glove, 4, 1, null, true, -9); assert.deepEqual([...glove.slice(0, 8)], [...px().slice(0, 8)]); assert.ok(glove[8] < 100 && glove[8] > glove[12], 'leather');
+    const camo = new Uint8ClampedArray(64 * 100 * 4).fill(70); paint(camo, 64, 100, sleevesOf('desert', 'test').cloth, false); assert.ok(new Set(Array.from({ length: 6400 }, (_, i) => camo.slice(i * 4, i * 4 + 3).join())).size >= 4, 'more than one colour');
+  });
+  test('names and colours are understood, others explained; a body has its own', () => { for (const k of Object.keys(SLEEVES)) assert.ok(items[sleevesOf(k, 'test').arm], k); assert.deepEqual(sleevesOf('#a03', 'test').cloth!.base, [170, 0, 51]); const { g } = lab(); explains(() => g.player.walk({ sleeves: 'dessert' }), /dessert/, /desert/); explains(() => g.player.walk({ sleeves: '#12' }), /#12/, /#6b5a44/); explains(() => g.player.walk({ as: 'soldier_desert', gloves: true }), /without a body/, /own clothes/); });
+  test('the hands change clothes when the player does, in the middle of a game', () => { const { g, w, run } = lab(); w.give('pistol'); run(0.3); const was = w.hands!.root.children.length, arm = w.hands!.root.children[0]; g.player.walk({ at: [0, 0], sleeves: 'bare', gloves: true }); run(0.1); assert.equal(w.hands!.root.children.length, was); assert.ok(!w.hands!.root.children.includes(arm)); assert.ok(w.hands!.thing); });
+  test('the packer loads the arm a game asks for', () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-')); try { fs.writeFileSync(path.join(dir, 'game.ts'), "g.player.walk({ at: [0, 0], sleeves: 'bare' });"); const ids = mentioned(dir, all); assert.ok(ids.has('arm_bare') && !ids.has('arm_gloved')); } finally { fs.rmSync(dir, { recursive: true }); } });
+});
+
+describe('a lens on the forehead', () => {
+  test('sees no head, helmet or hair of its own; the stand-in for shadows and mirrors keeps them', async () => {
+    const people = read('people'), p = await readPerson({ id: 'soldier_desert', ...people.soldier_desert }, bare(path.join(LIB, people.soldier_desert.files.model))), bones = JOINTS.map((n) => { const b = new THREE.Bone(); b.name = n; return b; }); JOINTS.forEach((_, i) => { if (PARENT[i] >= 0) bones[PARENT[i]].add(bones[i]); });
+    const meshes = p.parts.map((x) => { const m = new THREE.SkinnedMesh(x.geometry, new THREE.MeshStandardMaterial()); m.name = x.name; m.skeleton = new THREE.Skeleton(bones, bones.map(() => new THREE.Matrix4())); return m; }), whole = meshes.map((m) => m.geometry.index!.count), who = { body: { meshes } };
+    const under = (j: number): boolean => { for (; j >= 0; j = PARENT[j]) if (j === J.head) return true; return false; }, onHead = () => { let n = 0; for (const m of meshes) { const g = m.geometry, I = g.index!, S = g.attributes.skinIndex, W = g.attributes.skinWeight; if (m.visible) for (let t = 0; t < I.count; t++) { let w = 0; for (let k = 0; k < 4; k++) if (under(S.getComponent(I.getX(t), k))) w += W.getComponent(I.getX(t), k); if (w > 0.9) n++; } } return n; };
+    const before = onHead(), rays = p.far.shape.I.length; assert.ok(before > 3000); behead(who, true); assert.ok(onHead() < before * 0.01, `${onHead()} corners of ${before} are left`); assert.equal(meshes.find((m) => m.name === 'eyes')!.visible, false); assert.ok(meshes.find((m) => m.name === 'cloth')!.geometry.index!.count > whole[0] * 0.9, 'arms and body stay'); assert.equal(p.far.shape.I.length, rays);
+    behead(who, false); assert.deepEqual(meshes.map((m) => m.geometry.index!.count), whole); assert.ok(meshes.every((m) => m.visible));
+  });
+  test('the head comes off only for that camera and goes back on for every other', () => { const { g, run } = lab(), mesh = new THREE.SkinnedMesh(new THREE.SphereGeometry(1, 4, 3), new THREE.MeshStandardMaterial()), b = new THREE.Bone(); b.name = 'head'; mesh.skeleton = new THREE.Skeleton([b], [new THREE.Matrix4()]); const n = mesh.geometry.attributes.position.count; mesh.geometry.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(new Uint16Array(n * 4), 4)); mesh.geometry.setAttribute('skinWeight', new THREE.Float32BufferAttribute(Float32Array.from({ length: n * 4 }, (_, i) => (i % 4 ? 0 : 1)), 4)); g.player.person = { alive: true, body: { lean: [0, 0, 0], meshes: [mesh] }, object: new THREE.Object3D(), position: V(0, 0, 0), hold() {}, aimAt() {}, drive() {} };
+    for (const [spec, seen] of [[HOLDS.chest, true], [HOLDS.head, false], [HOLDS.hand, true], [HOLDS.head, false], [undefined, true]] as const) { g.cam.holder = { body: true, shake: 1, motion: { spec } }; run(0.05); assert.equal(mesh.visible, seen); } });
+});
+
+describe('help for the stick of a controller', () => {
+  /** Degrees the view turns while the stick is held a little to the right, with somebody standing `side` metres beside the line of sight, ten metres away. */
+  const turned = (o: { side?: number; foe?: boolean; wall?: boolean; help?: number; named?: boolean; mouse?: boolean; aim?: boolean; unarmed?: boolean } = {}) => {
+    const r = rig({ actions: presets.shooter() }), { g, w, run } = lab({ input: r.input, controls: 'shooter' }); if (o.help !== undefined) r.input.set({ padAim: o.help }); if (!o.unarmed) w.give('rifle'); r.pad.press('R1'); run(0.4); r.pad.rest(); run(0.1);
+    const p = dummy(g, o.side ?? 0, -10); p.joint = () => { const x = new THREE.Object3D(); x.position.set(o.side ?? 0, 1.3, -10); return x; }; p.at = () => p.position; g.made.set('people', { all: [p], hostile: (a: unknown, b: unknown) => a === p && b === g.player && o.foe !== false }); if (o.named) g.made.set('ui', { foes: () => [p] }); if (o.wall) g.world.add(box(0, 1.5, -5, 8, 3, 0.2), { surface: 'concrete' });
+    const h = g.player.heading, turn = () => { const d = g.player.heading - h; return d > 180 ? d - 360 : d; }; if (o.aim) { r.pad.press('L2'); run(0.3); return turn(); } if (o.mouse) { r.keys.down('KeyP'); r.keys.up('KeyP'); run(0.05); for (let i = 0; i < 10; i++) { r.input.bot.look('look', -0.004, 0); run(1 / 60); } return turn(); }
+    r.pad.stick('right', 0.45, 0); run(10 / 60); return turn();
+  };
+  test('turns more slowly over an enemy, and only there', () => { const free = turned({ foe: false }), over = turned(); assert.ok(over < free * 0.8 && over > free * 0.4, `${over} of ${free}`); assert.ok(Math.abs(turned({ side: 6 }) - free) < 1e-6, 'not when he is far beside'); assert.ok(Math.abs(turned({ wall: true }) - free) < 1e-6, 'nobody behind a wall is given away'); assert.ok(Math.abs(turned({ unarmed: true }) - free) < 1e-6); });
+  test('goes by the setting and by the list of the game', () => { const free = turned({ foe: false }); assert.ok(Math.abs(turned({ help: 0 }) - free) < 1e-6); assert.ok(turned({ help: 1 }) < turned({ help: 0.3 })); assert.ok(turned({ foe: false, named: true }) < free * 0.8); });
+  test('comes to him a little when aiming starts', () => { const k = turned({ side: 0.9, aim: true }); assert.ok(k > 0.8 && k < 5.1, `${k} of 5.1 degrees`); assert.ok(Math.abs(turned({ side: 0.9, aim: true, help: 0 })) < 1e-6); });
+  test('never touches the mouse', () => { assert.ok(Math.abs(turned({ mouse: true }) - turned({ mouse: true, foe: false })) < 1e-9); });
+});
+
+describe('the help page', () => {
+  const text = fs.readFileSync(path.join(import.meta.dirname, '../engine/src/action/HELP.md'), 'utf8');
+  test('is short, and its numbers are those of the engine', () => {
+    assert.ok(text.trim().split('\n').length <= 70);
+    for (const [id, g] of Object.entries(GUNS)) { const m = new RegExp(`(?:^|\\| )${id} (\\d+), ([\\d.]+) s(?: a shell)?, (\\d+)/(\\d+)/(\\d+)`, 'm').exec(text); assert.ok(m, id); assert.equal(+m[1], g.rounds, id); assert.ok(Math.abs(+m[2] - g.reload) < 0.05, id); if (g.pellets === 1) [5, 25, 100].forEach((d, i) => assert.ok(Math.abs(+m[3 + i] - g.damage * 0.5 ** (d / g.half)) <= 1, `${id} at ${d} m`)); }
+    for (const k of Object.keys(SLEEVES)) assert.ok(text.includes(k), k); for (const k of Object.keys(TOOLS)) assert.ok(text.includes(k), k);
+  });
 });
 
 describe('mistakes are explained', () => {
