@@ -42,6 +42,6 @@ export default game({
   autopilot(g, s, pad) {               // plays with the same buttons a player has: title screen, tests and `play` use it
     const next = s.reels.find((r) => r.parent);
     if (!next) return void pad.walkTo([0, 44], { run: true });
-    if (pad.walkTo(next, { near: 1.3 }) && pad.lookAt(next)) pad.press('interact');
+    if (pad.walkTo(next, { near: 1.3, run: s.found === 2 }) && pad.lookAt(next)) pad.press('interact');
   },
 });

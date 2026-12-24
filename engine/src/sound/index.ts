@@ -149,6 +149,8 @@ export class Sound implements SoundPart {
     this.ways = new Ways(g.world); this.lines = new Lines(this.assets);
     this.beds = new Beds({ bed: (id, gain, fade) => this.bed(id, gain, fade), play: (id, o) => (this.need(id) ? this.play(id, o) : null), need: (id) => this.need(id), mic: this.ear }, this.rng.fork('beds'));
     const sky = g.sky as any; if (sky && !sky.onLightning) sky.onLightning = (d: number) => this.thunder(d);
+    // As soon as the world is built, while the page still warms up: the first step must be heard.
+    void Promise.resolve().then(() => this.surfaces());
     const loose = (g.world as any).bodies; if (loose && !loose.onKnock) loose.onKnock = (b: any, own: Surface, on: Surface, at: Vector3, speed: number) => this.knock(b, own, on, at, speed);
   }
 
@@ -348,7 +350,7 @@ export class Sound implements SoundPart {
   }
   private anyStep(): string | null { for (const [ids] of Object.values(STEP)) if (this.assets.has(ids[0])) return ids[0]; return null; }
   /** Steps on everything this world is made of must be there before somebody walks on it. */
-  private surfaces(): void { const world = this.g.world as any, seen = new Set<Surface>(); for (const list of [world.solids, world.moving]) if (Array.isArray(list)) for (const x of list) seen.add(x.surface); if (!this.g.player.person && !this.g.player.speed && !(this.g as any).made?.get('people')) return; for (const s of seen) if (STEP[s]) { for (const id of STEP[s][0]) this.need(id); if (RUN[s]) this.need(RUN[s]!); } }
+  private surfaces(): void { const world = this.g.world as any, seen = new Set<Surface>(); for (const list of [world.solids, world.moving]) if (Array.isArray(list)) for (const x of list) seen.add(x.surface); const p = this.g.player as any; if (!p.person && !p.speed && p.mode !== 'walk' && !(this.g as any).made?.get('people')) return; for (const s of seen) if (STEP[s]) { for (const id of STEP[s][0]) this.need(id); if (RUN[s]) this.need(RUN[s]!); } }
 
   /** Picks a take; never the same twice in a row. */
   private take(s: Source): void {

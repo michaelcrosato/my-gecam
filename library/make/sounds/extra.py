@@ -9,6 +9,7 @@ BASE = "https://huggingface.co/datasets/Fhrozen/FSD50k/resolve/main/clips/"
 # id: (clip, kind, seconds, loudness at 1 m in dB, description, tags, author)
 X = {
  "birds_take_off": ("dev/138029", "seq", 4, 74, "A flock of birds takes off in fright", "wings flapping pigeons startled flock", "AMTR"),
+ "step_sand": ("dev/335181", "set", 7, 48, "Walking on dry sand, single steps", "footsteps beach desert dune walk", "jorgepotter"),
  "wing_flaps": ("dev/330963", "set", 3, 62, "Quick wing beats of one bird", "bird flapping wings", "Adam_N"),
 }
 S = []

@@ -36,6 +36,15 @@ test('a machine without the speech model keeps every game going, and says what t
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('a scoreboard of the game\'s own that can say() is no speaker, and helpers get a way out', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-voices-')), notes = async (code: string) => { fs.writeFileSync(path.join(dir, 'game.ts'), code); return (await prepareVoices(dir, { tools: path.join(dir, 'none'), say: () => {} })).notes.join('\n'); };
+  try {
+    assert.equal(await notes("class Board { say(text: string, o: { big?: boolean } = {}): void { this.t = text; } }\nconst gfx = new Board(); gfx.say('WRECK AHEAD'); const b = { say: (t: string) => t }; b.say('FINAL LAP');"), '');
+    const own = await notes("import { gfx } from 'somewhere'; gfx.say('WRECK AHEAD');"); assert.match(own, /If "gfx" is no person but an object of your own/);
+    const helper = await notes("const shout = (who: any, text: string) => who.say(text, { loud: true }); shout(s.guard, 'Hey! You there!');"); assert.match(helper, /g\.sound\.prepare\("Hey! You there!", \{ voice: 'man' \}\)/);
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('short lines lie ready in the library, whole and under the right name', () => {
   const at = new URL('../library/voices/phrases', import.meta.url), all = Object.entries(JSON.parse(fs.readFileSync(at.pathname + '.json', 'utf8'))) as [string, [number, number, number, string]][], sound = fs.readFileSync(at.pathname + '.bin'); assert.ok(all.length > 200, `${all.length}`); let end = 0;
   for (const [key, [from, size, seconds, text]] of all) { const [voice, how] = key.split('.'); assert.equal(from, end, 'one after the other'); end = from + size; assert.equal(sound.toString('latin1', from, from + 4), 'OggS', key); assert.ok(seconds > 0.25 && seconds < 5, `${key}: ${seconds} s`); assert.equal(keyOf({ voice: voice as any, how: how as any, text }), key); }

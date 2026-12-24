@@ -3,8 +3,8 @@ import type { World } from './index.ts';
 
 const CELL = 0.45, STEP = 0.36, BODY = 0.28; // what `walk` can climb, with a little to spare
 interface Node { x: number; z: number; y: number; cost: number; guess: number; from: Node | null; open: boolean }
-/** Where a body needs room: heights, and sides of the line it walks. The middle finds thin walls and table edges. */
-const ROOM = [[0.42, -1], [0.42, 1], [0.42, 0], [1.35, -1], [1.35, 1], [1.1, 0]] as const;
+/** Where a body needs room: heights, and sides of the line it walks. The low ones find logs too high to step over, the middle finds thin walls. */
+const ROOM = [[0.34, -1], [0.34, 1], [0.34, 0], [1.35, -1], [1.35, 1], [1, 0]] as const;
 const remembered = new WeakMap<World, { version: number; floors: Map<string, number | null>; links: Map<string, boolean> }>();
 
 /** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */

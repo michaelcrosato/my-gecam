@@ -179,11 +179,16 @@ export function ownLines(file = path.join(ROOT, 'engine/src/people/mind.ts')) {
   return out;
 }
 
+/** Does a game have objects of its own with a method say(), a scoreboard for example? Then not every .say() is speech. */
+function definesSay(code) {
+  for (const m of code.matchAll(/(?<![.\w$])say\s*(\(|[:=]\s*(?:async\s*)?(?:function\b|\(|[\w$]+\s*=>))/g)) { if (m[1] !== '(') return true; if (/^\s*(?::[^;{]*)?\{/.test(code.slice(closing(code, m.index + m[0].length - 1) + 1))) return true; }
+  return false;
+}
 /** Every spoken line in a game's source: who.say('...'), g.sound.speak('...'), and what lists, choices and small helper functions feed into them. */
 export function written(files) {
-  const out = [], texts = files.map((f) => (typeof f === 'string' ? { file: f, text: fs.readFileSync(f, 'utf8') } : f));
+  const out = [], texts = files.map((f) => (typeof f === 'string' ? { file: f, text: fs.readFileSync(f, 'utf8') } : f)); out.ownSay = false;
   for (const { file, text } of texts) {
-    const { code, strings } = lex(text), line = (i) => text.slice(0, i).split('\n').length, inside = (a, b) => strings.filter((s) => s.from >= a && s.to <= b);
+    const { code, strings } = lex(text); out.ownSay ||= definesSay(code); const line = (i) => text.slice(0, i).split('\n').length, inside = (a, b) => strings.filter((s) => s.from >= a && s.to <= b);
     // Strings that are compared with something, or pick something, are not spoken.
     const said = (a, b) => inside(a, b).filter((s) => !/(?:[=!]==?|\bcase|\bin)\s*$/.test(code.slice(Math.max(a, s.from - 12), s.from)) && !/^\s*(?:[=!]==?|\bin\b)/.test(code.slice(s.to, s.to + 8)) && !/^\s*:/.test(code.slice(s.to, s.to + 3).replace(/^\s*:(?=[^=]*$)/, (m) => (/[?]/.test(code.slice(a, s.from)) ? '' : m))));
     const seen = new Set();
@@ -254,7 +259,9 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
     if (!l.text || l.dynamic) { const shape = l.text?.replace(/\$\{[^}]*\}/g, '...') ?? l.code; if (l.text ? !heard.some((h) => matches(l.text, h.text)) : !tables) notes.push(`${where(l)}: "${shape}" is put together while the game runs, and the autopilot never said it.\n  Fix: write the possible sentences out in full in the source, for example in a list, or name each with g.sound.prepare(text, { voice }) when the game begins; until then it is a murmur.`); continue; }
     if (byText.has(plan(l.text, 'man').text.toLowerCase())) continue;
     const person = cast[l.who] ?? cast[src.cast[l.who]?.name] ?? null, voice = l.voice ?? person?.voice ?? byWho.get(l.who)?.voice ?? (src.cast[l.who]?.voice || null) ?? (l.call === 'say' && everyone.length === 1 ? everyone[0] : null);
-    if (!voice || !CAST[voice]) { lost.push([plan(l.text, 'man').text.toLowerCase(), voice ? `${where(l)}: there is no voice "${voice}".\n  Fix: ./gecam find --kind voice` : `${where(l)}: nobody knows who says "${l.text}".\n  Fix: keep the speaker in the state that build() returns, under the name "${l.who}", or let the autopilot get there.`]); continue; }
+    // An object of the game's own that is no person: a scoreboard, a teletype. What it says is not spoken.
+    if (!voice && l.call === 'say' && src.ownSay && !Object.hasOwn(src.cast ?? {}, l.who)) continue;
+    if (!voice || !CAST[voice]) { lost.push([plan(l.text, 'man').text.toLowerCase(), voice ? `${where(l)}: there is no voice "${voice}".\n  Fix: ./gecam find --kind voice` : `${where(l)}: nobody knows who says "${l.text}".\n  Fix: keep the speaker in the state that build() returns, under the name "${l.who}", or name the line once when the game begins: g.sound.prepare(${JSON.stringify(l.text)}, { voice: 'man' }).${l.call === 'say' ? ` If "${l.who}" is no person but an object of your own, call its method something else than say().` : ''}`]); continue; }
     const p = plan(l.text, voice, l.mood ?? person?.mood ?? src.cast[l.who]?.mood ?? byWho.get(l.who)?.mood ?? 'calm', l.loud); const room = l.radio ?? (l.over || (l.call === 'speak' && !l.placed && OFF.test(voice)) ? roomOf(voice) : null); if (p.text) want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}) });
   }
   // Who fights or is afraid also says things nobody wrote, and the autopilot hears only some of them.

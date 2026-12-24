@@ -28,7 +28,7 @@ export default game({
   },
 
   update(g, s) {
-    for (const p of s.people) if (!p.done && (!p.who.alive || p.who.mood === 'calm')) { p.done = true; g.log(p.who.alive ? 'gave up' : 'down'); s.partner.say(p.who.alive ? 'One in custody!' : 'Suspect down!'); }
+    for (const p of s.people) if (!p.done && (!p.who.alive || p.who.mood === 'calm')) { p.done = true; const alive = p.who.alive; g.log(alive ? 'gave up' : 'down'); g.after(1.5, () => s.partner.say(alive ? 'One in custody!' : 'Suspect down!')); }
     if (!g.player.alive) g.end({ won: false, title: 'OFFICER DOWN' });
     if (s.people.every((p) => p.done)) g.end({ won: true, title: 'HOUSE CLEAR', lines: [`${s.people.filter((p) => p.who.alive).length} brought out alive`] });
   },

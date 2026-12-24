@@ -4,7 +4,7 @@ import type { Surface } from '../contract.ts';
 export type Touch = readonly [ids: readonly string[], gain: number, rate: number];
 /** Walking, and running where a recording of that exists. */
 export const STEP: Record<Surface, Touch> = {
-  asphalt: [['step_concrete'], 0.9, 0.97], concrete: [['step_concrete'], 1, 1], gravel: [['step_gravel'], 1, 1], dirt: [['step_forest'], 0.8, 0.94], grass: [['step_grass'], 1, 1], leaves: [['step_leaves'], 1, 1], mud: [['step_mud'], 1, 1], sand: [['step_snow'], 0.6, 0.86],
+  asphalt: [['step_concrete'], 0.9, 0.97], concrete: [['step_concrete'], 1, 1], gravel: [['step_gravel'], 1, 1], dirt: [['step_forest'], 0.8, 0.94], grass: [['step_grass'], 1, 1], leaves: [['step_leaves'], 1, 1], mud: [['step_mud'], 1, 1], sand: [['step_sand'], 1, 1],
   snow: [['step_snow'], 1, 1], ice: [['step_concrete'], 0.7, 1.12], wood: [['step_wood', 'step_wood_hollow'], 1, 1], carpet: [['step_carpet'], 1, 1], tile: [['step_tile'], 1, 1], metal: [['step_metal'], 1, 1], water: [['step_water'], 1, 1], glass: [['step_glass'], 1, 1], cloth: [['step_carpet'], 0.9, 0.95], flesh: [['step_carpet'], 1, 0.9],
 };
 export const RUN: Partial<Record<Surface, string>> = { concrete: 'step_concrete_run', asphalt: 'step_concrete_run', gravel: 'step_gravel_run' };

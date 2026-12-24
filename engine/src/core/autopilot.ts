@@ -84,7 +84,13 @@ export class Bot implements Pad {
     // Caught on something: sidestep, and look for another way.
     this.stuck = p.position.distanceTo(this.was) < 0.004 ? this.stuck + 1 / 60 : 0;
     this.was.copy(p.position);
-    if (this.stuck > 0.6) { this.v.vector('move', this.g.rng.chance(0.5) ? 0.9 : -0.9, -0.3); if (this.stuck > 1.1) { this.route = null; this.stuck = 0; } }
+    if (this.stuck > 0.5) {
+      // Still here since the last time: back off a little further, to the other side, before trying the same way again.
+      const again = p.position.distanceTo(this.trap.at) < 1.5 && this.g.time - this.trap.when < 12;
+      this.trap = { at: p.position.clone(), when: this.g.time, times: again ? this.trap.times + 1 : 1, way: -this.trap.way, until: this.g.time + 0.35 + 0.35 * Math.min(6, again ? this.trap.times : 0) };
+      this.route = null; this.stuck = 0;
+    }
+    if (this.g.time < this.trap.until) this.v.vector('move', this.trap.way * 0.9, this.trap.times > 1 ? -0.7 : -0.2);
     return false;
   }
   private inView(goal: Vector3, what: unknown): boolean {
@@ -100,6 +106,7 @@ export class Bot implements Pad {
     }
     return this.walk.left;
   }
+  private trap = { at: new Vector3(1e9, 0, 0), when: -99, times: 0, way: 1, until: -1 };
   private walk = { to: new Vector3(1e9, 0, 0), at: -9, left: 0 };
   private runName(): string { return this.g.input.actionNames().includes('run') ? 'run' : this.g.input.actionNames().includes('sprint') ? 'sprint' : 'crouch'; }
 
