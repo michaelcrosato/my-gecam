@@ -120,7 +120,7 @@ export class Space {
       while (todo.length) { const c = todo.pop()!, i = c % nx, j = (c - i) / nx; for (const [a, b] of SIDES) { const k = (j + b) * nx + i + a; if (i + a >= 0 && j + b >= 0 && i + a < nx && j + b < nz && !seen[k] && !real[k] && this.grid[k] !== WALL) { seen[k] = 1; todo.push(k); } } }
       for (let k = 0; k < seen.length; k++) if (!seen[k] && this.grid[k] !== WALL) real[k] = 1;
     }
-    this.real = real;
+    this.real = real; this.got = null;
   }
   /** Can one really get from every door to every other, and to where one stands? */
   passable(): boolean { if (!this.keys.length) return true; const f = this.flood(...BODIES[1], false); return f.all; }
@@ -246,8 +246,15 @@ export class Space {
     for (let i = 0; i < 400 && out.length < n; i++) { const x = this.rng.range(this.x0 + 0.3, this.x1 - 0.3), z = this.rng.range(this.z0 + 0.3, this.z1 - 0.3); if ((!reach || reach[Math.floor((z - this.z0) / CELL) * this.nx + Math.floor((x - this.x0) / CELL)] === 1) && this.fits(x, z, 180, 0.62, 0.62, true) && this.empty(x, z)) out.push({ x, z }); }
     return out;
   }
-  /** Nearest free standing place to a point, within `reach` metres. */
-  close(x: number, z: number, reach = 0.6): { x: number; z: number } | null { const k = this.nearest(this.sums([], false), x, z, BODIES[1], Math.round(reach / CELL)); return k < 0 ? null : { x: this.x0 + ((k % this.nx) + 0.5) * CELL, z: this.z0 + (Math.floor(k / this.nx) + 0.5) * CELL }; }
+  /** Nearest place to a point, within `reach` metres, where one can stand and get to from the doors. */
+  close(x: number, z: number, reach = 0.6): { x: number; z: number } | null {
+    const seen = (this.got ??= this.flood(...BODIES[1], false).seen), i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL), n = Math.round(reach / CELL);
+    let best: { x: number; z: number } | null = null, least = Infinity;
+    for (let b = -n; b <= n; b++) for (let a = -n; a <= n; a++) { const p = i + a, q = j + b, d = a * a + b * b; if (p >= 0 && q >= 0 && p < this.nx && q < this.nz && d < least && seen[q * this.nx + p]) { least = d; best = { x: this.x0 + (p + 0.5) * CELL, z: this.z0 + (q + 0.5) * CELL }; } }
+    return best;
+  }
+  /** Where one gets to from the doors, round everything solid. Reckoned once, until something solid is added. */
+  private got: Uint8Array | null = null;
   /** Is there really nothing solid within arm's reach of the hips? */
   private empty(x: number, z: number): boolean { return !this.real || this.cells(x, z, 180, 0.62, 0.62, (i) => i >= 0 && !this.real![i]); }
   /** A place on the floor for a person: free all round, far from the doors if wanted. */

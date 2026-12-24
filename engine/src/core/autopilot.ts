@@ -67,7 +67,8 @@ export class Bot implements Pad {
 
   walkTo(to: Place | Target, o: { run?: boolean; near?: number } = {}): boolean {
     const p = this.g.player, goal = this.where(to), near = o.near ?? 0.9, d = Math.hypot(goal.x - p.position.x, goal.z - p.position.z);
-    if (d < near && Math.abs(goal.y - p.position.y) < 1.6) { this.v.vector('move', 0, 0); this.v.set('run' in (this.g.input as any).actionNames?.() ? 'run' : this.runName(), false); this.route = null; return true; }
+    // Near means near on foot: three metres away behind a wall is not there yet.
+    if (d < near && Math.abs(goal.y - p.position.y) < 1.6 && (d < 0.8 || this.onFoot(goal) < near * 1.6 + 0.8)) { this.v.vector('move', 0, 0); this.v.set('run' in (this.g.input as any).actionNames?.() ? 'run' : this.runName(), false); this.route = null; return true; }
     if (!this.route || this.route.to.distanceTo(goal) > 1 || this.g.time - this.route.at > 2.5 || !this.route.way.length) this.route = { to: goal, way: this.g.world.path(p.position, goal), at: this.g.time };
     const way = this.route.way;
     while (way.length > 1 && Math.hypot(way[0].x - p.position.x, way[0].z - p.position.z) < 0.55) way.shift();
@@ -85,6 +86,16 @@ export class Bot implements Pad {
     if (this.stuck > 0.6) { this.v.vector('move', this.g.rng.chance(0.5) ? 0.9 : -0.9, -0.3); if (this.stuck > 1.1) { this.route = null; this.stuck = 0; } }
     return false;
   }
+  /** Metres still to walk along the path to a place, worked out twice a second. */
+  private onFoot(goal: Vector3): number {
+    const p = this.g.player.position, r = this.walk;
+    if (this.g.time - r.at > 0.5 || r.to.distanceTo(goal) > 0.5) {
+      let from = p, sum = 0; for (const w of this.g.world.path(p, goal)) { sum += from.distanceTo(w); from = w; }
+      this.walk = { to: goal.clone(), at: this.g.time, left: sum + from.distanceTo(goal) };
+    }
+    return this.walk.left;
+  }
+  private walk = { to: new Vector3(1e9, 0, 0), at: -9, left: 0 };
   private runName(): string { return this.g.input.actionNames().includes('run') ? 'run' : this.g.input.actionNames().includes('sprint') ? 'sprint' : 'crouch'; }
 
   drive(route: Route, o: { kmh?: number; skill?: number } = {}): void {

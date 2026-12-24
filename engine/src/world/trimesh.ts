@@ -56,9 +56,9 @@ export class TriMesh {
         const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x, det = e1x * px + e1y * py + e1z * pz;
         if (Math.abs(det) < 1e-14) continue;
         const inv = 1 / det, tx = ox - ax, ty = oy - ay, tz = oz - az, v = (tx * px + ty * py + tz * pz) * inv;
-        if (v < 0 || v > 1) continue;
+        if (v < -1e-5 || v > 1.00001) continue; // a hair wider than the triangle: a ray along a seam must hit one of the two
         const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x, w = (dx * qx + dy * qy + dz * qz) * inv;
-        if (w < 0 || v + w > 1) continue;
+        if (w < -1e-5 || v + w > 1.00001) continue;
         const d = (e2x * qx + e2y * qy + e2z * qz) * inv;
         if (d > 1e-6 && d < best) { best = d; hit = t; }
       }

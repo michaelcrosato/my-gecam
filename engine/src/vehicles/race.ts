@@ -64,11 +64,11 @@ export class Race implements Done {
     else if (grid !== false) (o.cars as Car[]).forEach((c, i) => { const cols = l.half > 3.4 ? 2 : 1, side = cols === 2 ? (i % 2 ? 1 : -1) * Math.min(2.2, l.half * 0.45) : 0, d = l.wrap((grid ?? 0) - 6 - i * (cols === 2 ? 8 : 11)); l.at(d, side); c.place([l.x, l.y + 0.05, l.z], Math.atan2(l.hx, -l.hz) / RAD, 0); });
     const every = T.stallCount ? Math.max(1, Math.floor(T.stallCount / o.cars.length)) : 1, rng = v.g.rng.fork('race'), life = (x: unknown): number => (typeof x === 'number' ? x * route.length : x ? this.length * 0.72 : 0);
     this.list = o.cars.map((car: Car, i: number) => {
-      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player) car.driver = new Follow(v, route, { skill: o.skill }); car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres) car.tyres = 1; if (o.fuel) car.fuel = 1; const at = { d: 0, side: 0 };
+      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player && car !== v.mine) car.driver = new Follow(v, route, { skill: o.skill }); car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres) car.tyres = 1; if (o.fuel) car.fuel = 1; const at = { d: 0, side: 0 };
       if (this.lane) { const p = T.stalls!(i * every).point, w = this.lane.find(p, null); at.d = w.d; at.side = w.side; }
       return { car, name: car.name, place: i + 1, lap: 0, distance: 0, gap: 0, down: 0, finished: null, best: null, last: null, out: false, stops: 0, pit: null, wait: 0, from: q.d, at: q.d, lapAt: 0, trail: [], still: 0, call: false, stall: at, work: 0, took: 0, had: 0, burn: 0, tank: 1, luck: rng.next(), push: 0 } as Runner;
     });
-    if (this.lane) this.zone = [Math.min(...this.list.map((s) => s.stall.d)) - 55, Math.max(...this.list.map((s) => s.stall.d)) + 45];
+    if (this.lane) { const ends = [...this.list.map((s) => s.stall.d), ...(T.stallCount ? [0, T.stallCount - 1].map((n) => this.lane!.find(T.stalls!(n).point, null).d) : [])]; this.zone = [Math.min(...ends) - 55, Math.max(...ends) + 45]; }
     this.list.forEach((s) => { s.distance = l.ahead(grid === false ? s.at : typeof grid === 'number' ? grid : 0, s.at); }); if (this.countdown <= 0) this.go(); else this.lamp('red');
   }
   get done(): boolean { return this.state === 'over'; }
@@ -120,7 +120,7 @@ export class Race implements Done {
 
   // ------------------------------------------------------------------------------------------------ pit stops
   private wants(s: Runner, c: Car): boolean {
-    if (this.first !== null || !this.lane) return false; const left = this.laps ? this.laps - s.lap - (s.distance / this.line.length - s.lap) : (this.length - s.distance) / this.line.length, burn = Math.max(s.burn, this.rules.fuel && !s.burn ? this.line.length / c.life.fuel : 0), dry = this.rules.fuel && c.fuel < Math.min(burn * (1.5 + s.luck * 5), burn * left + 0.02), bald = this.rules.tyres && c.tyres < 0.2 + 0.18 * s.luck && left > 2.5 + s.luck * 2;
+    if (this.first !== null || !this.lane) return false; const left = this.laps ? this.laps - s.lap - (s.distance / this.line.length - s.lap) : (this.length - s.distance) / this.line.length, burn = Math.max(s.burn, this.rules.fuel && !s.burn ? this.line.length / c.life.fuel : 0), dry = this.rules.fuel && c.fuel < Math.min(Math.max(burn * 1.5, Math.min(burn * (1.5 + s.luck * 5), 0.4)), burn * left + 0.02), bald = this.rules.tyres && c.tyres < 0.2 + 0.18 * s.luck && left > 2.5 + s.luck * 2;
     return dry || c.flat >= 0 || bald || (this.flag === 'yellow' && left > 4 && ((this.rules.tyres && c.tyres < 0.62) || (this.rules.fuel && c.fuel < 0.55)));
   }
   private pits(s: Runner, c: Car, q: { d: number; side: number }, dt: number): void {

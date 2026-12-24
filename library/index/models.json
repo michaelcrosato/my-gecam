@@ -558,7 +558,7 @@
  },
  "bench_street": {
   "kind": "model",
-  "about": "Slatted street bench with iron legs (5.0 x 0.85 x 1.8 m wide, high, deep)",
+  "about": "Slatted street bench with iron legs (2.4 x 0.85 x 0.66 m wide, high, deep)",
   "tags": [
    "bench",
    "street",
@@ -570,13 +570,13 @@
   },
   "data": {
    "size": [
-    5.009,
+    2.363,
     0.85,
-    1.765
+    0.659
    ],
    "surface": "wood"
   },
-  "bytes": 33264,
+  "bytes": 20208,
   "licence": "CC-BY-4.0",
   "author": "KhanSaab",
   "source": "https://sketchfab.com/3d-models/b87cf7e5d5724968a453e13c565ebb70"
@@ -5358,27 +5358,28 @@
  },
  "oil_drum_rusty": {
   "kind": "model",
-  "about": "Blue steel drum, worn (0.63 x 0.93 x 0.64 m wide, high, deep)",
+  "about": "Rusty steel drum, dented, with oil stains (0.64 x 0.89 x 0.57 m wide, high, deep)",
   "tags": [
    "barrel",
    "desert",
-   "warehouse"
+   "warehouse",
+   "old"
   ],
   "files": {
    "model": "models/oil_drum_rusty.glb"
   },
   "data": {
    "size": [
-    0.634,
-    0.928,
-    0.639
+    0.636,
+    0.89,
+    0.571
    ],
    "surface": "metal"
   },
-  "bytes": 27676,
-  "licence": "CC0-1.0",
-  "author": "Serhii Khromov",
-  "source": "https://polyhaven.com/a/barrel_03"
+  "bytes": 15676,
+  "licence": "CC-BY-4.0",
+  "author": "Sunbox Games",
+  "source": "https://sketchfab.com/3d-models/c879b42696634752892c7f5e747c4ae4"
  },
  "oil_drum_red": {
   "kind": "model",
@@ -5664,7 +5665,7 @@
  },
  "water_cooler": {
   "kind": "model",
-  "about": "White water cooler with a bottle (0.92 x 1.3 x 0.32 m wide, high, deep)",
+  "about": "White water cooler with a bottle (0.37 x 1.3 x 0.33 m wide, high, deep)",
   "tags": [
    "office"
   ],
@@ -5673,13 +5674,13 @@
   },
   "data": {
    "size": [
-    0.923,
+    0.369,
     1.3,
-    0.318
+    0.333
    ],
    "surface": "wood"
   },
-  "bytes": 44908,
+  "bytes": 52384,
   "licence": "CC-BY-4.0",
   "author": "Mehdi Shahsavan",
   "source": "https://sketchfab.com/3d-models/fea47b4738774f238b2914b8852c7bb1"
@@ -7607,7 +7608,7 @@
  },
  "sandbag": {
   "kind": "model",
-  "about": "Single sandbag (0.94 x 0.13 x 0.50 m wide, high, deep)",
+  "about": "Single flat sandbag (0.94 x 0.13 x 0.50 m wide, high, deep)",
   "tags": [
    "desert",
    "war"

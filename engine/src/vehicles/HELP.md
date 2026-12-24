@@ -12,34 +12,45 @@ Japan `sedan_jp` `coupe_jp` 230 km/h `gt_jp` 250, four-wheel drive `fastback_jp`
 Europe `sedan_eu` 214 `hatch_eu` hot hatch `compact_eu` | racing `touring_car` `stock_car` | `motorcycle` `jeep_army` `carrier_army` (tracks) |
 wrecks `wreck_crashed` `wreck_burnt` `wreck_rusty` `wreck_jp`; any id becomes one with `wear: 'rusty' | 'burnt' | 'crashed'`.
 
-**add** options: `at`, `facing` (heading or place), `color` '#rrggbb' or a name (else what was common then), `plate` text, `dirt` 0..1, `speed` in m/s it already has,
-`driver`, `parked: true` (engine off, nobody in it), `tune`: factors, 1 = as built: `power grip mass brakes gearing stiff drag steer balance`, and `down` 0..1 (race car wings).
+**add** options: `at`, `facing` (heading or place), `color` '#rrggbb' or a name (else what was common then), `name` for lists and captions, `plate`, `dirt` 0..1,
+`speed` in m/s it already has, `driver`, `parked: true` (engine off), `tune`: factors, 1 = as built: `power grip mass brakes gearing stiff drag steer balance`,
+and `down` 0..1 (race car wings). A car that nobody drives stands with its brake on, on hills too, until somebody drives it or hits it hard.
 
 **Read** `car.speed` m/s along the nose, `car.kmh`, `car.rpm`, `car.gear` (-1 reverse), `car.position`, `car.velocity`, `car.heading` degrees, `car.slide` 0..1 tyres sliding,
-`car.lateral` g to the right, `car.onGround`, `car.surface` ('asphalt' 'grass' 'gravel' ...), `car.upsideDown`, `car.damage` 0..1 (engine loses power, lamps and glass break), `car.wrecked`.
+`car.lateral` g to the right, `car.draft` 0..1 in a slipstream, `car.tyres` and `car.fuel` 1..0, `car.onGround`, `car.surface` ('asphalt' 'grass' ...), `car.upsideDown`,
+`car.damage` 0..1 (loses power, lamps and glass break), `car.wrecked`. Distance, side and lane come from the road: `road.route.nearest(car.position)`.
 **Set** `car.lights = 'off' | 'low' | 'high'` (drivers switch them on at night by themselves), `car.indicator`, `car.siren = true`, `car.beacon = true` (lamps only), `car.horn(0.5)`,
-`car.place(at, facing, speed)` to move it, `car.fragile = 0.3` for a tough one, `car.controls = { steer: -1..1, throttle, brake, handbrake }` when nobody drives, `car.remove()`.
-`g.vehicles.help = 'easy' | 'normal' | 'off'`: how much the player's car catches slides. `g.player.drive(car, { gears: 'manual' })`: E and Q shift.
+`car.place(at, facing, speed)`, `car.fragile = 0.3` for a tough one, `car.limit` m/s, `car.puncture('fr')`, `car.remove()`, and when nobody drives
+`car.controls = { steer: -1..1, throttle, brake, handbrake }`. `g.vehicles.help = 'easy' | 'normal' | 'off'`: how much the player's car catches slides.
 
-**Drivers.** Give one with `car.driver = ...`, at any time, also at full speed; `null` lets go. Make it once and keep it, not in every `update`.
+**Drivers.** `car.driver = ...` at any time, also at full speed; `null` lets go. Make one and keep it, not a new one in every `update`.
 ```ts
 car.driver = g.vehicles.follow(road.route, { kmh: 90, lane: 1 });          // traffic manners: keeps the lane, indicates, overtakes (overtake: false never does)
-car.driver = g.vehicles.follow(track.line, { skill: 0.9 });                // no lane and 150 km/h or more: races. Racing line, brakes late, finds gaps
+car.driver = g.vehicles.follow(track, { skill: 0.9 });                     // a whole track, or no lane and 150 km/h or more: races, uses the whole width
 cop.siren = true; cop.driver = g.vehicles.chase(car, { distance: 8, skill: 0.9 });   // takes the way you took; ram: true hits you
 ```
-`skill` 0..1 is the share of the car's grip it uses in bends and how few mistakes it makes: 0.95 a professional (98 %, hardly ever touches anybody), 0.85 quick (88 %),
-0.7 careful (76 %), 0.5 slow (60 %). Two equal cars, 0.95 against 0.85: 200 m apart after about 80 s. To make a rival faster, `tune` its car as well.
-Your own driver is `{ step(car, dt) { car.controls.throttle = 1; ... } }`. Several police cars: give each another `distance` (6, 14, 25), one of them `ram: true`.
+`skill` 0..1 is the share of the grip used in bends and how few mistakes: 0.95 a professional (98 %, hardly touches anybody), 0.85 quick (88 %), 0.7 careful (76 %),
+0.5 slow (60 %). Close racing: everybody within 0.03. Equal cars, 0.95 against 0.85: 200 m apart after 80 s. Your own driver is `{ step(car, dt) { car.controls.throttle = 1; } }`.
 
-**traffic**(route, o): `perKm` cars per km, `kmh`, `ids` (default: the everyday cars your game names, those of the country first), `oncoming: 'left' | 'right'` puts cars of
-the other direction on that half of a two-way road. Returns `{ count, stop() }`. Up to 90 cars.
+**traffic**(route, o): `perKm`, `kmh`, `ids` (default: the everyday cars your game names, those of the country first), `oncoming: 'left' | 'right'` puts cars of the other
+direction on that half of a two-way road. Returns `{ count, stop() }`. Up to 90 cars.
 
-**race**(route, o): puts everybody on the grid, holds them until the lights go out, counts laps, places and gaps. Cars without a driver get one, except the player's.
+**race**(track or route, o): grid, lights, laps, places, gaps, and if you want tyres, petrol, pit stops and yellow flags. Cars without a driver get one, except the player's.
 ```ts
-const race = g.vehicles.race(track.line, { cars: [mine, ...others], laps: 5, countdown: 5, skill: 0.85 });   // or km: 8 on a road with two ends
-race.countdown  race.state /* 'grid' 'racing' 'over' */  race.time  race.standings  // leader first: { car, place, lap, distance, gap (s), best (s), finished, out }
-race.of(mine).place;   race.lead(mine, rival);  /* metres ahead */   race.onEvent = (what, who) => { ... };   // 'lights' 'go' 'lap' 'finish' 'out'
+const track = g.place.raceTrack({ layout: 'oval' }), names = ['Kowalski', 'Bodine', 'Tully', 'Reyes', 'Marsh', 'Odom', 'Pruitt', 'Hale', 'Vance', 'Sutter', 'Coyle', 'Ware'];
+const cars = names.map((name, i) => { const c = g.vehicles.add('stock_car', { at: [0, 0], name, tune: { power: 1 + (i % 4) * 0.01 } }); c.driver = g.vehicles.follow(track, { skill: 0.94 - (i % 5) * 0.005 }); return c; });
+g.player.drive(cars[8]);                                                     // starts ninth
+const race = g.vehicles.race(track, { cars, laps: 30, countdown: 5, tyres: true, fuel: true, cautions: true });
+g.ui.race(() => race.board(cars[8]));                                        // lap, position, time, speed, names and gaps as on television
+race.onEvent = (what, who) => { if (what === 'yellow') g.ui.caption('CAUTION', who.name, { style: 'race' }); };   // also lights go lap green white pit served finish out
+// update: if (race.of(cars[8]).finished !== null) g.end({ won: race.of(cars[8]).place <= 3 });    autopilot: pad.drive(track.route, { skill: 0.97 })
 ```
+Options: `laps` or `km`, `countdown` seconds (0: rolling), `skill` for those without a driver, `grid: false` leaves them where they stand; `tyres`, `fuel`: `true` = one stop is needed, or the
+laps they last; `cautions`. Read `race.state` 'grid' 'racing' 'over', `.flag`, `.countdown`, `.time`, `.standings` (leader first) and `race.of(car)`: `place lap distance gap` (s) `down` (laps) `best last`
+`finished out stops pit` ('coming' 'lane' 'served' 'leaving') `wait` (s). `race.lead(a, b)` metres ahead, `race.call(car)` orders a driver in. 20 cars finish 30 laps of the oval in 13 minutes.
+**Pit stop** for the player: drive down `track.pit`, stop at a stall: 12 to 18 s for tyres and petrol; full throttle leaves early with what is done. The limiter holds 80 km/h by itself.
+**Slipstream** works for everybody: up to half the drag behind another car. Worn tyres lose 17 % of their grip, a burst one more than half. Rubbing door to door costs nothing, walls do.
+
 **Camera** `g.cam.mount(car, name)`: `driver` beside the driver's head | `eyes` | `passenger` | `rear` back seat | `dash` | `behind` out of the back window | `face` the driver |
 `bonnet` `bumper` `roof` `tail` `chase` | `wheel_fl` `wheel_fr` `wheel_rl` `wheel_rr`. From outside: `g.cam.trackside(track.route, car)`, `g.cam.helicopter(car)`.
 
@@ -47,13 +58,12 @@ A police chase, complete:
 ```ts
 const road = g.place.highway({ scene: 'desert', km: 10 }), at = (d) => { const p = road.route.at(d, road.lane(1)); return { at: p.point, facing: p.heading }; };
 const suspect = g.vehicles.add('sedan_us_old', { ...at(120), driver: g.vehicles.follow(road.route, { kmh: 170, skill: 0.75 }) });
-const mine = g.vehicles.add('police_us', at(60)), partner = g.vehicles.add('police_us', at(30));
-g.player.drive(mine); mine.siren = true; partner.siren = true; partner.driver = g.vehicles.chase(suspect, { distance: 14 });
-g.vehicles.traffic(road.route, { perKm: 4, kmh: 85, ids: ['sedan_us', 'pickup_us', 'van_us'] });
-// update: if (suspect.wrecked || (suspect.kmh < 5 && g.time > 20)) g.end({ won: true });
+const mine = g.vehicles.add('police_us', at(60)), partner = g.vehicles.add('police_us', { ...at(30), driver: g.vehicles.chase(suspect, { distance: 14 }) });
+g.player.drive(mine); mine.siren = partner.siren = true; g.vehicles.traffic(road.route, { perKm: 4, kmh: 85, ids: ['sedan_us', 'pickup_us', 'van_us'] });
+// update: if (suspect.wrecked) g.end({ won: true });       several police cars: another distance for each (6, 14, 25), one of them ram: true
 ```
-What you get without asking: engine, tyre and crash sounds, skid marks, smoke, dents, broken lamps, steam, rumble and triggers of the pad, people hurt when hit, a figure at the wheel.
-Headlights: a tap flashes them, holding the button switches them. `reset` puts the player back on the road.
+Without asking you get: engine, tyre and crash sounds, skid marks, smoke, dents, broken lamps, steam, rumble and triggers of the pad, people hurt when hit, a figure at the wheel.
+Player: a tap on the headlight button flashes, holding it switches; `reset` goes back to the road; `g.player.drive(car, { gears: 'manual' })` shifts with E and Q.
 
-Mistakes people make: `[x, z]` for a car on a bridge or expressway (use `route.at(d, side).point`); a new driver in every `update`; setting `controls` of a car that has a driver;
-`lane` or less than 150 km/h for a race driver (that is traffic); mixing up `speed` (m/s) and `kmh`; more than about 20 cars close together (traffic hides the rest).
+Mistakes people make: `[x, z]` for a car on a bridge or expressway (use `route.at(d, side).point`); a new driver in every `update`; `controls` of a car that has a driver; `lane`, or
+less than 150 km/h, for a race driver (that is traffic); `track.line` for a race (one car wide: pass `track`); mixing up `speed` (m/s) and `kmh`; more than 20 cars close together.

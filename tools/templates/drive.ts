@@ -8,7 +8,7 @@ export default game({
   help: ['Flash your lights behind a rival to start a duel.', 'Get 200 metres ahead to win it.'],
 
   build(g) {
-    const road = g.place.expressway({ km: 14, seed: 4, tunnels: 3 }), start = road.route.at(0, 1);
+    const road = g.place.expressway({ km: 14, seed: 4, tunnels: 3 }), start = road.route.at(0, road.lane(1));
     const car = g.vehicles.add('coupe_jp', { at: start.point, facing: start.heading, color: '#1b1d22', tune: { power: 1.6 } });
     g.vehicles.traffic(road.route, { perKm: 7, kmh: 90 });
     g.player.drive(car);

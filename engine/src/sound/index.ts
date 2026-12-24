@@ -48,6 +48,8 @@ class Source implements Playing {
   behind = false;
   /** Whispered; and how much louder than usual somebody speaks to be heard, dB. */
   hushed = false; lift = 0; lifted = false;
+  /** From a small loudspeaker: neither deep nor very high notes. */
+  small = false;
   /** Laid over the programme: factor from pascal to the recorded signal. */
   mix = 0;
   /** Waits in the commentary booth; called when it is its turn. */
@@ -241,10 +243,10 @@ export class Sound implements SoundPart {
   /** Music laid over the finished programme: titles, credits, the score of a documentary, a jingle. With `from` it comes from a loudspeaker in the scene instead. */
   music(id: string | null, o: { from?: Target; gain?: number; over?: boolean } = {}): Playing {
     this.song?.stop(1.2); this.song = null; if (id === null) return NOTHING;
-    const u = options('sound.music', o, { from: 'object?', gain: ['number', 1], over: 'boolean?' }), over = u.over ?? !u.from; let clip = this.assets.get<Clip>(id, 'music', 'sound.music');
+    const u = options('sound.music', o, { from: 'object?', gain: ['number', 1], over: 'boolean?' }), over = u.over ?? !u.from, clip = this.assets.get<Clip>(id, 'music', 'sound.music');
     if (over && u.from) fail('sound.music', 'music cannot be laid over the programme and come from something in the scene', 'use either `over: true` or `from: radio`.');
-    if (!over) clip = through(clip, 'tv');
-    const s = new Source(clip, { gain: u.gain, rate: 1, loop: !!clip.info.loop, target: u.from ?? null }); if (over) { s.place = 'over'; s.mix = 0.1 / (P0 * amp(clip.info.spl)); } else if (u.from) { s.beam = 4; s.size = 0.3; } else { s.place = 'camera'; s.gain *= 0.5; } this.song = s; return this.begin(s);
+    // A small loudspeaker swallows the bass, so people turn it up.
+    const s = new Source(clip, { gain: u.gain * (over ? 1 : 2), rate: 1, loop: !!clip.info.loop, target: u.from ?? null }); s.small = !over; if (over) { s.place = 'over'; s.mix = 0.1 / (P0 * amp(clip.info.spl)); } else if (u.from) { s.beam = 4; s.size = 0.3; } else { s.place = 'camera'; s.gain *= 0.5; } this.song = s; return this.begin(s);
   }
 
   /** Loudness at the microphone, 0 silence .. 1 deafening: things that listen can use it. The same in every replay. */
@@ -363,7 +365,7 @@ export class Sound implements SoundPart {
   private wake(s: Source): void {
     const c = s.clip, r = c.rate, [a, b] = c.info.loop ?? [0, c.seconds]; this.hand(c); s.id = this.number();
     const looped = s.loop, span = b - a, t = Math.max(0, s.t), from = looped ? a + (t % span) : s.from + t, late = s.t < 0 ? -s.t / s.rate : 0;
-    this.out!.send({ start: { id: s.id, buf: c.num, from: from * r, to: looped ? b * r : (s.from + s.long) * r, ...(looped ? { loop: [a * r, b * r] as [number, number] } : {}), wait: late, fade: t > 0.02 ? 0.03 : s.place === 'over' && s.loop ? 0.3 : 0, over: s.place === 'over' } });
+    this.out!.send({ start: { id: s.id, buf: c.num, from: from * r, to: looped ? b * r : (s.from + s.long) * r, ...(looped ? { loop: [a * r, b * r] as [number, number] } : {}), wait: late, fade: t > 0.02 ? 0.03 : s.place === 'over' && s.loop ? 0.3 : 0, over: s.place === 'over', small: s.small } });
   }
 
   private where(t: Target, out: Vector3): Vector3 { const o = t as any; if (o.isObject3D) { o.updateWorldMatrix(true, false); return out.setFromMatrixPosition(o.matrixWorld); } return out.copy(o.position); }
@@ -375,7 +377,7 @@ export class Sound implements SoundPart {
     const c = s.clip, pa = c.info.pa * s.gain, now = s.t < 0 ? 0 : c.at(s.from + (s.loop && c.info.loop ? c.info.loop[0] + (s.t % (c.info.loop[1] - c.info.loop[0])) : s.t));
     if (s.place !== 'world') {
       if (s.behind) { const g = pa / 0.32; this.reach = g; v.copy(this.front).negate(); this.capsules(f, n, g); f[n + 3] = 15000; f[n + 5] = s.rate; f[n + 6] = pa; f[n + 7] = 0; return (g * now) ** 2; }
-      const over = s.place === 'over', a = over ? pa * s.mix * (s.speech ? 1 : this.dip) : pa / 0.5; this.reach = a; f[n + 1] = f[n + 2] = a; f[n + 3] = 20000; f[n + 4] = 1; f[n + 5] = s.rate; f[n + 6] = over ? 0 : pa; f[n + 7] = 0; return over ? 0 : (a * now) ** 2;
+      const over = s.place === 'over', a = over ? pa * s.mix * (s.speech ? 1 : this.dip) : pa / 0.5; this.reach = a; f[n + 1] = f[n + 2] = a; f[n + 3] = s.small ? 6500 : 20000; f[n + 4] = 1; f[n + 5] = s.rate; f[n + 6] = over ? 0 : pa; f[n + 7] = 0; return over ? 0 : (a * now) ** 2;
     }
     if (s.target) { const p = s.person as any; if (p) { this.where(p, s.at); s.at.y += p.crouching ? 1.1 : 1.55; if (s.look <= 0 && typeof p.joint === 'function') { const h = p.joint('head'); if (h) { this.where(h, w); s.up = w.y - s.at.y; } } s.at.y += s.up; } else { this.where(s.target, s.at); s.at.y += s.up; } } else if (!s.checked) s.at.y += s.up;
     const straight = s.at.distanceTo(this.ear);
@@ -384,7 +386,7 @@ export class Sound implements SoundPart {
     s.checked = true;
     const to = s.way.via ?? s.at, r = s.way.via ? Math.max(s.way.length, straight) : straight, d = Math.max(s.size, r); v.subVectors(to, this.ear); const l = v.length() || 1; v.multiplyScalar(1 / l);
     if (s.away >= 0) { const vr = clamp((r - s.away) / dt, -330, 330); s.pace += ((Math.abs(vr) > 300 ? 0 : vr) - s.pace) * 0.4; } else s.pace = 0; s.away = r;
-    let loss = s.way.db, hz = Math.min(s.way.hz, clamp(40000 / Math.sqrt(d), 400, 20000));
+    let loss = s.way.db, hz = Math.min(s.way.hz, s.small ? 6500 : 20000, clamp(40000 / Math.sqrt(d), 400, 20000));
     if (s.beam && s.target) { const h = (s.target as any).heading as number | undefined; if (h !== undefined) { const a = 0.5 + 0.5 * (Math.sin(h * RAD) * v.x - Math.cos(h * RAD) * v.z); loss += s.beam * a; hz *= 1 - 0.45 * a; } }
     // Behind the glass of a car: everything outside comes through the body, also our own tyres, horn and siren; the indicator, the radio and passengers do not.
     if (this.inside) {

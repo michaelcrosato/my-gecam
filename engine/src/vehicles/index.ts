@@ -143,9 +143,9 @@ export class Vehicles implements VehiclesPart {
       const b = c.body; let best = 0, shove = 0; if (!c.rail && !b.asleep && b.speed > 18) for (const o of this.all) {
         if (o === c || o.gone) continue; const dx = o.position.x - c.position.x, dz = o.position.z - c.position.z; if (dx * dx + dz * dz > 4900) continue; const along = -(dx * b.bx + dz * b.bz), same = o.body.bx * b.bx + o.body.bz * b.bz; if (same < 0.85 || o.body.speed < 12) continue;
         const x = Math.abs(dx * b.rx + dz * b.rz), wide = Math.max(0, Math.min(1, 1.3 - x / (o.plan.half + 0.5))); if (along < 0) { if (-along + o.plan.from - c.plan.to < 3) shove = Math.max(shove, wide); continue; }
-        const gap = Math.max(0, along + c.plan.from - o.plan.to), size = Math.max(0.8, Math.min(1.6, (o.plan.half * 2 * o.plan.high) / 2.4)); best = Math.max(best, Math.exp(-gap / 17) * wide * size);
+        const gap = Math.max(0, along + c.plan.from - o.plan.to), size = Math.max(0.8, Math.min(1.6, (o.plan.half * 2 * o.plan.high) / 2.4)); best = Math.max(best, Math.exp(-gap / 21) * wide * size);
       }
-      c.draft += (Math.min(1, best) - c.draft) * 0.16; if (c.draft < 0.01 && !best) c.draft = 0; b.tow = 0.42 * c.draft + 0.07 * shove;
+      c.draft += (Math.min(1, best) - c.draft) * 0.16; if (c.draft < 0.01 && !best) c.draft = 0; b.tow = 0.5 * c.draft + 0.07 * shove;
     }
   }
   private touch(a: Car, b: Car): void {
@@ -159,12 +159,20 @@ export class Vehicles implements VehiclesPart {
   private people(): void {
     const parts = (this.g as any).made as Map<string, any> | undefined, crowd = parts?.get('people')?.all as any[] | undefined, player = parts?.get('player'); if (!crowd?.length && !(player && !player.vehicle && player.alive)) return;
     for (const c of this.all) {
-      const v = Math.hypot(c.velocity.x, c.velocity.z); if (v < 1.5 || c.rail) continue;
-      const hit = (p: Vector3): boolean => { const dx = p.x - c.position.x, dz = p.z - c.position.z; if (dx * dx + dz * dz > 40 || Math.abs(p.y - c.position.y) > 1.6) return false; const b = c.body, x = dx * b.rx + dz * b.rz, z = dx * b.bx + dz * b.bz; return Math.abs(x) < c.plan.half + 0.22 && z > c.plan.from - 0.25 && z < c.plan.to + 0.25; };
-      if (crowd) for (const p of crowd) if (p.alive && !p.riding && p !== player?.person && hit(p.position)) { p.hit(Math.max(5, v * v * 0.9), c.position.clone()); this.feel.thud(c, p.position, v); }
-      if (player && !player.vehicle && player.alive && hit(player.position)) { player.hurt?.(Math.max(3, v * v * 0.8), c.position.clone()); this.feel.thud(c, player.position, v); }
+      const v = Math.hypot(c.velocity.x, c.velocity.z); if (v < 0.3 || c.rail) continue;
+      const near = (p: Vector3): boolean => { const dx = p.x - c.position.x, dz = p.z - c.position.z; if (dx * dx + dz * dz > 40 || Math.abs(p.y - c.position.y) > 1.6) return false; const b = c.body, x = dx * b.rx + dz * b.rz, z = dx * b.bx + dz * b.bz; return Math.abs(x) < c.plan.half + 0.22 && z > c.plan.from - 0.25 && z < c.plan.to + 0.25; };
+      if (crowd) for (const p of crowd) if (p.alive && !p.riding && p !== player?.person && near(p.position)) this.run(c, p, v, (d) => p.hit(d, c.position.clone()));
+      if (player && !player.vehicle && player.alive && near(player.position)) this.run(c, player, v, (d) => player.hurt?.(d, c.position.clone()));
     }
   }
+
+  /** One blow counts once, however long they touch. At walking pace a car only pushes people along. */
+  private run(c: Car, who: { position: Vector3; velocity?: Vector3 }, v: number, hurt: (damage: number) => void): void {
+    const m = this.met.get(who), again = m && m.car === c && this.time - m.at < 0.8; if (m) { m.car = c; m.at = this.time; } else this.met.set(who, { car: c, at: this.time });
+    if (who.velocity) { const u = who.velocity, k = v < 3.5 ? 1 : 0.6; if (u.x * c.velocity.x + u.z * c.velocity.z < v * v * k) { u.x += (c.velocity.x * 1.1 - u.x) * 0.35 * k; u.z += (c.velocity.z * 1.1 - u.z) * 0.35 * k; } }
+    if (again || v < 3.5) return; hurt(Math.max(5, v * v * 0.9)); this.feel.thud(c, who.position, v);
+  }
+  private met = new WeakMap<object, { car: Car; at: number }>();
 
   /** Shots and glances: the real panels of each vehicle. */
   private ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {

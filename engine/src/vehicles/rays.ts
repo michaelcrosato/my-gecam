@@ -80,7 +80,7 @@ export class RayBody {
     if (c.dents.length !== this.dents) { this.wait += dt; if (this.wait > 0.18 && this.times < 14) { this.wait = -1; this.times++; this.dents = c.dents.length; this.bent = c.dents.length ? this.kit.bent(c.dents) : null; } } else if (this.wait < 0) this.wait = Math.min(0, this.wait + dt);
     const g = this.bent ?? this.kit.shape(cut), rest = c.body.asleep > 0;
     // A car that has come to rest starts again as a thing that never moved: those cost nothing per picture.
-    if (!this.mesh || this.mesh.geometry !== g || (rest && this.rolled)) { this.mesh?.removeFromParent(); const m = (this.mesh = new Mesh(g, this.mats)); m.name = 'rays'; m.userData.layer = 0; m.layers.mask = 0; m.userData.solid = false; m.frustumCulled = false; c.object.add(m); }
+    if (!this.mesh || this.mesh.geometry !== g || (rest && this.rolled)) { this.mesh?.removeFromParent(); const m = (this.mesh = new Mesh(g, this.mats)); m.name = 'rays'; m.userData.rays = 'only'; m.userData.solid = false; m.frustumCulled = false; c.object.add(m); }
     this.rolled = !rest;
     for (let i = 0; i < this.kit.lamps.length; i++) { const m = this.mats[4 + i] as MeshStandardMaterial, l = glow(this.kit.lamps[i]); if (m.emissiveIntensity !== l) m.emissiveIntensity = l; }
   }

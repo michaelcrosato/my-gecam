@@ -81,9 +81,12 @@ export class Stand implements Holder {
   private c: Carrier;
   private sweep: number;
   private t = 0;
-  constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number }, seed: number) {
+  /** How fast the subject moves across, in radians per second, and where it was: an operator swings along instead of trailing behind. */
+  private rate = [0, 0];
+  private was: [number, number] | null = null;
+  constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number; aim?: [number, number] }, seed: number) {
     this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD;
-    this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? {} : { aim: [2.4, 1] as [number, number], reframe: [0, 9] as [number, number], still: QUIET, walking: QUIET }) }, seed);
+    this.motion = new BodyMotion({ ...HOLDS.tripod, height: 0, ...(o.human ? (o.aim ? { aim: o.aim } : {}) : { aim: [2.4, 1] as [number, number], reframe: [0, 9] as [number, number], still: QUIET, walking: QUIET }) }, seed);
     this.c = { position: at, speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
   }
   get shake() { return this.motion.shake; }
@@ -92,8 +95,11 @@ export class Stand implements Holder {
   step(dt: number, eye: Eye): void {
     this.t += dt;
     const p = this.look instanceof Vector3 ? v.copy(this.look) : placeOf(this.look, v).add(w.set(0, 1.2, 0));
-    this.c.heading = headingTo(this.at, p) + (this.sweep ? this.sweep * Math.max(-1, Math.min(1, 1.6 * Math.sin(this.t * 0.35))) : 0);
-    this.c.pitch = pitchTo(this.at, p);
+    const h = headingTo(this.at, p), e = pitchTo(this.at, p), [w0, z0] = this.motion.spec.aim, lag = (2 * z0) / w0, k = 1 - Math.exp(-dt * 10);
+    if (this.was) { let d = h - this.was[0]; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const u = d / dt, up = (e - this.was[1]) / dt; if (Math.abs(u) > 7) this.rate = [0, 0]; else { this.rate[0] += (u - this.rate[0]) * k; this.rate[1] += (up - this.rate[1]) * k; } }
+    this.was = [h, e];
+    this.c.heading = h + this.rate[0] * lag * 0.96 + (this.sweep ? this.sweep * Math.max(-1, Math.min(1, 1.6 * Math.sin(this.t * 0.35))) : 0);
+    this.c.pitch = e + this.rate[1] * lag * 0.96;
     this.motion.step(dt, this.c);
     eye.position.copy(this.at).add(w.copy(this.motion.position).sub(this.at)); eye.quaternion.copy(this.motion.quaternion);
   }
@@ -308,7 +314,7 @@ export class Trackside implements Holder {
     if (this.blind > 0.7 && best === this.now) best = this.pick(at, this.now);
     if (best !== this.now && (this.held > 2.8 || this.now < 0 || this.blind > 0.7)) {
       this.now = best; this.held = 0; this.blind = 0; this.tight = this.rng.pick([7, 9, 9, 12, 16]);
-      this.stand = new Stand(this.posts[best].p, t, { human: true }, best + 1); this.stand.shake = this.shake; this.onCut();
+      this.stand = new Stand(this.posts[best].p, t, { human: true, aim: [8, 0.95] }, best + 1); this.stand.shake = this.shake; this.onCut();
     } else if (this.stand) (this.stand as any).look = t;
     this.stand!.step(dt, eye);
     this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / this.tight));

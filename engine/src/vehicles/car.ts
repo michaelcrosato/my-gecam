@@ -184,7 +184,7 @@ export class Car implements Vehicle {
 
   /** Before the physics of a step: hands and feet, gearbox, the road under the wheels, walls nearby. */
   prepare(dt: number, near: boolean): void {
-    if (this.life.tyres || this.life.fuel || this.flat >= 0 || this.draft > 0 || this.rubbed) { this.rubbed = this.draft > 0 || this.flat >= 0 || this.life.tyres > 0; this.rub(dt); }
+    if (this.life.tyres || this.life.fuel || this.flat >= 0 || this.draft > 0 || this.rubbed) { this.rubbed = this.draft > 0 || this.flat >= 0 || this.life.tyres > 0 || this.tyres < 1; this.rub(dt); }
     const b = this.body, d = this.spec, c = this.controls, v = b.speed, help = HELP[this.help], W = this.g.world as unknown as World;
     let gas = clamp(+c.throttle || 0, 0, 1), stop = clamp(+c.brake || 0, 0, 1); const steer = clamp(+c.steer || 0, -1, 1), manual = c.gear !== undefined;
     // Without a clutch pedal the brake also asks for reverse once the car stands.
@@ -203,7 +203,7 @@ export class Car implements Vehicle {
     this.wheel += clamp(want - this.wheel, -rate, rate);
     const w = this.wheel + this.bent, t = Math.tan(w), tr = b.track / 2; b.wheels[0].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base - tr * -t)); b.wheels[1].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base + tr * -t));
     // ---- feet
-    this.foot += (gas - this.foot) * Math.min(1, dt * (gas > this.foot ? 14 : 20)); b.pull = b.shifting > 0 && !d.auto ? 0 : this.foot; b.brake = stop; b.hand = c.handbrake || this.held ? 1 : 0; b.power = this.spared ? 1 : 1 - 0.55 * Math.max(0, this.damage - 0.35) / 0.65; b.dead = !this.running;
+    this.foot += (gas - this.foot) * Math.min(1, dt * (gas > this.foot ? 14 : 20)); b.pull = b.shifting > 0 && !d.auto ? 0 : this.foot; b.brake = stop; b.hand = c.handbrake || this.held ? 1 : 0; b.power = this.spared ? 1 : 1 - 0.55 * Math.max(0, this.damage - 0.35) / 0.65; b.dead = !this.running || this.tank <= 0;
     b.care = this.driving ? 0.9 : help.care; b.care = Math.max(b.care, v < 3 && !this.player ? 0.8 : 0);
     if (help.calm > 0 && Math.abs(v) > 6 && b.grounded > 2 && !this.driving) { // easy hands: turning that nobody asked for dies down
       const asked = (v * Math.tan(this.wheel - m.free * 0.5)) / b.base, cap = (d.grip * G) / Math.max(6, v), extra = b.yaw - clamp(asked, -cap, cap); if (Math.abs(extra) > 0.12 && !c.handbrake) { const k = extra * help.calm * dt * 2.2; b.wx += b.ux * k; b.wy += b.uy * k; b.wz += b.uz * k; }
@@ -268,7 +268,7 @@ export class Car implements Vehicle {
   private tank = 1;
   /** Tread left: 1 new .. 0 gone. The worst wheel counts, as it does on the road. */
   get tyres(): number { return 1 - Math.max(this.worn[0], this.worn[1], this.worn[2], this.worn[3]); }
-  set tyres(x: number) { this.worn.fill(clamp(1 - x, 0, 1)); if (x > 0.5) this.flat = -1; }
+  set tyres(x: number) { this.worn.fill(clamp(1 - x, 0, 1)); if (x > 0.5) this.flat = -1; this.rubbed = true; }
   /** Petrol left: 1 full .. 0 empty. */
   get fuel(): number { return this.tank; }
   set fuel(x: number) { this.tank = clamp(x, 0, 1); }

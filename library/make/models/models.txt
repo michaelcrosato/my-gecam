@@ -24,7 +24,7 @@ stool_diner | tv:bdf0efe2af1a42dcb08b81634831578c | tris=1800 h=0.76 s=metal | s
 stool_wood | tv:b2e4e341f45546b18ba1bf707449b5ba | tris=420 h=0.62 s=wood | stool kitchen workshop seat | Plain wooden stool
 office_chair | tv:9f95348e7bb74f8abbce55344a5ce70b | tris=2500 h=1.15 s=cloth | chair office seat | Black leather swivel chair, about 1990
 church_pew | tv:6e96d5753b284806a7804979f9ce1e95 | tris=1800 h=0.95 s=wood | bench church seat | Dark wooden church pew with a red cushion
-bench_street | tv:b87cf7e5d5724968a453e13c565ebb70 | tris=1800 h=0.85 half=x- s=wood | bench street park seat | Slatted street bench with iron legs
+bench_street | tv:b87cf7e5d5724968a453e13c565ebb70 | tris=1800 h=0.85 half=x- crop=x:-2.05:0.3 s=wood | bench street park seat | Slatted street bench with iron legs
 pillows | ph:throw_pillows_01 | tris=1500 s=cloth solid=no | cushion living bedroom | Two throw pillows in an orange zigzag pattern, 1970s
 ## tables and cupboards
 coffee_table_wood | tv:f7ade0feea674a43b9fff9b3fbdbbd8f | tris=500 h=0.45 s=wood | table living | Plain wooden coffee table with a shelf
@@ -213,7 +213,7 @@ crate_plastic | ph:plastic_crate_02 | tris=1200 s=wood | box shop warehouse | Ye
 beer_crate | tv:c4488bcf6ce94ddd85785ef7a198b9ff | tris=1500 w=0.4 s=wood | box bar basement | Yellow beer crate for twenty bottles
 milk_crate | ph:plastic_crate_01 | tris=2000 s=wood | box shop street | Red plastic milk crate
 oil_drum_blue | ph:barrel_03 | tris=700 s=metal | barrel desert warehouse | Blue steel drum, worn
-oil_drum_rusty | ph:barrel_03 | tris=700 s=metal | barrel desert warehouse | Blue steel drum, worn
+oil_drum_rusty | tv:c879b42696634752892c7f5e747c4ae4 | tris=700 h=0.89 s=metal | barrel desert warehouse old | Rusty steel drum, dented, with oil stains
 oil_drum_red | ph:Barrel_01 | tris=700 s=metal | barrel warehouse racetrack | Red steel drum with a warning label
 locker_metal | tv:60cd652b2cab4574ba94eda0890f6a15 | tris=500 h=1.8 s=metal | warehouse office school | Old single metal locker
 bicycle | tv:26de79d34de74a4fb463816ee6e1ae5c | tris=2400 h=1 s=metal | garage street suburb | Plain adult's bicycle
@@ -225,7 +225,7 @@ wheelchair_old | tv:adab1b8afe8244d8a3796487160fec2e | tris=2500 h=0.95 s=metal 
 ## office, shop, warehouse
 file_cabinet_grey | tv:bfd752b4f5a5491c9e8b20daccaeac3f | tris=500 h=1.35 s=metal | office police cupboard | Grey four-drawer filing cabinet
 file_cabinet_open | tv:5e837dbf4bd74c7a904b303b7768e35c | tris=2000 h=1.35 s=metal | office cupboard | Green filing cabinet with open drawers
-water_cooler | tv:fea47b4738774f238b2914b8852c7bb1 | tris=2000 h=1.3 half=x- s=wood crop=x:-0.3:0.35 | office | White water cooler with a bottle
+water_cooler | tv:fea47b4738774f238b2914b8852c7bb1 | tris=2000 h=1.3 half=x- s=wood crop=x:-0.6:-0.05 | office | White water cooler with a bottle
 cash_register | tv:6b0d4a951a614e0b948d124c58458c21 | tris=1500 w=0.4 s=metal | shop old till | Old mechanical cash register, turquoise
 cash_register_80s | ph:CashRegister_01 | tris=1500 w=0.45 s=metal | shop diner till | Beige electronic cash register, 1980s
 cash_counter | tv:1a0b9a90e22c4cbf876f4b822b51391b | tris=700 h=0.95 s=wood | shop table | Shop checkout counter
@@ -309,7 +309,7 @@ tyre_stack_yellow | tv:7943806e83a64e61a821bf4ea021500d | tris=600 h=1 tex=256 s
 canopy_tent | tv:c8464caaf7994e2f84d6879d051e18bd | tris=1800 h=3.2 tint=.:#e4e4e0 s=cloth | racetrack market garden | White pop-up canopy tent
 ## desert and war
 market_stall | tv:1c140117e5a94001bd9592b8ee22e060 | tris=3000 h=2.6 s=wood | desert town | Wooden market stall with bowls and a torn awning
-sandbag | tv:6a29bc2ecbba48fa93d0de73d0f4a4a0 | tris=160 h=0.13 tint=.:#a3916a s=sand | desert war | Single sandbag
+sandbag | tv:6a29bc2ecbba48fa93d0de73d0f4a4a0 | tris=160 h=0.13 tint=.:#a3916a s=sand | desert war | Single flat sandbag
 military_tent | tv:bd3d3d8afa3c4a5097d3d22911d6a921 | tris=3000 h=3 s=cloth | desert war camp | Large olive army tent
 rubble_concrete | tv:1f80b62a89bb433cae1c49d7747b0462 | tris=1200 size=3 tex=256 s=concrete | desert war ruin | Slab of broken concrete
 car_destroyed | tv:96c137be8c2e4b93ae11c508e37b6515 | tris=1200 size=4.2 s=metal | desert war wreck old | Rotting saloon car of the 1940s
