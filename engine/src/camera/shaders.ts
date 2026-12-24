@@ -344,8 +344,9 @@ fn pick(x: f32, l: i32) -> vec3f {
   var c1 = vec2f(0.0); var c2 = vec2f(0.0); var c3 = vec2f(0.0); var cn = vec2f(0.0); var cn2 = vec2f(0.0);
   let lagY = i32(U.lagY); let lagC = i32(U.lagC);
   let end = size.x + max(lagY, lagC);
-  var ring = array<vec2f, 32>();
-  for (var i = -40; i < end; i++) {
+  // Luma and colour leave their filters at different times; both wait here until the later one is ready.
+  var ring = array<vec4f, 64>(); let late = max(lagY, lagC);
+  for (var i = -48; i < end; i++) {
     let x = f32(i) + tb;
     var v = pick(x, l);
     let inDrop = f32(i) >= dropA && f32(i) < dropB;
@@ -370,12 +371,11 @@ fn pick(x: f32, l: i32) -> vec3f {
     // --- chroma: under 0.5 MHz, noisy in amplitude and phase, arriving late
     c1 += U.chromaA * (v.yz - c1); c2 += U.chromaA * (c1 - c2); c3 += U.chromaA * (c2 - c3);
     cn += U.chromaNoiseA * (n.yx - cn); cn2 += U.chromaNoiseA * (cn - cn2);
-    ring[(i + 64) & 31] = (rot * c3) * (1.0 + 6.0 * U.chromaNoise * cn2.x) + cn2 * U.chromaNoise * 5.0;
-    let oy = i - lagY;
-    if (oy >= 0 && oy < size.x) {
-      // Chroma for this pixel left the filter lagC-lagY samples ago or later; keep both aligned to the source pixel.
-      let c = ring[(i + 64 - max(lagY - lagC, 0)) & 31];
-      textureStore(dst, vec2i(oy, l), vec4f(yo, c * (1.0 - torn), select(0.0, 1.0, inDrop)));
+    ring[(i + 64) & 63] = vec4f(yo, (rot * c3) * (1.0 + 6.0 * U.chromaNoise * cn2.x) + cn2 * U.chromaNoise * 5.0, select(0.0, 1.0, inDrop));
+    let ox = i - late;
+    if (ox >= 0 && ox < size.x) {
+      let a = ring[(i + 64 - late + lagY) & 63]; let c = ring[(i + 64 - late + lagC) & 63];
+      textureStore(dst, vec2i(ox, l), vec4f(a.x, c.yz * (1.0 - torn), a.w));
     }
   }
 }`;
@@ -391,7 +391,8 @@ ${YUV}
 fn line(t: texture_2d<f32>, x: i32, j: i32) -> vec3f {
   let h = i32(textureDimensions(t).y) - 1;
   let a = textureLoad(t, vec2i(x, clamp(j, 0, h)), 0).xyz; let b = textureLoad(t, vec2i(x, clamp(j - 1, 0, h)), 0).xyz;
-  return vec3f(a.x, mix(a.yz, b.yz, U.comb));
+  // The deck's line noise canceller: neighbouring lines share a little of each other.
+  return vec3f(mix(a.x, 0.5 * (b.x + textureLoad(t, vec2i(x, clamp(j + 1, 0, h)), 0).x), U.lines), mix(a.yz, b.yz, U.comb));
 }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = textureDimensions(dst); if (any(id.xy >= size)) { return; }
@@ -444,7 +445,7 @@ fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposur
   e += h.r * U.halation * vec3f(1.0, 0.28, 0.06);
   e *= 1.0 + U.flicker * gauss2(f, 3, 51).x;
   if (U.mono > 0.5) { e = vec3f(dot(e, vec3f(0.36, 0.46, 0.18))); } else { e *= U.balance; }
-  var d = curve(e);
+  var d = curve(e); if (U.mono < 0.5) { let y = dot(d, vec3f(0.3, 0.59, 0.11)); d = max(vec3f(0.0), y + (d - y) * U.saturation); }
   // Grain is strongest in the middle greys, and different every frame because it is a different piece of film.
   var n = grain(vec2f(id.xy) + rnd3(f, 5, 53).xy * 97.0, U.grainSize, f * 3 + 61) * 0.8 + grain(vec2f(id.xy) + rnd3(f, 6, 53).xy * 97.0, U.grainSize * 0.55, f * 3 + 1063) * 0.6;
   if (U.mono > 0.5) { n = vec3f(n.x); } else { n = mix(vec3f(n.x), n, 0.55); }
