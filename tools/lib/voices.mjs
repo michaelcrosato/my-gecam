@@ -6,7 +6,7 @@
 //
 // The voices belong to nobody: they were designed from descriptions (library/make/sounds). The model is Chatterbox Turbo by Resemble AI (MIT).
 import { spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { brotliDecompressSync } from 'node:zlib';
-import { CAST, keyOf, plan, secondsOf } from '../../engine/src/sound/cast.ts';
+import { CAST, keyOf, OFF, plan, roomOf, secondsOf } from '../../engine/src/sound/cast.ts';
 const ROOT = path.resolve(import.meta.dirname, '../..'), HOME = path.join(ROOT, '.tools'), RATE = 24000;
 
 // ------------------------------------------------------------------------------------------------ the speech model
@@ -169,6 +169,16 @@ const closing = (code, i) => { const pair = { '(': ')', '[': ']', '{': '}' }[cod
 function args(code, i) { const end = closing(code, i), out = []; let d = 0, from = i + 1; for (let k = i + 1; k < end; k++) { if ('([{'.includes(code[k])) d++; else if (')]}'.includes(code[k])) d--; else if (code[k] === ',' && !d) { out.push([from, k]); from = k + 1; } } if (code.slice(from, end).trim() || /['"`]/.test(code.slice(from, end))) out.push([from, end]); return out; }
 const speech = (v) => /[a-z]{2}/i.test(v) && (/[\s.!?\u2026]/.test(v.trim())) && !/^[a-z0-9_:./-]+$/.test(v);
 
+/** What people say without being told to (engine/src/people/mind.ts): warnings and pleas of whoever fights or is afraid. No game's source holds these lines. */
+export function ownLines(file = path.join(ROOT, 'engine/src/people/mind.ts')) {
+  const text = fs.readFileSync(file, 'utf8'), { code, strings } = lex(text), out = []; let mind = '';
+  for (const m of code.matchAll(/\bclass\s+(\w+)|\.\s*shout\s*\(/g)) {
+    if (m[1]) { mind = m[1]; continue; } const [said, how] = args(code, m.index + m[0].length - 1), o = how ? text.slice(...how) : '', mood = /\bmood\s*:\s*'(\w+)'/.exec(o)?.[1] ?? (mind === 'Afraid' ? 'scared' : 'angry');
+    for (const s of strings) if (said && s.from >= said[0] && s.to <= said[1]) out.push({ who: mind === 'Afraid' ? 'fears' : 'fights', text: s.value, mood, loud: /\bloud\s*:\s*true/.test(o) });
+  }
+  return out;
+}
+
 /** Every spoken line in a game's source: who.say('...'), g.sound.speak('...'), and what lists, choices and small helper functions feed into them. */
 export function written(files) {
   const out = [], texts = files.map((f) => (typeof f === 'string' ? { file: f, text: fs.readFileSync(f, 'utf8') } : f));
@@ -193,7 +203,7 @@ export function written(files) {
       const open = m.index + m[0].length - 1, list = args(code, open); if (!list.length) continue; const [a, b] = list[0], opt = list[1] ? text.slice(...list[1]) : '', word = (k) => new RegExp(`\\b${k}\\s*:\\s*(['"\`])([^'"\`]*)\\1`).exec(opt)?.[2];
       // Who: the last name before the dot, skipping calls and indexes.
       let k = m.index - 1, who = ''; for (; k >= 0; k--) { if (/\s/.test(code[k])) continue; if (code[k] === ')' || code[k] === ']') { let d = 0; const o = code[k] === ')' ? '(' : '[', c = code[k]; for (; k >= 0; k--) { if (code[k] === c) d++; else if (code[k] === o && !--d) break; } continue; } if (/[?!]/.test(code[k])) continue; const w = /([\w$]+)$/.exec(code.slice(Math.max(0, k - 60), k + 1)); who = w?.[1] ?? ''; break; }
-      const base = { file, line: line(m.index), who, call: m[1], mood: word('mood'), voice: word('voice'), loud: /\bloud\s*:\s*true/.test(opt), radio: word('radio') ?? (/\bradio\s*:\s*true/.test(opt) ? 'police' : undefined) }, add = (s, o = {}) => out.push({ ...base, text: s.value, dynamic: s.dynamic, ...o });
+      const base = { file, line: line(m.index), who, call: m[1], mood: word('mood'), voice: word('voice'), loud: /\bloud\s*:\s*true/.test(opt), radio: word('radio') ?? (/\bradio\s*:\s*true/.test(opt) ? 'police' : undefined), over: /\bover\s*:\s*true/.test(opt), placed: /\bat\s*[:,}]/.test(opt) }, add = (s, o = {}) => out.push({ ...base, text: s.value, dynamic: s.dynamic, ...o });
       const direct = said(a, b); direct.filter((s) => speech(s.value) || direct.length === 1).forEach((s) => add(s)); if (direct.length) continue;
       const arg = code.slice(a, b), prop = /\.\s*([A-Za-z_$][\w$]*)\s*$/.exec(arg)?.[1]; seen.clear(); const got = []; for (const q of arg.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)(?!\s*[\w$(:])/g)) got.push(...behind(q[1]));
       if (prop) for (const q of code.matchAll(new RegExp(`(?<![.\\w$])${prop}\\s*:\\s*(?=['"\`])`, 'g'))) { const s = strings.find((x) => x.from === q.index + q[0].length); if (s) got.push(s); }
@@ -211,6 +221,12 @@ export function written(files) {
   return out;
 }
 
+/** Short lines that lie ready in the library, spoken by its usual voices (library/make/sounds/phrases.mjs): radio, commentators, police, soldiers, people in fear. */
+let shelf = null; const loose = (t) => t.toLowerCase().replace(/[^a-z0-9'?]+/g, ' ').trim();
+export function readyMade(l) {
+  if (!shelf) { shelf = new Map(); const at = path.join(ROOT, 'library/voices/phrases'); if (fs.existsSync(at + '.json')) { const all = fs.readFileSync(at + '.bin'); for (const [key, [from, size, seconds, text]] of Object.entries(JSON.parse(fs.readFileSync(at + '.json', 'utf8')))) shelf.set(`${key.split('.', 2).join('.')}.${loose(text)}`, { file: all.subarray(from, from + size), seconds }); } }
+  return shelf.get(`${l.voice}.${l.how}.${loose(l.text)}`) ?? null;
+}
 const sources = (dir) => { const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'voices', 'node_modules'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js|mjs)$/.test(e.name)) out.push(p); } }; walk(dir); return out; };
 const seedOf = (key, k) => { let h = 7 + k * 977; for (const c of key) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return (h % 100000) + 1; };
 
@@ -222,8 +238,8 @@ const seedOf = (key, k) => { let h = 7 + k * 977; for (const c of key) h = (Math
  */
 export async function prepareVoices(gameDir, { stage, asked = null, say = console.log, seconds = 300, tools = HOME, fresh = false } = {}) {
   const dir = path.join(gameDir, 'voices'), files = sources(gameDir), index = path.join(dir, 'index.json'), memo = path.join(dir, 'lines.json'), read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
-  const plain = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, missing: 0, notes: [] };
-  const print = createHash('sha1').update(plain).digest('hex').slice(0, 12), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
+  const plain = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, ready: 0, missing: 0, notes: [] };
+  const print = createHash('sha1').update('2' + plain).digest('hex').slice(0, 12), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
   if (!asked && (old.source !== print || fresh) && stage) {
     const s = await stage(gameDir); try { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); asked = await s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); } finally { await s.close(); }
   }
@@ -231,17 +247,23 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
   const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, src = written(files), want = new Map(), notes = [], lost = [], byText = new Map(), byWho = new Map();
   for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(); if (!byText.has(t)) byText.set(t, l); }
   for (const l of src) if (l.text) { const h = byText.get(plan(l.text, 'man').text.toLowerCase()); if (h && !byWho.has(l.who)) byWho.set(l.who, h); }
+  // Lines that were said or prepared but stand nowhere next to a speak(): then the ones put together in the code are probably among them.
+  const spelt = new Set([...src.filter((l) => l.text && !l.dynamic), ...ownLines()].map((l) => plan(l.text, 'man').text.toLowerCase())), tables = heard.some((h) => !spelt.has(h.text.toLowerCase()));
   const everyone = [...new Set(Object.values(cast).map((c) => c.voice))], where = (l) => `${path.relative(process.cwd(), l.file)}:${l.line}`;
   for (const l of src) {
-    if (!l.text || l.dynamic) { const shape = l.text?.replace(/\$\{[^}]*\}/g, '...') ?? l.code; if (!l.text || !heard.some((h) => matches(l.text, h.text))) notes.push(`${where(l)}: "${shape}" is put together while the game runs, and the autopilot never said it.\n  Fix: write the possible sentences out in full in the source, for example in a list; until then it is a murmur.`); continue; }
+    if (!l.text || l.dynamic) { const shape = l.text?.replace(/\$\{[^}]*\}/g, '...') ?? l.code; if (l.text ? !heard.some((h) => matches(l.text, h.text)) : !tables) notes.push(`${where(l)}: "${shape}" is put together while the game runs, and the autopilot never said it.\n  Fix: write the possible sentences out in full in the source, for example in a list, or name each with g.sound.prepare(text, { voice }) when the game begins; until then it is a murmur.`); continue; }
     if (byText.has(plan(l.text, 'man').text.toLowerCase())) continue;
     const person = cast[l.who] ?? cast[src.cast[l.who]?.name] ?? null, voice = l.voice ?? person?.voice ?? byWho.get(l.who)?.voice ?? (src.cast[l.who]?.voice || null) ?? (l.call === 'say' && everyone.length === 1 ? everyone[0] : null);
     if (!voice || !CAST[voice]) { lost.push([plan(l.text, 'man').text.toLowerCase(), voice ? `${where(l)}: there is no voice "${voice}".\n  Fix: ./gecam find --kind voice` : `${where(l)}: nobody knows who says "${l.text}".\n  Fix: keep the speaker in the state that build() returns, under the name "${l.who}", or let the autopilot get there.`]); continue; }
-    const p = plan(l.text, voice, l.mood ?? person?.mood ?? src.cast[l.who]?.mood ?? byWho.get(l.who)?.mood ?? 'calm', l.loud); if (p.text) want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text, ...(l.radio ? { radio: l.radio } : {}) });
+    const p = plan(l.text, voice, l.mood ?? person?.mood ?? src.cast[l.who]?.mood ?? byWho.get(l.who)?.mood ?? 'calm', l.loud); const room = l.radio ?? (l.over || (l.call === 'speak' && !l.placed && OFF.test(voice)) ? roomOf(voice) : null); if (p.text) want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}) });
   }
+  // Who fights or is afraid also says things nobody wrote, and the autopilot hears only some of them.
+  for (const c of Object.values(cast)) if (CAST[c.voice]) for (const l of ownLines()) if (c[l.who]) { const p = plan(l.text, c.voice, l.mood, l.loud); want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text }); }
   // The same words may have been found twice, once with and once without their speaker.
   const sure = new Set([...want.values()].map((l) => l.text.toLowerCase())); for (const [t, n] of lost) if (!sure.has(t)) notes.push(n);
-  const todo = [...want].filter(([k]) => !known[k] || !fs.existsSync(path.join(dir, k + '.opus'))), gone = Object.keys(known).filter((k) => !want.has(k)); let made = 0, spoken = 0;
+  const open = [...want].filter(([k]) => !known[k] || !fs.existsSync(path.join(dir, k + '.opus'))), todo = [], gone = Object.keys(known).filter((k) => !want.has(k)); let made = 0, ready = 0, spoken = 0;
+  for (const [key, l] of open) { const r = readyMade(l); if (!r) { todo.push([key, l]); continue; } fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, key + '.opus'), r.file); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: r.seconds, ...(l.radio ? { radio: l.radio } : {}) }; ready++; }
+  if (ready) say(`voices: ${ready} short line${ready > 1 ? 's' : ''} taken from the library`);
   if (todo.length && !have(tools)) { say(`voices: ${todo.length} of ${want.size} lines have no voice yet and will be a murmur.\n  Fix: ./setup installs the speech model (490 MB), then run this again.`); }
   else if (todo.length) {
     say(`voices: rendering ${todo.length} line${todo.length > 1 ? 's' : ''}`); fs.mkdirSync(dir, { recursive: true }); const t0 = Date.now(), speaker = await Speaker.open(tools), sound = []; let next = 0, told = Date.now();
@@ -256,7 +278,7 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
     const put = (f, v) => { const t = JSON.stringify(v, null, 1) + '\n'; if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t) fs.writeFileSync(f, t); }; put(index, { lines: entry });
     if (asked || old.source === print) put(memo, { source: print, lines: [...new Map(heard.map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}) }])).values()], cast });
   }
-  for (const n of [...new Set(notes)].slice(0, 12)) say(n); return { lines: want.size, made, missing: [...want.keys()].filter((k) => !known[k]).length, notes: [...new Set(notes)] };
+  for (const n of [...new Set(notes)].slice(0, 12)) say(n); return { lines: want.size, made, ready, missing: [...want.keys()].filter((k) => !known[k]).length, notes: [...new Set(notes)] };
 }
 /** Could this template have produced that sentence? */
 function matches(template, text) { const r = template.split(/\$\{[^}]*\}/).map((p) => plan(p, 'man').text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*'); return new RegExp(`^${r}$`, 'i').test(text) || new RegExp(r, 'i').test(text); }
@@ -285,11 +307,12 @@ export async function listen(stage, { from = 5, to = 20 } = {}) {
   // Two seconds of run-up: the gain control and the hall need to know what came before.
   const lead = Math.min(2, from); if (from > lead) await stage.call('advance', from - lead, 0);
   await stage.page.eval(() => gecam.session.run.sound.listen()); await stage.call('advance', to - from + lead, 0);
-  const got = await stage.page.evalWith({ timeout: 120000 }, () => { const h = gecam.session.run.sound.heard(), u = new Uint8Array(h.pcm.buffer); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return { rate: h.rate, pcm: btoa(t), heard: h.heard, curve: h.curve, clipped: h.clipped }; });
-  const raw = Buffer.from(got.pcm, 'base64'), all = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), pcm = all.subarray(Math.round(lead * got.rate) * 2);
+  const got = await stage.page.evalWith({ timeout: 120000 }, () => { const h = gecam.session.run.sound.heard(), u = new Uint8Array(h.pcm.buffer); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return { rate: h.rate, pcm: btoa(t), heard: h.heard, curve: h.curve, clipped: h.clipped, own: h.own }; });
+  const raw = Buffer.from(got.pcm, 'base64'), all = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), pcm = all.subarray(Math.round(lead * got.rate) * 2), end = Math.min(to, from + pcm.length / 2 / got.rate), early = end < to - 0.5;
+  if (pcm.length < got.rate) throw new Error(`the game was over before second ${from}, nothing was recorded.\n  Fix: listen earlier, for example --from 5 --to 20`);
   const heard = got.heard.map((h) => ({ ...h, at: h.at - lead + from })).filter((h) => h.at + h.seconds > from), curve = got.curve.map(([t, l, g]) => [t - lead + from, l, g]).filter(([t]) => t >= from);
-  const a = analyse(pcm, got.rate), png = Buffer.from(await stage.page.evalWith({ timeout: 60000 }, paint, { from, to, curve, heard, spec: a.spec, bands: a.bands, tape: a.level }), 'base64');
-  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a), heard, curve, ...a };
+  const a = analyse(pcm, got.rate), png = Buffer.from(await stage.page.evalWith({ timeout: 60000 }, paint, { from, to: end, curve, heard, spec: a.spec, bands: a.bands, tape: a.level }), 'base64');
+  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a, got.own) + (early ? `\n  The game was over at ${end.toFixed(0)} s; nothing was recorded after that.` : ''), heard, curve, ...a };
 }
 /** Loudness of the recording ten times a second in dBFS, and its spectrum in 40 bands. */
 function analyse(pcm, rate) {
@@ -304,13 +327,13 @@ function analyse(pcm, rate) {
 }
 function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const a = (-2 * Math.PI) / l, wr = Math.cos(a), wi = Math.sin(a); for (let i = 0; i < n; i += l) { let cr = 1, ci = 0; for (let k = 0; k < l / 2; k++) { const p = i + k, r = p + l / 2, tr = re[r] * cr - im[r] * ci, ti = re[r] * ci + im[r] * cr; re[r] = re[p] - tr; im[r] = im[p] - ti; re[p] += tr; im[p] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
 /** What an ear would tell: how loud, what stood out, which lines can be understood. */
-function words(heard, curve, a) {
+function words(heard, curve, a, own) {
   const lv = curve.map((c) => c[1]).sort((x, y) => x - y), mid = lv[lv.length >> 1] ?? 0, out = [], quiet = a.level.filter((x) => x < -50).length / Math.max(1, a.level.length);
-  out.push(`At the microphone: ${Math.round(lv[Math.floor(lv.length * 0.1)] ?? 0)} to ${Math.round(lv.at(-1) ?? 0)} dB SPL, mostly ${Math.round(mid)}. On tape: ${a.loud} dBFS on average, peak ${a.peak}${quiet > 0.5 ? '; more than half of it is nearly silent' : ''}.`);
+  out.push(`At the microphone: ${Math.round(lv[Math.floor(lv.length * 0.1)] ?? 0)} to ${Math.round(lv.at(-1) ?? 0)} dB, mostly ${Math.round(mid)} (the camera itself, with wind and hand: ${own}). On tape: ${a.loud} dBFS on average, peak ${a.peak}${quiet > 0.5 ? '; more than half of it is nearly silent' : ''}.`);
   const lines = heard.filter((h) => h.speech), rest = heard.filter((h) => !h.speech && h.above > -16);
-  for (const h of lines) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}  ${h.above >= 6 ? 'clear' : h.above >= 0 ? 'understandable' : h.above >= -6 ? 'hard to understand: something is as loud' : 'drowned out'} (${h.db} dB, ${h.above >= 0 ? '+' : ''}${h.above} dB against everything else)`);
+  for (const h of lines) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}  ${h.above >= 6 ? 'clear' : h.above >= 0 ? 'understandable' : h.above >= -6 ? 'hard to understand: something is as loud' : 'drowned out'} (${h.laid ? 'laid over the programme, ' : `${h.db} dB, `}${h.above >= 0 ? '+' : ''}${h.above} dB against ${h.laid ? 'its sound' : 'everything else'})`);
   const same = new Map(); for (const h of rest) { const k = same.get(h.what); if (k) { k.n++; k.db = Math.max(k.db, h.db); k.last = h.at; } else same.set(h.what, { ...h, n: 1, last: h.at }); }
-  for (const h of [...same.values()].sort((x, y) => x.at - y.at).slice(0, 30)) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}${h.n > 1 ? ` x ${h.n} until ${h.last.toFixed(1)} s` : ''}  ${h.db} dB${h.above > 3 ? ', stands out' : ''}`);
+  for (const h of [...same.values()].sort((x, y) => x.at - y.at).slice(0, 30)) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}${h.n > 1 ? ` x ${h.n} until ${h.last.toFixed(1)} s` : ''}  ${h.laid ? 'laid over the programme' : `${h.db} dB${h.above > 3 ? ', stands out' : ''}`}`);
   if (!heard.length) out.push('  Nothing but the surroundings was heard.'); return out.join('\n');
 }
 /** Runs in the page: loudness and spectrum over time, with names where things begin. */

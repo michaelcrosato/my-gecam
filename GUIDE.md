@@ -4,7 +4,8 @@ You describe a world, who is in it and what happens. A camera that exists in tha
 sees the recording: a 1994 camcorder, a TV crew, a police dashcam, 16 mm film. Light, lens, tape, microphone and the hand that
 holds the camera are simulated, so **you never add a "retro" effect**. You make the place, the people, the light and the game.
 
-This page replaces reading the source. `./gecam help <part>` has the exact calls of one part: read it for the parts you use.
+**This page and the help pages replace reading the source**: `engine/src` is 1.5 MB and will cost you more than the whole game. `./gecam help <part>
+<part> ...` explains the parts you use, `./gecam help <part> --types` prints every call and option of a part exactly. Wrong calls answer with the right one.
 
 ## Start
 
@@ -13,7 +14,8 @@ This page replaces reading the source. `./gecam help <part>` has the exact calls
 ./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed
 ./gecam shot games/night-walk --at 3,20   # pictures at those seconds
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
-./gecam find old sofa                     # search the library;  look <id> <id> ... shows pictures of what you found
+./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
+./gecam find old sofa, tent, radio        # search the library (without words: all its names); look <id> <id> ... shows pictures
 ./gecam check games/night-walk            # types and common mistakes, in seconds
 ./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
 ```

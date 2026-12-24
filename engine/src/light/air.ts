@@ -87,7 +87,16 @@ ${HEAD(nx, ny, nz)}
       var den = air.density; if (air.height > 0.0) { den *= exp(-max(y - air.base, 0.0) / air.height); }
       let t = exp(-den * (z1 - z0) / ca); last = textureSampleLevel(airVol, airSamp, vec3f(uv, (sliceOf(z)) / N.z), 0.0).rgb; S += T * (1.0 - t) * last * air.tint.rgb; T *= t;
     }
-    if (zS > ${FAR}.0) { var den = air.density; if (air.height > 0.0) { den *= exp(-max(frame.pos.y + d.y * ${FAR}.0 / ca - air.base, 0.0) / air.height); } let t = exp(-den * (min(zS, 3000.0) - ${FAR}.0)); S += T * (1.0 - t) * last * air.tint.rgb; T *= t; }
+    if (zS > ${FAR}.0) {
+      // Beyond the volume the air is lit by the open sun and the whole sky: smooth, where a single far cell would leave blotches.
+      var den = air.density; if (air.height > 0.0) { den *= exp(-max(frame.pos.y + d.y * ${FAR}.0 / ca - air.base, 0.0) / air.height); }
+      let way = min(min(zS, 3000.0), ${FAR}.0 + 1100.0 / max(d.y, 0.02)); let t = exp(-den * (way - ${FAR}.0)); var far = vec3f(0.0);
+      far += sky(vec3f(0.0, 1.0, 0.0)) + sky(vec3f(0.94, 0.34, 0.0)) + sky(vec3f(-0.94, 0.34, 0.0)) + sky(vec3f(0.0, 0.34, 0.94)) + sky(vec3f(0.0, 0.34, -0.94)); far *= 0.13 + 0.03; // the last bit: skylight thrown back up by the ground
+      let g = air.forward; if (frame.sunE.w > 0.0) { far += frame.sunE.xyz * 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * dot(frame.sunDir.xyz, d), 1e-3), 1.5) + frame.sunE.xyz * vec3f(1.05, 1.0, 0.92) * 0.045 * max(frame.sunDir.y, 0.0); }
+      // Light that bounced from droplet to droplet has lost its blue: haze is milky.
+      if (frame.sunE.w > 0.0) { far = mix(far, frame.sunE.xyz * (luma(far) / max(luma(frame.sunE.xyz), 1e-3)), 0.7); }
+      S += T * (1.0 - t) * far / frame.white * air.tint.rgb; T *= t;
+    }
     c = c * T + S;
   }
   let l = textureLoad(layer, px, 0); c = c * (1.0 - clamp(l.a, 0.0, 1.0)) + l.rgb;

@@ -84,6 +84,7 @@ export class Cam extends Rig implements CamPart {
     g.scene.add(this.infra);
     this.view.electronics.manual = {};
     this.view.electronics.zoom = 1;
+    this.view.electronics.bias = 0;
     this.view.electronics.damage = 0;
     this.view.recorder.night = 0;
     this.view.recorder.setInset(null);
@@ -96,6 +97,10 @@ export class Cam extends Rig implements CamPart {
   held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); this.set(new Held(this.g, how, this.seed++)); }
   trackside(route: Route, who: Target | (() => Target), o: { every?: number } = {}): void { const v = options('cam.trackside', o, { every: ['positive', 160] }); this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => this.view.cut())); }
   focus(on: number | Target | null): void { if (typeof on === 'number' && !(on > 0)) fail('cam.focus', `the distance is ${on}`, 'give metres above 0, a target, or null for autofocus.'); this.focusOn = on; if (on === null) this.view.electronics.manual.focus = undefined; }
+  get exposure(): number { return this.view.electronics.bias; }
+  set exposure(stops: number) { if (!(Math.abs(stops) <= 4)) fail('cam.exposure', `the correction is ${stops}`, 'give stops from -4 to 4: 1 lets in twice the light, -1 half, 0 leaves it to the camera.'); this.view.electronics.bias = stops; }
+  get balance(): number | null { return this.view.electronics.manual.kelvin ?? null; }
+  set balance(k: number | null) { if (k !== null && !(k >= 1800 && k <= 12000)) fail('cam.balance', `the white balance is ${k}`, 'give kelvin from 1800 to 12000 (3200 is set for bulbs, 5600 for daylight), or null for the automatic one.'); this.view.electronics.manual.kelvin = k ?? undefined; }
   get lamp(): boolean { return !!this.top?.on; }
   set lamp(on: boolean) {
     if (!this.top) { const [lm, angle, kelvin] = TOP_LAMP[this.view.model.id] ?? [300, 50, 3200]; this.top = new Lamp({ kind: 'spot', lm, angle, kelvin, soft: 0.85, radius: 0.025 }); this.g.scene.add(this.top); }

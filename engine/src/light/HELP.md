@@ -37,6 +37,7 @@ g.sky.time = '1994-10-21 18:05'; g.sky.speed = 60;      // clock runs 60x; g.sky
 g.sky.change('storm', 20);                              // clear hazy broken overcast rain storm snow fog, over 20 s; can be waited for
 g.sky.glow = 0.15;                                      // town light on the clouds: 0 wilderness, 0.03 suburb, 0.15 big city
 g.sky.haze = 0.02;                                      // smoke or mist besides the weather: beams become visible. 0.1 is thick
+g.sky.heat = 0.8;                                       // hot air over the ground, 0..1: far things swim, far roads mirror the sky. By itself from sun and season
 g.sky.moonlight = 9;                                    // nights are lifted so they can be played; 1 is the real, black thing
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```

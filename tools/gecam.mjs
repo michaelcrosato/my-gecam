@@ -6,7 +6,7 @@ process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
 const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
-for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['json', 'soft', 'phone', 'all', 'fresh'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
+for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) rest.push(argv[i]); else if (m[2] !== undefined) flags[m[1]] = m[2]; else if (argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['json', 'soft', 'phone', 'all', 'fresh', 'types'].includes(m[1])) flags[m[1]] = argv[++i]; else flags[m[1]] = true; }
 class Oops extends Error {}
 const oops = (what, fix) => { throw new Oops(`${what}\n  Fix: ${fix}`); };
 const num = (n, d) => { if (flags[n] === undefined) return d; const v = +flags[n]; if (!Number.isFinite(v)) oops(`--${n} is "${flags[n]}"`, `give a number: --${n} ${d ?? 5}`); return v; };
@@ -23,20 +23,21 @@ const journal = (list, max = 40) => { const l = list.length > max ? [...list.sli
 
 const commands = {
   async help() {
-    const topic = rest[0];
-    if (topic) {
+    for (const topic of rest) {
 const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
-      if (/^places?$/.test(topic)) return console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).');
-      const f = path.join(ROOT, 'engine/src', dirs[topic] ?? topic, 'HELP.md');
+      if (/^places?$/.test(topic)) { console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).'); continue; }
+      const part = dirs[topic] ?? dirs[topic + 's'] ?? (/^(vehicle|sound|camera|light|building|road)$/.test(topic) ? dirs[topic + 's'] ?? { vehicle: 'vehicles' }[topic] : null) ?? { person: 'people', game: 'core', autopilot: 'core' }[topic] ?? topic, f = path.join(ROOT, 'engine/src', part, 'HELP.md');
+      if (flags.types) { const { typesOf } = await import('./lib/types.mjs'), t = typesOf(part); if (!t) oops(`there are no types for "${topic}"`, 'parts: game buildings nature roads people vehicles flight action camera light sound ui input world'); console.log(t); continue; }
       if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, 'parts: buildings, nature, roads, people, vehicles, flight, action (player, weapons, fx), camera, light (sky, weather), sound, ui, input, world (props)');
-      return console.log(fs.readFileSync(f, 'utf8').trim());
+      console.log(`${fs.readFileSync(f, 'utf8').trim()}\n\n(Every signature: ./gecam help ${topic} --types. There is no need to read engine/src.)`);
     }
+    if (rest.length) return;
     console.log(`gecam - make games that look like real 1980s and 90s footage
 
   new <name> [--like walk|shooter|drive|fly|camera]   a new game in games/<name>, ready to run
-  find <words> [--kind model|person|vehicle|sound|...] search the library
+  find <words>[, <words> ...] [--kind person]         search the library, for several things at once; without words: every id there is
   look <id> [<id> ...]                                a picture of library things
-  help <topic>                                        exact calls of one part: buildings nature roads people vehicles flight action camera light sound ui input world
+  help <topic> [<topic> ...] [--types]                exact calls of the parts: buildings nature roads people vehicles flight action camera light sound ui input world
   check <game>                                        types and common mistakes, in seconds
   shot <game> --at 2,10,30 [--demo no] [--phone]      pictures at those seconds, as one sheet (--phone: the lighter light of phones)
   film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
@@ -51,7 +52,17 @@ Start with GUIDE.md.`);
   },
 
   async find() {
-    const items = loadIndex(), hits = search(items, rest.join(' '), { kind: flags.kind, max: num('max', 24) });
+    const items = loadIndex(), asked = rest.join(' ').split(',').map((q) => q.trim()).filter(Boolean);
+    if (!asked.length && !flags.kind) {
+      const by = {}; for (const [id, it] of Object.entries(items)) if (!it.hidden) (by[it.kind] ??= []).push(id);
+      for (const [k, l] of Object.entries(by)) console.log(`${k} (${l.length}): ${l.sort().join(' ')}\n`);
+      return console.log('What one of them is: ./gecam find <words>. How it looks: ./gecam look <id> <id> ...');
+    }
+    if (asked.length > 1) {
+      for (const q of asked) { const hits = search(items, q, { kind: flags.kind, max: num('max', 6) }), best = hits.filter((h) => h.whole); console.log(`${q}:${hits.length ? '' : '  nothing'}`); for (const { id, it } of best.length ? best : hits.slice(0, 3)) console.log(`  ${id.padEnd(24)} ${it.kind.padEnd(8)} ${it.about.length > 90 ? it.about.slice(0, 88) + '...' : it.about}`); }
+      return;
+    }
+    const hits = search(items, asked[0] ?? '', { kind: flags.kind, max: num('max', asked.length ? 24 : 400) });
     if (!hits.length) oops(`nothing in the library matches "${rest.join(' ')}"`, `try fewer or simpler words${flags.kind ? ', or leave out --kind' : ''}. Kinds: ${[...new Set(Object.values(items).filter((i) => !i.hidden).map((i) => i.kind))].join(', ')}`);
     for (const { id, it } of hits) console.log(`${id.padEnd(26)} ${it.kind.padEnd(9)} ${it.about}`);
   },

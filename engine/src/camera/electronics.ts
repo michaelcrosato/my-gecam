@@ -30,6 +30,8 @@ export class Electronics {
   zoom = 1;
   /** Set by the holder or the game. Undefined = automatic. */
   manual: { exposure?: number; focus?: number; kelvin?: number } = {};
+  /** Stops the operator opens (+) or closes (-) the iris against the light meter. */
+  bias = 0;
   damage = 0;
   /** Light the sensor gets on top: 5 in infra-red mode, when the blocking filter swings away. */
   sensitivity = 1;
@@ -77,7 +79,7 @@ export class Electronics {
         for (let c = 0; c < 192; c++) { const l = L[c] * m; level += W[c] * (video(Math.min(l, 1.2)) + e.aePeak * Math.min(1, l > 1 ? 1 : H[c] * m)); }
         if (level / wsum > e.aeTarget) hi = mid; else lo = mid;
       }
-      const want = clamp(Math.log2((exposure * 2 ** lo) / k0), minStops, maxStops);
+      const want = clamp(Math.log2((exposure * 2 ** lo) / k0) + this.bias, minStops, maxStops);
       if (!this.settled) { this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; }
       else {
         // Second-order servo, a little under-damped: it overshoots slightly when a door opens on daylight.
@@ -94,7 +96,7 @@ export class Electronics {
         this.wbK += (want - this.wbK) * (1 - Math.exp(-dt / e.awbSeconds));
       }
       if (e.afSeconds > 0 && this.manual.focus === undefined) {
-        const want = clamp(iz / Math.max(izw, 1e-9), 1 / 60, 1.6), weak = clamp(1 - sharp / 0.9, 0, 1);
+        const want = clamp(iz / Math.max(izw, 1e-9), 1 / 250, 1.6), weak = clamp(1 - sharp / 0.9, 0, 1);
         this.searchFor -= dt;
         // In poor light or on flat walls the contrast detector loses the peak and the lens goes looking for it.
         if (Math.abs(want - this.focusD) > 0.18 + this.focusD * 0.25 && this.searchFor < -0.4) this.searchFor = e.afSeconds * (0.5 + 0.5 * rand());
@@ -103,7 +105,7 @@ export class Electronics {
         const target = want + this.hunt * Math.sin(this.searchFor * 9 / e.afSeconds);
         const wn = 4.2 / e.afSeconds;
         if (this.searchFor > 0 || Math.abs(this.focusV) > 0.01) this.focusV += (wn * wn * (target - this.focusD) - 1.15 * wn * this.focusV) * dt;
-        this.focusD = clamp(this.focusD + this.focusV * dt, 1 / 80, 2.2);
+        this.focusD = clamp(this.focusD + this.focusV * dt, 1 / 300, 2.2);
       }
     }
     const stops = this.manual.exposure ?? this.stops;

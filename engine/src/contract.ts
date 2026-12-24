@@ -212,6 +212,10 @@ export interface CamPart extends System {
   zoom(times: number, o?: { snap?: boolean }): void;
   /** Metres, a target, or null for the camera's own autofocus. */
   focus(on: number | Target | null): void;
+  /** Stops by which the operator opens (+) or closes (-) the iris against the light meter: +0.8 burns out sky and sand, -1 keeps a night black. */
+  exposure: number;
+  /** White balance in kelvin, or null for the camera's own: left at 3200 (bulbs) daylight turns blue, at 5600 bulbs turn orange. */
+  balance: number | null;
   /** The small lamp on top of the camera. */
   lamp: boolean;
   /** Infra-red mode of home camcorders: green, grainy, sees a few metres in total darkness. */
@@ -287,6 +291,14 @@ export interface FxPart extends System {
 
 // ------------------------------------------------------------------------------------------------ sound
 export interface Playing extends Done { gain: number; rate: number; stop(fade?: number): void }
+/** Who says a line, how, and where it is heard. Without `at`: whoever holds the camera; narrator, announcer_tv and announcer_race are laid over the programme by themselves. */
+export interface Speech {
+  voice: string; mood?: Mood; loud?: boolean; gain?: number; at?: Target | Place;
+  radio?: boolean | 'police' | 'aircraft' | 'army' | 'phone' | 'megaphone' | 'intercom' | 'tv';
+  over?: boolean; interrupt?: boolean;
+  /** Written before the line in the captions. */
+  name?: string;
+}
 export interface SoundPart extends System {
   /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
   play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number }): Playing;
@@ -296,12 +308,21 @@ export interface SoundPart extends System {
   engine(kind: string, on: Target): { rpm: number; load: number; stop(): void };
   /** Background for a place, faded over: 'forest_night', 'city', 'highway', 'house', ... */
   ambience(id: string | null, o?: { gain?: number; seconds?: number }): void;
-  /** One spoken line. Used by Person.say; call it for narrators and radio. */
-  speak(text: string, o: { voice: string; at?: Target; radio?: boolean; mood?: Mood; loud?: boolean }): Done & { readonly level: number; readonly seconds: number };
-  /** Music as if it came from something in the scene, or laid over the finished programme. */
-  music(id: string | null, o?: { from?: Target; gain?: number }): void;
   /** Loudness at the microphone, 0..1: things that listen can use it. */
   readonly level: number;
+  /**
+   * One spoken line. Used by Person.say; call it for narrators, radio and commentators. `over`: spoken in a studio or commentary booth and laid over the finished
+   * recording, which goes down 8 dB meanwhile. The booth speaks one line after the other; `interrupt` breaks in and drops what was waiting.
+   */
+  speak(text: string, o: Speech): Playing & { readonly level: number; readonly seconds: number };
+  /** Names a line that may be spoken later, with the options of speak(), so that it gets a voice even if the autopilot never comes to it: for lines kept in tables. */
+  prepare(text: string, o: Speech): void;
+  /** Seconds until the commentary booth has nothing left to say; 0 = silence. */
+  readonly booth: number;
+  /** Music laid over the programme (titles, credits, scores, jingles), or with `from` out of a loudspeaker in the scene. null fades it out. */
+  music(id: string | null, o?: { from?: Target; over?: boolean; gain?: number }): Playing;
+  /** Everything the player hears, after microphone, tape and volume: one node for the whole life of the page. Null without loudspeakers. */
+  readonly output: AudioNode | null;
 }
 
 // ------------------------------------------------------------------------------------------------ on the screen

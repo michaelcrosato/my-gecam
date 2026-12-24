@@ -44,7 +44,7 @@ export function search(items, words, { kind, max = 24 } = {}) {
     const name = id.toLowerCase(), tags = (it.tags ?? []).join(' ').toLowerCase(), about = (it.about ?? '').toLowerCase();
     let s = 0, missing = 0;
     for (const w of q) { const one = w.replace(/(es|s)$/, ''), a = (name.split(/[_:]/).some((x) => x === w || x === one) ? 6 : name.includes(one) ? 3 : 0) + (tags.split(' ').some((x) => x === w || x === one) ? 4 : tags.includes(one) ? 2 : 0) + (new RegExp(`\\b${one}`).test(about) ? 2 : 0); if (!a) missing++; s += a; }
-    if (!q.length || s > 0) hits.push({ id, it, s: s - missing * 3 });
+    if (!q.length || s > 0) hits.push({ id, it, s: s - missing * 3, whole: !missing });
   }
   return hits.filter((h) => !q.length || h.s > 0).sort((a, b) => b.s - a.s || a.id.localeCompare(b.id)).slice(0, max);
 }

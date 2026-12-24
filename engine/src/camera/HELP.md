@@ -26,6 +26,8 @@ A person who films can only be followed by `film` if there is a body: `g.player.
 ```ts
 g.cam.zoom(3);            // 1 is widest; the motor takes about a second per doubling. { snap: true } jumps
 g.cam.focus(dale);        // metres, a target, or null for the machine's own autofocus
+g.cam.exposure = 0.8;     // iris against the light meter, in stops: + burns out sky and sand, - keeps nights black; 0 = automatic
+g.cam.balance = 3200;     // white balance in kelvin: set for bulbs, so daylight turns blue; 5600 turns bulbs orange; null = automatic
 g.cam.lamp = true;        // small lamp on the camera
 g.cam.nightShot = true;   // hi8: green infra-red picture, sees a few metres in total darkness
 g.cam.shake(1);           // a knock: 1 is a hard hit, 3 a crash
@@ -35,5 +37,8 @@ g.cam.stamp('dashcam', { corner: 'br', lines: () => [`${Math.round(car.kmh * 0.6
 const second = g.cam.inset({ corner: 'bl' }); second.mount(car, 'bumper');   // picture in the corner; second.on = false hides it
 g.cam.inFrame(dale.position)   // { x, y, size } in the picture, or null when out of frame or hidden: for games about filming
 ```
+Long lenses in the sun see hot air: far things swim and far roads mirror the sky. It comes by itself from sun, weather and season (`g.sky.heat = 0..1` sets it).
+Television: `g.run(function* () { while (true) { g.cam.cut(() => g.cam.trackside(track.route, car)); yield 24; g.cam.cut(() => g.cam.mount(car, 'driver')); yield 9; g.cam.cut(() => g.cam.helicopter(car)); yield 9; } })`.
+
 Mistakes people make: moving `g.engine.eye` by hand (a holder overwrites it: write your own with `g.cam.holder = { step(dt, eye) {...}, hit() {}, shake: 1, handling: 0 }`);
 changing place without `cut`, which smears one frame; using `mount` names on something that is not a vehicle.
