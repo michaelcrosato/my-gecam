@@ -189,7 +189,7 @@ export const MODELS = {
   film16: {
     id: 'film16', about: 'Hand-held 16 mm camera with black-and-white film: 24 pictures a second, deep grain, drifting frame', rate: 24,
     lens: { fov: 46, zoom: 1, f: 1.6, fMin: 22, sensor: 10.26, barrel: 0.03, fringe: 0.0008, vignette: 0.28, scatter: 0.05, ghost: 0.0003 },
-    sensor: { chips: 3, lux: 130, gain: 6, electrons: 1e6, read: 0, well: 12, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
+    sensor: { chips: 3, lux: 130, gain: 9, electrons: 1e6, read: 0, well: 12, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
     electronics: { aeTarget: 0.42, aeSeconds: 2.5, aePeak: 0.05, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5000, knee: 1, kneeSlope: 1, whiteClip: 1, pedestal: 0, gamma: 0.45, saturation: 1, detail: [0, 0], detailWidth: 2 },
     film: { mono: true, contrast: 1.0, grain: 0.06, grainSize: 2.1, halation: 0.02, weave: 0.9, flicker: 0.03, dust: 0.12, scratch: 0.06, base: 0.02, white: 0.9 },
     copy: { quant: 0.034, slope: 0.17, keep: 0.8 },
@@ -197,7 +197,7 @@ export const MODELS = {
   film16color: {
     id: 'film16color', about: 'Documentary 16 mm colour negative, transferred for television', rate: 24,
     lens: { fov: 46, zoom: 10, f: 2.2, fMin: 22, sensor: 10.26, barrel: 0.03, fringe: 0.001, vignette: 0.2, scatter: 0.045, ghost: 0.0003 },
-    sensor: { chips: 3, lux: 170, gain: 6, electrons: 1e6, read: 0, well: 14, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
+    sensor: { chips: 3, lux: 170, gain: 10, electrons: 1e6, read: 0, well: 14, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
     electronics: { aeTarget: 0.44, aeSeconds: 2.5, aePeak: 0.05, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5400, knee: 1, kneeSlope: 1, whiteClip: 1, pedestal: 0, gamma: 0.45, saturation: 1.2, detail: [0, 0], detailWidth: 2 },
     film: { mono: false, contrast: 1.0, grain: 0.022, grainSize: 1.9, halation: 0.032, weave: 0.6, flicker: 0.015, dust: 0.06, scratch: 0.03, base: 0.008, white: 0.96 },
     copy: { quant: 0.032, slope: 0.16, keep: 0.8 },
