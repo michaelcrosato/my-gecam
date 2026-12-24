@@ -21,6 +21,7 @@ export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: {
   t.wrapS = t.wrapT = o.tile ? RepeatWrapping : ClampToEdgeWrapping;
   t.anisotropy = 8;
   if (o.srgb) t.colorSpace = SRGBColorSpace;
+  t.userData.keep = true;
   t.needsUpdate = true;
   return t;
 }
@@ -42,7 +43,7 @@ export async function glb(bytes: Uint8Array<ArrayBuffer>): Promise<Group> {
   gltf ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   await MeshoptDecoder.ready;
   const r = await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, '');
-  r.scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) for (const x of Array.isArray(m.material) ? m.material : [m.material]) prepare(x, m.geometry); });
+  r.scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) { m.geometry.userData.keep = true; for (const x of Array.isArray(m.material) ? m.material : [m.material]) prepare(x, m.geometry); } });
   return r.scene as unknown as Group;
 }
 const seen = new WeakSet<Material>();
@@ -55,7 +56,10 @@ function prepare(m: Material, g: BufferGeometry): void {
   else if (m.transparent) { m.transparent = false; m.alphaTest = 0.45; } // blended cards become cut-outs: the tape cannot tell, and light can
   if (m.alphaTest > 0) { m.userData.cover = coverOf(a.map); m.side = 2; }
   if (!g.attributes.normal) g.computeVertexNormals();
+  keep(m);
 }
+/** Library things outlive a run: a new world must not free them. */
+function keep(m: Material): void { m.userData.keep = true; for (const k in m) { const t = (m as any)[k]; if (t?.isTexture) t.userData.keep = true; } }
 
 /** Registers the loaders. Called once by the props part. */
 export function registerLoaders(): void {

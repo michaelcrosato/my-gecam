@@ -78,3 +78,25 @@ test('light matches an exact calculation, bounces included', { timeout: 600000 }
     assert.ok(Math.abs(mid(bounced) - 1) < tol * 1.6, `bounced light is ${(mid(bounced) * 100).toFixed(1)}% of the exact answer`);
   } finally { await s.close(); }
 });
+
+test('a player starts, plays, pauses and saves a video clip', { timeout: 600000 }, async () => {
+  const s = await Stage.open(dir('smoke'), { gpu, page: true, width: 1280, height: 720 });
+  try {
+    const p = s.page, phase = () => p.eval(() => (globalThis as any).__gecamSession.phase), until = async (want: string, ms: number) => { for (let t = 0; t < ms; t += 100) { if ((await phase()) === want) return; await new Promise((r) => setTimeout(r, 100)); } assert.fail(`still in "${await phase()}", expected "${want}"`); };
+    await p.press('Enter', 80); await until('play', 60000);
+    await new Promise((r) => setTimeout(r, soft ? 12000 : 4000));
+    const clip = await p.evalWith({ timeout: 120000 }, async () => { const c = (globalThis as any).__gecamSession.clip; if (!c) return null; const k = await c.take(3), b = new Uint8Array(await k.blob.arrayBuffer()); return { seconds: k.seconds, bytes: b.length, head: String.fromCharCode(...b.subarray(4, 8)), name: k.name }; });
+    assert.ok(clip, 'the browser could not encode video'); assert.equal(clip.head, 'ftyp'); assert.ok(clip.seconds > 1 && clip.bytes > 20000, JSON.stringify(clip)); assert.equal(clip.name, 'smoke-test.mp4');
+    await p.press('Escape', 80); await until('pause', 20000); await p.press('Enter', 80); await until('play', 20000);
+    assert.deepEqual(p.errors.map((e: any) => e.text), []);
+  } finally { await s.close(); }
+});
+test('worlds do not pile up in memory', { timeout: 600000 }, async () => {
+  const s = await Stage.open(dir('smoke'), { gpu, width: 320, height: 240 });
+  try {
+    const count = () => s.page.eval(() => { const e = (globalThis as any).gecam.session.engine, m = e.renderer.info.memory; return m.geometries + m.textures; });
+    await s.call('begin', true); await s.call('advance', 0.2, 0.2); const first = await count();
+    for (let i = 0; i < 6; i++) { await s.call('begin', true); await s.call('advance', 0.2, 0.2); }
+    const last = await count(); assert.ok(last <= first + 4, `${first} things on the card after one run, ${last} after seven`);
+  } finally { await s.close(); }
+});

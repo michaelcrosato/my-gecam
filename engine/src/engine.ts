@@ -1,4 +1,4 @@
-import { Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { CameraModel } from './camera/models.ts';
 import { fail } from './core/errors.ts';
 import { Random } from './core/random.ts';
@@ -33,6 +33,8 @@ export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; 
  * between runs; `reset` empties the world for the next one.
  */
 export class Engine {
+  /** True on phones and without a graphics card: a smaller picture and fewer rays, the same look. */
+  low = false;
   static readonly dt = 1 / 60;
   readonly renderer: WebGPURenderer;
   readonly device: GPUDevice;
@@ -85,7 +87,7 @@ export class Engine {
     this.lamps = new LampList(this.gpu);
     this.sky = new Sky(this.gpu);
     const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
-    const small = software || phone || o.quality === 'low';
+    const small = (this.low = software || phone || o.quality === 'low');
     this.view = new View(renderer, this.gpu, o.model, software ? 200 : small ? 480 : 800, software ? 136 : small ? 324 : 540, LIGHT_QUALITY[small ? 'low' : 'high'], this.format);
   }
 
@@ -172,6 +174,8 @@ export class Engine {
     this.systems.clear();
     this.scripts.clear();
     this.scripts = new Scripts();
+    release(this.scene);
+    this.rays.dispose();
     this.scene = new Scene();
     this.rays = new RayWorld(this.gpu);
     this.sync = new SceneSync(this.rays, this.table);
@@ -185,4 +189,21 @@ export class Engine {
     this.pictureDebt = 1;
     this.view.cut();
   }
+}
+
+/** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */
+function release(root: Object3D): void {
+  const seen = new Set<unknown>();
+  root.traverse((o) => {
+    const m = o as Mesh;
+    if (!m.isMesh) return;
+    if ((m as any).isInstancedMesh) (m as any).dispose();
+    if (!m.geometry.userData.keep && !seen.has(m.geometry)) { seen.add(m.geometry); m.geometry.dispose(); }
+    for (const a of Array.isArray(m.material) ? m.material : [m.material]) {
+      if (seen.has(a) || a.userData.keep) continue;
+      seen.add(a);
+      for (const k in a) { const t = (a as any)[k]; if (t?.isTexture && !t.userData.keep && !seen.has(t)) { seen.add(t); t.dispose(); } }
+      a.dispose();
+    }
+  });
 }

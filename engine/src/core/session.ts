@@ -4,6 +4,7 @@ import { Engine } from '../engine.ts';
 import { createInput, type Input } from '../input/index.ts';
 import type { AssetSource } from './assets.ts';
 import { Assets } from './assets.ts';
+import { ClipSaver } from '../record/index.ts';
 import { Bot } from './autopilot.ts';
 import { GecamError } from './errors.ts';
 import { actionsOf, GameRun } from './game.ts';
@@ -21,6 +22,9 @@ export class Session {
   readonly assets: Assets;
   readonly settings: Settings;
   screens: Screens | null = null;
+  /** Saves the last minute as a video. Set once somebody plays and the browser can encode. */
+  clip: ClipSaver | null = null;
+  private wantsClip = true;
   run!: GameRun;
   phase: Phase = 'loading';
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
@@ -73,6 +77,7 @@ export class Session {
     this.engine.step();
     await this.engine.warmUp();
     this.phase = demo ? 'title' : 'play';
+    if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
     this.screens?.show(this.phase, this);
   }
 
@@ -120,7 +125,7 @@ export class Session {
       this.debt = Math.min(this.debt + dt * 60, 4);
       let stepped = false;
       while (this.debt >= 1) { this.debt--; this.step(); stepped = true; if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
-      if (stepped && this.phase !== 'pause' && this.engine.due) void this.engine.draw();
+      if (stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
       this.screens?.frame(dt);
     };
     requestAnimationFrame(tick);

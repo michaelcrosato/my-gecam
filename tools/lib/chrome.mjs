@@ -499,7 +499,7 @@ export class Page {
     const k = keyOf(code), repeat = this.#downKeys.has(code); this.#downKeys.set(code, k);
     const shifted = this.#modifiers & 8 && k.shift ? k.shift : k.key;
     const typed = shifted.length === 1 && !(this.#modifiers & 6) ? shifted : k.code === 'Enter' ? '\r' : undefined;
-    return this.send('Input.dispatchKeyEvent', { type: typed ? 'keyDown' : 'rawKeyDown', code, key: shifted, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, location: k.location, isKeypad: k.location === 3, autoRepeat: repeat, modifiers: this.#modifiers, ...(typed ? { text: typed, unmodifiedText: k.key } : {}) });
+    return this.send('Input.dispatchKeyEvent', { type: typed ? 'keyDown' : 'rawKeyDown', code, key: shifted, windowsVirtualKeyCode: k.vk, nativeVirtualKeyCode: k.vk, location: k.location, isKeypad: k.location === 3, autoRepeat: repeat, modifiers: this.#modifiers, ...(typed ? { text: typed, unmodifiedText: k.key.length === 1 ? k.key : typed } : {}) });
   }
   keyUp(code) {
     const k = keyOf(code); this.#downKeys.delete(code);

@@ -172,6 +172,9 @@ export class RayWorld implements RayTarget {
     return { root: link(e.root), depth: e.depth, box: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
   }
 
+  /** Gives the graphics memory back. */
+  dispose(): void { for (const b of [this.nodes, this.tris, this.attrs, this.inst]) b.destroy(); }
+
   /** Bind these by name in any pass that includes TRACE_WGSL. */
   get resources(): Record<string, GPUBuffer> { return { bvhNodes: this.nodes, bvhTris: this.tris, bvhInst: this.inst, triAttrs: this.attrs }; }
 }
