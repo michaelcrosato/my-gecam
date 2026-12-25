@@ -119,7 +119,9 @@ export class Player implements PlayerPart {
   /** A body of his own goes along into the seat, and out of it. */
   private sit(v: Vehicle | null): void {
     const p = this.person as (Person & { riding: Object3D | null }) | null; if (!p || !p.alive) return;
-    if (v) (p as any).ride(v, 'driver'); else if (p.riding) { (p as any).ride(null); p.object.visible = true; }
+    if (v) { // first to the car, then into it: a cameraman who comes in the same moment begins where the body is
+      (p as unknown as Puppet).drive?.({ position: v.position, heading: v.heading, pitch: 0, velocity: v.velocity, crouch: 0, grounded: true, aiming: false }, 1 / 60); (p as any).ride(v, 'driver');
+    } else if (p.riding) { (p as any).ride(null); p.object.visible = true; }
   }
   private boarding = new Map<Vehicle, Boarding>();
   /** Seconds the vehicle has stood, and whether the way out is on offer. */

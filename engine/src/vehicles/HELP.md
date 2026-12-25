@@ -3,7 +3,7 @@
 ```ts
 const road = g.place.expressway({ km: 12 }), p = road.route.at(0, road.lane(1));
 const car = g.vehicles.add('coupe_jp', { at: p.point, facing: p.heading, color: '#1b1d22', tune: { power: 1.5 } });
-g.player.drive(car);                                             // controls: 'drive' in game({ ... }); camera beside the driver's head
+g.player.drive(car);                                             // controls: 'drive' in game({ ... }); camera beside the driver's head. On foot as well: g.player.boards(car), `help input`
 g.vehicles.traffic(road.route, { perKm: 7, kmh: 90 });           // ordinary cars around the camera, for as long as the game runs
 ```
 **Ids** (numbers follow road tests; pictures: `./gecam look coupe_jp gt_jp`)

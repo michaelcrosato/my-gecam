@@ -4,6 +4,7 @@ import { createInput } from '../engine/src/input/input.ts';
 import { presets } from '../engine/src/input/presets.ts';
 import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { FakePad, playScript } from '../engine/src/input/fake.ts';
+import { MouseCapture } from '../engine/src/input/mouse.ts';
 import { explains, near, rig } from './helpers/input.ts';
 import { slower } from './helpers/speed.ts';
 
@@ -294,4 +295,14 @@ test('one update costs microseconds', () => {
   for (let i = 0; i < 5000; i++) input.update(1 / 60);
   const t = performance.now(); for (let i = 0; i < 20000; i++) input.update(1 / 60); const us = ((performance.now() - t) / 20000) * 1000;
   console.log(`    update(): ${us.toFixed(1)} us with ${Object.keys(presets.shooter()).length + 7} actions`); assert.ok(us < 200 * slower());
+});
+
+test('the mouse goes back when the game stops wanting it before the browser has told that it came', async () => {
+  // As Chrome does it: the mouse changes hands at once, the event about it comes with the next picture, which may take its time.
+  const doc: any = new EventTarget(), el: any = { requestPointerLock: async () => { doc.pointerLockElement = el; due++; } }, lost: string[] = []; let due = 0; doc.pointerLockElement = null; doc.exitPointerLock = () => { if (doc.pointerLockElement) { doc.pointerLockElement = null; due++; } };
+  const m = new MouseCapture(doc, new AbortController().signal, () => lost.push('lost')), picture = async () => { await new Promise((r) => setTimeout(r)); for (; due > 0; due--) doc.dispatchEvent(new Event('pointerlockchange')); }; m.attach(el);
+  m.want(true); await new Promise((r) => setTimeout(r)); assert.deepEqual([m.captured, doc.pointerLockElement === el], [false, true], 'it is ours, and nobody has told us'); m.want(false); assert.equal(doc.pointerLockElement, null, 'the menu has no mouse'); await picture(); assert.equal(m.captured, false);
+  m.want(true); await picture(); assert.equal(m.captured, true); m.want(false); await picture(); assert.deepEqual([m.captured, lost.length], [false, 0], 'given back is not lost');
+  m.want(true); m.want(false); await picture(); assert.deepEqual([m.captured, doc.pointerLockElement, lost.length], [false, null, 0], 'called off before the answer');
+  m.want(true); await picture(); doc.exitPointerLock(); await picture(); assert.deepEqual([m.captured, lost.length], [false, 1], 'Esc takes it away, and the game hears of it');
 });

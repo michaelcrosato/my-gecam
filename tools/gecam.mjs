@@ -149,7 +149,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
       const list = []; let st = await s.call('status'), at = 0; const step = Math.max(2, max / 60);
       if (st.over) list.push({ png: await s.photo(undefined, 640, 480), label: '0s' });
       while (at < max && !st.over) { st = await s.call('advance', step, 0.7); at += step; list.push({ png: await s.photo(undefined, 640, 480), label: `${Math.round(st.time)}s` }); }
-      while (list.length > n) { const keep = [...Array(n)].map((_, i) => Math.round((i * (list.length - 1)) / (n - 1))); list.splice(0, list.length, ...keep.map((k) => list[k])); }
+      while (list.length > n) { const keep = [...Array(n)].map((_, i) => Math.round((i * (list.length - 1)) / Math.max(1, n - 1))); list.splice(0, list.length, ...keep.map((k) => list[k])); }
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'play.png')); fs.writeFileSync(f, sheet(list, 3, 480));
       const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0);
       console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.${st.time < 0.5 ? ' What ends the run is true from the very start: a list that is still empty, a sequence that never waits?' : ''}` : `Still going after ${max} s of play: the autopilot neither won nor lost.\n${st.where.map((l) => `  ${l}`).join('\n')}`);

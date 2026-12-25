@@ -66,9 +66,10 @@ describe('a game on foot and at the wheel', { timeout: 1200000 }, () => {
       const s = (globalThis as any).__gecamSession, g = s.run, p = g.player, c = p.vehicle, steps = (n: number) => { for (let i = 0; i < n; i++) s.step(); }, o: Record<string, unknown> = {};
       const press = () => { if (!p.vehicle) { const e = p.exit(c), at = c.mount('driver').getWorldPosition(c.position.clone()); p.warp([e.x, e.z], [at.x, at.z]); } steps(60); s.input.bot.press('interact'); steps(12); return p.vehicle ? 'in' : 'out'; };
       const dash = g.cam.holder; o['dashcam'] = [press(), g.cam.holder === dash, p.person.object.visible, press(), g.cam.holder === dash, press(), g.cam.holder === dash]; g.cam.film(p.person); const man = g.cam.holder; o['cameraman'] = [press(), g.cam.holder === man, press(), g.cam.holder === man];
-      g.cam.held('chest'); const worn = g.cam.holder.motion.spec; o['his own'] = [press(), g.cam.holder.on === c.mount('driver'), p.person.object.visible, press(), g.cam.holder.motion.spec === worn]; press(); g.cam.film(p.person); const late = g.cam.holder; o['changed on the way'] = [press(), g.cam.holder === late]; return o;
+      g.cam.held('chest'); const worn = g.cam.holder.motion.spec; o['his own'] = [press(), g.cam.holder.on === c.mount('driver'), p.person.object.visible, press(), g.cam.holder.motion.spec === worn]; press(); g.cam.film(p.person); const late = g.cam.holder; o['changed on the way'] = [press(), g.cam.holder === late];
+      g.cam.cut(() => { p.walk({ at: [60, 60] }); p.drive(c); g.cam.film(p.person); }); o['there at once'] = g.cam.holder.position.distanceTo(c.position) < 15; return o;
     });
-    assert.deepEqual(got, { dashcam: ['out', true, true, 'in', true, 'out', true], cameraman: ['in', true, 'out', true], 'his own': ['in', true, false, 'out', true], 'changed on the way': ['out', true] }); await h.close();
+    assert.deepEqual(got, { dashcam: ['out', true, true, 'in', true, 'out', true], cameraman: ['in', true, 'out', true], 'his own': ['in', true, false, 'out', true], 'changed on the way': ['out', true], 'there at once': true }); await h.close();
   });
   test('he gets out where there is room: the other side, behind, and nowhere if there is none', async () => {
     const h = await open(); await h.key('Enter'); await h.until('play'); await beside(h); await offers(h, 'Get in'); await h.key('KeyF'); await h.becomes(() => now(h), CAR);
