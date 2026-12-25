@@ -38,6 +38,7 @@ export class Session {
   /** Runs of the player so far, and the seed of the last one: from a checkpoint the same world is built again. */
   tries = 0;
   private lastSeed = 1;
+  private fresh = 0;
   saved: Saved;
   /** The best score so far, for the results screen; null before the first. */
   best: number | null = null;
@@ -77,7 +78,7 @@ export class Session {
   }
 
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
-  private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.tries + 1; }
+  private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
   async begin(demo: boolean, seed?: number, from: unknown = null): Promise<void> {
     if (from === null) this.checkpoint = null;
@@ -96,7 +97,7 @@ export class Session {
     this.input.bot.clear();
     this.result = null; this.after = 0; this.debt = 0;
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
-    this.saved.locked = this.run.demo; this.best = this.saved.get<number | null>('best score', null); if (!demo) { this.tries++; this.lastSeed = seed; }
+    this.saved.locked = this.run.demo; this.best = this.saved.get<number | null>('best score', null); if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => { if (!this.run.demo) this.checkpoint = { name, data }; };
     const g = this.run as any;
     void g.sky; // clock and weather always run
