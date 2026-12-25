@@ -337,7 +337,9 @@ export class Operator implements Holder {
   fresh(): void { this.started = false; this.motion.restart(); }
   /** Somebody who belongs into the same picture, as long as the two are together; and how far apart they are while he films both, else 0. */
   private mate: Target | null = null; private gap = 0;
-  with(mate: Target | null): void { if (mate !== this.mate) { this.mate = mate; this.gap = 0; this.goal = null; this.scout = 0; } }
+  /** Metres to him while he is too far behind or before the first for a shot of two: then the lens looks past one at the other, "he is right behind you". Else 0. */
+  private deep = 0;
+  with(mate: Target | null): void { if (mate !== this.mate) { this.mate = mate; this.gap = this.deep = 0; this.goal = null; this.scout = 0; } }
   private get all(): Target[] { return this.gap ? [this.who, this.mate!] : [this.who]; }
   /** Half the width of the picture one metre away, and the distance he likes: far enough for both, if there are two. */
   private get half(): number { return Math.tan((this.g.engine.view.model.lens.fov * RAD) / 2); }
@@ -354,6 +356,7 @@ export class Operator implements Holder {
       const a = headingTo(placeOf(this.who, w), placeOf(this.mate!, new Vector3())), now = headingTo(this.seen, this.position), rate = (side: number) => this.all.reduce((sum, t) => sum + (typeof (t as any).heading === 'number' ? Math.cos((t as any).heading * RAD - side) : 0), this.started ? 0.7 * Math.cos(now - side) : 0), l = a - Math.PI / 2, r = a + Math.PI / 2;
       return (rate(l) > rate(r) ? l : r) + this.angle * 0.35;
     }
+    if (this.deep) { const a = headingTo(placeOf(this.mate!, w), placeOf(this.who, new Vector3())), now = headingTo(this.seen, this.position); return a + (wrap(now - a) < 0 ? -0.3 : 0.3); }
     const base = this.s.side === 'behind' ? this.front() + Math.PI : this.s.side === 'front' ? this.front() : headingTo(this.seen, this.position);
     return base + (this.s.side === 'any' ? 0 : this.angle);
   }
@@ -388,8 +391,9 @@ export class Operator implements Holder {
   }
   /** Is what he has been asked to look at to be seen from there? */
   private shown(lens: Vector3): boolean {
+    if (this.deep && !this.notice) { const to = placeOf(this.mate!, new Vector3()); to.y += 1.3; const m2 = this.mate as any; return this.g.world.sees(lens, to, [m2.object ?? m2, m2]) && !this.crossed(lens, to, 0.1, this.mate!); }
     const n = this.notice; if (!n) return true; const man = typeof (n.what as Person).joint === 'function', to = n.what instanceof Vector3 ? n.what.clone() : placeOf(n.what, new Vector3()); to.y += man ? 1.4 : 0.15;
-    return this.g.world.sees(lens, to, n.what instanceof Vector3 ? undefined : [(n.what as any).object ?? n.what, n.what, (n.what as any).riding].filter(Boolean)) && !this.crossed(lens, to, 0.06, man ? (n.what as Target) : this.who);
+    return this.g.world.sees(lens, to, n.what instanceof Vector3 ? undefined : [(n.what as any).object ?? n.what, n.what, (n.what as any).riding].filter(Boolean)) && !this.crossed(lens, to, 0.06, n.what as Target); // whoever he films may stand before it
   }
   /** Metres across of something pointed out; a mere place counts as something the size of a hand or a hat. */
   private size(what: Target | Vector3): number { if (what instanceof Vector3) return 0.5; const o = ((what as any).object ?? what) as Object3D; if (!o.isObject3D) return 1; const b = new Box3().setFromObject(o).getSize(new Vector3()); return Math.max(0.15, Math.max(b.x, b.z) * 0.75, b.y); }
@@ -398,7 +402,7 @@ export class Operator implements Holder {
 
   step(dt: number, eye: Eye): void {
     this.time += dt; this.asked = 0;
-    placeOf(this.who, v); if (this.mate) { const p = placeOf(this.mate, w), d = Math.hypot(p.x - v.x, p.z - v.z), both = d < (this.gap ? 7 : 5.5) && Math.abs(p.y - v.y) < 1.2, was = this.gap; this.gap = both ? Math.max(0.3, d) : 0; if (both) v.lerp(p, 0.5); if (!was !== !both) { this.goal = null; this.scout = 0; this.seen.copy(v); this.last.copy(v); this.past = []; } }
+    placeOf(this.who, v); if (this.mate) { const p = placeOf(this.mate, w), d = Math.hypot(p.x - v.x, p.z - v.z), both = d < (this.gap ? 7 : 5.5) && Math.abs(p.y - v.y) < 1.2, was = this.gap; this.gap = both ? Math.max(0.3, d) : 0; this.deep = !both && d < 45 && Math.abs(p.y - v.y) < 8 ? d : 0; if (both) v.lerp(p, 0.5); if (!was !== !both) { this.goal = null; this.scout = 0; this.seen.copy(v); this.last.copy(v); this.past = []; } }
     if (!this.started) { this.seen.copy(v); this.last.copy(v); this.angle = 0.35 * (this.rng.chance(0.5) ? 1 : -1); const at = this.place(v), a = this.wanted();
       if (at) this.position.copy(at); else { this.position.set(v.x + Math.sin(a) * 0.9, v.y, v.z - Math.cos(a) * 0.9); this.position.y = this.g.world.ground(this.position.x, this.position.z, v.y + 1.2).y; } // nowhere to stand: as close as it gets
       this.vel.setScalar(0); this.goal = at?.clone() ?? null; this.scout = 1; this.lost = 0; this.past = []; this.route = []; this.started = true; }
@@ -414,7 +418,7 @@ export class Operator implements Holder {
     if (visible) { this.lost = 0; this.seenV.lerp(moved, 1 - Math.exp(-dt * 6)); this.seen.copy(this.past[0].p); } else { this.lost += dt; if (this.lost < 1.2) this.seen.addScaledVector(this.seenV, dt); else if (this.lost > 2.4) this.seen.lerp(v, 1 - Math.exp(-dt * 1.5)); }
 
     if ((this.peek -= dt) <= 0) { this.peek = 0.25; this.veiled = visible && this.all.every((t) => { placeOf(t, w); return inView(this.g, head, w.setY(w.y + 1.4), 0.5, t) && !this.crossed(head, w, 0.05, t); }) ? 0 : this.veiled + 0.25; }
-    if (this.notice && this.time > this.notice.until) this.notice = null; const eyes = this.notice && this.time > this.notice.from ? this.notice : null; if (this.time >= this.look) { this.look = this.time + 0.2; this.hidden = this.notice && !this.shown(head) ? this.hidden + 0.2 : 0; }
+    if (this.notice && this.time > this.notice.until) this.notice = null; const eyes = this.notice && this.time > this.notice.from ? this.notice : null; if (this.time >= this.look) { this.look = this.time + 0.2; this.hidden = (this.notice || this.deep) && !this.shown(head) ? this.hidden + 0.2 : 0; }
 
     // Ears: a voice makes the operator look and close in, half a second late.
     const talking = this.all.some((t) => (t as any).talking);
@@ -437,7 +441,7 @@ export class Operator implements Holder {
     if (speed > 2.6 && this.shot > 0 && this.rng.chance(dt * 1.4)) this.shot = 0; // notices late that wide would be better
     const what = eyes ? (eyes.what instanceof Vector3 ? eyes.what : placeOf(eyes.what, new Vector3())) : null, far = this.position.distanceTo(this.seen), on = what ?? this.other?.position ?? this.seen, there = this.position.distanceTo(on), shot = eyes ? eyes.shot : this.shot;
     this.wantsZoom = eyes && typeof (eyes.what as Person).joint !== 'function' ? Math.min(this.s.shots[2] * 3, Math.max(1, ([0.16, 0.3, 0.5][shot] * 1.5 * Math.hypot(there, this.position.y + this.motion.spec.height - on.y) * this.half) / (eyes.size ??= this.size(eyes.what)))) // so much of the picture's height a thing shall fill
-      : this.gap && !eyes ? Math.min(this.s.shots[2], Math.max(1, (there * this.half) / (this.gap / 2 + [0.95, 0.65, 0.45][shot]))) : this.s.shots[shot] * Math.min(3, Math.max(1, there / (this.s.distance * 1.7)));
+      : this.gap && !eyes ? Math.min(this.s.shots[2], Math.max(1, (there * this.half) / (this.gap / 2 + [0.95, 0.65, 0.45][shot]))) : this.deep && !eyes ? 1 : this.s.shots[shot] * Math.min(3, Math.max(1, there / (this.s.distance * 1.7)));
 
     // Legs. Looks round for a better place when the subject moves or something is in the way, and only now and then otherwise.
     if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = speed > 1.2 || !visible || this.veiled > 0.5 || this.hidden > 0.3 ? 0.3 : 1; const of = this.lost > 0.8 ? v.clone() : this.seen, at = this.place(of); if (at) { if (!this.goal || at.distanceTo(this.goal) > 0.5 || !visible || this.veiled > 0.5 || this.hidden > 0.3) this.goal = at.clone(); } else if (!this.goal) this.goal = this.position.clone(); }
@@ -472,6 +476,7 @@ export class Operator implements Holder {
     (this.subject ??= new Vector3()).copy(aim); this.c.heading = headingTo(this.position, aim) + this.lead.step(across * 7 * RAD, dt);
     this.c.pitch = pitchTo(v.set(this.position.x, this.position.y + this.motion.spec.height, this.position.z), aim);
     this.c.speed = Math.hypot(this.vel.x, this.vel.z);
+    if (this.deep && !eyes) this.c.heading += wrap(headingTo(this.position, placeOf(this.mate!, w)) - headingTo(this.position, aim)) * 0.45; // the one on one side of the picture, the other on the other
     if (this.lost > 1.5) this.c.heading += Math.sin(this.time * 1.7) * 0.35; // looks about
     this.motion.step(dt, this.c);
     eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);

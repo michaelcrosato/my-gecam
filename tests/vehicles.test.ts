@@ -157,6 +157,7 @@ describe('for games', () => {
   test('people beside a dark road see by the light of cars, reckoned from the step alone', async () => {
     const g = await make(); floor(g); g.sky.night = true; const c = g.vehicles.add('sedan_us', { at: [0, 0], facing: 0 }); c.lights = 'low'; run(g, 1); const lux = (x: number, z: number, without?: THREE.Vector3): number => g.vehicles.lightAt(V(x, 0.9, z), without);
     const near = lux(0, -10), far = lux(0, -40); assert.ok(near > 10 && far > 0.2 && far < near / 8, `10 m ahead ${near}, 40 m ahead ${far}`); assert.ok(lux(6, 0) < 0.05 && lux(0, 7) > 0.05 && lux(0, 7) < 1, `beside ${lux(6, 0)}, behind ${lux(0, 7)}`); assert.equal(lux(0, -80), 0);
+    const left = g.vehicles.add('sedan_us', { at: [60, 0], facing: 0, parked: true }); assert.equal(left.powered, false); left.lights = 'high'; assert.equal(left.powered, true, 'somebody left the lights on'); left.wrecked = true; assert.equal(left.powered, false);
     c.lights = 'high'; const high = lux(0, -40); assert.ok(high > far * 1.4, `high beam ${high}`); c.lights = 'low'; c.broken.add('head_l'); assert.ok(Math.abs(lux(0, -40) / far - 0.5) < 0.05, 'one lamp left gives half'); c.lights = 'off'; assert.equal(lux(0, -10), 0); const v = g.vehicles.add('police_us', { at: [30, 0], facing: 0 }); v.lights = 'off'; run(g, 0.2); assert.equal(lux(35, 0), 0); v.beacon = true; assert.ok(lux(35, 0) > 1, 'turning lights are seen from all sides');
   });
   test('the camera places on a car show what their names say', async () => {

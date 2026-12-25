@@ -59,7 +59,12 @@ fn water(p: vec3f, hf: f32, g: f32, fine: bool) -> f32 {
 }
 fn lobe(c: f32, g: f32) -> f32 { return 0.0795775 * (1.0 - g * g) / pow(max(1.0 + g * g - 2.0 * g * c, 1e-3), 1.5); }
 fn cloudsAt(d: vec3f, steps: i32, dither: f32) -> vec4f {
-  if (d.y < 0.004 || cu.cover <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  if (cu.cover <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+  if (d.y < 0.004) { // at the horizon and, from high up, a little below it: under a closed deck the grey goes on, or a bright band of clear sky would lie there
+    let k = smoothstep(0.75, 0.97, cu.cover) * smoothstep(-0.09, -0.04, d.y); if (k <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
+    let up = bareSky(vec3f(0.0, 1.0, 0.0)); let round = (bareSky(vec3f(0.94, 0.34, 0.0)) + bareSky(vec3f(-0.94, 0.34, 0.0)) + bareSky(vec3f(0.0, 0.34, 0.94)) + bareSky(vec3f(0.0, 0.34, -0.94))) * 0.25; let sun = textureSampleLevel(cSun, cSamp, vec2f(clamp(cu.key.y * 0.5 + 0.5, 0.002, 0.998), 0.02), 0.0).rgb * cu.lux.rgb;
+    return vec4f((sun * max(cu.key.y, 0.0) * 0.318 + (up + round) * 0.5) * 0.33 * (1.0 - 0.6 * cu.dense) * k, 1.0 - k);
+  }
   const R = 6360.0; let b = (R + 0.05) * d.y; let c0 = b * b - (R + 0.05) * (R + 0.05); let t0 = -b + sqrt(c0 + (R + cu.base) * (R + cu.base)); let t1 = min(-b + sqrt(c0 + (R + cu.top) * (R + cu.top)), t0 + 14.0);
   let sun = textureSampleLevel(cSun, cSamp, vec2f(clamp(cu.key.y * 0.5 + 0.5, 0.002, 0.998), 0.02), 0.0).rgb * cu.lux.rgb; let mu = dot(d, cu.key.xyz);
   let zenith = bareSky(vec3f(0.0, 1.0, 0.0)); var around = (zenith + bareSky(vec3f(0.94, 0.34, 0.0)) + bareSky(vec3f(-0.94, 0.34, 0.0)) + bareSky(vec3f(0.0, 0.34, 0.94)) + bareSky(vec3f(0.0, 0.34, -0.94))) * 0.2;

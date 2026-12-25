@@ -15,7 +15,7 @@ const RAD = Math.PI / 180;
 /** The shortest turn that comes to the same, -180 to 180, however often it goes round. */
 const around = (d: number) => (((d % 360) + 540) % 360) - 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-interface Usable { what: Object3D | Person | Vector3; label: string; use: () => void; reach: number; hold: number; when: (() => boolean) | null; held: number; weak: boolean; gaze: number }
+interface Usable { what: Object3D | Person | Vector3; label: string; use: () => void; reach: number; hold: number; when: (() => boolean) | null; held: number; weak: boolean; gaze: number; /** Whether a wall is between, and when that was looked up. */ free?: boolean; asked?: number }
 /** A vehicle he may take: its door, what the way out is called, how he held the camera before he got in, and the camera of whoever else filmed that. */
 interface Boarding { v: Vehicle; door: { remove(): void }; out: string; how: HoldId; film: object | null; views: readonly any[] | null; gears: 'automatic' | 'manual' }
 /** What a library person offers when the player wears its body (see people/). */
@@ -408,13 +408,19 @@ export class Player implements PlayerPart {
       // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
       const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 : 0);
       if (u.gaze && !filmed && (on < u.gaze || aims)) { u.held = 0; continue; }
-      if (q < score) { score = q; best = u; }
+      if (q < score && (u.weak || this.within(u, eye, p, d))) { score = q; best = u; }
     }
     this.focus = best; for (const u of this.usables) if (u !== best) u.held = 0; // a hold begun at one thing is not finished at the next
     if (!best) { if (b) this.wayOut(b, key, dt); return; }
     (this.g.ui as any).offer?.(key, best.label, best.hold > 0 ? best.held / best.hold : undefined);
     if (!i.held(key)) this.spent = false; // one long press is one use
     if (best.hold > 0) { best.held = i.held(key) && !this.spent ? best.held + dt : 0; if (best.held >= best.hold) { best.held = 0; this.spent = true; this.fire(best); } } else if (i.consume(key)) this.fire(best);
+  }
+  /** Can he put his hand on it, or is a wall between? What it lies in or on does not count, nor grass and stones in front of it: one free look at it or just above it is enough. */
+  private within(u: Usable, eye: Vector3, p: Vector3, far: number): boolean {
+    if (far < 0.6) return true; if (u.free !== undefined && this.g.time - u.asked! < 0.2 && this.g.time >= u.asked!) return u.free;
+    const w = u.what as any, skip = [w, w.object, this.person, this.person?.object].filter(Boolean), to = new Vector3(), dir = new Vector3(); u.asked = this.g.time;
+    return (u.free = [0.05, 0.3, 0.7].some((up) => { to.copy(p); to.y += up; dir.subVectors(to, eye); const l = dir.length(); return !this.g.world.ray(eye, dir.multiplyScalar(1 / l), l - Math.min(0.45, l * 0.4), { people: false, vehicles: false, ignore: skip }); }));
   }
   private spent = false;
   private fire(u: Usable): void {

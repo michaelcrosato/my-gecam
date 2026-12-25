@@ -115,6 +115,11 @@ test('the button acts on what one looks at; a house\'s doors and switches give w
   g.player.heading = 0; add(at(0.15, 1.4, -1), 'switch', { weak: true }); assert.equal(use(), 'switch', 'alone it works'); const box = add(at(-0.2, 1.1, -1.4), 'box'); assert.equal(use(), 'box');
   add(at(-0.2, 0.05, -1.2), 'cable on the floor'); g.player.pitch = -45; run(0.02); g.player.pitch = -45; assert.equal(use(), 'cable on the floor', 'looking down'); g.player.pitch = 0; assert.equal(use(), 'box'); box.remove(); g.player.heading = 180; assert.equal(use(), '', 'nothing behind the back');
 });
+test('nobody takes a thing through a wall, but what lies on the ground behind a stone he does', () => {
+  const { g, press, run } = lab(), got: string[] = [], me = g.player.position, use = () => { got.length = 0; press('interact'); run(0.3); return got.join(); }; g.player.heading = 0;
+  g.player.usable([me.x, me.y + 1, me.z - 1.6], { label: 'keys', use: () => got.push('keys') }); assert.equal(use(), 'keys'); const wall = g.world.add(box(0, 1.3, -0.8, 3, 2.6, 0.12)); run(0.3); assert.equal(use(), '', 'a wall is between'); g.world.remove(wall); run(0.3); assert.equal(use(), 'keys');
+  g.world.add(box(0, 0.2, -1, 1, 0.4, 0.3)); g.player.usable([me.x, me.y + 0.05, me.z - 1.5], { label: 'note', use: () => got.push('note') }); g.player.pitch = -40; run(0.3); g.player.pitch = -40; assert.equal(use(), 'note', 'behind a stone');
+});
 describe('leaning', () => {
   const tilt = (g: any) => (new THREE.Euler().setFromQuaternion(g.cam.quaternion, 'YXZ').z * 180) / Math.PI;
   test('moves the lens 35 cm to the side, tilts it 12 degrees, and comes back', () => {

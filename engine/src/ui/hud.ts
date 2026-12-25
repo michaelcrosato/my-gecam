@@ -186,6 +186,8 @@ export class Hud {
     this.aim = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
     this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, text); this.dirty = true; this.came ||= !!text;
   }
+  /** Takes away whatever messages are up. */
+  hush(): void { for (const m of this.messages) m.close(); if (this.messages.length) this.dirty = true; this.messages = []; }
   tell(text: string, o: { seconds?: number; title?: string }): void {
     const plain = text.replace(NAMED, '$1'), left = o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), same = this.messages.find((m) => m.text === text && m.title === o.title && m.card?.isConnected);
     if (same) { same.left = Math.max(same.left, left); return; } // said again while it is still up: it stays longer

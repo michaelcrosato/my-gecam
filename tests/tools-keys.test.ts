@@ -51,7 +51,7 @@ test('the autopilot can play the beginning; mistakes say what can be pressed', {
   const later = await run('keys', 'bell', '--after', '9', 'S 1'); assert.ok(!later.bad, later.out); const l = later.out.split('\n').find((x) => /^\s*1 {2}/.test(x))!; assert.match(l, / 10\.0 s/); assert.ok(+/, (-?[\d.]+)\]/.exec(l)![1] > -3.6, l); // it had walked up to the bell and rung it; now somebody steps back
   const wrong = await run('keys', 'bell', 'W 1, jupm'); assert.ok(wrong.bad); assert.match(wrong.out, /"jupm" in "jupm" is no key and no action[^]*interact/);
   const odd = await run('keys', 'bell', 'W for 2'); assert.ok(odd.bad); assert.match(odd.out, /one step is a key and seconds/);
-  assert.match((await run('keys', 'bell')).out, /Keys here: .*interact/);
+  assert.match((await run('keys', 'bell')).out, /Keys here: .*interact/); const named = await run('keys', 'bell', 'ARROWDOWN 0.1, Num8 0.1, down 0.1'); assert.ok(!named.bad, named.out); // keys as the table prints them
 });
 
 test('a call that does not exist is answered with those that do', async () => {

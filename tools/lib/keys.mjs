@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 
 const NAMED = { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', space: 'Space', enter: 'Enter', return: 'Enter', esc: 'Escape', escape: 'Escape', shift: 'ShiftLeft', ctrl: 'ControlLeft', control: 'ControlLeft', alt: 'AltLeft', tab: 'Tab', backspace: 'Backspace' };
-const codeOf = (k) => (/^[a-z]$/i.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : NAMED[k.toLowerCase()] ?? (/^(Key|Digit|Arrow|Numpad|F\d)/.test(k) ? k : null));
+const codeOf = (k) => (/^[a-z]$/i.test(k) ? 'Key' + k.toUpperCase() : /^\d$/.test(k) ? 'Digit' + k : NAMED[k.toLowerCase().replace(/^arrow/, '')] ?? (/^num(?:pad)?\d$/i.test(k) ? 'Numpad' + k.at(-1) : /^f\d+$/i.test(k) ? k.toUpperCase() : /^(Key|Digit|Arrow|Numpad)/.test(k) ? k : null)); // also as the table prints them: ARROWDOWN, NUM8
 const MOUSE = { click: 'left', rclick: 'right', mclick: 'middle' };
 
 /** What one can press here, for the first look and for mistakes. */
@@ -33,7 +33,7 @@ function parse(text, rows, oops) {
 
 /** In the page: the screens of a player round the run that is on, and a clock that only runs while a step is played. */
 const joined = async () => {
-  const s = gecam.session, wait = (ms) => new Promise((r) => setTimeout(r, ms)), ready = async () => { while (s.screens.busy || s.building) await wait(10); }, text = (e) => e?.textContent.replace(/\s+/g, ' ').trim() ?? '';
+  const s = gecam.session, wait = (ms) => new Promise((r) => setTimeout(r, ms)), ready = async () => { while (s.screens.busy || s.building) await wait(10); }, text = (e) => { const c = e?.cloneNode(true); for (const x of c?.querySelectorAll('*') ?? []) x.after(' '); return c?.textContent.replace(/\s+/g, ' ').trim() ?? ''; };
   s.replays = true; s.wantsClip = false; s.loop = () => {}; s.phase = 'play'; await s.run.made.get('ui').screens(s);
   /** What lies over the picture and wants an answer: a sheet of paper, a question, a menu, the results. */
   const over = () => {

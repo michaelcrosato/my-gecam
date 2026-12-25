@@ -140,6 +140,8 @@ export class Car implements Vehicle {
   get rpm(): number { return this.running ? this.body.rpm : 0; }
   get gear(): number { return this.body.gear; }
   get running(): boolean { return !this.wrecked && !this.parked; }
+  /** Its lamps work: while it runs, and in a parked one where the game has set `lights`, as if somebody had left them on. */
+  get powered(): boolean { return !this.wrecked && (!this.parked || this.lamps !== null); }
   /** Sideways and forward g on whoever sits in it. */
   get lateral(): number { return this.body.ay / G; }
   get surge(): number { return this.body.ax / G; }

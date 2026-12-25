@@ -117,7 +117,7 @@ export class Ui implements UiPart {
   }
   tell(text: string, o: { seconds?: number; title?: string } = {}): void {
     if (typeof text !== 'string') fail('ui.tell', `the message is ${JSON.stringify(text)}`, "g.ui.tell('Press {interact} to climb').");
-    const v = options('ui.tell', o, { seconds: 'positive?', title: 'string?' }); if (!some(text)) return;
+    const v = options('ui.tell', o, { seconds: 'positive?', title: 'string?' }); if (!some(text)) return this.hud.hush();
     checkActions(this.g.input, text, 'ui.tell');
     if (text.length > 110) this.g.log(`ui.tell has ${text.length} letters; under 110 can be read while playing`);
     if (!this.g.demo) this.hud.tell(text, v);
