@@ -76,7 +76,7 @@ export class Brush {
     if (on) { near.push({ who: on, d: -1 }); if (on.head.distanceTo(eye) < 0.8) this.lens.copy(eye); }
     for (const p of made?.get('people')?.all ?? []) { if (p === on?.person || p.object?.visible === false) continue; const d = p.position.distanceTo(eye); if (d < HEARD) near.push({ who: p, d }); }
     near.sort((a, b) => a.d - b.d); let thick = 0;
-    for (const { who } of near.slice(0, MOST)) {
+    for (const { who, d } of near.slice(0, MOST)) {
       const p = who.position as Vector3; let w = this.known.get(who);
       if (!w || w.seen !== this.tick - 1 || Math.hypot(p.x - w.x, p.z - w.z) > 1.5) this.known.set(who, (w = { x: p.x, y: p.y, z: p.z, vx: 0, vz: 0, speed: 0, rest: 0, seen: 0, touching: new Map() }));
       const k = Math.min(1, dt * 14); w.vx += ((p.x - w.x) / dt - w.vx) * k; w.vz += ((p.z - w.z) / dt - w.vz) * k; w.speed = Math.hypot(w.vx, w.vz); w.x = p.x; w.y = p.y; w.z = p.z; w.seen = this.tick; w.rest -= dt;
@@ -88,7 +88,7 @@ export class Brush {
         if (deep > 0.2 && (w!.touching.get(i) ?? 0) <= 0.2 && s.give > 0.4 && s.high * size > 1.3 && (this.x[i] - p.x) * w!.vx + (this.z[i] - p.z) * w!.vz > 0) face = i;
       });
       w.touching = now; if (now.size) this.awake = 5;
-      if (loud >= 0 && w.speed > 0.35 && w.rest <= 0) { w.rest = 0.5 - 0.3 * smooth(0.5, 4, w.speed); this.rustle(loud, w, Math.min(1.5, 0.35 + most * 0.5) * (who === on ? 1.4 : 5 * wide)); }
+      if (loud >= 0 && w.speed > 0.35 && w.rest <= 0) { w.rest = 0.5 - 0.3 * smooth(0.5, 4, w.speed); this.rustle(loud, w, Math.min(1.5, 0.35 + most * 0.5) * (who === on ? 1.4 : (1.4 + 3.6 * smooth(2, 9, d)) * wide)); }
       if (who === on) { thick = Math.min(1, hold); if (face >= 0 && w.speed > 2.5 && this.lens.y > -1e5 && g.time - this.slapped > 0.75) this.hit(face, w); }
     }
     if (on) { this.thick += (thick - this.thick) * Math.min(1, dt * 7); Brake.of(g).ask(this.thick * Math.min(1, wild)); }
@@ -97,8 +97,8 @@ export class Brush {
   /** Once per picture, when the camera stands where it will be. */
   frame(dt: number): void { this.slap?.frame(dt); }
   /**
-   * One rustle, heard where the plant stands: louder and higher the faster somebody pushes through; dry wood snaps now and then. Others are
-   * louder than the player is to himself: in a still night one hears them a dozen metres off, over the hiss of the tape.
+   * One rustle, heard where the plant stands: louder and higher the faster somebody pushes through; dry wood snaps now and then. Others
+   * are lifted with their distance: in a still night one hears them a dozen metres off, over the hiss of the tape.
    */
   private rustle(i: number, w: Walker, much: number): void {
     const s = this.soft[this.kind[i]]!, r = this.rng, at = new Vector3(this.x[i], this.y[i] + Math.min(1.2, s.high * this.size[i] * 0.5), this.z[i]), fast = smooth(0.4, 4, w.speed), gain = much * (0.3 + 1.1 * fast) * (s.sound === 'grass' ? 0.45 : 1);
