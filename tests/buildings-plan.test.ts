@@ -23,7 +23,7 @@ test('in words: rooms with their sizes, doors, spots by room, closets, and only 
 });
 
 describe('in the browser', { timeout: 600000 }, () => {
-  const look = (...t: string[]) => execFileSync('./gecam', ['look', ...t], { cwd: ROOT, encoding: 'utf8' }), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-plan-')); after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const look = (...t: string[]) => execFileSync('./gecam', ['look', ...t], { cwd: ROOT, encoding: 'utf8' }).replace(/^(?:\((?:SOFTWARE|waiting)[^)]*\)\n)+/, ''), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-plan-')); after(() => fs.rmSync(dir, { recursive: true, force: true }));
   /** Width and height of a PNG. */
   const size = (f: string) => { const b = fs.readFileSync(f); assert.equal(b.toString('latin1', 1, 4), 'PNG'); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   test('every spot of a turned cabin lies in the game where the plan says, in the room it says', async () => {
