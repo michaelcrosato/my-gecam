@@ -1,6 +1,6 @@
-# Removes the hand-written graffiti (a film quote among it) from the rifle's textures and packs the model again. Ran once on library/items/rifle.glb; paths below were a scratch folder.
-import cv2, numpy as np, json, struct, subprocess, sys
-S='/tmp/claude-1000/s/811642183367/scratchpad/rifle/'
+# Removes the hand-written graffiti (a film quote among it) from the rifle's textures and packs the model again. Ran once on library/items/rifle.glb; its unpacked textures (im0.png, im1.avif ...) lie in .work/rifle.
+import cv2, numpy as np, json, os, struct, subprocess, sys
+ROOT=os.path.join(os.path.dirname(os.path.abspath(__file__)),'../../../'); S=ROOT+'.work/rifle/'
 def clean(src, polys, size_from=None, lift=26):
     im=cv2.imread(S+src); h,w=im.shape[:2]; area=np.zeros((h,w),np.uint8)
     for p in polys: cv2.fillPoly(area,[np.array([[x*w/960,y*h/960] for x,y in p],np.int32)],255)
@@ -15,7 +15,7 @@ def rough(src,mask):
 for a,b in (('im2',m0),('im5',m3),('im1',m0),('im4',m3)):
     subprocess.run(['convert',S+a+'.avif',S+a+'.png'],check=True); rough(a+'.png',b)
 for i in range(6): subprocess.run(['convert',S+f'clean_im{i}.png','-quality','62' if i in (0,3) else '58',S+f'new{i}.avif'],check=True)
-f='/home/micha/dev/my-gecam/library/items/rifle.glb'; b=open(f,'rb').read(); n=struct.unpack('<I',b[12:16])[0]; j=json.loads(b[20:20+n]); data=b[20+n+8:]
+f=ROOT+'library/items/rifle.glb'; b=open(f,'rb').read(); n=struct.unpack('<I',b[12:16])[0]; j=json.loads(b[20:20+n]); data=b[20+n+8:]
 img={i['bufferView']:open(S+f'new{k}.avif','rb').read() for k,i in enumerate(j['images'])}
 out=bytearray()
 for k,v in enumerate(j['bufferViews']):
