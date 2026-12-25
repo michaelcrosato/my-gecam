@@ -290,8 +290,8 @@ export interface PlayerPart extends System {
   readonly vehicle: Vehicle | null;
   /** The torch or camera lamp in use; `battery` 0..1 if it runs down. */
   torch: { on: boolean; battery: number; drain: number };
-  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. */
-  usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean }): { remove(): void };
+  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others. */
+  usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean }): { remove(): void };
   /** What the player is looking at, within reach. */
   looking(max?: number): Hit | null;
   carry: string[];

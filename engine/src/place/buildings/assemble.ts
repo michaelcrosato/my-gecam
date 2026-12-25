@@ -157,7 +157,7 @@ export function construct(s: Spec): BuiltHouse {
     for (const k of m.space.clearing(list.map((q) => q.line))) { g.world.remove(list[k].o); list[k].o.removeFromParent(); }
   }
 
-  for (const { m, at } of switches) if (at && m.lamps.some((l) => l.works)) { const p = root.localToWorld(new Vector3(...at)); g.player.usable(p, { label: 'Light switch', reach: 1.1, use: () => toggle(g, m.lamps, p) }); }
+  for (const { m, at } of switches) if (at && m.lamps.some((l) => l.works)) { const p = root.localToWorld(new Vector3(...at)); g.player.usable(p, { weak: true, label: 'Light switch', reach: 1.1, use: () => toggle(g, m.lamps, p) }); }
 
   // What the game gets to work with.
   const views: Record<string, number> = {}, windows: BuiltHouse['windows'] = [], world = (p: V3) => root.localToWorld(new Vector3(...p)), info: Record<string, RoomInfo> = {}, out: Record<string, Vector3> = {};

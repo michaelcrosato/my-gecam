@@ -48,7 +48,7 @@ before(async () => {
 /** Presses of a player, by name. */
 class Pad {
   down = new Set<string>(); fresh = new Set<string>(); rumbles = 0; x = 0; y = 0;
-  actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch', 'lean', 'jump', 'stick', 'throttle', 'rudder', 'airbrake', 'boost', 'gear', 'flaps'];
+  actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch', 'lean', 'jump', 'stick', 'throttle', 'rudder', 'airbrake', 'boost', 'gear', 'flaps', 'interact'];
   tilt = 0; push = 0; value = (n: string) => (n === 'lean' ? this.tilt : n === 'throttle' ? this.push : 0);
   held = (n: string) => this.down.has(n);
   pressed = (n: string) => this.fresh.has(n);
@@ -162,6 +162,11 @@ describe('effects', () => {
   test('drops come onto the lens when asked and dry afterwards', () => { const { fx, run } = lab({ player: false }), drops = () => (fx as any).glassy?.drops.length ?? 0; run(1); assert.equal((fx as any).glassy, null, 'costs nothing until it is asked for'); fx.lens = 1; run(20); assert.ok(drops() > 20 && drops() <= 46, `${drops()}`); fx.lens = 0; run(25); assert.equal(drops(), 0); });
 });
 
+test('the button acts on what one looks at; a house\'s doors and switches give way', () => {
+  const { g, press, run } = lab(), got: string[] = [], add = (at: number[], label: string, o = {}) => g.player.usable(at, { label, use: () => got.push(label), ...o }), use = () => { got.length = 0; press('interact'); run(0.05); return got.join(); }, me = g.player.position, at = (x: number, y: number, z: number) => [me.x + x, me.y + y, me.z + z];
+  g.player.heading = 0; add(at(0.15, 1.4, -1), 'switch', { weak: true }); assert.equal(use(), 'switch', 'alone it works'); const box = add(at(-0.2, 1.1, -1.4), 'box'); assert.equal(use(), 'box');
+  add(at(-0.2, 0.05, -1.2), 'cable on the floor'); g.player.pitch = -45; run(0.02); g.player.pitch = -45; assert.equal(use(), 'cable on the floor', 'looking down'); g.player.pitch = 0; assert.equal(use(), 'box'); box.remove(); g.player.heading = 180; assert.equal(use(), '', 'nothing behind the back');
+});
 describe('leaning', () => {
   const tilt = (g: any) => (new THREE.Euler().setFromQuaternion(g.cam.quaternion, 'YXZ').z * 180) / Math.PI;
   test('moves the lens 35 cm to the side, tilts it 12 degrees, and comes back', () => {

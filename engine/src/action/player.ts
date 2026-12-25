@@ -8,7 +8,7 @@ import { sleevesOf } from './sleeves.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-interface Usable { what: Object3D | Person | Vector3; label: string; use: () => void; reach: number; hold: number; when: (() => boolean) | null; held: number }
+interface Usable { what: Object3D | Person | Vector3; label: string; use: () => void; reach: number; hold: number; when: (() => boolean) | null; held: number; weak: boolean }
 /** What a library person offers when the player wears its body (see people/). */
 export interface Puppet { drive(o: { position: Vector3; heading: number; pitch: number; velocity: Vector3; crouch: number; grounded: boolean; aiming: boolean }, dt: number): void }
 
@@ -125,9 +125,9 @@ export class Player implements PlayerPart {
     this.head.set(p.x + c * L, p.y + up - 0.05 * this.out * this.out, p.z + s * L); this.chest.set(p.x + c * L, p.y + mid, p.z + s * L);
   }
 
-  usable(what: Object3D | Person | Place, opts: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean }): { remove(): void } {
-    const v = options('player.usable', opts, { label: 'string', use: 'function', reach: ['positive', 2.1], hold: ['number', 0], when: 'function?' });
-    const u: Usable = { what: Array.isArray(what) ? this.g.world.point(what) : (what as any), label: v.label, use: v.use, reach: v.reach, hold: v.hold, when: v.when ?? null, held: 0 };
+  usable(what: Object3D | Person | Place, opts: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean }): { remove(): void } {
+    const v = options('player.usable', opts, { label: 'string', use: 'function', reach: ['positive', 2.1], hold: ['number', 0], when: 'function?', weak: ['boolean', false] });
+    const u: Usable = { what: Array.isArray(what) ? this.g.world.point(what) : (what as any), label: v.label, use: v.use, reach: v.reach, hold: v.hold, when: v.when ?? null, held: 0, weak: v.weak };
     if (!u.what) fail('player.usable', 'there is nothing to use', 'pass an object, a person or a place first.');
     this.usables.push(u);
     return { remove: () => { this.usables = this.usables.filter((x) => x !== u); } };
@@ -252,7 +252,8 @@ export class Player implements PlayerPart {
       if (d > u.reach || high > 2.2 || (u.when && !u.when())) { u.held = 0; continue; }
       const facing = d < 0.5 ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d;
       if (facing < 0.55) { u.held = 0; continue; }
-      const q = d + (1 - facing) * 2;
+      // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
+      const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 : 0);
       if (q < score) { score = q; best = u; }
     }
     this.focus = best;
