@@ -147,6 +147,7 @@ export class People implements PeoplePart, Hittable {
     this.ready('people.add');
     const n = this.seen.get(id) ?? 0; this.seen.set(id, n + 1); this.count++;
     const rng = this.g.rng.fork(v.seed ?? `person ${id} ${n}`), at = this.g.world.point(v.at), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : this.g.world.heading(v.facing, at), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original: n === 0 && v.seed === undefined });
+    p.introduced = v.name !== undefined;
     this.g.scene.add(p.object); this.all.push(p); if (v.doing) p.habit = habit(v.doing, p, this.g);
     return p;
   }

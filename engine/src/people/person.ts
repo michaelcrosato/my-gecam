@@ -248,7 +248,7 @@ export class Person implements Contract {
     if (this.line) { this.body.fadeOut(this.line.layer, 0.2); this.line.end(); }
     const s = (this.g.sound as any).speak(text, { voice: this.voice, at: this, radio: v.radio, mood, loud: v.loud }) as { level: number; seconds: number; done: boolean } | undefined, real = typeof s?.seconds === 'number' && s.seconds > 0, seconds = real ? s!.seconds : mouthOf(text).seconds;
     this.body.face.speak(text, seconds, () => (real && typeof s!.level === 'number' ? s!.level : null)); this.body.face.strain = v.loud ? 1 : 0.3;
-    (this.g.ui as any).subtitle(text, { who: this.name, seconds: seconds + 0.6 });
+    (this.g.ui as any).subtitle(text, { who: this.called, person: this, seconds: seconds + 0.6 });
     // Hands talk along, unless they are full or the line is only a word or two.
     let layer: Layer | null = null; const busy = this.deed && !this.deed.stays, full = this.body.held.right && this.body.held.left, down = this.deed && /lie|cower|surrender|fall/.test(this.deed.name);
     if (seconds > 0.9 && !busy && !full && !down) {
@@ -384,6 +384,9 @@ export class Person implements Contract {
     if (this.g.time > this.giving) this.gives = off >= 0 ? 1 : -1; this.giving = this.g.time + 1.5;
     const step = Math.min(1.3 * dt, 0.56 - off * this.gives); if (step > 0 && this.shift(-fz * this.gives, fx * this.gives, step) < step * 0.4) this.gives = this.gives === 1 ? -1 : 1;
   }
+  /** Did the game give him a name? Else captions call him what a stranger would. */
+  introduced = false;
+  get called(): string { return this.introduced ? this.name : /^(police|guard|officer)/.test(this.id) ? 'Officer' : /^(soldier|fighter|marine)/.test(this.id) ? 'Soldier' : /^girl/.test(this.id) || (this.child && this.body.proto.sex === 'f') ? 'Girl' : /^boy/.test(this.id) || this.child ? 'Boy' : this.body.proto.sex === 'f' ? 'Woman' : 'Man'; }
   /** Is pushed this far along the ground, or as far as there is room; says how far. Busy hands and feet stay where they are. */
   shift(x: number, z: number, far: number): number {
     if (this.rooted) return 0; const p = this.position, h = this.g.world.ray(tmp.set(p.x, p.y + 0.7, p.z), tmp2.set(x, 0, z), far + 0.26, { people: false }), k = h ? clamp(h.distance - 0.26, 0, far) : far; p.x += x * k; p.z += z * k; return k;

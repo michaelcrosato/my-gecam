@@ -148,10 +148,10 @@ export class Ui implements UiPart {
     this.shout = b;
     return { get done() { return b.done; } };
   }
-  subtitle(text: string, o: { who?: string; seconds?: number } = {}): void {
+  subtitle(text: string, o: { who?: string; seconds?: number; person?: unknown } = {}): void {
     if (typeof text !== 'string') fail('ui.subtitle', `the text is ${typeof text}`, "g.ui.subtitle('Did you hear that?', { who: 'Owen' }).");
-    const v = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?' });
-    if (text.trim()) this.cues.add(text, { ...v, unclear: this.unclear(v.who) });
+    const { person, ...v } = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?', person: 'any?' });
+    if (text.trim()) this.cues.add(text, { ...v, unclear: this.unclear(v.who, person) });
   }
   gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; warn?: (v: number) => boolean } = {}): void {
     const v = options('ui.gauge', o, { label: 'string?', bar: 'boolean?', warn: 'function?' }), at = this.gauges.findIndex((x) => x.id === id);
@@ -293,9 +293,9 @@ export class Ui implements UiPart {
   /** A part of the engine only if the game uses it already. */
   private peek(name: string): any { return (this.g as any).made?.get?.(name); }
   /** Can a viewer tell who speaks? Only when that person is in the picture, close enough to see the lips; a film trusts its viewers and names only who is not there. */
-  private unclear(who: string | undefined): boolean {
+  private unclear(who: string | undefined, person?: any): boolean {
     if (!who) return false;
-    const p = (this.peek('people')?.all as readonly any[] | undefined)?.find?.((x) => x.name === who);
+    const p = person ?? (this.peek('people')?.all as readonly any[] | undefined)?.find?.((x) => x.name === who);
     if (!p) return true;
     const head = p.position.clone(); head.y += 1.6;
     const seen = this.g.cam.inFrame(head);

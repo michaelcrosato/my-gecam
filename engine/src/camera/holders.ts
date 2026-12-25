@@ -58,7 +58,7 @@ export class Held implements Holder {
    */
   private worn(who: Person, dt: number): Vector3 {
     const c = this.c, chest = this.motion.spec === HOLDS.chest, fresh = this.who !== who; if (fresh) { this.who = who; this.joint = who.joint(chest ? 'chest' : 'head'); }
-    v.set(0, 0, chest ? 0.16 : 0).applyMatrix4(this.joint!.matrixWorld).sub(c.position);
+    v.set(0, chest ? 0.03 : 0, chest ? 0.19 : 0).applyMatrix4(this.joint!.matrixWorld).sub(c.position);
     if (fresh || v.distanceTo(this.way) > 1.5) this.way.copy(v); else this.way.lerp(v, 1 - Math.exp(-dt * 8));
     const t = Math.max(-0.7, Math.min(0.7, c.pitch)), up = chest ? 0 : 0.13 * Math.cos(t) + 0.19 * Math.sin(t), ahead = chest ? 0 : 0.19 * Math.cos(t) - 0.13 * Math.sin(t);
     const at = this.lens.set(c.position.x + this.way.x + Math.sin(c.heading) * ahead, c.position.y + this.way.y + up, c.position.z + this.way.z - Math.cos(c.heading) * ahead);
