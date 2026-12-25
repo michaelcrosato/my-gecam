@@ -224,8 +224,9 @@
 
   // --------------------------------------------------------------- gamepads
   const pads = [null, null, null, null];
-  const realPads = globalThis.navigator?.getGamepads?.bind(navigator);
-  if (realPads) navigator.getGamepads = () => (pads.some(Boolean) ? pads.map((p) => p && { ...p, axes: [...p.axes], buttons: p.buttons.map((b) => ({ ...b })) }) : realPads());
+  // Only those a test pretends to have: a headless browser sees the real ones as well, and somebody who plugs in or touches a controller would play along.
+  if (globalThis.navigator?.getGamepads) navigator.getGamepads = () => pads.map((p) => p && { ...p, axes: [...p.axes], buttons: p.buttons.map((b) => ({ ...b })) });
+  for (const t of ['gamepadconnected', 'gamepaddisconnected']) globalThis.addEventListener?.(t, (e) => { if (e.isTrusted) e.stopImmediatePropagation(); }, true);
   const padEvent = (type, gamepad) => { const e = new Event(type); Object.defineProperty(e, 'gamepad', { value: gamepad }); globalThis.dispatchEvent(e); };
   const pad = {
     connect(index = 0, id = 'Driver Gamepad (STANDARD GAMEPAD)') {
