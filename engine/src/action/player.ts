@@ -9,7 +9,7 @@ import { sleevesOf } from './sleeves.ts';
 
 const RAD = Math.PI / 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-interface Usable { what: Object3D | Person | Vector3; label: string; use: () => void; reach: number; hold: number; when: (() => boolean) | null; held: number; weak: boolean }
+interface Usable { what: Object3D | Person | Vector3; label: string; use: () => void; reach: number; hold: number; when: (() => boolean) | null; held: number; weak: boolean; gaze: number }
 /** What a library person offers when the player wears its body (see people/). */
 export interface Puppet { drive(o: { position: Vector3; heading: number; pitch: number; velocity: Vector3; crouch: number; grounded: boolean; aiming: boolean }, dt: number): void }
 
@@ -105,6 +105,7 @@ export class Player implements PlayerPart {
     const have = this.g.input.actionNames();
     for (const a of actions) if (!have.includes(a)) fail(where, `the game has no "${a}" action`, `set controls: ${controls} in game({ ... }), or add the action under actions.`);
   }
+  order(words?: string): readonly Person[] { return (this.g.people as unknown as { order(words?: string): readonly Person[] }).order(words); }
   warp(at: Place, facing?: Facing): void {
     this.position.copy(this.g.world.point(at));
     this.velocity.set(0, 0, 0);
@@ -134,9 +135,9 @@ export class Player implements PlayerPart {
     this.head.set(p.x + c * L, p.y + up - 0.05 * this.out * this.out, p.z + s * L); this.chest.set(p.x + c * L, p.y + mid, p.z + s * L);
   }
 
-  usable(what: Object3D | Person | Place, opts: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean }): { remove(): void } {
-    const v = options('player.usable', opts, { label: 'string', use: 'function', reach: ['positive', 2.1], hold: ['number', 0], when: 'function?', weak: ['boolean', false] });
-    const u: Usable = { what: Array.isArray(what) ? this.g.world.point(what) : (what as any), label: v.label, use: v.use, reach: v.reach, hold: v.hold, when: v.when ?? null, held: 0, weak: v.weak };
+  usable(what: Object3D | Person | Place, opts: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean; gaze?: number }): { remove(): void } {
+    const v = options('player.usable', opts, { label: 'string', use: 'function', reach: ['positive', 2.1], hold: ['number', 0], when: 'function?', weak: ['boolean', false], gaze: ['number', 0] });
+    const u: Usable = { what: Array.isArray(what) ? this.g.world.point(what) : (what as any), label: v.label, use: v.use, reach: v.reach, hold: v.hold, when: v.when ?? null, held: 0, weak: v.weak, gaze: Math.min(0.999, v.gaze) };
     if (!u.what) fail('player.usable', 'there is nothing to use', 'pass an object, a person or a place first.');
     this.usables.push(u);
     return { remove: () => { this.usables = this.usables.filter((x) => x !== u); } };
@@ -297,7 +298,7 @@ export class Player implements PlayerPart {
     const i = this.g.input as any, key = i.actionNames().includes('interact') ? 'interact' : null;
     if (!key || !this.usables.length) return;
     const eye = this.mode === 'walk' ? new Vector3(this.position.x, this.position.y + (this.crouching ? 0.9 : 1.5), this.position.z) : this.position.clone(), dir = new Vector3(Math.sin(this.heading * RAD), 0, -Math.cos(this.heading * RAD)), p = new Vector3();
-    const filmed = this.filmed; let best: Usable | null = null, score = Infinity;
+    const filmed = this.filmed, aims = i.actionNames().includes('aim') && !!i.held('aim'); let best: Usable | null = null, score = Infinity;
     for (const u of this.usables) {
       const w = u.what as any;
       if (w instanceof Vector3) p.copy(w); else if (w.isObject3D) { if (!w.parent) continue; w.getWorldPosition(p); } else { p.copy(w.position); p.y += 1.2; }
@@ -307,6 +308,7 @@ export class Player implements PlayerPart {
       if (facing < 0.55) { u.held = 0; continue; }
       // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
       const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 : 0);
+      if (u.gaze && !filmed && (on < u.gaze || aims)) { u.held = 0; continue; }
       if (q < score) { score = q; best = u; }
     }
     this.focus = best; for (const u of this.usables) if (u !== best) u.held = 0; // a hold begun at one thing is not finished at the next

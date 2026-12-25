@@ -102,8 +102,9 @@ test('worlds do not pile up in memory, and the fifth looks like the first', { ti
   const s = await Stage.open(dir('nights'), { gpu, width: 320, height: 240 });
   try {
     const held = async () => { for (let i = 0; i < 2; i++) await s.page.send('HeapProfiler.collectGarbage'); const u = await s.page.send('Runtime.getHeapUsage'), card = await s.page.eval(() => { const m = (globalThis as any).gecam.session.engine.renderer.info.memory; return m.geometries + m.textures; }); return { heap: u.usedSize / 1e6, buffers: (u.backingStorageSize ?? 0) / 1e6, card }; };
-    const go = async () => { await s.call('begin', true, 1); await s.call('advance', soft ? 0.6 : 2, soft ? 0.2 : 0.8); }; await go(); const picture = look(await s.photo(undefined, 320, 240)); await go(); const second = await held();
-    for (let i = 0; i < 3; i++) await go(); const last = await held(), again = look(await s.photo(undefined, 320, 240));
+    // Without a card one picture of the wood takes a minute on a small machine: there the worlds in between are built and played unseen. The next pictures clear them away.
+    const go = async (seen = true) => { await s.call('begin', true, 1); await s.call('advance', soft ? 0.6 : 2, soft ? (seen ? 0.2 : 0) : 0.8); }; await go(); const picture = look(await s.photo(undefined, 320, 240)); await go(); const second = await held();
+    for (let i = 0; i < 2; i++) await go(!soft); await go(); const last = await held(), again = look(await s.photo(undefined, 320, 240));
     assert.ok(last.heap < second.heap + 9 && last.buffers < second.buffers + 12, `memory after two runs ${second.heap.toFixed(0)} + ${second.buffers.toFixed(0)} MB, after five ${last.heap.toFixed(0)} + ${last.buffers.toFixed(0)} MB: something holds on to old worlds`);
     assert.ok(last.card <= second.card + 4, `${second.card} things on the card after two runs, ${last.card} after five`); assert.ok(Math.abs(again.mean - picture.mean) < 3 + picture.mean * 0.06 && Math.abs(again.spread - picture.spread) < 3 + picture.spread * 0.08, `first run ${picture.mean.toFixed(1)} ± ${picture.spread.toFixed(1)}, fifth ${again.mean.toFixed(1)} ± ${again.spread.toFixed(1)}`);
   } finally { await s.close(); }

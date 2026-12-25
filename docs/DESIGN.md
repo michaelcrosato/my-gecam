@@ -40,7 +40,15 @@ export default game({
 });
 ```
 
-`./gecam build` turns it into one HTML file. Library ids are plain strings in the source; the packer finds them and packs only those.
+`./gecam build` turns it into one HTML file. What goes in is what the game **may need**, not only what one run used (`tools/lib/more.mjs`, `library.mjs`):
+
+- library ids that stand as plain strings in the source, with what they need themselves;
+- what a whole run of the autopilot used, and a moment from each checkpoint it came by;
+- the kit of every place that has no `seed` of its own (it is another place in another run); a place with a seed gives only what it used;
+- noises nobody can plan: ground nobody walked on, falls, weather that turns (`mayHappen`).
+
+Engine parts the game neither names nor touches are left out (`bundle.mjs`); those that others reach for by themselves always stay. `./gecam test`
+then plays the packed file itself with the seeds of its title screen, so a missing piece shows there and not at a player's.
 
 ## Conventions
 
@@ -111,6 +119,12 @@ bury the neighbour's meadow (`Ground.beside`, `yields()` in `place/nature`). A n
 
 `g.demo` is true on the title screen only; `g.auto` whenever the autopilot has the controls, so also in `gecam play`, `shot`, `film` and in
 tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`.
+
+## When a game fails
+
+In the tools the first error ends the run and names the line of the game, also for a loop that never ends (`stage.mjs` asks the debugger). In the
+finished page it is reported once and must not take the menus along: the title goes on with the next demo, a player can pause and leave, and a run that
+cannot go on shows TAPE ERROR, from which any button starts afresh (`Session.failed`).
 
 ## Opening it up
 

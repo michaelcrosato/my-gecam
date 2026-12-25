@@ -165,7 +165,7 @@ const WALK: Partial<Record<StreetKind, readonly string[]>> = {
 function people(g: Game, kind: StreetKind, life: number, L: number, line: (x0: number, z0: number, x1: number, z1: number) => Vector3[], r: Random): void {
   const have = (list: readonly string[] | undefined) => (list ?? []).filter((id) => (g as any).assets.has(id)), W = { main: 11.6, suburb: 7.4, rowhouses: 8.6, tokyo: 5 }[kind as 'main'] ?? 8, z = W / 2 + (kind === 'main' ? 1.7 : kind === 'tokyo' ? -0.9 : kind === 'suburb' ? 2.3 : 1.4), n = Math.round((life * L) / (kind === 'suburb' ? 26 : 9)), ids = have(WALK[kind]), rides = have(DRIVE[kind]);
   if (ids.length && n) maybe(() => { for (const s of [-1, 1]) g.people.crowd({ area: { along: [line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[0], line(-L / 2 + 3, s * z, L / 2 - 3, s * z)[8]], width: kind === 'main' ? 2 : 1.2 }, count: Math.max(1, Math.round(n / 2)), ids, doing: 'walk' }); });
-  if (rides.length && life > 0.15) maybe(() => { g.vehicles.traffic(lane(line(-L / 2 - 26, 0, L / 2 + 26, 0), W), { perKm: 3 + life * 14, ids: rides, kmh: kind === 'main' ? 38 : 26 }); });
+  if (rides.length && life > 0.15) maybe(() => { g.vehicles.traffic(lane(line(-L / 2 - 26, 0, L / 2 + 26, 0), W), { perKm: kind === 'main' ? 5 + life * 27 : 2 + life * 11, ids: rides, kmh: kind === 'main' ? 38 : 26 }); });
   void r;
 }
 /** The straight middle of a road as something cars can follow. */

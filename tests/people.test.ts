@@ -12,6 +12,7 @@ import { J, N, PARENT, Skeleton80 } from '../engine/src/people/rig.ts';
 import { rounded, type Shape } from '../engine/src/people/shape.ts';
 import { skinPieces } from '../engine/src/render/sync.ts';
 import { bodies, clips, DT, field, flat, house, index, lab, load, out, same, slab, spot, state, V } from './people-lab.ts';
+import { slower } from './helpers/speed.ts';
 
 before(load);
 
@@ -216,4 +217,4 @@ describe('bodies', () => {
   });
 });
 
-test('twelve people cost little', () => { const l = lab(18, true); for (let i = 0; i < 12; i++) l.people.add(['man_denim_jacket', 'woman_cardigan', 'police_vest'][i % 3], { at: [i * 1.5 - 9, (i % 4) * 2], doing: 'wander' }); l.run(3); const t = performance.now(); l.run(5); const ms = (performance.now() - t) / 300; assert.ok(ms < 12, `${ms.toFixed(2)} ms per step and picture`); console.log(`12 people: ${ms.toFixed(2)} ms per step and picture`); });
+test('twelve people cost little', () => { const l = lab(18, true); for (let i = 0; i < 12; i++) l.people.add(['man_denim_jacket', 'woman_cardigan', 'police_vest'][i % 3], { at: [i * 1.5 - 9, (i % 4) * 2], doing: 'wander' }); l.run(3); const t = performance.now(); l.run(5); const ms = (performance.now() - t) / 300; assert.ok(ms < 12 * slower(), `${ms.toFixed(2)} ms per step and picture`); console.log(`12 people: ${ms.toFixed(2)} ms per step and picture`); });

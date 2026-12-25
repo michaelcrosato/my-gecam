@@ -5,6 +5,7 @@ import { presets } from '../engine/src/input/presets.ts';
 import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { FakePad, playScript } from '../engine/src/input/fake.ts';
 import { explains, near, rig } from './helpers/input.ts';
+import { slower } from './helpers/speed.ts';
 
 const B = (pad: any, keys: any, more: object = {}) => ({ type: 'button', pad, keys, ...more }) as any;
 
@@ -292,5 +293,5 @@ test('one update costs microseconds', () => {
   const { input, pad } = rig({ actions: presets.shooter() }); pad.stick('left', 0.5, 0.5); pad.press('R2');
   for (let i = 0; i < 5000; i++) input.update(1 / 60);
   const t = performance.now(); for (let i = 0; i < 20000; i++) input.update(1 / 60); const us = ((performance.now() - t) / 20000) * 1000;
-  console.log(`    update(): ${us.toFixed(1)} us with ${Object.keys(presets.shooter()).length + 7} actions`); assert.ok(us < 200);
+  console.log(`    update(): ${us.toFixed(1)} us with ${Object.keys(presets.shooter()).length + 7} actions`); assert.ok(us < 200 * slower());
 });

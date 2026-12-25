@@ -309,13 +309,15 @@ export interface PlayerPart extends System {
   stamina: number;
   /** The light the player has: a torch in the free hand, or, with `at: 'camera'`, the small lamp on the camcorder. `battery` 0..1, `drain` per second; the light button switches it. */
   torch: { on: boolean; battery: number; drain: number; at?: 'hand' | 'camera' };
-  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others. */
-  usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean }): { remove(): void };
+  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others; with `gaze: 0.9` it is only offered to who looks straight at it (cosine; 0.9 = 25 degrees) and has no gun raised: for what one hardly ever wants. */
+  usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean; gaze?: number }): { remove(): void };
   /** What the player is looking at, within reach. */
   looking(max?: number): Hit | null;
   carry: string[];
   hurt(damage: number, from?: Vector3): void;
   warp(at: Place, facing?: Facing): void;
+  /** "Police! Hands up!": the same as g.people.order(words), called by the player. */
+  order(words?: string): readonly Person[];
 }
 export interface WeaponsPart extends System {
   /** Puts it in the player's hands: 'pistol', 'revolver', 'rifle', 'shotgun', 'smg', ... or null. */

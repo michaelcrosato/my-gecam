@@ -10,6 +10,7 @@ import { extra, hue, place, shift, Soup, spot, sweep } from '../engine/src/place
 import { LAYOUTS } from '../engine/src/place/roads/track.ts';
 import { LampRing } from '../engine/src/place/roads/works.ts';
 import { TriMesh } from '../engine/src/world/trimesh.ts';
+import { slower } from './helpers/speed.ts';
 
 const ring = (n = 40, r = 2600, wobble = 90) => { const q = new Random(5), p: number[][] = []; for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2, d = r + q.range(-wobble, wobble); p.push([Math.cos(a) * d, Math.sin(a) * d]); } return p; };
 const loop = (o: object = {}) => new RoadLine(arcs(ring(), () => 200, true), { lanes: 3, laneWidth: 3.25, y: 12, bank: { speed: 23, max: 0.075 }, ...o });
@@ -32,7 +33,7 @@ test('the other carriageway runs the other way on the same surface', () => {
   const l = loop({ joints: [100, 140, 180] }), b = l.beside(6, { lanes: 3, reverse: true }), p = l.at(3000, 6), q = b.nearest(p.point), r = b.at(q.distance); assert.ok(r.point.distanceTo(p.point) < 0.05); assert.ok(Math.abs(Math.abs(p.heading - r.heading) - 180) < 1); assert.equal(b.joints.length, 3); assert.ok(Math.abs(r.bank + p.bank) < 0.3);
 });
 test('joints lift the surface by a centimetre, and only there', () => { const l = loop({ joints: [500, 540] }); assert.ok(Math.abs(l.at(500).point.y - 12 - JOINT_LIFT) < 1e-6); assert.ok(Math.abs(l.at(520).point.y - 12) < 1e-9); });
-test('looking up a route is quick', () => { const l = loop(), at = Array.from({ length: 500 }, (_, i) => l.at(i * 31, (i % 20) - 10).point), t = performance.now(); let s = 0; for (let k = 0; k < 40; k++) for (const p of at) s += l.nearest(p).side; const us = ((performance.now() - t) * 1000) / 20000; assert.ok(us < 25, `${us.toFixed(2)} microseconds per nearest()`); assert.ok(Number.isFinite(s)); });
+test('looking up a route is quick', () => { const l = loop(), at = Array.from({ length: 500 }, (_, i) => l.at(i * 31, (i % 20) - 10).point), t = performance.now(); let s = 0; for (let k = 0; k < 40; k++) for (const p of at) s += l.nearest(p).side; const us = ((performance.now() - t) * 1000) / 20000; assert.ok(us < 25 * slower(), `${us.toFixed(2)} microseconds per nearest()`); assert.ok(Number.isFinite(s)); });
 
 test('a swept road is where the route says, faces up, and carries wheels', () => {
   const l = loop({ joints: [300] }), s = new Soup(), at = l.stations(200, 700, { half: 12, also: [299.15, 300, 300.85] }); sweep(s, l, at, [[-12, 0], [0, 0], [12, 0]], { lift: true });
@@ -54,7 +55,7 @@ test('poles and drums face outwards, whichever way they point', () => {
 test('extras survive the way into the geometry', () => { const s = new Soup(), e = extra(1, 0.5, 0, 0.25); s.tri(s.vert(0, 0, 0, 0, 1, 0, 0, 0, e), s.vert(1, 0, 0, 0, 1, 0, 0, 0, e), s.vert(0, 0, 1, 0, 1, 0, 0, 0, hue(0xff8000, 1))); const x = s.geometry().attributes.ex; assert.ok(Math.abs(x.getX(0) - 1) < 0.01 && Math.abs(x.getY(0) - 0.5) < 0.01 && Math.abs(x.getW(0) - 0.25) < 0.01 && Math.abs(x.getY(2) - 0.5) < 0.01 && x.getW(2) === 1); });
 
 test('land is level beside the road, never above it, and meets the hills further out', () => {
-  const l = new RoadLine(arcs([[0, 0], [300, 0], [420, 260], [800, 300]], () => 90, false), { lanes: 2, laneWidth: 3, y: 20 }), h = hills(3), land = new Land({ roads: [{ line: l, half: 4 }], natural: (x, z) => 20 + h(x / 60, z / 60) * 14, cut: 1.2, fill: 0.9, near: 38, cell: 15, margin: 200, material: null as any, surface: 'dirt' });
+  const l = new RoadLine(arcs([[0, 0], [300, 0], [420, 260], [800, 300]], () => 90, false), { lanes: 2, laneWidth: 3, y: 20 }), h = hills(3), land = new Land({ line: l, half: 4, natural: (x, z) => 20 + h(x / 60, z / 60) * 14, cut: 1.2, fill: 0.9, near: 38, cell: 15, margin: 200, material: null as any, surface: 'dirt' });
   for (let d = 5; d < l.length - 5; d += 7) for (const s of [-4.5, -3, 0, 2, 4.4]) { const p = l.at(d, s).point; assert.ok(land.height(p.x, p.z) < p.y, `ground through the road at ${d}, ${s}`); }
   const p = l.at(200, 90).point; assert.ok(Math.abs(land.height(p.x, p.z) - (20 + h(p.x / 60, p.z / 60) * 14)) < 0.01);
 });

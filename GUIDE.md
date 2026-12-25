@@ -103,7 +103,7 @@ export default game({
 
 | part | what it does | help |
 |---|---|---|
-| `g` | time, sequences, chance, checkpoints; the autopilot's pad | `game` |
+| `g` | time, sequences, chance, checkpoints, values kept between visits; the autopilot's pad | `game` |
 | `g.place` | whole places in one call: `house rowhouse cabin rooms shop diner office warehouse street town desertTown gardenCentre` | `buildings` |
 | | `forest wilderness countryside desert shore park`, photographed backdrops | `nature` |
 | | `expressway mountainRoad raceTrack highway countryRoad airfield` | `roads` |
@@ -160,7 +160,8 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.
 - Write people's lines like people talk: short, unfinished, about something else than the plot.
-- `seed: 'each run'` in game() makes every try another run: other people behind the doors, other traffic. The first is always the same; `play --runs 8` plays the first eight.
+- `seed: 'each run'` in game() makes every try another run: another house, other people behind the doors. The first is always the same; `play --runs 8` plays the first eight.
+  A place with a word of its own, `g.place.house({ seed: 'maple' })`, stays one house for ever and makes game.html smaller. The title screen plays run after run: what your autopilot must find, look up in the place (`house.spots`), not in your memory.
 - `g.log('...')` marks what happened, for the report of `play`.
 
 ## When something is wrong

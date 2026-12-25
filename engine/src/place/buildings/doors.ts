@@ -18,7 +18,7 @@ export interface DoorSpec { style?: DoorStyle; color?: string; locked?: boolean;
 
 /** Draws a door leaf: hinge at x = 0, reaching to x = w, standing on y = 0, middle of its thickness at z = 0. */
 export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: number, color: string, age: number): void {
-  const T = style === 'front' || style === 'metal' ? 0.044 : 0.036, t = T / 2, m = style === 'boards' && look.has('planks_paint_worn') ? look.tile('planks_paint_worn', { age, tint: color }) : age > 0.7 && look.has('wood_paint_peeling') && style !== 'metal' ? look.tile('wood_paint_peeling', { age, tint: '#cfc8b8' }) : look.paint(color, { rough: style === 'metal' ? 0.45 : 0.5, age: 0.25 + age * 0.75 });
+  const T = style === 'front' || style === 'metal' ? 0.044 : 0.036, t = T / 2, m = style === 'boards' && look.has('planks_paint_worn') ? look.tile('planks_paint_worn', { age, tint: color }) : age > 0.92 && look.has('wood_paint_peeling') && style !== 'metal' ? look.tile('wood_paint_peeling', { age, tint: '#cfc8b8' }) : look.paint(color, { rough: style === 'metal' ? 0.45 : 0.5, age: 0.25 + age * 0.75 });
   const slab = (x0: number, y0: number, x1: number, y1: number, d = t, faces = 'xXyYzZ') => b.box(m, x0, y0, -d, x1, y1, d, faces, 'y');
   /** A sunk panel with sloping edges on both faces. */
   const sunk = (x0: number, y0: number, x1: number, y1: number) => {
@@ -121,7 +121,7 @@ export class Door {
     this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -SIDE))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, SIDE)));
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
     g.player.usable(at, { weak: true, label: 'Open the door', use: () => void this.open(this.towards(g.player.position) ? 0.6 : 1.1), reach: 1.9, when: () => can() && this.angle < 8 && !this.locked });
-    g.player.usable(this.knob, { weak: true, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && this.angle >= 8 && !this.broken });
+    g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && this.angle >= 8 && !this.broken });
     g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 });
     g.player.usable(at, { weak: true, label: 'Try the door', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 });
   }
