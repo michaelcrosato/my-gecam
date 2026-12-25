@@ -389,7 +389,8 @@ export class Person implements Contract {
   get called(): string { return this.introduced ? this.name : /^(police|guard|officer)/.test(this.id) ? 'Officer' : /^(soldier|fighter|marine)/.test(this.id) ? 'Soldier' : /^girl/.test(this.id) || (this.child && this.body.proto.sex === 'f') ? 'Girl' : /^boy/.test(this.id) || this.child ? 'Boy' : this.body.proto.sex === 'f' ? 'Woman' : 'Man'; }
   /** Is pushed this far along the ground, or as far as there is room; says how far. Busy hands and feet stay where they are. */
   shift(x: number, z: number, far: number): number {
-    if (this.rooted) return 0; const p = this.position, h = this.g.world.ray(tmp.set(p.x, p.y + 0.7, p.z), tmp2.set(x, 0, z), far + 0.26, { people: false }), k = h ? clamp(h.distance - 0.26, 0, far) : far; p.x += x * k; p.z += z * k; return k;
+    if (this.rooted) return 0; const p = this.position; let k = far; for (const up of [0.2, 0.45, 0.7, 1.3]) { const h = this.g.world.ray(tmp.set(p.x, p.y + up, p.z), tmp2.set(x, 0, z), far + 0.26, { people: false }); if (h) k = Math.min(k, clamp(h.distance - 0.26, 0, far)); } // low furniture counts: nobody is pushed onto a cabinet
+    p.x += x * k; p.z += z * k; return k;
   }
   /** Makes way for somebody: steps this way (m/s) for a moment, whatever else he is doing, without turning round. */
   nudge(x: number, z: number, seconds = 0.4): void { this.push[0] = x; this.push[1] = z; this.push[2] = seconds; }

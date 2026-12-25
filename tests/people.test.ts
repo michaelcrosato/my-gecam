@@ -253,6 +253,10 @@ describe('bodies', () => {
     const l = field(1), p = l.people.add('man_denim_jacket', { at: [0, -3], facing: 180 }); let close = 9; l.me.way = [V(0, 0, -8)]; l.go(7, () => { close = Math.min(close, flat(p.position, l.me.position)); }); assert.ok(close > 0.4, `${close.toFixed(2)} m`); assert.ok(l.me.position.z < -7.5);
     const k = field(1); for (const [x, z, w, d] of [[-0.4, -4, 0.2, 4], [0.4, -4, 0.2, 4], [0, -4.6, 0.8, 0.2]]) k.g.world.add(slab(x, 1.5, z, w, 3, d)); const q = k.people.add('man_denim_jacket', { at: [0, -4.2], facing: 180 }); k.me.way = [V(0, 0, -4.2)]; k.go(4); assert.ok(flat(k.me.position, V(0, 0, -4.2)) < 0.5, `nobody is stuck for good: ${k.me.position.z.toFixed(2)}`); void q;
   });
+  test('who only stands there steps aside, hands up or not, and never onto the furniture', () => {
+    const l = field(1), p = l.people.add('woman_cardigan', { at: [0.05, -3], facing: 180 }); void p.act('surrender'); l.go(1.5); l.g.world.add(slab(0.95, 0.25, -3, 1, 0.5, 2)); l.me.way = [V(0, 0, -7)]; let t = 0; l.go(7, () => { if (l.me.way.length) t += DT; });
+    assert.ok(t < 5.4, `he needed ${t.toFixed(1)} s for seven metres`); assert.ok(p.position.y < 0.1, `she stands ${p.position.y.toFixed(2)} m up`); assert.ok(Math.abs(p.position.x) > 0.3 && Math.abs(p.position.x) < 1.2);
+  });
   test('get down from where no way starts, and do not climb the furniture when pushed', () => {
     const l = lab(44); l.g.world.add(slab(0, 0.35, 0, 0.7, 0.7, 0.7)); const p = l.people.add('man_denim_jacket', { at: [0, 0.7, 0] }), t = p.goTo([4, 4]); l.run(9); assert.ok(t.done && p.position.distanceTo(V(4, 0, 4)) < 0.6, `at ${p.position.toArray()}`); l.g.world.add(slab(4, 0.3, 5, 2, 0.6, 1)); for (let i = 0; i < 8; i++) { p.nudge(0, 1.8, 0.5); l.run(0.5); } assert.ok(p.position.y < 0.22, `${p.position.y.toFixed(2)} m up`);
   });
