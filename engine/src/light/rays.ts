@@ -111,6 +111,9 @@ export class RayWorld implements RayTarget {
 
   drop(i: number): void { this.live[i] = 0; this.free.push(i); if (!this.moves[i]) this.stillDirty = true; }
 
+  /** What was committed before the first picture was only for `clear`: everything may still find its place without counting as moving. */
+  unplace(): void { this.placed.fill(0); this.moves.fill(0); this.stillDirty = true; }
+
   private widen(): void {
     const g = <T extends Uint8Array | Uint32Array | Float32Array>(a: T): T => { const b = new (a.constructor as any)(a.length * 2); b.set(a); return b; };
     this.live = g(this.live); this.moves = g(this.moves); this.meshOf = g(this.meshOf); this.m = g(this.m); this.prev = g(this.prev); this.rows = g(this.rows); this.placed = g(this.placed);

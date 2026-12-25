@@ -21,6 +21,11 @@ export function surround(c: Construction, kind: Country, inner: [number, number,
   b.zone = 'terrain';
   const t = 1 / ((floor.userData.metres as number) ?? 1), N = 72, bend = (u: number) => { const p = (u - 0.5) * 2; return p * (0.35 + 0.65 * p * p); }; // finer near the middle
   b.sheet(floor, N, N, (u, v) => { const x = cx + bend(u) * R, z = cz - bend(v) * R; return [x, rise(x, z), z]; }, (u, v) => [(cx + bend(u) * R) * t, (cz - bend(v) * R) * t], (u, v) => 0.8 + 0.14 * Math.sin(u * 61) * Math.sin(v * 47) + 0.08 * Math.sin(u * 23 + v * 31));
+  // The yard ends in a slope of a few metres, not in a ledge one can look under.
+  if (own && !flat) for (const [ax, az, bx, bz, nx, nz] of [[x1, z1, x0, z1, 0, 1], [x0, z0, x1, z0, 0, -1], [x1, z0, x1, z1, 1, 0], [x0, z1, x0, z0, -1, 0]]) {
+    const l = Math.hypot(bx - ax, bz - az), tx = (bx - ax) / l, tz = (bz - az) / l, E = 6, at = (u: number, v: number): [number, number] => [ax + (bx - ax) * u + (nx + tx * (2 * u - 1)) * E * v, az + (bz - az) * u + (nz + tz * (2 * u - 1)) * E * v];
+    b.sheet(floor, Math.max(2, Math.ceil(l / 3)), 4, (u, v) => { const [x, z] = at(u, v), k = v * v * (3 - 2 * v); return [x, (y - 0.015) * (1 - k) + (y - 0.5) * k, z]; }, (u, v) => { const [x, z] = at(u, v); return [x * t, z * t]; }, (u, v) => 0.86 + 0.08 * Math.sin(u * 37 + v * 5));
+  }
   b.zone = 'outside';
   if (kind === 'desert') {
     for (let i = 0; i < 26; i++) { const a = r.range(0, 6.28), d = r.range(60, 230), x = cx + Math.cos(a) * (d + (x1 - x0) / 2), z = cz + Math.sin(a) * (d + (z1 - z0) / 2), w = r.range(6, 14), h = r.range(3, 7); b.at(x, rise(x, z) - 0.3, z, r.range(0, 360), () => { const wall = tileOr(look, 'stucco_white', { tint: '#dcc8a0', age: 0.9 }, '#b89c70'); front(b, look, r, { w, h, wall, trim: wall, holes: [{ a: 1, b: 2, y0: 0, y1: 2.1, kind: 'door' }, { a: w * 0.6, b: w * 0.6 + 0.9, y0: 1.2, y1: 2.3, kind: 'window' }], age: 0.9 }); b.box(wall, 0, 0, -8, w, h, -0.02, 'xXzY'); }); }

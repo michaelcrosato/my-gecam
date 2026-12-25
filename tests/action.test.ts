@@ -162,6 +162,13 @@ describe('effects', () => {
   test('drops come onto the lens when asked and dry afterwards', () => { const { fx, run } = lab({ player: false }), drops = () => (fx as any).glassy?.drops.length ?? 0; run(1); assert.equal((fx as any).glassy, null, 'costs nothing until it is asked for'); fx.lens = 1; run(20); assert.ok(drops() > 20 && drops() <= 46, `${drops()}`); fx.lens = 0; run(25); assert.equal(drops(), 0); });
 });
 
+test('filmed by somebody else, the stick steers as seen in the picture', () => {
+  const { g, pad, run } = lab(), p = g.player, names = pad.actionNames(); pad.actionNames = () => names.filter((n) => n !== 'fire'); let turned = 0; const near = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+  p.person = { drive() {}, body: {}, position: p.position, object: new THREE.Object3D(), alive: true, joint: () => new THREE.Object3D() }; p.position.set(0, 0, 0); p.heading = 90; g.cam.position = V(0, 1.6, 5); g.cam.holder = { orbit: (t: number) => { turned += t; }, attend() {} };
+  assert.equal(p.filmed, true); pad.y = 1; run(1); assert.ok(near(p.heading, 0) < 12, `up is away from the lens: he walks ${p.heading.toFixed(0)}`); assert.ok(p.position.z < -0.5);
+  pad.y = 0; pad.x = 1; const x = p.position.x; run(0.8); assert.ok(near(p.heading, 90) < 30 && p.position.x > x + 0.3, 'right is right'); g.cam.position = V(p.position.x + 5, 1.6, p.position.z); run(0.5); assert.ok(near(p.heading, 90) < 45, 'a cut does not turn him round while the stick is held');
+  pad.x = 0; run(0.1); pad.y = 1; run(0.8); assert.ok(near(p.heading, 270) < 25, `let go once, up is away from the new camera: ${p.heading.toFixed(0)}`); pad.look = () => ({ yaw: -0.02, pitch: 0 }); run(0.5); assert.ok(turned > 0.3, 'the other stick sends the cameraman round'); g.cam.holder = { own: true }; assert.equal(p.filmed, false, 'his own camera: as ever');
+});
 test('the button acts on what one looks at; a house\'s doors and switches give way', () => {
   const { g, press, run } = lab(), got: string[] = [], add = (at: number[], label: string, o = {}) => g.player.usable(at, { label, use: () => got.push(label), ...o }), use = () => { got.length = 0; press('interact'); run(0.05); return got.join(); }, me = g.player.position, at = (x: number, y: number, z: number) => [me.x + x, me.y + y, me.z + z];
   g.player.heading = 0; add(at(0.15, 1.4, -1), 'switch', { weak: true }); assert.equal(use(), 'switch', 'alone it works'); const box = add(at(-0.2, 1.1, -1.4), 'box'); assert.equal(use(), 'box');

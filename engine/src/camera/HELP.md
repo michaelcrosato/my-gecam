@@ -14,14 +14,16 @@ g.cam.mount(car, 'driver');              // vehicle mounts: 'driver' 'dash' 'roo
 g.cam.views(car, ['driver', 'bumper', () => g.cam.helicopter(car)]);  // what the camera button steps through while driving or flying; starts with the first
 g.cam.mount(boat, [0, 1.2, -2], { look: [15, -5], stiff: 0.8 });  // any object: point in its space, look = [right, up] degrees
 g.cam.film(g.player.person, { style: 'cops' });  // a cameraman follows: 'cops' 'news' 'home' 'documentary' 'sports' 'sneak'
-g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any'
+g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any'. Called again for the same person the same man walks there; inside cut() he is there at once
+g.cam.attend(gnome, { seconds: 3, shot: 'close' });     // "look at that!": whoever films turns to it, a moment late, and comes back. 'wide' 'medium' 'close'
 g.cam.tripod([4, -2], dale);             // stands there and follows the target (or looks at a place)
 g.cam.wall([3, 2.7, -4], [0, 0, 0], { pan: 40 });  // security camera, sweeping 40 degrees each way
 g.cam.trackside(route, car, { every: 150 });       // men with cameras along any road, handing over: on the towers of a track, at the rail of an expressway, in its tunnels
 g.cam.helicopter(car, { height: 90, distance: 140 });      // goes where it can see: along the road, or steeply above it between houses
 g.cam.cut(() => g.cam.tripod([9, 3], dale));        // hard cut: always wrap a change of place or holder in this
 ```
-A person who films can only be followed by `film` if there is a body: `g.player.walk({ as: 'man_checked_shirt' })`, then `g.player.person`.
+The player can only be filmed with a body: `g.player.walk({ as: 'man_checked_shirt' })`, then `g.player.person`. On foot (controls 'walk') the stick or WASD then steers as seen in the picture,
+up is away from the lens, he turns to what he uses by himself, and the right stick or mouse sends the cameraman round. All of it is there: do not steer by hand.
 
 **Lens and extras**
 ```ts

@@ -44,11 +44,18 @@ class Rig {
     const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?' });
     const t = this.target(who, 'cam.film');
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
-    this.set(new Operator(this.g, t, { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, this.seed++, this.g.rng.fork('operator' + this.seed), () => this.view.cut()));
+    const style = { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, now = this.holder;
+    if (!this.cutting && now instanceof Operator && now.films(t, style.hold)) return now.change(style); // the same man walks to where he can film it that way
+    this.set(new Operator(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => this.view.cut()));
   }
   helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(this.g, t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
   trackside(route: Route, who: Target | (() => Target), o: { every?: number } = {}): void { const v = options('cam.trackside', o, { every: ['positive', 160] }); this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => this.view.cut())); }
-  cut(change: () => void): void { change(); this.holder?.step(1 / 60, this.eye); this.view.cut(); }
+  private cutting = false;
+  attend(what: Target | Place, o: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number } = {}): void {
+    const v = options('cam.attend', o, { seconds: ['positive', 3], shot: ['wide|medium|close', 'medium'], delay: ['number', 0.3] }), t = this.target(what, 'cam.attend');
+    this.holder?.attend?.(t, { seconds: v.seconds, delay: v.delay, shot: v.shot === 'close' ? 2 : v.shot === 'medium' ? 1 : 0 });
+  }
+  cut(change: () => void): void { this.cutting = true; try { change(); } finally { this.cutting = false; } this.holder?.step(1 / 60, this.eye); this.view.cut(); }
   zoom(times: number, o: { snap?: boolean } = {}): void {
     if (!(times > 0) || !Number.isFinite(times)) fail('cam.zoom', `the zoom is ${times}`, '1 is the widest, 8 is eight times closer.');
     // Below 1 is a wide converter screwed on the front; its distortion comes with it.

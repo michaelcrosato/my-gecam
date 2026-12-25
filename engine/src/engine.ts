@@ -160,7 +160,7 @@ export class Engine {
    */
   clear(a: Vector3, b: Vector3, short = 0.2): boolean | null {
     if (this.low) return null;
-    if (!this.rays.stats.still && !this.rays.stats.moving) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit(); }
+    if (!this.rays.stats.still && !this.rays.stats.moving) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit(); this.rays.unplace(); }
     const l = a.distanceTo(b); return l <= short + 0.1 || this.rays.clear(a, _to.copy(b).lerp(a, short / l));
   }
 

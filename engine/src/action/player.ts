@@ -173,12 +173,35 @@ export class Player implements PlayerPart {
     if (!this.frozen && this.alive && I.actionNames().includes('light') && I.consume('light', 0.15)) { if (t.on || t.battery > 0) t.on = !t.on; (this.g.fx as any).sound('torch_switch', cam.position, { gain: 0.5 }); }
     if (cam.lamp !== t.on) cam.lamp = t.on; if (t.on) cam.lampObject.level = burns(Math.max(0.002, t.battery), this.g.time);
   }
+  /**
+   * Somebody else films the player on foot: a cameraman, a tripod, a camera on the wall. Then the stick means what it looks like in the picture
+   * (up is away from the lens), the body turns the way it walks, and looking about asks the cameraman to walk round. Whoever aims a weapon keeps the usual way.
+   */
+  get filmed(): boolean {
+    const h = (this.g.cam as any).holder; if (this.mode !== 'walk' || !this.person || !h || h.own || (this.g.input as any).actionNames().includes('fire')) return false;
+    return h.own === false || !!h.orbit || !!h.attend || this.g.cam.position.distanceTo(this.position) > 2.2;
+  }
+  /** Heading of 'up' on the stick while somebody else films. */
+  view = 0;
+  private late = 0;
+  /** Heading of what he has just used, until he walks on. */
+  private turnTo: number | null = null;
+  private fromOutside(m: { x: number; y: number }, turn: number, dt: number): { x: number; y: number } {
+    const eye = this.g.cam.position, to = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, off = ((to - this.view + 540) % 360) - 180, len = Math.min(1, Math.hypot(m.x, m.y));
+    // After a cut the stick keeps its old meaning until it is let go, or whoever holds it would suddenly walk back.
+    this.late = len > 0.15 && Math.abs(off) > 55 ? this.late + dt : 0; if (len <= 0.15) this.view = to; else if (Math.abs(off) <= 55 || this.late > 2.5) this.view += off * (1 - Math.exp(-dt * (this.late ? 1 : 3)));
+    if (turn) (this.g.cam as any).holder.orbit?.(-turn);
+    this.pitch *= 1 - Math.min(1, dt * 5);
+    if (len <= 0.12) { if (this.turnTo !== null) this.heading = (((this.heading + (((this.turnTo - this.heading + 540) % 360) - 180) * (1 - Math.exp(-dt * 7))) % 360) + 360) % 360; return { x: 0, y: 0 }; }
+    this.turnTo = null; const want = ((this.view + Math.atan2(m.x, m.y) / RAD - this.heading + 540) % 360) - 180; this.heading = (((this.heading + want * (1 - Math.exp(-dt * 9))) % 360) + 360) % 360;
+    return { x: 0, y: len * Math.max(0.12, Math.cos(want * RAD)) };
+  }
   private onFoot(dt: number): void {
     const i = this.g.input as any, have = (n: string) => i.actionNames().includes(n), can = !this.frozen && this.alive;
     // A longer lens turns more slowly, so aiming through it stays possible.
     const zoom = this.g.engine.view.electronics.zoom;
     if (zoom !== this.lens) { this.lens = zoom; i.lookScale = 1 / Math.max(1, zoom); }
-    const m = can ? i.vector('move') : { x: 0, y: 0 }, l = can ? this.helped(i.look('look'), m, dt) : { yaw: 0, pitch: 0 };
+    const filmed = this.filmed, seen = can && filmed ? this.fromOutside(i.vector('move'), i.look('look').yaw, dt) : null, m = seen ?? (can ? i.vector('move') : { x: 0, y: 0 }), l = can && !filmed ? this.helped(i.look('look'), m, dt) : { yaw: 0, pitch: 0 };
     this.heading = (((this.heading - l.yaw / RAD) % 360) + 360) % 360;
     this.pitch = clamp(this.pitch + l.pitch / RAD, -82, 82);
     const runKey = have('run') ? 'run' : have('sprint') ? 'sprint' : null;
@@ -251,13 +274,13 @@ export class Player implements PlayerPart {
     const i = this.g.input as any, key = i.actionNames().includes('interact') ? 'interact' : null;
     if (!key || !this.usables.length) return;
     const eye = this.mode === 'walk' ? new Vector3(this.position.x, this.position.y + (this.crouching ? 0.9 : 1.5), this.position.z) : this.position.clone(), dir = new Vector3(Math.sin(this.heading * RAD), 0, -Math.cos(this.heading * RAD)), p = new Vector3();
-    let best: Usable | null = null, score = Infinity;
+    const filmed = this.filmed; let best: Usable | null = null, score = Infinity;
     for (const u of this.usables) {
       const w = u.what as any;
       if (w instanceof Vector3) p.copy(w); else if (w.isObject3D) { if (!w.parent) continue; w.getWorldPosition(p); } else { p.copy(w.position); p.y += 1.2; }
       const d = Math.hypot(p.x - eye.x, p.z - eye.z), high = Math.abs(p.y - eye.y);
       if (d > u.reach || high > 2.2 || (u.when && !u.when())) { u.held = 0; continue; }
-      const facing = d < 0.5 ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d;
+      const facing = d < 0.5 || filmed ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // seen from outside nobody has to look at it first: he turns to it
       if (facing < 0.55) { u.held = 0; continue; }
       // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
       const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 : 0);
@@ -268,7 +291,9 @@ export class Player implements PlayerPart {
     (this.g.ui as any).offer?.(key, best.label, best.hold > 0 ? best.held / best.hold : undefined);
     if (best.hold > 0) { best.held = i.held(key) ? best.held + dt : 0; if (best.held >= best.hold) { best.held = 0; this.fire(best); } } else if (i.consume(key)) this.fire(best);
   }
-  private fire(u: Usable): void { this.g.log(`used: ${u.label}`); this.g.input.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); u.use(); }
+  private fire(u: Usable): void {
+    if (this.filmed) { const w = u.what as any, p = w instanceof Vector3 ? w : w.isObject3D ? w.getWorldPosition(new Vector3()) : w.position; this.turnTo = Math.atan2(p.x - this.position.x, -(p.z - this.position.z)) / RAD; }
+    this.g.log(`used: ${u.label}`); this.g.input.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); u.use(); }
   /** What the prompt is about right now. */
   get atHand(): string | null { return this.focus?.label ?? null; }
 }

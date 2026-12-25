@@ -34,7 +34,7 @@ export class Bot implements Pad {
   }
 
   lookAt(what: Place | Target, o: { speed?: number } = {}): boolean {
-    const p = this.g.player, to = this.where(what), eye = this.g.cam.position;
+    const p = this.g.player, to = this.where(what), eye = this.g.cam.position; if ((p as any).filmed) return true; // seen from outside he turns to things by himself
     if (typeof (what as any)?.joint === 'function') (what as Person).joint('chest').getWorldPosition(to); else if ((what as any)?.object) to.y += 1.3; // people wherever their chest is, also on the ground
     const yaw = wrap((Math.atan2(to.x - eye.x, -(to.z - eye.z)) / RAD) - p.heading), pitch = Math.atan2(to.y - eye.y, Math.hypot(to.x - eye.x, to.z - eye.z)) / RAD - p.pitch;
     const max = (o.speed ?? 150) / 60, ease = (d: number) => Math.sign(d) * Math.min(max, Math.abs(d) * 0.14 + 0.05);
@@ -76,9 +76,10 @@ export class Bot implements Pad {
     const way = this.route.way;
     while (way.length > 1 && Math.hypot(way[0].x - p.position.x, way[0].z - p.position.z) < 0.55) way.shift();
     const next = way[0] ?? goal, want = Math.atan2(next.x - p.position.x, -(next.z - p.position.z)) / RAD, off = wrap(want - p.heading);
-    this.v.look('look', -Math.sign(off) * Math.min(3.2, Math.abs(off) * 0.12) * RAD, -(p.pitch + 3) * 0.05 * RAD);
-    // Walk where the path leads even while still turning, as people do.
-    this.v.vector('move', Math.sin(off * RAD) * 0.95, Math.cos(off * RAD) * 0.95);
+    const filmed = (p as any).filmed as boolean, way2 = filmed ? wrap(want - (p as any).view) : off;
+    if (!filmed) this.v.look('look', -Math.sign(off) * Math.min(3.2, Math.abs(off) * 0.12) * RAD, -(p.pitch + 3) * 0.05 * RAD);
+    // Walk where the path leads even while still turning, as people do. Filmed from outside, the stick points there in the picture.
+    this.v.vector('move', Math.sin(way2 * RAD) * 0.95, Math.cos(way2 * RAD) * 0.95);
     this.v.set(this.runName(), !!o.run && Math.abs(off) < 40);
     // Doors in the way are opened, locked ones kicked in, as the prompt offers it.
     const hand = (p as any).atHand as string | null;

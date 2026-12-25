@@ -220,8 +220,10 @@ export interface CamPart extends System {
   tripod(at: Place, look: Target | Place): void;
   /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
   wall(at: Place, look: Place, o?: { pan?: number }): void;
-  /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. */
+  /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. */
   film(who: Target, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any' }): void;
+  /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. */
+  attend(what: Target | Place, o?: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number }): void;
   /** Cameras along a track that hand over to each other, as on television. */
   trackside(route: Route, who: Target | (() => Target), o?: { every?: number }): void;
   helicopter(who: Target, o?: { height?: number; distance?: number }): void;
@@ -258,7 +260,7 @@ export interface CamPart extends System {
   /** Position in the picture, 0..1 from the top left; null when out of frame or behind. */
   inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
-export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
+export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
 
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {
