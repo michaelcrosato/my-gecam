@@ -43,6 +43,7 @@ function tyre(r: number, wide: number): BufferGeometry {
 /** What rays need of one kind of vehicle: shapes made when first asked for, materials that all of them share. */
 export class RayKit {
   readonly lamps: string[];
+  /** Whoever sits on a motorcycle: seen by rays unless it is `open`, which is one that nobody rides. */ rider: BufferGeometry | null = null;
   private shapes = new Map<Cut, BufferGeometry>();
   private shell: Material; private rubber: Material; private paintMap: Texture | null;
   private model: VehicleModel; private data: VehicleData; private wear: Wear | null;
@@ -57,6 +58,7 @@ export class RayKit {
     const drop = (x: number, y: number, z: number): boolean => w.some((q) => Math.abs(x - q[0]) < q[4] * 0.62 + 0.03 && Math.hypot(y - q[1], z - q[2]) < q[3] * 1.04);
     for (const q of w) list.push({ g: tyre(q[3], q[4]), slot: 3, m: new Matrix4().makeTranslation(q[0], q[1], q[2]).multiply(new Matrix4().makeScale(q[0] > 0 ? -1 : 1, 1, 1)) });
     if (cut === 'fine') list.push({ g: p.get('paint'), slot: 0 }, { g: p.get('shell'), slot: 1 }); else list.push({ g: p.get('far_paint') ?? p.get('paint'), slot: 0, tuck: true }, { g: p.get('far_shell') ?? p.get('shell'), slot: 1, tuck: true, drop }); if (cut === 'closed') list.push({ g: p.get('far_glass') ?? p.get('glass'), slot: 2, tuck: true });
+    if (this.rider && cut !== 'open') list.push({ g: this.rider, slot: 3, tuck: true });
     return list;
   }
   shape(cut: Cut): BufferGeometry { let g = this.shapes.get(cut); if (!g) this.shapes.set(cut, (g = melt(this.parts(cut), (this.data.body.lo[1] + this.data.body.hi[1]) / 2))); return g; }

@@ -1,7 +1,7 @@
 import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
 import { Engine } from '../engine.ts';
-import { createInput, type Input } from '../input/index.ts';
+import { createInput, type Input, NAMED, setsOf } from '../input/index.ts';
 import type { AssetSource } from './assets.ts';
 import { Assets } from './assets.ts';
 import { ClipSaver } from '../record/index.ts';
@@ -73,8 +73,8 @@ export class Session {
     this.spec = spec; this.engine = engine;
     this.assets = new Assets(source);
     this.settings = new Settings(spec.title); this.saved = new Saved(spec.title, '__gecamTools' in globalThis);
-    const known = actionsOf(spec); for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(/\{(\w+)\}/g)) if (!known[name]) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
-    this.input = createInput({ actions: known, storageKey: `gecam-input:${spec.title}` }) as Input<any>;
+    const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
+    this.input = createInput({ actions: known, controls: setsOf(spec.controls), storageKey: `gecam-input:${spec.title}` }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
   }
 

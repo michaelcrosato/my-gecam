@@ -1,5 +1,6 @@
 import type { Game } from '../contract.ts';
 import type { Cam } from './index.ts';
+import { setsOf } from '../input/sets.ts';
 import { Held, Mounted } from './holders.ts';
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x));
@@ -18,14 +19,15 @@ export class Fingers {
   step(dt: number): void {
     const { g, cam } = this, i = g.input as any, me = (g as any).made?.get('player'), h = cam.holder;
     if (!me || !me.alive || me.frozen || i.mode === 'ui') return;
-    if (h instanceof Held) { this.rocker(dt, i, cam); if (cam.view.model.sensor.infrared && i.typeOf('nightShot') === 'button' && i.consume('nightShot') && cam.nightAt !== g.engine.tick) { cam.nightShot = !cam.nightShot; this.click(); } if ((g as any).spec?.controls === 'camera') this.cameraman(dt, i, cam); }
+    if (h instanceof Held) { this.rocker(dt, i, cam); if (cam.view.model.sensor.infrared && i.typeOf('nightShot') === 'button' && i.consume('nightShot') && cam.nightAt !== g.engine.tick) { cam.nightShot = !cam.nightShot; this.click(); } if (this.set('camera')) this.cameraman(dt, i, cam); }
     else if (h instanceof Mounted && me.mode === 'fly') this.seat(dt, i, h, cam);
   }
+  private set(genre: 'walk' | 'camera'): boolean { const c = (this.g as any).spec?.controls; return !!c && setsOf(c).includes(genre); }
   private click(): void { this.g.input.rumble({ strong: 0, weak: 0.25, seconds: 0.03 }); }
   private rocker(dt: number, i: any, cam: Cam): void {
     const most = cam.view.model.lens.zoom; if (most <= 1 || i.typeOf('zoom') !== 'axis') return;
     // In a game on foot the rocker is an extra of the machine: reading it here does not ask for a rocker on the glass of a phone.
-    const asked = i.asked as Set<string>, had = asked.has('zoom'), v = i.value('zoom') as number; if (!had && (this.g as any).spec?.controls === 'walk') asked.delete('zoom');
+    const asked = i.asked as Set<string>, had = asked.has('zoom'), v = i.value('zoom') as number; if (!had && this.set('walk')) asked.delete('zoom');
     if (v && !cam.handed) cam.motor(clamp(cam.zooming * 2 ** (v * 1.5 * dt), 1, most));
   }
   private cameraman(dt: number, i: any, cam: Cam): void {

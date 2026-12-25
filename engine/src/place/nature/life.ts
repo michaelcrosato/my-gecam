@@ -1,20 +1,21 @@
-import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, Quaternion, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import type { Palette } from './palette.ts';
 import { LEAVES } from './plants.ts';
 
 const { attribute, positionGeometry, positionLocal, texture, uniform, uv, vec3, vec4, sin, int, abs } = TSL as any;
-const m4 = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), axis = new Vector3();
+const m4 = new Matrix4(), q = new Quaternion(), s = new Vector3(), p = new Vector3(), axis = new Vector3(), UP = new Vector3(0, 1, 0), WIDE = 9, HIGH = 6;
 interface Bird { at: Vector3; v: Vector3; phase: number; wait: number }
 
 /** Small movements that make a wood alive: leaves that come down, birds that go up when somebody runs. */
 export class Life {
   readonly object = new Group();
   private g: Game;
-  private o: { leaves: Palette; falling: number; kinds: readonly string[]; trees: readonly { position: Vector3; radius: number }[]; size: number };
+  private o: { leaves: Palette; falling: number; kinds: readonly string[]; trees: readonly { position: Vector3; radius: number }[]; /** The place they belong to. */ home: Object3D };
   private drift: InstancedMesh | null = null;
-  private leaf: { at: Vector3; spin: Vector3; angle: number; rate: number; size: number; phase: number }[] = [];
+  private leaf: { at: Vector3; spin: Vector3; angle: number; rate: number; size: number; phase: number; /** Which copy of the box it is in, and whether there is a roof over it. */ box: number; roof: boolean }[] = [];
+  private turn = 0;
   private flock: InstancedMesh | null = null;
   private birds: Bird[] = [];
   private flap = uniform(0);
@@ -22,14 +23,14 @@ export class Life {
   private ran = 0;
   private rest = 25;
 
-  constructor(g: Game, o: Life['o']) { this.g = g; this.o = o; this.object.name = 'life'; g.scene.add(this.object); }
+  constructor(g: Game, o: Life['o']) { this.g = g; this.o = o; this.object.name = 'life'; o.home.add(this.object); }
 
   ready(): void {
     const r = this.g.rng.fork('life'), n = Math.round(70 * this.o.falling);
     if (n > 2) {
       const geo = new BufferGeometry(), cells = new Float32Array(n * 2), sheet = this.o.leaves;
       geo.setAttribute('position', new BufferAttribute(new Float32Array([-0.5, 0, -0.5, 0.5, 0.06, -0.5, 0.5, 0, 0.5, -0.5, 0.06, 0.5]), 3)); geo.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); geo.setAttribute('uv', new BufferAttribute(new Float32Array([0, 0, 1, 0, 1, 1, 0, 1]), 2)); geo.setIndex([0, 2, 1, 0, 3, 2]);
-      for (let i = 0; i < n; i++) { const [first, many] = LEAVES[r.pick(this.o.kinds)], c = first + r.int(0, many - 1); cells.set([(c % 8) / 8, Math.floor(c / 8) / 8], i * 2); this.leaf.push({ at: new Vector3(r.range(-9, 9), r.range(-3, 8), r.range(-9, 9)), spin: new Vector3(r.range(-1, 1), r.range(-0.4, 0.4), r.range(-1, 1)).normalize(), angle: r.range(0, 6), rate: r.range(1.5, 5), size: r.range(0.05, 0.1), phase: r.range(0, 6.28) }); }
+      for (let i = 0; i < n; i++) { const [first, many] = LEAVES[r.pick(this.o.kinds)], c = first + r.int(0, many - 1); cells.set([(c % 8) / 8, Math.floor(c / 8) / 8], i * 2); this.leaf.push({ at: new Vector3(r.range(-9, 9), r.range(-3, 8), r.range(-9, 9)), spin: new Vector3(r.range(-1, 1), r.range(-0.4, 0.4), r.range(-1, 1)).normalize(), angle: r.range(0, 6), rate: r.range(1.5, 5), size: r.range(0.05, 0.1), box: NaN, roof: false, phase: r.range(0, 6.28) }); }
       geo.setAttribute('cell', new InstancedBufferAttribute(cells, 2));
       const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.7, alphaTest: 0.4 }), c = texture(sheet.color, attribute('cell', 'vec2').add(uv().mul(0.121)).add(0.002)).depth(int(sheet.layer('leaf_atlas')));
       m.colorNode = vec4(c.rgb.mul(0.9), 1); m.opacityNode = c.a; m.userData.surface = { thin: 0.5 };
@@ -80,8 +81,13 @@ export class Life {
     this.flap.value = this.clock;
     if (this.drift) {
       // The leaves live in a box that travels with the camera, so there are always some in the picture.
-      const c = this.g.cam.position, fold = (v: number, o: number, r: number) => o + ((((v - o + r) % (2 * r)) + 2 * r) % (2 * r)) - r;
-      this.leaf.forEach((l, i) => { p.set(fold(l.at.x, c.x, 9), fold(l.at.y, c.y + 2, 6), fold(l.at.z, c.z, 9)); this.drift!.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(l.spin, l.angle), s.setScalar(l.size))); });
+      // None falls indoors: each is asked now and then, and whenever it changes to the other side of the box, whether there is a roof above it.
+      const c = this.g.cam.position, turns = (v: number, o: number, r: number) => Math.floor((v - o + r) / (2 * r)); this.turn = (this.turn + 1) % 12;
+      this.leaf.forEach((l, i) => {
+        const a = turns(l.at.x, c.x, WIDE), b = turns(l.at.y, c.y + 2, HIGH), d = turns(l.at.z, c.z, WIDE), box = a * 1e6 + b * 1e3 + d; p.set(l.at.x - a * 2 * WIDE, l.at.y - b * 2 * HIGH, l.at.z - d * 2 * WIDE);
+        if (box !== l.box || i % 12 === this.turn) { l.box = box; l.roof = !!this.g.world.ray(p, UP, 14, { people: false }); }
+        this.drift!.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(l.spin, l.angle), s.setScalar(l.roof ? 0 : l.size)));
+      });
       this.drift.instanceMatrix.needsUpdate = true;
     }
     if (this.flock && this.birds.length) {
@@ -89,5 +95,5 @@ export class Life {
       this.flock.instanceMatrix.needsUpdate = true;
     }
   }
-  end(): void { this.drift?.geometry.dispose(); this.flock?.geometry.dispose(); }
+  end(): void { this.drift?.geometry.dispose(); this.flock?.geometry.dispose(); this.drift = this.flock = null; this.object.clear(); this.object.removeFromParent(); }
 }

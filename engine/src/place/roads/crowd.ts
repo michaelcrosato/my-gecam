@@ -33,7 +33,12 @@ export function standBlock(s: Section, look: Look, t: Spot, k: number, q: Block,
     crowd.face(P(-w, y(i) - 0.02, rowZ(i) - 0.5), P(w, y(i) - 0.02, rowZ(i) - 0.5), P(w, y(i) + 1.06, rowZ(i) - 0.62), P(-w, y(i) + 1.06, rowZ(i) - 0.62), u, v1, u + 0.62, v0, 0xffffffff);
     for (let m = 0; m < 2; m++) if (r.chance(q.crowd * 0.7)) person(kit, shift(t, r.range(-w, w), y(i) - r.range(0.05, 0.3), rowZ(i) - r.range(0.42, 0.56)), r.pick(SHIRTS), r, r.chance(0.35));
   }
-  const top = y(rows - 1), D = -rowZ(rows), B = W(rows);
+  const top = y(rows - 1), D = -rowZ(rows), B = W(rows), hull = s.solid('concrete');
+  // Solid: the front, one slope for all the steps, the back and the closed ends.
+  s.block(t, -8, -3, -0.4, 8, 1.3 + up, 0, 'concrete'); s.block(t, -B, -3, -D - 0.3, B, top + 1.1, -D, 'concrete'); hull.face(P(-8, 1.3 + up, -0.4), P(8, 1.3 + up, -0.4), P(B, top, -D), P(-B, top, -D), 0, 0, 1, 1, 0);
+  // Nobody belongs under the steps: floors that face down take the room there, and whoever is put into the stand stands on them.
+  for (let h = -5.8; h < top - 0.3; h += 1.4) { const z = -0.5 - Math.max(0, h - 1.2 - up) * 2; hull.face(P(-B, h, z), P(-B, h, -D), P(B, h, -D), P(B, h, z), 0, 0, 1, 1, 0); }
+  for (const f of [-1, 1]) if (ends[f < 0 ? 0 : 1]) hull.face(P(f * 8, -3, 0), P(f * B, -3, -D), P(f * B, top + 0.9, -D), P(f * 8, 2.2 + up, 0), 0, 0, 1, 1, 0);
   conc.box(t, -B, -3, -D - 0.3, B, top + 1.1, -D, e, 'D');
   for (const f of [-1, 1]) if (ends[f < 0 ? 0 : 1]) for (let i = 0; i < rows; i++) conc.box(t, f * W(i) - 0.15, -3, rowZ(i + 1), f * W(i) + 0.15, y(i) + 0.9, rowZ(i), e, 'D');
   if (q.roof) {
@@ -54,7 +59,8 @@ export function flag(kit: Soup, p: Spot, y: number, top: number, c: Extra, phase
 /** How high above the foot of a scaffold, and how far in front of its middle, the lens of a television camera is: nothing of the tower gets into the picture. */
 export const LENS = { up: 1.62, front: 1.3 };
 /** Scaffold for a television camera with its platform `H` metres up, a man and his camera on it. The front looks to the track. */
-export function scaffold(kit: Soup, t: Spot, H: number, r: Random, foot = 0.3): void {
+export function scaffold(s: Section, t: Spot, H: number, r: Random, foot = 0.3): void {
+  const kit = s.soup(s.look.kit()); s.block(t, -1.05, -foot, -1.05, 1.05, H + 0.9, 1.05);
   for (const x of [-1, 1]) for (const z of [-1, 1]) kit.pole(t, [x, -foot, z], [x, H + 1.1, z], 0.04, 0.04, 5, STEEL);
   for (let h = 1.6; h < H + 1; h += 1.6) for (const [a, b] of [[[-1, -1], [1, -1]], [[1, -1], [1, 1]], [[1, 1], [-1, 1]], [[-1, 1], [-1, -1]]] as const) kit.pole(t, [a[0], h, a[1]], [b[0], h - 0.8, b[1]], 0.025, 0.025, 4, STEEL);
   kit.box(t, -1.1, H - 0.08, -1.1, 1.1, H, 1.1, WOOD); kit.box(t, -1.1, H, 1.02, 1.1, H + 0.95, 1.06, BLUE); person(kit, shift(t, -0.1, H, -0.6), 0x2c3440, r);

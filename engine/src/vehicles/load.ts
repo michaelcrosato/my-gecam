@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, type Mesh, MeshStandardMaterial, type Texture, Vector3 } from 'three/webgpu';
+import { type Bone, BufferAttribute, BufferGeometry, type Mesh, MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture, Vector3 } from 'three/webgpu';
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { glb, texture } from '../props/load.ts';
 
@@ -12,30 +12,30 @@ function plain(m: Mesh): BufferGeometry {
   const o = new BufferGeometry(); o.setAttribute('position', new BufferAttribute(p, 3)); o.setAttribute('normal', new BufferAttribute(q, 3)); o.setAttribute('uv', new BufferAttribute(t, 2)); const I = g.index; if (I) o.setIndex(new BufferAttribute(n < 65536 ? new Uint16Array(I.array) : new Uint32Array(I.array), 1)); o.computeBoundingSphere(); o.computeBoundingBox();
   return o;
 }
-/** The driver's right arm: a closed hand and the forearm, each in its own space. The left one is its mirror image. */
-export interface ArmModel { hand: BufferGeometry; fore: BufferGeometry; color: Texture; cloth: string }
-/** Somebody sitting in a vehicle, bent into place once: origin between the eyes. */
-export interface CrewModel { body: BufferGeometry; material: MeshStandardMaterial }
+/** The parts of a vehicle by name. Wheels turn about their own middle. */
+export function partsOf(scene: Object3D, wheels?: Record<string, number[]>): Map<string, BufferGeometry> {
+  const parts = new Map<string, BufferGeometry>(), w = wheels; scene.updateMatrixWorld(true); scene.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; let name = m.name; for (let q = m.parent; !name && q; q = q.parent) name = q.name; parts.set(name, plain(m)); m.geometry.dispose(); });
+  for (const [part, k] of [['wheel', w?.fl ? 'fl' : 'f'], ['wheel_rear', w?.rl ? 'rl' : 'r']] as const) if (w?.[k]) parts.get(part)?.translate(-w[k][0], -w[k][1], -w[k][2]); return parts;
+}
+/** Somebody sitting in a vehicle: body and legs bent into place once, both arms standing out on their bones. Origin between the eyes, looking along -Z. */
+export interface CrewModel { body: BufferGeometry; material: MeshStandardMaterial; bones: { name: string; parent: number; at: Vector3 }[] }
+export function figureOf(scene: Object3D): Omit<CrewModel, 'material'> | null {
+  let m: SkinnedMesh | null = null; scene.updateMatrixWorld(true); scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) m = o as SkinnedMesh; }); if (!m) return null;
+  const s = m as SkinnedMesh, body = plain(s), n = body.attributes.position.count, J = s.geometry.attributes.skinIndex, W = s.geometry.attributes.skinWeight, j = new Uint16Array(n * 4), w = new Float32Array(n * 4), list = s.skeleton.bones; for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { j[i * 4 + k] = J.getComponent(i, k); w[i * 4 + k] = W.getComponent(i, k); } body.setAttribute('skinIndex', new BufferAttribute(j, 4)); body.setAttribute('skinWeight', new BufferAttribute(w, 4));
+  return { body, bones: list.map((b) => ({ name: b.name, parent: list.indexOf(b.parent as Bone), at: b.getWorldPosition(new Vector3()) })) };
+}
 let done = false;
 export function registerVehicleLoader(): void {
   if (done) return; done = true;
-  Assets.loader('arms', async (item, get): Promise<ArmModel | null> => {
-    if (typeof createImageBitmap === 'undefined') return null;
-    const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]), parts: Record<string, BufferGeometry> = {}; scene.updateMatrixWorld(true);
-    scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) { let name = m.name; for (let q = m.parent; !/^(hand|fore)$/.test(name) && q; q = q.parent) name = q.name; parts[name] = plain(m); } });
-    return { hand: parts.hand, fore: parts.fore, color, cloth: item.data?.cloth ?? '#303236' };
-  });
   Assets.loader('crew', async (item, get): Promise<CrewModel | null> => {
-    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]); let g: BufferGeometry | null = null; scene.updateMatrixWorld(true); scene.traverse((o) => { if ((o as Mesh).isMesh) g = plain(o as Mesh); });
-    const material = new MeshStandardMaterial({ map: color, roughness: 0.72 }); return g ? { body: g, material } : null;
+    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]); const f = figureOf(scene); return f && { ...f, material: new MeshStandardMaterial({ map: color, roughness: 0.72 }) };
   });
+  // The sleeves of whoever drives are the same thing as the arms that carry weapons (action/hands.ts), but tests without a browser do without them.
+  Assets.loader('sleeve', async (item, get) => (typeof createImageBitmap === 'undefined' ? null : (Assets as any).loaders.get('arm')(item, get)));
   Assets.loader('vehicle', async (item, get): Promise<VehicleModel | null> => {
     if (typeof createImageBitmap === 'undefined' || !item.files.model) return null; // tests without a browser drive the numbers only
     const pictures = ['color', 'orm', 'normal', 'inColor', 'inOrm', 'inNormal', 'paint'].filter((k) => item.files[k]);
-    const [scene, ...tex] = await Promise.all([get('model').then(glb), ...pictures.map(async (k) => texture(await get(k), item.files[k], { srgb: /color|paint/i.test(k) }))]), parts = new Map<string, BufferGeometry>();
-    scene.updateMatrixWorld(true); scene.traverse((o) => { const m = o as Mesh; if (!m.isMesh) return; let name = m.name; for (let q = m.parent; !name && q; q = q.parent) name = q.name; parts.set(name, plain(m)); m.geometry.dispose(); });
-    // Wheels turn about their own middle.
-    const w = item.data?.wheels as Record<string, number[]> | undefined; for (const [part, k] of [['wheel', w?.fl ? 'fl' : 'f'], ['wheel_rear', w?.rl ? 'rl' : 'r']] as const) if (w?.[k]) parts.get(part)?.translate(-w[k][0], -w[k][1], -w[k][2]);
-    return { item, parts, tex: Object.fromEntries(pictures.map((k, i) => [k, tex[i]])) };
+    const [scene, ...tex] = await Promise.all([get('model').then(glb), ...pictures.map(async (k) => texture(await get(k), item.files[k], { srgb: /color|paint/i.test(k) }))]);
+    return { item, parts: partsOf(scene, item.data?.wheels as Record<string, number[]> | undefined), tex: Object.fromEntries(pictures.map((k, i) => [k, tex[i]])) };
   });
 }

@@ -12,6 +12,8 @@ class Loose implements Body {
   bounce: number;
   surface: Surface;
   inertia = 1;
+  /** Half of its smallest side: faster than this per step, and its middle could jump over a floor. */
+  thin = 0.05;
   still = 0;
   /** Seconds since it last touched something. */
   loose = 1;
@@ -27,6 +29,7 @@ class Loose implements Body {
     box.getCenter(this.centre);
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) this.corners.push(new Vector3(x, y, z).sub(this.centre).multiply(object.scale));
     const s = box.getSize(new Vector3()).multiply(object.scale);
+    this.thin = Math.min(0.05, Math.max(1e-4, Math.min(s.x, s.y, s.z) / 2));
     this.inertia = (this.mass * (s.x * s.x + s.y * s.y + s.z * s.z)) / 18;
   }
   get speed(): number { return this.v.length(); }
@@ -36,7 +39,7 @@ class Loose implements Body {
     this.still = 0; this.done = false;
   }
   middle(out = new Vector3()): Vector3 { return out.copy(this.centre).multiply(this.object.scale).applyQuaternion(this.object.quaternion).add(this.object.position); }
-  remove(): void { this.gone = true; }
+  remove(): void { this.gone = this.done = true; }
 }
 const m = new Vector3(), r = new Vector3(), c = new Vector3(), vel = new Vector3(), t = new Vector3(), j = new Vector3(), dir = new Vector3(), dq = new Quaternion();
 
@@ -55,6 +58,8 @@ export class Tumbling {
     if (this.list.length > 160) this.list.shift(); // the oldest simply stays where it is
     return b;
   }
+  /** It has been taken away: no more falling, no more knocks. */
+  forget(object: Object3D): void { for (const b of this.list) if (b.object === object) { b.gone = b.done = true; } this.list = this.list.filter((b) => !b.gone); }
   step(dt: number): void {
     const n = 2, h = dt / n;
     for (const b of this.list) for (let k = 0; k < n && !b.done; k++) this.one(b, h);
@@ -67,7 +72,7 @@ export class Tumbling {
     b.middle(m);
     // Fast things: do not pass through walls.
     const far = b.v.length() * h;
-    if (far > 0.05) { const hit = this.world.ray(m, b.v, far + 0.05, { people: false, vehicles: false, ignore: [b.object] }); if (hit) { const into = b.v.dot(hit.normal); if (into < 0) { b.v.addScaledVector(hit.normal, -into * (1 + b.bounce)); this.onKnock?.(b, b.surface, hit.surface, hit.point, -into); } } }
+    if (far > b.thin * 0.5) { const hit = this.world.ray(m, b.v, far + b.thin, { people: false, vehicles: false, ignore: [b.object] }); if (hit) { const into = b.v.dot(hit.normal); if (into < 0) { b.v.addScaledVector(hit.normal, -into * (1 + b.bounce)); this.onKnock?.(b, b.surface, hit.surface, hit.point, -into); } } }
     m.addScaledVector(b.v, h);
     const a = b.w.length() * h;
     if (a > 1e-6) b.object.quaternion.premultiply(dq.setFromAxisAngle(t.copy(b.w).normalize(), a)).normalize();

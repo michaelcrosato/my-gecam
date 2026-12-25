@@ -45,7 +45,7 @@ export class Props implements PropsPart {
 
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D {
     const v = options('props.scatter', o, { area: 'object', count: 'integer?', every: 'positive?', avoid: ['array', []], scale: ['array', [0.85, 1.2]], solid: ['boolean', false], seed: ['string', 'scatter'] });
-    if (!ids?.length) fail('props.scatter', 'the list of models is empty', "name at least one: g.props.scatter(['rock_mossy'], { area, count: 40 }).");
+    if (!ids?.length) fail('props.scatter', 'the list of models is empty', "name at least one: g.props.scatter(['stone_cairn'], { area, count: 40 }).");
     const size = areaSize(v.area), n = v.count ?? Math.round(size / (v.every ?? 3) ** 2), rng = this.g.rng.fork(v.seed), spots: Matrix4[][] = ids.map(() => []), q = new Quaternion(), up = new Vector3(0, 1, 0);
     if (n > 20000) fail('props.scatter', `that would be ${n} things`, 'raise `every` (metres between them) or give a smaller area.');
     for (let i = 0, tries = 0; i < n && tries < n * 6; tries++) {

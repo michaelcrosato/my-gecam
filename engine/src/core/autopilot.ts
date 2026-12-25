@@ -63,11 +63,13 @@ export class Bot implements Pad {
     return (t as any).isObject3D ? (t as any).getWorldPosition(new Vector3()) : p.clone();
   }
 
+  /** What the player sees with: the lens he carries, or his own eyes while somebody else films. His shots start there too (see weapons.ts). */
+  private get eyes(): Vector3 { const { cam, player } = this.g; return player.head.distanceToSquared(cam.position) < 1 ? cam.position : player.head; }
   lookAt(what: Place | Target, o: { speed?: number } = {}): boolean {
     const p = this.g.player, to = this.where(what); this.task(`lookAt ${this.name(what, to)}`); if ((p as any).filmed) return true; // seen from outside he turns to things by himself
     if (typeof (what as any)?.joint === 'function') (what as Person).joint('chest').getWorldPosition(to); else if ((what as any)?.object) to.y += 1.3; // people wherever their chest is, also on the ground
     // What is closer than an arm is looked at from the middle of the body: the lens in front of it would swing past it for ever.
-    const lens = this.g.cam.position, near = Math.hypot(to.x - lens.x, to.z - lens.z) < 0.7, eye = near ? new Vector3(p.position.x, lens.y, p.position.z) : lens, flat = Math.hypot(to.x - eye.x, to.z - eye.z), on = Math.max(3, Math.min(20, Math.atan2(0.12, flat) / RAD));
+    const lens = this.eyes, near = Math.hypot(to.x - lens.x, to.z - lens.z) < 0.7, eye = near ? new Vector3(p.position.x, lens.y, p.position.z) : lens, flat = Math.hypot(to.x - eye.x, to.z - eye.z), on = Math.max(3, Math.min(20, Math.atan2(0.12, flat) / RAD));
     const yaw = flat < 0.12 ? 0 : wrap((Math.atan2(to.x - eye.x, -(to.z - eye.z)) / RAD) - p.heading), pitch = Math.max(-80, Math.min(80, Math.atan2(to.y - eye.y, flat) / RAD)) - p.pitch;
     const max = (o.speed ?? 150) / 60, ease = (d: number) => Math.sign(d) * Math.min(max, Math.abs(d) * 0.14 + 0.05);
     if (Math.abs(yaw) > 0.4 || Math.abs(pitch) > 0.4) this.v.look('look', -ease(yaw) * RAD, ease(pitch) * RAD);
@@ -76,7 +78,7 @@ export class Bot implements Pad {
 
   shoot(who: Person): boolean {
     this.task(`shoot ${this.name(who, who.position)}`);
-    const g = this.g, eye = g.cam.position, me = g.player.person, chest = who.joint('chest').getWorldPosition(new Vector3()), mine = [g.player, me, me?.object];
+    const g = this.g, eye = this.eyes, me = g.player.person, chest = who.joint('chest').getWorldPosition(new Vector3()), mine = [g.player, me, me?.object];
     const free = who.alive && g.world.sees(eye, chest, [who, who.object, ...mine]);
     if (this.mark !== who) { this.mark = who; this.steady = 0; }
     this.v.set('aim', free);
@@ -132,7 +134,7 @@ export class Bot implements Pad {
   }
   private inView(goal: Vector3, what: unknown): boolean {
     const g = this.g, me = g.player.person, skip = [what, (what as any)?.object, g.player, me, me?.object];
-    return [1.2, 0.25].some((up) => g.world.sees(g.cam.position, goal.clone().setY(goal.y + up), skip));
+    return [1.2, 0.25].some((up) => g.world.sees(this.eyes, goal.clone().setY(goal.y + up), skip));
   }
   /** Metres still to walk along the path to a place, worked out twice a second. */
   private onFoot(goal: Vector3): number {
@@ -146,6 +148,23 @@ export class Bot implements Pad {
   private trap = { at: new Vector3(1e9, 0, 0), when: -99, times: 0, way: 1, until: -1 };
   private walk = { to: new Vector3(1e9, 0, 0), at: -9, left: 0 };
   private runName(): string { return this.g.input.actionNames().includes('run') ? 'run' : this.g.input.actionNames().includes('sprint') ? 'sprint' : 'crouch'; }
+
+  // To a vehicle of g.player.boards and into it; with null he stops and gets out. `door`: free ground beside it, looked for once a second.
+  private door = { v: null as Vehicle | null, at: -9, side: null as Vector3 | null };
+  board(v: Vehicle | null): boolean {
+    const g = this.g, p = g.player, now = p.vehicle, hand = (p as any).atHand as string | null; if (now === v) return true;
+    if (now) { // out of the one he is in: stop first, with the handbrake at the end, or the brake would ask for reverse
+      this.task('board: get out'); const fast = Math.abs(now.speed) > 2; if (g.input.typeOf('handbrake')) { this.v.set('brake', fast ? 0.8 : 0); this.v.set('handbrake', !fast); } else if (g.input.typeOf('airbrake')) this.v.set('airbrake', true);
+      if (hand && !fast) this.tap(); return false;
+    }
+    this.task(`board ${this.name(v, v!.position)}`, v!.position.clone()); const door = v!.mount('driver').getWorldPosition(new Vector3()), d = this.door;
+    if (d.v !== v || g.time - d.at > 1 || g.time < d.at) { d.v = v; d.at = g.time; d.side = (p as any).exit?.(v) ?? null; }
+    // Where one would step out of it, there one gets in as well: free ground beside the door.
+    if (Math.hypot(door.x - p.position.x, door.z - p.position.z) > 2.2 && !this.walkTo(d.side ?? door, { near: 0.6 })) return false;
+    this.v.vector('move', 0, 0); if (this.lookAt(door) && hand) this.tap(); return false;
+  }
+  /** One press of the button for "use", and a pause before the next. */
+  private tap(): void { if (this.g.time - this.knocked > 0.9) { this.knocked = this.g.time; this.v.press('interact'); } }
 
   drive(route: Route, o: { kmh?: number; skill?: number } = {}): void {
     const car = this.g.player.vehicle;

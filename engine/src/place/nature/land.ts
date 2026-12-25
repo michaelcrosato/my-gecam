@@ -55,15 +55,19 @@ export class Land implements HeightSource {
   readonly x0: number; readonly z0: number; readonly cell = 1; readonly nx: number; readonly nz: number;
   readonly block = 32;
   min = Infinity; max = -Infinity;
+  /** Metres from the middle to where the ground stops: as far as it is drawn, not only as far as it was measured closely. No aircraft gets there. */
+  readonly reach: number;
+  /** The lowest place of the inner part. */
+  floor = Infinity;
   private memo = new Float32Array(1 << 16);
-  private memoKey = new Int32Array(1 << 16).fill(-1);
+  private memoKey = new Float64Array(1 << 16).fill(-1);
   private blocks = new Map<number, [number, number]>();
   private s = new Float64Array(4);
 
   constructor(c: Country) {
     this.c = c;
     const n = c.n, d = (this.data = new Float32Array(n * n * 4)), cell = c.size / n;
-    this.nx = this.nz = Math.floor(c.size) + 1; this.x0 = this.z0 = -Math.floor(c.size) / 2;
+    this.reach = 2 ** Math.ceil(Math.log2((c.size * c.ring) / 32)) * 32; this.nx = this.nz = this.reach * 2 + 1; this.x0 = this.z0 = -this.reach;
     // Level of the nearest water, spread outwards, so banks can meet it.
     const level = new Float32Array(n * n).fill(NaN), sd = (k: number) => c.mask[k * 3 + 1] - 128;
     for (let k = 0; k < n * n; k++) if (sd(k) < 0) level[k] = c.h[k];
@@ -74,7 +78,7 @@ export class Land implements HeightSource {
       d[k * 4] = c.h[k]; d[k * 4 + 1] = rough; d[k * 4 + 2] = Number.isNaN(level[k]) ? c.h[k] : level[k]; d[k * 4 + 3] = sd(k);
       if (c.h[k] < this.min) this.min = c.h[k]; if (c.h[k] > this.max) this.max = c.h[k];
     }
-    this.min -= 30; this.max += 30;
+    this.floor = this.min -= 30; for (const h of c.far) { if (h < this.min) this.min = h; if (h > this.max) this.max = h; } this.min -= 30; this.max += 30;
     const fn = c.farN, f = (this.farData = new Float32Array(fn * fn * 4));
     for (let k = 0; k < fn * fn; k++) { f[k * 4] = c.far[k]; f[k * 4 + 1] = 0.6; f[k * 4 + 2] = c.far[k]; f[k * 4 + 3] = c.sea !== null && c.far[k] < c.sea ? -100 : 100; }
   }
@@ -127,9 +131,11 @@ export class Land implements HeightSource {
     const key = b * 65536 + a, had = this.blocks.get(key);
     if (had) return had;
     const c = this.c, cell = c.size / c.n, x = this.x0 + a * this.block, z = this.z0 + b * this.block, i0 = clamp(Math.floor((x + c.size / 2) / cell - 0.5) - 1, 0, c.n - 1), i1 = clamp(Math.ceil((x + this.block + c.size / 2) / cell - 0.5) + 1, 0, c.n - 1), j0 = clamp(Math.floor((z + c.size / 2) / cell - 0.5) - 1, 0, c.n - 1), j1 = clamp(Math.ceil((z + this.block + c.size / 2) / cell - 0.5) + 1, 0, c.n - 1);
-    let lo = Infinity, hi = -Infinity, r = 0;
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = (j * c.n + i) * 4; lo = Math.min(lo, this.data[k], this.data[k + 2]); hi = Math.max(hi, this.data[k], this.data[k + 2]); r = Math.max(r, this.data[k + 1]); }
-    if (Math.max(Math.abs(x), Math.abs(z)) + this.block > c.size / 2 - 1900) { lo -= 400; hi += 400; }
+    let lo = Infinity, hi = -Infinity, r = 0; const B = this.block, off = (v: number) => (v > 0 ? v : v + B < 0 ? -v - B : 0), first = Math.max(off(x), off(z)), last = Math.max(Math.abs(x), Math.abs(x + B), Math.abs(z), Math.abs(z + B)); // nearest and farthest part of the block
+    if (first < c.size / 2 - 250) for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const k = (j * c.n + i) * 4; lo = Math.min(lo, this.data[k], this.data[k + 2]); hi = Math.max(hi, this.data[k], this.data[k + 2]); r = Math.max(r, this.data[k + 1]); }
+    if (last > c.size / 2 - 1900) { // out there the coarse map counts, on the way there both
+      for (const [u, v] of [[0, 0], [B, 0], [0, B], [B, B], [B / 2, B / 2]]) { const h = this.spline(this.farData, c.farN, c.size * c.ring, x + u, z + v)[0]; lo = Math.min(lo, h); hi = Math.max(hi, h); } r = Math.max(r, 0.6);
+    }
     for (const g of this.grades) if (Math.abs(g.x - x) < 620 && Math.abs(g.z - z) < 620) { lo = Math.min(lo, g.y - 30); hi = Math.max(hi, g.y + 30); }
     const m = 1 + r * 4 + r * r * 24, out: [number, number] = [lo - m, hi + m];
     if (this.blocks.size > 40000) this.blocks.clear();

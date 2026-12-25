@@ -26,6 +26,8 @@ export function pressWord(input: Input<any>, action: string): string {
   const a = input.need(action, null, 'pressWord');
   return a.type === 'button' && input.device !== 'touch' && pressKind(a.def as ButtonDef, input.device === 'pad' ? 'pad' : 'keys') === 'hold' ? 'Hold' : '';
 }
+/** {name} or {name@mode} in a text for the player. */
+export const NAMED = /\{(\w+(?:@\w+)?)\}/g;
 const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 /** Glyph plus text. Without text the action's own label is used. */
 export function promptHTML(input: Input<any>, action: string, text?: string): string {
@@ -33,9 +35,9 @@ export function promptHTML(input: Input<any>, action: string, text?: string): st
   const hold = pressWord(input, action);
   return `<span class="prompt">${hold ? `<span class="prompt-text before">${hold}</span>` : ''}${actionGlyphs(input, action)}<span class="prompt-text">${escape(text ?? a.def.label ?? '')}</span></span>`;
 }
-/** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). */
+/** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). A name that has another button in another mode may say which is meant: {fire@plane}. */
 export function say(input: Input<any>, text: string): string {
-  return escape(text).replace(/\{(\w+)\}/g, (_, name: string) => `<span class="prompt">${actionGlyphs(input, name)}</span>`);
+  return escape(text).replace(NAMED, (_, name: string) => `<span class="prompt">${actionGlyphs(input, name)}</span>`);
 }
 
 /**

@@ -19,6 +19,7 @@ import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from '../engine/src/place
 import { chooseStrips, flight, HARD, kindOf, really, type StripKind, wished } from '../engine/src/place/nature/strips.ts';
 import { KIND, LOCAL, NAMES, sitesOf, straight } from '../engine/src/place/nature/wilderness.ts';
 import { World } from '../engine/src/world/index.ts';
+import { slower } from './helpers/speed.ts';
 
 (globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } }; // Node has none
 const LIB = path.resolve(import.meta.dirname, '../library');
@@ -237,5 +238,5 @@ test('a sapling slaps the lens of whoever runs, not of whoever walks; `wild` 0 s
 });
 test('undergrowth costs the processor next to nothing', () => {
   const r = new Random(8), w = walkable(Array.from({ length: 30000 }, () => ({ kind: r.int(0, 1), x: r.range(-120, 120), z: r.range(-120, 120), size: 1 })), [SAPLING, GRASS]); for (let i = 0; i < 12; i++) w.people.all.push({ position: new THREE.Vector3(r.range(-20, 20), 0, r.range(-20, 20)), object: { visible: true } });
-  w.walk(2, 2); const t = performance.now(); w.walk(2, 10); const ms = (performance.now() - t) / 600; assert.ok(ms < 0.25, `${ms.toFixed(3)} ms a step`); assert.ok(w.b.count <= 8);
+  w.walk(2, 2); const t = performance.now(); w.walk(2, 10); const ms = (performance.now() - t) / 600; assert.ok(ms < 0.25 * slower(), `${ms.toFixed(3)} ms a step`); assert.ok(w.b.count <= 8);
 });

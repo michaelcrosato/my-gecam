@@ -78,3 +78,7 @@ test('moving things are solid where they are now', () => {
 test('mistakes explain themselves', () => {
   const w = make(); assert.throws(() => w.add({} as any), /Mesh or Group/); assert.throws(() => w.add(box(0, 0, 0, 1, 1, 1), { surfce: 'wood' } as any), /did you mean "surface"/); assert.throws(() => w.ground(NaN, 0), /broken number/);
 });
+test('a cliff has a height too', () => {
+  const w = make(), g = new THREE.PlaneGeometry(20, 20); g.rotateX(-Math.PI / 2); const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial()); m.rotation.z = (72 * Math.PI) / 180; m.position.set(200, 30, 0); w.add(m); m.updateMatrixWorld(true);
+  const f = w.ground(201, 0); assert.equal(f.none, undefined); assert.ok(Math.abs(f.y - (30 + Math.tan((72 * Math.PI) / 180))) < 0.05, `${f.y}`); assert.ok(f.normal.y < 0.4); assert.ok(Math.abs(w.point([199, 0]).y - (30 - Math.tan((72 * Math.PI) / 180))) < 0.05);
+});

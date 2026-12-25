@@ -34,7 +34,7 @@ export interface Standing {
   /** Seconds behind the leader, and laps down. */ gap: number; down: number; finished: number | null; best: number | null; last: number | null; out: boolean;
   /** Pit stops made, where it is on one, and seconds until the crew is done. */ stops: number; pit: null | 'coming' | 'lane' | 'served' | 'leaving'; wait: number;
 }
-interface Runner extends Standing { from: number; at: number; lapAt: number; trail: number[]; still: number; call: boolean; stall: { d: number; side: number }; /** Number of its box. */ box: number; work: number; took: number; had: number; burn: number; tank: number; luck: number; push: number }
+interface Runner extends Standing { from: number; at: number; lapAt: number; trail: number[]; still: number; call: boolean; stall: { d: number; side: number }; /** Number of its box. */ box: number; work: number; took: number; had: number; burn: number; tank: number; luck: number; push: number; /** Taken into another race: its place here stands as it was. */ left: boolean; cool: boolean }
 
 const PIT = 80 / 3.6, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 const clock = (t: number): string => `${Math.floor(t / 60)}:${(t % 60).toFixed(1).padStart(4, '0')}`;
@@ -61,21 +61,34 @@ export class Race implements Done {
     if (!route.closed && o.laps) fail('vehicles.race', 'laps need a closed track', 'this road does not end where it begins; use km: 5 instead of laps.');
     for (const k of ['tyres', 'fuel'] as const) if (o[k] !== undefined && typeof o[k] !== 'boolean' && !((o[k] as number) > 0)) fail('vehicles.race', `${k} is ${o[k]}`, `write ${k}: true, or how many laps they last: ${k}: 20.`);
     const l = (this.line = Line.of(route)), RAD = Math.PI / 180, T = (this.track = typeof (where as Route).at === 'function' ? { route } : (where as Track)), grid = o.grid as number | false | undefined; this.v = v;
-    this.laps = o.laps ?? (o.km ? 0 : route.closed ? 3 : 0); this.length = o.km ? o.km * 1000 : this.laps ? this.laps * route.length : route.length - 60; this.countdown = o.countdown; this.rules = { tyres: !!o.tyres, fuel: !!o.fuel, cautions: o.cautions };
+    // A road with two ends has nothing behind its beginning: the line lies far enough down it for everybody to stand in front, and the finish leaves room to stop.
+    const cars = o.cars as Car[], n = cars.length, open = !route.closed, cols = l.half > 3.4 ? 2 : 1, row = cols === 2 ? 8 : 11, base = typeof grid === 'number' ? grid : open ? 14 + n * row : 0, behind = 12 + (n - 1) * row;
+    if (grid !== undefined && grid !== false && !Number.isFinite(grid)) fail('vehicles.race', `grid is ${grid}`, 'give metres along the route, or false to leave the cars where they are.');
+    if (open && grid !== false && base < behind) fail('vehicles.race', `the grid is at ${base} m, and ${n} cars need ${behind} m of road behind it`, `leave grid out, or write grid: ${behind} or more.`);
+    const room = open ? route.length - (grid === false ? Math.max(...cars.map((c) => l.find(c.position, null).d)) : base) : 1e9, stop = clamp(route.length * 0.1, 40, 250);
+    if (room < 150) fail('vehicles.race', `only ${Math.max(0, room).toFixed(0)} m of this road are left to race on`, 'use a longer road or fewer cars.');
+    if (o.km && o.km * 1000 > room - 20) fail('vehicles.race', `km is ${o.km}, but from the start line this road goes on for ${(room / 1000).toFixed(2)} km`, `write km: ${Math.max(0.1, Math.floor((room - stop) / 100) / 10)} or less, or leave km out to race to its end.`);
+    this.laps = o.laps ?? (o.km ? 0 : route.closed ? 3 : 0); this.length = o.km ? o.km * 1000 : this.laps ? this.laps * route.length : room - stop; this.countdown = o.countdown; this.rules = { tyres: !!o.tyres, fuel: !!o.fuel, cautions: o.cautions };
     if ((o.tyres || o.fuel) && T.pit && T.stalls) { const p = (this.lane = Line.of(T.pit)), a = p.at(0), e = l.find({ x: a.x, y: a.y, z: a.z }, null); this.enter = e.d; }
-    if (grid === undefined && T.grid) (o.cars as Car[]).forEach((c, i) => { const p = T.grid!(i); c.place(p.point, p.heading, 0); });
-    else if (grid !== false) (o.cars as Car[]).forEach((c, i) => { const cols = l.half > 3.4 ? 2 : 1, side = cols === 2 ? (i % 2 ? 1 : -1) * Math.min(2.2, l.half * 0.45) : 0, d = l.wrap((grid ?? 0) - 6 - i * (cols === 2 ? 8 : 11)); l.at(d, side); c.place([l.x, l.y + 0.05, l.z], Math.atan2(l.hx, -l.hz) / RAD, 0); });
+    // Whoever comes from another race leaves it first: what that one asked of him is over.
+    const again = cars.map((c) => { const r = c.race; r?.release(c); return !!r; }), rolling = (d: number, side: number) => (o.countdown > 0 ? 0 : Math.min(22, Math.sqrt((0.5 * 9.81) / Math.max(1e-4, Math.abs(l.at(d, side).k)))));
+    if (grid === undefined && T.grid) cars.forEach((c, i) => { const p = T.grid!(i); c.place(p.point, p.heading, rolling(l.find(p.point, null).d, 0)); });
+    else if (grid !== false) cars.forEach((c, i) => { const side = cols === 2 ? (i % 2 ? 1 : -1) * Math.min(2.2, l.half * 0.45) : 0, d = l.wrap(base - 6 - i * row), v0 = rolling(d, side); l.at(d, side); c.place([l.x, l.y + 0.05, l.z], Math.atan2(l.hx, -l.hz) / RAD, v0); });
     const every = T.stallCount ? Math.max(1, Math.floor(T.stallCount / o.cars.length)) : 1, rng = v.g.rng.fork('race'), life = (x: unknown): number => (typeof x === 'number' ? x * route.length : x ? this.length * 0.72 : 0);
-    this.list = o.cars.map((car: Car, i: number) => {
-      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player && car !== v.mine) car.driver = new Follow(v, route, { skill: o.skill }); car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres) car.tyres = 1; if (o.fuel) car.fuel = 1; const at = { d: 0, side: 0 };
+    this.list = cars.map((car, i) => {
+      const q = onLine(car, l, -1 - i); if (!car.driver && !car.player && car !== v.mine) car.driver = new Follow(v, route, { skill: o.skill }); car.race = this; car.life = { tyres: life(o.tyres), fuel: life(o.fuel) }; if (o.tyres || again[i]) car.tyres = 1; if (o.fuel || again[i]) car.fuel = 1; const at = { d: 0, side: 0 };
       if (this.lane) { const p = T.stalls!(i * every).point, w = this.lane.find(p, null); at.d = w.d; at.side = w.side; }
-      return { car, name: car.name, place: i + 1, lap: 0, distance: 0, gap: 0, down: 0, finished: null, best: null, last: null, out: false, stops: 0, pit: null, wait: 0, from: q.d, at: q.d, lapAt: 0, trail: [], still: 0, call: false, stall: at, box: i * every, work: 0, took: 0, had: 0, burn: 0, tank: 1, luck: rng.next(), push: 0 } as Runner;
+      return { car, name: car.name, place: i + 1, lap: 0, distance: 0, gap: 0, down: 0, finished: null, best: null, last: null, out: false, stops: 0, pit: null, wait: 0, from: q.d, at: q.d, lapAt: 0, trail: [], still: 0, call: false, stall: at, box: i * every, work: 0, took: 0, had: 0, burn: 0, tank: 1, luck: rng.next(), push: 0, left: false, cool: false } as Runner;
     });
     if (this.lane && o.crew !== false) { if (o.crew !== undefined && !Array.isArray(o.crew)) fail('vehicles.race', `crew is ${o.crew}`, "name library people: crew: ['mechanic', 'worker_dungarees'], or crew: false."); if (o.crew) for (const id of o.crew) (v as any).assets.get(id, 'person', 'vehicles.race'); const ids = Crew.hands(v.g, o.crew || undefined); if (ids.length) { const k = o.cars[0] as Car; this.crew = new Crew(v.g, ids, () => v.fleet.spareWheel(k)); this.muster(); } }
     if (this.lane) { const ends = [...this.list.map((s) => s.stall.d), ...(T.stallCount ? [0, T.stallCount - 1].map((n) => this.lane!.find(T.stalls!(n).point, null).d) : [])]; this.zone = [Math.min(...ends) - 55, Math.max(...ends) + 45]; }
-    this.list.forEach((s) => { s.distance = l.ahead(grid === false ? s.at : typeof grid === 'number' ? grid : 0, s.at); }); if (this.countdown <= 0) this.go(); else this.lamp('red');
+    this.list.forEach((s) => { s.distance = l.ahead(grid === false ? s.at : base, s.at); }); if (this.countdown <= 0) this.go(); else this.lamp('red');
   }
   get done(): boolean { return this.state === 'over'; }
+  /** Another race begins with this car: its place here stands as it is, and nobody here tells it what to do any more. @internal */
+  release(c: Car): void { const s = this.list?.find((x) => x.car === (c as unknown)); if (c.race === this) c.race = null; if (!s || s.left) return; s.left = true; this.leave(s, c); c.waiting = false; if (this.list.every(home)) this.state = 'over'; }
+  /** Sends the crew home. @internal */
+  clear(): void { this.crew?.remove(); this.crew = null; }
   /** Leader first. */
   get standings(): readonly Standing[] { return this.list; }
   private entry(car: Vehicle, where: string): Runner { const s = this.list.find((x) => x.car === (car as unknown)); if (!s) fail(where, 'that vehicle is not in this race', 'name it in cars: [...] when the race is made.'); return s; }
@@ -93,23 +106,23 @@ export class Race implements Done {
   }
 
   private lamp(c: 'off' | 'red' | 'yellow' | 'green'): void { if ('lights' in this.track) this.track.lights = c; }
-  private go(): void { this.state = 'racing'; this.flag = 'green'; this.lamp('green'); for (const s of this.list ?? []) { const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; } this.v.g.log('race: go'); this.onEvent?.('go'); }
+  private go(): void { this.state = 'racing'; this.flag = 'green'; this.lamp('green'); for (const s of this.list ?? []) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = false; c.controls.handbrake = false; c.controls.brake = 0; } this.v.g.log('race: go'); this.onEvent?.('go'); }
 
   step(dt: number): void {
     if (this.state === 'over') return;
     if (this.state === 'grid') {
-      const was = Math.ceil(this.countdown); this.countdown -= dt; for (const s of this.list) { const c = s.car as unknown as Car; c.waiting = true; c.controls.brake = 1; c.controls.handbrake = true; } if (Math.ceil(this.countdown) !== was) this.onEvent?.('lights');
+      const was = Math.ceil(this.countdown); this.countdown -= dt; for (const s of this.list) { if (s.left) continue; const c = s.car as unknown as Car; c.waiting = true; c.controls.brake = 1; c.controls.handbrake = true; } if (Math.ceil(this.countdown) !== was) this.onEvent?.('lights');
       if (this.countdown <= 0) this.go(); return;
     }
     this.time += dt; const l = this.line, now = this.v.time;
     for (const s of this.list) {
-      const c = s.car as unknown as Car; if (s.finished !== null || s.out) { this.home(s, c); continue; } if (c.gone) { this.retire(s); continue; }
+      const c = s.car as unknown as Car; if (s.left) continue; if (s.finished !== null || s.out) { this.home(s, c); continue; } if (c.gone) { this.retire(s); continue; }
       const q = onLine(c, l, now), step = l.ahead(s.at, q.d); if (Math.abs(step) < 60) s.distance += step; s.at = q.d;
       const lap = this.laps ? Math.max(0, Math.floor(s.distance / l.length)) : 0; let round = false;
       if (lap > s.lap) { round = true; s.last = this.time - s.lapAt; s.best = s.best === null ? s.last : Math.min(s.best, s.last); s.lapAt = this.time; s.lap = lap; s.burn = Math.max(s.burn * 0.6, s.tank - c.fuel); s.tank = c.fuel; this.onEvent?.('lap', s); if (s.place === 1 && lap === this.laps - 1 && this.flag === 'green') { this.flag = 'white'; this.onEvent?.('white', s); } }
       while (s.trail.length * 25 <= s.distance) s.trail.push(this.time); // when it passed every 25 m: gaps in seconds come from this
       // The winner ends the race for everybody: the others are home when they next cross the line.
-      if (s.distance >= this.length || (this.first !== null && (round || this.time > this.first + 150))) { s.finished = this.time; if (this.laps) s.distance = s.lap * l.length; if (this.first === null) { this.first = this.time; this.flag = 'chequered'; } this.v.g.log(`race: ${s.name} finished ${this.list.filter((x) => x.finished !== null).length}. after ${this.time.toFixed(1)} s`); this.onEvent?.('finish', s); continue; }
+      if (s.distance >= this.length || (this.first !== null && (round || this.time > this.first + 150))) { s.finished = this.time; if (this.laps) s.distance = s.lap * l.length; if (this.first === null) { this.first = this.time; this.flag = 'chequered'; } this.v.g.log(`race: ${s.name} finished ${this.list.filter((x) => x.finished !== null).length}. after ${this.time.toFixed(1)} s`); this.home(s, c); this.onEvent?.('finish', s); continue; }
       const dry = c.fuel <= 0 && Math.abs(c.speed) < 1; s.still = c.wrecked || dry ? s.still + dt * 2.5 : Math.abs(c.speed) < 1 && s.pit !== 'served' ? s.still + dt : 0; if (s.still > 25) this.retire(s);
       if (this.lane) this.pits(s, c, q, dt);
     }
@@ -117,12 +130,12 @@ export class Race implements Done {
     if (this.rules.cautions) this.caution(dt);
     this.list.sort((a, b) => +a.out - +b.out || (a.finished !== null && b.finished !== null && Math.abs(a.distance - b.distance) < 1 ? a.finished - b.finished : b.distance - a.distance)); const first = this.list[0];
     this.list.forEach((s, i) => { s.place = i + 1; const k = Math.max(0, Math.floor(s.distance / 25)); s.down = this.laps && !s.out ? Math.max(0, Math.floor((first.distance - s.distance) / l.length)) : 0; s.gap = i && first.trail[k] !== undefined ? Math.max(0, this.time - first.trail[k]) : 0; if (s.finished !== null && first.finished !== null) s.gap = Math.max(0, s.finished - first.finished); });
-    if (this.list.every((s) => s.finished !== null || s.out)) this.state = 'over';
+    if (this.list.every(home)) this.state = 'over';
   }
-  private retire(s: Runner): void { s.out = true; s.pit = null; const c = s.car as unknown as Car; c.limit = Infinity; c.jack = 0; c.stay = false; c.orders = null; c.detour = null; this.v.g.log(`race: ${s.name} is out`); this.onEvent?.('out', s); }
+  private retire(s: Runner): void { s.out = true; this.leave(s, s.car as unknown as Car); this.v.g.log(`race: ${s.name} is out`); this.onEvent?.('out', s); }
   /** After the flag: a lap to cool down, out of the way of those who still race. */
-  private home(s: Runner, c: Car): void { if (c.gone || c.wrecked || s.out) return; if (c.detour) this.leave(s, c); c.orders ??= { side: null, top: 24, hold: true }; }
-  private leave(s: Runner, c: Car): void { s.pit = null; c.detour = null; c.orders = null; c.limit = Infinity; c.jack = 0; c.stay = false; }
+  private home(s: Runner, c: Car): void { if (c.gone || c.wrecked || s.out) return; if (c.detour) this.leave(s, c); if (s.cool) return; s.cool = true; if (c !== this.v.mine) c.orders = { side: null, top: 24, hold: true }; } // until somebody else takes the wheel, or the next race
+  private leave(s: Runner, c: Car): void { if (s.pit === 'served') c.stay = false; s.pit = null; c.detour = null; c.orders = null; c.leash = Infinity; c.jack = 0; }
 
   // ------------------------------------------------------------------------------------------------ pit stops
   private wants(s: Runner, c: Car): boolean {
@@ -136,15 +149,15 @@ export class Race implements Done {
       if (!me) {
         if (s.pit === null) { if ((s.call || (g > 0 && g < 420 && this.wants(s, c))) && g > 40 && g < Math.min(420, l.length * 0.4)) { s.pit = 'coming'; s.call = false; } else return; }
         const a = p.at(0), side = clamp(l.find({ x: a.x, y: a.y, z: a.z }, this.enter).side, -l.half - 1.5, l.half + 1.5); c.orders = { side: g < 60 + v * 3 ? clamp(side, -l.half + 1.1, l.half - 1.1) : null, top: Math.sqrt(PIT * PIT + 2 * 4.2 * Math.max(0, g + z0 - 12)), hold: false };
-        if (g < 6) { s.pit = 'lane'; c.detour = new Follow(this.v, p.route, { kmh: 220, skill: 0.95, lane: 0, overtake: false }); c.orders = { side: 0, top: 40, hold: true }; this.onEvent?.('pit', s); }
+        if (g < 6) { s.pit = 'lane'; const way = new Follow(this.v, p.route, { kmh: 220, skill: 0.95, lane: 0, overtake: false }); way.leads = true; c.detour = way; c.orders = { side: 0, top: 40, hold: true }; this.onEvent?.('pit', s); }
         return;
       }
       if (v < 60 && Math.abs(q.side) > l.half + 1.8) { const w = p.find(c.position, null); if (w.d > 25 && w.d < p.length - 25 && Math.abs(w.side) < p.half + 2.5) { s.pit = 'lane'; this.onEvent?.('pit', s); } } return;
     }
     const w = p.find(c.position, null), d = w.d, side = w.side;
     if (me) { // the player drives himself: the limiter holds the speed, the crew comes to where he stops
-      const inside = d > z0 && d < z1; c.limit = inside ? PIT : Infinity;
-      if (s.pit !== 'served' && (d >= p.length - 12 || Math.abs(side) > 22 || Math.abs(q.side) < l.half)) { s.pit = null; c.limit = Infinity; return; }
+      const inside = d > z0 && d < z1; c.leash = inside ? PIT : Infinity;
+      if (s.pit !== 'served' && (d >= p.length - 12 || Math.abs(side) > 22 || Math.abs(q.side) < l.half)) { s.pit = null; c.leash = Infinity; return; }
       if (s.pit === 'lane' && v < 0.6 && d > z0 + 25 && d < z1 - 15 && (this.rules.tyres || this.rules.fuel)) this.serve(s, c);
     } else {
       const o = (c.orders ??= { side: 0, top: 9, hold: true }), g = s.stall.d - d, approach = d < z0 ? Math.sqrt(PIT * PIT + 2 * 4.2 * (z0 - d)) : d > z1 ? 90 : PIT;
@@ -160,7 +173,7 @@ export class Race implements Done {
     // Whoever is at the wheel may leave before they are done, with what he has got. Nobody drives off into somebody else.
     s.push = me && c.controls.throttle > 0.6 && t > 3.5 ? s.push + dt : 0; if (t < T && s.push < 0.7) return;
     if (!me && t < T + 6 && this.list.some((x) => { if (x === s || x.pit !== 'lane' && x.pit !== 'leaving') return false; const e = p.find(x.car.position, null); return e.d < d + 2 && e.d > d - 16 && Math.abs(x.car.speed) > 3; })) return;
-    s.pit = 'leaving'; c.stay = false; s.stops++; s.wait = 0; s.tank = c.fuel; c.jack = 0; c.limit = me ? PIT : Infinity; if (c.orders) c.orders.top = 9; this.v.g.log(`race: ${s.name} was served in ${t.toFixed(1)} s`); this.onEvent?.('served', s);
+    s.pit = 'leaving'; c.stay = false; s.stops++; s.wait = 0; s.tank = c.fuel; c.jack = 0; c.leash = me ? PIT : Infinity; if (c.orders) c.orders.top = 9; this.v.g.log(`race: ${s.name} was served in ${t.toFixed(1)} s`); this.onEvent?.('served', s);
   }
   /** People at work in the next box: behind (-1) or ahead (1). */
   private beside(s: Runner, way: number): boolean { const c = this.crew?.car; if (!c || c === (s.car as unknown as Car)) return false; const x = this.list.find((q) => (q.car as unknown as Car) === c), g = x ? (x.stall.d - s.stall.d) * way : 0; return g > 3 && g < 13; }
@@ -175,16 +188,16 @@ export class Race implements Done {
   }
   private trouble = 0;
   private caution(dt: number): void {
-    const l = this.line, ran = this.list.filter((s) => !s.out && s.finished === null);
+    const l = this.line, here = this.list.filter((s) => !s.left), ran = here.filter((s) => !s.out && s.finished === null);
     if (this.flag === 'green') {
-      if (this.time < 6 || this.first !== null) return; const bad = this.list.find((s) => { const c = s.car as unknown as Car; return !c.gone && !s.out && s.finished === null && (s.pit === null || s.pit === 'coming') && (c.wrecked || Math.abs(c.speed) < 3) && Math.abs(onLine(c, l, this.v.time).side) < l.half + 0.8; }); this.trouble = bad ? this.trouble + dt : 0;
+      if (this.time < 6 || this.first !== null) return; const bad = here.find((s) => { const c = s.car as unknown as Car; return !c.gone && !s.out && s.finished === null && (s.pit === null || s.pit === 'coming') && (c.wrecked || Math.abs(c.speed) < 3) && Math.abs(onLine(c, l, this.v.time).side) < l.half + 0.8; }); this.trouble = bad ? this.trouble + dt : 0;
       if (bad && this.trouble > 2.2 && (!this.laps || this.laps - this.list[0].lap > 2)) { this.flag = 'yellow'; this.slow = 0; this.trouble = 0; this.lamp('yellow'); this.v.g.log(`race: caution, ${bad.name}`); this.onEvent?.('yellow', bad); } return;
     }
     if (this.flag !== 'yellow') return; this.slow += dt; let last = 0;
-    for (const s of this.list) { const c = s.car as unknown as Car; if (!c.gone && (c.wrecked || s.out) && !c.player && this.slow > 9 && (!onPicture(this.v.g, c.position) || this.slow > 40)) { if (!s.out) this.retire(s); c.remove(); } } // towed away while nobody looks
+    for (const s of here) { const c = s.car as unknown as Car; if (!c.gone && (c.wrecked || s.out) && !c.player && this.slow > 9 && (!onPicture(this.v.g, c.position) || this.slow > 40)) { if (!s.out) this.retire(s); c.remove(); } } // towed away while nobody looks
     let front: Runner | null = null; for (const s of ran) { const c = s.car as unknown as Car; if (s.pit !== null) continue; const g = front ? l.ahead(s.at, front.at) : 0; if (front) last = Math.max(last, g); c.orders = { side: null, top: !front ? 25 : g > 0 && g < 26 ? 24.5 : 38, hold: true }; front = s; }
-    const blocked = this.list.some((s) => { const c = s.car as unknown as Car; return !c.gone && (c.wrecked || Math.abs(c.speed) < 2) && s.pit === null && Math.abs(onLine(c, l, this.v.time).side) < l.half + 0.8; });
+    const blocked = here.some((s) => { const c = s.car as unknown as Car; return !c.gone && (c.wrecked || Math.abs(c.speed) < 2) && s.pit === null && Math.abs(onLine(c, l, this.v.time).side) < l.half + 0.8; });
     if (this.slow > 24 && ((!blocked && last < 60) || this.slow > 60)) { this.flag = 'green'; this.lamp('green'); for (const s of ran) if (s.pit === null) (s.car as unknown as Car).orders = null; this.v.g.log('race: green'); this.onEvent?.('green'); }
   }
 }
-const T0 = new Vector3();
+const T0 = new Vector3(), home = (s: Runner): boolean => s.finished !== null || s.out || s.left;

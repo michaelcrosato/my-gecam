@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, loadIndex, mayHappen, mentioned, ROOT, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
@@ -29,14 +29,19 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
   const items = loadIndex(dir), s = await stage(dir); let seen;
   try { seen = await survey(s, seconds); } finally { await s.close(); }
   const { parts, run } = seen, named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
+  /** 'place:street:suburb' is a kit of g.place.street. */
+  const of = (id) => id.split(':').slice(0, 2).join(':'), open = seen.open.filter((id) => items[of(id)]);
   // A place with a seed of its own is the same for ever: what the run used is what it needs, and the noises its doors may still make.
-  const whole = [...new Set([...named, ...parts])].filter((id) => place(id) && items[id] && (seen.open.includes(id) || !parts.has(id))), fixed = [...parts].filter((id) => place(id) && items[id] && !whole.includes(id));
+  // One without takes the kits its calls may need: the test run noted some, the source names the others. A place nobody came to yet takes all it can be.
+  const built = [...parts].filter((id) => place(id) && items[id]), kits = new Map(built.map((id) => [id, kitsFor(dir, items, id.slice(6), open.filter((k) => of(k) === id))]));
+  const whole = [...new Set([...[...named].filter((id) => place(id) && items[id] && !parts.has(id)), ...built.flatMap((id) => [...kits.get(id)])])], fixed = built.filter((id) => !kits.get(id).size);
   const wanted = [...seen.used, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts)], ids = [...withNeeds(new Set(wanted), items)].filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
-  const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
+  // A kit that has trees in it needs the code that plants them, even if the test run came by none.
+  const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index);
   const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
-  const big = whole.map((id) => [id, new Set(kit(id)).size]).filter(([, n]) => n > 100).map(([id]) => `g.place.${id.slice(6)}`);
+  const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];
   if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);
   return { html, run };
 }

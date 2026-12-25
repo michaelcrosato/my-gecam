@@ -45,7 +45,7 @@ export class Terrain {
     this.lib = wgsl(this.code);
     const f = wgslFn('fn landHere(p: vec2f, foot: f32, nearT: texture_2d<f32>, farT: texture_2d<f32>, gradeT: texture_2d<f32>) -> vec4f { return landAt(p, foot, nearT, farT, gradeT); }', [this.lib]), nearT = texture(this.tex.near), farT = texture(this.tex.far), gradeT = texture(this.tex.grades);
     this.at = (p, foot) => f({ p, foot, nearT, farT, gradeT });
-    this.root0 = 2 ** Math.ceil(Math.log2((c.size * c.ring) / FINEST)) * FINEST;
+    this.root0 = land.reach;
     // One patch, unit size.
     const P: number[] = [], I: number[] = [], n = CELLS;
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) P.push(i / n, 0, j / n);

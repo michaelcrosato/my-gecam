@@ -19,7 +19,8 @@ export default game({ title: 'UNIT 12', camera: 'hi8', date: '1993-11-12 23:20',
 ```ts
 g.player.walk({ at: [0, 4], facing: 0 });   // more: as, health 100, speed 1.75, run 4.6 (m/s), jump true, stamina 14 (seconds of running), hits, mercy, heals, sleeves, gloves
 g.player.drive(car);  g.player.drive(car, { gears: 'manual' });  g.player.fly(plane);
-g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // gets out. What a later walk() does not name stays: wounds, pace, clothes
+g.player.boards(car);   // he gets in and out himself, at the door, with interact: needs controls: ['shooter', 'drive'], all about it in `help input`
+g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // your scene puts him out. What a later walk() does not name stays: wounds, pace, clothes
 const open = g.player.usable(door, { label: 'Open', use: () => swing(), hold: 0, reach: 2.1, when: () => !locked });  open.remove();
 g.player.torch = { on: true, battery: 1, drain: 1 / 300 };        // hot spot and weak wide light; 10 m clear, 20 m shapes; yellow below 15 %. The light button switches it
 g.player.torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' };   // or the small lamp on the camcorder (300 lm, wide): same button, nothing in the hand
@@ -43,8 +44,7 @@ Controllers get help with aiming: the view slows down over enemies (`g.ui.target
 g.weapons.give('shotgun');  g.weapons.give('pistol', { rounds: 3, spare: 0 });   // given twice = more ammunition; several: next weapon changes over
 g.weapons.give(null);  g.weapons.current;  g.weapons.inSight;    // empty hands;  { id, rounds, spare } or null;  the person a shot would hit now
 g.weapons.onHit((hit, by) => {});                                // every bullet, blow or blast that hits: hit.person .object .surface .point; by === g.player
-g.weapons.fire('rifle', from, to.clone().sub(from), guard);      // a shot from anywhere; people with fight() do this themselves
-g.weapons.blast(point, 1);                                       // explosion that hurts: 1 hand grenade, 3 a car
+g.weapons.fire('rifle', from, to.clone().sub(from), guard);  g.weapons.blast(point, 1);   // a shot from anywhere (fight() does it by itself); an explosion that hurts: 1 hand grenade, 3 a car
 ```
 Rounds, seconds to reload, harm of one shot to a chest at 5/25/100 m (people have 100 health; a head takes three times that, arms and legs half):
 pistol 15, 2.2 s, 40/31/13 | revolver 6, 3.9 s, 59/48/23 | smg 30, 2.6 s, 34/29/14 | rifle 30, 2.7 s, 61/58/47 | rifle_ak 30, 3.1 s, 67/63/50 | machine_gun 100, 6.2 s, 63/60/51

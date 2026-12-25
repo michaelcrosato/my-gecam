@@ -1,6 +1,6 @@
 # The game object, sequences, the autopilot
 
-**The file** `games/<name>/game.ts` exports `game({ title, camera, date, controls, build, update, autopilot })`. More options: `subtitle`, `where: [61, -153]`
+**The file** `games/<name>/game.ts` exports `game({ title, camera, date, controls, build, update, autopilot })`. `controls: ['walk', 'drive']` if he also drives or flies (`help input`). More options: `subtitle`, `where: [61, -153]`
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
 `station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
 
@@ -37,6 +37,7 @@ autopilot(g, s, pad) {
   if (enemy.alive && pad.shoot(enemy)) return;             // aims, waits for steady sights, spares bystanders; false without a free line
   pad.drive(road.route, { kmh: 180, skill: 0.9 });         // the player's car
   pad.land(strip.route);   pad.flyTo([800, -2000], { height: 300 });    // the player's aircraft
+  if (!pad.board(car)) return;   pad.board(null);          // walks to a car of g.player.boards and gets in; stops and gets out
   pad.set('aim', true);   pad.vector('move', 0, 1);   pad.look(0.4, 0);   pad.press('fire');   // sticks -1..1; what it does not set this time is let go
   g.ui.answer('yes');                                      // an open g.ui.ask
 }

@@ -9,6 +9,10 @@ import { glassMaterial, paneOf } from './glass.ts';
 import type { Vehicles } from './index.ts';
 import type { CrewModel, VehicleModel } from './load.ts';
 import { Liveries, skinned } from './livery.ts';
+import type { ArmModel } from '../action/hands.ts';
+import { type HandSkin, skinOf } from './grip.ts';
+import { DriversHands, type Ease, facing, type Rim, type Wheel, wheelOf } from './hands.ts';
+import { Sitter } from './sitter.ts';
 import { Numbers, type NumberSpec, numberSkin, Signs, signSkin } from './numbers.ts';
 import { Plates } from './plates.ts';
 import { type Cut, press, RayBody, RayKit } from './rays.ts';
@@ -25,9 +29,9 @@ const film = (() => { const p = positionGeometry, low = smoothstep(sillOf.add(0.
 const MUD = vec3(0.112, 0.094, 0.074);
 const level = uniform(0).onObjectUpdate(({ material }: any) => material.userData.level ?? 0);
 
-interface Kit { id: string; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; pool: Pool | null; crew: CrewModel[] }
+interface Kit { id: string; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; /** Distant ones, drawn together, page by page. */ pages: Pool[]; coat: Material | null; crew: CrewModel[]; /** The rider of a motorcycle as a plain shape. */ rider: BufferGeometry | null; /** The hand of its driver, and how it suits the wheel for each kind of arm. */ hand: HandSkin | null; ease: Map<string, Ease>; /** The steering wheel as hands feel it, with a round rim, and the gear lever, cut out of the cabin. */ wheelAt: Wheel | null; stick: BufferGeometry | null }
 /** Distant ones of one kind, all in one go. */
-interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; number: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number }
+interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; number: InstancedMesh | null; rider: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number }
 
 const EMIT: Record<string, { color: [number, number, number]; nits: number; beam?: 1 | -1 }> = {
   head: { color: [1, 0.86, 0.66], nits: 52000, beam: 1 }, tail: { color: [1, 0.035, 0.015], nits: 900 }, brake: { color: [1, 0.035, 0.015], nits: 7500 }, reverse: { color: [1, 0.9, 0.74], nits: 7000 }, indicator_l: { color: [1, 0.36, 0.03], nits: 7500 }, indicator_r: { color: [1, 0.36, 0.03], nits: 7500 },
@@ -52,6 +56,10 @@ const merge = (list: (BufferGeometry | undefined)[]): BufferGeometry | null => {
 function headless(m: Material): Material {
   if (m.userData.headless) return m.userData.headless; const k = new MeshStandardNodeMaterial({ roughness: 0.72, map: (m as MeshStandardMaterial).map }); k.maskNode = positionGeometry.length().greaterThan(0.3); k.userData.plain = m; return (m.userData.headless = k);
 }
+/** Whoever looks out of a body at the wheel sees it without its head, and finer arms on its shoulders (cockpit.ts). */
+function bodyOnly(m: Material, shoulder: number): Material {
+  if (m.userData.bodyOnly) return m.userData.bodyOnly; const k = new MeshStandardNodeMaterial({ roughness: 0.72, map: (m as MeshStandardMaterial).map }); k.maskNode = positionGeometry.y.lessThan(-0.165).and(positionGeometry.x.abs().lessThan(shoulder + 0.125)); k.userData.plain = m; return (m.userData.bodyOnly = k);
+}
 
 /** The full model of one vehicle near the camera. Kept and handed on, so nothing is rebuilt when cars come and go. */
 class Shell {
@@ -60,7 +68,7 @@ class Shell {
   readonly paint: Mesh | null;
   readonly body: Mesh;
   readonly cabin: Mesh | null;
-  readonly steering: Object3D | null = null; private readonly hands: { of: Car | null; a: number; b: number } = { of: null, a: 0, b: 0 }; private seen = 0;
+  readonly steering: Object3D | null = null; readonly rim: Rim | null = null; /** The gear lever, turning about its foot. */ readonly lever: Object3D | null = null; private readonly lag: { of: Car | null; a: number; b: number } = { of: null, a: 0, b: 0 }; private seen = 0;
   readonly glass: Mesh | null;
   readonly wheels: { hub: Group; mesh: Mesh; of: number }[] = [];
   readonly lamps = new Map<string, Mesh>();
@@ -71,7 +79,7 @@ class Shell {
   /** The picture of the livery, exchanged with the car. */
   private canvas: any = null;
   readonly mirrors: Mesh | null;
-  readonly crew: Mesh | null = null;
+  /** Whoever sits in it, and what his hands do. */ readonly seat: Group | null = null; sitter: Sitter | null = null; private player = false; private sitters = new Map<CrewModel, Sitter>(); hands: DriversHands | null = null; private shifts = -1; private posed = false;
   readonly heads: Lamp[] = [];
   readonly beam: Lamp;
   readonly tail: Lamp;
@@ -89,18 +97,20 @@ class Shell {
     this.group.name = 'near';
     const pm = (this.paintMat = new MeshStandardNodeMaterial({ roughness: 0.15, metalness: 0, side: 2 })), base = kit.data.livery && fleet.liveries.ready() ? (this.canvas = texture(fleet.liveries.sheet!, uv())).rgb : kit.paintMap ? texture(kit.paintMap, uv()).rgb : materialColor; pm.colorNode = mix(base, MUD, film.mul(0.9)); pm.roughnessNode = mix(float(kit.paintMap ? 0.2 : 0.15), float(0.86), film); pm.userData.surface = { lacquer: 1 }; pm.userData.soft = true; if ((d as any).matte) pm.roughnessNode = float(0.78); if (kit.wear && kit.wear !== 'crashed') { const a = aged(kit.wear, pm.colorNode, pm.roughnessNode, float(0), true); pm.colorNode = a.color; pm.roughnessNode = a.rough; pm.metalnessNode = a.metal; pm.userData.surface = {}; } if (kit.paintMap) pm.color.setRGB(0.5, 0.5, 0.5);
     this.paint = add(part.get('paint'), pm); this.body = add(part.get('shell'), kit.shell)!; this.cabin = kit.cabin ? add(part.get('cabin'), kit.cabin) : null; this.glass = add(part.get('glass'), kit.glass);
-    const st = part.get('steering'); if (st && kit.cabin && d.steering) { const o = new Group(), turn = new Group(); o.position.set(...d.steering.at); o.quaternion.setFromUnitVectors(new Vector3(0, 0, 1), new Vector3(...d.steering.axis).normalize()); const m = new Mesh(unturn(st, o), kit.cabin); m.userData.rays = false; m.userData.solid = false; m.frustumCulled = false; turn.add(m); o.add(turn); this.group.add(o); this.steering = turn; }
+    const st = part.get('steering'); if (st && kit.cabin && d.steering) { const o = new Group(), turn = new Group(); o.position.set(...d.steering.at); o.quaternion.copy(facing(d.steering.axis)); const w = (kit.wheelAt ??= wheelOf(st, d.steering.at, d.steering.axis)); for (const g of [w.hub, w.ring]) { const m = new Mesh(g, kit.cabin); m.userData.rays = false; m.userData.solid = false; m.frustumCulled = false; turn.add(m); } o.add(turn); this.group.add(o); this.steering = turn; this.rim = w.rim; }
+    const lv = d.lever; if (lv && kit.cabin && this.cabin) { if (!kit.stick) { const [stick, rest] = cut(part.get('cabin')!, lv.box); if (stick) { stick.translate(-lv.foot[0], -lv.foot[1], -lv.foot[2]); kit.stick = stick; part.set('cabin', rest); this.cabin.geometry = rest; } } if (kit.stick) { this.lever = new Group(); this.lever.position.set(...lv.foot); const m = new Mesh(kit.stick, kit.cabin); m.userData.rays = false; m.userData.solid = false; m.frustumCulled = false; this.lever.add(m); this.group.add(this.lever); } }
     for (const [k, of] of [['fl', 0], ['fr', 1], ['rl', 2], ['rr', 3], ['f', 0], ['r', 2]] as const) { const w = d.wheels[k]; if (!w) continue; const hub = new Group(), g = (k[0] === 'r' && part.get('wheel_rear')) || part.get('wheel')!, mesh = new Mesh(g, kit.wheel); mesh.frustumCulled = false; mesh.userData.solid = false; mesh.userData.rays = false; if (k[1] === 'r') { const flip = new Group(); flip.rotation.y = Math.PI; flip.add(mesh); hub.add(flip); } else hub.add(mesh); hub.position.set(w[0], w[1], w[2]); hub.rotation.order = 'YXZ'; this.group.add(hub); this.wheels.push({ hub, mesh, of }); }
     for (const fn of kit.lamps) { const m = add(part.get('lamp_' + fn), lampMaterial(kit, fn)); if (m) this.lamps.set(fn, m); }
     if (d.plates && fleet.plates.texture && kit.wear !== 'burnt') { const quads = Object.values(d.plates).map((p) => plateQuad(p)); this.plates = add(merge(quads), fleet.plateMat); }
     const skin = fleet.skin(kit), ink = skin && fleet.numbers.material; if (skin && ink) this.number = add(Numbers.room(skin.clone()), ink); const sign = fleet.sign(kit); if (sign) this.town = add(sign.clone(), kit.shell);
     this.mirrors = add(merge(['mirror_in', 'mirror_l', 'mirror_r'].map((k) => part.get(k))), kit.mirror);
-    if (kit.crew.length) { this.crew = add(kit.crew[0].body, kit.crew[0].material); const e = (d as any).crewAt ?? d.points.eye_driver; if (this.crew && e) this.crew.position.set(e[0], e[1], e[2]); }
-    // ---- light it gives
+    if (kit.crew.length) { const e = this.eyes(); if (e) { this.seat = new Group(); this.seat.position.set(e[0], e[1], e[2]); this.group.add(this.seat); } }
+    // ---- light it gives: for pictures only (shine.ts says what of it falls on people)
     const head = d.lamps?.head ?? []; for (const [i, s] of [[0, -1], [1, 1]] as const) { const h = head[i] ?? head[0], l = new Lamp({ kind: 'headlamp', lm: 620, kelvin: 3150 }); l.on = false; if (h) l.position.set(head.length > 1 ? h[0] : (s * h[3]) / 2.4, h[1], h[2] - h[5] / 2 - 0.06); else l.position.set(s * 0.55, 0.65, d.outline.from - 0.05); l.rotation.set(-0.012, s * -0.012, 0); this.group.add(l); this.heads.push(l); }
     this.beam = new Lamp({ kind: 'spot', lm: 900, kelvin: 3200, angle: 17, soft: 0.95, radius: 0.08 }); this.beam.on = false; this.beam.position.set(0, this.heads[0].position.y, this.heads[0].position.z - 0.02); this.beam.rotation.x = -0.004; this.group.add(this.beam);
     const t = d.lamps?.tail?.[0] ?? d.lamps?.brake?.[0]; this.tail = new Lamp({ kind: 'spot', lm: 7, color: '#ff1408', angle: 150, soft: 1, radius: 0.09 }); this.tail.on = false; this.tail.position.set(0, t ? t[1] : 0.7, d.outline.to + 0.05); this.tail.rotation.y = Math.PI; this.group.add(this.tail);
     if (d.beacons) for (const s of ['l', 'r']) { const p = d.points[`beacon_${s}`]; if (!p) continue; const l = new Lamp({ kind: 'spot', lm: 1500, color: d.beacons === 'us' && s === 'l' ? '#1530ff' : '#ff1808', angle: 46, soft: 0.8, radius: 0.05 }); l.on = false; l.rotation.order = 'YXZ'; l.position.set(p[0], p[1] + 0.12, p[2]); this.group.add(l); this.blue.push(l); }
+    for (const l of [...this.heads, this.beam, this.tail, ...this.blue]) l.userData.reckoned = true;
   }
 
   give(car: Car, fleet: Fleet): void {
@@ -109,8 +119,13 @@ class Shell {
     if (this.canvas && car.livery) this.canvas.value = fleet.liveries.near(car.livery, car.data) ?? this.canvas.value;
     if (this.number) { this.number.visible = car.number !== null; Numbers.dress(this.number.geometry, 0, this.number.geometry.attributes.position.count, car.number ?? 0, car.livery?.ink ?? '#f1eee5', car.livery?.edge ?? '#0f0f11', car.livery?.shift ?? 0); }
     if (this.town) { const m = car.town ? fleet.signs.material(car.town, car.data.town!.ink) : null; this.town.visible = !!m; if (m) this.town.material = m; }
-    if (this.crew) { const who = this.kit.crew[Math.floor(car.rng.fork('crew').next() * this.kit.crew.length)]; this.crew.geometry = who.body; this.crew.material = who.material; }
+    this.shifts = -1; this.posed = false; const d = this.kit.data, st = d.steering, e = d.points.eye_driver, arm = this.kit.hand, lever = this.lever && d.lever ? d.lever : null; this.hands = st && e && this.rim && arm ? new DriversHands(arm, this.rim, st.at, st.axis, lever && lever.knob[0] > e[0] ? 1 : 0, lever) : null; this.sit(car.player);
     this.straighten(); if (car.dents.length) this.bend(car.dents); this.show(false);
+  }
+  /** Somebody takes the seat: the player, who is the one the sleeves belong to, or whoever drives this car. */
+  private sit(player: boolean): void {
+    this.player = player; if (!this.seat) return; const all = this.kit.crew, who = player ? all[0] : all[Math.floor(this.car!.rng.fork('crew').next() * all.length)]; let s = this.sitters.get(who); if (!s) this.sitters.set(who, (s = new Sitter(who))); if (this.sitter !== s) { this.sitter?.mesh.removeFromParent(); this.seat.add(s.mesh); this.sitter = s; }
+    this.posed = false; const H = this.hands, o = s, ease = this.kit.ease; if (!H) return; const known = ease.get(o.skin.kind); if (known) H.feel(known); else ease.set(o.skin.kind, H.feel((side, m) => o.wrist(side, m, this.eyes()!)));
   }
   take(limbo: Object3D): void { this.cockpit?.hide(); this.car = null; limbo.add(this.group); this.show(false); for (const l of [...this.heads, this.beam, this.tail, ...this.blue]) l.on = false; for (const m of this.lamps.values()) set(m, 0); this.straighten(); }
   show(on: boolean): void { this.group.traverse((o) => { if ((o as Mesh).isMesh) { if (o.userData.layer === undefined) return; if (on) o.layers.set(o.userData.layer); else o.layers.mask = 0; } }); }
@@ -128,16 +143,18 @@ class Shell {
   }
   private straighten(): void { this.dents = 0; for (const m of [this.paint, this.body, this.glass, ...this.lamps.values(), this.plates, this.number, this.town]) if (m?.userData.whole) { m.geometry = m.userData.whole; m.userData.whole = undefined; } for (const g of this.own) g.dispose(); this.own.length = 0; }
 
+  private eyes(): readonly number[] | undefined { const d = this.kit.data as VehicleData & { crewAt?: [number, number, number] }; return d.crewAt ?? d.points.eye_driver; }
   /** Everything that moves or shines, once per picture. */
   update(time: number, mine: boolean, dark: boolean): void {
-    const c = this.car!, b = c.body, on = c.lights !== 'off', high = c.lights === 'high' || c.flashing, live = c.running, blink = (time * 1.42) % 1 < 0.52, has = (k: string) => !c.broken.has(k);
+    const c = this.car!; if (mine !== this.player) this.sit(mine); const b = c.body, on = c.lights !== 'off', high = c.lights === 'high' || c.flashing, live = c.running, blink = (time * 1.42) % 1 < 0.52, has = (k: string) => !c.broken.has(k);
     if (c.fresh.length) { this.bend(c.fresh); c.fresh.length = 0; }
     if (this.glass) { this.glass.userData.dirt = c.wear === 'rusty' ? 5 : c.dirt; this.glass.userData.cracks = c.glass > 0.15 ? c.glass : 0; }
     this.wheels.forEach(({ hub, of }) => { const w = b.wheels[of]; if (!w) return; hub.position.y = w.y + Math.max(-0.12, Math.min(0.14, w.up)) + (Number.isFinite(w.load) ? 0 : 0); hub.rotation.set(-w.turn % 6.283185307, -w.steer, 0); });
     // What the hands do: 15 turns of the wheel for one of the road wheels, and an arm follows a moment later, never in jerks and never faster than two turns a second.
     if (this.steering) {
-      const dt = Math.max(0, Math.min(0.1, time - this.seen)), want = -c.steerAngle * (Math.PI / 180) * 15, k = 1 - Math.exp(-dt / 0.07), h = this.hands; this.seen = time; if (h.of !== c) { h.of = c; h.a = h.b = want; }
+      const dt = Math.max(0, Math.min(0.1, time - this.seen)), want = -c.steerAngle * (Math.PI / 180) * 15, k = 1 - Math.exp(-dt / 0.07), h = this.lag; this.seen = time; if (h.of !== c) { h.of = c; h.a = h.b = want; }
       h.a += (want - h.a) * k; h.b += Math.max(-12.6 * dt, Math.min(12.6 * dt, (h.a - h.b) * k)); this.steering.rotation.z = h.b;
+      const H = this.hands; if (H && (mine || this.near)) { if (this.shifts < 0) this.shifts = c.shifts; const change = c.shifts !== this.shifts; this.shifts = c.shifts; H.wear((!(mine && this.inside) && this.sitter?.skin) || this.kit.hand!); if (H.step(h.b, dt, change, c.gear)) this.posed = false; this.lever?.rotation.set(-H.lean.forward, 0, -H.lean.right); }
     }
     const lit = (fn: string, v: number) => { const m = this.lamps.get(fn); if (m) set(m, v); }, left = c.indicator === 'left' || c.indicator === 'both', right = c.indicator === 'right' || c.indicator === 'both', dead = (a: string, z: string) => (has(a) || has(z) ? 1 : 0);
     lit('head', live && (on || c.flashing) ? (high ? 1.5 : 1) * dead('head_l', 'head_r') : 0); const brake = live && c.braking; if (this.lamps.has('brake')) { lit('brake', brake ? 1 : 0); lit('tail', on && live ? 1 : 0); } else lit('tail', brake ? 8 : on && live ? 1 : 0);
@@ -146,7 +163,8 @@ class Shell {
     this.tail.on = live && (on || brake); this.tail.level = brake ? 8 : 1;
     // Turning mirrors behind coloured glass: a sweep, not a blink.
     if (this.blue.length) { const on2 = c.beacon && !c.wrecked, a = time * 2 * Math.PI * 1.75; this.blue.forEach((l, i) => { l.on = on2; l.rotation.set(-0.03, (i ? -a : a) + i * 1.7, 0); }); for (const [i, k] of ['beacon_l', 'beacon_r'].entries()) { const m = this.lamps.get(k); if (m) { const s = Math.cos((i ? -a : a) + i * 1.7); set(m, on2 ? 0.05 + Math.max(0, s) ** 5 + 0.5 * Math.max(0, -s) ** 5 : 0); } } }
-    if (this.crew) { const seen = !c.parked && !c.wrecked && (c.driver !== null || c.rail !== null || c.player), saddle = mine && this.inside && c.spec.bike === true; this.crew.visible = seen && this.near && (saddle || !(mine && this.inside)) && !this.manned; const m = this.crew.material as Material, plain = (m.userData.plain ?? m) as Material; this.crew.material = saddle ? headless(plain) : plain; }
+    if (this.seat) { const seen = seated(c), own = mine && this.inside; this.seat.visible = seen && (this.near || c.spec.bike === true) && !this.manned; const o = this.sitter; if (o) { const m = o.mesh.material as Material, plain = (m.userData.plain ?? m) as Material, e = this.eyes()!, P = this.seat.position; o.mesh.material = !own ? plain : c.spec.bike ? headless(plain) : bodyOnly(plain, o.wide);
+      if (this.seat.visible) { if (this.hands) { if (mine) { P.set(e[0] + Math.max(-0.02, Math.min(0.02, b.ay * -0.0016)), e[1], e[2] + Math.max(-0.015, Math.min(0.015, b.ax * -0.0012))); this.posed = false; } if (!this.posed) o.drive(this.hands, P); this.posed = true; } else if (c.data.grips) o.ride(c.data.grips, e, b.pull); } } }
     if (this.cabin) { this.cabin.userData.rays = mine ? undefined : false; const near = this.near; this.cabin.visible = near; if (this.steering) this.steering.visible = near; }
   }
   near = true;
@@ -156,14 +174,17 @@ class Shell {
   manned = false;
 }
 const set = (m: Mesh, v: number): void => { const x = m.material as MeshStandardNodeMaterial, l = v * x.userData.nits; x.userData.level = l; x.emissiveIntensity = l * 0.3; };
-/** The steering wheel's triangles, turned back into the plane of the wheel. */
-function unturn(g: BufferGeometry, o: Object3D): BufferGeometry { const c = g.clone(), q = o.quaternion.clone().invert(), p = c.attributes.position, n = c.attributes.normal, v = new Vector3(), at = o.position; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p as BufferAttribute, i).sub(at).applyQuaternion(q); p.setXYZ(i, v.x, v.y, v.z); v.fromBufferAttribute(n as BufferAttribute, i).applyQuaternion(q); n.setXYZ(i, v.x, v.y, v.z); } return c; }
+/** Takes the triangles that lie wholly in a box out of a mesh: them, and what is left. */
+function cut(g: BufferGeometry, box: readonly (readonly number[])[]): [BufferGeometry | null, BufferGeometry] {
+  const I = g.index!, P = g.attributes.position, [lo, hi] = box, ins = (i: number) => P.getX(i) > lo[0] && P.getX(i) < hi[0] && P.getY(i) > lo[1] && P.getY(i) < hi[1] && P.getZ(i) > lo[2] && P.getZ(i) < hi[2], a: number[] = [], b: number[] = []; for (let t = 0; t < I.count; t += 3) { const q = [I.getX(t), I.getX(t + 1), I.getX(t + 2)]; (q.every(ins) ? a : b).push(...q); } if (!a.length) return [null, g];
+  const own = [...new Set(a)], to = new Map(own.map((v, i) => [v, i])), s = new BufferGeometry(); for (const k of Object.keys(g.attributes)) { const q = g.attributes[k] as BufferAttribute, out = new Float32Array(own.length * q.itemSize); own.forEach((v, i) => { for (let c = 0; c < q.itemSize; c++) out[i * q.itemSize + c] = q.getComponent(v, c); }); s.setAttribute(k, new BufferAttribute(out, q.itemSize)); } s.setIndex(a.map((v) => to.get(v)!)); const r = g.clone(); r.setIndex(b); return [s, r];
+}
 function plateQuad(p: { at: number[]; n: number[]; up: number[]; w: number; h: number }): BufferGeometry {
   const n = new Vector3(...(p.n as [number, number, number])), up = new Vector3(...(p.up as [number, number, number])), r = up.clone().cross(n).normalize(), at = new Vector3(...(p.at as [number, number, number])).addScaledVector(n, 0.006), w = Math.min(p.w, 0.34) / 2, h = Math.min(p.h, 0.17) / 2, g = new BufferGeometry(), v = [[-w, -h], [w, -h], [w, h], [-w, h]].flatMap(([x, y]) => at.clone().addScaledVector(r, x).addScaledVector(up, y).toArray());
   g.setAttribute('position', new BufferAttribute(new Float32Array(v), 3)); g.setAttribute('normal', new BufferAttribute(new Float32Array([...n.toArray(), ...n.toArray(), ...n.toArray(), ...n.toArray()]), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0, 0, 0]), 2)); g.setIndex(new BufferAttribute(new Uint16Array([0, 1, 2, 0, 2, 3]), 1)); return g;
 }
 
-type Mode = { shell: Shell | null; slot: number; swap: number; far: boolean; ray: RayBody | null; cut: Cut; still: boolean };
+type Mode = { shell: Shell | null; /** Which page and place it has among the distant ones. */ page: Pool | null; slot: number; swap: number; far: boolean; ray: RayBody | null; cut: Cut; still: boolean };
 /** Draws all vehicles: full models near the camera, instanced simple ones further off, and only lamps in the distance. */
 export class Fleet {
   readonly plates = new Plates();
@@ -194,60 +215,65 @@ export class Fleet {
     const T = model.tex, surf = (color: any, orm: any, nor: any, dirty: number, dash = false): MeshStandardNodeMaterial => { const m = new MeshStandardNodeMaterial({ color: 0x5a5a5a, roughness: 0.6, metalness: 0, side: 2 }), t = uv(), c = color ? texture(color, t).rgb : vec3(0.2), o = orm ? texture(orm, t) : null, f = film.mul(dirty); m.colorNode = mix(c, MUD, f); m.roughnessNode = mix(o ? max(o.g, 0.07) : float(0.6), float(0.88), f); if (dash) m.roughnessNode = max(m.roughnessNode, float(0.62)); /* a cabin fills half the picture: anything smoother would trace a reflection for each of its points */ m.metalnessNode = o ? o.b.mul(float(1).sub(f)) : float(0); if (nor) m.normalNode = normalMap(texture(nor, t), vec2(1, 1)); if (wear) { const a = aged(wear, m.colorNode, m.roughnessNode, m.metalnessNode, false); m.colorNode = a.color; m.roughnessNode = a.rough; m.metalnessNode = a.metal; if (wear === 'burnt') m.color.setRGB(0.09, 0.05, 0.03); } return m; };
     const pane = model.parts.get('glass') ? paneOf(model.parts.get('glass')!, it.data?.points?.eye_driver ?? [-0.35, 1.1, 0.2]) : null, glass = glassMaterial(pane);
     const mirror = new MeshStandardMaterial({ color: new Color(0.86, 0.87, 0.88), metalness: 1, roughness: 0.02 }), lamps = [...model.parts.keys()].filter((p) => p.startsWith('lamp_')).map((p) => p.slice(5)), overlay = lamps.includes('brake') && lamps.includes('tail') && it.data?.lamps?.brake && same(it.data.lamps.brake, it.data.lamps.tail);
-    k = { id: look, rays: new RayKit(model, data, wear), wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pool: null, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; this.kits.set(look, k);
+    k = { id: look, rays: new RayKit(model, data, wear), wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pages: [], coat: null, rider: null, hand: null, ease: new Map(), wheelAt: null, stick: null, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; const sleeve = (it.needs ?? []).find((n) => n.startsWith('arms_')), arm = sleeve ? this.v.assets.get<ArmModel | null>(sleeve, 'sleeve', 'vehicles.add') : null; k.hand = arm ? skinOf(arm) : null; this.kits.set(look, k);
+    const e = (data as VehicleData & { crewAt?: number[] }).crewAt ?? data.points.eye_driver; if (data.grips && k.crew.length && e) { const s = new Sitter(k.crew[0]); s.ride(data.grips, e, 0); k.rays.rider = k.rider = s.bake(e); }
     return k;
   }
   /** Triangles for shots and looks: the distant model is close enough. */
   shape(id: string): TriMesh | null { const k = this.kits.get(id); if (!k) return null; if (!k.hit) { const P = k.model.parts, solid = merge([P.get('far_paint') ?? P.get('paint'), P.get('far_shell') ?? P.get('shell')]), all = merge([solid ?? undefined, P.get('far_glass') ?? P.get('glass')]); if (!all) return null; k.hit = TriMesh.of(all); k.glassFrom = solid!.index!.count / 3; } return k.hit; }
   isGlass(id: string, tri: number): boolean { return tri >= (this.kits.get(id)?.glassFrom ?? 1e9); }
 
-  private pool(k: Kit): Pool {
-    if (k.pool) return k.pool; const P = k.model.parts, size = 28, make = (g: BufferGeometry, m: Material): InstancedMesh => { const i = new InstancedMesh(g, m, size); i.instanceMatrix.setUsage(DynamicDrawUsage); i.frustumCulled = false; i.userData.solid = false; i.userData.rays = false; i.name = 'far ' + k.id; for (let n = 0; n < size; n++) i.setMatrixAt(n, parked); this.v.g.scene.add(i); return i; };
-    const paint = new MeshStandardNodeMaterial({ roughness: 0.16, metalness: 0, color: 0xffffff }); if (k.paintMap) paint.map = k.paintMap; const [cw, ch] = Liveries.SIZE, many = !!k.data.livery && this.liveries.ready(); paint.colorNode = mix(many ? texture(this.liveries.sheet!, uv().mul(vec2(cw, ch)).add(attribute('cell', 'vec2'))).rgb : k.paintMap ? texture(k.paintMap, uv()).rgb : vec3(1), MUD.mul(2.2), clampN(film.mul(0.55), 0, 0.5)); if (k.wear && k.wear !== 'crashed') { const w = aged(k.wear, paint.colorNode, float(0.5), float(0), true); paint.colorNode = w.color; paint.roughnessNode = w.rough; } let skin = P.get('far_paint') ?? P.get('paint')!; if (many) { skin = skin.clone(); const at = new InstancedBufferAttribute(new Float32Array(size * 2), 2); at.setUsage(DynamicDrawUsage); skin.setAttribute('cell', at); } const a = make(skin, paint); a.instanceColor = new InstancedBufferAttribute(new Float32Array(size * 3).fill(0.4), 3); a.instanceColor.setUsage(DynamicDrawUsage);
-    const g = P.get('far_glass'), dark = new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06 }); k.pool = { paint: a, shell: make(P.get('far_shell') ?? P.get('shell')!, k.shell), glass: g ? make(g, dark) : null, number: this.farNumbers(k, make), free: Array.from({ length: size }, (_, i) => i), used: new Uint8Array(size), size, age: 0 }; return k.pool;
+  /** A page with a free place. When all are taken another page is added, large enough for everybody who still stands there unseen. */
+  private page(k: Kit): Pool {
+    for (const p of k.pages) if (p.free.length) return p; let left = 0; for (const c of this.v.all) if (!c.gone && c.look === k.id && (this.modes.get(c)?.slot ?? -1) < 0) left++;
+    const P = k.model.parts, size = Math.max(28, left), make = (g: BufferGeometry, m: Material): InstancedMesh => { const i = new InstancedMesh(g, m, size); i.instanceMatrix.setUsage(DynamicDrawUsage); i.frustumCulled = false; i.userData.solid = false; i.userData.rays = false; i.name = 'far ' + k.id; for (let n = 0; n < size; n++) i.setMatrixAt(n, parked); this.v.g.scene.add(i); return i; };
+    const old = k.coat as MeshStandardNodeMaterial | null, paint = old ?? new MeshStandardNodeMaterial({ roughness: 0.16, metalness: 0, color: 0xffffff }), [cw, ch] = Liveries.SIZE, many = !!k.data.livery && this.liveries.ready(); if (!old) { k.coat = paint; if (k.paintMap) paint.map = k.paintMap; paint.colorNode = mix(many ? texture(this.liveries.sheet!, uv().mul(vec2(cw, ch)).add(attribute('cell', 'vec2'))).rgb : k.paintMap ? texture(k.paintMap, uv()).rgb : vec3(1), MUD.mul(2.2), clampN(film.mul(0.55), 0, 0.5)); if (k.wear && k.wear !== 'crashed') { const w = aged(k.wear, paint.colorNode, float(0.5), float(0), true); paint.colorNode = w.color; paint.roughnessNode = w.rough; } } let skin = P.get('far_paint') ?? P.get('paint')!; if (many) { skin = skin.clone(); const at = new InstancedBufferAttribute(new Float32Array(size * 2), 2); at.setUsage(DynamicDrawUsage); skin.setAttribute('cell', at); } const a = make(skin, paint); a.instanceColor = new InstancedBufferAttribute(new Float32Array(size * 3).fill(0.4), 3); a.instanceColor.setUsage(DynamicDrawUsage);
+    const g = P.get('far_glass'), dark = (k.pages[0]?.glass?.material as Material | undefined) ?? new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06 }), page: Pool = { paint: a, shell: make(P.get('far_shell') ?? P.get('shell')!, k.shell), glass: g ? make(g, dark) : null, number: this.farNumbers(k, make, size), rider: k.rider ? make(k.rider, k.crew[0].material) : null, free: Array.from({ length: size }, (_, i) => i), used: new Uint8Array(size), size, age: 0 }; k.pages.push(page); return page;
   }
-  private farNumbers(k: Kit, make: (g: BufferGeometry, m: Material) => InstancedMesh): InstancedMesh | null { const s0 = this.skin(k), m0 = s0 && this.numbers.material; return s0 && m0 ? make(Numbers.room(s0.clone(), 28), m0) : null; }
+  private farNumbers(k: Kit, make: (g: BufferGeometry, m: Material) => InstancedMesh, size: number): InstancedMesh | null { const s0 = this.skin(k), m0 = s0 && this.numbers.material; return s0 && m0 ? make(Numbers.room(s0.clone(), size), m0) : null; }
   /** The lowest free place, so that only as many are drawn as there are. */
   private seat(p: Pool): number { let k = 0; for (let i = 1; i < p.free.length; i++) if (p.free[i] < p.free[k]) k = i; const n = p.free[k]; p.free[k] = p.free[p.free.length - 1]; p.free.pop(); p.used[n] = 1; return n; }
-  private put(p: Pool, slot: number, m: Matrix4): void { for (const i of [p.paint, p.shell, p.glass, p.number]) if (i) { i.setMatrixAt(slot, m); i.instanceMatrix.needsUpdate = true; } }
+  private put(p: Pool, slot: number, m: Matrix4, c?: Car): void { for (const i of [p.paint, p.shell, p.glass, p.number, p.rider]) if (i) { i.setMatrixAt(slot, i === p.rider && !(c && seated(c)) ? parked : m); i.instanceMatrix.needsUpdate = true; } }
 
-  private mode(c: Car): Mode { let m = this.modes.get(c); if (!m) this.modes.set(c, (m = { shell: null, slot: -1, swap: 0, far: false, ray: null, cut: 'closed', still: false })); return m; }
-  drop(c: Car): void { const m = this.modes.get(c); if (!m) return; if (m.shell) { m.shell.take(this.limbo); this.spare.push(m.shell); } if (m.slot >= 0) this.leave(c, m); m.ray?.drop(); this.modes.delete(c); }
-  private leave(c: Car, m: Mode): void { const p = this.kits.get(c.look)?.pool; if (p && m.slot >= 0) { this.put(p, m.slot, parked); p.used[m.slot] = 0; p.free.push(m.slot); } m.slot = -1; m.far = false; }
+  private mode(c: Car): Mode { let m = this.modes.get(c); if (!m) this.modes.set(c, (m = { shell: null, page: null, slot: -1, swap: 0, far: false, ray: null, cut: 'closed', still: false })); return m; }
+  drop(c: Car): void { const m = this.modes.get(c); if (!m) return; if (m.shell) { m.shell.take(this.limbo); this.spare.push(m.shell); } if (m.slot >= 0) this.leave(m); m.ray?.drop(); this.modes.delete(c); }
+  private leave(m: Mode): void { const p = m.page; if (p && m.slot >= 0) { this.put(p, m.slot, parked); p.used[m.slot] = 0; p.free.push(m.slot); } m.slot = -1; m.page = null; m.far = false; }
+  /** Gives a car its place among the distant ones. */
+  private sit(c: Car, m: Mode, k: Kit, size: Vector3): void { const p = (m.page = this.page(k)); m.slot = this.seat(p); this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, size), c); }
   end(): void { this.modes.clear(); this.spare.length = 0; }
 
   frame(dt: number): void {
     const v = this.v, g = v.g, e = g.engine; this.time += dt; if (!this.limbo.parent) g.scene.add(this.limbo); const eyes = [{ p: e.eye.position, z: e.view.electronics?.zoom ?? 1 }, ...e.extra.filter((x) => x.on).map((x) => ({ p: x.eye.position, z: x.view.electronics?.zoom ?? 1 }))], mine = v.mine, dark = g.sky.night || g.sky.weather === 'fog' || g.sky.weather === 'storm';
     // ---- who is near enough for the full model
-    order.length = 0; for (const c of v.all) { if (c.gone) continue; let d = 1e9; for (const y of eyes) d = Math.min(d, c.position.distanceTo(y.p) / Math.max(1, y.z)); (c as any).off = c === mine ? -1 : d; order.push(c); } order.sort((a: any, b: any) => a.off - b.off);
+    order.length = 0; for (const c of v.all) { if (c.gone) continue; let d = 1e9; for (const y of eyes) d = Math.min(d, c.position.distanceTo(y.p) / Math.max(1, y.z)); c.away = c === mine ? -1 : d; order.push(c); } order.sort((a, b) => a.away - b.away);
     let given = 0; const heads: Car[] = [];
     for (const c of order) {
-      const k = this.kit(c.look), off = (c as any).off as number; if (!k) continue; const m = this.mode(c), want = off < (m.shell ? FAR : NEAR) && given < MOST + (mine ? 1 : 0); if (want) given++;
+      const k = this.kit(c.look), off = c.away; if (!k) continue; const m = this.mode(c), want = off < (m.shell ? FAR : NEAR) && given < MOST + (mine ? 1 : 0); if (want) given++;
       if (want && !m.shell) { const i = this.spare.findIndex((s) => s.kit === k), s = i >= 0 ? this.spare.splice(i, 1)[0] : new Shell(k, this); s.give(c, this); m.shell = s; c.fresh.length = 0; }
       if (m.shell) {
         const s = m.shell; if (c.jumped) { s.hidden = Math.max(s.hidden, 1); s.show(false); }
-        s.near = off < 30; if ((v.tick + c.object.id) % 20 === 0 || s.hidden > 0) s.manned = v.manned(c); if (c === mine) { const p = c.data.points.eye_driver; s.inside = !!p && at.set(p[0], p[1], p[2]).applyQuaternion(c.object.quaternion).add(c.object.position).distanceToSquared(e.eye.position) < 0.3; } s.update(this.time, c === mine, dark); if (s.hidden > 0 && --s.hidden === 0) { s.show(true); if (m.slot >= 0) this.leave(c, m); }
+        s.near = off < 30; if ((v.tick + c.object.id) % 20 === 0 || s.hidden > 0) s.manned = v.manned(c); if (c === mine) { const p = c.data.points.eye_driver; s.inside = !!p && at.set(p[0], p[1], p[2]).applyQuaternion(c.object.quaternion).add(c.object.position).distanceToSquared(e.eye.position) < 0.1; } s.update(this.time, c === mine, dark); if (s.hidden > 0 && --s.hidden === 0) { s.show(true); if (m.slot >= 0) this.leave(m); }
         if (c === mine) { s.cockpit ??= new Cockpit(s, v); s.cockpit.update(c, dt, dark, s.inside); } else s.cockpit?.hide();
         if (!want) { // going away: the simple model takes its place inside the old one first
-          const p = this.pool(k); if (m.swap === 0 && p.free.length) { m.slot = this.seat(p); this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, small)); m.swap = 1; } else if (m.swap === 1) { this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, one)); m.swap = 0; m.far = true; s.take(this.limbo); this.spare.push(s); m.shell = null; }
+          if (m.swap === 0) { this.sit(c, m, k, small); m.swap = 1; } else if (m.swap === 1) { this.put(m.page!, m.slot, tmp.compose(c.object.position, c.object.quaternion, one), c); m.swap = 0; m.far = true; s.take(this.limbo); this.spare.push(s); m.shell = null; }
           continue;
         }
-        m.swap = 0;
+        m.swap = 0; if (m.slot >= 0 && s.hidden === 0) this.leave(m); // turned back at the edge of the range
       }
       if (!m.shell || m.slot >= 0) {
-        if (off > 1700) { if (m.slot >= 0) this.leave(c, m); continue; }
-        const p = this.pool(k); if (m.slot < 0) { if (!p.free.length) continue; m.slot = this.seat(p); this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, tiny)); m.far = true; m.still = false; } else if (!m.still || !c.body.asleep || c.jumped) { this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, c.jumped ? tiny : one)); m.still = c.body.asleep > 0 && !c.jumped; }
+        if (off > 1700) { if (m.slot >= 0) this.leave(m); continue; }
+        if (m.slot < 0) { this.sit(c, m, k, tiny); m.far = true; m.still = false; } else if (!m.still || !c.body.asleep || c.jumped) { this.put(m.page!, m.slot, tmp.compose(c.object.position, c.object.quaternion, c.jumped ? tiny : one), c); m.still = c.body.asleep > 0 && !c.jumped; }
         if (off < 420 && c.lights !== 'off') heads.push(c);
       }
     }
     this.distant(order, dark); this.beamsFor(heads); this.forRays(order, mine, dt); for (const c of order) c.jumped = false;
-    for (const k of this.kits.values()) { const p = k?.pool; if (!p) continue; let n = 0; for (let i = 0; i < p.size; i++) if (p.used[i]) n = i + 1; if (n && p.age++ === 0) n = p.size; /* the first picture reserves room for all */ for (const i of [p.paint, p.shell, p.glass, p.number]) if (i) { i.count = n; i.visible = n > 0; } }
+    for (const k of this.kits.values()) for (const p of k?.pages ?? []) { let n = 0; for (let i = 0; i < p.size; i++) if (p.used[i]) n = i + 1; if (n && p.age++ === 0) n = p.size; /* the first picture reserves room for all */ for (const i of [p.paint, p.shell, p.glass, p.number, p.rider]) if (i) { i.count = n; i.visible = n > 0; } }
   }
   /** One mesh for each car that is near enough to throw a shadow or show in a mirror. */
   private forRays(list: readonly Car[], mine: Car | null, dt: number): void {
     const eye = this.v.g.engine.eye.position, blink = (this.time * 1.42) % 1 < 0.52;
     for (const c of list) {
-      const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if ((c as any).off > 420) { m.ray?.hide(); continue; } const d = c.position.distanceToSquared(eye); m.cut = c === mine && d < 36 ? 'fine' : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
+      const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if (c.away > 420) { m.ray?.hide(); continue; } const d = c.position.distanceToSquared(eye); m.cut = c === mine && d < 36 ? 'fine' : k.rider ? (seated(c) ? 'closed' : 'open') : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
       const on = c.lights !== 'off', live = c.running; (m.ray ??= new RayBody(k.rays, c, c.livery ? this.liveries.mini(c.livery, c.data) : null)).update(c, m.cut, dt, (l) => { if (!live) return 0; const e = 0.3 * EMIT[l].nits; if (l === 'head') return on || c.flashing ? e * (c.lights === 'high' || c.flashing ? 1.5 : 1) * (c.broken.has('head_l') && c.broken.has('head_r') ? 0 : 1) : 0; if (l === 'tail') return e * (c.braking ? 8 : on ? 1 : 0); if (l[0] === 'i') return blink && (c.indicator === 'both' || c.indicator === (l === 'indicator_l' ? 'left' : 'right')) ? e : 0; return c.beacon && (Math.floor(this.time * 7) % 2 === 0) === (l === 'beacon_l') ? e : 0; });
     }
   }
@@ -267,7 +293,7 @@ export class Fleet {
   }
   /** One real beam each for the nearest cars that are not drawn in full. */
   private beamsFor(cars: readonly Car[]): void {
-    const n = Math.min(14, cars.length); while (this.beams.length < n) { const l = new Lamp({ kind: 'headlamp', lm: 1150, kelvin: 3150, radius: 0.3 }); this.v.g.scene.add(l); this.beams.push(l); }
+    const n = Math.min(14, cars.length); while (this.beams.length < n) { const l = new Lamp({ kind: 'headlamp', lm: 1150, kelvin: 3150, radius: 0.3 }); l.userData.reckoned = true; this.v.g.scene.add(l); this.beams.push(l); }
     this.beams.forEach((l, i) => { const c = cars[i]; l.on = i < n; if (i >= n) return; const h = c.data.lamps?.head?.[0]; l.position.set(0, h?.[1] ?? 0.65, c.plan.from - 0.1).applyQuaternion(c.object.quaternion).add(c.object.position); l.quaternion.copy(c.object.quaternion); });
   }
   /** A wheel to carry about. */
@@ -277,6 +303,9 @@ export class Fleet {
 }
 const order: Car[] = [], tmp = new Matrix4(), one = new Vector3(1, 1, 1), small = new Vector3(0.9, 0.9, 0.9), tiny = new Vector3(0.02, 0.02, 0.02), parked = new Matrix4().makeTranslation(0, AWAY, 0);
 const same = (a: number[][], b: number[][]): boolean => a.length === b.length && a.every((x, i) => Math.hypot(x[0] - b[i][0], x[1] - b[i][1], x[2] - b[i][2]) < 0.05 && Math.abs(x[3] - b[i][3]) < 0.08);
+
+/** Somebody sits in it, though the game never put anybody there. */
+const seated = (c: Car): boolean => c.player || (!c.parked && !c.wrecked && (c.driver !== null || c.rail !== null));
 
 /** Pairs of glowing discs, instanced for the whole fleet. */
 class Dots {

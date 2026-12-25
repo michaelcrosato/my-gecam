@@ -1,4 +1,4 @@
-import { Color, type Group, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { Color, type Group, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { kelvin } from '../camera/electronics.ts';
 import type { Controls, Done, Driver, Facing, Game, Hit, Place, Route, Surface, Vehicle } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
@@ -12,6 +12,8 @@ import { autofly, autoland } from './flight-bot.ts';
 import { buildCraft, type Craft, skis, splitGear } from './flight-build.ts';
 import { HeliFlight } from './flight-heli.ts';
 import { type Flown, type Goal, Pilot, RotorPilot, stripOf } from './flight-pilot.ts';
+import { type Arm, Hands } from './flight-hands.ts';
+import { Shell } from './flight-solid.ts';
 import { type Airframe, AIRFRAMES, ROTORCRAFT, type RotorSpec } from './flight-types.ts';
 import { fitPass } from './flight-glass.ts';
 import { Flight, type Floor, type Knock } from './flight.ts';
@@ -92,8 +94,14 @@ export class Aircraft implements Vehicle {
   indicator: 'off' | 'left' | 'right' | 'both' = 'off';
   siren = false;
   lastLanding: Landing | null = null;
-  /** Strips it knows: `lastLanding` is measured on them, pilots take off and land there. */
+  /** Strips it knows besides those of the country it is in, for a place a game has built itself. */
   readonly strips: Route[] = [];
+  /** Every strip a pilot knows here: those of g.place.wilderness() and airfield(), and `strips`. `lastLanding` is measured on them. */
+  get fields(): readonly Route[] {
+    const all = ((this.g as any).made?.get?.('place')?.standing ?? []) as { object?: Object3D; strips?: readonly { route: Route }[]; route?: Route; taxiway?: unknown }[], now: unknown[] = [...all, ...this.strips], was = this.surveyed; if (now.length === was.length && now.every((x, i) => x === was[i])) return this.known; this.surveyed = now;
+    return (this.known = [...new Set([...all.flatMap((p) => p?.strips?.map((s) => s.route) ?? (p?.taxiway && p.route ? [p.route] : [])), ...this.strips])]);
+  }
+  private known: readonly Route[] = []; private surveyed: readonly unknown[] = [];
   /** The orange needle of the radio compass points here: a place, a vehicle, or null. */
   homing: Place | { position: Vector3 } | null = null;
   gone = false;
@@ -118,11 +126,10 @@ export class Aircraft implements Vehicle {
   private busy = 0;
   private glassIce = 0;
   private freezing = 1;
-  private handRight = new Object3D();
   private clock = 0;
 
   constructor(g: Game, id: string, o: AircraftOptions) {
-    this.g = g; this.id = id; this.rng = g.rng.fork(`${id}|${g.engine.tick}|${counter++}`); this.air = airOf(g);
+    this.g = g; this.id = id; this.rng = g.rng.fork(`${id}|${g.engine.tick}|${counted(g)}`); this.air = airOf(g);
     const where = ((g as any).spec?.where as [number, number]) ?? [39, -77], { rotor, spec } = tuned(id, o.tune), jet = !rotor && spec.engines[0].kind === 'jet'; this.rotary = !!rotor;
     this.units = o.units ?? (jet || rotor || spec.engines.length > 1 ? 'knots' : where[1] < -50 ? 'mph' : where[1] > 60 ? 'kmh' : 'knots');
     const floor = (x: number, z: number, y: number) => below(g, x, y, z, this.self); this.flight = rotor ? (new HeliFlight(rotor, this.air, floor) as unknown as Flight) : new Flight(spec, this.air, floor, 1 + Math.floor(this.rng.next() * 900));
@@ -130,13 +137,20 @@ export class Aircraft implements Vehicle {
     const coat = LIVERY[id] ?? LIVERY.bush_plane, [base, accent, trim] = coat[Math.floor(this.rng.next() * coat.length)];
     this.craft = buildCraft(g, id, spec, { base, accent: o.color ?? accent, trim, mark: o.plate ?? registration(where, this.rng), units: this.units, dials: o.dials ?? 1.4, seed: 1 + Math.floor(this.rng.next() * 9999), wear: 0.55 + 0.45 * (o.dirt ?? this.rng.next()) }, ((g as any).assets.get(id, 'aircraft', 'vehicles.add') as { scene: Group | null }).scene);
     if (o.gear === 'skis') skis(this.craft, spec);
-    this.object.name = id; this.object.add(this.craft.root); this.object.userData.vehicle = true; this.object.add(this.handRight); g.scene.add(this.object); this.self = [this, this.object];
+    this.object.name = id; this.object.add(this.craft.root); this.object.userData.vehicle = true; g.scene.add(this.object); this.self = [this, this.object];
     this.lights_ = this.fit();
     const w = g.world as unknown as World; this.shape = { kind: 'vehicle', ray: (a, b, c, d) => this.shot(a, b, c, d) }; w.hittables?.add(this.shape);
     this.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) this.driver = o.driver;
-    if (o.parked) { for (const e of this.flight.engines) { e.on = false; e.rpm = 0; } this.flight.sticks.brake = 1; } else this.seat(o.pilot);
+    this.shell = new Shell(g, this); this.who = o.pilot; if (o.parked) this.parked = true; else this.seat(o.pilot);
   }
   private shape: Hittable;
+  private shell: Shell;
+  /** Engine off and brakes on, as it was left. Whoever takes the controls, the player or a pilot, starts it. */
+  get parked(): boolean { return this.asleep; }
+  set parked(yes: boolean) { if (yes === this.asleep) return; this.asleep = yes; for (const e of this.flight.engines) { e.on = !yes; if (yes) e.rpm = 0; else e.starter = true; } this.flight.sticks.brake = yes ? 1 : 0; }
+  private asleep = false;
+  /** Who is to sit in it. */
+  private who: string | false | undefined;
 
   // ---------------------------------------------------------------------------------------------- what games read
   get position(): Vector3 { return this.flight.position; }
@@ -213,11 +227,11 @@ export class Aircraft implements Vehicle {
   // ---------------------------------------------------------------------------------------------- a pilot of its own
   /** What a pilot sees of this aircraft. */
   readonly flown: Flown = ((a: Aircraft): Flown => { const f = () => a.flight; return {
-    get position() { return f().position; }, get velocity() { return f().velocity; }, get now() { return f().now; }, get sticks() { return f().sticks; }, get assist() { return f().assist; }, get onGround() { return f().onGround; }, get spec() { return f().spec; }, get tailwheel() { return f().tailwheel; }, get air() { return a.air; }, get mass() { return f().mass; }, get ice() { return f().ice; },
+    get position() { return f().position; }, get velocity() { return f().velocity; }, get now() { return f().now; }, get sticks() { return f().sticks; }, get assist() { return f().assist; }, get onGround() { return f().onGround; }, get spec() { return f().spec; }, get tailwheel() { return f().tailwheel; }, get air() { return a.air; }, get mass() { return f().mass; }, get ice() { return f().ice; }, get trim() { return f().trim; },
     get usual() { const s = f().spec; return s.empty + s.fuel * (a.rotary ? 0.8 : 1.5) + s.load; }, land: (x, z) => below(a.g, x, 6000, z, a.self).y, grip: (x, z) => ({ snow: 0.5, ice: 0.3, water: 0.3, mud: 0.7 } as Record<string, number>)[below(a.g, x, 6000, z, a.self).surface] ?? 1,
   }; })(this);
   private send(goal: Goal): Done {
-    const p = (this.brain ??= this.rotary ? new RotorPilot(this.flown) : new Pilot(this.flown)), self = this; for (const r of this.strips) p.knows(r); p.set(goal); let done = false;
+    const p = (this.brain ??= this.rotary ? new RotorPilot(this.flown) : new Pilot(this.flown)), self = this; p.knows(this.fields); p.set(goal); let done = false;
     const d: Driver = { step(_c, dt) { done = p.step(dt); self.obey(p, dt); } }; this.driver = d;
     return { get done() { return done || self.driving !== d || self.wrecked; } };
   }
@@ -251,17 +265,17 @@ export class Aircraft implements Vehicle {
     this.pose();
   }
   private floored = false;
-  remove(): void { this.gone = true; this.voice?.stop(); this.pilot?.remove?.(); (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1); }
+  remove(): void { this.gone = true; this.shell.remove(); this.voice?.stop(); this.pilot?.remove?.(); (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1); }
 
   // ---------------------------------------------------------------------------------------------- every step
   step(dt: number): void {
-    if (this.gone) return; airOf(this.g);
+    if (this.gone) return; airOf(this.g); if (this.asleep && (this.driving || this.mine)) { this.parked = false; if (!this.pilot) this.seat(this.who); }
     const f = this.flight, c = this.controls, s = f.sticks, g = this.g; this.clock += dt;
     if (this.driving && !f.wrecked) this.driving.step(this, dt);
     s.roll = clamp(c.steer || 0, -1, 1); s.pitch = clamp(c.pitch || 0, -1, 1); s.yaw = clamp(c.rudder || 0, -1, 1); s.throttle = clamp(c.throttle || 0, 0, 1); s.brake = clamp(c.brake || 0, 0, 1); s.boost = !!c.boost;
     if (!this.driving && !this.mine && !this.running) s.brake = 1;
     f.wetness = g.sky.wet; f.step(dt);
-    this.weather(dt); this.engineRoom(dt); this.bump(); for (const k of f.knocks) this.knock(k); this.settle(dt); this.pose(); this.near = this.g.engine.eye.position.distanceToSquared(this.position) < 900; if (this.near) this.work(dt); this.crew(); this.hum(dt);
+    this.weather(dt); this.engineRoom(dt); this.bump(); for (const k of f.knocks) this.knock(k); this.settle(dt); this.pose(); this.near = this.g.engine.eye.position.distanceToSquared(this.position) < 900; if (this.near) this.work(dt); this.crew(); this.hum(dt); this.shell.step(dt, this.speed, this.height);
   }
   private get mine(): boolean { return (this.g as any).made?.get?.('player')?.vehicle === this; }
   /** Puts the visible aircraft where the flying one is. */
@@ -292,7 +306,7 @@ export class Aircraft implements Vehicle {
   private knock(k: Knock): void {
     const g = this.g, at = new Vector3(k.x, k.y, k.z), s = Math.min(1, k.speed / 5), any = g as any;
     if (k.kind === 'touch') {
-      const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: NaN, distance: NaN, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); for (const r of this.strips) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx; if (a > -80 && a < p.length + 80 && Math.abs(b) < 80) { const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; break; } } this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
+      const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: NaN, distance: NaN, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); for (const r of this.fields) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx; if (a > -80 && a < p.length + 80 && Math.abs(b) < 80) { const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; break; } } this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
       if (k.speed > TOUGH) { f.damage = Math.min(1, f.damage + (k.speed - TOUGH) * 0.14); if (k.speed > TOUGH * 1.9) f.wreck(); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
       any.sound?.contact?.('hit', k.surface, at, 0.25 + s * 0.75); if (this.mine) g.input.rumble({ strong: 0.25 + s * 0.75, weak: 0.4, seconds: 0.12 + s * 0.2 });
       if (DUSTY.has(k.surface)) any.fx?.burst?.('dust', at, { size: 0.8 + s * 2, surface: k.surface });
@@ -323,16 +337,16 @@ export class Aircraft implements Vehicle {
     const shutter = g.engine.view.model.sensor.shutter; for (const p of c.props) p.propeller.update(f.engines[p.engine].rpm, dt, shutter, f.engines[p.engine].spec.turn);
     this.shine(); this.freeze(dt); this.fog(); this.iris(dt); if (!near) return;
     const st = f.sticks;
-    const L = c.levers, pull = (o: Object3D | undefined, k: number, far: number) => { if (o) o.position.z = (o.userData.home as Vector3).z + (1 - k) * far; }; if (c.stick && L.throttle) L.throttle.position.z = (L.throttle.userData.home as Vector3).z + 0.07 - 0.16 * st.throttle; else pull(L.throttle, st.throttle, 0.068); if (L.collective) L.collective.rotation.x = (f as any).collective * 0.42; pull(L.prop, 0.75, 0.05); pull(L.mixture, 0.95, 0.04); pull(L.heat, f.engines[0].heat ? 0 : 1, 0.05); if (L.flaps) L.flaps.rotation.x = -s.flaps * 0.62;
+    const L = c.levers, pull = (o: Object3D | undefined, k: number, far: number) => { if (o) o.position.z = (o.userData.home as Vector3).z + (1 - k) * far; }; if (c.stick && L.throttle) L.throttle.position.z = (L.throttle.userData.home as Vector3).z + 0.07 - 0.16 * st.throttle; else if (L.throttle) L.throttle.rotation.x = 0.42 - 0.84 * st.throttle; if (L.collective) L.collective.rotation.x = (f as any).collective * 0.42; pull(L.prop, 0.75, 0.05); pull(L.mixture, 0.95, 0.04); pull(L.heat, f.engines[0].heat ? 0 : 1, 0.05); if (L.flaps) L.flaps.rotation.x = -s.flaps * 0.62;
     for (const p of c.pedals) p.position.z = (p.userData.home as Vector3).z - p.userData.side * s.rudder * 0.05;
-    this.read(dt); this.wear();
+    this.read(dt); this.wear(); this.measure();
   }
   private near = false;
   /** Hands on things: what the stick does shows at the yoke, also for whoever sits beside. */
   private work(dt: number): void {
     const s = this.flight.surfaces, st = this.flight.sticks, soft = 1 - Math.exp(-dt * 14); this.hands[0] += (s.aileron * 0.75 + st.roll * 0.25 - this.hands[0]) * soft; this.hands[1] += (s.elevator - this.hands[1]) * soft;
-    for (const y of this.craft.yokes) { const h = y.userData.home as Vector3; if (this.craft.stick) { y.rotation.x = this.hands[1] * 0.28; y.rotation.z = -this.hands[0] * 0.3; } else { y.position.z = h.z + this.hands[1] * 0.085; y.rotation.z = -this.hands[0] * 72 * RAD; } }
-    this.reach(dt);
+    for (const y of this.craft.yokes) { const h = y.userData.home as Vector3; if (this.craft.stick) { y.rotation.x = this.hands[1] * 0.28; y.rotation.z = -this.hands[0] * 0.3; } else { y.position.z = h.z + this.hands[1] * 0.085; y.rotation.z = -this.hands[0] * 55 * RAD; } }
+    if (this.craft.bars.lever) this.reach(dt);
   }
   private hands = [0, 0];
   private seen: Readings | null = null;
@@ -405,11 +419,11 @@ export class Aircraft implements Vehicle {
     if (who === false || !this.craft.eye) return; const g = this.g as any, id = who ?? PILOTS[this.id]; if (!id) return;
     if (who === undefined && !g.assets?.has?.(id)) return; // not in this game: the seat stays empty rather than stopping it
     try { const p = this.position; this.pilot = g.people.add(id, { at: [p.x, p.y, p.z], name: 'pilot' }); } catch (e) { if (who) throw e; this.g.log(`no pilot: ${(e as Error).message.split('\n')[0]}`); return; }
-    const e = this.craft.eye, y = this.craft.yokes[0], p = this.pilot; if (this.craft.low) { const o = new Object3D(); o.position.set(e[0], e[1] + 0.03, e[2] + 0.12); o.rotation.x = 0.48; this.object.add(o); p.ride(this.object, o); if (p.body) p.body.lean = [0.25, 0, 0]; } else p.ride(this.object, [e[0], e[1], e[2]]); // feet forward, trunk not as far back as the legs
+    const e = this.craft.eye, p = this.pilot; if (this.craft.low) { const o = new Object3D(); o.position.set(e[0], e[1] + 0.03, e[2] + 0.12); o.rotation.x = 0.48; this.object.add(o); p.ride(this.object, o); if (p.body) p.body.lean = [0.25, 0, 0]; } else p.ride(this.object, [e[0], e[1], e[2]]); // feet forward, trunk not as far back as the legs
     // Men on chairs lean forward every quarter of a minute, a pilot into his dials: he keeps to the calm part, whose ends are alike.
     const sits = p.deed?.layer; if (sits && p.body?.proto?.sex !== 'f') { sits.from = sits.t = 4; sits.until = 13; }
     p.object.userData.solid = false;
-    const own = this.craft.grips; if (own) { if (p.body) p.body.wheel = { left: own.left.matrixWorld, right: own.right.matrixWorld }; } else if (y) { grip(this.handLeft, -1); y.add(this.handLeft); if (p.body) p.body.wheel = { left: this.handLeft.matrixWorld, right: this.handRight.matrixWorld }; }
+    this.palms = new Hands(this.craft.bars, e, this.object); this.fitted = false; if (p.body) p.body.wheel = this.palms;
     for (const [n, x, h, z] of [['ahead', -1, -1.5, -40], ['panel', -0.32, 0.22, -0.8], ['left', -15, -3, -30], ['right', 14, -3, -30], ['engine', -0.14, 0.27, -0.85], ['up', -4, 6, -30]] as const) { const o = new Object3D(); o.position.set(x, h, z); this.object.add(o); this.sights.set(n, o); }
     if (this.craft.headset) { this.craft.headset.matrixAutoUpdate = false; this.object.add(this.craft.headset); }
     this.crew();
@@ -420,22 +434,25 @@ export class Aircraft implements Vehicle {
     this.object.updateWorldMatrix(true, false); h.matrix.copy(this.object.matrixWorld).invert().multiply(o.matrixWorld); h.visible = !!this.pilot.alive;
   }
   private headBone = -1;
-  private handLeft = new Object3D();
+  private palms: Hands | null = null; private fitted = false;
+  /** Once he sits: his own shoulders and arms decide how the hands lie. */
+  private measure(): void {
+    const bones = this.pilot?.body?.bones as Object3D[] | undefined; if (this.fitted || !bones || !this.palms) return; this.fitted = true; const back = new Matrix4().copy(this.object.matrixWorld).invert(), at = (n: string) => new Vector3().setFromMatrixPosition(bones.find((x) => x.name === n)!.matrixWorld).applyMatrix4(back);
+    const arm = (side: 'left' | 'right'): Arm => { const shoulder = at(side + 'UpperArm'), elbow = at(side + 'LowerArm'); return { side, shoulder, upper: shoulder.distanceTo(elbow), lower: elbow.distanceTo(at(side + 'Hand')) }; }; this.palms.settle(arm('left'), arm('right'), this.object);
+  }
   private sights = new Map<string, Object3D>();
   private glance = 0;
   /** Keeps the pilot in the seat and his hands on the controls; he looks where pilots look. */
   private crew(): void {
-    const p = this.pilot; if (!p || !p.alive) return; const own = this.craft.grips; if (own) { own.left.updateWorldMatrix(true, false); own.right.updateWorldMatrix(true, false); } else if (this.craft.yokes[0]) { this.handLeft.updateWorldMatrix(true, false); this.handRight.updateWorldMatrix(true, false); } p.sitIn?.();
+    const p = this.pilot; if (!p || !p.alive) return; this.palms?.step(this.craft.bars.lever ? this.onLever : 0); p.sitIn?.();
     if ((this.glance -= 1 / 60) > 0 || !p.lookAt) return; const f = this.flight, low = f.now.height < 60, r = this.rng, turn = f.now.bank > 12 ? 'right' : f.now.bank < -12 ? 'left' : null, k = turn && r.chance(0.6) ? turn : low ? (r.chance(0.25) ? 'panel' : 'ahead') : r.pick(['ahead', 'ahead', 'ahead', 'panel', 'panel', 'left', 'left', 'right', 'engine', 'up']);
     p.lookAt(this.sights.get(k)!); this.glance = k === 'ahead' ? r.range(2, 6) : r.range(0.8, 2.2);
   }
   /** The right hand rests on the yoke, and goes to the throttle when there is something to do there. */
   private onLever = 0; private lastLever = 0; private leverFor = 0;
   private reach(dt: number): void {
-    const c = this.craft, y = c.yokes[0], t = c.levers.throttle; if (!this.pilot || !y || !t || c.grips) return; const s = this.flight.sticks; if (Math.abs(s.throttle - this.lastLever) > 0.004 || this.flight.onGround || (this.flight.now.height < 120 && s.flaps > 0)) this.leverFor = 1.6; this.lastLever = s.throttle; this.leverFor -= dt;
-    this.onLever += ((this.leverFor > 0 ? 1 : 0) - this.onLever) * (1 - Math.exp(-dt * 4)); const k = this.onLever * this.onLever * (3 - 2 * this.onLever);
-    grip(tmpA, 1); y.updateMatrix(); a.copy(tmpA.position).applyMatrix4(y.matrix); qa.copy(y.quaternion).multiply(tmpA.quaternion); b.copy(t.position).add(spot.set(0.004, 0.02, 0.055)); qb.set(0.08, 0.7, -0.05, 0.7).normalize();
-    this.handRight.position.lerpVectors(a, b, k).add(spot.set(0, 0.05 * Math.sin(k * Math.PI), 0.03 * Math.sin(k * Math.PI))); this.handRight.quaternion.slerpQuaternions(qa, qb, k);
+    const s = this.flight.sticks; if (Math.abs(s.throttle - this.lastLever) > 0.004 || this.flight.onGround || (this.flight.now.height < 120 && s.flaps > 0)) this.leverFor = 1.6; this.lastLever = s.throttle; this.leverFor -= dt;
+    this.onLever = Math.min(1, Math.max(0, this.onLever + (this.leverFor > 0 ? dt : -dt) * 1.6));
   }
 
   // ---------------------------------------------------------------------------------------------- being hit
@@ -446,8 +463,10 @@ export class Aircraft implements Vehicle {
     if (axis < 0) return null; const n = new Vector3(axis === 0 ? sign : 0, axis === 1 ? sign : 0, axis === 2 ? sign : 0).applyQuaternion(this.object.quaternion); return { point: a0.clone().addScaledVector(d0, best), normal: n, distance: best, surface: 'metal' as Surface, object: this.object, person: null, vehicle: this };
   }
 }
-let counter = 0;
-const dir = new Vector3(), spot = new Vector3(), a = new Vector3(), b = new Vector3(), qa = new Quaternion(), qb = new Quaternion(), tmpA = new Object3D();
+/** Aircraft made so far in this run: a second run with the same seed paints the same ones. */
+const counts = new WeakMap<object, number>();
+function counted(g: object): number { const n = counts.get(g) ?? 0; counts.set(g, n + 1); return n; }
+const dir = new Vector3(), spot = new Vector3(), a = new Vector3(), b = new Vector3(), qa = new Quaternion();
 /** The crew's lamp by day and at night, and how far they turn it down. */
 const DAYLAMP = new Color().fromArray(kelvin(5300)), NIGHTLAMP = new Color().fromArray(kelvin(2700)), NIGHTLY = 0.7;
 /** Metres per second downwards that the legs take without harm. */
@@ -459,8 +478,6 @@ const INSIDE = new Set(['shoulder', 'driver', 'eyes', 'passenger', 'cabin', 'rea
 const DUSTY = new Set<Surface>(['dirt', 'sand', 'gravel', 'snow', 'grass', 'mud', 'leaves']);
 const VOICE: Record<string, string> = { bush_plane: 'bush_plane', trainer: 'propeller', crop_duster: 'transport_plane', twin_prop: 'transport_plane', jet_fighter: 'jet_fighter', helicopter: 'helicopter' };
 const PILOTS: Record<string, string> = { bush_plane: 'man_checked_shirt', trainer: 'pilot_white_shirt', crop_duster: 'farmer', twin_prop: 'pilot_airline', helicopter: 'woman_leather_jacket', jet_fighter: 'racing_driver' };
-/** Palm of a hand on one horn of the yoke: +z along the horn, +y where the thumb lies. */
-function grip(o: Object3D, side: 1 | -1): void { o.position.set(side * 0.156, 0.05, 0.004); o.rotation.set(0, 0, 0); o.quaternion.set(0, Math.SQRT1_2, Math.SQRT1_2, 0); }
 function routeOf(r: any, where: string): Route { const q = typeof r?.at === 'function' ? r : r?.route ?? r?.runway; if (typeof q?.at !== 'function') fail(where, 'that is not a strip', 'pass a strip of g.place.wilderness().strips, an airfield, or any Route.'); return q; }
 /** Two or three paint schemes per type: ground colour, line, letters. */
 const LIVERY: Record<string, [string, string, string][]> = {

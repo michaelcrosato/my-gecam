@@ -48,6 +48,6 @@ struct Plant { at: vec3f, turn: f32, size: f32, up: u32, kind: u32, tint: f32 }
 }`);
     const res = { nearT: raw(terrain.tex.near), farT: raw(terrain.tex.far), gradeT: raw(terrain.tex.grades), u }, data = new Float32Array(8);
     f.feed = { count: SIDE * SIDE, fill: (enc: GPUCommandEncoder, cam: PerspectiveCamera, plants: GPUBuffer) => { const e = cam.matrixWorld.elements; data.set([e[12], e[13], e[14], terrain.snowline.value, c.tufts, c.bushes, c.stones, c.tint ?? 1]); d.queue.writeBuffer(u, 0, data); this.pass.run(enc, { ...res, plants }, [SIDE, SIDE], [8, 8]); } };
-    f.commit();
+    f.home = terrain.root; f.commit();
   }
 }

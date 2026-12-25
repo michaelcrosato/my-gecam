@@ -67,6 +67,8 @@ export interface LookDef extends Common {
   curve?: number;
 }
 export type ActionDef = ButtonDef | AxisDef | VectorDef | LookDef;
+/** One definition, or one for each mode under the same name: a zoom rocker on foot, a zoom button in the cockpit. Each then says its `mode`. */
+export type ActionDefs = ActionDef | readonly ActionDef[];
 export type ActionType = ActionDef['type'];
 
 export interface Side { minus: string[]; plus: string[] }
@@ -77,7 +79,8 @@ export interface Bindings {
   keyButtons: string[]; keySide?: Side; keyQuad?: Quad;
   mouse?: 'look' | 'stick';
 }
-export interface Action { name: string; def: ActionDef; type: ActionType; modes: string[] | null; bind: Bindings }
+/** `id` is the name, or name@mode where a name has several definitions. */
+export interface Action { name: string; id: string; def: ActionDef; type: ActionType; modes: string[] | null; bind: Bindings }
 
 const arr = <T>(v: T | readonly T[] | undefined | null): T[] => (v === undefined || v === null ? [] : Array.isArray(v) ? [...(v as readonly T[])] : [v as T]);
 
@@ -134,7 +137,19 @@ export function compileAction(name: string, def: ActionDef): Action {
   if (def.type === 'look' && def.speed !== undefined) needNumber(`${at} speed`, def.speed, 10, 720, ' degrees per second');
   const modes = def.mode === undefined ? null : arr(def.mode);
   if (modes?.includes('ui')) throw new InputError(`${at} uses the mode 'ui', which belongs to menus.`, `Pick another mode name, for example 'foot' or 'car'.`);
-  return { name, def, type: def.type, modes, bind };
+  return { name, id: name, def, type: def.type, modes, bind };
+}
+/** The same for a name with a definition per mode: every one says when it counts, and never two at once. */
+export function compileActions(name: string, defs: ActionDefs): Action[] {
+  if (!Array.isArray(defs)) return [compileAction(name, defs as ActionDef)];
+  const all = (defs as readonly ActionDef[]).map((d) => compileAction(name, d)), how = `Give each its own: ${name}: [{ ..., mode: 'foot' }, { ..., mode: 'car' }].`, seen = new Set<string>();
+  if (!all.length) throw new InputError(`Action "${name}" is an empty list.`, `Write one definition, or one for each mode: ${name}: [${EXAMPLE.button.replace(' }', ", mode: 'foot' }")}, { ..., mode: 'car' }].`);
+  if (all.length > 1) for (const a of all) {
+    if (!a.modes?.length) throw new InputError(`Action "${name}" has ${all.length} definitions, and one of them has no mode.`, how);
+    for (const m of a.modes) { if (seen.has(m)) throw new InputError(`Action "${name}" has two definitions for the mode '${m}'.`, how); seen.add(m); }
+    a.id = `${name}@${a.modes[0]}`;
+  }
+  return all;
 }
 
 export function compileBindings(name: string, def: ActionDef): Bindings {

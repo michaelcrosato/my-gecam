@@ -1,6 +1,6 @@
 import { actionsOf } from '../core/game.ts';
 import type { Session } from '../core/session.ts';
-import { Input } from '../input/index.ts';
+import { Input, setsOf } from '../input/index.ts';
 
 /** An Input that hears no device, only its bot, and remembers which actions the game asked for. */
 export class Robot extends Input<any> {
@@ -12,7 +12,7 @@ const DEAF = { window: null, document: null, hid: undefined, getGamepads: () => 
  * game's own actions to rest, and any real press stops the bot. So demos read a Robot, and `session.input` is whichever fits.
  */
 export function separateHands(s: Session): { real: Input<any>; robot: Robot; readonly demo: boolean } {
-  const real = s.input, robot = new Robot({ actions: actionsOf(s.spec), env: DEAF }), hands = { real, robot, demo: true };
+  const real = s.input, robot = new Robot({ actions: actionsOf(s.spec), controls: setsOf(s.spec.controls), env: DEAF }), hands = { real, robot, demo: true };
   const begin = s.begin.bind(s);
   s.begin = (demo: boolean, ...rest: [seed?: number, from?: unknown]) => { hands.demo = demo; return begin(demo, ...rest); };
   Object.defineProperty(s, 'input', { configurable: true, get: () => (hands.demo ? robot : real) });

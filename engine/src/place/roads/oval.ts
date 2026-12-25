@@ -5,7 +5,7 @@ import { Random } from '../../core/random.ts';
 import { camper, digits, hauler, pickup, shed } from './camp.ts';
 import { flag, LENS, person, scaffold, SHIRTS, sponsor, standBlock } from './crowd.ts';
 import { Green } from './green.ts';
-import { hills, sheet } from './land.ts';
+import { hills, Relief, sheet } from './land.ts';
 import { across, newPose, RoadLine, type TvCamera } from './line.ts';
 import { extra, hue, place, shift, spot, type Spot, sweep } from './mesh.ts';
 import { BLACK, chequers, GREY, glyph, line as ink, poster, RED, STEEL, stripe, WHITE, YELLOW_LINE } from './parts.ts';
@@ -43,7 +43,7 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
     if (side < apron) return 0.06 + h(x / 23, z / 23) * 0.1 * smooth((apron - side - 20) / 20);
     if (side < -half) return EDGE - 0.04 * (-half - side);
     const e = side - wall - 0.35; return e < 0 ? c + side * t : Math.max(wild(x, z, e), c + (wall + 0.35) * t - 0.1 - Math.max(0, e - 2.6) * 0.6);
-  }, height = (x: number, z: number) => { const q = route.nearest({ x, z }); return level(q.distance, q.side, x, z); };
+  }, relief = new Relief(), height = (x: number, z: number) => { const h = relief.at(x, z); if (h !== undefined) return h; const q = route.nearest({ x, z }); return level(q.distance, q.side, x, z); };
   /** Something that stands on the ground beside the track. */
   const on = (d: number, side: number, yaw = 0): Spot => { const p = spot(route, wrap(d), side, 0, yaw); return { ...p, y: level(d, side, p.x, p.z) }; };
 
@@ -95,13 +95,13 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
         const camp = inside && Math.abs(dd(d)) < S / 2 && z > -depth + 50 ? 0.45 : 0; // where cars and trucks drive all week
         X_[c] = x; Z[c] = z; Y[c] = inside ? 0.05 + h(x / 23, z / 23) * 0.1 * smooth((e - 20) / 20) - (k ? 0 : 0.02) : level(d, side, x, z); V[c] = inside ? apron - e : Math.min(side, wall + 24); E[c] = extra(0, 0, inside ? 0 : smooth((e - 130) / 120) * 0.8, Math.max(camp, 1 - e / (inside ? 5 : 3)));
       }
-      sheet(s.soup(grass), X_, Y, Z, E, m, n, inside, () => true, m, V); const near = inside ? m : 11; sheet(s.solid('grass'), X_, Y, Z, E, near, n, inside, () => true, m);
+      sheet(s.soup(grass), X_, Y, Z, E, m, n, inside, () => true, m, V); const near = inside ? m : 11, hull = s.solid('grass'), start = hull.used; sheet(hull, X_, Y, Z, E, near, n, inside, () => true, m); relief.add(hull.corners(start));
     }
   }
   /** What wheels stand on. Its seams lie beside the round numbers at which cars are put down. */
   function floor(): void {
-    const n = Math.ceil(L / 5), at = Array.from({ length: n + 1 }, (_, k) => (k * L) / n - 3.1416), hull = list[0].solid('asphalt'); sweep(hull, route, at, across(-half, wall + 0.213));
-    sweep(hull, route, at, (d) => { const t = half * tilt(d); return [[apron, -t - APRON * 0.04], [-half, -t]]; }, { level: true });
+    const n = Math.ceil(L / 5), at = Array.from({ length: n + 1 }, (_, k) => (k * L) / n - 3.1416), hull = list[0].solid('asphalt'), start = hull.used; sweep(hull, route, at, across(-half, wall + 0.4));
+    sweep(hull, route, at, (d) => { const t = half * tilt(d); return [[apron, -t - APRON * 0.04], [-half, -t]]; }, { level: true }); relief.add(hull.corners(start));
   }
   function pits(): void {
     const s = list[0], tar = s.soup(old), hull = s.solid('asphalt'), paint = s.soup(look.paint(), false), words = s.soup(look.marks(), false), marks = look.atlas('marks'), a = along(-S / 2 + 14), b = along(S / 2 - 14), kit = s.soup(look.kit()), st = pit.stations(a, b, { half: 14 }), way = (from: number, to: number) => { const l = pit.stations(from, to, { half: 5, most: 6 }); sweep(tar, pit, l, [[-4, 0.012], [4, 0.012]], { e: extra(0, 0, 0.7, 0), v0: -4 }); sweep(hull, pit, l, [[-4, 0.012], [4, 0.012]]); };
@@ -115,7 +115,7 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
       for (const e of [-0.5, 0.5]) { const d = along(stallAt(k + e)); sweep(paint, pit, [d - 0.06, d + 0.06], [[X(box2) + 0.1, 0.02], [X(box1), 0.02]], { e: ink(0.3, YELLOW_LINE), v0: 0 }); }
       const text = String(k + 1); [...text].forEach((ch, j) => glyph(words, marks, pit, 'd' + ch, d0 - 0.7, X(box2) + 2.2 + (j - (text.length - 1) / 2) * 0.72, 0.62, 1.4, ink(0.35), false, 0.022));
       poster(s.soup(boards), spot(pit, d0 + 2.2, X(box2) + 0.02, 0.1, -90), 2.6, 0.62, sponsor(q.int(0, 7)));
-      const cart = spot(pit, d0 + q.range(-2, 1), W - 1.3); kit.box(cart, -0.4, 0.1, -0.8, 0.4, 1.15, 0.8, c); kit.box(cart, -0.42, 1.15, -0.82, 0.42, 1.2, 0.82, STEEL); if (q.chance(0.6)) { kit.pole(cart, [0, 1.2, 0.6], [0, 2.7, 0.6], 0.03, 0.03, 5, WHITE); kit.box(cart, -1, 2.62, -1.3, 1, 2.7, 1.3, c); }
+      const cart = spot(pit, d0 + q.range(-2, 1), W - 1.3); s.block(cart, -0.42, 0, -0.82, 0.42, 1.2, 0.82); kit.box(cart, -0.4, 0.1, -0.8, 0.4, 1.15, 0.8, c); kit.box(cart, -0.42, 1.15, -0.82, 0.42, 1.2, 0.82, STEEL); if (q.chance(0.6)) { kit.pole(cart, [0, 1.2, 0.6], [0, 2.7, 0.6], 0.03, 0.03, 5, WHITE); kit.box(cart, -1, 2.62, -1.3, 1, 2.7, 1.3, c); }
       for (let j = 0; j < 3; j++) { const t = spot(pit, d0 + 2.4 + j * 0.72, W - 0.55); for (let m = q.int(1, 3); m > 0; m--) kit.drum(shift(t, 0, (m - 1) * 0.3, 0), [0, 0, 0], [0, 0.28, 0], 0.34, 10, BLACK); } for (let j = 0; j < 2; j++) kit.drum(spot(pit, d0 - 2.6 - j * 0.45, W - 0.5), [0, 0, 0], [0, 0.62, 0], 0.15, 8, RED);
       for (let j = q.int(3, 6); j > 0; j--) person(kit, spot(pit, d0 + q.range(-3.6, 3.6), W - q.range(0.45, 3.6), 0, -90 + q.bell(40)), q.chance(0.75) ? color : q.pick(SHIRTS), q); if (q.chance(0.5)) person(kit, spot(pit, d0 + q.range(-3, 3), W + 0.17, 0.46, -90), color, q);
       const board = spot(pit, d0 + 3.4, W + 0.2, 0, 0); if (q.chance(0.7)) { kit.pole(board, [0, 0.8, 0], [1.6, 2.7, 0], 0.025, 0.02, 4, WHITE); kit.box(board, 1.3, 2.5, -0.02, 1.95, 3.1, 0.02, c); }
@@ -124,16 +124,16 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
   /** Trucks behind the pits, sheds, campers with their people, and the tower that shows who leads. */
   function infield(): void {
     const s = list[0], kit = s.soup(look.kit()), q = r.fork('infield'), y = 0.06, trim = [0x2c4a7c, 0x8c2a24, 0x24282e, 0x2f5c44, 0xb08a3a, 0x5c7e9c, 0x7a3a22], paint = [0x7a8a9a, 0x8c2a24, 0xc8c4b8, 0x24282e, 0x3c5c44, 0xb0aca0, 0x9a7a4a, 0x3c5478], n = Math.floor((S * 0.78) / 4.6);
-    for (let k = 0; k < n; k++) if (q.chance(0.9)) hauler(kit, place((k - (n - 1) / 2) * 4.6, y, back - 34 + q.bell(0.5), 180 + q.bell(0.8)), ...(q.chance(0.55) ? [hue(q.pick([0xd8d6cc, 0xc8cacc, 0xe0dcd0]), 0.5), hue(trim[(k * 3) % trim.length], 0.5)] as const : [hue(trim[(k * 5) % trim.length], 0.5), hue(q.pick([0xd8d6cc, 0xb8a050, 0x20242c]), 0.5)] as const));
-    for (const x of [-S * 0.2, S * 0.2]) shed(s, look, place(x, y, back - 14, 0), Math.min(44, S * 0.3), 8, hue(q.pick([0xb01a14, 0x1c4a94]), 0.6)); for (let k = 0; k < 9; k++) pickup(kit, place(q.range(-S * 0.42, S * 0.42), y, back - 23 + q.bell(1), 90 + q.bell(4)), hue(q.pick(paint), 0.4));
+    for (let k = 0; k < n; k++) if (q.chance(0.9)) hauler(s, place((k - (n - 1) / 2) * 4.6, y, back - 34 + q.bell(0.5), 180 + q.bell(0.8)), ...(q.chance(0.55) ? [hue(q.pick([0xd8d6cc, 0xc8cacc, 0xe0dcd0]), 0.5), hue(trim[(k * 3) % trim.length], 0.5)] as const : [hue(trim[(k * 5) % trim.length], 0.5), hue(q.pick([0xd8d6cc, 0xb8a050, 0x20242c]), 0.5)] as const));
+    for (const x of [-S * 0.2, S * 0.2]) shed(s, look, place(x, y, back - 14, 0), Math.min(44, S * 0.3), 8, hue(q.pick([0xb01a14, 0x1c4a94]), 0.6)); for (let k = 0; k < 9; k++) pickup(s, place(q.range(-S * 0.42, S * 0.42), y, back - 23 + q.bell(1), 90 + q.bell(4)), hue(q.pick(paint), 0.4));
     // Campers keep clear of what the cameras in the turns look at: low things only near the track.
-    const taken: [number, number][] = [], park = (x: number, z: number, turnBy: number) => { if (taken.some((t) => Math.hypot(t[0] - x, t[1] - z) < 8.2) || Math.hypot(Math.abs(x) - hub, z + depth / 2) < 7) return; taken.push([x, z]); if (q.chance(0.72)) camper(kit, place(x, y, z, turnBy), q); else { pickup(kit, place(x, y, z, turnBy + 90), hue(q.pick(paint), 0.45)); for (let j = q.int(2, 5); j > 0; j--) person(kit, place(x + q.bell(3.5), y, z + q.bell(3.5), q.range(0, 360)), q.pick(SHIRTS), q); } };
+    const taken: [number, number][] = [], park = (x: number, z: number, turnBy: number) => { if (taken.some((t) => Math.hypot(t[0] - x, t[1] - z) < 8.2) || Math.hypot(Math.abs(x) - hub, z + depth / 2) < 7) return; taken.push([x, z]); if (q.chance(0.72)) camper(s, place(x, y, z, turnBy), q); else { pickup(s, place(x, y, z, turnBy + 90), hue(q.pick(paint), 0.45)); for (let j = q.int(2, 5); j > 0; j--) person(kit, place(x + q.bell(3.5), y, z + q.bell(3.5), q.range(0, 360)), q.pick(SHIRTS), q); } };
     for (let k = 0; k < 190; k++) park(q.range(-S * 0.55, S * 0.55), q.range(-depth + half + APRON + 26, back - 56), q.pick([0, 90, 180, 270]) + q.bell(12)); for (const f of [-1, 1]) for (let k = 0; k < 16; k++) { const a = q.range(0, 6.28), d = q.range(10, Math.min(30, depth * 0.17)); park(f * hub + Math.cos(a) * d, -depth / 2 + Math.sin(a) * d, (a * 180) / Math.PI + q.bell(14)); }
     for (const [i, t] of taken.entries()) if (i % 3 === 0) flag(kit, place(t[0] + 1.6, y, t[1] - 2, 90 + q.bell(40)), 0, q.range(5, 7.5), hue(q.pick([0xc81c1c, 0xe8e4d8, 0x1c3c94, 0xe0b818]), 0.85), t[0], 0.9);
-    for (let k = 0; k < 60; k++) person(kit, place(q.range(-S * 0.46, S * 0.46), y, back - q.range(7, 28), q.range(0, 360)), q.pick(SHIRTS), q); for (let k = 0; k < 7; k++) kit.box(place(-S * 0.44 + k * 1.3, y, back - 48, 0), -0.55, 0, -0.55, 0.55, 2.3, 0.55, hue(0x2c6a9a, 0.6), 'D');
+    for (let k = 0; k < 60; k++) person(kit, place(q.range(-S * 0.46, S * 0.46), y, back - q.range(7, 28), q.range(0, 360)), q.pick(SHIRTS), q); for (let k = 0; k < 7; k++) { const p = place(-S * 0.44 + k * 1.3, y, back - 48, 0); kit.box(p, -0.55, 0, -0.55, 0.55, 2.3, 0.55, hue(0x2c6a9a, 0.6), 'D'); s.block(p, -0.55, 0, -0.55, 0.55, 2.3, 0.55); }
     // The scoring tower: places in white, car numbers in amber bulbs.
     const p = place(-14, y, back - 9.5, 0), top = 23.5, bulbs = s.soup(look.bulbs()), cars = [3, 11, 28, 43, 9, 27, 17, 5, 22, 44, 88, 15], font = q.fork('order'); for (let k = cars.length - 1; k > 0; k--) { const j = font.int(0, k); [cars[k], cars[j]] = [cars[j], cars[k]]; }
-    kit.box(p, -1.35, 0, -1.35, 1.35, top, 1.35, hue(0x16181a, 0.85), 'D'); kit.box(p, -1.6, top, -1.6, 1.6, top + 0.2, 1.6, WHITE); for (let f = 0; f < 4; f++) { const v = place(p.x, y, p.z, f * 90), t = shift(v, 0, 0, 1.36); for (let k = 0; k < 10; k++) { const yy = top - 3.6 - k * 1.86; digits(kit, t, String(k + 1), -0.78, yy + 0.1, 0.95, WHITE); digits(bulbs, t, String(cars[k]), 0.42, yy, 1.3, 0); } poster(s.soup(boards), shift(t, 0, top - 2, 0.02), 2.6, 1.7, sponsor(f + 2)); }
+    s.block(p, -1.35, 0, -1.35, 1.35, top, 1.35); kit.box(p, -1.35, 0, -1.35, 1.35, top, 1.35, hue(0x16181a, 0.85), 'D'); kit.box(p, -1.6, top, -1.6, 1.6, top + 0.2, 1.6, WHITE); for (let f = 0; f < 4; f++) { const v = place(p.x, y, p.z, f * 90), t = shift(v, 0, 0, 1.36); for (let k = 0; k < 10; k++) { const yy = top - 3.6 - k * 1.86; digits(kit, t, String(k + 1), -0.78, yy + 0.1, 0.95, WHITE); digits(bulbs, t, String(cars[k]), 0.42, yy, 1.3, 0); } poster(s.soup(boards), shift(t, 0, top - 2, 0.02), 2.6, 1.7, sponsor(f + 2)); }
   }
   function stands(): void {
     const q = r.fork('stands'), foot = wall + 6.2, block = (d: number, k: number, rows: number, ends: [boolean, boolean], flare = 0, color?: number) => { const p = spot(route, wrap(d), foot, 0, 90), y = middle(d) + (wall + 0.35) * tilt(d); standBlock(at0(d), look, { ...p, y: y - 0.4 }, k, { rows, crowd: o.crowd, ends, flare, up: 1.5, color }, q); };
@@ -143,7 +143,7 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
     const far = R + foot, per = (16.1 * R) / far; for (const mid of [S / 2 + turn / 2, L / 2 + S / 2 + turn / 2]) { const n = Math.floor((turn * 0.6) / per); for (let k = 0; k < n; k++) block(mid + (k - (n - 1) / 2) * per, k + 7, 15, [k === 0, k === n - 1], (8 * 0.92) / far); }
     // Press box above the front stretch.
     const s = list[0], kit = s.soup(look.kit()), p = spot(route, 0, foot, 0, 90), t = { ...p, y: middle(0) + wall * tilt(0) + 1.1 + 1.3 + 24 * 0.46 }, D = -0.4 - 24 * 0.92, wide = Math.min(30, S * 0.16);
-    kit.box(t, -wide, 1.6, D - 5, wide, 5, D - 0.5, hue(0xd8d6cc, 0.6)); kit.box(t, -wide + 0.6, 2.6, D - 0.52, wide - 0.6, 4.2, D - 0.44, hue(0x10161a, 0.12)); for (let x = -wide + 0.6; x < wide; x += 2.2) kit.box(t, x - 0.04, 2.6, D - 0.45, x + 0.04, 4.2, D - 0.38, WHITE); for (let x = -wide + 1; x < wide; x += 6) for (const z of [D - 4.6, D - 1]) kit.box(t, x - 0.15, -14, z - 0.15, x + 0.15, 1.6, z + 0.15, GREY, 'UD'); for (const x of [-1, 0, 1]) poster(s.soup(boards), shift(t, x * wide * 0.62, 5.05, D - 0.6), 8, 2, sponsor(x + 3), kit);
+    kit.box(t, -wide, 1.6, D - 5, wide, 5, D - 0.5, hue(0xd8d6cc, 0.6)); kit.box(t, -wide + 0.6, 2.6, D - 0.52, wide - 0.6, 4.2, D - 0.44, hue(0x10161a, 0.12)); for (let x = -wide + 0.6; x < wide; x += 2.2) kit.box(t, x - 0.04, 2.6, D - 0.45, x + 0.04, 4.2, D - 0.38, WHITE); s.solid('metal').box(t, -wide, 1.6, D - 5, wide, 5, D - 0.5, 0); for (let x = -wide + 1; x < wide; x += 6) for (const z of [D - 4.6, D - 1]) { kit.box(t, x - 0.15, -14, z - 0.15, x + 0.15, 1.6, z + 0.15, GREY, 'UD'); s.block(t, x - 0.15, -14, z - 0.15, x + 0.15, 1.6, z + 0.15); } for (const x of [-1, 0, 1]) poster(s.soup(boards), shift(t, x * wide * 0.62, 5.05, D - 0.6), 8, 2, sponsor(x + 3), kit);
     for (let x = -wide; x <= wide; x += 6) flag(kit, shift(t, x, 0, D - 2), 5, 9, hue(q.pick([0xc81c1c, 0xe8e4d8, 0x1c3c94]), 0.85), x);
     // The man with the flags stands over the wall, right at the line.
     const m = spot(route, 2, wall + 0.2, 0, 90), f = FENCE + 0.35; for (const x of [-1.1, 1.1]) kit.pole(m, [x, -0.4, -0.7], [x, f + 2.4, -0.7], 0.06, 0.06, 6, STEEL); kit.box(m, -1.25, f - 0.1, -0.8, 1.25, f, 1.1, GREY); for (const yy of [0.55, 1.05]) { kit.box(m, -1.25, f + yy - 0.02, 1.06, 1.25, f + yy + 0.02, 1.1, WHITE); for (const x of [-1.25, 1.21]) kit.box(m, x, f + yy - 0.02, -0.8, x + 0.04, f + yy + 0.02, 1.1, WHITE); } kit.box(m, -1.4, f + 2.35, -0.9, 1.4, f + 2.43, 1.2, RED);
@@ -152,7 +152,7 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
   /** Light poles behind the stands: most short tracks raced on Saturday nights. */
   function poles(): void {
     const n = Math.max(10, Math.round(L / 95)), glass = 'flood lamp';
-    for (let k = 0; k < n; k++) { const d = ((k + 0.5) / n) * L, s = at0(d), p = on(d, wall + 32, 90), H = 31 - p.y, kit = s.soup(look.kit()), lit = s.soup(look.glow(glass, '#eaf2ff', 60000)); kit.pole(p, [0, -0.5, 0], [0, H + 1.5, 0], 0.28, 0.14, 7, GREY); for (let j = 0; j < 3; j++) { kit.box(p, -2.2, H - 1.5 + j * 1.1, -0.1, 2.2, H - 1.4 + j * 1.1, 0.1, GREY); for (let m = -2; m <= 2; m++) { kit.box(p, m * 0.85 - 0.3, H - 1.4 + j * 1.1, 0.02, m * 0.85 + 0.3, H - 0.8 + j * 1.1, 0.36, GREY, 'F'); lit.box(p, m * 0.85 - 0.26, H - 1.36 + j * 1.1, 0.3, m * 0.85 + 0.26, H - 0.84 + j * 1.1, 0.34, 0, 'F'); } } const a = shift(p, 0, H, 0.7), b = shift(p, 0, -H * 0.02, 34); w.lamps.push({ d, at: [a.x, a.y, a.z], aim: [b.x - a.x, b.y - a.y, b.z - a.z], lm: 520000, kelvin: 4600, angle: 96, soft: 0.7, radius: 0.8 }); w.glints.add(a.x, a.y, a.z, 0xf0f6ff, 90000, 1.1, 60); }
+    for (let k = 0; k < n; k++) { const d = ((k + 0.5) / n) * L, s = at0(d), p = on(d, wall + 32, 90), H = 31 - p.y, kit = s.soup(look.kit()), lit = s.soup(look.glow(glass, '#eaf2ff', 60000)); s.block(p, -0.26, -0.5, -0.26, 0.26, 6, 0.26); kit.pole(p, [0, -0.5, 0], [0, H + 1.5, 0], 0.28, 0.14, 7, GREY); for (let j = 0; j < 3; j++) { kit.box(p, -2.2, H - 1.5 + j * 1.1, -0.1, 2.2, H - 1.4 + j * 1.1, 0.1, GREY); for (let m = -2; m <= 2; m++) { kit.box(p, m * 0.85 - 0.3, H - 1.4 + j * 1.1, 0.02, m * 0.85 + 0.3, H - 0.8 + j * 1.1, 0.36, GREY, 'F'); lit.box(p, m * 0.85 - 0.26, H - 1.36 + j * 1.1, 0.3, m * 0.85 + 0.26, H - 0.84 + j * 1.1, 0.34, 0, 'F'); } } const a = shift(p, 0, H, 0.7), b = shift(p, 0, -H * 0.02, 34); w.lamps.push({ d, at: [a.x, a.y, a.z], aim: [b.x - a.x, b.y - a.y, b.z - a.z], lm: 520000, kelvin: 4600, angle: 96, soft: 0.7, radius: 0.8 }); w.glints.add(a.x, a.y, a.z, 0xf0f6ff, 90000, 1.1, 60); }
   }
   /** Caution lights on the wall: red, yellow, green. */
   function lights(): Group {
@@ -162,7 +162,7 @@ export function oval(g: Game, o: { km: number; banking: number; width: number; s
   }
   /** Where the network puts its cameras: head-on over the wall at the end of both straights, in the middle of both turns, low on the grass where the cars come out. */
   function towers(): TvCamera[] {
-    const out: TvCamera[] = [], q = r.fork('television'), add = (t: Spot, H: number, from: number, to: number) => { scaffold(at0(route.nearest(t).distance).soup(look.kit()), t, H, q, 1.2); const p = shift(t, 0, H + LENS.up, LENS.front); out.push({ position: new V3(p.x, p.y, p.z), from: wrap(from), to: to > L ? to - L : to }); }, H0 = S / 2;
+    const out: TvCamera[] = [], q = r.fork('television'), add = (t: Spot, H: number, from: number, to: number) => { scaffold(at0(route.nearest(t).distance), t, H, q, 1.2); const p = shift(t, 0, H + LENS.up, LENS.front); out.push({ position: new V3(p.x, p.y, p.z), from: wrap(from), to: to > L ? to - L : to }); }, H0 = S / 2;
     // Beyond the end of a straight, just outside the wall, high enough to look over the fence.
     const over = (far: number) => { let d = far, side = 0; const a = route.pose(far, newPose()); for (let e = 5; e < 120 && side < wall + 2.6; e += 0.5) { const n = route.nearest({ x: a.x + Math.sin(a.heading) * e, z: a.z - Math.cos(a.heading) * e }); d = n.distance; side = n.side; } return on(d, wall + 2.6, 90); }, clear = (t: Spot) => { const n = route.nearest(t); return middle(n.distance) + wall * tilt(n.distance) + FENCE + 1.5 - t.y - LENS.up; };
     const grassy = (d: number): TvCamera => { const p = on(d, apron - 1.6); return { position: new V3(p.x, p.y + 1.3, p.z), from: 0, to: 0 }; };

@@ -1,14 +1,19 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import * as THREE from 'three/webgpu';
 import { RayWorld } from '../engine/src/light/rays.ts';
+import { SceneSync } from '../engine/src/render/sync.ts';
 
 (globalThis as any).GPUBufferUsage ??= { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4 };
 /** Two triangles, 4 x 4 m, facing +Z. */
 const wall = { pos: new Float32Array([-2, -2, 0, 2, -2, 0, 2, 2, 0, -2, -2, 0, 2, 2, 0, -2, 2, 0]), nrm: new Float32Array(18).map((_, i) => (i % 3 === 2 ? 1 : 0)), uv: new Float32Array(12), slot: new Uint16Array(2) };
 const at = (x: number, y: number, z: number) => [1, 0, 0, x, 0, 1, 0, y, 0, 0, 1, z], p = (x: number, y: number, z: number) => ({ x, y, z });
 
+/** A graphics card that takes everything and does nothing. */
+const card = (): any => ({ buffer: (label: string, size: number) => ({ label, size, destroy() {} }), device: { limits: { maxStorageBufferBindingSize: 1 << 30 }, queue: { writeBuffer() {}, submit() {} }, createCommandEncoder: () => ({ copyBufferToBuffer() {}, finish() {} }) } });
+
 test('cameras find out on the processor what hides a place', () => {
-  const gpu: any = { buffer: (label: string, size: number) => ({ label, size, destroy() {} }), device: { limits: { maxStorageBufferBindingSize: 1 << 30 }, queue: { writeBuffer() {}, submit() {} }, createCommandEncoder: () => ({ copyBufferToBuffer() {}, finish() {} }) } };
+  const gpu = card();
   const w = new RayWorld(gpu), brick = w.mesh(wall as any, [{ userData: {}, alphaTest: 0 } as any]), glass = w.mesh(wall as any, [{ userData: { surface: { noShadow: true } }, alphaTest: 0 } as any]), leaf = w.mesh(wall as any, [{ userData: { surface: { lets: 0.55 } }, alphaTest: 0 } as any]);
   assert.ok(w.clear(p(0, 0, 5), p(0, 0, -5)), 'an empty world hides nothing');
   const b = w.add(brick, [1], at(0, 0, 0), 0); w.commit();
@@ -17,4 +22,25 @@ test('cameras find out on the processor what hides a place', () => {
   w.add(glass, [2], at(0, 0, 0), 0); w.commit(); assert.ok(w.clear(p(0, 0, 5), p(0, 0, -5)), 'one sees through glass');
   w.add(leaf, [3], at(0, 0, 0), 0); w.commit(); assert.ok(w.clear(p(0.9, 0.2, 5), p(0.9, 0.2, -5)), 'one leaf does not hide'); w.add(leaf, [3], at(0, 0, 1), 0); w.add(leaf, [3], at(0, 0, 2), 0); w.commit(); assert.equal(w.clear(p(0.9, 0.2, 5), p(0.9, 0.2, -5)), false, 'many leaves do');
   for (let i = 0; i < 400; i++) w.add(brick, [1], at(100 + (i % 20) * 6, 0, Math.floor(i / 20) * 6), 0); w.commit(); assert.equal(w.clear(p(112, 1, 200), p(112, 1, -20)), false, 'a whole town of walls'); assert.ok(w.clear(p(115, 1, 200), p(115, 1, -20)), 'and the gap between two rows');
+});
+
+/** A scene and the light's idea of it. `draw` is one picture, in the order in which the engine does it; it returns how many things count as still and as moving. */
+const stage = () => {
+  const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(), shape = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshStandardMaterial();
+  return { scene, draw: () => { scene.updateMatrixWorld(); sync.update(scene); rays.commit(); return [rays.stats.still, rays.stats.moving]; }, box: () => new THREE.Mesh(shape, mat), boxes: (n: number) => { const m = new THREE.InstancedMesh(shape, mat, n); for (let i = 0; i < n; i++) m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i % 25, 0, Math.floor(i / 25))); return m; } };
+};
+test('still things that come in while a game runs stay still, however deep in a place they stand', () => {
+  const { scene, draw, box, boxes } = stage(); scene.add(box()); for (let i = 0; i < 3; i++) assert.deepEqual(draw(), [1, 0]);
+  // A second scene behind a cut: place, part and crowns are new in one and the same step, none has ever worked out where it is.
+  const place = new THREE.Group(), part = new THREE.Group(), crowns = boxes(500), hut = box(); place.position.set(40, 1, -7); place.rotation.y = 0.7; part.scale.setScalar(1.3); part.position.x = 3; part.add(crowns, hut); place.add(part); scene.add(place);
+  for (let i = 0; i < 4; i++) assert.deepEqual(draw(), [502, 0], `picture ${i + 1} after they came`);
+  // The crowns round the camera change while somebody walks through a large wood.
+  for (let k = 0; k < 3; k++) { part.visible = false; assert.deepEqual(draw(), [1, 0]); part.visible = true; for (let i = 0; i < 3; i++) assert.deepEqual(draw(), [502, 0], `shown again, picture ${i + 1}`); }
+});
+test('what comes in and moves in the very next step counts as moving at once', () => {
+  const { scene, draw, box, boxes } = stage(); scene.add(box()); draw(); draw();
+  const knife = box(); scene.add(knife); assert.deepEqual(draw(), [2, 0], 'just put there'); knife.position.y += 0.02; assert.deepEqual(draw(), [1, 1], 'thrown');
+  const car = new THREE.Group(); car.position.set(12, 0, 3); car.add(box(), boxes(4)); scene.add(car); assert.deepEqual(draw(), [6, 1], 'set down'); car.position.x += 0.01; assert.deepEqual(draw(), [1, 6], 'driving off, with all that hangs on it');
+  const birds = boxes(9); scene.add(birds); assert.deepEqual(draw(), [10, 6]); birds.setMatrixAt(4, new THREE.Matrix4().makeTranslation(0, 3, 0)); birds.instanceMatrix.needsUpdate = true; assert.deepEqual(draw(), [1, 15], 'one of a flock has flown up');
+  const later = box(); scene.add(later); for (let i = 0; i < 5; i++) draw(); later.rotation.y = 0.001; assert.deepEqual(draw(), [1, 16], 'a door that stood still for a while');
 });

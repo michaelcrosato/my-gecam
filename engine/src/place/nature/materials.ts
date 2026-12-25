@@ -2,10 +2,11 @@ import { isBranch } from './branches.ts';
 import { Color, type Material, MeshStandardNodeMaterial, type Texture } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { type PlantNodes, wind } from './flora.ts';
-import { NOISE_WGSL } from './noise.ts';
+import { wrapTexture } from '../../render/interop.ts';
+import { noise2, NOISE_WGSL, smooth } from './noise.ts';
 import type { Palette } from './palette.ts';
 
-const { fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
+const { varying, fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
 const NOISE = wgsl(NOISE_WGSL);
 /** Smooth noise -1..1 at a point given in metres divided by its size. */
 export const noise = wgslFn('fn plantNoise(p: vec2f) -> f32 { return noise2(p); }', [NOISE]);
@@ -174,6 +175,18 @@ function swash(w: any, up: any): { foam: any; film: any; wet: any } {
   };
   const a = one(0), b = one(1);
   return { foam: max(a.foam, b.foam).clamp(0, 1), film: max(a.film, b.film), wet: smoothstep(0.2, 0.09, up.add(noise(w.div(3.1)).mul(0.015))) };
+}
+/** Metres the swell stands above the still water, `off` metres out from its edge: what `seaMaterial` draws, for whoever has to know whether a lens is under it. */
+export function swell(off: number, x: number, t: number): number {
+  const o = Math.max(0, off), at = noise2(x / 31, 2.5) * 0.45, ph = Math.log(o * 0.25 + 5) * 4 - 6.438 + (t * 2) / PERIOD + at * 2, s = (a: number, b: number) => smooth(a, b, off);
+  return (Math.cos(ph * 6.2832) * 0.5 + 0.5) ** 3 * s(0.5, 10) * (s(110, 28) * 0.8 + 0.2) * (noise2(x / 19, t / 9) * 0.3 + 0.8) * 0.36;
+}
+/** Green murk round a lens that is under water: lighter towards the surface, nothing to be seen beyond an arm's length. */
+export function murkMaterial(sky: GPUTexture): Material {
+  const m = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: 1, color: 0x000000 }), up = positionGeometry.y.toVarying(), p = positionGeometry.xz.toVarying(), S = texture(wrapTexture(sky)), light = varying([0.05, 0.3, 0.55, 0.8].map((a) => S.sample(vec2(a, 0.2)).level(0).rgb).reduce((a: any, b: any) => a.add(b)).div(4)), t = wind.now;
+  const play = noise(p.mul(2.6).add(vec2(t.mul(0.35), t.mul(-0.22)))).mul(0.5).add(noise(p.mul(6.1).sub(t.mul(0.4))).mul(0.3));
+  m.emissiveNode = dot(light, vec3(0.3, 0.6, 0.1)).mul(vec3(0.075, 0.2, 0.165)).mul(smoothstep(-1, 1, up).pow(1.6).mul(1.5).add(0.1)).mul(play.mul(smoothstep(-0.3, 0.8, up)).mul(0.7).add(1)); m.colorNode = vec4(0, 0, 0, 1); m.opacityNode = mix(float(1), float(0.95), smoothstep(0.5, 1, up));
+  return m;
 }
 /** The sea at a beach: a low swell that steepens, breaks and leaves foam. Its mesh carries `off`, metres from the still water's edge. */
 export function seaMaterial(): Material {

@@ -40,8 +40,49 @@ export function mentioned(gameDir, items) {
   // Traffic without names: everyday cars, Japanese ones where the road is.
   if (/\btraffic\s*\((?:(?!\bids\b)[^;])*\)/.test(text)) for (const id of /expressway|tokyo|_jp'/.test(text) ? ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] : ['sedan_us', 'sedan_us_old', 'pickup_us', 'truck_box']) if (Object.hasOwn(items, id)) ids.add(id);
   // What somebody who hunts or is arrested is heard with.
-  for (const [call, sounds] of [[/\.\s*stalk\s*\(/, ['twig_snap', 'branch_snap', 'crawl_brush', 'creature_growl', 'creature_breath', 'creature_scream']], [/\.\s*(?:suspect|arrest|escort)\s*\(/, ['handcuffs', 'cloth_move', 'door_lock', 'car_door']]]) if (call.test(text)) for (const id of sounds) if (Object.hasOwn(items, id)) ids.add(id);
+  for (const [call, sounds] of [[/\.\s*stalk\s*\(/, ['twig_snap', 'branch_snap', 'crawl_brush', 'creature_growl', 'creature_breath', 'creature_scream']], [/\.\s*(?:suspect|arrest|escort)\s*\(/, ['handcuffs', 'cloth_move', 'door_lock', 'car_door']], [/\.\s*boards\s*\(/, ['car_door', 'car_door_in']]]) if (call.test(text)) for (const id of sounds) if (Object.hasOwn(items, id)) ids.add(id);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
+  return ids;
+}
+/** Source without its comments. */
+const bare = (text) => text.replace(/('(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`)|\/\/[^\n]*|\/\*[\s\S]*?\*\//g, (_, word) => word ?? ' ');
+/** Up to the bracket that closes, cut at every comma that stands in no bracket of its own. `end` is the place behind it. */
+function listed(text, from) {
+  const parts = []; let depth = 0, i = from, last = from;
+  for (; i < text.length; i++) { const c = text[i]; if (c === "'" || c === '"' || c === '`') { for (i++; i < text.length && text[i] !== c; i++) if (text[i] === '\\') i++; } else if ('([{'.includes(c)) depth++; else if (')]}'.includes(c)) { if (!depth--) break; } else if (c === ',' && !depth) { parts.push(text.slice(last, i).trim()); last = i + 1; } }
+  parts.push(text.slice(last, i).trim()); return { parts: parts.filter(Boolean), end: i + 1 };
+}
+const ELSE = Symbol('worked out while the game runs');
+/** The options of a call as they are written: { kind: 'suburb', at: ELSE }. Null when they come from somewhere else. */
+function written(args) {
+  if (!args.length) return {}; const text = args[0].replace(/\s+as\s+\w+$/, ''); if (text[0] !== '{') return null;
+  const o = {}; for (const part of listed(text, 1).parts) {
+    const m = /^(['"]?)(\w+)\1\s*(?::\s*([\s\S]+))?$/.exec(part); if (!m) return null; // ...more, [key]: value
+    const v = m[3]?.replace(/\s+as\s+\w+$/, '').trim(); o[m[2]] = v === undefined ? ELSE : /^(['"`])[\w -]*\1$/.test(v) ? v.slice(1, -1) : /^-?[\d.]+$/.test(v) ? +v : v === 'true' ? true : v === 'false' ? false : /^\[\s*\]$/.test(v) ? [] : ELSE;
+  }
+  return o;
+}
+/**
+ * Which kits of g.place.<name> a game may need: those its test run noted (`noted`), and those its other calls name, for a player goes where the test run did not.
+ * When a call works its kind out, every kind counts that stands anywhere in the source as a word; what cannot be told takes the whole kit.
+ * With `noted` empty, only calls that are plainly without a seed count.
+ */
+export function kitsFor(gameDir, items, name, noted) {
+  const id = 'place:' + name, narrow = items[id]?.data?.narrow, ids = new Set(noted.map((k) => (Object.hasOwn(items, k) ? k : id)));
+  const text = bare(sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n')), calls = [...text.matchAll(new RegExp(`\\bplace\\s*(?:as\\s+\\w+\\s*\\)\\s*)?\\??\\.\\s*${name}\\b\\s*(\\()?`, 'g'))].map((m) => (m[1] ? written(listed(text, m.index + m[0].length).parts) : null));
+  if (!noted.length) { const plain = calls.filter((o) => o && !('seed' in o)); if (!plain.length) return ids; calls.splice(0, calls.length, ...plain); }
+  else if (!calls.length || /\bplace\s*(?:as\s+\w+\s*\)\s*)?\[|=\s*[\w.]*\bplace\s*[;,)\n]/.test(text)) calls.push(null); // g.place[kind](), const { street } = g.place
+  if (!narrow) return ids.add(id);
+  const spoken = (word) => new RegExp(`\\b${word}\\b`).test(text); // with or without quotes: { suburb: 3, desert: 5 } names two kinds
+  for (const o of calls) {
+    /** What an option may be in one run or another. */
+    const may = Object.entries(narrow.defaults).map(([key, usual]) => {
+      if (o && !(key in o)) return [usual]; if (o && o[key] !== ELSE) return [o[key]];
+      const words = narrow.words[key]?.filter(spoken); if (words) return o ? (words.length ? words : [ELSE]) : [...words, usual];
+      return o || new RegExp(`\\b${key}\\b`).test(text) ? [ELSE] : [usual];
+    }), keys = Object.keys(narrow.defaults), same = (p, q) => p === q || (Array.isArray(p) && Array.isArray(q) && !p.length && !q.length);
+    for (const row of may.reduce((rows, list) => rows.flatMap((r) => list.map((v) => [...r, v])), [[]])) { const k = narrow.kits.find(({ when }) => Object.entries(when).every(([key, want]) => same(row[keys.indexOf(key)], want))), kit = k ? `${id}:${k.name}` : id; ids.add(Object.hasOwn(items, kit) ? kit : id); }
+  }
   return ids;
 }
 /** Ids the engine asks for by itself, such as footsteps: a build finds them, nobody has to write them down. */

@@ -45,7 +45,9 @@ export function cabin(g: Game, opts: CabinOptions = {}): BuiltHouse {
         const ply = tileOr(look, 'siding_bare', { age: 1, tint: '#c9baa4' }, '#5a4c3e'); for (const q of c.shell.windows) if (q.level === 0 && r.chance(0.45)) { const out = q.way > 0 ? -1 : 1, x = q.wall.axis === 'x'; for (let i = 0; i < 4; i++) { const y = q.y - q.height / 2 + 0.12 + i * 0.34 + r.bell(0.03), t = r.bell(0.05); b.with(board(x ? q.x : q.wall.c + out * 0.17, y, x ? q.wall.c + out * 0.17 : q.z, x ? 0 : Math.PI / 2, t), () => b.box(ply, -0.62, -0.07, -0.012, 0.62, 0.07, 0.012, undefined, 'x')); } }
         for (const m of c.rooms) if (m && (m.info.name === 'landing' || m.info.name === 'child' || m.info.name === 'bedroom')) for (const e of m.space.edges) if (e.b - e.a > 1.1 && r.chance(m.info.name === 'child' ? 0.95 : 0.6)) for (let i = 0; i < (e.b - e.a > 3 ? 2 : 1); i++) { const w3 = r.range(1.0, 1.5), s = r.range(e.a + w3 / 2, e.b - w3 / 2); if (![...e.doors, ...e.windows.map((q) => [q.a, q.b])].some(([p0, p1]) => s + w3 / 2 > p0 - 0.05 && s - w3 / 2 < p1 + 0.05)) m.hang(e, s, () => m.t.stain('sheet_handprints', 0, w3, w3, r.range(0.75, 1.25), 0.005)); }
       }
-      surround(c, 'woods', [-7, -6, 7, 9], -drop + 0.35, r.fork('far'), false);
+      // Built before the land, its yard is claimed: the wood levels out there. Then the floor of the yard is the cabin's own, as with every house: the land round it lies lower.
+      const yard = -drop + 0.35, own = !(c as any).ground; if (own) { b.zone = 'terrain'; b.box(tileOr(look, 'lawn_mown', { age: 1, tint: '#a8794a' }, '#4a4030'), -7, yard - 0.2, -6, 7, yard - 0.03, 9, 'Y'); solids.box('grass', -7, yard - 0.5, -6, 7, yard - 0.03, 9); b.zone = 'outside'; }
+      surround(c, 'woods', [-7, -6, 7, 9], yard, r.fork('far'), own);
       c.spots.porch = [0.35, 0, 3.9]; c.spots.clearing = [0.35, -drop + 0.4, z + 3]; c.spots.corner = [-3.4, H + 0.28, -2.5];
     } });
 }

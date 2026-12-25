@@ -4,7 +4,7 @@ import { fail, options } from '../core/errors.ts';
 import { type Bvh2, buildBvh2 } from '../light/bvh/build.ts';
 import { findPath, roomy } from './paths.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
-import type { Claim } from './claims.ts';
+import type { Claimed } from './claims.ts';
 import { Tumbling } from './tumble.ts';
 
 /** One solid mesh in the world. */
@@ -43,9 +43,11 @@ export class World implements WorldPart {
   }
 
   /** Who has built where. Land that comes later asks here; land that is there already is told (`onClaim`). */
-  readonly claims: Claim[] = [];
-  readonly onClaim: ((c: Claim) => void)[] = [];
-  claim(c: Claim): void { this.claims.push(c); for (const f of this.onClaim) f(c); }
+  readonly claims: Claimed[] = [];
+  readonly onClaim: ((c: Claimed) => void)[] = [];
+  claim(c: Claimed): void { this.claims.push(c); for (const f of this.onClaim) f(c); }
+  /** Where a land ends for whoever is on foot: metres left from a place, negative beyond. It holds on that land's own ground only: a road that lies over it, or somebody's yard, leads on. */
+  readonly ends: { land: Object3D; left(x: number, z: number): number }[] = [];
 
   /** Makes something that is not a mesh solid, for example ground worked out by a function: it answers the same questions as a TriMesh, in world space. Taken away with remove(owner). */
   heights(owner: Object3D, solid: { min: Vector3; max: Vector3; surface: Surface }): void {
@@ -83,7 +85,8 @@ export class World implements WorldPart {
     this.moving = this.moving.filter((x) => !under(x.owner) && !under(x.object));
     this.dirty = true;
     this.version++;
-    object.removeFromParent();
+    for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
+    object.removeFromParent(); this.bodies.forget(object);
   }
 
   step(dt: number): void {
@@ -121,15 +124,17 @@ export class World implements WorldPart {
     for (const m of this.moving) if (m.box.min.x <= max.x && m.box.max.x >= min.x && m.box.min.y <= max.y && m.box.max.y >= min.y && m.box.min.z <= max.z && m.box.max.z >= min.z) fn(m);
   }
 
+  /** Did the last ray meet a face from behind? */
+  private back = false;
   private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): Hit | null {
-    let best = max, found: Solid | null = null;
+    let best = max, found: Solid | null = null, mirrored = false;
     const normal = new Vector3(), test = (x: Solid) => {
       if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner) || (x.owner.userData.vehicle && (ignore.includes(x.owner.userData.vehicle) || ignore.includes(x.owner.userData.vehicle.object))))) return;
       o.copy(from).applyMatrix4(x.toLocal);
       d.copy(dir).transformDirection(x.toLocal);
       // Lengths differ when the object is scaled: measure along the local ray.
       const e = x.toLocal.elements, k = Math.hypot(e[0] * dir.x + e[4] * dir.y + e[8] * dir.z, e[1] * dir.x + e[5] * dir.y + e[9] * dir.z, e[2] * dir.x + e[6] * dir.y + e[10] * dir.z);
-      if (x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best * k, raw)) { best = raw.t / k; found = x; normal.set(raw.nx, raw.ny, raw.nz).transformDirection(x.toWorld); }
+      if (x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best * k, raw)) { best = raw.t / k; found = x; normal.set(raw.nx * e[0] + raw.ny * e[1] + raw.nz * e[2], raw.nx * e[4] + raw.ny * e[5] + raw.nz * e[6], raw.nx * e[8] + raw.ny * e[9] + raw.nz * e[10]).normalize(); mirrored = x.toWorld.determinant() < 0; }
     };
     const t = this.tree();
     if (t) {
@@ -151,7 +156,8 @@ export class World implements WorldPart {
     }
     for (const m of this.moving) test(m);
     if (!found) return null;
-    if (normal.dot(dir) > 0) normal.negate();
+    const behind = normal.dot(dir) > 0; if (behind) normal.negate();
+    this.back = behind !== mirrored;
     const hit = found as Solid;
     return { point: new Vector3().copy(from).addScaledVector(dir, best), normal, distance: best, surface: hit.surface, object: hit.object, person: null, vehicle: null };
   }
@@ -177,16 +183,17 @@ export class World implements WorldPart {
   /** The lowest floor with room to stand on; with `from`, the first floor below that height. */
   ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface; none?: true } {
     if (!Number.isFinite(x) || !Number.isFinite(z)) fail('world.ground', `the point is ${x}, ${z}`, 'a calculation before this call produced a broken number.');
-    let y = from ?? 5000, ceiling = Infinity, best: Hit | null = null;
+    let y = from ?? 5000, ceiling = Infinity, best: Hit | null = null, under: Hit | null = null, steep: Hit | null = null;
     const p = new Vector3(x, y, z);
-    for (let i = 0; i < 12; i++) {
+    for (let i = 0; i < 40; i++) {
       p.y = y;
       const h = this.solidRay(p, DOWN, 12000);
       if (!h) break;
-      if (h.normal.y > 0.45 && (from !== undefined || ceiling - h.point.y > 1.5)) { best = h; if (from !== undefined) break; }
+      if (this.back) { if (h.normal.y > 0.45) under ??= h; } else if (h.normal.y > 0.45 && (from !== undefined || ceiling - h.point.y > 1.5)) { best = h; if (from !== undefined) break; } else if (h.normal.y > 0.02 && h.normal.y <= 0.45) steep ??= h;
       ceiling = h.point.y;
       y = h.point.y - 0.02;
     }
+    best ??= steep ?? under; // a cliff has a height too, though nobody can stand there
     return best ? { y: best.point.y, normal: best.normal, surface: best.surface } : { y: 0, normal: UP.clone(), surface: 'dirt', none: true };
   }
 
@@ -200,7 +207,24 @@ export class World implements WorldPart {
     return (Math.atan2(x - from.x, -(z - from.z)) * 180) / Math.PI;
   }
 
+  /** Does whoever stands here stand on that land? */
+  private on(land: Object3D, x: number, y: number, z: number): boolean { for (let o = this.solidRay(s.set(x, y + 0.3, z), DOWN, 12000)?.object ?? null; o; o = o.parent) if (o === land) return true; return false; }
+  /** Is this a place behind the end of a land, where nobody gets on foot? */
+  beyond(x: number, y: number, z: number): boolean { return this.ends.some((e) => e.left(x, z) < -0.05 && this.on(e.land, x, y, z)); }
+  /** Where a land ends nobody gets on, only along and back. Where there is nothing at all below, the world has an edge: it stops a body like a wall. */
   walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
+    const p = body.position, x = p.x, y = p.y, z = p.z, r = this.go(body, dt);
+    for (const e of this.ends) {
+      const l = e.left(p.x, p.z); if (l >= 0) continue; const was = Math.min(0, e.left(x, z)); if (was - l < 1e-6 || !this.on(e.land, p.x, p.y, p.z)) continue;
+      // Straight back to the line, twice because it bends; what is left of his speed leads along it.
+      for (let i = 0, out = was - l; i < 2 && out > 0; i++, out = was - e.left(p.x, p.z)) { const h = 0.2, gx = (e.left(p.x + h, p.z) - e.left(p.x - h, p.z)) / (2 * h), gz = (e.left(p.x, p.z + h) - e.left(p.x, p.z - h)) / (2 * h), k = gx * gx + gz * gz; if (k < 0.01) { p.x = x; p.z = z; break; } p.x += (gx / k) * out; p.z += (gz / k) * out; const v = Math.min(0, body.velocity.x * gx + body.velocity.z * gz) / k; body.velocity.x -= gx * v; body.velocity.z -= gz * v; }
+      if (r.grounded) { const f = this.solidRay(s.set(p.x, p.y + 0.4, p.z), DOWN, 0.8); if (f) p.y = f.point.y; }
+    }
+    const nothing = (a: number, b: number) => !this.solidRay(s.set(a, y + 0.3, b), DOWN, 12000);
+    if ((p.x !== x || p.z !== z) && nothing(p.x, p.z) && !nothing(x, z)) { const px = p.x, pz = p.z; if (!nothing(px, z)) p.z = z; else if (!nothing(x, pz)) p.x = x; else { p.x = x; p.z = z; } if (p.x === x) body.velocity.x = 0; if (p.z === z) body.velocity.z = 0; const g = this.ground(p.x, p.z, y + 0.3); if (!g.none && y - g.y < 0.4) { p.y = g.y; body.velocity.y = 0; return { ...r, grounded: true, surface: g.surface }; } }
+    return r;
+  }
+  private go(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
     const { position: p, velocity: v } = body, p0 = p.clone(), v0 = v.clone(); let been = this.trodden.get(p);
     if (been && Math.hypot(p.x - been.x, p.z - been.z) > 0.2) { this.trodden.delete(p); been = undefined; }
     const { raised, ...r } = this.tread(body, dt, !been?.shut), up = raised && p.y > p0.y + 0.01;
@@ -293,6 +317,8 @@ export class World implements WorldPart {
 
   tumble(object: Object3D, opts: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number } = {}) {
     if (!object.parent) this.g.scene.add(object);
+    // What stood there as something solid is solid where it goes from now on, or an unseen copy of it would stay behind.
+    const own = this.solids.filter((x) => x.owner === object); if (own.length) { this.solids = this.solids.filter((x) => x.owner !== object); for (const x of own) { x.moves = true; this.moving.push(x); } this.dirty = true; this.version++; }
     return this.bodies.add(object, options('world.tumble', opts, { mass: ['positive', 5], surface: ['string', 'wood'], velocity: 'any?', spin: 'any?', bounce: ['number', 0.25] }));
   }
 

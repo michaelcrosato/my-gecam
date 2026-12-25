@@ -16,7 +16,7 @@ const spec = game({
   camera: query('camera', 'hi8'),
   date: query('date', '1994-10-21 23:47'),
   weather: query('weather', 'clear'),
-  controls: query('controls', 'walk'),
+  controls: query('controls', 'walk').includes(',') ? query('controls').split(',') : query('controls', 'walk'),
   style: query('style'), // left out: the one that suits the camera
   help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.'],
   credits: ['Written and built for the test bench'],
@@ -129,7 +129,7 @@ function play(g: Game, ui: Ui, crate: THREE.Object3D): void {
   g.run(function* () {
     yield 0.6; ui.goal('Look in the box by the wall');
     yield 1.4; const say = { drive: 'Hold {brake} before the bend', fly: 'Press {flaps} to come in slowly' } as Record<string, string>;
-    ui.tell(say[spec.controls] ?? 'Press {light} for the lamp', { title: 'Lamp' });
+    ui.tell(say[String(spec.controls)] ?? 'Press {light} for the lamp', { title: 'Lamp' });
     yield 4; ui.subtitle('Did you hear that? Over by the car.', { who: 'Theo' });
   });
 }

@@ -4,10 +4,11 @@ import { Random } from '../../core/random.ts';
 import type { Vector3 } from 'three/webgpu';
 import { person } from './crowd.ts';
 import { Green } from './green.ts';
-import { hills, Land } from './land.ts';
+import { among, hills, type HillWall, Land } from './land.ts';
 import { course, newPose, type Plan, RoadLine, smooth, through, within } from './line.ts';
 import { extra, hue, shift, spot, type Spot, sweep } from './mesh.ts';
 import { DARK, dashes, glyph, GREY, lampPost, line as ink, ORANGE, poster, rail, RED, RUST, sign, STEEL, stripe, WHITE, YELLOW_LINE } from './parts.ts';
+import { parked } from './roadside.ts';
 import { Sight, television } from './television.ts';
 import { type Section, Works } from './works.ts';
 
@@ -19,7 +20,7 @@ export interface MountainOptions {
   /** 'japan': guard rails, block walls, shrine, vending machines. 'alpine': stone walls, larch and beech. */
   style?: 'japan' | 'alpine';
   forest?: 'cedar' | 'mixed' | 'autumn';
-  /** Your own course as [x, z] or [x, z, height]; the mountain is then built around it. */
+  /** Your own course as [x, z] or [x, height, z]; the mountain is then built around it. */
   along?: readonly Place[];
 }
 export interface TwoWayRoad extends Built {
@@ -34,7 +35,11 @@ export interface TwoWayRoad extends Built {
 export interface MountainRoad extends TwoWayRoad { readonly hairpins: readonly { at: number; right: boolean }[]; readonly tunnels: readonly { from: number; to: number }[] }
 
 const LANE = 3.1, EDGE = 0.55, HALF = LANE + EDGE;
+/** A tunnel: from the middle to its wall, how far the wall at its mouth reaches beyond that and how high it is, and where the hill begins above it. */
+const BORE = HALF + 0.65, WING = 5, MOUTH = 8.2, ROOF = 8.4;
 type Heights = (x: number, z: number) => number;
+/** 28 metres beside the road: the side the hill is on, how it rises there and falls on the other, and the heights of the wall that holds it back at both ends. */
+interface HillSide { a: number; b: number; up: number; hill: number; drop: number; curve: number; kind: number; gate: boolean; wall: [number, number] | null }
 
 /**
  * A course that climbs along the slope at a steady grade and turns back on itself, over the crest and down again. It grows bend by bend;
@@ -83,7 +88,7 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
   if (along) {
     const t = through(along, false, 5); plan = t; y = Float64Array.from(t.t, (v) => { const a = Math.floor(v), b = Math.min(along.length - 1, a + 1); return (along[a][2] ?? 0) * (1 - (v - a)) + (along[b][2] ?? 0) * (v - a); }); smooth(y, 20, false);
     const l = new RoadLine(plan, { lanes: 2, laneWidth: LANE, y }), side = r.chance(0.5) ? 1 : -1; // a hillside that falls across the road
-    shape = (x, z) => { const q = l.nearest({ x, z }), p = l.pose(q.distance, newPose()); return p.y + q.side * side * slope + h(x / 60, z / 60) * Math.min(9, Math.abs(q.side) * 0.25); };
+    const flank = among(l, (i, x, z) => l.py[i] + ((x - l.px[i]) * Math.cos(l.th[i]) + (z - l.pz[i]) * Math.sin(l.th[i])) * side * slope); shape = (x, z) => flank(x, z) + h(x / 60, z / 60) * Math.min(9, l.away(x, z) * 0.25);
   } else {
     const ridge = (z: number) => { const d = Math.abs(z - crest), top = -crest * slope; return top - Math.sqrt(d * d + 60 * 60) * slope + 26; };
     shape = (x, z) => { const b = ridge(z), low = -36, v = b < low + 40 ? low + 40 * Math.exp((b - low - 40) / 40) : b; return v + (h(x / 175, z / 400) * 26 + h(x / 82 + 9, z / 130) * 9) * Math.min(1, Math.max(0.15, (v + 40) / 60)) + h(x / 950 + 3, z / 950) * 60 * Math.min(1, Math.hypot(x, z - crest) / 1500); };
@@ -98,18 +103,30 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
   // Which side is the hill on?
   const rough: Heights = (x, z) => shape(x, z) + h(x / 23, z / 23) * 2.1 + h(x / 7.5, z / 7.5) * 0.6, uphill = (d: number) => { const p = route.pose(d, P), a = shape(p.x + p.rx * 13, p.z + p.rz * 13), b = shape(p.x - p.rx * 13, p.z - p.rz * 13); return a > b ? 1 : -1; };
   const tunnels: { from: number; to: number }[] = [], tr = r.fork('tunnels');
-  for (let i = 0; i < within('place.mountainRoad', 'tunnels', o.tunnels, 0, 5); i++) for (let k = 0; k < 30; k++) { const len = tr.range(110, 240), from = tr.range(L * 0.12, L * 0.85), to = from + len; if (to > L - 100 || hair.some((q) => q.at > from - 60 && q.at < to + 60) || tunnels.some((t) => from < t.to + 300 && to > t.from - 300)) continue; let bend = 0; for (let d = from; d < to; d += 8) bend = Math.max(bend, Math.abs(route.pose(d, P).curve)); if (bend < 0.02) { tunnels.push({ from, to }); break; } }
-  const IN = 20, inside = (d: number, m = 0) => tunnels.some((t) => d > t.from + m && d < t.to - m), mounds = tunnels.map((t) => { const a = route.pose((t.from + t.to) / 2, newPose()); return { x: a.x, z: a.z, y: a.y, r: (t.to - t.from) * 0.5 - 6 }; });
+  /** Can the hill close over a tunnel here? Not where another bend runs low and close beside it. */
+  const roomy = (from: number, to: number): boolean => { const a = newPose(); for (let d = from; d <= to; d += 6) { route.pose(d, a); for (let i = 0; i < route.rows; i += 4) { const e = i * route.step, far = Math.hypot(route.px[i] - a.x, route.pz[i] - a.z); if (far < 46 && (e < from - 60 || e > to + 60) && a.y + ROOF - route.py[i] > 2 * (far - 13)) return false; } } return true; };
+  for (let i = 0; i < within('place.mountainRoad', 'tunnels', o.tunnels, 0, 5); i++) for (let k = 0; k < 200; k++) { const len = tr.range(110, 240), from = tr.range(L * 0.12, L * 0.85), to = from + len; if (to > L - 100 || hair.some((q) => q.at > from - 60 && q.at < to + 60) || tunnels.some((t) => from < t.to + 300 && to > t.from - 300)) continue; let bend = 0; for (let d = from; d < to; d += 8) bend = Math.max(bend, Math.abs(route.pose(d, P).curve)); if (bend < 0.02 && roomy(from, to)) { tunnels.push({ from, to }); break; } }
+  const inside = (d: number, m = 0) => tunnels.some((t) => d > t.from + m && d < t.to - m), mounds = tunnels.map((t) => { const a = route.pose((t.from + t.to) / 2, newPose()); return { x: a.x, z: a.z, y: a.y, r: (t.to - t.from) * 0.5 - 6 }; });
   const natural: Heights = (x, z) => { let n = rough(x, z); for (const m of mounds) { const d = Math.hypot(x - m.x, z - m.z) / (m.r * 1.35); if (d < 1) { const k = 1 - d * d; n = Math.max(n, n * (1 - k) + (m.y + 17 + h(x / 20, z / 20) * 3) * k); } } return n; };
 
   const w = new Works(g, 'mountain road'), look = w.look, jp = look.atlas(japan ? 'signs_jp' : 'signs_us'), marks = look.atlas('marks'), count = Math.max(1, Math.round(L / 420)), list: Section[] = [];
   w.reach = 480; w.smallReach = 200; w.lampCount = 40;
   const earth = look.ground('mountain', { flat: 'forest_leaves_decay', steep: 'rock_face', other: 'gravel_grey', otherTint: 0.26, tint: forest === 'autumn' ? 0.75 : 0.5, dull: forest === 'autumn' ? '#6a5a30' : '#5a6636', surface: 'dirt', steepAt: [0.76, 0.6], rugged: true, woods: forest === 'autumn' ? '#4a3a1c' : '#26331c' });
-  // Level ground for the lay-by at the top and for the shrine.
-  const mid = Math.floor(count / 2), passAt = Math.max((mid / count) * L + 45, Math.min(((mid + 1) / count) * L - 60, ((mid + 0.5) / count) * L)), shrineAt = japan && count > 2 ? (1 / count) * L + 95 : -1e4, yard = (d: number, m = 0) => Math.abs(d - passAt) < 27 + m, holy = (d: number, m = 0) => Math.abs(d - shrineAt) < 5 + m;
-  const land = new Land({ level: (d, side) => (yard(d, 6) ? 11 * Math.min(1, (33 - Math.abs(d - passAt)) / 7) : holy(d, 3) && Math.sign(side) === uphill(d) ? 3.5 : 0), roads: [{ line: route, half: HALF }], natural, cut: 1.25, fill: 0.95, near: 38, cell: 15, margin: 260, far: 3600, bench: 1.1, ditch: 0.3, material: earth, surface: 'dirt', gap: (d) => inside(d, IN), hidden: (d) => inside(d, IN), mouth: (d) => inside(d, -1) && !inside(d, IN), tone: (_x, _z, e) => extra(e < 0.7 ? 0.95 : e < 1.7 ? 0.5 : 0.05, e < 0.2 ? 0.25 : 0, Math.min(1, Math.max(0, (e - 5) / 40))) });
+  // Level ground for the lay-by at the top and for the shrine: where the road runs fairly straight and in the open, as near as possible to where they belong.
+  const open = (want: number, from: number, to: number, room: number) => { for (let k = 0; k < 120; k++) { const d = want + (k % 2 ? -1 : 1) * Math.ceil(k / 2) * 4; if (d < from || d > to) continue; let ok = true; for (let e = d - room; e <= d + room; e += 4) if (inside(e, -14) || Math.abs(route.pose(e, P).curve) > 1 / 40) ok = false; if (ok) return d; } return want; };
+  const mid = Math.floor(count / 2), low = (mid / count) * L + 45, high = ((mid + 1) / count) * L - 60, passAt = open(Math.max(low, Math.min(high, ((mid + 0.5) / count) * L)), low, high, 26), shrineAt = japan && count > 2 ? open((1 / count) * L + 95, (1 / count) * L + 20, (2 / count) * L - 20, 12) : -1e4, yard = (d: number, m = 0) => Math.abs(d - passAt) < 27 + m, holy = (d: number, m = 0) => Math.abs(d - shrineAt) < 5 + m;
+  // Both sides of the road in steps of 28 m: how the hill rises on one and falls on the other, and the wall that holds it back. Neighbours meet at the same height.
+  const sides = new Map<number, HillSide>();
+  for (let i = 0; i * 28 < L; i++) {
+    let a = i * 28, b = Math.min(L, a + 28); for (const t of tunnels) { if (t.from > a && t.from < b) b = t.from; if (t.to > a && t.to < b) a = t.to; }
+    const m = (a + b) / 2; if (b - a < 4 || inside(m) || yard(a) || yard(b) || yard(m)) continue;
+    const up = uphill(m), p = route.pose(m, P), rise = (e: number, f: number) => { const t = route.pose(e, newPose()); return natural(t.x + t.rx * f * (HALF + 7), t.z + t.rz * f * (HALF + 7)) - t.y; }, hill = rise(m, up), kind = r.fork('wall' + Math.floor(m / 84)).next(), gate = holy(m, 14), tall = (e: number) => Math.min(5, Math.max(1.4, rise(e, up) * 0.75));
+    sides.set(i, { a, b, up, hill, drop: -rise(m, -up), curve: p.curve, kind, gate, wall: hill > 1.6 && kind < 0.62 && !gate ? [tall(a), tall(b)] : null });
+  }
+  const wallAt = (d: number, side: number): HillWall | null => { for (const i of [Math.floor(d / 28), Math.floor(d / 28) - 1]) { const q = sides.get(i); if (!q?.wall || q.up !== Math.sign(side) || d < q.a || d > q.b) continue; const high = q.wall[0] + ((q.wall[1] - q.wall[0]) * (d - q.a)) / (q.b - q.a), x = 0.95 + high * 0.28; return [[0.95, -0.2], [x, high], [x + 2.4, high + 0.7]]; } return null; };
+  const land = new Land({ line: route, half: HALF, natural, cut: 1.25, fill: 0.95, near: 38, cell: 15, fine: 4, margin: 260, far: 3600, bench: 1.1, ditch: 0.3, material: earth, surface: 'dirt', level: (d, side) => (yard(d, 6) ? 11 * Math.min(1, (33 - Math.abs(d - passAt)) / 7) : holy(d, 3) && Math.sign(side) === uphill(d) ? 3.5 : 0), tunnels: { list: tunnels, roof: ROOF, wings: BORE + WING - HALF }, walls: { at: wallAt, ends: [...sides.values()].flatMap((q) => (q.wall ? [q.a - q.wall[0], q.a, q.b, q.b + q.wall[1]] : [])) }, tone: (_x, _z, e) => extra(e < 0.7 ? 0.95 : e < 1.7 ? 0.5 : 0.05, e < 0.2 ? 0.25 : 0, Math.min(1, Math.max(0, (e - 5) / 40))) });
   for (let i = 0; i < count; i++) list.push(w.section((i / count) * L, ((i + 1) / count) * L));
-  land.build(w, [{ road: 0, list }]);
+  land.build(w, list);
 
   const asphalt = look.road({ skin: 'asphalt_cracked', lanes: 2, laneWidth: LANE, half: HALF, age: 0.85, tint: 0.82, dust: '#6a5f4c', oil: 0.8 }), cq = r.fork('walls'), green = new Green(w);
   const every = (from: number, to: number, step: number, fn: (d: number) => void, off = 0) => { for (let i = Math.ceil((from - off) / step), d = i * step + off; d < to; i++, d += step) fn(d); };
@@ -120,22 +137,20 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
     if (japan) stripe(paint, route, at, 0, 0.14, ink(0.5, YELLOW_LINE), u0); else dashes(paint, route, s.from, s.to, 0, 0.12, 3, 6, ink(0.45), u0);
 
     // The hillside: walls of blocks, bare rock behind a net, or just earth; the open side gets a rail.
-    const step = 28;
-    for (let d = Math.ceil(s.from / step) * step; d < s.to; d += step) {
-      const a = d, b = Math.min(L, d + step), m = (a + b) / 2, k = Math.floor(m / 84); if (b - a < 4) continue;
-      if (inside(m) || yard(a) || yard(b) || yard(m)) continue; const gate = holy(m, 14);
-      const up = uphill(m), p = route.pose(m, P), hill = natural(p.x + p.rx * up * (HALF + 7), p.z + p.rz * up * (HALF + 7)) - p.y, drop = p.y - natural(p.x - p.rx * up * (HALF + 7), p.z - p.rz * up * (HALF + 7)), kind = r.fork('wall' + k).next(), st = route.stations(a, b, { half: HALF + 2, most: 7 });
-      if (hill > 1.6 && kind < 0.62 && !gate) {
-        // As high as the hill behind it needs; neighbours meet at the same height.
-        const stone = kind < 0.36, tall = (e: number) => { const t = route.pose(e, newPose()), n = natural(t.x + t.rx * up * (HALF + 7), t.z + t.rz * up * (HALF + 7)) - t.y; return Math.min(5, Math.max(1.4, n * 0.75)); }, ha = tall(a), hb = tall(b);
-        const ribs = (e: number) => { const high = ha + ((hb - ha) * (e - a)) / (b - a), x0 = HALF + 0.95, x1 = x0 + high * 0.28, l = [[x0, -0.2], [x1, high], [x1 + 2.4, high + 0.7], [x1 + 2.4, -0.2]].map(([x, yy]) => [x * up, yy] as const); return up > 0 ? l : l.reverse(); };
+    for (let k = Math.ceil(s.from / 28); k * 28 < s.to; k++) {
+      const side = sides.get(k); if (!side) continue;
+      const { a, b, up, hill, drop, kind, gate } = side, st = route.stations(a, b, { half: HALF + 2, most: 7 });
+      if (side.wall) {
+        const stone = kind < 0.36, ha = side.wall[0], ribs = (e: number) => { const [foot, top, back] = wallAt(Math.min(b - 1e-6, Math.max(a + 1e-6, e)), up)!, l = [foot, top, back, [back[0], -0.2]].map(([x, yy]) => [(HALF + x) * up, yy] as const); return up > 0 ? l : l.reverse(); };
         sweep(stone ? s.soup(look.ground('blocks', { flat: 'wall_stone_japan', steep: 'wall_stone_japan', tint: 0.7, surface: 'concrete', steepAt: [2, 1.9] })) : s.soup(look.concrete()), route, st, ribs, { e: stone ? extra(0, 0.1) : extra(0.5, 0.35, 0.3, 0), u0, v0: up > 0 ? 0 : -(ha + 0.7) - 2.5, caps: true });
-        sweep(s.solid('concrete'), route, st, ribs);
+        // Upright to whatever drives into it, with a top that reaches as far forward: there is ground in front of it and on top of it, and none within (floors that face down take the room there).
+        const body = (e: number, y: number | null) => { const [foot, top] = wallAt(Math.min(b - 1e-6, Math.max(a + 1e-6, e)), up)!, x0 = (HALF + foot[0]) * up, x1 = (HALF + top[0] + 0.11) * up, l: [number, number][] = y === null ? [[x0, -0.2], [x0, top[1]], [x1, top[1]], [x1, -0.2]] : [[x1, Math.min(y, top[1] - 0.05)], [x0, Math.min(y, top[1] - 0.05)]]; return up > 0 ? l : l.reverse(); };
+        sweep(s.solid('concrete'), route, st, (e) => body(e, null), { caps: true }); for (const y of [1.1, 2.4, 3.7]) sweep(s.solid('concrete'), route, st, (e) => body(e, y));
       } else if (hill > 2.5 && kind > 0.8 && !gate) net(s, st, up);
-      if (drop > 1.1 || Math.abs(p.curve) > 0.02) {
+      if (drop > 1.1 || Math.abs(side.curve) > 0.02) {
         if (japan || drop > 4) rail(s, look, route, a, b, -up * (HALF + 0.35), -up as 1 | -1, { posts: 4, color: japan ? WHITE : hue(0xa4a8a4, 0.55), reflect: 2 });
         else for (let e = a; e < b; e += 3.2) fine.box(spot(route, e, -up * (HALF + 0.5)), -0.22, -0.3, -0.45, 0.22, 0.55, 0.45, hue(0xa8a294, 0.9), 'D');
-        const f = -up * (HALF + 0.35), wall = [[f, 0], [f, 1.1]] as const; sweep(s.solid('metal'), route, st, f > 0 ? wall : [...wall].reverse());
+        const f = -up * (HALF + 0.35), edge = [[f, 0], [f, 1.1]] as const; sweep(s.solid('metal'), route, st, f > 0 ? edge : [...edge].reverse());
       }
       // Gutter of concrete along the hill.
       if (hill > 0.8) { const x = HALF + 0.05, l = [[x, 0.02], [x + 0.12, 0.02], [x + 0.12, -0.2], [x + 0.5, -0.2], [x + 0.5, 0.02], [x + 0.66, 0.02]].map(([a2, b2]) => [a2 * up, b2] as const); sweep(s.soup(look.concrete()), route, st, up > 0 ? l : [...l].reverse(), { e: extra(0.55, 0.45, 0.12, 0), u0 }); }
@@ -159,13 +174,13 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
     // Forest up to the road's edge.
     const len = s.to - s.from, trees = Math.round(len * 1.5);
     for (let k = 0; k < trees; k++) {
-      const d = s.from + q.next() * len, side = q.chance(0.5) ? 1 : -1, off = side * (HALF + 3.4 + 88 * q.next() ** 1.5), p = route.pose(d, P), x = p.x + p.rx * off, z = p.z + p.rz * off, e = land.edge(x, z);
-      if ((e.edge < 3 && !inside(e.d, IN)) || (yard(e.d, 4) && e.edge < 15)) continue;
+      const d = s.from + q.next() * len, side = q.chance(0.5) ? 1 : -1, off = side * (HALF + 3.4 + 88 * q.next() ** 1.5), p = route.pose(d, P), x = p.x + p.rx * off, z = p.z + p.rz * off, e = land.beside(x, z);
+      if ((e.edge < 3 && !e.under) || (yard(e.d, 4) && e.edge < 15)) continue;
       if (clear.some((c) => Math.hypot(c[0] - x, c[1] - z) < c[2])) continue;
       const kind = forest === 'cedar' ? (q.chance(0.78) ? 'fir' : 'broad') : forest === 'autumn' ? q.pick(['autumn', 'autumn', 'broad', 'fir'] as const) : q.pick(['fir', 'broad', 'broad', 'fir', 'autumn'] as const), size = kind === 'fir' ? q.range(0.75, 1.5) : q.range(0.75, 1.35);
-      green.add(kind, x, land.height(x, z) - 0.1, z, size, q.range(0, 6.28), q, e.edge < 55, q.range(0.9, 1.25));
+      green.add(kind, x, land.height(x, z) - 0.1, z, size, q.range(0, 6.28), q, !e.under && e.edge < 55, q.range(0.9, 1.25));
     }
-    for (let k = 0, n = Math.round(len * 3.4); k < n; k++) { const d = s.from + q.next() * len, side = q.chance(0.5) ? 1 : -1, off = side * (HALF + 0.75 + 15 * q.next() ** 1.5), p = route.pose(d, P), x = p.x + p.rx * off, z = p.z + p.rz * off; if (inside(d, -2) || yard(d) || land.edge(x, z).edge < 0.6) continue; const t = q.next(); green.add(t < 0.16 ? 'dry' : t < 0.68 ? 'fern' : 'bush', x, land.height(x, z), z, q.range(0.7, 1.35), q.range(0, 6.28), q, false); }
+    for (let k = 0, n = Math.round(len * 3.4); k < n; k++) { const d = s.from + q.next() * len, side = q.chance(0.5) ? 1 : -1, off = side * (HALF + 0.75 + 15 * q.next() ** 1.5), p = route.pose(d, P), x = p.x + p.rx * off, z = p.z + p.rz * off; if (inside(d, -2) || yard(d) || land.beside(x, z).edge < 0.6) continue; const t = q.next(); green.add(t < 0.16 ? 'dry' : t < 0.68 ? 'fern' : 'bush', x, land.height(x, z), z, q.range(0.7, 1.35), q.range(0, 6.28), q, false); }
   });
   green.finish(r.fork('shapes'));
   // The lights of a town in the valley.
@@ -177,7 +192,7 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
 
   function lamp(s: Section, d: number, x: number, yaw: number, warm: boolean): void {
     const p = spot(route, d, x, 0, yaw), h = shift(p, 0, land.height(p.x, p.z) - p.y, 0), e = route.pose(d, P);
-    for (const a of lampPost(s.soup(look.kit()), s.soup(look.glow(warm ? 'sodium' : 'mercury', warm ? '#ffb066' : '#dfeeff', warm ? 30000 : 26000)), h, 6.2, 1.5)) { w.lamps.push({ d, at: a, aim: [e.rx * Math.sign(-x) * 0.15, -1, e.rz * Math.sign(-x) * 0.15], lm: warm ? 9000 : 6500, kelvin: warm ? 2050 : 4300, angle: 150, soft: 0.8, radius: 0.12, flicker: cq.chance(0.15) ? 0.5 : 0 }); w.glints.add(a[0], a[1], a[2], warm ? 0xffc890 : 0xe8f2ff, 24000, 0.18, 24); }
+    for (const a of lampPost(s.soup(look.kit()), s.soup(look.glow(warm ? 'sodium' : 'mercury', warm ? '#ffb066' : '#dfeeff', warm ? 30000 : 26000)), h, 6.2, 1.5, { solid: s })) { w.lamps.push({ d, at: a, aim: [e.rx * Math.sign(-x) * 0.15, -1, e.rz * Math.sign(-x) * 0.15], lm: warm ? 9000 : 6500, kelvin: warm ? 2050 : 4300, angle: 150, soft: 0.8, radius: 0.12, flicker: cq.chance(0.15) ? 0.5 : 0 }); w.glints.add(a[0], a[1], a[2], warm ? 0xffc890 : 0xe8f2ff, 24000, 0.18, 24); }
   }
   function board(s: Section, d: number, id: string, scale: number): void { const x = -(HALF + 0.9), p = spot(route, d, x), y0 = land.height(p.x, p.z) - p.y; s.soup(look.kit(), false).box(p, -0.035, y0 - 0.3, -0.035, 0.035, 2.5, 0.035, WHITE, 'D'); sign(s.soup(look.signs(japan ? 'signs_jp' : 'signs_us')), jp, id, shift(p, 0, 2.2, 0.05), { back: s.soup(look.kit(), false), scale }); }
   /** Round convex mirror on an orange post. */
@@ -195,39 +210,43 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
     for (let d = st[0]; d < st[st.length - 1]; d += 1.4) { const p = spot(route, d, 0); kit.pole(p, [(x + 0.2) * up, 0.3, 0], [(x + top * 0.75) * up, top, 0], 0.014, 0.014, 3, STEEL); }
   }
   function tube(s: Section, t: { from: number; to: number }, a: number, b: number): void {
-    const at = route.stations(a, b, { half: HALF, most: 7 }), X = HALF + 0.65, conc = s.soup(look.concrete()), kit = s.soup(look.kit()), glass = s.soup(look.glow('tube orange', '#ff9a3c', 12000)), u0 = s.from, arch: [number, number][] = [];
+    const at = route.stations(a, b, { half: HALF, most: 7 }), X = BORE, conc = s.soup(look.concrete()), kit = s.soup(look.kit()), glass = s.soup(look.glow('tube orange', '#ff9a3c', 12000, true)), u0 = s.from, arch: [number, number][] = [];
     for (let k = 0; k <= 10; k++) { const c = (k / 10) * Math.PI; arch.push([Math.cos(c) * X, 2.6 + Math.sin(c) * 3]); }
     sweep(conc, route, at, [[X, 0], [X, 2.6]], { e: extra(0.42, 0.55, 0.6, 1), u0 }); sweep(conc, route, at, [[-X, 2.6], [-X, 0]], { e: extra(0.42, 0.55, 0.6, 1), u0 }); sweep(conc, route, at, arch, { e: extra(0.34, 0.7, 0.6, 0), u0, round: true });
     sweep(conc, route, at, [[-X - 0.7, -1], [-X - 0.7, 3.2], [-X + 1, 5.6], [0, 6.5], [X - 1, 5.6], [X + 0.7, 3.2], [X + 0.7, -1]], { e: extra(0.5, 0.4, 0.4, 0), u0 });
     for (const f of [-1, 1]) sweep(conc, route, at, f > 0 ? [[HALF, 0], [HALF, 0.22], [X, 0.22]] : [[-X, 0.22], [-HALF, 0.22], [-HALF, 0]], { e: extra(0.5, 0.5, 0.2, 0.4), u0 });
     sweep(s.solid('concrete'), route, at, [[HALF + 0.05, 0], [HALF + 0.05, 3]]); sweep(s.solid('concrete'), route, at, [[-HALF - 0.05, 3], [-HALF - 0.05, 0]]);
-    const dq = r.fork('tube' + Math.round(t.from)); every(a, b, 13, (d) => { const p = spot(route, d, 0, 5.32, 0, true); if (dq.chance(0.12)) { kit.box(p, -0.12, 0, -0.5, 0.12, 0.14, 0.5, DARK); return; } kit.box(p, -0.15, 0.02, -0.52, 0.15, 0.2, 0.52, GREY); glass.box(p, -0.12, -0.04, -0.48, 0.12, 0.02, 0.48, 0, 'U'); w.lamps.push({ d, at: [p.x, p.y - 0.1, p.z], aim: [0, -1, 0], lm: 4200, kelvin: 1950, angle: 150, soft: 0.7, radius: 0.12, flicker: dq.chance(0.08) ? 0.6 : 0 }); });
+    const dq = r.fork('tube' + Math.round(t.from)); every(a, b, 13, (d) => { const p = spot(route, d, 0, 5.32, 0, true); if (dq.chance(0.12)) { kit.box(p, -0.12, 0, -0.5, 0.12, 0.14, 0.5, DARK); return; } kit.box(p, -0.15, 0.02, -0.52, 0.15, 0.2, 0.52, GREY); glass.box(p, -0.12, -0.04, -0.48, 0.12, 0.02, 0.48, 0, 'U'); w.lamps.push({ d, at: [p.x, p.y - 0.1, p.z], aim: [0, -1, 0], always: true, lm: 4200, kelvin: 1950, angle: 150, soft: 0.7, radius: 0.12, flicker: dq.chance(0.08) ? 0.6 : 0 }); });
     for (const [d, turn] of [[t.from, 0], [t.to, 180]] as const) if (d >= a - 0.01 && d <= b + 0.01) {
       const p = spot(route, d, 0, 0, turn), e = extra(0.58, 0.45, 0.35, 0), F = (x: number, yy: number) => { const q = shift(p, x, yy, 0.02); return [q.x, q.y, q.z] as const; };
       // The face around the arch, in slices.
-      const top = 8.2; for (let k = 0; k < 10; k++) { const [x0, y0] = arch[k], [x1, y1] = arch[k + 1]; conc.face(F(x1, y1), F(x0, y0), F(x0, top), F(x1, top), x1, y1, x0, top, e); }
-      conc.box(shift(p, 0, 0, 0.02), -X - 5, -2, -0.9, -X, top, 0, e); conc.box(shift(p, 0, 0, 0.02), X, -2, -0.9, X + 5, top, 0, e); conc.box(shift(p, 0, 0, 0.3), -X - 5.2, top, -1.3, X + 5.2, top + 0.35, 0, e);
+      const top = MOUTH; for (let k = 0; k < 10; k++) { const [x0, y0] = arch[k], [x1, y1] = arch[k + 1]; conc.face(F(x1, y1), F(x0, y0), F(x0, top), F(x1, top), x1, y1, x0, top, e); }
+      // The wings reach back into the hill, so that nobody looks under it from the side.
+      const at0 = shift(p, 0, 0, 0.02), hull = s.solid('concrete'); for (const f of [-1, 1]) for (const [x0, x1, z0, z1] of [[X, X + WING, -0.9, 0], [X + 1.2, X + WING, -4.5, -0.9]]) for (const [soup, c] of [[conc, e], [hull, 0]] as const) soup.box(at0, f > 0 ? x0 : -x1, -2, z0, f > 0 ? x1 : -x0, top, z1, c);
+      hull.box(at0, -X, 5.65, -0.9, X, top, 0, 0); conc.box(shift(p, 0, 0, 0.3), -X - WING - 0.2, top, -1.3, X + WING + 0.2, top + 0.35, 0, e);
       if (japan) sign(s.soup(look.signs('signs_jp')), jp, 'tunnel_name', shift(p, 0, 6.8, 0.06), { lit: 0.01 });
     }
   }
   /** Top of the pass: a lay-by with parked cars, machines that sell drinks, a tea house or a hut. */
   function pass(s: Section, d: number): void {
-    const up = uphill(d), side = -up, kit = s.soup(look.kit()), conc = s.soup(look.concrete()), at = route.stations(Math.max(s.from, d - 24), Math.min(s.to, d + 24), { half: 12, most: 6 }), yard = [[side * HALF, -0.01], [side * (HALF + 9), -0.06]] as [number, number][]; if (side < 0) yard.reverse();
+    const up = uphill(d), side = -up, kit = s.soup(look.kit()), conc = s.soup(look.concrete()), at = route.stations(Math.max(s.from, d - 24), Math.min(s.to, d + 24), { half: 12, most: 6 });
+    // The yard falls gently away from the road, however that leans in its bend: metres from the plane of the road to the ground there.
+    const lie = (e: number, x: number) => { const p = route.pose(e, P), edge = Math.sign(x) * HALF; return route.cross(p.lean, edge) - route.cross(p.lean, x) - 0.01 - (Math.abs(x) - HALF) * 0.021; }, yard = (e: number) => { const l = [[side * HALF, -0.01], [side * (HALF + 9), lie(e, side * (HALF + 9))]] as [number, number][]; return side < 0 ? l.reverse() : l; };
     sweep(s.soup(look.road({ skin: 'asphalt_cracked', lanes: 0, laneWidth: 3, half: 60, age: 0.9, tint: 0.8 })), route, at, yard, { e: extra(0, 0, 0.9, 0), v0: 20, u0: s.from }); sweep(s.solid('asphalt'), route, at, yard);
-    const skirt = [[side * (HALF + 9), -0.06], [side * (HALF + 9), -6]] as [number, number][]; if (side < 0) skirt.reverse(); sweep(conc, route, at, skirt, { e: extra(0.5, 0.4, 0.3, 0), u0: s.from });
-    rail(s, look, route, at[0], at[at.length - 1], side * (HALF + 8.8), side as 1 | -1, { posts: 2, color: WHITE, reflect: 2 });
-    const cars = r.fork('cars'); for (let k = 0; k < 4; k++) if (cars.chance(0.8)) parked(s, spot(route, d - 16 + k * 5.2, side * (HALF + 5.6), 0, side > 0 ? 90 + cars.bell(3) : -90 + cars.bell(3)), cars.pick([0xc8c8c4, 0x8a1c18, 0x20242c, 0xe8e8e4, 0x3a5a78]));
+    sweep(conc, route, at, (e) => { const x = side * (HALF + 9), y = lie(e, x), l = [[x, y], [x, y - 6]] as [number, number][]; return side < 0 ? l.reverse() : l; }, { e: extra(0.5, 0.4, 0.3, 0), u0: s.from });
+    rail(s, look, route, at[0], at[at.length - 1], side * (HALF + 8.8), side as 1 | -1, { posts: 2, color: WHITE, reflect: 2, up: (e) => lie(e, side * (HALF + 8.8)) }); sweep(s.solid('metal'), route, at, (e) => { const x = side * (HALF + 8.8), y = lie(e, x), l = [[x, y - 0.2], [x, y + 1]] as [number, number][]; return side < 0 ? l.reverse() : l; });
+    const cars = r.fork('cars'); for (let k = 0; k < 4; k++) if (cars.chance(0.8)) parked(s, spot(route, d - 16 + k * 5.2, side * (HALF + 5.6), lie(d - 16 + k * 5.2, side * (HALF + 5.6)), side > 0 ? 90 + cars.bell(3) : -90 + cars.bell(3)), cars.pick([0xc8c8c4, 0x8a1c18, 0x20242c, 0xe8e8e4, 0x3a5a78]));
     if (japan) {
-      const m = spot(route, d + 14, side * (HALF + 7.4), 0, side > 0 ? 90 : -90), own = s.soup(look.flat('flat_vending', { glow: 1.2 })); poster(own, shift(m, 0, 0, 0.42), 2.2, 1.9, [0, 0, 1, 1]); kit.box(m, -1.1, 0, -0.38, 1.1, 1.88, 0.4, RED, 'B'); kit.box(m, -1.5, 2.05, -0.5, 1.5, 2.13, 1.1, RUST);
+      const m = spot(route, d + 14, side * (HALF + 7.4), lie(d + 14, side * (HALF + 7.4)), side > 0 ? 90 : -90), own = s.soup(look.flat('flat_vending', { glow: 1.2 })); s.block(m, -1.1, 0, -0.38, 1.1, 1.9, 0.42); poster(own, shift(m, 0, 0, 0.42), 2.2, 1.9, [0, 0, 1, 1]); kit.box(m, -1.1, 0, -0.38, 1.1, 1.88, 0.4, RED, 'B'); kit.box(m, -1.5, 2.05, -0.5, 1.5, 2.13, 1.1, RUST);
       const l = shift(m, 0, 1.2, 0.9); w.lamps.push({ d: d + 14, at: [l.x, l.y, l.z], aim: [m.b[0], -0.25, m.b[2]], lm: 900, kelvin: 6200, angle: 140, soft: 0.8, radius: 0.35 });
-      hut(s, spot(route, d + 5, up * (HALF + 5), 0.1, up * 90), true); board(s, d - 40, 'pass', 1);
-    } else hut(s, spot(route, d + 5, up * (HALF + 5), 0.1, up * 90), false);
+      hut(s, spot(route, d + 5, up * (HALF + 5), lie(d + 5, up * (HALF + 5)) + 0.1, up * 90), true); board(s, d - 40, 'pass', 1);
+    } else hut(s, spot(route, d + 5, up * (HALF + 5), lie(d + 5, up * (HALF + 5)) + 0.1, up * 90), false);
     lamp(s, d + 20, side * (HALF + 9.4), side > 0 ? 180 : 0, false);
   }
   /** A small wooden house with deep eaves and one lit window. */
   function hut(s: Section, p: Spot, tea: boolean): void {
     const kit = s.soup(look.kit()), warm = s.soup(look.glow('window', '#ffc27a', 70)), wall = hue(tea ? 0x5a4836 : 0x6e5a44, 0.88), roofC = hue(tea ? 0x3c3e42 : 0x4e3a2c, 0.85);
-    kit.box(p, -4.5, -0.6, -5, 4.5, 2.9, 0, wall); for (const x of [-3, 0, 3]) kit.box(p, x - 0.09, 0, 0, x + 0.09, 2.9, 0.09, hue(0x3a2c20, 0.85));
+    s.block(p, -4.5, -0.6, -5, 4.5, 2.9, 0, 'wood'); kit.box(p, -4.5, -0.6, -5, 4.5, 2.9, 0, wall); for (const x of [-3, 0, 3]) kit.box(p, x - 0.09, 0, 0, x + 0.09, 2.9, 0.09, hue(0x3a2c20, 0.85));
     const F = (x: number, yy: number, z: number) => { const q = shift(p, x, yy, z); return [q.x, q.y, q.z] as const; }; kit.face(F(-5.3, 2.7, 1.1), F(5.3, 2.7, 1.1), F(5.3, 4.9, -2.5), F(-5.3, 4.9, -2.5), 0, 0, 10, 4, roofC); kit.face(F(5.3, 2.7, -6.1), F(-5.3, 2.7, -6.1), F(-5.3, 4.9, -2.5), F(5.3, 4.9, -2.5), 0, 0, 10, 4, roofC); for (const x of [-4.5, 4.5]) { kit.tri(kit.vert(...F(x, 2.9, 0), p.r[0] * Math.sign(x), 0, p.r[2] * Math.sign(x), 0, 0, wall), kit.vert(...F(x, 2.9, -5), p.r[0] * Math.sign(x), 0, p.r[2] * Math.sign(x), 0, 0, wall), kit.vert(...F(x, 4.8, -2.5), p.r[0] * Math.sign(x), 0, p.r[2] * Math.sign(x), 0, 0, wall)); }
     kit.face(F(5.3, 2.66, 1.1), F(-5.3, 2.66, 1.1), F(-5.3, 2.66, -6.1), F(5.3, 2.66, -6.1), 0, 0, 10, 7, hue(0x4a3a2c, 0.9));
     warm.box(p, 0.4, 0.9, 0, 2.6, 2, 0.03, 0, 'F'); kit.box(p, -2.6, 0, 0, -0.4, 2.1, 0.04, hue(0x2c2622, 0.8)); if (tea) sign(s.soup(look.signs('signs_jp')), jp, 'shop', shift(p, 0, 2.45, 1.16), { lit: 0.02, back: kit });
@@ -236,9 +255,9 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
   /** Red gate, stone lanterns, steps up into the trees. */
   function shrine(s: Section, d: number): void {
     const up = uphill(d), kit = s.soup(look.kit()), conc = s.soup(look.concrete('concrete_boards')), p = spot(route, d, up * (HALF + 1.6), 0, up * 90), red = hue(0xa8321e, 0.62), stone = extra(0.55, 0.45, 0, 0), rise = Math.max(0.05, Math.min(0.5, (land.height(...at2(shift(p, 0, 0, -9))) - p.y) / 9));
-    for (const x of [-1.6, 1.6]) kit.pole(p, [x * 1.06, -0.4, 0], [x, 3.4, 0], 0.15, 0.13, 10, red); kit.box(p, -1.95, 2.6, -0.09, 1.95, 2.82, 0.09, red); kit.box(p, -2.5, 3.35, -0.14, 2.5, 3.6, 0.14, red); kit.box(p, -2.65, 3.6, -0.18, 2.65, 3.72, 0.18, hue(0x201c1a, 0.7));
-    for (let k = 0; k < 18; k++) conc.box(p, -1.1, k * 0.5 * rise - 1.2, -0.9 - k * 0.5, 1.1, (k + 1) * 0.5 * rise, -0.4 - k * 0.5, stone, 'D');
-    for (const x of [-2, 2]) { const l = shift(p, x, 0, 0.5); conc.box(l, -0.25, -0.4, -0.25, 0.25, 0.25, 0.25, stone); conc.pole(l, [0, 0.25, 0], [0, 1.05, 0], 0.12, 0.1, 8, stone); conc.box(l, -0.2, 1.05, -0.2, 0.2, 1.4, 0.2, stone); conc.pole(l, [0, 1.4, 0], [0, 1.72, 0], 0.42, 0.06, 6, stone); s.soup(look.glow('window', '#ffc27a', 70)).box(l, -0.12, 1.12, -0.205, 0.12, 1.32, 0.205, 0, 'UDRL'); }
+    for (const x of [-1.6, 1.6]) { kit.pole(p, [x * 1.06, -0.4, 0], [x, 3.4, 0], 0.15, 0.13, 10, red); s.block(p, x * 1.03 - 0.15, -0.4, -0.15, x * 1.03 + 0.15, 3.4, 0.15, 'wood'); } kit.box(p, -1.95, 2.6, -0.09, 1.95, 2.82, 0.09, red); kit.box(p, -2.5, 3.35, -0.14, 2.5, 3.6, 0.14, red); kit.box(p, -2.65, 3.6, -0.18, 2.65, 3.72, 0.18, hue(0x201c1a, 0.7));
+    for (let k = 0; k < 18; k++) for (const [out, c] of [[conc, stone], [s.solid('concrete'), 0]] as const) out.box(p, -1.1, k * 0.5 * rise - 1.2, -0.9 - k * 0.5, 1.1, (k + 1) * 0.5 * rise, -0.4 - k * 0.5, c, 'D');
+    for (const x of [-2, 2]) { const l = shift(p, x, 0, 0.5); s.block(l, -0.25, -0.4, -0.25, 0.25, 1.7, 0.25, 'concrete'); conc.box(l, -0.25, -0.4, -0.25, 0.25, 0.25, 0.25, stone); conc.pole(l, [0, 0.25, 0], [0, 1.05, 0], 0.12, 0.1, 8, stone); conc.box(l, -0.2, 1.05, -0.2, 0.2, 1.4, 0.2, stone); conc.pole(l, [0, 1.4, 0], [0, 1.72, 0], 0.42, 0.06, 6, stone); s.soup(look.glow('window', '#ffc27a', 70)).box(l, -0.12, 1.12, -0.205, 0.12, 1.32, 0.205, 0, 'UDRL'); }
     clear.push([p.x - p.b[0] * 5, p.z - p.b[2] * 5, 5]); if (japan) board(s, d - 30, 'shrine', 1);
   }
   const ours = route.beside(-LANE / 2 * (japan ? 1 : -1), { lanes: 1 }), oncoming = route.beside(LANE / 2 * (japan ? 1 : -1), { lanes: 1, reverse: true });
@@ -247,13 +266,3 @@ export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad 
 }
 const clear: [number, number, number][] = [];
 const at2 = (s: Spot): [number, number] => [s.x, s.z];
-/** A parked car as it looks from the road: a shape in the dark with glass and lamps. */
-export function parked(s: Section, p: Spot, color: number): void {
-  const kit = s.soup(s.look.kit()), refl = s.soup(s.look.reflector(), false), c = hue(color, 0.42), dark = hue(0x0c0e10, 0.3), T = (x: number, y: number, z: number) => { const q = shift(p, x, y, z); return [q.x, q.y, q.z] as const; };
-  // Side view from front (-z) to back: bonnet, windscreen, roof, boot.
-  const low = [[-2.15, 0.3], [-2.2, 0.62], [-1.0, 0.86], [2.0, 0.9], [2.18, 0.6], [2.1, 0.3]], top = [[-0.95, 0.86], [-0.2, 1.32], [0.95, 1.34], [1.65, 0.9]], W = 0.84, Wt = 0.68;
-  const side = (pts: number[][], w0: (y: number) => number, e: number) => { for (let i = 0; i < pts.length - 1; i++) { const [z0, y0] = pts[i], [z1, y1] = pts[i + 1]; kit.face(T(w0(y1), y1, z1), T(w0(y0), y0, z0), T(-w0(y0), y0, z0), T(-w0(y1), y1, z1), 0, 0, 1, 1, i === 1 || pts === low ? e === dark && i !== 1 ? dark : c : dark); } for (const f of [1, -1]) { const m = kit.count; pts.forEach(([z, y]) => kit.vert(...T(f * w0(y), y, z), p.r[0] * f, 0, p.r[2] * f, 0, 0, e)); for (let i = 1; i < pts.length - 1; i++) if (f > 0) kit.tri(m, m + i, m + i + 1); else kit.tri(m, m + i + 1, m + i); } };
-  side(low, () => W, c); side(top, (y) => W - (W - Wt) * ((y - 0.86) / 0.48), dark);
-  for (const z of [-1.35, 1.3]) for (const f of [-1, 1]) kit.drum(shift(p, f * 0.72, 0.31, z), [0, 0, 0], [f * 0.16, 0, 0], 0.31, 12, hue(0x151515, 0.8), hue(0x7a7c7a, 0.45));
-  for (const f of [-1, 1]) { refl.box(shift(p, f * 0.62, 0.7, 2.19), -0.18, -0.06, 0, 0.18, 0.06, 0.01, hue(0xc01810), 'F'); refl.box(shift(p, f * 0.62, 0.62, -2.21), -0.16, -0.07, -0.01, 0.16, 0.07, 0, hue(0xe8ecf0), 'B'); } refl.box(shift(p, 0, 0.5, 2.19), -0.165, -0.08, 0, 0.165, 0.08, 0.01, hue(0xe0e0d8), 'F');
-}

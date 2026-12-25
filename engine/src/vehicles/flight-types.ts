@@ -104,7 +104,7 @@ const trainer: Airframe = {
   wheels: [
     { at: [-1.27, -0.92, 0.42], radius: 0.23, travel: 0.2, spring: 46000, damp: 4200, brake: 2600, steer: 0, rebound: 0.8, node: 'wheel_l' },
     { at: [1.27, -0.92, 0.42], radius: 0.23, travel: 0.2, spring: 46000, damp: 4200, brake: 2600, steer: 0, rebound: 0.8, node: 'wheel_r' },
-    { at: [0, -0.98, -1.3], radius: 0.19, travel: 0.18, spring: 24000, damp: 2600, brake: 0, steer: 16, rebound: 1, node: 'wheel_nose' },
+    { at: [0, -0.98, -1.3], radius: 0.19, travel: 0.18, spring: 48000, damp: 4000, brake: 0, steer: 16, rebound: 1, node: 'wheel_nose' },
   ],
   corners: { ...bush_plane.corners, prop: [0, -0.93, -2.05], nose: [0, -0.4, -1.95], tail: [0, -0.2, 4.7] },
   never: 72, speeds: { off: 27, climb: 36, cruise: 54, approach: 32 }, cruise: 0.78, glide: 3.4,

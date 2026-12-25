@@ -19,8 +19,11 @@ export class Feel {
   private look = { yaw: 0, pitch: 0 };
   private held = 0;
   private flash = 0;
-  private safe = { p: new Vector3(), h: 0, at: 0, set: false };
   private jolt = 0;
+  /** Where the player's car stood well, some 40 m apart, the place where he got in first, and which car that was. */
+  private trail: Spot[] = []; private of: Car | null = null; private due = 0;
+  /** The place Reset last went to, and when: pressed again there, it goes further back. */
+  private went = { at: 0, t: -99 };
   private triggers = '';
   constructor(v: Vehicles) { this.v = v; }
 
@@ -101,8 +104,19 @@ export class Feel {
     if (have('headlights')) { if (i.held('headlights')) { this.held += dt; if (this.held > 0.55 && this.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; this.flash = 0; } } else { if (this.held > 0 && this.held < 0.55) this.flash = 0.62; this.held = 0; } }
     this.flash = Math.max(0, this.flash - dt); c.flashing = this.flash > 0.4 || (this.flash > 0 && this.flash < 0.24);
     // ---- always a way out: the last place where it stood well
-    if ((this.safe.at -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && c.slide < 0.2 && v > 4 && !LOOSE[b.wheels[0].surface]) { this.safe.at = 1.2; this.safe.p.copy(c.position); this.safe.h = c.heading; this.safe.set = true; }
-    if (have('reset') && i.pressed('reset') && this.safe.set) { g.cam.cut(() => c.place([this.safe.p.x, this.safe.p.y + 0.1, this.safe.p.z], this.safe.h, 0)); g.log('player reset the car'); }
+    const T = this.trail, now = (): Spot => ({ x: c.position.x, y: c.position.y, z: c.position.z, h: c.heading, soft: !!LOOSE[b.wheels[0].surface] }); if (this.of !== c) { this.of = c; T.length = 0; T.push(now()); this.due = 0; }
+    if ((this.due -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && v > 4 && c.slide < (LOOSE[b.wheels[0].surface] ? 0.6 : 0.2)) { this.due = 1.2; const s = now(), n = T.length; if (n > 1 && apart(T[n - 1], T[n - 2]) < 40) T[n - 1] = s; else T.push(s); if (T.length > 16) T.splice(1, 1); }
+    if (have('reset') && i.pressed('reset')) { if (this.v.time - this.went.t > 1) { this.back(c); g.log('player reset the car'); } } // a double tap is one wish
+    else if (b.grounded === 0 && this.v.tick % 30 === 0 && c.position.y < T[T.length - 1].y - 8 && (g.world.ground(c.position.x, c.position.z, c.position.y + 1) as { none?: true }).none) { g.log(`the player's car fell out of the world at ${c.position.x.toFixed(0)}, ${c.position.z.toFixed(0)}: there is no ground. It is back where it last stood.`); this.back(c); }
+  }
+  /** The last place where it stood well. Firm ground close by comes first: that is the road it came off. On gravel or in snow, gravel and snow will do. */
+  private back(c: Car): void {
+    const T = this.trail, w = this.went, p = c.position; let k = T.length - 1;
+    if (this.v.time - w.t < 20 && w.at < T.length && apart(T[w.at], p) < 15) for (k = Math.max(0, w.at - 1); k > 0 && apart(T[k], T[w.at]) < 30; k--); // again, and still here: further back
+    else for (let i = k; i >= 0; i--) if (!T[i].soft && apart(T[i], p) < 120) { k = i; break; }
+    const s = T[k]; T.length = k + 1; w.at = k; w.t = this.v.time; this.due = 1.2; this.v.g.cam.cut(() => c.place([s.x, s.y + 0.1, s.z], s.h, 0));
   }
 }
+interface Spot { x: number; y: number; z: number; h: number; soft: boolean }
+const apart = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z);
 const at = new Vector3(), dir = new Vector3(), UP = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0), tilt = new Quaternion();

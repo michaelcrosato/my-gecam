@@ -76,7 +76,7 @@ describe('the furniture and material library', () => {
     let bytes = 0;
     for (const [id, it] of Object.entries({ ...models, ...materials })) {
       for (const f of Object.values(it.files) as string[]) { const p = path.join(ROOT, 'library', f); assert.ok(fs.existsSync(p), `${id}: ${f} is missing`); bytes += fs.statSync(p).size; }
-      assert.match(it.licence, /^(CC0-1\.0|CC-BY-4\.0)$/, id); assert.ok(it.author && it.source, `${id}: who made it?`); assert.match(id, /^(place:\w+|[a-z][a-z0-9_]*)$/);
+      assert.match(it.licence, /^(CC0-1\.0|CC-BY-4\.0)$/, id); assert.ok(it.author && it.source, `${id}: who made it?`); assert.match(id, /^(place(:\w+)+|[a-z][a-z0-9_]*)$/);
       if (it.kind === 'model') { const [w, h, d] = it.data.size; assert.ok(Math.max(w, h, d) > 0.02 && Math.max(w, h, d) < 62, `${id} is ${it.data.size} m`); assert.ok(it.about.length > 15, id); }
     }
     assert.ok(bytes < 34e6, `${(bytes / 1e6).toFixed(1)} MB`); assert.ok(Object.keys(models).length > 250 && Object.keys(materials).length > 90);
@@ -137,7 +137,7 @@ describe('in the browser', { timeout: 1200000 }, () => {
 });
 
 describe('homes by the dozen', { timeout: 1200000 }, () => {
-  let s: any; const on = <T>(fn: (b: any, g: any, a: any) => T, a: unknown = null): Promise<T> => s.page.eval(`((f, a) => f(gecam.session.state, gecam.session.run, a))(${fn}, ${JSON.stringify(a)})`), run = async (seed: number) => { await s.call('begin', false, seed); await s.call('advance', 0.3, 0.3); }; // a few pictures, too: only then does the renderer let go of the last run
+  let s: any; const on = <T>(fn: (b: any, g: any, a: any) => T, a: unknown = null): Promise<T> => s.page.eval(`((f, a) => f(gecam.session.state, gecam.session.run, a))(${fn}, ${JSON.stringify(a)})`), run = async (seed: number) => { await s.call('begin', false, seed); await s.call('advance', 0.3, 0.3); await s.page.send('HeapProfiler.collectGarbage'); }; // a few pictures, too: only then does the renderer let go of the last run. Nobody else collects what dozens of houses leave behind: it had grown beyond 5 GB
   before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/homes'), { gpu: process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, width: 320, height: 240 }); });
   after(async () => { await s?.close(); });
   const PLAIN = { street: false, garden: false, cars: 0 }, KINDS: [string, object][] = [['rowhouse', { street: false, cars: 0 }], ['house', PLAIN], ['cabin', {}], ['rooms', {}], ['shop', {}], ['diner', {}], ['office', {}], ['warehouse', {}], ['gardenCentre', {}]];

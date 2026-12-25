@@ -13,7 +13,7 @@ function work(g: Game, pad: Pad, plane: Vehicle, goal: Goal, where: string): boo
   if (!a?.flown) fail(where, 'the player is not in an aircraft', "call g.player.fly(g.vehicles.add('bush_plane', { at: strip.route.at(20).point, facing: strip.route.at(20).heading })) in build().");
   let b = brains.get(a); if (!b) { brains.set(a, (b = { pilot: a.rotary ? new RotorPilot(a.flown) : new Pilot(a.flown), tick: -1, done: false })); a.brain = b.pilot; }
   const tick = g.engine.tick, dt = 1 / 60; if (b.tick === tick) return b.done; // asked twice in one step
-  b.tick = tick; for (const r of a.strips) b.pilot.knows(r); if (goal.do === 'land' && !a.strips.includes(goal.route)) a.strips.push(goal.route);
+  b.tick = tick; b.pilot.knows(a.fields); if (goal.do === 'land' && !a.strips.includes(goal.route)) a.strips.push(goal.route);
   b.pilot.set(goal); b.done = b.pilot.step(dt); const o = b.pilot.out, c = a.controls;
   pad.vector('stick', o.roll, o.pitch); pad.set('rudder', o.yaw); pad.set('airbrake', o.brake > 0.3 + 0.25 * Math.sin(tick * 0.5)); // on and off like a careful foot: the button knows no half
   const gap = o.throttle - c.throttle; pad.set('throttle', Math.abs(gap) < 0.012 ? 0 : Math.max(-1, Math.min(1, gap * 7)));

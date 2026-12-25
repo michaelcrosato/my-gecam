@@ -5,6 +5,8 @@ One call builds the place, furnishes it, lights it for the hour of the day and g
 `state`: `tidy` `lived_in` (default) `squalid` `abandoned` `christmas` `birthday`.
 `seed: 'maple street'`: a word (or number) gives one house, the same rooms, furniture and wallpaper in every run, by day and by
 night; without it every run of a game with new seeds is another house. The houses of a street are fixed if the street is.
+Write a street's `kind` and a home's `state` as plain words in your source: the packed game then holds what that kind may need and no
+more (game.html with a suburb 12 MB, with a street whose kind cannot be told 30).
 
 ```ts
 const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });   // American family house about 1990; kind: 'ranch';

@@ -5,6 +5,7 @@ import type { System } from '../../engine.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
 import { Brush, type Soft, SPRINGS } from './brush.ts';
 import type { Mold } from './mold.ts';
+import { drawn } from './presence.ts';
 
 const { Fn, attribute, storage, instanceIndex, positionGeometry, normalGeometry, normalLocal, positionPrevious, uniform, vec2, vec3, float, uint, sin, cos, varying, screenCoordinate, fract, dot, select, cross, normalize, bitcast, min, smoothstep } = TSL as any;
 
@@ -22,7 +23,7 @@ export interface Kind {
   /** Bends away from bodies, rustles and holds them back. */
   soft?: Soft;
 }
-export interface Stand { kind: number; x: number; y: number; z: number; turn: number; size: number; /** Upward axis: leaning trunks, plants on slopes. */ up?: readonly [number, number, number]; tint?: number }
+export interface Stand { kind: number; x: number; y: number; z: number; turn: number; size: number; /** Upward axis: leaning trunks, plants on slopes. */ up?: readonly [number, number, number]; tint?: number; /** Whose it is, where plants of several owners are drawn together: see `show`. */ of?: number }
 
 const WORDS = 8;
 /** wind.xy = push in metres per (m/s) of the top; t = clock now and one picture ago. */
@@ -34,6 +35,8 @@ export const wind = { push: uniform(new Vector4(0, 0, 0, 0)), now: uniform(0), b
  */
 export class Flora implements System {
   readonly root = new Object3D();
+  /** What the plants hang under: with it they are hidden and taken away. Nobody: the scene itself. */
+  home: Object3D | null = null;
   readonly kinds: Kind[] = [];
   private stands: Stand[] = [];
   private g: Game;
@@ -48,6 +51,8 @@ export class Flora implements System {
   brush: Brush | null = null;
   private springs: ComputePass | null = null;
   private bent = new Float32Array(4 + 64);
+  private off = () => {};
+  private owned = new Map<number, [at: number, size: number][]>();
   readonly meshes: Mesh[] = [];
   /** Everything farther than this is not drawn; games never need to touch it. */
   reach = 400;
@@ -100,6 +105,7 @@ export class Flora implements System {
     stands.forEach((s, i) => {
       const o = i * WORDS, u = s.up ?? [0, 1, 0], q = (v: number) => (Math.round(Math.max(-1, Math.min(1, v)) * 32767) & 0xffff) >>> 0;
       data[o] = s.x; data[o + 1] = s.y; data[o + 2] = s.z; data[o + 3] = s.turn; data[o + 4] = s.size; words[o + 5] = (q(u[0]) | (q(u[2]) << 16)) >>> 0; words[o + 6] = s.kind; data[o + 7] = s.tint ?? 1;
+      if (s.of !== undefined) { let l = this.owned.get(s.of); if (!l) this.owned.set(s.of, (l = [])); l.push([i, s.size]); }
     });
     const SB = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST, buf = (label: string, bytes: number, usage = SB) => d.createBuffer({ label, size: Math.max(16, bytes), usage });
     const own = (a: any, b: GPUBuffer) => { r.backend.get(a).buffer = b; return a; };
@@ -132,16 +138,19 @@ export class Flora implements System {
       m.name = 'plants ' + name; m.frustumCulled = false; m.userData.rays = false; m.userData.solid = false; m.matrixAutoUpdate = false;
       this.meshes.push(m); this.root.add(m);
     }
-    g.scene.add(this.root);
-    const scene = g.scene as any, was = scene.onBeforeRender;
-    scene.onBeforeRender = (...a: any[]) => { was?.apply(scene, a); this.look(a[2]); };
+    (this.home ?? g.scene).add(this.root); this.off = drawn(g, this.root, (c) => this.look(c));
     this.stands = [];
     for (const k of kinds) for (const l of k.looks) l.parts = {}; // hundreds of thousands of numbers, all on the graphics card by now
   }
 
+  /** Shows or hides the plants of one owner. */
+  show(of: number, on: boolean): void {
+    if (this.pass) for (const [i, size] of this.owned.get(of) ?? []) { this.g.engine.device.queue.writeBuffer(this.res.plants, (i * WORDS + 4) * 4, new Float32Array([on ? size : 0])); this.brush?.resize(i, on ? size : 0); }
+  }
+
   /** Runs before each camera draws: sorts out what it sees. */
   private look(camera: PerspectiveCamera): void {
-    if (!this.pass || !(camera.layers.mask & 1) || !this.root.visible) return;
+    if (!this.pass) return;
     const e = camera.matrixWorld.elements, u = this.u, m = PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
     const plane = (k: number, a: number, s: number) => { const x = m[3] + s * m[a], y = m[7] + s * m[4 + a], z = m[11] + s * m[8 + a], w = m[15] + s * m[12 + a], l = Math.hypot(x, y, z) || 1; u.set([x / l, y / l, z / l, w / l], k * 4); };
     plane(0, 0, 1); plane(1, 0, -1); plane(2, 1, 1); plane(3, 1, -1);
@@ -179,7 +188,7 @@ export class Flora implements System {
     this.bent[0] = Math.min(dt, 1 / 24); this.bent[2] = b.count; this.bent.set(b.bodies, 4);
     const d = this.g.engine.device, enc = d.createCommandEncoder({ label: 'plants: springs' }); d.queue.writeBuffer(this.res.bodies, 0, this.bent); this.springs.run(enc, this.res, [this.bent[1]], [64]); d.queue.submit([enc.finish()]);
   }
-  end(): void { this.brush?.end(); for (const b of Object.values(this.res)) b.destroy(); for (const m of this.meshes) m.geometry.dispose(); this.res = {}; this.pass = null; }
+  end(): void { this.brush?.end(); this.brush = null; for (const b of Object.values(this.res)) b.destroy(); for (const m of this.meshes) m.geometry.dispose(); this.meshes.length = 0; this.root.clear(); this.root.removeFromParent(); this.off(); this.owned.clear(); this.res = {}; this.pass = this.springs = null; }
 }
 const PV = new Matrix4();
 /** The lens of a player on foot, now and one picture ago: no leaf comes closer to it than half a metre. Far below when there is none. */

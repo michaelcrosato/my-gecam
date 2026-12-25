@@ -2,9 +2,10 @@ import { BufferAttribute, BufferGeometry, Color, Group, type Material, Mesh, typ
 import { kelvin } from '../../camera/electronics.ts';
 import type { Game, Surface } from '../../contract.ts';
 import { Lamp } from '../../light/lamps.ts';
+import { abide } from '../nature/presence.ts';
 import type { RoadLine } from './line.ts';
 import { Look } from './look.ts';
-import { hue, Soup } from './mesh.ts';
+import { hue, Soup, type Spot } from './mesh.ts';
 
 /** A lamp that could shine. Only those near the camera get a real Lamp. */
 export interface LampSite {
@@ -17,6 +18,8 @@ export interface LampSite {
   /** Beam in degrees and softness. */
   angle: number; soft: number; radius: number;
   flicker?: number;
+  /** Burns by day as well: tunnels. */
+  always?: boolean;
 }
 
 const Z = new Vector3(0, 0, -1), dir = new Vector3(), turn = new Quaternion();
@@ -37,17 +40,20 @@ export class LampRing {
     for (const s of this.sites) { let c = seen.get(s.kelvin); if (!c) seen.set(s.kelvin, (c = new Color().fromArray(kelvin(s.kelvin)))); this.tints.push(c); }
     for (let i = 0; i < Math.min(count, this.sites.length); i++) { const l = new Lamp({ kind: 'spot', lm: 1 }); l.matrixAutoUpdate = false; l.on = on; this.lamps.push(l); parent.add(l); }
   }
-  set shining(on: boolean) { if (on !== this.on) { this.on = on; for (const l of this.lamps) l.on = on; } }
+  set shining(on: boolean) { if (on !== this.on) { this.on = on; for (const l of this.lamps) l.on = on || !!l.userData.always; } }
 
-  /** `d` is where the camera is along the road. A quarter of the lamps stay behind it, for mirrors and for looking back. */
-  frame(d: number): void {
+  /**
+   * `d` is where the camera is along the road. A quarter of the lamps stay behind it, for mirrors and for looking back. It belongs to the step and not to the
+   * picture: people see by these lamps, and a run nobody films has to go like one that is filmed.
+   */
+  follow(d: number): void {
     const S = this.sites, M = S.length, N = this.lamps.length;
     if (!N) return;
     let lo = 0, hi = M;
     while (lo < hi) { const mid = (lo + hi) >> 1; if (S[mid].d < d) lo = mid + 1; else hi = mid; }
     let from = lo - Math.round(N * 0.27);
     if (!this.closed || N >= M) from = Math.max(0, Math.min(M - N, from)); else if (Number.isFinite(this.start)) from += Math.round((this.start - from) / M) * M;
-    const first = !Number.isFinite(this.start), was = this.start, wrap = (v: number, n: number) => ((v % n) + n) % n;
+    const first = !Number.isFinite(this.start), was = this.start, wrap = (v: number, n: number) => ((v % n) + n) % n; if (from === was) return;
     for (let v = from; v < from + N; v++) if (first || v < was || v >= was + N) this.put(this.lamps[wrap(v, N)], wrap(v, M));
     this.start = from;
     // Towards both ends of the window they fade.
@@ -57,8 +63,8 @@ export class LampRing {
   private put(l: Lamp, i: number): void {
     const s = this.sites[i];
     l.position.set(s.at[0], s.at[1], s.at[2]); l.quaternion.copy(turn.setFromUnitVectors(Z, dir.set(s.aim[0], s.aim[1], s.aim[2]).normalize()));
-    l.lm = s.lm; l.angle = s.angle; l.soft = s.soft; l.radius = s.radius; l.tint.copy(this.tints[i]); l.flicker = s.flicker ?? 0;
-    l.updateMatrix(); l.matrixWorldNeedsUpdate = true;
+    l.lm = s.lm; l.angle = s.angle; l.soft = s.soft; l.radius = s.radius; l.tint.copy(this.tints[i]); l.flicker = s.flicker ?? 0; l.userData.always = s.always; l.on = this.on || !!s.always;
+    l.updateMatrix(); l.updateWorldMatrix(true, false);
   }
 }
 
@@ -68,7 +74,7 @@ export class Glints {
   /** `nits` of the glowing part, `radius` in metres, `near`: closer than this the real thing is there. `blink` 0 steady, else its phase. */
   add(x: number, y: number, z: number, hex: number, nits: number, radius: number, near = 0, blink = 0): void { this.p.push(x, y, z); this.r.push(radius, Math.log10(nits), near); this.e.push(hue(hex, blink)); this.m.push(0, 0, 0, 0); }
   /** The lamps of a car that drives `length` metres that way and starts again: in a row of them, spaced by that length, traffic flows without end. */
-  car(x: number, y: number, z: number, dx: number, dz: number, length: number, speed: number): void { this.add(x, y, z, 0xffffff, 9000, 0.22); this.m.splice(-4, 4, dx, dz, length, speed); }
+  car(x: number, y: number, z: number, dx: number, dz: number, length: number, speed: number): void { this.add(x, y, z, 0xffffff, 9000, 0.22, 20); this.m.splice(-4, 4, dx, dz, length, speed); }
   get count(): number { return this.e.length; }
   mesh(look: Look): Mesh | null {
     const n = this.e.length;
@@ -117,6 +123,8 @@ export class Section {
     return s.soup;
   }
   solid(surface: Surface): Soup { let s = this.hull.get(surface); if (!s) this.hull.set(surface, (s = new Soup())); return s; }
+  /** What is drawn here is massive: an unseen box around it that nobody drives or walks through. */
+  block(p: Spot, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number, surface: Surface = 'metal'): void { this.solid(surface).box(p, x0, y0, z0, x1, y1, z1, 0, 'D'); }
   finish(): number {
     let n = 0;
     for (const { material, soup, rays } of this.soups.values()) {
@@ -151,7 +159,6 @@ export class Works {
   private g: Game;
   private static count = 0;
   private pictures = 0;
-  private ring: LampRing | null = null;
   constructor(g: Game, name: string) { this.g = g; this.look = Look.of(g); this.object.name = name; this.object.matrixAutoUpdate = false; }
 
   private patches: { mesh: Mesh; reach: number }[] = [];
@@ -159,7 +166,9 @@ export class Works {
   scatter(mesh: Mesh, reach: number): void { mesh.frustumCulled = false; this.patches.push({ mesh, reach }); this.object.add(mesh); }
 
   /** One more piece after everything else is finished, such as scaffolds for cameras that had to see the rest first. */
-  late(fill: (s: Section) => void): void { const s = new Section(0, 0, 0, this.look); fill(s); s.far = true; this.triangles += s.finish(); s.group.traverse((o) => { o.matrixAutoUpdate = false; o.frustumCulled = false; }); this.sections.push(s); this.object.add(s.group); }
+  late(fill: (s: Section) => void): void { const s = new Section(0, 0, 0, this.look); fill(s); s.far = true; this.harden(s); this.triangles += s.finish(); s.group.traverse((o) => { o.matrixAutoUpdate = false; o.frustumCulled = false; }); this.sections.push(s); this.object.add(s.group); }
+  /** Puts what is solid about a piece into the world. */
+  private harden(s: Section): void { for (const [surface, soup] of s.hull) if (soup.used) { const h = new Mesh(soup.geometry(), new Hull()); h.visible = false; h.name = 'solid'; this.object.add(h); this.g.world.add(h, { solid: 'mesh', surface }); } }
   /** The piece of road at a distance along the line. */
   pieceAt(d: number): Section { return this.sections.find((s) => s.number > 0 && s.to > s.from && d >= s.from && d <= s.to) ?? this.sections[0]; }
   private pieces = 0;
@@ -179,32 +188,37 @@ export class Works {
       s.group.traverse((o) => { if ((o as Mesh).isMesh) { used.add((o as Mesh).material as Material); o.frustumCulled = false; } });
       s.group.matrixAutoUpdate = false;
       object.add(s.group);
-      for (const [surface, soup] of s.hull) if (soup.used) { const h = new Mesh(soup.geometry(), new Hull()); h.visible = false; h.name = 'solid'; object.add(h); g.world.add(h, { solid: 'mesh', surface }); }
+      this.harden(s);
     }
     for (const p of this.patches) used.add(p.mesh.material as Material);
     const far = this.glints.mesh(look);
     if (far) { object.add(far); used.add(far.material as Material); }
-    this.ring = new LampRing(object, this.lamps, !!line?.closed, this.lampCount, g.sky.night);
+    const ring = new LampRing(object, this.lamps, !!line?.closed, this.lampCount, g.sky.night);
     // One speck of every material right from the start: a shader that is first needed at 280 km/h would stop the picture.
     const specks = new Group();
     for (const m of used) if (m.name !== 'glints') { const s = new Soup(); s.tri(s.vert(0, -900, 0, 0, 1, 0, 0, 0, 0), s.vert(0.01, -900, 0, 0, 1, 0, 1, 0, 0), s.vert(0, -900, 0.01, 0, 1, 0, 0, 1, 0)); const x = new Mesh(s.geometry(), m); x.frustumCulled = false; x.userData.rays = false; x.userData.solid = false; specks.add(x); }
     object.add(specks);
-    g.scene.add(object);
-    let night = g.sky.night, check = 0;
-    g.engine.use(`${object.name} ${++Works.count}`, {
+    g.scene.add(object); ring.follow(0);
+    let night = g.sky.night, shown = night, check = 0;
+    // It works as long as the place can be seen, and stops for good when somebody takes it out of the world.
+    abide(g, `${object.name} ${++Works.count}`, object, {
+      end() { object.traverse((o) => { (o as Mesh).geometry?.dispose(); }); },
+      step: (dt: number) => {
+        if ((check -= dt) <= 0) { check = 1; night = ring.shining = g.sky.night; }
+        ring.follow(line ? line.nearest(g.engine.eye.position).distance : 0);
+      },
       frame: (dt: number) => {
         const eye = g.engine.eye.position;
         this.pictures++;
         if (this.pictures === 5) { if (far) far.visible = night; specks.removeFromParent(); for (const s of this.sections) s.group.traverse((o) => { o.frustumCulled = true; }); for (const p of this.patches) p.mesh.frustumCulled = true; }
-        if ((check -= dt) <= 0) { check = 1; const n = g.sky.night; if (n !== night) { night = n; if (far) far.visible = n; look.dusk(n); this.ring!.shining = n; } }
+        if (night !== shown) { shown = night; if (far) far.visible = night; look.dusk(night); }
         look.time.value = g.time;
         // Everything is shown for the first pictures, so that the graphics card has it all before the game starts.
         if (this.pictures > 4) for (const s of this.sections) { if (s.far) continue; const b = s.ball, d = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) - b.radius, on = s.group.visible ? d < this.reach + 120 : d < this.reach, fine = s.small.visible ? d < this.smallReach + 60 : d < this.smallReach; if (on !== s.group.visible) s.group.visible = on; if (fine !== s.small.visible) s.small.visible = fine; }
         if (this.pictures > 4) for (const { mesh, reach } of this.patches) { const b = ((mesh as any).boundingSphere ?? mesh.geometry.boundingSphere) as Sphere, d = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) - b.radius, on = mesh.visible ? d < reach + 30 : d < reach; if (on !== mesh.visible) mesh.visible = on; }
-        if (line) this.ring!.frame(line.nearest(eye).distance); else this.ring!.frame(0);
         for (const f of this.each) f(eye, dt);
       },
-    });
+    }, 11); // after the camera has moved
   }
 }
 /** Stands for a material where nothing is drawn. */

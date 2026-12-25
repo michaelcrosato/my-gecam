@@ -1,10 +1,13 @@
-import { Group, type Matrix4 } from 'three/webgpu';
+import { Group, Matrix4, type Object3D } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
 import type { Random } from '../../core/random.ts';
-import type { Flora } from './flora.ts';
-import type { Mold } from './mold.ts';
+import { barrier, pieces } from './edge.ts';
+import { FENCE, type FenceKind, fenceKinds, gate, panel } from './fences.ts';
+import type { Flora, Kind } from './flora.ts';
+import type { P2 } from './ground.ts';
+import { Mold } from './mold.ts';
 import type { Palette } from './palette.ts';
-import { ghosts, melted, pose, post, solidOnly } from './planting.ts';
+import { type Crown, Crowns, melted, pose, post, solidOnly } from './planting.ts';
 import { litter, sticks, tuft } from './plants.ts';
 import { pictureCard, Pictures } from './sow.ts';
 import { isBranch } from './branches.ts';
@@ -25,9 +28,11 @@ export abstract class Planter {
   protected posts: { mold: Mold; at: Matrix4[] }[] = [];
   protected shapes = new Map<number, { trunk: Matrix4[]; crown: Matrix4[] | null }>();
   protected pictures: Pictures | null = null;
+  /** Whose plants are being put down, where several share one set. */
+  protected owner: number | undefined;
   /** How dark bark is against its photograph: trees in the open are streaked by rain. */
   protected dark = 0.42;
-  private crowns: { mold: Mold; at: Matrix4[]; cover: number; color: number }[] = [];
+  private crowns: Crown[] = []; private shade: Crowns[] = [];
   private pictured: { tree: Tree; look: { far: number; parts: any } }[] = [];
   protected constructor(g: Game, rng: Random) { this.g = g; this.rng = rng; }
   protected abstract y(x: number, z: number): number;
@@ -45,7 +50,7 @@ export abstract class Planter {
       looks.push(last); this.pictured.push({ tree: t, look: last });
       const k = this.flora.kind({ name, looks, radius: Math.max(t.height * 0.56, t.span * 1.3), middle: t.height / 2, soft: give ? { give, high: t.height, wide: t.span, sound: 'leaves' } : undefined }), sh = shadowTree(t), trunk: Matrix4[] = [], crown: Matrix4[] | null = sh.crown ? [] : null;
       this.stems.push({ mold: sh.trunk, at: trunk }); if (solid) this.posts.push({ mold: post(t.radius), at: trunk });
-      if (sh.crown) this.crowns.push({ mold: sh.crown, at: crown!, cover: sh.cover, color });
+      if (sh.crown) this.crowns.push({ mold: sh.crown, at: crown!, cover: sh.cover, thin: 0.5, color });
       this.shapes.set(k, { trunk, crown }); return k;
     })));
     return ids;
@@ -54,21 +59,40 @@ export abstract class Planter {
   leaves(kinds: readonly string[], count: number): number[] { const id = 'leaves' + kinds + count; let ids = this.made.get(id); if (!ids) this.made.set(id, (ids = [0, 1, 2, 3].map((i) => this.flora.kind({ name: 'leaves', looks: [{ parts: litter(kinds, 60 + i, this.sheets.layer, count), far: 9 }, { parts: litter(kinds, 60 + i, this.sheets.layer, Math.ceil(count * 0.4), 1.45), far: 30 }], radius: 1.1, middle: 0 })))); return ids; }
   twigs(): number[] { let ids = this.made.get('twigs'); if (!ids) this.made.set('twigs', (ids = [0, 1, 2].map((i) => this.flora.kind({ name: 'twigs', looks: [{ parts: sticks(40 + i, this.barks.layer, 5, this.barks.ids[0], 0.55), far: 22 }], radius: 1, middle: 0 })))); return ids; }
   driftwood(): number[] { let ids = this.made.get('drift'); if (!ids) this.made.set('drift', (ids = [0, 1].map((i) => this.flora.kind({ name: 'drift', looks: [{ parts: sticks(5 + i, this.barks.layer, 7, this.barks.ids[0], 2.4), far: 60 }], radius: 2.6, middle: 0.1 })))); return ids; }
-  put(kind: number, x: number, z: number, size: number, o: { turn?: number; lean?: boolean; sink?: number; tint?: number; shade?: boolean } = {}): void {
-    const r = this.rng, y = this.y(x, z) - (o.sink ?? 0.03), turn = o.turn ?? r.range(0, 6.283), up = o.lean ? this.up(x, z) : undefined;
-    this.flora.add({ kind, x, y, z, turn, size, up, tint: (o.tint ?? 1) * r.range(0.8, 1.12) });
+  put(kind: number, x: number, z: number, size: number, o: { turn?: number; lean?: boolean; up?: readonly [number, number, number]; y?: number; sink?: number; tint?: number; shade?: boolean } = {}): void {
+    const r = this.rng, y = (o.y ?? this.y(x, z)) - (o.sink ?? 0.03), turn = o.turn ?? r.range(0, 6.283), up = o.up ?? (o.lean ? this.up(x, z) : undefined);
+    this.flora.add({ kind, x, y, z, turn, size, up, tint: (o.tint ?? 1) * r.range(0.8, 1.12), of: this.owner });
     const s = this.shapes.get(kind);
     if (s && o.shade !== false) { const m = pose(x, y, z, turn, size, up); s.trunk.push(m); s.crown?.push(m); }
   }
-  /** Hands everything over: light and bodies get plain shapes, the camera gets the plants. */
-  protected plant(cell = 60): void {
-    const shade = new Group();
-    for (const c of this.crowns) if (c.at.length) { const m = ghosts(c.mold, c.at, { color: c.color, cover: c.cover, thin: 0.5, name: 'crowns' }); m.userData.solid = false; shade.add(m); }
-    for (const m of melted(this.stems.filter((s) => s.at.length), { color: 0x4a4034, cell, name: 'trunks' })) shade.add(m);
-    const block = new Group(); for (const m of solidOnly(this.posts.filter((s) => s.at.length), cell)) block.add(m);
-    this.root.add(shade, block); if (block.children.length) this.g.world.add(block, { solid: 'mesh', surface: 'wood' });
+  /**
+   * A fence along a line, its gates shut where ways go through. Drawn, sorted out and shaded like plants; for cars and shots it is a low
+   * wall. Left out where `free` says that somebody else's ground lies there: a road leads on.
+   */
+  fence(kind: FenceKind, line: readonly P2[], ways: readonly (readonly P2[])[], free: (x: number, z: number, room: number) => boolean, deepest = -Infinity): void {
+    const f = fenceKinds(kind), add = (k: Kind, m: Mold) => { const id = this.flora.kind(k), at: Matrix4[] = []; this.stems.push({ mold: m, at }); this.shapes.set(id, { trunk: at, crown: null }); return id; }, some = f.pieces.map((k, i) => add(k, panel(kind, i + 1, 2))), shut = add(f.gate, gate(kind)), wall = new Mold();
+    for (const { a, b, stretch, gate: door } of pieces(line, ways, FENCE[kind].long, FENCE[kind].gate)) {
+      const x = (a[0] + b[0]) / 2, z = (a[1] + b[1]) / 2, ya = this.y(...a), yb = this.y(...b), l = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / l, dz = (b[1] - a[1]) / l, k = 1 / Math.hypot(1, (yb - ya) / l), rise = ((yb - ya) / l) * k; if (!free(x, z, 0.4) || !free(...a, 0.1)) continue;
+      barrier(wall, a, b, (u, v) => this.y(u, v), Math.min(1.15, FENCE[kind].high));
+      if (Math.min(ya, yb) > deepest) this.put(door ? shut : this.rng.pick(some), x, z, door ? 1 : stretch, { turn: Math.atan2(-dz, dx), y: (ya + yb) / 2, up: [-dx * rise, k, -dz * rise], sink: 0.02 });
+    }
+    if (wall.triangles) this.posts.push({ mold: wall, at: [new Matrix4()] });
+  }
+  /** What light and bodies meet of everything put down since the last time, under its owner: with him it goes. Positions are the world's, wherever he stands. */
+  protected cast(owner: Object3D = this.root, cell = 60): void {
+    const all = new Group(), block = new Group(), crowns = new Crowns(this.crowns.filter((c) => c.at.length)); this.shade.push(crowns); crowns.look(this.g.cam.position); all.add(crowns.root, block); owner.updateWorldMatrix(true, false); all.matrixAutoUpdate = false; all.matrix.copy(owner.matrixWorld).invert();
+    for (const m of melted(this.stems.filter((s) => s.at.length), { color: 0x4a4034, cell, name: 'trunks' })) all.add(m);
+    for (const m of solidOnly(this.posts.filter((s) => s.at.length), cell)) block.add(m);
+    owner.add(all); if (block.children.length) this.g.world.add(block, { solid: 'mesh', surface: 'wood' });
+    for (const s of [...this.stems, ...this.posts, ...this.crowns]) s.at.length = 0;
+  }
+  /** Everything has been put down: the camera gets the plants. */
+  protected plant(): void {
     if (this.pictured.length) { this.pictures = new Pictures(this.g, this.pictured.map((p) => p.tree), this.barks, this.sheets, this.dark); this.pictured.forEach((p, i) => { p.look.parts.picture = pictureCard(this.pictures!, i); }); }
-    this.flora.commit(); const twig = this.sheets.ids.find((id) => /^(sprig_|twigs_)/.test(id)); if (twig) this.flora.brush?.face(this.sheets, twig);
+    this.flora.commit(); const twig = this.sheets.ids.find((id) => /^(sprig_|twigs_)/.test(id)); if (twig) this.flora.brush?.face(this.sheets, twig, this.root);
     this.pictured = []; this.crowns = []; this.made.clear(); this.stems.length = this.posts.length = 0;
   }
+  /** Once per picture. */
+  protected frame(dt: number): void { this.flora?.frame(dt); for (const s of this.shade) s.look(this.g.cam.position); }
+  protected end(): void { this.flora?.end(); this.pictures?.dispose(); this.pictures = null; this.shade.length = 0; }
 }

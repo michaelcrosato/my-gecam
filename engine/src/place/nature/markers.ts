@@ -69,7 +69,7 @@ export class Markers {
     if (pots.length) root.add(this.smoke(pots, tone));
     if (lit) {
       const barrels = new InstancedMesh(this.keep(drum()), new MeshStandardMaterial({ color: 0x2b1a12, roughness: 0.8, metalness: 0.3 }), at.fire.length); at.fire.forEach((x, i) => barrels.setMatrixAt(i, x)); barrels.name = 'fire barrels'; barrels.frustumCulled = false; barrels.userData.solid = false; root.add(barrels);
-      root.add(this.flames(this.fires.flat())); for (let i = 0; i < 14; i++) { const l = g.light.lamp({ kind: 'bulb', at: [0, -500, 0], kelvin: 1850, lm: FIRE, radius: 0.35 }); this.lamps.push(l); } }
+      root.add(this.flames(this.fires.flat())); for (let i = 0; i < 14; i++) { const l = g.light.lamp({ kind: 'bulb', at: [0, -500, 0], kelvin: 1850, lm: FIRE, radius: 0.35 }); root.add(l); this.lamps.push(l); } }
   }
   private keep<T extends BufferGeometry>(g: T): T { this.drop.push(g); return g; }
   private cards(list: readonly number[][]): InstancedBufferGeometry { const q = this.keep(new InstancedBufferGeometry()); q.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); q.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); q.setAttribute('uv', new BufferAttribute(new Float32Array(8), 2)); q.setIndex([0, 1, 2, 0, 2, 3]); q.setAttribute('at', new InstancedBufferAttribute(Float32Array.from(list.flatMap((l) => l.slice(0, 4))), 4)); q.setAttribute('how', new InstancedBufferAttribute(Float32Array.from(list.flatMap((l) => l.slice(4, 8))), 4)); q.instanceCount = list.length; return q; }

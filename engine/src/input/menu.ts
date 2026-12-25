@@ -257,12 +257,13 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
   }
   return items;
 }
-/** A screen that shows every action with its control and lets the player change it. */
-export function controlsMenu(input: Input<any>, o: Omit<MenuOptions, 'items'> = {}): Menu {
-  const names = input.actionNames(); let busy = false, clicked = -1e9;
+/** A screen that shows every action with its control and lets the player change it. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). */
+export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
+  const names = groups ? groups.flatMap((g) => g.ids) : input.actionNames(); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
   items.push({ id: 'reset-all', label: 'Reset all', onSelect: () => input.resetBindings() });
   const menu = new Menu(input, { title: 'Controls', ...o, items, className: `controls ${o.className ?? ''}` });
+  for (const g of groups ?? []) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = g.title; menu.el.querySelector(`[data-id="${g.ids[0]}"]`)!.before(h); }
   const show = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } const hold = pressWord(input, n); g.innerHTML = `${hold ? `<small>${hold}</small>` : ''}${actionGlyphs(input, n) || '-'}`; } };
   const change = async (n: string): Promise<void> => {
     const a = input.need(n, null, 'controlsMenu') as { type: string; def: ActionDef }; const it = menu.model.item(n);
@@ -290,6 +291,7 @@ export const MENU_CSS = `
 .menu-item{display:flex;align-items:center;gap:.8em;min-height:max(1.75em,44px);padding:.1em .7em;border-radius:.25em;cursor:pointer;flex:none}
 .menu-item.focus{background:#f6f4ee;color:#131418}
 .menu-item.disabled{opacity:.4}
+.menu-group{margin:.6em 0 .1em .75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
 .menu-value{min-width:3.2em;text-align:right;display:flex;justify-content:flex-end;gap:.15em}
 .menu-value .glyph{height:1.55em}.menu-value small{align-self:center;font-size:.8em;margin-right:.3em}

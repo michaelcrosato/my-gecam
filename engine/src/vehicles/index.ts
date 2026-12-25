@@ -14,6 +14,7 @@ import { type Livery, liveryFor } from './livery.ts';
 import { registerVehicleLoader } from './load.ts';
 import { plateFor } from './plates.ts';
 import { Race, type RaceOptions, roadOf, type Track } from './race.ts';
+import { shine } from './shine.ts';
 import { Blocks } from './solid.ts';
 import { type DriveSpec, tuned, TUNES } from './spec.ts';
 import { Traffic, type TrafficOptions } from './traffic.ts';
@@ -70,6 +71,8 @@ export class Vehicles implements VehiclesPart {
   private focus = new Vector3();
   private pairs: Car[] = [];
   private made = 0;
+  /** The player's pedals, as he last pressed them. */
+  private feet: Vehicle['controls'] = { steer: 0, throttle: 0, brake: 0 };
 
   constructor(g: Game) {
     this.g = g; this.fleet = new Fleet(this); this.feel = new Feel(this); this.blocks = new Blocks(g);
@@ -119,8 +122,8 @@ export class Vehicles implements VehiclesPart {
     if (!target || !((target as any).position instanceof Vector3)) fail('vehicles.chase', 'there is nobody to chase', 'pass a vehicle, a person or an object: police.driver = g.vehicles.chase(suspect).');
     return new Chase(this, target, v);
   }
-  traffic(route: Route, o: TrafficOptions): { readonly count: number; /** All of them, near and far. */ readonly cars: readonly RoadVehicle[]; stop(): void } { const t = new Traffic(this, route, o); this.flows.push(t); return t; }
-  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.races.push(r); return r; }
+  traffic(route: Route, o: TrafficOptions): { readonly count: number; /** All of them, near and far. */ readonly cars: readonly RoadVehicle[]; stop(): void } { const t = new Traffic(this, route, o, this.flows.length); this.flows.push(t); return t; }
+  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); for (const x of this.races) if (x.done) x.clear(); this.races = this.races.filter((x) => !x.done); this.races.push(r); return r; }
 
   /** Kinds for ordinary traffic: the ones named, or whatever everyday vehicles the game has loaded. */
   trafficIds(ids?: readonly string[]): readonly string[] {
@@ -135,8 +138,12 @@ export class Vehicles implements VehiclesPart {
 
   step(dt: number): void {
     const t0 = performance.now(), g = this.g, wet = g.sky.wet, cam = g.engine.eye.position, mine = this.mine; this.time += dt; this.tick++;
-    this.focus.copy(mine ? mine.position : cam); for (const c of this.all) { const p = c === mine; if (p !== c.player) { c.player = p; if (p) c.help = this.help; } }
-    if (mine) mine.help = this.help;
+    this.focus.copy(mine ? mine.position : cam); for (const c of this.all) {
+      const p = c === mine; if (p === c.player) continue; c.player = p; if (p) { c.help = this.help; c.start(); continue; }
+      // He got out: his foot leaves the pedals with him, unless the game has pressed them since, to let the car go on without him.
+      const now = c.controls, was = this.feet; if (!c.driver && was.steer === now.steer && was.throttle === now.throttle && was.brake === now.brake && was.handbrake === now.handbrake && was.gear === now.gear) c.leave();
+    }
+    if (mine) { mine.help = this.help; this.feet = { ...mine.controls }; }
     for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i].gone) { this.fleet.drop(this.all[i]); this.all.splice(i, 1); }
     for (const f of this.flows) f.step(this.focus); for (const c of this.all) { if (c.rail) c.rail.hold(c, dt); else if (c.driver && !c.wrecked) c.driver.step(c, dt); }
     if (this.tick % 3 === 0) this.drafts(); for (const r of this.races) r.step(dt);
@@ -207,6 +214,8 @@ export class Vehicles implements VehiclesPart {
   /** Somebody real sits at the wheel: then the figure that comes with the car stays away. */
   manned(c: Car): boolean { const all = (this.g as any).made?.get?.('people')?.all as { riding?: unknown; position: Vector3 }[] | undefined, e = c.data.points.eye_driver; if (!all?.length || !e) return false; for (const p of all) if (p.riding && p.riding === c.object) { q.copy(c.object.quaternion).invert(); o.copy(p.position).sub(c.position).applyQuaternion(q); if (Math.sign(o.x || e[0]) === Math.sign(e[0]) || Math.abs(e[0]) < 0.15) return true; } return false; }
   /** Anyone within reach, nearest first. */
+  /** Light that cars throw on a point, lux: the same with pictures and without. @internal */
+  lightAt(p: Vector3, without?: Vector3): number { return shine(this.all, p, without); }
   near(at: Target, within: number): Car[] { const p = where(at, new Vector3()); return this.all.filter((c) => c.position.distanceTo(p) < within).sort((a, b) => a.position.distanceToSquared(p) - b.position.distanceToSquared(p)); }
 }
 const q = new Quaternion(), o = new Vector3(), d = new Vector3(), raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };

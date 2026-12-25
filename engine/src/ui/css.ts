@@ -80,8 +80,9 @@ const MENUS = `
 .sheet .menu-list,.sheet .menu-hint,.sheet [data-do=select]{display:none}
 .covered .art,.covered .foot{visibility:hidden!important}.covered::before{display:none}
 .sheet .body{max-width:calc(var(--u)*100);overflow-y:auto;scrollbar-width:none;flex:0 1 auto;min-height:0}
-.words p{margin:0 0 .5em;font-size:1.12em;line-height:1.25;max-width:26em}
+.words p{margin:0 0 .5em;font-size:1.12em;line-height:1.25;max-width:26em;text-wrap:pretty}
 .keys{display:grid;grid-template-columns:repeat(2,minmax(0,max-content));gap:.35em 2.2em;margin-top:.7em}
+.keys.two{grid-template-columns:repeat(2,minmax(0,max-content));align-items:start;gap:.7em 3.2em}.keys.two section{display:grid;gap:.35em}.keys h3,.menu-group{margin:0;font-weight:400;font-size:.92em;color:var(--hot)}.menu-group{margin:.55em 0 .05em 1.45em}.menu-group:first-child{margin-top:0}.menu-group+.menu-item{scroll-margin-top:2.4em}
 .key{display:flex;align-items:center;gap:.7em}.key .g{display:flex;gap:.12em;flex:none}.key .glyph{height:1.85em}.key .touch-pic{width:1.85em;height:1.85em}
 .how{background:#060709d9}.credits{background:#060709eb}
 .roll p{margin:0 0 .75em;max-width:30em;line-height:1.25}.roll small{display:block;font-size:.8em;color:var(--dim)}

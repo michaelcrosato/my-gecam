@@ -11,7 +11,7 @@ import '../engine/src/vehicles/aircraft.ts';
 import { Air, density, noise3 } from '../engine/src/vehicles/flight-air.ts';
 import { autoland } from '../engine/src/vehicles/flight-bot.ts';
 import { HeliFlight } from '../engine/src/vehicles/flight-heli.ts';
-import { type Flown, Pilot } from '../engine/src/vehicles/flight-pilot.ts';
+import { type Flown, Pilot, RotorPilot } from '../engine/src/vehicles/flight-pilot.ts';
 import { AIRFRAMES, ROTORCRAFT } from '../engine/src/vehicles/flight-types.ts';
 import { Flight, type Floor } from '../engine/src/vehicles/flight.ts';
 
@@ -75,19 +75,39 @@ describe('what every aeroplane must do', () => {
   test('ice makes it stall sooner and climb worse', () => { const climb = (ice: number) => { const k = make('bush_plane'), f = k.f, V = f.spec.speeds.climb; f.place(0, 300, 0, 0, V); f.sticks.throttle = 1; k.run(40, () => { f.ice = ice; f.sticks.pitch = clamp((f.now.cas - V) * 0.12, -0.6, 0.6); }); return (f.position.y - 300) / 40; }; const clean = climb(0), iced = climb(0.8); assert.ok(iced < clean * 0.75, `${clean.toFixed(1)} m/s clean, ${iced.toFixed(1)} iced`); });
 });
 
+/** Comes down a three-degree path at approach speed, closes the throttle at some height and takes the hands off. The hardest touch of three such approaches, m/s. */
+function handsOff(id: string, flaps: number, close: number): number {
+  let worst = 0; for (const high of [120, 131, 144]) {
+    const k = make(id), f = k.f, V = f.spec.speeds.approach, path = V * Math.tan(3 * Math.PI / 180); f.place(0, 0, 0, 0, 0); const stand = f.now.height; f.place(0, high, 0, 0, V); f.sticks.wheels = true; f.surfaces.wheels = 1; f.sticks.flaps = flaps; f.surfaces.flaps = f.spec.flaps.notches[flaps]; let was = path, rate = 0, last = path, shut = false, touch = 0;
+    k.run(150, () => { if (touch) return; for (const e of f.knocks) touch ||= e.kind === 'touch' ? e.speed : 99; const g = 7 / V; was += (f.now.sink - was) * 0.2; rate += ((f.now.sink - last) / DT - rate) * 0.1; last = f.now.sink; shut ||= f.now.height - stand < close; const p = clamp((was - path) * g + rate * g * 0.7, -0.4, 0.4); f.sticks.pitch = shut || Math.abs(p) < 0.055 ? 0 : p; f.sticks.throttle = shut ? Math.max(0, f.sticks.throttle - DT * 0.55) : clamp(f.sticks.throttle + (V - f.now.cas) * 0.05 * DT * 4, 0, 1); });
+    worst = Math.max(worst, touch || 99);
+  } return worst;
+}
+describe('landing by itself, as the help page promises', () => {
+  for (const id of Object.keys(AIRFRAMES)) test(`${id}: throttle closed, hands off, it touches softly with any flaps`, () => {
+    for (const flaps of [1, 2, 3]) for (const close of id === 'jet_fighter' ? [16, 9] : [14, 9, 5, 2]) { const v = handsOff(id, flaps, close); assert.ok(v < (id === 'jet_fighter' ? 3.5 : 2.7), `flaps ${flaps}, closed at ${close} m: ${v.toFixed(1)} m/s`); }
+  });
+  for (const id of Object.keys(AIRFRAMES)) test(`${id}: all flaps at once, low and with the hands off, break nothing`, () => {
+    for (const fast of [1.05, 1.3]) { const k = make(id), f = k.f; f.place(0, 14, 0, 0, f.spec.speeds.approach * fast); f.sticks.wheels = true; f.surfaces.wheels = 1; f.sticks.throttle = 0; f.sticks.flaps = 3; let hit = 0; k.run(40, () => { for (const e of f.knocks) if (!hit) hit = e.kind === 'touch' ? e.speed : 99; }); assert.ok(hit && hit < (id === 'jet_fighter' ? 4.6 : 3), `at ${fast} times the approach speed: ${hit.toFixed(1)} m/s`); }
+  });
+  test('trainer: full brakes at any speed and weight never put the propeller into the ground', () => {
+    for (const load of [0, 90, 300]) for (const fast of [8, 16, 25]) for (const down of [0, -0.4]) { const k = make('trainer'), f = k.f; f.load = load; f.place(0, 0, 0, 0, 0); f.velocity.set(0, 0, -fast); f.sticks.throttle = 0; f.sticks.brake = 1; f.sticks.pitch = down; k.run(12); assert.ok(f.damage === 0 && f.engines[0].on, `${load} kg on board, ${fast} m/s, stick ${down}: ${f.damage.toFixed(2)}`); }
+  });
+});
+
 /** Strips as the wilderness lays them: a straight line on the land. */
 const strip = (land: (x: number, z: number) => number, x: number, z: number, heading: number, length: number) => { const h = (heading * Math.PI) / 180, s = Math.sin(h), c = Math.cos(h); return { length, closed: false, lanes: 1, laneWidth: 14, at: (d: number, e = 0) => { const px = x + s * d + c * e, pz = z - c * d + s * e; return { point: new Vector3(px, land(px, pz), pz), heading, bank: 0, curve: 0 }; }, nearest: (p: { x: number; z: number }) => ({ distance: clamp((p.x - x) * s - (p.z - z) * c, 0, length), side: (p.x - x) * c + (p.z - z) * s }) }; };
 /** Lands on one strip after the other with nothing but the sticks; says how each touchdown was. */
 function tour(id: string, strips: ReturnType<typeof strip>[], o: Setting & { minutes?: number }) {
   const k = make(id, o), f = k.f, s0 = strips[0].at(20), land = o.ground ?? (() => 0); f.place(s0.point.x, s0.point.y, s0.point.z, s0.heading); k.air.floor = s0.point.y;
-  const a: Flown = { position: f.position, velocity: f.velocity, now: f.now, sticks: f.sticks, get assist() { return f.assist; }, get onGround() { return f.onGround; }, spec: f.spec, tailwheel: f.tailwheel, air: k.air, get mass() { return f.mass; }, usual: f.spec.empty + f.spec.fuel * 1.5 + f.spec.load, land } as Flown, p = new Pilot(a); for (const s of strips) p.knows(s as any);
-  const touched: { sink: number; side: number; roll: number }[] = []; let next = 1, touch: { sink: number; at: Vector3 } | null = null, wait = 0;
+  const a: Flown = { position: f.position, velocity: f.velocity, now: f.now, sticks: f.sticks, get assist() { return f.assist; }, get onGround() { return f.onGround; }, spec: f.spec, tailwheel: f.tailwheel, air: k.air, get mass() { return f.mass; }, usual: f.spec.empty + f.spec.fuel * 1.5 + f.spec.load, land } as Flown, p = new Pilot(a); p.knows(strips as any);
+  const touched: { sink: number; side: number; roll: number }[] = [], strikes: string[] = []; let next = 1, touch: { sink: number; at: Vector3 } | null = null, wait = 0;
   for (let i = 0; i < (o.minutes ?? 30) * 3600 && next < strips.length; i++) {
     p.set({ do: 'land', route: strips[next] as any }); const done = p.step(DT); Object.assign(f.sticks, { ...p.out, throttle: f.sticks.throttle + clamp(p.out.throttle - f.sticks.throttle, -0.01, 0.01) }); k.air.step(DT); f.step(DT);
-    for (const e of f.knocks) if (e.kind === 'touch') touch ??= { sink: e.speed, at: f.position.clone() }; if (f.aloft > 3) touch = null; if (f.wrecked) return { touched, wrecked: `on the way to strip ${next}, ${p.phase}, after ${(i / 60).toFixed(0)} s` };
+    for (const e of f.knocks) if (e.kind !== 'touch' && e.speed > 0.05) strikes.push(`${e.part}, ${p.phase}`); else if (p.phase === 'climbing') strikes.push(`down again after take-off, ${e.speed.toFixed(1)} m/s`); for (const e of f.knocks) if (e.kind === 'touch') touch ??= { sink: e.speed, at: f.position.clone() }; if (f.aloft > 3) touch = null; if (f.wrecked) return { touched, strikes, wrecked: `on the way to strip ${next}, ${p.phase}, after ${(i / 60).toFixed(0)} s` };
     if (done && (wait += DT) > 1) { touched.push({ sink: touch!.sink, side: strips[next].nearest(touch!.at).side, roll: touch!.at.distanceTo(f.position) }); next++; touch = null; wait = 0; }
   }
-  return { touched, wrecked: next < strips.length ? `nowhere: still ${p.phase} for strip ${next}` : null };
+  return { touched, strikes, wrecked: next < strips.length ? `nowhere: still ${p.phase} for strip ${next}` : null };
 }
 const FIELDS: [number, number, number, number][] = [[0, 0, 30, 450], [-4200, -3800, 120, 380], [1500, -7800, 200, 360], [5200, -2500, 280, 330]];
 function hills(high: number) { const y0 = (x: number, z: number) => noise3(x / 2600, 0.5, z / 2600, 7) * 0.62 + noise3(x / 1000, 2.5, z / 1000, 8) * 0.26 + noise3(x / 370, 4.5, z / 370, 9) * 0.09, away = ([x, z, h, l]: number[], px: number, pz: number) => { const a = (h * Math.PI) / 180, s = Math.sin(a), c = Math.cos(a), d = (px - x) * s - (pz - z) * c, b = (px - x) * c + (pz - z) * s; return Math.hypot(Math.max(0, -d, d - l), b); }; return (x: number, z: number) => { let k = 1; for (const f of FIELDS) k = Math.min(k, clamp((away(f, x, z) - 400) / 2500, 0, 1)); return Math.max(0, y0(x, z) + 0.2) * high * k + 2; }; }
@@ -96,7 +116,15 @@ describe('pilots', () => {
   for (const [name, o] of Object.entries({ 'in calm air': {}, 'between 900 m hills in 7 m/s of wind and bumps': { wind: 7, to: 80, rough: 1, weather: 'broken' }, 'in falling snow': { wind: 5, to: 300, rough: 1, weather: 'snow', celsius: -1 }, 'flying expert': { assist: 'expert', wind: 3, rough: 1 } } as Record<string, Setting>)) test(`the bush plane lands on three short strips ${name}`, () => {
     const ground = hills(900), r = tour('bush_plane', FIELDS.map(([x, z, h, l]) => strip(ground, x, z, h, l)), { ...o, ground, surface: 'gravel' }); assert.equal(r.wrecked, null); for (const t of r.touched) assert.ok(t.sink < 3 && Math.abs(t.side) < 9 && t.roll < 260, `sink ${t.sink.toFixed(1)} m/s, ${t.side.toFixed(1)} m beside the line, rolled ${t.roll.toFixed(0)} m`);
   });
-  for (const id of ['trainer', 'crop_duster', 'twin_prop', 'jet_fighter']) test(`${id} flies a circuit and lands`, () => { const flat = () => 0, l = id === 'jet_fighter' ? 2600 : id === 'twin_prop' ? 1100 : 600, r = tour(id, [strip(flat, 0, 0, 0, l), strip(flat, 9000, -6000, 70, l)], { wind: 4, to: 40, rough: 0.5 }); assert.equal(r.wrecked, null); assert.ok(r.touched[0].sink < 3.2, `sink ${r.touched[0].sink.toFixed(1)}`); });
+  for (const id of ['trainer', 'crop_duster', 'twin_prop', 'jet_fighter']) test(`${id} flies circuits: up and away, down softly, and nothing but wheels touches the ground`, () => {
+    const flat = () => 0, l = id === 'jet_fighter' ? 2600 : id === 'twin_prop' ? 1100 : 600; for (const [wind, to, rough, assist] of [[4, 40, 0.5, 'gentle'], [0, 0, 0, 'gentle'], [8, 200, 1, 'gentle'], [3, 120, 0, 'expert']] as const) { const r = tour(id, [strip(flat, 0, 0, 0, l), strip(flat, 9000, -6000, 70, l), strip(flat, -3000, -9000, 160, l)], { wind, to, rough, assist, seed: to + 1 }), how = `${assist}, ${wind} m/s of wind`; assert.equal(r.wrecked, null, how); assert.deepEqual(r.strikes, [], how); for (const t of r.touched) assert.ok(t.sink < (assist === 'expert' ? 3.6 : 3.2), `${how}: sink ${t.sink.toFixed(1)}`); }
+  });
+  test('from a field nobody told him of he takes the good way out, however it was parked there', () => {
+    // A strip of 420 m that climbs into a mountain; behind its lower end the valley falls away.
+    const valley = (x: number, z: number): number => { const up = -z, on = Math.abs(x) < 14 && up > 0 && up < 420; return on ? up * 0.05 : up > 420 ? 21 + (up - 420) * 0.35 : up > 0 ? up * 0.05 + (Math.abs(x) - 14) * 0.12 : Math.max(-160, up * 0.12); };
+    for (const turned of [0, 90, 180, 45]) { const k = make('bush_plane', { ground: valley, surface: 'gravel' }), f = k.f; f.place(0, valley(0, -20), -20, turned, 0, floorFor({ ground: valley, surface: 'gravel' })(0, -20)); k.air.floor = -160; const p = new Pilot({ position: f.position, velocity: f.velocity, now: f.now, sticks: f.sticks, assist: 'gentle', get onGround() { return f.onGround; }, spec: f.spec, tailwheel: true, air: k.air, get mass() { return f.mass; }, usual: f.mass, land: valley } as Flown); let high = 0;
+      k.run(150, () => { p.set({ do: 'to', x: 200, z: 6000 }); p.step(DT); Object.assign(f.sticks, { ...p.out, throttle: f.sticks.throttle + clamp(p.out.throttle - f.sticks.throttle, -0.01, 0.01) }); high = Math.max(high, f.now.height); }); assert.ok(!f.wrecked && high > 60 && f.damage < 0.05, `parked at ${turned} degrees: ${f.wrecked ? 'wrecked' : `${high.toFixed(0)} m up, damage ${f.damage.toFixed(2)}`}`); }
+  });
   test('the mail gets through in the real Alaska valley, on most days', () => {
     const file = (f: string) => fs.readFileSync(new URL(`../library/${f}`, import.meta.url)), item = JSON.parse(file('index/nature.json').toString()).alaska_valley, d = item.data, inflate = (f: string) => new Uint8Array(zlib.inflateSync(file(f)));
     const heights = (b: Uint8Array, n: number, step: number, base: number) => { const m = n * n, out = new Float32Array(m), row = new Int32Array(n); for (let j = 0; j < n; j++) for (let i = 0, q = 0; i < n; i++) { const e = j * n + i, z = b[e] | (b[e + m] << 8); row[i] += z & 1 ? -((z + 1) >> 1) : z >> 1; q += row[i]; out[e] = q * step + base; } return out; };
@@ -111,6 +139,11 @@ describe('pilots', () => {
 describe('the helicopter', () => {
   const heli = (o: Setting = {}) => { const air = airFor(o), f = new HeliFlight(ROTORCRAFT.helicopter, air, floorFor(o)); return { f, run(s: number, each?: (t: number) => void) { for (let i = 0; i < s * 60; i++) { each?.(i / 60); air.step(DT); f.step(DT); } } }; };
   test('hangs still with the hands off, also in 8 m/s of wind', () => { for (const wind of [0, 8]) { const k = heli({ wind, to: 50 }), f = k.f; f.place(0, 60, 0, 0, 0); f.sticks.throttle = 0.5; k.run(8); const at = f.position.clone(); k.run(40); assert.ok(at.distanceTo(f.position) < 14 && Math.abs(f.now.bank) < 12, `drifted ${at.distanceTo(f.position).toFixed(1)} m in ${wind} m/s`); } });
+  test('its pilot flies from field to field, also where the land lies below the sea', () => { for (const sea of [0, -77, 1500]) {
+    const ground = () => sea, k = heli({ ground, wind: 4, to: 70 }), f = k.f; f.place(0, sea, 0, 0, 0, floorFor({ ground })(0, 0)); const p = new RotorPilot({ position: f.position, velocity: f.velocity, now: f.now, sticks: f.sticks, assist: 'gentle', get onGround() { return f.onGround; }, spec: f.spec, tailwheel: false, get mass() { return f.mass; }, usual: f.mass, land: ground } as unknown as Flown), to = strip(ground, 1400, -1900, 60, 300); let there = 0, high = 0, touch = 0;
+    k.run(260, (t) => { if (there) return; p.set({ do: 'land', route: to as any }); if (p.step(DT) && t > 5) there = t; Object.assign(f.sticks, p.out); high = Math.max(high, f.position.y - sea); if (t > 20) for (const e of f.knocks) touch = Math.max(touch, e.speed); });
+    assert.ok(there && high > 20 && high < 120 && f.position.distanceTo(to.at(90).point) < 12 && touch < 1.5, `land at ${sea} m: ${there ? `there after ${there.toFixed(0)} s, ${high.toFixed(0)} m up, down at ${touch.toFixed(1)} m/s` : `still ${p.phase}`}`);
+  } });
   test('comes down alive with a dead engine', () => {
     const k = heli(), f = k.f; f.place(0, 300, 0, 0, 30); f.sticks.throttle = 0.5; k.run(3); (f as any).engines[0].on = false; (f as any).engines[0].health = 0; let worst = 0, hit = 0; k.run(90, () => { const h = f.now.height; f.sticks.throttle = h > 14 ? 0.12 : clamp(0.55 + (f.now.sink - h * 0.18) * 0.25, 0.1, 1); f.sticks.pitch = h > 45 ? clamp((f.now.cas - 28) * 0.05, -0.4, 0.4) : h > 6 ? 0.45 : 0; if (h > 60) worst = Math.max(worst, f.now.sink); if (!hit && f.onGround) hit = f.now.sink; }); assert.ok(worst < 14, `fell at ${worst.toFixed(1)} m/s`); assert.ok(!f.wrecked, 'wrecked on touching down');
   });

@@ -1,7 +1,8 @@
 // The body under the camera: shakes like the people who filmed the tapes we measured, and not at all when the player says so.
+import { Mounted } from '../engine/src/camera/holders.ts';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { Euler, Vector3 } from 'three/webgpu';
+import { Euler, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { BodyMotion, HOLDS, type HoldId } from '../engine/src/camera/motion.ts';
 import { Electronics } from '../engine/src/camera/electronics.ts';
 import { MODELS } from '../engine/src/camera/models.ts';
@@ -49,4 +50,12 @@ test('a shot is rated as an editor would', async () => {
   const { rate } = await import('../engine/src/camera/shot.ts'), good = { seen: true, x: 0.45, y: 0.3, size: 2.2, face: 0.9, steady: 0.95, lux: 400 }, at = (o: object) => rate({ ...good, ...o }).score;
   assert.ok(at({}) > 0.85, `${at({})}`); assert.equal(rate(good).kind, 'medium'); assert.equal(rate({ ...good, seen: false }).kind, null); assert.equal(at({ seen: false }), 0);
   for (const [why, o] of Object.entries({ 'his back': { face: -1 }, 'at the edge': { x: 0.97 }, 'far away': { size: 0.15 }, 'smeared': { steady: 0 }, 'in the dark': { lux: 0.05 }, 'head cut off': { y: 0.01 } })) assert.ok(at(o) < at({}) * 0.72, `${why}: ${at(o).toFixed(2)}`);
+});
+test('whoever rides along looks round without tilting the horizon', () => {
+  const plane = new Object3D(); plane.rotation.set(0, 0.7, 0); plane.updateMatrixWorld(true);
+  for (const down of [-22, 0, 12]) for (const yaw of [-85, 40, 85]) {
+    const m = new Mounted(plane, new Vector3(0.2, 1, 0.6), [8, down], 0.6, () => ({ rpm: 0, load: 0, rough: 0 }), 1), eye = { position: new Vector3(), quaternion: new Quaternion() } as any; m.shake = 0; m.upright = plane; m.glance = { yaw, pitch: 0 };
+    for (let i = 0; i < 240; i++) m.step(1 / 60, eye); const right = new Vector3(1, 0, 0).applyQuaternion(eye.quaternion), front = new Vector3(0, 0, -1).applyQuaternion(eye.quaternion);
+    assert.ok(Math.abs(Math.asin(right.y)) < 0.02, `looking ${yaw} to the side with the lens ${down} down tilts by ${((Math.asin(right.y) * 180) / Math.PI).toFixed(1)} degrees`); assert.ok(Math.abs((Math.asin(front.y) * 180) / Math.PI - down) < 1.5, 'and the lens stays as low as it was');
+  }
 });

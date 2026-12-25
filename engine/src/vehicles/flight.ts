@@ -192,7 +192,7 @@ export class Flight {
   private gust = { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0 };
   private eps = 0;
   private lastCL = 0.3;
-  private hold: { theta: number; height: number; level: boolean; calm: number; heading: number; keep: boolean; trimE: number; trimR: number; lever: number; bank: number; alpha: number; straight: boolean; x: number; z: number };
+  private hold: { theta: number; height: number; level: boolean; calm: number; heading: number; keep: boolean; trimE: number; trimR: number; lever: number; bank: number; alpha: number; straight: boolean; x: number; z: number; /** Rounding out before a landing, and the angle of attack that carries the weight just now. */ flare: boolean; even: number };
   private mainlegs: number;
   private floorAt = 0;
   private tick = 0;
@@ -211,7 +211,8 @@ export class Flight {
     this.corners = Object.entries(spec.corners).map(([part, [x, y, z]]) => ({ part, x, y, z, hit: false }));
     this.mainlegs = this.legs.filter((l) => l.spec.brake > 0).length;
     if (this.tailwheel) this.rest = 10.8;
-    this.hold = { theta: 0, height: 0, level: false, calm: 0, heading: 0, keep: false, trimE: 0.05, trimR: 0, lever: 0, bank: 0, alpha: 0, straight: false, x: 0, z: 0 };
+    const main = spec.wheels.reduce((a, w) => (w.brake > a.brake ? w : a)), tail = spec.corners.tail; this.standing = main.radius - main.at[1]; this.steepest = this.tailwheel ? 13 * RAD : Math.min(12 * RAD, Math.atan2(this.standing + tail[1], tail[2] - main.at[2]) - 1.5 * RAD);
+    this.hold = { theta: 0, height: 0, level: false, calm: 0, heading: 0, keep: false, trimE: 0.05, trimR: 0, lever: 0, bank: 0, alpha: 0, straight: false, x: 0, z: 0, flare: false, even: 0 };
   }
 
   get mass(): number { return this.spec.empty + this.fuel[0] + this.fuel[1] + this.load + this.ice * this.spec.wing.area * 7.5; }
@@ -254,7 +255,7 @@ export class Flight {
     n.time += dt; this.knocks.length = 0; this.trend += ((n.cas - this.wasFast) / dt - this.trend) * Math.min(1, dt * 3); this.wasFast = n.cas;
     // Ground and air are asked once a step; between, they are planes and straight lines.
     const high = p.y - this.floorAt > 25;
-    if (!high || this.tick++ % 6 === 0) { const g = this.ground(p.x, p.z, p.y + 3); this.floorAt = g.y; this.under = g; if (high) for (const l of this.legs) { l.floor = g; l.fx = p.x; l.fz = p.z; } this.spot.x = p.x; this.spot.z = p.z; }
+    if (!high || this.tick++ % 6 === 0) { const g = this.ground(p.x, p.z, p.y + 3); if (!high) this.climbing += (clamp((g.y - this.floorAt) / dt, -7, 7) - this.climbing) * Math.min(1, dt * 3); else this.climbing = 0; this.floorAt = g.y; this.under = g; if (high) for (const l of this.legs) { l.floor = g; l.fx = p.x; l.fz = p.z; } this.spot.x = p.x; this.spot.z = p.z; }
     if (!high) this.legs.forEach((l) => { v1.set(l.spec.at[0], l.spec.at[1], l.spec.at[2]).applyQuaternion(this.quaternion).add(p); l.floor = this.ground(v1.x, v1.z, v1.y + 1.6); l.fx = v1.x; l.fz = v1.z; });
     this.air.terrain(p.x, p.z, this.land);
     const above = p.y - this.floorAt, a = this.air.at(p.x, p.y, p.z, above, this.land, this.sample), half = this.spec.wing.span * 0.42, back = this.spec.tail.z;
@@ -265,7 +266,8 @@ export class Flight {
       Object.assign(this.gust, { ax: v1.x, ay: v1.y, az: v1.z, bx: v2.x, by: v2.y, bz: v2.z });
     } else Object.assign(this.gust, { ax: 0, ay: 0, az: 0, bx: 0, by: 0, bz: 0 });
     const flap = this.spec.flaps.notches[clamp(Math.round(st.flaps), 0, 3)], motor = dt / 6.5;
-    s.flaps += clamp(flap - s.flaps, -motor, motor);
+    // The gentle hand lowers the nose as the flaps come out: else they throw the aircraft up, and it falls from there.
+    const more = clamp(flap - s.flaps, -motor, motor), nose = this.aloft > 0.25 && more > 0 ? more * this.spec.flaps.lift * RAD * 0.75 : 0, o = this.hold; s.flaps += more; o.theta -= nose; o.alpha -= nose; o.even -= nose;
     if (this.spec.folds) s.wheels += clamp((this.sticks.wheels ? 1 : 0) - s.wheels, -dt / 5, dt / 5);
     const tank = f[0] + f[1] > 0.02;
     for (let i = 0; i < N; i++) {
@@ -302,6 +304,7 @@ export class Flight {
     const rate = clamp(2.3 * (o.bank - phi), jet ? -2.4 : -0.85, jet ? 2.4 : 0.85), feed = (rate * this.spec.wing.span) / (2 * V * 0.085);
     s.aileron = go(s.aileron, feed + (jet ? 0.12 : 0.55) * (rate - p) * Math.sqrt(k), 6);
     // --- pitch: the stick turns the nose, letting go holds it there. Near level it holds the height as well.
+    let round = -1;
     const limit = (this.stallAngle - (jet ? 3 : 3.2) * RAD - this.ice * 3 * RAD) , alpha = n.alpha * RAD, moved = Math.abs(st.throttle - o.lever) > 0.035, busy = Math.abs(st.pitch) > 0.05;
     if (rolling) {
       o.level = false; o.calm = 0; o.lever = st.throttle;
@@ -321,13 +324,19 @@ export class Flight {
         if (!o.level && o.calm > 1.4 && Math.abs(n.sink) < 0.9 && n.height > 25) { o.level = true; o.height = this.position.y; }
         if (o.level) { const off = o.height - this.position.y; o.theta += clamp(clamp(off * 0.17, -2.5, 2.5) / V + o.alpha - o.theta, -0.07, 0.07) * h * 1.6; if (Math.abs(off) > 60) o.level = false; }
       }
-      // Close to the ground with the power off it rounds out by itself, if it is let.
-      if (st.throttle < 0.35 && n.height < 9 && st.pitch > -0.15 && this.wheelsDown) { const soft = 0.55 + 0.2 * Math.max(0, n.height - 0.4); if (n.sink > soft) o.theta += clamp((n.sink - soft) * 0.13, 0, 0.3) * h; }
+      // Before the ground it rounds out by itself, if it is let: from about three seconds away the sink fades with the height that is left.
+      const lift = (0.45 * this.sample.density * V * V * this.spec.wing.area * this.spec.wing.slope) / this.mass; o.even += (alpha - ((n.gee - 1) * G) / lift - o.even) * Math.min(1, h * 3);
+      const T = clamp(V / 22, 1.7, 3.8), soft = jet ? 0.6 : 0.5, high = Math.max(0, n.height - this.standing), close = n.sink + this.climbing;
+      if (st.pitch < -0.3 || !this.wheelsDown || cas > S.approach * 1.45 || close < 0.2 && high > 4) o.flare = false; else if (high < (close - soft) * T && high < 26) o.flare = true;
+      if (o.flare) {
+        const e = close - soft - high / T, up = clamp(e * 1.5 + Math.max(0, close - soft) / T, -1.6, 4.5), to = clamp(o.even - n.sink / V + up / lift, high < 2 && !tail ? 1.2 * RAD : -5 * RAD, this.steepest);
+        if (busy) round = to; else o.theta += clamp(to - o.theta, -0.09 * h, 0.16 * h); o.level = false; o.calm = 0;
+      }
       o.theta = clamp(o.theta, (jet ? -60 : -24) * RAD, (jet ? 60 : 22) * RAD);
       o.theta = clamp(o.theta, theta - 9 * RAD, theta + 9 * RAD);
     }
     const lean = Math.min(3, 1 / Math.max(0.3, Math.cos(phi))) - 1, need = o.theta + lean * clamp(alpha + 3 * RAD, 0, 0.3) * 0.85;
-    const ask = busy && !rolling ? st.pitch * (jet ? 26 : 12) * RAD : clamp(1.7 * (need - theta), jet ? -0.5 : -0.3, jet ? 0.6 : 0.32); let wantQ = ask / Math.max(0.5, Math.cos(phi)) + ((G / V) * Math.sin(phi) ** 2) / Math.max(0.5, Math.cos(phi));
+    let ask = busy && !rolling ? st.pitch * (jet ? 26 : 12) * RAD : clamp(1.7 * (need - theta), jet ? -0.5 : -0.3, jet ? 0.6 : 0.32); if (round > -1) ask = Math.max(ask, clamp(1.7 * (round - theta), -0.3, 0.5)); let wantQ = ask / Math.max(0.5, Math.cos(phi)) + ((G / V) * Math.sin(phi) ** 2) / Math.max(0.5, Math.cos(phi));
     if (!rolling && busy) { const up = (jet ? 75 : 24) * RAD, down = (jet ? -75 : -22) * RAD; if (theta > up - 0.1) wantQ = Math.min(wantQ, (up - theta) * 2); if (theta < down + 0.1) wantQ = Math.max(wantQ, (down - theta) * 2); }
     const guard = 2.6 * (limit - alpha) - 0.5 * q; if (guard < wantQ) { wantQ = Math.max(guard, -0.3); if (guard < 0 && !busy) o.theta = Math.min(o.theta, theta + 1.5 * RAD); }
     // Nor does it let the speed run out: the nose comes down in time, however hard one pulls. In the last metres before a landing it may.
@@ -444,6 +453,10 @@ export class Flight {
   }
   /** Degrees nose-up when it stands. */
   private rest = 0;
+  /** Height of the middle when the wheels just touch, and the pitch at which the tail would. */
+  private standing = 1.2; private steepest = 0.2;
+  /** How fast the ground below rises towards it, m/s. */
+  private climbing = 0;
   /** Rain or snow on the ground, 0..1; set by the aircraft. */
   wetness = 0;
 

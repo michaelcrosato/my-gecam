@@ -2,7 +2,7 @@ import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
 import { glyph } from '../input/glyphs.ts';
 import { icon } from '../input/icons.ts';
-import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, Notices, Prompts, say } from '../input/index.ts';
+import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, NAMED, Notices, Prompts, say } from '../input/index.ts';
 import type { Touch } from '../input/touch.ts';
 import { corner, type Rect, SIDE, type Spot } from './corner.ts';
 import { sheetOfStyles } from './css.ts';
@@ -19,7 +19,7 @@ interface Asked extends Question { left: number; menu: Menu | null; seconds: num
 export function spoken(input: Input<any>, text: string): string {
   if (input.device !== 'touch') return say(input, text);
   const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  return escape(text).replace(/\{(\w+)\}/g, (_, name: string) => { const label = input.need(name, null, 'ui.tell').def.label ?? name, pic = icon(name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
+  return escape(text).replace(NAMED, (_, name: string) => { const a = input.need(name, null, 'ui.tell'), label = a.def.label ?? a.name, pic = icon(a.name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
 }
 /**
  * Makes a box as narrow as its longest line: a browser leaves it as wide as the unbroken text would have been. Measured from the edge
@@ -49,7 +49,7 @@ export function ownPress(m: Menu): Menu {
   return m;
 }
 /** Finds {names} that are no actions before anybody sees them. */
-export function checkActions(input: Input<any>, text: string, where: string): void { for (const m of text.matchAll(/\{(\w+)\}/g)) input.need(m[1], null, where); }
+export function checkActions(input: Input<any>, text: string, where: string): void { for (const m of text.matchAll(NAMED)) input.need(m[1], null, where); }
 
 /**
  * What lies over the picture while playing, crisp and never in a saved clip: prompts, messages, the goal, questions.
@@ -97,7 +97,7 @@ export class Hud {
     this.goalEl = document.createElement('div'); this.goalEl.className = 'goal';
     column.append(this.goalEl); this.root.append(column, offers); this.stage.append(this.root);
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
-    input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword());
+    input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword()); input.on('mode', () => this.reword());
     const fresh = (): void => { if (!this.touch) this.place(fitPicture(this.stage.clientWidth || innerWidth, this.stage.clientHeight || innerHeight), 'wide'); };
     addEventListener('resize', fresh); fresh();
   }
@@ -133,7 +133,7 @@ export class Hud {
     this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, text);
   }
   tell(text: string, o: { seconds?: number; title?: string }): void {
-    const plain = text.replace(/\{(\w+)\}/g, '$1');
+    const plain = text.replace(NAMED, '$1');
     // Timed by the game's clock: what comes up just before a pause is still there after it.
     this.messages.push({ left: o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), close: this.notices.show({ title: o.title, text: plain, seconds: 1e6 }) });
     const el = this.notices.el.lastElementChild?.querySelector<HTMLElement>('.notice-text');
@@ -198,10 +198,10 @@ export class Hud {
   /** The game's "use" button picked the sheet up, so it works on it as well, though all other actions of the game rest. */
   private useOnPaper(on: boolean): void {
     if (on === (this.usual !== null) || (on && !this.input.actionNames().includes('interact'))) return;
-    const a = this.input.need('interact', null, 'ui.note');
-    if (on) { this.usual = { modes: a.modes }; a.modes = ['ui']; } else { a.modes = this.usual!.modes; this.usual = null; }
+    const a = this.input.need(on ? 'interact' : this.usual!.id, null, 'ui.note');
+    if (on) { this.usual = { id: a.id, modes: a.modes }; a.modes = ['ui']; } else { a.modes = this.usual!.modes; this.usual = null; }
   }
-  private usual: { modes: string[] | null } | null = null;
+  private usual: { id: string; modes: string[] | null } | null = null;
   private dropOffers(): void { this.prompts.root.replaceChildren(); (this.prompts as any).shown.clear(); }
   answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
   get asking(): boolean { return this.open !== null; }

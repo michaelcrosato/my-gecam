@@ -30,6 +30,9 @@ export const THINGS: Record<string, (kit: Soup, p: Spot, r: Random) => void> = {
   stand(k, p) { for (const x of [-0.55, 0.55]) for (const z of [-0.5, 0.5]) k.pole(p, [x, 0, z], [x * 0.85, 1.05, z * 0.85], 0.025, 0.025, 4, YELLOW); k.box(p, -0.52, 1.05, -0.48, 0.52, 1.09, 0.48, hue(0x9a9c98, 0.6)); for (let i = 1; i < 4; i++) k.box(p, -0.45, i * 0.26, 0.5 + (3 - i) * 0.17, 0.45, i * 0.26 + 0.03, 0.68 + (3 - i) * 0.17, YELLOW); for (const x of [-0.46, 0.46]) k.pole(p, [x, 1.09, -0.42], [x, 1.95, -0.42], 0.018, 0.018, 4, YELLOW); k.pole(p, [-0.46, 1.95, -0.42], [0.46, 1.95, -0.42], 0.018, 0.018, 4, YELLOW); },
 };
 
+/** What of these is heavy enough to run into, as a box: x, y, z from and to. */
+const BULK: Record<string, readonly [number, number, number, number, number, number]> = { drums: [-0.32, 0, -0.95, 1.6, 0.88, 0.32], trolley: [-0.45, 0, -0.25, 0.45, 0.95, 0.25], tug: [-0.62, 0, -1.36, 0.62, 0.86, 1.3], pallets: [-0.6, 0, -0.5, 0.6, 0.3, 0.5], crates: [-0.45, 0, -0.45, 1.4, 0.7, 0.45], bench: [-0.9, 0, -0.24, 0.9, 0.86, 0.2], bin: [-0.28, 0, -0.28, 0.28, 0.9, 0.28], stand: [-0.55, 0, -0.5, 0.55, 1.09, 0.5], tyres: [-0.32, 0, -0.32, 0.32, 0.4, 0.32] };
+
 /** Tyre marks and lines a yard gets with the years: curved pairs of rubber, `n` of them, inside a rectangle beside the line. */
 export function marks(s: Section, look: Look, route: RoadLine, box: { from: number; to: number; near: number; far: number }, y: number, n: number, r: Random): void {
   const skid = s.soup(look.skid(), false), q = newPose();
@@ -42,7 +45,7 @@ export function marks(s: Section, look: Look, route: RoadLine, box: { from: numb
 
 /** Fills the apron of an airfield with what people leave there, thickest where they work: `apron` and `door` are distances along and beside the runway. */
 export function clutter(s: Section, look: Look, route: RoadLine, green: Green, at: { mid: number; near: number; far: number; long: number; door: number; y: number; heading: number }, height: (x: number, z: number) => number, r: Random): void {
-  const kit = s.soup(look.kit()), on = (d: number, x: number, yaw: number): Spot => ({ ...spot(route, d, x, 0, yaw), y: at.y }), put = (name: string, d: number, x: number, yaw = r.range(0, 360)) => THINGS[name](kit, on(d, x, yaw), r), { mid, near, far, door } = at;
+  const kit = s.soup(look.kit()), on = (d: number, x: number, yaw: number): Spot => ({ ...spot(route, d, x, 0, yaw), y: at.y }), put = (name: string, d: number, x: number, yaw = r.range(0, 360)) => { const p = on(d, x, yaw), b = BULK[name]; THINGS[name](kit, p, r); if (b) s.block(p, ...b); }, { mid, near, far, door } = at;
   // By the hangar doors, where they mend things.
   put('trolley', door - 5.5, far - 3.2, 60); put('ladder', door - 7.4, far - 5.2, 20); put('stand', door + 6.4, far - 4.2, 200); put('extinguisher', door + 8.3, far - 1.4, 90); put('drums', door - 11.4, far - 1.5, 90); put('pallets', door + 11.8, far - 1.8, 84); put('crates', door + 13.6, far - 1.2, 95); put('tyres', door - 9.2, far - 1.1); put('bucket', door - 6.5, far - 2.4); put('hose', door + 9.6, far - 2.6); put('bin', door - 13.4, far - 0.9);
   put('tug', door - 1.5, far - 11, 118); put('chocks', door - 3.2, far - 7.4, 80); put('bench', mid + 22, far - 1.2, 90); put('bench', mid + 36, far - 1.1, 90); put('bin', mid + 26, far - 0.9); put('extinguisher', mid + 14, far - 0.8, 90);

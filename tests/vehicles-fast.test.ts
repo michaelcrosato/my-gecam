@@ -1,32 +1,12 @@
 // Fast through slow traffic, and in the rain: the real expressway, the real drivers, no browser.
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
 import { describe, test } from 'node:test';
-import * as THREE from 'three/webgpu';
-import { Assets } from '../engine/src/core/assets.ts';
-import { Random } from '../engine/src/core/random.ts';
-import { roads } from '../engine/src/place/roads/index.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
-import { Follow } from '../engine/src/vehicles/drivers.ts';
-import { Vehicles } from '../engine/src/vehicles/index.ts';
-import { World } from '../engine/src/world/index.ts';
+import type { Follow } from '../engine/src/vehicles/drivers.ts';
+import type { Vehicles } from '../engine/src/vehicles/index.ts';
+import { clear, road as build, stage } from './vehicles-lab.ts';
 
-const read = (f: string) => JSON.parse(fs.readFileSync(new URL(`../library/index/${f}.json`, import.meta.url), 'utf8')), index = read('vehicles'), sounds = read('sounds'), skins = read('roads');
-const quiet = (): any => { const no: any = new Proxy(function () {}, { get: (_, k) => (k === 'done' ? true : typeof k === 'symbol' ? undefined : no), apply: () => no, set: () => true }); return no; };
-const items: any = {}; for (const all of [index, sounds]) for (const k in all) items[k] = { id: k, ...all[k] };
-const own = new Assets({ items, bytes: async () => new Uint8Array(0) }), picture = () => new THREE.Texture(), many = (n: number) => new THREE.DataArrayTexture(new Uint8Array(4 * n), 1, 1, n);
-/** The road's own pictures, without the pictures. */
-const skin = (id: string, kind: string) => { const d = skins[id]?.data ?? {}; return kind === 'roadskin' ? { c: picture(), n: picture(), metres: d.metres, mean: d.mean } : kind === 'roadatlas' ? { c: picture(), at: d.at } : kind === 'roadleaf' ? { c: picture(), tiles: d.tiles, mean: d.mean } : kind === 'roadfronts' ? { c: many(d.fronts.length), e: many(d.fronts.length), fronts: d.fronts } : { color: picture(), glow: picture(), size: [1, 1], nits: 100 }; };
-const g: any = {
-  scene: new THREE.Scene(), rng: new Random(1), made: new Map(), lines: [], log() {}, time: 0, spec: { where: [35.6, 139.8] }, sky: { night: true, wet: 0, falling: 0, weather: 'clear', glow: 0, moonlight: 9, wind: { speed: 3, heading: 40 }, light: 1, warmth: 1 }, sound: quiet(),
-  cam: { inFrame: () => null, position: new THREE.Vector3(), shake() {}, cut(f: () => void) { f(); }, glitch() {} }, input: { actionNames: () => [], hum() {}, rumble() {}, dualsense: null, vector: () => ({ x: 0, y: 0 }), held: () => false, pressed: () => false, consume: () => false },
-  engine: { eye: { position: new THREE.Vector3(0, 2, 0) }, use: (_: string, s: unknown) => s, light: quiet(), view: 1 }
-};
-const made = new Map<string, any>(); g.assets = { has: (id: string) => !!skins[id] || own.has(id), get(id: string, kind: string, who?: string) { if (items[id]) return own.get(id, kind as never, who as never); let v = made.get(id); if (!v) made.set(id, (v = skin(id, kind))); return v; } };
-g.world = new World(g); g.vehicles = new Vehicles(g); await own.loadAll(Object.keys(index));
-const road = (roads as any).expressway(g, { km: 20, seed: 4, bends: 'sweeping' }), route = road.route, L = route.length as number; g.assets = own; const start = route.at(100, road.lane(1));
-/** The same road again with nobody on it. */
-function fresh(seed: number, wet = 0) { g.rng = new Random(seed); g.sky.wet = wet; g.made.clear(); g.time = 0; const V = (g.vehicles = new Vehicles(g)); return V as Vehicles; }
+const g = stage(1), road = build(g, 'expressway', { km: 20, seed: 4, bends: 'sweeping' }), route = road.route, L = route.length as number, start = route.at(100, road.lane(1)), fresh = (seed: number, wet = 0): Vehicles => { const V = clear(g, seed, wet); g.sky.night = true; return V; };
 /** The car of the player with a driver at the pad, as the `drive` template and `pad.drive` do it. */
 function player(V: Vehicles, id: string, skill: number, tune: Record<string, number>, speed = 50) {
   const car = V.add(id, { at: start.point, facing: start.heading, speed, tune }) as unknown as Car, bot = V.follow(route, { kmh: 400, skill }); g.made.set('player', { vehicle: car, position: car.position }); let last = route.nearest(car.position).distance, way = 0, hits = 0, cool = 0;

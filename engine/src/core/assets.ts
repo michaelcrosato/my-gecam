@@ -32,7 +32,7 @@ export class Assets {
   readonly source: AssetSource;
   /** Everything a run asked for: the packer packs exactly this. */
   readonly used = new Set<string>();
-  /** Places without a seed of their own: another run may need other things for them, so the packer takes their whole kit. */
+  /** Kits of places without a seed of their own, as 'place:diner' or 'place:street:suburb': another run may need other things for them, so the packer takes all of it. */
   readonly open = new Set<string>();
   private static loaders = new Map<string, Loader>();
   private ready = new Map<string, unknown>();
@@ -60,7 +60,11 @@ export class Assets {
   get<T>(id: string, kind?: string, where = 'library'): T {
     const it = this.item(id, kind, where);
     this.used.add(id);
-    if (!this.ready.has(id)) fail(where, `"${id}" (${it.kind}) is not loaded yet`, `write the id as a plain string somewhere in the game's source, or list it: assets: ['${id}'].`);
+    if (!this.ready.has(id)) {
+      const place = `place:${/^place\.(\w+)/.exec(where)?.[1]}`; // called by a name made up at run time: then it needs all of its things, not this one
+      if (this.source.items[place]) fail(where, `the things of ${where} are not loaded: its name does not stand in the game's source`, `write g.${where}(...) there, or list it: assets: ['${place}'].`);
+      fail(where, `"${id}" (${it.kind}) is not loaded yet`, `write the id as a plain string somewhere in the game's source, or list it: assets: ['${id}'].`);
+    }
     return this.ready.get(id) as T;
   }
 

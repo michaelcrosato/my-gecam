@@ -1,4 +1,4 @@
-import { Mesh, MeshStandardNodeMaterial, PlaneGeometry, Vector3 } from 'three/webgpu';
+import { Mesh, MeshStandardNodeMaterial, type Object3D, PlaneGeometry, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game, Playing } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
@@ -58,16 +58,18 @@ export class Brush {
     for (let i = 0; i < n; i++) this.start[cell(i) + 1]++; for (let c = 0; c < this.nx * this.nz; c++) this.start[c + 1] += this.start[c];
     const at = this.start.slice(); for (let i = 0; i < n; i++) this.list[at[cell(i)]++] = i;
   }
+  /** A plant that is gone has size 0. */
+  resize(plant: number, size: number): void { if (plant < this.size.length) this.size[plant] = size; }
   /** Calls `fn` for every soft plant whose leaves reach within `r` of a place, with how deep it is in them. */
   round(x: number, y: number, z: number, r: number, fn: (plant: number, deep: number) => void): void {
     const far = r + 1.4, i0 = Math.max(0, Math.floor((x - far - this.x0) / CELL)), i1 = Math.min(this.nx - 1, Math.floor((x + far - this.x0) / CELL)), j0 = Math.max(0, Math.floor((z - far - this.z0) / CELL)), j1 = Math.min(this.nz - 1, Math.floor((z + far - this.z0) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) for (let k = this.start[j * this.nx + i]; k < this.start[j * this.nx + i + 1]; k++) {
-      const p = this.list[k], s = this.soft[this.kind[p]]!, deep = r + s.wide * this.size[p] * 0.5 - Math.hypot(this.x[p] - x, this.z[p] - z);
+      const p = this.list[k]; if (!this.size[p]) continue; const s = this.soft[this.kind[p]]!, deep = r + s.wide * this.size[p] * 0.5 - Math.hypot(this.x[p] - x, this.z[p] - z);
       if (deep > 0 && Math.abs(this.y[p] - y) < 2) fn(p, deep);
     }
   }
   /** What the twig that crosses the picture looks like. */
-  face(p: Palette, id: string): void { this.slap ??= new Slap(this.g, p, id); }
+  face(p: Palette, id: string, home: Object3D): void { this.slap ??= new Slap(this.g, p, id, home); }
 
   step(dt: number, wild: number): void {
     this.count = 0; this.awake = Math.max(0, this.awake - dt); this.lens.y = -1e6; this.tick++;
@@ -91,7 +93,7 @@ export class Brush {
       if (loud >= 0 && w.speed > 0.35 && w.rest <= 0) { w.rest = 0.5 - 0.3 * smooth(0.5, 4, w.speed); this.rustle(loud, w, Math.min(1.5, 0.35 + most * 0.5) * (who === on ? 1.4 : (1.4 + 3.6 * smooth(2, 9, d)) * wide)); }
       if (who === on) { thick = Math.min(1, hold); if (face >= 0 && w.speed > 2.5 && this.lens.y > -1e5 && g.time - this.slapped > 0.75) this.hit(face, w); }
     }
-    if (on) { this.thick += (thick - this.thick) * Math.min(1, dt * 7); Brake.of(g).ask(this.thick * Math.min(1, wild)); }
+    if (on) { this.thick += (thick - this.thick) * Math.min(1, dt * 7); slow(g, 1 - (1 - HELD) * this.thick * Math.min(1, wild)); }
     for (const r of this.rustles) if ((r.left -= dt) <= 0) r.sound.stop(0.22); this.rustles = this.rustles.filter((r) => r.left > 0);
   }
   /** Once per picture, when the camera stands where it will be. */
@@ -116,22 +118,24 @@ export class Brush {
     const p = this.g.sound.play('crawl_brush', { at, gain, rate }) as Playing & { from?: number; long?: number }; if (p.long !== undefined && p.long > seconds + 1) p.from = this.rng.range(0.1, p.long - seconds - 0.8);
     if (p.long !== undefined) p.long = Math.min(p.long, seconds + 0.6); this.rustles.push({ sound: p, left: seconds });
   }
-  end(): void { this.slap?.end(); }
+  end(): void { for (const r of this.rustles) r.sound.stop(0.22); this.rustles.length = 0; this.slap?.end(); this.slap = null; }
 }
+/** Leaves the player on foot this share of his pace for one step; of several the least counts. */
+export const slow = (g: Game, share: number): void => Brake.of(g).ask(share);
 /** Checks what a game sets as `wild`. */
 export const tame = (where: string, v: unknown): number => { if (typeof v !== 'number' || !(v >= 0 && v <= 1)) fail(where, `it is ${v}`, 'give 1 for undergrowth that answers whoever walks through, 0 for none of that.'); return v; };
 /** Holds the player back, once for all places he is in. It works between the game's own rules and his next step, so that `g.player.speed` is what he really does. */
 class Brake {
   private static all = new WeakMap<Game, Brake>();
   static of(g: Game): Brake { let b = Brake.all.get(g); if (!b) { Brake.all.set(g, (b = new Brake(g))); g.engine.use('brush', b, 0.5); } return b; }
-  private g: Game; private thick = 0;
+  private g: Game; private share = 1;
   constructor(g: Game) { this.g = g; }
-  ask(thick: number): void { this.thick = Math.max(this.thick, thick); }
+  ask(share: number): void { this.share = Math.min(this.share, share); }
   step(dt: number): void {
     const p = this.g.player as any;
     // In the air nobody wins his pace back, so there it must not be taken either.
-    if (this.thick > 0.02 && p.grounded !== false && !p.vehicle) { const f = brake(1 - (1 - HELD) * this.thick, dt); p.velocity.x *= f; p.velocity.z *= f; }
-    this.thick = 0;
+    if (this.share < 0.99 && p.grounded !== false && !p.vehicle) { const f = brake(this.share, dt); p.velocity.x *= f; p.velocity.z *= f; }
+    this.share = 1;
   }
 }
 
@@ -139,10 +143,10 @@ const { texture, uv, int, float, vec4 } = TSL as any;
 /** A twig that whips across the picture, close to the glass: out of focus, blurred, and white in the light of a lamp on the camera. */
 class Slap {
   private mesh: Mesh; private g: Game; private t = 9; private side = 1; private turn = 0; private high = 0;
-  constructor(g: Game, p: Palette, id: string) {
+  constructor(g: Game, p: Palette, id: string, home: Object3D) {
     this.g = g; const q = new PlaneGeometry(0.42, 0.42), u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 0.48 + 0.01, (1 - u.getY(i)) * 0.48 + 0.01);
     const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.9, metalness: 0, alphaTest: 0.4 }), c = texture(p.color, uv()).depth(int(p.layer(id))); m.colorNode = vec4(c.rgb, 1); m.opacityNode = c.a; m.roughnessNode = float(0.9); m.userData.surface = { thin: 0.5 };
-    this.mesh = new Mesh(q, m); this.mesh.name = 'twig in the face'; this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.userData.rays = false; this.mesh.userData.solid = false; g.scene.add(this.mesh);
+    this.mesh = new Mesh(q, m); this.mesh.name = 'twig in the face'; this.mesh.visible = false; this.mesh.frustumCulled = false; this.mesh.userData.rays = false; this.mesh.userData.solid = false; home.add(this.mesh);
   }
   start(side: number, r: Random): void { this.t = 0; this.side = side; this.turn = r.range(-0.6, 0.6); this.high = r.range(-0.1, 0.05); }
   frame(dt: number): void {

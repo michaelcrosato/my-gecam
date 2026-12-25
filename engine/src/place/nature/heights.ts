@@ -1,6 +1,6 @@
 import { Box3, BufferAttribute, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import type { Game, Surface } from '../../contract.ts';
-import type { Claim } from '../../world/claims.ts';
+import type { Claimed } from '../../world/claims.ts';
 import type { Ground } from './ground.ts';
 
 /** A grid of heights: vertex (i, j) stands at x0 + i * cell, z0 + j * cell. Heights may be worked out on demand. */
@@ -141,10 +141,14 @@ export function addHeights(g: Game, owner: Object3D, s: HeightSource): HeightSol
   return solid;
 }
 
-/** Whoever builds on or beside this land later is told apart: heights, picture and footing are made again round his yard. */
-export function yields(g: Game, owner: Object3D, floor: Mesh, ground: Ground, solid: HeightSolid, detail: [number, number] = [0.03, 0.3]): void {
-  const w = g.world as unknown as { onClaim: ((c: Claim) => void)[]; solids: { mesh: unknown; box: Box3 }[]; dirty: boolean; version: number }, size = (ground.nx - 1) * ground.cell;
-  w.onClaim.push((c) => {
+/** Calls `then` whenever somebody builds from now on. Returns how to stop that. */
+export function whenClaimed(g: Game, then: (c: Claimed) => void): () => void {
+  const l = (g.world as unknown as { onClaim?: ((c: Claimed) => void)[] }).onClaim; l?.push(then); return () => { const i = l?.indexOf(then) ?? -1; if (i >= 0) l!.splice(i, 1); };
+}
+/** Whoever builds on or beside this land later is told apart: heights, picture and footing are made again round his yard. Returns how to stop that. */
+export function yields(g: Game, owner: Object3D, floor: Mesh, ground: Ground, solid: HeightSolid, detail: [number, number] = [0.03, 0.3]): () => void {
+  const w = g.world as unknown as { solids: { mesh: unknown; box: Box3 }[]; dirty: boolean; version: number }, size = (ground.nx - 1) * ground.cell;
+  return whenClaimed(g, (c) => {
     if (c.owner === owner || c.out(ground.x0 + size / 2, ground.z0 + size / 2) > size * 0.75 + 60) return;
     ground.make(); const m = ground.mesh(...detail), q = floor.geometry;
     q.setAttribute('position', new BufferAttribute(m.position, 3)); q.setAttribute('normal', new BufferAttribute(m.normal, 3)); q.setAttribute('uv', new BufferAttribute(m.uv, 2)); q.setIndex(new BufferAttribute(m.index, 1)); q.boundingBox = q.boundingSphere = null;

@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, MeshStandardNodeMaterial, type PerspectiveCamera, StorageBufferAttribute, type Texture } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, MeshStandardNodeMaterial, type Object3D, type PerspectiveCamera, StorageBufferAttribute, type Texture } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
@@ -8,6 +8,7 @@ import { barkMaterial, leafMaterial, temper, thinning, upright, weather } from '
 import { Mold } from './mold.ts';
 import { hash2, noise2 } from './noise.ts';
 import { type Palette, shrink, wrap } from './palette.ts';
+import { drawn } from './presence.ts';
 import { FELLED } from './strips.ts';
 import type { Terrain } from './terrain.ts';
 import { shapeTree, type Tree } from './trees.ts';
@@ -133,7 +134,7 @@ export class Sower {
   private g: Game; private near: ComputePass; private far: ComputePass; private res: Record<string, any>; private args: GPUBuffer; private u: GPUBuffer[]; private data = new ArrayBuffer(96); private own: GPUBuffer[] = [];
   private room = 90000;
 
-  constructor(g: Game, terrain: Terrain, trees: readonly Tree[], kinds: readonly Kind[], rule: Rule, bark: Palette, leaf: Palette) {
+  constructor(g: Game, home: Object3D, terrain: Terrain, trees: readonly Tree[], kinds: readonly Kind[], rule: Rule, bark: Palette, leaf: Palette) {
     this.g = g;
     const d = g.engine.device, r = g.engine.renderer as any, raw = (t: Texture): GPUTexture => { r.initTexture(t); return r.backend.get(t).texture; }, c = terrain.land.c;
     const coverT = d.createTexture({ label: 'tree cover', size: [c.n, c.n], format: 'r8unorm', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }), cv = new Uint8Array(c.n * c.n), row = Math.ceil(c.n / 256) * 256, pad = new Uint8Array(row * c.n);
@@ -171,7 +172,7 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
     this.flora = new Flora(g, { bark: (n) => barkMaterial(bark, n), leaf: (n) => leafMaterial(leaf, n) });
     for (const k of kinds) this.flora.kind(k);
     this.flora.feed = { count: NEAR * NEAR, fill: (enc, cam, plants) => { this.view(this.u[0], cam); this.near.run(enc, { ...this.res, view: this.u[0], plants }, [NEAR, NEAR], [8, 8]); } };
-    this.flora.commit();
+    this.flora.home = home; this.flora.commit();
     // Pictures beyond.
     this.pictures = new Pictures(g, trees, bark, leaf);
     const geo = new BufferGeometry(), hook = (a: any, b: GPUBuffer) => { r.backend.get(a).buffer = b; return a; };
@@ -179,11 +180,9 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
     geo.setIndirect(hook(new IndirectStorageBufferAttribute(new Uint32Array([6, 0, 0, 0, 0]), 5), this.args));
     this.mesh = new Mesh(geo, this.material(terrain, hook(new StorageBufferAttribute(new Float32Array(4), 4), shown)));
     this.mesh.name = 'far trees'; this.mesh.frustumCulled = false; this.mesh.userData.rays = false; this.mesh.userData.solid = false;
-    g.scene.add(this.mesh);
-    const scene = g.scene as any, was = scene.onBeforeRender;
-    scene.onBeforeRender = (...a: any[]) => { was?.apply(scene, a); const cam = a[2]; if (cam.layers.mask & 1) this.look(cam); };
+    home.add(this.mesh); this.off = drawn(g, home, (c) => this.look(c));
   }
-  private cover: GPUTexture;
+  private cover: GPUTexture; private off: () => void;
 
   private view(b: GPUBuffer, camera: PerspectiveCamera): void {
     const f = new Float32Array(this.data), i = new Int32Array(this.data), e = camera.matrixWorld.elements, m = PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
@@ -217,6 +216,6 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
   }
   step(dt: number): void { this.flora.step(dt); }
   frame(dt: number): void { this.flora.frame(dt); }
-  end(): void { this.flora.end(); this.own.forEach((b) => b.destroy()); this.cover.destroy(); this.pictures.dispose(); this.mesh.geometry.dispose(); }
+  end(): void { this.off(); this.flora.end(); this.own.forEach((b) => b.destroy()); this.cover.destroy(); this.pictures.dispose(); this.mesh.geometry.dispose(); }
 }
 const PV = new Matrix4();

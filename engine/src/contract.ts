@@ -9,7 +9,7 @@ import type { Shot } from './camera/shot.ts';
 import type { Random } from './core/random.ts';
 import type { Running, Sequence } from './core/script.ts';
 import type { Engine, System } from './engine.ts';
-import type { ActionDef } from './input/actions.ts';
+import type { ActionDefs } from './input/actions.ts';
 import type { Input, VirtualSource } from './input/input.ts';
 import type { Lamp, LampOptions } from './light/lamps.ts';
 import type { Board } from './ui/board.ts';
@@ -284,6 +284,13 @@ export interface PlayerPart extends System {
     gloves?: boolean;
   }): void;
   drive(car: Vehicle, o?: { gears?: 'automatic' | 'manual' }): void;
+  /**
+   * The player may take this vehicle: beside it he sees "Get in", in it, once it stands, "Get out", with the same button, and steps out beside the driver's door or wherever there is
+   * room. Buttons, camera and a phone's controls change over by themselves; a cameraman, or the dashcam if he has a body (`as`), goes on filming. Needs two sets of controls:
+   * ['walk', 'drive'] or ['walk', 'fly']. `in`, `out`: other words; `when`: he gets in only while this is true (a key found, for example); `views`: what the camera button steps through
+   * inside, as in `g.cam.views`. Read where he is from `g.player.vehicle`. A vehicle with a driver, a wreck and one that moves cannot be boarded. Called again it changes the words.
+   */
+  boards(vehicle: Vehicle, o?: { in?: string; out?: string; when?: () => boolean; views?: readonly (string | [number, number, number] | (() => void))[]; gears?: 'automatic' | 'manual' }): { remove(): void };
   fly(plane: Vehicle): void;
   /** Hands off: scripted scenes. */
   frozen: boolean;
@@ -492,11 +499,11 @@ export interface InputPart {
   rumble(p: { strong?: number; weak?: number; seconds?: number }): void;
   /** A steady vibration under a name until you change it; `hum('engine', 0, 0)` ends it. */
   hum(id: string, strong: number, weak: number): void;
-  /** For games that change what the buttons do (on foot, at the wheel): actions with `mode: 'car'` only live then. */
+  /** For games that change what the buttons do: actions with `mode: 'boat'` only live then. With two sets of controls ('foot', 'car', 'plane') `g.player.walk`, `drive` and `fly` do it by themselves. */
   setMode(mode: string): void;
 }
-/** What `actions` in game() takes. */
-export type OwnActions = Record<string, ActionDef>;
+/** What `actions` in game() takes. In a game with two sets of controls a name may have a definition for each `mode`, in a list. */
+export type OwnActions = Record<string, ActionDefs>;
 
 export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'clear'> {
   /** Turns the view like the right stick: -1..1 to the right and up, 1 is 120 degrees per second. Call it every step. (With an action's name first: radians, once.) */
@@ -508,6 +515,8 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'c
   lookAt(what: Place | Target, o?: { speed?: number }): boolean;
   /** Stands, aims and fires at somebody when the sights are steady, steps aside for whoever is in front of or behind them, reloads. False while there is no free line: walk on then. */
   shoot(who: Person): boolean;
+  /** Walks to a vehicle that was given to `g.player.boards` and gets in; `null`: stops and gets out. True once it is done. */
+  board(vehicle: Vehicle | null): boolean;
   /** Drives the player's car along a route. */
   drive(route: Route, o?: { kmh?: number; skill?: number }): void;
   /** Takes off if need be, flies to a strip and lands there. True when it stands. */
@@ -516,7 +525,9 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'c
   flyTo(to: Place, o?: { height?: number; kmh?: number }): boolean;
 }
 
-export type Genre = 'walk' | 'shooter' | 'drive' | 'fly' | 'camera';
+export type Afoot = 'walk' | 'shooter' | 'camera';
+export type Seated = 'drive' | 'fly';
+export type Genre = Afoot | Seated;
 export interface GameSpec<S> {
   title: string;
   /** One line under the title. */
@@ -530,10 +541,10 @@ export interface GameSpec<S> {
   /** Latitude and longitude, for the sun. Default Maryland. */
   where?: [number, number];
   weather?: Weather;
-  /** Ready-made controls for the genre. */
-  controls: Genre;
+  /** Ready-made controls for the genre. For a game in which the player also drives or flies, both, the first one first: ['walk', 'drive']. `g.player.walk()`, `drive()` and `fly()` change over by themselves. */
+  controls: Genre | readonly [Afoot, Seated] | readonly [Seated, Afoot];
   /** More actions, or changes to the ready-made ones. */
-  actions?: Record<string, ActionDef>;
+  actions?: OwnActions;
   /** Library ids that are not written as plain strings in the source. */
   assets?: string[];
   /** Look of title, results and captions. By itself it follows the camera and the controls. */

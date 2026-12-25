@@ -104,6 +104,16 @@ export class Kit {
   }
 }
 const mid = (p: number[], q: number[]): number[] => { const x = p[0] + q[0], y = p[1] + q[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; };
+/** A side window. Where the post of the windscreen slopes across its front corner, the window follows the post: cut out as a rectangle it would run over the edge of the wall. */
+export function sideWindow(w: { z0: number; z1: number; y0: number; y1: number }, foot: { z: number; y: number }, head: { z: number; y: number }): P2[] {
+  const dz = head.z - foot.z, dy = head.y - foot.y, l = Math.hypot(dz, dy), gap = 0.075, z = foot.z + (dy / l) * gap, y = foot.y - (dz / l) * gap, side = z + ((w.y1 - y) * dz) / dy, low = y + ((w.z0 - z) * dy) / dz;
+  if (side <= w.z0 + 0.02) return rounded(w.z0, w.y0, w.z1, w.y1, 0.055);
+  const corners: P2[] = low > w.y0 + 0.06 ? [[w.z0, w.y0], [w.z1, w.y0], [w.z1, w.y1], [side, w.y1], [w.z0, low]] : [[z + ((w.y0 - y) * dz) / dy, w.y0], [w.z1, w.y0], [w.z1, w.y1], [side, w.y1]], out: P2[] = [];
+  corners.forEach((c, i) => { const a = corners[(i + corners.length - 1) % corners.length], b = corners[(i + 1) % corners.length], la = Math.hypot(a[0] - c[0], a[1] - c[1]), lb = Math.hypot(b[0] - c[0], b[1] - c[1]), r = Math.min(0.055, la * 0.4, lb * 0.4), p: P2 = [c[0] + ((a[0] - c[0]) / la) * r, c[1] + ((a[1] - c[1]) / la) * r], q: P2 = [c[0] + ((b[0] - c[0]) / lb) * r, c[1] + ((b[1] - c[1]) / lb) * r]; for (let k = 0; k <= 4; k++) { const t = k / 4, u = 1 - t; out.push([u * u * p[0] + 2 * u * t * c[0] + t * t * q[0], u * u * p[1] + 2 * u * t * c[1] + t * t * q[1]]); } });
+  return out;
+}
+/** An outline with points at least every `step` metres: a sheet laid over a round body touches it only where it has points. */
+export function fine(outline: readonly P2[], step = 0.1): P2[] { return outline.flatMap((p, i) => { const q = outline[(i + 1) % outline.length], n = Math.max(1, Math.ceil(Math.hypot(q[0] - p[0], q[1] - p[1]) / step)); return Array.from({ length: n }, (_, k): P2 => [p[0] + ((q[0] - p[0]) * k) / n, p[1] + ((q[1] - p[1]) * k) / n]); }); }
 /** Rectangle with round corners, for windows. */
 export function rounded(x0: number, y0: number, x1: number, y1: number, r: number, n = 5): P2[] { const out: P2[] = []; for (const [x, y, s] of [[x1 - r, y1 - r, 0], [x0 + r, y1 - r, 1], [x0 + r, y0 + r, 2], [x1 - r, y0 + r, 3]]) for (let i = 0; i <= n; i++) { const t = ((s + i / n) * Math.PI) / 2; out.push([x + Math.cos(t) * r, y + Math.sin(t) * r]); } return out; }
 export const move = (x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): Matrix4 => { const m = new Matrix4(), r = new Matrix4(); if (ry) m.makeRotationY(ry); if (rx) m.multiply(r.makeRotationX(rx)); if (rz) m.multiply(r.makeRotationZ(rz)); m.setPosition(x, y, z); return m; };

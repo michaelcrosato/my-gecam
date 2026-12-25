@@ -42,6 +42,8 @@ function crown(r: Random, leaves: Soup, l: Leaf): void {
 /** What light meets instead of a tree: a few big cut-outs for the crown and a thin prism for the trunk. The same dappled shade for a tenth of the work. */
 const crownOf = (kind: Plant): number[] => { const o: number[] = []; for (let k = 0; k < 4; k++) { const a = (k / 4) * Math.PI, x = Math.cos(a), z = Math.sin(a); if (kind === 'fir') o.push(x * -2.6, 2.8, z * -2.6, x * 2.6, 2.8, z * 2.6, 0, 16.2, 0); else { const R = 2.9, m = 6.2; o.push(x * -R, m, z * -R, x * R, m, z * R, 0, 9.4, 0, x * R, m, z * R, x * -R, m, z * -R, 0, 3.1, 0); } } return o; };
 const TRUNK: number[] = []; for (let k = 0; k < 3; k++) { const a = (k / 3) * 6.283, b1 = ((k + 1) / 3) * 6.283, R = 0.2; TRUNK.push(Math.cos(b1) * R, -0.5, Math.sin(b1) * R, Math.cos(a) * R, -0.5, Math.sin(a) * R, 0, 7, 0); }
+/** What one runs into: an upright post. Something that leans or widens would carry people up the tree. */
+const POST: number[] = []; for (let k = 0; k < 3; k++) { const a = (k / 3) * 6.283, b1 = ((k + 1) / 3) * 6.283, R = 0.27, p = (t: number, y: number) => [Math.cos(t) * R, y, Math.sin(t) * R]; POST.push(...p(b1, -0.5), ...p(a, -0.5), ...p(a, 4), ...p(b1, -0.5), ...p(a, 4), ...p(b1, 4)); }
 const SHADE: Partial<Record<Plant, number[]>> = { fir: crownOf('fir'), broad: crownOf('broad'), autumn: crownOf('autumn') };
 function bake(out: Soup, tris: readonly number[], m: Matrix4): void {
   for (let i = 0; i < tris.length; i += 9) {
@@ -65,18 +67,18 @@ export class Green {
     if (!s) { const k = KINDS[kind], out = new Soup(); k.make(r.fork(kind + i), out, look.leaf(k.leaf)); all.set(kind + i, (s = { geometry: out.geometry(), material: look.foliage(k.leaf, k.tint) })); }
     return s;
   }
-  /** `rays`: close enough to a road that its shadow matters. */
+  /** `rays`: close enough to a road that its shadow matters, and its trunk to those who leave the road. */
   add(kind: Plant, x: number, y: number, z: number, scale: number, turn: number, r: Random, rays: boolean, stretch = 1): void {
     const small = !(kind in SHADE), size = small ? 300 : 1500, i = small ? 0 : r.int(0, 2), k = `${kind}|${i}|${Math.floor(x / size)}|${Math.floor(z / size)}`, at = new Matrix4().compose(v.set(x, y, z), q.setFromAxisAngle(up, turn), n.set(scale, scale * stretch, scale)); let e = this.tiles.get(k); if (!e) this.tiles.set(k, (e = { m: [], near: [], kind, shape: i, small }));
     e.m.push(at); if (rays && !small) e.near.push(at);
   }
   finish(r: Random): void {
-    const stand = new Map<string, { crown: Soup; trunk: Soup; kind: Plant }>(), T = 420;
+    const stand = new Map<string, { crown: Soup; trunk: Soup; kind: Plant }>(), T = 420, posts = this.w.sections[0].solid('wood');
     for (const { m, near, kind, shape, small } of this.tiles.values()) {
       const { geometry, material } = this.shape(kind, shape, r), im = new InstancedMesh(geometry, material, m.length);
       m.forEach((x, i) => im.setMatrixAt(i, x)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.matrixAutoUpdate = false; im.userData.solid = im.userData.rays = false; im.name = kind;
       this.w.scatter(im, small ? (kind === 'bush' ? 420 : 210) : 2600);
-      for (const x of near) { const k = `${kind}|${Math.floor(x.elements[12] / T)}|${Math.floor(x.elements[14] / T)}`; let e = stand.get(k); if (!e) stand.set(k, (e = { crown: new Soup(), trunk: new Soup(), kind })); bake(e.crown, SHADE[kind]!, x); bake(e.trunk, TRUNK, x); }
+      for (const x of near) { const k = `${kind}|${Math.floor(x.elements[12] / T)}|${Math.floor(x.elements[14] / T)}`; let e = stand.get(k); if (!e) stand.set(k, (e = { crown: new Soup(), trunk: new Soup(), kind })); bake(e.crown, SHADE[kind]!, x); bake(e.trunk, TRUNK, x); bake(posts, POST, x); }
     }
     for (const { crown, trunk, kind } of stand.values()) for (const [soup, mat] of [[crown, this.w.look.shade(KINDS[kind].leaf, KINDS[kind].tint)], [trunk, this.w.look.shade('', 1)]] as const) {
       const mesh = new Mesh(soup.geometry(), mat); mesh.matrixAutoUpdate = false; mesh.userData.solid = false; mesh.name = 'shade';

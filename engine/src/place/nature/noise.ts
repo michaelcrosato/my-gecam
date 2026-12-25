@@ -30,5 +30,10 @@ fn fbm2(q: vec2f, octaves: i32, gain: f32) -> f32 {
   return s / n;
 }`;
 export const clamp = (x: number, a = 0, b = 1): number => (x < a ? a : x > b ? b : x);
+/** A function that changes slowly, worked out once on a coarse grid of `reach` metres to each side and looked up from then on. */
+export function coarse(f: (x: number, z: number) => number, reach: number, step: number): (x: number, z: number) => number {
+  const n = Math.ceil((2 * reach) / step) + 2, v = new Float32Array(n * n); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) v[j * n + i] = f(i * step - reach, j * step - reach);
+  return (x, z) => { const a = clamp((x + reach) / step, 0, n - 1.001), b = clamp((z + reach) / step, 0, n - 1.001), i = Math.floor(a), j = Math.floor(b), k = j * n + i; return mix(mix(v[k], v[k + 1], a - i), mix(v[k + n], v[k + n + 1], a - i), b - j); };
+}
 export const smooth = (a: number, b: number, x: number): number => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 export const mix = (a: number, b: number, t: number): number => a + (b - a) * t;

@@ -8,6 +8,7 @@ import { weather } from './materials.ts';
 import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { ghosts, melted, pose, post, solidOnly } from './planting.ts';
+import { abide, drawn } from './presence.ts';
 import { type Cover, Scrub } from './scrub.ts';
 import { type Rule, Sower, STEP, treeIn } from './sow.ts';
 import { chooseStrips, really, type StripKind, wished } from './strips.ts';
@@ -118,23 +119,22 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   root.add(terrain.root);
   addHeights(g, terrain.mesh, land);
   land.ground = (x, z) => (land.shore(x, z) < 0 ? 'water' : land.ice(x, z) > 0.5 || land.y(x, z) > (line as number) + 60 || weather.snow.value > 0.6 ? 'snow' : land.shore(x, z) < 45 ? 'gravel' : land.trees(x, z) > 0.4 ? 'dirt' : 'grass');
-  const clouds = new Clouds(g, strips[0]?.position.y ?? land.y(0, 0), (x, z) => land.y(x, z));
+  const clouds = new Clouds(g, root, strips[0]?.position.y ?? land.y(0, 0), (x, z) => land.y(x, z));
   (g as any).clouds = clouds; // aircraft ask how deep they are in one: ice, bumps, blindness
-  const scene = g.scene as any, was = scene.onBeforeRender, views = new Set<any>();
-  scene.onBeforeRender = (...a: any[]) => { was?.apply(scene, a); if (a[2].layers.mask & 1) terrain.look(a[2]); };
+  const views = new Set<any>(), off = drawn(g, root, (c) => terrain.look(c));
   const see = () => { for (const v of [g.engine.view, ...g.engine.extra.map((x) => x.view)]) if (v.camera.far < 1e5) { v.camera.far = 130000; views.add(v); } };
   see();
   // Next to the strips the same trees stand for light and for wings.
   { const at = sorts.map(() => [] as ReturnType<typeof pose>[]), leafy = sorts.map(() => [] as ReturnType<typeof pose>[]), done = new Set<string>(), near: { kind: number; at: ReturnType<typeof pose>; off: number }[] = []; for (const q of land.grades) { const R = q.long + 170, i0 = Math.floor((q.x - R) / STEP), i1 = Math.ceil((q.x + R) / STEP), j0 = Math.floor((q.z - R) / STEP), j1 = Math.ceil((q.z + R) / STEP); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * STEP - q.x, z = (j + 0.5) * STEP - q.z, u = Math.abs(x * q.dx + z * q.dz) - q.long, v = Math.abs(z * q.dx - x * q.dz) - q.wide; if (u > 160 || v > 90 || done.has(`${i},${j}`)) continue; done.add(`${i},${j}`); const t = treeIn(land, rule, i, j); if (t) near.push({ kind: t.kind, at: pose(t.x, t.y - 0.05, t.z, t.turn, t.size), off: Math.max(0, u) * 0.6 + Math.max(0, v) }); } }
     // Crowns are single things to the light, and it has room for 12000 of them all in all: the nearest ones get theirs.
     near.sort((a, b) => a.off - b.off).forEach((t, n) => { at[t.kind].push(t.at); if (n < 5500) leafy[t.kind].push(t.at); });
-    const shade = new Group(), block = new Group(), stems: Parameters<typeof melted>[0][number][] = [], posts: typeof stems = []; sorts.forEach((t, i) => { if (!at[i].length) return; const sh = shadowTree(t); stems.push({ mold: sh.trunk, at: at[i] }); posts.push({ mold: post(t.radius, t.height * 0.8), at: at[i] }); if (sh.crown && leafy[i].length) { const c = ghosts(sh.crown, leafy[i], { color: 0x26331a, cover: sh.cover, thin: 0.4, name: 'crowns' }); c.userData.solid = false; shade.add(c); } }); for (const m of melted(stems, { color: 0x3a3026, cell: 120, name: 'trunks' })) shade.add(m); for (const m of solidOnly(posts, 120)) block.add(m); root.add(shade, block); if (block.children.length) g.world.add(block, { solid: 'mesh', surface: 'wood' }); }
+    const shade = new Group(), block = new Group(), stems: Parameters<typeof melted>[0][number][] = [], posts: typeof stems = []; sorts.forEach((t, i) => { if (!at[i].length) return; const sh = shadowTree(t); stems.push({ mold: sh.trunk, at: at[i] }); posts.push({ mold: post(t.radius, t.height * 0.8), at: at[i] }); if (sh.crown && leafy[i].length) shade.add(...ghosts(sh.crown, [leafy[i]], { color: 0x26331a, cover: sh.cover, thin: 0.4, name: 'crowns' })); }); for (const m of melted(stems, { color: 0x3a3026, cell: 120, name: 'trunks' })) shade.add(m); for (const m of solidOnly(posts, 120)) block.add(m); root.add(shade, block); if (block.children.length) g.world.add(block, { solid: 'mesh', surface: 'wood' }); }
   const cover = COVER[country.name] ?? COVER.alaska_valley, green = month >= 5 && month <= 9 ? cover.grass : 'grass_dry';
   const scrub = new Scrub(g, terrain, Palette.of(g, [green, cover.bush], 'place.wilderness', 512), Palette.of(g, ['bark_dark'], 'place.wilderness', 512), paint, 'ground_cliff', { ...cover, grass: green });
   furnish(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, field: s.kind === 'airfield' })), root);
   const markers = new Markers(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, snow: weather.snow.value > 0.5 || land.ice(s.position.x, s.position.z) > 0.5 || s.position.y > line + 60 })), root, o.lit ?? g.sky.night, (p) => terrain.tone(p));
-  if (sorts.length) sower = new Sower(g, terrain, sorts, kinds, rule, bark, leaf);
-  g.engine.use('wilderness', { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); markers.frame(); }, end() { markers.end(); sower?.end(); scrub.flora.end(); clouds.dispose(); for (const v of views) v.camera.far = 6000; terrain.dispose(); } }, -1);
+  if (sorts.length) sower = new Sower(g, root, terrain, sorts, kinds, rule, bark, leaf);
+  abide(g, `wilderness ${root.id}`, root, { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); markers.frame(); }, end() { off(); markers.end(); sower?.end(); scrub.flora.end(); clouds.dispose(); if ((g as any).clouds === clouds) delete (g as any).clouds; for (const v of views) v.camera.far = 6000; terrain.dispose(); } });
   const spots: Record<string, Vector3> = {};
   strips.forEach((s, i) => { spots[i ? `strip${i}` : 'home'] = s.position.clone(); });
   return { object: root, spots, strips, height: (x, z) => land.y(x, z), trees: (x, z) => land.trees(x, z), shore: (x, z) => land.shore(x, z), cloud: (p) => clouds.at(p), shower: (p) => clouds.shower(p), contains: (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) < country.size / 2 };
@@ -147,7 +147,7 @@ export function sitesOf(land: Land): Country['strips'] {
     const [L, W, s0, s1, , t1] = tries[kind], got: { s: number; at: [number, number]; heading: number }[] = [];
     for (let i = 0; i < 900; i++) {
       const x = (((i * 0.754877666) % 1) * 2 - 1) * half, z = (((i * 0.569840291) % 1) * 2 - 1) * half, sd = Math.min(127, land.shore(x, z)), y = land.y(x, z), ice = land.ice(x, z);
-      if (sd < s0 || (s1 < 1e8 && sd > Math.min(126, s1)) || land.trees(x, z) > t1 || (kind === 'snowfield') !== ice > 0.6 || (kind === 'ledge' && y < land.min + 700)) continue;
+      if (sd < s0 || (s1 < 1e8 && sd > Math.min(126, s1)) || land.trees(x, z) > t1 || (kind === 'snowfield') !== ice > 0.6 || (kind === 'ledge' && y < land.floor + 700)) continue;
       for (let h = 0; h < 180; h += 22.5) { const a = (h * Math.PI) / 180; if ([-0.62, -0.5, -0.4, -0.25, -0.1, 0.1, 0.25, 0.4, 0.5, 0.62].some((t) => [-0.5, 0.5].some((e) => land.shore(x + Math.sin(a) * t * L + Math.cos(a) * e * (W + 14), z - Math.cos(a) * t * L + Math.sin(a) * e * (W + 14)) < Math.min(12, s0)))) continue; const p = [-0.5, -0.25, 0, 0.25, 0.5].map((t) => land.y(x + Math.sin(a) * t * L, z - Math.cos(a) * t * L)), rise = (p[4] - p[0]) / L, bump = Math.max(...p.map((v, k) => Math.abs(v - (p[0] + ((p[4] - p[0]) * k) / 4)))); got.push({ s: -bump - Math.abs(rise) * 60, at: [Math.round(x), Math.round(z)], heading: h }); }
     }
     for (const c of got.sort((a, b) => b.s - a.s)) { if (out.filter((q) => q.kind === kind).length >= 2) break; if (out.every((q) => Math.hypot(q.at[0] - c.at[0], q.at[1] - c.at[1]) > 3500)) out.push({ kind, at: c.at, heading: c.heading, length: L, width: W }); }

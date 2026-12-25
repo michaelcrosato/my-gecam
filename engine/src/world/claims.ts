@@ -1,10 +1,23 @@
 import type { Object3D } from 'three/webgpu';
 
+/** What nature has to know of somebody who has built on or beside its land. A yard is a `Claim`; roads bring their own. */
+export interface Claimed {
+  readonly owner: Object3D;
+  /** Height of the claimed ground, and of the country round it (null when it stands on somebody else's land). World space. */
+  readonly y: number;
+  readonly country: ((x: number, z: number) => number) | null;
+  /** Metres to the claimed ground; negative inside it, by how far. */
+  out(x: number, z: number): number;
+  /** Height of the claimed ground next to a place, where it is not the same everywhere: a road. */
+  level?(x: number, z: number): number;
+  /** A road: beside it the land gets back to its own height as soon as a bank of 1:2 allows, and what grows there is a verge and no lawn. */
+  readonly verge?: boolean;
+}
 /**
  * A piece of land somebody has built on: the yard of a house, a street, a shop with its car park. Nature yields to it: its land is level
  * there and lies below it, nothing grows through it, and where the building has drawn open country round itself no hill of a wood buries that.
  */
-export class Claim {
+export class Claim implements Claimed {
   readonly owner: Object3D;
   /** Height of the yard, and of the country round it (null when it stands on somebody else's land). World space. */
   readonly y: number;

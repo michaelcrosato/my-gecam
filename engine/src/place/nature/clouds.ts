@@ -1,4 +1,4 @@
-import { BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshStandardNodeMaterial, Vector3 } from 'three/webgpu';
+import { BufferAttribute, DynamicDrawUsage, InstancedBufferAttribute, InstancedBufferGeometry, Mesh, MeshStandardNodeMaterial, type Object3D, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import { wrapTexture } from '../../render/interop.ts';
@@ -24,7 +24,7 @@ export class Clouds {
   private sun = uniform(new Vector3(0, 1, 0)); private lux = uniform(new Vector3()); private dark = uniform(0); private time = uniform(0);
   private had = { set: -1, base: 0 };
 
-  constructor(g: Game, floor: number, ground: (x: number, z: number) => number) {
+  constructor(g: Game, home: Object3D, floor: number, ground: (x: number, z: number) => number) {
     this.g = g; this.floor = floor; this.ground = ground;
     this.now = { ...(SKY[g.sky.weather] ?? SKY.clear) };
     const q = this.geo;
@@ -46,7 +46,7 @@ export class Clouds {
     m.emissiveNode = mix(lit.add(shade), sky.mul(0.85), isFall);
     m.colorNode = vec4(0, 0, 0, 1);
     this.mesh = new Mesh(q, m); this.mesh.name = 'clouds'; this.mesh.frustumCulled = false; this.mesh.userData.rays = false; this.mesh.userData.solid = false;
-    g.scene.add(this.mesh);
+    home.add(this.mesh);
   }
 
   /** How deep a point is inside a cloud, 0..1: for icing, bumps and blind flying. */
@@ -86,5 +86,5 @@ export class Clouds {
     // The sky's own mist is meant for streets; over 30 km of country it would hide everything. Showers and cloud do the hiding here.
     air.density = this.had.set = this.had.base * 0.13 + this.at(c) ** 1.5 * 0.045 + this.shower(c) * 0.0022;
   }
-  dispose(): void { this.geo.dispose(); }
+  dispose(): void { this.geo.dispose(); const air = this.g.engine.air; if (air.density === this.had.set) air.density = this.had.base; }
 }

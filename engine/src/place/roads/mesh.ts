@@ -111,6 +111,8 @@ export class Soup {
     return g;
   }
   get triangles(): number { return this.used / 3; }
+  /** The corners of all triangles since `from`, an earlier value of `used`: nine numbers each. */
+  corners(from = 0): Float32Array { const out = new Float32Array((this.used - from) * 3); for (let i = from, k = 0; i < this.used; i++, k += 3) { const p = this.ix[i] * 3; out[k] = this.pos[p]; out[k + 1] = this.pos[p + 1]; out[k + 2] = this.pos[p + 2]; } return out; }
 }
 export interface Piece { count: number; pos: Float32Array; nor: Float32Array; uv: Float32Array; ex: Uint32Array; ix: Uint32Array }
 

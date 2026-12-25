@@ -113,6 +113,8 @@ export class Mounted implements Holder {
   private local = new Matrix4();
   /** Whoever sits there looks round: degrees to the right and up. */
   glance: { yaw: number; pitch: number } | null = null;
+  /** He turns his head about the upright axis of this, not about that of a lens that looks down: the horizon stays level. */
+  upright: Object3D | null = null;
   /** Engine speed, load and road roughness, if the thing has them. */
   private feel: () => { rpm: number; load: number; rough: number };
   constructor(on: Object3D, at: Vector3, look: [number, number], stiff: number, feel: () => { rpm: number; load: number; rough: number }, seed: number) {
@@ -126,7 +128,7 @@ export class Mounted implements Holder {
   step(dt: number, eye: Eye): void {
     this.on.updateWorldMatrix(true, false);
     m.multiplyMatrices(this.on.matrixWorld, this.local).decompose(v, q, w);
-    if (this.glance) q.multiply(new Quaternion().setFromAxisAngle(UP, -this.glance.yaw * RAD)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.glance.pitch * RAD));
+    if (this.glance) q.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0).transformDirection((this.upright ?? this.on).matrixWorld), -this.glance.yaw * RAD)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.glance.pitch * RAD));
     const f = this.feel();
     this.motion.step(dt, v, q, f.rpm, f.load, f.rough);
     eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);

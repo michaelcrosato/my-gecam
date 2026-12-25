@@ -198,10 +198,10 @@ for (const [id, spec] of Object.entries(VEHICLES)) {
 }
 if (process.env.PART) process.exit(0); // several at once: each writes its own part, `MERGE=<folder>` without ids puts them together
 if (process.env.MERGE) for (const f of fs.readdirSync(process.env.MERGE)) index[f.slice(0, -5)] = JSON.parse(fs.readFileSync(path.join(process.env.MERGE, f), 'utf8'));
-const order = Object.keys(VEHICLES), sorted = Object.fromEntries([...order, ...Object.keys(index).filter((k) => /^(arms|crew)$/.test(index[k].kind)).sort()].filter((k) => index[k]).map((k) => [k, index[k]]));
-/** Who drives it, and whose arms the player sees. */
-const arms = (k) => VEHICLES[k].arms ?? (/^police/.test(k) ? 'arms_police' : /_army$/.test(k) ? 'arms_soldier' : /touring|stock/.test(k) || (/_jp$/.test(k) && sorted[k].data.colors === 'jp_sport') ? 'arms_jacket' : /pickup|truck|van|bus|wagon/.test(k) ? 'arms_denim' : /taxi_us|compact|hatch/.test(k) ? 'arms_hoodie' : 'arms_suit');
-const crew = (k) => (/^police/.test(k) ? ['driver_police'] : /jeep_army/.test(k) ? ['driver_soldier'] : /carrier/.test(k) ? [] : /touring|stock/.test(k) ? ['driver_racer'] : k === 'motorcycle' ? ['rider_helmet'] : /pickup|truck|van|bus|taxi|fire|ambulance/.test(k) ? ['driver_cap', 'driver_man'] : ['driver_man', 'driver_woman', 'driver_suit']);
+const order = Object.keys(VEHICLES), sorted = Object.fromEntries([...order, ...Object.keys(index).filter((k) => /^(sleeve|crew)$/.test(index[k].kind)).sort()].filter((k) => index[k]).map((k) => [k, index[k]]));
+/** Whose sleeves the player sees at the wheel, and who sits there when others drive: first the one these sleeves belong to, for the player is seen from outside as well. */
+const arms = (k) => VEHICLES[k].arms ?? (/^police/.test(k) ? 'arms_police' : /_army$/.test(k) ? 'arms_soldier' : /touring|stock/.test(k) || (/_jp$/.test(k) && sorted[k].data.colors === 'jp_sport') ? 'arms_jacket' : /pickup|truck|van|bus|wagon|fire|ambulance/.test(k) ? 'arms_denim' : /taxi_us|compact|hatch/.test(k) ? 'arms_hoodie' : 'arms_suit');
+const crew = (k) => (/^police/.test(k) ? ['driver_police'] : /jeep_army/.test(k) ? ['driver_soldier'] : /carrier/.test(k) ? [] : /touring|stock/.test(k) ? ['driver_racer'] : k === 'motorcycle' ? ['rider_helmet'] : [arms(k).replace('arms', 'driver'), ...(/pickup|truck|van|bus|taxi|fire|ambulance/.test(k) ? ['driver_cap'] : ['driver_woman', 'driver_man'])]);
 for (const k of order) if (sorted[k] && VEHICLES[k].like) sorted[k].data.size = sorted[VEHICLES[k].like].data.size;
 /** What one hears of it, besides the engine. */
 const heard = (k) => ['tire_squeal', 'tire_skid', 'tire_gravel', sorted[k].data.drive.mass > 3000 ? 'truck_horn' : 'car_horn', 'car_crash', 'car_scrape', 'glass_break', 'car_start', ...(/touring|stock/.test(k) ? ['tire_blowout'] : []), ...(sorted[k].data.beacons === 'jp' ? ['siren_hilo'] : sorted[k].data.beacons ? ['siren_wail', 'siren_yelp'] : [])];

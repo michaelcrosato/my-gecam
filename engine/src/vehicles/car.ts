@@ -15,6 +15,9 @@ const RAD = Math.PI / 180, RPM = 60 / (2 * Math.PI), clamp = (x: number, a: numb
 export interface VehicleData extends ShapeSpec {
   drive: DriveSpec; plate?: 'us' | 'jp' | 'eu' | null; colors?: string; paint?: string; beacons?: 'us' | 'jp' | 'red'; sign?: string;
   steering?: { at: [number, number, number]; axis: [number, number, number]; radius: number };
+  /** Motorcycles: the right grip. */ grips?: { at: [number, number, number]; axis: [number, number, number]; r: number; half: number };
+  /** Gear lever of cars with a manual gearbox: middle of the knob, foot, size of the knob, and the box its triangles lie in. */
+  lever?: { knob: [number, number, number]; foot: [number, number, number]; r: number; box: [[number, number, number], [number, number, number]] };
   gauges?: { at: [number, number, number]; n: [number, number, number]; up: [number, number, number]; w: number; h: number };
   plates?: Record<string, { at: [number, number, number]; n: [number, number, number]; up: [number, number, number]; w: number; h: number }>;
   lamps?: Record<string, number[][]>;
@@ -78,7 +81,17 @@ export class Car implements Vehicle {
   touched: Car | null = null;
   player = false;
   gone = false;
-  parked = false;
+  /** Metres to the nearest camera, -1 for the player's car: who is drawn in full. @internal */
+  away = 0;
+  /** Engine off. Whoever takes the wheel starts it, unless the game stops it again after that: an engine that will not start. */
+  get parked(): boolean { return this.cold; }
+  set parked(x: boolean) { this.cold = !!x; this.told = true; }
+  private cold = false; private told = false;
+  /** Somebody new sits at the wheel. @internal */
+  start(): void { if (!this.told) this.cold = false; }
+  /** He gets out: off the pedals, and the brake on as he goes, until it stands or somebody presses the throttle. @internal */
+  leave(): void { this.controls = { steer: 0, throttle: 0, brake: 0 }; this.empty = true; }
+  private empty = false;
   /** Which model it is drawn with, and what became of it. */
   readonly kind: string; wear: Wear | null = null;
   get look(): string { return this.wear ? `${this.kind}|${this.wear}` : this.kind; }
@@ -135,7 +148,7 @@ export class Car implements Vehicle {
   get driver(): Driver | null { return this.driving; }
   set driver(d: Driver | null) {
     if (d !== null && typeof d?.step !== 'function') fail('vehicle.driver', 'that is not a driver', 'use g.vehicles.follow(route), g.vehicles.chase(target), your own { step(car, dt) {} }, or null.');
-    this.driving = d; if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.parked = false; this.body.asleep = 0; }
+    this.driving = d; this.told = false; if (!this.detour) this.orders = null; /* what a race asked of the one before */ if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.cold = false; this.body.asleep = 0; }
   }
   get lights(): 'off' | 'low' | 'high' { return this.lamps ?? (this.running && (this.driving || this.player || this.rail) && this.dark ? 'low' : 'off'); }
   set lights(l: 'off' | 'low' | 'high') { if (!['off', 'low', 'high'].includes(l)) choose('vehicle.lights', 'setting', l, { off: 1, low: 1, high: 1 }); this.lamps = l; }
@@ -152,7 +165,9 @@ export class Car implements Vehicle {
     const p = this.data.points, eye = p.eye_driver ?? [0, 1.1, 0.2], s = eye[0] < 0 ? 1 : -1, L = this.data.outline, high = this.plan.high, w = this.data.wheels, V = (x: number, y: number, z: number, yaw = 0, pitch = 0): [number, number, number, number, number] => [x, y, z, yaw, pitch], glass = p.cam_dash ?? [0, eye[1] - 0.1, eye[2] - 0.75];
     const table: Record<string, () => [number, number, number, number, number]> = {
       driver: () => (this.spec.bike ? V(0, eye[1] + 0.05, eye[2] + 0.04, 0, -14) : V(eye[0] + s * 0.19, eye[1] + 0.035, eye[2] + 0.16, 0, -4.5)), eyes: () => V(eye[0], eye[1], eye[2], 0, -3), passenger: () => V((p.eye_passenger ?? eye)[0], eye[1], eye[2] + 0.1, 0, -4),
-      dash: () => V(glass[0], glass[1] + 0.05, glass[2], 0, -2), rear: () => V(s * -0.02, eye[1] + 0.05, (p.cam_cabin ?? [0, 0, eye[2] + 0.5])[2] + 0.12, 0, -4), behind: () => V(0, eye[1] - 0.02, Math.min(L.to - 0.75, eye[2] + 1.15), 180, -3), face: () => V(eye[0] + s * 0.28, eye[1] - 0.08, eye[2] - 0.62, 180 - s * 24, 4),
+      dash: () => V(glass[0], glass[1] + 0.05, glass[2], 0, -2), rear: () => V(s * -0.02, eye[1] + 0.05, (p.cam_cabin ?? [0, 0, eye[2] + 0.5])[2] + 0.12, 0, -4), behind: () => V(0, eye[1] - 0.02, Math.min(L.to - 0.75, eye[2] + 1.15), 180, -3), face: () => V(eye[0] + s * 0.28, eye[1] - 0.08, eye[2] - 0.62, 180 + s * 24, 4),
+      // Over the shoulder next to the middle of the car, beside the head: both hands, the instruments and the road.
+      shoulder: () => { const q = p.cam_shoulder ?? [eye[0] + s * 0.34, eye[1] + 0.09, eye[2] + 0.42], t = this.data.steering?.at ?? [0, eye[1] - 0.3, eye[2] - 0.45], x = t[0] + s * 0.08 - q[0], z = q[2] - t[2]; return V(q[0], q[1], q[2], Math.atan2(x, z) / RAD, -Math.atan2(q[1] - t[1] - 0.17, Math.hypot(x, z)) / RAD); },
       roof: () => V(0, high + 0.22, (L.from + L.to) * 0.5, 0, -4), bonnet: () => V(0, (p.cam_bonnet ?? [0, 1.05, 0])[1] + 0.05, (p.cam_bonnet ?? [0, 0, L.from * 0.5])[2], 0, -2), bumper: () => V(0.25, 0.42, L.from - 0.06, 0, 1), tail: () => V(0, 0.75, L.to + 0.08, 180, 0), chase: () => V(0, high + 0.75, L.to + 4.2, 0, -8),
     };
     for (const k of ['fl', 'fr', 'rl', 'rr']) if (w[k]) table['wheel_' + k] = () => { const q = w[k], side = q[0] < 0 ? -1 : 1; return V(q[0] + side * 0.42, q[1] + 0.34, q[2] + 1.05, side * -8, -13); };
@@ -210,10 +225,11 @@ export class Car implements Vehicle {
     } else this.reversing = b.gear < 0;
     if (!this.running) { gas = 0; stop = this.parked ? 1 : 0.25; }
     if (this.tank <= 0) gas = 0; else if (this.tank < 0.012 && Math.sin(this.tank * 9000 + this.position.x) > 0.2) gas = 0; // coughs, then rolls out
-    if (v > this.limit) { gas = 0; stop = Math.max(stop, clamp((v - this.limit) * 0.12, 0.05, 0.6)); } else if (v > this.limit - 1) gas = Math.min(gas, 0.35);
+    const most = Math.min(this.limit, this.leash); if (v > most) { gas = 0; stop = Math.max(stop, clamp((v - most) * 0.12, 0.05, 0.6)); } else if (v > most - 1) gas = Math.min(gas, 0.35);
     if (this.stay) { gas = 0; stop = 1; this.reversing = false; this.back = 0; }
     // Nobody at the wheel: once it stands, the parking brake is on, until somebody drives off. A hard hit pushes it along with locked wheels.
     if (gas > 0.02 || this.driving || this.player) this.held = false; else if (Math.abs(v) < 1.5) this.held = true;
+    if (this.empty) { if (gas > 0.02 || this.driving || this.player) this.empty = false; else stop = Math.max(stop, 0.3); }
     if (this.held) stop = Math.abs(v) < 0.8 ? 1 : Math.max(stop, 0.35); else if (gas < 0.02 && !manual && Math.abs(v) < 0.4) stop = Math.max(stop, 0.4); // and nobody creeps or rolls back while the player reads the sign
     // ---- steering
     const m = this.map(), shaped = m.lin * steer + (1 - m.lin) * steer * steer * steer, want = clamp(lerp(shaped * m.reach, m.free + shaped * m.bite, m.k), -d.lock * RAD, d.lock * RAD), rate = lerp(2.6, 1.5, clamp(Math.abs(v) / 45, 0, 1)) * dt;
@@ -250,6 +266,7 @@ export class Car implements Vehicle {
     }
     this.asked = undefined;
     if (this.reversing) { if (b.gear !== -1) shift(-1, 0.15); return; }
+    if (d.auto && !b.dead && gas < 0.02 && Math.abs(b.speed) < 4 && !this.driving && !this.player) { if (b.gear !== 0) { b.gear = 0; b.locked = false; } return; } // nobody in it: out of gear, or an automatic would creep away by itself
     if (b.gear < 1) { shift(1, 0.12); return; }
     if (this.wait > 0 || b.grounded === 0) return;
     const push = Math.max(gas, this.pressed), up = lerp(d.red * 0.46, d.red * 0.985, clamp(push * 1.15 - 0.1, 0, 1) ** 1.4), driven = b.wheels[d.layout === 'fwd' ? 0 : 2], spinning = driven.slide > 1.6 && Math.abs(driven.sx) > 0.12;
@@ -302,6 +319,10 @@ export class Car implements Vehicle {
   draft = 0;
   /** Pit road and the like: no faster than this, m/s. */
   limit = Infinity;
+  /** The same for pit road, so that a race leaves `limit` to the game. @internal */
+  leash = Infinity;
+  /** The race it is in. @internal */
+  race: { release(c: Car): void } | null = null;
   /** Held where it is, whatever the pedals say: on the jack, in a car wash. */
   stay = false;
   /** What the pit wall or the race director says, for whichever driver sits in it: be on this side of the road, no faster than this (m/s), nobody overtakes. */

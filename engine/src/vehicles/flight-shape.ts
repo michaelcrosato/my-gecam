@@ -29,13 +29,13 @@ export class Hull {
 export interface Paint { coats: string[]; lines: ((z: number) => number)[] }
 /**
  * Skin of a body from z0 to z1 with its paint. Rows of the grid lie exactly on the painted lines, so these stay straight.
- * `top`: angle where the skin stops (an open cockpit), `end`: where it stops behind, by angle (the foot of a windscreen).
+ * `top`: angle where the skin stops (an open cockpit, the foot of a windscreen).
  */
-export function coat(k: Kit, hull: Hull, z0: number, z1: number, n: number, m: number, p: Paint, o: { top?: (z: number) => number; end?: (angle: number) => number; wide?: number } = {}): void {
+export function coat(k: Kit, hull: Hull, z0: number, z1: number, n: number, m: number, p: Paint, o: { top?: (z: number) => number; wide?: number } = {}): void {
   const B = p.lines.length, rows = [0]; for (let b = 1; b <= B; b++) rows.push(Math.round(m * 0.42) + (b - 1) * 2); rows.push(m);
   const angle = (z: number, j: number): number => { const t = o.top?.(z) ?? 180; let b = 0; while (b < B && j > rows[b + 1]) b++; const lim = (i: number): number => { let a = 0; for (let q = 1; q <= i; q++) a = Math.max(a, q > B ? t : Math.min(t, hull.angle(z, p.lines[q - 1](z)))); return a; }; return lerp(lim(b), lim(b + 1), (j - rows[b]) / Math.max(1, rows[b + 1] - rows[b])); };
   const mat = (_: number, j: number): string => { let b = 0; while (b < B && j >= rows[b + 1]) b++; return p.coats[b]; };
-  for (const s of [1, -1]) k.skin(mat, n, m, (u, v) => { const j = v * m; let z = lerp(z0, z1, u), a = angle(z, j); if (o.end) for (let i = 0; i < 2; i++) { z = lerp(z0, o.end(a), u); a = angle(z, j); } const q = hull.point(z, a); return [s * q[0], q[1], z]; }, { inside: s > 0, uv: (_u, v, q) => [q[2] / 1.5, v * (o.wide ?? 2.9)] });
+  for (const s of [1, -1]) k.skin(mat, n, m, (u, v) => { const z = lerp(z0, z1, u), q = hull.point(z, angle(z, v * m)); return [s * q[0], q[1], z]; }, { inside: s > 0, uv: (_u, v, q) => [q[2] / 1.5, v * (o.wide ?? 2.9)] });
 }
 
 /** Upper and lower side of a wing section, 0 = nose .. 1 = tail, in shares of the chord. */

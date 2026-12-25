@@ -102,7 +102,8 @@ export class SceneSync {
   }
 
   private enter(o: Mesh, mats: Material[], rows: number[], n: number): Entry {
-    const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(16), instanceVersion: -1, count: n, state: stateOf(o) };
+    // It is where it is now: compared with nothing, whatever comes in during a game would count as moved in its second picture, and as moving from then on.
+    const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(o.matrixWorld.elements), instanceVersion: -1, count: n, state: stateOf(o) };
     toRow(o.matrixWorld.elements, row);
     if ((o as SkinnedMesh).isSkinnedMesh) {
       const s = o as SkinnedMesh;

@@ -39,6 +39,7 @@ export const load = async (): Promise<void> => {
 /** Presses of a player, by name. */
 export class Pad {
   down = new Set<string>(); fresh = new Set<string>(); rumbles = 0; x = 0; y = 0;
+  has = (n: string): boolean => (this.actionNames() as string[]).includes(n);
   actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch', 'lean', 'jump', 'stick', 'throttle', 'rudder', 'airbrake', 'boost', 'gear', 'flaps', 'interact'];
   tilt = 0; push = 0; value = (n: string) => (n === 'lean' ? this.tilt : n === 'throttle' ? this.push : 0);
   held = (n: string) => this.down.has(n);

@@ -1,0 +1,127 @@
+// Where cars end up: without their driver, at the end of a road, on a grid, in a second race, on their roof, facing the wrong way.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import type { Car } from '../engine/src/vehicles/car.ts';
+import { TestRoute } from './labs/cars/route.ts';
+import { floor, road, run, sit, stage, type Stage } from './vehicles-lab.ts';
+
+/** A straight road with two ends and nothing at all behind them. */
+function bridge(g: Stage, length = 900, lanes = 2, y = 40): TestRoute {
+  const r = new TestRoute(Array.from({ length: 10 }, (_, i) => [0, y, -(i / 9) * length] as [number, number, number]), { closed: false, lanes, laneWidth: 3.5 }), m = new THREE.Mesh(new THREE.PlaneGeometry(lanes * 3.5 + 2, length).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial());
+  m.position.set(0, y, -length / 2); m.updateMatrixWorld(true); g.world.add(m, { surface: 'asphalt' }); return r;
+}
+const put = (g: Stage, id: string, r: any, d: number, side = 0, o: object = {}): Car => { const p = r.at(d, side); return g.vehicles.add(id, { at: p.point, facing: p.heading, ...o }) as Car; };
+/** The player's hands: the same object, written over and over. */
+const press = (c: Car, throttle: number, brake = 0): void => { c.controls.throttle = throttle; c.controls.brake = brake; };
+
+describe('whoever leaves a car, and whoever takes one', () => {
+  test('his foot leaves the pedals with him: the empty car stays where it is', () => {
+    for (const [gas, stop] of [[0, 1], [0.15, 0], [1, 0]] as const) {
+      const g = stage(); floor(g); const c = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car; sit(g, c); run(g, 2, () => press(c, gas || 0.4)); if (stop) run(g, 6, () => press(c, 0, c.speed > 0.05 ? 1 : 0)); press(c, gas, stop); run(g, 1 / 30); const v = c.speed;
+      sit(g, null); run(g, 40); const z = c.position.z; assert.ok(Math.abs(c.speed) < 0.05, `left at ${v.toFixed(1)} m/s with the pedals at ${gas} and ${stop}, it still does ${c.speed.toFixed(1)} m/s`); assert.ok(z > -140 && z < 0.5, `it rolled ${(-z).toFixed(0)} m`); run(g, 5); assert.ok(Math.abs(c.position.z - z) < 0.02);
+    }
+  });
+  test('the same when he changes to another car, and that one obeys him', () => {
+    const g = stage(); floor(g); const a = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car, b = g.vehicles.add('coupe_jp', { at: [6, 0] }) as Car; sit(g, a); run(g, 3, () => press(a, 0.6)); sit(g, b); run(g, 25, () => press(b, 0.5)); assert.ok(Math.abs(a.speed) < 0.05 && b.speed > 15, `${a.speed} ${b.speed}`);
+  });
+  test('a game may let it go on without him', () => {
+    const g = stage(); floor(g); const c = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car; sit(g, c); run(g, 2, () => press(c, 0.3)); sit(g, null); c.controls = { steer: 0, throttle: 0.8, brake: 0 }; run(g, 8); assert.ok(c.speed > 12, `${c.speed}`);
+  });
+  test('a parked car starts for whoever takes the wheel, also one that rusted by the road', () => {
+    for (const o of [{ parked: true }, { wear: 'rusty' as const }]) { const g = stage(); floor(g); const c = g.vehicles.add('sedan_us', { at: [0, 0], ...o }) as Car; run(g, 1); assert.ok(c.parked && !c.running); sit(g, c); run(g, 10, () => press(c, 1)); assert.ok(!c.parked && c.kmh > 60, `${JSON.stringify(o)}: ${c.kmh.toFixed(0)} km/h after ten seconds`); }
+  });
+  test('an engine that will not start: the game stops it after he got in', () => {
+    const g = stage(); floor(g); const c = g.vehicles.add('sedan_us', { at: [0, 0], parked: true }) as Car; sit(g, c); c.parked = true; run(g, 5, () => press(c, 1)); assert.ok(c.parked && Math.abs(c.speed) < 0.1); c.parked = false; run(g, 5, () => press(c, 1)); assert.ok(c.speed > 8, `${c.speed}`);
+  });
+});
+
+describe('a road with two ends', () => {
+  test('whoever follows it stops before its end, slow or fast, dry or wet', () => {
+    for (const wet of [0, 1]) for (const o of [{ kmh: 60 }, { kmh: 100 }, { kmh: 400, skill: 0.95 }]) { const g = stage(); g.sky.wet = wet; const r = bridge(g), c = put(g, 'coupe_jp', r, 60, 0, { speed: 10 }); c.driver = g.vehicles.follow(r, o); run(g, 75); const left = r.length + c.position.z; assert.ok(left > 4 && left < 30 && Math.abs(c.speed) < 0.1 && c.position.y > 39.5, `${JSON.stringify(o)}, wet ${wet}: ${left.toFixed(0)} m from the end, ${c.speed.toFixed(1)} m/s, height ${c.position.y.toFixed(1)}`); }
+  });
+  test('traffic keeps coming, as much as was asked for, and nobody falls off', () => {
+    const g = stage(3), r = bridge(g, 700), p = r.at(350, 9).point; (r as any).twoWay = true; g.engine.eye.position.copy(p); const flow = g.vehicles.traffic(r, { perKm: 12, kmh: 60, ids: ['sedan_us', 'pickup_us'] }), was = new Map<Car, number>(); let passed = 0, low = 0, most = 0; const each: number[] = [];
+    for (let k = 0; k < 8; k++) { passed = 0; run(g, 30, () => { most = Math.max(most, flow.count); for (const c of flow.cars as unknown as Car[]) { const d = c.position.z + 350, w = was.get(c); if (w !== undefined && w * d < 0) passed++; was.set(c, d); if (c.position.y < 39) low++; } }); each.push(passed); }
+    assert.equal(low, 0, 'somebody fell off the end'); assert.ok(each.every((n) => n >= 2), `came past in each half minute: ${each.join(' ')}`); assert.ok(most >= 7 && most <= 9, `${most} cars on 0.7 km, 12 for each were asked for`);
+  });
+  test('nobody appears or vanishes close by in the picture', () => {
+    for (const look of [0, 180, 40]) {
+      const g = stage(4), r = bridge(g, 500); g.engine.eye.position.copy(r.at(80, 6).point).setY(42); g.look = look; const flow = g.vehicles.traffic(r, { perKm: 14, kmh: 50, ids: ['sedan_us'] }), seen = new Map<Car, THREE.Vector3>(), eye = g.engine.eye.position as THREE.Vector3, close = (q: THREE.Vector3) => eye.distanceTo(q) < 88 && g.cam.inFrame(q) !== null; run(g, 0.2); for (const c of flow.cars as unknown as Car[]) seen.set(c, c.position.clone());
+      run(g, 200, () => { const now = new Set(flow.cars as unknown as Car[]); for (const c of now) { const q = seen.get(c); if (!q) assert.ok(!close(c.position), `one appears ${eye.distanceTo(c.position).toFixed(0)} m away in the picture, looking ${look}`); else { assert.ok(q.distanceTo(c.position) < 4 || (!close(q) && !close(c.position)), 'one jumps in the picture'); q.copy(c.position); } if (!q) seen.set(c, c.position.clone()); } for (const [c, q] of seen) if (!now.has(c)) { assert.ok(!close(q), `one vanishes ${eye.distanceTo(q).toFixed(0)} m away in the picture, looking ${look}`); seen.delete(c); } });
+    }
+  });
+  test('an end of the road close in the picture: they stop there, and the log says why the traffic thins out', () => {
+    const g = stage(4), r = bridge(g, 500); g.engine.eye.position.copy(r.at(440, 6).point).setY(42); g.look = 0; const flow = g.vehicles.traffic(r, { perKm: 14, kmh: 50, ids: ['sedan_us'] }); run(g, 60); assert.ok((flow.cars as unknown as Car[]).filter((c) => c.position.z < -440 && Math.abs(c.speed) < 0.1).length >= 2, 'nobody waits at the end'); assert.equal(g.lines.filter((l) => /ends in front of the camera/.test(l)).length, 1);
+  });
+  test('the two directions of one road are not each other\'s mirror image', () => {
+    const g = stage(6), r = bridge(g, 900), way = (x: number, back: boolean) => new TestRoute(Array.from({ length: 10 }, (_, i) => [x, 40, back ? -900 + i * 100 : -i * 100] as [number, number, number]), { closed: false, lanes: 1, laneWidth: 3.5 }); void r; g.engine.eye.position.set(9, 42, -450);
+    const a = g.vehicles.traffic(way(1.75, false), { perKm: 8, kmh: 60 }), b = g.vehicles.traffic(way(-1.75, true), { perKm: 8, kmh: 60 }); run(g, 0.05); const A = a.cars.map((c) => -c.position.z), B = b.cars.map((c) => 900 + c.position.z), same = A.filter((x) => B.some((y) => Math.abs(x - y) < 2)).length; assert.ok(A.length >= 6 && same < A.length / 2, `${same} of ${A.length} cars have a twin at the same distance`);
+  });
+});
+
+describe('races on such a road, and one after the other', () => {
+  test('the grid stands on the road, one car behind the other, and the race ends on it', () => {
+    for (const lanes of [1, 3]) for (const n of [1, 12]) {
+      const g = stage(2), r = bridge(g, 1600, lanes), cars = Array.from({ length: n }, (_, i) => g.vehicles.add('coupe_jp', { at: [0, 0], name: `n${i}` }) as Car); sit(g, cars[0]); const race = g.vehicles.race(r, { cars, countdown: 2 }), d = cars.map((c) => -c.position.z);
+      assert.ok(d.every((x, i) => x > 5 && (!i || d[i - 1] - x > 7)), `they stand at ${d.map((x) => x.toFixed(0)).join(' ')} m`); run(g, 2); assert.ok(cars.every((c) => c.body.uy > 0.99 && c.position.y > 39.5)); const bot = g.vehicles.follow(r, { skill: 0.9 }); run(g, 200, () => { bot.step(cars[0], 1 / 60); return race.done; });
+      assert.ok(race.done, `the race never ends: ${race.standings.map((s) => `${s.name} ${s.distance.toFixed(0)} of ${race.length.toFixed(0)} m`).join(', ')}`); assert.ok(race.standings.every((s) => !s.out && s.car.position.y > 39.5), 'somebody fell off');
+    }
+  });
+  test('mistakes are named when they are made, not by a race without an end', () => {
+    const g = stage(), r = bridge(g, 1000), cars = Array.from({ length: 6 }, () => g.vehicles.add('coupe_jp', { at: [0, 0] })); assert.throws(() => g.vehicles.race(r, { cars, km: 2 }), /this road goes on for 0\.9\d km[\s\S]*km: 0\.\d or less/); assert.throws(() => g.vehicles.race(r, { cars, grid: 10 }), /6 cars need \d+ m/); assert.throws(() => g.vehicles.race(r, { cars, grid: 940 }), /left to race on/); assert.ok(g.vehicles.race(r, { cars, km: 0.5 }));
+  });
+  test('a rolling start rolls', () => { const g = stage(), r = bridge(g, 1000), c = g.vehicles.add('coupe_jp', { at: [0, 0] }) as Car; g.vehicles.race(r, { cars: [c], countdown: 0 }); run(g, 0.1); assert.ok(c.speed > 18, `${c.speed}`); });
+  test('best of three: the second race is as fast as the first, whether that one is over or not', () => {
+    for (const early of [false, true]) {
+      const g = stage(5), track = road(g, 'raceTrack', { layout: 'oval' }), cars = Array.from({ length: 5 }, (_, i) => { const c = g.vehicles.add('stock_car', { at: [0, 0], name: `n${i}` }) as Car; c.driver = g.vehicles.follow(track, { skill: 0.94 - i * 0.005 }); return c; }); cars[4].limit = 45;
+      const first = g.vehicles.race(track, { cars, laps: 2, countdown: 1 }); run(g, 200, () => (early ? first.of(cars[0]).finished !== null : first.done)); run(g, 4); const place = cars.map((c) => first.of(c).place), t = first.of(cars[0]).finished!;
+      const second = g.vehicles.race(track, { cars, laps: 2, countdown: 1 }); assert.ok(cars.every((c) => c.orders === null)); assert.ok(first.done, 'the first race goes on without anybody'); run(g, 200, () => second.done); const fastest = Math.min(...second.standings.map((s) => s.finished!)); assert.ok(second.done && fastest < t * 1.06, `won in ${t.toFixed(0)} s, the second time in ${fastest.toFixed(0)} s`);
+      assert.ok(second.standings.every((s) => s.finished! < t * 1.35), second.standings.map((s) => `${s.name} ${s.finished?.toFixed(0)}`).join(', ')); assert.deepEqual(cars.map((c) => first.of(c).place), place, 'the result of the first race changed'); assert.equal(cars[4].limit, 45, 'the speed limit belongs to the game');
+    }
+  });
+  test('after the race somebody new at the wheel drives as he likes', () => { const g = stage(5), track = road(g, 'raceTrack', { layout: 'oval' }), c = g.vehicles.add('stock_car', { at: [0, 0] }) as Car, race = g.vehicles.race(track, { cars: [c], laps: 1, countdown: 0 }); run(g, 100, () => race.done); run(g, 12); assert.ok(c.speed < 27, 'it cools down'); c.driver = g.vehicles.follow(track, { skill: 0.9 }); run(g, 14); assert.ok(c.speed > 34, `${c.speed}`); });
+  test('a short race with one stop: they all come in at once, and all come out again', () => { const g = stage(5), track = road(g, 'raceTrack', { layout: 'oval', km: 0.9, banking: 24 }), cars = Array.from({ length: 12 }, (_, i) => g.vehicles.add('stock_car', { at: [0, 0], name: `n${i}` })), race = g.vehicles.race(track, { cars, laps: 2, countdown: 2, tyres: true, fuel: true, cautions: true }); run(g, 260, () => race.done); assert.ok(race.done); assert.deepEqual(race.standings.filter((s) => s.out).map((s) => s.name), []); });
+});
+
+describe('always a way back', () => {
+  const roof = (c: Car): void => { const b = c.body; b.qx = b.qy = 0; b.qz = 1; b.qw = 0; b.py += 1.2; b.vx = b.vy = b.vz = 0; };
+  test('Reset works on every ground', () => {
+    for (const surface of ['asphalt', 'gravel', 'dirt', 'sand', 'snow', 'mud', 'leaves', 'grass']) { const g = stage(); floor(g, surface); const c = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car; sit(g, c); run(g, 12, () => press(c, 0.5)); const at = c.position.clone(); roof(c); run(g, 3); assert.ok(c.upsideDown, surface); g.press.add('reset'); run(g, 1.5, () => press(c, 0)); assert.ok(!c.upsideDown && c.position.distanceTo(at) < 60, `${surface}: ${c.position.distanceTo(at).toFixed(0)} m away, upside down ${c.upsideDown}`); }
+  });
+  /** A road of asphalt, 8 m wide, through grass. */
+  const field = (g: Stage): void => { floor(g, 'grass'); const m = new THREE.Mesh(new THREE.PlaneGeometry(8, 4000).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial()); m.position.y = 0.02; m.updateMatrixWorld(true); g.world.add(m, { surface: 'asphalt' }); };
+  test('beside a road it goes back to the road', () => {
+    const g = stage(); field(g); const c = g.vehicles.add('sedan_us', { at: [0, 0], speed: 15 }) as Car; sit(g, c); run(g, 6, () => press(c, 0.3)); c.place([0, 0.05, c.position.z - 5], 60, 14); run(g, 4, () => press(c, 0.2)); assert.equal(c.surface, 'grass'); g.press.add('reset'); run(g, 1); assert.equal(c.surface, 'asphalt'); assert.ok(Math.abs(c.position.x) < 5);
+  });
+  test('pressed again it goes further back, step by step, out of any hole', () => {
+    const g = stage(); field(g); const c = g.vehicles.add('sedan_us', { at: [0, 0], speed: 12 }) as Car; sit(g, c); run(g, 5, () => press(c, 0.3)); c.place([0, 0.05, c.position.z - 5], 90, 14); run(g, 22, () => press(c, 0.25)); assert.ok(c.position.x > 200, `only ${c.position.x.toFixed(0)} m into the field`);
+    g.press.add('reset'); run(g, 0.2); const once = c.position.clone(); g.press.add('reset'); run(g, 1.1); assert.ok(c.position.distanceTo(once) < 1, 'a double tap went back twice');
+    let last = c.position.x, k = 0; for (; k < 20 && c.surface !== 'asphalt'; k++) { g.press.add('reset'); run(g, 1.1); if (k) assert.ok(c.position.x < last - 20, `press ${k + 1} went from ${last.toFixed(0)} to ${c.position.x.toFixed(0)} m`); last = c.position.x; } assert.equal(c.surface, 'asphalt'); assert.ok(k > 2, 'it left the field at once'); for (let i = 0; i < 12; i++) { g.press.add('reset'); run(g, 1.1); } assert.ok(c.position.length() < 12, 'in the end where he got in');
+  });
+  test('every car has places of its own, and before the first metre there is one, too', () => {
+    const g = stage(); floor(g); const a = g.vehicles.add('sedan_us', { at: [0, 0] }) as Car, b = g.vehicles.add('coupe_jp', { at: [40, 0] }) as Car; sit(g, a); run(g, 8, () => press(a, 0.6)); sit(g, b); run(g, 0.5, () => press(b, 0)); roof(b); run(g, 2); g.press.add('reset'); run(g, 1); assert.ok(!b.upsideDown && Math.hypot(b.position.x - 40, b.position.z) < 3, `${b.position.x} ${b.position.z}`);
+  });
+  test('over the edge of the world: back again, and the log says where the ground ends', () => {
+    const g = stage(), r = bridge(g, 400), c = put(g, 'coupe_jp', r, 330, 0, { speed: 20 }); sit(g, c); run(g, 9, () => press(c, c.position.z < -380 ? 0 : 0.6)); assert.ok(c.position.y > 39.5 && c.position.z > -401, `${c.position.y.toFixed(0)} ${c.position.z.toFixed(0)}`); assert.ok(g.lines.some((l) => /fell out of the world at/.test(l)), g.lines.join('\n'));
+  });
+});
+
+describe('drivers in awkward places', () => {
+  test('a bus across a narrow road, or facing the wrong way on it, gets going', () => {
+    for (const [kind, o] of [['mountainRoad', { km: 4, seed: 3 }], ['expressway', { km: 8, seed: 4 }]] as const) for (const turn of [90, 180]) {
+      const g = stage(5), r = road(g, kind, o).route, p = r.at(r.length * 0.3, 0), c = g.vehicles.add('bus_city', { at: p.point, facing: (p.heading + turn) % 360 }) as Car; c.driver = g.vehicles.follow(r, { kmh: 70, skill: 0.8, lane: 0 }); let ok = 0;
+      const s = run(g, 70, () => { const q = r.nearest(c.position), off = Math.abs(((c.heading - r.at(q.distance).heading + 540) % 360) - 180); ok = off < 20 && c.kmh > 35 ? ok + 1 : 0; return ok > 60; }); assert.ok(s < 70, `${kind}, turned by ${turn} degrees: after 70 s still ${c.kmh.toFixed(0)} km/h, damage ${c.damage.toFixed(2)}`);
+    }
+  });
+  test('stopped before the end of its road it is not in a hurry to turn round', () => { const g = stage(), r = bridge(g, 300), c = put(g, 'sedan_us', r, 200); c.driver = g.vehicles.follow(r, { kmh: 60 }); run(g, 60); const at = c.position.clone(); run(g, 40); assert.ok(c.position.distanceTo(at) < 0.1); assert.ok((c.driver as any).tries < 1); });
+});
+
+describe('many cars of one kind far away', () => {
+  test('all of them get a place in the picture, and give it back', () => {
+    const g = stage(); floor(g); const box = () => new THREE.BoxGeometry(1.7, 1.2, 4.4), f = g.vehicles.fleet as any, cars = Array.from({ length: 75 }, (_, i) => g.vehicles.add('sedan_us', { at: [(i % 15) * 6 - 42, -500 - Math.floor(i / 15) * 14], parked: true }) as Car);
+    f.kits.set('sedan_us', { id: 'sedan_us', wear: null, data: cars[0].data, model: { parts: new Map([['paint', box()], ['shell', box()], ['glass', box()], ['far_glass', box()]]) }, shell: new THREE.MeshStandardMaterial(), paintMap: null, lamps: [], pages: [], coat: null, crew: [], rays: null }); const seats = (list: Car[]) => list.filter((c) => f.modes.get(c)?.slot >= 0).length, shown = () => f.kits.get('sedan_us').pages.reduce((n: number, p: any) => n + p.used.reduce((a: number, b: number) => a + b, 0), 0);
+    const step = () => { run(g, 1 / 60); g.vehicles.frame(1 / 60); }; step(); step(); assert.equal(seats(cars), 75); assert.equal(shown(), 75); const more = Array.from({ length: 40 }, (_, i) => g.vehicles.add('sedan_us', { at: [(i % 20) * 6 - 57, -640 - Math.floor(i / 20) * 14], parked: true }) as Car); step(); step(); assert.equal(seats(more), 40, 'those who come later');
+    for (const c of [...cars.slice(0, 60), ...more]) c.remove(); step(); step(); assert.equal(shown(), 15); assert.ok(f.kits.get('sedan_us').pages.length < 4, 'pages are filled up before new ones are made');
+  });
+});

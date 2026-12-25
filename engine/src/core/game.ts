@@ -2,7 +2,7 @@ import type { Game, GameSpec, PlacePart, Results } from '../contract.ts';
 import { MODELS } from '../camera/models.ts';
 import { Engine } from '../engine.ts';
 import type { Input } from '../input/input.ts';
-import { presets } from '../input/presets.ts';
+import { actionsFor, SETS_HELP, wrongSets } from '../input/sets.ts';
 import { PARTS, type PartName } from '../parts.ts';
 import type { Assets } from './assets.ts';
 import { choose, fail, options } from './errors.ts';
@@ -15,8 +15,9 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'walk|shooter|drive|fly|camera', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function',
   }) as GameSpec<S>;
+  const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.');
@@ -111,5 +112,5 @@ export class GameRun implements Game {
   }
 }
 
-/** The genre's controls with the game's own changes. */
-export function actionsOf(spec: GameSpec<any>): Record<string, any> { return { ...choose('game', 'set of controls', spec.controls, presets)(), ...spec.actions }; }
+/** The genre's controls, or those of both genres with a mode each, with the game's own changes. */
+export function actionsOf(spec: GameSpec<any>): Record<string, any> { const wrong = wrongSets(spec.controls); if (wrong) fail('game', wrong, SETS_HELP); return actionsFor(spec.controls, spec.actions); }

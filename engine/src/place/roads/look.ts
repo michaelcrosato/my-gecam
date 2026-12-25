@@ -32,6 +32,8 @@ Assets.loader('roadfronts', async (it, get): Promise<Fronts> => ({ c: await laye
 
 /** Dirt for everything: R soft clouds, G streaks running down, B cracks, A speckle. Tiles. */
 let dirt: DataTexture | null = null;
+/** Grass on video is duller than on photographs: how much of its colour it keeps, and the olive that takes the place of the rest. */
+const FRESH = 0.42, FADED = [1.12, 1, 0.52] as const, faded = (c: readonly number[]): number[] => { const l = c[0] * 0.3 + c[1] * 0.6 + c[2] * 0.1; return c.map((v, i) => l * FADED[i] * (1 - FRESH) + v * FRESH); };
 function grime(): DataTexture {
   if (dirt) return dirt;
   const N = 256, r = new Random(77), d = new Uint8Array(N * N * 4);
@@ -244,8 +246,8 @@ export class Look {
   /** Polished steel: shows the world. */
   mirror(): MeshStandardNodeMaterial { return this.once('mirror', () => { const m = this.base([0.86, 0.87, 0.88], 0.03, 'glass'); m.metalness = 1; return m; }); }
   /** Glass of lamps: seen, but their light comes from real lamps. */
-  glow(name: string, hex: string, nits: number): MeshStandardNodeMaterial {
-    return this.once('glow|' + name, () => { const m = this.base([0.02, 0.02, 0.02], 0.5, 'glass', { lamp: true, noShadow: true }); m.emissive.set(hex); m.emissiveIntensity = nits; const c = m.emissive; m.emissiveNode = vec3(c.r, c.g, c.b).mul(nits).mul(this.night); return m; });
+  glow(name: string, hex: string, nits: number, always = false): MeshStandardNodeMaterial {
+    return this.once('glow|' + name, () => { const m = this.base([0.02, 0.02, 0.02], 0.5, 'glass', { lamp: true, noShadow: true }); m.emissive.set(hex); m.emissiveIntensity = nits; m.userData.always = always; const c = m.emissive; m.emissiveNode = vec3(c.r, c.g, c.b).mul(nits).mul(always ? float(1) : this.night); return m; });
   }
   /** Old concrete slabs of six metres, laid along a heading: joints of tar, broken edges, oil where engines dripped, no two slabs alike. Extra r is how oily it is. */
   apron(heading: number): MeshStandardNodeMaterial {
@@ -313,8 +315,9 @@ export class Look {
     return this.once('streets', () => {
       const m = this.base([0.05, 0.05, 0.048], 0.9, 'asphalt'), G = grime(), p = positionWorld.xz, q = vec2(p.x.mul(0.94).add(p.y.mul(0.34)), p.y.mul(0.94).sub(p.x.mul(0.34))), n = texture(G, q.div(310));
       const road = (v: any, w: number, gap: number) => smoothstep(w, w * 0.6, abs(fract(v.div(gap)).sub(0.5).mul(gap))), a = road(q.x, 6, 74), b = road(q.y, 5, 58), big = max(road(q.x, 13, 444), road(q.y, 12, 406)), way = max(max(a, b), big), pools = pow(sin(q.x.add(q.y).mul(0.21)).mul(0.5).add(0.5), 2);
-      m.colorNode = mix(vec3(0.075, 0.072, 0.066).mul(n.r.add(0.4)), vec3(0.05), way);
-      m.emissiveNode = vec3(1, 0.66, 0.36).mul(way.mul(pools.mul(0.9).add(0.25)).mul(1.1).add(big.mul(0.8))).mul(n.r.mul(1.3).add(0.2)).mul(this.night);
+      const fine = texture(G, q.div(13)).r.mul(0.7).add(texture(G, q.yx.div(3.7)).g.mul(0.35)).add(0.5), above = smoothstep(4, 12, cameraPosition.y.sub(positionWorld.y)); // the light of thousands of lamps, for who looks down on it; in the street itself there are real ones
+      m.colorNode = mix(vec3(0.075, 0.072, 0.066).mul(n.r.add(0.4)), vec3(0.05), way).mul(fine);
+      m.emissiveNode = vec3(1, 0.66, 0.36).mul(way.mul(pools.mul(0.9).add(0.25)).mul(1.1).add(big.mul(0.8))).mul(n.r.mul(1.3).add(0.2)).mul(this.night).mul(above);
       m.emissive.setRGB(1, 0.66, 0.36); m.emissiveIntensity = 0.25;
       return m;
     });
@@ -357,13 +360,15 @@ export class Look {
   /** Ground that is not road: two surfaces that mix by extra r, both laid by world position so that pieces meet without a seam. */
   ground(name: string, o: { flat: string; steep?: string; other?: string; tint?: number; surface: string; steepAt?: [number, number]; woods?: string; otherTint?: number; otherHue?: string; dull?: string; rugged?: boolean; turf?: boolean }): MeshStandardNodeMaterial {
     return this.once(`ground|${name}|${JSON.stringify(o)}`, () => {
-      const A = this.skin(o.flat), B = o.steep ? this.skin(o.steep) : null, C = o.other ? this.skin(o.other) : null, G = grime(), tint = o.tint ?? 1, m = this.base(A.mean.map((v) => v * tint), 0.95, o.surface), ex = attribute('ex', 'vec4'), P = positionWorld, N = abs(normalWorldGeometry);
-      const big = texture(G, P.xz.div(67)).r, small = texture(G, P.xz.div(9.3)).r, plan = (k: Skin, q: any) => { const u = q.div(k.metres); return { c: texture(k.c, u).rgb.mul(0.6).add(texture(k.c, vec2(u.y, u.x).mul(0.29).add(0.17)).rgb.mul(0.4)), n: texture(k.n, u) }; };
-      const a = plan(A, P.xz); if (o.rugged) a.c = a.c.mul(pow(a.c.g.div(A.mean[1]), 0.8).clamp(0.25, 2.4)); let col = a.c.mul(tint), rough: any = a.n.b.mul(0.3).add(0.68), nr: any = a.n.rg.mul(2).sub(1);
+      const A = this.skin(o.flat), B = o.steep ? this.skin(o.steep) : null, C = o.other ? this.skin(o.other) : null, G = grime(), tint = o.tint ?? 1, m = this.base((/^grass/.test(o.flat) ? faded(A.mean) : A.mean).map((v) => v * tint), 0.95, o.surface), ex = attribute('ex', 'vec4'), P = positionWorld, N = abs(normalWorldGeometry);
+      // Noise in two sizes, one of them turned: from the air nobody finds its tiles.
+      const turned = vec2(P.x.mul(0.8).add(P.z.mul(0.6)), P.z.mul(0.8).sub(P.x.mul(0.6))), free = (a: number, b: number): any => texture(G, P.xz.div(a)).add(texture(G, turned.div(b).add(0.37))).sub(1).mul(0.72).add(0.5).clamp(0, 1);
+      const big = free(67, 109).r, small = free(9.3, 14.9).r, plan = (k: Skin, q: any, green = false) => { const u = q.div(k.metres), c: any = texture(k.c, u).rgb.mul(0.6).add(texture(k.c, vec2(u.y, u.x).mul(0.29).add(0.17)).rgb.mul(0.4)); return { c: green ? mix(dot(c, vec3(0.3, 0.6, 0.1)).mul(vec3(...FADED)), c, FRESH) : c, n: texture(k.n, u) }; };
+      const a = plan(A, P.xz, /^grass/.test(o.flat) && !o.turf); if (o.rugged) a.c = a.c.mul(pow(a.c.g.div(A.mean[1]), 0.8).clamp(0.25, 2.4)); let col = a.c.mul(tint), rough: any = a.n.b.mul(0.3).add(0.68), nr: any = a.n.rg.mul(2).sub(1);
       if (o.turf) {
         // Mown grass as video shows it: dull olive, dry in places, dark clumps, and stripes where the mower went up and down beside the road.
         const broad = texture(G, vec2(P.x.mul(0.83).add(P.z.mul(0.56)), P.z.mul(0.83).sub(P.x.mul(0.56))).div(739)).r, away = smoothstep(0.12, 0.9, length(fwidth(P))), calm = (v: any) => mix(v, float(0.5), away.mul(0.85)); // from the air the small patterns would show their tiles
-        const mid = calm(texture(G, P.xz.div(23)).r), clump = texture(G, P.xz.div(4.3)), tiny = texture(G, P.xz.div(1.3)), across = uv().y;
+        const mid = calm(free(23, 37).r), clump = free(4.3, 7.1), tiny = texture(G, P.xz.div(1.3)), across = uv().y;
         col = mix(vec3(0.06, 0.066, 0.026), vec3(0.145, 0.122, 0.064), smoothstep(0.4, 0.78, calm(big).mul(0.34).add(broad.mul(0.3)).add(mid.mul(0.3)).add(calm(clump.r).mul(0.16))).mul(0.8));
         col = mix(col, vec3(0.028, 0.036, 0.015), smoothstep(0.56, 0.8, clump.r).mul(0.6)).mul(pow(a.c.g.div(A.mean[1]), 0.85).clamp(0.35, 1.9)).mul(tiny.r.mul(0.5).add(0.75));
         col = col.mul(smoothstep(-0.3, 0.3, sin(across.mul(Math.PI / 2.3))).sub(0.5).mul(0.22).mul(step(0.01, abs(across))).add(1));
@@ -372,7 +377,7 @@ export class Look {
         col = mix(col, vec3(0.125, 0.106, 0.08).mul(tiny.r.mul(0.6).add(0.7)), worn.mul(0.85)); col = mix(col, vec3(0.018), step(0.88, tiny.a).mul(smoothstep(0.5, 1, ex.w)).mul(0.75)); m.color.setRGB(0.085, 0.08, 0.036);
       }
       if (o.dull) { const D = new Color(o.dull); col = mix(col, vec3(D.r, D.g, D.b).mul(a.c.g.mul(5)).min(0.5), big.mul(0.5).add(small.mul(0.3))); }
-      if (C) { const c = plan(C, P.xz), k = smoothstep(0.35, 0.65, ex.x.add(small.sub(0.5).mul(0.5)).add(big.sub(0.5).mul(0.3))); { const q = new Color(o.otherHue ?? '#ffffff'); col = mix(col, c.c.mul(o.otherTint ?? 1).mul(vec3(q.r, q.g, q.b)), k); } nr = mix(nr, c.n.rg.mul(2).sub(1), k); }
+      if (C) { const c = plan(C, P.xz, /^grass/.test(o.other!) && !o.turf), k = smoothstep(0.35, 0.65, ex.x.add(small.sub(0.5).mul(0.5)).add(big.sub(0.5).mul(0.3))); { const q = new Color(o.otherHue ?? '#ffffff'); col = mix(col, c.c.mul(o.otherTint ?? 1).mul(vec3(q.r, q.g, q.b)), k); } nr = mix(nr, c.n.rg.mul(2).sub(1), k); }
       if (B) {
         const [s0, s1] = o.steepAt ?? [0.78, 0.6], k = smoothstep(s0, s1, N.y.add(small.sub(0.5).mul(0.16))), side = step(N.x, N.z), q = mix(vec2(P.z, P.y.negate()), vec2(P.x, P.y.negate()), side), b = plan(B, q);
         if (o.rugged) {
@@ -385,7 +390,7 @@ export class Look {
       }
       col = col.mul(o.turf ? float(1) : big.mul(0.5).add(0.75)).mul(o.turf ? float(1) : small.mul(0.35).add(0.82)).mul(ex.y.mul(0.8).oneMinus());
       // Far off, woods are only a rough dark fleece: extra b.
-      const f1 = texture(G, P.xz.div(31)), f2 = texture(G, P.xz.div(88).add(0.3)), f3 = texture(G, vec2(P.x.mul(0.71).add(P.z.mul(0.7)), P.y.mul(2.7)).div(27)), wood = ex.z.mul(f2.r.mul(1.6).add(0.2)).min(1), W = new Color(o.woods ?? '#2c3a20');
+      const f1 = free(31, 47), f2 = free(88, 137), f3 = texture(G, vec2(P.x.mul(0.71).add(P.z.mul(0.7)), P.y.mul(2.7).add(P.z.mul(0.71)).sub(P.x.mul(0.7))).div(27)), wood = ex.z.mul(f2.r.mul(1.6).add(0.2)).min(1), W = new Color(o.woods ?? '#2c3a20');
       col = mix(col, vec3(W.r, W.g, W.b).mul(f1.r.mul(0.5).add(f3.r.mul(0.75)).add(0.15)).mul(f2.g.mul(0.5).add(0.7)), wood); // f3 climbs with the hill: from the side woods are high, not lines
       const n = normalize(normalWorldGeometry.add(vec3(nr.x, 0, nr.y).mul(0.55)).add(vec3(f1.r.sub(0.5), 0, f1.g.sub(0.5)).mul(wood).mul(1.3)));
       m.colorNode = col; m.roughnessNode = clamp(rough, 0.4, 1); m.normalNode = normalize(cameraViewMatrix.mul(vec4(n, 0)).xyz);
@@ -426,7 +431,7 @@ export class Look {
 
   /** What rays take for the glow of a material has to follow the time of day as well. */
   settle(): void {
-    for (const m of this.made.values()) { const own = (m.userData.lit ??= m.emissiveIntensity); const want = this.night.value ? own : 0; if (m.emissiveIntensity !== want) m.emissiveIntensity = want; }
+    for (const m of this.made.values()) { const own = (m.userData.lit ??= m.emissiveIntensity); const want = this.night.value || m.userData.always ? own : 0; if (m.emissiveIntensity !== want) m.emissiveIntensity = want; }
   }
   /** For whoever forgot an asset in the index. */
   need(id: string): void { if (!this.assets.has(id)) fail('place', `"${id}" is not loaded`, `add it to assets: ['${id}'] in game({ ... }).`); }

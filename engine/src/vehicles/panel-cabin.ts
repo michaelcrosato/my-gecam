@@ -1,6 +1,7 @@
 import { Color, type Group, type Material, MeshStandardMaterial, Object3D } from 'three/webgpu';
 import type { Game } from '../contract.ts';
-import { Kit, move, type P2, type P3, rounded } from './flight-kit.ts';
+import { fine, Kit, move, type P2, type P3, sideWindow } from './flight-kit.ts';
+import type { Bar } from './flight-hands.ts';
 import { clamp, lerp } from './flight-shape.ts';
 import { type DialId, Panel, type PanelSpec, type Slot, SpiritCompass } from './panel.ts';
 
@@ -54,24 +55,28 @@ export interface CabinSpec {
   windows: { z0: number; z1: number; y0: number; y1: number }[];
   /** Front and back of the cabin; windscreen foot and head. */
   front: number; back: number; foot: { z: number; side: number; y: number }; head: { z: number; y: number; half: number };
-  panel: Omit<PanelSpec, 'slots'>; layout: Layout; load: 'mail' | 'seats' | 'none'; brace: boolean; yoke: 'wheel' | 'stick';
+  panel: Omit<PanelSpec, 'slots'>; layout: Layout; load: 'mail' | 'seats' | 'none'; brace: boolean;
   /** Lower edge of the windscreen, -1 left .. 1 right: the dash runs up to it. */ base: (t: number) => P3;
+  /** The windscreen itself, u from 0 left to 1 right, v from its foot (0) to its head (1): the lining runs up to its edges. */ screen: (u: number, v: number) => P3;
+  /** Where arms get to: how far back the yokes stand, and the throttle's bar with its lever upright (height, place); `pair` for two engines. */ yokeZ: number; throttle: { y: number; z: number; pair?: boolean };
   /** Width of the cockpit compared with a light aircraft's. */ wide?: number;
   /** Half the width of the cowling where the firewall stands: it is round there, and nothing may stick out of it. */ nose: (y: number) => number;
 }
-export interface Cabin { object: Group; panel: Panel; compass: SpiritCompass | null; yokes: Object3D[]; levers: Record<string, Object3D>; pedals: Object3D[] }
+export interface Cabin { object: Group; panel: Panel; compass: SpiritCompass | null; yokes: Object3D[]; levers: Record<string, Object3D>; pedals: Object3D[]; /** What the pilot's hands hold. */ bars: { left: Bar; right: Bar; lever?: Bar } }
 
 /** The inside of a light aircraft: what a camera behind the pilot sees. `add` puts finished moving parts into the aircraft. */
 export function cabin(outer: (z: number, y: number) => number, c: CabinSpec, m: Mats, add: (k: Kit, name: string) => Object3D): Cabin {
   const k = new Kit(); Object.assign(k.size, { cabin: 1.1, vinyl: 0.62, cloth: 0.8, floor: 1.1, wrinkle: 0.4, canvas: 0.8, paint: 1.5 });
   const inner = 0.028, wall = (z: number, y: number) => outer(z, y) - inner, sill = Math.min(...c.windows.map((w) => w.y0)) , head = c.head, foot = c.foot;
   // --- walls with their windows
-  const outline: P2[] = [[foot.z + 0.05, c.floor], [c.back, c.floor], [c.back, c.roof], [head.z, c.roof], [foot.z + 0.05, foot.y - 0.02]], holes = c.windows.map((w) => rounded(w.z0, w.y0, w.z1, w.y1, 0.055));
+  const outline = fine([[foot.z, c.floor], [c.back, c.floor], [c.back, c.roof], [head.z, c.roof], [foot.z, foot.y]]), holes = c.windows.map((w) => sideWindow(w, foot, head));
   k.both(() => {
     k.sheet('cabin', outline, holes, (z, y) => [wall(z, y), y, z], { inside: false, uv: (z, y) => [z / 1.1, -y / 1.1] });
-    for (const h of holes) { k.rim('cabin', h, (z, y) => [wall(z, y), y, z], (z, y) => [outer(z, y) + 0.002, y, z], false); }
+    for (const h of holes) k.rim('cabin', h, (z, y) => [wall(z, y), y, z], (z, y) => [outer(z, y) + 0.002, y, z]);
+    k.skin('cabin', 8, 1, (u, v) => { const z = lerp(foot.z, head.z, u), y = lerp(foot.y, c.roof, u), p = c.screen(1, u); return [lerp(wall(z, y), p[0], v), lerp(y, p[1], v), lerp(z, p[2], v)]; }, { uv: (_u, _v, p) => [p[2] / 1.1, -p[1] / 1.1] });
+    k.skin('cabin', 4, 1, (u, v) => { const y = lerp(c.panelY, foot.y, u); return [lerp(wall(foot.z, y), c.screen(1, 0)[0], v), y, foot.z]; }, { uv: (_u, _v, p) => [p[0] / 1.1, -p[1] / 1.1] }); // where the cabin is wider than the cowling in front of it
     // Rubber seal round each pane, and a riveted frame.
-    for (const w of c.windows) k.tube('dark', [...rounded(w.z0, w.y0, w.z1, w.y1, 0.055), rounded(w.z0, w.y0, w.z1, w.y1, 0.055)[0]].map(([z, y]) => [wall(z, y) + 0.014, y, z] as P3), 0.007, 6, { caps: false });
+    for (const h of holes) k.tube('dark', [...h, h[0]].map(([z, y]) => [wall(z, y) + 0.014, y, z] as P3), 0.007, 6, { caps: false });
     const w = c.windows[0], d0 = w.z0 - 0.02, d1 = w.z1 + 0.03, y0 = c.floor + 0.02, y1 = w.y0 - 0.035;
     k.sheet('door', [[d0, y0], [d1, y0], [d1, y1], [d0, y1]], [], (z, y) => [wall(z, y) - 0.006, y, z], { uv: (z, y) => [(z - d0) / (d1 - d0), 1 - (y - y0) / (y1 - y0)] });
     k.tube('tube', [[wall(d0, y0) - 0.012, y0, d0], [wall(d0, y1) - 0.012, y1, d0], [wall(d1, y1) - 0.012, y1, d1], [wall(d1, y0) - 0.012, y0, d1]], 0.009, 6);
@@ -81,13 +86,15 @@ export function cabin(outer: (z: number, y: number) => number, c: CabinSpec, m: 
   });
   // --- floor, firewall, ceiling, rear wall
   const wide0 = c.wide ?? 1;
-  k.skin('floor', 6, 2, (u, v) => { const z = lerp(c.front, c.back, u), w = Math.min(outer(z, c.floor) - 0.01, 0.52 * wide0); return [lerp(-w, w, v), c.floor + 0.002, z]; }, { inside: false, uv: (u, v, p) => [p[0] / 1.1, p[2] / 1.1] });
+  k.skin('floor', 6, 2, (u, v) => { const z = lerp(c.front, c.back, u), w = outer(z, c.floor) - 0.01; return [lerp(-w, w, v), c.floor + 0.002, z]; }, { inside: false, uv: (u, v, p) => [p[0] / 1.1, p[2] / 1.1] });
   { const side: P3[] = []; for (let i = 0; i <= 10; i++) { const y = lerp(c.floor, foot.y, i / 10); side.push([Math.max(0, Math.min(0.52 * wide0, c.nose(y) - 0.015)), y, c.front]); } k.poly('edge', [...side, ...side.reverse().map(([x, y, z]): P3 => [-x, y, z])]); }
+  k.both(() => k.skin('cabin', 6, 1, (u, v) => { const y = lerp(c.floor, c.panelY + 0.06, u); return [lerp(wall(foot.z, y), Math.min(0.52 * wide0, c.nose(y) - 0.015), v), y, lerp(foot.z, c.front, v)]; }, { uv: (_u, _v, p) => [p[2] / 1.1, -p[1] / 1.1] })); // beside the pedals
   k.skin('cloth', 14, 8, (u, v) => { const z = lerp(head.z + 0.01, c.back, u), w = outer(z, c.roof) - inner + 0.004, x = lerp(-1, 1, v); return [x * w, c.roof + 0.018 * (1 - x * x) - 0.006 * Math.abs(Math.sin(u * 9.4)), z]; }, { inside: true, uv: (u, v, p) => [p[0] / 0.8, p[2] / 0.8] });
-  k.poly('canvas', ([[0.5, c.floor, c.back], [-0.5, c.floor, c.back], [-0.47, c.roof, c.back], [0.47, c.roof, c.back]] as P3[]).map(([x, y, z]) => [x * wide0, y, z] as P3), [[0, 1.4], [1.2, 1.4], [1.2, 0], [0, 0]]);
+  { const side: P3[] = []; for (let i = 0; i <= 10; i++) { const y = lerp(c.floor, c.roof, i / 10); side.push([-wall(c.back, y) - 0.006, y, c.back]); } const w = -side[10][0], arch: P3[] = []; for (let i = 1; i < 10; i++) { const x = lerp(-1, 1, i / 10); arch.push([x * w, c.roof + 0.021 * (1 - x * x), c.back]); } const rear = [...side, ...arch, ...side.reverse().map(([x, y, z]): P3 => [-x, y, z])]; k.poly('canvas', rear, rear.map(([x, y]): P2 => [0.6 - x * 1.2, ((c.roof - y) / (c.roof - c.floor)) * 1.4])); }
   for (const z of [head.z + 0.17, head.z + 0.95]) if (z < c.back) k.tube('tube', [[-0.47 * wide0, c.roof - 0.012, z], [0, c.roof - 0.004, z], [0.47 * wide0, c.roof - 0.012, z]], 0.0135, 8);
   if (c.brace) { for (const s of [-1, 1]) k.tube('tube', [[s * 0.016, head.y - 0.03, head.z + 0.05], [s * 0.4, foot.y + 0.012, foot.z + 0.03]], 0.0085, 8); k.box('tube', 0, head.y - 0.026, head.z + 0.052, 0.07, 0.045, 0.03); }
-  // Frame along the head of the windscreen.
+  // Lining from the ceiling up to the head of the windscreen, and the frame along it.
+  k.skin('cabin', 16, 1, (u, v) => { const x = lerp(-1, 1, u), w = wall(head.z + 0.01, c.roof) + 0.004, p = c.screen(u, 1); return [lerp(x * w, p[0], v), lerp(c.roof + 0.018 * (1 - x * x), p[1], v), lerp(head.z + 0.01, p[2], v)]; }, { inside: true, uv: (_u, _v, p) => [p[0] / 1.1, -p[1] / 1.1] });
   { const l: P3[] = []; for (let i = 0; i <= 10; i++) { const x = lerp(-1, 1, i / 10); l.push([x * head.half, head.y - 0.004 + 0.01 * (1 - x * x), head.z - 0.035 * (1 - x * x) + 0.012]); } k.tube('dark', l, 0.012, 6); }
   // --- glareshield, from the padded lip over the dials to the foot of the windscreen
   const wide = c.wide ?? 1, top = c.panelY + 0.42, lipZ = c.panelZ + 0.035, bulge = (x: number) => 0.028 * (1 - (x / 0.52) ** 2);
@@ -95,20 +102,28 @@ export function cabin(outer: (z: number, y: number) => number, c: CabinSpec, m: 
   { const l: P3[] = []; for (let i = 0; i <= 14; i++) { const x = lerp(-0.525, 0.525, i / 14); l.push([x * wide, top + 0.004 + bulge(x), lipZ + 0.004]); } k.tube('dark', l, 0.0135, 8); }
   // --- the panel itself
   const holder = new Object3D(); holder.position.set(0, c.panelY, c.panelZ); holder.rotation.x = -c.panelTilt * RAD;
-  const panel = new Panel({ ...c.panel, slots: c.layout.slots }, { metal: m.metal, dark: m.dark, glass: m.pane }), sx = Math.abs(c.seat[0]); holder.add(panel.object, board(panel, c.layout, m, c.yoke === 'wheel' ? sx : NaN));
+  const panel = new Panel({ ...c.panel, slots: c.layout.slots }, { metal: m.metal, dark: m.dark, glass: m.pane }), sx = Math.abs(c.seat[0]); holder.add(panel.object, board(panel, c.layout, m, sx));
   k.box('edge', 0, c.panelY - 0.03, c.panelZ - 0.05, 1.02, 0.01, 0.14);
-  // --- yokes or sticks
-  const yokes: Object3D[] = [], hub = 0.0785; // below the dials, where the switches are
-  if (c.yoke === 'wheel') for (const s of [-1, 1]) {
+  // --- yokes
+  const yokes: Object3D[] = [], hub = 0.0885, long = c.yokeZ - c.panelZ; // below the dials, where the switches are
+  for (const s of [-1, 1]) {
     k.ring('metal', [s * sx, c.panelY + hub, c.panelZ + 0.002], [[0.011, 0.012], [0.02, 0.01], [0.026, 0]] as P2[], 16);
-    const y = new Kit(); y.tube('metal', [[0, 0, -0.26], [0, 0, -0.012]], 0.0095, 10); y.box('knobBlack', 0, 0, 0, 0.074, 0.05, 0.036, 0.008); y.disc('metal', [0, 0, 0.0185], 0.016, 16);
+    const y = new Kit(); y.tube('metal', [[0, 0, -long - 0.09], [0, 0, -0.012]], 0.0095, 10); y.box('knobBlack', 0, 0, 0, 0.074, 0.05, 0.036, 0.008); y.disc('metal', [0, 0, 0.0185], 0.016, 16);
     const path: P3[] = [[-0.152, 0.108, 0.004], [-0.158, 0.06, 0.004], [-0.15, 0.004, 0.003], [-0.12, -0.026, 0.002], [-0.06, -0.022, 0], [0, -0.006, 0], [0.06, -0.022, 0], [0.12, -0.026, 0.002], [0.15, 0.004, 0.003], [0.158, 0.06, 0.004], [0.152, 0.108, 0.004]]; y.tube('knobBlack', path, [0.0135, 0.0155, 0.0145, 0.0125, 0.0115, 0.012, 0.0115, 0.0125, 0.0145, 0.0155, 0.0135], 10);
     if (s < 0) { y.disc('red', [0.152, 0.096, 0.02], 0.0065, 10); y.tube('dark', [[0.03, -0.02, 0.012], [0.05, -0.09, 0.05], [0.0, -0.16, 0.02], [-0.03, -0.2, -0.1]], 0.0028, 6); } // microphone button and its cable
-    const o = add(y, 'yoke'); o.position.set(s * sx, c.panelY + hub, c.panelZ + 0.17); o.userData.home = o.position.clone(); yokes.push(o);
-  } else { const y = new Kit(); y.tube('metal', [[0, 0, 0], [0, 0.24, -0.02], [0, 0.3, 0.03]], 0.012, 10); y.tube('knobBlack', [[0, 0.29, 0.024], [0, 0.34, 0.04], [0, 0.42, 0.036]], [0.017, 0.02, 0.018], 10); y.disc('red', [0, 0.405, 0.055], 0.007, 10); const o = add(y, 'yoke'); o.position.set(c.seat[0], c.floor + 0.03, c.seat[2] - 0.42); o.userData.home = o.position.clone(); yokes.push(o); }
+    const o = add(y, 'yoke'); o.position.set(s * sx, c.panelY + hub, c.yokeZ); o.userData.home = o.position.clone(); yokes.push(o);
+  }
   // --- knobs that push and pull
   const levers: Record<string, Object3D> = {}, knob = (name: string, x: number, y: number, mat: string, r: number, long: number, ribs = false) => { const q = new Kit(); q.tube('metal', [[0, 0, -long], [0, 0, 0.004]], 0.0042, 8); q.ring(mat, [0, 0, 0], ([[0, 0.026], [r * 0.72, 0.0255], [r * 0.96, 0.021], [r, 0.014], [r * 0.95, 0.007], [r * 0.6, 0.002], [0.005, 0]] as P2[]), ribs ? 10 : 20, undefined, !ribs); const o = add(q, name); o.position.set(x, c.panelY + y * Math.cos(c.panelTilt * RAD), c.panelZ - y * Math.sin(c.panelTilt * RAD) + 0.03); o.userData.home = o.position.clone(); levers[name] = o; k.ring('metal', [x, c.panelY + y, c.panelZ - y * Math.sin(c.panelTilt * RAD)], [[0.0055, 0.006], [0.009, 0.006], [0.011, 0.001]] as P2[], 12); };
-  knob('heat', -0.008, 0.066, 'knobBlack', 0.0125, 0.12); knob('throttle', 0.05, 0.066, 'knobBlack', 0.0205, 0.14); knob('prop', 0.106, 0.066, 'knobBlue', 0.0165, 0.12, true); knob('mixture', 0.157, 0.066, 'knobRed', 0.0165, 0.12, true);
+  knob('heat', 0.05, 0.066, 'knobBlack', 0.0145, 0.12); knob('prop', 0.106, 0.066, 'knobBlue', 0.0165, 0.12, true); knob('mixture', 0.157, 0.066, 'knobRed', 0.0165, 0.12, true);
+  // --- the throttle: a lever on a stand between the seats, where a hand gets to it
+  const { y: ty, z: tz, pair } = c.throttle, high = 0.142, py = ty - high, w2 = pair ? 0.068 : 0.052, rods = pair ? [-0.02, 0.02] : [0]; {
+    const line: P2[] = [[c.panelZ - 0.01, c.panelY - 0.03], [c.panelZ + 0.1, c.panelY - 0.035], [tz - 0.095, py + 0.035], [tz - 0.05, py + 0.058], [tz, py + 0.066], [tz + 0.05, py + 0.058], [tz + 0.09, py + 0.03], [tz + 0.1, py - 0.03], [tz + 0.06, c.floor]], at = (l: readonly P2[], u: number): P2 => { const i = Math.min(l.length - 2, Math.floor(u * (l.length - 1))), t = u * (l.length - 1) - i; return [lerp(l[i][0], l[i + 1][0], t), lerp(l[i][1], l[i + 1][1], t)]; };
+    k.both(() => k.sheet('wrinkle', [...line, [c.panelZ - 0.01, c.floor]], [], (z, y) => [w2, y, z], { inside: true })); k.skin('wrinkle', line.length - 1, 1, (u, v) => { const [z, y] = at(line, u); return [lerp(-w2, w2, v), y, z]; });
+    const arc = line.slice(3, 6), strip = (mat: string, x: number, half: number, up: number) => k.skin(mat, 2, 1, (u, v) => { const [z, y] = at(arc, u); return [x + lerp(-half, half, v), y + up, z]; }); strip('dark', 0, w2 - 0.012, 0.0012); for (const x of rods) strip('edge', x, 0.0055, 0.002);
+    const q = new Kit(), half = pair ? 0.0175 : 0.036; for (const x of rods) { q.tube('metal', [[x, 0, 0], [x, high, 0]], 0.0055, 8); q.tube('knobBlack', [[x - half - 0.001, high, 0], [x - half + 0.004, high, 0], [x + half - 0.004, high, 0], [x + half + 0.001, high, 0]], [0.0115, 0.0145, 0.0145, 0.0115], 12); }
+    const o = add(q, 'throttle'); o.position.set(0, py, tz); levers.throttle = o;
+  }
   // --- seats
   for (const s of [-1, 1]) {
     const x = s * sx, [, y, z] = c.seat; for (const q of [-0.16, 0.16]) k.tube('tube', [[x + q, c.floor, z - 0.2], [x + q, y - 0.07, z - 0.18], [x + q, y - 0.07, z + 0.2], [x + q, c.floor, z + 0.24]], 0.0105, 8);
@@ -131,7 +146,8 @@ export function cabin(outer: (z: number, y: number) => number, c: CabinSpec, m: 
   const pedals: Object3D[] = []; for (const s of [-1, 1]) for (const q of [-0.075, 0.075]) { const p = new Kit(); p.box('steel', 0, 0.05, 0, 0.075, 0.1, 0.012, 0.003); p.tube('steel', [[0, -0.03, 0], [0, 0.05, -0.01]], 0.006, 6); const o = add(p, 'pedal'); o.position.set(s * sx + q, c.floor + 0.07, c.front + 0.2); o.userData.home = o.position.clone(); o.userData.side = Math.sign(q); pedals.push(o); }
   { const q = new Kit(); q.tube('metal', [[0, 0, 0], [0, 0.06, -0.2], [0, 0.1, -0.33]], 0.0105, 8); q.tube('knobBlack', [[0, 0.1, -0.33], [0, 0.128, -0.43]], 0.0165, 10); q.disc('metal', [0, 0.127, -0.432], 0.006, 8); const o = add(q, 'flapLever'); o.position.set(0, c.floor + 0.02, c.seat[2] + 0.1); levers.flaps = o; }
   const object = k.build(m); object.add(holder, compass.object);
-  return { object, panel, compass, yokes, levers, pedals };
+  const horn = (s: number): Bar => ({ on: yokes[0], at: [s * 0.156, 0.056, 0.004], up: [0, 1, 0], r: 0.0148 });
+  return { object, panel, compass, yokes, levers, pedals, bars: { left: horn(-1), right: horn(1), lever: { on: levers.throttle, at: [0, high, 0], up: [-1, 0, 0], r: 0.0145 } } };
 }
 /** Pillow shape. */
 function cushion(x: number, y: number, z: number, w: number, h: number, d: number, u: number, v: number): P3 { const t = u * Math.PI, a = v * Math.PI * 2, e = (q: number, p: number) => Math.sign(q) * Math.abs(q) ** p, r = e(Math.sin(t), 0.35); return [x - e(Math.cos(a), 0.35) * r * w, y + e(Math.cos(t), 0.6) * h, z + e(Math.sin(a), 0.35) * r * d]; }

@@ -38,10 +38,20 @@ const DEG = 180 / Math.PI;
 export const JOINT_LIFT = 0.012, JOINT_HALF = 0.85;
 const CELL = 48;
 
-/** The middle line of a road by distance. Everything is looked up in tables a metre apart, so `at` and `nearest` cost well under a microsecond. */
 /** A place for a television camera: where its lens is, and which part of the road it films best (metres along the route). */
 export interface TvCamera { position: Vector3; from: number; to: number }
 
+/**
+ * Sines, roots and what is added up from them differ in the last digits from machine to machine, and a road is full of questions that hang on them: is a
+ * highway of 1400 m cut in two pieces or three, does a post belong to this piece or the next? So a line is rounded to a micrometre where it is made. Everything
+ * worked out from it with plain arithmetic is then the same everywhere: to the last bit where an author gave the course in round numbers, which is where such
+ * questions come up, and but for a micrometre here and there on long roads made from a seed.
+ */
+export const even = (v: number): number => Math.round(v * 1048576) / 1048576;
+/** The same for one sine or root, finer. */
+const unit = (v: number): number => Math.round(v * 4294967296) / 4294967296;
+
+/** The middle line of a road by distance. Everything is looked up in tables a metre apart, so `at` and `nearest` cost well under a microsecond. */
 export class RoadLine implements Route {
   readonly length: number;
   readonly closed: boolean;
@@ -67,11 +77,13 @@ export class RoadLine implements Route {
   readonly lean: Float64Array;
   private grid = new Map<number, number[]>();
   private coarse: number;
+  /** Circles around stretches of it, to find the right one from far away. */
+  private rounds: { x: number; z: number; r: number; from: number; to: number }[] = [];
 
   constructor(plan: Plan, o: LineOptions) {
     this.closed = plan.closed; this.lanes = o.lanes; this.laneWidth = o.laneWidth; this.crown = o.crown ?? 0; this.joints = o.joints ?? [];
-    const n0 = plan.x.length, seg = plan.closed ? n0 : n0 - 1, run = new Float64Array(seg + 1);
-    for (let i = 0; i < seg; i++) { const j = (i + 1) % n0; run[i + 1] = run[i] + Math.hypot(plan.x[j] - plan.x[i], plan.z[j] - plan.z[i]); }
+    const X = plan.x.map(even), Z = plan.z.map(even), n0 = X.length, seg = plan.closed ? n0 : n0 - 1, run = new Float64Array(seg + 1);
+    for (let i = 0; i < seg; i++) { const j = (i + 1) % n0; run[i + 1] = run[i] + unit(Math.hypot(X[j] - X[i], Z[j] - Z[i])); }
     const L = (this.length = run[seg]), n = Math.max(2, Math.round(L)), m = n + 1, step = (this.step = L / n), Y = o.y;
     this.rows = m;
     const x = (this.px = new Float64Array(m)), y = (this.py = new Float64Array(m)), z = (this.pz = new Float64Array(m)), th = (this.th = new Float64Array(m)), k = (this.k = new Float64Array(m)), lean = (this.lean = new Float64Array(m));
@@ -79,13 +91,13 @@ export class RoadLine implements Route {
       const d = Math.min(L, i * step);
       while (s < seg - 1 && run[s + 1] < d) s++;
       const t = Math.min(1, Math.max(0, (d - run[s]) / (run[s + 1] - run[s] || 1))), a = s, b = (s + 1) % n0;
-      x[i] = plan.x[a] + (plan.x[b] - plan.x[a]) * t; z[i] = plan.z[a] + (plan.z[b] - plan.z[a]) * t;
-      y[i] = Y === undefined ? 0 : typeof Y === 'number' ? Y : Y[a] + (Y[b] - Y[a]) * t;
+      x[i] = X[a] + (X[b] - X[a]) * t; z[i] = Z[a] + (Z[b] - Z[a]) * t;
+      y[i] = Y === undefined ? 0 : typeof Y === 'number' ? Y : even(Y[a] + (Y[b] - Y[a]) * t);
     }
     // Heading from the chord between the neighbours, unrolled; curvature from its change over a few metres.
     for (let i = 0; i < m; i++) {
       const a = i === 0 ? (this.closed ? m - 2 : 0) : i - 1, b = i === m - 1 ? (this.closed ? 1 : m - 1) : i + 1;
-      let h = Math.atan2(x[b] - x[a], -(z[b] - z[a]));
+      let h = unit(Math.atan2(x[b] - x[a], -(z[b] - z[a])));
       if (i) { const was = th[i - 1]; h += Math.round((was - h) / (2 * Math.PI)) * 2 * Math.PI; }
       th[i] = h;
     }
@@ -98,6 +110,7 @@ export class RoadLine implements Route {
     }
     this.coarse = Math.max(1, Math.round(12 / step));
     for (let i = 0; i < m; i += this.coarse) { const c = cell(x[i], z[i]), l = this.grid.get(c); if (l) l.push(i); else this.grid.set(c, [i]); }
+    for (let from = 0, n = this.coarse * 16; from < m; from += n) { const to = Math.min(m, from + n), c = Math.min(m - 1, from + (n >> 1)); let r = 0; for (let i = from; i < to; i += this.coarse) r = Math.max(r, Math.hypot(x[i] - x[c], z[i] - z[c])); this.rounds.push({ x: x[c], z: z[c], r, from, to }); }
   }
 
   /** Table position for a distance: row, and how far towards the next. Open roads go straight on past their ends. */
@@ -118,7 +131,7 @@ export class RoadLine implements Route {
     const f = this.row(d), i = Math.max(0, Math.min(this.rows - 2, Math.floor(f))), t = f - i, u = Math.min(1, Math.max(0, t)), j = i + 1, h = this.th[i] + (this.th[j] - this.th[i]) * u;
     o.x = this.px[i] + (this.px[j] - this.px[i]) * t; o.z = this.pz[i] + (this.pz[j] - this.pz[i]) * t;
     o.y = this.py[i] + (this.py[j] - this.py[i]) * t;
-    o.grade = (this.py[j] - this.py[i]) / this.step; o.heading = h; o.rx = Math.cos(h); o.rz = Math.sin(h);
+    o.grade = (this.py[j] - this.py[i]) / this.step; o.heading = h; o.rx = unit(Math.cos(h)); o.rz = unit(Math.sin(h));
     o.lean = this.lean[i] + (this.lean[j] - this.lean[i]) * u; o.curve = this.k[i] + (this.k[j] - this.k[i]) * u;
     return o;
   }
@@ -126,6 +139,7 @@ export class RoadLine implements Route {
   cross(lean: number, side: number): number { const c = this.crown; return -side * lean - (c > 0 ? Math.abs(side) * Math.max(0, c - Math.abs(lean)) : 0); }
 
   at(distance: number, side = 0): { point: Vector3; heading: number; bank: number; curve: number } {
+    if (!Number.isFinite(distance + side)) broken('at', distance, side);
     const p = this.pose(distance, tmp);
     return { point: new Vector3(p.x + p.rx * side, p.y + this.cross(p.lean, side) + this.lift(distance), p.z + p.rz * side), heading: (((p.heading * DEG) % 360) + 360) % 360, bank: Math.atan(p.lean) * DEG, curve: p.curve };
   }
@@ -135,7 +149,7 @@ export class RoadLine implements Route {
    * sideways, in g: 0.9 for a good road car, 0.65 for the same car in the rain. With `ahead` it is the slowest of the next so many metres: what to brake for.
    */
   limit(distance: number, grip = 1, ahead = 0): number {
-    let most = 400;
+    if (!Number.isFinite(distance + grip + ahead)) broken('limit', distance, grip, ahead); let most = 400;
     for (let e = 0; ; e = Math.min(ahead, e + 4)) {
       const p = this.pose(distance + e, tmp), k = Math.abs(p.curve), tilt = Math.sign(p.curve) * p.lean; // a road that leans into the bend carries part of the load
       if (k > 1e-6) most = Math.min(most, 3.6 * Math.sqrt((9.81 * Math.max(0.05, grip + tilt)) / (Math.max(0.2, 1 - grip * tilt) * k)));
@@ -151,8 +165,10 @@ export class RoadLine implements Route {
     return out.map((q) => ({ from: Math.round(q.from), to: Math.round(q.to) })).sort((a, b) => a.from - b.from);
   }
 
-  nearest(p: { x: number; y?: number; z: number }): { distance: number; side: number } {
-    const X = p.x, Z = p.z, Y = p.y, cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), { px, py, pz } = this;
+  /** Where along the road a place is, and how many metres to the right of its middle. With a height it tells two levels of a road apart. */
+  nearest(place: Place | { x: number; y?: number; z: number }): { distance: number; side: number } {
+    const p = Array.isArray(place) ? { x: place[0], y: place.length === 3 ? place[1] : undefined, z: place[place.length - 1] } : place, X = p?.x, Z = p?.z, Y = p?.y; if (!Number.isFinite(X + Z + (Y ?? 0))) fail('route.nearest', `${told(place)} is no place`, 'give it a position, [x, z] or [x, height, z]: route.nearest(car.position).distance is how far along the road the car is.');
+    const cx = Math.floor(X / CELL), cz = Math.floor(Z / CELL), { px, py, pz } = this;
     let best = -1, d2 = Infinity;
     // Where a road crosses itself on another level, height decides.
     const look = (i: number) => { const a = px[i] - X, b = pz[i] - Z, c = Y === undefined ? 0 : (py[i] - Y) * 1.5, d = a * a + b * b + c * c; if (d < d2) { d2 = d; best = i; } };
@@ -160,7 +176,10 @@ export class RoadLine implements Route {
       for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { if (Math.max(Math.abs(a), Math.abs(b)) !== r) continue; const l = this.grid.get(key(cx + a, cz + b)); if (l) for (const i of l) look(i); }
       if (best >= 0 && d2 < (r * CELL) ** 2) break;
     }
-    if (best < 0) for (let i = 0; i < this.rows; i += this.coarse) look(i);
+    if (best < 0) {
+      const away = this.rounds.map((c) => Math.max(0, Math.hypot(X - c.x, Z - c.z) - c.r)); let first = 0; away.forEach((d, i) => { if (d < away[first]) first = i; });
+      for (let k = -1; k < away.length; k++) { const c = this.rounds[k < 0 ? first : k]; if (k !== first && away[k < 0 ? first : k] ** 2 < d2) for (let i = c.from; i < c.to; i += this.coarse) look(i); }
+    }
     // Down to the single row, then onto the line itself.
     for (let s = this.coarse >> 1; s >= 1; s >>= 1) for (;;) { const b0 = best; if (b0 - s >= 0) look(b0 - s); else if (this.closed) look(b0 - s + this.rows - 1); if (b0 + s < this.rows) look(b0 + s); else if (this.closed) look(b0 + s - this.rows + 1); if (best === b0) break; }
     let d = best * this.step, side = 0;
@@ -218,6 +237,13 @@ const key = (x: number, z: number) => (x + 4096) * 8192 + (z + 4096), cell = (x:
 const tmp: Pose = { x: 0, y: 0, z: 0, rx: 1, rz: 0, grade: 0, lean: 0, curve: 0, heading: 0 };
 export const newPose = (): Pose => ({ ...tmp });
 
+const told = (v: unknown): string => (v && typeof v === 'object' ? (Array.isArray(v) ? `[${v.join(', ')}]` : 'x' in v ? `{ x: ${(v as Vector3).x}, y: ${(v as Vector3).y}, z: ${(v as Vector3).z} }` : 'an object') : String(v));
+/** Somebody asks a road about a number that is none, mostly a position. */
+function broken(call: 'at' | 'limit', ...given: unknown[]): never {
+  const place = given.some((v) => typeof v === 'object' && v !== null);
+  fail(`route.${call}`, `${call}(${given.map(told).join(', ')}) needs ${place ? 'metres along the road, not a place' : 'numbers'}`, place ? `ask route.nearest(car.position).distance first: route.${call}(route.nearest(car.position).distance).` : call === 'at' ? 'at(distance, side) takes metres along the road and metres to the right of its middle; a calculation before this call produced a broken number.' : 'limit(distance, grip, ahead) takes metres along the road, grip in g (0.9 for a road car) and metres ahead.');
+}
+
 /** Points across a surface, close enough together that it can twist without folding. */
 export function across(a: number, b: number, y = 0, step = 3.6): (readonly [number, number])[] { const n = Math.max(1, Math.ceil(Math.abs(b - a) / step)); return Array.from({ length: n + 1 }, (_, i) => [a + ((b - a) * i) / n, y] as const); }
 
@@ -250,7 +276,7 @@ export function arcs(points: readonly (readonly number[])[], radius: (i: number)
     sweep -= Math.round(sweep / (2 * Math.PI)) * 2 * Math.PI;
     cut.push({ ax, az, bx, bz, cx, cz, r, from, sweep });
   }
-  const line = (ax: number, az: number, bx: number, bz: number) => { const l = Math.hypot(bx - ax, bz - az), c = Math.max(1, Math.round(l / 1.5)); for (let i = 0; i <= c; i++) put(ax + ((bx - ax) * i) / c, az + ((bz - az) * i) / c); };
+  const line = (ax: number, az: number, bx: number, bz: number) => { const l = even(Math.hypot(bx - ax, bz - az)), c = Math.max(1, Math.round(l / 1.5)); for (let i = 0; i <= c; i++) put(ax + ((bx - ax) * i) / c, az + ((bz - az) * i) / c); };
   for (let i = 0; i < n; i++) {
     const c = cut[i], q = cut[(i + 1) % n];
     if (c.r) { const m = Math.max(2, Math.ceil(Math.abs(c.sweep * c.r) / 1.2)); for (let j = 0; j <= m; j++) { const a = c.from + (c.sweep * j) / m; put(c.cx + Math.cos(a) * c.r, c.cz + Math.sin(a) * c.r); } }
@@ -264,7 +290,7 @@ export function arcs(points: readonly (readonly number[])[], radius: (i: number)
 export function through(points: readonly (readonly number[])[], closed: boolean, soften = 6): Plan & { t: number[] } {
   const n = points.length, x: number[] = [], z: number[] = [], t: number[] = [], P = (i: number) => (closed ? points[((i % n) + n) % n] : points[Math.max(0, Math.min(n - 1, i))]);
   for (let i = 0; i < (closed ? n : n - 1); i++) {
-    const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2), m = Math.max(2, Math.ceil(Math.hypot(c[0] - b[0], c[1] - b[1]) / 1.2)), len = (p: readonly number[], q: readonly number[]) => Math.sqrt(Math.hypot(p[0] - q[0], p[1] - q[1])) || 1e-3;
+    const a = P(i - 1), b = P(i), c = P(i + 1), d = P(i + 2), m = Math.max(2, Math.ceil(even(Math.hypot(c[0] - b[0], c[1] - b[1])) / 1.2)), len = (p: readonly number[], q: readonly number[]) => Math.sqrt(Math.hypot(p[0] - q[0], p[1] - q[1])) || 1e-3;
     // Centripetal: no loops and no overshoot at points that lie close together.
     const t1 = len(a, b), t2 = t1 + len(b, c), t3 = t2 + len(c, d);
     for (let k = 0; k < m; k++) {
@@ -281,4 +307,4 @@ export function through(points: readonly (readonly number[])[], closed: boolean,
 }
 
 /** Rounds the change from straight to bend, as a driver turns the wheel. Points stay about where they were. */
-function ease(p: Plan, metres: number): Plan { const r = Math.round(metres / 1.25); smooth(p.x, r, p.closed, 3); smooth(p.z, r, p.closed, 3); return p; }
+function ease(p: Plan, metres: number): Plan { const r = Math.round(metres / 1.25); for (const l of [p.x, p.z]) { smooth(l, r, p.closed, 3); l.forEach((v, i) => (l[i] = even(v))); } return p; }

@@ -6,13 +6,17 @@ const ALL = ['sedan_us', 'sedan_us_old', 'wagon_us', 'police_us', 'taxi_us', 'va
 const sceneOf = (g: Game): number => { for (let i = 1; i < 40; i++) if ((new Random(i) as any).s === (g.rng as any).s) return i; return 1; };
 const ground = (g: Game, id = 'asphalt_cracked') => { const q = new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 150, u.getY(i) * 150); g.world.add(new THREE.Mesh(q, g.props.material(id, { metres: 4 })), { surface: 'asphalt' }); };
 
+/** Settings that ask for one car and its driver's hands. */
+let A: Record<string, string> = {};
 /** Cars from every side: parked, driven, raced, chased, crashed. Seeds choose the scene. */
 export default game({
   title: 'CAR LAB', camera: 'betacam', date: '1991-06-18 16:20', controls: 'drive',
   assets: ALL,
   build(g) {
-    const scene = sceneOf(g), s: { scene: number; car: Vehicle | null; route: any; race: any; look: number; cars: Vehicle[] } = { scene, car: null, route: null, race: null, look: 0, cars: [] };
-    if (scene <= 6) { // rows of parked cars: 1-3 by day, 4-6 at night
+    A = g.args as Record<string, string>; const scene = sceneOf(g), s: { scene: number; car: Vehicle | null; route: any; race: any; look: number; cars: Vehicle[] } = { scene, car: null, route: null, race: null, look: 0, cars: [] };
+    if (A.hands) { // the driver's hands: --set hands=sedan_us,view=shoulder,steer=0.5,shift=1,night=1 (steer: how fast the wheel goes from lock to lock)
+      if (A.night) g.sky.time = '1991-06-18 23:20'; ground(g); s.car = g.vehicles.add(A.hands, { at: [0, 0], facing: 0 }); g.player.drive(s.car); (s.car as any).stay = true; if (A.night) s.car.lights = 'low'; g.cam.mount(s.car, A.view ?? 'driver');
+    } else if (scene <= 6) { // rows of parked cars: 1-3 by day, 4-6 at night
       const night = scene > 3, pick = ALL.slice(((scene - 1) % 3) * 8, ((scene - 1) % 3) * 8 + 8); if (night) g.sky.time = '1991-06-18 23:20'; ground(g);
       pick.forEach((id, i) => { const c = g.vehicles.add(id, { at: [(i % 4) * 4.6 - 7, i < 4 ? 0 : 9.5], facing: 200 + (i % 3) * 6 }); if (night) c.lights = i % 2 ? 'low' : 'off'; s.cars.push(c); if (id.startsWith('police') || id === 'ambulance_us' || id === 'fire_engine') (c as any).beacon = night; });
       if (night) g.light.lamp({ kind: 'bulb', lm: 9000, kelvin: 2050, radius: 0.12, at: [-4, 7, -6] });
@@ -38,9 +42,10 @@ export default game({
     return s;
   },
   update(g, s) {
+    if (A.shift && s.car && g.time > 1) { const c = s.car as any, k = (Math.floor((g.time - 1) / 1.2) % 5) + 1; if (c.body.gear !== k) { c.body.gear = k; c.shifts++; } }
     if (s.scene === 15 && s.cars[1]) for (const c of s.cars.slice(0, 2)) c.controls.throttle = g.time < 1 ? 0.6 : 0;
     if (s.race && g.time > 1 && Math.floor(g.time * 60) % 600 === 0) g.log('order', s.race.standings.slice(0, 4).map((x: any) => `${x.car.id} ${x.car.number ?? ''} ${x.distance.toFixed(0)}`).join(', '));
     if (g.time > 600) g.end({ won: true });
   },
-  autopilot(_g, s, pad) { if (s.route && s.car) pad.drive(s.route, { skill: 0.85, kmh: s.scene === 9 || s.scene === 10 || s.scene === 18 ? 110 : 150 }); },
+  autopilot(g, s, pad) { if (A.hands) pad.set('steer', Math.sin(Math.max(0, g.time - 1) * +(A.steer ?? 0))); else if (s.route && s.car) pad.drive(s.route, { skill: 0.85, kmh: s.scene === 9 || s.scene === 10 || s.scene === 18 ? 110 : 150 }); },
 });

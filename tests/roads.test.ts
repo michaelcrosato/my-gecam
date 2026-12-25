@@ -71,7 +71,7 @@ test('limit: the speed a bend allows, by its radius, its banking and the grip', 
 });
 test('the ring of lamps keeps each lamp in its place while the camera drives round', () => {
   const sites = Array.from({ length: 300 }, (_, i) => ({ d: i * 10, at: [i, 0, 0] as [number, number, number], aim: [0, -1, 0] as [number, number, number], lm: 1000, kelvin: 2000, angle: 120, soft: 0.5, radius: 0.1 })), r = new LampRing({ add() {} } as any, sites, true, 60, true); let moved = 0, was = r.lamps.map((l) => l.position.x);
-  for (let d = 0; d < 6500; d += 1.3) { r.frame(d % 3000); const now = r.lamps.map((l) => l.position.x), n = now.filter((x, i) => x !== was[i]).length; if (d > 0) { moved += n; assert.ok(n <= 2, `${n} lamps jumped at once at ${d}`); } was = now; assert.equal(new Set(now).size, 60, 'no lamp twice'); assert.ok(now.includes(Math.round((d % 3000) / 10) % 300), 'the nearest lamp is lit'); }
+  for (let d = 0; d < 6500; d += 1.3) { r.follow(d % 3000); const now = r.lamps.map((l) => l.position.x), n = now.filter((x, i) => x !== was[i]).length; if (d > 0) { moved += n; assert.ok(n <= 2, `${n} lamps jumped at once at ${d}`); } was = now; assert.equal(new Set(now).size, 60, 'no lamp twice'); assert.ok(now.includes(Math.round((d % 3000) / 10) % 300), 'the nearest lamp is lit'); }
   assert.ok(moved > 500); assert.ok(r.lamps.every((l) => l.level > 0), 'none leaves the list');
 });
 test('every circuit is one clean loop, wide enough apart from itself', () => {

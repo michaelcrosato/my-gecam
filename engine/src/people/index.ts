@@ -19,7 +19,9 @@ registerLoaders();
 export { Person } from './person.ts';
 export { ACTS, GAITS } from './acts.ts';
 export { HABITS } from './habits.ts';
-const ear = new Vector3(), spot = new Vector3(), UP = new Vector3(0, 1, 0);
+const ear = new Vector3(), spot = new Vector3(), beam = new Vector3(), UP = new Vector3(0, 1, 0);
+/** Lux that a lamp gives a place, roughly: all round, or nine times that inside its beam, which goes from `at` along `to`. */
+const shed = (l: Lamp, at: Vector3, to: Vector3 | null, p: Vector3): number => { const d2 = Math.max(0.2, at.distanceToSquared(p)), k = (l.lm * l.level) / (12.57 * d2); return !to ? k : (to.x * (p.x - at.x) + to.y * (p.y - at.y) + to.z * (p.z - at.z)) / Math.sqrt(d2) > Math.cos((l.angle * Math.PI) / 360) ? k * 9 : 0; };
 
 declare module '../contract.ts' {
   interface Person {
@@ -319,13 +321,29 @@ export class People implements PeoplePart, Hittable {
   lightAt(p: Vector3, without?: Vector3): number {
     let lux = 0;
     if (!this.g.sky.night) lux = this.g.world.ray(p, UP, 30, { people: false }) ? 40 : 2000; else lux = 0.25 + this.g.sky.glow * 12;
-    for (const l of this.lamps()) { if (!l.on || lux > 60) continue; spot.setFromMatrixPosition(l.matrixWorld); if (spot.distanceToSquared(p) > 2500) continue; l.updateWorldMatrix(true, false); spot.setFromMatrixPosition(l.matrixWorld); if (without && spot.distanceToSquared(without) < 2.5) continue; const d2 = Math.max(0.2, spot.distanceToSquared(p)); let k = l.lm * l.level / (12.57 * d2); if (l.kind === 'spot' || l.kind === 'headlamp') { const e = l.matrixWorld.elements, d = Math.sqrt(d2), c = -(e[8] * (p.x - spot.x) + e[9] * (p.y - spot.y) + e[10] * (p.z - spot.z)) / (d * Math.hypot(e[8], e[9], e[10])); k *= c > Math.cos((l.angle * Math.PI) / 360) ? 9 : 0; } lux += k; }
+    for (const l of this.lamps()) {
+      if (!l.on || lux > 60) continue; spot.setFromMatrixPosition(l.matrixWorld); if (spot.distanceToSquared(p) > 2500) continue; l.updateWorldMatrix(true, false); spot.setFromMatrixPosition(l.matrixWorld);
+      if (without && spot.distanceToSquared(without) < 2.5) continue; const e = l.matrixWorld.elements; lux += shed(l, spot, l.kind === 'spot' || l.kind === 'headlamp' ? beam.set(-e[8], -e[9], -e[10]).normalize() : null, p);
+    }
+    // The torch in the player's hand is turned only when a picture is taken: reckoned from where he stands and looks, or a run without pictures would take another course.
+    const me = this.player as any; if (this.torch.length && me?.torch?.on && lux <= 60) {
+      const h = (me.heading * Math.PI) / 180, t = ((me.pitch ?? 0) * Math.PI) / 180; beam.set(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t)); spot.copy(me.chest).addScaledVector(beam, 0.5);
+      if (!(without && spot.distanceToSquared(without) < 2.5)) for (const l of this.torch) lux += shed(l, spot, beam, p);
+    }
+    // Headlights are lamps only near the camera, and only while pictures are taken: the cars themselves know what they light.
+    if (lux <= 60) lux += (this.g as any).made?.get('vehicles')?.lightAt?.(p, without) ?? 0;
     return lux;
   }
-  /** All lamps there are, looked for twice a second of game time. Not those of the last picture: a run without pictures would take another course. */
+  /**
+   * All lamps there are, looked for twice a second of game time. Not those of the last picture: a run without pictures would take another course. Without the
+   * light of a shot, which goes out picture by picture and is over before anybody has looked, and without the infrared of a camera, which nobody sees.
+   */
   private bulbs: Lamp[] = []; private lookedAt = -9;
+  /** The lamps in the torch of the player. */
+  private torch: Lamp[] = [];
   private lamps(): Lamp[] {
-    const t = this.g.time; if (t >= this.lookedAt && t - this.lookedAt < 0.5) return this.bulbs; this.lookedAt = t; const all: Lamp[] = (this.bulbs = []), walk = (o: Object3D): void => { if (!o.visible) return; if ((o as Lamp).isLamp) { o.updateWorldMatrix(true, false); all.push(o as Lamp); } for (const c of o.children) walk(c); }; walk(this.g.scene); return all;
+    const t = this.g.time; if (t >= this.lookedAt && t - this.lookedAt < 0.5) return this.bulbs; this.lookedAt = t; const all: Lamp[] = (this.bulbs = []), own: Lamp[] = (this.torch = []), infra = (this.g.cam as any)?.infra;
+    const walk = (o: Object3D, to: Lamp[]): void => { if (!o.visible || o.userData.reckoned) return; if (o.name === 'torch light') to = own; const l = o as Lamp; if (l.isLamp && !l.brief && l !== infra) { o.updateWorldMatrix(true, false); to.push(l); } for (const c of o.children) walk(c, to); }; walk(this.g.scene, all); return all;
   }
   /** The player makes noise like everybody else: steps by speed, and shots. */
   private listenToPlayer(dt: number): void {

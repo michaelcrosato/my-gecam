@@ -1,27 +1,12 @@
 // Builds every place in Node, without a graphics card, and drives it: is the surface where the route says, and is every lane free?
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import path from 'node:path';
 import { test } from 'node:test';
-import { DataArrayTexture, type InstancedMesh, type Mesh, Scene, Texture, Vector3 } from 'three/webgpu';
-import { Assets } from '../engine/src/core/assets.ts';
-import { Random } from '../engine/src/core/random.ts';
+import { Vector3 } from 'three/webgpu';
 import { roads } from '../engine/src/place/roads/index.ts';
 import { newPose, type RoadLine } from '../engine/src/place/roads/line.ts';
-import { Vehicles } from '../engine/src/vehicles/index.ts';
-import { World } from '../engine/src/world/index.ts';
+import { asked, build, garage, index, stage, V, visible } from './roads-lab.ts';
 
 type Any = any;
-const index = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '../library/index/roads.json'), 'utf8'));
-/** Enough of a game to build a road in Node: a real world, and pictures that are only names. */
-function stage(night = true): any {
-  const made = new Map<string, unknown>(), tex = () => new Texture(), g: any = { scene: new Scene(), rng: new Random(1), time: 0, systems: [] as any[] };
-  g.assets = { has: () => true, get(id: string, kind: string) { let v = made.get(id); if (!v) { const d = index[id]?.data ?? {}; if (kind !== 'picture' && !index[id]) throw new Error(`"${id}" is not in the index`); v = kind === 'roadskin' ? { c: tex(), n: tex(), metres: d.metres, mean: d.mean } : kind === 'roadatlas' ? { c: tex(), at: d.at } : kind === 'roadleaf' ? { c: tex(), tiles: d.tiles, mean: d.mean } : kind === 'roadfronts' ? { c: new DataArrayTexture(new Uint8Array(4 * d.fronts.length), 1, 1, d.fronts.length), e: new DataArrayTexture(new Uint8Array(4 * d.fronts.length), 1, 1, d.fronts.length), fronts: d.fronts } : { color: tex(), glow: tex(), size: [1, 1], nits: 100 }; made.set(id, v); } return v; } };
-  g.sky = { night, glow: 0, moonlight: 9, wind: { speed: 3, heading: 40 } }; g.engine = { eye: { position: new Vector3() }, use: (_: string, s: any) => { g.systems.push(s); return s; } }; g.world = new World(g);
-  return g;
-}
-/** A second world made of what one can see: whatever stands in the way of a car stands in the way of its rays. */
-function visible(object: any): World { const g: any = { scene: new Scene() }, w = new World(g); g.world = w; object.updateMatrixWorld(true); object.traverse((o: Mesh) => { if (!o.isMesh || !o.visible || /glints|far lamps|^leaf|shade|wood/.test(o.name) || (o as unknown as InstancedMesh).isInstancedMesh || !(o.material as any).isNodeMaterial && !(o.material as any).isMeshStandardMaterial) return; const keep = o.userData.solid; o.userData.solid = undefined; (w as any).solidify(o, false, 'concrete', false); o.userData.solid = keep; }); return w; }
 /** Looks down each lane from the height of a bumper, a driver and a lorry's roof; nothing may stand there. */
 function free(road: Any, route: RoadLine, sides: number[], heights: number[], step = 12, where = ''): void {
   const see = visible(road.object), dir = new Vector3(), a = new Vector3(); let blocked: string[] = [];
@@ -37,9 +22,6 @@ function televised(road: Any, most = 460): void {
   let all = 0, hidden: string[] = []; C.forEach((c: Any, i: number) => { for (let e = 4; e < length(c); e += 12) { const p = road.line ? road.line.at(road.line.nearest(road.route.at(c.from + e).point).distance).point : road.route.at(c.from + e).point; p.y += 0.8; dir.copy(p).sub(c.position); const l = dir.length(); all++; if (l > 1 && see.ray(c.position, dir, l - 0.3)) hidden.push(`camera ${i}, ${Math.round(l)} m away`); } });
   assert.ok(hidden.length <= all * 0.04, `${hidden.length} of ${all} views are blocked: ${hidden.slice(0, 6).join('; ')}`);
 }
-/** Which files each place has asked for so far. */
-const asked = new Map<string, Set<string>>();
-const build = (name: keyof typeof roads, o: Any = {}, night = true) => { const g = stage(night), get = g.assets.get, ids = asked.get(name) ?? new Set<string>(); asked.set(name, ids); g.assets.get = (id: string, kind: string) => { ids.add(id); return get(id, kind); }; return { g, road: (roads[name] as Any)(g, o) }; };
 const count = (road: Any) => { let tris = 0, meshes = 0; road.object.traverse((m: Any) => { if (m.isMesh && m.geometry.index) { tris += (m.geometry.index.count / 3) * (m.isInstancedMesh ? m.count : 1); meshes++; } }); return { tris, meshes }; };
 
 for (const [seed, km, tunnels, lanes, style, bends] of [[4, 16, 3, 3, 'mixed', 'city'], [1, 14, 3, 3, 'mixed', 'city'], [7, 10, 2, 2, 'city', 'city'], [11, 20, 4, 4, 'mixed', 'city'], [3, 12, 0, 3, 'bay', 'city'], [4, 20, 3, 3, 'mixed', 'sweeping'], [2, 8, 1, 2, 'city', 'sweeping'], [9, 18, 0, 4, 'bay', 'sweeping'], [4, 16, 3, 3, 'mixed', 'mixed']] as const) test(`expressway ${style} ${km} km, seed ${seed}, ${lanes} lanes, bends ${bends}: both carriageways are free and carry cars`, () => {
@@ -65,10 +47,8 @@ test('mixed bends: stretches for 300 km/h and stretches to brake for, and the zo
   assert.throws(() => build('expressway', { km: 6, bends: 'sweeping' }), /8 to 40 with bends: 'sweeping'/); assert.throws(() => build('expressway', { km: 8, bends: 'mixed' }), /10 to 40/); assert.throws(() => build('expressway', { bends: 'sweepin' }), /did you mean bends: "sweeping"/);
 });
 test('a tuned coupe holds 250 km/h all the way round a sweeping road, and only there', async () => {
-  const read = (f: string) => JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, `../library/index/${f}.json`), 'utf8')), items: Any = {}, cars = read('vehicles'), sounds = read('sounds'), quiet = (): Any => { const no: Any = new Proxy(function () {}, { get: (_, k) => (k === 'done' ? true : typeof k === 'symbol' ? undefined : no), apply: () => no, set: () => true }); return no; }; for (const j of [cars, sounds]) for (const k in j) items[k] = { id: k, ...j[k] };
-  const real = new Assets({ items, bytes: async () => new Uint8Array(0) }); await real.loadAll(['coupe_jp']);
-  const lap = (bends: string): { slow: number; side: number } => {
-    const g = stage(), fake = g.assets; g.assets = new Proxy(real as Any, { get: (t, k) => (k === 'get' ? (id: string, kind: string, who: string) => (cars[id] || sounds[id] ? t.get(id, kind, who) : fake.get(id, kind)) : typeof t[k] === 'function' ? t[k].bind(t) : t[k]) }); Object.assign(g.sky, { wet: 0, falling: 0, weather: 'clear' }); Object.assign(g, { log() {}, made: new Map(), sound: quiet(), fx: quiet(), cam: quiet(), ui: quiet(), input: quiet(), light: quiet(), player: quiet(), spec: { where: [35, 139] } }); g.vehicles = new Vehicles(g);
+  const make = await garage('coupe_jp'), lap = (bends: string): { slow: number; side: number } => {
+    const g = make();
     const road = roads.expressway(g, { km: 20, seed: 4, bends: bends as Any }), l = road.route, p = l.at(20, road.lane(1)), c = g.vehicles.add('coupe_jp', { at: p.point, facing: p.heading, speed: 65, tune: { power: 1.6 } }); c.driver = g.vehicles.follow(l, { kmh: 300, skill: 0.95 });
     let slow = 999, side = 0, gone = 0, last = 20; for (let i = 0; i < 60 * 600 && gone < l.length; i++) { g.time = i / 60; g.vehicles.step(1 / 60); const q = l.nearest(c.position); gone += ((q.distance - last + l.length * 1.5) % l.length) - l.length / 2; last = q.distance; if (gone > 1500) { slow = Math.min(slow, c.kmh); side = Math.max(side, Math.abs(q.side)); } } assert.ok(gone >= l.length, `came ${gone.toFixed(0)} m far`); return { slow, side };
   };
@@ -105,15 +85,33 @@ test('places mean the same as everywhere in the engine: [x, z], [x, height, z] o
 });
 test('the same seed builds the same road on every machine: nothing hangs on the last digit of a sine', () => {
   // Sines, roots and powers differ in their last digit between browsers and processors. Here they are wrong on purpose.
-  const names = ['sin', 'cos', 'tan', 'atan', 'atan2', 'exp', 'log', 'log10', 'asin', 'acos', 'pow', 'hypot'] as const, real = Object.fromEntries(names.map((n) => [n, Math[n]])) as Any; let seed = 7; const wrong = (on: boolean) => { for (const n of names) (Math as Any)[n] = on ? (...a: number[]) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return real[n](...a) * (1 + ((seed >>> 30) - 1.5) * 1.5e-16); } : real[n]; };
+  const names = ['sin', 'cos', 'tan', 'atan', 'atan2', 'exp', 'log', 'log10', 'asin', 'acos', 'pow', 'hypot'] as const, real = Object.fromEntries(names.map((n) => [n, Math[n]])) as Any; let seed = 7; const wrong = (on: boolean) => { for (const n of names) (Math as Any)[n] = on ? (...a: number[]) => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; const v = real[n](...a) * (1 + ((seed >>> 30) - 1.5) * 1.5e-16); return n === 'sin' || n === 'cos' ? Math.max(-1, Math.min(1, v)) : v; } : real[n]; }; // no machine has a sine above 1
   const parts = (r: Any) => { const out: Any[] = []; r.object.traverse((m: Any) => { if (m.geometry?.attributes?.position) out.push([m.name, m.geometry.attributes.position.array]); if (m.instanceMatrix) out.push([m.name, m.instanceMatrix.array]); }); return out; };
-  for (const [name, o] of [['expressway', { km: 14, seed: 4 }], ['expressway', { km: 20, seed: 4, bends: 'sweeping' }], ['expressway', { km: 16, seed: 2, bends: 'mixed' }], ['mountainRoad', { seed: 3 }], ['highway', { scene: 'suburb', seed: 8, km: 8 }], ['raceTrack', { layout: 'oval' }], ['countryRoad', { seed: 6 }], ['airfield', {}]] as [keyof typeof roads, Any][]) {
-    const a = parts(build(name, o).road); wrong(true); let b: Any[]; try { b = parts(build(name, o).road); } finally { wrong(false); } assert.equal(b.length, a.length, `${name}: as many meshes`);
-    a.forEach(([what, p], i) => { const q = b[i][1]; assert.equal(q.length, p.length, `${name}: ${what} has as many corners`); let off = 0; for (let k = 0; k < p.length; k++) off = Math.max(off, Math.abs(p[k] - q[k])); assert.ok(off < 0.005, `${name}: ${what} lies ${off.toFixed(3)} m elsewhere`); });
+  // Round numbers and right angles are what an author writes, and where a last digit decides most: a highway of 1400 m is two pieces and a half. Those are built three times.
+  const often: [keyof typeof roads, Any][] = [['raceTrack', { points: [[-300, 0], [300, 0], [380, 250], [-200, 300]] }], ['raceTrack', { points: [[-300, 0], [300, 0], [300, 300], [-300, 300]] }], ['raceTrack', { points: [[-400, 0], [400, 0], [400, 300], [0, 180], [-400, 300]] }], ['raceTrack', { points: [[-250, 0, 0], [250, 4, 0], [330, 2, 160], [0, 6, 330], [-330, 0, 160]] }], ['raceTrack', { layout: 'oval', km: 1.6, banking: 12, seed: 5 }], ['highway', { along: [[0, 0], [1400, 0]] }], ['highway', { along: [[0, 0], [600, 800]] }], ['mountainRoad', { along: [[0, 0], [840, 0]] }], ['countryRoad', { along: [[0, 0], [570, 0]] }], ['airfield', { length: 630, heading: 90 }]];
+  const once: [keyof typeof roads, Any][] = [['expressway', { km: 14, seed: 4 }], ['expressway', { km: 20, seed: 4, bends: 'sweeping' }], ['expressway', { km: 16, seed: 2, bends: 'mixed' }], ['mountainRoad', { seed: 3 }], ['mountainRoad', { km: 3, seed: 8, style: 'alpine' }], ['highway', { scene: 'suburb', seed: 8, km: 8 }], ['raceTrack', { layout: 'oval' }], ['countryRoad', { seed: 6 }], ['airfield', {}]];
+  for (const [name, o] of [...once, ...often, ...often, ...often]) {
+    const what = `${name} ${JSON.stringify(o)}`, one = build(name, o).road, a = parts(one); wrong(true); let other: Any; try { other = build(name, o).road; } finally { wrong(false); } const b = parts(other);
+    // To the last bit where the course is given; thousands of sines add up to a long road made from a seed, there a point may tip over by a micrometre.
+    const far = Math.abs(other.route.length - one.route.length); assert.ok(o.along || o.points || o.length ? far === 0 : far < 1e-5, `${what}: ${far} m longer or shorter`); assert.equal(b.length, a.length, `${what}: as many meshes`);
+    a.forEach(([part, p], i) => { const q = b[i][1]; assert.equal(q.length, p.length, `${what}: ${part} has as many corners`); let off = 0; for (let k = 0; k < p.length; k++) off = Math.max(off, Math.abs(p[k] - q[k])); assert.ok(off < 0.005, `${what}: ${part} lies ${off.toFixed(3)} m elsewhere`); });
   }
 });
 test('mistakes explain themselves', () => {
   const g = stage(); assert.throws(() => roads.expressway(g, { tunels: 3 } as Any), /did you mean "tunnels"/); assert.throws(() => roads.raceTrack(g, { layout: 'forest_rng' as Any }), /did you mean "forest_ring"/); assert.throws(() => roads.countryRoad(g, { along: [[0, 0]] }), /at least two/); assert.throws(() => roads.raceTrack(g, { points: [[0, 0], [1, 1]] }), /at least three/); assert.throws(() => roads.raceTrack(g, { points: [[-200, 0], [200, 0], [-200, 200], [200, 200]] }), /meets itself near/); assert.throws(() => roads.highway(g, { scene: 'moon' as Any }), /desert/); assert.throws(() => roads.mountainRoad(g, { along: [[0, NaN], [1, 2]] }), /along must be/);
   for (const [name, o, say] of [['expressway', { lanes: 6 }, /lanes can be 2 to 4/], ['expressway', { km: 1 }, /km can be 4 to 40/], ['mountainRoad', { km: 30 }, /km can be 1 to 16/], ['highway', { lanes: 1 }, /2 to 5/], ['raceTrack', { width: 40 }, /7 to 24 metres/], ['raceTrack', { crowd: 3 }, /0 to 1/], ['countryRoad', { width: 2 }, /4.4 to 8 metres/], ['airfield', { length: 50 }, /200 to 4000 metres/]] as Any[]) assert.throws(() => (roads as Any)[name](g, o), say);
 });
-test('it runs for a while without a camera error: lamps follow, pieces switch', () => { const { g, road } = build('expressway', { seed: 4, km: 10 }); for (let i = 0; i < 300; i++) { g.engine.eye.position.copy(road.route.at(i * 40).point).setY(15); for (const s of g.systems) s.frame(1 / 60); } let shown = 0; road.object.traverse((o: Any) => { if (o.isGroup && !o.visible) shown++; }); assert.ok(shown > 4, 'far pieces are off'); });
+test('it runs for a while without a camera error: lamps follow, pieces switch', () => { const { g, road } = build('expressway', { seed: 4, km: 10 }); for (let i = 0; i < 300; i++) { g.engine.eye.position.copy(road.route.at(i * 40).point).setY(15); for (const s of g.systems) { s.step(1 / 60); s.frame(1 / 60); } } let shown = 0; road.object.traverse((o: Any) => { if (o.isGroup && !o.visible) shown++; }); assert.ok(shown > 4, 'far pieces are off'); });
+test('street lamps are where the camera is, whether anybody takes pictures or not: people see by them', () => {
+  const run = (pictures: boolean) => {
+    const { g, road } = build('expressway', { seed: 4, km: 6 }, false), lamps: Any[] = [], eye = g.engine.eye.position; road.object.traverse((o: Any) => { if (o.isLamp) lamps.push(o); });
+    for (let i = 0; i < 300; i++) { eye.copy(road.route.at(200 + i * 0.8).point); if (i === 150) g.sky.night = true; for (const s of g.systems) s.step(1 / 60); if (pictures) for (const s of g.systems) s.frame(1 / 60); }
+    return { state: lamps.map((l) => [l.on, l.level, ...l.matrixWorld.elements]), near: lamps.filter((l) => l.on && l.level > 0.9 && V(0, 0, 0).setFromMatrixPosition(l.matrixWorld).distanceTo(eye) < 80).length };
+  };
+  const filmed = run(true), alone = run(false); assert.ok(filmed.near > 3, `${filmed.near} lamps shine within 80 m`); assert.deepEqual(alone, filmed);
+});
+test('a road that is hidden rests, one that is taken out of the world is gone: nothing solid, no work', () => {
+  const { g, road } = build('expressway', { seed: 4, km: 6 }), lamp: Any[] = []; road.object.traverse((o: Any) => { if (o.constructor.name === 'Lamp') lamp.push(o); }); const at = (d: number) => { g.engine.eye.position.copy(road.route.at(d).point); for (const s of g.systems) s.step(1 / 60); return lamp[0].position.clone(); };
+  const a = at(1000), b = at(3000); assert.ok(!a.equals(b), 'lamps follow the camera'); road.object.visible = false; assert.ok(at(1000).equals(b), 'hidden, it rests'); road.object.visible = true; assert.ok(at(1000).equals(a), 'and goes on where the camera is');
+  const p = road.route.at(300).point; assert.ok(!g.world.ground(p.x, p.z).none); g.world.remove(road.object); assert.ok(at(3000).equals(a), 'its lamps stay where they were'); assert.equal(g.world.solids.length, 0); assert.ok(g.world.ground(p.x, p.z).none);
+});

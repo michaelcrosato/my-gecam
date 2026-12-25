@@ -1,6 +1,6 @@
 import type { Object3D } from 'three/webgpu';
 import type { Surface } from '../../contract.ts';
-import type { Claim } from '../../world/claims.ts';
+import type { Claimed } from '../../world/claims.ts';
 import type { HeightSource } from './heights.ts';
 import { clamp, fbm2, mix, noise2, smooth } from './noise.ts';
 
@@ -39,7 +39,7 @@ export interface GroundOptions {
   inner: number;
   surface?: (x: number, z: number, g: Ground) => Surface;
   /** Who else has built here (`g.world.claims`), whose land this is, and half the width of the part that is really its own. */
-  beside?: { claims: () => readonly Claim[]; owner: Object3D; half: number };
+  beside?: { claims: () => readonly Claimed[]; owner: Object3D; half: number };
 }
 
 /** Walkable ground on a square grid, with what people and water did to it. */
@@ -65,6 +65,8 @@ export class Ground implements HeightSource {
     this.nb = Math.ceil((n - 1) / this.block); this.lo = new Float32Array(this.nb * this.nb); this.hi = new Float32Array(this.nb * this.nb);
     this.make();
   }
+  /** The land has been taken away. A game may still ask how high it was; what paths and brooks did to it nobody needs any more. */
+  fade(): void { const none = new Float32Array(this.nx + 2); Object.assign(this, { toPath: none, toStream: none, open: none, water: none }); }
   /** Works out all heights, again when somebody has built here in the meantime. */
   make(): void {
     const { o, h, nx: n, cell: c } = this;
@@ -89,21 +91,21 @@ export class Ground implements HeightSource {
     for (const c of b.claims()) {
       if (c.owner === b.owner) continue; const d = c.out(x, z); if (d > 90) continue;
       if (c.country) { const m = c.country(x, z) + 0.12, up = y > m + 0.6 ? y : m + 0.6 * Math.exp((y - m - 0.6) / 0.6); y = mix(mix(y, up, smooth(90, 60, d)), m - 1.4, smooth(0.5, 7, past) * smooth(72, 34, d)); y = mix(Math.min(m, c.y) - 1.4, y, smooth(8, 13, d + 2.5 * noise2(x / 6, z / 6))); } // the meadow reaches to the first trees
-      else y = d > 0 ? mix(c.y - 0.03, y, smooth(0.5, 15, d)) : c.y - 0.03 - 0.05 * smooth(0, 0.6, -d);
+      else { const h = c.level?.(x, z) ?? c.y, wide = c.verge ? Math.min(15, 1.5 + 3 * Math.abs(y - h)) : 15; y = d > 0 ? mix(h - 0.03, y, smooth(0.5, wide, d)) : c.verge ? h - 0.03 - 0.05 * smooth(0, 0.6, -d) : h - 0.03 - 0.42 * smooth(0, 1, -d); } // a yard runs out into the land slowly, a road has banks; a yard may have a street in it that lies lower than its lawns
     }
     return y;
   }
-  /** Metres to the nearest neighbour's yard, at most 99. */
-  toYard(x: number, z: number): number { const b = this.o.beside; let d = 99; if (b) for (const c of b.claims()) if (c.owner !== b.owner) d = Math.min(d, c.out(x, z)); return d; }
+  /** Metres to the nearest neighbour's yard, at most 99. Beside a road they count fourfold: its verge is as narrow as that. */
+  toYard(x: number, z: number): number { const b = this.o.beside; let d = 99; if (b) for (const c of b.claims()) if (c.owner !== b.owner) d = Math.min(d, c.out(x, z) * (c.verge ? 4 : 1)); return d; }
   /** Is this place under somebody else's yard or meadow? Nothing grows there. */
   covered(x: number, z: number, room = 0): boolean {
     const b = this.o.beside; if (!b) return false; const at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half;
-    return b.claims().some((c) => { if (c.owner === b.owner) return false; const d = c.out(x, z); return d < (c.country ? 10 : 1.5) + room || (past > 3 && d < 50 && !!c.country); });
+    return b.claims().some((c) => { if (c.owner === b.owner) return false; const d = c.out(x, z); return d < (c.country ? 10 : c.verge ? Math.min(2.5, room * 5) : 1.5) + room || (past > 3 && d < 50 && !!c.country); });
   }
   /** Metres into this land from the line where a neighbour's yard or meadow ends, negative out there; 99 where nobody is near. */
   seam(x: number, z: number): number {
     const b = this.o.beside; if (!b) return 99; const at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half; let e = 99;
-    for (const c of b.claims()) { if (c.owner === b.owner) continue; const d = c.out(x, z); if (d < 72) e = Math.min(e, c.country ? Math.min(d - 10.5, 3.5 - past) : d - 2); }
+    for (const c of b.claims()) { if (c.owner === b.owner) continue; const d = c.out(x, z); if (d < 72) e = Math.min(e, c.country ? Math.min(d - 10.5, 3.5 - past) : c.verge ? d * 3 - 2 : d - 2); }
     return e;
   }
   at(i: number, j: number): number { return this.h[j * this.nx + i]; }

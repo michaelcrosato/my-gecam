@@ -45,23 +45,23 @@ export function glyph(out: Soup, a: Atlas, l: RoadLine, id: string, d: number, x
 }
 
 /** A crash barrier: the folded steel beam on posts, with reflectors. `side` is +1 when the road lies to its left. */
-export function rail(s: Section, look: Look, l: RoadLine, from: number, to: number, x: number, face: 1 | -1, o: { posts?: number; beams?: number; color?: Extra; height?: number; ends?: boolean; reflect?: number; level?: boolean } = {}): void {
+export function rail(s: Section, look: Look, l: RoadLine, from: number, to: number, x: number, face: 1 | -1, o: { posts?: number; beams?: number; color?: Extra; height?: number; reflect?: number; /** Metres by which it stands above the plane of the road, for what is farther out. */ up?: (d: number) => number } = {}): void {
   const kit = s.soup(look.kit()), thin = s.soup(look.kit(), false), at = l.stations(from, to, { half: Math.abs(x) + 2, most: 8 }), c = o.color ?? WHITE, h = o.height ?? 0.72, f = face, n = o.beams ?? 1;
   for (let k = 0; k < n; k++) {
     const y = h - k * 0.4, w = [[0, y - 0.31], [-0.075, y - 0.25], [-0.075, y - 0.2], [-0.01, y - 0.155], [-0.075, y - 0.11], [-0.075, y - 0.06], [0, y]].map(([a, b]) => [x + a * f, b] as const), back = [[0.012, y], [0.012, y - 0.31]].map(([a, b]) => [x + a * f, b] as const);
-    sweep(kit, l, at, f > 0 ? w : [...w].reverse(), { e: c, u0: s.from }); sweep(kit, l, at, f > 0 ? back : [...back].reverse(), { e: c, u0: s.from });
+    for (const ribs of [w, back]) { const r = f > 0 ? ribs : [...ribs].reverse(); sweep(kit, l, at, o.up ? (d) => r.map(([a, b]) => [a, b + o.up!(d)] as const) : r, { e: c, u0: s.from }); }
   }
   const every = o.posts ?? 4, refl = o.reflect ?? 0, foil = refl ? s.soup(look.reflector(), false) : null;
   for (let d = Math.ceil(from / every) * every, i = Math.round(d / every); d < to; d += every, i++) {
-    const p = spotOf(l, d, x + 0.09 * f);
+    const p = spotOf(l, d, x + 0.09 * f, o.up?.(d));
     thin.box(p, -0.06, -0.6, -0.06, 0.06, h - 0.02, 0.06, c, 'D');
     if (foil && i % refl === 0) foil.box(shift(p, -0.17 * f, h + 0.07, 0), -0.045, -0.045, -0.01, 0.045, 0.045, 0.01, hue(0xffa030), 'RLUD');
   }
 }
 
 /** A tapering steel mast with an arm and a lamp head. Returns the middle of the glass. */
-export function lampPost(kit: Soup, glass: Soup, s: Spot, height: number, arm: number, o: { color?: Extra; double?: boolean; lit?: boolean; bend?: boolean } = {}): [number, number, number][] {
-  const c = o.color ?? GREY, heads: [number, number, number][] = [];
+export function lampPost(kit: Soup, glass: Soup, s: Spot, height: number, arm: number, o: { color?: Extra; double?: boolean; lit?: boolean; bend?: boolean; /** Where one can run into it. */ solid?: Section } = {}): [number, number, number][] {
+  const c = o.color ?? GREY, heads: [number, number, number][] = []; o.solid?.block(s, -0.16, -0.5, -0.16, 0.16, Math.min(height, 4), 0.16);
   kit.pole(s, [0, 0, 0], [0, height, 0], 0.1, 0.055, 6, c); kit.box(s, -0.16, 0, -0.16, 0.16, 0.5, 0.16, c, 'D');
   for (const f of o.double ? [1, -1] : [1]) {
     const a = arm * f, y = height + (o.bend === false ? 0 : 0.35), h = shift(s, a, y, 0);

@@ -1,4 +1,4 @@
-import { type DataTexture, type PerspectiveCamera, type Texture } from 'three/webgpu';
+import type { DataTexture, Object3D, PerspectiveCamera, Texture } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
 import { Flora } from './flora.ts';
@@ -13,9 +13,10 @@ const SIDE = 112;
 export class Carpet {
   readonly flora: Flora;
   private pass: ComputePass;
-  constructor(g: Game, ground: Ground, wear: DataTexture, sheets: Palette, o: { /** Pictures of grass, or 'blades': mown, blade by blade. */ sheet: string; tall: number; step?: number; share?: number; tint?: number; /** Blades only: how many a cell has, and how wide. */ count?: number; wide?: number; /** Nothing nearer than this; another carpet covers it. */ from?: number }, lanes?: { map: DataTexture; track: 'walk' | 'ruts' }) {
+  private own: { destroy(): void }[] = [];
+  constructor(g: Game, home: Object3D, ground: Ground, wear: DataTexture, sheets: Palette, o: { /** Pictures of grass, or 'blades': mown, blade by blade. */ sheet: string; tall: number; step?: number; share?: number; tint?: number; /** Blades only: how many a cell has, and how wide. */ count?: number; wide?: number; /** Nothing nearer than this; another carpet covers it. */ from?: number }, lanes?: { map: DataTexture; track: 'walk' | 'ruts' }) {
     const step = o.step ?? 0.5, far = (SIDE / 2) * step, d = g.engine.device, r = g.engine.renderer as any, n = ground.nx, size = (n - 1) * ground.cell;
-    const f = (this.flora = new Flora(g, { leaf: (q) => leafMaterial(sheets, q, { sky: g.engine.sky.map, glow: 0.3 }) })); f.grass = true;
+    const f = (this.flora = new Flora(g, { leaf: (q) => leafMaterial(sheets, q, { sky: g.engine.sky.map, glow: 0.3 }) })); f.grass = true; f.home = home;
     if (o.sheet === 'blades') for (let i = 0; i < 4; i++) { const n = o.count ?? 12, wide = o.wide ?? 0.0045, b = { tall: o.tall, spread: step * 0.72 }; f.kind({ name: 'carpet', looks: [{ parts: blades(90 + i, sheets.layer, { ...b, count: n, wide }), far: far * 0.5 }, { parts: blades(90 + i, sheets.layer, { ...b, count: Math.ceil(n * 0.5), wide: wide * 2 }), far: far * 0.97 }], radius: o.tall + step, middle: o.tall / 2 }); }
     else for (let i = 0; i < 4; i++) f.kind({ name: 'carpet', looks: [{ parts: tuft(o.sheet, 90 + i, sheets.layer, { size: o.tall, count: 3, spread: step * 0.8, planes: 2 }), far: 9 }, { parts: tuft(o.sheet, 90 + i, sheets.layer, { size: o.tall * 1.15, count: 2, spread: step * 0.8, planes: 1 }), far: far * 0.97 }], radius: o.tall + step, middle: o.tall / 2 });
     const row = Math.ceil((n * 4) / 256) * 256, T = d.createTexture({ label: 'ground heights', size: [n, n], format: 'r32float', usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST }), pad = new Float32Array((row / 4) * n);
@@ -36,8 +37,9 @@ fn y(p: vec2f) -> f32 { let q = clamp((p - u[1].xy) / ${ground.cell.toFixed(6)},
   let h = y(p); let n = normalize(vec3f(h - y(p + vec2f(0.5, 0.0)), 0.5, h - y(p + vec2f(0.0, 0.5)))); let v = vec2i(round(n.xz * 32767.0));
   let patch_ = 0.5 + 0.5 * noise2(p / 5.3); plants[slot] = Plant(vec3f(p.x, h - 0.01, p.y), a * 6.2831, (0.6 + 0.65 * b) * (0.7 + 0.6 * patch_), (u32(v.x) & 0xffffu) | ((u32(v.y) & 0xffffu) << 16u), u32(b * 3.999), (0.75 + 0.35 * patch_ + 0.15 * a) * u[0].w);
 }`);
-    const data = new Float32Array(8);
+    const data = new Float32Array(8); this.own.push(T, u);
     f.feed = { count: SIDE * SIDE, fill: (enc: GPUCommandEncoder, cam: PerspectiveCamera, plants: GPUBuffer) => { const e = cam.matrixWorld.elements; data.set([e[12], e[13], e[14], o.tint ?? 1, ground.x0, ground.z0, 0, 0]); d.queue.writeBuffer(u, 0, data); this.pass.run(enc, { u, heights: T, wearT, plants, ...(lanes ? { laneT } : {}) }, [SIDE, SIDE], [8, 8]); } };
     f.commit();
   }
+  end(): void { this.flora.end(); for (const o of this.own.splice(0)) o.destroy(); }
 }

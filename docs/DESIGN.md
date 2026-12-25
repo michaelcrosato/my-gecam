@@ -44,7 +44,11 @@ export default game({
 
 - library ids that stand as plain strings in the source, with what they need themselves;
 - what a whole run of the autopilot used, and a moment from each checkpoint it came by;
-- the kit of every place that has no `seed` of its own (it is another place in another run); a place with a seed gives only what it used;
+- the kit of every place that has no `seed` of its own (it is another place in another run); a place with a seed gives only what it used.
+  Streets have a kit for every kind (`place:street:suburb`) and a smaller one without houses to enter (`place:street:suburb:fronts`); homes have one for abandoned
+  ones and one without garden or street (`engine/src/place/buildings/kits.ts`). The test run notes which it was, and `kitsFor` adds what the other calls in the source
+  name, because a player goes where the autopilot did not. If a call works its kind out, every kind counts that stands in the source as a word; what cannot be told
+  takes the whole kit;
 - noises nobody can plan: ground nobody walked on, falls, weather that turns (`mayHappen`).
 
 Engine parts the game neither names nor touches are left out (`bundle.mjs`); those that others reach for by themselves always stay. `./gecam test`

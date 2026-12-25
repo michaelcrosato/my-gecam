@@ -16,7 +16,7 @@ function grid(w: World) {
   const floor = (x: number, z: number, y: number): number | null => {
     const k = key(x, z, y);
     let f = floors.get(k);
-    if (f === undefined) { const g = w.ground(x * CELL, z * CELL, y + 0.9); f = Math.abs(g.y - y) < 1.1 && g.normal.y > 0.62 ? g.y : null; floors.set(k, f); }
+    if (f === undefined) { const g = w.ground(x * CELL, z * CELL, y + 0.9); f = !g.none && Math.abs(g.y - y) < 1.1 && g.normal.y > 0.62 && !w.beyond(x * CELL, g.y, z * CELL) ? g.y : null; floors.set(k, f); }
     return f;
   };
   /** Room for a body to walk straight from one point to the other? */
@@ -45,12 +45,14 @@ export const roomy = (w: World, at: Vector3): boolean => grid(w).reach(at, 30) >
 
 /** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
 export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): Vector3[] {
+  // Whoever asks from the height of eyes, a hand or a seat means the floor below.
+  const foot = w.ground(from.x, from.z, from.y + 0.3); if (!foot.none && from.y - foot.y > 0.05 && from.y - foot.y < 2.3) from = from.clone().setY(foot.y);
   // Short ways are searched for the shortest. Over long ones the search presses on towards the goal, or it would visit half the town first.
   const eager = Math.min(2.2, Math.max(1, from.distanceTo(to) / 14)), { key, floor, clear, linked, reach, ledge } = grid(w);
   const straight = (a: Vector3, b: Vector3): boolean => {
     if (Math.abs(a.y - b.y) > 0.5 || !clear(a.x, a.y, a.z, b.x, b.y, b.z)) return false;
     const n = Math.ceil(a.distanceTo(b) / 0.6);
-    for (let i = 1; i < n; i++) { const t = i / n, y = a.y + (b.y - a.y) * t, g = w.ground(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, y + 0.9); if (Math.abs(g.y - y) > STEP) return false; }
+    for (let i = 1; i < n; i++) { const t = i / n, x = a.x + (b.x - a.x) * t, y = a.y + (b.y - a.y) * t, z = a.z + (b.z - a.z) * t, g = w.ground(x, z, y + 0.9); if (g.none || Math.abs(g.y - y) > STEP || w.beyond(x, g.y, z)) return false; }
     return true;
   };
   if (straight(from, to)) return [to.clone()];

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import type { Random } from '../engine/src/core/random.ts';
+import { Lamp } from '../engine/src/light/lamps.ts';
 import type { StalkOptions } from '../engine/src/people/stalk.ts';
 import { DT, flat, type Lab, lab, load, mat, same, V } from './people-lab.ts';
 
@@ -54,6 +55,15 @@ describe('something hunts', () => {
   test('goes by steps, by the ground under them, by light, and hardly by a dark body', () => {
     const knows = (o: { d: number; pace?: number; low?: boolean; lit?: boolean; surface?: string }) => { const l = wood(3, { trunks: 0, surface: o.surface }), { p, hunt } = hunter(l, { rest: 0 }), me = l.me; me.torch.on = !!o.lit; me.crouching = !!o.low; me.pace = o.pace ?? 1.75; l.go(0.05); p.position.set(0, 0, o.d); p.stop(); (hunt as any).trace = 5; if (o.pace || (o.low && o.pace !== 0)) me.way = [V(o.d, 0, 0)]; me.heading = 0; l.go(0.3); return (hunt as any).trace < 1; };
     for (const [what, o, yes] of [['running on leaves', { d: 34, pace: 4.6 }, true], ['running on carpet', { d: 34, pace: 4.6, surface: 'carpet' }, false], ['walking on leaves', { d: 13, pace: 1.75 }, true], ['walking on grass', { d: 13, pace: 1.75, surface: 'grass' }, false], ['creeping', { d: 7, low: true, pace: 0.8 }, false], ['a light', { d: 44, lit: true }, true], ['a dark body near by', { d: 2.5, pace: 0 }, true], ['a dark body', { d: 9, pace: 0 }, false]] as const) assert.equal(knows(o), yes, `${what}, ${o.d} m away`);
+  });
+  test('light is reckoned from where things stand now, not from the last picture', () => {
+    const l = wood(1, { trunks: 0 }), { me, g } = l, hand = new THREE.Group(), at = (z: number) => l.people.lightAt(V(0, 1.3, z)), dark = at(40), later = () => { g.time += 1; };
+    // The torch still hangs where a picture left it, three metres behind him, and shines at the back of his head from there.
+    hand.name = 'torch light'; for (const [lm, angle] of [[127, 13], [85, 33], [259, 136]]) hand.add(new Lamp({ kind: 'spot', lm, angle })); hand.position.set(0, 1.62, 3); g.scene.add(hand); later();
+    assert.ok(dark < 0.5); assert.equal(l.people.lightAt(me.head), dark, 'he stands in his own light'); assert.ok(at(-8) > 4 * dark, `${at(-8)} lux in front of him`); assert.equal(at(8), dark, 'behind him');
+    me.heading = 180; assert.ok(at(8) > 4 * dark, 'he has turned round'); assert.equal(at(-8), dark); assert.equal(l.people.lightAt(V(0, 1.3, 8), me.head), dark, 'without his own'); me.torch.on = false; assert.equal(at(8), dark, 'put out');
+    // The flash of a shot goes out picture by picture; a fire burns.
+    const shot = new Lamp({ kind: 'bulb', lm: 150000 }), fire = new Lamp({ kind: 'bulb', lm: 2600 }); shot.brief = true; for (const q of [shot, fire]) q.position.set(0, 1.5, 4); g.scene.add(shot); later(); assert.equal(at(8), dark, 'a shot long ago'); g.scene.add(fire); later(); assert.ok(at(8) > 4 * dark, 'beside a fire');
   });
   test('has the nerve one gives it: flees from a look, or charges at once', () => {
     const met = (nerve: 'freezes' | 'flees' | 'charges') => { const l = wood(2, { trunks: 0 }), { p, hunt, told } = hunter(l, { nerve, rest: 0 }), out: number[] = []; hunt.on('hunt', () => out.push(l.g.time)); l.go(0.1); p.position.set(0, 0, -9); l.me.heading = 0; l.go(12, () => { if (hunt.state === 'hunts') l.me.alive = false; }); return { told, first: out[0] ?? Infinity, state: hunt.state }; };

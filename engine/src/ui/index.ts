@@ -1,4 +1,4 @@
-import type { Done, Game, Person, UiPart } from '../contract.ts';
+import type { Done, Game, GameSpec, Person, UiPart } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { type BannerColor, bannerLength, bannerPhase, paintBanner } from './banner.ts';
@@ -14,6 +14,7 @@ import { paintBug, paintReading, READING_PITCH } from './network.ts';
 import { KINDS, type PaperKind, sheetsOf } from './paper.ts';
 import { Reader } from './reader.ts';
 import { Sheet } from './sheet.ts';
+import { setIn } from '../input/sets.ts';
 import { counter, EDGE, paintStamp, STAMP, stampRows } from './stamps.ts';
 import { lookOf } from './style.ts';
 
@@ -46,6 +47,8 @@ export class Ui implements UiPart {
   /** Speech is printed into a film instead of coming from a caption decoder; at the top of it where the foot of the picture is an instrument panel. */
   private film: boolean;
   private cockpit: boolean;
+  /** The set of controls in the player's hands: in a game with two it follows foot and wheel. */
+  private get set(): string { return setIn((this.g as unknown as { spec: GameSpec<unknown> }).spec.controls, this.g.input.playMode); }
   /** What is written on the picture and where, for whoever has to keep clear of it. */
   private taken: Rect[] = [];
   /** The same for what a game draws itself, looked up now and then. */
@@ -75,7 +78,7 @@ export class Ui implements UiPart {
 
   constructor(g: Game) {
     this.g = g; this.look = lookOf(g);
-    this.film = this.look.style === 'film'; this.cockpit = this.film && (g as unknown as { spec: { controls: string } }).spec.controls === 'fly';
+    this.film = this.look.style === 'film'; this.cockpit = this.film && this.set === 'fly';
     this.cues = new Cues(this.film ? PRINTED : DECODED);
     this.playback = g.demo;
     this.sheet = new Sheet(g.engine.device, g.engine.view.recorder.titles);
@@ -206,6 +209,7 @@ export class Ui implements UiPart {
     if (!this.g.demo) { this.hud.step(dt); this.hud.thumbs?.step(dt, this.g, this.foes); }
   }
   frame(): void {
+    const flies = this.film && this.set === 'fly'; if (flies !== this.cockpit) { this.cockpit = flies; this.stale = true; }
     const { g } = this, spec = (g.cam as any).stampSpec as import('../camera/index.ts').StampSpec | null;
     if (--this.poll < 0) { // clocks and running orders: ten times a second is as often as anyone can read them
       this.poll = Math.max(0, Math.round(g.engine.view.model.rate / 10) - 1);

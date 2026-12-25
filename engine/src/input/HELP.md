@@ -1,6 +1,6 @@
 # g.input - controls
 
-`controls: 'walk' | 'shooter' | 'drive' | 'fly' | 'camera'` in game() gives finished controls for pad, keyboard + mouse and touch, with
+`controls: 'walk' | 'shooter' | 'drive' | 'fly' | 'camera'` in game(), or two of them (below), gives finished controls for pad, keyboard + mouse and touch, with
 the buttons players of that genre expect, rebinding, and prompts that follow the device in use. The engine reads **everything in the table that is not
 in bold**: moving, using, guns, driving, flying, the camera's zoom and night shot. What is **bold** is yours to read.
 
@@ -26,6 +26,23 @@ g.input.device                         // 'pad' 'kbm' 'touch'
 Pad names: cross circle square triangle L1 R1 L2 R2 L3 R3 up down left right options create touchpad. Every action needs both `pad` and
 `keys` (null leaves one out on purpose); two actions on one button are an error. In texts write `{interact}` and the player sees the
 right picture: `g.ui.tell('Hold {crouch} to hide')`. In autopilot() press actions, not buttons: `pad.press('interact')`.
+
+**On foot and at the wheel in one game**: one of walk, shooter, camera and one of drive, fly.
+```ts
+controls: ['shooter', 'drive'],                        // the first one also decides the look of the titles
+build(g) {
+  const car = g.vehicles.add('police_us', { at: [6, 20], facing: 90 });
+  g.player.boards(car, { views: ['driver', 'bonnet', 'chase'] });       // he may take it. More: in, out (other words), when: () => s.keys
+  g.player.walk({ at: [0, 12] });                      // or g.player.drive(car): he begins in the seat
+},
+autopilot(g, s, pad) { if (!s.done) { if (pad.board(null)) pad.walkTo(s.door); } else if (pad.board(car)) pad.drive(road.route); }
+```
+Beside the driver's door the prompt says "Get in", once it stands "Get out", both on the button for `interact`; he steps out where there is room. `g.player.vehicle` says where he is. His own
+camera changes over with a cut; a cameraman, or the dashcam if he has a body (`as`), goes on filming. In a scene of yours `g.player.walk()`, `drive(car)` and `fly(plane)` do the same.
+Buttons, prompts and a phone's layout follow at once, and each set keeps the buttons players know, also where both have the name (`zoom`, `fire`). Only what lies on `interact` moves: headlights
+to up / F (shooter: T), shiftUp shiftDown to X Z (not with shooter), airbrake to left / B, flaps to V (only with shooter). Reading an action of the other set is no mistake: it rests.
+In texts `{zoom}` is the button of the moment, `{zoom@plane}` always that one; modes: 'foot' 'car' 'plane'. Under `actions` a change stays where the action is, something new counts in both,
+`mode: 'car'` only there, and a list gives each its own: `gadget: [{ type: 'button', pad: 'L1', keys: 'X', mode: 'foot' }, { type: 'button', pad: 'left', keys: 'G', mode: 'car' }]`.
 
 DualSense extras (only once the player switched them on in Settings; everything must work without):
 ```ts

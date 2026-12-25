@@ -2,8 +2,8 @@
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, keyLabel } from './controls.ts';
 import type { PadVector } from './controls.ts';
-import { assertNoClash, compileAction, compileBindings, controlsOf, findClash, pressKind } from './actions.ts';
-import type { Action, ActionDef, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
+import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind } from './actions.ts';
+import type { Action, ActionDef, ActionDefs, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
 import { DeviceTracker } from './tracker.ts';
 import type { DeviceKind } from './tracker.ts';
 import { MouseCapture } from './mouse.ts';
@@ -11,6 +11,7 @@ import { RumbleMixer, RumbleSender } from './rumble.ts';
 import type { Mix, Pulse } from './rumble.ts';
 import { approach, axial, curved, radial } from './stick.ts';
 import { DualSense } from './dualsense.ts';
+import { bothSets, type Genre } from './sets.ts';
 import type { HidLike } from './dualsense.ts';
 
 export interface PadLike {
@@ -53,11 +54,15 @@ export interface Events {
   device: DeviceKind; pad: { id: string; connected: boolean }; bindings: string | null; settings: Partial<Settings>;
   /** A real player touched something while a bot was playing. The bot has been stopped. */
   takeover: DeviceKind;
+  /** The buttons mean something else from now on: 'foot', 'car', ... */
+  mode: string;
 }
 export interface InputOptions<A> {
   actions: A;
   /** Mode at start, when actions use modes. */
   mode?: string;
+  /** The ready-made sets the game has chosen, so that messages can name the one that is missing. */
+  controls?: readonly Genre[];
   /** Remembers settings and bindings between visits. One key per game. */
   storageKey?: string;
   settings?: Partial<Settings>;
@@ -75,7 +80,7 @@ const BUILT_IN = {
   uiStart: { type: 'button', pad: 'options', keys: null, label: 'Close' },
 } as const satisfies Record<string, ActionDef>;
 type BuiltIn = typeof BUILT_IN;
-type NamesOf<A, T extends ActionType> = { [K in keyof A]: A[K] extends { type: T } ? K : never }[keyof A] & string;
+type NamesOf<A, T extends ActionType> = { [K in keyof A]: A[K] extends { type: T } | readonly { type: T }[] ? K : never }[keyof A] & string;
 export type ButtonName<A> = NamesOf<A, 'button'> | NamesOf<BuiltIn, 'button'>;
 export type AxisName<A> = NamesOf<A, 'axis'>;
 export type VectorName<A> = NamesOf<A, 'vector'> | 'uiMove';
@@ -109,11 +114,14 @@ export class VirtualSource {
   set(action: string, value: number | boolean): void {
     const a = this.input.need(action, ['button', 'axis'], `${this.name}.set`);
     const v = Math.min(1, Math.max(a.type === 'button' ? 0 : -1, needNumber(`${this.name}.set('${action}')`, Number(value), -1e6, 1e6))); // further than all the way does not go
-    if (v === 0) this.values.delete(action); else this.values.set(action, v);
+    if (v === 0) { this.values.delete(action); this.quiet.delete(action); } else this.values.set(action, v);
   }
   /** Presses a button for one frame, or for some seconds. */
   press(action: string, seconds = 0): void { this.input.need(action, ['button'], `${this.name}.press`); if (this.name !== 'bot' || !this.rest.has(action)) this.pulses.set(action, seconds); }
   private rest = new Map<string, number>();
+  /** Held since before the mode changed: means nothing until it is let go, or the finger that got in would get out again. */
+  private quiet = new Set<string>();
+  /** @internal */ hush(): void { for (const n of this.values.keys()) this.quiet.add(n); }
   /** Stick position, y forward. Stays until changed. */
   vector(action: string, x: number, y: number): void {
     this.input.need(action, ['vector'], `${this.name}.vector`);
@@ -126,16 +134,16 @@ export class VirtualSource {
     const l = this.looks.get(action) ?? { yaw: 0, pitch: 0 };
     this.looks.set(action, { yaw: l.yaw + yaw, pitch: l.pitch + pitch });
   }
-  clear(): void { this.values.clear(); this.vectors.clear(); this.pulses.clear(); this.looks.clear(); }
+  clear(): void { this.values.clear(); this.vectors.clear(); this.pulses.clear(); this.looks.clear(); this.quiet.clear(); }
   /** Lets go of everything that was set, but finishes what was pressed for some time. */
-  release(): void { this.values.clear(); this.vectors.clear(); }
-  /** @internal */ readValue(n: string): number { return Math.max(this.values.get(n) ?? 0, this.pulses.has(n) ? 1 : 0) || (this.values.get(n) ?? 0); }
+  release(): void { this.values.clear(); this.vectors.clear(); this.quiet.clear(); }
+  /** @internal */ readValue(n: string): number { return this.quiet.has(n) ? 0 : Math.max(this.values.get(n) ?? 0, this.pulses.has(n) ? 1 : 0) || (this.values.get(n) ?? 0); }
   /** @internal */ readVector(n: string): { x: number; y: number } | undefined { return this.vectors.get(n); }
   /** @internal */ takeLook(n: string): { yaw: number; pitch: number } | undefined { const l = this.looks.get(n); this.looks.delete(n); return l; }
   /** @internal */ step(dt: number): void { for (const [n, s] of this.rest) if (s - dt <= 1e-6) this.rest.delete(n); else this.rest.set(n, s - dt); for (const [n, s] of this.pulses) if (s - dt <= 0) { this.pulses.delete(n); this.rest.set(n, 0.15); } else this.pulses.set(n, s - dt); }
 }
 
-export class Input<A extends Record<string, ActionDef>> {
+export class Input<A extends Record<string, ActionDefs>> {
   readonly dualsense: DualSense;
   /** Drives actions on its own: attract mode, demos, automated tests. A real press stops it (event 'takeover'). */
   readonly bot: VirtualSource;
@@ -154,9 +162,14 @@ export class Input<A extends Record<string, ActionDef>> {
   unsupportedPad: string | null = null;
   frame = 0;
   readonly asked = new Set<string>();
+  /** The same by definition: in a game with two sets of controls it tells what was read in which. */
+  private readonly seen = new Set<string>();
 
   private readonly env: InputEnv;
+  /** Every definition by its id; and for every name the ids it may stand for. */
   private readonly table = new Map<string, Action>();
+  private readonly names = new Map<string, string[]>();
+  private readonly sets: readonly Genre[];
   private readonly state = new Map<string, State>();
   private readonly defaults = new Map<string, ActionDef>();
   private readonly keysDown = new Map<string, KeyState>();
@@ -190,12 +203,13 @@ export class Input<A extends Record<string, ActionDef>> {
 
   constructor(o: InputOptions<A>) {
     if (!o || typeof o !== 'object' || !o.actions) throw new InputError('createInput() needs actions.', `Write createInput({ actions: presets.shooter() }) or list your own: { jump: { type: 'button', pad: 'cross', keys: 'Space' } }.`);
-    this.env = { ...browserEnv(), ...o.env };
-    for (const [n, d] of Object.entries(o.actions as Record<string, ActionDef>)) {
+    this.env = { ...browserEnv(), ...o.env }; this.sets = o.controls ?? [];
+    for (const [n, d] of Object.entries(o.actions as Record<string, ActionDefs>)) {
       if (n in BUILT_IN && n !== 'pause') throw new InputError(`Action "${n}" is a built-in menu action.`, `Rename yours. Built in: ${list(Object.keys(BUILT_IN))}.`);
+      if (n === 'pause' && Array.isArray(d)) throw new InputError('Action "pause" has a list of definitions.', 'Pausing works the same way everywhere: write one definition.');
       this.add(n, d);
     }
-    for (const [n, d] of Object.entries(BUILT_IN) as [string, ActionDef][]) if (!this.table.has(n)) { this.add(n, d); if (n !== 'pause') this.table.get(n)!.modes = ['ui']; }
+    for (const [n, d] of Object.entries(BUILT_IN) as [string, ActionDef][]) if (!this.names.has(n)) { this.add(n, d); if (n !== 'pause') this.table.get(n)!.modes = ['ui']; }
     assertNoClash([...this.table.values()]);
     this.modeNow = null;
     const modes = this.modes();
@@ -249,7 +263,7 @@ export class Input<A extends Record<string, ActionDef>> {
   heldSeconds(name: ButtonName<A>): number { return this.read(name, 'button', 'heldSeconds').downFor; }
   /** For on: 'hold' actions: 0..1, for the ring around the glyph. */
   holdProgress(name: ButtonName<A>): number {
-    const s = this.read(name, 'button', 'holdProgress'); const d = this.table.get(name)!.def as ButtonDef;
+    const s = this.read(name, 'button', 'holdProgress'); const d = this.need(name, ['button'], 'holdProgress').def as ButtonDef;
     return Math.max(...(['pad', 'keys'] as const).map((k) => (pressKind(d, k) !== 'hold' ? 0 : s[k].fired ? 1 : s[k].raw ? Math.min(1, s[k].for / (d.holdSeconds ?? 0.4)) : 0)));
   }
   /**
@@ -270,7 +284,7 @@ export class Input<A extends Record<string, ActionDef>> {
     if (travel === null) this.points.delete(name); else this.points.set(name, needNumber(`Press point of "${name}"`, travel, 0.05, 0.95));
   }
   /** -1..1 or 0..1. Also works for a button on L2 / R2, as its travel. */
-  value(name: AxisName<A> | ButtonName<A>): number { const s = this.read(name, ['axis', 'button'], 'value'); return this.table.get(name)!.type === 'axis' ? s.axis : s.value; }
+  value(name: AxisName<A> | ButtonName<A>): number { const s = this.read(name, ['axis', 'button'], 'value'); return this.pick(name, ['axis', 'button'])!.type === 'axis' ? s.axis : s.value; }
   /** x right, y forward (up), length at most 1. */
   vector(name: VectorName<A>): { x: number; y: number } { const s = this.read(name, 'vector', 'vector'); return { x: s.x, y: s.y }; }
   /** Radians to add to the camera this frame: yaw turns left, pitch looks up (three.js rotation.y and rotation.x). Do not multiply by dt. */
@@ -285,12 +299,16 @@ export class Input<A extends Record<string, ActionDef>> {
   }
   get settings(): Readonly<Settings> { return this.opts; }
   get mode(): string | null { return this.ui ? 'ui' : this.modeNow; }
+  /** The game's own mode, also while a menu lies over it. */
+  get playMode(): string | null { return this.modeNow; }
   /** Only actions of this mode (and those without a mode) work from now on. A button that is still down does not leak in. */
   setMode(mode: string): void {
     const all = this.modes();
     if (!all.includes(mode)) throw new InputError(`setMode('${mode}') is unknown.`, all.length ? `Use one of: ${list(all)}. Modes come from the actions' "mode" field.` : `No action has a mode. Add one, for example { type: 'button', pad: 'R2', mode: 'car' }.`);
     if (mode === this.modeNow) return;
-    this.modeNow = mode; this.swallow();
+    this.modeNow = mode; this.swallow(); this.touch?.hush(); this.mouseStick = { x: 0, y: 0 };
+    for (const a of this.table.values()) if (!this.within(a)) this.state.get(a.id)!.toggled = false; // whoever got in crouching does not get out crouching
+    this.emit('mode', mode);
   }
   set(change: Partial<Settings>): void {
     for (const [k, v] of Object.entries(change)) this.checkSetting(k, v);
@@ -298,7 +316,7 @@ export class Input<A extends Record<string, ActionDef>> {
     this.save(); this.emit('settings', change);
   }
   on<K extends keyof Events>(type: K, fn: (v: Events[K]) => void): () => void {
-    if (!['device', 'pad', 'bindings', 'settings', 'takeover'].includes(type)) throw new InputError(`input.on('${type}') is unknown.`, `Events are: device, pad, bindings, settings, takeover.`);
+    if (!['device', 'pad', 'bindings', 'settings', 'takeover', 'mode'].includes(type)) throw new InputError(`input.on('${type}') is unknown.`, `Events are: device, pad, bindings, settings, takeover, mode.`);
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
     this.listeners.get(type)!.add(fn);
     return () => this.listeners.get(type)?.delete(fn);
@@ -333,10 +351,16 @@ export class Input<A extends Record<string, ActionDef>> {
   pushUi(): void { this.ui++; if (this.ui === 1) { this.swallow(); this.mouse?.want(false); } }
   /** @internal Runs a menu's code at the end of every update(). */
   addUi(f: (dt: number) => void): () => void { this.uiSteps.add(f); return () => this.uiSteps.delete(f); }
-  /** The game's own actions, for a controls screen. */
-  /** What kind of action this is in this game: 'button', 'axis', 'vector', 'look', or null if there is none. */
-  typeOf(name: string): ActionType | null { return this.table.get(name)?.type ?? null; }
-  actionNames(): string[] { return [...this.table.values()].filter((a) => !a.modes?.includes('ui')).map((a) => a.name); }
+  /** What kind of action this is in this game, and in this mode: 'button', 'axis', 'vector', 'look', or null if there is none. */
+  typeOf(name: string): ActionType | null { return this.pick(name, null)?.type ?? null; }
+  /** The game's own actions, of all modes. */
+  actionNames(): string[] { return [...this.names].filter(([, ids]) => ids.some((i) => !this.table.get(i)!.modes?.includes('ui'))).map(([n]) => n); }
+  /** Does this action mean anything in the present mode? */
+  has(name: string): boolean { const a = this.pick(name, null); return !!a && !a.modes?.includes('ui') && this.within(a); }
+  /** Every definition that counts in a mode, by id; with null those that count in all of them. For lists of buttons. */
+  idsIn(mode: string | null): string[] { return [...this.table.values()].filter((a) => (mode === null ? !a.modes : a.modes?.includes(mode))).map((a) => a.id); }
+  /** Names of the actions that were read while this mode was on. */
+  askedIn(mode: string): Set<string> { return new Set([...this.seen].map((i) => this.table.get(i)!).filter((a) => !a.modes || a.modes.includes(mode)).map((a) => a.name)); }
   /** @internal */
   popUi(): void { if (this.ui === 0) return; this.ui--; if (this.ui === 0) { this.swallow(); if (this.mouse?.attached) this.mouse.want(true); } }
 
@@ -364,11 +388,11 @@ export class Input<A extends Record<string, ActionDef>> {
   bind(name: AnyName<A>, change: { pad?: unknown; keys?: unknown }): void {
     const a = this.need(name, null, 'bind');
     const def = { ...a.def, ...change } as ActionDef;
-    const next: Action = { ...a, def, bind: compileBindings(name, def) };
+    const next: Action = { ...a, def, bind: compileBindings(a.name, def) };
     const others = [...this.table.values()].filter((x) => x !== a);
     const clash = findClash([next, ...others], next);
     if (clash) { const other = clash.a === next ? clash.b : clash.a; throw new InputError(`'${clash.control}' already belongs to "${other.name}".`, `Bind "${other.name}" to something else first, or use rebind(), which swaps the two.`); }
-    this.replace(name, next); this.save(); this.emit('bindings', name);
+    this.replace(a.id, next); this.save(); this.emit('bindings', a.id);
   }
   /**
    * For the controls screen: waits for the next button, key or click and makes it the action's first control. If another
@@ -390,27 +414,37 @@ export class Input<A extends Record<string, ActionDef>> {
     const next = this.with(a, device, [control, ...of(a).slice(1).filter((c) => c !== control)]);
     const rest = [...this.table.values()].filter((x) => x !== a);
     const clash = findClash([next, ...rest], next);
-    if (!clash) { this.replace(name, next); this.save(); this.emit('bindings', name); return { status: 'bound', control }; }
+    if (!clash) { this.replace(a.id, next); this.save(); this.emit('bindings', a.id); return { status: 'bound', control }; }
     const other = clash.a === next ? clash.b : clash.a;
-    if (other.type !== 'button') return { status: 'refused', control, with: other.name };
+    if (other.type !== 'button') return { status: 'refused', control, with: other.id };
     const moved = this.with(other, device, of(other).flatMap((c) => (c !== control ? [c] : old ? [old] : [])));
-    if (findClash([next, moved, ...rest.filter((x) => x !== other)])) return { status: 'refused', control, with: other.name };
-    this.replace(name, next); this.replace(other.name, moved); this.save(); this.emit('bindings', null);
-    return { status: 'swapped', control, with: other.name };
+    if (findClash([next, moved, ...rest.filter((x) => x !== other)])) return { status: 'refused', control, with: other.id };
+    this.replace(a.id, next); this.replace(other.id, moved); this.save(); this.emit('bindings', null);
+    return { status: 'swapped', control, with: other.id };
   }
   cancelRebind(): void { this.listening?.done(null); }
   get rebinding(): boolean { return this.listening !== null; }
-  resetBindings(): void { for (const [n, d] of this.defaults) this.replace(n, { ...this.table.get(n)!, def: d, bind: compileBindings(n, d) }); this.save(); this.emit('bindings', null); }
+  resetBindings(): void { for (const [n, d] of this.defaults) { const a = this.table.get(n)!; this.replace(n, { ...a, def: d, bind: compileBindings(a.name, d) }); } this.save(); this.emit('bindings', null); }
 
   dispose(): void { this.off.abort(); this.mixer.clear(); void this.dualsense.disable(); this.listeners.clear(); }
 
   // =============================================================================================================
+  /** Does this definition count in the present mode, menus aside? */
+  private within(a: Action): boolean { return !a.modes || (this.modeNow !== null && a.modes.includes(this.modeNow)) || (this.ui > 0 && a.modes.includes('ui')); }
+  /** The definition a name stands for right now: the one of this mode, or one of the wanted kind that rests. `fire@plane` means exactly that one. */
+  private pick(name: string, types: readonly ActionType[] | null): Action | undefined {
+    const ids = this.names.get(name); if (!ids) return this.table.get(name); if (ids.length === 1) return this.table.get(ids[0]!);
+    let best: Action | undefined, most = -1;
+    for (const id of ids) { const a = this.table.get(id)!, s = (!types || types.includes(a.type) ? 2 : 0) + (this.within(a) ? 1 : 0); if (s > most) { most = s; best = a; } }
+    return best;
+  }
   /** @internal Finds an action or explains what exists. */
   need(name: string, types: readonly ActionType[] | null, call: string): Action {
-    const a = this.table.get(name);
+    const a = this.pick(name, types);
     if (!a) {
-      const near = nearest(String(name), [...this.table.keys()]);
-      const own = [...this.table.keys()].filter((n) => !(n in BUILT_IN) || n === 'pause');
+      const two = bothSets(String(name), this.sets); if (two) throw new InputError(`${call}('${String(name)}'): no such action.`, `It belongs to another ready-made set. For a game that has both write ${two} in game({ ... }): walking and driving or flying, each with its own buttons.`);
+      const near = nearest(String(name), [...this.names.keys()]);
+      const own = [...this.names.keys()].filter((n) => !(n in BUILT_IN) || n === 'pause');
       throw new InputError(`${call}('${String(name)}'): no such action.`, near ? `Write '${near}'.` : `Add it under actions in game({ ... }), for example actions: { ${String(name)}: { type: 'button', pad: 'down', keys: 'J', label: 'What it does' } }, or use one of: ${list(own)}.`);
     }
     if (types && !types.includes(a.type)) {
@@ -421,25 +455,25 @@ export class Input<A extends Record<string, ActionDef>> {
     return a;
   }
   private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
-    this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
-    this.asked.add(name);
+    const a = this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
+    this.asked.add(a.name); if (this.within(a) || a.modes?.includes('ui')) this.seen.add(a.id);
     if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `In build() nothing is pressed yet: read it in update(), or in a sequence of g.run().`);
-    return this.state.get(name)!;
+    return this.state.get(a.id)!;
   }
-  private add(name: string, def: ActionDef): void { this.table.set(name, compileAction(name, def)); this.defaults.set(name, def); this.state.set(name, fresh()); }
+  private add(name: string, defs: ActionDefs): void { const all = compileActions(name, defs); this.names.set(name, all.map((a) => a.id)); for (const a of all) { this.table.set(a.id, a); this.defaults.set(a.id, a.def); this.state.set(a.id, fresh()); } }
   private modes(): string[] { return [...new Set([...this.table.values()].flatMap((a) => (a.modes ?? []).filter((m) => m !== 'ui')))]; }
   private live(a: Action): boolean { return this.listening ? false : this.ui ? !!a.modes?.includes('ui') : !a.modes || (this.modeNow !== null && a.modes.includes(this.modeNow)); }
   private emit<K extends keyof Events>(type: K, v: Events[K]): void { for (const f of [...(this.listeners.get(type) ?? [])]) f(v); }
   private with(a: Action, device: 'pad' | 'keys', controls: string[]): Action { const def = { ...a.def, [device]: controls } as ActionDef; return { ...a, def, bind: compileBindings(a.name, def) }; }
-  private replace(name: string, a: Action): void { this.table.set(name, a); this.state.set(name, fresh()); }
+  private replace(id: string, a: Action): void { this.table.set(id, a); this.state.set(id, fresh()); }
 
   private evaluate(a: Action, dt: number, m: { dx: number; dy: number }, turn: { yaw: number; pitch: number } | null): void {
-    const s = this.state.get(a.name)!;
+    const s = this.state.get(a.id)!;
     s.pressed = false; s.released = false; s.pressAge += dt; s.yaw = 0; s.pitch = 0;
     if (!this.live(a)) {
       if (s.down) { s.down = false; s.released = true; }
       Object.assign(s, { pad: half(), keys: half(), virtual: false, value: 0, downFor: 0, axis: 0, digital: 0, x: 0, y: 0, pressAge: Infinity });
-      if (a.type === 'look') { this.bot.takeLook(a.name); this.touch.takeLook(a.name); }
+      if (a.type === 'look' && this.pick(a.name, null) === a) { this.bot.takeLook(a.name); this.touch.takeLook(a.name); }
       return;
     }
     if (a.type === 'button') this.button(a, a.def as ButtonDef, s, dt);
@@ -484,7 +518,7 @@ export class Input<A extends Record<string, ActionDef>> {
   /** A tap may last as long as the hold it shares its control with. */
   private tapLimit(a: Action): number {
     for (const b of this.table.values()) {
-      if (b === a || b.type !== 'button' || ![pressKind(b.def as ButtonDef, 'pad'), pressKind(b.def as ButtonDef, 'keys')].includes('hold')) continue;
+      if (b === a || b.type !== 'button' || !overlap(a, b) || ![pressKind(b.def as ButtonDef, 'pad'), pressKind(b.def as ButtonDef, 'keys')].includes('hold')) continue;
       if (b.bind.padButtons.some((c) => a.bind.padButtons.includes(c)) || b.bind.keyButtons.some((c) => a.bind.keyButtons.includes(c))) return (b.def as ButtonDef).holdSeconds ?? 0.4;
     }
     return (a.def as ButtonDef).holdSeconds ?? 0.3;
@@ -740,7 +774,7 @@ export class Input<A extends Record<string, ActionDef>> {
     for (const [k, v] of Object.entries(saved.settings ?? {})) try { this.checkSetting(k, v); this.opts = { ...this.opts, [k]: v }; } catch { /* setting is gone or out of range */ }
     const before = new Map(this.table);
     try {
-      for (const [n, b] of Object.entries(saved.bindings ?? {})) { const a = this.table.get(n); if (a) { const def = { ...a.def, pad: b.pad ?? undefined, keys: b.keys ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(n, def) }); } }
+      for (const [n, b] of Object.entries(saved.bindings ?? {})) { const a = this.table.get(n); if (a) { const def = { ...a.def, pad: b.pad ?? undefined, keys: b.keys ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); } }
       assertNoClash([...this.table.values()]);
     } catch { for (const [n, a] of before) this.table.set(n, a); }
   }
@@ -778,4 +812,4 @@ function browserEnv(): InputEnv {
   };
 }
 
-export function createInput<const A extends Record<string, ActionDef>>(options: InputOptions<A>): Input<A> { return new Input(options); }
+export function createInput<const A extends Record<string, ActionDefs>>(options: InputOptions<A>): Input<A> { return new Input(options); }
