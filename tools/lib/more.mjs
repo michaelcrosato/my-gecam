@@ -99,7 +99,7 @@ async function screens(c) {
       await p.eval(() => { __gecamSession.pause(false); __gecamSession.run.end({ won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }); }); await wait(4500); await snap();
     } finally { await s.close(); }
   }
-  const { sheet } = await import('./sheet.mjs'), f = path.join(c.outDir(dir), 'screens.png');
+  const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'screens.png'));
   fs.writeFileSync(f, sheet(list, phone ? 4 : 2, phone ? 420 : 800, phone ? null : 9 / 16)); console.log(`${c.rel(f)}   (title, playing, pause, results${phone ? '; first lying, then upright' : ''})`);
 }
 

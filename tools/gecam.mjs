@@ -19,7 +19,7 @@ const gameDir = () => {
 };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
-const FLAGS = { help: 'types', find: 'kind max', look: 'out', check: '', new: 'like', shot: 'at demo title phone seed set out log', film: 'from to every demo title phone seed set out log', play: 'seconds seed log runs pictures set out phone', sound: 'from to seed set', screens: 'phone set', voices: 'fresh set', build: 'out seconds set', test: 'set' };
+const FLAGS = { help: 'types', find: 'kind max', look: 'out', check: '', new: 'like', shot: 'at demo title phone seed set out log', film: 'from to every demo title phone seed set out log', play: 'seconds seed log runs pictures set out phone', sound: 'from to seed set', screens: 'phone set out', voices: 'fresh set', build: 'out seconds set', test: 'set' };
 /** --set scene=house,foes=0 */
 const settings = () => Object.fromEntries(String(flags.set ?? '').split(',').filter(Boolean).map((p) => { const i = p.indexOf('='); return i < 0 ? [p.trim(), 'true'] : [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
 const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };

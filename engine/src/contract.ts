@@ -89,8 +89,8 @@ export interface SkyPart extends System {
   backdrop(id: string | null, o?: { heading?: number; radius?: number }): void;
 }
 export interface LightPart {
-  /** A lamp in the world. Parent it to anything: `car.add(g.light.lamp({ kind: 'spot' }))`. */
-  lamp(o?: LampOptions & { at?: Place; look?: Place }): Lamp;
+  /** A lamp in the world. Parent it to anything: `car.add(g.light.lamp({ kind: 'spot' }))`. `bare`: only its light, no glowing bulb to be seen. */
+  lamp(o?: LampOptions & { at?: Place; look?: Place; bare?: boolean }): Lamp;
 }
 
 // ------------------------------------------------------------------------------------------------ things and places
