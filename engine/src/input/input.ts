@@ -126,6 +126,8 @@ export class VirtualSource {
     this.looks.set(action, { yaw: l.yaw + yaw, pitch: l.pitch + pitch });
   }
   clear(): void { this.values.clear(); this.vectors.clear(); this.pulses.clear(); this.looks.clear(); }
+  /** Lets go of everything that was set, but finishes what was pressed for some time. */
+  release(): void { this.values.clear(); this.vectors.clear(); }
   /** @internal */ readValue(n: string): number { return Math.max(this.values.get(n) ?? 0, this.pulses.has(n) ? 1 : 0) || (this.values.get(n) ?? 0); }
   /** @internal */ readVector(n: string): { x: number; y: number } | undefined { return this.vectors.get(n); }
   /** @internal */ takeLook(n: string): { yaw: number; pitch: number } | undefined { const l = this.looks.get(n); this.looks.delete(n); return l; }

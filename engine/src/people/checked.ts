@@ -1,0 +1,31 @@
+import { type Object3D, Vector3 } from 'three/webgpu';
+import { fail } from '../core/errors.ts';
+
+/** A heading is a number of degrees. A place in its stead would only show much later, as somebody who is nowhere. */
+export function degrees(v: unknown, where: string, who: string): number {
+  if (typeof v === 'number' && Number.isFinite(v)) return v; const place = typeof v === 'object' && v !== null;
+  return fail(where, `the heading of ${who} would become ${place ? 'a place' : String(v)}, and it is a number of degrees`, place ? 'person.face(place) turns somebody towards a place; at once: person.heading = g.world.heading(place, person.position).' : 'give degrees clockwise from north, 90 is east; or turn them towards a place with person.face(place).');
+}
+
+const FIX = {
+  position: 'person.position.copy(g.world.point([x, z])) puts somebody somewhere, person.goTo(place) lets them walk there, person.face(place) turns them.',
+  velocity: 'give finite metres per second; or leave it alone, person.goTo(place, { speed: 2 }) moves somebody.',
+};
+/**
+ * The position or speed of a person: refuses what is no number on the very line that writes it. A NaN would spread and come up ten steps later, somewhere else.
+ * One kind of object for all of them, with the accessors on the prototype, so that reading costs nothing.
+ */
+export class Checked extends Vector3 {
+  readonly what: keyof typeof FIX; readonly of: { name: string };
+  constructor(what: keyof typeof FIX, of: { name: string }) { super(); this.what = what; this.of = of; this.set(0, 0, 0); }
+  /** Plain vectors come out of it, with nobody's name on them. */
+  clone(): this { return new Vector3(this.x, this.y, this.z) as this; }
+}
+const put = (q: any, k: string, v: unknown): number => (Number.isFinite(v) || !q.of ? (v as number) : fail(`person.${q.what}`, `${q.of.name}.${q.what}.${k} would become ${String(v)}, which is no number`, FIX[q.what as keyof typeof FIX]));
+Object.defineProperties(Checked.prototype, {
+  x: { get(this: any) { return this.a; }, set(this: any, v: number) { this.a = put(this, 'x', v); } },
+  y: { get(this: any) { return this.b; }, set(this: any, v: number) { this.b = put(this, 'y', v); } },
+  z: { get(this: any) { return this.c; }, set(this: any, v: number) { this.c = put(this, 'z', v); } },
+});
+/** Gives an object such a position. */
+export function guard(o: Object3D, of: { name: string }): Vector3 { const p = new Checked('position', of); p.copy(o.position); Object.defineProperty(o, 'position', { configurable: true, enumerable: true, value: p }); return p; }

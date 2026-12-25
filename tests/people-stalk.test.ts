@@ -1,0 +1,83 @@
+// Something that hunts in the dark: a wood of posts at night, and a player with and without a light.
+import assert from 'node:assert/strict';
+import { before, describe, test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import type { Random } from '../engine/src/core/random.ts';
+import type { StalkOptions } from '../engine/src/people/stalk.ts';
+import { DT, flat, type Lab, lab, load, mat, V } from './people-lab.ts';
+
+before(load);
+
+const SOUND = /^(creature_(growl|breath|scream)|twig_snap|branch_snap|crawl_brush)$/, WARNS = /growl|scream|snap/;
+interface Wood extends Lab { me: any; heard: { id: string; t: number }[]; go(seconds: number, each?: () => void): void; walk(): void }
+/** Trunks on dry leaves, and a player who looks where he goes. `me.way` is where to. */
+function wood(seed: number, o: { trunks?: number; surface?: string } = {}): Wood {
+  const l = lab(seed) as Wood, g = l.g, r = g.rng.fork('wood') as Random, surface = o.surface ?? 'leaves', trunks: { x: number; z: number; R: number }[] = []; g.sky.night = true; g.world.remove(g.world.solids[0].owner);
+  const floor = new THREE.Mesh(new THREE.BoxGeometry(220, 1, 220), mat); floor.position.y = -0.5; g.world.add(floor, { surface });
+  for (let i = 0; i < (o.trunks ?? 260); i++) { const x = r.range(-45, 45), z = r.range(-45, 45), R = r.range(0.14, 0.34); if (Math.hypot(x, z) < 1.2) continue; const m = new THREE.Mesh(new THREE.CylinderGeometry(R, R * 1.15, 9, 8), mat); m.position.set(x, 4.5, z); g.world.add(m, { surface: 'wood' }); trunks.push({ x, z, R }); }
+  const me = (l.me = g.player = { position: V(0, 0, 0), velocity: V(0, 0, 0), heading: 0, speed: 0, alive: true, mode: 'walk', crouching: false, fear: 0, torch: { on: true, battery: 1, drain: 0 }, surface, person: null, vehicle: null, head: V(0, 1.62, 0), chest: V(0, 1.25, 0), way: [] as THREE.Vector3[], pace: 1.75 }); g.made.set('player', me);
+  g.cam = { lamp: false, nightShot: false, inFrame: (p: THREE.Vector3, q?: { seen?: boolean }) => (Math.abs((((Math.atan2(p.x - me.head.x, -(p.z - me.head.z)) * 180) / Math.PI - me.heading + 540) % 360) - 180) < 30 && (q?.seen === false || g.world.sees(me.head, p)) ? { x: 0.5, y: 0.5, size: 1 } : null) };
+  l.heard = []; g.sound.play = (id: string) => { l.heard.push({ id, t: g.time }); return { stop() {} }; }; const has = g.assets.has.bind(g.assets); g.assets.has = (id: string) => SOUND.test(id) || has(id);
+  l.walk = () => { if (!me.way.length) me.way = [V(r.range(-35, 35), 0, r.range(-35, 35))]; };
+  l.go = (seconds, each) => l.run(seconds, () => {
+    me.speed = 0; me.velocity.set(0, 0, 0); const t = me.way[0]; if (t && me.alive) { const x = t.x - me.position.x, z = t.z - me.position.z, d = Math.hypot(x, z), v = me.crouching ? 0.8 : me.pace; if (d < 0.25) me.way.shift(); else { me.speed = v; me.velocity.set((x / d) * v, 0, (z / d) * v); me.heading = (Math.atan2(x, -z) * 180) / Math.PI; me.position.addScaledVector(me.velocity, DT); const q = trunks.find((q) => flat(q, me.position) < q.R + 0.26); if (q) { const e = flat(q, me.position) || 1, k = (q.R + 0.27) / e; me.position.x = q.x + (me.position.x - q.x) * k; me.position.z = q.z + (me.position.z - q.z) * k; } } }
+    const h = me.crouching ? 1 : 1.62; me.head.set(me.position.x, h, me.position.z); me.chest.set(me.position.x, h - 0.37, me.position.z); g.engine.eye.position.copy(me.head); me.fear = Math.max(0, me.fear - DT * 0.1); each?.(); });
+  return l;
+}
+const hunter = (l: Wood, o: StalkOptions = {}) => { const p = l.people.add('creature_tall', { at: [0, 40] }), hunt = p.stalk(l.me, o), told: string[] = []; for (const e of ['seen', 'near', 'hunt', 'lost', 'caught'] as const) hunt.on(e, () => told.push(e)); return { p, hunt, told }; };
+
+describe('something hunts', () => {
+  test('comes nearer in stages, stands still while it is looked at, and is somewhere else when he looks away', () => {
+    let near = 0, seen = 0, moves = 0, looked = 0; for (let seed = 1; seed <= 10; seed++) {
+      const l = wood(seed), { p, hunt, told } = hunter(l), was = p.position.clone(); let first = 0, least = 99, time = 0; assert.equal(hunt.distance, Infinity); assert.ok(!p.object.visible);
+      l.go(70, () => { l.walk(); if (hunt.state === 'hunts') l.me.alive = false; if (!l.me.alive) return; if (hunt.state !== 'away' && !first) first = hunt.distance; least = Math.min(least, hunt.distance); time = hunt.seen ? time + DT : 0; if (time > 0.5) { looked++; if (p.speed > 0.4) moves++; } if (hunt.seen && p.object.visible) assert.ok(flat(p.position, was) < 0.5, `seed ${seed}: jumps ${flat(p.position, was).toFixed(1)} m before his eyes`); was.copy(p.position); });
+      assert.ok(first > 15 && first < 34, `seed ${seed}: comes into being ${first.toFixed(1)} m away`); if (least < 10) near++; if (told.includes('seen')) seen++;
+    }
+    assert.ok(near >= 7, `came near in ${near} of 10 woods`); assert.ok(seen >= 6, `was seen in ${seen}`); assert.ok(looked > 100 && moves / looked < 0.08, `moves in ${((100 * moves) / looked).toFixed(0)} % of the time it is looked at`);
+  });
+  test('is heard at least two seconds before it can reach anybody, however it comes to a charge', () => {
+    let caught = 0; for (let seed = 1; seed <= 24; seed++) {
+      const l = wood(seed), { hunt } = hunter(l, { nerve: seed % 3 ? 'freezes' : 'charges', patience: (seed % 5) / 4, rest: 5 + (seed % 4) * 8, near: 3 + (seed % 6), speed: 4 + (seed % 5) }), r = l.g.rng.fork('how') as Random; let warned = -99; hunt.on('hunt', () => { warned = l.g.time; assert.ok(l.heard.some((h) => h.t > l.g.time - 0.05 && WARNS.test(h.id)), `seed ${seed}: charges without a sound`); });
+      if (seed % 4 === 0) l.g.after(r.range(3, 30), () => hunt.charge()); hunt.on('caught', () => { caught++; assert.ok(l.g.time - warned >= 2, `seed ${seed}: caught ${(l.g.time - warned).toFixed(2)} s after the warning`); assert.ok(hunt.done && hunt.distance < 1.3); l.me.alive = false; });
+      l.go(120, () => { if (r.chance(0.004)) l.me.torch.on = !l.me.torch.on; if (r.chance(0.003)) l.me.crouching = !l.me.crouching; if (r.chance(0.002)) l.me.pace = l.me.pace > 3 ? 1.75 : 4.6; if (r.chance(0.7)) l.walk(); });
+    }
+    assert.ok(caught > 12, `a player who does nothing about it is caught in ${caught} of 24 nights`);
+  });
+  test('loses who puts the light out, steps aside and keeps low; searches, gives up and comes back', () => {
+    let saved = 0, back = 0, hid = 0; for (let seed = 1; seed <= 12; seed++) {
+      const l = wood(seed), { hunt, told } = hunter(l, { patience: 0.1, rest: 12 }); let since = 0, gone = false; hunt.on('hunt', () => { since ||= l.g.time; });
+      l.go(150, () => { const me = l.me; if (!since || gone) { me.crouching = false; if (!gone) l.walk(); return; } const t = l.g.time - since; me.torch.on = false; if (t > 0.7 && t < 0.72) { const h = ((me.heading + 90) * Math.PI) / 180; me.way = [V(me.position.x + Math.sin(h) * 5, 0, me.position.z - Math.cos(h) * 5)]; me.pace = 4.6; } if (t > 0.72 && !me.way.length) me.crouching = true; if (hunt.done) me.alive = false; if (t > 5 && hunt.state === 'away') { gone = true; saved++; assert.ok(told.includes('lost'), `seed ${seed}: ${told}`); told.length = 0; } });
+      if (since) hid++; if (gone && told.length) back++;
+    }
+    assert.ok(hid >= 10 && saved >= hid - 3, `lost ${saved} of ${hid} who hid`); assert.ok(back >= saved - 3, `came back to ${back}`);
+  });
+  test('goes by steps, by the ground under them, by light, and hardly by a dark body', () => {
+    const knows = (o: { d: number; pace?: number; low?: boolean; lit?: boolean; surface?: string }) => { const l = wood(3, { trunks: 0, surface: o.surface }), { p, hunt } = hunter(l, { rest: 0 }), me = l.me; me.torch.on = !!o.lit; me.crouching = !!o.low; me.pace = o.pace ?? 1.75; l.go(0.05); p.position.set(0, 0, o.d); p.stop(); (hunt as any).trace = 5; if (o.pace || (o.low && o.pace !== 0)) me.way = [V(o.d, 0, 0)]; me.heading = 0; l.go(0.3); return (hunt as any).trace < 1; };
+    for (const [what, o, yes] of [['running on leaves', { d: 34, pace: 4.6 }, true], ['running on carpet', { d: 34, pace: 4.6, surface: 'carpet' }, false], ['walking on leaves', { d: 13, pace: 1.75 }, true], ['walking on grass', { d: 13, pace: 1.75, surface: 'grass' }, false], ['creeping', { d: 7, low: true, pace: 0.8 }, false], ['a light', { d: 44, lit: true }, true], ['a dark body near by', { d: 2.5, pace: 0 }, true], ['a dark body', { d: 9, pace: 0 }, false]] as const) assert.equal(knows(o), yes, `${what}, ${o.d} m away`);
+  });
+  test('has the nerve one gives it: flees from a look, or charges at once', () => {
+    const met = (nerve: 'freezes' | 'flees' | 'charges') => { const l = wood(2, { trunks: 0 }), { p, hunt, told } = hunter(l, { nerve, rest: 0 }), out: number[] = []; hunt.on('hunt', () => out.push(l.g.time)); l.go(0.1); p.position.set(0, 0, -9); l.me.heading = 0; l.go(12, () => { if (hunt.state === 'hunts') l.me.alive = false; }); return { told, first: out[0] ?? Infinity, state: hunt.state }; };
+    const a = met('charges'), b = met('freezes'), c = met('flees'); assert.ok(a.first < 1.5, `charges after ${a.first.toFixed(1)} s`); assert.ok(b.first > 2.5 && b.first < 9, `bears it for ${b.first.toFixed(1)} s`); assert.ok(c.first === Infinity && c.told.includes('seen'), `flees: ${c.told}`);
+  });
+  test('comes closer the longer it is dark, and follows a noise when it has lost him', () => {
+    let dark = 0, lit = 0; for (let seed = 1; seed <= 10; seed++) for (const on of [true, false]) { const l = wood(seed), { hunt } = hunter(l, { patience: 1 }); l.me.torch.on = on; let near = 90; hunt.on('near', () => { near = Math.min(near, l.g.time); }); l.go(90); if (on) lit += near / 10; else dark += near / 10; }
+    assert.ok(dark < lit * 0.8, `is near after ${dark.toFixed(0)} s in the dark, after ${lit.toFixed(0)} s with a light`);
+    const l = wood(4), { p, hunt } = hunter(l, { rest: 0 }), stone = V(14, 0, -12); l.me.torch.on = false; l.me.crouching = true; l.go(0.1); p.position.set(16, 0, 12); (hunt as any).trace = 5; l.people.noise(stone, 0.4, 'stone'); assert.equal(hunt.state, 'searches'); let least = 99; l.go(16, () => { least = Math.min(least, flat(p.position, stone)); }); assert.ok(least < 5, `came to ${least.toFixed(1)} m from the stone`);
+  });
+  test('does what a game asks of it, and nothing after that', () => {
+    const l = wood(5), { p, hunt, told } = hunter(l, { rest: 40 }); l.go(1); hunt.charge(); l.go(1.5); assert.equal(hunt.state, 'hunts'); assert.ok(p.object.visible && told.includes('hunt')); l.go(9); assert.ok(hunt.done, 'he stood there with his light on'); const at = p.position.clone(); l.go(3); assert.ok(flat(at, p.position) < 0.4, 'stands over him');
+    hunt.leave(30); assert.ok(!hunt.done); l.go(14); assert.equal(hunt.distance, Infinity); l.go(8); assert.equal(hunt.state, 'away'); p.peace(); assert.ok(p.object.visible && hunt.done); assert.throws(() => hunt.charge(), /no longer hunting[^]*stalk/); p.goTo([0, 0]); l.go(1); assert.ok(p.speed > 0.5);
+    const m = wood(6), q = m.people.add('creature_tall', { at: [0, 5] }), h = q.stalk(m.me); h.on('near', () => q.peace()); m.go(90, () => m.walk()); assert.ok(q.mind === null, `peace() from within 'near' ends the hunt: ${h.state}, done ${h.done}, ${h.distance.toFixed(1)} m away`); const boy = m.people.add('boy_blue_sweater', { at: [3, 0] }); assert.throws(() => boy.stalk(m.me), /is a child/); assert.throws(() => q.stalk(q), /himself/); assert.throws(() => q.stalk(m.me, { near: 1 }), /leave room/); assert.throws(() => q.stalk(m.me, { nerve: 'brave' as never }), /freezes/); assert.throws(() => h.on('seem' as never, () => {}), /"seen"/);
+  });
+  test('the same seed gives the same night', () => { const night = () => { const l = wood(7), { p, hunt, told } = hunter(l); l.go(80, () => { l.walk(); if (hunt.done) l.me.alive = false; }); return `${p.position.toArray()} ${told} ${hunt.state} ${l.heard.map((h) => h.id + h.t.toFixed(2))}`; }; assert.equal(night(), night()); });
+});
+
+describe('numbers that are none', () => {
+  test('are refused on the line that writes them, with what to write instead', () => {
+    const l = lab(1), p = l.people.add('man_denim_jacket', { at: [0, 0], name: 'Ruiz' }), place = [3, -8] as unknown as number;
+    assert.throws(() => { p.heading = place; }, /person\.heading: the heading of Ruiz would become a place[^]*person\.face\(place\)/); assert.throws(() => { p.heading = NaN; }, /NaN[^]*face\(place\)/); assert.throws(() => { p.heading = undefined as never; }, /undefined/);
+    assert.throws(() => p.position.set(3, NaN, 0), /Ruiz\.position\.y would become NaN[^]*g\.world\.point/); assert.throws(() => p.position.copy([3, 0, -8] as never), /Ruiz\.position\.x would become undefined[^]*g\.world\.point/); assert.throws(() => { p.position.x = Infinity; }, /Infinity/); assert.throws(() => { p.velocity.z = NaN; }, /Ruiz\.velocity\.z[^]*goTo\(place, \{ speed/);
+    assert.throws(() => p.goTo([1, 1], { speed: NaN }), /speed/); assert.throws(() => l.people.add('man_denim_jacket', { at: { x: NaN, z: 0 } as never }), /NaN/); assert.throws(() => p.face({ x: NaN, z: 1 } as never), /face/); assert.throws(() => { p.ready = NaN; }, /ready/);
+    p.position.set(2, 0, 1); p.heading = 90; const plain = p.position.clone(); plain.x = NaN; p.goTo([4, 1]); l.run(3); assert.ok(p.position.distanceTo(V(4, 0, 1)) < 0.5 && Math.abs(p.heading - 90) < 8, 'everything else goes on as before'); p.object.updateMatrixWorld(true); assert.ok(Math.abs(p.object.matrixWorld.elements[12] - p.position.x) < 1e-6);
+  });
+});

@@ -41,14 +41,16 @@ export class Sheet {
   /**
    * Sends the sheet to the recorder, with a game's own drawing on top if there is one. That one gets the raw 720 x 480 samples.
    * `keep` holds on to it, so that a change of ours does not ask the game to draw again; `fresh` says that it is time for a new one.
+   * `under` goes below everything, in our own units: paper in front of the lens.
    */
-  send(own: ((c: Ink, time: number) => void) | null, time: number, o: { keep: boolean; fresh: boolean } = { keep: false, fresh: true }): void {
+  send(own: ((c: Ink, time: number) => void) | null, time: number, o: { keep: boolean; fresh: boolean; under?: ((c: Ink) => void) | null } = { keep: false, fresh: true }): void {
     let source = this.still;
     const wipe = (s: OffscreenCanvas): Ink => { const c = s.getContext('2d')!; c.clearRect(0, 0, Sheet.width, Sheet.height); return c; }, draw = (c: Ink): void => { c.save(); own!(c, time); c.restore(); };
-    if (own) {
-      if (o.keep && (o.fresh || !this.kept)) draw(wipe((this.kept ??= new OffscreenCanvas(Sheet.width, Sheet.height))));
+    if (own || o.under) {
+      if (own && o.keep && (o.fresh || !this.kept)) draw(wipe((this.kept ??= new OffscreenCanvas(Sheet.width, Sheet.height))));
       const c = wipe((source = this.moving ??= new OffscreenCanvas(Sheet.width, Sheet.height)));
-      c.drawImage(this.still, 0, 0); if (o.keep) c.drawImage(this.kept!, 0, 0); else draw(c);
+      if (o.under) { c.save(); c.setTransform(Sheet.width / W, 0, 0, Sheet.height / H, 0, 0); o.under(c); c.restore(); }
+      c.drawImage(this.still, 0, 0); if (!own) { /* only paper */ } else if (o.keep) c.drawImage(this.kept!, 0, 0); else draw(c);
     }
     this.device.queue.copyExternalImageToTexture({ source }, { texture: this.target, premultipliedAlpha: true }, [Sheet.width, Sheet.height]);
     this.sent++;

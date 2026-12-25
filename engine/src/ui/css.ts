@@ -53,6 +53,7 @@ const HUD = `
 .notice-close:empty{display:none}
 .touch-pic{display:inline-block;width:1.5em;height:1.5em;vertical-align:-.4em}.touch-pic svg{width:100%;height:100%}
 .goal .prompt{--glyph:1.5em;vertical-align:-.35em}
+.kept{white-space:nowrap}
 .notice{animation:gc-in .18s ease-out;text-wrap:balance}
 `;
 
@@ -95,6 +96,11 @@ const MENUS = `
 .ask .menu-item{background:#1b1d22;box-shadow:inset 0 0 0 1px #eceae32b;padding:0 1.1em;min-width:7em;justify-content:center}.ask .menu-item.focus{background:var(--ink)}.ask .menu-item.focus::before{display:none}
 .ask .menu-label{flex:0 1 auto}
 .ask .menu-hint,.ask [data-do=back]{display:none}
+.over:has(>.leaf) :is(.message,.offers){visibility:hidden}
+.leaf{position:fixed;inset:0;pointer-events:auto;touch-action:none;cursor:none}
+.leaf p{--glyph:1.7em;position:absolute;left:calc(var(--px) + var(--pw)*.945);top:calc(var(--py) + var(--ph)*.925);transform:translate(-100%,-100%);margin:0;display:flex;align-items:center;gap:.5em;white-space:nowrap;padding:.42em .85em .42em .6em;background:#08090be6;color:var(--ink);font:400 max(calc(var(--u)*3.9),15px)/1.2 var(--sans)}
+.leaf .prompt{margin:0}#stage[data-says=yes]:not([data-shape=portrait]) .leaf p{top:calc(var(--py) + var(--ph)*.775);left:calc(var(--px) + var(--pw)*.955);padding:.2em}#stage[data-says=yes]:not([data-shape=portrait]) .leaf :is(span:not(.prompt,.prompt *),i){display:none}
+.leaf i{font-style:normal;opacity:.62;margin-left:.35em}.leaf .glyph{height:1.7em}
 .ask-time{position:absolute;left:50%;bottom:4%;height:calc(var(--u)*.7);width:calc(var(--left,1)*36%);transform:translateX(-50%);background:var(--hot)}
 .foot{position:absolute;left:0;right:0;bottom:0;padding:0 calc(var(--u)*9) calc(var(--u)*8)}
 .menu.title-menu,.menu.end-menu{position:static;padding:0;background:none;gap:0}
@@ -250,6 +256,7 @@ const PHONE = `
 #stage[data-shape=portrait] .over .message{top:calc(100% + 8px);left:64px;width:calc(100% - 76px)}#stage[data-shape=portrait][data-deck=long]:has(.touch-button.small + .touch-button.small) .over .message{top:calc(100% + 60px);left:12px;width:calc(100% - 24px)}
 #stage[data-shape=portrait][data-deck=short] .over .message{top:auto;bottom:5%;left:3%;width:94%}#stage[data-shape=portrait][data-deck=short] .page .menu-hint{display:none}
 #stage[data-shape=portrait] .over .menu.ask{position:fixed;inset:var(--deck) 0 0;padding:16px 22px 7vh;justify-content:center;background:linear-gradient(#25262b,#191a1e 22%,#141518);gap:16px}
+#stage[data-shape=portrait] .leaf p{left:22px;right:22px;top:calc(var(--py) + var(--ph) + 22px);transform:none;justify-content:center;min-height:62px;font-size:19px;background:#22252b;box-shadow:inset 0 0 0 1px #eceae32b}
 #stage[data-shape=portrait] .ask h2{font-size:1.15em;flex:none}#stage[data-shape=portrait] .ask .menu-list{flex-flow:column nowrap;width:100%;flex:0 1 auto;min-height:0}#stage[data-shape=portrait] .ask .menu-item{flex:0 1 64px;min-height:40px;font-size:1.05em}#stage[data-deck=short] .ask h2{font-size:1em}#stage[data-deck=short] .over .menu.ask{gap:10px;padding:10px 18px 5vh}#stage[data-deck=short] .ask .menu-list{gap:5px}#stage[data-deck=short] .ask .menu-item{min-height:36px}
 
 #stage[data-shape=landscape] .over .message{top:6%;left:4%;width:46%}

@@ -19,6 +19,36 @@ export class Bot implements Pad {
   private knocked = -9;
   private was = new Vector3();
   constructor(g: Game) { this.g = g; this.v = g.input.bot; }
+
+  /** Before every turn of the autopilot: whatever it does not set again is let go, as with a thumb that leaves the stick. */
+  fresh(): void {
+    this.v.release();
+    for (const [what, t] of this.tasks) if (t.seen < this.turn) this.tasks.delete(what);
+    this.turn++;
+    const at = this.self()?.position; if (at && at.distanceTo(this.rest.at) > 1.2) this.rest = { at: at.clone(), since: this.g.time };
+  }
+  private turn = 0;
+  /** What it is at, and since when: for the report when a run does not end. */
+  private tasks = new Map<string, { since: number; seen: number; goal: Vector3 | null }>();
+  private rest = { at: new Vector3(1e9, 0, 0), since: 0 };
+  private self(): Game['player'] | null { return (this.g as any).made?.get('player') ?? null; }
+  private task(what: string, goal: Vector3 | null = null): void { const t = this.tasks.get(what); if (t) { t.seen = this.turn; t.goal = goal; } else this.tasks.set(what, { since: this.g.time, seen: this.turn, goal }); }
+  private name(t: unknown, p: Vector3): string { const n = (t as any)?.name || (t as any)?.object?.name; return `${typeof n === 'string' && n ? `${n} at ` : ''}[${p.x.toFixed(1)}, ${p.z.toFixed(1)}]`; }
+  report(): string[] {
+    const g = this.g, p = this.self(), out: string[] = [], f = (v: number) => v.toFixed(1), now = g.time, long = (t: number) => `${Math.round(now - t)} s`;
+    if (p) {
+      const car = p.vehicle, hand = (p as any).atHand as string | null;
+      out.push(car ? `${(car as any).name || 'the vehicle'} at [${f(car.position.x)}, ${f(car.position.y)}, ${f(car.position.z)}], ${Math.round((car as any).kmh ?? 0)} km/h, within a metre for ${long(this.rest.since)}` : `the player at [${f(p.position.x)}, ${f(p.position.y)}, ${f(p.position.z)}], heading ${Math.round(wrap(p.heading))}, within a metre for ${long(this.rest.since)}${p.alive ? '' : ', dead'}${hand ? `, offered "${hand}"` : ''}`);
+    }
+    for (const [what, t] of this.tasks) {
+      let more = '';
+      if (what.startsWith('walkTo') && t.goal && p) { const way = g.world.path(p.position, t.goal), end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]`; }
+      out.push(`autopilot: ${what} for ${long(t.since)}${more}`);
+    }
+    if (!this.tasks.size) out.push('autopilot: it calls neither walkTo, lookAt, shoot, drive nor flyTo now');
+    const last = (g as any).journal?.at(-1) as [number, string] | undefined; if (last) out.push(`last in the log: ${last[0].toFixed(1)} s ${last[1]}`);
+    return out;
+  }
   set(action: string, value: number | boolean): void { this.v.set(action, value); }
   press(action: string, seconds = 0): void { this.v.press(action, seconds); }
   vector(action: string, x: number, y: number): void { this.v.vector(action, x, y); }
@@ -34,15 +64,18 @@ export class Bot implements Pad {
   }
 
   lookAt(what: Place | Target, o: { speed?: number } = {}): boolean {
-    const p = this.g.player, to = this.where(what), eye = this.g.cam.position; if ((p as any).filmed) return true; // seen from outside he turns to things by himself
+    const p = this.g.player, to = this.where(what); this.task(`lookAt ${this.name(what, to)}`); if ((p as any).filmed) return true; // seen from outside he turns to things by himself
     if (typeof (what as any)?.joint === 'function') (what as Person).joint('chest').getWorldPosition(to); else if ((what as any)?.object) to.y += 1.3; // people wherever their chest is, also on the ground
-    const yaw = wrap((Math.atan2(to.x - eye.x, -(to.z - eye.z)) / RAD) - p.heading), pitch = Math.atan2(to.y - eye.y, Math.hypot(to.x - eye.x, to.z - eye.z)) / RAD - p.pitch;
+    // What is closer than an arm is looked at from the middle of the body: the lens in front of it would swing past it for ever.
+    const lens = this.g.cam.position, near = Math.hypot(to.x - lens.x, to.z - lens.z) < 0.7, eye = near ? new Vector3(p.position.x, lens.y, p.position.z) : lens, flat = Math.hypot(to.x - eye.x, to.z - eye.z), on = Math.max(3, Math.min(20, Math.atan2(0.12, flat) / RAD));
+    const yaw = flat < 0.12 ? 0 : wrap((Math.atan2(to.x - eye.x, -(to.z - eye.z)) / RAD) - p.heading), pitch = Math.max(-80, Math.min(80, Math.atan2(to.y - eye.y, flat) / RAD)) - p.pitch;
     const max = (o.speed ?? 150) / 60, ease = (d: number) => Math.sign(d) * Math.min(max, Math.abs(d) * 0.14 + 0.05);
     if (Math.abs(yaw) > 0.4 || Math.abs(pitch) > 0.4) this.v.look('look', -ease(yaw) * RAD, ease(pitch) * RAD);
-    return Math.abs(yaw) < 3 && Math.abs(pitch) < 3;
+    return Math.abs(yaw) < on && Math.abs(pitch) < on;
   }
 
   shoot(who: Person): boolean {
+    this.task(`shoot ${this.name(who, who.position)}`);
     const g = this.g, eye = g.cam.position, me = g.player.person, chest = who.joint('chest').getWorldPosition(new Vector3()), mine = [g.player, me, me?.object];
     const free = who.alive && g.world.sees(eye, chest, [who, who.object, ...mine]);
     if (this.mark !== who) { this.mark = who; this.steady = 0; }
@@ -70,9 +103,10 @@ export class Bot implements Pad {
 
   walkTo(to: Place | Target, o: { run?: boolean; near?: number } = {}): boolean {
     const p = this.g.player, goal = this.where(to), near = o.near ?? 0.9, d = Math.hypot(goal.x - p.position.x, goal.z - p.position.z);
+    this.task(`walkTo ${this.name(to, goal)}`, goal);
     // Near means near on foot and in view: three metres away behind a wall or a closed door is not there yet.
     if (d < near && Math.abs(goal.y - p.position.y) < 1.6 && (d < 0.8 || (this.onFoot(goal) < near * 1.6 + 0.8 && this.inView(goal, to)))) { this.v.vector('move', 0, 0); this.v.set('run' in (this.g.input as any).actionNames?.() ? 'run' : this.runName(), false); this.route = null; return true; }
-    if (!this.route || this.route.to.distanceTo(goal) > 1 || this.g.time - this.route.at > 2.5 || !this.route.way.length) this.route = { to: goal, way: this.g.world.path(p.position, goal), at: this.g.time };
+    if (!this.route || this.route.to.distanceTo(goal) > 1 || this.g.time - this.route.at > (this.route.way.length ? 2.5 : 0.8)) this.route = { to: goal, way: this.g.world.path(p.position, goal), at: this.g.time };
     const way = this.route.way;
     while (way.length > 1 && Math.hypot(way[0].x - p.position.x, way[0].z - p.position.z) < 0.55) way.shift();
     const next = way[0] ?? goal, want = Math.atan2(next.x - p.position.x, -(next.z - p.position.z)) / RAD, off = wrap(want - p.heading);
@@ -116,6 +150,7 @@ export class Bot implements Pad {
   drive(route: Route, o: { kmh?: number; skill?: number } = {}): void {
     const car = this.g.player.vehicle;
     if (!car) fail('autopilot.drive', 'the player is not in a vehicle', 'call g.player.drive(car) in build().');
+    this.task('drive');
     const keep = { ...car.controls };
     if (this.line !== route || this.pace !== o.kmh) { this.driver = this.g.vehicles.follow(route, { kmh: o.kmh, skill: o.skill ?? 0.8 }); this.line = route; this.pace = o.kmh; }
     this.driver!.step(car, 1 / 60);
@@ -133,12 +168,12 @@ export class Bot implements Pad {
     const plane = this.g.player.vehicle;
     if (!plane || !Bot.pilot) fail('autopilot.land', 'the player is not in an aircraft', 'call g.player.fly(plane) in build().');
     if (!route?.at) fail('autopilot.land', 'there is no strip to land on', "pass a strip's route: pad.land(land.strips[1].route).");
-    return Bot.pilot(this.g, this, plane, route);
+    this.task('land'); return Bot.pilot(this.g, this, plane, route);
   }
 
   flyTo(to: Place, o: { height?: number; kmh?: number } = {}): boolean {
     const plane = this.g.player.vehicle;
     if (!plane || !Bot.flyer) fail('autopilot.flyTo', 'the player is not in an aircraft', 'call g.player.fly(plane) in build().');
-    return Bot.flyer(this.g, this, plane, to, o);
+    this.task(`flyTo ${this.name(to, this.where(to))}`); return Bot.flyer(this.g, this, plane, to, o);
   }
 }

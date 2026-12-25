@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, RGBAFormat, Vector3 } from 'three/webgpu';
 import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import { fail, options } from '../../core/errors.ts';
+import { tame } from './brush.ts';
 import { Flora } from './flora.ts';
 import { Ground, type GroundOptions, laneMap, type P2, wander } from './ground.ts';
 import { addHeights, yields } from './heights.ts';
@@ -70,11 +71,11 @@ export class Open extends Planter {
   /** Grass all round the camera, wherever the third value of `wear` is high. */
   carpet(o: { sheet: string; tall: number; step?: number; share?: number; tint?: number; count?: number; wide?: number; from?: number }): void { this.carpets.push(new Carpet(this.g, this.ground, this.wearMap, this.sheets, o, this.lanes ?? undefined)); }
 
-  built(spots: Record<string, P2>): Built & { height(x: number, z: number): number; clear(area: Area): void } { const G = this.ground; return { object: this.root, spots: Object.fromEntries(Object.entries(spots).map(([k, p]) => [k, new Vector3(p[0], G.y(p[0], p[1]), p[1])])), contains: (p) => Math.abs(p.x) < this.half && Math.abs(p.z) < this.half, height: (x, z) => G.y(x, z), clear: (a) => this.clear(a) }; }
+  built(spots: Record<string, P2>): Built & { height(x: number, z: number): number; clear(area: Area): void; wild: number } { const G = this.ground, F = this.flora; return { object: this.root, spots: Object.fromEntries(Object.entries(spots).map(([k, p]) => [k, new Vector3(p[0], G.y(p[0], p[1]), p[1])])), contains: (p) => Math.abs(p.x) < this.half && Math.abs(p.z) < this.half, height: (x, z) => G.y(x, z), clear: (a) => this.clear(a), get wild() { return F.wild; }, set wild(v) { F.wild = tame('wild', v); } }; }
 }
 const lines = (where: string, v: unknown): P2[][] => { if (!Array.isArray(v) || v.some((l) => !Array.isArray(l) || l.length < 2 || l.some((p: any) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite)))) fail(where, 'a lane or path is not a list of places', 'write it as [[[0, 40], [5, 0], [-20, -45]]]: a list of lines, each with at least two points [x, z].'); return v as P2[][]; };
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
-export interface Spread extends Built { height(x: number, z: number): number; clear(area: Area): void; readonly paths: readonly (readonly P2[])[] }
+export interface Spread extends Built { height(x: number, z: number): number; clear(area: Area): void; /** Bushes and high grass answer a body: 1 as it is, 0 not at all. */ wild: number; readonly paths: readonly (readonly P2[])[] }
 
 // ------------------------------------------------------------------------------------------------ countryside
 export interface CountrysideOptions { /** Metres across. Default 300. */ size?: number; /** Lanes as lists of points. Default: one across, one joining it. */ lanes?: readonly (readonly [number, number][])[]; /** Farm buildings by the lane. Default true. */ farm?: boolean; /** Wooden power line along the lane. Default true. */ wires?: boolean; /** 0 flat .. 1 hilly. */ hills?: number; seed?: number }
@@ -105,7 +106,7 @@ export function countryside(g: Game, opts: CountrysideOptions = {}): Spread {
   let farm: P2 = [half * 0.3, half * 0.2];
   if (o.farm) { const b = on(0.62, 26); farm = b.p; prop(g, 'barn_red', { at: [b.p[0], b.p[1]], facing: b.a - 90 }); const c = on(0.645, 34); prop(g, 'grain_silo', { at: [c.p[0], c.p[1]], facing: 0 }); for (let i = 0; i < 5; i++) { const h = on(0.6 + R.range(-0.01, 0.012), 13 + R.range(0, 5)); prop(g, 'hay_bale', { at: [h.p[0], h.p[1]], facing: R.range(0, 360) }); } }
   if (o.wires) { const every = 42, n = Math.floor((main.length * 0.5) / every); let last: Vector3 | null = null; const top: [Vector3, Vector3][] = []; for (let i = 0; i <= n; i++) { const q = on(i / n, -5.2), y = p.ground.y(q.p[0], q.p[1]); if (!prop(g, 'power_pole_simple', { at: [q.p[0], y - 0.3, q.p[1]], facing: q.a + 90 })) break; const v = new Vector3(q.p[0], y + 8.3, q.p[1]); if (last) top.push([last, v]); last = v; } if (top.length) p.root.add(wires(top)); }
-  return { ...p.built({ lane_start: main[Math.round(main.length * 0.3)], lane_end: main[Math.round(main.length * 0.7)], farm, crossing: lanes[1]?.points[0] ?? main[main.length >> 1] }), paths: lanes.map((l) => l.points) };
+  return Object.assign(p.built({ lane_start: main[Math.round(main.length * 0.3)], lane_end: main[Math.round(main.length * 0.7)], farm, crossing: lanes[1]?.points[0] ?? main[main.length >> 1] }), { paths: lanes.map((l) => l.points) });
 }
 /** Hanging wires as thin ribbons that always show their edge. */
 export function wires(spans: readonly [Vector3, Vector3][], sag = 0.9, apart = [-1.1, -0.35, 0.95]): Mesh {
@@ -133,7 +134,7 @@ export function desert(g: Game, opts: DesertOptions = {}): Spread {
     p.sow(3.3, half + 150, (x, z) => few * (0.16 + 0.4 * smooth(0, 0.5, noise2(x / 31, z / 31 + s)) + 0.5 * smooth(22, 9, near(x, z)) * smooth(4, 9, near(x, z))), (x, z) => { if (t(x, z) > 2.2 && free(x, z, 0.4)) p.put(p.rng.pick(p.rng.chance(0.5) ? D : p.rng.chance(0.6) ? B : T), x, z, p.rng.range(0.55, 1.4), { lean: true, tint: 1.15 }); });
     p.sow(3.6, half + 230, (x, z) => (dunes ? 0 : 0.16 + 0.55 * smooth(0.25, 0.6, noise2(x / 38 - s, z / 38)) + 0.3 * smooth(12, 5, near(x, z))), (x, z) => { const big = p.rng.next() ** 4 * 1.7 + 0.06; if (t(x, z) > 1.8 + big && free(x, z, big)) p.put(p.rng.pick(S), x, z, big, { lean: true, sink: big * 0.28, shade: big > 0.22 }); });
   });
-  return { ...p.built({ middle: [0, 0], track_start: tracks[0].points[Math.round(tracks[0].points.length * 0.35)], track_end: tracks[0].points[Math.round(tracks[0].points.length * 0.65)], ...(bed ? { wadi: bed[bed.length >> 1] } : {}) }), paths: tracks.map((l) => l.points) };
+  return Object.assign(p.built({ middle: [0, 0], track_start: tracks[0].points[Math.round(tracks[0].points.length * 0.35)], track_end: tracks[0].points[Math.round(tracks[0].points.length * 0.65)], ...(bed ? { wadi: bed[bed.length >> 1] } : {}) }), { paths: tracks.map((l) => l.points) });
 }
 
 // ------------------------------------------------------------------------------------------------ shore
@@ -157,7 +158,7 @@ export function shore(g: Game, opts: ShoreOptions = {}): Spread {
     p.sow(1.05, half + 60, (x, z) => { const d = line(x) - z; return d < 30 ? 0 : smooth(30, 46, d) * clamp(0.45 + 0.8 * noise2(x / 8, z / 8)); }, (x, z) => { if (t(x, z) > 0.8 && free(x, z, 0.1)) p.put(p.rng.pick(p.rng.chance(0.7) ? D : W), x, z, p.rng.range(0.7, 1.35), { lean: true }); });
     p.sow(6, half + 100, (x, z) => (line(x) - z > 55 ? 0.35 : 0), (x, z) => { if (t(x, z) > 1.4 && free(x, z, 0.6)) p.put(p.rng.pick(B), x, z, p.rng.range(0.8, 1.6)); });
     p.sow(2.4, half + 30, (x, z) => { const d = line(x) - z; return d > 13 && d < 18 ? 0.35 : d > 2 && d < 26 ? 0.03 : 0; }, (x, z) => { if (!free(x, z, 0.2)) return; if (p.rng.chance(0.16)) p.put(p.rng.pick(K), x, z, p.rng.range(0.5, 1.1), { lean: true, tint: 1.7 }); else { const b = p.rng.next() ** 3 * 0.35 + 0.04; p.put(p.rng.pick(T), x, z, b, { lean: true, sink: b * 0.28, shade: b > 0.2 }); } }); });
-  return { ...p.built({ water: [0, line(0) - 2], beach: [0, line(0) - 12], dune: [0, line(0) - 48], path_start: path[0].points[0] }), paths: path.map((l) => l.points) };
+  return Object.assign(p.built({ water: [0, line(0) - 2], beach: [0, line(0) - 12], dune: [0, line(0) - 48], path_start: path[0].points[0] }), { paths: path.map((l) => l.points) });
 }
 
 // ------------------------------------------------------------------------------------------------ park
@@ -186,7 +187,7 @@ export function park(g: Game, opts: ParkOptions = {}): Spread {
   });
   const bench = (i: number, t: number, e: number) => { const w = walks[i % walks.length].points, k = Math.max(1, Math.min(w.length - 2, Math.round(t * (w.length - 1)))), dx = w[k + 1][0] - w[k - 1][0], dz = w[k + 1][1] - w[k - 1][1], l = Math.hypot(dx, dz) || 1; prop(g, 'bench_street', { at: [w[k][0] - (dz / l) * e, w[k][1] + (dx / l) * e], facing: (Math.atan2(dz * Math.sign(e), -(-dx) * Math.sign(e)) * 180) / Math.PI, scale: 0.5 }); };
   bench(0, 0.4, 2); bench(0, 0.6, -2); bench(1, 0.62, 2);
-  return { ...p.built({ middle: walks[0].points[walks[0].points.length >> 1], gate: walks[1]?.points[Math.round((walks[1]?.points.length ?? 1) * 0.22)] ?? walks[0].points[0], ...(pond ? { pond: [pond[0] - rp * 1.5, pond[1]] as P2 } : {}) }), paths: walks.map((l) => l.points) };
+  return Object.assign(p.built({ middle: walks[0].points[walks[0].points.length >> 1], gate: walks[1]?.points[Math.round((walks[1]?.points.length ?? 1) * 0.22)] ?? walks[0].points[0], ...(pond ? { pond: [pond[0] - rp * 1.5, pond[1]] as P2 } : {}) }), { paths: walks.map((l) => l.points) });
 }
 declare module '../../contract.ts' { interface PlacePart {
   /** Fields with hedges, lanes, single trees, a farm, a power line. */ countryside(o?: CountrysideOptions): Spread;

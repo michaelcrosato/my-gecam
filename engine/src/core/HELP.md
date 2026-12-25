@@ -2,7 +2,7 @@
 
 **The file** `games/<name>/game.ts` exports `game({ title, camera, date, controls, build, update, autopilot })`. More options: `subtitle`, `where: [61, -153]`
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
-`station: '6'`, `credits: [...]`, `seed`, `assets: [...]` (library ids that are not written as plain strings), `actions: { duck: { type: 'button', pad: 'circle', keys: 'C', label: 'Duck' } }`.
+`station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { duck: { type: 'button', pad: 'circle', keys: 'C', label: 'Duck' } }`.
 
 **Time**
 ```ts
@@ -24,6 +24,9 @@ own, so that a change here does not change everything there. The same seed gives
 **Ending** `g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: ['3 of 5 found'], score: 1200 })`; once is enough, later calls do nothing. `g.over` holds it.
 `g.checkpoint('Moose Bar', { strip: 2 })` offers "From Moose Bar" after a loss; in that run `g.from` is `{ strip: 2 }`, otherwise null: read it at the start of `build`.
 
+**Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
+(show the hints), `g.seed` this run's number.
+
 **For yourself** `g.log('door open', n)` appears in `play` and `shot` with its time. `g.args.scene` is what `--set scene=house` says: begin there, to look at a later part.
 `g.demo` is true on the title screen only (`shot --title` shows that run): start it where there is something to see. `g.auto` is true whenever the autopilot plays.
 
@@ -34,12 +37,12 @@ autopilot(g, s, pad) {
   if (enemy.alive && pad.shoot(enemy)) return;             // aims, waits for steady sights, spares bystanders; false without a free line
   pad.drive(road.route, { kmh: 180, skill: 0.9 });         // the player's car
   pad.land(strip.route);   pad.flyTo([800, -2000], { height: 300 });    // the player's aircraft
-  pad.set('aim', true);   pad.vector('move', 0, 1);   pad.look(0.4, 0);   pad.press('fire');   // buttons stay set, sticks -1..1
+  pad.set('aim', true);   pad.vector('move', 0, 1);   pad.look(0.4, 0);   pad.press('fire');   // sticks -1..1; what it does not set this time is let go
   g.ui.answer('yes');                                      // an open g.ui.ask
 }
 ```
 Give it a plan, not reflexes: a list of steps, the first that is not done. Let it lose sometimes: a game it always wins in half a minute is too easy, one it never
-wins is broken. `./gecam play games/x --runs 10` counts.
+wins is broken. `./gecam play games/x --runs 10` counts, and says of each run that does not end where the player stands and what the autopilot is at.
 
 **Going round the engine** `g.scene` is the three.js scene, `g.engine` everything underneath: `g.engine.use('tide', { step(dt) {}, frame(dt) {} }, 3.5)` adds a system, `g.engine.system('sky')`
 finds one. Order: your `update` 0, sky 1, player 2, people 3, vehicles 4, camera 8, sound 9, screen 10.

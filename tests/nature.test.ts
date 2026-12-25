@@ -12,6 +12,7 @@ import { fbm2, hash2, noise2 } from '../engine/src/place/nature/noise.ts';
 import { fern, litter, log, rock, snag, sticks, stump, tuft } from '../engine/src/place/nature/plants.ts';
 import { pose, post, solidOnly, Spacing } from '../engine/src/place/nature/planting.ts';
 import { branch, FOLIAGE, wideOf } from '../engine/src/place/nature/branches.ts';
+import { Brush, brake, HELD, holds, type Soft, tame } from '../engine/src/place/nature/brush.ts';
 import { bush, openTree, sheetsFor, WEARS } from '../engine/src/place/nature/crowns.ts';
 import { growsAt } from '../engine/src/place/nature/standing.ts';
 import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from '../engine/src/place/nature/trees.ts';
@@ -201,4 +202,40 @@ test('no marker is solid: a wheel that rolls onto a burning drum tips the plane 
   const m = new Markers(g, [strip, { ...strip, snow: true }], root, true, (p) => p.x); m.frame(); m.end();
   assert.ok(root.children.length >= 7, `${root.children.length} kinds of things`); for (const o of root.children) assert.equal(o.userData.solid, false, `${o.name} lets wheels and wings through`);
   assert.ok(lamps.length > 0 && lamps.length <= 16, `${lamps.length} lamps for all fires together`);
+});
+
+/** A game in which one can walk, without any picture: what undergrowth needs of it. */
+function walkable(plants: { kind: number; x: number; z: number; size: number }[], soft: Soft[]) {
+  const heard: { id: string; at: THREE.Vector3; gain: number; t: number }[] = [], shaken: number[] = [], systems = new Map<string, any>(), player: any = { position: new THREE.Vector3(), velocity: new THREE.Vector3(), head: new THREE.Vector3(0, 1.62, 0), heading: 0, grounded: true, vehicle: null, person: null, get speed() { return Math.hypot(this.velocity.x, this.velocity.z); } }, people: any = { all: [] };
+  const g: any = { time: 0, rng: { fork: () => new Random(5) }, player, cam: { position: new THREE.Vector3(0, 1.62, 0), shake: () => shaken.push(g.time) }, input: { rumble() {} }, sound: { play: (id: string, o: any) => (heard.push({ id, at: o.at.clone(), gain: o.gain, t: g.time }), { long: 10, from: 0, stop() {} }) }, engine: { use: (n: string, s: any) => systems.set(n, s) }, made: new Map([['player', player], ['people', people]]) };
+  const b = new Brush(g, soft, plants.map((p) => ({ y: 0, ...p }))), dt = 1 / 60;
+  /** `wish` m/s to the north for some seconds, as the player's own step does it. */
+  const walk = (wish: number, seconds: number, wild = 1) => { for (let i = 0; i < seconds * 60; i++) { b.step(dt, wild); systems.get('brush')?.step(dt); player.velocity.z += (-wish - player.velocity.z) * (1 - Math.exp(-dt * 11)); player.position.addScaledVector(player.velocity, dt); player.head.set(player.position.x, 1.62, player.position.z); g.cam.position.copy(player.head); g.time += dt; } return player.speed as number; };
+  return { g, b, player, people, heard, shaken, walk };
+}
+const SAPLING: Soft = { give: 1, high: 2.4, wide: 0.8, sound: 'leaves' }, GRASS: Soft = { give: 1, high: 0.5, wide: 0.4, sound: 'grass' }, thicket = (from: number, to: number) => Array.from({ length: Math.round(from - to) * 2 }, (_, i) => ({ kind: 0, x: (i % 3) * 0.35 - 0.35, z: from - i / 2, size: 1 }));
+test('undergrowth: the grid finds the plants round a body, and only those', () => {
+  const r = new Random(3), plants = Array.from({ length: 3000 }, () => ({ kind: r.int(0, 1), x: r.range(-40, 25), z: r.range(-10, 60), size: r.range(0.6, 1.3) })), { b } = walkable(plants, [SAPLING, GRASS]);
+  for (let k = 0; k < 60; k++) { const x = r.range(-45, 30), z = r.range(-15, 65), found: number[] = []; b.round(x, 0, z, 0.42, (i) => found.push(i)); const all = plants.flatMap((p, i) => (Math.hypot(p.x - x, p.z - z) < 0.42 + [SAPLING, GRASS][p.kind].wide * p.size * 0.5 ? [i] : [])); assert.deepEqual(found.sort((a, c) => a - c), all); }
+});
+test('undergrowth holds a walker to 0.7 of his pace, a trail and high grass do not, and in the air nothing is taken', () => {
+  for (const pace of [1.75, 4.6]) { const w = walkable(thicket(-6, -40), [SAPLING]); assert.ok(Math.abs(w.walk(pace, 1.1) - pace) < 0.02, 'full pace on the trail'); const v = w.walk(pace, 4); assert.ok(Math.abs(v / pace - HELD) < 0.03, `${pace} m/s: ${(v / pace).toFixed(2)} of the pace`); }
+  const grass = walkable(thicket(-1, -20), [GRASS]); assert.ok(grass.walk(1.75, 4) > 1.75 * 0.88, 'high grass holds a little'); assert.ok(holds(SAPLING, 1) > 3 * holds(GRASS, 1));
+  for (const dt of [1 / 30, 1 / 60, 1 / 120]) { let v = 3; for (let i = 0; i < 400; i++) { v *= brake(0.7, dt); v += (3 - v) * (1 - Math.exp(-dt * 11)); } assert.ok(Math.abs(v - 2.1) < 0.01, `at ${dt}: ${v}`); }
+  const j = walkable(thicket(2, -30), [SAPLING]); j.walk(1.75, 1); j.player.grounded = false; const before = j.player.speed; j.b.step(1 / 60, 1); assert.equal(j.player.speed, before);
+});
+test('undergrowth rustles where the plant stands: louder and more often the faster, silent for who stands still', () => {
+  const run = walkable(thicket(-1, -30), [SAPLING]), walk = walkable(thicket(-1, -30), [SAPLING]), still = walkable(thicket(1, -3), [SAPLING]); run.walk(4.6, 3); walk.walk(1.3, 3); still.walk(0, 3);
+  const loud = (w: typeof run) => w.heard.filter((h) => h.id === 'crawl_brush').reduce((a, h) => a + h.gain, 0) / Math.max(1, w.heard.length); assert.ok(run.heard.length > walk.heard.length && walk.heard.length >= 4, `${run.heard.length} and ${walk.heard.length} rustles`); assert.ok(loud(run) > 1.4 * loud(walk)); assert.equal(still.heard.length, 0);
+  for (const h of walk.heard) assert.ok(thicket(-1, -30).some((p) => Math.hypot(p.x - h.at.x, p.z - h.at.z) < 0.01), 'heard at a plant');
+  // Somebody else in the dark: heard where he pushes through, twenty metres from the player.
+  const w = walkable(thicket(0, -20).map((p) => ({ ...p, x: p.x + 20 })), [SAPLING]), it = { position: new THREE.Vector3(20, 0, 1), object: { visible: true } }; w.people.all.push(it); for (let i = 0; i < 180; i++) { it.position.z -= 1.4 / 60; w.walk(0, 1 / 60); } assert.ok(w.heard.length >= 3 && w.heard.every((h) => h.at.x > 18), `${w.heard.length} heard`); assert.equal(w.shaken.length, 0); it.object.visible = false; const n = w.heard.length; for (let i = 0; i < 120; i++) { it.position.z -= 1.4 / 60; w.walk(0, 1 / 60); } assert.equal(w.heard.length, n, 'who is not there is not heard');
+});
+test('a sapling slaps the lens of whoever runs, not of whoever walks; `wild` 0 switches everything off', () => {
+  const run = walkable(thicket(-3, -30), [SAPLING]), walk = walkable(thicket(-3, -30), [SAPLING]), off = walkable(thicket(-3, -30), [SAPLING]); run.walk(4.6, 4); walk.walk(1.75, 6); assert.ok(run.shaken.length >= 2, `${run.shaken.length} slaps`); assert.equal(walk.shaken.length, 0); run.shaken.forEach((t, i) => assert.ok(!i || t - run.shaken[i - 1] > 0.74, 'not one upon the other'));
+  assert.ok(Math.abs(off.walk(4.6, 4, 0) - 4.6) < 0.01); assert.equal(off.heard.length + off.shaken.length + off.b.count + off.b.awake, 0); assert.equal(tame('forest.wild', 0), 0); for (const v of [2, -1, NaN, 'no', true]) assert.throws(() => tame('forest.wild', v), /1 for undergrowth/);
+});
+test('undergrowth costs the processor next to nothing', () => {
+  const r = new Random(8), w = walkable(Array.from({ length: 30000 }, () => ({ kind: r.int(0, 1), x: r.range(-120, 120), z: r.range(-120, 120), size: 1 })), [SAPLING, GRASS]); for (let i = 0; i < 12; i++) w.people.all.push({ position: new THREE.Vector3(r.range(-20, 20), 0, r.range(-20, 20)), object: { visible: true } });
+  w.walk(2, 2); const t = performance.now(); w.walk(2, 10); const ms = (performance.now() - t) / 600; assert.ok(ms < 0.25, `${ms.toFixed(3)} ms a step`); assert.ok(w.b.count <= 8);
 });

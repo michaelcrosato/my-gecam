@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Euler, Vector3 } from 'three/webgpu';
 import { BodyMotion, HOLDS, type HoldId } from '../engine/src/camera/motion.ts';
+import { Electronics } from '../engine/src/camera/electronics.ts';
 import { MODELS } from '../engine/src/camera/models.ts';
 
 /** Spread of pan, tilt and roll in degrees and of their speed in degrees per second. The plain filter here keeps some of the slow drift that the measuring lab takes out, so pans read about half as much again. */
@@ -23,6 +24,25 @@ describe('camera in human hands', () => {
   test('a tripod is almost still', () => assert.ok(film('tripod').shake[0] < 0.1));
   test('shake 0 keeps the picture steady, whatever the legs do', () => { const r = film('hand', { speed: 4.6, shake: 0 }); assert.ok(Math.max(...r.shake) < 0.001, r.shake.join()); });
   test('the same seed moves the same way', () => { assert.deepEqual(film('hand', { speed: 2, seconds: 5 }).last, film('hand', { speed: 2, seconds: 5 }).last); assert.notDeepEqual(film('hand', { seconds: 5, seed: 1 }).last, film('hand', { seconds: 5, seed: 2 }).last); });
+});
+describe('exposure after a flash', () => {
+  /** The gain in stops while a grey card is lit with so many lux, field by field. `slow` leaves the fast control out. */
+  const watch = (lux: (t: number) => number, seconds: number, slow = false): number[] => {
+    const m: any = slow ? { ...MODELS.vhs, film: {} } : MODELS.vhs, e = new Electronics(m), out: number[] = []; let meter: Float32Array | undefined, at = 0;
+    for (let i = 0; i < seconds * 60; i++) { const s = e.update(1 / 60, meter, at, () => 0.5); out.push(Math.log2(s.exposure)); at = s.exposure; meter = new Float32Array(32 * 24 * 8); const l = (lux(i / 60) * 0.3 * at) / Math.PI; for (let k = 0; k < 768; k++) { meter.fill(l, k * 8, k * 8 + 3); meter[k * 8 + 4] = meter[k * 8 + 5] = 0.3; meter[k * 8 + 6] = l > 1 ? 1 : 0; } }
+    return out;
+  };
+  const shot = (dark: number, flash: number) => (t: number) => (Math.abs(t - 3) < 0.005 ? flash : dark), most = (a: number[], b: number[]) => Math.max(...a.map((x, i) => Math.abs(x - b[i])));
+  test('a shot in the dark: the next fields are one to three stops darker, and it comes back within a second', () => {
+    const r = watch(shot(1, 300), 5), before = r[179], low = Math.min(...r.slice(181, 186)); assert.ok(before - low > 1 && before - low < 3.3, `${before - low} stops`);
+    assert.ok(before - r[181 + 12] > 0.5, 'not back after a fifth of a second'); assert.ok(before - r[181 + 60] < 0.35, `${before - r[181 + 60]} left after a second`);
+  });
+  test('by daylight, and on film, nothing of it', () => { assert.ok(most(watch(shot(20000, 20300), 5), watch(shot(20000, 20300), 5, true)) < 1e-9); assert.ok(most(watch(shot(3000, 60000), 5), watch(shot(3000, 60000), 5, true)) < 1e-9, 'no gain in use, nothing to take away'); });
+  test('pans from a dark room to a window go as slowly as ever', () => { for (const fields of [15, 40, 120]) { const pan = (t: number) => 2 * 2 ** (8 * Math.min(1, Math.max(0, (t - 3) * 60 / fields))); assert.ok(most(watch(pan, 6), watch(pan, 6, true)) < 1e-9, `${fields} fields`); } });
+  test('police strobes and dying tubes do not make the picture pump', () => {
+    const strobe = (t: number) => ((t * 2.4) % 1 < 0.25 ? 60 : 4), tube = (t: number) => { const w = Math.sin(t * 47) * Math.sin(t * 13.7) + Math.sin(t * 3.1); return w > -0.1 ? 3 : 38; }; // as the lamps of the engine flicker
+    for (const f of [strobe, tube]) assert.ok(most(watch(f, 30).slice(240), watch(f, 30, true).slice(240)) < 0.12);
+  });
 });
 test('every camera model is complete', () => { for (const [id, m] of Object.entries(MODELS) as [string, any][]) { assert.equal(m.id, id); assert.ok(m.about.length > 20); assert.ok(m.tape || m.film, `${id} records on nothing`); assert.ok(m.rate === (m.film ? 24 : 60)); } });
 test('a shot is rated as an editor would', async () => {

@@ -69,6 +69,8 @@ export class Engine {
   private systems = new Map<string, System>();
   private order = new Map<string, number>();
   private context: GPUCanvasContext;
+  /** While this is set the world stands still and only this runs, once per step; the camera goes on recording. For a sheet of paper held in front of the lens (ui.note). */
+  still: ((dt: number) => void) | null = null;
   private pictureDebt = 1;
   private format: GPUTextureFormat;
 
@@ -126,6 +128,7 @@ export class Engine {
 
   /** One sixtieth of a second of game time. */
   step(): void {
+    if (this.still) { this.pictureDebt += this.view.model.rate / 60; this.still(Engine.dt); return; }
     this.time += Engine.dt;
     this.tick++;
     this.scripts.step(Engine.dt);
@@ -215,6 +218,7 @@ export class Engine {
     this.heat = 0;
     this.rng = new Random(seed);
     this.time = this.tick = 0;
+    this.still = null;
     this.fade = 1;
     this.pictureDebt = 1;
     this.view.cut();

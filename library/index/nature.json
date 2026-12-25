@@ -2187,7 +2187,9 @@
    "veg_ground_rot",
    "veg_ground_moss",
    "veg_ground_mud",
-   "veg_ground_cliff"
+   "veg_ground_cliff",
+   "crawl_brush",
+   "twig_snap"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",
@@ -2249,7 +2251,9 @@
    "veg_leaf_atlas",
    "veg_spray_fir",
    "veg_spray_spruce",
-   "veg_twigs_bare"
+   "veg_twigs_bare",
+   "crawl_brush",
+   "twig_snap"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",
@@ -2294,7 +2298,9 @@
    "barn_red",
    "grain_silo",
    "hay_bale",
-   "power_pole_simple"
+   "power_pole_simple",
+   "crawl_brush",
+   "twig_snap"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",
@@ -2335,7 +2341,9 @@
    "veg_spray_fir",
    "veg_spray_pine",
    "veg_spray_spruce",
-   "veg_twigs_bare"
+   "veg_twigs_bare",
+   "crawl_brush",
+   "twig_snap"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",
@@ -2376,7 +2384,9 @@
    "veg_spray_fir",
    "veg_spray_pine",
    "veg_spray_spruce",
-   "veg_twigs_bare"
+   "veg_twigs_bare",
+   "crawl_brush",
+   "twig_snap"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",
@@ -2420,7 +2430,9 @@
    "veg_twigs_bare",
    "bench_street",
    "picnic_table",
-   "swing_set"
+   "swing_set",
+   "crawl_brush",
+   "twig_snap"
   ],
   "bytes": 0,
   "licence": "CC0-1.0",

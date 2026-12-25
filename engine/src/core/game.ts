@@ -7,12 +7,13 @@ import { PARTS, type PartName } from '../parts.ts';
 import type { Assets } from './assets.ts';
 import { choose, fail, options } from './errors.ts';
 import type { Random } from './random.ts';
+import type { Saved } from './saved.ts';
 import type { Running, Sequence } from './script.ts';
 
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
-    title: 'string', subtitle: 'string?', seed: ['number', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
+    title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
     controls: 'walk|shooter|drive|fly|camera', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function',
   }) as GameSpec<S>;
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
@@ -34,6 +35,11 @@ export class GameRun implements Game {
   readonly args: Readonly<Record<string, string>>;
   /** What the checkpoint kept, when this run starts from one; else null. */
   readonly from: any;
+  /** Which run of its kind this is; the same seed gives the same run. */
+  readonly seed: number;
+  /** Runs this player has played before this one since the game was opened. */
+  readonly tries: number;
+  readonly saved: Saved;
   onCheckpoint: ((name: string, data: unknown) => void) | null = null;
   over: Results | null = null;
   /** Everything the test report wants to know: [seconds, words]. */
@@ -42,8 +48,8 @@ export class GameRun implements Game {
   /** Parts of the engine this run touched, and which places it generated: the packer leaves the rest out. */
   get parts(): string[] { return [...this.made.keys(), ...((this.made.get('place') as any)?.built ?? [])]; }
 
-  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string> = {}, from: unknown = null, auto = demo) {
-    this.auto = auto;
+  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string>, from: unknown, auto: boolean, saved: Saved, seed = 1, tries = 0) {
+    this.auto = auto; this.saved = saved; this.seed = seed; this.tries = tries;
     this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.input = input; this.assets = assets; this.demo = demo;
   }
 

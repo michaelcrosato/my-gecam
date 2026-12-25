@@ -19,6 +19,7 @@ import type { MicSpec } from './recorder-core.ts';
 import { LAYOUT, type StudioMail } from './studio-core.ts';
 import { STUDIO, studioSource, Tape } from './tape.ts';
 import { Surroundings, type Way, Ways } from './surroundings.ts';
+import { Turns } from './turns.ts';
 
 const AIR = 343, P0 = 2e-5, { HEAD, ECHO, SOUND, ENGINE } = LAYOUT, MOST = 44, RAD = Math.PI / 180;
 const amp = (d: number): number => 10 ** (d / 20), dB = (x: number): number => 20 * Math.log10(x > 1e-12 ? x : 1e-12), clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
@@ -52,7 +53,7 @@ class Source implements Playing {
   small = false;
   /** Laid over the programme: factor from pascal to the recorded signal. */
   mix = 0;
-  /** Waits in the commentary booth; called when it is its turn. */
+  /** Set while it waits for its turn; called when that has come. */
   turn: (() => void) | null = null;
   away = -1; pace = 0; look = 0; checked = false;
   readonly way: Way = { db: 0, hz: 20000, via: null, length: 0 };
@@ -72,8 +73,15 @@ export interface Speech {
   at?: Target | Place;
   /** Through a radio set, telephone or loudspeaker. */
   radio?: boolean | LinkId;
-  /** Commentary: spoken in a booth and laid over the finished recording. One line waits for the other, unless it may `interrupt`. */
+  /**
+   * With `at`: talks over the others instead of waiting for them. Without: commentary, spoken in a booth and laid over the finished recording; there one line
+   * waits for the other, unless it may `interrupt`.
+   */
   over?: boolean; interrupt?: boolean;
+  /** Said even if others keep talking for more than four seconds; otherwise it is dropped by then. */
+  must?: boolean;
+  /** Called when it begins, for whoever moves lips and hands to it; then he also writes the caption. */
+  begins?: (seconds: number) => void;
   /** Written before the line in the captions. */
   name?: string;
 }
@@ -197,26 +205,32 @@ export class Sound implements SoundPart {
   }
 
   /**
-   * One spoken line. Used by Person.say; call it for narrators, radios, commentators and voices without a body.
-   * `over`: spoken in a studio or a commentary booth and laid over the finished recording, which goes down meanwhile. The booth speaks one line after the
-   * other; `interrupt` breaks into what is being said and drops what was waiting.
+   * One spoken line. Used by Person.say; call it for narrators, radios, commentators and voices without a body. People close to each other, the player and his
+   * radio take turns (turns.ts): the line begins when nobody else is talking; `done` when it has ended or was dropped.
+   * `over`: talks over the others. Without a place it is spoken in a studio or a commentary booth and laid over the finished recording, which goes down
+   * meanwhile. The booth speaks one line after the other; `interrupt` breaks into what is being said and drops what was waiting.
    */
   speak(text: string, o: Speech): Spoken {
-    const { u, over, link, room, who, target, rate, p, hit } = this.script('sound.speak', text, o); let clip = hit ?? this.stand(p); if (room) clip = through(clip, room);
+    const { u, booth, link, room, who, target, rate, p, hit } = this.script('sound.speak', text, o); let clip = hit ?? this.stand(p); if (room) clip = through(clip, room);
     // The voice is as loud as somebody of that mood speaks, and louder where it is noisy, as people do without thinking.
-    const spl = link ? LINKS[link].spl : p.spl + clamp((this.level2 - 62) * 0.4, 0, 12), near = !!link && !over && (!u.at || !!who), one = (amp(spl) * P0 * (near ? 0.55 : 1)) / (clip.info.pa * speechLevel(clip)), s = new Source(clip, { gain: u.gain * one, rate, loop: false, target }); s.speech = true; s.hushed = p.how === 'air'; s.person = who; s.name = p.text;
-    s.beam = link ? 5 : 6; s.size = 0.25; const seconds = clip.seconds / rate, norm = 1 / Math.max(1e-5, clip.top * 0.8);
-    const begins = (): void => { if (!who) (this.g.ui as any).subtitle?.(text, { ...(u.name ? { who: u.name } : {}), seconds: seconds + 0.6 }); this.begin(s); this.g.log(`says ${who?.name ?? u.name ?? u.voice}: ${p.text}`); };
-    if (over) {
-      s.place = 'over'; s.mix = (p.how === 'loud' ? 0.2 : 0.17) / (P0 * amp(spl)); s.turn = begins;
-      if (u.interrupt) { this.hushBooth(); this.speaking?.stop(0.12); this.speaking = null; this.rest = 0; } this.waiting.push(s);
-    } else {
+    const spl = (): number => (link ? LINKS[link].spl : p.spl + clamp((this.level2 - 62) * 0.4, 0, 12)), near = !!link && !booth && (!u.at || !!who), unit = (): number => (amp(spl()) * P0 * (near ? 0.55 : 1)) / (clip.info.pa * speechLevel(clip));
+    let one = unit(); const s = new Source(clip, { gain: u.gain * one, rate, loop: false, target }), seconds = clip.seconds / rate, norm = 1 / Math.max(1e-5, clip.top * 0.8); s.speech = true; s.hushed = p.how === 'air'; s.person = who; s.name = p.text; s.beam = link ? 5 : 6; s.size = 0.25;
+    s.turn = () => {
+      s.turn = null; if (!booth) { const g = s.gain / one; one = unit(); s.gain = g * one; } else s.mix = (p.how === 'loud' ? 0.2 : 0.17) / one / clip.info.pa / speechLevel(clip);
+      if (u.begins) u.begins(seconds); else if (!who) (this.g.ui as any).subtitle?.(text, { ...(u.name ? { who: u.name } : {}), seconds: seconds + 0.6 }); this.begin(s); this.g.log(`says ${who?.name ?? u.name ?? u.voice}: ${p.text}`);
+    };
+    if (booth) { s.place = 'over'; if (u.interrupt) { this.hushBooth(); this.speaking?.stop(0.12); this.speaking = null; this.rest = 0; } this.waiting.push(s); }
+    else {
       // A radio is heard from the set next to the camera, wherever the speaker is.
       if (near) s.place = 'camera'; else if (u.at === undefined) { s.place = 'camera'; s.behind = true; } else if (!target) s.at.copy(this.g.world.point(u.at as Place));
-      begins();
+      // Somebody whose lips and hands cannot wait (no `begins`) starts at once; the others still wait for him.
+      if (u.over || (who && !u.begins)) s.turn();
+      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud, radio: !!link && link !== 'megaphone', mine: s.behind || (!!who && who === (this.g.player.person as unknown)), must: u.must, breath: this.rng.range(0.15, 0.4), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
     }
-    return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade = 0.08) => { const i = this.waiting.indexOf(s); if (i < 0) s.stop(fade); else { this.waiting.splice(i, 1); s.over = true; } } };
+    return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade = 0.08) => { if (!s.turn) { s.stop(fade); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
   }
+  /** The g.run sequence at work right now, if any. */
+  private sequence(): unknown { const l = (this.g.engine as any)?.scripts?.list; return Array.isArray(l) ? l.find((r: any) => r.inside) ?? null : null; }
   /** Names a line that may be spoken later, with the same options as `speak`, so that it gets a voice even if the autopilot never comes to it: for lines kept in tables. */
   prepare(text: string, o: Speech): void { this.script('sound.prepare', text, o); }
   /** Seconds until nobody in the commentary booth has anything left to say; 0 = silence. Small remarks can wait for that. */
@@ -225,22 +239,22 @@ export class Sound implements SoundPart {
   /** Checks a line and writes it down for the voice tool. */
   private script(where: string, text: string, o: Speech) {
     if (typeof text !== 'string' || !text.trim()) fail(where, `the line is ${JSON.stringify(text)}`, "write what is said: g.sound.speak('All units, stand by.', { voice: 'woman_dispatcher', radio: true }).");
-    const u = options(where, o, { voice: 'string', at: 'point|object?', radio: ['boolean|string', false], mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], loud: ['boolean', false], gain: ['number', 1], over: 'boolean?', interrupt: ['boolean', false], name: 'string?' });
+    const u = options(where, o, { voice: 'string', at: 'point|object?', radio: ['boolean|string', false], mood: ['calm|happy|angry|scared|sad|tired|hurt|drunk', 'calm'], loud: ['boolean', false], gain: ['number', 1], over: 'boolean?', must: ['boolean', false], interrupt: ['boolean', false], name: 'string?', begins: 'function?' });
     choose(where, 'voice', u.voice as string, CAST as Record<string, unknown>); const named = u.voice as VoiceId, target = isTarget(u.at) ? (u.at as Target) : null, who = target && typeof (target as any).say === 'function' ? (target as Person) : null;
-    const link: LinkId | null = u.radio === true ? 'police' : u.radio ? (choose(where, 'radio', u.radio as string, LINKS) && (u.radio as LinkId)) : null, over = u.over ?? (u.at === undefined && !link && OFF.test(named));
-    if (over && u.at !== undefined) fail(where, 'a line cannot be laid over the programme and come from a place in the world', 'leave out `at` for a commentator or narrator, or leave out `over` for somebody who is there.');
-    if (u.interrupt && !over) fail(where, '`interrupt` is for the commentary booth', "add over: true. In the world people talk at the same time, and a person's new line ends his last one by itself.");
+    const link: LinkId | null = u.radio === true ? 'police' : u.radio ? (choose(where, 'radio', u.radio as string, LINKS) && (u.radio as LinkId)) : null, booth = u.at === undefined && (u.over ?? (!link && OFF.test(named)));
+    if (u.interrupt && !booth) fail(where, '`interrupt` is for the commentary booth', 'in the world write over: true to talk over the others; for a commentator add over: true and leave out `at`.');
     const throat = this.throat(named, who), p = plan(text, throat.voice, u.mood, u.loud); if (!p.text) fail(where, `"${text}" holds only a stage direction`, 'add the words that are spoken.');
-    const key = keyOf(p), hit = this.lines.find(p, key), room = link ?? (over ? roomOf(p.voice) : null);
+    const key = keyOf(p), hit = this.lines.find(p, key), room = link ?? (booth ? roomOf(p.voice) : null);
     if (!this.asked.has(key)) this.asked.set(key, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}), ...(who ? { who: who.name } : {}), found: !!hit });
-    return { u, over, link, room, who, target, rate: throat.rate * (u.mood === 'drunk' ? 0.93 : 1), p, hit };
+    return { u, booth, link, room, who, target, rate: throat.rate * (u.mood === 'drunk' ? 0.93 : 1), p, hit };
   }
   /** One at a time speaks in the booth; the next one waits until he has finished, and takes a breath. */
   private commentary(dt: number): void {
     if (this.speaking) { if (!this.speaking.done) return; this.speaking = null; } if ((this.rest -= dt) > 0) return;
-    const s = this.waiting.shift(); if (!s) return; const begins = s.turn!; s.turn = null; this.speaking = s; this.rest = this.rng.range(0.1, 0.28); begins();
+    const s = this.waiting.shift(); if (!s) return; this.speaking = s; this.rest = this.rng.range(0.1, 0.28); s.turn?.();
   }
   private hushBooth(): void { for (const s of this.waiting) s.over = true; this.waiting.length = 0; }
+  private turns = new Turns();
 
   /** Music laid over the finished programme: titles, credits, the score of a documentary, a jingle. With `from` it comes from a loudspeaker in the scene instead. */
   music(id: string | null, o: { from?: Target; gain?: number; over?: boolean } = {}): Playing {
@@ -272,7 +286,7 @@ export class Sound implements SoundPart {
 
   // ------------------------------------------------------------------------------------------------ one step
   step(dt: number): void {
-    this.speakers(); this.commentary(dt);
+    this.speakers(); this.commentary(dt); this.turns.step(this.g.time, dt);
     const g = this.g, cam = g.cam as any, f = this.numbers;
     // The microphone sits on the camera.
     this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion);
@@ -289,6 +303,7 @@ export class Sound implements SoundPart {
     for (let i = 0; i < live.length; i++) {
       const s = live[i]; s.t += dt * s.rate;
       if (s.loop && s.t > 1e5) s.t -= 1e5;
+      if (s.speech && s.ending < 0 && (s.person as any)?.alive === false) s.ending = 0.12; // the dead do not finish their sentences
       if (s.ending >= 0) { if (s.id) this.out?.send({ stop: s.id, fade: s.ending }); s.over = true; }
       if (s.over || s.done) { s.over = true; continue; }
       live[k++] = s;
@@ -324,7 +339,7 @@ export class Sound implements SoundPart {
     if (cut && this.g.time > 0.5) this.out.send({ cut: true });
     if (this.tape) this.tape.step(f, n, this.level2, this.sources, this.motors, this.inside); else { const m = f.slice(0, n); this.out.send({ step: m }, [m.buffer]); }
   }
-  end(): void { this.hushBooth(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
+  end(): void { this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
 
   // ------------------------------------------------------------------------------------------------ inside
   /** Finds the loudspeakers as soon as the browser allows them, and keeps them awake while the game runs. */

@@ -6,12 +6,14 @@ import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import { ACTS, GAITS } from './acts.ts';
 import { Body, clamp, ease, type Held, type Layer, UPPER } from './body.ts';
+import { Checked, degrees, guard } from './checked.ts';
 import type { Clip } from './clips.ts';
 import { mouthOf } from './face.ts';
 import type { People } from './index.ts';
 import { Limp } from './limp.ts';
 import { Afraid, type FearOptions, Fighter, type FightOptions } from './mind.ts';
 import type { Prototype } from './load.ts';
+import { Stalker, type StalkOptions } from './stalk.ts';
 import { J, JOINTS } from './rig.ts';
 
 const RAD = Math.PI / 180, turnTo = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
@@ -31,7 +33,7 @@ export class Person implements Contract {
   readonly object: Object3D;
   readonly position: Vector3;
   /** Metres per second over the ground. */
-  readonly velocity = new Vector3();
+  readonly velocity: Vector3 = new Checked('velocity', this);
   readonly child: boolean;
   readonly rng: Random;
   health: number;
@@ -74,15 +76,17 @@ export class Person implements Contract {
   private wobble = [0, 0, 0, 0];
   private gone = false;
   private since = 0;
+  /** When he came into the game, on its clock. */
+  readonly born: number;
 
   constructor(g: Game, people: People, proto: Prototype, o: { at: Vector3; heading: number; name: string; voice?: string; mood: Mood; health: number; rng: Random; original: boolean }) {
-    this.g = g; this.people = people; this.id = proto.id; this.name = o.name; this.rng = o.rng; this.mood = o.mood; this.health = o.health; this.child = proto.child;
+    this.g = g; this.born = g.time; this.people = people; this.id = proto.id; this.name = o.name; this.rng = o.rng; this.mood = o.mood; this.health = o.health; this.child = proto.child;
     this.voice = o.voice ?? voiceFor(proto);
     this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original);
-    this.object = this.body.root; this.object.name = o.name; this.position = this.object.position; this.position.copy(o.at);
+    this.object = this.body.root; this.object.name = o.name; this.position = guard(this.object, this); this.position.copy(o.at);
     this.object.userData.person = this;
     this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: proto.height * this.body.scale[1] };
-    this.h = o.heading; this.idleIn = o.rng.range(1, 9);
+    this.h = degrees(o.heading, 'people.add', o.name); this.idleIn = o.rng.range(1, 9);
     this.body.ground = (x, z, y) => people.ground(x, z, y);
     this.body.onStep = (_left, x, z) => { const v = this.speed; if (!this.driven && v > 0.25) (g.sound as any).contact('step', this.surface, stepAt.set(x, this.position.y, z), 0.18 + Math.min(0.75, v * 0.13)); };
     this.settle(true);
@@ -106,7 +110,7 @@ export class Person implements Contract {
   /** Low, for whatever reason: harder to see, harder to hit. */
   get crouching(): boolean { return this.low || this.body.duck > 0.5 || !!this.hurting; }
   get heading(): number { return ((this.h % 360) + 360) % 360; }
-  set heading(v: number) { this.h = v; this.wantHeading = null; }
+  set heading(v: number) { this.h = degrees(v, 'person.heading', this.name); this.wantHeading = null; }
   /** The vehicle or thing the person sits in. */
   get riding(): Object3D | null { return this.seat?.object ?? null; }
   /** What the person is busy with: 'walk', the name of an act, 'talk', 'down', or 'stand'. */
@@ -151,7 +155,7 @@ export class Person implements Contract {
     pick(); const t = this.go(() => { const d = away(); if (Math.hypot(d.x - this.position.x, d.z - this.position.z) > v.until) { t.keep = false; t.near = 50; } else if (this.position.distanceTo(goal) < 2) pick(); return goal; }, 0.5, this.pace({ run: true }), true); return t;
   }
   stop(): void { if (this.deed?.name === 'wounded') return; this.trip?.end(); this.trip = null; this.stopDeed(false); this.facing?.end(); this.facing = null; this.wantHeading = null; }
-  face(f: Facing): Done { if (!this.able) return FINISHED; this.facing?.end(); this.wantHeading = this.g.world.heading(f, this.position); return (this.facing = new Task()); }
+  face(f: Facing): Done { if (!this.able) return FINISHED; this.facing?.end(); this.wantHeading = degrees(this.g.world.heading(f, this.position), 'person.face', this.name); return (this.facing = new Task()); }
   lookAt(what: Target | Place | null): void { this.eyes = what === null ? null : isPlace(what) ? this.g.world.point(what) : what; this.glance = null; }
   /** Looks there for a moment, then goes back to what it was watching. */
   glanceAt(what: Target | Place, seconds = 1.2): void { this.glance = { at: isPlace(what) ? this.g.world.point(what) : what, until: this.g.time + seconds }; }
@@ -225,7 +229,7 @@ export class Person implements Contract {
   aimAt(what: Target | Place | null): void { this.aiming = what === null || this.hurting ? null : isPlace(what) ? (Array.isArray(what) ? this.g.world.point(what) : (what as Vector3)) : what; if (this.aiming && this.child) this.refuse('aimAt'); }
   /** Weapon or tool ready in both hands (1) or carried at rest (0). */
   get ready(): number { return this.body.alert; }
-  set ready(v: number) { this.body.alert = clamp(v, 0, 1); }
+  set ready(v: number) { if (!Number.isFinite(v)) fail('person.ready', `it is ${v}`, 'give a number from 0, carried at rest, to 1, up in both hands.'); this.body.alert = clamp(v, 0, 1); }
   /** Point the held thing really points at, with the wavering of the arms. */
   aimPoint(out = new Vector3()): Vector3 { return out.copy(this.aimed); }
   private reloading: Task | null = null; private reloadLeft = 0; private reloadFor = 1;
@@ -267,7 +271,8 @@ export class Person implements Contract {
   // ---------------------------------------------------------------------------------------------- minds
   fight(o: FightOptions = {}): Done { if (this.child) this.refuse('fight'); this.mind?.end(); this.habitEnds(); const m = new Fighter(this, this.g, this.people, o); this.mind = m; return m; }
   fear(o: FearOptions): Done { this.mind?.end(); const m = new Afraid(this, this.g, this.people, o); this.mind = m; return { get done() { return m.state === 'gave up'; } }; }
-  /** Ends `fight` or `fear` from outside: lowers the weapon, stands easy, takes orders again. */
+  stalk(who: Target, o: StalkOptions = {}): Stalker { if (this.child) this.refuse('stalk'); this.mind?.end(); this.habitEnds(); const m = new Stalker(this, this.g, this.people, who, o); this.mind = m; return m; }
+  /** Ends `fight`, `fear` or `stalk` from outside: lowers the weapon, stands easy, takes orders again. */
   peace(): void { this.mind?.end(); this.mind = null; this.aimAt(null); this.ready = 0; this.strafing = null; this.body.duck = this.low ? 1 : 0; this.gait(null); if (this.able) this.stop(); this.mood = 'calm'; }
   private habitEnds(): void { this.habit?.end(); this.habit = null; }
   /** Walks to a seat and sits down on it. A sofa or chair is faced away from by itself. */
@@ -371,7 +376,7 @@ export class Person implements Contract {
   private marked = [0, 0]; private markIn = 0; private hung = 0;
   private mark(): void { this.marked[0] = this.position.x; this.marked[1] = this.position.z; this.markIn = 0.7; this.hung = 0; }
   /** Stands in the way of others: not the dead, the lying, the sitting. */
-  get solid(): boolean { return this.alive && !this.driven && !this.seat && !this.seated && !this.hurting && !(this.deed && /^(lie|sleep|fall|get_up|stumble|knocked)/.test(this.deed.name)); }
+  get solid(): boolean { return this.alive && this.object.visible && !this.driven && !this.seat && !this.seated && !this.hurting && !(this.deed && /^(lie|sleep|fall|get_up|stumble|knocked)/.test(this.deed.name)); }
   /** Seconds for which the player has pushed him where there is no room to give way. */
   pressed = 0;
   /** What he is doing keeps him where he is: he sits, leans, repairs. Whoever only stands there, hands up or not, can be moved. */

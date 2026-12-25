@@ -5,12 +5,13 @@ import { atDusk } from './system.ts';
 import type { Random } from '../../core/random.ts';
 import { type BuiltHouse, type Construction, construct, placeOf } from './assemble.ts';
 import type { State } from './furnish.ts';
-import { cutDoor, cutWindow, furnishStreet, park, roadway, room } from './house.ts';
+import { closetIn, cutCloset, cutDoor, cutWindow, furnishStreet, park, roadway, room } from './house.ts';
 import { cellOf, Look } from './look.ts';
 import type { V3 } from './mesh.ts';
 import { awning, boardFence, cornice, front, type FrontHole, Garden, steps, tileOr, wire, wireFence } from './outside.ts';
 import { Plan } from './plan.ts';
 import { flatRoof, nameRooms, skin, STATE_RULE } from './rooms.ts';
+import { SEED, seeded } from './seed.ts';
 import { surround } from './surround.ts';
 
 export interface RowhouseOptions {
@@ -19,7 +20,7 @@ export interface RowhouseOptions {
   locked?: boolean;
   /** The street with the rows of neighbours, and the alley behind. */
   street?: boolean;
-  cars?: number; seed?: string;
+  cars?: number; seed?: string | number;
 }
 const DROP = 0.62, W = 4.4, H = 2.62, FLOOR = 0.3, TOP = 2 * H + FLOOR + 0.05;
 export interface FrontStyle { wall: any; trim: any; stone: any; steps: any; w: number; side: boolean; wide: boolean; cornice: any; awning: string | null; boarded: number; lamps: number; door: string }
@@ -30,7 +31,7 @@ export function rowStyle(look: Look, r: Random, age: number): FrontStyle {
 }
 /** Openings of a two-storey front, x from 0 to w. */
 export function rowHoles(s: FrontStyle, r: Random, night: boolean, y = 0): FrontHole[] {
-  const dx = s.side ? 0.75 : s.w - 0.75, out: FrontHole[] = [{ a: dx - 0.48, b: dx + 0.48, y0: y, y1: y + 2.55, kind: 'door', color: s.door, lit: night && r.chance(0.3) }], c = s.side ? (s.w + 1.35) / 2 : (s.w - 1.35) / 2, lit = () => night && r.chance(s.lamps), k = s.boarded ? 'boarded' : 'window';
+  const dx = s.side ? 0.75 : s.w - 0.75, out: FrontHole[] = [{ a: dx - 0.48, b: dx + 0.48, y0: y, y1: y + 2.55, kind: 'door', color: s.door, lit: r.chance(0.3) && night }], c = s.side ? (s.w + 1.35) / 2 : (s.w - 1.35) / 2, lit = () => r.chance(s.lamps) && night, k = s.boarded ? 'boarded' : 'window';
   if (s.wide) out.push({ a: c - 0.95, b: c + 0.95, y0: y + 0.85, y1: y + 2.35, kind: k, lit: lit() }); else for (const d of [-0.68, 0.68]) out.push({ a: c + d - 0.44, b: c + d + 0.44, y0: y + 0.8, y1: y + 2.45, kind: k, lit: lit() });
   const n = s.w > 4.2 && r.chance(0.4) ? 3 : 2; for (let i = 0; i < n; i++) { const m = (s.w * (i + 0.5)) / n; out.push({ a: m - 0.44, b: m + 0.44, y0: y + H + FLOOR + 0.6, y1: y + H + FLOOR + 2.15, kind: s.boarded && r.chance(0.7) ? 'boarded' : 'window', lit: lit() }); }
   return out;
@@ -45,7 +46,7 @@ export function rowShell(c: Construction, r: Random, s: FrontStyle, deep = 12, b
   if (s.awning) b.at(s.side ? s.w / 2 - 0.2 : 0.15, DROP + 2.75, 0, 0, () => awning(b, look, s.w / 2 + 0.05, 0, 0.85, s.awning!));
   if (r.chance(0.4)) { const x = s.w * r.pick([0.25, 0.75]), y = DROP + H + FLOOR + 0.62; if (look.has('aircon_window')) c.g.props.add('aircon_window', { on: c.zone('outside'), at: worldIn(c, b, x, y, 0.02), facing: facingIn(b), solid: false }); }
   b.box(tar, 0, top - 0.35, -deep, s.w, top - 0.32, 0, 'Y'); b.box(s.wall, 0, top - 0.35, -0.3, s.w, top + 0.02, -0.02, 'Yz'); b.bar(look.paint('#5a5650', { rough: 0.6, metal: 0.5, age: 0.6 }), [[s.w - 0.02, top - 0.4, 0.05], [s.w - 0.02, 0.1, 0.05]], 0.045, 7);
-  if (back) b.at(s.w, 0, -deep, 180, () => front(b, look, r, { w: s.w, h: top - 0.35, wall: s.wall, trim: s.trim, holes: [{ a: 0.5, b: 1.35, y0: DROP - 0.1, y1: DROP + 2, kind: 'door', color: '#6a6a60' }, { a: 2.3, b: 3.3, y0: DROP + 0.9, y1: DROP + 2.2, kind: 'window', lit: night && r.chance(0.3) }, { a: 0.6, b: 1.5, y0: DROP + H + 0.9, y1: DROP + H + 2.3, kind: 'window', lit: night && r.chance(0.3) }, { a: 2.7, b: 3.6, y0: DROP + H + 0.9, y1: DROP + H + 2.3, kind: 'window', lit: night && r.chance(0.3) }], age: 0.7, deep: 0.1 }));
+  if (back) b.at(s.w, 0, -deep, 180, () => front(b, look, r, { w: s.w, h: top - 0.35, wall: s.wall, trim: s.trim, holes: [{ a: 0.5, b: 1.35, y0: DROP - 0.1, y1: DROP + 2, kind: 'door', color: '#6a6a60' }, { a: 2.3, b: 3.3, y0: DROP + 0.9, y1: DROP + 2.2, kind: 'window', lit: r.chance(0.3) && night }, { a: 0.6, b: 1.5, y0: DROP + H + 0.9, y1: DROP + H + 2.3, kind: 'window', lit: r.chance(0.3) && night }, { a: 2.7, b: 3.6, y0: DROP + H + 0.9, y1: DROP + H + 2.3, kind: 'window', lit: r.chance(0.3) && night }], age: 0.7, deep: 0.1 }));
   if (r.chance(0.5)) { const x = r.range(1, s.w - 1), z = -r.range(3, 8), m = tileOr(look, 'brick_red', { age: 0.8 }, '#7d4030'); b.box(m, x - 0.3, top - 0.35, z - 0.3, x + 0.3, top + 0.8, z + 0.3); }
 }
 /** Where the builder stands now, as a place inside the house; and which way it faces. */
@@ -54,14 +55,14 @@ export function facingIn(b: any): number { const e = b.m.elements; return 180 + 
 
 /** Run-down brick row house in Baltimore, 1996: street, two storeys of rooms, back yard, alley. */
 export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
-  const v = options('place.rowhouse', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'squalid'], clutter: 'number?', lights: ['some|on|off', 'some'], locked: ['boolean', true], street: ['boolean', true], cars: ['integer', 3], seed: ['string', 'rowhouse'] });
-  const rng = g.rng.fork(v.seed), look = new Look(g), age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.35, old = '#c8bea4', D = (o: object = {}) => ({ style: 'panel', color: old, open: rng.chance(0.5) ? rng.range(0.55, 1) : 0, ...o });
-  const rooms = [room('living', 0, [[-2.2, 1.6, 2.2, 6.0]]), room('hallway', 0, [[1.15, -2.0, 2.2, 1.6]], 'stairs'), room('dining', 0, [[-2.2, -2.0, 1.15, 1.6]]), room('kitchen', 0, [[-2.2, -6.0, 2.2, -2.0]]),
-    room('hallway', 1, [[0.1, -3.0, 2.2, 1.6], [0.3, -4.2, 2.2, -3.0]], 'landing'), room('bedroom', 1, [[-2.2, 1.6, 2.2, 6.0]]), room('child', 1, [[-2.2, -3.0, 0.1, 1.6]]), room('bedroom', 1, [[-2.2, -6.0, 0.3, -3.0]]), room('bathroom', 1, [[0.3, -6.0, 2.2, -4.2]])];
-  nameRooms(rooms);
-  const plan = new Plan(rooms, [{ level: 0, rect: [1.15, -1.85, 2.2, 1.35], up: 'n', room: 1 }], [{ y: 0, height: H }, { y: H + FLOOR, height: H }]), sash = { style: 'sash', cols: 1 };
+  const v = options('place.rowhouse', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'squalid'], clutter: 'number?', lights: ['some|on|off', 'some'], locked: ['boolean', true], street: ['boolean', true], cars: ['integer', 3], seed: SEED });
+  const rng = seeded(g, 'rowhouse', v.seed), look = new Look(g), age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.35, old = '#c8bea4', D = (o: object = {}) => ({ style: 'panel', color: old, open: rng.chance(0.5) ? rng.range(0.55, 1) : 0, ...o });
+  const rooms = [room('living', 0, [[-2.2, 1.6, 2.2, 6.0]]), room('hallway', 0, [[1.08, -2.0, 2.2, 1.6]], 'stairs'), room('dining', 0, [[-2.2, -2.0, 1.08, 1.6]]), room('kitchen', 0, [[-2.2, -6.0, 2.2, -2.0]]),
+    room('hallway', 1, [[-0.1, -3.0, 2.2, 1.6], [0.3, -4.2, 2.2, -3.0]], 'landing'), room('bedroom', 1, [[-2.2, 1.6, 2.2, 6.0]]), room('child', 1, [[-2.2, -3.0, -0.1, 1.6]]), room('bedroom', 1, [[-2.2, -6.0, 0.3, -3.0]]), room('bathroom', 1, [[0.3, -6.0, 2.2, -4.2]])];
+  nameRooms(rooms); const wardrobes = [closetIn(rooms, 5, [-2.2, 1.6, -0.84, 2.46]), closetIn(rooms, 6, [-2.2, 0.74, -0.1, 1.6])];
+  const plan = new Plan(rooms, [{ level: 0, rect: [1.08, -1.85, 2.2, 1.35], up: 'n', room: 1 }], [{ y: 0, height: H }, { y: H + FLOOR, height: H }]), sash = { style: 'sash', cols: 1 };
   cutDoor(plan, 0, -1, -1.45, 0.96, { style: 'front', color: '#5a221c', locked: v.locked, strength: 2, hinge: 'a' }, 2.5 - 0.42); cutDoor(plan, 0, 2, -0.7, 1.5, { arch: true }, 2.2); cutDoor(plan, 0, 1, 1.68, 0.8, { arch: true }); cutDoor(plan, 2, 3, -1.5, 0.82, D()); cutDoor(plan, 3, -1, 1.45, 0.86, { style: 'glass', color: old, locked: false, strength: 1 });
-  cutDoor(plan, 4, 5, 0.62, 0.78, D()); cutDoor(plan, 4, 6, -2.3, 0.78, D()); cutDoor(plan, 4, 7, -3.6, 0.78, D()); cutDoor(plan, 4, 8, 1.5, 0.72, D({ open: 0.3 }));
+  cutDoor(plan, 4, 5, 0.62, 0.78, D()); cutDoor(plan, 4, 6, -2.3, 0.78, D()); cutDoor(plan, 4, 7, -3.6, 0.78, D()); cutDoor(plan, 4, 8, 1.5, 0.78, D({ open: 0.3 })); for (const i of wardrobes) cutCloset(plan, i, D({ open: 0 }));
   cutWindow(plan, 0, 'x', 6.0, 0.95, 1.75, 0.8, 1.5, sash); for (const x of [-1.1, 1.1]) cutWindow(plan, 1, 'x', 6.0, x, 0.9, 0.62, 1.5, sash); cutWindow(plan, 0, 'x', -6.0, -0.6, 1.0, 1.02, 1.15, sash); cutWindow(plan, 1, 'x', -6.0, -1.0, 0.9, 0.7, 1.4, sash); cutWindow(plan, 1, 'x', -6.0, 1.25, 0.6, 1.25, 0.8, sash);
   const p = placeOf(g, v.at, v.facing), out = skin('brick', look, rng.fork('skin'), age)!; p.at.y += DROP; out.plinth = { material: out.wall, height: DROP };
   out.skip = (w) => w.axis === 'z'; // the neighbours' walls
@@ -70,7 +71,7 @@ export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
     flatRoof(c, 0.1); const topY = TOP + 0.35; b.at(-W / 2, 0, F, 0, () => { b.box(out.wall, 0, TOP - 0.04, -0.3, W, topY, 0, 'YZz'); cornice(b, look.paint('#4a3a30', { rough: 0.6, age: 0.8 }), W, topY - 0.5); });
     const marble = tileOr(look, 'stucco_white', { age: 0.7, tint: '#dcd7cb' }, '#cfcac0'); // three worn white steps, straight onto the pavement
     { const x = -1.45; for (let i = 0; i < 3; i++) { b.box(marble, x - 0.62, -DROP, F, x + 0.62, -0.01 - (i * DROP) / 3, F + 0.4 + i * 0.29, 'xXYZ', undefined, 1 - i * 0.04); } solids.hexa('concrete', [[x - 0.62, -DROP - 0.1, F], [x + 0.62, -DROP - 0.1, F], [x + 0.62, -DROP - 0.1, F + 1.15], [x - 0.62, -DROP - 0.1, F + 1.15], [x - 0.62, -0.01, F + 0.3], [x + 0.62, -0.01, F + 0.3], [x + 0.62, -DROP, F + 1.15], [x - 0.62, -DROP, F + 1.15]]); solids.box('concrete', x - 0.62, -DROP, F, x + 0.62, -0.01, F + 0.36); const iron = look.paint('#1c1c1c', { rough: 0.5, age: 0.5 }); b.bar(iron, [[x + 0.58, -0.01, F + 0.03], [x + 0.58, 0.86, F + 0.03], [x + 0.58, 0.82, F + 0.4], [x + 0.58, 0.3, F + 1.05], [x + 0.58, -DROP, F + 1.05]], 0.015, 6); }
-    const lamp = g.light.lamp({ kind: 'bulb', lm: 380, kelvin: 2700, radius: 0.04 }); lamp.position.set(-0.72, 2.25, F + 0.12); atDusk(c.g, lamp, c.night, v.lights !== 'off' && r.chance(0.7)); c.zone('outside').add(lamp); b.block(look.paint('#22201e', { rough: 0.5 }), -0.72, 2.3, F + 0.07, 0.1, 0.08, 0.14);
+    const lamp = g.light.lamp({ kind: 'bulb', lm: 380, kelvin: 2700, radius: 0.04 }); lamp.position.set(-0.72, 2.25, F + 0.12); atDusk(c.g, lamp, c.night, r.chance(0.7) && v.lights !== 'off'); c.zone('outside').add(lamp); b.block(look.paint('#22201e', { rough: 0.5 }), -0.72, 2.3, F + 0.07, 0.1, 0.08, 0.14);
     if (r.chance(0.7) && look.has('aircon_window')) g.props.add('aircon_window', { on: c.zone('outside'), at: [1.1, H + FLOOR + 0.66, F], facing: 180, solid: false });
     // Back: a small landing and steps to the yard.
     const S = tileOr(look, 'concrete_grey', { age: 0.7 }, '#8f8b82'); b.at(0, 0, 0, 180, () => {}); { const x = 1.45, z = B; b.box(S, x - 0.6, -DROP - 0.1, z - 1.0, x + 0.6, -0.02, z); solids.box('concrete', x - 0.6, -DROP - 0.1, z - 1.0, x + 0.6, -0.02, z); for (let i = 1; i <= 2; i++) b.box(S, x - 0.6, -DROP - 0.1, z - 1.0 - i * 0.29, x + 0.6, -0.02 - (i * DROP) / 3, z - 1.0 - (i - 1) * 0.29); solids.hexa('concrete', [[x - 0.6, -DROP - 0.1, z - 1.9], [x + 0.6, -DROP - 0.1, z - 1.9], [x + 0.6, -DROP - 0.1, z - 1], [x - 0.6, -DROP - 0.1, z - 1], [x - 0.6, -DROP, z - 1.9], [x + 0.6, -DROP, z - 1.9], [x + 0.6, -0.02, z - 1], [x - 0.6, -0.02, z - 1]]); }
@@ -98,9 +99,9 @@ function street(c: Construction, r: Random, F: number, B: number, cars: number):
   for (let i = 0; i < 2 * N + 2; i++) { const s = rowStyle(look, r.fork('o' + i), 0.65); b.at(x0 + (i + 1) * W, y, far, 180, () => rowShell(c, r.fork('f' + i), s, 11, false)); }
   solids.box('concrete', x0, y, far, x0 + (2 * N + 2) * W, y + 7, far + 11);
   // Across the alley the backs of the next street; beyond the corners more blocks, only as shapes.
-  const alley = B - 8.2 - 4.4; b.box(asphalt, x0 - 26, y - 0.1, alley, x1 + 26, y - 0.004, alley + 4.4, 'Y'); for (let i = 0; i < 2 * N + 1; i++) b.at(x0 + i * W, y, alley - 6, 0, () => front(b, look, r, { w: W, h: 6.6, wall: r.chance(0.6) ? wall : tileOr(look, 'brick_red', { age: 0.6 }, '#7d4030'), trim: look.paint('#b9b2a0', { age: 0.7 }), holes: [{ a: 0.6, b: 1.45, y0: 0.4, y1: 2.45, kind: 'door' }, { a: 2.5, b: 3.4, y0: 1.2, y1: 2.6, kind: 'window', lit: c.night && r.chance(0.3) }, { a: 0.7, b: 1.6, y0: 3.9, y1: 5.3, kind: 'window', lit: c.night && r.chance(0.35) }, { a: 2.7, b: 3.6, y0: 3.9, y1: 5.3, kind: 'window', lit: c.night && r.chance(0.35) }], age: 0.8, deep: 0.1 }));
+  const alley = B - 8.2 - 4.4; b.box(asphalt, x0 - 26, y - 0.1, alley, x1 + 26, y - 0.004, alley + 4.4, 'Y'); for (let i = 0; i < 2 * N + 1; i++) b.at(x0 + i * W, y, alley - 6, 0, () => front(b, look, r, { w: W, h: 6.6, wall: r.chance(0.6) ? wall : tileOr(look, 'brick_red', { age: 0.6 }, '#7d4030'), trim: look.paint('#b9b2a0', { age: 0.7 }), holes: [{ a: 0.6, b: 1.45, y0: 0.4, y1: 2.45, kind: 'door' }, { a: 2.5, b: 3.4, y0: 1.2, y1: 2.6, kind: 'window', lit: r.chance(0.3) && c.night }, { a: 0.7, b: 1.6, y0: 3.9, y1: 5.3, kind: 'window', lit: r.chance(0.35) && c.night }, { a: 2.7, b: 3.6, y0: 3.9, y1: 5.3, kind: 'window', lit: r.chance(0.35) && c.night }], age: 0.8, deep: 0.1 }));
   boardFence(b, solids, look, [[x0, alley], [x1, alley]], 1.7, () => y, r); solids.box('wood', x0, y - 0.4, alley - 6, x1, y, alley); b.box(tileOr(look, 'lawn_mown', { tint: '#bda77c', age: 0.9 }, '#4a4a30'), x0, y - 0.2, alley - 6, x1, y - 0.01, alley, 'Y');
-  for (const s of [-1, 1]) for (const [z, f] of [[F - 6, 0], [far + 6, 180]] as const) { const x = s < 0 ? x0 - 32 : x1 + 10; b.at(f ? x + 22 : x, y, z + (f ? -6 : 6), f, () => front(b, look, r, { w: 22, h: 9, wall, trim: look.paint('#b9b2a0', { age: 0.7 }), stone: tileOr(look, 'concrete_grey', {}, '#a8a296'), holes: Array.from({ length: 15 }, (_, i) => ({ a: 1 + (i % 5) * 4.2, b: 2.4 + (i % 5) * 4.2, y0: 1.1 + Math.floor(i / 5) * 2.9, y1: 2.7 + Math.floor(i / 5) * 2.9, kind: 'window' as const, lit: c.night && r.chance(0.3) })), age: 0.7 })); }
+  for (const s of [-1, 1]) for (const [z, f] of [[F - 6, 0], [far + 6, 180]] as const) { const x = s < 0 ? x0 - 32 : x1 + 10; b.at(f ? x + 22 : x, y, z + (f ? -6 : 6), f, () => front(b, look, r, { w: 22, h: 9, wall, trim: look.paint('#b9b2a0', { age: 0.7 }), stone: tileOr(look, 'concrete_grey', {}, '#a8a296'), holes: Array.from({ length: 15 }, (_, i) => ({ a: 1 + (i % 5) * 4.2, b: 2.4 + (i % 5) * 4.2, y0: 1.1 + Math.floor(i / 5) * 2.9, y1: 2.7 + Math.floor(i / 5) * 2.9, kind: 'window' as const, lit: r.chance(0.3) && c.night })), age: 0.7 })); }
   furnishStreet(c, { x0: x0 - 8, x1: x1 + 8, near: Z - 0.45, far: Z + wide + 0.45, y, r, every: 27, wires: true, skip: [[-1.45, 2.4]] });
   const put = (id: string, x: number, z: number, f: number, q: object = {}) => { if (look.has(id)) g.props.add(id, { on: zone, at: [x, y, z], facing: f, ...q }); };
   for (let i = 0; i < 9; i++) { const near = r.chance(0.6), x = r.range(x0 + 2, x1 - 2); if (near && Math.abs(x + 1.45) < 2.2) continue; put(r.pick(['trash_can_metal', 'trash_can_rusty', 'trash_bag', 'trash_can_full', 'trash_bag', 'milk_crate']), x, near ? F + 0.55 : far - 0.55, near ? 180 : 0); }

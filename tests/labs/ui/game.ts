@@ -6,6 +6,7 @@ import type { Board, Ui } from 'gecam/ui/index.ts';
  * Everything the ui part can do. By itself (title screen, `gecam shot`) it is a show reel of a minute: every five seconds another
  * machine with its own stamp, captions, speech and readings. Played, it is a tiny game with prompts, a goal, a question and an ending.
  * In the browser: ?camera=onboard&controls=drive&style=race&reel=no; on the command line: --set style=film,camera=film16color
+ * Paper: --set note=diary (letter, form, postcard, label, map), with paper=goes the world goes on meanwhile.
  */
 const ask = new URLSearchParams(globalThis.location?.search ?? ''), set = (globalThis as any).__gecamTools?.args ?? {}, query = (k: string, d?: string): any => set[k] ?? ask.get(k) ?? d;
 
@@ -27,7 +28,8 @@ const spec = game({
     box(3.4, -6.4, 1.8, 0.7, 4.2, std(0xe8e6de, 0.3, 0.2), 0.75); box(3.5, -6.2, 1.5, 0.6, 2, std(0x202428, 0.1, 0.3), 1.35);
     box(-4.2, -5, 0.9, 2.3, 0.9, std(0x9a2a22, 0.4)); const crate = box(-1.6, -3.4, 0.7, 0.6, 0.6, std(0x7a6a4a));
     for (const x of [-7, 1.2, 9]) { box(x, -8.6, 0.12, 5, 0.12, std(0x30343a, 0.5, 0.6)); g.light.lamp({ kind: 'bulb', lm: 5200, kelvin: 2100, radius: 0.12, at: [x, 5.1, -8.4] }); }
-    if (g.auto && query('reel', 'yes') !== 'no') { g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); g.run(() => reel(g, ui)); }
+    if (query('note')) paper(g, ui, crate);
+    else if (g.auto && query('reel', 'yes') !== 'no') { g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); g.run(() => reel(g, ui)); }
     else play(g, ui, crate);
     return { crate };
   },
@@ -93,6 +95,24 @@ function* reel(g: Game, ui: Ui) {
     shot('vhs', '1991-12-25 10:20'); g.cam.stamp('camcorder', { corner: 'br' }); ui.caption('Christmas 1991', "At Grandma's", { style: 'home', seconds: 4.8 }); yield 5;
   }
   g.end({ won: true, title: 'End of reel' });
+}
+
+const FOUND: Record<string, [string, NonNullable<Parameters<Ui['note']>[1]>]> = {
+  diary: ['It sees the LAMP. Turn it off, stand still, let it pass. We are at the brook.', { title: 'Sam -', by: 'Nell' }],
+  letter: ["Dear Ruth, I know what they say about the mill, and most of it is true. I have put the key where we used to hide the cigarettes. Go in by the coal door, never by the front.\n\nWhatever you hear upstairs, it is not me. I have been gone since Sunday, and I am not coming back for the dog.\n\nBurn this when you have read it.", { kind: 'letter', title: 'Tuesday night', by: 'Arthur' }],
+  form: ['SUBJECT WAS LAST SEEN AT 11:40 PM NEAR THE WATER TOWER. TWO WITNESSES HEARD A TRUCK. NO TIRE TRACKS FOUND. DOG REFUSED TO ENTER THE BUILDING.', { kind: 'form', title: 'Missing person', by: 'R. Moss' }],
+  postcard: ['The food is bad and the lake is lovely. We saw the light again last night, right over the island. Back on Sunday, if the boat runs.', { kind: 'postcard', title: 'Mrs. E. Halvorsen - 14 Mill Road - Kestrel, Alaska', by: 'Ted' }],
+  label: ['Camp, last night\nDO NOT PLAY', { kind: 'label', title: 'Hi8  P6-120' }],
+  map: ['Follow the tapes, not the voices.', { by: 'W.', draw: (c, w, h) => { c.beginPath(); c.moveTo(16, h - 8); c.bezierCurveTo(90, h - 50, 50, 70, 160, 74); c.stroke(); c.setLineDash([2, 10]); c.beginPath(); c.moveTo(160, 74); c.lineTo(w - 74, 34); c.stroke(); c.setLineDash([]); c.strokeRect(w - 70, 12, 34, 26); c.fillText('old house', w - 120, 68); c.fillText('brook', 84, h - 40); } }],
+};
+/** Something is found: with ?note=letter at once, and again from the box by the wall. */
+function paper(g: Game, ui: Ui, crate: THREE.Object3D): void {
+  const [text, o] = FOUND[query('note')] ?? FOUND.diary, read = () => ui.note(query('words', text), { ...o, pause: query('paper') !== 'goes' });
+  if (g.auto) g.cam.tripod([0.3, 1.6, 3.2], [0.2, 1.5, -6]); else g.player.walk({ at: [0.3, 3.2], facing: 0 });
+  g.cam.stamp('camcorder'); ui.gauge('battery', () => 0.62); if (query('lamp')) g.cam.lamp = true;
+  if (!g.auto) g.player.usable(crate, { label: 'Read it again', reach: 3, use: () => g.run(function* () { yield read(); g.log('read again'); }) });
+  g.run(function* () { ui.goal('Look in the box by the wall'); yield 1; const at = g.time; yield read(); g.log('read', +(g.time - at).toFixed(2)); if (query('says')) ui.subtitle(query('says')); yield 0.5; ui.tell('Press {light} for the lamp'); });
+  if (query('says')) g.run(function* () { yield 0.9; ui.subtitle(query('says'), { who: 'Theo', seconds: 6 }); });
 }
 
 function play(g: Game, ui: Ui, crate: THREE.Object3D): void {

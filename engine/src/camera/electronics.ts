@@ -37,6 +37,12 @@ export class Electronics {
   sensitivity = 1;
   private settled = false;
   private readings = 0;
+  /** What the fast gain control takes away at the moment, in stops. */
+  private dip = 0;
+  /** Light of the last three fields in stops, newest first, and the brightest that lasted in the past seconds. */
+  private past = [NaN, NaN, NaN];
+  private usual = -99;
+  private read: Float32Array | undefined;
   private L = new Float32Array(192);
   private W = new Float32Array(192);
   private H = new Float32Array(192);
@@ -52,7 +58,18 @@ export class Electronics {
   get gainDb(): number { return clamp(this.stops * 6.02, 0, this.model.sensor.gain); }
 
   /** Forget the past, as after switching on: the first reading sets exposure at once. */
-  reset(): void { this.settled = false; this.readings = 0; this.stopsV = 0; }
+  reset(): void { this.settled = false; this.readings = 0; this.stopsV = 0; this.dip = 0; this.past.fill(NaN); this.usual = -99; }
+
+  /**
+   * Camcorders have a fast gain control beside the slow loop: a shot in the dark whites out one field, and the next ones are too dark. Only a jump from one
+   * field to the next sets it off, never a pan, and only to a brightness that is new: strobes and dying tubes were as bright a moment ago. It can take
+   * away no more than the gain that is switched on, so by daylight nothing happens.
+   */
+  private jump(light: number): void {
+    const p = this.past; p[2] = p[1]; p[1] = p[0]; p[0] = light;
+    const over = light - Math.max(p[1], this.usual) - 1.2; if (over > 0) this.dip = Math.max(this.dip, Math.min(0.6 * over, 3, Math.max(0, this.stops)));
+    const lasted = Math.min(p[0], p[1], p[2]); if (lasted > this.usual) this.usual = lasted;
+  }
 
   /** `meter` is what the sensor saw a few pictures ago and `exposure` the multiplier it was taken with. */
   update(dt: number, meter: Float32Array | undefined, exposure: number, rand: () => number): Settings {
@@ -79,7 +96,8 @@ export class Electronics {
         for (let c = 0; c < 192; c++) { const l = L[c] * m; level += W[c] * (video(Math.min(l, 1.2)) + e.aePeak * Math.min(1, l > 1 ? 1 : H[c] * m)); }
         if (level / wsum > e.aeTarget) hi = mid; else lo = mid;
       }
-      const want = clamp(Math.log2((exposure * 2 ** lo) / k0) + this.bias, minStops, maxStops);
+      const right = Math.log2((exposure * 2 ** lo) / k0), want = clamp(right + this.bias, minStops, maxStops);
+      this.usual -= dt * 0.35; if (meter !== this.read) { this.read = meter; if (this.settled && !this.model.film) this.jump(-right); }
       if (!this.settled) { this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; }
       else {
         // Second-order servo, a little under-damped: it overshoots slightly when a door opens on daylight.
@@ -108,7 +126,8 @@ export class Electronics {
         this.focusD = clamp(this.focusD + this.focusV * dt, 1 / 300, 2.2);
       }
     }
-    const stops = this.manual.exposure ?? this.stops;
+    this.dip *= Math.exp(-dt / clamp(0.34 * e.aeSeconds, 0.12, 0.33));
+    const stops = this.manual.exposure ?? this.stops - this.dip;
     const N = clamp(lens.f * 2 ** (-Math.min(0, stops) / 2), lens.f, lens.fMin);
     const fov = 2 * Math.atan(Math.tan((lens.fov * Math.PI) / 360) / this.zoom);
     const bal = kelvin(this.manual.kelvin ?? this.wbK);

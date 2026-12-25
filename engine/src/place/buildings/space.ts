@@ -20,7 +20,7 @@ export interface Point { x: number; z: number }
 export type Line = readonly [number, number, number, number];
 /** Cells a person takes up on both sides of the one they stand in: 60 cm where there is room, 50 at a pinch. */
 type Body = readonly [number, number];
-const BODIES: readonly Body[] = [[-3, 2], [-2, 2]], SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const, AROUND = [...SIDES, [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
+const BODIES: readonly Body[] = [[-3, 2], [-2, 2]], TWO: readonly Body[] = [[-5, 4], [-4, 4], [-4, 3], [-3, 3]], SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const, AROUND = [...SIDES, [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
 const CELL = 0.1, FREE = 0, WALL = 1, THING = 2, KEEP = 3, LEAF = 4;
 const RAD = Math.PI / 180;
 
@@ -36,7 +36,10 @@ export class Space {
   private nz: number;
   private rng: Random;
 
+  /** Halls and landings: two people must get past each other, so a way one metre wide stays free between all doors and stairs, or as wide as the bare walls allow. */
+  private readonly hall: boolean;
   constructor(plan: Plan, room: number, rng: Random) {
+    this.hall = plan.rooms[room].type === 'hallway';
     const R = plan.rooms[room], L = plan.levels[R.level], X = R.rects.flatMap((r) => [r[0], r[2]]), Z = R.rects.flatMap((r) => [r[1], r[3]]);
     this.rng = rng;
     this.x0 = Math.min(...X); this.x1 = Math.max(...X); this.z0 = Math.min(...Z); this.z1 = Math.max(...Z);
@@ -92,7 +95,7 @@ export class Space {
   join(s: Spot): boolean { return this.cells(s.x, s.z, s.facing, s.w, s.d, (i) => i >= 0 && this.grid[i] !== WALL && this.grid[i] !== KEEP) && this.settle(s); }
   /** Takes the floor for it, unless somebody would then be walled in. */
   private settle(s: Spot): boolean {
-    this.body ??= BODIES.find(([lo, hi]) => { const f = this.flood(lo, hi); this.lost = f.lost; return f.all; }) ?? null; // as the empty room allows
+    this.measure();
     const old = this.grid.slice();
     this.fill(s.x, s.z, s.facing, s.w, s.d, THING);
     if (!this.body) return true;
@@ -101,6 +104,10 @@ export class Space {
     this.grid = old;
     return false;
   }
+  /** The widest body that still gets from every door to every other, reckoned before anything stands in the room. */
+  private measure(): void { if (this.body === undefined) this.body = (this.hall ? [...TWO, ...BODIES] : BODIES).find(([lo, hi]) => { const f = this.flood(lo, hi); this.lost = f.lost; return f.all; }) ?? null; }
+  /** How wide the way between all doors is now, in metres, round everything solid. */
+  get width(): number { const b = [...TWO, ...BODIES].find((k) => this.flood(...k, false).all); return b ? (b[1] - b[0] + 1) * CELL : 0; }
   /** Can a person still walk between all doors? */
   open(): boolean { return !this.keys.length || BODIES.some(([lo, hi]) => this.flood(lo, hi).all); }
 
@@ -123,7 +130,7 @@ export class Space {
     this.real = real; this.got = null;
   }
   /** Can one really get from every door to every other, and to where one stands? */
-  passable(): boolean { if (!this.keys.length) return true; const f = this.flood(...BODIES[1], false); return f.all; }
+  passable(): boolean { if (!this.keys.length) return true; this.measure(); return this.flood(...((this.hall && this.body) || BODIES[1]), false).all; }
   /** Things in the way, by their outlines on the plan: the first one, or two, without which one gets through again. Their squares are free from then on. */
   clearing(things: readonly Line[]): number[] {
     const real = this.real;
@@ -244,6 +251,19 @@ export class Space {
   places(n: number): { x: number; z: number }[] {
     const reach = this.keys.length ? this.flood(...BODIES[1]).seen : null, out: { x: number; z: number }[] = [];
     for (let i = 0; i < 400 && out.length < n; i++) { const x = this.rng.range(this.x0 + 0.3, this.x1 - 0.3), z = this.rng.range(this.z0 + 0.3, this.z1 - 0.3); if ((!reach || reach[Math.floor((z - this.z0) / CELL) * this.nx + Math.floor((x - this.x0) / CELL)] === 1) && this.fits(x, z, 180, 0.62, 0.62, true) && this.empty(x, z)) out.push({ x, z }); }
+    return out;
+  }
+  /**
+   * Places one can stand on and get to from the doors, out of the doors' way, with as much free floor round them as the room has: up to `wish` metres
+   * to every side. A dozen of them, spread over the room.
+   */
+  roomy(n = 14, wish = 0.9): { x: number; z: number; free: number }[] {
+    const { nx, nz } = this, sum = this.sums(), seen = this.keys.length ? this.flood(...BODIES[1]).seen : null, most = Math.round(wish / CELL), free = new Uint8Array(nx * nz); let top = 0;
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (seen && !seen[k]) continue; let r = 0; while (r < most && this.clear(sum, i, j, -r - 1, r + 1)) r++; if (r < 2) continue; free[k] = r; if (this.grid[k] !== KEEP) top = Math.max(top, r); }
+    const doors = top > 0; if (!doors) for (const r of free) top = Math.max(top, r); // a room so small that its doors sweep all of it
+    const list: number[] = []; for (let k = 0; k < free.length; k++) if (free[k] === top && top > 0 && !(doors && this.grid[k] === KEEP)) list.push(k);
+    const out: { x: number; z: number; free: number }[] = [], at = (k: number) => ({ x: this.x0 + ((k % nx) + 0.5) * CELL, z: this.z0 + (Math.floor(k / nx) + 0.5) * CELL, free: (free[k] + 0.5) * CELL });
+    while (out.length < n && list.length) { let best = 0, far = -1; for (let q = 0; q < Math.min(24, list.length); q++) { const i = this.rng.int(0, list.length - 1), p = at(list[i]), d = Math.min(9, ...out.map((o) => Math.hypot(o.x - p.x, o.z - p.z))); if (d > far) { far = d; best = i; } } out.push(at(list[best])); list.splice(best, 1); }
     return out;
   }
   /** Nearest place to a point, within `reach` metres, where one can stand and get to from the doors. */

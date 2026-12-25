@@ -29,7 +29,7 @@ export interface RoomsOptions {
   /** Only the doors listed. */
   onlyDoors?: boolean;
   windows?: boolean;
-  state?: State; clutter?: number; furniture?: boolean; lights?: 'some' | 'on' | 'off'; height?: number; outside?: 'brick' | 'siding' | 'stucco' | 'concrete' | 'none'; seed?: string;
+  state?: State; clutter?: number; furniture?: boolean; lights?: 'some' | 'on' | 'off'; height?: number; outside?: 'brick' | 'siding' | 'stucco' | 'concrete' | 'none'; seed?: string | number;
 }
 const W = 'place.rooms';
 export const STATE_RULE = 'tidy|lived_in|squalid|abandoned|christmas|birthday';
@@ -96,8 +96,8 @@ export function nameRooms(rooms: PlanRoom[]): void { const seen = new Map<string
 
 /** Rooms from a drawn plan or a list, with walls, doors, windows, stairs, light and furniture. */
 export function rooms(g: Game, opts: RoomsOptions = {}): BuiltHouse {
-  const v = options(W, opts, { at: ['point', [0, 0]], facing: ['number|point', 180], plan: 'string|array?', cell: ['positive', 1], rooms: 'object|array?', doors: 'array?', onlyDoors: ['boolean', false], windows: ['boolean', true], state: [STATE_RULE, 'lived_in'], clutter: 'number?', furniture: ['boolean', true], lights: ['some|on|off', 'some'], height: ['positive', 2.45], outside: ['brick|siding|stucco|concrete|none', 'siding'], seed: ['string', 'rooms'] });
-  const rng = g.rng.fork(v.seed), list: PlanRoom[] = [], flights: Stairs[] = [], own = v.rooms as RoomsOptions['rooms'];
+  const v = options(W, opts, { at: ['point', [0, 0]], facing: ['number|point', 180], plan: 'string|array?', cell: ['positive', 1], rooms: 'object|array?', doors: 'array?', onlyDoors: ['boolean', false], windows: ['boolean', true], state: [STATE_RULE, 'lived_in'], clutter: 'number?', furniture: ['boolean', true], lights: ['some|on|off', 'some'], height: ['positive', 2.45], outside: ['brick|siding|stucco|concrete|none', 'siding'], seed: SEED });
+  const rng = seeded(g, 'rooms', v.seed), list: PlanRoom[] = [], flights: Stairs[] = [], own = v.rooms as RoomsOptions['rooms'];
   if (v.height < 2.1 || v.height > 6) fail(W, `the rooms are ${v.height} m high`, 'use 2.3 to 3 for homes, up to 6 for halls.');
   let storeys = 1;
   if (Array.isArray(own)) {
@@ -124,6 +124,7 @@ export function rooms(g: Game, opts: RoomsOptions = {}): BuiltHouse {
   p.at.y += 0.3;
   return construct({ g, where: W, at: p.at, facing: p.facing, plan, state: v.state, rng, outside: skin(v.outside, look, rng.fork('skin'), age), furniture: v.furniture, clutter: v.clutter, lights: v.lights, below: -0.3, extra: (c) => { if (v.outside === 'none') return; flatRoof(c); const X = list.flatMap((r) => r.rects.flatMap((q) => [q[0], q[2]])), Z = list.flatMap((r) => r.rects.flatMap((q) => [q[1], q[3]])); surround(c, 'country', [Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z)], -0.3, rng.fork('far'), false); } });
 }
+import { SEED, seeded } from './seed.ts';
 import { surround } from './surround.ts';
 import type { Construction } from './assemble.ts';
 /** Tar roof with an edge, over everything on the top storey. */

@@ -11,6 +11,9 @@ export const DECODED: Setting = { columns: COLUMNS, spell: (t) => spell(DECODER,
 /** Typeset like a title: upper and lower case, real quotation marks. */
 export const PRINTED: Setting = { columns: 42, film: true, spell: (t) => t.replace(/(^|[\s([])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s([\u201c])'/g, '$1\u2018').replace(/'/g, '\u2019').replace(/\.\.\./g, '\u2026').replace(/\s-\s/g, ' \u2013 ') };
 
+/** What is said, without directions for the voice: '[whisper] Sam?' is written as 'Sam?', and '[gasps]' not at all. */
+export const spokenOnly = (text: string): string => text.replace(/\[[^\]]*\]/g, ' ').replace(/\s+/g, ' ').replace(/\s+([,.;:!?])/g, '$1').trim();
+
 /** Characters a viewer reads in a second while also watching the picture, and the shortest a caption may stand. */
 const READING = 15, SHORTEST = 1.3;
 

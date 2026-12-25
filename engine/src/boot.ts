@@ -57,7 +57,7 @@ function hook(s: Session): void {
     session: s,
     load: () => s.load(),
     // No seed arrives as null from outside: it must mean the same run in every tool.
-    begin: (demo: boolean, seed?: number | null, title = false) => { tail = 60; s.asPlayer = !title; return s.begin(demo, seed ?? undefined); },
+    begin: (demo: boolean, seed?: number | null, title = false) => { tail = 60; s.asPlayer = !title; s.saved.clear(); return s.begin(demo, seed ?? undefined); },
     /** Runs game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. */
     async advance(seconds: number, warm = 1.2): Promise<object> {
       let n = Math.round(seconds * 60);
@@ -71,7 +71,7 @@ function hook(s: Session): void {
       }
       return this.status();
     },
-    status: () => ({ time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], parts: s.run.parts, timings: s.engine.gpu.timings, rays: s.engine.rays.stats }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], parts: s.run.parts, timings: s.engine.gpu.timings, rays: s.engine.rays.stats }),
     photo: (w = 960, h = 720) => png(w, h),
   };
 }

@@ -9,8 +9,9 @@ import { Look } from './look.ts';
 import type { Builder, Solids, V3 } from './mesh.ts';
 import { boardFence, front, type FrontHole, gable, Garden, garageDoor, patch, seasonOf, steps, tileOr, wire } from './outside.ts';
 import { Plan, type PlanRoom, type RoomType } from './plan.ts';
-import { party } from './recipes.ts';
+import { insideCloset, party } from './recipes.ts';
 import { nameRooms, openUp, skin, STATE_RULE } from './rooms.ts';
+import { SEED, seeded } from './seed.ts';
 import { surround } from './surround.ts';
 import { atDusk, Buildings } from './system.ts';
 import { sow } from './turf.ts';
@@ -26,7 +27,7 @@ export interface HouseOptions {
   street?: boolean;
   /** Cars in the drive and at the kerb, as far as the library has them. */
   cars?: number;
-  seed?: string;
+  seed?: string | number;
 }
 export type R4 = [number, number, number, number];
 export const room = (type: RoomType, level: number, rects: R4[], name: string = type, extra: Record<string, any> = {}): PlanRoom => ({ key: name, type, name, level, rects, extra });
@@ -37,33 +38,37 @@ export function cutDoor(plan: Plan, a: number, b: number, at: number, w: number,
   if (o.back) walls.reverse();
   for (const wall of walls) if (plan.open(wall, o.arch ? 'arch' : 'door', at, w, 0, h, o, 0.02)) return;
 }
+/** A closet in the corner of a room: its floor is cut out of the room's. Before the plan is made; returns its number. */
+export function closetIn(rooms: PlanRoom[], of: number, rect: R4): number { const n = rooms.filter((r) => r.extra.closet === of).length; return rooms.push(room('closet', rooms[of].level, [rect], `${rooms[of].name}_closet${n ? n + 1 : ''}`, { closet: of, furnish: insideCloset, wall: '#cfc8b6' })) - 1; }
+/** Its door, in the middle of the long side. It opens into the room, never onto who stands in there. */
+export function cutCloset(plan: Plan, inside: number, o: Record<string, any>): void { const w = plan.between(plan.rooms[inside].extra.closet, inside).sort((p, q) => q.b - q.a - (p.b - p.a))[0]; if (w) plan.open(w, 'door', (w.a + w.b) / 2, 0.8, 0, 2.06, { ...o, swing: w.low === inside ? 'high' : 'low' }, 0.02); }
 export function cutWindow(plan: Plan, level: number, axis: 'x' | 'z', c: number, at: number, w: number, sill: number, h: number, o: Record<string, any> = {}): void { for (const wall of plan.walls) if (wall.level === level && wall.axis === axis && Math.abs(wall.c - c) < 0.01 && at > wall.a && at < wall.b && plan.open(wall, 'window', at, w, sill, sill + h, o, 0.05)) return; }
 
 const DROP = 0.48;
 /** American family house about 1990, inside and out: garden, drive, garage, street and neighbours. */
 export function house(g: Game, opts: HouseOptions = {}): BuiltHouse {
-  const v = options('place.house', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], kind: 'colonial|ranch?', state: [STATE_RULE, 'lived_in'], clutter: 'number?', lights: ['some|on|off', 'some'], garden: ['boolean', true], street: ['boolean', true], cars: ['integer', 2], seed: ['string', 'house'] });
-  const rng = g.rng.fork(v.seed), look = new Look(g), worn = v.state === 'squalid' || v.state === 'abandoned', age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.2, colonial = (v.kind ?? (rng.chance(0.7) ? 'colonial' : 'ranch')) === 'colonial', H = 2.46;
+  const v = options('place.house', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], kind: 'colonial|ranch?', state: [STATE_RULE, 'lived_in'], clutter: 'number?', lights: ['some|on|off', 'some'], garden: ['boolean', true], street: ['boolean', true], cars: ['integer', 2], seed: SEED });
+  const rng = seeded(g, 'house', v.seed), look = new Look(g), worn = v.state === 'squalid' || v.state === 'abandoned', age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.2, colonial = (v.kind ?? (rng.chance(0.7) ? 'colonial' : 'ranch')) === 'colonial', H = 2.46;
   let rooms: PlanRoom[], plan: Plan, body: R4, wing: R4;
   const main = rng.pick(['#5a2a22', '#2c4030', '#273448', '#7a2420']), win = { style: 'sash' }, D = (o: object = {}) => ({ style: 'panel', color: worn ? '#c9bfa6' : '#dcd6c8', open: rng.chance(0.6) ? rng.range(0.7, 1) : 0, ...o });
   if (colonial) {
     rooms = [room('hallway', 0, [[-1.1, -0.9, 1.1, 4.2]]), room('living', 0, [[-5.2, -0.9, -1.1, 4.2]]), room('dining', 0, [[1.1, 0.5, 5.2, 4.2]]), room('kitchen', 0, [[0.1, -4.2, 5.2, -0.9], [1.1, -0.9, 5.2, 0.5]]), room('living', 0, [[-5.2, -4.2, -1.4, -0.9]], 'den', { wall: rng.chance(0.7) ? 'wood_panel_70s' : undefined, floor: 'carpet_beige' }), room('bathroom', 0, [[-1.4, -4.2, 0.1, -0.9]]), room('garage', 0, [[5.2, -2.2, 9.6, 4.0]]),
       room('hallway', 1, [[-1.1, -1.6, 1.1, 4.2]], 'landing'), room('bedroom', 1, [[-5.2, -0.4, -1.1, 4.2]]), room('child', 1, [[-5.2, -4.2, -1.1, -0.4]]), room('bathroom', 1, [[-1.1, -4.2, 1.1, -1.6]], 'bathroom'), room('bedroom', 1, [[1.1, -4.2, 5.2, 0.6]], 'bedroom'), room('bedroom', 1, [[1.1, 0.6, 5.2, 4.2]], 'study', { clutter: 0.5 })];
     for (const r of rooms) for (const k of Object.keys(r.extra)) if (r.extra[k] === undefined) delete r.extra[k];
-    nameRooms(rooms);
+    nameRooms(rooms); const wardrobes = [closetIn(rooms, 8, [-5.2, -0.4, -3.84, 0.46]), closetIn(rooms, 9, [-3.84, -1.26, -2.48, -0.4]), closetIn(rooms, 11, [3.84, -0.26, 5.2, 0.6])];
     plan = new Plan(rooms, [{ level: 0, rect: [0.06, -0.5, 1.1, 2.75], up: 'n', room: 0 }], [{ y: 0, height: H }, { y: H + 0.3, height: H }]);
-    cutDoor(plan, 0, -1, -0.55, 0.94, { style: 'front', color: main, strength: 3, sweep: 1 }); cutDoor(plan, 1, 0, 2.6, 1.5, { arch: true }, 2.15); cutDoor(plan, 0, 3, -0.45, 0.82, D()); cutDoor(plan, 0, 5, -0.72, 0.72, D({ open: 0.15 })); cutDoor(plan, 1, 4, -4.4, 0.84, D()); cutDoor(plan, 2, 3, 2.2, 1.6, { arch: true }, 2.15); cutDoor(plan, 0, 2, 3.45, 0.82, { arch: true }); cutDoor(plan, 3, 6, -0.3, 0.8, D({ open: 0 })); cutDoor(plan, 4, 5, -2.9, 0.7, D({ open: 0 })); cutDoor(plan, 3, -1, 4.3, 0.9, { style: 'glass', color: '#d9d3c4', strength: 2 }); cutDoor(plan, 6, -1, 7.4, 2.7, { arch: true, garage: true }, 2.2);
-    cutDoor(plan, 7, 8, 0.35, 0.8, D()); cutDoor(plan, 7, 9, -1.0, 0.8, D()); cutDoor(plan, 7, 10, -0.5, 0.72, D({ open: 0.2 })); cutDoor(plan, 7, 11, -1.05, 0.8, D()); cutDoor(plan, 7, 12, 3.3, 0.8, D());
+    cutDoor(plan, 0, -1, -0.55, 0.94, { style: 'front', color: main, strength: 3, sweep: 1 }); cutDoor(plan, 1, 0, 2.6, 1.5, { arch: true }, 2.15); cutDoor(plan, 0, 3, -0.45, 0.82, D()); cutDoor(plan, 0, 5, -0.7, 0.78, D({ open: 0.15 })); cutDoor(plan, 1, 4, -4.4, 0.84, D()); cutDoor(plan, 2, 3, 2.2, 1.6, { arch: true }, 2.15); cutDoor(plan, 0, 2, 3.45, 0.82, { arch: true }); cutDoor(plan, 3, 6, -0.3, 0.8, D({ open: 0 })); cutDoor(plan, 4, 5, -2.9, 0.78, D({ open: 0 })); cutDoor(plan, 3, -1, 4.3, 0.9, { style: 'glass', color: '#d9d3c4', strength: 2 }); cutDoor(plan, 6, -1, 7.4, 2.7, { arch: true, garage: true }, 2.2);
+    cutDoor(plan, 7, 8, 0.35, 0.8, D()); cutDoor(plan, 7, 9, -1.0, 0.8, D()); cutDoor(plan, 7, 10, -0.5, 0.78, D({ open: 0.2 })); cutDoor(plan, 7, 11, -1.05, 0.8, D()); cutDoor(plan, 7, 12, 3.3, 0.8, D()); for (const i of wardrobes) cutCloset(plan, i, D({ open: 0 }));
     for (const l of [0, 1]) for (const x of [-4.0, -2.3]) cutWindow(plan, l, 'x', 4.2, x, 0.98, 0.72, 1.36, win);
     for (const l of [0, 1]) for (const x of [2.3, 4.0]) cutWindow(plan, l, 'x', 4.2, x, 0.98, 0.72, 1.36, win);
     cutWindow(plan, 1, 'x', 4.2, 0, 0.98, 0.72, 1.36, win); cutWindow(plan, 0, 'x', -4.2, 2.1, 1.5, 1.08, 1.0, win); cutWindow(plan, 0, 'x', -4.2, -3.3, 1.9, 0.72, 1.36, win); cutWindow(plan, 0, 'x', -4.2, -0.65, 0.55, 1.35, 0.7, win); cutWindow(plan, 1, 'x', -4.2, 0, 0.7, 1.25, 0.85, win); cutWindow(plan, 1, 'x', -4.2, -3.2, 0.98, 0.76, 1.3, win); cutWindow(plan, 1, 'x', -4.2, 2.4, 0.98, 0.76, 1.3, win); cutWindow(plan, 1, 'x', -4.2, 4.0, 0.98, 0.76, 1.3, win); cutWindow(plan, 0, 'z', -5.2, 1.8, 0.98, 0.72, 1.36, win); cutWindow(plan, 1, 'z', -5.2, 1.8, 0.98, 0.72, 1.36, win); cutWindow(plan, 0, 'z', 9.6, 1, 0.9, 1.2, 0.6, win);
     body = [-5.2, -4.2, 5.2, 4.2]; wing = [5.2, -2.2, 9.6, 4.0];
   } else {
     rooms = [room('living', 0, [[-2.6, -0.4, 3.0, 3.9]]), room('kitchen', 0, [[0.2, -3.9, 5.4, -0.4]]), room('dining', 0, [[-2.6, -3.9, 0.2, -0.4]]), room('hallway', 0, [[-8.0, -0.4, -2.6, 0.75]]), room('bedroom', 0, [[-8.0, 0.75, -4.0, 3.9]]), room('child', 0, [[-8.0, -3.9, -5.0, -0.4]]), room('bathroom', 0, [[-5.0, -3.9, -2.6, -0.4]]), room('laundry', 0, [[3.0, -0.4, 5.4, 1.6]]), room('garage', 0, [[5.4, -3.0, 9.8, 3.6]]), room('closet', 0, [[-4.0, 0.75, -2.6, 3.9]], 'closet')];
-    nameRooms(rooms);
+    nameRooms(rooms); const wardrobes = [closetIn(rooms, 4, [-4.86, 2.54, -4.0, 3.9]), closetIn(rooms, 5, [-5.86, -3.9, -5.0, -2.54])];
     plan = new Plan(rooms, [], [{ y: 0, height: H }]);
-    cutDoor(plan, 0, -1, 2.3, 0.94, { style: 'front', color: main, strength: 3 }); cutDoor(plan, 0, 2, -1.3, 1.6, { arch: true }, 2.15); cutDoor(plan, 0, 1, 1.4, 0.86, { arch: true }); cutDoor(plan, 1, 2, -2.2, 1.3, { arch: true }, 2.15); cutDoor(plan, 0, 3, 0.2, 0.9, { arch: true }); cutDoor(plan, 3, 4, -7.3, 0.8, D()); cutDoor(plan, 3, 5, -6.6, 0.8, D()); cutDoor(plan, 3, 6, -3.3, 0.74, D({ open: 0.2 })); cutDoor(plan, 3, 9, -3.3, 0.74, D({ open: 0 })); cutDoor(plan, 1, 7, 4.3, 0.8, D()); cutDoor(plan, 7, 8, 0.6, 0.8, D({ open: 0 })); cutDoor(plan, 1, -1, 4.6, 0.9, { style: 'glass', color: '#d9d3c4', strength: 2 }); cutDoor(plan, 8, -1, 7.6, 2.7, { arch: true, garage: true }, 2.2);
-    cutWindow(plan, 0, 'x', 3.9, -0.7, 2.3, 0.62, 1.45, { style: 'fixed' }); cutWindow(plan, 0, 'x', 3.9, -6.0, 1.6, 0.85, 1.2, win); cutWindow(plan, 0, 'x', -3.9, 2.4, 1.3, 1.08, 1.0, win); cutWindow(plan, 0, 'x', -3.9, -1.2, 1.7, 0.72, 1.36, win); cutWindow(plan, 0, 'x', -3.9, -6.5, 1.2, 0.85, 1.2, win); cutWindow(plan, 0, 'x', -3.9, -3.8, 0.6, 1.35, 0.7, win); cutWindow(plan, 0, 'z', -8.0, 2.4, 1.0, 0.85, 1.2, win);
+    cutDoor(plan, 0, -1, 2.3, 0.94, { style: 'front', color: main, strength: 3 }); cutDoor(plan, 0, 2, -1.3, 1.6, { arch: true }, 2.15); cutDoor(plan, 0, 1, 1.4, 0.86, { arch: true }); cutDoor(plan, 1, 2, -2.2, 1.3, { arch: true }, 2.15); cutDoor(plan, 0, 3, 0.2, 0.9, { arch: true }); cutDoor(plan, 3, 4, -7.3, 0.8, D()); cutDoor(plan, 3, 5, -6.6, 0.8, D()); cutDoor(plan, 3, 6, -3.3, 0.78, D({ open: 0.2 })); cutDoor(plan, 3, 9, -3.3, 0.78, D({ open: 0 })); cutDoor(plan, 1, 7, 4.3, 0.8, D()); cutDoor(plan, 7, 8, 0.6, 0.8, D({ open: 0 })); cutDoor(plan, 1, -1, 4.6, 0.9, { style: 'glass', color: '#d9d3c4', strength: 2 }); cutDoor(plan, 8, -1, 7.6, 2.7, { arch: true, garage: true }, 2.2); for (const i of wardrobes) cutCloset(plan, i, D({ open: 0 }));
+    cutWindow(plan, 0, 'x', 3.9, -0.7, 2.3, 0.62, 1.45, { style: 'fixed' }); cutWindow(plan, 0, 'x', 3.9, -6.0, 1.6, 0.85, 1.2, win); cutWindow(plan, 0, 'x', -3.9, 2.4, 1.3, 1.08, 1.0, win); cutWindow(plan, 0, 'x', -3.9, -1.2, 1.7, 0.72, 1.36, win); cutWindow(plan, 0, 'x', -3.9, -6.75, 1.2, 0.85, 1.2, win); cutWindow(plan, 0, 'x', -3.9, -3.8, 0.6, 1.35, 0.7, win); cutWindow(plan, 0, 'z', -8.0, 2.4, 1.0, 0.85, 1.2, win);
     body = [-8.0, -3.9, 5.4, 3.9]; wing = [5.4, -3.0, 9.8, 3.6];
   }
   openUp(plan, rng.fork('doors'), { state: v.state, windows: false, entrance: false });
@@ -84,7 +89,7 @@ export function house(g: Game, opts: HouseOptions = {}): BuiltHouse {
     for (const s of [-1, 1]) b.block(trim, px + s * (pw / 2 - 0.12), -0.02, front0 + pd - 0.14, 0.13, 2.42, 0.13, undefined, 'y');
     gable(b, look, null, px - pw / 2, front0 - 0.2, px + pw / 2, front0 + pd, 2.42, { pitch: 28, tiles, trim, wall: out.wall, ridge: 'z', over: 0.2 }); b.box(trim, px - pw / 2, 2.3, front0, px + pw / 2, 2.42, front0 + pd, 'yxXZ');
     const night = c.night, lampOn = night && v.lights !== 'off';
-    { const l = g.props.add('wall_lantern_classic', { on: c.zone('outside'), at: [px + 0.72, 1.72, front0 + 0.02], facing: 180, solid: false, lit: lampOn && r.chance(0.8) }); void l; }
+    { const l = g.props.add('wall_lantern_classic', { on: c.zone('outside'), at: [px + 0.72, 1.72, front0 + 0.02], facing: 180, solid: false, lit: r.chance(0.8) && lampOn }); void l; }
     if (v.state === 'christmas') lights(c, body, top, front0, r);
     // Back door: slab, two steps.
     const bx = colonial ? 4.3 : 4.6, back = body[1] - out.depth; b.at(bx, 0, back, 180, () => {}); { const S = tileOr(look, 'concrete_grey', { age: 0.6 }, '#8f8b82'); b.box(S, bx - 0.8, -DROP - 0.1, back - 1.1, bx + 0.8, -0.02, back); for (const k of [1, 2]) { b.box(S, bx - 0.8, -DROP - 0.1, back - 1.1 - k * 0.3, bx + 0.8, -0.02 - k * 0.143, back - 0.8 - k * 0.3); solids.box('concrete', bx - 0.8, -DROP - 0.5, back - 1.1 - k * 0.3, bx + 0.8, -0.02 - k * 0.143, back - 0.8 - k * 0.3); } solids.box('concrete', bx - 0.8, -DROP - 0.1, back - 1.1, bx + 0.8, -0.02, back); for (const e of [-0.8, 0.8]) solids.box('concrete', bx + e - 0.02, -DROP, back - 1.7, bx + e + 0.02, 0.16, back); b.box(S, colonial ? -1.2 : -2.4, -DROP - 0.1, back - 4.2, bx + 1.2, -DROP + 0.015, back - 0.02, 'xXYzZ'); solids.box('concrete', colonial ? -1.2 : -2.4, -DROP - 0.1, back - 4.2, bx + 1.2, -DROP + 0.015, back); }
@@ -210,7 +215,7 @@ export function shellHouse(c: Construction, x: number, z: number, facing: number
   const { b, look, solids, night } = c, two = r.chance(0.6), W = r.range(9, 12), D = 7.6, H = two ? 5.3 : 2.75, trim = look.paint(r.pick(['#d9d5c9', '#cfc9b8']), { rough: 0.55, age: 0.5 }), wall = r.chance(0.7) ? tileOr(look, 'siding_cream', { tint: r.pick(['#ffffff', '#dfe6ea', '#e4e6d2', '#ead9c4', '#c3cdd2', '#c9b79a']), age: 0.45 }, '#cfc6a6') : tileOr(look, 'brick_red', { age: 0.5 }, '#7d4030');
   b.zone = 'outside';
   b.at(x, y, z, facing - 180, () => {
-    const holes = (n: number, L: number, door: number | null): FrontHole[] => { const out: FrontHole[] = []; for (let s = 0; s < (two ? 2 : 1); s++) for (let i = 0; i < n; i++) { const m = (L * (i + 0.5)) / n, d = door !== null && s === 0 && Math.abs(m - door) < 1.2; if (d) continue; out.push({ a: m - 0.5, b: m + 0.5, y0: 1.15 + s * 2.7, y1: 2.48 + s * 2.7, kind: 'window', lit: night && r.chance(0.3) }); } if (door !== null) out.push({ a: door - 0.48, b: door + 0.48, y0: 0.42, y1: 2.55, kind: 'door' }); return out; }, dx = W * r.pick([0.5, 0.36, 0.64]);
+    const holes = (n: number, L: number, door: number | null): FrontHole[] => { const out: FrontHole[] = []; for (let s = 0; s < (two ? 2 : 1); s++) for (let i = 0; i < n; i++) { const m = (L * (i + 0.5)) / n, d = door !== null && s === 0 && Math.abs(m - door) < 1.2; if (d) continue; out.push({ a: m - 0.5, b: m + 0.5, y0: 1.15 + s * 2.7, y1: 2.48 + s * 2.7, kind: 'window', lit: r.chance(0.3) && night }); } if (door !== null) out.push({ a: door - 0.48, b: door + 0.48, y0: 0.42, y1: 2.55, kind: 'door' }); return out; }, dx = W * r.pick([0.5, 0.36, 0.64]);
     const f = (L: number, n: number, door: number | null) => front(b, look, r, { w: L, h: H + 0.3, wall, trim, holes: holes(n, L, door), age: 0.45, deep: 0.1 });
     b.at(-W / 2, 0, D / 2, 0, () => f(W, two ? 5 : 4, dx)); b.at(W / 2, 0, -D / 2, 180, () => f(W, 4, null)); b.at(W / 2, 0, D / 2, -90, () => f(D, 2, null)); b.at(-W / 2, 0, -D / 2, 90, () => f(D, 2, null));
     gable(b, look, null, -W / 2, -D / 2, W / 2, D / 2, H + 0.28, { pitch: two ? 32 : 24, trim, wall, ridge: 'x', tiles: tileOr(look, 'roof_shingle', { tint: r.pick(['#a39a92', '#8a8f94', '#a08a7c']), age: 0.8 }, '#4f4a46') });
@@ -220,5 +225,5 @@ export function shellHouse(c: Construction, x: number, z: number, facing: number
   });
   const turn = facing === 180 ? 1 : -1; solids.box('wood', x - W / 2 - (facing === 180 ? 3.7 : 3.7), y, z - D / 2, x + W / 2 + 3.7, y + H, z + D / 2);
   for (let i = 0; i < 6; i++) G.shrub(x + r.range(-W / 2, W / 2), y, z + turn * (D / 2 + 0.7), r.range(0.7, 1.4)); if (r.chance(0.8)) G.tree(x + r.range(-W / 2, W / 2), y, z + turn * r.range(6.5, 9), r.range(7, 11)); G.tree(x + r.range(-8, 8), y, z - turn * r.range(8, 13), r.range(8, 12));
-  if (night && r.chance(0.6)) { const l = c.g.light.lamp({ kind: 'bulb', lm: 420, kelvin: 2700, radius: 0.05 }); l.position.set(x + turn * 0.4, y + 2.35, z + turn * (D / 2 + 0.7)); c.zone('outside').add(l); }
+  if (r.chance(0.6) && night) { const l = c.g.light.lamp({ kind: 'bulb', lm: 420, kelvin: 2700, radius: 0.05 }); l.position.set(x + turn * 0.4, y + 2.35, z + turn * (D / 2 + 0.7)); c.zone('outside').add(l); }
 }

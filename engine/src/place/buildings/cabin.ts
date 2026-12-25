@@ -3,32 +3,33 @@ import type { Facing, Game, Place } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
 import { type BuiltHouse, construct, placeOf } from './assemble.ts';
 import type { State } from './furnish.ts';
-import { cutDoor, cutWindow, room } from './house.ts';
+import { closetIn, cutCloset, cutDoor, cutWindow, room } from './house.ts';
 import { Look } from './look.ts';
 import { gable, steps, tileOr } from './outside.ts';
 import { Plan } from './plan.ts';
 import { nameRooms, STATE_RULE } from './rooms.ts';
+import { SEED, seeded } from './seed.ts';
 import { surround } from './surround.ts';
 
 export interface CabinOptions {
   at?: Place; facing?: Facing;
   /** 'abandoned' is the ruin; 'lived_in' or 'squalid' a hut somebody uses. */
-  state?: State; clutter?: number; lights?: 'some' | 'on' | 'off'; seed?: string;
+  state?: State; clutter?: number; lights?: 'some' | 'on' | 'off'; seed?: string | number;
 }
 /** Old two-storey house in the woods, left to rot: broken plaster and laths, a stair, sooty hands of children on the walls upstairs. */
 export function cabin(g: Game, opts: CabinOptions = {}): BuiltHouse {
-  const v = options('place.cabin', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'abandoned'], clutter: 'number?', lights: ['some|on|off', 'some'], seed: ['string', 'cabin'] });
-  const rng = g.rng.fork(v.seed), look = new Look(g), ruin = v.state === 'abandoned', H = 2.5, p = placeOf(g, v.at, v.facing), turn = ((180 - p.facing) * Math.PI) / 180;
+  const v = options('place.cabin', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'abandoned'], clutter: 'number?', lights: ['some|on|off', 'some'], seed: SEED });
+  const rng = seeded(g, 'cabin', v.seed), look = new Look(g), ruin = v.state === 'abandoned', H = 2.5, p = placeOf(g, v.at, v.facing), turn = ((180 - p.facing) * Math.PI) / 180;
   // It stands level on uneven ground: the floor just clears the highest point under it, stones reach down to the lowest.
   let hi = -1e9, lo = 1e9;
   for (const x of [-4.1, -2, 0, 2, 4.1]) for (const z of [-3.2, 0, 3.2, 4.8]) { const X = p.at.x + x * Math.cos(turn) + z * Math.sin(turn), Z = p.at.z - x * Math.sin(turn) + z * Math.cos(turn), y = g.world.ground(X, Z).y; if (z < 4) hi = Math.max(hi, y); lo = Math.min(lo, y); }
   const base = hi + 0.28, drop = Math.min(2.4, base - lo + 0.35), D = (o: object = {}) => ({ style: 'panel', color: '#a89c86', open: rng.pick([0.35, 0.6, 0.9, 1, 0]), ...o }), wall = (id: string) => (ruin ? { wall: id } : {});
   const rooms = [room('hallway', 0, [[-1.1, -3, 1.1, 3]], 'hallway', wall('wall_plaster_dirty')), room('living', 0, [[-3.9, -3, -1.1, 3]], 'living', wall('wallpaper_peeling')), room('kitchen', 0, [[1.1, -3, 3.9, 0.2]]), room('dining', 0, [[1.1, 0.2, 3.9, 3]], 'dining', wall('wall_offwhite')),
     room('hallway', 1, [[-1.1, -3, 1.1, 3]], 'landing', wall('wall_plaster_dirty')), room('bedroom', 1, [[-3.9, -3, -1.1, 3]], 'bedroom', wall('wallpaper_peeling')), room('child', 1, [[1.1, -3, 3.9, 3]], 'child', wall('wall_offwhite'))];
-  nameRooms(rooms);
+  nameRooms(rooms); const wardrobes = [closetIn(rooms, 5, [-2.46, -3, -1.1, -2.14]), closetIn(rooms, 6, [2.54, -3, 3.9, -2.14])];
   const plan = new Plan(rooms, [{ level: 0, rect: [-1.1, -1.75, -0.05, 1.55], up: 'n', room: 0 }], [{ y: 0, height: H }, { y: H + 0.28, height: 2.3 }]), w = { style: 'sash', cols: 2, rows: 1, color: '#a09684', broken: ruin ? 0.7 : 0 };
   cutDoor(plan, 0, -1, 0.35, 0.94, { style: 'boards', color: '#d9ccb4', open: ruin ? 0.55 : 0, strength: 2 }); cutDoor(plan, 0, 1, 2.35, 0.84, D()); cutDoor(plan, 0, 2, -1.2, 0.84, D()); cutDoor(plan, 0, 3, 1.6, 0.84, D()); cutDoor(plan, 2, 3, 2.9, 0.84, D()); cutDoor(plan, 2, -1, 2.6, 0.86, { style: 'boards', color: '#cdbfa6', open: ruin ? 0.3 : 0, strength: 1 });
-  cutDoor(plan, 4, 5, 2.3, 0.82, D()); cutDoor(plan, 4, 6, 0.4, 0.82, D({ open: 0.8 }));
+  cutDoor(plan, 4, 5, 2.3, 0.82, D()); cutDoor(plan, 4, 6, 0.4, 0.82, D({ open: 0.8 })); for (const i of wardrobes) cutCloset(plan, i, { style: 'boards', color: '#a89c86', open: rng.pick([0, 0, 0.12]) });
   for (const [l, a, c, at] of [[0, 'x', 3, -2.6], [0, 'x', 3, 2.6], [0, 'z', -3.9, 0.2], [0, 'z', 3.9, 1.6], [0, 'z', 3.9, -1.7], [0, 'x', -3, -2.5], [1, 'x', 3, -2.6], [1, 'x', 3, 2.6], [1, 'x', 3, 0], [1, 'z', -3.9, -1.2], [1, 'z', 3.9, 0.8], [1, 'x', -3, 0.4]] as const) cutWindow(plan, l, a, c, at, 0.88, 0.78, l ? 1.2 : 1.35, w);
   const bare = tileOr(look, ruin ? 'siding_bare' : 'siding_old', { age: ruin ? 0.95 : 0.6, tint: '#d9cdbb' }, '#5a4c3e'), trim = tileOr(look, 'wood_paint_peeling', { age: 0.8, tint: '#c9c0b0' }, '#8f8674'), stone = tileOr(look, 'wall_stone_dark', { age: 0.7 }, '#5e594f');
   return construct({ g, where: 'place.cabin', at: new Vector3(p.at.x, base, p.at.z), facing: p.facing, plan, state: v.state, rng, furniture: true, wooden: true, below: -drop + 0.35, clutter: v.clutter, lights: ruin ? 'off' : v.lights, windowLight: ruin ? 0.7 : 0.75,

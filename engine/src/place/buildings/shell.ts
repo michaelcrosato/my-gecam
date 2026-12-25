@@ -233,9 +233,13 @@ function opening(s: Shell, w: Wall, o: Opening): void {
     b.zone = s.zone(first);
     bx(look.has('floor_wood_worn') ? look.tile('floor_wood_worn', { tint: '#9a7a5c', age: 0.7 }) : trim, o.a, 0, lo + 0.005, o.b, 0.012, hi - 0.005, 'Y' + (x ? 'zZ' : 'xX'), 'x', 0.8);
     s.solids.box('wood', ...(x ? [o.a - 0.001, y - 0.3, lo] : [lo, y - 0.3, o.a - 0.001]) as V3, ...(x ? [o.b + 0.001, y + 0.004, hi] : [hi, y + 0.004, o.b + 0.001]) as V3);
+    /** Solid part of the frame: along the wall, up, and through it. */
+    const hard = (a0: number, h0: number, d0: number, a1: number, h1: number, d1: number) => { if (x) s.solids.box('wood', a0, y + h0, d0, a1, y + h1, d1); else s.solids.box('wood', d0, y + h0, a0, d1, y + h1, a1); };
+    if (o.kind === 'door') { hard(o.a - 0.01, -0.02, lo, o.a + J, o.y1, hi); hard(o.b - J, -0.02, lo, o.b + 0.01, o.y1, hi); hard(o.a, o.y1 - J, lo, o.b, o.y1 + 0.01, hi); } // nobody is seen, or shot, past the edge of a shut door
     if (o.kind === 'door') { // strips the leaf shuts against, so no light shows round it
       const k = swingOf(plan, w, o) === 'high' ? 1 : -1, d0 = w.c + k * (HALF - 0.041), d1 = d0 - k * 0.034, p = Math.min(d0, d1), q = Math.max(d0, d1);
       b.zone = s.zone(first); bx(trim, o.a + J, 0, p, o.a + J + 0.013, o.y1 - J, q, undefined, 'y', tone * 0.92); bx(trim, o.b - J - 0.013, 0, p, o.b - J, o.y1 - J, q, undefined, 'y', tone * 0.92); bx(trim, o.a + J, o.y1 - J - 0.013, p, o.b - J, o.y1 - J, q, undefined, 'x', tone * 0.92); bx(trim, o.a + J, 0, p, o.b - J, 0.022, q, undefined, 'x', tone * 0.8);
+      hard(o.a, 0, p, o.a + J + 0.013, o.y1, q); hard(o.b - J - 0.013, 0, p, o.b, o.y1, q); hard(o.a, o.y1 - J - 0.013, p, o.b, o.y1, q);
     }
     if (o.kind === 'door') s.doors.push({ wall: w, o, level: w.level, x: x ? mid : w.c, y, z: x ? w.c : mid, width: o.b - o.a - 2 * J, height: o.y1 - J });
     return;

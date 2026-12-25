@@ -8,6 +8,7 @@ import { ClipSaver } from '../record/index.ts';
 import { Bot } from './autopilot.ts';
 import { GecamError } from './errors.ts';
 import { actionsOf, GameRun } from './game.ts';
+import { Saved } from './saved.ts';
 import { Settings } from './settings.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
@@ -34,6 +35,12 @@ export class Session {
   phase: Phase = 'loading';
   /** Runs so far, demos included: each gets its own seed, so the title screen does not repeat itself. */
   count = 0;
+  /** Runs of the player so far, and the seed of the last one: from a checkpoint the same world is built again. */
+  tries = 0;
+  private lastSeed = 1;
+  saved: Saved;
+  /** The best score so far, for the results screen; null before the first. */
+  best: number | null = null;
   /** The title screen starts the next demo when one ends. The command line wants to see the end instead. */
   replays = true;
   /** Values from the command line (`--set scene=house`), readable as g.args. */
@@ -54,13 +61,13 @@ export class Session {
 
   static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
-    const engine = await Engine.open({ canvas, model, seed: spec.seed, quality: o.quality });
+    const engine = await Engine.open({ canvas, model, seed: typeof spec.seed === 'number' ? spec.seed : 1, quality: o.quality });
     return new Session(spec, source, engine);
   }
   private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine) {
     this.spec = spec; this.engine = engine;
     this.assets = new Assets(source);
-    this.settings = new Settings(spec.title);
+    this.settings = new Settings(spec.title); this.saved = new Saved(spec.title, '__gecamTools' in globalThis);
     this.input = createInput({ actions: actionsOf(spec), storageKey: `gecam-input:${spec.title}` }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
   }
@@ -69,9 +76,12 @@ export class Session {
     await this.assets.loadAll([...Object.keys(this.assets.source.items).filter((id) => (this.assets.source as any).preload?.includes(id) ?? true), ...(this.spec.assets ?? [])], progress);
   }
 
+  /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
+  private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.tries + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
-  async begin(demo: boolean, seed = (this.spec.seed ?? 1) + (demo ? this.count : 0), from: unknown = null): Promise<void> {
+  async begin(demo: boolean, seed?: number, from: unknown = null): Promise<void> {
     if (from === null) this.checkpoint = null;
+    seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true;
     try { await this.build(demo, seed, from); } finally { this.building = false; }
     this.debt = 0; this.last = 0;
@@ -85,7 +95,8 @@ export class Session {
     if (this.engine.view.model !== model) this.engine.view.setModel(model);
     this.input.bot.clear();
     this.result = null; this.after = 0; this.debt = 0;
-    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo);
+    this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
+    this.saved.locked = this.run.demo; this.best = this.saved.get<number | null>('best score', null); if (!demo) { this.tries++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => { if (!this.run.demo) this.checkpoint = { name, data }; };
     const g = this.run as any;
     void g.sky; // clock and weather always run
@@ -105,7 +116,7 @@ export class Session {
   private update(dt: number): void {
     const g = this.run as any;
     if (this.run.over) return;
-    if (this.bot) this.guard('autopilot', () => this.spec.autopilot(g, this.state, this.bot!));
+    if (this.bot) { this.bot.fresh(); this.guard('autopilot', () => this.spec.autopilot(g, this.state, this.bot!)); }
     this.guard('update', () => this.spec.update?.(g, this.state, dt));
   }
   /** Errors in a game's own code say which function they came from. */
@@ -119,7 +130,7 @@ export class Session {
     if (this.phase === 'pause') return;
     this.engine.step();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
-      this.result = this.run.over;
+      this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set('best score', score);
       if (this.run.demo) { this.after = -1e9; void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.screens?.show('over', this); }
     }
   }
@@ -128,6 +139,9 @@ export class Session {
     for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); }
     await then();
   }
+
+  /** Where the run is and what the autopilot is at, in words: for whoever has to find out why it does not end. */
+  report(): string[] { return this.bot ? this.bot.report() : []; }
 
   pause(on: boolean): void {
     if (on && this.phase === 'play') { this.phase = 'pause'; this.screens?.show('pause', this); }

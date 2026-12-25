@@ -103,7 +103,7 @@ export class Door {
     leaf(b, o.look, s.style ?? 'panel', w, h, s.color ?? '#d6cfbf', s.age ?? 0.3);
     for (const [, group] of b.meshes()) for (const m of [...group.children]) this.object.add(m);
     hidden ??= new MeshBasicMaterial();
-    const solid = new Mesh(new BoxGeometry(w, h, 0.045).translate(w / 2, h / 2, 0), hidden);
+    const solid = new Mesh(new BoxGeometry(w, h + 0.02, 0.045).translate(w / 2, h / 2 - 0.01, 0), hidden); // down to the floor: nothing is seen under it
     solid.visible = false; solid.userData.door = this; this.solid = solid;
     this.object.add(solid);
     this.knob.position.set(w - 0.06, 0.98, 0); this.object.add(this.knob);

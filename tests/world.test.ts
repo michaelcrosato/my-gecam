@@ -39,6 +39,19 @@ test('walking: up a 25 degree slope, not up a 60 degree one', () => {
     assert.equal(b.position.y > 1.2, up, `${deg} degrees: height ${b.position.y.toFixed(2)}`);
   }
 });
+test('walking: over logs, roots and sticks from any side, not over boulders, banks and walls', () => {
+  const round = (r: number, len: number, y: number, turn: number, lean = 0) => { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, len, 9), new THREE.MeshStandardMaterial()); m.rotation.set(0, turn, Math.PI / 2 + lean, 'YXZ'); m.position.set(0, y, -2.5); return m; };
+  for (const [name, r, y, lean, over] of [['stick', 0.03, 0.03, 0, true], ['root', 0.06, 0.05, 0, true], ['log', 0.11, 0.1, 0, true], ['fat log', 0.16, 0.15, 0, true], ['stick held up at one end', 0.04, 0.12, 0.06, true], ['trunk', 0.3, 0.3, 0, false]] as const) for (let k = 0; k < 7; k++) {
+    const w = make(); floor(w); w.add(round(r, 5, y, ((k - 3) * 22 * Math.PI) / 180, lean)); const b = { position: V(0.1, 0, 0), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }; let top = 0;
+    for (let i = 0; i < 50; i++) { stroll(w, b, 0, -1.4, 0.1); top = Math.max(top, b.position.y); }
+    if (over) assert.ok(b.position.z < -4.5 && b.position.y < 0.05, `${name}, turned by ${(k - 3) * 22}: stands at ${b.position.toArray().map((v) => v.toFixed(2))}`); else assert.ok(top < 0.05, `${name}: climbed ${top.toFixed(2)} m`);
+  }
+  for (let k = 0; k < 24; k++) { const w = make(), a = (k * Math.PI) / 12; floor(w); const m = box(Math.sin(a) * 2, 1.5, -Math.cos(a) * 2, 3, 3, 0.2); m.rotation.y = -a + 0.3; w.add(m); const b = { position: V(0, 0, 0), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }; stroll(w, b, Math.sin(a) * 1.4, -Math.cos(a) * 1.4, 2); assert.ok(b.position.y < 0.02, `up a wall: ${b.position.y}`); }
+  { // a wall with a skirting board: the foot does not hop on it
+    const w = make(); floor(w); w.add(box(0, 1.5, -2, 6, 3, 0.2)); w.add(box(0, 0.06, -1.885, 6, 0.12, 0.03)); const b = { position: V(0, 0, 0), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }; let top = 0; for (let i = 0; i < 60; i++) { stroll(w, b, 0.4, -1.4, 0.05); top = Math.max(top, b.position.y); } assert.ok(top < 0.02, `hops ${top.toFixed(3)} m`); assert.ok(b.position.x > 0.8, 'slides along');
+  }
+  const w = make(); floor(w); const rock = new THREE.Mesh(new THREE.IcosahedronGeometry(0.75, 2), new THREE.MeshStandardMaterial()); rock.position.set(0, 0.1, -2.5); w.add(rock); const b = { position: V(0, 0, 0), velocity: V(0, 0, 0), radius: 0.3, height: 1.8 }; stroll(w, b, 0, -1.4, 2); assert.ok(b.position.y < 0.1, `up a boulder: ${b.position.y}`);
+});
 test('paths go round walls and through doors, and end nearby when shut out', () => {
   const w = make(); floor(w); w.add(box(-3, 1.5, 0, 14, 3, 0.2)); w.add(box(7.2, 1.5, 0, 4.4, 3, 0.2)); // gap from x 4 to 5
   const p = w.path(V(0, 0, 4), V(0, 0, -4)); assert.ok(p.length >= 2, 'has corners'); const through = p.some((q) => q.x > 3.9 && q.x < 5.1); assert.ok(through, p.map((q) => q.toArray().map((x) => x.toFixed(1))).join(' | '));

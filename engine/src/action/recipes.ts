@@ -15,6 +15,8 @@ export const R = {
   dust: { strip: 'haze', life: [0.9, 3.2], size: [0.05, 0.1], grow: [0.26, 0.62], cover: [0.22, 0.5], color: [0.5, 0.47, 0.43], vary: 0.25, fadeIn: 0.03, fadeOut: 0.18, drag: 4.2, lift: -0.22, wind: 0.7, stir: 0.2, spin: 0.08 },
   dustSlow: { strip: 'wisp', life: [3, 8], size: [0.12, 0.22], grow: [0.5, 1], cover: [0.07, 0.16], color: [0.5, 0.47, 0.43], fadeIn: 0.1, fadeOut: 0.25, drag: 2.5, lift: -0.05, wind: 0.8, stir: 0.12, spin: 0.04 },
   gunSmoke: { strip: 'curl', life: [1.3, 3.8], size: [0.022, 0.05], grow: [0.24, 0.55], cover: [0.03, 0.085], color: [0.62, 0.62, 0.63], fadeIn: 0.02, fadeOut: 0.16, drag: 4.6, lift: 0.1, wind: 0.8, stir: 0.32, spin: 0.08, play: 0.7 },
+  /** What is left of it in a closed room: hardly to be seen until a beam of light passes through. */
+  haze: { strip: 'wisp', life: [8, 17], size: [0.2, 0.32], grow: [0.9, 1.5], cover: [0.06, 0.12], color: [0.62, 0.62, 0.63], fadeIn: 0.12, fadeOut: 0.4, drag: 1.8, lift: 0.025, wind: 0.8, stir: 0.12, spin: 0.03, play: 0.4 },
   exhaust: { strip: 'haze', life: [0.7, 1.7], size: [0.03, 0.05], grow: [0.22, 0.45], cover: [0.05, 0.13], color: [0.6, 0.62, 0.66], fadeIn: 0.05, fadeOut: 0.15, drag: 2.6, lift: 0.22, wind: 1, stir: 0.4, spin: 0.1 },
   breath: { strip: 'curl', life: [0.9, 1.7], size: [0.018, 0.03], grow: [0.13, 0.24], cover: [0.1, 0.2], color: [0.9, 0.92, 0.95], fadeIn: 0.05, fadeOut: 0.12, drag: 3.4, lift: 0.14, wind: 0.9, stir: 0.2, spin: 0.1 },
   powder: { strip: 'puff', life: [0.9, 2.4], size: [0.03, 0.05], grow: [0.42, 0.85], cover: [0.09, 0.2], color: [0.6, 0.6, 0.59], fadeIn: 0.3, fadeOut: 0.2, drag: 2.4, lift: -0.35, wind: 0.8, stir: 0.4, spin: 0.1 },

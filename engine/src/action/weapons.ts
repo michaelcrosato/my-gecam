@@ -88,7 +88,7 @@ export class Weapons implements WeaponsPart {
     if (!Number.isFinite(from?.x + from?.y + from?.z)) fail('weapons.fire', 'the starting point is broken', 'pass Vector3s: g.weapons.fire("pistol", from, to.clone().sub(from), guard).');
     if (!(direction?.lengthSq() > 1e-9)) fail('weapons.fire', 'the direction has no length', 'pass a direction, not a place: target.clone().sub(from).');
     const dir = direction.clone().normalize();
-    this.fx.muzzle(from, dir, gun.flash, gun.smoke);
+    this.fx.muzzle(from, dir, gun.flash, gun.smoke, gun.light);
     this.bang(gun, from);
     this.casing(gun, from.clone().addScaledVector(dir, -0.35), dir);
     return this.shoot(gun, from, dir, by, 1);
@@ -290,7 +290,7 @@ export class Weapons implements WeaponsPart {
     if (h?.root.visible) { h.place(); }
     const seen = (h?.point('muzzle', at, out) ?? false) || this.fromBody('muzzle', at, out);
     if (!seen) { at.copy(l.from).addScaledVector(l.dir, 0.6).y -= 0.12; out.copy(l.dir); }
-    this.fx.muzzle(at, out, gun.flash * r.range(0.75, 1.15), gun.smoke);
+    this.fx.muzzle(at, out, gun.flash * r.range(0.85, 1.15), gun.smoke, gun.light);
     this.bang(gun, at);
     const aimed = this.scatter(l.dir, Math.max(0.05, loose)); this.shoot(gun, l.from, aimed, p, 1, at);
     if (gun.action === 'self') this.eject(gun);

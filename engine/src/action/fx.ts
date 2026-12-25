@@ -41,7 +41,8 @@ export class Fx implements FxPart {
   private rng: Random;
   private rnd: () => number;
   private streams: Stream[] = [];
-  private flashes: { lamp: Lamp; lm: number; age: number; life: number; filmed: boolean; quick: boolean }[] = [];
+  /** Quick ones are counted in pictures: `parts` is the share of its light each of the next pictures catches. */
+  private flashes: { lamp: Lamp; lm: number; age: number; life: number; filmed: boolean; quick: boolean; parts: number[] }[] = [];
   private hold = new Group();
   private pictures = 0;
   private ticks = 0;
@@ -63,7 +64,7 @@ export class Fx implements FxPart {
     this.hold.name = 'fx';
     this.hold.add(this.sprites.mesh, this.marks.mesh, this.bits.object, this.weather.drops, this.weather.splashes);
     // Lamps that are always in the list, almost off: the light keeps recognising all the others when one of these flashes.
-    for (let i = 0; i < 3; i++) { const lamp = new Lamp({ kind: 'bulb', lm: 1, kelvin: i ? 2300 : 3000, radius: i ? 0.35 : 0.05 }); lamp.level = 1e-7; lamp.position.set(0, -500, 0); (lamp as any).brief = i === 0; this.hold.add(lamp); this.flashes.push({ lamp, lm: 0, age: 9, life: 0, filmed: true, quick: i === 0 }); }
+    for (let i = 0; i < 4; i++) { const quick = i < 2, lamp = new Lamp({ kind: 'bulb', lm: 1, kelvin: quick ? 3000 : 2300, radius: quick ? 0.05 : 0.35 }); lamp.level = 1e-7; lamp.position.set(0, -500, 0); lamp.brief = quick; this.hold.add(lamp); this.flashes.push({ lamp, lm: 0, age: 9, life: 0, filmed: true, quick, parts: [] }); }
     g.scene.add(this.hold);
   }
 
@@ -115,18 +116,27 @@ export class Fx implements FxPart {
     if (f === 'metal' || (hard && rnd() < 0.5)) { this.puffs(R.spark, p, off, { n: Math.round((f === 'metal' ? 26 : 8) * k), speed: [2, 13], spread: 0.55, scale: 1, floor: true }); if (f === 'metal') this.puffs(R.gunSmoke, p, n, { n: 1, speed: [0.2, 0.5], spread: 0.5, scale: 0.7 }); this.flash(p, 90, 0.03, 0.02, off); }
   }
 
-  /** Light for a moment. Muzzle flashes and short circuits: `quick`, a hard white light for one picture. Fireballs: seconds. */
-  flash(at: Vector3, lumens: number, life: number, radius = 0.05, off?: Vector3): void {
-    const quick = life < 0.08, list = this.flashes.filter((f) => f.quick === quick), f = list.reduce((a, b) => (b.age / Math.max(b.life, 1e-3) > a.age / Math.max(a.life, 1e-3) ? b : a));
-    if (f.age < f.life && f.lm > lumens) return;
+  /** Light for a moment. Muzzle flashes and short circuits: a hard white light for a picture or two. Fireballs: seconds. */
+  flash(at: Vector3, lumens: number, life: number, radius = 0.05, off?: Vector3, parts = this.caught(life)): void {
+    const quick = life < 0.08, list = this.flashes.filter((f) => f.quick === quick), worth = (x: (typeof list)[0]) => (quick ? x.lm * (x.parts[0] ?? 0) : x.age < x.life ? x.lm * (1 - x.age / x.life) : 0), f = list.reduce((a, b) => (worth(b) < worth(a) ? b : a));
+    if (quick && !parts.length) return; if (worth(f) > lumens * (quick ? parts[0] || 1 : 1)) return;
     f.lamp.position.copy(at); if (off) f.lamp.position.addScaledVector(off, 0.06);
-    f.lamp.radius = radius; f.lm = lumens; f.age = 0; f.life = life; f.filmed = false;
+    f.lamp.radius = radius; f.lm = lumens; f.age = 0; f.life = life; f.filmed = false; f.parts = quick ? parts : [];
     this.sprites.flash.at.copy(f.lamp.position); this.shine();
+  }
+  /**
+   * How much of a flash that lasts so many seconds and begins at any moment each of the next pictures catches. Camcorders are open for all of a field: one
+   * catches it, and now and then two share it. Film cameras are closed half of the time and miss some altogether.
+   */
+  caught(seconds: number): number[] {
+    const m = this.g.engine.view.model as { rate?: number; film?: unknown; sensor: { shutter: number } }, rate = m.rate ?? 60, open = Math.min(1, m.sensor.shutter * rate), lasts = seconds * rate, from = this.rnd() * (m.film ? 0.75 : 1), out: number[] = [];
+    for (let k = 0; k < from + lasts; k++) out.push(Math.max(0, Math.min(from + lasts, k + open) - Math.max(from, k)) / open);
+    return out.some((x) => x > 0) ? out : [];
   }
   private shine(): void {
     let best = 0;
     for (const f of this.flashes) {
-      const on = f.age < f.life || !f.filmed, k = on ? (f.quick ? 1 : (1 - Math.min(1, f.age / f.life)) ** 2.2 * (1 + 0.15 * Math.sin(f.age * 173))) : 0;
+      const k = f.quick ? f.parts[0] ?? 0 : f.age < f.life || !f.filmed ? (1 - Math.min(1, f.age / f.life)) ** 2.2 * (1 + 0.15 * Math.sin(f.age * 173)) : 0;
       f.lamp.lm = Math.max(1, f.lm); f.lamp.level = k > 0 ? k : 1e-7;
       if (k * f.lm > best) { best = k * f.lm; this.sprites.flash.at.copy(f.lamp.position); }
       if (k > 0) continue;
@@ -180,15 +190,20 @@ export class Fx implements FxPart {
     for (let i = 0; i < n; i++) { const a = r() * 6.283, d = Math.sqrt(r()) * 0.17 * size, near = 1 - d / (0.24 * size), big = r() < 0.55; this.sprites.add(big ? R.flame : R.tongue, p.x + Math.cos(a) * d, p.y + 0.02, p.z + Math.sin(a) * d, (base?.x ?? 0) * 0.5, 0.05, (base?.z ?? 0) * 0.5, size * (0.6 + 0.5 * near), r); }
   }
   /** Flash, sparks and smoke at the end of a barrel. `smoke` apart from the flash: shotguns and revolvers smoke, rifles hardly. */
-  muzzle(p: Vector3, dir: Vector3, size: number, smoke = size): void {
-    const r = this.rnd;
-    const big = r() < 0.25 ? 1.25 : 0.55 + 0.4 * r(); // no two flashes are alike, and many are small
-    this.puffs(R.flash, p, dir, { n: 2, speed: [0, 0.5], spread: 0.1, scale: size * big * 0.8, jitter: 0.012 });
-    for (let i = 1; i < 2 + 2 * big; i++) this.puffs(R.jet, w.copy(p).addScaledVector(dir, 0.045 * i * size * (0.7 + 0.6 * r())).clone(), dir, { n: 1, speed: [2, 5], spread: 0.1, scale: size * big * (1.1 - 0.22 * i) });
-    this.puffs(R.grain, p, dir, { n: 3 + Math.floor(9 * size * r()), speed: [8, 34], spread: 0.14, scale: 0.8 });
+  muzzle(p: Vector3, dir: Vector3, size: number, smoke = size, light: readonly [number, number] = [38000 * size, 2.5 + size]): void {
+    const r = this.rnd, big = r() < 0.25 ? 1.3 : 0.6 + 0.45 * r(), parts = this.caught(light[1] / 1000); // no two flashes are alike, and many are small
+    if (parts.length) {
+      this.puffs(R.flash, p, dir, { n: 2, speed: [0, 0.5], spread: 0.1, scale: size * big * 0.8, jitter: 0.012 });
+      for (let i = 1; i < 2 + 2 * big; i++) this.puffs(R.jet, w.copy(p).addScaledVector(dir, 0.045 * i * size * (0.7 + 0.6 * r())).clone(), dir, { n: 1, speed: [2, 5], spread: 0.1, scale: size * big * (1.1 - 0.22 * i) });
+      this.puffs(R.grain, p, dir, { n: 3 + Math.floor(9 * size * r()), speed: [8, 34], spread: 0.14, scale: 0.8 });
+      this.flash(p, (light[0] * big * 1000) / (60 * light[1]), light[1] / 1000, 0.045 * Math.sqrt(size), dir, parts);
+    }
     if (smoke > 0) this.puffs(R.gunSmoke, p, dir, { n: Math.max(1, Math.round(3 * smoke)), speed: [0.8, 6], spread: 0.16, scale: 0.8 + 0.4 * smoke, dim: Math.min(1.3, 0.4 + 0.6 * smoke) });
-    this.flash(p, 170000 * size * big, 0.02, 0.05 * Math.sqrt(size), dir);
+    // Some of it stays under a roof: after a few shots the beam of a torch shows in it.
+    if (smoke > 0 && this.indoors && this.hung <= 0) { this.hung = 0.3; this.puffs(R.haze, w.copy(p).addScaledVector(dir, 0.5 + 0.7 * r()).clone(), dir, { n: 1, speed: [0.3, 1.1], spread: 0.5, scale: 0.8 + 0.35 * Math.min(2, smoke) }); }
   }
+  /** Seconds until the next shot may leave haze behind: long bursts must not fill the room with sprites. */
+  private hung = 0;
   private glass(p: Vector3, dir: Vector3, size: number, count?: number): void {
     const r = this.rnd, n = Math.round(count ?? 70 * size), area = 0.36 * size, floor = this.floorUnder(w.copy(p).addScaledVector(dir, 0.15));
     const across = new Vector3().crossVectors(UP, dir).normalize(); if (across.lengthSq() < 0.1) across.set(1, 0, 0); const tall = new Vector3().crossVectors(dir, across);
@@ -255,7 +270,7 @@ export class Fx implements FxPart {
     // Under a roof the air stands still.
     if (this.ticks++ % 20 === 0) this.indoors = !!g.world.ray(eye, UP, 30, { people: false, vehicles: false });
     const wx = this.wind.x, wz = this.wind.z;
-    for (const f of this.flashes) f.age += dt;
+    for (const f of this.flashes) f.age += dt; this.hung -= dt;
     this.shine();
     for (const st of this.streams) this.flow(st, dt, eye);
     if (this.streams.some((x) => x.stopped && x.heat <= 0.01)) this.streams = this.streams.filter((x) => { const gone = x.stopped && x.heat <= 0.01; if (gone) x.lamp?.removeFromParent(); return !gone; });
@@ -320,6 +335,8 @@ export class Fx implements FxPart {
 
   /** Once per picture, after the camera has moved: hands everything to the card. */
   frame(dt: number): void {
+    for (const f of this.flashes) if (f.quick && f.parts.length) { if (f.filmed) { f.parts.shift(); f.filmed = f.parts.length > 0; } else f.filmed = true; }
+    this.shine();
     const e = this.g.engine, view = e.view, { position, quaternion } = this.g.cam, fovX = (this.g.cam.fov * Math.PI) / 180, fovY = 2 * Math.atan(Math.tan(fovX / 2) * 0.75), lines = view.lighting.height / view.overscan, shutter = view.model.sensor.shutter;
     this.sprites.mesh.visible = this.sprites.n > 0 || this.pictures < 6;
     this.sprites.daylight = Math.min(9, Math.max(1, 1 / (760 * (view.settings?.exposure ?? 1))));
@@ -328,7 +345,7 @@ export class Fx implements FxPart {
     this.bits.frame(); this.marks.frame(view.index);
     this.weather.frame(position, quaternion, fovY, lines, shutter, dt, this.g.time, this.sprites.flash, this.shelter());
     if (this.pictures < 6) { this.weather.drops.visible = this.weather.splashes.visible = true; } // so that the first shower does not stutter
-    for (const f of this.flashes) if (f.age > 0 || f.quick) f.filmed = true;
+    for (const f of this.flashes) if (f.age > 0) f.filmed = true;
     this.pictures++;
   }
   /** The car around a camera that rides in one: no rain falls in there. */

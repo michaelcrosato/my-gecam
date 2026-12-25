@@ -37,7 +37,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
                                                       --phone: the lighter light of phones; --out <file> with shot, film and play, when several run at once)
   film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
   play <game> [--seconds 300] [--seed 3] [--log]      the autopilot plays; what happened, pictures, problems, speed
-  play <game> --runs 10                               ten runs without pictures: who wins, how long, what gets stuck
+  play <game> --runs 10 [--seed 11]                   ten runs without pictures: who wins, how long, and where those stand that do not end
   ... --set scene=house,foes=0                        with shot, film, play, sound: g.args.scene, to start in the middle
   sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture
   screens <game> [--phone]                            title, play, pause and results as a player sees them
@@ -127,10 +127,10 @@ const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'v
     if (flags.runs) {
       // The same game many times, without pictures: for balancing, and to find the run that gets stuck.
       try {
-        const runs = num('runs', 6), rows = [];
-        for (let i = 1; i <= runs; i++) {
+        const runs = num('runs', 6), first = num('seed', 1), rows = [];
+        for (let i = first; i < first + runs; i++) {
           await s.call('begin', true, i); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < max && !st.over);
-          rows.push(st); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'open'}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`);
+          rows.push(st); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'open'}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`); if (!st.over) console.log(st.where.map((l) => `          ${l}`).join('\n'));
         }
         const won = rows.filter((r) => r.over?.won), times = rows.filter((r) => r.over).map((r) => r.time).sort((a, b) => a - b);
         return console.log(`${won.length} of ${runs} won, ${rows.filter((r) => !r.over).length} never ended${times.length ? `, half of them ended within ${times[times.length >> 1].toFixed(0)} s` : ''}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run)\nOne of them in pictures: ./gecam play ${rest[0]} --seed <n>`);
@@ -143,7 +143,7 @@ const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'v
       while (list.length > n) { const keep = [...Array(n)].map((_, i) => Math.round((i * (list.length - 1)) / (n - 1))); list.splice(0, list.length, ...keep.map((k) => list[k])); }
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'play.png')); fs.writeFileSync(f, sheet(list, 3, 480));
       const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0);
-      console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.` : `Still going after ${max} s of play: the autopilot neither won nor lost.`);
+      console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.` : `Still going after ${max} s of play: the autopilot neither won nor lost.\n${st.where.map((l) => `  ${l}`).join('\n')}`);
       const left = st.used.filter((id) => s.items[id] && !s.items[id].hidden && !s.packed.has(id)); if (left.length) console.log(`Not packed into game.html: ${left.join(', ')}\n  Fix: write these names as plain strings somewhere in the source, or list them: game({ assets: ['${left[0]}'], ... }).`);
       if (st.journal.length) console.log(journal(st.journal)); console.log(`Pictures: ${rel(f)}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run${gpu ? `, graphics ${gpu.toFixed(1)} ms per picture` : ''})`);
     } finally { await s.close(); }

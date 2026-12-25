@@ -46,8 +46,8 @@ const eye = new Vector3(), aim = new Vector3(), v = new Vector3(), w = new Vecto
 const wrap = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
 
 /** How a living target looks to others: where chest and head are, whether it stands, whether it is still a danger. */
-function chestOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.chest?.isVector3) return out.copy(p.chest); if (p.body?.jointAt) return p.at(J.upperChest, out); if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 0.75 : p.controls ? 0.9 : 1.25; return out; }
-function headOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.head?.isVector3) return out.copy(p.head); if (p.body?.jointAt) { p.at(J.head, out); out.y += 0.08; return out; } if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 1.05 : p.controls ? 1.1 : 1.62; return out; }
+export function chestOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.chest?.isVector3) return out.copy(p.chest); if (p.body?.jointAt) return p.at(J.upperChest, out); if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 0.75 : p.controls ? 0.9 : 1.25; return out; }
+export function headOf(t: Target, out: Vector3): Vector3 { const p = t as any; if (p.head?.isVector3) return out.copy(p.head); if (p.body?.jointAt) { p.at(J.head, out); out.y += 0.08; return out; } if (p.isObject3D) return p.getWorldPosition(out); out.copy(p.position); out.y += p.crouching ? 1.05 : p.controls ? 1.1 : 1.62; return out; }
 /** Still a danger or a target: alive, on his feet, and has not given up. */
 export const standing = (t: Target): boolean => (t as any).alive !== false && !(t as any).wounded && (t as any).mind?.state !== 'gave up';
 const armed = (t: Target): boolean => { const p = t as any; if (p.mind instanceof Fighter) return p.mind.state !== 'gave up'; return !!(p.carry || p.torch) || !p.body; };
@@ -64,7 +64,7 @@ abstract class Watcher {
     this.clock += dt; if ((this.tick -= dt) > 0) return; const span = 0.12; this.tick = span;
     const p = this.p; p.eye(eye); if (p.body.duck > 0.5) eye.y = Math.max(eye.y, p.position.y + 1.5); // from behind his cover he peeps over it
     for (const f of this.foes) {
-      if (!standing(f.who)) { f.seen = false; f.notice = 0; continue; }
+      if (!standing(f.who) || (f.who as any).object?.visible === false) { f.seen = false; f.notice = 0; continue; } // a stalker that is not there just now
       headOf(f.who, v); const d = v.distanceTo(eye), off = Math.abs(wrap((Math.atan2(v.x - eye.x, -(v.z - eye.z)) * 180) / Math.PI - p.heading));
       // Behind their back they hear steps, and see their own shadow jump on the wall when a torch is pointed at them.
       const b = f.who as any, steps = d < 4.5 && (b.speed ?? 0) > 0.6 && !b.crouching, beam = b.torch?.on && d < 12 && Math.abs(wrap((Math.atan2(eye.x - v.x, -(eye.z - v.z)) * 180) / Math.PI - (b.heading ?? 0))) < 14;

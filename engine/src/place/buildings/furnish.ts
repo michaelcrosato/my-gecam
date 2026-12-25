@@ -30,6 +30,8 @@ export class Room {
   readonly lamps: RoomLamp[] = [];
   readonly spots: Record<string, V3> = {};
   readonly tall: Spot[] = [];
+  /** Places behind furniture where somebody crouching is not seen from the door. `facing` looks over it. */
+  readonly behind: { kind: 'behind the sofa' | 'behind the bed'; x: number; z: number; facing: number }[] = [];
   readonly tvs: { lamp: any; seed: number }[] = [];
   /** Does the light burn at night? */
   readonly lit: boolean;
@@ -126,7 +128,7 @@ export class Room {
     if (kind === 'tube') { const l = this.light(x, this.height + down, z, { kind: 'tube', lm, kelvin: o.kelvin ?? 4100, size: 1.18 }, on, works); l.lamp.rotation.y = -(o.turn ?? 0) * RAD; if (this.age > 0.6 && this.chance(0.4)) l.lamp.flicker = 0.35; } else { const l = this.light(x, this.height + down, z, { kind: 'bulb', lm, kelvin: o.kelvin ?? 2680, radius: kind === 'bulb' ? 0.03 : 0.045 }, on, works); if (this.age > 0.6 && this.chance(0.12)) l.lamp.flicker = 0.2; }
   }
   /** Standing or table lamp made in code; `s` where it stands, `height` of the table under it. */
-  smallLamp(s: { x: number; z: number; facing: number }, height: number, dx = 0, dz = 0, floor = false): void { let up = 0; const p = this.from(s, dx, dz); this.at({ ...p, facing: s.facing }, () => { up = floor ? this.t.floorLamp() : this.t.tableLamp(); }, height); this.light(p.x, height + up, p.z, { kind: 'bulb', lm: floor ? 900 : 560, kelvin: 2620, radius: 0.032 }, this.lit && this.chance(0.85)); }
+  smallLamp(s: { x: number; z: number; facing: number }, height: number, dx = 0, dz = 0, floor = false): void { let up = 0; const p = this.from(s, dx, dz); this.at({ ...p, facing: s.facing }, () => { up = floor ? this.t.floorLamp() : this.t.tableLamp(); }, height); this.light(p.x, height + up, p.z, { kind: 'bulb', lm: floor ? 900 : 560, kelvin: 2620, radius: 0.032 }, this.chance(0.85) && this.lit); }
   /** A television: the set, its light and its picture. */
   television(s: { x: number; z: number; facing: number }, height: number, dx: number, dz: number, on: boolean, id = this.pick(this.age > 0.5 ? ['tv_wood_70s', 'tv_portable_80s', 'tv_crt_90s', 'tv_wood_dark'] : ['tv_crt_90s', 'tv_wood_dark', 'tv_wood_70s'])): void {
     if (!id) return;

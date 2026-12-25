@@ -207,8 +207,8 @@ export class World implements WorldPart {
     for (let i = 0; i < steps; i++) {
       p.addScaledVector(v, h);
       for (let k = 0; k < 4; k++) {
-        let deepest = 0;
-        const push = new Vector3(), foot = p.y + R, head = p.y + Math.max(R + 0.01, H - R);
+        let deepest = 0, edge = 0, kerb = 0, side = 0, stone: Surface = 'dirt';
+        const push = new Vector3(), over = new Vector3(), foot = p.y + R, head = p.y + Math.max(R + 0.01, H - R);
         a.set(p.x, foot, p.z); b.set(p.x, head, p.z);
         this.around(s.set(p.x - R, p.y, p.z - R), q.set(p.x + R, p.y + H, p.z + R), (x) => {
           const inv = x.toLocal, box = new Box3().set(new Vector3(p.x - R, p.y - 0.02, p.z - R), new Vector3(p.x + R, p.y + H, p.z + R)).applyMatrix4(inv), P = x.mesh.pos;
@@ -219,15 +219,24 @@ export class World implements WorldPart {
             const dist = Math.sqrt(d2);
             n.subVectors(tri[1], tri[0]).cross(new Vector3().subVectors(tri[2], tri[0])).normalize();
             const away = dist > 1e-5 ? on.sub(at).multiplyScalar(1 / dist) : n.clone().multiplyScalar(n.dot(new Vector3().subVectors(a, tri[0])) < 0 ? -1 : 1);
-            // Kerbs and stairs: a low edge lifts the foot instead of stopping it.
             const low = at.y - p.y;
-            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { away.set(0, 1, 0); const lift = low + 0.005; if (lift > deepest) { deepest = Math.min(lift, 0.12); push.set(0, 1, 0); surface = x.surface; grounded = true; } return; }
+            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { if (low > kerb) { kerb = low; side = R - dist; over.copy(away); stone = x.surface; } return; }
             if (away.y > 0.62 || (Math.abs(n.y) > 0.62 && low < R)) { grounded = true; surface = x.surface; } else if (Math.abs(away.y) < 0.5) hitWall = away.clone();
             const depth = R - dist;
-            if (depth > deepest) { deepest = depth; push.copy(away); }
+            if (depth > deepest) { deepest = depth; push.copy(away); edge = low; }
           });
         });
+        // Kerbs and stairs: a low edge lifts the foot instead of stopping it, if there is room to stand behind it. Behind a skirting board or at the foot of a rock there is none.
+        if (kerb) {
+          const l = Math.hypot(over.x, over.z), free = l < 0.05 || !this.solidRay(new Vector3(p.x, p.y + 0.385, p.z), new Vector3(-over.x / l, 0, -over.z / l), (R - side) * l + 0.14);
+          if (!free) { if (side > deepest) { deepest = side; push.copy(over); edge = 0; } hitWall ??= over.clone(); } else if (kerb + 0.005 > deepest) { deepest = Math.min(kerb + 0.005, 0.12); push.set(0, 1, 0); edge = 0; surface = stone; grounded = true; }
+        }
         if (deepest < 1e-4) break;
+        // Logs, roots, sticks: round or slanted, but low, with nothing higher right behind them. The foot goes over them like over a kerb.
+        if (push.y > -0.02 && push.y <= 0.62 && edge > 0 && edge < 0.36) {
+          const l = Math.hypot(push.x, push.z);
+          if (l > 0.05 && !this.solidRay(new Vector3(p.x, p.y + 0.38, p.z), new Vector3(-push.x / l, 0, -push.z / l), R + 0.34)) { deepest = Math.min(edge + 0.005, 0.12); push.set(0, 1, 0); grounded = true; }
+        }
         // On walkable slopes push straight up, so standing people do not slide.
         if (push.y > 0.62) { p.y += deepest / push.y; if (v.y < 0) v.y = 0; } else {
           // Too steep to walk on counts as a wall: it pushes back, never up.

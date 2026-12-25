@@ -15,10 +15,10 @@ more wood stands round it. `density` 0.5 open .. 1.5 hard to get through. `hills
 ```ts
 woods.spots.path_start  .path_middle  .path_end  .clearing  .clearing2  .stream  .deep     // Vector3, on the ground
 woods.trees             // { position, radius }[]: trunks to hide behind (filled on the first step)
-woods.paths[0]          // the path as walked, a point every half metre
-woods.height(x, z)      // ground height
+woods.paths[0]  woods.height(x, z)    // the path as walked, a point every half metre; height of the ground
 woods.clear({ round: [10, 4], radius: 6 });   // keep a place free of plants (in build() only)
 woods.scare([12, -8]);  // birds go up; also happens by itself when somebody runs
+woods.wild = 0;         // else undergrowth answers every body: bends, rustles (heard in the dark, too), holds the player to 0.7, slaps the lens of whoever runs
 ```
 **Put things in after the forest**: plants are set on the first step and leave room for everything build() has added - cabins, cars,
 props, people, the player. Trunks, logs and stones are solid, leaves are not. Night needs a lamp: `g.player.torch.on = true` or `g.cam.lamp = true`.

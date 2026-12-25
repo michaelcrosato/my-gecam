@@ -13,6 +13,7 @@ import { type Prototype, registerLoaders } from './load.ts';
 import { nextGrain } from './look.ts';
 import { Person } from './person.ts';
 import { type Formation, type SquadOptions, Team } from './squad.ts';
+import type { StalkOptions } from './stalk.ts';
 registerLoaders();
 export { Person } from './person.ts';
 export { ACTS, GAITS } from './acts.ts';
@@ -36,7 +37,16 @@ declare module '../contract.ts' {
     fight(o?: FightOptions): Done;
     /** Unarmed and afraid of somebody: startles, backs away, runs, puts the hands up when cornered (children hide their heads). Done when they have given up. */
     fear(o: FearOptions): Done;
-    /** Ends `fight` or `fear` from outside: weapon down, `mood` 'calm', takes orders again. */
+    /**
+     * Hunts somebody in the dark; for creatures, and for people without a word. It comes nearer in stages, from trunk to trunk and corner to corner, walks when he walks and stops a
+     * moment after him, watches, shows half of itself for a second and is gone. Looked at it stands still; when he looks away it is no longer there. In the end it charges.
+     * What it goes by: steps, on dry leaves 39 m when he runs, 15 m when he walks, 4 m when he crouches (half as far on grass, a third on carpet), and a light, `g.player.torch` or
+     * `g.cam.lamp`, at 60 m. A dark body it sees from 6 m, one that keeps still from 3 m, crouching as well from 2 m: whoever puts the light out, steps aside and keeps still is lost to it,
+     * after 2 s in a charge, after 9 s before. Then it passes close by and gives up; but long darkness brings it back sooner and nearer. Every charge is announced, by a growl, a scream or a
+     * snapping branch, 3 s before it can reach him where he stands, never less than 2 s. It makes its own sounds and raises `g.player.fear`. `g.people.noise(place, 0.4)` leads it astray once it has lost him. `peace()` ends it.
+     */
+    stalk(who: Target, o?: StalkOptions): Stalk;
+    /** Ends `fight`, `fear` or `stalk` from outside: weapon down, `mood` 'calm', takes orders again. */
     peace(): void;
     // ---- wounded, but alive
     /** Alive and on their feet. */
@@ -72,6 +82,21 @@ declare module '../contract.ts' {
     /** 'walk', 'talk', 'stand', 'down', 'wounded' or the name of the act. */
     readonly busy: string;
     readonly voice: string;
+  }
+  /** What `stalk` returns. Done when it has caught him, then it stands there until the game ends or `leave()` sends it off; and when it is over: `peace()`, dead. */
+  interface Stalk extends Done {
+    /** 'away': not there. 'nears': on its way to the next cover. 'watches': behind it. 'searches': has lost him. 'hunts': charges. */
+    readonly state: 'away' | 'nears' | 'watches' | 'searches' | 'hunts';
+    /** Metres between the two; Infinity while it is away. */
+    readonly distance: number;
+    /** Can it be made out in the picture right now? */
+    readonly seen: boolean;
+    /** 'seen': comes into view. 'near': is as close as `near` for the first time in this approach. 'hunt': the warning before a charge. 'lost': does not know any more where he is. 'caught'. */
+    on(event: 'seen' | 'near' | 'hunt' | 'lost' | 'caught', fn: () => void): void;
+    /** Charges now, with the usual warning; from away it comes into being near by, unseen. */
+    charge(): void;
+    /** Goes away, for so many seconds or the usual `rest`; also after 'caught', when the game goes on. */
+    leave(seconds?: number): void;
   }
   interface PeoplePart {
     /** Soldiers, a police team, a gang: people who act together. They follow, cover each other, take care of their wounded and need no further code. */
@@ -163,7 +188,7 @@ export class People implements PeoplePart, Hittable {
   readonly crowds: Crowd[] = [];
   /** Civilians that are in the pack already, when a game does not say who is in the crowd. */
   private loaded(): string[] { const items = (this.assets.source as any).items, all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.assets.has(id) && !items[id].data?.child && !/creature/.test(id)), plain = all.filter((id) => CIVIL.includes(id)); return (plain.length ? plain : all).slice(0, 12); }
-  nearest(to: Vector3, o: { within?: number; except?: readonly Contract[] } = {}): Person | null { let best: Person | null = null, d = o.within ?? Infinity; for (const p of this.all) { if (!p.alive || o.except?.includes(p)) continue; const e = Math.hypot(p.position.x - to.x, p.position.z - to.z); if (e < d && Math.abs(p.position.y - to.y) < 2.5) { d = e; best = p; } } return best; }
+  nearest(to: Vector3, o: { within?: number; except?: readonly Contract[] } = {}): Person | null { let best: Person | null = null, d = o.within ?? Infinity; for (const p of this.all) { if (!p.alive || !p.object.visible || o.except?.includes(p)) continue; const e = Math.hypot(p.position.x - to.x, p.position.z - to.z); if (e < d && Math.abs(p.position.y - to.y) < 2.5) { d = e; best = p; } } return best; }
 
   // ---------------------------------------------------------------------------------------------- what people know of each other
   /** The player on foot, if there is one. */
@@ -176,7 +201,7 @@ export class People implements PeoplePart, Hittable {
       const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz); if (d > 1.7 || Math.abs(qy - p.y) > 1.6) return;
       if (d < r) { const k = (r - d) * 3.2; x += (dx / (d || 1)) * k; z += (dz / (d || 1)) * k; }
       if (v > 0.3) { const ahead = -(dx * wx + dz * wz) / v / (d || 1); if (ahead > 0.35) { const side = dx * wz - dz * wx > 0 ? 1 : -1, k = (1.7 - d) * ahead * 0.75; x += (wz / v) * side * k; z += (-wx / v) * side * k; } } };
-    for (const q of this.all) if (q !== me && q.alive && !q.driven) add(q.position.x, q.position.z, q.position.y, 0.55);
+    for (const q of this.all) if (q !== me && q.alive && !q.driven && q.object.visible) add(q.position.x, q.position.z, q.position.y, 0.55);
     const pl = this.player; if (pl && !me.driven) add(pl.position.x, pl.position.z, pl.position.y, 0.65);
     return [x, z];
   }
@@ -187,7 +212,7 @@ export class People implements PeoplePart, Hittable {
   ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null {
     let best: Hit | null = null, d = max;
     for (const p of this.all) {
-      if (p.child || ignore?.includes(p) || ignore?.includes(p.object)) continue; // shots pass children by
+      if (p.child || !p.object.visible || ignore?.includes(p) || ignore?.includes(p.object)) continue; // shots pass children by
       const h = p.ray(from, dir, d); if (!h) continue; d = h.distance;
       best = { point: from.clone().addScaledVector(dir, d), normal: h.normal, distance: d, surface: 'flesh', object: p.object, person: p, vehicle: null, part: h.part } as Hit & { part: string };
     }

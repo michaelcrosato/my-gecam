@@ -2,20 +2,24 @@ import { Group, type Object3D, Vector3 } from 'three/webgpu';
 import { Lamp } from '../light/lamps.ts';
 
 /**
- * The beam of a strong hand torch of the time: a small hot centre that burns out what is near, and a wide soft spill. Two
- * lamps in one place. Shines along +Z, like everything one can hold.
+ * The beam of a strong hand torch of the time, three lamps in one place: a hot spot that burns out on the wall, a paler ring around it where the reflector
+ * throws the light it did not focus, and a wide weak corona straight from the bulb, as far as the rim lets it: about a 75th of the peak, but enough for a
+ * face at arm's length beside the beam. Shines along +Z, like everything one can hold.
  */
 export class Beam extends Group {
   readonly centre: Lamp;
+  readonly ring: Lamp;
   readonly spill: Lamp;
-  constructor(lumens = 350) {
+  constructor(lumens = 420) {
     super();
     this.name = 'torch light';
-    this.centre = new Lamp({ kind: 'spot', lm: lumens * 0.42, kelvin: 3050, angle: 15, soft: 0.95, radius: 0.018 });
-    this.spill = new Lamp({ kind: 'spot', lm: lumens * 0.58, kelvin: 2900, angle: 58, soft: 1, radius: 0.018 });
-    for (const l of [this.centre, this.spill]) { l.rotation.y = Math.PI; l.level = 1e-7; this.add(l); }
+    this.centre = new Lamp({ kind: 'spot', lm: lumens * 0.3, kelvin: 3050, angle: 13, soft: 0.9, radius: 0.018 });
+    this.ring = new Lamp({ kind: 'spot', lm: lumens * 0.2, kelvin: 2900, angle: 33, soft: 0.42, radius: 0.018 });
+    this.spill = new Lamp({ kind: 'spot', lm: lumens * 0.5, kelvin: 2850, angle: 124, soft: 0.45, radius: 0.012 });
+    for (const l of this.parts) { l.rotation.y = Math.PI; l.level = 1e-7; this.add(l); }
   }
-  shine(power: number, time: number): void { const k = burns(power, time); for (const l of [this.centre, this.spill]) l.level = k; }
+  private get parts(): Lamp[] { return [this.centre, this.ring, this.spill]; }
+  shine(power: number, time: number): void { const k = burns(power, time); for (const l of this.parts) l.level = k; }
   /** Points at a place in the world, from where its parent has put it. */
   toward(p: Vector3): void { this.lookAt(p); }
 }

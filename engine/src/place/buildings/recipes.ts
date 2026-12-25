@@ -54,7 +54,7 @@ function living(m: Room): void {
       for (const dist of [2.6, 2.9, 2.3, 3.2]) { if (sofa) break; const p = m.from(tv, r.bell(0.15), dist), s: Spot = { x: p.x, z: p.z, facing: (tv.facing + 180) % 360, w: w + 0.05, d, h, edge: null, s: 0 }; if (r.chance(0.55) && space.claim(s)) { sofa = s; m.add(sofaId, s.x, s.z, s.facing + r.bell(1.5)); } }
     }
     sofa ??= m.wall(sofaId, { across: tv, want: 'middle', gap: 0.05 });
-    if (sofa) dress(m, sofaId);
+    if (sofa) { dress(m, sofaId); m.behind.push({ kind: 'behind the sofa', ...m.from(sofa, 0, -sofa.d / 2 - 0.36), facing: sofa.facing }); }
   }
   if (sofa) {
     const a = m.from(sofa, r.bell(0.1), sofa.d / 2 + 0.62), id = m.pick(['coffee_table_wood', 'coffee_table_oak_round', 'coffee_table_wood']);
@@ -85,7 +85,7 @@ function living(m: Room): void {
   if (m.has('wall_clock') && m.chance(0.4)) { const p = space.bare(0.34, 1.6, 2, m.tall); if (p) m.hangModel('wall_clock', p.edge, p.s, 1.85); }
   if (!worn || m.chance(0.4)) flats(m, 'flat_family_photos', FAMILY, [0.3, 0.46], r.int(1, 4), 1.62);
   m.pictures(worn ? 3 : 4, ['paintings', 'photos', 'photos', 'paintings']);
-  if (space.area > 9 && m.chance(0.55) && m.has('ceiling_fan') && !worn) { const x = (space.x0 + space.x1) / 2, z = (space.z0 + space.z1) / 2; m.add('ceiling_fan', x, z, r.range(0, 360), { y: m.height, solid: false }); m.light(x, m.height - 0.42, z, { kind: 'bulb', lm: 900, kelvin: 2700, radius: 0.05 }, false); } else m.ceilingLamp(worn ? 'bulb' : r.pick(['dish', 'shade']), { on: m.lit && (worn || m.chance(0.25)) });
+  if (space.area > 9 && m.chance(0.55) && m.has('ceiling_fan') && !worn) { const x = (space.x0 + space.x1) / 2, z = (space.z0 + space.z1) / 2; m.add('ceiling_fan', x, z, r.range(0, 360), { y: m.height, solid: false }); m.light(x, m.height - 0.42, z, { kind: 'bulb', lm: 900, kelvin: 2700, radius: 0.05 }, false); } else m.ceilingLamp(worn ? 'bulb' : r.pick(['dish', 'shade']), { on: (worn || m.chance(0.25)) && m.lit });
 }
 
 function tree(m: Room): void {
@@ -137,7 +137,7 @@ function kitchen(m: Room): void {
       const cooker = m.pick(worn ? ['range_old_white', 'electric_stove', 'gas_stove_white'] : ['electric_stove', 'gas_stove_white', 'range_old_white']), cold = m.pick(worn ? ['fridge_retro', 'fridge_white', 'fridge_80s'] : ['fridge_white', 'fridge_80s']);
       const gaps = [...k.gaps], fg = fridge ? (flip ? gaps.pop() : gaps.shift()) : undefined, sg = stove ? gaps[0] : undefined;
       const stand = (id: string | null, at: number, d0 = 0) => { if (!id) return; const q = m.from(s, at, -0.29 + m.size(id)[2] / 2 + 0.03 + d0); m.add(id, q.x, q.z, s.facing); };
-      if (fg !== undefined) { stand(cold, fg); magnets(m, s, fg, cold); } if (sg !== undefined) { stand(cooker, sg); const pot = m.pick(['pot_enamel', 'pot_steel', 'saucepan', 'kettle_red', 'kettle_old', 'frying_pan']); if (pot && cooker) { m.put(pot, s, m.top(cooker, 0.12, -0.05), sg + 0.13, -0.08, r.range(0, 360)); const p2 = m.pick(['kettle_red', 'kettle_old', 'frying_pan']); if (p2 && p2 !== pot) m.put(p2, s, m.top(cooker, -0.12, 0.08), sg - 0.13, 0.08, r.range(0, 360)); } if (m.chance(0.7)) { const q = m.from(s, sg, -0.05); m.light(q.x, 1.62, q.z, { kind: 'tube', lm: 260, kelvin: 3000, size: 0.4, bare: true }, m.lit && m.chance(0.5)).lamp.rotation.y = s.facing % 180 === 0 ? 0 : Math.PI / 2; } }
+      if (fg !== undefined) { stand(cold, fg); magnets(m, s, fg, cold); } if (sg !== undefined) { stand(cooker, sg); const pot = m.pick(['pot_enamel', 'pot_steel', 'saucepan', 'kettle_red', 'kettle_old', 'frying_pan']); if (pot && cooker) { m.put(pot, s, m.top(cooker, 0.12, -0.05), sg + 0.13, -0.08, r.range(0, 360)); const p2 = m.pick(['kettle_red', 'kettle_old', 'frying_pan']); if (p2 && p2 !== pot) m.put(p2, s, m.top(cooker, -0.12, 0.08), sg - 0.13, 0.08, r.range(0, 360)); } if (m.chance(0.7)) { const q = m.from(s, sg, -0.05); m.light(q.x, 1.62, q.z, { kind: 'tube', lm: 260, kelvin: 3000, size: 0.4, bare: true }, m.chance(0.5) && m.lit).lamp.rotation.y = s.facing % 180 === 0 ? 0 : Math.PI / 2; } }
       if (!fridge) { fridge = true; const f = m.wall(cold, { want: 'corner', front: 0.5 }); if (f) magnets(m, f, 0, cold, true); }
       // The worktop.
       const things: [Fn | string, number][] = r.shuffle([['toaster', 0.32], ['coffee_maker', 0.26], ['knife_block', 0.18], ['bread', 0.3], ['microwave', 0.52], [() => t.roll(), 0.16], [() => t.packet(0), 0.22], [() => t.packet(6), 0.2], [() => t.bottle('soap'), 0.1], [() => t.plates(), 0.28], [() => t.mug(), 0.13], [() => t.fruit(), 0.27], [() => { t.can(0); t.b.at(0.09, 0, 0.02, 0, () => t.can(4)); t.b.at(0.04, 0, 0.1, 0, () => t.can(6, 0.045, 0.13)); }, 0.24], [() => { for (let i = 0; i < 3; i++) t.b.at(i * 0.13, 0, 0, 0, () => t.dye('#d9d2bb', (q) => t.b.lathe(q, 0, 0, 0, [[0.05, 0], [0.055, 0.02], [0.055, 0.13 + 0.03 * i], [0.045, 0.16 + 0.03 * i], [0, 0.175 + 0.03 * i]], 14))); }, 0.42], [() => t.bottle('wine'), 0.1], [() => t.packet(9, 0.2, 0.3), 0.23]] as [Fn | string, number][]);
@@ -202,10 +202,11 @@ function bedroom(m: Room): void {
   if (bed) {
     m.block({ ...bed, w, d: 2.0 }, 'cloth', low ? 0.18 : 0.54);
     m.spots.bed = [bed.x, 0, bed.z];
-    for (const k of [-1, 1]) { const p = m.from(bed, k * (w / 2 + 0.36), -0.78), s: Spot = { x: p.x, z: p.z, facing: bed.facing, w: 0.55, d: 0.42, h: 0.6, edge: bed.edge, s: bed.s + k * (w / 2 + 0.3) }, id = m.has('nightstand_brown') ? 'nightstand_brown' : null; if (!space.claim(s)) continue; let h = 0.55; if (id && !worn) { m.add(id, s.x, s.z, s.facing, { scale: 0.86 }); h = m.top(id) * 0.86; } else { m.at(s, () => t.cupboard(0.46, 0.52, 0.38, t.wood(m.dark), 1)); m.block(s); } m.tall.push(s); if (k < 0 || m.chance(0.7)) { const l = m.pick(['table_lamp_silver', '', '']); if (l) m.put(l, s, h, -0.05, -0.05, 0, { lit: m.lit && m.chance(0.8) }); else m.smallLamp(s, h, -0.05, -0.06); } m.put(m.pick(['clock_radio', 'alarm_clock']), s, h, 0.14, 0.07, -k * 12); m.on(s, h, -0.13, 0.12, 20, () => (r.chance(0.5) ? t.book() : t.glass())); if (worn) m.on(s, h, 0.03, 0.13, 0, () => t.ashtray()); if (small) break; }
+    for (const k of [-1, 1]) m.behind.push({ kind: 'behind the bed', ...m.from(bed, k * (w / 2 + 0.36), 0.25), facing: bed.facing + 90 * k });
+    for (const k of [-1, 1]) { const p = m.from(bed, k * (w / 2 + 0.36), -0.78), s: Spot = { x: p.x, z: p.z, facing: bed.facing, w: 0.55, d: 0.42, h: 0.6, edge: bed.edge, s: bed.s + k * (w / 2 + 0.3) }, id = m.has('nightstand_brown') ? 'nightstand_brown' : null; if (!space.claim(s)) continue; let h = 0.55; if (id && !worn) { m.add(id, s.x, s.z, s.facing, { scale: 0.86 }); h = m.top(id) * 0.86; } else { m.at(s, () => t.cupboard(0.46, 0.52, 0.38, t.wood(m.dark), 1)); m.block(s); } m.tall.push(s); if (k < 0 || m.chance(0.7)) { const l = m.pick(['table_lamp_silver', '', '']); if (l) m.put(l, s, h, -0.05, -0.05, 0, { lit: m.chance(0.8) && m.lit }); else m.smallLamp(s, h, -0.05, -0.06); } m.put(m.pick(['clock_radio', 'alarm_clock']), s, h, 0.14, 0.07, -k * 12); m.on(s, h, -0.13, 0.12, 20, () => (r.chance(0.5) ? t.book() : t.glass())); if (worn) m.on(s, h, 0.03, 0.13, 0, () => t.ashtray()); if (small) break; }
   }
   const dr = m.wall(m.pick(['dresser_mirror_old', 'chest_of_drawers', 'dresser_dark', 'chest_of_drawers']), { front: 0.55, far: bed });
-  if (dr) { const id = ['dresser_mirror_old', 'chest_of_drawers', 'dresser_dark'].find((q) => m.has(q) && Math.abs(m.size(q)[0] + 0.04 - dr.w) < 0.01) ?? 'chest_of_drawers', h = m.top(id, 0.2, 0.05, 1.2); m.strew(dr, h, dr.w * 0.8, dr.d * 0.4, r.shuffle([() => t.photo(), () => t.photo(undefined, 0.17), () => t.bottle('wine'), () => t.bowl(), () => t.book(), () => t.pile('mail', 2), () => t.tissue(), () => t.candle()]).slice(0, 2 + Math.round(m.clutter * 5)), { size: 0.18, cz: 0.05 }); if (dr.edge && id !== 'dresser_mirror_old' && !dr.edge.windows.some((q) => dr.s > q.a - 0.4 && dr.s < q.b + 0.4)) m.hang(dr.edge, dr.s, () => t.mirror(0.7, 0.85, 1.55)); if (m.chance(0.5)) m.television(dr, h, -dr.w * 0.25, 0, m.night && m.chance(0.3), m.pick(['tv_portable_80s', 'tv_crt_90s'])); }
+  if (dr) { const id = ['dresser_mirror_old', 'chest_of_drawers', 'dresser_dark'].find((q) => m.has(q) && Math.abs(m.size(q)[0] + 0.04 - dr.w) < 0.01) ?? 'chest_of_drawers', h = m.top(id, 0.2, 0.05, 1.2); m.strew(dr, h, dr.w * 0.8, dr.d * 0.4, r.shuffle([() => t.photo(), () => t.photo(undefined, 0.17), () => t.bottle('wine'), () => t.bowl(), () => t.book(), () => t.pile('mail', 2), () => t.tissue(), () => t.candle()]).slice(0, 2 + Math.round(m.clutter * 5)), { size: 0.18, cz: 0.05 }); if (dr.edge && id !== 'dresser_mirror_old' && !dr.edge.windows.some((q) => dr.s > q.a - 0.4 && dr.s < q.b + 0.4)) m.hang(dr.edge, dr.s, () => t.mirror(0.7, 0.85, 1.55)); if (m.chance(0.5)) m.television(dr, h, -dr.w * 0.25, 0, m.chance(0.3) && m.night, m.pick(['tv_portable_80s', 'tv_crt_90s'])); }
   if (!small || !dr) m.wall(m.pick(['wardrobe_old', '']) || null, { want: 'corner', front: 0.6 }) ?? m.made(1.1, 0.58, 2.02, { want: 'corner', front: 0.6 }, () => t.cupboard(1.1, 1.98, 0.56, t.wood(m.dark), 2, m.clutter > 0.6 ? 35 : 0));
   const ch = m.wall(m.pick(['chair_painted', 'dining_chair_cross', 'armchair_green']), { want: 'corner', gap: 0.06, turn: r.bell(14) }); if (ch && m.clutter > 0.4) m.at(ch, () => t.b.sheet(m.look.cloth(m.pick(['fabric_denim', 'fabric_plaid_red', 'fabric_tartan_green']), { lets: 0 }), 10, 12, (u, v) => { const y = 0.47 + Math.max(0, v - 0.45) * 0.9, z = 0.2 - Math.min(v, 0.5) * 0.62 - Math.max(0, v - 0.5) * 0.12; return [(u - 0.5) * (0.42 + 0.05 * Math.sin(v * 9)), Math.min(y, 0.97) + 0.02 * Math.sin(u * 13 + v * 7) + 0.02, z]; }));
   if (!worn && m.chance(0.5) && bed) { const p = m.from(bed, w / 2 + 0.6, 0.3); m.rug(p.x, p.z, bed.facing + 90 + r.bell(4), 0.6, r.chance(0.3)); }
@@ -214,7 +215,7 @@ function bedroom(m: Room): void {
   m.curtains(cloth(m, CURTAINS.bedroom), { net: !worn && m.chance(0.6), shut: m.night ? r.range(0.5, 1) : r.range(0.25, 0.6) });
   if (worn) flats(m, 'flat_posters', POSTERS, [0.5, 0.7], r.int(1, 2), 1.5); else flats(m, 'flat_family_photos', FAMILY, [0.26, 0.4], r.int(0, 2), 1.6);
   m.pictures(worn ? 1 : 3);
-  m.ceilingLamp(worn ? 'bulb' : r.pick(['dish', 'shade', 'dish']), { on: m.lit && (worn || m.chance(0.3)) });
+  m.ceilingLamp(worn ? 'bulb' : r.pick(['dish', 'shade', 'dish']), { on: (worn || m.chance(0.3)) && m.lit });
 }
 
 function child(m: Room): void {
@@ -246,6 +247,14 @@ function bathroom(m: Room): void {
   if (basin) { const q = m.from(basin, 0, basin.d / 2 + 0.36); m.at({ ...q, facing: basin.facing + r.bell(6) }, () => t.dye(tint, (k) => t.b.sheet(k, 10, 8, (u, v) => [(u - 0.5) * 0.72, 0.012 + 0.006 * Math.sin(u * 14 + v * 9), (0.5 - v) * 0.48]), true)); }
   m.wall(m.pick(['bin_pedal']), { want: 'corner' }); if (m.chance(0.5)) m.wall('laundry_basket_full', { want: 'corner' });
   m.curtains(cloth(m, ['fabric_shells_peach', 'fabric_flowers_blue']), { long: false, net: true, shut: 0.3 }); m.ceilingLamp('globe', { on: false }); m.pictures(1);
+}
+
+/** A closet one can stand in: clothes at both ends, a shelf with boxes over them, shoes; the middle stays free. */
+export function insideCloset(m: Room): void {
+  const { r, t, space } = m, w = t.wood(m.age > 0.6 ? 'grey' : 'oak');
+  const back = space.edges.filter((e) => !e.doors.length).sort((p, q) => q.b - q.a - (p.b - p.a))[0]; if (!back) return;
+  m.hang(back, (back.a + back.b) / 2, () => { const l = back.b - back.a; t.b.box(w, -l / 2, 1.8, 0, l / 2, 1.822, 0.36, undefined, 'x'); for (let x = -l / 2 + 0.2; x < l / 2 - 0.15; x += r.range(0.26, 0.4)) if (r.chance(0.8)) t.b.at(x, 1.822, 0.17, r.bell(8), () => t.dye(r.pick(['#8a6d48', '#77603f', '#a08a64', '#5a5650']), (q) => t.b.block(q, 0, 0, 0, r.range(0.16, 0.26), r.range(0.1, 0.22), 0.24), true)); });
+  for (const e of space.edges) if (e !== back && !e.doors.length && e.b - e.a > 0.5) { m.hang(e, (e.a + e.b) / 2, () => t.coats(Math.min(0.62, e.b - e.a - 0.08), r.shuffle([0, 1, 2, 3, 4]).slice(0, m.state === 'abandoned' ? 1 : 2), 1.62)); if (r.chance(0.6)) { const al = e.axis === 'x', off = e.plane + e.sign * 0.1; m.at({ x: al ? (e.a + e.b) / 2 : off, z: al ? off : (e.a + e.b) / 2, facing: al ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270 }, () => t.shoe()); } }
 }
 
 function hallway(m: Room): void {
@@ -290,7 +299,7 @@ function office(m: Room): void {
     if (desk) m.add(desk, s.x, s.z, s.facing); else { m.at(s, () => t.table(1.5, 0.75, 0.74, t.wood('oak'))); m.block({ ...s, w: 1.5, d: 0.75 }); }
     const h = desk ? m.top(desk) : 0.75; // people sit behind the desk, at its back
     if (m.chance(0.7)) m.put(m.pick(['computer_beige']), s, h, r.range(-0.35, -0.1), -0.02, 180 + r.bell(8)); else m.put(m.pick(['typewriter']), s, h, 0, -0.1, 180);
-    m.put(m.pick(['phone_black', 'phone_rotary_blue']), s, h, 0.62, -0.1, 170 + r.bell(20)); m.put(m.pick(['desk_lamp_teal', 'desk_lamp_worn', '', '']) || null, s, h, -0.75, 0.1, 150, { lit: m.night && m.chance(0.5) });
+    m.put(m.pick(['phone_black', 'phone_rotary_blue']), s, h, 0.62, -0.1, 170 + r.bell(20)); m.put(m.pick(['desk_lamp_teal', 'desk_lamp_worn', '', '']) || null, s, h, -0.75, 0.1, 150, { lit: m.chance(0.5) && m.night });
     m.strew(s, h, 0.9, 0.34, r.shuffle([() => t.pile('mail', 7), () => t.mug(), () => t.pile('mail', 4), () => t.pile('magazines', 3), () => t.ashtray(), () => t.photo(), () => t.can(12, 0.033, 0.12)]).slice(0, 2 + Math.round(m.clutter * 4)), { cx: 0.42, cz: 0.12 });
     const c = m.from(s, r.bell(0.15), -0.85); if (space.at(c.x, c.z) !== 1) m.add(m.pick(['office_chair', 'chair_tubular_green']), c.x, c.z, s.facing + r.bell(35));
   };

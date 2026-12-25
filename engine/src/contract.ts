@@ -391,6 +391,14 @@ export interface UiPart extends System {
   gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; warn?: (v: number) => boolean }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
+  /**
+   * Something found is read: a sheet of paper is held in front of the lens, in the light and noise of the picture. `kind`: a 'diary' page torn out (default), a 'letter', a 'form'
+   * (typed; `title` is its heading), a 'postcard' (`title` is the address, ' - ' starts a new row), a 'label' as on a cassette. `by` signs it. `hand: false` types it, `hand: true` fills
+   * in a form by hand. Line breaks stay; long texts take several sheets. `draw` sketches below the text with the same pen, a map for example: w x h is about 370 x 250 without text.
+   * The world stands still meanwhile, unless `pause: false`; the player's controls rest in both cases. Any device turns the sheets and puts the last one away, the autopilot after
+   * reading time. Done when it is put away: `yield g.ui.note('It sees the lamp. Turn it off.', { title: 'Sam -', by: 'Nell' })`.
+   */
+  note(text: string, o?: { kind?: 'diary' | 'letter' | 'form' | 'postcard' | 'label'; title?: string; by?: string; hand?: boolean; pause?: boolean; draw?: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void }): Done;
   /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. */
   draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null, o?: { every?: number }): void;
   /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. `held` 0 to 1 fills the ring. */
@@ -415,6 +423,11 @@ export interface Game {
   readonly demo: boolean;
   /** True whenever the autopilot plays: title screen, `play`, tests. */
   readonly auto: boolean;
+  /** Number of this run's chance, and how many runs this player has played before it since the game was opened (0 in the first). */
+  readonly seed: number;
+  readonly tries: number;
+  /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
+  readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
   readonly args: Readonly<Record<string, string>>;
   /** From here the player may go on after a loss ("From Moose Bar" on the results screen). `data` is plain values; the next run finds it in `g.from`: `if (g.from) start at g.from.strip`. */
@@ -474,7 +487,8 @@ export interface GameSpec<S> {
   title: string;
   /** One line under the title. */
   subtitle?: string;
-  seed?: number;
+  /** The same number gives the same run; default 1. 'each run': every try of a player is a new one (the first always the same), read `g.seed`, `g.tries`. */
+  seed?: number | 'each run';
   /** Which machine records it. Default 'vhs'. */
   camera?: CameraId | CameraModel;
   /** Clock on the tape: '1994-10-21 23:48'. Also decides sun, moon and stars. */

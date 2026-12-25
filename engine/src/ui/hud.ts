@@ -1,5 +1,6 @@
 import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
+import { glyph } from '../input/glyphs.ts';
 import { icon } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, Notices, Prompts, say } from '../input/index.ts';
 import type { Touch } from '../input/touch.ts';
@@ -10,6 +11,8 @@ import { H, W } from './lettering.ts';
 export interface Box { x: number; y: number; w: number; h: number }
 export type Shape = 'wide' | 'portrait' | 'landscape';
 export interface Question { readonly done: boolean; readonly value: string | null }
+/** What a player can do with a sheet of paper: the next one (1) or the one before (-1), away with it, push it about with a finger. */
+export interface Reads { turn(by: 1 | -1, way?: number): void; away(): void; push(x: number): void }
 interface Asked extends Question { left: number; menu: Menu | null; seconds: number; settle(v: string | null): void }
 
 /** Text for the player with {actions} shown as what they hold: a button, a key, or the picture on the touch control. */
@@ -18,12 +21,25 @@ export function spoken(input: Input<any>, text: string): string {
   const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
   return escape(text).replace(/\{(\w+)\}/g, (_, name: string) => { const label = input.need(name, null, 'ui.tell').def.label ?? name, pic = icon(name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
 }
-/** Makes a box as narrow as its longest line: a browser leaves it as wide as the unbroken text would have been. */
+/**
+ * Makes a box as narrow as its longest line: a browser leaves it as wide as the unbroken text would have been. Measured from the edge
+ * of the text, not from its ink: the pictures of buttons have air around them, and without that the last word would not fit any more.
+ */
 function hug(box: HTMLElement, text: HTMLElement): void {
   box.style.width = '';
-  const r = document.createRange(); r.selectNodeContents(text);
-  let left = Infinity, right = -Infinity; for (const q of r.getClientRects()) { left = Math.min(left, q.left); right = Math.max(right, q.right); }
-  if (right > left) box.style.width = `${Math.ceil(box.offsetWidth - text.clientWidth + right - left) + 2}px`;
+  const r = document.createRange(), s = getComputedStyle(text), at = text.getBoundingClientRect().left + (text === box ? parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth) : 0); r.selectNodeContents(text);
+  let right = -Infinity; for (const q of r.getClientRects()) right = Math.max(right, q.right);
+  const inner = text === box ? text.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) : text.clientWidth, needs = right - at + parseFloat(s.fontSize) * 0.12;
+  if (right > at && needs < inner) box.style.width = `${Math.ceil(box.offsetWidth - inner + needs) + 1}px`;
+}
+/** A button's picture never stands alone at the end of a line: the word before it and the first ones after it stay with it. */
+function keepTogether(el: HTMLElement): void {
+  for (const pic of el.querySelectorAll<HTMLElement>('.prompt, .touch-pic')) {
+    if (pic.closest('.kept')) continue;
+    const box = document.createElement('span'), before = pic.previousSibling, after = pic.nextSibling; box.className = 'kept'; pic.replaceWith(box); box.append(pic);
+    if (before instanceof Text) { const m = /(\S{1,9}\s*)$/.exec(before.data); if (m) { before.data = before.data.slice(0, -m[1].length); box.prepend(m[1]); } }
+    if (after instanceof Text) { const m = /^\s*\S+(?:\s+\S{1,7}(?=\s|$))?/.exec(after.data); if (m && m[0].length <= 18) { after.data = after.data.slice(m[0].length); box.append(m[0]); } }
+  }
 }
 /** The finger or mouse button that opened a menu is still down; letting it go must not choose whatever came up under it. */
 export function ownPress(m: Menu): Menu {
@@ -109,7 +125,7 @@ export class Hud {
     this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
     if (to) { const edge = `${(SIDE / W) * 100}%`; Object.assign(el.style, { top: `${(to.y / H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
   }
-  show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; }
+  show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
 
   goal(text: string | null): void {
     if (text === this.aim) return;
@@ -142,12 +158,57 @@ export class Hud {
     asked.menu = menu; this.open = asked; menu.open();
     return asked;
   }
+  /** While a sheet is read the whole screen is one button that turns it over and puts the last one away; the game's own actions rest. Null ends it. */
+  read(o: Reads | null): void {
+    if (this.leaf) { const l = this.leaf; this.leaf = null; l.end(); }
+    if (!o) return;
+    const { input } = this, el = document.createElement('div'), off = new AbortController(), s = { signal: off.signal };
+    el.className = 'leaf'; el.dataset['ui'] = ''; el.innerHTML = '<p></p>';
+    let finger = -1, x0 = 0, t0 = 0, far = 0, most = 0, was = 0;
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') { if (e.button === 0) o.turn(1); else if (e.button === 2) o.away(); } else if (finger < 0) { finger = e.pointerId; x0 = e.clientX; t0 = e.timeStamp; far = most = 0; } }, s);
+    el.addEventListener('pointermove', (e) => { if (e.pointerId === finger) { far = e.clientX - x0; most = Math.max(most, Math.abs(far)); o.push(Math.abs(far) > 8 ? (far / this.box.w) * W : 0); } }, s);
+    const up = (e: PointerEvent, lost: boolean): void => {
+      if (e.pointerId !== finger) return; finger = -1;
+      const a = Math.abs(far), flick = a > 24 && a / Math.max(1, e.timeStamp - t0) > 0.45;
+      if (!lost && (flick || a > this.box.w * 0.22)) o.turn(1, Math.sign(far)); else { o.push(0); if (!lost && most < 10) o.turn(1); } // thrown aside, or a tap
+    };
+    el.addEventListener('pointerup', (e) => up(e, false), s); el.addEventListener('pointercancel', (e) => up(e, true), s); el.addEventListener('contextmenu', (e) => e.preventDefault(), s);
+    const unhook = input.addUi(() => {
+      if (this.root.hidden) return; // the pause menu lies over it
+      const x = input.vector('uiMove').x, now = Math.abs(x) > 0.5 ? Math.sign(x) : 0, flip = now === was ? 0 : now; was = now;
+      if (input.pressed('uiStart')) this.onPause?.();
+      else if (input.pressed('uiBack')) o.away();
+      else if (input.pressed('uiPrev') || flip < 0) o.turn(-1);
+      else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || (this.usual && input.pressed('interact'))) o.turn(1);
+    });
+    this.dropOffers(); this.root.append(el); input.pushUi();
+    this.leaf = { el, at: 1, of: 1, end: () => { off.abort(); unhook(); this.useOnPaper(false); el.remove(); input.popUi(); } };
+    this.useOnPaper(true);
+  }
+  private leaf: { el: HTMLElement; at: number; of: number; end(): void } | null = null;
+  /** Which sheet is up: the line over it says what a press does now. */
+  reads(at: number, of: number): void {
+    const l = this.leaf; if (!l) return;
+    l.at = at; l.of = of;
+    const { input } = this, { device } = input, key = device === 'touch' ? glyph('tap') : spoken(input, device === 'kbm' && this.usual ? '{interact}' : '{uiAccept}');
+    l.el.firstElementChild!.innerHTML = `${key}<span>${at < of ? 'Next sheet' : 'Put it away'}</span>${of > 1 ? `<i>${at} / ${of}</i>` : ''}`;
+  }
+  /** Somebody speaks while a sheet is up: the line shrinks to the button alone and makes room for the words. */
+  set brief(on: boolean) { this.stage.dataset['says'] = on ? 'yes' : 'no'; }
+  /** The game's "use" button picked the sheet up, so it works on it as well, though all other actions of the game rest. */
+  private useOnPaper(on: boolean): void {
+    if (on === (this.usual !== null) || (on && !this.input.actionNames().includes('interact'))) return;
+    const a = this.input.need('interact', null, 'ui.note');
+    if (on) { this.usual = { modes: a.modes }; a.modes = ['ui']; } else { a.modes = this.usual!.modes; this.usual = null; }
+  }
+  private usual: { modes: string[] | null } | null = null;
   private dropOffers(): void { this.prompts.root.replaceChildren(); (this.prompts as any).shown.clear(); }
   answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
   get asking(): boolean { return this.open !== null; }
 
   /** Game time goes by. */
   step(dt: number): void {
+    if (this.leaf) return; // goal and messages wait until the paper is out of the way
     const a = this.open;
     if (a) { // one thing at a time: while a question is open, goal and messages wait for it
       if (a.seconds) { a.left -= dt; a.menu!.el.style.setProperty('--left', String(Math.max(0, a.left / a.seconds))); if (a.left <= 0) a.settle(null); }
@@ -160,14 +221,15 @@ export class Hud {
   }
   /** Between runs nothing of the old one may stay. */
   clear(): void {
-    this.answer(null); this.side(false, 0); this.notices.clear(); this.goal(null); this.texts = []; this.messages = [];
+    this.answer(null); this.read(null); this.side(false, 0); this.notices.clear(); this.goal(null); this.texts = []; this.messages = [];
     this.dropOffers();
     this.stage.style.setProperty('--held', '0');
   }
 
-  private word(el: HTMLElement, text: string): void { this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text }); el.innerHTML = spoken(this.input, text); this.fit(el); }
-  private fit(el: HTMLElement): void { const card = el.closest<HTMLElement>('.notice'); if (el === this.goalEl) { el.style.width = ''; const s = getComputedStyle(el), pad = parseFloat(s.paddingLeft) + parseFloat(s.paddingRight) + parseFloat(s.borderLeftWidth); const r = document.createRange(); r.selectNodeContents(el); let a = Infinity, b = -Infinity; for (const q of r.getClientRects()) { a = Math.min(a, q.left); b = Math.max(b, q.right); } if (b > a) el.style.width = `${Math.ceil(b - a + pad) + 2}px`; } else if (card) hug(card, el); }
+  private word(el: HTMLElement, text: string): void { this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text }); this.set(el, text); }
+  private set(el: HTMLElement, text: string): void { el.innerHTML = spoken(this.input, text); keepTogether(el); this.fit(el); }
+  private fit(el: HTMLElement): void { const card = el.closest<HTMLElement>('.notice'); if (el === this.goalEl) hug(el, el); else if (card) hug(card, el); }
   /** The player picked up something else: every button named on screen changes with it. */
-  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) { t.el.innerHTML = spoken(this.input, t.text); this.fit(t.el); } }
+  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) this.set(t.el, t.text); if (this.leaf) this.reads(this.leaf.at, this.leaf.of); }
 }
 export { actionGlyphs };

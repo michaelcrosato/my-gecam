@@ -5,12 +5,14 @@ import { type BannerColor, bannerLength, bannerPhase, paintBanner } from './bann
 import { type Board, type BoardLook, lookFor, paintBoard, readBoard } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, captionTop, paintCaption } from './captions.ts';
 import { clash, type Rect } from './corner.ts';
-import { cueHeight, cueReach, Cues, CUES_TOP, DECODED, paintCues, paintSubtitles, PRINT, PRINTED } from './cues.ts';
+import { cueHeight, cueReach, Cues, CUES_TOP, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, spokenOnly } from './cues.ts';
 import { GAUGE_PITCH, type GaugeSpec, MOST, paintGauge, reading } from './gauges.ts';
 import { mic } from './mic.ts';
 import { checkActions, Hud } from './hud.ts';
 import { H, type Ink, type Paint, romText, W, WHITE } from './lettering.ts';
 import { paintBug, paintReading, READING_PITCH } from './network.ts';
+import { KINDS, type PaperKind, sheetsOf } from './paper.ts';
+import { Reader } from './reader.ts';
 import { Sheet } from './sheet.ts';
 import { counter, EDGE, paintStamp, STAMP, stampRows } from './stamps.ts';
 import { lookOf } from './style.ts';
@@ -18,6 +20,7 @@ import { lookOf } from './style.ts';
 export type { Board, BoardLook, BoardRow, Flag } from './board.ts';
 export type { BannerColor } from './banner.ts';
 export type { CaptionStyle } from './captions.ts';
+export type { PaperKind } from './paper.ts';
 
 Assets.loader('font', async (item, get) => {
   const face = new FontFace(item.data?.family ?? item.id, await get(Object.keys(item.files)[0]), { weight: '1 1000' });
@@ -33,6 +36,8 @@ export class Ui implements UiPart {
   readonly hud: Hud;
   private g: Game;
   private sheet: Sheet;
+  private reader: Reader;
+  private held = false;
   private cues: Cues;
   private seenCues = 0;
   private look: ReturnType<typeof lookOf>;
@@ -75,6 +80,7 @@ export class Ui implements UiPart {
     this.playback = g.demo;
     this.sheet = new Sheet(g.engine.device, g.engine.view.recorder.titles);
     this.hud = Hud.of(g.engine.canvas, g.input);
+    this.reader = new Reader(g, this.hud, (dt) => { this.t += dt; this.cues.step(dt); this.reader.step(dt); }); // a voice goes on while somebody reads
     this.hud.clear(); this.hud.show(!g.demo);
   }
 
@@ -96,6 +102,7 @@ export class Ui implements UiPart {
   ask(question: string, choices: Record<string, string>, o: { seconds?: number } = {}): Done & { readonly value: string | null } {
     const v = options('ui.ask', o, { seconds: 'positive?' }), ids = Object.keys(choices ?? {});
     if (typeof question !== 'string' || !question.trim()) fail('ui.ask', 'the question is empty', "g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
+    if (this.reader.open) fail('ui.ask', `"${question}" came while a sheet is still being read`, 'wait for it first: yield g.ui.note(...); then ask.');
     if (!ids.length || ids.length > 6) fail('ui.ask', `there are ${ids.length} answers`, "give one to six: g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
     for (const k of ids) if (typeof choices[k] !== 'string' || !choices[k]) fail('ui.ask', `answer "${k}" has no text`, `write ${k}: 'What the player reads'.`);
     if (this.g.auto) { // nobody is there to answer on the title screen: the autopilot does, or it answers itself after reading
@@ -116,6 +123,18 @@ export class Ui implements UiPart {
     if (!this.choices.includes(id)) fail('ui.answer', `the open question has no answer "${id}"`, `use one of: ${this.choices.join(', ')}.`);
     if (this.robot) { this.settle!(id); return true; }
     return this.hud.answer(id);
+  }
+
+  /** Something found is read: a sheet of paper in front of the lens. */
+  note(text: string, o: { kind?: PaperKind; title?: string; by?: string; hand?: boolean; pause?: boolean; draw?: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void } = {}): Done {
+    const v = options('ui.note', o, { kind: [Object.keys(KINDS).join('|'), 'diary'], title: ['string', ''], by: ['string', ''], hand: 'boolean?', pause: ['boolean', true], draw: 'function?' }) as { kind: PaperKind; title: string; by: string; hand?: boolean; pause: boolean; draw?: (c: Ink, w: number, h: number) => void };
+    if (typeof text !== 'string' || (!text.trim() && !v.draw)) fail('ui.note', `the text is ${JSON.stringify(text)}`, "write what stands on the sheet: g.ui.note('It sees the lamp. Turn it off.', { by: 'Nell' }); empty only with draw: (c, w, h) => { ... }.");
+    if (this.hud.asking || this.robot) fail('ui.note', 'a question is still open', 'wait for the answer first: const pick = g.ui.ask(...); yield pick; then show the sheet.');
+    const pages = sheetsOf(text, { kind: v.kind, title: v.title.trim(), by: v.by.trim(), hand: v.hand ?? KINDS[v.kind].hands, draw: v.draw ?? null });
+    if (pages.length > 6) this.g.log(`ui.note takes ${pages.length} sheets; more than three are rarely read to the end`);
+    this.g.log(`reads: ${[v.title, text, v.by].filter((t) => t.trim()).join(' / ').replace(/\s+/g, ' ')}`);
+    if (this.hud.sign || this.g.over) return { done: true }; // behind a title or the results nobody reads
+    return this.reader.show(pages, v.pause);
   }
 
   /** Who the enemies are, for players without a trigger: thumbs aim at them more easily, and the gun fires by itself while one is in the sights. */
@@ -151,7 +170,8 @@ export class Ui implements UiPart {
   subtitle(text: string, o: { who?: string; seconds?: number; person?: unknown } = {}): void {
     if (typeof text !== 'string') fail('ui.subtitle', `the text is ${typeof text}`, "g.ui.subtitle('Did you hear that?', { who: 'Owen' }).");
     const { person, ...v } = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?', person: 'any?' });
-    if (text.trim()) this.cues.add(text, { ...v, unclear: this.unclear(v.who, person) });
+    const said = spokenOnly(text);
+    if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }
   gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; warn?: (v: number) => boolean } = {}): void {
     const v = options('ui.gauge', o, { label: 'string?', bar: 'boolean?', warn: 'function?' }), at = this.gauges.findIndex((x) => x.id === id);
@@ -182,6 +202,7 @@ export class Ui implements UiPart {
     if (this.title) { this.title.t += dt; if (this.title.t >= this.title.length) { this.title.done = true; this.title = null; this.stale = true; } }
     if (this.shout && (this.shout.t += dt) >= this.shout.length) { this.shout.done = true; this.shout = null; this.stale = true; }
     if (this.robot && (this.robot.left -= dt) <= 0) this.settle!(this.robot.pick);
+    this.reader.step(dt);
     if (!this.g.demo) { this.hud.step(dt); this.hud.thumbs?.step(dt, this.g, this.foes); }
   }
   frame(): void {
@@ -204,11 +225,15 @@ export class Ui implements UiPart {
     if (this.shout) { const p = bannerPhase(this.net ? 'network' : this.look.style, this.shout.t, this.shout.length); if (p !== this.shout.phase) { this.shout.phase = p; this.stale = true; } }
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
     if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.asking !== this.asking) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.asking = this.hud.asking; this.stale = true; }
+    if (this.reader.open && (this.sign || g.over)) this.reader.away();
+    this.reader.frame();
+    const { reader } = this, paper = reader.up && !this.sign;
+    if (paper !== this.held) { this.held = paper; this.stale = true; }
     if (this.stale) this.sheet.draw((c) => this.paint(c, spec));
     const own = this.sign ? null : this.own; // a game's own writing steps back under a title as well
     let fresh = !!own;
     if (own && this.every) { fresh = this.t + 1e-6 >= this.due; if (fresh) this.due = Math.max(this.t, this.due) + this.every; }
-    if (this.stale || fresh) this.sheet.send(own, g.time, { keep: this.every > 0, fresh });
+    if (this.stale || fresh || paper) this.sheet.send(own, g.time, { keep: this.every > 0, fresh, under: paper ? (c) => reader.paint(c) : null });
     if (this.hud.small && !this.sign) { // the title screen's small line keeps clear of all this at once, and within half a second of what a game draws itself
       const look = !!own && this.t - this.looked > 0.5;
       if (look) { this.looked = this.t; this.blocks = this.sheet.busy(); }
@@ -216,20 +241,20 @@ export class Ui implements UiPart {
     }
     this.stale = false;
   }
-  end(): void { this.sheet.draw(() => undefined); this.sheet.send(null, 0); this.hud.clear(); }
+  end(): void { this.reader.drop(); this.sheet.draw(() => undefined); this.sheet.send(null, 0); this.hud.clear(); }
 
   /** The network's graphics are on: by the game's style, or on this board only. */
   private get net(): boolean { return this.look.style === 'network' || (this.boardNow !== null && this.boardLook === 'network'); }
   /** Writes everything. Where there is not enough room for all of it at once, `relief` lets the running order step back, then the name, the readings, the whole board; speech, banners and stamps stay. */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, relief = 0): void {
     const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE;
-    const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null, board = relief > 3 ? null : this.boardNow, { net } = this, title = relief > 1 ? null : this.title, gauges = relief > 2 ? [] : this.gauges.filter((x) => !x.mute);
+    const corner = spec ? spec.corner ?? STAMP[spec.style].corner : null, { held } = this, board = relief > 3 || held ? null : this.boardNow, { net } = this, title = relief > 1 || held ? null : this.title, gauges = relief > 2 || held ? [] : this.gauges.filter((x) => !x.mute); // while a sheet is read, only date and speech at its foot stay
     if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       if (model.tape) romText(c, STAMP.camcorder.size, this.sign, W - EDGE.x, EDGE.top, { fill, right: true });
       return;
     }
     // Everything at the top stacks up in one of two columns, so nothing lies on anything else; `reach` is how far they come towards the middle, `low` the last free line at the foot.
-    const { film, cockpit } = this, head = cockpit ? PRINT.top + PRINT.high + 9 : EDGE.top, taken: Rect[] = (this.taken = []), take = (what: string, x0: number, y0: number, x1: number, y1: number): void => { if (x1 > x0 && y1 > y0) taken.push({ what, x0, y0, x1, y1 }); };
+    const { film } = this, cockpit = this.cockpit && !held, head = cockpit ? PRINT.top + PRINT.high + 9 : EDGE.top, taken: Rect[] = (this.taken = []), take = (what: string, x0: number, y0: number, x1: number, y1: number): void => { if (x1 > x0 && y1 > y0) taken.push({ what, x0, y0, x1, y1 }); };
     const top = { left: head, right: head }, reach = { from: EDGE.x, to: W - EDGE.x }, takes = (right: boolean, wide: number): void => { if (right) reach.to = Math.min(reach.to, W - EDGE.x - wide); else reach.from = Math.max(reach.from, EDGE.x + wide); };
     // While a name stands at the bottom, captioners put speech on the very first lines, above the faces; a question at the bottom counts too.
     // Only where a board or a banner has that place it goes right above the name. What the boxes would half cover steps back meanwhile.
@@ -237,12 +262,13 @@ export class Ui implements UiPart {
     let low = H - 40;
     if (spec) {
       const { size: { rom, dx }, pitch } = STAMP[spec.style], n = this.rows.length * pitch, wide = Math.max(0, ...this.rows.map((r) => r.length)) * rom.w * dx, high = corner![0] === 't', right = corner![1] === 'r';
-      if (!high || !hidden(right, wide)) paintStamp(c, spec.style, this.rows, corner!, fill);
-      const x = right ? W - EDGE.x - wide : EDGE.x, y = high ? top[right ? 'right' : 'left'] : H - EDGE.bottom - n; if (!high || !hidden(right, wide)) take('stamp', x, y, x + wide, y + n);
-      if (high) { top[right ? 'right' : 'left'] += n + 4; takes(right, wide); } else low = Math.min(low, H - EDGE.bottom - n - 4);
+      const off = held ? high || speaks : high && hidden(right, wide);
+      if (!off) paintStamp(c, spec.style, this.rows, corner!, fill);
+      const x = right ? W - EDGE.x - wide : EDGE.x, y = high ? top[right ? 'right' : 'left'] : H - EDGE.bottom - n; if (!off) take('stamp', x, y, x + wide, y + n);
+      if (high) { top[right ? 'right' : 'left'] += n + 4; takes(right, wide); } else if (!off) low = Math.min(low, H - EDGE.bottom - n - 4);
     }
     if (spec?.style === 'camcorder') { // the machine's own state, in the corner the date leaves free
-      const side = corner === 'tr' ? 'left' : 'right', right = side === 'right', x = right ? W - EDGE.x : EDGE.x, y = top[side], size = STAMP.camcorder.size, time = counter(this.g.time), wide = time.length * size.rom.w * size.dx, off = hidden(right, wide);
+      const side = corner === 'tr' ? 'left' : 'right', right = side === 'right', x = right ? W - EDGE.x : EDGE.x, y = top[side], size = STAMP.camcorder.size, time = counter(this.g.time), wide = time.length * size.rom.w * size.dx, off = held || hidden(right, wide);
       if (off) { /* covered by speech */ } else if (this.playback) romText(c, size, 'PLAY ▶', x, y, { fill, right });
       else { const w = romText(c, size, 'REC', right ? x : x + size.rom.w * size.dx * 1.55, y, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x, y, { fill: '#f0241c' }); }
       if (!off) romText(c, size, time, x, y + STAMP.camcorder.pitch, { fill, right });
@@ -258,7 +284,7 @@ export class Ui implements UiPart {
       take('left', 40, top.left, used.from, used.left - 6); take('right', used.to, top.right, W - 40, used.right - 6); if (fast) take('speed', mirror ? 40 : car ? 330 : 430, foot - (car ? 52 : 42), mirror ? 300 : W - 40, foot + (car ? 8 : 4));
       top.left = used.left; top.right = used.right; reach.from = Math.max(reach.from, used.from); reach.to = Math.min(reach.to, used.to);
     }
-    if (net && !title && !(board?.replay && !this.look.letters)) { paintBug(c, this.look.letters, bug); take('bug', 410, bug - 21, W - 40, bug + 6); } // without letters it says LIVE, which a replay is not
+    if (net && !held && !title && !(board?.replay && !this.look.letters)) { paintBug(c, this.look.letters, bug); take('bug', 410, bug - 21, W - 40, bug + 6); } // without letters it says LIVE, which a replay is not
     if (net) { if (!board?.replay && !hidden(false, 160)) for (const x of gauges) { const to = paintReading(c, x, x, top.left, this.dark); reach.from = Math.max(reach.from, to); take('reading', 40, top.left, to, top.left + READING_PITCH - 1); top.left += READING_PITCH; } }
     else {
       const right = top.left > top.right, side = right ? 'right' : 'left';
@@ -281,9 +307,11 @@ export class Ui implements UiPart {
       paintCues(c, rows, foot); take('speech', box.from, foot - high, box.to, foot);
     }
     if (!film && this.cues.version && this.hud.captions) take('place', 70, low - cueHeight(2), W - 70, low);
-    const { shout } = this, place = shout ? paintBanner(c, net ? 'network' : this.look.style, shout.text, shout.color, shout.phase, { ...reach, top: head, beside: top.left > top.right ? { from: reach.from + 8, to: W - EDGE.x, top: top.right + 4 } : { from: EDGE.x, to: reach.to - 8, top: top.left + 4 }, below: Math.min(Math.max(top.left, top.right) + 6, 240) }) : null;
+    const shout = held ? null : this.shout, place = shout ? paintBanner(c, net ? 'network' : this.look.style, shout.text, shout.color, shout.phase, { ...reach, top: head, beside: top.left > top.right ? { from: reach.from + 8, to: W - EDGE.x, top: top.right + 4 } : { from: EDGE.x, to: reach.to - 8, top: top.left + 4 }, below: Math.min(Math.max(top.left, top.right) + 6, 240) }) : null;
     if (place) taken.push({ ...place, what: 'banner' });
     if (relief < 4 && clash(taken)) { c.clearRect(0, 0, W, H); this.paint(c, spec, relief + 1); return; }
+    const sheet = this.reader.area(); if (sheet) taken.push(sheet);
+    this.hud.brief = held && speaks;
     // Goal and messages go below all that, on the side with more room.
     const right = top.left > 200 && top.left > top.right;
     this.hud.side(right, Math.max(place ? place.y1 + 4 : 0, Math.min(right ? top.right : top.left, 226)) / H);

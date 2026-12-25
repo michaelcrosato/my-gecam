@@ -61,7 +61,7 @@ async function testGame(c, dir) {
     }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
   } finally { await b.close(); free(); }
-  const s = await c.stage(dir); try { await s.call('begin', true); let st, at = 0; while (at < 900) { st = await s.call('advance', 15, 0.1); at += 15; if (st.over) break; } check(!!st.over, st.over ? `the autopilot finishes a run: ${st.over.won ? 'won' : 'lost'} after ${st.time.toFixed(0)} s` : 'the autopilot finishes a run', 'after 15 minutes the game had not ended: call g.end() for both winning and losing.'); } catch (e) { check(false, 'the autopilot finishes a run', e.message.split('\n')[0]); } finally { await s.close(); }
+  const s = await c.stage(dir); try { await s.call('begin', true); let st, at = 0; while (at < 900) { st = await s.call('advance', 15, 0.1); at += 15; if (st.over) break; } check(!!st.over, st.over ? `the autopilot finishes a run: ${st.over.won ? 'won' : 'lost'} after ${st.time.toFixed(0)} s` : 'the autopilot finishes a run', `after 15 minutes the game had not ended. ${(st.where ?? []).join('; ')}. The way there in pictures: ./gecam play ${c.rel(dir)} --seconds 900`); } catch (e) { check(false, 'the autopilot finishes a run', e.message.split('\n')[0]); } finally { await s.close(); }
   console.log(lines.join('\n')); console.log(bad ? `${bad} problem${bad > 1 ? 's' : ''}.` : 'Ready to ship: ' + c.rel(file)); if (bad) process.exitCode = 1;
 }
 const html = (f) => fs.statSync(f).size;

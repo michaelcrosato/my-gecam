@@ -1,11 +1,12 @@
-import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, Object3D, PerspectiveCamera, StorageBufferAttribute, Vector4 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, Object3D, PerspectiveCamera, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
 import type { System } from '../../engine.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
+import { Brush, type Soft, SPRINGS } from './brush.ts';
 import type { Mold } from './mold.ts';
 
-const { Fn, attribute, storage, instanceIndex, positionGeometry, normalGeometry, normalLocal, positionPrevious, uniform, vec2, vec3, float, uint, sin, cos, varying, screenCoordinate, fract, dot, select, cross, normalize, bitcast } = TSL as any;
+const { Fn, attribute, storage, instanceIndex, positionGeometry, normalGeometry, normalLocal, positionPrevious, uniform, vec2, vec3, float, uint, sin, cos, varying, screenCoordinate, fract, dot, select, cross, normalize, bitcast, min, smoothstep } = TSL as any;
 
 /** One shape at one level of detail: parts by material name. */
 export type Look = Record<string, Mold>;
@@ -18,6 +19,8 @@ export interface Kind {
   middle: number;
   /** How far the wind moves its top, metres at 10 m/s. */
   sway?: number;
+  /** Bends away from bodies, rustles and holds them back. */
+  soft?: Soft;
 }
 export interface Stand { kind: number; x: number; y: number; z: number; turn: number; size: number; /** Upward axis: leaning trunks, plants on slopes. */ up?: readonly [number, number, number]; tint?: number }
 
@@ -40,9 +43,16 @@ export class Flora implements System {
   private res: Record<string, GPUBuffer> = {};
   private u!: Float32Array<ArrayBuffer>;
   private counts = { stands: 0, bins: 0, draws: 0 };
+  /** What answers when somebody walks through; 0 switches that off, 1 is as it should be. */
+  wild = 1;
+  brush: Brush | null = null;
+  private springs: ComputePass | null = null;
+  private bent = new Float32Array(4 + 64);
   readonly meshes: Mesh[] = [];
   /** Everything farther than this is not drawn; games never need to touch it. */
   reach = 400;
+  /** Blades that part round feet: for dense grass sown by the card. */
+  grass = false;
   /** Plants that the graphics card sows by itself: how many places there are, and what fills them for each camera. */
   feed: { count: number; fill(enc: GPUCommandEncoder, camera: PerspectiveCamera, plants: GPUBuffer): void } | null = null;
 
@@ -54,8 +64,10 @@ export class Flora implements System {
 
   /** Hands everything to the graphics card. Nothing can be added afterwards. */
   commit(): void {
-    const { kinds, stands, g, feed } = this, r = g.engine.renderer as any, d = g.engine.device, n = feed ? feed.count : stands.length;
+    const { kinds, g, feed } = this, r = g.engine.renderer as any, d = g.engine.device, n = feed ? feed.count : this.stands.length;
     if (!n) return;
+    // Soft plants come first: only they have springs.
+    const soft = feed ? [] : this.stands.filter((s) => kinds[s.kind].soft), stands = soft.length ? [...soft, ...this.stands.filter((s) => !kinds[s.kind].soft)] : this.stands;
     // Bins: one list of visible plants per kind and level.
     const per = kinds.map(() => (feed ? n : 0));
     if (!feed) for (const s of stands) per[s.kind]++;
@@ -100,12 +112,18 @@ export class Flora implements System {
     bin.forEach((b, i) => { tu[(kinds.length * 2 + bins.length + i) * 4] = b; });
     d.queue.writeBuffer(table, 0, t);
     this.counts = { stands: n, bins: bins.length, draws: bin.length };
+    const lean = soft.length ? buf('plants: lean', soft.length * 16) : null;
     this.u = new Float32Array(40);
     this.res = { plants, seen, draws, tally, table, view: frame };
     this.pass = g.engine.gpu.pass('plants: find', FIND(kinds.length));
     this.fill = g.engine.gpu.pass('plants: draws', FILL(kinds.length * 2 + bins.length));
+    if (lean) {
+      const gives = buf('plants: soft', kinds.length * 16); d.queue.writeBuffer(gives, 0, new Float32Array(kinds.flatMap((k) => (k.soft ? [k.soft.give, k.soft.high, k.soft.wide, 0] : [0, 1, 0, 0]))));
+      Object.assign(this.res, { lean, soft: gives, rush: buf('plants: rush', soft.length * 8), bodies: buf('plants: bodies', this.bent.byteLength, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST) });
+      this.brush = new Brush(g, kinds.map((k) => k.soft), soft); this.springs = g.engine.gpu.pass('plants: springs', SPRINGS); this.bent[1] = soft.length;
+    }
     // Shaders read the same buffers.
-    const nodes = plantNodes(own(new StorageBufferAttribute(new Float32Array(4), 4), plants), n * 2, own(new StorageBufferAttribute(new Uint32Array(1), 1), seen), room), indirect = own(new IndirectStorageBufferAttribute(new Uint32Array(args), 5), draws);
+    const nodes = plantNodes(own(new StorageBufferAttribute(new Float32Array(4), 4), plants), n * 2, own(new StorageBufferAttribute(new Uint32Array(1), 1), seen), room, lean && { at: own(new StorageBufferAttribute(new Float32Array(4), 4), lean), count: soft.length }, this.grass), indirect = own(new IndirectStorageBufferAttribute(new Uint32Array(args), 5), draws);
     for (const { name, geometry, offsets } of made) {
       const make = this.materials[name];
       if (!make) throw new Error(`plants: no material "${name}"`);
@@ -139,10 +157,10 @@ export class Flora implements System {
     d.queue.submit([enc.finish()]);
   }
 
-  step(_dt: number): void {}
+  step(dt: number): void { this.brush?.step(dt, this.wild); }
   /** The wind is one for all plants: whoever comes first in a picture moves its clock. */
   frame(dt: number): void {
-    const t = this.g.time;
+    this.spring(dt); this.brush?.frame(dt); const t = this.g.time;
     if (t === wind.stamp) return;
     if (t < wind.stamp) { wind.gust = this.g.sky.wind.speed; wind.now.value = t; }
     wind.stamp = t;
@@ -151,9 +169,23 @@ export class Flora implements System {
     wind.before.value = wind.now.value; wind.now.value = t; wind.frame.value = (wind.frame.value + 1) % 64;
     wind.push.value.set(Math.sin(a) * wind.gust * 0.1, -Math.cos(a) * wind.gust * 0.1, wind.gust, 0);
   }
-  end(): void { for (const b of Object.values(this.res)) b.destroy(); for (const m of this.meshes) m.geometry.dispose(); this.res = {}; this.pass = null; }
+  /** Reckons the springs, once per picture, and only while something moves or has just moved. */
+  private spring(dt: number): void {
+    const b = this.brush; if (!b || !this.springs) return;
+    // Whoever comes first in a picture moves lens and feet on, for all plants there are.
+    if (lens.stamp !== this.g.time) { lens.stamp = this.g.time; lens.before.value.copy(lens.now.value); lens.now.value.y = -1e6; feet.forEach((f, i) => { f.before.value.copy(f.now.value); if (i < b.count) f.now.value.fromArray(b.bodies, i * 8); else f.now.value.y = -1e6; }); }
+    if (b.lens.y > -1e5) lens.now.value.copy(b.lens);
+    if (b.awake <= 0 || dt <= 0) return;
+    this.bent[0] = Math.min(dt, 1 / 24); this.bent[2] = b.count; this.bent.set(b.bodies, 4);
+    const d = this.g.engine.device, enc = d.createCommandEncoder({ label: 'plants: springs' }); d.queue.writeBuffer(this.res.bodies, 0, this.bent); this.springs.run(enc, this.res, [this.bent[1]], [64]); d.queue.submit([enc.finish()]);
+  }
+  end(): void { this.brush?.end(); for (const b of Object.values(this.res)) b.destroy(); for (const m of this.meshes) m.geometry.dispose(); this.res = {}; this.pass = null; }
 }
 const PV = new Matrix4();
+/** The lens of a player on foot, now and one picture ago: no leaf comes closer to it than half a metre. Far below when there is none. */
+const lens = { now: uniform(new Vector3(0, -1e6, 0)), before: uniform(new Vector3(0, -1e6, 0)), stamp: -1 };
+/** Feet of the player and of whoever else is nearest: dense grass, which has no springs, parts round them. */
+const feet = [0, 1].map(() => ({ now: uniform(new Vector3(0, -1e6, 0)), before: uniform(new Vector3(0, -1e6, 0)) }));
 /** Which pixels show a plant that is coming (1..63) or going (64..127). Both use one pattern, so every pixel shows exactly one of the two. */
 export const blendMask = (fade: any): any => Fn(() => {
   const px = screenCoordinate.xy.add(wind.frame.mul(5.588238)), n = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189)), k = fade.add(0.5).floor();
@@ -176,7 +208,7 @@ export interface PlantNodes {
   stand: any; size: any;
 }
 
-function plantNodes(plants: any, count: number, seen: any, room: number): PlantNodes {
+function plantNodes(plants: any, count: number, seen: any, room: number, lean: { at: any; count: number } | null = null, grass = false): PlantNodes {
   const P = storage(plants, 'vec4', count).toReadOnly(), V = storage(seen, 'uint', room).toReadOnly(), extra = attribute('extra', 'vec4');
   const ref = V.element(attribute('slot', 'uint').add(instanceIndex)), id = ref.bitAnd(uint(0x1ffffff)), code = ref.shiftRight(uint(25));
   const a = P.element(id.mul(2)), b = P.element(id.mul(2).add(1));
@@ -197,8 +229,17 @@ function plantNodes(plants: any, count: number, seen: any, room: number): PlantN
       const lean = extra.x.mul(size), flutter = quick.mul(wind.push.z.mul(0.0035)).mul(lean.min(1.2));
       return vec3(wind.push.x.mul(gust).mul(lean).add(flutter), flutter.mul(0.7).sub(gust.mul(gust).mul(lean).mul(wind.push.z).mul(0.004)), wind.push.y.mul(gust).mul(lean).add(flutter.mul(0.8)));
     };
-    positionPrevious.assign(a.xyz.add(p).add(move(wind.before)));
-    return a.xyz.add(p).add(move(wind.now));
+    // Pushed aside: the higher up, the further, along a circle round the foot, so that nothing gets longer.
+    const springy = lean ? storage(lean.at, 'vec4', lean.count).toReadOnly().element(id.min(uint(lean.count - 1))).mul(select(id.lessThan(uint(lean.count)), float(1), float(0))).toVar() : null, high = p.y.max(0.001);
+    const pushed = (l: any) => { if (!l) return p; const s = l.mul(high.pow(1.15)), far = s.length().div(high), k = min(float(0.85).div(far.max(0.001)), 1); return vec3(p.x.add(s.x.mul(k)), p.y.mul(float(1).sub(far.mul(k).pow(2)).sqrt()), p.z.add(s.y.mul(k))); };
+    // Twigs that hang from what does not bend give way to the lens alone.
+    const clear = (v: any, eye: any) => { const q = v.sub(eye), far = q.length().max(0.02); return v.add(q.div(far).mul(float(0.5).sub(far).max(0)).mul(smoothstep(0.01, 0.05, extra.x))); };
+    if (grass) {
+      const part = (v: any, k: 'now' | 'before') => feet.reduce((q: any, f) => { const d = q.xz.sub(f[k].xz), far = d.length().max(0.01), near = smoothstep(0.42, 0.12, far).mul(smoothstep(1.2, 0.8, q.y.sub(f[k].y).abs())); return vec3(q.x.add(d.x.div(far).mul(near).mul(0.2)), q.y.sub(q.y.sub(a.y).mul(near).mul(0.6)), q.z.add(d.y.div(far).mul(near).mul(0.2))); }, v);
+      positionPrevious.assign(part(a.xyz.add(p).add(move(wind.before)), 'before')); return part(a.xyz.add(p).add(move(wind.now)), 'now');
+    }
+    positionPrevious.assign(clear(a.xyz.add(pushed(springy?.zw)).add(move(wind.before)), lens.before));
+    return clear(a.xyz.add(pushed(springy?.xy)).add(move(wind.now)), lens.now);
   })();
   const fade = varying(code.toFloat()).setInterpolation?.('flat') ?? varying(code.toFloat());
   const mask = blendMask(fade);

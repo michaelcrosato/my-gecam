@@ -35,7 +35,13 @@ export interface BuiltHouse extends Built {
   readonly views: Record<string, number>;
   /** Windows one can stand at, those to the front first: also spots.window1, window2 ... with their views. `open` ones have no glass: places to shoot from. */
   readonly windows: { name: string; at: Vector3; facing: number; room: string; level: number; open: boolean }[];
+  /** Closets with a door, big enough to stand in: `g.people.add(id, { at: c.at, facing: c.facing })`. `room` is the one they open into. */
+  readonly closets: Closet[];
+  /** Good places to hide, the best first. `low`: only whoever crouches is out of sight. `facing` looks at whoever comes in. */
+  readonly hides: Hide[];
 }
+export interface Closet { door: Door; at: Vector3; facing: number; room: string }
+export interface Hide { kind: 'closet' | 'behind the door' | 'beside the door' | 'under the stairs' | 'behind the sofa' | 'behind the bed'; at: Vector3; facing: number; room: string; low: boolean; door: Door | null }
 export interface Spec {
   g: Game; where: string; at: Vector3; facing: number; plan: Plan; state: State; rng: Random; outside: OutsideLook | null; furniture: boolean; clutter?: number;
   /** Which rooms are lit after dark: 'some' looks lived in. */
@@ -160,21 +166,26 @@ export function construct(s: Spec): BuiltHouse {
   for (const { m, at } of switches) if (at && m.lamps.some((l) => l.works)) { const p = root.localToWorld(new Vector3(...at)); g.player.usable(p, { weak: true, label: 'Light switch', reach: 1.1, use: () => toggle(g, m.lamps, p) }); }
 
   // What the game gets to work with.
+  const shut = new Set(plan.rooms.filter((r) => r.extra.closet !== undefined).map((r) => r.name));
   const views: Record<string, number> = {}, windows: BuiltHouse['windows'] = [], world = (p: V3) => root.localToWorld(new Vector3(...p)), info: Record<string, RoomInfo> = {}, out: Record<string, Vector3> = {};
+  /** A closet cut out of a room counts as that room; it is no place of its own. */
+  const host = (i: number): number => (i >= 0 ? (plan.rooms[i].extra.closet as number | undefined) ?? i : i), nameAt = (p: Vector3): string | null => { const i = host(system.room(building, p)); return i < 0 ? null : plan.rooms[i].name; };
   plan.rooms.forEach((r, i) => {
+    if (host(i) !== i) return;
     const m = rooms[i]!, L = plan.levels[r.level], lamps: RoomLamp[] = m.lamps, box = [world([m.space.x0, L.y, m.space.z0]), world([m.space.x1, L.y + L.height, m.space.z1])];
-    // Of a dozen places one could stand on, the one from which most of the room is seen.
-    const any = m.space.stand({ far: true });
-    let at = world([any.x, L.y, any.z]), most = -1;
-    const walls = { min: box[0].clone().min(box[1]), max: box[0].clone().max(box[1]) };
-    for (const q of m.space.places(12)) { const p = world([q.x, L.y, q.z]), v = outlook(g, p, walls); if (v.score > most) { most = v.score; at = p; views[r.name] = v.heading; } }
+    // Of the places with the most free floor round them the one from which most of the room is seen, if one really gets there from the door.
+    const walls = { min: box[0].clone().min(box[1]), max: box[0].clone().max(box[1]) }, ins = doors.filter((d) => d.rooms.includes(r.name) && !d.rooms.some((n) => shut.has(n))).map((d) => d.sides[d.rooms[0] === r.name ? 0 : 1]);
+    const list = m.space.roomy().map((q) => { const p = world([q.x, L.y, q.z]), v = outlook(g, p, walls); return { p, v, score: v.score + q.free * 4 }; }).sort((p, q) => q.score - p.score);
+    let best = list.find(({ p }) => ins.every((d) => { const w = g.world.path(d, p), e = w[w.length - 1]; return e && Math.hypot(e.x - p.x, e.z - p.z) < 0.25; })) ?? list[0];
+    if (!best) { const any = m.space.stand({ far: true }), p = world([any.x, L.y, any.z]); best = { p, v: outlook(g, p, walls), score: 0 }; }
+    const at = best.p; views[r.name] = best.v.heading;
     out[r.name] = at;
     for (const [k, p] of Object.entries(m.spots)) out[k === 'table' || k === 'bed' ? (out[k] ? `${r.name}_${k}` : k) : k] = world([p[0], L.y + p[1], p[2]]);
     const corner = m.space.stand({ near: { x: m.space.x0 + 0.5, z: m.space.z0 + 0.5 } }); out[`${r.name}_corner`] = world([corner.x, L.y, corner.z]);
-    info[r.name] = { name: r.name, type: r.type, at, min: new Vector3(Math.min(box[0].x, box[1].x), box[0].y, Math.min(box[0].z, box[1].z)), max: new Vector3(Math.max(box[0].x, box[1].x), box[1].y, Math.max(box[0].z, box[1].z)), lamps: lamps.map((l) => l.lamp), light: (on) => toggle(g, lamps, at, on), contains: (p) => system.room(building, p) === i };
+    info[r.name] = { name: r.name, type: r.type, at, min: new Vector3(Math.min(box[0].x, box[1].x), box[0].y, Math.min(box[0].z, box[1].z)), max: new Vector3(Math.max(box[0].x, box[1].x), box[1].y, Math.max(box[0].z, box[1].z)), lamps: lamps.map((l) => l.lamp), light: (on) => toggle(g, lamps, at, on), contains: (p) => host(system.room(building, p)) === i };
   });
   const depth = (d: Door) => root.worldToLocal(new Vector3().copy(d.position)).z, front = doors.filter((d) => d.rooms.includes('outside')).sort((p, q) => depth(q) - depth(p))[0] ?? doors[0]; // the front looks along +z
-  const within = (p: Vector3) => { const i = system.room(building, p); return i < 0 ? undefined : info[plan.rooms[i].name]; };
+  const within = (p: Vector3) => { const i = host(system.room(building, p)); return i < 0 ? undefined : info[plan.rooms[i].name]; };
   // Where customers come in: an open archway counts, if it lies in front of every door.
   const arch = plan.walls.flatMap((w) => (w.level === 0 && w.axis === 'x' && (w.low < 0 || w.high < 0) ? w.openings.filter((o) => o.kind === 'arch').map((o) => ({ x: (o.a + o.b) / 2, z: w.c, way: w.high < 0 ? 1 : -1 })) : [])).filter((a) => g.world.sees(world([a.x, plan.levels[0].y + 1, a.z - 0.5]), world([a.x, plan.levels[0].y + 1, a.z + 0.5]))).sort((p, q) => q.z - p.z)[0];
   if (arch && arch.way > 0 && (!front || arch.z > depth(front) + 0.5)) {
@@ -192,16 +203,46 @@ export function construct(s: Spec): BuiltHouse {
   { const list = shell.windows.map((q) => ({ q, front: q.wall.axis === 'x' && q.way < 0 ? 0 : 1 })).sort((p, q) => p.front - q.front || p.q.level - q.q.level || p.q.x - q.q.x); let n = 0;
     for (const { q } of list) { const m = rooms[q.inside], x = q.wall.axis === 'x', y = plan.levels[q.level].y, s0 = m?.space.close(x ? q.x : q.wall.c + q.way * 0.6, x ? q.wall.c + q.way * 0.6 : q.z, 0.4); if (!m || !s0) continue; const at = world([s0.x, y, s0.z]), look = world(x ? [q.x, y, q.wall.c - q.way * 9] : [q.wall.c - q.way * 9, y, q.z]), name = `window${++n}`; windows.push({ name, at, facing: g.world.heading(look, at), room: plan.rooms[q.inside].name, level: q.level, open: q.o.o.style === 'open' }); out[name] = at.clone(); views[name] = windows[n - 1].facing; } }
   for (const [k, p] of Object.entries(out)) { const r = info[k.replace(/_corner$/, '')]; views[k] ??= outlook(g, p, k.endsWith('_corner') ? r : undefined).heading; }
+  const { closets, hides } = hidden(g, plan, rooms, doors, world, host, nameAt);
   const names = Object.keys(info), house: BuiltHouse = {
     object: root, spots: out, doors, rooms: info, views, windows,
     contains: (p) => system.room(building, p) >= 0,
-    roomAt: (p) => { const i = system.room(building, p); return i < 0 ? null : plan.rooms[i].name; },
+    roomAt: nameAt, closets, hides,
     lights(on) { for (const m of rooms) if (m) for (const l of m.lamps) l.lamp.on = on && l.works; sfx(g, 'switch_light', root.position); },
-    door(p, q) { const d = p === undefined ? front : doors.find((x) => x.rooms.includes(p) && (q === undefined || x.rooms.includes(q))); if (!d) throw new Error(`${s.where}: there is no door ${p ? `between "${p}" and "${q ?? 'anything'}"` : 'at all'}\n  Fix: doors join ${doors.map((x) => x.rooms.join(' and ')).join('; ') || 'nothing here'}. Rooms: ${names.join(', ')}.`); return d; },
+    door(p, q) { const fits = (x: Door) => x.rooms.includes(p!) && (q === undefined || x.rooms.includes(q)), d = p === undefined ? front : doors.find((x) => fits(x) && !x.rooms.some((n) => shut.has(n))) ?? doors.find(fits); if (!d) throw new Error(`${s.where}: there is no door ${p ? `between "${p}" and "${q ?? 'anything'}"` : 'at all'}\n  Fix: doors join ${doors.map((x) => x.rooms.join(' and ')).join('; ') || 'nothing here'}. Rooms: ${names.join(', ')}.`); return d; },
   };
   s.after?.(c, house);
   for (const [k, p] of Object.entries(out)) views[k] ??= outlook(g, p).heading; // spots the builder has added
   return house;
+}
+/** Closets, and other places where whoever comes in does not see one at once. */
+function hidden(g: Game, plan: Plan, rooms: (Room | null)[], doors: Door[], world: (p: V3) => Vector3, host: (i: number) => number, nameAt: (p: Vector3) => string | null): { closets: Closet[]; hides: Hide[] } {
+  const closets: Closet[] = [], hides: Hide[] = [], up = (p: Vector3, h: number) => p.clone().setY(p.y + h), floor = (i: number) => plan.levels[plan.rooms[i].level].y;
+  plan.rooms.forEach((r, i) => {
+    if (r.type !== 'closet') return;
+    const m = rooms[i], door = doors.find((d) => d.rooms.includes(r.name)); if (!m || !door) return;
+    const c = r.extra.closet !== undefined ? { x: (m.space.x0 + m.space.x1) / 2, z: (m.space.z0 + m.space.z1) / 2 } : m.space.stand({ far: true }), at = world([c.x, floor(i), c.z]);
+    closets.push({ door, at, facing: g.world.heading(door.position, at), room: door.rooms[door.rooms[0] === r.name ? 1 : 0] });
+  });
+  for (const c of closets) hides.push({ kind: 'closet', at: c.at.clone(), facing: c.facing, room: c.room, low: false, door: c.door });
+  /** Free floor near a point of a room, on foot from its doors. */
+  const free = (i: number, x: number, z: number, reach: number): Vector3 | null => { const p = plan.at(plan.rooms[i].level, x, z) === i ? rooms[i]?.space.close(x, z, reach) : null; return p ? world([p.x, floor(i), p.z]) : null; };
+  // Under the stairs: where the flight ends in the air there is a corner behind it.
+  for (const s of plan.stairs) { const [x0, z0, x1, z1] = s.rect, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, e = 0.5, q = s.up === 'n' ? [cx, z0 - e] : s.up === 's' ? [cx, z1 + e] : s.up === 'e' ? [x1 + e, cz] : [x0 - e, cz], far = [q[0] + (q[0] - cx) * 0.01 + Math.sign(Math.round((q[0] - cx) * 10)) * 0.35, q[1] + Math.sign(Math.round((q[1] - cz) * 10)) * 0.35]; if (plan.at(s.level, far[0], far[1]) !== s.room) continue; const at = free(s.room, q[0], q[1], 0.25); if (at) hides.push({ kind: 'under the stairs', at, facing: outlook(g, at).heading, room: plan.rooms[s.room].name, low: false, door: null }); }
+  // Behind the door, on the side of the hinges, where the open leaf covers one; else on the other side, out of sight until somebody is in the room.
+  for (const d of doors) {
+    const into = d.sweeps(true) ? 1 : 0, name = d.rooms[into], i = plan.rooms.findIndex((r) => r.name === name); if (i < 0 || plan.rooms[i].type === 'closet' || closets.some((c) => c.door === d)) continue;
+    const inv = d.object.parent!, mid = inv.worldToLocal(d.position.clone()), hinge = d.object.position, along = Math.abs(hinge.x - mid.x) > Math.abs(hinge.z - mid.z), s = Math.sign(along ? hinge.x - mid.x : hinge.z - mid.z), side = inv.worldToLocal(d.sides[into].clone()).sub(mid), k = d.width / 2 + 0.36, w = 0.42 / 0.75, from = d.sides[1 - into], over = d.sides[0].clone().sub(d.sides[1]).setY(0).normalize(), a = new Vector3(-over.z, 0, over.x);
+    for (const e of [s, -s]) {
+      const at = free(i, mid.x + (along ? e * k : 0) + side.x * w, mid.z + (along ? 0 : e * k) + side.z * w, 0.2);
+      if (!at || [0, 0.3, -0.3].some((q) => g.world.sees(up(from, 1.6).addScaledVector(a, q), up(at, 1.35), [d.solid]))) continue; // no room, or seen past the frame
+      hides.push({ kind: e === s ? 'behind the door' : 'beside the door', at, facing: g.world.heading(d.position, at), room: name, low: false, door: d }); break;
+    }
+  }
+  // Behind furniture that stands away from the wall, seen from every door over its back only.
+  rooms.forEach((m, i) => { if (m) for (const b of m.behind) { const at = free(i, b.x, b.z, 0.2); if (!at) continue; const eyes = doors.filter((d) => d.rooms.includes(m.info.name) && !closets.some((c) => c.door === d)).map((d) => up(d.sides[d.rooms[0] === m.info.name ? 0 : 1], 1.6)); if (eyes.some((e) => g.world.sees(e, up(at, 0.45)))) continue; const w = world([b.x, floor(i), b.z]), f = world([b.x + Math.sin((b.facing * Math.PI) / 180), floor(i), b.z - Math.cos((b.facing * Math.PI) / 180)]); hides.push({ kind: b.kind, at, facing: g.world.heading(f, w), room: m.info.name, low: true, door: null }); } });
+  void host; void nameAt;
+  return { closets, hides };
 }
 function isDoor(o: Object3D | null): boolean { for (; o; o = o.parent) if (o.name === 'door') return true; return false; }
 /** Turns `at` and `facing` options into a place for the building. */
