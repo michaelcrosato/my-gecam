@@ -57,3 +57,16 @@ export function callOf(part, name) {
   const like = [...names].filter((n) => n.toLowerCase().includes(name.toLowerCase())), near = [...new Set([...like, ...nearest(name, [...names])])].slice(0, 3).join(', ');
   return { text: [...new Set(out)].join('\n'), near };
 }
+
+/** Name of each part's help page, as one types it. */
+const PAGES = { core: 'game', 'place/buildings': 'buildings', 'place/nature': 'nature', 'place/roads': 'roads', people: 'people', vehicles: 'vehicles', 'vehicles/flight': 'flight', action: 'action', camera: 'camera', light: 'light', sound: 'sound', ui: 'ui', input: 'input', world: 'world' };
+/** A word that is no part: what is called that, in whichever part, and the lines of the help pages that use it. */
+export function mentions(word) {
+  const calls = new Map(), lines = [], name = word.replace(/[^\w.]/g, '');
+  for (const [part, page] of Object.entries(PAGES)) { const t = PARTS[part] ? callOf(part, word).text : ''; if (t && !calls.has(t)) calls.set(t, page); }
+  const w = calls.size ? new RegExp(`(?<![A-Za-z ])${name}\\b`) : new RegExp(`(?<![A-Za-z])${name}`, 'i'); // the name of a call as code writes it, else the word
+  for (const [part, page] of Object.entries(PAGES)) {
+    const f = path.join(SRC, part, 'HELP.md'); if (fs.existsSync(f)) for (const l of fs.readFileSync(f, 'utf8').split('\n')) if (w.test(l)) lines.push([page, l.trim()]);
+  }
+  return { calls: [...calls].map(([text, page]) => ({ text, page })), lines };
+}

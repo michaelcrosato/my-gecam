@@ -62,7 +62,10 @@ export class Stage {
   async call(name, ...args) {
     try { const r = await this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args); const p = this.problem(); if (p) throw p; return r; } catch (e) { throw this.problem() ?? new Error(explain(e, this.dir, this.where)); }
   }
-  /** What the player sees: the recording, and over it goal, tips, prompts and what is held up to be read. The page itself is only photographed while something of that is up, because it takes longer. */
+  /**
+   * What the player sees: the recording, and over it goal, tips, prompts and questions. The page itself is only photographed while something of that is up. Straight from Chrome
+   * and not through page.screenshot(): that one waits for the canvas's next frame first, and here nothing draws by itself (it gave up after ten seconds, each time).
+   */
   async photo(file, w = 960, h = 720) {
     const over = await this.page.eval(async () => {
       if (![...document.querySelectorAll('.over:not([hidden]) :is(.goal.on, .notice, .offer, .menu, .leaf)')].some((e) => e.getClientRects().length)) return false;
@@ -70,7 +73,7 @@ export class Stage {
       const c = document.querySelector('#picture'), i = new Image(), { left, top, width, height } = c.getBoundingClientRect(); // the canvas is empty between two pictures: the photo stands in for it
       i.id = 'photo'; i.src = `data:image/png;base64,${await gecam.photo(960, 720)}`; Object.assign(i.style, { position: 'absolute', left: `${left}px`, top: `${top}px`, width: `${width}px`, height: `${height}px` }); await i.decode(); c.after(i); return true;
     });
-    let b; if (!over) b = Buffer.from(await this.call('photo', w, h), 'base64'); else try { b = await this.page.screenshot(undefined, { source: 'page' }); } finally { await this.page.eval(() => document.querySelector('#photo')?.remove()); }
+    let b; if (!over) b = Buffer.from(await this.call('photo', w, h), 'base64'); else try { b = Buffer.from((await this.page.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false, optimizeForSpeed: true })).data, 'base64'); } finally { await this.page.eval(() => document.querySelector('#photo')?.remove()); }
     if (file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, b); } return b;
   }
   async close() { this.unguard?.(); await this.browser?.close(); await this.server?.close(); this.free?.(); }
