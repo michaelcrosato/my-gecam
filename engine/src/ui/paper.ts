@@ -14,12 +14,16 @@ export interface Page { rows: readonly string[]; /** From 0; and how many there 
 /** Light on the paper: how bright, its colour, and whether it comes from a lamp at the lens, which leaves the edges dark. */
 export interface Lit { bright: number; tint: readonly [number, number, number]; lamp: boolean }
 
-/** Breaks a text into rows: where the writer did, and where a row gets wider than the sheet. An empty row separates paragraphs. */
-export function breakRows(text: string, wide: number, measure: (t: string) => number): string[] {
+/** How much too long a line may be and still be squeezed in by hand, as people do at the edge of a page. */
+const SQUEEZE = 1.14;
+/** Breaks a text into rows: where the writer did, and where a row gets wider than the sheet. A line of `squeeze` times that is left whole. An empty row separates paragraphs. */
+export function breakRows(text: string, wide: number, measure: (t: string) => number, squeeze = 1): string[] {
   const out: string[] = [];
   for (const line of text.trim().split(/\r?\n/)) {
     let row = '';
-    for (let w of line.split(/\s+/).filter(Boolean)) {
+    const whole = line.trim().replace(/\s+/g, ' ');
+    if (whole && measure(whole) <= wide * squeeze) { out.push(whole); continue; }
+    for (let w of whole.split(' ').filter(Boolean)) {
       if (row && measure(`${row} ${w}`) <= wide) { row += ` ${w}`; continue; }
       if (row) out.push(row);
       while (measure(w) > wide && w.length > 1) { let n = w.length - 1; while (n > 1 && measure(w.slice(0, n)) > wide) n--; out.push(w.slice(0, n)); w = w.slice(n); }
@@ -30,7 +34,7 @@ export function breakRows(text: string, wide: number, measure: (t: string) => nu
   while (out.length && !out[out.length - 1]) out.pop();
   return out;
 }
-/** Lays rows on sheets: `first` fit on the first, `rest` on the others, and the last one keeps `sign` rows free for a name. No sheet begins or ends with an empty row, and the last never holds a single one. */
+/** Lays rows on sheets: `first` fit on the first, `rest` on the others, and the last one keeps `sign` rows free for a name. No sheet begins or ends with an empty row, and the last never holds only the tail of a paragraph. */
 export function onSheets(rows: readonly string[], first: number, rest: number, sign = 0): string[][] {
   const out: string[][] = [];
   let left = [...rows];
@@ -39,9 +43,9 @@ export function onSheets(rows: readonly string[], first: number, rest: number, s
     const room = out.length ? rest : first;
     if (left.length + sign <= room) { out.push(left); return out; }
     let n = Math.min(room, left.length);
-    if (left.length - n < 2) n = Math.max(1, left.length - 2);
-    const gap = left.lastIndexOf('', n - 1);
+    const gap = left.lastIndexOf('', n - 1), after = (at: number): number => { while (at < left.length && !left[at]) at++; return left.length - at; };
     if (gap >= n - 2 && gap > 1) n = gap; // a paragraph that would begin on the last row begins on the next sheet
+    while (n > 1 && (after(n) === 0 || (after(n) === 1 && left[n] && left[n - 1]))) n--;
     const page = left.slice(0, n); while (!page[page.length - 1]) page.pop();
     out.push(page); left = left.slice(n);
   }
@@ -58,7 +62,7 @@ let pen: Ink | null = null;
 export function sheetsOf(text: string, o: { kind: PaperKind; hand: boolean; title: string; by: string; draw: Page['draw'] }, measure?: (t: string) => number): Page[] {
   const k = KINDS[o.kind], { first, rest } = rowsFor(k, o.title, o.kind);
   if (!measure) { const c = (pen ??= new OffscreenCanvas(8, 8).getContext('2d')!); c.font = `${o.hand ? k.hand : k.typed}px ${o.hand ? FACE.hand : FACE.typewriter}`; measure = (t) => c.measureText(t).width; }
-  const rows = breakRows(text, k.wide, measure), sign = o.by && o.kind !== 'form' ? (o.kind === 'label' ? 1 : 1.3) : 0, sketch = o.draw && rows.length ? 4.5 : 0;
+  const rows = breakRows(text, k.wide, measure, o.hand ? SQUEEZE : 1), sign = o.by && o.kind !== 'form' ? (o.kind === 'label' ? 1 : 1.3) : 0, sketch = o.draw && rows.length ? 4.5 : 0;
   let pages = onSheets(rows, first, rest, sign);
   const last = pages[pages.length - 1], room = (pages.length > 1 ? rest : first) - last.length - sign;
   if (sketch && room < sketch) pages = [...pages, []];
@@ -158,7 +162,10 @@ function form(c: Ink, p: Page, w: number, h: number, r: Random): void {
   }
 }
 function words(c: Ink, p: Page, h: number, r: Random): void {
-  const k = KINDS[p.kind], size = p.hand ? k.hand : k.typed, line = (t: string, x: number, y: number): void => { if (p.hand) scrawl(c, t, x, y, size, r); else type(c, t, x, y, size, r); };
+  const k = KINDS[p.kind], size = p.hand ? k.hand : k.typed, line = (t: string, x: number, y: number): void => {
+    if (!p.hand) { type(c, t, x, y, size, r); return; }
+    c.font = `${size}px ${FACE.hand}`; c.save(); c.translate(x, y); c.scale(Math.min(1, k.wide / c.measureText(t).width), 1); scrawl(c, t, 0, 0, size, r); c.restore();
+  };
   c.fillStyle = c.strokeStyle = k.ink;
   let y: number = k.first;
   if (p.kind === 'postcard' && p.title) breakRows(p.title.replace(/\s-\s/g, '\n'), 172, (t) => { c.font = `28px ${FACE.hand}`; return c.measureText(t).width; }).slice(0, 4).forEach((t, i) => scrawl(c, t, 378, 180 + i * 40, 28, r));

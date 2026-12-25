@@ -87,7 +87,13 @@ export class Thumbs {
   }
 
   /** Runs once per step while the player uses the glass; pads and keyboards never come here. */
-  step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void { const had = new Set(this.input.asked); this.help(dt, g, foes); for (const a of [...this.input.asked]) if (!had.has(a)) this.input.asked.delete(a); }
+  step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
+    const { asked } = this.input, n = asked.size;
+    this.help(dt, g, foes);
+    if (asked.size > n) { let i = 0; for (const a of asked) if (i++ >= n) asked.delete(a); } // what the help itself has read says nothing about the game; a set keeps its order
+  }
+  /** Is a finger on the controls? Then they are not laid out anew: the stick would slip from under the thumb. */
+  get held(): boolean { return (this.touch as unknown as { fingers: ReadonlyMap<number, unknown> }).fingers.size > 0 || !!this.rocker?.classList.contains('down'); }
   private help(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
     const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
     if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }

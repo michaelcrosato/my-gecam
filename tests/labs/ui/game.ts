@@ -33,6 +33,7 @@ const spec = game({
     else play(g, ui, crate);
     return { crate };
   },
+  update(g) { if (spec.controls === 'drive') { for (const a of ['steer', 'throttle', 'brake']) g.input.value(a); g.input.held('handbrake'); } }, // what a car would ask for
   autopilot() {},
 });
 export default spec;

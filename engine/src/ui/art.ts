@@ -2,7 +2,11 @@ import { letters } from './network.ts';
 import type { Style } from './style.ts';
 
 /** What stands on a title or on the results. */
-export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string; /** The network's, if the game named one. */ letters: string }
+export interface Card { title: string; sub: string; lines: readonly string[]; /** Only on results. */ won?: boolean; date: string; machine: string; station: string; /** The network's, if the game named one. */ letters: string; /** Only on results of a game that counts. */ score?: Tally }
+/** The score of a run, and the best one before it, as they are written. `fresh`: that one is beaten now. */
+export interface Tally { now: string; best: string | null; fresh: boolean }
+/** A first score has nothing to be compared with, so it is no record yet. */
+export const tally = (now: number, best: number | null): Tally => { const text = (n: number): string => String(Math.round(n * 100) / 100); return { now: text(now), best: best === null ? null : text(best), fresh: best !== null && now > best }; };
 
 export const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const hash = (t: string): number => { let h = 2166136261; for (const c of t) h = Math.imul(h ^ c.codePointAt(0)!, 16777619); return h >>> 0; };
@@ -18,7 +22,8 @@ const CASSETTE: Record<string, string> = { hi8: '8 mm video cassette', vhs: 'VHS
 
 /** The programme's own lettering for a title or an ending. Everything is text, so it stays sharp on any screen. */
 export function art(style: Style, c: Card): string {
-  const over = c.won !== undefined, d = when(c.date), rows = (from: number): string => twoRows(c.title, from).map((r) => `<span class="row" data-t="${escape(r)}">${escape(r)}</span>`).join(''), lines = c.lines.map((l) => `<li>${escape(l)}</li>`).join(''), list = lines ? `<ul>${lines}</ul>` : '', sub = c.sub ? `<p>${escape(c.sub)}</p>` : '', small = c.machine === 'hi8';
+  const over = c.won !== undefined, d = when(c.date), rows = (from: number): string => twoRows(c.title, from).map((r) => `<span class="row" data-t="${escape(r)}">${escape(r)}</span>`).join(''), t = c.score, count = !t ? '' : `<li class="score"><span>Score</span> <b>${escape(t.now)}</b></li>${t.fresh ? `<li class="new">${style === 'race' ? '<b lang="ja">新記録</b> ' : ''}<span>New best</span></li>` : t.best !== null ? `<li class="best"><span>Best</span> <b>${escape(t.best)}</b></li>` : ''}`,
+    lines = c.lines.map((l) => `<li>${escape(l)}</li>`).join('') + count, list = lines ? `<ul>${lines}</ul>` : '', sub = c.sub ? `<p>${escape(c.sub)}</p>` : '', small = c.machine === 'hi8';
   switch (style) {
     case 'tape': return `<div class="art tape"><div class="paper"><header><b>${small ? 'Hi8' : 'T-120'}</b><span>${small ? 'P6-120 MP' : 'High grade'}</span></header><small>Title</small><h1>${rows(13)}</h1>${over ? list : sub}<footer><span>Date</span><i>${d.short}</i><span>Speed</span><u></u><b>SP</b><u></u><b>LP</b></footer></div></div>`;
     case 'evidence': return `<div class="art evidence"><div class="paper"><header>Evidence</header><dl><div><dt>Case no.</dt><dd>${d.year.slice(2)}-${String(hash(c.date) % 90000 + 10000)}</dd></div><div><dt>Date</dt><dd>${d.short}</dd></div><div><dt>Time</dt><dd>${d.clock}</dd></div></dl><h1>${rows(16)}</h1>${over ? list : sub}<footer><span>Item</span><i>${escape(CASSETTE[c.machine] ?? 'Video cassette')}</i></footer>${over ? `<em class="${c.won ? 'won' : 'lost'}">${c.won ? 'Closed' : 'Unsolved'}</em>` : ''}</div></div>`;

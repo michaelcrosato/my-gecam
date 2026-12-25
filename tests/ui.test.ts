@@ -2,16 +2,17 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { actionsOf } from '../engine/src/core/game.ts';
-import { art, ENDING, twoRows } from '../engine/src/ui/art.ts';
+import { art, ENDING, tally, twoRows } from '../engine/src/ui/art.ts';
 import { balanced, bannerLength, bannerPhase, settings } from '../engine/src/ui/banner.ts';
 import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
 import { captionLength, captionPhase, captionTop } from '../engine/src/ui/captions.ts';
 import { area, clash, corner, type Rect } from '../engine/src/ui/corner.ts';
-import { COLUMNS, cueHeight, Cues, CUES_TOP, pages, PRINT, PRINTED, readingTime } from '../engine/src/ui/cues.ts';
+import { COLUMNS, cueHeight, Cues, CUES_TOP, pages, PRINT, PRINTED, readingTime, spokenOnly } from '../engine/src/ui/cues.ts';
 import { reading } from '../engine/src/ui/gauges.ts';
 import { Robot, separateHands } from '../engine/src/ui/hands.ts';
 import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
+import { breakRows, KINDS, onSheets, type PaperKind, sheetsOf, sheetTime } from '../engine/src/ui/paper.ts';
 import { DECODER, DISPLAY, dots, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
@@ -53,7 +54,33 @@ describe('date stamps', () => {
   test('tape counter', () => { assert.equal(counter(0), '0:00:00'); assert.equal(counter(3725.9), '1:02:05'); });
 });
 
+describe('paper to read', () => {
+  const by = (n: number) => (t: string): number => t.length * n, letter = "I know what they say about the mill, and most of it is true. I have put the key where we used to hide the cigarettes. Go in by the coal door, never by the front.\n\nWhatever you hear upstairs, it is not me.\n\nBurn this when you have read it.";
+  test('rows end where the writer or the edge of the sheet ends them, and no word is lost', () => {
+    assert.deepEqual(breakRows('Camp, last night\nDO NOT PLAY', 460, by(12)), ['Camp, last night', 'DO NOT PLAY']); assert.deepEqual(breakRows('one\n\n\n two   words \n\n', 460, by(12)), ['one', '', 'two words']); assert.deepEqual(breakRows('', 100, by(10)), []);
+    assert.deepEqual(breakRows('Turn it off,\nand wait', 110, by(10), 1.14), ['Turn it off,', 'and wait'], 'a hand squeezes the last word in'); assert.deepEqual(breakRows('Turn it off,\nand wait', 110, by(10)), ['Turn it', 'off,', 'and wait'], 'a typewriter cannot');
+    for (const t of [letter, 'Donaudampfschifffahrtsgesellschaft '.repeat(3), 'a']) { const rows = breakRows(t, 300, by(12)); assert.ok(rows.every((r) => r.length * 12 <= 300)); assert.equal(rows.join('').replace(/ /g, ''), t.replace(/\s/g, '')); }
+  });
+  test('sheets are full, begin and end with words, and nobody turns one for a single row', () => {
+    for (let n = 1; n < 60; n++) for (const sign of [0, 1.3]) for (const gap of [0, 4, 7]) {
+      const rows = Array.from({ length: n }, (_, i) => (gap && i % gap === gap - 1 && i < n - 1 ? '' : `row ${i}`)), out = onSheets(rows, 8, 9, sign); assert.deepEqual(out.flat().filter(Boolean), rows.filter(Boolean), `${n} rows`);
+      out.forEach((s, i) => { assert.ok(s.length <= (i ? 9 : 8) && s.length > 0 && s[0] && s[s.length - 1], `${n} rows, sheet ${i}`); if (i === out.length - 1) { assert.ok(s.length + sign <= (i ? 9 : 8), 'the name needs its place'); if (i) assert.ok(s.length > 1 || out[i - 1].length === 1 || !rows[rows.indexOf(s[0]) - 1], `${n} rows leave the tail of a paragraph alone`); } });
+    }
+  });
+  test('the first sheet carries the title, the last one the name and the sketch; every kind takes any text', () => {
+    for (const kind of Object.keys(KINDS) as PaperKind[]) for (const text of ['Turn it off.', letter, letter.repeat(4)]) {
+      const p = sheetsOf(text, { kind, hand: KINDS[kind].hands, title: 'Sam -', by: 'Nell', draw: null }, by(12)), k = KINDS[kind]; assert.deepEqual(p.map((s) => s.by), [...p.slice(1).map(() => ''), 'Nell'], kind); assert.ok(p.every((s, i) => s.index === i && s.of === p.length));
+      for (const s of p) assert.ok(k.first + (s.rows.length - 1 + (!s.index && (kind === 'diary' || kind === 'letter') ? 1 : 0)) * k.pitch <= k.foot + 1, `${kind}: written over the edge`);
+    }
+    const draw = (): void => {}, map = sheetsOf(letter, { kind: 'diary', hand: true, title: '', by: 'W.', draw }, by(12)); assert.equal(map[map.length - 1].draw, draw); assert.ok(map.slice(0, -1).every((s) => !s.draw)); assert.equal(sheetsOf('', { kind: 'diary', hand: true, title: '', by: '', draw }, by(12)).length, 1, 'a map needs no words');
+  });
+  test('reading takes as long as there is to read, and never for ever', () => { const s = (n: number): number => sheetTime({ rows: ['x'.repeat(n)], title: '', by: '', draw: null }); assert.ok(s(5) >= 2.4 && s(100) > s(30) && s(5000) <= 11); });
+});
+
 describe('closed captions', () => {
+  test('directions for the voice are never written', () => {
+    for (const [said, want] of [['[whisper] Sam?', 'Sam?'], ['Run! [screams] Run!', 'Run! Run!'], ['[gasps]', ''], ['  [low]  [slow] Here it comes [pause], look.', 'Here it comes, look.'], ['Nothing to leave out.', 'Nothing to leave out.']]) assert.equal(spokenOnly(said), want);
+  });
   const long = 'Listen. We parked the car right here, by the sign, and now there is no sign, there is no car, and I have had about enough of this forest.';
   test('two rows at most, none too wide, nothing lost', () => {
     for (const t of [long, 'No.', 'Police! Search warrant! Hands, let me see your hands!', 'Donaudampfschifffahrtsgesellschaftskapitaen', 'a '.repeat(90)]) {
@@ -188,6 +215,13 @@ describe('styles', () => {
     }
   });
   test('long titles take two rows where they read best', () => { assert.deepEqual(twoRows('BIG FEET, SMALL TOWN', 16), ['BIG FEET,', 'SMALL TOWN']); assert.deepEqual(twoRows('WARRANT', 16), ['WARRANT']); assert.deepEqual(twoRows('ABCDEFGHIJKLMNOPQRS', 16), ['ABCDEFGHIJKLMNOPQRS']); });
+  test('a score stands with the best one before it, or says that this is a new one', () => {
+    assert.deepEqual(tally(1240, 1310), { now: '1240', best: '1310', fresh: false }); assert.deepEqual(tally(1311, 1310), { now: '1311', best: '1310', fresh: true }); assert.equal(tally(1310, 1310).fresh, false); assert.deepEqual(tally(7, null), { now: '7', best: null, fresh: false }, 'the first run breaks no record'); assert.equal(tally(12.3456, 0).now, '12.35');
+    for (const s of Object.keys(STYLES) as (keyof typeof STYLES)[]) {
+      const over = (now: number, best: number | null): string => art(s, { ...card, lines: ['a'], won: true, score: tally(now, best) }), text = (h: string): string => h.replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ');
+      assert.match(text(over(1240, 1310)), /Score 1240 Best 1310/, s); assert.match(text(over(1400, 1310)), /Score 1400 (新記録 )?New best/, s); assert.doesNotMatch(over(1400, 1310), /1310/, s); assert.doesNotMatch(text(over(5, null)), /Best|best/, s); assert.doesNotMatch(text(art(s, { ...card, won: true })), /Score/, s);
+    }
+  });
   test('the network card shows its letters, and says LIVE without', () => { assert.match(art('network', card), /<b>CTN<\/b><i>SPORTS<\/i>/); assert.match(art('network', { ...card, letters: '' }), /<b>LIVE<\/b>/); assert.match(art('network', { ...card, won: false }), /<i>Final<\/i>/); });
   test('speech stands above the faces while a name shows, and never on the name', () => { assert.ok(CUES_TOP >= 24 && CUES_TOP + cueHeight(2) <= 90); for (const s of ['news', 'cops', 'documentary', 'race', 'home', 'network'] as const) { assert.ok(captionTop(s, 440, 'Dale Purvis', 'Garden Center Owner') > CUES_TOP + cueHeight(2) + 100, s); assert.ok(captionTop(s, 372, 'Dale Purvis', 'Garden Center Owner') <= captionTop(s, 440, 'Dale Purvis', 'Garden Center Owner'), s); } });
   test('a camcorder puts a long second line below a long name, not on it', () => { const top = (t: string, sub: string): number => captionTop('home', 440, t, sub); assert.equal(top('Christmas 1991', "At Grandma's") - top('Christmas 1991', 'Assistant to the county garden inspector'), 42); assert.ok(top('Bartholomew Featherstonehaugh', 'Assistant to the county garden inspector') < top('Bartholomew Featherstonehaugh', 'x')); });

@@ -16,6 +16,7 @@ g.ui.gauge('rounds', () => g.weapons.current?.rounds ?? 0, { label: 'RDS', warn:
 g.run(function* () {
   const pick = g.ui.ask('Open the door?', { open: 'Open it', leave: 'Leave' }, { seconds: 8 });
   yield pick;                                         // pick.value: 'open', 'leave', or null when the time ran out
+  yield g.ui.note('It sees the LAMP. Turn it off.', { title: 'Sam -', by: 'Nell' }); // found and read: paper in front of the lens; done when put away
 });
 ```
 
@@ -24,15 +25,16 @@ g.run(function* () {
 | `tell(text, o)` | `seconds` (by length), `title` |
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
-| `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
+| `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
 | `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar; `label`; `warn` blinks |
-| `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile |
+| `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile. An autopilot gets the first answer unless it calls `g.ui.answer('leave')` |
+| `note(text, o)` | `kind` diary, letter, form (typed, `title` is its heading), postcard (`title` is the address, `' - '` a new row), label; `title`, `by` signs it, `hand: false` types it, `draw: (c, w, h) => {}` sketches below the text with the same pen, a map for example. About 230 letters a sheet, then the next one. The world and `g.time` stand still unless `pause: false` (the reading still counts in `--at` of `shot`); the controls rest either way |
 
 **Look**: title, results, captions, banner and board share one, picked from camera and controls. Choose with `style` in game():
 `tape` cassette label (hi8, vhs) - `evidence` police label (dashcam, cctv, shooter) - `race` Japanese street-race video (onboard, drive) -
 `film` documentary (film16, film16color) - `station` local television, `station: '6'` (betacam) - `network` American sports of the
 1980s, `station: 'CTN'` (betacam with drive). Results: `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found'] })`, four lines.
-After a loss they begin with "From Moose Bar" if the game has called `g.checkpoint('Moose Bar', { strip: 2 })`; the pause menu offers it too.
+With `score: 1240` (and three lines) the best so far stands below, or NEW BEST. After a loss they offer "From Moose Bar" if the game called `g.checkpoint('Moose Bar', { strip: 2 })`, as the pause menu does.
 
 **Date stamps** belong to the camera: `g.cam.stamp('camcorder')` REC, counter and date; `'dashcam'` big clock with M and L; `'cctv'`
 camera name and date, `lines: () => ['CAM 03 LOBBY']`; `'bodycam'` one line, `lines: () => ['UNIT 2217']`. `corner: 'tl' | 'tr' | 'bl' | 'br'`.
@@ -63,8 +65,6 @@ with `controls: 'fly'` 30 to 71, off the dials). When all of it does not fit, th
 `pad: null, keys: null` takes an action away everywhere. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say
 who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() => suspects.filter((p) => p.alive))`. Never put bystanders in that list.
 
-**Also**: `g.ui.voice` is how loud the player is at the microphone, 0..1; reading it adds the switch to Settings, and it stays 0 until the player
-turns it on. On the title screen questions answer themselves with the first answer; `g.ui.answer('leave')` in the autopilot picks another.
-
+**Also**: `g.ui.voice` is how loud the player is at the microphone, 0..1; reading it adds the switch to Settings, 0 until the player turns it on.
 Mistakes people make: long goals (nobody reads while running), a `tell` for what a prompt already says, `gauge(id, value)` instead of a
 function, calling `caption` for speech, reading `pick.value` before `yield pick`.

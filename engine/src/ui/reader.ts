@@ -105,6 +105,7 @@ export class Reader {
   private lay(c: Ink, n: Reading, i: number, x: number, y: number, turn: number): void {
     const l = this.leaf(n, i), mid = Math.min(l.h, 400) / 2, soft = i === n.at ? 1 - ease((n.t - 0.34) / 0.4) : 0;
     c.save(); c.translate(l.x + l.w / 2 + x, l.y + mid + y); c.rotate(l.tilt + turn); c.translate(-l.w / 2, -mid);
+    if (n.pages.length > 1 && i < n.pages.length - 1) { c.fillStyle = 'rgba(16,11,6,.12)'; for (const q of [2, 4.5, 7.5]) c.fillRect(q * 0.7, q, l.w, l.h); } // its shadow on the sheet below
     if (soft < 1) { c.globalAlpha = 1; c.drawImage(l.canvas, 0, 0, l.w, l.h); }
     if (soft > 0) { c.globalAlpha = soft; c.drawImage(blurred(l), 0, 0, l.w, l.h); } // not yet in focus
     if (n.noise > 0.05) { // the sensor's noise in poor light, new in every picture

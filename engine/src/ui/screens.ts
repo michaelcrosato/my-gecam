@@ -112,11 +112,11 @@ export class GameScreens implements Screens {
   }
   /** Actions the game reads that no control on a phone reaches: `gecam test` asks. */
   get lostOnPhones(): string[] { const spec = this.s.spec; return planTouch(spec.controls, actionsOf(spec), this.known, { own: Object.keys(spec.actions ?? {}) }).lost; }
-  /** What the game has read so far, in the demo and in the player's own runs. */
-  private get known(): Set<string> { return new Set([...this.hands.robot.asked, ...(this.hands.demo ? [] : this.input.asked)]); }
+  /** What the game has read so far, in the demo and in the player's own runs. The menus' own actions say nothing about it: with them, a game that has read nothing yet would lose all its buttons. */
+  private get known(): Set<string> { return new Set([...this.hands.robot.asked, ...(this.hands.demo ? [] : this.input.asked)].filter((a) => !/^(ui[A-Z]\w*|pause)$/.test(a))); }
   private planned = 0;
   frame(dt: number): void {
-    if (this.phase === 'play' && this.input.device === 'touch' && this.known.size !== this.planned) this.controls(this.known);
+    if (this.phase === 'play' && this.input.device === 'touch' && this.known.size !== this.planned && !this.thumbs?.held) this.controls(this.known);
     if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
     if (this.phase === 'title') {
       this.watchPads();
