@@ -24,11 +24,11 @@ const CIVILIANS = ['man_blue_shirt', 'man_denim_cap', 'woman_long_hair', 'woman_
 /** Ids a game mentions: every plain string that is an id, and every generator it calls (g.place.forest -> "place:forest"). */
 export function mentioned(gameDir, items) {
   const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), ids = new Set();
-  for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) if (Object.hasOwn(items, m[2])) ids.add(m[2]);
+  // Ambiences and effects have short names; they count wherever they stand, also inside a condition or a table.
+  const beds = /\bambience\s*\(/.test(text), bursts = /\bfx\s*\.\s*(?:burst|stream)\s*\(/.test(text);
+  for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { if (Object.hasOwn(items, m[2])) ids.add(m[2]); if (beds && Object.hasOwn(items, 'amb_' + m[2])) ids.add('amb_' + m[2]); if (bursts && Object.hasOwn(items, 'fx:' + m[2])) ids.add('fx:' + m[2]); }
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
-  for (const m of text.matchAll(/\bfx\s*\.\s*(?:burst|stream)\s*\(\s*['"`](\w+)/g)) if (Object.hasOwn(items, 'fx:' + m[1])) ids.add('fx:' + m[1]);
   for (const m of text.matchAll(/\bsleeves\s*:\s*['"`](\w+)/g)) for (const [id, it] of Object.entries(items)) if (it.data?.sleeves === m[1]) ids.add(id);
-  for (const m of text.matchAll(/\bambience\s*\(\s*(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'amb_' + m[2])) ids.add('amb_' + m[2]);
   // A crowd without names takes everyday people: the same ones every time.
   if (/\bcrowd\s*\((?:(?!\bids\b)[^)])*\)/.test(text)) for (const id of CIVILIANS) if (Object.hasOwn(items, id)) ids.add(id);
   // Traffic without names: everyday cars, Japanese ones where the road is.

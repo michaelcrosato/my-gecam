@@ -92,7 +92,7 @@ export default game({
 - Headings are degrees clockwise from north: 0 north (-Z), 90 east (+X), 180 south. `facing` takes a heading or a place to look at.
 - `update` runs 60 times per second of game time. Time is `g.time`, chance is `g.rng.range(a, b)`, `g.rng.pick(list)`, `g.rng.chance(0.3)`;
   later is `g.after(seconds, fn)`, `g.every(seconds, fn)`, `g.run(function* () {...})`. Never `Math.random`, `Date`, `setTimeout`.
-- Library ids are plain strings in your source (`g.props.add('sofa_floral')`): that is how the packer knows what to pack.
+- Library ids are plain strings in your source (`g.props.add('sofa_brown')`): that is how the packer knows what to pack.
 - Every call checks what you pass. An error says what was wrong, what to write instead, and in which line. Do that first.
 - Underneath everything is three.js: `import { THREE } from 'gecam'`, build a mesh, `g.world.add(mesh, { at: [3, 0, 2] })`, and it is lit,
   shadowed, reflected, solid and filmed like the rest.

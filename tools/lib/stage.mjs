@@ -31,7 +31,7 @@ export class Stage {
   async #open({ gpu, width, height, quality, seed, modest, page, mobile, args }) {
     const s = this;
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
-    s.where = sourceMapper(code, ROOT);
+    s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
     const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
@@ -48,7 +48,9 @@ export class Stage {
       s.browser = await launch({ gpu, timeout: 240000, env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
       s.page = await s.browser.newPage({ width, height, seed, mobile, userAgent: mobile ? 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36' : undefined });
       await s.page.goto(s.server.url, { timeout: 60000 });
-      if (page) { await s.page.waitFor(() => globalThis.__gecamSession?.phase === 'title', { timeout: 240000 }).catch((e) => { throw s.problem() ?? e; }); return s; }
+      if (page) { // the game itself may fail while it builds its world: say so at once instead of waiting for a title that never comes
+        for (const t0 = Date.now(); ; await new Promise((r) => setTimeout(r, 150))) { if (await s.page.eval(() => globalThis.__gecamSession?.phase === 'title')) return s; const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
+      }
       await s.page.waitFor(() => !!globalThis.gecam, { timeout: 60000 }).catch((e) => { throw s.problem() ?? e; });
       await s.call('load');
     } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir, s.where)); await s.browser?.close(); await s.server?.close(); throw p; }

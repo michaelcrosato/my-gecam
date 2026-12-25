@@ -141,6 +141,7 @@ Start with GUIDE.md.`);
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'play.png')); fs.writeFileSync(f, sheet(list, 3, 480));
       const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0);
       console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.` : `Still going after ${max} s of play: the autopilot neither won nor lost.`);
+      const left = st.used.filter((id) => s.items[id] && !s.items[id].hidden && !s.packed.has(id)); if (left.length) console.log(`Not packed into game.html: ${left.join(', ')}\n  Fix: write these names as plain strings somewhere in the source, or list them: game({ assets: ['${left[0]}'], ... }).`);
       if (st.journal.length) console.log(journal(st.journal)); console.log(`Pictures: ${rel(f)}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run${gpu ? `, graphics ${gpu.toFixed(1)} ms per picture` : ''})`);
     } finally { await s.close(); }
   },
