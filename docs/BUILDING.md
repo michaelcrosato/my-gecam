@@ -19,15 +19,15 @@ You own the folders named in your task and nothing else. Other people are editin
    `options()` / `choose()` and explains mistakes. No dead options, no stubs, no "TODO".
 2. **`engine/src/<part>/HELP.md`**, printed by `gecam help <part>`: at most 70 lines, for an agent who will never read your
    source. Exact calls with real arguments, the ids or kinds it accepts, defaults, one short complete example, the mistakes people make.
-3. **A lab scene** `games/lab-<part>/game.ts` that shows the part at its best and its hardest. It is how you look at your work.
+3. **A lab scene** `tests/labs/<part>/game.ts` that shows the part at its best and its hardest. It is how you look at your work.
 4. **Tests** `tests/<part>.test.ts` (Node's own test runner, no browser unless truly needed): behaviour, limits, error messages.
 
 ## The loop
 
 ```
-node tools/gecam.mjs shot games/lab-<part> --at 1,3,6        # pictures at those seconds, as one contact sheet
-node tools/gecam.mjs film games/lab-<part> --from 2 --to 6   # a strip of frames, to judge motion
-node tools/gecam.mjs play games/lab-<part> --seconds 60      # the autopilot plays; errors, timings and events
+node tools/gecam.mjs shot tests/labs/<part> --at 1,3,6        # pictures at those seconds, as one contact sheet
+node tools/gecam.mjs film tests/labs/<part> --from 2 --to 6   # a strip of frames, to judge motion
+node tools/gecam.mjs play tests/labs/<part> --seconds 60      # the autopilot plays; errors, timings and events
 ```
 
 Look at every picture you make at full size. Then say what gives it away as computer-made, fix the worst thing, and look again.

@@ -1,7 +1,7 @@
 import { game, THREE } from 'gecam';
 
 /**
- * Streets by day and by night, for looking at: `gecam shot games/lab-street --at 1.7,3.7,...`, two seconds for each view.
+ * Streets by day and by night, for looking at: `gecam shot tests/labs/street --at 1.7,3.7,...`, two seconds for each view.
  * 0 s birthday garden and front, 6 s main street with life, 10 s desert town (street, gunner's window), then the same row houses
  * and main street by night from 16 s.
  */

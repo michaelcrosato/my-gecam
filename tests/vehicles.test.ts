@@ -8,7 +8,7 @@ import { Assets } from '../engine/src/core/assets.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
 import { Vehicles } from '../engine/src/vehicles/index.ts';
 import { World } from '../engine/src/world/index.ts';
-import { oval, pass, TestRoute } from '../games/lab-cars/route.ts';
+import { oval, pass, TestRoute } from './labs/cars/route.ts';
 
 const read = (f: string) => JSON.parse(fs.readFileSync(new URL(`../library/index/${f}.json`, import.meta.url), 'utf8')), index = read('vehicles'), sounds = read('sounds'), ROAD = Object.keys(index).filter((k) => index[k].data?.drive);
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);

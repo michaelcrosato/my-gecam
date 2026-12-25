@@ -2,7 +2,7 @@ import { game, Random, THREE, type Game, type Vehicle } from 'gecam';
 import { lay, oval, pass } from './route.ts';
 
 const ALL = ['sedan_us', 'sedan_us_old', 'wagon_us', 'police_us', 'taxi_us', 'van_us', 'pickup_us', 'truck_box', 'ambulance_us', 'fire_engine', 'bus_city', 'sedan_jp', 'coupe_jp', 'gt_jp', 'fastback_jp', 'police_jp', 'taxi_jp', 'truck_jp', 'sedan_eu', 'hatch_eu', 'compact_eu', 'touring_car', 'stock_car', 'jeep_army', 'carrier_army', 'motorcycle', 'wreck_crashed', 'wreck_burnt', 'wreck_rusty', 'wreck_jp'];
-/** Which scene: gecam shot games/lab-cars --seed 3. */
+/** Which scene: gecam shot tests/labs/cars --seed 3. */
 const sceneOf = (g: Game): number => { for (let i = 1; i < 40; i++) if ((new Random(i) as any).s === (g.rng as any).s) return i; return 1; };
 const ground = (g: Game, id = 'asphalt_cracked') => { const q = new THREE.PlaneGeometry(600, 600).rotateX(-Math.PI / 2), u = q.attributes.uv; for (let i = 0; i < u.count; i++) u.setXY(i, u.getX(i) * 150, u.getY(i) * 150); g.world.add(new THREE.Mesh(q, g.props.material(id, { metres: 4 })), { surface: 'asphalt' }); };
 

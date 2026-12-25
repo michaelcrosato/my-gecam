@@ -10,7 +10,7 @@ import { fileOf, LIBRARY, loadIndex, mentioned, withNeeds } from '../tools/lib/l
 import { takeSlot } from '../tools/lib/queue.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 
-const dir = path.join(import.meta.dirname, '../games/lab-ui'), soft = process.env.GC_GPU === 'swiftshader', slow = soft ? 12 : 1; // patience only: what is awaited is counted in the game's own frames
+const dir = path.join(import.meta.dirname, 'labs/ui'), soft = process.env.GC_GPU === 'swiftshader', slow = soft ? 12 : 1; // patience only: what is awaited is counted in the game's own frames
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 let browser: any, server: any, free: () => void;
 

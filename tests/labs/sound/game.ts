@@ -1,7 +1,7 @@
 import { game, THREE } from 'gecam';
 
 /**
- * Everything the microphone can hear, one thing after the other. Listen with: ./gecam sound games/lab-sound --from 0 --to 30
+ * Everything the microphone can hear, one thing after the other. Listen with: ./gecam sound tests/labs/sound --from 0 --to 30
  *   0 the owner of the camera talks    6 a car goes by        14 the police radio         22 shots near and far
  *  30 a voice behind a shut wall, then through the open door  44 inside: whisper, shout, music from a radio  62 out into the rain, a creature
  *  78 the same street as a televised race with two commentators, then as a documentary with a narrator: all laid over the recording
