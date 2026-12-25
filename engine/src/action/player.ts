@@ -322,6 +322,7 @@ export class Player implements PlayerPart {
     this.velocity.y -= 9.81 * dt;
     if (can && this.o.jump && have('jump') && this.grounded && !this.crouching) { i.quiet = !this.leaps; const hop = i.consume('jump', 0.12); i.quiet = false; if (hop) { this.velocity.y = 3.9; this.grounded = false; } }
     this.feet.height = this.crouching ? 1.15 : this.height;
+    if (!filmed && !this.g.auto) this.stopShort(dt);
     const wish = Math.hypot(wx, wz), x0 = this.position.x, z0 = this.position.z, r = this.g.world.walk(this.feet, dt);
     this.grounded = r.grounded; this.surface = r.surface;
     // Wedged between furniture: whoever pushes for a while and has no way out in any direction climbs over what is low enough.
@@ -336,6 +337,16 @@ export class Player implements PlayerPart {
     if (this.person) (this.person as unknown as Puppet).drive?.({ position: from.set(this.position.x + c * side, this.position.y, this.position.z + s * side), heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
   }
 
+  /**
+   * Nobody walks up to a shut door until his nose touches it. He stops an arm's length before it, and the lens he holds or wears still sees what he stands before
+   * instead of a picture full of paint. Open ones and those that stand ajar he walks through and into, as ever; and into a closet he gets. Autopilots come closer:
+   * they look at no picture, and games have been balanced with them.
+   */
+  private stopShort(dt: number): void {
+    const v = this.velocity, h = this.heading * RAD, fx = Math.sin(h), fz = -Math.cos(h); if (v.x * fx + v.z * fz < 0.05) return;
+    const hit = this.g.world.ray(from.set(this.position.x, this.position.y + 0.85, this.position.z), way.set(fx, 0, fz), ARM + 0.3, { people: false, vehicles: false }), door = (hit?.object as any)?.userData?.door as { angle: number } | undefined; if (!hit || !door || door.angle > 2) return;
+    const n = hit.normal, into = -(v.x * n.x + v.z * n.z), most = Math.max(0, hit.distance * Math.abs(fx * n.x + fz * n.z) - ARM) / dt; if (into > most) { v.x += n.x * (into - most); v.z += n.z * (into - most); }
+  }
   /** Help for the stick of a gamepad, never for a mouse: the view turns more slowly over an enemy, goes along with him a little, and comes to him when the player starts to aim. */
   private helped(look: { yaw: number; pitch: number }, move: { x: number; y: number }, dt: number): { yaw: number; pitch: number } {
     const g = this.g, i = g.input as any, k = i.settings?.padAim ?? 0, made = (g as any).made as Map<string, any> | undefined;
@@ -412,4 +423,6 @@ export class Player implements PlayerPart {
   /** What the prompt is about right now. */
   get atHand(): string | null { return this.focus?.label ?? this.leaving; }
 }
+/** Metres one stops before a shut door. */
+const ARM = 0.62;
 const from = new Vector3(), way = new Vector3();

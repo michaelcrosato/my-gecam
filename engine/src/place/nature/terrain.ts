@@ -160,18 +160,34 @@ export class Terrain {
 
   /** What light meets: the same land, coarse and a little lower, in tiles with their own small pictures. */
   private cast(): void {
-    const c = this.land.c, T = 4, step = 3, q = c.n / T, make = (h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, drop: (i: number, j: number) => number, im: ImageBitmap | ImageData) => {
-      const m = Math.floor(w / st), pos: number[] = [], uv: number[] = [], idx: number[] = [], cs = size / n, at = (i: number, j: number) => { const a = Math.min(n - 1, i), b = Math.min(n - 1, j); let lo = Infinity; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) lo = Math.min(lo, h[Math.max(0, Math.min(n - 1, b + v * (st >> 1))) * n + Math.max(0, Math.min(n - 1, a + u * (st >> 1)))]); return lo - drop(a, b); };
-      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const a = i0 + i * st, b = j0 + j * st; pos.push((a + 0.5) * cs - size / 2, at(a, b), (b + 0.5) * cs - size / 2); uv.push(i / m, j / m); }
+    const PIC = 128, c = this.land.c, T = 4, step = 3, q = c.n / T, make = (h: Float32Array, n: number, size: number, i0: number, j0: number, w: number, st: number, drop: (i: number, j: number) => number, im: ImageBitmap | ImageData) => {
+      const m = Math.ceil(w / st), pos: number[] = [], uv: number[] = [], idx: number[] = [], cs = size / n, at = (i: number, j: number) => { const a = Math.min(n - 1, i), b = Math.min(n - 1, j); let lo = Infinity; for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) lo = Math.min(lo, h[Math.max(0, Math.min(n - 1, b + v * (st >> 1))) * n + Math.max(0, Math.min(n - 1, a + u * (st >> 1)))]); return lo - drop(a, b); };
+      for (let j = 0; j <= m; j++) for (let i = 0; i <= m; i++) { const x = Math.min(w, i * st), y = Math.min(w, j * st), a = i0 + x, b = j0 + y; pos.push((a + 0.5) * cs - size / 2, at(a, b), (b + 0.5) * cs - size / 2); uv.push((0.5 + (x / w) * (PIC - 1)) / PIC, (0.5 + (y / w) * (PIC - 1)) / PIC); } // half a texel inside: at the very edge a picture that repeats shows its other side. And the last row lies on the first of the next tile, or rays slip through
       for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const a = j * (m + 1) + i, d = a + m + 1; idx.push(a, d, d + 1, a, d + 1, a + 1); }
       const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(Float32Array.from(pos), 3)); g.setAttribute('uv', new BufferAttribute(Float32Array.from(uv), 2)); g.setIndex(idx); g.computeVertexNormals();
-      const s = 128, cv = new OffscreenCanvas(s, s), x = cv.getContext('2d')!; let src: any = im; if ('data' in im) { src = new OffscreenCanvas(im.width, im.height); src.getContext('2d').putImageData(im, 0, 0); } const k = im.width / n; x.drawImage(src, i0 * k, j0 * k, w * k, w * k, 0, 0, s, s);
+      const s = PIC, cv = new OffscreenCanvas(s, s), x = cv.getContext('2d')!; let src: any = im; if ('data' in im) { src = new OffscreenCanvas(im.width, im.height); src.getContext('2d').putImageData(im, 0, 0); } const k = im.width / n; x.drawImage(src, i0 * k, j0 * k, w * k, w * k, 0, 0, s, s);
       const t = new DataTexture(new Uint8Array(x.getImageData(0, 0, s, s).data.buffer as ArrayBuffer), s, s, RGBAFormat); t.colorSpace = SRGBColorSpace; t.needsUpdate = true;
-      const me = raysOnly(new Mesh(g, new MeshStandardMaterial({ map: t, roughness: 0.95 }))); me.name = 'land for light'; me.frustumCulled = false; me.userData.solid = false; this.shadows.push(me); this.root.add(me);
+      const me = raysOnly(new Mesh(g, new MeshStandardMaterial({ map: t, roughness: 0.95 }))); me.name = 'land for light'; me.frustumCulled = false; me.userData.solid = false; this.shadows.push(me); this.root.add(me); this.painted.push({ t, h, n, size, i0, j0, w });
     };
     const drop = (i: number, j: number) => 2 + this.land.data[(j * c.n + i) * 4 + 1] ** 2 * 22;
     for (let b = 0; b < T; b++) for (let a = 0; a < T; a++) make(c.h, c.n, c.size, a * q, b * q, q, step, drop, c.color);
     make(c.far, c.farN, c.size * c.ring, 0, 0, c.farN, 4, () => 90, c.farColor);
+  }
+
+  private painted: { t: DataTexture; h: Float32Array; n: number; size: number; i0: number; j0: number; w: number }[] = [];
+  /** Lays the season's snow on what light meets as well: a white mountain throws light back, and is white in the lake. The rule is the one of `snowy` above. */
+  season(): void {
+    const line = this.snowline.value, soft = (v: number, a: number, b: number) => { const x = Math.max(0, Math.min(1, (v - a) / (b - a))); return x * x * (3 - 2 * x); };
+    for (const { t, h, n, size, i0, j0, w } of this.painted) {
+      const d = t.image.data as unknown as Uint8Array, s = t.image.width, cs = size / n, at = (i: number, j: number) => h[Math.max(0, Math.min(n - 1, j)) * n + Math.max(0, Math.min(n - 1, i))], near = size === this.land.c.size;
+      for (let y = 0; y < s; y++) for (let x = 0; x < s; x++) {
+        const i = Math.round(i0 + ((x + 0.5) / s) * w), j = Math.round(j0 + ((y + 0.5) / s) * w), e = at(i, j); if (e < line - 90) continue;
+        const steep = 1 - 1 / Math.hypot(1, (at(i + 1, j) - at(i - 1, j)) / (2 * cs), (at(i, j + 1) - at(i, j - 1)) / (2 * cs)), k = soft(e - line - steep * 420, -90, 110) * soft(-steep, -0.62, -0.4); if (k < 0.02) continue;
+        if (near && this.land.shore((i + 0.5) * cs - size / 2, (j + 0.5) * cs - size / 2) < 0) continue; // open water
+        const q = (y * s + x) * 4; d[q] += (225 - d[q]) * k; d[q + 1] += (228 - d[q + 1]) * k; d[q + 2] += (232 - d[q + 2]) * k;
+      }
+      t.needsUpdate = true;
+    }
   }
 
   /**
@@ -186,7 +202,7 @@ export class Terrain {
   /** Once per picture: air as clear or thick as the weather says. */
   frame(time: number): void {
     const s = this.g.sky.weather, haze = { clear: 1.3, hazy: 7, broken: 1.8, overcast: 2.6, rain: 5, storm: 5, snow: 6, fog: 12 }[s] ?? 1.5;
-    this.air.loss.value.set(5.8e-6 + 4.4e-6 * haze, 13.6e-6 + 4.4e-6 * haze, 33.1e-6 + 4.4e-6 * haze);
+    this.air.loss.value.set(6.8e-6 + 4.4e-6 * haze, 13.8e-6 + 4.4e-6 * haze, 31.7e-6 + 4.4e-6 * haze); // the same air as in light/sky.ts
     this.clock.value = time;
     // A white country throws more light back at the clouds.
     const white = weather.snow.value > 0.55;

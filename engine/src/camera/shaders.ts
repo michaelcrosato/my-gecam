@@ -272,7 +272,8 @@ fn gamma(c: vec3f) -> vec3f { return select(1.099 * pow(max(c, vec3f(1e-6)), vec
     textureStore(lagOut, p, vec4f(max(s, old * U.comet), 1.0));
   }
   s += columns[id.x].rgb * U.smear * vec3f(1.15, 0.85, 1.05) + U.dark;
-  s = min(s, vec3f(U.well));
+  // A channel the white balance turns down has as much more room above, or what is blown out would come out in the opposite colour: cyan flames.
+  s = min(s, vec3f(U.well) / min(U.balance, vec3f(1.0)));
   // Photon and read noise, in electrons: gain makes both visible in the dark, exactly as on tape.
   let g0 = gauss2(p.x, p.y, f * 4); let g1 = gauss2(p.x, p.y, f * 4 + 1);
   let fixedN = gauss2(p.x, p.y, 91).x * U.pattern;

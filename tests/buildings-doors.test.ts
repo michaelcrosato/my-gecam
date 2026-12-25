@@ -51,6 +51,13 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     });
     assert.equal(r.reads, 0); assert.equal(r.kicks, false); assert.equal(r.angle, 0); assert.equal(r.hand, 'Locked'); assert.equal(r.weak, 'Kick the door in'); assert.match(r.error, /"hard" is no strength[\s\S]*'never'/);
   });
+  test('who walks up to a shut door stops an arm\'s length before it, so that the lens sees more than paint; an open one he walks through', async () => {
+    const r = await ask({ of: 'rowhouse' }, (b, g, steps) => {
+      const d = b.doors.find((q: any) => q.rooms.includes('outside')), out: any = {}, side = d.sides.find((q: any) => !b.roomAt(q)) ?? d.sides[0], n = side.clone().sub(d.position).setY(0).normalize(), hand = (globalThis as any).gecam.session.input.bot, far = () => g.player.position.clone().sub(d.position).setY(0).dot(n);
+      d.close(0.05); g.player.warp([d.position.x + n.x * 1.6, d.position.z + n.z * 1.6], (Math.atan2(-n.x, n.z) * 180) / Math.PI); steps(10); hand.vector('move', 0, 1); steps(200); out.shut = far(); d.locked = false; d.open(0.4); steps(90); out.open = far(); hand.vector('move', 0, 0); return out;
+    });
+    assert.ok(r.shut > 0.5 && r.shut < 0.75, `${r.shut} m before the shut door`); assert.ok(r.open < -0.3, `${r.open} m: he did not go through`);
+  });
   test('hiding places are only such as the player gets to with the doors as they are', async () => {
     const r = await ask({ of: 'rowhouse', seed: 'hideaway' }, (b, g, steps) => {
       const rooms = () => [...new Set(b.hides.map((h: any) => h.room))].sort() as string[], out: any = { all: b.hides.length }, child = b.door('landing', 'child'), closet = b.closets.find((c: any) => c.room === 'bedroom');

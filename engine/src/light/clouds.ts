@@ -62,9 +62,11 @@ fn cloudsAt(d: vec3f, steps: i32, dither: f32) -> vec4f {
   if (d.y < 0.004 || cu.cover <= 0.0) { return vec4f(0.0, 0.0, 0.0, 1.0); }
   const R = 6360.0; let b = (R + 0.05) * d.y; let c0 = b * b - (R + 0.05) * (R + 0.05); let t0 = -b + sqrt(c0 + (R + cu.base) * (R + cu.base)); let t1 = min(-b + sqrt(c0 + (R + cu.top) * (R + cu.top)), t0 + 14.0);
   let sun = textureSampleLevel(cSun, cSamp, vec2f(clamp(cu.key.y * 0.5 + 0.5, 0.002, 0.998), 0.02), 0.0).rgb * cu.lux.rgb; let mu = dot(d, cu.key.xyz);
-  let zenith = bareSky(vec3f(0.0, 1.0, 0.0)); let around = (zenith + bareSky(vec3f(0.94, 0.34, 0.0)) + bareSky(vec3f(-0.94, 0.34, 0.0)) + bareSky(vec3f(0.0, 0.34, 0.94)) + bareSky(vec3f(0.0, 0.34, -0.94))) * 0.2;
+  let zenith = bareSky(vec3f(0.0, 1.0, 0.0)); var around = (zenith + bareSky(vec3f(0.94, 0.34, 0.0)) + bareSky(vec3f(-0.94, 0.34, 0.0)) + bareSky(vec3f(0.0, 0.34, 0.94)) + bareSky(vec3f(0.0, 0.34, -0.94))) * 0.2;
+  // A closed deck lets no low sun in from the side. It takes its light from above, where the blue overhead counts more than the glow at the horizon, and there are no gaps to see that glow through.
+  let shut = smoothstep(0.75, 0.97, cu.cover); let ring = around * 1.25 - zenith * 0.25; around = mix(around, (zenith + ring) * 0.5, shut); let grey = (sun * max(cu.key.y, 0.0) * 0.318 + (zenith + ring) * 0.5) * 0.33 * (1.0 - 0.6 * cu.dense);
   let below = (sun * max(cu.key.y, 0.0) * (1.0 - 0.7 * cu.cover) + around * 3.0) * 0.055; let town = cu.glow.rgb * cu.glow.w * (0.25 + 0.75 * exp(-d.y * 5.0)) * 2.4;
-  let there = bareSky(normalize(vec3f(d.x, max(d.y, 0.02), d.z))); let clear = exp(-t0 * 0.011 * (0.5 + cu.haze));
+  let there = mix(bareSky(normalize(vec3f(d.x, max(d.y, 0.02), d.z))), grey, shut); let clear = exp(-t0 * 0.011 * (0.5 + cu.haze));
   var T = 1.0; var L = vec3f(0.0); let dt = (t1 - t0) / f32(steps); var t = t0 + dt * dither;
   let p0 = lobe(mu, 0.76) * 0.5 + lobe(mu, -0.18) * 0.5; let p1 = lobe(mu, 0.38) * 0.6 + lobe(mu, -0.09) * 0.4; let p2 = 0.0795775;
   for (var i = 0; i < steps; i++) {
@@ -75,7 +77,7 @@ fn cloudsAt(d: vec3f, steps: i32, dither: f32) -> vec4f {
       if (w > 0.002) {
         // How much cloud lies between here and the sun.
         var way = 0.0; var s = 0.03; for (var k = 0; k < 5; k++) { let a = q + cu.key.xyz * s; let f = (a.y - cu.base) / (cu.top - cu.base); if (f < 1.0 && f > 0.0) { way += water(a, f, grown(a.xz), k < 2) * s * 0.85; } s *= 2.1; }
-        let tau = way * 42.0; let ext = w * 42.0;
+        let tau = (way + shut * 0.25 * max(0.0, (cu.top - h) / max(cu.key.y, 0.01) - 2.0)) * 42.0; let ext = w * 42.0;
         // Light that bounced once, a few times, many times: each less directed and less dimmed than the one before.
         let lit = sun * (p0 * exp(-tau) + p1 * 0.62 * exp(-tau * 0.42) + p2 * 1.35 * exp(-tau * 0.14) + p2 * 0.32 * exp(-tau * 0.03)) * (1.0 - 0.6 * exp(-ext * 0.35)) * 1.3;
         let open = mix(0.34, 1.0, sqrt(hf)); let amb = around * 0.95 * open + below * (1.0 - hf) + town + vec3f(0.8, 0.9, 1.1) * cu.flash * 0.5;
@@ -84,7 +86,7 @@ fn cloudsAt(d: vec3f, steps: i32, dither: f32) -> vec4f {
     }
     t += dt;
   }
-  L = mix(there * (1.0 - T), L, clear);
+  L = mix(there * (1.0 - T), L, clear) + T * grey * shut; T *= 1.0 - shut;
   // Ice clouds far above: combed out by the wind, thin enough for the sun.
   if (cu.high > 0.0) {
     let th = -b + sqrt(c0 + (R + 8.5) * (R + 8.5)); let p = d.xz * th * 0.012 + cu.drift * 0.004 + cu.seed * 0.021; let warp = textureSampleLevel(cShape, cSamp, vec3f(p * 0.35, 0.11), 0.0).gb - 0.5;

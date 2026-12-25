@@ -115,7 +115,7 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   let sower: Sower | null = null;
   // Where the snow lies at this time of the year: low in winter, near the peaks in August.
   const cold = Math.cos(((month - 1.2) / 12) * 2 * Math.PI) * 0.5 + 0.5, line = o.snow ?? 4600 - lat * 48 - cold * (1500 + lat * 22) + (country.name === 'island_coast' ? 9000 : country.name === 'desert_basin' ? 1200 : 0);
-  terrain.snowline.value = line;
+  terrain.snowline.value = line; terrain.season();
   if (country.name === 'forest_hills' || country.name === 'japan_mountains') { const part = country.name === 'forest_hills' ? 1 : 0.35, to = month >= 10 && month < 12 ? [3.0, 1.25, 0.65] : month >= 12 || month <= 3 ? [2.1, 1.35, 1.25] : [1, 1, 1]; terrain.leaves.value.set(1 + (to[0] - 1) * part, 1 + (to[1] - 1) * part, 1 + (to[2] - 1) * part); }
   weather.snow.value = spec?.weather === 'snow' ? 0.7 : 0; weather.moss.value = 0.3;
   root.add(terrain.root);
