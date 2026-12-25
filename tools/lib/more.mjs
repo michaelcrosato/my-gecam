@@ -83,6 +83,7 @@ async function look(c) {
     const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(ROOT, '.cache/look.png'));
     fs.writeFileSync(f, list.length === 1 ? list[0].png : sheet(list, list.length > 4 ? 3 : 2, 480)); console.log(`${c.rel(f)}   (rod: 1.8 m in bands of 20 cm; ruler: bands of 10 cm)`);
   }
+  if (c.rest.length > 12) console.log(`These are the first 12 of ${c.rest.length}. The others: ./gecam look ${c.rest.slice(12).join(' ')}`);
   for (const t of things) { const i = seen.indexOf(t), z = i >= 0 && !['material', 'picture'].includes(t.kind) ? ` [${size[i].map((v) => v.toFixed(2)).join(' x ')} m]` : ''; console.log(`${i >= 0 ? `${i + 1}. ` : ''}${t.id}  ${t.kind}${z}  ${items[t.id].about}`); }
 }
 

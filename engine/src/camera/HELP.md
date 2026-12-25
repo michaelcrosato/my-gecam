@@ -31,7 +31,9 @@ g.cam.zoom(3);            // 1 is widest; the motor takes about a second per dou
 g.cam.focus(dale);        // metres, a target, or null for the machine's own autofocus
 g.cam.exposure = 0.8;     // iris against the light meter, in stops: + burns out sky and sand, - keeps nights black; 0 = automatic
 g.cam.balance = 3200;     // white balance in kelvin: set for bulbs, so daylight turns blue; 5600 turns bulbs orange; null = automatic
-g.cam.lamp = true;        // small lamp on the camera
+g.cam.drop();             // lets go of it: falls, rolls onto its side, goes on recording (by itself when the player dies). g.cam.held('hand') picks it up
+g.cam.capped = true;      // lens cap on: black and noise, the sound goes on
+g.cam.lamp = true;        // small lamp on the camera; g.cam.lampObject.level dims it. With battery and light button: g.player.torch = { ..., at: 'camera' }
 g.cam.nightShot = true;   // hi8: green infra-red picture, sees a few metres in total darkness
 g.cam.shake(1);           // a knock: 1 is a hard hit, 3 a crash
 g.cam.glitch(0.6, 0.5);   // tape trouble: strength 0..1, seconds

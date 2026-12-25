@@ -5,7 +5,7 @@ import { type Eye } from '../engine.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { View } from '../render/view.ts';
-import { FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside } from './holders.ts';
+import { Dropped, FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside } from './holders.ts';
 import { type CameraId, type CameraModel, MODELS } from './models.ts';
 import { HOLDS, type HoldId } from './motion.ts';
 import { rate, type Shot } from './shot.ts';
@@ -50,7 +50,7 @@ class Rig {
   }
   helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(this.g, t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
   trackside(route: Route, who: Target | (() => Target), o: { every?: number } = {}): void { const v = options('cam.trackside', o, { every: ['positive', 160] }); this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => this.view.cut())); }
-  private cutting = false;
+  protected cutting = false;
   attend(what: Target | Place, o: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number } = {}): void {
     const v = options('cam.attend', o, { seconds: ['positive', 3], shot: ['wide|medium|close', 'medium'], delay: ['number', 0.3] }), t = this.target(what, 'cam.attend');
     this.holder?.attend?.(t, { seconds: v.seconds, delay: v.delay, shot: v.shot === 'close' ? 2 : v.shot === 'medium' ? 1 : 0 });
@@ -95,6 +95,7 @@ export class Cam extends Rig implements CamPart {
     this.view.electronics.zoom = 1;
     this.view.electronics.bias = 0;
     this.view.electronics.damage = 0;
+    this.view.electronics.sensitivity = 1;
     this.view.recorder.night = 0;
     this.view.recorder.setInset(null);
   }
@@ -103,7 +104,17 @@ export class Cam extends Rig implements CamPart {
   get fov() { return ((this.view.settings?.fov ?? 1) * 180) / Math.PI; }
 
   use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) this.lamp = this.lamp; }
-  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); this.set(new Held(this.g, how, this.seed++)); }
+  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++)); if (lifted) this.lift = { p: this.eye.position.clone(), q: this.eye.quaternion.clone(), t: 0 }; }
+  /** Picked up from the floor: hands and picture need a moment to come up. */
+  private lift: { p: Vector3; q: Quaternion; t: number } | null = null;
+  drop(o: { push?: [number, number, number] } = {}): void {
+    const v = options('cam.drop', o, { push: 'array?' }), p = v.push ? new Vector3().fromArray(v.push) : ((this.g.player as unknown as { velocity: Vector3 }).velocity ?? new Vector3()).clone().multiplyScalar(0.7).add(new Vector3(0, 0.4, 0));
+    if (this.holder instanceof Dropped) return; this.lift = null; this.set(new Dropped(this.g, this.eye, p, this.g.rng.fork('drop' + this.seed++), (s) => { if (s > 1) this.glitch(Math.min(0.8, s / 7), 0.12 + s * 0.05); }));
+  }
+  get dropped(): boolean { return this.holder instanceof Dropped; }
+  get capped(): boolean { return this.cap; }
+  set capped(on: boolean) { this.cap = on; this.view.electronics.sensitivity = on ? 1e-7 : this.night ? 5 : 1; }
+  private cap = false;
   focus(on: number | Target | null): void { if (typeof on === 'number' && !(on > 0)) fail('cam.focus', `the distance is ${on}`, 'give metres above 0, a target, or null for autofocus.'); this.focusOn = on; if (on === null) this.view.electronics.manual.focus = undefined; }
   get exposure(): number { return this.view.electronics.bias; }
   set exposure(stops: number) { if (!(Math.abs(stops) <= 4)) fail('cam.exposure', `the correction is ${stops}`, 'give stops from -4 to 4: 1 lets in twice the light, -1 half, 0 leaves it to the camera.'); this.view.electronics.bias = stops; }
@@ -123,7 +134,7 @@ export class Cam extends Rig implements CamPart {
   /** The lamp itself, to dim it or let it flicker as the battery runs down. */
   get lampObject(): Lamp { if (!this.top) { this.lamp = false; } return this.top!; }
   get nightShot(): boolean { return this.night; }
-  set nightShot(on: boolean) { this.night = on; this.infra.on = on; this.view.recorder.night = on ? 1 : 0; this.view.electronics.sensitivity = on ? 5 : 1; }
+  set nightShot(on: boolean) { this.night = on; this.infra.on = on; this.view.recorder.night = on ? 1 : 0; this.view.electronics.sensitivity = this.cap ? 1e-7 : on ? 5 : 1; }
   shake(strength: number): void { this.holder?.hit(strength); }
   glitch(strength: number, seconds = 0.4): void { this.damage = Math.max(this.damage, Math.min(1, strength)); this.damageLeft = Math.max(this.damageLeft, seconds); }
   stamp(style: StampSpec['style'] | null, o: { corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] } = {}): void {
@@ -171,6 +182,7 @@ export class Cam extends Rig implements CamPart {
     if (this.seats.length > 1 && this.g.input.actionNames().includes('camera') && this.g.input.pressed('camera')) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
     if (!this.holder) this.held('hand');
     this.holder!.step(dt, this.eye);
+    if (this.lift) { const l = this.lift, k = Math.min(1, (l.t += dt) / 1.1), s = k * k * (3 - 2 * k); this.eye.position.lerpVectors(l.p, this.eye.position, s); this.eye.quaternion.copy(l.q.clone().slerp(this.eye.quaternion, s)); if (k >= 1) this.lift = null; }
     this.lens(dt);
     for (const i of this.insets) i.run(dt);
     this.follow(dt);

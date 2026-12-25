@@ -33,6 +33,9 @@ export class Player implements PlayerPart {
   crouching = false;
   /** 0 rested .. 1 out of breath. */
   tired = 0;
+  /** Seconds one can run before that. */
+  get stamina(): number { return this.o.stamina; }
+  set stamina(s: number) { if (!(s > 0)) fail('player.stamina', `it is ${s}`, 'give seconds of running, for example 14.'); this.o.stamina = s; }
   /** What is underfoot. */
   surface: Surface = 'dirt';
   /** Aim down the sights: slower, steadier. Set by the weapons. */
@@ -150,7 +153,7 @@ export class Player implements PlayerPart {
     this.g.cam.shake(0.5 + damage / 30);
     this.g.input.rumble({ strong: Math.min(1, 0.4 + damage / 50), weak: 0.5, seconds: 0.25 });
     if (from) { const back = this.position.clone().sub(from).setY(0).normalize().multiplyScalar(Math.min(3, damage / 12)); this.velocity.add(back); }
-    if (!this.alive) { this.g.log('player died'); this.person?.hit(1e6, from); this.g.cam.shake(2.5); }
+    if (!this.alive) { this.g.log('player died'); this.person?.hit(1e6, from); this.g.cam.shake(2.5); if (this.mode === 'walk' && (this.g.cam as any).holder?.own) this.g.cam.drop(); }
   }
 
   step(dt: number): void {

@@ -413,6 +413,51 @@ export class Trackside implements Holder {
   hit(): void {}
 }
 
+/**
+ * The camera has slipped from the hand, or whoever wore it is down: it falls, knocks against things, rolls onto its side and goes on recording.
+ * Where it comes to rest it looks along the floor, the way there is something to see.
+ */
+export class Dropped implements Holder {
+  readonly own = true;
+  shake = 1;
+  handling = 0;
+  wantsZoom: number | null = null;
+  /** Lies still. */
+  rest = false;
+  private g: Game;
+  private at = new Vector3(); private v = new Vector3(); private spin = new Vector3(); private turn = new Quaternion();
+  private lies: Quaternion | null = null;
+  private calm = 0;
+  private side: number; private nose: number;
+  private onHit: (strength: number) => void;
+  constructor(g: Game, eye: Eye, push: Vector3, rng: Random, onHit: (strength: number) => void) {
+    this.g = g; this.at.copy(eye.position); this.turn.copy(eye.quaternion); this.v.copy(push); this.onHit = onHit;
+    this.side = (rng.chance(0.5) ? 1 : -1) * rng.range(74, 97); this.nose = rng.range(-2, 9); this.spin.set(rng.range(-4, 1.5), rng.bell(1.6), this.side > 0 ? rng.range(2, 5) : rng.range(-5, -2));
+  }
+  /** The heading near the present one along which the lens sees furthest, lying on the floor. */
+  private outlook(): Quaternion {
+    const f = v.set(0, 0, -1).applyQuaternion(this.turn), h0 = Math.hypot(f.x, f.z) > 0.2 ? Math.atan2(f.x, -f.z) : Math.atan2(this.v.x, -this.v.z); let best = h0, far = -1;
+    for (const o of [0, 20, -20, 40, -40, 65, -65, 90, -90]) { const a = h0 + o * RAD, hit = this.g.world.ray(w.copy(this.at), v.set(Math.sin(a), 0.03, -Math.cos(a)), 9), d = (hit?.distance ?? 9) - Math.abs(o) * 0.02; if (d > far) { far = d; best = a; } }
+    return new Quaternion().setFromAxisAngle(UP, -best).multiply(q.setFromAxisAngle(v.set(1, 0, 0), this.nose * RAD)).multiply(q.setFromAxisAngle(v.set(0, 0, 1), this.side * RAD));
+  }
+  step(dt: number, eye: Eye): void {
+    this.handling = Math.max(0, this.handling - dt * 3);
+    if (!this.rest) {
+      this.v.y -= 9.81 * dt; const far = this.v.length() * dt, W = this.g.world;
+      const wall = Math.hypot(this.v.x, this.v.z) > 0.05 ? W.ray(this.at, w.copy(this.v).setY(0), far + 0.09, { people: false }) : null; if (wall) { const into = this.v.dot(wall.normal); if (into < 0) { this.v.addScaledVector(wall.normal, -1.35 * into); this.knock(-into); } }
+      this.at.addScaledVector(this.v, dt); const floor = W.ground(this.at.x, this.at.z, this.at.y + 0.35);
+      if (!floor.none && this.at.y < floor.y + 0.07) {
+        const hit = -this.v.y; this.at.y = floor.y + 0.07; this.v.y = hit > 0.9 ? hit * 0.3 : 0; this.v.x *= 0.5; this.v.z *= 0.5; this.spin.multiplyScalar(0.45); if (hit > 0.5) { this.knock(hit); this.g.sound.contact('hit', floor.surface, this.at, Math.min(1, hit / 6)); } this.lies ??= this.outlook();
+      }
+      const a = this.spin.length() * dt; if (a > 1e-6 && !this.lies) this.turn.premultiply(q.setFromAxisAngle(w.copy(this.spin).normalize().applyQuaternion(this.turn), a)); if (this.lies) this.turn.slerp(this.lies, 1 - Math.exp(-dt * (this.v.y > 0.2 ? 4 : 11)));
+      this.calm = this.lies && this.v.length() < 0.25 ? this.calm + dt : 0; if (this.calm > 0.6) this.rest = true;
+    }
+    eye.position.copy(this.at); eye.quaternion.copy(this.turn);
+  }
+  private knock(strength: number): void { this.handling = 1; this.onHit(strength); }
+  hit(s: number): void { if (this.rest) { this.turn.multiply(q.setFromAxisAngle(w.set(0, 0, 1), s * 0.6 * RAD)); this.handling = Math.min(1, s * 0.5); } }
+}
+
 /** From a helicopter: long lens, slow orbit, the whole cabin humming. Between tall buildings the pilot goes where the subject can be seen: along the road, or steeply above it. */
 export class Helicopter implements Holder {
   shake = 1;

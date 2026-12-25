@@ -213,6 +213,11 @@ export interface CamPart extends System {
   use(model: CameraId | CameraModel): void;
   /** In the player's hand, on the shoulder, chest or head. */
   held(how: HoldId): void;
+  /** Lets go of it: it falls, bounces, comes to rest on its side and goes on recording. `held` picks it up again. Happens by itself when a player dies who carries or wears it. */
+  drop(o?: { push?: [number, number, number] }): void;
+  readonly dropped: boolean;
+  /** Lens cap on: black and noise on the tape, the sound goes on. */
+  capped: boolean;
   /** Bolted to something that moves. `at` is a mount name of a vehicle or a point in the object's own space. */
   mount(on: Vehicle | Object3D, at: string | [number, number, number], o?: { look?: [number, number]; fov?: number; stiff?: number }): void;
   /** The views of the camera button (controls 'drive' and 'fly'): mount names, points, or functions. Starts with the first, each press is a hard cut to the next. */
@@ -295,6 +300,10 @@ export interface PlayerPart extends System {
   fear: number;
   readonly person: Person | null;
   readonly vehicle: Vehicle | null;
+  /** 0 rested .. 1 out of breath: then running stops for a while. Both may be set. */
+  tired: number;
+  /** Seconds of running until then; 14 unless `walk` said otherwise. */
+  stamina: number;
   /** The light the player has: a torch in the free hand, or, with `at: 'camera'`, the small lamp on the camcorder. `battery` 0..1, `drain` per second; the light button switches it. */
   torch: { on: boolean; battery: number; drain: number; at?: 'hand' | 'camera' };
   /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others. */
