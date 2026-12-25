@@ -213,7 +213,8 @@ fn diffuseOf(s: Surface) -> vec3f { return s.albedo * (1.0 - s.metal); }
 fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
   let h = normalize(v + l); let nl = max(dot(n, l), 1e-4); let nv = max(dot(n, v), 1e-4); let nh = max(dot(n, h), 0.0); let a = max(rough * rough, 0.002); let a2 = a * a;
   let q = nh * nh * (a2 - 1.0) + 1.0; let d = a2 / (PI * q * q); let g = 0.5 / (nl * sqrt(nv * nv * (1.0 - a2) + a2) + nv * sqrt(nl * nl * (1.0 - a2) + a2));
-  return (f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * (d * g);
+  let f90 = max(vec3f(mix(1.0, 0.08, smoothstep(0.55, 0.97, rough))), f0);
+  return (f0 + (f90 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * (d * g);
 }
 /// Fraction of light a glossy surface reflects from all around (Karis' fit), used to weight traced reflections.
 fn envBrdf(f0: vec3f, rough: f32, nv: f32) -> vec3f { let r = rough * vec4f(-1.0, -0.0275, -0.572, 0.022) + vec4f(1.0, 0.0425, 1.04, -0.04); let a = min(r.x * r.x, exp2(-9.28 * nv)) * r.x + r.y; let ab = vec2f(-1.04, 1.04) * a + r.zw; return f0 * ab.x + ab.y; }

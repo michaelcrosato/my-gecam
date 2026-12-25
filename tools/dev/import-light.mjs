@@ -11,6 +11,8 @@ patch('frame', /fn sky\(d: vec3f\)[^\n]*/, `@group(1) @binding(5) var skyMap: te
 patch('frame', 'pad: f32,', 'rescale: f32,');
 patch('lights', 'var<storage, read> lights: array<Light>;', 'var<uniform> lights: array<Light, 256>;');
 // Lamps are recognised through the engine's material table.
+// Rough ground is full of small walls that stand in each other's light: seen flat against a low sun it does not turn into a mirror.
+patch('brdf', '  return (f0 + (1.0 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * (d * g);', '  let f90 = max(vec3f(mix(1.0, 0.08, smoothstep(0.55, 0.97, rough))), f0);\n  return (f0 + (f90 - f0) * pow(1.0 - max(dot(v, h), 0.0), 5.0)) * (d * g);');
 patch('hitlight', /\(materials\[min\(s\.mat, 255u\)\]\.flags & MAT_LIGHT\) != 0u/, 'isLamp(s)');
 patch('reflect', /\(materials\[min\(q\.mat, 255u\)\]\.flags & MAT_LIGHT\) != 0u/, 'isLamp(q)');
 // Exposure changes all the time here: remembered light is rescaled, and the cache keeps absolute luminance.
