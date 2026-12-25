@@ -71,7 +71,7 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
     void d.queue.onSubmittedWorkDone().then(() => { drop.forEach((b) => b.destroy()); for (const t of [depth, color, normal]) t.destroy(); });
     this.color = wrap(small[0]); this.normal = wrap(small[1]);
   }
-  dispose(): void { this.kept.forEach((t) => t.destroy()); }
+  dispose(): void { this.kept.forEach((t) => t.destroy()); this.color.dispose(); this.normal.dispose(); }
 }
 
 /** The farthest level of a tree: one card that always faces the camera and shows the right picture. Its frame travels in the normals. */

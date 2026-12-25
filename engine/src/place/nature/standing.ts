@@ -1,6 +1,7 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Built, Game, Place } from '../../contract.ts';
 import { fail, options } from '../../core/errors.ts';
+import { Random } from '../../core/random.ts';
 import type { Flora } from './flora.ts';
 import { Flora as Plants } from './flora.ts';
 import { barkMaterial, leafMaterial, weather } from './materials.ts';
@@ -52,7 +53,7 @@ class Grove extends Planter {
   readonly orders: Order[] = [];
   private level = 0;
   constructor(g: Game) {
-    super(g, g.rng.fork('trees')); this.root.name = 'trees'; g.scene.add(this.root); groves.set(g, this);
+    super(g, new Random(1).fork('trees')); this.root.name = 'trees'; g.scene.add(this.root); groves.set(g, this);
     g.engine.use('trees' + this.root.id, { step: (dt: number) => { if (groves.get(g) === this) this.grow(); this.flora?.step(dt); }, frame: (dt: number) => this.flora?.frame(dt), end: () => { if (groves.get(g) === this) groves.delete(g); this.flora?.end(); this.pictures?.dispose(); } }, -1);
   }
   protected y(): number { return this.level; }
@@ -83,7 +84,7 @@ class Grove extends Planter {
 
 /** Trees that belong to no wood: in gardens, along streets, round a yard. They grow on the first step, on whatever ground is there then. */
 export function trees(g: Game, opts: TreesOptions): Built {
-  const o = options('place.trees', opts, { at: 'array', kind: 'any?', height: 'any?', season: 'summer|late|autumn|winter?', solid: ['boolean', true], within: 'any?', seed: ['integer', 1] }) as any, many = (o.kind === undefined ? growsAt((g as any).spec?.where) : Array.isArray(o.kind) ? o.kind : [o.kind]) as TreeKind[], r = g.rng.fork(`trees ${o.seed} ${o.at.length}`);
+  const o = options('place.trees', opts, { at: 'array', kind: 'any?', height: 'any?', season: 'summer|late|autumn|winter?', solid: ['boolean', true], within: 'any?', seed: ['integer', 1] }) as any, many = (o.kind === undefined ? growsAt((g as any).spec?.where) : Array.isArray(o.kind) ? o.kind : [o.kind]) as TreeKind[], r = new Random(1).fork(`trees ${o.seed} ${o.at.length}`);
   const own = (q: any): q is { at: Place; height?: number; kind?: TreeKind } => !!q && typeof q === 'object' && !Array.isArray(q) && 'at' in q, month = +g.sky.time.slice(5, 7), season: TreeSeason = o.season ?? (month >= 12 || month <= 3 ? 'winter' : month >= 10 ? 'autumn' : month === 9 ? 'late' : 'summer');
   const grove = groves.get(g) ?? new Grove(g);
   for (const q of o.at as TreesOptions['at']) {

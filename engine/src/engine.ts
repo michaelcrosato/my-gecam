@@ -198,7 +198,15 @@ export class Engine {
     await this.view.gbuffer.compile(this.scene, this.view.camera);
     for (let i = 0; i < 3; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
+    // three.js remembers every drawn object, and with it its whole world. Library things stay loaded, so nothing tells it to forget them:
+    // done here, once the new world has taken over the shaders both share.
+    const drawn = (this.renderer as any)._objects?._renderObjects as Set<{ scene: Scene; dispose(): void }> | undefined;
+    if (drawn && this.past.size) for (const o of [...drawn]) if (this.past.has(o.scene)) o.dispose();
+    for (const r of ((this.renderer.info as any).resources ?? []) as Set<{ creator: unknown }>) r.creator = null; // who was drawing when a texture was made: a scene as well
+    this.past.clear();
   }
+  /** Worlds that are over, until the next one stands. */
+  private past = new Set<Scene>();
 
   /** Empties the world for a new run. Loaded library things stay loaded. */
   reset(seed: number): void {
@@ -206,7 +214,7 @@ export class Engine {
     this.systems.clear();
     this.scripts.clear();
     this.scripts = new Scripts();
-    release(this.scene);
+    this.release(this.scene); this.table.forget(); this.past.add(this.scene);
     this.rays.dispose();
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
@@ -223,21 +231,28 @@ export class Engine {
     this.pictureDebt = 1;
     this.view.cut();
   }
-}
 
-/** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */
-function release(root: Object3D): void {
-  const seen = new Set<unknown>();
-  root.traverse((o) => {
-    const m = o as Mesh;
-    if (!m.isMesh) return;
-    if ((m as any).isInstancedMesh) (m as any).dispose?.();
-    if (!m.geometry.userData.keep && !seen.has(m.geometry)) { seen.add(m.geometry); m.geometry.dispose?.(); }
-    for (const a of Array.isArray(m.material) ? m.material : [m.material]) {
-      if (seen.has(a) || a.userData.keep) continue;
-      seen.add(a);
-      for (const k in a) { const t = (a as any)[k]; if (t?.isTexture && !t.userData.keep && !seen.has(t)) { seen.add(t); t.dispose?.(); } }
-      a.dispose?.();
+  /** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */
+  private release(root: Scene): void {
+    const seen = new Set<unknown>(), r = this.renderer as any;
+    // Whatever was ever drawn, also what is no longer in the scene. Shapes of the library stay, but not the lists of places where they stood.
+    for (const o of [...(r._objects?._renderObjects ?? [])] as { scene: Scene; geometry: any; object: any; getBindings?(): any[] }[]) if (o.scene === root) {
+      r._geometries?.deleteNodeAttributes(o); o.object.skeleton?.dispose?.();
+      // Pictures that a material reads through its nodes: painted ground, maps, lists of numbers. Photographs of the library stay.
+      for (const g of o.getBindings?.() ?? []) for (const b of g.bindings) { const t = b.isSampledTexture && b.texture; if (t && (t.isDataTexture || t.isCanvasTexture || t.isDataArrayTexture) && !t.userData.keep && !seen.has(t)) { seen.add(t); t.dispose(); } }
+      if (!o.geometry.userData.keep && !seen.has(o.geometry)) { seen.add(o.geometry); o.geometry.dispose(); }
     }
-  });
+    root.traverse((o) => {
+      const m = o as Mesh;
+      if (!m.isMesh) return;
+      if ((m as any).isInstancedMesh) (m as any).dispose?.();
+      if (!m.geometry.userData.keep && !seen.has(m.geometry)) { seen.add(m.geometry); m.geometry.dispose?.(); }
+      for (const a of Array.isArray(m.material) ? m.material : [m.material]) {
+        if (seen.has(a) || a.userData.keep) continue;
+        seen.add(a);
+        for (const k in a) { const t = (a as any)[k]; if (t?.isTexture && !t.userData.keep && !seen.has(t)) { seen.add(t); t.dispose?.(); } }
+        a.dispose?.();
+      }
+    });
+  }
 }

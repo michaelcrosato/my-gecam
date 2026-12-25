@@ -35,7 +35,7 @@ export class MaterialTable {
   readonly layers: GPUTexture;
   private gpu: Gpu;
   private renderer: WebGPURenderer;
-  private rows = new Map<Material, { id: number; seen: number; key: number[] }>();
+  private rows = new Map<Material, { id: number; seen: number; key: number[]; gone: () => void }>();
   private data = new Float32Array(256 * ROW);
   private ints = new Int32Array(this.data.buffer);
   private next = 1;
@@ -64,6 +64,12 @@ export class MaterialTable {
 }`);
   }
 
+  /** A world is over. What belongs to the library stays, everything else is let go: also what hung in no scene, like rain. */
+  forget(): void {
+    for (const m of [...this.rows.keys()]) if (!m.userData.keep) { m.dispose(); this.rows.get(m)?.gone(); }
+    // The 256 small pictures for bounced light are given out anew, to what the next world really uses.
+    this.layerOf.clear(); this.pending.length = 0; for (const r of this.rows.values()) r.key.fill(NaN);
+  }
   /** A new picture begins: every material is looked at once more. */
   begin(): void { this.tick++; }
   private tick = 0;
@@ -74,9 +80,11 @@ export class MaterialTable {
     if (!r) {
       const id = this.free.pop() ?? this.next++;
       if (id > 4095) fail('materials', 'more than 4095 materials are in use', 'share materials: make each once and reuse it for all meshes that look the same.');
-      this.rows.set(m, (r = { id, seen: -1, key: new Array(13).fill(NaN) as number[] }));
+      // The listener goes with the row: a material that is used again later gets a new row, and must not give this one back a second time.
+      const gone = (): void => { m.removeEventListener('dispose', gone); this.rows.delete(m); this.free.push(id); };
+      this.rows.set(m, (r = { id, seen: -1, key: new Array(13).fill(NaN) as number[], gone }));
       m.userData.gid = id;
-      m.addEventListener('dispose', () => { this.rows.delete(m); this.free.push(id); });
+      m.addEventListener('dispose', gone);
     }
     r.seen = this.tick;
     // Compared number by number: building a text for every material of a house costs a third of a millisecond.

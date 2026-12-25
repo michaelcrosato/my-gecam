@@ -1,8 +1,10 @@
 # g.place - rooms, houses, streets, shops
 
 One call builds the place, furnishes it, lights it for the hour of the day and gives doors that work. All take `at` (default
-[0, 0]), `facing` (where the front looks, default 180; for streets the heading along them, default 0), `seed: 'any word'` for
-another version, and buildings a `state`: `tidy` `lived_in` (default) `squalid` `abandoned` `christmas` `birthday`.
+[0, 0]), `facing` (where the front looks, default 180; for streets the heading along them, default 0), a `seed`, and buildings a
+`state`: `tidy` `lived_in` (default) `squalid` `abandoned` `christmas` `birthday`.
+`seed: 'maple street'`: a word (or number) gives one house, the same rooms, furniture and wallpaper in every run, by day and by
+night; without it every run of a game with new seeds is another house. The houses of a street are fixed if the street is.
 
 ```ts
 const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });   // American family house about 1990; kind: 'ranch';
@@ -50,7 +52,13 @@ const d = home.door('living', 'kitchen');   // without names: the front door; 'o
 d.open(1.2); d.close(); d.toggle();  // seconds; can be waited for: yield d.open(3)
 d.locked = true; d.knock(); d.kick(); d.strength = 0;   // kick() returns true when it bursts (after `strength` kicks); 0: never
 d.isOpen  d.angle  d.position  d.sides[0]               // sides: a step away on each side of it
+const c = home.closets[0];           // { door, at, facing, room }: bedrooms of house, rowhouse and cabin have one; letter X in your own plans
+g.people.add('man_checked_shirt', { at: c.at, facing: c.facing });   // nobody sees him until c.door opens
+home.hides      // [{ kind, at, facing, room, low, door }]: 'closet' 'behind the door' 'beside the door' 'under the stairs'
+                // 'behind the sofa' 'behind the bed'; low: only while crouching; facing: towards whoever comes in. Depends on the seed
 ```
+A shut door hides whoever is behind it (`g.world.sees`), a glass one, too. `rooms.x.at` can be reached from every door of the room
+and has the most free floor round it that the room offers. Halls and landings leave a metre free, enough for two to pass.
 The player opens doors, kicks in locked ones and uses light switches by `interact`; the prompts are there already. `goTo` and
 `pad.walkTo` lead through doors, up stairs and round furniture; a way ends in front of a locked door, and goes on once it is open.
 `lights`: 'some' (default) the rooms somebody would be in, 'on' all, 'off' none. Rooms one cannot see are not drawn.

@@ -48,7 +48,7 @@ export class Palette {
   }
   layer = (id: string): number => { const i = this.ids.indexOf(id); if (i < 0) throw new Error(`"${id}" is not on this palette: ${this.ids.join(', ')}`); return i; };
 }
-export function wrap(t: GPUTexture): Texture { const w = wrapTexture(t) as any; w.isArrayTexture = true; w.minFilter = LinearMipmapLinearFilter; w.wrapS = w.wrapT = RepeatWrapping; w.anisotropy = 8; return w; }
+export function wrap(t: GPUTexture): Texture { const w = wrapTexture(t, true) as any; w.isArrayTexture = true; w.minFilter = LinearMipmapLinearFilter; w.wrapS = w.wrapT = RepeatWrapping; w.anisotropy = 8; return w; }
 
 /** Fills in the smaller copies of every layer. */
 export function shrink(d: GPUDevice, t: GPUTexture, layers = Array.from({ length: t.depthOrArrayLayers }, (_, l) => l)): void {

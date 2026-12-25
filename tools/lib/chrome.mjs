@@ -256,7 +256,8 @@ async function startOnce(mode, o) {
   const child = spawn(chrome, args, {
     stdio: ['ignore', 'pipe', 'pipe', 'pipe', 'pipe'], detached: !isWin,
     // Chrome keeps some files outside its profile; pointing HOME-like paths at the throw-away folder keeps the user's own clean.
-    env: { ...process.env, XDG_CONFIG_HOME: join(root, 'config'), XDG_CACHE_HOME: join(root, 'cache'), ...o.env },
+    // Without the session bus it also stays in the control group it was started in, so that a memory limit set for us holds for it as well.
+    env: { ...process.env, DBUS_SESSION_BUS_ADDRESS: 'disabled:', XDG_CONFIG_HOME: join(root, 'config'), XDG_CACHE_HOME: join(root, 'cache'), ...o.env },
   });
   const browser = new Browser(child, root, profile, o);
   live.add(browser);

@@ -46,7 +46,7 @@ export class Ways {
     const over = this.all.find((x) => x.plan && this.crosses(x, from, to));
     if (!over) return this.plain(from, to);
     const l = this.outdoors(from, to);
-    return l.there ? l.way : this.through(over, from, to); // from the street to the yard behind: through the house
+    return l.there && l.length < from.distanceTo(to) * 1.6 + 6 ? l.way : this.through(over, from, to); // from the street to the yard behind: through the house, unless it is just round the corner
   }
   /** Room, roof or terrace a point is on, or outdoors. */
   private region(b: Building, p: Vector3): number {
@@ -95,17 +95,14 @@ export class Ways {
       if (u > T && v > T) return i === j ? ((v & 1) ? links[i].points.slice(1) : [...links[i].points].reverse().slice(1)) : null;
       if (u === S && v > T && j === iS && shut(j, on[j], from, (v & 1) === 1)) return null; // the leaf is in between
       if (u === S && v > T && j === iS) return (v & 1) ? links[j].points.slice(on[j] + 1) : links[j].points.slice(0, on[j] + 1).reverse();
-      if (v === T && u > T && i === iT) return [...((u & 1) ? links[i].points.slice(at[i] + 1, -1).reverse() : links[i].points.slice(1, at[i] + 1)), to];
-      if (u === S && v === T && iS >= 0 && iS === iT) return [to];
+      if (v === T && u > T && i === iT) return shut(i, at[i], to, (u & 1) === 1) ? this.upTo(links[i], u, links[i].door!) : [...((u & 1) ? links[i].points.slice(at[i] + 1, -1).reverse() : links[i].points.slice(1, at[i] + 1)), to];
+      if (u === S && v === T && iS >= 0 && iS === iT) return links[iS].door?.locked && before(iS, on[iS], from) !== before(iS, at[iS], to) ? [links[iS].door!.position.clone()] : [to];
       return null;
     };
-    /** Would somebody standing in passage j have to go through its locked door to get to that end? */
-    const shut = (j: number, at: number, p: Vector3, up: boolean): boolean => {
-      const l = links[j], q = l.points, d = l.door;
-      if (!d?.locked) return false;
-      const k = leafIn(l), before = at < k || (at === k && flat(p, q[k]) < flat(p, q[k + 1])); // on the side of the first point?
-      return before === up;
-    };
+    /** Is somebody standing in passage j before its door, on the side of its first point? */
+    const before = (j: number, at: number, p: Vector3): boolean => { const l = links[j], q = l.points, k = leafIn(l), d = l.door!.position, x = q[k + 1].x - q[k].x, z = q[k + 1].z - q[k].z; return at < k || (at === k && (p.x - d.x) * x + (p.z - d.z) * z < 0); };
+    /** Would they have to go through the locked door to get to that end? */
+    const shut = (j: number, at: number, p: Vector3, up: boolean): boolean => !!links[j].door?.locked && before(j, at, p) === up;
     const cost = (u: number, v: number): number => {
       if (u === S && v > T && (v >> 1) - 1 === iS && shut(iS, on[iS], from, (v & 1) === 1)) return flat(from, spot[v]) + price(links[iS].door);
       const p = pass(u, v);
@@ -130,7 +127,7 @@ export class Ways {
       const chain: number[] = [];
       for (let k: number = T; k >= 0; k = back[k]) chain.unshift(k);
       const way: Vector3[] = [];
-      let good = true;
+      let good = true, longer = false; // a piece that turns out much longer than guessed: another way may be shorter now
       for (let k = 1; k < chain.length && good; k++) {
         const u = chain[k - 1], v = chain[k], p = pass(u, v);
         if (u === S && v > T && (v >> 1) - 1 === iS && !p) return [links[iS].door!.position.clone()]; // right in front of the door
@@ -141,10 +138,10 @@ export class Ways {
           continue;
         }
         let l = known.get(id(u, v));
-        if (!l) known.set(id(u, v), (l = this.leg(b, region[u], spot[u], spot[v], u > T && v > T ? `${u}>${v}` : null)));
+        if (!l) { known.set(id(u, v), (l = this.leg(b, region[u], spot[u], spot[v], u > T && v > T ? `${u}>${v}` : null))); if (l.there && l.length > spot[u].distanceTo(spot[v]) * 1.5 + 4) longer = true; }
         if (l.there) way.push(...l.way.map((q) => q.clone())); else good = false;
       }
-      if (good) return way;
+      if (good && !longer) return way;
     }
     // No way at all: as near as one gets, through the doors that do lead closer.
     let near = -1, least = from.distanceTo(to) - 0.4;

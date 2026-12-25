@@ -101,6 +101,8 @@ function tornPlaster(b: Builder, look: Look, m: Mat, axis: 'x' | 'z', plane: num
     b.tinted(0.75 + rng.next() * 0.4, () => { if (k < 0.24) { const c = a0 + (b0 - a0) * rng.range(0.25, 0.7); slat(a0, c, y, -rng.range(0, 0.05)); if (rng.chance(0.6)) slat(c + rng.range(0.05, 0.25), b0, y, 0); } else slat(a0, b0, y, rng.bell(0.002)); });
   }
   for (let s = Math.ceil(a0 / 0.41) * 0.41; s < b0; s += 0.41) { const [p, q] = [P(s - 0.022, y0, 0.03), P(s + 0.022, y1, deep - 0.012)]; b.box(wood, p[0], y0, p[2], q[0], y1, q[2], axis === 'x' ? 'xX' + (sign > 0 ? 'Z' : 'z') : 'zZ' + (sign > 0 ? 'X' : 'x'), 'y', 0.55); }
+  // Closed all round: past the edge of the hole one would else look along inside the wall and out into the daylight.
+  for (const [s0, h0, s1, h1] of [[a0 - 0.004, y0, a0, y1], [b0, y0, b0 + 0.004, y1], [a0, y0 - 0.004, b0, y0], [a0, y1, b0, y1 + 0.004]]) { const p = P(s0, h0, 0.006), q = P(s1, h1, deep - 0.012); b.box(dark, Math.min(p[0], q[0]), h0, Math.min(p[2], q[2]), Math.max(p[0], q[0]), h1, Math.max(p[2], q[2])); }
   { const q = (s: number, y: number) => P(s, y, deep - 0.012); b.quad(dark, flip ? [q(b0, y0), q(a0, y0), q(a0, y1), q(b0, y1)] : [q(a0, y0), q(b0, y0), q(b0, y1), q(a0, y1)], [[0, 0], [1, 0], [1, 1], [0, 1]]); }
 }
 
@@ -209,6 +211,29 @@ function floors(s: Shell): void {
 }
 
 /** Side a door opens to: into the house from outdoors, out of corridors into rooms. */
+export function hingeOf(w: Wall, o: Opening): 'a' | 'b' { return o.o.hinge ?? (o.a - w.a < w.b - o.b ? 'a' : 'b'); }
+/** Where two doorways share a corner, one door is hung the other way round, so that neither bars the other when it stands open. Asked for hinges and swings stay. */
+export function hang(plan: Plan): void {
+  type Box = [number, number, number, number]; interface One { w: Wall; o: Opening }
+  const all: One[] = plan.walls.flatMap((w) => w.openings.filter((o) => o.kind !== 'window').map((o) => ({ w, o }))), done: { room: number; leaf: Box }[] = [], meet = (p: Box, q: Box) => p[0] < q[2] && p[2] > q[0] && p[1] < q[3] && p[3] > q[1];
+  /** Along the wall from a to b, from its face `deep` metres into the room on that side. */
+  const box = ({ w }: One, high: boolean, a: number, b: number, deep: number): Box => { const s = high ? 1 : -1, t0 = w.c + s * HALF, t1 = t0 + s * deep, lo = Math.min(t0, t1), hi = Math.max(t0, t1); return w.axis === 'x' ? [a, lo, b, hi] : [lo, a, hi, b]; }, way = (p: One, high: boolean) => { const m = (p.o.a + p.o.b) / 2, k = Math.min(0.35, m - p.o.a - 0.08); return box(p, high, m - k, m + k, 0.8); }; // the middle of a wide arch is enough to get through
+  for (const d of [...all].sort((p, q) => Math.min(p.w.low, p.w.high) - Math.min(q.w.low, q.w.high))) {
+    if (d.o.kind !== 'door') continue;
+    const swing = swingOf(plan, d.w, d.o), hinge = hingeOf(d.w, d.o), free = !d.o.o.swing && d.w.low >= 0 && d.w.high >= 0, tries: ['low' | 'high', 'a' | 'b'][] = [[swing, hinge]], other = hinge === 'a' ? 'b' : 'a', back = swing === 'low' ? 'high' : 'low';
+    if (!d.o.o.hinge) tries.push([swing, other]); if (free) { tries.push([back, hinge]); if (!d.o.o.hinge) tries.push([back, other]); }
+    let best = tries[0], least = Infinity, mine: { room: number; leaf: Box } | null = null;
+    for (const t of tries) {
+      const high = t[0] === 'high', room = high ? d.w.high : d.w.low, at = t[1] === 'a' ? d.o.a + 0.03 : d.o.b - 0.03, leaf = box(d, high, at - 0.05, at + 0.05, d.o.b - d.o.a - 0.05); let n = 0;
+      for (const p of all) if (p !== d) for (const h of [false, true]) if ((h ? p.w.high : p.w.low) === room && p.w.level === d.w.level && meet(leaf, way(p, h))) n++;
+      for (const e of done) { if (e.room === room && meet(leaf, e.leaf)) n++; for (const h of [false, true]) if ((h ? d.w.high : d.w.low) === e.room && meet(e.leaf, way(d, h))) n++; }
+      if (n < least) { least = n; best = t; mine = { room, leaf }; }
+      if (!n) break;
+    }
+    if (best !== tries[0]) { d.o.o.swing = best[0]; d.o.o.hinge = best[1]; }
+    if (mine) done.push(mine);
+  }
+}
 export function swingOf(plan: Plan, w: Wall, o: Opening): 'low' | 'high' { return o.o.swing ?? (w.low < 0 ? 'high' : w.high < 0 ? 'low' : plan.rooms[w.low].type === 'hallway' ? 'high' : 'low'); }
 /** Lining and casing of a doorway; frame, sashes, panes and sills of a window. */
 function opening(s: Shell, w: Wall, o: Opening): void {

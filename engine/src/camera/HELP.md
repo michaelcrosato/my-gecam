@@ -5,7 +5,7 @@ imperfect, as they did. You decide which machine it is, who holds it and what it
 
 **Machines** (`camera:` in game(), or `g.cam.use(id)` later): `vhs` soft shoulder camcorder, slow autofocus | `hi8` palm-size, sharper,
 grainy at night, has night shot | `betacam` TV crew: clean, rich colour, 14x zoom | `dashcam` fixed focus, blown highlights | `onboard` wide
-lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film.
+lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film (film needs light: 60 lux, a room by day or strong lamps; tape sees at 10).
 
 **Who holds it** (call one; call again to change)
 ```ts

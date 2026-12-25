@@ -21,7 +21,8 @@ export type Line = readonly [number, number, number, number];
 /** Cells a person takes up on both sides of the one they stand in: 60 cm where there is room, 50 at a pinch. */
 type Body = readonly [number, number];
 const BODIES: readonly Body[] = [[-3, 2], [-2, 2]], TWO: readonly Body[] = [[-5, 4], [-4, 4], [-4, 3], [-3, 3]], SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const, AROUND = [...SIDES, [1, 1], [1, -1], [-1, 1], [-1, -1]] as const;
-const CELL = 0.1, FREE = 0, WALL = 1, THING = 2, KEEP = 3, LEAF = 4;
+/** LOOSE: rugs, clothes and toys on the floor. One walks round them, or over them if there is no other way. */
+const CELL = 0.1, FREE = 0, WALL = 1, THING = 2, KEEP = 3, LEAF = 4, LOOSE = 5;
 const RAD = Math.PI / 180;
 
 /** The floor of one room as squares of 10 cm: what is taken, what must stay clear, and whether one can still get about. */
@@ -59,15 +60,18 @@ export class Space {
     }
     this.area = free * CELL * CELL;
     for (const s of plan.stairs) if (s.level === R.level || s.level === R.level - 1) {
-      this.fill((s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2, 0, s.rect[2] - s.rect[0], s.rect[3] - s.rect[1], THING, FREE);
+      this.fill((s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2, 0, s.rect[2] - s.rect[0], s.rect[3] - s.rect[1], LOOSE, FREE); // its first steps are floor to walk on: what is solid tells `learn`
       const up = s.level === R.level, cx = (s.rect[0] + s.rect[2]) / 2, cz = (s.rect[1] + s.rect[3]) / 2, k = (up ? 1 : -1) * 0.5, p = s.up === 'n' ? { x: cx, z: up ? s.rect[3] + 0.5 : s.rect[1] - 0.5 } : s.up === 's' ? { x: cx, z: up ? s.rect[1] - 0.5 : s.rect[3] + 0.5 } : s.up === 'e' ? { x: up ? s.rect[0] - 0.5 : s.rect[2] + 0.5, z: cz } : { x: up ? s.rect[2] + 0.5 : s.rect[0] - 0.5, z: cz };
       void k;
       if (this.at(p.x, p.z) !== WALL) { this.keys.push(p); this.fill(p.x, p.z, 0, 0.9, 0.9, KEEP, FREE); }
     }
     void L;
   }
+  /** A step inside every doorway: there a body must really have room, too. */
+  private readonly steps: Point[] = [];
+  private stepsFree(sum: Int32Array, list = this.steps): Point[] { return list.filter((p) => { const i = Math.floor((p.x - this.x0) / CELL), j = Math.floor((p.z - this.z0) / CELL); return [0, 1, -1].some((a) => [0, 1, -1].some((b) => this.clear(sum, i + a, j + b, -3, 2) || this.clear(sum, i + a, j + b, -2, 3))); }); }
   /** Ground a door sweeps, and a step in front of it. */
-  keepDoor(x: number, z: number, width: number, axis: 'x' | 'z', sign: number, sweeps: boolean): void { const d = Math.max(0.85, sweeps ? width + 0.08 : 0); if (axis === 'x') this.fill(x, z + (sign * d) / 2, 0, width + 0.12, d, KEEP, FREE); else this.fill(x + (sign * d) / 2, z, 0, d, width + 0.12, KEEP, FREE); }
+  keepDoor(x: number, z: number, width: number, axis: 'x' | 'z', sign: number, sweeps: boolean): void { this.steps.push(axis === 'x' ? { x, z: z + sign * 0.58 } : { x: x + sign * 0.58, z }); const d = Math.max(0.94, sweeps ? width + 0.08 : 0); if (axis === 'x') this.fill(x, z + (sign * d) / 2, 0, width + 0.12, d, KEEP, FREE); else this.fill(x + (sign * d) / 2, z, 0, d, width + 0.12, KEEP, FREE); }
   at(x: number, z: number): number { const i = Math.floor((x - this.x0) / CELL), j = Math.floor((z - this.z0) / CELL); return i < 0 || j < 0 || i >= this.nx || j >= this.nz ? WALL : this.grid[j * this.nx + i]; }
 
   private cells(x: number, z: number, facing: number, w: number, d: number, fn: (i: number) => boolean | void): boolean {
@@ -88,7 +92,7 @@ export class Space {
   claim(s: Spot, o: { low?: boolean; front?: number } = {}): boolean {
     if (!this.fits(s.x, s.z, s.facing, s.w, s.d)) return false;
     if (o.front) { const a = (180 - s.facing) * RAD, k = (s.d + o.front) / 2; if (!this.fits(s.x + Math.sin(a) * k, s.z + Math.cos(a) * k, s.facing, s.w * 0.8, o.front, true)) return false; }
-    if (o.low) { this.fill(s.x, s.z, s.facing, s.w, s.d, THING); return true; }
+    if (o.low) { this.fill(s.x, s.z, s.facing, s.w, s.d, LOOSE); return true; }
     return this.settle(s);
   }
   /** The same for something that stands partly under or against other furniture, like a chair at a table. */
@@ -100,14 +104,27 @@ export class Space {
     this.fill(s.x, s.z, s.facing, s.w, s.d, THING);
     if (!this.body) return true;
     const f = this.flood(...this.body);
-    if (f.all && f.lost <= this.lost + 14) { this.lost = f.lost; return true; } // no corner where one could stand but not get to
+    if (f.all && f.lost <= this.lost + 14 && (!this.two || this.flood(...this.two, true, []).all) && (!this.home || this.spare(this.home))) { this.lost = f.lost; return true; } // no corner where one could stand but not get to
     this.grid = old;
     return false;
   }
-  /** The widest body that still gets from every door to every other, reckoned before anything stands in the room. */
-  private measure(): void { if (this.body === undefined) this.body = (this.hall ? [...TWO, ...BODIES] : BODIES).find(([lo, hi]) => { const f = this.flood(lo, hi); this.lost = f.lost; return f.all; }) ?? null; }
+  /** What still gets from every door to every other, reckoned before anything stands in the room: `body` with its doors open, in halls also `two` people past each other. */
+  private measure(): void {
+    if (this.body !== undefined) return;
+    const fits = () => BODIES.find(([lo, hi]) => { const f = this.flood(lo, hi); this.lost = f.lost; return f.all; });
+    let b = fits(); if (!b && this.leaves.length) { this.leaves.length = 0; b = fits(); } // too small to get round its open doors: shut ones, then
+    this.body = b ?? null; const free = this.stepsFree(this.sums()); this.steps.length = 0; this.steps.push(...free); if (this.hall) this.two = TWO.find((k) => this.flood(...k, true, []).all) ?? null;
+    const wish = Math.round((Math.min(1.9, Math.max(0.9, Math.sqrt(0.15 * this.area))) / CELL - 1) / 2); for (let k = wish; k > 3 && !this.home; k--) if (this.spare(k)) this.home = k;
+  }
+  private two: Body | null = null;
+  /** Half the side, in squares, of the piece of floor that stays free for whoever is in the room: 0.9 m in a small one, 1.9 m in a large one. */
+  private home = 0;
+  private spare(k: number): boolean { const { seen } = this.flood(...BODIES[1]), sum = this.sums(this.leaves); for (let c = 0; c < seen.length; c++) if (seen[c] && this.grid[c] !== KEEP && this.clear(sum, c % this.nx, Math.floor(c / this.nx), -k, k)) return true; return false; }
+  /** Doors that open into the room, wide open: one must get round them, too. */
+  private readonly leaves: Line[] = [];
+  leaf(l: Line): void { this.leaves.push(l); }
   /** How wide the way between all doors is now, in metres, round everything solid. */
-  get width(): number { const b = [...TWO, ...BODIES].find((k) => this.flood(...k, false).all); return b ? (b[1] - b[0] + 1) * CELL : 0; }
+  get width(): number { const b = [...TWO, ...BODIES].find((k) => this.flood(...k, false, []).all); return b ? (b[1] - b[0] + 1) * CELL : 0; }
   /** Can a person still walk between all doors? */
   open(): boolean { return !this.keys.length || BODIES.some(([lo, hi]) => this.flood(lo, hi).all); }
 
@@ -130,15 +147,15 @@ export class Space {
     this.real = real; this.got = null;
   }
   /** Can one really get from every door to every other, and to where one stands? */
-  passable(): boolean { if (!this.keys.length) return true; this.measure(); return this.flood(...((this.hall && this.body) || BODIES[1]), false).all; }
+  passable(): boolean { if (!this.keys.length) return true; this.measure(); return this.flood(...BODIES[1], false).all && (!this.two || this.flood(...this.two, false, []).all) && this.stepsFree(this.sums([], false)).length === this.steps.length; }
   /** Things in the way, by their outlines on the plan: the first one, or two, without which one gets through again. Their squares are free from then on. */
   clearing(things: readonly Line[]): number[] {
-    const real = this.real;
+    const real = this.real, grid = this.grid;
     if (!real || this.passable()) return [];
-    const without = (list: number[]) => { const g = real.slice(); for (const k of list) { const [x0, z0, x1, z1] = things[k]; for (let j = Math.max(0, Math.floor((z0 - this.z0) / CELL)); j <= Math.min(this.nz - 1, Math.floor((z1 - this.z0) / CELL)); j++) for (let i = Math.max(0, Math.floor((x0 - this.x0) / CELL)); i <= Math.min(this.nx - 1, Math.floor((x1 - this.x0) / CELL)); i++) g[j * this.nx + i] = 0; } this.real = g; return this.passable(); };
+    const without = (list: number[]) => { const g = real.slice(), f = grid.slice(); for (const k of list) { const [x0, z0, x1, z1] = things[k]; for (let j = Math.max(0, Math.floor((z0 - this.z0) / CELL)); j <= Math.min(this.nz - 1, Math.floor((z1 - this.z0) / CELL)); j++) for (let i = Math.max(0, Math.floor((x0 - this.x0) / CELL)); i <= Math.min(this.nx - 1, Math.floor((x1 - this.x0) / CELL)); i++) { const c = j * this.nx + i; g[c] = 0; if (f[c] === THING) f[c] = FREE; } } this.real = g; this.grid = f; return this.passable(); };
     for (let k = 0; k < things.length; k++) if (without([k])) return [k];
     for (let k = 0; k < things.length; k++) for (let l = k + 1; l < things.length; l++) if (without([k, l])) return [k, l];
-    this.real = real;
+    this.real = real; this.grid = grid;
     return [];
   }
   private body: Body | null | undefined;
@@ -148,7 +165,7 @@ export class Space {
     const { nx, nz } = this, n = nx + 1, out = new Int32Array(n * (nz + 1));
     let g = this.grid;
     if (lines.length) { g = g.slice(); for (const [ax, az, bx, bz] of lines) { const k = Math.ceil(Math.hypot(bx - ax, bz - az) / 0.05); for (let q = 0; q <= k; q++) { const i = Math.floor((ax + ((bx - ax) * q) / k - this.x0) / CELL), j = Math.floor((az + ((bz - az) * q) / k - this.z0) / CELL); if (i >= 0 && j >= 0 && i < nx && j < nz) g[j * nx + i] = LEAF; } } }
-    for (let j = 0; j < nz; j++) { let row = 0; for (let i = 0; i < nx; i++) { const k = j * nx + i, c = g[k]; if (c === WALL || (c === THING && plan) || c === LEAF || this.real?.[k]) row++; out[(j + 1) * n + i + 1] = out[j * n + i + 1] + row; } }
+    for (let j = 0; j < nz; j++) { let row = 0; for (let i = 0; i < nx; i++) { const k = j * nx + i, c = g[k]; if (c === WALL || c === THING || (c === LOOSE && plan) || c === LEAF || this.real?.[k]) row++; out[(j + 1) * n + i + 1] = out[j * n + i + 1] + row; } }
     return out;
   }
   private clear(sum: Int32Array, i: number, j: number, lo: number, hi: number): boolean {
@@ -162,8 +179,8 @@ export class Space {
     return -1;
   }
   /** Where one gets to from the doors, and how much standing room is cut off. */
-  private flood(lo: number, hi: number, plan = true): { all: boolean; seen: Uint8Array; lost: number } {
-    const { nx, nz } = this, sum = this.sums([], plan), seen = new Uint8Array(nx * nz), goals = this.keys.map((k) => this.nearest(sum, k.x, k.z, [lo, hi], 4)), todo = goals.length && goals[0] >= 0 ? [goals[0]] : [];
+  private flood(lo: number, hi: number, plan = true, lines: readonly Line[] = this.leaves): { all: boolean; seen: Uint8Array; lost: number } {
+    const { nx, nz } = this, sum = this.sums(lines, plan), seen = new Uint8Array(nx * nz), goals = this.keys.map((k) => this.nearest(sum, k.x, k.z, [lo, hi], 4)), todo = goals.length && goals[0] >= 0 ? [goals[0]] : [];
     if (todo.length) seen[todo[0]] = 1;
     while (todo.length) { const c = todo.pop()!, i = c % nx, j = (c - i) / nx; for (const [a, b] of SIDES) { const k = (j + b) * nx + i + a; if (i + a >= 0 && i + a < nx && j + b >= 0 && j + b < nz && !seen[k] && this.clear(sum, i + a, j + b, lo, hi)) { seen[k] = 1; todo.push(k); } } }
     let lost = 0;
@@ -172,10 +189,10 @@ export class Space {
   }
   /** A way on foot round the furniture, corners cut where there is room. If nobody can stand at the goal, or get there, it ends as near as one can. Null when one is stuck fast. */
   route(from: Point, to: Point, lines: readonly Line[] = []): { way: Point[]; there: boolean } | null {
-    let best: { way: Point[]; there: boolean } | null = null;
-    for (const plan of this.real ? [true, false] : [true]) { // round everything first; over rugs and clothes on the floor if there is no other way
+    let best: { way: Point[]; there: boolean } | null = null, least = Infinity;
+    for (const plan of this.real ? [true, false] : [true]) { // round everything first; over rugs and clothes on the floor if there is no other way, or if the goal lies among them
       const sum = this.sums(lines, plan);
-      for (const b of BODIES) { const r = this.search(sum, b, from, to); if (r?.there) return r; best = r ?? best; }
+      for (const b of BODIES) { const r = this.search(sum, b, from, to); if (!r) continue; const e = r.way[r.way.length - 1], d = Math.hypot(e.x - to.x, e.z - to.z) + (r.there ? 0 : 100); if (d < 0.25) return r; if (d < least - 0.1) { least = d; best = r; } }
     }
     return best;
   }
@@ -258,12 +275,17 @@ export class Space {
    * to every side. A dozen of them, spread over the room.
    */
   roomy(n = 14, wish = 0.9): { x: number; z: number; free: number }[] {
-    const { nx, nz } = this, sum = this.sums(), seen = this.keys.length ? this.flood(...BODIES[1]).seen : null, most = Math.round(wish / CELL), free = new Uint8Array(nx * nz); let top = 0;
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (seen && !seen[k]) continue; let r = 0; while (r < most && this.clear(sum, i, j, -r - 1, r + 1)) r++; if (r < 2) continue; free[k] = r; if (this.grid[k] !== KEEP) top = Math.max(top, r); }
-    const doors = top > 0; if (!doors) for (const r of free) top = Math.max(top, r); // a room so small that its doors sweep all of it
-    const list: number[] = []; for (let k = 0; k < free.length; k++) if (free[k] === top && top > 0 && !(doors && this.grid[k] === KEEP)) list.push(k);
-    const out: { x: number; z: number; free: number }[] = [], at = (k: number) => ({ x: this.x0 + ((k % nx) + 0.5) * CELL, z: this.z0 + (Math.floor(k / nx) + 0.5) * CELL, free: (free[k] + 0.5) * CELL });
-    while (out.length < n && list.length) { let best = 0, far = -1; for (let q = 0; q < Math.min(24, list.length); q++) { const i = this.rng.int(0, list.length - 1), p = at(list[i]), d = Math.min(9, ...out.map((o) => Math.hypot(o.x - p.x, o.z - p.z))); if (d > far) { far = d; best = i; } } out.push(at(list[best])); list.splice(best, 1); }
+    const { nx, nz } = this, solid = !this.real, sum = this.sums(this.leaves, solid), plan = this.sums(this.leaves), seen = this.keys.length ? this.flood(...BODIES[1], solid).seen : null, most = Math.round(wish / CELL), free = new Uint8Array(nx * nz);
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i; if (seen && !seen[k]) continue; let r = 0; while (r < most && this.clear(sum, i, j, -r - 1, r + 1)) r++; if (r >= 2) free[k] = r; }
+    // Out of the doors' way, and not among the clothes on the floor, if there is such a place.
+    const out: { x: number; z: number; free: number }[] = [], at = (k: number) => ({ x: this.x0 + ((k % nx) + 0.5) * CELL, z: this.z0 + (Math.floor(k / nx) + 0.5) * CELL, free: (free[k] + 0.5) * CELL }), good = [(k: number) => this.grid[k] !== KEEP && this.clear(plan, k % nx, Math.floor(k / nx), -2, 2), (k: number) => this.grid[k] !== KEEP, () => true];
+    for (const ok of good) {
+      let top = 0; const list: number[] = []; for (let k = 0; k < free.length; k++) if (free[k] > top && ok(k)) top = free[k];
+      if (!top) continue;
+      const least = top === most ? top : Math.max(2, top - 1); for (let k = 0; k < free.length; k++) if (free[k] >= least && ok(k)) list.push(k); // in a small room 10 cm less, for a better view
+      while (out.length < n && list.length) { let best = 0, far = -1; for (let q = 0; q < Math.min(24, list.length); q++) { const i = this.rng.int(0, list.length - 1), p = at(list[i]), d = Math.min(9, ...out.map((o) => Math.hypot(o.x - p.x, o.z - p.z))); if (d > far) { far = d; best = i; } } out.push(at(list[best])); list.splice(best, 1); }
+      break;
+    }
     return out;
   }
   /** Nearest place to a point, within `reach` metres, where one can stand and get to from the doors. */

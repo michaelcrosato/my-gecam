@@ -16,7 +16,7 @@ async function family(root) {
   return [...all].filter(([pid]) => ours(pid)).map(([pid, x]) => ({ pid, bytes: x.bytes }));
 }
 /** What one program of a game or a test may hold: far more than any needs, far less than the computer has. */
-export const LIMIT = Math.min(6e9, os.totalmem() * 0.4);
+export const LIMIT = +(process.env.GECAM_LIMIT ?? 0) || Math.min(6e9, os.totalmem() * 0.4);
 /** Watches a program and everything it started. `over(worst)` is called once, when one of them holds more than `limit` bytes. Returns the function that ends the watch. */
 export function guard(root, over, { limit = LIMIT, every = 700 } = {}) {
   let on = true, busy = false;

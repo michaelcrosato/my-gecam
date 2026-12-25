@@ -139,12 +139,22 @@ export function street(g: Game, opts: StreetOptions = {}): Street {
   dry.forEach((q, i) => { houses[`house${i + 1}`] = mudHouse(g, `place.desertTown house${i + 1}`, { at: place(q.x, 0.16, q.side * (FRONT + 0.26)), facing: towards(q.side), storeys: q.storeys, flip: i % 2 === 1, rng: rng.fork('mud' + i), lights: 'some' }); });
   const line = (x0: number, z0: number, x1: number, z1: number) => Array.from({ length: 9 }, (_, i) => { const p = place(x0 + ((x1 - x0) * i) / 8, 0.5, z0 + ((z1 - z0) * i) / 8); return p.setY(g.world.ground(p.x, p.z, p.y).y); }), path = Array.from({ length: 9 }, (_, i) => place(-L / 2 + (L * i) / 8, 0, 0));
   const lanes = kind !== 'desert' ? [] : [...(v.crossroads ? [line(0, -58, 0, 58)] : []), line(-L / 2, -16.3, L / 2, -16.3), line(-L / 2, 16.3, L / 2, 16.3)];
-  const cover = covers.map(([x, z, dx, dz, behind, high]) => { const p = place(x, 0.5, z), to = place(x + dx * 5, 0.5, z + dz * 5); p.y = g.world.ground(p.x, p.z, p.y).y; return { at: p, facing: g.world.heading(to, p), behind, high }; });
+  const cover = covers.flatMap(([x, z, dx, dz, behind, high]) => { const p = place(x, 0.5, z), to = place(x + dx * 5, 0.5, z + dz * 5), at = roomFor(g, p, to); return at ? [{ at, facing: g.world.heading(to, p), behind, high }] : []; });
   for (const [n, h] of Object.entries(houses)) s.spots[n] = h.spots.door;
   if (life > 0 && kind !== 'desert') people(g, kind, life, L, line, rng.fork('life'));
   const views: Record<string, number> = { start: along, middle: along, pavement: along, end: (along + 180) % 360 };
   for (const [n, h] of Object.entries(houses)) views[n] = h.views.door;
   return { object: s.object, spots: s.spots, contains: (p) => { const l = s.root.worldToLocal(p.clone()); return Math.abs(l.x) < L / 2 && Math.abs(l.z) < 30; }, path, houses, lanes, cover, views };
+}
+/** Where a body really has room behind a thing, as near to the wished place as can be: chairs, barrels and rubble lie about there. */
+function roomFor(g: Game, p: Vector3, to: Vector3): Vector3 | null {
+  const back = p.clone().sub(to).setY(0).normalize(), side = new Vector3(-back.z, 0, back.x), still = new Vector3();
+  for (const k of [0, 0.15, 0.3, 0.45, 0.6, 0.8]) for (const e of [0, 0.25, -0.25, 0.5, -0.5]) {
+    const q = p.clone().addScaledVector(back, k).addScaledVector(side, e); q.y = g.world.ground(q.x, q.z, p.y).y;
+    const b = { position: q.clone(), velocity: still.set(0, 0, 0), radius: 0.28, height: 1.75 }; g.world.walk(b, 1 / 60);
+    if (Math.hypot(b.position.x - q.x, b.position.z - q.z) < 0.04 && Math.abs(b.position.y - q.y) < 0.06) return q;
+  }
+  return null;
 }
 /** Who walks and drives there. */
 const WALK: Partial<Record<StreetKind, readonly string[]>> = {

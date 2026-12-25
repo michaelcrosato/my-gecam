@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, LinearFilter, Matrix4, Mesh, MeshStandardMaterial, RGBAFormat, Vector3 } from 'three/webgpu';
 import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import { fail, options } from '../../core/errors.ts';
+import { Random } from '../../core/random.ts';
 import { tame } from './brush.ts';
 import { Flora } from './flora.ts';
 import { Ground, type GroundOptions, laneMap, type P2, wander } from './ground.ts';
@@ -35,7 +36,7 @@ export class Open extends Planter {
   readonly bright: number;
 
   constructor(g: Game, name: string, o: { size: number; far: number; seed: number; shape: GroundOptions['shape']; paths?: { points: P2[]; width: number }[]; streams?: { points: P2[]; width: number }[]; floor: FloorSheets; wear: (x: number, z: number, g: Ground) => [number, number, number, number]; leaf: string[]; bark: string[]; surface: (x: number, z: number, g: Ground) => Surface; stone?: string; moss?: number; cells?: number; bright?: number; /** Resolution of the barks, and how dark they are. */ barkSize?: number; dark?: number }) {
-    super(g, g.rng.fork(`${name} ${o.seed}`)); this.half = o.size / 2; this.root.name = name; this.bright = o.bright ?? 1;
+    super(g, new Random(1).fork(`${name} ${o.seed}`)); this.half = o.size / 2; this.root.name = name; this.bright = o.bright ?? 1;
     g.scene.add(this.root);
     const total = o.size + o.far * 2, where = 'place.' + name;
     this.ground = new Ground({ beside: { claims: () => (g.world as any).claims ?? [], owner: this.root, half: this.half + 8 }, size: total, seed: o.seed, inner: this.half, cells: o.cells ?? 1024, shape: o.shape, trails: o.paths, streams: o.streams, surface: (x, z, q) => (weather.snow.value > 0.5 ? 'snow' : o.surface(x, z, q)) });
@@ -80,7 +81,7 @@ export interface Spread extends Built { height(x: number, z: number): number; cl
 // ------------------------------------------------------------------------------------------------ countryside
 export interface CountrysideOptions { /** Metres across. Default 300. */ size?: number; /** Lanes as lists of points. Default: one across, one joining it. */ lanes?: readonly (readonly [number, number][])[]; /** Farm buildings by the lane. Default true. */ farm?: boolean; /** Wooden power line along the lane. Default true. */ wires?: boolean; /** 0 flat .. 1 hilly. */ hills?: number; seed?: number }
 export function countryside(g: Game, opts: CountrysideOptions = {}): Spread {
-  const o = options('place.countryside', opts, { size: ['positive', 300], lanes: 'array?', farm: ['boolean', true], wires: ['boolean', true], hills: ['number', 0.4], seed: ['integer', 3] }), half = o.size / 2, s = o.seed * 5.7, R = g.rng.fork('fields ' + o.seed);
+  const o = options('place.countryside', opts, { size: ['positive', 300], lanes: 'array?', farm: ['boolean', true], wires: ['boolean', true], hills: ['number', 0.4], seed: ['integer', 3] }), half = o.size / 2, s = o.seed * 5.7, R = new Random(1).fork('fields ' + o.seed);
   if (o.size < 60 || o.size > 700) fail('place.countryside', `the size is ${o.size} m`, 'use 60 to 700.');
   const far = 170, month = +(((g as any).spec?.date as string | undefined) ?? '1994-07').slice(5, 7), winter = month >= 12 || month <= 3, autumn = month >= 10 && month < 12, late = month === 9, given = o.lanes ? lines('place.countryside', o.lanes) : [[[-half - far, 14], [-half * 0.4, 4], [half * 0.35, -6], [half + far, 10]], [[-half * 0.05, 0], [half * 0.05, -half * 0.5], [-half * 0.1, -half - far]]] as P2[][], lanes = given.map((l, i) => ({ points: wander(l, o.seed + i, 0.7), width: i ? 2.6 : 3.4 }));
   // Fields: cells of an uneven net, each with its own crop; hedges stand on the lines between them.

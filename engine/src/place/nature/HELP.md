@@ -1,7 +1,7 @@
 # g.place: forest, wilderness, countryside, desert, shore, park, trees - and backdrops
 
 One call makes the whole place: ground, plants, collision, wind, seasons. The game's `date` decides leaves and snow line, `weather`
-decides fog and falling snow. North is -Z. Everything stands round [0, 0]. Give `seed` for another place of the same kind.
+decides fog and falling snow. North is -Z. Round [0, 0]. `seed: 7` is one place for ever; a `forest` without it follows the run.
 Places join: put a wood, park or fields beside or round a building, in any order; nature levels its land at the yard and keeps its trees out.
 
 ```ts

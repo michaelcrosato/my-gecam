@@ -136,6 +136,37 @@ describe('in the browser', { timeout: 1200000 }, () => {
   });
 });
 
+describe('homes by the dozen', { timeout: 1200000 }, () => {
+  let s: any; const on = <T>(fn: (b: any, g: any, a: any) => T, a: unknown = null): Promise<T> => s.page.eval(`((f, a) => f(gecam.session.state, gecam.session.run, a))(${fn}, ${JSON.stringify(a)})`), run = async (seed: number) => { await s.call('begin', false, seed); await s.call('advance', 0.3, 0.3); }; // a few pictures, too: only then does the renderer let go of the last run
+  before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/homes'), { gpu: process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, width: 320, height: 240 }); });
+  after(async () => { await s?.close(); });
+  const PLAIN = { street: false, garden: false, cars: 0 }, KINDS: [string, object][] = [['rowhouse', { street: false, cars: 0 }], ['house', PLAIN], ['cabin', {}], ['rooms', {}], ['shop', {}], ['diner', {}], ['office', {}], ['warehouse', {}], ['gardenCentre', {}]];
+  test('a word means one house, whatever the run and whatever was drawn before', async () => {
+    const all = (kinds: [string, object][], seed: unknown) => on((b, g, { kinds, seed }) => { for (let i = 0; i < g.time * 300 + 7; i++) g.rng.next(); return kinds.map(([k, o]: any) => b.print(b.make(k, seed === null ? o : { ...o, seed }))); }, { kinds, seed });
+    await run(1); const a = await all(KINDS, 'maple street'), c = await all(KINDS, 'oak street'), n = await all(KINDS.slice(0, 2), 7); await run(4242); await on((_b, g) => { for (let i = 0; i < 911; i++) g.rng.next(); }); const b = await all(KINDS, 'maple street'), m = await all(KINDS.slice(0, 2), 7);
+    KINDS.forEach(([k], i) => { assert.equal(a[i], b[i], `${k}: 'maple street' is two different places`); assert.notEqual(a[i], c[i], `${k}: every word gives the same place`); }); assert.deepEqual(n, m);
+  });
+  test('without a seed the house follows the run', async () => { const one = async (seed: number) => { await run(seed); return on((b) => b.things(b.make('rowhouse', { street: false, cars: 0 }))); }; const a = await one(1), b = await one(2), c = await one(1); assert.notDeepEqual(a, b); assert.deepEqual(a, c); });
+  test('houses in a street are fixed if the street is, and one house is furnished alike by day and by night', async () => {
+    const street = (seed: string | null) => on((b, _g, seed) => { const t = b.make('street', { kind: 'rowhouses', length: 60, enter: 2, life: 0, cars: 0, ...(seed ? { seed } : {}) }); return Object.values(t.houses).map((h) => b.things(h)); }, seed);
+    await run(1); const a = await street('maple street'), x = await street(null); await run(77); const b = await street('maple street'), y = await street(null); assert.deepEqual(a, b); assert.notDeepEqual(a[0], a[1]); assert.notDeepEqual(x, y);
+    const hour = (t: string) => on((b, g, t) => { g.sky.time = t; b.steps(2); return ['rowhouse', 'house'].map((k) => b.things(b.make(k, { street: false, garden: false, cars: 0, seed: 'maple street' }.garden === false && k === 'rowhouse' ? { street: false, cars: 0, seed: 'maple street' } : { street: false, garden: false, cars: 0, seed: 'maple street' }))); }, t);
+    assert.deepEqual(await hour('1994-05-20 13:00'), await hour('1994-05-20 23:30'));
+  });
+  test('60 houses: every door and flight can be walked, every room, closet and hiding place reached, halls are wide enough for two', async () => {
+    const STATES = ['lived_in', 'squalid', 'abandoned', 'tidy', 'christmas'], list = Array.from({ length: 60 }, (_, i) => [['rowhouse', { street: false, cars: 0 }], ['house', { ...PLAIN, kind: 'colonial' }], ['house', { ...PLAIN, kind: 'ranch' }], ['cabin', {}]][i % 4].map((q: any) => (typeof q === 'string' ? q : { ...q, seed: `seed ${i}`, state: STATES[(i >> 2) % 5], clutter: [undefined, 1, 0.3][i % 3] })));
+    for (let i = 0; i < 60; i += 10) { await run(i + 1); const bad = await on((b, _g, list) => list.flatMap(([k, o]: any) => { const h = b.make(k, o); return [...b.faults(h), ...(h.closets.length < 2 ? ['no closets'] : [])].map((q) => `${k} ${o.kind ?? ''} "${o.seed}" ${o.state}: ${q}`); }), list.slice(i, i + 10)); assert.deepEqual(bad, []); }
+  });
+  test('nobody is seen through a shut door, whatever kind it is', async () => {
+    await run(3); const r = await on((b, _g, kinds) => { let doors = 0; const bad = kinds.flatMap(([k, o]: any) => { const h = b.make(k, { ...o, seed: 'doors' }); doors += h.doors.length; return b.leaks(h, 40, 12).map((q: string) => `${k} ${q}`); }); return { doors, bad }; }, KINDS);
+    assert.ok(r.doors > 45, `${r.doors} doors`); assert.deepEqual(r.bad, []);
+  });
+  test('closets open, hold somebody, and a way leads there', async () => {
+    await run(5); const r = await on((b, g) => { const h = b.make('rowhouse', { street: false, cars: 0, seed: 'closet' }), c = h.closets[0], from = h.rooms[c.room].at, end = () => { const w = g.world.path(from, c.at); return w[w.length - 1].distanceTo(c.at); }, out: any = { kinds: [...new Set(h.hides.map((q: any) => q.kind))], room: h.roomAt(c.at), listed: Object.keys(h.rooms).join(' ') }; b.shut(h); c.door.locked = true; out.locked = end(); c.door.locked = false; c.door.open(0.05); b.steps(12); out.open = end(); out.seen = g.world.sees(b.up(c.door.position.clone().lerp(c.at, -1.5), 1.6), b.up(c.at, 1.3)); out.front = Math.abs(((c.facing - g.world.heading(c.door.position, c.at) + 540) % 360) - 180); return out; });
+    assert.ok(r.kinds.includes('closet')); assert.equal(r.room, 'bedroom'); assert.doesNotMatch(r.listed, /closet/); assert.ok(r.locked > 0.3, `${r.locked}`); assert.ok(r.open < 0.2, `${r.open}`); assert.equal(r.seen, true); assert.ok(r.front < 1);
+  });
+});
+
 describe('a town to fight in', { timeout: 600000 }, () => {
   let s: any;
   before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/town'), { gpu: process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, width: 320, height: 240 }); await s.call('begin', false, 1); await s.call('advance', 0.3, 0); });

@@ -2,13 +2,13 @@ import { Box3, Group, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Vector3 }
 import type { Built, Facing, Game, Place } from '../../contract.ts';
 import type { Random } from '../../core/random.ts';
 import type { Lamp } from '../../light/lamps.ts';
-import { Door, type DoorSpec, sfx } from './doors.ts';
+import { Door, type DoorSpec, sfx, SIDE } from './doors.ts';
 import { Room, STATES, type State } from './furnish.ts';
 import { Look } from './look.ts';
 import { Builder, Solids, type V3 } from './mesh.ts';
 import { HALF, type Plan, type PlanRoom, type RoomType, type Wall } from './plan.ts';
 import { furnish } from './recipes.ts';
-import { buildShell, type OutsideLook, type RoomLook, type Shell, swingOf } from './shell.ts';
+import { buildShell, hang, hingeOf, type OutsideLook, type RoomLook, type Shell, swingOf } from './shell.ts';
 import { groundThere } from './surround.ts';
 import { Buildings, type Building, type RoomLamp, toggle } from './system.ts';
 
@@ -94,14 +94,14 @@ export function construct(s: Spec): BuiltHouse {
   zone('outside'); zone('always');
   const styles = plan.rooms.map((r, i) => { const st = (r.extra.state ?? s.state) as State, u = usualLook(r, st, rng.fork('look' + i), look); return s.looks ? s.looks(r, u, look) : u; });
   const shell: Shell = { plan, b, solids, look, rng: rng.fork('shell'), rooms: styles, outside: s.outside, zone: zoneOf, windows: [], doors: [] };
-  buildShell(shell);
+  hang(plan); buildShell(shell);
   const spots: Record<string, V3> = {}, rooms: (Room | null)[] = [], c: Construction = { outer: [], ground: s.ground ?? groundThere(g, s.at.x, s.at.y, s.at.z), g, root, b, solids, look, rng, plan, shell, zone, rooms, night, spots };
 
   // Doors.
   const doors: Door[] = [], byOpening = new Map<object, Door>();
   shell.doors.forEach((d) => {
     const o = d.o.o as DoorSpec & { none?: boolean }, w = d.wall, x = w.axis === 'x', name = (i: number) => (i < 0 ? 'outside' : plan.rooms[i].name);
-    const swing = swingOf(plan, w, d.o), sign = swing === 'high' ? 1 : -1, J = 0.028, room = swing === 'high' ? w.high : w.low, nearA = d.o.a - w.a < w.b - d.o.b, hinge = o.hinge ?? (nearA ? 'a' : 'b'), age = STATES[(plan.rooms[Math.max(w.low, w.high)].extra.state ?? s.state) as State].age;
+    const swing = swingOf(plan, w, d.o), sign = swing === 'high' ? 1 : -1, J = 0.028, room = swing === 'high' ? w.high : w.low, hinge = hingeOf(w, d.o), age = STATES[(plan.rooms[Math.max(w.low, w.high)].extra.state ?? s.state) as State].age;
     const along = hinge === 'a' ? d.o.a + J + 0.003 : d.o.b - J - 0.003, off = w.c + sign * (HALF - 0.02), at: V3 = x ? [along, d.y, off] : [off, d.y, along], yaw = x ? (hinge === 'a' ? 0 : Math.PI) : hinge === 'a' ? -Math.PI / 2 : Math.PI / 2;
     const tip: V3 = [-Math.sin(yaw), 0, -Math.cos(yaw)], way = (x ? tip[2] : tip[0]) * sign > 0 ? 1 : -1;
     const door = new Door(g, { root: zone('always') as Group, at, yaw, way, width: d.width, height: d.height, rooms: [name(w.low), name(w.high)], look, across: x ? [0, 0, 1] : [1, 0, 0], high: swing === 'high', spec: { age, ...o } });
@@ -117,7 +117,7 @@ export function construct(s: Spec): BuiltHouse {
   const switches: { m: Room; at: V3 | null }[] = [];
   plan.rooms.forEach((r, i) => {
     const m = new Room({ g, plan, index: i, look, rng: rng.fork('room' + i + r.name), b, solids, zone: zone(zoneOf(i)), zoneName: zoneOf(i), state: (r.extra.state ?? s.state) as State, clutter: r.extra.clutter ?? s.clutter, night, windows: shell.windows.filter((w) => w.inside === i), lit: lit[i], height: styles[i].ceilingAt });
-    for (const d of shell.doors) { const w = d.wall; if (w.low !== i && w.high !== i) continue; const high = w.high === i, into = byOpening.get(d.o)!.sweeps(high); m.space.keepDoor(w.axis === 'x' ? d.x : d.wall.c + (high ? HALF : -HALF), w.axis === 'x' ? d.wall.c + (high ? HALF : -HALF) : d.z, d.width, w.axis, high ? 1 : -1, into); }
+    for (const d of shell.doors) { const w = d.wall; if (w.low !== i && w.high !== i) continue; const high = w.high === i, into = byOpening.get(d.o)!.sweeps(high); m.space.keepDoor(w.axis === 'x' ? d.x : d.wall.c + (high ? HALF : -HALF), w.axis === 'x' ? d.wall.c + (high ? HALF : -HALF) : d.z, d.width, w.axis, high ? 1 : -1, into); if (into) m.space.leaf(byOpening.get(d.o)!.reach); }
     for (const { wall: w, high } of plan.around(i)) for (const o of w.openings) if (o.kind === 'arch') { const q = (o.a + o.b) / 2, e = w.c + (high ? HALF : -HALF); m.space.keepDoor(w.axis === 'x' ? q : e, w.axis === 'x' ? e : q, o.b - o.a, w.axis, high ? 1 : -1, false); }
     rooms.push(m);
     if (r.type !== 'closet') switches.push({ m, at: m.socketsAndSwitch() });
@@ -222,7 +222,8 @@ function hidden(g: Game, plan: Plan, rooms: (Room | null)[], doors: Door[], worl
     if (r.type !== 'closet') return;
     const m = rooms[i], door = doors.find((d) => d.rooms.includes(r.name)); if (!m || !door) return;
     const c = r.extra.closet !== undefined ? { x: (m.space.x0 + m.space.x1) / 2, z: (m.space.z0 + m.space.z1) / 2 } : m.space.stand({ far: true }), at = world([c.x, floor(i), c.z]);
-    closets.push({ door, at, facing: g.world.heading(door.position, at), room: door.rooms[door.rooms[0] === r.name ? 1 : 0] });
+    const k = door.rooms[0] === r.name ? 0 : 1; if (r.extra.closet !== undefined) door.sides[k].copy(at); // no room for a whole step
+    closets.push({ door, at, facing: g.world.heading(door.position, at), room: door.rooms[1 - k] });
   });
   for (const c of closets) hides.push({ kind: 'closet', at: c.at.clone(), facing: c.facing, room: c.room, low: false, door: c.door });
   /** Free floor near a point of a room, on foot from its doors. */
@@ -232,7 +233,7 @@ function hidden(g: Game, plan: Plan, rooms: (Room | null)[], doors: Door[], worl
   // Behind the door, on the side of the hinges, where the open leaf covers one; else on the other side, out of sight until somebody is in the room.
   for (const d of doors) {
     const into = d.sweeps(true) ? 1 : 0, name = d.rooms[into], i = plan.rooms.findIndex((r) => r.name === name); if (i < 0 || plan.rooms[i].type === 'closet' || closets.some((c) => c.door === d)) continue;
-    const inv = d.object.parent!, mid = inv.worldToLocal(d.position.clone()), hinge = d.object.position, along = Math.abs(hinge.x - mid.x) > Math.abs(hinge.z - mid.z), s = Math.sign(along ? hinge.x - mid.x : hinge.z - mid.z), side = inv.worldToLocal(d.sides[into].clone()).sub(mid), k = d.width / 2 + 0.36, w = 0.42 / 0.75, from = d.sides[1 - into], over = d.sides[0].clone().sub(d.sides[1]).setY(0).normalize(), a = new Vector3(-over.z, 0, over.x);
+    const inv = d.object.parent!, mid = inv.worldToLocal(d.position.clone()), hinge = d.object.position, along = Math.abs(hinge.x - mid.x) > Math.abs(hinge.z - mid.z), s = Math.sign(along ? hinge.x - mid.x : hinge.z - mid.z), side = inv.worldToLocal(d.sides[into].clone()).sub(mid), k = d.width / 2 + 0.36, w = 0.42 / SIDE, from = d.sides[1 - into], over = d.sides[0].clone().sub(d.sides[1]).setY(0).normalize(), a = new Vector3(-over.z, 0, over.x);
     for (const e of [s, -s]) {
       const at = free(i, mid.x + (along ? e * k : 0) + side.x * w, mid.z + (along ? 0 : e * k) + side.z * w, 0.2);
       if (!at || [0, 0.3, -0.3].some((q) => g.world.sees(up(from, 1.6).addScaledVector(a, q), up(at, 1.35), [d.solid]))) continue; // no room, or seen past the frame

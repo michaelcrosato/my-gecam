@@ -254,6 +254,8 @@ export function insideCloset(m: Room): void {
   const { r, t, space } = m, w = t.wood(m.age > 0.6 ? 'grey' : 'oak');
   const back = space.edges.filter((e) => !e.doors.length).sort((p, q) => q.b - q.a - (p.b - p.a))[0]; if (!back) return;
   m.hang(back, (back.a + back.b) / 2, () => { const l = back.b - back.a; t.b.box(w, -l / 2, 1.8, 0, l / 2, 1.822, 0.36, undefined, 'x'); for (let x = -l / 2 + 0.2; x < l / 2 - 0.15; x += r.range(0.26, 0.4)) if (r.chance(0.8)) t.b.at(x, 1.822, 0.17, r.bell(8), () => t.dye(r.pick(['#8a6d48', '#77603f', '#a08a64', '#5a5650']), (q) => t.b.block(q, 0, 0, 0, r.range(0.16, 0.26), r.range(0.1, 0.22), 0.24), true)); });
+  // On the rail behind, too, with a gap in the middle: whoever hides stands between the coats.
+  { const l = back.b - back.a, n = l > 1.6 ? 5 : 3, which: number[] = r.shuffle([0, 1, 2, 4, 5]).slice(0, n); which[n >> 1] = undefined as never; if (m.state === 'abandoned') which[r.pick([0, n - 1])] = undefined as never; m.hang(back, (back.a + back.b) / 2, () => t.coats(l - 0.06, which, 1.66)); }
   for (const e of space.edges) if (e !== back && !e.doors.length && e.b - e.a > 0.5) { m.hang(e, (e.a + e.b) / 2, () => t.coats(Math.min(0.62, e.b - e.a - 0.08), r.shuffle([0, 1, 2, 3, 4]).slice(0, m.state === 'abandoned' ? 1 : 2), 1.62)); if (r.chance(0.6)) { const al = e.axis === 'x', off = e.plane + e.sign * 0.1; m.at({ x: al ? (e.a + e.b) / 2 : off, z: al ? off : (e.a + e.b) / 2, facing: al ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270 }, () => t.shoe()); } }
 }
 

@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Matrix4, Mesh, Object3D, RGBAFormat, UnsignedByteType, Vector3 } from 'three/webgpu';
 import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import { choose, fail, options } from '../../core/errors.ts';
+import { Random } from '../../core/random.ts';
 import { type Soft, tame } from './brush.ts';
 import { Flora } from './flora.ts';
 import { Ground, type P2, wander, woodland } from './ground.ts';
@@ -85,7 +86,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const o = options('place.forest', opts, { size: ['positive', 150], at: ['point', [0, 0]], kind: 'string?', density: ['positive', 1], hills: ['number', 0.5], paths: ['array|number', 1], clearings: ['array|number', 0], stream: ['boolean|array', false], mist: 'number?', snow: 'number?', undergrowth: ['number', 1], seed: 'number?' });
   if (o.size < 20 || o.size > 600) fail('place.forest', `the size is ${o.size} m`, 'use 20 to 600; 150 takes about a minute to cross on foot. For more, use g.place.wilderness.');
   const spec = (g as any).spec as { date?: string; weather?: string } | undefined, month = +(spec?.date ?? '1994-10').slice(5, 7), kind = (o.kind ?? (month >= 12 || month <= 3 ? 'bare' : month >= 10 ? 'autumn' : 'summer')) as ForestKind;
-  const W = choose('place.forest', 'kind of forest', kind, WOODS), seed = (o.seed ?? Math.floor(g.rng.fork('forest').range(1, 1e6))) % 100000, r = g.rng.fork('forest ' + seed), half = o.size / 2, rim = 62, at = [o.at[0], o.at[o.at.length - 1]] as P2;
+  const W = choose('place.forest', 'kind of forest', kind, WOODS), seed = (o.seed ?? Math.floor(g.rng.fork('forest').range(1, 1e6))) % 100000, chance = o.seed === undefined ? g.rng : new Random(1), r = chance.fork('forest ' + seed), half = o.size / 2, rim = 62, at = [o.at[0], o.at[o.at.length - 1]] as P2;
   const line = (list: unknown, what: string): P2[] => { if (!Array.isArray(list) || list.length < 2 || list.some((p) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite))) fail('place.forest', `${what} is not a list of places`, `write it as [[0, 40], [5, 0], [-20, -45]]: at least two points, each [x, z].`); return list as P2[]; };
   // Where people and water go.
   const holes = (typeof o.clearings === 'number' ? [...Array(o.clearings)].map(() => ({ at: [at[0] + r.range(-0.36, 0.36) * o.size, at[1] + r.range(-0.36, 0.36) * o.size] as P2, radius: r.range(6, 11) })) : o.clearings) as { at: P2; radius: number }[];
@@ -137,7 +138,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   g.engine.use('forest ' + (root.id), system, -1);
 
   function plant(): void {
-    const q = g.rng.fork('planting ' + seed), filled = occupied(g, [root]), taken = (x: number, z: number, r: number): boolean => filled(x, z, r) || ground.covered(x, z, r), room = new Spacing(6), total = half + rim - 3, near = half + 24;
+    const q = chance.fork('planting ' + seed), filled = occupied(g, [root]), taken = (x: number, z: number, r: number): boolean => filled(x, z, r) || ground.covered(x, z, r), room = new Spacing(6), total = half + rim - 3, near = half + 24;
     // A handful of individuals of each kind, seen from all sides and at slightly different sizes.
     interface Sort { kind: number; tree: ReturnType<typeof grow>; at: Matrix4[]; young: boolean }
     const pictured: { tree: ReturnType<typeof grow>; look: { far: number; parts: any } }[] = [], sorts = new Map<string, Sort[]>(), make = (name: string, s: any, n: number, young: boolean) => { sorts.set(name, [...Array(n)].map((_, i) => { const tree = grow(s, seed + i * 17 + name.length * 131), f = young ? [8, 20, 46] : [18, 46], looks: { far: number; parts: any }[] = f.map((far, l) => ({ far, parts: shapeTree(tree, l as 0, sheets.layer, leaves.layer) })); if (!young) { looks.push({ far: 400, parts: {} }); pictured.push({ tree, look: looks[2] }); } return { tree, young, at: [] as Matrix4[], kind: flora.kind({ name, looks, radius: Math.max(tree.height * 0.56, tree.span * 1.3), middle: tree.height * 0.5, soft: young ? { give: 1, high: tree.height, wide: tree.span, sound: name === 'brush' ? 'twigs' : 'leaves' } : /^pole/.test(name) ? { give: 0.1, high: tree.height, wide: 0.3, sound: 'twigs' } : undefined }) }; })); };

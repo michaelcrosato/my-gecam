@@ -64,6 +64,8 @@ export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: num
 }
 
 let hidden: MeshBasicMaterial | null = null;
+/** From the middle of a door to where one stands on either side: furniture keeps clear of a body there. */
+export const SIDE = 0.64;
 /** A real door: swings, creaks, is solid where it is, can be locked, knocked at and kicked in. */
 export class Door {
   /** Turn and move nothing here yourself; use open(), close(). */
@@ -116,13 +118,15 @@ export class Door {
     g.world.add(solid, { solid: 'mesh', moves: true, surface: s.style === 'metal' ? 'metal' : 'wood' });
     const mid = new Vector3(o.at[0] + Math.cos(o.yaw) * (o.width / 2), o.at[1], o.at[2] - Math.sin(o.yaw) * (o.width / 2)), n = new Vector3(...o.across);
     this.position.copy(o.root.localToWorld(mid.clone()));
-    this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -0.75))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, 0.75)));
+    this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -SIDE))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, SIDE)));
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
     g.player.usable(at, { weak: true, label: 'Open the door', use: () => void this.open(this.towards(g.player.position) ? 0.6 : 1.1), reach: 1.9, when: () => can() && this.angle < 8 && !this.locked });
     g.player.usable(this.knob, { weak: true, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && this.angle >= 8 && !this.broken });
     g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 });
     g.player.usable(at, { weak: true, label: 'Try the door', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 });
   }
+  /** The leaf on the plan when it stands open as wide as it goes: from its hinge to its edge. */
+  get reach(): readonly [number, number, number, number] { const h = this.object.position, a = this.rest + this.way * this.max * RAD; return [h.x, h.z, h.x + Math.cos(a) * this.width, h.z - Math.sin(a) * this.width]; }
   /** Does it swing into the room on the high side (south or east) of its wall? */
   sweeps(high: boolean): boolean { return this.toHigh === high; }
   get moving(): boolean { return this.t < 1; }
