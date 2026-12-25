@@ -42,6 +42,12 @@ describe('filming', { timeout: 1500000 }, () => {
       assert.ok(mean(v.map((x) => x[0])) < 0.08, `${side}: her head before his in ${(mean(v.map((x) => x[0])) * 100).toFixed(0)} % of the time`); assert.ok(mean(v.map((x) => x[1])) < 0.05, `${side}: only her hair in ${(mean(v.map((x) => x[1])) * 100).toFixed(0)} %`);
     }
   });
+  test('somebody unseen walks along a way with the camera, in his time, and looks at what he is told', async () => {
+    await begin({ scene: `(g) => { globalThis.tent = g.props.add('camping_tent', { at: [2, -12] }); g.run(function* () { yield 0.2; globalThis.walk = g.cam.along([[12, 8], [9, 1], [4, -4], [2.6, -8.6]], tent, { seconds: 6, height: 1.9 }); yield walk; globalThis.there = g.time; }); return {}; }` });
+    const v = await steps(8, `(g, i) => (i > 20 && i % 6 === 0 ? [g.cam.position.x, g.cam.position.y - g.world.ground(g.cam.position.x, g.cam.position.z).y, g.cam.position.z, +inside(where(g, tent.position))] : undefined)`), jumps = v.slice(1).map((p, i) => Math.hypot(p[0] - v[i][0], p[2] - v[i][2]));
+    assert.ok(Math.max(...jumps) < 0.75, `a step of ${Math.max(...jumps).toFixed(2)} m in a tenth of a second`); assert.ok(v.every((p) => p[1] > 1.6 && p[1] < 2.2), 'the lens at its height'); assert.ok(mean(v.map((p) => p[3])) > 0.9); const end = v.at(-1)!; assert.ok(Math.hypot(end[0] - 2.6, end[2] + 8.6) < 0.7); const there = await run('() => there'); assert.ok(Math.abs(there - 6.2) < 0.2, `there after ${there}`);
+    await assert.rejects(run('(g) => g.cam.along([3, 4])'), /at least two places/);
+  });
   test('a parked car can be filmed, and its driver', async () => {
     await begin({ scene: `(g) => { globalThis.car = g.vehicles.add('sedan_us', { at: [6, -14], facing: 60 }); g.player.warp([0, 0], 25); return {}; }` }); await steps(1.5, () => undefined); assert.equal(await run(`(g) => g.cam.shot(car).seen`), true); await run(`(g) => { g.cam.film(car, { style: 'documentary' }); }`); await steps(5, () => undefined); const [far, up] = await run(`(g) => [Math.hypot(g.cam.position.x - car.position.x, g.cam.position.z - car.position.z), g.cam.position.y]`); assert.ok(far > 2.4 && far < 10 && up < 2.1, `${far.toFixed(1)} m away, ${up.toFixed(1)} m up`);
   });

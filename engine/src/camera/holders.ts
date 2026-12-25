@@ -197,6 +197,40 @@ export class Stand implements Holder {
   }
 }
 
+/** Somebody nobody sees walks along a way with the camera and looks at something: the hand that filmed another tape, an intruder's eyes, the opening shot. */
+export class Walker implements Holder {
+  readonly motion: BodyMotion;
+  /** Has arrived. He stands there and goes on filming. */
+  done = false;
+  subject: Vector3 | null = null;
+  private g: Game; private way: Vector3[]; private at: number[] = [0]; private look: Target | Vector3 | null; private seconds: number; private stress: number; private lower: number; private t = 0; private began = false; private was = new Vector3(); private aim = new Vector3();
+  private c: Carrier = { position: new Vector3(), speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
+  constructor(g: Game, way: Vector3[], look: Target | Vector3 | null, o: { hold: HoldId; seconds?: number; height?: number; stress: number }, seed: number) {
+    this.g = g; this.way = way; this.look = look; this.stress = o.stress; this.motion = new BodyMotion(HOLDS[o.hold], seed); this.lower = (o.height ?? HOLDS[o.hold].height) - HOLDS[o.hold].height;
+    for (let i = 1; i < way.length; i++) this.at.push(this.at[i - 1] + Math.hypot(way[i].x - way[i - 1].x, way[i].z - way[i - 1].z)); this.seconds = o.seconds ?? Math.max(0.5, this.at[this.at.length - 1] / 1.2);
+  }
+  get shake() { return this.motion.shake; }
+  set shake(x: number) { this.motion.shake = x; }
+  get handling() { return this.motion.handling; }
+  get body() { return { position: this.c.position, speed: this.c.speed, stepped: this.motion.stepped }; }
+  fresh(): void { this.motion.restart(); }
+  /** So many metres on, round the corners and not across them. */
+  private spot(d: number, out: Vector3): Vector3 {
+    const W = this.way, A = this.at; let i = 1; while (i < A.length - 1 && A[i] < d) i++; if (W.length < 2) return out.copy(W[0]);
+    const k = Math.min(1, Math.max(0, (d - A[i - 1]) / (A[i] - A[i - 1] || 1))), a = W[Math.max(0, i - 2)], b = W[i - 1], c = W[i], e = W[Math.min(W.length - 1, i + 1)], f = (p: number, q: number, r: number, s: number) => 0.5 * (2 * q + (r - p) * k + (2 * p - 5 * q + 4 * r - s) * k * k + (3 * q - p - 3 * r + s) * k * k * k);
+    return out.set(f(a.x, b.x, c.x, e.x), f(a.y, b.y, c.y, e.y), f(a.z, b.z, c.z, e.z));
+  }
+  step(dt: number, eye: Eye): void {
+    this.t += dt; const c = this.c, L = this.at[this.at.length - 1], k = Math.min(1, this.t / this.seconds), soft = Math.min(0.2, 0.7 / this.seconds), go = (x: number) => (x < soft ? (x * x) / (2 * soft) : x > 1 - soft ? 1 - soft - ((1 - x) * (1 - x)) / (2 * soft) + soft / 2 - soft / 2 : x - soft / 2) / (1 - soft); // starts and stops as legs do
+    const p = this.spot(L * Math.min(1, Math.max(0, go(k))), v), y = this.g.world.ground(p.x, p.z, p.y + 1).y; p.y = Number.isFinite(y) && Math.abs(y - p.y) < 2.5 ? y : p.y;
+    c.speed = this.began ? Math.min(6, Math.hypot(p.x - this.was.x, p.z - this.was.z) / dt) : 0; this.was.copy(p); c.position.copy(p); c.stress = this.stress; if (k >= 1) this.done = true;
+    const lens = w.set(p.x, p.y + this.motion.spec.height + this.lower, p.z), to = this.aim; if (this.look instanceof Vector3) to.copy(this.look); else if (this.look) { placeOf(this.look, to); const m = this.look as Person; if (typeof m.joint === 'function') m.joint('chest').getWorldPosition(to); else to.y += 0.5; } else { this.spot(Math.min(L, L * k + 2.5), to); to.y = lens.y - 0.15; if (k >= 1 || Math.hypot(to.x - p.x, to.z - p.z) < 0.4) to.set(p.x + Math.sin(c.heading), lens.y - 0.1, p.z - Math.cos(c.heading)); } // without anything to look at he looks where he goes
+    (this.subject ??= new Vector3()).copy(to); c.heading = headingTo(lens, to); c.pitch = pitchTo(lens, to); if (!this.began) { this.began = true; this.motion.restart(); }
+    this.motion.step(dt, c); eye.position.copy(this.motion.position); eye.position.y += this.lower; eye.quaternion.copy(this.motion.quaternion);
+  }
+  hit(s: number): void { this.motion.hit(s * 4, s * 2, s * 2); }
+}
+
 export interface FilmStyle {
   hold: HoldId;
   /** Metres to the subject, and how far that may stretch before the operator moves. */

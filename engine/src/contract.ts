@@ -223,6 +223,8 @@ export interface CamPart extends System {
   mount(on: Vehicle | Object3D, at: string | [number, number, number], o?: { look?: [number, number]; fov?: number; stiff?: number }): void;
   /** The views of the camera button (controls 'drive' and 'fly'): mount names, points, or functions. Starts with the first, each press is a hard cut to the next. */
   views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void;
+  /** Somebody nobody sees walks along these places with the camera and looks at something, or where he goes: another tape, an intruder's eyes, an opening shot. `height` of the lens in metres, `stress` 0..1. Wait for it with yield. */
+  along(way: readonly Place[], look?: Target | Place | null, o?: { seconds?: number; hold?: 'hand' | 'shoulder' | 'chest' | 'head'; height?: number; stress?: number }): Done;
   tripod(at: Place, look: Target | Place): void;
   /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
   wall(at: Place, look: Place, o?: { pan?: number }): void;

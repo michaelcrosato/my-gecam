@@ -6,7 +6,7 @@ import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { View } from '../render/view.ts';
 import { Fingers } from './fingers.ts';
-import { Dropped, FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside } from './holders.ts';
+import { Dropped, FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside, Walker } from './holders.ts';
 import { type CameraId, type CameraModel, MODELS } from './models.ts';
 import { HOLDS, type HoldId } from './motion.ts';
 import { rate, type Shot } from './shot.ts';
@@ -43,6 +43,11 @@ class Rig {
     const h = new Mounted(base, where, v.look, Math.min(1, Math.max(0, v.stiff)), () => ({ rpm: car?.rpm ?? 0, load: car ? Math.abs(car.controls.throttle) : 0, rough: car ? Math.min(3, Math.abs(car.speed) / 45 + Math.max(0, Math.abs(car.speed) - 50) / 80) : 0 }), this.seed++);
     h.upright = car?.object ?? null; this.set(h);
     if (v.fov) this.zoom(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / Math.tan((v.fov * Math.PI) / 360), { snap: true });
+  }
+  /** Somebody unseen walks along these places with the camera and looks at something, or where he goes. */
+  along(way: readonly Place[], look: Target | Place | null = null, o: { seconds?: number; hold?: string; height?: number; stress?: number } = {}): Walker {
+    const q = options('cam.along', o as any, { seconds: 'positive?', hold: ['hand|shoulder|chest|head', 'hand'], height: 'positive?', stress: ['number', 0] }); if (!Array.isArray(way) || way.length < 2 || typeof way[0] === 'number') fail('cam.along', 'the way needs at least two places', "for example g.cam.along([[22, 82], [17, 85], [10, 90]], tent, { seconds: 12, height: 1.9 }); for a camera that stands still use cam.tripod.");
+    const h = new Walker(this.g, way.map((p) => this.g.world.point(p)), look === null ? null : this.target(look, 'cam.along'), { ...q, hold: q.hold as HoldId }, this.seed++); this.set(h); return h;
   }
   tripod(at: Place, look: Target | Place): void { const p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 1.5; this.set(new Stand(p, this.target(look, 'cam.tripod'), { human: true }, this.seed++)); }
   wall(at: Place, look: Place, o: { pan?: number } = {}): void { const v = options('cam.wall', o, { pan: ['number', 0] }), p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 2.8; this.set(new Stand(p, this.target(look, 'cam.wall'), { human: false, sweep: v.pan }, this.seed++)); }
