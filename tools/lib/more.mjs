@@ -1,5 +1,5 @@
 // The less frequent commands: new, look, build, test.
-import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
 import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
@@ -158,10 +158,18 @@ async function sound(c) {
   try { await s.call('begin', true, c.flags.seed ? c.num('seed') : undefined); const r = await listen(s, { from, to }), png = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'sound.png')), wav = png.replace(/(\.png)?$/, '.wav'); fs.mkdirSync(path.dirname(png), { recursive: true }); fs.writeFileSync(wav, r.wav); fs.writeFileSync(png, r.png); console.log(`${r.text}\n${c.rel(png)}, ${path.basename(wav)}`); } finally { await s.close(); }
 }
 
+/** The files of part 2 of 6: the longest first, each to the part that has least to do so far. */
+function partOf(files, part, c) {
+  const m = /^(\d+)\/(\d+)$/.exec(part), n = m && +m[2], i = m && +m[1]; if (!m || i < 1 || i > n) c.oops(`--part is "${part}"`, 'which one of how many: --part 2/6');
+  const times = JSON.parse(fs.readFileSync(path.join(ROOT, 'tests/times.json'), 'utf8')), t = (f) => times[path.basename(f)] ?? 60, bins = [...Array(n)].map(() => ({ s: 0, files: [] }));
+  for (const f of [...files].sort((a, b) => t(b) - t(a) || a.localeCompare(b))) { const b = bins.reduce((x, y) => (y.s < x.s ? y : x)); b.s += t(f); b.files.push(f); } return bins[i - 1].files;
+}
 async function test(c) {
   if (c.rest.length) return testGame(c, c.gameDir());
-  const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
-  const t = spawn(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...files], { cwd: ROOT, env, stdio: 'inherit' }), { guard, inGB } = await import('./guard.mjs');
+  const all = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), files = c.flags.part ? partOf(all, String(c.flags.part), c) : all, env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
+  // Each test with pictures keeps several cores busy when there is no graphics card.
+  const atOnce = c.flags.soft ? Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 3))) : 4; if (c.flags.part) console.log(`Part ${c.flags.part}: ${files.map((f) => path.basename(f, '.test.ts')).join(', ')}`);
+  const t = spawn(process.execPath, ['--test', `--test-concurrency=${atOnce}`, `--test-reporter=${path.join(ROOT, 'tools/lib/report.mjs')}`, '--test-reporter-destination=stdout', ...files], { cwd: ROOT, env, stdio: 'inherit' }), { guard, inGB } = await import('./guard.mjs');
   const free = guard(t.pid, ({ pid, bytes }) => { console.log(`(a test took ${inGB(bytes)} of memory and was stopped: it is the file reported as killed)`); try { process.kill(pid, 'SIGKILL'); } catch { /* ended by itself */ } });
   process.exitCode = await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); free();
 }

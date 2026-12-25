@@ -110,7 +110,7 @@ a second cameraman are just more views.
 | `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
 | `sound/` | `g.sound` | Library sounds in space, engines, voices, room acoustics, microphone and tape |
 
-`tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|sound|screens|voices|build|test`), `library/` the assets with
+`tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test`), `library/` the assets with
 `index.json`, `games/` the games, `tests/` the engine's tests.
 
 ## Places side by side
@@ -129,6 +129,17 @@ tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run tha
 In the tools the first error ends the run and names the line of the game, also for a loop that never ends (`stage.mjs` asks the debugger). In the
 finished page it is reported once and must not take the menus along: the title goes on with the next demo, a player can pause and leave, and a run that
 cannot go on shows TAPE ERROR, from which any button starts afresh (`Session.failed`).
+
+## The same run twice, and online later
+
+A run is a function of its seed and of the controls in each of its 60 steps a second: no wall clock, no `Math.random`, and pictures and sounds never feed
+back into it (`tests/templates.test.ts`: "goes the same way whether or not somebody films it"). That is what makes `--runs`, `keys --on`, checkpoints and
+replays possible. What only a picture needs (how a head turns, where a foot lands) may be worked out for pictures only, as long as no rule reads it.
+
+Playing online is not built; its rules will be given later. It has a place to go: another player is a `VirtualSource` (`input/input.ts`), as the autopilot
+and the touch screen are, that feeds actions into a second person or car, and the game itself need not know where they come from. What it will take: controls
+that travel as small numbers for each step, one side that decides, `Saved`-like snapshots of a run to correct the others, and no game rule that asks for
+"the player" where it means "a player".
 
 ## Opening it up
 

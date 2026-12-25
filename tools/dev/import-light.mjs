@@ -74,6 +74,8 @@ patch('temporal', 'let e = textureLoad(cur, q, 0);', 'let e = sane4(textureLoad(
 patch('temporal', 'let m = textureLoad(histM, t, 0);', 'let m = sane4(textureLoad(histM, t, 0));');
 patch('temporal', 'h += textureLoad(hist, t, 0).xyz * u;', 'h += sane3(textureLoad(hist, t, 0).xyz) * u;');
 patch('gi', 'textureStore(outGi, id.xy, sum / $GI_SPP.0);', 'textureStore(outGi, id.xy, sane4(sum / $GI_SPP.0));');
+// three.js lets nothing be smoother than 0.0525: below that a mirror was meant.
+patch('reflect', 'let d = reflect(-v, sampleVndf(s.n, v, s.rough, vec2f(u.x * 0.9, u.y)));', 'let d = reflect(-v, select(sampleVndf(s.n, v, s.rough, vec2f(u.x * 0.9, u.y)), s.n, s.rough < 0.0555)); // three.js lets nothing be smoother than 0.0525: below that a mirror was meant');
 patch('reflect', /textureStore\(outSpec, px, (vec4f\(L \* .*), t\)\);/, 'textureStore(outSpec, px, sane4($1, t)));');
 patch('taa', 'squeeze(textureLoad(cur, px, 0).xyz)', 'squeeze(sane3(textureLoad(cur, px, 0).xyz))');
 patch('taa', 'squeeze(textureLoad(cur, q, 0).xyz)', 'squeeze(sane3(textureLoad(cur, q, 0).xyz))');

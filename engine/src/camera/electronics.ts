@@ -38,8 +38,16 @@ export class Electronics {
    * night or the sky behind: his face stays below white, and against the light he is opened up a little. Null: the machine is left to its light meter.
    */
   spot: { x: number; y: number; w: number; h: number } | null = null;
-  /** Somebody turns the filter wheel: machines without automatics have two settings, daylight and lamps, and he changes over a few seconds after he has come into other light. */
-  wheel = false;
+  /**
+   * The camera sits in a vehicle and looks out of it: whoever set it up there closed the iris until the country outside shows, and let the cockpit go dark.
+   * It only ever closes: a black night outside does not make the dashboard glow.
+   */
+  outlook = false;
+  /**
+   * Somebody turns the filter wheel: machines without automatics have two settings, daylight and lamps, and he changes over a few seconds after he has come into other light.
+   * 'day': he stands in the open by day and knows it, however golden the evening and brown the wood.
+   */
+  wheel: boolean | 'day' = false;
   private lamps = false;
   private turning = 0;
   /** Light the sensor gets on top: 5 in infra-red mode, when the blocking filter swings away. */
@@ -101,6 +109,13 @@ export class Electronics {
     const at = (q: number) => l[Math.min(l.length - 1, Math.floor(l.length * q))], to = (light: number, level: number): number => { if (!(light > 1e-6)) return 9; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (video(Math.min(light * 2 ** mid, 1.2)) > level) hi = mid; else lo = mid; } return lo; };
     return Math.min(to(at(0.88), 0.8), to(at(0.5), 0.62));
   }
+  /** By how many stops the picture would have to be brighter or darker for what lies beyond the glass to be bright, and its clouds and snow still to be there. */
+  private outside(meter: Float32Array): number {
+    const far: number[] = []; for (let i = 0; i < 768; i++) if (meter[i * 8 + 5] < 0.2) far.push(0.3 * meter[i * 8] + 0.59 * meter[i * 8 + 1] + 0.11 * meter[i * 8 + 2]); // nothing nearer than five metres in this cell
+    if (far.length < 60) return 9; far.sort((a, b) => a - b); const n = far.length, high = far[Math.floor(n * 0.82)]; let lo = -9, hi = 9; const [mean, top] = this.model.film ? [0.4, 0.52] : [0.54, 0.74]; // too small a gap to look through: no opinion. A film's print is brighter than what the meter reckons with
+    for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, m = 2 ** mid; let level = 0; for (const l of far) level += video(Math.min(l * m, 1.2)); if (level / n > mean || video(Math.min(high * m, 1.2)) > top) hi = mid; else lo = mid; }
+    return lo;
+  }
   /** `meter` is what the sensor saw a few pictures ago and `exposure` the multiplier it was taken with. */
   update(dt: number, meter: Float32Array | undefined, exposure: number, rand: () => number): Settings {
     const { lens, sensor, electronics: e } = this.model;
@@ -126,6 +141,7 @@ export class Electronics {
         for (let c = 0; c < 192; c++) { const l = L[c] * m; level += W[c] * (video(Math.min(l, 1.2)) + e.aePeak * Math.min(1, l > 1 ? 1 : H[c] * m)); }
         if (level / wsum > e.aeTarget) hi = mid; else lo = mid;
       }
+      if (this.outlook) lo = Math.max(lo - 2.2, Math.min(lo, this.outside(meter)));
       let right = Math.log2((exposure * 2 ** lo) / k0); const seen = this.onSpot(meter); // measured from what the machine can do: a night is darker than any gain makes up for
       if (!Number.isNaN(seen)) { const all = clamp(right, minStops, maxStops); right = clamp(Math.log2((exposure * 2 ** seen) / k0), all - 6, all + 0.7); }
       const want = clamp(right + this.bias, minStops, maxStops);
@@ -146,7 +162,7 @@ export class Electronics {
         this.wbK += (want - this.wbK) * (1 - Math.exp(-dt / e.awbSeconds));
       }
       if (e.awbSeconds === 0 && this.wheel && cw > 0) {
-        const ratio = r / cw / Math.max(1e-6, b / cw), a = kelvin(3900), c = kelvin(4500), warm = this.lamps ? ratio > c[0] / c[2] : ratio > a[0] / a[2]; this.turning = warm === this.lamps ? 0 : this.turning + dt;
+        const ratio = r / cw / Math.max(1e-6, b / cw), a = kelvin(3900), c = kelvin(4500), warm = this.wheel !== 'day' && (this.lamps ? ratio > c[0] / c[2] : ratio > a[0] / a[2]); this.turning = warm === this.lamps ? 0 : this.turning + dt;
         if (warm !== this.lamps && (!this.ready || this.turning > 2.4)) { this.lamps = warm; this.turning = 0; } this.wbK = this.lamps ? 3300 : e.preset;
       }
       if (e.afSeconds > 0 && this.manual.focus === undefined) {

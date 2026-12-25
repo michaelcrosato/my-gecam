@@ -66,6 +66,15 @@ export const SCENES: Record<string, S> = {
     g.light.lamp({ kind: 'spot', lm: 3000, kelvin: 5000, at: [0, 4, 4], look: [0, 0, 1.2], angle: 35 });
     g.cam.tripod([0, 1.4, 5], [0, 1.0, -0.5]);
   },
+  // A mirror opposite a wall that is half red and half green, and two black slabs before a white wall, one polished: plain materials, as every game uses them.
+  gloss(g, THREE) {
+    const wall = (c: number, w: number, h: number, d: number, x: number, y: number, z: number, more = {}) => g.world.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.95, ...more })), { at: [x, y, z] });
+    wall(0x808080, 12, 0.2, 12, 0, -0.1, 0); wall(0xe02010, 6, 4, 0.2, -3, 2, 5.5); wall(0x10c020, 6, 4, 0.2, 3, 2, 5.5); wall(0xe8e8e8, 12, 4, 0.2, 0, 2, -5.5);
+    wall(0xffffff, 2, 1.4, 0.05, 0, 1.6, -1.5, { metalness: 1, roughness: 0.02 });
+    wall(0x060606, 1.2, 0.1, 1.6, -2.2, 0.4, -2.6, { roughness: 0.1 }); wall(0x060606, 1.2, 0.1, 1.6, 2.2, 0.4, -2.6, { roughness: 0.9 });
+    for (const [x, z] of [[-3, 3.5], [3, 3.5], [-3, -4], [3, -4]]) g.world.add(g.light.lamp({ kind: 'bulb', lm: 1500, kelvin: 6000, radius: 0.05 }), { at: [x, 3.4, z], solid: false });
+    g.cam.tripod([0, 1.6, 2.6], [0, 1.4, -1.5]);
+  },
   // A dying tube: the light of the room and the glowing tube itself.
   tube(g, THREE) {
     room(g, THREE); const l = g.light.lamp({ kind: 'tube', lm: 3000, kelvin: 4300, size: 1.2, at: [0, 2.6, -2] }); l.flicker = +(g.args.flicker ?? 1); (globalThis as any).tube = l;

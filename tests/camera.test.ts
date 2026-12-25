@@ -67,8 +67,8 @@ test('a camera aims at the middle of what one sees of a thing, where it is now',
 });
 describe('whoever works the camera by hand', () => {
   /** What the light meter reads: `light(x, y)` in the scene, x and y from -1 to 1, y down; `warm` like a bulb. The loop runs until it has settled. */
-  const settle = (id: 'betacam' | 'hi8', light: (x: number, y: number) => number, o: { spot?: { x: number; y: number; w: number; h: number }; warm?: boolean; wheel?: boolean; seconds?: number; e?: Electronics } = {}) => {
-    const e = o.e ?? new Electronics(MODELS[id]); e.spot = o.spot ?? null; e.wheel = !!o.wheel; let exposure = 1e-3, m = new Float32Array(32 * 24 * 8);
+  const settle = (id: 'betacam' | 'hi8', light: (x: number, y: number) => number, o: { spot?: { x: number; y: number; w: number; h: number }; warm?: boolean; wheel?: boolean | 'day'; seconds?: number; e?: Electronics } = {}) => {
+    const e = o.e ?? new Electronics(MODELS[id]); e.spot = o.spot ?? null; e.wheel = o.wheel ?? false; let exposure = 1e-3, m = new Float32Array(32 * 24 * 8);
     for (let i = 0; i < 60 * (o.seconds ?? 6); i++) { m = new Float32Array(32 * 24 * 8); for (let y = 0; y < 24; y++) for (let x = 0; x < 32; x++) { const l = light((x - 15.5) / 16, (y - 11.5) / 12) * exposure, k = (y * 32 + x) * 8; m[k] = l * (o.warm ? 1.35 : 1); m[k + 1] = l * (o.warm ? 0.95 : 1); m[k + 2] = l * (o.warm ? 0.42 : 1); m[k + 3] = 0.5; m[k + 4] = m[k + 5] = 0.3; m[k + 6] = l > 1 ? 1 : 0; } exposure = e.update(1 / 60, m, exposure, () => 0.5).exposure; }
     return { e, exposure };
   };
@@ -79,6 +79,7 @@ describe('whoever works the camera by hand', () => {
   test('against a bright sky he opens a little, not so far that the sky is lost', () => {
     const sky = (x: number, y: number) => (onFace(x, y) ? 400 : 9000), a = settle('betacam', sky).exposure, b = settle('betacam', sky, { spot: face }).exposure; assert.ok(b / a > 1.3 && b / a < 1.75, `${(b / a).toFixed(2)} times`);
   });
+  test('in the open by day he leaves the filter alone, however golden the light on brown ground', () => { const e = settle('betacam', () => 50, { wheel: 'day', warm: true, seconds: 8 }).e; assert.ok(e.kelvin > 5000, `${e.kelvin}`); });
   test('from daylight into lamp light he turns the filter wheel, two seconds late, and back again', () => {
     const e = settle('betacam', () => 50, { wheel: true }).e; assert.ok(e.kelvin > 5000); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 1.5 }); assert.ok(e.kelvin > 5000, 'not at once'); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 2 }); assert.ok(e.kelvin < 3500, `${e.kelvin}`); settle('betacam', () => 50, { e, wheel: true, seconds: 3 }); assert.ok(e.kelvin > 5000);
     assert.ok(settle('betacam', () => 50, { warm: true }).e.kelvin > 5000, 'nobody there: it stays as it was set');

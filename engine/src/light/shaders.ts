@@ -485,7 +485,7 @@ const SPEC_MAX = 0.6;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= frame.size)) { return; } let px = vec2i(id.xy); let g = textureLoad(gSurf, px, 0); let v = -pixelRay(px);
   let s = unpackSurface(g, vec3f(1.0), frame.pos.xyz, -v); if (g.x == 0u || s.rough >= SPEC_MAX) { textureStore(outSpec, px, vec4f(0.0, 0.0, 0.0, -1.0)); return; }
-  var seed = seedOf(id.xy, frame.frame, 4u); let u = rnd2(&seed); let d = reflect(-v, sampleVndf(s.n, v, s.rough, vec2f(u.x * 0.9, u.y)));
+  var seed = seedOf(id.xy, frame.frame, 4u); let u = rnd2(&seed); let d = reflect(-v, select(sampleVndf(s.n, v, s.rough, vec2f(u.x * 0.9, u.y)), s.n, s.rough < 0.0555)); // three.js lets nothing be smoother than 0.0525: below that a mirror was meant
   if (dot(d, s.ng) <= 0.0) { textureStore(outSpec, px, vec4f(0.0, 0.0, 0.0, 0.0)); return; }
   let o = leave(s); let h = traceClosest(o, d, 0.0, 1e9, seed); var L = vec3f(0.0); var t = 1e3;
   if (h.tri == NO_HIT) { L = sky(d) / frame.white; }

@@ -21,7 +21,7 @@ const gameDir = () => {
 const oneGame = () => { if (rest.length > 1 && !['help', 'find', 'look', 'keys'].includes(cmd)) oops(`"${rest.slice(1).join(' ')}" was not understood`, Object.keys(flags).length ? 'several values need commas and no spaces: --at 2,4,6   --set scene=house,foes=0' : `one game at a time: ./gecam ${cmd} ${rest[0]}`); };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
-const FLAGS = { help: 'types', find: 'kind max', look: 'out', check: '', new: 'like', shot: 'at demo title phone seed set out log', film: 'from to every demo title phone seed set out log', play: 'seconds seed log runs pictures set out phone', keys: 'on after seed set out', sound: 'from to seed set out', screens: 'phone set out', voices: 'fresh set', build: 'out seconds set', test: 'set' };
+const FLAGS = { help: 'types', find: 'kind max', look: 'out', check: '', new: 'like', shot: 'at demo title phone seed set out log', film: 'from to every demo title phone seed set out log', play: 'seconds seed log runs pictures set out phone', keys: 'on after seed set out', sound: 'from to seed set out', screens: 'phone set out', voices: 'fresh set', build: 'out seconds set', test: 'set part' };
 /** A slip of the finger, or a thing with the same words in its name: `drawer_open` is no `door_metal_open`. */
 function like(items, id, kinds, nearest) {
   const far = (a, b) => { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; };
@@ -53,7 +53,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   screens <game> [--phone]                            title, play, pause and results as a player sees them
   voices <game>                                       records the spoken lines (build and test do it too)
   build <game>                                        one self-contained HTML file
-  test [<game>]                                       checks a finished game, or the engine itself
+  test [<game>]                                       checks a finished game, or the engine itself (--part 2/6: a sixth of its tests; --soft: without a graphics card)
 
 Start with GUIDE.md.`;
 

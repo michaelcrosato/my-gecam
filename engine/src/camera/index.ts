@@ -27,7 +27,9 @@ class Rig {
   constructor(g: Game, view: View, eye: Eye) { this.g = g; this.view = view; this.eye = eye; }
   /** The game has set the zoom itself. */
   protected byHand = false;
-  protected set(h: Holder): void { this.byHand = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = 1; }
+  /** Height of the sun: sine of its altitude, below 0 at night. */
+  private get sun(): number { const s = this.g.engine.sky as any; return this.g.sky.night ? -1 : s.keyDir.y; }
+  protected set(h: Holder): void { this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = 1; }
   protected target(x: Target | Place, where: string): Target | Vector3 {
     if (isTarget(x)) return x;
     if (x === null) fail(where, 'the target is null: the player has no body to film', "give him one: g.player.walk({ as: 'man_checked_shirt' }).");
@@ -41,7 +43,7 @@ class Rig {
     let base = car ? car.object : (on as Object3D), where = new Vector3();
     if (typeof at === 'string') { if (!car) fail('cam.mount', `"${at}" is a mount name, but this is not a vehicle`, 'give the point in the object\'s own space instead: [x, y, z].'); base = car.mount(at); } else where.fromArray(at);
     const h = new Mounted(base, where, v.look, Math.min(1, Math.max(0, v.stiff)), () => ({ rpm: car?.rpm ?? 0, load: car ? Math.abs(car.controls.throttle) : 0, rough: car ? Math.min(3, Math.abs(car.speed) / 45 + Math.max(0, Math.abs(car.speed) - 50) / 80) : 0 }), this.seed++);
-    h.upright = car?.object ?? null; this.set(h);
+    h.upright = car?.object ?? null; this.set(h); this.view.electronics.outlook = !!car;
     if (v.fov) this.zoom(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / Math.tan((v.fov * Math.PI) / 360), { snap: true });
   }
   /** Somebody unseen walks along these places with the camera and looks at something, or where he goes. */
@@ -101,7 +103,7 @@ class Rig {
   private own(action: string): boolean { return !!(this.g.input as any)?.actionNames?.().includes(action); }
   /** And he works the iris: for whom he films. Home camcorders, dashcams and security cameras are left to their light meter. */
   private expose(): void {
-    const e = this.view.electronics, m = this.view.model, p = this.holder?.face; e.spot = null; e.wheel = m.electronics.afSeconds === 0 && m.lens.zoom > 6 && !this.own('whiteBalance'); if (!p || m.electronics.afSeconds > 0 || !(m.lens.zoom > 6) || e.manual.exposure !== undefined) return;
+    const e = this.view.electronics, m = this.view.model, p = this.holder?.face; e.spot = null; e.wheel = m.electronics.afSeconds === 0 && m.lens.zoom > 6 && !this.own('whiteBalance') && (this.sun > 0.01 && ((this.g as any).made?.get('sound')?.room?.roof ?? 0) < 0.5 ? 'day' : true); if (!p || m.electronics.afSeconds > 0 || !(m.lens.zoom > 6) || e.manual.exposure !== undefined) return;
     const v = new Vector3(p.x, p.y + 0.03, p.z).sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert()), far = -v.z; if (far < 0.4) return; // face and neck
     const tx = Math.tan((m.lens.fov * Math.PI) / 360) / e.zoom, ty = tx * 0.75; e.spot = { x: v.x / far / tx, y: -v.y / far / ty, w: 0.13 / far / tx, h: 0.19 / far / ty };
   }
@@ -137,6 +139,7 @@ export class Cam extends Rig implements CamPart {
     this.view.electronics.manual = {};
     this.view.electronics.zoom = 1;
     this.view.electronics.bias = 0;
+    this.view.electronics.outlook = false;
     this.view.electronics.damage = 0;
     this.view.electronics.sensitivity = 1;
     this.view.recorder.night = 0;

@@ -66,7 +66,8 @@ export class GBuffer {
     i.name = 'id'; i.format = RedIntegerFormat; i.type = UnsignedIntType;
     [this.albedo, this.normal, this.emissive, this.velocity, this.id] = [a, n, e, v, i];
     // Lambert, Phong, toon and basic materials have no roughness of their own: matt, as the ray table takes them.
-    const own = (n: any, other: number) => Fn(({ material }: any) => (material.isMeshStandardNodeMaterial ? n : float(other)))();
+    // (three.js builds its own node material behind a plain one; here it is still the plain one, and both kinds count.)
+    const own = (n: any, other: number) => Fn(({ material }: any) => (material.isMeshStandardMaterial || material.isMeshStandardNodeMaterial ? n : float(other)))();
     this.outputs = mrt({
       albedo: vec4(diffuseColor.rgb, own(roughness, 0.9)),
       normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), own(metalness, 0), 0),
