@@ -34,10 +34,10 @@ describe('a game in the browser', { timeout: 1200000 }, () => {
     await s.page.eval(() => (globalThis as any).gecam.session.engine.lighten()); await s.call('begin', true, 1); await s.call('advance', 2, 1.2);
     const light = look(await s.photo(undefined, 640, 480)); assert.ok(Math.abs(light.mean - full.mean) < full.mean * 0.15 + 4, `brightness ${full.mean.toFixed(1)} full, ${light.mean.toFixed(1)} light`);
   });
-  test('every camera gives a picture', async () => {
+  test('every camera gives a picture', async () => { // about 15 lux: tape sees well there, film with its 400 ASA is two stops short, as it was
     for (const id of ['vhs', 'hi8', 'betacam', 'dashcam', 'onboard', 'cctv', 'film16', 'film16color']) {
       await s.call('begin', true, 1); await s.page.eval((m: string) => (globalThis as any).gecam.session.run.cam.use(m), id); await s.call('advance', 1.5, soft ? 0.2 : 0.8);
-      const p = look(await s.photo(undefined, 640, 480)); assert.ok(p.mean > 14 && p.spread > 10, `${id}: brightness ${p.mean.toFixed(1)}, contrast ${p.spread.toFixed(1)}`);
+      const p = look(await s.photo(undefined, 640, 480)); assert.ok(p.mean > (id.startsWith('film') ? 8 : 14) && p.spread > 10, `${id}: brightness ${p.mean.toFixed(1)}, contrast ${p.spread.toFixed(1)}`);
     }
   });
 });
