@@ -111,7 +111,7 @@ export default game({
 | | fights, squads, the wounded; police work: orders, arrests, escorts; something that hunts in the dark | `conflict` |
 | `g.vehicles` | cars, vans, trucks, police, motorcycles; drivers, traffic, chases, races | `vehicles` |
 | | aircraft and helicopters | `flight` |
-| `g.player` | on foot, driving, flying; torch, health, fear, things to use | `action` |
+| `g.player` | on foot, driving, flying, or both: `controls: ['shooter', 'drive']` and `g.player.boards(car)`; torch, health, fear, things to use | `action` |
 | `g.weapons` `g.fx` | guns, blasts; smoke, fire, sparks, glass, rain on the lens, marks | `action` |
 | `g.cam` | who holds the camera; zoom, focus, cuts, second picture, date stamp, glitches | `camera` |
 | `g.sky` `g.light` | clock, weather, wind, fog; lamps in lumens and kelvin | `light` |
