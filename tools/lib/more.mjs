@@ -20,7 +20,7 @@ async function make(c) {
 async function survey(s, seconds) {
   await s.call('begin', true); let run, at = 0; do run = await s.call('advance', 15, at ? 0 : 0.1); while (!run.over && (at += 15) < seconds);
   const parts = new Set(run.parts); let last = run;
-  for (let i = 0; i < run.points.length; i++) if (run.points.indexOf(run.points[i]) === i) { await s.call('resume', i); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
+  for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
   return { run, parts, used: last.used, open: last.open };
 }
 /** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. */
@@ -39,7 +39,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
   // A kit that has trees in it needs the code that plants them, even if the test run came by none.
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
-  files['library.json'] = JSON.stringify(index);
+  files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
   const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];
   if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);

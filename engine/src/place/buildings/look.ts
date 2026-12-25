@@ -37,7 +37,7 @@ export class Look {
     if (!m) made.set(this.assets, (m = new Map()));
     this.made = m;
   }
-  has(id: string): boolean { return !!this.assets.source.items[id] && this.assets.has(id); }
+  has(id: string): boolean { return !!this.assets.source.items[id] ? this.assets.has(id) : !!this.assets.knows?.(id); }
   prefab(id: string): Prefab { return this.assets.get<Prefab>(id, 'model', 'place'); }
   /** One of the list; a packed game holds only what its test run used, so fall back to whatever is there. */
   pick(ids: readonly string[], rng: Random): string | null {

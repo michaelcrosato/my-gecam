@@ -33,8 +33,8 @@ async function packed(name: string, runs: [number, unknown][], things: string[] 
 
 describe('packed games', { timeout: 1200000 }, () => {
   test('hold what a player may meet though the autopilot did not: another house, a second part, rain, weapons', async () => {
-    const seen = await packed('unseen', [...[1, 2, 3, 4, 5, 6].map((n): [number, null] => [n, null]), [1, { part: 2 }]], ['explosion_close', 'rain_heavy', 'shot_pistol_light', 'step_tile', 'step_water', 'door_open_wood']); // the last run is "From The diner"
-    assert.deepEqual(seen.runs, [...[1, 2, 3, 4, 5, 6].map((n) => [n, 'ALL SEEN']), [1, 'ALL SEEN']]); assert.deepEqual(seen.missing, []); assert.equal(seen.error, undefined);
+    const seen = await packed('unseen', [...[1, 2, 3, 4, 5, 6].map((n): [number, null] => [n, null]), [1, { part: 2 }], [1, { part: 3 }]], ['explosion_close', 'rain_heavy', 'shot_pistol_light', 'step_tile', 'step_water', 'door_open_wood']); // the last two are "From The diner" and "From The cellar"
+    assert.deepEqual(seen.runs, [...[1, 2, 3, 4, 5, 6].map((n) => [n, 'ALL SEEN']), [1, 'ALL SEEN'], [1, 'ALL SEEN']]); assert.deepEqual(seen.missing, []); assert.equal(seen.error, undefined);
   });
   test('hold every kind of street the source names, with the code for its trees, though the autopilot came to one without', async () => {
     const seen = await packed('chance', [1, 2, 3, 4].map((n) => [n, null]));
@@ -52,5 +52,19 @@ describe('packed games', { timeout: 1200000 }, () => {
       await wait(1000); await p.press('Space', 80); await until('any button begins afresh', (x) => x.phase === 'title' && x.count === 1);
       assert.ok(p.errors.length >= 2, 'both mistakes were reported'); assert.ok(p.errors.length < 12, `${p.errors.length} reports are too many`);
     } finally { await s.close(); }
+  });
+  test('furnish a house with a seed exactly as it was furnished while the game was made', async () => {
+    // Everything that stands in the rooms, by name and place: from the sources, where the whole library lies at hand, and from the finished file.
+    const list = () => { const s = (globalThis as any).gecam?.session ?? (globalThis as any).__gecamSession, out: string[] = []; s.run.scene.traverse((o: any) => { if (o.isMesh && !/plant|far |tree|veg/.test(o.name)) { o.geometry.computeBoundingSphere(); const p = o.getWorldPosition(o.position.clone()); out.push(`${o.name} ${o.geometry.index?.count ?? 0} ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}`); } }); return out.sort(); };
+    const s: any = await Stage.open(game('homely'), { gpu, width: 320, height: 240 }); let made: string[]; try { await s.call('begin', true, 1); await s.call('advance', 0.2, 0); made = await s.page.eval(list); } finally { await s.close(); }
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-pack-')), file = path.join(dir, 'game.html');
+    try {
+      await promisify(execFile)('./gecam', ['build', game('homely'), '--out', file, ...(soft ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }); const free = await takeSlot(), b = await launch({ gpu, timeout: 240000 });
+      try {
+        const p = await b.newPage({ width: 320, height: 240 }); await p.goto(file, { timeout: 240000 }); await p.waitFor(() => (globalThis as any).__gecamSession?.phase === 'title', { timeout: 240000 });
+        await p.evalWith({ timeout: 240000 }, async () => { const s = (globalThis as any).__gecamSession; s.stop(); s.replays = false; await new Promise((r) => setTimeout(r, 200)); await s.begin(true, 1); for (let i = 0; i < 12; i++) s.step(); }); const packed: string[] = await p.eval(list);
+        assert.ok(made.length > 150, `${made.length} things`); assert.deepEqual(packed.filter((x) => !made.includes(x)).slice(0, 5), []); assert.deepEqual(made.filter((x) => !packed.includes(x)).slice(0, 5), []);
+      } finally { await b.close(); free(); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
 });

@@ -21,6 +21,8 @@ export interface LibraryItem {
 export interface AssetSource {
   readonly items: Record<string, LibraryItem>;
   bytes(path: string): Promise<Uint8Array<ArrayBuffer>>;
+  /** In a finished game: what lay at hand while it was made but is not in the file, because nothing used it. */
+  readonly left?: readonly string[];
 }
 /** Turns an item's files into something ready to use. Registered by the part that owns the kind. */
 export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Array<ArrayBuffer>>) => Promise<unknown>;
@@ -55,6 +57,12 @@ export class Assets {
   }
 
   has(id: string): boolean { return this.ready.has(id); }
+  /**
+   * Was it at hand when the game was made? Whoever lets chance choose from a list asks this, not `has`: a finished game holds only what was chosen, and choosing
+   * among less would furnish another house than the one that was tried out. For choices a seed decides; what is chosen anew in every run needs `has`.
+   */
+  knows(id: string): boolean { return this.ready.has(id) || (this.leftOut ??= new Set(this.source.left)).has(id); }
+  private leftOut: Set<string> | null = null;
 
   /** The decoded thing. It must have been loaded: ids written as plain strings in the game are, by themselves. */
   get<T>(id: string, kind?: string, where = 'library'): T {

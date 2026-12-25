@@ -237,7 +237,7 @@ export class Fleet {
 
   private mode(c: Car): Mode { let m = this.modes.get(c); if (!m) this.modes.set(c, (m = { shell: null, page: null, slot: -1, swap: 0, far: false, ray: null, cut: 'closed', still: false })); return m; }
   drop(c: Car): void { const m = this.modes.get(c); if (!m) return; if (m.shell) { m.shell.take(this.limbo); this.spare.push(m.shell); } if (m.slot >= 0) this.leave(m); m.ray?.drop(); this.modes.delete(c); }
-  private leave(m: Mode): void { const p = m.page; if (p && m.slot >= 0) { this.put(p, m.slot, parked); p.used[m.slot] = 0; p.free.push(m.slot); } m.slot = -1; m.page = null; m.far = false; }
+  private leave(m: Mode): void { const p = m.page; if (p && m.slot >= 0) { this.put(p, m.slot, parked); p.used[m.slot] = 0; p.free.push(m.slot); } m.slot = -1; m.page = null; m.far = false; m.swap = 0; }
   /** Gives a car its place among the distant ones. */
   private sit(c: Car, m: Mode, k: Kit, size: Vector3): void { const p = (m.page = this.page(k)); m.slot = this.seat(p); this.tint(p, m.slot, c); this.put(p, m.slot, tmp.compose(c.object.position, c.object.quaternion, size), c); }
   end(): void { this.modes.clear(); this.spare.length = 0; }

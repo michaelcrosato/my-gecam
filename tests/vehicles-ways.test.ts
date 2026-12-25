@@ -124,4 +124,10 @@ describe('many cars of one kind far away', () => {
     const step = () => { run(g, 1 / 60); g.vehicles.frame(1 / 60); }; step(); step(); assert.equal(seats(cars), 75); assert.equal(shown(), 75); const more = Array.from({ length: 40 }, (_, i) => g.vehicles.add('sedan_us', { at: [(i % 20) * 6 - 57, -640 - Math.floor(i / 20) * 14], parked: true }) as Car); step(); step(); assert.equal(seats(more), 40, 'those who come later');
     for (const c of [...cars.slice(0, 60), ...more]) c.remove(); step(); step(); assert.equal(shown(), 15); assert.ok(f.kits.get('sedan_us').pages.length < 4, 'pages are filled up before new ones are made');
   });
+  test('a car set down elsewhere by a cut, while its simple model was just taking over, stays in the picture', () => {
+    const g = stage(); floor(g); const box = () => new THREE.BoxGeometry(1.7, 1.2, 4.4), f = g.vehicles.fleet as any, c = g.vehicles.add('sedan_us', { at: [0, -700], parked: true }) as Car, shows: boolean[] = [];
+    f.kits.set('sedan_us', { id: 'sedan_us', wear: null, data: c.data, model: { parts: new Map([['paint', box()], ['shell', box()], ['glass', box()], ['far_glass', box()]]) }, shell: new THREE.MeshStandardMaterial(), paintMap: null, lamps: [], pages: [], coat: null, crew: [], rays: null });
+    g.vehicles.frame(1 / 60); const m = f.modes.get(c); assert.ok(m.slot >= 0); m.shell = { hidden: 0, near: false, manned: false, inside: false, kit: null, cockpit: null, show: (on: boolean) => shows.push(on), take() {}, update() {} }; m.swap = 1; c.jumped = true;
+    for (let i = 0; i < 4; i++) g.vehicles.frame(1 / 60); assert.equal(m.shell, null, 'the full model has gone'); assert.ok(m.slot >= 0 && m.page, 'the simple one is there'); assert.deepEqual(shows, [false, true]);
+  });
 });

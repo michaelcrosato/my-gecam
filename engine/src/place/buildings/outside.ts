@@ -98,7 +98,7 @@ export class Garden {
   /** Trees and shrubs come from g.place.trees when its pictures are loaded (a kit that needs 'place:trees'); else the plain ones below are drawn. */
   private grove: { at: [number, number, number]; height: number; kind?: TreeKind }[] | null; // without a kind: what grows there
   readonly root = new Object3D();
-  constructor(g: Game, look: Look, r: Random, season = seasonOf(g)) { this.g = g; this.look = look; this.r = r; this.season = season; this.root.name = 'garden'; this.grove = (g as any).assets?.has('place:trees') ? [] : null; }
+  constructor(g: Game, look: Look, r: Random, season = seasonOf(g)) { this.g = g; this.look = look; this.r = r; this.season = season; this.root.name = 'garden'; this.grove = look.has('place:trees') ? [] : null; }
   private leaves(set: string): Mat { const m = this.look.cut('sheet_garden', { decal: false }); void set; return m; }
   private bark(): Mat { return T(this.look, 'floor_boards_old', { tint: '#b0a48e', age: 0.8 }, '#5a4c3c'); }
   /** Broad tree, `h` metres high, in one of three shapes. */
