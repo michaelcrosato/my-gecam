@@ -14,6 +14,10 @@ export interface StartMail {
   over?: boolean;
   /** Comes out of a small loudspeaker: no deep notes. */
   small?: boolean;
+  /** A voice from a radio or telephone at the ear, and how loud it is there in a quiet place, dB SPL. Whoever wears it turns it up until he understands it. */
+  ear?: number;
+  /** With `over`: spoken into a microphone of its own, 1 = wireless under a shirt, 2 = held in the hand. It reaches the tape beside the camera's microphone. */
+  mic?: 0 | 1 | 2;
 }
 /** An engine: `far` ones are played from a few short turns of the same synthesiser and cost almost nothing. */
 export interface EngineMail { id: number; key: string; spec: EngineSpec; seed: number; far: boolean; tyre: boolean }
@@ -47,7 +51,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   interface Head { p: number; q: number; mix: number; left: number }
   /** One path from a sound to the microphone: two gains, treble lost in walls and air, treble lost behind the camera. */
   interface Path { gl: number; gr: number; room: number; k: number; hi: number; tl: number; tr: number; troom: number; tk: number; thi: number; a: number; b: number; c: number; w: number; e: number }
-  interface Voice extends Path { id: number; x: Int16Array; ratio: number; p: number; end: number; lo: number; span: number; inc: number; tinc: number; wait: number; env: number; slope: number; fresh: boolean; over: boolean; small: boolean; s1: number; s2: number; heads: Head[] | null; wander: [number, number]; dead: boolean }
+  interface Voice extends Path { id: number; x: Int16Array; ratio: number; p: number; end: number; lo: number; span: number; inc: number; tinc: number; wait: number; env: number; slope: number; fresh: boolean; over: boolean; small: boolean; s1: number; s2: number; ear: number; mic: number; heads: Head[] | null; wander: [number, number]; dead: boolean }
   interface Port extends Path { ring: Float32Array; d: number; v: number; td: number }
   interface Motor { id: number; core: EngineCore | null; ports: Port[]; turns: Turns | null; tyre: Turns | null; pos: number[]; ctl: { speed: number; load: number; air: number }; want: [number, number, number]; env: number; slope: number; fresh: boolean; dead: boolean; t: number }
   /** Short loops of an engine at a few speeds, made once for every engine too far away to be worth computing. */
@@ -56,10 +60,13 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   const path = (): Path => ({ gl: 0, gr: 0, room: 0, k: 1, hi: 1, tl: 0, tr: 0, troom: 0, tk: 1, thi: 1, a: 0, b: 0, c: 0, w: 0, e: 0 });
 
   // ---- busses
-  const micL = new Float32Array(B), micR = new Float32Array(B), room = new Float32Array(B), over = new Float32Array(B), one = new Float32Array(B), two = new Float32Array(B), hallL = new Float32Array(B), hallR = new Float32Array(B);
-  let hasOver = false, now = 0, silent = 1 << 30, live = 0, duck = 1, tduck = 1, under = 1, tunder = 1, jump = false, outE = 0, micE = 0, micW = 0, heard = 0;
+  const micL = new Float32Array(B), micR = new Float32Array(B), room = new Float32Array(B), over = new Float32Array(B), one = new Float32Array(B), two = new Float32Array(B), hallL = new Float32Array(B), hallR = new Float32Array(B), earL = new Float32Array(B), earR = new Float32Array(B);
+  let hasOver = false, now = 0, silent = 1 << 30, live = 0, duck = 1, tduck = 1, under = 1, tunder = 1, jump = false, outE = 0, micE = 0, micW = 0, mixW = 0, heard = 0;
   const state: RecorderState = { wind: 0, handling: 0, motor: 1, zoom: 0, wear: 0 }, want: RecorderState = { ...state };
   let machine: RecorderCore | null = null; const machines = new Map<string, RecorderCore>();
+  // ---- the radio at the ear: how loud it speaks there, how loud everything else is, how far it is turned up and the rest turned down (dB and factors)
+  const pressed: RecorderState = { ...state }, perBlock = (tau: number) => 1 - Math.exp(-B / (tau * sr)), kNoise = perBlock(0.04), kUp = perBlock(0.15), kDown = perBlock(0.7), kPress = perBlock(0.07), kFree = perBlock(0.5);
+  let ear = 0, noise = 30, steady = 30, settling = 60, begins = false, lift = 0, press = 0, earGain = 1, pressGain = 1, loudest = 95, hiss = -50;
 
   /** Sends `one` down a path: walls and air, the camera's back, then to the two capsules and into the room. */
   function send(p: Path, g0: number, g1: number, from: number, to: number): void {
@@ -70,7 +77,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
       a += (one[i] - a) * k; b += (a - b) * k; c += (b - c) * kShelf; const y = c + (b - c) * hi, l = y * gl;
       const r = y * gr, m = (l + r) * 0.5; micL[i] += l; micR[i] += r; room[i] += b * gm; w += (m - w) * kDeep; e += (m - w) * (m - w); gl += dl; gr += dr; gm += dm;
     }
-    p.a = a + 1e-20; p.b = b; p.c = c; p.w = w; p.gl = gl1; p.gr = gr1; p.room = rm1; p.e += e;
+    p.a = a + 1e-20; p.b = b; p.c = c; p.w = w; p.gl = gl1; p.gr = gr1; p.room = rm1; p.e += e * pressGain * pressGain;
   }
 
   function play(v: Voice): void {
@@ -87,7 +94,11 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
       p += inc; if (v.span > 0 && p >= v.end) p -= v.span;
     }
     v.p = p; v.env = g1; if (v.small) { let a = v.s1, b = v.s2; for (let i = from; i < to; i++) { a += (one[i] - a) * kSmall; const y = one[i] - a; b += (y - b) * kSmall; one[i] = (y - b) * 1.2; } v.s1 = a; v.s2 = b; }
-    if (v.over) { hasOver = true; const d = (g1 - g0) / B, s = 0.03, t = v.gl + (v.tl - v.gl) * s, dg = (t - v.gl) / B; let g = g0, q = v.gl, e = 0, w = v.w; for (let i = from; i < to; i++) { const y = one[i] * g * q; over[i] += y; w += (y - w) * kDeep; e += (y - w) * (y - w); g += d; q += dg; } v.gl = t; v.w = w; v.e += e; } else send(v, g0, g1, from, to);
+    if (v.over) { hasOver = true; const bus = v.mic === 1 ? shirt : v.mic === 2 ? hand : over; if (v.mic === 1) worn = true; else if (v.mic === 2) inHand = true; const d = (g1 - g0) / B, s = 0.03, t = v.gl + (v.tl - v.gl) * s, dg = (t - v.gl) / B; let g = g0, q = v.gl, e = 0, w = v.w; for (let i = from; i < to; i++) { const y = one[i] * g * q; bus[i] += y; w += (y - w) * kDeep; e += (y - w) * (y - w); g += d; q += dg; } v.gl = t; v.w = w; v.e += e; }
+    else if (v.ear) {
+      ear = Math.max(ear, v.ear); if (!v.s1) { v.s1 = 1; begins = true; } const gl1 = v.gl + (v.tl - v.gl) * 0.22, gr1 = v.gr + (v.tr - v.gr) * 0.22, dl = (gl1 * g1 - v.gl * g0) / B, dr = (gr1 * g1 - v.gr * g0) / B; let gl = v.gl * g0, gr = v.gr * g0, w = v.w, e = 0;
+      for (let i = from; i < to; i++) { const l = one[i] * gl, r = one[i] * gr, m = (l + r) * 0.5; earL[i] += l; earR[i] += r; w += (m - w) * kDeep; e += (m - w) * (m - w); gl += dl; gr += dr; } v.gl = gl1; v.gr = gr1; v.w = w; v.e += e * earGain * earGain;
+    } else send(v, g0, g1, from, to);
     if ((v.slope < 0 && g1 <= 0) || (to < B && v.span <= 0)) v.dead = true;
   }
 
@@ -105,9 +116,26 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
         if (both) { k = q | 0; f = q - k; y = y * u + (x[k] + (x[k + 1] - x[k]) * f) * w; q += inc; if (q >= v.end) q -= v.span; u += da; w += db; }
         s += (y * UNIT - s) * v.k; const z = s * g; out[i] += z; if (!h) { v.w += (z - v.w) * kDeep; e += (z - v.w) * (z - v.w); } g += d;
       }
-      o.p = p; o.q = q; o.mix = m1; if (h) v.b = s; else { v.a = s; v.e += e; }
+      o.p = p; o.q = q; o.mix = m1; if (h) v.b = s; else { v.a = s; v.e += e * pressGain * pressGain; }
     }
     v.env = e1; v.gl = gl1; v.gr = gr1; if (v.slope < 0 && e1 <= 0) v.dead = true;
+  }
+
+  // ---- a television crew's own microphones: a wireless one under somebody's shirt, one held in the hand. The sound man puts them on the tape beside the camera's.
+  const shirt = new Float32Array(B), hand = new Float32Array(B);
+  const filter = (peak: boolean, hz: number, q: number, db: number) => { const w = (TAU * hz) / sr, c = Math.cos(w), al = Math.sin(w) / (2 * q), A = Math.pow(10, db / 40), a0 = peak ? 1 + al / A : 1 + al, b0 = (peak ? 1 + al * A : (1 + c) / 2) / a0, b1 = (peak ? -2 * c : -(1 + c)) / a0, b2 = (peak ? 1 - al * A : (1 + c) / 2) / a0, a1 = (-2 * c) / a0, a2 = (peak ? 1 - al / A : 1 - al) / a0; let x1 = 0, x2 = 0, y1 = 0, y2 = 0; return (x: number) => { const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2 + 1e-18; x2 = x1; x1 = x; y2 = y1; y1 = y; return y; }; };
+  const rumble = filter(false, 115, 0.7, 0), chest = filter(true, 750, 0.9, 3), grip = filter(false, 85, 0.7, 0), bright = filter(true, 4200, 0.8, 4), kCloth = pole(3400);
+  let worn = false, inHand = false, open = 0, trouble = 0, fault = 0, length = 1, torn = false, spark = 0, dull = 0, noisy = 0;
+  function crew(): void {
+    if (worn || open > 0) {
+      // Cloth over the capsule takes the treble, the chest hums along, a limiter holds the shout. The radio link breaks for moments when he is far off or behind metal.
+      open = worn ? sr * 0.3 : open - B; hasOver = true; if (fault <= 0 && rnd() < (trouble * 1.3 * B) / sr) { torn = rnd() < 0.55; length = fault = Math.round((torn ? 0.03 + 0.22 * rnd() * rnd() : 0.05 + 0.15 * rnd()) * sr); }
+      for (let i = 0; i < B; i++) {
+        const y = chest(rumble(shirt[i])); dull += (y - dull) * kCloth; let x = 0.45 * Math.tanh((dull + (y - dull) * 0.42) / 0.45);
+        if (fault > 0) { fault--; const u = Math.min(1, Math.min(fault, length - fault) / (0.002 * sr)); if (torn) { noisy += (rnd() * 2 - 1 - noisy) * 0.5; x = x * (1 - u) + noisy * u * 0.08; } else { if (rnd() < 70 / sr) spark = (rnd() * 2 - 1) * 0.45; x = x * (1 - 0.3 * u) + spark * u; } } spark *= 0.93; over[i] += x;
+      }
+    }
+    if (inHand) { hasOver = true; for (let i = 0; i < B; i++) over[i] += 0.5 * Math.tanh(bright(grip(hand[i])) / 0.5); }
   }
 
   // ---- engines
@@ -208,7 +236,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   // ---- one message per step
   function step(f: Float32Array): void {
     silent = 0; const nE = f[0], nS = f[1], nM = f[2]; if (f[3] > 0) jump = true;
-    want.wind = f[4]; want.handling = f[5]; want.motor = f[6]; want.zoom = f[7]; want.wear = f[8]; tT60[0] = f[9]; tT60[1] = f[10]; tT60[2] = f[11]; size = f[12]; level = f[13]; tcabin = f[14]; tduck = f[15]; tunder = f[16];
+    want.wind = f[4]; want.handling = f[5]; want.motor = f[6]; want.zoom = f[7]; want.wear = f[8]; tT60[0] = f[9]; tT60[1] = f[10]; tT60[2] = f[11]; size = f[12]; level = f[13]; tcabin = f[14]; tduck = f[15]; tunder = f[16]; trouble = f[17];
     let o = HEAD; nTaps = nE;
     for (let i = 0; i < nE; i++, o += ECHO) { const t = taps[i]; t.td = f[o] * sr; t.tl = f[o + 1]; t.tr = f[o + 2]; t.tk = pole(f[o + 3]); }
     for (let i = 0, k = 0; i < nS; i++, o += SOUND) {
@@ -228,7 +256,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     if (m.step) step(m.step);
     else if (m.start) {
       const s = m.start as StartMail, b = bufs.get(s.buf); if (!b) return;
-      const lo = s.loop ? s.loop[0] : 0, hi = s.loop ? s.loop[1] : s.to, v: Voice = { ...path(), id: s.id, x: b.x, ratio: b.rate / sr, p: s.from + 4, end: hi + 4, lo: lo + 4, span: s.loop ? hi - lo : 0, inc: 1, tinc: 1, wait: Math.round((s.wait ?? 0) * sr), env: s.fade ? 0 : 1, slope: s.fade ? 1 / (s.fade * sr) : 0, fresh: true, over: !!s.over, small: !!s.small, s1: 0, s2: 0, heads: null, wander: s.wander ?? [0, 0], dead: false };
+      const lo = s.loop ? s.loop[0] : 0, hi = s.loop ? s.loop[1] : s.to, v: Voice = { ...path(), id: s.id, x: b.x, ratio: b.rate / sr, p: s.from + 4, end: hi + 4, lo: lo + 4, span: s.loop ? hi - lo : 0, inc: 1, tinc: 1, wait: Math.round((s.wait ?? 0) * sr), env: s.fade ? 0 : 1, slope: s.fade ? 1 / (s.fade * sr) : 0, fresh: true, over: !!s.over, small: !!s.small, s1: 0, s2: 0, ear: s.ear ?? 0, mic: s.mic ?? 0, heads: null, wander: s.wander ?? [0, 0], dead: false };
       if (s.wander) v.heads = [0, 1].map((h) => ({ p: v.lo + ((rnd() + h * 0.41) % 1) * v.span, q: 0, mix: 1, left: (s.wander![0] + rnd() * s.wander![1]) * sr * 0.6 }));
       voices.push(v);
     } else if (m.stop !== undefined) { const v = voices.find((q) => q.id === m.stop) ?? motors.find((q) => q.id === m.stop); if (v) { v.slope = -1 / (Math.max(0.004, m.fade) * sr); if (v.fresh) v.dead = true; } }
@@ -236,7 +264,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     else if (m.engine) {
       const e = m.engine as EngineMail, port = (n: number): Port => ({ ...path(), ring: new Float32Array(n), d: 0, v: 0, td: 0 });
       motors.push({ id: e.id, core: e.far ? null : makeEngine(sr, e.spec, e.seed), ports: e.far ? [port(0)] : [port(RING), port(RING)], turns: e.far ? table(e.key, e.spec) : null, tyre: e.far && e.tyre ? table('tyres', { kind: 'road', tyre: 78, wind: 60, inside: false, base: 2.6, joint: 0 }) : null, pos: [rnd() * 3000, rnd() * 3000, rnd() * 30000], ctl: { speed: 0, load: 0, air: 0 }, want: [0, 0, 0], env: 0, slope: 1 / (0.08 * sr), fresh: true, dead: false, t: 0 });
-    } else if (m.machine) { let r = machines.get(m.machine); if (!r) machines.set(m.machine, (r = makeRecorder(sr, m.spec))); machine = r; }
+    } else if (m.machine) { let r = machines.get(m.machine); if (!r) machines.set(m.machine, (r = makeRecorder(sr, m.spec))); machine = r; loudest = Math.min(m.spec.agc.hi + 10, m.spec.mic.clip - 6); hiss = m.spec.medium.hiss; }
     else if (m.bump) machine?.bump(m.bump);
     else if (m.cut) { machine?.cut(); jump = true; }
     else if (m.clear) { for (const v of voices) v.slope = -1 / (0.05 * sr); for (const q of motors) q.slope = -1 / (0.05 * sr); first = true; }
@@ -245,7 +273,7 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
   function process(outL: Float32Array, outR: Float32Array): boolean {
     // No step for a quarter of a second: the game is paused or hidden, and the tape stops with it.
     silent += B; const to = silent < sr * 0.25 ? 1 : 0; if (!to && live < 1e-3) { live = 0; outL.fill(0); outR.fill(0); return false; }
-    micL.fill(0); micR.fill(0); room.fill(0); over.fill(0); hallL.fill(0); hallR.fill(0); hasOver = false; duck += (tduck - duck) * 0.02;
+    micL.fill(0); micR.fill(0); room.fill(0); over.fill(0); shirt.fill(0); hand.fill(0); hallL.fill(0); hallR.fill(0); earL.fill(0); earR.fill(0); ear = 0; begins = false; hasOver = worn = inHand = false; duck += (tduck - duck) * 0.02;
     for (const v of voices) if (v.heads) bed(v); else play(v);
     for (const m of motors) drive(m);
     for (let i = voices.length - 1; i >= 0; i--) if (voices[i].dead) voices.splice(i, 1);
@@ -255,13 +283,24 @@ export function createStudioCore(sr: number, makeRecorder: typeof createRecorder
     const q = jump || first ? 1 : 0.01; for (let i = 0; i < 3; i++) T60[i] += (tT60[i] - T60[i]) * q;
     if (first || Math.abs(Math.log(size / halls[hall].size)) > 0.4) { hall = 1 - hall; shape(halls[hall], size); halls[hall].out = 0; first = false; }
     ring(halls[hall], true); ring(halls[1 - hall], false); cabin += (tcabin - cabin) * 0.05;
-    for (let i = 0; i < B; i++) {
+    let rest = 0; for (let i = 0; i < B; i++) {
       micL[i] += hallL[i]; micR[i] += hallR[i];
       if (cabin > 0.01) { const x = (micL[i] + micR[i]) * 0.5; let y = 0; for (const o of body) { const z = o.b * (x - o.x2) - o.c * o.y1 - o.d * o.y2; o.x2 = o.x1; o.x1 = x; o.y2 = o.y1; o.y1 = z; y += z; } y *= cabin; micL[i] += y; micR[i] += y; }
-      const m = (micL[i] + micR[i]) * 0.5; micW += (m - micW) * kDeep; micE += (m - micW) * (m - micW);
+      const m = (micL[i] + micR[i]) * 0.5; micW += (m - micW) * kDeep; rest += (m - micW) * (m - micW);
     }
+    // Whoever has a radio at his ear turns it up until he understands it: over the engine, the rain, the wind on the microphone, and over the hiss of the tape while
+    // the gain is still down after a shot. Where the recorder cannot take more, the rest gives way.
+    // The noise around, dB SPL, followed so slowly that the crack of a shot stays what it is and only its ringing gives way. When a line begins, and after a cut, it is known at once.
+    noise += (10 * Math.log10(rest / B / 4e-10 + 1) - noise) * (settling > 50 ? 1 : kNoise); if (jump) settling = 60; if (settling > 0) settling--; if (settling || begins) steady = noise; else steady += Math.max((-200 * B) / sr, Math.min((250 * B) / sr, noise - steady)); const ear0 = earGain, press0 = pressGain; let less = 0;
+    if (ear) {
+      const r = machine?.now?.(), needs = 10 * Math.log10(Math.pow(10, steady / 10) + (r?.own ?? 0) / 4e-10) + 11, at = Math.max(ear, Math.min(Math.max(loudest, ear), Math.max(needs, r ? Math.max(hiss + 12, -34) - r.gain : 0))), up = at - ear;
+      less = Math.max(0, Math.min(32, needs - at)); lift += (up - lift) * (begins ? 1 : up > lift ? kUp : kDown); // a new line is loud enough from its first word
+    }
+    press += (less - press) * (less > press ? (begins ? 0.6 : kPress) : kFree); if (press < 0.05 && !less) press = 0; earGain = Math.pow(10, lift / 20); pressGain = Math.pow(10, -press / 20);
+    if (ear || press || press0 !== 1) for (let i = 0; i < B; i++) { const f = i / B, a = ear0 + (earGain - ear0) * f, b = press0 + (pressGain - press0) * f; micL[i] = micL[i] * b + earL[i] * a; micR[i] = micR[i] * b + earR[i] * a; }
+    for (let i = 0; i < B; i++) { const m = (micL[i] + micR[i]) * 0.5; mixW += (m - mixW) * kDeep; micE += (m - mixW) * (m - mixW); }
     state.wind += (want.wind - state.wind) * 0.05; state.handling += (want.handling - state.handling) * 0.2; state.motor += (want.motor - state.motor) * 0.05; state.zoom += (want.zoom - state.zoom) * 0.1; state.wear += (want.wear - state.wear) * 0.3;
-    under += (tunder - under) * 0.008; if (machine) machine.process(micL, micR, outL, outR, state, hasOver ? over : null, under); else { outL.fill(0); outR.fill(0); }
+    under += (tunder - under) * (tunder < under ? 0.022 : 0.008); crew(); if (machine) { if (press) { Object.assign(pressed, state); pressed.wind *= Math.sqrt(pressGain); } machine.process(micL, micR, outL, outR, press ? pressed : state, hasOver ? over : null, under); } else { outL.fill(0); outR.fill(0); }
     const l0 = live; live += (to - live) * 0.09; if (to && live > 0.999) live = 1;
     for (let i = 0; i < B; i++) { const g = l0 + ((live - l0) * i) / B; outL[i] *= g; outR[i] *= g; outE += outL[i] * outL[i]; }
     now += B; heard += B; jump = false;

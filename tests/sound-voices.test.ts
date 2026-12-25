@@ -7,7 +7,7 @@ import { launch } from '../tools/lib/chrome.mjs';
 import { findChrome } from '../tools/lib/find-chrome.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 import { keyOf, plan } from '../engine/src/sound/cast.ts';
-import { cacheKey, crew, opus, ownLines, prepareVoices, readyMade } from '../tools/lib/voices.mjs';
+import { cacheKey, crew, listen, opus, ownLines, prepareVoices, readyMade } from '../tools/lib/voices.mjs';
 
 process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
@@ -68,4 +68,13 @@ test('ready lines need no model, and whoever fights or fears gets his cries', as
     const find = (text: string) => Object.entries<any>(index.data).find(([, l]) => l.text === text)!; assert.equal(find('Copy that.')[1].radio, 'police'); assert.equal(find('And here they come!')[1].radio, 'booth', 'an announcer without a place sits in the booth'); assert.equal(find("Please, don't!")[1].voice, 'girl');
     for (const [k, f] of Object.entries<string>(index.files)) assert.equal(fs.readFileSync(path.join(dir, 'voices', f)).toString('latin1', 0, 4), 'OggS', k);
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('listening goes by the clock of the game: a note is a pause, an end is an end', async () => {
+  // A stage without a browser: its game stands still or ends at `stop`.
+  const stage = (stop: number, over: any) => { let time = 0; const go = (n: number) => { time = Math.min(stop, time + n); return { time, over: time >= stop ? over : null }; }; let from = 0; return { call: async (_: string, n: number) => go(n), page: { eval: async () => (from = time), evalWith: async (_: object, f: (...a: any[]) => unknown) => (/heard\(\)/.test(String(f)) ? { rate: 48000, pcm: Buffer.from(new Int16Array(Math.round((time - from) * 48000) * 2).fill(900).buffer).toString('base64'), heard: [{ at: 5, seconds: 0.3, what: 'door_creak', db: 50, above: 9, speech: false }], curve: [[0.1, 40, -70]], clipped: 0, own: 34 } : '') } }; };
+  const hear = async (stop: number, over: any, from: number, to: number) => { try { return (await listen(stage(stop, over) as any, { from, to })).text as string; } catch (e: any) { return `! ${e.message}`; } };
+  const fine = await hear(1e9, null, 31, 45); assert.doesNotMatch(fine, /ended|stood still/); assert.match(fine, /^ +34\.0 s  door_creak/m, 'told by the clock of the game, two seconds of run-up included');
+  const pause = await hear(38, null, 31, 45); assert.match(pause, /Game time stood still at 38 s/); assert.match(pause, /not over/); assert.doesNotMatch(pause, /ended/); const end = await hear(38, { won: true, title: 'HOME' }, 31, 45); assert.match(end, /The game ended at 38 s \("HOME"\)/); assert.doesNotMatch(end, /stood still/);
+  assert.match(await hear(20, null, 31, 45), /^! Game time stood still at 20 s.*nothing to hear from second 31 on.*autopilot answer it/s); assert.match(await hear(20, { title: 'HOME' }, 31, 45), /^! The game ended at 20 s.*listen earlier/s);
 });

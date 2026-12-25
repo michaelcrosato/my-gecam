@@ -67,6 +67,8 @@ export interface RecorderCore {
   bump(strength: number): void;
   /** a cut on the tape: short mute with a pop, the gain starts again from maximum */
   cut(): void;
+  /** at this moment: the gain from sound pressure to tape in dB, and the energy (pascal squared) of what the camera adds itself */
+  now(): { gain: number; own: number };
   meter(): { /** gain from sound pressure to tape, dB */ gainDb: number; /** sound level at the microphone, dB SPL */ level: number; /** what the camera adds itself, wind, hand, motor and hiss, as an ear weights it, since the last call, dB SPL */ own: number; /** energy of the original sound on the tape beneath what is laid over it, as an ear weights it, since the last call; full scale = 1 */ beneath: number; /** recent clipping, 0 = none */ clip: number; /** samples clipped since the start */ clipped: number };
 }
 
@@ -138,7 +140,7 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
   const base = sr * 0.02, field = med.field > 0 ? sr / med.field : 0; let fieldT = 0, sw = 0, sw2 = 0, side = 1, pcmPh = 0;
   const drv = med.drive > 0 ? dB(med.drive) * 0.55 : 0, preLim = PA * dB(mic.clip), breath = med.breathing > 0 ? dB(-med.breathing) * 2 : 0;
   const kEnvA = pole(0.004), kEnvR = pole(0.09), linear = med.kind === 'linear' || med.kind === 'optical', gHum = med.hum > -89 ? dB(med.hum) : 0, gCrk = dB(med.hiss + 21), popN = sr * 0.012;
-  const zero = new Float32Array(16384), deep = 1 - Math.exp(-TAU * 500 / sr); let ownE = 0, ownN = 0, ownL = 0, lowE = 0, lowN = 0, lowL = 0;
+  const zero = new Float32Array(16384), deep = 1 - Math.exp(-TAU * 500 / sr); let ownE = 0, ownN = 0, ownL = 0, lowE = 0, lowN = 0, lowL = 0, ownFast = 0; const kOwn = 1 - Math.exp(-1 / (0.1 * sr)), moment = { gain: 0, own: 0 };
 
   function process(inL: Float32Array, inR: Float32Array | null, outL: Float32Array, outR: Float32Array | null, st: RecorderState, over: Float32Array | null = null, under = 1) {
     const N = outL.length, wear = st.wear, w1 = 1 + wear * 2, windOn = st.wind > 0.05, gMot = PA * dB(mot.level) * st.motor, zT = Math.abs(st.zoom), gHs = gHiss * (1 + wear * 1.6), gSw = dB(med.headSwitch) * (1 + wear * 10);
@@ -181,7 +183,7 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
           const s = ch[c], pure = c ? src1[i] : src0[i]; let x = pure + body;
           if (windOn) { s.wind1 += (rnd() * wA - s.wind1) * wK; s.wind2 += (s.wind1 + rnd() * wB - s.wind2) * wK2; x += s.wind2; }
           const self = s.selfN(rnd()) * gSelf, o = x - pure + self; x = (x > preLim ? preLim : x < -preLim ? -preLim : x) + self;           // wind and knocks overload here, before the low cut
-          if (!c) { ownL += (o - ownL) * deep; ownE += (o - ownL) * (o - ownL); ownN++; }
+          if (!c) { ownL += (o - ownL) * deep; const q = (o - ownL) * (o - ownL); ownE += q; ownN++; ownFast += (q - ownFast) * kOwn; }
           x = s.top(s.lowCut(x)); const ax = x < 0 ? -x : x; if (ax > peak) peak = ax;
           x *= lin * under; if (over) { if (!c) { lowL += (x - lowL) * deep; lowE += (x - lowL) * (x - lowL); lowN++; } x += over[i]; } let y = x > 1 ? 1 : x < -1 ? -1 : x; if (y !== x) { clipCount++; clipTotal++; }                   // the recorder's limiter is a hard clipper
           if (linear) { y = s.emph(y); if (drv) y = Math.tanh(y * drv) / drv; y = s.deemph(y); if (med.kind === 'optical') y += 0.05 * y * y; }   // image spread of a print: even harmonics
@@ -209,6 +211,7 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
     process,
     bump(s: number) { hit += 3.2 * s; click += 9 * s * s; ringing = sr; },
     cut() { mute = sr * 0.07 | 0; popT = popN | 0; gain = G(agc.lo); hold = 0; },
+    now() { moment.gain = gain; moment.own = ownFast; return moment; },
     meter() { const own = 10 * Math.log10(ownE / Math.max(1, ownN) / (PA * PA) + 1e-9), beneath = lowE / Math.max(1, lowN); ownE = ownN = lowE = lowN = 0; return { own, beneath, gainDb: gain, level: 20 * Math.log10(det * 0.4 / PA + 1e-9), clip: clipCount, clipped: clipTotal }; },
   };
 }

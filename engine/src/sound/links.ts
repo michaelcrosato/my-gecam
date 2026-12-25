@@ -13,7 +13,11 @@ export interface Link {
   peak?: [hz: number, q: number, db: number];
   /** Loudness of the set at 1 m. */
   spl: number;
+  /** A far station fades and breaks up: 1 = strong. */
+  signal?: number;
 }
+/** Sets that somebody has at his ear, on his chest or on the dashboard: he turns them up until he understands. A television, a megaphone and a station out of reach are only heard. */
+export const AT_EAR = /^(?:police|aircraft|army|phone|intercom)$/;
 export const LINKS = {
   police: { about: 'police two-way radio', lo: 330, hi: 2900, drive: 16, clip: 0.75, noise: -46, fm: true, tail: 0.13, click: true, peak: [1700, 1.2, 5], spl: 68 },
   aircraft: { about: 'aircraft and tower, always hissing', lo: 340, hi: 2500, drive: 18, clip: 0.9, noise: -27, fm: false, tail: 0, click: true, peak: [1500, 1, 5], spl: 74 },
@@ -21,6 +25,7 @@ export const LINKS = {
   phone: { about: 'telephone receiver', lo: 300, hi: 3400, drive: 6, clip: 0.25, noise: -48, fm: false, tail: 0, click: false, spl: 56 },
   intercom: { about: 'door or cabin intercom', lo: 260, hi: 4200, drive: 10, clip: 0.5, noise: -44, fm: false, tail: 0, click: false, peak: [900, 1, 4], spl: 66 },
   megaphone: { about: 'megaphone or car loudspeaker', lo: 420, hi: 4500, drive: 20, clip: 1, noise: -52, fm: false, tail: 0, click: true, peak: [1300, 2, 9], spl: 102 },
+  far: { about: 'two-way radio at the edge of its reach: noise, gaps, hard to understand', lo: 360, hi: 2700, drive: 18, clip: 0.9, noise: -40, fm: true, tail: 0.3, click: true, peak: [1700, 1.2, 5], spl: 68, signal: 0.5 },
   tv: { about: 'television or transistor radio in the room', lo: 150, hi: 7500, drive: 3, clip: 0.1, noise: -58, fm: false, tail: 0, click: false, peak: [380, 1.2, 4], spl: 62 },
 } satisfies Record<string, Link>;
 export type LinkId = keyof typeof LINKS;

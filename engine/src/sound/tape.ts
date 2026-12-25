@@ -13,7 +13,7 @@ process(i,o){const b=o[0],on=this.s.process(b[0],b[1]||b[0]);if(!on&&this.on)thi
  * One thing that was heard: when, what, how loud at the microphone, and how far it stood out from everything else for at least half of the time: one shot does not drown a sentence.
  * What is `laid` over the programme never met the microphone: its loudness is the one on the tape, dBFS, and it stands out from the picture's own sound.
  */
-export interface Heard { at: number; seconds: number; what: string; db: number; above: number; speech: boolean; laid?: true; /** What was louder than a line, or nearly as loud, for most of its time, and by how many dB. */ by?: [name: string, db: number][] }
+export interface Heard { at: number; seconds: number; what: string; db: number; above: number; speech: boolean; laid?: true; /** Through a microphone of the crew: his own under the shirt, or one in the hand. */ mic?: 'shirt' | 'hand'; /** What was louder than a line, or nearly as loud, for most of its time, and by how many dB. */ by?: [name: string, db: number][] }
 /** A recording made without loudspeakers, exactly in step with the game: for tools and tests. */
 export class Tape {
   static readonly rate = 48000;
@@ -30,7 +30,7 @@ export class Tape {
   /** dB SPL at the microphone and gain of the recorder, ten times a second. */
   private curve: [time: number, level: number, gain: number][] = [];
   send(m: StudioMail): void { this.core.mail(m); }
-  step(numbers: Float32Array, n: number, level: number, sources: readonly { id: number; clip: Clip; speech: boolean; name: string; place: string }[], engines: readonly { id: number; kind: string; on: unknown }[] = [], inside: unknown = null, beds: readonly { id: number; clip: Clip }[] = []): void {
+  step(numbers: Float32Array, n: number, level: number, sources: readonly { id: number; clip: Clip; speech: boolean; name: string; place: string; mic?: number; lead?: unknown }[], engines: readonly { id: number; kind: string; on: unknown }[] = [], inside: unknown = null, beds: readonly { id: number; clip: Clip }[] = []): void {
     this.core.mail({ step: numbers.subarray(0, n) }); this.debt += Tape.rate / 60; this.time += 1 / 60;
     while (this.debt >= 128) { this.debt -= 128; const l = new Float32Array(128), r = new Float32Array(128); this.core.process(l, r); this.parts.push([l, r]); }
     if (Math.round(this.time * 60) % 6) return;
@@ -40,13 +40,13 @@ export class Tape {
     // Everything that can be heard right now, by name: a line may have to say what was louder.
     const world = new Map<number, string>(), laid = new Map<number, string>(); for (const x of sources) if (x.id) (x.place === 'over' ? laid : world).set(x.id, x.speech ? `"${x.name}"` : x.clip.id); for (const x of engines) if (x.id) world.set(x.id, `engine ${x.kind}`); for (const x of beds) if (x.id) world.set(x.id, `ambience ${x.clip.id}`);
     const others = (id: number, names: Map<number, string>, more: string, much: number): Map<string, number> => { const m = new Map([[more, much]]); for (const [k, n] of names) if (k !== id) m.set(n, (m.get(n) ?? 0) + (s.sounds.get(k) ?? 0)); return m; };
-    for (const x of sources) { const over = x.place === 'over'; this.hear(x.id, x.speech ? `"${x.name}"` : x.clip.id, x.speech, s, over, x.speech ? others(x.id, over ? laid : world, over ? "the picture's own sound" : 'the camera itself (wind, hand, hiss)', over ? m.beneath : own) : undefined); }
+    for (const x of sources) { if (x.lead) continue; const over = x.place === 'over'; this.hear(x.id, x.speech ? `"${x.name}"` : x.clip.id, x.speech, s, over, x.speech ? others(x.id, over ? laid : world, over ? "the picture's own sound" : 'the camera itself (wind, hand, hiss)', over ? m.beneath : own) : undefined, x.mic); }
     for (const x of engines) this.hear(x.id, `engine ${x.kind}${x.on === inside ? ' (this car)' : ''}`, false, s);
     for (const [id, h] of this.live) if (!s.sounds.has(id)) { this.close(h); this.live.delete(id); }
   }
-  private hear(id: number, what: string, speech: boolean, s: ReturnType<StudioCore['shares']>, laid = false, others?: Map<string, number>): void {
+  private hear(id: number, what: string, speech: boolean, s: ReturnType<StudioCore['shares']>, laid = false, others?: Map<string, number>, mic = 0): void {
     const e = id ? s.sounds.get(id) : undefined; if (!e || e < 1e-12) return; let h = this.live.get(id);
-    if (!h) this.live.set(id, (h = { at: this.time - 0.1, seconds: 0, what, db: -99, above: 0, speech, ...(laid ? { laid } : {}), e: [], rest: [], others: [] })); h.e.push(e); if (others) h.others.push(others); h.rest.push(Math.max(1e-14, (laid ? this.laid : this.sum) - e)); h.seconds += 0.1;
+    if (!h) this.live.set(id, (h = { at: this.time - 0.1, seconds: 0, what, db: -99, above: 0, speech, ...(laid ? { laid } : {}), ...(mic ? { mic: mic === 1 ? 'shirt' as const : 'hand' as const } : {}), e: [], rest: [], others: [] })); h.e.push(e); if (others) h.others.push(others); h.rest.push(Math.max(1e-14, (laid ? this.laid : this.sum) - e)); h.seconds += 0.1;
     const db = 10 * Math.log10(laid ? e : e / 4e-10); if (db > h.db) h.db = db;
   }
   private close(h: Heard & { e: number[]; rest: number[]; others: Map<string, number>[] }): void {
@@ -58,7 +58,7 @@ export class Tape {
       for (const n of names) { const all: number[] = []; h.e.forEach((e, i) => { if (e > least) all.push(10 * Math.log10(Math.max(1e-14, h.others[i]?.get(n) ?? 0) / e)); }); by.push([n, Math.round(middle(all))]); }
       by.sort((a, b) => b[1] - a[1]).splice(2); while (by.length > 1 && by.at(-1)![1] < -8) by.pop();
     }
-    this.list.push({ at: +h.at.toFixed(2), seconds: +h.seconds.toFixed(1), what: h.what, db: Math.round(h.db), above: Math.round(above), speech: h.speech, ...(h.laid ? { laid: h.laid } : {}), ...(by.length ? { by } : {}) });
+    this.list.push({ at: +h.at.toFixed(2), seconds: +h.seconds.toFixed(1), what: h.what, db: Math.round(h.db), above: Math.round(above), speech: h.speech, ...(h.laid ? { laid: h.laid } : {}), ...(h.mic ? { mic: h.mic } : {}), ...(by.length ? { by } : {}) });
   }
   /** 16-bit stereo, interleaved, with everything that was on it. */
   finish(): { rate: number; pcm: Int16Array<ArrayBuffer>; heard: Heard[]; curve: [number, number, number][]; clipped: number; /** dB SPL of wind, hand, motor and hiss, on average. */ own: number } {

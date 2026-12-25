@@ -9,8 +9,10 @@ export interface Turn {
   loud: boolean;
   /** From a radio set or a telephone: it lets people finish, but they do not wait for it. */
   radio: boolean;
-  /** Said by the player: he waits only for lines of his own sequence. */
+  /** Said by the player, or by whoever holds the camera: he waits only for lines of his own sequence, and for himself, having one mouth. */
   mine: boolean;
+  /** Breaks it off: he shouts while he is still saying something else. */
+  cut?(): void;
   /** Never dropped, however long it takes. */
   must: boolean;
   /** Pause after the one before, seconds. */
@@ -32,7 +34,7 @@ export const NEAR = 6, SHOUT = 12, PATIENCE = 4;
  */
 export class Turns {
   private list: Entry[] = [];
-  add(t: Turn, now: number): void { const e: Entry = { t, waits: true, waited: 0, ended: -1 }; this.list.push(e); if (!this.held(e, now)) { e.waits = false; t.begin(); } }
+  add(t: Turn, now: number): void { if (t.mine && t.loud) for (const o of this.list) if (o.t.mine && !o.waits && !o.t.done && (!t.run || t.run !== o.t.run)) o.t.cut?.(); const e: Entry = { t, waits: true, waited: 0, ended: -1 }; this.list.push(e); if (!this.held(e, now)) { e.waits = false; t.begin(); } }
   step(now: number, dt: number): void {
     let k = 0;
     for (const e of this.list) {
@@ -51,7 +53,7 @@ export class Turns {
     let own = false, before = true;
     for (const o of this.list) {
       if (o === e) { before = false; continue; } if (o.waits ? !before : o.t.done && now - (o.ended < 0 ? now : o.ended) >= e.t.breath) continue;
-      if (e.t.run && e.t.run === o.t.run) own = true; else if (!e.t.mine && this.near(e.t, o.t)) return 'others';
+      if (e.t.run && e.t.run === o.t.run) own = true; else if (e.t.mine ? o.t.mine && !e.t.loud : this.near(e.t, o.t)) return 'others';
     }
     return own ? 'own' : null;
   }

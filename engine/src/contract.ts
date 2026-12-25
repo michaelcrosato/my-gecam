@@ -229,7 +229,7 @@ export interface CamPart extends System {
   /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
   wall(at: Place, look: Place, o?: { pan?: number }): void;
   /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. */
-  film(who: Target | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any' }): void;
+  film(who: Target | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
   /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. */
   attend(what: Target | Place, o?: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number }): void;
   /** Cameras along a track that hand over to each other, as on television. */
@@ -368,6 +368,8 @@ export interface Speech {
   name?: string;
 }
 export interface SoundPart extends System {
+  /** Who wears the sound man's wireless microphone now: `g.cam.film` sees to it; set it for somebody else, or null. */
+  wears: Person | null;
   /** A library sound in the world, heard by the camera's microphone. Without `at` it is at the camera. */
   play(id: string, o?: { at?: Place | Target; gain?: number; rate?: number; loop?: boolean; far?: number }): Playing;
   /** Footstep, hit or scrape of one material on another. */

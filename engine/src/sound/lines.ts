@@ -1,7 +1,7 @@
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { type Asked, keyOf, type Manner, type RoomId } from './cast.ts';
 import { Clip, decode } from './clip.ts';
-import { inRoom, type LinkId, throughLink } from './links.ts';
+import { inRoom, type Link, type LinkId, LINKS, throughLink } from './links.ts';
 
 /** Id of the item that holds a game's own rendered lines (games/<name>/voices). */
 export const LINES = 'lines';
@@ -18,7 +18,7 @@ const radios = new Map<string, Clip>();
 /** The same recording as a radio, a telephone or a loudspeaker gives it, or as it was spoken in a commentary booth. Made once and kept as long as the page lives. */
 export function through(c: Clip, link: LinkId | RoomId): Clip {
   const key = `${link}:${c.num}`, have = radios.get(key); if (have) return have; const x = c.wave(); if (!x) return c;
-  const r = new Clip(`${c.id} (${link})`, { ...c.info, takes: undefined }, link === 'booth' || link === 'studio' ? inRoom(x, c.rate, link, c.num) : throughLink(x, c.rate, link, 0.86, c.num), c.rate, true); radios.set(key, r); return r;
+  const r = new Clip(`${c.id} (${link})`, { ...c.info, takes: undefined }, link === 'booth' || link === 'studio' ? inRoom(x, c.rate, link, c.num) : throughLink(x, c.rate, link, (LINKS[link] as Link).signal ?? 0.86, c.num), c.rate, true); radios.set(key, r); return r;
 }
 
 /** Finds the recording of a spoken line. */

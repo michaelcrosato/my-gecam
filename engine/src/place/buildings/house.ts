@@ -175,7 +175,7 @@ function suburb(c: Construction, o: YardPlan, G: Garden, X0: number, X1: number)
   park(c, cars, spots.slice(0, o.cars), y, r);
 }
 /** Parked cars, if the library has any. */
-export function park(c: Construction, ids: readonly string[], spots: readonly [number, number, number][], y: number, r: Random): void { if (!spots.length) return; const have = ids.filter((i) => c.look.has(i)); if (!have.length) return; for (const [x, z, f] of spots) { const p = c.root.localToWorld(new Vector3(x, y + 0.02, z)), turn = 180 - (c.root.rotation.y * 180) / Math.PI - 180; maybe(() => { c.g.vehicles.add(r.pick(have), { at: [p.x, p.y, p.z], facing: f + turn + r.bell(1) }); }); } }
+export function park(c: Construction, ids: readonly string[], spots: readonly [number, number, number][], y: number, r: Random): void { if (!spots.length) return; const have = ids.filter((i) => c.look.has(i)); if (!have.length) return; for (const [x, z, f] of spots) { const p = c.root.localToWorld(new Vector3(x, y + 0.02, z)), turn = 180 - (c.root.rotation.y * 180) / Math.PI - 180; maybe(() => { c.g.vehicles.add(r.pick(have), { at: [p.x, p.y, p.z], facing: f + turn + r.bell(1), parked: true }); }); } }
 
 /** Straight road along x with camber, gutters, kerbs, strips of grass and pavements. */
 export function roadway(b: Builder, solids: Solids, look: Look, r: Random, o: { x0: number; x1: number; z0: number; width: number; y: number; walk: number; verge: number; road: any; slab: any; grass: any; line?: string | null }): void {

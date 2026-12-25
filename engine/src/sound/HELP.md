@@ -37,14 +37,17 @@ const ray = g.people.add('ranger', { at: [4, -12], voice: 'man_gravel' });      
 yield ray.say('Did you hear that?');                                             // waits until it is spoken; lips and captions included
 yield ray.say('Get in the car!', { mood: 'scared', loud: true });                // mood and loud change how it is acted, not only how loud
 yield ray.say('[whisper] It is right behind you.');
-yield g.sound.speak('All units, stand by.', { voice: 'woman_dispatcher', radio: true });   // radio: 'police' (= true) 'aircraft' 'army' 'phone' 'megaphone' 'intercom' 'tv'
+yield g.sound.speak('All units, stand by.', { voice: 'woman_dispatcher', radio: true });   // radio: 'police' (= true) 'aircraft' 'army' 'phone' 'megaphone' 'intercom' 'tv' 'far'
 ```
 **Who**: man man_young man_gravel man_deep man_southern man_british man_japanese man_russian man_latino old_man_slow soldier pilot announcer_tv
 announcer_race narrator woman woman_young woman_warm woman_dispatcher woman_reporter woman_british woman_japanese old_woman boy_teen girl_teen boy girl
 (`./gecam find --kind voice`). Several people with a plain voice such as 'man' each get a throat of their own.
 
 **Where**: `at` a person, thing or place; who is far off or in another room raises his voice by himself, up to 40 m. Without `at` it is the one who holds the camera.
+**On the radio**: `joe.say('Copy.', { radio: true })`, also `phone`, `intercom` ...: the player turns his set up until he understands it, over full throttle, rain and the ringing after a
+shot, by himself. A set out of his reach (`at`, over 1.6 m away) is only as loud as it is, and `radio: 'far'` breaks up and stays hard to understand.
 **Turns**: people within 6 m (12 for a shout), the player and lines of one `g.run` wait for each other, radio too; dropped after 4 s unless `must: true`. `over: true` talks over them.
+**A crew's microphone**: whom `g.cam.film(dale, { style: 'cops' | 'news' | 'documentary' })` follows on `betacam` or `film16color` wears one under the shirt: voice, whispers, breath and cloth stay close wherever he goes (`mic: false`: none). Who holds the model 'microphone' talks into that.
 **Over the programme**, `over: true`: commentators and narrators sit in a booth or studio, after the microphone; the recording goes down 8 dB under them. One speaks at a
 time: a line waits for the last one, or breaks in with `interrupt: true`. 'narrator', 'announcer_tv' and 'announcer_race' do it without being told, unless they get an `at`.
 ```ts
