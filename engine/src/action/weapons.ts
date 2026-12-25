@@ -212,6 +212,7 @@ export class Weapons implements WeaponsPart {
     this.change(dt);
     this.lamp(I, can);
     for (const l of [...this.live]) if ((l.left -= dt) <= 0) this.explode(l);
+    this.draw(dt);
     if (!can || !c) { this.aiming = Math.max(0, this.aiming - dt * 5); p.aiming = false; if (can) this.body(0, false); if (hands) { hands.aim = this.aiming; hands.use = 0; this.show(dt); } return; }
 
     const busy = !!this.act && !this.act.loose, run = p.speed > 3.1 && p.grounded, want = gun && this.has('aim') && I.held('aim') && !run && (!this.act || this.act.name === 'cycle') ? 1 : 0;
@@ -231,11 +232,32 @@ export class Weapons implements WeaponsPart {
     if (gun && this.heat > 0.35 && this.wait <= 0 && (this.smoke -= dt) <= 0) { this.smoke = 0.07; if (hands?.point('muzzle', v0) || this.fromBody('muzzle', v0)) this.fx.wisp(v0, Math.min(1, this.heat * 0.7)); }
     this.body(want, run);
     if (hands) {
-      if (this.tick % 5 === 0) { const l = this.line(), len = c.thing.length + 0.28, h = g.world.ray(l.from, l.dir, len + 0.3, { ignore: p.person ? [p.person, p.person.object] : [] }); this.wall = h ? clamp((len - h.distance) / 0.32, 0, 1) : 0; }
-      this.near += (this.wall - this.near) * Math.min(1, dt * 9);
-      hands.aim = ease(this.aiming) * (1 - this.near); hands.run += ((run && !this.act ? 1 : 0) - hands.run) * Math.min(1, dt * 7); hands.near = this.near;
+      hands.aim = ease(this.aiming) * (1 - this.near); hands.run += ((run && !this.act ? 1 : 0) - hands.run) * Math.min(1, dt * 7);
       this.show(dt);
     }
+  }
+  /**
+   * Something solid nearer than muzzle or torch reach: the arms fold, in about 0.15 s, before anything goes into the wall. The same for people with
+   * something in their hands close to the lens; far away nobody sees it.
+   */
+  private draw(dt: number): void {
+    const g = this.g, p = g.player as Player, who = p.person, c = this.now, held = c?.thing ?? (p.torch.on ? this.torchThing : null), l = this.line();
+    if (this.tick % 2 === 0) this.wall = held && !p.vehicle ? this.tight(p.chest, l.dir, held, p.torch.on && held !== this.torchThing ? this.torchThing : null, who ? [who, who.object] : []) : 0;
+    this.near += (this.wall - this.near) * Math.min(1, dt * 16); if (this.hands) this.hands.near = this.near;
+    if (p.torch.on && this.tick % 2) { const h = g.world.ray(l.from, l.dir, 14, { ignore: (who ? [who, who.object] : []) as any }); this.sight += (Math.max(0.55, h?.distance ?? 14) - this.sight) * Math.min(1, dt * 18); }
+    if (who) (who as any).body.fold = this.wall;
+    const all = this.tick % 6 === 0 ? ((g as any).made?.get('people')?.all as Person[] | undefined) : undefined; if (!all) return;
+    const eye = g.cam.position; for (const q of all) {
+      const b = (q as any).body, o = q !== who && b && q.alive && !(q as any).aiming ? ((q as any).holding?.() as Object3D | null) : null; // whoever aims keeps aiming: a fighter with folded arms would never shoot
+      if (!o || q.position.distanceToSquared(eye) > 64) { if (b && q !== who) b.fold = 0; continue; }
+      const h = q.heading * RAD; this.tight(v2.copy(q.position).setY(q.position.y + 1.25), v3.set(Math.sin(h), 0, -Math.cos(h)), null, null, [q, q.object], b, o);
+    }
+  }
+  /** 0 there is room for what the hands hold, 1 none at all. Looks from the chest along the arms, on both sides. */
+  private tight(chest: Vector3, dir: Vector3, held: Thing | null, second: Thing | null, ignore: unknown[], body?: { fold: number }, object?: Object3D): number {
+    const long = held ? held.kind === 'long' : /rifle|gun|smg/.test(object!.name), reach = held ? (long ? 0.42 : 0.62) + Math.max(held.length, second ? 0.16 : 0) + Math.min(0.35, this.g.player.speed * 0.14) : long ? 1.1 : 0.85, side = v0.set(-dir.z, 0, dir.x).normalize().multiplyScalar(0.17);
+    let room = reach; for (const k of second || !long ? [0, 1, -1] : [0, 1]) { const h = this.g.world.ray(v1.copy(chest).addScaledVector(side, k), dir, reach, { ignore: ignore as any }); if (h) room = Math.min(room, h.distance); }
+    const f = room < reach ? clamp((reach - room) / (reach - 0.42), 0, 1) : 0; if (body) body.fold = f; return f;
   }
   private show(dt: number): void {
     const h = this.hands!, p = this.g.player, a = this.act; h.reset();
@@ -428,20 +450,38 @@ export class Weapons implements WeaponsPart {
   }
   private usesTorch = false;
 
+  /** How far away is what the player looks at. The torch points there: held parallel to the look, its hot spot would miss a wall at arm's length. */
+  private sight = 14;
   /** Once per picture: the hands go where the camera has gone, and the light with them. */
   frame(): void {
     const h = this.hands, p = this.g.player; h?.place();
     if (!p.torch.on) return;
-    const c = this.now, b = this.beam, l = this.line(), far = l.from.clone().addScaledVector(l.dir, 14), at = new Vector3(), out = new Vector3(), own = c && /^torch/.test(c.id) ? c.thing : this.torchThing, lit = own?.points.beam;
-    if (h?.root.visible && lit && (h.thing === own || h.other === own)) { lit.updateWorldMatrix(true, false); at.setFromMatrixPosition(lit.matrixWorld); out.set(0, 0, 1).transformDirection(lit.matrixWorld); b.position.copy(at).addScaledVector(out, 0.012); b.lookAt(v0.copy(b.position).add(out)); }
-    else if (h?.root.visible && h.thing) { const g2 = h.thing.points.grip2 ?? h.thing.object; g2.updateWorldMatrix(true, false); out.set(0, 0, 1).transformDirection(h.thing.object.matrixWorld); b.position.setFromMatrixPosition(g2.matrixWorld).addScaledVector(out, 0.16).add(v0.set(0, -0.045, 0)); b.lookAt(v0.copy(b.position).add(out)); }
+    this.point(); this.clear(this.beam.position);
+  }
+  /**
+   * The light starts on the player's side of every wall, at least 12 cm in front of it: a torch whose glass touches a wall lights nothing.
+   * First from the chest to the torch, then along the beam.
+   */
+  private clear(at: Vector3): void {
+    const p = this.g.player as Player, W = this.g.world, o = { ignore: (p.person ? [p.person, p.person.object] : []) as any }, d = v0.copy(at).sub(p.chest), far = d.length(); if (far < 0.01) return; d.divideScalar(far);
+    const h = W.ray(p.chest, d, far + 0.12, o); if (h) at.copy(p.chest).addScaledVector(d, Math.max(0, h.distance - 0.12));
+    const ahead = v1.set(0, 0, 1).applyQuaternion(this.beam.quaternion), side = v3;
+    // Beside a cupboard or a door frame a little to the other side, or all of the light falls on its edge.
+    if (this.wall > 0) for (const s of [1, -1]) for (const k of [0.7, 0]) { side.set(-ahead.z * s, 0, ahead.x * s).normalize().addScaledVector(ahead, k).normalize(); const edge = W.ray(at, side, 0.1, o); if (edge) at.addScaledVector(side, edge.distance - 0.1); }
+    const wall = W.ray(at, ahead, 0.12, o); if (wall) at.addScaledVector(ahead, wall.distance - 0.12);
+  }
+  private point(): void {
+    const h = this.hands, p = this.g.player;
+    const c = this.now, b = this.beam, l = this.line(), far = l.from.clone().addScaledVector(l.dir, this.sight), at = new Vector3(), out = new Vector3(), own = c && /^torch/.test(c.id) ? c.thing : this.torchThing, lit = own?.points.beam;
+    if (h?.root.visible && lit && (h.thing === own || h.other === own)) { lit.updateWorldMatrix(true, false); at.setFromMatrixPosition(lit.matrixWorld); out.set(0, 0, 1).transformDirection(lit.matrixWorld); b.position.copy(at).addScaledVector(out, 0.012); if (this.near > 0.01) out.lerp(v0.copy(far).sub(b.position).normalize(), this.near); b.lookAt(v0.copy(b.position).add(out)); }
+    else if (h?.root.visible && h.thing) { const g2 = h.thing.points.grip2 ?? h.thing.object; g2.updateWorldMatrix(true, false); out.set(0, 0, 1).transformDirection(h.thing.object.matrixWorld); b.position.setFromMatrixPosition(g2.matrixWorld).addScaledVector(out, 0.16).add(v0.set(0, -0.045, 0)); out.lerp(v0.copy(far).sub(b.position).normalize(), this.near); /* a gun that points at the floor in front of a wall: its lamp keeps lighting the way */ b.lookAt(v0.copy(b.position).add(out)); }
     // Out of a hand that hangs down, strikes or reloads it would only light the own leg: then it comes from in front of the chest.
-    else if (lit && own!.object.parent && (this.hung === own!.object || (this.hungLeft === own!.object && c?.thing.kind === 'pistol' && !this.act))) { lit.updateWorldMatrix(true, false); b.position.setFromMatrixPosition(lit.matrixWorld); b.lookAt(far); }
-    else { const side = v1.set(Math.cos(p.heading * RAD), 0, Math.sin(p.heading * RAD)), cam = this.g.cam as any, film = cam.holder?.body && !p.person; if (film) { b.position.copy(cam.position).addScaledVector(side, -0.17).add(v0.set(0, -0.2, 0)).addScaledVector(l.dir, 0.12); if (!this.lag) this.lag = l.dir.clone(); this.lag.lerp(l.dir, 0.22).normalize(); b.lookAt(v0.copy(b.position).addScaledVector(this.lag, 10).add(v1.set(Math.sin(this.g.time * 1.3), Math.sin(this.g.time * 1.7 + 1), Math.sin(this.g.time * 1.1 + 2)).multiplyScalar(0.12))); } else { b.position.copy(p.chest).addScaledVector(side, this.hungLeft ? -0.2 : 0.18).addScaledVector(l.dir, 0.5); b.lookAt(far); } }
+    else if (lit && own!.object.parent && (this.hung === own!.object || (this.hungLeft === own!.object && c?.thing.kind === 'pistol' && !this.act))) { lit.updateWorldMatrix(true, false); b.position.setFromMatrixPosition(lit.matrixWorld).addScaledVector(l.dir, 0.012); b.lookAt(far); }
+    else { const side = v1.set(Math.cos(p.heading * RAD), 0, Math.sin(p.heading * RAD)), cam = this.g.cam as any, film = cam.holder?.body && !p.person; if (film) { b.position.copy(cam.position).addScaledVector(side, -0.17).add(v0.set(0, -0.2, 0)).addScaledVector(l.dir, 0.12); if (!this.lag) this.lag = l.dir.clone(); this.lag.lerp(l.dir, 0.22).normalize(); b.lookAt(v0.copy(b.position).addScaledVector(this.lag, 10).add(v1.set(Math.sin(this.g.time * 1.3), Math.sin(this.g.time * 1.7 + 1), Math.sin(this.g.time * 1.1 + 2)).multiplyScalar(0.12))); } else { b.position.copy(p.chest).addScaledVector(side, this.hungLeft ? -0.2 : 0.18).addScaledVector(l.dir, 0.5 - 0.3 * this.near); b.position.y += 0.12 * this.near; b.lookAt(far); } }
   }
   private lag: Vector3 | null = null;
   end(): void { this.hands?.remove(); this.beam.removeFromParent(); }
 }
-const UP = new Vector3(0, 1, 0), v0 = new Vector3(), v1 = new Vector3();
+const UP = new Vector3(0, 1, 0), v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
 /** Where the hand takes a long magazine: its lower half. */
 function magFoot(t: Thing): Vector3 { const m = t.parts.mag, lo = new Vector3(1e9, 1e9, 1e9), hi = new Vector3(-1e9, -1e9, -1e9); if (!m) return new Vector3(0, -0.04, 0.12); m.traverse((o: any) => { if (o.isMesh) { o.geometry.computeBoundingBox(); lo.min(o.geometry.boundingBox.min); hi.max(o.geometry.boundingBox.max); } }); return new Vector3((lo.x + hi.x) / 2, lo.y + (hi.y - lo.y) * 0.34, (lo.z + hi.z) / 2 + 0.01).add(m.position); }

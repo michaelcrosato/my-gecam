@@ -55,8 +55,28 @@ export class Held implements Holder {
     c.onGround = (p as any).grounded ?? true; c.lean = p.vehicle ? 0 : p.lean;
     c.at = p.person && p.alive && !p.vehicle && (this.motion.spec === HOLDS.head || this.motion.spec === HOLDS.chest) ? this.worn(p.person, dt) : null;
     this.motion.step(dt, c);
-    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+    eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion); if (!p.vehicle && (p as unknown as { mode: string }).mode === 'walk') this.clear(eye.position, c.position);
   }
+  /**
+   * Whoever leans against a wall takes the camera in: the lens stays 10 cm off everything solid. First from the body outwards, so that it never ends up
+   * behind something, then all around. In the open it only looks around now and then.
+   */
+  private clear(at: Vector3, feet: Vector3): void {
+    this.taken.copy(at).negate(); this.off(at, feet); this.taken.add(at);
+  }
+  /** How far the lens is taken in at the moment. Bare hands go back with it. */
+  readonly taken = new Vector3();
+  private off(at: Vector3, feet: Vector3): void {
+    const W = this.g.world, o = { people: false }, own = v.set(feet.x, at.y, feet.z), out = w.subVectors(at, own), far = out.length(), near = 0.1;
+    if (far > 0.02) { const h = W.ray(own, out, far + near, o); if (h) at.copy(own).addScaledVector(out, Math.max(0, h.distance - near) / far); }
+    if (!this.tight && this.ticks++ % 6) return; this.tight = false;
+    for (let i = 0; i < 10; i++) {
+      const a = (i * Math.PI) / 4, h = W.ray(at, i < 8 ? w.set(Math.sin(a), 0, Math.cos(a)) : w.set(0, i === 8 ? 1 : -1, 0), 0.55, o); if (!h) continue; this.tight = true;
+      const n = h.normal, d = Math.abs(n.dot(w)) * h.distance; if (d < near) at.addScaledVector(n, (n.dot(w) > 0 ? -1 : 1) * (near - d));
+    }
+  }
+  private tight = false;
+  private ticks = 0;
   private who: Person | null = null;
   private joint: Object3D | null = null;
   private way = new Vector3();

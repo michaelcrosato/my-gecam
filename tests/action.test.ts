@@ -5,83 +5,20 @@ import path from 'node:path';
 import os from 'node:os';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
-import { Fx } from '../engine/src/action/fx.ts';
 import { GUNS, TOOLS } from '../engine/src/action/guns.ts';
 import { rounder } from '../engine/src/action/hands.ts';
 import { behead } from '../engine/src/action/headless.ts';
-import { Player } from '../engine/src/action/player.ts';
 import { paint, SLEEVES, sleevesOf } from '../engine/src/action/sleeves.ts';
-import { Weapons } from '../engine/src/action/weapons.ts';
-import { Held } from '../engine/src/camera/holders.ts';
 import { HOLDS } from '../engine/src/camera/motion.ts';
 import type { Hit } from '../engine/src/contract.ts';
-import { Assets } from '../engine/src/core/assets.ts';
-import { GecamError } from '../engine/src/core/errors.ts';
-import { Random } from '../engine/src/core/random.ts';
-import { Scripts } from '../engine/src/core/script.ts';
 import { presets } from '../engine/src/input/presets.ts';
 import { readPerson } from '../engine/src/people/load.ts';
 import { J, JOINTS, PARENT } from '../engine/src/people/rig.ts';
-import { registerLoaders } from '../engine/src/props/load.ts';
-import { World } from '../engine/src/world/index.ts';
 import { mentioned } from '../tools/lib/library.mjs';
+import { all, bare, box, dummy, DT, explains, fxs, HELD, items, lab, LIB, load, loaded, read, sounds, V } from './action-lab.ts';
 import { rig } from './helpers/input.ts';
 
-const LIB = path.join(import.meta.dirname, '../library'), read = (n: string): Record<string, any> => JSON.parse(fs.readFileSync(path.join(LIB, `index/${n}.json`), 'utf8'));
-const items = read('items'), fxs = read('fx'), sounds = read('sounds'), all: Record<string, any> = Object.fromEntries(Object.entries({ ...items, ...fxs, ...sounds }).map(([id, it]) => [id, { id, ...it }]));
-const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), DT = 1 / 60, HELD = Object.keys(items).filter((k) => items[k].data?.hold);
-/** The model without its pictures: Node cannot decode those, and nothing here looks at them. */
-function bare(file: string): Uint8Array<ArrayBuffer> {
-  const b = fs.readFileSync(file), n = b.readUInt32LE(12), j = JSON.parse(b.subarray(20, 20 + n).toString()), bin = b.subarray(20 + n), plain = (e: string) => !/texture/.test(e);
-  delete j.images; delete j.textures; delete j.samplers; j.materials = j.materials.map((m: any) => ({ name: m.name })); if (j.extensionsRequired) j.extensionsRequired = j.extensionsRequired.filter(plain); if (j.extensionsUsed) j.extensionsUsed = j.extensionsUsed.filter(plain);
-  let t = JSON.stringify(j); while (t.length % 4) t += ' '; const head = Buffer.alloc(20); head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + t.length + bin.length, 8); head.writeUInt32LE(t.length, 12); head.write('JSON', 16); return new Uint8Array(Buffer.concat([head, Buffer.from(t), bin]));
-}
-const loaded = new Map<string, unknown>();
-before(async () => {
-  registerLoaders();
-  const a = new Assets({ items: Object.fromEntries(Object.entries(all).map(([k, v]) => [k, { ...v, needs: undefined }])), bytes: async (p) => bare(path.join(LIB, p)) }), ids = Object.keys(items);
-  await a.loadAll(ids); for (const id of ids) loaded.set(id, a.get(id));
-  const s = fxs.fx_sprites; loaded.set('fx_sprites', { sprites: new THREE.Texture(), marks: new THREE.Texture(), normal: new THREE.Texture(), size: s.data.size, strips: s.data.strips });
-  for (const id in sounds) loaded.set(id, {});
-});
-
-/** Presses of a player, by name. */
-class Pad {
-  down = new Set<string>(); fresh = new Set<string>(); rumbles = 0; x = 0; y = 0;
-  actionNames = () => ['move', 'look', 'fire', 'aim', 'reload', 'melee', 'grenade', 'nextWeapon', 'previousWeapon', 'light', 'sprint', 'crouch', 'lean', 'jump', 'stick', 'throttle', 'rudder', 'airbrake', 'boost', 'gear', 'flaps', 'interact'];
-  tilt = 0; push = 0; value = (n: string) => (n === 'lean' ? this.tilt : n === 'throttle' ? this.push : 0);
-  held = (n: string) => this.down.has(n);
-  pressed = (n: string) => this.fresh.has(n);
-  released = () => false;
-  consume = (n: string) => this.fresh.delete(n);
-  vector = () => ({ x: this.x, y: this.y }); look = () => ({ yaw: 0, pitch: 0 }); rumble = () => { this.rumbles++; }; hum = () => {}; lookScale = 1;
-}
-interface Lab { g: any; pad: Pad; w: Weapons; fx: Fx; lines: string[]; heard: string[]; run(seconds: number, each?: (t: number) => void): void; press(n: string): void }
-/** A concrete floor and nothing else. `player: false` leaves out the one who holds things; `lens` films through a real holder; `input` replaces the scripted pad. */
-function lab(o: { seed?: number; player?: boolean; controls?: string; lens?: 'hand' | 'head' | 'chest'; input?: any } = {}): Lab {
-  const assets = new Assets({ items: all, bytes: async () => new Uint8Array() }), scripts = new Scripts(), pad = new Pad(), lines: string[] = [], heard: string[] = [], eye = V(0, 1.6, 0);
-  for (const [k, v] of loaded) (assets as any).ready.set(k, v);
-  const view: any = { index: 0, overscan: 1.06, lighting: { width: 720, height: 540, motion: { format: 'rgba16float', width: 720, height: 540, depthOrArrayLayers: 1, dimension: '2d' } }, model: { sensor: { shutter: 1 / 60 } }, settings: { exposure: 0.01 }, electronics: { zoom: 1 } };
-  const g: any = { scene: new THREE.Scene(), rng: new Random(o.seed ?? 1), assets, time: 0, made: new Map(), engine: { view, tick: 0 }, spec: { controls: o.controls ?? 'walk' }, input: o.input ?? pad, sky: { wind: { speed: 1.5, heading: 40 }, falling: 0, wet: 0, snowing: false }, lines, log: (...x: unknown[]) => lines.push(x.join(' ')),
-    cam: { position: eye, quaternion: new THREE.Quaternion(), fov: 60, shakes: 0, shake() { g.cam.shakes++; }, focus() {}, focusOn: null, holder: { body: true, shake: 1 }, held() {} }, sound: { play: (id: string) => { heard.push(id); return { stop() {} }; }, contact() {} }, ui: {},
-    after: (t: number, fn: () => void) => scripts.run(function* () { yield t; fn(); }, 'after') };
-  g.world = new World(g); g.world.add(box(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); g.player = new Player(g); if (o.player !== false) g.player.walk({ at: [0, 0], facing: 0 }); else g.player.warp([60, 60]);
-  g.fx = new Fx(g); g.weapons = new Weapons(g); g.made.set('player', g.player); g.made.set('weapons', g.weapons);
-  const real = o.lens ? new Held(g, o.lens, 1) : null; if (real) { real.shake = 0; g.cam.holder = real; }
-  const step = () => { g.time += DT; scripts.step(DT); o.input?.update(DT); if (o.player !== false) { g.player.step(DT); if (!real) eye.set(g.player.position.x, g.player.position.y + 1.6, g.player.position.z); if (!real) g.cam.quaternion.setFromEuler(new THREE.Euler((g.player.pitch * Math.PI) / 180, (-g.player.heading * Math.PI) / 180, 0, 'YXZ')); } g.world.step(DT); g.weapons.step(DT); g.fx.step(DT); real?.step(DT, g.cam); g.weapons.frame(); g.fx.frame(DT); view.index++; pad.fresh.clear(); };
-  return { g, pad, w: g.weapons, fx: g.fx, lines, heard, press: (n) => pad.fresh.add(n), run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { each?.(i / 60); step(); } } };
-}
-const box = (x: number, y: number, z: number, w: number, h: number, d: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial()); m.position.set(x, y, z); return m; };
-/** Somebody made of one upright cylinder, who remembers what hurt him. */
-function dummy(g: any, x: number, z: number) {
-  const p: any = { name: 'dummy', position: V(x, 0, z), object: new THREE.Object3D(), health: 100, alive: true, hits: [] as { damage: number; y: number }[], hit(d: number, _from: THREE.Vector3, at: THREE.Vector3) { p.hits.push({ damage: d, y: at.y }); p.health -= d; if (p.health <= 0) p.alive = false; } };
-  g.world.hittables.add({ kind: 'person', ray(from: THREE.Vector3, dir: THREE.Vector3, max: number, ignore?: readonly unknown[]): Hit | null {
-    if (ignore?.includes(p)) return null; const ox = from.x - x, oz = from.z - z, a = dir.x ** 2 + dir.z ** 2, b = ox * dir.x + oz * dir.z, c = ox * ox + oz * oz - 0.05, q = b * b - a * c; if (a < 1e-9 || q < 0) return null;
-    const t = (-b - Math.sqrt(q)) / a, y = from.y + dir.y * t; return t > 0 && t < max && y > 0 && y < 1.8 ? { point: from.clone().addScaledVector(dir, t), normal: dir.clone().negate(), distance: t, surface: 'flesh', object: p.object, person: p, vehicle: null } : null;
-  } });
-  return p;
-}
-const explains = (f: () => unknown, problem: RegExp, fix: RegExp) => assert.throws(f, (e: Error & { fix?: string }) => { assert.ok(e instanceof GecamError, `${e.name}: ${e.message}`); assert.match(e.message, problem); assert.match(e.fix ?? '', fix); return true; });
+before(load);
 
 describe('the library of held things', () => {
   test('every gun and tool is a model with a grip, a licence that allows it, and sounds that exist', () => {
@@ -202,6 +139,10 @@ describe('wounds', () => {
     const { g, w, run } = lab({ controls: 'shooter' }); w.fire('rifle', V(0, 1.2, -5), V(0, 0, 1), {}); const low = g.player.health; run(5.5); assert.equal(g.player.health, low); g.player.hurt(5); run(5.5); assert.equal(g.player.health, low - 5, 'a new wound starts the wait again'); run(6); assert.equal(g.player.health, 100);
     const h = lab({ controls: 'shooter' }); h.g.player.walk({ at: [0, 0], heals: 0 }); h.g.player.hurt(30); h.run(20); assert.equal(h.g.player.health, 70); const o = lab({ controls: 'walk' }); o.g.player.hurt(30); o.run(20); assert.equal(o.g.player.health, 70, 'only shooters heal by themselves'); const d = lab({ controls: 'shooter' }); d.g.player.hurt(200); d.run(20); assert.equal(d.g.player.alive, false);
   });
+  test('two hits and you are down: the same for every gun, nothing heals behind the back of the game, and hurt() knows no mercy', () => {
+    for (const gun of ['pistol', 'rifle', 'shotgun']) { const { g, w, run } = lab({ controls: 'shooter' }), fire = () => w.fire(gun, V(0, 1.2, -5), V(0, 0, 1), {}); g.player.walk({ at: [0, 0], hits: 2 }); run(0.1); fire(); assert.ok(Math.abs(g.player.health - 50) < 0.01, `${gun}: ${g.player.health}`); run(0.3); fire(); assert.ok(g.player.health > 49.9, 'mercy: the same burst'); run(12); assert.ok(g.player.health < 50.1, 'not healed'); fire(); assert.equal(g.player.alive, false, gun); }
+    const { g, w, run } = lab({ controls: 'shooter' }); run(0.1); w.fire('rifle', V(0, 1.2, -5), V(0, 0, 1), {}); const left = g.player.health; g.player.hurt(20); assert.ok(Math.abs(left - 20 - g.player.health) < 1e-9, 'in full, a moment after a bullet'); explains(() => g.player.walk({ hits: 1.5 }), /hits/, /whole number/);
+  });
   test('whoever gets out of a car keeps wounds, pace and clothes', () => { const { g } = lab(); g.player.walk({ at: [0, 0], health: 80, speed: 2, sleeves: 'olive' }); g.player.hurt(30); g.player.walk({ at: [3, 0] }); assert.equal(g.player.health, 50); assert.equal((g.player as any).o.speed, 2); assert.equal(g.player.wear.sleeves, 'olive'); g.player.walk({ at: [3, 0], health: 100 }); assert.equal(g.player.health, 100); });
   test('mistakes are explained', () => { const { g } = lab(); explains(() => g.player.walk({ mercy: -1 }), /mercy/, /0 for none/); explains(() => g.player.walk({ heal: 3 }), /heal/, /heals/); });
 });
@@ -242,6 +183,19 @@ describe('help for the stick of a controller', () => {
   test('goes by the setting and by the list of the game', () => { const free = turned({ foe: false }); assert.ok(Math.abs(turned({ help: 0 }) - free) < 1e-6); assert.ok(turned({ help: 1 }) < turned({ help: 0.3 })); assert.ok(turned({ foe: false, named: true }) < free * 0.8); });
   test('comes to him a little when aiming starts', () => { const k = turned({ side: 0.9, aim: true }); assert.ok(k > 0.8 && k < 5.1, `${k} of 5.1 degrees`); assert.ok(Math.abs(turned({ side: 0.9, aim: true, help: 0 })) < 1e-6); });
   test('never touches the mouse', () => { assert.ok(Math.abs(turned({ mouse: true }) - turned({ mouse: true, foe: false })) < 1e-9); });
+});
+
+describe('a flash in the camera', () => {
+  /** What the next pictures catch of the flash of a gun, lumens averaged over a field, many shots. */
+  const shots = (gun: string, model: object = {}, n = 300) => { const { g, fx, w, run } = lab({ player: false }); Object.assign(g.engine.view.model, model); const out: number[][] = []; for (let i = 0; i < n; i++) { w.fire(gun, V(0, 1.5, 0), V(0, 0, -1)); const seen: number[] = []; for (let k = 0; k < 4; k++) { fx.frame(DT); seen.push(Math.max(...(fx as any).flashes.filter((f: any) => f.quick).map((f: any) => f.lamp.lm * f.lamp.level))); } out.push(seen); run(0.02); } return out; }, mean = (a: number[]) => a.reduce((x, y) => x + y, 0) / a.length;
+  test('one field catches it, now and then two share it, and then it is gone', () => { const all = shots('pistol'), two = all.filter((s) => s[1] > 100).length / all.length; assert.ok(all.every((s) => s[0] + s[1] > 5000 && s[2] < 1 && s[3] < 1)); assert.ok(two > 0.05 && two < 0.3, `${two}`); });
+  test('every gun has its own light, and the table says how much', () => { const lm = (gun: string) => mean(shots(gun).map((s) => s[0] + s[1])); for (const gun of ['pistol', 'rifle', 'shotgun']) { const x = lm(gun) / GUNS[gun].light[0]; assert.ok(x > 0.8 && x < 1.15, `${gun}: ${x}`); } assert.ok(GUNS.rifle.light[0] < GUNS.rifle_ak.light[0] / 2, 'a flash hider hides'); assert.ok(GUNS.revolver.light[0] > GUNS.pistol.light[0] && GUNS.shotgun.light[0] > GUNS.revolver.light[0]); });
+  test('film, whose shutter is closed half of the time, misses some', () => { const all = shots('pistol', { rate: 24, film: {}, sensor: { shutter: 1 / 48 } }), none = all.filter((s) => Math.max(...s) < 1).length / all.length; assert.ok(none > 0.15 && none < 0.45, `${none}`); });
+  test('smoke stays under a roof, not in the open, and long bursts do not fill the room with sprites', () => { const left = (roof: boolean) => { const { g, w, fx, run } = lab({ player: false }); if (roof) g.world.add(box(60, 3, 60, 30, 0.2, 30), { surface: 'concrete' }); g.cam.position.set(60, 1.6, 60); run(0.5); for (let i = 0; i < 60; i++) { w.fire('rifle', V(60, 1.5, 60), V(0, 0, -1)); run(0.08); } run(5); return fx.sprites.n; }; const open = left(false), under = left(true); assert.ok(under > open + 8 && under < 60, `${open} in the open, ${under} under a roof`); });
+  test('the beam of a torch: a hot spot, a paler ring, and one to three percent of it far to the side', () => {
+    const { w } = lab(), b = w.beam, cd = (deg: number) => [b.centre, b.ring, b.spill].reduce((sum, l) => { const k = Math.cos((deg * Math.PI) / 180), o = Math.cos((l.angle * Math.PI) / 360), i = Math.cos((l.angle * (1 - 0.9 * l.soft) * Math.PI) / 360), s = (a: number, c: number) => { const x = Math.min(1, Math.max(0, (k - a) / (c - a))); return x * x * (3 - 2 * x); }, e = s(o, i); return sum + (l.lm / (2 * Math.PI * (1 - (0.6 * i + 0.4 * o)))) * (0.92 * e * e + 0.08 * s(o - 0.25, o)); }, 0), peak = cd(0); // the formula of the lamps
+    assert.ok(cd(12) / peak > 0.05 && cd(12) / peak < 0.2, `ring: ${cd(12) / peak}`); assert.ok(cd(25) < cd(12) * 0.6, 'and an end to it'); for (const d of [36, 42, 48]) assert.ok(cd(d) / peak > 0.01 && cd(d) / peak < 0.03, `${d} degrees: ${cd(d) / peak}`); assert.ok(cd(58) > 15, 'still there'); assert.ok(cd(85) < 1);
+  });
 });
 
 describe('at the stick', () => {

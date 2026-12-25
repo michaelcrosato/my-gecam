@@ -47,7 +47,7 @@ export class Player implements PlayerPart {
   wear = { sleeves: 'shirt', gloves: false };
   private g: Game;
   private mode: 'none' | 'walk' | 'drive' | 'fly' = 'none';
-  private o = { speed: 1.75, run: 4.6, jump: true, stamina: 14, health: 100, mercy: 0, heals: 0 };
+  private o = { speed: 1.75, run: 4.6, jump: true, stamina: 14, health: 100, mercy: 0, heals: 0, hits: 0 };
   private feet = { position: this.position, velocity: this.velocity, radius: 0.27, height: 1.78 };
   private usables: Usable[] = [];
   private stride = 0;
@@ -71,12 +71,14 @@ export class Player implements PlayerPart {
 
   /** What a later call does not name stays as it was: whoever gets out of a car keeps wounds, pace and clothes. */
   walk(opts: NonNullable<Parameters<PlayerPart['walk']>[0]> = {}): void {
-    const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string?', health: 'positive?', speed: 'positive?', run: 'positive?', jump: 'boolean?', stamina: 'positive?', mercy: 'number?', heals: 'number?', sleeves: 'string?', gloves: 'boolean?' }), o = this.o;
+    const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string?', health: 'positive?', speed: 'positive?', run: 'positive?', jump: 'boolean?', stamina: 'positive?', mercy: 'number?', heals: 'number?', hits: 'positive?', sleeves: 'string?', gloves: 'boolean?' }), o = this.o;
     this.need(['move', 'look'], 'player.walk', "'walk', 'shooter' or 'camera'");
     for (const k of ['mercy', 'heals']) if (v[k] < 0) fail('player.walk', `"${k}" is ${v[k]}`, 'give seconds, or 0 for none.');
     if (v.sleeves !== undefined) sleevesOf(v.sleeves, 'player.walk');
     if ((v.sleeves !== undefined || v.gloves) && (v.as ?? this.person)) fail('player.walk', 'sleeves and gloves are for a player without a body', 'leave them out: a body comes in its own clothes. Choose another with ./gecam find <words> --kind person.');
-    for (const k of ['speed', 'run', 'jump', 'stamina', 'health', 'mercy', 'heals'] as const) if (v[k] !== undefined) (o as any)[k] = v[k];
+    if (v.hits !== undefined && !Number.isInteger(v.hits)) fail('player.walk', `"hits" is ${v.hits}`, 'give a whole number: 2 = the second bullet is the last.');
+    for (const k of ['speed', 'run', 'jump', 'stamina', 'health', 'mercy', 'heals', 'hits'] as const) if (v[k] !== undefined) (o as any)[k] = v[k];
+    if (v.hits !== undefined && v.heals === undefined) o.heals = 0; // whoever counts hits does not want them healed behind his back
     o.run = Math.max(o.run, o.speed); if (v.health !== undefined || !this.started) this.health = o.health;
     if ((v.sleeves ?? this.wear.sleeves) !== this.wear.sleeves || (v.gloves ?? this.wear.gloves) !== this.wear.gloves) this.wear = { sleeves: v.sleeves ?? this.wear.sleeves, gloves: v.gloves ?? this.wear.gloves };
     this.mode = 'walk'; this.vehicle = null; this.started = true;
@@ -142,7 +144,9 @@ export class Player implements PlayerPart {
   }
   /** A bullet. Shortly after one has hit, the next ones do a fifth: a burst from round a corner frightens before it kills. All pellets of one shot count as one. */
   shot(damage: number, from?: Vector3): void {
-    const since = this.g.time - this.struck; if (since > 0) { if (since < this.o.mercy) damage *= 0.2; else this.struck = this.g.time; }
+    const since = this.g.time - this.struck, o = this.o;
+    if (o.hits) { if (since <= 0 || since < o.mercy) return; damage = o.health / o.hits + 1e-6; } // every bullet the same; the pellets of one shot are one hit
+    if (since > 0) { if (since < o.mercy) damage *= 0.2; else this.struck = this.g.time; }
     this.hurt(damage, from);
   }
   hurt(damage: number, from?: Vector3): void {

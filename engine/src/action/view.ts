@@ -17,9 +17,9 @@ type Pose = [x: number, y: number, z: number, up: number, left: number, roll: nu
 interface HoldPoses { right: HandPlace; left?: HandPlace; ready: Pose; run: Pose; near: Pose; use?: Pose }
 const rake = (deg: number): HandPlace => ({ fingers: [0, -Math.sin(deg * RAD), Math.cos(deg * RAD)], palm: [1, 0, 0] });
 const HOLD: Record<HoldKind, HoldPoses> = {
-  pistol: { right: rake(20), left: { fingers: [-0.5, -0.3, 0.81], palm: [-0.9, 0.05, -0.5], off: 0.006, shift: [-0.006, 0.012, 0.004] }, ready: [0.045, -0.165, -0.41, -7, 6, 0], run: [0.14, -0.25, -0.31, -36, 20, 10], near: [0.05, -0.2, -0.25, 34, 6, -8] },
-  long: { right: rake(20), left: { fingers: [-0.6, 0.36, 0.72], palm: [-0.35, 0.92, -0.2], off: 0.004 }, ready: [0.105, -0.185, -0.2, -2.5, 4.5, 0], run: [0.05, -0.25, -0.24, 26, 50, -16], near: [0.11, -0.2, -0.1, 46, 12, 0] },
-  torch: { right: { fingers: [0.5, -0.1, 0.86], palm: [0.84, 0.15, -0.5] }, ready: [0.165, -0.165, -0.42, -1, 2, 0], run: [0.2, -0.21, -0.36, -9, 8, 0], near: [0.17, -0.2, -0.26, 8, 6, 0] },
+  pistol: { right: rake(20), left: { fingers: [-0.5, -0.3, 0.81], palm: [-0.9, 0.05, -0.5], off: 0.006, shift: [-0.006, 0.012, 0.004] }, ready: [0.045, -0.165, -0.41, -7, 6, 0], run: [0.14, -0.25, -0.31, -36, 20, 10], near: [0.08, -0.3, 0.06, -78, 4, 0] },
+  long: { right: rake(20), left: { fingers: [-0.6, 0.36, 0.72], palm: [-0.35, 0.92, -0.2], off: 0.004 }, ready: [0.105, -0.185, -0.2, -2.5, 4.5, 0], run: [0.05, -0.25, -0.24, 26, 50, -16], near: [0.09, -0.26, 0.15, -88, 0, 0] },
+  torch: { right: { fingers: [0.5, -0.1, 0.86], palm: [0.84, 0.15, -0.5] }, ready: [0.165, -0.165, -0.42, -1, 2, 0], run: [0.2, -0.21, -0.36, -9, 8, 0], near: [0.21, -0.07, 0.11, 0, 1, 0] },
   mic: { right: rake(0), ready: [0.1, -0.215, -0.44, -18, 4, -8], run: [0.16, -0.32, -0.32, 0, 10, 0], near: [0.13, -0.24, -0.3, 0, 4, 0], use: [0.07, -0.17, -0.56, -48, 0, 0] },
   radio: { right: rake(4), ready: [0.13, -0.175, -0.42, 8, 26, 4], run: [0.2, -0.32, -0.3, 0, 20, 0], near: [0.15, -0.22, -0.3, 8, 20, 0], use: [0.055, -0.135, -0.25, 22, 36, 6] },
   camera: { right: { fingers: [0.2, 0, 0.98], palm: [0.98, 0, -0.2], off: 0.02 }, ready: [0.12, -0.19, -0.4, 0, 4, 0], run: [0.2, -0.3, -0.3, -20, 10, 0], near: [0.12, -0.2, -0.3, 0, 4, 0] },
@@ -142,7 +142,7 @@ export class InHands {
     const heavy = this.thing!.weight > 6 && this.thing!.kind === 'long' ? 1 : 0, s = this.sightPose(), want = [0, 0, 0, 0, 0, 0], f = this.f.pose;
     for (let i = 0; i < 6; i++) { let x = kind.ready[i] + heavy * [0.015, -0.06, 0.02, 0, 0, 0][i]; x += ((kind.use ?? kind.ready)[i] - x) * this.use; x += (s[i] - x) * this.aim; x += (kind.run[i] - x) * this.run; x += (kind.near[i] - x) * this.near; want[i] = x + f[i]; }
     want[1] -= 0.34 * ease(this.down); want[3] -= 28 * ease(this.down); want[2] += 0.05 * ease(this.down);
-    const quick = 1 + 0.5 * this.aim; this.pose.forEach((q, i) => { q.w = (i < 3 ? 13.5 : 12) * quick; q.step(want[i], dt); });
+    const quick = 1 + 0.5 * this.aim + 1.2 * this.near; this.pose.forEach((q, i) => { q.w = (i < 3 ? 13.5 : 12) * quick; q.step(want[i], dt); });
     this.back.step(0, dt); this.rise.forEach((q) => q.step(0, dt));
   }
   /** Where the thing must be so that the camera looks along its sights. */
@@ -157,7 +157,7 @@ export class InHands {
     // The body under the camera, without the camera's own trembling.
     const fx = Math.sin(h), fz = -Math.cos(h), tall = spec.height * this.tall, reach = spec.forward * (1 - 0.35 * Math.max(0, Math.sin(-up)));
     const lean = p.lean, beside = spec.right + lean * LEAN.out;
-    this.frameP.set(p.position.x + fx * reach - fz * beside, p.position.y + tall - 0.05 * lean * lean + Math.sin(up) * spec.forward * 0.5, p.position.z + fz * reach + fx * beside);
+    this.frameP.set(p.position.x + fx * reach - fz * beside, p.position.y + tall - 0.05 * lean * lean + Math.sin(up) * spec.forward * 0.5, p.position.z + fz * reach + fx * beside); if (holder?.taken) this.frameP.add(holder.taken); // whoever takes the camera in at a wall takes the arms along
     // The hands tilt with the head when it looks along the sights, less when they carry something at the hip.
     this.frameQ.setFromAxisAngle(Y, -h).multiply(q0.setFromAxisAngle(X, up)).multiply(q0.setFromAxisAngle(Z, -lean * LEAN.roll * RAD * (0.6 + 0.4 * this.aim)));
     this.root.position.copy(this.frameP); this.root.quaternion.copy(this.frameQ);
@@ -172,7 +172,7 @@ export class InHands {
     this.arms.right.reach(right, sr, new Vector3(0.55, -1, 0.35)); this.arms.right.pose(mixGrip(fit.rightGrip, fit.trigger, F.right.away > 0.05 ? 0 : 0.35 + 0.65 * Math.max(this.aim, F.trigger), this.rightNow));
     // Left hand: on the thing, on its way, holding a torch, or out of sight.
     const L = this.arms.left; let left: Matrix4 | null = null, grip = openHand();
-    if (this.other) { const l = this.other, lo = l.object, pistol = t.kind === 'pistol'; const tuck = F.left.away; /* clamped under the arm while the hand is busy */ lo.position.set(pistol ? sx - 0.075 : sx - 0.02, pistol ? sy - 0.03 : sy - 0.06, sz + (pistol ? 0.075 : -0.1)).lerp(v0.set(0.1, -0.3, -0.12), tuck); angles(ex * 0.8 + 0.5, ey * 0.8 - 2.5, 0, lo.quaternion); lo.quaternion.multiply(HALF); lo.updateMatrix(); left = new Matrix4().multiplyMatrices(lo.matrix, l.fit!.right); grip = l.fit!.rightGrip; }
+    if (this.other) { const l = this.other, lo = l.object, pistol = t.kind === 'pistol'; const tuck = F.left.away; /* clamped under the arm while the hand is busy */ lo.position.set(pistol ? sx - 0.075 : sx - 0.02, pistol ? sy - 0.03 : sy - 0.06, sz + (pistol ? 0.075 : -0.1)).lerp(v0.set(0.1, -0.3, -0.12), tuck).lerp(v0.set(-0.21, -0.06, 0.1), this.near); /* at a wall beside the neck, still shining ahead */ angles((ex * 0.8 + 0.5) * (1 - this.near), (ey * 0.8 - 2.5) * (1 - this.near), 0, lo.quaternion); lo.quaternion.multiply(HALF); lo.updateMatrix(); left = new Matrix4().multiplyMatrices(lo.matrix, l.fit!.right); grip = l.fit!.rightGrip; }
     else if (fit.left) { left = new Matrix4().multiplyMatrices(o.matrix, fit.left); if (t.parts.pump) left.setPosition(v0.setFromMatrixPosition(left).add(v1.set(0, 0, -F.pump).applyQuaternion(o.quaternion))); grip = fit.leftGrip!; }
     if (F.left.away > 0) {
       const from = left ? { p: new Vector3().setFromMatrixPosition(left), q: new Quaternion().setFromRotationMatrix(left) } : { p: new Vector3(-0.2, -0.5, -0.2), q: new Quaternion().setFromRotationMatrix(handOn('left', { fingers: [0.2, 0.3, -1], palm: [0.4, 1, 0.2] })) };

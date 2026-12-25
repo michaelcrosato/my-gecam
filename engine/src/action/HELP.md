@@ -17,11 +17,11 @@ export default game({ title: 'UNIT 12', camera: 'hi8', date: '1993-11-12 23:20',
 ```
 **Player**
 ```ts
-g.player.walk({ at: [0, 4], facing: 0 });   // more: as, health 100, speed 1.75, run 4.6 (m/s), jump true, stamina 14 (seconds of running), mercy, heals, sleeves, gloves
+g.player.walk({ at: [0, 4], facing: 0 });   // more: as, health 100, speed 1.75, run 4.6 (m/s), jump true, stamina 14 (seconds of running), hits, mercy, heals, sleeves, gloves
 g.player.drive(car);  g.player.drive(car, { gears: 'manual' });  g.player.fly(plane);
 g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // gets out. What a later walk() does not name stays: wounds, pace, clothes
 const open = g.player.usable(door, { label: 'Open', use: () => swing(), hold: 0, reach: 2.1, when: () => !locked });  open.remove();
-g.player.torch = { on: true, battery: 1, drain: 1 / 300 };        // 350 lm: 10 m clear, 20 m shapes; weak and yellow below 15 %. The light button switches it
+g.player.torch = { on: true, battery: 1, drain: 1 / 300 };        // hot spot and weak wide light; 10 m clear, 20 m shapes; yellow below 15 %. The light button switches it
 g.player.torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' };   // or the small lamp on the camcorder (300 lm, wide): same button, nothing in the hand
 g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;  g.player.lean = 1;   // fear: trembling, fades
 g.player.position  .heading  .pitch  .speed  .health  .alive  .crouching  .lean  .head  .chest  .looking(3)?.object  .person  .vehicle  .carry   // carry: your own list of strings
@@ -33,11 +33,12 @@ while `when` says so; the best placed one wins. `hold: 2` = keep the button down
 denim or '#6b5a44'; `gloves: true`. A body wears its own clothes.
 **Wounds.** The player has 100 health and suffers 45 % of the harm listed below. With 'shooter' controls a hit is followed by `mercy: 0.8` seconds in which further bullets do a fifth, and
 after `heals: 6` seconds without a wound health comes back within 5 s; 0 turns either off, as in all other games. Five rifle rounds in half a second from 25 m: 47, without mercy 130.
+Two hits and you are down, whatever the gun: `g.player.walk({ at: [0, 4], hits: 2 })`; nothing heals then. `g.player.hurt(30)` knows no mercy, it always counts in full.
 **Buttons** the engine reads itself: move look run/sprint crouch lean jump interact light fire aim reload melee grenade nextWeapon previousWeapon. Yours: `gadget` (L1 / X) and `map`
 (touchpad / Tab) in 'shooter', `zoom` `nightShot` `notes` in 'walk': `if (g.input.consume('gadget')) ...`. Leaning puts head, lens and shots 35 cm to the side, as far as walls allow.
 Controllers get help with aiming: the view slows down over enemies (`g.ui.targets(fn)`, else whoever fights the player). Strength in the settings, never for the mouse.
 
-**Weapons**: hands, recoil, light, smoke, cartridges, magazines, holes, ricochets and sounds come by themselves. Needs `controls: 'shooter'`.
+**Weapons**: hands, recoil, smoke, cartridges, magazines, holes, ricochets, sounds, and a flash that blinds the tape in the dark come by themselves. Needs `controls: 'shooter'`.
 ```ts
 g.weapons.give('shotgun');  g.weapons.give('pistol', { rounds: 3, spare: 0 });   // given twice = more ammunition; several: next weapon changes over
 g.weapons.give(null);  g.weapons.current;  g.weapons.inSight;    // empty hands;  { id, rounds, spare } or null;  the person a shot would hit now
@@ -50,7 +51,7 @@ pistol 15, 2.2 s, 40/31/13 | revolver 6, 3.9 s, 59/48/23 | smg 30, 2.6 s, 34/29/
 rifle_bolt 5, 3.4 s, 114/111/100 (telescope) | shotgun 7, 0.6 s a shell, 133/38/1 | shotgun_hunting 5, 0.7 s a shell, 145/56/3. Smg, rifle, rifle_ak and machine_gun fire while held.
 Also: grenade, torch, torch_old, radio, microphone, camcorder, crowbar, bat, extinguisher (fire button: throw, switch, squelch, raise, swing, spray for 14 s; it puts `fire` streams out).
 Bullets go through glass, cloth, leaves and thin wood. Small props fall over, bottles and glasses break. Standing still, crouching and aiming make shots good; running, fear and rapid
-fire spoil them. The gun sinks when running and is pushed back by walls.
+fire spoil them. The gun sinks when running; close to a wall the arms fold by themselves, and the torch keeps lighting it.
 
 **Effects**: all are lit by the lamps, fire and sky of the scene.
 ```ts
@@ -64,6 +65,6 @@ Kinds: smoke steam dust fire embers sparks muzzle glass splinters blood splash e
 Marks (usual size): bullet 0.085 (fits what it hits), crack 0.42, scorch 1.6, blood 0.38, footprint 0.3, skid 0.24 wide (one every half metre), oil 0.7.
 Rain, snow, splashes, dripping roofs, breath in the cold come from the weather (`help sky`), only under open sky. Cars smoke, spark and leave tracks alone.
 
-Mistakes people make: `burst` in every `update` step where a `stream` belongs (room for about 4,000 particles, the rest is left out) | a target passed as a direction: write
-`to.clone().sub(from)` | ids only in variables: write every id once as a plain string, or list it: `assets: ['rifle', 'smg']` | `controls: 'walk'` with a gun: there is no fire button |
-a pane that should fall out of its frame must be one mesh with `material.userData.glass = true` and `surface: 'glass'`.
+Mistakes people make: `burst` in every `update` step where a `stream` belongs (room for 4,000 particles) | a target passed as a direction: write `to.clone().sub(from)` | ids only
+in variables: write every id once as a plain string, or list it: `assets: ['rifle', 'smg']` | `controls: 'walk'` with a gun: there is no fire button | a pane that should fall out
+of its frame must be one mesh with `material.userData.glass = true` and `surface: 'glass'`.

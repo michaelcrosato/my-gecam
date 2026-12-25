@@ -10,12 +10,12 @@ export class Beam extends Group {
   readonly centre: Lamp;
   readonly ring: Lamp;
   readonly spill: Lamp;
-  constructor(lumens = 420) {
+  constructor(lumens = 470) {
     super();
     this.name = 'torch light';
-    this.centre = new Lamp({ kind: 'spot', lm: lumens * 0.3, kelvin: 3050, angle: 13, soft: 0.9, radius: 0.018 });
-    this.ring = new Lamp({ kind: 'spot', lm: lumens * 0.2, kelvin: 2900, angle: 33, soft: 0.42, radius: 0.018 });
-    this.spill = new Lamp({ kind: 'spot', lm: lumens * 0.5, kelvin: 2850, angle: 124, soft: 0.45, radius: 0.012 });
+    this.centre = new Lamp({ kind: 'spot', lm: lumens * 0.27, kelvin: 3050, angle: 13, soft: 0.9, radius: 0.018 });
+    this.ring = new Lamp({ kind: 'spot', lm: lumens * 0.18, kelvin: 2900, angle: 33, soft: 0.42, radius: 0.018 });
+    this.spill = new Lamp({ kind: 'spot', lm: lumens * 0.55, kelvin: 2850, angle: 136, soft: 0.35, radius: 0.012 });
     for (const l of this.parts) { l.rotation.y = Math.PI; l.level = 1e-7; this.add(l); }
   }
   private get parts(): Lamp[] { return [this.centre, this.ring, this.spill]; }
@@ -30,6 +30,8 @@ export function burns(power: number, time: number): number {
 /** The glowing glass of the torch model itself. */
 export function lens(torch: Object3D): (on: number) => void {
   const list: any[] = [];
+  // Its own light passes through all of it: at a wall the light starts further back than the glass, and must not stay inside the housing.
+  torch.traverse((o: any) => { if (o.isMesh && !/lamp_head|lens|glass/.test(o.material?.name ?? '')) { o.material = o.material.clone(); o.material.userData = { ...o.material.userData, surface: { ...o.material.userData.surface, noShadow: true } }; } });
   torch.traverse((o: any) => { if (o.isMesh && /lamp_head|lens|glass/.test(o.material?.name ?? '')) { o.material = o.material.clone(); o.material.emissive.set(0xffe2b0); o.material.userData.surface = { ...o.material.userData.surface, lamp: true, noShadow: true }; list.push(o.material); } });
   return (on) => { for (const m of list) m.emissiveIntensity = on * 30000; };
 }

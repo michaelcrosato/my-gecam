@@ -5,6 +5,7 @@ const CELL = 0.45, STEP = 0.36, BODY = 0.28; // what `walk` can climb, with a li
 interface Node { x: number; z: number; y: number; cost: number; guess: number; from: Node | null; open: boolean }
 /** Where a body needs room: heights, and sides of the line it walks. The low ones find logs too high to step over, the middle finds thin walls. */
 const ROOM = [[0.34, -1], [0.34, 1], [0.34, 0], [1.35, -1], [1.35, 1], [1, 0]] as const;
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
 const remembered = new WeakMap<World, { version: number; floors: Map<string, number | null>; links: Map<string, boolean> }>();
 
 /** The floor as squares of 45 cm, looked at on demand and remembered until the world changes. */
@@ -35,7 +36,9 @@ function grid(w: World) {
     while (todo.length) { const [cx, cz, cy] = todo.pop()!; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = cx + dx, z = cz + dz, y = floor(x, z, cy); if (y === null || Math.abs(y - cy) > STEP) continue; const k = key(x, z, y); if (seen.has(k) || !linked(cx, cz, cy, x, z, y)) continue; if (k === home) return most; seen.add(k); if (seen.size >= most) return most; todo.push([x, z, y]); } }
     return seen.size;
   };
-  return { key, floor, clear, linked, reach };
+  /** Right at the foot of a ledge a body does not fit: it can cross such a square, but should not walk along it. */
+  const ledge = (x: number, z: number, y: number): boolean => { for (const [dx, dz] of SIDES) { const f = floor(x + dx, z + dz, y); if (f !== null && f - y > 0.2) return true; } return false; };
+  return { key, floor, clear, linked, reach, ledge };
 }
 /** Can somebody walk away from here, or does he stand in a pocket between furniture? */
 export const roomy = (w: World, at: Vector3): boolean => grid(w).reach(at, 30) >= 30;
@@ -43,7 +46,7 @@ export const roomy = (w: World, at: Vector3): boolean => grid(w).reach(at, 30) >
 /** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
 export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): Vector3[] {
   // Short ways are searched for the shortest. Over long ones the search presses on towards the goal, or it would visit half the town first.
-  const eager = Math.min(2.2, Math.max(1, from.distanceTo(to) / 14)), { key, floor, clear, linked, reach } = grid(w);
+  const eager = Math.min(2.2, Math.max(1, from.distanceTo(to) / 14)), { key, floor, clear, linked, reach, ledge } = grid(w);
   const straight = (a: Vector3, b: Vector3): boolean => {
     if (Math.abs(a.y - b.y) > 0.5 || !clear(a.x, a.y, a.z, b.x, b.y, b.z)) return false;
     const n = Math.ceil(a.distanceTo(b) / 0.6);
@@ -73,7 +76,7 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): V
       const x = c.x + dx, z = c.z + dz, y = floor(x, z, c.y);
       if (y === null || Math.abs(y - c.y) > STEP) continue;
       if (!linked(c.x, c.z, c.y, x, z, y)) continue;
-      const cost = c.cost + Math.hypot(dx, dz) * CELL + Math.abs(y - c.y), k = key(x, z, y), old = nodes.get(k);
+      const cost = c.cost + Math.hypot(dx, dz) * CELL + Math.abs(y - c.y) + (ledge(x, z, y) ? 0.5 : 0), k = key(x, z, y), old = nodes.get(k);
       if (old && old.cost <= cost) continue;
       const n: Node = { x, z, y, cost, guess: guess(x, z, y), from: c, open: true };
       if (old) old.open = false;

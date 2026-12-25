@@ -242,7 +242,7 @@ fn unpackRes(v: vec4u) -> Reservoir { return Reservoir(v.x, v.y, bitcast<f32>(v.
 fn shadeSample(s: Surface, v: vec3f, ls: LightSample) -> Shaded { return shadeMaterial(s, v, ls); }
 /// Brightness used for choosing. A floor on the albedo keeps dark surfaces from starving.
 fn lampValue(s: Surface, v: vec3f, light: u32, uv: u32) -> f32 { let c = shadeSample(s, v, sampleLight(light, unpack2x16unorm(uv), s.pos)); return luma(c.diff * max(diffuseOf(s), vec3f(0.05)) + c.spec); }
-fn visible(s: Surface, ls: LightSample, seed: u32) -> bool { return !traceAny(leaveTo(s, ls.dir), ls.dir, 0.0, ls.dist * 0.999 - 2e-3, seed); }
+fn visible(s: Surface, ls: LightSample, seed: u32) -> bool { let o = leaveTo(s, ls.dir); return !traceAny(o, ls.dir, 0.0, ls.dist * 0.999 - 2e-3 - max(0.0, dot(o - s.pos, ls.dir)), seed); }
 `,
   "restir-temporal": /* wgsl */ `
 // Pass 1: a few lamps from the light grid, best one kept, optional shadow test, then merged with last frame's choice.
@@ -424,7 +424,7 @@ fn directAt(s: Surface, seed: ptr<function, u32>) -> vec3f {
     var best: LightSample; var id = 0u; var ph = 0.0; var sum = 0.0;
     for (var k = 0u; k < 4u; k++) { let c = pickLight(s.pos, seed); let ls = sampleLight(c.light, rnd2(seed), s.pos); let p = luma(ls.li) * max(0.0, dot(s.n, ls.dir)) * select(step(0.0, dot(s.ng, ls.dir)), 1.0, mats[s.mat].thin > 0.0); let w = p * c.inv; sum += w; if (rnd(seed) * sum < w) { best = ls; ph = p; id = c.light; } }
     if (ph > 0.0) {
-      let seen = !traceAny(leaveTo(s, best.dir), best.dir, 0.0, best.dist * 0.999 - 2e-3, *seed); if (seen) { e = best.li * (max(0.0, dot(s.n, best.dir)) * sum / (4.0 * ph)); }
+      let o = leaveTo(s, best.dir); let seen = !traceAny(o, best.dir, 0.0, best.dist * 0.999 - 2e-3 - max(0.0, dot(o - s.pos, best.dir)), *seed); if (seen) { e = best.li * (max(0.0, dot(s.n, best.dir)) * sum / (4.0 * ph)); }
 #if GRID_LEARN
       learn(s.pos, id, seen);
 #endif

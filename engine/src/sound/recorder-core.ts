@@ -180,8 +180,8 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
         for (let c = 0; c < NCH; c++) {
           const s = ch[c], pure = c ? src1[i] : src0[i]; let x = pure + body;
           if (windOn) { s.wind1 += (rnd() * wA - s.wind1) * wK; s.wind2 += (s.wind1 + rnd() * wB - s.wind2) * wK2; x += s.wind2; }
-          x = (x > preLim ? preLim : x < -preLim ? -preLim : x) + s.selfN(rnd()) * gSelf;           // wind and knocks overload here, before the low cut
-          if (!c) { const o = x - pure; ownL += (o - ownL) * deep; ownE += (o - ownL) * (o - ownL); ownN++; }
+          const self = s.selfN(rnd()) * gSelf, o = x - pure + self; x = (x > preLim ? preLim : x < -preLim ? -preLim : x) + self;           // wind and knocks overload here, before the low cut
+          if (!c) { ownL += (o - ownL) * deep; ownE += (o - ownL) * (o - ownL); ownN++; }
           x = s.top(s.lowCut(x)); const ax = x < 0 ? -x : x; if (ax > peak) peak = ax;
           x *= lin * under; if (over) { if (!c) { lowL += (x - lowL) * deep; lowE += (x - lowL) * (x - lowL); lowN++; } x += over[i]; } let y = x > 1 ? 1 : x < -1 ? -1 : x; if (y !== x) { clipCount++; clipTotal++; }                   // the recorder's limiter is a hard clipper
           if (linear) { y = s.emph(y); if (drv) y = Math.tanh(y * drv) / drv; y = s.deemph(y); if (med.kind === 'optical') y += 0.05 * y * y; }   // image spread of a print: even harmonics

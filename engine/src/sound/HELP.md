@@ -44,6 +44,7 @@ announcer_race narrator woman woman_young woman_warm woman_dispatcher woman_repo
 (`./gecam find --kind voice`). Several people with a plain voice such as 'man' each get a throat of their own.
 
 **Where**: `at` a person, thing or place; who is far off or in another room raises his voice by himself, up to 40 m. Without `at` it is the one who holds the camera.
+**Turns**: people within 6 m (12 for a shout), the player and lines of one `g.run` wait for each other, radio too; dropped after 4 s unless `must: true`. `over: true` talks over them.
 **Over the programme**, `over: true`: commentators and narrators sit in a booth or studio, after the microphone; the recording goes down 8 dB under them. One speaks at a
 time: a line waits for the last one, or breaks in with `interrupt: true`. 'narrator', 'announcer_tv' and 'announcer_race' do it without being told, unless they get an `at`.
 ```ts
@@ -57,14 +58,13 @@ g.sound.music('music_nature_film', { over: true }); yield g.sound.speak('At nigh
 **How**: mood 'calm' 'happy' 'angry' 'scared' 'sad' 'tired' 'hurt' 'drunk', `loud`, and in the text [whisper] [laugh] [chuckle] [sigh] [gasp] [groan] [sniff]
 [cough] [clear throat]. Write as people talk: short, broken off, "uh", "I mean". English only; names and numbers as they are spoken ("two eleven").
 
-Voices are rendered on this machine from the lines in your source: `./gecam build` and `test` do it by themselves, `./gecam voices games/x` at once. **Write sentences out
-in full**: `say(left > 1 ? 'Two left.' : 'One left.')` and lists work, `say(`${left} left`)` only as far as the autopilot said it. For lines from tables and helpers call
-`g.sound.prepare(text, { voice })` once at the start (options as in `speak`). Without a recording a line is a wordless murmur. 260 short ones are ready-made:
-`grep announcer_race library/voices/phrases.json`. The files are in `games/<name>/voices`; keep them with the game.
+Voices are rendered on this machine from your source: `./gecam build` and `test` do it by themselves, `./gecam voices games/x` at once. It finds out who speaks, through
+variables, small helpers and tables (`{ who: 'dale', text: '...' }`), and lists what it cannot tell: name such a line once, `g.sound.prepare(text, { voice })`. **Write
+sentences out in full**: lists and `say(left > 1 ? 'Two left.' : 'One left.')` work, `say(`${left} left`)` only as far as the autopilot said it; the rest is a murmur.
+260 short lines are ready-made: `grep announcer_race library/voices/phrases.json`. Keep `games/<name>/voices` with the game.
 
 ## Checking without ears
-`./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture (names, spectrum, loudness) and tells in words what was heard and which lines can be
-understood. "Drowned out" means: bring the speaker nearer, let him shout, or silence what is louder.
+`./gecam sound games/x --from 5 --to 20` writes sound.wav and a picture, and tells what was heard, which lines can be understood, what drowns the others and what helps.
 
 Mistakes people make: no ambience at all; `gain: 5` to make something frightening (move it nearer instead: the gain control only clips); music from the first
 second to the last; a sound that matters while an engine roars; a loop that nobody ever stops.

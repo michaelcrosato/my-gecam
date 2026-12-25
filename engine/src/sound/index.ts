@@ -62,7 +62,12 @@ class Source implements Playing {
   over = false; ending = -1;
   constructor(clip: Clip, o: { gain: number; rate: number; loop: boolean; target: Target | null }) { this.clip = clip; this.gain = o.gain; this.rate = o.rate; this.loop = o.loop; this.target = o.target; this.long = clip.seconds; }
   get done(): boolean { return this.over || (!this.loop && this.t >= this.long); }
-  stop(fade = 0.05): void { if (!this.over && this.ending < 0) this.ending = Math.max(0.004, fade); }
+  /** Has it been through a step, so that somebody could hear it? */
+  begun = false;
+  private fades = false;
+  /** play(...).stop(0.7) in one breath: it is heard, and fades out from the start. Without a number it is silent at once. */
+  get kept(): boolean { return this.fades && !this.begun; }
+  stop(fade?: number): void { if (this.over || this.ending >= 0) return; this.fades = !!fade; this.ending = Math.max(0.004, fade ?? 0.05); }
 }
 /** A layer of the surroundings. */
 class Layer implements Bed { gain: number; muffled = 0; id = 0; fade: number; ending = -1; readonly clip: Clip; constructor(clip: Clip, gain: number, fade: number) { this.clip = clip; this.gain = gain; this.fade = fade; } stop(fade: number): void { this.ending = fade; } }
@@ -94,7 +99,7 @@ interface Actor { voice: VoiceId; mood: Mood; fights?: true; fears?: true }
 /** Everything the player hears was picked up by the camera's microphone in the world, and went to tape with the picture. */
 export class Sound implements SoundPart {
   /** Every line that was spoken, by key: the tool that renders voices reads this after a test run. */
-  readonly asked = new Map<string, Asked & { radio?: string; who?: string; found: boolean }>();
+  readonly asked = new Map<string, Asked & { radio?: string; who?: string; named?: boolean; found: boolean }>();
   private g: Game;
   private assets: Assets;
   private rng: Random;
@@ -227,7 +232,7 @@ export class Sound implements SoundPart {
       if (u.over || (who && !u.begins)) s.turn();
       if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud, radio: !!link && link !== 'megaphone', mine: s.behind || (!!who && who === (this.g.player.person as unknown)), must: u.must, breath: this.rng.range(0.15, 0.4), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
     }
-    return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade = 0.08) => { if (!s.turn) { s.stop(fade); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
+    return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade?: number) => { if (!s.turn) { s.stop(fade ?? (s.begun ? 0.08 : undefined)); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
   }
   /** The g.run sequence at work right now, if any. */
   private sequence(): unknown { const l = (this.g.engine as any)?.scripts?.list; return Array.isArray(l) ? l.find((r: any) => r.inside) ?? null : null; }
@@ -245,7 +250,7 @@ export class Sound implements SoundPart {
     if (u.interrupt && !booth) fail(where, '`interrupt` is for the commentary booth', 'in the world write over: true to talk over the others; for a commentator add over: true and leave out `at`.');
     const throat = this.throat(named, who), p = plan(text, throat.voice, u.mood, u.loud); if (!p.text) fail(where, `"${text}" holds only a stage direction`, 'add the words that are spoken.');
     const key = keyOf(p), hit = this.lines.find(p, key), room = link ?? (booth ? roomOf(p.voice) : null);
-    if (!this.asked.has(key)) this.asked.set(key, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}), ...(who ? { who: who.name } : {}), found: !!hit });
+    if (!this.asked.has(key)) this.asked.set(key, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}), ...(who ? { who: who.name } : {}), ...(where === 'sound.prepare' ? { named: true } : {}), found: !!hit }); else if (where === 'sound.prepare') this.asked.get(key)!.named = true;
     return { u, booth, link, room, who, target, rate: throat.rate * (u.mood === 'drunk' ? 0.93 : 1), p, hit };
   }
   /** One at a time speaks in the booth; the next one waits until he has finished, and takes a breath. */
@@ -258,7 +263,7 @@ export class Sound implements SoundPart {
 
   /** Music laid over the finished programme: titles, credits, the score of a documentary, a jingle. With `from` it comes from a loudspeaker in the scene instead. */
   music(id: string | null, o: { from?: Target; gain?: number; over?: boolean } = {}): Playing {
-    this.song?.stop(1.2); this.song = null; if (id === null) return NOTHING;
+    this.song?.stop(this.song.begun ? 1.2 : undefined); this.song = null; if (id === null) return NOTHING;
     const u = options('sound.music', o, { from: 'object?', gain: ['number', 1], over: 'boolean?' }), over = u.over ?? !u.from, clip = this.assets.get<Clip>(id, 'music', 'sound.music');
     if (over && u.from) fail('sound.music', 'music cannot be laid over the programme and come from something in the scene', 'use either `over: true` or `from: radio`.');
     // A small loudspeaker swallows the bass, so people turn it up.
@@ -304,9 +309,9 @@ export class Sound implements SoundPart {
       const s = live[i]; s.t += dt * s.rate;
       if (s.loop && s.t > 1e5) s.t -= 1e5;
       if (s.speech && s.ending < 0 && (s.person as any)?.alive === false) s.ending = 0.12; // the dead do not finish their sentences
-      if (s.ending >= 0) { if (s.id) this.out?.send({ stop: s.id, fade: s.ending }); s.over = true; }
+      if (s.ending >= 0 && !s.kept) { if (s.id) this.out?.send({ stop: s.id, fade: s.ending }); s.over = true; }
       if (s.over || s.done) { s.over = true; continue; }
-      live[k++] = s;
+      live[k++] = s; s.begun = true;
       const e = this.hear(s, dt, f, n); sum += e; if (s.loop) calm += e; if (s.speech && s.t >= 0) { talk = Math.max(talk, e); if (s.place === 'over') told = true; }
       const top = s.place === 'over' ? 99 : dB((this.reach * s.clip.top) / P0);
       if (!s.id && this.out && (top > floor + 2 || s.speech)) this.wake(s); else if (s.id && s.loop && top < floor - 4) { this.out?.send({ stop: s.id, fade: 0.3 }); s.id = 0; }
@@ -337,7 +342,7 @@ export class Sound implements SoundPart {
     const shelter = Math.max(this.room.roof * 0.92, this.cabin), breeze = Math.min(12, Math.hypot(g.sky.wind.speed * 0.32, this.inside || (cam.holder as any)?.on ? 0 : Math.max(0, Math.min(9, speed) - 1.2) * 0.55));
     f[0] = (start - HEAD) / ECHO; f[1] = count; f[2] = engines; f[3] = cut ? 1 : 0; f[4] = breeze * (1 - shelter); f[5] = hold * (this.inside ? 0.1 : 0.17); f[6] = 1; f[7] = Math.min(1, zoom / 0.9); f[8] = el.damage; const t = this.room.t60; f[9] = t[0]; f[10] = t[1]; f[11] = t[2]; f[12] = this.room.free; f[13] = this.room.level; f[14] = this.cabin; f[15] = 1 - 0.4 * this.talk; f[16] = this.hush > 0 ? 0.4 : this.song && !this.song.done && this.song.place === 'over' ? 0.8 : 1;
     if (cut && this.g.time > 0.5) this.out.send({ cut: true });
-    if (this.tape) this.tape.step(f, n, this.level2, this.sources, this.motors, this.inside); else { const m = f.slice(0, n); this.out.send({ step: m }, [m.buffer]); }
+    if (this.tape) this.tape.step(f, n, this.level2, this.sources, this.motors, this.inside, this.layers); else { const m = f.slice(0, n); this.out.send({ step: m }, [m.buffer]); }
   }
   end(): void { this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
 
@@ -512,7 +517,7 @@ export class Sound implements SoundPart {
     for (const p of all) { const asked = (p as any).voice as VoiceId; if (this.people.has(p) || !(asked in CAST)) continue; const nth = this.nth.get(asked) ?? 0; this.nth.set(asked, nth + 1); this.people.set(p, { ...throatOf(asked, nth), asked }); }
   }
   /** For the voice tool: every line spoken so far, and who speaks with which voice, under their names and under the names the game's state gives them. */
-  wanted(state?: unknown): { lines: (Asked & { radio?: string; who?: string })[]; cast: Record<string, Actor> } {
+  wanted(state?: unknown): { lines: (Asked & { radio?: string; who?: string; named?: boolean })[]; cast: Record<string, Actor> } {
     this.census(); const cast: Record<string, Actor> = {}, seen = new Set<unknown>();
     const put = (name: string, p: any): void => { const t = this.people.get(p); if (t && name && !cast[name]) cast[name] = { voice: t.voice, mood: p.mood ?? 'calm', ...(t.fights ? { fights: true } : {}), ...(t.fears ? { fears: true } : {}) }; };
     const walk = (x: any, name: string, deep: number): void => { if (!x || typeof x !== 'object' || seen.has(x) || deep > 4) return; seen.add(x); if (this.people.has(x)) { put(name, x); return; } if (x.isObject3D || x instanceof Vector3 || ArrayBuffer.isView(x)) return; for (const [k, y] of x instanceof Map ? x : Object.entries(x).slice(0, 200)) walk(y, /^\d+$/.test(String(k)) ? name : String(k), deep + 1); };

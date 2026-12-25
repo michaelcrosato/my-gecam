@@ -23,7 +23,8 @@ patch('cache-resolve', 'f32(atomicExchange(&atoms[b + k], 0u)) / (CACHE_SCALE * 
 // Skin, cloth, leaves and road signs answer light in their own ways.
 patch('restir-common', /fn shadeSample\([\s\S]*?\n\}/, `fn shadeSample(s: Surface, v: vec3f, ls: LightSample) -> Shaded { return shadeMaterial(s, v, ls); }`);
 patch('restir-common', 'struct Shaded { diff: vec3f, spec: vec3f }\n', '');
-patch('restir-common', '!traceAny(leave(s), ls.dir', '!traceAny(leaveTo(s, ls.dir), ls.dir');
+// The shadow ray starts a little way out of the skin or cloth and must end that much earlier, or it runs into the torch or the shade the lamp sits in.
+patch('restir-common', 'return !traceAny(leave(s), ls.dir, 0.0, ls.dist * 0.999 - 2e-3, seed);', 'let o = leaveTo(s, ls.dir); return !traceAny(o, ls.dir, 0.0, ls.dist * 0.999 - 2e-3 - max(0.0, dot(o - s.pos, ls.dir)), seed);');
 patch('restir-shade', '!traceAny(leave(s), l, 0.0, 1e9, seed)', '!traceAny(leaveTo(s, l), l, 0.0, 1e9, seed)');
 // Windows: rectangles that hand the real sky into a room. Sampled like any lamp, so a small bright opening lights a room without
 // noise; bounce rays that leave through one bring nothing back, or its light would count twice.
@@ -76,7 +77,7 @@ patch('taa', 'squeeze(textureLoad(cur, q, 0).xyz)', 'squeeze(sane3(textureLoad(c
 patch('taa', 'vec4f(expand(o), 1.0)', 'vec4f(sane3(expand(o)), 1.0)');
 // Leaves, grass and curtains are thin: light reaches them from both sides of the card they are drawn on.
 patch('hitlight', 'step(0.0, dot(s.ng, ls.dir))', 'select(step(0.0, dot(s.ng, ls.dir)), 1.0, mats[s.mat].thin > 0.0)');
-patch('hitlight', '!traceAny(leave(s), best.dir', '!traceAny(leaveTo(s, best.dir), best.dir');
+patch('hitlight', 'let seen = !traceAny(leave(s), best.dir, 0.0, best.dist * 0.999 - 2e-3, *seed);', 'let o = leaveTo(s, best.dir); let seen = !traceAny(o, best.dir, 0.0, best.dist * 0.999 - 2e-3 - max(0.0, dot(o - s.pos, best.dir)), *seed);');
 patch('hitlight', 'dot(s.ng, frame.sunDir.xyz) > 0.0 && !traceAny(leave(s), frame.sunDir.xyz', '(dot(s.ng, frame.sunDir.xyz) > 0.0 || mats[s.mat].thin > 0.0) && !traceAny(leaveTo(s, frame.sunDir.xyz), frame.sunDir.xyz');
 // Bounced light and skylight reach a leaf from both sides: now and then the ray leaves through the back.
 patch('gi', 'let d = cosineDir(s.n, rnd2(&seed)); if (dot(d, s.ng) <= 0.0) { continue; }', 'let thin = mats[s.mat].thin; var lets = 1.0; var d = cosineDir(s.n, rnd2(&seed)); if (thin > 0.0 && rnd(&seed) * (1.0 + thin) < thin) { d = -d; } else if (dot(d, s.ng) <= 0.0) { if (thin <= 0.0) { continue; } lets = thin; }');

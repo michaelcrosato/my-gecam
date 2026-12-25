@@ -1,0 +1,49 @@
+// Close to a wall arms fold, the light stays on the player's side, the lens never touches what it films; and arms and gun stay out of the way of a camera on the chest. With bare hands and with a real worn body.
+import assert from 'node:assert/strict';
+import { before, describe, test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import { box, lab, type Lab, load, V } from './action-lab.ts';
+import * as crew from './people-lab.ts';
+
+before(async () => { await load(); await crew.load(); });
+
+/** A bathroom of 1.9 by 2.3 m with a cupboard in one corner. Distance of a point to the nearest surface; negative inside something solid. */
+const ROOM: [number, number, number, number, number, number][] = [[0, 1.25, -1.25, 2.3, 2.5, 0.2], [0, 1.25, 1.25, 2.3, 2.5, 0.2], [-1.05, 1.25, 0, 0.2, 2.5, 2.5], [1.05, 1.25, 0, 0.2, 2.5, 2.5], [0.7, 0.9, -0.95, 0.5, 1.8, 0.4], [0, 2.6, 0, 2.3, 0.2, 2.7]];
+const free = (p: THREE.Vector3): number => Math.min(...ROOM.map(([x, y, z, w, h, d]) => { const a = Math.abs(p.x - x) - w / 2, b = Math.abs(p.y - y) - h / 2, c = Math.abs(p.z - z) - d / 2, out = Math.hypot(Math.max(a, 0), Math.max(b, 0), Math.max(c, 0)); return out > 0 ? out : Math.max(a, b, c); }));
+const place = (o: Parameters<typeof lab>[0]): Lab => { const l = lab(o); for (const [x, y, z, w, h, d] of ROOM) l.g.world.add(box(x, y, z, w, h, d), { surface: 'wood' }); return l; };
+
+describe('in a small room, walking against the wall in 24 directions', () => {
+  for (const [name, o] of Object.entries({ 'bare hands': { lens: 'hand' }, 'a camera on the chest': { lens: 'chest', body: 'police_vest' }, 'a camera on the forehead': { lens: 'head', body: 'police_vest' } } as Record<string, Parameters<typeof lab>[0]>)) for (const id of ['pistol', 'rifle', '']) test(`${name}, ${id || 'only a torch'}`, () => {
+    const l = place({ ...o, controls: 'shooter' }), { g, w, pad, run } = l, bad: string[] = [], c = V(0, 0, 0); g.player.torch.on = true; if (id) w.give(id); run(1);
+    for (let i = 0; i < 24; i++) {
+      g.player.warp([0, 0.1], i * 15); run(0.3); pad.y = 1; let t = 0;
+      run(1.6, () => {
+        const at = w.beam.position, lens = g.cam.position; t += 1 / 60; if (t < 0.05) return; const say = (what: string) => { if (bad.length < 12) bad.push(`${i * 15} degrees, ${t.toFixed(2)} s: ${what}`); };
+        if (!g.world.sees(g.player.chest, at)) say('the light is behind a wall'); if (free(at) < 0.05) say(`the light is ${free(at).toFixed(3)} m from a wall`); if (free(lens) < 0.08 - 1e-6) say(`the lens is ${free(lens).toFixed(3)} m from a wall`);
+        // It must light the wall it points at, from a hand's breadth away.
+        const h = g.world.ray(at, c.set(0, 0, 1).applyQuaternion(w.beam.quaternion), 3); if (h && h.distance < 0.1) say(`the beam starts ${h.distance.toFixed(3)} m before the wall`);
+      });
+      if (id && t > 1.5) { const m = V(0, 0, 0), known = w.hands?.point('muzzle', m) || (w as any).fromBody('muzzle', m); if (known && free(m) < -0.005) bad.push(`${i * 15} degrees: the muzzle is ${(-free(m)).toFixed(2)} m inside a wall`); }
+      pad.y = 0;
+    }
+    assert.deepEqual(bad, []);
+  });
+});
+
+describe('the own arms in the picture of a camera on the chest', () => {
+  /** What the player's body and hands put into a part of the picture (`wide`, `high`: half its size, 0.49 and 0.37 are all of it), up to so many metres away. */
+  const seen = (g: any, far: number, wide: number, high: number): string[] => {
+    const b = g.player.person.body, eye = g.cam.position as THREE.Vector3, back = g.cam.quaternion.clone().invert(), now = b.skeleton.now as Float32Array, world = b.root.children[0].matrixWorld, m = new THREE.Matrix4(), v = V(0, 0, 0), t = V(0, 0, 0), out = new Map<string, number>();
+    const look = (name: string) => { v.sub(eye).applyQuaternion(back); const d = -v.z; if (d > 0.005 && d < far && Math.abs(v.x / d) < wide && Math.abs(v.y / d) < high) out.set(name, Math.min(d, out.get(name) ?? 9)); };
+    for (const mesh of b.meshes) { const a = mesh.geometry.attributes; if (!a.skinIndex) continue; for (let i = 0; i < a.position.count; i++) { v.set(0, 0, 0); for (let k = 0; k < 4; k++) { const w = a.skinWeight.getComponent(i, k); if (w) v.addScaledVector(t.fromBufferAttribute(a.position, i).applyMatrix4(m.fromArray(now, a.skinIndex.getComponent(i, k) * 16)), w); } v.applyMatrix4(world); look(mesh.name); } }
+    g.scene.updateMatrixWorld(true); for (const side of ['right', 'left']) b.held[side]?.object.traverse((o: any) => { const P = o.isMesh && o.geometry.attributes.position; for (let i = 0; P && i < P.count; i++) { v.fromBufferAttribute(P, i).applyMatrix4(o.matrixWorld); look(o.name || 'gun'); } });
+    return [...out].map(([n, d]) => `${n} at ${(d * 100).toFixed(0)} cm`);
+  };
+  for (const id of ['pistol', 'smg', 'rifle', 'rifle_ak', 'shotgun', 'rifle_bolt', '']) test(id || 'only a torch', () => {
+    const { g, w, pad, run } = lab({ lens: 'chest', body: 'police_vest', controls: 'shooter' }), bad: string[] = []; g.player.torch.on = id === 'pistol' || !id; if (id) w.give(id); run(1.5);
+    for (const aim of [false, true]) { if (aim) pad.down.add('aim'); for (const pitch of [-40, -15, 0, 15, 30, 45]) { run(0.8, () => { g.player.pitch = pitch; });
+      for (const x of seen(g, 0.1, 0.49, 0.37)) bad.push(`${aim ? 'aiming' : 'not aiming'}, ${pitch} degrees: ${x} fills the picture`); // nearer than the lens can draw: it would be cut open
+      if (!aim && Math.abs(pitch) <= 15) for (const x of seen(g, 2, 0.24, 0.16)) bad.push(`not aiming, ${pitch} degrees: ${x} in the middle of the picture`); } }
+    assert.deepEqual(bad, []);
+  });
+});

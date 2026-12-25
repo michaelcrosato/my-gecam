@@ -6,6 +6,7 @@ import { Face } from './face.ts';
 import { Gait } from './gait.ts';
 import { type Prototype, SOLID, standIn, TIPS } from './load.ts';
 import { dress, forRays, PLAIN } from './look.ts';
+import { SMALL } from './small.ts';
 import { axisAngle, axisOf, between, euler, J, JOINTS, N, PARENT, qmul, Skeleton80 } from './rig.ts';
 
 const RAD = Math.PI / 180, SIDES = ['left', 'right'] as const;
@@ -69,10 +70,10 @@ const CARRY: Record<string, { rest: Carry | null; ready: Carry; aim: Carry }> = 
   carry: { rest: null, ready: { at: [-0.05, -0.18, 0.32], yaw: 0, down: 0, both: true }, aim: { at: [-0.05, -0.1, 0.36], yaw: 0, down: 0, both: true } },
 };
 
-/** The same with a camera on the chest. */
+/** The same with a camera on the chest: everything low enough for the lens to look over arms and gun. */
 const CHEST: Record<string, { rest: Carry | null; ready: Carry; aim: Carry }> = {
   pistol: { rest: null, ready: { at: [-0.03, -0.33, 0.44], yaw: 0, down: 24, both: true }, aim: { at: [-0.015, -0.2, 0.58], yaw: 0, down: 0, both: true } },
-  long: { rest: { at: [-0.15, -0.36, 0.27], yaw: 44, down: 20, both: true }, ready: { at: [-0.13, -0.3, 0.3], yaw: 10, down: 14, both: true }, aim: { at: [-0.12, -0.17, 0.33], yaw: 0, down: 0, both: true } },
+  long: { rest: { at: [-0.15, -0.42, 0.25], yaw: 44, down: 26, both: true }, ready: { at: [-0.13, -0.38, 0.22], yaw: 10, down: 16, both: true }, aim: { at: [-0.1, -0.29, 0.21], yaw: 0, down: 0, both: true } },
   torch: { rest: { at: [-0.19, -0.24, 0.42], yaw: 3, down: 5, both: false }, ready: { at: [-0.18, -0.22, 0.44], yaw: 2, down: 3, both: false }, aim: { at: [-0.17, -0.2, 0.46], yaw: 0, down: 0, both: false } },
 };
 /** The same with a camera on the forehead: weapons and lights stay near the line of sight. */
@@ -83,6 +84,8 @@ const BROW: Record<string, { rest: Carry | null; ready: Carry; aim: Carry }> = {
   club: { rest: null, ready: { at: [-0.11, -0.02, 0.45], yaw: 5, down: -51, both: false }, aim: { at: [-0.24, 0.26, 0.08], yaw: 0, down: -110, both: false } },
 };
 const FILMED = { chest: CHEST, head: BROW };
+/** With something solid right in front the arms fold: a pistol sinks before the belly, a long gun points at the floor along the leg, a torch goes up beside the neck and shines on ahead. Place, and degrees down (null: as before). */
+const FOLDED: Record<string, readonly [x: number, y: number, z: number, down: number | null]> = { pistol: [-0.08, -0.34, 0.1, 72], long: [-0.21, -0.27, 0.02, 88], torch: [-0.21, 0.07, -0.05, null] };
 
 interface Foot { left: boolean; on: boolean; /** Where it stands in the world: x, z and the direction of the toes. */ x: number; z: number; yaw: number; /** The same for the ball of the foot, once the heel lifts. */ bx: number; bz: number; ball: boolean; /** How far the foot is from where the motion wants it. */ ox: number; oz: number; oyaw: number; step: number; sx: number; sz: number; syaw: number; y: number; slope: [number, number, number]; fell: boolean; seen: boolean }
 
@@ -129,8 +132,16 @@ export class Body {
   seat = 0;
   sitting = false;
   private seatNow = 0;
+  /** Hands behind the back, in cuffs: 0 free .. 1 shut. It stays so whatever else the body does. */
+  bound = 0; private boundW = 0; private readonly irons: Object3D[] = [];
+  /** The right hand goes to the back of the belt, where a gun may be. */
+  belt = 0; private beltW = 0;
+  /** What the right hand holds on to: the arm of somebody who is led. */
+  grab: Vector3 | null = null; private grabW = 0; private readonly grabbed = new Vector3();
   /** The camera is strapped to this chest: things are held where it can see them, as people with such cameras learn to do. */
   filming: 'chest' | 'head' | null = null;
+  /** 0 arms as they like, 1 folded, because a wall leaves no room for what they hold. */
+  fold = 0;
   readonly held: { right: Held | null; left: Held | null } = { right: null, left: null };
   /** Both hands on something that is not carried: a steering wheel, a rail. World matrices of the two grips. */
   wheel: { left: Matrix4; right: Matrix4 } | null = null;
@@ -151,7 +162,7 @@ export class Body {
   private breath: number;
   private breathRate: number;
   private recoil = 0;
-  private carryW = 0; private bothW = 0; private aimW = 0; private readyW = 0;
+  private carryW = 0; private bothW = 0; private aimW = 0; private readyW = 0; private foldW = 0;
   private flinch = [0, 0, 0, 0, 0, 0];
   private upW = 0;
   private skeleton: Bones;
@@ -417,8 +428,37 @@ export class Body {
     if (k > 0.01) for (const n of ['leftEye', 'rightEye']) { euler(e4, -this.eyePitch, this.eyeYaw, 0); mixQ(sk.q, J[n] * 4, e4, 0, k); sk.setQ(J[n], mulLocal(sk, J[n])); }
   }
 
-  /** Arms: carried things, aiming, a steering wheel, hands in the air. */
+  /** Arms: first what they carry and do, then what is done to them. */
   private hands(dt: number): void {
+    this.boundW += (this.bound - this.boundW) * ease(5, dt); if (this.boundW < 0.99) this.arms(dt); else this.upW = this.carryW = 0;
+    const rests = this.boundW > 0.01; if (rests) this.behind(smooth(this.boundW)); if (rests !== this.irons.length > 0 && (this.bound >= 1 || !rests)) this.shackle(rests);
+    this.beltW += (this.belt - this.beltW) * ease(9, dt); if (this.beltW > 0.02 && !rests) this.hipward(smooth(this.beltW));
+    this.grabW += ((this.grab ? 1 : 0) - this.grabW) * ease(6, dt); if (this.grab) this.grabbed.copy(this.grab); if (this.grabW > 0.02 && !rests) this.gripArm(smooth(this.grabW));
+  }
+  /** Which way a joint faces: front, left and up, in the body's space. */
+  private readonly axes = { f: new Float64Array(3), l: new Float64Array(3), u: new Float64Array(3) };
+  private facing(j: number): { f: Float64Array; l: Float64Array; u: Float64Array } { const Q = this.sk.Q, o = this.axes; axisOf(Q, j * 4, 0, 0, 1, o.f); axisOf(Q, j * 4, 1, 0, 0, o.l); axisOf(Q, j * 4, 0, 1, 0, o.u); return o; }
+  /** Puts a hand somewhere, by `w`: the place, the way the fingers point and the back of the hand faces, and which way the elbow goes. */
+  private lay(side: 'left' | 'right', x: number, y: number, z: number, fingers: number[], back: number[], elbow: number[], w: number): void {
+    const sk = this.sk, P = sk.P, j = J[side + 'Hand'], u = J[side + 'UpperArm'] * 3, px = P[j * 3], py = P[j * 3 + 1], pz = P[j * 3 + 2]; frame(e4, fingers, back, side === 'left' ? 1 : -1); mixTo(sk, j, e4, w);
+    sk.reach(J[side + 'UpperArm'], J[side + 'LowerArm'], j, px + (x - px) * w, py + (y - py) * w, pz + (z - pz) * w, P[u] + elbow[0], P[u + 1] + elbow[1], P[u + 2] + elbow[2], w);
+  }
+  /** Wrists together at the small of the back, the backs of the hands against each other. Goes along with the hips: standing, kneeling, lying face down. */
+  private behind(w: number): void {
+    const P = this.sk.P, h = J.hips * 3, { f, l, u } = this.facing(J.hips);
+    for (const s of SIDES) { const k = s === 'left' ? 1 : -1, at = (i: number) => P[h + i] + u[i] * 0.07 - f[i] * 0.178 + l[i] * k * 0.042; this.lay(s, at(0), at(1), at(2), [0, 1, 2].map((i) => -u[i] * 0.93 - f[i] * 0.2 - l[i] * k * 0.22), [0, 1, 2].map((i) => -l[i] * k - f[i] * 0.25), [0, 1, 2].map((i) => l[i] * k * 0.42 - f[i] * 0.55 - u[i] * 0.1), w); this.curl(s, 'flat', w); }
+  }
+  /** The cuffs themselves: a ring round each wrist, and the links between them. */
+  private shackle(on: boolean): void { for (const o of this.irons.splice(0)) o.removeFromParent(); if (on) for (const s of SIDES) { const o = SMALL.cuff(); if (s === 'right') o.getObjectByName('links')?.removeFromParent(); o.traverse((x) => { x.userData.solid = false; }); this.anchor(J[s + 'Hand']).add(o); this.irons.push(o); } }
+  private hipward(w: number): void { const P = this.sk.P, h = J.hips * 3, { f, l, u } = this.facing(J.hips), at = (i: number) => P[h + i] + u[i] * 0.08 - f[i] * 0.13 - l[i] * 0.13; this.lay('right', at(0), at(1), at(2), [0, 1, 2].map((i) => -u[i] * 0.8 + l[i] * 0.5), [0, 1, 2].map((i) => -f[i]), [0, 1, 2].map((i) => -l[i] * 0.55 - f[i] * 0.45), w); this.curl('right', 'gun', w); }
+  /** The hand of somebody who leads somebody else by the arm. */
+  private gripArm(w: number): void {
+    const P = this.sk.P, u = J.rightUpperArm * 3; local(this, this.grabbed, v3); const x = v3[0] - P[u], y = v3[1] - P[u + 1], z = v3[2] - P[u + 2], d = Math.hypot(x, y, z) || 1, k = Math.min(1, 0.6 / d); if (d > 0.95) return; // too far away to be held
+    this.lay('right', P[u] + x * k, P[u + 1] + y * k, P[u + 2] + z * k, [x / d, y / d + 0.15, z / d], [-0.5, 0.75, -0.2], [-0.35, -0.5, -0.1], w); this.curl('right', 'gun', w);
+  }
+
+  /** Carried things, aiming, a steering wheel, hands in the air. */
+  private arms(dt: number): void {
     const sk = this.sk;
     this.upW += (this.handsUp - this.upW) * ease(7, dt);
     if (this.upW > 0.01) for (const s of SIDES) {
@@ -435,7 +475,7 @@ export class Body {
     if (this.pointW > 0.02 && !(this.held.right && this.held.left)) this.pointAt(this.held.right ? 'left' : 'right');
     const main = this.held.right ?? this.held.left; if (!main) { this.carryW = this.aimW = this.bothW = 0; return; }
     const kind = main.kind in CARRY ? main.kind : 'carry', c = (this.filming && FILMED[this.filming][kind]) || CARRY[kind], calm = c.rest;
-    this.aimW += ((this.aim ? 1 : 0) - this.aimW) * ease(9, dt); this.readyW += (this.alert - this.readyW) * ease(7, dt);
+    this.aimW += ((this.aim ? 1 : 0) - this.aimW) * ease(9, dt); this.readyW += (this.alert - this.readyW) * ease(7, dt); this.foldW += (this.fold - this.foldW) * ease(16, dt);
     // Position and direction in the chest's space, mixed from the three ways of carrying.
     const rest = calm ?? c.ready, a = smooth(this.aimW), r = smooth(this.readyW) * (1 - a), n = 1 - a - r, on = calm || this.reload >= 0 ? 1 : Math.max(a, r + a), at = [0, 1, 2].map((i) => rest.at[i] * n + c.ready.at[i] * r + c.aim.at[i] * a), mirrored = main.hand === 'left' ? -1 : 1;
     const yaw = rest.yaw * n + c.ready.yaw * r, down = rest.down * n + c.ready.down * r + c.aim.down * a, both = (rest.both ? n : 0) + (c.ready.both ? r : 0) + (c.aim.both ? a : 0);
@@ -444,7 +484,7 @@ export class Body {
     if (this.carryW < 0.01) { this.place(); return; }
     // The chest's frame, upright: guns do not roll with the ribs.
     // A lens on the forehead goes where the head goes, and looks along the sights.
-    const brow = this.filming === 'head', cj = (brow ? J.head : J.upperChest) * 3, bx = sk.P[cj], by = sk.P[cj + 1] + (brow ? -0.146 : 0.12), bz = sk.P[cj + 2] - (brow ? 0.028 : 0); if (brow) { const hip = a * clamp((1 - this.readyW) / 0.45, 0, 1); at[0] -= 0.1 * hip; at[1] += a * (0.07 - ((main.object.userData.sightHeight as number) ?? 0.07)) - 0.07 * hip; } axisOf(sk.Q, J.upperChest * 4, 0, 0, 1, v3); const cy = Math.atan2(v3[0], v3[2]);
+    const brow = this.filming === 'head', cj = (brow ? J.head : J.upperChest) * 3, bx = sk.P[cj], by = sk.P[cj + 1] + (brow ? -0.146 : 0.12), bz = sk.P[cj + 2] - (brow ? 0.028 : 0); const gun = main.kind === 'pistol' || main.kind === 'long', hip = brow || (this.filming && gun) ? a * clamp((1 - this.readyW) / 0.45, 0, 1) : 0, pump = this.filming === 'chest' && /shotgun/.test(main.object.name), heavy = pump || (this.filming === 'chest' && /bolt/.test(main.object.name)); if (brow) { at[0] -= 0.1 * hip; at[1] += a * (0.07 - ((main.object.userData.sightHeight as number) ?? 0.07)) - 0.07 * hip; } else { if (hip) { at[1] -= (pump ? 0.02 : main.kind === 'long' ? 0.07 : 0.1) * hip; at[2] -= 0.05 * hip; } if (heavy) at[2] -= 0.09 * a; } axisOf(sk.Q, J.upperChest * 4, 0, 0, 1, v3); const cy = Math.atan2(v3[0], v3[2]);
     let dirYaw = cy + yaw * RAD * mirrored, dirDown = down * RAD;
     if (this.aim && a > 0.01) {
       local(this, this.aim, v3); const gx = bx + Math.sin(cy) * at[2] + Math.cos(cy) * at[0] * mirrored, gy = by + at[1], gz = bz + Math.cos(cy) * at[2] - Math.sin(cy) * at[0] * mirrored, dx = v3[0] - gx, dy = v3[1] - gy, dz = v3[2] - gz, ay = Math.atan2(dx, dz), ap = -Math.atan2(dy, Math.hypot(dx, dz));
@@ -453,17 +493,21 @@ export class Body {
       dirYaw = cy + angle(ay - cy) * a + yaw * RAD * mirrored * (1 - a); dirDown = ap * a + dirDown * (1 - a);
     }
     const busy = this.reload >= 0 ? smooth(Math.min(this.reload / 0.12, (1 - this.reload) / 0.1)) : 0; if (busy) { const [x, y, z] = this.filming === 'head' ? [main.kind === 'long' ? -0.1 : -0.03, 0.1, 0.42] : this.filming ? (main.kind === 'long' ? [-0.12, -0.24, 0.32] : [-0.02, -0.13, 0.46]) : [-0.08, -0.13, 0.27]; at[0] += (x - at[0]) * busy; at[1] += (y - at[1]) * busy; at[2] += (z - at[2]) * busy; dirYaw += 0.3 * busy * mirrored; dirDown += (-0.42 - dirDown) * busy; } // a camera on the chest sees the hands at work
-    const kick = this.recoil, turnYaw = this.aim ? dirYaw : cy, sp = Math.sin(dirDown), lift = this.aim ? -sp * at[2] * 0.9 * a : 0, ahead = at[2] * (1 - 0.22 * Math.abs(sp) * a) - kick * 0.045;
-    const x = bx + Math.sin(turnYaw) * ahead + Math.cos(turnYaw) * at[0] * mirrored, y = by + at[1] + lift + kick * 0.02, z = bz + Math.cos(turnYaw) * ahead - Math.sin(turnYaw) * at[0] * mirrored, pd = dirDown - kick * 0.1;
+    const w = smooth(this.foldW), into = FOLDED[main.kind], fold = into ? w * (1 - busy) : 0; if (fold) for (let i = 0; i < 3; i++) at[i] += ((into[i] as number) - at[i]) * fold;
+    const kick = this.recoil, turnYaw = this.aim ? dirYaw : cy, sp = Math.sin(dirDown), lift = this.aim ? -sp * at[2] * 0.9 * a * (1 - fold) * (this.filming === 'chest' && sp < 0 ? (1 - hip) * (main.kind === 'long' ? 0.25 : 1) : 1) : 0, /* before the breast the arms stay under the lens, also up a staircase */ ahead = at[2] * (1 - 0.22 * Math.abs(sp) * a) - kick * 0.045;
+    const x = bx + Math.sin(turnYaw) * ahead + Math.cos(turnYaw) * at[0] * mirrored, y = by + at[1] + lift + kick * 0.02, z = bz + Math.cos(turnYaw) * ahead - Math.sin(turnYaw) * at[0] * mirrored, pd = dirDown + (fold && into[3] !== null ? (into[3] * RAD - dirDown) * fold : 0) + (brow || pump ? 0 : 0.11 * hip * (1 - fold)) - kick * 0.1;
     // Item frame: +Z along the direction, +Y up.
     M1.makeBasis(vx.set(Math.cos(dirYaw), 0, -Math.sin(dirYaw)), vy.set(Math.sin(dirYaw) * Math.sin(pd), Math.cos(pd), Math.cos(dirYaw) * Math.sin(pd)), vz.set(Math.sin(dirYaw) * Math.cos(pd), -Math.sin(pd), Math.cos(dirYaw) * Math.cos(pd))).setPosition(x, y, z);
     this.handTo(main.hand, M1, main.kind, this.carryW, true);
     const other = main.hand === 'right' ? 'left' : 'right';
-    // A torch in the other hand is held up beside the pistol and shines where it points.
-    if (main.kind === 'pistol' && this.held[other]?.kind === 'torch' && this.reload < 0) { M2.copy(M1).multiply(M3.makeTranslation(0.15 * mirrored, -0.02, -0.06)); this.handTo(other, M2, 'torch', this.carryW, true); }
+    // A torch in the other hand is held up beside the pistol and shines where the look goes, also while the pistol is down.
+    if (main.kind === 'pistol' && this.held[other]?.kind === 'torch' && this.reload < 0) {
+      const [tx, ty, tz] = FOLDED.torch, to = v3b.set(0.15 * mirrored, -0.02, -0.06).applyMatrix4(M1); to.x += (bx + Math.sin(turnYaw) * tz - Math.cos(turnYaw) * tx * mirrored - to.x) * fold; to.y += (by + ty - to.y) * fold; to.z += (bz + Math.cos(turnYaw) * tz + Math.sin(turnYaw) * tx * mirrored - to.z) * fold;
+      M2.makeBasis(vx.set(Math.cos(dirYaw), 0, -Math.sin(dirYaw)), vy.set(Math.sin(dirYaw) * Math.sin(dirDown), Math.cos(dirDown), Math.cos(dirYaw) * Math.sin(dirDown)), vz.set(Math.sin(dirYaw) * Math.cos(dirDown), -Math.sin(dirDown), Math.cos(dirYaw) * Math.cos(dirDown))).setPosition(to); this.handTo(other, M2, 'torch', this.carryW, true);
+    }
     if (this.reload >= 0 && !this.held[other]) { this.fetch(this.reload, M1, main.kind === 'long', bx, by, bz, cy, mirrored, vx); const hx = vx.x, hy = vx.y, hz = vx.z, j = J[other + 'Hand'], up = J[other + 'UpperArm'] * 3, f = other === 'left' ? 1 : -1; frame(e4, [Math.sin(cy) * 0.5 - f * 0.45 * Math.cos(cy), this.reload > 0.3 && this.reload < 0.6 ? -0.9 : 0.35, Math.cos(cy) * 0.6], [0, 0.4, -0.6], f); mixTo(sk, j, e4, 0.8); sk.reach(J[other + 'UpperArm'], J[other + 'LowerArm'], j, hx, hy - 0.02, hz - 0.03, sk.P[up] + f * 0.3, sk.P[up + 1] - 0.5, sk.P[up + 2] - 0.1, 0.9); this.curl(other, 'flat', 1); return; }
     if (this.bothW > 0.02 && !this.held[other]) {
-      if (main.grip2 || main.kind === 'long') { if (main.grip2) M2.copy(M1).multiply(M3.copy(main.grip).invert()).multiply(main.grip2); else M2.copy(M1).multiply(M3.makeTranslation(0, 0.025, 0.34)); this.handTo(other, M2, main.kind === 'pistol' ? 'pistol' : 'support', this.bothW * this.carryW, true); }
+      if (main.grip2 || main.kind === 'long') { if (this.filming === 'chest' && main.kind === 'long') M1.multiply(M3.makeTranslation(0, -0.02, -0.15)); /* the hand at the magazine: stretched to the fore-end the arm would hide the picture */ if (main.grip2) M2.copy(M1).multiply(M3.copy(main.grip).invert()).multiply(main.grip2); else M2.copy(M1).multiply(M3.makeTranslation(0, 0.025, 0.34)); this.handTo(other, M2, main.kind === 'pistol' ? 'pistol' : 'support', this.bothW * this.carryW, true); }
       else if (kind === 'pistol') { M2.copy(M1).multiply(M3.makeTranslation(0.022 * mirrored, -0.028, 0.012)); this.handTo(other, M2, 'pistol', this.bothW * this.carryW, true); }
       else return this.place();
       this.curl(other, kind === 'camera' ? 'flat' : 'gun', this.bothW);
@@ -552,7 +596,7 @@ const SWING = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm']
 /** Trunk forward, head forward, shoulders up, in radians: how a mood stands. */
 const MOOD_POSE: Record<Mood, [number, number, number]> = { calm: [0, 0, 0], happy: [-0.03, -0.04, 0], angry: [0.06, 0.03, 0.02], scared: [0.07, 0.02, 0.09], sad: [0.09, 0.2, -0.02], tired: [0.12, 0.13, -0.04], hurt: [0.22, 0.12, 0.05], drunk: [0.05, 0.06, -0.02] };
 const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), vD = new Vector3();
-const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), Q1 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3();
+const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), Q1 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
 const sockets = new Map<string, Matrix4>();
 const socketOf = (kind: string, side: 'left' | 'right'): Matrix4 => { const k = kind + side; let m = sockets.get(k); if (!m) sockets.set(k, (m = socket(kind, side))); return m; };
 /** The supporting hand lies under the fore-end, palm up, fingers across. */

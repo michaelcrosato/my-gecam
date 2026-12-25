@@ -201,14 +201,37 @@ export class World implements WorldPart {
   }
 
   walk(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number } {
+    const { position: p, velocity: v } = body, p0 = p.clone(), v0 = v.clone(); let been = this.trodden.get(p);
+    if (been && Math.hypot(p.x - been.x, p.z - been.z) > 0.2) { this.trodden.delete(p); been = undefined; }
+    const { raised, ...r } = this.tread(body, dt, !been?.shut), up = raised && p.y > p0.y + 0.01;
+    // Raised at a piece of furniture without getting any further onto it, or raised where he has just fallen back: then it is a wall, and one goes along it. Else the foot would hop up and down in turns.
+    if (up && (been?.fell || (p0.x - p.x) * raised.x + (p0.z - p.z) * raised.z < -0.4 * dt * (v0.x * raised.x + v0.z * raised.z))) {
+      if (been) been.shut = true; p.copy(p0); v.copy(v0); const { raised: _, ...flat } = this.tread(body, dt, false); return flat;
+    }
+    if (up) this.trodden.set(p, { x: p0.x, z: p0.z, fell: false, shut: false }); else if (been && p.y < p0.y - 0.02) been.fell = true;
+    return r;
+  }
+  /** Where a body was last raised, and whether it fell back there. */
+  private trodden = new WeakMap<Vector3, { x: number; z: number; fell: boolean; shut: boolean }>();
+  /** One step of a body. `lifts`: low things may raise the foot; `raised` says from which side one did. */
+  private tread(body: { position: Vector3; velocity: Vector3; radius: number; height: number }, dt: number, lifts: boolean): { grounded: boolean; surface: Surface; hitWall: Vector3 | null; fell: number; raised: Vector3 | null } {
     const { position: p, velocity: v, radius: R, height: H } = body, steps = Math.max(1, Math.ceil((v.length() * dt) / (R * 0.5))), h = dt / steps;
-    let grounded = false, surface: Surface = 'dirt', hitWall: Vector3 | null = null;
-    const falling = v.y, y0 = p.y;
-    for (let i = 0; i < steps; i++) {
-      p.addScaledVector(v, h);
+    let grounded = false, surface: Surface = 'dirt', hitWall: Vector3 | null = null, raised: Vector3 | null = null;
+    const falling = v.y, y0 = p.y, going = Math.hypot(v.x, v.z), gx = going > 0.05 ? v.x / going : 0, gz = going > 0.05 ? v.z / going : 0;
+    // Stay on the ground when walking down steps and slopes, and on a step as soon as the toe has reached it. True if the body came down by more than a little.
+    const settle = (): boolean => {
+      if (grounded || falling > 0.01 || falling <= -2.5) return false;
+      let best: Hit | null = null; const was = p.y;
+      for (const d of going > 0.05 ? [0, 0.12, 0.2, 0.28] : [0]) { const h = this.solidRay(s.set(p.x + gx * d, p.y + 0.3, p.z + gz * d), DOWN, 0.3 + 0.36); if (h && (d ? h.point.y < p.y + 0.02 && h.point.y > p.y - 0.06 : h.normal.y > 0.62) && (!best || h.point.y > best.point.y)) best = h; }
+      if (best) { p.y = best.point.y; v.y = 0; grounded = true; surface = best.surface; }
+      return p.y < was - 0.02;
+    };
+    for (let i = 0; i <= steps; i++) {
+      // Having come down over an edge it may still touch that edge: once more, so that it rolls off instead of falling and rising in turns.
+      if (i < steps) p.addScaledVector(v, h); else if (!settle()) break;
       for (let k = 0; k < 4; k++) {
         let deepest = 0, edge = 0, kerb = 0, side = 0, stone: Surface = 'dirt';
-        const push = new Vector3(), over = new Vector3(), foot = p.y + R, head = p.y + Math.max(R + 0.01, H - R);
+        const push = new Vector3(), over = new Vector3(), pushAt = new Vector3(), kerbAt = new Vector3(), foot = p.y + R, head = p.y + Math.max(R + 0.01, H - R);
         a.set(p.x, foot, p.z); b.set(p.x, head, p.z);
         this.around(s.set(p.x - R, p.y, p.z - R), q.set(p.x + R, p.y + H, p.z + R), (x) => {
           const inv = x.toLocal, box = new Box3().set(new Vector3(p.x - R, p.y - 0.02, p.z - R), new Vector3(p.x + R, p.y + H, p.z + R)).applyMatrix4(inv), P = x.mesh.pos;
@@ -220,23 +243,23 @@ export class World implements WorldPart {
             n.subVectors(tri[1], tri[0]).cross(new Vector3().subVectors(tri[2], tri[0])).normalize();
             const away = dist > 1e-5 ? on.sub(at).multiplyScalar(1 / dist) : n.clone().multiplyScalar(n.dot(new Vector3().subVectors(a, tri[0])) < 0 ? -1 : 1);
             const low = at.y - p.y;
-            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { if (low > kerb) { kerb = low; side = R - dist; over.copy(away); stone = x.surface; } return; }
+            if (Math.abs(n.y) < 0.25 && low > 0 && low < 0.38 && away.y > 0.05) { if (low > kerb) { kerb = low; side = R - dist; over.copy(away); kerbAt.copy(at); stone = x.surface; } return; }
             if (away.y > 0.62 || (Math.abs(n.y) > 0.62 && low < R)) { grounded = true; surface = x.surface; } else if (Math.abs(away.y) < 0.5) hitWall = away.clone();
             const depth = R - dist;
-            if (depth > deepest) { deepest = depth; push.copy(away); edge = low; }
+            if (depth > deepest) { deepest = depth; push.copy(away); pushAt.copy(at); edge = low; }
           });
         });
-        // Kerbs and stairs: a low edge lifts the foot instead of stopping it, if there is room to stand behind it. Behind a skirting board or at the foot of a rock there is none.
+        // Kerbs, stairs, logs, sticks: what is low lifts the foot instead of stopping it, if one walks towards it and it is a step or a hurdle. Skirting boards, the foot of a rock, the rail of a table are neither.
+        const onto = (away: Vector3, at: Vector3, low: number): boolean => {
+          const l = Math.hypot(away.x, away.z); if (l < 0.05) return true; if (!lifts || away.x * gx + away.z * gz > -0.1 * l) return false;
+          if (!this.passable(p, H, -away.x / l, -away.z / l, Math.max(0, ((p.x - at.x) * away.x + (p.z - at.z) * away.z) / l), low)) return false;
+          raised = new Vector3(away.x / l, 0, away.z / l); return true;
+        };
         if (kerb) {
-          const l = Math.hypot(over.x, over.z), free = l < 0.05 || !this.solidRay(new Vector3(p.x, p.y + 0.385, p.z), new Vector3(-over.x / l, 0, -over.z / l), (R - side) * l + 0.14);
-          if (!free) { if (side > deepest) { deepest = side; push.copy(over); edge = 0; } hitWall ??= over.clone(); } else if (kerb + 0.005 > deepest) { deepest = Math.min(kerb + 0.005, 0.12); push.set(0, 1, 0); edge = 0; surface = stone; grounded = true; }
+          if (!onto(over, kerbAt, kerb)) { if (side > deepest) { deepest = side; push.copy(over); edge = 0; } if (over.y > 0.62) { grounded = true; surface = stone; } else hitWall ??= over.clone(); } else if (kerb + 0.005 > deepest) { deepest = kerb + 0.005; push.set(0, 1, 0); edge = 0; surface = stone; grounded = true; }
         }
         if (deepest < 1e-4) break;
-        // Logs, roots, sticks: round or slanted, but low, with nothing higher right behind them. The foot goes over them like over a kerb.
-        if (push.y > -0.02 && push.y <= 0.62 && edge > 0 && edge < 0.36) {
-          const l = Math.hypot(push.x, push.z);
-          if (l > 0.05 && !this.solidRay(new Vector3(p.x, p.y + 0.38, p.z), new Vector3(-push.x / l, 0, -push.z / l), R + 0.34)) { deepest = Math.min(edge + 0.005, 0.12); push.set(0, 1, 0); grounded = true; }
-        }
+        if (push.y > -0.02 && push.y <= 0.62 && edge > 0 && edge < 0.36 && Math.hypot(push.x, push.z) > 0.05 && onto(push, pushAt, edge)) { deepest = Math.min(edge + 0.005, 0.12); push.set(0, 1, 0); grounded = true; }
         // On walkable slopes push straight up, so standing people do not slide.
         if (push.y > 0.62) { p.y += deepest / push.y; if (v.y < 0) v.y = 0; } else {
           // Too steep to walk on counts as a wall: it pushes back, never up.
@@ -248,13 +271,20 @@ export class World implements WorldPart {
     }
     // Squeezed between things a body may have been pushed through the floor it stood on: put it back on top.
     if (p.y < y0 - 0.12 || (grounded && p.y < y0 - 1e-4)) { const g = this.ground(p.x, p.z, y0 + 0.3); if (!g.none && g.y > p.y + 1e-4 && g.y < y0 + 0.1) { p.y = g.y; if (v.y < 0) v.y = 0; grounded = true; surface = g.surface; } }
-    // Stay on the ground when walking down steps and slopes.
-    if (!grounded && falling <= 0.01) {
-      const g = this.solidRay(s.set(p.x, p.y + 0.3, p.z), DOWN, 0.3 + 0.36);
-      if (g && g.normal.y > 0.62 && falling > -2.5) { p.y = g.point.y; v.y = 0; grounded = true; surface = g.surface; }
-    }
     if (grounded && v.y < 0) v.y = 0;
-    return { grounded, surface, hitWall, fell: grounded && falling < -3 ? -falling : 0 };
+    return { grounded, surface, hitWall, fell: grounded && falling < -3 ? -falling : 0, raised };
+  }
+
+  /** Something low is in the way, its edge `far` metres ahead and `low` metres up: is it a step to stand on, or a hurdle to go over? */
+  private passable(p: Vector3, height: number, x: number, z: number, far: number, low: number): boolean {
+    const from = new Vector3(), ahead = new Vector3(x, 0, z), at = (d: number): Vector3 => from.set(p.x + x * (far + d), p.y + 0.385, p.z + z * (far + d));
+    // Three lanes, as wide as a body, so that bars and legs do not pass for a gap.
+    const clear = (d: number): boolean => [0, 0.16, -0.16].every((o) => !this.solidRay(from.set(p.x - z * o, p.y + 0.385, p.z + x * o), ahead, far + d));
+    if (!clear(0.14) || this.solidRay(at(0.14), UP, height - 0.4)) return false;
+    // Counted from the floor under the body: else every rail of a shelf would be the next rung of a ladder.
+    const floor = this.solidRay(from.set(p.x, p.y + 0.3, p.z), DOWN, 0.9); if (floor && p.y + low - floor.point.y > 0.385) return false;
+    const holds = (o: number): boolean => { const h = this.solidRay(at(0.1).add(side.set(-z * o, 0, x * o)), DOWN, 0.44); return !!h && h.normal.y > 0.7 && h.point.y - p.y > low - 0.06; }, side = new Vector3();
+    return (holds(0) && (holds(0.12) || holds(-0.12))) || clear(0.55);
   }
 
   path(from: Vector3, to: Vector3): Vector3[] { return findPath(this, from, to); }

@@ -5,8 +5,8 @@
 //   await listen(stage, { from: 5, to: 20 })           what the microphone recorded: WAV file, picture, words
 //
 // The voices belong to nobody: they were designed from descriptions (library/make/sounds). The model is Chatterbox Turbo by Resemble AI (MIT).
-import { spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { brotliDecompressSync } from 'node:zlib';
-import { CAST, keyOf, OFF, plan, roomOf, secondsOf } from '../../engine/src/sound/cast.ts';
+import { fork, spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto'; import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createRequire } from 'node:module'; import { brotliDecompressSync } from 'node:zlib'; import { fileURLToPath } from 'node:url';
+import { CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf } from '../../engine/src/sound/cast.ts'; import { loadIndex } from './library.mjs'; import { speakers } from './speakers.mjs';
 const ROOT = path.resolve(import.meta.dirname, '../..'), HOME = path.join(ROOT, '.tools'), RATE = 24000;
 
 // ------------------------------------------------------------------------------------------------ the speech model
@@ -123,21 +123,22 @@ export function whisper(x, seed = 1) {
   return out.slice(0, x.length);
 }
 /** Compresses speech with the Opus encoder of the browser that is here anyway: no other program is needed. Returns Ogg files. */
-export async function opus(list, kbps = 26) {
+export async function opus(list, kbps = 26) { const c = await coder(kbps); try { const out = []; for (const x of list) out.push(await c.encode(x)); return out; } finally { await c.close(); } }
+/** A browser that packs one recording after the other. */
+async function coder(kbps = 26) {
   const { launch } = await import('./chrome.mjs'), { serve } = await import('./serve.mjs'), { findChrome } = await import('./find-chrome.mjs'); process.env.CHROME_PATH ??= findChrome() ?? ''; if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
-  const srv = await serve(ROOT, { handler: (q, r, u) => { if (u.pathname !== '/') return false; r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>voices</title>'); return true; } }), b = await launch({ gpu: 'swiftshader', timeout: 60000 }), out = [];
+  const srv = await serve(ROOT, { handler: (q, r, u) => { if (u.pathname !== '/') return false; r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>voices</title>'); return true; } }), b = await launch({ gpu: 'swiftshader', timeout: 60000 }), close = async () => { await b.close(); await srv.close(); };
   try {
     const p = await b.newPage({ width: 320, height: 200 }); await p.goto(srv.url, { timeout: 30000 });
-    for (const x of list) {
-      const pcm = Int16Array.from(x, (v) => Math.max(-1, Math.min(1, v)) * 32767), packs = await p.evalWith({ timeout: 60000 }, async (t, rate, bitrate) => {
+    return { close, async encode(x) {
+      const pcm = x instanceof Int16Array ? x : Int16Array.from(x, (v) => Math.max(-1, Math.min(1, v)) * 32767), packs = await p.evalWith({ timeout: 60000 }, async (t, rate, bitrate) => {
         const u = Uint8Array.from(atob(t), (c) => c.charCodeAt(0)), s = new Int16Array(u.buffer), f = Float32Array.from(s, (v) => v / 32768), got = [], enc = new AudioEncoder({ output: (c) => { const d = new Uint8Array(c.byteLength); c.copyTo(d); got.push(d); }, error: (e) => { throw e; } });
         enc.configure({ codec: 'opus', sampleRate: rate, numberOfChannels: 1, bitrate, opus: { application: 'voip', signal: 'voice', frameDuration: 20000, complexity: 10 } }); for (let i = 0; i < f.length + 1200; i += 2400) { const d = new Float32Array(2400); d.set(f.subarray(i, i + 2400)); enc.encode(new AudioData({ format: 'f32', sampleRate: rate, numberOfFrames: 2400, numberOfChannels: 1, timestamp: Math.round((i / rate) * 1e6), data: d })); } await enc.flush(); enc.close();
         return got.map((d) => btoa(String.fromCharCode(...d)));
-      }, Buffer.from(pcm.buffer).toString('base64'), RATE, kbps * 1000);
-      out.push(ogg(packs.map((q) => Buffer.from(q, 'base64')), x.length * 2));
-    }
-  } finally { await b.close(); await srv.close(); }
-  return out;
+      }, Buffer.from(pcm.buffer, pcm.byteOffset, pcm.byteLength).toString('base64'), RATE, kbps * 1000);
+      return ogg(packs.map((q) => Buffer.from(q, 'base64')), pcm.length * 2);
+    } };
+  } catch (e) { await close(); throw e; }
 }
 const CRC = new Uint32Array(256).map((_, i) => { let r = i << 24; for (let k = 0; k < 8; k++) r = r & 0x80000000 ? (r << 1) ^ 0x04c11db7 : r << 1; return r >>> 0; });
 /** Opus packets of 20 ms into an Ogg file whose length is exact to the sample (48 kHz). */
@@ -147,7 +148,7 @@ function ogg(packets, samples) {
   const need = Math.min(packets.length, Math.ceil((samples + SKIP) / 960)); let run = []; for (let i = 0; i < need; i++) { run.push(packets[i]); const last = i === need - 1; if (last || run.length === 40) { page(run, last ? samples + SKIP : (i + 1) * 960, last ? 4 : 0); run = []; } } return Buffer.concat(pages);
 }
 
-// ------------------------------------------------------------------------------------------------ who says what
+// ------------------------------------------------------------------------------------------------ what a game needs
 /** Splits source text into code, strings and comments. Returns the text with strings and comments blanked, and the strings. */
 function lex(t) {
   const code = t.split(''), strings = []; let i = 0; const blank = (a, b) => { for (let k = a; k < b; k++) if (code[k] !== '\n') code[k] = ' '; };
@@ -167,61 +168,12 @@ function lex(t) {
 const closing = (code, i) => { const pair = { '(': ')', '[': ']', '{': '}' }[code[i]], open = code[i]; let d = 0; for (let k = i; k < code.length; k++) { if (code[k] === open) d++; else if (code[k] === pair && !--d) return k; } return code.length; };
 /** Arguments of the call whose bracket opens at `i`, as ranges. */
 function args(code, i) { const end = closing(code, i), out = []; let d = 0, from = i + 1; for (let k = i + 1; k < end; k++) { if ('([{'.includes(code[k])) d++; else if (')]}'.includes(code[k])) d--; else if (code[k] === ',' && !d) { out.push([from, k]); from = k + 1; } } if (code.slice(from, end).trim() || /['"`]/.test(code.slice(from, end))) out.push([from, end]); return out; }
-const speech = (v) => /[a-z]{2}/i.test(v) && (/[\s.!?\u2026]/.test(v.trim())) && !/^[a-z0-9_:./-]+$/.test(v);
-
 /** What people say without being told to (engine/src/people/mind.ts): warnings and pleas of whoever fights or is afraid. No game's source holds these lines. */
 export function ownLines(file = path.join(ROOT, 'engine/src/people/mind.ts')) {
   const text = fs.readFileSync(file, 'utf8'), { code, strings } = lex(text), out = []; let mind = '';
   for (const m of code.matchAll(/\bclass\s+(\w+)|\.\s*shout\s*\(/g)) {
     if (m[1]) { mind = m[1]; continue; } const [said, how] = args(code, m.index + m[0].length - 1), o = how ? text.slice(...how) : '', mood = /\bmood\s*:\s*'(\w+)'/.exec(o)?.[1] ?? (mind === 'Afraid' ? 'scared' : 'angry');
     for (const s of strings) if (said && s.from >= said[0] && s.to <= said[1]) out.push({ who: mind === 'Afraid' ? 'fears' : 'fights', text: s.value, mood, loud: /\bloud\s*:\s*true/.test(o) });
-  }
-  return out;
-}
-
-/** Does a game have objects of its own with a method say(), a scoreboard for example? Then not every .say() is speech. */
-function definesSay(code) {
-  for (const m of code.matchAll(/(?<![.\w$])say\s*(\(|[:=]\s*(?:async\s*)?(?:function\b|\(|[\w$]+\s*=>))/g)) { if (m[1] !== '(') return true; if (/^\s*(?::[^;{]*)?\{/.test(code.slice(closing(code, m.index + m[0].length - 1) + 1))) return true; }
-  return false;
-}
-/** Every spoken line in a game's source: who.say('...'), g.sound.speak('...'), and what lists, choices and small helper functions feed into them. */
-export function written(files) {
-  const out = [], texts = files.map((f) => (typeof f === 'string' ? { file: f, text: fs.readFileSync(f, 'utf8') } : f)); out.ownSay = false;
-  for (const { file, text } of texts) {
-    const { code, strings } = lex(text); out.ownSay ||= definesSay(code); const line = (i) => text.slice(0, i).split('\n').length, inside = (a, b) => strings.filter((s) => s.from >= a && s.to <= b);
-    // Strings that are compared with something, or pick something, are not spoken.
-    const said = (a, b) => inside(a, b).filter((s) => !/(?:[=!]==?|\bcase|\bin)\s*$/.test(code.slice(Math.max(a, s.from - 12), s.from)) && !/^\s*(?:[=!]==?|\bin\b)/.test(code.slice(s.to, s.to + 8)) && !/^\s*:/.test(code.slice(s.to, s.to + 3).replace(/^\s*:(?=[^=]*$)/, (m) => (/[?]/.test(code.slice(a, s.from)) ? '' : m))));
-    const seen = new Set();
-    /** Lines a name in the code stands for. */
-    const behind = (name, depth = 0) => {
-      if (depth > 3 || seen.has(name)) return []; seen.add(name); const got = []; let m;
-      const take = (a, b) => { got.push(...inside(a, b).filter((s) => speech(s.value))); for (const q of code.slice(a, b).matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)(?!\s*[\w$(:])/g)) got.push(...behind(q[1], depth + 1)); };
-      const until = (i) => { let d = 0; for (let k = i; k < code.length; k++) { if ('([{'.includes(code[k])) d++; else if (')]}'.includes(code[k])) { if (!d) return k; d--; } else if (!d && (code[k] === ';' || (code[k] === ',' ) || (code[k] === '\n' && !/[,+?:&|=(\[{]\s*$/.test(code.slice(i, k)) && !/^\s*[?:+.&|]/.test(code.slice(k + 1, k + 30))))) return k; } return code.length; };
-      const N = name.replace(/\$/g, '\\$'), let1 = new RegExp(`\\b(?:const|let|var)\\s+${N}\\s*(?::[^=\\n]+)?=\\s*`, 'g'), of = new RegExp(`\\bfor\\s*\\(\\s*(?:const|let)\\s+(?:${N}|[\\[{][^\\]}]*\\b${N}\\b[^\\]}]*[\\]}])\\s+of\\s+`, 'g'), un = new RegExp(`\\b(?:const|let)\\s+[\\[{][^\\]}=]*\\b${N}\\b[^\\]}]*[\\]}]\\s*=\\s*`, 'g');
-      while ((m = let1.exec(code))) take(m.index + m[0].length, until(m.index + m[0].length)); while ((m = of.exec(code))) take(m.index + m[0].length, closing(code, code.lastIndexOf('(', m.index + m[0].length))); while ((m = un.exec(code))) take(m.index + m[0].length, until(m.index + m[0].length));
-      // Another part of the same statement: `a = [...], name = [...]`, and callbacks: list.forEach((name) => ...), pick from it.
-      const comma = new RegExp(`,\\s*${N}\\s*=\\s*(?=[\\['"\`])`, 'g'); while ((m = comma.exec(code))) take(m.index + m[0].length, until(m.index + m[0].length));
-      const each = new RegExp(`([\\w$.\\])]+)\\s*\\.\\s*(?:forEach|map)\\s*\\(\\s*\\(?\\s*(?:[\\[{][^\\]}]*)?\\b${N}\\b`, 'g'); while ((m = each.exec(code))) { const e = m.index + m[1].length, at = code[e - 1] === ']' ? (() => { let d = 0; for (let k = e - 1; k >= 0; k--) { if (code[k] === ']') d++; else if (code[k] === '[' && !--d) return k; } return e; })() : m.index; take(at, e); }
-      return got;
-    };
-    for (const m of code.matchAll(/\.\s*(say|speak)\s*\(/g)) {
-      const open = m.index + m[0].length - 1, list = args(code, open); if (!list.length) continue; const [a, b] = list[0], opt = list[1] ? text.slice(...list[1]) : '', word = (k) => new RegExp(`\\b${k}\\s*:\\s*(['"\`])([^'"\`]*)\\1`).exec(opt)?.[2];
-      // Who: the last name before the dot, skipping calls and indexes.
-      let k = m.index - 1, who = ''; for (; k >= 0; k--) { if (/\s/.test(code[k])) continue; if (code[k] === ')' || code[k] === ']') { let d = 0; const o = code[k] === ')' ? '(' : '[', c = code[k]; for (; k >= 0; k--) { if (code[k] === c) d++; else if (code[k] === o && !--d) break; } continue; } if (/[?!]/.test(code[k])) continue; const w = /([\w$]+)$/.exec(code.slice(Math.max(0, k - 60), k + 1)); who = w?.[1] ?? ''; break; }
-      const base = { file, line: line(m.index), who, call: m[1], mood: word('mood'), voice: word('voice'), loud: /\bloud\s*:\s*true/.test(opt), radio: word('radio') ?? (/\bradio\s*:\s*true/.test(opt) ? 'police' : undefined), over: /\bover\s*:\s*true/.test(opt), placed: /\bat\s*[:,}]/.test(opt) }, add = (s, o = {}) => out.push({ ...base, text: s.value, dynamic: s.dynamic, ...o });
-      const direct = said(a, b); direct.filter((s) => speech(s.value) || direct.length === 1).forEach((s) => add(s)); if (direct.length) continue;
-      const arg = code.slice(a, b), prop = /\.\s*([A-Za-z_$][\w$]*)\s*$/.exec(arg)?.[1]; seen.clear(); const got = []; for (const q of arg.matchAll(/(?<![.\w$])([A-Za-z_$][\w$]*)(?!\s*[\w$(:])/g)) got.push(...behind(q[1]));
-      if (prop) for (const q of code.matchAll(new RegExp(`(?<![.\\w$])${prop}\\s*:\\s*(?=['"\`])`, 'g'))) { const s = strings.find((x) => x.from === q.index + q[0].length); if (s) got.push(s); }
-      // A helper: const talk = (who, words) => who.say(words). Its calls hold the lines, and perhaps the speaker.
-      const name = /^\s*([A-Za-z_$][\w$]*)\s*$/.exec(arg)?.[1]; let helped = 0;
-      if (name) for (const f of code.slice(0, m.index).matchAll(/(?:function\s*\*?\s*([\w$]+)\s*|([\w$]+)\s*[=:]\s*(?:async\s+)?(?:function\s*\*?\s*)?)\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*(?::[^={]+)?(?:=>|\{)/g)) {
-        const list2 = f[3].split(',').map((p) => /^\s*([\w$]+)/.exec(p)?.[1]), at = list2.indexOf(name); if (at < 0) continue; const speaker = list2.indexOf(who), fn = f[1] ?? f[2];
-        for (const c of code.matchAll(new RegExp(`(?<![\\w$])${fn}\\s*\\(`, 'g'))) { if (c.index >= f.index && c.index < f.index + f[0].length) continue; const g = args(code, c.index + c[0].length - 1); if (!g[at]) continue; for (const s of said(...g[at])) { add(s, { line: line(c.index), who: speaker >= 0 && g[speaker] ? /([\w$]+)\W*$/.exec(code.slice(...g[speaker]))?.[1] ?? who : who }); helped++; } }
-      }
-      if (got.length) [...new Set(got)].forEach((s) => add(s, { indirect: true })); else if (!helped) out.push({ ...base, text: null, dynamic: true, code: text.slice(a, b).trim() });
-    }
-    // Who is who: const ranger = g.people.add('ranger', { name: 'Ray', voice: 'man_gravel' })
-    out.cast ??= {}; for (const m of code.matchAll(/([\w$]+)\s*(?::\s*[\w<>[\]| ]+)?\s*[=:]\s*(?:this\.)?[\w$.]*\bpeople\s*\.\s*add\s*\(/g)) { const l = args(code, m.index + m[0].length - 1), id = l[0] && inside(...l[0])[0]?.value, o = l[1] ? text.slice(...l[1]) : ''; out.cast[m[1]] ??= { id, name: /\bname\s*:\s*(['"`])([^'"`]*)\1/.exec(o)?.[2], voice: /\bvoice\s*:\s*(['"`])([^'"`]*)\1/.exec(o)?.[2], mood: /\bmood\s*:\s*(['"`])([^'"`]*)\1/.exec(o)?.[2] }; }
   }
   return out;
 }
@@ -235,60 +187,105 @@ export function readyMade(l) {
 const sources = (dir) => { const out = [], walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (['assets', 'out', 'voices', 'node_modules'].includes(e.name)) continue; const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(ts|js|mjs)$/.test(e.name)) out.push(p); } }; walk(dir); return out; };
 const seedOf = (key, k) => { let h = 7 + k * 977; for (const c of key) h = (Math.imul(h, 31) + c.charCodeAt(0)) >>> 0; return (h % 100000) + 1; };
 
+/** Which voices have to say what: `heard` in a run of the autopilot, and whatever the source holds beyond that. */
+async function wanted(files, heard, cast, items) {
+  const want = new Map(), notes = [], open = [], low = (t) => plan(t, 'man').text.toLowerCase(), said = new Map(), named = new Set(), talk = new Map(), where = (l) => `${path.relative(process.cwd(), l.file)}:${l.line}`; let src = { people: [], lines: [] }, whole = true;
+  for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(), k = said.get(t); if (k) k.push(l.voice); else said.set(t, [l.voice]); if (l.named) named.add(t); if (!l.radio) talk.set(l.voice, (talk.get(l.voice) ?? 0) + 1); }
+  try { src = await speakers(files, new Set(Object.keys(CAST))); } catch (e) { whole = false; notes.push(`the lines in the source could not be read, so only those have a voice that the autopilot said (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}).`); }
+  // The run knows people by their names and by their place in the state, the source by variable, field and name.
+  const met = new Map(Object.entries(cast).map(([k, c]) => [k.toLowerCase(), c])), look = (id) => { const it = items[id], d = it?.data; return it?.kind !== 'person' || !d ? null : d.voice ?? (d.child ? (d.sex === 'f' ? 'girl' : 'boy') : d.age < 19 ? (d.sex === 'f' ? 'girl_teen' : 'boy_teen') : d.age > 58 ? (d.sex === 'f' ? 'old_woman' : 'old_man_slow') : d.sex === 'f' ? 'woman' : d.age > 42 ? 'man_gravel' : 'man'); };
+  const own = (p) => (p.voices.length ? p.voices : [...new Set(p.ids.map(look))]).filter((v) => CAST[v]), many = new Map(); for (const p of src.people) for (const v of own(p)) many.set(v, (many.get(v) ?? 0) + 1);
+  /** Voices this person may have. People who share a plain voice get different throats, and who comes first shows only in a run. */
+  const voicesOf = (p) => { const run = [...new Set(p.names.map((n) => met.get(n.toLowerCase())?.voice).filter(Boolean))], o = own(p); return run.length && o.length < 2 ? run : [...new Set([...run, ...o.flatMap((v) => (many.get(v) > 1 ? [0, 1, 2].map((n) => throatOf(v, n).voice) : [v]))])]; };
+  const everyone = [...new Set([...Object.values(cast).map((c) => c.voice), ...src.people.flatMap(voicesOf)])].filter((v) => CAST[v]).sort((a, b) => (talk.get(b) ?? 0) - (talk.get(a) ?? 0));
+  // Lines that were said or prepared but are not written out in the source: then the ones put together in the code are probably among them.
+  const spelt = new Set([...src.lines.filter((l) => l.text), ...ownLines()].map((l) => low(l.text))), tables = heard.some((h) => !spelt.has(h.text.toLowerCase()));
+  for (const l of src.lines) {
+    if (l.text === null) { const shape = l.parts?.join('...') || l.code, like = l.parts && new RegExp(l.parts.map((p) => plan(p, 'man').text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*'), 'i'); if (l.parts?.some((p) => /[a-z]{2}/i.test(p)) ? !heard.some((h) => like.test(h.text)) : !tables) notes.push(`${where(l)}: "${shape}" is put together while the game runs, and the autopilot never said it.\n  Fix: write the possible sentences out in full in the source, for example in a list, or name each with g.sound.prepare(text, { voice }) when the game begins; until then it is a murmur.`); continue; }
+    const t = low(l.text); if (!t) continue; let voices = l.sure ? [...new Set([...l.voices, ...l.people.flatMap(voicesOf)])].filter((v) => CAST[v]) : []; const before = said.get(t);
+    // prepare() has settled it, or the run: only a speaker the source is sure of comes on top.
+    if (!voices.length && before) continue; if (voices.length > 3 && named.has(t)) continue; if (!voices.length || voices.length > 3) { const all = voices.length ? voices : everyone; voices = [...new Set([...(before ?? []).filter((v) => all.includes(v)), ...all.toSorted((a, b) => (talk.get(b) ?? 0) - (talk.get(a) ?? 0))])].slice(0, 3); if (!before) open.push([l, voices]); }
+    const moods = l.moods.length ? l.moods : [...new Set(l.people.flatMap((p) => p.moods))]; if (!moods.length) moods.push('calm');
+    // Where the manner depends on what happens, the one he used in the run will do.
+    for (const v of voices) if (l.firm && l.moods.length + +l.loud[0] || !before?.includes(v)) for (const mood of moods) for (const loud of l.loud) { const p = plan(l.text, v, mood, loud), room = l.radio ?? (l.call === 'speak' && !l.placed && (l.over || OFF.test(v)) ? roomOf(v) : null), k = keyOf(p); if (!want.has(k)) want.set(k, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}) }); }
+  }
+  // Who fights or is afraid also says things nobody wrote, and the autopilot hears only some of them.
+  for (const c of Object.values(cast)) if (CAST[c.voice]) for (const l of ownLines()) if (c[l.who]) { const p = plan(l.text, c.voice, l.mood, l.loud); want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text }); }
+  if (open.length) { const nobody = !everyone.length, one = open[0]; notes.push(`the source does not tell who says ${open.length > 1 ? `these ${open.length} lines` : 'this line'}; ${nobody ? 'nobody in this game has a voice, so they are a murmur' : 'each was rendered for those who might, up to three'}:\n${open.slice(0, 10).map(([l, v]) => `    ${where(l)}  ${JSON.stringify(l.text)}${v.length ? `  ${v.join(', ')}` : ''}`).join('\n')}${open.length > 10 ? `\n    and ${open.length - 10} more` : ''}\n  Fix: say it on the person (dale.say('...')), put the speaker beside it in the table ({ who: 'dale', text: '...' }), or name it once when the game begins: g.sound.prepare(${JSON.stringify(one[0].text)}, { voice: '${one[1][0] ?? 'man'}' }).`); }
+  return { want, notes, whole };
+}
+
+/** Rendered lines are kept for all games and clones on this machine. A line is rendered again only when words, voice, manner or the way of rendering change. */
+const cacheDir = () => path.join(process.env.GECAM_CACHE || (process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA || os.homedir(), 'gecam') : process.platform === 'darwin' ? path.join(os.homedir(), 'Library/Caches/gecam') : path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'gecam')), 'voices');
+const prints = new Map(); export function cacheKey(l) {
+  if (!prints.size) prints.set('', createHash('sha1').update([Speaker, clean, whisper, render, coder, ogg].map(String).join('\n') + JSON.stringify([INSTEAD, MEL, START, STOP, SILENCE, RATE, MODEL, PACKAGES])).digest('hex')); if (!prints.has(l.voice)) { const f = path.join(ROOT, 'library/voices', l.voice + '.bin'); prints.set(l.voice, fs.existsSync(f) ? createHash('sha1').update(fs.readFileSync(f)).digest('hex') : ''); }
+  return createHash('sha1').update(JSON.stringify([prints.get(''), prints.get(l.voice), l.voice, l.how, l.text])).digest('hex');
+}
+const cached = (dir, l) => { try { const b = fs.readFileSync(path.join(dir, cacheKey(l) + '.line')), k = b.indexOf(10); return { ...JSON.parse(b.subarray(0, k)), file: b.subarray(k + 1) }; } catch { return null; } };
+/** Written beside and moved into place: another game may read it at this moment. A machine that cannot keep it renders again, that is all. */
+const remember = (dir, l, { file, ...more }) => { try { fs.mkdirSync(dir, { recursive: true }); const to = path.join(dir, cacheKey(l) + '.line'), tmp = `${to}.${process.pid}.tmp`; fs.writeFileSync(tmp, Buffer.concat([Buffer.from(JSON.stringify({ ...more, voice: l.voice, how: l.how, text: l.text }) + '\n'), file])); fs.renameSync(tmp, to); } catch { /* fine */ } };
+
+/** How many can speak at once: a quarter of the processors, 0.65 GB each and one for the rest, never more than 70 % of the free memory, and one more only for every three lines. */
+export function crew(lines, { cores = os.availableParallelism(), free = process.availableMemory?.() ?? os.freemem(), asked = +process.env.GECAM_WORKERS } = {}) { const n = asked > 0 ? asked : Math.min(cores / 4, (free - 1e9) / 0.65e9, (free * 0.7) / 0.65e9, lines / 3), workers = Math.max(1, Math.min(12, Math.floor(n))); return { workers, threads: Math.max(1, Math.min(8, Math.floor(cores / workers))) }; }
+/** Speaks all lines, several at once, each speaker in a process of his own. `done(key, line, samples, doubt)` gets them one by one, in any order. */
+async function speakAll(todo, { tools, say, done }) {
+  const { workers, threads } = crew(todo.length), left = todo.map(([key, l]) => ({ key, l, tries: 0 })), t0 = Date.now(); let ready = 0, told = Date.now(), alive = 0, writing = Promise.resolve(), trouble = '';
+  say(`voices: rendering ${todo.length} line${todo.length > 1 ? 's' : ''}${workers > 1 ? `, ${workers} at a time` : ''}`);
+  await new Promise((finished, failed) => {
+    const all = []; let over = false; const stop = (e) => { if (over) return; over = true; for (const c of all) c.kill(); if (e) failed(e); else finished(); };
+    for (let k = 0; k < workers; k++) {
+      const c = fork(fileURLToPath(import.meta.url), ['--speak', tools, String(threads)], { serialization: 'advanced', stdio: ['ignore', 'ignore', 'pipe', 'ipc'], execArgv: ['--disable-warning=ExperimentalWarning'] }); let job = null, err = ''; all.push(c); alive++; c.stderr.on('data', (d) => { err = (err + d).slice(-600); });
+      const next = () => { job = left.shift() ?? null; if (job) c.send({ key: job.key, l: job.l }); else c.kill(); };
+      c.on('message', (m) => {
+        if (over) return; if (m.ready) { next(); return; } const { key, l } = job; job = null; if (m.error) { trouble = m.error; stop(new Error(`voices: "${l.text}" (${l.voice}) could not be rendered: ${m.error}`)); return; }
+        ready++; writing = writing.then(() => done(key, l, m.pcm, m.doubt)); writing.catch(stop); next(); if (ready === todo.length) { writing.then(() => stop(), stop); return; }
+        if (Date.now() - told > 10000) { told = Date.now(); const s = ((told - t0) / 1000 / ready) * (todo.length - ready); say(`voices: ${ready} of ${todo.length}, about ${s < 90 ? `${Math.ceil(s / 5) * 5} s` : `${Math.round(s / 60)} min`} to go`); }
+      });
+      // One that dies, for want of memory perhaps, hands its line to the others.
+      c.on('exit', (code, signal) => { alive--; if (over) return; if (job) { if (++job.tries < 3) left.unshift(job); trouble = err.trim().split('\n').at(-1) || `ended with ${signal ?? code}`; job = null; } if (!alive && ready < todo.length) stop(new Error(`voices: the speech model stopped after ${ready} of ${todo.length} lines (${trouble}).\n  Fix: close something that needs memory and run it again; what is finished is kept. GECAM_WORKERS=1 renders one line at a time.`)); });
+    }
+  });
+}
+/** The other side of it: this file started as `node voices.mjs --speak <tools> <threads>`. */
+async function speakHere([tools, threads]) {
+  process.on('disconnect', () => process.exit(0)); const speaker = await Speaker.open(tools, +threads);
+  process.on('message', async ({ key, l }) => { try { const x = await render(speaker, key, l); process.send({ pcm: Int16Array.from(x, (v) => Math.max(-1, Math.min(1, v)) * 32767), doubt: x.doubt }); } catch (e) { process.send({ error: String(e?.message ?? e).slice(0, 300) }); } }); process.send({ ready: true });
+}
+
 /**
  * Gives a game's spoken lines a voice. Learns them from a run of the autopilot and from the source, renders what is not there yet and keeps it in
  * <game>/voices (belongs into the repository: then nobody else needs the model). Quick when nothing changed.
  *   stage   (dir) => Promise<Stage>: runs the game when its source changed since the last time
  *   asked   instead of that: what `gecam.session.run.sound.wanted()` said after a run that took place anyway
+ *   cache   where rendered lines are kept for all games; null = nowhere
  */
-export async function prepareVoices(gameDir, { stage, asked = null, say = console.log, seconds = 300, tools = HOME, fresh = false } = {}) {
+export async function prepareVoices(gameDir, { stage, asked = null, say = console.log, seconds = 300, tools = HOME, fresh = false, cache = cacheDir() } = {}) {
   const dir = path.join(gameDir, 'voices'), files = sources(gameDir), index = path.join(dir, 'index.json'), memo = path.join(dir, 'lines.json'), read = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return d; } };
   const plain = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, ready: 0, missing: 0, notes: [] };
-  const print = createHash('sha1').update('2' + plain).digest('hex').slice(0, 12), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
+  const print = createHash('sha1').update('3' + plain).digest('hex').slice(0, 12), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
   if (!asked && (old.source !== print || fresh) && stage) {
     const s = await stage(gameDir); try { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); asked = await s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); } finally { await s.close(); }
   }
   // Lines heard in earlier runs of the same source stay wanted: another run may take another turn.
-  const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, src = written(files), want = new Map(), notes = [], lost = [], byText = new Map(), byWho = new Map();
-  for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(); if (!byText.has(t)) byText.set(t, l); }
-  for (const l of src) if (l.text) { const h = byText.get(plan(l.text, 'man').text.toLowerCase()); if (h && !byWho.has(l.who)) byWho.set(l.who, h); }
-  // Lines that were said or prepared but stand nowhere next to a speak(): then the ones put together in the code are probably among them.
-  const spelt = new Set([...src.filter((l) => l.text && !l.dynamic), ...ownLines()].map((l) => plan(l.text, 'man').text.toLowerCase())), tables = heard.some((h) => !spelt.has(h.text.toLowerCase()));
-  const everyone = [...new Set(Object.values(cast).map((c) => c.voice))], where = (l) => `${path.relative(process.cwd(), l.file)}:${l.line}`;
-  for (const l of src) {
-    if (!l.text || l.dynamic) { const shape = l.text?.replace(/\$\{[^}]*\}/g, '...') || l.code || 'a line'; if (l.text ? !heard.some((h) => matches(l.text, h.text)) : !tables) notes.push(`${where(l)}: "${shape}" is put together while the game runs, and the autopilot never said it.\n  Fix: write the possible sentences out in full in the source, for example in a list, or name each with g.sound.prepare(text, { voice }) when the game begins; until then it is a murmur.`); continue; }
-    if (byText.has(plan(l.text, 'man').text.toLowerCase())) continue;
-    const person = cast[l.who] ?? cast[src.cast[l.who]?.name] ?? null, voice = l.voice ?? person?.voice ?? byWho.get(l.who)?.voice ?? (src.cast[l.who]?.voice || null) ?? (l.call === 'say' && everyone.length === 1 ? everyone[0] : null);
-    // An object of the game's own that is no person: a scoreboard, a teletype. What it says is not spoken.
-    if (!voice && l.call === 'say' && src.ownSay && !Object.hasOwn(src.cast ?? {}, l.who)) continue;
-    if (!voice || !CAST[voice]) { lost.push([plan(l.text, 'man').text.toLowerCase(), voice ? `${where(l)}: there is no voice "${voice}".\n  Fix: ./gecam find --kind voice` : `${where(l)}: nobody knows who says "${l.text}".\n  Fix: keep the speaker in the state that build() returns, under the name "${l.who}", or name the line once when the game begins: g.sound.prepare(${JSON.stringify(l.text)}, { voice: 'man' }).${l.call === 'say' ? ` If "${l.who}" is no person but an object of your own, call its method something else than say().` : ''}`]); continue; }
-    const p = plan(l.text, voice, l.mood ?? person?.mood ?? src.cast[l.who]?.mood ?? byWho.get(l.who)?.mood ?? 'calm', l.loud); const room = l.radio ?? (l.over || (l.call === 'speak' && !l.placed && OFF.test(voice)) ? roomOf(voice) : null); if (p.text) want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}) });
-  }
-  // Who fights or is afraid also says things nobody wrote, and the autopilot hears only some of them.
-  for (const c of Object.values(cast)) if (CAST[c.voice]) for (const l of ownLines()) if (c[l.who]) { const p = plan(l.text, c.voice, l.mood, l.loud); want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text }); }
-  // The same words may have been found twice, once with and once without their speaker.
-  const sure = new Set([...want.values()].map((l) => l.text.toLowerCase())); for (const [t, n] of lost) if (!sure.has(t)) notes.push(n);
-  const open = [...want].filter(([k]) => !known[k] || !fs.existsSync(path.join(dir, k + '.opus'))), todo = [], gone = Object.keys(known).filter((k) => !want.has(k)); let made = 0, ready = 0, spoken = 0;
-  for (const [key, l] of open) { const r = readyMade(l); if (!r) { todo.push([key, l]); continue; } fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, key + '.opus'), r.file); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: r.seconds, ...(l.radio ? { radio: l.radio } : {}) }; ready++; }
-  if (ready) say(`voices: ${ready} short line${ready > 1 ? 's' : ''} taken from the library`);
-  if (todo.length && !have(tools)) { say(`voices: ${todo.length} of ${want.size} lines have no voice yet and will be a murmur.\n  Fix: ./setup installs the speech model (490 MB), then run this again.`); }
+  const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, { want, notes, whole } = await wanted(files, heard, cast, loadIndex(gameDir)), file = (k) => path.join(dir, k + '.opus');
+  const open = [...want].filter(([k]) => !known[k] || !fs.existsSync(file(k))), todo = [], gone = whole ? Object.keys(known).filter((k) => !want.has(k)) : []; let made = 0, ready = 0, again = 0, spoken = 0;
+  const take = (key, l, bytes, secs, doubt) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file(key), bytes); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: secs, ...(l.radio ? { radio: l.radio } : {}), ...(doubt ? { doubt } : {}) }; };
+  for (const [key, l] of open) { const r = readyMade(l), c = r || !cache ? null : cached(cache, l); if (r) { take(key, l, r.file, r.seconds); ready++; } else if (c) { take(key, l, c.file, c.seconds, c.doubt); again++; } else todo.push([key, l]); }
+  if (ready) say(`voices: ${ready} short line${ready > 1 ? 's' : ''} taken from the library`); if (again) say(`voices: ${again} line${again > 1 ? 's' : ''} rendered before on this machine`);
+  const write = () => {
+    const keys = Object.keys(known).filter((k) => fs.existsSync(file(k))).sort(); if (!keys.length && !fs.existsSync(index)) return;
+    fs.mkdirSync(dir, { recursive: true }); const entry = { kind: 'lines', about: 'Spoken lines of this game', hidden: true, always: true, files: Object.fromEntries(keys.map((k) => [k, k + '.opus'])), data: Object.fromEntries(keys.map((k) => [k, known[k]])), bytes: keys.reduce((n, k) => n + fs.statSync(file(k)).size, 0), licence: 'CC0-1.0', author: 'rendered for this game with designed voices', source: 'tools/lib/voices.mjs' };
+    const put = (f, v) => { const t = JSON.stringify(v, null, 1) + '\n'; if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t) fs.writeFileSync(f, t); }; put(index, { lines: entry });
+    if (asked || old.source === print) put(memo, { source: print, lines: [...new Map(heard.map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}), ...(l.named ? { named: true } : {}) }])).values()], cast });
+  };
+  if (todo.length && !have(tools)) say(`voices: ${todo.length} of ${want.size} lines have no voice yet and will be a murmur.\n  Fix: ./setup installs the speech model (490 MB), then run this again.`);
   else if (todo.length) {
-    say(`voices: rendering ${todo.length} line${todo.length > 1 ? 's' : ''}`); fs.mkdirSync(dir, { recursive: true }); const t0 = Date.now(), speaker = await Speaker.open(tools), sound = []; let next = 0, told = Date.now();
-    const work = async () => { while (next < todo.length) { const [key, l] = todo[next++], x = await render(speaker, key, l); sound.push([key, l, x]); if (Date.now() - told > 15000) { told = Date.now(); say(`voices: ${sound.length} of ${todo.length}`); } } }; await Promise.all([work(), work()]);
-    const packed = await opus(sound.map((q) => q[2])); sound.forEach(([key, l, x], i) => { fs.writeFileSync(path.join(dir, key + '.opus'), packed[i]); known[key] = { voice: l.voice, how: l.how, text: l.text, seconds: +(x.length / RATE).toFixed(2), ...(l.radio ? { radio: l.radio } : {}), ...(x.doubt ? { doubt: x.doubt } : {}) }; made++; spoken += x.length / RATE; if (x.doubt) notes.push(`"${l.text}" (${l.voice}): ${x.doubt}.\n  Fix: reword it a little, then listen with ./gecam sound.`); });
+    const t0 = Date.now(), packer = await coder(); try { await speakAll(todo, { tools, say, async done(key, l, pcm, doubt) { const bytes = await packer.encode(pcm), secs = +(pcm.length / RATE).toFixed(2); if (cache) remember(cache, l, { file: bytes, seconds: secs, ...(doubt ? { doubt } : {}) }); take(key, l, bytes, secs, doubt); made++; spoken += secs; if (doubt) notes.push(`"${l.text}" (${l.voice}): ${doubt}.\n  Fix: reword it a little, then listen with ./gecam sound.`); } }); } finally { write(); await packer.close(); }
     say(`voices: ${made} lines, ${spoken.toFixed(0)} s of speech in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   }
-  for (const k of gone) { delete known[k]; fs.rmSync(path.join(dir, k + '.opus'), { force: true }); }
-  const keys = Object.keys(known).filter((k) => fs.existsSync(path.join(dir, k + '.opus'))).sort();
-  if (keys.length || fs.existsSync(index)) {
-    fs.mkdirSync(dir, { recursive: true }); const entry = { kind: 'lines', about: 'Spoken lines of this game', hidden: true, always: true, files: Object.fromEntries(keys.map((k) => [k, k + '.opus'])), data: Object.fromEntries(keys.map((k) => [k, known[k]])), bytes: keys.reduce((n, k) => n + fs.statSync(path.join(dir, k + '.opus')).size, 0), licence: 'CC0-1.0', author: 'rendered for this game with designed voices', source: 'tools/lib/voices.mjs' };
-    const put = (f, v) => { const t = JSON.stringify(v, null, 1) + '\n'; if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t) fs.writeFileSync(f, t); }; put(index, { lines: entry });
-    if (asked || old.source === print) put(memo, { source: print, lines: [...new Map(heard.map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}) }])).values()], cast });
-  }
-  for (const n of [...new Set(notes)].slice(0, 12)) say(n); return { lines: want.size, made, ready, missing: [...want.keys()].filter((k) => !known[k]).length, notes: [...new Set(notes)] };
+  for (const k of gone) { delete known[k]; fs.rmSync(file(k), { force: true }); } write();
+  for (const n of [...new Set(notes)].slice(0, 12)) say(n); return { lines: want.size, made, ready, again, missing: [...want.keys()].filter((k) => !known[k]).length, notes: [...new Set(notes)] };
 }
-/** Could this template have produced that sentence? */
-function matches(template, text) { const r = template.split(/\$\{[^}]*\}/).map((p) => plan(p, 'man').text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*'); return new RegExp(`^${r}$`, 'i').test(text) || new RegExp(r, 'i').test(text); }
 /** One line, spoken again when it came out much too short, too long or never ended. */
 async function render(speaker, key, l) {
   const want = secondsOf(l.text); let best = null, off = Infinity;
@@ -334,12 +331,15 @@ function analyse(pcm, rate) {
 }
 function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const a = (-2 * Math.PI) / l, wr = Math.cos(a), wi = Math.sin(a); for (let i = 0; i < n; i += l) { let cr = 1, ci = 0; for (let k = 0; k < l / 2; k++) { const p = i + k, r = p + l / 2, tr = re[r] * cr - im[r] * ci, ti = re[r] * ci + im[r] * cr; re[r] = re[p] - tr; im[r] = im[p] - ti; re[p] += tr; im[p] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
 /** What an ear would tell: how loud, what stood out, which lines can be understood. */
+/** The usual remedy for a line that cannot be understood, by what is louder. A radio in the ear, a narrator and commentators are laid over the recording, as a sound mixer does. */
+const cure = (n) => (/^"/.test(n) ? 'two people talk at once: `yield` the first line, or leave out `over: true`; close to each other they then take turns.' : /shot|burst|gun|explosion|artillery|grenade|impact/.test(n) ? 'nobody is understood while there is shooting: let him speak a second later, or say it again afterwards.' : /^engine/.test(n) ? 'let him speak when it idles or has passed, or `loud: true`; a radio in the ear or a commentator is laid over the recording: { over: true } without `at`.' : /^music/.test(n) ? 'turn the music down while they talk: g.sound.music(id, { gain: 0.4 }).' : /^ambience|rain|wind/.test(n) ? 'bring the speaker nearer to the camera, `loud: true`, or a quieter ambience: { gain: 0.5 }; a radio in the ear is laid over the recording: { over: true } without `at`.' : 'bring the speaker nearer to the camera, `loud: true`, or stop what is louder; a radio in the ear, a narrator or commentators: { over: true } without `at`.');
 function words(heard, curve, a, own) {
   const lv = curve.map((c) => c[1]).sort((x, y) => x - y), mid = lv[lv.length >> 1] ?? 0, out = [], quiet = a.level.filter((x) => x < -50).length / Math.max(1, a.level.length);
   out.push(`At the microphone: ${Math.round(lv[Math.floor(lv.length * 0.1)] ?? 0)} to ${Math.round(lv.at(-1) ?? 0)} dB, mostly ${Math.round(mid)} (the camera itself, with wind and hand: ${own}). On tape: ${a.loud} dBFS on average, peak ${a.peak}${quiet > 0.5 ? '; more than half of it is nearly silent' : ''}.`);
   const lines = heard.filter((h) => h.speech), rest = heard.filter((h) => !h.speech && h.above > -16);
-  for (const h of lines) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}  ${h.above >= 6 ? 'clear' : h.above >= 0 ? 'understandable' : h.above >= -6 ? 'hard to understand: something is as loud' : 'drowned out'} (${h.laid ? 'laid over the programme, ' : `${h.db} dB, `}${h.above >= 0 ? '+' : ''}${h.above} dB against ${h.laid ? 'its sound' : 'everything else'})`);
-  if (lines.some((h) => h.above < 0)) out.push('          To be understood: the speaker nearer to the camera, loud: true, a quieter ambience or engine (gain), or, for a radio in the ear, a narrator or commentators, { over: true }: laid over the recording like a sound mixer does.');
+  for (const h of lines) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}  ${h.above >= 6 ? 'clear' : h.above >= 0 ? 'understandable' : h.above >= -6 ? 'hard to understand' : 'drowned out'}${h.above < 0 && h.by?.length ? ` under ${h.by.map(([n, d]) => `${n} (${d >= 0 ? '+' : ''}${d} dB)`).join(' and ')}` : ''} (${h.laid ? 'laid over the programme, ' : `${h.db} dB, `}${h.above >= 0 ? '+' : ''}${h.above} dB against ${h.laid ? 'its sound' : 'everything else'})`);
+  // What helps depends on what is louder.
+  const cures = new Set(); for (const h of lines) if (h.above < 0) cures.add(cure(h.by?.[0]?.[0] ?? '')); for (const c of cures) out.push(`  Fix: ${c}`);
   const same = new Map(); for (const h of rest) { const k = same.get(h.what); if (k) { k.n++; k.db = Math.max(k.db, h.db); k.last = h.at; } else same.set(h.what, { ...h, n: 1, last: h.at }); }
   for (const h of [...same.values()].sort((x, y) => x.at - y.at).slice(0, 30)) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}${h.n > 1 ? ` x ${h.n} until ${h.last.toFixed(1)} s` : ''}  ${h.laid ? 'laid over the programme' : `${h.db} dB${h.above > 3 ? ', stands out' : ''}`}`);
   if (!heard.length) out.push('  Nothing but the surroundings was heard.'); return out.join('\n');
@@ -358,3 +358,5 @@ async function paint({ from, to, curve, heard, spec, bands, tape }) {
   const rows = []; for (const h of heard.filter((q) => q.speech || q.above > -12)) { const name = h.what.length > 46 ? h.what.slice(0, 44) + '...' : h.what, a = X(Math.max(from, h.at)), w = x.measureText(name).width + 14; let r = rows.findIndex((e) => e < a); if (r < 0) { if (rows.length > 10) continue; r = rows.length; rows.push(0); } rows[r] = a + w; const y = top - 14 - r * 17; x.fillStyle = h.speech ? '#7fd1ff' : h.above > 3 ? '#ffffff' : '#a7b0b8'; x.fillText(name, a + 4, y); x.strokeStyle = x.fillStyle; x.globalAlpha = 0.5; x.beginPath(); x.moveTo(a, y - 9); x.lineTo(a, top); x.stroke(); x.globalAlpha = 1; }
   const u = new Uint8Array(await (await c.convertToBlob({ type: 'image/png' })).arrayBuffer()); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return btoa(t);
 }
+
+if (process.argv[2] === '--speak' && process.send && process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await speakHere(process.argv.slice(3));

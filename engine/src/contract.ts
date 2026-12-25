@@ -142,8 +142,8 @@ export interface Person {
   /** Head and eyes follow it; null lets them wander. */
   lookAt(what: Target | Place | null): void;
   face(f: Facing): Done;
-  /** Speaks with moving lips, closed captions and a voice, if one was made for the line. */
-  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: boolean }): Done;
+  /** Speaks with moving lips, closed captions and a voice, if one was made for the line. Close to others he waits for a pause: `over` talks over them, `must` waits as long as it takes. */
+  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean }): Done;
   /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down and stay so until the next order. */
   act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number }): Done;
   /**
@@ -276,6 +276,8 @@ export interface PlayerPart extends System {
     mercy?: number;
     /** Seconds without a new wound until health comes back by itself. 6 with 'shooter' controls, otherwise 0: never. */
     heals?: number;
+    /** So many bullets and he is down, whatever the gun and wherever they hit: 2 = the second is the last. Nothing heals then, unless `heals` is given too. */
+    hits?: number;
     /** What the two forearms in the picture wear when there is no body: 'shirt' 'bare' 'jacket' 'desert' 'woodland' 'olive' 'black' 'denim' or a colour like '#6b5a44'. */
     sleeves?: string;
     gloves?: boolean;
@@ -345,7 +347,8 @@ export interface Playing extends Done { gain: number; rate: number; stop(fade?: 
 export interface Speech {
   voice: string; mood?: Mood; loud?: boolean; gain?: number; at?: Target | Place;
   radio?: boolean | 'police' | 'aircraft' | 'army' | 'phone' | 'megaphone' | 'intercom' | 'tv';
-  over?: boolean; interrupt?: boolean;
+  /** Talks over the others instead of waiting for a pause; must be heard, however long that takes; breaks into what the booth is saying. */
+  over?: boolean; must?: boolean; interrupt?: boolean;
   /** Written before the line in the captions. */
   name?: string;
 }
