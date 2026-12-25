@@ -162,6 +162,10 @@ describe('effects', () => {
   test('drops come onto the lens when asked and dry afterwards', () => { const { fx, run } = lab({ player: false }), drops = () => (fx as any).glassy?.drops.length ?? 0; run(1); assert.equal((fx as any).glassy, null, 'costs nothing until it is asked for'); fx.lens = 1; run(20); assert.ok(drops() > 20 && drops() <= 46, `${drops()}`); fx.lens = 0; run(25); assert.equal(drops(), 0); });
 });
 
+test('nobody stays wedged between furniture, and nobody gets through walls that way', () => {
+  const pen = (high: number, thick: number) => { const l = lab(), { g, pad, run } = l; for (const [x, z, w, d] of [[0, -0.55 - thick / 2, 2, thick], [0, 0.55 + thick / 2, 2, thick], [-0.55 - thick / 2, 0, thick, 2], [0.55 + thick / 2, 0, thick, 2]]) g.world.add(box(x, high / 2, z, w, high, d), { surface: 'wood' }); g.player.position.set(0, 0, 0); pad.y = 1; run(5); return Math.hypot(g.player.position.x, g.player.position.z); };
+  assert.ok(pen(0.8, 0.4) > 0.9, 'out over the table'); assert.ok(pen(2.4, 0.2) < 0.5, 'a cell stays a cell');
+});
 test('filmed by somebody else, the stick steers as seen in the picture', () => {
   const { g, pad, run } = lab(), p = g.player, names = pad.actionNames(); pad.actionNames = () => names.filter((n) => n !== 'fire'); let turned = 0; const near = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
   p.person = { drive() {}, body: {}, position: p.position, object: new THREE.Object3D(), alive: true, joint: () => new THREE.Object3D() }; p.position.set(0, 0, 0); p.heading = 90; g.cam.position = V(0, 1.6, 5); g.cam.holder = { orbit: (t: number) => { turned += t; }, attend() {} };

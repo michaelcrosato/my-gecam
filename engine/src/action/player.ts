@@ -196,6 +196,16 @@ export class Player implements PlayerPart {
     this.turnTo = null; const want = ((this.view + Math.atan2(m.x, m.y) / RAD - this.heading + 540) % 360) - 180; this.heading = (((this.heading + want * (1 - Math.exp(-dt * 9))) % 360) + 360) % 360;
     return { x: 0, y: len * Math.max(0.12, Math.cos(want * RAD)) };
   }
+  private wedged = 0;
+  private unwedge(toward: number): void {
+    const W = this.g.world, p = this.position, dirs = [...Array(12)].map((_, i) => toward + ((i % 2 ? 1 : -1) * Math.ceil(i / 2) * Math.PI) / 6), at = new Vector3(), d = new Vector3(), free = (q: Vector3, far: number, heights: number[]) => dirs.filter((a) => heights.every((h) => !W.ray(at.set(q.x, q.y + h, q.z), d.set(Math.sin(a), 0, -Math.cos(a)), far, { people: false }))).length;
+    if ((W as unknown as { roomy(p: Vector3): boolean }).roomy(p)) return; // he only leans against a wall
+    for (const far of [0.7, 1, 1.35, 1.7]) for (const a of dirs) {
+      const q = new Vector3(p.x + Math.sin(a) * far, p.y, p.z - Math.cos(a) * far), g = W.ground(q.x, q.z, p.y + 0.5); if (g.none || Math.abs(g.y - p.y) > 0.45) continue; q.y = g.y;
+      if (free(q, 0.34, [0.3, 1.1]) < 12 || !(W as unknown as { roomy(p: Vector3): boolean }).roomy(q) || !W.sees(at.set(p.x, p.y + 1.5, p.z).clone(), d.set(q.x, q.y + 1.5, q.z).clone())) continue;
+      p.copy(q); this.velocity.set(0, 0, 0); this.g.log('climbed out from between the furniture'); return;
+    }
+  }
   private onFoot(dt: number): void {
     const i = this.g.input as any, have = (n: string) => i.actionNames().includes(n), can = !this.frozen && this.alive;
     // A longer lens turns more slowly, so aiming through it stays possible.
@@ -216,8 +226,10 @@ export class Player implements PlayerPart {
     this.velocity.y -= 9.81 * dt;
     if (can && this.o.jump && have('jump') && this.grounded && !this.crouching && i.consume('jump', 0.12)) { this.velocity.y = 3.9; this.grounded = false; }
     this.feet.height = this.crouching ? 1.15 : this.height;
-    const r = this.g.world.walk(this.feet, dt);
+    const wish = Math.hypot(wx, wz), x0 = this.position.x, z0 = this.position.z, r = this.g.world.walk(this.feet, dt);
     this.grounded = r.grounded; this.surface = r.surface;
+    // Wedged between furniture: whoever pushes for a while and has no way out in any direction climbs over what is low enough.
+    this.wedged = wish > 0.6 && Math.hypot(this.position.x - x0, this.position.z - z0) < 0.12 * dt ? this.wedged + dt : Math.max(0, this.wedged - dt * 3); if (this.wedged > 1.4) { this.wedged = 0; this.unwedge(Math.atan2(wx, -wz)); }
     this.bend(can && this.grounded && !wantsRun ? clamp((have('lean') ? i.value('lean') : 0) || this.wish, -1, 1) : 0, dt);
     if (r.fell > 3.2) { this.g.cam.shake(Math.min(3, r.fell / 4)); this.g.sound.contact('hit', r.surface, this.position, Math.min(1, r.fell / 9)); if (r.fell > 8) this.hurt((r.fell - 8) * 14); }
     if (this.position.y < -200) fail('player', 'fell out of the world', 'there is no ground under the player: add some with g.place or g.world.add before g.player.walk, or start at another place.');

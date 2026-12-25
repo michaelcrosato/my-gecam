@@ -2,7 +2,7 @@ import { Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type 
 import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { type Bvh2, buildBvh2 } from '../light/bvh/build.ts';
-import { findPath } from './paths.ts';
+import { findPath, roomy } from './paths.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
 import type { Claim } from './claims.ts';
 import { Tumbling } from './tumble.ts';
@@ -249,6 +249,8 @@ export class World implements WorldPart {
   }
 
   path(from: Vector3, to: Vector3): Vector3[] { return findPath(this, from, to); }
+  /** Can somebody walk away from here, or does he stand in a pocket between furniture? */
+  roomy(at: Vector3): boolean { return roomy(this, at); }
 
   tumble(object: Object3D, opts: { mass?: number; surface?: Surface; velocity?: Vector3; spin?: Vector3; bounce?: number } = {}) {
     if (!object.parent) this.g.scene.add(object);

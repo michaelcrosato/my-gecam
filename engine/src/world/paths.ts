@@ -7,26 +7,43 @@ interface Node { x: number; z: number; y: number; cost: number; guess: number; f
 const ROOM = [[0.34, -1], [0.34, 1], [0.34, 0], [1.35, -1], [1.35, 1], [1, 0]] as const;
 const remembered = new WeakMap<World, { version: number; floors: Map<string, number | null>; links: Map<string, boolean> }>();
 
-/** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
-export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): Vector3[] {
-  // Short ways are searched for the shortest. Over long ones the search presses on towards the goal, or it would visit half the town first.
-  const eager = Math.min(2.2, Math.max(1, from.distanceTo(to) / 14));
+/** The floor as squares of 45 cm, looked at on demand and remembered until the world changes. */
+function grid(w: World) {
   let mem = remembered.get(w);
   if (!mem || mem.version !== w.version) remembered.set(w, (mem = { version: w.version, floors: new Map(), links: new Map() }));
-  const { floors, links } = mem, key = (x: number, z: number, y: number) => `${x},${z},${Math.round(y / 0.8)}`;
+  const { floors, links } = mem, key = (x: number, z: number, y: number) => `${x},${z},${Math.round(y / 0.8)}`, p = new Vector3(), q = new Vector3(), side = new Vector3();
   const floor = (x: number, z: number, y: number): number | null => {
     const k = key(x, z, y);
     let f = floors.get(k);
     if (f === undefined) { const g = w.ground(x * CELL, z * CELL, y + 0.9); f = Math.abs(g.y - y) < 1.1 && g.normal.y > 0.62 ? g.y : null; floors.set(k, f); }
     return f;
   };
-  const p = new Vector3(), q = new Vector3(), side = new Vector3();
   /** Room for a body to walk straight from one point to the other? */
   const clear = (ax: number, ay: number, az: number, bx: number, by: number, bz: number): boolean => {
     side.set(bz - az, 0, ax - bx).normalize().multiplyScalar(BODY);
     for (const [h, s] of ROOM) if (!w.sees(p.set(ax + side.x * s, ay + h, az + side.z * s), q.set(bx + side.x * s, by + h, bz + side.z * s))) return false;
     return true;
   };
+  const linked = (cx: number, cz: number, cy: number, x: number, z: number, y: number): boolean => {
+    const link = `${cx},${cz},${x},${z},${Math.round(cy / 0.8)}`; let ok = links.get(link);
+    if (ok === undefined) links.set(link, (ok = clear(cx * CELL, cy, cz * CELL, x * CELL, y, z * CELL))); return ok;
+  };
+  /** How many squares one can walk to from round a place, counted up to `most`; stops early when it meets `home`. */
+  const reach = (at: Vector3, most: number, home?: string): number => {
+    const gx = Math.round(at.x / CELL), gz = Math.round(at.z / CELL), seen = new Set<string>(), todo: [number, number, number][] = [];
+    for (let z = gz - 1; z <= gz + 1; z++) for (let x = gx - 1; x <= gx + 1; x++) { const y = floor(x, z, at.y); if (y !== null && Math.abs(y - at.y) < 0.5 && w.sees(p.set(at.x, at.y + 0.3, at.z), q.set(x * CELL, y + 0.3, z * CELL)) && w.sees(p.set(at.x, at.y + 1, at.z), q.set(x * CELL, y + 1, z * CELL))) { seen.add(key(x, z, y)); todo.push([x, z, y]); } }
+    while (todo.length) { const [cx, cz, cy] = todo.pop()!; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = cx + dx, z = cz + dz, y = floor(x, z, cy); if (y === null || Math.abs(y - cy) > STEP) continue; const k = key(x, z, y); if (seen.has(k) || !linked(cx, cz, cy, x, z, y)) continue; if (k === home) return most; seen.add(k); if (seen.size >= most) return most; todo.push([x, z, y]); } }
+    return seen.size;
+  };
+  return { key, floor, clear, linked, reach };
+}
+/** Can somebody walk away from here, or does he stand in a pocket between furniture? */
+export const roomy = (w: World, at: Vector3): boolean => grid(w).reach(at, 30) >= 30;
+
+/** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
+export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): Vector3[] {
+  // Short ways are searched for the shortest. Over long ones the search presses on towards the goal, or it would visit half the town first.
+  const eager = Math.min(2.2, Math.max(1, from.distanceTo(to) / 14)), { key, floor, clear, linked, reach } = grid(w);
   const straight = (a: Vector3, b: Vector3): boolean => {
     if (Math.abs(a.y - b.y) > 0.5 || !clear(a.x, a.y, a.z, b.x, b.y, b.z)) return false;
     const n = Math.ceil(a.distanceTo(b) / 0.6);
@@ -36,17 +53,8 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): V
   if (straight(from, to)) return [to.clone()];
   const gx = Math.round(to.x / CELL), gz = Math.round(to.z / CELL), nodes = new Map<string, Node>(), heap: Node[] = [];
   const left = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5, guess = (x: number, z: number, y: number) => left(x, z, y) * eager;
-  const linked = (cx: number, cz: number, cy: number, x: number, z: number, y: number): boolean => {
-    const link = `${cx},${cz},${x},${z},${Math.round(cy / 0.8)}`; let ok = links.get(link);
-    if (ok === undefined) links.set(link, (ok = clear(cx * CELL, cy, cz * CELL, x * CELL, y, z * CELL))); return ok;
-  };
   // A goal nobody can walk to (inside a cupboard, behind a locked door) would make the search visit everything: look out from there first.
-  const shut = ((): boolean => {
-    const home = key(Math.round(from.x / CELL), Math.round(from.z / CELL), from.y), seen = new Set<string>(), todo: [number, number, number][] = [];
-    for (let z = gz - 1; z <= gz + 1; z++) for (let x = gx - 1; x <= gx + 1; x++) { const y = floor(x, z, to.y); if (y !== null && w.sees(p.set(to.x, to.y + 1, to.z), q.set(x * CELL, y + 1, z * CELL))) { seen.add(key(x, z, y)); todo.push([x, z, y]); } }
-    while (todo.length) { const [cx, cz, cy] = todo.pop()!; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = cx + dx, z = cz + dz, y = floor(x, z, cy); if (y === null || Math.abs(y - cy) > STEP) continue; const k = key(x, z, y); if (seen.has(k) || !linked(cx, cz, cy, x, z, y)) continue; if (k === home || seen.size > 150) return false; seen.add(k); todo.push([x, z, y]); } }
-    return true;
-  })();
+  const shut = reach(to, 150, key(Math.round(from.x / CELL), Math.round(from.z / CELL), from.y)) < 150;
   if (shut) limit = Math.min(limit, 2500);
   const push = (n: Node) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const u = (i - 1) >> 1; if (heap[u].cost + heap[u].guess <= n.cost + n.guess) break; heap[i] = heap[u]; i = u; } heap[i] = n; };
   const pop = (): Node => { const top = heap[0], n = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1].cost + heap[c + 1].guess < heap[c].cost + heap[c].guess) c++; if (heap[c].cost + heap[c].guess >= n.cost + n.guess) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
