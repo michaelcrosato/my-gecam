@@ -4,7 +4,7 @@ import {
 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 
-const { mrt, vec4, vec3, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, positionLocal, positionPrevious, modelWorldMatrix, packNormalToOctahedral, instanceIndex, Fn } = TSL as any;
+const { mrt, vec4, vec3, float, uniform, diffuseColor, roughness, metalness, emissive, normalWorld, positionLocal, positionPrevious, modelWorldMatrix, packNormalToOctahedral, instanceIndex, Fn } = TSL as any;
 
 /** Row of the material table (1..4095), set by the scene sync; and an id per object so history never leaks between things. */
 const materialId = uniform(0, 'uint').onObjectUpdate(({ material }: any) => material.userData.gid ?? 1);
@@ -65,9 +65,11 @@ export class GBuffer {
     v.name = 'velocity'; v.format = RGFormat; v.type = HalfFloatType; // three finds the motion output by this name
     i.name = 'id'; i.format = RedIntegerFormat; i.type = UnsignedIntType;
     [this.albedo, this.normal, this.emissive, this.velocity, this.id] = [a, n, e, v, i];
+    // Lambert, Phong, toon and basic materials have no roughness of their own: matt, as the ray table takes them.
+    const own = (n: any, other: number) => Fn(({ material }: any) => (material.isMeshStandardNodeMaterial ? n : float(other)))();
     this.outputs = mrt({
-      albedo: vec4(diffuseColor.rgb, roughness),
-      normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), metalness, 0),
+      albedo: vec4(diffuseColor.rgb, own(roughness, 0.9)),
+      normal: vec4(packNormalToOctahedral(normalWorld).mul(0.5).add(0.5), own(metalness, 0), 0),
       emissive: vec3(emissive),
       velocity: movement,
       id: packedId(),

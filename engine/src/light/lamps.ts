@@ -37,6 +37,8 @@ export class Lamp extends Object3D {
   level = 1;
   /** Failing tube or loose wire: 0 steady .. 1 dying. */
   flicker = 0;
+  /** What it gives right now, 0..1: switch, dimmer and flicker together. */
+  shine = 1;
   /** On for a moment only: a shot, a spark. Lit air and the memory of bounced light leave it out, so nothing glows on after it. */
   brief = false;
   readonly tint = new Color(1, 1, 1);
@@ -63,11 +65,26 @@ export class Lamp extends Object3D {
     const l = 0.2126 * this.tint.r + 0.7152 * this.tint.g + 0.0722 * this.tint.b;
     this.tint.multiplyScalar(1 / Math.max(0.02, l));
   }
+  /** What its bulb or tube glows with at full power; the list of lamps dims it. */
+  glow: { mesh: { material: { emissiveIntensity: number } }; rated: number } | null = null;
+  /** Points the beam (it runs along -Z) at a place of the world. */
+  lookAt(x: Vector3 | number, y?: number, z?: number): void { super.lookAt(x as any, y as any, z as any); this.rotateY(Math.PI); }
+  copy(l: this, deep = true): this {
+    super.copy(l, deep); const { on, level, flicker, brief, lm, radius, angle, soft, kind } = l; Object.assign(this, { on, level, flicker, brief, lm, radius, angle, soft, kind, size: [...l.size] }); this.tint.copy(l.tint);
+    const i = l.glow ? l.children.indexOf(l.glow.mesh as any) : -1, m = i >= 0 && deep ? (this.children[i] as any) : null; if (m) { m.material = m.material.clone(); this.glow = { mesh: m, rated: l.glow!.rated }; }
+    return this;
+  }
   /** Luminance of the glowing surface in cd/m2, for the material of the visible bulb. */
   get nits(): number {
     const a = this.kind === 'panel' ? Math.PI * this.size[0] * this.size[1] : this.kind === 'tube' ? Math.PI * Math.PI * 2 * this.radius * this.size[0] : 4 * Math.PI * Math.PI * this.radius ** 2;
     return (this.lm * this.level) / Math.max(1e-6, a);
   }
+}
+
+function shining(l: Lamp, time: number): number {
+  let k = l.on ? l.level : 0;
+  if (l.flicker > 0 && k > 0) { const w = Math.sin(time * 47 + l.id) * Math.sin(time * 13.7 + l.id * 3) + Math.sin(time * 3.1 + l.id * 7); if (w > 1.6 - 1.7 * l.flicker) k *= 0.08; }
+  return k;
 }
 
 /** Lamps that can light one picture. When more are on, the ones that matter most from here win. */
@@ -92,12 +109,12 @@ export class LampList {
 
   /** `from` is where the camera is: distant lamps give way when there are too many. */
   update(root: Object3D, time: number, from: Vector3): void {
-    this.count = 0;
+    this.count = 0; this.time = time;
     this.flash = false;
     this.found.length = 0;
     this.walk(root);
     if (this.found.length > MAX_LAMPS) {
-      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, ((l.kind === 'window' ? 4000 : l.lm) * l.level) / (25 + p.distanceToSquared(from))); }
+      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, ((l.kind === 'window' ? 4000 : l.lm) * l.shine) / (25 + p.distanceToSquared(from))); }
       this.found.sort((a, b) => this.rank.get(b)! - this.rank.get(a)!);
       this.found.length = MAX_LAMPS;
       // Same order every picture, so the light passes recognise last picture's lamps.
@@ -109,17 +126,17 @@ export class LampList {
     this.gpu.device.queue.writeBuffer(this.buffer, 0, this.data, 0, Math.max(1, this.count) * 16);
   }
 
+  private time = 0;
   private found: Lamp[] = [];
   private rank = new WeakMap<Lamp, number>();
   private walk(o: Object3D): void {
     if (!o.visible) return;
-    if ((o as Lamp).isLamp && (o as Lamp).on && (o as Lamp).level > 0) this.found.push(o as Lamp);
+    if ((o as Lamp).isLamp) { const l = o as Lamp; l.shine = shining(l, this.time); if (l.glow) l.glow.mesh.material.emissiveIntensity = l.glow.rated * l.shine; if (l.kind !== 'window' || l.shine > 0) this.found.push(l); } // also those that are off: they keep their numbers, and the light its memory
     for (const c of o.children) this.walk(c);
   }
 
   private put(l: Lamp, time: number): void {
-    let k = l.on ? l.level : 0;
-    if (l.flicker > 0 && k > 0) { const w = Math.sin(time * 47 + l.id) * Math.sin(time * 13.7 + l.id * 3) + Math.sin(time * 3.1 + l.id * 7); if (w > 1.6 - 1.7 * l.flicker) k *= 0.08; }
+    const k = l.shine;
     const o = this.count++ * 16, d = this.data, lm = l.lm * k;
     if (l.brief && lm > 1) this.flash = true;
     l.matrixWorld.decompose(p, q, s);

@@ -29,7 +29,8 @@ then `lamp.userData.lamps[0].on = false`.
 | floodlight | 100000 | television, blue flash | 7500-9000 |
 
 Glowing things of your own: `new THREE.MeshStandardMaterial({ emissive: 0xffffff, emissiveIntensity: 300 })`; intensity is cd/m2 (window at
-night 100, neon 1000, bulb 50000). They light their surroundings by bounce; for real lamps use g.light.lamp.
+night 100, neon 1000, bulb 50000). Glow is seen, but lights next to nothing: put a `panel` or `bulb` lamp in it, lm = 3 x cd/m2 x its square metres.
+Aim a spot with `look:` or `lamp.lookAt(place)`; `lamp.clone()` is another lamp like it.
 
 **Sky and weather**: `date`, `where` and `weather` in game() set the start.
 ```ts

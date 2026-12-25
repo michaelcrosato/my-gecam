@@ -2,6 +2,7 @@ import type { Material } from 'three/webgpu';
 import { fail } from '../core/errors.ts';
 import type { Gpu } from '../gpu/gpu.ts';
 import type { RayTarget, RayTriangles } from '../render/sync.ts';
+import { blocks } from '../render/materials.ts';
 import { type Bvh2, buildBvh2, encodeBvh2 } from './bvh/build.ts';
 import { type BuiltMesh, buildMesh, TriFlag } from './bvh/pack.ts';
 import { STACK } from './trace.ts';
@@ -20,7 +21,9 @@ export class RayWorld implements RayTarget {
   attrs: GPUBuffer;
   readonly inst: GPUBuffer;
   private gpu: Gpu;
-  private meshes: { root: number; depth: number; bounds: Float32Array; tree?: Tree }[] = [];
+  private meshes: { root: number; depth: number; bounds: Float32Array; tree?: Tree; uses: number; idle: number; room: Room | null }[] = [];
+  private holes: Room[] = [];
+  has(id: number): boolean { return !!this.meshes[id]?.room || this.meshes[id]?.root === EMPTY; }
   /** The top trees as the graphics card has them, for `clear`. */
   private tops: { root: number; tree: Tree }[] = [];
   /** Keep a copy of every tree in main memory, so that `clear` can answer (80 bytes per triangle). */
@@ -69,32 +72,32 @@ export class RayWorld implements RayTarget {
 
   mesh(t: RayTriangles, materials: Material[]): number {
     const flags = new Uint32Array(Math.max(1, materials.length));
-    materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (m.userData.surface?.noShadow ? TriFlag.NoShadow : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
+    materials.forEach((m, i) => { const lets = m.userData.surface?.lets ?? 0, cut = m.alphaTest > 0 || (m as any).alphaHash || lets > 0; flags[i] = ((cut ? TriFlag.Alpha : 0) | (blocks(m).startsWith('n') ? TriFlag.NoShadow : 0) | (Math.round((lets > 0 ? 1 - lets : m.userData.cover ?? 0.5) * 255) << 16)) >>> 0; });
     return this.upload(buildMesh({ pos: t.pos, nrm: t.nrm, uv: t.uv, mat: t.slot, matFlags: flags }, 'bvh2'));
   }
 
   upload(b: BuiltMesh): number {
-    if (!b.triCount) { this.meshes.push({ root: EMPTY, depth: 0, bounds: new Float32Array(6) }); return this.meshes.length - 1; }
-    const n = Math.max(1, b.nodeCount), at = this.nodeAt, q = this.gpu.device.queue, link = (l: number) => (l >= 0x80000000 ? l + this.triAt * 16 : l + at) >>> 0;
+    if (!b.triCount) { this.meshes.push({ root: EMPTY, depth: 0, bounds: new Float32Array(6), uses: 0, idle: 0, room: null }); return this.meshes.length - 1; }
+    const fit = this.holes.findIndex((h) => h.nodes >= Math.max(1, b.nodeCount) && h.tris >= b.triCount), hole = fit < 0 ? null : this.holes.splice(fit, 1)[0], first = hole?.first ?? this.triAt;
+    const n = Math.max(1, b.nodeCount), at = hole?.at ?? this.nodeAt, q = this.gpu.device.queue, link = (l: number) => (l >= 0x80000000 ? l + first * 16 : l + at) >>> 0;
     this.nodes = this.grow(this.nodes, (at + n) * 64);
-    this.tris = this.grow(this.tris, (this.triAt + b.triCount) * 48);
-    this.attrs = this.grow(this.attrs, (this.triAt + b.triCount) * 24);
+    this.tris = this.grow(this.tris, (first + b.triCount) * 48);
+    this.attrs = this.grow(this.attrs, (first + b.triCount) * 24);
     for (let i = 0; i < b.nodeCount; i++) { b.nodes[i * 16 + 12] = link(b.nodes[i * 16 + 12]); b.nodes[i * 16 + 13] = link(b.nodes[i * 16 + 13]); }
     q.writeBuffer(this.nodes, at * 64, b.nodes as Uint32Array<ArrayBuffer>, 0, n * 16);
-    q.writeBuffer(this.tris, this.triAt * 48, b.tris as Float32Array<ArrayBuffer>);
-    q.writeBuffer(this.attrs, this.triAt * 24, b.attrs as Uint32Array<ArrayBuffer>);
-    this.meshes.push({ root: link(b.root), depth: b.depth, bounds: b.bounds, ...(this.keeps ? { tree: { nodes: b.nodes, box: new Float32Array(b.nodes.buffer, b.nodes.byteOffset, b.nodes.length), at: at, tris: b.tris, bits: new Uint32Array(b.tris.buffer, b.tris.byteOffset, b.tris.length), first: this.triAt } } : {}) });
+    q.writeBuffer(this.tris, first * 48, b.tris as Float32Array<ArrayBuffer>);
+    q.writeBuffer(this.attrs, first * 24, b.attrs as Uint32Array<ArrayBuffer>);
+    const made = { root: link(b.root), depth: b.depth, bounds: b.bounds, uses: 0, idle: 0, room: hole ?? { at, nodes: n, first, tris: b.triCount }, ...(this.keeps ? { tree: { nodes: b.nodes, box: new Float32Array(b.nodes.buffer, b.nodes.byteOffset, b.nodes.length), at: at, tris: b.tris, bits: new Uint32Array(b.tris.buffer, b.tris.byteOffset, b.tris.length), first } } : {}) }, id = this.meshes.length; this.meshes.push(made);
     this.depth = Math.max(this.depth, b.depth);
-    this.nodeAt += n;
-    this.triAt += b.triCount;
+    if (!hole) { this.nodeAt += n; this.triAt += b.triCount; }
     this.stats.triangles = this.triAt;
-    return this.meshes.length - 1;
+    return id;
   }
 
   add(mesh: number, rows: number[], m: ArrayLike<number>, at: number, tint = 0): number {
     const i = this.free.pop() ?? this.n++;
     if (i >= this.live.length) this.widen();
-    this.live[i] = 1; this.moves[i] = 0; this.meshOf[i] = mesh; this.placed[i] = 0;
+    this.live[i] = 1; this.moves[i] = 0; this.meshOf[i] = mesh; this.meshes[mesh].uses++; this.placed[i] = 0;
     for (let k = 0; k < 12; k++) this.m[i * 12 + k] = m[at + k];
     const r = i * 6;
     for (let k = 0; k < 5; k++) this.rows[r + k] = (rows[k * 2] ?? rows[0]) | ((rows[k * 2 + 1] ?? rows[0]) << 16);
@@ -109,7 +112,7 @@ export class RayWorld implements RayTarget {
     if (this.placed[i]) { if (!this.moves[i]) { this.moves[i] = 1; this.stillDirty = true; } } else this.stillDirty = true;
   }
 
-  drop(i: number): void { this.live[i] = 0; this.free.push(i); if (!this.moves[i]) this.stillDirty = true; }
+  drop(i: number): void { const m = this.meshes[this.meshOf[i]]; if (--m.uses === 0) { m.idle = this.commits; this.unused.add(this.meshOf[i]); } this.live[i] = 0; this.free.push(i); if (!this.moves[i]) this.stillDirty = true; }
 
   /** What was committed before the first picture was only for `clear`: everything may still find its place without counting as moving. */
   unplace(): void { this.placed.fill(0); this.moves.fill(0); this.stillDirty = true; }
@@ -120,7 +123,10 @@ export class RayWorld implements RayTarget {
   }
 
   /** Call once per picture, after everything has moved. */
+  private commits = 0;
+  private unused = new Set<number>();
   commit(): void {
+    this.commits++; for (const id of this.unused) { const m = this.meshes[id]; if (m.uses) this.unused.delete(id); else if (this.commits - m.idle > 30) { this.unused.delete(id); if (m.room) { this.holes.push(m.room); this.meshes[id] = { root: 0, depth: 0, bounds: m.bounds, uses: 0, idle: 0, room: null }; } } }
     const t0 = performance.now(), still: number[] = [], moving: number[] = [];
     for (let i = 0; i < this.n; i++) if (this.live[i] && this.meshes[this.meshOf[i]].root !== EMPTY) (this.moves[i] ? moving : still).push(i);
     if (still.length > STILL || moving.length > MOVING) fail('world', `${still.length} still and ${moving.length} moving objects`, `keep below ${STILL} still and ${MOVING} moving ones: merge small static meshes, or set object.userData.rays = false on tiny things.`);
@@ -214,6 +220,8 @@ export class RayWorld implements RayTarget {
   get resources(): Record<string, GPUBuffer> { return { bvhNodes: this.nodes, bvhTris: this.tris, bvhInst: this.inst, triAttrs: this.attrs }; }
 }
 
+/** Where the nodes and triangles of a shape lie. */
+interface Room { at: number; nodes: number; first: number; tris: number }
 /** One tree in main memory: nodes as the shader reads them, `at` = number of its first node, and for meshes the triangles from number `first` on. */
 interface Tree { nodes: Uint32Array; box: Float32Array; at: number; tris?: Float32Array; bits?: Uint32Array; first?: number }
 /** Follows the segment o..o+d through a tree until `leaf` says stop. Leaves of top trees give the object's number. */

@@ -78,7 +78,7 @@ export class SkyPart implements Contract {
     choose('sky.change', 'weather', to, WEATHER);
     if (!(seconds >= 0)) fail('sky.change', `the time is ${seconds}`, 'give the seconds it should take, 0 for at once.');
     this.kind = to; this.from = { ...this.now }; this.to = WEATHER[to]; this.length = Math.max(1e-3, seconds); this.t = seconds ? 0 : 1;
-    if (!seconds) { this.now = { ...this.to }; this.stale = 0; this.apply(); }
+    if (!seconds) { this.now = { ...this.to }; this.wind.speed = this.now.wind; this.stale = 0; this.apply(); }
     const self = this;
     return { get done() { return self.t >= 1; } };
   }

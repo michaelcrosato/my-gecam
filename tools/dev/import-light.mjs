@@ -23,6 +23,9 @@ patch('cache-resolve', 'f32(atomicExchange(&atoms[b + k], 0u)) / (CACHE_SCALE * 
 // Skin, cloth, leaves and road signs answer light in their own ways.
 patch('restir-common', /fn shadeSample\([\s\S]*?\n\}/, `fn shadeSample(s: Surface, v: vec3f, ls: LightSample) -> Shaded { return shadeMaterial(s, v, ls); }`);
 patch('restir-common', 'struct Shaded { diff: vec3f, spec: vec3f }\n', '');
+// A net lets a share of the light through by chance. The dice belong to the lamp sample, not to the picture: thrown afresh every time, a sample that failed once would be forgotten for good, and hardly any light came through.
+patch('restir-temporal', 'sampleLight(r.light, unpack2x16unorm(r.uv), s.pos), seed); if (!seen)', 'sampleLight(r.light, unpack2x16unorm(r.uv), s.pos), pcg(r.uv ^ (r.light * 2654435769u))); if (!seen)');
+patch('restir-shade', 'if (visible(s, ls, seed)) {', 'if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) {');
 // The shadow ray starts a little way out of the skin or cloth and must end that much earlier, or it runs into the torch or the shade the lamp sits in.
 patch('restir-common', 'return !traceAny(leave(s), ls.dir, 0.0, ls.dist * 0.999 - 2e-3, seed);', 'let o = leaveTo(s, ls.dir); return !traceAny(o, ls.dir, 0.0, ls.dist * 0.999 - 2e-3 - max(0.0, dot(o - s.pos, ls.dir)), seed);');
 patch('restir-shade', '!traceAny(leave(s), l, 0.0, 1e9, seed)', '!traceAny(leaveTo(s, l), l, 0.0, 1e9, seed)');

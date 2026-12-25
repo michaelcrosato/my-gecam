@@ -16,6 +16,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
+    void session.engine.device.lost.then((why) => { if (why.reason !== 'destroyed') location.reload(); }); // sleep, a driver update, a phone that needed the memory: begin again instead of playing on in the dark
     const { GameScreens } = await import('./ui/screens.ts');
     session.screens = new GameScreens(session, stage, canvas);
     await session.load((s) => session.screens!.loading(s));

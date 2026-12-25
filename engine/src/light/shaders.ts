@@ -272,7 +272,7 @@ const CANDIDATES = $CANDIDATESu;
   r.m = 1.0; r.w = select(0.0, sum / (f32(CANDIDATES) * ph), ph > 0.0);
 #if VIS_INITIAL
   if (r.w > 0.0) {
-    let seen = visible(s, sampleLight(r.light, unpack2x16unorm(r.uv), s.pos), seed); if (!seen) { r.w = 0.0; }
+    let seen = visible(s, sampleLight(r.light, unpack2x16unorm(r.uv), s.pos), pcg(r.uv ^ (r.light * 2654435769u))); if (!seen) { r.w = 0.0; }
     // A quarter of the pixels teach the grid; that is plenty.
     if (((id.x + id.y * 2u + frame.frame) & 3u) == 0u) { learn(s.pos, r.light, seen); }
   }
@@ -335,7 +335,7 @@ const NEIGHBOURS = $NEIGHBOURSu;
     r.w = select(0.0, tot * own / (z * ph), ph > 0.0 && z > 0.0); r.m = m;
     if (r.w > 0.0) {
       let ls = sampleLight(r.light, unpack2x16unorm(r.uv), s.pos);
-      if (visible(s, ls, seed)) { let c = shadeSample(s, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = ls.dist; } else { r.w = 0.0; }
+      if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) { let c = shadeSample(s, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = ls.dist; } else { r.w = 0.0; }
     }
   }
   r.w = sane(r.w); r.m = sane(r.m); outRes[i] = packRes(r);

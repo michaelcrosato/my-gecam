@@ -13,7 +13,7 @@ export function layerOf(m: Material): number {
   return m.transparent ? LAYER.haze : LAYER.solid;
 }
 
-const exposure = uniform(1), slices = uniform(48), softness = uniform(0.25);
+const exposure = uniform(1), slices = uniform(48), softness = uniform(0.25).onObjectUpdate(({ material }: any) => (material.depthWrite ? 0.002 : 0.25));
 
 /** Glass (nearest pane) and haze (smoke, rain, sparks), drawn by three.js after the solid world is lit. */
 /** Is there smoke, rain or anything else that the air's light must reach? Window panes do not count. */

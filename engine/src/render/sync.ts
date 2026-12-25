@@ -1,5 +1,6 @@
 import { type BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, type SkinnedMesh } from 'three/webgpu';
 import type { MaterialTable } from './materials.ts';
+import { blocks } from './materials.ts';
 import { LAYER, layerOf, tidyBlending } from './see-through.ts';
 
 /** Triangles for the ray builder: nothing shared, one material slot per triangle. */
@@ -15,6 +16,8 @@ export interface RayTriangles {
 
 /** What the sync needs from the ray world. */
 export interface RayTarget {
+  /** Is this shape still there? One that nothing has used for a while makes room. */
+  has(id: number): boolean;
   mesh(t: RayTriangles, materials: Material[]): number;
   /** Row-major 3x4 matrix at `at` in `m`. `rows` are material-table rows, one per slot. */
   add(mesh: number, rows: number[], m: ArrayLike<number>, at: number, tint?: number): number;
@@ -30,6 +33,7 @@ interface Entry {
   last: Float32Array;
   instanceVersion: number;
   count: number;
+  state: number;
   /** Skinned meshes: one rigid piece per bone. */
   bones?: { bone: Object3D; toBone: Matrix4 }[];
 }
@@ -48,7 +52,8 @@ const toRow = (e: ArrayLike<number>, out: Float32Array | Float64Array, at = 0): 
  */
 export class SceneSync {
   private entries = new Map<Object3D, Entry>();
-  private meshes = new WeakMap<BufferGeometry, { version: string; id: number }>();
+  /** Every shape as rays know it: by its state and by how its materials stop light. */
+  private meshes = new WeakMap<BufferGeometry, Map<string, number>>();
   private pieces = new WeakMap<BufferGeometry, { id: number; bone: number }[]>();
   private tick = 0;
   private nextId = 1;
@@ -70,6 +75,7 @@ export class SceneSync {
   private walk(o: Object3D): void {
     if (!o.visible) return;
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
+    else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { const layer = layerOf((o as any).material); o.layers.set(layer); if (layer !== LAYER.solid) this.seeThrough.push(o as Mesh); }
     for (const c of o.children) this.walk(c);
   }
 
@@ -84,7 +90,7 @@ export class SceneSync {
     if (layer !== LAYER.solid) { this.seeThrough.push(o); return; }
     if (o.userData.rays === false) return;
     let e = this.entries.get(o);
-    if (e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n)) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); e = undefined; }
+    const st = stateOf(o); if (e && (e.geometry !== o.geometry || e.material !== o.material || e.count !== n || e.state !== st)) { if ((o as any).isInstancedMesh) (o as any).boundingSphere = null; e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); e = undefined; }
     if (!e) this.entries.set(o, (e = this.enter(o, mats, rows, n)));
     e.seen = this.tick;
     if (e.bones) {
@@ -96,28 +102,38 @@ export class SceneSync {
   }
 
   private enter(o: Mesh, mats: Material[], rows: number[], n: number): Entry {
-    const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(16), instanceVersion: -1, count: n };
+    const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(16), instanceVersion: -1, count: n, state: stateOf(o) };
     toRow(o.matrixWorld.elements, row);
     if ((o as SkinnedMesh).isSkinnedMesh) {
       const s = o as SkinnedMesh;
       let parts = this.pieces.get(o.geometry);
-      if (!parts) this.pieces.set(o.geometry, (parts = skinPieces(s).map((p) => ({ id: this.rays.mesh(p.triangles, mats), bone: p.bone }))));
+      if (!parts || parts.some((p) => !this.rays.has(p.id))) this.pieces.set(o.geometry, (parts = skinPieces(s).map((p) => ({ id: this.rays.mesh(p.triangles, mats), bone: p.bone }))));
       e.bones = parts.map((p) => ({ bone: s.skeleton.bones[p.bone], toBone: new Matrix4().multiplyMatrices(s.skeleton.boneInverses[p.bone], s.bindMatrix) }));
       e.ids = parts.map((p) => this.rays.add(p.id, rows, row, 0));
       return e;
     }
-    const g = o.geometry, version = `${(g.attributes.position as any).version}`;
-    let known = this.meshes.get(g);
-    if (!known || known.version !== version) this.meshes.set(g, (known = { version, id: this.rays.mesh(triangles(g), mats) }));
+    const g = o.geometry, key = `${stateOf(o, false)}|${mats.map((m) => blocks(m)).join()}`; let all = this.meshes.get(g); if (!all) this.meshes.set(g, (all = new Map()));
+    for (const [k, id] of all) if (!this.rays.has(id) || !k.startsWith(`${stateOf(o, false)}|`)) all.delete(k);
+    let id = all.get(key); if (id === undefined) all.set(key, (id = this.rays.mesh(triangles(g), mats))); const known = { id };
     const im = o as InstancedMesh;
+    const own = mats.some((m) => (m as any).vertexColors) ? meanColour(g) : null, c = im.isInstancedMesh ? im.instanceColor : null, b = (k: number) => Math.round(Math.sqrt(Math.min(1, Math.max(0, k))) * 255);
     for (let i = 0; i < n; i++) {
       let tint: number | undefined;
-      if (im.isInstancedMesh && im.instanceColor) { const c = im.instanceColor, b = (k: number) => Math.round(Math.sqrt(Math.min(1, Math.max(0, k))) * 255); tint = b(c.getX(i)) | (b(c.getY(i)) << 8) | (b(c.getZ(i)) << 16); }
+      if (c || own) { const [x, y, z] = own ?? [1, 1, 1]; tint = (b(x * (c?.getX(i) ?? 1)) | (b(y * (c?.getY(i) ?? 1)) << 8) | (b(z * (c?.getZ(i) ?? 1)) << 16) | 0xff000000) >>> 0; }
       e.ids.push(this.rays.add(known.id, rows, row, 0, tint));
     }
     return e;
   }
 }
+const means = new WeakMap<BufferGeometry, number[] | null>();
+/** Average of the colours at the corners: rays need only the gist. */
+function meanColour(g: BufferGeometry): number[] | null {
+  let m = means.get(g); if (m !== undefined) return m;
+  const c = g.attributes.color; if (!c) { means.set(g, null); return null; }
+  m = [0, 0, 0]; for (let i = 0; i < c.count; i++) { m[0] += c.getX(i) / c.count; m[1] += c.getY(i) / c.count; m[2] += c.getZ(i) / c.count; } means.set(g, m); return m;
+}
+/** Changes when corners, order, drawn part or instance colours do. */
+function stateOf(o: Mesh, colours = true): number { const g = o.geometry, r = g.drawRange, c = (o as InstancedMesh).instanceColor; return (((g.attributes.position as any).version * 31 + ((g.index as any)?.version ?? 0)) * 31 + r.start) * 31 + (Number.isFinite(r.count) ? r.count : 0) + (colours && c ? c.version * 0.0001 : 0); }
 function moved(o: Object3D, e: Entry): boolean {
   const a = o.matrixWorld.elements, b = e.last;
   for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > 1e-7 * (1 + Math.abs(a[i]))) { b.set(a); return true; }

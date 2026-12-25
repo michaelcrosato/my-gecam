@@ -197,9 +197,9 @@ export class Sky {
   }
 
   set(s: SkyState): void {
-    const sun = bodyDir(s.sun), moon = bodyDir(s.moon), moonLux = 0.3 * s.moon.lit ** 2.2 * (s.moonlight ?? 1);
+    const sun = bodyDir(s.sun), moon = bodyDir(s.moon), moonLux = 0.3 * s.moon.lit ** 2.2 * (s.moonlight ?? 1), dim = Math.max(1e-6, s.moonlight ?? 1) ** 0.75;
     // The boost that makes nights playable is for the ground. Lit clouds get far less of it, or they would outshine the street.
-    this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux / (s.moonlight ?? 1) ** 0.75, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, this.flash * 1800, 0, 0]);
+    this.data.set([sun.x, sun.y, sun.z, 0, moon.x, moon.y, moon.z, moonLux / dim, s.haze, s.cover, s.dense, s.glow, ...s.glowTint, 0, s.seed * 0.37, s.seed * 0.11, s.seed % 97, 0.2, 1, this.flash * 1800, 0, 0]);
     const byDay = s.sun.altitude > -1.5, d = byDay ? sun : moon, T = transmittance(d.y, s.haze);
     const E = byDay ? [128000, 123500, 119000] : [0.92 * moonLux, 0.97 * moonLux, moonLux];
     const q = Math.min(1, Math.max(0, (s.cover - 0.3) / 0.62)), through = 0.98 * (1 - q * q * (3 - 2 * q)); // between broken clouds the sun comes through, closed cloud hides it
@@ -212,7 +212,7 @@ export class Sky {
       if (s2) { this.keyDir.copy(bodyDir({ altitude: s2.altitude, azimuth: s2.azimuth + this.photo.heading })); this.keyLux[0] = s2.lux * 1.02; this.keyLux[1] = s2.lux; this.keyLux[2] = s2.lux * 0.92; this.keyRadius = 0.006; } else this.keyLux.fill(0);
     }
     // Sun or moon above the air, the clouds' own place in the world, and the disc as it looks through a gap.
-    const c = this.cloud, lux = byDay ? E : [0.92, 0.97, 1].map((x) => (x * moonLux) / (s.moonlight ?? 1) ** 0.75), base = 1.35 - 0.4 * s.dense, rare = (s.seed * 0.618) % 1, open = this.photo ? this.keyRadius : 0.00465, disc = 1 / (Math.PI * Math.tan(open) ** 2);
+    const c = this.cloud, lux = byDay ? E : [0.92, 0.97, 1].map((x) => (x * moonLux) / dim), base = 1.35 - 0.4 * s.dense, rare = (s.seed * 0.618) % 1, open = this.photo ? this.keyRadius : 0.00465, disc = 1 / (Math.PI * Math.tan(open) ** 2);
     c.set([d.x, d.y, d.z, 0, lux[0], lux[1], lux[2], 0, s.cover, s.dense, s.seed % 211, s.haze, this.drift[0], this.drift[1], base, base + 0.5 + 0.7 * s.cover + 2.4 * s.dense, ...s.glowTint, s.glow, this.flash * 1800, (1 - s.cover) * (0.2 + 0.8 * rare), 0, 0]);
     for (let i = 0; i < 3; i++) c[24 + i] = this.photo ? this.keyLux[i] * disc : d.y > 0 ? E[i] * T[i] * disc : 0; c[27] = Math.cos(open);
     this.dirty = true;

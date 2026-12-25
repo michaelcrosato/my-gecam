@@ -221,7 +221,7 @@ export class Engine {
     this.sync = new SceneSync(this.rays, this.table);
     this.extra.length = 0;
     this.air = { ...CLEAR_AIR };
-    this.sky.backdrop = null; this.sky.drift[0] = this.sky.drift[1] = 0;
+    this.sky.backdrop = null; this.sky.flash = 0; this.sky.drift[0] = this.sky.drift[1] = 0;
     this.wet = 0;
     this.heat = 0;
     this.rng = new Random(seed);

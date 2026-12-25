@@ -1,4 +1,5 @@
 import { Color, type Material, type Texture, type WebGPURenderer } from 'three/webgpu';
+import { float, fract, screenCoordinate } from 'three/tsl';
 import { type ComputePass, type Gpu } from '../gpu/gpu.ts';
 import { fail } from '../core/errors.ts';
 
@@ -22,6 +23,8 @@ export interface Surface {
   lamp?: boolean;
 }
 const NONE = { r: 0, g: 0, b: 0 };
+/** How a material stops traced light, as the flags of its triangles: 1 always .. for cut-outs and nets the share they stop. What glows by itself lets a lamp inside it out. */
+export function blocks(m: Material): string { const a = m as any, s = m.userData.surface, e = a.emissive, glows = e && !a.emissiveMap && Math.max(e.r, e.g, e.b) * (a.emissiveIntensity ?? 1) >= 300; return `${s?.noShadow || glows ? 'n' : ''}${s?.lets ?? ''}/${m.alphaTest > 0 || a.alphaHash ? m.userData.cover ?? 0.5 : ''}`; }
 export const FLAG = { alpha: 1, skin: 2, noShadow: 4, lamp: 8, twoSided: 16, soft: 32 } as const;
 const ROW = 16; // floats per material
 const LAYER = 128; // hit textures are tiny: a bounce ray only needs the gist
@@ -30,6 +33,12 @@ struct Mat { color: vec3f, rough: f32, glow: vec3f, metal: f32, flags: u32, laye
 `;
 
 /** Every material in use, as one row each on the graphics card, plus a small texture per material for what rays see. */
+/**
+ * Nets and soft marks (`alphaHash`): three.js throws dice for every spot of the cloth, and the clumps of its noise show as dots on tape. The same share of
+ * pixels, but spread evenly over the picture (interleaved gradient noise): too fine for the lens, so what remains is a veil.
+ */
+function veil(m: any): void { m.alphaHash = false; m.alphaTest = m.alphaTest || 0.004; const p = screenCoordinate.xy; m.alphaTestNode = fract(float(52.9829189).mul(fract(p.x.mul(0.06711056).add(p.y.mul(0.00583715))))); m.needsUpdate = true; }
+
 export class MaterialTable {
   buffer: GPUBuffer;
   readonly layers: GPUTexture;
@@ -43,6 +52,7 @@ export class MaterialTable {
   private dirty = true;
   private layerOf = new Map<Texture, number>();
   private pending: { texture: Texture; layer: number }[] = [];
+  private painted = new WeakMap<Texture, number>();
   private blit: ComputePass;
   private samp: GPUSampler;
 
@@ -78,6 +88,7 @@ export class MaterialTable {
     let r = this.rows.get(m);
     if (r && r.seen === this.tick) return r.id; // many meshes share it
     if (!r) {
+      if ((m as any).alphaHash) veil(m);
       const id = this.free.pop() ?? this.next++;
       if (id > 4095) fail('materials', 'more than 4095 materials are in use', 'share materials: make each once and reuse it for all meshes that look the same.');
       // The listener goes with the row: a material that is used again later gets a new row, and must not give this one back a second time.
@@ -87,6 +98,7 @@ export class MaterialTable {
       m.addEventListener('dispose', gone);
     }
     r.seen = this.tick;
+    for (const t of [(m as any).map, (m as any).emissiveMap]) if (t) { const l = this.layerOf.get(t); if (l !== undefined && this.painted.get(t) !== t.version) { this.painted.set(t, t.version); this.pending.push({ texture: t, layer: l }); } }
     // Compared number by number: building a text for every material of a house costs a third of a millisecond.
     const a = m as any, c = a.color ?? NONE, e = a.emissive ?? NONE, k = r.key;
     if (k[0] !== m.version || k[1] !== c.r || k[2] !== c.g || k[3] !== c.b || k[4] !== e.r || k[5] !== e.g || k[6] !== e.b || k[7] !== (a.emissiveIntensity ?? 1) || k[8] !== (a.roughness ?? -1) || k[9] !== (a.metalness ?? -1) || k[10] !== (a.map?.id ?? -1) || k[11] !== (a.emissiveMap?.id ?? -1) || k[12] !== m.opacity) {
