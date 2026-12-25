@@ -9,6 +9,7 @@ import { choose, fail, options } from './errors.ts';
 import type { Random } from './random.ts';
 import type { Saved } from './saved.ts';
 import type { Running, Sequence } from './script.ts';
+import { plain, words } from './words.ts';
 
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
@@ -41,9 +42,13 @@ export class GameRun implements Game {
   readonly tries: number;
   readonly saved: Saved;
   onCheckpoint: ((name: string, data: unknown) => void) | null = null;
+  /** Every checkpoint of this run. The packer visits them all, to see what the game needs from there on. */
+  readonly points: { name: string; data: unknown }[] = [];
   over: Results | null = null;
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
+  /** Lines from the middle of the journal there was no room for. */
+  dropped = 0;
   private made = new Map<string, any>();
   /** Parts of the engine this run touched, and which places it generated: the packer leaves the rest out. */
   get parts(): string[] { return [...this.made.keys(), ...((this.made.get('place') as any)?.built ?? [])]; }
@@ -79,7 +84,9 @@ export class GameRun implements Game {
   /** From here the player may go on after a loss: "From Moose Bar" on the results screen. The next run finds `data` in g.from. */
   checkpoint(name: string, data: unknown = {}): void {
     if (typeof name !== 'string' || !name || name.length > 28) fail('g.checkpoint', `the name is ${JSON.stringify(name)}`, "give a short name players read on a button: g.checkpoint('Moose Bar', { strip: 2 }).");
+    if (this.over) return; // a sequence that runs on behind the results opens no way past the place where the player lost
     if (data === null || data === undefined) data = {};
+    data = plain(data, 'g.checkpoint', `what "${name}" keeps`); this.points.push({ name, data });
     this.log('checkpoint', name); this.onCheckpoint?.(name, structuredClone(data));
   }
 
@@ -99,7 +106,8 @@ export class GameRun implements Game {
     this.log(`END ${r.won ? 'won' : 'lost'}${r.title ? `: ${r.title}` : ''}${r.score !== undefined ? ` (score ${r.score})` : ''}`);
   }
   log(...what: unknown[]): void {
-    if (this.journal.length < 2000) this.journal.push([+this.time.toFixed(2), what.map((w) => (typeof w === 'string' ? w : JSON.stringify(w))).join(' ')]);
+    if (this.journal.length >= 2000) { this.journal.splice(1000, 1); this.dropped++; } // how it began and how it ended both stay
+    this.journal.push([+this.time.toFixed(2), what.map((w) => words(w)).join(' ')]);
   }
 }
 

@@ -20,6 +20,8 @@ export class Checked extends Vector3 {
   constructor(what: keyof typeof FIX, of: { name: string }) { super(); this.what = what; this.of = of; this.set(0, 0, 0); }
   /** Plain vectors come out of it, with nobody's name on them. */
   clone(): this { return new Vector3(this.x, this.y, this.z) as this; }
+  /** Written down it is a point, without the person it belongs to. */
+  toJSON(): { x: number; y: number; z: number } { return { x: this.x, y: this.y, z: this.z }; }
 }
 const put = (q: any, k: string, v: unknown): number => (Number.isFinite(v) || !q.of ? (v as number) : fail(`person.${q.what}`, `${q.of.name}.${q.what}.${k} would become ${String(v)}, which is no number`, FIX[q.what as keyof typeof FIX]));
 Object.defineProperties(Checked.prototype, {

@@ -17,9 +17,11 @@ const threeSmall = { name: 'three', setup(b) {
   b.onResolve({ filter: /\.js$/ }, (a) => { for (const k in STUBS) if (a.path.endsWith(k) && a.importer.includes('/three/src/')) return { path: k, namespace: 'stub' }; });
   b.onLoad({ filter: /.*/, namespace: 'stub' }, (a) => ({ contents: STUBS[a.path] }));
 } };
+/** Parts that others reach for by themselves, perhaps long after the test run: a man who draws a gun, a torch that is found, a storm. */
+const ALWAYS = ['fx', 'weapons', 'props', 'light'];
 /** Leaves out the engine parts a game neither mentions nor touched during its test run. */
 function slim(gameDir, only) {
-  const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), used = (n) => only.has(n) || new RegExp(`\\.\\s*${n}\\b`).test(text);
+  const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), used = (n) => ALWAYS.includes(n) || only.has(n) || only.has(`kind:${{ vehicles: 'vehicle', people: 'person' }[n]}`) || new RegExp(`\\b${n}\\b`).test(text);
   return {
     parts(src) { for (const [, name, cls] of [...src.matchAll(/(\w+): ([A-Z]\w*)(?=[,\s])/g)]) if (!used(name)) src = src.replace(new RegExp(`import \\{ ${cls} \\} from '[^']+';\\n`), '').replace(`${name}: ${cls}`, `${name}: quiet()`); return src; },
     places(src) {
@@ -53,13 +55,13 @@ export async function bundle(gameDir, { minify = false, only = null } = {}) {
   const entry = entryOf(gameDir), t = performance.now();
   try {
     const r = await build({
-      stdin: { contents: `import spec from ${JSON.stringify(entry)};\nimport { boot } from 'gecam/boot.ts';\nif (!spec || typeof spec.build !== 'function') throw new Error('game.ts must end with: export default game({ ... })');\nvoid boot(spec);`, resolveDir: ROOT, loader: 'ts' },
+      stdin: { contents: `import spec from ${JSON.stringify(entry)};\nimport { boot } from 'gecam/boot.ts';\nif (!spec || typeof spec.build !== 'function') throw new Error('game.ts must end with: export default game({ ... })');\nvoid boot(spec);`, resolveDir: ROOT, loader: 'ts' }, absWorkingDir: ROOT, // source maps name files from here, wherever the command was typed
       bundle: true, write: false, format: 'esm', target: 'es2024', minify, legalComments: 'none', logLevel: 'silent', sourcemap: minify ? false : 'inline', sourcesContent: false,
       plugins: [threeSmall, engine(minify, only && slim(gameDir, only), only)], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, treeShaking: true,
     });
     return { code: r.outputFiles[0].text, ms: Math.round(performance.now() - t), meta: r.metafile };
   } catch (e) {
-    const list = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), x.location.file)}:${x.location.line}: ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`);
+    const list = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(ROOT, x.location.file))}:${x.location.line}: ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`);
     throw new Error(list.length ? `The game does not compile:\n  ${list.join('\n  ')}` : String(e));
   }
 }

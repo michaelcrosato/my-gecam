@@ -13,7 +13,7 @@ import { Settings } from './settings.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
-export interface Screens { show(phase: Phase, session: Session): void; frame(dt: number): void; loading(share: number): void }
+export interface Screens { show(phase: Phase, session: Session): void; frame(dt: number): void; loading(share: number): void; broken?(e: unknown): void }
 
 /** One visit: loads once, then runs the game again and again: by itself on the title screen, or with a player. */
 export class Session {
@@ -59,6 +59,10 @@ export class Session {
   private looping = false;
   /** A new world is being built: time stands still until it is ready. */
   private building = false;
+  /** Steps in a row that failed, demos in a row that could not go on, and what was already reported. */
+  private bad = 0;
+  private flops = 0;
+  private told = new Set<string>();
 
   static async open(spec: GameSpec<any>, source: AssetSource, canvas: HTMLCanvasElement, o: { quality?: 'high' | 'low' } = {}): Promise<Session> {
     const model = typeof spec.camera === 'string' || !spec.camera ? MODELS[(spec.camera ?? 'vhs') as keyof typeof MODELS] : spec.camera;
@@ -84,8 +88,8 @@ export class Session {
   async begin(demo: boolean, seed?: number, from: unknown = null): Promise<void> {
     if (from === null) this.checkpoint = null;
     seed ??= this.nextSeed(demo, from);
-    this.count++; this.building = true;
-    try { await this.build(demo, seed, from); } finally { this.building = false; }
+    this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
+    try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; throw e; } finally { this.building = false; }
     this.debt = 0; this.last = 0;
     this.screens?.show(this.phase, this);
   }
@@ -123,7 +127,25 @@ export class Session {
   }
   /** Errors in a game's own code say which function they came from. */
   private guard<T>(where: string, fn: () => T): T {
-    try { return fn(); } catch (e: any) { if (e instanceof GecamError || !(e instanceof Error)) throw e; e.message = `In ${where}() of ${this.spec.title}, ${this.run.time.toFixed(1)} s into the run: ${e.message}`; throw e; }
+    try { return fn(); } catch (e: any) {
+      if (e instanceof GecamError || !(e instanceof Error)) throw e;
+      const text = `In ${where}() of ${this.spec.title}, ${this.run.time.toFixed(1)} s into the run: ${e.message}`;
+      if (e instanceof DOMException) throw Object.assign(new Error(text), { stack: `Error: ${text}\n${String(e.stack).split('\n').slice(1).join('\n')}` }); // the browser's own errors cannot be rewritten
+      e.message = text; throw e;
+    }
+  }
+  /**
+   * A mistake in a game must not take the menus along. It is reported once; a player can still pause, start again and leave;
+   * the title goes on with the next demo, and after three broken ones it stands still behind a menu that works.
+   */
+  private failed(e: unknown): void {
+    this.debt = 0; const text = String((e as any)?.message ?? e).replace(/[\d.]+/g, '#');
+    if (!this.told.has(text) && this.told.size < 20) { this.told.add(text); reportError(e); }
+    if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true);
+    if (++this.bad < 40) return;
+    this.bad = 0;
+    if (this.phase === 'title') { if (++this.flops < 3) void this.fadeTo(() => this.begin(true)); }
+    else if (this.phase === 'play') { this.stop(); this.screens?.broken?.(e); }
   }
 
   /** One step of game time, input included. */
@@ -137,9 +159,9 @@ export class Session {
     }
   }
   private async fadeTo(then: () => Promise<void>): Promise<void> {
-    const e = this.engine;
-    for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); }
-    await then();
+    const e = this.engine, n = this.count;
+    for (let i = 0; i < 20; i++) { e.fade = 1 - i / 20; await new Promise((r) => requestAnimationFrame(r)); if (this.count !== n) return; } // the player has begun meanwhile: that run stands
+    try { await then(); } catch (x) { this.failed(x); }
   }
 
   /** Where the run is and what the autopilot is at, in words: for whoever has to find out why it does not end. */
@@ -163,9 +185,11 @@ export class Session {
       const began = performance.now();
       this.debt = Math.min(this.debt + dt * 60, 4);
       let stepped = false;
-      while (this.debt >= 1 && !this.building) { this.debt--; this.step(); stepped = true; if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
-      if (stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
-      this.screens?.frame(dt);
+      try {
+        while (this.debt >= 1 && !this.building) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
+        if (stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
+        if (stepped) this.bad = 0;
+      } catch (e) { this.failed(e); } finally { this.screens?.frame(dt); }
       this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
     };
     requestAnimationFrame(tick);

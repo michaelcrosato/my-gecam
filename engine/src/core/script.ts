@@ -14,13 +14,16 @@ export class Running {
   private left = 0;
   private seq: Sequence;
   readonly name: string;
-  constructor(seq: Sequence, name: string) { this.seq = seq; this.name = name; }
+  /** Where the game started it: a mistake inside shows up long after that line has run. */
+  private from: string;
+  constructor(seq: Sequence, name: string, from = '') { this.seq = seq; this.name = name; this.from = from; }
+  private refuse(what: string, fix: string): never { try { return fail(this.name === 'g.run' || this.name === 'unnamed' ? 'a sequence' : `the sequence "${this.name}"`, what, fix); } catch (e: any) { if (this.from) e.stack = `${e.name}: ${e.message}\n${this.from}`; throw e; } }
   /** Ends it. A sequence may also stop itself, from inside: it then ends at its next yield. */
   stop(): void { if (!this.done) { this.done = true; if (!this.inside) this.seq.return?.(undefined); } }
   private inside = false;
   step(dt: number): void {
     for (let guard = 0; !this.done; guard++) {
-      if (guard > 1000) fail(`script "${this.name}"`, 'ran 1000 steps without waiting', 'put a yield with a time, such as `yield 0.1`, inside the loop.');
+      if (guard > 1000) this.refuse('ran 1000 steps without waiting', 'put a yield with a time, such as `yield 0.1`, inside the loop.');
       const w = this.wait;
       if (typeof w === 'number') { this.left -= dt; dt = 0; if (this.left > 0) return; }
       else if (typeof w === 'function') { if (!w()) return; }
@@ -29,9 +32,13 @@ export class Running {
       try { r = this.seq.next(); } finally { this.inside = false; }
       if (this.done) { this.seq.return?.(undefined); return; }
       if (r.done) { this.done = true; return; }
-      this.wait = r.value;
-      if (typeof this.wait === 'number') { if (!Number.isFinite(this.wait)) fail(`script "${this.name}"`, `yielded ${this.wait}`, 'yield a number of seconds.'); this.left += this.wait; if (this.left <= 0) this.left = 1e-9; }
-      else if (this.wait !== null && this.wait !== undefined && typeof this.wait === 'object' && !('done' in this.wait)) fail(`script "${this.name}"`, 'yielded something it cannot wait for', 'yield seconds, a function returning true, or the result of say(), walkTo(), play() and similar calls. To run another sequence inside this one write `yield*`.');
+      this.wait = r.value; const kind = Object.prototype.toString.call(this.wait);
+      if (typeof this.wait === 'number') { if (!Number.isFinite(this.wait)) this.refuse(`yielded ${this.wait}`, 'yield a number of seconds.'); this.left += this.wait; if (this.left <= 0) this.left = 1e-9; }
+      else if (typeof this.wait === 'boolean') this.refuse(`yielded ${this.wait}, which is worked out once and waits for nothing`, 'to wait until something is true write a function: yield () => s.found === 3.');
+      else if (typeof this.wait === 'string') this.refuse(`yielded the word "${this.wait}"`, 'yield seconds, a function returning true, or the result of say(), goTo(), play() and similar calls.');
+      else if (/Generator(Function)?\]$/.test(kind)) { const n = (this.wait as any).name || 'chase'; this.refuse(kind.includes('Function') ? `yielded ${n} itself, which nobody has called` : 'yielded another sequence without running it', `to run another sequence inside this one write: yield* ${n}(...).`); }
+      else if (kind === '[object AsyncFunction]' || kind === '[object Promise]') this.refuse('yielded something asynchronous, and promises know nothing of game time', 'yield seconds, a function returning true, or the result of say(), goTo(), play() and similar calls.');
+      else if (this.wait !== null && this.wait !== undefined && typeof this.wait === 'object' && !('done' in this.wait)) this.refuse('yielded something it cannot wait for', 'yield seconds, a function returning true, or the result of say(), goTo(), play() and similar calls. To run another sequence inside this one write `yield*`.');
       else if (this.wait === null || this.wait === undefined) return; // plain `yield` waits one step
     }
   }
@@ -41,8 +48,9 @@ export class Scripts {
   private list: Running[] = [];
   run(make: Sequence | (() => Sequence), name = 'unnamed'): Running {
     const s = typeof make === 'function' ? make() : make;
+    if ((s as any)?.[Symbol.asyncIterator]) fail('g.run', 'got an async sequence, and promises know nothing of game time', "leave out 'async': g.run(function* () { yield 1; ... }).");
     if (!s || typeof (s as any).next !== 'function') fail('g.run', 'needs a generator function', "write g.run(function* () { yield 1; ... }) with the star after 'function'.");
-    const r = new Running(s, name);
+    const r = new Running(s, name, new Error().stack?.split('\n').slice(2).join('\n'));
     this.list.push(r);
     return r;
   }

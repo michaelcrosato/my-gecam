@@ -1,0 +1,47 @@
+// What a packed game must survive: things its test run never met, and mistakes in the game itself.
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { promisify } from 'node:util';
+import { launch } from '../tools/lib/chrome.mjs';
+import { takeSlot } from '../tools/lib/queue.mjs';
+import { Stage } from '../tools/lib/stage.mjs';
+
+const ROOT = path.join(import.meta.dirname, '..'), game = (n: string) => path.join(import.meta.dirname, 'games', n), soft = process.env.GC_GPU === 'swiftshader', gpu = soft ? 'swiftshader' : undefined;
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('packed games', { timeout: 1200000 }, () => {
+  test('hold what a player may meet though the autopilot did not: another house, a second part, rain, weapons', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-pack-')), file = path.join(dir, 'game.html');
+    try {
+      await promisify(execFile)('./gecam', ['build', game('unseen'), '--out', file, ...(soft ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 });
+      const free = await takeSlot(), b = await launch({ gpu, timeout: 240000 });
+      try {
+        const p = await b.newPage({ width: 640, height: 480 }); await p.goto(file, { timeout: 240000 }); await p.waitFor(() => (globalThis as any).__gecamSession?.phase === 'title', { timeout: 240000 });
+        const seen: any = await p.evalWith({ timeout: 600000 }, async () => {
+          const s = (globalThis as any).__gecamSession, out: any = { runs: [] }; s.stop(); s.replays = false; await new Promise((r) => setTimeout(r, 200));
+          const play = async (seed: number, from: unknown) => { await s.begin(false, seed, from); for (let n = 1; !s.run.over && s.run.time < 9; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } out.runs.push([seed, s.run.over?.title ?? 'open']); };
+          for (let seed = 1; seed <= 6; seed++) await play(seed, null);
+          await play(1, { part: 2 }); // "From The diner"
+          out.missing = ['explosion_close', 'rain_heavy', 'shot_pistol_light', 'step_tile', 'step_water', 'door_open_wood'].filter((id) => !s.assets.has(id)); return out;
+        });
+        assert.deepEqual(seen.runs, [...[1, 2, 3, 4, 5, 6].map((n) => [n, 'ALL SEEN']), [1, 'ALL SEEN']]); assert.deepEqual(seen.missing, []); assert.equal(p.errors[0]?.text, undefined);
+      } finally { await b.close(); free(); }
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  test("a mistake in the game leaves the menus alive: the next demo comes, the player can start and pause, and what cannot go on says so", async () => {
+    const s: any = await Stage.open(game('trouble'), { gpu, page: true, width: 640, height: 480 }), p = s.page;
+    try {
+      const state = () => p.eval(() => { const x = (globalThis as any).__gecamSession; return { phase: x.phase, count: x.count, time: x.run.time, card: document.querySelector('.veil.on .tube p')?.textContent ?? '' }; });
+      const until = async (what: string, ok: (x: any) => boolean, ms = 60000) => { for (const t = Date.now(); ; await wait(100)) { const x = await state().catch(() => null); if (x && ok(x)) return x; if (Date.now() - t > ms) assert.fail(`${what}: ${JSON.stringify(x)}`); } };
+      await until('a second demo after the first one broke', (x) => x.count >= 2 && x.phase === 'title'); await until('three broken demos are enough', (x) => x.count === 3 && x.time > 1.4); await wait(2500); assert.equal((await state()).count, 3);
+      await p.press('Enter', 80); await until('Enter starts a run', (x) => x.phase === 'play'); await until('the mistake a player meets', (x) => x.time > 1.4); await p.press('Escape', 80); await until('Esc pauses', (x) => x.phase === 'pause', 8000);
+      await p.press('Enter', 80); const said = await until('the blue card', (x) => !!x.card); assert.match(said.card, /In update\(\) of TROUBLE/);
+      await wait(1000); await p.press('Space', 80); await until('any button begins afresh', (x) => x.phase === 'title' && x.count === 1);
+      assert.ok(p.errors.length >= 2, 'both mistakes were reported'); assert.ok(p.errors.length < 12, `${p.errors.length} reports are too many`);
+    } finally { await s.close(); }
+  });
+});

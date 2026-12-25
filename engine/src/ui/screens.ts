@@ -304,7 +304,14 @@ export class GameScreens implements Screens {
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
-    try { await this.s.begin(demo, undefined, from); this.s.loop(); } catch (e: any) { this.veil.classList.add('blue'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String(e?.message ?? e).split('\n')[0])}</p></div>`; throw e; } finally { this.busy = false; }
+    try { await this.s.begin(demo, undefined, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; }
+  }
+  /** The game cannot go on: says so on the tape's blue screen, and any button loads the page afresh. */
+  broken(e: unknown): void {
+    this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null);
+    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String((e as any)?.message ?? e).split('\n')[0])}</p><p>${this.input.device === 'touch' ? 'Tap' : 'Press any button'} to rewind the tape.</p></div>`;
+    const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b) => b.pressed))) again(); else requestAnimationFrame(pads); };
+    setTimeout(() => { addEventListener('keydown', again); addEventListener('pointerdown', again); }, 800); pads();
   }
   /** Recordings start with a cut; the title may come up softly. */
   private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on', 'blue'); }

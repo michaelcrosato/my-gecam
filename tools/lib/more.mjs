@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, loadIndex, mentioned, ROOT, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, loadIndex, mayHappen, mentioned, ROOT, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
@@ -13,20 +13,35 @@ async function make(c) {
   console.log(`${c.rel(dir)}/game.ts\nNext: edit it, then  ./gecam play ${c.rel(dir)}`);
 }
 
-/** Runs the game once to learn exactly which library things it uses, then packs those and nothing else. */
-async function buildGame(dir, { stage, seconds = 60, say = () => {} }) {
+/**
+ * Plays the game once from beginning to end, and a moment from each of its checkpoints, to learn which library things and engine parts it uses.
+ * `run` is how that ended: { over, time, where }.
+ */
+async function survey(s, seconds) {
+  await s.call('begin', true); let run, at = 0; do run = await s.call('advance', 15, at ? 0 : 0.1); while (!run.over && (at += 15) < seconds);
+  const parts = new Set(run.parts); let last = run;
+  for (let i = 0; i < run.points.length; i++) if (run.points.indexOf(run.points[i]) === i) { await s.call('resume', i); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
+  return { run, parts, used: last.used, open: last.open };
+}
+/** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. */
+async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
   const { prepareVoices } = await import('./voices.mjs'); await prepareVoices(dir, { stage, say });
-  const items = loadIndex(dir), s = await stage(dir); let st;
-  try { await s.call('begin', true); st = await s.call('advance', seconds, 0.1); } finally { await s.close(); }
-  const written = [...mentioned(dir, items)].filter((id) => !id.startsWith('place:') || items[id]?.always), ids = [...withNeeds(new Set([...st.used, ...written]), items)].filter((id) => !id.includes(':'));
-  const { code } = await bundle(dir, { minify: true, only: new Set([...st.parts, ...st.used, ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
+  const items = loadIndex(dir), s = await stage(dir); let seen;
+  try { seen = await survey(s, seconds); } finally { await s.close(); }
+  const { parts, run } = seen, named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
+  // A place with a seed of its own is the same for ever: what the run used is what it needs, and the noises its doors may still make.
+  const whole = [...new Set([...named, ...parts])].filter((id) => place(id) && items[id] && (seen.open.includes(id) || !parts.has(id))), fixed = [...parts].filter((id) => place(id) && items[id] && !whole.includes(id));
+  const wanted = [...seen.used, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts)], ids = [...withNeeds(new Set(wanted), items)].filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
+  const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index);
   const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
-  return html;
+  const big = whole.map((id) => [id, new Set(kit(id)).size]).filter(([, n]) => n > 100).map(([id]) => `g.place.${id.slice(6)}`);
+  if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);
+  return { html, run };
 }
 async function build(c) {
-  const dir = c.gameDir(), html = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 60), say: (t) => console.log(t) }), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html'));
+  const dir = c.gameDir(), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t) }), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html'));
   fs.writeFileSync(out, html); console.log(`${c.rel(out)}  ${kb(html.length)}`);
 }
 
@@ -34,7 +49,7 @@ async function build(c) {
 async function testGame(c, dir) {
   const { launch } = await import('./chrome.mjs'), lines = []; let bad = 0;
   const check = (ok, what, fix) => { lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n      Fix: ${fix}`}`); if (!ok) bad++; };
-  const file = path.join(dir, 'game.html'); fs.writeFileSync(file, await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur/.test(t)) console.log(t); } }));
+  const file = path.join(dir, 'game.html'), { html: packed, run } = await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); } }); fs.writeFileSync(file, packed);
   const { takeSlot } = await import('./queue.mjs'), free = await takeSlot(), b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     const p = await b.newPage({ width: 1280, height: 720 }), net = []; await p.send('Network.enable'); p.on('Network.requestWillBeSent', (e) => { if (/^https?:/.test(e.request.url)) net.push(e.request.url); });
@@ -60,9 +75,22 @@ async function testGame(c, dir) {
       check((await p.eval(() => __gecamSession.input.device)) === 'pad', 'prompts switch to the controller', 'input.device did not change.');
     }
     if (up) { const lost = await p.eval(() => __gecamSession.screens?.lostOnPhones ?? []); check(!lost.length, 'every control has its place on a phone', `nobody can reach ${lost.map((n) => `"${n}"`).join(', ')} there: one own axis gets the rocker (where the genre has none of its own), own buttons get a button. Make the others buttons ('more', 'less'), or give phones another way: if (g.input.device === 'touch') ...`); }
+    if (up) {
+      // The finished file plays the runs its title screen will show: other seeds than `play`, and only with what was packed.
+      const demos = await p.evalWith({ timeout: 600000 }, async () => {
+        const s = __gecamSession, out = []; s.stop(); s.replays = false; await new Promise((r) => setTimeout(r, 200));
+        for (const seed of [1, 2, 3]) {
+          const t0 = performance.now(), r = { seed, time: 0 }; out.push(r);
+          try { await s.begin(true, seed); for (let n = 1; !s.run.over && s.run.time < 900 && performance.now() - t0 < 60000; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); }
+          r.time = s.run.time; if (r.error) break;
+        }
+        return out;
+      }), wrong = demos.find((d) => d.error);
+      check(!wrong, `the title screen's demos run through (${demos.length} of them)`, wrong ? `seed ${wrong.seed}, ${wrong.time.toFixed(0)} s into the run, where g.demo is true: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
+    }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
   } finally { await b.close(); free(); }
-  const s = await c.stage(dir); try { await s.call('begin', true); let st, at = 0; while (at < 900) { st = await s.call('advance', 15, 0.1); at += 15; if (st.over) break; } check(!!st.over, st.over ? `the autopilot finishes a run: ${st.over.won ? 'won' : 'lost'} after ${st.time.toFixed(0)} s` : 'the autopilot finishes a run', `after 15 minutes the game had not ended. ${(st.where ?? []).join('; ')}. The way there in pictures: ./gecam play ${c.rel(dir)} --seconds 900`); } catch (e) { check(false, 'the autopilot finishes a run', e.message.split('\n')[0]); } finally { await s.close(); }
+  check(!!run.over, run.over ? `the autopilot finishes a run: ${run.over.won ? 'won' : 'lost'} after ${run.time.toFixed(0)} s` : 'the autopilot finishes a run', `after 15 minutes the game had not ended. ${(run.where ?? []).join('; ')}. The way there in pictures: ./gecam play ${c.rel(dir)} --seconds 900`);
   console.log(lines.join('\n')); console.log(bad ? `${bad} problem${bad > 1 ? 's' : ''}.` : 'Ready to ship: ' + c.rel(file)); if (bad) process.exitCode = 1;
 }
 const html = (f) => fs.statSync(f).size;

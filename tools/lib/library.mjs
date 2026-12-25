@@ -28,7 +28,12 @@ export function mentioned(gameDir, items) {
   // Ambiences and effects have short names; they count wherever they stand, also inside a condition or a table.
   const beds = /\bambience\s*\(/.test(text), bursts = /\bfx\s*\.\s*(?:burst|stream)\s*\(/.test(text);
   for (const m of text.matchAll(/(['"`])((?:\\.|(?!\1)[^\\\n])*)\1/g)) { if (Object.hasOwn(items, m[2])) ids.add(m[2]); if (beds && Object.hasOwn(items, 'amb_' + m[2])) ids.add('amb_' + m[2]); if (bursts && Object.hasOwn(items, 'fx:' + m[2])) ids.add('fx:' + m[2]); }
+  const chosen = /\bplace\s*(?:as\s+\w+\s*\)\s*)?\[/.test(text); // g.place[kind]()
   for (const m of text.matchAll(/\bplace\s*\.\s*(\w+)/g)) if (Object.hasOwn(items, 'place:' + m[1])) ids.add('place:' + m[1]);
+  if (chosen) for (const m of text.matchAll(/(['"`])(\w+)\1/g)) if (Object.hasOwn(items, 'place:' + m[2])) ids.add('place:' + m[2]);
+  // What calls bring along by themselves: the bang of a blast, the weapon somebody fights with when none is named.
+  if (/\bblast\s*\(/.test(text)) ids.add('fx:explosion');
+  if (/\.\s*fight\s*\((?:(?!\bweapon\b)[^)])*\)/.test(text)) ids.add('pistol');
   for (const m of text.matchAll(/\bsleeves\s*:\s*['"`](\w+)/g)) for (const [id, it] of Object.entries(items)) if (it.data?.sleeves === m[1]) ids.add(id);
   // A crowd without names takes everyday people: the same ones every time.
   if (/\bcrowd\s*\((?:(?!\bids\b)[^)])*\)/.test(text)) for (const id of CIVILIANS) if (Object.hasOwn(items, id)) ids.add(id);
@@ -39,10 +44,23 @@ export function mentioned(gameDir, items) {
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
 }
-/** Ids the engine asks for by itself, such as footsteps: a build finds them by running the game, nobody has to write them down. */
+/** Ids the engine asks for by itself, such as footsteps: a build finds them, nobody has to write them down. */
 export function engineOwn() {
   const ids = new Set(), walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.ts')) for (const m of fs.readFileSync(p, 'utf8').matchAll(/'([a-z][a-z0-9_]{2,40})'/g)) ids.add(m[1]); } };
   walk(path.join(ROOT, 'engine/src')); return ids;
+}
+const FEET = ['asphalt', 'carpet', 'concrete', 'concrete_run', 'forest', 'glass', 'grass', 'gravel', 'gravel_run', 'leaves', 'metal', 'mud', 'sand', 'snow', 'tile', 'water', 'wood', 'wood_hollow'].map((s) => 'step_' + s);
+/**
+ * What the player may run into though the test run did not: ground nobody walked on, a fall, weather that turns. `parts`: the engine parts in use.
+ * Everything else comes from the kits of places, vehicles and weapons.
+ */
+export function mayHappen(gameDir, items, parts) {
+  const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), ids = [], onFoot = /\.\s*walk\s*\(/.test(text);
+  if (onFoot || parts.has('people')) ids.push(...FEET, 'cloth_move', 'body_fall', 'creak_floor');
+  if (onFoot) ids.push('breath_run', 'breath_panic', 'gasp', 'cough', 'crawl_brush', 'twig_snap', 'torch_switch');
+  if (onFoot || parts.has('people') || parts.has('vehicles') || parts.has('weapons')) ids.push('impact_metal', 'impact_wood', 'impact_thud', 'glass_break', 'glass_bottle', 'splash', 'shovel_dirt', 'car_scrape', 'punch');
+  if (/\b(rain|storm)\b/.test(text)) ids.push('rain_light', 'rain_heavy', 'rain_roof', 'rain_car', 'thunder_far', 'thunder_close', 'wind_howl');
+  return ids.filter((id) => Object.hasOwn(items, id));
 }
 export function withNeeds(ids, items) {
   const all = new Set(), todo = [...ids];

@@ -32,6 +32,8 @@ export class Assets {
   readonly source: AssetSource;
   /** Everything a run asked for: the packer packs exactly this. */
   readonly used = new Set<string>();
+  /** Places without a seed of their own: another run may need other things for them, so the packer takes their whole kit. */
+  readonly open = new Set<string>();
   private static loaders = new Map<string, Loader>();
   private ready = new Map<string, unknown>();
   private pending = new Map<string, Promise<unknown>>();

@@ -11,8 +11,10 @@ const ALL: Record<string, Maker> = { ...nature, ...roads, ...buildings };
 export class Places {
   /** Names of generators used so far, as 'place:forest'. */
   readonly built = new Set<string>();
+  /** What they built, for those who have to find their way in it: pilots look for strips. */
+  readonly standing: Built[] = [];
   constructor(g: Game) {
-    for (const name in ALL) (this as any)[name] = (o?: object) => { this.built.add('place:' + name); return ALL[name](g, o); };
+    for (const name in ALL) (this as any)[name] = (o?: any) => { this.built.add('place:' + name); if (o?.seed === undefined || o.seed === null) (g as any).assets?.open?.add('place:' + name); const made = ALL[name](g, o); this.standing.push(made); return made; };
     return new Proxy(this, {
       get: (t, k) => {
         if (k in t || typeof k === 'symbol' || k === 'step' || k === 'frame' || k === 'end') return (t as any)[k];

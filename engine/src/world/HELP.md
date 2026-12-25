@@ -18,7 +18,7 @@ footsteps, bullet marks, tyre grip and dust.
 ```ts
 g.props.add('sofa_brown', { at: [2, -3], facing: 180 });            // ids: ./gecam find sofa   /  look sofa_brown
 g.props.add('mug', { on: table, at: [0.2, 0.74, 0] });              // `on`: at is in the table's own space
-g.props.scatter(['rock_mossy', 'log_rotten'], { area: { round: [0, 0], radius: 40 }, every: 6, avoid: [{ along: path, width: 3 }] });
+g.props.scatter(['log_seat', 'stone_cairn'], { area: { round: [0, 0], radius: 40 }, every: 6, avoid: [{ along: path, width: 3 }] });
 g.props.picture('flat_posters', { at: [1, 1.6, -3.9], facing: 180, width: 1.2 });   // photographed flat; signs and windows glow at night
 g.props.picture('flat_rug_red', { at: [0, 0], facing: 0, lying: true });
 const m = g.props.material('brick_red'); new THREE.Mesh(geometry, m)  // uv 0..1 = one repeat; m.userData.metres says how big that is

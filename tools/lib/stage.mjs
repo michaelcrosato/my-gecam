@@ -48,11 +48,13 @@ export class Stage {
       s.browser = await launch({ gpu, timeout: 240000, env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
       const { browser } = s; s.unguard = guard(browser.child.pid, ({ bytes }) => { const e = new Error(`the game took ${inGB(bytes)} of memory and was stopped before it could take the computer down\n  Fix: something is made again and again without end: look for a while or for loop that never finishes, and for things that update(), autopilot() or g.every add in every step (props.add, fx, new arrays).`); s.stopped = e; browser.cdp.fail(e); browser.kill(); });
       s.page = await s.browser.newPage({ width, height, seed, mobile, userAgent: mobile ? 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36' : undefined });
+      // Only a debugger that was there before can stop a loop that never ends: see #stuck.
+      s.page.on('Debugger.paused', (e) => { const look = s.look; s.look = null; if (look) look(e.callFrames); else void s.page.send('Debugger.resume').catch(() => {}); }); await s.page.send('Debugger.enable'); await s.page.send('Debugger.setPauseOnExceptions', { state: 'none' });
       await s.page.goto(s.server.url, { timeout: 60000 });
       if (page) { // the game itself may fail while it builds its world: say so at once instead of waiting for a title that never comes
         for (const t0 = Date.now(); ; await new Promise((r) => setTimeout(r, 150))) { if (await s.page.eval(() => globalThis.__gecamSession?.phase === 'title')) return s; const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 240000) throw new Error('the title screen did not come within four minutes'); }
       }
-      await s.page.waitFor(() => !!globalThis.gecam, { timeout: 60000 }).catch((e) => { throw s.problem() ?? e; });
+      for (const t0 = Date.now(); !(await s.page.eval(() => !!globalThis.gecam)); await new Promise((r) => setTimeout(r, 100))) { const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 60000) throw new Error('the game did not start within a minute'); }
       await s.call('load');
     } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir, s.where)); await s.browser?.close(); await s.server?.close(); throw p; }
     return s;
@@ -60,7 +62,28 @@ export class Stage {
   /** First thing that went wrong inside the page, if anything did. */
   problem() { if (this.stopped) return this.stopped; const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir, this.where)) : null; }
   async call(name, ...args) {
-    try { const r = await this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args); const p = this.problem(); if (p) throw p; return r; } catch (e) { throw this.problem() ?? new Error(explain(e, this.dir, this.where)); }
+    let over = false; const answer = this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args);
+    try { const r = await Promise.race([answer, this.#stuck(() => over)]); const p = this.problem(); if (p) throw p; return r; } catch (e) { answer.catch(() => {}); throw this.problem() ?? (e.told ? e : new Error(explain(e, this.dir, this.where))); } finally { over = true; }
+  }
+  /**
+   * Slow is not stuck. Stuck is when the same step of the game is still at it twelve seconds later: then the line on which it turns round is worth more
+   * than a time limit. Building a world may take longer. Fails with that line, or never answers.
+   */
+  #stuck(over) {
+    const wait = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); }), never = new Promise(() => {});
+    const look = async () => {
+      const frames = await Promise.race([new Promise((r) => { this.look = r; void this.page.send('Debugger.pause').catch(() => {}); }), wait(4000)]); if (!frames) return null; // nothing runs: it waits for the graphics card
+      try { const { result } = await this.page.send('Debugger.evaluateOnCallFrame', { callFrameId: frames[0].callFrameId, expression: 'globalThis.gecam?.session?.count + ":" + globalThis.gecam?.session?.run?.time', returnByValue: true }); return { at: result.value, frames }; } finally { await this.page.send('Debugger.resume').catch(() => {}); }
+    };
+    return (async () => {
+      for (await wait(20000); !over(); await wait(15000)) {
+        const first = await look().catch(() => null); if (!first) continue; await wait(/:0$/.test(first.at) ? 40000 : 12000); if (over()) break;
+        const then = await look().catch(() => null); if (!then || over() || then.at !== first.at) continue;
+        const lines = then.frames.map((f) => ({ p: this.where(f.location.lineNumber + 1, f.location.columnNumber + 1), name: f.functionName })).filter((x) => x.p?.file.startsWith(this.dir + path.sep)); if (!lines.length) continue;
+        throw Object.assign(new Error(`a loop that never ends, ${(+then.at.split(':')[1]).toFixed(1)} s into the run\n${lines.slice(0, 3).map(({ p, name }) => `    at ${path.relative(process.cwd(), p.file)}:${p.line}${name ? ` (${name})` : ''}`).join('\n')}\n  Fix: nothing in the world moves while a loop is running, so what it waits for never comes. In a sequence wait with: yield () => door.open. In update() write an if instead of a while.`), { told: true });
+      }
+      return never;
+    })();
   }
   /**
    * What the player sees: the recording, and over it goal, tips, prompts and questions. The page itself is only photographed while something of that is up. Straight from Chrome
