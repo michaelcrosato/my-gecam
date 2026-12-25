@@ -72,7 +72,11 @@ export function pagesOf(dir: string, first: Record<string, string> = {}) {
       /** Waits until this is what it should be, or says what it is instead. */
       async becomes(fn: () => Promise<unknown>, want: unknown, what?: string) { let now: unknown; for (const t = Date.now(); Date.now() - t < patience && !p.errors.length; await wait(20)) if (isDeepStrictEqual((now = await fn()), want)) return; assert.deepEqual(said(), []); assert.deepEqual(now, want, what); },
       until: (want: string) => h.soon(`the game never got to "${want}"`, async () => (await phase()) === want, async () => `it is at "${await phase()}"`),
-      async see(sel: string) { let b: any; await h.soon(`nothing on the screen matches ${sel}`, async () => (b = await p.eval((s: string) => { const e = [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden').at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.x, w: r.width }; }, sel))); return b as { x: number; y: number; l: number; w: number }; },
+      /** Where it is as soon as it stands still: what has just come up is laid out in the next round only, and a finger would come down beside it. */
+      async see(sel: string) {
+        const at = (): Promise<{ x: number; y: number; l: number; w: number } | null> => p.eval((s: string) => { const e = [...document.querySelectorAll(s)].filter((x) => x.getClientRects().length && getComputedStyle(x).visibility !== 'hidden').at(-1); if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, l: r.x, w: r.width }; }, sel);
+        let a: any, b: any; await h.soon(`nothing on the screen matches ${sel}`, async () => { if (!(a = await at())) return false; await beat(1); return !!(b = await at()) && Math.hypot(a.x - b.x, a.y - b.y) < 3; }, async () => (a ? 'It is there, but never stands still' : '')); return b as { x: number; y: number; l: number; w: number };
+      },
       focus: () => p.eval(() => [...document.querySelectorAll('.menu:not(.behind) .menu-item.focus')].at(-1)?.getAttribute('data-id')),
       // One press each, down and up again before anything can take it for a held key: menus run on by themselves while one is held.
       async key(code: string) { await Promise.all([p.keyDown(code), p.keyUp(code)]); await beat(); },

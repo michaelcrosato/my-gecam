@@ -1,6 +1,6 @@
 import { game } from 'gecam';
 
-/** One place at a time, globalThis.pits says which: tests/buildings-doors.test.ts looks for hollows in it that one can get into on foot and not out of again. */
+/** One place at a time, globalThis.pits says which: tests/buildings-ask.test.ts looks for hollows in it that one can get into on foot and not out of again. */
 export default game({
   title: 'PITS', controls: 'walk', date: '1994-05-20 14:05',
   build(g) {
