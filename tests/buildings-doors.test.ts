@@ -8,8 +8,10 @@ import { Stage } from '../tools/lib/stage.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..'), gpu = process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined;
 const HOMES = ['rowhouse', 'house', 'ranch', 'cabin', 'ruin', 'flat'];
+/** Without a graphics card, on a small machine, everything takes ten times as long: a sample there, the whole of it here. */
+const soft = !!gpu, SEEDS = soft ? 3 : 12, LIMIT = soft ? 2400000 : 1200000;
 
-describe('on foot', { timeout: 1200000 }, () => {
+describe('on foot', { timeout: LIMIT }, () => {
   let s: any; before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/doors'), { gpu, width: 320, height: 240 }); }); after(async () => { await s?.close(); });
   /** Plays tests/games/doors to its end: how many ways he went, and where he was held up. */
   const go = async (o: object): Promise<{ ways: number; bad: string[] }> => {
@@ -18,17 +20,17 @@ describe('on foot', { timeout: 1200000 }, () => {
   };
   test('past, in and out of every shop from many sides, with the doors open, shut and locked, seen by himself or by whoever films him', async () => {
     const all: string[] = []; let n = 0; const modes = [{ state: 'as built' }, { state: 'shut', filmed: true }, { state: 'open', run: true }, { state: 'locked', filmed: true, run: true }];
-    for (const name of ['shop', 'diner', 'office', 'warehouse', 'gardenCentre', 'shop_in_a_street', 'diner_in_a_street', 'office_in_a_street']) for (const m of modes) { const r = await go({ of: name, every: 9, ...m }); n += r.ways; all.push(...r.bad); }
-    assert.deepEqual(all, []); assert.ok(n > 700, `${n} ways`);
+    for (const name of ['shop', 'diner', 'office', 'warehouse', 'gardenCentre', 'shop_in_a_street', 'diner_in_a_street', 'office_in_a_street']) for (const m of soft ? modes.slice(1, 2) : modes) { const r = await go({ of: name, every: 9, ...m }); n += r.ways; all.push(...r.bad); }
+    assert.deepEqual(all, []); assert.ok(n > (soft ? 150 : 700), `${n} ways`);
   });
   test('somebody who has walked round him with the camera again and again does not make him turn on the spot', async () => { for (const turned of [3, -3]) { const r = await go({ of: 'shop', state: 'shut', filmed: true, every: 40, turned }); assert.deepEqual(r.bad, []); assert.ok(r.ways > 5); } });
   // A valid way is not enough: his body has to get through, past furniture and leaves that stand ajar, whatever lies about.
-  for (const name of HOMES) test(`through every door of the ${name}, between all doors of a room and from room to room: twelve of them, clutter 0.8 and 1`, async () => {
-    const all: string[] = []; let n = 0; for (let k = 0; k < 12; k++) { const r = await go({ of: name, all: true, clutter: k % 2 ? 1 : 0.8, seed: `walk ${k}` }); n += r.ways; all.push(...r.bad); } assert.deepEqual(all, []); assert.ok(n > 500, `${n} ways`);
+  for (const name of HOMES) test(`through every door of the ${name}, between all doors of a room and from room to room, clutter 0.8 and 1`, async () => {
+    const all: string[] = []; let n = 0; for (let k = 0; k < SEEDS; k++) { const r = await go({ of: name, all: true, clutter: k % 2 ? 1 : 0.8, seed: `walk ${k}` }); n += r.ways; all.push(...r.bad); } assert.deepEqual(all, []); assert.ok(n > (500 * SEEDS) / 12, `${n} ways`);
   });
 });
 
-describe('what a building is asked', { timeout: 600000 }, () => {
+describe('what a building is asked', { timeout: LIMIT }, () => {
   let s: any; before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/doors'), { gpu, width: 320, height: 240 }); }); after(async () => { await s?.close(); });
   /** Builds it, and asks: `b` the building, `g` the game, `steps(n)`. */
   const ask = async <T>(o: object, fn: (b: any, g: any, steps: (n: number) => void, a: any) => T, a: unknown = null): Promise<T> => {
@@ -93,17 +95,17 @@ test('without power the fridge in the surroundings falls silent, and nothing els
   b.set({ where: 'in', layers: [['room_quiet', 1], ['room_fridge', 0.45]] }, 1, 1); assert.deepEqual([gains(false), gains(true), gains(false)], [[true, true], [true, false], [true, true]]);
 });
 
-describe('trees', { timeout: 600000 }, () => {
+describe('trees', { timeout: LIMIT }, () => {
   let s: any; before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/homes'), { gpu, width: 320, height: 240 }); await s.call('begin', false, 1); await s.call('advance', 0.2, 0); }); after(async () => { await s?.close(); });
   /** Builds a place and counts the trees within so many metres of its ground, as the world knows it, and in all. Pots and bushes are none. */
-  const planted = async (kind: string, o: object, reach = 29.9): Promise<{ near: number; all: number; close: number; error?: string }> => { await s.call('begin', false, 1); await s.call('advance', 0.3, 0.3); await s.page.send('HeapProfiler.collectGarbage'); return s.page.eval(`(({ kind, o, reach }) => { const x = gecam.session, b = x.state, g = x.run, list = [], plant = g.place.trees, V = g.player.position.constructor; g.place.trees = (q) => { for (const t of q.at) if (t.kind !== 'bush' && t.height >= 2.5) list.push([q.within, new V(...t.at)]); return plant.call(g.place, q); };
+  const planted = async (kind: string, o: object, reach = 29.9): Promise<{ near: number; all: number; close: number; error?: string }> => { await s.call('begin', false, 1); await s.call('advance', 0.3, soft ? 0.02 : 0.3); await s.page.send('HeapProfiler.collectGarbage'); return s.page.eval(`(({ kind, o, reach }) => { const x = gecam.session, b = x.state, g = x.run, list = [], plant = g.place.trees, V = g.player.position.constructor; g.place.trees = (q) => { for (const t of q.at) if (t.kind !== 'bush' && t.height >= 2.5) list.push([q.within, new V(...t.at)]); return plant.call(g.place, q); };
     let error; try { b.make(kind, o); } catch (e) { error = e.message; } finally { delete g.place.trees; if (g.place.trees !== plant) g.place.trees = plant; } let close = 99; const near = list.map(([o, p]) => { o.updateWorldMatrix(true, false); return o.localToWorld(p); }).filter((p) => g.world.claims.some((c) => c.out(p.x, p.z) < reach)); near.forEach((p, i) => near.slice(i + 1).forEach((q) => { close = Math.min(close, Math.hypot(p.x - q.x, p.z - q.z)); })); return { near: near.length, all: list.length, close, error }; })(${JSON.stringify({ kind, o, reach })})`); };
   test('`trees` means so many on the ground of a place, false none, and leaves the woods in the distance alone', async () => {
-    const bad: string[] = []; for (const kind of ['house', 'rowhouse', 'cabin', 'shop', 'diner', 'gardenCentre', 'town']) {
+    const bad: string[] = []; for (const kind of soft ? ['house', 'rowhouse', 'gardenCentre'] : ['house', 'rowhouse', 'cabin', 'shop', 'diner', 'gardenCentre', 'town']) {
       const reach = kind === 'town' ? 150 : 29.9, usual = await planted(kind, { seed: 'grove' }, reach), none = await planted(kind, { seed: 'grove', trees: false }, reach); if (none.near) bad.push(`${kind}: trees: false leaves ${none.near}`); if (kind !== 'rowhouse' && !(none.all > 80)) bad.push(`${kind}: the horizon is bare`); if (usual.error || none.error) bad.push(`${kind}: ${usual.error ?? none.error}`);
-      for (const n of [1, 3, 8]) { const r = await planted(kind, { seed: 'grove', trees: n }, reach); if (r.near !== n) bad.push(`${kind}: trees: ${n} gives ${r.near} ${r.error ?? ''}`); if (r.close < 0.8) bad.push(`${kind}: two of ${n} trees ${r.close.toFixed(1)} m apart`); }
+      for (const n of soft ? [3] : [1, 3, 8]) { const r = await planted(kind, { seed: 'grove', trees: n }, reach); if (r.near !== n) bad.push(`${kind}: trees: ${n} gives ${r.near} ${r.error ?? ''}`); if (r.close < 0.8) bad.push(`${kind}: two of ${n} trees ${r.close.toFixed(1)} m apart`); }
     }
-    for (const kind of ['main', 'rowhouses', 'suburb']) for (const n of [false, 6, 20]) { const r = await planted('street', { kind, length: 90, life: 0, cars: 0, seed: 'grove', trees: n }); if (r.near !== (n || 0)) bad.push(`a ${kind} street: trees: ${n} gives ${r.near} ${r.error ?? ''}`); }
+    for (const kind of ['main', 'rowhouses', 'suburb']) for (const n of soft ? [6] : [false, 6, 20]) { const r = await planted('street', { kind, length: 90, life: 0, cars: 0, seed: 'grove', trees: n }); if (r.near !== (n || 0)) bad.push(`a ${kind} street: trees: ${n} gives ${r.near} ${r.error ?? ''}`); }
     assert.deepEqual(bad, []);
   });
   test('where nothing grows or no more fit it says so', async () => {
@@ -112,7 +114,7 @@ describe('trees', { timeout: 600000 }, () => {
   });
 });
 
-describe('the ground', { timeout: 600000 }, () => {
+describe('the ground', { timeout: LIMIT }, () => {
   let s: any; before(async () => { s = await Stage.open(path.join(ROOT, 'tests/games/pits'), { gpu, width: 320, height: 240 }); }); after(async () => { await s?.close(); });
   test('nowhere does one get into a hollow and not out again: behind the shops, round the ends of a street, beside the paving', async () => {
     const names = ['main', 'rowhouses', 'suburb', 'tokyo', 'town', 'desertTown', 'shop', 'diner', 'office', 'warehouse', 'gardenCentre', 'house', 'ranch', 'house_alone', 'house_without_garden', 'rowhouse', 'rowhouse_alone', 'cabin'], bad: string[] = [];

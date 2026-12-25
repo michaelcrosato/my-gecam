@@ -133,8 +133,8 @@ function meanColour(g: BufferGeometry): number[] | null {
   const c = g.attributes.color; if (!c) { means.set(g, null); return null; }
   m = [0, 0, 0]; for (let i = 0; i < c.count; i++) { m[0] += c.getX(i) / c.count; m[1] += c.getY(i) / c.count; m[2] += c.getZ(i) / c.count; } means.set(g, m); return m;
 }
-/** Changes when corners, order, drawn part or instance colours do. */
-function stateOf(o: Mesh, colours = true): number { const g = o.geometry, r = g.drawRange, c = (o as InstancedMesh).instanceColor; return (((g.attributes.position as any).version * 31 + ((g.index as any)?.version ?? 0)) * 31 + r.start) * 31 + (Number.isFinite(r.count) ? r.count : 0) + (colours && c ? c.version * 0.0001 : 0); }
+/** Changes when corners, order, drawn part or instance colours do. Interleaved corners carry their version one level down; without it this was NaN, which never equals itself, and such a model was entered anew in every picture. */
+function stateOf(o: Mesh, colours = true): number { const g = o.geometry, r = g.drawRange, c = (o as InstancedMesh).instanceColor; const p = g.attributes.position as any; return (((p.version ?? p.data?.version ?? 0) * 31 + ((g.index as any)?.version ?? 0)) * 31 + r.start) * 31 + (Number.isFinite(r.count) ? r.count : 0) + (colours && c ? c.version * 0.0001 : 0); }
 function moved(o: Object3D, e: Entry): boolean {
   const a = o.matrixWorld.elements, b = e.last;
   for (let i = 0; i < 16; i++) if (Math.abs(a[i] - b[i]) > 1e-7 * (1 + Math.abs(a[i]))) { b.set(a); return true; }

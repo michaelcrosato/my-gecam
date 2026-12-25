@@ -103,7 +103,7 @@ class Rig {
   private own(action: string): boolean { return !!(this.g.input as any)?.actionNames?.().includes(action); }
   /** And he works the iris: for whom he films. Home camcorders, dashcams and security cameras are left to their light meter. */
   private expose(): void {
-    const e = this.view.electronics, m = this.view.model, p = this.holder?.face; e.spot = null; e.wheel = m.electronics.afSeconds === 0 && m.lens.zoom > 6 && !this.own('whiteBalance') && (this.sun > 0.01 && ((this.g as any).made?.get('sound')?.room?.roof ?? 0) < 0.5 ? 'day' : true); if (!p || m.electronics.afSeconds > 0 || !(m.lens.zoom > 6) || e.manual.exposure !== undefined) return;
+    const e = this.view.electronics, m = this.view.model, p = this.holder?.face; e.spot = null; e.wheel = m.electronics.afSeconds === 0 && m.lens.zoom > 6 && !this.own('whiteBalance') && (this.sun > 0.09 && ((this.g as any).made?.get('sound')?.room?.roof ?? 0) < 0.5 ? 'day' : true); if (!p || m.electronics.afSeconds > 0 || !(m.lens.zoom > 6) || e.manual.exposure !== undefined) return;
     const v = new Vector3(p.x, p.y + 0.03, p.z).sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert()), far = -v.z; if (far < 0.4) return; // face and neck
     const tx = Math.tan((m.lens.fov * Math.PI) / 360) / e.zoom, ty = tx * 0.75; e.spot = { x: v.x / far / tx, y: -v.y / far / ty, w: 0.13 / far / tx, h: 0.19 / far / ty };
   }

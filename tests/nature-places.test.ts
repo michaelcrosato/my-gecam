@@ -5,13 +5,15 @@ import { after, before, describe, test } from 'node:test';
 import { decodePng } from '../tools/lib/png.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
 
-describe('lands', { timeout: 1200000 }, () => {
+// Without a graphics card a picture takes seconds: then as few as show whether something is there.
+const soft = process.env.GC_GPU === 'swiftshader', some = (t: number): [number, number] => [t, soft ? 0.05 : t];
+describe('lands', { timeout: soft ? 2400000 : 1200000 }, () => {
   let s: any; const on = <T>(fn: (b: any, g: any, a: any) => T, a: unknown = null): Promise<T> => s.page.eval(`((f, a) => f(gecam.session.state, gecam.session.run, a))(${fn}, ${JSON.stringify(a)})`);
-  const begin = async (land: object, seed = 1) => { await s.page.evalWith({}, (l: object) => { (globalThis as any).land = l; }, land); await s.call('begin', true, seed); await s.call('advance', 0.3, 0.3); };
+  const begin = async (land: object, seed = 1) => { await s.page.evalWith({}, (l: object) => { (globalThis as any).land = l; }, land); await s.call('begin', true, seed); await s.call('advance', ...some(0.3)); };
   /** The picture as 32 x 24 grey values, 100 on average: the iris of the camera is still on its way when something large comes or goes. */
-  const look = async () => { await s.call('advance', 1.6, 1.6); const { data, width: w, height: h } = decodePng(await s.photo(undefined, 320, 240)), out = new Float64Array(768); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; out[Math.floor((y * 24) / h) * 32 + Math.floor((x * 32) / w)] += (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / ((w / 32) * (h / 24)); } const mean = out.reduce((a, v) => a + v) / 768; return out.map((v) => (v * 100) / mean); };
+  const look = async () => { await s.call('advance', 1.6, soft ? 0.12 : 1.6); const { data, width: w, height: h } = decodePng(await s.photo(undefined, 320, 240)), out = new Float64Array(768); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; out[Math.floor((y * 24) / h) * 32 + Math.floor((x * 32) / w)] += (0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]) / ((w / 32) * (h / 24)); } const mean = out.reduce((a, v) => a + v) / 768; return out.map((v) => (v * 100) / mean); };
   const apart = (a: Float64Array, b: Float64Array) => a.reduce((n, v, i) => n + Math.abs(v - b[i]), 0) / a.length;
-  before(async () => { s = await Stage.open(path.join(import.meta.dirname, 'nature-places'), { gpu: process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined, width: 320, height: 240 }); });
+  before(async () => { s = await Stage.open(path.join(import.meta.dirname, 'nature-places'), { gpu: soft ? 'swiftshader' : undefined, width: 320, height: 240 }); });
   after(async () => { await s?.close(); });
 
   for (const [kind, o, from] of [['forest', { size: 90, seed: 3 }, 40], ['forest', { size: 60, seed: 8, kind: 'spruce', hills: 1, stream: true, at: [30, -20] }, 0], ['park', { size: 100 }, 30], ['countryside', { size: 120 }, 100], ['desert', { size: 100 }, 190], ['shore', { size: 100 }, 20]] as const) test(`one gets to the end of a ${kind} on foot and no farther (${JSON.stringify(o)})`, async () => {
@@ -21,13 +23,13 @@ describe('lands', { timeout: 1200000 }, () => {
     }
   });
   test('every kind of wood grows, sparse and dense, with everything it is made of', async () => {
-    for (const kind of ['autumn', 'summer', 'bare', 'pine', 'spruce', 'birch', 'rain']) for (const o of [{}, { undergrowth: 2, density: 1.3, stream: true }]) { await begin({ forest: { size: 40, seed: 6, kind, ...o } }); const n = await on((b) => b.all.forest.trees.length); assert.ok(n > 60, `${kind}: ${n} trunks`); }
+    for (const kind of ['autumn', 'summer', 'bare', 'pine', 'spruce', 'birch', 'rain']) for (const o of soft && kind !== 'autumn' && kind !== 'pine' ? [{ undergrowth: 2, stream: true }] : [{}, { undergrowth: 2, density: 1.3, stream: true }]) { await begin({ forest: { size: 40, seed: 6, kind, ...o } }); const n = await on((b) => b.all.forest.trees.length); assert.ok(n > 60, `${kind}: ${n} trunks`); }
   });
   test('whatever is taken away takes everything along, in any order', async () => {
     await begin({}); const empty = await on((b) => b.count());
     for (const land of [{ forest: { size: 60, seed: 2 } }, { park: { size: 60 } }, { countryside: { size: 80 } }, { desert: { size: 60 } }, { shore: { size: 60 } }, { wilderness: { seed: 2, strips: 2, lit: true } }, { trees: { at: [[893, 893], [905, 890]], kind: ['maple', 'bush'] } }, { cabin: { at: [900, 880] }, trees: { at: [[8, 9], [-9, 8]], kind: 'fir', within: 'cabin' } }] as Record<string, any>[]) {
-      const kind = Object.keys(land)[0]; await on((b, _g, a) => b.make(a), land); await s.call('advance', 0.4, 0.4); const full = await on((b) => b.count()); assert.ok(full.meshes > empty.meshes + 3 && full.still > empty.still, `${kind} has not been built: ${JSON.stringify(full)}`);
-      await on((b, g, a) => { g.world.remove(b.all[a].object); if (a === 'forest') g.player.warp([900, 900], 0); }, kind); await s.call('advance', 0.3, 0.3); const left = await on((b) => b.count()); assert.deepEqual(left, empty, `${kind} left something behind`); if (kind !== 'trees' && kind !== 'cabin') assert.ok(Number.isFinite(await on((b, _g, a) => b.all[a].height(3, 4), kind)), 'how high it was one may still ask');
+      const kind = Object.keys(land)[0]; await on((b, _g, a) => b.make(a), land); await s.call('advance', ...some(0.4)); const full = await on((b) => b.count()); assert.ok(full.meshes > empty.meshes + 3 && full.still > empty.still, `${kind} has not been built: ${JSON.stringify(full)}`);
+      await on((b, g, a) => { g.world.remove(b.all[a].object); if (a === 'forest') g.player.warp([900, 900], 0); }, kind); await s.call('advance', ...some(0.3)); const left = await on((b) => b.count()); assert.deepEqual(left, empty, `${kind} left something behind`); if (kind !== 'trees' && kind !== 'cabin') assert.ok(Number.isFinite(await on((b, _g, a) => b.all[a].height(3, 4), kind)), 'how high it was one may still ask');
     }
   });
   test('a hidden wood is out of the picture and quiet, and comes back as it was', async () => {
@@ -35,13 +37,13 @@ describe('lands', { timeout: 1200000 }, () => {
     assert.equal(await on((b) => b.crowns(1e4)), 0); await on((b) => { b.all.forest.object.visible = true; }); const again = await look(); assert.ok(apart(wood, again) < apart(wood, none) * 0.25, `shown again: ${apart(wood, again).toFixed(1)}`);
   });
   test('trees by a house: given the house itself they stand by it, and they are hidden and go with it alone', async () => {
-    await begin({ cabin: { at: [900, 880] }, trees: { at: [[14.3, 4.2], [-15.4, 6.3]], kind: 'fir', height: 7, within: 'cabin' } }); await on((b, g) => { b.other = g.place.trees({ at: [[909.2, 906.4]], kind: 'maple' }); }); await s.call('advance', 0.3, 0.3);
+    await begin({ cabin: { at: [900, 880] }, trees: { at: [[14.3, 4.2], [-15.4, 6.3]], kind: 'fir', height: 7, within: 'cabin' } }); await on((b, g) => { b.other = g.place.trees({ at: [[909.2, 906.4]], kind: 'maple' }); }); await s.call('advance', ...some(0.3));
     const at = () => on((b, g) => { const v = g.cam.position.clone(), o: string[] = []; g.scene.traverseVisible((q: any) => { if (q.isInstancedMesh && q.name === 'crowns') { const m = q.matrixWorld.clone(); for (let i = 0; i < q.count; i++) { q.getMatrixAt(i, m); m.premultiply(q.matrixWorld); v.setFromMatrixPosition(m); o.push(`${v.x.toFixed(1)},${v.z.toFixed(1)}`); } } }); return o.filter((p) => ['914.3,884.2', '884.6,886.3', '909.2,906.4'].includes(p)).sort(); });
-    const all = await at(); assert.equal(all.length, 3, `trees at ${all}`); await on((b) => { b.all.cabin.object.visible = false; }); await s.call('advance', 0.1, 0.1); assert.deepEqual(await at(), ['909.2,906.4']); await on((b, g) => { g.world.remove(b.all.cabin.object); }); await s.call('advance', 0.1, 0.1); assert.deepEqual(await at(), ['909.2,906.4']);
+    const all = await at(); assert.equal(all.length, 3, `trees at ${all}`); await on((b) => { b.all.cabin.object.visible = false; }); await s.call('advance', ...some(0.1)); assert.deepEqual(await at(), ['909.2,906.4']); await on((b, g) => { g.world.remove(b.all.cabin.object); }); await s.call('advance', ...some(0.1)); assert.deepEqual(await at(), ['909.2,906.4']);
     for (const bad of ['7', '{}', '"house"']) assert.match(await s.page.eval(`(() => { try { gecam.session.run.place.trees({ at: [[1, 2]], within: ${bad} }); return 'planted'; } catch (e) { return e.message; } })()`), /neither a place nor an object/);
   });
   test('a wood of 420 m runs, and its shade comes along', async () => {
-    await begin({ forest: { size: 420, seed: 4 } }); for (const at of [[0, 0], [185, 185], [-190, 20]]) { await on((b, _g, a) => b.send(a), at); await s.call('advance', 0.3, 0.3); const n = await on((b, g) => [b.crowns(90), g.engine.rays.stats.still, g.engine.rays.stats.moving]); assert.ok(n[0] > 900, `only ${n[0]} crowns within 90 m of ${at}`); assert.ok(n[1] < 12000 && n[2] < 300, `${n[1]} still and ${n[2]} moving`); }
+    await begin({ forest: { size: 420, seed: 4 } }); for (const at of [[0, 0], [185, 185], [-190, 20]]) { await on((b, _g, a) => b.send(a), at); await s.call('advance', ...some(0.3)); const n = await on((b, g) => [b.crowns(90), g.engine.rays.stats.still, g.engine.rays.stats.moving]); assert.ok(n[0] > 900, `only ${n[0]} crowns within 90 m of ${at}`); assert.ok(n[1] < 12000 && n[2] < 300, `${n[1]} still and ${n[2]} moving`); }
   });
   test('a road through a wood keeps its trees at its side', async () => {
     await begin({ forest: { size: 130, kind: 'pine', paths: 0, seed: 5 }, road: { along: [[-60, 45], [-15, 15], [20, -20], [60, -50]], land: false } }); const n = await on((b) => b.onRoad(2.6, 12)); assert.equal(n.on, 0, `${n.on} trunks on the road`); assert.ok(n.beside > 60, `only ${n.beside} trunks beside it`);
@@ -56,8 +58,8 @@ describe('lands', { timeout: 1200000 }, () => {
     for (const land of [{ cabin: { at: [16, -14], facing: 180 }, forest: { size: 100, seed: 3 } }, { forest: { size: 100, seed: 3 }, cabin: { at: [16, -14], facing: 180 } }, { cabin: { at: [0, -30], facing: 180 }, shore: { size: 120 } }]) { await begin(land); for (const h of await on((b) => b.sill())) assert.ok(h > -0.12 && h < 0.95, `${Object.keys(land)}: the ground lies ${h.toFixed(2)} m below the sill`); }
   });
   test('leaves fall in an autumn wood, but not in the cabin', async () => {
-    await begin({ forest: { size: 90, seed: 3, kind: 'autumn' }, cabin: { at: [10, -12] } }); await on((b) => b.send([-20, 20])); await s.call('advance', 0.6, 0.6); const out = await on((b) => b.leaves()); assert.ok(out.seen > 15, `${out.seen} leaves outside`);
-    await on((b, g) => { const r = b.all.cabin.spots.living; g.player.warp([r.x, r.y, r.z], 0); }); await s.call('advance', 0.6, 0.6); for (let i = 0; i < 5; i++) { await s.call('advance', 0.2, 0.2); const l = await on((b) => b.leaves()); assert.ok(l.under <= 1, `${l.under} of ${l.seen} leaves fall under the roof`); }
+    await begin({ forest: { size: 90, seed: 3, kind: 'autumn' }, cabin: { at: [10, -12] } }); await on((b) => b.send([-20, 20])); await s.call('advance', ...some(0.6)); const out = await on((b) => b.leaves()); assert.ok(out.seen > 15, `${out.seen} leaves outside`);
+    await on((b, g) => { const r = b.all.cabin.spots.living; g.player.warp([r.x, r.y, r.z], 0); }); await s.call('advance', ...some(0.6)); for (let i = 0; i < 5; i++) { await s.call('advance', ...some(0.2)); const l = await on((b) => b.leaves()); assert.ok(l.under <= 1, `${l.under} of ${l.seen} leaves fall under the roof`); }
   });
   test('mist thins out when night comes, also over a wood that was built by day, and what the game sets stays', async () => {
     await begin({ forest: { size: 50, kind: 'pine', seed: 2 } }); const haze = () => on((_b, g) => g.sky.haze), to = async (t: string) => { await on((_b, g, a) => { g.sky.time = a; }, t); await s.call('advance', 0.1, 0); return haze(); }, day = await haze(), night = await to('1994-10-21 23:30');
@@ -67,6 +69,6 @@ describe('lands', { timeout: 1200000 }, () => {
     const print = async (o: object, seed: number) => { await begin({ forest: { size: 50, ...o } }, seed); return on((b) => b.print()); }; const a = await print({ seed: 7 }, 1), b = await print({ seed: 7 }, 2), c = await print({}, 1), d = await print({}, 2), e = await print({}, 1); assert.equal(a, b); assert.notEqual(c, d); assert.equal(c, e, 'the same run is the same wood'); assert.notEqual(a, c);
   });
   test('who ducks into the sea sees water', async () => {
-    await begin({ shore: { size: 100 } }); const sea = () => on((_b, g) => [g.scene.getObjectByName('under water').visible, g.scene.getObjectByName('sea').visible]); await on((b, g) => { const p = b.all.shore; let z = 20; while (p.toEnd([0, z]) > 0.3) z += 0.1; b.send([0, z], 180); g.cam.held('shoulder'); }); await s.call('advance', 0.5, 0.5); assert.deepEqual(await sea(), [false, true], 'standing, the water is at his chest'); await on((_b, g) => { const down = () => { g.engine.eye.position.y = -0.6; }; g.engine.use('diver', { step: down, frame: down }, 8.5); }); await s.call('advance', 0.3, 0.3); assert.deepEqual(await sea(), [true, false]);
+    await begin({ shore: { size: 100 } }); const sea = () => on((_b, g) => [g.scene.getObjectByName('under water').visible, g.scene.getObjectByName('sea').visible]); await on((b, g) => { const p = b.all.shore; let z = 20; while (p.toEnd([0, z]) > 0.3) z += 0.1; b.send([0, z], 180); g.cam.held('shoulder'); }); await s.call('advance', ...some(0.5)); assert.deepEqual(await sea(), [false, true], 'standing, the water is at his chest'); await on((_b, g) => { const down = () => { g.engine.eye.position.y = -0.6; }; g.engine.use('diver', { step: down, frame: down }, 8.5); }); await s.call('advance', ...some(0.3)); assert.deepEqual(await sea(), [true, false]);
   });
 });

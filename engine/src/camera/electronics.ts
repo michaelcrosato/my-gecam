@@ -45,7 +45,7 @@ export class Electronics {
   outlook = false;
   /**
    * Somebody turns the filter wheel: machines without automatics have two settings, daylight and lamps, and he changes over a few seconds after he has come into other light.
-   * 'day': he stands in the open by day and knows it, however golden the evening and brown the wood.
+   * 'day': he stands in the open by day and knows it, however golden the evening and brown the wood. In the last light, five degrees above the horizon, he goes by what he sees.
    */
   wheel: boolean | 'day' = false;
   private lamps = false;

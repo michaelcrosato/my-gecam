@@ -44,3 +44,13 @@ test('what comes in and moves in the very next step counts as moving at once', (
   const birds = boxes(9); scene.add(birds); assert.deepEqual(draw(), [10, 6]); birds.setMatrixAt(4, new THREE.Matrix4().makeTranslation(0, 3, 0)); birds.instanceMatrix.needsUpdate = true; assert.deepEqual(draw(), [1, 15], 'one of a flock has flown up');
   const later = box(); scene.add(later); for (let i = 0; i < 5; i++) draw(); later.rotation.y = 0.001; assert.deepEqual(draw(), [1, 16], 'a door that stood still for a while');
 });
+test('a still thing is entered once, also when its corners lie interleaved as in most library models', () => {
+  const plain = new THREE.BoxGeometry(1, 1, 1), P = plain.attributes.position, packed = new Float32Array(P.count * 4); for (let i = 0; i < P.count; i++) packed.set([P.getX(i), P.getY(i), P.getZ(i), 0], i * 4);
+  const woven = new THREE.BufferGeometry(); woven.setAttribute('position', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(packed, 4), 3, 0) as any); woven.setAttribute('normal', plain.attributes.normal); woven.setAttribute('uv', plain.attributes.uv); woven.setIndex(plain.index);
+  for (const shape of [plain, woven]) {
+    let came = 0, went = 0; const rays = new RayWorld(card()), add = rays.add.bind(rays) as any, drop = rays.drop.bind(rays); (rays as any).add = (...a: any[]) => { came++; return add(...a); }; rays.drop = (i: number) => { went++; drop(i); };
+    const sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(); scene.add(new THREE.Mesh(shape, new THREE.MeshStandardMaterial())); scene.updateMatrixWorld(true);
+    for (let i = 0; i < 5; i++) sync.update(scene); assert.equal(went, 0, 'it was thrown out and entered again'); assert.equal(came, 1);
+    if (shape === woven) { (woven.attributes.position as any).data.needsUpdate = true; sync.update(scene); assert.equal(went, 1, 'corners that have changed are seen'); }
+  }
+});
