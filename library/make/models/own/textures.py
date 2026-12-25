@@ -1,4 +1,4 @@
-# Pictures for the props made by props.mjs: papers, labels, cloth, net, wood ends, a footprint; and missing_poster, which goes straight into the library.
+# Pictures for the props made by props.mjs: papers, labels, cloth, net, wood ends, a footprint, straw, tyres; and missing_poster, which goes straight into the library.
 #   python textures.py <out folder> <library> [portrait.png]        fonts and photographs come from the library itself (all CC0 or OFL)
 import io, json, math, pathlib, sys
 import numpy as np
@@ -111,3 +111,42 @@ if len(sys.argv) > 3:
     f = LIB / 'materials/missing_poster.avif'; i.save(f, quality=56, speed=4); p = LIB / 'index/materials.json'; index = json.loads(p.read_text())
     index['missing_poster'] = dict(kind='picture', about='Photocopied poster of a missing young woman, October 1992, rained on (letter size; name, place and number are invented)', tags='missing poster notice person search lost police clue paper flyer horror woods'.split(), files={'color': 'materials/missing_poster.avif'}, data=dict(size=[.216, .279], nits=0), bytes=f.stat().st_size, licence='CC0-1.0', author='gecam', source='library/make/models/own/textures.py')
     p.write_text(json.dumps(index, indent=1) + '\n'); print('missing_poster', f.stat().st_size, 'bytes')
+
+# --- straw: the four long faces and both ends of a bale in one picture (540 pixels a metre), and tufts that stick out along its edges
+r = np.random.default_rng(11); STRAW = np.array([(216, 188, 126), (201, 168, 102), (186, 150, 86), (170, 138, 84), (148, 114, 66), (196, 184, 146), (158, 150, 96), (118, 88, 50)], float); ODDS = [.2, .22, .18, .13, .09, .08, .06, .04]
+def stalk(d, x, y, a, l, w, c, ss):
+    k = r.normal(0, .035); p = [(x + (math.cos(a) * (q - .5) - math.sin(a) * k * (1 - (2 * q - 1) ** 2)) * l, y + (math.sin(a) * (q - .5) + math.cos(a) * k * (1 - (2 * q - 1) ** 2)) * l) for q in (0, .33, .67, 1)]; n = (-math.sin(a), math.cos(a)) if math.cos(a) > 0 else (math.sin(a), -math.cos(a))
+    for o, m, v in ((.6, 1.15, .44), (0, 1, 1), (-.26, .34, 1.14)): d.line([((q[0] + n[0] * o * w) * ss, (q[1] + n[1] * o * w) * ss) for q in p], fill=tuple(int(min(255, v * z)) for z in c), width=max(1, round(w * m * ss)))
+def heap(w, h, n, lay, ends=0, ss=3): # lay(x, y): angle, spread, length in pixels there; the later a stalk is drawn the higher it lies and the more light it gets
+    i = Image.new('RGB', (w * ss, h * ss), (74, 57, 33)); d = ImageDraw.Draw(i)
+    for k in range(n):
+        t = k / n; x, y = r.uniform(-8, w + 8), r.uniform(-8, h + 8); a, s, l = lay(x, y); c = STRAW[r.choice(len(STRAW), p=ODDS)] * (.5 + .56 * t ** .8) * r.uniform(.86, 1.06)
+        if r.random() < ends * t: # cut open: a ring with a dark hole
+            q = r.uniform(.9, 1.5); d.ellipse([(x - q) * ss, (y - q * .8) * ss, (x + q) * ss, (y + q * .8) * ss], fill=tuple(int(v) for v in np.minimum(255, c * 1.12))); d.ellipse([(x - q * .5) * ss, (y - q * .4) * ss, (x + q * .5) * ss, (y + q * .4) * ss], fill=tuple(int(v * .3) for v in c))
+        else: stalk(d, x, y, r.normal(a, s), l * r.uniform(.5, 1.5), 1.5 * r.uniform(.7, 1.5) * (2.2 if r.random() < .035 else 1), c, ss)
+    return arr(i.resize((w, h), Image.LANCZOS))
+def flakes(a, twine=None): # a bale is folded slices pressed together: seams across it every hand's breadth, no two slices quite the same
+    h, w = a.shape[:2]; X, Y = np.meshgrid(np.arange(w), np.arange(h)); x = -20.
+    while x < w + 30:
+        b = x + r.uniform(40, 62); lean, wave = r.uniform(-.06, .06), r.uniform(0, 6); e = X - (b + (Y - h / 2) * lean + 2.2 * np.sin(Y / 17 + wave)); inside = (X > x) & (X <= b); a[inside] *= r.uniform(.88, 1.07); a *= (1 - .62 * np.exp(-(e / r.uniform(1.6, 3.4)) ** 2) * (.72 + .28 * np.sin(Y / 9 + wave * 2)) - .12 * np.exp(-(e / 9) ** 2))[..., None]; x = b
+    for v in twine or []: a *= (1 - .42 * np.exp(-((Y - v) / 4.2) ** 2))[..., None]
+    return a
+up, k = math.pi / 2, 540
+side = lambda: flakes(heap(512, 194, 5200, lambda x, y: (up, .5, 44), .5)); top = lambda: flakes(heap(512, 248, 6400, lambda x, y: (up, .34, 78)), [124 - .112 * k, 124 + .112 * k])
+def end(): a = heap(248, 194, 2600, lambda x, y: (r.uniform(0, math.pi), 0, 92)); X = np.arange(248); return a * (1 - .4 * sum(np.exp(-((X - v) / 4.2) ** 2) for v in (124 - .112 * k, 124 + .112 * k)))[None, :, None]
+a = np.zeros((636, 512, 3)); a[:194] = side(); a[194:442] = top(); a[442:, :248] = end(); a[442:, 256:504] = end(); a[442:, 248:256] = a[442:, 240:248]; a[442:, 504:] = a[442:, 496:504]; low = nd.gaussian_filter(r.standard_normal((636, 512)), 42, mode='wrap')[..., None]; low /= low.std(); save(im(a * (1 + .06 * low) * np.array([1.16, 1.16, 1.2])), 'straw_bale')
+ss, w, h = 4, 384, 56; i = Image.new('RGB', (w * ss, h * ss), (150, 122, 74)); m = Image.new('L', i.size, 0); d, dm = ImageDraw.Draw(i), ImageDraw.Draw(m)
+for q in range(165):
+    x, l, a = r.uniform(-4, w + 4), 9 + 45 * r.random() ** 2.1, -up + r.normal(0, .62); b = r.uniform(.6, 1.1); p = [(x, h + 2), (x + math.cos(a) * l * .55, h + math.sin(a) * l * .55), (x + math.cos(a + r.normal(0, .3)) * l, h + math.sin(a) * l * .97)]; c = STRAW[r.choice(len(STRAW), p=ODDS)] * r.uniform(.8, 1.12)
+    for o, v in ((.35, .5), (0, 1.02)): d.line([((u + o * b) * ss, z * ss) for u, z in p], fill=tuple(int(min(255, v * z)) for z in c), width=round(b * ss * (1.25 if o else 1)))
+    dm.line([(u * ss, z * ss) for u, z in p], fill=255, width=round(b * ss * 1.35))
+i.putalpha(m); i.resize((w, h), Image.LANCZOS).save(OUT / 'straw_tuft.png')
+
+# --- split wood along the grain; tyres (once across: side, tread, side; an eleventh of the way round), bare and painted; sacking, knitting and plush, all three pale, to be tinted
+h, w = 256, 128; fine = np.asarray(Image.fromarray(r.standard_normal((6, w)).astype(np.float32)).resize((w, h), Image.BICUBIC)); wide = np.asarray(Image.fromarray(r.standard_normal((4, 14)).astype(np.float32)).resize((w, h), Image.BICUBIC)); tear = nd.gaussian_filter(r.standard_normal((h, w)), (14, .7)); tear /= tear.std(); a = np.array([.60, .46, .31]) * (1 + .10 * fine + .10 * wide + .09 * tear)[..., None] * (1 - .35 * np.clip(tear - 1.5, 0, 1))[..., None]; save(im(a), 'split_wood')
+h, w = 192, 96; X, Y = np.meshgrid((np.arange(w) + .5) / w, (np.arange(h) + .5) / h); tread = (Y > .27) & (Y < .73); band = np.abs((Y - .5) / .46 * 5 + 100 - np.round((Y - .5) / .46 * 5 + 100)); zig = (X * 3 + .5 * np.sin((Y - .5) * 34)) % 1; groove = tread & ((band > .41) | ((zig < .13) & (np.abs(Y - .5) > .05))); ring = ~tread & (np.abs((np.abs(Y - .5) * 46) % 1 - .5) < .1); v = np.where(tread, 1., .82) * (1 - .1 * ring) * (1 - .72 * nd.gaussian_filter(groove.astype(float), .7)); dust = nd.gaussian_filter(r.standard_normal((h, w)), 5, mode='wrap'); dust /= dust.std()
+save(im(np.array([.17, .165, .16]) * (v * (1 + .10 * dust))[..., None] + np.array([.05, .045, .035]) * np.clip(dust, 0, 2)[..., None] * .5), 'tyre'); bare = np.clip((nd.gaussian_filter(r.standard_normal((h, w)), 1.6, mode='wrap') * 5 + dust * .5 - 1.75) * 2.4, 0, 1)[..., None]; save(im((np.array([.86, .86, .86]) * (v ** .8)[..., None]) * (1 - bare) + np.array([.16, .16, .16]) * bare), 'tyre_painted')
+n = 128; X, Y = np.meshgrid(np.arange(n), np.arange(n)); t = np.where((X // 4 + Y // 4) % 2 == 0, np.sin((X % 4 + .5) / 4 * np.pi), np.sin((Y % 4 + .5) / 4 * np.pi)); lump = nd.gaussian_filter(r.standard_normal((n, n)), (.8, 5), mode='wrap') + nd.gaussian_filter(r.standard_normal((n, n)), (5, .8), mode='wrap'); save(im(np.array([.86, .84, .79]) * (.5 + .5 * t)[..., None] * (1 + .5 * lump)[..., None]), 'burlap')
+n = 96; X, Y = np.meshgrid(np.arange(n), np.arange(n)); u, q = (X % 12) / 12, (Y % 8) / 8; s = np.abs(u - .5) * 2; loop = np.sin(((q - s * .8) % 1) * np.pi) * np.clip(np.sin(((u * 2) % 1) * np.pi) * 1.5, 0, 1); save(im(np.ones((n, n, 3)) * (.42 + .52 * loop)[..., None] * (1 + .05 * nd.gaussian_filter(r.standard_normal((n, n)), 1, mode='wrap'))[..., None]), 'knit')
+n = 96; f = sum(nd.gaussian_filter(r.standard_normal((n, n)), s, mode='wrap') * k for s, k in (((1.6, .6), .5), ((.6, 1.6), .5), (3, 1.2))); save(im(np.ones((n, n, 3)) * (.84 + .075 * f / f.std())[..., None]), 'plush')
+a = arr(Image.open(OUT / 'log_end.png')); save(im(np.clip(.10 + 1.42 * a ** .9, 0, 1) * np.array([1, 1, .98]) * np.where(np.hypot(*np.meshgrid(np.linspace(-1, 1, 256), np.linspace(-1, 1, 256))) > .93, .55, 1)[..., None]), 'firewood_end')

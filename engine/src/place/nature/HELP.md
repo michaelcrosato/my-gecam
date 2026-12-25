@@ -35,12 +35,14 @@ g.ui.goal(`${stops[0].name}, ${stops[0].hint}`);   // "Barrier Bar, gravel bar, 
 ```
 Real country, 30 to 50 km across, and solid mountains as far as one sees beyond: `alaska_valley` lake, glaciers, spruce | `alps` lakes, meadows, high
 peaks | `desert_basin` salt flat, bare ranges | `forest_hills` Appalachian woods and farms | `japan_mountains` with the great volcano | `island_coast`
-tropical island, cliffs, sea all round. Without `terrain` the land is made up from `seed`. `snow: 1200` = white above 1200 m.
+tropical island, cliffs, sea all round. Without `terrain` the land is made up from `seed`; real country keeps its strips whatever the seed. `snow: 1200` = white above 1200 m.
 `strips: 4` takes the easiest first; or say which, home first, up to 6: `strips: ['airfield', 'lake_shore', { kind: 'snowfield', name: 'Kestrel' }]`.
 Kinds: `airfield` trivial, 820 m | `meadow` easy | `lake_shore` fair | `gravel_bar` by a river, tricky | `ledge` on a slope, 430 m, hard |
-`snowfield` on a glacier, hardest. Where a land has none in reach the nearest thing is graded; the hint says what ("dry wash").
-Each strip is `{ kind, name, hint, position, length, width, route }`: `position` its middle, `route.at(20)` = `{ point, heading }` 20 m into the
-strip, looking the way one lands. First leg 2.5 to 4 km, the others 3 to 6, times `spread` (0.8 to 3; with 0.8: 2 to 3.2, then 2.4 to 4.8):
+`snowfield` on a glacier, hardest. Where a land has none in reach the nearest thing is graded: `strip.natural`
+is false, and the hint says what it is ("old lake bed", without a lake; "dry wash"): read it before you write the story, or give a wider `spread`.
+Each strip is `{ kind, name, hint, natural, position, length, width, route }`: `position` its middle, `route.at(20)` = `{ point, heading }` 20 m into the
+strip, looking the way one lands. First leg 2.5 to 4 km, the others 3 to 6, times `spread` (0.8 to 3; with 0.8: 2 to 3.2, then 2.4 to 4.8;
+each value chooses other places):
 two to four minutes for the autopilot at 1. One end is free above 3 degrees. Read from 1.5 km: worn track, orange boards every 50 m (flags in snow), threshold
 cloths, a landing T, a smoke pot for the wind; none solid. `lit: true`: barrel fires, seen from 3 km (by itself at night; `false`: never); `strip.lit = true`: later.
 `land.height(x, z)`, `land.shore(x, z)` in metres to water (< 0 on it), `land.trees(x, z)` 0..1. Clouds hang between the peaks and can be flown into; they

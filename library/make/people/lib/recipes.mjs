@@ -60,6 +60,49 @@ RECIPES.racing = {
     if (k === 'head') eachTexel({ col, w, h, tm, tz }, (i, p, j, q, l) => { if (j >= 0) { set(col, i, [196, 192, 182].map((v) => v * clamp(l / 150, 0.4, 1.05) * (0.94 + 0.1 * fbm(p, 120)))); mask[q] = 0; } });
   },
 };
+// ---------------------------------------------------------------------------------------------------- age
+/** How far a place on the face is from a line drawn on it, metres. */
+const toLine = (x, y, pts) => { let d = 9; for (let i = 1; i < pts.length; i++) { const [a, b] = pts[i - 1], u = pts[i][0] - a, v = pts[i][1] - b, t = clamp(((x - a) * u + (y - b) * v) / (u * u + v * v || 1)); d = Math.min(d, Math.hypot(x - a - u * t, y - b - v * t)); } return d; };
+/** Lines of an old face, measured from the middle between the eyes; one half, the other is its mirror. Points, width, depth. */
+const LINES = [
+  [[[0.0175, -0.038], [0.0245, -0.05], [0.0315, -0.064], [0.0345, -0.077]], 0.0024, 1], [[[0.0275, -0.085], [0.0295, -0.093], [0.0285, -0.101]], 0.0019, 0.45], // beside the nose, below the mouth
+  [[[0.049, 0.004], [0.057, 0.0095], [0.066, 0.0125]], 0.0012, 0.8], [[[0.0505, -0.001], [0.06, -0.0015], [0.069, -0.004]], 0.0012, 0.8], [[[0.0485, -0.0065], [0.056, -0.0125], [0.063, -0.019]], 0.0012, 0.7], // outer corners of the eyes
+  [[[0, 0.047], [0.02, 0.0495], [0.04, 0.046], [0.052, 0.041]], 0.0014, 0.8], [[[0, 0.058], [0.022, 0.061], [0.044, 0.057]], 0.0014, 0.8], [[[0, 0.069], [0.02, 0.0715], [0.036, 0.068]], 0.0013, 0.55], [[[0.0055, 0.013], [0.0078, 0.025], [0.0062, 0.034]], 0.0013, 0.8], // forehead, between the brows
+  [[[0.016, -0.0125], [0.029, -0.0185], [0.043, -0.0145]], 0.0021, 0.75], [[[0.019, -0.0195], [0.032, -0.0265], [0.046, -0.0215]], 0.0019, 0.45], [[[0.044, -0.052], [0.049, -0.068], [0.046, -0.084]], 0.0024, 0.35], // under the eyes, in the cheeks
+];
+const greyed = (o, l) => o.hair.map((v) => Math.min(250, v * (0.36 + 0.64 * clamp(l / (o.own ?? 50), 0.2, 1.3)))); // a strand of that lightness, turned grey
+/**
+ * Grey hair and the lines of age on a face that has neither. `old` in the cast: { hair: [r, g, b], mix: how grey, 0..1, beard: the same for a beard, lines: 0..1, pale: lips }.
+ * The strands keep their own light and dark; the lines are in the colour and in the relief.
+ */
+RECIPES.old = {
+  shape(a, c, NAMES) { RECIPES.old.eyes = eyesOf(a, NAMES); },
+  paint({ col, nrm, w, h, k, tm, tz, jn, c, mask }) {
+    const hairy = new Float32Array(tz * tz), o = c.old, E = RECIPES.old.eyes, ey = (E[0][1] + E[1][1]) / 2, ez = (E[0][2] + E[1][2]) / 2, deep = new Float32Array(tz * tz);
+    if (k !== 'head') { eachTexel({ col, w, h, tm, tz }, (i, p, j, q, l) => { if (j >= 0 && /Hand|Thumb|Index|Middle|Ring|Little/.test(jn[j]) && l > 60) { const s = smooth(0.6, 0.72, fbm(p, 95)) * 0.2 * (o.lines ?? 0.8); for (let m = 0; m < 3; m++) col[i + m] *= 1 - s * [0.7, 1, 1.15][m]; } }); return; }
+    for (let q = 0; q < tz * tz; q++) { // how deep the lines are
+      if (tm.joint[q] < 0) continue; const x = Math.abs(tm.pos[q * 3]), y = tm.pos[q * 3 + 1] - ey, z = tm.pos[q * 3 + 2] - ez, left = tm.pos[q * 3] > 0 ? 1 : 0; if (z < -0.075 || y > 0.085 || y < -0.2) continue; let d = 0;
+      for (const [pts, wide, depth] of LINES) { const r = toLine(x + left * 0.0011, y + left * 0.0008 * Math.sin(x * 260), pts) / wide; if (r < 3) d = Math.max(d, depth * Math.exp(-r * r)); }
+      if (y < -0.13 && x < 0.055) for (const at of [-0.146, -0.166, -0.181]) d = Math.max(d, 0.42 * smooth(0.055, 0.025, x) * smooth(0.25, 0.6, fbm([tm.pos[q * 3], at, 0], 45)) * Math.exp(-(((y - at - x * x * 5) / 0.0021) ** 2))); deep[q] = d * (o.lines ?? 0.8);
+    }
+    const at = (x, y) => { x = clamp(x, 0, tz - 1.001); y = clamp(y, 0, tz - 1.001); const i = x | 0, j = y | 0, u = x - i, v = y - j; return lerp(lerp(deep[j * tz + i], deep[j * tz + i + 1], u), lerp(deep[(j + 1) * tz + i], deep[(j + 1) * tz + i + 1], u), v); }, f = tz / w;
+    let n = 0; eachTexel({ col, w, h, tm, tz }, (i, p, j, q, l) => {
+      const X = n % w, Y = (n / w) | 0; n++; if (j < 0) return; const x = Math.abs(p[0]), up = p[1] - ey, back = ez - p[2], sat = (Math.max(col[i], col[i + 1], col[i + 2]) - Math.min(col[i], col[i + 1], col[i + 2])) / (l + 12), d = at((X + 0.5) * f - 0.5, (Y + 0.5) * f - 0.5);
+      // Skin: lines, a little paler and blotchy, tired eyes.
+      const skin = smooth(70, 105, l) * smooth(0.12, 0.3, sat), ring = Math.exp(-((Math.hypot(x - 0.031, (up + 0.006) * 1.3) / 0.021) ** 2)) * 0.13 * (o.lines ?? 0.8), blot = (fbm(p, 110) - 0.5) * 0.12 + smooth(0.64, 0.8, fbm([p[0] + 3, p[1], p[2]], 75)) * 0.08;
+      for (let m = 0; m < 3; m++) col[i + m] = clamp(lerp(col[i + m], l, 0.16 * skin) * (1 - d * [0.3, 0.38, 0.4][m]) * (1 - skin * (blot * [0.8, 1, 1.1][m] + ring * [0.7, 1, 0.9][m])), 0, 255);
+      if (o.pale && up < -0.06 && up > -0.09 && x < 0.03 && col[i] / (col[i + 1] + 1) > 1.32) { const s = o.pale * 0.7; set(col, i, [l * 1.16, l * 0.93, l * 0.82], s); }
+      // Hair: on the skull and behind the ears; brows half; a beard where one is.
+      const ear = smooth(1.42, 1.62, col[i] / (col[i + 1] + 3)) * smooth(0.066, 0.07, x) * smooth(0.04, 0.03, up), head = Math.max(smooth(0.032, 0.046, up), smooth(0.055, 0.082, back) * smooth(-0.13, -0.09, up), smooth(0.052, 0.064, x) * smooth(-0.045, -0.02, up) * smooth(0.0, 0.02, back)) * smooth(o.light ?? 118, (o.light ?? 118) - 36, l) * (1 - ear) * smooth(o.sat ?? 0.8, (o.sat ?? 0.8) - 0.2, sat), brow = smooth(0.017, 0.012, Math.abs(up - 0.021)) * smooth(0.01, 0.014, x) * smooth(0.066, 0.056, x) * smooth(0.05, 0.03, back) * smooth(112, 84, l) * 0.7, strand = 0.72 + 0.56 * fbm([p[0] * 2.2, p[1] * 0.7, p[2] * 2.2], 130), grey = clamp((o.mix ?? 0.85) * (head + brow) * strand * (1 + 0.25 * smooth(0.05, 0.075, x)));
+      if (grey > 0.01) { hairy[q] = Math.max(hairy[q], grey); set(col, i, greyed(o, l), grey); }
+      if (o.beard && up < -0.03 && back < 0.1 && sat < 0.42) hairy[q] = Math.max(hairy[q], smooth(0.42, 0.24, sat)), set(col, i, o.hair.map((v) => Math.min(250, v * (0.3 + 0.7 * clamp(l / 105, 0.25, 1.4)))), o.beard * smooth(0.42, 0.24, sat) * smooth(-0.03, -0.042, up));
+    });
+    for (let q = 0; q < tz * tz; q++) mask[q] *= 1 - Math.min(1, hairy[q] * 1.15); // hair is no skin: it takes no part in the common skin tone
+    if (nrm) for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const gx = at((x + 1.5) * f - 0.5, (y + 0.5) * f - 0.5) - at((x - 0.5) * f - 0.5, (y + 0.5) * f - 0.5), gy = at((x + 0.5) * f - 0.5, (y + 1.5) * f - 0.5) - at((x + 0.5) * f - 0.5, (y - 0.5) * f - 0.5); if (Math.abs(gx) + Math.abs(gy) < 1e-4) continue; const i = (y * w + x) * 3, k2 = 150; nrm[i] = clamp(nrm[i] + gx * k2, 0, 255); nrm[i + 1] = clamp(nrm[i + 1] - gy * k2, 0, 255); }
+  },
+  /** The same grey for the strands that stick out. */
+  strands(raw, w, h, c) { const o = c.old; for (let i = 0; i < w * h; i++) { const l = raw[i * 4] * 0.3 + raw[i * 4 + 1] * 0.59 + raw[i * 4 + 2] * 0.11, s = (o.mix ?? 0.85) * (0.8 + 0.4 * hash(i % w >> 1, 3, 1)); for (let m = 0; m < 3; m++) raw[i * 4 + m] = clamp(lerp(raw[i * 4 + m], greyed(o, l)[m], clamp(s)), 0, 255); } },
+};
 // ---------------------------------------------------------------------------------------------------- creatures
 const eyesOf = (a, NAMES) => ['leftEye', 'rightEye'].map((n) => a.joints[NAMES.indexOf(n)].pos);
 RECIPES.tall = {
@@ -75,17 +118,29 @@ RECIPES.tall = {
       const dirt = smooth(0.35, 0.05, p[1]) * 0.5 + (/Hand|Thumb|Index|Middle|Ring|Little/.test(jn[j]) ? 0.55 : 0); c = c.map((v, m) => lerp(v, [52, 44, 38][m] * (0.7 + 0.6 * fine), clamp(dirt))); set(col, i, c); mask[q] = 1; });
   },
 };
+/** How much of the face is bare skin at a place, measured from the middle between the eyes: sockets, nose, mouth. The fur in the engine (people/fur.ts) leaves out the same. */
+const apeFace = (x, up, fwd) => { x = Math.abs(x); const wide = up > -0.012 ? 0.05 : up > -0.045 ? lerp(0.036, 0.05, smooth(-0.045, -0.012, up)) : 0.037; return smooth(wide + 0.007, wide - 0.005, x + 1.1 * Math.max(0, -0.075 - up)) * smooth(0.021, 0.012, up) * smooth(-0.106, -0.094, up) * smooth(-0.02, 0.0, fwd); };
 RECIPES.ape = {
   shape(a, c, NAMES) {
-    remodel(a, NAMES, [[/UpperArm/, 1.12], [/LowerArm/, 1.18], [/Hand$/, 1.08], [/UpperLeg/, 0.93], [/LowerLeg/, 0.92], [/^neck/, 0.72], [/^(spine|chest)$/, 1.06]], [[/^hips$/, 1.28], [/^spine$/, 1.36], [/^chest$/, 1.4], [/^upperChest$/, 1.4], [/Shoulder/, 1.45], [/UpperArm/, 1.6], [/LowerArm/, 1.55], [/Hand$/, 1.3], [/Index|Middle|Ring|Little|Thumb/, 1.3], [/UpperLeg/, 1.32], [/LowerLeg/, 1.45], [/Foot|Toes/, 1.32], [/^neck/, 1.75], [/^head$/, 1.06]]);
-    const E = eyesOf(a, NAMES), head = a.prims.find((p) => p.kind === 'head'); // a crest over a low brow, a heavy jaw
-    for (let i = 0; i < head.nv; i++) { const x = head.P[i * 3], y = head.P[i * 3 + 1], z = head.P[i * 3 + 2], up = y - E[0][1], fwd = z - E[0][2]; if (up > 0.02) { head.P[i * 3 + 1] += smooth(0.02, 0.12, up) * 0.05 * smooth(0.09, 0.01, Math.abs(x)); head.P[i * 3 + 2] -= smooth(0.02, 0.1, up) * 0.02; } if (up < -0.02 && fwd > -0.06) head.P[i * 3 + 2] += smooth(-0.02, -0.09, up) * 0.03 * smooth(-0.06, 0.0, fwd); }
+    remodel(a, NAMES, [[/UpperArm/, 1.14], [/LowerArm/, 1.2], [/Hand$/, 1.1], [/UpperLeg/, 0.9], [/LowerLeg/, 0.9], [/^neck/, 0.6], [/^(spine|chest)$/, 1.07], [/Shoulder/, 1.2]], [[/^hips$/, 1.4], [/^spine$/, 1.52], [/^chest$/, 1.52], [/^upperChest$/, 1.5], [/Shoulder/, 1.55], [/UpperArm/, 1.75], [/LowerArm/, 1.62], [/Hand$/, 1.32], [/Index|Middle|Ring|Little|Thumb/, 1.3], [/UpperLeg/, 1.46], [/LowerLeg/, 1.5], [/Foot|Toes/, 1.34], [/^neck/, 2], [/^head$/, 1.08]]);
+    const E = eyesOf(a, NAMES), ey = E[0][1], ez = E[0][2], ox = a.joints[NAMES.indexOf('leftUpperArm')].pos, bell = (x, m, s) => Math.exp(-(((x - m) / s) ** 2));
+    for (const p of a.prims) for (let i = 0; i < p.nv; i++) { // the head sits between the shoulders
+      let [x, y, z] = [p.P[i * 3], p.P[i * 3 + 1], p.P[i * 3 + 2]]; const ax = Math.abs(x); if (y > ox[1] - 0.06 && y < ey - 0.05 && z < 0.06) y += 0.055 * bell(ax, ox[0] * 0.55, ox[0] * 0.33) * smooth(ox[1] - 0.06, ox[1] + 0.01, y); p.P[i * 3 + 1] = y;
+      if (p.kind !== 'head') continue; const up = y - ey, fwd = z - ez, front = smooth(-0.03, 0.02, fwd); let u = up, f = fwd, k = 1;
+      u += smooth(0.035, 0.12, up) * 0.05 * bell(x, 0, 0.05); k *= 1 - 0.13 * smooth(0.03, 0.12, up); f -= smooth(0.028, 0.1, up) * 0.03 * smooth(-0.09, 0.02, fwd); // a crest over a low brow
+      const b = bell(up, 0.023, 0.0115) * smooth(0.068, 0.044, ax) * smooth(-0.012, 0.01, fwd); f += 0.017 * b; u -= 0.004 * b; // a shelf of bone over the eyes
+      f -= 0.015 * bell(up, -0.032, 0.019) * smooth(0.03, 0.008, ax) * front; k *= 1 + 0.5 * bell(up, -0.037, 0.012) * smooth(0.036, 0.012, ax) * front; // a flat wide nose
+      f += 0.027 * bell(up, -0.074, 0.03) * smooth(0.062, 0.02, ax) * front; k *= 1 + 0.2 * bell(up, -0.073, 0.02) * front + 0.18 * smooth(-0.06, -0.1, up) + 0.07 * bell(up, -0.016, 0.02); f += 0.012 * smooth(-0.08, -0.11, up) * front; // a muzzle, a heavy jaw, broad cheekbones
+      p.P[i * 3] = x * k; p.P[i * 3 + 1] = ey + u; p.P[i * 3 + 2] = ez + f;
+    }
     for (const p of a.prims) renormal(p); RECIPES.ape.eyes = E;
   },
   paint({ col, w, h, k, tm, tz, mask, jn }) {
     const E = RECIPES.ape.eyes; eachTexel({ col, w, h, tm, tz }, (i, p, j, q, l) => {
-      if (j < 0) return; const n = fbm(p, 7), hairs = fbm([p[0] * 3, p[1] * 0.5, p[2] * 3], 60), palm = /Hand|Thumb|Index|Middle|Ring|Little/.test(jn[j]); let c = [42, 31, 24].map((v) => v * (0.5 + 0.6 * n + 0.65 * (hairs - 0.3))), bare = 0;
-      if (k === 'head') { const up = p[1] - E[0][1], fwd = p[2] - E[0][2]; bare = smooth(-0.035, 0.0, fwd) * smooth(0.055, 0.02, up) * smooth(-0.13, -0.1, up) * smooth(0.075, 0.05, Math.abs(p[0])); } else if (palm) bare = 0.75; else if (p[1] < 0.07) bare = 0.6;
-      const s = clamp(l / 150, 0.5, 1.1); c = c.map((v, m) => lerp(v, [62, 50, 44][m] * s * (0.8 + 0.4 * n), bare)); if (k === 'head') for (const e of E) { const d = Math.hypot(p[0] - e[0], p[1] - e[1], (p[2] - e[2]) * 0.6); c = c.map((v) => v * (1 - 0.7 * smooth(0.03, 0.012, d))); } set(col, i, c); mask[q] = bare > 0.4 ? 1 : 0; });
+      if (j < 0) return; const n = fbm(p, 7), hairs = fbm([p[0] * 3, p[1] * 0.5, p[2] * 3], 60), palm = /Hand|Thumb|Index|Middle|Ring|Little/.test(jn[j]); let c = [23, 18, 15].map((v) => v * (0.5 + 0.6 * n + 0.8 * (hairs - 0.3))), bare = 0; const up = p[1] - E[0][1], fwd = p[2] - E[0][2];
+      if (k === 'head') bare = apeFace(p[0], up, fwd); else if (palm) bare = 0.75; else if (p[1] < 0.07) bare = 0.6;
+      if (palm) bare = 0.95; const s = clamp(l / 150, 0.5, 1.1) * (palm ? 0.68 : 1), crease = k === 'head' ? smooth(0.5, 0.62, fbm([p[0] * 1.6, p[1] * 3.4, p[2]], 70)) * 0.4 : 0; c = c.map((v, m) => lerp(v, [43, 36, 33][m] * s * (0.72 + 0.56 * n) * (1 - crease), bare));
+      if (k === 'head') { for (const e of E) { const d = Math.hypot(p[0] - e[0], (up + 0.001) * 1.25, (p[2] - e[2]) * 0.5); c = c.map((v) => v * (1 - 0.72 * smooth(0.031, 0.013, d))); } if (up < -0.062 && up > -0.082 && Math.abs(p[0]) < 0.04) c = c.map((v) => v * 1.12); } // sockets in the dark, lips a little lighter
+      set(col, i, c); mask[q] = k !== 'head' && bare > 0.4 ? 1 : 0; });
   },
 };

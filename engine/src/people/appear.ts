@@ -64,12 +64,7 @@ export class Appearance extends Lurker {
   protected override frighten(): void {}
   /** Not he sees it, but the picture. */
   protected override lens(out: Vector3): Vector3 { return out.copy(this.g.engine.eye.position); }
-  protected override framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; return (typeof cam?.inFrame === 'function' ? !!cam.inFrame(q, { seen: false }) : true) && this.open(e, q); }
-  /** Nothing solid between two points; panes of glass do not count. */
-  private open(e: Vector3, q: Vector3): boolean {
-    const from = a.copy(e), all = from.distanceTo(q); dir.subVectors(q, from).divideScalar(all || 1); let gone = 0;
-    for (let i = 0; i < 5; i++) { const h = this.g.world.ray(from, dir, all - gone - 0.05, { people: false }); if (!h) return true; if (h.surface !== 'glass') return false; gone += h.distance + 0.03; from.addScaledVector(dir, h.distance + 0.03); if (gone > all - 0.06) return true; } return false;
-  }
+  protected override framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; return (typeof cam?.inFrame === 'function' ? !!cam.inFrame(q, { seen: false }) : true) && this.through(e, q); }
   /**
    * Curtains are drawn but not solid, so they are looked at with the eyes of the ray tracer. Once, when the places are named: what hangs there keeps still, and the trees it
    * asks are those of the last picture, so whoever asked again during the game would have a filmed run go another way than one that nobody films.
@@ -146,7 +141,7 @@ export class Appearance extends Lurker {
       const first = r.int(0, this.spots.length - 1); for (let i = 0; i < this.spots.length; i++) {
         yield; const w = this.spots[(first + i) % this.spots.length]; let q = w.at; const far = flat(q, me); if (!this.fits(q, far) || flat(q, e) < 2.5) continue;
         if (w.net && !(night && this.people.lightAt(b.set(q.x, q.y + 1.2, q.z), e, true) >= PLAIN)) continue; if (w.facing !== null) { const turn = wrap(toward(q, e) - w.facing); if (Math.abs(turn) < 90) { const at = Math.abs(turn) < 65 ? w.stands[Math.round(Math.max(-1, Math.min(1, turn / 35))) + 1] : null; if (!at) continue; q = at; } } // curtains drawn, or seen too much from the side
-        if (!this.open(e, b.set(q.x, q.y + 1.5, q.z))) continue; if (this.unlit(q)) return { at: q.clone(), out: null, far }; const at = this.refuge(q); if (at) return { at, out: q.clone(), far };
+        if (!this.through(e, b.set(q.x, q.y + 1.5, q.z))) continue; if (this.unlit(q)) return { at: q.clone(), out: null, far }; const at = this.refuge(q); if (at) return { at, out: q.clone(), far };
       } return null;
     }
     const least = night ? Math.min(o.from, 6) : o.from;
@@ -160,7 +155,7 @@ export class Appearance extends Lurker {
     }
     list.sort((m, n) => m.s - n.s);
     for (const { h, x, z, open } of list.slice(0, 12)) {
-      yield; const q = h.at; if (!this.roomy(q) || !this.unlit(q) || !this.fits(q, h.far)) continue; if (open) { if (this.open(e, b.set(q.x, q.y + 1.6, q.z)) && this.open(e, b.set(q.x, q.y + 0.9, q.z)) && W.path(q, me).length) return h; continue; }
+      yield; const q = h.at; if (!this.roomy(q) || !this.unlit(q) || !this.fits(q, h.far)) continue; if (open) { if (this.through(e, b.set(q.x, q.y + 1.6, q.z)) && this.through(e, b.set(q.x, q.y + 0.9, q.z)) && W.path(q, me).length) return h; continue; }
       const side = r.chance(0.5) ? 1 : -1; for (const k of [0.45, 0.65, 0.9, 1.15]) for (const s of [side, -side]) if (!h.out && this.framed(b.set(q.x - z * s * k, q.y + 1.6, q.z + x * s * k), e) && this.framed(b.set(q.x - z * s * k, q.y + 1.1, q.z + x * s * k), e)) h.out = new Vector3(q.x - z * s * (k + 0.1), q.y, q.z + x * s * (k + 0.1)); if (h.out && W.path(q, me).length) return h;
     }
     return null;

@@ -15,11 +15,11 @@ Men: _black_suit _bald_tie _club_suit _waistcoat _white_shirt _checked_shirt _de
 _track_jacket _denim_jacket _balding _hood_up _hoodie _beige_sweater _afro _red_top _grey_jacket _dark_shirt _diamond_sweater _sports_jacket
 runner teen_boy_striped. Women: _red_blazer _navy_suit _skirt_suit teen_girl_hoodie _pink_blouse _brown_jacket _long_hair _cardigan
 _leather_jacket _pink_blazer _long_cardigan _short_blond _blue_blouse _party_curls _party_blond.
-Children: boy_blue_sweater girl_pink_top boy_orange_shirt girl_headscarf. Creatures: creature_tall creature_ape (no words; show little of them).
+Children: boy_blue_sweater girl_pink_top boy_orange_shirt girl_headscarf. Creatures: creature_tall creature_ape (no words; show little of them; the ape is nearly black: by night he needs a lamp near him or the moon behind him).
 
 **doing** (until told otherwise): stand wait guard patrol wander pace jog smoke drink phone write read film work fix search push direct_traffic
 sit sit_table sit_nervous crouch kneel lie sleep dance dance_wild cheer clap lean_rail arms_folded hands_in_pockets shiver cry stagger argue
-present surrender cower. For `sit` give the seat as `at`: `{ at: sofa.position, facing: 180, doing: 'sit' }`.
+present surrender cower, and every name of `act` below (`doing: 'wave'`). For `sit` give the seat as `at`: `{ at: sofa.position, facing: 180, doing: 'sit' }`.
 
 **Orders.** Everything returns something to wait for: `yield joe.goTo([3, -2])` in a `g.run(function* () {...})`. A new order replaces the old one.
 ```ts
@@ -27,11 +27,12 @@ joe.goTo([3, -2]);  joe.goTo(car, { run: true, near: 2 });  joe.follow(g.player,
 joe.say('Did you hear that?');  joe.say('Get back!', { mood: 'angry', loud: true });  joe.say('Copy.', { radio: true });   // lips, hands, caption, voice; near others he waits for a pause (`over: true` does not)
 joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);  joe.face(g.player);     // eyes first, then head, then shoulders
 joe.act('wave');  joe.act('dance', { seconds: 12 });  joe.act('smoke', { loop: true });  joe.crouch = true;   // squats, creeps when he walks
-joe.sit(sofa);  joe.goTo([0, 0]);                                                   // sits down; gets up by itself for the next order
+joe.sit(sofa);  joe.act('sit');  joe.goTo([0, 0]);    // on that one, or on the nearest thing to sit on within two steps; gets up by itself for the next order. act('lean_rail') looks for a rail, counter or bonnet
 joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs from the fingers by its handle or the middle of its top, flat things lie in the hand
 joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // gaits: cool stroll proud heavy old sad rushed drunk hurt limp zombie march tactical followed dark pockets phone carry
 joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);         // in a seat, hands on the wheel; point = where the eyes are; ride(null): gets out
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies
+joe.position.copy(g.world.point([3, -2]));  // somewhere else at once
 joe.position  joe.heading  joe.speed  joe.alive  joe.talking  joe.mood  joe.busy    // busy: 'walk' 'talk' 'stand' 'down' or the act
 joe.joint('head').getWorldPosition(v)     // head neck chest hips leftHand rightHand leftFoot ... ; joint('chest').add(thing) wears it
 joe.data.role = 'witness';                // `data` is yours: notes of the game, the engine never looks at it

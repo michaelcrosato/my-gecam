@@ -128,6 +128,8 @@ export class Sound implements SoundPart {
   private mic: MicSpec;
   private ear = new Vector3();
   private earWas = new Vector3();
+  /** How fast the camera moves, m/s: walking with it makes noise. */
+  private going = 0;
   private front = new Vector3(0, 0, -1);
   private right = new Vector3(1, 0, 0);
   private holder: unknown = null;
@@ -247,7 +249,7 @@ export class Sound implements SoundPart {
       if (near) { s.place = 'camera'; if (mine) s.ear = LINKS[link!].spl + 0.8 + Math.max(0, dB(u.gain)); } else if (u.at === undefined) { s.place = 'camera'; s.behind = true; } else if (!target) s.at.copy(this.g.world.point(u.at as Place));
       // Somebody whose lips and hands cannot wait (no `begins`) starts at once; the others still wait for him.
       if (u.over || (who && !u.begins)) s.turn();
-      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud, radio: !!link && link !== 'megaphone', mine: s.behind || (!!who && who === (this.g.player.person as unknown)), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
+      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud || link === 'megaphone', far: () => (own || s.place === 'camera' ? 0 : (target ? this.where(target, new Vector3()) : s.at).distanceTo(this.ear)), mine: s.behind || (!!who && who === (this.g.player.person as unknown)), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
     }
     return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade?: number) => { if (!s.turn) { s.stop(fade ?? (s.begun ? 0.08 : undefined)); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
   }
@@ -341,7 +343,7 @@ export class Sound implements SoundPart {
     const g = this.g, cam = g.cam as any, f = this.numbers;
     // The microphone sits on the camera.
     this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion);
-    const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.earWas.copy(this.ear); this.holder = cam.holder;
+    const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.going += (Math.min(9, speed) - this.going) * 0.05; this.earWas.copy(this.ear); this.holder = cam.holder;
     if (cut) { this.room.reset(); this.carrier = [cam.holder?.on, g.player.person, (g.player.person as any)?.object].filter(Boolean); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
     this.cabinOf(); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
     this.weather(dt); this.body(dt); this.chest(dt); this.handle();
@@ -479,8 +481,12 @@ export class Sound implements SoundPart {
       const own = s.target === (this.inside as unknown) || (s.person as any)?.seat?.object === this.inside.object, outside = own ? !s.speech && c.info.spl > 84 : l > 1.7;
       if (outside) { loss += (own ? 17 : 11) * this.cabin; hz = Math.min(hz, (own ? 1500 : 700) + 19000 * (1 - this.cabin)); }
     }
-    // What somebody says is meant to be heard: he raises his voice to whoever is far away or in another room, until it stands out of the surroundings.
-    let lift = 0; if (s.speech && r < 40) { hz = Math.max(hz, 1700); loss = Math.min(loss, 16); const want = this.calm + (r < 14 ? 9 : 9 - (r - 14) * 0.4) - (s.hushed ? 1 : 0), have = dB((pa * speechLevel(c) * amp(-loss)) / d / P0) + (s.hushed && r > 4 ? 99 : 0); if (have < want) lift = Math.min(28, want - have); }
+    // What somebody says is meant to be heard: he raises his voice to whoever is far away, in another room or behind the camera's back, until it stands out of the surroundings and of the camera's
+    // own noise. A telephone or a radio that lies there is turned up in the same way. A trunk or a corner in between takes away treble, and the microphone hears less from behind: both count.
+    let lift = 0; if (s.speech && r < 40) {
+      hz = Math.max(hz, 1700); loss = Math.min(loss, 16); this.capsules(f, n, 1); const own = this.mic.noise + (this.going > 0.6 ? 8 : 3), aside = dB(Math.hypot(f[n + 1], f[n + 2]) / 1.23);
+      const want = 10 * Math.log10(10 ** (this.calm / 10) + 10 ** (own / 10)) + (r < 14 ? 9 : 9 - (r - 14) * 0.4) - (s.hushed ? 1 : 0), have = dB((pa * speechLevel(c) * amp(-loss)) / d / P0) + aside - 2.2 * (1900 / hz) ** 1.2 + (s.hushed && r > 4 ? 99 : 0); if (have < want) lift = Math.min(28, want - have);
+    }
     s.lift += (lift - s.lift) * (!s.lifted ? 1 : lift > s.lift ? 0.3 : 0.04); s.lifted = true; loss -= s.lift;
     const g = r > s.far ? 0 : (pa * amp(-loss)) / d; this.reach = g; this.capsules(f, n, g); f[n + 3] = hz; f[n + 5] = s.rate * (1 - s.pace / AIR);
     const reach = this.room.reach; f[n + 6] = pa * amp(-loss) * (d > reach ? reach / d : 1); f[n + 7] = 0; return (g * now) ** 2;

@@ -46,7 +46,7 @@ export const ACTS: Record<string, Act> = {
   wait: { m: 'm_idle_waiting_01', f: 'f_idle_waiting_01', loops: true, about: 'waits, bored' },
   hands_in_pockets: { m: 'idle_hands_in_pockets', loops: true, about: 'stands with hands in the pockets' },
   arms_folded: { m: 'idle_arms_folded', upper: true, loops: true, about: 'stands with folded arms' },
-  lean_rail: { m: 'idle_rail', loops: true, about: 'leans on a rail or counter in front' },
+  lean_rail: { m: 'idle_rail', loops: true, about: 'steps up to a rail, counter or bonnet within reach and leans on it; without one the hands go into the pockets' },
   pace: { m: 'pacing', travels: true, about: 'paces up and down' },
   shiver: { m: 'cold_shiver', loops: true, about: 'hugs himself, cold' },
   stagger: { m: 'm_idle_drunk_01', loops: true, about: 'sways, drunk' },
@@ -73,7 +73,7 @@ export const ACTS: Record<string, Act> = {
   climb: { m: 'climb_1m', travels: true, about: 'gets up onto something 1 m high' },
   ladder: { m: 'ladder_up_down', about: 'climbs a ladder and comes down' },
   // down
-  sit: { m: 'm_sit_down_chair_01', f: 'f_sit_down_chair_01', stays: true, travels: true, then: ['m_sit_chair_idle_neutral_01', 'f_sit_chair_idle_neutral_01'], about: 'sits down on what is behind and stays seated' },
+  sit: { m: 'm_sit_down_chair_01', f: 'f_sit_down_chair_01', stays: true, travels: true, then: ['m_sit_chair_idle_neutral_01', 'f_sit_chair_idle_neutral_01'], about: 'sits down on what is behind, or else on the nearest seat within two steps, and stays seated' },
   sit_table: { m: 'm_sit_down_chair_01', f: 'f_sit_down_chair_01', stays: true, travels: true, then: ['m_sit_table_idle_neutral_01', 'f_sit_table_idle_neutral_01'], about: 'sits at a table or desk, arms on it' },
   sit_nervous: { m: 'm_sit_down_chair_01', f: 'f_sit_down_chair_01', stays: true, travels: true, then: ['m_sit_chair_idle_nervous_01', 'f_sit_chair_idle_neutral_01'], about: 'sits, cannot keep still' },
   stand_up: { m: 'm_sit_stand_up_chair_01', f: 'f_sit_stand_up_chair_01', travels: true, about: 'gets up from a seat' },

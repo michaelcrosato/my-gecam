@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 // Turns raw models into held items for library/items (maintainers only).
 //   node library/make/items/build.mjs --from <folder with the raw .glb files> --tools <folder whose node_modules has
-//        @gltf-transform/{core,extensions,functions}, meshoptimizer and sharp> [--probe] [--draft] [id ...]
+//        @gltf-transform/{core,extensions,functions}, meshoptimizer and sharp> [--probe] [--draft] [--look] [id ...]
+//   --look: the raw files are not at hand: --from has finished items as they were before (git show <commit>:library/items/x.glb); they get `look`, `bits` and `rest` of spec.mjs
 // Result: metres, +Y up, business end +Z. Scene > (resting pose) > node `grip` with the main hand at its origin; inside it the
 // moving parts and the empties grip2, muzzle, eject, beam, sight. The specs with sources and licences are in spec.mjs.
 import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
 import { ITEMS } from './spec.mjs';
 const args = process.argv.slice(2), take = (n) => { const i = args.indexOf(n); return i < 0 ? null : args.splice(i, 2)[1]; }, flag = (n) => { const i = args.indexOf(n); return i >= 0 && !!args.splice(i, 1); };
-const from = path.resolve(take('--from') ?? '.'), tools = path.resolve(take('--tools') ?? '.'), probe = flag('--probe'), draft = flag('--draft'), req = createRequire(path.join(tools, 'x.js'));
+const from = path.resolve(take('--from') ?? '.'), tools = path.resolve(take('--tools') ?? '.'), probe = flag('--probe'), draft = flag('--draft'), again = flag('--look'), req = createRequire(path.join(tools, 'x.js'));
 const load = async (n) => { const m = await import(pathToFileURL(req.resolve(n))); return m.default && !m.NodeIO && !m.MeshoptDecoder ? m.default : m; };
 const { NodeIO, Document } = await load('@gltf-transform/core'), { ALL_EXTENSIONS, EXTMeshoptCompression, EXTTextureAVIF } = await load('@gltf-transform/extensions'), { quantize, reorder, weld } = await load('@gltf-transform/functions'), { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } = await load('meshoptimizer'), sharp = await load('sharp');
 await Promise.all([MeshoptDecoder.ready, MeshoptEncoder.ready, MeshoptSimplifier.ready]);
@@ -64,10 +65,26 @@ function pieces(g) {
   const out = new Map(); for (let t = 0; t < id.length / 3; t++) { const r = find(id[t * 3]), e = out.get(r) ?? out.set(r, { t: [], lo: [9, 9, 9], hi: [-9, -9, -9] }).get(r); e.t.push(t); for (let k = 0; k < 9; k++) { const x = g.P[t * 9 + k]; e.lo[k % 3] = Math.min(e.lo[k % 3], x); e.hi[k % 3] = Math.max(e.hi[k % 3], x); } }
   return [...out.values()];
 }
-async function image(t, size, q, kind) {
+async function image(t, size, q, kind, sat) {
   const im = sharp(Buffer.from(t.getImage())), m = await im.metadata(), w = Math.min(size, m.width);
-  let p = im.resize(w, Math.round((w * m.height) / m.width)); p = kind === 'color' ? p.removeAlpha() : p.removeAlpha();
+  let p = im.resize(w, Math.round((w * m.height) / m.width)).removeAlpha(); if (sat !== undefined) p = p.modulate({ saturation: sat });
   return { bytes: await p.avif({ quality: q, effort: 5, chromaSubsampling: '4:4:4' }).toBuffer(), mean: (await p.clone().stats()).channels.map((c) => c.mean / 255) };
+}
+const qmul = (a, b2) => [a[3] * b2[0] + a[0] * b2[3] + a[1] * b2[2] - a[2] * b2[1], a[3] * b2[1] - a[0] * b2[2] + a[1] * b2[3] + a[2] * b2[0], a[3] * b2[2] + a[0] * b2[1] - a[1] * b2[0] + a[2] * b2[3], a[3] * b2[3] - a[0] * b2[0] - a[1] * b2[1] - a[2] * b2[2]], quat = (l) => l.reduce((q, [ax, d]) => qmul([ax === 'x' ? Math.sin((d * RAD) / 2) : 0, ax === 'y' ? Math.sin((d * RAD) / 2) : 0, ax === 'z' ? Math.sin((d * RAD) / 2) : 0, Math.cos((d * RAD) / 2)], q), [0, 0, 0, 1]);
+/** Resting pose: lying on its side, or standing, its lowest point on the ground and its middle over the origin. Returns the size it then has. */
+function settle(held, s) {
+  const lo = [9, 9, 9], hi = [-9, -9, -9], v = []; held.setRotation(quat(s.rest ?? [['z', 90]])).setTranslation([0, 0, 0]);
+  held.traverse((n) => { const W = n.getWorldMatrix(); for (const p of n.getMesh()?.listPrimitives() ?? []) { const P = p.getAttribute('POSITION'), I = p.getIndices(); for (let i = 0; i < I.getCount(); i++) { P.getElement(I.getScalar(i), v); for (let r = 0; r < 3; r++) { const x = W[r] * v[0] + W[4 + r] * v[1] + W[8 + r] * v[2] + W[12 + r]; lo[r] = Math.min(lo[r], x); hi[r] = Math.max(hi[r], x); } } } });
+  held.setTranslation([-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2]); return hi.map((x, i) => +(x - lo[i]).toFixed(3));
+}
+/** A finished item with the look, the resting pose and without the bits spec.mjs names. */
+async function relook(id) {
+  const s = ITEMS[id], doc = await io.read(path.join(from, id + '.glb')), root = doc.getRoot(), held = root.listNodes().find((n) => n.getName() === 'grip'), v = [];
+  for (const m of root.listMaterials()) { const l = s.look?.(m.getName()); if (!l) continue; m.setRoughnessFactor(l.rough ?? m.getRoughnessFactor()).setMetallicFactor(l.metal ?? m.getMetallicFactor()); if (l.sat !== undefined) { const t = m.getBaseColorTexture(); t.setImage((await image(t, 4096, s.q ?? 50, 'color', l.sat)).bytes); } }
+  if (s.bits) for (const p of held.listChildren().find((n) => n.getName() === 'body').getMesh().listPrimitives()) { const P = p.getAttribute('POSITION'), I = p.getIndices(), out = []; for (let t = 0; t < I.getCount(); t += 3) { const c = [0, 1, 2].map((k) => I.getScalar(t + k)); if (!c.every((i) => P.getElement(i, v).every((x, k) => x >= s.bits[0][k] && x <= s.bits[1][k]))) out.push(...c); } if (out.length < I.getCount()) I.setArray(new Uint16Array(out)); }
+  doc.createExtension(EXTMeshoptCompression).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER });
+  const size = settle(held, s), out = path.join(lib, 'items', id + '.glb'); await io.write(out, doc); console.log(id.padEnd(16), `${(fs.statSync(out).size / 1024).toFixed(0)} kB`, 'size', size.join(' x '));
+  return { ...index[id], data: { ...index[id].data, size }, bytes: fs.statSync(out).size };
 }
 
 async function make(id) {
@@ -83,10 +100,9 @@ async function make(id) {
   if (probe) { console.log(`== ${id}  ${total} triangles  box ${f3(b.lo)} .. ${f3(b.hi)}  scale ${k.toFixed(5)}`); for (const g of groups) { console.log('  material', g.mat?.getName()); for (const p of pieces(g).filter((p) => p.t.length > 24).sort((x, y) => y.t.length - x.t.length).slice(0, 60)) console.log('   ', String(p.t.length).padStart(6), f3(p.lo), '..', f3(p.hi), s.part?.({ lo: p.lo, hi: p.hi, n: p.t.length }) ?? ''); } }
   const doc = new Document(), root = doc.createNode(id), held = doc.createNode('grip'), scene = doc.createScene(id).addChild(root), buf = doc.createBuffer(); root.addChild(held); void scene;
   doc.createExtension(EXTMeshoptCompression).setRequired(true).setEncoderOptions({ method: EXTMeshoptCompression.EncoderMethod.FILTER }); doc.createExtension(EXTTextureAVIF).setRequired(true);
-  const qmul = (a, b2) => [a[3] * b2[0] + a[0] * b2[3] + a[1] * b2[2] - a[2] * b2[1], a[3] * b2[1] - a[0] * b2[2] + a[1] * b2[3] + a[2] * b2[0], a[3] * b2[2] + a[0] * b2[1] - a[1] * b2[0] + a[2] * b2[3], a[3] * b2[3] - a[0] * b2[0] - a[1] * b2[1] - a[2] * b2[2]], quat = (l) => l.reduce((q, [ax, d]) => qmul([ax === 'x' ? Math.sin((d * RAD) / 2) : 0, ax === 'y' ? Math.sin((d * RAD) / 2) : 0, ax === 'z' ? Math.sin((d * RAD) / 2) : 0, Math.cos((d * RAD) / 2)], q), [0, 0, 0, 1]);
   // Triangles by part and material.
   const parts = new Map(), cut = s.tris ? Math.min(1, s.tris / total) : 1;
-  for (const g of groups) for (const p of pieces(g)) { const n = g.node || (s.part?.({ lo: p.lo, hi: p.hi, n: p.t.length }) ?? 'body'); if (n === 'drop' || (p.t.length < (s.least ?? 0))) continue; const q = parts.get(n) ?? parts.set(n, new Map()).get(n), l = q.get(g) ?? q.set(g, []).get(g); for (const t of p.t) l.push(t); }
+  for (const g of groups) for (const p of pieces(g)) { const n = g.node || (s.part?.({ lo: p.lo, hi: p.hi, n: p.t.length }) ?? 'body'); if (n === 'drop' || (s.bits && [0, 1, 2].every((k) => p.lo[k] >= s.bits[0][k] && p.hi[k] <= s.bits[1][k])) || (p.t.length < (s.least ?? 0))) continue; const q = parts.get(n) ?? parts.set(n, new Map()).get(n), l = q.get(g) ?? q.set(g, []).get(g); for (const t of p.t) l.push(t); }
   const mats = new Map(); let tris = 0;
   for (const [name, by] of parts) {
     const pivot = s.pivot?.[name] ?? [0, 0, 0], node = doc.createNode(name).setTranslation(pivot).setRotation(quat(s.pose?.[name] ?? [])), mesh = doc.createMesh(name); held.addChild(node.setMesh(mesh));
@@ -102,7 +118,7 @@ async function make(id) {
       let m = mats.get(g.mat);
       if (!m) {
         const a = g.mat, look = s.look?.(a?.getName() ?? '') ?? {}; m = doc.createMaterial(a?.getName() ?? 'plain').setBaseColorFactor(look.color ? [...look.color, 1] : [...(a?.getBaseColorFactor().slice(0, 3) ?? [0.5, 0.5, 0.5]), 1]).setRoughnessFactor(look.rough ?? a?.getRoughnessFactor() ?? 0.6).setMetallicFactor(look.metal ?? a?.getMetallicFactor() ?? 0); mats.set(a, m);
-        const put = async (t, size, q, kind, set) => { if (!t) return; const r = await image(t, size, q, kind); set(doc.createTexture(`${a.getName()} ${kind}`).setImage(r.bytes).setMimeType('image/avif')); if (probe) console.log('   ', kind, (r.bytes.length / 1024).toFixed(0) + ' kB', r.mean.map((x) => x.toFixed(2)).join(' ')); };
+        const put = async (t, size, q, kind, set) => { if (!t) return; const r = await image(t, size, q, kind, kind === 'color' ? look.sat : undefined); set(doc.createTexture(`${a.getName()} ${kind}`).setImage(r.bytes).setMimeType('image/avif')); if (probe) console.log('   ', kind, (r.bytes.length / 1024).toFixed(0) + ' kB', r.mean.map((x) => x.toFixed(2)).join(' ')); };
         const [c, n, r] = s.maps ?? [1024, 512, 512];
         if (!look.plain && !draft) { await put(a?.getBaseColorTexture(), c, s.q ?? 50, 'color', (t) => m.setBaseColorTexture(t)); await put(a?.getNormalTexture(), n, 54, 'normal', (t) => m.setNormalTexture(t)); await put(a?.getMetallicRoughnessTexture(), r, 46, 'rough', (t) => m.setMetallicRoughnessTexture(t)); }
         if (look.glow) m.setEmissiveFactor(look.glow);
@@ -112,14 +128,12 @@ async function make(id) {
     }
   }
   for (const [n, at] of Object.entries(s.at ?? {})) held.addChild(doc.createNode(n).setTranslation(at.slice(0, 3)).setRotation(quat(at[3] ?? [])));
-  // Resting pose: lying on its side, or standing.
-  const rest = s.rest ?? [['z', 90]]; { const g2 = groups.map((g) => ({ P: g.P.slice(), N: [] })); for (const [a, d] of rest) for (const g of g2) apply(g, turn(a, d)); const r = box(g2); held.setRotation(quat(rest)).setTranslation([-(r.lo[0] + r.hi[0]) / 2, -r.lo[1], -(r.lo[2] + r.hi[2]) / 2]); }
+  const lying = settle(held, s);
   await doc.transform(weld(), reorder({ encoder: MeshoptEncoder, target: 'size' }), quantize({ pattern: /^(NORMAL|TEXCOORD_\d|WEIGHTS_\d)$/, quantizeNormal: 10, quantizeTexcoord: 12 }));
   const out = path.join(lib, 'items', id + '.glb'); await io.write(out, doc);
-  const lying = rest.length ? [size[1], size[0], size[2]] : size;
   console.log(id.padEnd(16), `${total} -> ${Math.round(tris)} triangles`, `${(fs.statSync(out).size / 1024).toFixed(0)} kB`, 'size', size.join(' x '), 'parts', [...parts.keys()].join(' '));
   return { kind: 'model', about: s.about, tags: s.tags, files: { model: `items/${id}.glb` }, data: { size: lying, solid: false, surface: s.surface ?? 'metal', hold: s.hold, ...(s.data ?? {}) }, bytes: fs.statSync(out).size, licence: s.licence, author: s.author, source: s.source };
 }
 const file = path.join(lib, 'index/items.json'), index = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
-for (const id of args.length ? args : Object.keys(ITEMS)) { if (!ITEMS[id]) { console.log('no spec for', id); continue; } try { index[id] = { ...await make(id), ...(index[id]?.needs ? { needs: index[id].needs } : {}) }; } catch (e) { console.log('FAILED', id, e.stack.split('\n').slice(0, 4).join('\n')); process.exitCode = 1; } }
+for (const id of args.length ? args : Object.keys(ITEMS)) { if (!ITEMS[id]) { console.log('no spec for', id); continue; } try { index[id] = again ? await relook(id) : { ...await make(id), ...(index[id]?.needs ? { needs: index[id].needs } : {}) }; } catch (e) { console.log('FAILED', id, e.stack.split('\n').slice(0, 4).join('\n')); process.exitCode = 1; } }
 fs.writeFileSync(file, JSON.stringify(index, null, 1));

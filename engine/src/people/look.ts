@@ -2,7 +2,7 @@ import { type Material, MeshStandardMaterial, MeshStandardNodeMaterial, type Tex
 import * as TSL from 'three/tsl';
 import type { Random } from '../core/random.ts';
 
-const { abs, attribute, cross, dFdx, dFdy, dot, float, fract, length, materialReference, min, mix, normalize, normalView, positionView, screenCoordinate, sign, step: edge, uniform, vec2, vec3, vec4 } = TSL as any;
+const { abs, attribute, cross, dFdx, dFdy, dot, float, fract, length, materialReference, min, mix, normalize, normalView, normalViewGeometry, positionView, screenCoordinate, sign, smoothstep, step: edge, uniform, vec2, vec3, vec4 } = TSL as any;
 
 /** What a person wears today: tint (rgb) and how much of the cloth's own colour stays (a), for top, trousers and shoes. */
 export type Dye = [Vector4, Vector4, Vector4];
@@ -40,9 +40,9 @@ export function eye(m: Maps, glint = 0): MeshStandardNodeMaterial {
 /** Strands on cards. The edge dissolves into noise that changes with every picture; the camera's own blur turns it into hair. */
 const tick = uniform(0);
 export const nextGrain = (n: number): void => { tick.value = n % 64; };
+const grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(tick.mul(5.588238)), vec2(0.06711056, 0.00583715)))));
 export function hair(m: Maps): MeshStandardNodeMaterial {
   const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.55, metalness: 0, side: 2 } as any), t = materialReference('map', 'texture') as any;
-  const grain = fract(float(52.9829189).mul(fract(dot(screenCoordinate.xy.add(tick.mul(5.588238)), vec2(0.06711056, 0.00583715)))));
   x.colorNode = vec4(mix(vec3(dot(t.rgb, LUMA)), t.rgb, hairDye.a).mul(hairDye.rgb).mul(shade()), t.a);
   x.alphaTest = 0.4; x.alphaTestNode = mix(float(0.22), float(0.62), grain);
   // Light and dark hairs also lean to either side, so that a highlight breaks up into strands instead of lying on them like varnish.
@@ -50,6 +50,21 @@ export function hair(m: Maps): MeshStandardNodeMaterial {
   x.normalNode = normalize(n.sub(tilt.mul(min(float(1), float(0.9).div(much.add(1e-4))))));
   x.roughnessNode = float(0.74);
   x.userData.cover = 0.75; x.userData.surface = { thin: 0.25 };
+  return x;
+}
+/** Light that falls straight into a pelt is lost between the hairs: what faces the lens is nearly black, locks that turn away from it are lighter. That is what makes fur look like fur in a lamp held next to the lens. */
+const open = (n: any) => mix(float(0.3), float(1.15), smoothstep(0.03, 0.55, float(1).sub(abs(dot(n, normalize(positionView))))));
+/** A dark pelt. What little it gives back has the colour of its strands (hence the metal: anything else gleams white), and a lock is lit like the body it grows on, whichever side of it one sees. */
+export function fur(map: Texture): MeshStandardNodeMaterial {
+  const x = new MeshStandardNodeMaterial({ map, roughness: 1, metalness: 0.8, side: 2 } as any), t = materialReference('map', 'texture') as any, n = normalize(normalViewGeometry);
+  x.colorNode = vec4(mix(vec3(dot(t.rgb, LUMA)), t.rgb, hairDye.a).mul(hairDye.rgb).mul(shade()).mul(open(n)).mul(3.1), t.a);
+  x.alphaTest = 0.4; x.alphaTestNode = mix(float(0.22), float(0.62), grain); x.normalNode = n; x.userData.cover = 0.9;
+  return x;
+}
+/** The hide below, and the bare face and hands: dark leather. */
+export function hide(m: Maps): MeshStandardNodeMaterial {
+  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughness: 1, metalness: 0.6 } as any);
+  x.colorNode = vec4((materialReference('map', 'texture') as any).rgb.mul(shade()).mul(1.15), 1);
   return x;
 }
 export function glasses(m: Maps): MeshStandardNodeMaterial { const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.25, metalness: 0.2, side: 2, alphaTest: 0.4 } as any); x.userData.cover = 0.3; return x; }

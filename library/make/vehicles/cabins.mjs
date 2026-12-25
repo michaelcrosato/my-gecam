@@ -1,0 +1,17 @@
+// Measures the colour of every dashboard, so that the engine can give it the one it should have (look.ts, `inside`). Run after pack.mjs.
+//   TOOLS=<folder with node_modules> node library/make/vehicles/cabins.mjs
+// Writes data.inside: what the plastic in front of the driver throws back, linear r g b, weighted by area. Pictures from many hands lie between 0.5 and 7 per cent.
+import fs from 'node:fs'; import path from 'node:path'; import { createRequire } from 'node:module'; import { pathToFileURL } from 'node:url';
+const need = async (m) => import(pathToFileURL(createRequire(path.join(process.env.TOOLS ?? process.cwd(), 'x.js')).resolve(m))), { NodeIO } = await need('@gltf-transform/core'), { ALL_EXTENSIONS } = await need('@gltf-transform/extensions'), { MeshoptDecoder } = await need('meshoptimizer'), sharp = (await need('sharp')).default; await MeshoptDecoder.ready;
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }), lib = path.resolve(import.meta.dirname, '../..'), file = path.join(lib, 'index/vehicles.json'), index = JSON.parse(fs.readFileSync(file, 'utf8')), lin = (v) => { const s = v / 255; return s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; };
+for (const [id, it] of Object.entries(index)) {
+  const e = it.data?.points?.eye_driver; if (it.kind !== 'vehicle' || !it.files?.model || !it.files.inColor || !e) { if (it.data) delete it.data.inside; continue; }
+  const { data, info } = await sharp(path.join(lib, it.files.inColor)).removeAlpha().raw().toBuffer({ resolveWithObject: true }), d = await io.read(path.join(lib, it.files.model)), sum = [0, 0, 0]; let all = 0;
+  for (const n of d.getRoot().listNodes()) { if (n.getName() !== 'cabin' || !n.getMesh()) continue; const M = n.getWorldMatrix(); for (const p of n.getMesh().listPrimitives()) { const P = p.getAttribute('POSITION'), T = p.getAttribute('TEXCOORD_0'), I = p.getIndices(); for (let i = 0; i < I.getCount(); i += 3) {
+    const v = [0, 1, 2].map((k) => I.getScalar(i + k)), q = v.map((x) => { const a = P.getElement(x, []); return [0, 1, 2].map((r) => M[r] * a[0] + M[4 + r] * a[1] + M[8 + r] * a[2] + M[12 + r]); }), t = v.map((x) => T.getElement(x, [])), u = [0, 1, 2].map((k) => q[1][k] - q[0][k]), w = [0, 1, 2].map((k) => q[2][k] - q[0][k]), c = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], area = Math.hypot(...c) / 2, at = [0, 1, 2].map((k) => (q[0][k] + q[1][k] + q[2][k]) / 3); if (area < 1e-7) continue;
+    // In front of the driver, seen from his seat or from above, not the glass of the dials.
+    if (at[2] > e[2] - 0.32 || at[1] < e[1] - 0.75 || at[1] > e[1] || (c[1] / (2 * area) < 0.55 && c[2] / (2 * area) < 0.4)) continue;
+    for (const [a, b] of [[1 / 3, 1 / 3], [0.6, 0.2], [0.2, 0.6], [0.2, 0.2]]) { const k = 1 - a - b, x = t[0][0] * k + t[1][0] * a + t[2][0] * b, y = t[0][1] * k + t[1][1] * a + t[2][1] * b, o = (Math.min(info.height - 1, Math.floor((y - Math.floor(y)) * info.height)) * info.width + Math.min(info.width - 1, Math.floor((x - Math.floor(x)) * info.width))) * info.channels; for (let r = 0; r < 3; r++) sum[r] += (lin(data[o + r]) * area) / 4; } all += area; } } }
+  if (!all) { delete it.data.inside; console.log(id, 'has no dashboard'); continue; } it.data.inside = sum.map((x) => Math.max(0.002, Math.round((x / all) * 1e4) / 1e4)); console.log(id.padEnd(14), it.data.inside.map((x) => (x * 100).toFixed(1)).join(' '), '%');
+}
+fs.writeFileSync(file, JSON.stringify(index, null, 1) + '\n');

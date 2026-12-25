@@ -17,6 +17,7 @@ export default game({
     g.cam.held('hand'); g.cam.stamp('camcorder');
     g.ui.gauge('light', () => g.player.torch.battery, { bar: true });
     g.sound.ambience('forest_night');
+    g.sky.moonlight = 20;              // with the light out one still makes out trunks against the sky; 9 without this line, 1 is nature: black
     g.ui.goal('Find the three reels');
 
     const hunt = g.people.add('creature_tall', { at: [-60, -60] }).stalk(g.player, { patience: 0.7, rest: 30 });   // comes from tree to tree, stands still when you look

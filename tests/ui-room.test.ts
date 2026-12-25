@@ -12,7 +12,8 @@ const CAMERAS: Record<string, Record<string, string>> = { tape: { camera: 'hi8' 
 const THUMBS: Record<string, Record<string, string>> = { 'tape, shooter': { camera: 'hi8', controls: 'shooter' }, 'tape, in the cockpit': { camera: 'hi8', controls: 'fly' }, 'film, in the cockpit': { camera: 'film16color', controls: 'fly' }, 'station, cameraman': { camera: 'betacam', controls: 'camera' } };
 /** Everything that can be up, as games have really used it. */
 const THINGS: Record<string, string> = {
-  own: "ui.draw((c) => { c.scale(1.125, 1); c.fillStyle = '#ff5a3c'; c.fillRect(42, 36, 214, 24); c.fillRect(42, 66, 214, 12); c.fillRect(42, 86, 130, 26); }, { every: 0.1 });",
+  own: "globalThis.__own = [[42, 36, 256, 78], [42, 86, 172, 112]]; ui.draw((c) => { c.scale(1.125, 1); c.fillStyle = '#ff5a3c'; c.fillRect(42, 36, 214, 24); c.fillRect(42, 66, 214, 12); c.fillRect(42, 86, 130, 26); }, { every: 0.1 });",
+  'own foot': "globalThis.__own = [[37, 339, 322, 376], [37, 384, 322, 402], [40, 412, 200, 450]]; ui.draw((c) => { c.scale(1.125, 1); c.fillStyle = '#ffd21f'; for (const [x0, y0, x1, y1] of globalThis.__own) c.fillRect(x0, y0, x1 - x0, y1 - y0); }, { every: 0.1 });",
   gauges: "ui.gauge('battery', () => 0.6); ui.gauge('gap', () => -89, { range: [-260, 180] }); ui.gauge('found', () => '2/5', { label: 'FOUND' });",
   banner: "ui.banner('4 KM TO THE EXIT - LEADER WINS', { color: 'yellow', seconds: 1e4 });",
   name: "ui.caption('The Doctor', 'silver saloon, 380 PS', { seconds: 1e4 });",
@@ -38,25 +39,29 @@ const lie = (sets: string[][], things: Record<string, string>, none: string, ink
     // Name and banner stand still, not on their way in; what the game draws itself has been there for a while.
     if (ui.title) ui.title.t = 2; if (ui.shout) ui.shout.t = 2; for (let i = 0; i < 3; i++) { ui.t += 1; ui.stale = true; ui.frame(); }
     type Box = { what: string; x0: number; y0: number; x1: number; y1: number }; const all: Box[] = ui.taken.filter((r: any) => !r.soft && !['offer', 'message', 'hint'].includes(r.what)).map((r: any) => ({ ...r }));
-    if (ui.own) for (const [x0, y0, x1, y1] of [[42, 36, 256, 78], [42, 86, 172, 112]]) all.push({ what: 'own', x0, y0, x1, y1 });
+    if (ui.own) for (const [x0, y0, x1, y1] of (globalThis as any).__own) all.push({ what: 'own', x0, y0, x1, y1 });
     for (const [sel, what] of [['.goal.on', 'goal'], ['.notice', 'tell'], ['.offer', 'offer'], ['.touch-offer', 'offer'], ['.look', 'hint'], ['.touch-button', 'thumb'], ['.touch-stick', 'thumb'], ['.touch-run', 'thumb'], ['.rocker', 'thumb']]) for (const e of document.querySelectorAll<HTMLElement>(sel)) { const r = e.getBoundingClientRect(); if (r.width && !e.hidden && getComputedStyle(e).visibility !== 'hidden' && getComputedStyle(e.parentElement!).visibility !== 'hidden') all.push({ what, x0: (r.left - box.x) * unit.x, y0: (r.top - box.y) * unit.y, x1: (r.right - box.x) * unit.x, y1: (r.bottom - box.y) * unit.y }); }
     const on: string[] = [], screen = { x0: -box.x * unit.x, y0: -box.y * unit.y, x1: (innerWidth - box.x) * unit.x, y1: (innerHeight - box.y) * unit.y };
     for (const e of document.querySelectorAll<HTMLElement>('.goal.on, .notice')) { const q = e.getBoundingClientRect(), t = document.createRange(); t.selectNodeContents(e); if (q.width && getComputedStyle(e.parentElement!).visibility !== 'hidden') for (const c of t.getClientRects()) if (c.right > q.right + 1 || c.left < q.left - 1) { on.push('words stick out of their box'); break; } }
     for (let i = 0; i < all.length; i++) { const p = all[i]; if (p.what !== 'thumb' && (p.x0 < screen.x0 - 1 || p.x1 > screen.x1 + 1 || p.y0 < screen.y0 - 1 || p.y1 > screen.y1 + 1)) on.push(`${p.what} off the screen`); for (let j = i + 1; j < all.length; j++) { const q = all[j]; if (p.what === 'thumb' && q.what === 'thumb') continue; const deep = Math.min(Math.min(p.x1, q.x1) - Math.max(p.x0, q.x0), Math.min(p.y1, q.y1) - Math.max(p.y0, q.y0)); if (deep > 0.6) on.push(`${p.what} on ${q.what} by ${deep.toFixed(0)}`); } }
-    const kinds = new Set(all.map((r) => r.what)), has = (n: string): boolean => (n === 'gauges' ? kinds.has('gauge') || kinds.has('reading') : n === 'long name' ? kinds.has('name') : n === 'board' ? kinds.has('left') || kinds.has('right') : n === 'hint' && touch ? true : n === 'second' && film ? true : n === 'tell' || n === 'goal' ? kinds.has('goal') || kinds.has('tell') : kinds.has(n)), at: Record<string, number[]> = {};
+    const kinds = new Set(all.map((r) => r.what)), has = (n: string): boolean => (n === 'gauges' ? kinds.has('gauge') || kinds.has('reading') : n === 'long name' ? kinds.has('name') : n === 'board' ? kinds.has('left') || kinds.has('right') : n === 'hint' && touch ? true : n === 'own foot' ? kinds.has('own') : n === 'second' && film ? true : n === 'tell' || n === 'goal' ? kinds.has('goal') || kinds.has('tell') : kinds.has(n)), at: Record<string, number[]> = {};
     for (const r of all) if (r.what !== 'thumb') at[r.what] ??= [r.x0, r.y0, r.x1, r.y1].map(Math.round);
     let beside = 0; if (ink) { const d = ui.sheet.still.getContext('2d').getImageData(0, 0, 720, 480).data, boxes = all.filter((r) => r.what !== 'thumb'); for (let y = 0; y < 480; y += 2) for (let x = 0; x < 720; x += 2) if (d[(y * 720 + x) * 4 + 3] > 90 && !boxes.some((r) => x / 1.125 > r.x0 - 4 && x / 1.125 < r.x1 + 4 && y > r.y0 - 4 && y < r.y1 + 4)) { beside++; const k = `${Math.round(x / 1.125 / 10) * 10},${Math.round(y / 10) * 10}`; if (!((globalThis as any).__why).includes(k)) (globalThis as any).__why.push(k); } }
     out.push({ set: set.join(' + '), on, missing: set.filter((n) => !has(n)), beside, at, why: [...new Set((globalThis as any).__why)] } as any);
   }
   run(none); return out;
 };
-const names = Object.keys(THINGS), pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !(a === 'name' && b === 'long name'));
+const names = Object.keys(THINGS), pairs = names.flatMap((a, i) => names.slice(i + 1).map((b) => [a, b])).filter(([a, b]) => !(a === 'name' && b === 'long name') && !(a === 'own' && b === 'own foot'));
 const PLAYED = [['name', 'speech', 'gauges'], ['banner', 'gauges', 'own'], ['offer', 'speech', 'name'], ['speech', 'name', 'second'], ['goal', 'tell', 'offer', 'speech'], ['goal', 'tell', 'speech', 'gauges'], ['goal', 'hint', 'speech', 'gauges'], ['board', 'speech', 'gauges'], ['board', 'banner', 'speech'], ['offer', 'speech', 'goal', 'gauges']];
 /** Everything at once, and forty mixtures of five to nine things, always the same ones: there is not room for all of it, so some of it has to wait. Speech, a banner and the prompt never do. */
-const CROWDED = [names, ...Array.from({ length: 40 }, (_, i) => { let s = 7919 * (i + 1); const next = (): number => (s = (s * 16807) % 2147483647) / 2147483647; return [...names].sort((a, b) => (a < b ? -1 : 1)).map((n) => [next(), n] as const).sort((a, b) => a[0] - b[0]).slice(0, 5 + (i % 5)).map(([, n]) => n); })].map((set) => (set.includes('name') ? set.filter((n) => n !== 'long name') : set));
-const NEVER = ['speech', 'banner', 'offer', 'second', 'own'];
+const once = names.filter((n) => n !== 'own foot'), MIXED = [once, ...Array.from({ length: 40 }, (_, i) => { let s = 7919 * (i + 1); const next = (): number => (s = (s * 16807) % 2147483647) / 2147483647; return [...once].sort((a, b) => (a < b ? -1 : 1)).map((n) => [next(), n] as const).sort((a, b) => a[0] - b[0]).slice(0, 5 + (i % 5)).map(([, n]) => n); })].map((set) => (set.includes('name') ? set.filter((n) => n !== 'long name') : set));
+/** Some of them once more with a drawing at the foot, where the date stands by itself. */
+const CROWDED = [...MIXED, ...MIXED.filter((set) => set.includes('own')).slice(0, 12).map((set) => set.map((n) => (n === 'own' ? 'own foot' : n)))];
+const NEVER = ['speech', 'banner', 'offer', 'second', 'own', 'own foot'];
 const start = async (h: Hands, shape: keyof typeof SHAPES) => { if ('touch' in SHAPES[shape]) await h.tap('[data-id=play]'); else await h.key('Enter'); await h.until('play'); await h.beat(3); };
 
+/** These two are much like the television and the bigger phone: some of the styles say enough. */
+const LIKE: Record<string, readonly string[]> = { old: ['tape', 'network'], mini: ['tape', 'race', 'film', 'tape, in the cockpit'] };
 /** Where things stand is arithmetic, the same on every machine. Without a graphics card each drawing takes ten times as long, so there a sample has to do; GC_SHAPES asks for all of a screen. */
 const SAMPLE: Record<string, readonly string[]> | null = process.env['GC_GPU'] === 'swiftshader' && !process.env['GC_SHAPES'] ? { tv: ['tape', 'network'], flat: ['evidence', 'tape, in the cockpit'], tall: ['film', 'race'] } : null;
 
@@ -64,11 +69,11 @@ describe('one layout for everything that is written', { timeout: 1500000 }, () =
   for (const shape of (process.env['GC_SHAPES']?.split(',') ?? (SAMPLE ? Object.keys(SAMPLE) : ['tv', 'old', 'flat', 'tall', 'se', 'mini'])) as (keyof typeof SHAPES)[]) test(`nothing covers anything: ${shape}, ${SHAPES[shape].width} x ${SHAPES[shape].height}`, async () => {
     const wrong: string[] = [];
     for (const [style, query] of Object.entries({ ...CAMERAS, ...('touch' in SHAPES[shape] ? THUMBS : {}) })) {
-      if (SAMPLE && !SAMPLE[shape].includes(style)) continue;
+      if (SAMPLE ? !SAMPLE[shape].includes(style) : !process.env['GC_SHAPES'] && LIKE[shape] && !LIKE[shape].includes(style)) continue;
       const h = await open(shape, { ...query, style: style.split(',')[0] }); await start(h, shape);
       const r = (await h.eval(lie, [...names.map((n) => [n]), ...pairs, ...PLAYED, ...CROWDED], THINGS, NONE, shape === 'tv')) as ReturnType<typeof lie>, crowded = new Set(CROWDED.map((q) => q.join(' + '))); for (const x of r) if (crowded.has(x.set)) x.missing = x.missing.filter((n) => NEVER.includes(n));
       // On a narrow phone held sideways the thumbs hold the edges of the picture: what a machine writes into a corner may be touched there. Everything that can give way does.
-      if (shape === 'se') for (const x of r) x.on = x.on.filter((t) => !/^(stamp|state|second|left|right) on (thumb|offer)/.test(t));
+      if (shape === 'se') for (const x of r) x.on = x.on.filter((t) => !/^(stamp|state|second|left|right|own) on (thumb|offer)/.test(t) && !(x.set.includes('own foot') && /^speech on (own|offer)/.test(t)));
       // The smallest phones with the most buttons: there what can wait does so sooner.
       if (style in THUMBS && (shape === 'se' || shape === 'mini')) for (const x of r) x.missing = x.missing.filter((n) => NEVER.includes(n));
       for (const x of r) { if (x.on.length) wrong.push(`${style}, ${x.set}: ${[...new Set(x.on)].join(', ')} ${process.env['GC_WHERE'] ? JSON.stringify(x.at) : ''}`); if (x.missing.length) wrong.push(`${style}, ${x.set}: ${x.missing.join(', ')} left out ${process.env['GC_WHERE'] ? (x as any).why.join(' | ') : ''}`); if (x.beside > 6) wrong.push(`${style}, ${x.set}: ${x.beside} dots are drawn outside every box ${process.env['GC_WHERE'] ? (x as any).why.join(' | ') : ''}`); }

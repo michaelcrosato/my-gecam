@@ -110,7 +110,7 @@ export class Session {
     this.state = this.guard('build', () => this.spec.build(g));
     void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
-    this.bot = demo ? new Bot(g) : null;
+    this.bot = demo ? new Bot(g) : null; this.begun = false;
     if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
     this.engine.step();
@@ -119,11 +119,13 @@ export class Session {
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
 
+  private begun = false;
   private update(dt: number): void {
     const g = this.run as any;
     if (this.run.over) return;
-    if (this.bot) { this.bot.fresh(); this.guard('autopilot', () => this.spec.autopilot(g, this.state, this.bot!)); }
-    this.guard('update', () => this.spec.update?.(g, this.state, dt));
+    // `update` has always run once before the autopilot asks for what it sets.
+    if (this.bot && this.begun) { this.bot.fresh(); this.guard('autopilot', () => this.spec.autopilot(g, this.state, this.bot!)); }
+    this.guard('update', () => this.spec.update?.(g, this.state, dt)); this.begun = true;
   }
   /** Errors in a game's own code say which function they came from. */
   private guard<T>(where: string, fn: () => T): T {
@@ -166,6 +168,8 @@ export class Session {
 
   /** Where the run is and what the autopilot is at, in words: for whoever has to find out why it does not end. */
   report(): string[] { return this.bot ? this.bot.report() : []; }
+  /** Seconds since the autopilot's man last got a metre further. */
+  get stands(): number { return this.bot?.stands ?? 0; }
 
   pause(on: boolean): void {
     if (on && this.phase === 'play') { this.phase = 'pause'; this.screens?.show('pause', this); }

@@ -194,6 +194,8 @@ export class Flight {
   ground: (x: number, z: number, from: number) => Floor;
   /** Whether the straight way from it to a place is free: so under a bridge, not in a hill. */
   open: (x: number, y: number, z: number) => boolean = () => false;
+  /** How high the trees stand there: no ray finds them, it falls through between the trunks. */
+  woods: (x: number, z: number) => number = () => 0;
   /** Skis instead of wheels: they glide on snow and drag on everything else. */
   shoes: 'wheels' | 'skis' = 'wheels';
   /** What helps hands that are no pilot's, and the strips it knows. */
@@ -509,7 +511,8 @@ export class Flight {
     if (part.startsWith('prop')) { this.broken ||= how; for (const e of this.engines) if (this.engines.length === 1 || e.spec.at[0] < 0 === (part === 'prop_l')) { if (e.rpm > 200) this.damage += 0.35; e.health = 0; e.on = false; } }
     if (part === 'wing_l' || part === 'wing_r') this.wings[part === 'wing_l' ? 0 : 1] *= 1 - clamp(hard / 14, 0, 0.8); if (Math.min(...this.wings) < 0.6) this.broken ||= how;
     this.damage = Math.min(1, this.damage + Math.max(0, hard - (part === 'tail' ? 2.5 : 1)) * (part === 'tail' || part.startsWith('wing') ? 0.07 : 0.14));
-    if (this.damage >= 1 || ((part === 'nose' || part === 'roof') && hard > 7)) this.wreck(how);
+    // A propeller that digs in at speed ends the flight there and then; one that stops while it taxies leaves an aircraft that stands on its nose.
+    if (this.damage >= 1 || ((part === 'nose' || part === 'roof') && hard > 7) || (part.startsWith('prop') && into + past > 9)) this.wreck(how);
   }
   /** What broke that no pilot can mend, and what ended it: in words. */
   broken = ''; ruin = '';

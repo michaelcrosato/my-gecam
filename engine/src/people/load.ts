@@ -3,7 +3,7 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { type Clip, inflate, readPack } from './clips.ts';
-import { type AnyMaterial, cloth, eye, forRays, glasses, hair, skin } from './look.ts';
+import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
 import { geometryOf, joinShapes, rounded, type Shape, shapeOf, tidy, upright } from './shape.ts';
@@ -62,13 +62,13 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
     if (name.startsWith('far_')) { far.push({ name: name.slice(4), shape: name === 'far_hair' ? tidy({ ...s, M: {} }) : upright(tidy({ ...s, M: {} })), map: maps.color, orm: maps.orm }); continue; }
     const kind = name === 'cloth' || name === 'gear' ? 'cloth' : name;
     let mat = made.get(name);
-    if (!mat) { mat = kind === 'cloth' ? cloth(maps, name === 'gear' ? 0.25 : 0.55) : kind === 'eyes' ? eye(maps, item.data?.eyes) : kind === 'hair' ? hair(maps) : kind === 'glasses' ? glasses(maps) : skin(maps); mat.name = `${item.id} ${name}`; mat.userData.ground = 'flesh'; made.set(name, mat); }
+    if (!mat) { mat = item.data?.fur && /^(cloth|skin|head)$/.test(kind) ? hide(maps) : kind === 'cloth' ? cloth(maps, name === 'gear' ? 0.25 : 0.55) : kind === 'eyes' ? eye(maps, item.data?.eyes) : kind === 'hair' ? hair(maps) : kind === 'glasses' ? glasses(maps) : skin(maps); mat.name = `${item.id} ${name}`; mat.userData.ground = 'flesh'; made.set(name, mat); }
     const card = name === 'hair' || name === 'glasses', fine = card || name === 'eyes' ? s : upright(phone ? s : rounded(tidy(s)));
     const loose = name === 'hair' && loosen(fine, rest);
     parts.push({ name, geometry: geometryOf(fine), material: mat, morphs: Object.keys(fine.M), loose });
   }
   const all = joinShapes(far.map((f) => f.shape));
-  if (item.data?.fur) parts.push({ name: 'fur', geometry: furOver(all.ranges.map(([a, n]) => ({ ...all.shape, I: all.shape.I.slice(a, a + n) })), info.hip), material: hair({ color: furTexture() }), morphs: [] });
+  if (item.data?.fur) parts.push({ name: 'fur', geometry: furOver(all.ranges.map(([a, n]) => ({ ...all.shape, I: all.shape.I.slice(a, a + n) })), (n) => new Vector3().setFromMatrixPosition(inverses[JOINTS.indexOf(n)].clone().invert()), phone ? 0.5 : 1), material: fur(furTexture()), morphs: [] });
   const d = item.data ?? {};
   return {
     item, id: item.id, sex: info.sex ?? 'm', child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: info.height, hip: info.hip, rest, inverse, inverses, parts, dye: info.dye ?? null,

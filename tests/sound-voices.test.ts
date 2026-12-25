@@ -7,7 +7,7 @@ import { launch } from '../tools/lib/chrome.mjs';
 import { findChrome } from '../tools/lib/find-chrome.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 import { keyOf, plan } from '../engine/src/sound/cast.ts';
-import { cacheKey, crew, listen, opus, ownLines, prepareVoices, readyMade } from '../tools/lib/voices.mjs';
+import { cacheKey, CLEAR, crew, Ear, figures, lasts, listen, opus, ownLines, prepareVoices, readyMade, review, spectrum, spoken, toGo } from '../tools/lib/voices.mjs';
 
 process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
@@ -36,9 +36,42 @@ test('a machine without the speech model keeps every game going, and says what t
 
 test('a line whose speaker the source does not tell is made for those who might say it, and listed once', () => game("const s = { boy: g.people.add('boy_blue_sweater', { voice: 'boy' }), mom: g.people.add('woman_cardigan', { voice: 'woman_warm' }), dad: g.people.add('man_hoodie', { voice: 'man_deep' }), cop: g.people.add('police_vest', { voice: 'man_latino' }) }; s.boy.say('He has a favorite tree.'); g.input.on((who) => who.say('Hey! You there!')); g.input.on((who) => who.say('Look at that!'));", async (_dir, run, told) => {
   const asked = { lines: [{ voice: 'woman_warm', how: 'calm', text: 'Danny!' }, { voice: 'boy', how: 'calm', text: 'Mom!' }, { voice: 'boy', how: 'calm', text: 'Look here!' }], cast: { boy: { voice: 'boy', mood: 'calm' }, mom: { voice: 'woman_warm', mood: 'calm' } } }, r = await run({ asked }), all = told.filter((t) => /does not tell/.test(t)); assert.equal(all.length, 1, told.join('\n'));
-  assert.match(all[0], /these 2 lines/); assert.match(all[0], /game\.ts:1  "Hey! You there!"  boy, woman_warm, man_deep/, 'who talks most comes first, three at most'); assert.match(all[0], /g\.sound\.prepare\("Hey! You there!", \{ voice: 'boy' \}\)/); assert.equal(r.lines, 3 + 1 + 2 * 3);
+  assert.match(all[0], /these 2 lines/); assert.match(all[0], /game\.ts:1  "Hey! You there!"  boy, woman_warm, man_deep/, 'who talks most comes first, three at most'); assert.match(all[0], /g\.sound\.prepare\("Hey! You there!", \{ voice: '<whose it is>' \}\)/, 'no voice is suggested that may be the wrong one'); assert.match(all[0], /Voices in this game: boy boy, mom woman_warm, dad man_deep, cop man_latino\./); assert.equal(r.lines, 3 + 1 + 2 * 3);
   const named = await run({ asked: { ...asked, lines: [...asked.lines, { voice: 'man_latino', how: 'loud', text: 'Hey! You there!', named: true }] } }); assert.equal(named.lines, 3 + 1 + 3 + 1, 'prepare() settles it');
 }));
+
+test('what the text tells comes before the first recording, all at once, and only once for the same source', () => game("const s = { boy: g.people.add('boy_blue_sweater', { voice: 'boy' }), mom: g.people.add('woman_cardigan', { voice: 'woman_warm' }), dad: g.people.add('man_hoodie', { voice: 'man_deep' }) }; s.boy.say('It is a dog.'); s.boy.say('That is not a dog.'); s.mom.say('I am late.'); s.mom.say('We do not know that.'); s.dad.say('Room 14.'); s.dad.say('Dinner.'); s.dad.say(`${n} left.`); g.input.on((who) => who.say('Hey! You there!'));", async (dir, run, told) => {
+  // A machine that has the model, as far as anybody can see from outside.
+  const tools = path.join(dir, 'tools'); fs.mkdirSync(path.join(tools, 'voices'), { recursive: true }); fs.writeFileSync(path.join(tools, 'voices/ready.json'), '{}'); const asked = { lines: [{ voice: 'boy', how: 'calm', text: 'It is a dog.' }], cast: {} }, go = async (o = {}) => { try { await run({ tools, asked, ...o }); return ''; } catch (e: any) { return e.message as string; } };
+  const first = await go(); assert.match(first, /^voices: nothing is rendered yet/); assert.match(first, /who says this line; each would be made for those who might, 3 recordings:\n.*game\.ts:1  "Hey! You there!"/); assert.match(first, /4 of 7 sentences are written as nobody talks/); assert.match(first, /"That is not a dog\."  ->  "That's not a dog\."/); assert.match(first, /one sentence holds digits or signs.*\n +"Room 14\."/); assert.match(first, /"\.\.\. left\." is put together while the game runs/); assert.match(first, /same command again: then it goes on as it is, 9 lines, about \d+ s\.$/); assert.deepEqual(told, []); assert.ok(!fs.existsSync(path.join(dir, 'voices/index.json')));
+  // The same source again: it goes on, here as far as a machine without a real model comes. What the run heard is remembered, nobody has to play the game again.
+  assert.match(await go({ asked: null }), /the speech model stopped after 0 of 9 lines/); assert.match(told.join('\n'), /rendering 9 lines/);
+  fs.appendFileSync(path.join(dir, 'game.ts'), " s.dad.say('Supper.');"); assert.match(await go(), /nothing is rendered yet/, 'another source, another look');
+}));
+
+test('a script that is written as people talk is left alone, and so is who talks like that on purpose', () => {
+  assert.equal(spoken('That is not a dog. A dog is not that tall.'), "That's not a dog. A dog isn't that tall."); assert.equal(spoken('I would like to meet him. You can not go in there, he will know. We have been here.'), "I'd like to meet him. You can't go in there, he'll know. We've been here."); for (const t of ['Yes, it is.', 'There it is again.', "It's fine.", 'You will.', 'Who is?']) assert.equal(spoken(t), null, t);
+  const say = (voice: string, ...t: string[]) => t.map((text) => ({ voice, how: 'calm', text })), stiff = ['It is raining.', 'He is gone.', 'I am behind you.', 'We are late.', 'Do not slow down.'], fine = Array.from({ length: 20 }, (_, i) => `Turn left at the old church number ${'abcdefghijklmnopqrst'[i]}.`);
+  assert.equal(review(say('man', ...stiff)).length, 1); assert.deepEqual(review(say('man_japanese', ...stiff)), []); assert.deepEqual(review(say('narrator', ...stiff)), []); assert.deepEqual(review(say('man', ...stiff.slice(0, 3))), [], 'three may be meant'); assert.deepEqual(review(say('man', ...stiff.slice(0, 4), ...fine)), [], 'a few among many as well'); assert.match(review(say('man', 'Exit 9 & 10.', 'Fine.'))[0], /two eleven/); assert.match(review(say('man', 'and then he said that '.repeat(20)))[0], /eighteen seconds/);
+});
+
+test('the time to go is told honestly from the start', () => {
+  // 91 lines of 1.9 s, seven at a time, 0.6 s of work for each second: the first ones say how long it takes. It used to be a quarter of an hour after the first line.
+  const all = 91 * 1.9, at = (n: number) => toGo(all, n * 1.9, 7 * 1.9, (n + 3.5) * 1.9 * 0.6); for (const n of [1, 7, 40, 80]) assert.ok(Math.abs(at(n) - Math.max(0, all - (n + 3.5) * 1.9) * 0.6) < 0.5, `after ${n}: ${at(n)} s`); const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-pace-')); try { const todo = [['k', { voice: 'man', how: 'calm', text: 'The bridge is out, and nobody told us before we left.' }]], guess = lasts(todo as any, dir); fs.writeFileSync(path.join(dir, 'pace.json'), '{"pace":2}'); const known = lasts(todo as any, dir); assert.ok(guess > 6 && known > guess && known < 20, `${guess} ${known}`); } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('numbers are the same in words and in figures', () => { for (const [a, b] of [['Twenty-two seventeen, copy.', '2217, copy.'], ['Mail two eleven', 'mail 211'], ['the zero forty three', 'the 043'], ['eight hundred and twelve', '812'], ['three hundred', '300'], ['2,217', '2217'], ['One letter.', '1 letter.']]) assert.equal(figures(a), figures(b), a); assert.notEqual(figures('two eleven'), figures('two twelve')); });
+
+const TOOLS = new URL('../.tools', import.meta.url).pathname;
+test('the ear knows a sentence that was said from one that was not', { skip: !fs.existsSync(path.join(TOOLS, 'voices/model/ear/decoder.onnx')) && 'no speech model here' }, async () => {
+  // A tone lands in its band, silence at the bottom.
+  const tone = spectrum(Float32Array.from({ length: 24000 }, (_, i) => 0.3 * Math.sin((2 * Math.PI * 1000 * i) / 24000))), row = Array.from({ length: 80 }, (_, k) => tone[k * 3000 + 50]); assert.equal(row.indexOf(Math.max(...row)), 26, '1 kHz'); assert.ok(Math.abs(tone.reduce((a: number, b: number) => Math.max(a, b)) - tone.reduce((a: number, b: number) => Math.min(a, b)) - 2) < 1e-6);
+  const line = readyMade({ voice: 'woman_dispatcher', how: 'calm', text: 'All units, stand by.' })!, srv = await serve(process.cwd(), { handler: (_q: any, r: any, u: URL) => { if (u.pathname !== '/') return false; r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html>'); return true; } }), b = await launch({ gpu: 'swiftshader', timeout: 60000 }); assert.ok(line);
+  try {
+    const p = await b.newPage({ width: 200, height: 100 }); await p.goto(srv.url, { timeout: 30000 }); const x = Float32Array.from(await p.evalWith({ timeout: 30000 }, async (t: string) => { const u = Uint8Array.from(atob(t), (c) => c.charCodeAt(0)); return [...(await new OfflineAudioContext(1, 1, 24000).decodeAudioData(u.buffer)).getChannelData(0)].map((v) => +v.toFixed(5)); }, line.file.toString('base64'))), ear = await Ear.open(TOOLS, 4);
+    const right = await ear.check(x, 'All units, stand by.'), wrong = await ear.check(x, 'Officer down! Officer down!'), more = await ear.check(x, 'All units.'), cut = await ear.check(x, 'All units, stand by for the mayor.'); assert.ok(right.ok && right.sure > -0.5, `${right.sure}`); assert.ok(!wrong.ok && wrong.sure < CLEAR, `${wrong.sure}`); assert.match(wrong.heard!, /all units/i); assert.ok(!more.ok, 'something is said after it'); assert.ok(!cut.ok, 'something is missing');
+  } finally { await b.close(); await srv.close(); }
+});
 
 test('what was rendered once is there for every game on this machine', () => game("g.people.add('ranger', { voice: 'man_gravel' }).say('The bridge is out.');", async (dir, run, told) => {
   const l = { voice: 'man_gravel', how: 'calm', text: 'The bridge is out.' }, cache = path.join(dir, 'cache'); assert.equal((await run()).missing, 1); fs.mkdirSync(cache); fs.writeFileSync(path.join(cache, cacheKey(l) + '.line'), Buffer.concat([Buffer.from('{"seconds":1.23}\n'), Buffer.from('OggS\n and bytes')]));
@@ -47,7 +80,7 @@ test('what was rendered once is there for every game on this machine', () => gam
 }));
 
 test('as many voices at once as processors and memory allow', () => {
-  const at = (cores: number, gb: number, lines = 200) => { const c = crew(lines, { cores, free: gb * 1e9, asked: 0 }); return [c.workers, c.threads]; }; assert.deepEqual(at(28, 25), [7, 4]); assert.deepEqual(at(28, 3), [3, 8]); assert.deepEqual(at(8, 6), [2, 4]); assert.deepEqual(at(2, 1), [1, 2]); assert.deepEqual(at(28, 25, 4), [1, 8]); assert.equal(crew(50, { cores: 28, free: 25e9, asked: 3 }).workers, 3);
+  const at = (cores: number, gb: number, lines = 200) => { const c = crew(lines, { cores, free: gb * 1e9, asked: 0 }); return [c.workers, c.threads]; }; assert.deepEqual(at(28, 25), [7, 4]); assert.deepEqual(at(28, 3), [2, 8]); assert.deepEqual(at(8, 6), [2, 4]); assert.deepEqual(at(2, 1), [1, 2]); assert.deepEqual(at(28, 25, 4), [1, 8]); assert.equal(crew(50, { cores: 28, free: 25e9, asked: 3 }).workers, 3);
 });
 
 test('short lines lie ready in the library, whole and under the right name', () => {

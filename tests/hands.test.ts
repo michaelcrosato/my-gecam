@@ -53,7 +53,7 @@ describe('on a phone', () => {
 describe('fingers on the camera', () => {
   const make = (genre: 'walk' | 'camera' | 'fly', id: keyof typeof MODELS, holder?: any) => {
     const r = rig({ actions: presets[genre]() as any }) as any, g: any = { time: 0, input: r.input, engine: { tick: 0 }, spec: { controls: genre }, made: new Map([['player', { alive: true, frozen: false, mode: genre === 'fly' ? 'fly' : 'walk' }]]) }; let to = 1;
-    const cam: any = { holder: holder ?? Object.create(Held.prototype), view: { model: MODELS[id], electronics: { distance: 4 } }, handed: false, get zooming() { return to; }, motor(t: number) { to = t; }, focused: null, focus(f: any) { this.focused = f; }, exposure: 0, balance: null, night: false, nightAt: -1, get nightShot() { return this.night; }, set nightShot(on: boolean) { this.night = on; this.nightAt = g.engine.tick; } }, f = new Fingers(g, cam);
+    const cam: any = { holder: holder ?? Object.create(Held.prototype), view: { model: MODELS[id], electronics: { distance: 4 } }, handed: false, rest: 1, get zooming() { return to; }, motor(t: number) { to = t; }, focused: null, focus(f: any) { this.focused = f; }, exposure: 0, balance: null, night: false, nightAt: -1, get nightShot() { return this.night; }, set nightShot(on: boolean) { this.night = on; this.nightAt = g.engine.tick; } }, f = new Fingers(g, cam);
     return { ...r, g, cam, step(n = 1, game?: () => void) { for (let i = 0; i < n; i++) { g.engine.tick++; g.time += 1 / 60; r.frame(); game?.(); f.step(1 / 60); } }, zoom: () => to };
   };
   test('the rocker drives the zoom to its stop and back; a game that zooms itself keeps it', () => {
@@ -70,6 +70,7 @@ describe('fingers on the camera', () => {
   test('from the seat of an aircraft one looks round', () => {
     const seat = new THREE.Object3D(), m = new Mounted(seat, new THREE.Vector3(0, 1, 0), [0, 0], 1, () => ({ rpm: 0, load: 0, rough: 0 }), 1), l = make('fly', 'film16color', m), eye: any = { position: new THREE.Vector3(), quaternion: new THREE.Quaternion() }; m.shake = 0; const yaw = () => { for (let i = 0; i < 120; i++) m.step(1 / 60, eye); const f = new THREE.Vector3(0, 0, -1).applyQuaternion(eye.quaternion); return (Math.atan2(f.x, -f.z) * 180) / Math.PI; };
     assert.ok(Math.abs(yaw()) < 2); l.pad.stick('right', 1, 0); l.step(90); const right = yaw(); assert.ok(right > 55 && right < 80, `${right.toFixed(0)} degrees`); l.pad.press('R3'); l.step(2); assert.ok(l.zoom() > 2); l.pad.rest(); l.step(120); assert.ok(Math.abs(yaw()) < 3); assert.equal(l.zoom(), 1);
+    l.cam.rest = 0.8; l.pad.press('R3'); l.step(2); assert.ok(l.zoom() > 1.8 && l.zoom() < 2, 'closer than the lens of the mount'); l.pad.rest(); l.step(2); assert.equal(l.zoom(), 0.8, 'and back to it');
   });
 });
 

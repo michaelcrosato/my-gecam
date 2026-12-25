@@ -6,7 +6,10 @@ import type { Person } from '../engine/src/people/index.ts';
 import { Suspect } from '../engine/src/people/police.ts';
 import { search } from '../tools/lib/library.mjs';
 import { lab as playing, load as arms } from './action-lab.ts';
-import { field, flat, index, lab, load, same, slab, V } from './people-lab.ts';
+import { ACTS } from '../engine/src/people/acts.ts';
+import { furTexture } from '../engine/src/people/fur.ts';
+import { J } from '../engine/src/people/rig.ts';
+import { bodies, field, flat, index, lab, load, read, same, slab, spot, V } from './people-lab.ts';
 
 before(async () => { await load(); await arms(); });
 const turn = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
@@ -22,6 +25,12 @@ describe('the player\'s own body', () => {
     me.person.heading = 180; l.run(0.5); assert.ok(turn(me.heading, 180) < 1); const it = new THREE.Object3D(); it.position.set(3, 1.6, 4); l.g.scene.add(it); me.person.lookAt(it); l.run(1); const at = me.person.joint('head').getWorldPosition(V(0, 0, 0)), way = me.person.joint('head').getWorldDirection(V(0, 0, 0)); assert.ok(way.dot(it.position.clone().sub(at).normalize()) > 0.6, 'the head turns to it');
     for (const go of [() => me.person.goTo([1, 1]), () => me.person.follow(it), () => me.person.flee(it)]) assert.throws(go, /own body and goes where the player goes[^]*warp/); assert.throws(() => me.person.face(me), /towards himself/); assert.throws(() => me.person.lookAt(me), /that is you himself/);
   });
+});
+
+test('one held button cuffs one man after the other, and a new press is needed for anything else', () => {
+  const l = playing({ body: 'police_vest' }), g = l.g, two = [-0.55, 0.65].map((x) => g.people.add('man_denim_jacket', { at: [x, -1.1], facing: 180 }) as Person), far = g.people.add('man_denim_jacket', { at: [0, 6], facing: 0 }) as Person, box = slab(0, 1, -1.3, 0.3, 0.3, 0.3); let opened = 0;
+  for (const p of [...two, far]) { void p.act('surrender'); g.people.arrest(p, { seconds: 1 }); } g.scene.add(box); g.player.usable(box, { label: 'Search', hold: 0.5, use: () => opened++, when: () => two.every((p) => p.cuffed) }); l.run(1.2); l.pad.down.add('interact'); let one = 0; l.run(3.2, (t) => { if (!one && two.some((p) => p.cuffed)) one = t; });
+  assert.ok(one > 0.8 && one < 1.4, `the first after ${one.toFixed(1)} s`); assert.ok(two.every((p) => p.cuffed), 'the second without letting go'); assert.ok(!far.cuffed); assert.equal(opened, 0, 'but nothing else'); l.pad.down.delete('interact'); l.run(0.2); l.pad.down.add('interact'); l.run(0.8); assert.equal(opened, 1);
 });
 
 describe('faces turn', () => {
@@ -108,4 +117,34 @@ test('everybody can be found by age and build', () => {
 
 test('twelve at most are posed in every step, and it does not matter who asks', () => {
   const go = (ask: boolean) => { const l = lab(6), a = l.people.add('man_denim_jacket', { at: [0, 0] }), b = l.people.add('woman_cardigan', { at: [3, 0] }); a.goTo([5, -5]); b.follow(a); l.run(5, () => { if (ask) a.joint('head'); }); return [a, b].map((p) => p.position.toArray().map((x) => x.toFixed(5)).join()).join(' '); }; assert.equal(go(true), go(false)); same(lab(1).people.few, true, 'nobody is a small cast');
+});
+
+describe('acts that need a thing', () => {
+  test('sit takes the chair, crate or wall that is there, before him or beside him, and says so where none is', () => {
+    const l = lab(2, true), w = l.g.world, told: string[] = []; l.g.log = (t: string) => told.push(t); const sat = (at: [number, number], facing: number): Person => { const p = l.people.add('man_denim_jacket', { at, facing }); p.joint('head'); p.act('sit'); l.run(3.5); return p; };
+    w.add(slab(0, 0.225, -1, 0.5, 0.45, 0.5)); const crate = sat([0, 0], 0); assert.equal(crate.busy, 'sit'); assert.ok(Math.hypot(crate.position.x, crate.position.z + 1) < 0.62, `stands at ${crate.position.toArray().map((v) => v.toFixed(2))}`); const hips = spot(crate, 'hips'); assert.ok(Math.hypot(hips.x, hips.z + 1) < 0.3 && hips.y > 0.5 && hips.y < 0.75, `sits at ${hips.toArray().map((v) => v.toFixed(2))}`);
+    w.add(slab(8.9, 0.24, 0, 0.5, 0.48, 0.5)); w.add(slab(9.2, 0.6, 0, 0.08, 1.2, 0.5)); const chair = sat([8, 0], 0); assert.ok(turn(chair.heading, 270) < 25, `the back to the back of the chair: ${chair.heading.toFixed(0)}`); assert.ok(flat(spot(chair, 'hips'), { x: 8.9, z: 0 }) < 0.3);
+    w.add(slab(30.9, 0.35, 0, 0.8, 0.7, 0.8)); const sent = l.people.add('woman_cardigan', { at: [30, 0], facing: 0 }); sent.joint('head'); sent.sit([28.6, 0], 90); l.run(6); assert.equal(sent.busy, 'sit'); assert.ok(flat(spot(sent, 'hips'), { x: 28.6, z: 0 }) < 0.35, 'where she was told to, not on the table beside her');
+    assert.deepEqual(told, []); sat([20, 0], 90); assert.match(told.join(), /nothing to sit on/);
+  });
+  test('lean_rail steps up to a rail and puts the hands on it; without one nobody leans on thin air', () => {
+    const l = lab(3, true); l.g.world.add(slab(0, 0.5, -1.1, 3, 1, 0.12)); const p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 60 }), q = l.people.add('man_denim_jacket', { at: [10, 0], facing: 0 }); p.joint('head'); q.joint('head'); p.act('lean_rail', { loop: true }); q.act('lean_rail', { loop: true }); l.run(3);
+    assert.equal(p.busy, 'lean_rail'); assert.ok(turn(p.heading, 0) < 6, `turned to it: ${p.heading.toFixed(0)}`); for (const hand of ['leftHand', 'rightHand']) { const h = spot(p, hand); assert.ok(h.z < -0.85 && h.z > -1.3 && h.y > 0.93 && h.y < 1.15, `${hand} at ${h.toArray().map((v) => v.toFixed(2))}`); }
+    assert.notEqual(q.busy, 'lean_rail'); const head = spot(q, 'head'), hips = spot(q, 'hips'); assert.ok(flat(head, hips) < 0.2, 'upright');
+  });
+  test('every act is also something to be found doing', () => {
+    const l = lab(4), g = l.g, all = Object.keys(ACTS).filter((a) => !/^(punch|kick|throw|shove|stab|swing|strike|shot|hit|die|fall|knock)/.test(a)), some = ['wave', 'lean_rail', ...all.filter((_, i) => i % 6 === 0)]; const them = some.map((doing, i) => l.people.add('man_denim_jacket', { at: [i * 2, 0], doing } as any)), seen = new Set<string>(); let up = 0, down = 0; them[0].joint('head'); l.run(14, () => { for (const p of them) seen.add(p.busy); const h = Math.max(spot(them[0], 'leftHand').y, spot(them[0], 'rightHand').y); if (h > 1.35) up += 1 / 60; else if (h < 1) down += 1 / 60; }); void g;
+    assert.ok(up > 1.5 && down > 1.5, `waves for ${up.toFixed(1)} s and rests for ${down.toFixed(1)} s`); assert.ok(seen.size > some.length / 2, [...seen].join()); assert.throws(() => l.people.add('man_denim_jacket', { at: [0, 9], doing: 'wavee' } as any), /wave/);
+  });
+  test('position puts somebody somewhere else at once', () => { const l = lab(5), p = l.people.add('man_denim_jacket', { at: [0, 0], doing: 'stand' }); l.run(1); p.position.copy(l.g.world.point([3, -2])); l.run(0.5); assert.ok(flat(p.position, { x: 3, z: -2 }) < 0.05); p.position.set(-4, 0, 1); l.run(0.5); assert.ok(flat(p.position, { x: -4, z: 1 }) < 0.05); });
+});
+
+describe('looks', () => {
+  test('are what the texts say: the age in words is the age in numbers', () => { const wrong: string[] = []; for (const [id, p] of Object.entries(index)) { const said = /about (\d\d)\b/.exec(p.about)?.[1]; if (p.kind === 'person' && said && +said !== p.data.age) wrong.push(`${id}: ${said} and ${p.data.age}`); } assert.deepEqual(wrong, []); });
+  test('the ape wears a dark pelt over the whole body, and his face is bare', async () => {
+    const ape = await read('creature_ape'), pelt = ape.parts.find((p) => p.name === 'fur')!, at = pelt.geometry.attributes.position.array as Float32Array, d = (furTexture().image as any).data as Uint8Array; let sum = 0, n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { sum += (0.2126 * (d[i] / 255) ** 2.2 + 0.7152 * (d[i + 1] / 255) ** 2.2 + 0.0722 * (d[i + 2] / 255) ** 2.2); n++; }
+    assert.ok(n > 40000, 'strands'); assert.ok(sum / n < 0.03, `gives back ${((100 * sum) / n).toFixed(1)} percent of the light`); assert.ok(ape.height * index.creature_ape.data.scale > 2.05, 'as tall as the text says');
+    let eyes = 9, low = 9, wide = 0; const e = ['leftEye', 'rightEye'].map((j) => new THREE.Vector3().setFromMatrixPosition(ape.inverses[J[j]].clone().invert())); for (let i = 0; i < at.length; i += 3) { for (const q of e) eyes = Math.min(eyes, Math.hypot(at[i] - q.x, at[i + 1] - q.y, at[i + 2] - q.z - 0.02)); low = Math.min(low, at[i + 1]); wide = Math.max(wide, Math.abs(at[i])); }
+    assert.ok(eyes > 0.012, `fur ${(eyes * 1000).toFixed(0)} mm from an eye`); assert.ok(low < 0.12 && wide > 0.5, 'down to the feet and out to the wrists'); assert.ok(!bodies.get('man_denim_jacket')!.parts.some((p) => p.name === 'fur'));
+  });
 });

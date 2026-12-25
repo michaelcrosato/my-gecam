@@ -20,6 +20,11 @@ test('help answers what agents type: parts, calls with or without g., any word o
   assert.match(ask('g.end'), /end\(r: Results\)/); assert.match(ask('g.cam.drop'), /drop\(o\?/); assert.match(ask('torch'), /drain[^]*In the help pages:/); assert.match(ask('pad'), /pad\.walkTo/); assert.match(ask('game', 'pad.lookAt'), /The autopilot[^]*True when on it/); assert.match(ask('blorb'), /no help on "blorb"[^]*parts: game/);
 });
 
+test('every command tells about itself with --help, and about nothing else', async () => {
+  const { execFileSync } = await import('node:child_process'), ask = (...t: string[]) => execFileSync('./gecam', t, { cwd: new URL('..', import.meta.url).pathname, encoding: 'utf8' });
+  for (const c of ['shot', 'film', 'play', 'keys', 'sound', 'screens', 'voices', 'build', 'test', 'find', 'look', 'check', 'new']) { const t = ask(c, '--help'), first = t.split('\n').filter((l) => /^ {2}\S/.test(l)); assert.ok(first.length > 0, `${c} says nothing`); assert.ok(first.every((l) => l.startsWith(`  ${c}`) || l.startsWith('  ... --set')), `${c} tells of others:\n${t}`); }
+});
+
 test('every call the help pages show can be asked for with all its options', async () => {
   // @ts-ignore a plain module of the command line
   const { callOf } = await import('../tools/lib/types.mjs'), pages = files('engine/src').filter((f) => f.endsWith('HELP.md')).concat('GUIDE.md'), missing: string[] = [], seen = new Set<string>();

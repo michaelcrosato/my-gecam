@@ -13,11 +13,12 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam new night-walk --like walk        # a complete small game to change: walk, shooter, drive, fly or camera
 ./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed (--log: every event)
 ./gecam play games/night-walk --runs 8    # eight runs without pictures, in seconds: who wins, how long, and where those stand that do not end
-./gecam keys games/night-walk "W 2, look 40, F, wait 1"   # play it yourself: real keys, a picture and what happened for every step; --on goes on from there
+./gecam keys games/night-walk "W 2, look 40, F, wait 1"   # play it yourself: real keys, a picture and what happened for every step; --on goes on from there, menus and results too: Enter, "click Restart"
 ./gecam shot games/night-walk --at 3,20   # pictures at those seconds
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
 ./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
 ./gecam find old sofa, tent, radio        # search the library (without words: all its names); look <id> <id> ... shows pictures
+./gecam look cabin --seed maple           # the plan of a house: rooms, doors, spots with coordinates, what comes with it; look games/<name>: all houses of your game
 ./gecam check games/night-walk            # types and common mistakes, in seconds
 ./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
 ```
@@ -57,6 +58,7 @@ export default game({
     g.cam.held('hand'); g.cam.stamp('camcorder');
     g.ui.gauge('light', () => g.player.torch.battery, { bar: true });
     g.sound.ambience('forest_night');
+    g.sky.moonlight = 20;              // with the light out one still makes out trunks against the sky; 9 without this line, 1 is nature: black
     g.ui.goal('Find the three reels');
 
     const hunt = g.people.add('creature_tall', { at: [-60, -60] }).stalk(g.player, { patience: 0.7, rest: 30 });   // comes from tree to tree, stands still when you look
@@ -138,7 +140,7 @@ Decide first **who is filming and why**. It is what makes the game look like foo
 | Nobody | `g.cam.wall(at, look, { pan: 40 })` | security rooms, burglaries |
 
 Whoever films is a person: they come late, close in on who talks, swing over to who answers, lose people and find them again.
-`g.cam.attend(thing)` points something out to them, `film` with another `side` sends them round. Filmed from outside, the player steers as seen in the picture
+`g.cam.attend(thing)` points something out to them, `film([dale, norm])` keeps two in one picture, another `side` sends them round. Filmed from outside, the player steers as seen in the picture
 (up is away from the lens), and `g.cam.shot(person).score` tells how good the picture is.
 `g.cam.cut(() => ...)` is a hard cut: use it between scenes and cameras. `g.cam.inset()` is a second camera in the corner.
 

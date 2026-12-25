@@ -42,6 +42,24 @@ describe('filming', { timeout: 1500000 }, () => {
       assert.ok(mean(v.map((x) => x[0])) < 0.08, `${side}: her head before his in ${(mean(v.map((x) => x[0])) * 100).toFixed(0)} % of the time`); assert.ok(mean(v.map((x) => x[1])) < 0.05, `${side}: only her hair in ${(mean(v.map((x) => x[1])) * 100).toFixed(0)} %`);
     }
   });
+  test('two who belong into one picture are both in it, neither hides the other, and when they part he stays with the first', async () => {
+    for (const facing of [180, 250, 20]) {
+      await begin({ camera: 'betacam', scene: `(g) => { const a = (globalThis.dale = g.people.add('man_checked_shirt', { at: [2, 12], facing: ${facing} })), b = (globalThis.norm = g.people.add('man_checked_shirt', { at: [3.5, 12.5], facing: 250 })); a.face(b); b.face(a); g.player.warp([2, 40]); g.cam.film([a, b], { style: 'documentary' }); g.run(function* () { yield a.say('It is him. I know those feet.'); yield b.say('It is a bear, Dale.'); }); return {}; }` });
+      await steps(1, () => undefined);
+      const v = await steps(12, `(g, i) => { if (i % 6) return undefined; const e = g.engine.eye.position, f = [dale, norm].map((p) => joint(p, 'head')), at = f.map((p) => where(g, p)), t = ((f[1].x - e.x) * (f[0].x - e.x) + (f[1].z - e.z) * (f[0].z - e.z)) / ((f[0].x - e.x) ** 2 + (f[0].z - e.z) ** 2); return [+at.every(inside), +(at.every(inside) && Math.abs(at[0][0] - at[1][0]) > 0.12), t]; }`);
+      assert.ok(mean(v.map((x) => x[0])) > 0.95, `both faces in ${(mean(v.map((x) => x[0])) * 100).toFixed(0)} % of the time`); assert.ok(mean(v.map((x) => x[1])) > 0.95, `side by side in ${(mean(v.map((x) => x[1])) * 100).toFixed(0)} %`);
+    }
+    await run(`(g) => { norm.goTo([24, 30], { speed: 3 }); }`); await steps(8, () => undefined); const v = await steps(4, `(g) => +inside(where(g, joint(dale, 'chest')))`); assert.ok(mean(v) > 0.9, `the first in ${(mean(v) * 100).toFixed(0)} % after they parted`);
+    await assert.rejects(run('(g) => g.cam.film([dale, norm, dale])'), /3 subjects/); await assert.rejects(run('(g) => g.cam.film([dale, dale])'), /same person twice/);
+  });
+  test('what he is asked to look at he goes to see, and it fills half the picture, whatever its size', async () => {
+    await begin({ camera: 'betacam', scene: `(g) => { const a = (globalThis.dale = g.people.add('man_checked_shirt', { at: [2, 12], facing: 180 })); g.player.warp([2, 40]); g.cam.film(a, { style: 'news', side: 'front' }); globalThis.gnome = g.props.add('garden_gnome', { at: [4.4, 13.2] }); return {}; }` }); await steps(2, () => undefined);
+    // A door is put between his lens and the gnome.
+    await run(`(g) => { const e = g.cam.position, T = gnome.position; g.props.add('door_painted_worn', { at: [T.x + (e.x - T.x) * 0.3, T.z + (e.z - T.z) * 0.3], facing: (Math.atan2(e.x - T.x, -(e.z - T.z)) * 180) / Math.PI }); }`); await steps(0.1, () => undefined); assert.equal(await run('(g) => g.world.sees(g.cam.position, gnome.position.clone().setY(gnome.position.y + 0.2), [gnome])'), false);
+    await run(`(g) => { g.cam.attend(gnome, { seconds: 9, shot: 'close' }); }`); await steps(5, () => undefined);
+    const v = await steps(3, `(g) => { const p = gnome.position.clone(), low = where(g, p), top = where(g, p.setY(p.y + 0.42)); return low && top ? [+(inside(low) && inside(top)), Math.abs(low[1] - top[1]), +g.world.sees(g.cam.position, p, [gnome])] : [0, 0, 0]; }`);
+    assert.ok(mean(v.map((x) => x[0])) > 0.9, `whole in ${(mean(v.map((x) => x[0])) * 100).toFixed(0)} %`); const high = mean(v.map((x) => x[1])); assert.ok(high > 0.3 && high < 0.7, `fills ${(high * 100).toFixed(0)} % of the height`); assert.ok(mean(v.map((x) => x[2])) > 0.9, `seen in ${(mean(v.map((x) => x[2])) * 100).toFixed(0)} %`);
+  });
   test('somebody unseen walks along a way with the camera, in his time, and looks at what he is told', async () => {
     await begin({ scene: `(g) => { globalThis.tent = g.props.add('camping_tent', { at: [2, -12] }); g.run(function* () { yield 0.2; globalThis.walk = g.cam.along([[12, 8], [9, 1], [4, -4], [2.6, -8.6]], tent, { seconds: 6, height: 1.9 }); yield walk; globalThis.there = g.time; }); return {}; }` });
     const v = await steps(8, `(g, i) => (i > 20 && i % 6 === 0 ? [g.cam.position.x, g.cam.position.y - g.world.ground(g.cam.position.x, g.cam.position.z).y, g.cam.position.z, +inside(where(g, tent.position))] : undefined)`), jumps = v.slice(1).map((p, i) => Math.hypot(p[0] - v[i][0], p[2] - v[i][2]));

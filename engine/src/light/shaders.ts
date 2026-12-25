@@ -208,6 +208,8 @@ fn learn(p: vec3f, light: u32, seen: bool) { let c = gridCell(p, vec3f(0.0)); if
   "brdf": /* wgsl */ `
 // Lambert plus GGX. Glossy surfaces below SPEC_TRACED get their highlights from traced reflections, not from lamp samples.
 const SPEC_TRACED = 0.3;
+/// How much of a lamp's highlight comes from the lamp itself; the rest is seen in the reflection. A hard change would show as a blot wherever roughness varies.
+fn lampShare(rough: f32) -> f32 { return smoothstep(SPEC_TRACED - 0.06, SPEC_TRACED + 0.06, rough); }
 fn f0Of(s: Surface) -> vec3f { return mix(vec3f(0.04), s.albedo, s.metal); }
 fn diffuseOf(s: Surface) -> vec3f { return s.albedo * (1.0 - s.metal); }
 fn ggx(n: vec3f, v: vec3f, l: vec3f, rough: f32, f0: vec3f) -> vec3f {
@@ -492,7 +494,7 @@ const SPEC_MAX = 0.6;
   else {
     let q = surfaceAt(h, o, d); t = h.t; let isLamp = isLamp(q);
     let c = cacheLookup(q.pos, q.n); var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); if (s.rough < 0.06) { for (var k = 0; k < 9; k++) { direct += directAt(q, &seed); } direct *= 0.1; } }
-    L = select(q.emit / frame.white, vec3f(0.0), isLamp && s.rough >= SPEC_TRACED) + q.albedo * (direct + c.indirect);
+    L = q.emit / frame.white * select(1.0, 1.0 - lampShare(s.rough), isLamp) + q.albedo * (direct + c.indirect);
   }
   textureStore(outSpec, px, sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), t)));
 }
@@ -614,7 +616,7 @@ const R = $KERNEL_R;
     }
     e = select(near, e / max(w, 1e-5), w > 1e-3);
     let env = envBrdf(f0Of(s), s.rough, max(dot(s.n, -d), 0.0)); let r = textureLoad(refl, px, 0);
-    c += diffuseOf(s) * (textureLoad(direct, px, 0).xyz + e) + textureLoad(spec, px, 0).xyz + env * select(e, r.xyz, s.rough < 0.6);
+    c += diffuseOf(s) * (textureLoad(direct, px, 0).xyz + e) + textureLoad(spec, px, 0).xyz + env * mix(r.xyz, e, smoothstep(0.42, 0.6, s.rough));
   }
   textureStore(outC, px, vec4f(c, 1.0));
 }

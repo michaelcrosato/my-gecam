@@ -6,8 +6,6 @@ import fs from 'node:fs'; import path from 'node:path'; import { createRequire }
 const need = async (m) => import(pathToFileURL(createRequire(path.join(process.env.TOOLS ?? process.cwd(), 'x.js')).resolve(m))), { NodeIO } = await need('@gltf-transform/core'), { ALL_EXTENSIONS } = await need('@gltf-transform/extensions'), { MeshoptDecoder } = await need('meshoptimizer'); await MeshoptDecoder.ready;
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.decoder': MeshoptDecoder }), lib = path.resolve(import.meta.dirname, '../..'), file = path.join(lib, 'index/vehicles.json'), index = JSON.parse(fs.readFileSync(file, 'utf8')), mm = (x) => Math.round(x * 1000) / 1000;
 /** Where the camera looks over a shoulder from, where the usual place (car.ts, `shoulder`) is a wall, a rear window or behind a helmet: to the side of the eyes, and behind them. */
-const SHOULDER = { pickup_us: [0.34, 0.28], truck_jp: [0.34, 0.24], ambulance_us: [0.42, 0], touring_car: [0.42, 0.42], stock_car: [0.42, 0.42] };
-for (const [id, [side, back]] of Object.entries(SHOULDER)) { const p = index[id].data.points, e = p.eye_driver; p.cam_shoulder = [e[0] + (e[0] < 0 ? side : -side), e[1] + 0.09, e[2] + back].map(mm); }
 index.motorcycle.data.points.cam_shoulder = [0.4, 1.76, 0.68];
 for (const [id, it] of Object.entries(index)) {
   if (it.kind !== 'vehicle' || !it.files?.model || !it.data.steering) { if (it.data) delete it.data.lever; continue; } const e = it.data.points.eye_driver, s = e[0] < 0 ? 1 : -1, d = await io.read(path.join(lib, it.files.model));

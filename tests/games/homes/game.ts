@@ -18,6 +18,8 @@ export default game({
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(8, 8).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial()), { at: [300, 0, 300], surface: 'grass' }); g.player.walk({ at: [300, 300], facing: 0 });
     return {
       make, clear, steps, shut, up, sys,
+      /** Something solid that the game itself puts somewhere: the middle of its underside, and its size. */
+      box: (x: number, y: number, z: number, w: number, h: number, d: number) => g.world.add(new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(0, h / 2, 0), new THREE.MeshStandardMaterial()), { at: [x, y, z], surface: 'wood' }),
       /** What the place is made of, as one number: every vertex, and where everything stands. */
       print(h: any): string {
         let a = 7, n = 0; const mix = (v: number) => { a = Math.imul(a ^ Math.round(v * 1000), 16777619) >>> 0; n++; }, m = new THREE.Matrix4(), inv = h.object.matrixWorld.clone().invert();

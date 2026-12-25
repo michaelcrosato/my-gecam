@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Builds library/models and library/index/models.json from models.txt and data.json (maintainers only; see optimize.mjs for what to install).
 //   node build.mjs <folder with the raw downloads> [id ...] [--jobs 4] [--index]     raw/<source>/<id>/model.glb + meta.json (licence, author, source)
-// Sources "own:" are made by script: own/textures.py draws their pictures, own/props.mjs writes raw/own/<id>.
+// Sources "own:" are made by script: own/textures.py draws their pictures, own/props.mjs writes raw/own/<id>. What a download has wrong is put right by "mend" in data.json;
+// mend.mjs does that to finished models whose downloads are gone. hidden: true in data.json: still there for games that name it, but nobody finds it any more.
 import fs from 'node:fs'; import path from 'node:path'; import crypto from 'node:crypto'; import { fork } from 'node:child_process';
 const HERE = import.meta.dirname, LIB = path.resolve(process.env.GECAM_LIBRARY ?? path.join(HERE, '../..')), OUT = path.join(LIB, 'models'), STATE = path.join(HERE, 'built.json');
 /** Ids other parts of the library own. */
@@ -14,8 +15,8 @@ export const spec = () => {
     const [id, from, how, tags, about] = l.split(' | ').map((s) => s.trim()), o = {}; let surface, solid;
     if (!about) throw new Error('models.txt: ' + l);
     for (const w of how.split(' ').filter(Boolean)) { const i = w.indexOf('='), k = w.slice(0, i), v = w.slice(i + 1); if (k === 's') surface = v; else if (k === 'solid') solid = v === 'no' ? false : v; else o[k] = v !== '' && !isNaN(+v) ? +v : v; }
-    const { split, ...data } = extra[id] ?? {}; if (split) o.split = split;
-    list.push({ id, from, o, tags: tags.split(' '), about, data: { ...(surface ? { surface } : {}), ...(solid !== undefined ? { solid } : {}), ...data } });
+    const { split, mend, hidden, ...data } = extra[id] ?? {}; if (split) o.split = split; if (mend) o.mend = mend;
+    list.push({ id, hidden, from, o, tags: tags.split(' '), about, data: { ...(surface ? { surface } : {}), ...(solid !== undefined ? { solid } : {}), ...data } });
   }
   return list;
 };
@@ -34,7 +35,7 @@ if (process.env.WORKER) {
   fs.writeFileSync(STATE, '{\n' + Object.keys(state).sort().map((i) => `${JSON.stringify(i)}: ${JSON.stringify(state[i])}`).join(',\n') + '\n}\n');
   const index = {}, dim = (s) => s.map((v) => (v < 1 ? v.toFixed(2) : v < 10 ? v.toFixed(1) : v.toFixed(0))).join(' x '); let bytes = 0;
   for (const x of all) { const b = state[x.id], f = path.join(OUT, x.id + '.glb'); if (!b || !fs.existsSync(f)) continue; const n = fs.statSync(f).size; bytes += n;
-    index[x.id] = { kind: 'model', about: `${x.about} (${dim(b.size)} m wide, high, deep)`, tags: x.tags, files: { model: `models/${x.id}.glb` }, data: { size: b.size, ...x.data }, bytes: n, licence: b.licence, author: b.author, source: b.source }; }
+    index[x.id] = { kind: 'model', ...(x.hidden ? { hidden: true } : {}), about: `${x.about} (${dim(x.data.size ?? b.size)} m wide, high, deep)`, tags: x.tags, files: { model: `models/${x.id}.glb` }, data: { size: b.size, ...x.data }, bytes: n, licence: b.licence, author: b.author, source: b.source }; }
   Object.assign(index, read(path.join(HERE, 'kits.json'), {}));
   for (const f of fs.readdirSync(path.join(LIB, 'index')).filter((f) => f.endsWith('.json') && f !== 'models.json')) for (const id of Object.keys(read(path.join(LIB, 'index', f)))) if (index[id]) { console.log(`left out "${id}": ${f} has it already`); delete index[id]; }
   fs.writeFileSync(path.join(LIB, 'index/models.json'), JSON.stringify(index, null, 1) + '\n');

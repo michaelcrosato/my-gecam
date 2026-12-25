@@ -124,7 +124,7 @@
    ],
    "surface": "cloth"
   },
-  "bytes": 44412,
+  "bytes": 44836,
   "licence": "CC-BY-4.0",
   "author": "BlockFabstatico",
   "source": "https://sketchfab.com/3d-models/02762beb638045b39ec11e266ec0e137"
@@ -433,7 +433,7 @@
  },
  "folding_chair_orange": {
   "kind": "model",
-  "about": "Orange plastic folding chair, 1970s (0.65 x 0.80 x 0.56 m wide, high, deep)",
+  "about": "Orange plastic folding chair, 1970s (0.48 x 0.80 x 0.53 m wide, high, deep)",
   "tags": [
    "chair",
    "garden",
@@ -446,13 +446,13 @@
   },
   "data": {
    "size": [
-    0.654,
+    0.48,
     0.8,
-    0.563
+    0.531
    ],
    "surface": "metal"
   },
-  "bytes": 32660,
+  "bytes": 33016,
   "licence": "CC-BY-4.0",
   "author": "Skyler Young",
   "source": "https://sketchfab.com/3d-models/fb6187b5d5b6485f99ff966605e86878"
@@ -558,7 +558,7 @@
  },
  "bench_street": {
   "kind": "model",
-  "about": "Slatted street bench with iron legs (2.4 x 0.85 x 0.66 m wide, high, deep)",
+  "about": "Slatted street bench on three iron legs, for four (2.4 x 0.85 x 0.66 m wide, high, deep)",
   "tags": [
    "bench",
    "street",
@@ -570,13 +570,13 @@
   },
   "data": {
    "size": [
-    2.363,
+    2.394,
     0.85,
     0.659
    ],
    "surface": "wood"
   },
-  "bytes": 20208,
+  "bytes": 24728,
   "licence": "CC-BY-4.0",
   "author": "KhanSaab",
   "source": "https://sketchfab.com/3d-models/b87cf7e5d5724968a453e13c565ebb70"
@@ -792,14 +792,14 @@
    ],
    "surface": "metal"
   },
-  "bytes": 40588,
+  "bytes": 41116,
   "licence": "CC0-1.0",
   "author": "Ulan Cabanilla",
   "source": "https://polyhaven.com/a/metal_office_desk"
  },
  "desk_wood_old": {
   "kind": "model",
-  "about": "Old wooden desk with turned legs and one drawer (0.89 x 0.76 x 1.4 m wide, high, deep)",
+  "about": "Old wooden desk with turned legs and two drawers (1.4 x 0.76 x 0.89 m wide, high, deep)",
   "tags": [
    "desk",
    "table",
@@ -811,13 +811,13 @@
   },
   "data": {
    "size": [
-    0.888,
+    1.411,
     0.76,
-    1.411
+    0.888
    ],
    "surface": "wood"
   },
-  "bytes": 24656,
+  "bytes": 24644,
   "licence": "CC-BY-4.0",
   "author": "Aleeckhart",
   "source": "https://sketchfab.com/3d-models/19ee1bf8f7b944e486735a00ab172a63"
@@ -875,7 +875,7 @@
  },
  "potting_bench": {
   "kind": "model",
-  "about": "Potting bench with watering can, spade and flower pots (0.60 x 1.4 x 1.3 m wide, high, deep)",
+  "about": "Potting bench with watering can, spade and flower pots (1.3 x 1.4 x 0.60 m wide, high, deep)",
   "tags": [
    "table",
    "garden",
@@ -887,13 +887,13 @@
   },
   "data": {
    "size": [
-    0.599,
+    1.26,
     1.4,
-    1.26
+    0.599
    ],
    "surface": "wood"
   },
-  "bytes": 167296,
+  "bytes": 156924,
   "licence": "CC-BY-4.0",
   "author": "pacash1",
   "source": "https://sketchfab.com/3d-models/3dd972b41207457ca41d3cfda8ea06a4"
@@ -991,7 +991,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 95888,
+  "bytes": 96916,
   "licence": "CC-BY-4.0",
   "author": "justincrazyeyes",
   "source": "https://sketchfab.com/3d-models/ccf38598539f4bde9864c84c13255901"
@@ -1164,7 +1164,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 34696,
+  "bytes": 34700,
   "licence": "CC-BY-4.0",
   "author": "Aida Pozo Magraso",
   "source": "https://sketchfab.com/3d-models/93412197283d42ab9c876796491e9091"
@@ -1195,7 +1195,7 @@
  },
  "bed_metal": {
   "kind": "model",
-  "about": "Double bed with a black iron frame and white bedding (1.6 x 1.1 x 1.7 m wide, high, deep)",
+  "about": "Double bed with a black iron frame and white bedding (1.6 x 1.1 x 2.1 m wide, high, deep)",
   "tags": [
    "bed",
    "bedroom",
@@ -1208,11 +1208,11 @@
    "size": [
     1.6,
     1.131,
-    1.664
+    2.064
    ],
    "surface": "cloth"
   },
-  "bytes": 43948,
+  "bytes": 43660,
   "licence": "CC-BY-4.0",
   "author": "Amazon.com (Amazon Berkeley Objects: M. Guillaumin, T. Dideriksen, K. Deng, H. Arora, J. Collins, J. Malik)",
   "source": "https://amazon-berkeley-objects.s3.amazonaws.com/index.html#B07B4Z7MP3"
@@ -1267,7 +1267,7 @@
  },
  "bed_art_deco": {
   "kind": "model",
-  "about": "Old veneered double bed with a green cover (1.6 x 0.84 x 1.6 m wide, high, deep)",
+  "about": "Old veneered double bed with a green cover (1.5 x 0.93 x 2.0 m wide, high, deep)",
   "tags": [
    "bed",
    "bedroom",
@@ -1280,19 +1280,20 @@
   },
   "data": {
    "size": [
-    1.6,
-    0.843,
-    1.637
+    1.522,
+    0.927,
+    2.032
    ],
    "surface": "cloth"
   },
-  "bytes": 62224,
+  "bytes": 58256,
   "licence": "CC-BY-4.0",
   "author": "Aida Pozo Magraso",
   "source": "https://sketchfab.com/3d-models/926dac2bce56437ea5d433b2c6604fc9"
  },
  "bed_unmade": {
   "kind": "model",
+  "hidden": true,
   "about": "Unmade double bed with rumpled white sheets (1.7 x 0.72 x 1.9 m wide, high, deep)",
   "tags": [
    "bed",
@@ -1318,7 +1319,7 @@
  },
  "bed_single_wood": {
   "kind": "model",
-  "about": "Simple wooden single bed with a striped blanket (0.98 x 0.45 x 0.65 m wide, high, deep)",
+  "about": "Simple wooden single bed with a striped blanket (1.0 x 0.94 x 2.0 m wide, high, deep)",
   "tags": [
    "bed",
    "child",
@@ -1330,13 +1331,13 @@
   },
   "data": {
    "size": [
-    0.98,
-    0.448,
-    0.653
+    1.025,
+    0.938,
+    2.05
    ],
    "surface": "cloth"
   },
-  "bytes": 65704,
+  "bytes": 65608,
   "licence": "CC-BY-4.0",
   "author": "nashwa_01",
   "source": "https://sketchfab.com/3d-models/d9caf81755664489a33cf60d335822b9"
@@ -1538,7 +1539,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 31404,
+  "bytes": 29964,
   "licence": "CC-BY-4.0",
   "author": "chigun7",
   "source": "https://sketchfab.com/3d-models/ad3c2a94416a490b8b353594ede09faf"
@@ -1562,7 +1563,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 40524,
+  "bytes": 40496,
   "licence": "CC0-1.0",
   "author": "Kuutti Siitonen",
   "source": "https://polyhaven.com/a/electric_stove"
@@ -1595,7 +1596,7 @@
  },
  "stove_iron": {
   "kind": "model",
-  "about": "Black cast-iron wood stove (0.61 x 0.95 x 0.53 m wide, high, deep)",
+  "about": "Black cast-iron wood stove with a glass door, glows after dark (0.61 x 0.95 x 0.53 m wide, high, deep)",
   "tags": [
    "stove",
    "heater",
@@ -1616,25 +1617,25 @@
     {
      "at": [
       0,
-      0.655,
-      0.2
+      0.64,
+      0.02
      ],
      "look": [
       0,
-      0.655,
+      0.6,
       2
      ],
      "kind": "panel",
      "lm": 140,
      "kelvin": 1900,
      "size": [
-      0.32,
-      0.21
+      0.42,
+      0.24
      ]
     }
    ]
   },
-  "bytes": 74356,
+  "bytes": 65496,
   "licence": "CC-BY-4.0",
   "author": "M4nT1Core",
   "source": "https://sketchfab.com/3d-models/b78fba0979664bfcb8ae7742d7b45a73"
@@ -1704,7 +1705,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 34656,
+  "bytes": 34792,
   "licence": "CC-BY-4.0",
   "author": "Claudiu",
   "source": "https://sketchfab.com/3d-models/e001cb3d2c134cb496698746bf9d31e8"
@@ -1728,7 +1729,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 40436,
+  "bytes": 40276,
   "licence": "CC-BY-4.0",
   "author": "Nikoleta.Zhecheva",
   "source": "https://sketchfab.com/3d-models/74f51c0d686d4fcd88fe2609c69d03f5"
@@ -1775,7 +1776,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 26248,
+  "bytes": 26228,
   "licence": "CC0-1.0",
   "author": "Adam Nekola",
   "source": "https://polyhaven.com/a/vintage_microwave"
@@ -1799,14 +1800,14 @@
    ],
    "surface": "metal"
   },
-  "bytes": 27336,
+  "bytes": 27356,
   "licence": "CC-BY-4.0",
   "author": "B34NMatthew4rYT",
   "source": "https://sketchfab.com/3d-models/b4d6dc3dc0b6499b802ff34e92aa23c7"
  },
  "toaster": {
   "kind": "model",
-  "about": "Two-slot chrome toaster (0.48 x 0.34 x 0.29 m wide, high, deep)",
+  "about": "Two-slot chrome toaster (0.30 x 0.21 x 0.18 m wide, high, deep)",
   "tags": [
    "kitchen"
   ],
@@ -1815,13 +1816,13 @@
   },
   "data": {
    "size": [
-    0.483,
-    0.337,
-    0.29
+    0.3,
+    0.209,
+    0.18
    ],
    "surface": "metal"
   },
-  "bytes": 20264,
+  "bytes": 20276,
   "licence": "CC-BY-4.0",
   "author": "AtTheSpeedOf",
   "source": "https://sketchfab.com/3d-models/0d39352a32404ce7b71b8ac020844949"
@@ -1844,7 +1845,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 56436,
+  "bytes": 56468,
   "licence": "CC-BY-4.0",
   "author": "niko.rummukainen",
   "source": "https://sketchfab.com/3d-models/903906cf2a864ec8bd200982919295e2"
@@ -1866,7 +1867,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 20668,
+  "bytes": 20844,
   "licence": "CC-BY-4.0",
   "author": "Dimension Dazzle",
   "source": "https://sketchfab.com/3d-models/ff9c5564dd6f40a189bfee468da6af50"
@@ -1920,7 +1921,7 @@
  },
  "pot_steel": {
   "kind": "model",
-  "about": "Old steel cooking pot with a lid (0.33 x 0.20 x 0.32 m wide, high, deep)",
+  "about": "Old steel cooking pot (0.20 x 0.12 x 0.30 m wide, high, deep)",
   "tags": [
    "kitchen",
    "cooking"
@@ -1930,13 +1931,13 @@
   },
   "data": {
    "size": [
-    0.326,
-    0.2,
-    0.317
+    0.201,
+    0.122,
+    0.296
    ],
    "surface": "metal"
   },
-  "bytes": 19184,
+  "bytes": 14612,
   "licence": "CC-BY-4.0",
   "author": "TheFalkonett",
   "source": "https://sketchfab.com/3d-models/e2914c2ce86141d9b8d9859a4aed7ab0"
@@ -1967,7 +1968,7 @@
  },
  "frying_pan": {
   "kind": "model",
-  "about": "Black frying pan (0.26 x 0.07 x 0.42 m wide, high, deep)",
+  "about": "Frying pan, black inside, red enamel outside (0.26 x 0.07 x 0.42 m wide, high, deep)",
   "tags": [
    "kitchen",
    "cooking",
@@ -2017,7 +2018,7 @@
  },
  "plates_rack": {
   "kind": "model",
-  "about": "Dish rack with plates (0.34 x 0.16 x 0.19 m wide, high, deep)",
+  "about": "Dish rack with plates (0.42 x 0.20 x 0.24 m wide, high, deep)",
   "tags": [
    "kitchen",
    "dishes"
@@ -2027,13 +2028,13 @@
   },
   "data": {
    "size": [
-    0.34,
-    0.158,
-    0.189
+    0.425,
+    0.197,
+    0.237
    ],
    "surface": "glass"
   },
-  "bytes": 16368,
+  "bytes": 15920,
   "licence": "CC-BY-4.0",
   "author": "skylock",
   "source": "https://sketchfab.com/3d-models/1fa1417d323644a5892ae733ca4c77b4"
@@ -2057,7 +2058,7 @@
    ],
    "surface": "glass"
   },
-  "bytes": 12996,
+  "bytes": 11712,
   "licence": "CC-BY-4.0",
   "author": "Risqi Dwiarto",
   "source": "https://sketchfab.com/3d-models/1c2f33ab77c64af68039c90da87165a5"
@@ -2081,7 +2082,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 10752,
+  "bytes": 10080,
   "licence": "CC-BY-4.0",
   "author": "miknikik",
   "source": "https://sketchfab.com/3d-models/7cd27f6ae98d49cbb4f02b8b94e00630"
@@ -2157,7 +2158,7 @@
  },
  "bin_pedal": {
   "kind": "model",
-  "about": "Cream metal pedal bin (0.22 x 0.42 x 0.26 m wide, high, deep)",
+  "about": "Pale green metal pedal bin (0.22 x 0.42 x 0.26 m wide, high, deep)",
   "tags": [
    "trash",
    "kitchen",
@@ -2181,7 +2182,7 @@
  },
  "toilet": {
   "kind": "model",
-  "about": "White toilet with cistern (0.37 x 0.86 x 0.54 m wide, high, deep)",
+  "about": "White toilet with its lid up, without a cistern (0.37 x 0.86 x 0.54 m wide, high, deep)",
   "tags": [
    "bathroom"
   ],
@@ -2225,7 +2226,7 @@
  },
  "sink_pedestal": {
   "kind": "model",
-  "about": "White pedestal washbasin with two taps (0.38 x 0.95 x 0.50 m wide, high, deep)",
+  "about": "White pedestal washbasin with two taps (0.50 x 0.95 x 0.38 m wide, high, deep)",
   "tags": [
    "bathroom",
    "basin"
@@ -2235,13 +2236,13 @@
   },
   "data": {
    "size": [
-    0.377,
+    0.496,
     0.95,
-    0.496
+    0.377
    ],
    "surface": "tile"
   },
-  "bytes": 27356,
+  "bytes": 27324,
   "licence": "CC-BY-4.0",
   "author": "lagesnpiet",
   "source": "https://sketchfab.com/3d-models/a278d63585494921906ab3500c421ff7"
@@ -2314,7 +2315,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 31536,
+  "bytes": 31768,
   "licence": "CC-BY-4.0",
   "author": "azhash",
   "source": "https://sketchfab.com/3d-models/7ba40e31bec04dceb9cefc8197ba138f"
@@ -2339,7 +2340,7 @@
    ],
    "surface": "cloth"
   },
-  "bytes": 55528,
+  "bytes": 54476,
   "licence": "CC-BY-4.0",
   "author": "chanmagomed",
   "source": "https://sketchfab.com/3d-models/2049ca95ca424b66a8e1948660c68b7e"
@@ -2362,14 +2363,14 @@
    ],
    "surface": "wood"
   },
-  "bytes": 15256,
+  "bytes": 15184,
   "licence": "CC-BY-4.0",
   "author": "c_irby_paint",
   "source": "https://sketchfab.com/3d-models/74c95870e2a141a9903815715d25b8a7"
  },
  "ironing_board": {
   "kind": "model",
-  "about": "Ironing board with a flowered cover, 1990s (2.1 x 0.88 x 0.78 m wide, high, deep)",
+  "about": "Ironing board with a flowered cover, 1990s (1.4 x 0.88 x 0.39 m wide, high, deep)",
   "tags": [
    "laundry",
    "bedroom",
@@ -2380,13 +2381,13 @@
   },
   "data": {
    "size": [
-    2.122,
+    1.4,
     0.88,
-    0.778
+    0.389
    ],
    "surface": "cloth"
   },
-  "bytes": 20896,
+  "bytes": 20916,
   "licence": "CC-BY-4.0",
   "author": "Xorrrupted",
   "source": "https://sketchfab.com/3d-models/511c20e5b4234c78ad3fcc9ab588726a"
@@ -2419,7 +2420,7 @@
  },
  "clothesline": {
   "kind": "model",
-  "about": "Washing on two lines, 1980s (4.6 x 2.1 x 7.3 m wide, high, deep)",
+  "about": "Washing on three lines, 1980s; the ends of the lines need walls or posts to be tied to (4.6 x 2.1 x 7.3 m wide, high, deep)",
   "tags": [
    "laundry",
    "garden",
@@ -2939,52 +2940,55 @@
     }
    ]
   },
-  "bytes": 32312,
+  "bytes": 26996,
   "licence": "CC0-1.0",
   "author": "Monsta3D",
   "source": "https://polyhaven.com/a/vintage_oil_lamp"
  },
  "candle": {
   "kind": "model",
-  "about": "Candle in an enamel holder (0.27 x 0.20 x 0.27 m wide, high, deep)",
+  "about": "Candle in a white enamel holder with a blue rim and a ring for the finger (0.17 x 0.14 x 0.13 m wide, high, deep)",
   "tags": [
    "light",
    "cabin",
-   "living"
+   "living",
+   "candlestick",
+   "enamel",
+   "old"
   ],
   "files": {
    "model": "models/candle.glb"
   },
   "data": {
    "size": [
-    0.267,
-    0.2,
-    0.267
+    0.17,
+    0.142,
+    0.133
    ],
    "surface": "metal",
    "solid": false,
    "lamps": [
     {
      "at": [
-      0,
-      0.214,
+      0.001,
+      0.1465,
       0
      ],
      "kind": "bulb",
      "lm": 13,
      "kelvin": 1850,
-     "radius": 0.008
+     "radius": 0.0045
     }
    ]
   },
-  "bytes": 17536,
-  "licence": "CC-BY-4.0",
-  "author": "Hannes.Neels",
-  "source": "https://sketchfab.com/3d-models/8cdc37f2d94c462baab8e96a9b0ea912"
+  "bytes": 10604,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "fan_table": {
   "kind": "model",
-  "about": "Green table fan, 1960s (0.51 x 0.42 x 0.78 m wide, high, deep)",
+  "about": "Green table fan, 1960s (0.37 x 0.42 x 0.30 m wide, high, deep)",
   "tags": [
    "fan",
    "living",
@@ -2996,13 +3000,13 @@
   },
   "data": {
    "size": [
-    0.511,
+    0.369,
     0.42,
-    0.78
+    0.299
    ],
    "surface": "metal"
   },
-  "bytes": 58476,
+  "bytes": 41484,
   "licence": "CC-BY-4.0",
   "author": "youssefjoukeh",
   "source": "https://sketchfab.com/3d-models/5bb6ca201cd841eb8a277f19a22c2bab"
@@ -3030,7 +3034,7 @@
      "at": [
       0.002,
       0.2515,
-      0.188
+      0.139
      ],
      "look": [
       0.002,
@@ -3059,7 +3063,7 @@
     "bulge": 0.028
    }
   },
-  "bytes": 24640,
+  "bytes": 26428,
   "licence": "CC0-1.0",
   "author": "Benny Weimer",
   "source": "https://polyhaven.com/a/television_02"
@@ -3088,7 +3092,7 @@
      "at": [
       -0.0725,
       0.263,
-      0.229
+      0.187
      ],
      "look": [
       -0.0725,
@@ -3117,7 +3121,7 @@
     "bulge": 0.014
    }
   },
-  "bytes": 25476,
+  "bytes": 27124,
   "licence": "CC0-1.0",
   "author": "Gabriel Radić",
   "source": "https://polyhaven.com/a/Television_01"
@@ -3145,7 +3149,7 @@
      "at": [
       -0.0615,
       0.205,
-      0.249
+      0.185
      ],
      "look": [
       -0.0615,
@@ -3174,7 +3178,7 @@
     "bulge": 0.034
    }
   },
-  "bytes": 32472,
+  "bytes": 31200,
   "licence": "CC-BY-4.0",
   "author": "Nikoleta.Zhecheva",
   "source": "https://sketchfab.com/3d-models/c6c1139814464365bed6cd3c04a4f227"
@@ -3202,7 +3206,7 @@
      "at": [
       0.002,
       0.1985,
-      0.232
+      0.191
      ],
      "look": [
       0.002,
@@ -3231,7 +3235,7 @@
     "bulge": 0.013
    }
   },
-  "bytes": 30316,
+  "bytes": 31900,
   "licence": "CC-BY-4.0",
   "author": "MIKE VFX27",
   "source": "https://sketchfab.com/3d-models/4e80021c1304414a8c03250e359c87e9"
@@ -3260,7 +3264,7 @@
      "at": [
       -0.068,
       0.267,
-      0.101
+      0.072
      ],
      "look": [
       -0.068,
@@ -3289,7 +3293,7 @@
     "bulge": 0.004
    }
   },
-  "bytes": 119996,
+  "bytes": 121716,
   "licence": "CC-BY-4.0",
   "author": "Blackoutgfx",
   "source": "https://sketchfab.com/3d-models/35af815ed1c24c44accde8fff4ab9ccd"
@@ -3314,14 +3318,14 @@
    ],
    "surface": "metal"
   },
-  "bytes": 31796,
+  "bytes": 31912,
   "licence": "CC-BY-4.0",
   "author": "Hanna Golańska",
   "source": "https://sketchfab.com/3d-models/b860aeae138649a19283a5f500f79386"
  },
  "vhs_tape": {
   "kind": "model",
-  "about": "Black VHS cassette (0.19 x 0.01 x 0.10 m wide, high, deep)",
+  "about": "Black VHS cassette (0.19 x 0.02 x 0.10 m wide, high, deep)",
   "tags": [
    "video",
    "living",
@@ -3334,13 +3338,13 @@
   "data": {
    "size": [
     0.187,
-    0.013,
+    0.023,
     0.097
    ],
    "surface": "wood",
    "solid": false
   },
-  "bytes": 9508,
+  "bytes": 9404,
   "licence": "CC-BY-4.0",
   "author": "Desertsage",
   "source": "https://sketchfab.com/3d-models/308e3a03c0504513a0383d74b8f36ddb"
@@ -3414,7 +3418,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 58724,
+  "bytes": 58696,
   "licence": "CC-BY-4.0",
   "author": "Vitali",
   "source": "https://sketchfab.com/3d-models/57801c7b5a2843ce876efd63263b4ec0"
@@ -3616,7 +3620,7 @@
    "surface": "wood",
    "solid": false
   },
-  "bytes": 28732,
+  "bytes": 28972,
   "licence": "CC-BY-4.0",
   "author": "slushbox",
   "source": "https://sketchfab.com/3d-models/772574001e9d43c79704308392559cda"
@@ -3665,7 +3669,7 @@
    "surface": "glass",
    "solid": false
   },
-  "bytes": 24584,
+  "bytes": 23600,
   "licence": "CC0-1.0",
   "author": "PierreB3D",
   "source": "https://polyhaven.com/a/wall_clock"
@@ -3690,7 +3694,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 81424,
+  "bytes": 81544,
   "licence": "CC0-1.0",
   "author": "Yann Kervran, James Ray Cock",
   "source": "https://polyhaven.com/a/vintage_grandfather_clock_01"
@@ -3742,7 +3746,7 @@
      "at": [
       -0.171,
       0.2385,
-      0.126
+      0.104
      ],
      "look": [
       -0.171,
@@ -3771,7 +3775,7 @@
     "bulge": 0.003
    }
   },
-  "bytes": 51044,
+  "bytes": 53632,
   "licence": "CC-BY-4.0",
   "author": "InvisiblePolygon",
   "source": "https://sketchfab.com/3d-models/839073b484e04c198ec96e6f7e067515"
@@ -3818,7 +3822,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 33140,
+  "bytes": 33260,
   "licence": "CC-BY-4.0",
   "author": "ykykykk",
   "source": "https://sketchfab.com/3d-models/9eebb4e8b77944159892df30d8b44de5"
@@ -3896,7 +3900,7 @@
    "surface": "wood",
    "solid": false
   },
-  "bytes": 28088,
+  "bytes": 26840,
   "licence": "CC-BY-4.0",
   "author": "Mehdi Shahsavan",
   "source": "https://sketchfab.com/3d-models/0163246d2a7a4a75a4de2c4e970d90e8"
@@ -3922,7 +3926,7 @@
    "surface": "wood",
    "solid": false
   },
-  "bytes": 19436,
+  "bytes": 19416,
   "licence": "CC-BY-4.0",
   "author": "koters",
   "source": "https://sketchfab.com/3d-models/96dff181c6974e57824dc42f77baf01f"
@@ -4198,14 +4202,14 @@
    "surface": "cloth",
    "solid": false
   },
-  "bytes": 21700,
+  "bytes": 21468,
   "licence": "CC-BY-4.0",
   "author": "neumannHumber",
   "source": "https://sketchfab.com/3d-models/13b58e89d8fb430a90ca8e9c592e5b67"
  },
  "backpack": {
   "kind": "model",
-  "about": "Hiking backpack with an outside frame (0.30 x 0.50 x 0.37 m wide, high, deep)",
+  "about": "Canvas rucksack with leather straps, a rolled map, a pick and a flask stuck in its pockets (0.53 x 0.48 x 0.35 m wide, high, deep)",
   "tags": [
    "bag",
    "hiking",
@@ -4216,14 +4220,14 @@
   },
   "data": {
    "size": [
-    0.296,
-    0.5,
-    0.373
+    0.53,
+    0.48,
+    0.348
    ],
    "surface": "cloth",
    "solid": false
   },
-  "bytes": 45472,
+  "bytes": 44532,
   "licence": "CC-BY-4.0",
   "author": "finleypowell",
   "source": "https://sketchfab.com/3d-models/aba722d9ad46414f83a2f353c910da3e"
@@ -4304,7 +4308,7 @@
  },
  "toy_elephant": {
   "kind": "model",
-  "about": "Grey cloth elephant (0.21 x 0.28 x 0.24 m wide, high, deep)",
+  "about": "Grey cloth elephant, sitting, trunk up (0.25 x 0.24 x 0.23 m wide, high, deep)",
   "tags": [
    "toy",
    "child",
@@ -4315,21 +4319,21 @@
   },
   "data": {
    "size": [
-    0.213,
-    0.28,
-    0.237
+    0.251,
+    0.245,
+    0.232
    ],
    "surface": "cloth",
    "solid": false
   },
-  "bytes": 20820,
-  "licence": "CC-BY-4.0",
-  "author": "neumannHumber",
-  "source": "https://sketchfab.com/3d-models/23efd73790ff4d3794e4835bc261e703"
+  "bytes": 27696,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "toy_moose": {
   "kind": "model",
-  "about": "Cloth moose in a red pullover (0.24 x 0.26 x 0.28 m wide, high, deep)",
+  "about": "Cloth moose in a knitted red pullover, sitting (0.17 x 0.28 x 0.18 m wide, high, deep)",
   "tags": [
    "toy",
    "child",
@@ -4341,21 +4345,21 @@
   },
   "data": {
    "size": [
-    0.241,
-    0.26,
-    0.28
+    0.172,
+    0.278,
+    0.184
    ],
    "surface": "cloth",
    "solid": false
   },
-  "bytes": 20428,
-  "licence": "CC-BY-4.0",
-  "author": "neumannHumber",
-  "source": "https://sketchfab.com/3d-models/775f4b5d3cb744799ec275be367e2bec"
+  "bytes": 32836,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "toy_truck": {
   "kind": "model",
-  "about": "Red toy pickup, much played with (0.34 x 0.17 x 0.17 m wide, high, deep)",
+  "about": "Red toy pickup of tin, much played with (0.15 x 0.14 x 0.34 m wide, high, deep)",
   "tags": [
    "toy",
    "child",
@@ -4367,21 +4371,21 @@
   },
   "data": {
    "size": [
-    0.34,
-    0.173,
-    0.166
+    0.155,
+    0.144,
+    0.345
    ],
    "surface": "wood",
    "solid": false
   },
-  "bytes": 27524,
-  "licence": "CC-BY-4.0",
-  "author": "correaolivia",
-  "source": "https://sketchfab.com/3d-models/ac2b08c7cd0a453db8410eeb698ee26f"
+  "bytes": 12464,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "toy_car": {
   "kind": "model",
-  "about": "Yellow toy car (0.20 x 0.08 x 0.16 m wide, high, deep)",
+  "about": "Yellow toy car of tin, much played with (0.09 x 0.07 x 0.19 m wide, high, deep)",
   "tags": [
    "toy",
    "child",
@@ -4392,17 +4396,17 @@
   },
   "data": {
    "size": [
-    0.2,
-    0.084,
-    0.16
+    0.086,
+    0.072,
+    0.193
    ],
    "surface": "wood",
    "solid": false
   },
-  "bytes": 15196,
-  "licence": "CC-BY-4.0",
-  "author": "Frilled_wann",
-  "source": "https://sketchfab.com/3d-models/e9b675fd6eef4a9db2c1423fcf5935b6"
+  "bytes": 10484,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "toy_ride_car": {
   "kind": "model",
@@ -4424,7 +4428,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 48432,
+  "bytes": 46340,
   "licence": "CC-BY-4.0",
   "author": "cattitan57",
   "source": "https://sketchfab.com/3d-models/b072b638741948b39038095b2ed2eca8"
@@ -4499,7 +4503,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 44972,
+  "bytes": 44964,
   "licence": "CC-BY-4.0",
   "author": "arifithouse",
   "source": "https://sketchfab.com/3d-models/f986012b0c7d42eeb2ba4429665018d5"
@@ -4621,14 +4625,14 @@
    ],
    "surface": "cloth"
   },
-  "bytes": 21436,
+  "bytes": 21412,
   "licence": "CC-BY-4.0",
   "author": "Incg5764",
   "source": "https://sketchfab.com/3d-models/e68ab6f9dbb44af7a1dcb37e4075ada8"
  },
  "present_red": {
   "kind": "model",
-  "about": "Red gift box with a green ribbon (0.30 x 0.28 x 0.30 m wide, high, deep)",
+  "about": "Red gift box with a dark green ribbon (0.30 x 0.28 x 0.30 m wide, high, deep)",
   "tags": [
    "christmas",
    "gift",
@@ -4645,7 +4649,7 @@
    ],
    "surface": "cloth"
   },
-  "bytes": 7460,
+  "bytes": 6808,
   "licence": "CC-BY-4.0",
   "author": "MithunanJ",
   "source": "https://sketchfab.com/3d-models/3620ad983ce4430fa92748b2bd738165"
@@ -4693,7 +4697,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 28712,
+  "bytes": 26300,
   "licence": "CC-BY-4.0",
   "author": "EmreAlkan",
   "source": "https://sketchfab.com/3d-models/e35f2faaf5de4d6f9aafd7a4e6a34040"
@@ -4717,7 +4721,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 28276,
+  "bytes": 28844,
   "licence": "CC-BY-4.0",
   "author": "EmreAlkan",
   "source": "https://sketchfab.com/3d-models/13965fa816874a0da6c314dec954e36a"
@@ -4829,7 +4833,7 @@
  },
  "heater_oil": {
   "kind": "model",
-  "about": "Round paraffin heater, 1960s (0.25 x 0.60 x 0.25 m wide, high, deep)",
+  "about": "Round paraffin heater with a small window, 1960s, glows after dark (0.25 x 0.60 x 0.25 m wide, high, deep)",
   "tags": [
    "heater",
    "garage",
@@ -4860,7 +4864,7 @@
     }
    ]
   },
-  "bytes": 48204,
+  "bytes": 48312,
   "licence": "CC-BY-4.0",
   "author": "Mehdi Shahsavan",
   "source": "https://sketchfab.com/3d-models/a4a78d37b6ff4834a7fa6e897f2e592c"
@@ -5318,7 +5322,7 @@
  },
  "milk_crate": {
   "kind": "model",
-  "about": "Red plastic milk crate (0.30 x 0.26 x 0.41 m wide, high, deep)",
+  "about": "Dark red plastic milk crate (0.34 x 0.28 x 0.34 m wide, high, deep)",
   "tags": [
    "box",
    "shop",
@@ -5329,16 +5333,16 @@
   },
   "data": {
    "size": [
-    0.298,
-    0.264,
-    0.408
+    0.344,
+    0.275,
+    0.344
    ],
    "surface": "wood"
   },
-  "bytes": 25812,
+  "bytes": 11100,
   "licence": "CC0-1.0",
-  "author": "PierreB3D",
-  "source": "https://polyhaven.com/a/plastic_crate_01"
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "oil_drum_blue": {
   "kind": "model",
@@ -5384,7 +5388,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 15676,
+  "bytes": 15820,
   "licence": "CC-BY-4.0",
   "author": "Sunbox Games",
   "source": "https://sketchfab.com/3d-models/c879b42696634752892c7f5e747c4ae4"
@@ -5415,7 +5419,7 @@
  },
  "locker_metal": {
   "kind": "model",
-  "about": "Old single metal locker (0.49 x 1.8 x 0.45 m wide, high, deep)",
+  "about": "Old single metal locker (0.45 x 1.8 x 0.49 m wide, high, deep)",
   "tags": [
    "warehouse",
    "office",
@@ -5426,13 +5430,13 @@
   },
   "data": {
    "size": [
-    0.49,
+    0.45,
     1.8,
-    0.45
+    0.49
    ],
    "surface": "metal"
   },
-  "bytes": 38468,
+  "bytes": 38012,
   "licence": "CC-BY-4.0",
   "author": "ebuchij animeshnik",
   "source": "https://sketchfab.com/3d-models/60cd652b2cab4574ba94eda0890f6a15"
@@ -5463,7 +5467,7 @@
  },
  "tyre_old": {
   "kind": "model",
-  "about": "Single worn tyre (0.59 x 0.59 x 0.17 m wide, high, deep)",
+  "about": "Single worn tyre, standing on its tread (0.63 x 0.63 x 0.19 m wide, high, deep)",
   "tags": [
    "garage",
    "racetrack",
@@ -5474,16 +5478,16 @@
   },
   "data": {
    "size": [
-    0.587,
-    0.589,
-    0.165
+    0.629,
+    0.626,
+    0.188
    ],
    "surface": "wood"
   },
-  "bytes": 14072,
+  "bytes": 8108,
   "licence": "CC0-1.0",
-  "author": "MP",
-  "source": "https://polyhaven.com/a/old_tyre"
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "pool_table": {
   "kind": "model",
@@ -5531,32 +5535,38 @@
     {
      "at": [
       0,
-      1.3,
-      0.3
+      1.32,
+      -0.03
      ],
      "look": [
       0,
-      1.35,
+      1.25,
       2
      ],
      "kind": "panel",
-     "lm": 60,
+     "lm": 90,
      "kelvin": 6500,
      "size": [
-      0.4,
-      0.3
-     ]
+      0.52,
+      0.44
+     ],
+     "bare": true
     }
-   ]
+   ],
+   "surfaces": {
+    "screen": {
+     "lamp": true
+    }
+   }
   },
-  "bytes": 34184,
+  "bytes": 35900,
   "licence": "CC-BY-4.0",
   "author": "Useless.Witch",
   "source": "https://sketchfab.com/3d-models/ff4edcd6a4684acebd48fe189083a9ed"
  },
  "jukebox": {
   "kind": "model",
-  "about": "Jukebox with coloured arches (0.88 x 1.5 x 0.89 m wide, high, deep)",
+  "about": "Jukebox with glowing arches (0.88 x 1.5 x 0.89 m wide, high, deep)",
   "tags": [
    "bar",
    "diner",
@@ -5590,11 +5600,12 @@
      "size": [
       0.6,
       0.7
-     ]
+     ],
+     "bare": true
     }
    ]
   },
-  "bytes": 91124,
+  "bytes": 91076,
   "licence": "CC-BY-4.0",
   "author": "Aida Pozo Magraso",
   "source": "https://sketchfab.com/3d-models/b364e24b29db4a898245eefeceacb0e8"
@@ -5643,7 +5654,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 19992,
+  "bytes": 17204,
   "licence": "CC-BY-4.0",
   "author": "Jampre",
   "source": "https://sketchfab.com/3d-models/bfd752b4f5a5491c9e8b20daccaeac3f"
@@ -5688,7 +5699,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 52384,
+  "bytes": 52400,
   "licence": "CC-BY-4.0",
   "author": "Mehdi Shahsavan",
   "source": "https://sketchfab.com/3d-models/fea47b4738774f238b2914b8852c7bb1"
@@ -5719,7 +5730,7 @@
  },
  "cash_register_80s": {
   "kind": "model",
-  "about": "Beige electronic cash register, 1980s (0.45 x 0.47 x 0.47 m wide, high, deep)",
+  "about": "Cream cash register with a field of keys, a crank and an open drawer, 1960s to 1980s (0.45 x 0.47 x 0.47 m wide, high, deep)",
   "tags": [
    "shop",
    "diner",
@@ -5736,7 +5747,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 45132,
+  "bytes": 41832,
   "licence": "CC0-1.0",
   "author": "Joe Seabuhr",
   "source": "https://polyhaven.com/a/CashRegister_01"
@@ -5766,6 +5777,7 @@
  },
  "supermarket_shelf": {
   "kind": "model",
+  "hidden": true,
   "about": "Long supermarket shelf full of goods (6.9 x 2.0 x 0.40 m wide, high, deep)",
   "tags": [
    "shop",
@@ -5813,7 +5825,7 @@
  },
  "shopping_cart": {
   "kind": "model",
-  "about": "Supermarket trolley (0.75 x 1.0 x 1.7 m wide, high, deep)",
+  "about": "Supermarket trolley (0.60 x 1.0 x 1.1 m wide, high, deep)",
   "tags": [
    "shop",
    "street"
@@ -5823,20 +5835,20 @@
   },
   "data": {
    "size": [
-    0.746,
+    0.596,
     1,
-    1.749
+    1.119
    ],
    "surface": "metal"
   },
-  "bytes": 66440,
+  "bytes": 66908,
   "licence": "CC-BY-4.0",
   "author": "mika.mapassion.83",
   "source": "https://sketchfab.com/3d-models/be257a98859243c0ad423e2e7c5c1d9b"
  },
  "atm": {
   "kind": "model",
-  "about": "Dark free-standing cash machine, 1990s (0.59 x 1.5 x 0.67 m wide, high, deep)",
+  "about": "Dark free-standing cash machine, 1990s (0.67 x 1.5 x 0.59 m wide, high, deep)",
   "tags": [
    "shop",
    "bank",
@@ -5847,13 +5859,13 @@
   },
   "data": {
    "size": [
-    0.595,
+    0.667,
     1.5,
-    0.667
+    0.595
    ],
    "surface": "metal"
   },
-  "bytes": 61576,
+  "bytes": 61244,
   "licence": "CC-BY-4.0",
   "author": "Mehdi Shahsavan",
   "source": "https://sketchfab.com/3d-models/11d95f8395e4422b8aa29ea7044d2810"
@@ -5878,7 +5890,7 @@
    "surface": "metal",
    "solid": false
   },
-  "bytes": 29376,
+  "bytes": 29348,
   "licence": "CC0-1.0",
   "author": "Alexander Otterbeck, Yann Kervran",
   "source": "https://polyhaven.com/a/security_camera_01"
@@ -5902,7 +5914,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 39828,
+  "bytes": 35292,
   "licence": "CC0-1.0",
   "author": "UM JOORIN",
   "source": "https://polyhaven.com/a/korean_fire_extinguisher_01"
@@ -6016,7 +6028,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 54708,
+  "bytes": 54744,
   "licence": "CC-BY-4.0",
   "author": "teepeewee",
   "source": "https://sketchfab.com/3d-models/50c893884c0342178c251a7bde9f9b09"
@@ -6186,7 +6198,7 @@
  },
  "watering_can": {
   "kind": "model",
-  "about": "Red watering can (0.42 x 0.15 x 0.32 m wide, high, deep)",
+  "about": "Red watering can of sheet metal with a tin rose (0.49 x 0.33 x 0.18 m wide, high, deep)",
   "tags": [
    "garden",
    "shed"
@@ -6196,21 +6208,21 @@
   },
   "data": {
    "size": [
-    0.42,
-    0.155,
-    0.319
+    0.49,
+    0.332,
+    0.183
    ],
    "surface": "metal",
    "solid": false
   },
-  "bytes": 24560,
-  "licence": "CC-BY-4.0",
-  "author": "Mamapuma",
-  "source": "https://sketchfab.com/3d-models/935af34085524bee8d462993dda31a57"
+  "bytes": 9132,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "shovel": {
   "kind": "model",
-  "about": "Garden spade (0.65 x 1.1 x 0.69 m wide, high, deep)",
+  "about": "Garden spade stuck upright in the ground, leaning back (0.27 x 1.0 x 0.41 m wide, high, deep)",
   "tags": [
    "garden",
    "shed",
@@ -6221,14 +6233,14 @@
   },
   "data": {
    "size": [
-    0.654,
-    1.05,
-    0.695
+    0.274,
+    1.033,
+    0.406
    ],
    "surface": "metal",
    "solid": false
   },
-  "bytes": 21964,
+  "bytes": 13796,
   "licence": "CC-BY-4.0",
   "author": "JFN",
   "source": "https://sketchfab.com/3d-models/577f16394d144c3a869ec8dc9316be47"
@@ -6298,7 +6310,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 95572,
+  "bytes": 95600,
   "licence": "CC-BY-4.0",
   "author": "YouniqueĪdeaStudio",
   "source": "https://sketchfab.com/3d-models/8c43b19261ee47089804e0b65daa373c"
@@ -6330,7 +6342,7 @@
  },
  "firewood_stack": {
   "kind": "model",
-  "about": "Stack of split firewood (3.5 x 1.2 x 0.99 m wide, high, deep)",
+  "about": "Split firewood stacked on two poles between four stakes (2.6 x 1.3 x 0.50 m wide, high, deep)",
   "tags": [
    "firewood",
    "wood",
@@ -6346,20 +6358,20 @@
   },
   "data": {
    "size": [
-    3.453,
-    1.2,
-    0.994
+    2.64,
+    1.309,
+    0.502
    ],
    "surface": "wood"
   },
-  "bytes": 102364,
-  "licence": "CC-BY-4.0",
-  "author": "Оrрндп ЯТG",
-  "source": "https://sketchfab.com/3d-models/4ce601cf47374acf87695fedf2482db8"
+  "bytes": 101740,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "brick_pile": {
   "kind": "model",
-  "about": "Heap of old bricks (2.4 x 0.54 x 2.4 m wide, high, deep)",
+  "about": "Heap of old bricks and rubble (2.4 x 0.54 x 2.4 m wide, high, deep)",
   "tags": [
    "yard",
    "building",
@@ -6376,7 +6388,7 @@
    ],
    "surface": "concrete"
   },
-  "bytes": 180392,
+  "bytes": 181608,
   "licence": "CC-BY-4.0",
   "author": "HANGAR28",
   "source": "https://sketchfab.com/3d-models/084cce49c70c45db8d86337b4d248eca"
@@ -6399,7 +6411,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 26312,
+  "bytes": 26368,
   "licence": "CC-BY-4.0",
   "author": "Yiğit Uslu",
   "source": "https://sketchfab.com/3d-models/1643f9063685468281720464337c1bf7"
@@ -6464,20 +6476,20 @@
   "data": {
    "size": [
     2,
-    1.2,
+    1.193,
     2.16
    ],
    "surface": "leaves",
    "solid": false
   },
-  "bytes": 154932,
+  "bytes": 119088,
   "licence": "CC-BY-4.0",
   "author": "PlantCatalog",
   "source": "https://sketchfab.com/3d-models/e28bdb26daa44560b8500392572e6737"
  },
  "car_under_cover": {
   "kind": "model",
-  "about": "Car under a grey cover (1.8 x 1.4 x 4.4 m wide, high, deep)",
+  "about": "Car under a dark grey cover (1.8 x 1.4 x 4.4 m wide, high, deep)",
   "tags": [
    "suburb",
    "street",
@@ -6517,7 +6529,7 @@
    ],
    "surface": "concrete"
   },
-  "bytes": 28980,
+  "bytes": 34572,
   "licence": "CC-BY-4.0",
   "author": "jmelving",
   "source": "https://sketchfab.com/3d-models/178f5f9db1644cbd86a770291b625a81"
@@ -6574,7 +6586,7 @@
  },
  "trash_can_full": {
   "kind": "model",
-  "about": "Steel dustbin crammed with rubbish (0.62 x 0.85 x 0.67 m wide, high, deep)",
+  "about": "Steel dustbin full of rubbish, its lid on askew (0.62 x 0.85 x 0.67 m wide, high, deep)",
   "tags": [
    "bin",
    "street",
@@ -6622,7 +6634,7 @@
  },
  "trash_bags_pile": {
   "kind": "model",
-  "about": "Pile of rubbish and rubble (3.5 x 1.2 x 3.7 m wide, high, deep)",
+  "about": "Black rubbish bags dumped round a stump on a patch of leaves (3.5 x 1.2 x 3.7 m wide, high, deep)",
   "tags": [
    "rubbish",
    "street",
@@ -6663,7 +6675,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 26468,
+  "bytes": 26484,
   "licence": "CC-BY-4.0",
   "author": "3Dev",
   "source": "https://sketchfab.com/3d-models/b876eedc77574f6e98ef7bb6409ba283"
@@ -6790,7 +6802,7 @@
  },
  "mailbox_us": {
   "kind": "model",
-  "about": "American letter box without its post, dark green (0.55 x 0.32 x 0.25 m wide, high, deep)",
+  "about": "American letter box without its post, dark green (0.25 x 0.32 x 0.55 m wide, high, deep)",
   "tags": [
    "street",
    "suburb",
@@ -6802,14 +6814,14 @@
   },
   "data": {
    "size": [
-    0.55,
+    0.251,
     0.322,
-    0.251
+    0.55
    ],
    "surface": "metal",
    "solid": false
   },
-  "bytes": 23512,
+  "bytes": 23192,
   "licence": "CC-BY-4.0",
   "author": "Artyooooom",
   "source": "https://sketchfab.com/3d-models/5b78eb52d42f471897748ba38c3dbebf"
@@ -6862,7 +6874,7 @@
  },
  "phone_booth": {
   "kind": "model",
-  "about": "Blue public telephone under a hood, 1980s (1.1 x 2.3 x 1.0 m wide, high, deep)",
+  "about": "Blue public telephone under a hood, 1980s (1.0 x 2.3 x 1.1 m wide, high, deep)",
   "tags": [
    "street",
    "telephone"
@@ -6872,13 +6884,13 @@
   },
   "data": {
    "size": [
-    1.091,
+    1.036,
     2.3,
-    1.036
+    1.091
    ],
    "surface": "metal"
   },
-  "bytes": 120632,
+  "bytes": 120364,
   "licence": "CC-BY-4.0",
   "author": "NPC",
   "source": "https://sketchfab.com/3d-models/e5d9d97566814157b71526b11c22d39e"
@@ -6900,7 +6912,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 82316,
+  "bytes": 82700,
   "licence": "CC-BY-4.0",
   "author": "Wieseli",
   "source": "https://sketchfab.com/3d-models/03cd5e18c947454b92b0f92b9e688ef5"
@@ -6977,7 +6989,7 @@
  },
  "traffic_signal_us": {
   "kind": "model",
-  "about": "American traffic signal on a mast arm, with street names (4.4 x 7.0 x 1.5 m wide, high, deep)",
+  "about": "American traffic signal on a mast arm, red on, with street names (4.4 x 7.0 x 1.5 m wide, high, deep)",
   "tags": [
    "street",
    "road",
@@ -6994,14 +7006,14 @@
    ],
    "surface": "metal"
   },
-  "bytes": 91792,
+  "bytes": 88520,
   "licence": "CC-BY-4.0",
   "author": "M",
   "source": "https://sketchfab.com/3d-models/d99671a92f754514aafa59b206d94267"
  },
  "traffic_light_post": {
   "kind": "model",
-  "about": "Traffic light on a short post (0.86 x 3.6 x 0.65 m wide, high, deep)",
+  "about": "Traffic light on a short post, green on, red for walkers (0.65 x 3.6 x 0.86 m wide, high, deep)",
   "tags": [
    "street",
    "road",
@@ -7012,20 +7024,20 @@
   },
   "data": {
    "size": [
-    0.861,
+    0.654,
     3.6,
-    0.654
+    0.861
    ],
    "surface": "metal"
   },
-  "bytes": 76648,
+  "bytes": 80276,
   "licence": "CC-BY-4.0",
   "author": "Ronata",
   "source": "https://sketchfab.com/3d-models/8a9e4ed8ab794b10835fb01c3714f6dc"
  },
  "street_lamp_arm": {
   "kind": "model",
-  "about": "Street lamp with one arm on a steel pole (0.66 x 8.0 x 2.5 m wide, high, deep)",
+  "about": "Street lamp with one arm on a steel pole, shines after dark (0.66 x 8.0 x 2.5 m wide, high, deep)",
   "tags": [
    "street",
    "light",
@@ -7040,9 +7052,30 @@
     8,
     2.524
    ],
-   "surface": "metal"
+   "surface": "metal",
+   "lamps": [
+    {
+     "at": [
+      -0.385,
+      7.36,
+      2.08
+     ],
+     "look": [
+      -0.385,
+      0,
+      2.08
+     ],
+     "kind": "panel",
+     "lm": 6500,
+     "kelvin": 2050,
+     "size": [
+      0.16,
+      0.42
+     ]
+    }
+   ]
   },
-  "bytes": 20348,
+  "bytes": 18924,
   "licence": "CC-BY-4.0",
   "author": "AceSavaid",
   "source": "https://sketchfab.com/3d-models/c8c7e8fa128e44a9ae08b91e04698d6b"
@@ -7080,7 +7113,7 @@
     }
    ]
   },
-  "bytes": 45712,
+  "bytes": 45832,
   "licence": "CC0-1.0",
   "author": "Josh Dean",
   "source": "https://polyhaven.com/a/street_lamp_01"
@@ -7119,14 +7152,14 @@
     }
    ]
   },
-  "bytes": 34412,
+  "bytes": 34540,
   "licence": "CC0-1.0",
   "author": "Josh Dean",
   "source": "https://polyhaven.com/a/street_lamp_02"
  },
  "highway_lamp_double": {
   "kind": "model",
-  "about": "Highway lamp with two arms on a steel pole (4.6 x 10 x 0.29 m wide, high, deep)",
+  "about": "Highway lamp with two arms on a steel pole, shines after dark (4.6 x 10 x 0.29 m wide, high, deep)",
   "tags": [
    "road",
    "light"
@@ -7140,9 +7173,49 @@
     10,
     0.286
    ],
-   "surface": "metal"
+   "surface": "metal",
+   "lamps": [
+    {
+     "at": [
+      -2.12,
+      9.768,
+      0
+     ],
+     "look": [
+      -2.12,
+      0,
+      0
+     ],
+     "kind": "panel",
+     "lm": 11000,
+     "kelvin": 2050,
+     "size": [
+      0.26,
+      0.17
+     ]
+    },
+    {
+     "at": [
+      2.12,
+      9.768,
+      0
+     ],
+     "look": [
+      2.12,
+      0,
+      0
+     ],
+     "kind": "panel",
+     "lm": 11000,
+     "kelvin": 2050,
+     "size": [
+      0.26,
+      0.17
+     ]
+    }
+   ]
   },
-  "bytes": 18476,
+  "bytes": 17680,
   "licence": "CC-BY-4.0",
   "author": "DaveTse",
   "source": "https://sketchfab.com/3d-models/45a0cbfcbfb640acbbf337cfd07c9f86"
@@ -7308,7 +7381,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 66848,
+  "bytes": 64700,
   "licence": "CC-BY-4.0",
   "author": "exiS7-Gs",
   "source": "https://sketchfab.com/3d-models/ed30f71494e44801bb18cb5aeddcddf6"
@@ -7455,7 +7528,7 @@
  },
  "gas_pump": {
   "kind": "model",
-  "about": "Petrol pump, 1960s to 1980s (0.66 x 2.0 x 1.6 m wide, high, deep)",
+  "about": "Petrol pump, 1960s to 1980s (1.6 x 2.0 x 0.66 m wide, high, deep)",
   "tags": [
    "petrol",
    "street"
@@ -7465,13 +7538,13 @@
   },
   "data": {
    "size": [
-    0.658,
+    1.624,
     2,
-    1.624
+    0.658
    ],
    "surface": "metal"
   },
-  "bytes": 53248,
+  "bytes": 53124,
   "licence": "CC-BY-4.0",
   "author": "Savinien B.",
   "source": "https://sketchfab.com/3d-models/7fcc112afa0440fd8d286dda2ba3ef96"
@@ -7530,47 +7603,49 @@
  },
  "tyre_stack_black": {
   "kind": "model",
-  "about": "Stack of black tyres (0.78 x 1.0 x 0.78 m wide, high, deep)",
+  "about": "Stack of five black tyres (0.64 x 0.92 x 0.65 m wide, high, deep)",
   "tags": [
-   "racetrack"
+   "racetrack",
+   "barrier"
   ],
   "files": {
    "model": "models/tyre_stack_black.glb"
   },
   "data": {
    "size": [
-    0.775,
-    1,
-    0.775
+    0.64,
+    0.924,
+    0.648
    ],
    "surface": "wood"
   },
-  "bytes": 17432,
-  "licence": "CC-BY-4.0",
-  "author": "mira9",
-  "source": "https://sketchfab.com/3d-models/65cc7bcf581646a3bc42cf31d0580bcb"
+  "bytes": 16916,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "tyre_stack_yellow": {
   "kind": "model",
-  "about": "Stack of tyres wrapped in yellow (0.78 x 1.0 x 0.78 m wide, high, deep)",
+  "about": "Stack of five tyres painted yellow and white by turns, paint rubbed off (0.64 x 0.92 x 0.64 m wide, high, deep)",
   "tags": [
-   "racetrack"
+   "racetrack",
+   "barrier"
   ],
   "files": {
    "model": "models/tyre_stack_yellow.glb"
   },
   "data": {
    "size": [
-    0.775,
-    1,
-    0.775
+    0.639,
+    0.924,
+    0.639
    ],
    "surface": "wood"
   },
-  "bytes": 18712,
-  "licence": "CC-BY-4.0",
-  "author": "mira9",
-  "source": "https://sketchfab.com/3d-models/7943806e83a64e61a821bf4ea021500d"
+  "bytes": 19696,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "canopy_tent": {
   "kind": "model",
@@ -7614,33 +7689,35 @@
    ],
    "surface": "wood"
   },
-  "bytes": 87400,
+  "bytes": 87656,
   "licence": "CC-BY-4.0",
   "author": "HELAYA INTERACTIVE",
   "source": "https://sketchfab.com/3d-models/1c140117e5a94001bd9592b8ee22e060"
  },
  "sandbag": {
   "kind": "model",
-  "about": "Single flat sandbag (0.94 x 0.13 x 0.50 m wide, high, deep)",
+  "about": "Single full sandbag, lying flat (0.63 x 0.14 x 0.34 m wide, high, deep)",
   "tags": [
    "desert",
-   "war"
+   "war",
+   "flood",
+   "barrier"
   ],
   "files": {
    "model": "models/sandbag.glb"
   },
   "data": {
    "size": [
-    0.941,
-    0.13,
-    0.501
+    0.626,
+    0.139,
+    0.342
    ],
    "surface": "sand"
   },
-  "bytes": 4332,
-  "licence": "CC-BY-4.0",
-  "author": "St1_1ffed",
-  "source": "https://sketchfab.com/3d-models/6a29bc2ecbba48fa93d0de73d0f4a4a0"
+  "bytes": 9796,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "military_tent": {
   "kind": "model",
@@ -7661,14 +7738,14 @@
    ],
    "surface": "cloth"
   },
-  "bytes": 171004,
+  "bytes": 172620,
   "licence": "CC-BY-4.0",
   "author": "challe3d",
   "source": "https://sketchfab.com/3d-models/bd3d3d8afa3c4a5097d3d22911d6a921"
  },
  "rubble_concrete": {
   "kind": "model",
-  "about": "Slab of broken concrete (1.4 x 1.4 x 3.0 m wide, high, deep)",
+  "about": "Two slabs of broken concrete, one on the other (1.4 x 1.0 x 3.0 m wide, high, deep)",
   "tags": [
    "desert",
    "war",
@@ -7679,13 +7756,13 @@
   },
   "data": {
    "size": [
-    1.38,
-    1.45,
-    3
+    1.371,
+    1.019,
+    3.024
    ],
    "surface": "concrete"
   },
-  "bytes": 29036,
+  "bytes": 29328,
   "licence": "CC-BY-4.0",
   "author": "Universe UA",
   "source": "https://sketchfab.com/3d-models/1f80b62a89bb433cae1c49d7747b0462"
@@ -7734,7 +7811,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 35120,
+  "bytes": 34252,
   "licence": "CC-BY-4.0",
   "author": "hamedsheygh",
   "source": "https://sketchfab.com/3d-models/1c84952aa96e4bcb82cd2e261c92206b"
@@ -7782,7 +7859,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 111376,
+  "bytes": 113284,
   "licence": "CC-BY-4.0",
   "author": "olga_poloukhine",
   "source": "https://sketchfab.com/3d-models/3b73fdc3fea04dd0b48fc0e86e64419a"
@@ -7806,14 +7883,14 @@
    ],
    "surface": "wood"
   },
-  "bytes": 17776,
+  "bytes": 17764,
   "licence": "CC-BY-4.0",
   "author": "Maggadog",
   "source": "https://sketchfab.com/3d-models/52c926f621ff4d61a2fb66a9160b3c91"
  },
  "guard_booth": {
   "kind": "model",
-  "about": "Small guard booth with windows (2.6 x 2.8 x 2.6 m wide, high, deep)",
+  "about": "Small guard booth with windows (3.1 x 3.4 x 3.1 m wide, high, deep)",
   "tags": [
    "airfield",
    "checkpoint",
@@ -7824,13 +7901,13 @@
   },
   "data": {
    "size": [
-    2.576,
-    2.8,
-    2.576
+    3.091,
+    3.36,
+    3.091
    ],
    "surface": "wood"
   },
-  "bytes": 194384,
+  "bytes": 171644,
   "licence": "CC-BY-4.0",
   "author": "castleonsandYT",
   "source": "https://sketchfab.com/3d-models/181cd7b921c14f70ba5b64d3f4fdd8db"
@@ -7955,6 +8032,7 @@
  },
  "ruin_stone": {
   "kind": "model",
+  "hidden": true,
   "about": "Roofless stone house (14 x 6.5 x 14 m wide, high, deep)",
   "tags": [
    "building",
@@ -8003,7 +8081,7 @@
  },
  "cabin_forest": {
   "kind": "model",
-  "about": "Small wooden forest cabin on stilts, only from outside (9.6 x 7.4 x 18 m wide, high, deep)",
+  "about": "Forest cabin of stone and timber with a porch and flower pots, only from outside (11 x 4.6 x 6.0 m wide, high, deep)",
   "tags": [
    "building",
    "forest",
@@ -8014,20 +8092,20 @@
   },
   "data": {
    "size": [
-    9.618,
-    7.411,
-    18.067
+    11.201,
+    4.595,
+    5.963
    ],
    "surface": "wood"
   },
-  "bytes": 318952,
+  "bytes": 318740,
   "licence": "CC0-1.0",
   "author": "3dquads blender",
   "source": "https://www.blenderkit.com/asset-gallery-detail/a1b23c3e-5e04-4ee5-8dc5-ce4016d0e90a/"
  },
  "wooden_house_old": {
   "kind": "model",
-  "about": "Old log house with a porch, only from outside (14 x 6.0 x 13 m wide, high, deep)",
+  "about": "Old log house with a porch, only from outside (10 x 6.0 x 10 m wide, high, deep)",
   "tags": [
    "building",
    "forest",
@@ -8038,13 +8116,13 @@
   },
   "data": {
    "size": [
-    13.562,
+    10.444,
     6,
-    12.796
+    10.355
    ],
    "surface": "wood"
   },
-  "bytes": 199012,
+  "bytes": 194548,
   "licence": "CC-BY-4.0",
   "author": "Ashkod",
   "source": "https://sketchfab.com/3d-models/94af1270d0be4faabf61e3d0dbd875b4"
@@ -8075,7 +8153,7 @@
  },
  "gas_station_old": {
   "kind": "model",
-  "about": "Small old petrol station with lit windows (17 x 6.0 x 15 m wide, high, deep)",
+  "about": "Small old petrol station with lit windows and signs (17 x 6.0 x 15 m wide, high, deep)",
   "tags": [
    "building",
    "country",
@@ -8092,7 +8170,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 351748,
+  "bytes": 352220,
   "licence": "CC-BY-4.0",
   "author": "OzerGokmen",
   "source": "https://sketchfab.com/3d-models/c0b1fc96f59b436395d19249fd7a8c83"
@@ -8187,7 +8265,7 @@
    ],
    "surface": "wood"
   },
-  "bytes": 103868,
+  "bytes": 103984,
   "licence": "CC-BY-4.0",
   "author": "Yelldjarrin",
   "source": "https://sketchfab.com/3d-models/c054eba247c44f49b0000793c07885d4"
@@ -8259,7 +8337,7 @@
    ],
    "surface": "metal"
   },
-  "bytes": 80792,
+  "bytes": 80816,
   "licence": "CC-BY-4.0",
   "author": "Hoody468",
   "source": "https://sketchfab.com/3d-models/009519e5a3d441c480f730702a9f2b45"
@@ -8312,26 +8390,32 @@
  },
  "hay_bale": {
   "kind": "model",
-  "about": "Rectangular hay bale (1.1 x 1.1 x 1.9 m wide, high, deep)",
+  "about": "Small rectangular bale of straw with two orange strings, as a baler of the 1980s drops it; lies flat, stacks and strews well (0.95 x 0.36 x 0.46 m wide, high, deep)",
   "tags": [
    "country",
-   "farm"
+   "farm",
+   "barn",
+   "field",
+   "straw",
+   "hay",
+   "bale",
+   "stack"
   ],
   "files": {
    "model": "models/hay_bale.glb"
   },
   "data": {
    "size": [
-    1.1,
-    1.068,
-    1.932
+    0.95,
+    0.36,
+    0.46
    ],
    "surface": "grass"
   },
-  "bytes": 23156,
-  "licence": "CC-BY-4.0",
-  "author": "jakerc10",
-  "source": "https://sketchfab.com/3d-models/aba27461d84f45f7b8451beb728da241"
+  "bytes": 50988,
+  "licence": "CC0-1.0",
+  "author": "gecam",
+  "source": "made by library/make/models/own/props.mjs"
  },
  "camping_tent": {
   "kind": "model",
@@ -9456,7 +9540,7 @@
    "solid": false,
    "hold": "carry"
   },
-  "bytes": 48428,
+  "bytes": 48556,
   "licence": "CC0-1.0",
   "author": "Adrian C",
   "source": "https://polyhaven.com/a/digital_wrist_watch"
@@ -9517,7 +9601,7 @@
    "surface": "wood",
    "solid": false
   },
-  "bytes": 81672,
+  "bytes": 79424,
   "licence": "CC-BY-4.0",
   "author": "Weirdo.ar",
   "source": "https://sketchfab.com/3d-models/ec38d0550ad44eefae903a3ffd5f7577"
@@ -9632,7 +9716,7 @@
  },
  "flare_road": {
   "kind": "model",
-  "about": "Burning road flare, hissing red light (0.03 x 0.04 x 0.28 m wide, high, deep)",
+  "about": "Burning road flare, hissing red light (0.03 x 0.03 x 0.29 m wide, high, deep)",
   "tags": [
    "flare",
    "road",
@@ -9649,9 +9733,9 @@
   },
   "data": {
    "size": [
-    0.029,
-    0.037,
-    0.279
+    0.027,
+    0.027,
+    0.291
    ],
    "surface": "cloth",
    "solid": false,
@@ -9679,7 +9763,7 @@
     }
    }
   },
-  "bytes": 8716,
+  "bytes": 8148,
   "licence": "CC0-1.0",
   "author": "gecam",
   "source": "made by library/make/models/own/props.mjs"
@@ -9952,7 +10036,7 @@
    "solid": false,
    "hold": "carry"
   },
-  "bytes": 25372,
+  "bytes": 23696,
   "licence": "CC-BY-4.0",
   "author": "Nieznvny",
   "source": "https://sketchfab.com/3d-models/77858c2215cb4ae0b5ecf0898bb962c5"

@@ -16,7 +16,8 @@ const chase = g.run(function* () {       // a sequence; yield waits for:
 });
 chase.stop();   chase.done
 ```
-What belongs together in time belongs in one `g.run`, not in flags and counters in `update`. Several run side by side.
+What belongs together in time belongs in one `g.run`, not in flags and counters in `update`. Several run side by side. It begins with the next
+step: a flag that others look at ("a scene is on") is set before the call, not in its first line.
 
 **Chance** `g.rng.next()` 0..1 | `range(a, b)` | `int(a, b)` both included | `pick(list)` | `chance(0.3)` | `shuffle(list)` | `bell(spread)` around 0 | `fork('name')` a stream of its
 own, so that a change here does not change everything there. The same seed gives the same run.

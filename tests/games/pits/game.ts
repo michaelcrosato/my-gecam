@@ -10,7 +10,7 @@ export default game({
       shop: () => g.place.shop(), diner: () => g.place.diner(), office: () => g.place.office(), warehouse: () => g.place.warehouse(), gardenCentre: () => g.place.gardenCentre(), house: () => g.place.house({ cars: 0 }), ranch: () => g.place.house({ kind: 'ranch', cars: 0 }),
       house_alone: () => g.place.house({ street: false, cars: 0 }), house_without_garden: () => g.place.house({ garden: false, cars: 0 }), rowhouse: () => g.place.rowhouse({ cars: 0 }), rowhouse_alone: () => g.place.rowhouse({ street: false, cars: 0 }), cabin: () => g.place.cabin(),
     } as Record<string, () => any>;
-    const p = make[(globalThis as any).pits ?? 'shop'](), start = (p.spots.start ?? p.spots.pavement ?? p.spots.street ?? p.spots.outside ?? p.spots.door).clone();
+    const p = make[(globalThis as any).pits ?? 'shop'](), start = p.spots[['start', 'pavement', 'street', 'outside', 'door'].find((k) => k in p.spots)!].clone();
     g.player.walk({ at: start }); return { p, start, names: Object.keys(make), reach: (p.path ? p.path[0].distanceTo(p.path[p.path.length - 1]) / 2 + 40 : 45) as number, middle: (p.path ? p.path[p.path.length >> 1] : start).clone() };
   },
   update() {}, autopilot() {},

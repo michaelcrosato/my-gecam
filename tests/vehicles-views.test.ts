@@ -1,0 +1,45 @@
+// What one sees of a vehicle from inside and what its driver wears: real models, no browser. Pictures of it: tests/labs/cars.
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { SLEEVES } from '../engine/src/action/sleeves.ts';
+import type { Car } from '../engine/src/vehicles/car.ts';
+import { dyeFor, OWN_EYES, WORN } from '../engine/src/vehicles/cloth.ts';
+import { index, solid } from '../library/make/vehicles/models.ts';
+import { callOf } from '../tools/lib/types.mjs';
+import { clear, floor, stage } from './vehicles-lab.ts';
+
+const g = stage(4), RAD = Math.PI / 180, CARS = Object.keys(index).filter((id) => index[id].data?.steering && index[id].files?.model); floor(g);
+const add = (id: string, o: object = {}): Car => clear(g, 1).add(id, { at: [0, 0], ...o }) as unknown as Car;
+
+test('every place for a camera shows what its name says, in every car', async () => {
+  const hit = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 }, bad: string[] = []; assert.ok(CARS.length >= 24, `${CARS.length}`);
+  for (const id of CARS) {
+    const car = add(id), body = await solid(id), d = index[id].data, eye = d.points.eye_driver as number[], free = (x: number, y: number, z: number, yaw: number, up: number): boolean => !body.ray(x, y, z, Math.sin(yaw * RAD) * Math.cos(up * RAD), Math.sin(up * RAD), -Math.cos(yaw * RAD) * Math.cos(up * RAD), 9, hit);
+    /** Share of the looks between two angles aside and two up or down that leave the car. */
+    const open = (v: number[], aside: number, low: number, high: number): number => { let k = 0; for (let i = 0; i < 7; i++) for (let j = 0; j < 5; j++) if (free(v[0], v[1], v[2], v[3] - aside + (aside * i) / 3, low + ((high - low) * j) / 4)) k++; return k / 35; }, V = d.views, say = (what: string, x: number, least: number) => { if (!(x >= least)) bad.push(`${id} ${what}: ${(x * 100).toFixed(0)} %`); };
+    for (const name of ['behind', 'shoulder']) { const o = car.mount(name), v = V[name] as number[]; assert.ok(Math.hypot(o.position.x - v[0], o.position.y - v[1], o.position.z - v[2]) < 1e-3, `${id} ${name}`); }
+    say('behind', open(V.behind, 18, -10, 6), 0.5); say('shoulder', open(V.shoulder, 24, -9, 3), 0.45); say('looking back', open(V.back, 10, -7, 4), Math.abs(V.back[0]) > d.body.hi[0] ? 0.25 : 0.5); // where a wall is behind him he leans out of his window, and sees along its side
+    const f = car.mount('face').position, w = [eye[0] - f.x, eye[1] - f.y, eye[2] - f.z], l = Math.hypot(...w); if (body.ray(f.x, f.y, f.z, w[0] / l, w[1] / l, w[2] / l, l - 0.12, hit)) bad.push(`${id} face: something between lens and face`); assert.ok(l > OWN_EYES, `${id}: a camera on his face is not one that looks out of his eyes`);
+  }
+  assert.deepEqual(bad, []);
+});
+
+test('dashboards are as dark as they were, and a game may want another inside', () => {
+  // The skin of the plastic throws back about 4 % by itself; what lies under it is added to that.
+  for (const id of CARS) { const q = index[id].data.inside as number[]; assert.ok(q?.length === 3 && q.every((x) => x > 0.001 && x < 0.12), `${id}: ${q}`); }
+  const car = add('coupe_jp'); assert.deepEqual(car.cabin, { color: '#171615', shine: 0 }); car.cabin = '#4a3626'; assert.deepEqual(car.cabin, { color: '#4a3626', shine: 0 }); car.cabin = { shine: 0.5 }; assert.equal(car.cabin.shine, 0.5); assert.deepEqual(add('gt_jp', { cabin: { color: '#5a2018', shine: 0.3 } }).cabin, { color: '#5a2018', shine: 0.3 });
+  assert.throws(() => add('coupe_jp', { cabin: 'leather' }), /cabin/); assert.throws(() => add('coupe_jp', { cabin: { shine: 4 } }), /shine/);
+});
+
+test('sleeves: names the library knows, or a colour', () => {
+  for (const name in WORN) for (const kind of ['sleeve', 'crew']) { const all = Object.keys(index).filter((id) => index[id].kind === kind && index[id].data?.sleeves === name); assert.equal(all.length, 1, `${kind} ${name}: ${all}`); assert.ok(index[all[0]].data.cloth > 0.005, all[0]); }
+  for (const name in WORN) if (name in SLEEVES) assert.equal(name, 'denim', 'two parts of the engine call different sleeves the same');
+  assert.equal(add('coupe_jp').sleeves, null); const car = add('coupe_jp', { sleeves: 'suit' }); assert.equal(car.sleeves, 'suit'); car.sleeves = '#5a2320'; assert.equal(car.sleeves, '#5a2320'); car.sleeves = null; assert.equal(car.sleeves, null);
+  assert.throws(() => add('coupe_jp', { sleeves: 'leather' }), /kind of sleeves[\s\S]*#2b3038/); assert.throws(() => add('coupe_jp', { sleeves: 7 }), /sleeves is 7/); assert.throws(() => add('motorcycle', { sleeves: 'suit' }), /clothes of his own/); assert.equal(add('motorcycle', { sleeves: '#223' }).sleeves, '#222233');
+  const own = g.assets; g.assets = Object.create(own, { has: { value: () => false } }); try { assert.throws(() => { car.sleeves = 'police'; }, /not loaded[\s\S]*arms_police/); } finally { g.assets = own; }
+  const k = dyeFor('#808080', 0.05)!; assert.ok(Math.abs(k.x * 0.05 - 0.2159) < 1e-3 && k.w === 1); assert.equal(dyeFor('suit', 0.05), undefined); assert.equal(dyeFor('#808080', 0), undefined);
+});
+
+test('the help prints one signature for each way to drive, the true one', () => {
+  for (const [call, words] of [['follow', ['overtake', 'duel', 'ahead']], ['chase', ['distance', 'ram', 'help']], ['traffic', ['clear', 'stop()', 'cars']]] as const) { const t = callOf('vehicles', call).text as string; assert.equal([...t.matchAll(new RegExp(`^\\s*${call}\\(`, 'gm'))].length, 1, t); for (const w of words) assert.ok(t.includes(w), `${call}: ${w}`); }
+});

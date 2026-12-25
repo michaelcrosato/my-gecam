@@ -181,7 +181,7 @@ export class World implements WorldPart {
   }
 
   /** The lowest floor with room to stand on; with `from`, the first floor below that height. */
-  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface; none?: true } {
+  ground(x: number, z: number, from?: number): { x: number; y: number; z: number; normal: Vector3; surface: Surface; none?: true } {
     if (!Number.isFinite(x) || !Number.isFinite(z)) fail('world.ground', `the point is ${x}, ${z}`, 'a calculation before this call produced a broken number.');
     let y = from ?? 5000, ceiling = Infinity, best: Hit | null = null, under: Hit | null = null, steep: Hit | null = null;
     const p = new Vector3(x, y, z);
@@ -194,7 +194,7 @@ export class World implements WorldPart {
       y = h.point.y - 0.02;
     }
     best ??= steep ?? under; // a cliff has a height too, though nobody can stand there
-    return best ? { y: best.point.y, normal: best.normal, surface: best.surface } : { y: 0, normal: UP.clone(), surface: 'dirt', none: true };
+    return best ? { x, y: best.point.y, z, normal: best.normal, surface: best.surface } : { x, y: 0, z, normal: UP.clone(), surface: 'dirt', none: true };
   }
 
   point(p: Place): Vector3 {

@@ -1,7 +1,7 @@
 # g.ui - what is written on the screen
 
 Two layers. **In the picture** (stamps, captions, speech, readings, boards) goes through the tape and is in saved clips. **Over the picture** (goal, messages, prompts, questions, all
-screens) stays sharp and is not. Title, how to play, pause, settings, results, credits and the phone layout are there already: do not build your own. The title card gives way to the
+screens) stays sharp and is not. Title, how to play, pause, settings (camera shake down to 0 %, brightness, captions, volume, buttons), results, credits and the phone layout are there already: do not build your own. An empty text means nothing in all calls, the same as null. The title card gives way to the
 running demo after a few seconds, with everything your game writes: let the autopilot begin with something worth watching.
 
 ```ts
@@ -26,7 +26,7 @@ g.run(function* () {
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
 | `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
-| `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar, `range: [0, 200]` gives it other ends. With 0 between them, or a middle of your own (`[60, 90, 120]`), it has two sides and a pointer; `label`; `warn` blinks |
+| `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar, `range: [0, 200]` gives it other ends. With 0 between them, or a middle of your own (`[60, 90, 120]`), it has two sides and a pointer; `label`; `warn` blinks; `flash: 3`: when the value jumps by 3 or more, "+8%" stands beside it for two seconds (-3 where less is better) |
 | `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile. An autopilot gets the first answer unless it calls `g.ui.answer('leave')` |
 | `note(text, o)` | `kind` diary, letter, form (typed, `title` is its heading), postcard (`title` is the address, `' - '` a new row), label; `title`, `by` signs it, `hand: false` types it, `draw: (c, w, h) => {}` sketches below the text with the same pen, a map for example. A sheet holds about 270 letters, 180 with title and name; above a drawing 120, or 60 with title and name: with more the drawing gets a sheet of its own (366 x 330). Long titles take several rows. The world and `g.time` stand still unless `pause: false` (the reading still counts in `--at` of `shot`); the controls rest either way |
 
@@ -59,7 +59,7 @@ families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: D
 their width. Under size 22, or strokes under 3 units, nothing survives the tape.
 
 **Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw
-yourself (looked at four times a second; more than 40 % of the picture is taken for scenery). So draw where it looks best, and leave the lower third to names and speech. Where not
+yourself (looked at four times a second; more than 40 % of the picture is taken for scenery); the camera's date moves to another corner for it, unless you gave it one with `corner`. The camcorder's date is 228 x 80, REC 145 x 80. Where there is room: `const at = g.ui.room(280, 90, 'bl')` while drawing, then draw from `at.x`, `at.y`. Leave the lower third to names and speech. Where not
 everything fits, the running order waits first, then a name's second line, readings, the name, the board; a message comes when there is a place for it.
 
 **Phones**: controls follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action

@@ -1,5 +1,6 @@
 // Two sets of controls in one game: on foot, and at the wheel or in the cockpit. Without a browser.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { actionsOf, game } from '../engine/src/core/game.ts';
@@ -103,6 +104,12 @@ describe('one way of a stick or a lever in a text', () => {
   test('a prompt that wants a long press says so', () => {
     const { input } = hands('shooter'), words = (h: string) => h.replace(/<svg.*?<\/svg>/gs, '[key]').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); assert.equal(words(promptHTML(input, 'interact', 'Cuff', true)), 'Hold [key] Cuff'); assert.equal(words(promptHTML(input, 'interact', 'Open')), '[key] Open');
   });
+});
+
+test('the help says what is true: which buttons have a second place, and what players can change', () => {
+  const read = (f: string): string => fs.readFileSync(path.join(import.meta.dirname, '../engine/src', f), 'utf8'), rows = read('input/HELP.md').split('\n');
+  for (const [genre, make] of Object.entries(presets)) for (const [name, def] of Object.entries(make()) as [string, any][]) if ([def.pad].flat().includes('touchpad')) { assert.ok([def.pad].flat().length > 1, `${genre}: ${name} is on the touchpad alone`); assert.match(rows.find((r) => r.startsWith(`| ${genre} |`))!, new RegExp(`${name}\\W*\\(touchpad or create/`), `${genre}: ${name}`); }
+  for (const page of ['input/HELP.md', 'ui/HELP.md']) assert.match(read(page), /camera shake/, page);
 });
 
 describe('what an aircraft has', () => {

@@ -29,6 +29,8 @@ export interface Flown {
   grip?(x: number, z: number): number;
   /** Height of the ground, without trees. */
   land(x: number, z: number): number;
+  /** And how high the trees stand on it. */
+  woods?(x: number, z: number): number;
 }
 /** A straight strip to land on, seen from one end. */
 export interface Strip { ax: number; ay: number; az: number; bx: number; by: number; bz: number; length: number; heading: number; dx: number; dz: number; slope: number }
@@ -46,6 +48,17 @@ export function stripOf(r: Route, reverse = false): Strip {
 /** Steepest angle (as a slope) from a point over the land ahead. */
 export function rising(land: (x: number, z: number) => number, x: number, y: number, z: number, dx: number, dz: number, far: number): number {
   let most = -1; for (let d = 150; d <= far; d += 150) for (const s of [-0.12, 0, 0.12]) most = Math.max(most, (land(x + dx * d - dz * d * s, z + dz * d + dx * d * s) + 12 - y) / d); return most;
+}
+/** Metres of run a take-off wants. `off`: the speed at which it leaves the ground. */
+export function runFor(off: number, slope: number, y: number): number { return (off * off) / 2.95 / clamp(1 - slope * 5, 0.6, 1.5) / (density(y) / 1.225) ** 2; }
+/**
+ * Seconds until it is on its way, to compare the two directions of a strip: the run in this wind and on this slope, `ahead` metres of which there are,
+ * the steepest `hill` behind it (as a slope; it has to turn away from it, which gets dangerous from 0.14 on, all the more on a strip that runs uphill), and the
+ * turn to where it is going (radians, or null).
+ */
+export function wayOut(s: Strip, ahead: number, off: number, wind: XZ, hill: number, to: number | null): number {
+  const head = -(wind.x * s.dx + wind.z * s.dz), run = runFor(off, s.slope, s.ay) * Math.max(0.6, 1 - head / off) ** 2;
+  return (2 * run) / Math.max(off * 0.5, off - head) + Math.max(0, run * 1.15 - ahead) * 0.3 + Math.max(0, -head - 4) * 6 + Math.max(0, hill - 0.055) * 220 + Math.max(0, hill - 0.14) * 600 + Math.max(0, s.slope - 0.02) * 600 + (to === null ? 0 : Math.abs(wrap(to - s.heading)) * 8);
 }
 const along = (s: Strip, x: number, z: number) => (x - s.ax) * s.dx + (z - s.az) * s.dz;
 /** Metres right of the centre line. */
@@ -72,7 +85,7 @@ const pos = (a: number) => { const t = 2 * Math.PI, m = a % t; return m < 0 ? m 
 
 /** Metres before the last straight where the way there ends, and the steepest slope full flaps carry it down. */
 const MORE = 160, STEEP = 0.125;
-interface Approach { strip: Strip; /** Glide angle in radians, distance of the last straight, where the wheels should meet the ground. */ angle: number; final: number; touch: number; cost: number }
+export interface Approach { strip: Strip; /** Glide angle in radians, distance of the last straight, where the wheels should meet the ground. */ angle: number; final: number; touch: number; cost: number }
 
 /**
  * Flies an aircraft with its sticks, as a person would: takes off from where it stands, finds a way between mountains and under
@@ -116,6 +129,8 @@ export class Pilot {
     const a = this.a;
     if (a.onGround && a.now.ground < 20) this.phase = 'parked'; else if (this.phase !== 'climbing' && this.phase !== 'rolling') this.phase = 'cruising';
   }
+  /** It has been put somewhere else: the same goal, thought over again from there. */
+  restart(): void { const g = this.goal; this.goal = null; if (g) this.set(g); }
   /** The strips of the country it is in, to take off from again. Another list takes the place of the one before: a pilot does not look for strips that are gone. */
   knows(all: readonly Route[]): void { if (all === this.told) return; this.told = all; this.strips.length = 0; for (const r of all) this.learn(r); }
   private told: readonly Route[] | null = null;
@@ -154,7 +169,9 @@ export class Pilot {
     // Which way out: room, hills in the way, wind on the nose.
     let best: Strip | null = null, low = Infinity; const w = this.wind(), aim = g.do === 'land' ? g.route.at(g.route.length / 2).point : g.do === 'to' ? g : g.do === 'follow' ? g.who.position : null, there = aim ? Math.atan2(aim.x - p.x, -(aim.z - p.z)) : null;
     for (const s of this.strips) if (along(s, p.x, p.z) > -500 && along(s, p.x, p.z) < s.length + 500 && Math.abs(beside(s, p.x, p.z)) < 110) {
-      const hill = this.obstacle(s.bx, s.by, s.bz, s.dx, s.dz, 2600), head = -(w.x * s.dx + w.z * s.dz), c = Math.max(0, hill - 0.055) * 900 - head * 4 + s.slope * 260 + (there === null ? 0 : Math.abs(wrap(there - s.heading)) * 7) + (Math.abs(wrap(s.heading - a.now.heading * RAD)) > 1.5 ? 14 : 0) + Math.max(0, this.runway(s.slope) * Math.max(0.6, 1 - head / a.spec.speeds.off) ** 2 - (s.length - along(s, p.x, p.z))) * 0.08;
+      // Whoever stands at the beginning of a strip takes off from there: to taxi to the other end and turn round costs more than a little wind or a turn in the air.
+      const off = a.spec.speeds.off, left = s.length - along(s, p.x, p.z), room = Math.min(s.length * 0.72, runFor(off, s.slope, s.ay) * Math.max(0.6, 1 + (w.x * s.dx + w.z * s.dz) / off) ** 2), round = Math.abs(wrap(s.heading - a.now.heading * RAD)) > 1.5;
+      const c = wayOut(s, Math.max(left, room), off, w, this.obstacle(s.bx, s.by, s.bz, s.dx, s.dz, 2600), there) + (left > room ? (round ? 10 : 0) : (room - left) / 9 + (round ? 10 : 20));
       if (c < low) { low = c; best = s; }
     }
     this.here = best; const s = best!, left = s.length - along(s, p.x, p.z), turned = Math.abs(wrap(s.heading - a.now.heading * RAD));
@@ -175,7 +192,7 @@ export class Pilot {
     return [make(-behind, ahead), make(ahead, -behind)];
   }
   /** Metres it wants for taking off. */
-  private runway(slope = 0): number { const v = this.a.spec.speeds.off; return ((v * v) / 2.95) / clamp(1 - slope * 5, 0.6, 1.5) / (density(this.a.position.y) / 1.225) ** 2; }
+  private runway(slope = 0): number { return runFor(this.a.spec.speeds.off, slope, this.a.position.y); }
   private wind(): XZ { return this.windAt ??= this.a.air.at(this.a.position.x, this.a.position.y + 10, this.a.position.z, 10, { turn: 0, e: 0, w: 0, s: 0, n: 0, dx: 0, dz: 0 }, { x: 0, y: 0, z: 0, density: 0, celsius: 0, cloud: 0, rough: 0 }); }
   private windAt: XZ | null = null;
   /** Steepest angle (as a slope) from a point over the land ahead. */
@@ -386,6 +403,8 @@ export class Pilot {
     return Math.atan2(q.x - p.x, -(q.z - p.z));
   }
   private gain = 1.5;
+  /** His way to a strip for somebody else at the stick: which end, how long a last straight, and the points between the mountains that lead to where it begins. */
+  plan(r: Route, finals: readonly number[]): { strip: Strip; final: number; path: readonly XZ[] } { const app = this.choose(r, finals); return { strip: app.strip, final: app.final + MORE, path: this.way(this.a.position, this.gate(app, MORE), 0, null) }; }
   private radius(): number { const v = this.a.spec.speeds.approach * 1.3; return (v * v) / (G * (this.a.spec.speeds.cruise > 150 || this.patient ? 0.5 : 0.76)); }
 
   /** A way between the hills: a coarse map of the land, and the cheapest path over it. */
@@ -418,13 +437,13 @@ export class Pilot {
   /** The quick way did not work, or ice or thin air leave nothing to spare: a long straight, and time to slow down. */
   private get patient(): boolean { return this.tries + this.rounds > 0 || (this.a.ice ?? 0) > 0.35 || (this.goal?.do === 'land' && density(this.goal.route.at(0).point.y) < 0.955); }
   private rounds = 0;
-  /** Which end, how steep, and how long a last straight: the shortest way in that hills, wind and the length of the strip allow. */
-  private choose(r: Route): Approach {
+  /** Which end, how steep, and how long a last straight (one of `finals`): the shortest way in that hills, wind and the length of the strip allow. */
+  choose(r: Route, finals?: readonly number[]): Approach {
     const a = this.a, p = a.position, S = a.spec.speeds, w = this.wind(), jet = S.cruise > 150, h0 = a.now.track * RAD, R = this.radius(), size = Math.max(1, S.approach / 36); const ends: (Approach | null)[] = [null, null], mid = r.at(r.length / 2).point, hold = a.grip?.(mid.x, mid.z) ?? 1;
     for (const back of [false, true]) {
       const s = stripOf(r, back), head = -(w.x * s.dx + w.z * s.dz), near = clamp(s.length * 0.2 - 62 + Math.max(0, s.slope) * 500, 8, 80), base = Math.tan(a.spec.glide * RAD), tail = Math.max(0, -head);
       // A hump just before the strip: aim further down it, as far as the length allows.
-      for (const touch of [near, near + 45, near + 90, near + 135]) if (touch === near || touch < s.length * 0.4) for (const final of jet ? [9000, 7000, 5200, 3800] : this.patient ? [3200, 2400, 1700, 1150] : [1700, 1150, 850, 620].map((x) => x * size)) {
+      for (const touch of [near, near + 45, near + 90, near + 135]) if (touch === near || touch < s.length * 0.4) for (const final of finals ?? (jet ? [9000, 7000, 5200, 3800] : this.patient ? [3200, 2400, 1700, 1150] : [1700, 1150, 850, 620].map((x) => x * size))) {
         let steep = base; for (let d = 30; d <= final + MORE; d += d < 120 ? 18 : 90) for (const q of d < 100 ? [-9, 0, 9] : [-60, 0, 60]) { const y = a.land(s.ax - s.dx * d - s.dz * q * Math.min(1, d / 300), s.az - s.dz * d + s.dx * q * Math.min(1, d / 300)) + (d < 100 ? 3.2 : 0) + clamp((d - 50) * (jet ? 0.045 : 0.13), 0, 30) + d * 0.004; steep = Math.max(steep, (y - s.ay - s.slope * touch) / (d + touch)); }
         const gx = s.ax - s.dx * (final + MORE), gz = s.az - s.dz * (final + MORE), may = s.ay + Math.max(steep, STEEP) * (final + MORE + touch) + 6; let rim = -1e9; for (let i = 0; i < 8; i++) for (const k of [350, 750]) rim = Math.max(rim, a.land(gx + Math.sin(i * 0.785) * k, gz - Math.cos(i * 0.785) * k) - (k > 500 ? 40 : 0));
         // Metres to fly: to the gate, with both turns, and down the last straight.
@@ -506,6 +525,7 @@ export class RotorPilot {
   private look = 0;
   constructor(a: Flown) { this.a = a; }
   knows(): void { /* it needs no strips */ }
+  restart(): void { this.phase = this.a.onGround ? 'parked' : 'cruising'; }
   set(goal: Goal): void { const g = this.goal as any, n = goal as any; if (g && g.do === n.do && g.route === n.route && g.x === n.x && g.z === n.z && g.who === n.who) { this.goal = goal; return; } this.goal = goal; this.phase = this.a.onGround ? 'parked' : 'cruising'; }
   private lever(up: number): void { const v = clamp(up, -1, 1); this.out.throttle = Math.abs(v) < 0.04 ? 0.5 : 0.5 + Math.sign(v) * 0.07 + v * 0.42; }
   step(dt: number): boolean {

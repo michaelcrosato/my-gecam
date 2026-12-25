@@ -37,7 +37,7 @@ export class HeliFlight {
   onGround = false;
   aloft = 0;
   ground: (x: number, z: number, from: number) => Floor;
-  open: (x: number, y: number, z: number) => boolean = () => false;
+  open: (x: number, y: number, z: number) => boolean = () => false; woods: (x: number, z: number) => number = () => 0;
   shoes: 'wheels' | 'skis' = 'wheels';
   wetness = 0;
   /** Rotor: share of its normal speed, thrust as a share of the weight, power used as a share of what the turbine has. */

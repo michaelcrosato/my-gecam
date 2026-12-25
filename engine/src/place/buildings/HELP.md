@@ -15,7 +15,8 @@ const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });   //
     // with garden, garage, street, neighbours. garden: false, street: false, cars: 0 leave them out
 const raid = g.place.rowhouse({ at: [0, 0], locked: true });   // run-down Baltimore row house, 1996: street, two storeys, yard, alley
 const ruin = g.place.cabin({ at: [-20, -52], facing: 20 });    // rotting two-storey house in the woods, stands on any ground
-g.place.shop({ name: 'FOOD MART' });  g.place.diner();  g.place.office();  g.place.warehouse();  g.place.gardenCentre();
+g.place.shop({ name: 'FOOD MART' });  g.place.diner();  g.place.office();  g.place.warehouse();
+g.place.gardenCentre({ lawn: '#c88a60' });   // `lawn` tints the green meadow round shop, diner and garden centre: this one dry as in autumn
 ```
 **Streets** return `path` (the middle, end to end), `houses`, `lanes`, `cover`, `spots.start .middle .end .pavement`:
 ```ts
@@ -48,22 +49,43 @@ T workshop, O office, S shop, R storage, X closet, E empty; a blank or . is outd
 **What you get back**
 ```ts
 g.player.walk({ at: home.spots.kitchen, facing: home.views.kitchen });   // every room by name, and the heading with most to see
-home.spots.door  .entry      // outside the front door, looking at it; just inside, looking in. Also bed, table, garden, yard, street ...
+home.spots.door  .entry      // outside the front door, looking at it; just inside, looking in. All with their coordinates: ./gecam look house
 home.rooms.kitchen.light(false)      // switches; .lamps are the lamps, .min .max its corners, .contains(p)
 home.roomAt(g.player.position)       // 'kitchen', or null outdoors; in a doorway the nearer room
 home.lights(false);                  // the whole house
-home.power = false;                  // a power cut: lamps, television, the hum of the fridge die, switches only click; true: all as it was
+home.power = false;                  // a power cut: lamps, television, the hum of the fridge die, no switch is offered; true: all as it was
 const d = home.door('living', 'kitchen');   // without names: the front door; 'outside' is a room too
 d.open(1.2); d.close(); d.toggle(); d.knock();   // seconds; can be waited for: yield d.open(3)
 d.locked = true; d.locked = false;   // an open one shuts first
 d.strength = 3; d.strength = 'never';                   // so many kicks burst it, `d.kick()` then returns true; never: the prompt says "Locked"
 d.isOpen  d.angle  d.position  d.sides[0]               // sides: a step away on each side of it
-const c = home.closets[0];           // { door, at, facing, room }: bedrooms of house, rowhouse and cabin have one; letter X in your own plans
-g.people.add('man_checked_shirt', { at: c.at, facing: c.facing });   // nobody sees him until c.door opens
+const c = home.closets[0];           // { door, at, facing, room, front }: bedrooms of house, rowhouse and cabin have one; letter X in your own plans
+const p = g.people.add('man_checked_shirt', { at: c.at, facing: c.facing });   // nobody sees him until c.door opens
+p.goTo(c.front);   // comes out: `front` is free floor before the door, which opens by itself
 home.hides      // [{ kind, at, facing, room, low, door }]: 'closet' 'behind the door' 'beside the door' 'under the stairs'
                 // 'behind the sofa' 'behind the bed'; low: only while crouching; facing: towards whoever comes in. Depends on the seed, and
                 // on the doors: only places the player can get to now, not what lies behind a locked door he cannot force
 ```
+**Where everything lies**: `./gecam look cabin --seed maple` shows the plan as text and picture: rooms with their sizes, spots with their
+coordinates, doors, closets, what comes with it; `--at -12,-60 --facing 20` as in your game, `--set state=squalid,kind=ranch` for other options,
+`./gecam look games/mine` for all houses of a game. These every house of a style has, whatever the seed (rooms; other spots; closets):
+```text
+house         hallway living dining kitchen bathroom bedroom child garage; door entry garden yard street drive window1-7; bedroom child
+  colonial    den landing bathroom2 bedroom2 study; window8-19; bedroom2
+  ranch       laundry closet; ; hallway
+rowhouse      living stairs dining kitchen landing bedroom child bedroom2 bathroom; door entry pavement street yard alley window1-6; bedroom child
+cabin         hallway living kitchen dining landing bedroom child; door entry porch clearing corner window1-12; bedroom child
+shop          shop store_room bathroom; door entry outside window1-2
+diner         diner kitchen bathroom store_room; door entry outside booth counter keeper window1-6
+office        office corridor reception director meeting archive bathroom; door entry outside window1-10
+warehouse     hall office washroom; door entry outside dock aisle behind_racks window1-6
+gardenCentre  shop greenhouse store_room office; door entry yard parking plants counter window1-21
+```
+Every room is a spot as well. `bed`, `table`, a shop's `counter` and `keeper` are missing in abandoned ones, `child_bed` in others, too. A window
+has its number for good: window3 is the same one in every cabin. A street has `start` `middle` `end` `pavement` and one spot before each of its
+`houses`, a town `edge` `woods` and one for each of its `places` besides; houses of a desert town `living` `kitchen` `door` `entry` `yard` `gate`
+`street` `roof` `roof_front`. Any other name is an error that says what there is; `'bed' in home.spots` asks.
+
 A shut door hides whoever is behind it (`g.world.sees`), a glass one, too. `rooms.x.at` can be reached from every door of the room
 and has the most free floor round it that the room offers. Halls and landings leave a metre free, enough for two to pass.
 An open door gives way to whoever walks against it. People open those their way leads through, and leave the others shut.
@@ -72,5 +94,5 @@ The player opens doors, kicks in locked ones and uses light switches by `interac
 `lights`: 'some' (default) the rooms somebody would be in, 'on' all, 'off' none. Rooms one cannot see are not drawn.
 
 Mistakes people make: two buildings in one place (houses reach 40 m with their street: `street: false` for the second);
-a floor under a house (it brings its own); `facing` of a street is along it, not across; looking for a room that is not there
-(`Object.keys(x.rooms)`). Furniture one by one: `./gecam find sofa`, `./gecam find --kind material wallpaper`, `./gecam look sofa_brown`.
+a floor under a house (it brings its own); `facing` of a street is along it, not across; guessing where a room lies
+(`./gecam look`). Furniture one by one: `./gecam find sofa`, `./gecam find --kind material wallpaper`, `./gecam look sofa_brown`.

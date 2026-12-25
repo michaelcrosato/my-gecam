@@ -1,7 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Pad, Person, Place, Route, Target, Vehicle } from '../contract.ts';
 import type { VirtualSource } from '../input/input.ts';
-import { fail } from './errors.ts';
+import { choose, fail } from './errors.ts';
 
 const RAD = Math.PI / 180;
 const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
@@ -9,7 +9,7 @@ const wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180;
 /** The bot's hands: presses the same actions a player would, with a person's pace and small mistakes. */
 export class Bot implements Pad {
   /** How to land an aircraft: put here by the aircraft themselves, so that games without them do not carry it. */
-  static pilot: ((g: Game, pad: Pad, plane: Vehicle, route: Route) => boolean) | null = null;
+  static pilot: ((g: Game, pad: Pad, plane: Vehicle, route: Route, like?: 'beginner') => boolean) | null = null;
   /** How to take off, cross mountains and get to a place: from the aircraft as well. */
   static flyer: ((g: Game, pad: Pad, plane: Vehicle, to: Place, o: { height?: number; kmh?: number }) => boolean) | null = null;
   private g: Game;
@@ -31,6 +31,8 @@ export class Bot implements Pad {
   /** What it is at, and since when: for the report when a run does not end. */
   private tasks = new Map<string, { since: number; seen: number; goal: Vector3 | null }>();
   private rest = { at: new Vector3(1e9, 0, 0), since: 0 };
+  /** Seconds since he last got a metre further. */
+  get stands(): number { return this.g.time - this.rest.since; }
   private self(): Game['player'] | null { return (this.g as any).made?.get('player') ?? null; }
   private task(what: string, goal: Vector3 | null = null): void { const t = this.tasks.get(what); if (t) { t.seen = this.turn; t.goal = goal; } else this.tasks.set(what, { since: this.g.time, seen: this.turn, goal }); }
   private name(t: unknown, p: Vector3): string { const n = (t as any)?.name || (t as any)?.object?.name; return `${typeof n === 'string' && n ? `${n} at ` : ''}[${p.x.toFixed(1)}, ${p.z.toFixed(1)}]`; }
@@ -59,7 +61,7 @@ export class Bot implements Pad {
   private blocked(at: Vector3, way: readonly Vector3[], goal: Vector3): string {
     const to = way.find((w) => Math.hypot(w.x - at.x, w.z - at.z) > 0.4) ?? goal, dir = new Vector3(to.x - at.x, 0, to.z - at.z); if (dir.length() < 0.05) return ''; dir.normalize();
     let near: any = null; const from = new Vector3();
-    for (const up of [0.3, 0.9, 1.5]) for (const side of [-0.24, 0, 0.24]) { const h = this.g.world.ray(from.set(at.x - dir.z * side, at.y + up, at.z + dir.x * side), dir, 1) as any; if (h && (!near || h.distance < near.distance)) near = h; }
+    for (const up of [0.3, 0.9, 1.5]) for (const side of [-0.24, 0, 0.24]) { const h = this.g.world.ray(from.set(at.x - dir.z * side, at.y + up, at.z + dir.x * side), dir, 1, { ignore: [this.g.player, this.g.player.person, this.g.player.person?.object, this.g.player.vehicle].filter(Boolean) }) as any; if (h && (!near || h.distance < near.distance)) near = h; }
     if (!near) return ', and nothing stands in his way'; let o = near.object, name = near.person?.name ?? near.vehicle?.id ?? ''; for (; o && !name; o = o.parent) if (o.name && !/^solid|^rays/.test(o.name)) name = o.name;
     return `; ${name || 'something'} of ${near.surface ?? 'unknown stuff'} stands ${near.distance.toFixed(1)} m in front of him at [${near.point.x.toFixed(1)}, ${near.point.y.toFixed(1)}, ${near.point.z.toFixed(1)}]`;
   }
@@ -197,11 +199,11 @@ export class Bot implements Pad {
   private line: Route | null = null;
   private pace: number | undefined;
 
-  land(route: Route): boolean {
-    const plane = this.g.player.vehicle;
+  land(strip: Route | { readonly route: Route }, o: { like?: 'beginner' } = {}): boolean {
+    const plane = this.g.player.vehicle, route = ((strip as Route)?.at ? strip : (strip as { route: Route })?.route) as Route;
     if (!plane || !Bot.pilot) fail('autopilot.land', 'the player is not in an aircraft', 'call g.player.fly(plane) in build().');
-    if (!route?.at) fail('autopilot.land', 'there is no strip to land on', "pass a strip's route: pad.land(land.strips[1].route).");
-    this.task('land'); return Bot.pilot(this.g, this, plane, route);
+    if (!route?.at) fail('autopilot.land', 'there is no strip to land on', "pass a strip: pad.land(land.strips[1]).");
+    if (o.like !== undefined) choose('autopilot.land', 'way of flying', o.like, { beginner: 1 }); this.task('land'); return Bot.pilot(this.g, this, plane, route, o.like);
   }
 
   flyTo(to: Place, o: { height?: number; kmh?: number } = {}): boolean {

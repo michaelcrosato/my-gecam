@@ -8,7 +8,7 @@ import { type Air, AirVolume, CLEAR_AIR, GLASS } from '../light/air.ts';
 import { LIGHT_QUALITY, Lighting, type LightQuality } from '../light/lighting.ts';
 import type { RayWorld } from '../light/rays.ts';
 import type { Sky } from '../light/sky.ts';
-import { GBuffer, motion } from './gbuffer.ts';
+import { GBuffer, motion, recall, rememberPlaces } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
 import { SeeThrough, smoky } from './see-through.ts';
 
@@ -69,6 +69,7 @@ export class View {
     c.fov = (2 * Math.atan(Math.tan(fov / 2) * 0.75 * this.overscan) * 180) / Math.PI;
     c.updateProjectionMatrix();
     c.updateMatrixWorld(true);
+    recall(this, this.fresh);
     this.previous.copy(this.current);
     this.current.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
     if (this.fresh) { this.previous.copy(this.current); this.fresh = false; }
@@ -106,7 +107,7 @@ export class View {
     const back = this.recorder.readMeter(enc, this.index), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();
-    this.index++;
+    this.index++; rememberPlaces(world.scene);
     return { settled: back?.() ?? Promise.resolve() };
   }
 }

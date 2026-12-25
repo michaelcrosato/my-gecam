@@ -12,9 +12,9 @@ export type Answer = 'none' | 'thinking' | 'complies' | 'refuses' | 'flees' | 'f
 /** What an order wants. */
 export type Demand = 'hands' | 'kneel' | 'ground' | 'come' | 'turn';
 export interface SuspectOptions {
-  /** 0..1, how willing he is to do what he is told; 0.75. At 0.95 one order is enough, at 0.75 an order and a gun pointed at him, at 0.4 it takes two or three; at 0 he will hardly do it before he tries something else. */
+  /** 0..1, how willing he is to do what he is told; 0.75. At 0.95 one order is enough, at 0.75 an order and a gun pointed at him, from 0.6 to 0.4 it takes two, at 0.3 two or three, at 0 three or four, and by then he will have tried something else. From further away, round a corner or through a door it takes more. */
   complies?: number;
-  /** 0..1, 0.35: what he does when he has not obeyed after 2 to 4 s. Below 0.4 he runs and hides if there is a way out; above that he goes for his gun, or stays and argues when he has none. */
+  /** 0..1, 0.35: what he does when he has not obeyed after 2 to 4 s. Below 0.4 he runs and hides if there is a way out; above that he goes for his gun. Without one he still runs up to 0.6, and stays and argues above that. */
   courage?: number;
   /** In his hand when they come in: 'phone', 'remote', 'gun', or anything `hold` takes. He turns round with it, and drops it when he gives up. */
   holds?: 'phone' | 'remote' | 'gun' | (string & {}) | null;
@@ -32,6 +32,8 @@ export interface SuspectOptions {
   skill?: number;
   /** Where he may hide: `house.hides`, or places of your own. He runs to one that he can reach unseen, shuts its door and ducks where it is low; without this, or when none is free, anywhere out of sight. Never to where the player cannot follow: through doors that are open or that he can kick in. */
   hides?: readonly (Hideout | Place)[];
+  /** Runs there as soon as he notices them, and nothing that is shouted on the way stops him, whatever `complies` says. Once he is there everything else here counts. */
+  runsTo?: Place;
 }
 /** A hiding place, as houses list them. */
 export interface Hideout { readonly at: Vector3; readonly facing?: number; /** Hides only who ducks. */ readonly low?: boolean; readonly door?: { close(): unknown; locked: boolean } | null }
@@ -40,7 +42,7 @@ export interface OrderOptions {
   by?: Person;
   /** Meant for him or them alone. */
   to?: Person | readonly Person[];
-  /** Metres at which it is understood in the open; 12. About half of that through doors and walls. */
+  /** Metres at which it is understood in the open; 12. Round one corner or through one open doorway four fifths of that, through one shut door a third (4 m); not through floors. */
   reach?: number;
   /** What it wants, when the words do not say so (another language): otherwise "ground", "knees", "turn round", "come out" are understood, and everything else means hands up. */
   wants?: Demand;
@@ -77,18 +79,24 @@ const a = new Vector3(), b = new Vector3(), v = new Vector3();
 export class Suspect extends Watcher {
   answer: Answer = 'none';
   private stage: Stage = 'unaware';
-  private readonly x: { courage: number; fakes: boolean; deaf: boolean; foreign: boolean; weapon: string; skill: number; gun: boolean; complies: number; hides: readonly Hideout[] };
+  private readonly x: { courage: number; fakes: boolean; deaf: boolean; foreign: boolean; weapon: string; skill: number; gun: boolean; complies: number; hides: readonly Hideout[]; to: Vector3 | null };
   /** Seconds in this stage; what is left of his will; seconds before he understands, and then before he does something of his own. */
   private t = 0; private will: number; private slow: number; private fuse: number;
   private readonly at = new Vector3(); private heardAt = -99; private toldAt = -99; private wakes = 0; private times = 0; private last: Demand | null = null; private wants: Demand = 'hands';
   private pose: Demand | null = null; private next: { wants: Demand; at: number } | null = null;
   private exits: Generator<undefined, Hideout | null> | null = null; private way: Hideout | null = null; private refuge: Hideout | null = null; private ran = 0; private going: { done: boolean } | null = null; private behindMe: any = null;
   private alone = 0; private sayIn = 0; private pleaded = false; private rollIn = 0; private drawn = false; private turned = false;
+  /** What the gun has done to his will since the last order. */
+  private pulled = 0;
+  /** On his way to where the game wants him: 0 not yet, 1 on it, 2 been there. */
+  private bolts = 0;
+  /** The shut door he comes out of when he gives up behind one, where he goes then, and since when. */
+  private exit: { door: any; to: Vector3; at: number; went: boolean } | null = null;
 
   constructor(p: Human, g: Game, people: People, o: SuspectOptions) {
-    const x = options('person.suspect', { ...o, holds: o?.holds ?? undefined } as any, { complies: ['number', 0.75], courage: ['number', 0.35], holds: 'string?', hesitates: 'number?', fakes: ['boolean', false], deaf: ['boolean', false], foreign: ['boolean', false], weapon: 'string?', skill: ['number', 0.3], hides: 'array?' }), r = p.rng;
-    super(p, g, people, []); this.x = { courage: clamp(x.courage, 0, 1), fakes: x.fakes, deaf: x.deaf, foreign: x.foreign, weapon: x.weapon ?? 'pistol', skill: x.skill, gun: x.fakes || x.holds === 'gun' || x.weapon !== undefined, complies: clamp(x.complies, 0, 1), hides: ((x.hides ?? []) as any[]).map((h) => (h?.at ? h : { at: g.world.point(h) })) };
-    people.police.fetch(); this.will = (1.6 - 1.32 * this.x.complies) * r.range(0.85, 1.15); this.slow = Math.max(0, x.hesitates ?? r.range(0.5, 1.3)); this.fuse = r.range(1.6, 3) + this.x.complies;
+    const x = options('person.suspect', { ...o, holds: o?.holds ?? undefined } as any, { complies: ['number', 0.75], courage: ['number', 0.35], holds: 'string?', hesitates: 'number?', fakes: ['boolean', false], deaf: ['boolean', false], foreign: ['boolean', false], weapon: 'string?', skill: ['number', 0.3], hides: 'array?', runsTo: 'point?' }), r = p.rng;
+    super(p, g, people, []); this.x = { courage: clamp(x.courage, 0, 1), fakes: x.fakes, deaf: x.deaf, foreign: x.foreign, weapon: x.weapon ?? 'pistol', skill: x.skill, gun: x.fakes || x.holds === 'gun' || x.weapon !== undefined, complies: clamp(x.complies, 0, 1), hides: ((x.hides ?? []) as any[]).map((h) => (h?.at?.isVector3 ? h : { at: g.world.point(h) })), to: x.runsTo === undefined ? null : g.world.point(x.runsTo as Place) };
+    people.police.fetch(); this.will = (1.9 - 1.75 * this.x.complies) * r.range(0.85, 1.15); this.slow = Math.max(0, x.hesitates ?? r.range(0.5, 1.3)); this.fuse = r.range(1.6, 3) + this.x.complies;
     if (x.holds === 'gun') this.takeGun(); else if (x.holds) { const small = x.holds === 'phone' ? SMALL.handset() : x.holds === 'remote' ? SMALL.remote() : null; if (small) { small.name = x.holds; small.userData.hold = 'torch'; } p.hold(small ?? x.holds); }
     for (const [text, how] of [...Object.values(SAYS).flat()]) if (p.voice !== 'none') (g.sound as any).prepare?.(text, { voice: p.voice, ...how });
   }
@@ -102,18 +110,18 @@ export class Suspect extends Watcher {
   protected override get wary(): boolean { return this.stage !== 'unaware'; }
   end(): void { this.p.body.belt = 0; this.p.body.handsUp = 0; }
   /** The cuffs are on: whatever he had in mind is over. */
-  taken(): void { this.end(); this.pose ??= 'hands'; this.next = null; this.going = null; this.exits = null; this.stage = 'held'; this.set('complies'); }
+  taken(): void { this.exit = null; this.end(); this.pose ??= 'hands'; this.next = null; this.going = null; this.exits = null; this.stage = 'held'; this.set('complies'); }
   /** Has given up before, to somebody else's shouting. */
   gaveUp(): void { this.will = 0; this.stage = 'held'; this.pose = this.p.busy === 'surrender_kneel' ? 'kneel' : 'hands'; this.answer = 'complies'; }
-  heard(at: Vector3, loud: number, what: string): void { if (this.x.deaf || what === 'step' || loud < 0.3 || this.stage !== 'unaware') return; this.at.copy(at); this.heardAt = this.clock; this.startle(); }
+  heard(at: Vector3, loud: number, what: string): void { if (this.x.deaf || what === 'step' || what === 'voice' /* an order reaches him or not: see `carries` */ || loud < 0.3 || this.stage !== 'unaware') return; this.at.copy(at); this.heardAt = this.clock; this.startle(); }
   hurt(from: Vector3 | undefined): void { if (!this.p.alive || this.p.cuffed) return; if (from) this.at.copy(from); this.heardAt = this.clock; this.will -= 0.7 * (1.3 - this.x.courage); if (this.stage === 'unaware') this.startle(); }
 
   /** Somebody in uniform shouts at him. False when it does not reach him. */
   told(o: Told): boolean {
-    const p = this.p; if (this.x.deaf) return false; this.at.copy(o.from); this.heardAt = this.clock; const since = this.clock - this.toldAt, r = p.rng; this.toldAt = this.clock; this.wakes = this.clock + r.range(0.25, 0.55); this.times = since < 14 ? this.times + 1 : 1;
+    const p = this.p; if (this.x.deaf) return false; this.at.copy(o.from); this.heardAt = this.clock; if (this.bolts === 1 || (this.x.to && !this.bolts)) { if (this.stage === 'unaware') this.startle(); return true; } const since = this.clock - this.toldAt, r = p.rng; this.toldAt = this.clock; this.wakes = this.clock + r.range(0.25, 0.55); this.times = since < 14 ? this.times + 1 : 1;
     // The second, louder one counts for more, a third shout within the same second does not; and two that want different things at once leave him helpless.
-    const confused = !!this.last && this.last !== o.wants && since < 2.5 && this.stage !== 'held', force = 0.5 * (1 + 0.35 * Math.min(3, this.times - 1)) * (o.clear ? 1 : 0.4) * (0.55 + 0.45 * o.near) * (this.x.foreign ? 0.25 : 1) * (confused ? 0.3 : 1) * (since < 0.8 ? 0.35 : 1);
-    this.will -= force; if (confused && this.stage === 'thinks') this.slow = this.t + r.range(0.6, 1.2); this.last = o.wants; if (!this.x.foreign) this.wants = o.wants;
+    const confused = !!this.last && this.last !== o.wants && since < 2.5 && this.stage !== 'held', force = 0.5 * (1 + 0.35 * Math.min(3, this.times - 1)) * (o.clear ? 1 : 0.85) * (0.55 + 0.45 * o.near) * (this.x.foreign ? 0.25 : 1) * (confused ? 0.3 : 1) * (since < 0.8 ? 0.35 : 1);
+    this.pulled = 0; this.will -= force; if (confused && this.stage === 'thinks') this.slow = this.t + r.range(0.6, 1.2); this.last = o.wants; if (!this.x.foreign) this.wants = o.wants;
     if (this.stage === 'unaware') this.startle(); else if (this.stage === 'held') { if (!this.x.foreign) this.next = { wants: o.wants, at: this.clock + r.range(0.35, 0.9) }; } else if (this.stage === 'waits' && o.clear) this.think(r.range(0.2, 0.4)); else if ((this.stage === 'runs' || this.stage === 'hides') && this.will <= 0) this.think(r.range(0.25, 0.5));
     return true;
   }
@@ -125,6 +133,8 @@ export class Suspect extends Watcher {
     if (this.stage === 'unaware') { if (f) { this.at.copy(f.at); this.startle(); } } else if (this.stage === 'startled') { if (this.t >= 0) this.think(this.slow); } else if (this.stage === 'thinks') this.thinks(dt, f); else if (this.stage === 'waits') this.waits(f); else if (this.stage === 'held') this.held(dt, f);
     else if (this.stage === 'refuses') this.refuses(dt, f); else if (this.stage === 'reaches') this.reaches(dt, f); else if (this.stage === 'runs') this.runs(f); else this.hidden(f);
   }
+  /** A gun pointed at him wears his will down, but only so far for each time he is shouted at: staring alone breaks nobody who understands what is shouted. */
+  private pull(k: number): void { const d = this.x.deaf || this.x.foreign ? k : Math.min(k, Math.max(0, 0.5 * this.x.complies + 0.03 - this.pulled)); this.pulled += d; this.will -= d; }
   /** His will is broken, and the last words have reached him. */
   private get yields(): boolean { return this.will <= 0 && this.clock >= this.wakes; }
   private to(stage: Stage): void { this.stage = stage; this.t = 0; }
@@ -132,7 +142,7 @@ export class Suspect extends Watcher {
   /** The moment before the head turns. */
   private startle(): void { this.to('startled'); this.t = -this.p.rng.range(0.22, 0.45); this.set('thinking'); this.p.body.knock(0.05, 0, 0, 0.06, 0, 0); this.p.body.face.wink(); }
   private think(slow: number): void {
-    const p = this.p; this.to('thinks'); this.slow = slow; this.going = null; this.set('thinking'); p.habitEnds(); if (p.busy === 'walk') p.stop(); p.mood = this.x.courage > 0.6 ? 'angry' : 'scared'; if (this.x.courage < 0.6 && this.ran < 2 && !this.way && !p.child) this.exits = this.search();
+    const p = this.p; this.to('thinks'); this.slow = slow; this.going = null; this.set('thinking'); p.habitEnds(); if (p.busy === 'walk') p.stop(); p.mood = this.x.courage > 0.6 ? 'angry' : 'scared'; if (this.x.to && !this.bolts) this.slow = Math.min(slow, 0.35); else if (this.x.courage < 0.6 && this.ran < 2 && !this.way && !p.child) this.exits = this.search();
   }
   private get gun(): boolean { return p_armed(this.p); }
   private takeGun(): void { const p = this.p, A = (this.g as any).assets; if (A?.source?.items?.[this.x.weapon] && A.has(this.x.weapon)) p.hold(this.x.weapon); else { const t = SMALL.gun(); t.name = this.x.weapon; t.userData.hold = /rifle|shotgun|smg/.test(this.x.weapon) ? 'long' : 'pistol'; p.hold(t); } }
@@ -143,35 +153,57 @@ export class Suspect extends Watcher {
   // ---------------------------------------------------------------------------------------------- making up his mind
   /** Hands half up with whatever is in them, a look at the way out. Orders, a gun pointed at him and time decide. */
   private thinks(dt: number, f: Enemy | null): void {
-    const p = this.p; if (f) { this.will -= dt * (this.threatened(f) ? 0.22 : 0.05); this.heardAt = this.clock; } this.faces(f);
+    const p = this.p; if (f) { this.pull(dt * (this.threatened(f) ? 0.22 : 0.05)); this.heardAt = this.clock; } this.faces(f);
     if (this.gun) p.ready = 0.55; else if (f && p.busy !== 'walk') p.body.handsUp = this.will < 0.45 ? 0.62 : 0.34;
     if (this.way && !this.turned && this.will > 0.3) { this.turned = true; p.glanceAt(v.copy(this.way.at).setY(this.way.at.y + 1.4).clone(), 0.7); } if (this.t < this.slow) return;
+    if (this.x.to && !this.bolts) { this.bolts = 1; this.way = { at: this.x.to, low: false }; return this.run(); }
     if (this.yields || (p.child && this.clock >= this.wakes)) return this.comply(); if (this.will <= 0) return; if (!f && this.clock - this.heardAt > 2.5) { this.to('waits'); this.sayIn = p.rng.range(0.8, 2.5); return; }
     if ((this.fuse -= dt) > 0) return; const c = this.x.courage; if (this.x.gun && c >= 0.4) this.reach(); else if (c < 0.6 && this.way && this.ran < 2) this.run(); else if (this.x.gun) this.reach(); else { this.to('refuses'); this.set('refuses'); this.sayIn = 0; this.fuse = p.rng.range(9, 15); p.body.handsUp = 0; }
   }
   /** Knows that they are in the house, but nobody is here yet. */
   private waits(f: Enemy | null): void {
-    const p = this.p; if (f) return this.think(p.rng.range(0.2, 0.45)); this.faces(null, 50); const meek = this.will < 0.4; if (meek && !this.gun) p.body.handsUp = 0.5; if (this.t < this.sayIn) return;
+    const p = this.p; if (f) return this.think(p.rng.range(0.2, 0.45)); if (this.yields) return this.comply(); this.faces(null, 50); const meek = this.will < 0.4; if (meek && !this.gun) p.body.handsUp = 0.5; if (this.t < this.sayIn) return;
     if (meek) { if (!this.pleaded) { this.pleaded = true; this.says(SAYS.pleads); } } else if (this.x.gun && this.x.courage >= 0.4) { if (!this.gun) { this.drawn = true; this.takeGun(); } p.ready = 1; } else if (this.way && this.ran < 2) this.run();
   }
   /** Talks instead of doing it. */
   private refuses(dt: number, f: Enemy | null): void {
-    const p = this.p; if (f) this.will -= dt * (this.threatened(f) ? 0.2 : 0.04); if (this.yields) return this.comply(); this.faces(f);
+    const p = this.p; if (f) this.pull(dt * (this.threatened(f) ? 0.2 : 0.04)); if (this.yields) return this.comply(); this.faces(f);
     if ((this.sayIn -= dt) <= 0) { this.sayIn = p.rng.range(3, 6); p.act('argue', { seconds: 2.4 }); this.says(SAYS.refuses); } if ((this.fuse -= dt) <= 0) { this.fuse = 6; if (this.way && this.ran < 2) this.run(); }
   }
   private comply(): void {
-    const p = this.p, had = !!p.holding(); this.to('held'); this.pose = null; this.alone = 0; p.aimAt(null); p.ready = 0; p.body.belt = 0; p.body.handsUp = had ? 0.5 : 0.8; this.next = { wants: this.wants === 'turn' ? 'hands' : this.wants, at: this.clock + (had ? 0.45 : 0.1) };
+    this.exit = this.wayOut(); const p = this.p, had = !!p.holding(); this.to('held'); this.pose = null; this.alone = 0; p.aimAt(null); p.ready = 0; p.body.belt = 0; p.body.handsUp = had ? 0.5 : 0.8; this.next = { wants: this.wants === 'turn' ? 'hands' : this.wants, at: this.clock + (had ? 0.45 : 0.1) };
     if (had) this.g.after(0.3, () => { if (this.stage === 'held') { this.drawn ||= p.armed; p.drop('right'); p.drop('left'); } }); this.says(p.child ? SAYS.pleads : had ? SAYS.drops : SAYS.yields); p.mood = 'scared'; this.set('complies');
   }
 
   // ---------------------------------------------------------------------------------------------- once he has given up
   private held(dt: number, f: Enemy | null): void {
-    const p = this.p, n = this.next; if (n && this.clock >= n.at) { this.next = null; this.assume(n.wants, f); } if (p.cuffed) return;
-    if (this.going?.done) { this.going = null; if (this.pose === 'hands') p.act('surrender'); }
+    const p = this.p, n = this.next; if (this.exit) return this.comesOut(); if (n && this.clock >= n.at) { this.next = null; this.assume(n.wants, f); } if (p.cuffed) return;
+    if (this.going?.done) { this.going = null; if ((this.exit = this.wayOut())) return; if (this.pose === 'hands') p.act('surrender'); }
     if (p.child) return; p.body.handsUp = p.busy === 'prone' || this.pose === 'ground' ? 0 : 1; if (this.pose === 'hands' && !this.going && this.last !== 'turn' && this.t < 4) this.faces(f, 20);
     const seen = this.watched(); this.alone = seen ? 0 : this.alone + dt; if (this.t < 3) return; const low = this.pose === 'ground' ? 7 : this.pose === 'kneel' ? 4 : 2;
     if (this.hides) { if (this.alone > low || (this.t > (this.pose === 'hands' ? 17 : 40) && f && f.at.distanceTo(p.position) < 5)) this.reach(); }
     else if (this.x.complies < 0.6 && this.alone > 12 + 14 * this.x.complies && this.ran < 2) { if (this.way) this.run(); else { this.exits ??= this.search(); this.alone -= 1; } } // left to himself he thinks better of it
+  }
+  /**
+   * Gives up behind a shut door, in a closet or a room: he opens it himself and comes out with his hands up, or nobody could get at him. A door that he has locked himself or that can be kicked
+   * in he can open; one that the game has locked for good stays shut.
+   */
+  private wayOut(): Suspect['exit'] {
+    const p = this.p, W = this.g.world, at = this.at; if (W.sees(headOf(p, a), b.copy(at).setY(at.y + 1.5))) return null; let door: any = null, near = 4.5;
+    const doors = this.people.police.doors(), shut = (d: any): boolean => !d.broken && d.angle <= 25 && !!d.sides && Math.abs(d.position.y - p.position.y) < 1.2; for (const d of doors) {
+      const l = flat(d.position, p.position); if (l >= near || !shut(d)) continue; const [x, y] = d.sides as [Vector3, Vector3], mine = flat(x, p.position) < flat(y, p.position) ? x : y, out = mine === x ? y : x; if (l > 0.9 && !W.sees(a.set(p.position.x, p.position.y + 1, p.position.z), b.set(mine.x, mine.y + 1, mine.z))) { const way = W.path(p.position, mine), end = way[way.length - 1]; if (!end || flat(end, mine) > 0.5 || way.length > 30 || doors.some((o) => shut(o) && way.some((q) => flat(q, o.position) < 0.4))) continue; }
+      if (flat(out, at) > 1.3 && !W.sees(a.set(out.x, out.y + 1.4, out.z), b.set(at.x, at.y + 1.5, at.z))) { const way = W.path(out, at), end = way[way.length - 1]; if (!end || flat(end, at) > 0.6 || doors.some((o) => o !== d && shut(o) && way.some((q) => flat(q, o.position) < 0.4))) continue; } // it has to lead to whoever calls him, and not into his wardrobe
+      near = l; door = d; }
+    if (!door || (door.locked && !(door.strength > 0) && door !== this.behindMe && door !== this.refuge?.door)) return null; const [x, y] = door.sides as [Vector3, Vector3], out = flat(x, p.position) > flat(y, p.position) ? x : y, k = 0.55 / (flat(out, door.position) || 1);
+    return { door, to: new Vector3(out.x + (out.x - door.position.x) * k, out.y, out.z + (out.z - door.position.z) * k), at: this.clock + p.rng.range(0.5, 0.9), went: false };
+  }
+  private comesOut(): void {
+    const p = this.p, q = this.exit!, d = q.door; p.body.handsUp = 1; if (!this.going && this.clock < q.at) return;
+    if (!q.went) { // first the door, then he; whoever stands right before it is given room: then he waits in the doorway
+      if (d.locked) { d.locked = false; this.people.police.sound('door_lock', d.position, 1.2); } void d.open(d.towards?.(p.position) ? 0.5 : 0.8); if (/^(sit|cower|crouch|kneel|lie|prone)/.test(p.busy)) p.stop(); q.went = true; q.at = this.clock + 0.9; if (p.child) this.exit = null; return;
+    }
+    if (!this.going) { if (this.foes.some((f) => flat((f.who as any).position, q.to) < 0.9)) { const [x, y] = d.sides as [Vector3, Vector3], mine = flat(x, p.position) < flat(y, p.position) ? x : y; this.going = p.goTo(mine.clone().lerp(d.position, 0.7), { speed: 1, near: 0.15 }); } else this.going = p.goTo(q.to.clone(), { speed: 1, near: 0.25 }); q.at = this.clock + 7; }
+    if (!this.going.done && this.clock < q.at) return; this.going = null; this.exit = null; this.t = 0; this.next ??= { wants: this.wants === 'turn' || this.wants === 'come' ? 'hands' : this.wants, at: this.clock + 0.2 };
   }
   /** Takes the position he was told to. He only ever goes further down, until somebody lifts him. */
   private assume(wants: Demand, f: Enemy | null): void {
@@ -196,7 +228,10 @@ export class Suspect extends Watcher {
   }
   private run(): void { const p = this.p; this.ran++; this.to('runs'); this.pose = null; p.body.handsUp = 0; p.ready = 0; p.mood = 'scared'; p.lookAt(null); this.refuge = this.way!; this.people.police.taken.add(this.refuge); this.going = p.goTo(this.refuge.at, { run: true, near: this.refuge.facing === undefined ? 0.5 : 0.2 }); this.way = null; this.set('flees'); }
   private runs(f: Enemy | null): void {
-    const p = this.p; this.shuts(); if (f && this.t > 0.4 && f.at.distanceTo(p.position) < 1.5 && Math.abs(wrap(toward(p.position, f.at) - p.heading)) < 60) { this.will -= 0.4; this.fuse = 2; return this.think(0.3); } // ran into one of them
+    const p = this.p; if (this.bolts === 1) { // hangs on to nobody; is he there, or can he get no further, he turns round to them
+      if (!this.going!.done && this.t < 40) return; this.bolts = 2; this.ran = this.x.hides.length ? 0 : 2; this.going = null; this.fuse = p.rng.range(1.6, 3) + this.x.complies; this.times = 0; this.last = null; return this.think(p.rng.range(0.4, 0.8));
+    }
+    this.shuts(); if (f && this.t > 0.4 && f.at.distanceTo(p.position) < 1.5 && Math.abs(wrap(toward(p.position, f.at) - p.heading)) < 60) { this.will -= 0.4; this.fuse = 2; return this.think(0.3); } // ran into one of them
     if (!this.going!.done && this.t < 15) return; this.to('hides'); this.going = null; p.lookAt(null); const q = this.refuge!; p.face(q.facing ?? toward(p.position, this.at)); if (q.low ?? true) p.act(this.x.courage < 0.3 ? 'cower' : 'crouch'); const d: any = q.door && flat(p.position, q.at) < 0.7 ? q.door : this.behindMe; if (d && d === q.door && !d.broken) void d.close(); if (d && !d.locked && d.strength > 0 && p.rng.chance(0.3 + this.x.courage)) { d.locked = true; this.people.police.sound('door_lock', d.position, 1.3); }
   }
   private hidden(f: Enemy | null): void { if (!f || this.t < 0.6) return; this.will *= 0.55; this.fuse = 2.2; this.think(this.p.rng.range(0.25, 0.5)); }
@@ -268,12 +303,23 @@ export class Police {
     if (!this.ready && !words) { this.ready = true; for (const t of Object.values(SHOUTS)) g.sound.prepare?.(t, { voice: self?.voice ?? v.voice, mood: 'angry', loud: true }); }
     if (self) self.shout(text, { mood: 'angry', loud: true, over: true }); else g.sound.speak(text, { voice: v.voice, mood: 'angry', loud: true, over: true, at: by }); const out: Human[] = [];
     for (const q of near) {
-      if (this.force.has(q)) continue; headOf(q, a); const d = a.distanceTo(head), clear = this.g.world.sees(head, a) || this.g.world.sees(head, b.copy(a).setY(a.y - 0.4)), far = v.reach * (clear ? 1 : 0.55) * (Math.abs(q.position.y - by.position.y) > 2 ? 0.7 : 1); if (d > far) continue; const m = q.mind;
-      if (m instanceof Fighter && m.state !== 'gave up') { m.told(1 - d / far); out.push(q); continue; }
+      if (this.force.has(q)) continue; const got = this.carries(head, by.position, q, v.reach), m = q.mind; if (!got) continue;
+      if (m instanceof Fighter && m.state !== 'gave up') { m.told(got.near); out.push(q); continue; }
       if (!(m instanceof Suspect)) { const gave = q.answer === 'complies'; m?.end(); const s = new Suspect(q, this.g, this.people, { complies: 0.95, courage: 0.15 }); q.mind = s; if (gave) s.gaveUp(); }
-      if ((q.mind as Suspect).told({ from: by.position, wants, clear, near: 1 - d / far })) out.push(q);
+      if ((q.mind as Suspect).told({ from: by.position, wants, ...got })) out.push(q);
     }
     this.people.noise(by.position.clone(), 0.35, 'voice', by); return out;
+  }
+  /** Does a shout reach somebody, and how well, 1 right beside him .. 0 only just? In the open; round one corner, which an open doorway is as well; through one shut door from close by. Never through a floor or two walls. */
+  private carries(head: Vector3, by: Vector3, q: Human, reach: number): { near: number; clear: boolean } | null {
+    const W = this.g.world, to = headOf(q, new Vector3()), d = to.distanceTo(head), hears = (from: Vector3): boolean => W.sees(from, to) || W.sees(from, b.copy(to).setY(to.y - 0.4)); if (d > reach) return null; if (hears(head)) return { near: 1 - d / reach, clear: true };
+    for (const o of this.doors()) { // right at a shut door
+      if (o.angle > 25 || o.broken || !o.sides || Math.abs(o.position.y - by.y) > 1.2 || Math.abs(o.position.y - q.position.y) > 1.2) continue; const l = flat(o.position, head) + flat(o.position, to); if (l > reach / 3) continue; const [x, y] = o.sides as [Vector3, Vector3], mine = flat(x, head) < flat(y, head) ? x : y, his = mine === x ? y : x;
+      if ((flat(mine, head) < 0.6 || W.sees(head, a.set(mine.x, mine.y + 1.4, mine.z))) && (flat(his, to) < 0.6 || hears(a.set(his.x, his.y + 1.4, his.z)))) return { near: Math.max(0, 1 - (l * 1.5) / reach), clear: false };
+    }
+    if (d > reach * 0.8) return null; let last = by; for (const w of W.path(by, q.position)) { // one place on the way there that both of them have before their eyes
+      const n = Math.max(1, Math.ceil(flat(last, w) / 0.6)); for (let i = 1; i <= n; i++) { v.lerpVectors(last, w, i / n); v.y += 1.5; const l = v.distanceTo(head) + v.distanceTo(to); if (l < reach * 0.8 && W.sees(head, v) && hears(v)) return { near: 1 - l / (reach * 0.8), clear: false }; } last = w; }
+    return null;
   }
   /** What one shouts: by what the nearest one in front does who has not given up. */
   private fitting(near: Human[], head: Vector3, heading: number): string {
@@ -291,7 +337,10 @@ export class Police {
     if (!who?.body || who === by) fail('person.escort', 'there is nobody to lead', "partner.escort(prisoner, [3, 9]): first who, then where to."); if (!by.alive || by.wounded) fail('person.escort', `${by.name} cannot do it`, 'ask somebody who is on his feet: person.healthy.'); if (who.wounded) fail('person.escort', `${who.name} is wounded and cannot walk`, 'person.help(doc) first.');
     for (const e of this.escorts) if (e.who === who) e.stop(); const e = new Escort(this.g, this.people, by, who, to, o, this.escorts.filter((x) => x.by === by && !x.done)[0] ?? null); if (!who.child) this.joins(by); this.escorts.unshift(e); return e;
   }
+  /** The player has cuffed somebody and has not let go of the button since. */
+  pressing = false;
   step(dt: number): void {
+    if (this.pressing && !(this.g.input as any)?.held?.('interact')) this.pressing = false;
     for (const l of [this.arrests, this.escorts] as { done: boolean; step(dt: number): void }[][]) for (let i = l.length - 1; i >= 0; i--) { if (!l[i].done) l[i].step(dt); if (l[i].done) l.splice(i, 1); }
   }
 }
@@ -299,7 +348,7 @@ export class Police {
 /** Somebody is to be cuffed, once he has given up. */
 export class Arrest implements Done {
   done = false; readonly who: Human;
-  private readonly g: Game; private readonly police: Police; private readonly o: { seconds: number; by?: Human; then?: () => void }; private readonly prompt: { remove(): void } | null = null; private readonly mark = {}; private part = 0; private going: { done: boolean } | null = null; private wait = 0; private clicked = false;
+  private readonly g: Game; private readonly police: Police; private readonly o: { seconds: number; by?: Human; then?: () => void }; private readonly prompt: { remove(): void } | null = null; private readonly mark = {}; private part = 0; private going: { done: boolean } | null = null; private wait = 0; private clicked = false; private on = 0;
   constructor(g: Game, police: Police, who: Human, o: { seconds: number; by?: Human; then?: () => void }) {
     this.g = g; this.police = police; this.who = who; this.o = o; const pl = g.player as any;
     if (!o.by && pl?.usable) this.prompt = pl.usable(who, { label: 'Cuff', hold: o.seconds, reach: 1.9, when: () => this.ready, use: () => this.shut(pl) });
@@ -308,7 +357,7 @@ export class Arrest implements Done {
   get ready(): boolean { const w = this.who; return !this.done && w.alive && !w.cuffed && (w.answer === 'complies' || w.wounded) && w.busy !== 'walk'; }
   remove(): void { this.done = true; this.prompt?.remove(); if (!this.who.cuffed) this.who.body.bound = 0; const by = this.o.by; if (by && by.leads === this.who) by.leads = null; }
   private shut(by: unknown): void {
-    const w = this.who, g = this.g as any, m = w.mind, armed = m instanceof Suspect && m.hides; if (this.done || !w.alive) return; this.police.sound('handcuffs', w); w.cuffed = true; if (!this.o.by) g.input?.rumble?.({ strong: 0.3, weak: 0.5, seconds: 0.12 }); this.g.log(`${w.name} is in cuffs`); this.remove(); this.police.tell('cuffed', { who: w, by, armed }); this.o.then?.();
+    const w = this.who, g = this.g as any, m = w.mind, armed = m instanceof Suspect && m.hides; if (this.done || !w.alive) return; this.police.sound('handcuffs', w); w.cuffed = true; if (!this.o.by) g.input?.rumble?.({ strong: 0.3, weak: 0.5, seconds: 0.12 }); this.g.log(`${w.name} is in cuffs`); if (!this.o.by) this.police.pressing = true; this.remove(); this.police.tell('cuffed', { who: w, by, armed }); this.o.then?.();
   }
   /** Hands go back as it is done; whoever stands turns his back first. */
   private works(k: number, from: Vector3): void {
@@ -316,7 +365,9 @@ export class Arrest implements Done {
   }
   step(dt: number): void {
     const w = this.who, by = this.o.by; if (!w.alive || w.cuffed) return this.remove();
-    if (!by) { const u = ((this.g.player as any)?.usables as any[] | undefined)?.find((x) => x.what === w && x.label === 'Cuff'), k = u ? u.held / u.hold : 0; if (k > 0) this.works(k, (this.g.player as any).position); else if (this.part) { this.part = 0; this.clicked = false; w.body.bound = 0; } return; }
+    if (!by) {
+      const pl = this.g.player as any, u = (pl?.usables as any[] | undefined)?.find((x) => x.what === w && x.label === 'Cuff'); // whoever still holds the button after one pair of cuffs goes on with the next man beside him
+      if (u && this.police.pressing && pl.focus === u && this.ready) { this.on += dt; u.held = this.on; if (this.on >= u.hold) return this.shut(pl); } else this.on = 0; const k = u ? u.held / u.hold : 0; if (k > 0) this.works(k, (this.g.player as any).position); else if (this.part) { this.part = 0; this.clicked = false; w.body.bound = 0; } return; }
     if (!by.alive || by.wounded || by.cuffed) return this.remove(); if (by.leads && by.leads !== w) return; if (!this.ready) { if (this.part) { this.part = 0; w.body.bound = 0; } this.going = null; return; }
     // The partner: goes round behind him, holsters, does it.
     const h = w.heading * RAD, low = w.busy === 'prone', back = low ? a.set(w.position.x + Math.cos(h) * 0.62, w.position.y, w.position.z + Math.sin(h) * 0.62) : a.set(w.position.x - Math.sin(h) * 0.55, w.position.y, w.position.z + Math.cos(h) * 0.55), d = flat(by.position, w.position), near = d < 0.95 && Math.abs(by.position.y - w.position.y) < 0.8;
@@ -352,11 +403,11 @@ export class Escort implements Done {
   step(dt: number): void {
     const { by, who, g } = this; if (!who.alive || !by.alive || who.wounded || by.wounded || by.cuffed) return this.stop(); if (this.after && !this.after.done) return; if (!this.begun) this.begin(); this.t += dt; this.all += dt; const d = flat(by.position, who.position), level = Math.abs(by.position.y - who.position.y) < 0.9; this.unseen = this.seen(who.position, by.position) ? 0 : this.unseen + dt;
     if (this.stage === 'comes') {
-      if (d < 1 && level) { by.stop(); by.leads = who; who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
+      if (level && (d < 1 || (d < 2 && this.tries > 0 && g.world.sees(a.set(by.position.x, by.position.y + 1.3, by.position.z), b.set(who.position.x, who.position.y + 1.3, who.position.z))))) { by.stop(); by.leads = who; /* over the rubbish between them, if he gets no closer */ who.led = by; this.stage = 'lifts'; this.t = 0; this.mark.copy(who.position); this.stuck = this.tries = 0; if (/^(surrender_kneel|kneel|prone|sit|crouch|cower|lie|surrender)/.test(who.busy)) who.stop(); return; }
       if (!this.going || (this.going.done && this.t > 1)) { this.t = 0; by.leads = who; this.going = by.goTo(who, { near: 0.8, run: d > 7 }); } 
       // He does not get here: comes in from where the way out leads, as soon as nobody sees him there.
       if ((this.stuck += dt) > 3) { this.stuck = 0; this.tries = this.mark.distanceTo(by.position) < 0.7 ? this.tries + 1 : 0; this.mark.copy(by.position); }
-      if ((this.tries > 1 && !this.seen(by.position)) || this.all > 50) { const q = this.goal(), way = [q, ...g.world.path(q, who.position)].reverse(), at = way.find((x) => flat(x, who.position) > 1.5 && !this.seen(x)) ?? (this.all > 50 ? way.find((x) => flat(x, who.position) > 0.7) : null); if (at) { this.place(by, at); this.going = null; this.tries = 0; this.all = 0; } } return;
+      if ((this.tries > 1 && !this.seen(by.position)) || this.all > 50) { const q = this.goal(), way = [q, ...g.world.path(q, who.position)].reverse(), there = flat(way[0], who.position) < 1.3 /* a way that ends behind the next wall is none */, at = !there ? null : way.find((x) => flat(x, who.position) > 1.5 && !this.seen(x)) ?? (this.all > 50 ? way.find((x) => flat(x, who.position) > 0.7) : null); if (at) { this.place(by, at); this.going = null; this.tries = 0; this.all = 0; } } return;
     }
     if (this.stage === 'seats') { if (this.t > 1.1) this.arrive(); return; }
     // The hand on the arm, and the place behind him.

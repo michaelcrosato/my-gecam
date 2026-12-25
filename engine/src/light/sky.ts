@@ -14,7 +14,7 @@ struct SkyU { sun: vec4f, moon: vec4f, haze: f32, cover: f32, dense: f32, glow: 
 @group(0) @binding(0) var<uniform> U: SkyU;
 struct Air { ray: vec3f, mie: f32, ext: vec3f }
 fn air(h: f32) -> Air {
-  // Fitted to a calculation over the whole spectrum. The usual numbers are samples at three wavelengths and miss the orange, where ozone takes most: their dusk is violet.
+  // Fitted to a calculation over the whole spectrum (tools/dev/fit-air.mjs). The usual numbers are samples at three wavelengths and miss the orange, where ozone takes most: their dusk is violet.
   let r = vec3f(6.82e-3, 13.8e-3, 31.72e-3) * exp(-h / 8.0);
   let m = 3.996e-3 * U.haze * exp(-h / 1.2); let ma = 0.44e-3 * U.haze * exp(-h / 1.2);
   let o = vec3f(2.807e-3, 1.716e-3, 0.0) * max(0.0, 1.0 - abs(h - 25.0) / 15.0);

@@ -1,6 +1,7 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
+import { ACTS } from './acts.ts';
 import type { Person } from './person.ts';
 import { SMALL } from './small.ts';
 
@@ -50,5 +51,6 @@ export const HABITS: Record<string, Make> = {
 const MOODS: Record<string, string> = { scared: 'cower, shiver or wait', afraid: 'cower, shiver or wait', angry: 'pace or guard', sad: 'sit or stand', happy: 'talk or cheer', tired: 'sit or lean', calm: 'stand', hurt: 'sit or lie', drunk: 'stand' };
 export const habit = (name: string, p: Person, g: Game): Habit => {
   if (!(name in HABITS) && MOODS[name]) fail('people.add', `"${name}" is a mood, not something to do`, `write mood: '${name === 'afraid' ? 'scared' : name}', and perhaps doing: ${MOODS[name].split(/, | or /).filter((h) => h in HABITS).map((h) => `'${h}'`).join(' or ') || "'stand'"}. All things to do: ${Object.keys(HABITS).join(' ')}.`);
-  return choose('people.add', 'thing to do', name, HABITS, 'It is the `doing` option.')(p, g);
+  if (!(name in HABITS) && name in ACTS) return busy(name, ACTS[name].stays ? {} : ACTS[name].loops ? { on: [6, 14], off: [2, 6] } : { on: [2.5, 4], off: [3, 9] })(p, g); // every act does as well: again and again, with pauses
+  return choose('people.add', 'thing to do', name, HABITS, 'It is the `doing` option; every `act` name does as well.')(p, g);
 };

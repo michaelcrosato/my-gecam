@@ -17,7 +17,8 @@ export default game({
   title: 'The Bell', camera: 'vhs', controls: 'walk',
   build(g) {
     g.sky.time = '14:00'; g.world.add(new THREE.Mesh(new THREE.BoxGeometry(40, 1, 40), new THREE.MeshStandardMaterial({ color: 0x777777 })), { at: [0, -0.5, 0] }); g.player.walk({ at: [0, 0], facing: 0 }); const s = { rung: 0 };
-    g.player.usable([0, 1, -5], { label: 'Ring the bell', use: () => { s.rung++; g.log('the bell rings ' + s.rung); if (s.rung === 2) g.end({ won: true, title: 'BOTH TIMES' }); } });
+    if (g.from) { s.rung = g.from; g.log('back at the bell'); g.player.warp([0, -3]); }
+    g.player.usable([0, 1, -5], { label: 'Ring the bell', use: () => { s.rung++; g.log('the bell rings ' + s.rung); if (s.rung === 1 && !g.auto) g.run(function* () { yield g.ui.note('It rings for you.', { by: 'Nell' }); const q = g.ui.ask('Once more?', { yes: 'Yes', no: 'Not now' }); yield q; g.log('says', q.value); g.checkpoint('The first ring', 1); }); if (s.rung === 2) g.end({ won: false, title: 'BOTH TIMES' }); } });
     g.ui.goal('Ring the bell twice'); return s;
   },
   autopilot(g, s, pad) { if (pad.walkTo([0, -4])) { pad.lookAt([0, 1, -5]); if (g.time > 6 && s.rung === 0) pad.press('interact'); } },
@@ -33,8 +34,17 @@ test('keys, looks and actions by name; each step says where one is and what happ
   const z = (l: string): number => +/at \[-?[\d.]+, (-?[\d.]+)\]/.exec(l)![1]; assert.ok(z(line(3)) < -2 && z(line(3)) > -4.5, line(3)); assert.match(line(4), /\| E: Ring the bell/);
   assert.ok(fs.statSync(path.join(home, 'bell/out/keys.png')).size > 20000);
   // Goes on from there: the same run, with the key and with the action's name.
-  const then = await run('keys', 'bell', '--on', 'E, wait 0.5, Z'); assert.ok(!then.bad, then.out); assert.equal(z(line(1, then.out)), z(line(4))); assert.match(then.out, /used: Ring the bell[^]*the bell rings 1/); assert.match(line(3, then.out), /does nothing in this game/);
-  const end = await run('keys', 'bell', '--on', 'interact, wait 3, W 1'); assert.match(end.out, /the bell rings 2[^]*The run is over: won, "BOTH TIMES"/); assert.match(line(3, end.out), /not done: the run was over/);
+  const then = await run('keys', 'bell', '--on', 'E, wait 0.6, Enter, wait 0.4, Right, Enter, hold Z 0.2'); assert.ok(!then.bad, then.out); assert.equal(z(line(1, then.out)), z(line(4))); assert.match(then.out, /used: Ring the bell[^]*the bell rings 1/); assert.match(line(2, then.out), /reads a sheet/);
+  assert.match(line(4, then.out), /asks "Once more\?": > Yes \| Not now/, 'Enter has put the sheet away'); assert.match(line(5, then.out), /Yes \| > Not now/); assert.match(then.out, /says no/); assert.ok(!/Enter[^\n]*does nothing/.test(then.out), then.out); assert.match(line(7, then.out), /KeyZ does nothing in this game/);
+  // The end is no end: the results come up as for a player, and lead back to the checkpoint. The pause menu, by key and by mouse.
+  const end = await run('keys', 'bell', '--on', 'interact, wait 3, Enter, wait 0.5, Esc, Down, Down, click Restart, Esc, wait 0.2'); assert.ok(!end.bad, end.out); assert.match(end.out, /the bell rings 2/); assert.match(line(2, end.out), /results "BOTH TIMES": > From the first ring \| From the start \| Title/); assert.match(end.out, /a new run\n[^\n]*back at the bell/);
+  assert.match(line(5, end.out), /pause menu: > Resume \| Settings \| Restart \| From the first ring \| Quit/); assert.match(line(7, end.out), /Settings \| > Restart/, 'two presses are two steps'); assert.match(line(8, end.out), /> Restart\? Press again/); assert.ok(!/menu/.test(line(9, end.out)), 'Esc goes on');
+  const none = await run('keys', 'bell', 'Esc, click Save the game'); assert.ok(none.bad); assert.match(none.out, /there is no "Save the game" to click[^]*here: Resume, Settings/);
+});
+
+test('the screens show the results the game itself comes to', { timeout: 900000, skip: soft.length ? 'takes pictures for minutes without a graphics card' : false }, async () => {
+  fs.mkdirSync(path.join(home, 'short')); fs.writeFileSync(path.join(home, 'short/game.ts'), `import { game, THREE } from 'gecam';\nexport default game({ title: 'Short', camera: 'vhs', controls: 'walk', build(g) { g.world.add(new THREE.Mesh(new THREE.BoxGeometry(40, 1, 40), new THREE.MeshStandardMaterial({ color: 0x777777 })), { at: [0, -0.5, 0] }); g.player.walk({ at: [0, 0] }); return {}; }, update(g) { if (g.time > 4) g.end({ won: false, title: 'Out of tape', lines: ['Nobody saw the rest'] }); }, autopilot() {} });\n`);
+  const r = await run('screens', 'short'); assert.ok(!r.bad, r.out); assert.match(r.out, /The results are those of the autopilot: lost after 4 s\./); assert.ok(fs.statSync(path.join(home, 'short/out/screens.png')).size > 50000);
 });
 
 test('the autopilot can play the beginning; mistakes say what can be pressed', { timeout: 900000 }, async () => {

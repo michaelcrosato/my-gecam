@@ -11,7 +11,7 @@ const DEAF = { window: null, document: null, hid: undefined, getGamepads: () => 
  * On the title screen the autopilot plays while the player uses the menu. They cannot share one Input: an open menu puts the
  * game's own actions to rest, and any real press stops the bot. So demos read a Robot, and `session.input` is whichever fits.
  */
-export function separateHands(s: Session): { real: Input<any>; robot: Robot; readonly demo: boolean } {
+export function separateHands(s: Session): { real: Input<any>; robot: Robot; demo: boolean } {
   const real = s.input, robot = new Robot({ actions: actionsOf(s.spec), controls: setsOf(s.spec.controls), env: DEAF }), hands = { real, robot, demo: true };
   const begin = s.begin.bind(s);
   s.begin = (demo: boolean, ...rest: [seed?: number, from?: unknown]) => { hands.demo = demo; return begin(demo, ...rest); };

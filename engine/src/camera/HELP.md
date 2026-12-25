@@ -15,7 +15,8 @@ g.cam.views(car, ['driver', 'bumper', () => g.cam.helicopter(car)]);  // what th
 g.cam.mount(boat, [0, 1.2, -2], { look: [15, -5], stiff: 0.8 });  // any object: point in its space, look = [right, up] degrees. It looks along -Z: people, props and most models have their front at +Z, so look: [180, 0]
 g.cam.film(g.player.person, { style: 'cops' });  // a cameraman follows: 'cops' 'news' 'home' 'documentary' 'sports' 'sneak'
 g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any'. Called again for the same person the same man walks there; inside cut() he is there at once
-g.cam.attend(gnome, { seconds: 3, shot: 'close' });     // "look at that!": whoever films turns to it, a moment late, and comes back. 'wide' 'medium' 'close'
+g.cam.film([dale, norm], { style: 'documentary' });      // two who talk: both faces in one picture, from the side, neither hiding the other; when they part he stays with the first
+g.cam.attend(gnome, { seconds: 3, shot: 'close' });     // "look at that!": whoever films turns to it, a moment late, and comes back; 'close' fills half the picture with it. He walks to where he sees it
 g.cam.tripod([4, -2], dale);             // stands there and follows the target (or looks at a place)
 yield g.cam.along([[22, 82], [17, 85], [10, 90]], tent, { seconds: 12, height: 1.9 });  // somebody unseen walks there with the camera: another tape, an intruder's eyes, an opening shot
 g.cam.wall([3, 2.7, -4], [0, 0, 0], { pan: 40 });  // security camera, sweeping 40 degrees each way

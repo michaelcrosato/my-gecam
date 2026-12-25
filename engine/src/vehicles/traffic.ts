@@ -5,27 +5,29 @@ import type { Random } from '../core/random.ts';
 import type { Car } from './car.ts';
 import { onPicture } from './crew.ts';
 import { Follow, onLine } from './drivers.ts';
-import type { Vehicles } from './index.ts';
+import type { RoadVehicle, Vehicles } from './index.ts';
 import { Line } from './line.ts';
 
 const RAD = Math.PI / 180, AT = new Vector3(), clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x);
 /** Metres within which nobody may appear or vanish in the picture, and within which it is better avoided. */
 const CLOSE = 90, FAR = 320;
-export interface TrafficOptions { perKm: number; ids?: readonly string[]; kmh?: number; /** Share of the cars that change lanes at all, 0 calm .. 1 (default). */ overtake?: number; /** Cars coming the other way: on the left or right half of the road. */ oncoming?: 'left' | 'right' | false; /** Metres ahead and behind the camera in which the road is populated. */ reach?: number }
+export interface TrafficOptions { /** Cars on each kilometre. */ perKm: number; ids?: readonly string[]; kmh?: number; /** Metres of empty road ahead of the player (or the camera) and behind him when it begins, and again whenever the game puts his car somewhere else. After that he meets them as usual. */ clear?: number; /** Share of the cars that change lanes at all, 0 calm .. 1 (default). */ overtake?: number; /** Cars coming the other way: on the left or right half of the road. */ oncoming?: 'left' | 'right' | false; /** Metres ahead and behind the camera in which the road is populated. */ reach?: number }
 
+/** What g.vehicles.traffic() gives back. */
+export interface Flow { readonly count: number; /** All of them, near and far. */ readonly cars: readonly RoadVehicle[]; /** Takes all of them off the road at once, also the ones in the picture: call it in a cut. */ stop(): void }
 /** Ordinary drivers around the camera, `cars` all of them. Far away they only slide along their lane; near by they are real cars. */
 export class Traffic {
   readonly cars: Car[] = [];
   stopped = false;
   private v: Vehicles; private line: Line; private route: Route; private rng: Random;
   private ids: readonly string[]; private kmh: number; private eager: number; private ahead: number; private behind: number; private perKm: number; private oncoming: 'left' | 'right' | false;
-  private where = 0; private first = true;
+  private where = 0; private first = true; private clear: number;
   constructor(v: Vehicles, route: Route, opts: TrafficOptions, nth = 0) {
-    const o = options('vehicles.traffic', opts, { perKm: 'positive', ids: 'array?', kmh: ['positive', 80], oncoming: ['any', undefined], reach: ['positive', 1300], overtake: ['number', 1] }); if (!(o.overtake >= 0 && o.overtake <= 1)) fail('vehicles.traffic', `overtake is ${o.overtake}`, 'it is the share of cars that change lanes: 0 none, 0.2 calm, 1 all.');
+    const o = options('vehicles.traffic', opts, { perKm: 'positive', ids: 'array?', kmh: ['positive', 80], oncoming: ['any', undefined], reach: ['positive', 1300], overtake: ['number', 1], clear: ['number', 0] }); if (!(o.clear >= 0 && o.clear < o.reach)) fail('vehicles.traffic', `clear is ${o.clear}, and the traffic only reaches ${o.reach} m`, o.clear < 0 ? 'give metres: clear: 800.' : `then nobody would be left: a smaller clear, or a larger reach: { clear: ${o.clear}, reach: ${Math.round(o.clear + 600)} }.`); if (!(o.overtake >= 0 && o.overtake <= 1)) fail('vehicles.traffic', `overtake is ${o.overtake}`, 'it is the share of cars that change lanes: 0 none, 0.2 calm, 1 all.');
     if (typeof route?.at !== 'function' || !(route.length > 0)) fail('vehicles.traffic', 'the first argument is not a route', 'pass the route a place gives you: const road = g.place.expressway({ km: 8 }); g.vehicles.traffic(road.route, { perKm: 8 }).');
     this.v = v; this.route = route; this.line = Line.of(route); this.rng = v.g.rng.fork(nth ? `traffic ${nth}` : 'traffic'); /* two flows on one road are not each other's mirror image */ this.kmh = o.kmh; this.eager = o.overtake; this.ids = v.trafficIds(o.ids); const two = (route as any).twoWay; this.oncoming = o.oncoming ?? (two ? ((route as any).drives === 'left' ? 'right' : 'left') : false);
     this.ahead = Math.min(o.reach, route.closed ? route.length * 0.5 : route.length); this.behind = Math.min(o.reach * 0.42, route.closed ? route.length * 0.3 : route.length);
-    this.perKm = o.perKm;
+    this.perKm = o.perKm; this.clear = o.clear;
   }
   /** Metres along the road that are populated right now. A road with two ends may have less than the reach. */
   private stretch(near: number): [number, number] { const l = this.line; return l.closed ? [near - this.behind, near + this.ahead] : [Math.max(0, near - this.behind), Math.min(l.length, near + this.ahead)]; }
@@ -78,10 +80,10 @@ export class Traffic {
 
   /** A car was put onto the road among the traffic: nobody may be inside it, 60 m in front of it or 30 m behind, unless the camera would see him vanish. */
   private room(c: Car, near: number, now: number): void {
-    const l = this.line, q = onLine(c, l, now); if (Math.abs(q.side) > l.half + 1.5 || Math.abs(q.high) > 3) return; const sign = c.velocity.x * l.hx + c.velocity.z * l.hz < -1 ? -1 : 1;
+    const l = this.line, q = onLine(c, l, now); if (Math.abs(q.side) > l.half + 1.5 || Math.abs(q.high) > 3) return; const sign = c.velocity.x * l.hx + c.velocity.z * l.hz < -1 ? -1 : 1, all = c === this.v.mine ? this.clear : 0;
     for (const o of [...this.cars]) {
-      if (o.gone) continue; const w = onLine(o, l, now), size = o.half[2] + c.half[2], g = l.ahead(q.d, w.d) * sign, free = Math.abs(g) - size; if (Math.abs(w.side - q.side) > 2.6 || Math.abs(w.high) > 3 || free > (g > 0 ? 60 : 30)) continue;
-      if (free > 10 && onPicture(this.v.g, o.position, 120)) continue; let done = false; for (let i = 0; i < 6 && !done; i++) done = this.spawn(o, l.wrap(near + this.ahead * this.rng.range(0.4, 0.98)), near); if (!done) o.remove();
+      if (o.gone) continue; const w = onLine(o, l, now), size = o.half[2] + c.half[2], g = l.ahead(q.d, w.d) * sign, free = Math.abs(g) - size; if (free > all && (Math.abs(w.side - q.side) > 2.6 || Math.abs(w.high) > 3 || free > (g > 0 ? 60 : 30))) continue;
+      if (!all && free > 10 && onPicture(this.v.g, o.position, 120)) continue; let done = false; for (let i = 0; i < 6 && !done; i++) done = this.spawn(o, l.wrap(near + Math.max(all + 10, this.ahead * this.rng.range(0.4, 0.98))), near); if (!done) o.remove();
     }
   }
   private readonly put = new WeakMap<Car, number>();
@@ -89,12 +91,15 @@ export class Traffic {
   step(focus: Vector3): void {
     if (this.stopped) return; const l = this.line, r = this.rng, now = this.v.time; if (!this.first) for (const c of this.v.all as Car[]) if (this.put.get(c) !== c.moved && !this.cars.includes(c)) { this.put.set(c, c.moved); l.find(focus, this.where); const near = l.d; this.room(c, near, now); }
     if (!this.first && this.v.tick % 6) return;
-    l.find(focus, this.first ? null : this.where); const near = l.d; if (!this.first) this.drift += (clamp(l.ahead(this.where, near) / 0.1, -90, 90) - this.drift) * 0.1; this.where = near; const want = this.crowd(near), [a, b] = this.stretch(near), open = !l.closed;
+    l.find(focus, this.first ? null : this.where); const near = l.d; const jump = this.first ? 0 : l.ahead(this.where, near); if (!this.first && Math.abs(jump) < 60) this.drift += (clamp(jump / 0.1, -90, 90) - this.drift) * 0.1; this.where = near; const want = this.crowd(near), [a, b] = this.stretch(near), open = !l.closed;
     // Where the road ends in front of the camera they stop; everywhere else they drive on, and are gone.
     if (open) { l.at(l.length); const far = onPicture(this.v.g, AT.set(l.x, l.y, l.z), CLOSE); l.at(0); const here = onPicture(this.v.g, AT.set(l.x, l.y, l.z), CLOSE); for (const c of this.cars) if (c.driver instanceof Follow) c.driver.leads = !(c.driver.against ? here : far);
       if (here || far) { if ((this.shown += 0.1) > 15 && this.shown < 15.15) this.v.g.log('traffic: this road ends in front of the camera, where no car may appear or vanish, so they stop there and hardly any new ones come. Film from further away, look the other way, or build a longer road.'); } else if (this.shown < 15) this.shown = 0; }
+    // The player is somewhere else all of a sudden: a cut. Everybody stands around him anew, not in one crowd where the road comes into reach.
+    const some = this.clear ? Math.round((want * (Math.max(0, near - a - this.clear) + Math.max(0, b - near - this.clear))) / Math.max(1, b - a)) : want; let left = some; // as many as belong on what is not kept empty
+    if (Math.abs(jump) > 400) for (const c of [...this.cars]) { if (c.gone || c.dents.length) continue; if (left-- <= 0) { c.remove(); continue; } for (let i = 0; i < 30; i++) { const d = near + r.range(-this.behind, this.ahead) * 0.96; if (Math.abs(d - near) > Math.max(120, this.clear) && (l.closed || (d > a && d < b)) && this.spawn(c, l.wrap(d), near)) break; } }
     this.queue(now);
-    if (this.first) { this.first = false; for (const c of this.v.all as Car[]) this.put.set(c, c.moved); for (let i = 0, tries = 0; i < want && tries < want * 12; tries++) if (this.spawn(null, open ? r.range(a, b) : l.wrap(near + r.range(-this.behind, this.ahead) * 0.96), near)) i++; return; }
+    if (this.first) { this.first = false; for (const c of this.v.all as Car[]) this.put.set(c, c.moved); const free = this.clear; for (let i = 0, tries = 0; i < some && tries < want * 40; tries++) { const d = open ? r.range(a, b) : near + r.range(-this.behind, this.ahead) * 0.96; if (free && Math.abs(d - near) < free) continue; if (this.spawn(null, open ? d : l.wrap(d), near)) i++; } return; }
     for (const c of this.cars) {
       if (c.gone) continue; const q = onLine(c, l, now), g = l.ahead(near, q.d), away = c.position.distanceTo(focus);
       // At the end of a road with two ends: gone, unless somebody would see it. The next one comes in at the beginning.

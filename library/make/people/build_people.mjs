@@ -63,7 +63,7 @@ async function build(id) {
     }
     if (c.camo && tm) camouflage(col, w, tm, oz, mask, c.camo, k === 'head' ? (q) => tm.pos[q * 3 + 1] > 1.66 : undefined);
     if (c.camo && k === 'gear') { const g = texelMap(p, oz); g.any = false; camouflage(col, w, g, oz, null, c.camo); }
-    await RECIPES[c.recipe]?.paint?.({ col, w, h, k, p, tm, tz: oz, mask, jn });
+    await RECIPES[c.recipe]?.paint?.({ col, nrm, w, h, k, p, tm, tz: oz, mask, jn, c });
     if (k !== 'gear') { const f = w / oz; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const m = mask[Math.min(oh - 1, (y / f) | 0) * oz + Math.min(oz - 1, (x / f) | 0)], q = (y * w + x) * 3; if (m >= 0.02) for (let j = 0; j < 3; j++) col[q + j] = clamp(col[q + j] * lerp(1, gain[j], m), 0, 255); } }
     if (c.grade) { const f = w / oz, [sat, light] = c.grade; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const m = 1 - (k === 'head' ? 1 : mask[Math.min(oh - 1, (y / f) | 0) * oz + Math.min(oz - 1, (x / f) | 0)]), q = (y * w + x) * 3; if (m < 0.02) continue; const l = 0.3 * col[q] + 0.59 * col[q + 1] + 0.11 * col[q + 2]; for (let j = 0; j < 3; j++) col[q + j] = clamp(lerp(col[q + j], (l + (col[q + j] - l) * sat) * light, m), 0, 255); } }
     let code = new Uint8Array(n); if (k === 'body' && c.dye !== false) { dye = garments(await sharp(col, { raw: { width: w, height: h, channels: 3 } }).resize(oz, oh).raw().toBuffer(), oz, tm, mask, jn); code = dye.code; }
@@ -84,7 +84,7 @@ async function build(id) {
     mk('gear').setBaseColorTexture(await tex('gear_color', A, w, h, 3, Q)).setNormalTexture(await tex('gear_normal', B, w, h, 3, Q - 2)).setMetallicRoughnessTexture(await tex('gear_orm', C, w, h, 3, Q - 4));
   }
   for (const p of [...of('hair'), ...of('glasses')]) {
-    const t = texOf(p, 'color'), w = Math.min(512, t.w), h = Math.round((w * t.h) / t.w), raw = await resize(t, w, h, 4); let acc = Buffer.from(raw);
+    const t = texOf(p, 'color'), w = Math.min(512, t.w), h = Math.round((w * t.h) / t.w), raw = await resize(t, w, h, 4); if (p.kind === 'hair') RECIPES[c.recipe]?.strands?.(raw, w, h, c); let acc = Buffer.from(raw);
     for (const r of [2, 6, 18]) { const pm = Buffer.alloc(w * h * 4); for (let i = 0; i < w * h; i++) { const al = acc[i * 4 + 3]; for (let k = 0; k < 3; k++) pm[i * 4 + k] = (acc[i * 4 + k] * al) / 255; pm[i * 4 + 3] = al; } const bl = await sharp(pm, { raw: { width: w, height: h, channels: 4 } }).blur(r).raw().toBuffer(); for (let i = 0; i < w * h; i++) if (acc[i * 4 + 3] < 24 && bl[i * 4 + 3] > 0) { for (let k = 0; k < 3; k++) acc[i * 4 + k] = clamp((bl[i * 4 + k] * 255) / bl[i * 4 + 3], 0, 255); acc[i * 4 + 3] = Math.max(acc[i * 4 + 3], 1); } }
     for (let i = 0; i < w * h; i++) { let al = raw[i * 4 + 3]; if (p.kind === 'glasses') al = Math.round(255 * Math.max(smooth(0.72, 0.97, al / 255), (al / 255) * 0.1)); acc[i * 4 + 3] = al; }
     p.mat = p.kind; if (!mats[p.kind]) mk(p.kind).setAlphaMode('MASK').setAlphaCutoff(0.4).setDoubleSided(true).setMetallicFactor(0).setRoughnessFactor(p.kind === 'glasses' ? 0.2 : 0.55).setBaseColorTexture(await tex(p.kind + '_color', acc, w, h, 4, Q + 4));

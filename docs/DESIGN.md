@@ -82,7 +82,8 @@ Everything that makes, blocks or bounces light is an ordinary three.js mesh in `
 builds the ray structures by itself. A game that adds its own mesh, with its own geometry, gets lit, shadowed, reflected,
 collided with and filmed like everything else.
 
-The sky is physical (air, haze, ozone) and its clouds are a lit volume (`light/clouds.ts`). They are marched twice: coarsely into the
+The sky is physical (air, haze, ozone); its six colour numbers are fitted to a calculation over the whole spectrum, because the usual samples at
+three wavelengths make every dusk violet. Its clouds are a lit volume (`light/clouds.ts`); a closed deck takes its light from above, not from a low sun. They are marched twice: coarsely into the
 512 x 256 map that lights the world and shows in reflections, and per pixel at half size for what the lens sees directly, so they stay
 sharp through a long zoom.
 

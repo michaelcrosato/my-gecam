@@ -1,8 +1,11 @@
 // Aircraft as a game meets them: parked, taken over, walked into, sent off from any strip. Each test was once a fault somebody found in a game.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { DoubleSide, Group, type InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, type NodeMaterial, type Object3D, Raycaster, Vector3 } from 'three/webgpu';
+import { DoubleSide, Group, type InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, type NodeMaterial, type Object3D, Quaternion, Raycaster, Vector3 } from 'three/webgpu';
 import { FarFires } from '../engine/src/action/farfire.ts';
+import { wayOut } from '../engine/src/vehicles/flight-pilot.ts';
+import { Cam } from '../engine/src/camera/index.ts';
+import { MODELS } from '../engine/src/camera/models.ts';
 import { Markers } from '../engine/src/place/nature/markers.ts';
 import { autoland } from '../engine/src/vehicles/flight-bot.ts';
 import { type Arm, type Bar, Hands, lay } from '../engine/src/vehicles/flight-hands.ts';
@@ -65,6 +68,20 @@ describe('looking round from the seat', () => {
   });
 });
 
+describe('filmed from inside', () => {
+  test('behind the pilot, beside him and at his eyes the camera takes a wide lens, elsewhere its own, and a game may ask for another', () => {
+    const g = airfield() as any, e = { zoom: 1, manual: {}, swap() {} }; g.scene ??= new Group(); g.made.set('sound', {}); Object.assign(g.engine, { eye: { position: new Vector3(), quaternion: new Quaternion() }, view: { model: MODELS.film16color, electronics: e, recorder: { setInset() {} }, cut() {} } });
+    const cam = new Cam(g), a = add(g, 'bush_plane', { at: [0, 0] }), lens = (name: string, o?: object) => { cam.cut(() => cam.mount(a as any, name, o)); return Math.round(cam.fov); }, own = MODELS.film16color.lens.fov; assert.deepEqual([lens('shoulder'), lens('driver'), lens('cabin'), lens('shoulder', { fov: 40 }), lens('wing_l')], [56, 56, own, 40, own]);
+    for (const id of TYPES) { const o = add(g, id, { at: [0, 0] }).mount('shoulder'); assert.ok((o.userData.fov as number) > 50, `${id}: ${o.userData.fov} degrees`); }
+  });
+  // What the picture over the shoulder shows, from the numbers of lens and cabin: 0 its upper edge, 1 the lower one.
+  for (const id of ['bush_plane', 'trainer', 'twin_prop']) test(`${id}: over the shoulder there is little roof, the horizon stands high, and the panel fills the lower part`, () => {
+    const c = add(airfield(), id, { at: [0, 0, 0] }).craft, [x, y, z, yaw, pitch, lens] = c.mounts.shoulder, R = Math.PI / 180, half = Math.tan((lens! * R) / 2) * 0.75, row = (up: number) => 0.5 - Math.tan(up * R - pitch * R) / half / 2, walls: Object3D[] = []; for (const p of c.props) p.propeller.object.removeFromParent(); c.root.updateMatrixWorld(true); c.root.traverse((o) => { if ((o as Mesh).isMesh && !/^(glass|screen|pane|visor)$/.test(o.name)) { (o as Mesh).material = new MeshBasicMaterial({ side: DoubleSide }); walls.push(o); } });
+    const ray = new Raycaster(), hits = (up: number, right: number) => { ray.ray.origin.set(x, y, z).applyMatrix4(c.root.matrixWorld); ray.ray.direction.set(Math.sin((right + yaw) * R) * Math.cos(up * R), Math.sin(up * R), -Math.cos((right + yaw) * R) * Math.cos(up * R)).transformDirection(c.root.matrixWorld); return ray.intersectObjects(walls, false).length > 0; }, edge = (from: number, by: number) => [2, 12, 17].map((right) => { let a = from; while (a * from > 0 && hits(a, right)) a += by; return a; }).sort((p, q) => p - q)[1], roof = edge(25, -0.25), dash = edge(-25, 0.25); // a post or the compass may stand in one of the three
+    assert.ok(row(roof) < 0.07, `${(row(roof) * 100).toFixed(0)} % of the picture is roof`); assert.ok(row(0) > 0.3 && row(0) < 0.46, `the horizon at ${(row(0) * 100).toFixed(0)} %`); assert.ok(row(dash) > 0.44 && row(dash) < 0.62, `the view ends at ${(row(dash) * 100).toFixed(0)} %`);
+  });
+});
+
 describe('hands on the controls', () => {
   // Measured on the pilots the aircraft bring along, in their seats: from the eye point to the shoulders, and the length of an arm.
   const man = { left: [-0.204, -0.235, 0.17], right: [0.219, -0.229, 0.147], arm: 0.557 }, woman = { left: [-0.198, -0.322, 0.15], right: [0.129, -0.316, 0.189], arm: 0.493 };
@@ -106,13 +123,40 @@ describe('what a game reads', () => {
   });
   test('it says what the pilot should hear: too slow, too low, too fast, too steep', () => {
     const g = airfield(); floor(g); const at = (y: number, speed: number) => { const a = add(g, 'trainer', { at: [0, y, 0], facing: 0, speed, assist: 'expert' }); return a; }; const a = at(800, 45); g.tick(30); assert.equal(a.warning, null); a.controls.throttle = 0; a.controls.pitch = 1; let heard = ''; for (let i = 0; i < 900 && !heard; i++) { g.tick(); heard = a.warning ?? ''; } assert.equal(heard, 'stall');
-    const b = at(900, 62); b.controls.throttle = 1; b.controls.pitch = -0.4; heard = ''; for (let i = 0; i < 900 && heard !== 'fast'; i++) { g.tick(); heard = b.warning ?? ''; } assert.equal(heard, 'fast'); const c = at(150, 55); c.controls.pitch = -0.5; heard = ''; for (let i = 0; i < 600 && heard !== 'ground' && !c.wrecked; i++) { g.tick(); heard = c.warning ?? ''; } assert.equal(heard, 'ground'); const d = at(900, 50); d.controls.throttle = 0.8; heard = ''; for (let i = 0; i < 300 && heard !== 'steep'; i++) { d.controls.steer = d.bank < 58 ? 0.6 : 0; g.tick(); heard = d.warning ?? ''; } assert.equal(heard, 'steep');
+    const b = at(900, 62); b.controls.throttle = 1; b.controls.pitch = -0.4; heard = ''; for (let i = 0; i < 900 && heard !== 'fast'; i++) { g.tick(); heard = b.warning ?? ''; } assert.equal(heard, 'fast'); const c = at(150, 55); c.controls.pitch = -0.5; heard = ''; for (let i = 0; i < 600 && heard !== 'ground' && !c.wrecked; i++) { g.tick(); heard = c.warning ?? ''; } assert.equal(heard, 'ground'); const d = at(900, 50); d.controls.throttle = 0.8; heard = ''; for (let i = 0; i < 300 && heard !== 'steep'; i++) { d.controls.steer = d.bank < 66 ? 0.6 : 0; g.tick(); heard = d.warning ?? ''; } assert.equal(heard, 'steep');
+  });
+});
+
+describe('a stranger at the stick', () => {
+  /** A country of two strips, somebody who flies, and a pad that works. */
+  const country = (id = 'bush_plane') => { const g = airfield(); floor(g, 'grass', 40000); g.sky.wind.speed = 2; const one = strip(0, 0, 0), two = strip(400, -5200, 20); known(g, one, two); const a = add(g, id, { at: one }); fly(g, a); return { g, a, one, two, pad: padFor(a) }; };
+  test('a strip as `homing` leads onto its line first and then down to it; a place is only pointed at', () => {
+    const { g, a, two } = country(), now = () => (a as any).approach; a.place([0, 300, 0], 0, 45); assert.equal(now(), null); a.homing = [0, -9000]; g.tick(2); assert.equal(now(), null); a.homing = two; g.tick(2); const w = now(), first = w.point.clone(), h = 20 * Math.PI / 180, end = two.at(0).point, from = first.clone().sub(end), along = from.x * Math.sin(h) - from.z * Math.cos(h), beside = Math.abs(from.x * Math.cos(h) + from.z * Math.sin(h));
+    assert.ok(along < -900 && along > -2000 && beside < 5, `the first point lies ${along.toFixed(0)} m along the line, ${beside.toFixed(0)} beside it`); assert.ok(first.y > 60 && !w.final && w.say === null, 'above the ground, nothing said'); assert.equal(now(), w); a.homing = two; assert.equal(now(), w, 'set again in every step it stays the same');
+    a.place([end.x - Math.sin(h) * 1200, 100, end.z + Math.cos(h) * 1200], 20, 40); g.tick(5); assert.ok(now().final && Math.abs(now().turn) < 4 && Math.abs(now().left - 1200) < 60 && Math.abs(now().above - 100) < 8, `${now().left.toFixed(0)} m to go`); a.homing = null; assert.equal(now(), null);
+  });
+  test('it says high, low, fast and missed, each when it is so', () => {
+    const { g, a, two } = country(), end = two.at(0).point, h = 20 * Math.PI / 180, hear = (out: number, y: number, speed: number, throttle: number, s = 4, drop = 0): string[] => { a.homing = null; a.place([end.x - Math.sin(h) * out, y, end.z + Math.cos(h) * out], 20, speed); a.homing = two; const l: string[] = []; for (let i = 0; i < 60 * s; i++) { a.controls.throttle = throttle; a.controls.pitch = 0; if (i === 20) a.flight.position.y -= drop; g.tick(); const w = a.approach!.say; if (w && w !== l.at(-1)) l.push(w); } return l; };
+    assert.deepEqual(hear(900, 190, 36, 0.5), ['high']); assert.deepEqual(hear(900, 45, 36, 0.4, 4, 28), ['low']); assert.deepEqual(hear(900, 75, 60, 0.9, 3), ['fast']); assert.deepEqual(hear(1100, 80, 35, 0.3), []); assert.ok(hear(450, 60, 45, 0.8, 25).includes('missed'));
+  });
+  test('pad.land(strip, { like: "beginner" }) arrives by the needle, clumsily, and with keys only', () => {
+    const { g, a, two, pad } = country(); a.homing = two; let there = false, most = 0, half = 0; const was = pad.vector; pad.vector = (n: string, x: number, y: number) => { if (![-1, 0, 1].includes(x) || ![-1, 0, 1].includes(y)) half++; was(n, x, y); }; for (let i = 0; i < 60 * 420 && !there; i++) { there = autoland(g as any, pad, a, two, 'beginner'); g.tick(); most = Math.max(most, Math.abs(a.bank)); } assert.ok(there && !a.wrecked && half === 0 && most > 12, `there ${there}, wrecked ${a.wrecked}: ${a.cause}, banked ${most.toFixed(0)}`); assert.ok(a.position.distanceTo(two.at(500).point) < 700);
+  });
+  test('and so he does in a helicopter, straight to the spot', () => { const { g, a, two, pad } = country('helicopter'); a.homing = two; let there = false, s = 0; for (; s < 60 * 420 && !there; s++) { there = autoland(g as any, pad, a, two, 'beginner'); g.tick(); } assert.ok(there && !a.wrecked, `there ${there} after ${(s / 60).toFixed(0)} s, wrecked ${a.wrecked}: ${a.cause}`); });
+  test('in ordinary flying nothing is wrong: no alarm on the take-off run, in the climb or in the steepest turn `gentle` allows', () => {
+    const { g, a } = country(), heard = new Set<string | null>(); for (let i = 0; i < 60 * 70; i++) { a.controls.throttle = i < 90 ? i / 90 : 1; a.controls.pitch = a.airspeed > 27 && a.height < 4 ? 0.6 : 0; a.controls.steer = i > 60 * 40 ? 1 : 0; g.tick(); heard.add(a.warning); } assert.deepEqual([...heard], [null]); assert.ok(Math.abs(a.bank) > 40 && a.height > 60, `${a.bank.toFixed(0)} degrees, ${a.height.toFixed(0)} m`);
+  });
+  test('it tells what the help is doing, and `levels` ends a turn', () => {
+    const { g, a, two } = country(), end = two.at(0).point, h = 20 * Math.PI / 180; assert.equal(a.helping, null); a.place([end.x - Math.sin(h) * 1200, 90, end.z + Math.cos(h) * 1200], 20, 42); a.controls.throttle = 0.25; for (let i = 0; i < 60 * 3; i++) g.tick(); assert.equal(a.helping, 'landing'); const b = add(g, 'trainer', { at: [0, 900, 0], facing: 0, speed: 50, levels: true }); assert.ok(b.levels && !a.levels); a.levels = true; assert.ok(a.levels); assert.equal(add(g, 'helicopter', { at: [90, 0] }).levels, false);
   });
 });
 
 describe('what breaks for the story', () => {
-  test('an aircraft that can neither fly nor roll any more counts as wrecked after some seconds, one whose engine the game has stopped does not', () => {
-    const g = airfield(); floor(g); const a = add(g, 'bush_plane', { at: [0, 0] }), b = add(g, 'bush_plane', { at: [60, 0] }); g.tick(60); a.flight.hurt('prop', 1.5, 6, 'grass', 0, 0, -2); b.fail('engine', { seconds: 0.2 }); g.tick(60 * 3); assert.ok(!a.wrecked && a.damage < 1, 'at once'); g.tick(60 * 4); assert.ok(a.wrecked, 'it still stands there'); assert.equal(a.cause, 'the propeller hit the ground'); g.tick(60 * 60); assert.ok(!b.wrecked && !b.engine.on);
+  test('a propeller that hits the ground at speed ends the flight at once, and so does a landing on the belly soon after', () => {
+    const g = airfield(); floor(g); const a = add(g, 'bush_plane', { at: [0, 0] }); g.tick(30); a.flight.hurt('prop', 1.2, 24, 'grass', 0, 0, -2); assert.ok(a.wrecked && a.cause === 'the propeller hit the ground'); const b = add(g, 'jet_fighter', { at: [400, 12, 0], facing: 0, speed: 80, assist: 'expert' }); b.wheels = false; b.controls.throttle = 0; let down = 0, over = 0; for (let i = 0; i < 60 * 60 && !over; i++) { b.wheels = false; b.controls.throttle = 0; b.controls.pitch = b.height > 3 ? 0 : 0.25; g.tick(); if (!down && b.speed < 1) down = i / 60; if (b.wrecked) over = i / 60; } assert.ok(over && (!down || over - down < 3), `stands after ${down.toFixed(0)} s, wrecked after ${over.toFixed(0)}`); assert.ok(b.cause);
+  });
+  test('an aircraft that can neither fly nor roll any more counts as wrecked two seconds later, one whose engine the game has stopped does not', () => {
+    const g = airfield(); floor(g); const a = add(g, 'bush_plane', { at: [0, 0] }), b = add(g, 'bush_plane', { at: [60, 0] }); g.tick(60); a.flight.hurt('prop', 1.5, 6, 'grass', 0, 0, -2); b.fail('engine', { seconds: 0.2 }); g.tick(60); assert.ok(!a.wrecked && a.damage < 1, 'at once'); g.tick(60 * 2); assert.ok(a.wrecked, 'it still stands there'); assert.equal(a.cause, 'the propeller hit the ground'); g.tick(60 * 60); assert.ok(!b.wrecked && !b.engine.on);
     const c = add(g, 'trainer', { at: [120, 0] }); g.tick(30); c.flight.quaternion.setFromAxisAngle(new Vector3(0, 0, 1), 2.6); c.flight.position.y += 0.6; g.tick(60 * 12); assert.ok(c.wrecked && c.cause, `on its back: ${c.cause}`);
   });
   test('a carburettor that iced up for the story is thawed by the heat, pulled by hand, and by nothing else', () => {
@@ -137,7 +181,29 @@ describe('lights set out for a landing', () => {
   test('a fire too far away for flames is still a point of light', () => { const f = new FarFires(); assert.ok(!f.mesh.visible); f.clear(); for (let i = 0; i < 12; i++) f.add(new Vector3(i * 40, 1, -2000), 1.7, 0.8); f.show(); const q = f.mesh.geometry as any; assert.ok(f.mesh.visible && q.instanceCount === 12); assert.deepEqual([...q.getAttribute('at').array.slice(4, 8)].map((v) => +v.toFixed(1)), [40, 1, -2000, 1.7]); f.clear(); for (let i = 0; i < 500; i++) f.add(new Vector3(), 1, 1); f.show(); assert.ok(q.instanceCount < 200); f.clear(); f.show(); assert.ok(!f.mesh.visible); f.end(); });
 });
 
+describe('what a game may choose', () => {
+  test('who sits in it, what he is called and how he speaks', () => {
+    const g = airfield() as any, asked: any[] = [], was = g.people.add; g.people.add = (id: string, o: any) => { asked.push([id, o.name, o.voice]); return was(id, o); }; floor(g); add(g, 'bush_plane', { at: [0, 0], pilot: { name: 'Walt', voice: 'man_gravel' } }); add(g, 'trainer', { at: [60, 0], pilot: { id: 'woman_leather_jacket', name: 'Ann' } }); add(g, 'trainer', { at: [90, 0], pilot: 'farmer' }); add(g, 'trainer', { at: [120, 0], pilot: false });
+    assert.deepEqual(asked, [['man_checked_shirt', 'Walt', 'man_gravel'], ['woman_leather_jacket', 'Ann', undefined], ['farmer', 'pilot', undefined]]); assert.throws(() => add(g, 'trainer', { at: [150, 0], pilot: { nmae: 'Walt' } as never }), /did you mean "name"/);
+  });
+  test('more freight than it takes stays behind and stops nothing; a broken number does', () => { const g = airfield(); floor(g); const a = add(g, 'bush_plane', { at: [0, 0], load: 300 }); assert.equal(a.load, 300); a.load = 420.003; assert.equal(a.load, 420); a.load = 9000; assert.equal(a.load, 420); assert.throws(() => { a.load = NaN; }, /0 to 420 kg/); assert.throws(() => { a.load = -1; }, /0 to 420/); });
+  test('the help prints all of it', async () => { const { typesOf } = await import('../tools/lib/types.mjs'), text = typesOf('vehicles/flight') as string; for (const w of ['fill: number', 'readonly engine: Engineroom', 'interface Engineroom', 'readonly approach: Guidance | null', 'interface Guidance', 'levels: boolean', "readonly helping: 'landing' | 'slope' | null", 'load: number']) assert.ok(text.includes(w), `"${w}" is missing`); });
+  test("the crew's lamp shines on pilot and dials and not on what hangs a hand's breadth away from it", () => {
+    for (const id of ['bush_plane', 'trainer', 'twin_prop', 'helicopter'] as const) { const a = add(airfield(), id, { at: [0, 0, 0] }) as any, l = a.hangLamp(), root = a.craft.root as Object3D, walls: Object3D[] = [], ray = new Raycaster(), V = (x: number, y: number, z: number) => new Vector3(x, y, z); a.object.updateMatrixWorld(true); root.traverse((o) => { if ((o as Mesh).isMesh) { (o as Mesh).material = new MeshBasicMaterial({ side: DoubleSide }); walls.push(o); } });
+      const at = l.getWorldPosition(V(0, 0, 0)), axis = V(0, 0, -1).applyQuaternion(l.getWorldQuaternion(new Quaternion())), edge = Math.cos((l.angle * Math.PI) / 360); let near = 9; for (let i = 0; i < 900; i++) { const y = 1 - (2 * (i + 0.5)) / 900, r = Math.sqrt(1 - y * y), d = V(Math.cos(i * 2.39996) * r, y, Math.sin(i * 2.39996) * r); if (d.dot(axis) < edge) continue; ray.set(at, d); const h = ray.intersectObjects(walls, false)[0]; if (h) near = Math.min(near, h.distance); } assert.ok(near > 0.25, `${id}: something ${(near * 100).toFixed(0)} cm in front of it burns out`);
+      const eye = V(...(a.craft.eye as [number, number, number])).applyMatrix4(a.object.matrixWorld).sub(at).normalize(); assert.ok(eye.dot(axis) > edge, `${id}: it misses the pilot`); }
+  });
+});
+
 describe('between two flights', () => {
+  test('without being told it takes the quick way out: not towards a mountain, not a little uphill, and towards where it is going', () => {
+    const g = airfield(); floor(g); g.sky.wind.speed = 0; const one = strip(0, 0, 0), a = add(g, 'bush_plane', { at: one }), faces = () => Math.round(a.heading); a.homing = [0, 9000]; a.lineUp(one); assert.equal(faces(), 180); a.homing = [0, -9000]; a.lineUp(one); assert.equal(faces(), 0); a.homing = strip(300, 7000, 90); a.lineUp(one); assert.equal(faces(), 180, 'a strip as well as a place');
+    const s = (slope: number, heading = 0) => ({ ax: 0, ay: 0, az: 0, bx: 0, by: slope * 600, bz: -600, length: 600, heading, dx: 0, dz: -1, slope }), out = (slope: number, hill: number, head = 0, to: number | null = null, ahead = 600) => wayOut(s(slope), ahead, 27, { x: 0, z: head }, hill, to); assert.ok(out(0, 0.08) < 25, `${out(0, 0.08).toFixed(0)} s on level ground`); assert.ok(out(0.05, 0.08) > out(-0.05, 0.08) + 10, 'uphill takes longer'); assert.ok(out(0, 0.3) > out(0, 0.08) + 60, 'a mountain behind the end'); assert.ok(out(0, 0.08, -5) > out(0, 0.08, 5) + 5, 'the wind from behind'); assert.ok(out(0, 0.08, 0, Math.PI) > out(0, 0.08, 0, 0) + 15, 'the wrong way'); assert.ok(out(0, 0.08, 0, null, 120) > 60, 'no room');
+  });
+  test('the bot takes off from where a game has put it, instead of taxiing to the other end first, and starts anew when it is put elsewhere', () => {
+    const g = airfield(); floor(g, 'grass', 40000); g.sky.wind.speed = 2.5; g.sky.wind.heading = 0; const one = strip(0, 0, 0), two = strip(300, 5200, 90); known(g, one, two); const a = add(g, 'bush_plane', { at: one, from: 'start' }), pad = padFor(a); fly(g, a); const up = (): number => { for (let i = 0; i < 60 * 90; i++) { autoland(g as any, pad, a, two); g.tick(); if (a.height > 40) return i / 60; } return 99; }; const first = up(); assert.ok(first < 34, `40 m up after ${first.toFixed(0)} s, with the wind from behind and the goal behind it`);
+    a.lineUp(one, { from: 'end' }); const again = up(); assert.ok(again < 32 && !a.wrecked, `the second time after ${again.toFixed(0)} s, ${a.cause}`);
+  });
   test('it stands ready at the end of a strip a game asks for, or at the better one', () => {
     const g = airfield(); floor(g); g.sky.wind.speed = 6; g.sky.wind.heading = 200; const one = strip(0, 0, 20), stands = (a: any) => [Math.round(one.nearest(a.position).distance), Math.round(a.heading)], start = add(g, 'bush_plane', { at: one, from: 'start' }), end = add(g, 'trainer', { at: { route: one }, from: 'end' }), west = add(g, 'crop_duster', { at: one, from: 190 });
     assert.deepEqual(stands(start), [20, 20]); assert.deepEqual(stands(end), [980, 200]); assert.deepEqual(stands(west), [980, 200]); assert.deepEqual(stands(add(g, 'bush_plane', { at: one })), [20, 20], 'the wind blows to 200, so it starts to 20'); g.sky.wind.heading = 20; assert.deepEqual(stands(add(g, 'bush_plane', { at: one })), [980, 200]);

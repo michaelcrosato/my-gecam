@@ -37,7 +37,7 @@ const HUD = `
 .over{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);z-index:11;pointer-events:none}
 .glyph{height:1em}
 .prompt{--glyph:max(calc(var(--u)*6.6),34px)}
-.prompt-text{font:400 .55em/1.1 var(--sans);letter-spacing:.01em;color:var(--ink);text-shadow:0 0 .1em #000,0 .05em .16em #000,0 0 .5em #0009}
+.prompt-text{font:400 .55em/1.1 var(--sans);letter-spacing:.01em;color:var(--ink);text-shadow:0 0 .08em #000,0 0 .1em #000,0 .05em .2em #000,0 0 .3em #000,0 0 .7em #000a}
 .offers{position:absolute;left:0;right:0;bottom:40%;display:flex;flex-direction:column;align-items:center;gap:calc(var(--u)*1.4)}
 .offer{position:relative;left:auto;bottom:auto;transform:none}
 .offer::after{bottom:-.9vh;height:calc(var(--u)*.8);border-radius:0;width:calc(max(var(--hold,0),var(--held,0))*100%)}

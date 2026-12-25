@@ -14,6 +14,7 @@ import { rowhouse, rowShell, rowStyle } from './rowhouse.ts';
 import { diner, gardenCentre, office, shop } from './shops.ts';
 import { type Open, openAir, rubbish, Signs } from './stage.ts';
 import { type Cover, CROSS, desert, type DesertLot, FRONT, mudHouse } from './desert.ts';
+import { named } from './names.ts';
 import { SEED, seeded, within } from './seed.ts';
 import { surround } from './surround.ts';
 
@@ -65,7 +66,7 @@ function mainStreet(c: Open, r: Random, L: number, lots: Lot[], signs: Signs): v
   const put = (id: string, x: number, s: number, d: number, f = 0) => { if (look.has(id)) g.props.add(id, { on: c.zone('outside'), at: [x, y, s * (W / 2 + d)], facing: (s < 0 ? 180 : 0) + f }); };
   for (let x = -L / 2 + 5; x < L / 2; x += 9.5) { const s = sign(r); put(r.pick(['bench_street', 'bin_street', 'newspaper_box', 'parking_meter', 'bin_street', 'mailbox_street', 'trash_can_metal']), x + r.bell(1), s, r.chance(0.5) ? 0.7 : 2.7, 0); }
   if (look.has('sign_ads_us')) for (const [x, s2] of [[-18, 1], [27, -1]] as const) { const k = r.int(0, 3), m = look.print('sign_ads_us', { rough: 0.6, glow: c.night ? 24 : undefined }), post = look.paint('#4a4640', { rough: 0.7, age: 0.8 }); b.at(x, 8.4, s2 * (edge + 3), s2 < 0 ? -24 : 156, () => { for (const p of [-2.4, 0, 2.4]) b.block(post, p, -1.4, -0.3, 0.14, 1.6, 0.14); b.box(post, -3.3, 0.1, -0.16, 3.3, 3.4, -0.02); b.card(m, 0, 0.16, 0, 6.4, 3.2, cellOf(k, 2, 2, 0.02)); }); }
-  put('phone_booth', 12, -1, 2.4); put('traffic_signal_us', L / 2 + 3, 1, 0.7, 90); put('stop_sign', -L / 2 - 2, -1, 0.7, 90);
+  put('phone_booth', 12, -1, 2.4); put('traffic_signal_us', L / 2 + 3, 1, 0.7, 270); put('stop_sign', -L / 2 - 2, -1, 0.7, 90);
   rubbish(c, r, 40, () => { const s = sign(r), x = r.range(-L / 2, L / 2); return r.chance(0.6) ? [x, y - 0.2, s * (W / 2 - r.range(0.05, 0.5))] : [x, y + 0.01, s * (edge - r.range(0.05, 0.4))]; });
 }
 /** Places for small trees along both pavements, each in a square of earth: they stand there only if the game asks for so many. `kerb`: from the middle of the road. */
@@ -161,7 +162,7 @@ export function street(g: Game, opts: StreetOptions = {}): Street {
   if (life > 0 && kind !== 'desert') people(g, kind, life, L, line, rng.fork('life'));
   const views: Record<string, number> = { start: along, middle: along, pavement: along, end: (along + 180) % 360 };
   for (const [n, h] of Object.entries(houses)) views[n] = h.views.door;
-  return { object: s.object, spots: s.spots, contains: (p) => { const l = s.root.worldToLocal(p.clone()); return Math.abs(l.x) < L / 2 && Math.abs(l.z) < 30; }, path, houses, lanes, cover, views };
+  return { object: s.object, spots: named('place.street', 'spot', s.spots), contains: (p) => { const l = s.root.worldToLocal(p.clone()); return Math.abs(l.x) < L / 2 && Math.abs(l.z) < 30; }, path, houses: named('place.street', 'house', houses), lanes, cover, views: named('place.street', 'spot', views) };
 }
 /** Where a body really has room behind a thing, as near to the wished place as can be: chairs, barrels and rubble lie about there. */
 function roomFor(g: Game, p: Vector3, to: Vector3): Vector3 | null {
@@ -206,11 +207,11 @@ export function town(g: Game, opts: TownOptions = {}): Street {
     for (let i = 0; i < 230; i++) { const x = E + r.range(62, 178), z = sign(r) * r.range(6.5, 90); if (r.chance(0.6)) G.fir(x, -0.05, z, r.range(8, 17)); else G.tree(x, -0.05, z, r.range(9, 16)); } for (let i = 0; i < 60; i++) G.tree(r.range(-E - 100, E + 60), -0.05, sign(r) * r.range(60, 150), r.range(8, 15)); for (let i = 0; i < 90; i++) { const x = E + r.range(58, 120), z = sign(r) * r.range(5, 40); G.shrub(x, -0.05, z, r.range(0.8, 1.8)); }
     for (const x of [-E + 14, 4, E - 18]) for (const s2 of [-1, 1]) if (r.chance(0.8)) shellHouse(c, x + r.bell(3), s2 * 42, s2 < 0 ? 0 : 180, r.fork('b' + x + s2), G, s2 * 60, 0);
     if (v.places.includes('church')) church(c, -E - 16, -19, r); if (v.places.includes('gas_station')) put('gas_station_old', E + 16, 20, 0); put('water_tower', 10, -66, 0); put('power_pole', E + 4, -9.6, 90);
-    c.zone('outside').add(G.commit(solids)); c.spots.church = [-E - 16, 0, -9]; c.spots.woods = [E + 70, 0, 0]; c.spots.gas_station = [E + 16, 0, 11]; c.spots.edge = [E + 50, 0, 0];
+    c.zone('outside').add(G.commit(solids)); c.spots.woods = [E + 70, 0, 0]; c.spots.edge = [E + 50, 0, 0]; if (v.places.includes('church')) c.spots.church = [-E - 16, 0, -9]; if (v.places.includes('gas_station')) c.spots.gas_station = [E + 16, 0, 11];
   });
   s.object.attach(out.object); // one thing, also for whoever takes the town away again
-  if (v.places.includes('garden_centre')) { const p = out.root.localToWorld(new Vector3(-L / 2 - 30, 0, 31)); s.houses.garden_centre = gardenCentre(g, { at: [p.x, p.y, p.z], facing: along - 90, front: true, trees: trees.left === null ? undefined : false } as any) as any; s.spots.garden_centre = s.houses.garden_centre.spots.yard; }
-  return { ...s, spots: { ...s.spots, ...out.spots }, views: { ...s.views, church: along - 90 + 90, woods: along, edge: along, gas_station: along + 90 }, contains: s.contains };
+  if (v.places.includes('garden_centre')) { const p = out.root.localToWorld(new Vector3(-L / 2 - 30, 0, 31)); s.houses.garden_centre = gardenCentre(g, { at: [p.x, p.y, p.z], facing: along - 90, front: true, trees: trees.left === null ? undefined : false } as any) as any; s.spots.garden_centre = s.houses.garden_centre.spots.yard; s.views.garden_centre = s.houses.garden_centre.views.yard; }
+  return { ...s, spots: named('place.town', 'spot', { ...s.spots, ...out.spots }), views: named('place.town', 'spot', { ...s.views, woods: along, edge: along, ...('church' in out.spots ? { church: along } : {}), ...('gas_station' in out.spots ? { gas_station: along + 90 } : {}) }), contains: s.contains };
 }
 /** White wooden church with a steeple, front towards +z. */
 function church(c: Open, x: number, z: number, r: Random): void {

@@ -4,18 +4,23 @@ import { choose, fail } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import type { Plan } from './bump.ts';
+import { type Sleeves, sleevesOf } from './cloth.ts';
 import { type Ball, ballsOf, feel, floorBelow, gather, type Knock, resolve, spot, Walls } from './ground.ts';
 import { Chassis } from './physics.ts';
 import { type DriveSpec, G, type ShapeSpec } from './spec.ts';
 import type { Livery } from './livery.ts';
 import type { Wear } from './wear.ts';
 
+/** Black vinyl: 0.8 per cent under its skin, 3 to 4 with it. */
+const BLACK = { color: '#171615', shine: 0 } as const;
 const RAD = Math.PI / 180, RPM = 60 / (2 * Math.PI), clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x), lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 /** The library entry's data: shape measured on the model, how it drives, how it is dressed. */
 export interface VehicleData extends ShapeSpec {
   drive: DriveSpec; plate?: 'us' | 'jp' | 'eu' | null; colors?: string; paint?: string; beacons?: 'us' | 'jp' | 'red'; sign?: string;
   steering?: { at: [number, number, number]; axis: [number, number, number]; radius: number };
   /** Motorcycles: the right grip. */ grips?: { at: [number, number, number]; axis: [number, number, number]; r: number; half: number };
+  /** What its dashboard throws back in its picture, linear r g b. */ inside?: [number, number, number];
+  /** Where a lens sees most of the road over his shoulder, out of the back, and when he turns round: found by rays through the model (library/make/vehicles/views.ts). Place, degrees to the right, degrees up. */ views?: Record<'shoulder' | 'behind' | 'back', [number, number, number, number, number]>;
   /** Gear lever of cars with a manual gearbox: middle of the knob, foot, size of the knob, and the box its triangles lie in. */
   lever?: { knob: [number, number, number]; foot: [number, number, number]; r: number; box: [[number, number, number], [number, number, number]] };
   gauges?: { at: [number, number, number]; n: [number, number, number]; up: [number, number, number]; w: number; h: number };
@@ -75,6 +80,10 @@ export class Car implements Vehicle {
   reversing = false;
   /** Set by traffic while it only slides along its lane, far from any camera. */
   rail: { hold(car: Car, dt: number): void } | null = null;
+  /** What whoever drives it wears; null: what suits the car. */
+  get sleeves(): Sleeves | null { return this.wears; }
+  set sleeves(x: Sleeves | null) { const s = x === null ? null : sleevesOf(x, 'vehicle.sleeves'); if (s && s[0] !== '#') { if (this.spec.bike) fail('vehicle.sleeves', 'whoever rides a motorcycle has clothes of his own', "give a colour: sleeves: '#2b3038'."); const a = (this.g as any).assets, all = (a?.source?.items ?? {}) as Record<string, any>, id = Object.keys(all).find((i) => all[i].kind === 'sleeve' && all[i].data?.sleeves === s); if (id && !a.has(id)) fail('vehicle.sleeves', `the '${s}' sleeves are not loaded`, `write sleeves: '${s}' in g.vehicles.add, or list them: assets: ['${id}', '${id.replace('arms', 'driver')}'].`); } this.wears = s; }
+  private wears: Sleeves | null = null;
   /** What it last ran into, for sound and rumble; cleared by whoever reads it. */
   readonly knock: Knock = { speed: 0, x: 0, y: 0, z: 0, nx: 0, ny: 1, nz: 0, surface: 'metal', scrape: 0 };
   /** Set when another vehicle was hit. */
@@ -148,7 +157,7 @@ export class Car implements Vehicle {
   get driver(): Driver | null { return this.driving; }
   set driver(d: Driver | null) {
     if (d !== null && typeof d?.step !== 'function') fail('vehicle.driver', 'that is not a driver', 'use g.vehicles.follow(route), g.vehicles.chase(target), your own { step(car, dt) {} }, or null.');
-    this.driving = d; this.told = false; if (!this.detour) this.orders = null; /* what a race asked of the one before */ if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.cold = false; this.body.asleep = 0; }
+    this.driving = d; this.told = false; this.stronger = 1; if (!this.detour) this.orders = null; /* what a race asked of the one before */ if (!d) this.controls = { steer: 0, throttle: 0, brake: 0 }; else { this.cold = false; this.body.asleep = 0; }
   }
   get lights(): 'off' | 'low' | 'high' { return this.lamps ?? (this.running && (this.driving || this.player || this.rail) && this.dark ? 'low' : 'off'); }
   set lights(l: 'off' | 'low' | 'high') { if (!['off', 'low', 'high'].includes(l)) choose('vehicle.lights', 'setting', l, { off: 1, low: 1, high: 1 }); this.lamps = l; }
@@ -158,6 +167,8 @@ export class Car implements Vehicle {
   set siren(on: boolean) { if (on && !this.data.beacons) fail('vehicle.siren', `"${this.id}" has no siren`, 'only emergency vehicles do: police_us, police_jp, ambulance_us, fire_engine.'); this.wail = on; this.beacon = on; }
   horn(seconds = 0.45): void { this.honk = Math.max(this.honk, seconds); }
 
+  /** A place that a camera or a game has asked for before. @internal */
+  placed(name: string): Object3D | undefined { return this.mounts.get(name); }
   /** Named places on it. They can be looked round from: turn the object that comes back. */
   mount(name: string): Object3D {
     let o = this.mounts.get(name);
@@ -165,9 +176,9 @@ export class Car implements Vehicle {
     const p = this.data.points, eye = p.eye_driver ?? [0, 1.1, 0.2], s = eye[0] < 0 ? 1 : -1, L = this.data.outline, high = this.plan.high, w = this.data.wheels, V = (x: number, y: number, z: number, yaw = 0, pitch = 0): [number, number, number, number, number] => [x, y, z, yaw, pitch], glass = p.cam_dash ?? [0, eye[1] - 0.1, eye[2] - 0.75];
     const table: Record<string, () => [number, number, number, number, number]> = {
       driver: () => (this.spec.bike ? V(0, eye[1] + 0.05, eye[2] + 0.04, 0, -14) : V(eye[0] + s * 0.19, eye[1] + 0.035, eye[2] + 0.16, 0, -4.5)), eyes: () => V(eye[0], eye[1], eye[2], 0, -3), passenger: () => V((p.eye_passenger ?? eye)[0], eye[1], eye[2] + 0.1, 0, -4),
-      dash: () => V(glass[0], glass[1] + 0.05, glass[2], 0, -2), rear: () => V(s * -0.02, eye[1] + 0.05, (p.cam_cabin ?? [0, 0, eye[2] + 0.5])[2] + 0.12, 0, -4), behind: () => V(0, eye[1] - 0.02, Math.min(L.to - 0.75, eye[2] + 1.15), 180, -3), face: () => V(eye[0] + s * 0.28, eye[1] - 0.08, eye[2] - 0.62, 180 + s * 24, 4),
+      dash: () => V(glass[0], glass[1] + 0.05, glass[2], 0, -2), rear: () => V(s * -0.02, eye[1] + 0.05, (p.cam_cabin ?? [0, 0, eye[2] + 0.5])[2] + 0.12, 0, -4), behind: () => this.data.views?.behind ?? V(0, high + 0.15, L.to - 0.1, 180, -7), face: () => V(eye[0] + s * 0.28, eye[1] - (this.spec.bike ? -0.02 : 0.08), eye[2] - 0.62, 180 + s * 24, 4),
       // Over the shoulder next to the middle of the car, beside the head: both hands, the instruments and the road.
-      shoulder: () => { const q = p.cam_shoulder ?? [eye[0] + s * 0.34, eye[1] + 0.09, eye[2] + 0.42], t = this.data.steering?.at ?? [0, eye[1] - 0.3, eye[2] - 0.45], x = t[0] + s * 0.08 - q[0], z = q[2] - t[2]; return V(q[0], q[1], q[2], Math.atan2(x, z) / RAD, -Math.atan2(q[1] - t[1] - 0.17, Math.hypot(x, z)) / RAD); },
+      shoulder: () => { if (this.data.views) return this.data.views.shoulder; const q = p.cam_shoulder ?? [eye[0] + s * 0.34, eye[1] + 0.09, eye[2] + 0.42], t = this.data.steering?.at ?? [0, eye[1] - 0.3, eye[2] - 0.45], x = t[0] + s * 0.08 - q[0], z = q[2] - t[2]; return V(q[0], q[1], q[2], Math.atan2(x, z) / RAD, -Math.atan2(q[1] - t[1] - 0.17, Math.hypot(x, z)) / RAD); },
       roof: () => V(0, high + 0.22, (L.from + L.to) * 0.5, 0, -4), bonnet: () => V(0, (p.cam_bonnet ?? [0, 1.05, 0])[1] + 0.05, (p.cam_bonnet ?? [0, 0, L.from * 0.5])[2], 0, -2), bumper: () => V(0.25, 0.42, L.from - 0.06, 0, 1), tail: () => V(0, 0.75, L.to + 0.08, 180, 0), chase: () => V(0, high + 0.75, L.to + 4.2, 0, -8),
     };
     for (const k of ['fl', 'fr', 'rl', 'rr']) if (w[k]) table['wheel_' + k] = () => { const q = w[k], side = q[0] < 0 ? -1 : 1; return V(q[0] + side * 0.42, q[1] + 0.34, q[2] + 1.05, side * -8, -13); };
@@ -236,7 +247,7 @@ export class Car implements Vehicle {
     this.wheel += clamp(want - this.wheel, -rate, rate);
     const w = this.wheel + this.bent, t = Math.tan(w), tr = b.track / 2; b.wheels[0].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base - tr * -t)); b.wheels[1].steer = d.tracks ? 0 : Math.atan((b.base * t) / (b.base + tr * -t));
     // ---- feet
-    this.foot += (gas - this.foot) * Math.min(1, dt * (gas > this.foot ? 14 : 20)); b.pull = b.shifting > 0 && !d.auto ? 0 : this.foot; b.brake = stop; b.hand = c.handbrake || this.held || this.stay ? 1 : 0; b.power = this.spared ? 1 : 1 - 0.55 * Math.max(0, this.damage - 0.35) / 0.65; b.dead = !this.running || this.tank <= 0;
+    this.foot += (gas - this.foot) * Math.min(1, dt * (gas > this.foot ? 14 : 20)); b.pull = b.shifting > 0 && !d.auto ? 0 : this.foot; b.brake = stop; b.hand = c.handbrake || this.held || this.stay ? 1 : 0; b.power = (this.spared ? 1 : 1 - 0.55 * Math.max(0, this.damage - 0.35) / 0.65) * this.stronger; b.tall = this.stronger > 1 ? 1 / Math.cbrt(this.stronger) : 1; b.dead = !this.running || this.tank <= 0;
     b.care = this.driving ? 0.9 : help.care; b.care = Math.max(b.care, v < 3 && !this.player ? 0.8 : 0);
     if (help.calm > 0 && Math.abs(v) > 6 && b.grounded > 2 && !this.driving) { // easy hands: turning that nobody asked for dies down
       const asked = (v * Math.tan(this.wheel - m.free * 0.5)) / b.base, cap = (d.grip * G) / Math.max(6, v), extra = b.yaw - clamp(asked, -cap, cap); if (Math.abs(extra) > 0.12 && !c.handbrake) { const k = extra * help.calm * dt * 2.2; b.wx += b.ux * k; b.wy += b.uy * k; b.wz += b.uz * k; }
@@ -258,7 +269,7 @@ export class Car implements Vehicle {
   private gears(dt: number, gas: number, stop: number, manual: boolean): void {
     const b = this.body, d = this.spec, n = d.gears.length, R = b.wheels[d.layout === 'fwd' ? 0 : 2].radius; this.wait -= dt;
     if (b.shifting > 0) return;
-    const rpmIn = (g: number) => (Math.abs(b.speed) / R) * d.gears[g - 1] * d.final * RPM, shift = (g: number, t = d.auto ? 0.1 : d.shift) => { if (g === b.gear) return; b.gear = g; b.shifting = t; b.locked = false; this.wait = 0.45; this.shifts++; };
+    const rpmIn = (g: number) => (Math.abs(b.speed) / R) * d.gears[g - 1] * d.final * b.tall * RPM, shift = (g: number, t = d.auto ? 0.1 : d.shift) => { if (g === b.gear) return; b.gear = g; b.shifting = t; b.locked = false; this.wait = 0.45; this.shifts++; };
     if (manual) {
       const want = clamp(Math.round(this.controls.gear!), -1, n);
       if (want !== this.asked) { this.asked = want; if (want < 0 && b.speed > 1.5) this.controls.gear = b.gear; else if (want > 0 && want < b.gear && rpmIn(want) > d.red * 1.05) this.controls.gear = b.gear; else shift(want, d.shift * 0.75); }
@@ -275,6 +286,15 @@ export class Car implements Vehicle {
   }
   /** Drivers who race keep the revs up. 0..1 */
   pressed = 0;
+  /** Dashboard, doors and seats: black vinyl unless the game wants another. */
+  inner: { readonly color: string; readonly shine: number } = BLACK;
+  get cabin(): { readonly color: string; readonly shine: number } { return this.inner; }
+  set cabin(o: string | { color?: string; shine?: number }) {
+    const v = typeof o === 'string' ? { color: o } : o, color = v?.color ?? this.inner.color, shine = v?.shine ?? this.inner.shine; if (!v || typeof v !== 'object' || !/^#[0-9a-f]{6}$/i.test(color)) fail('vehicle.cabin', `${JSON.stringify(o)} is not a colour`, "give one as '#171615', or { color: '#3a2f26', shine: 0.5 }."); if (!(shine >= 0 && shine <= 1)) fail('vehicle.cabin', `shine is ${shine}`, '0 is matt, 1 polished plastic.');
+    this.inner = { color, shine };
+  }
+  /** What its engine gives, 1 = as built, with gears to match: somebody who has to stay with another car may get a little more. @internal */
+  stronger = 1;
   /** Counts gear changes, for the ear and the hand on the lever. */
   shifts = 0;
 

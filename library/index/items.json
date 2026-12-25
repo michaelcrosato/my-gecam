@@ -60,7 +60,7 @@
   },
   "data": {
    "size": [
-    0.203,
+    0.146,
     0.038,
     0.232
    ],
@@ -200,15 +200,15 @@
   },
   "data": {
    "size": [
-    0.314,
+    0.307,
     0.07,
-    1.047
+    0.88
    ],
    "solid": false,
    "surface": "metal",
    "hold": "long"
   },
-  "bytes": 145936,
+  "bytes": 142640,
   "licence": "CC-BY-4.0",
   "author": "quick_loop",
   "source": "https://sketchfab.com/3d-models/46a36e92379341d495fdcd7750a7ebc3 (\"AK-47 (Assault rifle)\", changed: turned, scaled, split into parts, simplified)",
@@ -294,15 +294,15 @@
   },
   "data": {
    "size": [
-    0.457,
+    0.344,
     0.206,
-    1.04
+    1.037
    ],
    "solid": false,
    "surface": "metal",
    "hold": "long"
   },
-  "bytes": 239028,
+  "bytes": 239752,
   "licence": "CC-BY-4.0",
   "author": "Kendrick Russell",
   "source": "https://sketchfab.com/3d-models/bf0105376a2d4c37926f3ce95316460d (\"M249 Machine Gun\", changed: turned, scaled, split into parts, simplified)",
@@ -340,9 +340,9 @@
   },
   "data": {
    "size": [
-    0.096,
     0.064,
-    0.068
+    0.071,
+    0.101
    ],
    "solid": false,
    "surface": "metal",
@@ -430,7 +430,7 @@
   },
   "data": {
    "size": [
-    0.1,
+    0.055,
     0.055,
     0.227
    ],
@@ -513,9 +513,9 @@
   },
   "data": {
    "size": [
-    0.175,
     0.062,
-    0.062
+    0.062,
+    0.175
    ],
    "solid": false,
    "surface": "tile",
@@ -619,7 +619,7 @@
    "surface": "wood",
    "hold": "club"
   },
-  "bytes": 40896,
+  "bytes": 40892,
   "licence": "CC-BY-4.0",
   "author": "DVLT",
   "source": "https://sketchfab.com/3d-models/2669cf86386747449611396c0409db47 (\"Baseball bat\", changed: turned, scaled, split into parts, simplified)",

@@ -53,7 +53,7 @@ function prepare(m: Material, g: BufferGeometry): void {
   const a = m as MeshStandardMaterial & { transmission?: number };
   for (const t of [a.map, a.normalMap, a.roughnessMap, a.emissiveMap]) if (t) t.anisotropy = 8;
   if (a.transmission && a.transmission > 0) { m.userData.glass = true; a.roughness = Math.min(a.roughness, 0.15); }
-  else if (m.transparent) { m.transparent = false; m.alphaTest = 0.45; } // blended cards become cut-outs: the tape cannot tell, and light can
+  else if (m.transparent) { m.transparent = false; m.alphaTest = 0.45; m.depthWrite = true; } // blended cards become cut-outs: the tape cannot tell, and light can. They came without depth: what lies behind would draw over them
   if (m.alphaTest > 0) { m.userData.cover = coverOf(a.map); m.side = 2; }
   if (!g.attributes.normal) g.computeVertexNormals();
   keep(m);

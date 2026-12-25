@@ -19,7 +19,7 @@ describe('a fast driver among slow ones', () => {
     for (let seed = 1; seed <= 10; seed++) {
       const V = fresh(seed), p = player(V, 'coupe_jp', 0.95, { power: 1.6 }), flow = V.traffic(route, { perKm: 10, reach: 2150, kmh: 90, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] }); let most = 0, sharp = 0, wild = 0;
       for (let i = 0; i < 4 * 60 * 60; i++) { p.step(); most = Math.max(most, flow.count); if (p.car.speed > 54) { if (Math.abs(p.bot.push) > 0.25 * 9.81) sharp++; if (Math.abs(p.car.steerAngle) * 15 > 30) wild++; } for (const c of flow.cars as any[]) if (c.contact.speed > 1 && c.contact.car !== p.car) crashes++; }
-      const kmh = (p.way / 240) * 3.6; sum += kmh; says.push(`${seed}: ${kmh.toFixed(0)}`); assert.ok(most >= 29, `only ${most} cars on the road`); assert.equal(p.hits, 0, `seed ${seed} hit somebody`); assert.ok(sharp < 60 * 2, `changes lanes with more than 0.25 g for ${(sharp / 60).toFixed(1)} s`); // a dodge now and then may assert.ok(wild < 60 * 5, `hands off the middle for ${(wild / 60).toFixed(1)} s`);
+      const kmh = (p.way / 240) * 3.6; sum += kmh; says.push(`${seed}: ${kmh.toFixed(0)}`); assert.ok(most >= 29, `only ${most} cars on the road`); assert.equal(p.hits, 0, `seed ${seed} hit somebody`); assert.ok(sharp < 60 * 2, `changes lanes with more than 0.25 g for ${(sharp / 60).toFixed(1)} s`); /* a dodge now and then may */ assert.ok(wild < 60 * 5, `hands off the middle for ${(wild / 60).toFixed(1)} s`);
     }
     assert.ok(sum / 10 > 200, `average ${(sum / 10).toFixed(0)} km/h (${says.join(', ')})`); assert.equal(crashes, 0, 'traffic ran into each other');
   });

@@ -21,13 +21,16 @@ const packedId = Fn((builder: any) => {
  * `current` and `previous` are the view's projection x view matrices without sub-pixel shift.
  */
 export const motion = { current: uniform(new Matrix4()), previous: uniform(new Matrix4()) };
-const lastWorld = new WeakMap<Object3D, Matrix4>();
+/** Where everything was in the last picture of the camera that is drawing: each remembers it for itself, for an extra one takes a picture only now and then. */
+let lastWorld = new WeakMap<Object3D, Matrix4>(); const kept = new WeakMap<object, WeakMap<Object3D, Matrix4>>();
+/** Before a camera draws. `fresh`: its last picture does not count, after a cut. */
+export function recall(camera: object, fresh: boolean): void { let m = fresh ? undefined : kept.get(camera); if (!m) kept.set(camera, (m = new WeakMap())); lastWorld = m; }
 const previousWorld = uniform(new Matrix4()).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(lastWorld.get(object) ?? object.matrixWorld); });
 const movement = Fn(() => {
   const a = motion.current.mul(modelWorldMatrix).mul(positionLocal), b = motion.previous.mul(previousWorld).mul(positionPrevious);
   return a.xy.div(a.w).sub(b.xy.div(b.w));
 }, 'vec2')();
-/** Once per picture, after the last view has been drawn. */
+/** After a camera has drawn its picture. */
 export function rememberPlaces(scene: Object3D): void {
   scene.traverse((o: any) => { if (o.isMesh || o.isPoints || o.isSprite) { let m = lastWorld.get(o); if (!m) lastWorld.set(o, (m = new Matrix4())); m.copy(o.matrixWorld); } });
 }

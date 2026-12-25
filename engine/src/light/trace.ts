@@ -114,7 +114,7 @@ fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   var nl = vec3f(raw);
   if ((m.flags & M_SKIN) != 0u) { nl = (raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145); }
   o.diff = E * nl / PI;
-  if (s.rough >= SPEC_TRACED) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw; }
+  let share = lampShare(s.rough); if (share > 0.0) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw * share; }
   if (m.sheen > 0.0) { let h = normalize(v + ls.dir); o.spec += E * raw * m.sheen * pow(1.0 - max(dot(s.n, h), 0.0), 3.0) * 0.12 * max(s.albedo, vec3f(0.1)); }
   if (m.retro > 0.0) { // glass beads and prisms: a bright cone back towards the lamp, a few degrees wide
     let a = acos(clamp(dot(v, ls.dir), -1.0, 1.0)) * 57.3;

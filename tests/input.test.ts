@@ -29,6 +29,11 @@ test('a key tapped between two frames is not lost', () => {
   keys.up('Space'); frame(2);
 });
 
+test('a key whose release was never heard counts again the next time, also after a menu', () => {
+  // Chrome keeps the release of Esc to itself when it takes the mouse away with that key.
+  const { input, keys, frame } = rig({ actions: presets.walk() }); keys.down('Esc'); frame(); assert.equal(input.pressed('pause'), true); frame(5); assert.equal(input.pressed('pause'), false); keys.down('Esc'); frame(); assert.equal(input.pressed('pause'), true);
+  input.pushUi(); frame(3); assert.equal(input.pressed('uiBack'), false, 'still down from before: that is no press in the menu'); input.popUi(); frame(3); assert.equal(input.pressed('pause'), false); keys.down('Esc'); frame(); assert.equal(input.pressed('pause'), true);
+});
 test('fixed-step code: consume gives each press once and can accept an early one', () => {
   const { input, keys, frame } = rig({ actions: { jump: B('cross', 'Space') } });
   keys.tap('Space'); frame();
@@ -305,4 +310,6 @@ test('the mouse goes back when the game stops wanting it before the browser has 
   m.want(true); await picture(); assert.equal(m.captured, true); m.want(false); await picture(); assert.deepEqual([m.captured, lost.length], [false, 0], 'given back is not lost');
   m.want(true); m.want(false); await picture(); assert.deepEqual([m.captured, doc.pointerLockElement, lost.length], [false, null, 0], 'called off before the answer');
   m.want(true); await picture(); doc.exitPointerLock(); await picture(); assert.deepEqual([m.captured, lost.length], [false, 1], 'Esc takes it away, and the game hears of it');
+  m.want(false); m.want(true); await new Promise((r) => setTimeout(r)); doc.exitPointerLock(); await picture(); assert.ok(lost.length > 1, 'also when that was before anybody knew that it was there');
+  m.want(false); m.want(true); await picture(); const n = lost.length; m.want(false); m.want(true); await picture(); await picture(); assert.deepEqual([m.captured, lost.length], [true, n], 'a question that is gone at once is no Esc: the mouse comes back by itself');
 });

@@ -7,9 +7,11 @@ import { makeAircraft } from './aircraft.ts';
 import { bump, collide } from './bump.ts';
 import { Car, type Help, type VehicleData } from './car.ts';
 import { colorFor, hexOf } from './colors.ts';
-import { Chase, Follow, type FollowOptions, where } from './drivers.ts';
+import { Chase, type ChaseOptions, Follow, type FollowOptions, where } from './drivers.ts';
 import { Feel } from './feel.ts';
+import { Line } from './line.ts';
 import { Fleet } from './look.ts';
+import type { Sleeves } from './cloth.ts';
 import { type Livery, liveryFor } from './livery.ts';
 import { registerVehicleLoader } from './load.ts';
 import { plateFor } from './plates.ts';
@@ -17,15 +19,17 @@ import { Race, type RaceOptions, roadOf, type Track } from './race.ts';
 import { shine } from './shine.ts';
 import { Blocks } from './solid.ts';
 import { type DriveSpec, tuned, TUNES } from './spec.ts';
-import { Traffic, type TrafficOptions } from './traffic.ts';
+import { type Flow, Traffic, type TrafficOptions } from './traffic.ts';
 import { agedData, blows, type Wear, wearOf } from './wear.ts';
 registerVehicleLoader();
 
-export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** The inside of the player's car: colour of dashboard, doors and seats ('#171615', black vinyl), or { color, shine }: 0 matt, 1 polished, so that street lamps run across it. */ cabin?: string | { color?: string; shine?: number }; /** What whoever drives it wears: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier', or a colour for the sleeves that suit the car: '#5a2320'. */ sleeves?: Sleeves; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
 /** What a road vehicle tells on top of what every vehicle has. */
 export interface RoadVehicle extends Vehicle {
   /** 0 showroom .. 1 barn find. */ dirt: number; /** Emergency lights without the siren. */ beacon: boolean;
   /** Tyres sliding: 0 rolling .. 1 gone. */ readonly slide: number; /** Sideways g, to the right. */ readonly lateral: number;
+  /** The inside: '#3a2f26', or { color, shine }. */ get cabin(): { readonly color: string; readonly shine: number }; set cabin(o: string | { color?: string; shine?: number });
+  /** What whoever drives it wears: 'suit', '#5a2320'; null: what suits the car. */ sleeves: Sleeves | null;
   readonly onGround: boolean; readonly upsideDown: boolean; /** What the front wheels stand on: 'asphalt', 'grass', 'gravel', ... */ readonly surface: Surface;
   /** Engine off, nobody in it. */ parked: boolean; /** How easily it breaks: 1 like the real thing, 0.3 for a film hero. */ fragile: number;
   /** What captions, lists and race graphics call it. */ name: string; /** Race number, racing cars only. */ number: number | null; /** How it is painted, racing cars only. */ readonly livery: Livery | null; /** How well it sits in the slipstream of the car in front, 0..1. */ readonly draft: number;
@@ -39,10 +43,12 @@ declare module '../contract.ts' {
     add(id: string, o: AddOptions): RoadVehicle;
     /** Grid, countdown, laps or distance, places, gaps, finish. `yield race` waits for the end. */
     race(where: Route | Track, o: RaceOptions): Race;
-    /** Follows a road or a track; a whole track may be passed as well. */
+    /** Follows a road's lane, or its racing line from 150 km/h on; a whole track may be passed as well. */
     follow(route: Route | Track, o?: FollowOptions): Driver;
-    /** Ordinary cars along a road around the camera; `cars` are all of them. */
-    traffic(route: Route, o: TrafficOptions): { readonly count: number; readonly cars: readonly RoadVehicle[]; stop(): void };
+    /** Hunts a car or a person: through the traffic of a road, or along the way they take. Lasts as long as they are not caught. */
+    chase(target: Target, o?: ChaseOptions): Driver;
+    /** Ordinary cars along a road around the player. `cars` are all of them; `stop()` takes them all off the road at once. */
+    traffic(route: Route, o: TrafficOptions): Flow;
     /** How much the player's car helps: 'easy', 'normal' or 'off'. */
     help: Help;
   }
@@ -89,7 +95,7 @@ export class Vehicles implements VehiclesPart {
       else if (typeof o.speed === 'number' && Math.abs(o.speed) > most) fail('vehicles.add', `it would start at ${Math.round(o.speed * 3.6)} km/h`, `speed is in metres per second: ${Math.round(o.speed)} km/h is speed: ${Math.round(o.speed / 3.6)}, or write kmh: ${Math.round(o.speed)}.`);
     }
     if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o as any); this.flying.push(a); return a; }
-    return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', livery: 'object?', extra: 'boolean?' }));
+    return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', livery: 'object?', extra: 'boolean?', cabin: 'any?', sleeves: 'any?' }));
   }
   private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
 
@@ -97,7 +103,7 @@ export class Vehicles implements VehiclesPart {
   make(id: string, o: AddOptions): Car {
     const it = this.item(id, 'vehicles.add'), rng = this.g.rng.fork(`${id}|${this.made++}`), wear = wearOf(o.wear ?? it.data?.wear, 'vehicles.add'), kind = (it.data?.like as string | undefined) ?? id; this.assets.get(kind, 'vehicle', 'vehicles.add');
     let data = (kind === id ? it.data : { ...this.item(kind, 'vehicles.add').data, ...it.data }) as VehicleData; if (wear) data = agedData(wear, data);
-    let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (o.tune[k] === undefined) continue; else if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k]! >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); spec = tuned(spec, Object.fromEntries(Object.entries(o.tune).filter(([, x]) => x !== undefined)) as Record<string, number>); }
+    let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (o.tune[k] === undefined) continue; else if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k]! >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); const W = data.wheels as Record<string, number[]>; spec = tuned(spec, Object.fromEntries(Object.entries(o.tune).filter(([, x]) => x !== undefined)) as Record<string, number>, (spec.layout === 'fwd' ? W.fl ?? W.f : W.rl ?? W.r)?.[3]); }
     const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng });
     if (!o.color && data.colors) car.color = colorFor(data.colors, rng); car.plate = o.plate ?? plateFor(data.plate ?? null, rng, id); car.dirt = o.dirt ?? Math.min(1, Math.max(0.04, 0.3 + rng.bell(0.2)));
     if (o.livery?.number !== undefined && o.number === undefined) o = { ...o, number: o.livery.number };
@@ -106,24 +112,30 @@ export class Vehicles implements VehiclesPart {
     if (data.livery) { car.livery = liveryFor(o.livery, o.color === undefined ? undefined : hexOf(String(o.color)), rng.fork('livery'), this.all.map((c) => c.livery)); car.color = car.livery.base; if (data.numbers?.ink === 'black') { car.livery.ink = o.livery?.ink ?? '#141416'; car.livery.edge = o.livery?.edge ?? '#f1eee5'; } }
     else if (o.livery) { const { town, ...more } = o.livery; if (!data.town || typeof town !== 'string' || !town || Object.keys(more).length) fail('vehicles.add', `"${id}" cannot wear that livery`, 'colours, design and sponsors are for stock_car and touring_car; police cars and taxis take { town: \'Harlan County\' }.'); car.town = town; }
     car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
+    if (o.cabin !== undefined) car.cabin = o.cabin as string; if (o.sleeves != null) car.sleeves = o.sleeves;
     if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
     this.all.push(car);
     return car;
   }
 
   follow(where: Route | Track, o: FollowOptions = {}): Driver {
-    const route = roadOf(where), v = options('vehicles.follow', o, { kmh: 'positive?', skill: ['number', 0.75], lane: 'integer?', overtake: ['boolean', true] });
+    const route = roadOf(where), v = options('vehicles.follow', o, { kmh: 'positive?', skill: ['number', 0.75], lane: 'integer?', overtake: ['boolean', true], duel: 'any?', ahead: 'number?', help: 'number?' });
     if (typeof route?.at !== 'function') fail('vehicles.follow', 'the first argument is not a route', 'pass the route a place gives you: g.vehicles.follow(road.route, { kmh: 90 }).');
     if (v.lane !== undefined && (v.lane < 0 || v.lane >= route.lanes)) fail('vehicles.follow', `lane is ${v.lane}`, `this road has ${route.lanes} lanes: 0 is the leftmost, ${route.lanes - 1} the rightmost.`);
-    return new Follow(this, route, v);
+    if (v.duel === undefined && (v.ahead !== undefined || v.help !== undefined)) fail('vehicles.follow', `${v.ahead !== undefined ? 'ahead' : 'help'} is given, but no car to duel with`, 'name it: g.vehicles.follow(road.route, { kmh: 260, duel: car, ahead: 40 }).'); if (v.duel !== undefined && !this.all.includes(v.duel as Car)) fail('vehicles.follow', 'duel is not a car on the road', 'pass the one he drives against: duel: car.'); if (v.help !== undefined && !(v.help >= 0 && v.help <= 1)) fail('vehicles.follow', `help is ${v.help}`, 'it is a share of its power: 0 none, 0.1 a tenth, 1 twice as strong.');
+    if (v.duel !== undefined && (v.lane !== undefined || (v.kmh ?? 400) < 150)) fail('vehicles.follow', 'a duel is driven fast and on the racing line', 'leave out lane and give kmh: 150 or more.');
+    this.know(route); return new Follow(this, route, v);
   }
-  chase(target: Target, o: { distance?: number; ram?: boolean; skill?: number } = {}): Driver {
-    const v = options('vehicles.chase', o, { distance: ['positive', 12], ram: ['boolean', false], skill: ['number', 0.8] });
+  /** Roads that somebody drives on: a chase leads along them. @internal */ readonly roads: Line[] = [];
+  private know(route: Route): void { const l = Line.of(route); if (!this.roads.includes(l)) this.roads.push(l); }
+  chase(target: Target, o: ChaseOptions = {}): Driver {
+    const v = options('vehicles.chase', o, { distance: ['positive', 12], ram: ['boolean', false], skill: ['number', 0.95], help: 'number?', route: 'any?' });
     if (!target || !((target as any).position instanceof Vector3)) fail('vehicles.chase', 'there is nobody to chase', 'pass a vehicle, a person or an object: police.driver = g.vehicles.chase(suspect).');
-    return new Chase(this, target, v);
+    const route = v.route === undefined ? undefined : roadOf(v.route as Route); if (route !== undefined && typeof route?.at !== 'function') fail('vehicles.chase', 'route is not a route', 'pass the one a place gives you: route: road.route.'); if (v.help !== undefined && !(v.help >= 0 && v.help <= 2)) fail('vehicles.chase', `help is ${v.help}`, 'it is a share of its power: 0 none, 0.25 a quarter, 1 twice as strong. Without it he is as strong as the one he hunts.');
+    return new Chase(this, target, { ...v, route });
   }
-  traffic(route: Route, o: TrafficOptions): { readonly count: number; /** All of them, near and far. */ readonly cars: readonly RoadVehicle[]; stop(): void } { const t = new Traffic(this, route, o, this.flows.length); this.flows.push(t); return t; }
-  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); for (const x of this.races) if (x.done) x.clear(); this.races = this.races.filter((x) => !x.done); this.races.push(r); return r; }
+  traffic(route: Route, o: TrafficOptions): Flow { const t = new Traffic(this, route, o, this.flows.length); this.know(route); this.flows.push(t); return t; }
+  race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.know(roadOf(where)); for (const x of this.races) if (x.done) x.clear(); this.races = this.races.filter((x) => !x.done); this.races.push(r); return r; }
 
   /** Kinds for ordinary traffic: the ones named, or whatever everyday vehicles the game has loaded. */
   trafficIds(ids?: readonly string[]): readonly string[] {

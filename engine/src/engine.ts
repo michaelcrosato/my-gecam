@@ -11,7 +11,6 @@ import { LIGHT_QUALITY } from './light/lighting.ts';
 import { RayWorld } from './light/rays.ts';
 import { Sky } from './light/sky.ts';
 import { openDevice, openRenderer } from './render/device.ts';
-import { rememberPlaces } from './render/gbuffer.ts';
 import { MaterialTable } from './render/materials.ts';
 import { SceneSync } from './render/sync.ts';
 import { View } from './render/view.ts';
@@ -155,7 +154,6 @@ export class Engine {
     waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
     if (!this.view.settling) this.show();
-    rememberPlaces(this.scene);
     return Promise.all(waits).then(() => undefined);
   }
 

@@ -54,7 +54,7 @@ function hook(s: Session): void {
   };
   s.engine.gpu.profile = true;
   s.replays = false; s.asPlayer = true; s.args = (globalThis as any).__gecamTools?.args ?? {};
-  let tail = 60;
+  let tail = 60; const spent = { step: 0, draw: 0 };
   (globalThis as any).gecam = {
     session: s,
     load: () => s.load(),
@@ -70,14 +70,14 @@ function hook(s: Session): void {
       const view = Math.round(warm * 60), all = Math.round(seconds * 60);
       for (let left = all, still = 0, i = 1; left > 0; i++) {
         if (s.run.over) { if (tail === 0) break; left = Math.min(left, tail); tail = 0; } // a second of aftermath, then the run is done
-        const was = s.run.time; s.step(); const goes = s.run.time > was, seen = left <= view;
+        const was = s.run.time, began = performance.now(); s.step(); spent.step += (performance.now() - began - spent.step) * 0.02; const goes = s.run.time > was, seen = left <= view;
         if (goes) { left--; still = 0; if (left === view - 1 && all > view) s.engine.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
-        if (left < view && s.engine.due) { await s.engine.draw(); const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.view.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.view.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
         if (i % 240 === 0) await new Promise((r) => setTimeout(r));
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, rays: s.engine.rays.stats }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats }),
     photo: (w = 960, h = 720) => png(w, h),
   };
 }

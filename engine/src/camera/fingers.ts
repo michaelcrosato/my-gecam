@@ -28,7 +28,7 @@ export class Fingers {
     const most = cam.view.model.lens.zoom; if (most <= 1 || i.typeOf('zoom') !== 'axis') return;
     // In a game on foot the rocker is an extra of the machine: reading it here does not ask for a rocker on the glass of a phone.
     const asked = i.asked as Set<string>, had = asked.has('zoom'), v = i.value('zoom') as number; if (!had && this.set('walk')) asked.delete('zoom');
-    if (v && !cam.handed) cam.motor(clamp(cam.zooming * 2 ** (v * 1.5 * dt), 1, most));
+    if (v && !cam.handed) cam.motor(clamp(cam.zooming * 2 ** (v * 1.5 * dt), Math.min(1, cam.rest), most));
   }
   private cameraman(dt: number, i: any, cam: Cam): void {
     const e = cam.view.electronics;
@@ -40,6 +40,6 @@ export class Fingers {
   private seat(dt: number, i: any, h: Mounted, cam: Cam): void {
     const e = i.typeOf('glance') === 'vector' ? (i.vector('glance') as { x: number; y: number }) : { x: 0, y: 0 }, k = 1 - Math.exp(-dt * 7), t = this.turn;
     t.yaw += (e.x * 70 - t.yaw) * k; t.pitch += (e.y * 24 - t.pitch) * k; h.glance = Math.abs(t.yaw) + Math.abs(t.pitch) > 0.05 ? t : null;
-    const want = i.typeOf('zoom') === 'button' && i.held('zoom') && cam.view.model.lens.zoom > 1.5; if (want !== this.closer) { this.closer = want; if (!cam.handed) cam.motor(want ? 2.4 : 1); }
+    const want = i.typeOf('zoom') === 'button' && i.held('zoom') && cam.view.model.lens.zoom > 1.5; if (want !== this.closer) { this.closer = want; if (!cam.handed) cam.motor((want ? 2.4 : 1) * cam.rest); }
   }
 }

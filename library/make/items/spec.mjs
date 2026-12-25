@@ -45,7 +45,7 @@ export const ITEMS = {
     about: 'American army assault rifle, black, 30 rounds, 1970s to 90s (99 cm)', tags: ['gun', 'weapon', 'army', 'soldier', 'war', 'automatic'],
   },
   rifle_ak: {
-    file: 'rifle_ak', turn: back, scale: 1.19, gripAt: [-0.0048, 0.0095, -0.093], tris: 9000, hold: 'long', ...by('quick_loop', '46a36e92379341d495fdcd7750a7ebc3', 'AK-47 (Assault rifle)'),
+    file: 'rifle_ak', turn: back, scale: 1.19, gripAt: [-0.0048, 0.0095, -0.093], tris: 9000, hold: 'long', ...by('quick_loop', '46a36e92379341d495fdcd7750a7ebc3', 'AK-47 (Assault rifle)'), look: () => ({ rough: 0.45, sat: 0.6 }),
     // Off with the silencer, the rail and the optical sight: they are of another time.
     part: (c) => (c.lo[2] > 0.607 || (c.lo[1] > 0.1285 && c.hi[2] < 0.212) || (c.lo[0] > 0.011 && c.hi[0] < 0.017 && c.lo[1] > 0.083) ? 'drop' : (c.lo[1] < -0.0595 && c.lo[2] > 0.107) || (c.hi[1] < 0.054 && c.lo[2] > 0.115 && c.hi[2] < 0.31) ? 'mag' : 'body'),
     at: { muzzle: [0, 0.095, 0.612], eject: [-0.019, 0.11, 0.18], sight: [0, 0.152, 0.256], grip2: [0, 0.086, 0.327] },
@@ -59,7 +59,8 @@ export const ITEMS = {
   machine_gun: {
     file: 'm249', length: 1.04, grip: [0, -0.058, -0.213], tris: 9000, hold: 'long', ...by('Kendrick Russell', 'bf0105376a2d4c37926f3ce95316460d', 'M249 Machine Gun'),
     part: (c) => (c.n === 664 || c.n === 290 || c.n === 180 || c.n === 56 ? 'drop' : c.n === 190 ? 'bipod' : c.n === 220 || c.n === 140 ? 'mag' : 'body'),
-    pivot: { bipod: [0, 0.058, 0.551] }, pose: { bipod: up(82) }, at: { muzzle: [0, 0.151, 0.734], eject: [-0.035, 0.1, 0.17], sight: [0, 0.228, -0.06], grip2: [0, 0.088, 0.36] },
+    pivot: { bipod: [0, 0.058, 0.551] }, pose: { bipod: up(82) }, rest: [['z', 90], ['x', -7]], bits: [[-0.05, -0.03, 0.535], [0.05, 0.01, 0.565]], // lies on the stock and one leg; two pins of the unfolded legs would hang in the air
+    at: { muzzle: [0, 0.151, 0.734], eject: [-0.035, 0.1, 0.17], sight: [0, 0.228, -0.06], grip2: [0, 0.088, 0.36] },
     about: 'Belt-fed light machine gun with box magazine, 1984 on (1.04 m)', tags: ['gun', 'weapon', 'army', 'soldier', 'war', 'automatic'],
   },
   grenade: {
@@ -94,7 +95,7 @@ export const ITEMS = {
     about: 'Red painted crowbar, chipped (66 cm)', tags: ['tool', 'weapon', 'burglar', 'club', 'iron'],
   },
   bat: {
-    file: 'bat', turn: [['y', 90]], length: 0.84, grip: [0, 0, -0.33], hold: 'club', maps: [512, 512, 256], ...by('DVLT', '2669cf86386747449611396c0409db47', 'Baseball bat'), at: { grip2: [0, 0, 0.1], tip: [0, 0, 0.66] }, surface: 'wood',
+    file: 'bat', turn: [['y', 90]], length: 0.84, grip: [0, 0, -0.33], hold: 'club', maps: [512, 512, 256], ...by('DVLT', '2669cf86386747449611396c0409db47', 'Baseball bat'), look: () => ({ metal: 0 }), at: { grip2: [0, 0, 0.1], tip: [0, 0, 0.66] }, surface: 'wood',
     about: 'Wooden baseball bat with taped handle (84 cm)', tags: ['baseball', 'sport', 'weapon', 'club'],
   },
   extinguisher: {

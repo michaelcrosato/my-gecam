@@ -74,6 +74,12 @@ patch('temporal', 'let e = textureLoad(cur, q, 0);', 'let e = sane4(textureLoad(
 patch('temporal', 'let m = textureLoad(histM, t, 0);', 'let m = sane4(textureLoad(histM, t, 0));');
 patch('temporal', 'h += textureLoad(hist, t, 0).xyz * u;', 'h += sane3(textureLoad(hist, t, 0).xyz) * u;');
 patch('gi', 'textureStore(outGi, id.xy, sum / $GI_SPP.0);', 'textureStore(outGi, id.xy, sane4(sum / $GI_SPP.0));');
+// Where roughness varies over a surface, a hard change from one way of computing to the other shows as a blot with a sharp edge.
+patch('brdf', 'const SPEC_TRACED = 0.3;', `const SPEC_TRACED = 0.3;
+/// How much of a lamp's highlight comes from the lamp itself; the rest is seen in the reflection. A hard change would show as a blot wherever roughness varies.
+fn lampShare(rough: f32) -> f32 { return smoothstep(SPEC_TRACED - 0.06, SPEC_TRACED + 0.06, rough); }`);
+patch('reflect', 'L = select(q.emit / frame.white, vec3f(0.0), isLamp && s.rough >= SPEC_TRACED) + q.albedo', 'L = q.emit / frame.white * select(1.0, 1.0 - lampShare(s.rough), isLamp) + q.albedo');
+patch('composite', 'env * select(e, r.xyz, s.rough < 0.6)', 'env * mix(r.xyz, e, smoothstep(0.42, 0.6, s.rough))');
 // three.js lets nothing be smoother than 0.0525: below that a mirror was meant.
 patch('reflect', 'let d = reflect(-v, sampleVndf(s.n, v, s.rough, vec2f(u.x * 0.9, u.y)));', 'let d = reflect(-v, select(sampleVndf(s.n, v, s.rough, vec2f(u.x * 0.9, u.y)), s.n, s.rough < 0.0555)); // three.js lets nothing be smoother than 0.0525: below that a mirror was meant');
 patch('reflect', /textureStore\(outSpec, px, (vec4f\(L \* .*), t\)\);/, 'textureStore(outSpec, px, sane4($1, t)));');

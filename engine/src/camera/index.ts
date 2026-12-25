@@ -23,13 +23,15 @@ class Rig {
   readonly eye: Eye;
   protected g: Game;
   protected zoomTo = 1;
+  /** The lens of the present mount, as a zoom: 1 the machine's own, less a wider one screwed on for a narrow cabin. The zoom comes back to it. */
+  rest = 1;
   protected seed = 1;
   constructor(g: Game, view: View, eye: Eye) { this.g = g; this.view = view; this.eye = eye; }
   /** The game has set the zoom itself. */
   protected byHand = false;
   /** Height of the sun: sine of its altitude, below 0 at night. */
   private get sun(): number { const s = this.g.engine.sky as any; return this.g.sky.night ? -1 : s.keyDir.y; }
-  protected set(h: Holder): void { this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = 1; }
+  protected set(h: Holder): void { this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = this.rest = 1; }
   protected target(x: Target | Place, where: string): Target | Vector3 {
     if (isTarget(x)) return x;
     if (x === null) fail(where, 'the target is null: the player has no body to film', "give him one: g.player.walk({ as: 'man_checked_shirt' }).");
@@ -44,7 +46,8 @@ class Rig {
     if (typeof at === 'string') { if (!car) fail('cam.mount', `"${at}" is a mount name, but this is not a vehicle`, 'give the point in the object\'s own space instead: [x, y, z].'); base = car.mount(at); } else where.fromArray(at);
     const h = new Mounted(base, where, v.look, Math.min(1, Math.max(0, v.stiff)), () => ({ rpm: car?.rpm ?? 0, load: car ? Math.abs(car.controls.throttle) : 0, rough: car ? Math.min(3, Math.abs(car.speed) / 45 + Math.max(0, Math.abs(car.speed) - 50) / 80) : 0 }), this.seed++);
     h.upright = car?.object ?? null; this.set(h); this.view.electronics.outlook = !!car;
-    if (v.fov) this.zoom(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / Math.tan((v.fov * Math.PI) / 360), { snap: true });
+    const fov = v.fov ?? (typeof at === 'string' ? (base.userData.fov as number | undefined) : undefined); // some mounts bring a lens of their own
+    if (fov) { this.motor(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / Math.tan((fov * Math.PI) / 360)); this.rest = this.view.electronics.zoom = this.zoomTo; if (v.fov) this.by = this.g.time; }
   }
   /** Somebody unseen walks along these places with the camera and looks at something, or where he goes. */
   along(way: readonly Place[], look: Target | Place | null = null, o: { seconds?: number; hold?: string; height?: number; stress?: number } = {}): Walker {
@@ -53,14 +56,15 @@ class Rig {
   }
   tripod(at: Place, look: Target | Place): void { const p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 1.5; this.set(new Stand(p, this.target(look, 'cam.tripod'), { human: true }, this.seed++)); }
   wall(at: Place, look: Place, o: { pan?: number } = {}): void { const v = options('cam.wall', o, { pan: ['number', 0] }), p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 2.8; this.set(new Stand(p, this.target(look, 'cam.wall'), { human: false, sweep: v.pan }, this.seed++)); }
-  film(who: Target | null, o: { style?: string; distance?: number; side?: string; mic?: boolean } = {}): void {
+  film(who: Target | readonly [Target, Target] | null, o: { style?: string; distance?: number; side?: string; mic?: boolean } = {}): void {
     const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?', mic: ['boolean', true] });
-    const t = this.target(who as Target, 'cam.film');
+    const two = Array.isArray(who) && typeof who[0] !== 'number' ? (who as unknown as Target[]) : null; if (two && (two.length !== 2 || two[0] === two[1])) fail('cam.film', two.length === 2 ? 'it is the same person twice' : `${two.length} subjects`, 'one, or two who belong into one picture: g.cam.film([dale, norm]). For more, film the middle one.');
+    const t = this.target((two ? two[0] : who) as Target, 'cam.film'), mate = two ? this.target(two[1], 'cam.film') : null; if (mate instanceof Vector3) fail('cam.film', 'the second subject is a fixed place', 'film two people, or somebody and a thing; to show a place use g.cam.attend(place).');
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
     (this.g.sound as any).wears = v.mic && /^(?:cops|news|documentary)$/.test(v.style) && /^(?:betacam|film16color)$/.test(this.view.model.id) && typeof (t as any).say === 'function' ? t : null; // the sound man's wireless microphone
     const style = { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, now = this.holder;
-    if (!this.cutting && now instanceof Operator && now.films(t, style.hold)) return now.change(style); // the same man walks to where he can film it that way
-    this.set(new Operator(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => { this.late = true; }));
+    if (!this.cutting && now instanceof Operator && now.films(t, style.hold)) { now.change(style); now.with(mate as Target | null); return; } // the same man walks to where he can film it that way
+    const man = new Operator(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => { this.late = true; }); man.with(mate as Target | null); this.set(man);
   }
   helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(this.g, t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
   trackside(road: Route | { route: Route }, who: Target | (() => Target), o: { every?: number } = {}): void {

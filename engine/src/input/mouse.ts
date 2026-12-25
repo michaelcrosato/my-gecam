@@ -11,7 +11,9 @@ export class MouseCapture {
   private wanted = false;
   private el: HTMLElement | null = null;
   private pending = false;
-  private releasing = false;
+  /** How often it was handed over, and the last of those times that we gave it back ourselves. */
+  private turn = 0;
+  private gave = -1;
   private rawRefused = false;
   private retry: ReturnType<typeof setTimeout> | undefined;
   private readonly doc: Document;
@@ -39,7 +41,7 @@ export class MouseCapture {
   }
   /** Is the mouse ours? The browser knows before its event comes: that one waits for the next picture, and a slow machine takes its time for it. */
   private get holds(): boolean { return this.el !== null && this.doc.pointerLockElement === this.el; }
-  private release(): void { this.releasing = true; this.doc.exitPointerLock(); }
+  private release(): void { this.gave = this.turn; this.doc.exitPointerLock(); }
   /** Returns true when this press was used to capture the mouse, so it must not also fire the gun. */
   press(target: EventTarget | null): boolean {
     if (!this.needsClick || !this.el || !(target instanceof Node) || !(this.el === target || this.el.contains(target))) return false;
@@ -52,12 +54,12 @@ export class MouseCapture {
   take(): { dx: number; dy: number } { const m = { dx: this.dx, dy: this.dy }; this.dx = 0; this.dy = 0; return m; }
 
   private changed(): void {
-    const was = this.captured;
-    this.captured = this.holds;
-    this.dx = 0; this.dy = 0; if (this.captured) this.vain = 0;
-    const ours = this.releasing; this.releasing = false;
-    if (this.captured && !this.wanted) this.release(); // it came too late
-    else if (was && !this.captured && !ours && this.wanted) this.onLost();
+    this.captured = this.holds; this.dx = 0; this.dy = 0;
+    if (this.captured) { this.vain = 0; if (!this.wanted) this.release(); return; } // it came too late
+    if (!this.wanted) return;
+    // Gone although the game wants it. We gave it back ourselves for something that was open for a moment only: ask again. Else it was the
+    // player's Esc, which Chrome may keep to itself; also when it came so soon that nobody has told us yet that we had the mouse.
+    if (this.gave === this.turn) void this.lock(); else this.onLost();
   }
   private async lock(): Promise<void> {
     if (!this.el || this.captured || this.pending) return;
@@ -70,6 +72,7 @@ export class MouseCapture {
         }
       }
       if (this.rawRefused) { await this.el.requestPointerLock(); this.raw = false; }
+      this.turn++;
     } catch (e) {
       // NotAllowedError: no click yet. SecurityError: Chrome refuses for 1.25 s after Esc; try once more after that.
       if ((e as Error).name === 'SecurityError' && this.wanted) this.retry = setTimeout(() => { if (this.wanted) void this.lock(); }, 1300);

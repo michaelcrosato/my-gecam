@@ -24,6 +24,8 @@ function bare(file: string): Uint8Array<ArrayBuffer> {
   let t = JSON.stringify(j); while (t.length % 4) t += ' '; const head = Buffer.alloc(20); head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + t.length + bin.length, 8); head.writeUInt32LE(t.length, 12); head.write('JSON', 16); return new Uint8Array(Buffer.concat([head, Buffer.from(t), bin]));
 }
 export const CAST = ['soldier_desert', 'fighter_afghan', 'man_denim_jacket', 'woman_cardigan', 'police_vest', 'boy_blue_sweater', 'creature_tall', 'woman_long_hair'];
+/** One person who is not in the cast, as the engine reads him. */
+export const read = (id: string): Promise<Prototype> => readPerson({ id, ...index[id] }, bare(path.join(LIB, index[id].files.model)));
 /** Reads them all, once for each file of tests. */
 export const load = async (): Promise<void> => {
   for (const id in index) if (index[id].kind === 'motions') clips.set(id, readPack(new Uint8Array(zlib.inflateRawSync(fs.readFileSync(path.join(LIB, index[id].files.data))))));

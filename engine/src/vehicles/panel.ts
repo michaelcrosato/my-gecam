@@ -138,7 +138,7 @@ export class Panel {
   private lamps: Color;
 
   constructor(spec: PanelSpec, mats: { metal: Material; dark: Material; glass: Material }, glow = '#ffb070') {
-    this.spec = spec; this.lamps = new Color(glow);
+    const bezel = new MeshStandardMaterial({ color: '#2b2c2f', roughness: 0.34 }); this.spec = spec; this.lamps = new Color(glow);
     const kit = new Kit(), sheet = new Sheet(6, 4, 320), f = SPEED[spec.units][0], fast = speeds(spec);
     this.face = new MeshStandardMaterial({ roughness: 0.62 }); this.white = new MeshStandardMaterial({ color: '#efe8d6', roughness: 0.6 });
     const orange = new MeshStandardMaterial({ color: '#e8762a', roughness: 0.55 }), black = new MeshStandardMaterial({ color: '#0b0b0c', roughness: 0.5 });
@@ -148,9 +148,9 @@ export class Panel {
       const r = size / 2, deep = -0.007, small = size < 0.07, uv = sheet.add(FACES[id](spec)), rim = Math.min(r * 0.125, 0.0058);
       if (id !== 'horizon') kit.disc('face', [x, y, deep], r * 0.97, 40, uv); this.hollow.push([x, y, r]);
       // Case, bezel with its bright worn edge, four screws, pane.
-      kit.ring('dark', [x, y, 0], [[r * 0.965, deep], [r * 0.965, 0.0035], [r, 0.0062], [r + rim * 0.56, 0.0055], [r + rim * 0.96, 0.002], [r + rim, -0.001]], 40);
-      kit.ring('metal', [x, y, 0], [[r * 0.985, 0.0052], [r * 1.0, 0.0068], [r * 1.02, 0.0062]], 40);
-      if (!small) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) kit.disc('metal', [x + a * r * 0.93, y + b * r * 0.93, 0.0015], 0.0034, 10);
+      kit.ring('bezel', [x, y, 0], [[r * 0.965, deep], [r * 0.965, 0.0035], [r, 0.0062], [r + rim * 0.56, 0.0055], [r + rim * 0.96, 0.002], [r + rim, -0.001]], 40, undefined, true);
+      kit.ring('metal', [x, y, 0], [[r * 0.985, 0.0052], [r * 1.0, 0.0068], [r * 1.02, 0.0062]], 40, undefined, true);
+      if (!small) for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) kit.disc('dark', [x + a * r * 0.93, y + b * r * 0.93, 0.0015], 0.0034, 10);
       kit.disc('glass', [x, y, 0.0045], r * 0.98, 28, undefined, 0.0016);
       const pin = (key: string, geo: BufferGeometry, map: (v: number) => number, speed: number, damp = 0.75, tremble = 0.4, z = 0.0016, mat: Material = this.white, dx = 0, dy = 0) => { const m = new Mesh(geo, mat); m.position.set(x + dx, y + dy, deep + z); m.userData.solid = false; this.object.add(m); this.hands.set(key, new Hand(m, map, speed, damp, tremble)); return m; };
       const hub = (dx = 0, dy = 0, h = 0.0036, rr = 0.052) => kit.disc('dark', [x + dx, y + dy, deep + h], Math.max(0.0028, size * rr), 14);
@@ -180,7 +180,7 @@ export class Panel {
     const map = sheet.texture(); this.face.map = map; this.face.emissiveMap = map; this.face.emissive.set(glow); this.face.emissiveIntensity = 0; this.white.emissive.set(glow); this.white.emissiveIntensity = 0;
     this.orange = orange; orange.emissive.set('#ff6a20'); orange.emissiveIntensity = 0;
     if (this.horizonMat) { this.horizonMat.emissiveMap = this.horizonMat.map; this.horizonMat.emissive.set(glow); this.horizonMat.emissiveIntensity = 0; }
-    this.object.add(kit.build({ face: this.face, dark: mats.dark, metal: mats.metal, glass: mats.glass, white: this.white, orange, ...(this.low ? { low: this.low } : {}) }));
+    this.object.add(kit.build({ face: this.face, bezel, dark: mats.dark, metal: mats.metal, glass: mats.glass, white: this.white, orange, ...(this.low ? { low: this.low } : {}) }));
   }
   private orange!: MeshStandardMaterial;
   private horizonMat: MeshStandardMaterial | null = null;
@@ -227,12 +227,12 @@ const FACES: Record<DialId, (s: PanelSpec) => (c: C2) => void> = {
   speed: (s) => (c) => {
     const q = speeds(s), f = SPEED[s.units][0], m = s.marks, to = (v: number) => q.at(v * f), step = q.big / 4;
     band(c, to(m.flapsLow), to(m.flapsHigh), '#efe9d8', 78, 6); band(c, to(m.stall), to(m.caution), GREEN, 92, 17); band(c, to(m.caution), to(m.never), YELLOW, 92, 17);
-    for (let v = Math.ceil(q.lo / step) * step; v <= q.hi; v += step) { const b = v % q.big === 0; bar(c, q.at(v), 101, b ? 72 : 82, INK, b ? 8 : 4); if (b) at(c, String(v), q.at(v), v >= 100 ? 47 : 51, v >= 100 ? 32 : 37); }
+    for (let v = Math.ceil(q.lo / step) * step; v <= q.hi; v += step) { const b = v % q.big === 0; bar(c, q.at(v), 101, b ? 72 : 82, INK, b ? 8 : 4); if (b) at(c, String(v), q.at(v), v >= 100 ? 46 : 49, v >= 100 ? 33 : 42); }
     bar(c, to(m.never), 102, 66, RED, 10); word(c, SPEED[s.units][1], 0, -76, 17); age(c);
   },
-  altitude: () => (c) => { scale(c, 0, 360, 50, 5, (i) => String(i), 29, 69); c.fillStyle = '#8f8a78'; c.fillRect(-47, -46, 94, 36); word(c, 'FEET', 0, 32, 20); age(c); },
-  fuel: () => (c) => { band(c, -118, -88, RED, 91, 20); for (let i = 0; i <= 8; i++) bar(c, -118 + 29.5 * i, 101, i % 4 ? (i % 2 ? 86 : 78) : 72, INK, i % 4 ? 5 : 10); at(c, 'E', -118, 50, 45); at(c, 'F', 118, 50, 45); word(c, 'FUEL', 0, 70, 30); c.fillStyle = '#8f8a78'; c.beginPath(); c.arc(0, 36, 12, 0, 7); c.fill(); age(c); },
-  climb: (s) => (c) => { const L = s.turbine ? [0, 2, 4, 6] : [0, 5, 10, 15, 20], k = L.length - 1; for (const g of [1, -1]) for (let i = 0; i <= k * 4; i++) { const a = -90 + (g * 172 * i) / (k * 4), b = i % 4 === 0; bar(c, a, 100, b ? 76 : 87, INK, b ? 8 : 4); if (b && (i || g > 0) && (g > 0 || i < k * 4)) at(c, String(L[i / 4]), a, 57, 31); } word(c, 'CLIMB', 14, -20, 16); word(c, s.turbine ? 'x 1000' : 'x 100', 14, 22, 15); age(c); },
+  altitude: () => (c) => { scale(c, 0, 360, 50, 5, (i) => String(i), 34, 64); c.fillStyle = '#8f8a78'; c.fillRect(-47, -46, 94, 36); word(c, 'FEET', 0, 32, 20); age(c); },
+  fuel: () => (c) => { band(c, -118, -88, RED, 91, 20); for (let i = 0; i <= 8; i++) bar(c, -118 + 29.5 * i, 101, i % 4 ? (i % 2 ? 86 : 78) : 72, INK, i % 4 ? 5 : 10); at(c, 'E', -118, 48, 52); at(c, 'F', 118, 48, 52); word(c, 'FUEL', 0, 70, 30); c.fillStyle = '#8f8a78'; c.beginPath(); c.arc(0, 36, 12, 0, 7); c.fill(); age(c); },
+  climb: (s) => (c) => { const L = s.turbine ? [0, 2, 4, 6] : [0, 5, 10, 15, 20], k = L.length - 1; for (const g of [1, -1]) for (let i = 0; i <= k * 4; i++) { const a = -90 + (g * 172 * i) / (k * 4), b = i % 4 === 0; bar(c, a, 100, b ? 76 : 87, INK, b ? 8 : 4); if (b && (i || g > 0) && (g > 0 || i < k * 4)) at(c, String(L[i / 4]), a, 54, 36); } word(c, 'CLIMB', 14, -20, 16); word(c, s.turbine ? 'x 1000' : 'x 100', 14, 22, 15); age(c); },
   horizon: () => (c) => { for (const a of [-60, -45, -30, -20, -10, 0, 10, 20, 30, 45, 60]) bar(c, a, 99, a % 30 === 0 ? 81 : 87, INK, a % 30 === 0 ? 7 : 4); },
   turn: () => (c) => {
     for (const a of [-22, 0, 22]) { const [x, y] = spot(a, 78); c.save(); c.translate(x, y - 2); c.rotate(a * RAD); c.fillStyle = INK; if (a) { c.beginPath(); c.moveTo(-10, -12); c.lineTo(0, -22); c.lineTo(10, -12); c.lineTo(10, 7); c.lineTo(-10, 7); c.fill(); } else c.fillRect(-8, -20, 16, 27); c.restore(); }
@@ -242,10 +242,10 @@ const FACES: Record<DialId, (s: PanelSpec) => (c: C2) => void> = {
   },
   heading: () => () => {}, beacon: () => () => {},
   rpm: (s) => (c) => { if (s.turbine) { band(c, -140 + (280 * 50) / 110, -140 + (280 * 100) / 110, GREEN, 92, 17); scale(c, -140, 140, 22, 4, (i) => String(i * 20), 28, 52); word(c, '% RPM', 0, 74, 21); age(c); return; }
-    const to = (v: number) => -135 + (270 * v) / 3500; band(c, to(s.redline * 0.8), to(s.redline), GREEN, 92, 17); scale(c, -135, 135, 35, 10, (i) => String(i * 10), 38, 52); bar(c, to(s.redline), 102, 66, RED, 10); word(c, 'RPM', 0, 44, 26); word(c, 'x 100', 0, 68, 17); age(c); },
+    const to = (v: number) => -135 + (270 * v) / 3500; band(c, to(s.redline * 0.8), to(s.redline), GREEN, 92, 17); scale(c, -135, 135, 35, 10, (i) => String(i * 10), 45, 49); bar(c, to(s.redline), 102, 66, RED, 10); word(c, 'RPM', 0, 44, 26); word(c, 'x 100', 0, 68, 17); age(c); },
   rpm2: (s) => FACES.rpm(s),
   manifold: (s) => (c) => { if (s.turbine) { band(c, -140 + 280 * 0.3, -140 + 280 * 0.9, GREEN, 92, 17); scale(c, -140, 140, 20, 4, (i) => String(i * 20), 28, 52); word(c, 'TORQUE', 0, 76, 17); age(c); return; }
-    band(c, -140 + 280 * 0.24, -140 + 280 * 0.6, GREEN, 92, 17); scale(c, -140, 140, 25, 10, (i) => String(10 + i * 10), 38, 52); word(c, 'MANIF.', 0, 68, 22); word(c, 'IN. HG', 0, 88, 15); age(c); },
+    band(c, -140 + 280 * 0.24, -140 + 280 * 0.6, GREEN, 92, 17); scale(c, -140, 140, 25, 10, (i) => String(10 + i * 10), 45, 49); word(c, 'MANIF.', 0, 68, 22); word(c, 'IN. HG', 0, 88, 15); age(c); },
   torque2: (s) => FACES.manifold(s),
   oilPressure: small('OIL PR', ['0', '100'], [-10, 38], [-34, 52]), oilTemp: small('OIL T', ['75', '225'], [-20, 40], [52]), fuelLeft: small('LEFT', ['E', 'F'], null, [-62]), fuelRight: small('RIGHT', ['E', 'F'], null, [-62]), amps: small('AMPS', ['−', '+'], null), carbTemp: small('CARB', ['-30', '40'], null),
   suction: small('SUCT', ['0', '4', '8'], null, [], 130), outside: small('AIR °C', ['-40', '0', '40'], null, [], 130), flaps: small('FLAPS', ['0', '1', '2', '3'], null, [], 100),
@@ -278,8 +278,9 @@ export class SpiritCompass {
   private x = NaN;
   private v = 0;
   private tilt = [0, 0, 0, 0];
-  private mat: MeshStandardMaterial;
+  private mat: MeshStandardMaterial; private lamps: Color;
   constructor(mats: { dark: Material; metal: Material; glass: Material }, glow = '#ffb070') {
+    this.lamps = new Color(glow);
     const c = new OffscreenCanvas(1024, 64), g = c.getContext('2d')!; g.fillStyle = '#0c0d0f'; g.fillRect(0, 0, 1024, 64); g.fillStyle = INK; g.strokeStyle = INK; g.textAlign = 'center'; g.textBaseline = 'middle';
     for (let a = 0; a < 360; a += 5) { const x = (((a + 360) % 360) / 360) * 1024, b = a % 10 === 0; g.lineWidth = b ? 4 : 2; for (const o of [0, 1024]) { g.beginPath(); g.moveTo(x + o, 64); g.lineTo(x + o, b ? 48 : 54); g.stroke(); } }
     ['N', '3', '6', 'E', '12', '15', 'S', '21', '24', 'W', '30', '33'].forEach((t, i) => { g.font = `700 ${/[NESW]/.test(t) ? 50 : 42}px Arial, "Liberation Sans", sans-serif`; for (const o of [0, 1024]) g.fillText(t, (i / 12) * 1024 + o, 25); });
@@ -287,12 +288,14 @@ export class SpiritCompass {
     const cyl = new CylinderGeometry(0.0285, 0.0285, 0.029, 40, 1, true), uv = cyl.attributes.uv; // letter for heading h must sit where the back of the card is at heading h
     for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i)); for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i));
     this.card = new Mesh(cyl, this.mat); this.card.rotation.order = 'ZXY'; this.object.add(this.card);
-    const k = new Kit(); k.ring('dark', [0, 0, 0.012], [[0.0275, -0.004], [0.0275, 0.021], [0.031, 0.024], [0.037, 0.021], [0.0385, 0.004], [0.037, -0.02], [0.028, -0.043], [0, -0.05]], 32); k.box('dark', 0, 0.047, 0, 0.02, 0.03, 0.02); k.box('dark', 0, 0.064, 0, 0.05, 0.006, 0.034); k.box('dark', 0, -0.0415, 0.006, 0.046, 0.013, 0.024); k.disc('metal', [-0.012, -0.0415, 0.0185], 0.003, 8); k.disc('metal', [0.012, -0.0415, 0.0185], 0.003, 8); k.box('white', 0, 0, 0.0335, 0.0011, 0.05, 0.0008);
+    const k = new Kit(); k.ring('dark', [0, 0, 0.012], [[0, -0.049], [0.024, -0.043], [0.0335, -0.022], [0.0275, -0.002]], 24, undefined, true); k.ring('dark', [0, 0, 0.012], [[0.0275, -0.004], [0.0275, 0.021], [0.031, 0.024], [0.037, 0.021], [0.0385, 0.004], [0.037, -0.02], [0.028, -0.043], [0, -0.05]], 32); k.box('dark', 0, 0.047, 0, 0.02, 0.03, 0.02); k.box('dark', 0, 0.064, 0, 0.05, 0.006, 0.034); k.box('dark', 0, -0.0415, 0.006, 0.046, 0.013, 0.024); k.disc('metal', [-0.012, -0.0415, 0.0185], 0.003, 8); k.disc('metal', [0.012, -0.0415, 0.0185], 0.003, 8); k.box('white', 0, 0, 0.0335, 0.0011, 0.05, 0.0008);
     k.disc('glass', [0, 0, 0.034], 0.0275, 24, undefined, 0.004); const white = new MeshStandardMaterial({ color: '#e8e2d0', roughness: 0.6 }); this.object.add(k.build({ ...mats, white }));
   }
+  /** By day its figures are cream, in the light of the lamps amber. */
+  day = false;
   update(heading: number, light: number, dt: number, sideways: number, surge: number): void {
     if (Number.isNaN(this.x)) this.x = heading; let e = heading - this.x; e -= 360 * Math.round(e / 360);
     this.v += (e * 5 - this.v * 1.5 + sideways * 22) * dt; this.x += this.v * dt; const t = this.tilt; for (const [i, a] of [[0, sideways], [2, surge]] as const) { t[i + 1] += ((clamp(a * 14, -16, 16) - t[i]) * 60 - t[i + 1] * 4) * dt; t[i] += t[i + 1] * dt; }
-    this.card.rotation.set(t[2] * RAD, this.x * RAD, t[0] * RAD); this.mat.emissiveIntensity = light * 6;
+    this.card.rotation.set(t[2] * RAD, this.x * RAD, t[0] * RAD); this.mat.emissiveIntensity = light * 6; if (this.day) this.mat.emissive.copy(BY_DAY); else this.mat.emissive.copy(this.lamps);
   }
 }

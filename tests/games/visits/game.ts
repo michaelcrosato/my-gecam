@@ -16,7 +16,7 @@ export default game({
       rooms: () => g.place.rooms({ plan: 'LLLLLKKK\nLLLLLKKK\nLLLLHHHH\nBBBBHWWW\nBBBBHWWW\nBBBBHWWW' }),
     } as Record<string, () => ReturnType<typeof g.place.rowhouse>>;
     const name = ((globalThis as any).visit as string) ?? 'rowhouse', b = make[name](), rooms = Object.keys(b.rooms), outside = b.doors.filter((d) => d.rooms.includes('outside'));
-    const start = (b.spots.street ?? b.spots.clearing ?? b.spots.outside ?? b.spots.pavement ?? b.spots.door).clone(), strength = outside.map((d) => Math.max(1, d.strength));
+    const start = b.spots[['street', 'clearing', 'outside', 'pavement', 'door'].find((k) => k in b.spots)!].clone(), strength = outside.map((d) => Math.max(1, d.strength));
     const goals = [...rooms, ...Object.keys(b.spots).filter((k) => !rooms.includes(k) && !/table|bed$|counter|desk|^bed/.test(k) && !b.spots[k].equals(start))];
     g.player.walk({ at: start, facing: b.spots.door });
     return { b, name, goals, start, outside, strength, at: -1, since: 0, missed: [] as string[] };

@@ -56,7 +56,13 @@ export const TUNES: Record<string, string> = {
   power: 'engine power, 1 = as built', grip: 'tyre grip', mass: 'weight', brakes: 'brake force', gearing: 'above 1 = longer gears, more top speed', stiff: 'springs and dampers', drag: 'air drag',
   down: 'presses the car down at speed, 0 = none, 1 = race car', steer: 'steering lock', balance: 'above 1 turns in harder and slides its tail, below 1 pushes wide',
 };
-export function tuned(d: DriveSpec, t: Record<string, number>): DriveSpec {
+/** `radius`: of the driven wheels, metres. */
+export function tuned(d: DriveSpec, t: Record<string, number>, radius = 0.31): DriveSpec {
   const x = (k: string) => t[k] ?? 1, down = t.down ?? 0;
+  // A stronger engine alone would only run into its limiter: with it comes a longer top gear, unless the game sets `gearing` itself.
+  if (x('power') > 1 && t.gearing === undefined && d.gears.length > 1) {
+    const push = d.kw * x('power') * KW, c = 0.6 * d.cda * x('drag'), roll = 0.013 * d.mass * x('mass') * G; let v = 50; for (let i = 0; i < 40; i++) v += (Math.cbrt(Math.max(1, push - roll * v) / c) - v) * 0.5; // what air and tyres leave of it
+    const n = d.gears.length, last = d.gears[n - 1], k = (d.red * RPM * radius) / (last * d.final * v * 1.02), own = Math.max(k, (0.62 * d.gears[n - 2]) / last); if (k < 1) d = { ...d, gears: [...d.gears.slice(0, -1), last * Math.min(1, own)], final: d.final * Math.min(1, k / Math.min(1, own)) };
+  }
   return { ...d, kw: d.kw * x('power'), nm: d.nm * x('power'), grip: d.grip * x('grip'), mass: d.mass * x('mass'), brakes: d.brakes * x('brakes'), final: d.final / x('gearing'), ride: [d.ride[0] * x('stiff'), d.ride[1] * x('stiff')], damp: Math.min(0.9, d.damp * Math.sqrt(x('stiff'))), cda: d.cda * x('drag'), lift: [d.lift[0] - 0.5 * down, d.lift[1] - 0.6 * down], lock: Math.min(60, d.lock * x('steer')), roll: Math.min(0.85, Math.max(0.2, d.roll / x('balance'))) };
 }

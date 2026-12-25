@@ -189,6 +189,8 @@ export class Person implements Contract {
     if (name === 'reload') return this.reload(v.seconds ?? 2.2);
     const a = choose('person.act', 'movement', name.replace(/^act:/, ''), ACTS, 'See: ./gecam help people');
     if (!this.able) return FINISHED;
+    if (/^sit/.test(name) && !this.chosen && !this.seated && !this.seat && !this.driven && !this.seatBehind()) { const q = this.seatNear(); if (q) return this.sitOn(q.at, q.h, name); this.g.log(`${this.name} sits down where nothing to sit on is: person.sit(place) takes a seat further off`); } // a chair beside or before him does as well
+    if (name === 'lean_rail') { const q = this.railNear(); if (!q) return this.act('hands_in_pockets', o); this.trip?.end(); this.trip = null; this.slide = { to: q.at, left: 0.5 }; this.wantHeading = q.h; } // nobody leans on thin air
     if (this.child && /^(punch|jab|fight|box|threaten|fall|fire_once|surrender|surrender_kneel)$/.test(name)) this.refuse(`act('${name}')`);
     const woman = this.body.proto.sex === 'f', clip = this.people.clip((woman && a.f) || a.m, 'person.act'), then = a.then ? this.people.clip((woman && a.then[1]) || a.then[0], 'person.act') : null, keeps = v.loop ?? (a.stays && a.loops) ?? false;
     const upper = !!a.upper;
@@ -217,6 +219,25 @@ export class Person implements Contract {
   private neutral(): Clip { const f = this.body.proto.sex === 'f', old = this.body.proto.age > 74; return this.people.clip(old ? 'idle_old' : this.mood === 'angry' && !f ? 'm_idle_angry_01' : this.mood === 'drunk' ? 'm_idle_drunk_01' : this.mood === 'scared' ? (f ? 'f_idle_nervous_01' : 'm_idle_nervous_01') : f ? this.rng.pick(['f_idle_neutral_01', 'f_idle_neutral_02']) : this.rng.pick(['m_idle_neutral_01', 'm_idle_neutral_02', 'm_idle_neutral_03']), 'person'); }
   private settle(first: boolean): void { this.stand(first ? 0.01 : 0.4); if (first && this.idle) this.idle.w = 1; }
 
+  /** The seat has been chosen: nobody looks for another one. */
+  private chosen = false;
+  /** Does something to sit on stand right behind him? */
+  private seatBehind(): boolean { const y = this.object.rotation.y, p = this.position, g = this.g.world.ground(p.x - Math.sin(y) * 0.46, p.z - Math.cos(y) * 0.46, p.y + 1.05); return !g.none && g.y - p.y > 0.22 && g.y - p.y < 0.95; }
+  /** The nearest thing to sit on within a step or two, a chair, a crate, a wall, and which way one sits on it: with the back to what rises behind it, else towards where he stands. */
+  private seatNear(): { at: Vector3; h: number } | null {
+    const w = this.g.world, p = this.position, high = (x: number, z: number): number => w.ground(x, z, p.y + 0.95).y - p.y; for (let r = 0.3; r < 1.7; r += 0.15) for (let i = 0; i < 16; i++) {
+      const a = this.h * RAD + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.3927, x = p.x + Math.sin(a) * r, z = p.z - Math.cos(a) * r, y = high(x, z); if (!(y > 0.28 && y < 0.72) || [[0.14, 0], [-0.14, 0], [0, 0.14], [0, -0.14]].some(([u, v]) => Math.abs(high(x + u, z + v) - y) > 0.07) || !w.sees(tmp.set(p.x, p.y + 1, p.z), tmp2.set(x, p.y + 1, z))) continue;
+      let best = -1, h = 0; for (let k = 0; k < 8; k++) { // legs need floor before it
+        const b = k * 0.7854, u = Math.sin(b), v = -Math.cos(b), f = w.ground(x + u * 0.5, z + v * 0.5, p.y + 0.4); if (f.none || Math.abs(f.y - p.y) > 0.25 || !w.sees(tmp.set(x, p.y + y + 0.2, z), tmp2.set(x + u * 0.6, p.y + y + 0.2, z + v * 0.6))) continue; const s = 1 + (w.ray(tmp.set(x, p.y + y + 0.3, z), tmp2.set(-u, 0, -v), 0.45, { people: false }) ? 1 : 0) + (((p.x - x) * u + (p.z - z) * v) / r) * 0.6; if (s > best) { best = s; h = b / RAD; } }
+      if (best > 0) return { at: new Vector3(x, p.y, z), h }; }
+    return null;
+  }
+  /** Something to lean on within reach, at the height of a rail, a counter or a bonnet: where he stands then, facing it. A wall is none. */
+  private railNear(): { at: Vector3; h: number } | null {
+    const w = this.g.world, p = this.position; for (let i = 0; i < 12; i++) { const a = this.h * RAD + (i % 2 ? 1 : -1) * Math.ceil(i / 2) * 0.5236, x = Math.sin(a), z = -Math.cos(a); for (const y of [0.98, 0.88, 1.06]) {
+      const low = w.ray(tmp.set(p.x, p.y + y, p.z), tmp2.set(x, 0, z), 1.5, { people: false }); if (!low || Math.abs(low.normal.y) > 0.5) continue; if (w.ray(tmp.set(p.x, p.y + 1.35, p.z), tmp2.set(x, 0, z), low.distance + 0.3, { people: false })) continue;
+      const l = Math.hypot(low.normal.x, low.normal.z) || 1, u = low.normal.x / l, v = low.normal.z / l, at = new Vector3(low.point.x + u * 0.42, p.y, low.point.z + v * 0.42), f = w.ground(at.x, at.z, p.y + 0.4); if (f.none || Math.abs(f.y - p.y) > 0.3) continue; at.y = f.y; return { at, h: Math.atan2(-u, v) / RAD }; } } return null;
+  }
   /** Finds what there is to sit on at a place: its height decides how high the hips go. */
   private seatHeight(x: number, z: number): number { const g = this.g.world.ground(x, z, this.position.y + 1.05).y - this.position.y; return g > 0.22 && g < 0.95 ? g - 0.46 : 0; }
   private get seated(): boolean { return !!this.deed && /^sit/.test(this.deed.name); }
@@ -329,9 +350,12 @@ export class Person implements Contract {
   habitEnds(): void { this.habit?.end(); this.habit = null; }
   /** Walks to a seat and sits down on it. A sofa or chair is faced away from by itself. */
   sit(on: Object3D | Place, facing?: Facing): Done {
-    if (!this.able) return FINISHED; const p = isPlace(on) ? this.g.world.point(on) : (on as Object3D).getWorldPosition(new Vector3()), h = facing !== undefined ? this.g.world.heading(facing, p) : isPlace(on) ? this.heading : 180 - ((on as Object3D).rotation.y * 180) / Math.PI, a = h * RAD, front = new Vector3(p.x + Math.sin(a) * 0.46, p.y, p.z - Math.cos(a) * 0.46), g = this.g, me = this, t = new Task();
+    if (!this.able) return FINISHED; const p = isPlace(on) ? this.g.world.point(on) : (on as Object3D).getWorldPosition(new Vector3()); return this.sitOn(p, facing !== undefined ? this.g.world.heading(facing, p) : isPlace(on) ? this.heading : 180 - ((on as Object3D).rotation.y * 180) / Math.PI, 'sit');
+  }
+  private sitOn(p: Vector3, h: number, act: string): Done {
+    const a = h * RAD, front = new Vector3(p.x + Math.sin(a) * 0.46, p.y, p.z - Math.cos(a) * 0.46), g = this.g, me = this, t = new Task();
     front.y = this.position.y; const low = g.world.ground(front.x, front.z, this.position.y + 0.3).y; if (Math.abs(low - front.y) < 0.6) front.y = low;
-    g.run(function* () { if (me.position.distanceTo(front) > 0.35) yield me.goTo(front, { near: 0.25 }); yield me.face(h); if (!me.alive) return; me.slide = { to: front, left: 0.35 }; yield me.act('sit'); t.end(); }); return t;
+    g.run(function* () { if (me.position.distanceTo(front) > 0.35) yield me.goTo(front, { near: 0.25 }); yield me.face(h); if (!me.alive) return; me.slide = { to: front, left: 0.35 }; yield 0.36; me.chosen = true; const down = me.act(act); me.chosen = false; yield down; t.end(); }); return t;
   }
 
   // ---------------------------------------------------------------------------------------------- harm
@@ -657,9 +681,9 @@ export class Person implements Contract {
     p.y += clamp(this.floorY - p.y, -dt * 3.2, dt * 2.6); return true;
   }
 
-  /** Is there a locked door right before him? Through that nobody slips, however long he has been hanging at it. */
+  /** Is there a locked door right before him, or something as tall as he is? Past a chair and over a ledge he slips when he has been hanging on to it for long, but through no wall. */
   private shutOut(n: Vector3): boolean {
-    const p = this.position; for (const [x, z] of [[n.x - p.x, n.z - p.z], [this.velocity.x, this.velocity.z]]) { if (Math.abs(x) + Math.abs(z) < 1e-3) continue; const h = this.g.world.ray(tmp.set(p.x, p.y + 0.95, p.z), tmp2.set(x, 0, z), 0.62, { people: false, vehicles: false }); if ((h?.object as Object3D | undefined)?.userData.door?.locked) return true; } return false;
+    const p = this.position; for (const [x, z] of [[n.x - p.x, n.z - p.z], [this.velocity.x, this.velocity.z]]) { if (Math.abs(x) + Math.abs(z) < 1e-3) continue; const h = this.g.world.ray(tmp.set(p.x, p.y + 0.95, p.z), tmp2.set(x, 0, z), 0.62, { people: false, vehicles: false }); if ((h?.object as Object3D | undefined)?.userData.door?.locked) return true; if (this.g.world.ray(tmp.set(p.x, p.y + 1.62, p.z), tmp2.set(x, 0, z), 0.4, { people: false, vehicles: false })) return true; } return false;
   }
 
   /** Eyes: a line of talk, something said, a glance, or whatever is worth watching. */

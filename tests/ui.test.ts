@@ -7,7 +7,7 @@ import { balanced, bannerLength, bannerPhase, placeBanner, settings } from '../e
 import { chosen, lookFor, MOST_ROWS, readBoard } from '../engine/src/ui/board.ts';
 import { captionLength, captionPhase, placeCaption } from '../engine/src/ui/captions.ts';
 import { COLUMNS, Cues, pages, PRINT, PRINTED, readingTime, spokenOnly, spreadOf } from '../engine/src/ui/cues.ts';
-import { badRange, type Range, reading } from '../engine/src/ui/gauges.ts';
+import { badRange, Jumps, type Range, reading } from '../engine/src/ui/gauges.ts';
 import { Robot, separateHands } from '../engine/src/ui/hands.ts';
 import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
@@ -126,17 +126,22 @@ describe('closed captions', () => {
 
 describe('readings in the camera display', () => {
   const g = (id: string, o: object = {}) => ({ id, read: () => 0, ...o });
-  test('a battery shows bars that change in steps, and is only empty when it is empty', () => {
-    assert.equal(reading(g('battery'), 0.62).share, 0.8); assert.equal(reading(g('battery'), 0.01).share, 0.2); assert.equal(reading(g('battery'), 0).share, 0); assert.equal(reading(g('light', { bar: true }), 7).share, 1);
+  test('a bar fills dot by dot, so that slow changes show, and is only empty when it is empty', () => {
+    assert.equal(reading(g('battery'), 0.62).share, 0.64); assert.equal(reading(g('battery'), 0.01).share, 0.04); const seen = new Set<number>(); for (let v = 0; v <= 1; v += 0.01) seen.add(reading(g('trust', { bar: true }), v).share!); assert.equal(seen.size, 26); assert.equal(reading(g('battery'), 0).share, 0); assert.equal(reading(g('light', { bar: true }), 7).share, 1);
   });
   test('with nothing to say a gauge is gone, label and all', () => { for (const v of ['', null, undefined]) assert.deepEqual(reading(g('gap', { label: 'GAP', warn: () => true }), v as never), { text: '', share: null, mid: null, hot: false, mute: true }); assert.equal(reading(g('gap'), 0).mute, false); assert.equal(reading(g('battery'), 0).mute, false); });
   test('a bar with two sides: 0 is marked wherever it lies, or the middle one names', () => {
     const at = (range: Range, v: number) => { const x = reading(g('gap', { range }), v); return [x.mid, x.share].map((q) => q === null ? null : Math.round(q * 100) / 100); };
     assert.deepEqual(at([-180, 180], 0), [0.5, 0.5]); assert.deepEqual(at([-180, 180], -500), [0.5, 0]); assert.deepEqual(at([-180, 180], 90), [0.5, 0.75]); assert.deepEqual(at([-260, 180], 0), [0.59, 0.58]); assert.deepEqual(at([60, 90, 120], 90), [0.5, 0.5]); assert.deepEqual(at([60, 80, 120], 100), [0.33, 0.67]);
-    assert.deepEqual(at([0, 200], 100), [null, 0.6], 'with nothing on the other side of 0 it stays a plain bar, in steps'); assert.equal(reading(g('gap', { range: [-1, 1] }), 'OUT').text, 'OUT'); assert.equal(reading(g('gap', { range: [-1, 1], warn: (v: number) => v < -0.5 }), -0.6).hot, true);
+    assert.deepEqual(at([0, 200], 100), [null, 0.52], 'with nothing on the other side of 0 it stays a plain bar, in steps'); assert.equal(reading(g('gap', { range: [-1, 1] }), 'OUT').text, 'OUT'); assert.equal(reading(g('gap', { range: [-1, 1], warn: (v: number) => v < -0.5 }), -0.6).hot, true);
     for (const [bad, why] of [[[1], /1 numbers/], [[5, 1], /does not rise/], [[0, 0], /does not rise/], [[-1, 5, 2], /does not rise/], [[NaN, 1], /NaN/], [['a', 1], /it is/]] as [unknown[], RegExp][]) assert.match(badRange(bad)!, why); assert.equal(badRange([-180, 180]), null); assert.equal(badRange([60, 90, 120]), null);
   });
-  test('a network draws finer bars', () => { assert.equal(reading(g('tires', { bar: true }), 0.62, 24).share, 15 / 24); assert.equal(reading(g('tires', { bar: true }), 0.62).share, 4 / 5); });
+  test('a jump stands beside the value for two seconds, a slow change does not', () => {
+    const play = (o: object, values: (string | number | null)[], id = 'view', dt = 0.1) => { const j = new Jumps(), out: string[] = []; values.forEach((v, i) => { const x = j.now(g(id, o), v, i * dt); out.push(x ? `${x.text}${x.good ? '' : '!'}` : ''); }); return out; };
+    assert.deepEqual(play({ flash: 3 }, ['47%', '47%', '55%', '55%']), ['', '', '+8%', '+8%']); assert.deepEqual(play({ flash: 3 }, ['55%', '50%']), ['', '-5%!']); assert.deepEqual(play({ flash: -3 }, ['55%', '50%']), ['', '-5%'], 'where less is better'); assert.deepEqual(play({ flash: 3 }, ['47%', '49%', '48%']), ['', '', ''], 'too little');
+    assert.ok(play({ flash: 3 }, Array.from({ length: 80 }, (_, i) => `${60 - i * 0.5}%`)).every((t) => !t), 'five a second is a slope'); const long = play({ flash: 3 }, ['47%', ...Array(30).fill('55%')]); assert.equal(long.filter(Boolean).length, 20); assert.deepEqual(play({ flash: 3 }, ['40%', '48%', '53%']), ['', '+8%', '+13%'], 'two in a row add up');
+    assert.deepEqual(play({ flash: 0.05, bar: true }, [0.5, 0.62]), ['', '+12%']); assert.deepEqual(play({ flash: 5 }, [6, 36], 'rounds'), ['', '+30']); assert.deepEqual(play({ flash: 1 }, ['12.5 KG', '15 KG']), ['', '+2.5 KG']); assert.deepEqual(play({ flash: 1 }, ['2/5', '3/5']), ['', '+1']); assert.deepEqual(play({ flash: 3 }, [null, '55%', '', '20%', 'OUT', '80%']), ['', '', '', '', '', ''], 'coming back is no jump'); assert.deepEqual(play({}, ['47%', '90%']), ['', ''], 'only where a game wants it');
+  });
   test('tape, rounds and words', () => {
     assert.equal(reading(g('tape'), 40.2).text, '41MIN'); assert.equal(reading(g('rounds'), 12).text, '12'); assert.equal(reading(g('speed'), 58.26).text, '58.3'); assert.equal(reading(g('alt'), 1320.7).text, '1321'); assert.equal(reading(g('mode'), 'LP').text, 'LP');
   });

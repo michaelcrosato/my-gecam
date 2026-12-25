@@ -20,9 +20,10 @@ export interface WildernessOptions {
   /** Real country from the library: 'alaska_valley', 'alps', 'desert_basin', 'forest_hills', 'japan_mountains', 'island_coast'. Without it the land is made up from the seed. */
   terrain?: string;
   /** Strips to land on: how many (the easiest first, default 4), or which kinds in which order, home first: `['airfield', 'lake_shore', { kind: 'ledge', name: 'Kestrel' }]`. */
-  strips?: number | readonly (StripKind | { kind: StripKind; name?: string })[]; /** How far apart: the first leg is 2.5 to 4 km times this, each later one 3 to 6 km; 0.8 (2 to 3.2, then 2.4 to 4.8) to 3. Default 1: one to two minutes in a bush plane. */ spread?: number; /** Barrel fires along the strips, for dusk and night. Default: when the game starts after sunset. */ lit?: boolean;
+  strips?: number | readonly (StripKind | { kind: StripKind; name?: string })[]; /** How far apart: the first leg is 2.5 to 4 km times this, each later one 3 to 6 km; 0.8 (2 to 3.2, then 2.4 to 4.8) to 3; another spread chooses other places. Default 1: one to two minutes in a bush plane. */ spread?: number; /** Barrel fires along the strips, for dusk and night. Default: when the game starts after sunset. */ lit?: boolean;
   /** Snow lies above this height in metres. Default: what the season asks for. */
   snow?: number;
+  /** Another land, where it is made up. Real country (`terrain`) keeps its strips whatever the seed: other kinds, another `spread` or another wind when it is made give others. */
   seed?: number | string;
 }
 /** A place to land. */
@@ -31,6 +32,8 @@ export interface Strip {
   readonly name: string;
   /** What a pilot would be told: 'gravel bar on the river, 9 miles east'. */
   readonly hint: string;
+  /** False where the land has no such place in reach and the nearest thing was levelled: a `lake_shore` without a lake. The hint then says 'old lake bed'. */
+  readonly natural: boolean;
   readonly position: Vector3; readonly length: number; readonly width: number;
   /** Barrel fires along it, seen from 3 km at dusk: may be lit and put out at any time. */
   lit: boolean;
@@ -104,7 +107,7 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
     const name = list?.[i].name ?? [...(NAMES[country.name]?.[real] ?? []), ...MADE].find((n) => !used.has(n)) ?? `Strip ${i + 1}`;
     used.add(name);
     const say = (s.natural !== false ? words : real === s.kind ? INSTEAD[s.kind] ?? words : real === 'ledge' ? INSTEAD.snowfield : words) + (s.rise > 0.025 ? ', uphill' : ''), prev = chosen[i - 1], mx = prev ? s.at[0] - prev.at[0] : 0, mz = prev ? s.at[1] - prev.at[1] : 0, miles = Math.max(1, Math.round(Math.hypot(mx, mz) / 1609)), wind = WINDS[Math.round((((Math.atan2(mx, -mz) * 180) / Math.PI + 360) % 360) / 45) % 8];
-    strips.push({ kind: s.kind, name, hint: prev ? `${say}, ${miles} mile${miles > 1 ? 's' : ''} ${wind}` : `home, ${say}`, position: new Vector3(grade.x, grade.y, grade.z), length: s.length, width: s.width, lit: false, route: straight(land, grade) });
+    strips.push({ kind: s.kind, name, hint: prev ? `${say}, ${miles} mile${miles > 1 ? 's' : ''} ${wind}` : `home, ${say}`, natural: s.natural !== false, position: new Vector3(grade.x, grade.y, grade.z), length: s.length, width: s.width, lit: false, route: straight(land, grade) });
   });
   land.forget();
   const spec = (g as any).spec as { date?: string; weather?: string } | undefined, month = +(spec?.date ?? '1994-08').slice(5, 7), lat = Math.abs(((g as any).spec?.where?.[0] as number | undefined) ?? 45);

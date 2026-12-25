@@ -15,7 +15,7 @@ echo $GEN | tr ' ' '\n' | xargs -P 4 -I{} bash -c 'gen {}'; echo $CARS | tr ' ' 
 [ -f "$RAW/motorcycle_70s.glb" ] || { blender -b --factory-startup --python "$HERE/convert_craft.py" -- --only motorcycle_70s > "$VEHICLE_WORK/log/motorcycle_70s.log" 2>&1 && cp "$VEHICLE_WORK/glb/raw/motorcycle_70s.glb" "$RAW/" && lod motorcycle_70s; } || echo "failed: motorcycle_70s"
 if [ -n "$PEOPLE" ]; then
   while IFS="|" read -r who name about; do node "$HERE/arms.mjs" "$who" "$name" "$about"; done <<A
-$PEOPLE/Male_Adult_10.glb|arms_jacket|Sleeve of a dark red sports jacket, bare hand: whoever drives fast cars
+$PEOPLE/Male_Adult_10.glb|arms_jacket|Sleeve of a dark sports jacket with light stripes, bare hand: whoever drives fast cars
 $PEOPLE/Business_Male_03.glb|arms_suit|Sleeve of a dark suit with a white cuff, bare hand
 $PEOPLE/Male_Adult_12.glb|arms_denim|Sleeve of a denim jacket, bare hand: trucks, vans, pickups
 $PEOPLE/Male_Adult_20.glb|arms_hoodie|Pushed-up sleeve of a brown sweatshirt, bare forearm
@@ -41,3 +41,5 @@ echo $IDS | tr ' ' '\n' | PART="$VEHICLE_WORK/part" xargs -P 3 -I{} node "$HERE/
 MERGE="$VEHICLE_WORK/part" node "$HERE/pack.mjs" "$RAW"
 node "$HERE/grips.mjs"
 node "$HERE/holds.ts"
+node "$HERE/cabins.mjs"
+node "$HERE/views.ts"

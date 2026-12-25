@@ -1,11 +1,12 @@
 import type { Done, Game, GameSpec, Person, UiPart } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
+import type { Session } from '../core/session.ts';
 import { type BannerColor, bannerLength, bannerPhase, paintBanner, placeBanner, type Placed } from './banner.ts';
 import { type Board, type BoardLook, lookFor, paintBoard, readBoard, speedWide } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, paintCaption, placeCaption, type Plate } from './captions.ts';
 import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, spokenOnly, type Spread, spreadOf } from './cues.ts';
-import { badRange, GAUGE_PITCH, type GaugeSpec, MOST, ofCamera, paintGauge, paintRaceGauge, RACE_PITCH, raceLabel, type Range, type Reading, reading } from './gauges.ts';
+import { badRange, GAUGE_PITCH, type GaugeSpec, Jumps, MOST, ofCamera, paintGauge, paintRaceGauge, RACE_PITCH, raceLabel, type Range, type Reading, reading } from './gauges.ts';
 import { mic } from './mic.ts';
 import { checkActions, Hud } from './hud.ts';
 import { dryPen, H, type Ink, type Paint, romText, W, WHITE } from './lettering.ts';
@@ -38,6 +39,8 @@ const LOST = { speech: 60, over: 50, own: 35, banner: 30, board: 14, name: 12, g
 /** What steps back where there is not enough room for everything: the running order, a name's second line, the whole name, readings, the board. With `own` a game's own drawing is written over. */
 interface Back { rows?: boolean; line?: boolean; name?: boolean; gauges?: boolean; board?: boolean; own?: boolean }
 const ALL: Back = {};
+/** An empty text means nothing, wherever a text can be given. */
+const some = (t: string | null | undefined): t is string => !!t?.trim();
 /** Seconds between two looks at what a game draws itself. */
 const LOOK = 0.25;
 
@@ -59,8 +62,8 @@ export class Ui implements UiPart {
   /** The set of controls in the player's hands: in a game with two it follows foot and wheel. */
   private get set(): string { return setIn((this.g as unknown as { spec: GameSpec<unknown> }).spec.controls, this.g.input.playMode); }
   /** Everything that is up, on the tape and over it, and where. */
-  private room = new Room();
-  get taken(): readonly Rect[] { return this.room.taken; }
+  private layout = new Room();
+  get taken(): readonly Rect[] { return this.layout.taken; }
   /** When a game's own drawing was last looked at. */
   private looked = -1;
   /** Something new wants a place: the game's own drawing is looked at once more before it gets one. */
@@ -70,7 +73,7 @@ export class Ui implements UiPart {
   private title: Shown | null = null;
   private count = 0;
   private shout: Shout | null = null;
-  private gauges: (GaugeSpec & Reading)[] = [];
+  private gauges: (GaugeSpec & Reading & { jumps: Jumps })[] = [];
   private board: (() => Board | null) | null = null;
   private boardLook: BoardLook = 'race';
   private boardNow: Board | null = null;
@@ -101,27 +104,33 @@ export class Ui implements UiPart {
     for (const line of ((g as any).spec?.help ?? []) as unknown[]) checkActions(g.input, String(line), 'help');
   }
 
+  /** For the command line, which opens games without any screens: puts those of a player round the run that is on. */
+  async screens(s: Session): Promise<void> {
+    const { GameScreens } = await import('./screens.ts'), { canvas } = this.g.engine, all = new GameScreens(s, canvas.parentElement!, canvas); all.joins(); s.screens = all;
+  }
+
   // ---- over the picture ---------------------------------------------------------------------------------------------
   goal(text: string | null): void {
-    if (text !== null && (typeof text !== 'string' || !text.trim())) fail('ui.goal', `the goal is ${JSON.stringify(text)}`, "say what to do in a few words: g.ui.goal('Find the car'), or null to take it away.");
-    if (text) { checkActions(this.g.input, text, 'ui.goal'); if (text.length > 60) this.g.log(`ui.goal has ${text.length} letters; under 60 can be read while playing`); }
+    if (text !== null && typeof text !== 'string') fail('ui.goal', `the goal is ${JSON.stringify(text)}`, "say what to do in a few words: g.ui.goal('Find the car'), or null to take it away.");
+    if (!some(text)) text = null; else { checkActions(this.g.input, text, 'ui.goal'); if (text.length > 60) this.g.log(`ui.goal has ${text.length} letters; under 60 can be read while playing`); }
     this.hud.goal(text);
   }
   tell(text: string, o: { seconds?: number; title?: string } = {}): void {
-    if (typeof text !== 'string' || !text.trim()) fail('ui.tell', `the message is ${JSON.stringify(text)}`, "g.ui.tell('Press {interact} to climb').");
-    const v = options('ui.tell', o, { seconds: 'positive?', title: 'string?' });
+    if (typeof text !== 'string') fail('ui.tell', `the message is ${JSON.stringify(text)}`, "g.ui.tell('Press {interact} to climb').");
+    const v = options('ui.tell', o, { seconds: 'positive?', title: 'string?' }); if (!some(text)) return;
     checkActions(this.g.input, text, 'ui.tell');
     if (text.length > 110) this.g.log(`ui.tell has ${text.length} letters; under 110 can be read while playing`);
     if (!this.g.demo) this.hud.tell(text, v);
   }
   /** The prompt for something the player can do right now. Call it every step while it is possible; `held` 0..1 fills it up. */
-  offer(action: string, label: string, held?: number): void { if (!this.g.demo) this.hud.offer(action, label, held === undefined ? null : Math.min(1, Math.max(0, held))); }
+  offer(action: string, label: string, held?: number): void { if (!this.g.demo && label !== '') this.hud.offer(action, label, held === undefined ? null : Math.min(1, Math.max(0, held))); }
   ask(question: string, choices: Record<string, string>, o: { seconds?: number } = {}): Done & { readonly value: string | null } {
-    const v = options('ui.ask', o, { seconds: 'positive?' }), ids = Object.keys(choices ?? {});
-    if (typeof question !== 'string' || !question.trim()) fail('ui.ask', 'the question is empty', "g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
+    const v = options('ui.ask', o, { seconds: 'positive?' }), all = Object.keys(choices ?? {}); let ids = all;
+    if (typeof question !== 'string') fail('ui.ask', `the question is ${JSON.stringify(question)}`, "g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
     if (this.reader.open) fail('ui.ask', `"${question}" came while a sheet is still being read`, 'wait for it first: yield g.ui.note(...); then ask.');
     if (!ids.length || ids.length > 6) fail('ui.ask', `there are ${ids.length} answers`, "give one to six: g.ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }).");
-    for (const k of ids) if (typeof choices[k] !== 'string' || !choices[k]) fail('ui.ask', `answer "${k}" has no text`, `write ${k}: 'What the player reads'.`);
+    for (const k of ids) if (typeof choices[k] !== 'string') fail('ui.ask', `answer "${k}" has no text`, `write ${k}: 'What the player reads'.`);
+    ids = all.filter((k) => some(choices[k])); if (!ids.length) return { done: true, value: null }; if (ids.length < all.length) choices = Object.fromEntries(ids.map((k) => [k, choices[k]]));
     if (this.g.auto) { // nobody is there to answer on the title screen: the autopilot does, or it answers itself after reading
       const state = { done: false, value: null as string | null };
       this.robot = { left: 1.4 + question.length * 0.04, pick: ids[0] };
@@ -145,11 +154,12 @@ export class Ui implements UiPart {
   /** Something found is read: a sheet of paper in front of the lens. */
   note(text: string, o: { kind?: PaperKind; title?: string; by?: string; hand?: boolean; pause?: boolean; draw?: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void } = {}): Done {
     const v = options('ui.note', o, { kind: [Object.keys(KINDS).join('|'), 'diary'], title: ['string', ''], by: ['string', ''], hand: 'boolean?', pause: ['boolean', true], draw: 'function?' }) as { kind: PaperKind; title: string; by: string; hand?: boolean; pause: boolean; draw?: (c: Ink, w: number, h: number) => void };
-    if (typeof text !== 'string' || (!text.trim() && !v.draw)) fail('ui.note', `the text is ${JSON.stringify(text)}`, "write what stands on the sheet: g.ui.note('It sees the lamp. Turn it off.', { by: 'Nell' }); empty only with draw: (c, w, h) => { ... }.");
+    if (typeof text !== 'string') fail('ui.note', `the text is ${JSON.stringify(text)}`, "write what stands on the sheet: g.ui.note('It sees the lamp. Turn it off.', { by: 'Nell' }).");
+    if (![text, v.title, v.by].some(some) && !v.draw) return { done: true };
     if (this.hud.asking || this.robot) fail('ui.note', 'a question is still open', 'wait for the answer first: const pick = g.ui.ask(...); yield pick; then show the sheet.');
     const pages = sheetsOf(text, { kind: v.kind, title: v.title.trim(), by: v.by.trim(), hand: v.hand ?? KINDS[v.kind].hands, draw: v.draw ?? null });
     if (pages.length > 6) this.g.log(`ui.note takes ${pages.length} sheets; more than three are rarely read to the end`);
-    this.g.log(`reads: ${[v.title, text, v.by].filter((t) => t.trim()).join(' / ').replace(/\s+/g, ' ')}`);
+    this.g.log(`reads: ${[v.title, text, v.by].filter((t) => t.trim()).join(' / ').replace(/\s+/g, ' ') || 'a drawing'}`);
     if (this.hud.sign || this.g.over) return { done: true }; // behind a title or the results nobody reads
     return this.reader.show(pages, v.pause);
   }
@@ -165,20 +175,21 @@ export class Ui implements UiPart {
 
   // ---- in the picture -----------------------------------------------------------------------------------------------
   caption(title: string, sub = '', o: { style?: CaptionStyle; seconds?: number } = {}): Done {
-    if (typeof title !== 'string' || !title.trim()) fail('ui.caption', 'the caption is empty', "g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district').");
+    if (typeof title !== 'string') fail('ui.caption', `the caption is ${JSON.stringify(title)}`, "g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district').");
     if (typeof sub !== 'string') fail('ui.caption', `the second line is ${typeof sub}`, "write the second line as text and the rest as options: g.ui.caption('Dale', 'Local man', { seconds: 5 }).");
     const v = options('ui.caption', o, { style: 'news|cops|documentary|race|home|network?', seconds: 'positive?' });
-    if (this.title) this.title.done = true;
+    if (this.title) { this.title.done = true; this.title = null; this.stale = true; }
+    if (!some(title)) [title, sub] = [sub, '']; if (!some(title)) return { done: true };
     const c: Shown = { id: ++this.count, style: v.style ?? this.look.caption, title: title.trim(), sub: sub.trim(), length: v.seconds ?? captionLength(title, sub), t: 0, phase: -1, done: false, at: null };
     this.title = c; this.stale = this.comes = true;
     return { get done() { return c.done; } };
   }
   /** A big short message at the top. ' - ' starts a new row. */
   banner(text: string | null, o: { color?: BannerColor; seconds?: number } = {}): Done {
-    if (text !== null && (typeof text !== 'string' || !text.trim())) fail('ui.banner', `the message is ${JSON.stringify(text)}`, "g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }), or null to take it away.");
+    if (text !== null && typeof text !== 'string') fail('ui.banner', `the message is ${JSON.stringify(text)}`, "g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }), or null to take it away.");
     const v = options('ui.banner', o, { color: ['red|yellow|green|blue|white', 'yellow'], seconds: 'positive?' });
     if (this.shout) { this.shout.done = true; this.shout = null; this.stale = true; }
-    if (text === null) return { done: true };
+    if (!some(text)) return { done: true };
     if (text.length > 44) this.g.log(`ui.banner has ${text.length} letters; under 45 can be read at a glance`);
     const b: Shout = { id: ++this.count, text: text.trim(), color: v.color, length: v.seconds ?? bannerLength(text), t: 0, phase: -1, done: false, at: null };
     this.shout = b; this.comes = true;
@@ -190,14 +201,14 @@ export class Ui implements UiPart {
     const said = spokenOnly(text);
     this.cues.columns = this.spread.columns; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }
-  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean } = {}): void {
-    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean }, at = this.gauges.findIndex((x) => x.id === id);
+  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number } = {}): void {
+    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number }, at = this.gauges.findIndex((x) => x.id === id);
     if (v.range) { const bad = badRange(v.range); if (bad) fail('ui.gauge', `the range of "${id}": ${bad}`, "give what the two ends stand for: range: [-180, 180]; three numbers mark another middle: [60, 90, 120]."); if (v.bar === false) fail('ui.gauge', `"${id}" has a range and bar: false`, 'a range belongs to a bar: leave bar out.'); }
     this.stale = true;
     if (read === null) { if (at >= 0) this.gauges.splice(at, 1); return; }
     if (typeof read !== 'function') fail('ui.gauge', `the reading of "${id}" is ${typeof read}`, `give a function that is asked every picture: g.ui.gauge('${id}', () => ${JSON.stringify(read) ?? '1'}).`);
     if (at < 0 && this.gauges.length >= MOST) fail('ui.gauge', `there are already ${MOST} readings: ${this.gauges.map((x) => x.id).join(', ')}`, `take one away first: g.ui.gauge('${this.gauges[0].id}', null).`);
-    const made = { id, read, ...v, text: '', share: null, mid: null, hot: false, mute: true };
+    const made = { id, read, ...v, text: '', share: null, mid: null, hot: false, mute: true, jump: null, jumps: this.gauges[at]?.jumps ?? new Jumps() };
     if (at >= 0) this.gauges[at] = made; else this.gauges.push(made);
   }
   /** Motorsport graphics: running order, laps, flag, position, time, speed. Asked ten times a second; null takes them away. */
@@ -210,7 +221,7 @@ export class Ui implements UiPart {
   draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null, o: { every?: number } = {}): void {
     if (fn !== null && typeof fn !== 'function') fail('ui.draw', `got ${typeof fn}`, 'pass a function: g.ui.draw((c, time) => { ... }), or null to stop.');
     this.every = options('ui.draw', o, { every: ['positive', 0] }).every;
-    this.own = fn; this.due = this.t; this.stale = true;
+    if (fn !== this.own) this.sheet.anew(); this.own = fn; this.due = this.t; this.stale = true;
   }
 
   // ---- by the clock -------------------------------------------------------------------------------------------------
@@ -228,14 +239,13 @@ export class Ui implements UiPart {
     const { g } = this, spec = (g.cam as any).stampSpec as import('../camera/index.ts').StampSpec | null;
     if (--this.poll < 0) { // clocks and running orders: ten times a second is as often as anyone can read them
       this.poll = Math.max(0, Math.round(g.engine.view.model.rate / 10) - 1);
-      const rows = spec ? stampRows(spec.style, g.sky.time, { lines: spec.lines?.(), lights: this.siren }) : [], key = spec ? `${spec.style}${spec.corner}${rows.join('|')}${spec.style === 'camcorder' ? counter(g.time) : ''}${g.engine.view.model.id}` : '';
-      if (key !== this.rowKey) { this.rows = rows; this.rowKey = key; this.stale = true; }
+      this.clock(spec);
       if (this.board) { const b = this.board(), k = b ? JSON.stringify(b) : ''; if (k !== this.boardKey) { this.boardNow = b && readBoard(b); this.boardKey = k; this.stale = true; } }
     }
     let warned = !!this.boardNow?.replay;
     for (const x of this.gauges) {
-      const r = reading(x, x.read(), this.net ? 24 : undefined);
-      if (r.text !== x.text || r.share !== x.share || r.hot !== x.hot || r.mute !== x.mute) { if (x.mute && !r.mute) this.comes = true; Object.assign(x, r); this.stale = true; }
+      const v = x.read(), r = reading(x, v), j = (r.jump = x.jumps.now(x, v, this.t));
+      if (r.text !== x.text || r.share !== x.share || r.hot !== x.hot || r.mute !== x.mute || j?.text !== x.jump?.text) { if (x.mute && !r.mute) this.comes = true; Object.assign(x, r); this.stale = true; }
       warned ||= x.hot;
     }
     const dark = warned && (this.t * 1.5) % 1 > 0.68; // two thirds on, one third off
@@ -254,12 +264,17 @@ export class Ui implements UiPart {
     let drawn = false;
     if (own) {
       drawn = !this.every || this.comes || this.t + 1e-6 >= this.due; // something new comes: what the game draws beside it may be new as well
-      if (drawn) { if (this.t + 1e-6 >= this.due) this.due = Math.max(this.t, this.due) + this.every; sheet.own(own, g.time); }
+      if (drawn) { if (this.t + 1e-6 >= this.due) this.due = Math.max(this.t, this.due) + this.every; this.asked.clear(); sheet.own(own, g.time); }
       if (this.comes || this.t - this.looked > LOOK) { this.looked = this.t; sheet.look(); const key = keyOf(sheet.steady); if (key !== this.drawnAt) { this.drawnAt = key; this.stale = true; } }
     } else if (this.looked >= 0) { this.looked = -1; this.drawnAt = ''; sheet.blank(); this.stale = true; }
-    if (this.stale) sheet.draw((c) => this.write(c, spec));
+    if (this.stale) { sheet.draw((c) => this.write(c, spec)); this.overlaps(); }
     if (this.stale || drawn || paper) sheet.send(!!own, paper ? (c) => reader.paint(c) : null);
     this.stale = this.comes = false;
+  }
+  /** What the camera writes: date and time, and how much tape has gone by. */
+  private clock(spec: import('../camera/index.ts').StampSpec | null): void {
+    const { g } = this, rows = spec ? stampRows(spec.style, g.sky.time, { lines: spec.lines?.(), lights: this.siren }) : [], key = spec ? `${spec.style}${spec.corner}${rows.join('|')}${spec.style === 'camcorder' ? counter(g.time) : ''}${g.engine.view.model.id}` : '';
+    if (key !== this.rowKey) { this.rows = rows; this.rowKey = key; this.stale = true; }
   }
   private drawnAt = '';
   /** Where speech stands from left to right: the whole width, or on a narrow phone what the thumbs leave of it. */
@@ -275,27 +290,61 @@ export class Ui implements UiPart {
     this.second = { what: 'second', x0: x0 * W, y0: y0 * H, x1: x1 * W, y1: y1 * H }; return true;
   }
 
+  /** Where the date has gone, for the stamp that is on now, and when its own corner was taken last. */
+  private dated: { spec: object | null; at: Corner; since: number } = { spec: null, at: 'bl', since: 0 };
+  private noted = new Set<string>();
+  /** Date or REC under a game's own drawing, because it has asked for that corner or covers all of them: said once. */
+  private overlaps(): void {
+    if (!this.drawnAt) return; const { taken } = this.layout, own = this.sheet;
+    for (const r of taken) if ((r.what === 'stamp' || r.what === 'state') && !this.noted.has(r.what) && own.under(r)) { this.noted.add(r.what); this.g.log(`ui.draw: your drawing lies on the ${r.what === 'stamp' ? 'date' : 'REC and counter'} of the camera (x ${Math.round(r.x0)} to ${Math.round(r.x1)}, y ${Math.round(r.y0)} to ${Math.round(r.y1)}); g.ui.room(width, height, 'bl') says where there is room`); }
+  }
+  /** What stands still, and has a better right to its place than a drawing. */
+  private static STILL = new Set(['stamp', 'state', 'second', 'gauge', 'reading', 'left', 'right', 'speed', 'bug', 'question', 'thumb']);
+  /** Places a game was told of, and which of them it has asked for in this drawing: those keep clear of each other. */
+  private given = new Map<string, Rect>();
+  private asked = new Set<string>();
+  private askedAt = -1;
+  /** Where there is room for a drawing of this size. Asked again with the same numbers it is the same place, as long as that is free. */
+  room(width: number, height: number, near: Corner = 'tl'): { x: number; y: number } | null {
+    for (const [n, v, most] of [['width', width, W - 2 * EDGE.x], ['height', height, H - EDGE.top - EDGE.bottom]] as const) if (!(v > 0 && v <= most)) fail('ui.room', `the ${n} is ${v}`, `give 1 to ${most}: the picture is ${W} x ${H}, and an old television hides its edge.`);
+    if (!['tl', 'tr', 'bl', 'br'].includes(near)) fail('ui.room', `there is no corner "${near}"`, "use 'tl', 'tr', 'bl' or 'br'.");
+    const { tick } = this.g.engine; if (tick !== this.askedAt) { this.askedAt = tick; this.asked.clear(); }
+    if (!this.layout.taken.length && !this.sign) { const spec = (this.g.cam as any).stampSpec; this.clock(spec); this.paint((this.dry ??= dryPen(this.sheet.pen)), spec, ALL); } // before the first picture
+    const key = `${near} ${width} ${height}`, still = new Room(), had = this.given.get(key), top = near[0] === 't', edge = [EDGE.x, W - EDGE.x - width]; if (near[1] === 'r') edge.reverse();
+    still.taken.push(...this.layout.taken.filter((r) => Ui.STILL.has(r.what!)).map((r) => ({ ...r, soft: r.what === 'thumb' })), ...[...this.asked].filter((k) => k !== key).map((k) => this.given.get(k)!));
+    let at = had && !still.inWay(had, AIR - 1, true) ? { x: had.x0, y: had.y0 } : null;
+    for (const hard of [false, true]) if (!at) { // the nearest one: along its own edge, then along the other one, or in the middle
+      let least = Infinity;
+      for (const [i, x] of [...edge, (W - width) / 2].entries()) {
+        const line = top ? still.sink(x, x + width, height, EDGE.top, H - EDGE.bottom, { hard }) : still.rise(x, x + width, height, H - EDGE.bottom, EDGE.top, { hard }); if (line === null) continue;
+        const y = top ? line : line - height, far = (top ? y - EDGE.top : H - EDGE.bottom - line) + [0, 200, 90][i]; if (far < least) { least = far; at = { x, y }; }
+      }
+    }
+    if (!at) { this.given.delete(key); this.asked.delete(key); return null; }
+    this.given.set(key, { what: 'given', x0: at.x, y0: at.y, x1: at.x + width, y1: at.y + height }); this.asked.add(key); return at;
+  }
+
   /** What steps back at the moment, and for which crowd: tried out only when something comes or goes. */
   private back = ALL;
   private crowd = '';
   /** Writes everything, on the tape and over it, in the way that leaves out the least. Nearly always that is all of it, at the first attempt. */
   private write(c: Ink, spec: import('../camera/index.ts').StampSpec | null): void {
     const { title, shout, boardNow: b } = this, up = this.gauges.filter((x) => !x.mute);
-    const now = [this.rows.length, spec?.style, spec?.corner, this.sign, this.held, this.cockpit, this.hud.captions, !!this.cues.version, this.cues.rows.length > 0, b && [!!b.lap, b.flag, !!b.position, !!b.time, b.rows?.length, b.speed !== undefined, b.replay], title?.id, shout?.id, up.map((x) => `${x.id}${x.text.length}`), this.drawnAt, keyOf(this.second ? [this.second, ...this.hud.fixed] : this.hud.fixed), this.hud.turn].join('|');
-    if (now === this.crowd) { this.paint(c, spec, this.back); this.hud.arrange(this.room); return; }
+    const now = [this.rows.length, spec?.style, spec?.corner, this.sign, this.held, this.cockpit, this.hud.captions, !!this.cues.version, this.cues.rows.length > 0, b && [!!b.lap, b.flag, !!b.position, !!b.time, b.rows?.length, b.speed !== undefined, b.replay], title?.id, shout?.id, up.map((x) => `${x.id}${x.text.length} ${x.jump?.text.length ?? ''}`), this.drawnAt, keyOf(this.second ? [this.second, ...this.hud.fixed] : this.hud.fixed), this.hud.turn].join('|');
+    if (now === this.crowd) { this.paint(c, spec, this.back); this.hud.arrange(this.layout); return; }
     this.crowd = now; this.back = ALL;
     const had = [title?.at ?? null, shout?.at ?? null] as const, again = (): void => { if (title) title.at = had[0]; if (shout) shout.at = had[1]; };
-    let least = this.paint(c, spec, ALL); least += this.hud.try(this.room);
+    let least = this.paint(c, spec, ALL); least += this.hud.try(this.layout);
     if (least) {
       const ways: { back: Back; price: number }[] = [], dry = (this.dry ??= dryPen(c));
       for (const [board, a] of [[{}, 0], ...(b?.rows?.length ? [[{ rows: true }, LOST.rows]] : []), ...(b ? [[{ board: true }, LOST.board]] : [])] as [Back, number][]) for (const [name, n] of [[{}, 0], ...(title?.sub ? [[{ line: true }, LOST.line]] : []), ...(title ? [[{ name: true }, LOST.name]] : [])] as [Back, number][])
         for (const gauges of up.length ? [false, true] : [false]) for (const own of this.drawnAt ? [false, true] : [false]) ways.push({ back: { ...board, ...name, gauges, own }, price: a + n + (gauges ? LOST.gauge * up.length : 0) + (own ? LOST.own : 0) });
       for (const { back, price } of ways.sort((x, y) => x.price - y.price).slice(1)) { // the cheapest first, until even the next one's own price is too high; what lies over the picture has its say as well
-        if (price >= least) break; again(); let lost = this.paint(dry, spec, back); if (lost < least) lost += this.hud.try(this.room); if (lost < least) { least = lost; this.back = back; }
+        if (price >= least) break; again(); let lost = this.paint(dry, spec, back); if (lost < least) lost += this.hud.try(this.layout); if (lost < least) { least = lost; this.back = back; }
       }
       again(); c.clearRect(0, 0, W, H); this.paint(c, spec, this.back);
     }
-    this.hud.arrange(this.room);
+    this.hud.arrange(this.layout);
   }
   private dry: Ink | null = null;
 
@@ -307,7 +356,7 @@ export class Ui implements UiPart {
    * `back` says what steps back. Returns what is lost by that, and by what finds no place.
    */
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
-    const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.room = new Room());
+    const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.layout = new Room());
     if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
       if (model.tape) romText(c, STAMP.camcorder.size, this.sign, W - EDGE.x, EDGE.top, { fill, right: true });
       return 0;
@@ -324,13 +373,19 @@ export class Ui implements UiPart {
     let corner = spec ? spec.corner ?? STAMP[spec.style].corner : null;
     if (spec) {
       const { size: { rom, dx }, pitch } = STAMP[spec.style], n = this.rows.length * pitch, wide = Math.max(0, ...this.rows.map((r) => r.length)) * rom.w * dx, at = (k: Corner): Rect => ({ what: 'stamp', x0: k[1] === 'r' ? W - EDGE.x - wide : EDGE.x, x1: k[1] === 'r' ? W - EDGE.x : EDGE.x + wide, y0: k[0] === 't' ? head : H - EDGE.bottom - n, y1: k[0] === 't' ? head + n : H - EDGE.bottom });
-      if (second && !spec.corner && meets(at(corner!), second)) corner = `${corner![0]}${corner![1] === 'l' ? 'r' : 'l'}` as Corner; // a second picture in the corner of the date: on a machine it is moved with a button
+      // On a machine the date is moved with a button: it leaves its corner to a second picture and to what the game draws there, and comes back when that has been gone for a while, or it would hop about.
+      if (!spec.corner) {
+        const home = corner!, turn = (k: Corner, up: boolean, over: boolean): Corner => `${up ? (k[0] === 't' ? 'b' : 't') : k[0]}${over ? (k[1] === 'l' ? 'r' : 'l') : k[1]}` as Corner, clear = (k: Corner, all = !hard): boolean => !room.inWay(at(k), 2, true) && !(all && this.sheet.under(at(k)));
+        if (this.dated.spec !== spec) this.dated = { spec, at: home, since: this.t }; const d = this.dated, back = clear(home); if (!back) d.since = this.t;
+        const ways = [back && this.t - d.since > 4 ? home : d.at, home, turn(home, false, true), turn(home, true, false), turn(home, true, true)]; corner = d.at = ways.find((k) => clear(k)) ?? ways.find((k) => clear(k, false)) ?? home;
+      }
       if (!(held && (corner![0] === 't' || speaks))) { paintStamp(c, spec.style, this.rows, corner!, fill); room.taken.push(at(corner!)); }
     }
     if (spec?.style === 'camcorder' && !held) { // the machine's own state, in the corner the date leaves free
       const { size, pitch } = STAMP.camcorder, time = counter(this.g.time), wide = time.length * size.rom.w * size.dx, high = pitch * 2, at = (r: boolean): Rect => ({ x0: r ? W - EDGE.x - wide : EDGE.x, x1: r ? W - EDGE.x : EDGE.x + wide, y0: head, y1: head + high });
-      let right = corner !== 'tr'; if (room.inWay(at(right), 2, true) && !room.inWay(at(!right), 2, true)) right = !right;
-      const x = right ? W - EDGE.x : EDGE.x, top = room.sink(at(right).x0, at(right).x1, high, head, 300, { hard: true, air: 4 }) ?? head;
+      const clear = (r: boolean): boolean => !room.inWay(at(r), 2, true) && (hard || !this.sheet.under(at(r))); let right = corner !== 'tr'; if (!clear(right) && clear(!right)) right = !right;
+      const x = right ? W - EDGE.x : EDGE.x, sink = (from: number): number | null => room.sink(at(right).x0, at(right).x1, high, from, 300, { hard: true, air: 4 }), first = sink(head) ?? head; let top: number | null = first;
+      while (!hard && top !== null && this.sheet.under({ ...at(right), y0: top, y1: top + high })) top = sink(top + 5); top ??= first; // below what the game draws there, or else where it always is
       if (this.playback) romText(c, size, 'PLAY ▶', x, top, { fill, right });
       else { const w = romText(c, size, 'REC', right ? x : x + size.rom.w * size.dx * 1.55, top, { fill, right }), dot = size.rom.w * size.dx; romText(c, size, '●', right ? x - w - dot * 1.55 : x, top, { fill: '#f0241c' }); }
       romText(c, size, time, x, top + pitch, { fill, right });
@@ -375,9 +430,9 @@ export class Ui implements UiPart {
     let right: boolean | null = net ? false : null; const raced = !net && this.look.style === 'race', column = raced ? Math.max(0, ...gauges.filter((x) => !ofCamera(x)).map((x) => raceLabel(c, x))) : 0;
     if (!(net && board?.replay)) for (const x of gauges) {
       const race = raced && !ofCamera(x), wide = net ? paintReading(c, null, x, x, 0, 0, false) : race ? paintRaceGauge(c, null, x, x, 0, 0, false, false, column) : paintGauge(null, x, x, 0, 0, false, fill), high = net ? READING_PITCH - 3 : race ? RACE_PITCH - 4 : GAUGE_PITCH - 6;
-      const place = (r: boolean): number | null => (net && r ? null : room.sink(r ? W - EDGE.x - wide : EDGE.x, r ? W - EDGE.x : EDGE.x + wide, high, head, 330, { hard, air: 4 })), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room
+      const place = (r: boolean): number | null => (net && r ? null : room.sink(r ? W - EDGE.x - wide : EDGE.x, r ? W - EDGE.x : EDGE.x + wide, high, head, 330, { hard, air: 4 })), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room; for something small they rather step down than over
       if (l === null && q === null) { lost += LOST.gauge; continue; }
-      const there: boolean = (right ??= l === null || (q !== null && q < l)) ? q !== null : l === null, y = (there ? q : l)!, at = there ? W - EDGE.x - wide : EDGE.x;
+      const there: boolean = (right ??= l === null || (q !== null && q < l - 50)) ? q !== null : l === null, y = (there ? q : l)!, at = there ? W - EDGE.x - wide : EDGE.x;
       if (net) paintReading(c, c, x, x, at + 2, y, this.dark); else if (race) paintRaceGauge(c, c, x, x, there ? W - EDGE.x : EDGE.x, y, there, this.dark, column); else if (!(x.hot && this.dark)) paintGauge(c, x, x, there ? W - EDGE.x : EDGE.x, y, there, fill);
       room.take(net ? 'reading' : 'gauge', at, y, at + wide, y + high);
     }

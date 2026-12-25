@@ -64,7 +64,8 @@ export class SkyPart implements Contract {
   get falling(): number { return this.now.falling; }
   get wet(): number { return this.now.wet; }
   get snowing(): boolean { return this.kind === 'snow'; }
-  get night(): boolean { return sunAt(this.time.slice(0, 16), ...((this.g as any).spec.where as [number, number])).altitude < -4; }
+  get sun(): { azimuth: number; altitude: number } { return sunAt(this.time.slice(0, 16), ...((this.g as any).spec.where as [number, number])); }
+  get night(): boolean { return this.sun.altitude < -4; }
 
   /** Hot air over the ground. By itself: from the height of the sun, the clouds, wet ground, season and latitude. */
   get heat(): number {

@@ -1,7 +1,8 @@
-import { BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, CanvasTexture, Color, CylinderGeometry, Group, Matrix4, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, SRGBColorSpace, Vector3, Vector4 } from 'three/webgpu';
 import { Arm, type ArmModel } from '../action/hands.ts';
 import { Lamp } from '../light/lamps.ts';
 import type { Car, VehicleData } from './car.ts';
+import { armMaterial, dyeFor, OWN_EYES } from './cloth.ts';
 import type { Vehicles } from './index.ts';
 import { Limb } from './grip.ts';
 import type { Shell } from './look.ts';
@@ -55,8 +56,15 @@ export class Cockpit {
       this.glow = new Lamp({ kind: 'panel', lm: 0.42, size: [q.w * 0.8, q.h * 0.7], color: this.night }); this.glow.on = false; this.glow.userData.reckoned = true; const gl = new Group(); this.glow.rotation.y = Math.PI; this.glow.position.z = 0.012; gl.add(this.glow); put(gl, q);
     }
     for (const k of ['mirror_in', 'mirror_l', 'mirror_r']) { const g0 = s.kit.model.parts.get(k); if (!g0) continue; const g = g0.clone(), n = new Vector3(), N = g.attributes.normal; for (let i = 0; i < N.count; i++) n.add(v1.fromBufferAttribute(N as BufferAttribute, i)); n.normalize(); g.computeBoundingBox(); const at = g.boundingBox!.getCenter(new Vector3()), side = Math.sign(at.x); g.translate(-at.x, -at.y, -at.z); g.scale(0.94, 0.94, 0.94); const m = new Mesh(g, s.kit.mirror); m.position.copy(at).addScaledVector(n, 0.008); this.group.add(quiet(m)); this.glasses.push({ mesh: m, at, n, half: g.boundingBox!.getSize(new Vector3()).length() / 2, to: k === 'mirror_in' ? new Vector3(0, at.y - 0.16, d.outline.to + 9) : new Vector3(side * (d.outline.half[4] + 2.4), 0.75, 15) }); }
-    const eye = d.points.eye_driver, armId = s.kit.model.item.needs?.find((n) => n.startsWith('arms_')), model = armId ? v.assets.get<ArmModel | null>(armId, 'sleeve', 'vehicles.add') : null; if (eye && model && s.rim) for (const side of ['left', 'right'] as const) { const k = side === 'left' ? -1 : 1, arm = new Arm(model, side); arm.mesh.userData.rays = false; this.group.add(arm.root); this.arms.push({ arm, limb: new Limb(arm.bones, side), from: new Vector3(eye[0] + k * 0.19, eye[1] - 0.25, eye[2] + 0.12), pole: new Vector3(k * 0.5, -1, 0.1) }); }
   }
+  private model: ArmModel | null = null;
+  /** The driver's arms, in the sleeves he wears in this car. */
+  private dress(c: Car): void {
+    const s = this.s, model = s.arm, eye = s.kit.data.points.eye_driver; if (this.model !== model) { for (const a of this.arms) a.arm.root.removeFromParent(); this.arms.length = 0; this.model = model; if (eye && model && s.rim) for (const side of ['left', 'right'] as const) { const k = side === 'left' ? -1 : 1, arm = new Arm(model, side); arm.mesh.material = armMaterial(model.material); arm.mesh.userData.rays = false; arm.mesh.userData.eyes = new Vector4(0, 0, 0, 1e9); this.group.add(arm.root); this.arms.push({ arm, limb: new Limb(arm.bones, side), from: new Vector3(eye[0] + k * 0.19, eye[1] - 0.25, eye[2] + 0.12), pole: new Vector3(k * 0.5, -1, 0.1) }); } }
+    if (this.wears !== c.sleeves) { this.wears = c.sleeves; for (const a of this.arms) a.arm.mesh.userData.dye = dyeFor(c.sleeves, model!.material.userData.cloth); }
+    if (s.seat) for (const a of this.arms) { P.copy(s.seat.position).applyQuaternion(c.object.quaternion).add(c.object.position); (a.arm.mesh.userData.eyes as Vector4).set(P.x, P.y, P.z, OWN_EYES); }
+  }
+  private wears: Car['sleeves'] = null;
   /** Mirrors are set for whoever looks: from the camera's place they show the road behind, as they do for a driver. */
   private aim(c: Car): void {
     const eye = v1.copy(this.v.g.engine.eye.position).sub(c.object.position).applyQuaternion(q2.copy(c.object.quaternion).invert()), inside = Math.abs(eye.x) < c.plan.half && eye.y > 0.4 && eye.y < c.plan.high && eye.z > c.plan.from && eye.z < c.plan.to; if (!inside) { const p = c.data.points.eye_driver; if (p) eye.set(p[0], p[1], p[2]); }
@@ -71,7 +79,7 @@ export class Cockpit {
     for (const [k, n] of this.needles) { const g = n.g, v = k === 'speed' && g.unit === 'mph' ? want.speed / 1.609 : want[k] ?? 0, a = g.a0 + (g.a1 - g.a0) * clamp((v - g.v0) / (g.v1 - g.v0), -0.02, 1.04), stiff = k === 'tach' ? 260 : k === 'speed' ? 90 : 5, damp = 2 * Math.sqrt(stiff) * 0.72; for (let i = 0; i < 3; i++) { n.v += ((a - n.x) * stiff - n.v * damp) * (dt / 3); n.x += n.v * (dt / 3); } n.arm.rotation.z = n.x + (k === 'speed' ? 0.004 : 0.0025) * Math.sin(this.time * 61 + n.x * 9) * Math.min(1, c.kmh / 60); }
     const blink = (this.time * 1.42) % 1 < 0.52, t = (k: string, x: boolean) => { const m = this.tell.get(k); if (m) m.emissiveIntensity = x ? (dark ? 60 : 900) : 0; }; t('left', live && blink && (c.indicator === 'left' || c.indicator === 'both')); t('right', live && blink && (c.indicator === 'right' || c.indicator === 'both')); t('beam', live && (c.lights === 'high' || c.flashing)); t('brake', live && (!!c.controls.handbrake || c.damage > 0.7)); t('oil', !live || c.rpm < 400);
     // ---- hands: on the rim, turning with it, one of them at the lever when the gear changes
-    const H = this.s.hands, seat = this.s.seat, body = this.s.sitter, show = !!H && (inside || !seat); for (const a of this.arms) a.arm.root.visible = show; if (!H || !show) return; if (!H.felt) H.feel((side, m) => { const a = this.arms[side]; return a ? a.limb.reach(a.from, m, a.pole) : 0; });
+    this.dress(c); const H = this.s.hands, seat = this.s.seat, body = this.s.sitter, show = !!H && (inside || !seat); for (const a of this.arms) a.arm.root.visible = show; if (!H || !show) return; if (!H.felt) H.feel((side, m) => { const a = this.arms[side]; return a ? a.limb.reach(a.from, m, a.pole) : 0; });
     this.arms.forEach((a, i) => { a.limb.close(H.closed[i as 0 | 1]); if (seat && body) a.limb.reach(P.copy(seat.position).add(body.arm[i].from), H.hand[i as 0 | 1], body.arm[i].pole); else a.limb.reach(a.from, H.hand[i as 0 | 1], a.pole); }); // on the shoulders of the body that is seen with them
   }
 }

@@ -6,8 +6,8 @@ in bold**: moving, using, guns, driving, flying, the camera's zoom and night sho
 
 | preset | actions (pad / keys) | free for yours |
 |---|---|---|
-| walk | move, look, run (L3/Shift), crouch (circle/C), jump (cross/Space), interact (square/E, click), light (up/F), zoom (L2 R2/wheel), nightShot (triangle/N), **notes** (touchpad/Tab) | L1 R1 R3 down left right |
-| shooter | move, look, fire (R2/click), aim (L2/right click), reload (square/R), interact (hold square/F), jump, crouch, sprint (L3/Shift), lean (left right/Q E), melee (R3/V), grenade (R1/G), **gadget** (L1/X), nextWeapon (triangle/wheel), light (up/T), **map** (touchpad/Tab) | down |
+| walk | move, look, run (L3/Shift), crouch (circle/C), jump (cross/Space), interact (square/E, click), light (up/F), zoom (L2 R2/wheel), nightShot (triangle/N), **notes** (touchpad or create/Tab) | L1 R1 R3 down left right |
+| shooter | move, look, fire (R2/click), aim (L2/right click), reload (square/R), interact (hold square/F), jump, crouch, sprint (L3/Shift), lean (left right/Q E), melee (R3/V), grenade (R1/G), **gadget** (L1/X), nextWeapon (triangle/wheel), light (up/T), **map** (touchpad or create/Tab) | down |
 | drive | steer, throttle (R2/W), brake (L2/S), handbrake (cross/Space), shiftUp, shiftDown (R1 L1/E Q), headlights (square/F), horn (L3/H), camera (triangle/V), lookBack (circle/C), glance (right stick/mouse), reset (create/R) | R3 up down left right touchpad |
 | fly | stick, throttle (L2 R2/S W), rudder (L1 R1/A D), glance (right stick/numpad), **fire** (cross/click), **missile** (circle/Space), zoom (R3/right click), airbrake (square/B: wheel brakes, in a jet the air brake too), boost (L3/Shift: full power, afterburner), gear (down/G), flaps (up/F), camera (triangle/C) | left right create touchpad |
 | camera | move, look, zoom (L2 R2/wheel), **record** (R1/click), autoFocus (L1/right click), focus (left right/1 2), iris (down up/3 4), whiteBalance (create/B), interact (cross/E), steady (circle/C), light (triangle/F), nightShot (square/N), run (L3/Shift) | R3 touchpad |
@@ -23,14 +23,14 @@ g.input.value('zoom')                  // axis -1..1            g.input.vector('
 g.input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.15 });      // one bump;  g.input.hum('engine', 0.1, 0.3) keeps going until 0, 0
 g.input.device                         // 'pad' 'kbm' 'touch'
 ```
-Pad names: cross circle square triangle L1 R1 L2 R2 L3 R3 up down left right options create touchpad. Every action needs both `pad` and
+Pad names: cross circle square triangle L1 R1 L2 R2 L3 R3 up down left right options create touchpad (that one only together with another, `['touchpad', 'create']`: many controllers have none). Every action needs both `pad` and
 `keys` (null leaves one out on purpose); two actions on one button are an error. In texts write `{interact}` and the player sees the
 right picture: `g.ui.tell('Hold {crouch} to hide')`. In autopilot() press actions, not buttons: `pad.press('interact')`.
 `{throttle}` shows both keys and `{stick}` all four. For one of them name the way: `{throttle+}` `{throttle-}` for the ends of an axis, `{stick.back}` `.forward` `.left` `.right` for a stick (`.up` `.down`
 for the view): 'Hold {throttle+}, then pull {stick.back}' reads W and the upper arrow on a keyboard, R2 and the stick with an arrow on a pad. Pulled back, an aircraft's nose rises, and so it does with that key.
 
 **A phone** shows the buttons your game reads and none that would do nothing: Jump only after `g.player.walk({ jump: true })`, Grenade only while he carries one, gear and flaps only where the aircraft has them.
-**Settings** has all that players want to change about the controls, and Flying help on / off where they fly: their choice goes before `assist` on the aircraft.
+**Settings** has all that players want to change: buttons, speeds, vibration, camera shake from 100 down to 0 %, brightness, captions, volume, and Flying help on / off where they fly: their choice goes before `assist` on the aircraft.
 
 **On foot and at the wheel in one game**: one of walk, shooter, camera and one of drive, fly.
 ```ts

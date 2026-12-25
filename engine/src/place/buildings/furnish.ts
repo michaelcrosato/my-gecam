@@ -143,7 +143,7 @@ export class Room {
     this.at({ ...p, facing: s.facing }, () => this.b.sheet(glow, 10, 8, (u, v) => [(u - 0.5) * w, y + (v - 0.5) * h, bulge * (1 - ((u - 0.5) * 2) ** 2) * (1 - ((v - 0.5) * 2) ** 2) + 0.004], (u, v) => [still[0] + (still[2] - still[0]) * u, still[3] + (still[1] - still[3]) * v]));
     const l = this.light(p.x, y, p.z, { kind: 'panel', lm: 170, kelvin: 8200, size: [w, h], bare: true }, true), a = (180 - s.facing) * RAD;
     l.lamp.position.x += Math.sin(a) * 0.03; l.lamp.position.z += Math.cos(a) * 0.03; l.lamp.rotation.y = a + Math.PI;
-    l.own = true; this.mains.glow(glow, 180, l.lamp); this.tvs.push({ lamp: l.lamp, seed });
+    l.own = true; this.mains.glow(glow, 60, l.lamp); this.tvs.push({ lamp: l.lamp, seed });
   }
   curtains(cloth: string | null, o: { shut?: number; net?: boolean; long?: boolean; tint?: string; lets?: number } = {}): void {
     const net = o.net ? this.look.cloth(null, { tint: '#efece2', lets: 0.42, thin: 0.5, net: true }) : null, m = this.look.cloth(cloth, { tint: o.tint, lets: o.lets ?? 0.05, thin: 0.4, age: this.age * 0.8 });

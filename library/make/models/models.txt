@@ -24,7 +24,7 @@ stool_diner | tv:bdf0efe2af1a42dcb08b81634831578c | tris=1800 h=0.76 s=metal | s
 stool_wood | tv:b2e4e341f45546b18ba1bf707449b5ba | tris=420 h=0.62 s=wood | stool kitchen workshop seat | Plain wooden stool
 office_chair | tv:9f95348e7bb74f8abbce55344a5ce70b | tris=2500 h=1.15 s=cloth | chair office seat | Black leather swivel chair, about 1990
 church_pew | tv:6e96d5753b284806a7804979f9ce1e95 | tris=1800 h=0.95 s=wood | bench church seat | Dark wooden church pew with a red cushion
-bench_street | tv:b87cf7e5d5724968a453e13c565ebb70 | tris=1800 h=0.85 half=x- crop=x:-2.05:0.3 s=wood | bench street park seat | Slatted street bench with iron legs
+bench_street | tv:b87cf7e5d5724968a453e13c565ebb70 | tris=1800 h=0.85 half=x- crop=x:-2.05:0.3 s=wood | bench street park seat | Slatted street bench on three iron legs, for four
 pillows | ph:throw_pillows_01 | tris=1500 s=cloth solid=no | cushion living bedroom | Two throw pillows in an orange zigzag pattern, 1970s
 ## tables and cupboards
 coffee_table_wood | tv:f7ade0feea674a43b9fff9b3fbdbbd8f | tris=500 h=0.45 s=wood | table living | Plain wooden coffee table with a shelf
@@ -35,7 +35,7 @@ console_table_wood | abo:B07B8FN8TP | tris=1200 s=wood | table hallway | Narrow 
 dining_table_trestle | abo:B07B78G443 | tris=1200 s=wood | table dining kitchen | Heavy wooden trestle dining table
 dining_table_round | abo:B07B78G4QH | tris=1200 s=wood | table dining kitchen | Round wooden table
 desk_metal | ph:metal_office_desk | tris=1500 s=metal | desk table office police | Grey steel office desk, 1960s to 1990s
-desk_wood_old | tv:19ee1bf8f7b944e486735a00ab172a63 | tris=1500 h=0.76 s=wood | desk table office bedroom | Old wooden desk with turned legs and one drawer
+desk_wood_old | tv:19ee1bf8f7b944e486735a00ab172a63 | tris=1500 h=0.76 s=wood | desk table office bedroom | Old wooden desk with turned legs and two drawers
 desk_child | tv:18da6abd259441aea570168cc86bc0ef | tris=4000 h=1.35 s=wood | desk table child bedroom school | A school child's desk with chair, books and satchel, 1980s
 workbench_vice | tv:9e6909f238f44f85b259f9959ada6aa8 | tris=3000 h=0.98 s=wood | table workshop garage tools | Wooden workbench with drawers and a vice
 potting_bench | tv:3dd972b41207457ca41d3cfda8ea06a4 | tris=4000 h=1.4 s=wood | table garden shed tools | Potting bench with watering can, spade and flower pots
@@ -69,7 +69,7 @@ range_old_white | tv:030d8363b5c24904ad02bf9ba607faa2 | tris=2500 h=1.05 s=metal
 gas_stove_white | tv:ad3c2a94416a490b8b353594ede09faf | tris=1800 h=1.0 s=metal | stove cooker kitchen | Plain white gas cooker with oven
 electric_stove | ph:electric_stove | tris=2500 s=metal | stove cooker kitchen | White electric cooker with coil plates, 1970s to 1980s
 stove_enamel_old | tv:d4531f9ae041483fa90f990f73504e37 | tris=3000 h=0.85 s=metal | stove cooker kitchen cabin old | White enamelled coal cooker, 1930s, chipped
-stove_iron | tv:b78fba0979664bfcb8ae7742d7b45a73 | tris=2500 h=0.95 s=metal | stove heater cabin old | Black cast-iron wood stove
+stove_iron | tv:b78fba0979664bfcb8ae7742d7b45a73 | tris=2500 h=0.95 s=metal | stove heater cabin old | Black cast-iron wood stove with a glass door, glows after dark
 fridge_white | tv:1ab2d97e5ed04143a0ac89278f28e653 | tris=500 h=1.68 s=metal rot=180 | refrigerator kitchen | White refrigerator with the freezer on top, 1980s to 1990s
 fridge_retro | tv:c383302237e140668e0a52a9df1a10de | tris=1500 h=1.6 s=metal | refrigerator kitchen old | Rounded old refrigerator with a chrome handle, 1950s, rusty
 fridge_80s | tv:e001cb3d2c134cb496698746bf9d31e8 | tris=2500 h=1.62 s=metal | refrigerator kitchen | Rounded white refrigerator with chrome handles
@@ -82,9 +82,9 @@ coffee_maker | tv:903906cf2a864ec8bd200982919295e2 | tris=2500 h=0.36 s=metal | 
 kettle_red | tv:ff9c5564dd6f40a189bfee468da6af50 | tris=1500 h=0.24 s=metal | kitchen | Red enamel kettle
 kettle_old | tv:c8944fecab8e48c3b84634907f99f939 | tris=1500 h=0.24 s=metal | kitchen cabin old | Dented old metal kettle
 pot_enamel | tv:b91376d782a3491cb316f9bb5642a908 | tris=1000 h=0.2 s=metal | kitchen cooking | Cream enamel cooking pot with red flowers and a lid
-pot_steel | tv:e2914c2ce86141d9b8d9859a4aed7ab0 | tris=1200 h=0.2 s=metal | kitchen cooking | Old steel cooking pot with a lid
+pot_steel | tv:e2914c2ce86141d9b8d9859a4aed7ab0 | tris=1200 h=0.2 s=metal | kitchen cooking | Old steel cooking pot
 saucepan | tv:8969d1ea10704d1a9c619f06ed3f1604 | tris=900 size=0.36 s=metal | kitchen cooking pot | Small steel saucepan with a wooden handle
-frying_pan | tv:84fb04cfe702481baa812d8e45c84251 | tris=800 size=0.42 s=metal | kitchen cooking pot | Black frying pan
+frying_pan | tv:84fb04cfe702481baa812d8e45c84251 | tris=800 size=0.42 s=metal | kitchen cooking pot | Frying pan, black inside, red enamel outside
 dishes_used | tv:43dec63fce444e1080a2a85ababdf472 | tris=1800 size=0.5 s=glass | kitchen table plate cup cutlery | Used plate, cup, jug, knife and fork, one table setting
 plates_rack | tv:1fa1417d323644a5892ae733ca4c77b4 | tris=700 size=0.34 s=glass | kitchen dishes | Dish rack with plates
 mug | tv:1c2f33ab77c64af68039c90da87165a5 | tris=600 h=0.095 s=glass | cup kitchen office | White coffee mug
@@ -92,9 +92,9 @@ mug_tin_red | tv:7cd27f6ae98d49cbb4f02b8b94e00630 | tris=570 h=0.09 s=metal | cu
 knife_block | tv:838c5fbd4ec34f23abae67d89c91f8a0 | tris=1100 h=0.32 s=wood | kitchen knives | Wooden block with kitchen knives
 fruit_bowl | tv:d89f6311cb0c4c37b0bf9cdd1e5abcb3 | tris=2500 size=0.34 s=wood | kitchen food | Bowl of fruit
 bread | tv:bceffcbae4664c1795edde1e3073621a | tris=500 size=0.26 s=wood | kitchen food | Loaf of bread
-bin_pedal | tv:706d4b79f41f48df95f99e5f4e4a1558 | tris=1200 h=0.42 s=metal | trash kitchen bathroom | Cream metal pedal bin
+bin_pedal | tv:706d4b79f41f48df95f99e5f4e4a1558 | tris=1200 h=0.42 s=metal | trash kitchen bathroom | Pale green metal pedal bin
 ## bathroom and laundry
-toilet | bk:8db26a5b-60e1-40a8-b76b-2c17a0896c55 | tris=2500 tint=.:#e8e6e0 s=tile | bathroom | White toilet with cistern
+toilet | bk:8db26a5b-60e1-40a8-b76b-2c17a0896c55 | tris=2500 tint=.:#e8e6e0 s=tile | bathroom | White toilet with its lid up, without a cistern
 bathtub | tv:e621d9cd2d804b63b4922f6eb8b5701b | tris=500 w=1.7 s=tile | bathroom | White built-in bathtub
 sink_pedestal | tv:a278d63585494921906ab3500c421ff7 | tris=1500 h=0.95 s=tile | bathroom basin | White pedestal washbasin with two taps
 vanity_sink | tv:0706d17a2a1443a2bd4724d9c8a8c5b2 | tris=1800 h=0.85 s=wood rot=270 | bathroom basin cupboard | White bathroom cupboard with a basin, one door open
@@ -104,7 +104,7 @@ laundry_basket_full | tv:2049ca95ca424b66a8e1948660c68b7e | tris=1500 h=0.7 s=cl
 laundry_tub | tv:74c95870e2a141a9903815715d25b8a7 | tris=900 size=0.6 s=wood | laundry basement | Blue plastic washing tub
 ironing_board | tv:511c20e5b4234c78ad3fcc9ab588726a | tris=570 h=0.88 s=cloth | laundry bedroom basement | Ironing board with a flowered cover, 1990s
 clothes_pile | tv:7b427315315a42b0a73939fe453314a5 | tris=2500 size=0.75 s=cloth solid=no | laundry bedroom floor messy | Heap of worn clothes for the floor
-clothesline | tv:6f13cc3c463f43888fb5db634cc603aa | tris=5000 h=2.1 s=cloth solid=no | laundry garden yard | Washing on two lines, 1980s
+clothesline | tv:6f13cc3c463f43888fb5db634cc603aa | tris=5000 h=2.1 s=cloth solid=no | laundry garden yard | Washing on three lines, 1980s; the ends of the lines need walls or posts to be tied to
 broom | tv:a5f8e45f2984474dac5764370dfd7dac | tris=900 h=1.3 s=wood solid=no | cleaning hallway garage | Broom and dustpan
 bucket_metal | tv:4bca97591fa24b699d056890e76f147f | tris=900 h=0.3 s=metal | cleaning cabin garage | Zinc bucket
 mop_bucket | tv:f2c7767efe75472cabb5812cd6d84d3d | tris=2000 h=0.95 s=metal | cleaning office shop warehouse | Yellow mop bucket on wheels
@@ -119,7 +119,7 @@ ceiling_lamp_dish | tv:14e5f136ee154fe783f78f8e38d185c3 | tris=500 w=0.4 pivot=c
 ceiling_fan | tv:1381483fce6542bd8755baf37752f89e | tris=1200 w=1.3 pivot=ceiling s=wood solid=no | fan living bedroom | Ceiling fan; hangs from its top
 lamp_caged | ph:caged_hanging_light | tris=1800 s=metal solid=no pivot=ceiling | lamp light warehouse basement garage | Caged industrial hanging lamp
 oil_lamp | ph:vintage_oil_lamp | tris=1500 s=glass solid=no | lamp light cabin old | Old oil lamp with a glass chimney
-candle | tv:8cdc37f2d94c462baab8e96a9b0ea912 | tris=900 h=0.2 s=metal solid=no | light cabin living | Candle in an enamel holder
+candle | own:candle | tris=1300 pivot=keep s=metal solid=no | light cabin living candlestick enamel old | Candle in a white enamel holder with a blue rim and a ring for the finger
 fan_table | tv:5bb6ca201cd841eb8a277f19a22c2bab | tris=2200 h=0.42 s=metal | fan living office bedroom | Green table fan, 1960s
 ## television, music, telephones, office machines
 tv_crt_90s | ph:television_02 | tris=1500 s=glass | television living bedroom | Grey 14 inch tube television, 1990s
@@ -163,15 +163,15 @@ plant_potted | tv:e62f91da9fac4da78abbb954e3dec2b7 | tris=2500 h=0.55 s=leaves |
 plant_snake | tv:6f136e24e4184f758aeb8ef376099e2a | tris=1500 h=0.7 s=leaves | house plant living hallway | Snake plant in a pot
 plant_big_leaf | ph:potted_plant_02 | tris=3000 s=leaves | house plant living office | House plant with big leaves in a clay pot
 handbag_brown | tv:13b58e89d8fb430a90ca8e9c592e5b67 | tris=1200 h=0.42 s=cloth solid=no | bag hallway bedroom | Brown handbag
-backpack | tv:aba722d9ad46414f83a2f353c910da3e | tris=1500 h=0.5 s=cloth solid=no | bag hiking forest | Hiking backpack with an outside frame
+backpack | tv:aba722d9ad46414f83a2f353c910da3e | tris=1500 h=0.5 s=cloth solid=no | bag hiking forest | Canvas rucksack with leather straps, a rolled map, a pick and a flask stuck in its pockets
 film_reel | tv:ed2f560e03394c61acac3f097db6e8a6 | tris=1500 w=0.27 s=metal solid=no | film cinema tape | Round film tin, 16 mm
 ## children
 bed_bunk | tv:78cc528aa6e1434e848e6a01fb769b0e | tris=820 h=1.6 s=wood | bed child bedroom | Wooden bunk bed
 teddy_bear | tv:e45a3c00428744229ade54d87f339394 | tris=1500 h=0.35 s=cloth solid=no | toy child bedroom | Brown teddy bear
-toy_elephant | tv:23efd73790ff4d3794e4835bc261e703 | tris=1200 h=0.28 s=cloth solid=no | toy child bedroom | Grey cloth elephant
-toy_moose | tv:775f4b5d3cb744799ec275be367e2bec | tris=1200 h=0.26 s=cloth solid=no | toy child bedroom christmas | Cloth moose in a red pullover
-toy_truck | tv:ac2b08c7cd0a453db8410eeb698ee26f | tris=1500 size=0.34 s=wood solid=no | toy child bedroom car | Red toy pickup, much played with
-toy_car | tv:e9b675fd6eef4a9db2c1423fcf5935b6 | tris=900 size=0.2 s=wood solid=no | toy child bedroom | Yellow toy car
+toy_elephant | own:toy_elephant | tris=1900 s=cloth solid=no | toy child bedroom | Grey cloth elephant, sitting, trunk up
+toy_moose | own:toy_moose | tris=1900 s=cloth solid=no | toy child bedroom christmas | Cloth moose in a knitted red pullover, sitting
+toy_truck | own:toy_truck | tris=1200 s=wood solid=no | toy child bedroom car | Red toy pickup of tin, much played with
+toy_car | own:toy_car | tris=900 s=wood solid=no | toy child bedroom | Yellow toy car of tin, much played with
 toy_ride_car | tv:b072b638741948b39038095b2ed2eca8 | tris=1800 h=0.85 s=wood | toy child garden yard | Red and yellow plastic car a small child sits in, 1980s
 toy_train | tv:ba6b60c4de234761a4000e63436a1066 | tris=2500 size=1.0 s=wood solid=no | toy child christmas | Wooden toy train with coloured wagons
 toy_block_castle | tv:7274427abafc41aebe2e34b4b6bc3106 | tris=1500 size=0.55 s=wood solid=no | toy child bedroom | Castle of wooden blocks
@@ -182,7 +182,7 @@ skateboard | tv:c4fbf9a0bc1742bc948714eb5b38b0ab | tris=1000 size=0.78 s=wood so
 bauble_green | tv:5f4b83aff4884bd9b8f2099b69fdada6 | tris=300 h=0.09 s=glass solid=no | christmas ornament | Green glass Christmas bauble
 bauble_blue | tv:a21c89d379594eafa27ed9666d3be060 | tris=300 h=0.09 s=glass solid=no | christmas ornament | Blue patterned Christmas bauble
 present_gold | tv:e68ab6f9dbb44af7a1dcb37e4075ada8 | tris=1200 h=0.35 s=cloth | christmas gift birthday | Gift in gold paper with a red bow
-present_red | tv:3620ad983ce4430fa92748b2bd738165 | tris=150 h=0.28 s=cloth | christmas gift birthday | Red gift box with a green ribbon
+present_red | tv:3620ad983ce4430fa92748b2bd738165 | tris=150 h=0.28 s=cloth | christmas gift birthday | Red gift box with a dark green ribbon
 christmas_stocking | tv:f758192a1a084869a19aae1f7a1d2a40 | tris=700 h=0.42 pivot=wall s=cloth solid=no | christmas fireplace | Red and white Christmas stocking
 fireplace_white | tv:e35f2faaf5de4d6f9aafd7a4e6a34040 | tris=2500 h=1.2 rot=-90 s=wood | living christmas mantel | White mantel fireplace
 fireplace_wood | tv:13965fa816874a0da6c314dec954e36a | tris=2500 h=1.2 rot=-90 s=wood | living christmas mantel | Oak mantel fireplace
@@ -191,7 +191,7 @@ curtains_brown | tv:c65681a779fe4cbf87941abb1185844e | tris=2500 h=2.2 s=cloth s
 venetian_blind | tv:642df0acc18f45d2af8eaa698bdccff7 | tris=700 h=1.3 rot=90 s=metal solid=no | window office kitchen | White venetian blind
 radiator | tv:91e4fb719b6f4e34a4e128dbb4c6e627 | tris=1800 h=0.6 s=metal | heater hallway office | Cream column radiator
 radiator_old | tv:30b42a6c89054f4a8f36c5309ddb2500 | tris=2000 h=0.62 s=metal | heater hallway old squat | Old cast-iron radiator with flaking white paint
-heater_oil | tv:a4a78d37b6ff4834a7fa6e897f2e592c | tris=2500 h=0.6 s=metal | heater garage workshop old | Round paraffin heater, 1960s
+heater_oil | tv:a4a78d37b6ff4834a7fa6e897f2e592c | tris=2500 h=0.6 s=metal | heater garage workshop old | Round paraffin heater with a small window, 1960s, glows after dark
 electrical_panel | tv:54970d4284da4575a938d0bdfb6f021c | tris=1500 h=0.5 pivot=wall s=metal solid=no | basement warehouse fuse box | Grey fuse box with an open door
 electric_meter | tv:20759b3787494063b77754fbbfd5b283 | tris=1200 h=0.34 pivot=wall s=metal solid=no | basement street wall meter | Old electricity meter
 door_interior_scratched | tv:ad7bba5d1eb64c22a9927b51d6030884 | tris=900 h=2.03 s=wood | door prop hallway | Scratched wooden panel door in its frame, for scenery (real doors come with g.place.rooms)
@@ -211,23 +211,23 @@ crate_wood | ph:wooden_crate_01 | tris=700 s=wood | box warehouse attic | Long w
 crates_dirty | tv:1ebaf13ac44748baa845ab7f5cb3fc9f | tris=1500 size=1.8 s=wood | box abandoned warehouse | Two dirty wooden crates, one broken
 crate_plastic | ph:plastic_crate_02 | tris=1200 s=wood | box shop warehouse | Yellow plastic bottle crate
 beer_crate | tv:c4488bcf6ce94ddd85785ef7a198b9ff | tris=1500 w=0.4 s=wood | box bar basement | Yellow beer crate for twenty bottles
-milk_crate | ph:plastic_crate_01 | tris=2000 s=wood | box shop street | Red plastic milk crate
+milk_crate | own:milk_crate | tris=800 s=wood | box shop street | Dark red plastic milk crate
 oil_drum_blue | ph:barrel_03 | tris=700 s=metal | barrel desert warehouse | Blue steel drum, worn
 oil_drum_rusty | tv:c879b42696634752892c7f5e747c4ae4 | tris=700 h=0.89 s=metal | barrel desert warehouse old | Rusty steel drum, dented, with oil stains
 oil_drum_red | ph:Barrel_01 | tris=700 s=metal | barrel warehouse racetrack | Red steel drum with a warning label
 locker_metal | tv:60cd652b2cab4574ba94eda0890f6a15 | tris=500 h=1.8 s=metal | warehouse office school | Old single metal locker
 bicycle | tv:26de79d34de74a4fb463816ee6e1ae5c | tris=2400 h=1 s=metal | garage street suburb | Plain adult's bicycle
-tyre_old | ph:old_tyre | tris=500 s=wood | garage racetrack street | Single worn tyre
+tyre_old | own:tyre_old | tris=500 s=wood | garage racetrack street | Single worn tyre, standing on its tread
 pool_table | tv:200212bf3f784a6da8edb2d0258a275a | tris=2500 h=0.85 s=wood | basement bar game | Pool table with a green cloth
 arcade_machine | tv:ff4edcd6a4684acebd48fe189083a9ed | tris=2500 h=1.75 s=wood | bar shop game | Arcade game cabinet, 1980s
-jukebox | tv:b364e24b29db4a898245eefeceacb0e8 | tris=4000 h=1.5 s=wood | bar diner music | Jukebox with coloured arches
+jukebox | tv:b364e24b29db4a898245eefeceacb0e8 | tris=4000 h=1.5 s=wood | bar diner music | Jukebox with glowing arches
 wheelchair_old | tv:adab1b8afe8244d8a3796487160fec2e | tris=2500 h=0.95 s=metal rot=270 | hospital attic abandoned old | Old wooden wheelchair
 ## office, shop, warehouse
 file_cabinet_grey | tv:bfd752b4f5a5491c9e8b20daccaeac3f | tris=500 h=1.35 s=metal | office police cupboard | Grey four-drawer filing cabinet
 file_cabinet_open | tv:5e837dbf4bd74c7a904b303b7768e35c | tris=2000 h=1.35 s=metal | office cupboard | Green filing cabinet with open drawers
 water_cooler | tv:fea47b4738774f238b2914b8852c7bb1 | tris=2000 h=1.3 half=x- s=wood crop=x:-0.6:-0.05 | office | White water cooler with a bottle
 cash_register | tv:6b0d4a951a614e0b948d124c58458c21 | tris=1500 w=0.4 s=metal | shop old till | Old mechanical cash register, turquoise
-cash_register_80s | ph:CashRegister_01 | tris=1500 w=0.45 s=metal | shop diner till | Beige electronic cash register, 1980s
+cash_register_80s | ph:CashRegister_01 | tris=1500 w=0.45 s=metal | shop diner till | Cream cash register with a field of keys, a crank and an open drawer, 1960s to 1980s
 cash_counter | tv:1a0b9a90e22c4cbf876f4b822b51391b | tris=700 h=0.95 s=wood | shop table | Shop checkout counter
 supermarket_shelf | tv:f70f709ee768491aaddb60a059ef4f11 | tris=7000 h=2 s=metal | shop food | Long supermarket shelf full of goods
 ice_cream_freezer | tv:832b64360628432682182de865f2d6c8 | tris=1500 w=1.5 s=metal | shop food freezer | Chest freezer with a glass top
@@ -248,26 +248,26 @@ overhead_crane | ph:overhead_crane | tris=6000 s=metal | warehouse factory | Ove
 grill | tv:016c963080b84372aec7fa1241632d5b | tris=2000 h=1.1 s=metal | garden patio | Barrel grill on legs with side shelves
 wheelbarrow_old | tv:a101a06aedd14d90a0992e32c27d64fc | tris=2500 size=1.5 s=metal | garden shed | Rusty old wheelbarrow
 garden_hose | ph:garden_hose_wall_mounted_01 | tris=2000 s=wood solid=no | garden wall | Garden hose on a wall reel
-watering_can | tv:935af34085524bee8d462993dda31a57 | tris=1200 only=. size=0.42 s=metal solid=no | garden shed | Red watering can
-shovel | tv:577f16394d144c3a869ec8dc9316be47 | tris=1200 h=1.05 s=metal solid=no | garden shed tools | Garden spade
+watering_can | own:watering_can | tris=1300 s=metal solid=no | garden shed | Red watering can of sheet metal with a tin rose
+shovel | tv:577f16394d144c3a869ec8dc9316be47 | tris=1200 h=1.05 s=metal solid=no | garden shed tools | Garden spade stuck upright in the ground, leaning back
 garden_gnome | tv:ecd3a33e9b7747afbb7920c82b3e05e2 | tris=1500 h=0.42 s=tile solid=no | garden ornament | Garden gnome with a red cap
 flower_pot | tv:f1e65795599f4c0b8ee2ac437ad32ad1 | tris=320 h=0.24 s=tile solid=no | garden shed | Empty clay flower pot
 bird_feeder | tv:8c43b19261ee47089804e0b65daa373c | tris=1200 h=1.7 s=wood | garden | Bird table on a pole
 swing_set | tv:159f3bf2bc1f472da8a94d0dc5c8aa3f | tris=4000 h=2.3 s=metal rot=90 | garden park playground child | Wooden frame with three swings
-firewood_stack | tv:4ce601cf47374acf87695fedf2482db8 | tris=2500 h=1.2 s=wood | firewood wood logs pile garden cabin camp yard | Stack of split firewood
-brick_pile | tv:084cce49c70c45db8d86337b4d248eca | tris=2500 size=2.4 s=concrete | yard building site | Heap of old bricks
+firewood_stack | own:firewood_stack | tris=3000 s=wood | firewood wood logs pile garden cabin camp yard | Split firewood stacked on two poles between four stakes
+brick_pile | tv:084cce49c70c45db8d86337b4d248eca | tris=2500 size=2.4 s=concrete | yard building site | Heap of old bricks and rubble
 picket_fence | tv:1643f9063685468281720464337c1bf7 | tris=250 h=1 s=wood rot=90 | garden suburb | Short run of dark wooden picket fence
 iron_gate | ph:large_iron_gate | tris=4000 s=metal | garden street | Tall double iron gate
 shrub_green | tv:ddcdc9dde2c8449eba46bcbca01a2f7f | tris=3500 h=1.0 s=leaves solid=no | garden bush | Dense green shrub
 shrub_round | tv:e28bdb26daa44560b8500392572e6737 | tris=4000 h=1.2 s=leaves solid=no | garden bush | Loose round shrub
-car_under_cover | ph:covered_car | tris=3000 s=cloth | suburb street garage | Car under a grey cover
+car_under_cover | ph:covered_car | tris=3000 s=cloth | suburb street garage | Car under a dark grey cover
 gravestone | tv:178f5f9db1644cbd86a770291b625a81 | tris=700 h=1 s=concrete | church forest | Old stone cross
 ## street
 trash_can_metal | ph:metal_trash_can | tris=900 only=^metal_trash_can(_handle_\w+|_lid)?(\s|$) s=metal | bin street suburb alley | Galvanised steel dustbin with its lid leaning on it
 trash_can_rusty | ph:metal_trash_can | tris=900 only=rust s=metal | bin street alley old | Rusty steel dustbin with its lid leaning on it
-trash_can_full | tv:86a131ecad344c05b166de522469088f | tris=1400 h=0.85 s=metal | bin street alley | Steel dustbin crammed with rubbish
+trash_can_full | tv:86a131ecad344c05b166de522469088f | tris=1400 h=0.85 s=metal | bin street alley | Steel dustbin full of rubbish, its lid on askew
 trash_bag | ph:trashbag | tris=1200 s=cloth | rubbish street alley | Full black rubbish bag
-trash_bags_pile | bk:230f5d0a-8b95-4904-8de8-a12362dd9bf8 | tris=3000 s=dirt | rubbish street alley | Pile of rubbish and rubble
+trash_bags_pile | bk:230f5d0a-8b95-4904-8de8-a12362dd9bf8 | tris=3000 s=dirt | rubbish street alley | Black rubbish bags dumped round a stump on a patch of leaves
 wheelie_bin | tv:b876eedc77574f6e98ef7bb6409ba283 | tris=900 h=1.05 s=wood | bin street suburb | Green plastic wheelie bin, 1990s
 bin_street | tv:439e6a809caa4a9c80baa42f5d305f4f | tris=2500 h=0.95 s=metal | bin street park | Slatted steel litter bin
 dumpster_green | tv:63493df5976545e690c80157a2c49fb2 | tris=1500 h=1.5 s=metal | bin street warehouse alley | Green steel dumpster with plastic lids
@@ -282,12 +282,12 @@ parking_meter | tv:03cd5e18c947454b92b0f92b9e688ef5 | tris=1500 h=2.2 s=metal | 
 bus_shelter | tv:32cc4c5f6aa147acabdb173e2d2373fa | tris=4000 h=2.6 s=glass | street | Glass bus shelter with bollards
 stop_sign | tv:05e0083e8402414aa72048c38768e611 | tris=900 h=2.6 s=metal | street road sign | American stop sign on its post
 speed_limit_30 | tv:80b3c3e1cd114f48a6e0751d1d1cca24 | tris=150 h=2.4 s=metal | street road sign | American 30 mph speed limit sign
-traffic_signal_us | tv:d99671a92f754514aafa59b206d94267 | tris=5000 h=7 s=metal pivot=foot | street road light | American traffic signal on a mast arm, with street names
-traffic_light_post | tv:8a9e4ed8ab794b10835fb01c3714f6dc | tris=1800 h=3.6 s=metal | street road light | Traffic light on a short post
-street_lamp_arm | tv:c8c7e8fa128e44a9ae08b91e04698d6b | tris=800 h=8 s=metal rot=270 pivot=foot | street light suburb | Street lamp with one arm on a steel pole
+traffic_signal_us | tv:d99671a92f754514aafa59b206d94267 | tris=5000 h=7 s=metal pivot=foot | street road light | American traffic signal on a mast arm, red on, with street names
+traffic_light_post | tv:8a9e4ed8ab794b10835fb01c3714f6dc | tris=1800 h=3.6 s=metal | street road light | Traffic light on a short post, green on, red for walkers
+street_lamp_arm | tv:c8c7e8fa128e44a9ae08b91e04698d6b | tris=800 h=8 s=metal rot=270 pivot=foot | street light suburb | Street lamp with one arm on a steel pole, shines after dark
 street_lamp_classic | ph:street_lamp_01 | tris=3000 s=metal | street light park old | Ornate cast-iron street lamp
 wall_lantern_classic | ph:street_lamp_02 | tris=2500 h=0.55 pivot=wall s=metal solid=no | light porch street old | Black wall lantern for a porch
-highway_lamp_double | tv:45a0cbfcbfb640acbbf337cfd07c9f86 | tris=800 h=10 s=metal rot=90 | road light | Highway lamp with two arms on a steel pole
+highway_lamp_double | tv:45a0cbfcbfb640acbbf337cfd07c9f86 | tris=800 h=10 s=metal rot=90 | road light | Highway lamp with two arms on a steel pole, shines after dark
 power_pole | tv:1648a9e174f548b1ad167c10fc13899f | tris=1500 h=9 s=wood | street suburb country | Wooden power pole with crossarms and a transformer
 power_pole_simple | tv:4600d60878d547988179534f283c7978 | tris=400 h=9 s=wood | street suburb country | Plain wooden power pole
 utility_box | ph:utility_box_01 | tris=900 s=metal | street suburb | Grey roadside switch box
@@ -304,14 +304,14 @@ bollard_yellow | bk:606e3a04-40fd-4f89-9226-f3d060888f45 | tris=300 h=0.9 s=meta
 gas_pump | tv:7fcc112afa0440fd8d286dda2ba3ef96 | tris=2500 h=2.0 s=metal | petrol street | Petrol pump, 1960s to 1980s
 cans_empty | tv:5f4c354cf4474c58bad147b346399a5f | tris=600 size=0.4 s=metal solid=no | litter rubbish street | Three empty dirty tins
 litter_spread | tv:3914e499105e4bdda11c6a2b3d2212f7 | tris=3000 size=2.2 s=dirt solid=no | litter rubbish street alley squat | Loose rubbish spread over the ground
-tyre_stack_black | tv:65cc7bcf581646a3bc42cf31d0580bcb | tris=600 h=1 tex=256 s=wood | racetrack | Stack of black tyres
-tyre_stack_yellow | tv:7943806e83a64e61a821bf4ea021500d | tris=600 h=1 tex=256 s=wood | racetrack | Stack of tyres wrapped in yellow
+tyre_stack_black | own:tyre_stack_black | tris=1400 tex=256 s=wood | racetrack barrier | Stack of five black tyres
+tyre_stack_yellow | own:tyre_stack_yellow | tris=1400 tex=256 s=wood | racetrack barrier | Stack of five tyres painted yellow and white by turns, paint rubbed off
 canopy_tent | tv:c8464caaf7994e2f84d6879d051e18bd | tris=1800 h=3.2 tint=.:#e4e4e0 s=cloth | racetrack market garden | White pop-up canopy tent
 ## desert and war
 market_stall | tv:1c140117e5a94001bd9592b8ee22e060 | tris=3000 h=2.6 s=wood | desert town | Wooden market stall with bowls and a torn awning
-sandbag | tv:6a29bc2ecbba48fa93d0de73d0f4a4a0 | tris=160 h=0.13 tint=.:#a3916a s=sand | desert war | Single flat sandbag
+sandbag | own:sandbag | tris=400 s=sand | desert war flood barrier | Single full sandbag, lying flat
 military_tent | tv:bd3d3d8afa3c4a5097d3d22911d6a921 | tris=3000 h=3 s=cloth | desert war camp | Large olive army tent
-rubble_concrete | tv:1f80b62a89bb433cae1c49d7747b0462 | tris=1200 size=3 tex=256 s=concrete | desert war ruin | Slab of broken concrete
+rubble_concrete | tv:1f80b62a89bb433cae1c49d7747b0462 | tris=1200 size=3 tex=256 s=concrete | desert war ruin | Two slabs of broken concrete, one on the other
 car_destroyed | tv:96c137be8c2e4b93ae11c508e37b6515 | tris=1200 size=4.2 s=metal | desert war wreck old | Rotting saloon car of the 1940s
 car_burnt_shell | tv:1c84952aa96e4bcb82cd2e261c92206b | tris=900 size=4.5 s=metal | desert war wreck | Burnt-out car body
 car_crashed | tv:66ef51a84c9843dda53bf0b4b9020011 | tris=4000 size=4.6 s=metal | desert street wreck | Crashed and abandoned estate car
@@ -326,10 +326,10 @@ building_factory | bk:165cbc41-f75b-4c10-8eea-f0a137cb0ce9 | tris=6000 h=10 s=co
 building_ruined | bk:7cb3f4f0-2a23-4c7b-abfe-d9587adee35e | tris=12000 s=concrete | building desert war ruin | Shell of a bombed five-storey building
 ruin_stone | tv:53227ffa850443d5ad7cbba531b4ab81 | tris=9000 size=14 s=concrete | building forest ruin | Roofless stone house
 shack_wood_damaged | bk:68d2a3c3-de8a-4c94-a132-4317010a58e8 | tris=5000 s=wood | building country ruin | Damaged wooden shack
-cabin_forest | bk:72521002-7689-43fe-a95c-ef5cc9fbbbb7 | tris=7000 s=wood | building forest hut | Small wooden forest cabin on stilts, only from outside
+cabin_forest | bk:72521002-7689-43fe-a95c-ef5cc9fbbbb7 | tris=7000 s=wood | building forest hut | Forest cabin of stone and timber with a porch and flower pots, only from outside
 wooden_house_old | tv:94af1270d0be4faabf61e3d0dbd875b4 | tris=6000 h=6 s=wood | building forest country | Old log house with a porch, only from outside
 shop_shuttered | tv:19dd73f779cd49709ceafd92a6f12850 | tris=4000 h=5 rot=-90 s=concrete | building town desert | Small shop front with a closed roller shutter
-gas_station_old | tv:c0b1fc96f59b436395d19249fd7a8c83 | tris=8000 h=6 tex=256 s=wood | building country petrol | Small old petrol station with lit windows
+gas_station_old | tv:c0b1fc96f59b436395d19249fd7a8c83 | tris=8000 h=6 tex=256 s=wood | building country petrol | Small old petrol station with lit windows and signs
 quonset_hut | tv:0625335964a5496980ccfbc3b76c49ff | tris=1200 h=7 s=metal | building airfield hangar | Rusty half-round metal hut
 control_tower | tv:96e0b2ef0b784a48968634583617d208 | tris=5000 h=60 s=concrete | building airfield | Tall airport control tower
 barn_red | tv:93f975cb629f4e5abde10acf4b2d7d56 | tris=1200 h=8 s=wood | building country farm | Red wooden barn
@@ -339,7 +339,7 @@ farm_shed | tv:be4b557ec5824d2090b34f938a0241ea | tris=900 h=3 s=wood | building
 water_tower | tv:009519e5a3d441c480f730702a9f2b45 | tris=3500 h=30 s=metal | building country town | Steel water tower on legs
 transmission_tower | tv:72b2db5379654983a292a40a322240cd | tris=5000 h=35 s=metal | country mountain | Steel lattice power pylon
 stone_well | tv:894f4c79c97c45b693d5d39e8c3ea3ab | tris=2500 h=2.4 s=concrete | forest country | Stone well with a wooden roof
-hay_bale | tv:aba27461d84f45f7b8451beb728da241 | tris=600 d=1.0 s=grass | country farm | Rectangular hay bale
+hay_bale | own:hay_bale | tris=1500 q=38 s=grass | country farm barn field straw hay bale stack | Small rectangular bale of straw with two orange strings, as a baler of the 1980s drops it; lies flat, stacks and strews well
 # --- small things that tell stories: camp and woods
 camping_tent | own:camping_tent | tris=3600 pivot=keep s=cloth solid=mesh | tent camp camping woods forest shelter ridge nylon hike | Orange nylon ridge tent of the 1980s, one flap tied back so that one looks in, guy lines and pegs
 camping_tent_torn | own:camping_tent_torn | tris=6200 pivot=keep s=cloth solid=mesh | tent camp camping woods forest destroyed ripped collapsed horror abandoned | Old olive ridge tent, slashed and half collapsed, one pole down

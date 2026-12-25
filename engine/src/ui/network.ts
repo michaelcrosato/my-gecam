@@ -101,9 +101,10 @@ export function paintLowerThird(c: Ink, title: string, sub: string, station: str
 /** One reading in the network's hand: TIRES and a bar, FUEL 9, GAP with two sides. Returns its width; without ink it only measures, with the pen `m`. */
 export function paintReading(m: Ink, c: Ink | null, g: GaugeSpec, r: Reading, x: number, y: number, dark: boolean): number {
   const label = (g.label ?? g.id).toUpperCase(), text = r.text.toUpperCase(), size = (t: string, s: number, room: number): number => (t ? fit(m, t, face, s, room, { min: s * 0.7, track: 0.02, word: 0.1 }).width : 0);
-  m.save(); const at = label ? Math.max(62, size(label, 25, 90) + 10) : 2, wide = at + (r.share === null ? size(text, 28, W) + 4 : r.mid !== null ? 134 : 90); m.restore();
+  m.save(); const at = label ? Math.max(62, size(label, 25, 90) + 10) : 2, all = at + (r.share === null ? size(text, 28, W) + 4 : r.mid !== null ? 134 : 90), wide = all + (r.jump ? size(r.jump.text, 28, 130) + 12 : 0); m.restore();
   if (!c) return wide;
   if (label) write(c, label, x, y + 20, { size: 25, face, color: r.hot && dark ? RED : YELLOW, width: 90 });
+  if (r.jump) write(c, r.jump.text, x + all + 8, y + 20, { size: 28, face, color: r.jump.good ? '#7ee08a' : '#ff7a66', width: 130 });
   if (r.share === null) write(c, text, x + at, y + 20, { size: 28, face, color: r.hot ? '#ff7a66' : WHITE });
   else if (r.mid !== null) twoSides(c, r, x + at, y + 11.5, 128, 9, ['#d8342c', '#2aa04c', WHITE]);
   else { c.fillStyle = '#050507'; c.fillRect(x + at - 3, y + 2, 92, 19); c.fillStyle = '#41413c'; c.fillRect(x + at, y + 5, 86, 13); c.fillStyle = r.hot ? RED : WHITE; c.fillRect(x + at, y + 5, Math.max(r.share > 0 ? 3 : 0, 86 * r.share), 13); }

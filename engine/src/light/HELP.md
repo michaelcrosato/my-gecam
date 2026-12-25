@@ -35,12 +35,13 @@ Aim a spot with `look:` or `lamp.lookAt(place)`; `lamp.clone()` is another lamp 
 **Sky and weather**: `date`, `where` and `weather` in game() set the start.
 ```ts
 g.sky.time = '1994-10-21 18:05'; g.sky.speed = 60;      // or '18:05' on the same day; the clock runs 60x; g.sky.frozen = true stops it
+g.sky.sun.azimuth; g.sky.sun.altitude;                   // where it stands: heading and degrees above the horizon, at once after setting the time
 g.sky.change('storm', 20);                              // clear hazy broken overcast rain storm snow fog, over 20 s; can be waited for
 g.sky.glow = 0.15;                                      // town light on the clouds: 0 wilderness, 0.03 suburb, 0.15 big city
 g.sky.haze = 0.02;                                      // smoke or mist besides the weather: beams become visible. 0.1 is thick
 g.sky.hazeTint = '#d8b98a';                              // dust in the air instead of mist
 g.sky.heat = 0.8;                                       // hot air over the ground, 0..1: far things swim, far roads mirror the sky. By itself from sun and season
-g.sky.moonlight = 9;                                    // nights are lifted so they can be played; 1 is the real, black thing
+g.sky.moonlight = 20;                                   // nights are lifted (9) so they can be played, 1 is the real, black thing. Whoever hides with the lamp out needs 20: trunks, a cabin, something that moves
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```
 Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates, `{ thin: 0.6 }` leaves lit from behind,

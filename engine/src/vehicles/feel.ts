@@ -16,7 +16,7 @@ export class Feel {
   private v: Vehicles;
   private ears = new Map<Car, Ears>();
   private hum = false;
-  private look = { yaw: 0, pitch: 0 };
+  private look = { yaw: 0, pitch: 0, lean: 0 };
   private held = 0;
   private flash = 0;
   private jolt = 0;
@@ -98,7 +98,8 @@ export class Feel {
       if (key !== this.triggers) { this.triggers = key; ds.trigger('L2', lock ? TriggerEffect.vibration({ from: 2, strength: 5, hertz: 22 }) : TriggerEffect.feedback({ from: 2, strength: v > 3 ? 4 : 2 })); ds.trigger('R2', spin ? TriggerEffect.vibration({ from: 3, strength: 3, hertz: 30 }) : TriggerEffect.feedback({ from: 5, strength: 1 })); }
     }
     // ---- looking round from the seat
-    const o = c.mount('driver'), eyes = have('glance') ? i.vector('glance') : { x: 0, y: 0 }, behind = have('lookBack') && i.held('lookBack'), yaw = behind ? 158 : eyes.x * 78, pitch = behind ? -4 : eyes.y * 26, k = 1 - Math.exp(-dt * 9); this.look.yaw += (yaw - this.look.yaw) * k; this.look.pitch += (pitch - this.look.pitch) * k;
+    const o = c.mount('driver'), eyes = have('glance') ? i.vector('glance') : { x: 0, y: 0 }, behind = have('lookBack') && i.held('lookBack'), B = c.data.views?.back, home = (o.userData.place ??= o.position.clone()) as Vector3, inner = Math.sign(home.x || -1) * -1, over = B && Math.abs(B[0]) > c.plan.half ? -inner : inner, // over the shoulder next to the middle of the car; where a wall is behind him he leans out of his window
+      yaw = behind ? (B ? (over > 0 ? B[3] : B[3] - 360) : 158) : eyes.x * 78, pitch = behind ? (B ? B[4] + 4.5 : -4) : eyes.y * 26, k = 1 - Math.exp(-dt * 9); this.look.lean += ((behind && B ? 1 : 0) - this.look.lean) * k; if (B) { if (this.look.lean > 0.002) o.position.set(home.x + (B[0] - home.x) * this.look.lean, home.y + (B[1] - home.y) * this.look.lean, home.z + (B[2] - home.z) * this.look.lean); else o.position.copy(home); } this.look.yaw += (yaw - this.look.yaw) * k; this.look.pitch += (pitch - this.look.pitch) * k;
     if (Math.abs(this.look.yaw) + Math.abs(this.look.pitch) > 0.05 || o.userData.turned) { o.quaternion.setFromAxisAngle(UP, -this.look.yaw * RAD).multiply(o.userData.home).multiply(tilt.setFromAxisAngle(X, this.look.pitch * RAD)); o.userData.turned = Math.abs(this.look.yaw) + Math.abs(this.look.pitch) > 0.05; }
     // ---- lights: a tap flashes them, holding switches them
     if (have('headlights')) { if (i.held('headlights')) { this.held += dt; if (this.held > 0.55 && this.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; this.flash = 0; } } else { if (this.held > 0 && this.held < 0.55) this.flash = 0.62; this.held = 0; } }

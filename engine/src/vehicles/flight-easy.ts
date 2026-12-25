@@ -3,9 +3,9 @@ import type { Flight } from './flight.ts';
 const RAD = Math.PI / 180, G = 9.81, clamp = (x: number, a: number, b: number): number => (x < a ? a : x > b ? b : x), wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI)), mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 /** A strip as one lands on it: threshold, the way along it, length. */
 export interface Runway { ax: number; ay: number; az: number; dx: number; dz: number; length: number }
-/** Height of the land ahead as somebody at this height meets it: a slope and a roof count, but under a bridge there is room. */
-export function met(f: { readonly position: { readonly y: number }; ground(x: number, z: number, from: number): { readonly y: number }; open(x: number, y: number, z: number): boolean }, x: number, z: number): number {
-  const y = f.position.y, top = f.ground(x, z, y + 400).y; return top > y - 2 && f.open(x, y, z) ? f.ground(x, z, y + 1).y : top;
+/** Height of the land ahead as somebody at this height meets it: a slope, a roof and a wood count, but under a bridge there is room. */
+export function met(f: { readonly position: { readonly y: number }; ground(x: number, z: number, from: number): { readonly y: number }; open(x: number, y: number, z: number): boolean; woods(x: number, z: number): number }, x: number, z: number): number {
+  const y = f.position.y, top = f.ground(x, z, y + 400).y; return (top > y - 2 && f.open(x, y, z) ? f.ground(x, z, y + 1).y : top) + f.woods(x, z);
 }
 /** How many seconds ahead it looks at the land; each look a little further than the last, and three count together: nothing wider than a house slips through. */
 const AHEAD = [0.8, 1.8, 3.2, 5, 7.5, 11], FURTHER = [1, 1.16, 1.35];
@@ -25,6 +25,8 @@ export class Easy {
   strip: Runway | null = null; sure = 0;
   /** Which way it turns from a slope it cannot climb, -1..1, and how much of the last power it takes away before a strip, 0..1. */
   wall = 0; hush = 0;
+  /** Let go, the wings come level. Else a turn of more than 16 degrees goes on until somebody ends it. */
+  levels = false;
   /** The strip it rolls on: let go it keeps to the middle. And how hard the feet brake after a landing, 0..1. */
   lane: Runway | null = null; toes = 0;
   private x = 0; private y = 0; private pause = 0; private kept = false; private heading = 0;
@@ -34,7 +36,7 @@ export class Easy {
   private floor = -1.5; private tight = -1.5; private down = -1.5; private free = 0; private tick = 0; private airborne = false; private taking = false;
 
   /** Somewhere else, at another speed: nothing of what was set last counts any more. */
-  forget(): void { this.bank = this.theta = this.rate = this.sure = this.wall = this.hush = this.x = this.y = this.pause = this.path = this.now = this.due = this.fix = this.even = this.energy = this.calm = this.insist = this.pushing = this.free = this.away = this.leaned = this.leans = this.spread = this.rise = this.gains = this.fast = 0; this.tick = 0; this.danger = 0; this.strip = this.lane = null; this.floor = this.tight = this.down = -1.5; this.level = this.kept = this.airborne = this.taking = this.flew = this.lowered = false; this.toes = 0; for (const l of this.looks) l.fill(-1.5); }
+  forget(): void { this.bank = this.theta = this.rate = this.sure = this.wall = this.hush = this.x = this.y = this.pause = this.path = this.now = this.due = this.fix = this.even = this.energy = this.calm = this.insist = this.pushing = this.free = this.against = this.away = this.leaned = this.leans = this.spread = this.rise = this.gains = this.fast = 0; this.tick = 0; this.danger = 0; this.strip = this.lane = null; this.floor = this.tight = this.down = -1.5; this.level = this.kept = this.airborne = this.taking = this.flew = this.lowered = false; this.own = true; this.notch = -1; this.toes = 0; for (const l of this.looks) l.fill(-1.5); }
 
   /** Angle of attack that carries the weight at this speed, or a share of it. */
   carries(f: Flight, share = 1): number { const w = f.spec.wing, q = 0.5 * f.sample.density * Math.max(f.now.tas, 12) ** 2 * w.area; return (f.mass * G * share) / q / w.slope + (w.zero - w.incidence + w.washout * 0.45 - f.spec.flaps.lift * f.surfaces.flaps) * RAD; }
@@ -42,20 +44,26 @@ export class Easy {
   /** Once a step: the land ahead and the strips. `strips`: from both ends. */
   look(f: Flight, dt: number, strips: readonly Runway[]): void {
     const n = f.now, p = f.position, st = f.sticks, S = f.spec.speeds, jet = f.spec.engines[0].kind === 'jet', V = Math.max(n.ground, 12), track = n.track * RAD;
+    if (st.flaps !== this.notch) { if (this.notch >= 0) this.own = false; this.notch = st.flaps; } if (f.onGround && n.ground < 1) this.own = true; // somebody has worked the flaps himself: they are his until he stands again
     if (this.fast) this.gains += ((n.tas - this.fast) / dt - this.gains) * Math.min(1, dt * 3); this.fast = n.tas;
     // Flaps somebody has forgotten go in by themselves, notch by notch, once it climbs away at full power.
-    this.spread = st.flaps > 0 && st.throttle > 0.9 && n.height > 45 && n.cas > S.approach * 0.98 && n.sink < 0.5 ? this.spread + dt : 0; if (this.spread > 2.5) { st.flaps = Math.round(st.flaps) - 1; this.spread = 0; }
+    this.spread = st.flaps > 0 && st.throttle > 0.9 && n.height > 45 && n.cas > S.approach * 0.9 && n.sink < 0.5 ? this.spread + dt : 0; if (this.spread > 2.5) { st.flaps = this.notch = Math.round(st.flaps) - 1; this.spread = 0; }
     // Wheels that fold come out when it is slow and low. Once each time: who wants to land without them has the last word.
     if (f.spec.folds) {
       const low = n.height < (jet ? 400 : 260) && n.cas < S.approach * 1.55 && st.throttle < 0.62 && !this.taking; if (low && !this.lowered) st.wheels = true; this.lowered = low || (this.lowered && n.height < 500 && st.throttle < 0.9);
     }
     // --- is this a landing? Near the line of a strip and slowing down, or slow with flaps out, wherever that is.
-    let best: Runway | null = null, least = 1e9; if (st.throttle < 0.62 && f.wheelsDown && !this.taking) for (const s of strips) {
+    // With the flaps out more power is only more power, up to nine tenths: who drags it in low has not changed his mind.
+    let best: Runway | null = null, least = 1e9; if (st.throttle < (this.sure > 0.5 && f.surfaces.flaps > 0.25 ? 0.9 : 0.62) && f.wheelsDown && !this.taking) for (const s of strips) {
       const along = (p.x - s.ax) * s.dx + (p.z - s.az) * s.dz, side = -(p.x - s.ax) * s.dz + (p.z - s.az) * s.dx, off = Math.abs(wrap(Math.atan2(s.dx, -s.dz) - track)), out = -along, far = Math.hypot(p.x - s.ax, p.z - s.az), to = Math.abs(wrap(Math.atan2(s.ax - p.x, -(s.az - p.z)) - track));
       // On its line, or on the way to where it begins.
       if (!(out < 1900 && along < s.length * 0.8 && Math.abs(side) < 45 + Math.max(0, out) * 0.3 && off < (out > 250 ? 1 : 0.55)) && !(far < 1900 && far > 150 && out > 100 && to < 0.6 && off < 1.5)) continue; const c = Math.abs(side) + off * 200 + far * 0.05; if (c < least) { least = c; best = s; }
     }
     if (best) this.strip = best; this.sure = clamp(this.sure + (best ? dt * 1.2 : -dt * 0.8), 0, 1); if (!this.sure) this.strip = null;
+    // On the way down to it the flaps come out one after the other as she slows down, all of them where it is steep or close: they are what brakes in the air.
+    if (this.own && this.strip && this.sure > 0.7 && st.throttle < 0.5 && !f.onGround && (this.wait -= dt) <= 0) {
+      const s = this.strip, left = Math.max(1, -((p.x - s.ax) * s.dx + (p.z - s.az) * s.dz)), slow = n.cas / S.approach, k = S.approach / 33, steep = (p.y - s.ay) / (left + 60), most = slow > 1.5 ? 0 : slow > 1.32 ? 1 : left < 420 * k || steep > 0.11 ? 3 : left < 900 * k || steep > 0.08 ? 2 : 1; if (most > st.flaps) { st.flaps = ++this.notch; this.wait = 1.8; }
+    }
     const settles = (f.surfaces.flaps > 0.25 && n.cas < S.approach * 1.3 && st.throttle < (f.surfaces.flaps > 0.6 ? 0.92 : 0.62)) || (st.throttle < 0.08 && n.height < 40); this.free = clamp(this.free + (settles ? dt * (st.throttle < 0.08 ? 1.5 : 0.7) : -dt), 0, 1); // slow with flaps, or the throttle closed near the ground
     // Rolling fast with the throttle closed, after a landing or a take-off thought better of, the feet brake by themselves: gently, and harder where the strip ends.
     if (f.onGround) this.flew = n.ground > 14 || (this.flew && st.throttle < 0.1); // and keep standing on them until the throttle opens
@@ -98,13 +106,15 @@ export class Easy {
     // Slow means no steep turns: in a bank the wings have to carry more.
     const stall = (S.approach / 1.3) * Math.sqrt(f.mass / (f.spec.empty + f.spec.fuel * 1.5 + f.spec.load)) * (1 - 0.1 * f.surfaces.flaps) * (1 + 0.12 * f.ice), most = Math.min((jet ? 72 : 52) * RAD, Math.max(12 * RAD, Math.acos(clamp((stall * 1.17 / Math.max(12, cas)) ** 2, 0.2, 0.98)))), roll = jet ? 0.8 + 1.8 * clamp(this.leans * 1.6 - 0.4, 0, 1) : 0.6, clear = Math.min(most, (6 + high * (jet ? 0.8 : 1.3) * (11 / Math.max(11, f.spec.wing.span))) * RAD) * (1 - 0.4 * this.sure * clamp(1.4 - high / 90, 0, 1)), off = Math.abs(st.roll) < 0.04 && Math.abs(x) < 0.05; let want: number;
     const s = this.strip, line = s ? wrap(Math.atan2(s.dx, -s.dz) - n.track * RAD) : 9;
-    if (!off) { want = x * most; this.kept = false; } else if (s && this.sure > 0.5 && Math.abs(line) < 0.8) { // let go before a strip it turns onto its line
-      const side = -(f.position.x - s.ax) * s.dz + (f.position.z - s.az) * s.dx; want = clamp(wrap(line - clamp(Math.atan(side / Math.max(150, n.ground * 5.5)), -0.5, 0.5)) * 1.4, -0.38, 0.38) * this.sure; this.kept = false;
-    } else if (!this.kept && Math.abs(this.bank) > (jet ? 12 : 16) * RAD) want = clamp(this.bank, -Math.min(most, 45 * RAD * (jet ? 1.4 : 1)), Math.min(most, 45 * RAD * (jet ? 1.4 : 1))); else {
+    // Before a strip it turns onto its line by itself, and keeps to it against taps: only who holds the stick over takes it away from there.
+    const onto = s && this.sure > 0.5 && Math.abs(line) < 0.8 ? clamp(wrap(line - clamp(Math.atan((-(f.position.x - s.ax) * s.dz + (f.position.z - s.az) * s.dx) / Math.max(150, n.ground * 5.5)), -0.5, 0.5)) * 1.4, -0.38, 0.38) * this.sure : null;
+    if (!off) { want = onto === null ? x * most : mix(onto, x * most, clamp(0.2 + this.leans * 1.2, 0, 1)); this.kept = false; } else if (onto !== null) { want = onto; this.kept = false; } else if (!this.levels && !this.kept && Math.abs(this.bank) > (jet ? 12 : 16) * RAD) want = clamp(this.bank, -Math.min(most, 45 * RAD * (jet ? 1.4 : 1)), Math.min(most, 45 * RAD * (jet ? 1.4 : 1))); else {
       if (!this.kept && Math.abs(phi) < 4 * RAD) { this.kept = true; this.heading = n.heading * RAD; } want = 0;
       if (this.kept) want = clamp(wrap(this.heading - n.heading * RAD) * 1.3, -0.16, 0.16);
     }
-    if (this.wall && st.roll * this.wall > -0.3) want = this.wall > 0 ? Math.max(want, 34 * RAD) : Math.min(want, -34 * RAD);
+    // Away from a slope, also against a stick that is pushed over for a moment. Who holds it for longer knows what he does.
+    this.against = this.wall && st.roll * this.wall < -0.3 ? this.against + h : Math.max(0, this.against - h * 2);
+    if (this.wall && this.against < 2.5) want = this.wall > 0 ? Math.max(want, 34 * RAD) : Math.min(want, -34 * RAD);
     want = clamp(want, -clear, clear);
     // Rolling out of a turn it stops with the wings level for a moment: who corrects late and too much ends there and not in the next turn.
     if (this.pause > 0) { this.pause -= h; want = 0; } else if (want * this.bank < 0 && Math.abs(this.bank) <= roll * h * 1.01 && this.leaned > 13 * RAD) { this.pause = jet ? 0.15 : 0.45; this.leaned = 0; want = 0; }
@@ -140,7 +150,7 @@ export class Easy {
   }
   /** How fast it gains speed through the air, m/s each second: not the speed on the dial, which sinks when the nose goes up. */
   private gains = 0; private fast = 0; private rise = 0;
-  private lowered = false; private flew = false; private spread = 0; private leaned = 0; private leans = 0; private due = 0; private away = 0;
+  private lowered = false; private flew = false; private spread = 0; private own = true; private notch = -1; private wait = 0; private against = 0; private leaned = 0; private leans = 0; private due = 0; private away = 0;
   /** A key pushes the stick over in a third of a second; let go, it springs back in a tenth. */
   private slow(now: number, to: number, h: number): number { if (to === 0 || (now !== 0 && Math.sign(to) !== Math.sign(now))) return now - clamp(now, -9 * h, 9 * h); return now + clamp(to - now, -(to > 0 ? 9 : 2.9) * h, (to > 0 ? 2.9 : 9) * h); }
 }

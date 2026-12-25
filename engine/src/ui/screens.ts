@@ -98,6 +98,9 @@ export class GameScreens implements Screens {
     this.input.on('settings', (c) => { if (this.phase === 'title') this.dressTitle(); if (('touchAutoThrottle' in c || 'touchAutoGears' in c) && this.phase !== 'loading') this.controls(this.known()); });
   }
 
+  /** Comes to a run that somebody plays already. */
+  joins(): void { this.hands.demo = false; this.show('play'); }
+
   // ---- what the session calls -----------------------------------------------------------------------------------------
   loading(share: number): void { this.veil.style.setProperty('--share', String(share)); }
   show(phase: Phase): void {
@@ -107,7 +110,7 @@ export class GameScreens implements Screens {
     this.closeAll();
     if (phase === 'play') {
       this.sign(null); this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
-      if (was !== 'pause') { (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known()); }
+      if (was !== 'pause') { if (was !== 'loading') (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known()); }
       this.mouse(); this.asleep ??= keepAwake();
       return;
     }
@@ -152,7 +155,7 @@ export class GameScreens implements Screens {
     if (flyingHelp !== 'game' && v?.flight && v.assist !== to) v.assist = to;
   }
   frame(dt: number): void {
-    if (this.phase === 'play' && !this.hands.demo) this.help();
+    if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; }
     if (this.phase === 'play' && this.input.device === 'touch') { // out of the car: other buttons at once, whatever a finger still holds
       const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);
     }
@@ -277,9 +280,9 @@ export class GameScreens implements Screens {
   }
   private results(r: Results): void {
     const names = ENDING[this.look.style], counted = r.score !== undefined;
-    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title ?? names[r.won ? 0 : 1], '', (r.lines ?? []).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
+    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
-    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.s.checkpoint ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
+    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
     this.finish(this.screen);
   }
 
@@ -299,9 +302,15 @@ export class GameScreens implements Screens {
     const c = el.querySelector<HTMLCanvasElement>('canvas.sign');
     if (c) { const p = c.getContext('2d')!; p.clearRect(0, 0, 360, 360); badge(p as any, 168, 164, 156, c.dataset['channel'] ?? '6'); }
   }
+  /** Is there a checkpoint that is worth more than a restart? One made in the first moments of a run that began at the beginning is the beginning. */
+  private get further(): boolean {
+    const { checkpoint, run } = this.s; if (checkpoint !== this.point.at) this.point = { at: checkpoint, early: !!checkpoint && run.from === null && run.time < 3 };
+    return !!checkpoint && !this.point.early;
+  }
+  private point: { at: unknown; early: boolean } = { at: null, early: false };
   /** "From Moose Bar": back to the last place the game has kept. In the middle of a run it asks once more. */
   private checkpoint(ask: boolean): MenuItem[] {
-    const at = this.s.checkpoint;
+    const at = this.further ? this.s.checkpoint : null;
     if (!at) return [];
     const go = (): void => void this.go(false, at.data ?? {}), label = `From ${at.name.replace(/^(The|A|An) /, (w) => w.toLowerCase())}`;
     return [ask ? this.sure('from', label, go) : { id: 'from', label, onSelect: go }];
@@ -379,9 +388,8 @@ export class GameScreens implements Screens {
       if (this.input.mode === 'ui') throw new DOMException('a menu is open by now', 'NotAllowedError');
       return lock(o);
     };
-    // Esc frees the mouse, and Chrome keeps that key to itself. So whoever loses the mouse while playing gets the pause menu. The input
-    // module sees to that too, but misses an Esc in the very moment the mouse is handed over, and the first one after a pause that was quicker than the browser.
-    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement && this.phase === 'play' && this.input.device !== 'touch') this.input.requestPause('mouse'); });
+    // Esc frees the mouse, and Chrome may keep the key's release to itself. That whoever loses the mouse gets the pause menu is the input's business.
+    document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) this.escape = false; });
     this.mouseReady = true; this.input.captureMouse(this.stage);
   }
   /** The touch helpers that mean something in this game: a choice without any effect would only be in the way. */

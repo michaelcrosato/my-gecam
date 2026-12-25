@@ -1,6 +1,7 @@
-import { type Bone, BufferAttribute, BufferGeometry, type Mesh, MeshStandardMaterial, type Object3D, type SkinnedMesh, type Texture, Vector3 } from 'three/webgpu';
+import { type Bone, BufferAttribute, BufferGeometry, type Material, type Mesh, type Object3D, type SkinnedMesh, type Texture, Vector3 } from 'three/webgpu';
 import { Assets, type LibraryItem } from '../core/assets.ts';
 import { glb, texture } from '../props/load.ts';
+import { bodyMaterial } from './cloth.ts';
 
 /** A vehicle as it comes from the library: merged parts in the vehicle's own space, and its few pictures. */
 export interface VehicleModel { item: LibraryItem; parts: Map<string, BufferGeometry>; tex: Record<string, Texture> }
@@ -18,7 +19,7 @@ export function partsOf(scene: Object3D, wheels?: Record<string, number[]>): Map
   for (const [part, k] of [['wheel', w?.fl ? 'fl' : 'f'], ['wheel_rear', w?.rl ? 'rl' : 'r']] as const) if (w?.[k]) parts.get(part)?.translate(-w[k][0], -w[k][1], -w[k][2]); return parts;
 }
 /** Somebody sitting in a vehicle: body and legs bent into place once, both arms standing out on their bones. Origin between the eyes, looking along -Z. */
-export interface CrewModel { body: BufferGeometry; material: MeshStandardMaterial; bones: { name: string; parent: number; at: Vector3 }[] }
+export interface CrewModel { body: BufferGeometry; material: Material; bones: { name: string; parent: number; at: Vector3 }[] }
 export function figureOf(scene: Object3D): Omit<CrewModel, 'material'> | null {
   let m: SkinnedMesh | null = null; scene.updateMatrixWorld(true); scene.traverse((o) => { if ((o as SkinnedMesh).isSkinnedMesh) m = o as SkinnedMesh; }); if (!m) return null;
   const s = m as SkinnedMesh, body = plain(s), n = body.attributes.position.count, J = s.geometry.attributes.skinIndex, W = s.geometry.attributes.skinWeight, j = new Uint16Array(n * 4), w = new Float32Array(n * 4), list = s.skeleton.bones; for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { j[i * 4 + k] = J.getComponent(i, k); w[i * 4 + k] = W.getComponent(i, k); } body.setAttribute('skinIndex', new BufferAttribute(j, 4)); body.setAttribute('skinWeight', new BufferAttribute(w, 4));
@@ -28,10 +29,10 @@ let done = false;
 export function registerVehicleLoader(): void {
   if (done) return; done = true;
   Assets.loader('crew', async (item, get): Promise<CrewModel | null> => {
-    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]); const f = figureOf(scene); return f && { ...f, material: new MeshStandardMaterial({ map: color, roughness: 0.72 }) };
+    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]); const f = figureOf(scene); return f && { ...f, material: bodyMaterial(color, item.data?.cloth ?? 0) };
   });
   // The sleeves of whoever drives are the same thing as the arms that carry weapons (action/hands.ts), but tests without a browser do without them.
-  Assets.loader('sleeve', async (item, get) => (typeof createImageBitmap === 'undefined' ? null : (Assets as any).loaders.get('arm')(item, get)));
+  Assets.loader('sleeve', async (item, get) => { if (typeof createImageBitmap === 'undefined') return null; const a = await (Assets as any).loaders.get('arm')(item, get); a.material.userData.cloth = item.data?.cloth ?? 0; return a; });
   Assets.loader('vehicle', async (item, get): Promise<VehicleModel | null> => {
     if (typeof createImageBitmap === 'undefined' || !item.files.model) return null; // tests without a browser drive the numbers only
     const pictures = ['color', 'orm', 'normal', 'inColor', 'inOrm', 'inNormal', 'paint'].filter((k) => item.files[k]);

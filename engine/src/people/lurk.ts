@@ -39,6 +39,11 @@ export abstract class Lurker {
   protected lens(out: Vector3): Vector3 { return this.byPlayer ? out.copy(this.g.engine.eye.position) : headOf(this.who, out); }
   /** Is a point in his picture, with nothing in between? */
   protected framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; if (this.byPlayer && typeof cam?.inFrame === 'function') return !!cam.inFrame(q, { seen: true }); return Math.abs(wrap(toward(e, q) - ((this.who as any).heading ?? 0))) < 45 && this.g.world.sees(e, q); }
+  /** Nothing solid between two points; panes of glass do not count. */
+  protected through(e: Vector3, q: Vector3): boolean {
+    const from = a.copy(e), all = from.distanceTo(q); dir.subVectors(q, from).divideScalar(all || 1); let gone = 0;
+    for (let i = 0; i < 5; i++) { const h = this.g.world.ray(from, dir, all - gone - 0.05, { people: false }); if (!h) return true; if (h.surface !== 'glass') return false; gone += h.distance + 0.03; from.addScaledVector(dir, h.distance + 0.03); if (gone > all - 0.06) return true; } return false;
+  }
   /** Too dark to be seen there: his own light, good for 18 m on tape, does not reach it, no other lamp shines on it, no night vision. */
   protected gloom(q: Vector3, d: number): boolean { const cam = this.g.cam as any; return this.g.sky.night && !(d < 18 && this.light()) && !(d < 14 && this.byPlayer && cam?.nightShot) && this.people.lightAt(q, this.g.engine.eye.position) < 0.7; }
   protected looks(dt: number): void {

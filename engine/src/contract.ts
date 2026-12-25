@@ -40,7 +40,7 @@ export interface WorldPart extends System {
   add<T extends Object3D>(object: T, o?: Collider & { at?: Place; facing?: Facing }): T;
   remove(object: Object3D): void;
   /** Ground under a point: height, slope and material. `from` = search downwards from this height (for upper floors). */
-  ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface; /** There is no ground at all here; y is 0. */ none?: true };
+  ground(x: number, z: number, from?: number): { x: number; y: number; z: number; normal: Vector3; surface: Surface; /** There is no ground at all here; y is 0. */ none?: true };
   /** Turns a Place into a point, on the ground when no height was given. */
   point(p: Place): Vector3;
   /** Degrees clockwise from north, towards a place, a person, a vehicle or an object. */
@@ -71,6 +71,8 @@ export interface SkyPart extends System {
   /** Changes the weather over some seconds. */
   change(to: Weather, seconds: number): Done;
   readonly night: boolean;
+  /** Where the sun stands: `azimuth` in degrees clockwise from north, like every heading, `altitude` in degrees above the horizon. Follows `time` at once: set the time, read the sun. */
+  readonly sun: { azimuth: number; altitude: number };
   /** Metres per second and heading it blows towards. */
   wind: { speed: number; heading: number };
   /** Rain or snow falling right now, 0..1; wetness of the ground, 0..1. */
@@ -117,7 +119,7 @@ export interface Person {
   readonly name: string;
   /** The figure; feet at its origin, its front is +Z. */
   readonly object: Object3D;
-  /** The feet. Set it to put them somewhere else at once. */
+  /** The feet. `dale.position.copy(g.world.point([3, -2]))` or `.set(x, y, z)` puts him somewhere else at once; it is always the same vector, so do not assign another one. */
   readonly position: Vector3;
   /** Degrees clockwise from north (-Z); may be set, `face` turns them by themselves. */
   heading: number;
@@ -146,7 +148,7 @@ export interface Person {
   lookAt(what: Target | Place | null): void;
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
   face(f: Facing | Target): Done;
-  /** Speaks with moving lips, closed captions and a voice, if one was made for the line. Close to others he waits for a pause: `over` talks over them, `must` waits as long as it takes. */
+  /** Speaks with moving lips, closed captions and a voice, if one was made for the line. While somebody is heard he waits for a pause: `over` talks over them, `must` waits as long as it takes. */
   say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean }): Done;
   /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down and stay so until the next order. */
   act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number }): Done;
@@ -206,10 +208,6 @@ export interface Vehicle {
 export interface Driver { step(car: Vehicle, dt: number): void }
 export interface VehiclesPart extends System {
   readonly all: readonly Vehicle[];
-  /** Follows a road's lane or racing line. `skill` 0..1, `kmh` the speed it wants. */
-  follow(route: Route, o?: { kmh?: number; skill?: number; lane?: number; overtake?: boolean }): Driver;
-  chase(target: Target, o?: { distance?: number; ram?: boolean; skill?: number }): Driver;
-  traffic(route: Route, o: { perKm: number; ids?: readonly string[]; kmh?: number }): { count: number; stop(): void };
 }
 /** The centre line of a road, race track or flight path, sampled by distance. */
 export interface Route { readonly length: number; readonly closed: boolean; readonly lanes: number; readonly laneWidth: number; at(distance: number, side?: number): { point: Vector3; heading: number; bank: number; curve: number }; nearest(p: Vector3): { distance: number; side: number } }
@@ -234,9 +232,9 @@ export interface CamPart extends System {
   tripod(at: Place, look: Target | Place): void;
   /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
   wall(at: Place, look: Place, o?: { pan?: number }): void;
-  /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. */
-  film(who: Target | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
-  /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. */
+  /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. Two in brackets, `film([dale, norm])`: both in one picture, from the side, for as long as they stand together; when they part he stays with the first. */
+  film(who: Target | readonly [Target, Target] | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
+  /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. He walks to where he sees it. A thing fills about half the picture's height in 'close', a third in 'medium'. */
   attend(what: Target | Place, o?: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number }): void;
   /** Cameras along a track that hand over to each other, as on television. */
   trackside(road: Route | { route: Route }, who: Target | (() => Target), o?: { every?: number }): void;
@@ -404,6 +402,7 @@ export interface SoundPart extends System {
 }
 
 // ------------------------------------------------------------------------------------------------ on the screen
+/** An empty text means nothing in all of these, the same as null. */
 export interface UiPart extends System {
   /** What to do, in a few words, shown for a while when it changes. */
   goal(text: string | null): void;
@@ -419,8 +418,9 @@ export interface UiPart extends System {
    * At most three small readings in the camera's own display, in race styles in the hand of the race graphics: battery, tape left, rounds. A function is asked every picture; while it
    * returns '' or null the gauge is gone, label and all. `bar: true` draws 0..1 as a bar. `range` says what its two ends stand for: [0, 200]. With 0 between them ([-180, 180], a gap
    * or a balance) the bar has two sides: 0 is marked, each half has its own shade, a pointer shows the value. A third number marks another middle: [60, 90, 120], a temperature.
+   * `flash: 3`: when the value jumps by 3 or more, "+8" stands beside it for two seconds, with the unit of the text (`() => '47%'` gives "+8%"); -3 where less is better.
    */
-  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean }): void;
+  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean; flash?: number }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /**
@@ -431,8 +431,10 @@ export interface UiPart extends System {
    * reading time. Done when it is put away: `yield g.ui.note('It sees the lamp. Turn it off.', { title: 'Sam -', by: 'Nell' })`.
    */
   note(text: string, o?: { kind?: 'diary' | 'letter' | 'form' | 'postcard' | 'label'; title?: string; by?: string; hand?: boolean; pause?: boolean; draw?: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void }): Done;
-  /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. Everything else that is written goes round it. */
+  /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. Everything else that is written goes round it, the camera's date as well, unless you gave that a `corner`. */
   draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null, o?: { every?: number }): void;
+  /** Where in the picture there is room for something this wide and high, in 640 x 480: the upper left corner of the free place nearest to that corner, clear of date, REC, gauges, boards and a second picture; null if there is none. Ask while drawing, it stays the same as long as it is free: `const at = g.ui.room(280, 90, 'bl')`. */
+  room(width: number, height: number, near?: 'tl' | 'tr' | 'bl' | 'br'): { x: number; y: number } | null;
   /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. Give `held`, 0 to 1, only where a press is not enough: the prompt says "Hold" and fills up with it. */
   offer(action: string, label: string, held?: number): void;
   /** The race board of a television broadcast: laps, flag, place, time, speed, running order. The function is asked ten times a second. `look` follows the game's style: 'race' Japanese and international 1990s, 'network' American 1980s. */
@@ -538,8 +540,8 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'c
   board(vehicle: Vehicle | null): boolean;
   /** Drives the player's car along a route. */
   drive(route: Route, o?: { kmh?: number; skill?: number }): void;
-  /** Takes off if need be, flies to a strip and lands there. True when it stands. */
-  land(route: Route): boolean;
+  /** Takes off if need be, flies to a strip and lands there. True when it stands. `like: 'beginner'`: as somebody would who has never flown and goes by the needle; it shows whether a stranger can play. */
+  land(strip: Route | { readonly route: Route }, o?: { like?: 'beginner' }): boolean;
   /** Flies the player's aircraft towards a point at a height. */
   flyTo(to: Place, o?: { height?: number; kmh?: number }): boolean;
 }

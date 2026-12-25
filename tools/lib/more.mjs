@@ -73,7 +73,7 @@ async function testGame(c, dir) {
           const f0 = await p.eval(() => { __gecamSession.engine.gpu.profile = true; return __gecamSession.engine.view.index; }); await wait(4000);
           m = await p.eval(() => { const s = __gecamSession, e = s.engine; e.gpu.profile = false; return { index: e.view.index, want: e.view.model.rate, cpu: s.cpuMs, gpu: Object.values(e.gpu.timings).reduce((a, b) => a + b, 0) }; }); fps = (m.index - f0) / 4;
         } while (!good() && ++tries < 3);
-        check(good(), `${fps.toFixed(0)} pictures a second of ${m.want}; one picture takes ${m.cpu.toFixed(1)} ms of processor and ${m.gpu.toFixed(1)} ms of graphics card (${room.toFixed(1)} ms are there)${fps > m.want * 0.92 ? '' : good() ? ': the game itself is fast enough, something else keeps this machine busy' : ''}`, `${running() > 1 ? `${running() - 1} other game${running() > 2 ? 's' : ''} ran on this machine at the same time: test again when that is over. If it stays so: ` : ''}${m.cpu > m.gpu ? 'the processor is the slow part: fewer separate moving things and people; repeated things belong in g.props.scatter, background people in g.people.crowd.' : 'the graphics card is the slow part: fewer lamps that light the same spot, less smoke, glass and dense plants close to the camera.'} Measured three times; other programs on the same card count too.`);
+        check(good(), `${fps.toFixed(0)} pictures a second of ${m.want}; one picture takes ${m.cpu.toFixed(1)} ms of processor and ${m.gpu.toFixed(1)} ms of graphics card (${room.toFixed(1)} ms are there)${fps > m.want * 0.92 ? '' : good() ? `: the game itself is fast enough, something else keeps this machine busy. Measure again when it is quiet, before you believe it` : ''}${good() && Math.max(m.cpu, m.gpu) > 10 ? `; little is left: a computer half as fast shows ${Math.round((m.want * room) / Math.max(m.cpu, m.gpu) / 2)} pictures a second (${m.cpu > m.gpu ? 'the processor: too many separate moving things or people' : 'the graphics card'})` : ''}`, `${running() > 1 ? `${running() - 1} other game${running() > 2 ? 's' : ''} ran on this machine at the same time: test again when that is over. If it stays so: ` : ''}${m.cpu > m.gpu ? 'the processor is the slow part: fewer separate moving things and people; repeated things belong in g.props.scatter, background people in g.people.crowd.' : 'the graphics card is the slow part: fewer lamps that light the same spot, less smoke, glass and dense plants close to the camera.'} Measured three times; other programs on the same card count too.`);
       }
       if (!slow) { const k = await p.evalWith({ timeout: 60000 }, async () => { const x = __gecamSession.clip; if (!x) return null; const c = await x.take(10); return { bytes: c.blob.size, seconds: c.seconds }; }); check(!k || k.bytes > 20000, k ? `saves a clip of the run (${k.seconds.toFixed(0)} s, ${kb(k.bytes)})` : 'this browser cannot encode video, so "Save clip" is left out here', 'the clip is empty: does the game draw pictures of its own instead of the engine\'s?'); }
       await p.press('Escape', 80); check(await until('pause', 8000), 'pauses with Esc', 'the pause action does not reach the session.'); await p.press('Enter', 80); check(await until('play', 8000), 'resumes', 'Resume must be the first item of the pause menu.');
@@ -103,14 +103,17 @@ const html = (f) => fs.statSync(f).size;
 
 /** Pictures of library things, side by side, with a striped rod for scale. Sounds and voices are described in words. */
 async function look(c) {
+  // A place shows its plan, and so do the houses of a game.
+  const { placeNamed, plan, PLACES } = await import('./plan.mjs'), first = c.rest[0] ?? '', place = placeNamed(c.rest.join(' ')) ?? placeNamed(first); if (place) return plan(c, place); if (/\//.test(first) && fs.existsSync(first)) return plan(c, null);
+  if (/^(g\.)?(place\.)?rooms$/.test(first)) c.oops('g.place.rooms is a house of your own drawing', './gecam look games/<name> shows the plan of every house in your game, this one as well');
   const items = loadIndex(), { nearest } = await import('../../engine/src/core/errors.ts');
-  if (!c.rest.length) c.oops('gecam look needs at least one id', './gecam look sofa_brown lamp_desk   (ids come from ./gecam find <words>)');
+  if (!c.rest.length) c.oops('gecam look needs something to look at', './gecam look sofa_brown lamp_desk   (ids come from ./gecam find <words>), or a place: ./gecam look cabin --seed maple');
   const SEEN = ['model', 'person', 'vehicle', 'aircraft', 'picture', 'material'], unknown = [];
   const things = c.rest.slice(0, 12).flatMap((id) => {
     const it = items[id]; if (it && !it.hidden) return [{ id, kind: it.kind }];
     // What one wants to look at is a thing, not a sound with a similar name.
     const all = Object.keys(items).filter((k) => !items[k].hidden), can = search(items, id.replace(/_/g, ' '), { max: 40 }).map((h) => h.id).filter((k) => SEEN.includes(items[k].kind)), n = [...new Set([...can.slice(0, 3), ...nearest(id, all.filter((k) => SEEN.includes(items[k].kind)))])].slice(0, 4);
-    unknown.push(`There is nothing called "${id}" in the library.\n  Fix: ${n.length ? `did you mean ${n.join(' or ')}? ` : ''}Search: ./gecam find ${id.replace(/_/g, ' ')}`); return [];
+    const [q] = nearest(id, PLACES, 1); unknown.push(`There is nothing called "${id}" in the library.\n  Fix: ${q ? `the plan of the place: ./gecam look ${q}. ` : ''}${n.length ? `did you mean ${n.join(' or ')}? ` : ''}Search: ./gecam find ${id.replace(/_/g, ' ')}`); return [];
   });
   if (!things.length) c.oops(unknown[0].split('\n  Fix: ')[0], unknown[0].split('\n  Fix: ')[1]);
   const seen = things.filter((t) => SEEN.includes(t.kind)), size = [];
@@ -122,7 +125,7 @@ async function look(c) {
       await s.call('begin', true);
       for (let i = 0; i < seen.length; i++) { size.push(await s.page.eval((k) => { gecam.session.state.show(k); return gecam.session.state.size(k); }, i)); await s.call('advance', 1.2, 0.9); list.push({ png: await s.photo(undefined, 640, 480), label: String(i + 1) }); }
     } finally { await s.close(); fs.rmSync(dir, { recursive: true, force: true }); }
-    const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(ROOT, '.cache/look.png'));
+    const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(ROOT, `.cache/look-${seen.map((t) => t.id).join('-').slice(0, 60)}.png`)); // each its own: two calls in a row must not overwrite each other
     fs.writeFileSync(f, list.length === 1 ? list[0].png : sheet(list, list.length > 4 ? 3 : 2, 480)); console.log(`${c.rel(f)}   (rod: 1.8 m in bands of 20 cm; ruler: bands of 10 cm)`);
   }
   if (c.rest.length > 12) console.log(`These are the first 12 of ${c.rest.length}. The others: ./gecam look ${c.rest.slice(12).join(' ')}`);
@@ -130,9 +133,15 @@ async function look(c) {
   if (unknown.length) { console.log(unknown.join('\n')); process.exitCode = 1; }
 }
 
+/** Lets the autopilot play the game to its end, in the page a player gets but without pictures, as somebody who counts. The results come up by themselves; returns what stands on them, or null if the end was too far. */
+const toTheEnd = (p, seconds) => p.evalWith({ timeout: seconds * 1000 + 60000 }, async (ms) => {
+  const s = __gecamSession, wait = (n) => new Promise((r) => setTimeout(r, n)); s.stop(); await wait(100); s.asPlayer = true; await s.begin(true, 1);
+  let lines = 0, news = 0, ended = 0; for (let n = 1, t0 = performance.now(); s.phase !== 'over' && performance.now() - t0 < ms && s.run.time - news < 150; n++) { s.step(); if (!ended && s.run.over) ended = s.run.time; if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 240) continue; if (s.run.journal.length !== lines) { lines = s.run.journal.length; news = s.run.time; } await wait(0); } // where nothing happens for so long nothing will
+  s.asPlayer = false; const r = s.phase === 'over' ? { ...s.result, time: ended } : null; if (r) s.loop(); return r;
+}, seconds * 1000);
 /** The screens around the game as a player sees them: title, play, pause, results. */
 async function screens(c) {
-  const dir = c.gameDir(), phone = !!c.flags.phone, sizes = phone ? [[844, 390], [390, 844]] : [[1280, 720]], wait = (ms) => new Promise((r) => setTimeout(r, ms)), list = [];
+  const dir = c.gameDir(), phone = !!c.flags.phone, sizes = phone ? [[844, 390], [390, 844]] : [[1280, 720]], wait = (ms) => new Promise((r) => setTimeout(r, ms)), list = []; let end;
   for (const [width, height] of sizes) {
     const s = await c.stage(dir, { page: true, width, height, mobile: phone }), p = s.page, snap = async () => { const bad = s.problem(); if (bad) throw bad; list.push({ png: await p.screenshot(undefined, { source: 'page' }) }); };
     try {
@@ -140,11 +149,13 @@ async function screens(c) {
       if (phone) { await p.touch([{ x: width / 2, y: height / 2, id: 1 }]); await p.touch([]); await wait(400); }
       await p.eval(() => { const x = __gecamSession; if (x.phase === 'title') return x.begin(false); }); await wait(3500); await snap();
       await p.eval(() => __gecamSession.pause(true)); await wait(900); await snap();
-      await p.eval(() => { __gecamSession.pause(false); __gecamSession.run.end({ won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }); }); await wait(4500); await snap();
+      if (end === undefined) { end = await toTheEnd(p, 120); if (end) { await wait(1800); await snap(); continue; } }
+      await p.eval(async (r) => { const s = __gecamSession; s.stop(); await new Promise((r) => setTimeout(r, 100)); await s.begin(false); s.loop(); s.run.end(r); }, end ? { won: end.won, title: end.title, lines: end.lines, score: end.score } : { won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }); await wait(4500); await snap();
     } finally { await s.close(); }
   }
   const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), phone ? 'screens-phone.png' : 'screens.png'));
   fs.writeFileSync(f, sheet(list, phone ? 4 : 2, phone ? 420 : 800, phone ? null : 9 / 16)); console.log(`${c.rel(f)}   (title, playing, pause, results${phone ? '; first lying, then upright' : ''})`);
+  console.log(end ? `The results are those of the autopilot: ${end.won ? 'won' : 'lost'} after ${end.time.toFixed(0)} s.` : 'The results are made up: the autopilot did not come to an end.');
 }
 
 /** Renders the spoken lines of a game that have no recording yet. `build` and `test` do this by themselves. */

@@ -80,7 +80,7 @@ export class Over {
     this.lay(room, f, take);
     if (!this.pointer.hidden) {
       const s = this.size('hint', () => ({ w: this.pointer.offsetWidth * unit.x, h: this.pointer.offsetHeight * unit.y }));
-      for (const way of WAYS) if (!f.hint) for (const x of [W / 2 - s.w / 2, W - 24 - s.w, 24]) { const y = room.sink(x, x + s.w, s.h, HINT, H - 24, way); if (y !== null && (!f.hint || y < f.hint.y)) f.hint = { x, y }; }
+      for (const way of WAYS.slice(0, 2)) if (!f.hint) for (const x of [W / 2 - s.w / 2, W - 24 - s.w, 24]) { const y = room.sink(x, x + s.w, s.h, HINT, H - 24, way); if (y !== null && (!f.hint || y < f.hint.y)) f.hint = { x, y }; }
       if (f.hint) take('hint', f.hint.x, f.hint.y, s); else f.lost += 1;
     }
     room.taken.length = n; return f;

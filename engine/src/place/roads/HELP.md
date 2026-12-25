@@ -41,7 +41,7 @@ A spot is a point on the road (or in front of the building): `const d = road.rou
 
 **Driving fast.** `bends` says how the expressway turns: `'city'` (default) has corners for 110 to 220 km/h and is fast only along the bay; `'sweeping'` (from 8 km) has no
 bend under 700 m and straights of 600 to 1500 m; `'mixed'` (from 10 km) has stretches of both, to brake for. For a duel at 280 km/h take the road above,
-`{ km: 20, seed: 4, bends: 'sweeping' }`: a lap is 20.0 km, 4:20 at 280 km/h; a `coupe_jp` with `tune: { power: 1.6 }` averages 270 and never drops below 260. It starts on a straight
+`{ km: 20, seed: 4, bends: 'sweeping' }`: a lap is 20.0 km, 4:20 at 280 km/h; a `coupe_jp` with `tune: { power: 1.6 }` averages 270 on an empty road; among 7 to 10 cars per km a very good driver averages 230 to 260 and is held up now and then. It starts on a straight
 towards the orange tower. Tunnels: 1354-2332 m, 6184-6713 (a bend to the left inside, then the longest straight), 9618-10043. Long straights begin at 3400 (1.3 km), 6495 (1.5 km),
 10825 (1.3 km), 13930 and 17675 (1.4 km each, along the bay); bridge at 16373. Tightest bend: 4712-5444, to the right, good for 305 km/h. Seeds 1, 6, 17 and 19 are as good.
 On any road, track or pass (`g.vehicles.follow` brakes by itself; `zone.kmh` is the same for a whole zone):

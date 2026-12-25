@@ -624,7 +624,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     for (const [c, k] of this.keysDown) { if (k.down) this.swallowed.add(`key:${c}`); k.presses = 0; k.wheel = 0; }
   }
   private key(c: string): KeyState { let k = this.keysDown.get(c); if (!k) { k = { down: false, presses: 0, again: false, wheel: 0 }; this.keysDown.set(c, k); } return k; }
-  private keyDown(c: string): void { const k = this.key(c); if (!k.down) { k.again = true; k.down = true; k.presses++; } this.signal('kbm', 1, true); }
+  /** A key that goes down once more has been let go in between, even if nobody said so: when Chrome takes the mouse away with Esc, it keeps that key's release to itself. */
+  private keyDown(c: string): void { const k = this.key(c); if (k.down) this.swallowed.delete(`key:${c}`); k.again = true; k.down = true; k.presses++; this.signal('kbm', 1, true); }
   private keyUp(c: string): void { this.key(c).down = false; this.swallowed.delete(`key:${c}`); }
   private releaseAll(): void { for (const k of this.keysDown.values()) { k.down = false; k.presses = 0; k.wheel = 0; } this.swallowed.clear(); }
   /** @internal The touch layer reports fingers here. */

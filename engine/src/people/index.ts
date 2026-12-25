@@ -45,11 +45,11 @@ declare module '../contract.ts' {
     fear(o: FearOptions): Done;
     /**
      * Hunts somebody in the dark; for creatures, and for people without a word. It comes nearer in stages, from trunk to trunk and corner to corner, walks when he walks and stops a
-     * moment after him, watches, shows half of itself for a second and is gone. Looked at it stands still; when he looks away it is no longer there. In the end it charges.
+     * moment after him, watches, shows half of itself for a second and is gone. Looked at it stands still; when he looks away it is no longer there, and when he does not it draws back. In the end it charges.
      * What it goes by: steps, on dry leaves 39 m when he runs, 15 m when he walks, 4 m when he crouches (half as far on grass, a third on carpet), and a light, `g.player.torch` or
      * `g.cam.lamp`, at 60 m. A dark body it sees from 6 m, one that keeps still from 3 m, crouching as well from 2 m: whoever puts the light out, steps aside and keeps still is lost to it,
      * after 2 s in a charge, after 9 s before. Then it passes close by and gives up; but long darkness brings it back sooner and nearer. Every charge is announced, by a growl, a scream or a
-     * snapping branch, 3 s before it can reach him where he stands, never less than 2 s. It makes its own sounds and raises `g.player.fear`. `g.people.noise(place, 0.4)` leads it astray once it has lost him. `peace()` ends it.
+     * snapping branch, 3 s before it can reach him where he stands, never less than 2 s. A house it enters by any door that is not locked; without a way in it prowls round it and shows itself at the windows. It makes its own sounds and raises `g.player.fear`. `g.people.noise(place, 0.4)` leads it astray once it has lost him. `peace()` ends it.
      */
     stalk(who: Target, o?: StalkOptions): Stalk;
     /**
@@ -128,15 +128,15 @@ declare module '../contract.ts' {
     leave(seconds?: number): void;
   }
   interface Stalk extends Done {
-    /** 'away': not there. 'nears': on its way to the next cover. 'watches': behind it. 'searches': has lost him. 'hunts': charges. */
-    readonly state: 'away' | 'nears' | 'watches' | 'searches' | 'hunts';
+    /** 'away': not there. 'nears': on its way to the next cover. 'watches': behind it. 'searches': has lost him. 'hunts': charges. 'prowls': he is in a house and no way leads in, so it goes round it, looks in at the windows and waits at the doors. */
+    readonly state: 'away' | 'nears' | 'watches' | 'searches' | 'hunts' | 'prowls';
     /** Metres between the two; Infinity while it is away. */
     readonly distance: number;
     /** Can it be made out in the picture right now? */
     readonly seen: boolean;
-    /** 'seen': comes into view. 'near': is as close as `near` for the first time in this approach. 'hunt': the warning before a charge. 'lost': does not know any more where he is. 'caught'. */
-    on(event: 'seen' | 'near' | 'hunt' | 'lost' | 'caught', fn: () => void): void;
-    /** Charges now, with the usual warning; from away it comes into being near by, unseen. */
+    /** 'comes': begins an approach, unseen, 14 to 30 m away. 'seen': comes into view. 'near': is as close as `near` for the first time in this approach. 'hunt': the warning before a charge. 'lost': does not know any more where he is. 'caught'. */
+    on(event: 'comes' | 'seen' | 'near' | 'hunt' | 'lost' | 'caught', fn: () => void): void;
+    /** Charges now, with the usual warning; from away it comes into being near by, unseen. While he is in a house it cannot get into it pounds at the door instead. */
     charge(): void;
     /** Goes away, for so many seconds or the usual `rest`; also after 'caught', when the game goes on. */
     leave(seconds?: number): void;

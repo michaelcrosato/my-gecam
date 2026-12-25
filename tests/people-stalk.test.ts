@@ -7,7 +7,7 @@ import { Lamp } from '../engine/src/light/lamps.ts';
 import type { StalkOptions } from '../engine/src/people/stalk.ts';
 import { Beam } from '../engine/src/action/torch.ts';
 import { toward } from '../engine/src/people/lurk.ts';
-import { DT, flat, type Lab, lab, load, mat, same, V } from './people-lab.ts';
+import { DT, flat, type Lab, lab, load, mat, same, slab, V } from './people-lab.ts';
 
 before(load);
 
@@ -68,8 +68,39 @@ describe('something hunts', () => {
     const shot = new Lamp({ kind: 'bulb', lm: 150000 }), fire = new Lamp({ kind: 'bulb', lm: 2600 }); shot.brief = true; for (const q of [shot, fire]) q.position.set(0, 1.5, 4); g.scene.add(shot); later(); assert.equal(at(8), dark, 'a shot long ago'); g.scene.add(fire); later(); assert.ok(at(8) > 4 * dark, 'beside a fire');
   });
   test('has the nerve one gives it: flees from a look, or charges at once', () => {
-    const met = (nerve: 'freezes' | 'flees' | 'charges') => { const l = wood(2, { trunks: 0 }), { p, hunt, told } = hunter(l, { nerve, rest: 0 }), out: number[] = []; hunt.on('hunt', () => out.push(l.g.time)); l.go(0.1); p.position.set(0, 0, -9); l.me.heading = 0; l.go(12, () => { if (hunt.state === 'hunts') l.me.alive = false; }); return { told, first: out[0] ?? Infinity, state: hunt.state }; };
-    const a = met('charges'), b = met('freezes'), c = met('flees'); assert.ok(a.first < 1.5, `charges after ${a.first.toFixed(1)} s`); assert.ok(b.first > 2.5 && b.first < 9, `bears it for ${b.first.toFixed(1)} s`); assert.ok(c.first === Infinity && c.told.includes('seen'), `flees: ${c.told}`);
+    const met = (nerve: 'freezes' | 'flees' | 'charges', left = 60) => { const l = wood(2, { trunks: 0 }), { p, hunt, told } = hunter(l, { nerve, rest: 0 }), out: number[] = []; hunt.on('hunt', () => out.push(l.g.time)); l.go(0.1); (hunt as any).will = left; p.position.set(0, 0, -9); l.me.heading = 0; let off = 0; l.go(12, () => { if (hunt.state === 'hunts') l.me.alive = false; if (!off && l.g.time > 0.5 && p.speed > 1) off = l.g.time; }); return { told, first: out[0] ?? Infinity, state: hunt.state, off, patience: (hunt as any).will }; };
+    const a = met('charges'), b = met('freezes', 0), c = met('flees'), d = met('freezes'); assert.ok(a.first < 1.5, `charges after ${a.first.toFixed(1)} s`); assert.ok(b.first > 2.5 && b.first < 9, `without patience it bears it for ${b.first.toFixed(1)} s`); assert.ok(c.first === Infinity && c.told.includes('seen'), `flees: ${c.told}`);
+    assert.ok(d.first === Infinity && d.off > 2.5 && d.off < 9 && d.patience < 48, `with patience it draws back after ${d.off.toFixed(1)} s, which costs it some`);
+  });
+  test('says when it comes, once for each approach; a light left on shortens its patience as much as the game wants', () => {
+    const first = (light: number, on = true) => { let sum = 0; for (let seed = 1; seed <= 6; seed++) { const l = wood(seed), { hunt } = hunter(l, { patience: 0.6, rest: 4, light }); l.me.torch.on = on; let came = 0, charged = 0; hunt.on('comes', () => { came ||= l.g.time; }); hunt.on('hunt', () => { charged ||= l.g.time; assert.ok(came, 'it has come before'); }); l.go(130, () => { if (charged) l.me.alive = false; }); sum += (charged || 130) - came; } return sum / 6; }, none = first(1), usual = first(2), dear = first(5);
+    assert.ok(none > usual * 1.5 && usual > dear * 1.5, `charges ${none.toFixed(0)}, ${usual.toFixed(0)} and ${dear.toFixed(0)} s after it has come`); assert.ok(none > 55 && none < 95, `68 s of patience without a price: ${none.toFixed(0)}`);
+    const l = wood(3), { hunt } = hunter(l, { patience: 0, rest: 5 }), log: string[] = []; for (const e of ['comes', 'hunt'] as const) hunt.on(e, () => log.push(e)); let was = hunt.state, times = 0; l.go(100, () => { l.walk(); l.me.torch.on = false; if (was === 'away' && hunt.state !== 'away') times++; was = hunt.state; if (hunt.done) hunt.leave(3); }); assert.equal(log.filter((e) => e === 'comes').length, times); assert.equal(log[0], 'comes'); assert.ok(times > 1);
+  });
+  /** A cottage of one room, 8 x 6 m, a locked door in the south, windows in three walls. As the buildings part would list it. */
+  const cottage = (l: Wood) => {
+    const w = l.g.world, wall = (x: number, y: number, z: number, a: number, b: number, c: number, surface = 'wood') => { const m = slab(x, y, z, a, b, c); w.add(m, { surface }); return m; }; let tried = 0;
+    const run = (x0: number, x1: number, z: number, along: 'x' | 'z', gaps: [number, number][]) => { let at = x0; const piece = (a: number, b: number, y: number, h: number, s?: string) => (along === 'x' ? wall((a + b) / 2, y, z, b - a, h, s ? 0.03 : 0.2, s) : wall(z, y, (a + b) / 2, s ? 0.03 : 0.2, h, b - a, s)); for (const [a, b] of gaps) { piece(at, a, 1.4, 2.8); piece(a, b, 0.45, 0.9); piece(a, b, 2.4, 0.8); piece(a, b, 1.45, 1.1, 'glass'); at = b; } piece(at, x1, 1.4, 2.8); };
+    run(-4, 4, -13, 'x', [[-0.6, 0.6]]); run(-13, -7, -4, 'z', [[-10.6, -9.4]]); run(-13, -7, 4, 'z', []); run(-4, -0.5, -7, 'x', []); run(0.5, 4, -7, 'x', [[2, 3.2]]); wall(0, 2.4, -7, 1, 0.8, 0.2); const leaf = wall(0, 1, -7, 1, 2, 0.05);
+    const door = { locked: true, strength: 0, broken: false, angle: 0, moving: false, position: V(0, 0, -7), sides: [V(0, 0, -7.7), V(0, 0, -6.3)], try() { tried++; }, open() { door.locked = false; door.angle = 90; w.remove(leaf); } }; leaf.userData.door = door; const p = (axis: string, c: number, from: number, to: number, a: number, b: number, window: boolean) => ({ axis, c, from, to, a, b, window, level: 0, door: window ? null : door });
+    const house = { root: new THREE.Object3D(), doors: [door], plan: { levels: [{ y: 0 }], rooms: [{ level: 0, rects: [[-4, -13, 4, -7]] }] }, portals: [p('x', -13, -0.6, 0.6, -1, 0, true), p('z', -4, -10.6, -9.4, -1, 0, true), p('x', -7, 2, 3.2, 0, -1, true), p('x', -7, -0.5, 0.5, 0, -1, false)] }, inside = (q: { x: number; z: number }) => Math.abs(q.x) < 4 && q.z < -7 && q.z > -13;
+    l.g.engine.systems = new Map([['buildings', { all: [house], roomNear: (_: unknown, q: THREE.Vector3) => (inside(q) ? 0 : -1) }]]); return { door, inside, tried: () => tried };
+  };
+  test('he is in a house and no way leads in: it goes round it, looks in at the windows, tries the door, goes and comes back; it never charges', () => {
+    let windows = 0, tried = 0, seen = 0, back = 0; for (let seed = 1; seed <= 6; seed++) {
+      const l = wood(seed, { trunks: 60 }), me = l.me, home = cottage(l), { p, hunt, told } = hunter(l, { patience: 0, rest: 6 }), at = new Set<string>(), log: string[] = []; hunt.on('comes', () => log.push('comes')); me.position.set(0, 0, -10); let was = '', away = 0; const last = p.position.clone();
+      l.go(240, () => { if (!me.way.length) me.way = [V(-2.5 + ((l.g.time * 0.37) % 5), 0, -8.5 - ((l.g.time * 0.53) % 3))]; me.heading = (l.g.time * 25) % 360; const s = hunt.state; if (s !== was && s === 'away' && was) away++; was = s; if (s === 'away') { last.copy(p.position); return; } assert.ok(!home.inside(p.position), 'it is in the house'); if (s === 'prowls') { if (l.g.time > 20 && p.speed < 0.1) for (const [n, x, z] of [['north', 0, -13.75], ['west', -4.75, -10], ['south', 2.6, -6.25]] as const) if (flat(p.position, V(x, 0, z)) < 0.6) at.add(n); if (hunt.seen && p.object.visible) assert.ok(flat(p.position, last) < 0.2, 'jumps in the window'); } last.copy(p.position); });
+      assert.deepEqual(told.filter((e) => /hunt|lost|caught/.test(e)), [], `seed ${seed}: ${told}`); windows += at.size; tried += home.tried(); seen += told.filter((e) => e === 'seen').length; if (away && log.length > 1) back++;
+    }
+    assert.ok(windows >= 14, `looks in at ${windows} of 18 windows`); assert.ok(tried >= 8, `tries the door ${tried} times`); assert.ok(seen >= 12, `is seen ${seen} times`); assert.ok(back >= 5, `goes and comes back in ${back} of 6 nights`);
+  });
+  test('told to charge it pounds at the door; once he opens or comes out it is upon him; `enters: false` keeps it out', () => {
+    let caught = 0, came = 0; for (let seed = 1; seed <= 5; seed++) {
+      const l = wood(seed, { trunks: 60 }), me = l.me, home = cottage(l), { p, hunt, told } = hunter(l, { patience: 0, rest: 2 }); l.g.assets.has = ((has) => (id: string) => id === 'knock_pound' || has(id))(l.g.assets.has); me.position.set(0, 0, -10); l.go(12); hunt.charge(); l.go(12); assert.ok(l.heard.filter((h) => h.id === 'knock_pound').length >= 3, `seed ${seed}: ${l.heard.map((h) => h.id)}`); assert.ok(!told.includes('hunt')); assert.equal(hunt.state, 'prowls');
+      home.door.open(); let t = 0; l.go(60, () => { if (hunt.done) return; t += DT; if (home.inside(p.position)) came = came || 1; }); if (hunt.done) caught++; assert.ok(told.includes('hunt') || !hunt.done);
+      const m = wood(seed, { trunks: 60 }), other = cottage(m); other.door.open(); const q = m.people.add('creature_tall', { at: [0, 40] }), h = q.stalk(m.me, { patience: 0, rest: 2, enters: false }); m.me.position.set(1, 0, -11); m.go(90, () => assert.ok(!q.object.visible || !other.inside(q.position), `seed ${seed}: comes in although it must not`)); assert.ok(!h.done); m.me.way = [V(0, 0, -8), V(0, 0, 6)]; m.go(60); assert.ok(h.done || h.state !== 'prowls', 'and outside it is a hunt again');
+    }
+    assert.ok(caught >= 4 && came, `caught in ${caught} of 5 nights after the door was opened`);
   });
   test('comes closer the longer it is dark, and follows a noise when it has lost him', () => {
     let dark = 0, lit = 0; for (let seed = 1; seed <= 10; seed++) for (const on of [true, false]) { const l = wood(seed), { hunt } = hunter(l, { patience: 1 }); l.me.torch.on = on; let near = 90; hunt.on('near', () => { near = Math.min(near, l.g.time); }); l.go(90); if (on) lit += near / 10; else dark += near / 10; }

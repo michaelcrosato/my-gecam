@@ -61,7 +61,7 @@ export class Chassis {
   dead = false;
   // ---- engine and gearbox
   gear = 1; engine = 80; locked = false; shifting = 0; pull = 0; boost = 0; cut = false;
-  power = 1;
+  power = 1; /** Below 1 all gears are that much longer. */ tall = 1;
   /** Tyres hold a little more along than across. */
   readonly along: number;
   readonly curve: (rpm: number) => number;
@@ -105,7 +105,7 @@ export class Chassis {
   get slip(): number { return this.vx * this.rx + this.vy * this.ry + this.vz * this.rz; }
   /** Turning rate to the right, rad/s. */
   get yaw(): number { return -(this.wx * this.ux + this.wy * this.uy + this.wz * this.uz); }
-  get ratio(): number { const g = this.gear; return g > 0 ? this.d.gears[g - 1] * this.d.final : g < 0 ? -this.d.reverse * this.d.final : 0; }
+  get ratio(): number { const g = this.gear; const f = this.d.final * this.tall; return g > 0 ? this.d.gears[g - 1] * f : g < 0 ? -this.d.reverse * f : 0; }
   get grounded(): number { let n = 0; for (const q of this.wheels) if (q.load > 0) n++; return n; }
 
   private axes(): void {
@@ -128,7 +128,7 @@ export class Chassis {
     this.vx = fx * speed; this.vy = fy * speed; this.vz = fz * speed; this.wx = this.wy = this.wz = 0; this.asleep = 0; this.ax = this.ay = this.az = 0;
     for (const q of this.wheels) { q.hit = false; q.knock = 0; q.up = 0; q.vup = 0; q.w = 0; q.sx = q.sy = 0; q.spin = speed / q.radius; q.load = q.f0; q.slide = 0; q.vs = 0; q.steer = 0; }
     this.shifting = 0; this.cut = false;
-    if (speed > 1) { const g = this.d.gears; let i = g.length; while (i > 1 && (speed / this.wheels[2].radius) * g[i - 1] * this.d.final * RPM < this.d.red * 0.42) i--; this.gear = i; this.engine = Math.max(this.d.idle / RPM, (speed / this.wheels[2].radius) * this.ratio); this.locked = true; } else { this.gear = 1; this.engine = this.d.idle / RPM; this.locked = false; }
+    if (speed > 1) { const g = this.d.gears; let i = g.length; while (i > 1 && (speed / this.wheels[2].radius) * g[i - 1] * this.d.final * this.tall * RPM < this.d.red * 0.42) i--; this.gear = i; this.engine = Math.max(this.d.idle / RPM, (speed / this.wheels[2].radius) * this.ratio); this.locked = true; } else { this.gear = 1; this.engine = this.d.idle / RPM; this.locked = false; }
   }
 
   /** The model's origin (on the ground, between the axles) in the world. */
