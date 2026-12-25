@@ -191,6 +191,7 @@ export class Player implements PlayerPart {
   /** Heading of 'up' on the stick while somebody else films. */
   view = 0;
   private late = 0;
+  private winded = false;
   /** Heading of what he has just used, until he walks on. */
   private turnTo: number | null = null;
   private fromOutside(m: { x: number; y: number }, turn: number, dt: number): { x: number; y: number } {
@@ -223,7 +224,7 @@ export class Player implements PlayerPart {
     this.pitch = clamp(this.pitch + l.pitch / RAD, -82, 82);
     const runKey = have('run') ? 'run' : have('sprint') ? 'sprint' : null;
     if (can && have('crouch')) this.crouching = i.held('crouch'); else if (can && have('steady')) this.crouching = i.held('steady');
-    const wantsRun = !!runKey && i.held(runKey) && m.y > 0.3 && !this.crouching && !this.aiming && this.tired < 1;
+    const wantsRun = !!runKey && i.held(runKey) && m.y > 0.3 && !this.crouching && !this.aiming && !(this.winded = this.tired >= 1 || (this.winded && this.tired > 0.6));
     // Out of breath: slows down first, then needs a while.
     this.tired = clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
     const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.out));
@@ -256,7 +257,7 @@ export class Player implements PlayerPart {
       if (!p.alive || p === this.person) continue;
       const at = (p as any).at && p.joint ? p.joint('chest').getWorldPosition(new Vector3()) : p.position.clone().setY(p.position.y + 1.2), off = from.copy(at).sub(eye), d = off.length();
       if (d < 0.5 || d > 60 || off.dot(dir) < d * 0.9 || !g.world.sees(eye, at, [p, p.object, ...mine])) continue; // nobody behind a wall is given away
-      near.push({ id: p.name, position: at, radius: 0.3 });
+      near.push({ id: p.object.id, position: at, radius: 0.3 });
     }
     return this.assist.adjust(dt, { position: eye, yaw: -h, pitch: t }, look, near, { strength: k, moving: Math.hypot(move.x, move.y) > 0.1, aimStarted: i.actionNames().includes('aim') && i.pressed('aim'), range: 60 });
   }
@@ -305,11 +306,13 @@ export class Player implements PlayerPart {
       const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 : 0);
       if (q < score) { score = q; best = u; }
     }
-    this.focus = best;
+    this.focus = best; for (const u of this.usables) if (u !== best) u.held = 0; // a hold begun at one thing is not finished at the next
     if (!best) return;
     (this.g.ui as any).offer?.(key, best.label, best.hold > 0 ? best.held / best.hold : undefined);
-    if (best.hold > 0) { best.held = i.held(key) ? best.held + dt : 0; if (best.held >= best.hold) { best.held = 0; this.fire(best); } } else if (i.consume(key)) this.fire(best);
+    if (!i.held(key)) this.spent = false; // one long press is one use
+    if (best.hold > 0) { best.held = i.held(key) && !this.spent ? best.held + dt : 0; if (best.held >= best.hold) { best.held = 0; this.spent = true; this.fire(best); } } else if (i.consume(key)) this.fire(best);
   }
+  private spent = false;
   private fire(u: Usable): void {
     if (this.filmed) { const w = u.what as any, p = w instanceof Vector3 ? w : w.isObject3D ? w.getWorldPosition(new Vector3()) : w.position; this.turnTo = Math.atan2(p.x - this.position.x, -(p.z - this.position.z)) / RAD; }
     this.g.log(`used: ${u.label}`); this.g.input.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); u.use(); }

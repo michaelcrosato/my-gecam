@@ -452,7 +452,7 @@ export interface Game {
   readonly fx: FxPart;
   readonly sound: SoundPart;
   readonly ui: UiPart;
-  readonly input: Input<any>;
+  readonly input: Input<any> & InputPart;
   /** Runs a sequence: g.run(function* () { yield 2; yield ranger.say('...'); }). */
   run(sequence: Sequence | (() => Sequence)): Running;
   after(seconds: number, fn: () => void): Running;
@@ -467,6 +467,34 @@ export interface Game {
 export interface PlacePart {}
 
 /** Bot that plays: the title screen, the tests and `gecam play` all use it. */
+/** `g.input`: what a game asks of the player's hands. Menus, rebinding, prompts and the device in use are the engine's business. Names are those of `actions`, ready-made or your own. */
+export interface InputPart {
+  /** What the player used last: prompts follow it. */
+  readonly device: 'pad' | 'kbm' | 'touch';
+  /** True once per press, and then nobody else gets it: what update() should use. `within` 0.15 also takes a press that came a little early. */
+  consume(action: string, within?: number): boolean;
+  /** In the step in which it went down, or up. */
+  pressed(action: string): boolean;
+  released(action: string): boolean;
+  /** While it is down, and for how many seconds. */
+  held(action: string): boolean;
+  heldSeconds(action: string): number;
+  /** An axis -1..1, or how far a trigger is pulled 0..1. */
+  value(action: string): number;
+  /** A stick: length 0..1, y forward. */
+  vector(action: string): { x: number; y: number };
+  /** Turning of the view in this step, radians. */
+  look(action: string): { yaw: number; pitch: number };
+  /** One bump of the motors: `strong` is the deep one. */
+  rumble(p: { strong?: number; weak?: number; seconds?: number }): void;
+  /** A steady vibration under a name until you change it; `hum('engine', 0, 0)` ends it. */
+  hum(id: string, strong: number, weak: number): void;
+  /** For games that change what the buttons do (on foot, at the wheel): actions with `mode: 'car'` only live then. */
+  setMode(mode: string): void;
+}
+/** What `actions` in game() takes. */
+export type OwnActions = Record<string, ActionDef>;
+
 export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'clear'> {
   /** Turns the view like the right stick: -1..1 to the right and up, 1 is 120 degrees per second. Call it every step. (With an action's name first: radians, once.) */
   look(x: number, y: number): void;

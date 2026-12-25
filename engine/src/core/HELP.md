@@ -2,7 +2,7 @@
 
 **The file** `games/<name>/game.ts` exports `game({ title, camera, date, controls, build, update, autopilot })`. More options: `subtitle`, `where: [61, -153]`
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
-`station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { duck: { type: 'button', pad: 'circle', keys: 'C', label: 'Duck' } }`.
+`station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
 
 **Time**
 ```ts

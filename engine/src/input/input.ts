@@ -112,7 +112,8 @@ export class VirtualSource {
     if (v === 0) this.values.delete(action); else this.values.set(action, v);
   }
   /** Presses a button for one frame, or for some seconds. */
-  press(action: string, seconds = 0): void { this.input.need(action, ['button'], `${this.name}.press`); this.pulses.set(action, seconds); }
+  press(action: string, seconds = 0): void { this.input.need(action, ['button'], `${this.name}.press`); if (this.name !== 'bot' || !this.rest.has(action)) this.pulses.set(action, seconds); }
+  private rest = new Map<string, number>();
   /** Stick position, y forward. Stays until changed. */
   vector(action: string, x: number, y: number): void {
     this.input.need(action, ['vector'], `${this.name}.vector`);
@@ -131,7 +132,7 @@ export class VirtualSource {
   /** @internal */ readValue(n: string): number { return Math.max(this.values.get(n) ?? 0, this.pulses.has(n) ? 1 : 0) || (this.values.get(n) ?? 0); }
   /** @internal */ readVector(n: string): { x: number; y: number } | undefined { return this.vectors.get(n); }
   /** @internal */ takeLook(n: string): { yaw: number; pitch: number } | undefined { const l = this.looks.get(n); this.looks.delete(n); return l; }
-  /** @internal */ step(dt: number): void { for (const [n, s] of this.pulses) if (s - dt <= 0) this.pulses.delete(n); else this.pulses.set(n, s - dt); }
+  /** @internal */ step(dt: number): void { for (const [n, s] of this.rest) if (s - dt <= 1e-6) this.rest.delete(n); else this.rest.set(n, s - dt); for (const [n, s] of this.pulses) if (s - dt <= 0) { this.pulses.delete(n); this.rest.set(n, 0.15); } else this.pulses.set(n, s - dt); }
 }
 
 export class Input<A extends Record<string, ActionDef>> {
@@ -152,6 +153,7 @@ export class Input<A extends Record<string, ActionDef>> {
   /** Name of a connected controller Chrome has no standard mapping for, so the title screen can say so. */
   unsupportedPad: string | null = null;
   frame = 0;
+  readonly asked = new Set<string>();
 
   private readonly env: InputEnv;
   private readonly table = new Map<string, Action>();
@@ -332,6 +334,8 @@ export class Input<A extends Record<string, ActionDef>> {
   /** @internal Runs a menu's code at the end of every update(). */
   addUi(f: (dt: number) => void): () => void { this.uiSteps.add(f); return () => this.uiSteps.delete(f); }
   /** The game's own actions, for a controls screen. */
+  /** What kind of action this is in this game: 'button', 'axis', 'vector', 'look', or null if there is none. */
+  typeOf(name: string): ActionType | null { return this.table.get(name)?.type ?? null; }
   actionNames(): string[] { return [...this.table.values()].filter((a) => !a.modes?.includes('ui')).map((a) => a.name); }
   /** @internal */
   popUi(): void { if (this.ui === 0) return; this.ui--; if (this.ui === 0) { this.swallow(); if (this.mouse?.attached) this.mouse.want(true); } }
@@ -342,6 +346,8 @@ export class Input<A extends Record<string, ActionDef>> {
   /** Steady vibration under a name, until you change it: input.hum('engine', 0.1, rpm * 0.3). hum(name, 0, 0) ends it. Silent while a menu is open. */
   hum(id: string, strong: number, weak: number): void { this.mixer.hum(id, strong, weak); }
   stopRumble(): void { this.mixer.clear(); }
+  /** @internal A new run: nothing of the old one stays. */
+  fresh(): void { this.bot.clear(); this.mixer.clear(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) s.toggled = false; this.modeNow = this.modes()[0] ?? null; this.swallow(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
   buzz(pattern: number[]): void { if (this.device === 'touch' && this.opts.rumble > 0) this.env.vibrate(pattern); }
 
@@ -377,6 +383,9 @@ export class Input<A extends Record<string, ActionDef>> {
     const control = await new Promise<string | null>((done) => { this.listening = { device, done: (c) => { this.listening = null; this.swallow(); done(c); } }; });
     if (!control) return { status: 'cancelled' };
     const of = (x: Action): string[] => (device === 'pad' ? x.bind.padButtons : x.bind.keyButtons);
+    let known = true; try { compileBindings(name, { ...a.def, [device]: control } as ActionDef); } catch { known = false; }
+    if (!known) return { status: 'refused', control };
+    if (device === 'keys' && !this.ctrlSafe(control)) return { status: 'refused', control };
     const old = of(a)[0];
     const next = this.with(a, device, [control, ...of(a).slice(1).filter((c) => c !== control)]);
     const rest = [...this.table.values()].filter((x) => x !== a);
@@ -402,7 +411,7 @@ export class Input<A extends Record<string, ActionDef>> {
     if (!a) {
       const near = nearest(String(name), [...this.table.keys()]);
       const own = [...this.table.keys()].filter((n) => !(n in BUILT_IN) || n === 'pause');
-      throw new InputError(`${call}('${String(name)}'): no such action.`, near ? `Write '${near}'.` : `Add it to createInput({ actions }), or use one of: ${list(own)}.`);
+      throw new InputError(`${call}('${String(name)}'): no such action.`, near ? `Write '${near}'.` : `Add it under actions in game({ ... }), for example actions: { ${String(name)}: { type: 'button', pad: 'down', keys: 'J', label: 'What it does' } }, or use one of: ${list(own)}.`);
     }
     if (types && !types.includes(a.type)) {
       const how = { button: `pressed('${name}') or held('${name}')`, axis: `value('${name}')`, vector: `vector('${name}')`, look: `look('${name}')` }[a.type];
@@ -413,7 +422,8 @@ export class Input<A extends Record<string, ActionDef>> {
   }
   private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
     this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
-    if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `Call input.update(dt) at the start of every frame, then read.`);
+    this.asked.add(name);
+    if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `In build() nothing is pressed yet: read it in update(), or in a sequence of g.run().`);
     return this.state.get(name)!;
   }
   private add(name: string, def: ActionDef): void { this.table.set(name, compileAction(name, def)); this.defaults.set(name, def); this.state.set(name, fresh()); }
@@ -599,12 +609,12 @@ export class Input<A extends Record<string, ActionDef>> {
     }
     if (hid) {
       seen.add(99); this.meet(99, 'DualSense (054c 0ce6, WebHID)');
-      if (this.watch(99, hid.buttons, hid.axes, dt) || this.activePad === 99 || !best) best = { id: this.known.get(99)!, index: 99, connected: true, mapping: 'standard', axes: hid.axes, buttons: hid.buttons.map((value) => ({ value })) };
+      if (this.watch(99, hid.buttons, hid.axes, dt) || (this.activePad === 99 && !used) || !best) best = { id: this.known.get(99)!, index: 99, connected: true, mapping: 'standard', axes: hid.axes, buttons: hid.buttons.map((value) => ({ value })) };
     }
     for (const [i, id] of this.known) {
       if (seen.has(i)) continue;
       this.known.delete(i); this.pads.delete(i);
-      if (i === this.activePad) { this.activePad = -1; if (this.device === 'pad' && ![...seen].length) this.requestPause('controller'); }
+      if (i === this.activePad) { this.activePad = -1; if (this.device === 'pad' && !(seen.has(99) && i !== 99)) this.requestPause('controller'); }
       this.emit('pad', { id, connected: false });
     }
     if (!best && seen.size) { const i = [...seen][0]!; best = [...Array(list.length).keys()].map((n) => list[n]).find((p) => p?.index === i) ?? null; }
@@ -648,8 +658,8 @@ export class Input<A extends Record<string, ActionDef>> {
     const what = this.sender.step(scaled, dt);
     if (!what) return;
     if (this.device === 'touch') { if (what === 'send') this.env.vibrate(phonePattern(scaled)); return; }
-    if (this.device !== 'pad') { if (what === 'send') this.sender.forget(); return; }
-    if (this.dualsense.on) { this.dualsense.rumble(scaled.strong, scaled.weak); return; }
+    if (this.device !== 'pad') { if (what === 'send') this.sender.forget(); this.dualsense.rumble(0, 0); return; }
+    if (this.dualsense.on && this.activePad === 99) { this.dualsense.rumble(scaled.strong, scaled.weak); return; }
     const act = this.padLike?.vibrationActuator;
     if (!act) return;
     const quiet = (): void => {};

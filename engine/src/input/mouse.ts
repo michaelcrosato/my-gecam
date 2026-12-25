@@ -41,15 +41,18 @@ export class MouseCapture {
   /** Returns true when this press was used to capture the mouse, so it must not also fire the gun. */
   press(target: EventTarget | null): boolean {
     if (!this.needsClick || !this.el || !(target instanceof Node) || !(this.el === target || this.el.contains(target))) return false;
-    void this.lock();
+    // Some pages never hand the mouse over (a frame without that right): after three clicks for nothing the button belongs to the game.
+    if (this.vain > 2) return false;
+    this.vain++; void this.lock();
     return true;
   }
+  private vain = 0;
   take(): { dx: number; dy: number } { const m = { dx: this.dx, dy: this.dy }; this.dx = 0; this.dy = 0; return m; }
 
   private changed(): void {
     const was = this.captured;
     this.captured = this.doc.pointerLockElement === this.el && this.el !== null;
-    this.dx = 0; this.dy = 0;
+    this.dx = 0; this.dy = 0; if (this.captured) this.vain = 0;
     const ours = this.releasing; this.releasing = false;
     if (was && !this.captured && !ours && this.wanted) this.onLost();
   }

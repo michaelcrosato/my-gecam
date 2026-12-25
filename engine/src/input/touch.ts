@@ -140,7 +140,7 @@ export class Touch {
     const b = target.closest<HTMLElement>('[data-touch]'); const l = this.layout; const z = l.stickZone;
     if (b) {
       f.role = 'button'; f.action = b.dataset['touch']!; f.drag = 'drag' in b.dataset; f.el = b; b.classList.add('down');
-      this.input.touch.set(f.action, 1); haptic(this.input, 'tick');
+      if (this.input.need(f.action, null, 'touch').type === 'button') this.input.touch.press(f.action); this.input.touch.set(f.action, 1); haptic(this.input, 'tick');
     } else if (this.o.stick && e.clientX >= z.x && e.clientX <= z.x + z.w && e.clientY >= z.y && e.clientY <= z.y + z.h && ![...this.fingers.values()].some((q) => q.role === 'stick')) {
       f.role = 'stick'; const r = l.stick.r; const s = this.safeArea(); // the ring comes to the thumb, but stays on the screen
       f.x0 = Math.max(s.left + r, e.clientX); f.y0 = Math.min(this.o.root.clientHeight - s.bottom - r, e.clientY); this.base.classList.add('down'); this.stick(f);

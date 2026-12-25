@@ -284,7 +284,7 @@ test('mistakes explain themselves', () => {
   explains(() => playScript(input, [{ at: 0, hold: 'move', value: [0, 1] }]), /without a duration/, /for: 0\.5/);
   explains(() => playScript(input, [{ at: 0, press: 'jmp' }]), /no such action/, /'jump'/);
   const idle = createInput({ actions: presets.walk(), env: { window: null, document: null, getGamepads: () => [], storage: null } });
-  explains(() => idle.pressed('jump'), /before the first input\.update/, /start of every frame/);
+  explains(() => idle.pressed('jump'), /before the first input\.update/, /in update\(\)/);
   frame();
 });
 

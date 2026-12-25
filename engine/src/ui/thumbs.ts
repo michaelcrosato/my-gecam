@@ -3,7 +3,7 @@ import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type I
 import type { Hud } from './hud.ts';
 
 /** What a phone shows for a game: the left thumb's stick, buttons for the right one, small ones in the corner, a rocker. */
-export interface TouchPlan { stick?: string; run?: string; look?: string; buttons: { action: string; drag?: boolean }[]; corner: string[]; /** Two-way control under the right thumb: zoom, or the throttle lever. */ rocker?: string }
+export interface TouchPlan { stick?: string; run?: string; look?: string; buttons: { action: string; drag?: boolean }[]; corner: string[]; /** Two-way control under the right thumb: zoom, the throttle lever, or the game's own. */ rocker?: string; /** What the game reads and nobody can reach on the glass. */ lost: string[] }
 
 /** Most important first. `*` lets the finger that holds the button aim with it. Things to use pop up by themselves as offers. */
 const BY_GENRE: Record<Genre, { stick: string; run?: string; look?: string; buttons: string[]; corner: string[]; rocker?: string }> = {
@@ -29,9 +29,12 @@ export function planTouch(genre: Genre, actions: Record<string, { type: string; 
   if (genre === 'drive' && !o.throttleByItself && has('throttle')) buttons.unshift({ action: 'throttle' });
   if (genre === 'drive' && o.shiftByHand) buttons.splice(2, 0, ...['shiftUp', 'shiftDown'].filter(has).map((action) => ({ action })));
   buttons.splice(Math.min(2, buttons.length), 0, ...own.map((action) => ({ action })));
-  const rocker = g.rocker && (genre === 'walk' ? asked?.has(g.rocker) && has(g.rocker) : has(g.rocker)) ? g.rocker : undefined, room = MOST - (rocker ? 1 : 0), corner = g.corner.filter(wanted);
+  // The first two-way control a game adds gets the rocker, if the genre leaves it free. What finds no place is named, so that `gecam test` can say so.
+  const more = [...new Set([...(o.own ?? []), ...Object.keys(actions)])].filter((a) => actions[a] && actions[a].type !== 'button' && ![g.stick, g.look, g.rocker, 'throttle', 'brake'].includes(a) && special(a) && has(a) && !!asked?.has(a));
+  const ready = g.rocker && actions[g.rocker]?.type === 'axis' && (genre === 'walk' ? asked?.has(g.rocker) && has(g.rocker) : has(g.rocker)) ? g.rocker : undefined, mine = ready ? undefined : more.find((a) => actions[a].type === 'axis');
+  const rocker = ready ?? mine, lost = more.filter((a) => a !== mine), room = MOST - (rocker ? 1 : 0), corner = g.corner.filter(wanted);
   for (const b of buttons.splice(room)) if (corner.length < 2 && actions[b.action].type === 'button') corner.push(b.action);
-  return { stick: has(g.stick) ? g.stick : undefined, run: has(g.run) && has(g.stick) ? g.run : undefined, look: has(g.look) ? g.look : undefined, buttons, corner: corner.slice(0, 2), rocker };
+  return { stick: has(g.stick) ? g.stick : undefined, run: has(g.run) && has(g.stick) ? g.run : undefined, look: has(g.look) ? g.look : undefined, buttons, corner: corner.slice(0, 2), rocker, lost };
 }
 
 /** The touch layer of one run: the input module's controls by the plan, our rocker, and help for what thumbs do badly. */
@@ -84,7 +87,8 @@ export class Thumbs {
   }
 
   /** Runs once per step while the player uses the glass; pads and keyboards never come here. */
-  step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
+  step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void { const had = new Set(this.input.asked); this.help(dt, g, foes); for (const a of [...this.input.asked]) if (!had.has(a)) this.input.asked.delete(a); }
+  private help(dt: number, g: Game, foes: (() => readonly Person[]) | null): void {
     const i = this.input, s = i.settings, made = (g as any).made as Map<string, any> | undefined, player = made?.get('player');
     if (i.device !== 'touch' || i.mode === 'ui') { if (this.helping) this.letGo(); return; }
     this.helping = true;

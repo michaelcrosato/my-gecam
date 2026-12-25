@@ -259,7 +259,7 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
 }
 /** A screen that shows every action with its control and lets the player change it. */
 export function controlsMenu(input: Input<any>, o: Omit<MenuOptions, 'items'> = {}): Menu {
-  const names = input.actionNames(); let busy = false;
+  const names = input.actionNames(); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
   items.push({ id: 'reset-all', label: 'Reset all', onSelect: () => input.resetBindings() });
   const menu = new Menu(input, { title: 'Controls', ...o, items, className: `controls ${o.className ?? ''}` });
@@ -267,10 +267,11 @@ export function controlsMenu(input: Input<any>, o: Omit<MenuOptions, 'items'> = 
   const change = async (n: string): Promise<void> => {
     const a = input.need(n, null, 'controlsMenu') as { type: string; def: ActionDef }; const it = menu.model.item(n);
     if (a.type !== 'button') { it.hint = 'Sticks, triggers and movement keys stay as they are.'; menu.paint(); return; }
-    if (busy) return; busy = true;
+    if (busy || performance.now() - clicked < 700) return; busy = true; // the click that has just been bound is not a choice as well
     const device = input.device === 'pad' ? 'pad' : 'keys'; it.hint = device === 'pad' ? 'Press the new button. Options cancels.' : 'Press the new key or mouse button. Esc cancels.'; menu.paint();
-    const r = await input.rebind(n as never, device); busy = false;
-    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: `That one belongs to ${input.need(r.with ?? n, null, '').def.label}.`, cancelled: '' }[r.status]; menu.paint(); show();
+    let r: Awaited<ReturnType<typeof input.rebind>>; try { r = await input.rebind(n as never, device); } finally { busy = false; }
+    clicked = r.control === 'MouseLeft' ? performance.now() : -1e9;
+    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: r.with ? `That one belongs to ${input.need(r.with, null, '').def.label}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); show();
   };
   const paint = menu.paint.bind(menu); menu.paint = () => { paint(); show(); };
   return menu;

@@ -264,4 +264,5 @@ export function transportOf(collections: readonly { outputReports?: readonly { r
   const has = (id: number): boolean => collections.some((c) => c.outputReports?.some((r) => r.reportId === id));
   return has(0x31) ? 'bluetooth' : has(0x02) ? 'usb' : null;
 }
-export const clampLight = (r: number, g: number, b: number): [number, number, number] => [needNumber('light red', r, 0, 1), needNumber('light green', g, 0, 1), needNumber('light blue', b, 0, 1)];
+/** Each 0..1. Whoever writes 0..255, as in a style sheet, means that. */
+export const clampLight = (r: number, g: number, b: number): [number, number, number] => { if (r > 1 || g > 1 || b > 1) { r /= 255; g /= 255; b /= 255; } return [needNumber('light red', r, 0, 1), needNumber('light green', g, 0, 1), needNumber('light blue', b, 0, 1)]; };

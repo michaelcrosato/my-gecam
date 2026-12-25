@@ -5,6 +5,7 @@ import { type Eye } from '../engine.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { View } from '../render/view.ts';
+import { Fingers } from './fingers.ts';
 import { Dropped, FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside } from './holders.ts';
 import { type CameraId, type CameraModel, MODELS } from './models.ts';
 import { HOLDS, type HoldId } from './motion.ts';
@@ -59,10 +60,15 @@ class Rig {
   zoom(times: number, o: { snap?: boolean } = {}): void {
     if (!(times > 0) || !Number.isFinite(times)) fail('cam.zoom', `the zoom is ${times}`, '1 is the widest, 8 is eight times closer.');
     // Below 1 is a wide converter screwed on the front; its distortion comes with it.
-    this.zoomTo = Math.min(Math.max(times, 0.55), Math.max(this.view.model.lens.zoom, 1));
-    if (this.holder) this.holder.wantsZoom = null;
+    this.motor(times); this.by = this.g.time;
     if (o.snap) this.view.electronics.zoom = this.zoomTo;
   }
+  /** When the game itself last moved the zoom, and whether it still has its hand on it. */
+  private by = -99;
+  get handed(): boolean { return this.g.time - this.by < 1.5; }
+  /** Where the zoom motor is going. */
+  get zooming(): number { return this.zoomTo; }
+  motor(times: number): void { this.zoomTo = Math.min(Math.max(times, 0.55), Math.max(this.view.model.lens.zoom, 1)); if (this.holder) this.holder.wantsZoom = null; }
   protected lens(dt: number): void {
     const e = this.view.electronics, want = Math.min(this.holder?.wantsZoom ?? this.zoomTo, Math.max(1, this.view.model.lens.zoom)), k = Math.log(want / e.zoom), max = 0.9 * dt; // a servo zoom: about a second per doubling
     e.zoom *= Math.exp(Math.max(-max, Math.min(max, k * 6 * dt)));
@@ -134,7 +140,9 @@ export class Cam extends Rig implements CamPart {
   /** The lamp itself, to dim it or let it flicker as the battery runs down. */
   get lampObject(): Lamp { if (!this.top) { this.lamp = false; } return this.top!; }
   get nightShot(): boolean { return this.night; }
-  set nightShot(on: boolean) { this.night = on; this.infra.on = on; this.view.recorder.night = on ? 1 : 0; this.view.electronics.sensitivity = this.cap ? 1e-7 : on ? 5 : 1; }
+  /** The step in which night shot was last switched: when the game does it, the player's fingers do not do it again. */
+  nightAt = -1;
+  set nightShot(on: boolean) { this.nightAt = this.g.engine.tick; this.night = on; this.infra.on = on; this.view.recorder.night = on ? 1 : 0; this.view.electronics.sensitivity = this.cap ? 1e-7 : on ? 5 : 1; }
   shake(strength: number): void { this.holder?.hit(strength); }
   glitch(strength: number, seconds = 0.4): void { this.damage = Math.max(this.damage, Math.min(1, strength)); this.damageLeft = Math.max(this.damageLeft, seconds); }
   stamp(style: StampSpec['style'] | null, o: { corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] } = {}): void {
@@ -177,13 +185,16 @@ export class Cam extends Rig implements CamPart {
     }
   }
 
+  private fingers = new Fingers(this.g, this);
+  /** What it is focused on by hand: metres, a thing, or null for autofocus. */
+  get focused(): number | Target | null { return this.focusOn; }
   step(dt: number): void {
     const e = this.view.electronics;
     if (this.seats.length > 1 && this.g.input.actionNames().includes('camera') && this.g.input.pressed('camera')) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
     if (!this.holder) this.held('hand');
     this.holder!.step(dt, this.eye);
     if (this.lift) { const l = this.lift, k = Math.min(1, (l.t += dt) / 1.1), s = k * k * (3 - 2 * k); this.eye.position.lerpVectors(l.p, this.eye.position, s); this.eye.quaternion.copy(l.q.clone().slerp(this.eye.quaternion, s)); if (k >= 1) this.lift = null; }
-    this.lens(dt);
+    this.fingers.step(dt); this.lens(dt);
     for (const i of this.insets) i.run(dt);
     this.follow(dt);
     if (this.focusOn !== null) e.manual.focus = typeof this.focusOn === 'number' ? this.focusOn : Math.max(0.3, (isTarget(this.focusOn) ? (this.focusOn as any).position : this.focusOn).distanceTo(this.eye.position));

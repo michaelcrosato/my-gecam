@@ -100,7 +100,7 @@ test('misuse and helpers', () => {
   const ds = new DualSense(new FakeHid());
   explains(() => ds.trigger('R1' as any, TriggerEffect.off()), /not a trigger/, /'L2' or 'R2'/);
   explains(() => ds.trigger('R2', { mode: 'weapon' } as any), /instead of an effect/, /TriggerEffect\.weapon/);
-  explains(() => ds.light(255, 0, 0), /light red is 255/, /0 to 1/); explains(() => ds.micLight('blink' as any), /micLight/, /'pulse'/); explains(() => ds.sound('tv' as any, 1), /sound\('tv'\)/, /'speaker'/);
+  ds.light(255, 0, 0); explains(() => ds.light(-1, 0, 0), /light red is -1/, /0 to 1/); explains(() => ds.micLight('blink' as any), /micLight/, /'pulse'/); explains(() => ds.sound('tv' as any, 1), /sound\('tv'\)/, /'speaker'/);
   assert.ok(looksLikeDualSense('Speakers (DualSense Wireless Controller)') && looksLikeDualSense('Wireless Controller Analog Surround 4.0') && !looksLikeDualSense('Xbox Wireless Headset'));
   const m = new HapticMixer(); m.play((t) => (t < 0.02 ? [Math.sin(t * 2 * Math.PI * 150), 0] : null));
   const blocks = [m.block(), m.block(), m.block()]; assert.equal(blocks[0]!.length, 64); assert.ok(blocks[0]!.some((v) => v > 80)); assert.ok(blocks[2]!.every((v) => v === 0)); assert.equal(m.busy, false);

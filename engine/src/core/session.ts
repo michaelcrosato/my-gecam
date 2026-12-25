@@ -6,7 +6,7 @@ import type { AssetSource } from './assets.ts';
 import { Assets } from './assets.ts';
 import { ClipSaver } from '../record/index.ts';
 import { Bot } from './autopilot.ts';
-import { GecamError } from './errors.ts';
+import { fail, GecamError } from './errors.ts';
 import { actionsOf, GameRun } from './game.ts';
 import { Saved } from './saved.ts';
 import { Settings } from './settings.ts';
@@ -69,7 +69,8 @@ export class Session {
     this.spec = spec; this.engine = engine;
     this.assets = new Assets(source);
     this.settings = new Settings(spec.title); this.saved = new Saved(spec.title, '__gecamTools' in globalThis);
-    this.input = createInput({ actions: actionsOf(spec), storageKey: `gecam-input:${spec.title}` }) as Input<any>;
+    const known = actionsOf(spec); for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(/\{(\w+)\}/g)) if (!known[name]) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
+    this.input = createInput({ actions: known, storageKey: `gecam-input:${spec.title}` }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
   }
 
@@ -94,7 +95,7 @@ export class Session {
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
     if (this.engine.view.model !== model) this.engine.view.setModel(model);
-    this.input.bot.clear();
+    this.input.fresh();
     this.result = null; this.after = 0; this.debt = 0;
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
     this.saved.locked = this.run.demo; this.best = this.saved.get<number | null>('best score', null); if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }

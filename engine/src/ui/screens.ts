@@ -2,7 +2,7 @@ import type { Results } from '../contract.ts';
 import { actionsOf } from '../core/game.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
 import { actionGlyphs, controlsMenu, createMenu, fitPicture, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions } from '../input/index.ts';
-import { art, type Card, ENDING, escape } from './art.ts';
+import { art, tally, type Card, ENDING, escape } from './art.ts';
 import { icon } from '../input/icons.ts';
 import type { Assist } from '../input/menu.ts';
 import { badge } from './captions.ts';
@@ -101,7 +101,7 @@ export class GameScreens implements Screens {
     this.closeAll();
     if (phase === 'play') {
       this.sign(null); this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
-      if (was !== 'pause') { (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.hands.robot.asked); }
+      if (was !== 'pause') { (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known); }
       this.mouse(); this.asleep ??= keepAwake();
       return;
     }
@@ -110,7 +110,13 @@ export class GameScreens implements Screens {
     else if (phase === 'pause') { this.still.start(); this.pause(); }
     else if (phase === 'over') { this.sign('STOP ■'); this.results(this.s.result!); }
   }
+  /** Actions the game reads that no control on a phone reaches: `gecam test` asks. */
+  get lostOnPhones(): string[] { const spec = this.s.spec; return planTouch(spec.controls, actionsOf(spec), this.known, { own: Object.keys(spec.actions ?? {}) }).lost; }
+  /** What the game has read so far, in the demo and in the player's own runs. */
+  private get known(): Set<string> { return new Set([...this.hands.robot.asked, ...(this.hands.demo ? [] : this.input.asked)]); }
+  private planned = 0;
   frame(dt: number): void {
+    if (this.phase === 'play' && this.input.device === 'touch' && this.known.size !== this.planned) this.controls(this.known);
     if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
     if (this.phase === 'title') {
       this.watchPads();
@@ -220,8 +226,8 @@ export class GameScreens implements Screens {
     m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
   }
   private results(r: Results): void {
-    const names = ENDING[this.look.style];
-    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title ?? names[r.won ? 0 : 1], '', [...(r.lines ?? []).slice(0, r.score !== undefined ? 3 : 4), ...(r.score !== undefined ? [`Score ${r.score}`] : [])]), won: r.won }));
+    const names = ENDING[this.look.style], counted = r.score !== undefined;
+    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title ?? names[r.won ? 0 : 1], '', (r.lines ?? []).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.s.checkpoint ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
     this.finish(this.screen);
@@ -330,7 +336,7 @@ export class GameScreens implements Screens {
   /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
   private controls(asked: ReadonlySet<string> | null): void {
     const spec = this.s.spec, set = this.input.settings;
-    this.thumbs?.dispose();
+    this.thumbs?.dispose(); this.planned = asked?.size ?? 0;
     this.thumbs = new Thumbs(this.input, this.hud, this.canvas, spec.controls, planTouch(spec.controls, actionsOf(spec), asked?.size ? asked : null, { own: Object.keys(spec.actions ?? {}), throttleByItself: set.touchAutoThrottle, shiftByHand: !set.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }));
     this.hud.thumbs = this.thumbs;
     this.fit();

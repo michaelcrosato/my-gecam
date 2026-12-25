@@ -55,6 +55,8 @@ export class Electronics {
   }
 
   get kelvin(): number { return this.wbK; }
+  /** Metres at which the lens is focused now. */
+  get distance(): number { return this.manual.focus ?? 1 / Math.max(this.focusD, 1 / 400); }
   get gainDb(): number { return clamp(this.stops * 6.02, 0, this.model.sensor.gain); }
 
   /** Forget the past, as after switching on: the first reading sets exposure at once. */
