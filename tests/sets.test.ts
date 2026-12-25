@@ -3,11 +3,14 @@ import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, test } from 'node:test';
 import { actionsOf, game } from '../engine/src/core/game.ts';
-import { actionGlyphs, createInput, FakePad, glyph, presets, say } from '../engine/src/input/index.ts';
-import { actionsFor, actionsIn, bothSets, FEET, type Genre, MODE, SEATS, setIn, setsOf } from '../engine/src/input/sets.ts';
+import { actionGlyphs, createInput, FakePad, glyph, inputSettings, presets, promptHTML, say, wayOf } from '../engine/src/input/index.ts';
+import { actionsFor, actionsIn, bothSets, FEET, fittings, type Genre, MODE, SEATS, setIn, setsOf } from '../engine/src/input/sets.ts';
+import { checkActions, spoken } from '../engine/src/ui/hud.ts';
 import { styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
+import { AIRFRAMES, ROTORCRAFT } from '../engine/src/vehicles/flight-types.ts';
 import { loadIndex, mentioned } from '../tools/lib/library.mjs';
+import { explains } from './helpers/input.ts';
 
 const PAIRS = FEET.flatMap((f) => SEATS.flatMap((s) => [[f, s], [s, f]] as [Genre, Genre][]));
 /** An input with a pad and keys of its own, and a storage that outlives it. */
@@ -34,7 +37,7 @@ describe('two sets of controls', () => {
   });
   test('texts show the button that counts, or the one that is meant', () => {
     const { input } = hands(['shooter', 'fly']); assert.equal(actionGlyphs(input, 'fire'), glyph('MouseLeft')); input.setMode('plane'); const p = hands(['walk', 'fly']).input; assert.match(say(p, '{zoom@plane}'), /ouse/); assert.equal(actionGlyphs(p, 'zoom@plane'), glyph('MouseRight')); assert.notEqual(actionGlyphs(p, 'zoom'), actionGlyphs(p, 'zoom@plane')); p.setMode('plane'); assert.equal(actionGlyphs(p, 'zoom'), actionGlyphs(p, 'zoom@plane'));
-    assert.throws(() => p.pressed('fire@boat'), /no such action/);
+    assert.throws(() => p.pressed('fire@boat'), /no such action/); assert.equal(actionGlyphs(p, 'throttle@plane'), actionGlyphs(p, 'throttle'), 'also where only one of them has it'); assert.throws(() => actionGlyphs(p, 'throttle@foot'), /no such action/);
   });
   test('nothing that is held leaks into the other mode: keys, buttons, fingers, a crouch that was switched on', () => {
     const { input, pad, go, down, up } = hands(['walk', 'drive']); down('KeyW'); pad.set('circle', 1); go(2); pad.set('circle', 0); pad.set('square', 1); input.touch.set('interact', 1); go(2); assert.equal(input.held('crouch'), true); assert.ok(input.vector('move').y > 0.9);
@@ -67,6 +70,50 @@ describe('two sets of controls', () => {
   });
   test('a packed game has the doors one hears, though its source never names them', () => { const dir = path.join(import.meta.dirname, 'games/patrol'), ids = mentioned(dir, loadIndex(dir)); assert.ok(ids.has('car_door') && ids.has('car_door_in')); });
   test('the look follows the first of the two', () => { assert.equal(styleFor({ camera: 'vhs', controls: ['shooter', 'drive'] }), 'evidence'); assert.equal(styleFor({ camera: 'vhs', controls: ['drive', 'shooter'] }), 'race'); assert.equal(styleFor({ camera: 'vhs', controls: ['walk', 'fly'] }), 'tape'); assert.equal(setIn(['shooter', 'drive'], 'car'), 'drive'); assert.equal(setIn('walk', null), 'walk'); });
+});
+
+describe('one way of a stick or a lever in a text', () => {
+  /** What each picture in it is called. */
+  const seen = (i: any, text: string, how = say): string[] => [...how(i, text).matchAll(/aria-label="([^"]+)"/g)].map((m) => m[1]);
+  const WAYS = ['.left', '.right', '.up', '.down', '.forward', '.back'];
+  test('shows one button and not all of them', () => {
+    const { input, pad, go } = hands('fly'); assert.deepEqual(seen(input, 'Hold {throttle+}, then {throttle-}'), ['W key', 'S key']); assert.deepEqual(seen(input, 'Pull {stick.back}, lean {stick.left}, foot on {rudder+}'), ['ARROWUP key', 'ARROWLEFT key', 'D key'], 'pulled back the nose rises: on a keyboard that is the upper arrow');
+    assert.equal(seen(input, '{throttle}').length, 2); assert.equal(seen(input, '{stick}').length, 4, 'without a way it shows all of them, as ever'); pad.set('cross', 1); go(2); pad.set('cross', 0); go(); assert.equal(input.device, 'pad');
+    assert.deepEqual(seen(input, '{throttle+} {throttle-} {stick.back} {stick.left} {rudder-}'), ['R2', 'L2', 'L stick down', 'L stick left', 'L1']); input.set({ invertY: true }); assert.deepEqual(seen(input, '{stick.back} {stick.left}'), ['L stick up', 'L stick left'], 'whoever has turned up and down over pushes to climb');
+    const car = hands('drive').input; assert.deepEqual(seen(car, '{steer-} {steer+} {steer.left} {throttle+}'), ['A key', 'D key', 'A key', 'W key']); const both = hands(['walk', 'fly']).input; assert.deepEqual(seen(both, '{throttle@plane+} {stick@plane.back} {move.forward}'), ['W key', 'ARROWUP key', 'W key']);
+    const foot = hands('walk').input; assert.deepEqual(seen(foot, '{look.left} {look.up} {zoom+} {zoom-}'), ['move the mouse left', 'move the mouse up', 'mouse wheel up', 'mouse wheel down']);
+  });
+  test('what is shown does what is said, whatever is in his hands', () => {
+    for (const flip of [false, true]) for (const [genre, name] of [['fly', 'stick'], ['walk', 'move'], ['walk', 'look'], ['drive', 'glance']] as const) for (const way of WAYS) for (const [side, x, y] of [['up', 0, 1], ['down', 0, -1], ['left', -1, 0], ['right', 1, 0]] as const) {
+      const { input, pad, go } = hands(genre); input.set({ invertY: flip }); const want = wayOf(input, name, way, 't'), left = name === 'stick' || name === 'move'; pad.set('L3', 1); go(2); pad.set('L3', 0); go(2); pad.stick(left ? 'left' : 'right', x, y); go(3); assert.equal(input.device, 'pad');
+      const v = name === 'look' ? (() => { const l = input.look('look'); return { x: -l.yaw, y: l.pitch }; })() : input.vector(name), does = Math.sign(Math.round(v.x * 1e4)) === want.x && Math.sign(Math.round(v.y * 1e4)) === want.y, shown = actionGlyphs(input, name, way) === glyph(`${left ? 'left' : 'right'}Stick.${side}`); assert.equal(shown, does, `${name}${way}, turned over: ${flip}, stick ${side}`);
+    }
+    for (const way of WAYS) for (const code of ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']) { const { input, go, down } = hands('fly'), want = wayOf(input, 'stick', way, 't'); down(code); go(2); const v = input.vector('stick'); assert.equal(actionGlyphs(input, 'stick', way) === glyph(code), Math.sign(v.x) === want.x && Math.sign(v.y) === want.y, `${way} ${code}`); }
+  });
+  test('on the glass it is where the thumb goes, or an end of the rocker', () => {
+    const glass = (genre: Genre) => Object.assign(Object.create(hands(genre).input), {}) as any, on = (genre: Genre, text: string) => { const i = glass(genre); Object.defineProperty(i, 'device', { value: 'touch' }); return seen(i, text, spoken).filter((n) => !/^(Throttle|Accelerate|Zoom|Pitch and roll|Steer)$/.test(n)); };
+    assert.deepEqual(on('fly', '{throttle+} {throttle-} {stick.back} {stick.left}'), ['rocker up', 'rocker down', 'swipe up', 'swipe left']); assert.deepEqual(on('drive', '{steer-}'), ['swipe left']); assert.deepEqual(on('drive', '{throttle+}'), [], 'the pedal goes one way: its own picture'); assert.deepEqual(on('walk', '{zoom+}'), ['rocker up']);
+  });
+  test('mistakes are explained before anybody sees them', () => {
+    const fly = hands('fly').input, car = hands('drive').input, check = (i: any, t: string) => () => checkActions(i, t, 'ui.tell');
+    explains(check(fly, 'Hold {fire+}'), /names one way of "fire", and that is a button/, /Write \{fire\}\./); explains(check(fly, '{throttle.bak}'), /no such way/, /\{throttle\+\} or \{throttle-\}/); explains(check(fly, 'Pull {stick.bak}'), /no such way/, /Write \{stick\.back\}\./); explains(check(fly, '{stick+}'), /no such way/, /\{stick\.forward\}, \{stick\.back\}/);
+    explains(check(car, '{throttle-}'), /only goes up from nothing/, /Write \{throttle\}/); explains(check(fly, '{throtle+}'), /no such action/, /'throttle'/); explains(check(fly, '{stick.back@plane}'), /nobody can read/, /Write \{stick@plane\.back\}/); explains(check(fly, '{throttle +}'), /nobody can read/, /without spaces/);
+    for (const fine of ['{stick.back}', '{throttle+} and {fire}', 'a { b } c', 'no braces', '{stick.up}']) check(fly, fine)();
+  });
+  test('a prompt that wants a long press says so', () => {
+    const { input } = hands('shooter'), words = (h: string) => h.replace(/<svg.*?<\/svg>/gs, '[key]').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim(); assert.equal(words(promptHTML(input, 'interact', 'Cuff', true)), 'Hold [key] Cuff'); assert.equal(words(promptHTML(input, 'interact', 'Open')), '[key] Open');
+  });
+});
+
+describe('what an aircraft has', () => {
+  test('is what its buttons are called', () => {
+    const of = (id: string) => fittings({ flight: { spec: AIRFRAMES[id] ?? ROTORCRAFT[id] }, rotary: id in ROTORCRAFT });
+    assert.deepEqual(of('bush_plane'), { airbrake: 'Wheel brakes', gear: null, flaps: 'Flaps', boost: 'Full power' }); assert.deepEqual(of('jet_fighter'), { airbrake: 'Brakes', gear: 'Gear', flaps: 'Flaps', boost: 'Afterburner' }); assert.deepEqual(of('helicopter'), { airbrake: null, gear: null, flaps: null, boost: 'Full power' }, 'it stands on skids');
+    for (const id of [...Object.keys(AIRFRAMES), ...Object.keys(ROTORCRAFT)]) assert.ok(of(id).boost, id); assert.equal((presets.fly() as any).airbrake.label, 'Wheel brakes', 'until it is known what he flies'); assert.equal(fittings(null).gear, 'Gear');
+  });
+  test('and whether it helps is the choice of whoever flies it', () => {
+    const { input } = hands('fly'), item = (flying?: boolean) => inputSettings(input, { flying }).find((i) => i.id === 'flyingHelp') as any; assert.equal(item(), undefined, 'nobody flies'); assert.equal(item(true).value, true); assert.equal(item(false).value, false, 'as the game has it'); item(true).onChange(false); assert.equal(input.settings.flyingHelp, 'off'); assert.equal(item(true).value, false, 'then as he wants it'); explains(() => input.set({ flyingHelp: 'yes' }), /flyingHelp is "yes"/, /game, on, off|'game', 'on'/);
+  });
 });
 
 describe('mistakes name the way', () => {

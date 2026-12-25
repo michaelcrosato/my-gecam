@@ -55,10 +55,10 @@ export class Notices {
     let left = seconds; let done = false; let painted = '';
     const close = (): void => { if (done) return; done = true; unhook(); unswipe(); card.remove(); this.open.delete(close); };
     const unswipe = swipeAway(card, { onDismiss: close, mouse: true });
+    const paint = (): void => { const g = this.input.device === 'touch' ? glyph('swipeRight') : o.closeWith ? actionGlyphs(this.input, o.closeWith) : ''; if (g !== painted) { painted = g; card.querySelector('.notice-close')!.innerHTML = g; } };
+    paint(); // at once: whoever finds it a place has to know how large it is
     const unhook = this.input.addUi((dt) => {
-      const touch = this.input.device === 'touch';
-      const g = touch ? glyph('swipeRight') : o.closeWith ? actionGlyphs(this.input, o.closeWith) : '';
-      if (g !== painted) { painted = g; card.querySelector('.notice-close')!.innerHTML = g; }
+      paint();
       if (seconds > 0 && (left -= dt) <= 0) close();
       else if (o.closeWith && this.input.mode !== 'ui' && this.input.consume(o.closeWith as never)) close();
     });

@@ -8,7 +8,7 @@ import type { State } from './furnish.ts';
 import { closetIn, cutCloset, cutDoor, cutWindow, furnishStreet, park, roadway, room } from './house.ts';
 import { cellOf, Look } from './look.ts';
 import type { V3 } from './mesh.ts';
-import { awning, boardFence, cornice, front, type FrontHole, Garden, steps, tileOr, wire, wireFence } from './outside.ts';
+import { awning, boardFence, cornice, front, type FrontHole, Garden, steps, tileOr, Trees, wire, wireFence } from './outside.ts';
 import { Plan } from './plan.ts';
 import { flatRoof, nameRooms, skin, STATE_RULE } from './rooms.ts';
 import { SEED, seeded } from './seed.ts';
@@ -21,8 +21,12 @@ export interface RowhouseOptions {
   /** The street with the rows of neighbours, and the alley behind. */
   street?: boolean;
   cars?: number; seed?: string | number;
+  /** Trees on its own ground: false none, a number so many. Left out: as many as suit it. */
+  trees?: boolean | number;
 }
 const DROP = 0.62, W = 4.4, H = 2.62, FLOOR = 0.3, TOP = 2 * H + FLOOR + 0.05;
+/** Neighbours on either side, and where their street ends: 26 metres beyond the last one. */
+const N = 6, END = W / 2 + N * W + 26;
 export interface FrontStyle { wall: any; trim: any; stone: any; steps: any; w: number; side: boolean; wide: boolean; cornice: any; awning: string | null; boarded: number; lamps: number; door: string }
 /** How one house of a row looks; neighbours differ a little, as they do. */
 export function rowStyle(look: Look, r: Random, age: number): FrontStyle {
@@ -55,7 +59,7 @@ export function facingIn(b: any): number { const e = b.m.elements; return 180 + 
 
 /** Run-down brick row house in Baltimore, 1996: street, two storeys of rooms, back yard, alley. */
 export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
-  const v = options('place.rowhouse', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'squalid'], clutter: 'number?', lights: ['some|on|off', 'some'], locked: ['boolean', true], street: ['boolean', true], cars: ['integer', 3], seed: SEED });
+  const v = options('place.rowhouse', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'squalid'], clutter: 'number?', lights: ['some|on|off', 'some'], locked: ['boolean', true], street: ['boolean', true], cars: ['integer', 3], trees: 'any?', seed: SEED }), trees = new Trees('place.rowhouse', v.trees);
   const rng = seeded(g, 'rowhouse', v.seed), look = new Look(g), age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.35, old = '#c8bea4', D = (o: object = {}) => ({ style: 'panel', color: old, open: rng.chance(0.5) ? rng.range(0.55, 1) : 0, ...o });
   const rooms = [room('living', 0, [[-2.2, 1.6, 2.2, 6.0]]), room('hallway', 0, [[1.08, -2.0, 2.2, 1.6]], 'stairs'), room('dining', 0, [[-2.2, -2.0, 1.08, 1.6]]), room('kitchen', 0, [[-2.2, -6.0, 2.2, -2.0]]),
     room('hallway', 1, [[-0.1, -3.0, 2.2, 1.6], [0.3, -4.2, 2.2, -3.0]], 'landing'), room('bedroom', 1, [[-2.2, 1.6, 2.2, 6.0]]), room('child', 1, [[-2.2, -3.0, -0.1, 1.6]]), room('bedroom', 1, [[-2.2, -6.0, 0.3, -3.0]]), room('bathroom', 1, [[0.3, -6.0, 2.2, -4.2]])];
@@ -71,24 +75,27 @@ export function rowhouse(g: Game, opts: RowhouseOptions = {}): BuiltHouse {
     flatRoof(c, 0.1); const topY = TOP + 0.35; b.at(-W / 2, 0, F, 0, () => { b.box(out.wall, 0, TOP - 0.04, -0.3, W, topY, 0, 'YZz'); cornice(b, look.paint('#4a3a30', { rough: 0.6, age: 0.8 }), W, topY - 0.5); });
     const marble = tileOr(look, 'stucco_white', { age: 0.7, tint: '#dcd7cb' }, '#cfcac0'); // three worn white steps, straight onto the pavement
     { const x = -1.45; for (let i = 0; i < 3; i++) { b.box(marble, x - 0.62, -DROP, F, x + 0.62, -0.01 - (i * DROP) / 3, F + 0.4 + i * 0.29, 'xXYZ', undefined, 1 - i * 0.04); } solids.hexa('concrete', [[x - 0.62, -DROP - 0.1, F], [x + 0.62, -DROP - 0.1, F], [x + 0.62, -DROP - 0.1, F + 1.15], [x - 0.62, -DROP - 0.1, F + 1.15], [x - 0.62, -0.01, F + 0.3], [x + 0.62, -0.01, F + 0.3], [x + 0.62, -DROP, F + 1.15], [x - 0.62, -DROP, F + 1.15]]); solids.box('concrete', x - 0.62, -DROP, F, x + 0.62, -0.01, F + 0.36); const iron = look.paint('#1c1c1c', { rough: 0.5, age: 0.5 }); b.bar(iron, [[x + 0.58, -0.01, F + 0.03], [x + 0.58, 0.86, F + 0.03], [x + 0.58, 0.82, F + 0.4], [x + 0.58, 0.3, F + 1.05], [x + 0.58, -DROP, F + 1.05]], 0.015, 6); }
-    const lamp = g.light.lamp({ kind: 'bulb', lm: 380, kelvin: 2700, radius: 0.04 }); lamp.position.set(-0.72, 2.25, F + 0.12); atDusk(c.g, lamp, c.night, r.chance(0.7) && v.lights !== 'off'); c.zone('outside').add(lamp); b.block(look.paint('#22201e', { rough: 0.5 }), -0.72, 2.3, F + 0.07, 0.1, 0.08, 0.14);
+    const lamp = g.light.lamp({ kind: 'bulb', lm: 380, kelvin: 2700, radius: 0.04 }); lamp.position.set(-0.72, 2.25, F + 0.12); atDusk(c.g, lamp, c.night, r.chance(0.7) && v.lights !== 'off', c.mains); c.zone('outside').add(lamp); b.block(look.paint('#22201e', { rough: 0.5 }), -0.72, 2.3, F + 0.07, 0.1, 0.08, 0.14);
     if (r.chance(0.7) && look.has('aircon_window')) g.props.add('aircon_window', { on: c.zone('outside'), at: [1.1, H + FLOOR + 0.66, F], facing: 180, solid: false });
     // Back: a small landing and steps to the yard.
     const S = tileOr(look, 'concrete_grey', { age: 0.7 }, '#8f8b82'); b.at(0, 0, 0, 180, () => {}); { const x = 1.45, z = B; b.box(S, x - 0.6, -DROP - 0.1, z - 1.0, x + 0.6, -0.02, z); solids.box('concrete', x - 0.6, -DROP - 0.1, z - 1.0, x + 0.6, -0.02, z); for (let i = 1; i <= 2; i++) b.box(S, x - 0.6, -DROP - 0.1, z - 1.0 - i * 0.29, x + 0.6, -0.02 - (i * DROP) / 3, z - 1.0 - (i - 1) * 0.29); solids.hexa('concrete', [[x - 0.6, -DROP - 0.1, z - 1.9], [x + 0.6, -DROP - 0.1, z - 1.9], [x + 0.6, -DROP - 0.1, z - 1], [x - 0.6, -DROP - 0.1, z - 1], [x - 0.6, -DROP, z - 1.9], [x + 0.6, -DROP, z - 1.9], [x + 0.6, -0.02, z - 1], [x - 0.6, -0.02, z - 1]]); }
-    yardAndAlley(c, r, B); if (v.street) street(c, r, F, B, v.cars); surround(c, 'city', v.street ? [-56, B - 19, 56, F + 27] : [-3, B - 13, 3, F + 3], v.street ? -DROP - 0.1 : -DROP, r.fork('far'), v.street);
+    yardAndAlley(c, r, B, v.street ? END : W / 2, trees); if (v.street) street(c, r, F, B, v.cars);
+    if (trees.left) { const G = new Garden(g, look, r.fork('more trees'), undefined, trees), y = -DROP - 0.01; G.fill(c, v.street ? [{ at: [27 - END, B - 17.6, END - 27, B - 13.6], y: () => y }] : []); c.zone('outside').add(G.commit(solids)); } // in the strip of grass beyond the alley
+    // The street is paved from the row to the alley and to the doors across; the neighbours' yards and what lies round the corners is plain ground.
+    const E = END, a = B - 12.6, far = F + 14.1; surround(c, 'city', v.street ? [-E, a - 6, E, F + 27] : [-3, B - 13, 3, F + 3], -DROP, r.fork('far'), v.street, v.street ? ([[-E, a + 4.4, -2.2, B], [2.2, a + 4.4, E, B], [-E, B, 26 - E, F], [E - 26, B, E, F], [-E, a - 6, 26 - E, a], [E - 26, a - 6, E, a], [-E, far, E, F + 27]] as [number, number, number, number][]).map((at) => ({ at })) : []);
     void steps; void wire;
   }, after: (c, h) => { const w = (x: number, z: number, y = -DROP) => c.root.localToWorld(new Vector3(x, y, z)); h.spots.street = w(-1.45, 13.2); h.spots.pavement = w(-1.45, 8.2); h.spots.yard = w(0, -10.5); h.spots.alley = w(-1, -16.6); (h.door('living', 'outside') as any).front = true; } });
 }
-function yardAndAlley(c: Construction, r: Random, B: number): void {
+function yardAndAlley(c: Construction, r: Random, B: number, wide: number, trees: Trees): void {
   const { b, solids, look, g } = c, slab = tileOr(look, 'concrete_floor', { age: 0.9 }, '#77736a'), y = -DROP, Z = B - 8.2, zone = c.zone('outside');
-  for (let z = Z; z < B - 0.05; z += 2.05) for (const x of [-2.2, 0]) b.tinted(r.range(0.75, 1.05), () => b.box(slab, x + 0.006, y - 0.1, z + 0.006, x + 2.194, y + r.bell(0.008), z + 2.044, 'xXYzZ')); solids.box('concrete', -40, y - 0.5, Z - 4.4, 40, y, B);
+  for (let z = Z; z < B - 0.05; z += 2.05) for (const x of [-2.2, 0]) b.tinted(r.range(0.75, 1.05), () => b.box(slab, x + 0.006, y - 0.1, z + 0.006, x + 2.194, y + r.bell(0.008), z + 2.044, 'xXYzZ')); solids.box('concrete', -wide, y - 0.5, Z - 4.4, wide, y, B);
   wireFence(b, solids, look, [[-2.2, B], [-2.2, Z]], 1.25, y); boardFence(b, solids, look, [[2.2, B], [2.2, Z]], 1.7, () => y, r); wireFence(b, solids, look, [[-2.2, Z], [0.7, Z]], 1.25, y); // a gap at the back is the gate
   const put = (id: string, x: number, z: number, f: number, q: object = {}) => { if (look.has(id)) g.props.add(id, { on: zone, at: [x, y, z], facing: f, ...q }); };
   put('trash_can_rusty', -1.7, B - 1.0, 180); put('trash_can_full', -1.65, B - 1.9, 90); put('trash_bag', -1.1, B - 0.6, 30); put('clothesline', 0, B - 4.4, 90); put('bicycle', 1.75, B - 4.0, 182); put('mattress_double', -1.95, B - 5.6, 90, { tilt: 84 }); put('milk_crate', 0.9, B - 5.2, 20); put('tyre_old', -1.4, Z + 0.8, 0); put('litter_spread', 0.4, Z - 1.5, 0); put('shopping_cart', -1.0, Z - 1.9, 100);
-  const G = new Garden(g, look, r.fork('weeds')); for (let i = 0; i < 90; i++) { const s = r.pick([[-2.1, r.range(Z, B)], [2.08, r.range(Z, B)], [r.range(-2.1, 2.1), Z + 0.1], [r.range(-14, 14), Z - 0.2], [r.range(-14, 14), Z - 4.2]]); G.tuft(s[0] + r.bell(0.05), y, s[1] + r.bell(0.05), r.range(0.4, 1.3)); } if (r.chance(0.7)) G.tree(-6.6, y, Z + 2.4, 7); zone.add(G.commit(solids));
+  const G = new Garden(g, look, r.fork('weeds'), undefined, trees); for (let i = 0; i < 90; i++) { const s = r.pick([[-2.1, r.range(Z, B)], [2.08, r.range(Z, B)], [r.range(-2.1, 2.1), Z + 0.1], [r.range(-14, 14), Z - 0.2], [r.range(-14, 14), Z - 4.2]]); G.tuft(s[0] + r.bell(0.05), y, s[1] + r.bell(0.05), r.range(0.4, 1.3)); } if (r.chance(0.7) || trees.left) G.tree(-6.6, y, Z + 2.4, 7); zone.add(G.commit(solids));
 }
 function street(c: Construction, r: Random, F: number, B: number, cars: number): void {
-  const { b, solids, look, g } = c, y = -DROP, N = 6, x0 = -W / 2 - N * W, x1 = W / 2 + N * W, zone = c.zone('outside');
+  const { b, solids, look, g } = c, y = -DROP, x0 = -W / 2 - N * W, x1 = W / 2 + N * W, zone = c.zone('outside');
   const style: FrontStyle[] = []; for (let i = 0; i < 2 * N; i++) style.push(rowStyle(look, r.fork('s' + i), 0.6));
   for (let i = 0; i < N; i++) { b.at(-W / 2 - (i + 1) * W, y, F, 0, () => rowShell(c, r.fork('l' + i), style[i])); b.at(W / 2 + i * W, y, F, 0, () => rowShell(c, r.fork('r' + i), style[N + i])); }
   solids.box('concrete', x0, y, B, -W / 2 - 0.02, y + 7, F); solids.box('concrete', W / 2 + 0.02, y, B, x1, y + 7, F);
@@ -100,7 +107,7 @@ function street(c: Construction, r: Random, F: number, B: number, cars: number):
   solids.box('concrete', x0, y, far, x0 + (2 * N + 2) * W, y + 7, far + 11);
   // Across the alley the backs of the next street; beyond the corners more blocks, only as shapes.
   const alley = B - 8.2 - 4.4; b.box(asphalt, x0 - 26, y - 0.1, alley, x1 + 26, y - 0.004, alley + 4.4, 'Y'); for (let i = 0; i < 2 * N + 1; i++) b.at(x0 + i * W, y, alley - 6, 0, () => front(b, look, r, { w: W, h: 6.6, wall: r.chance(0.6) ? wall : tileOr(look, 'brick_red', { age: 0.6 }, '#7d4030'), trim: look.paint('#b9b2a0', { age: 0.7 }), holes: [{ a: 0.6, b: 1.45, y0: 0.4, y1: 2.45, kind: 'door' }, { a: 2.5, b: 3.4, y0: 1.2, y1: 2.6, kind: 'window', lit: r.chance(0.3) && c.night }, { a: 0.7, b: 1.6, y0: 3.9, y1: 5.3, kind: 'window', lit: r.chance(0.35) && c.night }, { a: 2.7, b: 3.6, y0: 3.9, y1: 5.3, kind: 'window', lit: r.chance(0.35) && c.night }], age: 0.8, deep: 0.1 }));
-  boardFence(b, solids, look, [[x0, alley], [x1, alley]], 1.7, () => y, r); solids.box('wood', x0, y - 0.4, alley - 6, x1, y, alley); b.box(tileOr(look, 'lawn_mown', { tint: '#bda77c', age: 0.9 }, '#4a4a30'), x0, y - 0.2, alley - 6, x1, y - 0.01, alley, 'Y');
+  boardFence(b, solids, look, [[x0, alley], [x1, alley]], 1.7, () => y, r); solids.box('grass', x0, y - 0.4, alley - 6, x1, y, alley); b.box(tileOr(look, 'lawn_mown', { tint: '#bda77c', age: 0.9 }, '#4a4a30'), x0, y - 0.2, alley - 6, x1, y - 0.01, alley, 'Y');
   for (const s of [-1, 1]) for (const [z, f] of [[F - 6, 0], [far + 6, 180]] as const) { const x = s < 0 ? x0 - 32 : x1 + 10; b.at(f ? x + 22 : x, y, z + (f ? -6 : 6), f, () => front(b, look, r, { w: 22, h: 9, wall, trim: look.paint('#b9b2a0', { age: 0.7 }), stone: tileOr(look, 'concrete_grey', {}, '#a8a296'), holes: Array.from({ length: 15 }, (_, i) => ({ a: 1 + (i % 5) * 4.2, b: 2.4 + (i % 5) * 4.2, y0: 1.1 + Math.floor(i / 5) * 2.9, y1: 2.7 + Math.floor(i / 5) * 2.9, kind: 'window' as const, lit: r.chance(0.3) && c.night })), age: 0.7 })); }
   furnishStreet(c, { x0: x0 - 8, x1: x1 + 8, near: Z - 0.45, far: Z + wide + 0.45, y, r, every: 27, wires: true, skip: [[-1.45, 2.4]] });
   const put = (id: string, x: number, z: number, f: number, q: object = {}) => { if (look.has(id)) g.props.add(id, { on: zone, at: [x, y, z], facing: f, ...q }); };

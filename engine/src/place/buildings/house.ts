@@ -7,7 +7,7 @@ import { maybe } from './doors.ts';
 import type { State } from './furnish.ts';
 import { Look } from './look.ts';
 import type { Builder, Solids, V3 } from './mesh.ts';
-import { boardFence, front, type FrontHole, gable, Garden, garageDoor, patch, seasonOf, steps, tileOr, wire } from './outside.ts';
+import { boardFence, front, type FrontHole, gable, Garden, garageDoor, patch, seasonOf, steps, tileOr, Trees, wire } from './outside.ts';
 import { Plan, type PlanRoom, type RoomType } from './plan.ts';
 import { insideCloset, party } from './recipes.ts';
 import { nameRooms, openUp, skin, STATE_RULE } from './rooms.ts';
@@ -27,6 +27,8 @@ export interface HouseOptions {
   street?: boolean;
   /** Cars in the drive and at the kerb, as far as the library has them. */
   cars?: number;
+  /** Trees on its own ground: false none, a number so many. Left out: as many as suit it. */
+  trees?: boolean | number;
   seed?: string | number;
 }
 export type R4 = [number, number, number, number];
@@ -47,7 +49,7 @@ export function cutWindow(plan: Plan, level: number, axis: 'x' | 'z', c: number,
 const DROP = 0.48;
 /** American family house about 1990, inside and out: garden, drive, garage, street and neighbours. */
 export function house(g: Game, opts: HouseOptions = {}): BuiltHouse {
-  const v = options('place.house', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], kind: 'colonial|ranch?', state: [STATE_RULE, 'lived_in'], clutter: 'number?', lights: ['some|on|off', 'some'], garden: ['boolean', true], street: ['boolean', true], cars: ['integer', 2], seed: SEED });
+  const v = options('place.house', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], kind: 'colonial|ranch?', state: [STATE_RULE, 'lived_in'], clutter: 'number?', lights: ['some|on|off', 'some'], garden: ['boolean', true], street: ['boolean', true], cars: ['integer', 2], trees: 'any?', seed: SEED }), trees = new Trees('place.house', v.trees);
   const rng = seeded(g, 'house', v.seed), look = new Look(g), worn = v.state === 'squalid' || v.state === 'abandoned', age = v.state === 'abandoned' ? 1 : v.state === 'squalid' ? 0.75 : 0.2, colonial = (v.kind ?? (rng.chance(0.7) ? 'colonial' : 'ranch')) === 'colonial', H = 2.46;
   let rooms: PlanRoom[], plan: Plan, body: R4, wing: R4;
   const main = rng.pick(['#5a2a22', '#2c4030', '#273448', '#7a2420']), win = { style: 'sash' }, D = (o: object = {}) => ({ style: 'panel', color: worn ? '#c9bfa6' : '#dcd6c8', open: rng.chance(0.6) ? rng.range(0.7, 1) : 0, ...o });
@@ -89,23 +91,23 @@ export function house(g: Game, opts: HouseOptions = {}): BuiltHouse {
     for (const s of [-1, 1]) b.block(trim, px + s * (pw / 2 - 0.12), -0.02, front0 + pd - 0.14, 0.13, 2.42, 0.13, undefined, 'y');
     gable(b, look, null, px - pw / 2, front0 - 0.2, px + pw / 2, front0 + pd, 2.42, { pitch: 28, tiles, trim, wall: out.wall, ridge: 'z', over: 0.2 }); b.box(trim, px - pw / 2, 2.3, front0, px + pw / 2, 2.42, front0 + pd, 'yxXZ');
     const night = c.night, lampOn = night && v.lights !== 'off';
-    { const l = g.props.add('wall_lantern_classic', { on: c.zone('outside'), at: [px + 0.72, 1.72, front0 + 0.02], facing: 180, solid: false, lit: r.chance(0.8) && lampOn }); void l; }
+    { const l = g.props.add('wall_lantern_classic', { on: c.zone('outside'), at: [px + 0.72, 1.72, front0 + 0.02], facing: 180, solid: false, lit: r.chance(0.8) && lampOn }); for (const q of l.userData.lamps ?? []) c.mains.wire(q); }
     if (v.state === 'christmas') lights(c, body, top, front0, r);
     // Back door: slab, two steps.
     const bx = colonial ? 4.3 : 4.6, back = body[1] - out.depth; b.at(bx, 0, back, 180, () => {}); { const S = tileOr(look, 'concrete_grey', { age: 0.6 }, '#8f8b82'); b.box(S, bx - 0.8, -DROP - 0.1, back - 1.1, bx + 0.8, -0.02, back); for (const k of [1, 2]) { b.box(S, bx - 0.8, -DROP - 0.1, back - 1.1 - k * 0.3, bx + 0.8, -0.02 - k * 0.143, back - 0.8 - k * 0.3); solids.box('concrete', bx - 0.8, -DROP - 0.5, back - 1.1 - k * 0.3, bx + 0.8, -0.02 - k * 0.143, back - 0.8 - k * 0.3); } solids.box('concrete', bx - 0.8, -DROP - 0.1, back - 1.1, bx + 0.8, -0.02, back); for (const e of [-0.8, 0.8]) solids.box('concrete', bx + e - 0.02, -DROP, back - 1.7, bx + e + 0.02, 0.16, back); b.box(S, colonial ? -1.2 : -2.4, -DROP - 0.1, back - 4.2, bx + 1.2, -DROP + 0.015, back - 0.02, 'xXYzZ'); solids.box('concrete', colonial ? -1.2 : -2.4, -DROP - 0.1, back - 4.2, bx + 1.2, -DROP + 0.015, back); }
     // Chimney.
     if (r.chance(0.7)) { const m = tileOr(look, 'brick_red', { age: 0.7 }, '#7d4030'), x = body[0] - out.depth - 0.32; b.box(m, x - 0.05, -DROP, -0.2, x + 0.33, top + 3.1, 1.1); b.box(m, x - 0.11, top + 3.1, -0.26, x + 0.39, top + 3.22, 1.16); solids.box('concrete', x - 0.05, -DROP, -0.2, x + 0.33, top + 3, 1.1); }
     maybe(() => g.props.add('aerial_roof', { on: c.zone('outside'), at: [2.2, top + (colonial ? 2.6 : 1.7), 0], facing: 220, solid: false }));
-    if (!v.garden) { b.box(tileOr(look, 'lawn_mown', v.state === 'abandoned' ? { age: 1, tint: '#a8794a' } : { age: 0.95, tint: '#dcc08c' }, '#4a5a30'), body[0] - 3, -DROP - 0.2, body[1] - 4, wing[2] + 3, -DROP - 0.03, front0 + 4, 'Y'); solids.box('grass', body[0] - 3, -DROP - 0.5, body[1] - 4, wing[2] + 3, -DROP - 0.03, front0 + 4); surround(c, 'country', [body[0] - 3, body[1] - 4, wing[2] + 3, front0 + 4], -DROP, r.fork('far')); return; }
-    surround(c, 'country', v.street ? [-72, back - 58, 78, zS + 75] : [body[0] - 6.5, back - 15, wing[2] + 3.5, zS], -DROP, r.fork('far'));
-    yard(c, { body, wing, front0, back, zS, y0, px, foot, gx, r, worn, street: v.street, cars: v.cars, state: v.state, bx });
+    if (!v.garden) { b.box(tileOr(look, 'lawn_mown', v.state === 'abandoned' ? { age: 1, tint: '#a8794a' } : { age: 0.95, tint: '#dcc08c' }, '#4a5a30'), body[0] - 3, -DROP - 0.2, body[1] - 4, wing[2] + 3, -DROP - 0.03, front0 + 4, 'Y'); solids.box('grass', body[0] - 3, -DROP - 0.5, body[1] - 4, wing[2] + 3, -DROP - 0.03, front0 + 4); surround(c, 'country', [body[0] - 3, body[1] - 4, wing[2] + 3, front0 + 4], -DROP, r.fork('far'), true, [], trees); return; }
+    yard(c, { body, wing, front0, back, zS, y0, px, foot, gx, r, worn, street: v.street, cars: v.cars, state: v.state, bx, trees });
+    surround(c, 'country', v.street ? [-72, back - 58, 78, zS + 75] : [body[0] - 6.5, back - 15, wing[2] + 3.5, zS], -DROP, r.fork('far'), true, [], trees); // after the yard, which has the first right to the trees
   }, after: (c, h) => { const w = (x: number, z: number, y = -DROP) => c.root.localToWorld(new Vector3(x, y, z)); h.spots.garden = w(-3.2, body[1] - 9.8); h.spots.yard = w(3, body[1] - 6.5); h.spots.street = w(px(colonial), zS + 1.2); h.spots.drive = w(colonial ? 7.4 : 7.6, front0 + 5); if (!h.spots.table) h.spots.table = h.rooms.dining.at.clone(); } });
 }
 const px = (c: boolean) => (c ? -0.55 : 2.3);
 /** Coloured bulbs along the eaves. */
-function lights(c: Construction, body: R4, top: number, z: number, r: Random): void { const cols = ['#ff2a18', '#ffb020', '#2a6aff', '#28d040', '#ff40a0'].map((k) => c.look.paint(k, { rough: 0.4, glow: 4200, surface: { lamp: true, noShadow: true } })); for (let x = body[0] - 0.4, i = 0; x < body[2] + 0.4; x += 0.24, i++) c.b.lathe(cols[i % 5], x, top - 0.32 - 0.05 * Math.abs(Math.sin(x * 2.6)), z + 0.47, [[0, 0], [0.018, 0.014], [0.013, 0.045], [0, 0.055]], 6); for (const x of [-3, 0, 3]) { const l = c.g.light.lamp({ kind: 'bulb', lm: 60, color: r.pick(['#ff9a50', '#ff7a6a', '#90b0ff']), radius: 0.2, bare: true } as any); l.position.set(x, top - 0.4, z + 0.6); atDusk(c.g, l, c.night, true); c.zone('outside').add(l); } }
+function lights(c: Construction, body: R4, top: number, z: number, r: Random): void { const cols = ['#ff2a18', '#ffb020', '#2a6aff', '#28d040', '#ff40a0'].map((k) => { const m = c.look.paint(k, { rough: 0.4, glow: 4200, surface: { lamp: true, noShadow: true }, own: c.mains.id }); c.mains.glow(m, 4200); return m; }); for (let x = body[0] - 0.4, i = 0; x < body[2] + 0.4; x += 0.24, i++) c.b.lathe(cols[i % 5], x, top - 0.32 - 0.05 * Math.abs(Math.sin(x * 2.6)), z + 0.47, [[0, 0], [0.018, 0.014], [0.013, 0.045], [0, 0.055]], 6); for (const x of [-3, 0, 3]) { const l = c.g.light.lamp({ kind: 'bulb', lm: 60, color: r.pick(['#ff9a50', '#ff7a6a', '#90b0ff']), radius: 0.2, bare: true } as any); l.position.set(x, top - 0.4, z + 0.6); atDusk(c.g, l, c.night, true, c.mains); c.zone('outside').add(l); } }
 
-interface YardPlan { body: R4; wing: R4; front0: number; back: number; zS: number; y0: (x: number, z: number) => number; px: number; foot: number; gx: number; r: Random; worn: boolean; street: boolean; cars: number; state: State; bx: number }
+interface YardPlan { body: R4; wing: R4; front0: number; back: number; zS: number; y0: (x: number, z: number) => number; px: number; foot: number; gx: number; r: Random; worn: boolean; street: boolean; cars: number; state: State; bx: number; trees: Trees }
 function yard(c: Construction, o: YardPlan): void {
   const { g, b, solids, look } = c, { r, y0 } = o, X0 = o.body[0] - 6.5, X1 = o.wing[2] + 3.5, Z0 = o.back - 15, Z1 = o.zS, slab = tileOr(look, 'concrete_grey', { age: 0.65, tint: '#d9d4c8' }, '#8f8b82');
   b.zone = 'outside';
@@ -120,8 +122,9 @@ function yard(c: Construction, o: YardPlan): void {
   b.tinted(0.5, () => { for (let i = 0; i < 4; i++) b.at(o.gx + r.bell(0.7), -DROP + 0.018, r.range(o.wing[3] + 1.5, Z1 - 1), r.range(0, 360), () => { if (look.has('sheet_stains')) b.lying(look.marks('sheet_stains'), 0, 0, 0, 0.9, 0.9, [0.67, 0.34, 0.99, 0.66]); }); });
   const fy = (x: number, z: number) => y0(x, z) - 0.02;
   boardFence(b, solids, look, [[X0, o.body[1] + 1], [X0, Z0], [X1, Z0], [X1, o.wing[1] + 1.5]], 1.75, fy, r); boardFence(b, solids, look, [[X0, o.body[1] + 1], [o.body[0] - 1.6, o.body[1] + 1]], 1.75, fy, r); boardFence(b, solids, look, [[o.wing[2] + 0.2, o.wing[1] + 1.5], [X1, o.wing[1] + 1.5]], 1.75, fy, r);
-  const G = new Garden(g, look, r.fork('plants'));
-  for (const [x, z, h] of [[X0 + 2.2, Z1 - 3.2, 9], [o.px + 3.6, Z1 - 2.6, 7.5], [X0 + 2.5, Z0 + 3, 10], [X1 - 3, Z0 + 2.6, 8.5], [1.2, Z0 + 1.6, 7.2]] as const) if (r.chance(0.85)) G.tree(x + r.bell(0.5), y0(x, z), z + r.bell(0.5), h * r.range(0.85, 1.15));
+  const G = new Garden(g, look, r.fork('plants'), undefined, o.trees);
+  for (const [x, z, h] of [[X0 + 2.2, Z1 - 3.2, 9], [o.px + 3.6, Z1 - 2.6, 7.5], [X0 + 2.5, Z0 + 3, 10], [X1 - 3, Z0 + 2.6, 8.5], [1.2, Z0 + 1.6, 7.2]] as const) if (r.chance(0.85) || o.trees.left !== null) G.tree(x + r.bell(0.5), y0(x, z), z + r.bell(0.5), h * r.range(0.85, 1.15));
+  G.settle();
   for (let x = o.body[0] + 0.3; x < o.body[2]; x += r.range(0.8, 1.15)) if (Math.abs(x - o.px) > 1.9) G.shrub(x, y0(x, o.front0 + 0.7), o.front0 + 0.72 + r.bell(0.08), r.range(0.7, 1.15));
   for (let i = 0; i < 9; i++) { const z = r.range(Z0 + 0.6, o.body[1]); G.shrub(r.chance(0.5) ? X0 + 0.7 : X1 - 0.7, y0(0, z), z, r.range(0.7, 1.6)); }
   // Grass grows long where no mower gets: along walls, fences, round trunks; and a little everywhere.
@@ -146,7 +149,8 @@ function yard(c: Construction, o: YardPlan): void {
   } else if (r.chance(0.8)) add('picnic_table', 0.8, o.back - 6.3, 180 + r.bell(9));
   add('grill', o.bx - 2.6, o.back - 3.4, 200); add('swing_set', X0 + 3.6, Z0 + 5.4, 90); if (r.chance(0.7)) add('toy_ride_car', 2.7, o.back - 4.6, 130); add('tricycle', -1.3, o.back - 3.2, 240, { solid: false }); add('garden_hose', o.body[0] + 1.2, o.back - 0.12, 0); add('bird_feeder', X1 - 4.2, Z0 + 5.5, 0); add('chair_adirondack', -2.6, o.back - 5.2, 150); add('wheelbarrow_old', X1 - 1.6, o.wing[1] - 1.2, 200); add('trash_can_metal', o.wing[2] + 0.75, 0.6, 90); add('wheelie_bin', o.wing[2] + 0.8, 1.6, 90); add('firewood_stack', o.wing[2] + 1.1, -1.2, 90); add('bicycle', o.gx + 2.1, o.wing[3] + 0.5, 95); if (r.chance(0.6)) add('watering_can', -1.6, o.back - 1.1, 40, { solid: false }); if (r.chance(0.5)) add('garden_gnome', o.px + 1.5, o.front0 + 2.1, 170, { solid: false });
   for (const [x, z] of [[2.2, o.back - 8.8], [-3.4, o.back - 7.4]]) b.at(x, y0(x, z), z, 0, () => b.tinted([0.55, 0.02, 0.015], () => b.lathe(look.gloss, 0, 0, 0, [[0, 0], [0.07, 0.03], [0.1, 0.1], [0.07, 0.17], [0, 0.2]], 14)));
-  if (o.street) suburb(c, o, G, X0, X1);
+  if (o.street) { suburb(c, o, G, X0, X1); G.rank = 0; }
+  G.fill(c, [{ at: [X0 + 1.6, Z0 + 1.6, X1 - 1.6, Z1 - 1.6], y: y0 }, ...(o.street ? [{ at: [X0 - 55, o.back - 56, X1 + 55, o.back - 17] as const, y: () => -DROP - 0.05 }] : [])], [[-3.2, o.body[1] - 9.8], [3, o.body[1] - 6.5], [o.gx, o.front0 + 5]]);
   zone.add(G.commit(solids));
 }
 
@@ -164,10 +168,10 @@ function suburb(c: Construction, o: YardPlan, G: Garden, X0: number, X1: number)
   // Real grass on the verges and on the neighbours' front lawns, where one may walk.
   const sod = (box: Seg, thick: number, h = y - 0.05) => Buildings.get(g).sods.push(...sow(g, look, r.fork('sod' + box[0] + box[1]), { box, y: () => h, share: () => 0.9, season: seasonOf(g), dry: 0.5, into: c.zone('terrain'), thick }));
   sod([X0 - 30, Z + 1.5, X1 + 30, Z + 2.88], 1, y - 0.012); sod([X0 - 30, zF - 2.88, X1 + 30, zF - 1.5], 1, y - 0.012); sod([X0 - 22, o.front0, X0, Z], 0.6); sod([X1, o.front0, X1 + 22, Z], 0.6); sod([X0 - 6, zF, X1 + 6, zF + 9], 0.6);
-  for (const [i, x] of [-23.5, 24.5, -47, 48].entries()) { const cx = (o.body[0] + o.wing[2]) / 2 + x; shellHouse(c, cx, 0, 180, r.fork('n' + i), G, Z); }
+  G.rank = 2; for (const [i, x] of [-23.5, 24.5, -47, 48].entries()) { const cx = (o.body[0] + o.wing[2]) / 2 + x; shellHouse(c, cx, 0, 180, r.fork('n' + i), G, Z); }
   for (const x of [-36, -13, 10.5, 34]) shellHouse(c, x + r.bell(1.2), zF + 13.5, 0, r.fork('f' + x), G, zF);
-  for (let i = 0; i < 26; i++) { const x = r.range(x0, x1), z = r.chance(0.5) ? r.range(o.back - 58, o.back - 20) : r.range(zF + 26, zF + 58); G.tree(x, y, z, r.range(8, 14)); }
-  for (let x = x0 + 9; x < x1; x += 15) for (const z of [Z + 2.2, zF - 2.2]) if (Math.abs(x - o.gx) > 3.4 && Math.abs(x - o.px) > 2 && r.chance(0.75)) G.tree(x + r.bell(1.4), y, z, r.range(6.5, 9.5));
+  G.rank = 3; for (let i = 0; i < 26; i++) { const x = r.range(x0, x1), z = r.chance(0.5) ? r.range(o.back - 58, o.back - 20) : r.range(zF + 26, zF + 58); G.tree(x, y, z, r.range(8, 14)); }
+  G.rank = 1; for (let x = x0 + 9; x < x1; x += 15) for (const z of [Z + 2.2, zF - 2.2]) if (Math.abs(x - o.gx) > 3.4 && Math.abs(x - o.px) > 2 && r.chance(0.75)) G.tree(x + r.bell(1.4), y, z, r.range(6.5, 9.5));
   furnishStreet(c, { x0, x1, near: Z + 2.45, far: zF - 2.45, y, r, every: 34, wires: true, skip: [[o.gx, 2.6], [o.px, 1.4]] });
   const box = (x: number, z: number, f: number) => { const p = look.paint('#5a4636', { rough: 0.8, age: 0.6 }); b.block(p, x, y, z, 0.09, 1.02, 0.09); if (look.has('mailbox_us')) g.props.add('mailbox_us', { on: c.zone('outside'), at: [x, y + 1.0, z], facing: f, solid: false }); solids.box('wood', x - 0.05, y, z - 0.05, x + 0.05, y + 1.2, z + 0.05); };
   box(o.gx - 2.1, Z + 2.55, 180); for (const x of [-20, 28]) box(x, Z + 2.55, 180);

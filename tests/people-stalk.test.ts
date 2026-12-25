@@ -5,6 +5,8 @@ import * as THREE from 'three/webgpu';
 import type { Random } from '../engine/src/core/random.ts';
 import { Lamp } from '../engine/src/light/lamps.ts';
 import type { StalkOptions } from '../engine/src/people/stalk.ts';
+import { Beam } from '../engine/src/action/torch.ts';
+import { toward } from '../engine/src/people/lurk.ts';
 import { DT, flat, type Lab, lab, load, mat, same, V } from './people-lab.ts';
 
 before(load);
@@ -89,5 +91,48 @@ describe('numbers that are none', () => {
     assert.throws(() => p.position.set(3, NaN, 0), /Ruiz\.position\.y would become NaN[^]*g\.world\.point/); assert.throws(() => p.position.copy([3, 0, -8] as never), /Ruiz\.position\.x would become undefined[^]*g\.world\.point/); assert.throws(() => { p.position.x = Infinity; }, /Infinity/); assert.throws(() => { p.velocity.z = NaN; }, /Ruiz\.velocity\.z[^]*goTo\(place, \{ speed/);
     assert.throws(() => p.goTo([1, 1], { speed: NaN }), /speed/); assert.throws(() => l.people.add('man_denim_jacket', { at: { x: NaN, z: 0 } as never }), /NaN/); assert.throws(() => p.face({ x: NaN, z: 1 } as never), /face/); assert.throws(() => { p.ready = NaN; }, /ready/);
     p.position.set(2, 0, 1); p.heading = 90; const plain = p.position.clone(); plain.x = NaN; p.goTo([4, 1]); l.run(3); assert.ok(p.position.distanceTo(V(4, 0, 1)) < 0.5 && Math.abs(p.heading - 90) < 8, 'everything else goes on as before'); p.object.updateMatrixWorld(true); assert.ok(Math.abs(p.object.matrixWorld.elements[12] - p.position.x) < 1e-6);
+  });
+});
+
+describe('something only shows itself', () => {
+  /** By day; the lens turns slowly from side to side while he walks. */
+  const outing = (seed: number, o: object = {}, trunks = 260) => { const l = wood(seed, { trunks }), g = l.g, it = l.people.add('creature_tall', { at: [0, 40] }), log: string[] = []; g.sky.night = false; g.cam.fov = 60; const show = it.appear({ every: 12, ...o }); show.on('seen', () => log.push('seen')); show.on('gone', () => log.push('gone')); return { l, it, show, log }; };
+  test('where the lens finds it, never closer than told, from one moment to the next only where nobody looks', () => {
+    let seen = 0, gone = 0, nights = 0; const far: number[] = [], stays: number[] = []; for (let seed = 1; seed <= 12; seed++) {
+      const { l, it, show, log } = outing(seed), me = l.me, was = it.position.clone(); let there = false, t0 = 0; show.on('seen', () => { far.push(flat(it.position, me.position)); t0 = l.g.time; }); show.on('gone', () => stays.push(l.g.time - t0)); assert.ok(!it.object.visible, 'it is there before it comes');
+      l.go(90, () => { l.walk(); me.heading += Math.sin(l.g.time * 0.5) * 25; const now = it.object.visible, sees = (q: THREE.Vector3) => [0.4, 1.2, 1.8].some((y) => l.g.cam.inFrame(V(q.x, q.y + y, q.z), { seen: true })); if (now && !there) assert.ok(!sees(it.position), `seed ${seed}: comes into being in the picture`); if (!now && there) assert.ok(!show.seen, `seed ${seed}: is gone while one looks at it`); if (now && there) assert.ok(flat(it.position, was) < 0.2, `seed ${seed}: jumps ${flat(it.position, was).toFixed(1)} m`); there = now; was.copy(it.position); });
+      if (log.includes('seen')) nights++; seen += log.filter((x) => x === 'seen').length; gone += log.filter((x) => x === 'gone').length; for (let i = 1; i < log.length; i++) assert.notEqual(log[i], log[i - 1], 'seen and gone take turns'); assert.equal(me.fear, 0, 'it frightens nobody'); assert.equal(l.heard.length, 0);
+    }
+    assert.ok(nights >= 10 && seen >= 24, `seen ${seen} times, in ${nights} of 12 walks`); assert.ok(gone >= seen - 12); assert.ok(Math.min(...far) > 9 && Math.max(...far) < 36, `${Math.min(...far).toFixed(1)} to ${Math.max(...far).toFixed(1)} m away`); assert.ok(Math.max(...stays) < 25 && stays.some((s) => s > 5), `stays ${stays.map((s) => s.toFixed(0)).join(' ')} s`);
+  });
+  test('goes when somebody comes near, stays away for good after so many times or when told, and is an ordinary creature again afterwards', () => {
+    let near = 99, chases = 0; for (let seed = 1; seed <= 8; seed++) { // as fast and as long as the player can run
+      const { l, it, show } = outing(seed, { times: 2, seconds: 60 }), me = l.me; let since = -99; show.on('seen', () => { since = l.g.time; chases++; });
+      l.go(120, () => { const runs = it.object.visible && l.g.time - since < 14; me.pace = runs ? 4.6 : 1.75; if (runs) me.way = [it.position.clone()]; else l.walk(); if (runs) near = Math.min(near, flat(it.position, me.position)); }); assert.ok(show.count <= 2); if (show.count === 2 && !it.object.visible) assert.ok(show.done);
+    }
+    assert.ok(chases >= 8 && near > 4, `${chases} times chased, once as near as ${near.toFixed(1)} m`); const { l, it, show } = outing(3); show.leave(); l.go(60, () => l.walk()); assert.ok(show.done && show.count === 0 && !it.object.visible); show.show(); assert.ok(!show.done); it.peace(); assert.ok(it.object.visible && show.done); assert.throws(() => show.show(), /appear\.show: .*told to do something else/); it.goTo([1, 2]); l.go(0.5); assert.ok(it.speed > 0);
+  });
+  test('at places it is given: steps up to a window from the side, behind the glass, and nowhere else', () => {
+    const l = wood(2, { trunks: 0 }), g = l.g, box = (w: number, h: number, x: number, y: number, surface: string, d = 0.2) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, -12); g.world.add(m, { surface }); }; g.sky.night = false;
+    box(9, 3, -7, 1.5, 'wood'); box(4, 3, 0.5, 1.5, 'wood'); box(9, 3, 8, 1.5, 'wood'); for (const x of [-2, 3]) { box(1, 0.9, x, 0.45, 'wood'); box(1, 1.4, x, 1.6, 'glass', 0.02); box(1, 0.7, x, 2.65, 'wood'); }
+    const girl = l.people.add('boy_blue_sweater', { at: [20, 20] }), windows = [-2, 3].map((x, i) => ({ name: `window${i + 1}`, at: V(x, 0, -12.8), facing: 180 })), show = girl.appear({ at: windows, every: 6, seconds: 3 }), where: number[] = [], came: number[] = []; let there = false, seen = -9; show.on('seen', () => { seen = g.time; }); show.on('gone', () => { seen = -9; });
+    l.go(80, () => { const v = girl.object.visible; if (v && !there) came.push(Math.min(...windows.map((w) => flat(w.at, girl.position)))); there = v; if (Math.abs(g.time - seen - 1.5) < DT / 2) where.push(Math.min(...windows.map((w) => flat(w.at, girl.position)))); if (show.seen) assert.ok(girl.position.z < -12.3); });
+    assert.ok(where.length >= 4 && Math.max(...where) < 0.4, `stands ${where.map((d) => d.toFixed(1)).join(' ')} m beside the windows`); assert.ok(Math.min(...came) > 0.7, 'comes into being in the window');
+    const post = l.people.add('woman_cardigan', { at: [20, 24] }).appear({ at: [[-2, 0, -12.8]], every: 6 }); l.go(20); assert.ok(post.count > 0, 'a plain place does as well');
+    // Three windows with curtains: one drawn, one with a gap 30 cm to the right of its middle, one with a net.
+    const curtains = (night: boolean) => {
+      const m = wood(4, { trunks: 0 }), x = [-3, 0, 3], h = m.g; h.sky.night = night; h.engine.clear = (a: THREE.Vector3, b: THREE.Vector3) => { const t = (-11.9 - a.z) / (b.z - a.z || 1e-9); if (Math.abs(a.z - b.z) < 0.02) return !(Math.abs(a.z + 12.1) < 0.05 && Math.abs(a.x - 3) < 0.6); if (t < 0 || t > 1) return true; const at = a.x + (b.x - a.x) * t; return Math.abs(at + 3) > 0.7 && !(Math.abs(at) < 0.7 && Math.abs(at - 0.3) > 0.25); };
+      for (const q of x) { const lamp = new Lamp({ kind: 'bulb', lm: 700 }); lamp.position.set(q, 2.2, -14.5); h.scene.add(lamp); } const who = m.people.add('woman_cardigan', { at: [20, 20] }), it = who.appear({ at: x.map((q) => ({ at: V(q, 0, -12.8), facing: 180 })), every: 4, seconds: 4 }), at: number[] = []; let seen = -9; it.on('seen', () => { seen = h.time; });
+      m.go(110, () => { m.me.heading = Math.sin(h.time * 0.7) * 50; if (Math.abs(h.time - seen - 2) < DT / 2 && who.object.visible) at.push(who.position.x); }); return at;
+    };
+    const day = curtains(false), dark = curtains(true); assert.ok(day.length > 3 && day.every((q) => Math.abs(q - 0.3) < 0.25), `by day at ${day.map((q) => q.toFixed(1)).join(' ')}`); assert.ok(dark.some((q) => q > 2) && dark.some((q) => Math.abs(q - 0.3) < 0.25) && !dark.some((q) => q < -1), `by night at ${dark.map((q) => q.toFixed(1)).join(' ')}`);
+    for (const [o, says] of [[{ from: 30, to: 20 }, /at least 30 m away and at most 20 m/], [{ at: [] }, /the list of places is empty/], [{ near: girl }, /cannot appear to himself/], [{ secnds: 3 }, /secnds/]] as [any, RegExp][]) assert.throws(() => girl.appear(o), says);
+  });
+  test('at night only in the light: near enough for the torch, and never without one', () => {
+    let seen = 0; const far: number[] = [], off: number[] = []; for (let seed = 1; seed <= 8; seed++) {
+      const { l, it, show } = outing(seed), me = l.me, lit = seed > 2, beam = new Beam(); l.g.sky.night = true; me.torch.on = lit; if (lit) { beam.shine(1, 0); l.g.scene.add(beam); }
+      show.on('seen', () => { seen++; assert.ok(lit, 'seen in the dark'); far.push(flat(it.position, me.position)); off.push(Math.abs(((toward(me.position, it.position) - me.heading + 540) % 360) - 180)); }); l.go(90, () => { l.walk(); me.heading += Math.sin(l.g.time * 0.5) * 20; });
+    }
+    assert.ok(seen >= 10, `seen ${seen} times in six nights`); assert.ok(Math.max(...far) < 21, `up to ${Math.max(...far).toFixed(0)} m away`); assert.ok(Math.max(...off) < 18, `up to ${Math.max(...off).toFixed(0)} degrees beside the beam`);
   });
 });

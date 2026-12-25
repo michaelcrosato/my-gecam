@@ -1,6 +1,6 @@
 import { Color, type Group, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { kelvin } from '../camera/electronics.ts';
-import type { Controls, Done, Driver, Facing, Game, Hit, Place, Route, Surface, Vehicle } from '../contract.ts';
+import type { Controls, Done, Driver, Facing, Game, Hit, Person, Place, Route, Surface, Vehicle } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { Bot } from '../core/autopilot.ts';
 import { choose, fail, options } from '../core/errors.ts';
@@ -8,8 +8,10 @@ import type { Random } from '../core/random.ts';
 import type { Lamp } from '../light/lamps.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { Air } from './flight-air.ts';
-import { autofly, autoland } from './flight-bot.ts';
+import { autofly, autoland, worked } from './flight-bot.ts';
 import { buildCraft, type Craft, skis, splitGear } from './flight-build.ts';
+import type { Runway } from './flight-easy.ts';
+import { type Fault, type From, landable, lineUp, routeOf, THING, throughWindow } from './flight-ground.ts';
 import { HeliFlight } from './flight-heli.ts';
 import { type Flown, type Goal, Pilot, RotorPilot, stripOf } from './flight-pilot.ts';
 import { type Arm, Hands } from './flight-hands.ts';
@@ -30,8 +32,8 @@ Assets.loader('aircraft', async (item, get) => {
 });
 
 /** What a game may say when it adds one. */
-export interface AircraftOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis'; dials?: number; thirst?: number; icing?: number }
-export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 3 bends something. */ verticalSpeed: number; /** Metres beside the centre line, right positive; NaN when it was no known strip. */ centre: number; /** Metres behind the start of the strip. */ distance: number; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
+export interface AircraftOptions { /** A place, or a strip: ready to take off there. */ at: Place | Route | { readonly route: Route }; /** On a strip: from which end. 'start' = the way one lands there, 'end' = from the far end back, or about which way, in degrees. Default: the better way out. */ from?: From; facing?: Facing; color?: string; plate?: string; tune?: { [part: string]: number | undefined }; driver?: Driver | null; speed?: number; parked?: boolean; dirt?: number; assist?: 'gentle' | 'expert'; units?: Units; pilot?: string | false; load?: number; fuel?: number; gear?: 'wheels' | 'skis'; dials?: number; thirst?: number; icing?: number }
+export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 2 costs a little, over 3.3 bends something. */ verticalSpeed: number; /** Metres beside the centre line of the nearest strip, right positive, and behind its start. Both 0 where no strip is known. */ centre: number; distance: number; /** Whether it was on that strip. */ onStrip: boolean; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
 type Flying = Aircraft;
 declare module '../contract.ts' {
   /** An aeroplane or helicopter: what `add` gives for their ids. For a game's own state: `import { game, type Aircraft } from 'gecam'`. */
@@ -49,7 +51,7 @@ declare module '../contract.ts' {
 }
 
 /** The numbers it flies by, with a game's factors for power, drag and weight. */
-function tuned(id: string, tune: Record<string, number> | undefined): { rotor: RotorSpec | undefined; spec: Airframe } {
+function tuned(id: string, tune: AircraftOptions['tune']): { rotor: RotorSpec | undefined; spec: Airframe } {
   const t = options('vehicles.add tune', tune ?? {}, { power: ['positive', 1], drag: ['positive', 1], weight: ['positive', 1] }), f = AIRFRAMES[id], h = ROTORCRAFT[id];
   const rotor = h && { ...h, empty: h.empty * t.weight, power: h.power * t.power, body: { ...h.body, front: h.body.front * t.drag } }; if (rotor) return { rotor, spec: rotor as unknown as Airframe };
   return { rotor: undefined, spec: { ...f, empty: f.empty * t.weight, engines: f.engines.map((e) => ({ ...e, max: e.max * t.power })), body: { ...f.body, drag: f.body.drag * t.drag, washed: f.body.washed * t.drag } } };
@@ -73,7 +75,7 @@ function airOf(g: Game): Air {
   if (s.tick !== g.engine.tick) { s.tick = g.engine.tick; s.air.step(1 / 60); }
   return s.air;
 }
-const from = new Vector3(), DOWN = new Vector3(0, -1, 0), NONE: Floor = { y: 0, normal: { x: 0, y: 1, z: 0 }, surface: 'dirt' };
+const from = new Vector3(), way = new Vector3(), DOWN = new Vector3(0, -1, 0), NONE: Floor = { y: 0, normal: { x: 0, y: 1, z: 0 }, surface: 'dirt' };
 /** First solid thing under a point, without the aircraft itself. */
 function below(g: Game, x: number, y: number, z: number, ignore: readonly unknown[] | null): Floor {
   const h = g.world.ray(from.set(x, y, z), DOWN, 12000, { people: false, vehicles: false, ignore: ignore ?? undefined });
@@ -102,6 +104,11 @@ export class Aircraft implements Vehicle {
     return (this.known = [...new Set([...all.flatMap((p) => p?.strips?.map((s) => s.route) ?? (p?.taxiway && p.route ? [p.route] : [])), ...this.strips])]);
   }
   private known: readonly Route[] = []; private surveyed: readonly unknown[] = [];
+  /** The same strips from both ends, for the help of the gentle setting. */
+  private get runways(): readonly Runway[] {
+    const all = this.fields; if (all !== this.paved) { this.paved = all; this.laid = all.flatMap((r) => { const { ax, ay, az, bx, by, bz, dx, dz, length } = stripOf(r); return [{ ax, ay, az, dx, dz, length }, { ax: bx, ay: by, az: bz, dx: -dx, dz: -dz, length }]; }); } return this.laid;
+  }
+  private paved: readonly Route[] | null = null; private laid: readonly Runway[] = []; private lever = 0;
   /** The orange needle of the radio compass points here: a place, a vehicle, or null. */
   homing: Place | { position: Vector3 } | null = null;
   gone = false;
@@ -133,6 +140,7 @@ export class Aircraft implements Vehicle {
     const where = ((g as any).spec?.where as [number, number]) ?? [39, -77], { rotor, spec } = tuned(id, o.tune), jet = !rotor && spec.engines[0].kind === 'jet'; this.rotary = !!rotor;
     this.units = o.units ?? (jet || rotor || spec.engines.length > 1 ? 'knots' : where[1] < -50 ? 'mph' : where[1] > 60 ? 'kmh' : 'knots');
     const floor = (x: number, z: number, y: number) => below(g, x, y, z, this.self); this.flight = rotor ? (new HeliFlight(rotor, this.air, floor) as unknown as Flight) : new Flight(spec, this.air, floor, 1 + Math.floor(this.rng.next() * 900));
+    this.flight.open = (x, y, z) => { const p = this.flight.position, d = way.set(x - p.x, y - p.y, z - p.z), l = d.length(); return l > 1 && !g.world.ray(p, d.divideScalar(l), l, { people: false, vehicles: false, ignore: this.self as unknown[] }); };
     this.flight.assist = o.assist ?? 'gentle'; if (o.fuel !== undefined) this.fuel = o.fuel; if (o.load !== undefined) this.flight.load = clamp(o.load, 0, spec.most); if (o.gear) this.flight.shoes = o.gear; if (o.thirst !== undefined) this.thirst = o.thirst; if (o.icing !== undefined) this.icing = o.icing;
     const coat = LIVERY[id] ?? LIVERY.bush_plane, [base, accent, trim] = coat[Math.floor(this.rng.next() * coat.length)];
     this.craft = buildCraft(g, id, spec, { base, accent: o.color ?? accent, trim, mark: o.plate ?? registration(where, this.rng), units: this.units, dials: o.dials ?? 1.4, seed: 1 + Math.floor(this.rng.next() * 9999), wear: 0.55 + 0.45 * (o.dirt ?? this.rng.next()) }, ((g as any).assets.get(id, 'aircraft', 'vehicles.add') as { scene: Group | null }).scene);
@@ -140,7 +148,8 @@ export class Aircraft implements Vehicle {
     this.object.name = id; this.object.add(this.craft.root); this.object.userData.vehicle = true; g.scene.add(this.object); this.self = [this, this.object];
     this.lights_ = this.fit();
     const w = g.world as unknown as World; this.shape = { kind: 'vehicle', ray: (a, b, c, d) => this.shot(a, b, c, d) }; w.hittables?.add(this.shape);
-    this.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) this.driver = o.driver;
+    const strip = landable(o.at); if (strip) this.lineUp(strip, { from: o.from ?? (typeof o.facing === 'number' ? o.facing : undefined) }); else this.place(o.at as Place, o.facing ?? 0, o.speed ?? 0);
+    if (this.craft.eye) this.craft.mounts.window = throughWindow(this.craft.eye, this.craft.step, this.stand, this.craft.mounts.shoulder); if (o.driver) this.driver = o.driver;
     this.shell = new Shell(g, this); this.who = o.pilot; if (o.parked) this.parked = true; else this.seat(o.pilot);
   }
   private shape: Hittable;
@@ -163,6 +172,11 @@ export class Aircraft implements Vehicle {
   get gear(): number { return 0; }
   get damage(): number { return this.flight.damage; }
   get wrecked(): boolean { return this.flight.wrecked; }
+  /** What wrecked it, for the last page of a game: 'the propeller hit the ground'. Null while it is whole. */
+  get cause(): string | null { const f = this.flight; return f.wrecked ? f.ruin || 'it broke' : null; }
+  /** What the pilot should hear right now: 'stall', 'ground' (it comes too fast), 'fast', 'steep', or null. Horn and shaking come by themselves, words are the game's. */
+  get warning(): 'stall' | 'ground' | 'fast' | 'steep' | null { return this.alarm; }
+  private alarm: 'stall' | 'ground' | 'fast' | 'steep' | null = null;
   get flaps(): number { return this.flight.sticks.flaps; }
   set flaps(n: number) { if (!(n >= 0 && n <= 3)) fail('aircraft.flaps', `flaps are ${n}`, 'use a notch: 0 up, 1 for take-off, 2 for the approach, 3 for landing.'); this.flight.sticks.flaps = Math.round(n); }
   /** Wheels out: true or false, for aircraft whose wheels fold away. They come out by themselves on a slow, low approach when flying gently. */
@@ -195,7 +209,11 @@ export class Aircraft implements Vehicle {
   get inCloud(): number { return this.flight.sample.cloud; }
   /** Degrees Celsius outside. */
   get outside(): number { return this.flight.sample.celsius; }
-  /** 'gentle' holds the attitude you leave it in and works the rudder; 'expert' is stick and rudder, with stalls and spins. */
+  /**
+   * 'gentle' flies for somebody who never has: the stick bends its path and leans it over; let go, it keeps the climb, the descent or the turn,
+   * stays off the ground, turns from slopes it cannot climb, glides to a strip in front and rounds out over it. 'expert' is stick and rudder,
+   * with stalls and spins.
+   */
   get assist(): 'gentle' | 'expert' { return this.flight.assist; }
   set assist(a: 'gentle' | 'expert') { if (a !== 'gentle' && a !== 'expert') choose('aircraft.assist', 'setting', a, { gentle: 1, expert: 1 }); this.flight.assist = a; }
   /** kg of freight on board: heavier means longer runs and slower climbs. */
@@ -208,14 +226,33 @@ export class Aircraft implements Vehicle {
     /** Trouble: loses power over some seconds and coughs until it stops. `power` is what is left at the end. */
     fail(o: { seconds?: number; power?: number; which?: number } = {}): void { const v = options('aircraft.engine.fail', o, { seconds: ['number', 6], power: ['number', 0], which: 'integer?' }); a.trouble = { t: 0, seconds: Math.max(0.1, v.seconds), power: clamp(v.power, 0, 1), which: v.which }; },
     /** As good as new, and running. */
-    fix(): void { a.trouble = null; for (const e of a.flight.engines) { e.health = 1; e.choke = 0; e.on = true; e.starter = true; } },
+    fix(): void { a.trouble = null; a.faulty.delete('engine'); a.faulty.delete('carburettor'); for (const e of a.flight.engines) { e.health = 1; e.choke = 0; e.on = true; e.starter = true; } },
     /** Share of its power it can still give, and ice in the carburettor, 0..1. */
     get health(): number { return Math.min(...a.flight.engines.map((e) => e.health)); }, get carbIce(): number { return a.flight.engines[0].choke; }, get rpm(): number { return a.rpm; },
   }))(this);
   private trouble: { t: number; seconds: number; power: number; which?: number } | null = null;
+  /**
+   * Breaks something for the story; the help of 'gentle' does not see to it. 'engine' runs down to `power` (0) in `seconds` (6). 'carburettor'
+   * ices up in `seconds` (20) until the heat is pulled by hand: `plane.carbHeat = true`. 'electrics': lamps, radio compass, fuel and electric
+   * dials are dead. 'leak': the tanks are dry in `seconds` (120). Done when it is over: mended, or thawed.
+   */
+  fail(what: Fault, o: { seconds?: number; power?: number } = {}): Done {
+    choose('aircraft.fail', 'fault', what, { engine: 1, carburettor: 1, electrics: 1, leak: 1 }); const v = options('aircraft.fail', o, { seconds: ['positive', { engine: 6, carburettor: 20, electrics: 1, leak: 120 }[what]], power: ['number', 0] }), f = this.flight;
+    if (what === 'carburettor' && !f.engines.some((e) => e.spec.kind === 'piston')) fail('aircraft.fail', `the ${this.id.replace(/_/g, ' ')} has no carburettor`, 'use "engine", "electrics" or "leak".');
+    const it = { seconds: v.seconds as number, power: clamp(v.power, 0, 1), rate: (f.fuel[0] + f.fuel[1]) / v.seconds }; this.faulty.set(what, it); if (what === 'engine') this.engine.fail(v); if (what === 'carburettor' && this.carbHeat === true) this.carbHeat = 'auto';
+    const all = this.faulty; return { get done() { return all.get(what) !== it; } };
+  }
+  /** Puts one thing right, or without a name everything, dents and a wreck as well: as good as new. */
+  mend(what?: Fault): void {
+    const f = this.flight; if (what !== undefined) { choose('aircraft.mend', 'fault', what, { engine: 1, carburettor: 1, electrics: 1, leak: 1 }); this.faulty.delete(what); if (what === 'carburettor') for (const e of f.engines) e.choke = 0; if (what === 'engine') { this.trouble = null; for (const e of f.engines) { e.health = 1; e.on = e.starter = true; } } return; }
+    this.faulty.clear(); f.damage = 0; f.wrecked = this.crashed = false; f.wings[0] = f.wings[1] = 1; f.broken = f.ruin = ''; this.helpless = 0; this.engine.fix();
+  }
+  /** What `fail` broke and nothing has mended yet. */
+  get faults(): readonly Fault[] { return [...this.faulty.keys()]; }
+  private readonly faulty = new Map<Fault, { seconds: number; power: number; rate: number }>();
   private stand = 1.2;
 
-  get lights(): 'off' | 'low' | 'high' { return this.lamps ?? (this.running ? (this.dark && this.height < 150 ? 'high' : 'low') : 'off'); }
+  get lights(): 'off' | 'low' | 'high' { return this.faulty.has('electrics') ? 'off' : this.lamps ?? (this.running ? (this.dark && this.height < 150 ? 'high' : 'low') : 'off'); }
   set lights(l: 'off' | 'low' | 'high') { if (!['off', 'low', 'high'].includes(l)) choose('vehicle.lights', 'setting', l, { off: 1, low: 1, high: 1 }); this.lamps = l; }
   private get running(): boolean { return this.flight.engines.some((e) => e.running); }
   private get dark(): boolean { return this.g.sky.night || this.g.engine.sky.keyDir.y < 0.05; }
@@ -236,7 +273,7 @@ export class Aircraft implements Vehicle {
     return { get done() { return done || self.driving !== d || self.wrecked; } };
   }
   /** Hands of an AI pilot: the lever moves no faster than a player's. */
-  private obey(p: Pilot | RotorPilot, dt: number): void { const o = p.out, c = this.controls, s = this.flight.sticks; c.steer = o.roll; c.pitch = o.pitch; c.rudder = o.yaw; c.brake = o.brake; c.boost = o.boost; c.throttle = clamp(o.throttle, s.throttle - dt * 0.6, s.throttle + dt * 0.6); s.flaps = o.flaps; s.wheels = o.wheels; }
+  private obey(p: Pilot | RotorPilot, dt: number): void { const o = p.out, c = this.controls, s = this.flight.sticks; c.steer = o.roll; c.pitch = o.pitch; c.rudder = o.yaw; c.brake = o.brake; c.boost = o.boost; c.throttle = clamp(o.throttle, s.throttle - dt * 0.6, s.throttle + dt * 0.6); s.flaps = o.flaps; s.wheels = o.wheels; s.steady = true; }
   /** Flies to a strip and lands there, from the air or from wherever it is parked. */
   land(strip: Route | { route: Route }): Done { return this.send({ do: 'land', route: routeOf(strip, 'aircraft.land') }); }
   /** Flies to a place; `height` above the sea (default: safely over the land), `kmh`. */
@@ -265,17 +302,55 @@ export class Aircraft implements Vehicle {
     this.pose();
   }
   private floored = false;
+  /**
+   * Ready to take off at one end of a strip, turned round and standing, without ice: for the cut between two legs. Without a strip: the one it stands on.
+   * `from`: 'start' = the way one lands there, 'end' = from the far end back, or about which way, in degrees; default: the better way out.
+   */
+  lineUp(strip?: Route | { readonly route: Route }, o: { from?: From } = {}): void {
+    const v = options('aircraft.lineUp', o, { from: 'any?' }), p = this.position, f = this.flight; let r = strip === undefined ? null : routeOf(strip, 'aircraft.lineUp');
+    if (!r) { let least = 400; for (const q of this.fields) { const s = stripOf(q), a = (p.x - s.ax) * s.dx + (p.z - s.az) * s.dz, far = Math.hypot(-(p.x - s.ax) * s.dz + (p.z - s.az) * s.dx, Math.max(0, -a, a - s.length)); if (far < least) { least = far; r = q; } } if (!r) fail('aircraft.lineUp', 'it stands on no strip it knows', 'say which: plane.lineUp(strip).'); }
+    const { at, facing } = lineUp(r, v.from, (x, z) => below(this.g, x, 6000, z, this.self).y, this.g.sky.wind, 'aircraft.lineUp'); this.place(at, facing); f.ice = this.glassIce = 0; f.sticks.flaps = 0; f.surfaces.flaps = 0; this.guest = null;
+  }
+  /**
+   * Somebody walks up to the pilot's window and looks in, and the pilot at him: whoever takes the mail. Done when he stands there.
+   * `g.cam.mount(plane, 'window')` films him past the pilot.
+   */
+  meets(who: Person): Done {
+    if (typeof who?.goTo !== 'function') fail('aircraft.meets', 'that is nobody', "pass a person: plane.meets(g.people.add('farmer', { at: [x, z] })).");
+    const at = { position: new Vector3() }, guest = (this.guest = { who, at, walk: null as Done | null, there: false }); this.host(); guest.walk = who.goTo(at, { near: 0.25 }); return { get done() { return guest.there; } };
+  }
+  private guest: { who: Person; at: { position: Vector3 }; walk: Done | null; there: boolean } | null = null;
+  /** The place at the window moves with the aircraft; once he is there they look at each other, until it rolls on. */
+  private host(): void {
+    const q = this.guest; if (!q) return; const [x, z] = this.craft.step, p = q.at.position.set(x, 0, z).applyQuaternion(this.flight.quaternion).add(this.position); p.y = below(this.g, p.x, p.y + 1, p.z, this.self).y;
+    if (!q.there && q.walk?.done) { q.there = true; const eye = { position: this.position.clone().add(spot.set(...(this.craft.eye ?? [0, 0, 0])).applyQuaternion(this.flight.quaternion)) }; q.who.face(eye); q.who.lookAt(this.pilot ?? eye); } if (!q.who.alive || (q.there && (this.speed > 2 || q.who.position.distanceToSquared(p) > 25))) this.guest = null;
+  }
   remove(): void { this.gone = true; this.shell.remove(); this.voice?.stop(); this.pilot?.remove?.(); (this.g.world as unknown as World).hittables?.delete(this.shape); this.object.removeFromParent(); const all = (this.g.vehicles as any).flying as unknown[] | undefined, i = all?.indexOf(this) ?? -1; if (i >= 0) all!.splice(i, 1); }
 
   // ---------------------------------------------------------------------------------------------- every step
   step(dt: number): void {
     if (this.gone) return; airOf(this.g); if (this.asleep && (this.driving || this.mine)) { this.parked = false; if (!this.pilot) this.seat(this.who); }
     const f = this.flight, c = this.controls, s = f.sticks, g = this.g; this.clock += dt;
-    if (this.driving && !f.wrecked) this.driving.step(this, dt);
+    s.steady = worked(this, g.engine.tick); if (this.driving && !f.wrecked) this.driving.step(this, dt);
+    // Let go, the lever of a helicopter comes back to the middle: it stays at the height it has.
+    if (this.rotary && f.assist === 'gentle' && this.mine && !s.steady) { if (!f.onGround && c.throttle === this.lever) c.throttle += clamp(0.5 - c.throttle, -dt * 1.4, dt * 1.4); this.lever = c.throttle; }
+    if (!this.rotary) f.runways = this.runways;
     s.roll = clamp(c.steer || 0, -1, 1); s.pitch = clamp(c.pitch || 0, -1, 1); s.yaw = clamp(c.rudder || 0, -1, 1); s.throttle = clamp(c.throttle || 0, 0, 1); s.brake = clamp(c.brake || 0, 0, 1); s.boost = !!c.boost;
-    if (!this.driving && !this.mine && !this.running) s.brake = 1;
+    if (f.onGround && s.throttle < 0.1 && (this.guest || (!this.driving && !this.mine))) s.brake = 1; // nobody flies it, or somebody is on his way to the window: it stands on its brakes
     f.wetness = g.sky.wet; f.step(dt);
-    this.weather(dt); this.engineRoom(dt); this.bump(); for (const k of f.knocks) this.knock(k); this.settle(dt); this.pose(); this.near = this.g.engine.eye.position.distanceToSquared(this.position) < 900; if (this.near) this.work(dt); this.crew(); this.hum(dt); this.shell.step(dt, this.speed, this.height);
+    this.weather(dt); this.engineRoom(dt); this.bump(); for (const k of f.knocks) this.knock(k); this.settle(dt); this.cripple(dt); this.listen(); this.pose(); this.host(); this.near = this.g.engine.eye.position.distanceToSquared(this.position) < 900; if (this.near) this.work(dt); this.crew(); this.hum(dt); this.shell.step(dt, this.speed, this.height);
+  }
+  /** Broken for good but not in pieces: standing like that for some seconds it counts as wrecked, or a run would never end. */
+  private cripple(dt: number): void {
+    const f = this.flight, n = f.now; if (f.wrecked) return; const lies = Math.abs(n.bank) > 50 || Math.abs(n.pitch) > 50, stuck = f.broken && (f.engines.every((e) => e.health < 0.05) || Math.min(...f.wings) < 0.6);
+    this.helpless = n.ground < 1.5 && n.height < 6 && (lies || stuck) ? this.helpless + dt : 0; if (this.helpless > 5) { f.wreck(lies ? f.broken || 'it tipped over' : f.broken); this.log(`wrecked: ${f.ruin}`); }
+  }
+  private helpless = 0;
+  /** What there is to warn of. */
+  private listen(): void {
+    const f = this.flight, n = f.now, eased = !this.rotary && f.assist === 'gentle' && !f.sticks.steady, air = !f.onGround && !f.wrecked, jet = !this.rotary && f.spec.engines[0].kind === 'jet';
+    this.stalling = air && (n.loose > (this.rotary ? 0.35 : 0.1) || (!this.rotary && n.alpha * RAD > f.stallAngle - 4 * RAD));
+    this.alarm = !air ? null : this.stalling && n.height > 3 ? 'stall' : (eased ? f.easy.danger > 0.5 : n.sink > 4 && this.height / n.sink < 3.5 && n.cas > f.spec.speeds.approach * 1.35) ? 'ground' : n.cas > f.spec.never * 0.94 ? 'fast' : Math.abs(n.bank) > (jet ? 85 : 49) ? 'steep' : null;
   }
   private get mine(): boolean { return (this.g as any).made?.get?.('player')?.vehicle === this; }
   /** Puts the visible aircraft where the flying one is. */
@@ -286,7 +361,9 @@ export class Aircraft implements Vehicle {
     const f = this.flight, a = f.sample, falling = this.g.sky.falling, t = a.celsius, wet = Math.max(a.cloud, falling * (t > -6 ? 0.25 : 0.06)), fast = clamp(f.now.tas / 55, 0, 1.3);
     if (t < 0.5 && t > -22 && wet > 0.05 && !f.onGround) { const k = wet * (t > -12 ? 1 : 0.5) * fast * this.freezing; f.ice = Math.min(1, f.ice + (k * dt) / 230); this.glassIce = Math.min(1, this.glassIce + (k * dt) / 95); }
     else { const melt = t > 1 ? 1 / 70 : 1 / 700; f.ice = Math.max(0, f.ice - melt * dt); this.glassIce = Math.max(0, this.glassIce - (melt + (this.running ? 1 / 160 : 0)) * dt); }
+    const iced = this.faulty.get('carburettor');
     for (const e of f.engines) if (e.spec.kind === 'piston') {
+      if (iced) { e.heat = this.carbHeat === true; e.choke = clamp(e.choke + (e.heat ? -dt / 9 : (dt * 0.95) / iced.seconds), 0, 0.95 * (1 - iced.power)); if (e.heat && e.choke < 0.02) this.faulty.delete('carburettor'); continue; }
       const damp = Math.max(this.air.damp, a.cloud), risk = clamp((damp - 0.5) * 2, 0, 1) * clamp(1 - Math.abs(t - 6) / 15, 0, 1) * (1.15 - f.sticks.throttle), auto = this.carbHeat === 'auto';
       e.heat = auto ? (e.heat ? e.choke > 0.01 : e.choke > 0.14) && f.assist === 'gentle' : (this.carbHeat as boolean);
       e.choke = clamp(e.choke + (e.heat ? -dt / 11 : e.running ? (risk * dt * this.freezing) / 130 : -dt / 60), 0, 1);
@@ -294,20 +371,23 @@ export class Aircraft implements Vehicle {
   }
   private engineRoom(dt: number): void {
     const f = this.flight, q = this.trouble; for (const e of f.engines) if (e.starter && (e.rpm > e.spec.idle * 0.8 || !e.on)) e.starter = false;
+    const leak = this.faulty.get('leak'); if (leak) for (const i of [0, 1]) f.fuel[i] = Math.max(0, f.fuel[i] - (leak.rate * dt) / 2);
     if (q) { q.t += dt; const k = Math.min(1, q.t / q.seconds); f.engines.forEach((e, i) => { if (q.which === undefined || q.which === i) e.health = Math.min(e.health, 1 - k * (1 - q.power)); }); if (k >= 1) this.trouble = null; }
   }
   /** Trees, houses, other solid things in the way of nose and wing tips. */
   private bump(): void {
     const f = this.flight, v = f.velocity, l = v.length(); if (l < 4 || f.wrecked) return;
-    const b = f.spec.corners, names = this.rotary ? ['nose', 'blade_l', 'blade_r'] : ['nose', 'wing_l', 'wing_r'], tips = names.map((x) => b[x]), i = this.g.engine.tick % 3, look = dir.copy(v).multiplyScalar(1 / l); for (const k of l > 45 ? [0, 1, 2] : [i, (i + 1) % 3]) { const [x, y, z] = tips[k] as [number, number, number], at = spot.set(x, y, z).applyQuaternion(f.quaternion).add(f.position), h = this.g.world.ray(at, look, l / 24, { people: false, vehicles: false, ignore: this.self }); if (h && h.normal.y < 0.72) { f.hurt(names[k], Math.max(0, -h.normal.dot(v)) * 0.9, l * 0.2, h.surface, h.point.x, h.point.y, h.point.z); v.multiplyScalar(k ? 0.8 : 0.25); if (k) f.spin.y += (k === 1 ? 1 : -1) * Math.min(2.5, l * 0.05); this.log(`hit something with the ${names[k].replace('_l', ' on the left').replace('_r', ' on the right')}`); break; } }
+    const b = f.spec.corners, names = this.rotary ? ['nose', 'blade_l', 'blade_r'] : ['nose', 'wing_l', 'wing_r'], tips = names.map((x) => b[x]), i = this.g.engine.tick % 3, look = dir.copy(v).multiplyScalar(1 / l); for (const k of l > 45 ? [0, 1, 2] : [i, (i + 1) % 3]) { const [x, y, z] = tips[k] as [number, number, number], at = spot.set(x, y, z).applyQuaternion(f.quaternion).add(f.position), h = this.g.world.ray(at, look, l / 24, { people: false, vehicles: false, ignore: this.self }); if (h && h.normal.y < 0.72) { f.hurt(names[k], Math.max(0, -h.normal.dot(v)) * 0.9, l * 0.2, h.surface, h.point.x, h.point.y, h.point.z, THING[h.surface] ?? 'something'); v.multiplyScalar(k ? 0.8 : 0.25); if (k) f.spin.y += (k === 1 ? 1 : -1) * Math.min(2.5, l * 0.05); this.log(`hit something with the ${names[k].replace('_l', ' on the left').replace('_r', ' on the right')}`); break; } }
   }
   private log(t: string): void { if (this.busy <= 0) { this.g.log(`${this.id}: ${t}`); this.busy = 1; } }
 
   private knock(k: Knock): void {
     const g = this.g, at = new Vector3(k.x, k.y, k.z), s = Math.min(1, k.speed / 5), any = g as any;
     if (k.kind === 'touch') {
-      const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: NaN, distance: NaN, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); for (const r of this.fields) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx; if (a > -80 && a < p.length + 80 && Math.abs(b) < 80) { const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; break; } } this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
-      if (k.speed > TOUGH) { f.damage = Math.min(1, f.damage + (k.speed - TOUGH) * 0.14); if (k.speed > TOUGH * 1.9) f.wreck(); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
+      const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: 0, distance: 0, onStrip: false, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); let least = Infinity;
+        for (const r of this.fields) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx, far = Math.hypot(b, Math.max(0, -a, a - p.length)); if (!(far < least)) continue; least = far; const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; this.down.onStrip = Math.abs(b) < 25 && a > -5 && a < p.length + 5; }
+        this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
+      if (k.speed > FIRM) f.damage = Math.min(1, f.damage + (Math.min(k.speed, TOUGH) - FIRM) * 0.04 + Math.max(0, k.speed - TOUGH) * 0.14); if (k.speed > TOUGH) { if (k.speed > TOUGH * 1.9) f.wreck(`it came down too hard, ${k.speed.toFixed(0)} m/s`); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
       any.sound?.contact?.('hit', k.surface, at, 0.25 + s * 0.75); if (this.mine) g.input.rumble({ strong: 0.25 + s * 0.75, weak: 0.4, seconds: 0.12 + s * 0.2 });
       if (DUSTY.has(k.surface)) any.fx?.burst?.('dust', at, { size: 0.8 + s * 2, surface: k.surface });
     } else { any.sound?.contact?.(k.speed > 3 ? 'hit' : 'scrape', k.surface, at, Math.min(1, 0.3 + s)); any.fx?.burst?.(k.speed > 5 ? 'dust' : 'sparks', at, { size: 1 + s * 3, surface: k.surface }); if (this.mine) g.input.rumble({ strong: 1, weak: 1, seconds: 0.3 }); if (this.flight.wrecked && !this.crashed) { this.crashed = true; this.log(`wrecked, ${k.part.replace(/_/g, ' ')} first`); any.fx?.burst?.('smoke', at, { size: 4 }); } }
@@ -318,11 +398,11 @@ export class Aircraft implements Vehicle {
   private hum(dt: number): void {
     const f = this.flight, any = this.g as any; if (this.running && !this.voice) this.voice = any.sound?.engine?.(VOICE[this.id] ?? 'propeller', this) ?? null;
     if (this.voice) { this.voice.rpm = this.rotary ? (f as any).rotor * (f.spec as any).rotor.rpm : this.rpm; this.voice.load = this.rotary ? (f as any).power : clamp(f.sticks.throttle + f.engines[0].lit, 0, 2); }
-    if (this.mine) { const shake = f.now.buffet * 0.5 + (f.onGround ? Math.min(0.4, f.now.ground * 0.012) : 0); this.g.input.hum('aircraft', shake, Math.min(0.5, 0.05 + this.running_ * 0.08 + f.now.buffet * 0.4)); if (this.stalling !== (f.now.loose > (this.rotary ? 0.35 : 0.1) || (!this.rotary && !f.onGround && f.now.alpha * RAD > f.stallAngle - 4 * RAD))) { this.stalling = !this.stalling; if (this.stalling && !f.onGround) this.warn = any.assets?.has?.('stall_horn') && any.sound?.play?.('stall_horn', { at: this, loop: true, gain: 0.6 }) || null; else { this.warn?.stop?.(0.05); this.warn = null; } } }
+    if (this.mine) { const shake = f.now.buffet * 0.5 + (f.onGround ? Math.min(0.4, f.now.ground * 0.012) : clamp((f.now.cas / f.spec.never - 0.88) * 5, 0, 0.6) + (this.alarm === 'steep' ? 0.12 : this.alarm === 'ground' ? 0.25 : 0)); this.g.input.hum('aircraft', shake, Math.min(0.5, 0.05 + this.running_ * 0.08 + f.now.buffet * 0.4)); if (this.stalling !== this.blown) { this.blown = this.stalling; if (this.blown) this.warn = any.assets?.has?.('stall_horn') && any.sound?.play?.('stall_horn', { at: this, loop: true, gain: 0.6 }) || null; else { this.warn?.stop?.(0.05); this.warn = null; } } }
     void dt;
   }
   private get running_(): number { return this.flight.engines[0].rpm / this.flight.engines[0].spec.rpm; }
-  private stalling = false; private warn: any = null;
+  private stalling = false; private blown = false; private warn: any = null;
 
   // ---------------------------------------------------------------------------------------------- every picture
   frame(dt: number): void {
@@ -356,6 +436,7 @@ export class Aircraft implements Vehicle {
     if (this.rotary) { r.rpm[0] = (f as any).rotor * 100; r.load[0] = (f as any).power; } else e.forEach((x, i) => { r.rpm[i] = x.rpm; r.load[i] = x.spec.kind === 'piston' ? clamp(((x.running ? 0.18 + 0.82 * f.sticks.throttle : 1) * (f.sample.density / 1.225) * (1 - 0.6 * x.choke) * 30 - 10) / 25, 0, 1) : x.spec.kind === 'jet' ? x.rpm / 100 : (x.torque * x.rpm) / Math.max(1, (x.spec.max * 60) / (2 * Math.PI)); });
     r.fuel[0] = f.fuel[0] / this.tank; r.fuel[1] = f.fuel[1] / this.tank; r.oilTemp = e[0].oil; r.oilPressure = e[0].pressure; r.carbTemp = f.sample.celsius - 9 + (e[0].heat ? 38 : 0); r.suction = clamp(e[0].rpm / 1800, 0, 1) * 0.72; r.volts = e[0].running ? 0.18 : -0.12; r.outside = f.sample.celsius; r.flaps = f.surfaces.flaps; r.wheels = f.surfaces.wheels; r.clock = +t.slice(11, 13) * 3600 + +t.slice(14, 16) * 60 + +(t.slice(17, 19) || 0);
     r.beacon = p ? Math.atan2(p.x - f.position.x, -(p.z - f.position.z)) / RAD : null; r.radar = n.height; r.stall = this.stalling; r.lowFuel = this.fuel < 0.12; r.fire = false; r.shake = clamp((e[0].running ? 0.35 + 0.4 * f.sticks.throttle + e[0].rough * 1.5 : 0) + f.sample.rough * 0.12 + n.buffet * 2 + (f.onGround ? n.ground * 0.03 : 0), 0, 3);
+    if (this.faulty.has('electrics')) { r.volts = -1; r.fuel[0] = r.fuel[1] = 0; r.beacon = null; r.turn = 0; r.lowFuel = r.stall = false; if (c.scope) c.scope.mesh.visible = false; if (c.headUp) c.headUp.mesh.visible = false; } else { if (c.scope) c.scope.mesh.visible = true; if (c.headUp) c.headUp.mesh.visible = true; }
     c.panel.light = this.glowing; c.panel.lift = this.lift; c.panel.update(r, dt); this.jet(r, dt); c.compass?.update(n.heading, Math.max(this.glowing, clamp(this.g.engine.sky.keyLux[1] / 40000 + (this.g.sky.night ? 0 : 0.6), 0, 2) * 14), dt, clamp(n.ball * 2, -1, 1), clamp((n.gee - 1) * 0.6, -1, 1));
   }
   private glowing = 0;
@@ -389,7 +470,7 @@ export class Aircraft implements Vehicle {
     const m = v.recorder.meter as Float32Array | undefined, x = v.recorder.meterExposure as number; if (!m || !(x > 0)) return; let seen = x;
     if (film) {
       let n = 0; const L = this.levels; for (let i = 0; i < 768; i++) if (m[i * 8 + 5] < 0.12 && m[i * 8 + 4] < 0.12) L[n++] = 0.3 * m[i * 8] + 0.59 * m[i * 8 + 1] + 0.11 * m[i * 8 + 2];
-      if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.8) hi = mid; else lo = mid; }
+      if (n < 40) return; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, g = 2 ** mid; let s = 0; for (let i = 0; i < n; i++) { const l = Math.min(L[i] * g, 1.3); s += l < 0.018 ? 4.5 * l : 1.099 * l ** 0.45 - 0.099; } if (s / n > 0.56) hi = mid; else lo = mid; } // clouds and snow keep their shape; a print is brighter than this curve
       const { lens, sensor } = v.model, k0 = (Math.PI / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60), want = clamp(Math.log2((x * 2 ** lo) / k0) + (e.bias ?? 0), -2 * Math.log2(lens.fMin / lens.f) - 1.5, sensor.gain / 6.02);
       if (!this.metering || h !== this.heldBy) { this.metering = true; this.heldBy = h; this.stops = want; this.sure = 8; } this.stops += (want - this.stops) * (this.sure-- > 0 ? 0.8 : 1 - Math.exp(-dt / 1.8)); e.manual.exposure = this.stops; seen = k0 * 2 ** this.stops;
     }
@@ -399,7 +480,7 @@ export class Aircraft implements Vehicle {
   }
   private white = 0;
   /** Strength of the film crew's lamp in the cabin: 0 off, 1 as usual. */
-  fill = 2.2;
+  fill = 1.6;
   private crewLamp: Lamp | null = null;
   /** Glow of the luminous paint on the dials that keeps them legible against a bright sky, cd/m2. */
   private lift = 0;
@@ -445,6 +526,7 @@ export class Aircraft implements Vehicle {
   /** Keeps the pilot in the seat and his hands on the controls; he looks where pilots look. */
   private crew(): void {
     const p = this.pilot; if (!p || !p.alive) return; this.palms?.step(this.craft.bars.lever ? this.onLever : 0); p.sitIn?.();
+    if (this.guest?.there && p.lookAt) { p.lookAt(this.guest.who); this.glance = 0.5; return; }
     if ((this.glance -= 1 / 60) > 0 || !p.lookAt) return; const f = this.flight, low = f.now.height < 60, r = this.rng, turn = f.now.bank > 12 ? 'right' : f.now.bank < -12 ? 'left' : null, k = turn && r.chance(0.6) ? turn : low ? (r.chance(0.25) ? 'panel' : 'ahead') : r.pick(['ahead', 'ahead', 'ahead', 'panel', 'panel', 'left', 'left', 'right', 'engine', 'up']);
     p.lookAt(this.sights.get(k)!); this.glance = k === 'ahead' ? r.range(2, 6) : r.range(0.8, 2.2);
   }
@@ -471,6 +553,8 @@ const dir = new Vector3(), spot = new Vector3(), a = new Vector3(), b = new Vect
 const DAYLAMP = new Color().fromArray(kelvin(5300)), NIGHTLAMP = new Color().fromArray(kelvin(2700)), NIGHTLY = 0.7;
 /** Metres per second downwards that the legs take without harm. */
 const TOUGH = 3.3;
+/** From here on a landing costs a little. */
+const FIRM = 2;
 /** Share of the sky that comes in at a window. More than one: what the ground, the wing and the walls throw back is in it. */
 const DAYLIGHT = 4.5;
 /** Mounts from which one films out of a dark cabin. */
@@ -478,7 +562,6 @@ const INSIDE = new Set(['shoulder', 'driver', 'eyes', 'passenger', 'cabin', 'rea
 const DUSTY = new Set<Surface>(['dirt', 'sand', 'gravel', 'snow', 'grass', 'mud', 'leaves']);
 const VOICE: Record<string, string> = { bush_plane: 'bush_plane', trainer: 'propeller', crop_duster: 'transport_plane', twin_prop: 'transport_plane', jet_fighter: 'jet_fighter', helicopter: 'helicopter' };
 const PILOTS: Record<string, string> = { bush_plane: 'man_checked_shirt', trainer: 'pilot_white_shirt', crop_duster: 'farmer', twin_prop: 'pilot_airline', helicopter: 'woman_leather_jacket', jet_fighter: 'racing_driver' };
-function routeOf(r: any, where: string): Route { const q = typeof r?.at === 'function' ? r : r?.route ?? r?.runway; if (typeof q?.at !== 'function') fail(where, 'that is not a strip', 'pass a strip of g.place.wilderness().strips, an airfield, or any Route.'); return q; }
 /** Two or three paint schemes per type: ground colour, line, letters. */
 const LIVERY: Record<string, [string, string, string][]> = {
   crop_duster: [['#d6b23c', '#2b2b28', '#1d1d1b'], ['#d9d6cb', '#b5472a', '#3a1a12']], twin_prop: [['#e2e0d8', '#7c2f24', '#3b1712'], ['#dfe0dc', '#2c4f78', '#182c44']],
@@ -489,7 +572,8 @@ function registration(where: [number, number], r: Random): string { const L = ()
 
 /** Builds an aircraft for g.vehicles.add. */
 export function makeAircraft(g: Game, id: string, o: AircraftOptions): Aircraft {
-  const v = options('vehicles.add', o as object, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis?', dials: 'positive?', thirst: 'number?', icing: 'number?', extra: 'any?' }) as AircraftOptions;
+  const strip = landable(o?.at), v = options('vehicles.add', (strip ? { ...o, at: [0, 0] } : o) as object, { at: 'point', from: 'any?', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], speed: ['number', 0], parked: ['boolean', false], dirt: 'number?', assist: ['gentle|expert', 'gentle'], units: 'mph|knots|kmh?', pilot: 'any?', load: 'number?', fuel: 'number?', gear: 'wheels|skis?', dials: 'positive?', thirst: 'number?', icing: 'number?', extra: 'any?' }) as AircraftOptions;
+  if (strip) { v.at = strip; v.facing = o.facing; if (v.speed) fail('vehicles.add', `it is to start on a strip with ${v.speed} m/s`, 'leave `speed` out, or give a height: at: [x, 300, z], speed: 50.'); } else if (v.from !== undefined) fail('vehicles.add', '`from` says at which end of a strip it starts, but `at` is a place', "pass the strip itself: at: strip, from: 'end'.");
   if (!AIRFRAMES[id] && !ROTORCRAFT[id]) fail('vehicles.add', `"${id}" cannot fly`, `aircraft: ${[...Object.keys(AIRFRAMES), ...Object.keys(ROTORCRAFT)].join(', ')}.`);
   if (v.gear === 'skis' && (!AIRFRAMES[id] || AIRFRAMES[id].folds)) fail('vehicles.add', `the ${id.replace(/_/g, ' ')} takes no skis`, 'skis fit bush_plane, trainer and crop_duster.');
   if (v.dials !== undefined && (id === 'jet_fighter' || v.dials < 1 || v.dials > 1.5)) fail('vehicles.add', id === 'jet_fighter' ? 'the dials of the jet come in one size' : `dials are ${v.dials} times the real size`, id === 'jet_fighter' ? 'leave `dials` out: speed and height stand in its head-up display.' : 'give 1 (as in a real cockpit) to 1.5; without it they are 1.4, which can be read on 16 mm film.');

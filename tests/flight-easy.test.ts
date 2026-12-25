@@ -1,0 +1,79 @@
+// The gentle setting in the hands of people who have never flown. No autopilots here: keys that are on or off, too late, too long, and then let go of.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { Air } from '../engine/src/vehicles/flight-air.ts';
+import type { Runway } from '../engine/src/vehicles/flight-easy.ts';
+import { HeliFlight } from '../engine/src/vehicles/flight-heli.ts';
+import { AIRFRAMES, ROTORCRAFT } from '../engine/src/vehicles/flight-types.ts';
+import { beginner, over } from './flight-beginner.ts';
+
+const D = 180 / Math.PI, flat = () => 0, turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
+/** In level flight at a share of its cruising speed, trimmed. */
+function flying(id: string, land: (x: number, z: number) => number, y: number, speed = 1) { const k = over(id, land), S = k.f.spec.speeds; k.f.place(0, y, 0, 0, S.cruise * speed); k.f.sticks.throttle = k.f.spec.cruise * speed; return { ...k, run(s: number, each?: (t: number) => void) { for (let i = 0; i < s * 60; i++) { each?.(i / 60); k.tick(); } return k.f; } }; }
+const climb = (f: { now: { sink: number; tas: number } }) => Math.asin(-f.now.sink / f.now.tas) * D;
+
+describe('people who have never flown', () => {
+  for (const id of ['bush_plane', 'trainer', 'twin_prop']) test(`${id}: of 40 beginners at least 30 come down on their wheels at the next strip, 4 km up the valley`, () => {
+    const all = Array.from({ length: 40 }, (_, i) => beginner(id, i + 1)), there = all.filter((r) => r.end === 'there'), hard = there.filter((r) => r.touch > 3.3);
+    assert.ok(there.length >= 30, `${there.length} of 40; the others: ${all.filter((r) => r.end !== 'there').map((r) => `${r.end}, ${r.how}`).join(' | ')}`); assert.ok(hard.length <= 2, `${hard.length} came down hard`);
+  });
+  for (const id of Object.keys(AIRFRAMES)) test(`${id}: full power, a pull or none, then hands off for a minute: it never touches the ground again`, () => {
+    for (const load of [0.3, 1, 1.35]) for (const [wind, to] of [[0, 0], [11, 0], [9, 70], [9, 180]]) for (const pull of [0, 1.2, 2.5]) {
+      const { f, tick } = over(id, flat, { load, wind, to, seed: 1 + load * 10 + to }), how = `${load} of the usual load, wind ${wind} to ${to}, pulled ${pull} s`; f.place(0, 0, 0, 0); f.sticks.throttle = 1; let up = 0, since = 0, bank = 0, tail = 0;
+      for (let t = 0; t < 200 && (!up || t < up + 60); t += 1 / 60) { if (!since && f.now.cas > f.spec.speeds.off) since = t; f.sticks.pitch = since && t < since + pull ? 1 : 0; tick(); if (!up && f.aloft > 1) up = t; for (const e of f.knocks) { if (e.kind !== 'touch') tail = Math.max(tail, e.speed); assert.ok(!up, `${how}: ${e.kind} of the ${e.part} ${(t - up).toFixed(0)} s after lift-off`); } if (up) bank = Math.max(bank, Math.abs(f.now.bank)); }
+      assert.ok(up && f.now.height > 90 && bank < 20 && !tail, `${how}: ${f.now.height.toFixed(0)} m up after a minute, banked ${bank.toFixed(0)}, scraped at ${tail.toFixed(1)}`);
+    }
+  });
+});
+
+describe('the stick let go', () => {
+  for (const id of ['bush_plane', 'trainer', 'twin_prop']) for (const way of [1, -1]) test(`${id}: it keeps ${way > 0 ? 'climbing' : 'coming down'} as it did, whatever the throttle does`, () => {
+    const k = flying(id, flat, 900), f = k.f; k.run(4); k.run(0.7, () => { f.sticks.pitch = way; }); f.sticks.pitch = 0; k.run(4); const set = climb(f); assert.ok(set * way > 1.2, `${set.toFixed(1)} degrees after the stick was held for 0.7 s`);
+    f.sticks.throttle += way * 0.15; k.run(14); assert.ok(Math.abs(climb(f) - set) < 1.3, `${set.toFixed(1)} degrees, then ${climb(f).toFixed(1)}`);
+  });
+  test('small banks come back by themselves, larger ones stay', () => {
+    const k = flying('bush_plane', flat, 900), f = k.f; k.run(3); k.run(0.25, () => { f.sticks.roll = 1; }); f.sticks.roll = 0; let most = 0; k.run(4, () => { most = Math.max(most, Math.abs(f.now.bank)); }); assert.ok(most > 3 && most < 16 && Math.abs(f.now.bank) < 2, `a tap banked it ${most.toFixed(0)} degrees, four seconds later ${f.now.bank.toFixed(0)}`);
+    k.run(0.9, () => { f.sticks.roll = 1; }); f.sticks.roll = 0; k.run(1.5); const bank = f.now.bank, y = f.position.y; k.run(12); assert.ok(bank > 22 && Math.abs(f.now.bank - bank) < 5, `banked ${bank.toFixed(0)}, twelve seconds later ${f.now.bank.toFixed(0)}`); assert.ok(Math.abs(f.position.y - y) < 25, `and ${(f.position.y - y).toFixed(0)} m higher`);
+  });
+  test('a tap of a key is a small correction', () => { for (const id of ['bush_plane', 'twin_prop', 'jet_fighter']) { const k = flying(id, flat, 900), f = k.f; k.run(4); const was = climb(f); k.run(0.15, () => { f.sticks.pitch = 1; }); f.sticks.pitch = 0; k.run(2.5); const more = climb(f) - was; assert.ok(more > 0.1 && more < 3, `${id}: ${more.toFixed(1)} degrees`); k.run(0.15, () => { f.sticks.roll = 1; }); f.sticks.roll = 0; let bank = 0; k.run(1.5, () => { bank = Math.max(bank, Math.abs(f.now.bank)); }); assert.ok(bank > 1 && bank < 15, `${id}: banked ${bank.toFixed(0)}`); } });
+});
+
+describe('the land', () => {
+  const rising = (_: number, z: number) => Math.max(0, -z - 600) * 0.045;
+  test('it does not sink into rising ground; the stick brings it down to the grass, and into it only when held', () => {
+    for (const id of ['bush_plane', 'trainer', 'twin_prop']) { const k = flying(id, rising, 40), f = k.f; let low = 1e9; k.run(40, () => { low = Math.min(low, f.now.height); }); assert.ok(low > 5, `${id}: ${low.toFixed(1)} m over the ground with nobody touching the stick`); }
+    const k = flying('bush_plane', flat, 40), f = k.f; let low = 1e9, hit = 0; f.sticks.pitch = -0.4; k.run(12, () => { low = Math.min(low, f.now.height); }); assert.ok(low > 10, `leaning on the stick: ${low.toFixed(1)} m`); f.sticks.pitch = -1; k.run(8, () => { low = Math.min(low, f.now.height); for (const e of f.knocks) hit = e.speed; }); assert.ok(low < 8 && low > 2 && !hit, `pushed for eight seconds: ${low.toFixed(1)} m`);
+    k.run(12, () => { for (const e of f.knocks) hit ||= e.speed; }); assert.ok(hit > 0, 'whoever pushes on gets his way');
+  });
+  test('it lands anywhere once the throttle is closed', () => { const k = flying('bush_plane', flat, 30, 0.8), f = k.f; f.sticks.throttle = 0; let hit = 0; k.run(60, () => { for (const e of f.knocks) hit ||= e.speed; }); assert.ok(hit > 0 && hit < 2 && f.damage === 0 && f.now.ground < 1, `touched at ${hit.toFixed(1)} m/s, ${f.now.ground.toFixed(0)} m/s a minute later`); });
+  test('it turns from a slope it cannot climb, unless somebody steers into it', () => {
+    const wall = (x: number, z: number) => Math.min(700, Math.max(0, -z - 1500 + x * 0.35) * 0.9); // rises at 42 degrees, further away on the left
+    for (const id of ['bush_plane', 'trainer', 'twin_prop']) { const k = flying(id, wall, 90), f = k.f; let low = 1e9; k.run(60, () => { low = Math.min(low, f.now.height); }); assert.ok(low > 8 && !f.wrecked && turn(f.now.heading, 0) > 40, `${id}: ${low.toFixed(0)} m over the ground at the lowest, heading ${f.now.heading.toFixed(0)}`); }
+  });
+  test('under a bridge there is room, on a hill of the same height there is none', () => {
+    for (const bridge of [true, false]) { const k = flying('bush_plane', flat, 32), f = k.f; f.ground = (_x, z, from) => ({ y: z < -900 && z > -914 && (from > 62 || !bridge) ? 60 : 0, normal: { x: 0, y: 1, z: 0 }, surface: 'grass' }); f.open = (_x, y) => bridge && y < 55; let high = 0, near = 1e9; k.run(22, () => { if (f.position.z > -930) high = Math.max(high, f.position.y); if (f.position.z < -890 && f.position.z > -924) near = Math.min(near, Math.abs(f.position.y - 60)); }); if (bridge) assert.ok(high < 36 && f.position.z < -930, `it went ${high.toFixed(0)} m up and got as far as ${(-f.position.z).toFixed(0)} m`); else assert.ok(near > 4 && f.damage === 0, `${near.toFixed(0)} m from the top of the hill`); }
+  });
+  test('the helicopter climbs over a hill and stops in front of a wall, and the lever in the middle holds its height', () => {
+    for (const [name, land] of [['hill', (_: number, z: number) => 60 * Math.exp(-(((z + 700) / 260) ** 2))], ['wall', (_: number, z: number) => Math.min(400, Math.max(0, -z - 700) * 1.6)]] as const) {
+      const air = new Air({ wind: () => ({ speed: 0, heading: 0 }), weather: () => 'clear', ground: land, temperature: () => 12, sun: () => 0 }, 3), f = new HeliFlight(ROTORCRAFT.helicopter, air, (x, z) => { const s = (land(x, z - 1) - land(x, z + 1)) / 2, l = Math.hypot(1, s); return { y: land(x, z), normal: { x: 0, y: 1 / l, z: -s / l }, surface: 'grass' }; }); f.place(0, 30, 0, 0, 38); let low = 1e9; for (let i = 0; i < 60 * 45; i++) { air.step(1 / 60); f.step(1 / 60); low = Math.min(low, f.now.height); } assert.ok(low > 3.5 && f.damage === 0, `${name}: ${low.toFixed(1)} m over the ground`);
+    }
+  });
+});
+
+describe('a strip in front', () => {
+  const strip: Runway = { ax: 0, ay: 0, az: 0, dx: 0, dz: -1, length: 700 };
+  for (const id of ['bush_plane', 'trainer', 'crop_duster', 'twin_prop']) test(`${id}: beside its line, throttle back, hands off: it turns onto it, glides to where it begins, touches softly and stops in the middle`, () => {
+    for (const side of [-90, 60]) { const { f, tick } = over(id, flat, { wind: 3, to: 60 }), S = f.spec.speeds, far = 1500 * (S.approach / 40); f.runways = [strip]; f.place(side, far * 0.085, far, 12 * Math.sign(-side), S.approach * 1.25); f.sticks.flaps = 2; f.surfaces.flaps = f.spec.flaps.notches[2]; f.sticks.throttle = 0.22; let hit = 0, at = 0;
+      for (let t = 0; t < 150; t += 1 / 60) { if (f.position.z < 60) f.sticks.throttle = Math.max(0, f.sticks.throttle - 0.01); tick(); for (const e of f.knocks) if (!hit) { hit = e.kind === 'touch' ? e.speed : 99; at = -f.position.z; } if (hit && f.now.ground < 0.5) break; }
+      const how = `from ${side} m beside: touched at ${hit.toFixed(1)} m/s after ${at.toFixed(0)} m, stands ${(-f.position.z).toFixed(0)} m along, ${f.position.x.toFixed(0)} beside`; assert.ok(hit > 0 && hit < 2 && at > -40 && at < 420, how); assert.ok(-f.position.z < 720 && Math.abs(f.position.x) < 12 && f.damage === 0 && f.now.ground < 0.5, how); }
+  });
+  test('flaps somebody has forgotten go in while it climbs away, folded wheels come out before the landing, and who folds them all the same is left to it', () => {
+    for (const id of ['twin_prop', 'jet_fighter']) { const { f, tick } = over(id, flat), S = f.spec.speeds, run = (s: number) => { for (let i = 0; i < s * 60; i++) tick(); }; f.place(0, 0, 0, 0); f.sticks.throttle = 1; f.sticks.flaps = 2; run(70); assert.equal(f.sticks.flaps, 0, id);
+      f.place(0, 200, 0, 0, S.approach * 1.4); f.sticks.wheels = false; f.surfaces.wheels = 0; f.sticks.throttle = 0.3; run(8); assert.ok(f.sticks.wheels && f.surfaces.wheels > 0.95, `${id}: the wheels stay in`); f.sticks.wheels = false; run(3); assert.ok(!f.sticks.wheels, `${id}: it does not leave them to the pilot`); }
+  });
+});
+
+test('what works the stick at every moment is left alone: pilots, autopilots and experts fly as before', () => {
+  for (const id of ['bush_plane', 'twin_prop']) { const k = flying(id, flat, 60), f = k.f; f.sticks.steady = true; f.sticks.pitch = -0.5; let hit = 0; k.run(14, () => { for (const e of f.knocks) hit ||= e.speed; }); assert.ok(hit > 0, `${id}: the help held a pilot off the ground`); }
+  const k = flying('bush_plane', flat, 60), f = k.f; f.assist = 'expert'; f.sticks.pitch = -0.4; let hit = 0; k.run(14, () => { for (const e of f.knocks) hit ||= e.speed; }); assert.ok(hit > 0, 'the help held an expert off the ground');
+});

@@ -1,24 +1,54 @@
 // "[X] Open door": one call that shows the right picture for whatever the player holds, and turns into a button on a phone.
-import { InputError } from './errors.ts';
+import { InputError, nearest } from './errors.ts';
 import { glyph } from './glyphs.ts';
 import type { PadStyle } from './glyphs.ts';
 import { pressKind } from './actions.ts';
-import type { ButtonDef } from './actions.ts';
+import type { Action, ButtonDef, VectorDef } from './actions.ts';
 import type { AnyName, Input } from './input.ts';
 
 export function padStyle(input: Input<any>): PadStyle { const g = input.settings.glyphs; return g === 'auto' ? (input.pad?.brand ?? 'playstation') : g; }
 
-/** The glyphs of an action for the device in use. Alternatives are left out: a prompt shows one way. */
-export function actionGlyphs(input: Input<any>, action: string): string {
+/** What the ways of a stick are called, as [x, y] of the action. Where a stick is pulled like an aircraft's, back is up: the nose rises. */
+const WAYS: Record<string, readonly [number, number]> = { left: [-1, 0], right: [1, 0], up: [0, 1], down: [0, -1], forward: [0, 1], back: [0, -1] };
+/** Which way of an action `{throttle+}` or `{stick.back}` means, in the action's own numbers: x right, y forward or up; an axis has its two ends in x. Explains what cannot be meant. */
+export function wayOf(input: Input<any>, id: string, way: string, where: string): { a: Action; x: number; y: number } {
+  const a = input.need(id, null, where), at = `${where}: {${id}${way}} names one way of "${id}"`, word = way.replace('.', '');
+  if (a.type === 'button') throw new InputError(`${at}, and that is a button.`, `Write {${id}}.`);
+  const w = WAYS[word];
+  if (a.type === 'axis') {
+    const plus = way === '+' || (!!w && w[0] + w[1] > 0), { padSide, keySide } = a.bind, ends = [padSide, keySide].filter((s) => !!s);
+    if (way !== '+' && way !== '-' && !w) throw new InputError(`${at}, and there is no such way.`, `An axis has two ends: write {${id}+} or {${id}-}.`);
+    if (!plus && !a.bind.padAxis?.includes('.') && !ends.some((s) => s.minus.length)) throw new InputError(`${at}, and it only goes up from nothing.`, `Write {${id}}.`);
+    return { a, x: plus ? 1 : -1, y: 0 };
+  }
+  if (!w) { const n = way.startsWith('.') ? nearest(word, Object.keys(WAYS)) : null; throw new InputError(`${at}, and there is no such way.`, n ? `Write {${id}.${n}}.` : `A stick goes four ways: write {${id}.forward}, {${id}.back}, {${id}.left} or {${id}.right}.`); }
+  return { a, x: w[0], y: (word === 'back' || word === 'forward') && a.type === 'vector' && (a.def as VectorDef).pull ? -w[1] : w[1] };
+}
+/** The control that moves an action one way, on the device in use: 'leftStick.down', 'KeyW', 'R2'. */
+function controlOf(input: Input<any>, { a, x, y }: { a: Action; x: number; y: number }): string {
+  const { bind: b } = a, flip = input.settings.invertY ? -1 : 1, name = (up: number): string => (x ? (x > 0 ? 'right' : 'left') : up > 0 ? 'up' : 'down');
+  if (input.device === 'pad') {
+    if (a.type === 'axis') return b.padSide ? (x > 0 ? b.padSide.plus : b.padSide.minus)[0] ?? '' : !b.padAxis?.includes('.') ? b.padAxis ?? '' : b.padAxis.endsWith('.x') ? b.padAxis.replace('.x', x > 0 ? '.right' : '.left') : b.padAxis.replace('.y', x > 0 ? '.up' : '.down');
+    const v = b.padVectors[0]; if (!v) return '';
+    return v === 'dpad' ? name(y) : `${v}.${name(a.type === 'look' ? y * flip : (a.def as VectorDef).pull ? -y * flip : y)}`;
+  }
+  if (a.type === 'axis') return (x > 0 ? b.keySide?.plus : b.keySide?.minus)?.[0] ?? '';
+  return b.mouse === 'look' || (b.mouse && !b.keyQuad) ? `mouse movement.${name(y * flip)}` : b.keyQuad?.[name(a.type === 'look' ? y * flip : y) as 'up'][0] ?? '';
+}
+/** The glyphs of an action for the device in use. Alternatives are left out: a prompt shows one way. `way`: only that end of an axis ('+', '-') or that way of a stick ('.back'). */
+export function actionGlyphs(input: Input<any>, action: string, way = ''): string {
   const a = input.need(action, null, 'actionGlyphs');
   const device = input.device === 'pad' ? 'pad' : 'keys';
-  const all = input.controls(action, device);
+  const all = way ? [controlOf(input, wayOf(input, action, way, 'actionGlyphs'))].filter(Boolean) : input.controls(action, device);
   const key = (c: string): string => glyph(c, padStyle(input), device === 'keys' && !/^(Mouse|Wheel|mouse)/.test(c) ? input.label(c) : undefined);
   if (all.length === 0) return '';
-  if (a.type === 'button' || all[0] === 'mouse movement') return key(all[0]!);
+  if (way || a.type === 'button' || all[0] === 'mouse movement') return key(all[0]!);
   if (device === 'pad') return (a.bind.padSide ? all : all.slice(0, 1)).map(key).join('');
   const q = a.bind.keyQuad; const s = a.bind.keySide;
-  if (q) return [q.up, q.left, q.down, q.right].map((k) => key(k[0]!)).join('');
+  if (q) {
+    const pad = [q.down, q.left, q.right, q.up].map((k) => /^Numpad(\d)$/.exec(k[0]!)?.[1]); if (pad.every(Boolean)) return glyph(q.up[0]!, padStyle(input), `Num ${pad.join(' ')}`); // four wide keys would fill the line
+    return [q.up, q.left, q.down, q.right].map((k) => key(k[0]!)).join('');
+  }
   return s ? [...s.minus.slice(0, 1), ...s.plus.slice(0, 1)].map(key).join('') : key(all[0]!);
 }
 /** 'Hold' when the action needs a long press on the device in use, so two actions on one button can be told apart. */
@@ -26,18 +56,18 @@ export function pressWord(input: Input<any>, action: string): string {
   const a = input.need(action, null, 'pressWord');
   return a.type === 'button' && input.device !== 'touch' && pressKind(a.def as ButtonDef, input.device === 'pad' ? 'pad' : 'keys') === 'hold' ? 'Hold' : '';
 }
-/** {name} or {name@mode} in a text for the player. */
-export const NAMED = /\{(\w+(?:@\w+)?)\}/g;
+/** {name} or {name@mode} in a text for the player, and at the end, if only one way of it is meant, which: {throttle+}, {stick.back}. */
+export const NAMED = /\{(\w+(?:@\w+)?)([+-]|\.\w+)?\}/g;
 const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-/** Glyph plus text. Without text the action's own label is used. */
-export function promptHTML(input: Input<any>, action: string, text?: string): string {
+/** Glyph plus text. Without text the action's own label is used. `long`: the button has to be held for a while, whatever its usual press is. */
+export function promptHTML(input: Input<any>, action: string, text?: string, long = false): string {
   const a = input.need(action, null, 'promptHTML');
-  const hold = pressWord(input, action);
+  const hold = long ? 'Hold' : pressWord(input, action);
   return `<span class="prompt">${hold ? `<span class="prompt-text before">${hold}</span>` : ''}${actionGlyphs(input, action)}<span class="prompt-text">${escape(text ?? a.def.label ?? '')}</span></span>`;
 }
-/** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). A name that has another button in another mode may say which is meant: {fire@plane}. */
+/** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). A name that has another button in another mode may say which is meant: {fire@plane}. One way only: {throttle+}, {stick.back}. */
 export function say(input: Input<any>, text: string): string {
-  return escape(text).replace(NAMED, (_, name: string) => `<span class="prompt">${actionGlyphs(input, name)}</span>`);
+  return escape(text).replace(NAMED, (_, name: string, way = '') => `<span class="prompt">${actionGlyphs(input, name, way)}</span>`);
 }
 
 /**
@@ -49,23 +79,23 @@ export class Prompts {
   private readonly input: Input<any>;
   private readonly shown = new Map<string, { el: HTMLElement; frame: number; html: string }>();
   /** Set by the touch layer: it shows the offer as a button instead. */
-  onTouch: ((action: string, text: string) => void) | null = null;
+  onTouch: ((action: string, text: string, long: boolean) => void) | null = null;
   constructor(input: Input<any>, root: HTMLElement) {
     if (!(root instanceof HTMLElement)) throw new InputError('Prompts needs a page element to draw in.', 'Pass the element that covers the picture: new Prompts(input, document.querySelector("#hud")).');
     this.input = input; this.root = root;
   }
-  /** `at` places it over a point of the root element, in 0..1; otherwise it sits at the bottom centre. */
-  offer(action: AnyName<any>, text?: string, at?: { x: number; y: number }): void {
+  /** `at` places it over a point of the root element, in 0..1; otherwise it sits at the bottom centre. `long`: it says "Hold", and whoever offers it counts the time. */
+  offer(action: AnyName<any>, text?: string, at?: { x: number; y: number }, long = false): void {
     const a = this.input.need(action, ['button', 'axis', 'vector', 'look'], 'offer');
     const words = text ?? a.def.label ?? '';
-    if (this.input.device === 'touch' && this.onTouch) { this.onTouch(action, words); return; }
-    const hold = a.type === 'button' ? this.input.holdProgress(action as never) : 0;
+    if (this.input.device === 'touch' && this.onTouch) { this.onTouch(action, words, long); return; }
+    const hold = a.type === 'button' && !long ? this.input.holdProgress(action as never) : 0;
     let s = this.shown.get(action);
     if (!s) { const el = document.createElement('div'); el.className = 'offer'; this.root.append(el); s = { el, frame: 0, html: '' }; this.shown.set(action, s); }
-    const html = promptHTML(this.input, action, words);
+    const html = promptHTML(this.input, action, words, long);
     if (s.html !== html) { s.html = html; s.el.innerHTML = html; }
     s.el.style.setProperty('--hold', String(hold));
-    s.el.classList.toggle('at', !!at);
+    s.el.classList.toggle('at', !!at); s.el.classList.toggle('long', long);
     if (at) { s.el.style.left = `${at.x * 100}%`; s.el.style.top = `${at.y * 100}%`; } else { s.el.style.left = s.el.style.top = ''; }
     s.frame = this.input.frame;
   }

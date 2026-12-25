@@ -1,5 +1,6 @@
 import type { Game, Genre, Person, Vehicle } from '../contract.ts';
 import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type Input, presets, type Touch, touchLayout, type TouchLayout } from '../input/index.ts';
+import { OFFER_HEIGHT } from '../input/touch-layout.ts';
 import type { Hud } from './hud.ts';
 
 /** What a phone shows for a game: the left thumb's stick, buttons for the right one, small ones in the corner, a rocker. */
@@ -14,6 +15,8 @@ const BY_GENRE: Record<Genre, { stick: string; run?: string; look?: string; butt
   camera: { stick: 'move', run: 'run', look: 'look', buttons: ['record', 'light', 'nightShot', 'steady', 'autoFocus'], corner: [], rocker: 'zoom' },
 };
 const MOST = 6;
+/** Nobody misses these until it is known that the game uses them. */
+const SPARE = new Set(['gadget', 'jump', 'grenade']);
 
 /**
  * Chooses the controls. `asked` holds the actions the game has read so far (null: not known yet): buttons nobody reads stay away,
@@ -22,10 +25,10 @@ const MOST = 6;
  */
 export function planTouch(genre: Genre, actions: Record<string, { type: string; pad?: unknown; keys?: unknown; mouse?: unknown }>, asked: ReadonlySet<string> | null, o: { throttleByItself?: boolean; shiftByHand?: boolean; own?: readonly string[] } = {}): TouchPlan {
   const g = BY_GENRE[genre], base = presets[genre](), bare = (b: string): string => b.replace('*', ''), gone = (a: string): boolean => actions[a].pad === null && actions[a].keys === null && !actions[a].mouse;
-  const has = (a: string | undefined): a is string => !!a && a in actions && !gone(a), wanted = (a: string): boolean => has(a) && (!asked || asked.has(a));
+  const has = (a: string | undefined): a is string => !!a && a in actions && !gone(a), wanted = (a: string): boolean => has(a) && (asked ? asked.has(a) : !SPARE.has(a));
   const placed = [...g.buttons.slice(0, 2).map(bare), ...g.corner, g.run, 'interact', 'pause'], special = (a: string): boolean => !(a in base) || !!o.own?.includes(a) || (a === 'gadget' && !!asked);
   const own = [...new Set([...(o.own ?? []), ...Object.keys(actions)])].filter((a) => actions[a]?.type === 'button' && !placed.includes(a) && special(a) && wanted(a));
-  const buttons = g.buttons.map((b) => ({ action: bare(b), ...(b.endsWith('*') ? { drag: true } : {}) })).filter((b) => wanted(b.action) && !own.includes(b.action) && (b.action !== 'gadget' || asked));
+  const buttons = g.buttons.map((b) => ({ action: bare(b), ...(b.endsWith('*') ? { drag: true } : {}) })).filter((b) => wanted(b.action) && !own.includes(b.action));
   if (genre === 'drive' && !o.throttleByItself && has('throttle')) buttons.unshift({ action: 'throttle' });
   if (genre === 'drive' && o.shiftByHand) buttons.splice(2, 0, ...['shiftUp', 'shiftDown'].filter(has).map((action) => ({ action })));
   buttons.splice(Math.min(2, buttons.length), 0, ...own.map((action) => ({ action })));
@@ -68,10 +71,23 @@ export class Thumbs {
     if (!this.touch) return;
     // Beside a wide picture bar the small buttons lie in a row, out of the way of the thumb's fan.
     if (l.kind === 'landscape' && l.picture.x >= 60 + 50 * this.plan.corner.length) ['pause', ...this.plan.corner].forEach((a, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${a}"]`), p = l.corner[0]; if (el) { el.style.left = `${p.x - p.r - i * 50}px`; el.style.top = `${p.y - p.r}px`; } });
+    else if (l.kind === 'landscape' && this.plan.corner.length > 1) { // where the bar is too narrow for that, the third one goes over to the other thumb: on this side it would lie on the fan
+      const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${this.plan.corner[1]}"]`), p = l.corner[0]; if (el) { el.style.left = `${this.touch.safeArea().left + 30 - p.r}px`; el.style.top = `${p.y - p.r}px`; }
+    }
     if (!this.rocker) return;
-    const spots = touchLayout(w, h, this.touch.safeArea(), this.plan.buttons.length + 1).buttons, main = spots[0], put = (el: HTMLElement, x: number, y: number, rx: number, ry: number): void => { Object.assign(el.style, { left: `${x - rx}px`, top: `${y - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` }); el.style.setProperty('--r', `${rx}px`); };
-    put(this.rocker, main.x + main.r * 0.2, main.y, main.r * 0.72, main.r * 1.75);
-    this.plan.buttons.forEach((b, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button[data-touch="${b.action}"]`), p = spots[i + 1]; if (el && p) put(el, p.x - main.r * 0.25, p.y + (p.x > main.x - main.r ? Math.sign(p.y - main.y) * main.r * 0.6 : 0), p.r, p.r); });
+    const safe = this.touch.safeArea(), full = touchLayout(w, h, safe, this.plan.buttons.length + 1), spots = full.buttons, main = spots[0], put = (el: HTMLElement, x: number, y: number, rx: number, ry: number): void => { Object.assign(el.style, { left: `${x - rx}px`, top: `${y - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` }); el.style.setProperty('--r', `${rx}px`); };
+    // The pop-ups have a line of their own under it when the phone lies, and stand above everything when it is upright: the rocker ends before them, and they step aside for what has moved.
+    const lies = l.kind === 'landscape', wide = main.r * 0.72, line = lies ? h - full.offers.bottom - OFFER_HEIGHT - 8 : Infinity, top = main.y - main.r * 1.75, end = Math.min(main.y + main.r * 1.75, Math.max(line, top + main.r * 2.2)), x0 = main.x + main.r * 0.2;
+    const taken = [{ x: x0 - wide, top, end }]; put(this.rocker, x0, (top + end) / 2, wide, (end - top) / 2);
+    // Beside the picture of a long phone there is room for the rocker and one column: then nothing has to lie on the picture.
+    const r = wide, many = this.plan.buttons.length - (this.plan.buttons.length > 2 ? 1 : 0), pitch = Math.min(r * 2 + 6, (line - r * 2 - 60) / Math.max(1, many - 1)), room = lies && pitch > r * 2 + 2 && w - safe.right - l.picture.x - l.picture.w >= wide * 2 + r * 2 + 30;
+    this.plan.buttons.forEach((b, i) => {
+      const el = this.touch.el.querySelector<HTMLElement>(`.touch-button[data-touch="${b.action}"]`), p = spots[i + 1]; if (!el || !p) return;
+      let at = { x: p.x - main.r * 0.25, y: p.y + (p.x > main.x - main.r ? Math.sign(p.y - main.y) * main.r * 0.6 : 0), r: p.r };
+      if (room) at = i === 2 ? { x: x0, y: top - r - 8, r } : { x: x0 - wide - 8 - r, y: line - r - (i < 2 ? i : i - 1) * pitch, r };
+      put(el, at.x, at.y, at.r, at.r); taken.push({ x: at.x - at.r, top: at.y - at.r, end: at.y + at.r });
+    });
+    const pops = this.touch.el.querySelector<HTMLElement>('.touch-offers')!.style; pops.bottom = `${lies ? full.offers.bottom : h - Math.min(...taken.map((t) => t.top)) + 12}px`; pops.right = `${lies ? Math.max(safe.right + 14, ...taken.filter((t) => t.end > line + 2).map((t) => w - t.x + 12)) : full.offers.right}px`;
   }
   private makeRocker(action: string): HTMLElement {
     const el = document.createElement('div'), signal = this.off.signal, zoom = action === 'zoom', a = this.input.need(action, ['axis'], 'touch rocker');

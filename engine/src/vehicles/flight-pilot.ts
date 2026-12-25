@@ -43,6 +43,10 @@ export function stripOf(r: Route, reverse = false): Strip {
   const a = r.at(reverse ? r.length : 0).point, b = r.at(reverse ? 0 : r.length).point, l = Math.max(1, Math.hypot(b.x - a.x, b.z - a.z)), dx = (b.x - a.x) / l, dz = (b.z - a.z) / l;
   return { ax: a.x, ay: a.y, az: a.z, bx: b.x, by: b.y, bz: b.z, length: l, heading: Math.atan2(dx, -dz), dx, dz, slope: (b.y - a.y) / l };
 }
+/** Steepest angle (as a slope) from a point over the land ahead. */
+export function rising(land: (x: number, z: number) => number, x: number, y: number, z: number, dx: number, dz: number, far: number): number {
+  let most = -1; for (let d = 150; d <= far; d += 150) for (const s of [-0.12, 0, 0.12]) most = Math.max(most, (land(x + dx * d - dz * d * s, z + dz * d + dx * d * s) + 12 - y) / d); return most;
+}
 const along = (s: Strip, x: number, z: number) => (x - s.ax) * s.dx + (z - s.az) * s.dz;
 /** Metres right of the centre line. */
 const beside = (s: Strip, x: number, z: number) => -(x - s.ax) * s.dz + (z - s.az) * s.dx;
@@ -76,7 +80,7 @@ interface Approach { strip: Strip; /** Glide angle in radians, distance of the l
  */
 export class Pilot {
   phase: Phase = 'cruising';
-  readonly out: Sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0, boost: false, wheels: true };
+  readonly out: Sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0, brake: 0, flaps: 0, boost: false, wheels: true, steady: true };
   /** Tries at the present landing. */
   tries = 0;
   /** 0 clumsy .. 1 test pilot. */
@@ -175,9 +179,7 @@ export class Pilot {
   private wind(): XZ { return this.windAt ??= this.a.air.at(this.a.position.x, this.a.position.y + 10, this.a.position.z, 10, { turn: 0, e: 0, w: 0, s: 0, n: 0, dx: 0, dz: 0 }, { x: 0, y: 0, z: 0, density: 0, celsius: 0, cloud: 0, rough: 0 }); }
   private windAt: XZ | null = null;
   /** Steepest angle (as a slope) from a point over the land ahead. */
-  private obstacle(x: number, y: number, z: number, dx: number, dz: number, far: number): number {
-    let most = -1; for (let d = 150; d <= far; d += 150) for (const s of [-0.12, 0, 0.12]) most = Math.max(most, (this.a.land(x + dx * d - dz * d * s, z + dz * d + dx * d * s) + 12 - y) / d); return most;
-  }
+  private obstacle(x: number, y: number, z: number, dx: number, dz: number, far: number): number { return rising((a, b) => this.a.land(a, b), x, y, z, dx, dz, far); }
   /** Back to the start of the strip and round, at a brisk walk. */
   private taxi(): void {
     const a = this.a, p = a.position, s = this.here!, o = this.out, d = along(s, p.x, p.z), off = beside(s, p.x, p.z), g = this.goal; if (g?.do === 'land' && d > 0 && d < s.length + 40 && Math.abs(off) < 40) { const q = stripOf(g.route); if (Math.abs(q.ax - s.ax) + Math.abs(q.az - s.az) < 3 || Math.abs(q.bx - s.ax) + Math.abs(q.bz - s.az) < 3) { o.throttle = 0; o.brake = 1; if (a.now.ground < 0.5) this.phase = 'stopped'; return; } }
@@ -495,7 +497,7 @@ export class Pilot {
 /** Flies a helicopter: up, over the hills, slower and slower, down on the spot. Uses the same stick, pedals and lever as a player. */
 export class RotorPilot {
   phase: Phase = 'cruising';
-  readonly out: Sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0.5, brake: 0, flaps: 0, boost: false, wheels: true };
+  readonly out: Sticks = { roll: 0, pitch: 0, yaw: 0, throttle: 0.5, brake: 0, flaps: 0, boost: false, wheels: true, steady: true };
   tries = 0;
   private a: Flown;
   private goal: Goal | null = null;

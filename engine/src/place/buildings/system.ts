@@ -10,7 +10,33 @@ import type { Space } from './space.ts';
 import { mow, type Sod } from './turf.ts';
 import { Ways } from './ways.ts';
 
-export interface RoomLamp { lamp: Lamp; level: number; /** Kelvin, lumens and flicker stay with the lamp. */ works: boolean }
+export interface RoomLamp { lamp: Lamp; level: number; /** Kelvin, lumens and flicker stay with the lamp. */ works: boolean; /** What the switch on the wall does not work: a television has its own, a candle has none. */ own?: boolean }
+/** What hangs on the electricity of one house. Without it nothing of that burns, whatever a switch, the hour or the game says; when it comes back, everything is as it was meant to be. */
+export class Mains {
+  private live = true;
+  /** How each lamp is meant to be while there is no power. */
+  private lamps = new Map<Lamp, boolean>();
+  private glows: { m: { emissiveIntensity: number }; rated: number; lamp: Lamp | null }[] = [];
+  /** Tells the glowing materials of this house from those of others. */
+  readonly id: string;
+  constructor(id: string) { this.id = id; }
+  wire(lamp: Lamp): void { this.lamps.set(lamp, lamp.on); }
+  /** Something that glows with electricity: always, or with its lamp. It must be of this house alone. */
+  glow(m: { emissiveIntensity: number }, rated: number, lamp: Lamp | null = null): void { if (!this.glows.some((q) => q.m === m)) this.glows.push({ m, rated, lamp }); m.emissiveIntensity = rated; }
+  /** Switches a lamp, or remembers it until the power is back. */
+  set(lamp: Lamp, on: boolean): void { if (this.live || !this.lamps.has(lamp)) lamp.on = on; else this.lamps.set(lamp, on); }
+  get on(): boolean { return this.live; }
+  set on(v: boolean) {
+    v = !!v; if (v === this.live) return; this.live = v;
+    for (const [l, meant] of this.lamps) if (v) l.on = meant; else { this.lamps.set(l, l.on); l.on = false; }
+    this.keep();
+  }
+  /** Every step and before every picture: whoever switched a lamp on by hand meant it for later. */
+  keep(): void {
+    if (!this.live) for (const l of this.lamps.keys()) if (l.on) { this.lamps.set(l, true); l.on = false; }
+    for (const q of this.glows) { const e = this.live && (q.lamp?.on ?? true) ? q.rated : 0; if (q.m.emissiveIntensity !== e) q.m.emissiveIntensity = e; }
+  }
+}
 /** One finished building: what the system needs to run it. */
 export interface Building {
   root: Object3D; plan: Plan; doors: Door[]; names: string[];
@@ -18,6 +44,7 @@ export interface Building {
   portals: { a: number; b: number; axis: 'x' | 'z'; c: number; from: number; to: number; level: number; door: Door | null; window: boolean }[];
   zones: Map<string, Object3D>; zoneOf: (room: number) => string;
   tvs: { lamp: Lamp; seed: number }[];
+  mains: Mains;
   /** Stairs outside that lead onto the roof: points from foot to head, on the plan. */
   outer?: readonly (readonly [number, number, number])[][];
   /** Free floor of every room. */
@@ -64,22 +91,27 @@ export class Buildings implements System {
   step(dt: number): void {
     const t = this.g.time;
     if (this.count % 30 === 0) { const now = this.g.sky.night; if (this.dark !== null && this.dark !== now) for (const f of this.dusk) f(now); this.dark = now; }
+    if (this.count % 10 === 0) { const s = (this.g as any).made?.get('sound'), p = this.g.cam.position; if (s) s.powerless = this.all.some((b) => !b.mains.on && this.room(b, p) >= 0); } // the fridge in the surroundings falls silent
     for (const b of this.all) {
+      b.mains.keep();
       for (const d of b.doors) { d.step(dt); if (this.count % 6 === 0 && !d.locked && !d.moving && d.angle < 70) this.pass(d); }
       for (const s of b.tvs) if (s.lamp.on && this.count % 2 === 0) { const k = Math.floor(t * 0.7 + s.seed) * 12.9898, cut = Math.abs(Math.sin(k) * 43758.5453) % 1; s.lamp.level = 0.55 + cut * 0.6 + Math.sin(t * 9 + s.seed) * 0.05; }
     }
     this.count++;
   }
-  /** People open doors they walk up to. The autopilot presses the button like a player, unless the game has none for it. */
+  /**
+   * People open the doors their way leads through. Whoever only stands near one, crouches or fidgets behind it in his closet leaves it shut.
+   * The player has a button for it, and so has the autopilot, unless the game has none.
+   */
   private pass(d: Door): void {
     const comes = (p: Vector3, vx: number, vz: number) => { const x = d.position.x - p.x, z = d.position.z - p.z, l = Math.hypot(x, z); return Math.abs(p.y - d.position.y) < 1.2 && l < 2 && (l < 0.75 || (vx * x + vz * z) / l > 0.25 * Math.hypot(vx, vz) + 0.12); };
-    const people = (this.g as any).made?.get('people')?.all as { position: Vector3; speed: number; heading: number; alive: boolean }[] | undefined;
-    if (people) for (const p of people) { const a = (p.heading * Math.PI) / 180; if (p.alive && p.speed > 0.15 && comes(p.position, Math.sin(a) * p.speed, -Math.cos(a) * p.speed)) return void d.open(d.towards(p.position) ? 0.45 : 0.7); }
-    const me = this.g.player as any;
+    const me = this.g.player as any, people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null }[] | undefined;
+    if (people) for (const p of people) if (p !== me.person && p.alive && p.trip && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
     if (this.g.auto && !me.vehicle && !this.g.input.actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) d.open(0.6);
   }
 
   frame(): void {
+    for (const b of this.all) b.mains.keep();
     if (this.sods.length) mow(this.sods, this.g.engine.eye.position, v);
     if (!this.culling || !this.all.length) return;
     const e = this.g.engine, eyes = [e.eye, ...e.extra.filter((x) => x.on).map((x) => x.eye)];
@@ -131,13 +163,34 @@ export class Buildings implements System {
 
   /** Room a point stands in; -1 when it is not in this building. */
   room(b: Building, p: Vector3): number { return this.ways.room(b, p); }
+  /** The same, but a doorway belongs to the nearer of its rooms, and the threshold of the house to the room inside. */
+  roomNear(b: Building, p: Vector3): number {
+    const i = this.room(b, p); if (i >= 0) return i;
+    const l = b.root.worldToLocal(new Vector3().copy(p));
+    for (const q of b.portals) {
+      const L = b.plan.levels[q.level], along = q.axis === 'x' ? l.x : l.z, off = (q.axis === 'x' ? l.z : l.x) - q.c, near = off < 0 ? q.a : q.b;
+      if (!q.window && l.y > L.y - 0.4 && l.y < L.y + L.height && along > q.from - 0.05 && along < q.to + 0.05 && Math.abs(off) < (near < 0 ? 0.32 : 0.12)) return near >= 0 ? near : off < 0 ? q.b : q.a;
+    }
+    return -1;
+  }
+  /** Rooms one can get to on foot from a place, as the doors stand now: a locked one is no obstacle if it can be kicked in. */
+  within(b: Building, from: Vector3): Set<number> { return flood(b, this.roomNear(b, from)); }
+  /** The same for somebody who comes from the street, or, if the house is sealed, for whoever is in the largest part of it. */
+  open(b: Building): Set<number> { const list = [flood(b, -1), ...b.names.map((_, i) => flood(b, i))]; return list[0].size > 1 ? list[0] : list.sort((p, q) => q.size - p.size)[0]; }
   end(): void { Buildings.of.delete(this.g.engine); }
 }
+/** Everything that hangs together by doorways and stairs. -1 is outdoors, -3 a roof or terrace. */
+function flood(b: Building, from: number): Set<number> {
+  const seen = new Set([from]), list = [from], links: [number, number][] = b.portals.filter((p) => !p.window && !(p.door?.locked && p.door.strength <= 0)).map((p) => (p.level > 0 ? [p.a < 0 ? -3 : p.a, p.b < 0 ? -3 : p.b] : [p.a, p.b]));
+  for (const s of b.plan.stairs) links.push([s.room, b.plan.at(s.level + 1, (s.rect[0] + s.rect[2]) / 2, (s.rect[1] + s.rect[3]) / 2)]);
+  if (b.outer?.length) links.push([-1, -3]);
+  while (list.length) { const r = list.pop()!; for (const [p, q] of links) for (const [x, y] of [[p, q], [q, p]]) if (x === r && !seen.has(y)) { seen.add(y); list.push(y); } }
+  return seen;
+}
 /** A lamp outdoors: burns in the dark, whenever that comes. */
-export function atDusk(g: Game, lamp: Lamp, night: boolean, works: boolean): void { lamp.on = night && works; Buildings.get(g).dusk.push((n) => { lamp.on = n && works; }); }
-/** The click of a switch and what it does. */
-export function toggle(g: Game, lamps: RoomLamp[], at: Vector3, on?: boolean): void {
-  const now = on ?? !lamps.some((l) => l.lamp.on);
-  for (const l of lamps) l.lamp.on = now && l.works;
+export function atDusk(g: Game, lamp: Lamp, night: boolean, works: boolean, mains?: Mains): void { lamp.on = night && works; mains?.wire(lamp); Buildings.get(g).dusk.push((n) => { if (mains) mains.set(lamp, n && works); else lamp.on = n && works; }); }
+/** The click of a switch and what it does: nothing while there is no power. The game itself may say how the lamps shall be afterwards. */
+export function toggle(g: Game, lamps: readonly RoomLamp[], at: Vector3, mains: Mains, on?: boolean): void {
+  if (mains.on || on !== undefined) { const now = on ?? !lamps.some((l) => l.lamp.on); for (const l of lamps) mains.set(l.lamp, now && l.works); }
   sfx(g, 'switch_light', at, 0.7);
 }

@@ -1,6 +1,6 @@
 import { slab } from './captions.ts';
-import type { Rect } from './corner.ts';
-import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, shadowText, type Size, W } from './lettering.ts';
+import { type Face, fit, type Ink, isJapanese, presence, ringText, romText, shadowText, W } from './lettering.ts';
+import { AIR, type Rect, type Room } from './room.ts';
 import { DISPLAY } from './rom.ts';
 import type { Style } from './style.ts';
 
@@ -47,32 +47,47 @@ export function bannerPhase(style: Style, t: number, length: number): number {
   return t < 1 && (t * 2) % 1 > 0.7 ? 0 : 1;
 }
 
-/** Where it may stand: between the columns at the top (`from`..`to`), else beside the taller one, else below both. */
-export interface Gap { from: number; to: number; top: number; beside: { from: number; to: number; top: number }; below: number }
+/** A message as it is set, and where. The box holds it also in the dark moments of blinking: whatever has to keep clear of it stays where it is. */
+export interface Placed extends Rect { rows: readonly string[]; size: number; /** Its middle, and its first line. */ mid: number; y: number }
+/** The lowest line it may begin on: across the middle of the picture, where the eyes are anyway. */
+const LOWEST = 214;
 
-/** Returns the place it takes, also in the dark moments of blinking: whatever has to keep clear of it stays where it is. */
-export function paintBanner(c: Ink, style: Style, text: string, color: BannerColor, k: number, gap: Gap): Rect {
-  const h = HANDS[style], paint = COLORS[color], jp = isJapanese(text), face: Face | null = jp ? 'gothic' : h.face, pad = h.bar ? 16 : 0, half = Math.min(W / 2 - gap.from, gap.to - W / 2) - 8 - pad, side = gap.beside, ways = settings(face === 'film' || jp ? text : text.toUpperCase());
-  const rom = (dx: number): Size => ({ rom: DISPLAY, dx, dy: 2 }), measure = (t: string, size: number): number => (face ? fit(c, t, face, size, 9999, { track: 0.02, word: 0.1 }).width : [...t].length * DISPLAY.w * size), wide = (rows: readonly string[], size: number): number => Math.max(...rows.map((r) => measure(r, size)));
+/**
+ * Finds the place for a message: on the line `head` between what stands there, as large as it can; else beside or below that, at last
+ * across the middle. In the fewest rows that fit. Null when there is no room for it.
+ */
+export function placeBanner(m: Ink, style: Style, text: string, room: Room, head: number, hard = false): Placed | null {
+  const h = HANDS[style], jp = isJapanese(text), face: Face | null = jp ? 'gothic' : h.face, pad = h.bar ? 16 : 0, ways = settings(face === 'film' || jp ? text : text.toUpperCase());
+  const measure = (t: string, size: number): number => (face ? fit(m, t, face, size, 9999, { track: 0.02, word: 0.1 }).width : [...t].length * DISPLAY.w * size), wide = (rows: readonly string[], size: number): number => Math.max(...rows.map((r) => measure(r, size)));
+  const high = (rows: number, size: number): number => rows * (face ? size * 0.98 : 44) + (h.bar ? 13 : 0), lines = [head, ...room.taken.filter((r) => !(hard && r.soft) && r.y1 + AIR > head && r.y1 + AIR <= LOWEST).map((r) => r.y1 + AIR).sort((a, b) => a - b)];
+  m.save(); m.textBaseline = 'alphabetic'; m.textAlign = 'left';
+  let found: Placed | null = null;
+  search: for (const y of lines) for (const least of [h.size, h.least]) for (const rows of ways) {
+    const tall = high(rows.length, h.size) + 4, lean = h.leans ? tall * 0.2 : 0, full = wide(rows, h.size), gaps = room.gaps(y, y + tall, 24, W - 24, { hard }), near = (g: { from: number; to: number }): number => Math.max(0, g.from - W / 2, W / 2 - g.to);
+    for (const g of gaps.sort((a, b) => near(a) - near(b) || b.to - b.from - (a.to - a.from))) {
+      const space = Math.min(g.to - g.from, 592) - 6 - 2 * (pad + lean), size = Math.min(h.size, (h.size * space) / full); if (size < least) continue;
+      const w = wide(rows, size) + pad * 2, deep = high(rows.length, size), mid = Math.min(g.to - w / 2 - lean - 6, Math.max(g.from + w / 2 + lean, W / 2));
+      found = { rows, size, mid, y, x0: mid - w / 2 - lean, x1: mid + w / 2 + lean + 6, y0: y, y1: y + deep + 4 }; break search;
+    }
+  }
+  if (!found && hard) { const rows = ways[ways.length - 1], size = Math.min(h.size, (h.size * 528) / wide(rows, h.size)), w = wide(rows, size) + pad * 2; found = { rows, size, mid: W / 2, y: LOWEST, x0: W / 2 - w / 2, x1: W / 2 + w / 2 + 6, y0: LOWEST, y1: LOWEST + high(rows.length, size) + 4 }; }
+  m.restore();
+  return found;
+}
+/** Draws it, `k` of the way there. */
+export function paintBanner(c: Ink, style: Style, color: BannerColor, k: number, { rows, size, mid, y, x0, x1 }: Placed): void {
+  if (k <= 0) return;
+  const h = HANDS[style], paint = COLORS[color], jp = rows.some(isJapanese), face: Face | null = jp ? 'gothic' : h.face, pitch = face ? size * 0.98 : 44, high = rows.length * pitch + (h.bar ? 13 : 0), lean = h.leans ? (high + 4) * 0.2 : 0, x = x0 + lean, w = x1 - 6 - lean - x;
   c.save(); c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.globalAlpha = k;
-  /** The fewest rows that go into `room`, at full size or a little smaller. */
-  const into = (room: number): { rows: string[]; size: number } | null => { for (const least of [h.size, h.least]) for (const rows of ways) { const s = Math.min(h.size, (h.size * room) / wide(rows, h.size)); if (s >= least) return { rows, size: s }; } return null; };
-  let set = into(half * 2), y = gap.top, mid = W / 2;
-  if (!set && (set = into(side.to - side.from - pad * 2 - 16))) { y = side.top; mid = (side.from + side.to) / 2; }
-  if (!set) { y = gap.below; const rows = ways[ways.length - 1]; set = into(528) ?? { rows, size: (h.size * 528) / wide(rows, h.size) }; }
-  const { rows, size } = set;
-  const pitch = face ? size * 0.98 : 44, high = rows.length * pitch + (h.bar ? 13 : 0), w = wide(rows, size) + pad * 2, x = mid - w / 2, place: Rect = { x0: x - (h.leans ? high * 0.2 : 0), x1: x + w + (h.leans ? high * 0.2 : 0) + 6, y0: y, y1: y + high + 4 };
-  if (k <= 0) { c.restore(); return place; }
   if (h.bar) {
     const bar = (dx: number, dy: number, fill: string): void => { c.fillStyle = fill; if (h.leans) slab(c, x + dx, y + dy, w, high); else c.fillRect(x + dx, y + dy, w, high); };
     bar(5, 6, '#050507'); bar(0, 0, paint.fill); if (!h.leans) { c.fillStyle = 'rgba(255,255,255,.28)'; c.fillRect(x, y, w, 3); c.fillStyle = 'rgba(0,0,0,.34)'; c.fillRect(x, y + high - 4, w, 4); }
   }
   rows.forEach((r, i) => {
-    if (!face) { romText(c, rom(size), r, mid, y + i * pitch, { fill: paint.letter, centre: true }); return; }
-    const f = fit(c, r, face, size, 540, { min: size * 0.9, track: 0.02, word: 0.1 }), left = mid - f.width / 2, base = y + (h.bar ? 5 : 0) + (i + 0.8) * pitch;
+    if (!face) { romText(c, { rom: DISPLAY, dx: size, dy: 2 }, r, mid, y + i * pitch, { fill: paint.letter, centre: true }); return; }
+    const f = fit(c, r, face, size, 592, { min: size * 0.9, track: 0.02, word: 0.1 }), left = mid - f.width / 2 + (h.leans ? lean * (1 - (2 * (i + 0.5)) / rows.length) * 0.8 : 0), base = y + (h.bar ? 5 : 0) + (i + 0.8) * pitch;
     if (h.bar) { c.save(); c.fillStyle = paint.ink; c.translate(left, base); c.scale(f.squeeze, 1); c.fillText(r, 0, 0); c.restore(); }
     else if (jp) ringText(c, r, left, base, paint.letter, [['#0a0a0a', 11]], f.squeeze); else shadowText(c, r, left, base, paint.letter, 3, f.squeeze);
   });
   c.restore();
-  return place;
 }

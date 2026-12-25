@@ -23,6 +23,11 @@ def fast(x,win=.125):
 def rmsA(x): return float(np.sqrt((aweight(x)**2).mean()+1e-18))
 def env(x,hop=.005,win=.015):
     h=int(hop*SR); w=int(win*SR); c=np.cumsum(np.concatenate([[0],np.concatenate([np.zeros(w//2),x,np.zeros(w)])**2])); i=np.arange(0,len(x),h); return db(np.sqrt((c[i+w]-c[i])/w+1e-14)),h
+def clean(x,over=3,least=.08,n=1024):
+    """takes the steady noise of room and recorder away. Its print comes from the quietest eighth of the clip, so only for clips that have quiet moments"""
+    f,t,S=signal.stft(x,SR,nperseg=n,noverlap=n*3//4); P=np.abs(S)**2; e=P[3:].sum(0); live=e>e.max()*1e-9; q=live&(e<=np.percentile(e[live],12)); N=P[:,q].mean(1,keepdims=True)
+    k=lambda a,m,ax: np.apply_along_axis(lambda v: np.convolve(v,np.ones(m)/m,"same"),ax,a)
+    g=np.sqrt(np.clip(1-over*N/np.maximum(k(k(P,5,0),3,1),1e-20),least**2,1)); return signal.istft(S*k(g,3,1),SR,nperseg=n,noverlap=n*3//4)[1][:len(x)]
 def fades(x,i=.002,o=.03):
     x=x.copy(); a=min(int(i*SR),len(x)//4); b=min(int(o*SR),len(x)//2)
     if a: x[:a]*=np.linspace(0,1,a)

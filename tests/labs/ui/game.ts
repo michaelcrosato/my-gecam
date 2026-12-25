@@ -10,6 +10,7 @@ import type { Board, Ui } from 'gecam/ui/index.ts';
  */
 const ask = new URLSearchParams(globalThis.location?.search ?? ''), set = (globalThis as any).__gecamTools?.args ?? {}, query = (k: string, d?: string): any => set[k] ?? ask.get(k) ?? d;
 
+if (globalThis.location) (globalThis as any).__write = write; // for tests that draw as a game does
 const spec = game({
   title: query('title', 'TAPE 4'),
   subtitle: query('subtitle', 'Tanner Creek, October 21 to 23'),

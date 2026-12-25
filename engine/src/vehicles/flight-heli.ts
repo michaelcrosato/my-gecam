@@ -1,7 +1,8 @@
 import { Quaternion, Vector3 } from 'three/webgpu';
 import { type Air, flatLand, type Sample, stillAir } from './flight-air.ts';
 import type { RotorSpec } from './flight-types.ts';
-import { type Floor, type Knock, Leg, type Sticks, wrap } from './flight.ts';
+import { met } from './flight-easy.ts';
+import { type Floor, type Knock, Leg, PARTS, type Sticks, wrap } from './flight.ts';
 
 const RAD = Math.PI / 180, G = 9.81, clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 
@@ -36,6 +37,7 @@ export class HeliFlight {
   onGround = false;
   aloft = 0;
   ground: (x: number, z: number, from: number) => Floor;
+  open: (x: number, y: number, z: number) => boolean = () => false;
   shoes: 'wheels' | 'skis' = 'wheels';
   wetness = 0;
   /** Rotor: share of its normal speed, thrust as a share of the weight, power used as a share of what the turbine has. */
@@ -50,6 +52,7 @@ export class HeliFlight {
   private land = flatLand();
   private under: Floor = { y: 0, normal: { x: 0, y: 1, z: 0 }, surface: 'grass' };
   private corners: { part: string; x: number; y: number; z: number; hit: boolean }[];
+  private rise = -99; private deck = -99; private tick = 0;
   private hold = { yaw: 0, keep: false, height: 0, level: false, x: 0, z: 0, here: false, trim: 0 };
   private rock = 0;
   private ux = 0; private uz = 0;
@@ -70,14 +73,18 @@ export class HeliFlight {
     this.quaternion.setFromAxisAngle(UP, -heading * RAD); this.spin.set(0, 0, 0); this.knocks.length = 0; this.hold.keep = this.hold.here = this.hold.level = false; const e = this.engines[0]; e.warm();
     if (speed > 1 || (!floor && speed >= 0)) { this.position.set(x, y, z); this.velocity.set(Math.sin(heading * RAD) * speed, 0, -Math.cos(heading * RAD) * speed); this.rotor = 1; e.rpm = 100; this.sticks.throttle = 0.5; this.collective = 0.5; this.onGround = false; this.aloft = 10; this.hold.height = y; this.hold.level = true; }
     else { const low = -this.spec.feet[0][1]; if (floor) this.quaternion.premultiply(q1.setFromUnitVectors(UP, v1.set(floor.normal.x, floor.normal.y, floor.normal.z))); this.position.set(x, y + low - 0.05, z); this.velocity.set(0, 0, 0); this.rotor = 0.62; this.sticks.throttle = 0; this.collective = 0; this.onGround = true; this.aloft = 0; }
-    for (const l of this.legs) { l.dx = l.dy = 0; } this.hold.yaw = heading * RAD; this.air.at(x, y, z, 30, this.land, this.sample); this.read(1 / 60);
+    for (const l of this.legs) { l.dx = l.dy = 0; } this.hold.yaw = heading * RAD; this.air.at(x, y, z, 30, this.land, this.sample); this.under = floor ?? this.ground(x, z, y + 2); this.read(1 / 60);
   }
 
   step(dt: number): void {
     const p = this.position, n = this.now, N = 4, h = dt / N; n.time += dt; this.knocks.length = 0;
     this.under = this.ground(p.x, p.z, p.y + 2); this.ux = p.x; this.uz = p.z; if (p.y - this.under.y < 9) for (const l of this.legs) { v1.set(...l.spec.at).applyQuaternion(this.quaternion).add(p); l.floor = this.ground(v1.x, v1.z, v1.y + 1.4); l.fx = v1.x; l.fz = v1.z; } else for (const l of this.legs) { l.floor = this.under; l.fx = p.x; l.fz = p.z; }
     this.air.terrain(p.x, p.z, this.land); const a = this.air.at(p.x, p.y, p.z, p.y - this.under.y, this.land, this.sample);
+    // For hands that are no pilot's: how fast it has to climb to stay clear of the land in front, with room and with next to none.
+    if (this.assist !== 'gentle' || this.sticks.steady) this.rise = this.deck = -99; else if (this.tick++ % 6 === 0) { const v = this.velocity; this.rise = this.deck = -99; if (n.ground > 1) for (const t of [0.8, 1.7, 3, 4.6, 6.5, 9, 13]) { const far = t + this.spec.rotor.radius / n.ground, y = met(this, p.x + v.x * far, p.z + v.z * far) - p.y; // the blades get there first
+ this.rise = Math.max(this.rise, (y + 3 + Math.min(7, t * 2)) / t); this.deck = Math.max(this.deck, (y + 2.4 + t * 0.4) / t); } }
     for (let i = 0; i < N; i++) this.slice(h, a.density);
+    if (this.fuel[0] + this.fuel[1] < this.spec.fuel * 0.006) this.fuel[0] = this.fuel[1] = 0; // the last drops never reach the engine
     const f = this.fuel, burn = this.engines[0].flow * dt * 0.5 * this.thirst; f[0] = Math.max(0, f[0] - burn); f[1] = Math.max(0, f[1] - burn); this.read(dt);
   }
 
@@ -89,12 +96,13 @@ export class HeliFlight {
     if (this.assist === 'gentle' && !this.wrecked) {
       const o = this.hold, free = Math.abs(st.roll) < 0.06 && Math.abs(st.pitch) < 0.06, H = n.heading * RAD, fwd = v.x * Math.sin(H) - v.z * Math.cos(H), side = v.x * Math.cos(H) + v.z * Math.sin(H); let roll = st.roll * 32 * RAD, pitch = st.pitch * 24 * RAD;
       if (free && !this.onGround) { // let go: it slows down and stands still in the air
-        if (n.ground < 13) { if (!o.here && n.ground < 1.4) { o.here = true; o.x = this.position.x; o.z = this.position.z; } let vx = 0, vz = 0; if (o.here) { vx = clamp((o.x - this.position.x) * 0.35, -2, 2); vz = clamp((o.z - this.position.z) * 0.35, -2, 2); } const wf = vx * Math.sin(H) - vz * Math.cos(H), ws = vx * Math.cos(H) + vz * Math.sin(H); pitch = clamp((fwd - wf) * 0.045, -0.2, 0.22); roll = clamp((ws - side) * 0.05, -0.22, 0.22); } else { roll = 0; pitch = clamp(-0.012 - 0.0011 * fwd, -0.09, 0); o.here = false; }
+        if (n.ground < 13 || (st.throttle < 0.35 && n.height < 14)) { /* slow, or on its way down to the ground */ if (!o.here && n.ground < 1.4) { o.here = true; o.x = this.position.x; o.z = this.position.z; } let vx = 0, vz = 0; if (o.here) { vx = clamp((o.x - this.position.x) * 0.35, -2, 2); vz = clamp((o.z - this.position.z) * 0.35, -2, 2); } const wf = vx * Math.sin(H) - vz * Math.cos(H), ws = vx * Math.cos(H) + vz * Math.sin(H); pitch = clamp((fwd - wf) * 0.045, -0.2, 0.22); roll = clamp((ws - side) * 0.05, -0.22, 0.22); } else { roll = 0; pitch = clamp(-0.012 - 0.0011 * fwd, -0.09, 0); o.here = false; }
       } else o.here = false;
+      if (this.rise > 4 && !this.onGround) pitch = Math.max(pitch, clamp((this.rise - 4.8) * 0.06, -0.05, 0.36)); // too steep to climb over at this speed: slower
       if (this.onGround) { roll *= 0.25; pitch *= 0.25; }
       const kp = 5.2, kd = 2.3; cx = clamp((pitch - theta) * kp * 0.55 - w.x * kd * 0.42, -1, 1); cz = clamp((roll - phi) * kp * 0.5 + w.z * kd * 0.36, -1, 1);
       // The lever in the middle holds the height; up and down from there is climbing and sinking.
-      const ask = Math.abs(st.throttle - 0.5) < 0.07 ? 0 : (st.throttle - 0.5 - Math.sign(st.throttle - 0.5) * 0.07) / 0.43; if (this.onGround && st.throttle < 0.56) { coll = Math.min(this.collective, st.throttle * 0.5); o.level = false; } else { if (ask !== 0) { o.level = false; } else if (!o.level && Math.abs(v.y) < 0.8) { o.level = true; o.height = this.position.y; } const vy = ask > 0 ? ask * 6.5 : ask * 5.5 * (n.height < 14 ? clamp((n.height - 1) / 13, 0.16, 1) : 1), want = o.level ? clamp((o.height - this.position.y) * 0.55, -2.5, 2.5) : vy; o.trim = clamp(o.trim + (want - v.y) * h * 0.09, -0.3, 0.35); coll = clamp(this.carry * (1 / Math.max(0.6, Math.cos(phi) * Math.cos(theta))) ** 0.7 + (want - v.y) * 0.075 + o.trim, 0.02, 1); }
+      const ask = Math.abs(st.throttle - 0.5) < 0.07 ? 0 : (st.throttle - 0.5 - Math.sign(st.throttle - 0.5) * 0.07) / 0.43; if (this.onGround && st.throttle < 0.56) { coll = Math.min(this.collective, st.throttle * 0.5); o.level = false; } else { if (ask !== 0) { o.level = false; } else if (!o.level && Math.abs(v.y) < 0.8) { o.level = true; o.height = this.position.y; } const vy = ask > 0 ? ask * 6.5 : ask * 5.5 * (n.height < 14 ? clamp((n.height - 1) / 13, 0.16, 1) : 1), over = Math.min(9, ask < -0.2 ? this.deck : this.rise), level = o.level ? clamp((o.height - this.position.y) * 0.55, -2.5, 2.5) : vy, want = Math.max(level, over); if (o.level && over > level) o.height = Math.max(o.height, this.position.y); o.trim = clamp(o.trim + (want - v.y) * h * 0.09, -0.3, 0.35); coll = clamp(this.carry * (1 / Math.max(0.6, Math.cos(phi) * Math.cos(theta))) ** 0.7 + (want - v.y) * 0.075 + o.trim, 0.02, 1); }
       // Engine gone: lever down, let the air keep the rotor turning, and spend that turning on the last metres.
       if (this.aloft > 0.3 && !(e.on && e.health > 0.25 && this.fuel[0] > 0.01)) { const near = n.height - 1.5; coll = near < 9 ? clamp(this.collective + (Math.max(0.8, near * 0.62) * -1 - v.y) * h * 1.5, 0, 1) : clamp((this.rotor - 0.93) * 2.2, 0, 0.3); o.trim = 0; if (free && n.tas > 14) pitch = near < 26 && near > 6 ? 0.2 : clamp((n.tas - 31) * 0.012, -0.12, 0.12); }
       const ask2 = clamp(st.yaw + (n.tas > 14 ? 0 : 0), -1, 1), rate = -w.y; if (Math.abs(ask2) > 0.05 || !o.keep) { o.yaw = H; o.keep = Math.abs(ask2) <= 0.05; } const turning = n.tas > 14 && !this.onGround ? (G / Math.max(14, n.tas)) * Math.tan(clamp(phi, -1, 1)) : 0; if (turning && Math.abs(phi) > 0.05) o.yaw = H;
@@ -133,14 +141,17 @@ export class HeliFlight {
     if (on) { if (this.aloft > 0.7 && hit) this.knocks.push({ kind: 'touch', part: 'skid', speed: vn0, surface: hit.surface, x: hit.fx, y: hit.floor.y, z: hit.fz }); this.aloft = 0; this.onGround = true; } else { this.aloft += h; if (this.aloft > 0.15) this.onGround = false; }
     const u = this.under, n = u.normal; for (const e of this.corners) { const at = v1.set(e.x, e.y, e.z).applyQuaternion(q), gy = u.y - (n.x * (p.x + at.x - this.ux) + n.z * (p.z + at.z - this.uz)) / n.y, deep = (gy - p.y - at.y) * n.y; if (deep <= 0) { if (deep < -0.4) e.hit = false; continue; } const vx = v.x + spin.y * at.z - spin.z * at.y, vy = v.y + spin.z * at.x - spin.x * at.z, vz = v.z + spin.x * at.y - spin.y * at.x, vn = vx * n.x + vy * n.y + vz * n.z; if (!e.hit) { e.hit = true; this.hurt(e.part, Math.max(0, -vn), Math.hypot(vx, vz), u.surface, p.x + at.x, gy, p.z + at.z); } push(at, clamp(this.mass * (90 * deep - 7 * vn), 0, this.mass * 90), n, vx, vy, vz, 0.5, 0.6); }
   }
-  hurt(part: string, into: number, past: number, surface: Floor['surface'], x: number, y: number, z: number): void {
-    const hard = into + past * 0.06, blade = part.startsWith('blade') || part.startsWith('wing'); this.knocks.push({ kind: 'strike', part, speed: Math.max(hard, blade ? 6 : 0), surface, x, y, z }); this.damage = Math.min(1, this.damage + (blade && this.rotor > 0.3 ? 1 : Math.max(0, hard - 1) * 0.15)); if (this.damage >= 1) this.wreck();
+  hurt(part: string, into: number, past: number, surface: Floor['surface'], x: number, y: number, z: number, what = surface === 'water' ? 'the water' : 'the ground'): void {
+    const how = `${PARTS[part] ?? 'it'} hit ${what}`;
+    const hard = into + past * 0.06, blade = part.startsWith('blade') || part.startsWith('wing'); this.knocks.push({ kind: 'strike', part, speed: Math.max(hard, blade ? 6 : 0), surface, x, y, z }); this.damage = Math.min(1, this.damage + (blade && this.rotor > 0.3 ? 1 : Math.max(0, hard - 1) * 0.15)); if (this.damage >= 1) this.wreck(how);
   }
-  wreck(): void { this.damage = 1; this.wrecked = true; this.engines[0].on = false; this.engines[0].health = 0; }
+  /** What broke that no pilot can mend, and what ended it: in words. */
+  broken = ''; ruin = '';
+  wreck(why: string): void { this.ruin ||= why; this.damage = 1; this.wrecked = true; this.engines[0].on = false; this.engines[0].health = 0; }
   private angles(): void { const n = this.now, q = this.quaternion, f = v1.set(0, 0, -1).applyQuaternion(q), r = v3.set(1, 0, 0).applyQuaternion(q), u = v4.set(0, 1, 0).applyQuaternion(q); n.pitch = Math.asin(clamp(f.y, -1, 1)) / RAD; n.bank = Math.atan2(-r.y, u.y) / RAD; n.heading = (Math.atan2(f.x, -f.z) / RAD + 360) % 360; }
   private read(dt: number): void {
     this.angles(); const n = this.now, v = this.velocity, a = this.sample, x = v.x - a.x, y = v.y - a.y, z = v.z - a.z, f = v1.set(0, 0, -1).applyQuaternion(this.quaternion); n.tas = Math.hypot(x, y, z); n.cas = Math.max(0, x * f.x + y * f.y + z * f.z) * Math.sqrt(a.density / 1.225); n.ground = Math.hypot(v.x, v.z); n.height = this.position.y - this.under.y; n.sink = -v.y; n.track = n.ground > 1 ? (Math.atan2(v.x, -v.z) / RAD + 360) % 360 : n.heading; n.gee = this.felt; n.turn = -this.spin.y / RAD; n.ball = clamp(-this.spin.z * 0.1 + (v2.set(x, y, z).applyQuaternion(q1.copy(this.quaternion).conjugate()).x) * -0.004, -0.4, 0.4); n.loose = this.rock; n.buffet += (this.rock - n.buffet) * Math.min(1, dt * 6); if (n.cas > this.spec.never * 1.1) this.damage = Math.min(1, this.damage + dt * 0.1);
-    if (this.damage >= 1 && !this.wrecked) this.wreck();
+    if (this.damage >= 1 && !this.wrecked) this.wreck('it flew too fast and came apart');
   }
 }
 const UP = new Vector3(0, 1, 0), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), v4 = new Vector3(), v5 = new Vector3(), q1 = new Quaternion();

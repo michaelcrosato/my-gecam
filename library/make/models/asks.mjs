@@ -62,18 +62,18 @@ export function closure(ids) { const all = new Set(), todo = [...ids]; while (to
 const STATES = ['tidy', 'lived_in', 'squalid', 'abandoned', 'christmas', 'birthday'], LIGHTS = ['some', 'on', 'off'], HOURS = ['1994-07-20 14:05', '1994-07-20 23:30', '1992-10-20 17:50', '1990-12-24 11:00', '1990-12-24 21:15'], ROOMS = ['living', 'dining', 'kitchen', 'bedroom', 'child', 'bathroom', 'hallway', 'laundry', 'basement', 'attic', 'garage', 'workshop', 'office', 'shop', 'storage', 'closet', 'empty'];
 /** Every documented option of every place with the values it may have. `undefined` leaves it out. */
 export const OPTIONS = (() => {
-  const home = { state: STATES, clutter: [undefined, 0, 0.5, 1], lights: LIGHTS }, shop = { ...home, front: [undefined, true] };
+  const TREES = [undefined, undefined, true, false, 1, 9], home = { state: STATES, clutter: [undefined, 0, 0.5, 1], lights: LIGHTS }, grown = { ...home, trees: TREES }, shop = { ...grown, front: [undefined, true] };
   /** Two storeys of rooms of all kinds, a few at a time; each may have a state of its own. */
   const list = (r) => { const w = r.pick([3, 4.2, 7]), d = r.pick([3, 4.4, 8]), some = r.shuffle([...ROOMS]).slice(0, 7); return [{ type: 'hallway', name: 'hall', at: [0, 0], size: [w * 4, 2.4] }, ...some.map((type, i) => ({ type, name: `room${i}`, at: [(i % 4) * w, i < 4 ? -d : 2.4], size: [w, d], ...(r.chance(0.4) ? { state: r.pick(STATES) } : {}) }))]; };
   /** Doors one may ask for by hand, of every make, from the hall into the first rooms. */
   const doors = (r) => r.shuffle(['panel', 'flush', 'front', 'glass', 'screen', 'boards', 'metal']).slice(0, 3).map((style, i) => ['hall', `room${i}`, { style, open: r.pick([0, 1]) }]), storeys = ['LLLLLKKK\nLLLLHHHH\nLLLLH^^H\nLLLLH^^H\nLLLLH^^H\nLLLLHHHH', 'BBBBBWWW\nBBBBHHHH\nBBBBHHHH\nCCCCHHHH\nCCCCHHHH\nCCCCHHHH'];
   return {
     rooms: { ...home, outside: ['brick', 'siding', 'stucco', 'concrete', 'none'], windows: [undefined, false], plan: [undefined, undefined, undefined, storeys], rooms: [undefined, list, list, list, list], doors: [undefined, doors], furniture: [undefined, undefined, undefined, false], height: [undefined, 3] },
-    house: { ...home, kind: ['colonial', 'ranch'], garden: [undefined, true, false], street: [undefined, true, false], cars: [undefined, 0, 4] },
-    rowhouse: { ...home, locked: [undefined, false], street: [undefined, true, false], cars: [undefined, 0, 5] },
-    cabin: home,
-    street: { kind: ['main', 'rowhouses', 'suburb', 'tokyo', 'desert'], length: [undefined, 60, 160], enter: [0, 1, 3], life: [undefined, 0, 1], cars: [undefined, 0, 9], open: [undefined, ['shop', 'diner', 'office']], crossroads: [undefined, true] },
-    town: { places: [undefined, ['diner', 'garden_centre', 'church', 'gas_station', 'shop'], []], length: [undefined, 90, 160], cars: [undefined, 0, 9], life: [undefined, 0, 1] },
+    house: { ...grown, kind: ['colonial', 'ranch'], garden: [undefined, true, false], street: [undefined, true, false], cars: [undefined, 0, 4] },
+    rowhouse: { ...grown, locked: [undefined, false], street: [undefined, true, false], cars: [undefined, 0, 5] },
+    cabin: grown,
+    street: { kind: ['main', 'rowhouses', 'suburb', 'tokyo', 'desert'], length: [undefined, 60, 160], enter: [0, 1, 3], life: [undefined, 0, 1], cars: [undefined, 0, 9], open: [undefined, ['shop', 'diner', 'office']], crossroads: [undefined, true], trees: TREES },
+    town: { places: [undefined, ['diner', 'garden_centre', 'church', 'gas_station', 'shop'], []], length: [undefined, 90, 160], cars: [undefined, 0, 9], life: [undefined, 0, 1], trees: TREES },
     desertTown: { length: [undefined, 90, 160], crossroads: [undefined, false], houses: [0, 1, 3] },
     shop, diner: shop, office: shop, warehouse: shop, gardenCentre: shop,
   };
@@ -84,5 +84,7 @@ export function drawn(kind, n, fixed = {}) {
   Object.assign(o, fixed);
   if (kind === 'rooms') { if (o.rooms) delete o.plan; else delete o.doors; } // the drawing or the list; and a hall to put doors into
   if (kind === 'street') { if (o.kind !== 'main') delete o.open; if (o.kind !== 'desert') delete o.crossroads; if (o.kind === 'tokyo') delete o.enter; }
+  if (o.trees > 0 && (kind === 'office' || kind === 'warehouse' || o.kind === 'tokyo' || o.kind === 'desert' || (o.front && kind !== 'gardenCentre'))) o.trees = false; // no soil there
+  if (kind === 'rowhouse' && o.street === false && o.trees > 1) o.trees = 1;
   return { options: o, at: { seed: n + 1, time: HOURS[Math.floor(r.next() * HOURS.length)] } };
 }

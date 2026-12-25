@@ -1,5 +1,5 @@
 // The asset library: index, search, and which ids a game needs.
-import fs from 'node:fs'; import path from 'node:path';
+import fs from 'node:fs'; import path from 'node:path'; import { handled } from '../../engine/src/sound/handling.ts';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
 
@@ -100,6 +100,8 @@ export function mayHappen(gameDir, items, parts) {
   if (onFoot || parts.has('people')) ids.push(...FEET, 'cloth_move', 'body_fall', 'creak_floor');
   if (onFoot) ids.push('breath_run', 'breath_panic', 'gasp', 'cough', 'crawl_brush', 'twig_snap', 'torch_switch');
   if (onFoot || parts.has('people') || parts.has('vehicles') || parts.has('weapons')) ids.push('impact_metal', 'impact_wood', 'impact_thud', 'glass_break', 'glass_bottle', 'splash', 'shovel_dirt', 'car_scrape', 'punch');
+  if (parts.has('weapons')) ids.push('gun_handling', 'gun_dry');
+  if (/\busable\s*\(/.test(text)) ids.push(...handled(text)); // 'Search', 'Open the drawer': the sound part lets hands be heard
   if (/\b(rain|storm)\b/.test(text)) ids.push('rain_light', 'rain_heavy', 'rain_roof', 'rain_car', 'thunder_far', 'thunder_close', 'wind_howl');
   return ids.filter((id) => Object.hasOwn(items, id));
 }

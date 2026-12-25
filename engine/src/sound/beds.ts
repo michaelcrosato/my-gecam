@@ -19,13 +19,15 @@ export interface Stage {
   readonly mic: Vector3;
 }
 export interface Bed { gain: number; /** 0 heard freely .. 1 through a wall. */ muffled: number; stop(fade: number): void }
-interface Weather { falling: number; snowing: boolean; wind: number; roof: number; car: number; leafy: boolean }
+interface Weather { falling: number; snowing: boolean; wind: number; roof: number; car: number; leafy: boolean; powerless: boolean }
+/** Surroundings that hang on the mains. */
+const ELECTRIC = new Set(['room_fridge', 'room_fluoro', 'room_hvac', 'room_office', 'transformer_hum']);
 
 /** Ambience and weather. */
 export class Beds {
   private s: Stage;
   private r: Random;
-  private now: { recipe: Recipe; gain: number; beds: { b: Bed; base: number; wind: number }[]; next: number[] } | null = null;
+  private now: { recipe: Recipe; gain: number; beds: { b: Bed; id: string; base: number; wind: number }[]; next: number[] } | null = null;
   private weather = new Map<string, Bed>();
   private gust = 0;
   private breeze = 1;
@@ -35,7 +37,7 @@ export class Beds {
     this.now?.beds.forEach((x) => x.b.stop(Math.max(0.05, seconds)));
     this.now = null;
     if (!recipe) return;
-    const beds = recipe.layers.flatMap(([id, g, wind = 0]) => { const b = this.s.bed(id, g * gain, seconds); return b ? [{ b, base: g * gain, wind }] : []; });
+    const beds = recipe.layers.flatMap(([id, g, wind = 0]) => { const b = this.s.bed(id, g * gain, seconds); return b ? [{ b, id, base: g * gain, wind }] : []; });
     this.now = { recipe, gain, beds, next: (recipe.events ?? []).map((e) => this.r.range(e.every[0] * 0.3, e.every[1])) };
   }
 
@@ -45,7 +47,7 @@ export class Beds {
     const n = this.now;
     if (n) {
       const wall = n.recipe.where === 'out' ? Math.max(w.roof, w.car) : 1 - Math.max(w.roof, w.car);
-      for (const x of n.beds) { x.b.gain = x.base * (1 - x.wind + x.wind * this.breeze); x.b.muffled = wall; }
+      for (const x of n.beds) { x.b.gain = w.powerless && ELECTRIC.has(x.id) ? 0 : x.base * (1 - x.wind + x.wind * this.breeze); x.b.muffled = wall; }
       n.recipe.events?.forEach((e, i) => {
         if ((n.next[i] -= dt) > 0) return;
         n.next[i] = this.r.range(e.every[0], e.every[1]); const a = this.r.range(0, Math.PI * 2), d = this.r.range(e.far[0], e.far[1]), up = e.up ? this.r.range(e.up[0], e.up[1]) : 0.5, m = this.s.mic;

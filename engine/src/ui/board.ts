@@ -48,7 +48,7 @@ export function chosen(rows: readonly BoardRow[], most = MOST_ROWS): BoardRow[] 
 }
 
 const pair = (v: string | [number, number]): string => (typeof v === 'string' ? v : `${v[0]}/${v[1]}`);
-export interface Room { /** Next free line on the left and on the right. */ left: number; right: number; /** Where the speed may stand, or null while a name covers it. */ foot: number | null; /** The dark half of blinking. */ dark: boolean; /** Down to which line the running order may go: it shows as many rows as fit, or none. */ floor: number; /** The right corner at the foot is taken: the speed goes to the left one. */ mirror: boolean }
+export interface Room { /** Next free line on the left and on the right. */ left: number; right: number; /** The line the speed stands on and its right end, or null while there is no room for it. */ foot: number | null; end: number; /** The dark half of blinking. */ dark: boolean; /** Down to which line the running order may go: it shows as many rows as fit, or none. */ floor: number }
 
 /** Draws it below what is there already on each side. Says which lines are free after that. */
 export function paintBoard(c: Ink, b: Board, look: BoardLook, room: Room): Placed {
@@ -57,6 +57,13 @@ export function paintBoard(c: Ink, b: Board, look: BoardLook, room: Room): Place
   const done = net ? paintNetwork(c, b, rows, room) : paintRace(c, b, rows, room);
   c.restore();
   return done;
+}
+/** The speed as it is shown, in figures and unit. */
+export const speedOf = (b: Board, look: BoardLook): [string, string] => { const mph = (b.unit ?? (look === 'network' ? 'mph' : 'km/h')) === 'mph', n = String(Math.round(Math.abs(b.speed ?? 0) / (mph ? 1.609344 : 1))); return [n, look === 'network' ? (mph ? 'MPH' : 'KM/H') : mph ? 'mph' : 'km/h']; };
+/** How wide that is, with three figures: a speed that passes a hundred moves nothing. */
+export function speedWide(c: Ink, b: Board, look: BoardLook): number {
+  const [n, u] = speedOf(b, look), three = n.padStart(3, '8').replace(/\d/g, '8'); c.save();
+  const wide = look === 'race' ? fit(c, three, 'race', 62, 240).width + 84 : fit(c, three, 'network', 54, W, { track: 0.02 }).width + fit(c, u, 'network', 27, W, { track: 0.02 }).width + 12; c.restore(); return wide;
 }
 function paintRace(c: Ink, b: Board, rows: readonly BoardRow[], room: Room): Placed {
   const x = 44, rowH = 30;
@@ -99,8 +106,7 @@ function paintRace(c: Ink, b: Board, rows: readonly BoardRow[], room: Room): Pla
   }
   if (b.speed !== undefined && room.foot !== null) {
     // Car videos put the speed over the road in big slanted figures.
-    const mph = b.unit === 'mph', n = String(Math.round(Math.abs(b.speed) / (mph ? 1.609344 : 1))), u = mph ? 'mph' : 'km/h', wide = fit(c, n, 'race', 62, 240).width; c.textAlign = 'right';
-    const end = room.mirror ? x + wide + 80 : W - x; ringText(c, n, end - 72, room.foot, '#f4f4f0', [['#0a0a0a', 11]]);
+    const { end } = room, [n, u] = speedOf(b, 'race'); fit(c, n, 'race', 62, 240); c.textAlign = 'right'; ringText(c, n, end - 72, room.foot, '#f4f4f0', [['#0a0a0a', 11]]);
     fit(c, u, 'broadcast', 28, 90); c.save(); c.transform(1, 0, -0.2, 1, end, room.foot); ringText(c, u, 0, 0, '#f5d633', [['#0a0a0a', 8]]); c.restore();
   }
   return { left: y, right: z, from, to };

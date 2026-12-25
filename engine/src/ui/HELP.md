@@ -1,18 +1,18 @@
 # g.ui - what is written on the screen
 
-Two layers. **In the picture** (stamps, captions, speech, readings, boards) goes through the tape and is in saved clips. **Over the
-picture** (goal, messages, prompts, questions, all screens) stays sharp and is not. Title, how to play, pause, settings, results,
-credits and the phone layout are there already: do not build your own. The title card gives way to the running demo after a few
-seconds, with everything your game writes: let the autopilot begin with something worth watching.
+Two layers. **In the picture** (stamps, captions, speech, readings, boards) goes through the tape and is in saved clips. **Over the picture** (goal, messages, prompts, questions, all
+screens) stays sharp and is not. Title, how to play, pause, settings, results, credits and the phone layout are there already: do not build your own. The title card gives way to the
+running demo after a few seconds, with everything your game writes: let the autopilot begin with something worth watching.
 
 ```ts
 g.ui.goal('Find the three reels');                    // under 60 letters; shown a while when it changes and again in the pause menu
-g.ui.tell('Hold {crouch} to hide', { title: 'Tip' }); // {action} becomes the player's own button, key or touch picture
-g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }); // big and short, at the top of the picture; ' - ' starts a new row
+g.ui.tell('Hold {crouch} to hide', { title: 'Tip' }); // {action} becomes the player's own button, key or touch picture; one way of it: {throttle+} {stick.back}
+g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }); // big and short, at the top or right below what stands there; ' - ' starts a new row
 g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district'); // name or place, in the style of the programme; can be waited for
 g.ui.subtitle('Did you hear that?', { who: 'Owen' }); // closed captions; person.say() does this by itself
 g.ui.gauge('battery', () => g.player.torch.battery, { warn: (v) => v < 0.2 });
 g.ui.gauge('rounds', () => g.weapons.current?.rounds ?? 0, { label: 'RDS', warn: (v) => v < 4 });
+g.ui.gauge('gap', () => metres, { range: [-180, 180] }); // a bar with two sides: 0 is marked, each half has its own shade
 g.run(function* () {
   const pick = g.ui.ask('Open the door?', { open: 'Open it', leave: 'Leave' }, { seconds: 8 });
   yield pick;                                         // pick.value: 'open', 'leave', or null when the time ran out
@@ -22,22 +22,21 @@ g.run(function* () {
 
 | call | options and defaults |
 |---|---|
-| `tell(text, o)` | `seconds` (by length), `title` |
+| `tell(text, o)` | `seconds` (by length), `title`. The same text again while it is up only keeps it longer |
 | `banner(text, o)` | `color` red, yellow, green, blue, white (yellow), `seconds` (about 3); `null` takes it away |
 | `caption(title, sub, o)` | `style` news, cops, documentary, race, home, network (follows the game's), `seconds` (about 4) |
 | `subtitle(text, o)` | `who` (named only when viewers cannot see who speaks), `seconds` = length of the voice. Directions like `[whisper]` are left out. Style `film` prints subtitles instead: without `who` it is a narrator, in italics |
-| `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar; `label`; `warn` blinks |
+| `gauge(id, read, o)` | three at most; `null` removes. While the reading is `''` or `null` it is gone, label and all. `battery`, `light`, `tape` have a picture. 0..1 with `bar: true` draws a bar, `range: [0, 200]` gives it other ends. With 0 between them, or a middle of your own (`[60, 90, 120]`), it has two sides and a pointer; `label`; `warn` blinks |
 | `ask(question, answers, o)` | 1 to 6 answers `{ id: 'text' }`; `seconds`. The player's own controls rest meanwhile. An autopilot gets the first answer unless it calls `g.ui.answer('leave')` |
-| `note(text, o)` | `kind` diary, letter, form (typed, `title` is its heading), postcard (`title` is the address, `' - '` a new row), label; `title`, `by` signs it, `hand: false` types it, `draw: (c, w, h) => {}` sketches below the text with the same pen, a map for example. About 230 letters a sheet, then the next one. The world and `g.time` stand still unless `pause: false` (the reading still counts in `--at` of `shot`); the controls rest either way |
+| `note(text, o)` | `kind` diary, letter, form (typed, `title` is its heading), postcard (`title` is the address, `' - '` a new row), label; `title`, `by` signs it, `hand: false` types it, `draw: (c, w, h) => {}` sketches below the text with the same pen, a map for example. A sheet holds about 270 letters, 180 with title and name; above a drawing 120, or 60 with title and name: with more the drawing gets a sheet of its own (366 x 330). Long titles take several rows. The world and `g.time` stand still unless `pause: false` (the reading still counts in `--at` of `shot`); the controls rest either way |
 
-**Look**: title, results, captions, banner and board share one, picked from camera and controls. Choose with `style` in game():
-`tape` cassette label (hi8, vhs) - `evidence` police label (dashcam, cctv, shooter) - `race` Japanese street-race video (onboard, drive) -
-`film` documentary (film16, film16color) - `station` local television, `station: '6'` (betacam) - `network` American sports of the
-1980s, `station: 'CTN'` (betacam with drive). Results: `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found'] })`, four lines.
-With `score: 1240` (and three lines) the best so far stands below, or NEW BEST. After a loss they offer "From Moose Bar" if the game called `g.checkpoint('Moose Bar', { strip: 2 })`, as the pause menu does.
+**Look**: title, results, captions, banner and board share one, picked from camera and controls. Choose with `style` in game(): `tape` cassette label (hi8, vhs) - `evidence` police label
+(dashcam, cctv, shooter) - `race` Japanese street-race video (onboard, drive) - `film` documentary (film16, film16color) - `station` local television, `station: '6'` (betacam) -
+`network` American sports of the 1980s, `station: 'CTN'` (betacam with drive). Results: `g.end({ won: true, title: 'You got out', lines: ['4 of 5 found'] })`, four lines. With `score:
+1240` (and three lines) the best so far stands below, or NEW BEST. After a loss they offer "From Moose Bar" after `g.checkpoint('Moose Bar')`.
 
-**Date stamps** belong to the camera: `g.cam.stamp('camcorder')` REC, counter and date; `'dashcam'` big clock with M and L; `'cctv'`
-camera name and date, `lines: () => ['CAM 03 LOBBY']`; `'bodycam'` one line, `lines: () => ['UNIT 2217']`. `corner: 'tl' | 'tr' | 'bl' | 'br'`.
+**Date stamps** belong to the camera: `g.cam.stamp('camcorder')` REC, counter and date; `'dashcam'` big clock with M and L; `'cctv'` camera name and date, `lines: () => ['CAM 03
+LOBBY']`; `'bodycam'` one line, `lines: () => ['UNIT 2217']`. `corner: 'tl' | 'tr' | 'bl' | 'br'`.
 
 **Racing**, asked ten times a second; leave out what you do not need. Your row stays visible in a long list; Japanese text is fine.
 ```ts
@@ -54,17 +53,18 @@ g.ui.caption('#43 Dale Rainey', 'Cedar Gap, Tennessee', { style: 'network' });  
 import { write } from 'gecam';
 g.ui.draw((c, time) => { c.scale(1.125, 1); write(c, 'WIND 14', 42, 316, { color: '#f6d31f', face: 'network' }); }, { every: 0.1 });
 ```
-`every` (seconds) keeps the last drawing in between; without it every picture costs 1 to 2 ms. `write(c, text, x, y, o)`: `size` 28, `face`
-broadcast network race gothic (Japanese) hand typewriter film, `color`, `align` left center right, `width` at most, `edge` shadow ring none.
-Also from 'gecam': `FACE` (font families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', x, y)`
-for camera lettering (DISPLAY, DECODER, MATRIX). Under size 22, or strokes under 3 units, nothing survives the tape. Taken already: boards and
-readings at the top left and right, banners at the top centre, names y 330 to 432, speech y 380 to 440 (24 to 84 while a name shows; in `film` 414 to 455,
-with `controls: 'fly'` 30 to 71, off the dials). When all of it does not fit, the running order steps back first, then the name, then readings.
+`every` (seconds) keeps the last drawing in between; without it every picture costs 1 to 2 ms. `write(c, text, x, y, o)` gives back the width it took: `x += write(...) + 8`. `size` 28,
+`face` broadcast network race gothic (Japanese) hand typewriter film, `color`, `align` left center right, `width` at most, `edge` shadow ring none. Also from 'gecam': `FACE` (font
+families), `fit`, `shadowText`, `ringText`, `thinText`, and `romText(c, { rom: DISPLAY, dx: 1.6, dy: 2 }, 'REC', x, y)` for camera lettering (DISPLAY, DECODER, MATRIX); all give back
+their width. Under size 22, or strokes under 3 units, nothing survives the tape.
 
-**Phones**: controls follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first;
-`pad: null, keys: null` takes an action away everywhere. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say
-who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() => suspects.filter((p) => p.alive))`. Never put bystanders in that list.
+**Room.** Nothing written covers anything else: readings, boards, names, speech, banners, prompts and messages go round each other, round a second picture and round what you draw
+yourself (looked at four times a second; more than 40 % of the picture is taken for scenery). So draw where it looks best, and leave the lower third to names and speech. Where not
+everything fits, the running order waits first, then a name's second line, readings, the name, the board; a message comes when there is a place for it.
+
+**Phones**: controls follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action
+away everywhere. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>
+suspects.filter((p) => p.alive))`. Never put bystanders in that list.
 
 **Also**: `g.ui.voice` is how loud the player is at the microphone, 0..1; reading it adds the switch to Settings, 0 until the player turns it on.
-Mistakes people make: long goals (nobody reads while running), a `tell` for what a prompt already says, `gauge(id, value)` instead of a
-function, calling `caption` for speech, reading `pick.value` before `yield pick`.
+Mistakes people make: long goals (nobody reads while running), a `tell` for what a prompt says, `gauge(id, value)` without a function, `caption` for speech, `pick.value` before `yield pick`.

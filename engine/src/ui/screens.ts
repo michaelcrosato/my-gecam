@@ -1,7 +1,7 @@
 import type { Genre, Results } from '../contract.ts';
 import { actionsOf } from '../core/game.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
-import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, setsOf } from '../input/index.ts';
+import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, setsOf } from '../input/index.ts';
 import { art, tally, type Card, ENDING, escape } from './art.ts';
 import { icon } from '../input/icons.ts';
 import type { Assist } from '../input/menu.ts';
@@ -45,7 +45,6 @@ export class GameScreens implements Screens {
   /** Holds every screen; the picture shows through. */
   private layer = div('screens');
   private veil = div('veil');
-  private hint = div('look');
   private thumbs: Thumbs | null = null;
   private stack: Menu[] = [];
   private screen: HTMLElement | null = null;
@@ -71,7 +70,7 @@ export class GameScreens implements Screens {
     this.hud = Hud.of(canvas, this.input);
     this.still = new Still(s.engine);
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading';
-    stage.append(this.layer, this.hint, this.veil);
+    stage.append(this.layer, this.veil);
     this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
     this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
@@ -129,16 +128,33 @@ export class GameScreens implements Screens {
     return planTouch(s.genre, actions, !asked?.size || (s.mode && !asked.has(MAIN[s.genre][0])) ? null : asked, { own: Object.keys(spec.actions ?? {}).filter((a) => a in actions), ...o });
   }
   /** What the game has read so far, in the demo and in the player's own runs. The menus' own actions say nothing about it: with them, a game that has read nothing yet would lose all its buttons. */
-  private known(s: ControlSet = this.set): Set<string> {
-    const { robot, demo } = this.hands, { mode } = s;
-    return new Set((mode ? [...robot.askedIn(mode), ...this.input.askedIn(mode)] : [...robot.asked, ...(demo ? [] : this.input.asked)]).filter((a) => !/^(ui[A-Z]\w*|pause)$/.test(a)));
+  private known(s: ControlSet = this.set, heard = false): Set<string> {
+    const { robot, demo } = this.hands, { mode } = s, made = (this.s.run as any)?.made;
+    const out = new Set((mode ? [...robot.askedIn(mode, heard), ...this.input.askedIn(mode, heard)] : [robot, ...(demo ? [] : [this.input])].flatMap((i) => [...i.asked, ...(heard ? i.heard : [])])).filter((a) => !/^(ui[A-Z]\w*|pause)$/.test(a)));
+    if (out.size && made?.get?.('weapons')?.grenades) out.add('grenade'); // only as long as he carries one
+    return out;
   }
-  /** How many actions the touch controls on the glass were chosen from, and for which mode. */
-  private planned = 0;
-  private laid: string | null = null;
+  /** Which actions the touch controls on the glass were chosen from, and for which mode and craft. */
+  private planned = '';
+  private laid = '';
+  /** The aircraft he flies, or else the one that waits for him. */
+  private get craft(): any { const p = (this.s.run as any)?.made?.get?.('player'); return [p?.vehicle, ...(p?.boarding?.keys() ?? [])].find((v) => v?.flight) ?? null; }
+  private get seat(): string { return `${this.set.mode} ${this.set.genre === 'fly' ? this.craft?.id : ''}`; }
+  /** A few buttons are named after what they do in this aircraft: a jet has other brakes than a bush plane. */
+  private christen(): void {
+    if (!this.sets.some((s) => s.genre === 'fly')) return;
+    const own = this.s.spec.actions ?? {}, ids = [...this.input.idsIn('plane'), ...this.input.idsIn(null)];
+    for (const [name, label] of Object.entries(fittings(this.craft))) { const id = ids.find((x) => x === name || x === `${name}@plane`); if (label && id && !(name in own)) { const a = this.input.need(id, null, 'how to play'); a.def = { ...a.def, label }; } }
+  }
+  /** Whoever has chosen in the settings how much an aircraft helps gets that in every one he takes; until then it is as the game has made it. */
+  private help(): void {
+    const { flyingHelp } = this.input.settings, v = (this.s.run as any)?.made?.get?.('player')?.vehicle, to = flyingHelp === 'on' ? 'gentle' : 'expert';
+    if (flyingHelp !== 'game' && v?.flight && v.assist !== to) v.assist = to;
+  }
   frame(dt: number): void {
+    if (this.phase === 'play' && !this.hands.demo) this.help();
     if (this.phase === 'play' && this.input.device === 'touch') { // out of the car: other buttons at once, whatever a finger still holds
-      const known = this.known(); if (this.laid !== this.set.mode || (known.size !== this.planned && !this.thumbs?.held)) this.controls(known);
+      const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);
     }
     if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
     if (this.phase === 'title') {
@@ -149,8 +165,7 @@ export class GameScreens implements Screens {
     }
     if (this.phase === 'pause') this.still.frame(dt);
     if (this.phase === 'over' && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes
-    const click = this.phase === 'play' && this.input.needsClick && !this.hud.asking;
-    if (this.hint.hidden === click) { this.hint.hidden = !click; if (click) this.hint.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">Click to look around</span></span>`; }
+    this.hud.clicks = this.phase === 'play' && this.input.needsClick && !this.hud.asking;
   }
 
   // ---- screens ----------------------------------------------------------------------------------------------------------
@@ -194,7 +209,7 @@ export class GameScreens implements Screens {
   }
 
   private how(): void {
-    const spec = this.s.spec, touch = this.input.device === 'touch', two = this.sets.length > 1;
+    this.christen(); const spec = this.s.spec, touch = this.input.device === 'touch', two = this.sets.length > 1;
     const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, l)}</p>`).join('');
     const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
     const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; };
@@ -207,13 +222,13 @@ export class GameScreens implements Screens {
     this.sheet('How to play', `<div class="words">${lines}</div>${two ? `<div class="keys two">${this.sets.map((s) => `<section><h3>${CALLED[s.mode!]}</h3>${listOf(s)}</section>`).join('')}</div>${swipes}` : `<div class="keys">${listOf(this.sets[0])}${swipes}</div>`}`, 'how');
   }
   /** Every button of a set, as lists show them: what one has to know first comes first, getting out last. */
-  private idsOf(s: ControlSet): string[] { const all = this.input.idsIn(s.mode), out = all.filter((id) => id.startsWith('interact') && s.mode !== 'foot'); return [...all.filter((id) => !out.includes(id)), ...out]; }
+  private idsOf(s: ControlSet): string[] { const order = Object.keys(presets[s.genre]()), at = (id: string): number => { const n = order.indexOf(id.split('@')[0]); return n < 0 ? 99 : n; }, all = this.input.idsIn(s.mode).sort((a, b) => at(a) - at(b)), out = all.filter((id) => id.startsWith('interact') && s.mode !== 'foot'); return [...all.filter((id) => !out.includes(id)), ...out]; }
   /** The buttons that do something in this game, for the list: what the demo has read, or the main ones of a set it has not come to yet. */
   private used(s: ControlSet): string[] {
     const player = (this.s.run as any)?.made?.get?.('player'), use = s.mode && s.mode !== 'foot' ? player?.boarding?.size : player?.usables?.length;
-    if (!s.mode) return this.input.actionNames().filter((n) => n !== 'pause' && (this.hands.robot.asked.has(n) || (n === 'interact' && use)));
-    const known = this.known(s), new_ = !known.has(MAIN[s.genre][0]);
-    return [...this.idsOf(s), ...this.input.idsIn(null)].filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (n === 'interact' ? known.has(n) || use : new_ ? MAIN[s.genre].includes(n) : known.has(n)); });
+    if (!s.mode) return this.input.actionNames().filter((n) => n !== 'pause' && (this.hands.robot.asked.has(n) || this.hands.robot.heard.has(n) || (n === 'interact' && use)));
+    const known = this.known(s, true), new_ = !known.has(MAIN[s.genre][0]), none = fittings(this.craft) as Record<string, string | null>;
+    return [...this.idsOf(s), ...this.input.idsIn(null)].filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (n === 'interact' ? known.has(n) || use : new_ ? MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null) : known.has(n)); });
   }
   private credits(): void {
     const own = (this.s.spec.credits ?? []).map((l) => `<p>${escape(l)}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
@@ -237,7 +252,7 @@ export class GameScreens implements Screens {
 
   private settings(at = 'picture'): void {
     let menu: Menu;
-    const pages = pagesOf({ session: this.s, input: this.input, assists: this.assists(), repaint: () => { if (menu.isOpen) menu.paint(); }, changeButtons: () => { const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
+    const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist, pages = pagesOf({ session: this.s, input: this.input, assists: this.assists(), ...(flying ? { flying: flying === 'gentle' } : {}), repaint: () => { if (menu.isOpen) menu.paint(); }, changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
     const n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { menu.close(); this.sound('move'); this.settings(pages[(n + by + pages.length) % pages.length].id); };
     menu = this.open({ title: 'Settings', className: `page p-${page.id}`, items: page.items });
     const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
@@ -377,7 +392,7 @@ export class GameScreens implements Screens {
   /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
   private controls(asked: ReadonlySet<string> | null): void {
     const { settings } = this.input, { set } = this;
-    this.thumbs?.dispose(); this.planned = asked?.size ?? 0; this.laid = set.mode;
+    this.thumbs?.dispose(); this.planned = [...(asked ?? [])].join(); this.laid = this.seat; this.christen();
     this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }));
     this.hud.thumbs = this.thumbs;
     this.fit();

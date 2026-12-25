@@ -11,8 +11,10 @@ import { FITS } from '../engine/src/people/load.ts';
 import { J, N, PARENT, Skeleton80 } from '../engine/src/people/rig.ts';
 import { rounded, type Shape } from '../engine/src/people/shape.ts';
 import { skinPieces } from '../engine/src/render/sync.ts';
-import { bodies, clips, DT, field, flat, house, index, lab, load, out, same, slab, spot, state, V } from './people-lab.ts';
+import { bodies, clips, DT, field, flat, held, house, index, lab, load, out, same, slab, spot, state, V } from './people-lab.ts';
 import { slower } from './helpers/speed.ts';
+import { type Bar, Hands } from '../engine/src/vehicles/flight-hands.ts';
+import { ring, rod, type Thing } from '../engine/src/vehicles/grip.ts';
 
 before(load);
 
@@ -98,6 +100,18 @@ describe('people', () => {
     const can = slab(0, 0, 0, 0.35, 0.45, 0.17); can.position.set(0, 0, 0); p.hold(can); l.run(1); const hand = () => spot(p, 'rightHand'); assert.ok(of(can, 0, 0.225, 0).distanceTo(hand()) < 0.13, 'by the middle of its top'); assert.ok(of(can, 0, 0.225, 0).y - of(can, 0, -0.225, 0).y > 0.42, 'upright'); const side = of(can, 0.17, 0, 0).sub(of(can, -0.17, 0, 0)); assert.ok(Math.abs(side.z) > Math.abs(side.x) * 1.4, 'long side along the leg'); let up = 9; l.run(40, () => { up = Math.min(up, of(can, 0, 0.225, 0).y - of(can, 0, -0.225, 0).y); }); assert.ok(up > 0.36, 'and stays so, whatever he does while he waits');
     const suitcase = new THREE.Group(), body = slab(0, 0.1, 0, 0.62, 0.2, 0.33), grip = slab(0, 0.1, 0.18, 0.12, 0.03, 0.03); suitcase.add(body, grip); p.hold(suitcase); l.run(0.3); assert.ok(of(suitcase, 0, 0.1, 0.195).distanceTo(hand()) < 0.13, 'by its handle'); assert.ok(of(suitcase, 0, 0.1, 0.19).y - of(suitcase, 0, 0.1, -0.16).y > 0.32, 'stood up');
     const book = slab(0, 0, 0, 0.2, 0.04, 0.28); book.position.set(0, 0, 0); p.hold(book); l.run(0.3); assert.ok(of(book, 0, 0, 0).distanceTo(hand()) < 0.13, 'flat things by the middle');
+  });
+  test('hands lie on a wheel, a yoke and a lever, not in them, and stay on them', () => {
+    const good = (what: string, r: { deep: number; off: number }, most = 3) => { assert.ok(r.deep < most, `${what}: ${r.deep.toFixed(1)} mm inside`); assert.ok(r.off < most + 1, `${what}: ${r.off.toFixed(1)} mm off`); };
+    for (const who of ['man_denim_jacket', 'woman_cardigan']) {
+      const l = lab(7, true), car: any = { object: new THREE.Group(), steerAngle: 0, controls: {}, data: { points: { eye_driver: [-0.36, 1.12, 0.1] }, steering: { at: [-0.36, 0.84, -0.42], axis: [0, 0.36, 0.93], radius: 0.19 } } }, hub = new THREE.Group(), p = l.people.add(who, { at: [2, 0] }); car.object.position.set(4, 0.2, 3); l.g.scene.add(car.object); hub.position.set(-0.36, 0.84, -0.42); hub.quaternion.setFromUnitVectors(V(0, 0, 1), V(0, 0.36, 0.93).normalize()); car.object.add(hub);
+      p.ride(car); l.run(2); const rim = ring(0.177, 0.013, 0.015); for (const side of ['left', 'right'] as const) good(`${who}, ${side} hand on the wheel`, held(p, side, hub, rim)); const was = spot(p, 'rightHand'); car.steerAngle = 1.6; l.run(1); assert.ok(spot(p, 'rightHand').distanceTo(was) > 0.04, 'the hands do not go along with the wheel'); for (const side of ['left', 'right'] as const) good(`${who}, ${side} hand, wheel turned`, held(p, side, hub, rim));
+      // A yoke with two horns, and the throttle beside it.
+      const plane = new THREE.Group(), yoke = new THREE.Group(), throttle = new THREE.Group(), pilot = l.people.add(who, { at: [-3, 0] }), eye: [number, number, number] = [-0.3, 1.2, 0]; plane.position.set(-6, 0.3, 0); plane.add(yoke, throttle); yoke.position.set(-0.3, 0.76, -0.3); throttle.position.set(0, 0.72, -0.28); /* within reach of the shorter arms as well */ l.g.scene.add(plane);
+      const bars = { left: { on: yoke, at: [-0.156, 0.056, 0], up: [0, 1, 0], r: 0.0148 }, right: { on: yoke, at: [0.156, 0.056, 0], up: [0, 1, 0], r: 0.0148 }, lever: { on: throttle, at: [0, 0.1, 0], up: [-1, 0, 0], r: 0.0145 } } as { left: Bar; right: Bar; lever: Bar }, h = new Hands(bars, eye, plane); pilot.ride(plane, eye); (pilot as any).body.wheel = h; let busy = 0;
+      const grip = (b: Bar): [THREE.Object3D, Thing] => { const o = new THREE.Group(); o.position.fromArray(b.at); o.quaternion.setFromUnitVectors(V(0, 0, 1), V(...b.up)); b.on.add(o); return [o, rod(b.r, 0.07)]; }; l.run(2, () => h.step(busy)); good(`${who}, left hand on the yoke`, held(pilot, 'left', ...grip(bars.left))); good(`${who}, right hand on the yoke`, held(pilot, 'right', ...grip(bars.right)));
+      busy = 1; l.run(0.5, () => h.step(busy)); good(`${who}, right hand on the throttle`, held(pilot, 'right', ...grip(bars.lever))); busy = 0.5; l.run(0.5, () => h.step(busy)); assert.ok(h.closed!.right.bend[0] < 0.6, 'the hand is shut on its way from one to the other');
+    }
   });
   test('ride, sit on things, throw and take', () => {
     const l = lab(24, true), cart = new THREE.Object3D(); cart.position.set(5, 0.4, 5); l.g.scene.add(cart); const p = l.people.add('man_denim_jacket', { at: [0, 0] }), t = p.ride(cart, [0, 0.4, 0]); l.run(1); same(p.riding, cart, 'sits in the cart'); cart.position.x = 9; l.run(0.5); assert.ok(Math.abs(p.position.x - 9) < 0.7, `rides along: ${p.position.x}`); assert.ok(t.done); const out = p.ride(null); l.run(3); assert.ok(out.done && p.riding === null, 'gets out'); const away = Math.hypot(p.position.x - 9, p.position.z - 5); assert.ok(away > 0.8 && away < 2.2 && Math.abs(p.position.y) < 0.03 && spot(p, 'hips').y > 0.8, `stands beside it: ${p.position.toArray()}`);

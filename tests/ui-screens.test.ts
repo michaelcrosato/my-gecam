@@ -76,6 +76,14 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.p.goto(await h.eval(() => location.href), { timeout: 120000 }); await h.until('title'); await now({}, 'all of it is still there on the next visit'); await h.close();
   });
 
+  test('no page of the settings and no list of buttons is cut off, whatever a game controls', async () => {
+    for (const shape of ['tv', 'old'] as const) for (const controls of ['walk', 'shooter', 'drive', 'fly', 'shooter,fly', 'camera,drive', 'walk,fly']) {
+      const h = await open(shape, { controls }), cut = (sel: string, inner: string) => h.eval((sel: string, inner: string) => { const box = document.querySelector(sel)!, b = box.getBoundingClientRect(); return [...box.querySelectorAll(inner)].filter((e) => e.getBoundingClientRect().right > b.right + 1 || (sel.includes('menu-list') && e.getBoundingClientRect().bottom > b.bottom + 1)).map((e) => e.textContent!.trim()); }, sel, inner);
+      await h.eval(() => { const s = (globalThis as any).__gecamSession.screens; if (s.sets.some((x: any) => x.genre === 'fly')) Object.defineProperty(s, 'craft', { get: () => ({ id: 'x', assist: 'gentle', flight: { spec: { flaps: {}, engines: [] } } }) }); for (const n of s.input.actionNames()) s.hands.robot.need(n, null, 't') && s.hands.robot.asked.add(n); for (const i of s.hands.robot.table.values()) s.hands.robot.seen.add(i.id); s.settings('controls'); }); await h.see('.p-controls [data-id=buttons]'); assert.deepEqual(await cut('.p-controls .menu-list', '.menu-item'), [], `${controls} on ${shape}: settings`); await h.key('Escape');
+      await h.eval(() => (globalThis as any).__gecamSession.screens.how()); await h.see('.sheet .keys'); assert.deepEqual(await cut('.how .body', '.key, .words p'), [], `${controls} on ${shape}: how to play`); await h.close();
+    }
+  });
+
   test('the mouse moves the focus by hovering', async () => {
     const h = await open(); const at = await h.see('[data-id=credits]'); await h.p.mouseMove(at.x - 40, at.y); await h.p.mouseMove(at.x, at.y); await h.becomes(h.focus, 'credits'); await h.p.mouseDown(); await h.p.mouseUp(); await h.see('.credits .roll'); await h.click('.credits [data-do=back]'); await h.becomes(h.focus, 'credits'); await h.close();
   });
@@ -131,6 +139,45 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.tap('[data-touch=pause]'); await h.until('pause'); await h.beat(18); assert.equal(await h.phase(), 'pause', 'the finger that paused also resumed'); await h.tap('[data-id=resume]'); await h.until('play'); await h.close();
   });
 
+  test('what has to be held says so before anybody presses it, and fills up while it is held', async () => {
+    type H = Awaited<ReturnType<typeof open>>; const words = (h: H) => h.eval(() => [...document.querySelectorAll('.offer, .touch-offer')].map((e) => [...e.querySelectorAll('.prompt-text, span:not(.prompt, .prompt-text)')].map((x) => x.textContent!.trim()).join(' ')).join('; ')), full = (h: H) => h.eval(() => +document.querySelector<HTMLElement>('#stage')!.style.getPropertyValue('--held')), used = (h: H) => h.eval(() => (globalThis as any).__cuffed);
+    const near = (h: H, hold: number) => h.eval((hold: number) => { const g = globalThis as any, p = g.__gecamSession.run.player, at = p.position.clone(); g.__thing?.remove(); g.__cuffed = 0; at.z -= 1; at.y += 1.2; g.__thing = p.usable(at, { label: 'Cuff', reach: 3, use: () => { g.__cuffed++; }, ...(hold ? { hold } : {}) }); }, hold);
+    const h = await open('tv', { controls: 'shooter', camera: 'vhs' }); await h.key('Enter'); await h.until('play'); await near(h, 0); await h.becomes(() => words(h), 'Cuff'); await near(h, 1.6); await h.becomes(() => words(h), 'Hold Cuff', 'on a keyboard'); assert.equal(await full(h), 0);
+    await h.key('KeyF'); await h.beat(6); assert.equal(await used(h), 0, 'a tap is not enough'); await h.p.keyDown('KeyF'); await h.soon('it does not fill up', async () => (await full(h)) > 0.3); assert.equal(await used(h), 0); await h.becomes(() => used(h), 1); await h.p.keyUp('KeyF');
+    await h.plug(); await h.pad(3); await h.becomes(() => words(h), 'Hold Cuff', 'once, though the pad needs a long press anyway'); await h.close();
+    const t = await open('tall', { controls: 'shooter', camera: 'vhs' }); await t.tap('[data-id=play]'); await t.until('play'); await near(t, 1.6); await t.becomes(() => words(t), 'Hold: Cuff', 'under the thumb'); await t.tap('.touch-offer'); await t.beat(6); assert.equal(await used(t), 0); const b = await t.see('.touch-offer'); await t.p.touch([{ id: 1, x: b.x, y: b.y }]); await t.soon('it does not fill up', async () => (await full(t)) > 0.3); await t.becomes(() => used(t), 1); await t.p.touch([]); await t.close();
+  });
+  for (const shape of ['tall', 'flat', 'se', 'mini'] as const) test(`what pops up under the thumb lies on no other button, ${shape}`, async () => {
+    for (const controls of ['walk', 'shooter', 'drive', 'fly', 'camera']) {
+      const h = await open(shape, { controls, camera: 'vhs' }); await h.tap('[data-id=play]'); await h.until('play'); await h.beat(6);
+      const on = await h.eval(() => {
+        const s = (globalThis as any).__gecamSession, i = s.input, x = s.screens, names: string[] = i.actionNames(), out: string[] = [];
+        for (const n of names) { const t = i.typeOf(n); if (t === 'button') i.held(n); else if (t === 'axis') i.value(n); else if (t === 'vector') i.vector(n); else i.look(n); }
+        for (const all of [true, false]) { // with every button this kind of game can have, and with the first two alone
+          if (!all) for (const n of names.filter((n) => i.typeOf(n) === 'button').slice(2)) i.asked.delete(n);
+          x.controls(new Set(all ? names : i.asked)); x.hud.offer(names.includes('interact') ? 'interact' : 'camera', 'Take the map', null); for (const a of document.getAnimations()) a.finish();
+          const box = (e: Element) => e.getBoundingClientRect(), o = box(document.querySelector('.touch-offer')!), rest = [...document.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .rocker')].filter((e) => !e.hidden && e.getClientRects().length); if (rest.length < 3) out.push(`only ${rest.length} buttons`);
+          for (const e of rest) { const b = box(e); if (o.left < b.right - 1 && o.right > b.left + 1 && o.top < b.bottom - 1 && o.bottom > b.top + 1) out.push(`${e.dataset['touch'] ?? e.className}${all ? '' : ', few buttons'}`); } if (o.left < 0 || o.right > innerWidth || o.bottom > innerHeight || o.top < 0) out.push('off the screen');
+          for (const [k, e] of rest.entries()) for (const f of rest.slice(k + 1)) { // round ones touch when their middles are nearer than both radii; the rocker is a pill
+            const a = box(e), b = box(f), dx = Math.abs(a.x + a.width / 2 - b.x - b.width / 2), pill = [a, b].find((r) => r.height > r.width * 1.3), dy = Math.max(0, Math.abs(a.y + a.height / 2 - b.y - b.height / 2) - (pill ? (pill.height - pill.width) / 2 : 0)), gap = Math.hypot(dx, dy) - a.width / 2 - b.width / 2; if (gap < 0) out.push(`${e.dataset['touch'] ?? e.className} touches ${f.dataset['touch'] ?? f.className} by ${(-gap).toFixed(0)} px`);
+          }
+        }
+        return out;
+      });
+      assert.deepEqual(on, [], `${controls}: the pop-up is on ${on.join()}`); await h.close();
+    }
+  });
+  test('a phone shows a jump only where the game wants one, and a grenade only while he has one', async () => {
+    const h = await open('flat', { controls: 'shooter', camera: 'vhs' }), has = () => h.eval(() => [...document.querySelectorAll<HTMLElement>('.touch-button')].map((e) => e.dataset['touch']).filter((a) => a === 'jump' || a === 'grenade').join()), run = (code: string) => h.eval((code: string) => { new Function('g', code)((globalThis as any).__gecamSession.run); }, code);
+    await h.tap('[data-id=play]'); await h.until('play'); await h.beat(12); assert.equal(await has(), ''); await run('g.made.set("weapons", { grenades: 2 })'); await h.becomes(has, 'grenade'); await run('g.made.get("weapons").grenades = 0'); await h.becomes(has, '', 'the last one is thrown'); await run('g.player.walk({ at: [0.3, 3.2], facing: 0, jump: true })'); await h.becomes(has, 'jump'); await h.close();
+    const k = await open('tv', { controls: 'shooter', camera: 'vhs', reel: 'no' }); await k.eval(() => { const s = (globalThis as any).__gecamSession; s.run.player.walk({ at: [0, 3] }); }); await k.beat(12); await k.key('ArrowDown'); await k.key('Enter'); await k.see('.sheet .words'); assert.ok((await k.eval(() => document.querySelector('.keys')!.textContent)).includes('Jump'), 'on a keyboard he can, so the list says it'); await k.close();
+  });
+  test('a text names one way of a stick or a lever, and a mistake in the help is found before anybody reads it', async () => {
+    const h = await open('tv', { controls: 'fly', camera: 'vhs' }); await h.key('Enter'); await h.until('play'); const names = () => h.eval(() => [...document.querySelectorAll('.goal svg')].map((e) => e.getAttribute('aria-label') ?? e.parentElement!.getAttribute('aria-label')).join(', '));
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal('Hold {throttle+}, then pull {stick.back}')); await h.becomes(names, 'W key, ARROWUP key'); await h.plug(); await h.pad(3); await h.becomes(names, 'R2, L stick down');
+    for (const [text, want] of [['Pull {stick.bak}', /Write \{stick\.back\}/], ['Push {throttle +}', /without spaces/]] as [string, RegExp][]) assert.match(await h.eval((t: string) => { try { (globalThis as any).__gecamSession.run.ui.tell(t); return 'no mistake'; } catch (e: any) { return `${e.message} ${e.fix ?? ''}`; } }, text), want);
+    assert.match(await h.eval(async () => { const s = (globalThis as any).__gecamSession, help = s.spec.help; s.spec.help = ['Pull {stick.bak}']; try { await s.begin(true); return 'no mistake'; } catch (e: any) { return `${e.message} ${e.fix ?? ''}`; } finally { s.spec.help = help; } }), /help: \{stick\.bak\} names one way of "stick".*Write \{stick\.back\}/s); await h.eval(async () => { await (globalThis as any).__gecamSession.begin(true); }); await h.close();
+  });
   test('a button that comes later does not take the stick out of the thumb', async () => {
     const h = await open('flat', { controls: 'shooter', camera: 'vhs' }), has = (a: string) => h.eval((a: string) => !!document.querySelector(`[data-touch=${a}]`), a), forward = () => h.eval(() => (globalThis as any).__gecamSession.input.vector('move').y), reads = (a: string) => h.eval((a: string) => void (globalThis as any).__gecamSession.input.pressed(a), a);
     await h.tap('[data-id=play]'); await h.until('play'); await reads('fire'); await h.soon('the first button does not come', async () => (await has('fire')) && !(await has('melee')));
@@ -180,14 +227,18 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
       await h.becomes(() => h.eval(over), [], `ending, ${style}, ${shape}`); await h.close();
     }
   });
-  test('speech goes to the first lines while a name shows, and messages keep clear of a banner', async () => {
+  test('speech stands right above a name, messages keep clear of a banner, and one that comes again only stays longer', async () => {
     const h = await open('tv', { camera: 'betacam' }); await h.key('Enter'); await h.until('play');
     /** Is there one of the decoder's black boxes at this line of the sheet? */
     const box = (y: number) => h.eval((y: number) => { const d = (globalThis as any).__gecamSession.run.ui.sheet.still.getContext('2d').getImageData(330, y, 60, 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 250) n++; return n > 50; }, y);
     await h.eval(() => { const ui = (globalThis as any).__gecamSession.run.ui; ui.gauge('battery', null); ui.goal(null); ui.subtitle('It was about so big. And it was mad.', { who: 'Dale', seconds: 1e4 }); }); await h.becomes(() => box(412), true, 'speech belongs to the bottom'); assert.equal(await box(40), false);
-    await h.eval(() => (globalThis as any).__gecamSession.run.ui.caption('Dale Pruitt', 'Has seen it', { style: 'news', seconds: 1e4 })); await h.becomes(() => box(40), true, 'above the faces'); assert.equal(await box(120), false, 'over a face'); assert.equal(await box(412), false);
-    const from = () => h.eval(() => parseFloat(document.querySelector<HTMLElement>('#stage')!.style.getPropertyValue('--from'))), before = await from(); await h.eval(() => (globalThis as any).__gecamSession.run.ui.banner('Flood warning - Leave the valley now', { color: 'red', seconds: 1e4 })); await h.soon('messages stay under the banner', async () => (await from()) > before + 5, async () => `at ${await from()} %`);
-    await h.eval(() => (globalThis as any).__gecamSession.run.ui.banner(null)); await h.becomes(from, before); await h.close();
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.caption('Dale Pruitt', 'Has seen it', { style: 'news', seconds: 1e4 })); await h.becomes(() => box(412), false);
+    const name = await h.eval(() => (globalThis as any).__gecamSession.run.ui.taken.find((x: any) => x.what === 'name')); assert.equal(await box(Math.round(name.y0) - 20), true, 'right above the name'); assert.equal(await box(40), false, 'not at the top, where the readings are');
+    const tell = (text: string, seconds: number) => h.eval((t: string, n: number) => (globalThis as any).__gecamSession.run.ui.tell(t, { seconds: n }), text, seconds), up = () => h.eval(() => [...document.querySelectorAll('.notice-text')].map((e) => e.textContent)), top = () => h.eval(() => document.querySelector('.notice')!.getBoundingClientRect().top);
+    await tell('Stay where you are', 1); await tell('Stay where you are', 1e4); await tell('Stay where you are', 2); await h.beat(90); assert.deepEqual(await up(), ['Stay where you are'], 'once, and as long as the longest call'); await tell('The water comes', 1e4); assert.deepEqual(await up(), ['Stay where you are', 'The water comes']);
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal(null)); await h.beat(3); const before = await top(), banner = () => h.eval(() => { const s = (globalThis as any).__gecamSession, b = s.run.ui.taken.find((x: any) => x.what === 'banner'); return b ? s.screens.hud.box.y + (b.y1 / 480) * s.screens.hud.box.h : null; });
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.banner('Flood warning - Leave the valley now', { color: 'red', seconds: 1e4 })); await h.soon('messages stay under the banner', async () => { const b = await banner(); return b !== null && (await top()) >= b; }, async () => `at ${await top()}, the banner ends at ${await banner()}`);
+    await h.eval(() => (globalThis as any).__gecamSession.run.ui.banner(null)); await h.soon('and come up again', async () => Math.abs((await top()) - before) < 1); await h.close();
   });
   test('nothing that is written lies on anything else, in any style, with long lines', async () => {
     const say = "ui.subtitle('I have told them again and again that nobody in this whole valley has ever seen anything like it before.', { who: 'Colleen', seconds: 60 });", name = "ui.caption('Bartholomew Featherstonehaugh', 'Assistant to the county garden inspector', { seconds: 60 });", loud = "ui.banner('Everybody leave the valley - by the northern road', { color: 'red', seconds: 60 });";
@@ -199,7 +250,7 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
       for (const [what, code] of Object.entries({ speech: say, name, loud, board, 'name and speech': name + say, 'board and speech': board + say, 'banner and speech': loud + say, 'banner and name': loud + name, everything: board + loud + name + say })) {
         await h.eval((c: string) => new Function('ui', c)((globalThis as any).__gecamSession.run.ui), none + code); await h.beat(24);
         const r = await h.eval(() => {
-          const s = (globalThis as any).__gecamSession, ui = s.run.ui, t = ui.taken.filter((x: any) => x.what !== 'place'), on: string[] = [], el = document.querySelector<HTMLElement>('.attract')!, b = s.screens.hud.box, q = el.getBoundingClientRect(); t.forEach((a: any, i: number) => t.slice(i + 1).forEach((c: any) => { if (a.x0 < c.x1 && a.x1 > c.x0 && a.y0 < c.y1 && a.y1 > c.y0) on.push(`${a.what} on ${c.what}`); }));
+          const s = (globalThis as any).__gecamSession, ui = s.run.ui, t = ui.taken.filter((x: any) => !x.soft), on: string[] = [], el = document.querySelector<HTMLElement>('.attract')!, b = s.screens.hud.box, q = el.getBoundingClientRect(); t.forEach((a: any, i: number) => t.slice(i + 1).forEach((c: any) => { if (a.x0 < c.x1 && a.x1 > c.x0 && a.y0 < c.y1 && a.y1 > c.y0) on.push(`${a.what} on ${c.what}`); }));
           if (el.dataset['at'] !== 'here') return { on, under: 0, here: false, speech: t.some((x: any) => x.what === 'speech') }; // counts what is really drawn under the small title, whatever the lists say
           const d = ui.sheet.still.getContext('2d').getImageData(((q.left - b.x) / b.w) * 720, ((q.top - b.y) / b.h) * 480, (q.width / b.w) * 720, (q.height / b.h) * 480).data; let under = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 24) under++; return { on, under, here: true, speech: t.some((x: any) => x.what === 'speech') };
         });
@@ -233,8 +284,8 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await end(true); assert.ok((await items('.end-menu')).includes('Again') && !(await items('.end-menu')).some((t: string) => t.startsWith('From')), 'whoever has won starts again'); await h.click('[data-id=again]'); await h.until('play'); assert.deepEqual(await run(), [null, null]); await end(false); assert.ok(!(await items('.end-menu')).some((t: string) => t.startsWith('From')), 'a new run has no checkpoint yet'); await h.close();
   });
   test('a game may draw less often than pictures are taken', async () => {
-    const h = await open('tv', { camera: 'betacam' }); await h.key('Enter'); await h.until('play'); await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.ui.gauge('battery', null); (globalThis as any).__n = 0; g.ui.draw(() => { (globalThis as any).__n++; }, { every: 0.25 }); });
-    const at = () => h.eval(() => [(globalThis as any).__n, (globalThis as any).__gecamSession.run.time]), [n0, t0] = await at(); await h.beat(150); const [n1, t1] = await at(), want = (t1 - t0) / 0.25; assert.ok(Math.abs(n1 - n0 - want) <= 1.6, `${n1 - n0} drawings in ${(t1 - t0).toFixed(2)} s`);
+    const h = await open('tv', { camera: 'betacam' }); await h.key('Enter'); await h.until('play'); await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.ui.gauge('battery', null); g.ui.goal(null); (globalThis as any).__n = 0; g.ui.draw(() => { (globalThis as any).__n++; }, { every: 0.25 }); });
+    await h.soon('the first tip never came', () => h.eval(() => document.querySelectorAll('.notice').length)); await h.beat(3); const at = () => h.eval(() => [(globalThis as any).__n, (globalThis as any).__gecamSession.run.time]), [n0, t0] = await at(); await h.beat(150); const [n1, t1] = await at(), want = (t1 - t0) / 0.25; assert.ok(Math.abs(n1 - n0 - want) <= 1.6, `${n1 - n0} drawings in ${(t1 - t0).toFixed(2)} s`);
     // What it drew stays while something of ours changes, and is gone with null.
     const lit = () => h.eval(() => { const s = (globalThis as any).__gecamSession.run.ui.sheet; return s.moving.getContext('2d').getImageData(100, 300, 1, 1).data[3]; });
     await h.eval(() => { const ui = (globalThis as any).__gecamSession.run.ui; ui.draw((c: any) => { c.fillStyle = '#fff'; c.fillRect(90, 290, 20, 20); }, { every: 1000 }); }); await h.becomes(lit, 255); await h.eval(() => (globalThis as any).__gecamSession.run.ui.gauge('rounds', () => 7)); await h.beat(9); assert.equal(await lit(), 255); await h.close();

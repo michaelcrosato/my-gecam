@@ -16,7 +16,7 @@ test('a picture shows the goal and the button of a sheet, and is not kept waitin
     const t0 = performance.now(), without = await tape(), t1 = performance.now(), seen = await s.photo(), t2 = performance.now();
     assert.ok(box(seen, goal) > box(without, goal) + 0.3, `the goal is missing: ${box(seen, goal).toFixed(2)} dark with it, ${box(without, goal).toFixed(2)} without`);
     assert.ok(t2 - t1 < (t1 - t0) * 3 + 1500, `the prompts cost ${(t2 - t1).toFixed(0)} ms, the tape alone ${(t1 - t0).toFixed(0)}`); // it waited ten seconds for a picture that never came
-    await s.call('advance', 1.4); const paper = await s.photo(); assert.ok(box(paper, button) > box(await tape(), button) + 0.3, 'the line under the sheet is missing');
+    await s.call('advance', 0.6); const paper = await s.photo(); assert.ok(box(paper, button) > box(await tape(), button) + 0.3, 'the line under the sheet is missing');
     assert.equal(await s.page.eval(() => document.querySelectorAll('#photo').length), 0, 'the stand-in for the canvas stays in the page');
   } finally { await s.close(); }
 });

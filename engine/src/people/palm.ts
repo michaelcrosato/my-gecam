@@ -1,0 +1,20 @@
+import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
+import { HandSkin } from '../vehicles/grip.ts';
+import type { Prototype } from './load.ts';
+import { J, JOINTS, Skeleton80 } from './rig.ts';
+
+const palms = new WeakMap<Prototype, HandSkin>(), v = new Vector3();
+/**
+ * The right hand of a body, for whoever closes it round something (vehicles/grip.ts). Bodies are modelled with their arms lowered; here the arm is held out
+ * and the palm looks down. Men and women have the hands of the drivers, for whom holds.ts knows every wheel by heart.
+ */
+export function palmOf(p: Prototype): HandSkin {
+  const old = palms.get(p); if (old) return old; const sk = new Skeleton80(p.rest), wrist = J.rightHand, last = J.rightLittleDistal, pos: number[] = [], joint: number[] = [], weight: number[] = []; sk.hips.fill(0); sk.solve();
+  const at = JOINTS.map((_, i) => new Vector3().fromArray(sk.P, i * 3)), out = at.map((x, i) => new Matrix4().makeTranslation(x).multiply(p.inverses[i]));
+  for (const { geometry: { attributes: g }, name } of p.parts) if (g.skinIndex && name !== 'fur') for (let i = 0; i < g.position.count; i++) {
+    let own = 0; for (let k = 0; k < 4; k++) { const j = g.skinIndex.getComponent(i, k); if (j >= wrist && j <= last) own += g.skinWeight.getComponent(i, k); } if (own < 0.7) continue; let x = 0, y = 0, z = 0;
+    for (let k = 0; k < 4; k++) { const j = g.skinIndex.getComponent(i, k), w = g.skinWeight.getComponent(i, k); v.fromBufferAttribute(g.position, i).applyMatrix4(out[j]); x += v.x * w; y += v.y * w; z += v.z * w; joint.push(j); weight.push(w); } pos.push(x, y, z);
+  }
+  const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(joint), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(weight), 4));
+  const hand = new HandSkin(g, JOINTS.map((n, i) => ({ name: n.startsWith('right') ? n.slice(5) : '-', at: at[i] }))); palms.set(p, hand); return hand;
+}

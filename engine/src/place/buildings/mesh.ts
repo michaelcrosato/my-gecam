@@ -177,9 +177,11 @@ function rounded(p: readonly (readonly [number, number])[]): readonly (readonly 
 
 export class Solids {
   private by = new Map<string, number[]>();
-  private tops: [number, number, number, number, number][] = [];
+  private tops: [number, number, number, number, number, string][] = [];
   /** Highest top under a point that is not above `below`; -Infinity when there is nothing. */
   top(x: number, z: number, below: number): number { let y = -Infinity; for (const [x0, z0, x1, z1, t] of this.tops) if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && t <= below && t > y) y = t; return y; }
+  /** What lies uppermost at a point and how high, or null. */
+  over(x: number, z: number): { y: number; surface: string } | null { let y = -Infinity, surface = ''; for (const [x0, z0, x1, z1, t, s] of this.tops) if (x >= x0 && x <= x1 && z >= z0 && z <= z1 && t > y) { y = t; surface = s; } return y > -Infinity ? { y, surface } : null; }
   box(surface: string, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): void {
     if (x1 - x0 < 1e-4 || y1 - y0 < 1e-4 || z1 - z0 < 1e-4) return;
     this.hexa(surface, [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1], [x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]]);
@@ -187,7 +189,7 @@ export class Solids {
   /** Eight corners: bottom four, then the four above them. */
   hexa(surface: string, c: readonly V3[]): void {
     const X = c.map((q) => q[0]), Y = c.map((q) => q[1]), Z = c.map((q) => q[2]);
-    this.tops.push([Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z), Math.max(...Y)]);
+    this.tops.push([Math.min(...X), Math.min(...Z), Math.max(...X), Math.max(...Z), Math.max(...Y), surface]);
     let p = this.by.get(surface);
     if (!p) this.by.set(surface, (p = []));
     for (const [i, j, k, l] of [[0, 1, 2, 3], [4, 7, 6, 5], [0, 4, 5, 1], [1, 5, 6, 2], [2, 6, 7, 3], [3, 7, 4, 0]]) p.push(...c[i], ...c[j], ...c[k], ...c[i], ...c[k], ...c[l]);

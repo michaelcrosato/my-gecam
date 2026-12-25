@@ -11,6 +11,8 @@ interface Link { a: number; b: number; points: Vector3[]; door: Door | null; wid
 /** A piece of the way inside one room or outdoors. `there` is false when it ends short of where it should lead. */
 interface Leg { way: Vector3[]; there: boolean; length: number }
 const OUT = -1, NOWHERE = -2, ROOF = -3;
+/** Up to here a leaf is pushed or pulled out of the way; beyond, one walks round it. */
+const AJAR = 60;
 const flat = (a: Vector3, b: Vector3) => Math.hypot(a.x - b.x, a.z - b.z), size = (from: Vector3, way: Vector3[]) => { let l = 0, p = from; for (const q of way) { l += p.distanceTo(q); p = q; } return l; };
 const FAILED: Leg = { way: [], there: false, length: Infinity };
 
@@ -44,9 +46,19 @@ export class Ways {
     }
     if (a || b) return this.through((a ?? b)!, from, to);
     const over = this.all.find((x) => x.plan && this.crosses(x, from, to));
-    if (!over) return this.plain(from, to);
+    if (!over) return this.set(from, to);
     const l = this.outdoors(from, to);
     return l.there && l.length < from.distanceTo(to) * 1.6 + 6 ? l.way : this.through(over, from, to); // from the street to the yard behind: through the house, unless it is just round the corner
+  }
+  /** Over open ground. Whoever stands closer to a wall or a thing than any way leads takes a step away from it first. */
+  private set(from: Vector3, to: Vector3): Vector3[] {
+    const way = this.plain(from, to); if (way.length || flat(from, to) < 0.6) return way;
+    const w = this.w, moved = (p: Vector3, radius: number) => { const b = { position: p.clone(), velocity: new Vector3(), radius, height: 1.7 }; for (let i = 0; i < 2; i++) w.walk(b, 1 / 60); return Math.hypot(b.position.x - p.x, b.position.z - p.z) > 0.012; };
+    if (!moved(from, 0.36)) return way; // room enough: there is no way
+    const up = (p: Vector3, h: number) => p.clone().setY(p.y + h), list: Vector3[] = [];
+    for (const d of [0.35, 0.6]) for (let i = 0; i < 8; i++) { const q = new Vector3(from.x + Math.cos(i * 0.785) * d, from.y, from.z + Math.sin(i * 0.785) * d), g = w.ground(q.x, q.z, q.y + 0.4); q.y = g.y; if (!g.none && Math.abs(g.y - from.y) < 0.36 && !moved(q, 0.36) && w.sees(up(from, 1), up(q, 1)) && w.sees(up(from, 0.4), up(q, 0.4))) list.push(q); }
+    for (const q of list.sort((p, r) => flat(p, from) + flat(p, to) - flat(r, from) - flat(r, to)).slice(0, 3)) { const on = this.plain(q, to); if (on.length) return [q, ...on]; }
+    return way;
   }
   /** Room, roof or terrace a point is on, or outdoors. */
   private region(b: Building, p: Vector3): number {
@@ -157,7 +169,7 @@ export class Ways {
     if (!key) return room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to);
     let m = this.legs.get(b);
     if (!m) this.legs.set(b, (m = new Map()));
-    const k = room >= 0 ? key + b.doors.map((d) => (d.rooms.includes(b.names[room]) ? (d.angle > 15 ? 'o' : 's') : '')).join('') : key; // open doors stand in the way
+    const k = room >= 0 ? key + b.doors.map((d) => (d.rooms.includes(b.names[room]) ? (d.angle > AJAR ? 'o' : 's') : '')).join('') : key; // open doors stand in the way
     let l = m.get(k);
     if (!l) { l = room >= 0 ? this.inside(b, room, from, to) : this.outdoors(from, to); if (m.size > 400) m.clear(); if (l.there || room >= 0) m.set(k, l); }
     return l;
@@ -165,7 +177,7 @@ export class Ways {
   private outdoors(from: Vector3, to: Vector3): Leg {
     const c = (p: Vector3) => `${Math.round(p.x / 1.5)},${Math.round(p.z / 1.5)},${Math.round(p.y)}`, key = c(from) + '>' + c(to), bad = this.lost.get(key), now = this.time();
     if (bad !== undefined && now - bad < 25 && now >= bad) return FAILED;
-    const way = this.plain(from, to), end = way[way.length - 1];
+    const way = this.set(from, to), end = way[way.length - 1];
     if (end && flat(end, to) < 0.35 && Math.abs(end.y - to.y) < 0.9) return { way, there: true, length: size(from, way) };
     if (this.lost.size > 300) this.lost.clear();
     this.lost.set(key, now);
@@ -177,7 +189,7 @@ export class Ways {
     if (!space) return this.outdoors(from, to);
     this.learn(b, room);
     const y = b.plan.levels[b.plan.rooms[room].level].y, local = (p: Vector3) => b.root.worldToLocal(new Vector3().copy(p)), a = local(from), c = local(to), leaves: Line[] = [], name = b.names[room];
-    for (const d of b.doors) if (d.angle > 15 && d.rooms.includes(name)) { const h = local(d.object.getWorldPosition(new Vector3())), t = local(d.object.localToWorld(new Vector3(d.width, 0, 0))); leaves.push([h.x, h.z, t.x, t.z]); }
+    for (const d of b.doors) if (d.angle > AJAR && d.rooms.includes(name)) { const h = local(d.object.getWorldPosition(new Vector3())), t = local(d.object.localToWorld(new Vector3(d.width, 0, 0))); leaves.push([h.x, h.z, t.x, t.z]); }
     let r = space.route(a, c, leaves);
     if (!r?.there && leaves.length) { const q = space.route(a, c); if (q?.there) r = q; }
     if (!r) return this.outdoors(from, to);

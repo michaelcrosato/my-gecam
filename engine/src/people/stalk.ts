@@ -4,7 +4,7 @@ import { choose, fail, options } from '../core/errors.ts';
 import type { People } from './index.ts';
 import { chestOf, headOf } from './mind.ts';
 import type { Person } from './person.ts';
-import { J } from './rig.ts';
+import { flat, type Hide, Lurker, RAD, toward, wrap } from './lurk.ts';
 
 export interface StalkOptions {
   /** 0..1, usually 0.5. How long it only follows and watches before it comes out: 20 s at 0, a minute at 0.5, 100 s at 1; and how long it bears being looked at from near by: 1.2 s, 2.6 s, 4 s at the end, twice that at first, and three times that from 23 m. Running within its hearing uses its patience up three times as fast. */
@@ -21,47 +21,36 @@ export interface StalkOptions {
   speed?: number;
 }
 type Event = 'seen' | 'near' | 'hunt' | 'lost' | 'caught';
-/** Behind something solid, how far that is from him, and the step to the side from which half of it shows. */
-interface Hide { at: Vector3; out: Vector3 | null; far: number }
 
 /** How far steps carry on different ground. */
 const LOUD: Record<string, number> = { leaves: 1.5, gravel: 1.4, glass: 1.6, water: 1.5, metal: 1.4, wood: 1.2, snow: 0.9, mud: 0.9, dirt: 0.8, grass: 0.75, sand: 0.6, carpet: 0.45, cloth: 0.45 };
 const SOUNDS = ['twig_snap', 'branch_snap', 'crawl_brush', 'creature_growl', 'creature_breath', 'creature_scream'];
-const RAD = Math.PI / 180, wrap = (d: number) => ((((d + 180) % 360) + 360) % 360) - 180, flat = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z), toward = (from: Vector3, to: Vector3) => Math.atan2(to.x - from.x, -(to.z - from.z)) / RAD;
 const a = new Vector3(), b = new Vector3(), c = new Vector3(), eye = new Vector3(), dir = new Vector3();
 
 /** Something that hunts in the dark: comes nearer from cover to cover, stands still when it is looked at, loses the trail, comes back. */
-export class Stalker implements Stalk {
+export class Stalker extends Lurker implements Stalk {
   state: Stalk['state'] = 'away';
-  done = false;
-  seen = false;
-  private readonly p: Person; private readonly g: Game; private readonly people: People; private readonly who: Target;
   private readonly o: Required<StalkOptions>;
-  private clock = 0; private senseIn: number; private lookIn = 0; private turnIn = 0;
-  /** Nobody can see it, because it is not there. */
-  private hidden = false;
+  private clock = 0; private senseIn: number; private turnIn = 0;
   /** Seconds left: until the next approach, behind this cover, of the search. And of its patience in this approach. */
   private left = 0; private will = 0;
   /** Comes into being only to charge. */
   private eager = false; private closed = false;
-  private place: Hide | null = null; private trip: { done: boolean } | null = null; private pace = 1.6;
+  private place: Hide | null = null; private pace = 1.6;
   /** Seconds since it last knew where he is, where that was, and where it runs. */
   private trace = 0; private readonly known = new Vector3(); private readonly aim = { position: new Vector3() }; private miss = 0;
   /** Seconds he has been without a light, and has stood still. */
   private dark = 0; private hush = 0; private runs = false;
-  /** Seconds it has been looked at, and not. */
-  private gaze = 0; private unseen = 9; private startled = false;
+  private startled = false;
   private show = Infinity; private out = false; private glimpse = 5;
   private warned = -99; private wind = 0; private hunted = 0; private angry = false;
-  /** The search for cover that is under way, and what comes of it. */
-  private job: Generator<undefined, Hide | null> | null = null; private then: (h: Hide | null) => void = () => undefined;
   private readonly passes: Vector3[] = []; private breath: Playing | null = null; private readonly calls: [Event, () => void][] = [];
 
   constructor(p: Person, g: Game, people: People, who: Target, o: StalkOptions) {
-    const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8] }), t = who as any;
+    super(p, g, people, who); const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8] }), t = who as any;
     if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), or a person made before this call.'); if (t === p) fail('person.stalk', `${p.name} cannot hunt himself`, 'creature.stalk(g.player).');
     if (v.catches >= v.near) fail('person.stalk', `it charges from ${v.near} m but catches at ${v.catches} m`, 'leave room between them: near: 7, catches: 1.2.');
-    this.p = p; this.g = g; this.people = people; this.who = who; this.o = { ...v, patience: Math.min(1, Math.max(0, v.patience)), rest: Math.max(0, v.rest) }; this.senseIn = p.rng.range(0, 0.1);
+    this.o = { ...v, patience: Math.min(1, Math.max(0, v.patience)), rest: Math.max(0, v.rest) }; this.senseIn = p.rng.range(0, 0.1);
     const A = (g as any).assets; for (const id of SOUNDS) if (A?.source.items[id] && (p.voice === 'none' || !/^creature/.test(id))) { A.used.add(id); if (!A.has(id)) void A.load(id).catch(() => undefined); }
     // Whoever has only just been made is not there yet. Something that has been standing there goes away first.
     if (this.o.rest <= 0) this.begin(); else { this.left = this.o.rest * p.rng.range(0.35, 0.6); if (g.time - p.born < 0.1) this.vanish(); }
@@ -92,7 +81,7 @@ export class Stalker implements Stalk {
   step(dt: number): void {
     this.clock += dt; const p = this.p; if (this.done || p.helpless || p.riding) return;
     if ((this.who as any).alive === false) { if (this.state !== 'away') this.leave(0); this.left = 1; }
-    this.sense(dt); this.looks(dt); if (this.done) return; if (!this.hidden) this.breathes(); if (this.job) { const r = this.job.next(); if (r.done) { this.job = null; this.then(r.value); } }
+    this.sense(dt); this.looks(dt); if (this.done) return; if (!this.hidden) this.breathes(); this.searchOn();
     if (this.state === 'away') return this.away(dt); if (this.state === 'hunts') return this.hunts(dt);
     if (this.seen || this.startled) return this.stared(); if (this.state === 'searches') return this.searches(dt);
     this.will -= dt * (this.runs ? 3 : 1) * (this.dark > 12 ? 1.5 : 1); const d = this.far, near = this.o.near;
@@ -106,17 +95,9 @@ export class Stalker implements Stalk {
   }
 
   // ---------------------------------------------------------------------------------------------- senses
-  private at(out: Vector3): Vector3 { const t = this.who as any; return t.isObject3D ? t.getWorldPosition(out) : out.copy(t.position); }
+  protected override sighted(): void { this.frighten(0.65); this.unseen = 0; this.tell('seen'); }
   /** The first part of an approach: follows and shows itself. After that it closes in. */
   private get early(): boolean { return this.will > 0.5 * (20 + 80 * this.o.patience); }
-  private get far(): number { return flat(this.p.position, this.at(a)); }
-  private get player(): any { return (this.g as any).made?.get('player') ?? null; }
-  private get byPlayer(): boolean { const pl = this.player; return !!pl && (this.who === pl || (this.who as any) === pl.person); }
-  /** Does he carry a light that burns? */
-  private light(): boolean {
-    const cam = this.g.cam as any; if (this.byPlayer) { const q = this.player.torch; return (!!q?.on && q.battery !== 0) || (!!cam?.lamp && (cam.top?.level ?? 1) > 0.05); }
-    let on = false; (this.who as any).holding?.()?.traverse?.((o: any) => { if (o.isLamp && o.on && o.level > 0.05) on = true; }); return on;
-  }
   private sense(dt: number): void {
     const t = this.who as any, v = t.speed ?? 0, lit = this.light(); this.trace += dt; this.hush = v < 0.35 ? this.hush + dt : 0; this.dark = lit ? 0 : this.dark + dt;
     if ((this.senseIn -= dt) > 0) return; this.senseIn = 0.12; const p = this.p, me = this.at(a), d = flat(me, p.position), low = !!t.crouching;
@@ -133,27 +114,6 @@ export class Stalker implements Stalk {
     const W = this.g.world; this.p.eye(b); if (W.sees(b, x) || W.sees(b, y)) return true; if (this.state === 'hunts') return false; const d = flat(b, x) || 1;
     for (const k of [0.9, -0.9]) if (W.sees(dir.set(b.x - ((x.z - b.z) / d) * k, b.y, b.z + ((x.x - b.x) / d) * k), x)) return true; return false;
   }
-  /** Where from it is looked at: the lens, or the eyes of whoever it hunts. */
-  private lens(out: Vector3): Vector3 { return this.byPlayer ? out.copy(this.g.engine.eye.position) : headOf(this.who, out); }
-  /** Is a point in his picture, with nothing in between? */
-  private framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; if (this.byPlayer && typeof cam?.inFrame === 'function') return !!cam.inFrame(q, { seen: true }); return Math.abs(wrap(toward(e, q) - ((this.who as any).heading ?? 0))) < 45 && this.g.world.sees(e, q); }
-  /** Too dark to be seen there: his own light, good for 18 m on tape, does not reach it, no other lamp shines on it, no night vision. */
-  private gloom(q: Vector3, d: number): boolean { const cam = this.g.cam as any; return this.g.sky.night && !(d < 18 && this.light()) && !(d < 14 && this.byPlayer && cam?.nightShot) && this.people.lightAt(q, this.g.engine.eye.position) < 0.7; }
-  private looks(dt: number): void {
-    if ((this.lookIn -= dt) <= 0) {
-      this.lookIn = 0.06; const was = this.seen; if (this.hidden) this.seen = false; else { const e = this.lens(eye); this.p.at(J.head, b); this.p.at(J.chest, c); this.seen = !this.gloom(c, e.distanceTo(c)) && (this.framed(b, e) || this.framed(c, e)); }
-      if (this.seen && !was && this.unseen > 1.5) { this.frighten(0.65); this.unseen = 0; this.tell('seen'); }
-    }
-    // From far away it bears more.
-    if (this.seen) { this.gaze += dt * Math.min(1.2, Math.max(0.35, 8 / this.far)); this.unseen = 0; } else { this.unseen += dt; if (this.unseen > 1.2) this.gaze = Math.max(0, this.gaze - dt * 0.5); }
-  }
-  /** Would nobody see a body that stood there: out of the picture, or behind something all over? */
-  private covered(q: Vector3): boolean {
-    const e = this.lens(eye), d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7)) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
-    for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), e)) return false; return true;
-  }
-  private frighten(k: number): void { const pl = this.player; if (this.byPlayer && typeof pl.fear === 'number') pl.fear = Math.max(pl.fear, k); }
-
   // ---------------------------------------------------------------------------------------------- cover
   /**
    * What he cannot see behind: a fan of rays from his eye finds the fronts of trunks, walls and wrecks, a ray from beyond each of them its back.
@@ -165,16 +125,14 @@ export class Stalker implements Stalk {
     const p = this.p, W = this.g.world, r = p.rng, me = this.at(new Vector3()), t = this.who as any, e = this.lens(new Vector3()), look = t.heading ?? 0, here = p.position, list: { h: Hide; s: number; x: number; z: number }[] = [], reach = Math.max(ring * 1.5, 9), first = r.range(0, 360);
     if (flat(e, me) > 6) headOf(this.who, e); const mine = toward(me, here), vx = t.velocity?.x ?? 0, vz = t.velocity?.z ?? 0;
     for (let i = 0; i < 40; i++) {
-      if (i % 8 === 7) yield; const angle = fresh && bold ? look + (i - 19.5) * 0.75 + r.range(-0.3, 0.3) : first + i * 9 + r.range(-3, 3), x = Math.sin(angle * RAD), z = -Math.cos(angle * RAD), front = W.ray(e, dir.set(x, 0, z), reach, { people: false }); if (!front || front.distance < 2 || front.normal.y > 0.4) continue;
-      const beyond = front.distance + 3, back = W.ray(a.copy(e).addScaledVector(dir, beyond), b.copy(dir).negate(), 3, { people: false }); if (!back || back.distance < 0.6) continue;
-      const k = beyond - back.distance + 0.42, g = W.ground(e.x + x * k, e.z + z * k, front.point.y + 0.5); if (g.none || g.surface === 'water' || g.normal.y < 0.7 || Math.abs(g.y - me.y) > 7) continue;
+      if (i % 8 === 7) yield; const angle = fresh && bold ? look + (i - 19.5) * 0.75 + r.range(-0.3, 0.3) : first + i * 9 + r.range(-3, 3), x = Math.sin(angle * RAD), z = -Math.cos(angle * RAD), at = this.behind(e, x, z, reach, me.y); if (!at) continue;
       // At the right distance from where he will be by the time it gets there; not across his path; in front of him only when it means to be seen.
-      const at = new Vector3(e.x + x * k, g.y, e.z + z * k), far = flat(at, me), off = Math.abs(wrap(angle - look)), T = fresh ? 1.5 : Math.min(7, flat(here, at) / 2.4); let s = Math.abs(Math.hypot(at.x - me.x - vx * T, at.z - me.z - vz * T) - ring) * 0.8 + r.range(0, 2.5) + (off < 34 ? (bold ? off * 0.15 - 6 : 7) : off < 55 ? 1 : bold ? 4 : 0);
-      if (!fresh) s += Math.abs(wrap(angle - mine)) * 0.035 + flat(here, at) * 0.1; if (this.g.sky.night && this.people.lightAt(b.set(at.x, g.y + 1, at.z)) > 2) s += 4; list.push({ h: { at, out: null, far }, s, x, z });
+      const far = flat(at, me), off = Math.abs(wrap(angle - look)), T = fresh ? 1.5 : Math.min(7, flat(here, at) / 2.4); let s = Math.abs(Math.hypot(at.x - me.x - vx * T, at.z - me.z - vz * T) - ring) * 0.8 + r.range(0, 2.5) + (off < 34 ? (bold ? off * 0.15 - 6 : 7) : off < 55 ? 1 : bold ? 4 : 0);
+      if (!fresh) s += Math.abs(wrap(angle - mine)) * 0.035 + flat(here, at) * 0.1; if (this.g.sky.night && this.people.lightAt(b.set(at.x, at.y + 1, at.z)) > 2) s += 4; list.push({ h: { at, out: null, far }, s, x, z });
     }
     list.sort((m, n) => m.s - n.s);
     for (const { h, x, z } of list.slice(0, 7)) {
-      yield; const q = h.at, y = q.y + 0.9; if (!W.sees(a.set(q.x - 0.3, y, q.z), b.set(q.x + 0.3, y, q.z)) || !W.sees(a.set(q.x, y, q.z - 0.3), b.set(q.x, y, q.z + 0.3))) continue;
+      yield; const q = h.at; if (!this.roomy(q)) continue;
       if (fresh) { if (!this.covered(q) || !W.path(q, me).length) continue; } else { let l = 0, from = q; for (const w of W.path(q, here)) { l += from.distanceTo(w); from = w; } if (from === q || from.distanceTo(here) > 1 || l > flat(here, q) * 2 + 10) continue; }
       const side = r.chance(0.5) ? 1 : -1; for (const k of [0.3, 0.5, 0.75, 1.05]) for (const s of [side, -side]) if (!h.out && W.sees(e, a.set(q.x - z * s * k, q.y + 1.45, q.z + x * s * k))) h.out = new Vector3(a.x, q.y, a.z); return h;
     }
@@ -187,9 +145,8 @@ export class Stalker implements Stalk {
   }
 
   // ---------------------------------------------------------------------------------------------- coming and going
-  private vanish(): void { this.hidden = true; this.seen = false; this.gaze = 0; this.trip = null; this.p.stop(); this.p.velocity.set(0, 0, 0); this.p.object.visible = false; this.breath?.stop(0.8); this.breath = null; }
-  /** Stands there from one moment to the next, which nobody can see. */
-  private appear(h: Hide): void { const p = this.p; p.stop(); p.position.copy(h.at); p.velocity.set(0, 0, 0); p.heading = toward(h.at, this.at(a)); p.object.visible = true; this.hidden = false; this.trip = null; this.place = h; this.show = Infinity; this.state = 'watches'; }
+  protected override vanish(): void { super.vanish(); this.breath?.stop(0.8); this.breath = null; }
+  private appear(h: Hide): void { this.stand(h.at); this.place = h; this.show = Infinity; this.state = 'watches'; }
   /** From where it stands. */
   private begin(): void {
     this.state = this.place ? 'watches' : 'nears'; this.left = this.place ? this.p.rng.range(2, 5) : 0; this.will = 20 + 80 * this.o.patience; this.closed = false; this.startled = false; this.gaze = 0; this.unseen = 9; this.trace = 0; this.at(this.known); this.angry = false;

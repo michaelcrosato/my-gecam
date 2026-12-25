@@ -171,6 +171,20 @@ describe('a lens on the forehead', () => {
     for (const [spec, seen] of [[HOLDS.chest, true], [HOLDS.head, false], [HOLDS.hand, true], [HOLDS.head, false], [undefined, true]] as const) { g.cam.holder = { body: true, shake: 1, motion: { spec } }; run(0.05); assert.equal(mesh.visible, seen); } });
 });
 
+describe('which buttons a game needs', () => {
+  const needs = (o: { walk?: object; arm?: (w: any) => void; own?: boolean; press?: string } = {}) => {
+    const r = rig({ actions: presets.shooter() }), { g, w, run } = lab({ input: r.input, controls: 'shooter' }); if (o.walk) g.player.walk(o.walk); o.arm?.(w); if (o.press) { run(0.5); r.pad.press(o.press); run(0.05); r.pad.rest(); } run(1.5, () => { if (o.own) r.input.held('jump'); }); return { asked: [...r.input.asked], heard: [...r.input.heard], w, g };
+  };
+  test('he listens for a jump all the time, but only a game that asks for it has a button for it', () => {
+    const n = needs(); assert.ok(n.asked.includes('crouch') && !n.asked.includes('jump')); assert.ok(n.heard.includes('jump'), 'keys and pads can, and the list says so'); assert.ok(needs({ walk: { at: [0, 0], jump: true } }).asked.includes('jump')); const no = needs({ walk: { at: [0, 0], jump: false } }); assert.ok(!no.asked.includes('jump') && !no.heard.includes('jump')); assert.ok(needs({ own: true }).asked.includes('jump'), 'the game reads it itself');
+    const r = rig({ actions: presets.shooter() }), { g, run } = lab({ input: r.input, controls: 'shooter' }); run(0.3); r.pad.press('cross'); run(0.1); assert.ok(g.player.velocity.y > 1, 'and he jumps as before');
+  });
+  test('a grenade is a button as long as he has one', () => {
+    const none = needs({ arm: (w) => w.give('rifle') }); assert.equal(none.w.grenades, 0); assert.ok(!none.asked.includes('grenade') && !none.heard.includes('grenade'), 'nobody listens for what he has not got'); const two = needs({ arm: (w) => { w.give('rifle'); w.give('grenade'); } }); assert.ok(two.w.grenades >= 2); assert.ok(two.heard.includes('grenade') && !two.asked.includes('grenade'));
+    const thrown = needs({ arm: (w) => { w.give('rifle'); w.give('grenade', { rounds: 1, spare: 0 }); w.give('rifle'); }, press: 'R1' }); assert.equal(thrown.w.grenades, 0, `${thrown.w.grenades} left`);
+  });
+});
+
 describe('help for the stick of a controller', () => {
   /** Degrees the view turns while the stick is held a little to the right, with somebody standing `side` metres beside the line of sight, ten metres away. */
   const turned = (o: { side?: number; foe?: boolean; wall?: boolean; help?: number; named?: boolean; mouse?: boolean; aim?: boolean; unarmed?: boolean } = {}) => {

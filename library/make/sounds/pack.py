@@ -27,6 +27,7 @@ ALSO = {"shot_shotgun_police": ("gun_shotgun", 1.03, "Police shotgun, single sho
 SIZE = {"explosion": 2, "artillery": 3, "fire_big": 2, "fire_camp": .4, "heli_": 3, "crowd": 8, "river": 4, "waves": 10, "bed_": 4, "applause": 3, "train_": 3, "building": 4, "thunder": 40, "jet_": 4, "plane": 3, "truck": 1.5, "car_": .6, "fireworks": 2, "church": 1.5, "siren_airraid": 2, "tank": 2, "space_launch": 20, "stream": 1.5}
 BEAM = {"siren_": 8, "car_horn": 10, "truck_horn": 10, "scream": 6, "shout": 6, "laugh": 5, "cough": 5, "grunt": 4, "gasp": 4, "dog_": 4, "phone_ring": 2, "tv_": 4, "radio_": 4}
 HIDDEN = ("bed_", "room_")
+place = lambda i: i != "bed_creak" # a piece of furniture, not surroundings
 kbps = lambda s: 26 if s["kind"] == "loop" else 34 if s["kind"] == "seq" else 42
 pick = lambda table, k, d=None: next((v for p, v in table.items() if k.startswith(p)), d)
 
@@ -52,14 +53,14 @@ for old, s in man.items():
     if s["loop"]: d["loop"] = [s["loopStart"], s["loopEnd"]]
     if s.get("slices"): d["takes"] = s["slices"]
     if s.get("names"): d["names"] = s["names"]
-    if pick(SIZE, i): d["size"] = pick(SIZE, i)
+    if pick(SIZE, i) and place(i): d["size"] = pick(SIZE, i)
     if pick(BEAM, i): d["beam"] = pick(BEAM, i)
     if i in BEYOND: d["beyond"] = BEYOND[i]
     n = len(s.get("slices") or []); how = "loops" if s["loop"] else f"{n} takes" if n > 1 else f"{s['seconds']:.0f} s" if s["seconds"] >= 1.5 else "short"
     about = f"{s['description']}; {how}, {spl:.0f} dB"
     it = {"kind": "sound", "about": about, "tags": [t for t in s["tags"] if t not in i.split("_") and t != "loop"][:8], "files": {"audio": f}, "data": d, "bytes": 0, "licence": s["licence"], "author": s["author"], "source": s["source"] if s["source"].startswith("http") else "library/make/sounds/synth_sounds.py"}
     if i in BEYOND: it["needs"] = [x for _, x in BEYOND[i]]
-    if i.startswith(HIDDEN): it["hidden"] = True
+    if i.startswith(HIDDEN) and place(i): it["hidden"] = True
     out[i] = it
 for i, (old, rate, about) in ALSO.items():
     a = NAME.get(old, old); it = json.loads(json.dumps(out[a])); d = it["data"]; it["about"] = f"{about}; {'loops' if d.get('loop') else str(len(d['takes'])) + ' takes' if len(d.get('takes') or []) > 1 else 'once'}, {d['spl']:.0f} dB"; it["tags"] = []; it["data"]["rate"] = rate; out[i] = it

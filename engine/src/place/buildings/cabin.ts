@@ -5,7 +5,7 @@ import { type BuiltHouse, construct, placeOf } from './assemble.ts';
 import type { State } from './furnish.ts';
 import { closetIn, cutCloset, cutDoor, cutWindow, room } from './house.ts';
 import { Look } from './look.ts';
-import { gable, steps, tileOr } from './outside.ts';
+import { gable, steps, tileOr, Trees } from './outside.ts';
 import { Plan } from './plan.ts';
 import { nameRooms, STATE_RULE } from './rooms.ts';
 import { SEED, seeded } from './seed.ts';
@@ -15,10 +15,12 @@ export interface CabinOptions {
   at?: Place; facing?: Facing;
   /** 'abandoned' is the ruin; 'lived_in' or 'squalid' a hut somebody uses. */
   state?: State; clutter?: number; lights?: 'some' | 'on' | 'off'; seed?: string | number;
+  /** Trees within thirty metres: false none, a number so many. Left out: as many as suit it. */
+  trees?: boolean | number;
 }
 /** Old two-storey house in the woods, left to rot: broken plaster and laths, a stair, sooty hands of children on the walls upstairs. */
 export function cabin(g: Game, opts: CabinOptions = {}): BuiltHouse {
-  const v = options('place.cabin', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'abandoned'], clutter: 'number?', lights: ['some|on|off', 'some'], seed: SEED });
+  const v = options('place.cabin', opts, { at: ['point', [0, 0]], facing: ['number|point', 180], state: [STATE_RULE, 'abandoned'], clutter: 'number?', lights: ['some|on|off', 'some'], trees: 'any?', seed: SEED }), trees = new Trees('place.cabin', v.trees);
   const rng = seeded(g, 'cabin', v.seed), look = new Look(g), ruin = v.state === 'abandoned', H = 2.5, p = placeOf(g, v.at, v.facing), turn = ((180 - p.facing) * Math.PI) / 180;
   // It stands level on uneven ground: the floor just clears the highest point under it, stones reach down to the lowest.
   let hi = -1e9, lo = 1e9;
@@ -47,7 +49,7 @@ export function cabin(g: Game, opts: CabinOptions = {}): BuiltHouse {
       }
       // Built before the land, its yard is claimed: the wood levels out there. Then the floor of the yard is the cabin's own, as with every house: the land round it lies lower.
       const yard = -drop + 0.35, own = !(c as any).ground; if (own) { b.zone = 'terrain'; b.box(tileOr(look, 'lawn_mown', { age: 1, tint: '#a8794a' }, '#4a4030'), -7, yard - 0.2, -6, 7, yard - 0.03, 9, 'Y'); solids.box('grass', -7, yard - 0.5, -6, 7, yard - 0.03, 9); b.zone = 'outside'; }
-      surround(c, 'woods', [-7, -6, 7, 9], yard, r.fork('far'), own);
+      surround(c, 'woods', [-7, -6, 7, 9], yard, r.fork('far'), own, [], trees);
       c.spots.porch = [0.35, 0, 3.9]; c.spots.clearing = [0.35, -drop + 0.4, z + 3]; c.spots.corner = [-3.4, H + 0.28, -2.5];
     } });
 }

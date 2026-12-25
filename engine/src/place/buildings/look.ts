@@ -9,7 +9,7 @@ import type { Rect } from './mesh.ts';
 import { wrapTexture } from '../../render/interop.ts';
 
 const { texture, uv, vec3, vec4, float, normalWorld, materialColor, materialRoughness, materialReference, mix, clamp, vec2, positionWorld, smoothstep, sin, normalViewGeometry, varying, positionGeometry, normalGeometry } = TSL as any;
-export interface Finish { tint?: string | number; metres?: number; rough?: number; /** 0 new .. 1 neglected for decades. */ age?: number; surface?: Surface; twoSided?: boolean; metal?: number; glow?: number }
+export interface Finish { tint?: string | number; metres?: number; rough?: number; /** 0 new .. 1 neglected for decades. */ age?: number; surface?: Surface; twoSided?: boolean; metal?: number; glow?: number; /** Not shared with whoever else wants the same: something that is switched off by itself. */ own?: string }
 
 /** Blocks of the printed household sheet and how each is divided. */
 const BLOCKS = { food: [0, 0, 4, 4], cans: [1, 0, 4, 4], covers: [2, 0, 4, 4], papers: [0, 1, 4, 3], paintings: [1, 1, 4, 3], cloth: [2, 1, 3, 3] } as const;
@@ -154,6 +154,8 @@ export class Look {
       return m;
     });
   }
+  /** The picture of a television: dark glass that shows it only while it glows. `own` tells one set from another. */
+  screen(id: string, own: string): MeshStandardMaterial { return this.once(`${id}|screen|${own}`, () => { const m = new MeshStandardMaterial({ color: '#0b0d0e', roughness: 0.2, vertexColors: true, emissiveMap: this.flat(id).color, emissive: 0xffffff }); m.userData.surface = { lamp: true }; return m; }); }
   /** Stains, prints of hands, graffiti: soft marks lying on something else. */
   marks(id: string): MeshStandardMaterial {
     return this.once(`${id}|marks`, () => { const m = new MeshStandardMaterial({ map: this.flat(id).color, roughness: 0.92, alphaHash: true, vertexColors: true }); m.userData.decal = true; return m; });

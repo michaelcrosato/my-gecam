@@ -4,8 +4,8 @@
 const joe = g.people.add('ranger', { at: [4, -8], facing: 90 });      // ids: ./gecam find <words> --kind person ; ./gecam look ranger
 g.people.add('guard_old', { at: [0, -20], doing: 'guard', name: 'Walt', voice: 'old_man_slow', mood: 'tired' });
 ```
-Options: `at` (place), `facing` (heading or place), `name` (shown in captions), `mood`, `health` (100), `doing`, `voice` (fits the body by itself),
-`seed` (other clothes). The first of an id wears what `look` shows, every further one other colours. They breathe, blink, look at people and
+Options: `at` (`[x, z]`: free ground, beside the car or table that stands there), `facing` (heading, place, or whom to), `name` (shown in captions), `mood`,
+`health` (100), `doing`, `voice` (fits the body by itself), `seed` (other clothes). The first of an id wears what `look` shows, every further one other colours. They breathe, blink, look at people and
 into the lens, step round each other and make room for you, and turn their heads to whoever speaks. Do nothing for that.
 
 **Who there is** (`_x` stands for `man_x` or `woman_x`). In uniform: police_patrol police_vest police_detective police_swat police_blue_shirt
@@ -25,7 +25,7 @@ present surrender cower. For `sit` give the seat as `at`: `{ at: sofa.position, 
 ```ts
 joe.goTo([3, -2]);  joe.goTo(car, { run: true, near: 2 });  joe.follow(g.player, { distance: 1.5 });  joe.flee(bear, { until: 30 });  joe.stop();
 joe.say('Did you hear that?');  joe.say('Get back!', { mood: 'angry', loud: true });  joe.say('Copy.', { radio: true });   // lips, hands, caption, voice; near others he waits for a pause (`over: true` does not)
-joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);     // eyes first, then head, then shoulders
+joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);  joe.face(g.player);     // eyes first, then head, then shoulders
 joe.act('wave');  joe.act('dance', { seconds: 12 });  joe.act('smoke', { loop: true });  joe.crouch = true;   // squats, creeps when he walks
 joe.sit(sofa);  joe.goTo([0, 0]);                                                   // sits down; gets up by itself for the next order
 joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs from the fingers by its handle or the middle of its top, flat things lie in the hand
@@ -34,6 +34,7 @@ joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);     
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies
 joe.position  joe.heading  joe.speed  joe.alive  joe.talking  joe.mood  joe.busy    // busy: 'walk' 'talk' 'stand' 'down' or the act
 joe.joint('head').getWorldPosition(v)     // head neck chest hips leftHand rightHand leftFoot ... ; joint('chest').add(thing) wears it
+joe.data.role = 'witness';                // `data` is yours: notes of the game, the engine never looks at it
 ```
 Moods: calm happy angry scared sad tired hurt drunk. `goTo` opens doors and climbs stairs; without a way it goes as near as it can and is done after 5 to 20 s.
 **act** names: wave wave_long wave_help cheer cheer_wild clap dance dance_wild laugh shrug nod shake_head point present argue quarrel+quarrel_back
@@ -52,6 +53,13 @@ dale.suspect({ complies: 0.6, holds: 'phone' });  g.people.order('Police! Hands 
 ```ts
 g.people.crowd({ area: { from: [-20, -40], to: [20, -5] }, count: 80, doing: 'walk', ids: ['man_balding', 'woman_cardigan'] });   // or area: { along: [[0, 5], [60, 5]], width: 4 }
 ```
-Your own body: `g.player.walk({ as: 'police_vest' })`; `g.player.person` is that person: film it, give it things, let it speak.
+**Only now and then**: Bigfoot at the edge of the trees, a figure at a window. It is not there until the lens can find it, stands half behind a trunk, looks into the lens, and is gone when
+somebody comes near or looks away. At night only where light falls, so it comes nearer (a torch: 6 to 15 m); at windows with nets only while it is dark outside and a lamp burns behind it.
+```ts
+const foot = g.people.add('creature_ape', { at: [0, 0] }).appear({ from: 14, to: 30, seconds: 6, every: 30 });  foot.on('seen', () => dale.say('There!'));   // and 'gone'; foot.show(): soon; foot.leave(60)
+girl.appear({ at: house.windows });     // or places of yours: { at: [[4, 2.8, -6]], times: 1 }
+```
+Your own body: `g.player.walk({ as: 'police_vest', name: 'Reyes', voice: 'man_gravel' })`; `g.player.person` is that person: film it, give it things, let it speak; its `face` turns you.
+Filmed by somebody else (`g.cam.film`, a tripod): whoever follows, stands or walks about keeps out of the line from the lens to the face it films.
 Mistakes people make: more than 12 full people near the camera (use a crowd behind them) or 12 different ids (each 28 MB of graphics memory; the same id again is
 free and wears other colours); children in violent parts (refused, shots pass them by); `act` in every `update` step (call it once); no ground under `at`.

@@ -30,7 +30,7 @@ export interface SuspectOptions {
   weapon?: string;
   /** How well he shoots, 0..1; 0.3. */
   skill?: number;
-  /** Where he may hide: `house.hides`, or places of your own. He runs to one that he can reach unseen, shuts its door and ducks where it is low; without this, or when none is free, anywhere out of sight. */
+  /** Where he may hide: `house.hides`, or places of your own. He runs to one that he can reach unseen, shuts its door and ducks where it is low; without this, or when none is free, anywhere out of sight. Never to where the player cannot follow: through doors that are open or that he can kick in. */
   hides?: readonly (Hideout | Place)[];
 }
 /** A hiding place, as houses list them. */
@@ -211,7 +211,7 @@ export class Suspect extends Watcher {
       const q = new Vector3(x, g.y, z); a.set(x, g.y + 1.1, z); const open = of.some((o) => W.sees(b.set(o.x, o.y + 1.6, o.z), a)); if (open && Math.min(...of.map((o) => flat(o, q))) < 11) continue; if (!W.sees(b.set(x - 0.3, g.y + 0.6, z), v.set(x + 0.3, g.y + 0.6, z)) || !W.sees(b.set(x, g.y + 0.6, z - 0.3), v.set(x, g.y + 0.6, z + 0.3))) continue;
       list.push({ h: { at: q }, s: Math.min(...of.map((o) => flat(o, q))) - l * 0.35 + r.range(0, 3) - (open ? 14 : 0) }); // out of sight, or far away if there is nothing to hide behind
     }
-    list.sort((m, n) => n.s - m.s); for (const { h } of list.slice(0, 7)) { yield; const q = h.at, w = W.path(q, from); if (!w.length || w[w.length - 1].distanceTo(from) > 1) continue; let s = q, free = true, long = 0; for (const e of w) { long += s.distanceTo(e); for (const o of they()) { const dx = e.x - s.x, dz = e.z - s.z, k = clamp(((o.x - s.x) * dx + (o.z - s.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(s.x + dx * k - o.x, s.z + dz * k - o.z) < 1.8 && Math.abs(o.y - s.y) < 1.5) free = false; } s = e; } if (free && long < 32) return h; }
+    list.sort((m, n) => n.s - m.s); for (const { h } of list.slice(0, 7)) { yield; const q = h.at, w = W.path(q, from), end = w[w.length - 1]; if (!end || flat(end, from) > 0.4 || Math.abs(end.y - from.y) > 1) continue; let s = q, free = true, long = 0; for (const e of w) { long += s.distanceTo(e); for (const o of they()) { const dx = e.x - s.x, dz = e.z - s.z, k = clamp(((o.x - s.x) * dx + (o.z - s.z) * dz) / (dx * dx + dz * dz || 1), 0, 1); if (Math.hypot(s.x + dx * k - o.x, s.z + dz * k - o.z) < 1.8 && Math.abs(o.y - s.y) < 1.5) free = false; } s = e; } if (!free || long > 32) continue; yield; if (this.people.follows(q)) return h; }
     return null;
   }
 }

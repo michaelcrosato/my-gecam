@@ -43,7 +43,8 @@ export interface WorldPart extends System {
   ground(x: number, z: number, from?: number): { y: number; normal: Vector3; surface: Surface; /** There is no ground at all here; y is 0. */ none?: true };
   /** Turns a Place into a point, on the ground when no height was given. */
   point(p: Place): Vector3;
-  heading(f: Facing, from: Vector3): number;
+  /** Degrees clockwise from north, towards a place, a person, a vehicle or an object. */
+  heading(f: Facing | { readonly position: Vector3 }, from: Vector3): number;
   /** First thing in the way. People and vehicles count unless left out. */
   ray(from: Vector3, direction: Vector3, max?: number, o?: { ignore?: readonly unknown[]; people?: boolean; vehicles?: boolean }): Hit | null;
   /** True when nothing solid is between two points. */
@@ -127,6 +128,8 @@ export interface Person {
   readonly alive: boolean;
   readonly speed: number;
   readonly talking: boolean;
+  /** Yours: what the game wants to remember about him, `dale.data.role = 'witness'`. The engine never looks at it. */
+  data: Record<string, any>;
   /**
    * Walks there round obstacles, up stairs and through doors, which open by themselves unless locked: 1.3 m/s, with `run` 3.7, or `speed` in m/s. Done when
    * within `near` (0.3 m of a place, 1.1 m of somebody). Where no way leads they go as near as they can, look for a way again for 5 to 20 s, and are done then,
@@ -136,7 +139,7 @@ export interface Person {
   /** Keeps `distance` (1.6 m) to somebody until the next order. */
   follow(who: Target, o?: { distance?: number; run?: boolean }): Done;
   /** Runs until `until` metres (25) away. */
-  flee(from: Target, o?: { until?: number }): Done;
+  flee(from: Target, o?: { until?: number; speed?: number }): Done;
   /** Drops every order and act. A mind (`fight`, `fear`) goes on: `peace()` ends that. */
   stop(): void;
   /** Head and eyes follow it; null lets them wander. */
@@ -161,7 +164,10 @@ export interface Person {
   remove(): void;
 }
 export interface PeoplePart extends System {
-  /** `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. */
+  /**
+   * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. `at: [x, z]` means the
+   * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
+   */
   add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
@@ -275,7 +281,9 @@ export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend
 export interface PlayerPart extends System {
   /** On foot. The body is a library person; the camera is held, worn, or in somebody else's hands. */
   walk(o?: {
-    at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; jump?: boolean; stamina?: number;
+    at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; stamina?: number;
+    /** Left out: keys and pads can jump, and a phone has no button for it. `true`: this game needs it, so a phone shows one as well. `false`: he cannot. */
+    jump?: boolean;
     /** What captions call the body he is in ('you'), and the voice it speaks with (one that suits it): as in g.people.add. */
     name?: string; voice?: string;
     /** After a bullet has hit, further ones do a fifth of their harm for this many seconds. 0.8 with 'shooter' controls, otherwise 0. */
@@ -321,7 +329,7 @@ export interface PlayerPart extends System {
   stamina: number;
   /** The light the player has: a torch in the free hand, or, with `at: 'camera'`, the small lamp on the camcorder. `battery` 0..1, `drain` per second; the light button switches it. */
   torch: { on: boolean; battery: number; drain: number; at?: 'hand' | 'camera' };
-  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others; with `gaze: 0.9` it is only offered to who looks straight at it (cosine; 0.9 = 25 degrees) and has no gun raised: for what one hardly ever wants. */
+  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others; with `gaze: 0.9` it is only offered to who looks straight at it (cosine; 0.9 = 25 degrees) and has no gun raised: for what one hardly ever wants. `hold`: seconds the button has to be held; the prompt then says "Hold" and fills up. */
   usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean; gaze?: number }): { remove(): void };
   /** What the player is looking at, within reach. */
   looking(max?: number): Hit | null;
@@ -399,29 +407,33 @@ export interface SoundPart extends System {
 export interface UiPart extends System {
   /** What to do, in a few words, shown for a while when it changes. */
   goal(text: string | null): void;
-  /** A short message that goes away by itself. {actions} become the player's buttons: 'Press {interact} to climb'. */
+  /** A short message that goes away by itself. {actions} become the player's buttons: 'Press {interact} to climb'. One end of an axis or one way of a stick only: 'Hold {throttle+}, then pull {stick.back}'. The same text again while it is up keeps it longer. */
   tell(text: string, o?: { seconds?: number; title?: string }): void;
   /** Name or place caption burned into the picture, in the style of the programme. In the network style '#43 Dale Rainey' puts the number in a box of its own. */
   caption(title: string, sub?: string, o?: { style?: 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network'; seconds?: number }): Done;
-  /** A big short message at the top of the picture for a few seconds: 'WRECK AHEAD - GO LOW'. ' - ' starts a new row. A new one replaces the old; null takes it away. */
+  /** A big short message for a few seconds, at the top of the picture or right below what stands there: 'WRECK AHEAD - GO LOW'. ' - ' starts a new row. A new one replaces the old; null takes it away. */
   banner(text: string | null, o?: { color?: 'red' | 'yellow' | 'green' | 'blue' | 'white'; seconds?: number }): Done;
   /** Closed captions. Person.say does this by itself. */
   subtitle(text: string, o?: { who?: string; seconds?: number }): void;
-  /** At most three small readings in the camera's own display: battery, tape left, rounds. A function is asked every picture; while it returns '' or null the gauge is gone, label and all. */
-  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; warn?: (v: number) => boolean }): void;
+  /**
+   * At most three small readings in the camera's own display, in race styles in the hand of the race graphics: battery, tape left, rounds. A function is asked every picture; while it
+   * returns '' or null the gauge is gone, label and all. `bar: true` draws 0..1 as a bar. `range` says what its two ends stand for: [0, 200]. With 0 between them ([-180, 180], a gap
+   * or a balance) the bar has two sides: 0 is marked, each half has its own shade, a pointer shows the value. A third number marks another middle: [60, 90, 120], a temperature.
+   */
+  gauge(id: string, read: (() => string | number | null) | null, o?: { label?: string; bar?: boolean; range?: readonly [number, number] | readonly [number, number, number]; warn?: (v: number) => boolean }): void;
   /** Choices in the world or on screen; every device can pick. Waits: `const pick = g.ui.ask(...); yield pick; pick.value`. */
   ask(question: string, options: Record<string, string>, o?: { seconds?: number }): Done & { readonly value: string | null };
   /**
    * Something found is read: a sheet of paper is held in front of the lens, in the light and noise of the picture. `kind`: a 'diary' page torn out (default), a 'letter', a 'form'
    * (typed; `title` is its heading), a 'postcard' (`title` is the address, ' - ' starts a new row), a 'label' as on a cassette. `by` signs it. `hand: false` types it, `hand: true` fills
-   * in a form by hand. Line breaks stay; long texts take several sheets. `draw` sketches below the text with the same pen, a map for example: w x h is about 370 x 250 without text.
+   * in a form by hand. Line breaks stay; long texts take several sheets, about 270 letters each. `draw` sketches below the text with the same pen, a map for example: w x h is 366 x 330 on a sheet of its own, about 366 x 200 below 120 letters.
    * The world stands still meanwhile, unless `pause: false`; the player's controls rest in both cases. Any device turns the sheets and puts the last one away, the autopilot after
    * reading time. Done when it is put away: `yield g.ui.note('It sees the lamp. Turn it off.', { title: 'Sam -', by: 'Nell' })`.
    */
   note(text: string, o?: { kind?: 'diary' | 'letter' | 'form' | 'postcard' | 'label'; title?: string; by?: string; hand?: boolean; pause?: boolean; draw?: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void }): Done;
-  /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. */
+  /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. Everything else that is written goes round it. */
   draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null, o?: { every?: number }): void;
-  /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. `held` 0 to 1 fills the ring. */
+  /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. Give `held`, 0 to 1, only where a press is not enough: the prompt says "Hold" and fills up with it. */
   offer(action: string, label: string, held?: number): void;
   /** The race board of a television broadcast: laps, flag, place, time, speed, running order. The function is asked ten times a second. `look` follows the game's style: 'race' Japanese and international 1990s, 'network' American 1980s. */
   race(read: (() => Board | null) | null, o?: { look?: 'race' | 'network' }): void;
@@ -558,7 +570,7 @@ export interface GameSpec<S> {
   style?: 'tape' | 'evidence' | 'race' | 'film' | 'station' | 'network';
   /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). */
   station?: string;
-  /** Two or three lines on the title screen's "how to play". */
+  /** Two or three lines on the title screen's "how to play". Buttons in braces: '{interact} opens doors', 'Pull {stick.back} to climb'. */
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];

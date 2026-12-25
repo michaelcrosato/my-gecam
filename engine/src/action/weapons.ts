@@ -66,6 +66,8 @@ export class Weapons implements WeaponsPart {
   /** The forearms in the clothes the player wears. */
   private arms(): ArmModel { const { sleeves, gloves } = this.worn, { arm, cloth } = sleevesOf(sleeves, 'player.walk'), m = (this.g as any).assets.get(arm, 'arm', 'player.walk') as ArmModel; return { ...m, material: dressed(m.material, cloth, gloves, arm === 'arm_bare' ? 0.68 : 0) }; }
   private worn: Player['wear'];
+  /** How many grenades he carries. A phone shows their button only then. */
+  get grenades(): number { for (const c of this.bag) if (c.id === 'grenade') return c.rounds + c.spare; return 0; }
   /** A gun is in the player's hands: help with aiming makes sense. */
   get armed(): boolean { return !!this.now?.gun; }
 
@@ -226,7 +228,7 @@ export class Weapons implements WeaponsPart {
       this.triggerFeel(gun, c.rounds > 0);
     } else this.tool(c, dt, I);
     if (this.has('melee') && I.consume('melee', 0.15) && !busy) this.blow(c, gun ? 30 : 34, gun ? 'thrust' : 'swing');
-    if (this.has('grenade') && I.consume('grenade', 0.15) && !busy) this.lob();
+    if (this.grenades && this.has('grenade')) { I.quiet = true; const throws = I.consume('grenade', 0.15); I.quiet = false; if (throws && !busy) this.lob(); }
     if (this.bag.length > 1 && !busy) { const turn = (this.has('nextWeapon') && I.consume('nextWeapon', 0.15) ? 1 : 0) - (this.has('previousWeapon') && I.consume('previousWeapon', 0.15) ? 1 : 0); if (turn) this.next = this.bag[(this.bag.indexOf(c) + turn + this.bag.length) % this.bag.length]; }
     // Smoke still comes out of a hot barrel.
     if (gun && this.heat > 0.35 && this.wait <= 0 && (this.smoke -= dt) <= 0) { this.smoke = 0.07; if (hands?.point('muzzle', v0) || this.fromBody('muzzle', v0)) this.fx.wisp(v0, Math.min(1, this.heat * 0.7)); }
@@ -280,7 +282,7 @@ export class Weapons implements WeaponsPart {
     this.act = null; this.now = this.next; this.next = undefined; this.wait = this.g.time < 0.2 ? 0 : 0.36; this.turned = 0; this.feel = '';
     if (this.hung) { try { this.g.player.person?.hold(null, 'right'); } catch { /* the body is gone */ } this.hung = null; }
     if (h) { h.take(this.g.player.person ? null : this.now?.thing ?? null); h.down = this.g.time < 0.2 ? 0 : 1; }
-    if (this.now && this.g.time > 0.2) this.fx.sound('cloth_move', this.g.cam.position, { gain: 0.4 });
+    if (this.now && this.g.time > 0.2) this.fx.sound(/^(pistol|long)$/.test(this.now.thing.kind) ? 'gun_handling' : 'cloth_move', this.g.cam.position, { gain: 0.4 });
   }
 
   /** The same with a body: the person holds it, and points it where the player looks. A torch goes into the free hand. */
@@ -292,7 +294,7 @@ export class Weapons implements WeaponsPart {
     if (!main) return;
     const l = this.line(), guns = main.kind === 'pistol' || main.kind === 'long', points = guns || main === lit || /^torch/.test(main.id);
     // Seen from the forehead the gun comes up only for aiming. A camera on the chest sees nothing of it below that: there it is always up.
-    try { const spec = (this.g.cam as any).holder?.motion?.spec, worn = spec === HOLDS.head, low = spec === HOLDS.chest ? 0.86 : 0.55; (who as any).ready = run ? 0 : guns ? low + (1 - low) * Math.max(want, !worn && (this.wait > 0 || this.heat > 0.1) ? 1 : 0) : points ? 0.6 : worn ? 1 : 0; who.aimAt(points && !run ? l.from.clone().addScaledVector(l.dir, 25) : null); } catch { /* bodies that cannot aim */ }
+    try { const spec = (this.g.cam as any).holder?.motion?.spec, worn = spec === HOLDS.head, low = spec === HOLDS.chest ? 0.7 : 0.55; (who as any).ready = run ? 0 : guns ? low + (1 - low) * Math.max(want, !worn && (this.wait > 0 || this.heat > 0.1) ? 1 : 0) : points ? 0.6 : worn ? 1 : 0; who.aimAt(points && !run ? l.from.clone().addScaledVector(l.dir, 25) : null); } catch { /* bodies that cannot aim */ }
   }
   /** A point of the thing in a body's hands. */
   private fromBody(name: string, at: Vector3, dir?: Vector3): boolean { const o = this.hung && this.now?.thing.points[name]; if (!o || !this.hung!.parent) return false; o.updateWorldMatrix(true, false); at.setFromMatrixPosition(o.matrixWorld); dir?.set(0, 0, 1).transformDirection(o.matrixWorld); return true; }

@@ -41,11 +41,14 @@ export interface Settings {
   touchAim: number; touchAutoFire: boolean; touchAutoThrottle: boolean; touchAutoGears: boolean;
   /** The player switched the DualSense extras on. With a storageKey they come back by themselves on the next visit, without a question. */
   dualsense: boolean;
+  /** Whether an aircraft holds itself steady: as the game has it, or as the player wants it. */
+  flyingHelp: 'game' | 'on' | 'off';
 }
 const DEFAULTS: Settings = {
   glyphs: 'playstation', mouseSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, gyroSensitivity: 1, invertY: false, rumble: 1, deadZone: 0.12,
-  toggles: {}, padAim: 0.5, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: false,
+  toggles: {}, padAim: 0.5, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: false, flyingHelp: 'game',
 };
+const CHOICES: Record<string, readonly string[]> = { glyphs: ['playstation', 'xbox', 'auto'], flyingHelp: ['game', 'on', 'off'] };
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   mouseSensitivity: [0.05, 10], padSensitivity: [0.1, 4], touchSensitivity: [0.1, 4], gyroSensitivity: [0, 10], rumble: [0, 1], deadZone: [0, 0.5], padAim: [0, 1], touchAim: [0, 1],
 };
@@ -161,9 +164,14 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** Name of a connected controller Chrome has no standard mapping for, so the title screen can say so. */
   unsupportedPad: string | null = null;
   frame = 0;
+  /** Every action that was read: what this game needs. */
   readonly asked = new Set<string>();
-  /** The same by definition: in a game with two sets of controls it tells what was read in which. */
+  /** What the engine has read with `quiet` on. It listens for a jump in every game, needed or not: lists of buttons name that, but a phone shows no button for it unless the game asks as well. */
+  readonly heard = new Set<string>();
+  /** @internal */ quiet = false;
+  /** Both by definition: in a game with two sets of controls they tell what was read in which. */
   private readonly seen = new Set<string>();
+  private readonly overheard = new Set<string>();
 
   private readonly env: InputEnv;
   /** Every definition by its id; and for every name the ids it may stand for. */
@@ -359,8 +367,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   has(name: string): boolean { const a = this.pick(name, null); return !!a && !a.modes?.includes('ui') && this.within(a); }
   /** Every definition that counts in a mode, by id; with null those that count in all of them. For lists of buttons. */
   idsIn(mode: string | null): string[] { return [...this.table.values()].filter((a) => (mode === null ? !a.modes : a.modes?.includes(mode))).map((a) => a.id); }
-  /** Names of the actions that were read while this mode was on. */
-  askedIn(mode: string): Set<string> { return new Set([...this.seen].map((i) => this.table.get(i)!).filter((a) => !a.modes || a.modes.includes(mode)).map((a) => a.name)); }
+  /** Names of the actions that were read while this mode was on; `heard`: with those the engine listens for by itself. */
+  askedIn(mode: string, heard = false): Set<string> { return new Set([...this.seen, ...(heard ? this.overheard : [])].map((i) => this.table.get(i)!).filter((a) => !a.modes || a.modes.includes(mode)).map((a) => a.name)); }
   /** @internal */
   popUi(): void { if (this.ui === 0) return; this.ui--; if (this.ui === 0) { this.swallow(); if (this.mouse?.attached) this.mouse.want(true); } }
 
@@ -433,7 +441,10 @@ export class Input<A extends Record<string, ActionDefs>> {
   private within(a: Action): boolean { return !a.modes || (this.modeNow !== null && a.modes.includes(this.modeNow)) || (this.ui > 0 && a.modes.includes('ui')); }
   /** The definition a name stands for right now: the one of this mode, or one of the wanted kind that rests. `fire@plane` means exactly that one. */
   private pick(name: string, types: readonly ActionType[] | null): Action | undefined {
-    const ids = this.names.get(name); if (!ids) return this.table.get(name); if (ids.length === 1) return this.table.get(ids[0]!);
+    const ids = this.names.get(name); if (ids?.length === 1) return this.table.get(ids[0]!);
+    if (!ids) { // throttle@plane, where only aircraft have one, is the throttle
+      const [n, mode] = name.split('@') as [string, string?], one = mode && this.table.get(name) === undefined ? this.names.get(n) : undefined, a = one?.length === 1 ? this.table.get(one[0]!) : this.table.get(name); return one && !a?.modes?.includes(mode!) ? undefined : a;
+    }
     let best: Action | undefined, most = -1;
     for (const id of ids) { const a = this.table.get(id)!, s = (!types || types.includes(a.type) ? 2 : 0) + (this.within(a) ? 1 : 0); if (s > most) { most = s; best = a; } }
     return best;
@@ -456,7 +467,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   }
   private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
     const a = this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
-    this.asked.add(a.name); if (this.within(a) || a.modes?.includes('ui')) this.seen.add(a.id);
+    (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
     if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `In build() nothing is pressed yet: read it in update(), or in a sequence of g.run().`);
     return this.state.get(a.id)!;
   }
@@ -783,8 +794,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!(k in DEFAULTS)) { const near = nearest(k, Object.keys(DEFAULTS)); throw new InputError(`No input setting named "${k}".`, near ? `Write "${near}".` : `Settings are: ${list(Object.keys(DEFAULTS))}.`); }
     const r = RANGES[k as keyof Settings];
     if (r) needNumber(`Setting ${k}`, v, r[0], r[1]);
-    else if (typeof v !== typeof like || v === null) throw new InputError(`Setting ${k} is ${JSON.stringify(v)}.`, `Pass ${typeof like === 'boolean' ? 'true or false' : typeof like === 'object' ? 'an object like { crouch: true }' : "'playstation', 'xbox' or 'auto'"}.`);
-    else if (k === 'glyphs' && !['playstation', 'xbox', 'auto'].includes(v as string)) throw new InputError(`Setting glyphs is ${JSON.stringify(v)}.`, `Use 'playstation', 'xbox' or 'auto'.`);
+    else if (k in CHOICES) { if (!CHOICES[k]!.includes(v as string)) throw new InputError(`Setting ${k} is ${JSON.stringify(v)}.`, `Use ${list(CHOICES[k]!)}.`); }
+    else if (typeof v !== typeof like || v === null) throw new InputError(`Setting ${k} is ${JSON.stringify(v)}.`, `Pass ${typeof like === 'boolean' ? 'true or false' : 'an object like { crouch: true }'}.`);
     else if (k === 'toggles') for (const n of Object.keys(v as object)) this.need(n, ['button'], 'set({ toggles })');
   }
 }

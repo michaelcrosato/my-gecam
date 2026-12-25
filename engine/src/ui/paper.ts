@@ -1,4 +1,5 @@
 import { Random } from '../core/random.ts';
+import { balanced } from './banner.ts';
 import { FACE, fit, type Ink } from './lettering.ts';
 
 /** What can be found and read. Sizes are in units of the picture (640 x 480), measured from the sheet's own top left corner. */
@@ -10,7 +11,7 @@ export const KINDS = {
   label: { about: 'a gummed label, as on a cassette, a box or a jar', w: 520, h: 0, x: 60, y: 0, left: 30, wide: 460, first: 104, foot: 288, pitch: 46, hand: 46, typed: 30, tilt: -1.3, base: '#ebe5d5', ink: '#1b2550', hands: true },
 } as const;
 export type PaperKind = keyof typeof KINDS;
-export interface Page { rows: readonly string[]; /** From 0; and how many there are. */ index: number; of: number; title: string; by: string; hand: boolean; kind: PaperKind; draw: ((c: Ink, w: number, h: number) => void) | null }
+export interface Page { rows: readonly string[]; /** The title as it is written over them: in as many rows as it needs, on the first sheet. */ head: readonly string[]; /** How large the hand is, 1 as usual: a little smaller where that saves a sheet. */ scale: number; /** From 0; and how many there are. */ index: number; of: number; title: string; by: string; hand: boolean; kind: PaperKind; draw: ((c: Ink, w: number, h: number) => void) | null }
 /** Light on the paper: how bright, its colour, and whether it comes from a lamp at the lens, which leaves the edges dark. */
 export interface Lit { bright: number; tint: readonly [number, number, number]; lamp: boolean }
 
@@ -34,7 +35,13 @@ export function breakRows(text: string, wide: number, measure: (t: string) => nu
   while (out.length && !out[out.length - 1]) out.pop();
   return out;
 }
-/** Lays rows on sheets: `first` fit on the first, `rest` on the others, and the last one keeps `sign` rows free for a name. No sheet begins or ends with an empty row, and the last never holds only the tail of a paragraph. */
+/** A title in as many rows as it needs, all about equally long: no word is left over for the last one. */
+export function titleRows(title: string, wide: number, measure: (t: string) => number, squeeze = 1): string[] { const rows = breakRows(title, wide, measure, squeeze), even = rows.length > 1 && !title.includes('\n') ? balanced(title.trim().split(/\s+/), rows.length) : rows; return even.every((r) => measure(r) <= wide * squeeze) ? even : rows; }
+/** The address on a postcard: up to four rows as large as they fit, five a little closer together. */
+export function addressRows(title: string, measure: (t: string, size: number) => number): { rows: string[]; size: number; pitch: number } {
+  for (let size = 28; ; size -= 3) { const rows = breakRows(title.replace(/\s-\s/g, '\n'), 172, (t) => measure(t, size), 1.1); if (rows.length <= 4 || size <= 22) return { rows: rows.length > 5 ? [...rows.slice(0, 4), rows.slice(4).join(' ')] : rows, size, pitch: 160 / Math.max(4, Math.min(5, rows.length)) }; }
+}
+/** Lays rows on sheets: `first` fit on the first, `rest` on the others, and the last one keeps `sign` rows free for a name. No sheet begins or ends with an empty row, and nobody turns to the last one for a single row or a name alone. */
 export function onSheets(rows: readonly string[], first: number, rest: number, sign = 0): string[][] {
   const out: string[][] = [];
   let left = [...rows];
@@ -43,9 +50,9 @@ export function onSheets(rows: readonly string[], first: number, rest: number, s
     const room = out.length ? rest : first;
     if (left.length + sign <= room) { out.push(left); return out; }
     let n = Math.min(room, left.length);
-    const gap = left.lastIndexOf('', n - 1), after = (at: number): number => { while (at < left.length && !left[at]) at++; return left.length - at; };
+    const gap = left.lastIndexOf('', n - 1), after = (at: number): number => left.slice(at).filter(Boolean).length;
     if (gap >= n - 2 && gap > 1) n = gap; // a paragraph that would begin on the last row begins on the next sheet
-    while (n > 1 && (after(n) === 0 || (after(n) === 1 && left[n] && left[n - 1]))) n--;
+    while (n > 1 && (after(n) < 2 || (after(n) < 4 && left[n - 1] && left[n] && !left[n + 1]))) n--; // at least two rows go along, and never the last one of a paragraph by itself
     const page = left.slice(0, n); while (!page[page.length - 1]) page.pop();
     out.push(page); left = left.slice(n);
   }
@@ -54,20 +61,30 @@ export function onSheets(rows: readonly string[], first: number, rest: number, s
 export const sheetTime = (p: Pick<Page, 'rows' | 'title' | 'by' | 'draw'>): number => Math.min(11, Math.max(2.4, 1.4 + (p.rows.join(' ').length + p.title.length + p.by.length) / 18 + (p.draw ? 2 : 0)));
 
 const hash = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; };
-/** A name under the text takes about a row and a half; a sketch at least four. */
-const rowsFor = (k: (typeof KINDS)[PaperKind], title: string, kind: PaperKind): { first: number; rest: number } => { const all = Math.floor((k.foot - k.first) / k.pitch + 1.02); return { first: all - (title && (kind === 'diary' || kind === 'letter') ? 1 : 0), rest: all }; };
+/** A sketch takes the height of so many rows at least, a name under the text about one and a half. */
+const SKETCH = 4.5;
+/** Paper with printed lines keeps their distance whatever the hand; on blank paper the rows move together with it. */
+const pitchOf = (k: (typeof KINDS)[PaperKind], kind: PaperKind, scale: number): number => (kind === 'letter' || kind === 'postcard' ? k.pitch * scale : k.pitch);
+/** Hands to try: as usual, then a little smaller. All of them can be read across a room. */
+const HANDS = [1, 0.94, 0.88];
 
 let pen: Ink | null = null;
-/** Everything that has to be written, sheet by sheet. */
+/** Everything that has to be written, sheet by sheet: in the usual hand, or in one a little smaller if that saves a sheet, as people do who see the end of the paper coming. */
 export function sheetsOf(text: string, o: { kind: PaperKind; hand: boolean; title: string; by: string; draw: Page['draw'] }, measure?: (t: string) => number): Page[] {
-  const k = KINDS[o.kind], { first, rest } = rowsFor(k, o.title, o.kind);
+  const k = KINDS[o.kind], over = o.kind === 'diary' || o.kind === 'letter';
   if (!measure) { const c = (pen ??= new OffscreenCanvas(8, 8).getContext('2d')!); c.font = `${o.hand ? k.hand : k.typed}px ${o.hand ? FACE.hand : FACE.typewriter}`; measure = (t) => c.measureText(t).width; }
-  const rows = breakRows(text, k.wide, measure, o.hand ? SQUEEZE : 1), sign = o.by && o.kind !== 'form' ? (o.kind === 'label' ? 1 : 1.3) : 0, sketch = o.draw && rows.length ? 4.5 : 0;
-  let pages = onSheets(rows, first, rest, sign);
-  const last = pages[pages.length - 1], room = (pages.length > 1 ? rest : first) - last.length - sign;
-  if (sketch && room < sketch) pages = [...pages, []];
-  return pages.map((r, i) => ({ rows: r, index: i, of: pages.length, title: o.title, by: i === pages.length - 1 ? o.by : '', hand: o.hand, kind: o.kind, draw: i === pages.length - 1 ? o.draw : null }));
+  const sign = o.by && o.kind !== 'form' ? (o.kind === 'label' ? 1 : 1.3) : 0, wide = measure;
+  const set = (scale: number): Page[] => {
+    const all = Math.floor((k.foot - k.first) / pitchOf(k, o.kind, scale) + 1.02), rows = breakRows(text, k.wide, (t) => wide(t) * scale, o.hand ? SQUEEZE : 1), head = over && o.title ? titleRows(o.title, k.wide, (t) => wide(t) * scale * 1.04, o.hand ? SQUEEZE : 1) : [], first = Math.max(1, all - head.length);
+    let pages = onSheets(rows, first, all, sign);
+    if (o.draw && rows.length && (pages.length > 1 ? all : first) - pages[pages.length - 1].length - sign < SKETCH) pages = [...pages, []];
+    return pages.map((r, i) => ({ rows: r, head: i ? [] : head, scale, index: i, of: pages.length, title: o.title, by: i === pages.length - 1 ? o.by : '', hand: o.hand, kind: o.kind, draw: i === pages.length - 1 ? o.draw : null }));
+  };
+  const usual = set(1);
+  return (usual.length > 1 && HANDS.slice(1).map(set).find((p) => p.length < usual.length)) || usual;
 }
+/** The space a drawing gets on a sheet, below what is written there. */
+export const sketchRoom = (p: Pick<Page, 'rows' | 'head' | 'scale' | 'kind' | 'by'>): { top: number; w: number; h: number } => { const k = KINDS[p.kind], n = p.rows.length + p.head.length, top = n ? k.first + (n - 1) * pitchOf(k, p.kind, p.scale) + 16 : k.first - 24; return { top, w: k.wide, h: k.foot + 14 - top - (p.by ? 34 : 0) }; };
 
 // ---- drawing ----------------------------------------------------------------------------------------------------------
 let speck: OffscreenCanvas | null = null;
@@ -148,10 +165,10 @@ function form(c: Ink, p: Page, w: number, h: number, r: Random): void {
   const k = KINDS[p.kind], ink = p.kind === 'form' ? '#23312c' : '#20356d';
   if (p.kind === 'diary') { for (let y = k.first + 7; y < h; y += k.pitch) rule(c, 0, y, w, 'rgba(74,104,158,.42)', 1.7); c.fillStyle = 'rgba(186,62,62,.5)'; c.fillRect(54, 0, 1.8, h); }
   else if (p.kind === 'form') {
-    c.fillStyle = ink; c.fillRect(20, 24, w - 40, 38); c.fillStyle = k.base; print(c, (p.title || 'Report').toUpperCase(), 32, 51, 25, w - 170); print(c, p.of > 1 ? `PAGE ${p.index + 1} OF ${p.of}` : `No. ${String((hash(p.title + p.by) % 89999) + 10000)}`, w - 32, 50, 18, 120, true);
+    c.fillStyle = ink; c.fillRect(20, 24, w - 40, 38); c.fillStyle = k.base; const t = (p.title || 'Report').toUpperCase(), two = t.length > 32 ? breakRows(t, w - 170, (q) => q.length * 11.6) : [t]; if (two.length > 1) { c.fillStyle = ink; c.fillRect(20, 24, w - 40, 48); c.fillStyle = k.base; } two.length > 1 ? [two[0], two.slice(1).join(' ')].forEach((q, i) => print(c, q, 32, 44 + i * 22, 19, w - 170)) : print(c, t, 32, 51, 25, w - 170); print(c, p.of > 1 ? `PAGE ${p.index + 1} OF ${p.of}` : `No. ${String((hash(p.title + p.by) % 89999) + 10000)}`, w - 32, 50, 18, 120, true);
     c.strokeStyle = ink; c.lineWidth = 2.4; c.strokeRect(20, 24, w - 40, h); for (let y = k.first + 8; y < k.foot + 20; y += k.pitch) rule(c, 21, y, w - 21, 'rgba(35,49,44,.34)', 1.4);
   } else if (p.kind === 'postcard') {
-    c.fillStyle = 'rgba(60,60,70,.62)'; c.fillRect(352, 34, 1.8, h - 68); for (let i = 0; i < 4; i++) rule(c, 374, 188 + i * 40, w - 22, 'rgba(60,60,70,.5)', 1.6);
+    c.fillStyle = 'rgba(60,60,70,.62)'; c.fillRect(352, 34, 1.8, h - 68); const a = addressOf(c, p.title); for (let i = 0; i < Math.max(4, a.rows.length); i++) rule(c, 374, 188 + i * a.pitch, w - 22, 'rgba(60,60,70,.5)', 1.6);
     // The stamp, perforated, and the postmark across it.
     c.save(); c.translate(w - 94, 20); c.fillStyle = '#efe9da'; c.fillRect(0, 0, 74, 90); c.fillStyle = k.base; for (let i = 0; i <= 9; i++) for (const [x, y] of [[i * 8.2, 0], [i * 8.2, 90]]) { c.beginPath(); c.arc(x, y, 2.6, 0, 7); c.fill(); } for (let i = 0; i <= 11; i++) for (const x of [0, 74]) { c.beginPath(); c.arc(x, i * 8.2, 2.6, 0, 7); c.fill(); }
     c.fillStyle = r.pick(['#9a4438', '#35618a', '#4d7a52']); c.fillRect(8, 9, 58, 72); c.fillStyle = 'rgba(255,250,236,.85)'; c.beginPath(); c.arc(46, 32, 8, 0, 7); c.fill(); c.beginPath(); c.moveTo(8, 66); c.lineTo(26, 40); c.lineTo(38, 56); c.lineTo(48, 46); c.lineTo(66, 66); c.fill(); print(c, '15', 12, 28, 18, 30); c.restore();
@@ -161,27 +178,28 @@ function form(c: Ink, p: Page, w: number, h: number, r: Random): void {
     for (let i = 0; i < p.rows.length; i++) rule(c, 24, k.first + 11 + i * k.pitch, w - 24, 'rgba(100,120,160,.5)', 1.6);
   }
 }
+const addressOf = (c: Ink, title: string): ReturnType<typeof addressRows> => addressRows(title, (t, size) => { c.font = `${size}px ${FACE.hand}`; return c.measureText(t).width; });
 function words(c: Ink, p: Page, h: number, r: Random): void {
-  const k = KINDS[p.kind], size = p.hand ? k.hand : k.typed, line = (t: string, x: number, y: number): void => {
-    if (!p.hand) { type(c, t, x, y, size, r); return; }
-    c.font = `${size}px ${FACE.hand}`; c.save(); c.translate(x, y); c.scale(Math.min(1, k.wide / c.measureText(t).width), 1); scrawl(c, t, 0, 0, size, r); c.restore();
+  const k = KINDS[p.kind], size = (p.hand ? k.hand : k.typed) * p.scale, pitch = pitchOf(k, p.kind, p.scale), line = (t: string, x: number, y: number, s = size): number => {
+    if (!p.hand) { type(c, t, x, y, s, r); return t.length * s * 0.6; }
+    c.font = `${s}px ${FACE.hand}`; const wide = Math.min(k.wide, c.measureText(t).width); c.save(); c.translate(x, y); c.scale(Math.min(1, k.wide / c.measureText(t).width), 1); scrawl(c, t, 0, 0, s, r); c.restore(); return wide;
   };
   c.fillStyle = c.strokeStyle = k.ink;
   let y: number = k.first;
-  if (p.kind === 'postcard' && p.title) breakRows(p.title.replace(/\s-\s/g, '\n'), 172, (t) => { c.font = `28px ${FACE.hand}`; return c.measureText(t).width; }).slice(0, 4).forEach((t, i) => scrawl(c, t, 378, 180 + i * 40, 28, r));
-  if ((p.kind === 'diary' || p.kind === 'letter') && !p.index && p.title) {
-    if (p.hand) { const wide = scrawl(c, p.title, k.left, y, size * 1.04, r); if (p.kind === 'diary') { c.lineWidth = 2.6; c.beginPath(); c.moveTo(k.left - 2, y + 7); c.quadraticCurveTo(k.left + wide * 0.5, y + 4.5, k.left + wide + 6, y + 8); c.stroke(); } } else type(c, p.title, k.left, y, size, r);
-    y += k.pitch;
-  } else if (p.of > 1 && p.kind !== 'form' && p.kind !== 'label') { c.save(); c.globalAlpha = 0.75; if (p.kind !== 'postcard') scrawl(c, String(p.index + 1), KINDS[p.kind].w - 30, 36, 26, r); c.restore(); }
-  for (const t of p.rows) { if (t) line(t, k.left, y); y += k.pitch; }
+  if (p.kind === 'postcard' && p.title) { // the address, in a smaller hand rather than cut off
+    const a = addressOf(c, p.title); a.rows.forEach((t, i) => { c.font = `${a.size}px ${FACE.hand}`; c.save(); c.translate(378, 180 + i * a.pitch); c.scale(Math.min(1, 176 / c.measureText(t).width), 1); scrawl(c, t, 0, 0, a.size, r); c.restore(); });
+  }
+  for (const t of p.head) { const wide = line(t, k.left, y, size * 1.04); if (p.hand && p.kind === 'diary') { c.lineWidth = 2.6; c.beginPath(); c.moveTo(k.left - 2, y + 7); c.quadraticCurveTo(k.left + wide * 0.5, y + 4.5, k.left + wide + 6, y + 8); c.stroke(); } y += pitch; }
+  if (p.of > 1 && p.kind !== 'form' && p.kind !== 'label' && (p.index || !p.head.length)) { c.save(); c.globalAlpha = 0.75; if (p.kind !== 'postcard') scrawl(c, String(p.index + 1), KINDS[p.kind].w - 30, 36, 26, r); c.restore(); }
+  for (const t of p.rows) { if (t) line(t, k.left, y); y += pitch; }
   if (p.draw) {
-    const top = p.rows.length || (!p.index && p.title) ? y - k.pitch + 16 : k.first - 24, deep = k.foot + 14 - top - (p.by ? 34 : 0);
-    c.save(); c.translate(k.left, top); c.beginPath(); c.rect(-8, -6, k.wide + 16, deep + 12); c.clip(); c.lineWidth = 3.2; c.lineCap = c.lineJoin = 'round'; c.font = `28px ${FACE.hand}`; p.draw(c, k.wide, deep); c.restore(); y = k.foot + 14 + k.pitch * 0.6;
+    const at = sketchRoom(p);
+    c.save(); c.translate(k.left, at.top); c.beginPath(); c.rect(-8, -6, at.w + 16, at.h + 12); c.clip(); c.lineWidth = 3.2; c.lineCap = c.lineJoin = 'round'; c.font = `28px ${FACE.hand}`; p.draw(c, at.w, at.h); c.restore(); y = k.foot + 14 + k.pitch * 0.6;
   }
   if (!p.by) return;
   if (p.kind === 'form') { // signed on the line at the foot of the form
     const at = Math.min(k.foot + 26, Math.max(y + 12, 250)); rule(c, 220, at + 6, KINDS.form.w - 34, '#23312c', 1.8); c.fillStyle = '#23312c'; print(c, 'Signature', 34, at + 4, 17, 160); c.fillStyle = c.strokeStyle = '#1c2450'; scrawl(c, p.by, 236, at + 1, 36, r); return;
   }
-  c.save(); c.font = `${k.hand * 1.14}px ${FACE.hand}`; const wide = c.measureText(p.by).width, x = k.left + k.wide - wide - 14, down = p.draw ? k.foot + 12 : Math.min(y + (p.kind === 'label' ? -4 : 6), h > 480 ? k.foot + 12 : h - 16);
-  c.fillStyle = c.strokeStyle = p.hand ? k.ink : '#1c2450'; c.translate(Math.max(k.left, x), down); c.rotate(-0.045); scrawl(c, p.by, 0, 0, k.hand * 1.14, r); c.restore();
+  const name = k.hand * p.scale * 1.14; c.save(); c.font = `${name}px ${FACE.hand}`; const wide = c.measureText(p.by).width, x = k.left + k.wide - wide - 14, down = p.draw ? k.foot + 12 : Math.min(y + (p.kind === 'label' ? -4 : 6), h > 480 ? k.foot + 12 : h - 16);
+  c.fillStyle = c.strokeStyle = p.hand ? k.ink : '#1c2450'; c.translate(Math.max(k.left, x), down); c.rotate(-0.045); scrawl(c, p.by, 0, 0, name, r); c.restore();
 }

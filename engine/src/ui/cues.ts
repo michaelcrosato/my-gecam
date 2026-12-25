@@ -7,6 +7,8 @@ const SIZE: Size = { rom: DECODER, dx: 1.04, dy: 2 }, PITCH = 30;
 
 /** How speech is set: by a caption decoder in capitals and 30 columns, or printed into a film as subtitles. */
 export interface Setting { columns: number; spell(text: string): string; film?: boolean }
+/** Between which edges speech stands, and how many letters go into a row there. */
+export interface Spread { from: number; to: number; columns: number }
 export const DECODED: Setting = { columns: COLUMNS, spell: (t) => spell(DECODER, t) };
 /** Typeset like a title: upper and lower case, real quotation marks. */
 export const PRINTED: Setting = { columns: 42, film: true, spell: (t) => t.replace(/(^|[\s([])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s([\u201c])'/g, '$1\u2018').replace(/'/g, '\u2019').replace(/\.\.\./g, '\u2026').replace(/\s-\s/g, ' \u2013 ') };
@@ -57,6 +59,8 @@ export class Cues {
   aside: readonly boolean[] = [];
   private set: Setting;
   constructor(set: Setting = DECODED) { this.set = set; }
+  /** Shorter rows from now on, where thumbs hold the edges of the picture. What is up already stays as it is. */
+  set columns(n: number) { if (n !== this.set.columns) this.set = { ...this.set, columns: n }; }
 
   /** `seconds` is how long the voice speaks. `name` says who it is, for viewers who cannot tell. */
   add(text: string, o: { who?: string; seconds?: number; unclear?: boolean } = {}): void {
@@ -86,32 +90,38 @@ export class Cues {
   }
 }
 
-/** White capitals on black boxes. `bottom` is the line they stand on. */
-export function paintCues(c: Ink, rows: readonly string[], bottom: number): void {
+/** White capitals on black boxes. `bottom` is the line they stand on, `mid` their middle. */
+export function paintCues(c: Ink, rows: readonly string[], bottom: number, mid = W / 2): void {
   const cell = SIZE.rom.w * SIZE.dx, top = Math.round((bottom - rows.length * PITCH) / 2) * 2, wide = Math.max(...rows.map((r) => r.length));
   rows.forEach((r, i) => {
     // The decoder writes into columns: a shorter row starts on a whole cell.
-    const left = W / 2 - (wide * cell) / 2 + Math.floor((wide - r.length) / 2) * cell, y = top + i * PITCH;
+    const left = mid - (wide * cell) / 2 + Math.floor((wide - r.length) / 2) * cell, y = top + i * PITCH;
     c.fillStyle = '#030303'; c.fillRect(left - cell * 0.8, y, (r.length + 1.6) * cell, PITCH);
     romText(c, SIZE, r, left, y + 2, { edge: null, fill: '#ececec' });
   });
 }
 /** How far the black boxes reach to either side. */
-export const cueReach = (rows: readonly string[]): { from: number; to: number } => { const half = (Math.max(0, ...rows.map((r) => r.length)) / 2 + 0.8) * SIZE.rom.w * SIZE.dx; return { from: W / 2 - half, to: W / 2 + half }; };
+export const cueReach = (rows: readonly string[], mid = W / 2): { from: number; to: number } => { const half = (Math.max(0, ...rows.map((r) => r.length)) / 2 + 0.8) * SIZE.rom.w * SIZE.dx; return { from: mid - half, to: mid + half }; };
 export const cueHeight = (rows: number): number => rows * PITCH;
-/** The first line inside the safe area: two rows end at 84, above the faces of people who are filmed. */
-export const CUES_TOP = 24;
+/** Fewest letters in a row: below that no sentence can be read any more, and speech goes above what is in its way. */
+const FEWEST = 20;
+/** The widest row there can be: speech always stands clear of what is anywhere below that, so that its lines do not jump with every sentence. Between `left` and `right`, the thumbs' controls on a narrow phone, it gets shorter. */
+export function spreadOf(film: boolean, left = 0, right = W): Spread {
+  const cell = film ? 548 / PRINTED.columns : SIZE.rom.w * SIZE.dx, most = film ? PRINTED.columns : COLUMNS, edge = film ? 0 : 1.6, full = (most + edge) * cell, lo = Math.max(left, 24), hi = Math.min(right, W - 24), room = hi - lo;
+  if (room < (FEWEST + edge) * cell) return { from: W / 2 - full / 2, to: W / 2 + full / 2, columns: most };
+  const columns = Math.min(most, Math.floor(room / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, W / 2)); return { from: mid - half, to: mid + half, columns }; // in the middle, or as near to it as the thumbs allow
+}
 
 /** Subtitles of a 16 mm print: small, slightly warm letters with a thin dark edge, no box. Two lines end at 455, or begin at 30 where the foot of the picture is an instrument panel. */
 const TYPE = 24, LEAD = 25;
 export const PRINT = { top: 30, bottom: 455, high: 41 } as const;
-const measured = (c: Ink, row: string): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE, 548, { min: 20, track: 0.014, word: 0.08 });
-/** `foot` is the line the last row stands on, or null at the top of the picture. */
-export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number | null): void {
+const measured = (c: Ink, row: string, wide: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE, wide, { min: 20, track: 0.014, word: 0.08 });
+/** `foot` is the line the last row stands on; with `top` they hang from the top of the picture instead, that much lower than usual. */
+export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number, at: { from: number; to: number } = { from: 46, to: W - 46 }, top = false): void {
   c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
   rows.forEach((r, i) => {
-    const f = measured(c, r), y = foot === null ? PRINT.top + 17 + i * LEAD : foot - (rows.length - 1 - i) * LEAD;
-    c.save(); c.translate(W / 2 - f.width / 2, y); if (aside[i]) c.transform(1, 0, -0.21, 1, 0, 0); c.scale(f.squeeze, 1);
+    const f = measured(c, r, at.to - at.from), y = top ? PRINT.top + foot + 17 + i * LEAD : foot - (rows.length - 1 - i) * LEAD;
+    c.save(); c.translate((at.from + at.to) / 2 - f.width / 2, y); if (aside[i]) c.transform(1, 0, -0.21, 1, 0, 0); c.scale(f.squeeze, 1);
     c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.4; c.strokeText(r, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(r, 0, 0);
     c.restore();
   });

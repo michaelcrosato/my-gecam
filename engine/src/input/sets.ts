@@ -73,3 +73,10 @@ export function bothSets(name: string, have: readonly Genre[]): string | null {
   if (!other || (name in presets[mine]()) || (isFoot(mine) ? FEET : SEATS).some((g) => name in presets[g]())) return null; // also in a set of the same kind: a change of set, or an action of one's own
   return `controls: ['${mine}', '${other}']`;
 }
+
+/** What the buttons of 'fly' do in one aircraft or another: what each is called there, or null where it has nothing of the kind. Skids have no brakes, and wheels that never fold need no lever. */
+export function fittings(craft: unknown): { airbrake: string | null; gear: string | null; flaps: string | null; boost: string } {
+  const spec = (craft as { flight?: { spec?: { folds?: boolean; flaps?: unknown; engines?: readonly { boost?: number }[] } } } | null)?.flight?.spec, rotary = !!(craft as { rotary?: boolean } | null)?.rotary;
+  if (!spec) return { airbrake: 'Wheel brakes', gear: 'Gear', flaps: 'Flaps', boost: 'Full power' };
+  return { airbrake: rotary ? null : spec.folds ? 'Brakes' : 'Wheel brakes', gear: spec.folds ? 'Gear' : null, flaps: spec.flaps ? 'Flaps' : null, boost: spec.engines?.some((e) => e.boost) ? 'Afterburner' : 'Full power' };
+}

@@ -19,6 +19,11 @@ export const FACE = {
 export type Face = keyof typeof FACE;
 export const isJapanese = (t: string): boolean => /[\u3040-\u30ff\u3400-\u9fff]/.test(t);
 
+/** A pen that measures like the real one and leaves no trace: for trying out where things would stand. */
+export function dryPen(real: Ink): Ink {
+  const none = (): void => {}, shade = { addColorStop: none }, own: Record<string | symbol, unknown> = { measureText: (t: string) => real.measureText(t), getTransform: () => real.getTransform(), createLinearGradient: () => shade, createRadialGradient: () => shade };
+  return new Proxy(own, { get: (o, k) => (k in o ? o[k] : none), set: (o, k, v) => { o[k] = v; if (k === 'font' || k === 'letterSpacing' || k === 'wordSpacing') real[k] = v; return true; } }) as unknown as Ink;
+}
 /** One size of a character generator: a dot is `dx` units wide and `dy` lines high. Even lines, or the two fields would differ. */
 export interface Size { rom: Rom; dx: number; dy: number }
 
@@ -72,21 +77,23 @@ export function fit(c: Ink, text: string, face: Face, size: number, width: numbe
   return { size: s, squeeze, width: w * squeeze };
 }
 
-/** Text with a hard shadow pulled out to the lower right, as character generators of the time did it. */
-export function shadowText(c: Ink, text: string, x: number, y: number, fill: string | CanvasGradient, depth: number, squeeze = 1): void {
+/** Text with a hard shadow pulled out to the lower right, as character generators of the time did it. Returns the width. */
+export function shadowText(c: Ink, text: string, x: number, y: number, fill: string | CanvasGradient, depth: number, squeeze = 1): number {
   c.save(); c.translate(x, y); c.scale(squeeze, 1);
   c.fillStyle = '#060606';
   for (let i = 1; i <= depth; i++) c.fillText(text, i / squeeze, i);
   c.fillStyle = fill; c.fillText(text, 0, 0);
   c.restore();
+  return c.measureText(text).width * squeeze;
 }
 
-/** Text with a thick outline, one or two rings, for lettering that has to stand on any picture. */
-export function ringText(c: Ink, text: string, x: number, y: number, fill: string | CanvasGradient, rings: readonly (readonly [string, number])[], squeeze = 1): void {
+/** Text with a thick outline, one or two rings, for lettering that has to stand on any picture. Returns the width. */
+export function ringText(c: Ink, text: string, x: number, y: number, fill: string | CanvasGradient, rings: readonly (readonly [string, number])[], squeeze = 1): number {
   c.save(); c.translate(x, y); c.scale(squeeze, 1); c.lineJoin = 'round'; c.miterLimit = 2;
   for (const [colour, w] of rings) { c.strokeStyle = colour; c.lineWidth = w; c.strokeText(text, 0, 0); }
   c.fillStyle = fill; c.fillText(text, 0, 0);
   c.restore();
+  return c.measureText(text).width * squeeze;
 }
 
 export interface Writing {
@@ -100,7 +107,7 @@ export interface Writing {
   /** What keeps it readable on any picture: a hard shadow (television, the default), a black ring (car videos), nothing (on a box of your own). */
   edge?: 'shadow' | 'ring' | 'none';
 }
-/** One line of lettering that survives the tape, for a game's own `g.ui.draw`: `write(c, 'WIND 14', 42, 316, { color: '#f6d31f' })`. `y` is the line it stands on. Returns how wide it is. */
+/** One line of lettering that survives the tape, for a game's own `g.ui.draw`: `write(c, 'WIND 14', 42, 316, { color: '#f6d31f' })`. `y` is the line it stands on. Returns the width it took, so the next word knows where to begin: `x += write(...) + 8`. */
 export function write(c: Ink, text: string | number, x: number, y: number, o: Writing = {}): number {
   const v = options('write', o, { size: ['positive', 28], face: [Object.keys(FACE).join('|'), 'broadcast'], color: ['string', '#efefea'], align: ['left|center|right', 'left'], width: ['positive', W], edge: ['shadow|ring|none', 'shadow'] }) as Required<Writing>, t = String(text);
   c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic';
@@ -112,14 +119,15 @@ export function write(c: Ink, text: string | number, x: number, y: number, o: Wr
 }
 
 let scratch: OffscreenCanvas | null = null;
-/** The bold sans with a little taken off all round: the medium weight programmes used for names. `thin` is in units. */
-export function thinText(c: Ink, text: string, x: number, y: number, fill: string, thin: number, shadow: number, squeeze = 1, left = false): void {
+/** The bold sans with a little taken off all round: the medium weight programmes used for names. `thin` is in units. Returns the width. */
+export function thinText(c: Ink, text: string, x: number, y: number, fill: string, thin: number, shadow: number, squeeze = 1, left = false): number {
   scratch ??= new OffscreenCanvas(SHEET, 120);
   const s = scratch.getContext('2d')!, k = SHEET / W;
   s.reset(); s.setTransform(k * squeeze, 0, 0, 1, left ? 20 : 360, 80);
   s.font = c.font; s.letterSpacing = c.letterSpacing; s.wordSpacing = c.wordSpacing; s.textAlign = left ? 'left' : 'center'; s.lineJoin = 'round';
   s.fillStyle = fill; s.fillText(text, 0, 0); s.globalCompositeOperation = 'destination-out'; s.lineWidth = thin; s.strokeText(text, 0, 0);
   c.save(); if (shadow) { c.shadowColor = 'rgba(0,0,0,.9)'; c.shadowBlur = shadow; c.shadowOffsetX = 1.5; c.shadowOffsetY = 1.5; } for (let i = 0; i < (shadow ? 2 : 1); i++) c.drawImage(scratch, x - (left ? 20 / k : W / 2), y - 80, W, 120); c.restore();
+  return c.measureText(text).width * squeeze;
 }
 
 /** 0 before and after, 1 in between, with soft or quick ends. */

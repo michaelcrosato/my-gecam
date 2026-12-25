@@ -6,6 +6,7 @@ import type { Random } from '../core/random.ts';
 import { Lamp } from '../light/lamps.ts';
 import { texture } from '../props/load.ts';
 import { type BitKind, Bits } from './bits.ts';
+import { FarFires } from './farfire.ts';
 import { LensDrops } from './lens.ts';
 import { type MarkKind, Marks } from './marks.ts';
 import { DUST, R } from './recipes.ts';
@@ -62,7 +63,7 @@ export class Fx implements FxPart {
     this.bits.onLand = (k, at, surface, speed) => this.landed(k, at, surface, speed);
     this.weather = new Falling({ top: (x, z) => { const h = g.world.ray(v.set(x, 300, z), DOWN, 700, { people: false, vehicles: false }); return h ? h.point.y : -1e4; } });
     this.hold.name = 'fx';
-    this.hold.add(this.sprites.mesh, this.marks.mesh, this.bits.object, this.weather.drops, this.weather.splashes);
+    this.hold.add(this.sprites.mesh, this.marks.mesh, this.bits.object, this.weather.drops, this.weather.splashes, this.distant.mesh);
     // Lamps that are always in the list, almost off: the light keeps recognising all the others when one of these flashes.
     for (let i = 0; i < 4; i++) { const quick = i < 2, lamp = new Lamp({ kind: 'bulb', lm: 1, kelvin: quick ? 3000 : 2300, radius: quick ? 0.05 : 0.35 }); lamp.level = 1e-7; lamp.position.set(0, -500, 0); lamp.brief = quick; this.hold.add(lamp); this.flashes.push({ lamp, lm: 0, age: 9, life: 0, filmed: true, quick, parts: [] }); }
     g.scene.add(this.hold);
@@ -272,7 +273,7 @@ export class Fx implements FxPart {
     const wx = this.wind.x, wz = this.wind.z;
     for (const f of this.flashes) f.age += dt; this.hung -= dt;
     this.shine();
-    for (const st of this.streams) this.flow(st, dt, eye);
+    this.distant.clear(); for (const st of this.streams) this.flow(st, dt, eye); this.distant.show();
     if (this.streams.some((x) => x.stopped && x.heat <= 0.01)) this.streams = this.streams.filter((x) => { const gone = x.stopped && x.heat <= 0.01; if (gone) x.lamp?.removeFromParent(); return !gone; });
     this.sprites.step(dt, g.time, wx, wz);
     this.bits.step(dt, wx, wz);
@@ -291,6 +292,7 @@ export class Fx implements FxPart {
     if (snow && this.g.player.vehicle === null && (this.breathing -= dt) <= 0 && (this.g.cam as any).holder?.body) { this.breathing = 2.6 + r() * 1.4 - 1.2 * Math.min(1, this.g.player.speed / 4); const d = v.set(0, -0.25, -1).applyQuaternion(this.g.cam.quaternion); this.puffs(R.breath, w.copy(eye).addScaledVector(d, 0.3).addScaledVector(UP, -0.12).clone(), d.clone(), { n: 3, speed: [0.4, 1], spread: 0.15, scale: 0.9 }); }
   }
 
+  private distant = new FarFires();
   private flow(st: Stream, dt: number, eye: Vector3): void {
     const r = this.rnd, p = this.where(st.on, st.at), d2 = p.distanceToSquared(eye), size = st.size;
     if (!st.stopped && (st.on as Object3D).isObject3D && !(st.on as Object3D).parent) st.stopped = true;
@@ -301,7 +303,7 @@ export class Fx implements FxPart {
       // Fire is never still: the light breathes slowly, flutters quickly, and wanders.
       const t = st.time, k = 0.74 + 0.16 * Math.sin(t * 9.1) * Math.sin(t * 3.7 + 1) + 0.12 * Math.sin(t * 23.7 + Math.sin(t * 5)) * Math.sin(t * 7.3) + 0.1 * Math.sin(t * 1.9);
       st.choked = Math.max(0, st.choked - dt * 0.4);
-      st.lamp.level = Math.max(1e-7, st.heat * k * (1 - 0.93 * st.choked)); st.lamp.position.set(p.x + size * 0.07 * Math.sin(t * 7.7), p.y + size * (0.42 + 0.06 * Math.sin(t * 11)), p.z + size * 0.07 * Math.sin(t * 8.9 + 2));
+      st.lamp.level = Math.max(1e-7, st.heat * k * (1 - 0.93 * st.choked)); st.lamp.position.set(p.x + size * 0.07 * Math.sin(t * 7.7), p.y + size * (0.42 + 0.06 * Math.sin(t * 11)), p.z + size * 0.07 * Math.sin(t * 8.9 + 2)); if (d2 > 90 * 90) this.distant.add(p, size, st.lamp.level);
     }
     if (!st.stopped && !far && st.rate > 0) {
       st.debt += dt * st.per * st.rate * (d2 > 3600 ? 0.5 : 1);
@@ -355,5 +357,5 @@ export class Fx implements FxPart {
     const a = (car.heading * Math.PI) / 180;
     return { axis: new Vector3(Math.sin(a), 0, -Math.cos(a)), half: new Vector3(2.1, 0.75, 0.95) };
   }
-  end(): void { this.hold.removeFromParent(); this.sprites.clear(); this.streams.length = 0; }
+  end(): void { this.hold.removeFromParent(); this.sprites.clear(); this.streams.length = 0; this.distant.end(); }
 }

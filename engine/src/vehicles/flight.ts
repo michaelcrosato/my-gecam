@@ -1,3 +1,4 @@
+import { Easy, type Runway } from './flight-easy.ts';
 import { Quaternion, Vector3 } from 'three/webgpu';
 import type { Surface } from '../contract.ts';
 import { type Air, flatLand, type Sample, stillAir } from './flight-air.ts';
@@ -9,7 +10,7 @@ const clamp = (x: number, a: number, b: number) => (x < a ? a : x > b ? b : x);
 /** Ground under a point. */
 export interface Floor { y: number; normal: { x: number; y: number; z: number }; surface: Surface }
 /** What the hands and feet do: -1..1, throttle and brake 0..1, flaps in notches 0..3. */
-export interface Sticks { roll: number; pitch: number; yaw: number; throttle: number; brake: number; flaps: number; boost: boolean; /** Wheels out, where they fold. */ wheels: boolean }
+export interface Sticks { roll: number; pitch: number; yaw: number; throttle: number; brake: number; flaps: number; boost: boolean; /** Worked at every moment by a pilot or an autopilot, which do not count on being let go: the stick in the middle means wings level and the nose where it is. */ steady?: boolean; /** Wheels out, where they fold. */ wheels: boolean }
 /** Something that happened in a step: the aircraft turns these into sound, dust and shaking. */
 export interface Knock { kind: 'touch' | 'strike'; part: string; speed: number; surface: Surface; x: number; y: number; z: number }
 
@@ -68,10 +69,16 @@ export class Powerplant {
   private vi = 4;
   private cough = 0;
   constructor(spec: EngineSpec) { this.spec = spec; }
-  get running(): boolean { return this.on && this.health > 0.02 && this.rpm > this.spec.idle * 0.5; }
+  /** Turning by its own power: a propeller the wind turns is no running engine. */
+  get running(): boolean { return this.on && this.fed && this.health > 0.02 && this.rpm > this.spec.idle * 0.5; }
+  private fed = true;
 
-  step(h: number, t: number, throttle: number, speed: number, rho: number, ice: number, fuel: boolean, boost: boolean): void {
-    const s = this.spec, burning = this.on && fuel && this.health > 0.02;
+  /** The blades of a turbine turned round to brake, 0..1. */
+  back = 0;
+
+  /** `brakes`: on its wheels with the brakes on and the throttle closed; a turbine turns its blades round then. */
+  step(h: number, t: number, throttle: number, speed: number, rho: number, ice: number, fuel: boolean, boost: boolean, brakes = false): void {
+    const s = this.spec, burning = this.on && fuel && this.health > 0.02; this.fed = fuel;
     this.oil += ((this.running ? 62 + 30 * throttle : 12) - this.oil) * h * 0.012;
     this.rough = clamp((1 - this.health) * 1.1 + this.choke * 0.9 + (this.heat && this.choke > 0.05 ? 0.35 : 0), 0, 1);
     // Misfires come in short runs, not as a hum.
@@ -85,7 +92,8 @@ export class Powerplant {
       if (this.starter && burning && w < w0 * 0.14) drive += q0 * 0.32;
     } else {
       // A free turbine gives power, not torque, and takes its time.
-      this.spin += ((burning ? 0.07 + 0.93 * throttle : 0) * this.health - this.spin) * h / (s.spool ?? 1.2);
+      this.back = clamp(this.back + (brakes && burning && speed > 9 ? h * 1.4 : -h * 1.8), 0, 1);
+      this.spin += ((burning ? 0.07 + 0.93 * Math.max(throttle, 0.5 * this.back) : 0) * this.health - this.spin) * h / (s.spool ?? 1.2);
       power = s.max * this.spin * Math.min(1, 1.2 * density ** 0.75); drive = power / Math.max(w, w0 * 0.3) - q0 * 0.03 * (w / w0);
     }
     this.flow = burning ? s.burn * (power + s.max * 0.035) : 0;
@@ -93,18 +101,20 @@ export class Powerplant {
     // Propeller: fine and coarse stop, the governor between them.
     const n = Math.max(w / (2 * Math.PI), 0.4), D = p.diameter, V = Math.max(0, speed), J = V / (n * D), scale = rho * n * n * D ** 5, bend = (c: [number, number]) => c[0] * (1 - Math.min(9, (J / c[1]) ** 3.2));
     let cp = bend(p.fine);
-    if (p.coarse) { const set = w0 * (s.kind === 'turbine' ? 0.97 : throttle > 0.93 ? 1 : 0.885 + 0.08 * throttle), want = ((drive + (p.inertia * (w - set)) / 0.35) * 2 * Math.PI) / scale; cp = clamp(want, cp, Math.max(cp, bend(p.coarse))); if (!burning && V > 15) cp = Math.max(cp, bend(p.coarse) * 0.0); }
+    if (p.coarse) { const set = w0 * (s.kind === 'turbine' ? 0.97 : throttle > 0.93 ? 1 : 0.885 + 0.08 * throttle), want = ((drive + (p.inertia * (w - set)) / 0.35) * 2 * Math.PI) / scale; cp = clamp(want, cp, Math.max(cp, bend(p.coarse))); }
+    const feathered = !burning && s.kind === 'turbine'; if (feathered) cp = 0.3; // its blades turn into the wind and it stands
     const q = w < 1 && !burning ? 0 : (cp * scale) / (2 * Math.PI);
     this.rpm = Math.max(0, w + ((drive - q) / p.inertia) * h) * (30 / Math.PI);
     if (!burning && V < 24 && this.rpm < s.idle * 0.42) this.rpm = Math.max(0, this.rpm - h * 420); // compression stops it
     this.torque = q;
-    const A = (Math.PI * D * D) / 4, use = q * w;
+    // With little power the air turns the propeller and not the other way round: it brakes.
+    const A = (Math.PI * D * D) / 4, use = q * w, idle = burning || w > 1 ? 0.5 * rho * V * V * A * 0.15 * (1 - clamp(use / (s.max * 0.28), 0, 1)) ** 2 * (feathered ? 0.1 : 1) : 0;
     if (use > 0) {
       // Momentum theory: the air speeds up by twice what the disc feels.
       const eta = (0.6 + (p.eta - 0.6) * Math.min(1, J / 0.72) ** 0.6) * (1 - 0.22 * ice), k = 2 * rho * A; let v = this.vi;
       for (let i = 0; i < 2; i++) { const a = V + v, f = k * v * a * a - use * eta, d = k * a * (a + 2 * v); v = Math.max(0.01, v - f / d); }
-      this.vi = v; this.thrust = k * v * (V + v); this.slip = 2 * v;
-    } else { this.thrust = (use / Math.max(V, 12)) * 1.25 - 0.5 * rho * V * V * A * 0.018; this.slip = 0; this.vi = 1; }
+      this.vi = v; this.thrust = k * v * (V + v) * (1 - 1.6 * this.back) - idle; this.slip = 2 * v * (1 - this.back);
+    } else { this.thrust = Math.min((use / Math.max(V, 12)) * 1.25 - 0.5 * rho * V * V * A * 0.018, -idle); this.slip = 0; this.vi = 1; }
   }
   private spin = 0;
   private jet(h: number, throttle: number, speed: number, rho: number, burning: boolean, boost: boolean): void {
@@ -132,7 +142,6 @@ export class Leg {
   surface: Surface = 'grass';
   /** Sideways and lengthwise speed at the ground, for dust and squeal. */
   slide = 0;
-  gone = false;
   floor: Floor = { y: -1e4, normal: { x: 0, y: 1, z: 0 }, surface: 'grass' };
   fx = 0; fz = 0; dx = 0; dy = 0;
   roll = 0;
@@ -183,8 +192,14 @@ export class Flight {
   aloft = 0;
   /** Asks the world for the ground below a point, from a height. */
   ground: (x: number, z: number, from: number) => Floor;
+  /** Whether the straight way from it to a place is free: so under a bridge, not in a hill. */
+  open: (x: number, y: number, z: number) => boolean = () => false;
   /** Skis instead of wheels: they glide on snow and drag on everything else. */
   shoes: 'wheels' | 'skis' = 'wheels';
+  /** What helps hands that are no pilot's, and the strips it knows. */
+  readonly easy = new Easy(); runways: readonly Runway[] = [];
+  /** Height of its middle over the ground when it stands, the most it may raise the nose there and how fast the ground below it rises, m/s. */
+  get stand(): number { return this.standing; } get steep(): number { return this.steepest; } get rising(): number { return this.climbing; }
   private pieces: Piece[];
   private corners: { part: string; x: number; y: number; z: number; hit: boolean }[];
   private land = flatLand();
@@ -245,7 +260,7 @@ export class Flight {
       for (const e of this.engines) e.warm();
       this.sticks.throttle = 0; this.hold.theta = pitch; this.rest = pitch / RAD;
     }
-    this.hold.heading = heading * RAD; this.tick = 0; this.read(1 / 60);
+    this.hold.heading = heading * RAD; this.tick = 0; this.under = floor ?? this.ground(x, z, y + 3); this.floorAt = this.under.y; this.climbing = 0; this.wasFast = speed; this.read(1 / 60); this.wasFast = this.now.cas; this.trend = 0; this.easy.forget(); // it knows its height before it has moved, and nothing of the flight before
   }
   private sampleDensity(x: number, y: number, z: number): number { return this.air.at(x, y, z, 300, this.land, this.sample).density; }
 
@@ -269,10 +284,12 @@ export class Flight {
     // The gentle hand lowers the nose as the flaps come out: else they throw the aircraft up, and it falls from there.
     const more = clamp(flap - s.flaps, -motor, motor), nose = this.aloft > 0.25 && more > 0 ? more * this.spec.flaps.lift * RAD * 0.75 : 0, o = this.hold; s.flaps += more; o.theta -= nose; o.alpha -= nose; o.even -= nose;
     if (this.spec.folds) s.wheels += clamp((this.sticks.wheels ? 1 : 0) - s.wheels, -dt / 5, dt / 5);
-    const tank = f[0] + f[1] > 0.02;
+    const tank = f[0] + f[1] > this.spec.fuel * 0.006; if (!tank) f[0] = f[1] = 0; // the last drops never reach the engine
+    if (this.assist === 'gentle' && !st.steady) this.easy.look(this, dt, this.runways);
+    const hush = this.assist === 'gentle' && !st.steady && !this.onGround ? this.easy.hush : 0, foot = (this.foot = this.assist === 'gentle' && !st.steady ? Math.max(st.brake, this.easy.toes) : st.brake), brakes = this.onGround && foot > 0.4 && st.throttle < 0.1;
     for (let i = 0; i < N; i++) {
       this.law(h);
-      for (const e of this.engines) e.step(h, n.time + i * h, this.wrecked ? 0 : st.throttle, n.tas * Math.cos(n.alpha * RAD), a.density, this.ice, tank, st.boost);
+      for (const e of this.engines) e.step(h, n.time + i * h, this.wrecked ? 0 : st.throttle * (1 - hush), n.tas * Math.cos(n.alpha * RAD), a.density, this.ice, tank, st.boost, brakes);
       this.forces(h, a, i * h);
       this.integrate(h);
     }
@@ -297,22 +314,24 @@ export class Flight {
       o.keep = false; o.theta = n.pitch * RAD; o.trimE = s.elevator; o.level = false; return;
     }
     const phi = n.bank * RAD, theta = n.pitch * RAD, V = Math.max(n.tas, 8), q = w.x, r = -w.y, p = -w.z, jet = this.spec.engines[0].kind === 'jet', most = (jet ? 72 : 52) * RAD, tail = this.tailwheel, rolling = this.onGround || this.aloft < 0.25;
+    const hands = !st.steady, easy = hands && this.easy.step(h, this, rolling); this.held = hands && rolling && cas > S.off * 0.6 ? clamp(1.2 - (o.theta - theta) / (3 * RAD), 0, 1) : 0;
     // --- roll: the stick asks for a bank, letting go levels the wings.
-    let wantBank = rolling && cas < S.off * 1.05 ? 0 : (Math.abs(st.roll) < 0.04 ? 0 : st.roll) * most;
+    let wantBank = rolling && (hands || cas < S.off * 1.05) ? 0 : (Math.abs(st.roll) < 0.04 ? 0 : st.roll) * most;
     if (rolling || wantBank || Math.abs(st.yaw) > 0.05 || Math.abs(phi) > 3 * RAD && !o.straight) o.straight = false; else { if (!o.straight) { o.straight = true; o.heading = n.heading * RAD; } wantBank = clamp(wrap(o.heading - n.heading * RAD) * 1.3, -0.14, 0.14); }
-    o.bank += clamp(wantBank - o.bank, -(jet ? 3 : 1.1) * h, (jet ? 3 : 1.1) * h);
+    if (easy) o.bank = this.easy.bank; else o.bank += clamp(wantBank - o.bank, -(jet ? 3 : 1.1) * h, (jet ? 3 : 1.1) * h);
     const rate = clamp(2.3 * (o.bank - phi), jet ? -2.4 : -0.85, jet ? 2.4 : 0.85), feed = (rate * this.spec.wing.span) / (2 * V * 0.085);
     s.aileron = go(s.aileron, feed + (jet ? 0.12 : 0.55) * (rate - p) * Math.sqrt(k), 6);
     // --- pitch: the stick turns the nose, letting go holds it there. Near level it holds the height as well.
     let round = -1;
-    const limit = (this.stallAngle - (jet ? 3 : 3.2) * RAD - this.ice * 3 * RAD) , alpha = n.alpha * RAD, moved = Math.abs(st.throttle - o.lever) > 0.035, busy = Math.abs(st.pitch) > 0.05;
-    if (rolling) {
+    const limit = (this.stallAngle - (jet ? 3 : 3.2) * RAD - this.ice * 3 * RAD) , alpha = n.alpha * RAD, moved = Math.abs(st.throttle - o.lever) > 0.035, busy = !easy && Math.abs(st.pitch) > 0.05;
+    if (easy) { o.theta = this.easy.theta; o.level = false; o.calm = 0; o.lever = st.throttle; } else if (rolling) {
       o.level = false; o.calm = 0; o.lever = st.throttle;
-      const fast = cas > S.off * (tail ? 0.55 : 0.84), power = st.throttle > 0.4;
-      if (busy) o.theta = clamp(theta + st.pitch * 9 * RAD, -3 * RAD, 13 * RAD);
+      const fast = cas > S.off * (tail ? 0.55 : 0.84), power = st.throttle > (hands ? 0.62 : 0.4);
+      if (busy) o.theta = clamp(theta + st.pitch * 9 * RAD, -3 * RAD, hands ? Math.max(this.rest * RAD, this.steepest * 0.82) : 13 * RAD); // a beginner's pull does not put the tail on the ground
       else if (power && fast) { const up = cas > S.off * 0.97 ? 9.5 : tail ? 5 : 0.5; o.theta += clamp(up * RAD - o.theta, -7 * RAD * h, 6 * RAD * h); } else if (cas > S.off * 0.72) {
         // Rolling out: a tail wheel comes down as soon as the wing no longer lifts, because it is what steers.
-        const down = clamp((S.off * 1.02 - cas) / (S.off * 0.22), 0, 1), from = clamp(o.theta, 3 * RAD, 7 * RAD); if (tail) o.theta += clamp(from + (this.rest * RAD - from) * down - o.theta, -9 * RAD * h, 9 * RAD * h); else o.theta = Math.min(o.theta, theta, 6 * RAD);
+        // For hands that are no pilot's the wing is laid flat, so that the wheels carry and brake.
+        const down = clamp((S.off * 1.02 - cas) / (S.off * 0.22), 0, 1), from = clamp(o.theta, 3 * RAD, 7 * RAD); if (hands) o.theta += clamp(clamp(this.climbing / Math.max(5, n.ground) + this.easy.carries(this, 0.35), -1.5 * RAD, tail ? this.rest * RAD : Math.max(theta, 0)) - o.theta, -7 * RAD * h, 9 * RAD * h); else if (tail) o.theta += clamp(from + (this.rest * RAD - from) * down - o.theta, -9 * RAD * h, 9 * RAD * h); else o.theta = Math.min(o.theta, theta, 6 * RAD);
       } else o.theta = theta;
       if (!busy && !(power && fast) && cas <= S.off * 0.72) { s.elevator = go(s.elevator, tail ? clamp(0.3 + (S.off * 0.72 - cas) / S.off, 0.3, 0.8) : 0.05, 2.5); o.trimE = s.elevator; this.feet(h, k, cas, r, rolling); return; }
     } else {
@@ -335,16 +354,20 @@ export class Flight {
       o.theta = clamp(o.theta, (jet ? -60 : -24) * RAD, (jet ? 60 : 22) * RAD);
       o.theta = clamp(o.theta, theta - 9 * RAD, theta + 9 * RAD);
     }
-    const lean = Math.min(3, 1 / Math.max(0.3, Math.cos(phi))) - 1, need = o.theta + lean * clamp(alpha + 3 * RAD, 0, 0.3) * 0.85;
-    let ask = busy && !rolling ? st.pitch * (jet ? 26 : 12) * RAD : clamp(1.7 * (need - theta), jet ? -0.5 : -0.3, jet ? 0.6 : 0.32); if (round > -1) ask = Math.max(ask, clamp(1.7 * (round - theta), -0.3, 0.5)); let wantQ = ask / Math.max(0.5, Math.cos(phi)) + ((G / V) * Math.sin(phi) ** 2) / Math.max(0.5, Math.cos(phi));
+    const lean = easy ? 0 : Math.min(3, 1 / Math.max(0.3, Math.cos(phi))) - 1, need = o.theta + lean * clamp(alpha + 3 * RAD, 0, 0.3) * 0.85;
+    let ask = busy && !rolling ? st.pitch * (jet ? 26 : 12) * RAD : clamp(1.7 * (need - theta), jet ? -0.5 : -0.3, jet ? 0.6 : 0.32); if (round > -1) ask = Math.max(ask, clamp(1.7 * (round - theta), -0.3, 0.5)); if (easy) ask = clamp(2.1 * (o.theta - theta), -0.4, 0.5) + this.easy.rate; let wantQ = ask / Math.max(0.5, Math.cos(phi)) + ((G / V) * Math.sin(phi) ** 2) / Math.max(0.5, Math.cos(phi));
     if (!rolling && busy) { const up = (jet ? 75 : 24) * RAD, down = (jet ? -75 : -22) * RAD; if (theta > up - 0.1) wantQ = Math.min(wantQ, (up - theta) * 2); if (theta < down + 0.1) wantQ = Math.max(wantQ, (down - theta) * 2); }
-    const guard = 2.6 * (limit - alpha) - 0.5 * q; if (guard < wantQ) { wantQ = Math.max(guard, -0.3); if (guard < 0 && !busy) o.theta = Math.min(o.theta, theta + 1.5 * RAD); }
+    // A turn needs some turning of the nose that does not raise the angle to the air: only what is more than that counts.
+    const along = easy ? clamp((n.gee - Math.cos(phi)) * G / V, 0, 0.6) : 0, guard = 2.6 * (limit - alpha) - 0.5 * (q - along) + along; if (guard < wantQ) { wantQ = Math.max(guard, -0.3); if (guard < 0 && !busy) o.theta = Math.min(o.theta, theta + 1.5 * RAD); }
     // Nor does it let the speed run out: the nose comes down in time, however hard one pulls. In the last metres before a landing it may.
     if (!rolling && n.height > 5) { const slow = (S.approach / 1.3) * Math.sqrt(this.mass / (this.spec.empty + this.spec.fuel * 1.5 + this.spec.load)) * (1 - 0.1 * s.flaps) * (1 + 0.12 * this.ice), low = 0.05 * (cas + 2.2 * Math.min(0, this.trend) - slow * 1.13) - 0.4 * q; if (low < wantQ) { wantQ = Math.max(low, -0.35); if (low < 0 && !busy) o.theta = Math.min(o.theta, theta + 1.5 * RAD); } }
     const most2 = this.spec.limit[0] * 0.92; if (n.gee > most2) wantQ -= (n.gee - most2) * 0.25;
-    const err = wantQ - q, gain = jet ? 0.55 : 1.15;
-    if (Math.abs(s.elevator) < 0.97 || Math.sign(err) !== Math.sign(s.elevator)) o.trimE = clamp(o.trimE + err * (jet ? 1.1 : 1.9) * k * h, -1, 1);
-    s.elevator = go(s.elevator, o.trimE + gain * err * k, 7);
+    // Holding a path takes a firmer hand at speed than turning the nose does: else it sways up and down for half a minute.
+    const firm = easy ? Math.sqrt(k) : k, err = wantQ - q, gain = (jet ? 0.55 : 1.15) * (easy ? 1.4 : 1);
+    if (Math.abs(s.elevator) < 0.97 || Math.sign(err) !== Math.sign(s.elevator)) o.trimE = clamp(o.trimE + err * (jet ? 1.1 : 1.9) * (easy ? 1.6 : 1) * firm * h, -1, 1);
+    // On its wheels the nose comes up as far as the tail allows and no further, however hard one has pulled before it moved.
+    const over = hands && rolling && !tail ? clamp((theta + 0.5 * q - this.steepest * 0.8) * 6, 0, 1.5) : 0; o.trimE -= Math.min(over, 1) * h * 1.5;
+    s.elevator = go(s.elevator, o.trimE + gain * err * firm - over, 7);
     this.feet(h, k, cas, r, rolling);
   }
   /** Rudder and wheel steering of the gentle setting. */
@@ -354,7 +377,7 @@ export class Flight {
       const slow = clamp(1 - n.ground / 22, 0, 1), ask = clamp(st.yaw + st.roll * (0.25 + 0.75 * slow), -1, 1), h0 = n.heading * RAD;
       if (Math.abs(ask) > 0.06 || !o.keep) { o.heading = h0; o.keep = true; o.x = this.position.x; o.z = this.position.z; }
       // Hands off the pedals means straight on: along the line it was pointed down, not just any parallel one.
-      const beside = (this.position.x - o.x) * Math.cos(o.heading) + (this.position.z - o.z) * Math.sin(o.heading), off = wrap(o.heading - clamp(beside / Math.max(12, n.ground * 1.1), -0.25, 0.25) - h0), want = Math.abs(ask) > 0.06 ? ask * Math.min(0.62, 7 / Math.max(6, n.ground) * 0.6) : clamp(off * 2.2, -0.45, 0.45);
+      const beside = (this.position.x - o.x) * Math.cos(o.heading) + (this.position.z - o.z) * Math.sin(o.heading), lane = st.steady || n.ground < 7 ? null : this.easy.lane, off = lane ? wrap(Math.atan2(lane.dx, -lane.dz) - clamp((-(this.position.x - lane.ax) * lane.dz + (this.position.z - lane.az) * lane.dx) / Math.max(30, n.ground * 2), -0.22, 0.22) - h0) : wrap(o.heading - clamp(beside / Math.max(12, n.ground * 1.1), -0.25, 0.25) - h0), want = Math.abs(ask) > 0.06 ? ask * Math.min(0.62, 7 / Math.max(6, n.ground) * 0.6) : clamp(off * 2.2, -0.45, 0.45);
       if (n.ground > 1.5) o.trimR = clamp(o.trimR + (want - r) * h * 3, -0.7, 0.7); else o.trimR *= 1 - h;
       s.rudder = go(s.rudder, (want - r) * 2.6 + o.trimR + ask * 0.35 * slow, 7);
     } else {
@@ -415,7 +438,7 @@ export class Flight {
     MX += 0.5 * rho * Math.max(0, -bz) * -by * B.pitch; FY -= 0.5 * rho * B.side * 0.35 * Math.abs(by) * by;
     // --- legs
     const f = [FX, FY, FZ, MX, MY, MZ], R = this.frame; R[0] = r0; R[1] = r1; R[2] = r2; R[3] = u0; R[4] = u1; R[5] = u2; R[6] = b0; R[7] = b1; R[8] = b2;
-    let main = 0; if (this.position.y - this.floorAt < 26) for (const l of this.legs) { if (l.gone || s.wheels < 0.95) { l.load = 0; l.push = 0; continue; } this.leg(l, h, f); if (l.spec.brake > 0 && l.load > 0) main++; } else for (const l of this.legs) l.load = l.push = 0;
+    let main = 0; if (this.position.y - this.floorAt < 26) for (const l of this.legs) { if (s.wheels < 0.95) { l.load = 0; l.push = 0; continue; } this.leg(l, h, f); if (l.spec.brake > 0 && l.load > 0) main++; } else for (const l of this.legs) l.load = l.push = 0;
     if (main) { if (this.aloft > 0.8) { const l = this.legs.find((x) => x.spec.brake > 0 && x.load > 0)!, m = l.floor.normal; this.knocks.push({ kind: 'touch', part: l.spec.node, speed: -(v.x * m.x + v.y * m.y + v.z * m.z), surface: l.surface, x: l.fx, y: l.floor.y, z: l.fz }); } this.aloft = 0; this.onGround = true; } else { this.aloft += h; if (this.aloft > 0.12) this.onGround = false; }
     if (this.position.y - this.floorAt < 14) this.scrape(h, f);
     [this.fx, this.fy, this.fz, this.mx, this.my, this.mz] = f;
@@ -444,7 +467,7 @@ export class Flight {
     if (this.shoes === 'skis') { resist = l.floor.surface === 'snow' || l.floor.surface === 'ice' ? 0.045 : 0.35; grip = 0.4; }
     // Tyres bend before they slide: this holds the aircraft still on a slope and in a wind, without creeping.
     // The gentle setting brakes the wheels one by one, as feet do: more on the side it wants to turn to, or the tail would come round.
-    const toe = this.assist === 'gentle' && c.at[0] ? clamp(1 + this.surfaces.rudder * Math.sign(c.at[0]) * 1.7, 0, 1.35) : 1, stop = c.brake * toe * (this.assist === 'gentle' && this.tailwheel ? clamp((this.now.pitch - this.rest + 9) / 7, 0, 1) * clamp(1 + this.spin.x * 3, 0, 1) : 1), wet = this.wetness, cap = (grip * (1 - 0.35 * wet) + 0) * N, hold = this.wrecked ? 0.4 : this.sticks.brake, held = Math.min(cap, resist * N + (this.shoes === 'wheels' ? hold * stop * (this.now.ground < 1 ? 1.6 : 1) : 0)), bend = 0.02 + 0.03 * c.radius;
+    const toe = this.assist === 'gentle' && c.at[0] ? clamp(1 + this.surfaces.rudder * Math.sign(c.at[0]) * 1.7, 0, 1.35) : 1, stop = c.brake * toe * (this.assist === 'gentle' && this.tailwheel ? Math.max(clamp((this.now.pitch - this.rest + 9) / 7, 0, 1), this.held) * clamp(1 + this.spin.x * 3, 0, 1) : 1), wet = this.wetness, cap = (grip * (1 - 0.35 * wet) + 0) * N, hold = this.wrecked ? 0.4 : this.foot, held = Math.min(cap, resist * N + (this.shoes === 'wheels' ? hold * stop * (this.now.ground < 1 ? 1.6 : 1) : 0)), bend = 0.02 + 0.03 * c.radius;
     l.dx = (l.dx + along * h) / (1 + (Math.abs(along) * h) / bend); l.dy = (l.dy + across * h) / (1 + (Math.abs(across) * h) / bend);
     const Fl = -held * (l.dx / bend), Fs = -Math.sqrt(Math.max(0, cap * cap - Fl * Fl)) * clamp(l.dy / bend, -1, 1), X = n.x * N + fx * Fl + sx * Fs, Y = n.y * N + fy * Fl + sy * Fs, Z = n.z * N + fz * Fl + sz * Fs;
     const bX = R[0] * X + R[1] * Y + R[2] * Z, bY = R[3] * X + R[4] * Y + R[5] * Z, bZ = R[6] * X + R[7] * Y + R[8] * Z, qx = R[0] * cx + R[1] * cy + R[2] * cz, qy = R[3] * cx + R[4] * cy + R[5] * cz, qz = R[6] * cx + R[7] * cy + R[8] * cz;
@@ -457,6 +480,10 @@ export class Flight {
   private standing = 1.2; private steepest = 0.2;
   /** How fast the ground below rises towards it, m/s. */
   private climbing = 0;
+  /** The brakes as they are trodden, by the player or by the help. */
+  private foot = 0;
+  /** How much brake the elevator can hold with the tail in the air, 0..1: less as the nose comes down. */
+  private held = 0;
   /** Rain or snow on the ground, 0..1; set by the aircraft. */
   wetness = 0;
 
@@ -474,16 +501,19 @@ export class Flight {
       void h;
     }
   }
-  /** A part hit something: `into` is the speed against it, `past` along it. */
-  hurt(part: string, into: number, past: number, surface: Surface, x: number, y: number, z: number): void {
+  /** A part hit something: `into` is the speed against it, `past` along it; `what` it was, in words. */
+  hurt(part: string, into: number, past: number, surface: Surface, x: number, y: number, z: number, what = surface === 'water' ? 'the water' : 'the ground'): void {
+    const how = `${PARTS[part] ?? 'it'} hit ${what}`;
     const hard = into + past * (part === 'nose' || part === 'roof' ? 0.12 : 0.045);
     this.knocks.push({ kind: 'strike', part, speed: hard, surface, x, y, z });
-    if (part.startsWith('prop')) { for (const e of this.engines) if (this.engines.length === 1 || e.spec.at[0] < 0 === (part === 'prop_l')) { if (e.rpm > 200) this.damage += 0.35; e.health = 0; e.on = false; } }
-    if (part === 'wing_l' || part === 'wing_r') this.wings[part === 'wing_l' ? 0 : 1] *= 1 - clamp(hard / 14, 0, 0.8);
+    if (part.startsWith('prop')) { this.broken ||= how; for (const e of this.engines) if (this.engines.length === 1 || e.spec.at[0] < 0 === (part === 'prop_l')) { if (e.rpm > 200) this.damage += 0.35; e.health = 0; e.on = false; } }
+    if (part === 'wing_l' || part === 'wing_r') this.wings[part === 'wing_l' ? 0 : 1] *= 1 - clamp(hard / 14, 0, 0.8); if (Math.min(...this.wings) < 0.6) this.broken ||= how;
     this.damage = Math.min(1, this.damage + Math.max(0, hard - (part === 'tail' ? 2.5 : 1)) * (part === 'tail' || part.startsWith('wing') ? 0.07 : 0.14));
-    if (this.damage >= 1 || ((part === 'nose' || part === 'roof') && hard > 7)) this.wreck();
+    if (this.damage >= 1 || ((part === 'nose' || part === 'roof') && hard > 7)) this.wreck(how);
   }
-  wreck(): void { this.damage = 1; this.wrecked = true; for (const e of this.engines) { e.on = false; e.health = 0; } }
+  /** What broke that no pilot can mend, and what ended it: in words. */
+  broken = ''; ruin = '';
+  wreck(why: string): void { this.ruin ||= why; this.damage = 1; this.wrecked = true; for (const e of this.engines) { e.on = false; e.health = 0; } }
 
   private integrate(h: number): void {
     const m = 1 / this.mass, v = this.velocity, p = this.position, w = this.spin, q = this.quaternion, R = this.frame, heavy = this.mass / (this.spec.empty + this.spec.fuel * 1.5 + this.spec.load), I = this.spec.inertia, Ix = I[0] * heavy, Iy = I[1] * heavy, Iz = I[2] * heavy;
@@ -511,11 +541,13 @@ export class Flight {
     n.buffet += (clamp((n.loose - 0.06) * 2.2, 0, 1) - n.buffet) * Math.min(1, dt * 8);
     // Too many g or too fast bends things.
     const L = this.spec.limit; if (!this.onGround && (n.gee > L[0] * 1.25 || n.gee < L[1] * 1.4)) this.damage = Math.min(1, this.damage + dt * 0.25 * Math.max(n.gee - L[0] * 1.25, L[1] * 1.4 - n.gee, 0.2));
-    if (n.cas > this.spec.never * 1.08) this.damage = Math.min(1, this.damage + dt * 0.12); if (this.damage >= 1 && !this.wrecked) this.wreck();
+    const fast = n.cas > this.spec.never * 1.08; if (fast) this.damage = Math.min(1, this.damage + dt * 0.12); if (this.damage >= 1 && !this.wrecked) this.wreck(fast ? 'it flew too fast and came apart' : 'it was pulled about until it came apart');
   }
   /** Main wheels fitted. */
   get mains(): number { return this.mainlegs; }
 }
+/** The parts that can hit something, as a pilot would call them. */
+export const PARTS: Record<string, string> = { prop: 'the propeller', prop_l: 'the left propeller', prop_r: 'the right propeller', nose: 'the nose', roof: 'the roof', belly: 'the belly', tail: 'the tail', fin: 'the fin', wing_l: 'the left wing', wing_r: 'the right wing', blade_l: 'the rotor', blade_r: 'the rotor', blade_f: 'the rotor', blade_b: 'the rotor' };
 const UP = new Vector3(0, 1, 0), RIGHT = new Vector3(1, 0, 0), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3(), q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion();
 /** Radians into -pi..pi. */
 export const wrap = (a: number): number => a - 2 * Math.PI * Math.round(a / (2 * Math.PI));

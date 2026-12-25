@@ -5,7 +5,7 @@ import { mic } from './mic.ts';
 
 export interface Page { id: string; name: string; items: MenuItem[] }
 /** What the pages may do to the running game. */
-export interface Reach { session: Session; input: Input<any>; /** Help for thumbs that means something in this game. */ assists: readonly Assist[]; changeButtons(): void; /** Something changed by itself: draw the page again. */ repaint(): void }
+export interface Reach { session: Session; input: Input<any>; /** Help for thumbs that means something in this game. */ assists: readonly Assist[]; /** He flies an aircraft, and it helps him now. */ flying?: boolean; changeButtons(): void; /** Something changed by itself: draw the page again. */ repaint(): void }
 
 const share = (v: number): string => `${Math.round(v * 100)}%`;
 
@@ -19,7 +19,7 @@ export function pagesOf(r: Reach): Page[] {
   ];
   if (!touch && document.fullscreenEnabled) picture.push({ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: (v) => void (v ? input.fullscreen() : document.exitFullscreen().catch(() => undefined)) });
   const sound: MenuItem[] = [{ kind: 'slider', id: 'volume', label: 'Volume', value: p.volume, min: 0, max: 1, step: 0.1, format: share, onChange: (v) => s.settings.set('volume', v) }];
-  const all = inputSettings(input, touch ? { assists: r.assists } : {}), extras: MenuItem[] = all.filter((i) => i.id === 'dualsense'), controls = all.filter((i) => i.id !== 'dualsense');
+  const all = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying }), extras: MenuItem[] = all.filter((i) => i.id === 'dualsense'), controls = all.filter((i) => i.id !== 'dualsense');
   if (!touch) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
   if (extras.length) input.dualsense.onChange = r.repaint;
   if (mic.wanted && mic.supported) {

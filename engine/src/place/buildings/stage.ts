@@ -5,6 +5,7 @@ import type { Construction } from './assemble.ts';
 import { cellOf, Look } from './look.ts';
 import { Builder, type Rect, Solids, type V3 } from './mesh.ts';
 import { groundThere } from './surround.ts';
+import { Mains } from './system.ts';
 import { Things } from './things.ts';
 
 export interface Open extends Construction { t: Things }
@@ -14,7 +15,7 @@ export function openAir(g: Game, where: string, at: Vector3, facing: number, rng
   root.name = where.replace('place.', ''); root.position.copy(at); root.rotation.y = ((180 - facing) * Math.PI) / 180;
   g.scene.add(root); root.updateMatrixWorld(true);
   const zone = (name: string) => { let z = zones.get(name); if (!z) { zones.set(name, (z = new Group())); z.name = name; root.add(z); } return z; };
-  const c: Open = { outer: [], ground: groundThere(g, at.x, at.y, at.z), g, root, b, solids, look, rng, plan: null as never, shell: null as never, zone, rooms: [], night: g.sky.night, spots, t: new Things(b, look, rng.fork('things'), age) };
+  const c: Open = { mains: new Mains('open air'), outer: [], ground: groundThere(g, at.x, at.y, at.z), g, root, b, solids, look, rng, plan: null as never, shell: null as never, zone, rooms: [], night: g.sky.night, spots, t: new Things(b, look, rng.fork('things'), age) };
   draw(c);
   for (const [name, group] of b.meshes()) { const z = zone(name); for (const m of [...group.children]) { z.add(m); if (name === 'terrain') g.world.add(m, { solid: 'mesh', surface: ((m as Mesh).material as any).userData.ground ?? 'grass' }); } }
   const hidden = new MeshBasicMaterial();

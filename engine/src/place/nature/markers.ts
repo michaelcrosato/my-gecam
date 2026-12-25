@@ -57,20 +57,31 @@ export class Markers {
   private g: Game; private strips: readonly Marked[];
   private time = uniform(0); private wind = uniform(new Vector4()); private lux = uniform(new Vector3()); private grey = uniform(0);
   private lamps: Lamp[] = []; private fires: Vector3[][] = []; private near = -1; private drop: BufferGeometry[] = [];
+  /** Which strips burn, where the barrels of each stand, and what is drawn of them. */
+  private burning = new Set<number>(); private posts: Matrix4[][] = []; private root: Group; private barrels: InstancedMesh | null = null; private flame: Mesh | null = null;
 
   /** `tone(p)`: 1 where the land round a strip is bright (Terrain.tone). */
   constructor(g: Game, strips: readonly Marked[], root: Group, lit: boolean, tone: (p: any) => any) {
-    this.g = g; this.strips = strips;
+    this.g = g; this.strips = strips; this.root = root;
     const at: Record<MarkKind, Matrix4[]> = { board: [], gate: [], flag: [], bough: [], fire: [], pot: [] }, up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1), pots: Vector3[] = [];
-    strips.forEach((s, n) => { const r = g.rng.fork(`marks ${n}`), fires: Vector3[] = [], lee = Math.sin(((g.sky.wind.heading - s.at(0, 0).heading) * Math.PI) / 180) < 0 ? -1 : 1; for (const m of marks(s.length, s.width, { snow: s.snow, lit, lee })) { const q = s.at(m.along, m.side), y = g.world.ground(q.point.x, q.point.z).y, p = new Vector3(q.point.x, y, q.point.z), turn = (-q.heading * Math.PI) / 180 + (m.kind === 'bough' ? r.range(0, 6.28) : r.bell(0.05)); at[m.kind].push(new Matrix4().compose(p, new Quaternion().setFromAxisAngle(up, turn), m.kind === 'bough' ? one.clone().multiplyScalar(r.range(1.05, 1.5)) : one)); if (m.kind === 'fire') fires.push(p); if (m.kind === 'pot') pots.push(p); } this.fires.push(fires); });
+    strips.forEach((s, n) => { const own = g.rng.fork(`marks ${n}`), loose = g.rng.fork(`fires ${n}`), fires: Vector3[] = [], posts: Matrix4[] = [], lee = Math.sin(((g.sky.wind.heading - s.at(0, 0).heading) * Math.PI) / 180) < 0 ? -1 : 1; for (const m of marks(s.length, s.width, { snow: s.snow, lit: true, lee })) { const r = m.kind === 'fire' ? loose : own, q = s.at(m.along, m.side), y = g.world.ground(q.point.x, q.point.z).y, p = new Vector3(q.point.x, y, q.point.z), turn = (-q.heading * Math.PI) / 180 + (m.kind === 'bough' ? r.range(0, 6.28) : r.bell(0.05)); (m.kind === 'fire' ? posts : at[m.kind]).push(new Matrix4().compose(p, new Quaternion().setFromAxisAngle(up, turn), m.kind === 'bough' ? one.clone().multiplyScalar(r.range(1.05, 1.5)) : one)); if (m.kind === 'fire') fires.push(p); if (m.kind === 'pot') pots.push(p); } this.fires.push(fires); this.posts.push(posts); });
     const cloth = new MeshStandardMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }); cloth.userData.surface = { thin: 0.35 };
     // Nothing here is solid, not even the barrels: pilots turn round with their wheels well outside the strip, and a wheel that rolls onto a drum tips the plane over.
     for (const kind of ['board', 'gate', 'flag', 'bough'] as const) if (at[kind].length) { const im = new InstancedMesh(this.keep(SHAPES[kind]()), cloth, at[kind].length); at[kind].forEach((x, i) => im.setMatrixAt(i, x)); im.name = kind + 's'; im.frustumCulled = false; im.userData.solid = false; root.add(im); }
     if (pots.length) root.add(this.smoke(pots, tone));
-    if (lit) {
-      const barrels = new InstancedMesh(this.keep(drum()), new MeshStandardMaterial({ color: 0x2b1a12, roughness: 0.8, metalness: 0.3 }), at.fire.length); at.fire.forEach((x, i) => barrels.setMatrixAt(i, x)); barrels.name = 'fire barrels'; barrels.frustumCulled = false; barrels.userData.solid = false; root.add(barrels);
-      root.add(this.flames(this.fires.flat())); for (let i = 0; i < 14; i++) { const l = g.light.lamp({ kind: 'bulb', at: [0, -500, 0], kelvin: 1850, lm: FIRE, radius: 0.35 }); root.add(l); this.lamps.push(l); } }
+    if (lit) strips.forEach((_, n) => this.light(n, true));
   }
+  lit(n: number): boolean { return this.burning.has(n); }
+  /** Lights the barrels along a strip or puts them out, also in the middle of a game. */
+  light(n: number, on: boolean): void {
+    if (on === this.burning.has(n)) return; if (on) this.burning.add(n); else this.burning.delete(n); this.near = -1; const which = [...this.burning], posts = which.flatMap((i) => this.posts[i]), fires = which.flatMap((i) => this.fires[i]);
+    if (!this.barrels) {
+      const all = this.posts.reduce((a, p) => a + p.length, 0), barrels = (this.barrels = new InstancedMesh(this.keep(drum()), new MeshStandardMaterial({ color: 0x2b1a12, roughness: 0.8, metalness: 0.3 }), all)); barrels.name = 'fire barrels'; barrels.frustumCulled = false; barrels.userData.solid = false; this.root.add(barrels, (this.flame = this.flames(fires)));
+      for (let i = 0; i < 14; i++) { const l = this.g.light.lamp({ kind: 'bulb', at: [0, -500, 0], kelvin: 1850, lm: FIRE, radius: 0.35 }); this.root.add(l); this.lamps.push(l); }
+    } else this.flame!.geometry = this.cards(this.torches(fires));
+    posts.forEach((x, i) => this.barrels!.setMatrixAt(i, x)); this.barrels.count = posts.length; this.barrels.instanceMatrix.needsUpdate = true; this.barrels.visible = this.flame!.visible = posts.length > 0; for (const l of this.lamps) l.on = posts.length > 0;
+  }
+  private torches(fires: readonly Vector3[]): number[][] { return fires.map((p, i) => [p.x, p.y + 0.86, p.z, 1, (i * 0.618) % 1, 0, 0, 0]); }
   private keep<T extends BufferGeometry>(g: T): T { this.drop.push(g); return g; }
   private cards(list: readonly number[][]): InstancedBufferGeometry { const q = this.keep(new InstancedBufferGeometry()); q.setAttribute('position', new BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0]), 3)); q.setAttribute('normal', new BufferAttribute(new Float32Array([0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1, 0]), 3)); q.setAttribute('uv', new BufferAttribute(new Float32Array(8), 2)); q.setIndex([0, 1, 2, 0, 2, 3]); q.setAttribute('at', new InstancedBufferAttribute(Float32Array.from(list.flatMap((l) => l.slice(0, 4))), 4)); q.setAttribute('how', new InstancedBufferAttribute(Float32Array.from(list.flatMap((l) => l.slice(4, 8))), 4)); q.instanceCount = list.length; return q; }
   private sky(): any { const t = texture(wrapTexture(this.g.engine.sky.map)); return varying([0.05, 0.3, 0.55, 0.8].map((a) => t.sample(vec2(a, 0.2)).level(0).rgb).reduce((a: any, b: any) => a.add(b)).div(4)); }
@@ -91,7 +102,7 @@ export class Markers {
   }
   /** Flames out of oil drums. From far away they are smaller than a pixel: there each grows to a soft point of the same light, so that both rows can be counted from 1.5 km. */
   private flames(fires: readonly Vector3[]): Mesh {
-    const list = fires.map((p, i) => [p.x, p.y + 0.86, p.z, 1, (i * 0.618) % 1, 0, 0, 0]), m = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: 2, color: 0x000000 }), a = attribute('at', 'vec4'), h = attribute('how', 'vec4'), back = normalize(cameraPosition.sub(a.xyz)), right = normalize(cross(vec3(0, 1, 0), back).add(vec3(1e-4, 0, 0))), away = length(a.xyz.sub(cameraPosition)), far = varying(away), grown = max(1, away.mul(0.0021)), big = varying(grown);
+    const list = this.torches(fires), m = new MeshStandardNodeMaterial({ transparent: true, depthWrite: false, side: 2, color: 0x000000 }), a = attribute('at', 'vec4'), h = attribute('how', 'vec4'), back = normalize(cameraPosition.sub(a.xyz)), right = normalize(cross(vec3(0, 1, 0), back).add(vec3(1e-4, 0, 0))), away = length(a.xyz.sub(cameraPosition)), far = varying(away), grown = max(1, away.mul(0.0021)), big = varying(grown);
     m.positionNode = a.xyz.add(right.mul(positionGeometry.x).mul(0.62).mul(grown)).add(vec3(0, positionGeometry.y.mul(0.85).mul(grown).add(0.72), 0));
     const p = positionGeometry.xy.toVarying(), s = varying(h.x).mul(37), T = this.time, high = p.y.mul(0.5).add(0.5), lick = fbm(vec2(p.x.mul(2.3).add(s), high.mul(1.7).sub(T.mul(2.4)).add(s)), int(4)), lean = fbm(vec2(s, high.mul(0.8).sub(T.mul(1.1))), int(2)).mul(high).mul(0.9), body = smoothstep(0.02, 0.42, float(0.74).sub(p.x.add(lean).abs().mul(high.mul(0.55).add(0.8))).sub(high.mul(0.8)).add(lick.mul(0.95))).mul(smoothstep(0, 0.06, high)).mul(smoothstep(1, 0.75, abs(p.x)));
     const point = smoothstep(1, 0.15, length(p)), shape = mix(body, point, smoothstep(300, 700, far)).clamp(0, 1);
@@ -102,8 +113,8 @@ export class Markers {
 
   frame(): void {
     const g = this.g, w = g.sky.wind, a = (w.heading * Math.PI) / 180, e = g.engine, c = g.cam.position; this.time.value = g.time; this.wind.value.set(Math.sin(a) * Math.max(0.6, w.speed) * 0.9, -Math.cos(a) * Math.max(0.6, w.speed) * 0.9, Math.max(0.6, w.speed), 0); this.lux.value.fromArray(e.sky.keyLux); this.grey.value = e.view.model.film?.mono ? 1 : 0;
-    if (!this.lamps.length) return;
-    let best = 0, low = Infinity; this.strips.forEach((s, i) => { const p = s.at(s.length / 2, 0).point, d = (p.x - c.x) ** 2 + (p.z - c.z) ** 2; if (d < low) { low = d; best = i; } });
+    if (!this.burning.size) return;
+    let best = 0, low = Infinity; this.strips.forEach((s, i) => { if (!this.burning.has(i)) return; const p = s.at(s.length / 2, 0).point, d = (p.x - c.x) ** 2 + (p.z - c.z) ** 2; if (d < low) { low = d; best = i; } });
     // The lamps go to the strip the camera is near; on the others the flames alone show.
     if (best !== this.near) { this.near = best; const f = this.fires[best]; this.lamps.forEach((l, i) => { const p = f[Math.round((i * (f.length - 1)) / (this.lamps.length - 1))]; l.position.set(p.x, p.y + 1.7, p.z); }); }
     this.lamps.forEach((l, i) => { l.lm = FIRE * (1 + 0.22 * Math.sin(g.time * 9.1 + i * 2.3) + 0.14 * Math.sin(g.time * 17.3 + i)); });

@@ -1,10 +1,11 @@
 import { fit, H, type Ink, isJapanese, presence, ringText, romText, SHEET, shadowText, thinText, W } from './lettering.ts';
 import { paintLowerThird } from './network.ts';
 import { DISPLAY } from './rom.ts';
+import { AIR, type Rect, type Room } from './room.ts';
 
 export type CaptionStyle = 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network';
 export interface CaptionText { title: string; sub: string; station: string }
-interface Look { into: number; out: number; /** Lowest line it writes on, to keep clear of a date stamp. */ foot: number; /** Its uppermost line, which may depend on how many rows the text needs. */ head: number | ((title: string, sub: string) => number); /** Comes in from the left instead of fading. */ slides?: boolean; paint(c: Ink, t: CaptionText): void }
+interface Look { into: number; out: number; /** Lowest line it writes on, with a second line and without one, to keep clear of what stands below. */ foot: readonly [both: number, alone: number]; /** Its uppermost line, which may depend on how many rows the text needs. */ head: number | ((title: string, sub: string, wide: number) => number); /** Comes in from the left instead of fading. */ slides?: boolean; paint(c: Ink, t: CaptionText, from: number, to: number): Extent }
 
 /** The station's sign: a blue disc with speed lines, the channel standing on it. */
 export function badge(c: Ink, x: number, y: number, r: number, channel: string): void {
@@ -20,69 +21,79 @@ export function badge(c: Ink, x: number, y: number, r: number, channel: string):
   c.restore();
 }
 
+/** What a style has written: how far it reaches, and how narrow the letters had to get. */
+interface Extent { x0: number; x1: number; squeeze: number }
 const LEFT = 52;
 /** A camcorder's title generator breaks lines only between words; the big name stands above all rows of the small text. */
-function homeRows(t: string, big: boolean): string[] {
-  const columns = Math.floor(568 / (DISPLAY.w * (big ? 2.9 : 1.7))), rows = [''];
+function homeRows(t: string, big: boolean, wide: number): string[] {
+  const columns = Math.floor((wide - 72) / (DISPLAY.w * (big ? 2.9 : 1.7))), rows = [''];
   for (const w of t.split(' ')) { const r = rows[rows.length - 1]; if (r && r.length + 1 + w.length > columns) rows.push(w); else rows[rows.length - 1] = r ? `${r} ${w}` : w; }
   return rows;
 }
-const homeLine = (sub: string): number => (sub ? 296 - (homeRows(sub, false).length - 1) * 42 : 326);
+/** Big letters for a name, small ones where there is less room for it. */
+const homeBig = (title: string, wide: number): boolean => title.length <= (32 * wide) / W;
+const homeLine = (sub: string, wide: number): number => (sub ? 296 - (homeRows(sub, false, wide).length - 1) * 42 : 326);
+/** `from` and `to` are the edges it is set between: the whole picture, or what a second picture leaves of it. */
 const styles: Record<CaptionStyle, Look> = {
   // Early-90s local news: name in white, programme or job in yellow, a rule in the station's red, everything with a hard shadow.
-  news: { into: 0.28, out: 0.28, foot: 434, head: 334, paint(c, { title, sub, station }) {
-    const bx = W - 92, by = 384, name = title.toUpperCase(), width = bx - 42 - LEFT, a = fit(c, name, 'broadcast', 45, width, { min: 33, track: 0.035, word: 0.16 });
-    shadowText(c, name, LEFT, 369, '#ededec', 5, a.squeeze);
+  news: { into: 0.28, out: 0.28, foot: [434, 428], head: 334, paint(c, { title, sub, station }, from, to) {
+    const left = from + LEFT, bx = to - 92, by = 384, name = title.toUpperCase(), width = bx - 42 - left, a = fit(c, name, 'broadcast', 45, width, { min: 33, track: 0.035, word: 0.16 });
+    shadowText(c, name, left, 369, '#ededec', 5, a.squeeze);
     const bar = c.createLinearGradient(0, 378, 0, 388); bar.addColorStop(0, '#ea2a50'); bar.addColorStop(1, '#a30f34');
-    c.fillStyle = '#060606'; c.fillRect(LEFT + 1, 386, bx - LEFT, 8);
-    c.fillStyle = bar; c.fillRect(LEFT - 2, 378, bx - LEFT, 10);
-    if (sub) { const b = fit(c, sub, 'broadcast', 37, width, { min: 28, track: 0.03, word: 0.16 }); shadowText(c, sub, LEFT, 424, '#ecc62c', 5, b.squeeze); }
+    c.fillStyle = '#060606'; c.fillRect(left + 1, 386, bx - left, 8);
+    c.fillStyle = bar; c.fillRect(left - 2, 378, bx - left, 10);
+    let { squeeze } = a; if (sub) { const b = fit(c, sub, 'broadcast', 37, width, { min: 28, track: 0.03, word: 0.16 }); shadowText(c, sub, left, 424, '#ecc62c', 5, b.squeeze); squeeze = Math.min(squeeze, b.squeeze); }
     badge(c, bx, by, 38, station);
+    return { x0: left - 3, x1: bx + 44, squeeze };
   } },
   // The police programme: plain medium sans, not quite white, no shadow to speak of.
-  cops: { into: 0.35, out: 0.45, foot: 426, head: 356, paint(c, { title, sub }) {
-    const rows: [string, number, number][] = sub ? [[title, 35, 384], [sub, 29, 419]] : [[title, 35, 404]];
+  cops: { into: 0.35, out: 0.45, foot: [426, 412], head: 356, paint(c, { title, sub }, from, to) {
+    const rows: [string, number, number][] = sub ? [[title, 35, 384], [sub, 29, 419]] : [[title, 35, 404]], mid = (from + to) / 2; let half = 0, squeeze = 1;
     for (const [t, size, y] of rows) {
-      const f = fit(c, t, 'broadcast', size, 540, { min: size * 0.75, track: 0.03, word: 0.2 });
-      thinText(c, t, W / 2, y, '#d6d6d4', 1.25, 4, f.squeeze);
+      const f = fit(c, t, 'broadcast', size, to - from - 100, { min: size * 0.75, track: 0.03, word: 0.2 });
+      thinText(c, t, mid, y, '#d6d6d4', 1.25, 4, f.squeeze); half = Math.max(half, f.width / 2 + 5); squeeze = Math.min(squeeze, f.squeeze);
     }
+    return { x0: mid - half, x1: mid + half, squeeze };
   } },
   // Film titles: a bookish serif that comes and goes slowly.
-  documentary: { into: 0.9, out: 0.9, foot: 419, head: 342, paint(c, { title, sub }) {
-    const put = (t: string, size: number, y: number, track: number): void => { const f = fit(c, t, 'film', size, 500, { min: size * 0.72, track, word: 0.08 }); c.save(); c.translate(LEFT + 6, y); c.scale(f.squeeze, 1); c.filter = 'blur(0.55px)'; c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 7; c.shadowOffsetX = 1; c.shadowOffsetY = 2; c.fillStyle = '#efe9da'; c.fillText(t, 0, 0); c.restore(); };
+  documentary: { into: 0.9, out: 0.9, foot: [419, 416], head: 342, paint(c, { title, sub }, from, to) {
+    const x = from + LEFT + 6; let far = 0, squeeze = 1;
+    const put = (t: string, size: number, y: number, track: number): void => { const f = fit(c, t, 'film', size, to - from - 140, { min: size * 0.72, track, word: 0.08 }); c.save(); c.translate(x, y); c.scale(f.squeeze, 1); c.filter = 'blur(0.55px)'; c.shadowColor = 'rgba(0,0,0,.85)'; c.shadowBlur = 7; c.shadowOffsetX = 1; c.shadowOffsetY = 2; c.fillStyle = '#efe9da'; c.fillText(t, 0, 0); c.restore(); far = Math.max(far, f.width); squeeze = Math.min(squeeze, f.squeeze); };
     put(title, 40, sub ? 374 : 404, 0.01);
     if (sub) put(sub, 29, 411, 0.02);
+    return { x0: x - 7, x1: x + far + 9, squeeze };
   } },
   // Motorsport television and car videos: fast, slanted, loud. Japanese text gets the heavy outlined gothic.
-  race: { into: 0.16, out: 0.12, foot: 424, head: 326, slides: true, paint(c, { title, sub }) {
-    const jp = isJapanese(title);
+  race: { into: 0.16, out: 0.12, foot: [424, 392], head: 326, slides: true, paint(c, { title, sub }, from, to) {
+    const jp = isJapanese(title), left = from + LEFT, room = to - from; let far = 0, squeeze = 1;
     if (jp) {
-      const f = fit(c, title, 'gothic', 50, 540, { min: 34, track: 0.02 });
-      c.save(); c.translate(LEFT, 372); c.transform(1, 0, -0.12, 1, 0, 0); ringText(c, title, 0, 0, '#f4f4f0', [['#0a0a0a', 17], ['#c4152c', 10]], f.squeeze); c.restore();
+      const f = fit(c, title, 'gothic', 50, room - 100, { min: 34, track: 0.02 }); far = f.width + 18; squeeze = f.squeeze;
+      c.save(); c.translate(left, 372); c.transform(1, 0, -0.12, 1, 0, 0); ringText(c, title, 0, 0, '#f4f4f0', [['#0a0a0a', 17], ['#c4152c', 10]], f.squeeze); c.restore();
     } else {
-      const f = fit(c, title.toUpperCase(), 'race', 34, 430, { min: 24, track: 0.01, word: 0.05 }), w = f.width + 58;
-      c.fillStyle = '#0b0b0e'; slab(c, LEFT - 14, 338, w, 42);
-      c.fillStyle = '#f2c81e'; slab(c, LEFT - 14, 338, 16, 42);
-      c.save(); c.translate(LEFT + 14, 371); c.scale(f.squeeze, 1); c.fillStyle = '#f2f2ee'; c.fillText(title.toUpperCase(), 0, 0); c.restore();
+      const f = fit(c, title.toUpperCase(), 'race', 34, room - 210, { min: 24, track: 0.01, word: 0.05 }), w = f.width + 58; far = w - 5; squeeze = f.squeeze;
+      c.fillStyle = '#0b0b0e'; slab(c, left - 14, 338, w, 42);
+      c.fillStyle = '#f2c81e'; slab(c, left - 14, 338, 16, 42);
+      c.save(); c.translate(left + 14, 371); c.scale(f.squeeze, 1); c.fillStyle = '#f2f2ee'; c.fillText(title.toUpperCase(), 0, 0); c.restore();
     }
     if (sub) {
-      const own = isJapanese(sub), f = fit(c, sub, own ? 'gothic' : 'broadcast', own ? 30 : 29, 500, { min: 23, track: 0.02, word: 0.1 }), y = 414;
-      c.save(); c.translate(LEFT + (jp ? 0 : 4), y); if (!own) c.transform(1, 0, -0.2, 1, 0, 0); ringText(c, sub, 0, 0, '#f5d633', [['#0a0a0a', 10]], f.squeeze); c.restore();
+      const own = isJapanese(sub), f = fit(c, sub, own ? 'gothic' : 'broadcast', own ? 30 : 29, room - 140, { min: 23, track: 0.02, word: 0.1 }), y = 414;
+      c.save(); c.translate(left + (jp ? 0 : 4), y); if (!own) c.transform(1, 0, -0.2, 1, 0, 0); ringText(c, sub, 0, 0, '#f5d633', [['#0a0a0a', 10]], f.squeeze); c.restore(); far = Math.max(far, f.width + 16); squeeze = Math.min(squeeze, f.squeeze);
     }
+    return { x0: left - 24, x1: left + far, squeeze };
   } },
   // The title function of a home camcorder: its own block letters in one of eight colours.
-  home: { into: 0, out: 0, foot: 414, head: (title, sub) => { const big = title.length <= 32; return homeLine(sub) - (homeRows(title, big).length - 1) * (big ? 78 : 42); }, paint(c, { title, sub }) {
-    const put = (t: string, y: number, fill: string, big: boolean): void => { const rows = homeRows(t, big); rows.forEach((r, i) => romText(c, { rom: DISPLAY, dx: Math.min(big ? 3.5 : 1.95, 568 / (r.length * DISPLAY.w)), dy: big ? 4 : 2 }, r, W / 2, y + (i - rows.length + 1) * (big ? 78 : 42), { fill, centre: true })); };
-    put(title, homeLine(sub), '#f0e24a', title.length <= 32);
+  home: { into: 0, out: 0, foot: [414, 402], head: (title, sub, wide) => { const big = homeBig(title, wide); return homeLine(sub, wide) - (homeRows(title, big, wide).length - 1) * (big ? 78 : 42); }, paint(c, { title, sub }, from, to) {
+    const room = to - from - 72, mid = (from + to) / 2; let half = 0, squeeze = 1;
+    const put = (t: string, y: number, fill: string, big: boolean): void => { const rows = homeRows(t, big, to - from), best = big ? 3.5 : 1.95; rows.forEach((r, i) => { const dx = Math.min(best, room / (r.length * DISPLAY.w)); half = Math.max(half, romText(c, { rom: DISPLAY, dx, dy: big ? 4 : 2 }, r, mid, y + (i - rows.length + 1) * (big ? 78 : 42), { fill, centre: true }) / 2 + 4); squeeze = Math.min(squeeze, (dx / best) * 1.3); }); };
+    put(title, homeLine(sub, to - from), '#f0e24a', homeBig(title, to - from));
     if (sub) put(sub, 376, '#e9e9e9', false);
+    return { x0: mid - half, x1: mid + half, squeeze };
   } },
   // American network sports: the box slides in, with the car's number in front of the name.
-  network: { into: 0.2, out: 0.16, foot: 432, head: 334, slides: true, paint(c, { title, sub, station }) { paintLowerThird(c, title, sub, station); } },
+  network: { into: 0.2, out: 0.16, foot: [432, 406], head: 334, slides: true, paint(c, { title, sub, station }, from, to) { return paintLowerThird(c, title, sub, station, from + 36, to - from - 78); } },
 };
-/** How far a caption is moved up so as not to write over what stands at the foot. */
-const lift = (look: Look, low: number): number => 2 * Math.ceil(Math.max(0, look.foot - low) / 2);
-/** The line a caption begins at. */
-export function captionTop(style: CaptionStyle, low: number, title: string, sub: string): number { const look = styles[style]; return (typeof look.head === 'number' ? look.head : look.head(title, sub)) - lift(look, low); }
+const footOf = (look: Look, { sub }: CaptionText): number => look.foot[sub ? 0 : 1];
+const headOf = (look: Look, { title, sub }: CaptionText, wide: number): number => (typeof look.head === 'number' ? look.head : look.head(title, sub, wide));
 /** A leaning bar, as the graphics computers of the time drew them. */
 export function slab(c: Ink, x: number, y: number, w: number, h: number): void { const s = h * 0.2; c.beginPath(); c.moveTo(x + s, y); c.lineTo(x + w + s, y); c.lineTo(x + w - s, y + h); c.lineTo(x - s, y + h); c.closePath(); c.fill(); }
 
@@ -90,16 +101,41 @@ export const captionLength = (title: string, sub: string): number => 3.4 + (titl
 
 /** Draws a caption `t` seconds after it came up. Returns how present it is, 0..1, in the steps in which it is redrawn. */
 export function captionPhase(style: CaptionStyle, t: number, length: number): number { const s = styles[style]; return Math.round(presence(t, length, s.into, s.out) * 24) / 24; }
-let done: { key: string; sheet: OffscreenCanvas } | null = null;
-/** Lays the caption down, `k` of the way in. `low` is the lowest line that is free: it moves up rather than write over a date or a speed. */
-export function paintCaption(c: Ink, style: CaptionStyle, text: CaptionText, k: number, low: number): void {
+/** A caption as it was written once, and where it stands: moved up by `up` lines. `sub` says whether its second line is on it. */
+export interface Plate extends Rect { sheet: OffscreenCanvas; up: number; slides: boolean; sub: boolean }
+const written: { key: string; sheet: OffscreenCanvas; at: Extent }[] = [];
+/** Writes it between two edges, once; while it comes and goes it is only laid down again. The last four are kept: wide or beside a second picture, with its second line or without. */
+function setting(style: CaptionStyle, text: CaptionText, from: number, to: number): { sheet: OffscreenCanvas; at: Extent } {
+  const key = JSON.stringify([style, text, from, to]), had = written.find((w) => w.key === key);
+  if (had) return had;
+  const sheet = new OffscreenCanvas(SHEET, H), p = sheet.getContext('2d')!; if (written.length > 3) written.shift(); // never written over: a plate may still hold it
+  p.save(); p.setTransform(SHEET / W, 0, 0, 1, 0, 0); p.textBaseline = 'alphabetic'; p.textAlign = 'left';
+  const made = { key, sheet, at: styles[style].paint(p, text, from, to) }; p.restore(); written.push(made);
+  return made;
+}
+/**
+ * Finds the place for a caption: in the lower third, on whatever stands at the foot. Beside a second picture it is set narrower, as long as
+ * that stays easy to read; else it stands above it. Where both lines do not fit, the name comes alone. Null when there is no room below `top` for that either.
+ */
+export function placeCaption(style: CaptionStyle, text: CaptionText, room: Room, foot: number, top: number, hard = false, edges = { left: 0, right: W }): Plate | null {
+  const from = Math.max(0, edges.left - 28), to = Math.min(W, edges.right + 24);
+  return placed(style, text, room, foot, top, hard, from, to) ?? (text.sub ? placed(style, { ...text, sub: '' }, room, foot, top, hard, from, to) : null);
+}
+function placed(style: CaptionStyle, text: CaptionText, room: Room, foot: number, top: number, hard: boolean, left: number, right: number): Plate | null {
+  const look = styles[style], base = footOf(look, text);
+  const stand = (from: number, to: number): Plate | null => {
+    const { sheet, at } = setting(style, text, from, to), high = base - headOf(look, text, to - from), low = room.rise(at.x0, at.x1, high, Math.min(foot, base), top, { hard });
+    if (low === null) return null; const up = 2 * Math.ceil((base - low) / 2); // on even lines, or the two fields would differ
+    return { what: 'name', x0: at.x0, x1: at.x1, y0: base - high - up, y1: base - up, sheet, up, slides: !!look.slides, sub: !!text.sub };
+  };
+  const wide = stand(left, right), high = base - headOf(look, text, right - left), low = Math.min(foot, base), side = room.inWay({ x0: W * 0.52, x1: W - 24, y0: low - high, y1: low });
+  if (wide && wide.y1 >= low - 2) return wide;
+  // Something stands on the right half at the foot: is there room beside it?
+  if (side && side.x0 > W * 0.52 && !(hard && side.soft) && setting(style, text, left, side.x0 + 18).at.squeeze >= 0.84) { const slim = stand(left, side.x0 + 18); if (slim && slim.x1 < side.x0 && (!wide || slim.y1 > wide.y1)) return slim; }
+  return wide;
+}
+/** Lays the caption down, `k` of the way in. */
+export function paintCaption(c: Ink, p: Plate, k: number): void {
   if (k <= 0) return;
-  const look = styles[style], key = JSON.stringify([style, text]);
-  if (done?.key !== key) { // written once; while it comes and goes it is only laid down again
-    const sheet = done?.sheet ?? new OffscreenCanvas(SHEET, H), p = sheet.getContext('2d')!;
-    p.clearRect(0, 0, SHEET, H); p.save(); p.setTransform(SHEET / W, 0, 0, 1, 0, 0); p.textBaseline = 'alphabetic'; p.textAlign = 'left';
-    look.paint(p, text); p.restore();
-    done = { key, sheet };
-  }
-  c.save(); c.setTransform(1, 0, 0, 1, look.slides ? Math.round((1 - k) * -SHEET) : 0, -lift(look, low)); c.globalAlpha = look.slides ? 1 : k; c.drawImage(done.sheet, 0, 0); c.restore();
+  c.save(); c.setTransform(1, 0, 0, 1, p.slides ? Math.round((1 - k) * -SHEET) : 0, -p.up); c.globalAlpha = p.slides ? 1 : k; c.drawImage(p.sheet, 0, 0); c.restore();
 }

@@ -10,6 +10,7 @@ import { DROP, HIT, RUN, SCRAPE, STEP, type Touch } from './contacts.ts';
 import { Desk } from './desk.ts';
 import type { EngineSpec } from './engine-core.ts';
 import { ENGINES } from './engines.ts';
+import { Hands } from './handling.ts';
 import { AT_EAR, type LinkId, LINKS } from './links.ts';
 import { Lines, through } from './lines.ts';
 import { machineOf } from './machines.ts';
@@ -104,6 +105,8 @@ interface Actor { voice: VoiceId; mood: Mood; fights?: true; fears?: true }
 
 /** Everything the player hears was picked up by the camera's microphone in the world, and went to tape with the picture. */
 export class Sound implements SoundPart {
+  /** No electricity where the microphone is, told by the house it is in: fridge, tubes and ventilation in the surroundings are silent. */
+  powerless = false;
   /** Every line that was spoken, by key: the tool that renders voices reads this after a test run. */
   readonly asked = new Map<string, Asked & { radio?: string; who?: string; named?: boolean; found: boolean }>();
   private g: Game;
@@ -183,6 +186,7 @@ export class Sound implements SoundPart {
     const s = new Source(clip, { gain: Math.max(0, u.gain), rate: u.rate * (clip.info.rate ?? 1), loop: u.loop ?? !!clip.info.loop, target });
     if (point && !target) s.at.copy(point); if (!point) s.place = 'camera';
     if (u.far) s.far = u.far;
+    if (!point || point.distanceTo(this.ear) < 6) this.hands.asked = this.g.time;
     this.take(s); return this.begin(s);
   }
 
@@ -340,7 +344,7 @@ export class Sound implements SoundPart {
     const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.earWas.copy(this.ear); this.holder = cam.holder;
     if (cut) { this.room.reset(); this.carrier = [cam.holder?.on, g.player.person, (g.player.person as any)?.object].filter(Boolean); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
     this.cabinOf(); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
-    this.weather(dt); this.body(dt); this.chest(dt);
+    this.weather(dt); this.body(dt); this.chest(dt); this.handle();
     if ((this.felt -= dt) <= 0) { this.felt = 8; this.surfaces(); this.census(); }
 
     // --- every sound: where it is, what is in the way, how it reaches the two capsules
@@ -431,6 +435,18 @@ export class Sound implements SoundPart {
     this.sources.push(s); return s;
   }
   private note(id: string, words: string): void { const t = this.told.get(id); if (t !== undefined && this.g.time - t < 15) return; this.told.set(id, this.g.time); this.g.log(words); }
+  private glance = 0;
+  private hands = new Hands<Vector3>({ need: (id) => void this.need(id), play: (id, at) => { if (!this.need(id)) return null; const was = this.hands.asked, s = this.play(id, { at }); this.hands.asked = was; return s; } });
+  /** The player's hands: what the prompt is about, how long he has held the button, and whether it was used in this step, which the journal tells. */
+  private handle(): void {
+    const g = this.g as any, u = g.player.focus ?? null, what = u?.what, person = typeof what?.say === 'function', lines = g.journal as [number, string][] | undefined, now = +g.time.toFixed(2); let used = false;
+    if (--this.glance < 0) { this.glance = 20; for (const x of g.player.usables ?? []) this.hands.expect(x.label); }
+    if (u && lines) for (let i = lines.length - 1; i >= 0 && lines[i][0] === now && !used; i--) used = lines[i][1] === `used: ${u.label}`;
+    this.hands.step(g.time, u, person, used, () => {
+      // An arm's length from his chest towards the thing: in the middle of a cupboard its own doors would muffle it.
+      const chest = w.copy(g.player.position ?? this.ear), at = what.isVector3 ? what.clone() : this.where(what, new Vector3()); if (person) at.y += 1.1; chest.y += g.player.position ? 1.25 : -0.35; return at.sub(chest).clampLength(0, 0.75).add(chest);
+    });
+  }
   /** Starts it in the studio, or takes it up again where it would be by now. */
   private wake(s: Source): void {
     const c = s.clip, r = c.rate, [a, b] = c.info.loop ?? [0, c.seconds]; this.hand(c); s.id = this.number();
@@ -533,7 +549,7 @@ export class Sound implements SoundPart {
   private shade(m: Motor, p: Vector3, dt: number): number { if ((m.look -= dt) <= 0 && this.budget > 0) { this.budget--; m.look = 0.3; const y = this.ways.find(way, p, this.ear, this.carrier.concat([(m.on as any).object ?? m.on]), false); m.shade = Math.min(24, y.db); m.hz = y.hz; } return m.shade; }
 
   private bed(id: string, gain: number, fade: number): Bed | null { if (!this.need(id)) return null; const l = new Layer(this.assets.get<Clip>(id, 'sound', 'sound.ambience'), gain, fade); this.layers.push(l); return l; }
-  private weather(dt: number): void { const s = this.g.sky as any; this.beds.step(dt, { falling: s.falling, snowing: !!s.snowing, wind: s.wind.speed, roof: this.room.roof, car: this.cabin, leafy: this.assets.has('step_leaves') && this.room.roof < 0.4 && this.assets.has('wind_trees') }); }
+  private weather(dt: number): void { const s = this.g.sky as any; this.beds.step(dt, { falling: s.falling, snowing: !!s.snowing, wind: s.wind.speed, roof: this.room.roof, car: this.cabin, powerless: this.powerless, leafy: this.assets.has('step_leaves') && this.room.roof < 0.4 && this.assets.has('wind_trees') }); }
   private thunder(d: number): void { const id = d < 1400 ? 'thunder_close' : 'thunder_far'; if (!this.need(id)) return; const a = this.rng.range(0, 6.283), far = Math.min(d, 900); this.g.after(Math.max(0, (d - far) / AIR), () => this.play(id, { at: [this.ear.x + Math.cos(a) * far, this.ear.y + 200, this.ear.z + Math.sin(a) * far], gain: far * (d < 1400 ? 1 : 0.6) * Math.min(1, 700 / d) * 0.6 })); }
 
   /** Whoever carries the camera: his steps when he is not the player, his breath, his heart. */

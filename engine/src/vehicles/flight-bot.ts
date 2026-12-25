@@ -8,6 +8,9 @@ const brains = new WeakMap<object, { pilot: Pilot | RotorPilot; tick: number; do
 /** Pressing the flaps button goes round 0, 1, 2, 3; a little time between presses, as a thumb needs. */
 const thumbs = new WeakMap<object, number>();
 
+/** Whether an autopilot has its thumbs on this aircraft right now. */
+export function worked(a: object, tick: number): boolean { const b = brains.get(a); return !!b && tick - b.tick < 30; }
+
 function work(g: Game, pad: Pad, plane: Vehicle, goal: Goal, where: string): boolean {
   const a = plane as unknown as Aircraft;
   if (!a?.flown) fail(where, 'the player is not in an aircraft', "call g.player.fly(g.vehicles.add('bush_plane', { at: strip.route.at(20).point, facing: strip.route.at(20).heading })) in build().");

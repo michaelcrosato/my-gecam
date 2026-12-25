@@ -2,11 +2,12 @@ import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
 import { glyph } from '../input/glyphs.ts';
 import { icon } from '../input/icons.ts';
-import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, NAMED, Notices, Prompts, say } from '../input/index.ts';
+import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, Prompts, say, wayOf } from '../input/index.ts';
 import type { Touch } from '../input/touch.ts';
-import { corner, type Rect, SIDE, type Spot } from './corner.ts';
 import { sheetOfStyles } from './css.ts';
 import { H, W } from './lettering.ts';
+import { Over } from './over.ts';
+import { AIR, corner, type Rect, type Room, SIDE, type Spot } from './room.ts';
 
 export interface Box { x: number; y: number; w: number; h: number }
 export type Shape = 'wide' | 'portrait' | 'landscape';
@@ -19,7 +20,13 @@ interface Asked extends Question { left: number; menu: Menu | null; seconds: num
 export function spoken(input: Input<any>, text: string): string {
   if (input.device !== 'touch') return say(input, text);
   const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  return escape(text).replace(NAMED, (_, name: string) => { const a = input.need(name, null, 'ui.tell'), label = a.def.label ?? a.name, pic = icon(a.name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
+  return escape(text).replace(NAMED, (_, name: string, way = '') => { const a = input.need(name, null, 'ui.tell'), label = a.def.label ?? a.name, pic = (way && onGlass(input, name, way)) || icon(a.name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
+}
+/** One way of a stick or a lever on the glass: where the thumb goes, or which end of the rocker. '' where there is only one. */
+function onGlass(input: Input<any>, id: string, way: string): string {
+  const { a, x, y } = wayOf(input, id, way, 'ui.tell'), { padAxis, padSide, keySide } = a.bind;
+  if (a.type !== 'axis' || padAxis?.endsWith('.x')) return glyph(`swipe${x ? (x > 0 ? 'Right' : 'Left') : (a.type === 'look' && input.settings.invertY ? -y : y) > 0 ? 'Up' : 'Down'}`);
+  return !padAxis?.includes('.') && !padSide?.minus.length && !keySide?.minus.length ? '' : glyph(`rocker${a.name === 'zoom' ? (x > 0 ? 'T' : 'W') : x > 0 ? '+' : '-'}`);
 }
 /**
  * Makes a box as narrow as its longest line: a browser leaves it as wide as the unbroken text would have been. Measured from the edge
@@ -48,8 +55,12 @@ export function ownPress(m: Menu): Menu {
   m.el.addEventListener('click', (e) => { if (!ours) { e.stopPropagation(); e.preventDefault(); } }, true);
   return m;
 }
-/** Finds {names} that are no actions before anybody sees them. */
-export function checkActions(input: Input<any>, text: string, where: string): void { for (const m of text.matchAll(NAMED)) input.need(m[1], null, where); }
+/** Finds {names} that are no actions, and ways they do not have, before anybody sees them. */
+export function checkActions(input: Input<any>, text: string, where: string): void {
+  for (const [, id, way] of text.matchAll(NAMED)) if (way) wayOf(input, id, way, where); else input.need(id, null, where);
+  const odd = /\{\s*(\w+)[^{}]*\}/.exec(text.replace(NAMED, '')); if (!odd || !input.typeOf(odd[1])) return;
+  const m = /^\{(\w+)([+-]|\.\w+)@(\w+)\}$/.exec(odd[0]); throw new InputError(`${where}: nobody can read "${odd[0]}".`, m ? `Write {${m[1]}@${m[3]}${m[2]}}: first whose button, then which way.` : `Write {${odd[1]}}, without spaces; one way of it is {${odd[1]}+}, {${odd[1]}-} or {${odd[1]}.left}, the one of another mode {${odd[1]}@plane}.`);
+}
 
 /**
  * What lies over the picture while playing, crisp and never in a saved clip: prompts, messages, the goal, questions.
@@ -86,7 +97,9 @@ export class Hud {
   private goalLeft = 0;
   private open: Asked | null = null;
   private texts: { el: HTMLElement; text: string }[] = [];
-  private messages: { left: number; close(): void }[] = [];
+  private messages: { left: number; text: string; title: string | undefined; card: Element | null; close(): void }[] = [];
+  private column: HTMLElement;
+  private pointer: HTMLElement;
 
   private constructor(canvas: HTMLCanvasElement, input: Input<any>) {
     this.input = input; this.stage = canvas.parentElement ?? document.body;
@@ -94,8 +107,8 @@ export class Hud {
     this.root = document.createElement('div'); this.root.className = 'over'; this.root.hidden = true;
     const column = document.createElement('div'), offers = document.createElement('div');
     column.className = 'message'; offers.className = 'offers';
-    this.goalEl = document.createElement('div'); this.goalEl.className = 'goal';
-    column.append(this.goalEl); this.root.append(column, offers); this.stage.append(this.root);
+    this.goalEl = document.createElement('div'); this.goalEl.className = 'goal'; this.pointer = document.createElement('div'); this.pointer.className = 'look'; this.pointer.hidden = true; this.column = column;
+    column.append(this.goalEl); this.root.append(column, offers, this.pointer); this.stage.append(this.root); this.over = new Over({ stage: this.stage, column, offers, pointer: this.pointer, fit: (width) => this.refit(width) });
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
     input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword()); input.on('mode', () => this.reword());
     const fresh = (): void => { if (!this.touch) this.place(fitPicture(this.stage.clientWidth || innerWidth, this.stage.clientHeight || innerHeight), 'wide'); };
@@ -104,16 +117,57 @@ export class Hud {
 
   /** Puts everything on the picture's place and sets the measure all sizes follow: one hundredth of its height. */
   place(b: Box, shape: Shape): void {
-    this.box = b; this.shape = shape;
+    this.box = b; this.shape = shape; this.dirty = true;
     const s = this.stage.style, set = (k: string, v: number): void => s.setProperty(k, `${v}px`);
     set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
-    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
+    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x - (this.touch?.safeArea().left ?? 0) >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
   }
-  /** Messages go to the side where the picture has room, below what is written there. `from` is a share of its height. */
-  side(right: boolean, from: number): void { this.stage.dataset['side'] = right ? 'right' : 'left'; this.stage.style.setProperty('--from', `${Math.round(Math.max(0.2, from + 0.02) * 1000) / 10}%`); }
+  // ---- where everything stands ----------------------------------------------------------------------------------------
+  /** Something here has come, gone or changed its size since everything was arranged last. */
+  private dirty = true;
+  private offered = new Map<string, { label: string; frame: number }>();
+  changed(): boolean {
+    const was = (this.dirty ||= !this.alone && this.over.grown); if (!was) return false;
+    this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage } = this;
+    if (box.w) this.over.fresh({ box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.safeArea().left ?? 0, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
+    return true;
+  }
+  /** How often that has been. */
+  turn = 0;
+  /** Something new is up, and not only gone or changed. */
+  came = false;
+  private over: Over;
+  /** What stands over the picture, or beside it, and cannot give way: an open question and the thumbs' controls. In units of the picture. */
+  fixed: readonly Rect[] = [];
+  /** What the thumbs leave of the lower half of the picture, from left to right. All of it, except on narrow phones held sideways. */
+  edges = { left: 0, right: W };
+  private rect(el: Element, what: string, soft = false): Rect { const r = el.getBoundingClientRect(), { box } = this, kx = W / box.w, ky = H / box.h, q: Rect = { what, x0: (r.left - box.x) * kx, y0: (r.top - box.y) * ky, x1: (r.right - box.x) * kx, y1: (r.bottom - box.y) * ky }; return soft ? { ...q, soft } : q; }
+  private measured(): Rect[] {
+    const out: Rect[] = []; this.edges = { left: 0, right: W };
+    if (!this.box.w) return out;
+    if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[0]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
+    if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) out.push(this.rect(el, 'thumb', true));
+    const e = (this.edges = { left: 0, right: W }); for (const r of out) if (r.what === 'thumb' && r.y1 > 220 && r.y0 < H - 36) { if ((r.x0 + r.x1) / 2 < W / 2) e.left = Math.max(e.left, r.x1 + AIR + 2.1); else e.right = Math.min(e.right, r.x0 - AIR - 2.1); } // a little more than speech keeps clear of things, or it would rise above them for nothing
+    return out;
+  }
+  /** Puts everything over the picture in its place round what is written in it. Says what is lost, in the coin of the tape. Call it whenever something there or here has changed. */
+  arrange(room: Room): number {
+    if (!this.box.w) return 0;
+    if (this.line) { this.corner(room.taken); return 0; }
+    return this.alone ? 0 : this.over.put(room);
+  }
+  /** What would be lost if the tape were written like this. */
+  try(room: Room): number { return this.box.w && !this.line && !this.alone ? this.over.try(room) : 0; }
+  /** A title, paper or a question is up: nothing else is. */
+  private get alone(): boolean { return !!this.root.hidden || !!this.leaf || !!this.open; }
+  /** In a narrow column a key and its words may part rather than stick out of their box. */
+  private refit(width: number): void { for (const t of this.texts) if (t.el.isConnected && this.column.contains(t.el)) { for (const k of t.el.querySelectorAll<HTMLElement>('.kept')) { k.style.whiteSpace = ''; if (k.offsetWidth > width * 0.56) k.style.whiteSpace = 'normal'; } this.fit(t.el); } }
+  /** The mouse looks around only after a click: says so, where nobody speaks. */
+  set clicks(on: boolean) { if (this.pointer.hidden !== on) return; this.pointer.hidden = !on; if (on) this.pointer.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">Click to look around</span></span>`; this.dirty = true; }
+
   /** The title screen's small line while it stands on the running demo; null under the card and while playing. */
   get small(): HTMLElement | null { return this.line; }
-  set small(el: HTMLElement | null) { this.line = el; this.spot = null; if (el) delete el.dataset['at']; }
+  set small(el: HTMLElement | null) { this.line = el; this.spot = null; this.dirty = true; if (el) delete el.dataset['at']; }
   private line: HTMLElement | null = null;
   private spot: Spot | null = null;
   /** Finds the small line a corner that nothing written on the picture uses, or takes it off for the moment. */
@@ -125,24 +179,28 @@ export class Hud {
     this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
     if (to) { const edge = `${(SIDE / W) * 100}%`; Object.assign(el.style, { top: `${(to.y / H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
   }
-  show(on: boolean): void { this.root.hidden = !on; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
+  show(on: boolean): void { this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
 
   goal(text: string | null): void {
     if (text === this.aim) return;
     this.aim = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
-    this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, text);
+    this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, text); this.dirty = true; this.came ||= !!text;
   }
   tell(text: string, o: { seconds?: number; title?: string }): void {
-    const plain = text.replace(NAMED, '$1');
+    const plain = text.replace(NAMED, '$1'), left = o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), same = this.messages.find((m) => m.text === text && m.title === o.title && m.card?.isConnected);
+    if (same) { same.left = Math.max(same.left, left); return; } // said again while it is still up: it stays longer
     // Timed by the game's clock: what comes up just before a pause is still there after it.
-    this.messages.push({ left: o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), close: this.notices.show({ title: o.title, text: plain, seconds: 1e6 }) });
-    const el = this.notices.el.lastElementChild?.querySelector<HTMLElement>('.notice-text');
+    const close = this.notices.show({ title: o.title, text: plain, seconds: 1e6 }), card = this.notices.el.lastElementChild;
+    this.messages.push({ left, text, title: o.title, card, close }); this.dirty = this.came = true;
+    const el = card?.querySelector<HTMLElement>('.notice-text');
     if (el) this.word(el, text);
   }
-  offer(action: string, label: string, held: number): void {
+  /** `held`: a press is not enough here, and how much of the time is over. */
+  offer(action: string, words: string, held: number | null): void {
     if (this.open) return; // one thing at a time
-    this.prompts.offer(action, label);
-    this.stage.style.setProperty('--held', String(held));
+    this.prompts.offer(action, words, undefined, held !== null);
+    const label = `${held === null ? '' : 'Hold '}${words}`, had = this.offered.get(action); if (!had || had.label !== label) { this.offered.set(action, { label, frame: this.input.frame }); this.dirty = this.came = true; } else had.frame = this.input.frame;
+    this.stage.style.setProperty('--held', String(held ?? 0));
   }
   /** Shows a question. Every device can answer; `seconds` lets the moment pass. */
   ask(question: string, choices: Record<string, string>, seconds: number | undefined): Question {
@@ -150,12 +208,12 @@ export class Hud {
     const state = { value: null as string | null, done: false }, hud = this;
     const asked: Asked = {
       get done() { return state.done; }, get value() { return state.value; }, left: seconds ?? Infinity, seconds: seconds ?? 0, menu: null,
-      settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; if (this.menu?.isOpen) this.menu.close(); },
+      settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; hud.dirty = true; if (this.menu?.isOpen) this.menu.close(); },
     };
     const menu = ownPress(createMenu(this.input, { title: question, className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) }));
     this.dropOffers();
     const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
-    asked.menu = menu; this.open = asked; menu.open();
+    asked.menu = menu; this.open = asked; menu.open(); this.dirty = true;
     return asked;
   }
   /** While a sheet is read the whole screen is one button that turns it over and puts the last one away; the game's own actions rest. Null ends it. */
@@ -182,7 +240,7 @@ export class Hud {
       else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || (this.usual && input.pressed('interact'))) o.turn(1);
     });
     this.dropOffers(); this.root.append(el); input.pushUi();
-    this.leaf = { el, at: 1, of: 1, end: () => { off.abort(); unhook(); this.useOnPaper(false); el.remove(); input.popUi(); } };
+    this.leaf = { el, at: 1, of: 1, end: () => { off.abort(); unhook(); this.useOnPaper(false); el.remove(); input.popUi(); this.dirty = true; } };
     this.useOnPaper(true);
   }
   private leaf: { el: HTMLElement; at: number; of: number; end(): void } | null = null;
@@ -202,7 +260,7 @@ export class Hud {
     if (on) { this.usual = { id: a.id, modes: a.modes }; a.modes = ['ui']; } else { a.modes = this.usual!.modes; this.usual = null; }
   }
   private usual: { id: string; modes: string[] | null } | null = null;
-  private dropOffers(): void { this.prompts.root.replaceChildren(); (this.prompts as any).shown.clear(); }
+  private dropOffers(): void { this.prompts.root.replaceChildren(); (this.prompts as any).shown.clear(); this.offered.clear(); this.dirty = true; }
   answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
   get asking(): boolean { return this.open !== null; }
 
@@ -214,22 +272,25 @@ export class Hud {
       if (a.seconds) { a.left -= dt; a.menu!.el.style.setProperty('--left', String(Math.max(0, a.left / a.seconds))); if (a.left <= 0) a.settle(null); }
       return;
     }
-    if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
-    else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aim && (this.goalLeft -= dt) <= -1) this.goalEl.className = 'goal';
-    if (this.messages.length) this.messages = this.messages.filter((m) => { if ((m.left -= dt) > 0) return true; m.close(); return false; });
+    const { waits } = this.over; // what has to wait for a place does not grow old meanwhile
+    if (this.over.step(dt, !this.messages.length && this.goalLeft <= 0)) this.dirty = true;
+    if (waits && this.goalLeft > 0) { /* the goal waits */ } else if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
+    else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aim && (this.goalLeft -= dt) <= -1) { this.goalEl.className = 'goal'; this.dirty = true; }
+    if (this.messages.length) this.messages = this.messages.filter((m, i, all) => { const up = !!m.card?.isConnected; if (up && (waits === 'all' || (waits === 'most' && i < all.length - 1) || (m.left -= dt) > 0)) return true; m.close(); this.dirty = true; return false; });
     this.prompts.update();
+    for (const [k, o] of this.offered) if (this.input.frame - o.frame > 1) { this.offered.delete(k); this.dirty = true; }
   }
   /** Between runs nothing of the old one may stay. */
   clear(): void {
-    this.answer(null); this.read(null); this.side(false, 0); this.notices.clear(); this.goal(null); this.texts = []; this.messages = [];
+    this.answer(null); this.read(null); this.notices.clear(); this.goal(null); this.texts = []; this.messages = []; this.clicks = false;
     this.dropOffers();
     this.stage.style.setProperty('--held', '0');
   }
 
   private word(el: HTMLElement, text: string): void { this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text }); this.set(el, text); }
-  private set(el: HTMLElement, text: string): void { el.innerHTML = spoken(this.input, text); keepTogether(el); this.fit(el); }
+  private set(el: HTMLElement, text: string): void { el.innerHTML = spoken(this.input, text); keepTogether(el); this.dirty = true; }
   private fit(el: HTMLElement): void { const card = el.closest<HTMLElement>('.notice'); if (el === this.goalEl) hug(el, el); else if (card) hug(card, el); }
   /** The player picked up something else: every button named on screen changes with it. */
-  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) this.set(t.el, t.text); if (this.leaf) this.reads(this.leaf.at, this.leaf.of); }
+  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) this.set(t.el, t.text); if (this.leaf) this.reads(this.leaf.at, this.leaf.of); this.dirty = true; }
 }
 export { actionGlyphs };

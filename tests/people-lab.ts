@@ -10,6 +10,9 @@ import { Scripts } from '../engine/src/core/script.ts';
 import { type Clip, readPack } from '../engine/src/people/clips.ts';
 import { People, type Person } from '../engine/src/people/index.ts';
 import { type Prototype, readPerson } from '../engine/src/people/load.ts';
+import { palmOf } from '../engine/src/people/palm.ts';
+import { J } from '../engine/src/people/rig.ts';
+import { FINGERS, Hold, JOINTS as PHALANGES, mirrored, relaxed, type Thing, THUMB } from '../engine/src/vehicles/grip.ts';
 import { World } from '../engine/src/world/index.ts';
 
 export const LIB = path.join(import.meta.dirname, '../library'), index: Record<string, any> = JSON.parse(fs.readFileSync(path.join(LIB, 'index/people.json'), 'utf8')), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
@@ -29,15 +32,25 @@ export const load = async (): Promise<void> => {
 
 export const mat = new THREE.MeshStandardMaterial(), slab = (x: number, y: number, z: number, w: number, h: number, d: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
 export interface Lab { g: any; people: People; run(seconds: number, each?: () => void): void; steps: { surface: string; at: THREE.Vector3 }[]; shots: { from: THREE.Vector3; dir: THREE.Vector3; by: Person }[]; said: string[] }
+/** The people and movements that have been loaded, as a game has them. */
+export function cast(): Assets { const all: Record<string, any> = Object.fromEntries(Object.entries(index).map(([id, it]) => [id, { id, ...it }])), a = new Assets({ items: all, bytes: async () => new Uint8Array() }); for (const [k, v] of [...clips, ...bodies]) (a as any).ready.set(k, v); return a; }
+/**
+ * A hand as the finished pose has it, against the thing it holds: wrist and fingers read from the skeleton. Millimetres that its skin is inside, and that the
+ * farthest of fingertips, thumb and palm is off. `on` carries the thing: a rim lies round its Z, a bar along it.
+ */
+export function held(p: Person, side: 'left' | 'right', on: THREE.Object3D, thing: Thing): { deep: number; off: number } {
+  const b = (p as any).body, q = b.sk.q as Float32Array, f = side === 'left' ? -1 : 1, at = (n: string) => J[side + n] * 4, m = new THREE.Matrix4(), pos = V(0, 0, 0), turn = new THREE.Quaternion(), size = V(0, 0, 0), closed = relaxed(0); on.updateWorldMatrix(true, false); m.copy(on.matrixWorld).invert().multiply(b.bones[J[side + 'Hand']].matrixWorld).decompose(pos, turn, size); m.compose(pos, turn, V(1, 1, 1)); if (side === 'left') mirrored(m, m);
+  FINGERS.forEach((n, i) => PHALANGES.forEach((g, k) => { const o = at(n + g); closed.bend[i * 3 + k] = f * 2 * Math.atan2(q[o + 2], q[o + 3]); })); THUMB.forEach((g, k) => { const o = at('Thumb' + g); closed.thumb[k].set(q[o], q[o + 1] * f, q[o + 2] * f, q[o + 3]); });
+  const h = new Hold(palmOf(b.proto), thing); h.hand.copy(m); const r = h.measure(closed); return { deep: -r.deep * 1000, off: Math.max(...r.tips, r.thumb, r.palm) * 1000 };
+}
 /** A game with nothing in it but a floor, people, and records of what they do. `film` also poses them for pictures. */
 export function lab(seed = 1, film = false): Lab {
-  const scene = new THREE.Scene(), scripts = new Scripts(), engine: any = { tick: 0, eye: { position: V(0, 1.6, 30) }, view: { index: 0 }, lamps: { found: [] } }, rng = new Random(seed), steps: Lab['steps'] = [], shots: Lab['shots'] = [], said: string[] = [];
-  const all: Record<string, any> = Object.fromEntries(Object.entries(index).map(([id, it]) => [id, { id, ...it }])), assets = new Assets({ items: all, bytes: async () => new Uint8Array() });
-  for (const [k, v] of [...clips, ...bodies]) (assets as any).ready.set(k, v);
+  const scene = new THREE.Scene(), scripts = new Scripts(), late: { step?(dt: number): void }[] = [], engine: any = { use: (_: string, x: { step?(dt: number): void }) => { late.push(x); return x; }, tick: 0, eye: { position: V(0, 1.6, 30) }, view: { index: 0 }, lamps: { found: [] } }, rng = new Random(seed), steps: Lab['steps'] = [], shots: Lab['shots'] = [], said: string[] = [];
+  const assets = cast();
   const g: any = { scene, engine, assets, rng, time: 0, made: new Map(), sky: { night: false, glow: 0 }, cam: {}, log() {}, run: (s: any) => scripts.run(s, 'test'), after: (t: number, fn: () => void) => scripts.run(function* () { yield t; fn(); }, 'after'),
     sound: { contact: (_k: string, surface: string, at: THREE.Vector3) => steps.push({ surface, at: at.clone() }), speak: () => undefined }, ui: { subtitle: (t: string) => said.push(t) }, weapons: { fire: (_id: string, from: THREE.Vector3, dir: THREE.Vector3, by: Person) => { shots.push({ from, dir, by }); const h = g.world.ray(from, dir, 100, { ignore: [by] }); h?.person?.hit(30, from, h.point); return h; } } };
   g.world = new World(g); g.world.add(slab(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); const people = new People(g); g.people = people; g.made.set('people', people);
-  return { g, people, steps, shots, said, run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { g.time += DT; engine.tick++; scripts.step(DT); people.step(DT); g.world.step(DT); if (film) { people.frame(DT); scene.updateMatrixWorld(); engine.view.index++; } each?.(); } } };
+  return { g, people, steps, shots, said, run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { g.time += DT; engine.tick++; scripts.step(DT); people.step(DT); g.world.step(DT); for (const x of late) x.step?.(DT); if (film) { people.frame(DT); scene.updateMatrixWorld(); engine.view.index++; } each?.(); } } };
 }
 export const spot = (p: Person, n: string) => p.joint(n).getWorldPosition(V(0, 0, 0));
 

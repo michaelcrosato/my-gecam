@@ -5,11 +5,15 @@ import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Vehicle } f
 import { fail, options } from '../core/errors.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
-import { FEET, type Genre, type Mode, SEATS, setsOf } from '../input/sets.ts';
+import { footing } from '../people/footing.ts';
+import { FEET, fittings, type Genre, type Mode, SEATS, setsOf } from '../input/sets.ts';
+import type { World } from '../world/index.ts';
 import { behead } from './headless.ts';
 import { sleevesOf } from './sleeves.ts';
 
 const RAD = Math.PI / 180;
+/** The shortest turn that comes to the same, -180 to 180, however often it goes round. */
+const around = (d: number) => (((d % 360) + 540) % 360) - 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 interface Usable { what: Object3D | Person | Vector3; label: string; use: () => void; reach: number; hold: number; when: (() => boolean) | null; held: number; weak: boolean; gaze: number }
 /** A vehicle he may take: its door, what the way out is called, how he held the camera before he got in, and the camera of whoever else filmed that. */
@@ -53,6 +57,8 @@ export class Player implements PlayerPart {
   wear = { sleeves: 'shirt', gloves: false };
   private g: Game;
   private mode: 'none' | 'walk' | 'drive' | 'fly' = 'none';
+  /** What the game has said about jumping; null: nothing. Then keys and pads can, and a phone has no button for it. */
+  leaps: boolean | null = null;
   private o = { speed: 1.75, run: 4.6, jump: true, stamina: 14, health: 100, mercy: 0, heals: 0, hits: 0 };
   private feet = { position: this.position, velocity: this.velocity, radius: 0.27, height: 1.78 };
   private usables: Usable[] = [];
@@ -68,6 +74,8 @@ export class Player implements PlayerPart {
   private started = false;
   private assist = new AimAssist();
   private bare = false;
+  /** What the aircraft he flies has: brakes, flaps, wheels that fold. */
+  private fits = fittings(null);
   /** Where the throttle lever of an aircraft was when full power was asked for; null while it is not. */
   private lever: number | null = null;
 
@@ -79,19 +87,22 @@ export class Player implements PlayerPart {
 
   /** What a later call does not name stays as it was: whoever gets out of a car keeps wounds, pace and clothes. */
   walk(opts: NonNullable<Parameters<PlayerPart['walk']>[0]> = {}): void {
-    const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string?', health: 'positive?', speed: 'positive?', run: 'positive?', jump: 'boolean?', stamina: 'positive?', mercy: 'number?', heals: 'number?', hits: 'positive?', sleeves: 'string?', gloves: 'boolean?' }), o = this.o;
+    const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string?', name: 'string?', voice: 'string?', health: 'positive?', speed: 'positive?', run: 'positive?', jump: 'boolean?', stamina: 'positive?', mercy: 'number?', heals: 'number?', hits: 'positive?', sleeves: 'string?', gloves: 'boolean?' }), o = this.o;
     this.need(['move', 'look'], 'player.walk', FEET);
     for (const k of ['mercy', 'heals']) if (v[k] < 0) fail('player.walk', `"${k}" is ${v[k]}`, 'give seconds, or 0 for none.');
     if (v.sleeves !== undefined) sleevesOf(v.sleeves, 'player.walk');
     if ((v.sleeves !== undefined || v.gloves) && (v.as ?? this.person)) fail('player.walk', 'sleeves and gloves are for a player without a body', 'leave them out: a body comes in its own clothes. Choose another with ./gecam find <words> --kind person.');
     if (v.hits !== undefined && !Number.isInteger(v.hits)) fail('player.walk', `"hits" is ${v.hits}`, 'give a whole number: 2 = the second bullet is the last.');
+    if (v.jump !== undefined) this.leaps = v.jump;
     for (const k of ['speed', 'run', 'jump', 'stamina', 'health', 'mercy', 'heals', 'hits'] as const) if (v[k] !== undefined) (o as any)[k] = v[k];
     if (v.hits !== undefined && v.heals === undefined) o.heals = 0; // whoever counts hits does not want them healed behind his back
     o.run = Math.max(o.run, o.speed); if (v.health !== undefined || !this.started) this.health = o.health;
     if ((v.sleeves ?? this.wear.sleeves) !== this.wear.sleeves || (v.gloves ?? this.wear.gloves) !== this.wear.gloves) this.wear = { sleeves: v.sleeves ?? this.wear.sleeves, gloves: v.gloves ?? this.wear.gloves };
     this.mode = 'walk'; this.sit(null); this.vehicle = null; this.started = true; this.hands('foot');
     this.warp(v.at, v.facing);
-    if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: 'you' }); this.bare = false; }
+    const was = this.person as { id: string; name: string; voice: string } | null, same = v.as !== undefined && was?.id === v.as; // the same body put somewhere else keeps its name and voice as well
+    if (v.as) { this.person?.remove(); this.person = this.g.people.add(v.as, { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: v.name ?? (same ? was!.name : 'you'), voice: v.voice ?? (same ? was!.voice : undefined) }); this.bare = false; }
+    else if (was) { was.name = v.name ?? was.name; was.voice = v.voice ?? was.voice; } else if (v.name !== undefined || v.voice !== undefined) fail('player.walk', 'a name and a voice belong to a body', "give him one: g.player.walk({ as: 'man_checked_shirt', name: 'Dale', voice: 'man_gravel' }).");
     if (!(this.g.cam as any).holder) this.g.cam.held(this.person ? 'chest' : 'hand');
   }
   drive(car: Vehicle, opts: { gears?: 'automatic' | 'manual' } = {}): void {
@@ -104,7 +115,7 @@ export class Player implements PlayerPart {
   fly(plane: Vehicle): void {
     if (!plane?.controls) fail('player.fly', 'that is not an aircraft', "pass what g.vehicles.add('bush_plane', { at: [0, 0] }) returned.");
     this.need(['stick', 'throttle', 'rudder'], 'player.fly', ['fly']);
-    plane.driver = null; this.vehicle = plane; this.mode = 'fly'; this.lever = null; this.sit(plane); this.hands('plane');
+    plane.driver = null; this.vehicle = plane; this.mode = 'fly'; this.lever = null; this.fits = fittings(plane); this.sit(plane); this.hands('plane');
     if (!(this.g.cam as any).holder) this.seat(plane);
   }
   /** The buttons this needs, or how the game gets them. `kinds` are the ready-made sets that have them. */
@@ -179,7 +190,8 @@ export class Player implements PlayerPart {
 
   order(words?: string): readonly Person[] { return (this.g.people as unknown as { order(words?: string): readonly Person[] }).order(words); }
   warp(at: Place, facing?: Facing): void {
-    this.position.copy(this.g.world.point(at));
+    const to = this.g.world.point(at), near = (x: number, y: number, z: number): boolean => ((this.g as any).made?.get('people')?.all as readonly Person[] | undefined ?? []).some((p) => p !== this.person && Math.hypot(p.position.x - x, p.position.z - z) < 0.6 && Math.abs(p.position.y - y) < 1);
+    this.position.copy(Array.isArray(at) && at.length === 2 ? footing(this.g, this.g.world as World, to, near) : to); // [x, z] is the ground, not the roof of the car that is parked there
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);
     if (this.person) { this.person.position.copy(this.position); this.person.heading = this.heading; } // whoever films him must find him there at once
@@ -271,13 +283,13 @@ export class Player implements PlayerPart {
   /** Heading of what he has just used, until he walks on. */
   private turnTo: number | null = null;
   private fromOutside(m: { x: number; y: number }, turn: number, dt: number): { x: number; y: number } {
-    const eye = this.g.cam.position, to = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, off = ((to - this.view + 540) % 360) - 180, len = Math.min(1, Math.hypot(m.x, m.y));
+    const eye = this.g.cam.position, to = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, off = around(to - this.view), len = Math.min(1, Math.hypot(m.x, m.y));
     // After a cut the stick keeps its old meaning until it is let go, or whoever holds it would suddenly walk back.
-    this.late = len > 0.15 && Math.abs(off) > 55 ? this.late + dt : 0; if (len <= 0.15) this.view = to; else if (Math.abs(off) <= 55 || this.late > 2.5) this.view += off * (1 - Math.exp(-dt * (this.late ? 1 : 3)));
+    this.late = len > 0.15 && Math.abs(off) > 55 ? this.late + dt : 0; if (len <= 0.15) this.view = to; else if (Math.abs(off) <= 55 || this.late > 2.5) this.view = around(this.view + off * (1 - Math.exp(-dt * (this.late ? 1 : 3)))); // whoever films may walk round him again and again
     if (turn) (this.g.cam as any).holder.orbit?.(-turn);
     this.pitch *= 1 - Math.min(1, dt * 5);
     if (len <= 0.12) { if (this.turnTo !== null) this.heading = (((this.heading + (((this.turnTo - this.heading + 540) % 360) - 180) * (1 - Math.exp(-dt * 7))) % 360) + 360) % 360; return { x: 0, y: 0 }; }
-    this.turnTo = null; const want = ((this.view + Math.atan2(m.x, m.y) / RAD - this.heading + 540) % 360) - 180; this.heading = (((this.heading + want * (1 - Math.exp(-dt * 9))) % 360) + 360) % 360;
+    this.turnTo = null; const want = around(this.view + Math.atan2(m.x, m.y) / RAD - this.heading); this.heading = (((this.heading + want * (1 - Math.exp(-dt * 9))) % 360) + 360) % 360;
     return { x: 0, y: len * Math.max(0.12, Math.cos(want * RAD)) };
   }
   private wedged = 0;
@@ -308,7 +320,7 @@ export class Player implements PlayerPart {
     const wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow, grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);
     this.velocity.x += (wx - this.velocity.x) * k; this.velocity.z += (wz - this.velocity.z) * k;
     this.velocity.y -= 9.81 * dt;
-    if (can && this.o.jump && have('jump') && this.grounded && !this.crouching && i.consume('jump', 0.12)) { this.velocity.y = 3.9; this.grounded = false; }
+    if (can && this.o.jump && have('jump') && this.grounded && !this.crouching) { i.quiet = !this.leaps; const hop = i.consume('jump', 0.12); i.quiet = false; if (hop) { this.velocity.y = 3.9; this.grounded = false; } }
     this.feet.height = this.crouching ? 1.15 : this.height;
     const wish = Math.hypot(wx, wz), x0 = this.position.x, z0 = this.position.z, r = this.g.world.walk(this.feet, dt);
     this.grounded = r.grounded; this.surface = r.surface;
@@ -357,16 +369,16 @@ export class Player implements PlayerPart {
       if (can && i.has('horn') && i.pressed('horn')) car.horn();
       return;
     }
-    const s = can ? i.vector('stick') : { x: 0, y: 0 }, a = car as any, has = (n: string) => can && i.has(n), full = has('boost') && i.held('boost');
+    const s = can ? i.vector('stick') : { x: 0, y: 0 }, a = car as any, { fits } = this, has = (n: string) => can && i.has(n), full = has('boost') && i.held('boost');
     c.steer = s.x; (c as any).pitch = s.y; (c as any).rudder = can ? i.value('rudder') : 0;
     // The lever stays where it is left. The button for full power (with afterburner, where there is one) pushes it to the stop for as long as it is held; then the hand
     // brings it back. Meanwhile it can only be asked for more: a bot that sees full power would otherwise pull the remembered place down.
     const push = can ? i.value('throttle') : 0, lever = clamp((this.lever ?? c.throttle) + (full ? Math.max(0, push) : push) * dt * 0.55, 0, 1);
     c.throttle = full ? Math.min(1, c.throttle + dt * 2) : this.lever === null ? lever : Math.max(lever, c.throttle - dt * 2);
     this.lever = full || c.throttle > lever ? lever : null; (c as any).boost = full;
-    c.brake = has('airbrake') && i.held('airbrake') ? 1 : 0;
-    if (has('flaps') && i.pressed('flaps')) a.flaps = ((a.flaps ?? 0) + 1) % 4;
-    if (has('gear') && i.pressed('gear') && !(a.onGround && a.wheels)) a.wheels = !a.wheels; // as in real ones, a lock keeps the wheels out while it stands on them
+    c.brake = fits.airbrake && has('airbrake') && i.held('airbrake') ? 1 : 0; // what this one has not got is not read either, so that no list and no phone shows a button for it
+    if (fits.flaps && has('flaps') && i.pressed('flaps')) a.flaps = ((a.flaps ?? 0) + 1) % 4;
+    if (fits.gear && has('gear') && i.pressed('gear') && !(a.onGround && a.wheels)) a.wheels = !a.wheels; // as in real ones, a lock keeps the wheels out while it stands on them
   }
 
   /** The nearest usable thing in front gets a prompt; pressing or holding the button uses it. */
@@ -374,7 +386,7 @@ export class Player implements PlayerPart {
     const i = this.g.input as any, key = i.has('interact') ? 'interact' : null, b = this.vehicle ? this.boarding.get(this.vehicle) : undefined; this.leaving = null;
     if (!key || (!this.usables.length && !b)) return;
     const eye = this.mode === 'walk' ? new Vector3(this.position.x, this.position.y + (this.crouching ? 0.9 : 1.5), this.position.z) : this.position.clone(), dir = new Vector3(Math.sin(this.heading * RAD), 0, -Math.cos(this.heading * RAD)), p = new Vector3();
-    const filmed = this.filmed, aims = i.has('aim') && !!i.held('aim'); let best: Usable | null = null, score = Infinity;
+    i.quiet = true; const filmed = this.filmed, aims = i.has('aim') && !!i.held('aim'); i.quiet = false; let best: Usable | null = null, score = Infinity;
     for (const u of this.usables) {
       const w = u.what as any;
       if (w instanceof Vector3) p.copy(w); else if (w.isObject3D) { if (!w.parent) continue; w.getWorldPosition(p); } else { p.copy(w.position); p.y += 1.2; }

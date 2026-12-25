@@ -9,7 +9,7 @@ import type { Builder, Solids, V3 } from './mesh.ts';
 import type { Plan, PlanRoom } from './plan.ts';
 import type { WindowPlace } from './shell.ts';
 import { type Edge, Space, type Spot, type WallWish } from './space.ts';
-import type { RoomLamp } from './system.ts';
+import type { Mains, RoomLamp } from './system.ts';
 import { Things, type Wood } from './things.ts';
 
 export type State = 'tidy' | 'lived_in' | 'squalid' | 'abandoned' | 'christmas' | 'birthday';
@@ -22,6 +22,8 @@ type P2 = { x: number; z: number };
 const RAD = Math.PI / 180;
 const tops = new WeakMap<object, { t: TriMesh; m: Mesh }[]>();
 
+/** What burns by itself: no wall switch works it, no power cut puts it out. */
+const FLAMES = /candle|oil_lamp|kerosene|camping|stove|heater_oil|campfire/;
 /** Everything a room needs to furnish itself. */
 export class Room {
   readonly g: Game; readonly plan: Plan; readonly index: number; readonly info: PlanRoom; readonly look: Look; readonly r: Random; readonly space: Space; readonly t: Things; readonly b: Builder; readonly solids: Solids; readonly zone: Object3D;
@@ -33,13 +35,15 @@ export class Room {
   /** Places behind furniture where somebody crouching is not seen from the door. `facing` looks over it. */
   readonly behind: { kind: 'behind the sofa' | 'behind the bed'; x: number; z: number; facing: number }[] = [];
   readonly tvs: { lamp: any; seed: number }[] = [];
+  readonly mains: Mains;
   /** Does the light burn at night? */
   readonly lit: boolean;
   private zoneName: string;
   /** Lets the same helpers place things in the open air, `drop` metres below this floor. */
   outdoors(zone: Object3D, name: string, drop: number, fn: () => void): void { const old = [this.zone, this.zoneName, this.y] as const, me = this as any; me.zone = zone; me.zoneName = name; me.y = this.y - drop; try { fn(); } finally { [me.zone, me.zoneName, me.y] = old; } }
 
-  constructor(o: { g: Game; plan: Plan; index: number; look: Look; rng: Random; b: Builder; solids: Solids; zone: Object3D; zoneName: string; state: State; clutter?: number; night: boolean; windows: WindowPlace[]; lit: boolean; height?: number }) {
+  constructor(o: { g: Game; plan: Plan; index: number; look: Look; rng: Random; b: Builder; solids: Solids; zone: Object3D; zoneName: string; state: State; clutter?: number; night: boolean; windows: WindowPlace[]; lit: boolean; height?: number; mains: Mains }) {
+    this.mains = o.mains;
     this.g = o.g; this.plan = o.plan; this.index = o.index; this.info = o.plan.rooms[o.index]; this.look = o.look; this.r = o.rng; this.b = o.b; this.solids = o.solids; this.zone = o.zone; this.zoneName = o.zoneName; this.state = o.state; this.night = o.night; this.windows = o.windows; this.lit = o.lit;
     this.clutter = o.clutter ?? STATES[o.state].clutter; this.age = STATES[o.state].age;
     const L = o.plan.levels[this.info.level]; this.y = L.y; this.height = o.height ?? L.height;
@@ -67,8 +71,8 @@ export class Room {
     if (!id || !this.has(id)) return null;
     const m = this.g.props.add(id, { on: this.zone, at: [x, this.y + (o.y ?? 0), z], facing, scale: o.scale ?? 1, tilt: o.tilt ?? 0, ...(o.solid !== undefined ? { solid: o.solid } : {}), lit: o.lit ?? false });
     if (o.solid !== false) this.props.push(m);
-    if (!this.look.prefab(id).item.data?.screen) for (const lamp of m.userData.lamps ?? []) this.lamps.push({ lamp, level: 1, works: true }); // a television is not worked by the wall switch
-    if (o.lit) for (const l of m.userData.lamps ?? []) l.on = true;
+    const flame = FLAMES.test(id), screen = !!this.look.prefab(id).item.data?.screen;
+    for (const lamp of m.userData.lamps ?? []) { if (o.lit) lamp.on = true; if (!flame) this.mains.wire(lamp); if (!screen) this.lamps.push({ lamp, level: 1, works: true, own: flame }); }
     return m;
   }
   size(id: string): [number, number, number] { return (this.look.prefab(id).size ?? [1, 1, 1]) as [number, number, number]; }
@@ -115,7 +119,7 @@ export class Room {
   /** Something on a wall: x runs to the right of who looks at it, y = 0 is the floor. */
   hang(e: Edge, s: number, fn: () => void): void { const along = e.axis === 'x', facing = along ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270; this.at({ x: along ? s : e.plane, z: along ? e.plane : s, facing }, fn); }
   hangModel(id: string | null, e: Edge, s: number, y: number): Object3D | null { const along = e.axis === 'x'; return this.add(id, along ? s : e.plane + 0.004 * e.sign, along ? e.plane + 0.004 * e.sign : s, along ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270, { y, solid: false }); }
-  light(x: number, y: number, z: number, o: LampOptions & { bare?: boolean }, on: boolean, works = true): RoomLamp { const lamp = this.g.light.lamp(o as LampOptions); lamp.position.set(x, this.y + y, z); lamp.on = on && works; this.zone.add(lamp); const q = { lamp, level: 1, works }; this.lamps.push(q); return q; }
+  light(x: number, y: number, z: number, o: LampOptions & { bare?: boolean }, on: boolean, works = true): RoomLamp { const lamp = this.g.light.lamp(o as LampOptions); lamp.position.set(x, this.y + y, z); lamp.on = on && works; this.mains.wire(lamp); this.zone.add(lamp); const q: RoomLamp = { lamp, level: 1, works }; this.lamps.push(q); return q; }
 
   // ---------------------------------------------------------------- parts every kind of room shares
   ceilingLamp(kind: 'bulb' | 'globe' | 'shade' | 'dish' | 'tube', o: { lm?: number; kelvin?: number; x?: number; z?: number; on?: boolean; turn?: number } = {}): void {
@@ -135,12 +139,11 @@ export class Room {
     this.put(id, s, height, dx, dz, this.r.bell(4), { lit: false }); // its light comes below, with a picture and a flicker
     const data = this.look.prefab(id).item.data?.screen as { at: V3; size: [number, number]; bulge?: number } | undefined, bulge = data?.bulge ?? 0.012, show = this.r.int(0, 7), seed = this.r.range(0, 99); // drawn even when it is off, so that a room looks the same at any hour
     if (!data || !on || this.state === 'abandoned') return;
-    const p = this.from(s, dx + data.at[0], dz + data.at[2]), y = height + data.at[1], [w, h] = data.size, still = cellOf(show, 3, 3, 0.03), glow = this.look.print('sheet_tv', { rough: 0.2, glow: 180 });
-    glow.userData.surface = { lamp: true };
+    const p = this.from(s, dx + data.at[0], dz + data.at[2]), y = height + data.at[1], [w, h] = data.size, still = cellOf(show, 3, 3, 0.03), glow = this.look.screen('sheet_tv', `${this.mains.id} ${this.index} ${this.tvs.length}`);
     this.at({ ...p, facing: s.facing }, () => this.b.sheet(glow, 10, 8, (u, v) => [(u - 0.5) * w, y + (v - 0.5) * h, bulge * (1 - ((u - 0.5) * 2) ** 2) * (1 - ((v - 0.5) * 2) ** 2) + 0.004], (u, v) => [still[0] + (still[2] - still[0]) * u, still[3] + (still[1] - still[3]) * v]));
     const l = this.light(p.x, y, p.z, { kind: 'panel', lm: 170, kelvin: 8200, size: [w, h], bare: true }, true), a = (180 - s.facing) * RAD;
     l.lamp.position.x += Math.sin(a) * 0.03; l.lamp.position.z += Math.cos(a) * 0.03; l.lamp.rotation.y = a + Math.PI;
-    this.tvs.push({ lamp: l.lamp, seed });
+    l.own = true; this.mains.glow(glow, 180, l.lamp); this.tvs.push({ lamp: l.lamp, seed });
   }
   curtains(cloth: string | null, o: { shut?: number; net?: boolean; long?: boolean; tint?: string; lets?: number } = {}): void {
     const net = o.net ? this.look.cloth(null, { tint: '#efece2', lets: 0.42, thin: 0.5, net: true }) : null, m = this.look.cloth(cloth, { tint: o.tint, lets: o.lets ?? 0.05, thin: 0.4, age: this.age * 0.8 });

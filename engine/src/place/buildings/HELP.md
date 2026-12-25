@@ -8,6 +8,8 @@ night; without it every run of a game with new seeds is another house. The house
 Write a street's `kind` and a home's `state` as plain words in your source: the packed game then holds what that kind may need and no
 more (game.html with a suburb 12 MB, with a street whose kind cannot be told 30).
 
+`trees: false`: none on its ground, `trees: 3`: so many (house, rowhouse, cabin, shops, street, town); the woods in the distance stay.
+
 ```ts
 const home = g.place.house({ at: [0, 0], facing: 180, state: 'birthday' });   // American family house about 1990; kind: 'ranch';
     // with garden, garage, street, neighbours. garden: false, street: false, cars: 0 leave them out
@@ -48,19 +50,23 @@ T workshop, O office, S shop, R storage, X closet, E empty; a blank or . is outd
 g.player.walk({ at: home.spots.kitchen, facing: home.views.kitchen });   // every room by name, and the heading with most to see
 home.spots.door  .entry      // outside the front door, looking at it; just inside, looking in. Also bed, table, garden, yard, street ...
 home.rooms.kitchen.light(false)      // switches; .lamps are the lamps, .min .max its corners, .contains(p)
-home.roomAt(g.player.position)       // 'kitchen', or null outdoors
+home.roomAt(g.player.position)       // 'kitchen', or null outdoors; in a doorway the nearer room
 home.lights(false);                  // the whole house
+home.power = false;                  // a power cut: lamps, television, the hum of the fridge die, switches only click; true: all as it was
 const d = home.door('living', 'kitchen');   // without names: the front door; 'outside' is a room too
-d.open(1.2); d.close(); d.toggle();  // seconds; can be waited for: yield d.open(3)
-d.locked = true; d.knock(); d.kick(); d.strength = 0;   // kick() returns true when it bursts (after `strength` kicks); 0: never
+d.open(1.2); d.close(); d.toggle(); d.knock();   // seconds; can be waited for: yield d.open(3)
+d.locked = true; d.locked = false;   // an open one shuts first
+d.strength = 3; d.strength = 'never';                   // so many kicks burst it, `d.kick()` then returns true; never: the prompt says "Locked"
 d.isOpen  d.angle  d.position  d.sides[0]               // sides: a step away on each side of it
 const c = home.closets[0];           // { door, at, facing, room }: bedrooms of house, rowhouse and cabin have one; letter X in your own plans
 g.people.add('man_checked_shirt', { at: c.at, facing: c.facing });   // nobody sees him until c.door opens
 home.hides      // [{ kind, at, facing, room, low, door }]: 'closet' 'behind the door' 'beside the door' 'under the stairs'
-                // 'behind the sofa' 'behind the bed'; low: only while crouching; facing: towards whoever comes in. Depends on the seed
+                // 'behind the sofa' 'behind the bed'; low: only while crouching; facing: towards whoever comes in. Depends on the seed, and
+                // on the doors: only places the player can get to now, not what lies behind a locked door he cannot force
 ```
 A shut door hides whoever is behind it (`g.world.sees`), a glass one, too. `rooms.x.at` can be reached from every door of the room
 and has the most free floor round it that the room offers. Halls and landings leave a metre free, enough for two to pass.
+An open door gives way to whoever walks against it. People open those their way leads through, and leave the others shut.
 The player opens doors, kicks in locked ones and uses light switches by `interact`; the prompts are there already. `goTo` and
 `pad.walkTo` lead through doors, up stairs and round furniture; a way ends in front of a locked door, and goes on once it is open.
 `lights`: 'some' (default) the rooms somebody would be in, 'on' all, 'off' none. Rooms one cannot see are not drawn.

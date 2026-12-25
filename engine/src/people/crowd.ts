@@ -2,8 +2,10 @@ import { BufferAttribute, DataTexture, FloatType, Group, InstancedBufferAttribut
 import * as TSL from 'three/tsl';
 import type { Area, Game } from '../contract.ts';
 import type { Random } from '../core/random.ts';
+import type { World } from '../world/index.ts';
 import { inArea } from '../props/index.ts';
 import type { Clip } from './clips.ts';
+import { onThing, vehicleAt } from './footing.ts';
 import type { Prototype } from './load.ts';
 import { matrices, skinned } from './load.ts';
 import { dress, forRays } from './look.ts';
@@ -95,7 +97,7 @@ export class Crowd {
   /** Where they stand: groups that talk, rows that watch, or anybody anywhere. */
   private spread(count: number, doing: CrowdDoing): { x: number; y: number; z: number; h: number; role: string }[] {
     const out: { x: number; y: number; z: number; h: number; role: string }[] = [], r = this.r, w = this.g.world, free = (x: number, z: number) => out.every((q) => Math.hypot(q.x - x, q.z - z) > 0.6);
-    const put = (x: number, z: number, h: number, role: string): boolean => { const g = w.ground(x, z); if (g.normal.y < 0.8 || !free(x, z)) return false; const c = new Vector3(x, g.y + 1, z); for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (w.ray(c, new Vector3(dx, 0, dz), 0.35, { people: false })) return false; out.push({ x, y: g.y, z, h, role }); return true; };
+    const put = (x: number, z: number, h: number, role: string): boolean => { const g = w.ground(x, z); if (g.normal.y < 0.8 || !free(x, z)) return false; const c = new Vector3(x, g.y, z); if (doing !== 'sit' && (vehicleAt(this.g, x, g.y, z, 0.3) || onThing(w as World, c) !== null)) return false; /* not on a car's roof, nor in it */ c.y += 1; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) if (w.ray(c, new Vector3(dx, 0, dz), 0.35, { people: false })) return false; out.push({ x, y: g.y, z, h, role }); return true; };
     for (let tries = 0; out.length < count && tries < count * 14; tries++) {
       const [x, z] = inArea(this.area, r), h = r.range(0, 6.283);
       if (doing === 'stand' && r.chance(0.55) && count - out.length > 1) { const n = Math.min(count - out.length, r.int(2, 4)), rad = 0.5 + n * 0.09; let speaks = r.int(0, n - 1); for (let i = 0; i < n; i++) { const a = h + (i / n) * 6.283 + r.range(-0.2, 0.2); if (!put(x + Math.sin(a) * rad, z + Math.cos(a) * rad, a + Math.PI, i === speaks ? 'talk' : 'hear') && i === speaks) speaks++; } } else put(x, z, h, 'alone');
@@ -118,11 +120,13 @@ export class Crowd {
 
   /** Changes what somebody does over a third of a second. */
   private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
-  step(dt: number): void {
+  /** `film`: says who is between a lens and the face it films, or about to walk in there: they go round it, whoever stands there walks on a few steps. */
+  step(dt: number, film: { before(x: number, y: number, z: number, wide: number): { dx: number; dz: number; fx: number; fz: number } | null } | null = null): void {
     const r = this.r, w = this.g.world, M = this.members, player = (this.g as any).made?.get('player')?.position as Vector3 | undefined; this.turn++;
     if (this.panic > 0) this.panic -= dt;
     for (let i = 0; i < M.length; i++) {
-      const m = M[i]; if (m.flee > 0) m.flee -= dt; if (m.fade > 0) { m.fade = Math.max(0, m.fade - dt * 3); m.wasPhase += m.was.length ? (m.speed * dt) / (m.was.length * m.size) : dt / m.was.seconds; }
+      const m = M[i]; const s = film && m.flee <= 0 && this.doing !== 'sit' ? film.before(m.x, m.y, m.z, m.want === 0 ? 0.6 : 1.3) : null; if (s && m.want === 0) { const a = s.dz * s.fx - s.dx * s.fz, k = (a >= 0 ? 1 : -1) * 1.15 - a; m.goalX = m.x - s.fz * k; m.goalZ = m.z + s.fx * k; m.want = 0.9; this.change(m, m.walk, r.next()); }
+      if (m.flee > 0) m.flee -= dt; if (m.fade > 0) { m.fade = Math.max(0, m.fade - dt * 3); m.wasPhase += m.was.length ? (m.speed * dt) / (m.was.length * m.size) : dt / m.was.seconds; }
       if (m.want === 0) { // standing: until it is time to go somewhere
         m.speed = Math.max(0, m.speed - dt * 3); if (m.speed < 0.3 && m.motion !== m.rest) this.change(m, m.rest, r.next());
         if (m.motion === m.rest) m.phase += dt / m.rest.seconds; else m.phase += (m.speed * dt) / (m.motion.length * m.size);
@@ -138,6 +142,7 @@ export class Crowd {
       dx /= d; dz /= d;
       // Neighbours: a few looked at per step is enough to flow round each other.
       for (let k = 1; k <= 6; k++) { const o = M[(i + k * 7 + this.turn) % M.length]; if (o === m) continue; const ex = m.x - o.x, ez = m.z - o.z, e = Math.hypot(ex, ez); if (e < 1.1 && e > 0.01) { dx += (ex / e) * (1.1 - e) * 2.4; dz += (ez / e) * (1.1 - e) * 2.4; } }
+      if (s) { const a = (s.dz * s.fx - s.dx * s.fz >= 0 ? 1 : -1) * 1.6; dx -= s.fz * a; dz += s.fx * a; }
       if (player) { const ex = m.x - player.x, ez = m.z - player.z, e = Math.hypot(ex, ez); if (e < 1.3 && e > 0.01) { dx += (ex / e) * (1.3 - e) * 3; dz += (ez / e) * (1.3 - e) * 3; } }
       const want = Math.atan2(dx, dz), turn = want - m.h - Math.round((want - m.h) / 6.283185) * 6.283185; m.h += Math.max(-3.4 * dt, Math.min(3.4 * dt, turn * 6 * dt)); m.speed += Math.max(-3 * dt, Math.min(2.5 * dt, m.want * (Math.abs(turn) > 1.2 ? 0.3 : 1) - m.speed));
       m.x += Math.sin(m.h) * m.speed * dt; m.z += Math.cos(m.h) * m.speed * dt; m.phase += (m.speed * dt) / (m.motion.length * m.size);

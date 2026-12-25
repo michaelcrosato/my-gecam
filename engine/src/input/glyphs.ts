@@ -53,7 +53,9 @@ const shoulder = (left: boolean): string => line(left ? 'M4 50V30Q4 14 22 14H52Q
 const trigger = (left: boolean): string => line(left ? 'M10 60Q3 44 6 24Q8 4 28 4H50Q58 4 58 12V46Q58 60 44 60Z' : 'M54 60Q61 44 58 24Q56 4 36 4H14Q6 4 6 12V46Q6 60 20 60Z', INK, 3, PLATE);
 const DPAD = 'M23 5H41Q43 5 43 7V21H57Q59 21 59 23V41Q59 43 57 43H43V57Q43 59 41 59H23Q21 59 21 57V43H7Q5 43 5 41V23Q5 21 7 21H21V7Q21 5 23 5Z';
 const ARM: Record<string, string> = { up: 'M24.5 8.5H39.5V21L32 28L24.5 21Z', down: 'M24.5 55.5H39.5V43L32 36L24.5 43Z', left: 'M8.5 24.5V39.5H21L28 32L21 24.5Z', right: 'M55.5 24.5V39.5H43L36 32L43 24.5Z' };
-const stick = (letter: string): string => `<circle cx="32" cy="32" r="18" fill="${PLATE}" stroke="${INK}" stroke-width="3"/>${text(letter, 32, 32, 18, 4.2, INK)}`;
+const stick = (letter: string, x = 32, y = 32): string => `<circle cx="${x}" cy="${y}" r="18" fill="${PLATE}" stroke="${INK}" stroke-width="3"/>${text(letter, x, y, 18, 4.2, INK)}`;
+type Way = 'up' | 'down' | 'left' | 'right';
+const STEP: Record<Way, [number, number]> = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] };
 
 function pad(control: string, style: PadStyle): string {
   const xb = style === 'xbox';
@@ -61,6 +63,8 @@ function pad(control: string, style: PadStyle): string {
     if (xb) { const [l, c] = XB_FACE[control]!; return svg(64, l, disc() + text(l, 32, 32, 29, 6.4, c)); }
     const [c, d] = PS_FACE[control]!; return svg(64, control, disc() + line(d, c, 6.2));
   }
+  const one = /^(left|right)Stick\.(up|down|left|right)$/.exec(control);
+  if (one) { const l = one[1] === 'left' ? 'L' : 'R', way = one[2] as Way, [x, y] = STEP[way]; return svg(64, `${l} stick ${way}`, disc(DIM).replace('stroke-width="3"', 'stroke-width="2"') + stick(l, 32 - x * 8, 32 - y * 8) + head(32 + x * 20, 32 + y * 20, way, 10, HOT)); }
   switch (control) {
     case 'L1': case 'R1': { const t = xb ? (control === 'L1' ? 'LB' : 'RB') : control; return svg(64, t, shoulder(control === 'L1') + text(t, 32, 33, 23, 5, INK)); }
     case 'L2': case 'R2': { const t = xb ? (control === 'L2' ? 'LT' : 'RT') : control; return svg(64, t, trigger(control === 'L2') + text(t, 32, 31, 23, 5, INK)); }
@@ -98,6 +102,8 @@ function mouse(control: string): string {
     MouseBack: line('M11 36V44', HOT, 7), MouseForward: line('M11 22V30', HOT, 7),
   };
   const split = line('M32 6V29M16 29H48', INK, 2.6);
+  const one = /^mouse movement\.(up|down|left|right)$/.exec(control);
+  if (one) { const way = one[1] as Way, left = way === 'left'; return svg(84, `move the mouse ${way}`, `<g transform="translate(${left ? 20 : 0})">${body}${split}</g>` + head(left ? 12 : 70, 32, way, 12, HOT)); }
   if (control === 'mouse movement') return svg(84, 'move the mouse', `<g transform="translate(10)">${body}${split}</g>` + head(8, 32, 'left', 7, HOT) + head(76, 32, 'right', 7, HOT));
   if (control === 'WheelUp' || control === 'WheelDown') {
     const up = control === 'WheelUp'; // a big arrow beside the mouse: inside the wheel it was unreadable from the sofa
@@ -120,10 +126,14 @@ function touch(control: string): string {
       const tail = { up: 'M14 22V44', down: 'M14 16V38', left: 'M18 18H40', right: 'M22 18H44' }[d];
       return svg(64, `swipe ${d}`, disc(DIM) + line(tail, HOT, 4.5) + head(at[0], at[1], d, 6, HOT) + finger(d === 'left' || d === 'right' ? 31 : 34, 27));
     }
-    default: throw new InputError(`No glyph for touch gesture '${control}'.`, `Use one of: tap, touchHold, drag, swipeUp, swipeDown, swipeLeft, swipeRight.`);
+    case 'rocker+': case 'rocker-': case 'rockerT': case 'rockerW': { // the two-way control under the right thumb, with the end lit that is meant
+      const up = control === 'rocker+' || control === 'rockerT', zoom = control === 'rockerT' || control === 'rockerW', y = up ? 18 : 46;
+      return svg(44, up ? 'rocker up' : 'rocker down', `<rect x="3" y="2" width="38" height="60" rx="19" fill="${PLATE}" stroke="${INK}" stroke-width="3"/><circle cx="22" cy="${y}" r="13" fill="${HOT}"/>` + text(zoom ? 'T' : '+', 22, 18, 15, 4, up ? PLATE : DIM) + text(zoom ? 'W' : '-', 22, 46, 15, 4, up ? DIM : PLATE));
+    }
+    default: throw new InputError(`No glyph for touch gesture '${control}'.`, `Use one of: ${list(TOUCH)}.`);
   }
 }
-const TOUCH = ['tap', 'touchHold', 'drag', 'swipeUp', 'swipeDown', 'swipeLeft', 'swipeRight'];
+const TOUCH = ['tap', 'touchHold', 'drag', 'swipeUp', 'swipeDown', 'swipeLeft', 'swipeRight', 'rocker+', 'rocker-', 'rockerT', 'rockerW'];
 
 /**
  * One control as an SVG string. Names are those of pad controls, KeyboardEvent.code, mouse controls or touch gestures.
@@ -132,7 +142,7 @@ const TOUCH = ['tap', 'touchHold', 'drag', 'swipeUp', 'swipeDown', 'swipeLeft', 
 export function glyph(control: string, style: PadStyle = 'playstation', label?: string): string {
   if (typeof control !== 'string' || !control) throw new InputError(`glyph(${JSON.stringify(control)}) needs a control name.`, `For an action, use promptHTML(input, 'fire') or input.controls('fire').`);
   if (TOUCH.includes(control)) return touch(control);
-  if (/^(Mouse|Wheel)|^mouse movement$/.test(control)) return mouse(control);
+  if (/^(Mouse|Wheel)|^mouse movement/.test(control)) return mouse(control);
   if (label !== undefined || /^(Key|Digit|Numpad|Arrow|F\d)/.test(control)) return keycap((/^Arrow/.test(control) ? control : (label ?? control.replace(/^(Key|Digit)/, ''))).toUpperCase());
   return pad(control, style);
 }

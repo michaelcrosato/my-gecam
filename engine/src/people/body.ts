@@ -1,13 +1,15 @@
 import { Bone, Box3, DetachedBindMode, Group, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three/webgpu';
 import type { Mood } from '../contract.ts';
 import type { Random } from '../core/random.ts';
+import { type Closed, FINGERS, type HandSkin, JOINTS as PHALANGES, THUMB } from '../vehicles/grip.ts';
 import type { Clip } from './clips.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
 import { type Prototype, SOLID, standIn, TIPS } from './load.ts';
 import { dress, forRays, PLAIN } from './look.ts';
+import { palmOf } from './palm.ts';
 import { SMALL } from './small.ts';
-import { axisAngle, axisOf, between, euler, J, JOINTS, N, PARENT, qmul, Skeleton80 } from './rig.ts';
+import { axisAngle, axisOf, BELOW, between, euler, J, JOINTS, N, PARENT, qmul, Skeleton80 } from './rig.ts';
 
 const RAD = Math.PI / 180, SIDES = ['left', 'right'] as const;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x)), ease = (rate: number, dt: number) => 1 - Math.exp(-rate * dt), smooth = (x: number) => { x = clamp(x, 0, 1); return x * x * (3 - 2 * x); };
@@ -44,8 +46,9 @@ const SOCKET: Record<string, [z: number[], y: number[], at: number[]]> = {
   tube: [[-0.55, 0.05, 0.83], [-0.83, 0.1, -0.55], [-0.085, -0.036, 0.004]], // torch, club, microphone: lies across the palm, out at the thumb
   flat: [[-1, 0, 0], [0, 0, 1], [-0.085, -0.036, 0.006]],
   hang: [[0, 0, 1], [1, 0, 0], [-0.085, -0.036, 0.006]], // suitcase, bucket, bag: hangs from the fingers
+  palm: [[0, 0, 1], [0, 1, 0], [-0.079, -0.035, -0.004]], // the hand itself, seen from where vehicles/grip.ts lays a bar across it: there it stays on it, whatever the size of the body
 };
-const SOCKET_OF: Record<string, string> = { pistol: 'gun', long: 'gun', torch: 'tube', mic: 'tube', club: 'tube', radio: 'flat', camera: 'flat', ball: 'flat', carry: 'hang' };
+const SOCKET_OF: Record<string, string> = { pistol: 'gun', long: 'gun', torch: 'tube', mic: 'tube', club: 'tube', radio: 'flat', camera: 'flat', ball: 'flat', carry: 'hang', palm: 'palm' };
 function socket(kind: string, side: 'left' | 'right'): Matrix4 {
   const [z, y, at] = SOCKET[SOCKET_OF[kind] ?? 'flat'], f = side === 'left' ? -1 : 1, Z = [z[0] * f, z[1], z[2]], Y = [y[0] * f, y[1], y[2]], l = Math.hypot(...Z);
   for (let i = 0; i < 3; i++) Z[i] /= l;
@@ -143,8 +146,11 @@ export class Body {
   /** 0 arms as they like, 1 folded, because a wall leaves no room for what they hold. */
   fold = 0;
   readonly held: { right: Held | null; left: Held | null } = { right: null, left: null };
-  /** Both hands on something that is not carried: a steering wheel, a rail. World matrices of the two grips. */
-  wheel: { left: Matrix4; right: Matrix4 } | null = null;
+  /**
+   * Both hands on something that is not carried: a steering wheel, a yoke, a rail. World matrices of the two grips, on which the hands make fists. With `closed`
+   * they are those of the hands themselves (wrist, fingers along X), each shut just as far as it says: vehicles/grip.ts. `fit` is told once whose hands these are.
+   */
+  wheel: { left: Matrix4; right: Matrix4; closed?: { left: Closed; right: Closed }; fit?(hand: HandSkin): void } | null = null; private fitted: unknown = null;
   dead = false;
   /** Set while a limp body drives the joints. */
   limp: ((sk: Skeleton80) => void) | null = null;
@@ -170,7 +176,6 @@ export class Body {
   private anchors = new Map<number, Object3D>();
   private q2 = new Float32Array(N * 4);
   private h2 = new Float32Array(3);
-  private wheelW = 0;
   private lastX = NaN; private lastZ = 0;
   /** What makes this one move a little differently from everybody else. */
   readonly ways: { swing: number; stoop: number; sway: number; toes: number; chin: number; pace: number };
@@ -248,6 +253,8 @@ export class Body {
   kick(strength: number): void { this.recoil = Math.min(1.4, this.recoil + strength); }
 
   /** Moves clocks. Runs every step of the game, whether or not a picture is taken. */
+  /** Cuts to the movement that was begun last: nothing of what he did before is left in it, no half step and no gesture. */
+  cut(): void { this.base.splice(0, this.base.length - 1); this.uppers.length = 0; for (const l of this.base) l.w = l.to; this.walk = 0; }
   advance(dt: number): void {
     for (const list of [this.base, this.uppers]) {
       for (const l of list) {
@@ -418,7 +425,7 @@ export class Body {
     if (g) { local(this, g, v3); const hx = sk.P[J.head * 3], hy = sk.P[J.head * 3 + 1] + 0.09, hz = sk.P[J.head * 3 + 2]; const dx = v3[0] - hx, dy = v3[1] - hy, dz = v3[2] - hz; ty = Math.atan2(dx, dz); tp = Math.atan2(dy, Math.hypot(dx, dz)); }
     // Where the chest already points.
     axisOf(sk.Q, J.upperChest * 4, 0, 0, 1, v3); const chest = Math.atan2(v3[0], v3[2]), rel = angle(ty - chest), share = this.gazeShare, reach = Math.abs(rel) > 2.3 ? 0 : 1;
-    const head = clamp(rel * share, -1.15, 1.15) * reach, pitch = clamp(tp * share, -0.6, 0.55) * reach, shoulders = clamp((Math.abs(rel) - 0.5) * 0.45, 0, 0.45) * Math.sign(rel) * reach * share;
+    const head = clamp(rel * share, -1.15, 1.15) * reach, pitch = clamp(tp * share, -0.6, 0.55) * reach, shoulders = clamp((Math.abs(rel) - 0.5) * 0.45, 0, this.wheel ? 0.08 : 0.45) * Math.sign(rel) * reach * share; // hands on a wheel keep the shoulders in front of it
     const slow = ease(this.aim ? 12 : 5.5, dt); this.headYaw += (head - shoulders * 0.6 - this.headYaw) * slow; this.headPitch += (pitch - this.headPitch) * slow; this.bodyYaw += (shoulders - this.bodyYaw) * ease(2.6, dt);
     const k = this.gazeW;
     if (k > 0.002) {
@@ -473,8 +480,10 @@ export class Body {
       sk.reach(J[s + 'UpperArm'], J[s + 'LowerArm'], j, px + (x - px) * w, py + (y - py) * w, pz + (z - pz) * w, hx + k * 0.6, hy - 0.5, hz - 0.05, w);
       this.curl(s, 'open', w);
     }
-    this.wheelW += ((this.wheel ? 1 : 0) - this.wheelW) * ease(8, dt);
-    if (this.wheel) { for (const s of SIDES) { this.handTo(s, this.wheel[s], 'tube', this.wheelW); this.curl(s, 'fist', this.wheelW); } return; }
+    if (this.wheel) {
+      const h = this.wheel; if (h.fit && this.fitted !== h) h.fit(palmOf(this.proto)); this.fitted = h; // held from the first picture on: people are put into a seat, they do not climb into it
+      for (const s of SIDES) if (h.closed) { this.handTo(s, M6.multiplyMatrices(h[s], socketOf('palm', s)), 'palm', 1); this.shut(s, h.closed[s]); } else { this.handTo(s, h[s], 'tube', 1); this.curl(s, 'fist', 1); } return;
+    }
     this.pressW += ((this.wound ? 1 : 0) - this.pressW) * ease(4, dt); if (this.wound) this.pressed = this.wound; if (this.pressW > 0.02) { this.press(smooth(this.pressW)); return; }
     this.pointW += ((this.point ? 1 : 0) - this.pointW) * ease(7, dt); if (this.point) this.pointed.copy(this.point);
     if (this.pointW > 0.02 && !(this.held.right && this.held.left)) this.pointAt(this.held.right ? 'left' : 'right');
@@ -553,6 +562,10 @@ export class Body {
     // Under a fore-end the palm faces up.
     const s = kind === 'support' ? SUPPORT[side] : socketOf(kind, side);
     M3.copy(grip).multiply(M5.copy(s).invert()); M3.decompose(vx, Q1, vy); e4[0] = Q1.x; e4[1] = Q1.y; e4[2] = Q1.z; e4[3] = Q1.w;
+    if (kind === 'palm') { // where the arm is too short, at full lock of a large wheel, the shoulder comes along
+      const P = sk.P, a = J[side + 'UpperArm'], b = J[side + 'LowerArm'], gap = (m: number, n: number) => Math.hypot(P[m * 3] - P[n * 3], P[m * 3 + 1] - P[n * 3 + 1], P[m * 3 + 2] - P[n * 3 + 2]), x = vx.x - P[a * 3], y = vx.y - P[a * 3 + 1], z = vx.z - P[a * 3 + 2], far = Math.hypot(x, y, z), short = Math.min(0.1, far - (gap(a, b) + gap(b, j)) * 0.985) / far;
+      if (short > 0) for (const i of [a, ...BELOW[a]]) { P[i * 3] += x * short; P[i * 3 + 1] += y * short; P[i * 3 + 2] += z * short; }
+    }
     const px = sk.P[j * 3], py = sk.P[j * 3 + 1], pz = sk.P[j * 3 + 2], k = smooth(w), out = side === 'left' ? 1 : -1; mixTo(sk, j, e4, k);
     const sx = sk.P[J[side + 'UpperArm'] * 3], sy = sk.P[J[side + 'UpperArm'] * 3 + 1], sz = sk.P[J[side + 'UpperArm'] * 3 + 2];
     sk.reach(J[side + 'UpperArm'], J[side + 'LowerArm'], j, px + (vx.x - px) * k, py + (vx.y - py) * k, pz + (vx.z - pz) * k, sx + out * 0.22, sy - 0.5, sz - 0.08, k * 0.85);
@@ -563,6 +576,11 @@ export class Body {
     for (const n of ['Index', 'Middle', 'Ring', 'Little']) ['Proximal', 'Intermediate', 'Distal'].forEach((g, i) => { axisAngle(e4, 0, 0, 1, f * (n === 'Index' ? c[3 + i] : c[i]) * RAD); mixQ(q, J[side + n + g] * 4, e4, 0, w); });
     axisAngle(e4, 0, 1, 0, -f * (shape === 'open' ? 0.05 : 0.35)); mixQ(q, J[side + 'ThumbMetacarpal'] * 4, e4, 0, w * 0.7);
     this.sk.below(J[side + 'Hand']);
+  }
+  /** Closes a hand round something exactly as it was worked out for it. */
+  private shut(side: 'left' | 'right', c: Closed): void {
+    const q = this.sk.q, f = side === 'left' ? -1 : 1; FINGERS.forEach((n, i) => PHALANGES.forEach((g, k) => { axisAngle(e4, 0, 0, 1, f * c.bend[i * 3 + k]); mixQ(q, J[side + n + g] * 4, e4, 0, 1); }));
+    THUMB.forEach((g, k) => { const t = c.thumb[k]; e4[0] = t.x; e4[1] = t.y * f; e4[2] = t.z * f; e4[3] = t.w; mixQ(q, J[side + 'Thumb' + g] * 4, e4, 0, 1); }); this.sk.below(J[side + 'Hand']);
   }
   private place(): void { /* things in the hands hang from the anchors: write() moves them */ }
 
@@ -601,7 +619,7 @@ const SWING = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm']
 /** Trunk forward, head forward, shoulders up, in radians: how a mood stands. */
 const MOOD_POSE: Record<Mood, [number, number, number]> = { calm: [0, 0, 0], happy: [-0.03, -0.04, 0], angry: [0.06, 0.03, 0.02], scared: [0.07, 0.02, 0.09], sad: [0.09, 0.2, -0.02], tired: [0.12, 0.13, -0.04], hurt: [0.22, 0.12, 0.05], drunk: [0.05, 0.06, -0.02] };
 const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), vD = new Vector3();
-const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), Q1 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
+const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
 const sockets = new Map<string, Matrix4>();
 const socketOf = (kind: string, side: 'left' | 'right'): Matrix4 => { const k = kind + side; let m = sockets.get(k); if (!m) sockets.set(k, (m = socket(kind, side))); return m; };
 /** The supporting hand lies under the fore-end, palm up, fingers across. */

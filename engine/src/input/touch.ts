@@ -71,7 +71,7 @@ export class Touch {
     for (const x of o.buttons ?? []) { const b = typeof x === 'string' ? { action: x } : x; const el = this.button(b, 'touch-button'); this.buttons.push({ b, el }); this.el.append(el); }
     for (const a of ['pause', ...(o.corner ?? [])]) { const el = this.button({ action: a }, 'touch-button small'); this.corner.push(el); this.el.append(el); }
     o.root.append(this.el);
-    if (o.prompts) o.prompts.onTouch = (a, t) => this.offer(a, t);
+    if (o.prompts) o.prompts.onTouch = (a, t, long) => this.offer(a, t, long);
     const signal = this.off.signal;
     o.root.addEventListener('pointerdown', (e) => this.down(e), { signal });
     o.root.addEventListener('pointermove', (e) => this.move(e), { signal });
@@ -84,12 +84,13 @@ export class Touch {
   }
   dispose(): void { this.off.abort(); this.unhook.forEach((f) => f()); this.releaseAll(); this.el.remove(); if (this.o.prompts) this.o.prompts.onTouch = null; }
 
-  /** Shows a pop-up button near the thumb for this frame. Called through prompts.offer(). */
-  offer(action: string, text: string): void {
+  /** Shows a pop-up button near the thumb for this frame. Called through prompts.offer(). `long`: it has to be held, says so, and fills up with --held. */
+  offer(action: string, text: string, long = false): void {
     if (this.input.need(action, null, 'touch offer').type !== 'button') return;
     let s = this.offers.get(action);
     if (!s) { const el = this.button({ action, label: text }, 'touch-offer'); this.offerBox.prepend(el); s = { el, frame: 0 }; this.offers.set(action, s); haptic(this.input, 'tick'); }
-    s.el.querySelector('span')!.textContent = text; s.frame = this.input.frame;
+    const words = long ? `Hold: ${text}` : text, span = s.el.querySelector('span')!; if (span.textContent !== words) span.textContent = words;
+    s.el.classList.toggle('long', long); s.frame = this.input.frame;
   }
   /** Notch and home bar, from env(safe-area-inset-*). */
   safeArea(): Insets { const c = getComputedStyle(this.probe); const n = (v: string): number => parseFloat(v) || 0; return { top: n(c.paddingTop), right: n(c.paddingRight), bottom: n(c.paddingBottom), left: n(c.paddingLeft) }; }
@@ -235,6 +236,7 @@ export const TOUCH_CSS = `
 .touch-offers{position:absolute;display:flex;flex-direction:column;align-items:flex-end;gap:10px}.touch[data-kind=landscape] .touch-offers{flex-direction:row}
 .touch-offer{display:flex;align-items:center;gap:9px;height:54px;white-space:nowrap;padding:0 20px 0 14px;border-radius:27px;font-size:16px;background:#ffb938;color:#17181b;box-shadow:0 3px 12px #0009;animation:touch-pop .14s ease-out}
 .touch-offer svg{width:26px;height:26px}
+.touch-offer.long,.touch-offer.long.down{background:linear-gradient(90deg,#fffdf6 calc(var(--held,0)*100%),#ffb938 0);color:#17181b}
 @keyframes touch-pop{from{transform:scale(.6);opacity:0}}
 @media (prefers-reduced-motion:reduce){.touch-offer{animation:none}}
 `;

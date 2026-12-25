@@ -5,7 +5,8 @@ echo, doppler, wind and the hand on the camera, and a gain control that pumps pu
 
 **Comes by itself**: footsteps of everybody (by surface and pace), falls, knocks and rolling things, the voices of `person.say`, engines, tyres, horns
 and sirens of vehicles, shots and hits, rain by where one stands (open sky, roof, car), wind, thunder after its lightning, the breath of a frightened
-or running camera holder, rooms and tunnels that ring, tape hiss, dropouts with `g.cam.glitch`.
+or running camera holder, rooms and tunnels that ring, tape hiss, dropouts with `g.cam.glitch`. And hands: a `player.usable` with the label 'Search ...'
+rustles while its button is held; 'Open the drawer', 'Close the fridge', 'Take the pills' and the like sound when used, unless the game plays something there.
 
 ```ts
 g.sound.ambience('forest_night');                       // always set one: silence is what gives a scene away. null = none

@@ -144,10 +144,22 @@ export class Mounted implements Holder {
   step(dt: number, eye: Eye): void {
     this.on.updateWorldMatrix(true, false);
     m.multiplyMatrices(this.on.matrixWorld, this.local).decompose(v, q, w);
-    if (this.glance) q.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0).transformDirection((this.upright ?? this.on).matrixWorld), -this.glance.yaw * RAD)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.glance.pitch * RAD));
+    this.turn(dt); const yaw = this.turned[0] + (this.glance?.yaw ?? 0), pitch = this.turned[1] + (this.glance?.pitch ?? 0);
+    if (yaw || pitch) q.premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0).transformDirection((this.upright ?? this.on).matrixWorld), -yaw * RAD)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), pitch * RAD));
     const f = this.feel();
     this.motion.step(dt, v, q, f.rpm, f.load, f.rough);
     eye.position.copy(this.motion.position); eye.quaternion.copy(this.motion.quaternion);
+  }
+  private notice: { what: Target | Vector3; from: number; until: number } | null = null; private t = 0; private turned = [0, 0];
+  /** Whoever films from a seat turns to it, as far as a neck goes, and comes back. */
+  attend(what: Target | Vector3, o: Notice): void { this.notice = { what, from: this.t + o.delay, until: this.t + o.delay + o.seconds }; }
+  private turn(dt: number): void {
+    this.t += dt; if (this.notice && this.t > this.notice.until) this.notice = null; let yaw = 0, pitch = 0; const n = this.notice, t = this.turned;
+    if (n && this.t > n.from) {
+      const p = n.what instanceof Vector3 ? n.what.clone() : typeof (n.what as Person).joint === 'function' ? (n.what as Person).joint('head').getWorldPosition(new Vector3()) : placeOf(n.what, new Vector3()), level = (this.upright ?? this.on).getWorldQuaternion(new Quaternion()).invert(), to = p.sub(v).applyQuaternion(level), ahead = new Vector3(0, 0, -1).applyQuaternion(q).applyQuaternion(level);
+      yaw = Math.atan2(to.x, -to.z) - Math.atan2(ahead.x, -ahead.z); yaw = Math.max(-125, Math.min(125, (yaw - 2 * Math.PI * Math.round(yaw / (2 * Math.PI))) / RAD)); pitch = Math.max(-40, Math.min(35, (Math.atan2(to.y, Math.hypot(to.x, to.z)) - Math.atan2(ahead.y, Math.hypot(ahead.x, ahead.z))) / RAD));
+    }
+    const k = 1 - Math.exp(-dt * 2.4), most = dt * 85; for (const [i, w] of [yaw, pitch].entries()) { t[i] += Math.max(-most, Math.min(most, (w - t[i]) * k)); if (!n && Math.abs(t[i]) < 0.05) t[i] = 0; }
   }
   hit(s: number): void { this.motion.quaternion.multiply(q.setFromAxisAngle(UP, s * 0.02)); (this.motion as any).s?.forEach((x: Spring) => x.kick(s * 0.9)); }
 }

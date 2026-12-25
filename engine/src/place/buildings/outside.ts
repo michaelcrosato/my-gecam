@@ -1,5 +1,6 @@
 import { InstancedMesh, type Material, Matrix4, type Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
+import { fail } from '../../core/errors.ts';
 import type { Random } from '../../core/random.ts';
 import { cellOf, type Look } from './look.ts';
 import { Builder, type Rect, type Solids, type V3 } from './mesh.ts';
@@ -91,6 +92,23 @@ const SETS: Record<string, [number, number]> = { summer: [0, 0], autumn: [1, 0],
 /** One of four twigs of a set on the garden sheet; the stem is at the bottom middle. */
 const twig = (set: string, i: number): Rect => { const [c, r] = SETS[set], x = i % 2, y = i >> 1; return [(c + x * 0.5 + 0.005) / 3, (r + y * 0.5 + 0.006) / 2, (c + x * 0.5 + 0.495) / 3, (r + y * 0.5 + 0.494) / 2]; };
 
+/** The option `trees` of a place: left out (or true) as many as suit it, false none, a number exactly so many on its own ground. Woods in the distance are not meant. */
+export class Trees {
+  /** Still to be planted; null: the place does as it likes. */
+  left: number | null;
+  readonly want: number | null;
+  readonly where: string;
+  /** How far beyond its ground trees still count as those of the place. */
+  reach = 30;
+  constructor(where: string, wish: unknown) {
+    if (wish instanceof Trees) { this.where = wish.where; this.left = this.want = wish.want; this.reach = wish.reach; return; }
+    const n = wish === undefined || wish === true ? null : wish === false ? 0 : wish;
+    if (n !== null && !(typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 150)) fail(where, `trees: ${JSON.stringify(wish) ?? String(wish)}`, 'trees: false for none, trees: 3 for three (150 at most), or leave it out for as many as suit the place.');
+    this.where = where; this.left = this.want = n as number | null;
+  }
+}
+/** Part of a place where more trees may stand, and its ground. */
+export interface Plot { at: readonly [number, number, number, number]; y: (x: number, z: number) => number }
 /** Trees, hedges and shrubs: a few shapes each, planted many times as instances. */
 export class Garden {
   private g: Game; private look: Look; private r: Random; private season: Season;
@@ -98,16 +116,44 @@ export class Garden {
   /** Trees and shrubs come from g.place.trees when its pictures are loaded (a kit that needs 'place:trees'); else the plain ones below are drawn. */
   private grove: { at: [number, number, number]; height: number; kind?: TreeKind }[] | null; // without a kind: what grows there
   readonly root = new Object3D();
-  constructor(g: Game, look: Look, r: Random, season = seasonOf(g)) { this.g = g; this.look = look; this.r = r; this.season = season; this.root.name = 'garden'; this.grove = look.has('place:trees') ? [] : null; }
+  private trees: Trees | null;
+  constructor(g: Game, look: Look, r: Random, season = seasonOf(g), trees: Trees | null = null) { this.trees = trees; this.g = g; this.look = look; this.r = r; this.season = season; this.root.name = 'garden'; this.grove = look.has('place:trees') ? [] : null; }
   private leaves(set: string): Mat { const m = this.look.cut('sheet_garden', { decal: false }); void set; return m; }
   private bark(): Mat { return T(this.look, 'floor_boards_old', { tint: '#b0a48e', age: 0.8 }, '#5a4c3c'); }
   /** Broad tree, `h` metres high, in one of three shapes. */
-  tree(x: number, y: number, z: number, h = 9, kind = this.r.int(0, 2)): void { if (this.grove) { this.grove.push({ at: [x, y - 0.05, z], height: h }); this.trunks.push([x, y, z, 0.022 * h]); return; } const key = `tree${kind}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.grow(kind), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.05, z, h / 9)); this.trunks.push([x, y, z, 0.022 * h]); }
+  tree(x: number, y: number, z: number, h = 9, kind = this.r.int(0, 2)): void { if (this.asked(h)) this.may.push({ rank: this.rank, plant: () => this.broad(x, y, z, h, kind) }); else this.broad(x, y, z, h, kind); }
+  private broad(x: number, y: number, z: number, h: number, kind: number): void { if (this.grove) { this.grove.push({ at: [x, y - 0.05, z], height: h }); this.trunks.push([x, y, z, 0.022 * h]); return; } const key = `tree${kind}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.grow(kind), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.05, z, h / 9)); this.trunks.push([x, y, z, 0.022 * h]); }
   readonly trunks: [number, number, number, number][] = [];
+  /** Places for trees, if the game has said how many it wants: the lowest `rank` goes first, among equals chance decides. */
+  private may: { rank: number; plant: () => void }[] = [];
+  rank = 0;
+  /** Set while trees are planted that do not count, far away from the place. */
+  apart = false;
+  /** Is that a tree the game may have an opinion about? What stands in a pot for sale is none. */
+  private asked(h: number): boolean { return !this.apart && h >= 2.5 && !!this.trees && this.trees.left !== null; }
+  /** A place where a tree stands only if the game wants more than there are elsewhere; `then` prepares the ground for it. */
+  spare(x: number, y: number, z: number, h: number, then?: () => void): void { if (this.trees?.left) this.may.push({ rank: this.rank, plant: () => { then?.(); this.broad(x, y, z, h, this.r.int(0, 2)); } }); }
+  /** Plants as many as are still wanted in the places named so far. */
+  settle(): void { const w = this.trees; if (!w || w.left === null) return; const list = this.r.fork('which').shuffle(this.may).sort((p, q) => p.rank - q.rank).slice(0, w.left); this.may = []; w.left -= list.length; for (const q of list) q.plant(); }
+  /** Finds room for those that are still missing: soil all round, no wall within three metres, nothing that stands there, no other tree within four. */
+  fill(c: { solids: Solids; root: Object3D }, plots: readonly Plot[], keep: readonly (readonly [number, number])[] = []): void {
+    this.settle(); const w = this.trees; if (!w?.left) return;
+    const r = this.r.fork('more'), size = plots.map(({ at }) => Math.max(0, at[2] - at[0]) * Math.max(0, at[3] - at[1])), all = size.reduce((s, q) => s + q, 0), ring = (n: number, d: number) => Array.from({ length: n }, (_, i) => [Math.cos((i / n) * 6.283) * d, Math.sin((i / n) * 6.283) * d] as const), near = [[0, 0] as const, ...ring(8, 1.5)], far = ring(10, 3), about = [[0, 0] as const, ...ring(6, 0.8)], p = new Vector3(), down = new Vector3(0, -1, 0);
+    for (let i = 0; all > 0 && i < 5000 && w.left > 0; i++) {
+      let k = r.range(0, all), n = 0; while (n < plots.length - 1 && k > size[n]) k -= size[n++];
+      const [x0, z0, x1, z1] = plots[n].at, x = r.range(x0, x1), z = r.range(z0, z1), y = plots[n].y(x, z), top = (dx: number, dz: number) => c.solids.over(x + dx, z + dz);
+      if (this.trunks.some(([a, , b]) => Math.hypot(a - x, b - z) < 4) || keep.some(([a, b]) => Math.hypot(a - x, b - z) < 2.5)) continue;
+      if (!near.every(([dx, dz]) => { const t = top(dx, dz); return !t || ((t.surface === 'grass' || t.surface === 'dirt') && t.y < y + 0.3); }) || far.some(([dx, dz]) => (top(dx, dz)?.y ?? -9) > y + 1.9)) continue;
+      if (about.some(([dx, dz]) => { const q = this.g.world.ray(c.root.localToWorld(p.set(x + dx, y + 9, z + dz)), down, 8.6, { people: false }); return !!q; })) continue;
+      this.broad(x, y, z, r.range(7, 12), r.int(0, 2)); w.left--;
+    }
+    if (w.left > 0) { const n = w.want! - w.left; fail(w.where, n ? `its ground has no room for ${w.want} trees` : 'there is no soil on its ground for a tree', n ? `trees: ${n} fit here. Others where you like: g.place.trees({ at: [[12, -4], [15, 3]] }).` : 'leave `trees` out, and plant them where you like: g.place.trees({ at: [[12, -4], [15, 3]] }).'); }
+  }
   /** Tree seen from 80 metres and more: a few big cards. */
   distant(x: number, y: number, z: number, h = 11): void { if (this.grove) { this.grove.push({ at: [x, y - 0.1, z], height: h }); return; } const key = `far${this.r.int(0, 2)}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.growFar(), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.1, z, h / 10)); }
   private growFar(): Builder { const b = new Builder(), r = this.r, leaf = this.leaves(this.season), bark = this.bark(), mid: V3 = [0, 5.6, 0]; this.limb(b, bark, [[0, -0.2, 0], [0.1, 3, 0], [0, 7.4, 0.1]], 0.24, 0.06, 5); for (let i = 0; i < 22; i++) { const a = i * 2.4, e = r.range(-0.25, 1.3), d = new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e) + 0.15, Math.sin(a) * Math.cos(e)).normalize(); this.spray(b, leaf, [d.x * 0.7, 4.6 + d.y * 1.4, d.z * 0.7], d, r.range(2.6, 3.7), this.season, mid, r.range(0.55, 1)); } return b; }
-  fir(x: number, y: number, z: number, h = 7): void { if (this.grove) { this.grove.push({ at: [x, y - 0.05, z], height: h, kind: 'fir' }); this.trunks.push([x, y, z, 0.12]); return; } if (!this.stock.has('fir')) this.stock.set('fir', { b: this.growFir(), at: [] }); this.stock.get('fir')!.at.push(this.pose(x, y - 0.05, z, h / 7)); this.trunks.push([x, y, z, 0.12]); }
+  fir(x: number, y: number, z: number, h = 7): void { if (this.asked(h)) this.may.push({ rank: this.rank, plant: () => this.needle(x, y, z, h) }); else this.needle(x, y, z, h); }
+  private needle(x: number, y: number, z: number, h: number): void { if (this.grove) { this.grove.push({ at: [x, y - 0.05, z], height: h, kind: 'fir' }); this.trunks.push([x, y, z, 0.12]); return; } if (!this.stock.has('fir')) this.stock.set('fir', { b: this.growFir(), at: [] }); this.stock.get('fir')!.at.push(this.pose(x, y - 0.05, z, h / 7)); this.trunks.push([x, y, z, 0.12]); }
   shrub(x: number, y: number, z: number, h = 1): void { if (this.grove) { this.grove.push({ at: [x, y - 0.03, z], height: h * this.r.range(0.92, 1.08), kind: 'bush' }); return; } const key = `shrub${this.r.int(0, 1)}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.growShrub(), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.03, z, h)); }
   tuft(x: number, y: number, z: number, s = 1): void { const key = `tuft${this.r.int(0, 2)}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.growTuft(), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.01, z, s)); }
   /** Plant in a clay or black plastic pot, some in flower: eight kinds, as garden shops have them. */
@@ -137,6 +183,7 @@ export class Garden {
   private growTuft(): Builder { const b = new Builder(), r = this.r, m = this.leaves('grass'); for (let i = 0; i < 4; i++) { const c = twig('grass', r.int(0, 3)), w = r.range(0.16, 0.26), a = r.range(0, 180); b.at(r.bell(0.06), 0, r.bell(0.06), a, () => b.quad(m, [[-w, 0, 0], [w, 0, 0], [w, w * 1.05, 0.02], [-w, w * 1.05, 0.02]], [[c[0], c[3]], [c[2], c[3]], [c[2], c[1]], [c[0], c[1]]], [0.55, 0.55, 1, 1])); } return b; }
   /** Plants everything. Nothing can be added afterwards. */
   commit(solids: Solids | null): Object3D {
+    this.settle();
     for (const [key, { b, at }] of this.stock) for (const [, group] of b.meshes()) for (const c of group.children) { const m = c as Mesh, im = new InstancedMesh(m.geometry, m.material as Material, at.length); at.forEach((q, i) => im.setMatrixAt(i, q)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.name = key; if (key.startsWith('tuft')) im.userData.rays = false; im.name = key; this.root.add(im); }
     if (solids) for (const [x, y, z, r] of this.trunks) solids.box('wood', x - r, y - 0.3, z - r, x + r, y + 3, z + r);
     if (this.grove?.length) this.g.place.trees({ at: this.grove, season: this.season === 'summer' && this.g.sky.time.slice(5, 7) === '09' ? 'late' : this.season, solid: false, within: this.root });

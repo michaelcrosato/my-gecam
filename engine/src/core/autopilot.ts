@@ -53,7 +53,7 @@ export class Bot implements Pad {
   private barred(end: Vector3): string {
     const doors = ((this.g as any).made?.get('place')?.standing ?? []).flatMap((b: any) => b.doors ?? []) as { position: Vector3; locked: boolean; strength: number }[];
     const d = doors.filter((x) => x.locked && Math.abs(x.position.y - end.y) < 1.5).map((x) => ({ x, far: Math.hypot(x.position.x - end.x, x.position.z - end.z) })).sort((a, b) => a.far - b.far)[0];
-    return d && d.far < 2 ? `, in front of a locked door${d.x.strength > 0 ? ' that can be kicked in' : ' nobody can force (strength 0)'}; open it with door.locked = false` : '';
+    return d && d.far < 2 ? `, in front of a locked door${d.x.strength > 0 ? ' that can be kicked in' : " nobody can force (strength: 'never')"}; open it with door.locked = false` : '';
   }
   /** What his body runs into on a way that is free for the path finder. */
   private blocked(at: Vector3, way: readonly Vector3[], goal: Vector3): string {

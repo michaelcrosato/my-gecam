@@ -59,6 +59,10 @@ test('whoever rides along looks round without tilting the horizon', () => {
     assert.ok(Math.abs(Math.asin(right.y)) < 0.02, `looking ${yaw} to the side with the lens ${down} down tilts by ${((Math.asin(right.y) * 180) / Math.PI).toFixed(1)} degrees`); assert.ok(Math.abs((Math.asin(front.y) * 180) / Math.PI - down) < 1.5, 'and the lens stays as low as it was');
   }
 });
+test('whoever films from a seat turns to what is to be seen, and comes back', () => {
+  const plane = new Object3D(); plane.position.set(40, 3, -7); plane.rotation.set(0.1, 0.7, 0); plane.updateMatrixWorld(true); const eye = { position: new Vector3(), quaternion: new Quaternion() } as any, m = new Mounted(plane, new Vector3(0.2, 1, 0.6), [-8, -10], 0.6, () => ({ rpm: 0, load: 0, rough: 0 }), 1), run = (s: number) => { for (let i = 0; i < s * 60; i++) m.step(1 / 60, eye); return new Vector3(0, 0, -1).applyQuaternion(eye.quaternion); }; m.shake = 0; m.upright = plane;
+  const before = run(2).clone(), guest = new Vector3(-1.5, 0.6, 0.1).applyMatrix4(plane.matrixWorld); m.attend(guest, { delay: 0.3, seconds: 5, shot: 1 }); assert.ok(run(0.25).angleTo(before) < 0.03, 'he needs a moment'); const at = run(4).clone(), off = guest.clone().sub(eye.position).normalize(); assert.ok(at.angleTo(off) < 0.06, `${((at.angleTo(off) * 180) / Math.PI).toFixed(1)} degrees beside it`); assert.ok(run(6).angleTo(before) < 0.03, 'and never comes back');
+});
 test('a camera aims at the middle of what one sees of a thing, where it is now', () => {
   const car = new Object3D(), body = new Mesh(new BoxGeometry(1.7, 1.2, 4.2)), wheel = new Mesh(new BoxGeometry(0.2, 0.6, 0.6)), parked = new Mesh(new BoxGeometry(1, 1, 1)), away = new Object3D();
   body.position.y = 0.8; wheel.position.set(0.8, 0.3, 1.2); parked.position.y = 240; away.add(parked); away.visible = false; car.add(body, wheel, away); car.updateMatrixWorld(true);

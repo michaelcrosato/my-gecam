@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
+import { Player } from '../engine/src/action/player.ts';
 import { MODELS } from '../engine/src/camera/models.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { Scripts } from '../engine/src/core/script.ts';
@@ -10,6 +13,7 @@ import { Clip } from '../engine/src/sound/clip.ts';
 import { DROP, HIT, RUN, SCRAPE, STEP } from '../engine/src/sound/contacts.ts';
 import { createEngineCore } from '../engine/src/sound/engine-core.ts';
 import { ENGINES } from '../engine/src/sound/engines.ts';
+import { handled, handling } from '../engine/src/sound/handling.ts';
 import { Sound } from '../engine/src/sound/index.ts';
 import { inRoom, LINKS, throughLink } from '../engine/src/sound/links.ts';
 import { machineOf, MACHINES } from '../engine/src/sound/machines.ts';
@@ -20,7 +24,7 @@ import { createStudioCore, LAYOUT } from '../engine/src/sound/studio-core.ts';
 import { Surroundings, Ways } from '../engine/src/sound/surroundings.ts';
 import { studioSource } from '../engine/src/sound/tape.ts';
 import { World } from '../engine/src/world/index.ts';
-import { loadIndex } from '../tools/lib/library.mjs';
+import { loadIndex, mayHappen } from '../tools/lib/library.mjs';
 import { speakers } from '../tools/lib/speakers.mjs';
 import { clean, wav, whisper } from '../tools/lib/voices.mjs';
 
@@ -194,8 +198,10 @@ describe('g.sound', () => {
     run(0.1); assert.deepEqual(seen(), ['Did you lock the back door before we left?', 'Nobody ever tells me anything.'], 'who is forty metres away does not wait'); run(a.seconds - 0.05); assert.deepEqual([a.done, b.done, b.level], [true, false, 0]); assert.deepEqual(seen(), [], 'a breath first'); run(0.42); assert.deepEqual(seen(), ['I thought you did.']); assert.ok(b.level > 0); run(b.seconds + 0.1); assert.equal(b.done, true); void c;
   });
   test('radio and people let the player finish, he himself never waits', () => {
-    const { g, s, run } = make(), shout = s.speak('Police! Nobody move!', { voice: 'man_deep', loud: true }), radio = s.speak('Unit four, report.', { voice: 'woman_dispatcher', radio: true }), far = s.speak('Okay! Okay!', { voice: 'man', loud: true, at: { position: V(0, 1.6, -10) } });
-    run(0.1); assert.deepEqual(g.said, ['Police! Nobody move!'], 'a shout is heard ten metres away'); run(shout.seconds + 0.5); assert.deepEqual(g.said.slice(1).sort(), ['Okay! Okay!', 'Unit four, report.'], 'both after him; the man over there does not hear my radio'); const again = s.speak('On the ground, now!', { voice: 'man_deep', loud: true }); run(1 / 60); assert.equal(g.said.at(-1), 'On the ground, now!', 'the player presses a button and is heard'); run(again.seconds + radio.seconds + far.seconds + 1.5); assert.equal(g.said.length, 4); assert.deepEqual([radio.done, far.done], [true, true]);
+    const { g, s, run } = make(), shout = s.speak('Police! Nobody move!', { voice: 'man_deep', loud: true }), radio = s.speak('Unit six, report.', { voice: 'woman_dispatcher', radio: true }), far = s.speak('Okay! Okay!', { voice: 'man', loud: true, at: { position: V(0, 1.6, -10) } });
+    run(0.1); assert.deepEqual(g.said, ['Police! Nobody move!'], 'a shout is heard ten metres away'); run(shout.seconds + 0.5); assert.deepEqual(g.said.slice(1).sort(), ['Okay! Okay!', 'Unit six, report.'], 'both after him; the man over there does not hear my radio'); const again = s.speak('On the ground, now!', { voice: 'man_deep', loud: true }); run(1 / 60); assert.equal(g.said.at(-1), 'On the ground, now!', 'the player presses a button and is heard'); run(again.seconds + radio.seconds + far.seconds + 1.5); assert.equal(g.said.length, 4); assert.deepEqual([radio.done, far.done], [true, true]);
+    // The breath before a line comes out of its words: this call takes a longer one than the man, so he is first and the radio lets him finish.
+    const m = make(), first = m.s.speak('Police! Nobody move!', { voice: 'man_deep', loud: true }), late = m.s.speak('Unit four, report.', { voice: 'woman_dispatcher', radio: true }), man = m.s.speak('Okay! Okay!', { voice: 'man', loud: true, at: { position: V(0, 1.6, -10) } }); m.run(first.seconds + 0.6); assert.deepEqual(m.g.said.slice(1), ['Okay! Okay!']); m.run(man.seconds + late.seconds + 1); assert.deepEqual([m.g.said.at(-1), late.done], ['Unit four, report.', true]);
     g.said.length = 0; s.speak('All units, two eleven in progress, liquor store at Sixth and Alvarado.', { voice: 'woman_dispatcher', radio: true }); s.speak('This way!', { voice: 'man', at: { position: V(0, 1.6, -2) } }); run(0.1); assert.equal(g.said.length, 2, 'nobody waits for a radio');
   });
   test('whoever films has one mouth: he finishes before he goes on, but breaks off to shout', () => {
@@ -245,6 +251,33 @@ describe('g.sound', () => {
   test('lines can be named beforehand for the voice tool', () => { const { g, s, run } = make(); s.prepare('Trouble in turn one!', { voice: 'announcer_race', loud: true }); s.prepare('Pit this time.', { voice: 'man_gravel', radio: true }); run(0.5); assert.deepEqual(g.said, []); assert.deepEqual(s.wanted().lines.map((l) => [l.how, l.radio]), [['loud', 'booth'], ['calm', 'police']]); });
   test('steps are heard, far steps cost nothing', () => { const { s, run } = make(); s.contact('step', 'wood', V(0, 0, -2), 0.6); run(0.05); const close = s.level2; assert.ok(close > 35, `${close}`); run(2); s.contact('step', 'wood', V(0, 0, -300), 1); run(0.05); assert.ok(s.level2 < 20, `${s.level2}`); });
   test('engines are heard by rpm and load, and stop', () => { const { s, run } = make(), car = { position: V(0, 0.5, -10) }, m = s.engine('truck', car); m.rpm = 1500; m.load = 0.8; run(1); assert.ok(s.level2 > 60, `${s.level2}`); m.stop(); run(3); assert.ok(s.level2 < 40, `${s.level2}`); for (const k of Object.keys(ENGINE_NAMES)) assert.ok(ENGINES[ENGINE_NAMES[k]], k); });
+  test('hands are heard: the words of a prompt say how', () => {
+    const says = { 'Open the drawer': 'drawer_open', 'Look in the desk': 'drawer_open', 'Close the filing cabinet': 'drawer_close', 'Check the fridge': 'fridge_open', 'Shut the cupboard': 'cupboard_close', 'Hide in the wardrobe': 'cupboard_open', 'Draw the curtains': 'curtain', 'Open the window': 'window_open', 'Take the pills': 'pills_rattle', 'Take the car keys': 'keys_jingle', 'Pick up the pistol': 'gun_handling', 'Read the letter': 'paper', 'Kick the can': 'can_kick', 'Sit on the bed': 'bed_creak', 'Open the suitcase': 'zipper',
+      'Look out of the window': null, 'Look under the bed': null, 'Open the door': null, 'Get in the van': null, 'Talk to Ray': null, 'You can kick it': null, 'Take the reel': null };
+    for (const [label, id] of Object.entries(says)) assert.equal(handling(label).once, id, label);
+    for (const [label, id] of Object.entries({ Search: 'rummage', 'Search her room': 'rummage', 'Search her': 'cloth_move', 'Search the bushes': 'crawl_brush', 'Look around': null })) assert.equal(handling(label).search, id, label); assert.equal(handling('Search', true).search, 'cloth_move', 'a person');
+    const items = loadIndex(), source = fs.readFileSync(new URL('../engine/src/sound/handling.ts', import.meta.url), 'utf8'); for (const [, id] of source.matchAll(/'([a-z]+_[a-z_]+|rummage|curtain|blinds|coins|dishes|zipper|paper)'/g)) assert.ok(items[id] && !items[id].hidden, id);
+    // What a house or a person offers by itself has its own sound already.
+    for (const f of fs.globSync(new URL('../engine/src/**/*.ts', import.meta.url).pathname)) for (const [, label] of fs.readFileSync(f, 'utf8').matchAll(/usable\([^\n]*?label: ['`]([^'`]+)['`]/g)) if (!/^What hands|handling\.ts$/.test(f)) assert.deepEqual(handling(label), { once: null, search: null }, `${path.basename(f)}: ${label}`);
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-hands-')), carries = (text: string) => { fs.writeFileSync(path.join(dir, 'game.ts'), text); return mayHappen(dir, items, new Set()); };
+    assert.deepEqual(carries("g.player.usable(box, { label: 'Search', hold: 1.4, use }); g.player.usable(cold, { label: `Open the ${name}`, use }); const name = 'fridge';"), ['fridge_open', 'rummage', 'cloth_move']); assert.deepEqual(carries("ray.say('Search the drawer, close the window, I will take the pills and open the fridge.');"), []);
+    assert.deepEqual(handled("say('Whatever you do, do not open that drawer or the fridge tonight.')"), [], 'long ones are talk');
+  });
+  test('hands are heard: rummaging while the button is held, a drawer when it is used, nothing where the game plays its own', () => {
+    const sound = (id: string, long: number) => ({ id, kind: 'sound', data: { spl: 60, pa: 0.1, takes: [[0, long], [0.1, long]] } });
+    const lab = () => {
+      const m = make({ rummage: sound('rummage', 0.5), drawer_open: sound('drawer_open', 0.6), cupboard_open: sound('cupboard_open', 0.4) }), { g, s } = m; let down = false, hit = false; g.journal = []; g.log = (w: string) => g.journal.push([+g.time.toFixed(2), w]);
+      g.input = { has: (n: string) => n === 'interact', held: () => down, consume: () => { const was = hit; hit = false; return was; }, rumble() {} }; g.ui.offer = () => undefined; const p = (g.player = new Player(g)) as any, seen: string[] = [], play = s.play.bind(s); (s as any).play = (id: string, o: any) => { seen.push(id); return play(id, o); };
+      const go = (secs: number, before: () => void = () => undefined) => { for (let i = 0; i < Math.round(secs * 60); i++) { g.time += 1 / 60; if (!i) before(); p.using(1 / 60); s.step(1 / 60); } };
+      return { g, s, p, seen, go, hold: (on: boolean) => (down = on), press: () => (hit = true), now: () => (s as any).sources.filter((x: any) => !x.over).map((x: any) => x.clip.id) };
+    };
+    const chest = () => new THREE.Mesh(new THREE.BoxGeometry(1, 1, 0.6), new THREE.MeshStandardMaterial());
+    const a = lab(), thing = a.g.world.add(chest(), { at: [0, 0.5, -1.5], surface: 'wood' }); a.p.usable(thing, { label: 'Open the drawer', use: () => undefined }); a.go(0.5); assert.deepEqual(a.seen, []); a.press(); a.go(0.05); assert.deepEqual(a.seen, ['drawer_open']); a.go(0.2); assert.ok(a.s.level2 > 50, `in his hands, not behind the front of the chest: ${a.s.level2}`);
+    const b = lab(); b.p.usable([0, 1, -1.5], { label: 'Search', hold: 1.6, use: () => undefined }); b.hold(true); b.go(1.4); assert.deepEqual([...new Set(b.seen)], ['rummage']); assert.ok(b.seen.length >= 3, 'goes on'); assert.deepEqual(b.now(), ['rummage']); b.hold(false); b.go(0.3); assert.deepEqual(b.now(), [], 'let go'); const n = b.seen.length; b.hold(true); b.go(1.7); b.hold(false); b.go(0.4); assert.ok(b.seen.length > n); assert.deepEqual(b.now(), [], 'done');
+    const c = lab(), t = c.p.usable([0, 1, -1.5], { label: 'Search the cupboard', hold: 9, use: () => undefined }); c.hold(true); c.go(1); assert.deepEqual(c.seen.slice(0, 2), ['cupboard_open', 'rummage']); t.remove(); c.go(0.8); assert.deepEqual(c.now(), [], 'the thing is gone');
+    for (const script of [false, true]) { const d = lab(), own = () => d.s.play('bell'); d.p.usable([0, 1, -1.5], { label: 'Open the drawer', use: () => (script ? undefined : void own()) }); d.go(0.2); d.press(); d.go(1 / 60); d.go(0.5, () => { if (script) own(); }); assert.deepEqual(d.seen, ['bell'], script ? 'from a script, one step later' : 'at once'); }
+    const e = lab(); e.p.usable([0, 1, -1.5], { label: 'Open the drawer', use: () => void e.s.play('bell', { at: [0, 1, -40] }) }); e.go(0.2); e.press(); e.go(0.2); assert.deepEqual(e.seen, ['bell', 'drawer_open'], 'a bell far away is another matter');
+  });
   test('mistakes explain themselves', () => {
     const { s } = make(); assert.throws(() => s.speak('Hi there', { voice: 'man_gravle' }), /man_gravel/); assert.throws(() => s.speak('', { voice: 'man' }), /what is said/); assert.throws(() => s.speak('[whisper]', { voice: 'man' }), /stage direction/); assert.throws(() => s.speak('Hi', { voice: 'man', radio: 'polcie' as any }), /police/); assert.throws(() => s.speak('Hi', { voice: 'man', interrupt: true }), /over: true/); assert.throws(() => s.speak('Hi', { voice: 'man', at: [0, 1], over: true, interrupt: true }), /commentary booth/); assert.throws(() => s.engine('truk', { position: V(0, 0, 0) }), /truck/); assert.throws(() => s.engine('truck', undefined as any), /vehicle/); assert.throws(() => s.contact('stepp' as any, 'wood', V(0, 0, 0)), /step/); assert.throws(() => s.contact('step', 'woood' as any, V(0, 0, 0)), /wood/); assert.throws(() => s.play('bell', { volume: 2 } as any), /unknown option "volume"/);
   });

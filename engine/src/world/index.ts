@@ -201,9 +201,11 @@ export class World implements WorldPart {
     if (Array.isArray(p)) return p.length === 2 ? new Vector3(p[0], this.ground(p[0], p[1]).y, p[1]) : new Vector3(p[0], p[1], p[2]);
     return new Vector3(p.x, p.y, p.z);
   }
-  heading(f: Facing, from: Vector3): number {
+  heading(f: Facing | { readonly position: Vector3 }, from: Vector3): number {
     if (typeof f === 'number') return f;
-    const x = Array.isArray(f) ? f[0] : f.x, z = Array.isArray(f) ? f[f.length - 1] : f.z;
+    if (!Array.isArray(f) && (f as any)?.position) f = (f as { position: Vector3 }).position; // a person, a vehicle, an object
+    if (!f || (!Array.isArray(f) && !Number.isFinite((f as any).x))) fail('world.heading', 'it does not say where to look', 'give degrees, a place such as [x, z], or a person, vehicle or object: g.world.heading(door, g.player.position).');
+    const to = f as Exclude<Place, number>, x = Array.isArray(to) ? to[0] : (to as Vector3).x, z = Array.isArray(to) ? to[to.length - 1] : (to as Vector3).z;
     return (Math.atan2(x - from.x, -(z - from.z)) * 180) / Math.PI;
   }
 

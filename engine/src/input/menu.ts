@@ -223,9 +223,11 @@ export type Assist = 'aim' | 'fire' | 'throttle' | 'gears';
 /**
  * Everything a player may change about the controls. Put these items in the game's own settings menu next to sound and
  * camera shake. On a phone it lists the touch settings instead, with the assists the game uses: { assists: ['aim', 'fire'] }.
+ * `flying`: the player flies an aircraft, and whether it helps him now.
  */
-export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[] } = {}): MenuItem[] {
+export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[]; flying?: boolean } = {}): MenuItem[] {
   const s = input.settings; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+  const flight: MenuItem[] = o.flying === undefined ? [] : [{ kind: 'toggle', id: 'flyingHelp', label: 'Flying help', value: s.flyingHelp === 'game' ? o.flying : s.flyingHelp === 'on', hint: 'On: let go, and it flies on, level and safe. Off: stick and rudder as in a real one, with stalls and spins.', onChange: (v) => set('flyingHelp')(v ? 'on' : 'off') }];
   if (input.device === 'touch') {
     const all: Record<Assist, MenuItem> = {
       aim: { kind: 'slider', id: 'touchAim', label: 'Aim help', value: s.touchAim, min: 0, max: 1, step: 0.1, format: pct, onChange: set('touchAim') }, fire: { kind: 'toggle', id: 'touchAutoFire', label: 'Fire by itself', value: s.touchAutoFire, onChange: set('touchAutoFire') },
@@ -233,12 +235,12 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
     };
     return [
       { kind: 'slider', id: 'touchSensitivity', label: 'Drag speed', value: s.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: pct, onChange: set('touchSensitivity') }, { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
-      { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...(o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; }),
+      { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...(o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; }), ...flight,
     ];
   }
-  const items: MenuItem[] = [
+  const items: MenuItem[] = [...flight,
     { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') },
-    { kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') },
+    ...(input.actionNames().some((a) => input.typeOf(a) === 'look') ? [{ kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
     ...(['aim', 'fire'].every((a) => input.actionNames().includes(a)) ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []),
     { kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') },
     { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
