@@ -1,5 +1,6 @@
 import type { Construction } from './assemble.ts';
 import type { Random } from '../../core/random.ts';
+import { Claim } from '../../world/claims.ts';
 import { front, Garden, tileOr } from './outside.ts';
 
 export type Country = 'country' | 'woods' | 'desert' | 'tokyo' | 'city';
@@ -11,10 +12,12 @@ export function groundThere(g: Construction['g'], x: number, y: number, z: numbe
  * `inner` is the part the place itself has covered; `y` its ground.
  */
 export function surround(c: Construction, kind: Country, inner: [number, number, number, number], y: number, r: Random, own = true): void {
-  if ((c as any).ground) return;
   const { b, look, g } = c, [x0, z0, x1, z1] = inner, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2, R = 480, out = (x: number, z: number) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
   const floor = kind === 'desert' ? tileOr(look, 'sand_packed', { age: 0.7, tint: '#f0e2cc' }, '#a08a66') : kind === 'woods' ? tileOr(look, 'lawn_mown', { age: 1, tint: '#a8794a' }, '#4a4030') : kind === 'tokyo' || kind === 'city' ? tileOr(look, 'asphalt_cracked', { age: 0.8 }, '#4a4a48') : tileOr(look, 'lawn_mown', { age: 0.95, tint: '#dcc08c' }, '#5a6038');
   const flat = kind === 'tokyo' || kind === 'city', rise = (x: number, z: number) => { const d = out(x, z), f = Math.min(1, Math.max(0, d - 14) / 120); return y - (own ? 0.14 + (d < 1 ? 0.3 : 0) : 0) + (flat ? 0 : f * (1.6 * Math.sin(x * 0.021 + 1) * Math.sin(z * 0.017 + 2) + 0.7 * Math.sin(x * 0.06) * Math.sin(z * 0.053)) + Math.max(0, d - 170) * (kind === 'desert' ? 0.012 : 0.03)); };
+  // Whoever has ground of his own under the place says so: woods and fields beside it level out there and keep their trees away.
+  if (own) (g.world as unknown as { claim(c: Claim): void }).claim(new Claim(c.root, inner, y, (c as any).ground || flat ? null : rise));
+  if ((c as any).ground) return;
   b.zone = 'terrain';
   const t = 1 / ((floor.userData.metres as number) ?? 1), N = 72, bend = (u: number) => { const p = (u - 0.5) * 2; return p * (0.35 + 0.65 * p * p); }; // finer near the middle
   b.sheet(floor, N, N, (u, v) => { const x = cx + bend(u) * R, z = cz - bend(v) * R; return [x, rise(x, z), z]; }, (u, v) => [(cx + bend(u) * R) * t, (cz - bend(v) * R) * t], (u, v) => 0.8 + 0.14 * Math.sin(u * 61) * Math.sin(v * 47) + 0.08 * Math.sin(u * 23 + v * 31));

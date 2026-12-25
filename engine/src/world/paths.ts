@@ -36,6 +36,18 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): V
   if (straight(from, to)) return [to.clone()];
   const gx = Math.round(to.x / CELL), gz = Math.round(to.z / CELL), nodes = new Map<string, Node>(), heap: Node[] = [];
   const left = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5, guess = (x: number, z: number, y: number) => left(x, z, y) * eager;
+  const linked = (cx: number, cz: number, cy: number, x: number, z: number, y: number): boolean => {
+    const link = `${cx},${cz},${x},${z},${Math.round(cy / 0.8)}`; let ok = links.get(link);
+    if (ok === undefined) links.set(link, (ok = clear(cx * CELL, cy, cz * CELL, x * CELL, y, z * CELL))); return ok;
+  };
+  // A goal nobody can walk to (inside a cupboard, behind a locked door) would make the search visit everything: look out from there first.
+  const shut = ((): boolean => {
+    const home = key(Math.round(from.x / CELL), Math.round(from.z / CELL), from.y), seen = new Set<string>(), todo: [number, number, number][] = [];
+    for (let z = gz - 1; z <= gz + 1; z++) for (let x = gx - 1; x <= gx + 1; x++) { const y = floor(x, z, to.y); if (y !== null && w.sees(p.set(to.x, to.y + 1, to.z), q.set(x * CELL, y + 1, z * CELL))) { seen.add(key(x, z, y)); todo.push([x, z, y]); } }
+    while (todo.length) { const [cx, cz, cy] = todo.pop()!; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = cx + dx, z = cz + dz, y = floor(x, z, cy); if (y === null || Math.abs(y - cy) > STEP) continue; const k = key(x, z, y); if (seen.has(k) || !linked(cx, cz, cy, x, z, y)) continue; if (k === home || seen.size > 150) return false; seen.add(k); todo.push([x, z, y]); } }
+    return true;
+  })();
+  if (shut) limit = Math.min(limit, 2500);
   const push = (n: Node) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const u = (i - 1) >> 1; if (heap[u].cost + heap[u].guess <= n.cost + n.guess) break; heap[i] = heap[u]; i = u; } heap[i] = n; };
   const pop = (): Node => { const top = heap[0], n = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1].cost + heap[c + 1].guess < heap[c].cost + heap[c].guess) c++; if (heap[c].cost + heap[c].guess >= n.cost + n.guess) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
   const sx = Math.round(from.x / CELL), sz = Math.round(from.z / CELL), start: Node = { x: sx, z: sz, y: from.y, cost: 0, guess: guess(sx, sz, from.y), from: null, open: true };
@@ -52,10 +64,7 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): V
       if (!dx && !dz) continue;
       const x = c.x + dx, z = c.z + dz, y = floor(x, z, c.y);
       if (y === null || Math.abs(y - c.y) > STEP) continue;
-      const link = `${c.x},${c.z},${x},${z},${Math.round(c.y / 0.8)}`;
-      let ok = links.get(link);
-      if (ok === undefined) links.set(link, (ok = clear(c.x * CELL, c.y, c.z * CELL, x * CELL, y, z * CELL)));
-      if (!ok) continue;
+      if (!linked(c.x, c.z, c.y, x, z, y)) continue;
       const cost = c.cost + Math.hypot(dx, dz) * CELL + Math.abs(y - c.y), k = key(x, z, y), old = nodes.get(k);
       if (old && old.cost <= cost) continue;
       const n: Node = { x, z, y, cost, guess: guess(x, z, y), from: c, open: true };

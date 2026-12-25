@@ -1,4 +1,6 @@
+import type { Object3D } from 'three/webgpu';
 import type { Surface } from '../../contract.ts';
+import type { Claim } from '../../world/claims.ts';
 import type { HeightSource } from './heights.ts';
 import { clamp, fbm2, mix, noise2, smooth } from './noise.ts';
 
@@ -36,6 +38,8 @@ export interface GroundOptions {
   /** Half the width of the part players see from close by; outside it the mesh is coarse. */
   inner: number;
   surface?: (x: number, z: number, g: Ground) => Surface;
+  /** Who else has built here (`g.world.claims`), whose land this is, and half the width of the part that is really its own. */
+  beside?: { claims: () => readonly Claim[]; owner: Object3D; half: number };
 }
 
 /** Walkable ground on a square grid, with what people and water did to it. */
@@ -54,10 +58,17 @@ export class Ground implements HeightSource {
   private lo: Float32Array; private hi: Float32Array; private nb: number;
 
   constructor(o: GroundOptions) {
-    this.o = o;
+    const natural = o.shape; this.o = o = o.beside ? { ...o, shape: (x, z, rough) => this.beside(x, z, natural(x, z, rough)) } : o;
     const n = (o.cells ?? 512) + 1, at = o.at ?? [0, 0], c = (this.cell = o.size / (n - 1)), h = (this.h = new Float32Array(n * n));
     this.nx = this.nz = n; this.x0 = at[0] - o.size / 2; this.z0 = at[1] - o.size / 2;
     this.toPath = new Float32Array(n * n).fill(8); this.toStream = new Float32Array(n * n).fill(8); this.open = new Float32Array(n * n).fill(-8); this.water = new Float32Array(n * n).fill(-1e9);
+    this.nb = Math.ceil((n - 1) / this.block); this.lo = new Float32Array(this.nb * this.nb); this.hi = new Float32Array(this.nb * this.nb);
+    this.make();
+  }
+  /** Works out all heights, again when somebody has built here in the meantime. */
+  make(): void {
+    const { o, h, nx: n, cell: c } = this;
+    this.toPath.fill(8); this.toStream.fill(8); this.open.fill(-8); this.water.fill(-1e9); this.brooks.length = 0; this.min = Infinity; this.max = -Infinity;
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) h[j * n + i] = o.shape(this.x0 + i * c, this.z0 + j * c, true);
     for (const q of o.clearings ?? []) this.each(q.at, q.radius + 8, (k, d, x, z) => {
       const edge = q.radius * (1 + 0.16 * noise2(x * 0.35 + 3, z * 0.35)) - d;
@@ -66,12 +77,28 @@ export class Ground implements HeightSource {
     });
     for (const s of o.streams ?? []) this.brook(s);
     for (const t of o.trails ?? []) this.tread(t);
-    this.nb = Math.ceil((n - 1) / this.block); this.lo = new Float32Array(this.nb * this.nb); this.hi = new Float32Array(this.nb * this.nb);
     for (let b = 0; b < this.nb; b++) for (let a = 0; a < this.nb; a++) {
       let lo = Infinity, hi = -Infinity;
       for (let j = b * 16; j <= Math.min(n - 1, b * 16 + 16); j++) for (let i = a * 16; i <= Math.min(n - 1, a * 16 + 16); i++) { const y = h[j * n + i]; if (y < lo) lo = y; if (y > hi) hi = y; }
       this.lo[b * this.nb + a] = lo; this.hi[b * this.nb + a] = hi; this.min = Math.min(this.min, lo); this.max = Math.max(this.max, hi);
     }
+  }
+  /** Land beside a yard: level at its fence and just below its ground inside. Outside this land's own part it goes down under the meadow round the neighbour's house. */
+  private beside(x: number, z: number, y: number): number {
+    const b = this.o.beside!, at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half;
+    for (const c of b.claims()) {
+      if (c.owner === b.owner) continue; const d = c.out(x, z); if (d > 90) continue;
+      if (c.country) { const m = c.country(x, z) + 0.12, up = y > m + 0.6 ? y : m + 0.6 * Math.exp((y - m - 0.6) / 0.6); y = mix(mix(y, up, smooth(90, 60, d)), m - 0.9, smooth(0.5, 7, past) * smooth(72, 34, d)); y = mix(Math.min(m, c.y) - 0.5, y, smooth(8, 13, d + 2.5 * noise2(x / 6, z / 6))); } // the meadow reaches to the first trees
+      else y = d > 0 ? mix(c.y - 0.03, y, smooth(0.5, 15, d)) : c.y - 0.03 - 0.05 * smooth(0, 0.6, -d);
+    }
+    return y;
+  }
+  /** Metres to the nearest neighbour's yard, at most 99. */
+  toYard(x: number, z: number): number { const b = this.o.beside; let d = 99; if (b) for (const c of b.claims()) if (c.owner !== b.owner) d = Math.min(d, c.out(x, z)); return d; }
+  /** Is this place under somebody else's yard or meadow? Nothing grows there. */
+  covered(x: number, z: number, room = 0): boolean {
+    const b = this.o.beside; if (!b) return false; const at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half;
+    return b.claims().some((c) => { if (c.owner === b.owner) return false; const d = c.out(x, z); return d < (c.country ? 10 : 1.5) + room || (past > 3 && d < 50 && !!c.country); });
   }
   at(i: number, j: number): number { return this.h[j * this.nx + i]; }
   low(a: number, b: number): number { return this.lo[b * this.nb + a]; }

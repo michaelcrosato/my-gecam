@@ -4,6 +4,7 @@ import { fail, options } from '../core/errors.ts';
 import { type Bvh2, buildBvh2 } from '../light/bvh/build.ts';
 import { findPath } from './paths.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
+import type { Claim } from './claims.ts';
 import { Tumbling } from './tumble.ts';
 
 /** One solid mesh in the world. */
@@ -40,6 +41,11 @@ export class World implements WorldPart {
     if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves);
     return object;
   }
+
+  /** Who has built where. Land that comes later asks here; land that is there already is told (`onClaim`). */
+  readonly claims: Claim[] = [];
+  readonly onClaim: ((c: Claim) => void)[] = [];
+  claim(c: Claim): void { this.claims.push(c); for (const f of this.onClaim) f(c); }
 
   /** Makes something that is not a mesh solid, for example ground worked out by a function: it answers the same questions as a TriMesh, in world space. Taken away with remove(owner). */
   heights(owner: Object3D, solid: { min: Vector3; max: Vector3; surface: Surface }): void {
@@ -232,7 +238,7 @@ export class World implements WorldPart {
       }
     }
     // Squeezed between things a body may have been pushed through the floor it stood on: put it back on top.
-    if (p.y < y0 - 0.12) { const g = this.solidRay(s.set(p.x, y0 + 0.45, p.z), DOWN, y0 + 0.45 - p.y); if (g && g.normal.y > 0.62 && g.point.y > p.y + 0.03 && g.point.y < y0 + 0.1) { p.y = g.point.y; if (v.y < 0) v.y = 0; grounded = true; surface = g.surface; } }
+    if (p.y < y0 - 0.12 || (grounded && p.y < y0 - 1e-4)) { const g = this.ground(p.x, p.z, y0 + 0.3); if (!g.none && g.y > p.y + 1e-4 && g.y < y0 + 0.1) { p.y = g.y; if (v.y < 0) v.y = 0; grounded = true; surface = g.surface; } }
     // Stay on the ground when walking down steps and slopes.
     if (!grounded && falling <= 0.01) {
       const g = this.solidRay(s.set(p.x, p.y + 0.3, p.z), DOWN, 0.3 + 0.36);

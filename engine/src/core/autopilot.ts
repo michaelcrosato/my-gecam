@@ -117,7 +117,6 @@ export class Bot implements Pad {
     if (!car) fail('autopilot.drive', 'the player is not in a vehicle', 'call g.player.drive(car) in build().');
     const keep = { ...car.controls };
     if (this.line !== route || this.pace !== o.kmh) { this.driver = this.g.vehicles.follow(route, { kmh: o.kmh, skill: o.skill ?? 0.8 }); this.line = route; this.pace = o.kmh; }
-    (this.driver as unknown as { wet: number }).wet = this.g.sky.wet; // the road is as slippery for the bot as for everybody else
     this.driver!.step(car, 1 / 60);
     const c = car.controls;
     this.v.set('steer', Math.max(-1, Math.min(1, c.steer)));

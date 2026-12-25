@@ -42,8 +42,9 @@ const SOCKET: Record<string, [z: number[], y: number[], at: number[]]> = {
   gun: [[-0.948, 0.259, -0.185], [-0.202, -0.042, 0.978], [-0.085, -0.034, 0.012]],
   tube: [[-0.55, 0.05, 0.83], [-0.83, 0.1, -0.55], [-0.085, -0.036, 0.004]], // torch, club, microphone: lies across the palm, out at the thumb
   flat: [[-1, 0, 0], [0, 0, 1], [-0.085, -0.036, 0.006]],
+  hang: [[0, 0, 1], [1, 0, 0], [-0.085, -0.036, 0.006]], // suitcase, bucket, bag: hangs from the fingers
 };
-const SOCKET_OF: Record<string, string> = { pistol: 'gun', long: 'gun', torch: 'tube', mic: 'tube', club: 'tube', radio: 'flat', camera: 'flat', ball: 'flat', carry: 'flat' };
+const SOCKET_OF: Record<string, string> = { pistol: 'gun', long: 'gun', torch: 'tube', mic: 'tube', club: 'tube', radio: 'flat', camera: 'flat', ball: 'flat', carry: 'hang' };
 function socket(kind: string, side: 'left' | 'right'): Matrix4 {
   const [z, y, at] = SOCKET[SOCKET_OF[kind] ?? 'flat'], f = side === 'left' ? -1 : 1, Z = [z[0] * f, z[1], z[2]], Y = [y[0] * f, y[1], y[2]], l = Math.hypot(...Z);
   for (let i = 0; i < 3; i++) Z[i] /= l;
@@ -146,12 +147,11 @@ export class Body {
   private legYaw = 0;
   private feet: Foot[];
   private sink = 0;
-  private floor = 0;
   private headYaw = 0; private headPitch = 0; private bodyYaw = 0; private eyeYaw = 0; private eyePitch = 0; private gazeW = 0;
   private breath: number;
   private breathRate: number;
   private recoil = 0;
-  private carryAt = [0, 0, 0.3]; private carryDir = new Quaternion(); private carryW = 0; private bothW = 0; private aimW = 0; private readyW = 0;
+  private carryW = 0; private bothW = 0; private aimW = 0; private readyW = 0;
   private flinch = [0, 0, 0, 0, 0, 0];
   private upW = 0;
   private skeleton: Bones;
@@ -324,6 +324,7 @@ export class Body {
     euler(e4, -bend * 0.45 + m[1] * 0.5 + f[3] * 0.5 + this.ways.chin + 0.01 * b, f[5] * 0.4, side * 0.3 - f[4] * 0.4); pre(q, J.neck * 4, e4);
     euler(e4, -bend * 0.35 + m[1] * 0.5 + f[3] * 0.5, f[5] * 0.6, side * 0.4 - f[4] * 0.6); pre(q, J.head * 4, e4);
     for (const s of SIDES) { const k = s === 'left' ? 1 : -1; euler(e4, 0, 0, k * (0.016 * b * deep + m[2])); pre(q, J[s + 'Shoulder'] * 4, e4); }
+    if (this.pressW > 0.02 && this.sk.hips[1] < this.proto.hip * 0.36) this.writhe(q, smooth(this.pressW));
   }
   /** Walking one way and facing another: the hips turn towards the way, the trunk stays. */
   private twistLegs(): void {
@@ -452,7 +453,7 @@ export class Body {
       dirYaw = cy + angle(ay - cy) * a + yaw * RAD * mirrored * (1 - a); dirDown = ap * a + dirDown * (1 - a);
     }
     const busy = this.reload >= 0 ? smooth(Math.min(this.reload / 0.12, (1 - this.reload) / 0.1)) : 0; if (busy) { const [x, y, z] = this.filming === 'head' ? [main.kind === 'long' ? -0.1 : -0.03, 0.1, 0.42] : this.filming ? (main.kind === 'long' ? [-0.12, -0.24, 0.32] : [-0.02, -0.13, 0.46]) : [-0.08, -0.13, 0.27]; at[0] += (x - at[0]) * busy; at[1] += (y - at[1]) * busy; at[2] += (z - at[2]) * busy; dirYaw += 0.3 * busy * mirrored; dirDown += (-0.42 - dirDown) * busy; } // a camera on the chest sees the hands at work
-    const kick = this.recoil, turnYaw = this.aim ? dirYaw : cy, sp = Math.sin(dirDown), cp = Math.cos(dirDown), lift = this.aim ? -sp * at[2] * 0.9 * a : 0, ahead = at[2] * (1 - 0.22 * Math.abs(sp) * a) - kick * 0.045;
+    const kick = this.recoil, turnYaw = this.aim ? dirYaw : cy, sp = Math.sin(dirDown), lift = this.aim ? -sp * at[2] * 0.9 * a : 0, ahead = at[2] * (1 - 0.22 * Math.abs(sp) * a) - kick * 0.045;
     const x = bx + Math.sin(turnYaw) * ahead + Math.cos(turnYaw) * at[0] * mirrored, y = by + at[1] + lift + kick * 0.02, z = bz + Math.cos(turnYaw) * ahead - Math.sin(turnYaw) * at[0] * mirrored, pd = dirDown - kick * 0.1;
     // Item frame: +Z along the direction, +Y up.
     M1.makeBasis(vx.set(Math.cos(dirYaw), 0, -Math.sin(dirYaw)), vy.set(Math.sin(dirYaw) * Math.sin(pd), Math.cos(pd), Math.cos(dirYaw) * Math.sin(pd)), vz.set(Math.sin(dirYaw) * Math.cos(pd), -Math.sin(pd), Math.cos(dirYaw) * Math.cos(pd))).setPosition(x, y, z);
@@ -471,11 +472,19 @@ export class Body {
   }
   /** Hands flat on a wound: in the belly both, one over the other; on the thigh; on the other arm. */
   private press(w: number): void {
-    const sk = this.sk, P = sk.P, [a, b, k, out, both] = PRESS[this.pressed], A = J[a] * 3, B = J[b] * 3; axisOf(sk.Q, J[a] * 4, 0, 0, 1, v3); const fx = v3[0], fy = v3[1], fz = v3[2]; axisOf(sk.Q, J.chest * 4, 1, 0, 0, v3); const lx = v3[0], ly = v3[1], lz = v3[2], x = P[A] + (P[B] - P[A]) * k + fx * out, y = P[A + 1] + (P[B + 1] - P[A + 1]) * k + fy * out, z = P[A + 2] + (P[B + 2] - P[A + 2]) * k + fz * out;
-    for (const s of both ? SIDES : (['right'] as const)) {
-      const f = s === 'left' ? 1 : -1, j = J[s + 'Hand'], u = J[s + 'UpperArm'] * 3, over = s === 'left' ? 0.03 : 0, px = P[j * 3], py = P[j * 3 + 1], pz = P[j * 3 + 2]; frame(e4, [-lx * f, -ly * f - 0.15, -lz * f], [fx, fy, fz], f); mixTo(sk, j, e4, w);
-      sk.reach(J[s + 'UpperArm'], J[s + 'LowerArm'], j, px + (x + fx * over + lx * f * 0.075 - px) * w, py + (y + fy * over + ly * f * 0.075 - py) * w, pz + (z + fz * over + lz * f * 0.075 - pz) * w, P[u] + lx * f * 0.5 + fx * 0.15, P[u + 1] + ly * f * 0.5 + fy * 0.15, P[u + 2] + lz * f * 0.5 + fz * 0.15, w); this.curl(s, 'flat', w);
+    const sk = this.sk, P = sk.P;
+    for (const s of SIDES) { // a hurt arm rests on the belly itself, and the other hand holds it
+      const [a, b, k, out] = PRESS[this.pressed === 'arm' && s === 'left' ? 'belly' : this.pressed], A = J[a] * 3, B = J[b] * 3; axisOf(sk.Q, (a === 'leftUpperArm' ? J.chest : J[a]) * 4, 0, 0, 1, v3); const fx = v3[0], fy = v3[1], fz = v3[2]; axisOf(sk.Q, J.chest * 4, 1, 0, 0, v3); const lx = v3[0], ly = v3[1], lz = v3[2];
+      const f = s === 'left' ? 1 : -1, apart = this.pressed === 'arm' ? 0 : 0.075, x = P[A] + (P[B] - P[A]) * k + fx * out, y = P[A + 1] + (P[B + 1] - P[A + 1]) * k + fy * out, z = P[A + 2] + (P[B + 2] - P[A + 2]) * k + fz * out, j = J[s + 'Hand'], u = J[s + 'UpperArm'] * 3, over = s === 'left' ? 0.03 : 0, px = P[j * 3], py = P[j * 3 + 1], pz = P[j * 3 + 2], [side, front] = this.pressed === 'arm' && s === 'right' ? [0.2, 0.9] : [0.5, 0.15]; // across the chest the elbow comes forward
+      frame(e4, [-lx * f, -ly * f - 0.15, -lz * f], [fx, fy, fz], f); mixTo(sk, j, e4, w);
+      sk.reach(J[s + 'UpperArm'], J[s + 'LowerArm'], j, px + (x + fx * over + lx * f * apart - px) * w, py + (y + fy * over + ly * f * apart - py) * w, pz + (z + fz * over + lz * f * apart - pz) * w, P[u] + lx * f * side + fx * front, P[u + 1] + ly * f * side + fy * front, P[u + 2] + lz * f * side + fz * front, w); this.curl(s, 'flat', w);
     }
+  }
+  /** Somebody in pain on the ground: one knee comes up and goes down again, the trunk rolls, the head turns. */
+  private writhe(q: Float32Array, w: number): void {
+    const t = this.breath * 0.62, up = (o: number) => smooth(clamp(Math.sin(t + o) * 1.7 - 0.35, 0, 1)), leg = this.pressed === 'leg';
+    for (const [s, k] of [['right', leg ? 0.62 + up(0) * 0.12 : up(0) * 0.78], ['left', up(leg ? 1.2 : 3.4) * 0.6]] as const) { euler(e4, -k * w, 0, 0); pre(q, J[s + 'UpperLeg'] * 4, e4); euler(e4, 2 * k * w, 0, 0); pre(q, J[s + 'LowerLeg'] * 4, e4); } // the heel slides along the ground
+    euler(e4, 0.05 * w * up(5), Math.sin(t * 0.83) * 0.1 * w, Math.sin(t * 0.57 + 1) * 0.05 * w); pre(q, J.spine * 4, e4); euler(e4, 0.1 * w * up(2), Math.sin(t * 0.61 + 2) * 0.34 * w, 0); pre(q, J.neck * 4, e4);
   }
   /** One arm stretched towards something, first finger out. */
   private pointAt(side: 'left' | 'right'): void {
@@ -536,8 +545,8 @@ export class Body {
 }
 
 /** Parts that can touch the ground, and how thick they are there. */
-/** Where a wound is: between two joints, how far along, how far out in front, and whether both hands go there. */
-const PRESS: Record<'belly' | 'leg' | 'arm', [string, string, number, number, boolean]> = { belly: ['spine', 'hips', 0.2, 0.15, true], leg: ['rightUpperLeg', 'rightLowerLeg', 0.42, 0.11, true], arm: ['leftUpperArm', 'leftLowerArm', 0.45, 0.07, false] };
+/** Where a wound is: between two joints, how far along, and how far out in front. */
+const PRESS: Record<'belly' | 'leg' | 'arm', [string, string, number, number]> = { belly: ['spine', 'hips', 0.2, 0.15], leg: ['rightUpperLeg', 'rightLowerLeg', 0.42, 0.11], arm: ['leftUpperArm', 'leftLowerArm', 0.55, 0.12] };
 const REST: [number, number][] = [[J.hips, 0.1], [J.upperChest, 0.12], [J.head, 0.02], [J.leftFoot, 0.07], [J.rightFoot, 0.07], [J.leftLowerLeg, 0.055], [J.rightLowerLeg, 0.055], [J.leftLowerArm, 0.045], [J.rightLowerArm, 0.045], [J.leftHand, 0.025], [J.rightHand, 0.025], [J.leftToes, 0.02], [J.rightToes, 0.02]];
 const SWING = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm'];
 /** Trunk forward, head forward, shoulders up, in radians: how a mood stands. */

@@ -46,6 +46,13 @@ test('paths go round walls and through doors, and end nearby when shut out', () 
   for (const [x, z, a, b2] of [[20, 18, 4, 0.2], [20, 22, 4, 0.2], [18, 20, 0.2, 4], [22, 20, 0.2, 4]]) w.add(box(x, 1.5, z, a, 3, b2));
   const t = performance.now(), end = w.path(V(0, 0, 4), V(20, 0, 20)).at(-1)!, away = Math.max(Math.abs(end.x - 20), Math.abs(end.z - 20)); assert.ok(away > 2 && away < 4, `stops outside, ${away} m from the middle`); assert.ok(performance.now() - t < 3000, `${performance.now() - t} ms`);
 });
+test('whoever starts inside something low neither sinks nor falls out of the world', () => {
+  for (const high of [0.25, 0.45, 0.6, 0.85, 1.2]) { const w = make(); floor(w); w.add(box(0, high / 2, 0, 1.4, high, 1.4)); const b = { position: V(0.1, 0, 0.15), velocity: V(0, 0, 0), radius: 0.27, height: 1.78 }; stroll(w, b, 0, 0, 3); assert.ok(b.position.y > -0.02, `${high} m high: he is at ${b.position.y.toFixed(2)}`); }
+});
+test('a goal nobody can reach is given up quickly', () => {
+  const w = make(); floor(w); for (const [x, z, a, d] of [[10, 8.5, 3.2, 0.2], [10, 11.5, 3.2, 0.2], [8.5, 10, 0.2, 3.2], [11.5, 10, 0.2, 3.2]]) w.add(box(x, 1.25, z, a, 2.5, d)); w.add(box(-12, 0.5, -12, 3, 1, 3));
+  for (const to of [V(10, 0, 10), V(-12, 0, -12)]) { const t = performance.now(), way = w.path(V(-20, 0, 18), to), ms = performance.now() - t; assert.ok(ms < 400, `${ms.toFixed(0)} ms`); assert.ok(way.length > 0 && way.at(-1)!.distanceTo(to) < 3.5, 'and ends as near as one can get'); }
+});
 test('a dropped crate falls, settles flat and rests on the floor', () => {
   const w = make(); floor(w); const c = box(0, 2, 0, 0.4, 0.4, 0.4); c.rotation.set(0.5, 0.3, 0.8); w.add(c, { solid: false });
   const b = w.tumble(c, { mass: 4, spin: V(1, 2, 0) }); let n = 0; while (!b.done && n++ < 600) w.step(1 / 60);

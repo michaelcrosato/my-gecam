@@ -13,7 +13,7 @@ import { geometryOf, type Shape } from './shape.ts';
 const { attribute, cos, dot, Fn, float, fract, floor, If, instanceIndex, int, ivec2, materialReference, max, mix, mod, normalLocal, positionGeometry, normalGeometry, positionPrevious, sin, step: edge, texture, varying, vec3, vec4 } = TSL as any;
 
 /** The joints a distant body needs; fingers go with the hand, the face with the head. */
-const MAIN = JOINTS.map((n, i) => i).filter((i) => !/Thumb|Index|Middle|Ring|Little|Eye|jaw/.test(JOINTS[i]) && i < J.lipBottom), MAIN_OF = JOINTS.map((_, i) => { let k = i; while (!MAIN.includes(k)) k = PARENT[k]; return MAIN.indexOf(k); }), WIDE = MAIN.length * 3;
+const MAIN = JOINTS.map((_, i) => i).filter((i) => !/Thumb|Index|Middle|Ring|Little|Eye|jaw/.test(JOINTS[i]) && i < J.lipBottom), MAIN_OF = JOINTS.map((_, i) => { let k = i; while (!MAIN.includes(k)) k = PARENT[k]; return MAIN.indexOf(k); }), WIDE = MAIN.length * 3;
 /** Texels per member: place now, motion now, place before, motion before, three dyes, then the motion being left, now and before. */
 const PER = 9;
 interface Motion { base: number; rows: number; seconds: number; length: number }

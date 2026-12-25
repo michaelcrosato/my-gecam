@@ -1,5 +1,5 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
-import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target, Vehicle } from '../contract.ts';
+import type { Area, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import type { Hittable, World } from '../world/index.ts';
@@ -8,10 +8,11 @@ import type { Clip } from './clips.ts';
 import { Crowd } from './crowd.ts';
 import { habit } from './habits.ts';
 import type { Lamp } from '../light/lamps.ts';
-import { type FearOptions, Fighter, type FightOptions } from './mind.ts';
+import { type FearOptions, Fighter, type FightOptions, standing } from './mind.ts';
 import { type Prototype, registerLoaders } from './load.ts';
 import { nextGrain } from './look.ts';
 import { Person } from './person.ts';
+import { type Formation, type SquadOptions, Team } from './squad.ts';
 registerLoaders();
 export { Person } from './person.ts';
 export { ACTS, GAITS } from './acts.ts';
@@ -20,34 +21,106 @@ const ear = new Vector3(), spot = new Vector3(), UP = new Vector3(0, 1, 0);
 
 declare module '../contract.ts' {
   interface Person {
-    /** Arms them and gives them a mind of their own: watches, warns, takes cover, fires, reloads, retreats, gives up. Done when out of the fight. */
+    // ---- fighting and fearing: one line, then leave them alone
+    /**
+     * Gives them a weapon and a mind of their own: watch, warn, take cover, fire in bursts, reload, search, run, give up. Replaces an earlier `fight` or `fear`.
+     * Done when they are out of it for good: given up (hands up, `mood` 'calm') or dead. A wounded one (`wounded`) is out of it only until somebody helps him up.
+     *
+     * Sight: 70 m by day, 90 m for somebody who runs, 42 m for one who crouches; at night 4 m plus 20 m for every lux on you (a street lamp near by is as good as day),
+     * three times that while your torch is on. 75 degrees to either side of where they face, beyond 45 only half as far, nothing solid in between. They notice you after
+     * 0.4 s at 5 m, 0.6 s at 15 m, 1.2 s at 40 m; without a warning the first shot comes 1 s later. Behind their back they notice steps within 4.5 m and a torch within 12 m.
+     * Hearing: shots 60 m, running 18 m, walking 6 m, crouched steps 2 m, half as far through walls: they turn there and go and look.
+     * Shots hit whoever is in their way. They fire at `against` and at whoever shoots at them, and hold their fire while a friend or anybody uninvolved
+     * stands in the line. Every shot passes children by.
+     */
     fight(o?: FightOptions): Done;
-    /** Unarmed and afraid of somebody: startles, backs away, runs, puts the hands up. Done when they have given up. */
+    /** Unarmed and afraid of somebody: startles, backs away, runs, puts the hands up when cornered (children hide their heads). Done when they have given up. */
     fear(o: FearOptions): Done;
-    /** Sits down on a thing or at a place. */
-    sit(on: Object3D | Place, facing?: Facing): Done;
-    /** Stretches an arm out towards something and looks there: over there! */
-    pointAt(what: Target | Place | null, o?: { seconds?: number }): Done;
-    /** Walk with a character: 'cool', 'old', 'limp', 'drunk', 'zombie', 'tactical', ...; null for their own. */
-    gait(name: string | null): void;
-    /** Lets go of what is in the hand; it falls to the ground. */
-    drop(hand?: 'right' | 'left'): Object3D | null;
-    /** What the hand holds. */
-    holding(hand?: 'right' | 'left'): Object3D | null;
-    /** Gets into a vehicle's seat (hands on the wheel as 'driver'), or onto any object with the eyes at a point of it. */
-    ride(on: Vehicle | Object3D | null, seat?: 'driver' | 'passenger' | Object3D | [number, number, number]): Done;
-    /** 'walk', 'talk', 'stand', 'down' or the name of the act. */
-    readonly busy: string;
-    readonly voice: string;
+    /** Ends `fight` or `fear` from outside: weapon down, `mood` 'calm', takes orders again. */
+    peace(): void;
+    // ---- wounded, but alive
+    /** Alive and on their feet. */
+    readonly healthy: boolean;
+    /** Down but alive. Nobody aims at them any more; goTo, act and other orders do nothing (and are done at once) until somebody helps. */
+    readonly wounded: boolean;
+    /** Set it to 90 and a shot that would have killed them leaves them wounded for 90 s; without help they die then, hit again they die at once. 0 (the usual): dead at once. In a squad it is 90. */
+    holdsOut: number;
+    /** Goes down now: lies or huddles, presses the hands on the wound, calls for help, drops what he holds. The player gets a prompt to patch him up (hold `interact` 2 s), unless they are enemies. `bleeds`: dies after so many seconds, else never. Done when helped or dead. */
+    wound(o?: { bleeds?: number; where?: 'belly' | 'leg' | 'arm' }): Done;
+    /** Gets a wounded person up again with at least 60 health and his weapon. `by` runs there, kneels and works for `seconds` (3.5); without `by` it happens at once. In a squad they do it by themselves. */
+    help(by?: Person | null, o?: { seconds?: number }): Done;
+    // ---- posture
+    /** Low: squats when still, creeps when moving (1 m/s, `run` 2.1). Harder to see, and behind a wall of 1 m out of sight. */
+    crouch: boolean;
     /** Weapon or tool ready in both hands (1) or carried at rest (0). */
     ready: number;
+    /** Walk with a character: 'cool', 'old', 'limp', 'drunk', 'zombie', 'tactical', ...; null for their own. */
+    gait(name: string | null): void;
+    // ---- things and places
+    /** Sits down on a thing or at a place. */
+    sit(on: Object3D | Place, facing?: Facing): Done;
+    /** Gets into a vehicle's seat (hands on the wheel as 'driver'), or onto any object with the eyes at a point of it. null: gets out, beside the door. */
+    ride(on: Vehicle | Object3D | null, seat?: 'driver' | 'passenger' | Object3D | [number, number, number]): Done;
+    /** Stretches an arm out towards something and looks there: over there! */
+    pointAt(what: Target | Place | null, o?: { seconds?: number }): Done;
     /** Looks there for a moment, then goes back to what it was watching. */
     glanceAt(what: Target | Place, seconds?: number): void;
+    /** What the hand holds. */
+    holding(hand?: 'right' | 'left'): Object3D | null;
+    /** Lets go of what is in the hand; it falls to the ground. */
+    drop(hand?: 'right' | 'left'): Object3D | null;
+    /** 'walk', 'talk', 'stand', 'down', 'wounded' or the name of the act. */
+    readonly busy: string;
+    readonly voice: string;
   }
   interface PeoplePart {
-    /** A sound people notice: 1 is a shot, 0.3 running feet, 0.1 a walk. */
+    /** Soldiers, a police team, a gang: people who act together. They follow, cover each other, take care of their wounded and need no further code. */
+    squad(members: readonly Person[], o?: SquadOptions): Squad;
+    /** A sound people notice: 1 is a shot (60 m), 0.3 running feet, 0.1 a walk. */
     noise(at: Vector3, loud: number, what?: string, by?: unknown): void;
-    crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; /** What they all face, for those who watch or cheer. */ look?: Place }): Object3D;
+  }
+  /**
+   * They keep apart, go from cover to cover under fire while the others shoot, call out what they see, make way for the leader in doors and corridors, catch up
+   * unseen when left behind, and never fire along a line with the leader, each other or anybody uninvolved in it. Whoever attacks one of them or the leader is their enemy by itself.
+   */
+  interface Squad {
+    /** Everybody, the wounded and the dead too. */
+    readonly members: readonly Person[];
+    /** Those on their feet. */
+    readonly standing: readonly Person[];
+    /** Whom they follow and protect; may be changed. */
+    leader: Target | null;
+    formation: Formation;
+    /** The nearest enemy one of them sees right now: `yield () => squad.contact`. */
+    readonly contact: Target | null;
+    /** Goes with the leader in formation: how a squad begins. Under fire they go from cover to cover beside him. */
+    follow(leader?: Target): void;
+    /** All go there; when there is an enemy in turns, some run to the next cover while the others shoot. Done when everybody standing has arrived. They stay there until the next order. */
+    goTo(to: Place, o?: { run?: boolean }): Done;
+    /** Each finds a place with cover near by (or near `at`) and watches another way, towards the enemy if there is one. Done when all are in place. */
+    hold(at?: Place): Done;
+    /** Goes for them, wherever they are; without `foes` for everybody who fights them. Done when all of those are dead, wounded or have given up, or when none of the squad is left standing: look at `standing.length`. */
+    attack(foes?: Target | Squad | readonly (Target | Squad)[]): Done;
+    /**
+     * Lines up beside the door, opens it or kicks it in, and goes from room to room, one man to a room. `first`: 'squad' goes in ahead of the leader, 'leader' waits
+     * until he is inside. Takes what g.place.house(), rowhouse(), cabin(), rooms(), office() ... return, or a house of your own as { door, rooms }: a place outside the
+     * door and one inside each room. Done when every room has been seen (a house of nine rooms on two floors takes them half a minute).
+     */
+    enter(house: Built | { door: Place; rooms: readonly Place[] }, o?: { first?: 'squad' | 'leader' }): Done;
+    /** They take cover and aim, but nobody fires, whatever happens. `ceaseFire(false)` or `attack()` lifts it. */
+    ceaseFire(on?: boolean): void;
+    /** The first of them who can says it, those named in `by` before the others: nobody speaks when he is dead. */
+    say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: boolean; by?: Person | readonly Person[] }): Done;
+    /**
+     * 'contact' (enemy, who saw him): the first sight after a quiet time. 'hit' (who) and 'down' (who: `who.alive` tells wounded from dead), 'up' (who): is on his
+     * feet again. 'clear' (one of them): nobody left to fight, or nobody seen for 15 s; after `enter`, once, when the house is theirs.
+     */
+    on(event: 'contact', fn: (enemy: Target, by: Person) => void): void;
+    on(event: 'hit' | 'down' | 'up' | 'clear', fn: (who: Person) => void): void;
+    /** Takes somebody in; he leaves the squad he was in. */
+    add(member: Person): void;
+    /** Lets somebody go his own way, or all of them: weapon down, free for other orders. */
+    release(member?: Person): void;
   }
 }
 
@@ -126,10 +199,54 @@ export class People implements PeoplePart, Hittable {
     for (const p of this.all) { if (p === by || !p.alive || !p.mind?.heard) continue; const d = p.position.distanceTo(at), far = loud * 60; if (d > far || (d > far * 0.5 && !this.g.world.sees(ear.copy(p.position).setY(p.position.y + 1.6), at))) continue; p.mind.heard(at, loud, what, by); }
     if (what === 'shot') for (const c of this.crowds) c.scare(at);
   }
-  /** A round flies past: it frightens those it was meant for. */
-  passing(from: Vector3, dir: Vector3, by: unknown): void {
-    for (const q of this.all) { if (q === by || !(q.mind instanceof Fighter) || !q.mind.foes.some((f) => f.who === by)) continue; spot.copy(q.position).setY(q.position.y + 1.2).sub(from); const k = spot.dot(dir); if (k <= 0 || k > 90) continue; const d = spot.addScaledVector(dir, -k).length(); if (d < 1.3) q.mind.passed(d); }
+  /** A round flies past: it frightens those it was meant for, and makes an enemy of whoever fires that close to somebody's head. */
+  passing(from: Vector3, dir: Vector3, by: Target): void {
+    for (const q of this.all) {
+      if (q === by || !(q.mind instanceof Fighter)) continue; const foe = q.mind.foes.some((f) => this.same(f.who, by)); if (!foe && this.allied(q, by)) continue;
+      spot.copy(q.position).setY(q.position.y + 1.2).sub(from); const k = spot.dot(dir); if (k <= 0 || k > 90) continue; const d = spot.addScaledVector(dir, -k).length(); if (d > (foe ? 1.3 : 0.9)) continue; if (!foe) q.mind.know(by); q.mind.passed(d);
+    }
   }
+  /** The player and the body he wears are one and the same. */
+  private same(a: unknown, b: unknown): boolean { if (a === b) return true; const pl = (this.g as any).made?.get('player'); return !!pl?.person && ((a === pl && b === pl.person) || (b === pl && a === pl.person)); }
+  /** Is this one out to get that one? `b` may be g.player or the body he wears. */
+  hostile(a: Person, b: unknown): boolean { return a.mind instanceof Fighter && !a.mind.done && a.mind.foes.some((f) => this.same(f.who, b)); }
+  /** On the same side: in one squad, or armed against the same enemy and not against each other. */
+  allied(a: Person, b: unknown): boolean {
+    if (this.squads.some((s) => s.has(a) && s.has(b))) return true; const m = a.mind, n = (b as Person | null)?.mind;
+    return m instanceof Fighter && n instanceof Fighter && !this.hostile(a, b) && !this.hostile(b as Person, a) && m.foes.some((f) => n.foes.some((x) => this.same(x.who, f.who)));
+  }
+  /** Who stands where a shot came from, unless he is on the same side. */
+  shooterAt(from: Vector3, me: Person): Target | null {
+    let best: Target | null = null, d = 1.7; const look = (t: Target, p: Vector3) => { const c = (t as any).chest as Vector3 | undefined, e = c instanceof Vector3 ? c.distanceTo(from) : Math.hypot(p.x - from.x, p.y + 1.2 - from.y, p.z - from.z); if (e < d && !this.allied(me, t)) { d = e; best = t; } };
+    const pl = this.player; if (pl) look(pl, pl.position); for (const q of this.all) if (q !== me && q.alive && !q.driven && q.mind instanceof Fighter) look(q, q.position); return best;
+  }
+  /**
+   * Somebody who must not be hit stands in the line of fire. With `beyond` they are careful: nobody within half a metre of where the round goes (elbows stick out), nor so many metres
+   * behind the enemy, and whoever ducks may get up at any moment. Without, only those are spared who would really be hit.
+   */
+  inLine(me: Person, from: Vector3, dir: Vector3, far: number, foes: readonly { who: unknown }[], beyond = 0): boolean {
+    const flat = dir.x * dir.x + dir.z * dir.z, near = (p: Vector3, tall: number, wide = beyond ? 0.46 : 0.22): boolean => {
+      if (flat < 1e-6) return false; const dx = p.x - from.x, dz = p.z - from.z, k = (dx * dir.x + dz * dir.z) / flat; if (Math.hypot(dx, dz) < 0.36 && from.y > p.y && from.y < p.y + tall) return true; /* the muzzle is in his ribs */ if (k < 0.25 || k > far + beyond || Math.hypot(dx - dir.x * k, dz - dir.z * k) > wide + (beyond ? Math.min(0.35, k * 0.01) : 0)) return false;
+      const h = from.y + dir.y * k - p.y; return h > -0.25 && h < tall + (beyond ? 0.25 : 0.05) && (k < far || !this.g.world.ray(from, dir, k, { people: false })); // behind the enemy only as far as the round flies
+    };
+    for (const q of this.all) if (q !== me && q.alive && !q.driven && !(standing(q) && foes.some((f) => f.who === q)) && (q.wounded ? near(q.position, 1, 0.9) : near(q.position, beyond || !(q.crouching || /cower|crouch|kneel|lie/.test(q.busy)) ? 1.75 : 1.15))) return true;
+    const pl = this.player as any; return !!pl && !foes.some((f) => this.same(f.who, pl)) && near(pl.position, 1.75);
+  }
+  /** Bodies are solid: whoever is walked into makes room. Where he cannot, the player gets no further, but not for long: in a corner one of the two has to get by. */
+  private solid(dt: number): void {
+    const all = this.all; for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
+      const a = all[i].position, b = all[j].position, dx = b.x - a.x; if (dx > 0.4 || dx < -0.4) continue; const dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.4 || d < 1e-4 || Math.abs(a.y - b.y) > 1.5 || !all[i].solid || !all[j].solid || all[i].squeezing || all[j].squeezing) continue;
+      const k = (0.4 - d) / 2; all[i].shift(-dx / d, -dz / d, k); all[j].shift(dx / d, dz / d, k);
+    }
+    const pl = this.player as any; if (!pl || pl.vehicle || pl.alive === false) return; const at = pl.position as Vector3;
+    for (const p of this.all) {
+      if (!p.solid || Math.abs(p.position.y - at.y) > 1.5) continue; const dx = p.position.x - at.x, dz = p.position.z - at.z, d = Math.hypot(dx, dz), lack = 0.46 - d; if (lack <= 0 || d < 1e-4) { p.pressed = Math.max(0, p.pressed - dt); continue; }
+      if (p.pressed > 1.2) { if ((p.pressed += dt) > 2.4) p.pressed = 0; continue; }
+      const x = dx / d, z = dz / d, far = p.shift(x, z, lack); if (far >= lack - 0.01) continue; p.pressed += dt; if (this.g.world.sees(ear.set(at.x, at.y + 0.9, at.z), spot.set(at.x - x * (lack - far + 0.3), at.y + 0.9, at.z - z * (lack - far + 0.3)))) { at.x -= x * (lack - far); at.z -= z * (lack - far); }
+    }
+  }
+  readonly squads: Team[] = [];
+  squad(members: readonly Contract[], o: SquadOptions = {}): Team { const s = new Team(this.g, this, members as Person[], o); this.squads.push(s); return s; }
   /** Tells everybody on the same side who the enemy is and where. */
   alarm(p: Person, foe: Target): void { for (const q of this.all) if (q !== p && q.mind instanceof Fighter && q.position.distanceTo(p.position) < 26 && q.mind.foes.some((f) => f.who === foe)) q.mind.heard((foe as any).position.clone(), 0.6, 'call'); }
   /** Rough light at a place in lux: day, and at night every lamp near by. Enough to tell who stands in the dark. */
@@ -142,11 +259,11 @@ export class People implements PeoplePart, Hittable {
   /** The player makes noise like everybody else: steps by speed, and shots. */
   private listenToPlayer(dt: number): void {
     const p = this.player as any; if (!p?.alive || !this.all.some((q) => q.mind)) return; const v = p.speed ?? 0; if (v > 0.6 && (this.stepIn -= dt) <= 0) { this.stepIn = 0.42; this.noise(p.position, p.crouching ? 0.03 : v > 3 ? 0.3 : 0.1, 'step', p); }
-    const w = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number } | null | undefined; if (w && this.gun.id === w.id && w.rounds < this.gun.rounds) { ear.copy(p.position).setY(p.position.y + 1.3); const at = ear.clone(), aim = p.person?.body?.aim as Vector3 | undefined; this.noise(at, 1, 'shot', p); if (aim) this.passing(at, spot.copy(aim).sub(at).normalize().clone(), p); } this.gun = w ? { id: w.id, rounds: w.rounds } : { id: '', rounds: 0 };
+    const w = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number } | null | undefined; if (w && this.gun.id === w.id && w.rounds < this.gun.rounds) { ear.copy(p.position).setY(p.position.y + 1.3); const at = ear.clone(), aim = p.person?.body?.aim as Vector3 | undefined; this.noise(at, 1, 'shot', p); if (aim) this.passing(at, ear.copy(aim).sub(at).normalize().clone(), p); } this.gun = w ? { id: w.id, rounds: w.rounds } : { id: '', rounds: 0 };
   }
   private stepIn = 0; private gun = { id: '', rounds: 0 };
 
-  step(dt: number): void { (this.camera.position as Vector3).copy(this.g.engine.eye.position); this.listenToPlayer(dt); for (const p of [...this.all]) p.step(dt); for (const c of this.crowds) c.step(dt); }
+  step(dt: number): void { (this.camera.position as Vector3).copy(this.g.engine.eye.position); this.listenToPlayer(dt); for (const s of this.squads) s.step(dt); for (const p of [...this.all]) p.step(dt); this.solid(dt); for (const c of this.crowds) c.step(dt); }
   frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); for (const c of this.crowds) c.frame(); }
-  end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; (this.g.world as World).hittables.delete(this); }
+  end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }

@@ -19,8 +19,10 @@ export class Limp {
   private p: Float64Array; private o: Float64Array; private len: number[]; private fold: number[]; private side = 1;
   private body: Body; private world: World;
   private still = 0;
+  /** Seconds since it has come down on something. */
+  private lain = 0;
   private tone: Float64Array;
-  private a = new Vector3(); private b = new Vector3(); private floor = new Float64Array(POINTS.length).fill(-1e9); private turn = 0;
+  private a = new Vector3(); private b = new Vector3(); private floor = new Float64Array(POINTS.length).fill(-1e9); private lowest = new Float64Array(POINTS.length); private turn = 0;
 
   /** `push` is a speed given to the part nearest to `at`. */
   constructor(body: Body, world: World, velocity: Vector3, push: Vector3, at: Vector3 | null) {
@@ -36,19 +38,21 @@ export class Limp {
     body.limp = (sk) => this.pose(sk);
   }
   /** Moved by the game: comes to rest again where it is put. */
-  shift(by: Vector3): void { for (let i = 0; i < this.p.length; i += 3) for (const q of [this.p, this.o]) { q[i] += by.x; q[i + 1] += by.y; q[i + 2] += by.z; } this.done = false; this.still = 0; this.age = Math.min(this.age, 5); }
+  shift(by: Vector3): void { for (let i = 0; i < this.p.length; i += 3) for (const q of [this.p, this.o]) { q[i] += by.x; q[i + 1] += by.y; q[i + 2] += by.z; } this.done = false; this.still = 0; this.lain = 0; this.age = Math.min(this.age, 5); }
   step(dt: number): void {
     if (this.done) return;
     this.age += dt;
     const { p, o, floor } = this, n = POINTS.length; let moved = 0;
+    // Once it lies on something, every movement dies away: on stairs and between boxes there would always be something left to slide on.
+    let on = 0; for (let i = 0; i < n; i++) if (p[i * 3 + 1] < floor[i] + POINTS[i][1] + 0.03) on++; if (on > 2) this.lain += dt; const calm = Math.min(1, Math.max(0, (this.lain - 0.9) / 1.3)), live = 1 - calm;
     for (let i = 0; i < n; i++) {
-      const k = i * 3, drag = 0.995, x = p[k], y = p[k + 1], z = p[k + 2]; let vx = (x - o[k]) * drag, vy = (y - o[k + 1]) * drag, vz = (z - o[k + 2]) * drag;
+      const k = i * 3, drag = 0.995 - 0.14 * calm, x = p[k], y = p[k + 1], z = p[k + 2]; let vx = (x - o[k]) * drag, vy = (y - o[k + 1]) * drag, vz = (z - o[k + 2]) * drag;
       const r = POINTS[i][1];
       if (y < floor[i] + r + 0.012) { const f = Math.exp(-dt * 9); vx *= f; vz *= f; if (vy < 0 && vy > -0.01) vy = 0; } // cloth on the ground does not slide far
       const l = Math.hypot(vx, vy, vz), max = 0.25; if (l > max) { vx *= max / l; vy *= max / l; vz *= max / l; }
       o[k] = x; o[k + 1] = y; o[k + 2] = z; p[k] = x + vx; p[k + 1] = y + vy - 9.81 * dt * dt; p[k + 2] = z + vz; moved = Math.max(moved, l);
       // Walls and furniture.
-      if (l > 0.012) { const hit = this.world.ray(this.a.set(x, y, z), this.b.set(vx, vy, vz), l + r, { people: false }); if (hit && hit.normal.y < 0.6) { const into = (p[k] - hit.point.x) * hit.normal.x + (p[k + 1] - hit.point.y) * hit.normal.y + (p[k + 2] - hit.point.z) * hit.normal.z; if (into < r) { p[k] += hit.normal.x * (r - into); p[k + 1] += hit.normal.y * (r - into); p[k + 2] += hit.normal.z * (r - into); } } }
+      if (l > 0.012) { const hit = this.world.ray(this.a.set(x, y, z), this.b.set(vx, vy, vz), l + r, { people: false }); if (hit && hit.normal.y < 0.6) { const into = (p[k] - hit.point.x) * hit.normal.x + (p[k + 1] - hit.point.y) * hit.normal.y + (p[k + 2] - hit.point.z) * hit.normal.z; if (into < r) { p[k] += hit.normal.x * (r - into); p[k + 1] += hit.normal.y * (r - into); p[k + 2] += hit.normal.z * (r - into); const q = hit.normal, out = (p[k] - o[k]) * q.x + (p[k + 1] - o[k + 1]) * q.y + (p[k + 2] - o[k + 2]) * q.z; if (out > 0) { o[k] += q.x * out; o[k + 1] += q.y * out; o[k + 2] += q.z * out; } } } }
     }
     // The ground under a third of the points each step: it does not change that fast.
     for (let i = this.turn++ % 3; i < n; i += 3) { const k = i * 3; floor[i] = this.world.ground(p[k], p[k + 2], p[k + 1] + 0.35).y; }
@@ -56,17 +60,18 @@ export class Limp {
     const tone = Math.max(0, 0.5 - this.age) * 0.16;
     if (tone > 0) for (let i = 1; i < n; i++) for (let a = 0; a < 3; a++) { const want = p[a] + (this.tone[i * 3 + a] - this.tone[a]); p[i * 3 + a] += (want - p[i * 3 + a]) * tone * (a === 1 ? 0.5 : 1); }
     // Nobody sits up without strength: the trunk goes over to one side.
-    const up = p[C * 3 + 1] - p[H * 3 + 1]; if (this.age > 0.35 && up > 0.12) { const x = p[LS * 3] - p[RS * 3], z = p[LS * 3 + 2] - p[RS * 3 + 2], q = (this.side * Math.min(1, up / 0.35) * 5 * dt * dt) / (Math.hypot(x, z) || 1); for (const i of [C, HD, LS, RS]) { p[i * 3] += x * q; p[i * 3 + 2] += z * q; } }
-    const slack = Math.min(1, Math.max(0, (this.age - 0.25) / 0.9));
+    const up = p[C * 3 + 1] - p[H * 3 + 1]; if (this.age > 0.35 && up > 0.12) { const x = p[LS * 3] - p[RS * 3], z = p[LS * 3 + 2] - p[RS * 3 + 2], q = (this.side * live * Math.min(1, up / 0.35) * 5 * dt * dt) / (Math.hypot(x, z) || 1); for (const i of [C, HD, LS, RS]) { p[i * 3] += x * q; p[i * 3 + 2] += z * q; } }
+    const slack = Math.min(1, Math.max(0, (this.age - 0.25) / 0.9)), lowest = this.lowest;
+    for (let i = 0; i < n; i++) lowest[i] = Math.min(floor[i] + POINTS[i][1], o[i * 3 + 1] + 0.005 + 0.03 * live); // whatever begins inside a box comes out of it slowly
     for (let it = 0; it < 8; it++) {
       RODS.forEach(([i, j, s], c) => this.rod(i, j, this.len[c], s));
       FOLDS.forEach(([i, , j, tight, loose], c) => { const a = i * 3, b = j * 3, least = this.fold[c] * (tight + (loose - tight) * slack), d = Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]); if (d < least) this.rod(i, j, least, 0.35); });
-      for (let i = 0; i < n; i++) { const k = i * 3 + 1, g = floor[i] + POINTS[i][1]; if (p[k] < g) p[k] = g; }
+      for (let i = 0; i < n; i++) { const k = i * 3 + 1; if (p[k] < lowest[i]) { p[k] = lowest[i]; if (o[k] < lowest[i]) o[k] = lowest[i]; } } // set right, but not thrown up
     }
     // Knees bend forwards, elbows do not bend back.
-    this.front(vF); for (const [h, k, f] of [[LH, LK, LF], [RH, RK, RF]]) { const mx = (p[h * 3] + p[f * 3]) / 2, my = (p[h * 3 + 1] + p[f * 3 + 1]) / 2, mz = (p[h * 3 + 2] + p[f * 3 + 2]) / 2, d = (p[k * 3] - mx) * vF.x + (p[k * 3 + 1] - my) * vF.y + (p[k * 3 + 2] - mz) * vF.z; if (d < 0.02) { const q = (0.02 - d) * 0.35; p[k * 3] += vF.x * q; p[k * 3 + 1] += vF.y * q; p[k * 3 + 2] += vF.z * q; } }
-    this.still = moved < 0.0035 ? this.still + dt : 0;
-    if ((this.still > 0.4 && this.age > 0.8) || this.age > 7) this.done = true;
+    this.front(vF); for (const [h, k, f] of [[LH, LK, LF], [RH, RK, RF]]) { const mx = (p[h * 3] + p[f * 3]) / 2, my = (p[h * 3 + 1] + p[f * 3 + 1]) / 2, mz = (p[h * 3 + 2] + p[f * 3 + 2]) / 2, d = (p[k * 3] - mx) * vF.x + (p[k * 3 + 1] - my) * vF.y + (p[k * 3 + 2] - mz) * vF.z; if (d < 0.02) { const q = (0.02 - d) * 0.35 * live; p[k * 3] += vF.x * q; p[k * 3 + 1] += vF.y * q; p[k * 3 + 2] += vF.z * q; } }
+    this.still = moved < 0.0035 + 0.003 * calm ? this.still + dt : 0;
+    if ((this.still > 0.4 && this.age > 0.8) || this.lain > 2.7 || this.age > 7) this.done = true;
   }
   /** Which way the hips face. */
   private front(out: Vector3): void { const p = this.p; vX.set(p[LH * 3] - p[RH * 3], p[LH * 3 + 1] - p[RH * 3 + 1], p[LH * 3 + 2] - p[RH * 3 + 2]); vY.set(p[C * 3] - p[H * 3], p[C * 3 + 1] - p[H * 3 + 1], p[C * 3 + 2] - p[H * 3 + 2]); out.crossVectors(vX, vY).normalize(); }

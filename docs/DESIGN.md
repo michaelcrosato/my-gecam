@@ -70,6 +70,14 @@ Everything that makes, blocks or bounces light is an ordinary three.js mesh in `
 builds the ray structures by itself. A game that adds its own mesh, with its own geometry, gets lit, shadowed, reflected,
 collided with and filmed like everything else.
 
+The sky is physical (air, haze, ozone) and its clouds are a lit volume (`light/clouds.ts`). They are marched twice: coarsely into the
+512 x 256 map that lights the world and shows in reflections, and per pixel at half size for what the lens sees directly, so they stay
+sharp through a long zoom.
+
+Two questions sound alike and have different answers. `g.world.sees(a, b)` asks what is **solid** (bullets, minds, footing).
+`g.engine.clear(a, b)` asks what is **drawn**, exact to the triangle, by walking the ray tracer's own trees in main memory; cameras that
+look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones.
+
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
 
@@ -90,8 +98,19 @@ a second cameraman are just more views.
 | `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
 | `sound/` | `g.sound` | Library sounds in space, engines, voices, room acoustics, microphone and tape |
 
-`tools/` holds the command line (`gecam new|find|dev|shot|play|film|check|build|test`), `library/` the assets with
+`tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|sound|screens|voices|build|test`), `library/` the assets with
 `index.json`, `games/` the games, `tests/` the engine's tests.
+
+## Places side by side
+
+A generated place that brings its own ground reports its yard with `g.world.claim(new Claim(...))` (`world/claims.ts`). Nature yields to
+it, whichever was built first: its land is level at the yard and lies below it, nothing grows there, and the hills at a wood's rim do not
+bury the neighbour's meadow (`Ground.beside`, `yields()` in `place/nature`). A new kind of place needs only the one line with `claim`.
+
+## Who is playing
+
+`g.demo` is true on the title screen only; `g.auto` whenever the autopilot has the controls, so also in `gecam play`, `shot`, `film` and in
+tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`.
 
 ## Opening it up
 
