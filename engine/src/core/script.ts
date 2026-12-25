@@ -6,7 +6,7 @@ import { fail } from './errors.ts';
  * Yield a number to wait that many seconds, a function to wait until it is true, or anything with `done` to wait for it.
  */
 export type Wait = number | (() => unknown) | { readonly done: boolean } | null | undefined | void;
-export type Sequence = Generator<Wait, unknown, unknown>;
+export type Sequence = Generator<Wait, unknown, any> | Generator<any, any, any>;
 
 export class Running {
   done = false;

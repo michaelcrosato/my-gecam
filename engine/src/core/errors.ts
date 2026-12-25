@@ -101,7 +101,7 @@ export function options<T extends object>(where: string, input: T | undefined, r
 function describe(v: unknown): string {
   if (typeof v === 'number') return Number.isNaN(v) ? 'NaN (a calculation went wrong before this call)' : String(v);
   if (typeof v === 'string') return `"${v}"`;
-  if (Array.isArray(v)) return v.some((n) => typeof n === 'number' && !Number.isFinite(n)) ? `[${v.join(', ')}], which holds a broken number` : `an array of ${v.length}`;
+  if (Array.isArray(v)) return v.some((n) => typeof n === 'number' && !Number.isFinite(n)) ? `[${v.join(', ')}], which holds a broken number` : v.length > 6 ? `an array of ${v.length}` : `[${v.map((x) => (x === undefined ? 'undefined' : typeof x === 'object' && x !== null ? (Array.isArray(x) ? '[...]' : 'an object') : JSON.stringify(x))).join(', ')}]`;
   return v === null ? 'null' : `a ${typeof v}`;
 }
 function example(spec: string): string {

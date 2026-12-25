@@ -108,7 +108,7 @@ export class VirtualSource {
   /** Button (0/1, true/false) or axis (-1..1). Stays until changed. */
   set(action: string, value: number | boolean): void {
     const a = this.input.need(action, ['button', 'axis'], `${this.name}.set`);
-    const v = needNumber(`${this.name}.set('${action}')`, Number(value), a.type === 'button' ? 0 : -1, 1);
+    const v = Math.min(1, Math.max(a.type === 'button' ? 0 : -1, needNumber(`${this.name}.set('${action}')`, Number(value), -1e6, 1e6))); // further than all the way does not go
     if (v === 0) this.values.delete(action); else this.values.set(action, v);
   }
   /** Presses a button for one frame, or for some seconds. */
@@ -116,7 +116,7 @@ export class VirtualSource {
   /** Stick position, y forward. Stays until changed. */
   vector(action: string, x: number, y: number): void {
     this.input.need(action, ['vector'], `${this.name}.vector`);
-    needNumber(`${this.name}.vector x`, x, -1.001, 1.001); needNumber(`${this.name}.vector y`, y, -1.001, 1.001);
+    const l = Math.max(1, Math.hypot(needNumber(`${this.name}.vector x`, x, -1e6, 1e6), needNumber(`${this.name}.vector y`, y, -1e6, 1e6))); x /= l; y /= l; // a stick ends at its rim
     if (x === 0 && y === 0) this.vectors.delete(action); else this.vectors.set(action, { x, y });
   }
   /** Turns the view by this many radians, once. */
@@ -404,7 +404,8 @@ export class Input<A extends Record<string, ActionDef>> {
     }
     if (types && !types.includes(a.type)) {
       const how = { button: `pressed('${name}') or held('${name}')`, axis: `value('${name}')`, vector: `vector('${name}')`, look: `look('${name}')` }[a.type];
-      throw new InputError(`${call}('${name}'): "${name}" is a '${a.type}' action.`, `Read it with input.${how}.`);
+      const press = { button: `press('${name}') or set('${name}', true)`, axis: `set('${name}', 0.5)`, vector: `vector('${name}', x, y)`, look: 'look(x, y)' }[a.type];
+      throw new InputError(`${call}('${name}'): "${name}" is a '${a.type}' action.`, /^(bot|touch)\./.test(call) ? `Move it with pad.${press}.` : `Read it with input.${how}.`);
     }
     return a;
   }

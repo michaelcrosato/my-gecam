@@ -279,7 +279,8 @@ test('mistakes explain themselves', () => {
   explains(() => (input as any).rumble({ power: 1 }), /power/, /strong, weak/);
   explains(() => input.captureMouse(null as any), /needs a page/, /input\.bot/);
   explains(() => input.bind('fire', { pad: 'cross' }), /already belongs to "jump"/, /rebind\(\)/);
-  explains(() => input.bot.vector('move', 0, 5), /outside/, /-1/);
+  explains(() => input.bot.vector('move', 0, NaN), /NaN/, /number/); input.bot.vector('move', 3, 4); assert.ok(Math.abs(Math.hypot(input.bot.readVector('move')!.x, input.bot.readVector('move')!.y) - 1) < 1e-9, 'a stick ends at its rim'); input.bot.vector('move', 0, 0);
+  explains(() => input.bot.set('move', 1), /vector/, /pad\.vector/);
   explains(() => playScript(input, [{ at: 0, hold: 'move', value: [0, 1] }]), /without a duration/, /for: 0\.5/);
   explains(() => playScript(input, [{ at: 0, press: 'jmp' }]), /no such action/, /'jump'/);
   const idle = createInput({ actions: presets.walk(), env: { window: null, document: null, getGamepads: () => [], storage: null } });

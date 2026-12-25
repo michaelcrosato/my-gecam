@@ -19,25 +19,13 @@ const gameDir = () => {
 };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
-const FLAGS = { help: 'types', find: 'kind max', look: 'out', check: '', new: 'like', shot: 'at demo title phone seed set out', film: 'from to every demo title phone seed set out', play: 'seconds seed log runs pictures set out phone', sound: 'from to seed set', screens: 'phone set', voices: 'fresh set', build: 'out seconds set', test: 'set' };
+const FLAGS = { help: 'types', find: 'kind max', look: 'out', check: '', new: 'like', shot: 'at demo title phone seed set out log', film: 'from to every demo title phone seed set out log', play: 'seconds seed log runs pictures set out phone', sound: 'from to seed set', screens: 'phone set', voices: 'fresh set', build: 'out seconds set', test: 'set' };
 /** --set scene=house,foes=0 */
 const settings = () => Object.fromEntries(String(flags.set ?? '').split(',').filter(Boolean).map((p) => { const i = p.indexOf('='); return i < 0 ? [p.trim(), 'true'] : [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
 const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
 const journal = (list, max = 40) => { if (flags.log) max = 1e9; const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more: --log shows all of it`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
 
-const commands = {
-  async help() {
-    for (const topic of rest) {
-const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
-      if (/^places?$/.test(topic)) { console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).'); continue; }
-      if (topic.includes('.')) { const { callOf } = await import('./lib/types.mjs'), [a, b] = topic.replace(/^g\./, '').split('.'), t = callOf(dirs[a] ?? dirs[a + 's'] ?? { game: 'core', g: 'core', pad: 'core', autopilot: 'core', person: 'people', squad: 'people', crowd: 'people', vehicle: 'vehicles', car: 'vehicles', plane: 'vehicles/flight', route: 'place/roads', track: 'place/roads', camera: 'camera', weapon: 'action' }[a] ?? a, b); if (!t.text) oops(`there is no call "${b}" in ${a}`, t.near ? `did you mean ${t.near}? All of them: ./gecam help ${a}` : `see ./gecam help ${a}`); console.log(t.text + '\n'); continue; }
-      const part = dirs[topic] ?? dirs[topic + 's'] ?? (/^(vehicle|sound|camera|light|building|road)$/.test(topic) ? dirs[topic + 's'] ?? { vehicle: 'vehicles' }[topic] : null) ?? { person: 'people', game: 'core', autopilot: 'core' }[topic] ?? topic, f = path.join(ROOT, 'engine/src', part, 'HELP.md');
-      if (flags.types) { const { typesOf } = await import('./lib/types.mjs'), t = typesOf(part); if (!t) oops(`there are no types for "${topic}"`, 'parts: game buildings nature roads people vehicles flight action camera light sound ui input world'); console.log(t); continue; }
-      if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, 'parts: game (sequences, autopilot), buildings, nature, roads, people, vehicles, flight, action (player, weapons, fx), camera, light (sky, weather), sound, ui, input, world (props)');
-      console.log(`${fs.readFileSync(f, 'utf8').trim()}\n\n(One call with all its options: ./gecam help ${{ buildings: 'place.house', nature: 'place.forest', roads: 'place.expressway', people: 'people.fight', vehicles: 'vehicles.traffic', flight: 'flight.tune', action: 'player.usable', camera: 'cam.film', light: 'sky.change', sound: 'sound.play', ui: 'ui.gauge', world: 'world.ray', game: 'game.run' }[topic] ?? 'ui.gauge'}. Every signature: ./gecam help ${topic} --types. There is no need to read engine/src.)`);
-    }
-    if (rest.length) return;
-    console.log(`gecam - make games that look like real 1980s and 90s footage
+const usage = () => `gecam - make games that look like real 1980s and 90s footage
 
   new <name> [--like walk|shooter|drive|fly|camera]   a new game in games/<name>, ready to run
   find <words>[, <words> ...] [--kind person]         search the library, for several things at once; without words: every id there is
@@ -57,7 +45,22 @@ const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'v
   build <game>                                        one self-contained HTML file
   test [<game>]                                       checks a finished game, or the engine itself
 
-Start with GUIDE.md.`);
+Start with GUIDE.md.`;
+
+const commands = {
+  async help() {
+    for (const topic of rest) {
+const dirs = { cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
+      if (['shot', 'film', 'play', 'screens', 'find', 'look', 'check', 'build', 'test', 'new', 'voices'].includes(topic) || (topic === 'sound' && rest.length === 1 && flags.command)) { const t = usage().split('\n').filter((l) => new RegExp(`^ {2}${topic}\\b|\\.\\.\\. --set|^ {20,}`).test(l)); console.log(`./gecam\n${t.join('\n')}`); continue; }
+      if (/^places?$/.test(topic)) { console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).'); continue; }
+      if (topic.includes('.')) { const { callOf } = await import('./lib/types.mjs'), [a, b] = topic.replace(/^g\./, '').split('.'), t = callOf(dirs[a] ?? dirs[a + 's'] ?? { game: 'core', g: 'core', pad: 'core', autopilot: 'core', person: 'people', squad: 'people', crowd: 'people', vehicle: 'vehicles', car: 'vehicles', plane: 'vehicles/flight', route: 'place/roads', track: 'place/roads', camera: 'camera', weapon: 'action' }[a] ?? a, b); if (!t.text) oops(`there is no call "${b}" in ${a}`, t.near ? `did you mean ${t.near}? All of them: ./gecam help ${a}` : `see ./gecam help ${a}`); console.log(t.text + '\n'); continue; }
+      const part = dirs[topic] ?? dirs[topic + 's'] ?? (/^(vehicle|sound|camera|light|building|road)$/.test(topic) ? dirs[topic + 's'] ?? { vehicle: 'vehicles' }[topic] : null) ?? { person: 'people', game: 'core', autopilot: 'core' }[topic] ?? topic, f = path.join(ROOT, 'engine/src', part, 'HELP.md');
+      if (flags.types) { const { typesOf } = await import('./lib/types.mjs'), t = typesOf(part); if (!t) oops(`there are no types for "${topic}"`, 'parts: game buildings nature roads people vehicles flight action camera light sound ui input world'); console.log(t); continue; }
+      if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, 'parts: game (sequences, autopilot), buildings, nature, roads, people, vehicles, flight, action (player, weapons, fx), camera, light (sky, weather), sound, ui, input, world (props)');
+      console.log(`${fs.readFileSync(f, 'utf8').trim()}\n\n(One call with all its options: ./gecam help ${{ buildings: 'place.house', nature: 'place.forest', roads: 'place.expressway', people: 'people.fight', vehicles: 'vehicles.traffic', flight: 'flight.tune', action: 'player.usable', camera: 'cam.film', light: 'sky.change', sound: 'sound.play', ui: 'ui.gauge', world: 'world.ray', game: 'game.run' }[topic] ?? 'ui.gauge'}. Every signature: ./gecam help ${topic} --types. There is no need to read engine/src.)`);
+    }
+    if (rest.length) return;
+    console.log(usage());
   },
 
   async find() {

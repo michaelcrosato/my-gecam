@@ -225,6 +225,8 @@ export interface CamPart extends System {
   /** Cameras along a track that hand over to each other, as on television. */
   trackside(route: Route, who: Target | (() => Target), o?: { every?: number }): void;
   helicopter(who: Target, o?: { height?: number; distance?: number }): void;
+  /** Whoever holds the camera. Put your own there: `{ step(dt, eye) { eye.position...; eye.quaternion... }, hit(strength) {}, shake: 1, handling: 0 }`. */
+  holder: any;
   /** Hard cut: do anything to the camera inside, and no blur or old light leaks across. */
   cut(change: () => void): void;
   /** 1 = wide. The lens moves at its motor's speed unless `snap`. */
