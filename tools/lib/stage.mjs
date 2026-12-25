@@ -1,7 +1,7 @@
 // Runs a game in headless Chrome straight from its sources, under the control of the command line.
 import fs from 'node:fs'; import path from 'node:path';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
-import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs';
+import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs';
 
 /** Our own frames say nothing to the person who wrote the game: keep the message, and point at the game's own lines. */
 function explain(e, dir, where) {
@@ -46,6 +46,7 @@ export class Stage {
       // The driver's own shader cache survives between runs, which makes every start after the first one quick.
       const cache = path.join(ROOT, '.cache/shaders'); fs.mkdirSync(cache, { recursive: true });
       s.browser = await launch({ gpu, timeout: 240000, env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
+      const { browser } = s; s.unguard = guard(browser.child.pid, ({ bytes }) => { const e = new Error(`the game took ${inGB(bytes)} of memory and was stopped before it could take the computer down\n  Fix: something is made again and again without end: look for a while or for loop that never finishes, and for things that update(), autopilot() or g.every add in every step (props.add, fx, new arrays).`); s.stopped = e; browser.cdp.fail(e); browser.kill(); });
       s.page = await s.browser.newPage({ width, height, seed, mobile, userAgent: mobile ? 'Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/159.0.0.0 Mobile Safari/537.36' : undefined });
       await s.page.goto(s.server.url, { timeout: 60000 });
       if (page) { // the game itself may fail while it builds its world: say so at once instead of waiting for a title that never comes
@@ -57,7 +58,7 @@ export class Stage {
     return s;
   }
   /** First thing that went wrong inside the page, if anything did. */
-  problem() { const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir, this.where)) : null; }
+  problem() { if (this.stopped) return this.stopped; const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir, this.where)) : null; }
   async call(name, ...args) {
     try { const r = await this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args); const p = this.problem(); if (p) throw p; return r; } catch (e) { throw this.problem() ?? new Error(explain(e, this.dir, this.where)); }
   }
@@ -72,5 +73,5 @@ export class Stage {
     let b; if (!over) b = Buffer.from(await this.call('photo', w, h), 'base64'); else try { b = await this.page.screenshot(undefined, { source: 'page' }); } finally { await this.page.eval(() => document.querySelector('#photo')?.remove()); }
     if (file) { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, b); } return b;
   }
-  async close() { await this.browser?.close(); await this.server?.close(); this.free?.(); }
+  async close() { this.unguard?.(); await this.browser?.close(); await this.server?.close(); this.free?.(); }
 }

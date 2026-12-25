@@ -1,5 +1,5 @@
 // The less frequent commands: new, look, build, test.
-import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process';
+import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
 import { bundle, entryOf } from './bundle.mjs'; import { fileOf, loadIndex, mentioned, ROOT, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
@@ -118,7 +118,9 @@ async function sound(c) {
 async function test(c) {
   if (c.rest.length) return testGame(c, c.gameDir());
   const files = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
-  const r = spawnSync(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...files], { cwd: ROOT, env, stdio: 'inherit' }); process.exitCode = r.status ?? 1;
+  const t = spawn(process.execPath, ['--test', '--test-concurrency=4', '--test-reporter=spec', ...files], { cwd: ROOT, env, stdio: 'inherit' }), { guard, inGB } = await import('./guard.mjs');
+  const free = guard(t.pid, ({ pid, bytes }) => { console.log(`(a test took ${inGB(bytes)} of memory and was stopped: it is the file reported as killed)`); try { process.kill(pid, 'SIGKILL'); } catch { /* ended by itself */ } });
+  process.exitCode = await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); free();
 }
 const wrap = (fn) => (c) => fn(c);
 const commands = { new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };
