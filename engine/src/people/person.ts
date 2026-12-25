@@ -374,9 +374,19 @@ export class Person implements Contract {
   get solid(): boolean { return this.alive && !this.driven && !this.seat && !this.seated && !this.hurting && !(this.deed && /^(lie|sleep|fall|get_up|stumble|knocked)/.test(this.deed.name)); }
   /** Seconds for which the player has pushed him where there is no room to give way. */
   pressed = 0;
+  /** What he is doing keeps him where he is: he sits, leans, repairs. Whoever only stands there, hands up or not, can be moved. */
+  private get rooted(): boolean { return !!this.deed && !this.trip && !/^(surrender|cower|hands|wait|guard|stand|idle|watch|talk|wave|point|shout|cheer|clap|laugh|look|smoke|phone|search|nod|shrug)/.test(this.deed.name); }
+  /** Which way he gives way, and how long he remembers that. */
+  private gives: 1 | -1 = 1; private giving = 0;
+  /** Somebody comes straight at him, along (fx, fz) and still (dx, dz) away: a step to the side, the nearer one first, the other when there is a wall. */
+  aside(dx: number, dz: number, fx: number, fz: number, dt: number): void {
+    const off = dz * fx - dx * fz; if (dx * fx + dz * fz < 0.05 || Math.abs(off) > 0.52 || this.trip || this.rooted) return;
+    if (this.g.time > this.giving) this.gives = off >= 0 ? 1 : -1; this.giving = this.g.time + 1.5;
+    const step = Math.min(1.3 * dt, 0.56 - off * this.gives); if (step > 0 && this.shift(-fz * this.gives, fx * this.gives, step) < step * 0.4) this.gives = this.gives === 1 ? -1 : 1;
+  }
   /** Is pushed this far along the ground, or as far as there is room; says how far. Busy hands and feet stay where they are. */
   shift(x: number, z: number, far: number): number {
-    if (this.deed && !this.trip) return 0; const p = this.position, h = this.g.world.ray(tmp.set(p.x, p.y + 0.7, p.z), tmp2.set(x, 0, z), far + 0.26, { people: false }), k = h ? clamp(h.distance - 0.26, 0, far) : far; p.x += x * k; p.z += z * k; return k;
+    if (this.rooted) return 0; const p = this.position, h = this.g.world.ray(tmp.set(p.x, p.y + 0.7, p.z), tmp2.set(x, 0, z), far + 0.26, { people: false }), k = h ? clamp(h.distance - 0.26, 0, far) : far; p.x += x * k; p.z += z * k; return k;
   }
   /** Makes way for somebody: steps this way (m/s) for a moment, whatever else he is doing, without turning round. */
   nudge(x: number, z: number, seconds = 0.4): void { this.push[0] = x; this.push[1] = z; this.push[2] = seconds; }

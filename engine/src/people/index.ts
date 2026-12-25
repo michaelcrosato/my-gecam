@@ -240,7 +240,9 @@ export class People implements PeoplePart, Hittable {
     }
     const pl = this.player as any; if (!pl || pl.vehicle || pl.alive === false) return; const at = pl.position as Vector3;
     for (const p of this.all) {
-      if (!p.solid || Math.abs(p.position.y - at.y) > 1.5) continue; const dx = p.position.x - at.x, dz = p.position.z - at.z, d = Math.hypot(dx, dz), lack = 0.46 - d; if (lack <= 0 || d < 1e-4) { p.pressed = Math.max(0, p.pressed - dt); continue; }
+      if (!p.solid || Math.abs(p.position.y - at.y) > 1.5) continue; const dx = p.position.x - at.x, dz = p.position.z - at.z, d = Math.hypot(dx, dz), lack = 0.46 - d, vx = pl.velocity?.x ?? 0, vz = pl.velocity?.z ?? 0, v = Math.hypot(vx, vz);
+      if (v > 0.4 && d < 0.95) p.aside(dx, dz, vx / v, vz / v, dt);
+      if (lack <= 0 || d < 1e-4) { p.pressed = Math.max(0, p.pressed - dt); continue; }
       if (p.pressed > 1.2) { if ((p.pressed += dt) > 2.4) p.pressed = 0; continue; }
       const x = dx / d, z = dz / d, far = p.shift(x, z, lack); if (far >= lack - 0.01) continue; p.pressed += dt; if (this.g.world.sees(ear.set(at.x, at.y + 0.9, at.z), spot.set(at.x - x * (lack - far + 0.3), at.y + 0.9, at.z - z * (lack - far + 0.3)))) { at.x -= x * (lack - far); at.z -= z * (lack - far); }
     }

@@ -14,7 +14,7 @@ export default game({
     g.weapons.give('pistol', { rounds: 15, spare: 30 });
     g.player.torch = { on: true, battery: 1, drain: 0 };
     g.sound.ambience('city_night');
-    const partner = g.people.add('police_vest', { at: house.spots.street, name: 'Ruiz' }); partner.follow(g.player, { distance: 2.2 });
+    const partner = g.people.add('police_vest', { at: house.spots.street, name: 'Ruiz' }); g.people.squad([partner]);
 
     const s = { partner, house, people: [] as { who: Person; armed: boolean; done: boolean }[] };
     ['living', 'kitchen', 'bedroom'].forEach((room, i) => {
