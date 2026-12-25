@@ -8,6 +8,9 @@ import { roads } from './roads/index.ts';
 type Maker = (g: Game, o?: any) => Built;
 const ALL: Record<string, Maker> = { ...nature, ...roads, ...buildings };
 
+/** Roads and land count their seeds, houses take words: both take both, and the same word is the same place for ever. */
+const numbered = (seed: string): number => { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 1000003; };
+
 /** `g.place.<name>(options)` for every generator. Each lives in its own folder and adds its own types to the contract. */
 export class Places {
   /** Names of generators used so far, as 'place:forest'. */
@@ -16,7 +19,7 @@ export class Places {
   get standing(): Built[] { return this.all.filter((b) => !b.object || b.object.parent); } // what was removed is no longer there
   private all: Built[] = [];
   constructor(g: Game) {
-    for (const name in ALL) (this as any)[name] = (o?: any) => { this.built.add('place:' + name); if (o?.seed === undefined || o.seed === null) (g as any).assets?.open?.add(kitOf(name, o)); const made = ALL[name](g, o); this.all.push(made); return made; };
+    for (const name in ALL) (this as any)[name] = (o?: any) => { this.built.add('place:' + name); if (typeof o?.seed === 'string' && !(name in buildings)) o = { ...o, seed: numbered(o.seed) }; if (o?.seed === undefined || o.seed === null) (g as any).assets?.open?.add(kitOf(name, o)); const made = ALL[name](g, o); this.all.push(made); return made; };
     return new Proxy(this, {
       get: (t, k) => {
         if (k in t || typeof k === 'symbol' || k === 'step' || k === 'frame' || k === 'end') return (t as any)[k];

@@ -13,7 +13,7 @@ import { Sight, television } from './television.ts';
 import { type Section, Works } from './works.ts';
 
 export interface MountainOptions {
-  seed?: number;
+  seed?: number | string;
   /** Length from the foot of one side over the pass to the other. */
   km?: number;
   tunnels?: number;
@@ -81,7 +81,7 @@ function climb(M: Heights, r: Random, metres: number, crest: number, grade: numb
 }
 
 export function mountainRoad(g: Game, opts: MountainOptions = {}): MountainRoad {
-  const o = options('place.mountainRoad', opts, { seed: ['integer', 1], km: ['positive', 6], tunnels: ['integer', 1], style: ['japan|alpine', 'japan'], forest: 'cedar|mixed|autumn?', along: 'array?' }) as MountainOptions & Required<Pick<MountainOptions, 'seed' | 'km' | 'tunnels' | 'style'>>;
+  const o = options('place.mountainRoad', opts, { seed: ['integer', 1], km: ['positive', 6], tunnels: ['integer', 1], style: ['japan|alpine', 'japan'], forest: 'cedar|mixed|autumn?', along: 'array?' }) as MountainOptions & Required<Pick<MountainOptions, 'seed' | 'km' | 'tunnels' | 'style'>> & { seed: number };
   clear.length = 0;
   const r = new Random(o.seed * 13 + 5), along = o.along && course('place.mountainRoad', 'along', o.along, 2), metres = within('place.mountainRoad', 'km', o.km, 1, 16) * 1000, grade = 0.066, slope = 0.44, crest = -((metres / 2) * grade) / slope - 20, h = hills(o.seed * 31 + 7), japan = o.style === 'japan', forest = o.forest ?? (japan ? 'cedar' : 'mixed');
   let plan!: Plan, pins: { i: number; right: boolean }[] = [], y: Float64Array, shape: Heights;

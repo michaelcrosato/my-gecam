@@ -16,7 +16,7 @@ import { type Section, Works } from './works.ts';
 export interface CountryOptions {
   /** Where the road goes: [x, z] or [x, height, z]. Without it a road is made from the seed. */
   along?: readonly Place[];
-  seed?: number;
+  seed?: number | string;
   km?: number;
   /** 'us': yellow middle line, mailboxes, red barns. 'eu': white dashes, hedges, tiled roofs. */
   style?: 'us' | 'eu';
@@ -31,7 +31,7 @@ export interface CountryOptions {
 export type CountryRoad = TwoWayRoad;
 
 export function countryRoad(g: Game, opts: CountryOptions = {}): CountryRoad {
-  const o = options('place.countryRoad', opts, { along: 'array?', seed: ['integer', 1], km: ['positive', 4], style: ['us|eu', 'us'], surface: ['paved|gravel', 'paved'], season: ['summer|autumn', 'summer'], width: ['positive', 6], land: ['boolean', true] }) as CountryOptions & Required<Omit<CountryOptions, 'along'>>;
+  const o = options('place.countryRoad', opts, { along: 'array?', seed: ['integer', 1], km: ['positive', 4], style: ['us|eu', 'us'], surface: ['paved|gravel', 'paved'], season: ['summer|autumn', 'summer'], width: ['positive', 6], land: ['boolean', true] }) as CountryOptions & Required<Omit<CountryOptions, 'along'>> & { seed: number };
   const r = new Random(o.seed * 23 + 9), us = o.style === 'us', paved = o.surface === 'paved', lane = within('place.countryRoad', 'width', o.width, 4.4, 8, 'metres') / 2, long = within('place.countryRoad', 'km', o.km, 0.1, 30) * 1000, half = lane + (paved ? 0.35 : 0.1), h = hills(o.seed * 53 + 1), P = newPose();
   let pts = o.along && course('place.countryRoad', 'along', o.along, 2);
   if (!pts) { pts = [[0, 0]]; let a = r.range(-0.4, 0.4), n = 0; while (n < long) { const l = r.range(110, 330); a = a * 0.75 + r.range(-0.75, 0.75); const p = pts[pts.length - 1]; pts.push([p[0] + Math.sin(a) * l, p[1] - Math.cos(a) * l]); n += l; } }

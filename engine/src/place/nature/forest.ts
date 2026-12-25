@@ -65,7 +65,7 @@ export interface ForestOptions {
   snow?: number;
   /** Bushes, ferns, saplings: 1 = usual. */
   undergrowth?: number;
-  seed?: number;
+  seed?: number | string;
 }
 /** What gives way between the trees, besides the young ones. */
 const SOFT: Record<string, Soft> = { fern: { give: 1, high: 0.6, wide: 0.7, sound: 'leaves' }, tuft: { give: 1, high: 0.5, wide: 0.4, sound: 'grass' }, bush: { give: 0.7, high: 0.95, wide: 0.8, sound: 'leaves' } };

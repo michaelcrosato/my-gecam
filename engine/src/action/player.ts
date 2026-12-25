@@ -346,7 +346,10 @@ export class Player implements PlayerPart {
   private atWheel(dt: number): void {
     const i = this.g.input as any, car = this.vehicle!, can = !this.frozen && this.alive && !car.wrecked, c = car.controls;
     this.position.copy(car.position); this.heading = car.heading;
-    if (this.person) { const at = car.mount('driver').getWorldPosition(from), in_ = this.g.cam.position.distanceTo(at) < 1.3; if (this.person.object.visible === in_) this.person.object.visible = !in_; } // from inside one sees the arms the vehicle brings along
+    if (this.person) { // with his own eyes one sees the arms the vehicle brings along; whoever films from the seat behind sees him
+      const eye = (car as any).data?.points?.eye_driver as [number, number, number] | undefined, at = eye && this.mode === 'drive' ? from.fromArray(eye).applyQuaternion(car.object.quaternion).add(car.object.position) : car.mount('driver').getWorldPosition(from);
+      const own = this.g.cam.position.distanceTo(at) < (eye && this.mode === 'drive' ? 0.32 : 1.3); if (this.person.object.visible === own) this.person.object.visible = !own;
+    }
     if (this.mode === 'drive') {
       c.steer = can ? i.value('steer') : 0; c.throttle = can ? i.value('throttle') : 0; c.brake = can ? i.value('brake') : 0.3;
       if (i.has('handbrake')) c.handbrake = can && i.held('handbrake');

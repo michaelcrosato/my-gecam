@@ -12,7 +12,7 @@ import { type Section, Works } from './works.ts';
 
 export interface ExpresswayOptions {
   /** Another seed is another road. */
-  seed?: number;
+  seed?: number | string;
   /** Length of the loop. */
   km?: number;
   /** How many tunnels; none with style 'bay', which is all bridges over water. */
@@ -68,7 +68,7 @@ function swiftLoop(r: Random, metres: number, style: string, mixed: boolean): { 
 const inBay = (bay: [number, number], a: number) => { const t = (((a - bay[0]) % 6.283185307) + 6.283185307) % 6.283185307; return t < bay[1] - bay[0]; };
 
 export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
-  const o = options('place.expressway', opts, { seed: ['integer', 1], km: ['positive', 16], tunnels: ['integer', 3], lanes: ['integer', 3], style: ['mixed|city|bay', 'mixed'], bends: ['city|mixed|sweeping', 'city'] }) as Required<ExpresswayOptions>, swift = o.bends !== 'city';
+  const o = options('place.expressway', opts, { seed: ['integer', 1], km: ['positive', 16], tunnels: ['integer', 3], lanes: ['integer', 3], style: ['mixed|city|bay', 'mixed'], bends: ['city|mixed|sweeping', 'city'] }) as Required<ExpresswayOptions> & { seed: number }, swift = o.bends !== 'city';
   const lanes = within('place.expressway', 'lanes', o.lanes, 2, 4), metres = within('place.expressway', 'km', o.km, o.bends === 'sweeping' ? 8 : swift ? 10 : 4, 40, swift ? `with bends: '${o.bends}'` : '') * 1000, r = new Random(o.seed * 7 + 3), { plan, bay, stretches } = swift ? swiftLoop(r.fork('plan'), metres, o.style, o.bends === 'mixed') : { ...loop(r.fork('plan'), metres, o.style), stretches: [] as Stretch[] };
   const bare = new RoadLine(plan, { lanes, laneWidth: LANE }), L = bare.length, n = plan.x.length, zones: { from: number; to: number; kind: 'city' | 'bay' | 'tunnel'; fast: boolean }[] = [], tunnels: { from: number; to: number }[] = [];
 

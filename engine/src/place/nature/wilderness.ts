@@ -23,7 +23,7 @@ export interface WildernessOptions {
   strips?: number | readonly (StripKind | { kind: StripKind; name?: string })[]; /** How far apart: 1 = 2.5 to 6 km from strip to strip (one to two minutes in a bush plane), 2 = twice that. Default 1. */ spread?: number; /** Barrel fires along the strips, for dusk and night. Default: when the game starts after sunset. */ lit?: boolean;
   /** Snow lies above this height in metres. Default: what the season asks for. */
   snow?: number;
-  seed?: number;
+  seed?: number | string;
 }
 /** A place to land. */
 export interface Strip {

@@ -19,7 +19,7 @@ export interface TrackOptions {
   points?: readonly Place[];
   /** Metres between the white lines. */
   width?: number;
-  seed?: number;
+  seed?: number | string;
   /** How full the stands are, 0 to 1. */
   crowd?: number;
   /** Oval only: degrees of banking in the turns, 12 to 24, and the length of a lap, 0.9 to 1.6. */
@@ -60,7 +60,7 @@ type XY = readonly [number, number];
 const mirror = (l: XY[], f: number): XY[] => (f > 0 ? l : l.map(([x, y]) => [-x, y] as const).reverse());
 
 export function raceTrack(g: Game, opts: TrackOptions = {}): RaceTrack {
-  const o = options('place.raceTrack', opts, { layout: ['string', 'forest_ring'], points: 'array?', width: ['positive', 12], seed: ['integer', 1], crowd: ['number', 0.95], banking: 'number?', km: 'positive?' }) as Required<Omit<TrackOptions, 'points' | 'banking' | 'km'>> & Pick<TrackOptions, 'points' | 'banking' | 'km'>, own = o.points && course('place.raceTrack', 'points', o.points, 3);
+  const o = options('place.raceTrack', opts, { layout: ['string', 'forest_ring'], points: 'array?', width: ['positive', 12], seed: ['integer', 1], crowd: ['number', 0.95], banking: 'number?', km: 'positive?' }) as Required<Omit<TrackOptions, 'points' | 'banking' | 'km'>> & Pick<TrackOptions, 'points' | 'banking' | 'km'> & { seed: number }, own = o.points && course('place.raceTrack', 'points', o.points, 3);
   const base: Layout = choose('place.raceTrack', 'layout', o.layout, LAYOUTS as Record<string, Layout>, 'Or give your own corner points: points: [[0, 0], [400, 0], [450, 300], ...].');
   within('place.raceTrack', 'crowd', o.crowd, 0, 1);
   if (o.layout === 'oval' && !own) return oval(g, { km: within('place.raceTrack', 'km', o.km ?? 1.1, 0.9, 1.6), banking: within('place.raceTrack', 'banking', o.banking ?? 18, 12, 24, 'degrees'), width: within('place.raceTrack', 'width', opts.width ?? 16, 12, 20, 'metres'), seed: o.seed, crowd: o.crowd });

@@ -21,7 +21,7 @@ export interface AirfieldOptions {
   /** Middle of the runway. */
   at?: Place;
   surface?: 'paved' | 'grass';
-  seed?: number;
+  seed?: number | string;
   /** How many aircraft stand about. */
   parked?: number;
   /** false: no land of its own. The airfield lies on the ground that is there; a meadow makes room for it, elsewhere it gets a level bed with banks. */
@@ -37,7 +37,7 @@ export interface Airfield extends Built {
 }
 
 export function airfield(g: Game, opts: AirfieldOptions = {}): Airfield {
-  const o = options('place.airfield', opts, { length: ['positive', 1100], width: ['positive', 26], heading: ['number', 90], at: ['point', [0, 0]], surface: ['paved|grass', 'paved'], seed: ['integer', 1], parked: ['integer', 6], land: ['boolean', true] }) as Required<AirfieldOptions>;
+  const o = options('place.airfield', opts, { length: ['positive', 1100], width: ['positive', 26], heading: ['number', 90], at: ['point', [0, 0]], surface: ['paved|grass', 'paved'], seed: ['integer', 1], parked: ['integer', 6], land: ['boolean', true] }) as Required<AirfieldOptions> & { seed: number };
   const r = new Random(o.seed * 29 + 17), a = (o.heading * Math.PI) / 180, sx = Math.sin(a), sz = -Math.cos(a), [X0, Z0, given] = xzh(o.at as Place), half = within('place.airfield', 'width', o.width, 8, 80, 'metres') / 2, long = within('place.airfield', 'length', o.length, 200, 4000, 'metres'), paved = o.surface === 'paved', h = hills(o.seed * 7 + 2);
   const w = new Works(g, 'airfield'), yard: Yard = { x: X0, z: Z0, sx, sz, u0: -long / 2 - 30, u1: long / 2 + 30, v0: -half - 25, v1: half + 164 }, bed = o.land ? null : settle(g, w.object, yard, given), Y0 = bed ? bed.y : given ?? 0;
   const strip = (off: number, from: number, to: number, lanes: number, width: number) => { const x: number[] = [], z: number[] = []; for (let d = from; d <= to + 0.1; d += (to - from) / 20) { x.push(X0 + sx * d - sz * off); z.push(Z0 + sz * d + sx * off); } return new RoadLine({ x, z, closed: false }, { lanes, laneWidth: width, y: Y0 }); };

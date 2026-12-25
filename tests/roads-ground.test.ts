@@ -5,6 +5,7 @@ import { BufferGeometry, Group, Mesh, MeshStandardMaterial, PlaneGeometry, Vecto
 import { Random } from '../engine/src/core/random.ts';
 import { Ground, woodland } from '../engine/src/place/nature/ground.ts';
 import { addHeights, yields } from '../engine/src/place/nature/heights.ts';
+import { Places } from '../engine/src/place/index.ts';
 import { roads } from '../engine/src/place/roads/index.ts';
 import { RoadLine } from '../engine/src/place/roads/line.ts';
 import { build, garage, stage, V, visible } from './roads-lab.ts';
@@ -143,4 +144,8 @@ test('a wood keeps its trees off a road through it, a car gets onto it over the 
 for (const [name, make] of [['on a meadow of nature', (g) => { wood(g, 4, 0.45, 640); return roads.airfield(g, { land: false, length: 420, heading: 33, at: [10, -20] }); }], ['before the meadow comes', (g) => { const r = roads.airfield(g, { land: false, length: 420, heading: 33, at: [10, -20] }); wood(g, 4, 0.45, 640); return r; }], ['on an uneven mesh', (g) => { mesh(g, (x, z) => 1.4 * Math.sin(x / 61) + 0.01 * z, 900); return roads.airfield(g, { land: false, length: 420, heading: 33, at: [10, -20] }); }]] as [string, (g: Any) => Any][]) test(`an airfield laid ${name}: level, whole, and its banks can be walked`, () => {
   const g = stage(false), road = make(g), l = road.route, y = l.at(100).point.y; for (let d = -25; d < l.length + 25; d += 5) for (let s = -36; s < 172; s += 4.3) { const p = l.at(d, s).point, h = g.world.ground(p.x, p.z, y + 2); assert.ok(!h.none && h.y > y - 0.13, `a hole at ${d}, ${s}: ${h.none ? 'nothing' : (h.y - y).toFixed(2)}`); assert.ok(!LAND.includes(h.surface) || h.y < y + 0.02, `the old ground comes through at ${d}, ${s}`); const named = g.world.ground(p.x, p.z); assert.ok(named.y > y - 0.13, `[x, z] is under the field at ${d}, ${s}`); }
   for (let k = 0; k < 8; k++) { const d = 30 + k * 48, a = l.at(d, -62).point, e = l.at(d, 6).point, b = { position: V(a.x, g.world.ground(a.x, a.z).y, a.z), velocity: V(0, 0, 0), radius: 0.27, height: 1.78 }, x = e.x - a.x, z = e.z - a.z, L = Math.hypot(x, z); let i = 0; for (; i < 60 * 40 && (b.position.x - a.x) * x + (b.position.z - a.z) * z < L * L; i++) { b.velocity.x = (x / L) * 2.6; b.velocity.z = (z / L) * 2.6; b.velocity.y -= 9.81 / 60; g.world.walk(b, 1 / 60); } assert.ok(i < 60 * 40 && Math.abs(b.position.y - y) < 0.1, `stopped at ${l.nearest(b.position).side.toFixed(1)}, ${d}`); }
+});
+test('a road takes a word for its seed as houses do: the same word is the same road, another word another one', () => {
+  const lay = (seed: unknown) => { const road = (new Places(stage()) as Any).countryRoad({ km: 0.8, seed }); return [0.2, 0.5, 0.9].map((t) => road.route.at(road.route.length * t).point.toArray().map((x: number) => x.toFixed(3)).join(' ')).join(' | '); };
+  assert.equal(lay('route 66'), lay('route 66')); assert.notEqual(lay('route 66'), lay('route 9')); assert.notEqual(lay('route 66'), lay(66)); assert.throws(() => lay(true), /seed/);
 });

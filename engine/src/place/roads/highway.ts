@@ -12,7 +12,7 @@ import { barn, billboard, down, fence, house, overpass, wires } from './roadside
 import { type Section, Works } from './works.ts';
 
 export interface HighwayOptions {
-  seed?: number;
+  seed?: number | string;
   /** Length of the loop. */
   km?: number;
   /** 'desert': sand, mesas, a motel now and then. 'suburb': lamps, sound walls, houses, shops and warehouses. */
@@ -27,7 +27,7 @@ export interface Highway extends Road { height(x: number, z: number): number }
 const LANE = 3.66, INNER = 1.2, OUTER = 3;
 
 export function highway(g: Game, opts: HighwayOptions = {}): Highway {
-  const o = options('place.highway', opts, { seed: ['integer', 1], km: ['positive', 14], scene: ['desert|suburb', 'desert'], lanes: ['integer', 2], along: 'array?' }) as HighwayOptions & Required<Pick<HighwayOptions, 'seed' | 'km' | 'scene' | 'lanes'>>;
+  const o = options('place.highway', opts, { seed: ['integer', 1], km: ['positive', 14], scene: ['desert|suburb', 'desert'], lanes: ['integer', 2], along: 'array?' }) as HighwayOptions & Required<Pick<HighwayOptions, 'seed' | 'km' | 'scene' | 'lanes'>> & { seed: number };
   const desert = o.scene === 'desert', r = new Random(o.seed * 19 + 1), metres = within('place.highway', 'km', o.km, 4, 40) * 1000, lanes = within('place.highway', 'lanes', o.lanes, 2, 5), h = hills(o.seed * 41 + 3), MID = desert ? 7 : 5.5, road = lanes * LANE, C = MID + INNER + road / 2, W = MID + INNER + road + OUTER, P = newPose();
   let plan!: Plan, own: ReturnType<typeof through> | null = null; const along = o.along && course('place.highway', 'along', o.along, 2), given = !!along?.some((p) => p.length > 2);
   if (along) plan = own = through(along, false, 30);

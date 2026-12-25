@@ -29,7 +29,7 @@ export interface TreesOptions {
   /** Positions are measured in this place or object, `within: house` for example, wherever it stands at the first step. The trees go when it goes. */
   within?: Object3D | { readonly object: Object3D };
   /** Another mix of the same trees. */
-  seed?: number;
+  seed?: number | string;
 }
 declare module '../../contract.ts' { interface PlacePart { /** Single trees, bushes and hedges on any ground: `g.place.trees({ at: [[12, -4], [15, 3]], kind: 'maple' })`. For gardens, streets, yards. */ trees(o: TreesOptions): Built } }
 

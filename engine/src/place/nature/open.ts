@@ -104,7 +104,7 @@ const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 export interface Spread extends Built { height(x: number, z: number): number; clear(area: Area): void; /** Bushes and high grass answer a body: 1 as it is, 0 not at all. */ wild: number; readonly paths: readonly (readonly P2[])[]; /** Metres to where the world ends for whoever is on foot: a fence with its gates shut, at the shore the sea as well. Negative behind it. */ toEnd(p: Place): number }
 
 // ------------------------------------------------------------------------------------------------ countryside
-export interface CountrysideOptions { /** Metres across. Default 300. */ size?: number; /** Lanes as lists of points. Default: one across, one joining it. */ lanes?: readonly (readonly [number, number][])[]; /** Farm buildings by the lane. Default true. */ farm?: boolean; /** Wooden power line along the lane. Default true. */ wires?: boolean; /** 0 flat .. 1 hilly. */ hills?: number; seed?: number }
+export interface CountrysideOptions { /** Metres across. Default 300. */ size?: number; /** Lanes as lists of points. Default: one across, one joining it. */ lanes?: readonly (readonly [number, number][])[]; /** Farm buildings by the lane. Default true. */ farm?: boolean; /** Wooden power line along the lane. Default true. */ wires?: boolean; /** 0 flat .. 1 hilly. */ hills?: number; seed?: number | string }
 export function countryside(g: Game, opts: CountrysideOptions = {}): Spread {
   const o = options('place.countryside', opts, { size: ['positive', 300], lanes: 'array?', farm: ['boolean', true], wires: ['boolean', true], hills: ['number', 0.4], seed: ['integer', 3] }), half = o.size / 2, s = o.seed * 5.7, R = new Random(1).fork('fields ' + o.seed);
   if (o.size < 60 || o.size > 700) fail('place.countryside', `the size is ${o.size} m`, 'use 60 to 700.');
@@ -147,7 +147,7 @@ let wire: MeshStandardMaterial | null = null;
 const WIRE = (): MeshStandardMaterial => (wire ??= new MeshStandardMaterial({ color: 0x161616, roughness: 0.6 }));
 
 // ------------------------------------------------------------------------------------------------ desert
-export interface DesertOptions { /** Metres across. Default 400. */ size?: number; /** 'stony' plain with scrub and rock, or 'dunes'. */ kind?: 'stony' | 'dunes'; /** A dry river bed through it. Default true. */ wadi?: boolean; /** Vehicle tracks as lists of points. */ tracks?: readonly (readonly [number, number][])[]; seed?: number }
+export interface DesertOptions { /** Metres across. Default 400. */ size?: number; /** 'stony' plain with scrub and rock, or 'dunes'. */ kind?: 'stony' | 'dunes'; /** A dry river bed through it. Default true. */ wadi?: boolean; /** Vehicle tracks as lists of points. */ tracks?: readonly (readonly [number, number][])[]; seed?: number | string }
 export function desert(g: Game, opts: DesertOptions = {}): Spread {
   const o = options('place.desert', opts, { size: ['positive', 400], kind: ['stony|dunes', 'stony'], wadi: ['boolean', true], tracks: 'array?', seed: ['integer', 5] }), half = o.size / 2, s = o.seed * 3.9, far = 420, dunes = o.kind === 'dunes';
   if (o.size < 60 || o.size > 900) fail('place.desert', `the size is ${o.size} m`, 'use 60 to 900.');
@@ -165,7 +165,7 @@ export function desert(g: Game, opts: DesertOptions = {}): Spread {
 }
 
 // ------------------------------------------------------------------------------------------------ shore
-export interface ShoreOptions { /** Metres of beach. Default 260. */ size?: number; /** Dunes behind the beach, 0..1. */ dunes?: number; seed?: number }
+export interface ShoreOptions { /** Metres of beach. Default 260. */ size?: number; /** Dunes behind the beach, 0..1. */ dunes?: number; seed?: number | string }
 /** A beach: the sea lies to the south (+Z), dunes with grass to the north. */
 export function shore(g: Game, opts: ShoreOptions = {}): Spread {
   const o = options('place.shore', opts, { size: ['positive', 260], dunes: ['number', 0.7], seed: ['integer', 4] }), half = o.size / 2, s = o.seed * 4.3, far = 260;
@@ -193,7 +193,7 @@ export function shore(g: Game, opts: ShoreOptions = {}): Spread {
 }
 
 // ------------------------------------------------------------------------------------------------ park
-export interface ParkOptions { /** Metres across. Default 160. */ size?: number; /** Walks as lists of points. Default: two that cross. */ paths?: readonly (readonly [number, number][])[]; /** A pond. Default true. */ pond?: boolean; seed?: number }
+export interface ParkOptions { /** Metres across. Default 160. */ size?: number; /** Walks as lists of points. Default: two that cross. */ paths?: readonly (readonly [number, number][])[]; /** A pond. Default true. */ pond?: boolean; seed?: number | string }
 export function park(g: Game, opts: ParkOptions = {}): Spread {
   const o = options('place.park', opts, { size: ['positive', 160], paths: 'array?', pond: ['boolean', true], seed: ['integer', 6] }), half = o.size / 2, s = o.seed * 2.7, far = 80;
   if (o.size < 40 || o.size > 400) fail('place.park', `the size is ${o.size} m`, 'use 40 to 400.');
