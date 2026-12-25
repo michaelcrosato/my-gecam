@@ -42,7 +42,7 @@ describe('the autopilot', () => {
     const l = lab([[3, 0, 0.2, 4], [5, 2, 4, 0.2], [5, -2, 4, 0.2], [7, 0, 0.2, 4]]); l.g.log('house cleared'); l.go(12, (b) => { b.walkTo([5, 0]); }); // a closed room
     const r = l.bot.report().join('\n'); assert.match(r, /the player at \[-?[\d.]+, 0\.0, -?[\d.]+\], heading -?\d+, within a metre for \d+ s/); assert.match(r, /walkTo \[5\.0, 0\.0\] for 1[12] s, but there is no way there on foot/); assert.match(r, /last in the log: 0\.0 s house cleared/);
     const free = lab(); free.go(1, (b) => { b.walkTo([0, -9]); }); assert.match(free.bot.report().join('\n'), /walkTo \[0\.0, -9\.0\] for 1 s, \d\.\d m to go/);
-    free.go(1, () => {}); assert.match(free.bot.report().join('\n'), /calls neither walkTo/);
+    free.go(1, () => {}); assert.match(free.bot.report().join('\n'), /does nothing by itself now/);
   });
 });
 

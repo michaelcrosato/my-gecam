@@ -62,16 +62,18 @@ function hook(s: Session): void {
     begin: (demo: boolean, seed?: number | null, title = false) => { tail = 60; s.asPlayer = !title; s.saved.clear(); return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */
     resume: (data: unknown, seed: number) => { tail = 60; return s.begin(true, seed, data); },
-    /** Runs game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. */
+    /**
+     * Runs so many seconds of game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. While somebody
+     * reads a note the clock stands still: that comes on top, and if it happens right before the end, the note is what one gets to see.
+     */
     async advance(seconds: number, warm = 1.2): Promise<object> {
-      let n = Math.round(seconds * 60);
-      const from = n - Math.round(warm * 60);
-      for (let i = 0; i < n; i++) {
-        if (s.run.over) { if (tail === 0) break; n = Math.min(n, i + tail); tail = 0; } // a second of aftermath, then the run is done
-        s.step();
-        if (i === from && from > 0) s.engine.view.electronics.reset();
-        if (i >= from && s.engine.due) { await s.engine.draw(); const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.view.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
-        if (i % 240 === 239) await new Promise((r) => setTimeout(r));
+      const view = Math.round(warm * 60), all = Math.round(seconds * 60);
+      for (let left = all, still = 0, i = 1; left > 0; i++) {
+        if (s.run.over) { if (tail === 0) break; left = Math.min(left, tail); tail = 0; } // a second of aftermath, then the run is done
+        const was = s.run.time; s.step(); const goes = s.run.time > was, seen = left <= view;
+        if (goes) { left--; still = 0; if (left === view - 1 && all > view) s.engine.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
+        if (left < view && s.engine.due) { await s.engine.draw(); const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.view.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (i % 240 === 0) await new Promise((r) => setTimeout(r));
       }
       return this.status();
     },

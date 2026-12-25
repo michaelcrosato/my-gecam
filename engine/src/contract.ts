@@ -141,7 +141,8 @@ export interface Person {
   stop(): void;
   /** Head and eyes follow it; null lets them wander. */
   lookAt(what: Target | Place | null): void;
-  face(f: Facing): Done;
+  /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
+  face(f: Facing | Target): Done;
   /** Speaks with moving lips, closed captions and a voice, if one was made for the line. Close to others he waits for a pause: `over` talks over them, `must` waits as long as it takes. */
   say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean }): Done;
   /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down and stay so until the next order. */
@@ -161,7 +162,7 @@ export interface Person {
 }
 export interface PeoplePart extends System {
   /** `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. */
-  add(id: string, o: { at: Place; facing?: Facing; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person;
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
@@ -273,6 +274,8 @@ export interface PlayerPart extends System {
   /** On foot. The body is a library person; the camera is held, worn, or in somebody else's hands. */
   walk(o?: {
     at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; jump?: boolean; stamina?: number;
+    /** What captions call the body he is in ('you'), and the voice it speaks with (one that suits it): as in g.people.add. */
+    name?: string; voice?: string;
     /** After a bullet has hit, further ones do a fifth of their harm for this many seconds. 0.8 with 'shooter' controls, otherwise 0. */
     mercy?: number;
     /** Seconds without a new wound until health comes back by itself. 6 with 'shooter' controls, otherwise 0: never. */
@@ -356,7 +359,7 @@ export interface Playing extends Done { gain: number; rate: number; stop(fade?: 
 /** Who says a line, how, and where it is heard. Without `at`: whoever holds the camera; narrator, announcer_tv and announcer_race are laid over the programme by themselves. */
 export interface Speech {
   voice: string; mood?: Mood; loud?: boolean; gain?: number; at?: Target | Place;
-  radio?: boolean | 'police' | 'aircraft' | 'army' | 'phone' | 'megaphone' | 'intercom' | 'tv';
+  radio?: boolean | 'police' | 'aircraft' | 'army' | 'phone' | 'megaphone' | 'intercom' | 'tv' | 'far';
   /** Talks over the others instead of waiting for a pause; must be heard, however long that takes; breaks into what the booth is saying. */
   over?: boolean; must?: boolean; interrupt?: boolean;
   /** Written before the line in the captions. */

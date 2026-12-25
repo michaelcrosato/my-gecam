@@ -38,7 +38,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   shot <game> --at 2,10,30 [--demo no] [--phone]      pictures at those seconds, as one sheet (--demo no: nobody plays; --title: the run behind the title screen, g.demo is true;
                                                       --phone: the lighter light of phones; --out <file> with shot, film and play, when several run at once)
   film <game> --from 5 --to 8 [--every 0.25]          a strip of frames, to judge motion
-  play <game> [--seconds 300] [--seed 3] [--log]      the autopilot plays; what happened, pictures, problems, speed
+  play <game> [--seconds 900] [--seed 3] [--log]      the autopilot plays; what happened, pictures, problems, speed
   play <game> --runs 10 [--seed 11]                   ten runs without pictures: who wins, how long, and where those stand that do not end
   ... --set scene=house,foes=0                        with shot, film, play, sound: g.args.scene, to start in the middle
   sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture
@@ -98,6 +98,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
     const CALLS = [[/\bprops\.(?:add|scatter)\(\s*\[?\s*'([\w-]+)'/g, ['model']], [/\bprops\.picture\(\s*'([\w-]+)'/g, ['picture']], [/\bprops\.material\(\s*'([\w-]+)'/g, ['material']], [/\bpeople\.add\(\s*'([\w-]+)'/g, ['person']], [/\bvehicles\.add\(\s*'([\w-]+)'/g, ['vehicle', 'aircraft']], [/\bsound\.play\(\s*'([\w-]+)'/g, ['sound']], [/\bsky\.backdrop\(\s*'([\w-]+)'/g, ['backdrop']]];
     for (const f of sources(dir)) { const text = fs.readFileSync(f, 'utf8'); for (const [re, kinds] of CALLS) for (const m of text.matchAll(re)) { const it = items[m[1]]; if (it && kinds.includes(it.kind)) continue; const at = `${rel(f)}:${text.slice(0, m.index).split('\n').length}`, near = nearest(m[1], Object.values(items).filter((x) => !x.hidden && kinds.includes(x.kind)).map((x) => x.id)); bad.push(it ? `${at}: "${m[1]}" is a ${it.kind}, not a ${kinds[0]}.` : `${at}: the library has no ${kinds[0]} "${m[1]}".\n  Fix: ${near.length ? `did you mean "${near[0]}"? ` : ''}./gecam find --kind ${kinds[0]} ${m[1].replace(/_/g, ' ')}`); } }
     for (const f of sources(dir)) fs.readFileSync(f, 'utf8').split('\n').forEach((l, i) => { const at = `${rel(f)}:${i + 1}`; if (/\bMath\.random\s*\(/.test(l)) bad.push(`${at}: Math.random makes every run different.\n  Fix: use g.rng.next(), g.rng.range(a, b) or g.rng.pick(list).`); if (/\b(Date\.now|performance\.now)\s*\(/.test(l)) bad.push(`${at}: real time breaks replays and tests.\n  Fix: use g.time.`); if (/\b(setTimeout|setInterval)\s*\(/.test(l)) bad.push(`${at}: timers run on while the game is paused.\n  Fix: use g.after(seconds, fn) or g.run(function* () { yield seconds; ... }).`); });
+    const wrong = await (await import('./lib/spec.mjs')).wrongSpec(dir); if (wrong) bad.push(wrong);
     if (bad.length) { console.log(bad.slice(0, 20).join('\n') + (bad.length > 20 ? `\n... and ${bad.length - 20} more` : '')); process.exitCode = 1; } else console.log('No mistakes found.');
   },
 
@@ -107,8 +108,8 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
     const s = await stage(dir, { seed: num('seed', null) });
     try {
       await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!flags.title);
-      const list = []; let now = 0, st;
-      for (const t of at) { st = await s.call('advance', t - now); now = t; list.push({ png: await s.photo(), label: `${t}s` }); if (st.over) break; }
+      const list = []; let st;
+      for (const t of at) { if (st && st.time >= t) { list.push(list.at(-1)); continue; } st = await s.call('advance', t - (st?.time ?? 0)); list.push({ png: await s.photo(), label: `${+st.time.toFixed(1)}s` }); if (st.over) break; }
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'shot.png'));
       fs.writeFileSync(f, list.length === 1 ? list[0].png : sheet(list, list.length > 4 ? 3 : 2));
       if (list.length < at.length) console.log(`The run ended after ${st.time.toFixed(1)} s (${st.over.won ? 'won' : 'lost'}${st.over.title ? `: "${st.over.title}"` : ''}): no pictures for ${at.slice(list.length).join(', ')} s. --demo no keeps the autopilot out, --seed <n> takes another run.`);
@@ -123,7 +124,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
     try {
       await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!flags.title); await s.call('advance', from);
       const list = [{ png: await s.photo(), label: `${from}s` }]; let st = await s.call('status');
-      for (let t = from + every; t <= to + 1e-6 && list.length < 24 && !st.over; t += every) { st = await s.call('advance', every, every); list.push({ png: await s.photo(), label: t.toFixed(2) }); }
+      for (let t = from + every; t <= to + 1e-6 && list.length < 24 && !st.over; t += every) { st = await s.call('advance', every, every); list.push({ png: await s.photo(), label: st.time.toFixed(2) }); }
       if (st.over) console.log(`The run ended after ${st.time.toFixed(1)} s (${st.over.won ? 'won' : 'lost'}${st.over.title ? `: "${st.over.title}"` : ''}): nothing to film after that. --demo no keeps the autopilot out, --seed <n> takes another run.`);
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'film.png'));
       fs.writeFileSync(f, sheet(list, 4, 480)); console.log(rel(f));
@@ -131,30 +132,30 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
   },
 
   async play() {
-    const dir = gameDir(), max = num('seconds', 300), s = await stage(dir), t0 = Date.now(), n = num('pictures', 9);
+    const dir = gameDir(), max = num('seconds', 900), s = await stage(dir), t0 = Date.now(), n = num('pictures', 9);
     if (flags.runs) {
       // The same game many times, without pictures: for balancing, and to find the run that gets stuck.
       try {
         const runs = num('runs', 6), first = num('seed', 1), rows = [];
         for (let i = first; i < first + runs; i++) {
-          await s.call('begin', true, i); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < max && !st.over);
-          rows.push(st); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'open'}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`); if (!st.over) console.log(st.where.map((l) => `          ${l}`).join('\n'));
+          await s.call('begin', true, i); let st, was = -1; do { was = st?.time ?? -1; st = await s.call('advance', Math.min(15, max - (st?.time ?? 0)), 0); } while (st.time < max - 0.01 && !st.over && st.time > was);
+          rows.push(st); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'on  '}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`); if (!st.over) console.log(st.where.map((l) => `          ${l}`).join('\n')); if (flags.log) console.log(journal(st.journal));
         }
         const won = rows.filter((r) => r.over?.won), times = rows.filter((r) => r.over).map((r) => r.time).sort((a, b) => a - b);
-        return console.log(`${won.length} of ${runs} won, ${rows.filter((r) => !r.over).length} never ended${times.length ? `, half of them ended within ${times[times.length >> 1].toFixed(0)} s` : ''}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run)\nOne of them in pictures: ./gecam play ${rest[0]} --seed <n>`);
+        return console.log(`${won.length} of ${runs} won${rows.some((r) => !r.over) ? `, ${rows.filter((r) => !r.over).length} still going after ${max} s (more time: --seconds ${max * 2})` : ''}${times.length ? `, half of them ended within ${times[times.length >> 1].toFixed(0)} s` : ''}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run)\nOne of them in pictures: ./gecam play ${rest[0]} --seed <n>`);
       } finally { await s.close(); }
     }
     try {
       await s.call('begin', true, flags.seed ? num('seed') : undefined);
-      const list = []; let st = await s.call('status'), at = 0; const step = Math.max(2, max / 60);
+      const list = []; let st = await s.call('status'); const step = () => Math.max(2, Math.min(st.time < 60 ? 5 : st.time < 240 ? 10 : 15, max / 12));
       if (st.over) list.push({ png: await s.photo(undefined, 640, 480), label: '0s' });
-      while (at < max && !st.over) { st = await s.call('advance', step, 0.7); at += step; list.push({ png: await s.photo(undefined, 640, 480), label: `${Math.round(st.time)}s` }); }
-      while (list.length > n) { const keep = [...Array(n)].map((_, i) => Math.round((i * (list.length - 1)) / Math.max(1, n - 1))); list.splice(0, list.length, ...keep.map((k) => list[k])); }
+      for (let was = -1; st.time < max - 0.01 && !st.over && st.time > was;) { was = st.time; st = await s.call('advance', step(), 0.7); list.push({ png: await s.photo(undefined, 640, 480), label: `${Math.round(st.time)}s`, t: st.time }); }
+      if (list.length > n) { const keep = new Set([...Array(n)].map((_, i) => { const t = (st.time * (i + 1)) / n; return list.reduce((a, b) => (Math.abs(b.t - t) < Math.abs(a.t - t) ? b : a)); })); list.splice(0, list.length, ...keep); } // evenly over the run
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'play.png')); fs.writeFileSync(f, sheet(list, 3, 480));
-      const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0);
-      console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.${st.time < 0.5 ? ' What ends the run is true from the very start: a list that is still empty, a sequence that never waits?' : ''}` : `Still going after ${max} s of play: the autopilot neither won nor lost.\n${st.where.map((l) => `  ${l}`).join('\n')}`);
+      const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0), others = (await import('./lib/queue.mjs')).running() - 1;
+      console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.${st.time < 0.5 ? ' What ends the run is true from the very start: a list that is still empty, a sequence that never waits?' : ''}` : `Still going after ${st.time.toFixed(0)} s of play: the autopilot neither won nor lost.\n${st.where.map((l) => `  ${l}`).join('\n')}`);
       const missing = st.used.filter((id) => s.items[id] && !s.items[id].hidden && !s.packed.has(id)), own = missing.length ? (await import('./lib/library.mjs')).engineOwn() : null, left = missing.filter((id) => !own.has(id)); if (left.length) console.log(`Not packed into game.html: ${left.join(', ')}\n  Fix: write these names as plain strings somewhere in the source, or list them: game({ assets: ['${left[0]}'], ... }).`);
-      if (st.journal.length) console.log(journal(st.journal)); if (st.dropped) console.log(`(${st.dropped} more lines from the middle were thrown away: more than 2000 are too many to keep)`); console.log(`Pictures: ${rel(f)}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run${gpu ? `, graphics ${gpu.toFixed(1)} ms per picture` : ''})`);
+      if (st.journal.length) console.log(journal(st.journal)); if (st.dropped) console.log(`(${st.dropped} more lines from the middle were thrown away: more than 2000 are too many to keep)`); console.log(`Pictures: ${rel(f)}   (${((Date.now() - t0) / 1000).toFixed(0)} s to run${gpu ? `, graphics ${gpu.toFixed(1)} ms per picture${others ? `, while ${others} other game${others > 1 ? 's' : ''} ran on this machine: alone it is less` : ''}` : ''})`);
     } finally { await s.close(); }
   },
 };

@@ -41,7 +41,7 @@ g.cam.stamp('camcorder'); // date and time in the picture: 'camcorder' 'dashcam'
 g.cam.stamp('dashcam', { corner: 'br', lines: () => [`${Math.round(car.kmh * 0.62)} MPH`] });
 const second = g.cam.inset({ corner: 'bl' }); second.trackside(route, car);   // picture in the corner, also mount tripod wall film helicopter; second.on = false hides it
 g.cam.shot(dale).score         // 0..1: how good the picture of him is (also kind 'close' 'medium' 'wide' 'far', seen, x, y, size, face, steady, light): for games in which filming counts
-g.cam.inFrame(dale.position)   // { x, y, size } in the picture, or null when out of frame or hidden
+g.cam.inFrame(dale.position, { seen: true })   // { x, y, size } in the picture, or null when out of frame or, with `seen`, behind something
 ```
 Long lenses in the sun see hot air: far things swim and far roads mirror the sky. It comes by itself from sun, weather and season (`g.sky.heat = 0..1` sets it).
 Television: `g.run(function* () { while (true) { g.cam.cut(() => g.cam.trackside(track.route, car)); yield 24; g.cam.cut(() => g.cam.mount(car, 'driver')); yield 9; g.cam.cut(() => g.cam.helicopter(car)); yield 9; } })`.

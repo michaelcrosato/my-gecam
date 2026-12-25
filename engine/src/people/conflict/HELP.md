@@ -54,6 +54,6 @@ hunt.on('seen', () => g.log('seen'));  hunt.on('near', () => g.cam.glitch(0.5));
 ```
 It comes nearer from tree to tree and corner to corner, walks when you walk and stops a moment after you, stands half hidden where the light ends, does not stir while you look, and is gone when you look
 away. Looked at for too long, or when its `patience` is over, it charges: growl or scream first, 3 s before it can be there. It goes by steps (dry leaves: 39 m running, 15 m walking, 4 m crouching; grass
-half of that) and by your light (60 m); a dark body it sees from 6 m, one that keeps still and low from 2 m. **Light out, a few steps to the side, crouch, wait** until it has gone past: say so in the game.
+half of that) and by your light (60 m); a dark body it sees from 6 m, one that keeps still and low from 2 m. **Light out, two to four metres to the side, crouch, wait** until it has gone past, on the other side: say so in the game.
 Long darkness brings it back sooner and nearer; a noise leads it astray once it has lost you (`g.people.noise(stone, 0.4)`). `nerve: 'flees'` fears the light, `'charges'` hates being looked at.
 `near`, `rest`, `catches`, `speed`; `hunt.state` 'away' 'nears' 'watches' 'searches' 'hunts'; `hunt.distance`; `hunt.charge()`; `hunt.leave(30)`, also after 'caught' when the game goes on.

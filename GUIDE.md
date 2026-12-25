@@ -90,7 +90,7 @@ export default game({
 
 ## Rules of the world
 
-- Metres, seconds, kilograms. Y is up, north is -Z. A place is `[x, z]` (put on the ground) or `[x, y, z]` or a Vector3.
+- Metres, seconds, kilograms. Y is up, north is -Z. A place is `[x, z]` (on the lowest floor there with room to stand; under a tent or a table give the height) or `[x, y, z]` or a Vector3.
 - Headings are degrees clockwise from north: 0 north (-Z), 90 east (+X), 180 south. `facing` takes a heading or a place to look at.
 - `update` runs 60 times per second of game time. Time is `g.time`, chance is `g.rng.range(a, b)`, `g.rng.pick(list)`, `g.rng.chance(0.3)`;
   later is `g.after(seconds, fn)`, `g.every(seconds, fn)`, `g.run(function* () {...})`. Never `Math.random`, `Date`, `setTimeout`.

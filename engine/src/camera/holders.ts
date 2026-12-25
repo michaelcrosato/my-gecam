@@ -1,4 +1,4 @@
-import { Box3, Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { Box3, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Game, Person, Route, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
@@ -16,6 +16,8 @@ export interface Holder {
   fresh?(): void;
   /** What he films now, for whoever turns the focus ring. */
   subject?: Vector3 | null;
+  /** The face of the person he films now, for whoever works the iris; null for anything else. */
+  face?: Vector3 | null;
   shake: number;
   /** Handling noise for the microphone, 0..1. */
   handling: number;
@@ -106,6 +108,20 @@ export class Held implements Holder {
   hit(s: number): void { this.flip = -this.flip; this.motion.hit(s * 5, s * 2 * this.flip, s * 2.5); }
 }
 
+const whole = new Box3(), piece = new Box3();
+/**
+ * Height of the middle of what one sees of a thing, in the world; null when nothing of it is to be seen. What is hidden or parked somewhere does not count, and
+ * everything is measured where it is now: between two pictures nobody else moves the parts along.
+ */
+export function middleOf(o: Object3D): number | null {
+  o.updateWorldMatrix(true, true); whole.makeEmpty();
+  const walk = (q: Object3D): void => {
+    if (!q.visible) return; const m = q as Mesh; if (m.isMesh && m.geometry && !(m as unknown as { isInstancedMesh?: boolean }).isInstancedMesh) { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); piece.copy(m.geometry.boundingBox!).applyMatrix4(m.matrixWorld); if (!piece.isEmpty()) whole.union(piece); }
+    for (const c of q.children) walk(c);
+  };
+  walk(o); return whole.isEmpty() ? null : (whole.min.y + whole.max.y) / 2;
+}
+
 /** Bolted to a car, an aircraft or anything else that moves. */
 export class Mounted implements Holder {
   readonly motion: MountMotion;
@@ -147,6 +163,7 @@ export class Stand implements Holder {
   /** How fast the subject moves across, in radians per second, and where it was: an operator swings along instead of trailing behind. */
   private rate = [0, 0];
   subject: Vector3 | null = null;
+  face: Vector3 | null = null;
   private was: [number, number] | null = null;
   constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number; aim?: [number, number] }, seed: number) {
     this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD;
@@ -162,7 +179,7 @@ export class Stand implements Holder {
   step(dt: number, eye: Eye): void {
     this.t += dt;
     if (this.notice && this.t > this.notice.until) this.notice = null; const look = this.notice && this.t > this.notice.from ? this.notice.what : this.look;
-    const p = look instanceof Vector3 ? v.copy(look) : placeOf(look, v).add(w.set(0, this.middle(look), 0)); (this.subject ??= new Vector3()).copy(p);
+    const p = look instanceof Vector3 ? v.copy(look) : placeOf(look, v).add(w.set(0, this.middle(look), 0)); (this.subject ??= new Vector3()).copy(p); this.face = typeof (look as Person).joint === 'function' ? (look as Person).joint('head').getWorldPosition(new Vector3()) : null;
     const h = headingTo(this.at, p), e = pitchTo(this.at, p), [w0, z0] = this.motion.spec.aim, lag = (2 * z0) / w0, k = 1 - Math.exp(-dt * 10);
     if (this.was) { let d = h - this.was[0]; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const u = d / dt, up = (e - this.was[1]) / dt; if (Math.abs(u) > 7) this.rate = [0, 0]; else { this.rate[0] += (u - this.rate[0]) * k; this.rate[1] += (up - this.rate[1]) * k; } }
     this.was = [h, e];
@@ -176,7 +193,7 @@ export class Stand implements Holder {
   /** How far above its foot a thing has its middle; people are looked at in the chest, wherever that is now. */
   private middle(t: Target): number {
     if (typeof (t as Person).joint === 'function') return (t as Person).joint('chest').getWorldPosition(new Vector3()).y - t.position.y;
-    let h = this.tall.get(t); if (h === undefined) { const o = ((t as any).object ?? t) as Object3D, b = o.isObject3D ? new Box3().setFromObject(o) : null; h = b && !b.isEmpty() ? (b.min.y + b.max.y) / 2 - placeOf(t, new Vector3()).y : 1.2; this.tall.set(t, h); } return h;
+    let h = this.tall.get(t); if (h === undefined) { const o = ((t as any).object ?? t) as Object3D, m = o.isObject3D ? middleOf(o) : null, low = placeOf(t, new Vector3()).y; h = m === null ? ((t as any).controls ? 0.7 : 1.2) : (t as any).controls ? Math.max(0.3, Math.min(3, m - low)) : m - low; if (m !== null) this.tall.set(t, h); } return h;
   }
 }
 
@@ -217,6 +234,7 @@ export class Operator implements Holder {
   readonly position = new Vector3();
   wantsZoom: number | null = 1;
   subject: Vector3 | null = null;
+  face: Vector3 | null = null;
   /** Seconds the subject has been out of sight. */
   lost = 0;
   private g: Game;
@@ -280,6 +298,16 @@ export class Operator implements Holder {
     const base = this.s.side === 'behind' ? this.front() + Math.PI : this.s.side === 'front' ? this.front() : headingTo(this.seen, this.position);
     return base + (this.s.side === 'any' ? 0 : this.angle);
   }
+  /** Is somebody else in the way of a look from the lens to a face: a head, a shoulder? `room` widens him, for whoever still has the choice. */
+  private crossed(from: Vector3, to: Vector3, room = 0.05): boolean {
+    const all = (this.g as any).made?.get?.('people')?.all as readonly Person[] | undefined; if (!all || all.length < 2) return false; const riding = (this.who as any).riding;
+    const dx = to.x - from.x, dz = to.z - from.z, l2 = dx * dx + dz * dz || 1e-6;
+    for (const p of all) {
+      if (p === this.who || !p.object.visible || (riding && (p as any).riding === riding)) continue; const x = p.position.x - from.x, z = p.position.z - from.z, t = Math.max(0, Math.min(1, (x * dx + z * dz) / l2)); if (t > 0.97) continue;
+      const off = Math.hypot(x - dx * t, z - dz * t); if (off > 0.27 + room) continue; const y = from.y + (to.y - from.y) * t, top = p.position.y + ((p as any).height ?? 1.75) * ((p as any).crouching ? 0.7 : 1); if (y < top + 0.04 && y > p.position.y + 0.2 && (off < 0.16 + room || y < top - 0.24)) return true; // past the head there is more room than past the shoulders
+    }
+    return false;
+  }
   /** Room for a person with a camera, on the subject's floor, with a free view of face and hips? Puts `p` on the ground. */
   private good(p: Vector3, of: Vector3): boolean {
     const W = this.g.world, q = W.ground(p.x, p.z, of.y + 1.2), a = new Vector3(), b = new Vector3(), skip = [(this.who as any).object ?? this.who, this.who, (this.who as any).riding];
@@ -289,11 +317,14 @@ export class Operator implements Holder {
     if (!W.sees(a, b.set(of.x, of.y + 1.5, of.z), skip) || !W.sees(a, b.set(of.x, of.y + 0.8, of.z), skip)) return false;
     return this.asked++ > 12 || inView(this.g, a, b.set(of.x, of.y + 1.45, of.z), 0.5, this.who); // nor through branches, as long as there is choice
   }
+  /** Can he see a face there, or only the back of a head? Then he stays with whom he has: how somebody listens is worth more than hair. */
+  private shows(p: Person): boolean { return Math.abs(wrap(headingTo(p.position, this.position) - p.heading * RAD)) < 1.75; }
   /** The best place to film from: near the wanted angle and distance, with a free view. Null where there is none. */
   private place(of: Vector3): Vector3 | null {
-    const a0 = this.wanted(), p = new Vector3();
-    for (const [off, k] of TRIES) { const a = a0 + off * RAD, d = this.s.distance * k; if (this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of)) return p; }
-    return null;
+    const a0 = this.wanted(), p = new Vector3(), lens = new Vector3(), face = new Vector3(of.x, of.y + 1.5, of.z); let second: Vector3 | null = null;
+    // Free of other people as well, if there is such a place: past the shoulder of whoever talks to him, not through her hair.
+    for (const [off, k] of TRIES) { const a = a0 + off * RAD, d = this.s.distance * k; if (!this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of)) continue; if (!this.crossed(lens.set(p.x, p.y + 1.55, p.z), face, 0.14)) return p; second ??= p.clone(); }
+    return second;
   }
 
   step(dt: number, eye: Eye): void {
@@ -313,7 +344,7 @@ export class Operator implements Holder {
     const head = w.set(this.position.x, this.position.y + 1.55, this.position.z).clone(), visible = this.g.world.sees(head, v.clone().setY(v.y + 1.25), [(this.who as any).object ?? this.who, (this.who as any).riding]);
     if (visible) { this.lost = 0; this.seenV.lerp(moved, 1 - Math.exp(-dt * 6)); this.seen.copy(this.past[0].p); } else { this.lost += dt; if (this.lost < 1.2) this.seen.addScaledVector(this.seenV, dt); else if (this.lost > 2.4) this.seen.lerp(v, 1 - Math.exp(-dt * 1.5)); }
 
-    if ((this.peek -= dt) <= 0) { this.peek = 0.25; this.veiled = visible && inView(this.g, head, w.copy(v).setY(v.y + 1.4), 0.5, this.who) ? 0 : this.veiled + 0.25; }
+    if ((this.peek -= dt) <= 0) { this.peek = 0.25; this.veiled = visible && inView(this.g, head, w.copy(v).setY(v.y + 1.4), 0.5, this.who) && !this.crossed(head, w) ? 0 : this.veiled + 0.25; }
     if (this.notice && this.time > this.notice.until) this.notice = null; const eyes = this.notice && this.time > this.notice.from ? this.notice : null;
 
     // Ears: a voice makes the operator look and close in, half a second late.
@@ -323,7 +354,7 @@ export class Operator implements Holder {
     if ((this.listen -= dt) <= 0) {
       this.listen = 0.35 + 0.4 * this.rng.next();
       const all = (this.who as any).joint && this.s.side !== 'behind' && !talking && speed < 2 ? this.g.people.all : [];
-      const next = all.find((p) => p !== this.who && p.talking && p.position.distanceTo(this.seen) < 5 && this.g.world.sees(head, p.position.clone().setY(p.position.y + 1.4), [p.object])) ?? null;
+      const next = all.find((p) => p !== this.who && p.talking && p.position.distanceTo(this.seen) < 5 && this.shows(p) && this.g.world.sees(head, p.position.clone().setY(p.position.y + 1.4), [p.object])) ?? null;
       if (next && next !== this.other) { this.shot = this.rng.chance(0.5) ? 2 : 1; this.think = Math.max(this.think, 3); }
       this.other = next;
     }
@@ -362,7 +393,7 @@ export class Operator implements Holder {
     if (far > 40 || this.lost > 5) { this.started = false; this.lost = 0; this.onCut(); } // left hopelessly behind, or walled in: the programme cuts to where the crew caught up
 
     // Aim: chest or face, a little ahead of somebody who moves.
-    const person = eyes ? typeof (eyes.what as Person).joint === 'function' : true, tall = person ? ((this.who as any).height ?? 1.75) * (shot === 2 ? 0.87 : shot === 1 ? 0.78 : 0.68) : eyes!.what instanceof Vector3 ? 0 : 0.2, aim = w.set(on.x, on.y + tall, on.z), body = (eyes ? eyes.what : this.other ?? this.who) as Person; if (typeof body.joint === 'function') { const h = body.joint('head').getWorldPosition(new Vector3()).y - on.y, c = body.joint('chest').getWorldPosition(new Vector3()); aim.set(on.x + (c.x - body.position.x), on.y + Math.max(0.15, h * (shot === 2 ? 0.96 : shot === 1 ? 0.86 : 0.75)), on.z + (c.z - body.position.z)); } // whoever sits, lies or has been shot is filmed where he is
+    const person = eyes ? typeof (eyes.what as Person).joint === 'function' : true, tall = person ? ((this.who as any).height ?? 1.75) * (shot === 2 ? 0.87 : shot === 1 ? 0.78 : 0.68) : eyes!.what instanceof Vector3 ? 0 : 0.2, aim = w.set(on.x, on.y + tall, on.z), body = (eyes ? eyes.what : this.other ?? this.who) as Person; this.face = null; if (typeof body.joint === 'function') { this.face = body.joint('head').getWorldPosition(new Vector3()); const h = this.face.y - on.y, c = body.joint('chest').getWorldPosition(new Vector3()); aim.set(on.x + (c.x - body.position.x), on.y + Math.max(0.15, h * (shot === 2 ? 0.96 : shot === 1 ? 0.86 : 0.75)), on.z + (c.z - body.position.z)); } // whoever sits, lies or has been shot is filmed where he is
     const across = eyes ? 0 : Math.sin(wrap(Math.atan2(this.seenV.x, -this.seenV.z) - headingTo(this.position, aim))) * Math.min(1, speed / 3);
     (this.subject ??= new Vector3()).copy(aim); this.c.heading = headingTo(this.position, aim) + this.lead.step(across * 7 * RAD, dt);
     this.c.pitch = pitchTo(v.set(this.position.x, this.position.y + this.motion.spec.height, this.position.z), aim);

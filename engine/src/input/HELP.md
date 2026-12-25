@@ -4,13 +4,13 @@
 the buttons players of that genre expect, rebinding, and prompts that follow the device in use. The engine reads **everything in the table that is not
 in bold**: moving, using, guns, driving, flying, the camera's zoom and night shot. What is **bold** is yours to read.
 
-| preset | actions (pad / keys) |
-|---|---|
-| walk | move, look, run (L3/Shift), crouch (circle/C), jump (cross/Space), interact (square/E), light (up/F), zoom (L2 R2/wheel), nightShot (triangle/N), **notes** (touchpad/Tab) |
-| shooter | move, look, fire (R2/click), aim (L2/right click), reload (square/R), interact, jump, crouch, sprint (L3/Shift), lean (left right/Q E), melee, grenade, **gadget** (L1/X), nextWeapon, light (up/T), **map** (touchpad/Tab) |
-| drive | steer, throttle (R2/W), brake (L2/S), handbrake (cross/Space), shiftUp, shiftDown (R1 L1/E Q), headlights (square/F), horn (L3/H), camera (triangle/V), lookBack, glance, reset |
-| fly | stick, throttle (L2 R2/S W), rudder (L1 R1/A D), glance, **fire**, **missile**, zoom (R3), airbrake, boost, gear (down/G), flaps (up/F), camera |
-| camera | move, look, zoom (L2 R2/wheel), **record** (R1/click), autoFocus (L1), focus, iris, whiteBalance, interact, steady (circle/C), light, nightShot, run |
+| preset | actions (pad / keys) | free for yours |
+|---|---|---|
+| walk | move, look, run (L3/Shift), crouch (circle/C), jump (cross/Space), interact (square/E, click), light (up/F), zoom (L2 R2/wheel), nightShot (triangle/N), **notes** (touchpad/Tab) | L1 R1 R3 down left right |
+| shooter | move, look, fire (R2/click), aim (L2/right click), reload (square/R), interact (hold square/F), jump, crouch, sprint (L3/Shift), lean (left right/Q E), melee (R3/V), grenade (R1/G), **gadget** (L1/X), nextWeapon (triangle/wheel), light (up/T), **map** (touchpad/Tab) | down |
+| drive | steer, throttle (R2/W), brake (L2/S), handbrake (cross/Space), shiftUp, shiftDown (R1 L1/E Q), headlights (square/F), horn (L3/H), camera (triangle/V), lookBack (circle/C), glance (right stick/mouse), reset (create/R) | R3 up down left right touchpad |
+| fly | stick, throttle (L2 R2/S W), rudder (L1 R1/A D), glance (right stick/numpad), **fire** (cross/click), **missile** (circle/Space), zoom (R3/right click), airbrake (square/B), boost (L3/Shift), gear (down/G), flaps (up/F), camera (triangle/C) | left right create touchpad |
+| camera | move, look, zoom (L2 R2/wheel), **record** (R1/click), autoFocus (L1/right click), focus (left right/1 2), iris (down up/3 4), whiteBalance (create/B), interact (cross/E), steady (circle/C), light (triangle/F), nightShot (square/N), run (L3/Shift) | R3 touchpad |
 
 ```ts
 actions: {                                             // in game(): add your own, or change one

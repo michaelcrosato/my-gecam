@@ -309,14 +309,18 @@ export function wav(pcm, rate, channels = 2) {
 export async function listen(stage, { from = 5, to = 20 } = {}) {
   if (!(to > from)) throw new Error(`--to ${to} is not after --from ${from}.\n  Fix: for example --from 5 --to 20`);
   // Two seconds of run-up: the gain control and the hall need to know what came before.
-  const lead = Math.min(2, from); if (from > lead) await stage.call('advance', from - lead, 0);
-  await stage.page.eval(() => gecam.session.run.sound.listen()); await stage.call('advance', to - from + lead, 0);
+  const lead = Math.min(2, from); let st = from > lead ? await stage.call('advance', from - lead, 0) : null;
+  // Feet tell of a step when a body is posed, which otherwise happens only for a picture. All times are the game's own: while somebody reads a note they stand still.
+  const zero = await stage.page.eval(() => { const run = gecam.session.run, s = run.sound, folk = run.made?.get('people'), step = s.step.bind(s); if (typeof folk?.frame === 'function') s.step = (dt) => { folk.frame(dt); step(dt); }; s.listen(); return run.time; });
+  if (!st?.over) st = await stage.call('advance', to - zero, 0);
   const got = await stage.page.evalWith({ timeout: 120000 }, () => { const h = gecam.session.run.sound.heard(), u = new Uint8Array(h.pcm.buffer); let t = ''; for (let i = 0; i < u.length; i += 0x8000) t += String.fromCharCode(...u.subarray(i, i + 0x8000)); return { rate: h.rate, pcm: btoa(t), heard: h.heard, curve: h.curve, clipped: h.clipped, own: h.own }; });
-  const raw = Buffer.from(got.pcm, 'base64'), all = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), pcm = all.subarray(Math.round(lead * got.rate) * 2), end = Math.min(to, from + pcm.length / 2 / got.rate), early = end < to - 0.5;
-  if (pcm.length < got.rate) throw new Error(`the game was over before second ${from}, nothing was recorded.\n  Fix: listen earlier, for example --from 5 --to 20`);
-  const heard = got.heard.map((h) => ({ ...h, at: h.at - lead + from })).filter((h) => h.at + h.seconds > from), curve = got.curve.map(([t, l, g]) => [t - lead + from, l, g]).filter(([t]) => t >= from);
+  const raw = Buffer.from(got.pcm, 'base64'), all = new Int16Array(raw.buffer.slice(raw.byteOffset, raw.byteOffset + raw.length)), skip = Math.max(0, from - zero), pcm = all.subarray(Math.round(skip * got.rate) * 2), end = Math.min(to, zero + all.length / 2 / got.rate), at = `${end.toFixed(0)} s`;
+  // An end is an end; a sheet of paper, a question or a menu is none: game time only waits there.
+  const why = end > to - 0.5 ? '' : st.over ? `The game ended at ${at}${st.over.title ? ` ("${st.over.title}")` : ''}` : `Game time stood still at ${at}: a note, a question or a menu waits for an answer the autopilot does not give. The game is not over`;
+  if (pcm.length < got.rate) throw new Error(`${why || `nothing was recorded after second ${from}`}; there is nothing to hear from second ${from} on.\n  Fix: ${st.over || !why ? 'listen earlier, for example --from 5 --to 20' : 'let the autopilot answer it (./gecam help input), or listen earlier'}`);
+  const heard = got.heard.map((h) => ({ ...h, at: h.at + zero })).filter((h) => h.at + h.seconds > from), curve = got.curve.map(([t, l, g]) => [t + zero, l, g]).filter(([t]) => t >= from);
   const a = analyse(pcm, got.rate), png = Buffer.from(await stage.page.evalWith({ timeout: 60000 }, paint, { from, to: end, curve, heard, spec: a.spec, bands: a.bands, tape: a.level }), 'base64');
-  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a, got.own) + (early ? `\n  The game was over at ${end.toFixed(0)} s; nothing was recorded after that.` : ''), heard, curve, ...a };
+  return { wav: wav(pcm, got.rate), png, text: words(heard, curve, a, got.own) + (why ? `\n  ${why}; the recording stops there.` : ''), heard, curve, ...a };
 }
 /** Loudness of the recording ten times a second in dBFS, and its spectrum in 40 bands. */
 function analyse(pcm, rate) {
@@ -331,17 +335,18 @@ function analyse(pcm, rate) {
 }
 function fft(re, im) { const n = re.length; for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } } for (let l = 2; l <= n; l <<= 1) { const a = (-2 * Math.PI) / l, wr = Math.cos(a), wi = Math.sin(a); for (let i = 0; i < n; i += l) { let cr = 1, ci = 0; for (let k = 0; k < l / 2; k++) { const p = i + k, r = p + l / 2, tr = re[r] * cr - im[r] * ci, ti = re[r] * ci + im[r] * cr; re[r] = re[p] - tr; im[r] = im[p] - ti; re[p] += tr; im[p] += ti; const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } } } }
 /** What an ear would tell: how loud, what stood out, which lines can be understood. */
+const MIC = { shirt: 'through a microphone under the shirt', hand: 'through the microphone in the hand' };
 /** The usual remedy for a line that cannot be understood, by what is louder. A radio in the ear, a narrator and commentators are laid over the recording, as a sound mixer does. */
 const cure = (n) => (/^"/.test(n) ? 'two people talk at once: `yield` the first line, or leave out `over: true`; close to each other they then take turns.' : /shot|burst|gun|explosion|artillery|grenade|impact/.test(n) ? 'nobody is understood while there is shooting: let him speak a second later, or say it again afterwards.' : /^engine/.test(n) ? 'let him speak when it idles or has passed, or `loud: true`; a radio in the ear or a commentator is laid over the recording: { over: true } without `at`.' : /^music/.test(n) ? 'turn the music down while they talk: g.sound.music(id, { gain: 0.4 }).' : /^ambience|rain|wind/.test(n) ? 'bring the speaker nearer to the camera, `loud: true`, or a quieter ambience: { gain: 0.5 }; a radio in the ear is laid over the recording: { over: true } without `at`.' : 'bring the speaker nearer to the camera, `loud: true`, or stop what is louder; a radio in the ear, a narrator or commentators: { over: true } without `at`.');
 function words(heard, curve, a, own) {
   const lv = curve.map((c) => c[1]).sort((x, y) => x - y), mid = lv[lv.length >> 1] ?? 0, out = [], quiet = a.level.filter((x) => x < -50).length / Math.max(1, a.level.length);
   out.push(`At the microphone: ${Math.round(lv[Math.floor(lv.length * 0.1)] ?? 0)} to ${Math.round(lv.at(-1) ?? 0)} dB, mostly ${Math.round(mid)} (the camera itself, with wind and hand: ${own}). On tape: ${a.loud} dBFS on average, peak ${a.peak}${quiet > 0.5 ? '; more than half of it is nearly silent' : ''}.`);
   const lines = heard.filter((h) => h.speech), rest = heard.filter((h) => !h.speech && h.above > -16);
-  for (const h of lines) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}  ${h.above >= 6 ? 'clear' : h.above >= 0 ? 'understandable' : h.above >= -6 ? 'hard to understand' : 'drowned out'}${h.above < 0 && h.by?.length ? ` under ${h.by.map(([n, d]) => `${n} (${d >= 0 ? '+' : ''}${d} dB)`).join(' and ')}` : ''} (${h.laid ? 'laid over the programme, ' : `${h.db} dB, `}${h.above >= 0 ? '+' : ''}${h.above} dB against ${h.laid ? 'its sound' : 'everything else'})`);
+  for (const h of lines) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}  ${h.above >= 6 ? 'clear' : h.above >= 0 ? 'understandable' : h.above >= -6 ? 'hard to understand' : 'drowned out'}${h.above < 0 && h.by?.length ? ` under ${h.by.map(([n, d]) => `${n} (${d >= 0 ? '+' : ''}${d} dB)`).join(' and ')}` : ''} (${h.mic ? `${MIC[h.mic]}, ` : h.laid ? 'laid over the programme, ' : `${h.db} dB, `}${h.above >= 0 ? '+' : ''}${h.above} dB against ${h.mic ? "the camera's microphone" : h.laid ? 'its sound' : 'everything else'})`);
   // What helps depends on what is louder.
   const cures = new Set(); for (const h of lines) if (h.above < 0) cures.add(cure(h.by?.[0]?.[0] ?? '')); for (const c of cures) out.push(`  Fix: ${c}`);
   const same = new Map(); for (const h of rest) { const k = same.get(h.what); if (k) { k.n++; k.db = Math.max(k.db, h.db); k.last = h.at; } else same.set(h.what, { ...h, n: 1, last: h.at }); }
-  for (const h of [...same.values()].sort((x, y) => x.at - y.at).slice(0, 30)) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}${h.n > 1 ? ` x ${h.n} until ${h.last.toFixed(1)} s` : ''}  ${h.laid ? 'laid over the programme' : `${h.db} dB${h.above > 3 ? ', stands out' : ''}`}`);
+  for (const h of [...same.values()].sort((x, y) => x.at - y.at).slice(0, 30)) out.push(`  ${h.at.toFixed(1).padStart(6)} s  ${h.what}${h.n > 1 ? ` x ${h.n} until ${h.last.toFixed(1)} s` : ''}  ${h.mic ? MIC[h.mic] : h.laid ? 'laid over the programme' : `${h.db} dB${h.above > 3 ? ', stands out' : ''}`}`);
   if (!heard.length) out.push('  Nothing but the surroundings was heard.'); return out.join('\n');
 }
 /** Runs in the page: loudness and spectrum over time, with names where things begin. */

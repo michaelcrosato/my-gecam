@@ -4,6 +4,8 @@ const SLOTS = +(process.env.GECAM_SLOTS ?? 4), dir = path.join(os.tmpdir(), `gec
 /** Bytes a game with its browser may need. */
 const NEEDS = 2.5e9;
 const alive = (pid) => { try { process.kill(pid, 0); return true; } catch (e) { return e.code === 'EPERM'; } };
+/** Games that run on this machine now, one's own included. */
+export function running() { let n = 0; for (let i = 0; i < SLOTS; i++) try { if (alive(+fs.readFileSync(path.join(dir, String(i)), 'utf8'))) n++; } catch { /* free */ } return n; }
 export async function takeSlot(patience = 900000) {
   fs.mkdirSync(dir, { recursive: true });
   const t0 = Date.now(); let told = false;

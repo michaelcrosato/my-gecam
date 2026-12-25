@@ -62,6 +62,8 @@ function explode(line) {
   for (let i = 0; i < t.length; i++) { if (t.startsWith('/*', i)) { i = t.indexOf('*/', i) + 1; continue; } const c = t[i]; if (c === "'") { i = t.indexOf("'", i + 1); continue; } if ('({['.includes(c)) deep++; else if (')}]'.includes(c)) deep--; if (deep === 0 && (c === ';' || i === t.length - 1)) { out.push(t.slice(from, i + 1).trim()); from = i + 1; } }
   return [m[1], ...out.filter(Boolean).flatMap((o) => { const d = /^((?:\/\*\*(?:(?!\*\/).)*\*\/\s*)*)(.*)$/.exec(o); return [...(d[1] ? [`  ${d[1].trim()}`] : []), `  ${d[2].replace(/;?$/, ';')}`]; }), '}'];
 }
+/** Large things many calls take or give back, and whose page prints them. */
+const COMMON = { Vehicle: 'vehicles', RoadVehicle: 'vehicles', Person: 'people', Route: 'roads', Built: 'buildings', Game: 'game', Driver: 'vehicles', Playing: 'sound' };
 /** One call or property of a part, with its comment and the types it mentions: `./gecam help ui.gauge`. */
 export function callOf(part, name) {
   const places = /^place/.test(part) || part === 'place' ? ['place/buildings', 'place/nature', 'place/roads'] : [part === 'flight' ? 'vehicles/flight' : part], out = [], names = new Set();
@@ -71,9 +73,9 @@ export function callOf(part, name) {
       const m = /^\s*(?:\/\*\*(?:(?!\*\/).)*\*\/)?\s+(?:readonly |get |set )?([A-Za-z]\w*)\??\s*[(:<]/.exec(lines[i]); if (!m || /^\s*(\/\/|\*)/.test(lines[i])) continue; names.add(m[1]); if (m[1] !== name) continue;
       let a = i; if (/\*\/\s*$/.test(lines[a - 1] ?? '')) { do a--; while (a > 0 && !/\/\*\*/.test(lines[a])); }
       let e = i, deep = 0; for (; e < lines.length; e++) { for (const c of lines[e].replace(/\/\/.*|\/\*.*?\*\/|'[^']*'/g, '')) if ('({['.includes(c)) deep++; else if (')}]'.includes(c)) deep--; if (deep <= 0 && /[;}]\s*(\/\/.*|\/\*.*\*\/\s*)?$/.test(lines[e])) break; }
-      const own = lines.slice(a, e + 1).join('\n'), extra = []; let look = own; const had = new Set();
-      for (let round = 0; round < 2; round++) for (const n of new Set(look.replace(/\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'/g, '').match(/\b[A-Z][A-Za-z]{3,}\b/g))) { if (had.has(n)) continue; had.add(n); const t = new RegExp(`(?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?^(?:interface|type) ${n}\\b`, 'm').exec(text); if (t) { const b = block(text, t.index); if (b.length < 1800) { extra.push(b); look += '\n' + b; } } }
-      (new RegExp(`(^|[\\s/])${name}\\??\\s*(<[^>]*>)?\\(`, 'm').test(own.replace(/\/\*[\s\S]*?\*\//g, '')) ? calls : options).push([own, ...extra].join('\n')); i = e;
+      const own = lines.slice(a, e + 1).join('\n'), extra = [], also = new Set(); let look = own; const had = new Set();
+      for (let round = 0; round < 2; round++) for (const n of new Set(look.replace(/\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'/g, '').match(/\b[A-Z][A-Za-z]{3,}\b/g))) { if (had.has(n)) continue; had.add(n); if (COMMON[n] && !new RegExp(`^\\s*(export )?interface ${n}\\b`).test(own)) { also.add(n); continue; } const t = new RegExp(`(?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?^(?:interface|type) ${n}\\b`, 'm').exec(text); if (t) { const b = block(text, t.index); if (b.length < 1800) { extra.push(b); look += '\n' + b; } } }
+      (new RegExp(`(^|[\\s/])${name}\\??\\s*(<[^>]*>)?\\(`, 'm').test(own.replace(/\/\*[\s\S]*?\*\//g, '')) ? calls : options).push([own, ...extra, ...(also.size ? [`(${[...also].map((n) => `${n}: ./gecam help ${COMMON[n]} --types`).join(', ')})`] : [])].join('\n')); i = e;
     }
     // `place.forest` asks for the call, not for an option of some road that is also called forest.
     out.push(...(calls.length ? calls : options));

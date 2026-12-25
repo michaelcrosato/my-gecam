@@ -1,8 +1,8 @@
 // The body under the camera: shakes like the people who filmed the tapes we measured, and not at all when the player says so.
-import { Mounted } from '../engine/src/camera/holders.ts';
+import { middleOf, Mounted } from '../engine/src/camera/holders.ts';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { Euler, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { BoxGeometry, Euler, Mesh, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import { BodyMotion, HOLDS, type HoldId } from '../engine/src/camera/motion.ts';
 import { Electronics } from '../engine/src/camera/electronics.ts';
 import { MODELS } from '../engine/src/camera/models.ts';
@@ -58,4 +58,29 @@ test('whoever rides along looks round without tilting the horizon', () => {
     for (let i = 0; i < 240; i++) m.step(1 / 60, eye); const right = new Vector3(1, 0, 0).applyQuaternion(eye.quaternion), front = new Vector3(0, 0, -1).applyQuaternion(eye.quaternion);
     assert.ok(Math.abs(Math.asin(right.y)) < 0.02, `looking ${yaw} to the side with the lens ${down} down tilts by ${((Math.asin(right.y) * 180) / Math.PI).toFixed(1)} degrees`); assert.ok(Math.abs((Math.asin(front.y) * 180) / Math.PI - down) < 1.5, 'and the lens stays as low as it was');
   }
+});
+test('a camera aims at the middle of what one sees of a thing, where it is now', () => {
+  const car = new Object3D(), body = new Mesh(new BoxGeometry(1.7, 1.2, 4.2)), wheel = new Mesh(new BoxGeometry(0.2, 0.6, 0.6)), parked = new Mesh(new BoxGeometry(1, 1, 1)), away = new Object3D();
+  body.position.y = 0.8; wheel.position.set(0.8, 0.3, 1.2); parked.position.y = 240; away.add(parked); away.visible = false; car.add(body, wheel, away); car.updateMatrixWorld(true);
+  // It has driven on since the last picture: nobody has moved the parts along yet.
+  car.position.set(300, 40, -900); assert.ok(Math.abs(middleOf(car)! - 40.7) < 0.01, `${middleOf(car)}`); body.visible = wheel.visible = false; assert.equal(middleOf(car), null);
+});
+describe('whoever works the camera by hand', () => {
+  /** What the light meter reads: `light(x, y)` in the scene, x and y from -1 to 1, y down; `warm` like a bulb. The loop runs until it has settled. */
+  const settle = (id: 'betacam' | 'hi8', light: (x: number, y: number) => number, o: { spot?: { x: number; y: number; w: number; h: number }; warm?: boolean; wheel?: boolean; seconds?: number; e?: Electronics } = {}) => {
+    const e = o.e ?? new Electronics(MODELS[id]); e.spot = o.spot ?? null; e.wheel = !!o.wheel; let exposure = 1e-3, m = new Float32Array(32 * 24 * 8);
+    for (let i = 0; i < 60 * (o.seconds ?? 6); i++) { m = new Float32Array(32 * 24 * 8); for (let y = 0; y < 24; y++) for (let x = 0; x < 32; x++) { const l = light((x - 15.5) / 16, (y - 11.5) / 12) * exposure, k = (y * 32 + x) * 8; m[k] = l * (o.warm ? 1.35 : 1); m[k + 1] = l * (o.warm ? 0.95 : 1); m[k + 2] = l * (o.warm ? 0.42 : 1); m[k + 3] = 0.5; m[k + 4] = m[k + 5] = 0.3; m[k + 6] = l > 1 ? 1 : 0; } exposure = e.update(1 / 60, m, exposure, () => 0.5).exposure; }
+    return { e, exposure };
+  };
+  const face = { x: 0.1, y: -0.3, w: 0.12, h: 0.22 }, onFace = (x: number, y: number) => ((x - face.x) / face.w) ** 2 + ((y - face.y) / face.h) ** 2 < 1;
+  test('a face in the lamp keeps its skin against the black of the night; a home camcorder burns it out', () => {
+    const night = (x: number, y: number) => (onFace(x, y) ? 90 : 0.6), crew = settle('betacam', night, { spot: face }).exposure * 90, alone = settle('betacam', night).exposure * 90; assert.ok(crew > 0.45 && crew < 0.85, `the crew: ${crew.toFixed(2)} of white`); assert.ok(alone > 1.3, `the light meter alone: ${alone.toFixed(2)}`);
+  });
+  test('against a bright sky he opens a little, not so far that the sky is lost', () => {
+    const sky = (x: number, y: number) => (onFace(x, y) ? 400 : 9000), a = settle('betacam', sky).exposure, b = settle('betacam', sky, { spot: face }).exposure; assert.ok(b / a > 1.3 && b / a < 1.75, `${(b / a).toFixed(2)} times`);
+  });
+  test('from daylight into lamp light he turns the filter wheel, two seconds late, and back again', () => {
+    const e = settle('betacam', () => 50, { wheel: true }).e; assert.ok(e.kelvin > 5000); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 1.5 }); assert.ok(e.kelvin > 5000, 'not at once'); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 2 }); assert.ok(e.kelvin < 3500, `${e.kelvin}`); settle('betacam', () => 50, { e, wheel: true, seconds: 3 }); assert.ok(e.kelvin > 5000);
+    assert.ok(settle('betacam', () => 50, { warm: true }).e.kelvin > 5000, 'nobody there: it stays as it was set');
+  });
 });

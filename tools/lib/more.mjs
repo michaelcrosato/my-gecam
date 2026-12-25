@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
@@ -18,7 +18,7 @@ async function make(c) {
  * `run` is how that ended: { over, time, where }.
  */
 async function survey(s, seconds) {
-  await s.call('begin', true); let run, at = 0; do run = await s.call('advance', 15, at ? 0 : 0.1); while (!run.over && (at += 15) < seconds);
+  await s.call('begin', true); let run, was; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); } while (!run.over && run.time < seconds && run.time > was);
   const parts = new Set(run.parts); let last = run;
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
   return { run, parts, used: last.used, open: last.open };
@@ -55,7 +55,7 @@ async function testGame(c, dir) {
   const { launch } = await import('./chrome.mjs'), lines = []; let bad = 0;
   const check = (ok, what, fix) => { lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n      Fix: ${fix}`}`); if (!ok) bad++; };
   const file = path.join(dir, 'game.html'), { html: packed, run } = await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); } }); fs.writeFileSync(file, packed);
-  const { takeSlot } = await import('./queue.mjs'), free = await takeSlot(), b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const { takeSlot, running } = await import('./queue.mjs'), free = await takeSlot(), b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     const p = await b.newPage({ width: 1280, height: 720 }), net = []; await p.send('Network.enable'); p.on('Network.requestWillBeSent', (e) => { if (/^https?:/.test(e.request.url)) net.push(e.request.url); });
     const t0 = performance.now(); await p.goto(file, { timeout: 240000 });
@@ -73,7 +73,7 @@ async function testGame(c, dir) {
           const f0 = await p.eval(() => { __gecamSession.engine.gpu.profile = true; return __gecamSession.engine.view.index; }); await wait(4000);
           m = await p.eval(() => { const s = __gecamSession, e = s.engine; e.gpu.profile = false; return { index: e.view.index, want: e.view.model.rate, cpu: s.cpuMs, gpu: Object.values(e.gpu.timings).reduce((a, b) => a + b, 0) }; }); fps = (m.index - f0) / 4;
         } while (!good() && ++tries < 3);
-        check(good(), `${fps.toFixed(0)} pictures a second of ${m.want}; one picture takes ${m.cpu.toFixed(1)} ms of processor and ${m.gpu.toFixed(1)} ms of graphics card (${room.toFixed(1)} ms are there)${fps > m.want * 0.92 ? '' : good() ? ': the game itself is fast enough, something else keeps this machine busy' : ''}`, `${m.cpu > m.gpu ? 'the processor is the slow part: fewer separate moving things and people; repeated things belong in g.props.scatter, background people in g.people.crowd.' : 'the graphics card is the slow part: fewer lamps that light the same spot, less smoke, glass and dense plants close to the camera.'} Measured three times; if other programs use this machine now (other gecam runs count), test again when they are done.`);
+        check(good(), `${fps.toFixed(0)} pictures a second of ${m.want}; one picture takes ${m.cpu.toFixed(1)} ms of processor and ${m.gpu.toFixed(1)} ms of graphics card (${room.toFixed(1)} ms are there)${fps > m.want * 0.92 ? '' : good() ? ': the game itself is fast enough, something else keeps this machine busy' : ''}`, `${running() > 1 ? `${running() - 1} other game${running() > 2 ? 's' : ''} ran on this machine at the same time: test again when that is over. If it stays so: ` : ''}${m.cpu > m.gpu ? 'the processor is the slow part: fewer separate moving things and people; repeated things belong in g.props.scatter, background people in g.people.crowd.' : 'the graphics card is the slow part: fewer lamps that light the same spot, less smoke, glass and dense plants close to the camera.'} Measured three times; other programs on the same card count too.`);
       }
       await p.press('Escape', 80); check(await until('pause', 8000), 'pauses with Esc', 'the pause action does not reach the session.'); await p.press('Enter', 80); check(await until('play', 8000), 'resumes', 'Resume must be the first item of the pause menu.');
       await p.gamepad.connect(); await wait(300); await p.gamepad.set({ buttons: { 9: 1 } }); await wait(150); await p.gamepad.set({ buttons: { 9: 0 } }); check(await until('pause', 8000), 'pauses with the controller', 'the Options button is not read.');
@@ -104,8 +104,15 @@ const html = (f) => fs.statSync(f).size;
 async function look(c) {
   const items = loadIndex(), { nearest } = await import('../../engine/src/core/errors.ts');
   if (!c.rest.length) c.oops('gecam look needs at least one id', './gecam look sofa_brown lamp_desk   (ids come from ./gecam find <words>)');
-  const things = c.rest.slice(0, 12).map((id) => { const it = items[id]; if (!it || it.hidden) { const n = nearest(id, Object.keys(items).filter((k) => !items[k].hidden)); c.oops(`there is nothing called "${id}" in the library`, `${n.length ? `did you mean ${n.join(' or ')}? ` : ''}Search: ./gecam find ${id.replace(/_/g, ' ')}`); } return { id, kind: it.kind }; });
-  const seen = things.filter((t) => ['model', 'person', 'vehicle', 'aircraft', 'picture', 'material'].includes(t.kind)), size = [];
+  const SEEN = ['model', 'person', 'vehicle', 'aircraft', 'picture', 'material'], unknown = [];
+  const things = c.rest.slice(0, 12).flatMap((id) => {
+    const it = items[id]; if (it && !it.hidden) return [{ id, kind: it.kind }];
+    // What one wants to look at is a thing, not a sound with a similar name.
+    const all = Object.keys(items).filter((k) => !items[k].hidden), can = search(items, id.replace(/_/g, ' '), { max: 40 }).map((h) => h.id).filter((k) => SEEN.includes(items[k].kind)), n = [...new Set([...can.slice(0, 3), ...nearest(id, all.filter((k) => SEEN.includes(items[k].kind)))])].slice(0, 4);
+    unknown.push(`There is nothing called "${id}" in the library.\n  Fix: ${n.length ? `did you mean ${n.join(' or ')}? ` : ''}Search: ./gecam find ${id.replace(/_/g, ' ')}`); return [];
+  });
+  if (!things.length) c.oops(unknown[0].split('\n  Fix: ')[0], unknown[0].split('\n  Fix: ')[1]);
+  const seen = things.filter((t) => SEEN.includes(t.kind)), size = [];
   if (seen.length) {
     const dir = path.join(ROOT, '.cache/look', String(process.pid)); fs.mkdirSync(dir, { recursive: true });
     fs.writeFileSync(path.join(dir, 'game.ts'), fs.readFileSync(path.join(ROOT, 'tools/studio.ts'), 'utf8').replace('[/* THINGS */]', JSON.stringify(seen)));
@@ -119,6 +126,7 @@ async function look(c) {
   }
   if (c.rest.length > 12) console.log(`These are the first 12 of ${c.rest.length}. The others: ./gecam look ${c.rest.slice(12).join(' ')}`);
   for (const t of things) { const i = seen.indexOf(t), z = i >= 0 && !['material', 'picture'].includes(t.kind) ? ` [${size[i].map((v) => v.toFixed(2)).join(' x ')} m]` : ''; console.log(`${i >= 0 ? `${i + 1}. ` : ''}${t.id}  ${t.kind}${z}  ${items[t.id].about}`); }
+  if (unknown.length) { console.log(unknown.join('\n')); process.exitCode = 1; }
 }
 
 /** The screens around the game as a player sees them: title, play, pause, results. */

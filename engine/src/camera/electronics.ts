@@ -33,6 +33,15 @@ export class Electronics {
   /** Stops the operator opens (+) or closes (-) the iris against the light meter. */
   bias = 0;
   damage = 0;
+  /**
+   * Whom a cameraman films, where he is in the picture (-1..1 from the middle, y down) and how large. Whoever works the iris by hand exposes for him and not for the
+   * night or the sky behind: his face stays below white, and against the light he is opened up a little. Null: the machine is left to its light meter.
+   */
+  spot: { x: number; y: number; w: number; h: number } | null = null;
+  /** Somebody turns the filter wheel: machines without automatics have two settings, daylight and lamps, and he changes over a few seconds after he has come into other light. */
+  wheel = false;
+  private lamps = false;
+  private turning = 0;
   /** Light the sensor gets on top: 5 in infra-red mode, when the blocking filter swings away. */
   sensitivity = 1;
   private settled = false;
@@ -62,7 +71,7 @@ export class Electronics {
   get gainDb(): number { return clamp(this.stops * 6.02, 0, this.model.sensor.gain); }
 
   /** Another machine, or a new tape: nothing the last one had found out about colour and distance is left. */
-  swap(model: CameraModel): void { this.model = model; this.wbK = model.electronics.preset; this.focusD = 1 / 4; this.focusV = this.hunt = this.searchFor = 0; this.reset(); }
+  swap(model: CameraModel): void { this.lamps = false; this.turning = 0; this.model = model; this.wbK = model.electronics.preset; this.focusD = 1 / 4; this.focusV = this.hunt = this.searchFor = 0; this.reset(); }
   /** Somebody turns the focus ring towards so many metres. */
   turn(metres: number, dt: number): void { this.focusD += (1 / Math.max(0.3, metres) - this.focusD) * (1 - Math.exp(-dt * 7)); }
 
@@ -80,6 +89,18 @@ export class Electronics {
     const lasted = Math.min(p[0], p[1], p[2]); if (lasted > this.usual) this.usual = lasted;
   }
 
+  /** By how many stops the subject would have to be brighter or darker to lie where skin and clothes belong; NaN when he fills too little of the picture to tell. */
+  private onSpot(meter: Float32Array): number {
+    const s = this.spot; if (!s) return NaN; const w = Math.max(s.w, 0.07), h = Math.max(s.h, 0.1), l: number[] = []; let all = 0;
+    for (let y = Math.floor((s.y - h) * 12 + 11.5); y <= (s.y + h) * 12 + 11.5; y++) for (let x = Math.floor((s.x - w) * 16 + 15.5); x <= (s.x + w) * 16 + 15.5; x++) {
+      const u = ((x - 15.5) / 16 - s.x) / w, v = ((y - 11.5) / 12 - s.y) / h; if (u * u + v * v > 1) continue; all++; if (x < 0 || y < 0 || x > 31 || y > 23) continue;
+      const i = (y * 32 + x) * 8; l.push(0.3 * meter[i] + 0.59 * meter[i + 1] + 0.11 * meter[i + 2]);
+    }
+    if (l.length < 2 || l.length < all * 0.45) return NaN; l.sort((a, b) => a - b); // more than half of him is out of the picture
+    // As with the zebra pattern in the viewfinder: the brightest skin at 80 percent and no higher, and the middle of him, coat and all, no higher than 62.
+    const at = (q: number) => l[Math.min(l.length - 1, Math.floor(l.length * q))], to = (light: number, level: number): number => { if (!(light > 1e-6)) return 9; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (video(Math.min(light * 2 ** mid, 1.2)) > level) hi = mid; else lo = mid; } return lo; };
+    return Math.min(to(at(0.88), 0.8), to(at(0.5), 0.62));
+  }
   /** `meter` is what the sensor saw a few pictures ago and `exposure` the multiplier it was taken with. */
   update(dt: number, meter: Float32Array | undefined, exposure: number, rand: () => number): Settings {
     const { lens, sensor, electronics: e } = this.model;
@@ -105,7 +126,9 @@ export class Electronics {
         for (let c = 0; c < 192; c++) { const l = L[c] * m; level += W[c] * (video(Math.min(l, 1.2)) + e.aePeak * Math.min(1, l > 1 ? 1 : H[c] * m)); }
         if (level / wsum > e.aeTarget) hi = mid; else lo = mid;
       }
-      const right = Math.log2((exposure * 2 ** lo) / k0), want = clamp(right + this.bias, minStops, maxStops);
+      let right = Math.log2((exposure * 2 ** lo) / k0); const seen = this.onSpot(meter); // measured from what the machine can do: a night is darker than any gain makes up for
+      if (!Number.isNaN(seen)) { const all = clamp(right, minStops, maxStops); right = clamp(Math.log2((exposure * 2 ** seen) / k0), all - 6, all + 0.7); }
+      const want = clamp(right + this.bias, minStops, maxStops);
       this.usual -= dt * 0.35; if (meter !== this.read) { this.read = meter; if (this.settled && !this.model.film) this.jump(-right); }
       if (!this.settled) { const calm = this.readings > 0 && Math.abs(want - this.stops) < 0.25; this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; this.ready ||= calm || this.settled; }
       else {
@@ -121,6 +144,10 @@ export class Electronics {
         for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2, c = kelvin(m); if (c[0] / c[2] > ratio) lo = m; else hi = m; }
         const want = clamp(lo * 0.75 + e.preset * 0.25, e.awbRange[0], e.awbRange[1]);
         this.wbK += (want - this.wbK) * (1 - Math.exp(-dt / e.awbSeconds));
+      }
+      if (e.awbSeconds === 0 && this.wheel && cw > 0) {
+        const ratio = r / cw / Math.max(1e-6, b / cw), a = kelvin(3900), c = kelvin(4500), warm = this.lamps ? ratio > c[0] / c[2] : ratio > a[0] / a[2]; this.turning = warm === this.lamps ? 0 : this.turning + dt;
+        if (warm !== this.lamps && (!this.ready || this.turning > 2.4)) { this.lamps = warm; this.turning = 0; } this.wbK = this.lamps ? 3300 : e.preset;
       }
       if (e.afSeconds > 0 && this.manual.focus === undefined) {
         const want = clamp(iz / Math.max(izw, 1e-9), 1 / 250, 1.6), weak = clamp(1 - sharp / 0.9, 0, 1);

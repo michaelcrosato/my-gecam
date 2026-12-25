@@ -3,7 +3,7 @@ import type { CameraModel } from './models.ts';
 import * as S from './shaders.ts';
 
 /** What the renderer hands over: scene light (linear, times `preExposure`), distance along the view axis, and motion. */
-export interface Shot {
+export interface Take {
   color: GPUTexture;
   /** rgba32float: xy = way back to where the point was in the last picture, in pixels of this texture; w = metres along the view axis. */
   motion: GPUTexture;
@@ -143,7 +143,7 @@ export class Recorder {
   }
 
   /** Records one picture. `index` counts pictures; `time` is in seconds. */
-  record(enc: GPUCommandEncoder, shot: Shot, set: Settings, index: number, time: number): void {
+  record(enc: GPUCommandEncoder, shot: Take, set: Settings, index: number, time: number): void {
     const { u, p, t, model } = this, { lens, sensor, electronics: el } = model;
     this.lastExposure = set.exposure;
     const fresh = this.fresh; this.fresh = false; if (fresh) this.skip = true;
@@ -211,7 +211,7 @@ export class Recorder {
 
   private copyFlip = 0;
   private skip = false;
-  private copy(enc: GPUCommandEncoder, shot: Shot, index: number): void {
+  private copy(enc: GPUCommandEncoder, shot: Take, index: number): void {
     const { u, p, t } = this, c = this.model.copy, S1 = [WIDTH, HEIGHT];
     const before = this.copyFlip ? t.ref0 : t.ref1, after = this.copyFlip ? t.ref1 : t.ref0;
     this.copyFlip ^= 1;

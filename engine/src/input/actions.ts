@@ -240,8 +240,10 @@ export function findClash(actions: readonly Action[], only?: Action): { a: Actio
 export function assertNoClash(actions: readonly Action[]): void {
   const c = findClash(actions);
   if (c) {
+    // What is still free where both are live, so that nobody has to try.
+    const taken = new Set(actions.filter((x) => overlap(x, c.a) || overlap(x, c.b)).flatMap((x) => controlsOf(x)[c.device])), all = c.device === 'pad' ? ['down', 'up', 'left', 'right', 'L1', 'R1', 'R3', 'L3', 'circle', 'triangle', 'square', 'cross', 'touchpad', 'create'] : ['G', 'H', 'J', 'K', 'B', 'V', 'X', 'Z', 'T', 'R', 'Q', 'E', 'F', 'C', 'N'], free = all.filter((x) => !taken.has(c.device === 'pad' ? x : `Key${x}`)).slice(0, 6);
     throw new InputError(
       `Actions "${c.a.name}" and "${c.b.name}" both use ${c.device === 'pad' ? 'pad' : 'keyboard/mouse'} control '${c.control}'.`,
-      `Move one to a free control, give them different modes (mode: 'foot' / mode: 'car'), make one on: { ${c.device}: 'tap' } and the other on: { ${c.device}: 'hold' }, or write shared: true if one press should do both.`);
+      `Move one to a free control${free.length ? ` (${c.device}: ${free.map((x) => `'${x}'`).join(', ')})` : ''}, give them different modes (mode: 'foot' / mode: 'car'), make one on: { ${c.device}: 'tap' } and the other on: { ${c.device}: 'hold' }, or write shared: true if one press should do both.`);
   }
 }

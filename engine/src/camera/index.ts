@@ -46,10 +46,11 @@ class Rig {
   }
   tripod(at: Place, look: Target | Place): void { const p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 1.5; this.set(new Stand(p, this.target(look, 'cam.tripod'), { human: true }, this.seed++)); }
   wall(at: Place, look: Place, o: { pan?: number } = {}): void { const v = options('cam.wall', o, { pan: ['number', 0] }), p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 2.8; this.set(new Stand(p, this.target(look, 'cam.wall'), { human: false, sweep: v.pan }, this.seed++)); }
-  film(who: Target | null, o: { style?: string; distance?: number; side?: string } = {}): void {
-    const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?' });
+  film(who: Target | null, o: { style?: string; distance?: number; side?: string; mic?: boolean } = {}): void {
+    const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?', mic: ['boolean', true] });
     const t = this.target(who as Target, 'cam.film');
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
+    (this.g.sound as any).wears = v.mic && /^(?:cops|news|documentary)$/.test(v.style) && /^(?:betacam|film16color)$/.test(this.view.model.id) && typeof (t as any).say === 'function' ? t : null; // the sound man's wireless microphone
     const style = { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, now = this.holder;
     if (!this.cutting && now instanceof Operator && now.films(t, style.hold)) return now.change(style); // the same man walks to where he can film it that way
     this.set(new Operator(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => { this.late = true; }));
@@ -91,8 +92,16 @@ class Rig {
     const p = this.holder?.subject; if (p) this.ring = p.distanceTo(this.eye.position); else if (this.g.engine.tick % 6 === 0 || !this.ring) this.ring = this.g.world.ray(this.eye.position, new Vector3(0, 0, -1).applyQuaternion(this.eye.quaternion), 120)?.distance ?? 120;
     e.turn(this.ring, dt);
   }
+  /** Has the player that ring in his own hands? */
+  private own(action: string): boolean { return !!(this.g.input as any)?.actionNames?.().includes(action); }
+  /** And he works the iris: for whom he films. Home camcorders, dashcams and security cameras are left to their light meter. */
+  private expose(): void {
+    const e = this.view.electronics, m = this.view.model, p = this.holder?.face; e.spot = null; e.wheel = m.electronics.afSeconds === 0 && m.lens.zoom > 6 && !this.own('whiteBalance'); if (!p || m.electronics.afSeconds > 0 || !(m.lens.zoom > 6) || e.manual.exposure !== undefined) return;
+    const v = new Vector3(p.x, p.y + 0.03, p.z).sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert()), far = -v.z; if (far < 0.4) return; // face and neck
+    const tx = Math.tan((m.lens.fov * Math.PI) / 360) / e.zoom, ty = tx * 0.75; e.spot = { x: v.x / far / tx, y: -v.y / far / ty, w: 0.13 / far / tx, h: 0.19 / far / ty };
+  }
   protected lens(dt: number): void {
-    this.pull(dt); const e = this.view.electronics, k = Math.log(this.wanted / e.zoom), max = 0.9 * dt; // a servo zoom: about a second per doubling
+    this.pull(dt); this.expose(); const e = this.view.electronics, k = Math.log(this.wanted / e.zoom), max = 0.9 * dt; // a servo zoom: about a second per doubling
     e.zoom *= Math.exp(Math.max(-max, Math.min(max, k * 6 * dt)));
   }
 }

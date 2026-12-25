@@ -42,12 +42,18 @@ export class Bot implements Pad {
     }
     for (const [what, t] of this.tasks) {
       let more = '';
-      if (what.startsWith('walkTo') && t.goal && p) { const way = g.world.path(p.position, t.goal), end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]`; }
+      if (what.startsWith('walkTo') && t.goal && p) { const way = g.world.path(p.position, t.goal), end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]${this.barred(end)}`; }
       out.push(`autopilot: ${what} for ${long(t.since)}${more}`);
     }
-    if (!this.tasks.size) out.push('autopilot: it calls neither walkTo, lookAt, shoot, drive nor flyTo now');
+    if (!this.tasks.size) out.push('autopilot: it does nothing by itself now, no walkTo, lookAt, shoot, drive or flyTo (right while it hides or a scene plays)');
     const last = (g as any).journal?.at(-1) as [number, string] | undefined; if (last) out.push(`last in the log: ${last[0].toFixed(1)} s ${last[1]}`);
     return out;
+  }
+  /** The door that bars a way ending there, if one does. */
+  private barred(end: Vector3): string {
+    const doors = ((this.g as any).made?.get('place')?.standing ?? []).flatMap((b: any) => b.doors ?? []) as { position: Vector3; locked: boolean; strength: number }[];
+    const d = doors.filter((x) => x.locked && Math.abs(x.position.y - end.y) < 1.5).map((x) => ({ x, far: Math.hypot(x.position.x - end.x, x.position.z - end.z) })).sort((a, b) => a.far - b.far)[0];
+    return d && d.far < 2 ? `, in front of a locked door${d.x.strength > 0 ? ' that can be kicked in' : ' nobody can force (strength 0)'}; open it with door.locked = false` : '';
   }
   set(action: string, value: number | boolean): void { this.v.set(action, value); }
   press(action: string, seconds = 0): void { this.v.press(action, seconds); }
