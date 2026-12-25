@@ -1,6 +1,6 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../contract.ts';
-import { choose } from '../core/errors.ts';
+import { choose, fail } from '../core/errors.ts';
 import type { Person } from './person.ts';
 import { SMALL } from './small.ts';
 
@@ -47,4 +47,8 @@ export const HABITS: Record<string, Make> = {
   sit: still('sit'), sit_table: still('sit_table'), sit_nervous: still('sit_nervous'), crouch: still('crouch'), kneel: still('kneel'), lie: still('lie'), sleep: still('lie'), cower: still('cower'), surrender: still('surrender'),
   dance: busy('dance'), dance_wild: busy('dance_wild'), cheer: busy('cheer', { on: [5, 14], off: [2, 7] }), clap: busy('clap', { on: [4, 9], off: [2, 6] }), lean_rail: busy('lean_rail'), arms_folded: busy('arms_folded', { on: [12, 40], off: [3, 8] }), hands_in_pockets: busy('hands_in_pockets', { on: [12, 40], off: [3, 8] }), shiver: busy('shiver', { on: [8, 9], off: [2, 6] }), cry: busy('cry', { on: [7, 7.3], off: [1, 3] }), stagger: busy('stagger'), argue: busy('argue', { on: [6, 8], off: [1, 4] }), present: busy('present'),
 };
-export const habit = (name: string, p: Person, g: Game): Habit => choose('people.add', 'thing to do', name, HABITS, 'It is the `doing` option.')(p, g);
+const MOODS: Record<string, string> = { scared: 'cower, shiver or wait', afraid: 'cower, shiver or wait', angry: 'pace or guard', sad: 'sit or stand', happy: 'talk or cheer', tired: 'sit or lean', calm: 'stand', hurt: 'sit or lie', drunk: 'stand' };
+export const habit = (name: string, p: Person, g: Game): Habit => {
+  if (!(name in HABITS) && MOODS[name]) fail('people.add', `"${name}" is a mood, not something to do`, `write mood: '${name === 'afraid' ? 'scared' : name}', and perhaps doing: ${MOODS[name].split(/, | or /).filter((h) => h in HABITS).map((h) => `'${h}'`).join(' or ') || "'stand'"}. All things to do: ${Object.keys(HABITS).join(' ')}.`);
+  return choose('people.add', 'thing to do', name, HABITS, 'It is the `doing` option.')(p, g);
+};

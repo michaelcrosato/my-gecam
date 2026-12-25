@@ -1,0 +1,45 @@
+# The game object, sequences, the autopilot
+
+**The file** `games/<name>/game.ts` exports `game({ title, camera, date, controls, build, update, autopilot })`. More options: `subtitle`, `where: [61, -153]`
+(sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
+`station: '6'`, `credits: [...]`, `seed`, `assets: [...]` (library ids that are not written as plain strings), `actions: { duck: { type: 'button', pad: 'circle', keys: 'C', label: 'Duck' } }`.
+
+**Time**
+```ts
+g.time                                   // seconds since the run began; stands still while paused
+g.after(3, () => { ... });   const tick = g.every(0.5, () => { ... });   tick.stop();
+const chase = g.run(function* () {       // a sequence; yield waits for:
+  yield 2;                               //   seconds
+  yield () => s.found === 3;             //   a condition
+  yield anna.say('Over here!');          //   anything that finishes: a line, a walk, a movement, a sound, another g.run
+  yield* cutToHouse();                   //   another generator
+});
+chase.stop();   chase.done
+```
+What belongs together in time belongs in one `g.run`, not in flags and counters in `update`. Several run side by side.
+
+**Chance** `g.rng.next()` 0..1 | `range(a, b)` | `int(a, b)` both included | `pick(list)` | `chance(0.3)` | `shuffle(list)` | `bell(spread)` around 0 | `fork('name')` a stream of its
+own, so that a change here does not change everything there. The same seed gives the same run.
+
+**Ending** `g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: ['3 of 5 found'], score: 1200 })`; once is enough, later calls do nothing. `g.over` holds it.
+`g.checkpoint('Moose Bar', { strip: 2 })` offers "From Moose Bar" after a loss; in that run `g.from` is `{ strip: 2 }`, otherwise null: read it at the start of `build`.
+
+**For yourself** `g.log('door open', n)` appears in `play` and `shot` with its time. `g.args.scene` is what `--set scene=house` says: begin there, to look at a later part.
+`g.demo` is true on the title screen only (`shot --title` shows that run): start it where there is something to see. `g.auto` is true whenever the autopilot plays.
+
+**The autopilot** presses the same buttons as a player, 60 times a second. It plays the title screen, `play`, `shot`, `film` and `test`.
+```ts
+autopilot(g, s, pad) {
+  if (pad.walkTo(door, { near: 1.2, run: true }) && pad.lookAt(door)) pad.press('interact');   // each is true once it is there
+  if (enemy.alive && pad.shoot(enemy)) return;             // aims, waits for steady sights, spares bystanders; false without a free line
+  pad.drive(road.route, { kmh: 180, skill: 0.9 });         // the player's car
+  pad.land(strip.route);   pad.flyTo([800, -2000], { height: 300 });    // the player's aircraft
+  pad.set('aim', true);   pad.vector('move', 0, 1);   pad.look(0.4, 0);   pad.press('fire');   // buttons stay set, sticks -1..1
+  g.ui.answer('yes');                                      // an open g.ui.ask
+}
+```
+Give it a plan, not reflexes: a list of steps, the first that is not done. Let it lose sometimes: a game it always wins in half a minute is too easy, one it never
+wins is broken. `./gecam play games/x --runs 10` counts.
+
+**Going round the engine** `g.scene` is the three.js scene, `g.engine` everything underneath: `g.engine.use('tide', { step(dt) {}, frame(dt) {} }, 3.5)` adds a system, `g.engine.system('sky')`
+finds one. Order: your `update` 0, sky 1, player 2, people 3, vehicles 4, camera 8, sound 9, screen 10.

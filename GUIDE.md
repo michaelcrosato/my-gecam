@@ -101,6 +101,7 @@ export default game({
 
 | part | what it does | help |
 |---|---|---|
+| `g` | time, sequences, chance, checkpoints; the autopilot's pad | `game` |
 | `g.place` | whole places in one call: `house rowhouse cabin rooms shop diner office warehouse street town desertTown gardenCentre` | `buildings` |
 | | `forest wilderness countryside desert shore park`, photographed backdrops | `nature` |
 | | `expressway mountainRoad raceTrack highway countryRoad airfield` | `roads` |
