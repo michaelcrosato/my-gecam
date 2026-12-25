@@ -3,7 +3,7 @@ import { Assets, type LibraryItem } from '../../core/assets.ts';
 import type { Game } from '../../contract.ts';
 import { image } from '../../props/load.ts';
 import { wrapTexture } from '../../render/interop.ts';
-import { bakeClumps, isClump } from './clumps.ts';
+import { isBranch, paintBranches } from './branches.ts';
 
 /** Colour with cut-out or height in alpha, and normal x, normal y, roughness. */
 export interface Sheet { item: LibraryItem; color: ImageBitmap; normal: ImageBitmap }
@@ -18,7 +18,7 @@ struct V { @builtin(position) p: vec4f, @location(0) uv: vec2f }
 @fragment fn fs(v: V) -> @location(0) vec4f { return textureSampleLevel(src, samp, v.uv, 0.0); }`;
 const kept = new WeakMap<GPUDevice, Map<string, Palette>>();
 
-/** Several sheets as the layers of two texture arrays, so one material can paint everything of a kind. Clumps of foliage are painted here from the leaf atlas. */
+/** Several sheets as the layers of two texture arrays, so one material can paint everything of a kind. Leafy branches are painted here from the leaf atlas. */
 export class Palette {
   readonly ids: readonly string[];
   readonly color: Texture;
@@ -28,10 +28,10 @@ export class Palette {
   readonly gpu: { color: GPUTexture; normal: GPUTexture };
 
   static of(g: Game, ids: readonly string[], where: string, max = 1024): Palette {
-    const d = g.engine.device, list = [...new Set(ids.some(isClump) ? [...ids, 'leaf_atlas'] : ids)], key = `${max}|${list.join()}`, all = kept.get(d) ?? new Map<string, Palette>();
+    const d = g.engine.device, list = [...new Set(ids.some(isBranch) ? [...ids, 'leaf_atlas'] : ids)], key = `${max}|${list.join()}`, all = kept.get(d) ?? new Map<string, Palette>();
     kept.set(d, all);
     let p = all.get(key);
-    const sheets = list.map((id) => (isClump(id) ? null : ((g as any).assets.get('veg_' + id, 'plant', where) as Sheet)));
+    const sheets = list.map((id) => (isBranch(id) ? null : ((g as any).assets.get('veg_' + id, 'plant', where) as Sheet)));
     if (!p) all.set(key, (p = new Palette(d, list, sheets, max)));
     return p;
   }
@@ -42,7 +42,7 @@ export class Palette {
     const half = Math.min(this.size, Math.max(...real.map((s) => s.normal.width)));
     this.gpu = { color: stack(d, 'plants colour', sheets.map((s) => s && s.color), this.size, 'rgba8unorm-srgb'), normal: stack(d, 'plants normal', sheets.map((s) => s && s.normal), half, 'rgba8unorm') };
     const made = ids.flatMap((id, layer) => (sheets[layer] ? [] : [{ id, layer }]));
-    if (made.length) { const layer = ids.indexOf('leaf_atlas'); bakeClumps(d, this.gpu, made, { bitmap: sheets[layer]!.color, layer }); for (const t of [this.gpu.color, this.gpu.normal]) shrink(d, t, made.map((x) => x.layer)); }
+    if (made.length) { const layer = ids.indexOf('leaf_atlas'); paintBranches(d, this.gpu, made, { bitmap: sheets[layer]!.color, layer }); }
     this.color = wrap(this.gpu.color);
     this.normal = wrap(this.gpu.normal);
   }

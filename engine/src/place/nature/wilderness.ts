@@ -72,8 +72,8 @@ const WOODS: Record<string, { trees: (month: number) => [keyof typeof SPECIES, P
   island_coast: { trees: () => [['jungle', { h: [9, 16], clear: 0.25, crown: 4.8 }], ['beech', { h: [7, 13], clear: 0.15, crown: 4.4, shape: 'round' }], ['oak', { h: [7, 12], clear: 0.12, crown: 4.6 }], ['jungle', { h: [12, 19], clear: 0.35 }]], dense: 0.95, line: 9e3, tall: 1 },
 };
 const COVER: Record<string, Cover> = {
-  alaska_valley: { grass: 'grass_dry', bush: 'shrub_green', tufts: 0.5, bushes: 0.16, stones: 0.05, tall: 0.34 }, alps: { grass: 'grass_green', bush: 'shrub_green', tufts: 0.75, bushes: 0.05, stones: 0.045, tall: 0.24 }, desert_basin: { grass: 'grass_dry', bush: 'shrub_fall', tufts: 0.10, bushes: 0.09, stones: 0.16, tall: 0.3, tint: 1.1 },
-  forest_hills: { grass: 'grass_green', bush: 'shrub_green', tufts: 0.85, bushes: 0.05, stones: 0.01, tall: 0.42 }, japan_mountains: { grass: 'grass_green', bush: 'shrub_green', tufts: 0.8, bushes: 0.12, stones: 0.03, tall: 0.4 }, island_coast: { grass: 'grass_green', bush: 'shrub_green', tufts: 0.8, bushes: 0.24, stones: 0.02, tall: 0.45 },
+  alaska_valley: { grass: 'grass_dry', bush: 'branch_bush', tufts: 0.5, bushes: 0.16, stones: 0.05, tall: 0.34 }, alps: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.75, bushes: 0.05, stones: 0.045, tall: 0.24 }, desert_basin: { grass: 'grass_dry', bush: 'branch_bush_fall', tufts: 0.10, bushes: 0.09, stones: 0.16, tall: 0.3, tint: 1.1 },
+  forest_hills: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.85, bushes: 0.05, stones: 0.01, tall: 0.42 }, japan_mountains: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.8, bushes: 0.12, stones: 0.03, tall: 0.4 }, island_coast: { grass: 'grass_green', bush: 'branch_bush', tufts: 0.8, bushes: 0.24, stones: 0.02, tall: 0.45 },
 };
 const MADE = ['Mile Nine', 'Willow Bar', 'Goat Ledge', 'Lonesome', 'Teakettle', 'Whitlock'], WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 

@@ -11,7 +11,10 @@ import { Markers, marks } from '../engine/src/place/nature/markers.ts';
 import { fbm2, hash2, noise2 } from '../engine/src/place/nature/noise.ts';
 import { fern, litter, log, rock, snag, sticks, stump, tuft } from '../engine/src/place/nature/plants.ts';
 import { pose, post, solidOnly, Spacing } from '../engine/src/place/nature/planting.ts';
-import { bush, dress, grow, shadowTree, shapeTree, SPECIES, WEARS, YOUNG } from '../engine/src/place/nature/trees.ts';
+import { branch, FOLIAGE, wideOf } from '../engine/src/place/nature/branches.ts';
+import { bush, openTree, sheetsFor, WEARS } from '../engine/src/place/nature/crowns.ts';
+import { growsAt } from '../engine/src/place/nature/standing.ts';
+import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from '../engine/src/place/nature/trees.ts';
 import { chooseStrips, flight, HARD, kindOf, really, type StripKind, wished } from '../engine/src/place/nature/strips.ts';
 import { KIND, LOCAL, NAMES, sitesOf, straight } from '../engine/src/place/nature/wilderness.ts';
 import { World } from '../engine/src/world/index.ts';
@@ -134,18 +137,37 @@ test('lanes are kept as distances: the edge is right to a few centimetres betwee
 test('a strip with its hint fits into a goal line', () => {
   for (const land in NAMES) for (const kind in NAMES[land]) for (const name of NAMES[land][kind]) { const line = `${name}, ${LOCAL[land]?.[kind] ?? KIND[kind]}${kind === 'airfield' ? '' : ', uphill'}, 3 miles north-east`; assert.ok(line.length <= 60, `${line.length} letters: ${line}`); }
 });
-test('crowns in the open are closed: hardly any sky inside the outline, dark in the heart, light on top, and affordable', () => {
-  for (const k of ['oak', 'maple', 'beech', 'maple_fall'] as const) for (const seed of [2, 5]) {
-    const S = SPECIES[k], t = dress(grow({ ...S, clear: 0.2, crown: S.crown * 1.1, h: [12, 12], n1: 24, n2: 7, per: 0 } as any, seed), { clumps: WEARS[k] }), leaf = shapeTree(t, 1, layer, layer).leaf!, near = shapeTree(t, 0, layer, layer);
-    assert.ok(near.leaf!.triangles + near.bark!.triangles < 36000 && leaf.triangles < 26000, `${k}: ${near.leaf!.triangles} and ${leaf.triangles} triangles`);
-    // Seen from the side, on a grid of 25 cm: cells inside the crown's outline that no card covers. A card fills about half of its square.
-    const c = 0.25, seen = new Set<string>(), rows = new Map<number, [number, number]>();
-    for (const s of t.sprays) { const m = [s.at[0] + s.dir[0] * s.size / 2, s.at[1] + s.dir[1] * s.size / 2], r = s.size * 0.42; for (let y = Math.floor((m[1] - r) / c); y <= (m[1] + r) / c; y++) for (let x = Math.floor((m[0] - r) / c); x <= (m[0] + r) / c; x++) { seen.add(`${x},${y}`); const q = rows.get(y) ?? [x, x]; rows.set(y, [Math.min(q[0], x), Math.max(q[1], x)]); } }
-    let inside = 0, open = 0; for (const [y, [a, b]] of rows) for (let x = a; x <= b; x++) { inside++; if (!seen.has(`${x},${y}`)) open++; } assert.ok(open / inside < 0.14, `${k} ${seed}: ${((open / inside) * 100).toFixed(0)} % open`);
-    const mid = (f: (s: (typeof t.sprays)[0]) => boolean) => { const l = t.sprays.filter(f); return l.reduce((a, s) => a + s.shade!, 0) / l.length; }, top = Math.max(...t.lobes!.map((l) => l.c[1]));
-    assert.ok(mid((s) => s.at[1] > top) > 1.25 * mid((s) => Math.hypot(s.at[0], s.at[2]) < 1.5 && s.at[1] < top - 2), `${k}: lighter on top than inside`);
+test('crowns in the open: closed but not solid, on limbs, dark inside and light on top, no two alike, and affordable', () => {
+  for (const k of ['oak', 'maple', 'beech', 'birch'] as const) {
+    const forms = new Set<string>();
+    for (const seed of [0, 1, 2, 3, 4, 5]) {
+      const t = openTree(k, SPECIES[k] as any, 12, seed, { foliage: WEARS[k] }), near = shapeTree(t, 0, layer, layer), far = shapeTree(t, 1, layer, layer), what = `${k} ${seed}`;
+      assert.ok(near.leaf!.triangles + near.bark!.triangles < 30000 && far.leaf!.triangles < 12000, `${what}: ${near.leaf!.triangles} and ${far.leaf!.triangles} triangles`);
+      const top = Math.max(...t.sprays.map((s) => s.at[1] + s.dir[1] * s.size)), wide = t.lobes!.reduce((a, l) => Math.max(a, Math.hypot(l.c[0], l.c[2]) + l.r), 0); assert.ok(top > 10 && top < 14, `${what} is ${top.toFixed(1)} m high`); assert.ok(wide > 2 && wide < 7.5, `${what} reaches ${wide.toFixed(1)} m`); forms.add(`${(wide / 0.3).toFixed(0)}`);
+      // Seen from the side, on a grid of 25 cm: cells inside the outline that no card covers. A card fills about half of its square.
+      const c = 0.25, seen = new Set<string>(), rows = new Map<number, [number, number]>();
+      for (const s of t.sprays) { const m = [s.at[0] + s.dir[0] * s.size * 0.6, s.at[1] + s.dir[1] * s.size * 0.6], r = s.size * 0.36; for (let y = Math.floor((m[1] - r) / c); y <= (m[1] + r) / c; y++) for (let x = Math.floor((m[0] - r) / c); x <= (m[0] + r) / c; x++) { seen.add(`${x},${y}`); const q = rows.get(y) ?? [x, x]; rows.set(y, [Math.min(q[0], x), Math.max(q[1], x)]); } }
+      let inside = 0, open = 0; for (const [y, [a, b]] of rows) for (let x = a; x <= b; x++) { inside++; if (!seen.has(`${x},${y}`)) open++; } assert.ok(open / inside < 0.22, `${what}: ${((open / inside) * 100).toFixed(0)} % open`);
+      const mean = (f: (s: (typeof t.sprays)[0]) => boolean) => { const l = t.sprays.filter(f); return l.reduce((a, s) => a + s.shade!, 0) / l.length; }; assert.ok(mean((s) => s.at[1] > top - 2.5) > 1.25 * mean((s) => Math.hypot(s.at[0], s.at[2]) < 1.5 && s.at[1] < top - 4), `${what}: lighter on top than inside`);
+      // Every mass of leaves hangs on a limb that starts on wood that is there already.
+      for (const l of t.lobes!) assert.ok(t.limbs.some((b) => b.level === 1 && Math.hypot(...[0, 1, 2].map((i) => b.p.at(-1)![i] - l.c[i])) < 0.6), `${what}: leaves in the air`);
+      assert.deepEqual(openTree(k, SPECIES[k] as any, 12, seed, { foliage: WEARS[k] }).sprays.length, t.sprays.length);
+    }
+    assert.ok(forms.size >= 3, `${k}: crowns of ${forms.size} widths`);
   }
-  for (const seed of [1, 2, 3]) { const b = bush(seed, { clumps: ['clump_bush'], height: 1.3, wide: 0.8 }); for (const s of b.sprays) assert.ok(s.at[1] > -0.35 && s.at[1] < 1.6 && Math.hypot(s.at[0], s.at[2]) < 1.35, 'a bush keeps its size'); }
+  for (const seed of [1, 2, 3]) { const b = bush(seed, { foliage: ['bush'], height: 1.3, wide: 0.8 }); for (const s of b.sprays) assert.ok(s.at[1] > -0.45 && s.at[1] < 1.6 && Math.hypot(s.at[0], s.at[2]) < 1.4, 'a bush keeps its size'); }
+});
+test('branch pictures: leaves of the right size, twigs between them, nothing cut off at the edge of the card', () => {
+  for (const [name, r] of Object.entries(FOLIAGE)) for (const sprig of [false, true]) {
+    const v = branch(r, sprig, 3, () => 0.1), W = wideOf(name)[sprig ? 'sprig' : 'branch'], n = v.length / 11, leaves: number[] = []; let wood = 0;
+    for (let i = 0; i < n; i += 6) { const P = (k: number) => [v[(i + k) * 11] * W / 2, v[(i + k) * 11 + 1] * W / 2, v[(i + k) * 11 + 2] * W / 2 / 0.8]; if (v[i * 11 + 3] < 0) { wood++; continue; } const a = P(0), b = P(5); leaves.push(Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])); for (let k = 0; k < 6; k++) assert.ok(Math.abs(v[(i + k) * 11]) < 1.12 && v[(i + k) * 11 + 1] < 1.12, `${name}: a leaf hangs over the edge`); }
+    const mean = leaves.reduce((a, b) => a + b, 0) / leaves.length; assert.ok(mean > 0.02 && mean < 0.12, `${name}: leaves of ${(mean * 100).toFixed(1)} cm`); assert.ok(leaves.length > (sprig ? 18 : 120) && leaves.length < 1100 && wood > 20, `${name} ${sprig ? 'sprig' : 'branch'}: ${leaves.length} leaves, ${wood} pieces of twig`);
+  }
+  assert.deepEqual(sheetsFor(['oak', 'oak', 'maple']), ['branch_oak', 'sprig_oak', 'branch_maple', 'sprig_maple']); for (const k of Object.values(WEARS).flat()) assert.ok(k in FOLIAGE, k);
+});
+test('gardens grow what grows there: conifers in the Pacific Northwest and Alaska, broadleaves elsewhere', () => {
+  const share = (at?: number[]) => { const l = growsAt(at); return l.filter((k) => k === 'fir' || k === 'spruce').length / l.length; };
+  assert.ok(share([46.5, -122.3]) > 0.6 && share([61, -150]) >= 0.5); assert.equal(share([41, -74]), 0); assert.equal(share([51, 0]), 0); assert.equal(share(undefined), 0);
 });
 test('strips by wish: the kinds asked for, in that order, real ones where the land has them, distances as ever', () => {
   for (const [seed, kinds, spread] of [[1, ['airfield', 'lake_shore', 'gravel_bar', 'ledge', 'snowfield'], 1], [5, ['meadow', 'ledge', 'gravel_bar'], 1], [1, ['lake_shore', 'airfield', 'meadow'], 2]] as [number, StripKind[], number][]) {

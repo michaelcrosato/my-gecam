@@ -59,7 +59,7 @@ export class Ground implements HeightSource {
 
   constructor(o: GroundOptions) {
     const natural = o.shape; this.o = o = o.beside ? { ...o, shape: (x, z, rough) => this.beside(x, z, natural(x, z, rough)) } : o;
-    const n = (o.cells ?? 512) + 1, at = o.at ?? [0, 0], c = (this.cell = o.size / (n - 1)), h = (this.h = new Float32Array(n * n));
+    const n = (o.cells ?? 512) + 1, at = o.at ?? [0, 0]; this.cell = o.size / (n - 1); this.h = new Float32Array(n * n);
     this.nx = this.nz = n; this.x0 = at[0] - o.size / 2; this.z0 = at[1] - o.size / 2;
     this.toPath = new Float32Array(n * n).fill(8); this.toStream = new Float32Array(n * n).fill(8); this.open = new Float32Array(n * n).fill(-8); this.water = new Float32Array(n * n).fill(-1e9);
     this.nb = Math.ceil((n - 1) / this.block); this.lo = new Float32Array(this.nb * this.nb); this.hi = new Float32Array(this.nb * this.nb);
@@ -99,6 +99,12 @@ export class Ground implements HeightSource {
   covered(x: number, z: number, room = 0): boolean {
     const b = this.o.beside; if (!b) return false; const at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half;
     return b.claims().some((c) => { if (c.owner === b.owner) return false; const d = c.out(x, z); return d < (c.country ? 10 : 1.5) + room || (past > 3 && d < 50 && !!c.country); });
+  }
+  /** Metres into this land from the line where a neighbour's yard or meadow ends, negative out there; 99 where nobody is near. */
+  seam(x: number, z: number): number {
+    const b = this.o.beside; if (!b) return 99; const at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half; let e = 99;
+    for (const c of b.claims()) { if (c.owner === b.owner) continue; const d = c.out(x, z); if (d < 72) e = Math.min(e, c.country ? Math.min(d - 10.5, 3.5 - past) : d - 2); }
+    return e;
   }
   at(i: number, j: number): number { return this.h[j * this.nx + i]; }
   low(a: number, b: number): number { return this.lo[b * this.nb + a]; }

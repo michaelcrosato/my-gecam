@@ -227,7 +227,8 @@ fn put(bin: u32, v: u32) { let b = table[${kinds * 2}u + bin]; let i = atomicAdd
   let q = max(length(vec3f(v.x, max(abs(v.y) - r * 0.5, 0.0), v.z)) * view.lens / clamp(p.size, 0.5, 2.0), 0.01); let n = a.w;
   var l = 0u; while (l < n && q > far[min(l, 3u)]) { l++; }
   if (l >= n) { return; }
-  let edge = far[min(l, 3u)]; let band = edge * 0.14; let k = (q - (edge - band)) / band;
+  // A tree and its picture never have quite the same outline: half and half they show a pale rim. So few as possible may stand in between.
+  let edge = far[min(l, 3u)]; let band = edge * select(0.14, 0.04, edge > 30.0 && l + 2u == n); let k = (q - (edge - band)) / band;
   if (k <= 0.0) { put(a.z + l, id.x); return; }
   let f = u32(clamp(k * 63.0 + 1.0, 1.0, 63.0));
   put(a.z + l, id.x | ((64u + f) << 25u));

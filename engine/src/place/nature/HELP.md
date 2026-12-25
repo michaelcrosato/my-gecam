@@ -2,6 +2,7 @@
 
 One call makes the whole place: ground, plants, collision, wind, seasons. The game's `date` decides leaves and snow line, `weather`
 decides fog and falling snow. North is -Z. Everything stands round [0, 0]. Give `seed` for another place of the same kind.
+Places join: put a wood, park or fields beside or round a building, in any order; nature levels its land at the yard and keeps its trees out.
 
 ```ts
 const woods = g.place.forest({ size: 150, paths: [[[0, 45], [6, 5], [-20, -45]]], clearings: [{ at: [-20, -45], radius: 9 }] });
@@ -55,10 +56,11 @@ All four return `spots`, `paths`, `height(x, z)` and `clear(area)` like the fore
 
 **Single trees** for gardens, streets and yards stand on whatever ground is there at the first step, together with any of the places:
 ```ts
-g.place.trees({ at: [[12, -4], [15, 3]], kind: 'maple', height: [9, 13] });   // oak maple beech spruce fir bush hedge, or a list to mix
+g.place.trees({ at: [[12, -4], [15, 3]], kind: 'maple', height: [9, 13] });   // oak maple beech birch spruce fir bush hedge, or a list to mix
 g.place.trees({ at: [{ at: [4, 0, -6], height: 1.4, kind: 'bush' }, [20, 8]], season: 'autumn', within: house, solid: false });
 ```
 `[x, z]` is put on the ground, `[x, y, z]` taken as given; `within` measures in an object. Call it as often as you like before the first step: it stays one set.
+Left out, `kind` is what grows there (mostly firs in the Pacific Northwest, spruce and birch in Alaska), `season` the date's: `summer` `late` (September) `autumn` `winter`.
 
 **Backdrops** are photographed panoramas as far view and light, for small places that need a wide world: `g.sky.backdrop('view_park_autumn')`,
 `{ heading: 90 }` turns it. See `./gecam find --kind backdrop`: airfield, suburb, park, field, forest, mountains, city, desert, beach, snow; day, dusk, night.

@@ -1,4 +1,4 @@
-"""Leaves, sprays, bark and ground for the forests (maintainers only; needs numpy, scipy, opencv, Pillow 11.3+).
+"""Leaves, needles, bark and ground for the forests; leafy branches are painted by the engine from the leaf atlas (maintainers only; needs numpy, scipy, opencv, Pillow 11.3+).
    python library/make/nature/plants.py RAW_DIR [what ...]     RAW_DIR holds ambientCG and Poly Haven scans (all CC0), one folder each
 Writes library/nature/plants/*.avif: colour with the cut-out (or the height) in alpha, and normal x, normal y, roughness."""
 import json, math, os, sys
@@ -35,11 +35,6 @@ class Card:
         if shade:                                                       # what lies on top darkens what lies below
             m = 14; X0, Y0, X1, Y1 = max(0, x0 - m), max(0, y0 - m), min(s.q, x1 + m), min(s.q, y1 + m); z = np.zeros((Y1 - Y0, X1 - X0), np.float32); z[y0 - Y0:y1 - Y0, x0 - X0:x1 - X0] = a; s.c[Y0:Y1, X0:X1] *= 1 - shade * np.roll(cv2.GaussianBlur(z, (0, 0), 7), 5, 0)[..., None]
         w = a[..., None]; S = np.s_[y0:y1, x0:x1]; s.c[S] = s.c[S] * (1 - w) + col * w; s.n[S] = s.n[S] * (1 - w) + nrm * w; s.a[S] = np.maximum(s.a[S], a); s.r[S] = s.r[S] * (1 - a) + rough * a
-    def leaf(s, L, x, y, ang, size, tilt=0., turn=0., tint=(1, 1, 1), shade=.35, rough=.55):
-        """L stands on its stalk at (x, y) and points towards `ang` (0 = up), `size` pixels long, leaning away by `tilt` about its stalk's cross axis and `turn` about its length."""
-        px = L['c'].shape[0]; k = size / L['tall']; cx, cz = math.cos(turn) * k, math.cos(tilt) * k; A = np.float32([[cx, 0], [0, cz]]); ca, sa = math.cos(ang), math.sin(ang); A = np.float32([[ca, -sa], [sa, ca]]) @ A; f = np.float32(L['foot']); t = np.float32([x, y]) - A @ f; P = np.float32([[0, 0], [px, 0], [px, px], [0, px]]) @ A.T + t; x0, y0 = np.floor(P.min(0)).astype(int); x1, y1 = np.ceil(P.max(0)).astype(int); X0, Y0, X1, Y1 = max(0, x0), max(0, y0), min(s.q, x1), min(s.q, y1)
-        if X1 - X0 < 3 or Y1 - Y0 < 3: return
-        M = np.float32([[A[0, 0], A[0, 1], t[0] - X0], [A[1, 0], A[1, 1], t[1] - Y0]]); g = lambda im: cv2.warpAffine(im, M, (X1 - X0, Y1 - Y0), flags=cv2.INTER_AREA if k < .6 else cv2.INTER_LINEAR); n = g(L['n']); T = np.float32([math.sin(turn), -math.sin(tilt), 0]); nx = n[..., 0] + T[0]; ny = n[..., 1] + T[1]; n = np.dstack([ca * nx + sa * ny, -sa * nx + ca * ny, np.full_like(nx, .9)]); n /= np.linalg.norm(n, axis=-1, keepdims=True); s.put((X0, Y0, X1, Y1), np.clip(g(L['c']) * np.float32(tint), 0, 1), np.clip(g(L['a']) * 1.15 - .05, 0, 1), n, shade, rough)
     def line(s, p, w0, w1, col, shade=0., rough=.8, light=.25):
         """A twig or needle through points p, lit as a round rod in the normals."""
         if len(p) > 5:                                                  # short pieces: small boxes, much faster
@@ -58,7 +53,7 @@ def twig(x, y, ang, length, bend, n, wob):
     p = [(x, y)]; a = ang
     for i in range(n): a += bend / n + R.normal(0, wob); x += math.sin(a) * length / n; y -= math.cos(a) * length / n; p.append((x, y))
     return p
-GREEN = dict(spray_oak=.062, spray_maple=.066, spray_beech=.072, spray_birch=.15, spray_oak_fall=.105, spray_maple_fall=.15, spray_fir=.042, spray_spruce=.037, spray_pine=.05, twigs_bare=.11, fern=.066, grass_green=.085, grass_dry=.19, shrub_green=.06, shrub_fall=.12)
+GREEN = dict(spray_fir=.042, spray_spruce=.037, spray_pine=.05, twigs_bare=.11, fern=.066, grass_green=.085, grass_dry=.19)
 def sheet(name, paint, px=1024, q=50):
     """Four different sprays per picture; each stands on the middle of its lower edge and points up."""
     if want and name not in want: return
@@ -68,24 +63,6 @@ def sheet(name, paint, px=1024, q=50):
     if m:                                                                # brought to the reflectance real leaves have
         lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); a = np.concatenate([t[1].ravel() for t in T]); l = np.concatenate([(lin(np.clip(t[0], 0, 1)) @ np.float32([.2126, .7152, .0722])).ravel() for t in T]); k = m / ((l * a).sum() / a.sum()); T = [(np.where((v := np.clip(lin(np.clip(t[0], 0, 1)) * k, 0, .9)) <= .0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - .055).astype(np.float32), *t[1:]) for t in T]
     j = lambda k: np.concatenate([np.concatenate([T[0][k], T[1][k]], 1), np.concatenate([T[2][k], T[3][k]], 1)], 0); save(name, j(0), j(1), j(2), j(3), q, 40)
-def broadleaf(kinds, size, n1, spacing, wood, tints=((1, 1, 1),), bare=0., droop=.0, dim=.0, flat=.75, spread=1.):
-    """A leafy branch end: one main twig, side twigs, leaves in turn left and right, seen from above."""
-    P = [l for k in kinds for l in leaves(k)]
-    def paint(c, i):
-        q = c.q; main = twig(q * .5 + R.normal(0, 6), q * .995, R.normal(0, .08), q * .86, R.normal(0, .25), 22, .06); todo = []; rods = [(main, q * .0075, q * .002)]
-        for k in range(n1): t = .14 + .8 * (k + R.uniform(-.2, .2)) / n1; j = min(20, int(t * 22)); s = 1 if k % 2 else -1; a0 = math.atan2(main[j + 1][0] - main[j][0], -(main[j + 1][1] - main[j][1])); L = q * (.44 * (1 - .62 * t)) * R.uniform(.7, 1.12) * spread; rods.append((twig(*main[j], a0 + s * R.uniform(.55, 1.0), L, -s * R.uniform(.1, .6), 12, .07), q * .004, q * .0012))
-        for p, w0, w1 in rods:
-            tot = sum(math.dist(p[k], p[k + 1]) for k in range(len(p) - 1)); m = max(2, int(tot / (spacing * q))); s = R.choice((-1, 1))
-            for k in range(m + 1):
-                if R.random() < bare: continue
-                t = min(.999, (k + R.uniform(-.25, .25) + (.6 if w0 > q * .005 else .2)) / m); t = max(.02, t); j = int(t * (len(p) - 1)); f = t * (len(p) - 1) - j; X = p[j][0] + (p[j + 1][0] - p[j][0]) * f; Y = p[j][1] + (p[j + 1][1] - p[j][1]) * f; a0 = math.atan2(p[j + 1][0] - p[j][0], -(p[j + 1][1] - p[j][1])); s = -s; last = k == m; todo.append((R.random(), X, Y, a0 + (R.normal(0, .25) if last else s * R.uniform(.55, 1.25)), size * q * R.uniform(.62, 1.12)))
-        todo.sort(); cut = len(todo) * 3 // 5; low, top = todo[:cut], todo[cut:]
-        def lay(L, dark):
-            for z, X, Y, a, sz in L: b = R.uniform(.78, 1.12) * dark; T = tints[R.integers(len(tints))]; c.leaf(P[R.integers(len(P))], X, Y, a, sz, R.normal(droop, .45) * flat, R.normal(0, .55) * flat, tuple(b * t * R.uniform(.94, 1.06) for t in T))
-        lay(low, 1 - dim)
-        for p, w0, w1 in rods[::-1]: c.line(p, w0, w1, wood, .2)
-        lay(top, 1.)
-    return paint
 def needles(c, p, length, width, col, step, open_=1.05, ranks=2, dark=.75, tip=True, droop=0.):
     """Needles along a twig p, in rows left and right and a few on top."""
     for layer in range(ranks):
@@ -145,35 +122,13 @@ def grass(cols, tall, n=120, lean=.5, seed=0., w=.0042):
         B.sort()
         for z, x, L, a, bend in B: col = np.float32(cols[R.integers(len(cols))]) * R.uniform(.62, 1.1) * (.55 + .5 * z); p = twig(x, q * .998, a, L, bend * (.4 + abs(a)), 9, .01); c.line(p, q * w * R.uniform(.6, 1.1), q * .0008, col, .05, .6, .2); (R.random() < seed) and [c.line([p[-1], (p[-1][0] + R.normal(0, q * .012), p[-1][1] + R.uniform(-.004, .03) * q)], q * .003, q * .001, np.float32((.62, .52, .34)) * R.uniform(.7, 1.1)) for _ in range(7)]
     return paint
-def shrub(kinds, size, tints, bare_=.25):
-    P = [l for k in kinds for l in leaves(k)]
-    def paint(c, i):
-        q = c.q; T = []
-        for k in range(5): p = twig(q * .5 + R.normal(0, q * .03), q * .998, R.normal(0, .42), q * R.uniform(.62, .95), R.normal(0, .5), 18, .07); T.append((p, q * .005))
-        for p, w in list(T):
-            for k in range(6): t = .25 + .7 * k / 6; j = int(t * 18); s = 1 if k % 2 else -1; a0 = math.atan2(p[j + 1][0] - p[j][0], -(p[j + 1][1] - p[j][1])); T.append((twig(*p[j], a0 + s * R.uniform(.4, .9), q * R.uniform(.12, .26), R.normal(0, .4), 8, .08), q * .0025))
-        for p, w in T: c.line(p, w, w * .4, np.float32((.34, .27, .2)) * R.uniform(.8, 1.1), .1)
-        for p, w in T:
-            for k in range(2, len(p) - 1):
-                for s in (-1, 1):
-                    if R.random() < bare_ or (w > q * .004 and k < 6): continue
-                    a0 = math.atan2(p[k + 1][0] - p[k][0], -(p[k + 1][1] - p[k][1])); b = R.uniform(.65, 1.12); t = tints[R.integers(len(tints))]; c.leaf(P[R.integers(len(P))], *p[k], a0 + s * R.uniform(.5, 1.3), size * q * R.uniform(.7, 1.15), R.normal(0, .5), R.normal(0, .6), tuple(b * v for v in t), .3)
-    return paint
-sheet('spray_oak', broadleaf(['oak'], .15, 9, .052, (.33, .27, .2), ((.62, .72, .62), (.55, .66, .5), (.72, .78, .58)), dim=.3))
-sheet('spray_maple', broadleaf(['maple'], .21, 8, .085, (.36, .28, .22), ((.62, .74, .6), (.72, .84, .66)), dim=.3))
-sheet('spray_beech', broadleaf(['beech'], .115, 10, .043, (.36, .32, .28), ((.66, .74, .55), (.8, .86, .6), (.55, .66, .48)), dim=.3))
-sheet('spray_birch', broadleaf(['beech'], .072, 11, .036, (.25, .19, .16), ((1.5, 1.02, .28), (1.35, .92, .3), (1.05, .92, .34), (1.6, .98, .2)), bare=.22, dim=.2, flat=1.1))
-sheet('spray_oak_fall', broadleaf(['redoak', 'oak_dry'], .16, 9, .06, (.3, .25, .2), ((1, .95, .9), (.8, .72, .65), (1.05, .85, .6)), bare=.3, dim=.3, flat=1.1))
-sheet('spray_maple_fall', broadleaf(['maple_yellow', 'maple_fall'], .19, 8, .085, (.33, .27, .22), ((1, .92, .8), (1.0, .8, .6), (.85, .7, .5)), bare=.25, dim=.25))
-sheet('spray_fir', conifer((.115, .185, .10), (.24, .34, .15), .034, .0052, .0022), q=46)
-sheet('spray_spruce', conifer((.12, .175, .125), (.2, .28, .16), .027, .0048, .0019, 1.2, .25, side=(.6, .95)), q=46)
+sheet('spray_fir', conifer((.165, .190, .10), (.27, .33, .15), .036, .0052, .0023, droop=.12), q=46)
+sheet('spray_spruce', conifer((.150, .182, .112), (.22, .28, .155), .027, .0048, .0019, 1.2, .25, side=(.6, .95)), q=46)
 sheet('spray_pine', pine, q=46)
 sheet('twigs_bare', bare, q=46)
 sheet('fern', fern)
 sheet('grass_green', grass(((.33, .42, .17), (.42, .48, .2), (.28, .36, .15), (.55, .52, .3)), .92, seed=.06))
 sheet('grass_dry', grass(((.62, .53, .34), (.55, .45, .27), (.7, .62, .42), (.42, .36, .2)), .95, 105, seed=.2))
-sheet('shrub_green', shrub(['beech'], .085, ((.55, .66, .45), (.42, .54, .36), (.7, .76, .5))))
-sheet('shrub_fall', shrub(['beech', 'beech_dry'], .1, ((1.2, .9, .4), (.9, .75, .6), (1., .62, .4)), .5))
 if not want or 'leaf_atlas' in want:                              # 8 x 8 single leaves, stalk down, for litter and near twigs
     rows = [('oak', 8), ('maple', 4), ('beech', 12), ('oak_dry', 8), ('beech_dry', 8), ('maple_yellow', 8), ('maple_fall', 8), ('redoak', 8)]; s = 256; C = np.zeros((8 * s, 8 * s, 3), np.float32); A = np.zeros((8 * s, 8 * s), np.float32); N = np.zeros((8 * s, 8 * s, 3), np.float32); N[..., 2] = 1; i = 0; where = {}
     for k, n in rows:

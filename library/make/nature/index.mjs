@@ -19,7 +19,7 @@ kit('forest', 'woods to walk in', [...wood, ...floor]);
 // Models other parts made: only those that exist.
 const others = Object.assign({}, ...fs.readdirSync(path.join(L, 'index')).filter((f) => f !== 'nature.json').map((f) => JSON.parse(fs.readFileSync(path.join(L, 'index', f), 'utf8')))), have = (...ids) => ids.filter((i) => others[i]);
 kit('wilderness', 'real mountains to fly over', plants);
-kit('trees', 'single trees, bushes and hedges', plants.filter((p) => /^veg_(leaf_atlas|twigs_bare|spray_(fir|spruce)|bark_(oak|moss|beech|dark))$/.test(p)));
+kit('trees', 'single trees, bushes and hedges', plants.filter((p) => /^veg_(leaf_atlas|twigs_bare|spray_(fir|spruce)|bark_(oak|moss|beech|birch|dark))$/.test(p)));
 for (const [n, a, ...more] of [['countryside', 'fields, hedges and lanes', 'barn_red', 'grain_silo', 'hay_bale', 'power_pole_simple'], ['desert', 'sand, rock and scrub'], ['shore', 'beach and dunes'], ['park', 'lawns and old trees', 'bench_street', 'picnic_table', 'swing_set']]) { kit(n, a, plants); items['place:' + n].needs.push(...have(...more)); }
 fs.writeFileSync(INDEX, JSON.stringify(items, null, 1) + '\n');
 const sum = (k) => Object.values(items).filter((i) => k(i)).reduce((a, i) => a + i.bytes, 0); console.log(`${Object.keys(items).length} items: plants ${(sum((i) => i.kind === 'plant') / 1e6).toFixed(2)} MB, terrains ${(sum((i) => i.kind === 'terrain') / 1e6).toFixed(2)} MB, backdrops ${(sum((i) => i.kind === 'backdrop') / 1e6).toFixed(2)} MB`);

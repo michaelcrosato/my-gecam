@@ -96,16 +96,16 @@ export class Garden {
   private g: Game; private look: Look; private r: Random; private season: Season;
   private stock = new Map<string, { b: Builder; at: Matrix4[] }>();
   /** Trees and shrubs come from g.place.trees when its pictures are loaded (a kit that needs 'place:trees'); else the plain ones below are drawn. */
-  private grove: { at: [number, number, number]; height: number; kind: TreeKind }[] | null;
+  private grove: { at: [number, number, number]; height: number; kind?: TreeKind }[] | null; // without a kind: what grows there
   readonly root = new Object3D();
   constructor(g: Game, look: Look, r: Random, season = seasonOf(g)) { this.g = g; this.look = look; this.r = r; this.season = season; this.root.name = 'garden'; this.grove = (g as any).assets?.has('place:trees') ? [] : null; }
   private leaves(set: string): Mat { const m = this.look.cut('sheet_garden', { decal: false }); void set; return m; }
   private bark(): Mat { return T(this.look, 'floor_boards_old', { tint: '#b0a48e', age: 0.8 }, '#5a4c3c'); }
   /** Broad tree, `h` metres high, in one of three shapes. */
-  tree(x: number, y: number, z: number, h = 9, kind = this.r.int(0, 2)): void { if (this.grove) { this.grove.push({ at: [x, y - 0.05, z], height: h, kind: (['oak', 'maple', 'beech'] as const)[kind] }); this.trunks.push([x, y, z, 0.022 * h]); return; } const key = `tree${kind}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.grow(kind), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.05, z, h / 9)); this.trunks.push([x, y, z, 0.022 * h]); }
+  tree(x: number, y: number, z: number, h = 9, kind = this.r.int(0, 2)): void { if (this.grove) { this.grove.push({ at: [x, y - 0.05, z], height: h }); this.trunks.push([x, y, z, 0.022 * h]); return; } const key = `tree${kind}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.grow(kind), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.05, z, h / 9)); this.trunks.push([x, y, z, 0.022 * h]); }
   readonly trunks: [number, number, number, number][] = [];
   /** Tree seen from 80 metres and more: a few big cards. */
-  distant(x: number, y: number, z: number, h = 11): void { if (this.grove) { this.grove.push({ at: [x, y - 0.1, z], height: h, kind: this.r.pick(['oak', 'maple', 'beech'] as const) }); return; } const key = `far${this.r.int(0, 2)}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.growFar(), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.1, z, h / 10)); }
+  distant(x: number, y: number, z: number, h = 11): void { if (this.grove) { this.grove.push({ at: [x, y - 0.1, z], height: h }); return; } const key = `far${this.r.int(0, 2)}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.growFar(), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.1, z, h / 10)); }
   private growFar(): Builder { const b = new Builder(), r = this.r, leaf = this.leaves(this.season), bark = this.bark(), mid: V3 = [0, 5.6, 0]; this.limb(b, bark, [[0, -0.2, 0], [0.1, 3, 0], [0, 7.4, 0.1]], 0.24, 0.06, 5); for (let i = 0; i < 22; i++) { const a = i * 2.4, e = r.range(-0.25, 1.3), d = new Vector3(Math.cos(a) * Math.cos(e), Math.sin(e) + 0.15, Math.sin(a) * Math.cos(e)).normalize(); this.spray(b, leaf, [d.x * 0.7, 4.6 + d.y * 1.4, d.z * 0.7], d, r.range(2.6, 3.7), this.season, mid, r.range(0.55, 1)); } return b; }
   fir(x: number, y: number, z: number, h = 7): void { if (this.grove) { this.grove.push({ at: [x, y - 0.05, z], height: h, kind: 'fir' }); this.trunks.push([x, y, z, 0.12]); return; } if (!this.stock.has('fir')) this.stock.set('fir', { b: this.growFir(), at: [] }); this.stock.get('fir')!.at.push(this.pose(x, y - 0.05, z, h / 7)); this.trunks.push([x, y, z, 0.12]); }
   shrub(x: number, y: number, z: number, h = 1): void { if (this.grove) { this.grove.push({ at: [x, y - 0.03, z], height: h * this.r.range(0.92, 1.08), kind: 'bush' }); return; } const key = `shrub${this.r.int(0, 1)}`; if (!this.stock.has(key)) this.stock.set(key, { b: this.growShrub(), at: [] }); this.stock.get(key)!.at.push(this.pose(x, y - 0.03, z, h)); }
@@ -139,7 +139,7 @@ export class Garden {
   commit(solids: Solids | null): Object3D {
     for (const [key, { b, at }] of this.stock) for (const [, group] of b.meshes()) for (const c of group.children) { const m = c as Mesh, im = new InstancedMesh(m.geometry, m.material as Material, at.length); at.forEach((q, i) => im.setMatrixAt(i, q)); im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); im.name = key; if (key.startsWith('tuft')) im.userData.rays = false; im.name = key; this.root.add(im); }
     if (solids) for (const [x, y, z, r] of this.trunks) solids.box('wood', x - r, y - 0.3, z - r, x + r, y + 3, z + r);
-    if (this.grove?.length) this.g.place.trees({ at: this.grove, season: this.season, solid: false, within: this.root });
+    if (this.grove?.length) this.g.place.trees({ at: this.grove, season: this.season === 'summer' && this.g.sky.time.slice(5, 7) === '09' ? 'late' : this.season, solid: false, within: this.root });
     return this.root;
   }
 }

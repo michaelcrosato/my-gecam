@@ -13,9 +13,10 @@ export default game({
     g.player.walk({ at: free, facing: door.position }); const squad = g.people.squad(team, { weapon: 'pistol', skill: 0.8 }), inside = (i: number) => home.rooms[rooms[Math.min(rooms.length - 1, i)]].at;
     const foes = [g.people.add('man_hoodie', { at: inside(2), name: 'Ray' }), g.people.add('man_dark_shirt', { at: inside(rooms.length - 2), name: 'Lou' })], woman = g.people.add('woman_cardigan', { at: inside(0), name: 'Ann' }); foes.forEach((p) => p.fight({ against: squad, weapon: 'pistol', skill: 0.2, courage: 0.4 })); woman.fear({ of: team });
     const s = { home, rooms, squad, team, foes, woman, been: new Set<string>(), wrong: [] as string[], clear: 0 }; squad.on('clear', () => { s.clear++; });
-    g.weapons.onHit((hit, by) => { if (team.includes(by as Person) && hit.person && !foes.includes(hit.person)) s.wrong.push(`${(by as Person).name} hit ${hit.person.name}`); });
+    let fell: Person | null = null; squad.on('down', (p: Person) => { fell = p; }); // a round may still go through a man who is falling
+    g.weapons.onHit((hit, by) => { if (team.includes(by as Person) && hit.person && hit.person !== fell && !foes.includes(hit.person)) s.wrong.push(`${(by as Person).name} hit ${hit.person.name}`); });
     g.run(function* () {
-      yield 1; const t = squad.enter(home); yield () => t.done || g.time > 100; const missed = rooms.filter((r) => !s.been.has(r)), clear = s.clear; // somebody who slipped by may bring another one later g.log(`${rooms.length} rooms, not seen: ${missed.join(' ') || 'none'}; wrong shots: ${s.wrong.join(', ') || 'none'}; clear ${clear}; standing ${squad.standing.length}`);
+      yield 1; const t = squad.enter(home); yield () => t.done || g.time > 100; const missed = rooms.filter((r) => !s.been.has(r)), clear = s.clear; /* somebody who slipped by may bring another one later */ g.log(`${rooms.length} rooms, not seen: ${missed.join(' ') || 'none'}; wrong shots: ${s.wrong.join(', ') || 'none'}; clear ${clear}; standing ${squad.standing.length}`);
       squad.follow(); yield 14; const lost = squad.standing.filter((p) => p.position.distanceTo(g.player.position) > 14); g.end({ won: t.done && !missed.length && !s.wrong.length && clear === 1 && !lost.length, title: 'RAID', lines: lost.map((p) => `${p.name} stayed behind`) });
     });
     return s;

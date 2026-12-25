@@ -3,7 +3,7 @@ import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import { choose, fail, options } from '../../core/errors.ts';
 import { Flora } from './flora.ts';
 import { Ground, type P2, wander, woodland } from './ground.ts';
-import { addHeights } from './heights.ts';
+import { addHeights, yields } from './heights.ts';
 import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, stoneMaterial, waterMaterial, weather } from './materials.ts';
 import type { Mold } from './mold.ts';
 import { clamp, fbm2, noise2, smooth } from './noise.ts';
@@ -29,13 +29,13 @@ interface Wood {
 }
 const LEAF_FLOOR: FloorSheets = { litter: 'ground_leaves', bare: 'ground_mud', green: 'ground_moss', wet: 'ground_rot', size: 1.7 }, NEEDLES: FloorSheets = { litter: 'ground_litter', bare: 'ground_mud', green: 'ground_moss', wet: 'ground_rot', size: 1.9, tint: 0.52, litters: [0.88, 0.98, 0.80] };
 const WOODS: Record<string, Wood> = {
-  autumn: { trees: [['oak_fall', 2.6], ['maple_fall', 2.1], ['beech_fall', 2.2], ['bare', 2.2], ['bare_beech', 1.2], ['spruce', 0.5], ['pole', 3.4]], young: [['sapling_fall', 5], ['brush', 5], ['sapling_fir', 0.6]], dense: 0.066, thicket: 0.075, ferns: 0.05, grass: 0.02, bush: 0.02, tuft: 'grass_dry', shrub: 'shrub_fall', fallen: ['oak_dry', 'oak_dry', 'oak_dry', 'redoak', 'redoak', 'beech_dry', 'beech_dry', 'beech_dry', 'maple_fall', 'maple_yellow'], litter: 1, dead: 1, floor: LEAF_FLOOR, moss: 0.55, mist: 0.35, falling: 1 },
-  summer: { trees: [['oak', 3], ['maple', 3], ['beech', 3], ['pole_leafy', 3]], young: [['sapling', 6], ['brush', 1.5]], dense: 0.058, thicket: 0.1, ferns: 0.2, grass: 0.14, bush: 0.07, tuft: 'grass_green', shrub: 'shrub_green', fallen: ['oak_dry', 'beech_dry'], litter: 0.4, dead: 0.8, floor: { ...LEAF_FLOOR, litter: 'ground_litter', tint: 0.6, litters: [0.86, 0.96, 0.78] }, moss: 0.7, mist: 0.3, falling: 0.1 },
-  pine: { trees: [['pine', 8], ['spruce', 1.1], ['bare_birch', 0.5], ['pole', 0.8]], young: [['sapling_fir', 3], ['brush', 2.4], ['sapling_fall', 0.6]], dense: 0.072, thicket: 0.035, ferns: 0.1, grass: 0.1, bush: 0.03, tuft: 'grass_dry', shrub: 'shrub_green', fallen: ['beech_dry'], litter: 0.12, dead: 1.2, floor: NEEDLES, moss: 0.5, mist: 0.35, falling: 0 },
-  spruce: { trees: [['spruce', 9], ['fir', 0.7], ['pole', 0.7]], young: [['sapling_fir', 3], ['brush', 1.6]], dense: 0.085, thicket: 0.022, ferns: 0.07, grass: 0.02, bush: 0.0, tuft: 'grass_dry', shrub: 'shrub_green', fallen: ['beech_dry'], litter: 0.05, dead: 1.5, floor: NEEDLES, moss: 1, mist: 0.5, falling: 0 },
-  birch: { trees: [['birch', 9], ['spruce', 1], ['pole', 1.2]], young: [['sapling_fall', 4], ['brush', 3], ['sapling_fir', 1]], dense: 0.082, thicket: 0.05, ferns: 0.08, grass: 0.22, bush: 0.03, tuft: 'grass_dry', shrub: 'shrub_fall', fallen: ['beech_dry', 'maple_yellow'], litter: 0.55, dead: 0.8, floor: { ...LEAF_FLOOR, tint: 0.9 }, moss: 0.4, mist: 0.3, falling: 0.8 },
-  bare: { trees: [['bare', 4], ['bare_beech', 3.4], ['bare_birch', 0.8], ['spruce', 0.7], ['pole', 4]], young: [['brush', 7], ['sapling_fir', 0.7]], dense: 0.07, thicket: 0.075, ferns: 0.02, grass: 0.05, bush: 0, tuft: 'grass_dry', shrub: 'shrub_fall', fallen: ['oak_dry', 'beech_dry'], litter: 0.75, dead: 1.2, floor: { ...LEAF_FLOOR, litter: 'ground_litter', tint: 0.8 }, moss: 0.5, mist: 0.4, falling: 0 },
-  rain: { trees: [['jungle', 5], ['pole_leafy', 6], ['beech', 1.4]], young: [['sapling', 9], ['brush', 0.8]], dense: 0.066, thicket: 0.2, ferns: 0.42, grass: 0.05, bush: 0.2, tuft: 'grass_green', shrub: 'shrub_green', fallen: ['oak_dry', 'beech_dry'], litter: 0.45, dead: 1.5, floor: { ...LEAF_FLOOR, litter: 'ground_rot', tint: 0.9 }, moss: 1.4, mist: 0.8, falling: 0.15 },
+  autumn: { trees: [['oak_fall', 2.6], ['maple_fall', 2.1], ['beech_fall', 2.2], ['bare', 2.2], ['bare_beech', 1.2], ['spruce', 0.5], ['pole', 3.4]], young: [['sapling_fall', 5], ['brush', 5], ['sapling_fir', 0.6]], dense: 0.066, thicket: 0.075, ferns: 0.05, grass: 0.02, bush: 0.02, tuft: 'grass_dry', shrub: 'branch_bush_fall', fallen: ['oak_dry', 'oak_dry', 'oak_dry', 'redoak', 'redoak', 'beech_dry', 'beech_dry', 'beech_dry', 'maple_fall', 'maple_yellow'], litter: 1, dead: 1, floor: LEAF_FLOOR, moss: 0.55, mist: 0.35, falling: 1 },
+  summer: { trees: [['oak', 3], ['maple', 3], ['beech', 3], ['pole_leafy', 3]], young: [['sapling', 6], ['brush', 1.5]], dense: 0.058, thicket: 0.1, ferns: 0.2, grass: 0.14, bush: 0.07, tuft: 'grass_green', shrub: 'branch_bush', fallen: ['oak_dry', 'beech_dry'], litter: 0.4, dead: 0.8, floor: { ...LEAF_FLOOR, litter: 'ground_litter', tint: 0.6, litters: [0.86, 0.96, 0.78] }, moss: 0.7, mist: 0.3, falling: 0.1 },
+  pine: { trees: [['pine', 8], ['spruce', 1.1], ['bare_birch', 0.5], ['pole', 0.8]], young: [['sapling_fir', 3], ['brush', 2.4], ['sapling_fall', 0.6]], dense: 0.072, thicket: 0.035, ferns: 0.1, grass: 0.1, bush: 0.03, tuft: 'grass_dry', shrub: 'branch_bush', fallen: ['beech_dry'], litter: 0.12, dead: 1.2, floor: NEEDLES, moss: 0.5, mist: 0.35, falling: 0 },
+  spruce: { trees: [['spruce', 9], ['fir', 0.7], ['pole', 0.7]], young: [['sapling_fir', 3], ['brush', 1.6]], dense: 0.085, thicket: 0.022, ferns: 0.07, grass: 0.02, bush: 0.0, tuft: 'grass_dry', shrub: 'branch_bush', fallen: ['beech_dry'], litter: 0.05, dead: 1.5, floor: NEEDLES, moss: 1, mist: 0.5, falling: 0 },
+  birch: { trees: [['birch_fall', 9], ['spruce', 1], ['pole', 1.2]], young: [['sapling_fall', 4], ['brush', 3], ['sapling_fir', 1]], dense: 0.082, thicket: 0.05, ferns: 0.08, grass: 0.22, bush: 0.03, tuft: 'grass_dry', shrub: 'branch_bush_fall', fallen: ['beech_dry', 'maple_yellow'], litter: 0.55, dead: 0.8, floor: { ...LEAF_FLOOR, tint: 0.9 }, moss: 0.4, mist: 0.3, falling: 0.8 },
+  bare: { trees: [['bare', 4], ['bare_beech', 3.4], ['bare_birch', 0.8], ['spruce', 0.7], ['pole', 4]], young: [['brush', 7], ['sapling_fir', 0.7]], dense: 0.07, thicket: 0.075, ferns: 0.02, grass: 0.05, bush: 0, tuft: 'grass_dry', shrub: 'branch_bush_fall', fallen: ['oak_dry', 'beech_dry'], litter: 0.75, dead: 1.2, floor: { ...LEAF_FLOOR, litter: 'ground_litter', tint: 0.8 }, moss: 0.5, mist: 0.4, falling: 0 },
+  rain: { trees: [['jungle', 5], ['pole_leafy', 6], ['beech', 1.4]], young: [['sapling', 9], ['brush', 0.8]], dense: 0.066, thicket: 0.2, ferns: 0.42, grass: 0.05, bush: 0.2, tuft: 'grass_green', shrub: 'branch_bush', fallen: ['oak_dry', 'beech_dry'], litter: 0.45, dead: 1.5, floor: { ...LEAF_FLOOR, litter: 'ground_rot', tint: 0.9 }, moss: 1.4, mist: 0.8, falling: 0.15 },
 };
 export type ForestKind = 'autumn' | 'summer' | 'pine' | 'spruce' | 'birch' | 'bare' | 'rain';
 
@@ -89,33 +89,34 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   const trails = given.map((p, i) => ({ points: wander(p, seed + i * 7), width: 1.15 }));
   const brook = o.stream ? [{ points: wander(o.stream === true ? run(seed, at, half + rim * 0.8, holes) : line(o.stream, 'the stream'), seed + 40, 2.2), width: 2.1 }] : [];
   const land = woodland(seed, o.hills, half + 8), size = o.size + rim * 2, cells = size > 330 ? 1024 : 512, snowy = (o.snow ?? (spec?.weather === 'snow' ? 1 : 0)) as number;
-  const ground = new Ground({ size, at, seed, cells: Math.max(512, cells), inner: half + 4, shape: (x, z, rough) => land(x - at[0], z - at[1], rough), trails, streams: brook, clearings: holes, surface: floorOf });
+  const root = new Group();
+  root.name = 'forest';
+  g.scene.add(root);
+  const ground = new Ground({ beside: { claims: () => (g.world as any).claims ?? [], owner: root, half: half + 8 }, size, at, seed, cells: Math.max(512, cells), inner: half + 4, shape: (x, z, rough) => land(x - at[0], z - at[1], rough), trails, streams: brook, clearings: holes, surface: floorOf });
   function floorOf(x: number, z: number): Surface {
     if (ground.read(ground.toStream, x, z) < 0.12) return 'water';
     if (snowy + 0 > 0.5 || weather.snow.value > 0.5) return 'snow';
     if (ground.read(ground.toPath, x, z) < 0.75) return g.sky.wet > 0.5 ? 'mud' : 'dirt';
     return ground.read(ground.open, x, z) > 1 ? 'grass' : W.litter > 0.3 ? 'leaves' : 'dirt';
   }
-  const root = new Group();
-  root.name = 'forest';
-  g.scene.add(root);
   const sheets = Palette.of(g, [...new Set(['bark_moss', 'bark_dark', ...[...W.trees.map(([k]) => SPECIES[k].bark), ...W.young.map(([k]) => YOUNG[k].bark)]])], 'place.forest');
   const leaves = Palette.of(g, [...new Set(['leaf_atlas', ...W.trees.flatMap(([k]) => SPECIES[k].leaf as readonly string[]), ...W.young.flatMap(([k]) => YOUNG[k].leaf as readonly string[]), ...(W.ferns ? ['fern'] : []), W.tuft, ...(W.bush ? [W.shrub] : [])])], 'place.forest');
   const floors = Palette.of(g, [...new Set([W.floor.litter, W.floor.bare, W.floor.green, W.floor.wet, 'ground_cliff'])], 'place.forest');
   // Trodden, littered, green, wet: what the floor shader reads.
-  const N = 512, maps = new Uint8Array(N * N * 4);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+  const N = 512, maps = new Uint8Array(N * N * 4), paint = (): void => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = ground.x0 + ((i + 0.5) / N) * size, z = ground.z0 + ((j + 0.5) / N) * size, p = ground.read(ground.toPath, x, z), s = ground.read(ground.toStream, x, z), c = ground.read(ground.open, x, z), k = (j * N + i) * 4;
-    maps[k] = 255 * clamp(1 - (p - 0.35) / 0.65); maps[k + 1] = 255 * clamp(0.45 + 0.55 * W.litter + 0.35 * fbm2(x / 6, z / 6, 2)); maps[k + 2] = 255 * clamp(0.3 * (1 - W.litter * 0.6) + 0.45 * fbm2(x / 13 + 5, z / 13, 3) + 0.75 * smooth(-1, 3, c) + 0.25 * smooth(4, 1, s)); maps[k + 3] = 255 * clamp(smooth(1.5, 0.1, s) + 0.25 * smooth(0.1, -0.5, fbm2(x / 17, z / 17 + 9, 2)) - 0.12);
-  }
+    const ragged = noise2(x / 7, z / 7), lawn = Math.max(smooth(24, 5, ground.toYard(x, z) + 5 * ragged), smooth(12, 3, ground.seam(x, z) + 4 * ragged)); // where the neighbour's meadow begins
+    maps[k] = 255 * clamp(1 - (p - 0.35) / 0.65); maps[k + 1] = 255 * (1 - lawn) * clamp(0.45 + 0.55 * W.litter + 0.35 * fbm2(x / 6, z / 6, 2)); maps[k + 2] = 255 * clamp(0.3 * (1 - W.litter * 0.6) + 0.45 * fbm2(x / 13 + 5, z / 13, 3) + 0.75 * smooth(-1, 3, c) + 0.25 * smooth(4, 1, s) + 1.2 * lawn); maps[k + 3] = 255 * clamp(smooth(1.5, 0.1, s) + 0.25 * smooth(0.1, -0.5, fbm2(x / 17, z / 17 + 9, 2)) - 0.12);
+  } }; paint();
   const wear = new DataTexture(maps, N, N, RGBAFormat, UnsignedByteType);
   wear.minFilter = wear.magFilter = LinearFilter; wear.needsUpdate = true;
+  ((g.world as any).onClaim as (() => void)[] | undefined)?.push(() => { paint(); wear.needsUpdate = true; });
   const gm = ground.mesh(), geo = new BufferGeometry();
   geo.setAttribute('position', new BufferAttribute(gm.position, 3)); geo.setAttribute('normal', new BufferAttribute(gm.normal, 3)); geo.setAttribute('uv', new BufferAttribute(gm.uv, 2)); geo.setIndex(new BufferAttribute(gm.index, 1));
   const floor = new Mesh(geo, floorMaterial(floors, wear, { x0: ground.x0, z0: ground.z0, size }, W.floor));
   floor.name = 'forest floor'; floor.frustumCulled = false;
   root.add(floor);
-  addHeights(g, floor, ground);
+  yields(g, root, floor, ground, addHeights(g, floor, ground));
   for (const b of ground.brooks) root.add(waterRibbon(b));
   weather.moss.value = W.moss * 0.75; weather.snow.value = snowy;
   const mist = (o.mist ?? W.mist) as number;
@@ -131,7 +132,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   g.engine.use('forest ' + (root.id), system, -1);
 
   function plant(): void {
-    const q = g.rng.fork('planting ' + seed), taken = occupied(g, [root]), room = new Spacing(6), total = half + rim - 3, near = half + 24;
+    const q = g.rng.fork('planting ' + seed), filled = occupied(g, [root]), taken = (x: number, z: number, r: number): boolean => filled(x, z, r) || ground.covered(x, z, r), room = new Spacing(6), total = half + rim - 3, near = half + 24;
     // A handful of individuals of each kind, seen from all sides and at slightly different sizes.
     interface Sort { kind: number; tree: ReturnType<typeof grow>; at: Matrix4[]; young: boolean }
     const pictured: { tree: ReturnType<typeof grow>; look: { far: number; parts: any } }[] = [], sorts = new Map<string, Sort[]>(), make = (name: string, s: any, n: number, young: boolean) => { sorts.set(name, [...Array(n)].map((_, i) => { const tree = grow(s, seed + i * 17 + name.length * 131), f = young ? [8, 20, 46] : [18, 46], looks: { far: number; parts: any }[] = f.map((far, l) => ({ far, parts: shapeTree(tree, l as 0, sheets.layer, leaves.layer) })); if (!young) { looks.push({ far: 400, parts: {} }); pictured.push({ tree, look: looks[2] }); } return { tree, young, at: [] as Matrix4[], kind: flora.kind({ name, looks, radius: Math.max(tree.height * 0.56, tree.span * 1.3), middle: tree.height * 0.5 }) }; })); };
@@ -163,6 +164,15 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     if (W.ferns * U > 0) { const F = [0, 1, 2].map((i) => small('fern', [{ parts: fern(seed + i, leaves.layer, 0, kind === 'summer' || kind === 'rain' ? 0.08 : kind === 'autumn' || kind === 'bare' || kind === 'birch' ? 0.92 : 0.4), far: 13 }, { parts: fern(seed + i, leaves.layer, 1), far: 38 }], 1)); each(W.ferns * U * 3.2, half + 8, (x, z, v) => { if (q.next() > (v - 0.12) * 1.25 || blocked(x, z, 0.2, 0.8)) return; flora.add({ kind: q.pick(F), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.6, 1.35), up: ground.slope(x, z), tint: q.range(0.75, 1.1) }); }); }
     { const T = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.5, count: 3, spread: 0.28 }), far: 16 }, { parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.62, count: 1, planes: 2 }), far: 45 }], 0.8)); each(W.grass * U * 3 + 0.12, half + 10, (x, z, v) => { const c = ground.read(ground.open, x, z), like = c > -1 ? 0.95 : 0.12 + W.grass * (1.2 + v * 3); if (q.next() > like || ground.read(ground.toPath, x, z) < 0.72 || ground.read(ground.toStream, x, z) < 0.2 || taken(x, z, 0.1)) return; flora.add({ kind: q.pick(T), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.55, 1.25), up: ground.slope(x, z), tint: q.range(0.7, 1.1) }); }); }
     if (W.bush * U > 0) { const B = [0, 1, 2].map((i) => small('bush', [{ parts: tuft(W.shrub, seed + i, leaves.layer, { size: 0.95, count: 4, spread: 0.45, planes: 2, sway: 0.6 }), far: 18 }, { parts: tuft(W.shrub, seed + i, leaves.layer, { size: 1.15, count: 2, spread: 0.3, planes: 2 }), far: 60 }], 1.4, 0.5)); each(W.bush * U * 2.4, half + 14, (x, z, v) => { if (q.next() > 0.35 + v || blocked(x, z, 0.5, 1.2)) return; flora.add({ kind: q.pick(B), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.6, 1.3), tint: q.range(0.75, 1.1) }); }); }
+    // Where the wood meets a neighbour's meadow nobody mows: high grass, young trees and bushes hide the seam.
+    if (ground.o.beside!.claims().some((c) => c.owner !== root)) {
+      const rank = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.62, count: 5, spread: 0.55 }), far: 24 }, { parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.8, count: 2, spread: 0.4, planes: 2 }), far: 90 }], 1.1)), shrubs = W.bush ? [0, 1, 2].map((i) => small('bush', [{ parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 0.95, count: 5, spread: 0.5, planes: 2, sway: 0.6 }), far: 24 }, { parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 1.2, count: 3, spread: 0.4, planes: 2 }), far: 110 }], 1.5, 0.5)) : [];
+      each(2.8, total, (x, z, v) => {
+        const e = ground.seam(x, z); if (e < -4.5 || e > 12) return; const like = smooth(-4.5, -2, e) * smooth(12, 3, e) * (0.7 + 0.6 * v), bush = shrubs.length > 0 && e > -1 && q.next() < 0.055; if (q.next() > like || filled(x, z, bush ? 0.6 : 0.15) || ground.read(ground.toPath, x, z) < (bush ? 1.3 : 0.7) || (bush && !room.free(x, z, 0.6))) return;
+        // The meadow may lie over the wood's own ground there.
+        flora.add({ kind: q.pick(bush ? shrubs : rank), x, y: Math.max(ground.y(x, z), g.world.ground(x, z).y) - 0.02, z, turn: q.range(0, 6.28), size: q.range(0.6, 1.3), tint: q.range(0.75, 1.1) });
+      });
+    }
     // The floor: leaves that lie on each other, sticks.
     if (W.litter > 0) { const L = [0, 1, 2, 3, 4].map((i) => small('litter', [{ parts: litter(W.fallen, seed + i, leaves.layer, 120), far: 7 }, { parts: litter(W.fallen, seed + i, leaves.layer, 42, 1.3), far: 18 }], 1.1, 0)); if (snowy < 0.6) each(0.85 * W.litter, half + 6, (x, z) => { if (ground.read(ground.toStream, x, z) < 0.3 || q.next() > (ground.read(ground.toPath, x, z) < 0.5 ? 0.3 : 0.92) || taken(x, z, 0)) return; flora.add({ kind: q.pick(L), x, y: ground.y(x, z) + 0.004, z, turn: q.range(0, 6.28), size: q.range(0.85, 1.25), up: ground.slope(x, z, 0.8), tint: q.range(0.62, 1.05) }); }); }
     { const K = [0, 1, 2, 3].map((i) => small('sticks', [{ parts: sticks(seed + i, sheets.layer, 9), far: 9 }, { parts: sticks(seed + i, sheets.layer, 4, 'bark_dark', 1.4), far: 24 }], 1.2, 0)); each(0.17 * W.dead * (snowy > 0.5 ? 0.25 : 1), half + 6, (x, z) => { if (ground.read(ground.toStream, x, z) < 0.2 || q.next() > (ground.read(ground.toPath, x, z) < 0.5 ? 0.35 : 0.9) || taken(x, z, 0)) return; flora.add({ kind: q.pick(K), x, y: ground.y(x, z) + 0.004, z, turn: q.range(0, 6.28), size: q.range(0.8, 1.4), up: ground.slope(x, z, 0.8), tint: q.range(0.7, 1.3) }); }); }

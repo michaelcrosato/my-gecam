@@ -1,3 +1,4 @@
+import { isBranch } from './branches.ts';
 import { Color, type Material, MeshStandardNodeMaterial, type Texture } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { type PlantNodes, wind } from './flora.ts';
@@ -70,14 +71,19 @@ export const thinning = (a: any, texels: any, test: number): any => {
   const mip = log2(max(dot(dFdx(texels), dFdx(texels)), dot(dFdy(texels), dFdy(texels))).max(1)).mul(0.5), px = screenCoordinate.xy.add(wind.frame.mul(5.588238)), n = fract(fract(dot(px, vec2(0.06711056, 0.00583715))).mul(52.9829189));
   return a.mul(mip.mul(0.12).add(1)).mul(test).div(mix(test, n.mul(0.86).add(0.07), smoothstep(0.7, 2.6, mip))).min(1);
 };
+/** No two trees have the same green: one is darker and cooler, the next pale and yellowish. The same for a tree and its picture. `k`: how much. */
+export const temper = (n: PlantNodes, k = 1): any => { const h = fract(n.luck.mul(7.31)).sub(0.5).mul(2 * k); return vec3(h.mul(0.11).add(1), h.mul(0.02).add(1), h.mul(-0.16).add(1)).mul(n.luck.mul(0.4 * k).add(1 - 0.2 * k)); };
 /** Leaves, needles, grass, ferns and fallen leaves: cut out, uneven in colour, glowing when the light is behind them. */
-export function leafMaterial(p: Palette, n: PlantNodes, o: { thin?: number; /** For clumps: how strongly single leaves stand out of a card, and how much of their colour is kept. */ relief?: number; rich?: number; /** The sky's picture and how much of its light shines through. */ sky?: GPUTexture; glow?: number } = {}): Material {
-  const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.7, metalness: 0, alphaTest: 0.42 }), layer = n.extra.w, c = at(p.color, uv(), layer), t = at(p.normal, uv(), layer);
+export function leafMaterial(p: Palette, n: PlantNodes, o: { thin?: number; /** How strongly single leaves stand out of a card, and how much of their colour is kept. */ relief?: number; rich?: number; /** The sky's picture and how much of its light shines through. */ sky?: GPUTexture; glow?: number } = {}): Material {
+  const m = new MeshStandardNodeMaterial({ side: 2, roughness: 0.7, metalness: 0, alphaTest: 0.42 }), layer = n.extra.w, c = at(p.color, uv(), layer).bias(-1), t = at(p.normal, uv(), layer);
   m.positionNode = n.place; m.maskNode = n.mask;
-  m.opacityNode = thinning(c.a, uv().mul(p.size), 0.42);
+  // A branch seen edge-on would show its leaves as streaks: there it gives way to the ones that face the viewer.
+  const branchy = p.ids.reduce((q, id, i) => (isBranch(id) ? q | (1 << i) : q), 0), face = abs(dot(normalize(cross(dFdx(positionView), dFdy(positionView))), normalize(positionView))), turned = branchy ? select(int(branchy).shiftRight(int(layer.add(0.5))).bitAnd(int(1)).greaterThan(int(0)), smoothstep(0.08, 0.36, face), float(1)) : float(1);
+  m.opacityNode = thinning(c.a.mul(turned), uv().mul(p.size), 0.42);
   const N = normalWorldGeometry, w = positionWorld, wide = noise(w.xz.mul(0.13)), white = smoothstep(0.25, 0.62, N.y.add(noise(w.xz.mul(7.3).add(w.y)).mul(0.25))).mul(weather.snow);
-  m.colorNode = vec4(mix(soften(c.rgb, o.rich ?? 0.8).mul(n.extra.z).mul(n.tint).mul(n.luck.mul(0.4).add(0.8)).mul(vec3(wide.mul(0.10).add(1), 1, wide.mul(-0.08).add(1))), SNOW, white.mul(0.85)), 1);
-  m.roughnessNode = clamp(t.b.add(0.05), 0.45, 1);
+  m.colorNode = vec4(mix(soften(c.rgb, o.rich ?? 0.8).mul(n.extra.z).mul(n.tint).mul(temper(n)).mul(vec3(wide.mul(0.10).add(1), 1, wide.mul(-0.08).add(1))).mul(mix(vec3(0.94, 0.98, 1.08), vec3(1.06, 1.01, 0.9), smoothstep(0.3, 1.05, n.extra.z))), SNOW, white.mul(0.85)), 1);
+  // One leaf shines, a crown full of them does not: they face every way. Smooth ones would look frosted against the sun.
+  m.roughnessNode = mix(clamp(t.b.add(0.05), 0.45, 1), 1, smoothstep(3, 13, positionView.z.negate()));
   m.normalNode = upright(leafBump(t, o.relief ?? 0.8));
   m.color = new Color(0.05, 0.07, 0.025);
   m.userData.surface = { thin: o.thin ?? 0.55 }; m.userData.cover = 0.5; m.userData.ground = 'leaves';

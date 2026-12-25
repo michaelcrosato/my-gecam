@@ -4,7 +4,7 @@ import type { Game } from '../../contract.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
 import { blendMask, Flora, type Kind, type PlantNodes } from './flora.ts';
 import type { Land } from './land.ts';
-import { barkMaterial, leafMaterial, thinning, upright, weather } from './materials.ts';
+import { barkMaterial, leafMaterial, temper, thinning, upright, weather } from './materials.ts';
 import { Mold } from './mold.ts';
 import { hash2, noise2 } from './noise.ts';
 import { type Palette, shrink, wrap } from './palette.ts';
@@ -19,7 +19,7 @@ export const STEP = 5.6; // metres between places where a tree may stand
 const NEAR = 60, SHOWN = 150; // places along a side of the near field; metres at which pictures take over from models
 /** Elevation of the views each tree is pictured from, degrees. */
 const VIEWS = [6, 34, 64];
-const PW = 192, PH = 384;
+const PW = 256, PH = 416;
 
 /** Pictures of trees from three heights, taken once with the same leaves and bark as the models. */
 export class Pictures {
@@ -27,7 +27,7 @@ export class Pictures {
   /** Half width and height of the frame round a tree of scale 1, and the height of its middle. */
   readonly frames: Float32Array;
   private kept: GPUTexture[] = [];
-  constructor(g: Game, trees: readonly Tree[], bark: Palette, leaf: Palette) {
+  constructor(g: Game, trees: readonly Tree[], bark: Palette, leaf: Palette, dark = 1) {
     const d = g.engine.device, layers = trees.length * VIEWS.length, U = GPUTextureUsage, mips = 6, tex = (format: GPUTextureFormat, big = 1) => d.createTexture({ label: 'tree pictures', size: [PW * big, PH * big, Math.max(2, layers)], format, mipLevelCount: mips + big - 1, usage: U.TEXTURE_BINDING | U.RENDER_ATTACHMENT | U.COPY_SRC | U.COPY_DST });
     const color = tex('rgba8unorm-srgb', 2), normal = tex('rgba8unorm', 2), depth = d.createTexture({ size: [PW * 2, PH * 2], format: 'depth24plus', usage: U.RENDER_ATTACHMENT }), code = /* wgsl */ `
 struct U { m: mat4x4f, right: vec4f, up: vec4f, back: vec4f }
@@ -38,7 +38,7 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
 @fragment fn fs(v: V) -> O {
   let c = textureSampleBias(pic, samp, v.uv, i32(v.e.w + 0.5), -1.6); if (c.a * u.right.w + (1.0 - u.right.w) < 0.38) { discard; }
   var n = normalize(v.n); var q = vec3f(dot(n, u.right.xyz), dot(n, u.up.xyz), dot(n, u.back.xyz)); if (q.z < 0.0) { q.z = -q.z; }
-  let g = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722)); return O(vec4f(mix(vec3f(g), c.rgb, u.up.w) * v.e.z, 1.0), vec4f(normalize(q) * 0.5 + 0.5, 1.0));
+  let g = dot(c.rgb, vec3f(0.2126, 0.7152, 0.0722)); return O(vec4f(mix(vec3f(g), c.rgb, u.up.w) * select(pow(max(v.e.z, 0.0), u.back.w), -v.e.z * u.back.w, u.back.w < 0.0), 1.0), vec4f(normalize(q) * 0.5 + 0.5, 1.0));
 }`;
     const mod = d.createShaderModule({ code }), F = (n: number, slot: number): GPUVertexBufferLayout => ({ arrayStride: n * 4, attributes: [{ shaderLocation: slot, offset: 0, format: `float32x${n}` as GPUVertexFormat }] });
     const pipe = d.createRenderPipeline({ layout: 'auto', vertex: { module: mod, buffers: [F(3, 0), F(3, 1), F(2, 2), F(4, 3)] }, fragment: { module: mod, targets: [{ format: color.format }, { format: normal.format }] }, primitive: { cullMode: 'none' }, depthStencil: { format: 'depth24plus', depthCompare: 'less', depthWriteEnabled: true } }), samp = d.createSampler({ magFilter: 'linear', minFilter: 'linear', mipmapFilter: 'linear', addressModeU: 'repeat', addressModeV: 'repeat', maxAnisotropy: 4 });
@@ -59,7 +59,7 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
         const row = (v: number[], s: number, o: number) => [v[0] * s, v[1] * s, v[2] * s, -v[1] * mid * s + o], X = row([1, 0, 0], 1 / wide, 0), Y = row(up, 1 / half, 0), Z = row(back, -0.5 / far, 0.5), M = [X[0], Y[0], Z[0], 0, X[1], Y[1], Z[1], 0, X[2], Y[2], Z[2], 0, X[3], Y[3], Z[3], 1], l = i * VIEWS.length + k;
         const at = (t2: GPUTexture) => t2.createView({ dimension: '2d', baseArrayLayer: l, arrayLayerCount: 1, baseMipLevel: 0, mipLevelCount: 1 }), pass = enc.beginRenderPass({ colorAttachments: [{ view: at(color), loadOp: 'clear', storeOp: 'store', clearValue: [0.02, 0.026, 0.012, 0] }, { view: at(normal), loadOp: 'clear', storeOp: 'store', clearValue: [0.5, 0.6, 0.9, 1] }], depthStencilAttachment: { view: depth.createView(), depthLoadOp: 'clear', depthStoreOp: 'discard', depthClearValue: 1 } });
         pass.setPipeline(pipe);
-        for (const p of drawn) { const u = buf(new Float32Array([...M, 1, 0, 0, p.leaf ? 1 : 0, ...up, t.lobes ? 1.15 : 0.8, ...back, 0]), GPUBufferUsage.UNIFORM); pass.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: u } }, { binding: 1, resource: (p.leaf ? leaf : bark).gpu.color.createView({ dimension: '2d-array' }) }, { binding: 2, resource: samp }] })); p.b.forEach((b, s) => pass.setVertexBuffer(s, b)); pass.setIndexBuffer(p.i, 'uint32'); pass.drawIndexed(p.n); }
+        for (const p of drawn) { const u = buf(new Float32Array([...M, 1, 0, 0, p.leaf ? 1 : 0, ...up, t.lobes ? 1 : 0.8, ...back, p.leaf ? (t.lobes ? 1.6 : 1) : -dark]), GPUBufferUsage.UNIFORM); pass.setBindGroup(0, d.createBindGroup({ layout: pipe.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: u } }, { binding: 1, resource: (p.leaf ? leaf : bark).gpu.color.createView({ dimension: '2d-array' }) }, { binding: 2, resource: samp }] })); p.b.forEach((b, s) => pass.setVertexBuffer(s, b)); pass.setIndexBuffer(p.i, 'uint32'); pass.drawIndexed(p.n); }
         pass.end();
       });
     });
@@ -78,18 +78,18 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
 export function pictureCard(p: Pictures, i: number): Mold { const m = new Mold(), [w, h, y] = [p.frames[i * 4], p.frames[i * 4 + 1], p.frames[i * 4 + 2]]; for (const [x, z] of [[-1, -1], [1, -1], [1, 1], [-1, 1]]) m.vert(x, z, 0, w, h, y, x * 0.5 + 0.5, 0.5 - z * 0.5, 0, 0, 1, i); m.quad(0, 1, 2, 3); return m; }
 /** `out`: closed crowns throw shade, and a flat picture inside its own crown would catch it in stripes. So it stands that share of its half width nearer to the eye; seen from there nothing changes. */
 export function pictureMaterial(pictures: Pictures, n: PlantNodes, out = 0): Material {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: 2, alphaTest: 0.4 }), frame = attribute('normal', 'vec3'), middle = n.stand.xyz.add(vec3(0, frame.z.mul(n.size), 0)), back = normalize(cameraPosition.sub(middle)), right = normalize(cross(vec3(0, 1, 0), back).add(vec3(1e-5, 0, 0))), up = cross(back, right);
+  const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, side: 2, alphaTest: 0.4 }), frame = attribute('normal', 'vec3'), middle = n.stand.xyz.add(vec3(0, frame.z.mul(n.size), 0)), back = normalize(cameraPosition.sub(middle)), right = normalize(cross(vec3(0, 1, 0), back).add(vec3(1e-5, 0, 0))), up = cross(back, right);
   m.positionNode = Fn(() => { const p = middle.add(right.mul(positionGeometry.x).mul(frame.x).mul(n.size)).add(up.mul(positionGeometry.y).mul(frame.y).mul(n.size)); positionPrevious.assign(p); return out ? mix(p, cameraPosition, frame.x.mul(n.size).mul(out).div(cameraPosition.sub(middle).length()).min(0.5)) : p; })();
   const s = seenFrom(pictures, varying(back), varying(right), varying(up), varying(n.stand.w.sub(3.14159).sign()), n.extra.w, positionGeometry.xy.toVarying());
   const white = smoothstep(0.05, 0.6, s.world.y).mul(weather.snow);
-  m.colorNode = vec4(mix(s.color.rgb.mul(n.tint).mul(n.luck.mul(0.4).add(0.8)), vec3(0.78, 0.81, 0.86), white.mul(0.8)), 1); m.opacityNode = thinning(s.color.a.mul(1.25), uv.mul(vec2(PW, PH)), 0.4); m.maskNode = n.mask; m.normalNode = upright(transformNormalToView(s.world));
+  m.colorNode = vec4(mix(s.color.rgb.mul(n.tint).mul(temper(n)), vec3(0.78, 0.81, 0.86), white.mul(0.8)), 1); m.opacityNode = thinning(s.color.a.mul(1.25), uv.mul(vec2(PW, PH)), 0.4); m.maskNode = n.mask; m.normalNode = upright(transformNormalToView(s.world));
   m.userData.surface = { thin: out ? 0.6 : 0.35 }; m.userData.cover = 0.6;
   return m;
 }
 /** Colour and normal of a tree picture for the height it is seen from, blended between the two nearest views. */
 function seenFrom(pictures: Pictures, back: any, right: any, up: any, flip: any, kind: any, xy: any): { color: any; world: any } {
   const deg = asin(clamp(back.y, -1, 1)).mul(57.29578), t = clamp(deg.sub(VIEWS[0]).div((VIEWS[2] - VIEWS[0]) / 2), 0, 1.999), k = floor(t), f = smoothstep(0.25, 0.75, t.sub(k)), at = vec2(xy.x.mul(flip).mul(0.5).add(0.5), xy.y.mul(-0.5).add(0.5)), layer = (q: any) => int(kind.add(0.5).floor().mul(VIEWS.length).add(q).add(0.5));
-  const c0 = texture(pictures.color, at).depth(layer(k)), c1 = texture(pictures.color, at).depth(layer(k.add(1))), nn = texture(pictures.normal, at).depth(layer(k.add(f.greaterThan(0.5).select(float(1), float(0))))).rgb.mul(2).sub(1);
+  const c0 = texture(pictures.color, at).depth(layer(k)).bias(-1), c1 = texture(pictures.color, at).depth(layer(k.add(1))).bias(-1), nn = texture(pictures.normal, at).depth(layer(k.add(f.greaterThan(0.5).select(float(1), float(0))))).rgb.mul(2).sub(1);
   return { color: mix(c0, c1, f), world: normalize(right.mul(nn.x.mul(flip)).add(up.mul(nn.y)).add(back.mul(nn.z))) };
 }
 
@@ -201,7 +201,7 @@ const BAND = array<vec4f, 3>(${RINGS.map((q) => `vec4f(${q.map((v) => v.toFixed(
   }
 
   private material(terrain: Terrain, shown: any): Material {
-    const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0, side: 2, alphaTest: 0.4 }), B = storage(shown, 'vec4', this.room * 2).toReadOnly(), a = B.element(instanceIndex.mul(2)), b = B.element(instanceIndex.mul(2).add(1)), F = this.pictures.frames, n = F.length / 4;
+    const m = new MeshStandardNodeMaterial({ roughness: 1, metalness: 0, side: 2, alphaTest: 0.4 }), B = storage(shown, 'vec4', this.room * 2).toReadOnly(), a = B.element(instanceIndex.mul(2)), b = B.element(instanceIndex.mul(2).add(1)), F = this.pictures.frames, n = F.length / 4;
     const frame = Fn(() => { let v: any = vec4(F[0], F[1], F[2], F[3]); for (let i = 1; i < n; i++) v = mix(v, vec4(F[i * 4], F[i * 4 + 1], F[i * 4 + 2], F[i * 4 + 3]), b.x.sub(i).abs().lessThan(0.5).select(float(1), float(0))); return v; })().toVar();
     const middle = a.xyz.add(vec3(0, frame.z.mul(a.w), 0)), back = normalize(cameraPosition.sub(middle)).toVar(), right = normalize(cross(vec3(0, 1, 0), back).add(vec3(1e-5, 0, 0))).toVar(), up = cross(back, right).toVar();
     m.positionNode = Fn(() => { const p = middle.add(right.mul(positionGeometry.x).mul(frame.x).mul(a.w)).add(up.mul(positionGeometry.y).mul(frame.y).mul(a.w)); positionPrevious.assign(p); return p; })();

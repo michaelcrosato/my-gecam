@@ -7,7 +7,8 @@ import type { Palette } from './palette.ts';
 import { ghosts, melted, pose, post, solidOnly } from './planting.ts';
 import { litter, sticks, tuft } from './plants.ts';
 import { pictureCard, Pictures } from './sow.ts';
-import { bush, dress, type Dress, grow, shadowTree, shapeTree, type Species, type Tree } from './trees.ts';
+import { bush, type Dress, openTree } from './crowns.ts';
+import { grow, shadowTree, shapeTree, type Species, type Tree } from './trees.ts';
 
 /**
  * Plants on somebody's ground: kinds of trees, shrubs and small things, put down one by one, drawn in one go, with trunks that
@@ -23,16 +24,18 @@ export abstract class Planter {
   protected posts: { mold: Mold; at: Matrix4[] }[] = [];
   protected shapes = new Map<number, { trunk: Matrix4[]; crown: Matrix4[] | null }>();
   protected pictures: Pictures | null = null;
+  /** How dark bark is against its photograph: trees in the open are streaked by rain. */
+  protected dark = 0.42;
   private crowns: { mold: Mold; at: Matrix4[]; cover: number; color: number }[] = [];
   private pictured: { tree: Tree; look: { far: number; parts: any } }[] = [];
   protected constructor(g: Game, rng: Random) { this.g = g; this.rng = rng; }
   protected abstract y(x: number, z: number): number;
   protected abstract up(x: number, z: number): readonly [number, number, number];
 
-  /** Individuals of a kind of tree. With `wear` they get the closed crowns of trees in the open: every leaf card to 14 m, most to 40, a picture beyond. */
-  trees(name: string, s: Species, n: number, far?: number[], wear?: Dress, solid = true): number[] { return this.kinds(name, n, far ?? (wear ? [14, 40] : [36, 85]), s.bare ? 0x3a322a : /fall|birch/.test((wear?.clumps ?? s.leaf)[0] ?? '') ? 0x6b4c1e : 0x2b3a16, solid, (i) => { const seed = 77 + i * 13 + name.length * 31; return wear ? dress(grow({ ...s, per: 0 }, seed), wear) : grow(s, seed); }); }
-  /** Shrubs and pieces of hedge, made of clumps like the trees. */
-  bushes(name: string, o: Dress & { height: readonly [number, number]; wide: readonly [number, number]; solid?: boolean }, n = 4, far = [9, 36]): number[] { return this.kinds(name, n, far, /fall/.test(o.clumps[0]) ? 0x5e431c : 0x26351a, o.solid ?? false, (i) => { const k = n > 1 ? i / (n - 1) : 0.5; return bush(40 + i * 7 + name.length * 13, { ...o, height: o.height[0] + (o.height[1] - o.height[0]) * k, wide: o.wide[0] + (o.wide[1] - o.wide[0]) * ((i * 0.618 + 0.3) % 1) }); }); }
+  /** Individuals of a kind of tree. With `wear` they grow as in the open, `kind` says how: every leaf card to 12 m, fewer and larger ones to 48, a picture beyond. */
+  trees(name: string, s: Species, n: number, far?: number[], wear?: Dress, solid = true): number[] { return this.kinds(name, n, far ?? (wear ? [12, 26, 48] : [36, 85]), s.bare ? 0x3a322a : /_fall/.test((wear?.foliage ?? s.leaf)[0] ?? '') ? 0x6b4c1e : 0x2b3a16, solid, (i) => { const seed = 77 + i * 13 + name.length * 31; return wear ? openTree(wear.foliage[0], s, s.h[0] + (s.h[1] - s.h[0]) * (n > 1 ? i / (n - 1) : 0.5), i + name.length, wear) : grow(s, seed); }); }
+  /** Shrubs and pieces of hedge, leafy down to the ground. */
+  bushes(name: string, o: Dress & { height: readonly [number, number]; wide: readonly [number, number]; solid?: boolean }, n = 4, far = [9, 32]): number[] { return this.kinds(name, n, far, /fall/.test(o.foliage[0]) ? 0x5e431c : 0x26351a, o.solid ?? false, (i) => { const k = n > 1 ? i / (n - 1) : 0.5; return bush(40 + i * 7 + name.length * 13, { ...o, height: o.height[0] + (o.height[1] - o.height[0]) * k, wide: o.wide[0] + (o.wide[1] - o.wide[0]) * ((i * 0.618 + 0.3) % 1) }); }); }
   private kinds(name: string, n: number, far: number[], color: number, solid: boolean, make: (i: number) => Tree): number[] {
     let ids = this.made.get(name);
     if (ids) return ids;
@@ -63,7 +66,7 @@ export abstract class Planter {
     for (const m of melted(this.stems.filter((s) => s.at.length), { color: 0x4a4034, cell, name: 'trunks' })) shade.add(m);
     const block = new Group(); for (const m of solidOnly(this.posts.filter((s) => s.at.length), cell)) block.add(m);
     this.root.add(shade, block); if (block.children.length) this.g.world.add(block, { solid: 'mesh', surface: 'wood' });
-    if (this.pictured.length) { this.pictures = new Pictures(this.g, this.pictured.map((p) => p.tree), this.barks, this.sheets); this.pictured.forEach((p, i) => { p.look.parts.picture = pictureCard(this.pictures!, i); }); }
+    if (this.pictured.length) { this.pictures = new Pictures(this.g, this.pictured.map((p) => p.tree), this.barks, this.sheets, this.dark); this.pictured.forEach((p, i) => { p.look.parts.picture = pictureCard(this.pictures!, i); }); }
     this.flora.commit();
     this.pictured = []; this.crowns = []; this.made.clear(); this.stems.length = this.posts.length = 0;
   }

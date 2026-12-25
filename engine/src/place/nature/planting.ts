@@ -79,7 +79,9 @@ export class Spacing {
 /** What a game has put into the world so far: nothing may grow through it. */
 export function occupied(g: Game, own: readonly Object3D[]): (x: number, z: number, room: number) => boolean {
   const boxes: [number, number, number, number][] = [], mine = (o: Object3D | null): boolean => { for (; o; o = o.parent) if (own.includes(o)) return true; return false; };
-  for (const s of ((g.world as any).solids ?? []) as { owner: Object3D; box: { min: Vector3; max: Vector3 } }[]) { if (mine(s.owner)) continue; const { min, max } = s.box; if (max.x - min.x > 400 || max.z - min.z > 400) continue; boxes.push([min.x, min.z, max.x, max.z]); }
+  // The meadow round somebody's house is one wide sheet: its box says nothing about where the yard is. Ground.covered() knows that exactly.
+  const lands = ((g.world as any).claims ?? []) as { owner: Object3D }[], claimed = (o: Object3D | null): boolean => { for (; o; o = o.parent) if (lands.some((c) => c.owner === o)) return true; return false; };
+  for (const s of ((g.world as any).solids ?? []) as { owner: Object3D; box: { min: Vector3; max: Vector3 } }[]) { if (mine(s.owner)) continue; const { min, max } = s.box; if (max.x - min.x > 400 || max.z - min.z > 400 || (Math.min(max.x - min.x, max.z - min.z) > 40 && claimed(s.owner))) continue; boxes.push([min.x, min.z, max.x, max.z]); }
   const p = new Vector3(), at = (o: { x: number; z: number }, r: number) => boxes.push([o.x - r, o.z - r, o.x + r, o.z + r]), made = (g as any).made as Map<string, any> | undefined;
   for (const o of g.scene.children) if (!mine(o) && !(o as any).isLight && o.name !== 'far') { o.getWorldPosition(p); if (p.lengthSq() > 1e-6) at(p, 0.25); }
   const player = made?.get('player'); if (player) at(player.position, 0.9);

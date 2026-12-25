@@ -399,70 +399,6 @@
   "author": "Lennart Demes (ambientCG)",
   "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
  },
- "veg_shrub_fall": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "shrub fall: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/shrub_fall.avif",
-   "normal": "nature/plants/shrub_fall.n.avif"
-  },
-  "bytes": 100229,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
- },
- "veg_shrub_green": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "shrub green: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/shrub_green.avif",
-   "normal": "nature/plants/shrub_green.n.avif"
-  },
-  "bytes": 83019,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
- },
- "veg_spray_beech": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "spray beech: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/spray_beech.avif",
-   "normal": "nature/plants/spray_beech.n.avif"
-  },
-  "bytes": 67419,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
- },
- "veg_spray_birch": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "spray birch: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/spray_birch.avif",
-   "normal": "nature/plants/spray_birch.n.avif"
-  },
-  "bytes": 70010,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
- },
  "veg_spray_fir": {
   "kind": "plant",
   "hidden": true,
@@ -474,74 +410,10 @@
    "color": "nature/plants/spray_fir.avif",
    "normal": "nature/plants/spray_fir.n.avif"
   },
-  "bytes": 142418,
+  "bytes": 138274,
   "licence": "CC0-1.0",
   "author": "gecam",
   "source": "drawn by library/make/nature/plants.py"
- },
- "veg_spray_maple": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "spray maple: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/spray_maple.avif",
-   "normal": "nature/plants/spray_maple.n.avif"
-  },
-  "bytes": 83053,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
- },
- "veg_spray_maple_fall": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "spray maple fall: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/spray_maple_fall.avif",
-   "normal": "nature/plants/spray_maple_fall.n.avif"
-  },
-  "bytes": 94077,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
- },
- "veg_spray_oak": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "spray oak: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/spray_oak.avif",
-   "normal": "nature/plants/spray_oak.n.avif"
-  },
-  "bytes": 70343,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
- },
- "veg_spray_oak_fall": {
-  "kind": "plant",
-  "hidden": true,
-  "about": "spray oak fall: picture sheet for generated nature",
-  "tags": [
-   "nature"
-  ],
-  "files": {
-   "color": "nature/plants/spray_oak_fall.avif",
-   "normal": "nature/plants/spray_oak_fall.n.avif"
-  },
-  "bytes": 84111,
-  "licence": "CC0-1.0",
-  "author": "Lennart Demes (ambientCG)",
-  "source": "https://ambientcg.com (LeafSet010, 011, 012, 016, 021, 024, 028, 030)"
  },
  "veg_spray_pine": {
   "kind": "plant",
@@ -570,7 +442,7 @@
    "color": "nature/plants/spray_spruce.avif",
    "normal": "nature/plants/spray_spruce.n.avif"
   },
-  "bytes": 141531,
+  "bytes": 135488,
   "licence": "CC0-1.0",
   "author": "gecam",
   "source": "drawn by library/make/nature/plants.py"
@@ -2306,15 +2178,7 @@
    "veg_grass_dry",
    "veg_grass_green",
    "veg_leaf_atlas",
-   "veg_shrub_fall",
-   "veg_shrub_green",
-   "veg_spray_beech",
-   "veg_spray_birch",
    "veg_spray_fir",
-   "veg_spray_maple",
-   "veg_spray_maple_fall",
-   "veg_spray_oak",
-   "veg_spray_oak_fall",
    "veg_spray_pine",
    "veg_spray_spruce",
    "veg_twigs_bare",
@@ -2361,15 +2225,7 @@
    "veg_ground_snow",
    "veg_ground_stones",
    "veg_leaf_atlas",
-   "veg_shrub_fall",
-   "veg_shrub_green",
-   "veg_spray_beech",
-   "veg_spray_birch",
    "veg_spray_fir",
-   "veg_spray_maple",
-   "veg_spray_maple_fall",
-   "veg_spray_oak",
-   "veg_spray_oak_fall",
    "veg_spray_pine",
    "veg_spray_spruce",
    "veg_twigs_bare"
@@ -2386,6 +2242,7 @@
   "files": {},
   "needs": [
    "veg_bark_beech",
+   "veg_bark_birch",
    "veg_bark_dark",
    "veg_bark_moss",
    "veg_bark_oak",
@@ -2430,15 +2287,7 @@
    "veg_ground_snow",
    "veg_ground_stones",
    "veg_leaf_atlas",
-   "veg_shrub_fall",
-   "veg_shrub_green",
-   "veg_spray_beech",
-   "veg_spray_birch",
    "veg_spray_fir",
-   "veg_spray_maple",
-   "veg_spray_maple_fall",
-   "veg_spray_oak",
-   "veg_spray_oak_fall",
    "veg_spray_pine",
    "veg_spray_spruce",
    "veg_twigs_bare",
@@ -2483,15 +2332,7 @@
    "veg_ground_snow",
    "veg_ground_stones",
    "veg_leaf_atlas",
-   "veg_shrub_fall",
-   "veg_shrub_green",
-   "veg_spray_beech",
-   "veg_spray_birch",
    "veg_spray_fir",
-   "veg_spray_maple",
-   "veg_spray_maple_fall",
-   "veg_spray_oak",
-   "veg_spray_oak_fall",
    "veg_spray_pine",
    "veg_spray_spruce",
    "veg_twigs_bare"
@@ -2532,15 +2373,7 @@
    "veg_ground_snow",
    "veg_ground_stones",
    "veg_leaf_atlas",
-   "veg_shrub_fall",
-   "veg_shrub_green",
-   "veg_spray_beech",
-   "veg_spray_birch",
    "veg_spray_fir",
-   "veg_spray_maple",
-   "veg_spray_maple_fall",
-   "veg_spray_oak",
-   "veg_spray_oak_fall",
    "veg_spray_pine",
    "veg_spray_spruce",
    "veg_twigs_bare"
@@ -2581,15 +2414,7 @@
    "veg_ground_snow",
    "veg_ground_stones",
    "veg_leaf_atlas",
-   "veg_shrub_fall",
-   "veg_shrub_green",
-   "veg_spray_beech",
-   "veg_spray_birch",
    "veg_spray_fir",
-   "veg_spray_maple",
-   "veg_spray_maple_fall",
-   "veg_spray_oak",
-   "veg_spray_oak_fall",
    "veg_spray_pine",
    "veg_spray_spruce",
    "veg_twigs_bare",
