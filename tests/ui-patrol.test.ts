@@ -54,7 +54,7 @@ describe('a game on foot and at the wheel', { timeout: 1200000 }, () => {
     await k.eval(() => (globalThis as any).__gecamSession.screens.settings('controls')); await k.see('.p-controls [data-id=flyingHelp]'); await k.close(); const c = await open(); await c.eval(() => (globalThis as any).__gecamSession.screens.settings('controls')); await c.see('.p-controls [data-id=invertY]'); assert.equal(await c.eval(() => document.querySelectorAll('[data-id=flyingHelp]').length), 0, 'nobody flies a police car'); await c.close();
   });
   test('a text on the screen changes its buttons with the mode', async () => {
-    const h = await open('tv', { sets: 'walk,fly' }); await h.key('Enter'); await h.until('play'); const text = () => h.eval(() => document.querySelector('.goal')!.innerHTML); await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal('Look closer with {zoom}')); const foot = await text();
+    const h = await open('tv', { sets: 'walk,fly' }); await h.key('Enter'); await h.until('play'); const text = () => h.eval(() => document.querySelector('.goal')!.innerHTML.replace(/ style=""/g, '')); /* what fitting the line leaves behind */ await h.eval(() => (globalThis as any).__gecamSession.run.ui.goal('Look closer with {zoom}')); const foot = await text();
     await beside(h); await offers(h, 'Get in'); await h.key('KeyE'); await h.becomes(() => now(h), 'in the car, buttons for plane'); assert.notEqual(await text(), foot, 'a wheel on foot, the right mouse button in the cockpit'); await offers(h, 'Get out'); await h.key('KeyE'); await h.becomes(() => now(h), FOOT); assert.equal(await text(), foot); await h.close();
   });
   test('after a loss he begins where the checkpoint was, with the buttons for that', async () => {
