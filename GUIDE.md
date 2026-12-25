@@ -134,6 +134,8 @@ Decide first **who is filming and why**. It is what makes the game look like foo
 | Nobody | `g.cam.wall(at, look, { pan: 40 })` | security rooms, burglaries |
 
 Whoever films is a person: they come late, close in on who talks, swing over to who answers, lose people and find them again.
+`g.cam.attend(thing)` points something out to them, `film` with another `side` sends them round. Filmed from outside, the player steers as seen in the picture
+(up is away from the lens), and `g.cam.shot(person).score` tells how good the picture is.
 `g.cam.cut(() => ...)` is a hard cut: use it between scenes and cameras. `g.cam.inset()` is a second camera in the corner.
 
 ## Making it look real
