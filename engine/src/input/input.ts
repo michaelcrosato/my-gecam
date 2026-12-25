@@ -720,7 +720,7 @@ export class Input<A extends Record<string, ActionDef>> {
     if (!doc) return;
     this.mouse = new MouseCapture(doc, signal, () => this.requestPause('mouse'));
     doc.addEventListener('visibilitychange', () => {
-      if (doc.visibilityState === 'hidden') { this.releaseAll(); this.mixer.clear(); this.dualsense.relax(); this.requestPause('hidden'); } else this.dualsense.resume();
+      if (doc.visibilityState === 'hidden') { this.releaseAll(); this.mixer.hush(); this.dualsense.relax(); this.requestPause('hidden'); } else this.dualsense.resume();
     }, { signal });
     doc.addEventListener('fullscreenchange', () => { if (!doc.fullscreenElement) this.keyboardLocked = false; this.emit('bindings', null); }, { signal });
   }

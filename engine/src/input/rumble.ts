@@ -25,6 +25,8 @@ export class RumbleMixer {
     else this.hums.set(id, { strong, weak, leftTrigger: 0, rightTrigger: 0 });
   }
   clear(): void { this.pulses = []; this.hums.clear(); }
+  /** Another tab came to the front: bumps are over, a hum waits for the game to go on. */
+  hush(): void { this.pulses = []; }
 
   /** Advance time and return the current mix. Bumps ride on top of the hum. `muteHums` is for menus: a paused engine must not buzz on. */
   mix(dt: number, muteHums = false): Mix {
