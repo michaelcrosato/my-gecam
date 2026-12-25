@@ -75,6 +75,7 @@ async function testGame(c, dir) {
         } while (!good() && ++tries < 3);
         check(good(), `${fps.toFixed(0)} pictures a second of ${m.want}; one picture takes ${m.cpu.toFixed(1)} ms of processor and ${m.gpu.toFixed(1)} ms of graphics card (${room.toFixed(1)} ms are there)${fps > m.want * 0.92 ? '' : good() ? ': the game itself is fast enough, something else keeps this machine busy' : ''}`, `${running() > 1 ? `${running() - 1} other game${running() > 2 ? 's' : ''} ran on this machine at the same time: test again when that is over. If it stays so: ` : ''}${m.cpu > m.gpu ? 'the processor is the slow part: fewer separate moving things and people; repeated things belong in g.props.scatter, background people in g.people.crowd.' : 'the graphics card is the slow part: fewer lamps that light the same spot, less smoke, glass and dense plants close to the camera.'} Measured three times; other programs on the same card count too.`);
       }
+      if (!slow) { const k = await p.evalWith({ timeout: 60000 }, async () => { const x = __gecamSession.clip; if (!x) return null; const c = await x.take(10); return { bytes: c.blob.size, seconds: c.seconds }; }); check(!k || k.bytes > 20000, k ? `saves a clip of the run (${k.seconds.toFixed(0)} s, ${kb(k.bytes)})` : 'this browser cannot encode video, so "Save clip" is left out here', 'the clip is empty: does the game draw pictures of its own instead of the engine\'s?'); }
       await p.press('Escape', 80); check(await until('pause', 8000), 'pauses with Esc', 'the pause action does not reach the session.'); await p.press('Enter', 80); check(await until('play', 8000), 'resumes', 'Resume must be the first item of the pause menu.');
       await p.gamepad.connect(); await wait(300); await p.gamepad.set({ buttons: { 9: 1 } }); await wait(150); await p.gamepad.set({ buttons: { 9: 0 } }); check(await until('pause', 8000), 'pauses with the controller', 'the Options button is not read.');
       check((await p.eval(() => __gecamSession.input.device)) === 'pad', 'prompts switch to the controller', 'input.device did not change.');
@@ -96,7 +97,7 @@ async function testGame(c, dir) {
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
   } finally { await b.close(); free(); }
   check(!!run.over, run.over ? `the autopilot finishes a run: ${run.over.won ? 'won' : 'lost'} after ${run.time.toFixed(0)} s` : 'the autopilot finishes a run', `after 15 minutes the game had not ended. ${(run.where ?? []).join('; ')}. The way there in pictures: ./gecam play ${c.rel(dir)} --seconds 900`);
-  console.log(lines.join('\n')); console.log(bad ? `${bad} problem${bad > 1 ? 's' : ''}.` : 'Ready to ship: ' + c.rel(file)); if (bad) process.exitCode = 1;
+  console.log(lines.join('\n')); console.log(bad ? `${bad} problem${bad > 1 ? 's' : ''}.` : `Ready to ship: ${c.rel(file)}\n(Nothing is broken. Whether it looks right, is fair and is good to play, this cannot tell: ./gecam play ${c.rel(dir)}, the same with --runs 10, and by hand with ./gecam keys ${c.rel(dir)}.)`); if (bad) process.exitCode = 1;
 }
 const html = (f) => fs.statSync(f).size;
 
@@ -142,7 +143,7 @@ async function screens(c) {
       await p.eval(() => { __gecamSession.pause(false); __gecamSession.run.end({ won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }); }); await wait(4500); await snap();
     } finally { await s.close(); }
   }
-  const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'screens.png'));
+  const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), phone ? 'screens-phone.png' : 'screens.png'));
   fs.writeFileSync(f, sheet(list, phone ? 4 : 2, phone ? 420 : 800, phone ? null : 9 / 16)); console.log(`${c.rel(f)}   (title, playing, pause, results${phone ? '; first lying, then upright' : ''})`);
 }
 
@@ -154,7 +155,7 @@ async function voices(c) {
 /** What the camera's microphone recorded, for those who cannot listen: a WAV file, a picture and words. */
 async function sound(c) {
   const dir = c.gameDir(), from = c.num('from', 5), to = c.num('to', from + 15), { listen } = await import('./voices.mjs'), s = await c.stage(dir);
-  try { await s.call('begin', true, c.flags.seed ? c.num('seed') : undefined); const r = await listen(s, { from, to }), out = c.outDir(dir); fs.writeFileSync(path.join(out, 'sound.wav'), r.wav); fs.writeFileSync(path.join(out, 'sound.png'), r.png); console.log(`${r.text}\n${c.rel(path.join(out, 'sound.png'))}, sound.wav`); } finally { await s.close(); }
+  try { await s.call('begin', true, c.flags.seed ? c.num('seed') : undefined); const r = await listen(s, { from, to }), png = path.resolve(c.flags.out ?? path.join(c.outDir(dir), 'sound.png')), wav = png.replace(/(\.png)?$/, '.wav'); fs.mkdirSync(path.dirname(png), { recursive: true }); fs.writeFileSync(wav, r.wav); fs.writeFileSync(png, r.png); console.log(`${r.text}\n${c.rel(png)}, ${path.basename(wav)}`); } finally { await s.close(); }
 }
 
 async function test(c) {
@@ -165,6 +166,6 @@ async function test(c) {
   process.exitCode = await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); free();
 }
 const wrap = (fn) => (c) => fn(c);
-const commands = { new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };
+const commands = { keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;

@@ -1,7 +1,7 @@
 // Runs a game in headless Chrome straight from its sources, under the control of the command line.
 import fs from 'node:fs'; import path from 'node:path';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
-import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs';
+import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
 
 /** Our own frames say nothing to the person who wrote the game: keep the message, and point at the game's own lines. */
 function explain(e, dir, where) {
@@ -13,8 +13,9 @@ function explain(e, dir, where) {
     const m = /^\s+at (?:(?:async )?(.*?) \()?.*?\/game\.js:(\d+):(\d+)\)?$/.exec(l), p = m && where?.(+m[2], +m[3]); if (!p) continue;
     (p.file.startsWith(dir + path.sep) ? own : ours).push(`    at ${path.relative(process.cwd(), p.file)}:${p.line}${m[1] && !/<anonymous>|^Object\./.test(m[1]) ? ` (${m[1].split('.').pop()})` : ''}`);
   }
+  if (/ is not a function/.test(head) && !/Fix:/.test(head)) { const fix = meant(head); if (fix) own.push(`  Fix: ${fix}`); }
   // No line of the game on the stack: then the engine itself is at fault, and its lines are the clue.
-  return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 4)].join('\n');
+  return [head, ...(own.length ? own : /Fix:/.test(head) ? [] : ours).slice(0, 5)].join('\n');
 }
 export class Stage {
   static async open(dir, { gpu, width = 960, height = 720, quality, seed = null, modest = false, page = false, mobile = false, args = {} } = {}) {

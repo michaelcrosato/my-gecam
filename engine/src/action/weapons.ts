@@ -291,8 +291,8 @@ export class Weapons implements WeaponsPart {
     if (this.hungLeft !== (side?.object ?? null)) { this.hungLeft = side?.object ?? null; who.hold(this.hungLeft, 'left'); }
     if (!main) return;
     const l = this.line(), guns = main.kind === 'pistol' || main.kind === 'long', points = guns || main === lit || /^torch/.test(main.id);
-    // Seen from the forehead the gun comes up only for aiming.
-    try { const worn = (this.g.cam as any).holder?.motion?.spec === HOLDS.head; (who as any).ready = run ? 0 : guns ? 0.55 + 0.45 * Math.max(want, !worn && (this.wait > 0 || this.heat > 0.1) ? 1 : 0) : points ? 0.6 : worn ? 1 : 0; who.aimAt(points && !run ? l.from.clone().addScaledVector(l.dir, 25) : null); } catch { /* bodies that cannot aim */ }
+    // Seen from the forehead the gun comes up only for aiming. A camera on the chest sees nothing of it below that: there it is always up.
+    try { const spec = (this.g.cam as any).holder?.motion?.spec, worn = spec === HOLDS.head, low = spec === HOLDS.chest ? 0.86 : 0.55; (who as any).ready = run ? 0 : guns ? low + (1 - low) * Math.max(want, !worn && (this.wait > 0 || this.heat > 0.1) ? 1 : 0) : points ? 0.6 : worn ? 1 : 0; who.aimAt(points && !run ? l.from.clone().addScaledVector(l.dir, 25) : null); } catch { /* bodies that cannot aim */ }
   }
   /** A point of the thing in a body's hands. */
   private fromBody(name: string, at: Vector3, dir?: Vector3): boolean { const o = this.hung && this.now?.thing.points[name]; if (!o || !this.hung!.parent) return false; o.updateWorldMatrix(true, false); at.setFromMatrixPosition(o.matrixWorld); dir?.set(0, 0, 1).transformDirection(o.matrixWorld); return true; }

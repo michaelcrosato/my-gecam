@@ -10,7 +10,7 @@ g.world.ray(from, direction, 60)             // first hit: { point, normal, dist
 g.world.sees(a, b)                           // true when nothing solid is between two points
 g.world.path(from, to)                       // corners of a walk round obstacles
 g.world.tumble(crate, { mass: 8, velocity: new THREE.Vector3(2, 1, 0) });  // falls, bounces, rolls, comes to rest
-g.world.near(point, 3)                       // things within 3 m, nearest first
+g.world.near(point, 3)                       // [{ object, distance }] within 3 m, nearest first
 ```
 Surfaces: asphalt concrete gravel dirt grass leaves mud sand snow ice wood carpet tile metal water glass cloth flesh. They decide
 footsteps, bullet marks, tyre grip and dust.

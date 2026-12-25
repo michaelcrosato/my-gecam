@@ -4,16 +4,18 @@ import { ROOT } from './library.mjs'; import { nearest } from '../../engine/src/
 
 const SRC = path.join(ROOT, 'engine/src');
 /** Classes a game gets hold of: their public methods, as declarations. */
-const CLASSES = { core: [['core/random.ts', 'Random', 'g.rng'], ['core/saved.ts', 'Saved', 'g.saved'], ['core/autopilot.ts', 'Bot', 'pad, in autopilot()'], ['core/script.ts', 'Running', 'what g.run() gives back']], engine: [['engine.ts', 'Engine', 'g.engine', ['use', 'system', 'clear', 'release', 'photo', 'fade', 'scene']]] };
-function publicOf([file, name, as, only]) {
+const CLASSES = { core: [['core/random.ts', 'Random', 'g.rng'], ['core/saved.ts', 'Saved', 'g.saved'], ['core/autopilot.ts', 'Bot', 'pad, in autopilot()'], ['core/script.ts', 'Running', 'what g.run() gives back']], engine: [['engine.ts', 'Engine', 'g.engine', ['use', 'system', 'clear', 'release', 'photo', 'fade', 'scene']]],
+  'vehicles/flight': [['vehicles/aircraft.ts', 'Aircraft', "What g.vehicles.add('bush_plane', { ... }) gives: everything of a Vehicle, and this", null, ['id', 'object', 'position', 'velocity', 'flight', 'rotary', 'craft', 'air', 'brain', 'onKnock', 'flown', 'gone', 'step', 'frame', 'dispose', 'siren', 'indicator', 'gear', 'horn', 'remove', 'mount']]] };
+function publicOf([file, name, as, only, not = []]) {
   const text = fs.readFileSync(path.join(SRC, file), 'utf8'), at = new RegExp(`^export class ${name}\\b[^{]*\\{\\n`, 'm').exec(text); if (!at) return '';
   const out = [], lines = text.slice(at.index + at[0].length).split('\n'); let doc = [];
   for (const l of lines) {
     if (l === '}') break; if (/^ {2}(\/\*\*|\s\*)/.test(l)) { doc.push(l); continue; }
-    const m = /^ {2}(?!private|constructor|static|protected)(?:readonly |get |async )?([a-z]\w*)(?:<[^>]*>)?\s*(\(|[:=]|\?:)/.exec(l); const d = doc; doc = []; if (!m || (only && !only.includes(m[1]))) continue;
+    const m = /^ {2}(?!private|constructor|static|protected)(?:readonly |get |async )?([a-z]\w*)(?:<[^>]*>)?\s*(\(|[:=]|\?:)/.exec(l); const d = doc; doc = []; if (!m || (only && !only.includes(m[1])) || not.includes(m[1])) continue;
     // The head without the body: up to the brace that opens it, or to the value.
-    let deep = 0, e = l.length; for (let i = m[0].length - 1; i < l.length; i++) { const c = l[i]; if ('(<['.includes(c)) deep++; else if (')]'.includes(c) || (c === '>' && l[i - 1] !== '=')) deep--; else if (deep === 0 && (c === '{' || (c === '=' && l[i + 1] !== '>'))) { e = i; break; } }
-    let head = l.slice(0, e).trimEnd().replace(/;$/, ''); const arrow = /= \((.*?)\): (\w+) =>/.exec(l); if (arrow) head = `  ${m[1]}(${arrow[1]}): ${arrow[2]}`; out.push(...d, `${head};`);
+    let deep = 0, e = l.length; const typed = /:$/.test(m[2]), up = typed ? '(<[{' : '(<[', down = typed ? ')]}' : ')]'; // a property's type may have braces of its own
+    for (let i = m[0].length - 1; i < l.length; i++) { const c = l[i]; if (up.includes(c)) deep++; else if (down.includes(c) || (c === '>' && l[i - 1] !== '=')) deep--; else if (deep === 0 && (c === '{' || (typed && c === ';') || (c === '=' && l[i + 1] !== '>'))) { e = i; break; } }
+    let head = l.slice(0, e).trimEnd().replace(/;$/, ''); const arrow = /= \(([^()]*)\): (\w+) =>/.exec(l); /* worked out inside, its type is nowhere to read: */ if (m[2] === '=' && !arrow) continue; if (arrow) head = `  ${m[1]}(${arrow[1]}): ${arrow[2]}`; if (/^ {2}get /.test(head)) head = `  ${new RegExp(`^ {2}set ${m[1]}\\(`, 'm').test(text) ? '' : 'readonly '}${head.slice(6).replace('()', '')}`; out.push(...d, `${head};`);
   }
   return `/** ${as} */\ninterface ${name} {\n${out.join('\n')}\n}`;
 }
@@ -21,9 +23,12 @@ function publicOf([file, name, as, only]) {
 const PARTS = {
   'place/buildings': [['Built'], 'place/buildings'], 'place/nature': [['Built'], 'place/nature'], 'place/roads': [['Built', 'Route'], 'place/roads'],
   people: [['PeoplePart', 'Person', 'Mood'], 'people'], vehicles: [['VehiclesPart', 'Vehicle', 'Driver', 'Controls', 'Route'], 'vehicles', /aircraft|flight/], 'vehicles/flight': [['Vehicle'], 'vehicles', /^(?!.*(aircraft|flight))/],
+  'people/conflict': [[], 'people'],
   action: [['PlayerPart', 'WeaponsPart', 'FxPart', 'Effect'], 'action'], camera: [['CamPart', 'Inset'], 'camera'], light: [['SkyPart', 'LightPart', 'Weather'], 'light'], sound: [['SoundPart', 'Playing'], 'sound'], ui: [['UiPart'], 'ui'],
   input: [['InputPart', 'OwnActions', 'Pad'], 'input'], world: [['WorldPart', 'PropsPart', 'Collider', 'Body', 'Hit', 'Surface', 'Area', 'Place', 'Facing', 'Target', 'Done'], 'world'], core: [['Game', 'GameSpec', 'Pad', 'Results'], 'core'], engine: [[], 'core'],
 };
+/** Options of fights, hunters, squads and police: a page of their own, or `people` would be twice as long. */
+const CONFLICT = /^(?:(?:Fight|Fear|Stalk|Appear|Suspect|Escort|Squad|Order|Arrest)Options|Hideout|Formation|Demand)$/;
 /** From `from` to the end of the declaration: the matching brace, or the semicolon of a type. */
 function block(text, from) {
   let depth = 0, seen = false;
@@ -48,11 +53,18 @@ export function typesOf(part) {
   // The types of options and results those calls mention, if the part's own files declare them.
   const own = (fs.existsSync(path.join(SRC, dir)) ? files(path.join(SRC, dir)) : []).filter((f) => !skip?.test(path.relative(SRC, f))).map((f) => fs.readFileSync(f, 'utf8')), done = new Set(names);
   for (let round = 0; round < 3; round++) for (const n of new Set(out.join('\n').replace(/\/\*[\s\S]*?\*\/|\/\/.*|'[^']*'/g, '').match(/\b[A-Z][A-Za-z]{3,}\b/g))) {
-    if (done.has(n)) continue; done.add(n);
+    if (done.has(n) || (part === 'people' && CONFLICT.test(n))) continue; done.add(n);
     if (n === 'CameraModel') { out.push("/** Your own machine: `{ ...MODELS.hi8, id: 'mine', lens: { ...MODELS.hi8.lens, fov: 70 } }`, with `import { MODELS } from 'gecam'`. All numbers of lens, sensor, electronics, tape and film are explained in engine/src/camera/models.ts. */\ntype CameraModel = typeof MODELS.hi8;"); for (const x of ['LensSpec', 'SensorSpec', 'ElectronicsSpec', 'TapeSpec', 'FilmSpec', 'CopySpec']) done.add(x); continue; }
     for (const t of own) { const m = new RegExp(`^((?:/\\*\\*(?:(?!\\*/)[\\s\\S])*\\*/\\n)?)(?:export )?(?:interface|type) ${n}\\b`, 'm').exec(t); if (m) { const b = m[1] + block(t, m.index + m[1].length); if (b.length < 2500) out.push(b); break; } }
   }
+  if (part === 'people') out.push('// The options of fight, fear, stalk, appear, suspect, escort, squads, orders and arrests: ./gecam help conflict --types, or one of them: ./gecam help people.fight');
   return out.join('\n').replace(/^export /gm, '');
+}
+/** What a type or class of that name looks like, wherever the engine declares it: `./gecam help Aircraft --types`. */
+export function typeNamed(name) {
+  const is = (n) => n.toLowerCase() === name.toLowerCase(), all = [path.join(SRC, 'contract.ts'), ...files(SRC)], known = Object.values(CLASSES).flat().find((c) => is(c[1])), out = known ? [publicOf(known)] : [], seen = new Set();
+  for (const f of all) { const t = fs.readFileSync(f, 'utf8'); for (const m of t.matchAll(/^((?:[ \t]*\/\*\*(?:(?!\*\/)[\s\S])*\*\/\n)?)[ \t]*(?:export )?(interface|type|(?:abstract )?class) (\w+)\b/gm)) if (is(m[3]) && !(known && /class/.test(m[2]))) { const b = /class/.test(m[2]) ? publicOf([path.relative(SRC, f), m[3], path.relative(SRC, f)]) : m[1] + block(t, m.index + m[1].length); if (b && b.length < 6000 && !seen.has(b)) { seen.add(b); out.push(b); } } }
+  return out.join('\n').replace(/^(\s*)export /gm, '$1');
 }
 
 /** An interface written on one line, as one line for each member with its comment above. */
@@ -95,4 +107,27 @@ export function mentions(word) {
     const f = path.join(SRC, part, 'HELP.md'); if (fs.existsSync(f)) for (const l of fs.readFileSync(f, 'utf8').split('\n')) if (w.test(l)) lines.push([page, l.trim()]);
   }
   return { calls: [...calls].map(([text, page]) => ({ text, page })), lines };
+}
+/** Which part `g.<name>` belongs to. */
+const HOME = { sky: 'light', light: 'light', place: 'place', cam: 'camera', player: 'action', weapons: 'action', fx: 'action', props: 'world', world: 'world', people: 'people', vehicles: 'vehicles', sound: 'sound', ui: 'ui', input: 'input', rng: 'core', saved: 'core', engine: 'engine' };
+/** The calls and the values of `g.sky` or of `g` itself, by name, as the contract and the parts declare them. */
+function membersOf(prop) {
+  const home = prop && prop !== 'pad' ? HOME[prop] : 'core', name = prop === 'pad' ? 'Pad' : prop ? prop[0].toUpperCase() + prop.slice(1) + 'Part' : 'Game', calls = new Set(), values = new Set(); if (!home) return { calls: [], values: [] };
+  for (const p of home === 'place' ? ['place/buildings', 'place/nature', 'place/roads'] : [home]) for (const own of prop === 'rng' || prop === 'saved' ? [prop === 'rng' ? 'Random' : 'Saved'] : [name]) {
+    const text = typesOf(p); for (const m of text.matchAll(new RegExp(`^\\s*(?:export )?interface ${own}\\b[^{]*\\{`, 'gm'))) {
+      const body = block(text, m.index).slice(m[0].length, -1).replace(/\/\*[\s\S]*?\*\/|\/\/.*/g, ''); let deep = 0, at = 0;
+      for (let i = 0; i <= body.length; i++) { const c = body[i]; if (c && '({[<'.includes(c)) deep++; else if (c && (')}]'.includes(c) || (c === '>' && body[i - 1] !== '='))) deep--; else if (c === undefined || (deep === 0 && (c === ';' || c === '\n'))) { const q = /^\s*(?:readonly |get |set )?([A-Za-z]\w*)\??\s*([(<:])/.exec(body.slice(at, i)); at = i + 1; if (q) (q[2] === ':' ? values : calls).add(q[1]); } }
+    }
+  }
+  return { calls: [...calls], values: [...values].filter((v) => !calls.has(v)) };
+}
+/** For "g.sky.set is not a function": what that call may have been meant to be. */
+export function meant(message) {
+  const m = /([\w$.()[\]]*?)\.?(\w+) is not a function/.exec(message); if (!m) return ''; const [, on, name] = m, part = /(?:^|\.)pad$/.test(on) ? 'pad' : /(?:^|\.)g\.(\w+)$/.exec(on)?.[1], self = /(?:^|\.)g$/.test(on);
+  if (part === 'pad' || (part && HOME[part]) || self) {
+    const { calls, values } = membersOf(part), what = part === 'pad' ? 'pad' : part ? `g.${part}` : 'g', near = nearest(name, calls).slice(0, 2), page = !part || part === 'pad' ? 'game' : { place: 'buildings nature roads', core: 'game' }[HOME[part]] ?? HOME[part];
+    if (values.includes(name)) return `${what}.${name} is a value: write it without brackets, or give it a new one with =. ./gecam help ${page}`;
+    return `${near.length ? `did you mean ${near.map((n) => `${what}.${n}`).join(' or ')}? ` : ''}${what} has the calls ${calls.join(', ')}${values.length ? `; and the values ${values.slice(0, 24).join(', ')}` : ''}. ./gecam help ${page}`;
+  }
+  const at = Object.entries(PAGES).filter(([p]) => PARTS[p] && callOf(p, name).text).map(([, page]) => page); return at.length ? `other things have a call of that name: ./gecam help ${at[0]}.${name}` : '';
 }

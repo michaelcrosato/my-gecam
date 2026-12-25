@@ -57,7 +57,8 @@ export class SkyPart implements Contract {
     this.apply();
   }
   get time(): string { const d = new Date(this.start + this.passed * 1000), p = (n: number) => String(n).padStart(2, '0'); return `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}`; }
-  set time(t: string) { this.start = parse(t); this.passed = 0; this.stale = 0; this.apply(); }
+  /** '1994-10-21 18:05', or only the hour of the same day: '18:05'. */
+  set time(t: string) { this.start = parse(/^\d?\d:\d\d$/.test(t) ? `${this.time.slice(0, 11)}${t.padStart(5, '0')}` : t); this.passed = 0; this.stale = 0; this.apply(); }
   get weather(): Weather { return this.kind; }
   set weather(w: Weather) { this.change(w, 0); }
   get falling(): number { return this.now.falling; }
@@ -123,6 +124,6 @@ export class SkyPart implements Contract {
 }
 function parse(t: string): number {
   const m = /^(\d{4})-(\d\d)-(\d\d) (\d\d):(\d\d)(?::(\d\d))?$/.exec(t);
-  if (!m) fail('sky.time', `the time is "${t}"`, "write it as '1994-10-21 23:48'.");
+  if (!m) fail('sky.time', `the time is "${t}"`, "write it as '1994-10-21 23:48', or '23:48' for the same day.");
   return Date.UTC(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +(m[6] ?? 0));
 }

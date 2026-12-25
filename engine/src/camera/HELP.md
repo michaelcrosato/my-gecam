@@ -5,7 +5,7 @@ imperfect, as they did. You decide which machine it is, who holds it and what it
 
 **Machines** (`camera:` in game(), or `g.cam.use(id)` later): `vhs` soft shoulder camcorder, slow autofocus | `hi8` palm-size, sharper,
 grainy at night, has night shot | `betacam` TV crew: clean, rich colour, 14x zoom | `dashcam` fixed focus, blown highlights | `onboard` wide
-lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film (film needs light: 60 lux, a room by day or strong lamps; tape sees at 10).
+lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film (film needs light: 60 lux, a room by day or strong lamps; tape sees at 10. 24 pictures a second also feel slower under the hands: `camera: { ...MODELS.film16color, rate: 60 }`, with MODELS from 'gecam', where quick hands count).
 
 **Who holds it** (call one; call again to change)
 ```ts
@@ -30,7 +30,7 @@ up is away from the lens, he turns to what he uses by himself, and the right sti
 ```ts
 g.cam.zoom(3);            // 1 is widest; the motor takes about a second per doubling. { snap: true } jumps
 g.cam.focus(dale);        // metres, a target, or null for the machine's own autofocus
-g.cam.exposure = 0.8;     // iris against the light meter, in stops: + burns out sky and sand, - keeps nights black; 0 = automatic
+g.cam.exposure = 0.8;     // iris against the light meter, in stops: + burns out sky and sand, - keeps nights black; 0 = automatic; -4 to 4
 g.cam.balance = 3200;     // white balance in kelvin: set for bulbs, so daylight turns blue; 5600 turns bulbs orange; null = automatic
 g.cam.drop();             // lets go of it: falls, rolls onto its side, goes on recording (by itself when the player dies). g.cam.held('hand') picks it up
 g.cam.capped = true;      // lens cap on: black and noise, the sound goes on

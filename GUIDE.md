@@ -13,6 +13,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam new night-walk --like walk        # a complete small game to change: walk, shooter, drive, fly or camera
 ./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed (--log: every event)
 ./gecam play games/night-walk --runs 8    # eight runs without pictures, in seconds: who wins, how long, and where those stand that do not end
+./gecam keys games/night-walk "W 2, look 40, F, wait 1"   # play it yourself: real keys, a picture and what happened for every step; --on goes on from there
 ./gecam shot games/night-walk --at 3,20   # pictures at those seconds
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
 ./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
@@ -177,5 +178,5 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 ## Done
 
 `./gecam test games/<name>` must say "Ready to ship"; the finished file is `games/<name>/game.html` (`./gecam build games/<name> --out <file>`
-puts it elsewhere). One file, opens from disk, no network. Then play once more in your head: is the first minute clear, does the
-middle surprise, would you show it to a stranger?
+puts it elsewhere). One file, opens from disk, no network. The autopilot knows your game; a stranger does not: play the first minute
+with `keys` and do only what the screen tells you. Is it clear what to press, does the middle surprise, would you show it to a stranger?

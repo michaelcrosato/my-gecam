@@ -42,7 +42,7 @@ export class Bot implements Pad {
     }
     for (const [what, t] of this.tasks) {
       let more = '';
-      if (what.startsWith('walkTo') && t.goal && p) { const way = g.world.path(p.position, t.goal), end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]${this.barred(end)}`; }
+      if (what.startsWith('walkTo') && t.goal && p) { const way = g.world.path(p.position, t.goal), end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go${now - this.rest.since > 2 ? this.blocked(p.position, way, t.goal) : ''}` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]${this.barred(end)}`; }
       out.push(`autopilot: ${what} for ${long(t.since)}${more}`);
     }
     if (!this.tasks.size) out.push('autopilot: it does nothing by itself now, no walkTo, lookAt, shoot, drive or flyTo (right while it hides or a scene plays)');
@@ -54,6 +54,14 @@ export class Bot implements Pad {
     const doors = ((this.g as any).made?.get('place')?.standing ?? []).flatMap((b: any) => b.doors ?? []) as { position: Vector3; locked: boolean; strength: number }[];
     const d = doors.filter((x) => x.locked && Math.abs(x.position.y - end.y) < 1.5).map((x) => ({ x, far: Math.hypot(x.position.x - end.x, x.position.z - end.z) })).sort((a, b) => a.far - b.far)[0];
     return d && d.far < 2 ? `, in front of a locked door${d.x.strength > 0 ? ' that can be kicked in' : ' nobody can force (strength 0)'}; open it with door.locked = false` : '';
+  }
+  /** What his body runs into on a way that is free for the path finder. */
+  private blocked(at: Vector3, way: readonly Vector3[], goal: Vector3): string {
+    const to = way.find((w) => Math.hypot(w.x - at.x, w.z - at.z) > 0.4) ?? goal, dir = new Vector3(to.x - at.x, 0, to.z - at.z); if (dir.length() < 0.05) return ''; dir.normalize();
+    let near: any = null; const from = new Vector3();
+    for (const up of [0.3, 0.9, 1.5]) for (const side of [-0.24, 0, 0.24]) { const h = this.g.world.ray(from.set(at.x - dir.z * side, at.y + up, at.z + dir.x * side), dir, 1) as any; if (h && (!near || h.distance < near.distance)) near = h; }
+    if (!near) return ', and nothing stands in his way'; let o = near.object, name = near.person?.name ?? near.vehicle?.id ?? ''; for (; o && !name; o = o.parent) if (o.name && !/^solid|^rays/.test(o.name)) name = o.name;
+    return `; ${name || 'something'} of ${near.surface ?? 'unknown stuff'} stands ${near.distance.toFixed(1)} m in front of him at [${near.point.x.toFixed(1)}, ${near.point.y.toFixed(1)}, ${near.point.z.toFixed(1)}]`;
   }
   set(action: string, value: number | boolean): void { this.v.set(action, value); }
   press(action: string, seconds = 0): void { this.v.press(action, seconds); }
