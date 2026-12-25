@@ -5,6 +5,7 @@
 import type { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
+import type { Shot } from './camera/shot.ts';
 import type { Random } from './core/random.ts';
 import type { Running, Sequence } from './core/script.ts';
 import type { Engine, System } from './engine.ts';
@@ -250,6 +251,8 @@ export interface CamPart extends System {
   readonly position: Vector3;
   readonly quaternion: Quaternion;
   readonly fov: number;
+  /** How good the picture of somebody is right now, for games in which filming counts: `score` 0..1, made of `kind` ('close' 'medium' 'wide' 'far'), place, `face`, `steady` and `light`. Ask every step or a few times a second. */
+  shot(who: Target): Shot;
   /** Position in the picture, 0..1 from the top left; null when out of frame or behind. */
   inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
@@ -288,8 +291,8 @@ export interface PlayerPart extends System {
   fear: number;
   readonly person: Person | null;
   readonly vehicle: Vehicle | null;
-  /** The torch or camera lamp in use; `battery` 0..1 if it runs down. */
-  torch: { on: boolean; battery: number; drain: number };
+  /** The light the player has: a torch in the free hand, or, with `at: 'camera'`, the small lamp on the camcorder. `battery` 0..1, `drain` per second; the light button switches it. */
+  torch: { on: boolean; battery: number; drain: number; at?: 'hand' | 'camera' };
   /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others. */
   usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean }): { remove(): void };
   /** What the player is looking at, within reach. */

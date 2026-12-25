@@ -1,13 +1,14 @@
 import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { CamPart, Game, Inset, Place, Route, Target, Vehicle } from '../contract.ts';
+import type { CamPart, Game, Inset, Person, Place, Route, Target, Vehicle } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import { type Eye } from '../engine.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { View } from '../render/view.ts';
-import { FILM, Held, Helicopter, type Holder, Mounted, Operator, Stand, Trackside } from './holders.ts';
+import { FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside } from './holders.ts';
 import { type CameraId, type CameraModel, MODELS } from './models.ts';
 import { HOLDS, type HoldId } from './motion.ts';
+import { rate, type Shot } from './shot.ts';
 
 export interface StampSpec { style: 'camcorder' | 'dashcam' | 'cctv' | 'bodycam'; corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] }
 /** Lumens and beam of the lamp each kind of camera carries. */
@@ -142,6 +143,22 @@ export class Cam extends Rig implements CamPart {
     return { x, y, size: 1 / (-q.z * t * 1.5) }; // share of the picture height that one metre fills there
   }
 
+  /** Whoever a game has asked about in the last seconds: where he was in the picture, and how much he moves in it. */
+  private tracks = new Map<Target, { x: number; y: number; asked: number; moves: number }>();
+  private headOf(t: Target): Vector3 { return typeof (t as Person).joint === 'function' ? (t as Person).joint('head').getWorldPosition(new Vector3()) : placeOf(t, new Vector3()).add(new Vector3(0, 0.6, 0)); }
+  shot(who: Target): Shot {
+    const t = this.target(who, 'cam.shot'); if (t instanceof Vector3) fail('cam.shot', 'that is a place', 'pass a person, a vehicle or an object; for a place use cam.inFrame(point).');
+    const man = typeof (t as Person).joint === 'function' ? (t as Person) : null, head = this.headOf(t), f = this.inFrame(head, { seen: false }), k = this.tracks.get(t) ?? { x: f?.x ?? 0.5, y: f?.y ?? 0.5, asked: 0, moves: 0.2 }; k.asked = this.g.time; this.tracks.set(t, k);
+    const h = ((man?.heading ?? 0) * Math.PI) / 180, to = this.eye.position.clone().sub(head).setY(0).normalize(), made = (this.g as any).made as Map<string, any> | undefined, me = this.g.player;
+    return rate({ seen: !!f && this.g.world.sees(this.eye.position, head, [t, (t as Person).object, me, me.person].filter(Boolean)), x: f?.x ?? 0, y: f?.y ?? 0, size: (f?.size ?? 0) * (man ? 1.75 : 1), face: man ? Math.sin(h) * to.x - Math.cos(h) * to.z : 0.5, steady: 1 - Math.min(1, k.moves / 0.9), lux: (this.lamp || me.torch.on ? 4 : 0) + (made?.get('people')?.lightAt?.(head) ?? (this.g.sky.night ? 1 : 500)) });
+  }
+  private follow(dt: number): void {
+    for (const [t, k] of this.tracks) {
+      if (this.g.time - k.asked > 4) { this.tracks.delete(t); continue; }
+      const f = this.inFrame(this.headOf(t), { seen: false }), v = f ? Math.min(2, Math.hypot(f.x - k.x, f.y - k.y) / dt) : 2; k.moves += (v - k.moves) * Math.min(1, dt * 4); if (f) { k.x = f.x; k.y = f.y; }
+    }
+  }
+
   step(dt: number): void {
     const e = this.view.electronics;
     if (this.seats.length > 1 && this.g.input.actionNames().includes('camera') && this.g.input.pressed('camera')) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
@@ -149,6 +166,7 @@ export class Cam extends Rig implements CamPart {
     this.holder!.step(dt, this.eye);
     this.lens(dt);
     for (const i of this.insets) i.run(dt);
+    this.follow(dt);
     if (this.focusOn !== null) e.manual.focus = typeof this.focusOn === 'number' ? this.focusOn : Math.max(0.3, (isTarget(this.focusOn) ? (this.focusOn as any).position : this.focusOn).distanceTo(this.eye.position));
     for (const [l, up] of [[this.top, 0.09], [this.infra, 0.02]] as const) if (l?.on) { l.position.set(0, up, 0).applyQuaternion(this.eye.quaternion).add(this.eye.position); l.quaternion.copy(this.eye.quaternion); }
     if (this.damageLeft > 0) { this.damageLeft -= dt; e.damage = this.damage; if (this.damageLeft <= 0) this.damage = e.damage = 0; }

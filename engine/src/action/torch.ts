@@ -15,13 +15,13 @@ export class Beam extends Group {
     this.spill = new Lamp({ kind: 'spot', lm: lumens * 0.58, kelvin: 2900, angle: 58, soft: 1, radius: 0.018 });
     for (const l of [this.centre, this.spill]) { l.rotation.y = Math.PI; l.level = 1e-7; this.add(l); }
   }
-  /** `power` 0..1. A weak battery turns the light yellow long before it goes out, and now and then a contact fails. */
-  shine(power: number, time: number): void {
-    const weak = power < 0.16, k = power <= 0 ? 0 : weak ? 0.12 + 5.5 * power * (0.75 + 0.25 * Math.sin(time * 21) * Math.sin(time * 7.3)) * (Math.sin(time * 2.1) * Math.sin(time * 5.7) > 0.86 ? 0.15 : 1) : 1;
-    for (const l of [this.centre, this.spill]) l.level = Math.max(1e-7, k);
-  }
+  shine(power: number, time: number): void { const k = burns(power, time); for (const l of [this.centre, this.spill]) l.level = k; }
   /** Points at a place in the world, from where its parent has put it. */
   toward(p: Vector3): void { this.lookAt(p); }
+}
+/** How brightly a lamp burns on a battery of 0..1. A weak one turns the light yellow long before it goes out, and now and then a contact fails. */
+export function burns(power: number, time: number): number {
+  return Math.max(1e-7, power <= 0 ? 0 : power >= 0.16 ? 1 : 0.12 + 5.5 * power * (0.75 + 0.25 * Math.sin(time * 21) * Math.sin(time * 7.3)) * (Math.sin(time * 2.1) * Math.sin(time * 5.7) > 0.86 ? 0.15 : 1));
 }
 /** The glowing glass of the torch model itself. */
 export function lens(torch: Object3D): (on: number) => void {

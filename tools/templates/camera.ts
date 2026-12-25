@@ -27,9 +27,8 @@ export default game({
 
   update(g, s, dt) {
     s.tape -= dt / 4;
-    const at = g.cam.inFrame(s.boy.joint('head').getWorldPosition(g.cam.position.clone()), { seen: true });
-    if (at && at.x > 0.15 && at.x < 0.85) s.good += dt;
-    if (s.now) { const f = g.cam.inFrame(s.now.who.joint('head').getWorldPosition(g.cam.position.clone()), { seen: true }); if (f && f.x > 0.2 && f.x < 0.8 && f.y > 0.1 && f.y < 0.8) { s.moments++; g.log('caught', s.now.text); s.now = null; } else if (g.time > s.now.until) { g.log('missed', s.now.text); s.now = null; } }
+    s.good += g.cam.shot(s.boy).score * dt;                             // how good the picture of him is, 0 to 1
+    if (s.now) { if (g.cam.shot(s.now.who).score > 0.45) { s.moments++; g.log('caught', s.now.text); s.now = null; } else if (g.time > s.now.until) { g.log('missed', s.now.text); s.now = null; } }
   },
 
   autopilot(g, s, pad) {

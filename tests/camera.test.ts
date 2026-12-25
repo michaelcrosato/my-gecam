@@ -25,3 +25,8 @@ describe('camera in human hands', () => {
   test('the same seed moves the same way', () => { assert.deepEqual(film('hand', { speed: 2, seconds: 5 }).last, film('hand', { speed: 2, seconds: 5 }).last); assert.notDeepEqual(film('hand', { seconds: 5, seed: 1 }).last, film('hand', { seconds: 5, seed: 2 }).last); });
 });
 test('every camera model is complete', () => { for (const [id, m] of Object.entries(MODELS) as [string, any][]) { assert.equal(m.id, id); assert.ok(m.about.length > 20); assert.ok(m.tape || m.film, `${id} records on nothing`); assert.ok(m.rate === (m.film ? 24 : 60)); } });
+test('a shot is rated as an editor would', async () => {
+  const { rate } = await import('../engine/src/camera/shot.ts'), good = { seen: true, x: 0.45, y: 0.3, size: 2.2, face: 0.9, steady: 0.95, lux: 400 }, at = (o: object) => rate({ ...good, ...o }).score;
+  assert.ok(at({}) > 0.85, `${at({})}`); assert.equal(rate(good).kind, 'medium'); assert.equal(rate({ ...good, seen: false }).kind, null); assert.equal(at({ seen: false }), 0);
+  for (const [why, o] of Object.entries({ 'his back': { face: -1 }, 'at the edge': { x: 0.97 }, 'far away': { size: 0.15 }, 'smeared': { steady: 0 }, 'in the dark': { lux: 0.05 }, 'head cut off': { y: 0.01 } })) assert.ok(at(o) < at({}) * 0.72, `${why}: ${at(o).toFixed(2)}`);
+});

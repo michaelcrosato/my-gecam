@@ -2,6 +2,7 @@ import { Object3D, Vector3 } from 'three/webgpu';
 import { HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
+import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
 import { behead } from './headless.ts';
 import { sleevesOf } from './sleeves.ts';
@@ -23,7 +24,7 @@ export class Player implements PlayerPart {
   fear = 0;
   person: Person | null = null;
   vehicle: Vehicle | null = null;
-  torch = { on: false, battery: 1, drain: 0 };
+  torch: { on: boolean; battery: number; drain: number; at?: 'hand' | 'camera' } = { on: false, battery: 1, drain: 0 };
   private readonly none = this.torch;
   /** The game gave the player one, lit or not. */
   hasTorch = false;
@@ -156,7 +157,7 @@ export class Player implements PlayerPart {
     this.fear = Math.max(0, this.fear - dt * 0.045);
     this.since += dt;
     if (this.o.heals > 0 && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt);
-    if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
+    if (this.torch.at === 'camera') this.onCamera(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
     if (this.torch.on && this.torch.drain > 0) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
     if (this.mode === 'walk') this.onFoot(dt);
     else if (this.vehicle) { this.out = 0; this.atWheel(dt); }
@@ -166,6 +167,12 @@ export class Player implements PlayerPart {
     if (this.mode !== 'none' && !this.frozen && this.alive) this.using(dt);
   }
 
+  /** The small lamp on the camcorder: the same battery and the same button, but nothing in the hand. */
+  private onCamera(): void {
+    const t = this.torch, cam = this.g.cam as any, I = this.g.input as any;
+    if (!this.frozen && this.alive && I.actionNames().includes('light') && I.consume('light', 0.15)) { if (t.on || t.battery > 0) t.on = !t.on; (this.g.fx as any).sound('torch_switch', cam.position, { gain: 0.5 }); }
+    if (cam.lamp !== t.on) cam.lamp = t.on; if (t.on) cam.lampObject.level = burns(Math.max(0.002, t.battery), this.g.time);
+  }
   private onFoot(dt: number): void {
     const i = this.g.input as any, have = (n: string) => i.actionNames().includes(n), can = !this.frozen && this.alive;
     // A longer lens turns more slowly, so aiming through it stays possible.
