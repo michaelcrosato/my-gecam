@@ -6,6 +6,9 @@ const RAD = Math.PI / 180, DS = 4, CHUNK = 128;
 /** A piece of a road, looked up once and kept: position, direction, bend. Drivers ask for it thousands of times a second. */
 interface Chunk { x: Float64Array; y: Float64Array; z: Float64Array; hx: Float32Array; hz: Float32Array; k: Float32Array; /** Rise per metre to the right. */ s: Float32Array }
 
+/** Share of the dry grip that is left: rain, and above 100 km/h the water the tyres no longer push away (as in physics.ts). */
+export function damp(wet: number, v: number): number { return 1 - 0.27 * wet - (wet > 0.6 && Math.abs(v) > 28 ? Math.min(0.3, (Math.abs(v) - 28) * 0.012) : 0); }
+
 /**
  * A route as drivers see it: evenly spaced samples, a racing line, and how fast each point can be taken.
  * Distance d in metres along the route, side in metres to the right of its centre.
@@ -86,18 +89,23 @@ export class Line {
   bend(d: number): number { this.pull(); return this.racingK![Math.min(this.n - 1, Math.floor(this.wrap(d) / this.ds) % this.n)]; }
 
   /**
-   * Speeds a vehicle can carry: grip in g, down = extra grip per (m/s)^2, brake in g. `race` uses the racing line, otherwise the lane.
-   * Worked out once per kind of car and road.
+   * Speeds a vehicle can carry: grip in g, down = extra grip per (m/s)^2, brake in g (at most `most`). `race` uses the racing line, otherwise the lane.
+   * In the wet the grip falls with speed, so every bend is solved for the speed it is taken at. Worked out once per kind of car, road and wetness.
    */
-  speeds(grip: number, down: number, brake: number, race: boolean): Float32Array {
-    const key = `${grip.toFixed(2)}|${down.toFixed(6)}|${brake.toFixed(2)}|${race}`; let v = this.limits.get(key);
+  speeds(grip: number, down: number, brake: number, race: boolean, wet = 0, most = 99): Float32Array {
+    const key = `${grip.toFixed(2)}|${down.toFixed(6)}|${brake.toFixed(2)}|${race}|${wet.toFixed(2)}|${most.toFixed(2)}`; let v = this.limits.get(key);
     if (v) return v;
     const n = this.n, K = race ? (this.pull(), this.racingK!) : null; v = new Float32Array(n);
-    const holds = new Float32Array(n); // grip at each point, with what the banking gives or takes
-    for (let i = 0; i < n; i++) { let k = K ? K[i] : 0; if (!K) for (let j = -1; j <= 1; j++) k += this.at((i + j) * this.ds).k / 3; this.at(i * this.ds); const t = Math.max(-0.2, Math.min(0.62, -this.lean * Math.sign(k))), hold = (g: number) => (g + t) / Math.max(0.45, 1 - g * t), N = Math.max(0, (1 + hold(grip) * t) / Math.sqrt(1 + t * t) - 1); holds[i] = hold(grip * (1 - (0.15 * N) / (1 + 0.35 * N))); // a banked bend carries part of the car and presses on the tyres, which then hold a little less for their load
-      const q = Math.abs(k), a = q - down * G; v[i] = a <= 1e-5 ? 140 : Math.min(140, Math.sqrt((holds[i] * G) / a)); }
+    const bends = new Float32Array(n), tilt = new Float32Array(n), trust = new Float32Array(n); // a car never finds all of its grip, least of all in a hairpin, where it is still turning in
+    // Grip at a point and speed, with what the banking gives or takes: a banked bend carries part of the car and presses on the tyres, which then hold a little less for their load.
+    const holds = (i: number, u: number): number => { const t = tilt[i], g = grip * trust[i] * damp(wet, u), hold = (x: number) => (x + t) / Math.max(0.45, 1 - x * t), N = Math.max(0, (1 + hold(g) * t) / Math.sqrt(1 + t * t) - 1); return hold(g * (1 - (0.15 * N) / (1 + 0.35 * N))); };
+    for (let i = 0; i < n; i++) {
+      let k = K ? K[i] : 0; if (!K) for (let j = -1; j <= 1; j++) k += this.at((i + j) * this.ds).k / 3; this.at(i * this.ds); tilt[i] = Math.max(-0.2, Math.min(0.62, -this.lean * Math.sign(k))); const q = (bends[i] = Math.abs(k)); trust[i] = 0.97 - 0.07 * Math.max(0, Math.min(1, (q - 0.006) / 0.034));
+      const most = (u: number): number => { const a = q - down * damp(wet, u) * G; return a <= 1e-5 ? 140 : Math.min(140, Math.sqrt((holds(i, u) * G) / a)); };
+      let top = most(0); if (wet > 0.6 && top > 28) { let lo = 28, hi = top; for (let r = 0; r < 12; r++) { const u = (lo + hi) / 2; if (most(u) >= u) lo = u; else hi = u; } top = lo; } v[i] = top;
+    }
     // Brake early enough: from each point back along the road, with what grip the bend leaves over.
-    for (let round = 0; round < (this.closed ? 2 : 1); round++) for (let i = n - 1; i >= 0; i--) { const j = i + 1 < n ? i + 1 : this.closed ? 0 : i, w = v[j], k = K ? Math.abs(K[i]) : Math.abs(this.at(i * this.ds).k), side = Math.min(1, (w * w * k) / (holds[i] * G + down * G * w * w)), a = brake * G * Math.sqrt(Math.max(0.12, 1 - side * side)); v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * a * this.ds)); }
+    for (let round = 0; round < (this.closed ? 2 : 1); round++) for (let i = n - 1; i >= 0; i--) { const j = i + 1 < n ? i + 1 : this.closed ? 0 : i, w = v[j], f = damp(wet, w), k = K ? bends[i] : Math.abs(this.at(i * this.ds).k), side = Math.min(1, (w * w * k) / (holds(i, w) * G + down * f * G * w * w)), a = Math.min(most, brake * f) * G * Math.sqrt(Math.max(0.12, 1 - side * side)); v[i] = Math.min(v[i], Math.sqrt(w * w + 2 * a * this.ds)); }
     this.limits.set(key, v);
     return v;
   }

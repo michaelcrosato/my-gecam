@@ -20,7 +20,7 @@ import { Traffic, type TrafficOptions } from './traffic.ts';
 import { agedData, blows, type Wear, wearOf } from './wear.ts';
 registerVehicleLoader();
 
-export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has. */ speed?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
 /** What a road vehicle tells on top of what every vehicle has. */
 export interface RoadVehicle extends Vehicle {
   /** 0 showroom .. 1 barn find. */ dirt: number; /** Emergency lights without the siren. */ beacon: boolean;
@@ -40,6 +40,8 @@ declare module '../contract.ts' {
     race(where: Route | Track, o: RaceOptions): Race;
     /** Follows a road or a track; a whole track may be passed as well. */
     follow(route: Route | Track, o?: FollowOptions): Driver;
+    /** Ordinary cars along a road around the camera; `cars` are all of them. */
+    traffic(route: Route, o: TrafficOptions): { readonly count: number; readonly cars: readonly RoadVehicle[]; stop(): void };
     /** How much the player's car helps: 'easy', 'normal' or 'off'. */
     help: Help;
   }
@@ -58,6 +60,9 @@ export class Vehicles implements VehiclesPart {
   help: Help = 'normal';
   time = 0;
   tick = 0;
+  /** Picture in which somebody last worked out the speeds for a wetter or drier road. @internal */
+  tables = -1;
+  get wet(): number { return this.g.sky.wet; }
   /** Milliseconds of processor time the last steps took, smoothed: physics and drivers. */
   ms = 0;
   private flows: Traffic[] = [];
@@ -75,8 +80,12 @@ export class Vehicles implements VehiclesPart {
 
   /** Games see the exact types in the contract: a RoadVehicle, or an aircraft for the ids of aircraft. */
   add(id: string, o: AddOptions): any {
-    const it = this.item(id, 'vehicles.add');
-    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o); this.flying.push(a); return a; }
+    const it = this.item(id, 'vehicles.add'), most = it.kind === 'aircraft' ? 330 : 100;
+    if (o && (o.speed !== undefined || o.kmh !== undefined)) {
+      if (o.kmh !== undefined) { const { kmh, ...rest } = o; if (typeof kmh !== 'number' || !Number.isFinite(kmh)) fail('vehicles.add', `kmh is ${kmh}`, 'give a number: kmh: 170.'); if (o.speed !== undefined) fail('vehicles.add', 'both speed and kmh are given', 'leave one out: speed is in metres per second, kmh in kilometres per hour.'); if (Math.abs(kmh) > most * 3.6) fail('vehicles.add', `it would start at ${Math.round(kmh)} km/h`, `the most is ${most * 3.6} km/h here.`); o = { ...rest, speed: kmh / 3.6 }; }
+      else if (typeof o.speed === 'number' && Math.abs(o.speed) > most) fail('vehicles.add', `it would start at ${Math.round(o.speed * 3.6)} km/h`, `speed is in metres per second: ${Math.round(o.speed)} km/h is speed: ${Math.round(o.speed / 3.6)}, or write kmh: ${Math.round(o.speed)}.`);
+    }
+    if (it.kind === 'aircraft') { this.assets.get(id, 'aircraft', 'vehicles.add'); const a = makeAircraft(this.g, id, o as any); this.flying.push(a); return a; }
     return this.make(id, options('vehicles.add', o, { at: 'point', facing: ['number|point', 0], color: 'color?', plate: 'string?', tune: 'object?', driver: ['any', null], dirt: 'number?', speed: ['number', 0], parked: 'boolean?', wear: 'string?', name: 'string?', number: 'integer?', livery: 'object?', extra: 'boolean?' }));
   }
   private item(id: string, place: string): LibraryItem { const it = this.assets.item(id, undefined, place); if (it.kind !== 'vehicle' && it.kind !== 'aircraft') this.assets.item(id, 'vehicle', place); return it; }
@@ -85,7 +94,7 @@ export class Vehicles implements VehiclesPart {
   make(id: string, o: AddOptions): Car {
     const it = this.item(id, 'vehicles.add'), rng = this.g.rng.fork(`${id}|${this.made++}`), wear = wearOf(o.wear ?? it.data?.wear, 'vehicles.add'), kind = (it.data?.like as string | undefined) ?? id; this.assets.get(kind, 'vehicle', 'vehicles.add');
     let data = (kind === id ? it.data : { ...this.item(kind, 'vehicles.add').data, ...it.data }) as VehicleData; if (wear) data = agedData(wear, data);
-    let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k] >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); spec = tuned(spec, o.tune); }
+    let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (o.tune[k] === undefined) continue; else if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k]! >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); spec = tuned(spec, Object.fromEntries(Object.entries(o.tune).filter(([, x]) => x !== undefined)) as Record<string, number>); }
     const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng });
     if (!o.color && data.colors) car.color = colorFor(data.colors, rng); car.plate = o.plate ?? plateFor(data.plate ?? null, rng, id); car.dirt = o.dirt ?? Math.min(1, Math.max(0.04, 0.3 + rng.bell(0.2)));
     if (o.livery?.number !== undefined && o.number === undefined) o = { ...o, number: o.livery.number };
@@ -110,7 +119,7 @@ export class Vehicles implements VehiclesPart {
     if (!target || !((target as any).position instanceof Vector3)) fail('vehicles.chase', 'there is nobody to chase', 'pass a vehicle, a person or an object: police.driver = g.vehicles.chase(suspect).');
     return new Chase(this, target, v);
   }
-  traffic(route: Route, o: TrafficOptions): { readonly count: number; stop(): void } { const t = new Traffic(this, route, o); this.flows.push(t); return t; }
+  traffic(route: Route, o: TrafficOptions): { readonly count: number; /** All of them, near and far. */ readonly cars: readonly RoadVehicle[]; stop(): void } { const t = new Traffic(this, route, o); this.flows.push(t); return t; }
   race(where: Route | Track, o: RaceOptions): Race { const r = new Race(this, where, o); this.races.push(r); return r; }
 
   /** Kinds for ordinary traffic: the ones named, or whatever everyday vehicles the game has loaded. */
@@ -129,7 +138,7 @@ export class Vehicles implements VehiclesPart {
     this.focus.copy(mine ? mine.position : cam); for (const c of this.all) { const p = c === mine; if (p !== c.player) { c.player = p; if (p) c.help = this.help; } }
     if (mine) mine.help = this.help;
     for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i].gone) { this.fleet.drop(this.all[i]); this.all.splice(i, 1); }
-    for (const f of this.flows) f.step(this.focus); for (const c of this.all) { if (c.rail) c.rail.hold(c, dt); else if (c.driver && !c.wrecked) { if (c.driver instanceof Follow) c.driver.wet = wet; c.driver.step(c, dt); } }
+    for (const f of this.flows) f.step(this.focus); for (const c of this.all) { if (c.rail) c.rail.hold(c, dt); else if (c.driver && !c.wrecked) c.driver.step(c, dt); }
     if (this.tick % 3 === 0) this.drafts(); for (const r of this.races) r.step(dt);
     const near2 = 60 * 60; for (const c of this.all) if (!c.rail) c.prepare(dt, c === mine || c.position.distanceToSquared(this.focus) < near2 * 0.25);
     this.findPairs(dt); const h = dt / SLICES;
@@ -144,7 +153,7 @@ export class Vehicles implements VehiclesPart {
 
   private findPairs(dt: number): void {
     const a = this.all, out = this.pairs; out.length = 0;
-    for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const p = a[i], q = a[j]; if ((p.rail && q.rail) || (p.body.asleep && q.body.asleep)) continue; const dx = p.position.x - q.position.x, dz = p.position.z - q.position.z, r = p.half[2] + q.half[2] + 0.5 + (Math.abs(p.speed) + Math.abs(q.speed)) * dt; if (dx * dx + dz * dz < r * r) { p.rail = q.rail = null; out.push(p, q); } }
+    for (let i = 0; i < a.length; i++) for (let j = i + 1; j < a.length; j++) { const p = a[i], q = a[j]; if ((p.rail && q.rail) || (p.body.asleep && q.body.asleep)) continue; const dx = p.position.x - q.position.x, dz = p.position.z - q.position.z, r = p.half[2] + q.half[2] + 0.5 + (Math.abs(p.speed) + Math.abs(q.speed)) * dt; if (dx * dx + dz * dz < r * r) { p.loose(); q.loose(); out.push(p, q); } }
   }
   /** Slipstream: whoever drives close behind another car meets less air, and a little of that helps the one in front. */
   private drafts(): void {

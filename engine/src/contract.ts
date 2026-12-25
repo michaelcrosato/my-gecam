@@ -197,7 +197,6 @@ export interface Vehicle {
 }
 export interface Driver { step(car: Vehicle, dt: number): void }
 export interface VehiclesPart extends System {
-  add(id: string, o: { at: Place; facing?: Facing; color?: string; plate?: string; tune?: Record<string, number>; driver?: Driver | null }): Vehicle;
   readonly all: readonly Vehicle[];
   /** Follows a road's lane or racing line. `skill` 0..1, `kmh` the speed it wants. */
   follow(route: Route, o?: { kmh?: number; skill?: number; lane?: number; overtake?: boolean }): Driver;
@@ -436,7 +435,10 @@ export interface Game {
 export interface PlacePart {}
 
 /** Bot that plays: the title screen, the tests and `gecam play` all use it. */
-export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'look' | 'clear'> {
+export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'clear'> {
+  /** Turns the view like the right stick: -1..1 to the right and up, 1 is 120 degrees per second. Call it every step. (With an action's name first: radians, once.) */
+  look(x: number, y: number): void;
+  look(action: string, yaw: number, pitch: number): void;
   /** Walks and turns like a person towards a point or thing. True when there. */
   walkTo(to: Place | Target, o?: { run?: boolean; near?: number }): boolean;
   /** Turns the view towards it at a human pace. True when on it. */

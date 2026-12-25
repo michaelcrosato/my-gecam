@@ -22,7 +22,7 @@ export class Bot implements Pad {
   set(action: string, value: number | boolean): void { this.v.set(action, value); }
   press(action: string, seconds = 0): void { this.v.press(action, seconds); }
   vector(action: string, x: number, y: number): void { this.v.vector(action, x, y); }
-  look(action: string, yaw: number, pitch: number): void { this.v.look(action, yaw, pitch); }
+  look(x: number | string, y: number, z = 0): void { if (typeof x === 'string') this.v.look(x, y, z); else this.v.look('look', (-x * 120 * RAD) / 60, (y * 120 * RAD) / 60); }
   clear(): void { this.v.clear(); this.route = null; }
 
   private where(t: Place | Target): Vector3 {

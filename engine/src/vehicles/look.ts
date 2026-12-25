@@ -60,7 +60,7 @@ class Shell {
   readonly paint: Mesh | null;
   readonly body: Mesh;
   readonly cabin: Mesh | null;
-  readonly steering: Object3D | null = null;
+  readonly steering: Object3D | null = null; private readonly hands: { of: Car | null; a: number; b: number } = { of: null, a: 0, b: 0 }; private seen = 0;
   readonly glass: Mesh | null;
   readonly wheels: { hub: Group; mesh: Mesh; of: number }[] = [];
   readonly lamps = new Map<string, Mesh>();
@@ -134,7 +134,11 @@ class Shell {
     if (c.fresh.length) { this.bend(c.fresh); c.fresh.length = 0; }
     if (this.glass) { this.glass.userData.dirt = c.wear === 'rusty' ? 5 : c.dirt; this.glass.userData.cracks = c.glass > 0.15 ? c.glass : 0; }
     this.wheels.forEach(({ hub, of }) => { const w = b.wheels[of]; if (!w) return; hub.position.y = w.y + Math.max(-0.12, Math.min(0.14, w.up)) + (Number.isFinite(w.load) ? 0 : 0); hub.rotation.set(-w.turn % 6.283185307, -w.steer, 0); });
-    if (this.steering) this.steering.rotation.z = -c.steerAngle * (Math.PI / 180) * 13.5;
+    // What the hands do: 15 turns of the wheel for one of the road wheels, and an arm follows a moment later, never in jerks and never faster than two turns a second.
+    if (this.steering) {
+      const dt = Math.max(0, Math.min(0.1, time - this.seen)), want = -c.steerAngle * (Math.PI / 180) * 15, k = 1 - Math.exp(-dt / 0.07), h = this.hands; this.seen = time; if (h.of !== c) { h.of = c; h.a = h.b = want; }
+      h.a += (want - h.a) * k; h.b += Math.max(-12.6 * dt, Math.min(12.6 * dt, (h.a - h.b) * k)); this.steering.rotation.z = h.b;
+    }
     const lit = (fn: string, v: number) => { const m = this.lamps.get(fn); if (m) set(m, v); }, left = c.indicator === 'left' || c.indicator === 'both', right = c.indicator === 'right' || c.indicator === 'both', dead = (a: string, z: string) => (has(a) || has(z) ? 1 : 0);
     lit('head', live && (on || c.flashing) ? (high ? 1.5 : 1) * dead('head_l', 'head_r') : 0); const brake = live && c.braking; if (this.lamps.has('brake')) { lit('brake', brake ? 1 : 0); lit('tail', on && live ? 1 : 0); } else lit('tail', brake ? 8 : on && live ? 1 : 0);
     lit('reverse', live && b.gear < 0 ? 1 : 0); lit('indicator_l', left && blink ? 1 : 0); lit('indicator_r', right && blink ? 1 : 0); lit('marker', on ? 1 : 0); lit('sign', dark && live ? 1 : 0); lit('spot', 0);

@@ -126,7 +126,7 @@ export class Chassis {
     const h = this.cg - 0.017;
     this.px = x + nx * h + bx * this.cz; this.py = y + ny * h + by * this.cz; this.pz = z + nz * h + bz * this.cz;
     this.vx = fx * speed; this.vy = fy * speed; this.vz = fz * speed; this.wx = this.wy = this.wz = 0; this.asleep = 0; this.ax = this.ay = this.az = 0;
-    for (const q of this.wheels) { q.up = 0; q.vup = 0; q.w = 0; q.sx = q.sy = 0; q.spin = speed / q.radius; q.load = q.f0; q.slide = 0; q.vs = 0; q.steer = 0; }
+    for (const q of this.wheels) { q.hit = false; q.knock = 0; q.up = 0; q.vup = 0; q.w = 0; q.sx = q.sy = 0; q.spin = speed / q.radius; q.load = q.f0; q.slide = 0; q.vs = 0; q.steer = 0; }
     this.shifting = 0; this.cut = false;
     if (speed > 1) { const g = this.d.gears; let i = g.length; while (i > 1 && (speed / this.wheels[2].radius) * g[i - 1] * this.d.final * RPM < this.d.red * 0.42) i--; this.gear = i; this.engine = Math.max(this.d.idle / RPM, (speed / this.wheels[2].radius) * this.ratio); this.locked = true; } else { this.gear = 1; this.engine = this.d.idle / RPM; this.locked = false; }
   }

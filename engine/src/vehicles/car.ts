@@ -169,10 +169,14 @@ export class Car implements Vehicle {
     const sn = Math.sin(h * RAD), cs = Math.cos(h * RAD), b = this.body, y = (x: number, z: number) => (floorBelow(W, p.x + x * cs - z * sn, p.y + 1.2, p.z + x * sn + z * cs, 4) ? spot.y : p.y), [fl, fr, rl, rr] = b.wheels, a0 = y(fl.x, fl.z), a1 = y(fr.x, fr.z), a2 = y(rl.x, rl.z), a3 = y(rr.x, rr.z);
     const long = (a2 + a3 - a0 - a1) / 2 / (rl.z - fl.z), across = (a1 + a3 - a0 - a2) / 2 / (fr.x - fl.x), nx = -(across * cs - long * sn), nz = -(across * sn + long * cs), l = 1 / Math.hypot(nx, 1, nz), mid = (a0 + a1 + a2 + a3) / 4 - ((fl.z + rl.z) / 2) * long;
     b.put(p.x, mid, p.z, nx * l, l, nz * l, h * RAD, speed); this.wheel = 0; this.reversing = false; this.idle = 0; this.pose();
-    this.jumped = true;
+    this.jumped = true; this.moved++;
   }
+  /** Off its rail and onto its own tyres: it stands on the road as the road really lies there, or the springs would throw it. */
+  loose(): void { if (!this.rail) return; this.rail = null; const p = this.position; this.place({ x: p.x, y: p.y, z: p.z } as Vector3, this.heading, this.speed); this.jumped = false; this.moved--; }
   /** True for one picture after it was put somewhere else: nothing smears across the frame. */
   jumped = true;
+  /** How often it was put somewhere: traffic makes room there. @internal */
+  moved = 0;
   remove(): void { this.gone = true; this.object.removeFromParent(); }
 
   // ---------------------------------------------------------------------------------- hands and feet
