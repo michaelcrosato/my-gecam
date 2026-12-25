@@ -88,7 +88,7 @@ export class Ground implements HeightSource {
     const b = this.o.beside!, at = this.o.at ?? [0, 0], past = Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) - b.half;
     for (const c of b.claims()) {
       if (c.owner === b.owner) continue; const d = c.out(x, z); if (d > 90) continue;
-      if (c.country) { const m = c.country(x, z) + 0.12, up = y > m + 0.6 ? y : m + 0.6 * Math.exp((y - m - 0.6) / 0.6); y = mix(mix(y, up, smooth(90, 60, d)), m - 0.9, smooth(0.5, 7, past) * smooth(72, 34, d)); y = mix(Math.min(m, c.y) - 0.5, y, smooth(8, 13, d + 2.5 * noise2(x / 6, z / 6))); } // the meadow reaches to the first trees
+      if (c.country) { const m = c.country(x, z) + 0.12, up = y > m + 0.6 ? y : m + 0.6 * Math.exp((y - m - 0.6) / 0.6); y = mix(mix(y, up, smooth(90, 60, d)), m - 1.4, smooth(0.5, 7, past) * smooth(72, 34, d)); y = mix(Math.min(m, c.y) - 1.4, y, smooth(8, 13, d + 2.5 * noise2(x / 6, z / 6))); } // the meadow reaches to the first trees
       else y = d > 0 ? mix(c.y - 0.03, y, smooth(0.5, 15, d)) : c.y - 0.03 - 0.05 * smooth(0, 0.6, -d);
     }
     return y;
@@ -165,7 +165,7 @@ export class Ground implements HeightSource {
    */
   mesh(fine = 0.03, coarse = 0.3): { position: Float32Array; normal: Float32Array; uv: Float32Array; index: Uint32Array } {
     const n = this.nx, t = n - 1, h = this.h, err = new Float32Array(n * n), half = this.o.inner, cx = this.x0 + (t * this.cell) / 2, cz = this.z0 + (t * this.cell) / 2;
-    const allowed = (k: number): number => { const x = Math.abs(this.x0 + (k % n) * this.cell - cx), z = Math.abs(this.z0 + Math.floor(k / n) * this.cell - cz), d = Math.max(x, z) - half; return mix(fine, coarse, smooth(-2, 30, d)); };
+    const allowed = (k: number): number => { const x = Math.abs(this.x0 + (k % n) * this.cell - cx), z = Math.abs(this.z0 + Math.floor(k / n) * this.cell - cz), d = Math.max(x, z) - half; const wide = mix(fine, coarse, smooth(-2, 30, d)); return this.o.beside && this.toYard(this.x0 + (k % n) * this.cell, this.z0 + Math.floor(k / n) * this.cell) < 20 ? Math.min(wide, 0.025) : wide; }; // beside a yard the drawn land must not poke through it
     const num = t * t * 2 - 2, parents = num - t * t, coord = (id0: number, out: Int32Array): void => {
       let id = id0 + 2, ax = 0, ay = 0, bx = 0, by = 0, qx = 0, qy = 0;
       if (id & 1) bx = by = qx = t; else ax = ay = qy = t;
