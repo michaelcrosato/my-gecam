@@ -82,7 +82,7 @@ export function wheel(build: (k: Kit, name: string) => Object3D, name: string, r
   const o = build(k, name); void side; return o;
 }
 
-const { atan, float, Fn, uniform, positionLocal, vec2, length, smoothstep, fract, floor, max, step, mix } = TSL as any;
+const { atan, cos, float, Fn, uniform, positionLocal, length, smoothstep, fract, floor, max, mix } = TSL as any;
 /** Blades that can be seen while they turn slowly, and the smear they leave on film when they are fast: it depends on how long the shutter stays open. */
 export class Propeller {
   readonly object = new Object3D();
@@ -99,9 +99,15 @@ export class Propeller {
     });
     this.blades = build(k, 'blades'); this.object.add(this.blades);
     if (o.spinner) { const s = new Kit(); s.ring('accent', [0, 0, 0], [[0.0, -o.spinner * 2.1], [o.spinner * 0.45, -o.spinner * 1.75], [o.spinner * 0.78, -o.spinner * 1.1], [o.spinner * 0.96, -o.spinner * 0.35], [o.spinner, o.spinner * 0.25], [o.spinner * 0.96, o.spinner * 0.42]].reverse() as P2[], 24, undefined, true); this.object.add(build(s, 'spinner')); }
-    // Share of the exposure during which a blade covers a point: chord over the way it travels.
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, color: 0x0c0c0c }), sweep = this.sweep, strength = this.strength;
-    m.opacityNode = Fn(() => { const p = positionLocal.xy, h = length(p), pitch = float((2 * Math.PI) / blades), a = fract(atan(p.y, p.x).div(pitch)), passes = sweep.div(pitch), c = float(o.chord * 0.86), one = c.div(max(h.mul(sweep), 0.02)).min(1); return one.mul(floor(passes).add(step(float(1).sub(fract(passes)), turn > 0 ? a : float(1).sub(a)))).mul(smoothstep(r * 0.985, r, h).oneMinus()).mul(smoothstep(o.hub * 0.9, o.hub * 1.6, h)).mul(strength).min(0.85); })(); void vec2; void mix;
+    // Share of the exposure during which a blade covers a point. A blade is as wide as it is, so where its sweep begins and ends the
+    // shade fades over its own width: `under` is how long a point has been under blades when they have turned by x.
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false, side: DoubleSide, color: 0x0c0c0c }), sweep = this.sweep, strength = this.strength, [steep, flat] = o.angles ?? [58, 17];
+    m.opacityNode = Fn(() => {
+      const p = positionLocal.xy, h = length(p), t = h.div(r), pitch = float((2 * Math.PI) / blades), at = atan(p.y, p.x), lean = mix(float(steep * RAD), float(flat * RAD), t.mul(1.05).min(1));
+      const wide = t.sub(0.08).mul(2.2).add(0.45).min(1).mul(t.sub(0.5).mul(2).clamp(0, 1).mul(0.35).oneMinus()).mul(cos(lean)).mul(o.chord).div(max(h, 0.02)).min(pitch.mul(0.9));
+      const under = (x: any) => { const n = x.div(pitch); return floor(n).mul(wide).add(fract(n).mul(pitch).min(wide)); };
+      return under(at).sub(under(at.sub(sweep))).div(sweep).mul(smoothstep(r * 0.985, r, h).oneMinus()).mul(smoothstep(o.hub * 0.9, o.hub * 1.6, h)).mul(strength).min(0.85);
+    })();
     this.smear = new Mesh(new RingGeometry(o.hub, r, 48, 1), m); this.smear.userData.solid = false; this.smear.userData.rays = false; this.smear.position.z = -0.01; this.object.add(this.smear); this.smear.visible = false;
   }
   /** `shutter` in seconds. Call once per picture. */

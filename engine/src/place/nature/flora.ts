@@ -235,7 +235,7 @@ function plantNodes(plants: any, count: number, seen: any, room: number, lean: {
     const move = (t: any) => {
       const gust = sin(t.mul(0.55).add(a.x.mul(0.045)).add(a.z.mul(0.06))).mul(0.5).add(sin(t.mul(1.31).add(a.x.mul(0.11)).sub(a.z.mul(0.08)).add(a.w)).mul(0.35)).add(0.55);
       const quick = sin(t.mul(3.1).add(extra.y.mul(6.28)).add(p.x)).add(sin(t.mul(5.3).add(extra.y.mul(17)).add(p.y.mul(1.7))).mul(0.6));
-      const lean = extra.x.mul(size), flutter = quick.mul(wind.push.z.mul(0.0035)).mul(lean.min(1.2));
+      const lean = select(extra.x.greaterThan(0), extra.x, float(0)).mul(size), flutter = quick.mul(wind.push.z.mul(0.0035)).mul(lean.min(1.2));
       return vec3(wind.push.x.mul(gust).mul(lean).add(flutter), flutter.mul(0.7).sub(gust.mul(gust).mul(lean).mul(wind.push.z).mul(0.004)), wind.push.y.mul(gust).mul(lean).add(flutter.mul(0.8)));
     };
     // Pushed aside: the higher up, the further, along a circle round the foot, so that nothing gets longer.

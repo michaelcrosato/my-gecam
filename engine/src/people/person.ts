@@ -485,7 +485,7 @@ export class Person implements Contract {
     b.advance(dt); this.exactly(dt);
   }
   /** Poses the body in this very step if anything in the game depends on where its joints are. */
-  private exactly(dt: number): void { if (this.driven || this.mind) this.body.exact = true; if (!this.body.exact && !this.limp) return; if (this.steering) this.wheelHands(); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
+  private exactly(dt: number): void { if (this.driven || this.mind || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; if (this.steering) this.wheelHands(); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
   private posed = -1;
   /** Works out the picture. */
   frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { if (this.steering) this.wheelHands(); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(); }

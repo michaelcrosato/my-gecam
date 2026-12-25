@@ -221,7 +221,11 @@ export class Body {
    * People whose joints matter to the game (who hold something, think, or are asked for a joint) are posed in every step, all
    * others only for pictures. So a run goes the same way whether or not anybody films it.
    */
-  exact = false;
+  get exact(): boolean { return this.live; }
+  set exact(on: boolean) { if (on && !this.live) this.fresh = true; this.live = on; }
+  private live = false;
+  /** Begins to matter with the next pose. What pictures have left in him (where the head is on its way to, where a foot came down) must not decide how the run goes on: all of it arrives. */
+  private fresh = false;
   private plain: Skeleton80 | null = null; private plainTick = -1;
   /** A joint for the rules of the game: exact, or from the bare motion without the finish that only pictures get. */
   spot(j: number, tick: number, out: Vector3): Vector3 {
@@ -277,12 +281,13 @@ export class Body {
   pose(dt: number): void {
     const { sk } = this; this.root.updateWorldMatrix(true, false);
     if (this.limp) { this.limp(sk); this.write(); if (this.locks) this.swing(dt); return; }
+    let t = dt; if (this.fresh) { this.fresh = false; t = 30; for (const f of this.feet) f.seen = false; }
     this.motion(sk);
     sk.solve();
     if (this.legYaw) this.twistLegs();
-    this.stand(dt);
-    this.look(dt);
-    this.hands(dt);
+    this.stand(t);
+    this.look(t);
+    this.hands(t);
     this.write(); if (this.locks) this.swing(dt);
   }
   /** Long hair: its tips hang from the head on a damped pendulum, so they come after every turn and step. */

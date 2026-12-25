@@ -190,6 +190,8 @@ const PACKS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_
 export class People implements PeoplePart, Hittable {
   readonly kind = 'person';
   readonly all: Person[] = [];
+  /** A small cast: then everybody's joints are worked out in every step, and it cannot matter who begins to matter when. */
+  get few(): boolean { return this.all.length <= 12; }
   readonly clips = new Map<string, Clip>();
   private g: Game;
   private assets: Assets;

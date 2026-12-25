@@ -243,7 +243,7 @@ export class Sound implements SoundPart {
       if (near) { s.place = 'camera'; if (mine) s.ear = LINKS[link!].spl + 0.8 + Math.max(0, dB(u.gain)); } else if (u.at === undefined) { s.place = 'camera'; s.behind = true; } else if (!target) s.at.copy(this.g.world.point(u.at as Place));
       // Somebody whose lips and hands cannot wait (no `begins`) starts at once; the others still wait for him.
       if (u.over || (who && !u.begins)) s.turn();
-      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud, radio: !!link && link !== 'megaphone', mine: s.behind || (!!who && who === (this.g.player.person as unknown)), must: u.must, breath: this.rng.range(0.15, 0.4), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
+      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud, radio: !!link && link !== 'megaphone', mine: s.behind || (!!who && who === (this.g.player.person as unknown)), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
     }
     return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade?: number) => { if (!s.turn) { s.stop(fade ?? (s.begun ? 0.08 : undefined)); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
   }
@@ -582,6 +582,8 @@ export class Sound implements SoundPart {
 const NOTHING: Playing = { done: true, gain: 0, rate: 1, stop() {} };
 const numbers = { last: 0 }, way: Way = { db: 0, hz: 20000, via: null, length: 0 }, small = /Android|Mobile/i.test((globalThis as any).navigator?.userAgent ?? '');
 const ROUGH: Partial<Record<Surface, number>> = { asphalt: 0.18, concrete: 0.32, tile: 0.2, wood: 0.4, metal: 0.45, gravel: 1, dirt: 0.8, grass: 0.7, sand: 0.75, mud: 0.8, snow: 0.35, ice: 0.12, leaves: 0.7 };
+/** The breath before a line, seconds. It decides when people speak and so how a run goes: out of the line itself, never out of the dice of the sounds, which fall differently when a file comes late or nobody films. */
+function breathOf(text: string): number { let h = 7; for (let i = 0; i < text.length; i++) h = (h * 31 + text.charCodeAt(i)) % 65521; return 0.15 + (h / 65521) * 0.25; }
 /** Average loudness of the spoken parts of a line, in file units. */
 function speechLevel(c: Clip): number { const l = (c as any).spoken as number | undefined; if (l) return l; let e = 0, n = 0; for (const x of c.loud) if (x > c.top * 0.12) { e += x * x; n++; } const r = Math.sqrt(e / Math.max(1, n)) || 0.1; (c as any).spoken = r; return r; }
 void STEPS;

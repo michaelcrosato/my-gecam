@@ -15,7 +15,7 @@ const woods = g.place.forest({ size: 150, paths: [[[0, 45], [6, 5], [-20, -45]]]
 g.place.forest({ kind: 'spruce', stream: true, paths: 2, clearings: 1, hills: 0.8, mist: 0.6 });   // numbers: it makes them up
 ```
 `kind`: `autumn` `summer` `bare` (left out, the date chooses), `pine` `spruce` `birch` `rain`. `size` 20..600 m: the part for the game. `density` 0.5 open ..
-1.5 hard to get through. `hills`, `mist`, `snow` 0..1 (snow is 1 by itself when the weather is 'snow'). `undergrowth` 0..2. `stream: true` or its points.
+1.5 hard to pass. 0..1: `hills`, `mist` (left out: thin at night, a lamp reaches 15 m), `snow` (1 if it snows). `undergrowth` 0..2. `stream`: true or points.
 
 ```ts
 woods.spots.path_start  .path_middle  .path_end  .clearing  .clearing2  .stream  .deep     // Vector3, on the ground

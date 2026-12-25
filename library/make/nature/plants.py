@@ -8,9 +8,9 @@ from PIL import Image
 RAW = sys.argv[1]; OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), '../../nature/plants'); os.makedirs(OUT, exist_ok=True); want = set(sys.argv[2:]); R = np.random.default_rng(11)
 def rgb(p): return cv2.imread(p, cv2.IMREAD_COLOR)[..., ::-1].astype(np.float32) / 255
 def grey(p): a = cv2.imread(p, cv2.IMREAD_UNCHANGED).astype(np.float32); a = a[..., 0] if a.ndim == 3 else a; return a / (65535 if a.max() > 255 else 255)
-def save(name, col, a, nrm, rough, q=50, qn=48):
+def save(name, col, a, nrm, rough, q=50, qn=48, sharp=None):
     """col 0..1 sRGB, a 0..1, nrm xyz, rough 0..1"""
-    c = np.dstack([np.clip(col, 0, 1), np.clip(a, 0, 1)]); Image.fromarray((c * 255 + .5).astype(np.uint8), 'RGBA').save(f'{OUT}/{name}.avif', quality=q, speed=4); n = np.dstack([nrm[..., 0] * .5 + .5, nrm[..., 1] * .5 + .5, np.broadcast_to(rough, nrm.shape[:2])]).astype(np.float32); n = cv2.resize(n, (512, 512), interpolation=cv2.INTER_AREA) if n.shape[0] > 512 else n   # half the size: no tape shows the difference
+    c = np.dstack([np.clip(col, 0, 1), np.clip(a, 0, 1)]); Image.fromarray((c * 255 + .5).astype(np.uint8), 'RGBA').save(f'{OUT}/{name}.avif', quality=q, speed=4, **({'advanced': {'a:end-usage': 'q', 'a:cq-level': str(sharp)}} if sharp else {})); n = np.dstack([nrm[..., 0] * .5 + .5, nrm[..., 1] * .5 + .5, np.broadcast_to(rough, nrm.shape[:2])]).astype(np.float32); n = cv2.resize(n, (512, 512), interpolation=cv2.INTER_AREA) if n.shape[0] > 512 else n   # half the size: no tape shows the difference
     Image.fromarray((np.clip(n, 0, 1) * 255 + .5).astype(np.uint8)).save(f'{OUT}/{name}.n.avif', quality=qn, speed=4, subsampling='4:4:4'); s = [os.path.getsize(f'{OUT}/{name}{e}') // 1024 for e in ('.avif', '.n.avif')]; print(f'{name:18s} {c.shape[1]}x{c.shape[0]}  colour {s[0]} kB, normal {s[1]} kB, cover {float((c[..., 3] > .45).mean()):.2f}', flush=True)
 def bleed(col, a):
     """Colour under the cut-out, so small copies of the picture get no dark rims."""
@@ -54,7 +54,7 @@ def twig(x, y, ang, length, bend, n, wob):
     for i in range(n): a += bend / n + R.normal(0, wob); x += math.sin(a) * length / n; y -= math.cos(a) * length / n; p.append((x, y))
     return p
 GREEN = dict(spray_fir=.042, spray_spruce=.037, spray_pine=.05, twigs_bare=.11, fern=.066, grass_green=.085, grass_dry=.19)
-def sheet(name, paint, px=1024, q=50):
+def sheet(name, paint, px=1024, q=50, sharp=None):
     """Four different sprays per picture; each stands on the middle of its lower edge and points up."""
     if want and name not in want: return
     T = []
@@ -62,7 +62,7 @@ def sheet(name, paint, px=1024, q=50):
     m = GREEN.get(name)
     if m:                                                                # brought to the reflectance real leaves have
         lin = lambda c: np.where(c <= .04045, c / 12.92, ((c + .055) / 1.055) ** 2.4); a = np.concatenate([t[1].ravel() for t in T]); l = np.concatenate([(lin(np.clip(t[0], 0, 1)) @ np.float32([.2126, .7152, .0722])).ravel() for t in T]); k = m / ((l * a).sum() / a.sum()); T = [(np.where((v := np.clip(lin(np.clip(t[0], 0, 1)) * k, 0, .9)) <= .0031308, v * 12.92, 1.055 * v ** (1 / 2.4) - .055).astype(np.float32), *t[1:]) for t in T]
-    j = lambda k: np.concatenate([np.concatenate([T[0][k], T[1][k]], 1), np.concatenate([T[2][k], T[3][k]], 1)], 0); save(name, j(0), j(1), j(2), j(3), q, 40)
+    j = lambda k: np.concatenate([np.concatenate([T[0][k], T[1][k]], 1), np.concatenate([T[2][k], T[3][k]], 1)], 0); save(name, j(0), j(1), j(2), j(3), q, 40, sharp)
 def needles(c, p, length, width, col, step, open_=1.05, ranks=2, dark=.75, tip=True, droop=0.):
     """Needles along a twig p, in rows left and right and a few on top."""
     for layer in range(ranks):
@@ -96,25 +96,29 @@ def pine(c, i):
             u = 1 - R.random() ** 1.9 * (.34 if k == 1. else .5); j = min(n - 1, int(u * n)); f = u * n - j; X = p[j][0] + (p[j + 1][0] - p[j][0]) * f; Y = p[j][1] + (p[j + 1][1] - p[j][1]) * f; a0 = math.atan2(p[j + 1][0] - p[j][0], -(p[j + 1][1] - p[j][1])); a = a0 + R.normal(0, .5 if u > .93 else .7); L = q * R.uniform(.1, .175); b = R.uniform(.55, 1.2) * (.7 + .4 * z / 150); w = q * .0021
             for s in (-.03, .03): c.line([(X, Y), (X + math.sin(a + s) * L * .5, Y - math.cos(a + s) * L * .5), (X + math.sin(a + s * 2.2) * L, Y - math.cos(a + s * 2.2) * L + L * .05)], w, w * .5, col * b, 0, .45, .3)
 def bare(c, i):
-    """Winter twigs: fine, crooked, ever thinner."""
-    q = c.q
+    """Winter twigs: fine, crooked, ever thinner, a bud at every end. None is narrower than one dot of the finished picture: right before the lens thinner ones fall apart into beads."""
+    q = c.q; thin = q * .00116; wood = np.float32((.33, .28, .24))
     def grow(x, y, a, L, w, d):
-        p = twig(x, y, a, L, R.normal(0, .35), 14, .085); c.line(p, w, w * .45, np.float32((.33, .28, .24)) * R.uniform(.8, 1.15), 0, .85, .35)
-        if d == 0: return
-        m = (9, 7, 5)[3 - d] if d <= 3 else 9; s = R.choice((-1, 1))
-        for k in range(m): t = .18 + .8 * (k + R.random() * .7) / m; j = min(12, int(t * 14)); s = -s; a0 = math.atan2(p[j + 1][0] - p[j][0], -(p[j + 1][1] - p[j][1])); grow(*p[j], a0 + s * R.uniform(.45, .95), L * R.uniform(.34, .56) * (1.15 - .6 * t), max(w * .52, q * .00105), d - 1)
+        p = twig(x, y, a, L, R.normal(0, .35), 14, .085 if d else .06); col = wood * R.uniform(.8, 1.15); c.line(p, max(w, thin), max(w * .42, thin), col, 0, .85, .35)
+        if d == 0: a1 = math.atan2(p[-1][0] - p[-2][0], -(p[-1][1] - p[-2][1])); c.line([p[-1], (p[-1][0] + math.sin(a1) * q * .0035, p[-1][1] - math.cos(a1) * q * .0035)], thin * 1.45, thin * .9, col * .8, 0, .8, .35); return
+        m = (9, 6, 4)[3 - d]; s = R.choice((-1, 1))
+        for k in range(m): t = .16 + .82 * (k + R.random() * .7) / m; j = min(12, int(t * 14)); s = -s; a0 = math.atan2(p[j + 1][0] - p[j][0], -(p[j + 1][1] - p[j][1])); grow(*p[j], a0 + s * R.uniform(.42, .9), L * R.uniform(.34, .56) * (1.15 - .6 * t), w * .52, d - 1)
     grow(q * .5, q * .998, R.normal(0, .06), q * .88, q * .0055, 3)
 def fern(c, i):
-    """One frond of a bracken-like fern, lying flat, stalk at the lower edge."""
-    q = c.q; main = twig(q * .5, q * .998, R.normal(0, .05), q * .96, R.normal(0, .18), 40, .012); old = i == 3; base = np.float32((.62, .42, .2) if old else (.30, .44, .15))
-    for s in (-1, 1):
-        for k in range(30):
-            t = .2 + .785 * k / 30; j = int(t * 40); a0 = math.atan2(main[j + 1][0] - main[j][0], -(main[j + 1][1] - main[j][1])); L = q * .43 * max(0, (1 - t) / .8) ** .85 * min(1, .62 + (t - .2) * 3.2) * R.uniform(.9, 1.06); p = twig(*main[j], a0 + s * R.normal(1.12, .06), max(L, q * .012), -s * .5, 12, .02); b = R.uniform(.8, 1.12); n = max(3, int(L / (q * .0125)))
-            for z in range(n):
-                u = (z + .5) / n; m = min(11, int(u * 12)); X, Y = p[m][0] + (p[m + 1][0] - p[m][0]) * (u * 12 - m), p[m][1] + (p[m + 1][1] - p[m][1]) * (u * 12 - m); a1 = math.atan2(p[m + 1][0] - p[m][0], -(p[m + 1][1] - p[m][1])); l = min(q * .030, L * .22) * (1 - u) ** .6 + q * .003
-                for e in (-1, 1): a = a1 + e * 1.05; c.line([(X, Y), (X + math.sin(a) * l * .6, Y - math.cos(a) * l * .6), (X + math.sin(a - e * .25) * l, Y - math.cos(a - e * .25) * l)], q * .0052 * (1 - .5 * u), q * .0016, base * b * R.uniform(.82, 1.15), .10, .6, .15)
-            c.line(p, q * .0018, q * .0007, base * .75, 0)
-    c.line(main, q * .0065, q * .0015, np.float32((.42, .33, .15)) * (1 if not old else .9), .2)
+    """One frond of a wood fern, laid flat, stalk at the lower edge: a lance of separate leaflets with air between them, each cut into lobes. 0 and 1 fresh, 2 turning, 3 dead and curled."""
+    q = c.q; dead, main = i == 3, twig(q * .5, q * .998, R.normal(0, .04), q * .97, R.normal(0, .22), 48, .01); N = 24; wide = q * (.2, .175, .19, .165)[i]; at = lambda t: (lambda j, f: (main[j][0] + (main[j + 1][0] - main[j][0]) * f, main[j][1] + (main[j + 1][1] - main[j][1]) * f, math.atan2(main[j + 1][0] - main[j][0], -(main[j + 1][1] - main[j][1]))))(min(47, int(t * 48)), t * 48 - min(47, int(t * 48)))
+    fresh, old = np.float32(((.33, .43, .19), (.30, .41, .20), (.66, .58, .25), (.52, .35, .19))[i]), np.float32(((.40, .47, .20), (.36, .45, .20), (.45, .47, .19), (.30, .19, .11))[i])
+    for k in range(N):                                                   # leaflets stand closer and closer towards the tip
+        u0 = k / N; t = .17 + .815 * (1 - (1 - u0) ** 1.35) / 1.; gap = q * .97 * .815 * 1.35 * (1 - u0) ** .35 / N; form = (.55 + .45 * math.sin(min(1, u0 / .34) * math.pi / 2)) if u0 < .34 else (1 - (u0 - .34) / .66) ** .8
+        for s in (-1, 1):
+            if dead and R.random() < .1: continue
+            X, Y, a0 = at(min(.995, max(0, t + R.normal(0, .003)))); L = wide * form * R.uniform(.9, 1.07) * (R.uniform(.6, 1.) if dead else 1); lean = 1.32 - .5 * u0 + R.normal(0, .2 if dead else .05)
+            p = twig(X, Y, a0 + s * lean, L, -s * (R.uniform(-.6, 1.3) if dead else R.uniform(.1, .4)), 12, .05 if dead else .012); half = gap * .5 * (.72 if dead else 1); col = fresh + (old - fresh) * R.random(); b = R.uniform(.78, 1.12); m = max(6, int(L / (gap * .25)))
+            for z in range(m):
+                u = (z + .4) / m; n = min(11, int(u * 12)); f = u * 12 - n; x, y = p[n][0] + (p[n + 1][0] - p[n][0]) * f, p[n][1] + (p[n + 1][1] - p[n][1]) * f; a1 = math.atan2(p[n + 1][0] - p[n][0], -(p[n + 1][1] - p[n][1])); l = half * (1 - u) ** .62 * min(1, .7 + 2.4 * u) * (R.uniform(.5, 1.05) if dead else R.uniform(.92, 1.05)); w = L / m * .5
+                for e in (-1, 1): a = a1 + e * (1.12 + (R.normal(0, .25) if dead else 0)); c.line([(x, y), (x + math.sin(a) * l * .55, y - math.cos(a) * l * .55), (x + math.sin(a - e * .3) * l, y - math.cos(a - e * .3) * l)], w * (1 - .3 * u), w * .7 * (1 - .4 * u), col * b * R.uniform(.9, 1.08) * (.82 + .25 * u), .1, .6, .3)
+            c.line(p, q * .0016, q * .0006, col * .8, 0)
+    c.line(main, q * .0052, q * .0012, np.float32((.40, .33, .17)) if not dead else np.float32((.36, .25, .15)), .25)
 def grass(cols, tall, n=120, lean=.5, seed=0., w=.0042):
     def paint(c, i):
         q = c.q; B = []
@@ -125,7 +129,7 @@ def grass(cols, tall, n=120, lean=.5, seed=0., w=.0042):
 sheet('spray_fir', conifer((.165, .190, .10), (.27, .33, .15), .036, .0052, .0023, droop=.12), q=46)
 sheet('spray_spruce', conifer((.150, .182, .112), (.22, .28, .155), .027, .0048, .0019, 1.2, .25, side=(.6, .95)), q=46)
 sheet('spray_pine', pine, q=46)
-sheet('twigs_bare', bare, q=46)
+sheet('twigs_bare', bare, q=46, sharp=14)
 sheet('fern', fern)
 sheet('grass_green', grass(((.33, .42, .17), (.42, .48, .2), (.28, .36, .15), (.55, .52, .3)), .92, seed=.06))
 sheet('grass_dry', grass(((.62, .53, .34), (.55, .45, .27), (.7, .62, .42), (.42, .36, .2)), .95, 105, seed=.2))

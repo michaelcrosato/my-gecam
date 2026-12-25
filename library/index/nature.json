@@ -106,7 +106,7 @@
    "color": "nature/plants/fern.avif",
    "normal": "nature/plants/fern.n.avif"
   },
-  "bytes": 145648,
+  "bytes": 80320,
   "licence": "CC0-1.0",
   "author": "gecam",
   "source": "drawn by library/make/nature/plants.py"
@@ -458,7 +458,7 @@
    "color": "nature/plants/twigs_bare.avif",
    "normal": "nature/plants/twigs_bare.n.avif"
   },
-  "bytes": 98910,
+  "bytes": 124635,
   "licence": "CC0-1.0",
   "author": "gecam",
   "source": "drawn by library/make/nature/plants.py"

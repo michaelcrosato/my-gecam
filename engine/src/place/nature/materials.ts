@@ -6,7 +6,7 @@ import { wrapTexture } from '../../render/interop.ts';
 import { noise2, NOISE_WGSL, smooth } from './noise.ts';
 import type { Palette } from './palette.ts';
 
-const { varying, fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
+const { step, length, atan, varying, fract, attribute, cos, exp, floor, log, positionGeometry, positionPrevious, sin, transformNormalToView, screenCoordinate, cross, inverseSqrt, normalize, normalViewGeometry, Fn, If, Loop, abs, clamp, dFdx, dFdy, dot, float, log2, max, min, mix, normalMap, normalWorldGeometry, positionViewDirection, positionView, positionWorld, select, smoothstep, texture, TBNViewMatrix, uniform, uv, vec2, vec3, vec4, wgsl, wgslFn, int } = TSL as any;
 const NOISE = wgsl(NOISE_WGSL);
 /** Smooth noise -1..1 at a point given in metres divided by its size. */
 export const noise = wgslFn('fn plantNoise(p: vec2f) -> f32 { return noise2(p); }', [NOISE]);
@@ -56,9 +56,14 @@ export function barkMaterial(p: Palette, n: PlantNodes, o: { /** 1 = as the pict
   const streak = o.dark ? noise(vec2(base.x.mul(3.3), base.y.mul(0.31))).mul(0.24).add(noise(vec2(base.x.mul(9.7).add(5), base.y.mul(0.8))).mul(0.16)).add(1).mul(mix(0.55, 1.18, smoothstep(0.25, 0.75, c.a))).mul(o.dark) : float(1);
   const green = mix(vec3(0.028, 0.040, 0.010), vec3(0.075, 0.098, 0.022), c.a.mul(0.6).add(fine.mul(0.25)).add(0.2));
   const drift = smoothstep(0.42, 0.62, N.y.add(fine.mul(0.12)).add(smoothstep(0.55, 0.95, N.x.mul(0.86).add(N.z.mul(0.5))).mul(0.55)).add(c.a.sub(0.5).mul(0.25)).add(smoothstep(blot.mul(0.07).add(0.13), 0, w.y.sub(n.foot.y)).mul(0.5))).mul(weather.snow).toVar();
-  m.colorNode = vec4(mix(mix(bark.mul(streak), green, moss.mul(0.85)), SNOW, drift), 1);
+  // Bare wood where a trunk was sawn: weathered, its rings a little off the middle, cracks from the heart outwards, darker towards the bark.
+  const cut = step(n.extra.x, -0.5).toVar(), e = base.sub(vec2(n.luck.mul(0.16).add(0.42), 0.47)), R0 = length(e).mul(2), turn = atan(e.y, e.x), wob = noise(e.mul(5).add(n.luck.mul(9))), rings = sin(R0.add(wob.mul(0.05)).mul(74)).mul(0.5).add(0.5), crack = smoothstep(0.085, 0.02, abs(noise(vec2(turn.mul(1.9).add(wob.mul(0.12)).add(n.luck.mul(31)), n.luck.mul(7)))).div(R0.mul(0.5).add(0.5))).mul(smoothstep(0.05, 0.35, R0.add(wob.mul(0.2)))), stain = noise(e.mul(3.1).add(4)).mul(0.5).add(0.5);
+  // Fibres run along the trunk: a tear shows its cross-section drawn out lengthwise, streaks where it is steep and grain where it is flat.
+  const run = vec2(w.y.mul(0.9), w.y.mul(-0.7)), strand = noise(base.mul(24).add(n.luck.mul(31)).add(run)), fibre = noise(base.mul(61).add(run.mul(2))).mul(smoothstep(9, 3, positionView.z.negate())), torn = strand.mul(0.24).add(fibre.mul(0.28)).add(1).mul(smoothstep(-0.7, -0.2, strand.add(fibre.mul(0.5))).mul(0.3).add(0.7));
+  const timber = mix(vec3(0.21, 0.165, 0.115), vec3(0.115, 0.098, 0.08), stain).mul(mix(rings.mul(0.22).add(0.86).mul(crack.mul(0.72).oneMinus()), torn, step(n.extra.x, -1.5))).mul(smoothstep(1.15, 0.75, R0).mul(0.45).add(0.6)).mul(n.luck.mul(0.5).add(0.75)).mul(smoothstep(0.945, 0.9, length(base.sub(0.5)).mul(2).add(wob.mul(0.02))).mul(0.68).add(0.32)) /* the bark's own thickness */, algae = smoothstep(0.35, 0.75, stain.add(fine.mul(0.2))).mul(weather.moss).mul(0.45);
+  m.colorNode = vec4(mix(mix(mix(bark.mul(streak), green, moss.mul(0.85)), mix(timber, green, algae), cut), SNOW, drift), 1);
   m.roughnessNode = mix(clamp(t.b, 0.5, 1), 0.95, max(moss, drift));
-  m.normalNode = bump(t, mix(1.35, 0.5, max(moss.mul(0.6), drift)));
+  m.normalNode = bump(t, mix(1.35, 0.5, max(moss.mul(0.6), drift)).mul(cut.oneMinus()));
   m.color = new Color(0.11, 0.09, 0.07);
   m.userData.ground = 'wood';
   return m;
@@ -96,8 +101,11 @@ export function stoneMaterial(p: Palette, sheet: string, n?: PlantNodes, tint = 
   const m = new MeshStandardNodeMaterial({ roughness: 0.85, metalness: 0 }), l = float(p.layer(sheet));
   if (n) { m.positionNode = n.place; m.maskNode = n.mask; }
   const w = positionWorld.div(1.3), N = normalWorldGeometry, k0 = abs(N).pow(vec3(4)), k = k0.div(k0.x.add(k0.y).add(k0.z)), X = at(p.color, w.zy, l), Y = at(p.color, w.xz, l), Z = at(p.color, w.xy, l), c = X.mul(k.x).add(Y.mul(k.y)).add(Z.mul(k.z));
-  const fine = noise(positionWorld.xz.mul(4.3).add(positionWorld.y)), moss = smoothstep(0.35, 0.8, N.y.add(fine.mul(0.35)).add(c.a.sub(0.5).mul(0.3))).mul(weather.moss), snow = smoothstep(0.3, 0.6, N.y.add(fine.mul(0.2))).mul(weather.snow);
-  m.colorNode = vec4(mix(mix(c.rgb.mul(mix(0.5, 1.1, c.a)).mul(n ? n.extra.z.mul(n.tint) : 1).mul(tint), vec3(0.055, 0.075, 0.018), moss.mul(0.8)), SNOW, snow), 1);
+  // Moss grows in cushions and leaves gaps: dark in its depths, yellowish on its tips, never one plain green.
+  const fine = noise(positionWorld.xz.mul(4.3).add(positionWorld.y)), small = noise(positionWorld.xz.mul(19).add(positionWorld.y.mul(13))), tips = noise(positionWorld.xz.mul(61).add(positionWorld.y.mul(47)));
+  const moss = smoothstep(0.5, 0.85, N.y.mul(0.62).add(fine.mul(0.42)).add(small.mul(0.3)).add(c.a.sub(0.5).mul(0.5)).sub(0.12)).mul(weather.moss), snow = smoothstep(0.3, 0.6, N.y.add(fine.mul(0.2))).mul(weather.snow);
+  const green = mix(vec3(0.021, 0.026, 0.01), vec3(0.088, 0.082, 0.03), clamp(small.mul(0.5).add(tips.mul(0.65)).sub(0.08), 0, 1)).mul(mix(0.6, 1.2, c.a));
+  m.colorNode = vec4(mix(mix(c.rgb.mul(mix(0.5, 1.1, c.a)).mul(n ? n.extra.z.mul(n.tint) : 1).mul(tint), green, moss), SNOW, snow), 1);
   m.color = new Color(0.16, 0.15, 0.13);
   m.userData.ground = 'gravel';
   return m;

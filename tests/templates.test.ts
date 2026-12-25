@@ -28,5 +28,14 @@ describe('starter games', { timeout: 3600000 }, () => {
         if (!soft) assert.ok(st.over, `still going after ${max} s:\n${st.journal.slice(-8).map((j: any) => j.join('  ')).join('\n')}`);
       } finally { await s.close(); }
     });
+    // An agent balances its game on runs without pictures and then looks at one of them: it must be the same run.
+    test(`${name}: goes the same way whether or not somebody films it`, async () => {
+      const s = await Stage.open(path.join(home, name), { gpu }), long = soft ? 6 : 60, where = () => s.page.eval(() => { const g = (globalThis as any).gecam.session.run; return { me: g.player.position.toArray(), people: (g.made?.get('people')?.all ?? []).map((p: any) => [p.name, ...p.position.toArray(), p.busy]), cars: (g.made?.get('vehicles')?.all ?? []).map((c: any) => c.position?.toArray()) }; });
+      try {
+        await s.call('begin', true, 2); const plain: any = await s.call('advance', long, 0), there = await where();
+        await s.call('begin', true, 2); let filmed: any; for (let t = 0; t < long; t += long / 12) filmed = await s.call('advance', long / 12, soft ? 0.05 : 0.7);
+        assert.deepEqual(filmed.journal, plain.journal, 'the same things happen at the same time'); assert.deepEqual(await where(), there, 'and everybody stands where he stood');
+      } finally { await s.close(); }
+    });
   }
 });

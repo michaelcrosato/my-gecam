@@ -123,17 +123,34 @@ export const GLASS = /* wgsl */ `
 @group(2) @binding(5) var lit: texture_2d<f32>;
 @group(2) @binding(6) var dist: texture_2d<f32>;
 @group(2) @binding(7) var outC: texture_storage_2d<rgba16float, write>;
+/// Light on both faces of a pane without dice: every lamp the light grid knows here, the three brightest with a shadow ray each. One random lamp per
+/// pixel is right for walls, whose light is smoothed afterwards; on glass nothing is, and dirty panes would crawl like a dead television channel.
+struct Faces { far: vec3f, near: vec3f }
+fn paneLight(p: vec3f, n: vec3f, seed: u32) -> Faces {
+  var out = Faces(vec3f(0.0), vec3f(0.0)); var li: array<vec4f, 3>; var to: array<vec4f, 3>; let cell = gridCell(p, vec3f(0.0));
+  if (cell.level >= 0 && frame.lightCount > 0u) {
+    var at = cell.index * GRID_S; let end = at + GRID_S;
+    while (at < end) {
+      let e = lightGrid[at]; var m = 1u; while (at + m < end && lightGrid[at + m].x == e.x) { m++; } at += m; // a lamp's draws lie side by side
+      let ls = sampleLight(e.x, vec2f(0.5), p); let x = ls.li * (abs(dot(n, ls.dir)) * min(1.0, bitcast<f32>(e.y) * f32(m) / f32(GRID_S))); let v = luma(x); if (!(v > li[2].w)) { continue; }
+      var i = 2; while (i > 0 && v > li[i - 1].w) { li[i] = li[i - 1]; to[i] = to[i - 1]; i--; } li[i] = vec4f(x, v); to[i] = vec4f(ls.dir, ls.dist);
+    }
+    for (var i = 0; i < 3; i++) { if (li[i].w <= 0.0) { break; } let side = select(-1.0, 1.0, dot(n, to[i].xyz) > 0.0); if (traceAny(p + n * (side * 0.004), to[i].xyz, 0.0, to[i].w * 0.999 - 6e-3, seed)) { continue; } if (side > 0.0) { out.near += li[i].xyz; } else { out.far += li[i].xyz; } }
+  }
+  if (frame.sunE.w > 0.0) { let nl = dot(n, frame.sunDir.xyz); let side = select(-1.0, 1.0, nl > 0.0); if (!traceAny(p + n * (side * 0.004), frame.sunDir.xyz, 0.0, 1e9, seed)) { if (side > 0.0) { out.near += frame.sunE.xyz * nl; } else { out.far -= frame.sunE.xyz * nl; } } }
+  out.near /= PI * frame.white; out.far /= PI * frame.white; return out;
+}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= frame.size)) { return; }
   let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let k = bitcast<vec4f>(frame.opt); let dd = textureLoad(glassD, px, 0);
   let z = k.x / (k.y + dd * k.z);
   if (dd > 0.0 && z < textureLoad(dist, px, 0).w) {
     let g = textureLoad(glassN, px, 0); let t = textureLoad(glassC, px, 0); let d = pixelRay(px); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); n = normalize(n);
-    if (dot(n, d) > 0.0) { n = -n; } let p = frame.pos.xyz + d * (z / -dot(d, frame.z.xyz)); var s = seedOf(id.xy, frame.frame, 9u);
+    if (dot(n, d) > 0.0) { n = -n; } let p = frame.pos.xyz + d * (z / -dot(d, frame.z.xyz)); let s = seedOf(id.xy, frame.frame, 9u);
     let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
     if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = u.emit / frame.white + u.albedo * (m.direct + m.indirect); /* the remembered light only: one fresh sample per pixel would sparkle */ }
-    var f: Surface; f.pos = p; f.n = -n; f.ng = -n; f.dist = z; let front = directAt(f, &s); f.n = n; f.ng = n; let dirt = g.w * 0.0 + t.a;
-    c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.5) + min(L, vec3f(200.0)) * F + (front * 0.5 + directAt(f, &s) * 0.35) * dirt;
+    let dirt = t.a; var on = Faces(vec3f(0.0), vec3f(0.0)); if (dirt > 0.002) { on = paneLight(p, n, s); }
+    c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.5) + min(L, vec3f(200.0)) * F + (on.far * 0.5 + on.near * 0.35) * dirt;
   }
   textureStore(outC, px, vec4f(c, 1.0));
 }`;

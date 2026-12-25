@@ -2,6 +2,7 @@ import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Matr
 import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import { choose, fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
+import { sunAt } from '../../light/astronomy.ts';
 import { slow, type Soft, tame } from './brush.ts';
 import { barrier, ends, type Left, misplaced, pieces, square, trace } from './edge.ts';
 import { Flora } from './flora.ts';
@@ -14,9 +15,9 @@ import { Palette } from './palette.ts';
 import { occupied } from './cover.ts';
 import { type Crown, Crowns, draw, inAny, melted, pose, post, solidOnly, Spacing } from './planting.ts';
 import { abide } from './presence.ts';
-import { fern, litter, log, rock, snag, sticks, stump, tuft } from './plants.ts';
+import { fern, type FernState, litter, log, rock, snag, sticks, stump, tuft } from './plants.ts';
 import { pictureCard, pictureMaterial, Pictures } from './sow.ts';
-import { grow, shadowTree, shapeTree, SPECIES, YOUNG } from './trees.ts';
+import { grow, shadowTree, shapeTree, SPECIES, type Species, YOUNG } from './trees.ts';
 import { Life } from './life.ts';
 
 type Tree = keyof typeof SPECIES;
@@ -67,6 +68,10 @@ export interface ForestOptions {
   undergrowth?: number;
   seed?: number | string;
 }
+/** What state the ferns of a wood are in, one plant after the other: some kinds stay green all winter. */
+const FERNS: Record<ForestKind, readonly FernState[]> = { summer: ['fresh', 'fresh', 'fresh'], rain: ['fresh', 'fresh', 'fresh'], pine: ['fresh', 'turning', 'fresh'], spruce: ['fresh', 'fresh', 'dead'], autumn: ['dead', 'turning', 'dead', 'fresh'], birch: ['turning', 'dead', 'turning'], bare: ['dead', 'dead', 'fresh', 'dead'] };
+/** How a shrub of the wood differs from a young tree: several stems, low and wide. */
+const SHRUB = { stems: 4, clear: 0.03, crown: 0.62, n1: 9, n2: 2, per: 3, up: 40, low: 88, lift: 0.15, spray: 0.42, wob: 0.8 };
 /** What gives way between the trees, besides the young ones. */
 const SOFT: Record<string, Soft> = { fern: { give: 1, high: 0.6, wide: 0.7, sound: 'leaves' }, tuft: { give: 1, high: 0.5, wide: 0.4, sound: 'grass' }, bush: { give: 0.7, high: 0.95, wide: 0.8, sound: 'leaves' } };
 export interface Forest extends Built {
@@ -111,8 +116,9 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     if (ground.read(ground.toPath, x, z) < 0.75) return g.sky.wet > 0.5 ? 'mud' : 'dirt';
     return ground.read(ground.open, x, z) > 1 ? 'grass' : W.litter > 0.3 ? 'leaves' : 'dirt';
   }
-  const sheets = Palette.of(g, [...new Set(['bark_moss', 'bark_dark', ...[...W.trees.map(([k]) => SPECIES[k].bark), ...W.young.map(([k]) => YOUNG[k].bark)]])], 'place.forest');
-  const leaves = Palette.of(g, [...new Set(['leaf_atlas', ...W.trees.flatMap(([k]) => SPECIES[k].leaf as readonly string[]), ...W.young.flatMap(([k]) => YOUNG[k].leaf as readonly string[]), ...(W.ferns ? ['fern'] : []), W.tuft, ...(W.bush ? [W.shrub] : [])])], 'place.forest');
+  const low: Young = /_fall/.test(W.shrub) ? 'sapling_fall' : 'sapling'; // whose leaves and bark the shrubs wear
+  const sheets = Palette.of(g, [...new Set(['bark_moss', 'bark_dark', ...[...W.trees.map(([k]) => SPECIES[k].bark), ...W.young.map(([k]) => YOUNG[k].bark), ...(W.bush ? [YOUNG[low].bark] : [])]])], 'place.forest');
+  const leaves = Palette.of(g, [...new Set(['leaf_atlas', ...W.trees.flatMap(([k]) => SPECIES[k].leaf as readonly string[]), ...W.young.flatMap(([k]) => YOUNG[k].leaf as readonly string[]), ...(W.ferns ? ['fern'] : []), W.tuft, ...(W.bush ? [W.shrub, ...YOUNG[low].leaf] : [])])], 'place.forest');
   const floors = Palette.of(g, [...new Set([W.floor.litter, W.floor.bare, W.floor.green, W.floor.wet, 'ground_cliff'])], 'place.forest');
   // Trodden, littered, green, wet: what the floor shader reads.
   const N = 512, maps = new Uint8Array(N * N * 4), paint = (): void => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
@@ -131,16 +137,19 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   deaf.push(yields(g, root, floor, ground, addHeights(g, floor, ground)));
   for (const b of ground.brooks) root.add(waterRibbon(b));
   weather.moss.value = W.moss * 0.75; weather.snow.value = snowy;
-  const mist = (o.mist ?? W.mist) as number;
-  const air = g.engine.air, before = { haze: g.sky.haze, height: air.height, base: air.base }; let hung = -1;
-  if (mist > 0) { g.sky.haze = Math.max(before.haze, mist * (g.sky.night ? 0.006 : 0.013)); air.height = 9; air.base = ground.y(at[0], at[1]) - 1; hung = g.sky.haze; }
+  // Mist lies between the trees by day and lights up in every beam at night, when much less of it does more: somebody 15 m away in the lamp on the camera stays in sight.
+  // It thins out as it gets dark, whenever that is: a wood built by day may have its night later.
+  const mist = (o.mist ?? W.mist) as number, where = ((g as any).spec?.where ?? [45, 0]) as [number, number], air = g.engine.air, before = { haze: g.sky.haze, height: air.height, base: air.base }, thick = (): number => { const day = smooth(-7, 3, sunAt(g.sky.time.slice(0, 16), ...where).altitude); return Math.max(before.haze, mist * (0.013 * day + (o.mist === undefined ? 0.0028 : 0.006) * (1 - day))); };
+  let hung = -1, minute = '';
+  if (mist > 0) { g.sky.haze = hung = thick(); air.height = 9; air.base = ground.y(at[0], at[1]) - 1; }
+  const breathe = (): void => { if (mist <= 0 || g.sky.haze !== hung) return; const now = g.sky.time.slice(0, 16); if (now === minute) return; minute = now; const h = thick(); air.density = Math.max(0, air.density + h - hung); g.sky.haze = hung = h; };
 
   const trunks: { position: Vector3; radius: number }[] = [], keep: Area[] = [], flora: Flora = new Flora(g, { bark: (n) => barkMaterial(sheets, n), leaf: (n) => leafMaterial(leaves, n, { rich: kind === 'summer' || kind === 'rain' ? 1.0 : 0.88 }), stone: (n) => stoneMaterial(floors, 'ground_cliff', n, 0.8), picture: (n) => pictureMaterial(pictures!, n) }), life = new Life(g, { leaves, falling: W.falling, kinds: W.fallen, trees: trunks, home: root });
   let planted = false, pictures: Pictures | null = null, crowns: Crowns | null = null; flora.home = root;
   abide(g, `forest ${root.id}`, root, {
     begin() { planted = true; plant(); misplaced(g, 'forest', left); },
-    step(dt: number) { flora.step(dt); life.step(dt); const p = ((g as any).made as Map<string, any>)?.get('player'), l = p && !p.vehicle && flora.wild > 0 ? left(p.position.x, p.position.z) : 99; if (l < 6) slow(g, 1 - 0.68 * smooth(6, 0.5, l) * flora.wild); if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },
-    frame(dt: number) { flora.frame(dt); life.frame(); crowns?.look(g.cam.position); },
+    step(dt: number) { breathe(); flora.step(dt); life.step(dt); const p = ((g as any).made as Map<string, any>)?.get('player'), l = p && !p.vehicle && flora.wild > 0 ? left(p.position.x, p.position.z) : 99; if (l < 6) slow(g, 1 - 0.68 * smooth(6, 0.5, l) * flora.wild); if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },
+    frame(dt: number) { breathe(); flora.frame(dt); life.frame(); crowns?.look(g.cam.position); },
     end() { if (g.sky.haze === hung) { g.sky.haze = before.haze; air.height = before.height; air.base = before.base; } /* its mist goes too */ for (const f of deaf) f(); flora.end(); pictures?.dispose(); life.end(); geo.dispose(); wear.dispose(); ground.fade(); },
   });
 
@@ -176,9 +185,14 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     // Where the wood ends it closes: brush and young trees too dense to get through, over the trails as well.
     { const shut = W.young.map(([k, w]) => [k, k === 'sapling_fir' ? Math.max(w, 2.6) : w] as const), reach = half + 38, c = 0.8, m = Math.ceil((reach * 2) / c), inner = half + 8; for (let j = 0; j < m; j++) for (let i = 0; i < m; i++) { const u = -reach + i * c, w = -reach + j * c; if (Math.abs(w) < inner && u > -inner && u < inner - c) { i = Math.floor((inner + reach) / c) - 1; continue; } const x = at[0] + u + q.next() * c, z = at[1] + w + q.next() * c, l = left(x, z); if (l > 11 || l < -8 || q.next() > smooth(11, 1, l) ** 1.5 * smooth(-8, -5, l) * (0.95 + 0.3 * noise2(x / 5, z / 5)) || ground.read(ground.toStream, x, z) < 0.2 || taken(x, z, 0.35) || !room.free(x, z, 0.4, true) || inAny(keep, x, z)) continue; put(q.pick(sorts.get(draw(q, shut))!), x, z, q.range(0.85, 1.5) * (0.75 + 0.35 * smooth(9, 1, l)), 0.16); } }
     const small = (name: string, looks: { parts: any; far: number }[], radius: number, middle = 0.2) => flora.kind({ name, looks, radius, middle, soft: SOFT[name] });
-    if (W.ferns * U > 0) { const F = [0, 1, 2].map((i) => small('fern', [{ parts: fern(seed + i, leaves.layer, 0, kind === 'summer' || kind === 'rain' ? 0.08 : kind === 'autumn' || kind === 'bare' || kind === 'birch' ? 0.92 : 0.4), far: 13 }, { parts: fern(seed + i, leaves.layer, 1), far: 38 }], 1)); each(W.ferns * U * 3.2, half + 8, (x, z, v) => { if (q.next() > (v - 0.12) * 1.25 || blocked(x, z, 0.2, 0.8)) return; flora.add({ kind: q.pick(F), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.6, 1.35), up: ground.slope(x, z), tint: q.range(0.75, 1.1) }); }); }
+    if (W.ferns * U > 0) { const F = FERNS[kind].map((state, i) => small('fern', [{ parts: fern(seed + i, leaves.layer, 0, state), far: 11 }, { parts: fern(seed + i, leaves.layer, 1, state), far: 38 }], 1)); each(W.ferns * U * 3.2, half + 8, (x, z, v) => { if (q.next() > (v - 0.12) * 1.25 || blocked(x, z, 0.2, 0.8)) return; flora.add({ kind: q.pick(F), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.6, 1.35), up: ground.slope(x, z), tint: q.range(0.75, 1.1) }); }); }
     { const T = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.5, count: 3, spread: 0.28 }), far: 16 }, { parts: tuft(W.tuft, seed + i, leaves.layer, { size: 0.62, count: 1, planes: 2 }), far: 45 }], 0.8)); each(W.grass * U * 3 + 0.12, half + 10, (x, z, v) => { const c = ground.read(ground.open, x, z), like = c > -1 ? 0.95 : 0.12 + W.grass * (1.2 + v * 3); if (q.next() > like || ground.read(ground.toPath, x, z) < 0.72 || ground.read(ground.toStream, x, z) < 0.2 || taken(x, z, 0.1)) return; flora.add({ kind: q.pick(T), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.55, 1.25), up: ground.slope(x, z), tint: q.range(0.7, 1.1) }); }); }
-    if (W.bush * U > 0) { const B = [0, 1, 2].map((i) => small('bush', [{ parts: tuft(W.shrub, seed + i, leaves.layer, { size: 0.95, count: 4, spread: 0.45, planes: 2, sway: 0.6 }), far: 18 }, { parts: tuft(W.shrub, seed + i, leaves.layer, { size: 1.15, count: 2, spread: 0.3, planes: 2 }), far: 60 }], 1.4, 0.5)); each(W.bush * U * 2.4, half + 14, (x, z, v) => { if (q.next() > 0.35 + v || blocked(x, z, 0.5, 1.2)) return; flora.add({ kind: q.pick(B), x, y: ground.y(x, z), z, turn: q.range(0, 6.28), size: q.range(0.6, 1.3), tint: q.range(0.75, 1.1) }); }); }
+    // Shrubs are loose in a wood: a few stems from one root, leaves in layers on real twigs.
+    const shrubby: { tree: ReturnType<typeof grow>; at: Matrix4[] }[] = [];
+    if (W.bush * U > 0) {
+      const B = [0, 1, 2, 3].map((i) => { const tree = grow({ ...YOUNG[low], ...SHRUB, h: [0.95 + i * 0.22, 1.15 + i * 0.25] } as Species, seed + 700 + i * 13), last = { far: 130, parts: {} as any }, at: Matrix4[] = []; pictured.push({ tree, look: last }); shrubby.push({ tree, at }); return { at, kind: flora.kind({ name: 'bush', looks: [...[8, 22].map((far, l) => ({ far, parts: shapeTree(tree, l as 0, sheets.layer, leaves.layer) })), last], radius: Math.max(tree.height * 0.56, tree.span * 1.3), middle: tree.height / 2, soft: SOFT.bush }) }; });
+      each(W.bush * U * 2.4, half + 14, (x, z, v) => { if (q.next() > 0.35 + v || blocked(x, z, 0.5, 1.2)) return; const b = q.pick(B), y = ground.y(x, z) - 0.02, turn = q.range(0, 6.28), size = q.range(0.6, 1.3); flora.add({ kind: b.kind, x, y, z, turn, size, tint: q.range(0.75, 1.1) }); if (Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) < half) b.at.push(pose(x, y, z, turn, size)); });
+    }
     // Where the wood meets a neighbour's meadow nobody mows: high grass, young trees and bushes hide the seam.
     if (ground.o.beside!.claims().some((c) => c.owner !== root)) {
       const rank = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.62, count: 5, spread: 0.55 }), far: 24 }, { parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.8, count: 2, spread: 0.4, planes: 2 }), far: 90 }], 1.1)), shrubs = W.bush ? [0, 1, 2].map((i) => small('bush', [{ parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 0.95, count: 5, spread: 0.5, planes: 2, sway: 0.6 }), far: 24 }, { parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 1.2, count: 3, spread: 0.4, planes: 2 }), far: 110 }], 1.5, 0.5)) : [];
@@ -189,12 +203,18 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
       });
     }
     // The floor: leaves that lie on each other, sticks.
-    if (W.litter > 0) { const L = [0, 1, 2, 3, 4].map((i) => small('litter', [{ parts: litter(W.fallen, seed + i, leaves.layer, 120), far: 7 }, { parts: litter(W.fallen, seed + i, leaves.layer, 42, 1.3), far: 18 }], 1.1, 0)); if (snowy < 0.6) each(0.85 * W.litter, half + 6, (x, z) => { if (ground.read(ground.toStream, x, z) < 0.3 || q.next() > (ground.read(ground.toPath, x, z) < 0.5 ? 0.3 : 0.92) || taken(x, z, 0)) return; flora.add({ kind: q.pick(L), x, y: ground.y(x, z) + 0.004, z, turn: q.range(0, 6.28), size: q.range(0.85, 1.25), up: ground.slope(x, z, 0.8), tint: q.range(0.62, 1.05) }); }); }
+    let heap: (x: number, z: number, r: number) => void = () => {};
+    if (W.litter > 0) { const L = [0, 1, 2, 3, 4].map((i) => small('litter', [{ parts: litter(W.fallen, seed + i, leaves.layer, 120), far: 7 }, { parts: litter(W.fallen, seed + i, leaves.layer, 42, 1.3), far: 18 }], 1.1, 0)); if (snowy < 0.6) each(0.85 * W.litter, half + 6, (x, z) => { if (ground.read(ground.toStream, x, z) < 0.3 || q.next() > (ground.read(ground.toPath, x, z) < 0.5 ? 0.3 : 0.92) || taken(x, z, 0)) return; flora.add({ kind: q.pick(L), x, y: ground.y(x, z) + 0.004, z, turn: q.range(0, 6.28), size: q.range(0.85, 1.25), up: ground.slope(x, z, 0.8), tint: q.range(0.62, 1.05) }); });
+      // Wind heaps them up against every trunk: no tree stands on the leaves like a pillar on a carpet.
+      if (snowy < 0.6 && W.litter > 0.3) { const thick = [0.07, 0.13, 0.22, 0.36], w = new Random(seed * 13 + 5), H = thick.map((r, k) => [0, 1].map((i) => small('litter', [{ parts: litter(W.fallen, seed + k * 7 + i, leaves.layer, 110, 1, r), far: 8 }, { parts: litter(W.fallen, seed + k * 7 + i, leaves.layer, 44, 1.35, r), far: 20 }], r + 0.5, 0)));
+        heap = (x, z, r) => { if (r < 0.045 || ground.read(ground.toStream, x, z) < 0.3) return; const k = thick.reduce((a, b, i) => (Math.abs(Math.log(b / r)) < Math.abs(Math.log(thick[a] / r)) ? i : a), 0), lee = w.range(0, 6.28); for (let i = 0; i < 2; i++) { const turn = lee + i * w.range(2.4, 3.8), rx = x + Math.cos(turn) * (r + 0.3), rz = z - Math.sin(turn) * (r + 0.3); if (ground.read(ground.toPath, rx, rz) < 0.35) continue; flora.add({ kind: w.pick(H[k]), x, y: ground.y(x, z) + 0.004, z, turn, size: clamp(r / thick[k], 0.75, 1.3), up: ground.slope(x, z, 0.6), tint: w.range(0.62, 1.0) }); } };
+        for (const t of trunks) heap(t.position.x, t.position.z, t.radius / 1.25);
+      } }
     { const K = [0, 1, 2, 3].map((i) => small('sticks', [{ parts: sticks(seed + i, sheets.layer, 9), far: 9 }, { parts: sticks(seed + i, sheets.layer, 4, 'bark_dark', 1.4), far: 24 }], 1.2, 0)); each(0.17 * W.dead * (snowy > 0.5 ? 0.25 : 1), half + 6, (x, z) => { if (ground.read(ground.toStream, x, z) < 0.2 || q.next() > (ground.read(ground.toPath, x, z) < 0.5 ? 0.35 : 0.9) || taken(x, z, 0)) return; flora.add({ kind: q.pick(K), x, y: ground.y(x, z) + 0.004, z, turn: q.range(0, 6.28), size: q.range(0.8, 1.4), up: ground.slope(x, z, 0.8), tint: q.range(0.7, 1.3) }); }); }
     // Dead wood, stumps, snags and stones block the way and throw shadows.
     const solid = (name: string, parts: { look: any; shape: Mold }, far: number, radius: number, middle: number, color: number) => ({ kind: small(name, [{ parts: parts.look, far }, { parts: parts.look, far: far * 4 }].slice(0, 1), radius, middle), shape: parts.shape, at: [] as Matrix4[], name, color });
-    const things = [...[0, 1, 2, 3].map((i) => { const l = log(seed + i, sheets.layer, 0, i % 2 ? 'bark_dark' : 'bark_moss'); return { ...solid('log', { look: l.look, shape: log(seed + i, () => 0, 1).look.bark }, 75, l.length * 0.6, 0, 0x2e2419), rate: 0.0042, lie: true, room: 1.2, long: l.length }; }), ...[0, 1, 2].map((i) => { const s = stump(seed + i, sheets.layer, 0, i % 2 ? 'bark_dark' : 'bark_moss'); return { ...solid('stump', { look: s.look, shape: stump(seed + i, () => 0, 1).look.bark }, 70, s.height * 0.6 + 0.5, s.height / 2, 0x33281c), rate: 0.0026, lie: false, room: 0.5 }; }), ...[0, 1, 2].map((i) => { const s = snag(seed + i, sheets.layer, 0); return { ...solid('snag', { look: s.look, shape: snag(seed + i, () => 0, 1).look.bark }, 110, s.height * 0.55, s.height / 2, 0x33291f), rate: 0.0022, lie: false, room: 0.6 }; }), ...[0, 1, 2, 3].map((i) => ({ ...solid('stone', { look: { stone: rock(seed + i, 0, 3) }, shape: rock(seed + i, 0, 1) }, 80, 1.3, 0.4, 0x4a463c), rate: 0.006, lie: true, room: 0.4 }))];
-    for (const t of things) each(t.rate * (t.name === 'stone' ? 1 : W.dead), half + 18, (x, z) => { const big = t.name === 'stone' ? q.next() ** 3 * 1.0 + 0.16 : q.range(0.75, 1.15); if (blocked(x, z, t.room, t.name === 'log' ? 2.6 : 0.9) || !room.free(x, z, t.room)) return; const up = t.lie ? ground.slope(x, z, 1) : ([q.bell(0.03), 1, q.bell(0.03)] as [number, number, number]), half = ((t as { long?: number }).long ?? 0) * big * 0.5, free = (r: number) => [-1, -0.5, 0.5, 1].every((k) => !blocked(x + Math.cos(r) * half * k, z - Math.sin(r) * half * k, 0.2, 0.9)), a = half ? [0, 1, 2, 3, 4].map(() => q.range(0, 6.28)).find(free) : q.range(0, 6.28); if (a === undefined) return; /* no trunk lies across a trail */ const y = ground.y(x, z) - (t.name === 'stone' ? 0.27 * big : t.name === 'log' ? 0.05 : 0.02); flora.add({ kind: t.kind, x, y, z, turn: a, size: big, up, tint: q.range(0.7, 1.15) }); t.at.push(pose(x, y, z, a, big, up)); });
+    const things = [...[0, 1, 2, 3].map((i) => { const l = log(seed + i, sheets.layer, 0, i % 2 ? 'bark_dark' : 'bark_moss'); return { ...solid('log', { look: l.look, shape: log(seed + i, () => 0, 1).look.bark }, 75, l.length * 0.6, 0, 0x2e2419), rate: 0.0042, lie: true, room: 1.2, long: l.length }; }), ...[0, 1, 2].map((i) => { const s = stump(seed + i, sheets.layer, 0, i % 2 ? 'bark_dark' : 'bark_moss'); return { ...solid('stump', { look: s.look, shape: stump(seed + i, () => 0, 1).look.bark }, 70, s.height * 0.6 + 0.5, s.height / 2, 0x33281c), rate: 0.0026, lie: false, room: 0.5, thick: s.radius }; }), ...[0, 1, 2].map((i) => { const s = snag(seed + i, sheets.layer, 0); return { ...solid('snag', { look: s.look, shape: snag(seed + i, () => 0, 1).look.bark }, 110, s.height * 0.55, s.height / 2, 0x33291f), rate: 0.0022, lie: false, room: 0.6, thick: s.radius }; }), ...[0, 1, 2, 3].map((i) => ({ ...solid('stone', { look: { stone: rock(seed + i, 0, 3) }, shape: rock(seed + i, 0, 1, 0.62, true) }, 80, 1.3, 0.4, 0x4a463c), rate: 0.006, lie: true, room: 0.4 }))];
+    for (const t of things) each(t.rate * (t.name === 'stone' ? 1 : W.dead), half + 18, (x, z) => { const big = t.name === 'stone' ? q.next() ** 3 * 1.0 + 0.16 : q.range(0.75, 1.15); if (blocked(x, z, t.room, t.name === 'log' ? 2.6 : 0.9) || !room.free(x, z, t.room)) return; const up = t.lie ? ground.slope(x, z, 1) : ([q.bell(0.03), 1, q.bell(0.03)] as [number, number, number]), half = ((t as { long?: number }).long ?? 0) * big * 0.5, free = (r: number) => [-1, -0.5, 0.5, 1].every((k) => !blocked(x + Math.cos(r) * half * k, z - Math.sin(r) * half * k, 0.2, 0.9)), a = half ? [0, 1, 2, 3, 4].map(() => q.range(0, 6.28)).find(free) : q.range(0, 6.28); if (a === undefined) return; /* no trunk lies across a trail */ const y = ground.y(x, z) - (t.name === 'stone' ? 0.27 * big : t.name === 'log' ? 0.05 : 0.02); flora.add({ kind: t.kind, x, y, z, turn: a, size: big, up, tint: q.range(0.7, 1.15) }); t.at.push(pose(x, y, z, a, big, up)); if (!t.lie) heap(x, z, (t as { thick?: number }).thick! * big); });
     // Whoever follows a trail or a brook to its end finds a tree across it, from bank to bank.
     const trunk = things.filter((t) => t.name === 'log').reduce((a, b) => ((b as { long?: number }).long! > (a as { long?: number }).long! ? b : a)), big = 1.35, reach = (trunk as { long?: number }).long! * big * 0.4;
     for (const { points: p } of [...trails, ...ground.brooks]) for (let i = 1; i < p.length; i++) {
@@ -212,6 +232,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
       if (!s.young) posts.push({ mold: post(s.tree.radius), at: s.at });
       if (sh.crown) tops.push({ mold: sh.crown, at: s.at, color: leafy(s.tree), cover: sh.cover, thin: bare ? 0 : 0.5 });
     }
+    for (const b of shrubby) { const sh = shadowTree(b.tree); if (b.at.length && sh.crown) tops.push({ mold: sh.crown, at: b.at, color: leafy(b.tree), cover: sh.cover, thin: 0.5 }); }
     for (const t of things) if (t.at.length) { stems.push({ mold: t.shape, at: t.at }); posts.push({ mold: t.shape, at: t.at }); }
     for (const m of melted(stems, { color: 0x3a3026, cell: 30, name: 'trunks' })) shade.add(m);
     const wall = new Mold(); for (const { a, b } of pieces(trace((x, z) => left(x, z) + 1, at), [], 3, 0)) if (!taken(...a, 0.3) && !taken(...b, 0.3)) barrier(wall, a, b, (x, z) => ground.y(x, z));

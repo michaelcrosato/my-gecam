@@ -14,9 +14,12 @@ import { swell } from '../engine/src/place/nature/materials.ts';
 import { Mold } from '../engine/src/place/nature/mold.ts';
 import { coarse, noise2 } from '../engine/src/place/nature/noise.ts';
 import { type Crown, Crowns, geometryOf, Spacing } from '../engine/src/place/nature/planting.ts';
+import { fern, litter, log, rock, snag, stump } from '../engine/src/place/nature/plants.ts';
 import { abide, drawn, presence } from '../engine/src/place/nature/presence.ts';
+import { grow, shadowTree, shapeTree, SPECIES, type Species } from '../engine/src/place/nature/trees.ts';
 import { Claim, type Claimed } from '../engine/src/world/claims.ts';
 import { World } from '../engine/src/world/index.ts';
+import { TriMesh } from '../engine/src/world/trimesh.ts';
 
 (globalThis as any).ImageData ??= class { data: Uint8ClampedArray; width: number; height: number; constructor(d: Uint8ClampedArray, w: number, h: number) { this.data = d; this.width = w; this.height = h; } }; // Node has none
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z), box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => new THREE.Mesh(new THREE.BoxGeometry(w, h, d).translate(x, y, z), new THREE.MeshStandardMaterial());
@@ -151,3 +154,39 @@ test('wild land is solid as far as one sees it, and rays know how high it can be
 });
 test('the swell never leaves the size it is drawn in, and lies flat at the edge', () => { let hi = 0; for (let t = 0; t < 40; t += 0.13) for (const d of [0.2, 3, 9, 15, 22, 60]) { const y = swell(d, 12 + d, t); assert.ok(y >= 0 && y < 0.42); if (d < 0.5) assert.ok(y < 1e-6); hi = Math.max(hi, y); } assert.ok(hi > 0.2); });
 test('what changes slowly may be looked up from a coarse grid', () => { const f = (x: number, z: number) => Math.hypot(x - 31, z + 12) + 3 * noise2(x / 90, z / 90), g = coarse(f, 300, 4); for (let i = 0; i < 2000; i++) { const x = ((i * 37) % 590) - 295, z = ((i * 91) % 590) - 295; assert.ok(Math.abs(f(x, z) - g(x, z)) < (Math.hypot(x - 31, z + 12) < 8 ? 2.5 : 0.35), `${x}, ${z}`); } assert.ok(Math.abs(g(-300, 300) - f(-300, 300)) < 0.01); });
+
+/** Share of one shape's surface that lies outside of another, counted by area up to a height, and how far at worst. */
+function outside(inner: Mold, outer: Mold, below = Infinity): { share: number; worst: number } {
+  const flat = (m: Mold) => Float32Array.from(m.index.flatMap((k) => m.position.slice(k * 3, k * 3 + 3))), P = flat(inner), T = new TriMesh(flat(outer), new Uint16Array(outer.index.length / 3)), h: any = {}; let out = 0, all = 0, worst = 0;
+  for (let t = 0; t < P.length; t += 9) {
+    const [a, b, c] = [0, 3, 6].map((k) => V(P[t + k], P[t + k + 1], P[t + k + 2])), n = b.clone().sub(a).cross(c.clone().sub(a)), size = n.length(); if (size < 1e-9) continue; n.divideScalar(size);
+    for (const [u, v] of [[0.33, 0.33], [0.1, 0.1], [0.8, 0.1], [0.1, 0.8], [0.45, 0.1], [0.1, 0.45]]) { const p = a.clone().addScaledVector(b.clone().sub(a), u).addScaledVector(c.clone().sub(a), v); if (p.y > below) continue; let best = 0.2, side = 0; for (const e of [1, -1]) if (T.ray(p.x, p.y, p.z, n.x * e, n.y * e, n.z * e, best, h)) { best = h.t; side = e; } if (!side) continue; all += size; if (side < 0) { out += size; worst = Math.max(worst, best); } }
+  }
+  return { share: out / all, worst };
+}
+test('what light meets of stones and dead wood lies inside what is drawn, or they would lie in their own shadow', () => {
+  for (let i = 1; i <= 12; i++) {
+    for (const flat of [0.62, 0.8]) for (const fine of [2, 3]) { const r = outside(rock(i, 0, 1, flat, true), rock(i, 0, fine, flat)); assert.ok(r.share < 0.002, `stone ${i}: ${(r.share * 100).toFixed(1)} % sticks out, up to ${(r.worst * 1000).toFixed(0)} mm`); }
+    for (const [name, make] of [['log', log], ['stump', stump], ['snag', snag]] as const) { const r = outside(make(i, () => 0, 1).look.bark, make(i, () => 0, 0).look.bark); assert.ok(r.share < 0.04, `${name} ${i}: ${(r.share * 100).toFixed(1)} % sticks out`); }
+  }
+  assert.ok(outside(rock(2, 0, 1), rock(2, 0, 3)).share > 0.1, 'this test would have seen it');
+});
+test('a fern is the same plant near by and far away: as many fronds, as green or as brown, at the same places', () => {
+  const tiles = (m: Mold) => { const n = new Map<string, number>(), tips: string[] = []; for (let i = 0; i < m.uv.length; i += 2) { const k = `${m.uv[i] < 0.5 ? 0 : 1}${m.uv[i + 1] < 0.5 ? 0 : 1}`; if (Math.abs((m.uv[i + 1] % 0.5) - 0.496) < 0.001) { n.set(k, (n.get(k) ?? 0) + 1); tips.push(m.position.slice((i / 2) * 3, (i / 2) * 3 + 3).map((v) => v.toFixed(3)).join()); } } return [[...n].sort().join(' '), tips.join(' ')]; };
+  for (const state of ['fresh', 'turning', 'dead'] as const) for (let i = 1; i < 9; i++) { const near = fern(i, () => 0, 0, state).leaf, far = fern(i, () => 0, 1, state).leaf; assert.deepEqual(tiles(far), tiles(near), `${state} ${i}`); assert.ok(far.triangles <= near.triangles / 2); if (state === 'dead') assert.ok(/^11/.test(tiles(near)[0]), 'dead ones are brown all over'); }
+});
+test('no trunk is a column, none leaves its foot aslant, and what light meets of it lies inside its bark', () => {
+  for (const [name, kind] of Object.entries(SPECIES) as [string, Species][]) for (let seed = 1; seed <= 6; seed++) {
+    const t = grow(kind, seed * 17), p = t.limbs[0].p, off = (k: number) => Math.hypot(p[k][0] - p[0][0], p[k][2] - p[0][2]), near = p.findIndex((q) => q[1] > 2);
+    assert.ok(off(1) / p[1][1] < 0.12, `${name} ${seed} leans by ${((Math.atan(off(1) / p[1][1]) * 180) / Math.PI).toFixed(0)} degrees where it leaves the ground`); assert.ok(off(near) < 0.25 + 0.9 * t.radius, `${name} ${seed}: bodies meet an upright post, but the trunk is ${off(near).toFixed(2)} m beside it`);
+    if (!kind.conifer) { const n = p.length - 1; let bend = 0; for (let k = 1; k < n; k++) bend = Math.max(bend, Math.hypot(p[k][0] - (p[n][0] * k) / n, p[k][2] - (p[n][2] * k) / n)); assert.ok(bend > 0.03, `${name} ${seed} is straight as a column`); }
+    const only = { ...t, limbs: [t.limbs[0]] }, r = outside(shadowTree(only).trunk, shapeTree(only, 0, () => 0, () => 0).bark!, 6.5); assert.ok(r.share < 0.02 || r.worst < 0.006, `${name} ${seed}: ${(r.share * 100).toFixed(1)} % sticks out, up to ${(r.worst * 1000).toFixed(0)} mm`);
+  }
+});
+test('leaves heap up against one side of a trunk: highest at the bark, none inside it, none in the air', () => {
+  for (const r of [0.07, 0.22, 0.36]) for (let seed = 1; seed < 5; seed++) {
+    const m = litter(['oak_dry', 'maple_fall'], seed, () => 0, 110, 1, r).leaf!, near: number[] = [], far: number[] = []; let side = 0;
+    for (let i = 0; i < m.position.length; i += 18) { const c = [0, 1, 2].map((k) => (m.position[i + k] + m.position[i + 15 + k]) / 2), d = Math.hypot(c[0], c[2]) - r; assert.ok(d > 0 && d < 0.75 && c[1] >= 0 && c[1] < 0.24, `a leaf ${d.toFixed(2)} m from the bark, ${c[1].toFixed(2)} m up`); (d < 0.12 + 0.28 * r ? near : d > 0.3 + 0.28 * r ? far : []).push(c[1]); side += c[0] > 0 ? 1 : -1; }
+    const mean = (a: number[]) => a.reduce((x, y) => x + y) / a.length; assert.ok(near.length > 5 && far.length > 5 && mean(near) > 0.06 && mean(far) < 0.05, `${mean(near)} m at the bark, ${mean(far)} m away from it`); assert.ok(side > 40);
+  }
+});

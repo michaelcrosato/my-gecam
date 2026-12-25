@@ -99,8 +99,10 @@ export function grow(s: Species, seed: number): Tree {
   };
   const stems = s.stems ?? 1;
   for (let st = 0; st < stems; st++) {
-    const lean = stems > 1 ? 0.34 : young ? 0.12 : 0.035, lx = off(lean), lz = off(lean), n = young ? 10 : 20, T: V3[] = [], a = g.range(0, 9), b = g.range(0, 9), tall = stems > 1 ? H * g.range(0.7, 1) : H, amp = s.wob * (young ? 0.12 : 0.2);
-    for (let i = 0; i <= n; i++) { const t = i / n; T.push([lx * tall * t + amp * (Math.sin(a + t * 6.5) - Math.sin(a)) * t ** 0.7 + amp * 0.35 * Math.sin(b + t * 17) * t, tall * t, lz * tall * t + amp * (Math.cos(b + t * 5.7) - Math.cos(b)) * t ** 0.7]); }
+    const lean = stems > 1 ? 0.34 : young ? 0.12 : s.conifer ? 0.025 : 0.055, lx = off(lean), lz = off(lean), n = young ? 10 : 20, T: V3[] = [], a = g.range(0, 9), b = g.range(0, 9), tall = stems > 1 ? H * g.range(0.7, 1) : H, amp = s.wob * (young ? 0.12 : 0.2);
+    // No broadleaf grows like a column: it swings to and fro by about its own thickness, one way for some metres, then the other. On its foot it stands upright.
+    const swing = young || s.conifer ? 0 : R * Math.min(1.15, s.wob * 2.2) * g.range(0.35, 0.95), c = g.range(0, 6.28), e = g.range(1.05, 1.7) * Math.max(1, R / 0.17) ** 0.7, turn = g.range(0, 6.28), sway = (y: number, w: number, k: number) => swing * (1 - Math.exp(-((y / 1.7) ** 2))) * (Math.sin(c + w + y / (e * k)) - Math.sin(c + w));
+    for (let i = 0; i <= n; i++) { const t = i / n; const y = tall * t, u = sway(y, 0, 1), v = 0.45 * sway(y, 2, 0.62); T.push([lx * y + amp * (Math.sin(a + t * 6.5) - Math.sin(a)) * t ** 0.7 + amp * 0.35 * Math.sin(b + t * 17) * t + u * Math.cos(turn) - v * Math.sin(turn), y, lz * y + amp * (Math.cos(b + t * 5.7) - Math.cos(b)) * t ** 0.7 + u * Math.sin(turn) + v * Math.cos(turn)]); }
     const thick = (t: number) => R * (1 - 0.9 * t ** (s.conifer ? 1 : 0.9)) * (1 + 0.12 * (1 - smooth(0, 0.08, t))) + 0.003, on = (t: number): V3 => { const k = Math.min(n - 1e-6, Math.max(0, t) * n), i = Math.floor(k); return lerp3(T[i], T[i + 1], k - i); };
     limbs.push({ p: T, r: T.map((_, i) => thick(i / n)), level: 0 });
     if (s.conifer) {
@@ -156,12 +158,18 @@ export function grow(s: Species, seed: number): Tree {
 /** How wide one repeat of each bark is, and how tall, in metres. */
 export const BARK: Record<string, [number, number]> = { bark_oak: [0.5, 1], bark_pine: [0.9, 0.9], bark_moss: [1.1, 1.1], bark_beech: [0.8, 0.8], bark_dark: [0.8, 0.8], bark_birch: [0.55, 0.55] };
 
-/** A tapering tube. Trunks get lobes, roots and dents; `round` = sides, `n` = rings. */
-export function tube(o: Mold, b: { p: V3[]; r: number[]; level: number }, round: number, n: number, H: number, tile: [number, number], layer: number, seed: number, roots = 0, lift = 0, dim = Infinity): void {
+/** How far a trunk bulges at an angle, as a share of its radius: no tree is round. */
+const lobed = (w: number, seed: number, high: number): number => { const ph = (seed * 1.37) % 6.28; return 0.05 * Math.sin(3 * w + ph + high * 0.4) + 0.035 * Math.sin(5 * w - ph * 2 - high * 0.7) + 0.03 * Math.sin(2 * w + high * 2.1 + ph); };
+/** By how much of its radius a trunk spreads into roots, and all of its outline: what closes a trunk has to follow it. */
+const rooted = (w: number, seed: number, high: number, roots: number): number => { const ph = (seed * 1.37) % 6.28; return roots * Math.exp(-high / 0.32) * Math.max(0, Math.sin(2.5 * w + ph + 0.8 * Math.sin(w + ph))) ** 2.4; };
+const flared = (high: number, roots: number): number => 0.34 * Math.exp(-high / 0.55) * Math.min(1, roots);
+export const girth = (w: number, seed: number, high: number, roots: number): number => 1 + lobed(w, seed, high) + flared(high, roots) + rooted(w, seed, high, roots);
+/** A tapering tube. Trunks get lobes, roots and dents; `round` = sides, `n` = rings, or `rings`: at which points of its line they sit. */
+export function tube(o: Mold, b: { p: V3[]; r: number[]; level: number }, round: number, n: number, H: number, tile: [number, number], layer: number, seed: number, roots = 0, lift = 0, dim = Infinity, rings?: readonly number[]): void {
   const m = b.p.length - 1, P: V3[] = [], R: number[] = [], trunk = b.level === 0, base = o.count, ph = (seed * 1.37) % 6.28;
   if (trunk && !lift) {
     // Rings sit on the skeleton's own points, so every level of detail and the shadow follow exactly the same line. Close up the foot gets extra ones.
-    const at = [...new Set(Array.from({ length: Math.min(n, m) + 1 }, (_, i) => Math.round((i / Math.min(n, m)) ** 1.6 * m)))].flatMap((k) => (n > m && k < 2 ? [k, k + 0.12, k + 0.28, k + 0.5, k + 0.72] : [k]));
+    const at = rings ?? [...new Set(Array.from({ length: Math.min(n, m) + 1 }, (_, i) => (n >= m ? i : Math.round((i / n) ** 1.6 * m))))].flatMap((k) => (n > m && k < 2 ? [k, k + 0.12, k + 0.28, k + 0.5, k + 0.72] : [k]));
     for (const k of at) { const j = Math.min(m - 1, Math.floor(k)); P.push(lerp3(b.p[j], b.p[j + 1], k - j)); R.push(b.r[j] + (b.r[j + 1] - b.r[j]) * (k - j)); }
     P[0] = [P[0][0], P[0][1] - 0.35, P[0][2]];
     n = P.length - 1;
@@ -173,11 +181,11 @@ export function tube(o: Mold, b: { p: V3[]; r: number[]; level: number }, round:
     x = x ? unit(add(x, d, -dot3(x, d))) : side(d);
     const y = cross3(d, x), hy = Math.max(0, P[i][1]), sway = trunk ? (hy / H) ** 2 * 0.5 : (hy / H) ** 1.5 * 0.55 + (b.level >= 1 ? (0.1 * i) / n : 0);
     if (i) L += len(sub(P[i], P[i - 1]));
-    const flare = trunk && roots ? roots * Math.exp(-hy / 0.32) : 0, wide = trunk && roots ? 0.34 * Math.exp(-hy / 0.55) * Math.min(1, roots) : 0;
+    const wide = trunk && roots ? flared(hy, roots) : 0;
     const shade = (trunk ? 0.55 + 0.45 * smooth(-0.1, 0.9, hy) : 1) * (hy > dim ? 0.5 : 1);
     for (let s = 0; s <= round; s++) {
       const a = (s / round) * 2 * Math.PI, c = Math.cos(a), q = Math.sin(a), w = (s % round) / round * 2 * Math.PI;
-      const lobes = trunk ? 0.05 * Math.sin(3 * w + ph + hy * 0.4) + 0.035 * Math.sin(5 * w - ph * 2 - hy * 0.7) + 0.03 * Math.sin(2 * w + hy * 2.1 + ph) : 0, root = flare * Math.max(0, Math.sin(2.5 * w + ph + 0.8 * Math.sin(w + ph))) ** 2.4;
+      const lobes = trunk ? lobed(w, seed, hy) : 0, root = trunk && roots ? rooted(w, seed, hy, roots) : 0;
       const r = R[i] * (1 + lobes + wide + root), nx = x[0] * c + y[0] * q, ny = x[1] * c + y[1] * q, nz = x[2] * c + y[2] * q, tilt = trunk ? (wide + root * 1.2) * 0.8 : 0;
       const N = unit([nx, ny + tilt, nz]);
       o.vert(P[i][0] + nx * r, P[i][1] + ny * r, P[i][2] + nz * r, N[0], N[1], N[2], (s / round) * reps, L * vs, sway, ph / 6.28, shade * (1 - 0.35 * Math.min(1, root)), layer);
@@ -201,12 +209,21 @@ export function card(o: Mold, c: { at: V3; dir: V3; across: V3; size: number; ti
   for (let i = 0; i < n; i++) { const a = base + i * 2; o.quad(a, a + 1, a + 3, a + 2); }
 }
 
+/** Which points of its line a simpler trunk needs so that it leaves the true one nowhere by more than `slack`: many round a bend, two for a mast. */
+function bends(b: Limb, slack: (k: number) => number): number[] {
+  const keep = [0, b.p.length - 1], cut = (i: number, j: number): void => {
+    let worst = 1, at = 0; for (let k = i + 1; k < j; k++) { const f = (b.p[k][1] - b.p[i][1]) / (b.p[j][1] - b.p[i][1]), q = lerp3(b.p[i], b.p[j], f), off = Math.hypot(b.p[k][0] - q[0], b.p[k][2] - q[2]) / slack(k); if (off > worst) { worst = off; at = k; } }
+    if (at) { keep.push(at); cut(i, at); cut(at, j); }
+  };
+  cut(0, b.p.length - 1);
+  return keep.sort((a, c) => a - c);
+}
 export type Layers = (id: string) => number;
 /** Level 0 to 3 of a tree, as parts for the bark and the leaf material. */
 export function shapeTree(t: Tree, level: 0 | 1 | 2 | 3, bark: Layers, leaf: Layers): Look {
   const { s, height: H } = t, B = new Mold(), L = new Mold(), tile = BARK[s.bark], bl = bark(s.bark), young = H < 5, big = t.radius > 0.09;
   if (!(t.lobes && young && level)) for (const b of t.limbs) {
-    if (b.level === 0) tube(B, b, young ? [5, 4, 3, 3][level] : big ? [16, 9, 6, 4][level] : [8, 6, 4, 3][level], young ? [6, 4, 2, 1][level] : [22, 10, 5, 3][level], H, tile, bl, t.seed, level < 3 ? (s.roots ?? 0) * (t.lobes ? 0.35 : 1) : 0, 0, s.conifer ? t.crown[1] * 2 - H + 0.4 : Infinity);
+    if (b.level === 0) tube(B, b, young ? [5, 4, 3, 3][level] : big ? [16, 9, 6, 4][level] : [8, 6, 4, 3][level], young ? [6, 4, 2, 1][level] : [22, 10, 5, 3][level], H, tile, bl, t.seed, level < 3 ? (s.roots ?? 0) * (t.lobes ? 0.35 : 1) : 0, 0, s.conifer ? t.crown[1] * 2 - H + 0.4 : Infinity, young || !level ? undefined : bends(b, (k) => b.r[k] * [0, 0.25, 0.7, 1.6][level]));
     else if (b.level < 1) tube(B, b, [9, 6, 4, 3][level], [9, 5, 3, 2][level], H, tile, bl, t.seed);
     else if (b.level === 1) { if (level === 0) tube(B, b, young ? 3 : s.conifer ? 3 : 5, s.conifer ? 3 : 6, H, tile, bl, t.seed); else if (level === 1) tube(B, b, 3, s.conifer ? 2 : 3, H, tile, bl, t.seed); else if (level === 2 && !s.conifer && b.r[0] > 0.02) tube(B, b, 3, 2, H, tile, bl, t.seed); }
     else if (b.level === 2) { if (level === 0 || (level === 1 && s.bare)) tube(B, b, 3, level ? 1 : 3, H, tile, bl, t.seed); }
@@ -230,7 +247,7 @@ export function shapeTree(t: Tree, level: 0 | 1 | 2 | 3, bark: Layers, leaf: Lay
 export function shadowTree(t: Tree): { trunk: Mold; crown: Mold | null; cover: number } {
   const T = new Mold(), C = new Mold(), { s, height: H } = t, young = H < 5;
   // Well inside the drawn bark: a surface must not stand in its own shadow.
-  for (const b of t.limbs) if (b.level < 1) tube(T, { ...b, r: b.r.map((r) => Math.max(0.003, r * 0.74)) }, young ? 3 : 5, young ? 2 : b.level ? 3 : 7, H, [1, 1], 0, t.seed, (s.roots ?? 0) * 0.8);
+  for (const b of t.limbs) if (b.level < 1) tube(T, { ...b, r: b.r.map((r) => Math.max(0.003, r * 0.74)) }, young ? 3 : 5, 3, H, [1, 1], 0, t.seed, (s.roots ?? 0) * 0.35, 0, Infinity, b.level ? undefined : bends(b, (k) => (young ? 0.07 + b.r[k] : Math.max(0.005, b.r[k] * (b.p[k][1] < 7 ? 0.08 : 0.6)))));
   if (s.bare && !young) for (const b of t.limbs) if (b.level === 1 && b.r[0] > 0.028) tube(C, b, 3, 1, H, [1, 1], 0, t.seed);
   if (t.lobes) { // ragged discs inside each mass of leaves: their shadows have no corners, and the leaves on its skin stay in the sun
     const g = new Random(t.seed + 5), many = young ? 2 : 5, disc = (c: V3, r: number, lo: number, hi: number) => { const N = unit([g.range(-1, 1), g.range(-0.2, 1), g.range(-1, 1)]), x = side(N), y = cross3(N, x), b = C.count, m = 7, a0 = g.range(0, 6.28); C.vert(c[0], c[1], c[2], N[0], N[1], N[2], 0, 0, 0, 0, 1, 0); for (let k = 0; k < m; k++) { const a = a0 + (k / m) * 6.2832, q = r * g.range(lo, hi), p = add(add(c, x, Math.cos(a) * q), y, Math.sin(a) * q); C.vert(p[0], p[1], p[2], N[0], N[1], N[2], 0, 0, 0, 0, 1, 0); } for (let k = 0; k < m; k++) C.tri(b, b + 1 + k, b + 1 + ((k + 1) % m)); }, away = (): V3 => unit([g.range(-1, 1), g.range(-1, 1), g.range(-1, 1)]);
