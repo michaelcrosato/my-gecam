@@ -164,6 +164,8 @@ export class Gpu {
         const sum: Record<string, number> = {};
         labels.forEach((l, i) => (sum[l] = (sum[l] ?? 0) + Number(t[i * 2 + 1] - t[i * 2]) / 1e6));
         for (const l in sum) this.timings[l] = this.timings[l] === undefined ? sum[l] : this.timings[l] * 0.9 + sum[l] * 0.1;
+        // Work that is done once, such as carving the noise of the clouds, is not what a picture costs: what did not run this time fades away.
+        for (const l in this.timings) if (!(l in sum) && (this.timings[l] *= 0.9) < 0.002) delete this.timings[l];
         buf.unmap();
         q.free.push(buf);
       });
