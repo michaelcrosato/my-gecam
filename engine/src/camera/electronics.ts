@@ -36,6 +36,8 @@ export class Electronics {
   /** Light the sensor gets on top: 5 in infra-red mode, when the blocking filter swings away. */
   sensitivity = 1;
   private settled = false;
+  /** Has found its exposure after a cut: from here on a viewer may look. */
+  ready = false;
   private readings = 0;
   /** What the fast gain control takes away at the moment, in stops. */
   private dip = 0;
@@ -59,8 +61,13 @@ export class Electronics {
   get distance(): number { return this.manual.focus ?? 1 / Math.max(this.focusD, 1 / 400); }
   get gainDb(): number { return clamp(this.stops * 6.02, 0, this.model.sensor.gain); }
 
+  /** Another machine, or a new tape: nothing the last one had found out about colour and distance is left. */
+  swap(model: CameraModel): void { this.model = model; this.wbK = model.electronics.preset; this.focusD = 1 / 4; this.focusV = this.hunt = this.searchFor = 0; this.reset(); }
+  /** Somebody turns the focus ring towards so many metres. */
+  turn(metres: number, dt: number): void { this.focusD += (1 / Math.max(0.3, metres) - this.focusD) * (1 - Math.exp(-dt * 7)); }
+
   /** Forget the past, as after switching on: the first reading sets exposure at once. */
-  reset(): void { this.settled = false; this.readings = 0; this.stopsV = 0; this.dip = 0; this.past.fill(NaN); this.usual = -99; }
+  reset(): void { this.settled = false; this.ready = false; this.readings = 0; this.stopsV = 0; this.dip = 0; this.past.fill(NaN); this.usual = -99; }
 
   /**
    * Camcorders have a fast gain control beside the slow loop: a shot in the dark whites out one field, and the next ones are too dark. Only a jump from one
@@ -76,7 +83,7 @@ export class Electronics {
   /** `meter` is what the sensor saw a few pictures ago and `exposure` the multiplier it was taken with. */
   update(dt: number, meter: Float32Array | undefined, exposure: number, rand: () => number): Settings {
     const { lens, sensor, electronics: e } = this.model;
-    const minStops = -2 * Math.log2(lens.fMin / lens.f) - 1.5, maxStops = sensor.gain / 6.02;
+    const minStops = -2 * Math.log2(lens.fMin / lens.f) - 1.5 - (lens.nd ?? 0), maxStops = sensor.gain / 6.02;
     const k0 = ((Math.PI * this.sensitivity) / (sensor.lux * 0.9)) * Math.max(1, sensor.shutter * 60);
     if (meter && exposure > 0) {
       let wsum = 0, r = 0, g = 0, b = 0, cw = 0, iz = 0, izw = 0, sharp = 0;
@@ -100,7 +107,7 @@ export class Electronics {
       }
       const right = Math.log2((exposure * 2 ** lo) / k0), want = clamp(right + this.bias, minStops, maxStops);
       this.usual -= dt * 0.35; if (meter !== this.read) { this.read = meter; if (this.settled && !this.model.film) this.jump(-right); }
-      if (!this.settled) { this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; }
+      if (!this.settled) { const calm = this.readings > 0 && Math.abs(want - this.stops) < 0.25; this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; this.ready ||= calm || this.settled; }
       else {
         // Second-order servo, a little under-damped: it overshoots slightly when a door opens on daylight.
         const err = want - this.stops, wn = 3 / e.aeSeconds, dead = Math.abs(err) < 0.1 ? 0 : clamp(err, -3, 3);

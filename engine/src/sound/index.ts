@@ -491,7 +491,7 @@ export class Sound implements SoundPart {
   /** Whoever carries the camera: his steps when he is not the player, his breath, his heart. */
   private body(dt: number): void {
     const h = (this.g.cam as any).holder; if (!h?.body) { this.pant(''); return; }
-    const other = h.wantsZoom !== undefined, p = this.g.player as any;
+    const other = !h.own, p = this.g.player as any;
     if (other && h.body.stepped) { const b = h.body.position as Vector3; this.contact('step', this.g.world.ground(b.x, b.z, b.y + 0.6).surface, w.copy(b), 0.3 + 0.1 * h.body.speed); }
     const fear = other ? 0 : p.fear, tired = other ? clamp((h.body.speed - 2.5) / 3, 0, 1) : p.tired ?? 0; this.pant(p.alive === false ? '' : fear > 0.28 ? 'breath_panic' : tired > 0.3 ? 'breath_run' : '', 0.35 + 0.65 * Math.max(fear, tired)); void dt;
   }

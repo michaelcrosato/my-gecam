@@ -7,6 +7,8 @@ export interface LensSpec {
   /** Largest aperture (f-number), and the smallest before the iris closes. */
   f: number;
   fMin: number;
+  /** Stops the grey filter in front of the sensor can take away in sunlight. */
+  nd?: number;
   /** Width of the light-sensitive area in millimetres. */
   sensor: number;
   /** Barrel distortion (0 none, 0.1 consumer wide end, 0.35 screw-on wide converter). */
@@ -158,7 +160,7 @@ export const MODELS = {
   },
   betacam: {
     id: 'betacam', about: 'Three-chip Betacam on a TV crew member\'s shoulder: clean, rich colour, hard edges, sky burns out softly', rate: 60,
-    lens: { fov: 58, zoom: 14, f: 1.7, fMin: 16, sensor: 8.8, barrel: 0.05, fringe: 0.0009, vignette: 0.1, scatter: 0.035, ghost: 0.0003 },
+    lens: { fov: 58, zoom: 14, f: 1.7, fMin: 16, nd: 4, sensor: 8.8, barrel: 0.05, fringe: 0.0009, vignette: 0.1, scatter: 0.035, ghost: 0.0003 },
     sensor: { chips: 3, lux: 85, gain: 21, electrons: 90000, read: 24, well: 6, colorNoise: 1, smear: 0.0005, lag: 0, comet: 0, shutter: 1 / 60 },
     electronics: { aeTarget: 0.47, aeSeconds: 0.7, aePeak: 0.12, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5400, knee: 0.85, kneeSlope: 0.12, whiteClip: 1.05, pedestal: 0.006, gamma: 0.45, saturation: 1.12, detail: [0.6, 0.45], detailWidth: 2 },
     tape: { ...vhsTape, luma: 3.2, chroma: 0.75, noise: 0.024, chromaNoise: 0.01, jitter: 0.08, wobble: 0.1, wander: 0.2, bend: 0.2, switchLines: 0, switchShift: 0, dropouts: 0.0001, chromaDelay: -0.3, phase: 0.006, peak: 0.3, border: [5, 7], lines: 0.12, lift: 0.045 },
@@ -198,7 +200,7 @@ export const MODELS = {
   },
   film16color: {
     id: 'film16color', about: 'Documentary 16 mm colour negative, transferred for television', rate: 24,
-    lens: { fov: 46, zoom: 10, f: 2.2, fMin: 22, sensor: 10.26, barrel: 0.03, fringe: 0.001, vignette: 0.2, scatter: 0.045, ghost: 0.0003 },
+    lens: { fov: 46, zoom: 10, f: 2.2, fMin: 22, nd: 3, sensor: 10.26, barrel: 0.03, fringe: 0.001, vignette: 0.2, scatter: 0.045, ghost: 0.0003 },
     sensor: { chips: 3, lux: 170, gain: 10, electrons: 1e6, read: 0, well: 14, colorNoise: 1, smear: 0, lag: 0, comet: 0, shutter: 1 / 48 },
     electronics: { aeTarget: 0.44, aeSeconds: 2.5, aePeak: 0.05, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 6200, knee: 1, kneeSlope: 1, whiteClip: 1, pedestal: 0, gamma: 0.45, saturation: 1.2, detail: [0, 0], detailWidth: 2 },
     film: { mono: false, contrast: 1.0, grain: 0.022, grainSize: 1.9, halation: 0.032, weave: 0.6, flicker: 0.015, dust: 0.06, scratch: 0.03, base: 0.008, white: 0.96 },

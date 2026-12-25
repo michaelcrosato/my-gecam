@@ -1,4 +1,4 @@
-import { Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import { Box3, Matrix4, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Game, Person, Route, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
@@ -12,6 +12,10 @@ const QUIET: Shake = { A: [0.12, 0.1, 0], lo: [0.4, 0.4, 0.4], hi: [6, 6, 6] };
 export interface Holder {
   step(dt: number, eye: Eye): void;
   hit(strength: number): void;
+  /** After a hard cut he is there already. */
+  fresh?(): void;
+  /** What he films now, for whoever turns the focus ring. */
+  subject?: Vector3 | null;
   shake: number;
   /** Handling noise for the microphone, 0..1. */
   handling: number;
@@ -21,6 +25,8 @@ export interface Holder {
   orbit?(turn: number): void;
   /** Asks him to look at something for a while. */
   attend?(what: Target | Vector3, o: Notice): void;
+  /** Brings a long lens of his own, up to this many times, whatever the machine has. */
+  readonly tele?: number;
   /** Zoom this holder wants right now, or null when it leaves the lens alone. */
   wantsZoom?: number | null;
   /** The body carrying the camera, for footsteps and breath; none for brackets. */
@@ -95,6 +101,7 @@ export class Held implements Holder {
     v.set(c.position.x, at.y, c.position.z); w.subVectors(at, v); const far = w.length(), hit = far > 0.15 ? this.g.world.ray(v, w, far + 0.12, { people: false }) : null; if (hit) at.copy(v).addScaledVector(w, Math.max(0, hit.distance - 0.12) / far);
     return at;
   }
+  fresh(): void { this.motion.restart(); this.who = null; }
   private flip = 1;
   hit(s: number): void { this.flip = -this.flip; this.motion.hit(s * 5, s * 2 * this.flip, s * 2.5); }
 }
@@ -137,6 +144,7 @@ export class Stand implements Holder {
   private t = 0;
   /** How fast the subject moves across, in radians per second, and where it was: an operator swings along instead of trailing behind. */
   private rate = [0, 0];
+  subject: Vector3 | null = null;
   private was: [number, number] | null = null;
   constructor(at: Vector3, look: Target | Vector3, o: { human: boolean; sweep?: number; aim?: [number, number] }, seed: number) {
     this.at = at; this.look = look; this.sweep = (o.sweep ?? 0) * RAD;
@@ -146,12 +154,13 @@ export class Stand implements Holder {
   get shake() { return this.motion.shake; }
   set shake(x: number) { this.motion.shake = x; }
   get handling() { return this.motion.handling * 0.3; }
+  fresh(): void { this.motion.restart(); this.was = null; this.rate = [0, 0]; }
   private notice: { what: Target | Vector3; from: number; until: number } | null = null;
-  attend(what: Target | Vector3, o: Notice): void { this.notice = { what, from: this.t + o.delay, until: this.t + o.delay + o.seconds }; }
+  attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.t) { old.until = this.t + o.delay + o.seconds; return; } this.notice = { what, from: this.t + o.delay, until: this.t + o.delay + o.seconds }; }
   step(dt: number, eye: Eye): void {
     this.t += dt;
     if (this.notice && this.t > this.notice.until) this.notice = null; const look = this.notice && this.t > this.notice.from ? this.notice.what : this.look;
-    const p = look instanceof Vector3 ? v.copy(look) : placeOf(look, v).add(w.set(0, 1.2, 0));
+    const p = look instanceof Vector3 ? v.copy(look) : placeOf(look, v).add(w.set(0, this.middle(look), 0)); (this.subject ??= new Vector3()).copy(p);
     const h = headingTo(this.at, p), e = pitchTo(this.at, p), [w0, z0] = this.motion.spec.aim, lag = (2 * z0) / w0, k = 1 - Math.exp(-dt * 10);
     if (this.was) { let d = h - this.was[0]; d -= Math.round(d / (2 * Math.PI)) * 2 * Math.PI; const u = d / dt, up = (e - this.was[1]) / dt; if (Math.abs(u) > 7) this.rate = [0, 0]; else { this.rate[0] += (u - this.rate[0]) * k; this.rate[1] += (up - this.rate[1]) * k; } }
     this.was = [h, e];
@@ -161,6 +170,12 @@ export class Stand implements Holder {
     eye.position.copy(this.at).add(w.copy(this.motion.position).sub(this.at)); eye.quaternion.copy(this.motion.quaternion);
   }
   hit(s: number): void { this.motion.hit(s * 1.2); }
+  private tall = new WeakMap<object, number>();
+  /** How far above its foot a thing has its middle; people are looked at in the chest, wherever that is now. */
+  private middle(t: Target): number {
+    if (typeof (t as Person).joint === 'function') return (t as Person).joint('chest').getWorldPosition(new Vector3()).y - t.position.y;
+    let h = this.tall.get(t); if (h === undefined) { const o = ((t as any).object ?? t) as Object3D, b = o.isObject3D ? new Box3().setFromObject(o) : null; h = b && !b.isEmpty() ? (b.min.y + b.max.y) / 2 - placeOf(t, new Vector3()).y : 1.2; this.tall.set(t, h); } return h;
+  }
 }
 
 export interface FilmStyle {
@@ -199,6 +214,7 @@ export class Operator implements Holder {
   readonly motion: BodyMotion;
   readonly position = new Vector3();
   wantsZoom: number | null = 1;
+  subject: Vector3 | null = null;
   /** Seconds the subject has been out of sight. */
   lost = 0;
   private g: Game;
@@ -248,10 +264,11 @@ export class Operator implements Holder {
   private order: { angle: number; until: number } | null = null;
   orbit(turn: number): void { const now = this.order && this.time < this.order.until ? this.order.angle : headingTo(this.seen, this.position); this.order = { angle: now + turn, until: this.time + 6 }; this.scout = Math.min(this.scout, 0.12); }
   private notice: { what: Target | Vector3; from: number; until: number; shot: 0 | 1 | 2 } | null = null;
-  attend(what: Target | Vector3, o: Notice): void { this.notice = { what, from: this.time + o.delay, until: this.time + o.delay + o.seconds, shot: o.shot }; }
+  attend(what: Target | Vector3, o: Notice): void { const old = this.notice; if (old && old.what === what && old.until > this.time) { old.until = this.time + o.delay + o.seconds; return; } this.notice = { what, from: this.time + o.delay, until: this.time + o.delay + o.seconds, shot: o.shot }; }
   /** Does he film this one already? Then another way of filming needs no other cameraman: he walks there. */
+  fresh(): void { this.started = false; this.motion.restart(); }
   films(who: Target, hold: HoldId): boolean { return this.who === who && this.s.hold === hold; }
-  change(style: FilmStyle): void { this.s = style; this.order = null; this.think = 0; this.scout = 0; this.goal = null; }
+  change(style: FilmStyle): void { if (JSON.stringify(style) === JSON.stringify(this.s)) return; this.s = style; this.order = null; this.think = 0; this.scout = 0; this.goal = null; }
   /** Seconds that something drawn but not solid, such as branches, has been in front of the subject. */
   private veiled = 0; private peek = 0; private asked = 0;
 
@@ -263,7 +280,7 @@ export class Operator implements Holder {
   }
   /** Room for a person with a camera, on the subject's floor, with a free view of face and hips? Puts `p` on the ground. */
   private good(p: Vector3, of: Vector3): boolean {
-    const W = this.g.world, q = W.ground(p.x, p.z, of.y + 1.2), a = new Vector3(), b = new Vector3(), skip = [(this.who as any).object ?? this.who, this.who];
+    const W = this.g.world, q = W.ground(p.x, p.z, of.y + 1.2), a = new Vector3(), b = new Vector3(), skip = [(this.who as any).object ?? this.who, this.who, (this.who as any).riding];
     if ((q as any).none || Math.abs(q.y - of.y) > 1.4) return false;
     p.y = q.y; a.set(p.x, p.y + 1.5, p.z);
     for (const [x, z] of ROUND) if (!W.sees(a, b.set(p.x + x * 0.45, p.y + 1.35, p.z + z * 0.45))) return false;
@@ -291,7 +308,7 @@ export class Operator implements Holder {
     // Eyes and hands are late.
     this.past.push({ p: v.clone(), t: this.time });
     while (this.past.length > 2 && this.past[1].t < this.time - this.s.late) this.past.shift();
-    const head = w.set(this.position.x, this.position.y + 1.55, this.position.z).clone(), visible = this.g.world.sees(head, v.clone().setY(v.y + 1.25), [(this.who as any).object ?? this.who]);
+    const head = w.set(this.position.x, this.position.y + 1.55, this.position.z).clone(), visible = this.g.world.sees(head, v.clone().setY(v.y + 1.25), [(this.who as any).object ?? this.who, (this.who as any).riding]);
     if (visible) { this.lost = 0; this.seenV.lerp(moved, 1 - Math.exp(-dt * 6)); this.seen.copy(this.past[0].p); } else { this.lost += dt; if (this.lost < 1.2) this.seen.addScaledVector(this.seenV, dt); else if (this.lost > 2.4) this.seen.lerp(v, 1 - Math.exp(-dt * 1.5)); }
 
     if ((this.peek -= dt) <= 0) { this.peek = 0.25; this.veiled = visible && inView(this.g, head, w.copy(v).setY(v.y + 1.4), 0.5, this.who) ? 0 : this.veiled + 0.25; }
@@ -343,9 +360,9 @@ export class Operator implements Holder {
     if (far > 40 || this.lost > 5) { this.started = false; this.lost = 0; this.onCut(); } // left hopelessly behind, or walled in: the programme cuts to where the crew caught up
 
     // Aim: chest or face, a little ahead of somebody who moves.
-    const person = eyes ? typeof (eyes.what as Person).joint === 'function' : true, tall = person ? ((this.who as any).height ?? 1.75) * (shot === 2 ? 0.87 : shot === 1 ? 0.78 : 0.68) : eyes!.what instanceof Vector3 ? 0 : 0.2, aim = w.set(on.x, on.y + tall, on.z);
+    const person = eyes ? typeof (eyes.what as Person).joint === 'function' : true, tall = person ? ((this.who as any).height ?? 1.75) * (shot === 2 ? 0.87 : shot === 1 ? 0.78 : 0.68) : eyes!.what instanceof Vector3 ? 0 : 0.2, aim = w.set(on.x, on.y + tall, on.z), body = (eyes ? eyes.what : this.other ?? this.who) as Person; if (typeof body.joint === 'function') { const h = body.joint('head').getWorldPosition(new Vector3()).y - on.y, c = body.joint('chest').getWorldPosition(new Vector3()); aim.set(on.x + (c.x - body.position.x), on.y + Math.max(0.15, h * (shot === 2 ? 0.96 : shot === 1 ? 0.86 : 0.75)), on.z + (c.z - body.position.z)); } // whoever sits, lies or has been shot is filmed where he is
     const across = eyes ? 0 : Math.sin(wrap(Math.atan2(this.seenV.x, -this.seenV.z) - headingTo(this.position, aim))) * Math.min(1, speed / 3);
-    this.c.heading = headingTo(this.position, aim) + this.lead.step(across * 7 * RAD, dt);
+    (this.subject ??= new Vector3()).copy(aim); this.c.heading = headingTo(this.position, aim) + this.lead.step(across * 7 * RAD, dt);
     this.c.pitch = pitchTo(v.set(this.position.x, this.position.y + this.motion.spec.height, this.position.z), aim);
     this.c.speed = Math.hypot(this.vel.x, this.vel.z);
     if (this.lost > 1.5) this.c.heading += Math.sin(this.time * 1.7) * 0.35; // looks about
@@ -364,6 +381,7 @@ export interface TrackCamera { position: Vector3; from: number; to: number }
  * from which nothing hides the road. When something gets in the way all the same, the director cuts to another camera.
  */
 export class Trackside implements Holder {
+  readonly tele = 16;
   shake = 1;
   handling = 0;
   wantsZoom: number | null = 4;
@@ -378,6 +396,7 @@ export class Trackside implements Holder {
   private blind = 0;
   private look = 0;
   private tight = 9;
+  subject: Vector3 | null = null;
   private rng: Random;
   constructor(g: Game, route: Route, who: () => Target, every: number, rng: Random, onCut: () => void) {
     this.g = g; this.route = route; this.who = who; this.onCut = onCut; this.rng = rng;
@@ -430,7 +449,7 @@ export class Trackside implements Holder {
       this.now = best; this.held = 0; this.blind = 0; this.tight = this.rng.pick([7, 9, 9, 12, 16]);
       this.stand = new Stand(this.post(best), t, { human: true, aim: [8, 0.95] }, best + 1); this.stand.shake = this.shake; this.onCut();
     } else if (this.stand) (this.stand as any).look = t;
-    this.stand!.step(dt, eye);
+    this.stand!.step(dt, eye); this.subject = this.stand!.subject;
     this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / this.tight));
   }
   hit(): void {}
@@ -483,14 +502,16 @@ export class Dropped implements Holder {
 
 /** From a helicopter: long lens, slow orbit, the whole cabin humming. Between tall buildings the pilot goes where the subject can be seen: along the road, or steeply above it. */
 export class Helicopter implements Holder {
+  readonly tele = 16;
   shake = 1;
   handling = 0.35;
+  subject: Vector3 | null = null;
   wantsZoom: number | null = 5;
   private who: Target;
   private o: { height: number; distance: number };
   private t: number;
   private at = new Vector3();
-  private aim = [new Spring(2.6, 0.8), new Spring(2.6, 0.8)];
+  private aim = [new Spring(6, 0.95), new Spring(6, 0.95)];
   private rng: Random;
   private started = false;
   private g: Game;
@@ -500,6 +521,7 @@ export class Helicopter implements Holder {
   private look = 0;
   private last = new Vector3();
   private vel = new Vector3();
+  private was: [number, number] | null = null; private turn = [0, 0];
   /** Seconds without a view of the subject (a tunnel): the operator pulls back and waits. */
   private blind = 0;
   constructor(g: Game, who: Target, o: { height: number; distance: number }, rng: Random) { this.g = g; this.who = who; this.o = o; this.rng = rng; this.t = rng.range(0, 60); this.bearing = this.t * 0.055; this.rise = Math.atan2(o.height, o.distance); }
@@ -524,12 +546,13 @@ export class Helicopter implements Holder {
     const goal = this.spot(p, this.bearing, this.rise, w); goal.y += Math.sin(this.t * 0.4) * 3;
     if (!this.started) { this.at.copy(goal); this.aim[0].jump(headingTo(goal, p)); this.aim[1].jump(pitchTo(goal, p)); this.started = true; }
     this.at.addScaledVector(this.vel, dt * 0.9).lerp(goal, 1 - Math.exp(-dt * 0.7));
-    const h = headingTo(this.at, p);
+    const h = headingTo(this.at, p), e = pitchTo(this.at, p), lag = (2 * this.aim[0].z) / this.aim[0].w; // swings along with what moves steadily, or the long lens would trail behind it
+    if (this.was) { this.turn[0] += (wrap(h - this.was[0]) / dt - this.turn[0]) * (1 - Math.exp(-dt * 6)); this.turn[1] += ((e - this.was[1]) / dt - this.turn[1]) * (1 - Math.exp(-dt * 6)); } this.was = [h, e];
     if (Math.abs(h - this.aim[0].x) > Math.PI) this.aim[0].x += Math.round((h - this.aim[0].x) / (2 * Math.PI)) * 2 * Math.PI;
-    const k = this.shake * RAD, y = this.aim[0].step(h, dt) + k * (0.14 * Math.sin(this.t * 0.9) + 0.03 * Math.sin(this.t * 34) + 0.05 * this.rng.bell()), x = this.aim[1].step(pitchTo(this.at, p), dt) + k * (0.1 * Math.sin(this.t * 1.3 + 1) + 0.03 * Math.sin(this.t * 41));
+    const k = this.shake * RAD, y = this.aim[0].step(h + this.turn[0] * lag, dt) + k * (0.14 * Math.sin(this.t * 0.9) + 0.03 * Math.sin(this.t * 34) + 0.05 * this.rng.bell()), x = this.aim[1].step(e + this.turn[1] * lag, dt) + k * (0.1 * Math.sin(this.t * 1.3 + 1) + 0.03 * Math.sin(this.t * 41));
     eye.position.copy(this.at);
     eye.quaternion.setFromAxisAngle(UP, -y).multiply(q.setFromAxisAngle(w.set(1, 0, 0), x)).multiply(q.setFromAxisAngle(w.set(0, 0, 1), k * 1.2 * Math.sin(this.t * 0.3)));
-    this.wantsZoom = this.blind > 1 ? 1.6 : Math.min(16, Math.max(2, this.at.distanceTo(p) / 14));
+    (this.subject ??= new Vector3()).copy(p); this.wantsZoom = this.blind > 1 ? 1.6 : Math.min(16, Math.max(2, this.at.distanceTo(p) / 14));
   }
   hit(): void {}
 }

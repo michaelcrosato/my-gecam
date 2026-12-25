@@ -107,7 +107,7 @@ export class Session {
     void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
     this.bot = demo ? new Bot(g) : null;
-    if (g.cam.holder) g.cam.holder.shake = this.settings.value.shake;
+    if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
     this.engine.step();
     await this.engine.warmUp();

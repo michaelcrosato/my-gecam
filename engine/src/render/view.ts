@@ -52,10 +52,13 @@ export class View {
   }
 
   /** Swaps the machine: another lens, sensor and tape from the next picture on. */
-  setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.model = model; this.electronics.reset(); }
+  setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.swap(model); }
 
+  private cutAt = 0;
+  /** The first pictures after a cut are for the light meter: a camera in a studio is ready before it goes on air. */
+  get settling(): boolean { return !this.electronics.ready && this.index - this.cutAt < 9; }
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
-  cut(): void { this.fresh = true; this.lighting.reset(); this.air.restart(); this.electronics.reset(); this.recorder.cut(); }
+  cut(): void { this.fresh = true; this.cutAt = this.index; this.lighting.reset(); this.air.restart(); this.electronics.reset(); this.recorder.cut(); }
 
   /** Poses the camera; call after the electronics decided the field of view for this picture. */
   private aim(position: Object3D['position'], rotation: Object3D['quaternion'], fov: number): void {
@@ -78,7 +81,7 @@ export class View {
 
   /** Records one picture and submits it. The scene sync must already have run for this picture. */
   record(world: World3, position: Object3D['position'], rotation: Object3D['quaternion'], dt: number, time: number, rand: () => number): { settled: Promise<void> } {
-    const s = (this.settings = this.electronics.update(dt, this.recorder.meter, this.recorder.meterExposure, rand));
+    const s = (this.settings = this.electronics.update(dt, this.recorder.meterIndex >= this.cutAt ? this.recorder.meter : undefined, this.recorder.meterExposure, rand)); // what the meter saw before a cut says nothing about the new place
     this.aim(position, rotation, s.fov);
     motion.current.value.copy(this.current);
     motion.previous.value.copy(this.previous);
@@ -100,7 +103,7 @@ export class View {
     }
     if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
     this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch }, s, this.index, time);
-    const back = this.recorder.readMeter(enc), stamps = this.gpu.resolveTimings(enc);
+    const back = this.recorder.readMeter(enc, this.index), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();
     this.index++;

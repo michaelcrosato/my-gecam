@@ -63,6 +63,8 @@ export class Engine {
   time = 0;
   tick = 0;
   rng: Random;
+  /** For what happens once per picture, such as a lens that hunts: the game's own chance must not depend on how many pictures are taken. */
+  private dice = new Random(1);
   scripts = new Scripts();
   /** Brightness of the whole picture, for fades. */
   fade = 1;
@@ -142,7 +144,7 @@ export class Engine {
   /** Records one picture with the main camera (and any extra ones) and shows it. */
   draw(): Promise<void> {
     this.pictureDebt = Math.min(this.pictureDebt - 1, 1);
-    const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.rng.next;
+    const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next;
     for (const s of this.systems.values()) s.frame?.(dt);
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
@@ -152,7 +154,7 @@ export class Engine {
     const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, wet: this.wet, heat: this.heat };
     waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
-    this.show();
+    if (!this.view.settling) this.show();
     rememberPlaces(this.scene);
     return Promise.all(waits).then(() => undefined);
   }
@@ -224,8 +226,8 @@ export class Engine {
     this.sky.backdrop = null; this.sky.flash = 0; this.sky.drift[0] = this.sky.drift[1] = 0;
     this.wet = 0;
     this.heat = 0;
-    this.rng = new Random(seed);
-    this.time = this.tick = 0;
+    this.rng = new Random(seed); this.dice = this.rng.fork('camera');
+    this.time = this.tick = 0; this.eye.position.set(0, 1.6, 0); this.eye.quaternion.identity();
     this.still = null;
     this.fade = 1;
     this.pictureDebt = 1;

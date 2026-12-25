@@ -157,6 +157,9 @@ export class BodyMotion {
     this.hands = [0, 1, 2].map((i) => new Tremble(this.rng.fork('h' + i)));
   }
 
+  /** The next step starts looking where the carrier looks: after a hard cut. */
+  restart(): void { this.started = false; }
+
   /** A shove: gunshot, landing, collision. Degrees per second for tilt, pan, roll. */
   hit(tilt: number, pan = 0, roll = 0): void {
     this.knock[0].kick(tilt * DEG * 12);

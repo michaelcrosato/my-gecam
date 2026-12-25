@@ -67,7 +67,7 @@ function hook(s: Session): void {
         if (s.run.over) { if (tail === 0) break; n = Math.min(n, i + tail); tail = 0; } // a second of aftermath, then the run is done
         s.step();
         if (i === from && from > 0) s.engine.view.electronics.reset();
-        if (i >= from && s.engine.due) await s.engine.draw(); else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (i >= from && s.engine.due) { await s.engine.draw(); const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.view.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
         if (i % 240 === 239) await new Promise((r) => setTimeout(r));
       }
       return this.status();

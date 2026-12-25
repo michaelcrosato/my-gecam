@@ -25,14 +25,18 @@ class Rig {
   protected zoomTo = 1;
   protected seed = 1;
   constructor(g: Game, view: View, eye: Eye) { this.g = g; this.view = view; this.eye = eye; }
-  protected set(h: Holder): void { h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = 1; }
+  /** The game has set the zoom itself. */
+  protected byHand = false;
+  protected set(h: Holder): void { this.byHand = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = 1; }
   protected target(x: Target | Place, where: string): Target | Vector3 {
     if (isTarget(x)) return x;
+    if (x === null) fail(where, 'the target is null: the player has no body to film', "give him one: g.player.walk({ as: 'man_checked_shirt' }).");
     if (Array.isArray(x) || (x as any) instanceof Vector3) return this.g.world.point(x as Place);
     fail(where, `the target is ${x === undefined ? 'missing' : typeof x}`, 'pass a person, a vehicle, a three.js object or a place like [3, 1.5, -8].');
   }
   mount(on: Vehicle | Object3D, at: string | [number, number, number], o: { look?: [number, number]; fov?: number; stiff?: number } = {}): void {
-    const v = options('cam.mount', o, { look: ['array', [0, 0]], fov: 'positive?', stiff: ['number', 0.6] }), car = (on as any)?.isObject3D ? null : (on as Vehicle);
+    const v = options('cam.mount', o, { look: ['array', [0, 0]], fov: 'positive?', stiff: ['number', 0.6] }), car = (on as any)?.isObject3D || !(on as any)?.controls ? null : (on as Vehicle), man = !car && typeof (on as any)?.joint === 'function' ? (on as unknown as Person) : null;
+    if (man) fail('cam.mount', `${man.name} is a person, not a vehicle`, `hang it on a joint, a person's front is +Z: g.cam.mount(${man.name.toLowerCase()}.joint('head'), [0, 0.12, 0.15], { look: [180, 0] }).`);
     if (!on || (!car && !(on as any).isObject3D)) fail('cam.mount', 'there is nothing to mount on', 'pass a vehicle from g.vehicles.add() or a three.js object first.');
     let base = car ? car.object : (on as Object3D), where = new Vector3();
     if (typeof at === 'string') { if (!car) fail('cam.mount', `"${at}" is a mount name, but this is not a vehicle`, 'give the point in the object\'s own space instead: [x, y, z].'); base = car.mount(at); } else where.fromArray(at);
@@ -41,22 +45,32 @@ class Rig {
   }
   tripod(at: Place, look: Target | Place): void { const p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 1.5; this.set(new Stand(p, this.target(look, 'cam.tripod'), { human: true }, this.seed++)); }
   wall(at: Place, look: Place, o: { pan?: number } = {}): void { const v = options('cam.wall', o, { pan: ['number', 0] }), p = this.g.world.point(at); if (Array.isArray(at) && at.length === 2) p.y += 2.8; this.set(new Stand(p, this.target(look, 'cam.wall'), { human: false, sweep: v.pan }, this.seed++)); }
-  film(who: Target, o: { style?: string; distance?: number; side?: string } = {}): void {
+  film(who: Target | null, o: { style?: string; distance?: number; side?: string } = {}): void {
     const v = options('cam.film', o as any, { style: ['cops|news|home|documentary|sports|sneak', 'documentary'], distance: 'positive?', side: 'behind|front|any?' });
-    const t = this.target(who, 'cam.film');
+    const t = this.target(who as Target, 'cam.film');
     if (t instanceof Vector3) fail('cam.film', 'the subject is a fixed place', 'film a person, a vehicle or an object; for a place use cam.tripod.');
     const style = { ...FILM[v.style], ...(v.distance ? { distance: v.distance } : {}), ...(v.side ? { side: v.side } : {}) }, now = this.holder;
     if (!this.cutting && now instanceof Operator && now.films(t, style.hold)) return now.change(style); // the same man walks to where he can film it that way
-    this.set(new Operator(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => this.view.cut()));
+    this.set(new Operator(this.g, t, style, this.seed++, this.g.rng.fork('operator' + this.seed), () => { this.late = true; }));
   }
   helicopter(who: Target, o: { height?: number; distance?: number } = {}): void { const v = options('cam.helicopter', o, { height: ['positive', 90], distance: ['positive', 140] }), t = this.target(who, 'cam.helicopter'); this.set(new Helicopter(this.g, t instanceof Vector3 ? { position: t } : t, v, this.g.rng.fork('heli'))); }
-  trackside(route: Route, who: Target | (() => Target), o: { every?: number } = {}): void { const v = options('cam.trackside', o, { every: ['positive', 160] }); this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => this.view.cut())); }
+  trackside(road: Route | { route: Route }, who: Target | (() => Target), o: { every?: number } = {}): void {
+    const v = options('cam.trackside', o, { every: ['positive', 160] }), route = ((road as any)?.route ?? road) as Route; if (typeof route?.at !== 'function' || typeof (route as any).nearest !== 'function') fail('cam.trackside', 'the first thing is no road', 'pass the road, then the car: g.cam.trackside(track.route, car).');
+    if (typeof who !== 'function') this.target(who, 'cam.trackside');
+    this.set(new Trackside(this.g, route, typeof who === 'function' ? (who as () => Target) : () => who as Target, v.every, this.g.rng.fork('trackside'), () => { this.late = true; })); }
   protected cutting = false;
+  /** The programme has gone over to another camera in this step: cut as soon as that one is in place. */
+  protected late = false;
   attend(what: Target | Place, o: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number } = {}): void {
     const v = options('cam.attend', o, { seconds: ['positive', 3], shot: ['wide|medium|close', 'medium'], delay: ['number', 0.3] }), t = this.target(what, 'cam.attend');
     this.holder?.attend?.(t, { seconds: v.seconds, delay: v.delay, shot: v.shot === 'close' ? 2 : v.shot === 'medium' ? 1 : 0 });
   }
-  cut(change: () => void): void { this.cutting = true; try { change(); } finally { this.cutting = false; } this.holder?.step(1 / 60, this.eye); this.view.cut(); }
+  cut(change: () => void): void { const was = this.holder; this.cutting = true; try { change(); } finally { this.cutting = false; } if (this.holder === was) this.holder?.fresh?.(); this.holder?.step(1 / 60, this.eye); this.over(); }
+  /** The other shot begins: with the lens where it belongs, not on its way there. */
+  protected over(): void { this.view.electronics.zoom = this.wanted; this.view.cut(); }
+  /** The longest lens there is: the machine's own zoom, or what the man on the tower or in the helicopter has brought. */
+  private get longest(): number { return Math.max(1, this.view.model.lens.zoom, this.holder?.tele ?? 0); }
+  private get wanted(): number { return Math.min((this.byHand ? null : this.holder?.wantsZoom) ?? this.zoomTo, this.longest); }
   zoom(times: number, o: { snap?: boolean } = {}): void {
     if (!(times > 0) || !Number.isFinite(times)) fail('cam.zoom', `the zoom is ${times}`, '1 is the widest, 8 is eight times closer.');
     // Below 1 is a wide converter screwed on the front; its distortion comes with it.
@@ -68,9 +82,16 @@ class Rig {
   get handed(): boolean { return this.g.time - this.by < 1.5; }
   /** Where the zoom motor is going. */
   get zooming(): number { return this.zoomTo; }
-  motor(times: number): void { this.zoomTo = Math.min(Math.max(times, 0.55), Math.max(this.view.model.lens.zoom, 1)); if (this.holder) this.holder.wantsZoom = null; }
+  motor(times: number): void { this.zoomTo = Math.min(Math.max(times, 0.55), this.longest); this.byHand = true; } // whoever films leaves the lens alone until somebody else takes over
+  private ring = 0;
+  /** Betacam and film have no autofocus: whoever films turns the ring, on his subject, or on what the middle of the picture shows. */
+  private pull(dt: number): void {
+    const e = this.view.electronics, m = this.view.model; if (m.electronics.afSeconds > 0 || !(m.lens.zoom > 6) || e.manual.focus !== undefined) return;
+    const p = this.holder?.subject; if (p) this.ring = p.distanceTo(this.eye.position); else if (this.g.engine.tick % 6 === 0 || !this.ring) this.ring = this.g.world.ray(this.eye.position, new Vector3(0, 0, -1).applyQuaternion(this.eye.quaternion), 120)?.distance ?? 120;
+    e.turn(this.ring, dt);
+  }
   protected lens(dt: number): void {
-    const e = this.view.electronics, want = Math.min(this.holder?.wantsZoom ?? this.zoomTo, Math.max(1, this.view.model.lens.zoom)), k = Math.log(want / e.zoom), max = 0.9 * dt; // a servo zoom: about a second per doubling
+    this.pull(dt); const e = this.view.electronics, k = Math.log(this.wanted / e.zoom), max = 0.9 * dt; // a servo zoom: about a second per doubling
     e.zoom *= Math.exp(Math.max(-max, Math.min(max, k * 6 * dt)));
   }
 }
@@ -79,7 +100,7 @@ class InsetRig extends Rig implements Inset {
   on = true;
   constructor(g: Game, view: View, eye: Eye) { super(g, view, eye); }
   get texture(): GPUTexture { return this.view.recorder.picture; }
-  run(dt: number): void { if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); this.lens(dt); }
+  run(dt: number): void { if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
 }
 
 /** The recording camera: what the player sees is what it sees. */
@@ -97,6 +118,7 @@ export class Cam extends Rig implements CamPart {
     this.infra = new Lamp({ kind: 'spot', lm: 26, kelvin: 6500, angle: 64, soft: 1, radius: 0.02 });
     this.infra.on = false;
     g.scene.add(this.infra);
+    this.view.electronics.swap(this.view.model);
     this.view.electronics.manual = {};
     this.view.electronics.zoom = 1;
     this.view.electronics.bias = 0;
@@ -107,10 +129,11 @@ export class Cam extends Rig implements CamPart {
   }
   get position() { return this.eye.position; }
   get quaternion() { return this.eye.quaternion; }
-  get fov() { return ((this.view.settings?.fov ?? 1) * 180) / Math.PI; }
+  get fov() { return (2 * Math.atan(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / this.view.electronics.zoom) * 180) / Math.PI; }
 
-  use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) this.lamp = this.lamp; }
+  use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) { const { on, level } = this.top; this.g.scene.remove(this.top); this.top = null; this.lamp = on; this.top!.level = level; } } // another machine has another lamp
   held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++)); if (lifted) this.lift = { p: this.eye.position.clone(), q: this.eye.quaternion.clone(), t: 0 }; }
+  protected set(h: Holder): void { this.lift = null; super.set(h); }
   /** Picked up from the floor: hands and picture need a moment to come up. */
   private lift: { p: Vector3; q: Quaternion; t: number } | null = null;
   drop(o: { push?: [number, number, number] } = {}): void {
@@ -121,7 +144,7 @@ export class Cam extends Rig implements CamPart {
   get capped(): boolean { return this.cap; }
   set capped(on: boolean) { this.cap = on; this.view.electronics.sensitivity = on ? 1e-7 : this.night ? 5 : 1; }
   private cap = false;
-  focus(on: number | Target | null): void { if (typeof on === 'number' && !(on > 0)) fail('cam.focus', `the distance is ${on}`, 'give metres above 0, a target, or null for autofocus.'); this.focusOn = on; if (on === null) this.view.electronics.manual.focus = undefined; }
+  focus(on: number | Target | null): void { if (typeof on === 'number' && !(on > 0)) fail('cam.focus', `the distance is ${on}`, 'give metres above 0, a target, or null for autofocus.'); this.focusOn = on === null || typeof on === 'number' ? on : ((t) => (t instanceof Vector3 ? { position: t } : t))(this.target(on as Target, 'cam.focus')); if (on === null) this.view.electronics.manual.focus = undefined; }
   get exposure(): number { return this.view.electronics.bias; }
   set exposure(stops: number) { if (!(Math.abs(stops) <= 4)) fail('cam.exposure', `the correction is ${stops}`, 'give stops from -4 to 4: 1 lets in twice the light, -1 half, 0 leaves it to the camera.'); this.view.electronics.bias = stops; }
   get balance(): number | null { return this.view.electronics.manual.kelvin ?? null; }
@@ -130,6 +153,7 @@ export class Cam extends Rig implements CamPart {
   private seat = 0;
   views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void {
     if (!Array.isArray(list) || !list.length) fail('cam.views', 'there are no views to step through', "list mounts and functions: g.cam.views(car, ['driver', 'bumper', () => g.cam.helicopter(car)]).");
+    for (const x of list) if (typeof x === 'string') { if (!(on as any)?.controls) fail('cam.views', `"${x}" is a mount name, but this is not a vehicle`, "give points in the object's own space instead: [x, y, z]."); (on as Vehicle).mount(x); } // a misspelt one is found now, not when a player first presses the button
     this.seats = list.map((x) => (typeof x === 'function' ? x : () => this.mount(on, x))); this.seat = 0; this.cut(this.seats[0]);
   }
   get lamp(): boolean { return !!this.top?.on; }
@@ -143,8 +167,10 @@ export class Cam extends Rig implements CamPart {
   /** The step in which night shot was last switched: when the game does it, the player's fingers do not do it again. */
   nightAt = -1;
   set nightShot(on: boolean) { this.nightAt = this.g.engine.tick; this.night = on; this.infra.on = on; this.view.recorder.night = on ? 1 : 0; this.view.electronics.sensitivity = this.cap ? 1e-7 : on ? 5 : 1; }
-  shake(strength: number): void { this.holder?.hit(strength); }
-  glitch(strength: number, seconds = 0.4): void { this.damage = Math.max(this.damage, Math.min(1, strength)); this.damageLeft = Math.max(this.damageLeft, seconds); }
+  shake(strength: number): void { if (!Number.isFinite(strength)) fail('cam.shake', `the strength is ${strength}`, 'give a number: 0.2 is a bump, 1 a hard hit.'); this.holder?.hit(Math.min(6, strength)); }
+  glitch(strength: number, seconds = 0.4): void { const s = Math.min(1, strength); if (!(s > 0)) return; if (s < this.damage) return void (this.next = { s, seconds, at: this.g.time }); this.damageLeft = s > this.damage ? seconds : Math.max(this.damageLeft, seconds); this.damage = s; }
+  /** The latest weaker trouble: takes over when the stronger one is through. */
+  private next: { s: number; seconds: number; at: number } | null = null;
   stamp(style: StampSpec['style'] | null, o: { corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] } = {}): void {
     if (style === null) { this.stampSpec = null; return; }
     if (!['camcorder', 'dashcam', 'cctv', 'bodycam'].includes(style)) choose('cam.stamp', 'stamp style', style, { camcorder: 1, dashcam: 1, cctv: 1, bodycam: 1 });
@@ -152,12 +178,13 @@ export class Cam extends Rig implements CamPart {
     void this.g.ui;
   }
   inset(o: { corner?: 'tl' | 'tr' | 'bl' | 'br'; size?: number; border?: boolean } = {}): Inset {
-    const v = options('cam.inset', o, { corner: ['tl|tr|bl|br', 'bl'], size: ['positive', 0.36], border: ['boolean', true] }), e = this.g.engine;
+    if (this.view.model.film) fail('cam.inset', 'film has no picture in picture', "record on tape (camera: 'betacam'), or cut between cameras: g.cam.cut(() => ...).");
+    const v = options('cam.inset', o, { corner: 'tl|tr|bl|br?', size: ['positive', 0.36], border: ['boolean', true] }), e = this.g.engine;
     if (this.insets.length >= 1) fail('cam.inset', 'there is already a second picture', 'keep the handle from the first cam.inset() call and move that camera instead.');
-    const eye = { position: new Vector3(), quaternion: new Quaternion() }, view = new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 }), rig = new InsetRig(this.g, view, eye);
+    const eye = { position: new Vector3(), quaternion: new Quaternion() }, { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
     e.extra.push({ view, eye, every: 2, get on() { return rig.on && !!rig.holder; } } as any);
-    this.insets.push(rig);
-    this.view.recorder.setInset({ texture: view.recorder.picture, corner: v.corner, size: v.size, border: v.border, on: () => rig.on && !!rig.holder });
+    this.insets.push(rig); this.free = () => { free(); view.gbuffer.dispose(); };
+    this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl'), size: v.size, border: v.border, on: () => rig.on && !!rig.holder });
     return rig;
   }
   inFrame(p: Vector3, o: { seen?: boolean } = {}): { x: number; y: number; size: number } | null {
@@ -185,6 +212,10 @@ export class Cam extends Rig implements CamPart {
     }
   }
 
+  /** The run is over: the second picture gives its memory on the graphics card back. */
+  end(): void { const { free } = this; this.free = null; if (free) void this.g.engine.device.queue.onSubmittedWorkDone().then(free); }
+  private free: (() => void) | null = null;
+
   private fingers = new Fingers(this.g, this);
   /** What it is focused on by hand: metres, a thing, or null for autofocus. */
   get focused(): number | Target | null { return this.focusOn; }
@@ -192,14 +223,14 @@ export class Cam extends Rig implements CamPart {
     const e = this.view.electronics;
     if (this.seats.length > 1 && this.g.input.actionNames().includes('camera') && this.g.input.pressed('camera')) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
     if (!this.holder) this.held('hand');
-    this.holder!.step(dt, this.eye);
+    this.holder!.step(dt, this.eye); if (this.late) { this.late = false; this.over(); }
     if (this.lift) { const l = this.lift, k = Math.min(1, (l.t += dt) / 1.1), s = k * k * (3 - 2 * k); this.eye.position.lerpVectors(l.p, this.eye.position, s); this.eye.quaternion.copy(l.q.clone().slerp(this.eye.quaternion, s)); if (k >= 1) this.lift = null; }
     this.fingers.step(dt); this.lens(dt);
     for (const i of this.insets) i.run(dt);
     this.follow(dt);
-    if (this.focusOn !== null) e.manual.focus = typeof this.focusOn === 'number' ? this.focusOn : Math.max(0.3, (isTarget(this.focusOn) ? (this.focusOn as any).position : this.focusOn).distanceTo(this.eye.position));
+    if (this.focusOn !== null) e.manual.focus = typeof this.focusOn === 'number' ? this.focusOn : Math.max(0.3, placeOf(this.focusOn, new Vector3()).distanceTo(this.eye.position));
     for (const [l, up] of [[this.top, 0.09], [this.infra, 0.02]] as const) if (l?.on) { l.position.set(0, up, 0).applyQuaternion(this.eye.quaternion).add(this.eye.position); l.quaternion.copy(this.eye.quaternion); }
-    if (this.damageLeft > 0) { this.damageLeft -= dt; e.damage = this.damage; if (this.damageLeft <= 0) this.damage = e.damage = 0; }
+    if (this.damageLeft > 0) { this.damageLeft -= dt; e.damage = this.damage; if (this.damageLeft <= 0) { this.damage = e.damage = 0; const n = this.next; this.next = null; if (n && this.g.time - n.at < n.seconds) this.glitch(n.s, n.at + n.seconds - this.g.time); } }
   }
 }
 void Object3D;

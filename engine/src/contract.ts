@@ -226,11 +226,11 @@ export interface CamPart extends System {
   /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
   wall(at: Place, look: Place, o?: { pan?: number }): void;
   /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. */
-  film(who: Target, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any' }): void;
+  film(who: Target | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any' }): void;
   /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. */
   attend(what: Target | Place, o?: { seconds?: number; shot?: 'wide' | 'medium' | 'close'; delay?: number }): void;
   /** Cameras along a track that hand over to each other, as on television. */
-  trackside(route: Route, who: Target | (() => Target), o?: { every?: number }): void;
+  trackside(road: Route | { route: Route }, who: Target | (() => Target), o?: { every?: number }): void;
   helicopter(who: Target, o?: { height?: number; distance?: number }): void;
   /** Whoever holds the camera. Put your own there: `{ step(dt, eye) { eye.position...; eye.quaternion... }, hit(strength) {}, shake: 1, handling: 0 }`. */
   holder: any;
@@ -244,8 +244,9 @@ export interface CamPart extends System {
   exposure: number;
   /** White balance in kelvin, or null for the camera's own: left at 3200 (bulbs) daylight turns blue, at 5600 bulbs turn orange. */
   balance: number | null;
-  /** The small lamp on top of the camera. */
+  /** The small lamp on top of the camera; `lampObject.level` dims it, `.flicker` lets it die. */
   lamp: boolean;
+  readonly lampObject: Lamp;
   /** Infra-red mode of home camcorders: green, grainy, sees a few metres in total darkness. */
   nightShot: boolean;
   /** A knock: gunshot, landing, crash. 1 is a hard hit. */
@@ -254,7 +255,7 @@ export interface CamPart extends System {
   glitch(strength: number, seconds?: number): void;
   /** Date and time burned into the picture, as the machine does it; null for none. */
   stamp(style: 'camcorder' | 'dashcam' | 'cctv' | 'bodycam' | null, o?: { corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] }): void;
-  /** Second picture in a corner. Returns a handle with its own camera functions. */
+  /** Second picture in a corner (tape machines only), by itself where the date does not stand. Returns a handle with its own camera functions. */
   inset(o: { corner?: 'tl' | 'tr' | 'bl' | 'br'; size?: number; border?: boolean }): Inset;
   /** Where the lens is and what it sees. */
   readonly position: Vector3;

@@ -107,6 +107,7 @@ export class Player implements PlayerPart {
     this.position.copy(this.g.world.point(at));
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);
+    if (this.person) { this.person.position.copy(this.position); this.person.heading = this.heading; } // whoever films him must find him there at once
     this.locate();
   }
 

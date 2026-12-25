@@ -68,6 +68,8 @@ export class Recorder {
   meter?: Float32Array;
   /** The exposure that reading was taken with. */
   meterExposure = 0;
+  /** Number of the picture it was taken from. */
+  meterIndex = -1;
   private lastExposure = 0;
   private gpu: Gpu;
   private model: CameraModel;
@@ -127,10 +129,10 @@ export class Recorder {
   night = 0;
   private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean } | null = null;
   /** Another camera's picture in a corner, mixed in before the tape. `size` is its share of the width. */
-  setInset(o: { texture: GPUTexture; corner: 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean } | null): void {
+  setInset(o: { texture: GPUTexture; corner: () => 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean } | null): void {
     if (!o) { this.inset = null; return; }
-    const m = 0.045, x = o.corner[1] === 'l' ? m : 1 - m - o.size, y = o.corner[0] === 't' ? m : 1 - m - o.size;
-    this.inset = { texture: o.texture, rect: [x, y, x + o.size, y + o.size], border: o.border, on: o.on };
+    const m = 0.045;
+    this.inset = { texture: o.texture, get rect(): [number, number, number, number] { const c = o.corner(), x = c[1] === 'l' ? m : 1 - m - o.size, y = c[0] === 't' ? m : 1 - m - o.size; return [x, y, x + o.size, y + o.size]; }, border: o.border, on: o.on };
   }
 
   setModel(model: CameraModel): void {
@@ -220,14 +222,14 @@ export class Recorder {
   }
 
   /** Starts copying the light meter back; `meter` updates a couple of pictures later, like a real servo's delay. */
-  readMeter(enc: GPUCommandEncoder): (() => Promise<void>) | undefined {
+  readMeter(enc: GPUCommandEncoder, index: number): (() => Promise<void>) | undefined {
     const b = this.meterFree.pop();
     if (!b) return;
     enc.copyBufferToBuffer(this.meterBuf, 0, b, 0, 32 * 24 * 32);
     const exposure = this.lastExposure;
     return async () => {
       await b.mapAsync(GPUMapMode.READ);
-      this.meterExposure = exposure;
+      this.meterExposure = exposure; this.meterIndex = index;
       this.meter = new Float32Array(b.getMappedRange().slice(0));
       b.unmap();
       this.meterFree.push(b);

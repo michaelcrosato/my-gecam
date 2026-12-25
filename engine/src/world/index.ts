@@ -124,7 +124,7 @@ export class World implements WorldPart {
   private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): Hit | null {
     let best = max, found: Solid | null = null;
     const normal = new Vector3(), test = (x: Solid) => {
-      if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner))) return;
+      if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner) || (x.owner.userData.vehicle && (ignore.includes(x.owner.userData.vehicle) || ignore.includes(x.owner.userData.vehicle.object))))) return;
       o.copy(from).applyMatrix4(x.toLocal);
       d.copy(dir).transformDirection(x.toLocal);
       // Lengths differ when the object is scaled: measure along the local ray.

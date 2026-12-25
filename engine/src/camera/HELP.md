@@ -12,7 +12,7 @@ lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white 
 g.cam.held('hand');                      // 'hand' 'shoulder' 'chest' 'head': carried by the player on foot
 g.cam.mount(car, 'driver');              // vehicle mounts: 'driver' 'dash' 'roof' 'bonnet' 'bumper' 'rear'
 g.cam.views(car, ['driver', 'bumper', () => g.cam.helicopter(car)]);  // what the camera button steps through while driving or flying; starts with the first
-g.cam.mount(boat, [0, 1.2, -2], { look: [15, -5], stiff: 0.8 });  // any object: point in its space, look = [right, up] degrees
+g.cam.mount(boat, [0, 1.2, -2], { look: [15, -5], stiff: 0.8 });  // any object: point in its space, look = [right, up] degrees. It looks along -Z: people, props and most models have their front at +Z, so look: [180, 0]
 g.cam.film(g.player.person, { style: 'cops' });  // a cameraman follows: 'cops' 'news' 'home' 'documentary' 'sports' 'sneak'
 g.cam.film(dale, { style: 'news', side: 'front', distance: 3 });  // side: 'behind' 'front' 'any'. Called again for the same person the same man walks there; inside cut() he is there at once
 g.cam.attend(gnome, { seconds: 3, shot: 'close' });     // "look at that!": whoever films turns to it, a moment late, and comes back. 'wide' 'medium' 'close'

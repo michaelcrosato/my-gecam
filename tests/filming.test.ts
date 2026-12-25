@@ -1,0 +1,59 @@
+// Whoever films gets the picture: after hard cuts, when somebody falls, beside parked cars, from the air, with every machine. Each test was once a fault that a game would have shown.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { decodePng } from '../tools/lib/png.mjs';
+import { Stage } from '../tools/lib/stage.mjs';
+
+const soft = process.env.GC_GPU === 'swiftshader', gpu = soft ? 'swiftshader' : undefined;
+describe('filming', { timeout: 1500000 }, () => {
+  let s: any; const text = (f: any): string | null => (f ? `(${f})` : null);
+  before(async () => { s = await Stage.open(path.join(import.meta.dirname, 'games/meadow'), { gpu, width: 480, height: 360 }); });
+  after(async () => { await s?.close(); });
+  /** Functions are sent as text and run in the page: they see `g` and `where` (0..1 in the picture, or null behind the lens). */
+  const begin = async (o: { scene?: any; update?: any; pilot?: any; walk?: object; camera?: string } = {}): Promise<void> => {
+    await s.page.eval((a: any, b: any, c: any, w: any, cam: string) => {
+      const t = globalThis as any; for (const [k, f] of [['__scene', a], ['__update', b], ['__pilot', c]]) t[k] = f ? (0, eval)(f) : undefined; t.__walk = w; t.gecam.session.spec.camera = cam;
+      t.where = (g: any, p: any) => { const e = g.engine.eye, v = g.engine.view, h = Math.tan((v.model.lens.fov * Math.PI) / 360) / v.electronics.zoom, q = p.clone().sub(e.position).applyQuaternion(e.quaternion.clone().invert()); return q.z > -0.05 ? null : [0.5 + q.x / -q.z / h / 2, 0.5 - q.y / -q.z / (h * 0.75) / 2]; };
+      t.inside = (w2: any) => !!w2 && w2[0] > 0 && w2[0] < 1 && w2[1] > 0 && w2[1] < 1; t.joint = (p: any, n: string) => p.joint(n).getWorldPosition(p.position.clone());
+    }, text(o.scene), text(o.update), text(o.pilot), o.walk ?? null, o.camera ?? 'hi8'); await s.call('begin', true, 1);
+  };
+  /** So many seconds without pictures; collects what `each(g, step)` returns. */
+  const steps = (seconds: number, each: any): Promise<any[]> => s.page.evalWith({ timeout: 300000 }, (n: number, src: string) => { const x = (globalThis as any).gecam.session, f = (0, eval)(src), out: any[] = []; for (let i = 0; i < n; i++) { x.step(); if (x.engine.due) x.engine.pictureDebt -= 1; const v = f(x.run, i); if (v !== undefined) out.push(v); } return out; }, Math.round(seconds * 60), text(each));
+  const run = (f: any): Promise<any> => s.page.evalWith({}, (src: string) => (0, eval)(src)((globalThis as any).gecam.session.run), text(f)), mean = (v: number[]): number => v.reduce((a, b) => a + b, 0) / v.length;
+
+  test('after a hard cut to another place the crew is there already', async () => {
+    await begin({ walk: { as: 'man_checked_shirt', at: [0, 0] }, scene: (g: any) => { g.cam.film(g.player.person, { style: 'documentary' }); return {}; } }); await steps(3, () => undefined); await run((g: any) => { g.cam.cut(() => { g.player.warp([30, -20], 180); g.cam.film(g.player.person, { style: 'documentary' }); }); });
+    const v = await steps(2, `(g) => inside(where(g, joint(g.player.person, 'chest'))) && g.cam.position.distanceTo(g.player.position) < 15`), first = v.indexOf(true); assert.ok(first >= 0 && first < 30, `in the picture after ${first < 0 ? 'more than 2' : (first / 60).toFixed(1)} s`);
+  });
+  test('a filmed player who dies stays in the picture', async () => {
+    for (const style of ['cops', 'news']) { await begin({ walk: { as: 'man_checked_shirt', at: [0, 0] }, scene: `(g) => { g.cam.film(g.player.person, { style: '${style}' }); return {}; }`, pilot: (g: any, _: any, pad: any) => { pad.vector('move', 0, g.time < 3 ? 1 : 0); } }); await steps(3.5, () => undefined); await run((g: any) => { g.player.hurt(999); }); const v = await steps(6, `(g, i) => i < 90 || i % 6 ? undefined : +['head', 'chest', 'hips', 'leftFoot', 'rightHand'].some((n) => inside(where(g, joint(g.player.person, n))))`); assert.ok(mean(v) > 0.95, `${style}: in ${(mean(v) * 100).toFixed(0)} % of the time`); }
+  });
+  test('who kneels or lies is filmed where he is, and a small thing in its middle', async () => {
+    for (const how of ['kneel', 'lie']) { await begin({ scene: `(g) => { const p = g.people.add('woman_cardigan', { at: [0, -6], facing: 180 }); p.act('${how}'); globalThis.who = p; g.cam.film(p, { style: 'news', side: 'front' }); return {}; }` }); await steps(4, () => undefined); const v = await steps(8, `(g) => +inside(where(g, joint(who, 'head')))`); assert.ok(mean(v) > 0.85, `${how}: face in ${(mean(v) * 100).toFixed(0)} % of the time`); }
+    await begin({ scene: `(g) => { globalThis.gnome = g.props.add('garden_gnome', { at: [0, -4] }); g.cam.tripod([0, 0], gnome); return {}; }` }); await steps(2, () => undefined); const [, y] = await run(`(g) => { const p = gnome.position.clone(); p.y += 0.21; return where(g, p); }`); assert.ok(y > 0.4 && y < 0.6, `gnome at ${y}`);
+  });
+  test('a parked car can be filmed, and its driver', async () => {
+    await begin({ scene: `(g) => { globalThis.car = g.vehicles.add('sedan_us', { at: [6, -14], facing: 60 }); g.player.warp([0, 0], 25); return {}; }` }); await steps(1.5, () => undefined); assert.equal(await run(`(g) => g.cam.shot(car).seen`), true); await run(`(g) => { g.cam.film(car, { style: 'documentary' }); }`); await steps(5, () => undefined); const [far, up] = await run(`(g) => [Math.hypot(g.cam.position.x - car.position.x, g.cam.position.z - car.position.z), g.cam.position.y]`); assert.ok(far > 2.4 && far < 10 && up < 2.1, `${far.toFixed(1)} m away, ${up.toFixed(1)} m up`);
+  });
+  test('from the helicopter the car stays in the picture, and in focus, with every machine', async () => {
+    for (const camera of ['hi8', 'betacam', 'onboard']) { await begin({ camera, scene: `(g) => { globalThis.box = new (g.scene.constructor.__proto__)(); g.scene.add(box); g.cam.helicopter(box); return {}; }`, update: `(g) => { const a = g.time * 0.35; box.position.set(80 * Math.sin(a), 0.7, -80 * Math.cos(a)); }` }); await steps(6, () => undefined); const v = await steps(12, `(g) => { const w = where(g, box.position); return [+inside(w), g.engine.view.electronics.zoom, g.engine.view.electronics.distance / g.cam.position.distanceTo(box.position)]; }`); assert.ok(mean(v.map((x) => x[0])) > 0.9, `${camera}: in the picture ${(mean(v.map((x) => x[0])) * 100).toFixed(0)} %`); assert.ok(v.at(-1)[1] > 4, `${camera}: zoom ${v.at(-1)[1]}`); if (camera === 'betacam') assert.ok(Math.abs(v.at(-1)[2] - 1) < 0.1, `focused at ${v.at(-1)[2].toFixed(2)} of the distance`); }
+  });
+  test('the zoom obeys the game while somebody else films, and is there at once after a cut', async () => {
+    await begin({ walk: { as: 'man_checked_shirt', at: [0, 0] }, scene: (g: any) => { g.cam.film(g.player.person, { style: 'news' }); return {}; } }); await steps(1, () => undefined); await run((g: any) => { g.cam.zoom(3); }); await steps(4, () => undefined); const z = await run((g: any) => g.engine.view.electronics.zoom); assert.ok(Math.abs(z - 3) < 0.15, `${z}`); await run((g: any) => { g.cam.cut(() => { g.cam.tripod([4, 4], [0, 1, 0]); }); }); assert.equal(await run((g: any) => g.engine.view.electronics.zoom), 1);
+  });
+  test('tape trouble follows whoever causes it, also when asked for in every step', async () => {
+    await begin({ update: (g: any) => { const d = 1.5 + g.time * 1.5; (globalThis as any).asked = Math.max(0, 1 - d / 7); if (d < 7) g.cam.glitch(1 - d / 7); } }); const v = await steps(5, `(g, i) => i % 10 ? undefined : [asked, g.engine.view.electronics.damage]`); for (const [asked, seen] of v.slice(3)) assert.ok(Math.abs(asked - seen) < 0.2, `asked ${asked.toFixed(2)}, in the picture ${seen.toFixed(2)}`);
+    await begin({ scene: `(g) => { globalThis.gnome = g.props.add('garden_gnome', { at: [6, 0] }); g.cam.tripod([0, 5], [0, 1, -5]); return {}; }`, update: `(g) => { if (g.time > 1 && g.time < 4) g.cam.attend(gnome); }` }); const w = await steps(4, `(g) => g.time > 2 ? +inside(where(g, gnome.position)) : undefined`); assert.ok(mean(w) > 0.7, `looks there ${(mean(w) * 100).toFixed(0)} % of the time`);
+  });
+  test('television and film are not burnt out by the summer sun', async () => {
+    for (const camera of ['betacam', 'film16color', 'hi8']) { await begin({ camera, scene: (g: any) => { g.cam.tripod([0, 0], [0, 0.5, -20]); return {}; } }); await s.call('advance', 1.2, soft ? 0.4 : 0.8); const { data } = decodePng(await s.photo(undefined, 480, 360)); let l = 0; for (let i = 0; i < data.length; i += 4) l += 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]; l /= data.length / 4; assert.ok(l > 70 && l < 170, `${camera}: brightness ${l.toFixed(0)}`); }
+  });
+  test('the same seed throws the same dice, with and without pictures', async () => {
+    const scene = (g: any) => { (globalThis as any).dice = []; g.every(0.5, () => (globalThis as any).dice.push(g.rng.int(1, 1000))); return {}; }, throwDice = async (warm: number) => { await begin({ scene }); await s.call('advance', 3.2, warm); return s.page.eval(() => (globalThis as any).dice.join()); }; assert.equal(await throwDice(0), await throwDice(soft ? 0.5 : 3.2));
+  });
+  test('slips are named on the spot', async () => {
+    await begin({ scene: `(g) => { globalThis.joe = g.people.add('man_checked_shirt', { at: [2, -5], name: 'Joe' }); globalThis.car = g.vehicles.add('sedan_us', { at: [6, -14] }); return {}; }` });
+    for (const [what, says] of [[`(g) => g.cam.mount(joe, [0, 1.7, 0.1])`, /Joe is a person[^]*joint\('head'\)/], [`(g) => g.cam.trackside({}, car)`, /no road/], [`(g) => g.cam.views(car, ['driver', 'hood'])`, /hood[^]*Fix/], [`(g) => g.cam.shake(1 / 0)`, /shake/], [`(g) => g.cam.film(null)`, /no body[^]*walk\(\{ as/], [`(g) => { g.cam.use('film16'); g.cam.inset(); }`, /film has no picture in picture/]] as const) await assert.rejects(() => run(what), says, what);
+  });
+});
