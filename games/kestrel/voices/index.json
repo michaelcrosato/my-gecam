@@ -1,0 +1,1215 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man.calm.1lngjkmffy": "man.calm.1lngjkmffy.opus",
+   "man.calm.1lnkj07hmd": "man.calm.1lnkj07hmd.opus",
+   "man.calm.1q9tyf4pfk": "man.calm.1q9tyf4pfk.opus",
+   "man.calm.6wu59i1ju": "man.calm.6wu59i1ju.opus",
+   "man.calm.jnlxrsams": "man.calm.jnlxrsams.opus",
+   "man.calm.wq6vkc4ck": "man.calm.wq6vkc4ck.opus",
+   "man.calm.zy3sdn6kn": "man.calm.zy3sdn6kn.opus",
+   "man_deep.calm.12mv7cqgrw": "man_deep.calm.12mv7cqgrw.opus",
+   "man_deep.calm.1lngjkmffy": "man_deep.calm.1lngjkmffy.opus",
+   "man_deep.calm.1lnkj07hmd": "man_deep.calm.1lnkj07hmd.opus",
+   "man_deep.calm.6wu59i1ju": "man_deep.calm.6wu59i1ju.opus",
+   "man_deep.calm.jnlxrsams": "man_deep.calm.jnlxrsams.opus",
+   "man_deep.calm.zy3sdn6kn": "man_deep.calm.zy3sdn6kn.opus",
+   "man_deep.sad.12mv7cqgrw": "man_deep.sad.12mv7cqgrw.opus",
+   "man_deep.sad.1lngjkmffy": "man_deep.sad.1lngjkmffy.opus",
+   "man_deep.sad.1lnkj07hmd": "man_deep.sad.1lnkj07hmd.opus",
+   "man_deep.scared.12mv7cqgrw": "man_deep.scared.12mv7cqgrw.opus",
+   "man_deep.scared.1lngjkmffy": "man_deep.scared.1lngjkmffy.opus",
+   "man_deep.scared.1lnkj07hmd": "man_deep.scared.1lnkj07hmd.opus",
+   "man_gravel.calm.11cj3arajb": "man_gravel.calm.11cj3arajb.opus",
+   "man_gravel.calm.12mv7cqgrw": "man_gravel.calm.12mv7cqgrw.opus",
+   "man_gravel.calm.14uucac4w0": "man_gravel.calm.14uucac4w0.opus",
+   "man_gravel.calm.155mx84mec": "man_gravel.calm.155mx84mec.opus",
+   "man_gravel.calm.17j8xndvg1": "man_gravel.calm.17j8xndvg1.opus",
+   "man_gravel.calm.18kv9glbev": "man_gravel.calm.18kv9glbev.opus",
+   "man_gravel.calm.1er0afl9a9": "man_gravel.calm.1er0afl9a9.opus",
+   "man_gravel.calm.1iqrpq2h38": "man_gravel.calm.1iqrpq2h38.opus",
+   "man_gravel.calm.1lh9249coj": "man_gravel.calm.1lh9249coj.opus",
+   "man_gravel.calm.1lngjkmffy": "man_gravel.calm.1lngjkmffy.opus",
+   "man_gravel.calm.1lnkj07hmd": "man_gravel.calm.1lnkj07hmd.opus",
+   "man_gravel.calm.1mxmtxew7o": "man_gravel.calm.1mxmtxew7o.opus",
+   "man_gravel.calm.1pf51y9qvj": "man_gravel.calm.1pf51y9qvj.opus",
+   "man_gravel.calm.1rkmb0sr4k": "man_gravel.calm.1rkmb0sr4k.opus",
+   "man_gravel.calm.1ss80lsua0": "man_gravel.calm.1ss80lsua0.opus",
+   "man_gravel.calm.1vecjne8g0": "man_gravel.calm.1vecjne8g0.opus",
+   "man_gravel.calm.1w77xd2qlo": "man_gravel.calm.1w77xd2qlo.opus",
+   "man_gravel.calm.1ww6ree4k0": "man_gravel.calm.1ww6ree4k0.opus",
+   "man_gravel.calm.1y0n0t9bun": "man_gravel.calm.1y0n0t9bun.opus",
+   "man_gravel.calm.1y713nl04h": "man_gravel.calm.1y713nl04h.opus",
+   "man_gravel.calm.3fwajhtct": "man_gravel.calm.3fwajhtct.opus",
+   "man_gravel.calm.5p3vpm97": "man_gravel.calm.5p3vpm97.opus",
+   "man_gravel.calm.6bvrtbhll": "man_gravel.calm.6bvrtbhll.opus",
+   "man_gravel.calm.6wu59i1ju": "man_gravel.calm.6wu59i1ju.opus",
+   "man_gravel.calm.8y60d2h3m": "man_gravel.calm.8y60d2h3m.opus",
+   "man_gravel.calm.9qyyjsh1g": "man_gravel.calm.9qyyjsh1g.opus",
+   "man_gravel.calm.gjp0l003k": "man_gravel.calm.gjp0l003k.opus",
+   "man_gravel.calm.hiyv1zobj": "man_gravel.calm.hiyv1zobj.opus",
+   "man_gravel.calm.hkaw1m0oc": "man_gravel.calm.hkaw1m0oc.opus",
+   "man_gravel.calm.iojp52ne8": "man_gravel.calm.iojp52ne8.opus",
+   "man_gravel.calm.jnlxrsams": "man_gravel.calm.jnlxrsams.opus",
+   "man_gravel.calm.lu0npazd": "man_gravel.calm.lu0npazd.opus",
+   "man_gravel.calm.mpxj07vi9": "man_gravel.calm.mpxj07vi9.opus",
+   "man_gravel.calm.nsfge8cny": "man_gravel.calm.nsfge8cny.opus",
+   "man_gravel.calm.ny7xoy8be": "man_gravel.calm.ny7xoy8be.opus",
+   "man_gravel.calm.trozdo314": "man_gravel.calm.trozdo314.opus",
+   "man_gravel.calm.wlqasxj4x": "man_gravel.calm.wlqasxj4x.opus",
+   "man_gravel.calm.zy3sdn6kn": "man_gravel.calm.zy3sdn6kn.opus",
+   "man_gravel.sad.117jdz2pwq": "man_gravel.sad.117jdz2pwq.opus",
+   "man_gravel.sad.11cj3arajb": "man_gravel.sad.11cj3arajb.opus",
+   "man_gravel.sad.125pl9zpwn": "man_gravel.sad.125pl9zpwn.opus",
+   "man_gravel.sad.12mv7cqgrw": "man_gravel.sad.12mv7cqgrw.opus",
+   "man_gravel.sad.1b9rzqkmek": "man_gravel.sad.1b9rzqkmek.opus",
+   "man_gravel.sad.1hmralsbo6": "man_gravel.sad.1hmralsbo6.opus",
+   "man_gravel.sad.1hy5hxzul7": "man_gravel.sad.1hy5hxzul7.opus",
+   "man_gravel.sad.1lngjkmffy": "man_gravel.sad.1lngjkmffy.opus",
+   "man_gravel.sad.1lnkj07hmd": "man_gravel.sad.1lnkj07hmd.opus",
+   "man_gravel.sad.1lsot6haup": "man_gravel.sad.1lsot6haup.opus",
+   "man_gravel.sad.1mn2lfqiv2": "man_gravel.sad.1mn2lfqiv2.opus",
+   "man_gravel.sad.1n6pi7v14p": "man_gravel.sad.1n6pi7v14p.opus",
+   "man_gravel.sad.1pf51y9qvj": "man_gravel.sad.1pf51y9qvj.opus",
+   "man_gravel.sad.1r3q9ldadh": "man_gravel.sad.1r3q9ldadh.opus",
+   "man_gravel.sad.1rkmb0sr4k": "man_gravel.sad.1rkmb0sr4k.opus",
+   "man_gravel.sad.1rrbd1308b": "man_gravel.sad.1rrbd1308b.opus",
+   "man_gravel.sad.1ss80lsua0": "man_gravel.sad.1ss80lsua0.opus",
+   "man_gravel.sad.1ww6ree4k0": "man_gravel.sad.1ww6ree4k0.opus",
+   "man_gravel.sad.1y713nl04h": "man_gravel.sad.1y713nl04h.opus",
+   "man_gravel.sad.3d6a2p41h": "man_gravel.sad.3d6a2p41h.opus",
+   "man_gravel.sad.4b92mb66x": "man_gravel.sad.4b92mb66x.opus",
+   "man_gravel.sad.6wu59i1ju": "man_gravel.sad.6wu59i1ju.opus",
+   "man_gravel.sad.dvve13xpz": "man_gravel.sad.dvve13xpz.opus",
+   "man_gravel.sad.gjp0l003k": "man_gravel.sad.gjp0l003k.opus",
+   "man_gravel.sad.hdlqssc6y": "man_gravel.sad.hdlqssc6y.opus",
+   "man_gravel.sad.jnlxrsams": "man_gravel.sad.jnlxrsams.opus",
+   "man_gravel.sad.lu0npazd": "man_gravel.sad.lu0npazd.opus",
+   "man_gravel.sad.ny7xoy8be": "man_gravel.sad.ny7xoy8be.opus",
+   "man_gravel.sad.t1t20d7bz": "man_gravel.sad.t1t20d7bz.opus",
+   "man_gravel.sad.uft1w8l0g": "man_gravel.sad.uft1w8l0g.opus",
+   "man_gravel.sad.x9sugmey0": "man_gravel.sad.x9sugmey0.opus",
+   "man_gravel.sad.zy3sdn6kn": "man_gravel.sad.zy3sdn6kn.opus",
+   "man_gravel.scared.11cj3arajb": "man_gravel.scared.11cj3arajb.opus",
+   "man_gravel.scared.12fe20gtam": "man_gravel.scared.12fe20gtam.opus",
+   "man_gravel.scared.12mv7cqgrw": "man_gravel.scared.12mv7cqgrw.opus",
+   "man_gravel.scared.1lngjkmffy": "man_gravel.scared.1lngjkmffy.opus",
+   "man_gravel.scared.1lnkj07hmd": "man_gravel.scared.1lnkj07hmd.opus",
+   "man_gravel.scared.1pf51y9qvj": "man_gravel.scared.1pf51y9qvj.opus",
+   "man_gravel.scared.1rkmb0sr4k": "man_gravel.scared.1rkmb0sr4k.opus",
+   "man_gravel.scared.1ss80lsua0": "man_gravel.scared.1ss80lsua0.opus",
+   "man_gravel.scared.1uwpleef4u": "man_gravel.scared.1uwpleef4u.opus",
+   "man_gravel.scared.1ww6ree4k0": "man_gravel.scared.1ww6ree4k0.opus",
+   "man_gravel.scared.1y713nl04h": "man_gravel.scared.1y713nl04h.opus",
+   "man_gravel.scared.2j3d5c19u": "man_gravel.scared.2j3d5c19u.opus",
+   "man_gravel.scared.6wu59i1ju": "man_gravel.scared.6wu59i1ju.opus",
+   "man_gravel.scared.eqmfxiit4": "man_gravel.scared.eqmfxiit4.opus",
+   "man_gravel.scared.gjp0l003k": "man_gravel.scared.gjp0l003k.opus",
+   "man_gravel.scared.jnlxrsams": "man_gravel.scared.jnlxrsams.opus",
+   "man_gravel.scared.lu0npazd": "man_gravel.scared.lu0npazd.opus",
+   "man_gravel.scared.ny7xoy8be": "man_gravel.scared.ny7xoy8be.opus",
+   "man_gravel.scared.tejq033x5": "man_gravel.scared.tejq033x5.opus",
+   "man_gravel.scared.zy3sdn6kn": "man_gravel.scared.zy3sdn6kn.opus",
+   "narrator.calm.191ezba6bg": "narrator.calm.191ezba6bg.opus",
+   "narrator.calm.1e5mpiayo6": "narrator.calm.1e5mpiayo6.opus",
+   "old_woman.calm.1u18fxi6uq": "old_woman.calm.1u18fxi6uq.opus",
+   "old_woman.calm.1u2fcrubx0": "old_woman.calm.1u2fcrubx0.opus",
+   "old_woman.calm.1xmivgk2gs": "old_woman.calm.1xmivgk2gs.opus",
+   "woman.calm.12mv7cqgrw": "woman.calm.12mv7cqgrw.opus",
+   "woman.calm.1lngjkmffy": "woman.calm.1lngjkmffy.opus",
+   "woman.calm.1lnkj07hmd": "woman.calm.1lnkj07hmd.opus",
+   "woman.calm.6wu59i1ju": "woman.calm.6wu59i1ju.opus",
+   "woman.calm.jnlxrsams": "woman.calm.jnlxrsams.opus",
+   "woman.calm.zy3sdn6kn": "woman.calm.zy3sdn6kn.opus",
+   "woman.sad.6wu59i1ju": "woman.sad.6wu59i1ju.opus",
+   "woman.sad.jnlxrsams": "woman.sad.jnlxrsams.opus",
+   "woman.sad.zy3sdn6kn": "woman.sad.zy3sdn6kn.opus",
+   "woman.scared.6wu59i1ju": "woman.scared.6wu59i1ju.opus",
+   "woman.scared.jnlxrsams": "woman.scared.jnlxrsams.opus",
+   "woman.scared.zy3sdn6kn": "woman.scared.zy3sdn6kn.opus",
+   "woman_warm.calm.11cj3arajb": "woman_warm.calm.11cj3arajb.opus",
+   "woman_warm.calm.120pd6d25t": "woman_warm.calm.120pd6d25t.opus",
+   "woman_warm.calm.12f6907ip9": "woman_warm.calm.12f6907ip9.opus",
+   "woman_warm.calm.12mv7cqgrw": "woman_warm.calm.12mv7cqgrw.opus",
+   "woman_warm.calm.1ai31zrbx3": "woman_warm.calm.1ai31zrbx3.opus",
+   "woman_warm.calm.1er0afl9a9": "woman_warm.calm.1er0afl9a9.opus",
+   "woman_warm.calm.1lngjkmffy": "woman_warm.calm.1lngjkmffy.opus",
+   "woman_warm.calm.1lnkj07hmd": "woman_warm.calm.1lnkj07hmd.opus",
+   "woman_warm.calm.1lsot6haup": "woman_warm.calm.1lsot6haup.opus",
+   "woman_warm.calm.1n6pi7v14p": "woman_warm.calm.1n6pi7v14p.opus",
+   "woman_warm.calm.1pf51y9qvj": "woman_warm.calm.1pf51y9qvj.opus",
+   "woman_warm.calm.1q9tyf4pfk": "woman_warm.calm.1q9tyf4pfk.opus",
+   "woman_warm.calm.1rkmb0sr4k": "woman_warm.calm.1rkmb0sr4k.opus",
+   "woman_warm.calm.1rrbd1308b": "woman_warm.calm.1rrbd1308b.opus",
+   "woman_warm.calm.1ss80lsua0": "woman_warm.calm.1ss80lsua0.opus",
+   "woman_warm.calm.1u2fcrubx0": "woman_warm.calm.1u2fcrubx0.opus",
+   "woman_warm.calm.1ww6ree4k0": "woman_warm.calm.1ww6ree4k0.opus",
+   "woman_warm.calm.1xmivgk2gs": "woman_warm.calm.1xmivgk2gs.opus",
+   "woman_warm.calm.1y713nl04h": "woman_warm.calm.1y713nl04h.opus",
+   "woman_warm.calm.3d6a2p41h": "woman_warm.calm.3d6a2p41h.opus",
+   "woman_warm.calm.3fwajhtct": "woman_warm.calm.3fwajhtct.opus",
+   "woman_warm.calm.6bvrtbhll": "woman_warm.calm.6bvrtbhll.opus",
+   "woman_warm.calm.6wu59i1ju": "woman_warm.calm.6wu59i1ju.opus",
+   "woman_warm.calm.aqpofbbcl": "woman_warm.calm.aqpofbbcl.opus",
+   "woman_warm.calm.gjp0l003k": "woman_warm.calm.gjp0l003k.opus",
+   "woman_warm.calm.hdlqssc6y": "woman_warm.calm.hdlqssc6y.opus",
+   "woman_warm.calm.id1z7wa7g": "woman_warm.calm.id1z7wa7g.opus",
+   "woman_warm.calm.iojp52ne8": "woman_warm.calm.iojp52ne8.opus",
+   "woman_warm.calm.jnlxrsams": "woman_warm.calm.jnlxrsams.opus",
+   "woman_warm.calm.lu0npazd": "woman_warm.calm.lu0npazd.opus",
+   "woman_warm.calm.ny7xoy8be": "woman_warm.calm.ny7xoy8be.opus",
+   "woman_warm.calm.t1t20d7bz": "woman_warm.calm.t1t20d7bz.opus",
+   "woman_warm.calm.wq6vkc4ck": "woman_warm.calm.wq6vkc4ck.opus",
+   "woman_warm.calm.zy3sdn6kn": "woman_warm.calm.zy3sdn6kn.opus",
+   "woman_warm.sad.12f6907ip9": "woman_warm.sad.12f6907ip9.opus",
+   "woman_warm.sad.1ai31zrbx3": "woman_warm.sad.1ai31zrbx3.opus",
+   "woman_warm.sad.aqpofbbcl": "woman_warm.sad.aqpofbbcl.opus",
+   "woman_warm.scared.12f6907ip9": "woman_warm.scared.12f6907ip9.opus",
+   "woman_warm.scared.1ai31zrbx3": "woman_warm.scared.1ai31zrbx3.opus",
+   "woman_warm.scared.aqpofbbcl": "woman_warm.scared.aqpofbbcl.opus"
+  },
+  "data": {
+   "man.calm.1lngjkmffy": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 2.48
+   },
+   "man.calm.1lnkj07hmd": {
+    "voice": "man",
+    "how": "calm",
+    "text": "She always says that.",
+    "seconds": 1.63
+   },
+   "man.calm.1q9tyf4pfk": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Walt. That bag's one letter.",
+    "seconds": 2.34
+   },
+   "man.calm.6wu59i1ju": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.9
+   },
+   "man.calm.jnlxrsams": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.05
+   },
+   "man.calm.wq6vkc4ck": {
+    "voice": "man",
+    "how": "calm",
+    "text": "You're not going up there now.",
+    "seconds": 1.63
+   },
+   "man.calm.zy3sdn6kn": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 2.84
+   },
+   "man_deep.calm.12mv7cqgrw": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 2.78
+   },
+   "man_deep.calm.1lngjkmffy": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 2.45
+   },
+   "man_deep.calm.1lnkj07hmd": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "She always says that.",
+    "seconds": 1.45
+   },
+   "man_deep.calm.6wu59i1ju": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.97
+   },
+   "man_deep.calm.jnlxrsams": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.81
+   },
+   "man_deep.calm.zy3sdn6kn": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 3.43
+   },
+   "man_deep.sad.12mv7cqgrw": {
+    "voice": "man_deep",
+    "how": "sad",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 2.55
+   },
+   "man_deep.sad.1lngjkmffy": {
+    "voice": "man_deep",
+    "how": "sad",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 2.95
+   },
+   "man_deep.sad.1lnkj07hmd": {
+    "voice": "man_deep",
+    "how": "sad",
+    "text": "She always says that.",
+    "seconds": 1.15
+   },
+   "man_deep.scared.12mv7cqgrw": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 1.95
+   },
+   "man_deep.scared.1lngjkmffy": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 2.97
+   },
+   "man_deep.scared.1lnkj07hmd": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "She always says that.",
+    "seconds": 1.31
+   },
+   "man_gravel.calm.11cj3arajb": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "I got a bag for her.",
+    "seconds": 1.27
+   },
+   "man_gravel.calm.12mv7cqgrw": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 2.47
+   },
+   "man_gravel.calm.14uucac4w0": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Okay. Power off, nice and slow.",
+    "seconds": 2.82
+   },
+   "man_gravel.calm.155mx84mec": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Come right. Follow the needle.",
+    "seconds": 1.82
+   },
+   "man_gravel.calm.17j8xndvg1": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Come left. Follow the needle.",
+    "seconds": 2.05
+   },
+   "man_gravel.calm.18kv9glbev": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Whoa. Slow down, girl.",
+    "seconds": 2.36
+   },
+   "man_gravel.calm.1er0afl9a9": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "She'll say she's got bread.",
+    "seconds": 1.71
+   },
+   "man_gravel.calm.1iqrpq2h38": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Hear that? She's choking. Carburettor's icing up.",
+    "seconds": 3.48
+   },
+   "man_gravel.calm.1lh9249coj": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Too fast.",
+    "seconds": 0.94
+   },
+   "man_gravel.calm.1lngjkmffy": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 2.96
+   },
+   "man_gravel.calm.1lnkj07hmd": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "She always says that.",
+    "seconds": 1.39
+   },
+   "man_gravel.calm.1mxmtxew7o": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "That's ice on the wing. Get us out of this cloud.",
+    "seconds": 4.04
+   },
+   "man_gravel.calm.1pf51y9qvj": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Says there's room at my place. [sigh] That's about all it says.",
+    "seconds": 3.53
+   },
+   "man_gravel.calm.1rkmb0sr4k": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Okay. Pump it.",
+    "seconds": 2.01
+   },
+   "man_gravel.calm.1ss80lsua0": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Just open it.",
+    "seconds": 1.01
+   },
+   "man_gravel.calm.1vecjne8g0": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "She's getting heavy. Get below it.",
+    "seconds": 2.57
+   },
+   "man_gravel.calm.1w77xd2qlo": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Too high. Let her sink.",
+    "seconds": 1.93
+   },
+   "man_gravel.calm.1ww6ree4k0": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Nothing happens to it. That's the trouble.",
+    "seconds": 2.45
+   },
+   "man_gravel.calm.1y0n0t9bun": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "That's the strip. Let her come down.",
+    "seconds": 2.59
+   },
+   "man_gravel.calm.1y713nl04h": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Then it isn't heavy.",
+    "seconds": 1.18
+   },
+   "man_gravel.calm.3fwajhtct": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Can't wait. I want the daylight.",
+    "seconds": 2.4
+   },
+   "man_gravel.calm.5p3vpm97": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Missed it. Round again.",
+    "seconds": 1.95
+   },
+   "man_gravel.calm.6bvrtbhll": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Ada.",
+    "seconds": 0.54
+   },
+   "man_gravel.calm.6wu59i1ju": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 4.19
+   },
+   "man_gravel.calm.8y60d2h3m": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Bit high.",
+    "seconds": 0.79
+   },
+   "man_gravel.calm.9qyyjsh1g": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "We're gonna need more height than that.",
+    "seconds": 1.91
+   },
+   "man_gravel.calm.gjp0l003k": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "That's the pass, up ahead. Stay out of the white stuff.",
+    "seconds": 3.37
+   },
+   "man_gravel.calm.hiyv1zobj": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Low. We're low.",
+    "seconds": 2.33
+   },
+   "man_gravel.calm.hkaw1m0oc": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "No. No good. We go round.",
+    "seconds": 2.48
+   },
+   "man_gravel.calm.iojp52ne8": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Feel that? Wind's coming round.",
+    "seconds": 2.52
+   },
+   "man_gravel.calm.jnlxrsams": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.37
+   },
+   "man_gravel.calm.lu0npazd": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "From me.",
+    "seconds": 0.75
+   },
+   "man_gravel.calm.mpxj07vi9": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Little more power.",
+    "seconds": 1.07
+   },
+   "man_gravel.calm.nsfge8cny": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "There she goes. Good girl.",
+    "seconds": 1.86
+   },
+   "man_gravel.calm.ny7xoy8be": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Twenty-six years, Ada. First time.",
+    "seconds": 2.94
+   },
+   "man_gravel.calm.trozdo314": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "Up. Come on, up a bit.",
+    "seconds": 2.43
+   },
+   "man_gravel.calm.wlqasxj4x": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "There she is. Ease it back.",
+    "seconds": 2.27
+   },
+   "man_gravel.calm.zy3sdn6kn": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 3.43
+   },
+   "man_gravel.sad.117jdz2pwq": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Nobody here. Let's get off again.",
+    "seconds": 2.37
+   },
+   "man_gravel.sad.11cj3arajb": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "I got a bag for her.",
+    "seconds": 1.38
+   },
+   "man_gravel.sad.125pl9zpwn": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Didn't even wake the mail.",
+    "seconds": 1.76
+   },
+   "man_gravel.sad.12mv7cqgrw": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 2.65
+   },
+   "man_gravel.sad.1b9rzqkmek": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Copy that. Put the coffee on.",
+    "seconds": 2.44
+   },
+   "man_gravel.sad.1hmralsbo6": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "That'll do.",
+    "seconds": 0.75
+   },
+   "man_gravel.sad.1hy5hxzul7": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "That bent something.",
+    "seconds": 1.41
+   },
+   "man_gravel.sad.1lngjkmffy": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 3.08
+   },
+   "man_gravel.sad.1lnkj07hmd": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "She always says that.",
+    "seconds": 1.45
+   },
+   "man_gravel.sad.1lsot6haup": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "And Kestrel?",
+    "seconds": 1.11
+   },
+   "man_gravel.sad.1mn2lfqiv2": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "There. Like a feather.",
+    "seconds": 1.72
+   },
+   "man_gravel.sad.1n6pi7v14p": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Last of it.",
+    "seconds": 0.85
+   },
+   "man_gravel.sad.1pf51y9qvj": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Says there's room at my place. [sigh] That's about all it says.",
+    "seconds": 4.48
+   },
+   "man_gravel.sad.1r3q9ldadh": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "We're down.",
+    "seconds": 0.71
+   },
+   "man_gravel.sad.1rkmb0sr4k": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Okay. Pump it.",
+    "seconds": 1.84
+   },
+   "man_gravel.sad.1rrbd1308b": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Loon Lake's dead ahead. June'll have coffee on.",
+    "seconds": 2.99
+   },
+   "man_gravel.sad.1ss80lsua0": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Just open it.",
+    "seconds": 0.99
+   },
+   "man_gravel.sad.1ww6ree4k0": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Nothing happens to it. That's the trouble.",
+    "seconds": 2.73
+   },
+   "man_gravel.sad.1y713nl04h": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Then it isn't heavy.",
+    "seconds": 1.05
+   },
+   "man_gravel.sad.3d6a2p41h": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Some. [sigh] Not so you'd notice.",
+    "seconds": 2.72
+   },
+   "man_gravel.sad.4b92mb66x": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Damn it. She won't take another like that.",
+    "seconds": 2.83
+   },
+   "man_gravel.sad.6wu59i1ju": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.84
+   },
+   "man_gravel.sad.dvve13xpz": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Don't look at that one. It always says empty.",
+    "seconds": 3.01
+   },
+   "man_gravel.sad.gjp0l003k": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "That's the pass, up ahead. Stay out of the white stuff.",
+    "seconds": 3.8
+   },
+   "man_gravel.sad.hdlqssc6y": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Radio always says snow.",
+    "seconds": 1.86
+   },
+   "man_gravel.sad.jnlxrsams": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.47
+   },
+   "man_gravel.sad.lu0npazd": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "From me.",
+    "seconds": 0.76
+   },
+   "man_gravel.sad.ny7xoy8be": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Twenty-six years, Ada. First time.",
+    "seconds": 2.95
+   },
+   "man_gravel.sad.t1t20d7bz": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Just Ada, now.",
+    "seconds": 1.73
+   },
+   "man_gravel.sad.uft1w8l0g": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Ooh. Sorry, girl.",
+    "seconds": 1.99
+   },
+   "man_gravel.sad.x9sugmey0": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "Felt that one in my teeth.",
+    "seconds": 1.37
+   },
+   "man_gravel.sad.zy3sdn6kn": {
+    "voice": "man_gravel",
+    "how": "sad",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 3.02
+   },
+   "man_gravel.scared.11cj3arajb": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "I got a bag for her.",
+    "seconds": 1.27
+   },
+   "man_gravel.scared.12fe20gtam": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Nose down. Nose down!",
+    "seconds": 2.12
+   },
+   "man_gravel.scared.12mv7cqgrw": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 3.42
+   },
+   "man_gravel.scared.1lngjkmffy": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 3.12
+   },
+   "man_gravel.scared.1lnkj07hmd": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "She always says that.",
+    "seconds": 1.22
+   },
+   "man_gravel.scared.1pf51y9qvj": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Says there's room at my place. [sigh] That's about all it says.",
+    "seconds": 3.84
+   },
+   "man_gravel.scared.1rkmb0sr4k": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Okay. Pump it.",
+    "seconds": 1.64
+   },
+   "man_gravel.scared.1ss80lsua0": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Just open it.",
+    "seconds": 0.91
+   },
+   "man_gravel.scared.1uwpleef4u": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Up! Come on, up!",
+    "seconds": 1.48
+   },
+   "man_gravel.scared.1ww6ree4k0": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Nothing happens to it. That's the trouble.",
+    "seconds": 2.28
+   },
+   "man_gravel.scared.1y713nl04h": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Then it isn't heavy.",
+    "seconds": 1.1
+   },
+   "man_gravel.scared.2j3d5c19u": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Easy on her, easy!",
+    "seconds": 1.59
+   },
+   "man_gravel.scared.6wu59i1ju": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.34
+   },
+   "man_gravel.scared.eqmfxiit4": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Easy. Easy!",
+    "seconds": 1.53
+   },
+   "man_gravel.scared.gjp0l003k": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "That's the pass, up ahead. Stay out of the white stuff.",
+    "seconds": 3.12
+   },
+   "man_gravel.scared.jnlxrsams": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.29
+   },
+   "man_gravel.scared.lu0npazd": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "From me.",
+    "seconds": 0.57
+   },
+   "man_gravel.scared.ny7xoy8be": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "Twenty-six years, Ada. First time.",
+    "seconds": 2.47
+   },
+   "man_gravel.scared.tejq033x5": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "That's it. That's the gas gone.",
+    "seconds": 1.99
+   },
+   "man_gravel.scared.zy3sdn6kn": {
+    "voice": "man_gravel",
+    "how": "scared",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 3.31
+   },
+   "narrator.calm.191ezba6bg": {
+    "voice": "narrator",
+    "how": "calm",
+    "text": "Walt Brannick has flown the mail to Kestrel for twenty-six years. Today is the last time.",
+    "seconds": 6.43,
+    "radio": "studio"
+   },
+   "narrator.calm.1e5mpiayo6": {
+    "voice": "narrator",
+    "how": "calm",
+    "text": "The Kestrel post office closed that night. Walt and Ada were married in the spring.",
+    "seconds": 5.01,
+    "radio": "studio"
+   },
+   "old_woman.calm.1u18fxi6uq": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Walt, it's Ada. I lit the barrels. Follow the fires in.",
+    "seconds": 4.56,
+    "radio": "aircraft"
+   },
+   "old_woman.calm.1u2fcrubx0": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "You're late.",
+    "seconds": 0.72
+   },
+   "old_woman.calm.1xmivgk2gs": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Who'd write to me in this weather?",
+    "seconds": 1.72
+   },
+   "woman.calm.12mv7cqgrw": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 2.34
+   },
+   "woman.calm.1lngjkmffy": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 2.1
+   },
+   "woman.calm.1lnkj07hmd": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "She always says that.",
+    "seconds": 1.28
+   },
+   "woman.calm.6wu59i1ju": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.17
+   },
+   "woman.calm.jnlxrsams": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.31
+   },
+   "woman.calm.zy3sdn6kn": {
+    "voice": "woman",
+    "how": "calm",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 3.05
+   },
+   "woman.sad.6wu59i1ju": {
+    "voice": "woman",
+    "how": "sad",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.91
+   },
+   "woman.sad.jnlxrsams": {
+    "voice": "woman",
+    "how": "sad",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.66
+   },
+   "woman.sad.zy3sdn6kn": {
+    "voice": "woman",
+    "how": "sad",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 3.29
+   },
+   "woman.scared.6wu59i1ju": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.3
+   },
+   "woman.scared.jnlxrsams": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 2.28
+   },
+   "woman.scared.zy3sdn6kn": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 2.68
+   },
+   "woman_warm.calm.11cj3arajb": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "I got a bag for her.",
+    "seconds": 1.08,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.120pd6d25t": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Who's still living up at Kestrel?",
+    "seconds": 1.7,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.12f6907ip9": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "What does it say?",
+    "seconds": 0.84,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.12mv7cqgrw": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "So that's it, then. Last of it.",
+    "seconds": 2.01,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1ai31zrbx3": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "What happens to Kestrel after today?",
+    "seconds": 2.03,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1er0afl9a9": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "She'll say she's got bread.",
+    "seconds": 1.24,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1lngjkmffy": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Put this in with hers. It's only bread.",
+    "seconds": 2.25,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1lnkj07hmd": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "She always says that.",
+    "seconds": 1.15,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1lsot6haup": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "And Kestrel?",
+    "seconds": 0.79,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1n6pi7v14p": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Last of it.",
+    "seconds": 1.08,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1pf51y9qvj": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Says there's room at my place. [sigh] That's about all it says.",
+    "seconds": 3.83,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1q9tyf4pfk": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Walt. That bag's one letter.",
+    "seconds": 2.17,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1rkmb0sr4k": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Okay. Pump it.",
+    "seconds": 1.12,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1rrbd1308b": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Loon Lake's dead ahead. June'll have coffee on.",
+    "seconds": 3.05,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1ss80lsua0": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Just open it.",
+    "seconds": 0.89,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1u2fcrubx0": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "You're late.",
+    "seconds": 1.04,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1ww6ree4k0": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Nothing happens to it. That's the trouble.",
+    "seconds": 2.22,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1xmivgk2gs": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Who'd write to me in this weather?",
+    "seconds": 1.42,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.1y713nl04h": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Then it isn't heavy.",
+    "seconds": 1.04,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.3d6a2p41h": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Some. [sigh] Not so you'd notice.",
+    "seconds": 2.5,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.3fwajhtct": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Can't wait. I want the daylight.",
+    "seconds": 1.59,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.6bvrtbhll": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Ada.",
+    "seconds": 0.57,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.6wu59i1ju": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Carburettor's clean. Took us till five, but she'll run.",
+    "seconds": 3.8,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.aqpofbbcl": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Who's the letter from, Walt?",
+    "seconds": 1.77,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.gjp0l003k": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "That's the pass, up ahead. Stay out of the white stuff.",
+    "seconds": 3.02,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.hdlqssc6y": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Radio always says snow.",
+    "seconds": 1.97,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.id1z7wa7g": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "You sleep last night, Walt?",
+    "seconds": 1.65,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.iojp52ne8": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Feel that? Wind's coming round.",
+    "seconds": 2.3,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.jnlxrsams": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Snowing. Heard it on the radio.",
+    "seconds": 1.9,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.lu0npazd": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "From me.",
+    "seconds": 0.67,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.ny7xoy8be": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Twenty-six years, Ada. First time.",
+    "seconds": 2.12,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.t1t20d7bz": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "Just Ada, now.",
+    "seconds": 1.31,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.wq6vkc4ck": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "You're not going up there now.",
+    "seconds": 1.52,
+    "radio": "intercom"
+   },
+   "woman_warm.calm.zy3sdn6kn": {
+    "voice": "woman_warm",
+    "how": "calm",
+    "text": "I got some gas here. It'll take a while to pump.",
+    "seconds": 2.74,
+    "radio": "intercom"
+   },
+   "woman_warm.sad.12f6907ip9": {
+    "voice": "woman_warm",
+    "how": "sad",
+    "text": "What does it say?",
+    "seconds": 1.07
+   },
+   "woman_warm.sad.1ai31zrbx3": {
+    "voice": "woman_warm",
+    "how": "sad",
+    "text": "What happens to Kestrel after today?",
+    "seconds": 2.21
+   },
+   "woman_warm.sad.aqpofbbcl": {
+    "voice": "woman_warm",
+    "how": "sad",
+    "text": "Who's the letter from, Walt?",
+    "seconds": 1.62
+   },
+   "woman_warm.scared.12f6907ip9": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "What does it say?",
+    "seconds": 0.84
+   },
+   "woman_warm.scared.1ai31zrbx3": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "What happens to Kestrel after today?",
+    "seconds": 2.58
+   },
+   "woman_warm.scared.aqpofbbcl": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "Who's the letter from, Walt?",
+    "seconds": 1.54
+   }
+  },
+  "bytes": 1172529,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

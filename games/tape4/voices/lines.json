@@ -1,0 +1,77 @@
+{
+ "source": "fff342cead6d",
+ "lines": [
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "Nell? Owen, are you out there?"
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "Their tents are empty."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "Orange. Okay. Follow the orange."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "Owen? Is that you?"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "Did you hear that?",
+   "radio": "phone"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "It was right there. By the water.",
+   "radio": "phone"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "It hears you when you run. So don't run.",
+   "radio": "phone"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "And it comes to the light. I put mine out and I kept low, and it walked right past me.",
+   "radio": "phone"
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "Don't look. Don't look. Just walk."
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "Sam? Sam, are you there?",
+   "radio": "police"
+  },
+  {
+   "voice": "woman_young",
+   "how": "calm",
+   "text": "Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Nell? Nell, where are you?"
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "That's the same. That's exactly the same."
+  }
+ ],
+ "cast": {}
+}

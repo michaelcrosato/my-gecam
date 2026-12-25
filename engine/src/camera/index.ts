@@ -13,6 +13,8 @@ import { rate, type Shot } from './shot.ts';
 
 export interface StampSpec { style: 'camcorder' | 'dashcam' | 'cctv' | 'bodycam'; corner?: 'tl' | 'tr' | 'bl' | 'br'; lines?: () => string[] }
 /** Lumens and beam of the lamp each kind of camera carries. */
+/** Degrees across that a camera on chest or head sees. */
+const WORN = 70;
 const TOP_LAMP: Record<string, [lm: number, angle: number, kelvin: number]> = { hi8: [300, 50, 3150], vhs: [340, 54, 3200], betacam: [800, 60, 3300], film16: [600, 52, 3200], film16color: [600, 52, 3200] };
 const isTarget = (x: any): x is Target => !!x && !Array.isArray(x) && !(x instanceof Vector3) && (x.isObject3D || x.position instanceof Vector3);
 
@@ -154,7 +156,10 @@ export class Cam extends Rig implements CamPart {
   get fov() { return (2 * Math.atan(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / this.view.electronics.zoom) * 180) / Math.PI; }
 
   use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) { const { on, level } = this.top; this.g.scene.remove(this.top); this.top = null; this.lamp = on; this.top!.level = level; } } // another machine has another lamp
-  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++)); if (lifted) this.lift = { p: this.eye.position.clone(), q: this.eye.quaternion.clone(), t: 0 }; }
+  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++));
+    // What is strapped to a body is a small camera with a wide lens, whatever tape it records to: arms and gun belong into the picture. A machine that is wider by itself stays as it is.
+    const own = this.view.model.lens.fov, wide = (how === 'chest' || how === 'head') && own < WORN ? Math.tan((own * Math.PI) / 360) / Math.tan((WORN * Math.PI) / 360) : 1; if (wide !== 1 || this.rest !== 1) { this.motor(wide); this.rest = this.view.electronics.zoom = this.zoomTo; }
+    if (lifted) this.lift = { p: this.eye.position.clone(), q: this.eye.quaternion.clone(), t: 0 }; }
   protected set(h: Holder): void { this.lift = null; super.set(h); }
   /** Picked up from the floor: hands and picture need a moment to come up. */
   private lift: { p: Vector3; q: Quaternion; t: number } | null = null;

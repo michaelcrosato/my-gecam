@@ -90,6 +90,9 @@ describe('cuffs', () => {
 });
 
 describe('leading somebody out', () => {
+  test('whom a shot has brought down is led nowhere, and that is no error: who that is only the run knows', () => {
+    const l = beat(8), p = l.people.add('man_denim_jacket', { at: [0, 0, -3], name: 'Dale' }), mate = l.people.add('police_vest', { at: [1, 0, -1], name: 'Ruiz' }); l.go(0.2); p.act('surrender'); l.go(1); assert.equal(p.answer, 'complies'); p.hit(40, V(0, 1.4, 0), V(0, 1.2, -3)); l.go(2); assert.ok(p.alive && p.wounded, 'nobody goes on standing there with his hands up after a shot'); assert.equal(mate.escort(p, [2, 6]).done, true);
+  });
   test('two go through a door, down stairs and past the player, arm in hand, and nobody is lost', () => {
     const l = beat(11), W = l.g.world, wall = (a: number, b: number, c: number, d: number, y = 0) => W.add(slab((a + c) / 2, y + 1.3, (b + d) / 2, Math.abs(c - a) + 0.15, 2.6, Math.abs(d - b) + 0.15)); W.add(slab(0, 0.51, -12, 4, 1.02, 6)); for (let i = 0; i < 6; i++) W.add(slab(0, 0.085 * (i + 1), -7.35 - i * 0.3, 0.98, 0.17 * (i + 1), 0.3)); wall(-0.6, -9, -0.6, -7, 0.4); wall(0.6, -9, 0.6, -7, 0.4); wall(-2, -9, -0.5, -9, 1.02); wall(0.5, -9, 2, -9, 1.02);
     const p = l.people.add('man_denim_jacket', { at: [0, 1.02, -13], name: 'Dale' }), mate = l.people.add('police_vest', { at: [0, 0, 1], name: 'Ruiz' }), S = l.people.squad([mate], { leader: l.me }); p.cuffed = true; l.me.position.set(0.3, 0, -5.4); l.go(1); let there: unknown = null, apart = 0, led = 0; const t = mate.escort(p, [2, 6], { then: (who) => { there = who; } }); l.go(45, () => { if (p.led && !t.done && p.speed > 0.5) { led += DT; apart = Math.max(apart, flat(p.position, mate.position)); } });

@@ -1,0 +1,84 @@
+{
+ "source": "0f5081596d8a",
+ "lines": [
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "Camera is running. The white fastback ahead, that is Midori. Flash your lights.",
+   "radio": "police"
+  },
+  {
+   "voice": "woman_japanese",
+   "how": "calm",
+   "text": "You again? Fine. Try to keep up.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "Good! You are in front. Now make it a big gap.",
+   "radio": "police"
+  },
+  {
+   "voice": "woman_japanese",
+   "how": "calm",
+   "text": "Okay, okay. That was good. Now find the others.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "Silver saloon ahead. He really is a dentist. The road is wet, be careful.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Lovely evening for it. After me, then.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Two lorries, side by side! Keep right!",
+   "radio": "police"
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "My insurance does not cover this, you know.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_british",
+   "how": "calm",
+   "text": "Well. I am late for bed, I suppose.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "calm",
+   "text": "That is him. The black one. Nobody has him on tape.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "You flashed me. So drive.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_japanese",
+   "how": "loud",
+   "text": "Patrol car ahead! Do not slow down now!",
+   "radio": "police"
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "Keep the tape.",
+   "radio": "police"
+  }
+ ],
+ "cast": {}
+}

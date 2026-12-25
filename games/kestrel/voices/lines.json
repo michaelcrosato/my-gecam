@@ -1,0 +1,190 @@
+{
+ "source": "63442525f2a4",
+ "lines": [
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "You're not going up there now.",
+   "named": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Walt. That bag's one letter.",
+   "named": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "You're late.",
+   "named": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "Who'd write to me in this weather?",
+   "named": true
+  },
+  {
+   "voice": "narrator",
+   "how": "calm",
+   "text": "Walt Brannick has flown the mail to Kestrel for twenty-six years. Today is the last time.",
+   "radio": "studio"
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "You sleep last night, Walt?",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Some. [sigh] Not so you'd notice.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Loon Lake's dead ahead. June'll have coffee on.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Low. We're low.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "We're down."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "So that's it, then. Last of it."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Last of it."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "Put this in with hers. It's only bread."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "She'll say she's got bread."
+  },
+  {
+   "voice": "woman",
+   "how": "calm",
+   "text": "She always says that."
+  },
+  {
+   "voice": "woman_warm",
+   "how": "calm",
+   "text": "Who's still living up at Kestrel?",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Ada.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Just Ada, now.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Feel that? Wind's coming round.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Hear that? She's choking. Carburettor's icing up.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "There she goes. Good girl.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "That's the strip. Let her come down.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Bit high.",
+   "radio": "intercom"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "That'll do."
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "Carburettor's clean. Took us till five, but she'll run."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "And Kestrel?"
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "Snowing. Heard it on the radio."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "sad",
+   "text": "Radio always says snow."
+  },
+  {
+   "voice": "man_deep",
+   "how": "calm",
+   "text": "I got some gas here. It'll take a while to pump."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Can't wait. I want the daylight."
+  }
+ ],
+ "cast": {
+  "Walt": {
+   "voice": "man_gravel",
+   "mood": "calm"
+  },
+  "June": {
+   "voice": "woman",
+   "mood": "happy"
+  },
+  "Gus": {
+   "voice": "man_deep",
+   "mood": "calm"
+  },
+  "pilot": {
+   "voice": "man_gravel",
+   "mood": "calm"
+  }
+ }
+}

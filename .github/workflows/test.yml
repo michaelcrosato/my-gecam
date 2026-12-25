@@ -9,7 +9,7 @@ permissions: { contents: read }
 jobs:
   clean-machine:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 75
     # Without a graphics card pictures take seconds: six machines share the work, each the same amount (tests/times.json).
     strategy: { fail-fast: false, matrix: { part: [1, 2, 3, 4, 5, 6] } }
     steps:

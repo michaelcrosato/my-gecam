@@ -64,7 +64,19 @@ export class Stage {
   problem() { if (this.stopped) return this.stopped; const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir, this.where)) : null; }
   async call(name, ...args) {
     let over = false; const answer = this.page.evalWith({ timeout: 600000 }, (n, a) => gecam[n](...a), name, args);
-    try { const r = await Promise.race([answer, this.#stuck(() => over)]); const p = this.problem(); if (p) throw p; return r; } catch (e) { answer.catch(() => {}); throw this.problem() ?? (e.told ? e : new Error(explain(e, this.dir, this.where))); } finally { over = true; }
+    try { const r = await Promise.race([answer, this.#stuck(() => over), this.#asleep(() => over)]); const p = this.problem(); if (p) throw p; return r; } catch (e) { answer.catch(() => {}); throw this.problem() ?? (e.told ? e : new Error(explain(e, this.dir, this.where))); } finally { over = true; }
+  }
+  /**
+   * Without a graphics card, on small machines, now and then all threads of Chrome's software renderer wait for each other, and nothing in the browser moves again.
+   * That is not the game's doing. Fails when for half a minute the whole browser has not worked at all, or never answers.
+   */
+  #asleep(over) {
+    const wait = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); }), never = new Promise(() => {}), pid = this.browser?.child?.pid; if (this.browser?.gpu?.hardware || !pid) return never;
+    return (async () => {
+      const { worked } = await import('./guard.mjs'); let was = null, idle = 0;
+      for (await wait(20000); !over(); await wait(5000)) { const now = await worked(pid); if (now === null) return never; idle = was !== null && now - was < 0.15 ? idle + 1 : 0; was = now; if (idle >= 6 && !over()) throw Object.assign(new Error("Chrome's software renderer has fallen asleep: for half a minute nothing in the browser has worked.\n  Fix: that happens now and then without a graphics card and is no fault of the game: run it again."), { told: true, asleep: true }); }
+      return never;
+    })();
   }
   /**
    * Slow is not stuck. Stuck is when the same step of the game is still at it twelve seconds later: then the line on which it turns round is worth more

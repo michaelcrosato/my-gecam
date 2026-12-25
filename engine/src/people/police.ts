@@ -334,7 +334,7 @@ export class Police {
     const was = this.arrests.find((x) => x.who === who && !x.done); if (was) was.remove(); if (v.by) this.joins(v.by); const t = new Arrest(this.g, this, who, v); this.arrests.push(t); return t;
   }
   escort(by: Human, who: Human, to: Place | Target, o: EscortOptions): Escort {
-    if (!who?.body || who === by) fail('person.escort', 'there is nobody to lead', "partner.escort(prisoner, [3, 9]): first who, then where to."); if (!by.alive || by.wounded) fail('person.escort', `${by.name} cannot do it`, 'ask somebody who is on his feet: person.healthy.'); if (who.wounded) fail('person.escort', `${who.name} is wounded and cannot walk`, 'person.help(doc) first.');
+    if (!who?.body || who === by) fail('person.escort', 'there is nobody to lead', "partner.escort(prisoner, [3, 9]): first who, then where to."); const lies = !by.alive || by.wounded ? by : !who.alive || who.wounded ? who : null; if (lies) { this.g.log(`person.escort: ${lies.name} ${lies.alive ? 'is wounded' : 'is dead'} and walks nowhere (${lies === by ? 'ask who is on his feet: person.healthy' : 'person.help(doc) first'})`); return { done: true } as unknown as Escort; } // whom a run has hurt no code can know beforehand: no error
     for (const e of this.escorts) if (e.who === who) e.stop(); const e = new Escort(this.g, this.people, by, who, to, o, this.escorts.filter((x) => x.by === by && !x.done)[0] ?? null); if (!who.child) this.joins(by); this.escorts.unshift(e); return e;
   }
   /** The player has cuffed somebody and has not let go of the button since. */
@@ -397,6 +397,8 @@ export class Escort implements Done {
   /** Where his eyes are on the back seat: cars look along -Z. */
   private side = 1;
   private seat(): [number, number, number] { const p = (this.o.into as any).data?.points ?? {}, e = p.eye_passenger ?? p.eye_driver ?? [0.36, 1.12, 0.15]; return [Math.abs(e[0]) * this.side * 0.9, e[1] - 0.02, e[2] + 0.68]; }
+  /** When he last looked for a way out: a search that finds none is long, once a second is enough. */
+  private asked = -9;
   private seen(...at: Vector3[]): boolean { const cam = this.g.cam as any; return typeof cam?.inFrame === 'function' && at.some((p) => cam.inFrame(a.set(p.x, p.y + 1.2, p.z), { seen: true })); }
   private place(p: Human, at: Vector3): void { p.stop(); p.position.set(at.x, this.g.world.ground(at.x, at.z, at.y + 0.6).y, at.z); p.velocity.set(0, 0, 0); }
 
@@ -407,7 +409,7 @@ export class Escort implements Done {
       if (!this.going || (this.going.done && this.t > 1)) { this.t = 0; by.leads = who; this.going = by.goTo(who, { near: 0.8, run: d > 7 }); } 
       // He does not get here: comes in from where the way out leads, as soon as nobody sees him there.
       if ((this.stuck += dt) > 3) { this.stuck = 0; this.tries = this.mark.distanceTo(by.position) < 0.7 ? this.tries + 1 : 0; this.mark.copy(by.position); }
-      if ((this.tries > 1 && !this.seen(by.position)) || this.all > 50) { const q = this.goal(), way = [q, ...g.world.path(q, who.position)].reverse(), there = flat(way[0], who.position) < 1.3 /* a way that ends behind the next wall is none */, at = !there ? null : way.find((x) => flat(x, who.position) > 1.5 && !this.seen(x)) ?? (this.all > 50 ? way.find((x) => flat(x, who.position) > 0.7) : null); if (at) { this.place(by, at); this.going = null; this.tries = 0; this.all = 0; } } return;
+      if (((this.tries > 1 && !this.seen(by.position)) || this.all > 50) && g.time - this.asked > 1) { this.asked = g.time; const q = this.goal(), way = [q, ...g.world.path(q, who.position)].reverse(), there = flat(way[0], who.position) < 1.3 /* a way that ends behind the next wall is none */, at = !there ? null : way.find((x) => flat(x, who.position) > 1.5 && !this.seen(x)) ?? (this.all > 50 ? way.find((x) => flat(x, who.position) > 0.7) : null); if (at) { this.place(by, at); this.going = null; this.tries = 0; this.all = 0; } } return;
     }
     if (this.stage === 'seats') { if (this.t > 1.1) this.arrive(); return; }
     // The hand on the arm, and the place behind him.

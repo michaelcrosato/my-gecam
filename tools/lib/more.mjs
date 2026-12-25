@@ -180,9 +180,16 @@ async function test(c) {
   const all = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), files = c.flags.part ? partOf(all, String(c.flags.part), c) : all, env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
   // Each test with pictures keeps several cores busy when there is no graphics card.
   const atOnce = c.flags.soft ? Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 3))) : 4; if (c.flags.part) console.log(`Part ${c.flags.part}: ${files.map((f) => path.basename(f, '.test.ts')).join(', ')}`);
-  const t = spawn(process.execPath, ['--test', `--test-concurrency=${atOnce}`, `--test-reporter=${path.join(ROOT, 'tools/lib/report.mjs')}`, '--test-reporter-destination=stdout', ...files], { cwd: ROOT, env, stdio: 'inherit' }), { guard, inGB } = await import('./guard.mjs');
-  const free = guard(t.pid, ({ pid, bytes }) => { console.log(`(a test took ${inGB(bytes)} of memory and was stopped: it is the file reported as killed)`); try { process.kill(pid, 'SIGKILL'); } catch { /* ended by itself */ } });
-  process.exitCode = await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); free();
+  const { guard, inGB } = await import('./guard.mjs'), list = path.join(os.tmpdir(), `gecam-failed-${process.pid}`), run = async (files) => {
+    const t = spawn(process.execPath, ['--test', `--test-concurrency=${atOnce}`, `--test-reporter=${path.join(ROOT, 'tools/lib/report.mjs')}`, '--test-reporter-destination=stdout', ...files], { cwd: ROOT, env: { ...env, GC_FAILED: list }, stdio: 'inherit' });
+    const free = guard(t.pid, ({ pid, bytes }) => { console.log(`(a test took ${inGB(bytes)} of memory and was stopped: it is the file reported as killed)`); try { process.kill(pid, 'SIGKILL'); } catch { /* ended by itself */ } });
+    try { return await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); } finally { free(); }
+  };
+  let code = await run(files);
+  if (code && c.flags.soft) { // the software renderer sometimes falls asleep for good (see stage.mjs): what is really broken fails twice
+    const again = (fs.existsSync(list) ? fs.readFileSync(list, 'utf8').split('\n').filter(Boolean) : []).map((f) => path.relative(ROOT, f)); if (again.length && again.length <= 4) { console.log(`\nWithout a graphics card Chrome's renderer sometimes stops for good. What failed is tried once more: ${again.map((f) => path.basename(f, '.test.ts')).join(', ')}\n`); code = await run(again); console.log(code ? 'It failed again.' : 'It passed the second time.'); }
+  }
+  process.exitCode = code; fs.rmSync(list, { force: true });
 }
 const wrap = (fn) => (c) => fn(c);
 const commands = { keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };

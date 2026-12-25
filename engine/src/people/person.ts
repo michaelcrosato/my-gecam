@@ -374,6 +374,7 @@ export class Person implements Contract {
     if (this.health <= 0) { this.die(tmp.set(fx, 0.12, fz).multiplyScalar(1.1 + Math.min(3.2, damage / 40)), at ?? null); this.mind?.hurt?.(from, damage); return; }
     this.body.knock(ahead * 0.35 * k * (part === 'leg' ? 0.4 : 1), side * 0.3 * k, (at ? Math.sign(side || 1) : 1) * 0.25 * k * (part === 'arm' ? 1.6 : 0.6), part === 'head' ? ahead * 0.55 * k : ahead * -0.15 * k, part === 'head' ? side * 0.5 * k : 0, side * 0.2 * k);
     this.velocity.x += fx * k * 0.9; this.velocity.z += fz * k * 0.9; this.body.face.wink(); this.body.face.strain = 1;
+    if (at && damage > 20 && this.before.surrendered && !this.hurting) { this.wound({ where: part === 'leg' || part === 'arm' ? part : 'belly' }); this.mind?.hurt?.(from, damage); return; } // nobody goes on standing there with his hands up after that
     if (damage > 12) { this.mood = 'hurt'; if (this.deed && !this.deed.stays) this.stopDeed(true); }
     if (part === 'leg' && damage > 15) { this.gait('limp'); this.limping = true; }
     if (part === 'arm' && damage > 35 && this.rng.chance(0.22)) this.drop(); // arms are in front of the chest when aiming: most hits there do not cost the gun

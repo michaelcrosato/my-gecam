@@ -1,0 +1,744 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man.air.18rx2mcu2e": "man.air.18rx2mcu2e.opus",
+   "man.air.1opfgsh5zf": "man.air.1opfgsh5zf.opus",
+   "man.air.24pc9xwsj": "man.air.24pc9xwsj.opus",
+   "man.air.apvmptzpd": "man.air.apvmptzpd.opus",
+   "man.calm.10dmh8eim0": "man.calm.10dmh8eim0.opus",
+   "man.calm.11osqazl3r": "man.calm.11osqazl3r.opus",
+   "man.calm.121rjoiwgq": "man.calm.121rjoiwgq.opus",
+   "man.calm.16d1d1kcuu": "man.calm.16d1d1kcuu.opus",
+   "man.calm.16hrngghng": "man.calm.16hrngghng.opus",
+   "man.calm.170g0wjlxr": "man.calm.170g0wjlxr.opus",
+   "man.calm.18pjlit78v": "man.calm.18pjlit78v.opus",
+   "man.calm.19byhzq83a": "man.calm.19byhzq83a.opus",
+   "man.calm.1fm15tlpkl": "man.calm.1fm15tlpkl.opus",
+   "man.calm.1jejpmlry5": "man.calm.1jejpmlry5.opus",
+   "man.calm.1lbsh858sx": "man.calm.1lbsh858sx.opus",
+   "man.calm.1oi89mc0ru": "man.calm.1oi89mc0ru.opus",
+   "man.calm.1quf7a5fod": "man.calm.1quf7a5fod.opus",
+   "man.calm.1s0ol15sv1": "man.calm.1s0ol15sv1.opus",
+   "man.calm.1sspga4spu": "man.calm.1sspga4spu.opus",
+   "man.calm.1uab1zpcm3": "man.calm.1uab1zpcm3.opus",
+   "man.calm.1uk6dt6am4": "man.calm.1uk6dt6am4.opus",
+   "man.calm.1voeopmdne": "man.calm.1voeopmdne.opus",
+   "man.calm.1w8ts14032": "man.calm.1w8ts14032.opus",
+   "man.calm.1wm1z4m410": "man.calm.1wm1z4m410.opus",
+   "man.calm.2nkinjhqp": "man.calm.2nkinjhqp.opus",
+   "man.calm.2xc1de372": "man.calm.2xc1de372.opus",
+   "man.calm.3xbf67gmj": "man.calm.3xbf67gmj.opus",
+   "man.calm.5va0qnx7p": "man.calm.5va0qnx7p.opus",
+   "man.calm.5xrf4kmz0": "man.calm.5xrf4kmz0.opus",
+   "man.calm.6bcjerx6z": "man.calm.6bcjerx6z.opus",
+   "man.calm.7msee7yrj": "man.calm.7msee7yrj.opus",
+   "man.calm.827lobb27": "man.calm.827lobb27.opus",
+   "man.calm.8rv4lu8ww": "man.calm.8rv4lu8ww.opus",
+   "man.calm.9l6dsizkg": "man.calm.9l6dsizkg.opus",
+   "man.calm.a2xforeul": "man.calm.a2xforeul.opus",
+   "man.calm.ca49hxi55": "man.calm.ca49hxi55.opus",
+   "man.calm.e3c2z9rfh": "man.calm.e3c2z9rfh.opus",
+   "man.calm.g663ey96o": "man.calm.g663ey96o.opus",
+   "man.calm.ghfix5hfn": "man.calm.ghfix5hfn.opus",
+   "man.calm.gtg9xnr0h": "man.calm.gtg9xnr0h.opus",
+   "man.calm.jnwqpc1oy": "man.calm.jnwqpc1oy.opus",
+   "man.calm.jwcpk16zt": "man.calm.jwcpk16zt.opus",
+   "man.calm.jwjaecuxa": "man.calm.jwjaecuxa.opus",
+   "man.calm.k2d6fcbzm": "man.calm.k2d6fcbzm.opus",
+   "man.calm.ke1y8nwp3": "man.calm.ke1y8nwp3.opus",
+   "man.calm.kvnkardih": "man.calm.kvnkardih.opus",
+   "man.calm.lb02gmrkm": "man.calm.lb02gmrkm.opus",
+   "man.calm.ngylgllfv": "man.calm.ngylgllfv.opus",
+   "man.calm.ocw5n2rgm": "man.calm.ocw5n2rgm.opus",
+   "man.calm.oefxjkqd4": "man.calm.oefxjkqd4.opus",
+   "man.calm.rw7gg4bg8": "man.calm.rw7gg4bg8.opus",
+   "man.calm.tpnsfvved": "man.calm.tpnsfvved.opus",
+   "man.calm.vvxkvrqy9": "man.calm.vvxkvrqy9.opus",
+   "man.calm.zi89ygtki": "man.calm.zi89ygtki.opus",
+   "man.calm.zxyv9wig2": "man.calm.zxyv9wig2.opus",
+   "man.loud.1tj16jmgj4": "man.loud.1tj16jmgj4.opus",
+   "man.loud.5lxrz2sbo": "man.loud.5lxrz2sbo.opus",
+   "man.loud.ans29cp7": "man.loud.ans29cp7.opus",
+   "man.loud.t6lzxaoda": "man.loud.t6lzxaoda.opus",
+   "man.loud.wp90uwlli": "man.loud.wp90uwlli.opus",
+   "man.sad.1gczpl7rkn": "man.sad.1gczpl7rkn.opus",
+   "man.scared.10sjtb8x3g": "man.scared.10sjtb8x3g.opus",
+   "man.scared.13cwxtqjh4": "man.scared.13cwxtqjh4.opus",
+   "man.scared.1jwesjsyoc": "man.scared.1jwesjsyoc.opus",
+   "man.scared.z7npsxnzb": "man.scared.z7npsxnzb.opus",
+   "man_gravel.calm.1la6he531d": "man_gravel.calm.1la6he531d.opus",
+   "man_gravel.calm.7zgu1b7y3": "man_gravel.calm.7zgu1b7y3.opus",
+   "man_gravel.calm.b86g5gub0": "man_gravel.calm.b86g5gub0.opus",
+   "man_gravel.calm.hx02s473y": "man_gravel.calm.hx02s473y.opus",
+   "man_gravel.calm.k1rpg1bpt": "man_gravel.calm.k1rpg1bpt.opus",
+   "man_gravel.calm.uoypzj28x": "man_gravel.calm.uoypzj28x.opus",
+   "man_young.calm.12didzggso": "man_young.calm.12didzggso.opus",
+   "man_young.calm.171h6pvjp3": "man_young.calm.171h6pvjp3.opus",
+   "man_young.calm.19atgx0b3k": "man_young.calm.19atgx0b3k.opus",
+   "man_young.calm.1tqw18qgi2": "man_young.calm.1tqw18qgi2.opus",
+   "man_young.calm.7y1j2n4xp": "man_young.calm.7y1j2n4xp.opus",
+   "man_young.calm.85ih3sp9k": "man_young.calm.85ih3sp9k.opus",
+   "man_young.calm.aoplzxjav": "man_young.calm.aoplzxjav.opus",
+   "man_young.calm.iwwmvtdh3": "man_young.calm.iwwmvtdh3.opus",
+   "man_young.calm.mkrxsfwqd": "man_young.calm.mkrxsfwqd.opus",
+   "man_young.calm.stjgs7ohb": "man_young.calm.stjgs7ohb.opus",
+   "man_young.calm.we09tt00t": "man_young.calm.we09tt00t.opus",
+   "man_young.calm.xddpynufn": "man_young.calm.xddpynufn.opus",
+   "old_woman.calm.5bsm8a9zs": "old_woman.calm.5bsm8a9zs.opus",
+   "old_woman.calm.6myfjp5vz": "old_woman.calm.6myfjp5vz.opus",
+   "old_woman.calm.8ffs6rahl": "old_woman.calm.8ffs6rahl.opus",
+   "old_woman.calm.zh1598a1e": "old_woman.calm.zh1598a1e.opus",
+   "pilot.calm.169kj8vg47": "pilot.calm.169kj8vg47.opus",
+   "pilot.calm.1ii0hbb3t1": "pilot.calm.1ii0hbb3t1.opus",
+   "pilot.calm.1lyycffhgj": "pilot.calm.1lyycffhgj.opus",
+   "pilot.calm.p6dtgtlfx": "pilot.calm.p6dtgtlfx.opus",
+   "woman_reporter.air.w8gxxuq0c": "woman_reporter.air.w8gxxuq0c.opus",
+   "woman_reporter.calm.111wdadx2h": "woman_reporter.calm.111wdadx2h.opus",
+   "woman_reporter.calm.19bbjdy0o4": "woman_reporter.calm.19bbjdy0o4.opus",
+   "woman_reporter.calm.19m2foc9cg": "woman_reporter.calm.19m2foc9cg.opus",
+   "woman_reporter.calm.1dn7zu3xpt": "woman_reporter.calm.1dn7zu3xpt.opus",
+   "woman_reporter.calm.1ht32t3tdl": "woman_reporter.calm.1ht32t3tdl.opus",
+   "woman_reporter.calm.1hyy2g3mh7": "woman_reporter.calm.1hyy2g3mh7.opus",
+   "woman_reporter.calm.1i5e5rdsvb": "woman_reporter.calm.1i5e5rdsvb.opus",
+   "woman_reporter.calm.1jqpf8csks": "woman_reporter.calm.1jqpf8csks.opus",
+   "woman_reporter.calm.880tg1a6": "woman_reporter.calm.880tg1a6.opus",
+   "woman_reporter.calm.r1vrzhb55": "woman_reporter.calm.r1vrzhb55.opus",
+   "woman_reporter.calm.rdpm99j8x": "woman_reporter.calm.rdpm99j8x.opus",
+   "woman_reporter.calm.tp9i8gvna": "woman_reporter.calm.tp9i8gvna.opus"
+  },
+  "data": {
+   "man.air.18rx2mcu2e": {
+    "voice": "man",
+    "how": "air",
+    "text": "That's all of them. That's every single gnome.",
+    "seconds": 3.2
+   },
+   "man.air.1opfgsh5zf": {
+    "voice": "man",
+    "how": "air",
+    "text": "You can't rush him. He isn't from the city.",
+    "seconds": 2.69
+   },
+   "man.air.24pc9xwsj": {
+    "voice": "man",
+    "how": "air",
+    "text": "He can see us. He's probably thinking, who brought the lady.",
+    "seconds": 3.58
+   },
+   "man.air.apvmptzpd": {
+    "voice": "man",
+    "how": "air",
+    "text": "He turned it off. He didn't like it.",
+    "seconds": 2.01
+   },
+   "man.calm.10dmh8eim0": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Not a thing. Go home, everybody. Drive safe.",
+    "seconds": 2.85
+   },
+   "man.calm.11osqazl3r": {
+    "voice": "man",
+    "how": "calm",
+    "text": "This is the mating call. I did it myself. In the shower.",
+    "seconds": 3.32
+   },
+   "man.calm.121rjoiwgq": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I'm not saying he's my friend. I'm saying he waves.",
+    "seconds": 3.29
+   },
+   "man.calm.16d1d1kcuu": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Me?",
+    "seconds": 0.5
+   },
+   "man.calm.16hrngghng": {
+    "voice": "man",
+    "how": "calm",
+    "text": "That was a separate project.",
+    "seconds": 1.26
+   },
+   "man.calm.170g0wjlxr": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Norm.",
+    "seconds": 0.52
+   },
+   "man.calm.18pjlit78v": {
+    "voice": "man",
+    "how": "calm",
+    "text": "He sat down. For the chair, that was the end of it.",
+    "seconds": 2.96
+   },
+   "man.calm.19byhzq83a": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I'm not cold. This is alertness.",
+    "seconds": 2.69
+   },
+   "man.calm.1fm15tlpkl": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Everybody likes apples. That'sn't even a theory.",
+    "seconds": 2.75
+   },
+   "man.calm.1jejpmlry5": {
+    "voice": "man",
+    "how": "calm",
+    "text": "That was probably a bear, Marge.",
+    "seconds": 2.57
+   },
+   "man.calm.1lbsh858sx": {
+    "voice": "man",
+    "how": "calm",
+    "text": "People ask, Dale, are you an expert? And I say, who else is there?",
+    "seconds": 3.8
+   },
+   "man.calm.1oi89mc0ru": {
+    "voice": "man",
+    "how": "calm",
+    "text": "He eats the apples, he gets sleepy, he makes a mistake.",
+    "seconds": 3.38
+   },
+   "man.calm.1quf7a5fod": {
+    "voice": "man",
+    "how": "calm",
+    "text": "He's lonely, Norm. He wants company his own shape.",
+    "seconds": 2.78
+   },
+   "man.calm.1s0ol15sv1": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Bigfoot.",
+    "seconds": 0.61
+   },
+   "man.calm.1sspga4spu": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Size twenty-two. Now, I called the shoe store. They haven't sold one.",
+    "seconds": 4.53
+   },
+   "man.calm.1uab1zpcm3": {
+    "voice": "man",
+    "how": "calm",
+    "text": "People say it's dark. It's not dark. It's just not lit.",
+    "seconds": 3.83
+   },
+   "man.calm.1uk6dt6am4": {
+    "voice": "man",
+    "how": "calm",
+    "text": "That's an owl. Or a guy doing an owl. Out here you never know.",
+    "seconds": 3.46
+   },
+   "man.calm.1voeopmdne": {
+    "voice": "man",
+    "how": "calm",
+    "text": "My ex-wife said it was him or her. And he was here first.",
+    "seconds": 3.68
+   },
+   "man.calm.1w8ts14032": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Well, would you look at that. Fresh. Still damp, even.",
+    "seconds": 3.29
+   },
+   "man.calm.1wm1z4m410": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Today? No. It's very quiet today.",
+    "seconds": 3.37
+   },
+   "man.calm.2nkinjhqp": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Why did you never tell anybody?",
+    "seconds": 2.13
+   },
+   "man.calm.2xc1de372": {
+    "voice": "man",
+    "how": "calm",
+    "text": "This? This is a different foot.",
+    "seconds": 2.24
+   },
+   "man.calm.3xbf67gmj": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Hi, Mom. Still out here.",
+    "seconds": 2.02
+   },
+   "man.calm.5va0qnx7p": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Eight feet tall, and nobody's ever helped him move a couch.",
+    "seconds": 2.67
+   },
+   "man.calm.5xrf4kmz0": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Now, if a big female shows up instead, nobody run.",
+    "seconds": 3.17
+   },
+   "man.calm.6bcjerx6z": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I was comparing. It's called science.",
+    "seconds": 2.59
+   },
+   "man.calm.7msee7yrj": {
+    "voice": "man",
+    "how": "calm",
+    "text": "You don't find him. He lets you walk around until dinner.",
+    "seconds": 3.09
+   },
+   "man.calm.827lobb27": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Would not fit a normal head. I tried it on. Don't use that.",
+    "seconds": 3.22
+   },
+   "man.calm.8rv4lu8ww": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Just his eyes. Kind eyes. Like a dog that has read a book.",
+    "seconds": 3.86
+   },
+   "man.calm.9l6dsizkg": {
+    "voice": "man",
+    "how": "calm",
+    "text": "My mother is watching this. So I can't say what I think of Norm.",
+    "seconds": 3.52
+   },
+   "man.calm.a2xforeul": {
+    "voice": "man",
+    "how": "calm",
+    "text": "He sees a friend. He sits down. And then we have him.",
+    "seconds": 3.07
+   },
+   "man.calm.ca49hxi55": {
+    "voice": "man",
+    "how": "calm",
+    "text": "That's a tooth mark. Or my truck. But probably a tooth.",
+    "seconds": 3.46
+   },
+   "man.calm.e3c2z9rfh": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I wouldn't know anything about that.",
+    "seconds": 1.85
+   },
+   "man.calm.g663ey96o": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Bears.",
+    "seconds": 0.73
+   },
+   "man.calm.ghfix5hfn": {
+    "voice": "man",
+    "how": "calm",
+    "text": "What does he do?",
+    "seconds": 1.36
+   },
+   "man.calm.gtg9xnr0h": {
+    "voice": "man",
+    "how": "calm",
+    "text": "He took the lid off. A raccoon wouldn't take the lid off. That's manners.",
+    "seconds": 4.05
+   },
+   "man.calm.jnwqpc1oy": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Good evening. There's nothing out here. Just trees.",
+    "seconds": 3.36
+   },
+   "man.calm.jwcpk16zt": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Eight feet tall. Nine, if he stood up straight, which he doesn't.",
+    "seconds": 3.58
+   },
+   "man.calm.jwjaecuxa": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I wouldn't say traps. I'd say invitations.",
+    "seconds": 2.56
+   },
+   "man.calm.k2d6fcbzm": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I can give you four dollars. Today.",
+    "seconds": 2.46
+   },
+   "man.calm.ke1y8nwp3": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Marge. Have you ever seen anything out back?",
+    "seconds": 2.98
+   },
+   "man.calm.kvnkardih": {
+    "voice": "man",
+    "how": "calm",
+    "text": "They laughed at the guy with the round earth, too.",
+    "seconds": 3.26
+   },
+   "man.calm.lb02gmrkm": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Nature. You can't put a price on it. Norm does.",
+    "seconds": 3.24
+   },
+   "man.calm.ngylgllfv": {
+    "voice": "man",
+    "how": "calm",
+    "text": "He borrowed my ladder. And I want to be fair to him. He brought it back.",
+    "seconds": 4.75
+   },
+   "man.calm.ocw5n2rgm": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Another one! Boy, he gets around.",
+    "seconds": 2.44
+   },
+   "man.calm.oefxjkqd4": {
+    "voice": "man",
+    "how": "calm",
+    "text": "This is Gary. Gary is the bait.",
+    "seconds": 2.67
+   },
+   "man.calm.rw7gg4bg8": {
+    "voice": "man",
+    "how": "calm",
+    "text": "The thing about Bigfoot is, he's always right behind you.",
+    "seconds": 3.19
+   },
+   "man.calm.tpnsfvved": {
+    "voice": "man",
+    "how": "calm",
+    "text": "This is either a warning, or a coat rack.",
+    "seconds": 3.34
+   },
+   "man.calm.vvxkvrqy9": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Yesterday she was facing the parking lot. Now she's facing the woods. Think about it.",
+    "seconds": 4.98
+   },
+   "man.calm.zi89ygtki": {
+    "voice": "man",
+    "how": "calm",
+    "text": "I took a week off for this. From what is none of your business.",
+    "seconds": 3.3
+   },
+   "man.calm.zxyv9wig2": {
+    "voice": "man",
+    "how": "calm",
+    "text": "You can smell him sometimes. Like a wet couch. With opinions.",
+    "seconds": 3.54
+   },
+   "man.loud.1tj16jmgj4": {
+    "voice": "man",
+    "how": "loud",
+    "text": "Look! Over there!",
+    "seconds": 1.25
+   },
+   "man.loud.5lxrz2sbo": {
+    "voice": "man",
+    "how": "loud",
+    "text": "Whoa! What was that?",
+    "seconds": 2.08
+   },
+   "man.loud.ans29cp7": {
+    "voice": "man",
+    "how": "loud",
+    "text": "There! In that tree! The other tree!",
+    "seconds": 2.52
+   },
+   "man.loud.t6lzxaoda": {
+    "voice": "man",
+    "how": "loud",
+    "text": "Nobody move! It's him!",
+    "seconds": 2.33
+   },
+   "man.loud.wp90uwlli": {
+    "voice": "man",
+    "how": "loud",
+    "text": "Guys? Guys! Over here!",
+    "seconds": 2.17
+   },
+   "man.sad.1gczpl7rkn": {
+    "voice": "man",
+    "how": "sad",
+    "text": "Yeah. I figured.",
+    "seconds": 1.71
+   },
+   "man.scared.10sjtb8x3g": {
+    "voice": "man",
+    "how": "scared",
+    "text": "There! Behind you! No, behind me!",
+    "seconds": 2.92
+   },
+   "man.scared.13cwxtqjh4": {
+    "voice": "man",
+    "how": "scared",
+    "text": "He took Gary. He took Gary, and he left change.",
+    "seconds": 2.94
+   },
+   "man.scared.1jwesjsyoc": {
+    "voice": "man",
+    "how": "scared",
+    "text": "There he is. That's him. And that is Gary.",
+    "seconds": 3.24
+   },
+   "man.scared.z7npsxnzb": {
+    "voice": "man",
+    "how": "scared",
+    "text": "If I don't come back, the truck needs a new battery.",
+    "seconds": 2.86
+   },
+   "man_gravel.calm.1la6he531d": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "They're fourteen ninety-five.",
+    "seconds": 1.48
+   },
+   "man_gravel.calm.7zgu1b7y3": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "They're good apples, Dale.",
+    "seconds": 1.75
+   },
+   "man_gravel.calm.b86g5gub0": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "I was going to pay for them. They're mine.",
+    "seconds": 2.94
+   },
+   "man_gravel.calm.hx02s473y": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "That's eleven gnomes this year, Dale. Eleven.",
+    "seconds": 3.09
+   },
+   "man_gravel.calm.k1rpg1bpt": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "They're a foot tall.",
+    "seconds": 1.31
+   },
+   "man_gravel.calm.uoypzj28x": {
+    "voice": "man_gravel",
+    "how": "calm",
+    "text": "You're holding one in your yearbook photo.",
+    "seconds": 2.02
+   },
+   "man_young.calm.12didzggso": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "I got it. I think I got it.",
+    "seconds": 1.83
+   },
+   "man_young.calm.171h6pvjp3": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Yeah, no. I'm good.",
+    "seconds": 2
+   },
+   "man_young.calm.19atgx0b3k": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "I think he's behind the shed.",
+    "seconds": 1.84
+   },
+   "man_young.calm.1tqw18qgi2": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Battery is at two percent.",
+    "seconds": 1.83
+   },
+   "man_young.calm.7y1j2n4xp": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "It's a tree, Dale.",
+    "seconds": 1.64
+   },
+   "man_young.calm.85ih3sp9k": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Dale? Where did he go?",
+    "seconds": 1.71
+   },
+   "man_young.calm.aoplzxjav": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "I don't see anything.",
+    "seconds": 1.49
+   },
+   "man_young.calm.iwwmvtdh3": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "That's still a tree.",
+    "seconds": 1.3
+   },
+   "man_young.calm.mkrxsfwqd": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Sorry. I thought it was another tree.",
+    "seconds": 2.49
+   },
+   "man_young.calm.stjgs7ohb": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Dale? Dale! He does this.",
+    "seconds": 2.33
+   },
+   "man_young.calm.we09tt00t": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "I had him. I had him a second ago.",
+    "seconds": 2.5
+   },
+   "man_young.calm.xddpynufn": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Where did he go?",
+    "seconds": 1.04
+   },
+   "old_woman.calm.5bsm8a9zs": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Bears don't hold the door.",
+    "seconds": 1.89
+   },
+   "old_woman.calm.6myfjp5vz": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "The big fella? Tuesdays, mostly.",
+    "seconds": 2.46
+   },
+   "old_woman.calm.8ffs6rahl": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Looks at the gnomes. Puts them back neater than Norm.",
+    "seconds": 3.7
+   },
+   "old_woman.calm.zh1598a1e": {
+    "voice": "old_woman",
+    "how": "calm",
+    "text": "Nobody asked. You just talk, honey.",
+    "seconds": 2.35
+   },
+   "pilot.calm.169kj8vg47": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "Every day, Dale. Every single day.",
+    "seconds": 2.24
+   },
+   "pilot.calm.1ii0hbb3t1": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "I've seen you, in a fur coat, in July.",
+    "seconds": 3.21
+   },
+   "pilot.calm.1lyycffhgj": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "Paperwork. But also bears.",
+    "seconds": 2
+   },
+   "pilot.calm.p6dtgtlfx": {
+    "voice": "pilot",
+    "how": "calm",
+    "text": "Thirty-one years in these woods. You know what I have seen?",
+    "seconds": 3.34
+   },
+   "woman_reporter.air.w8gxxuq0c": {
+    "voice": "woman_reporter",
+    "how": "air",
+    "text": "We're live in ten seconds, Dale.",
+    "seconds": 1.91
+   },
+   "woman_reporter.calm.111wdadx2h": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "Nothing at all?",
+    "seconds": 0.83
+   },
+   "woman_reporter.calm.19bbjdy0o4": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "And have you seen him today, Dale?",
+    "seconds": 1.91
+   },
+   "woman_reporter.calm.19m2foc9cg": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "Oh my God. Gil, are you getting this?",
+    "seconds": 2.84
+   },
+   "woman_reporter.calm.1dn7zu3xpt": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "What exactly did you see, that first time?",
+    "seconds": 2.5
+   },
+   "woman_reporter.calm.1ht32t3tdl": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "Dale? What's that in your hand?",
+    "seconds": 1.99
+   },
+   "woman_reporter.calm.1hyy2g3mh7": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "We're going to have to use that, Dale.",
+    "seconds": 2.38
+   },
+   "woman_reporter.calm.1i5e5rdsvb": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "Dale, that is the wooden foot again.",
+    "seconds": 2.2
+   },
+   "woman_reporter.calm.1jqpf8csks": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "That's the station calling, Dale. Do something.",
+    "seconds": 2.61
+   },
+   "woman_reporter.calm.880tg1a6": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "It isn't enough yet, Dale. We need one good shot.",
+    "seconds": 3.16
+   },
+   "woman_reporter.calm.r1vrzhb55": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "We're live at seven. The station wants something by then.",
+    "seconds": 3.43
+   },
+   "woman_reporter.calm.rdpm99j8x": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "So these are the traps.",
+    "seconds": 1.36
+   },
+   "woman_reporter.calm.tp9i8gvna": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "Dale. Is that one of the gnomes?",
+    "seconds": 2.47
+   }
+  },
+  "bytes": 863335,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

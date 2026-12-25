@@ -1,0 +1,873 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man.calm.1ebofy2ccq": "man.calm.1ebofy2ccq.opus",
+   "man.calm.yj0z64ge0": "man.calm.yj0z64ge0.opus",
+   "man_deep.loud.1t8azstr1z": "man_deep.loud.1t8azstr1z.opus",
+   "man_deep.loud.cv7gd4tyu": "man_deep.loud.cv7gd4tyu.opus",
+   "man_deep.scared.134cmyt6g3": "man_deep.scared.134cmyt6g3.opus",
+   "man_deep.scared.13xz742xc8": "man_deep.scared.13xz742xc8.opus",
+   "man_deep.scared.150uyo0r7e": "man_deep.scared.150uyo0r7e.opus",
+   "man_deep.scared.1ohiou3vfz": "man_deep.scared.1ohiou3vfz.opus",
+   "man_deep.scared.1sork2za6t": "man_deep.scared.1sork2za6t.opus",
+   "man_deep.scared.ga5faxmof": "man_deep.scared.ga5faxmof.opus",
+   "man_deep.scared.ts31au8ny": "man_deep.scared.ts31au8ny.opus",
+   "man_gravel.loud.10p986xoa5": "man_gravel.loud.10p986xoa5.opus",
+   "man_gravel.loud.17jwft82s6": "man_gravel.loud.17jwft82s6.opus",
+   "man_gravel.loud.1diprs961f": "man_gravel.loud.1diprs961f.opus",
+   "man_gravel.loud.1g81xjaqja": "man_gravel.loud.1g81xjaqja.opus",
+   "man_gravel.loud.1iox1c8in6": "man_gravel.loud.1iox1c8in6.opus",
+   "man_gravel.loud.1otfuaw8l4": "man_gravel.loud.1otfuaw8l4.opus",
+   "man_gravel.loud.1yli4tqyl4": "man_gravel.loud.1yli4tqyl4.opus",
+   "man_gravel.loud.irc6udp4t": "man_gravel.loud.irc6udp4t.opus",
+   "man_latino.air.4hotcf8jx": "man_latino.air.4hotcf8jx.opus",
+   "man_latino.calm.13enmar5mf": "man_latino.calm.13enmar5mf.opus",
+   "man_latino.calm.141y4egw00": "man_latino.calm.141y4egw00.opus",
+   "man_latino.calm.1c9i5a4guo": "man_latino.calm.1c9i5a4guo.opus",
+   "man_latino.calm.1iuh1svkjh": "man_latino.calm.1iuh1svkjh.opus",
+   "man_latino.calm.1mjkkcjm3x": "man_latino.calm.1mjkkcjm3x.opus",
+   "man_latino.calm.1ts1nntjbb": "man_latino.calm.1ts1nntjbb.opus",
+   "man_latino.calm.1ung1kxsud": "man_latino.calm.1ung1kxsud.opus",
+   "man_latino.calm.5525b1ld5": "man_latino.calm.5525b1ld5.opus",
+   "man_latino.calm.9f8wgh4f3": "man_latino.calm.9f8wgh4f3.opus",
+   "man_latino.calm.f1gsji20q": "man_latino.calm.f1gsji20q.opus",
+   "man_latino.calm.kj65i2luu": "man_latino.calm.kj65i2luu.opus",
+   "man_latino.calm.zqjg2e90q": "man_latino.calm.zqjg2e90q.opus",
+   "man_latino.loud.10p986xoa5": "man_latino.loud.10p986xoa5.opus",
+   "man_latino.loud.134cmyt6g3": "man_latino.loud.134cmyt6g3.opus",
+   "man_latino.loud.17jwft82s6": "man_latino.loud.17jwft82s6.opus",
+   "man_latino.loud.1eogu8e4t4": "man_latino.loud.1eogu8e4t4.opus",
+   "man_latino.loud.1g81xjaqja": "man_latino.loud.1g81xjaqja.opus",
+   "man_latino.loud.1gq7pya8sg": "man_latino.loud.1gq7pya8sg.opus",
+   "man_latino.loud.1ohiou3vfz": "man_latino.loud.1ohiou3vfz.opus",
+   "man_latino.loud.1otfuaw8l4": "man_latino.loud.1otfuaw8l4.opus",
+   "man_latino.loud.1t8azstr1z": "man_latino.loud.1t8azstr1z.opus",
+   "man_latino.loud.1v5bnuqjbw": "man_latino.loud.1v5bnuqjbw.opus",
+   "man_latino.loud.1yy0de9xsx": "man_latino.loud.1yy0de9xsx.opus",
+   "man_latino.loud.83fyou25e": "man_latino.loud.83fyou25e.opus",
+   "man_latino.loud.cv7gd4tyu": "man_latino.loud.cv7gd4tyu.opus",
+   "man_latino.loud.dnme1o3t2": "man_latino.loud.dnme1o3t2.opus",
+   "man_latino.loud.ga5faxmof": "man_latino.loud.ga5faxmof.opus",
+   "man_latino.loud.gkl5spqf9": "man_latino.loud.gkl5spqf9.opus",
+   "man_latino.scared.1hle3tl09": "man_latino.scared.1hle3tl09.opus",
+   "man_latino.scared.hr94s3po3": "man_latino.scared.hr94s3po3.opus",
+   "man_latino.scared.ns918rgnp": "man_latino.scared.ns918rgnp.opus",
+   "man_latino.scared.y88ne77oh": "man_latino.scared.y88ne77oh.opus",
+   "man_russian.loud.134cmyt6g3": "man_russian.loud.134cmyt6g3.opus",
+   "man_russian.loud.17jwft82s6": "man_russian.loud.17jwft82s6.opus",
+   "man_russian.loud.1eogu8e4t4": "man_russian.loud.1eogu8e4t4.opus",
+   "man_russian.loud.1g81xjaqja": "man_russian.loud.1g81xjaqja.opus",
+   "man_russian.loud.1ohiou3vfz": "man_russian.loud.1ohiou3vfz.opus",
+   "man_russian.loud.1otfuaw8l4": "man_russian.loud.1otfuaw8l4.opus",
+   "man_russian.loud.1t8azstr1z": "man_russian.loud.1t8azstr1z.opus",
+   "man_russian.loud.83fyou25e": "man_russian.loud.83fyou25e.opus",
+   "man_russian.loud.cv7gd4tyu": "man_russian.loud.cv7gd4tyu.opus",
+   "man_russian.loud.dnme1o3t2": "man_russian.loud.dnme1o3t2.opus",
+   "man_russian.loud.ga5faxmof": "man_russian.loud.ga5faxmof.opus",
+   "man_russian.scared.134cmyt6g3": "man_russian.scared.134cmyt6g3.opus",
+   "man_russian.scared.13xz742xc8": "man_russian.scared.13xz742xc8.opus",
+   "man_russian.scared.150uyo0r7e": "man_russian.scared.150uyo0r7e.opus",
+   "man_russian.scared.1ohiou3vfz": "man_russian.scared.1ohiou3vfz.opus",
+   "man_russian.scared.1sork2za6t": "man_russian.scared.1sork2za6t.opus",
+   "man_russian.scared.ga5faxmof": "man_russian.scared.ga5faxmof.opus",
+   "man_russian.scared.ts31au8ny": "man_russian.scared.ts31au8ny.opus",
+   "man_southern.loud.1t8azstr1z": "man_southern.loud.1t8azstr1z.opus",
+   "man_southern.loud.cv7gd4tyu": "man_southern.loud.cv7gd4tyu.opus",
+   "man_southern.scared.134cmyt6g3": "man_southern.scared.134cmyt6g3.opus",
+   "man_southern.scared.13xz742xc8": "man_southern.scared.13xz742xc8.opus",
+   "man_southern.scared.150uyo0r7e": "man_southern.scared.150uyo0r7e.opus",
+   "man_southern.scared.1ohiou3vfz": "man_southern.scared.1ohiou3vfz.opus",
+   "man_southern.scared.1sork2za6t": "man_southern.scared.1sork2za6t.opus",
+   "man_southern.scared.ga5faxmof": "man_southern.scared.ga5faxmof.opus",
+   "man_southern.scared.ts31au8ny": "man_southern.scared.ts31au8ny.opus",
+   "man_young.loud.1t8azstr1z": "man_young.loud.1t8azstr1z.opus",
+   "man_young.loud.cv7gd4tyu": "man_young.loud.cv7gd4tyu.opus",
+   "man_young.scared.134cmyt6g3": "man_young.scared.134cmyt6g3.opus",
+   "man_young.scared.13xz742xc8": "man_young.scared.13xz742xc8.opus",
+   "man_young.scared.150uyo0r7e": "man_young.scared.150uyo0r7e.opus",
+   "man_young.scared.1ohiou3vfz": "man_young.scared.1ohiou3vfz.opus",
+   "man_young.scared.1sork2za6t": "man_young.scared.1sork2za6t.opus",
+   "man_young.scared.ga5faxmof": "man_young.scared.ga5faxmof.opus",
+   "man_young.scared.ts31au8ny": "man_young.scared.ts31au8ny.opus",
+   "woman.loud.1t8azstr1z": "woman.loud.1t8azstr1z.opus",
+   "woman.loud.cv7gd4tyu": "woman.loud.cv7gd4tyu.opus",
+   "woman.scared.134cmyt6g3": "woman.scared.134cmyt6g3.opus",
+   "woman.scared.13xz742xc8": "woman.scared.13xz742xc8.opus",
+   "woman.scared.150uyo0r7e": "woman.scared.150uyo0r7e.opus",
+   "woman.scared.1mbbwf81ou": "woman.scared.1mbbwf81ou.opus",
+   "woman.scared.1ohiou3vfz": "woman.scared.1ohiou3vfz.opus",
+   "woman.scared.1sork2za6t": "woman.scared.1sork2za6t.opus",
+   "woman.scared.ga5faxmof": "woman.scared.ga5faxmof.opus",
+   "woman.scared.ts31au8ny": "woman.scared.ts31au8ny.opus",
+   "woman_dispatcher.calm.140h3wae0i": "woman_dispatcher.calm.140h3wae0i.opus",
+   "woman_dispatcher.calm.17l9xd9drb": "woman_dispatcher.calm.17l9xd9drb.opus",
+   "woman_dispatcher.calm.bqolbei8w": "woman_dispatcher.calm.bqolbei8w.opus",
+   "woman_dispatcher.calm.ekms98do4": "woman_dispatcher.calm.ekms98do4.opus",
+   "woman_dispatcher.calm.nash8nom3": "woman_dispatcher.calm.nash8nom3.opus",
+   "woman_warm.loud.1t8azstr1z": "woman_warm.loud.1t8azstr1z.opus",
+   "woman_warm.loud.cv7gd4tyu": "woman_warm.loud.cv7gd4tyu.opus",
+   "woman_warm.scared.134cmyt6g3": "woman_warm.scared.134cmyt6g3.opus",
+   "woman_warm.scared.13xz742xc8": "woman_warm.scared.13xz742xc8.opus",
+   "woman_warm.scared.150uyo0r7e": "woman_warm.scared.150uyo0r7e.opus",
+   "woman_warm.scared.1ohiou3vfz": "woman_warm.scared.1ohiou3vfz.opus",
+   "woman_warm.scared.1sork2za6t": "woman_warm.scared.1sork2za6t.opus",
+   "woman_warm.scared.ga5faxmof": "woman_warm.scared.ga5faxmof.opus",
+   "woman_warm.scared.ts31au8ny": "woman_warm.scared.ts31au8ny.opus",
+   "woman_young.loud.1t8azstr1z": "woman_young.loud.1t8azstr1z.opus",
+   "woman_young.loud.cv7gd4tyu": "woman_young.loud.cv7gd4tyu.opus",
+   "woman_young.scared.134cmyt6g3": "woman_young.scared.134cmyt6g3.opus",
+   "woman_young.scared.13xz742xc8": "woman_young.scared.13xz742xc8.opus",
+   "woman_young.scared.150uyo0r7e": "woman_young.scared.150uyo0r7e.opus",
+   "woman_young.scared.1ohiou3vfz": "woman_young.scared.1ohiou3vfz.opus",
+   "woman_young.scared.1sork2za6t": "woman_young.scared.1sork2za6t.opus",
+   "woman_young.scared.ga5faxmof": "woman_young.scared.ga5faxmof.opus",
+   "woman_young.scared.ts31au8ny": "woman_young.scared.ts31au8ny.opus"
+  },
+  "data": {
+   "man.calm.1ebofy2ccq": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Got your runner out front. He's in cuffs.",
+    "seconds": 2.45,
+    "radio": "police"
+   },
+   "man.calm.yj0z64ge0": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Got your runner in the alley. He's in cuffs.",
+    "seconds": 3.4,
+    "radio": "police"
+   },
+   "man_deep.loud.1t8azstr1z": {
+    "voice": "man_deep",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 0.98
+   },
+   "man_deep.loud.cv7gd4tyu": {
+    "voice": "man_deep",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.65
+   },
+   "man_deep.scared.134cmyt6g3": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "I'm putting it down!",
+    "seconds": 1.1
+   },
+   "man_deep.scared.13xz742xc8": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "Please, don't!",
+    "seconds": 1.1
+   },
+   "man_deep.scared.150uyo0r7e": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "Okay, okay!",
+    "seconds": 1.46
+   },
+   "man_deep.scared.1ohiou3vfz": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "Okay! Okay!",
+    "seconds": 1.71
+   },
+   "man_deep.scared.1sork2za6t": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "Don't shoot, please!",
+    "seconds": 1.4
+   },
+   "man_deep.scared.ga5faxmof": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "Don't shoot!",
+    "seconds": 0.92
+   },
+   "man_deep.scared.ts31au8ny": {
+    "voice": "man_deep",
+    "how": "scared",
+    "text": "I didn't do anything!",
+    "seconds": 1.43
+   },
+   "man_gravel.loud.10p986xoa5": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Clear!",
+    "seconds": 0.55
+   },
+   "man_gravel.loud.17jwft82s6": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Police! Don't move!",
+    "seconds": 1.67
+   },
+   "man_gravel.loud.1diprs961f": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Get on the ground!",
+    "seconds": 0.93
+   },
+   "man_gravel.loud.1g81xjaqja": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Show me your hands!",
+    "seconds": 1.33
+   },
+   "man_gravel.loud.1iox1c8in6": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Stop right there!",
+    "seconds": 1.06
+   },
+   "man_gravel.loud.1otfuaw8l4": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Drop it!",
+    "seconds": 0.82
+   },
+   "man_gravel.loud.1yli4tqyl4": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "Police! Search warrant!",
+    "seconds": 1.73
+   },
+   "man_gravel.loud.irc6udp4t": {
+    "voice": "man_gravel",
+    "how": "loud",
+    "text": "House is clear. Coming out.",
+    "seconds": 1.99
+   },
+   "man_latino.air.4hotcf8jx": {
+    "voice": "man_latino",
+    "how": "air",
+    "text": "That was the back door. Somebody's downstairs.",
+    "seconds": 2.37
+   },
+   "man_latino.calm.13enmar5mf": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Room clear.",
+    "seconds": 0.78
+   },
+   "man_latino.calm.141y4egw00": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Come on. Outside. You wait for me, partner.",
+    "seconds": 2.78
+   },
+   "man_latino.calm.1c9i5a4guo": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Stay behind me.",
+    "seconds": 1.02
+   },
+   "man_latino.calm.1iuh1svkjh": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Dwyer has that one. I'm on my way back.",
+    "seconds": 2.38,
+    "radio": "police"
+   },
+   "man_latino.calm.1mjkkcjm3x": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Ground floor's ours. Go on up.",
+    "seconds": 1.72
+   },
+   "man_latino.calm.1ts1nntjbb": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Got you. Walk. Watch your step.",
+    "seconds": 2.24
+   },
+   "man_latino.calm.1ung1kxsud": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "One more on the curb. Coming back in.",
+    "seconds": 2.21,
+    "radio": "police"
+   },
+   "man_latino.calm.5525b1ld5": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "I'll walk this one out. Stay sharp.",
+    "seconds": 2.72
+   },
+   "man_latino.calm.9f8wgh4f3": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Copy that.",
+    "seconds": 0.63
+   },
+   "man_latino.calm.f1gsji20q": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "Did you kill the lights? I'm still outside.",
+    "seconds": 2.89,
+    "radio": "police"
+   },
+   "man_latino.calm.kj65i2luu": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "You're first. I'm right behind you.",
+    "seconds": 2.15
+   },
+   "man_latino.calm.zqjg2e90q": {
+    "voice": "man_latino",
+    "how": "calm",
+    "text": "That's all of them. Nice work.",
+    "seconds": 2.06
+   },
+   "man_latino.loud.10p986xoa5": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Clear!",
+    "seconds": 0.67
+   },
+   "man_latino.loud.134cmyt6g3": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "I'm putting it down!",
+    "seconds": 1.87
+   },
+   "man_latino.loud.17jwft82s6": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Police! Don't move!",
+    "seconds": 1.34
+   },
+   "man_latino.loud.1eogu8e4t4": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Stay back!",
+    "seconds": 0.74
+   },
+   "man_latino.loud.1g81xjaqja": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Show me your hands!",
+    "seconds": 1.11
+   },
+   "man_latino.loud.1gq7pya8sg": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Go, go, go!",
+    "seconds": 1.75
+   },
+   "man_latino.loud.1ohiou3vfz": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Okay! Okay!",
+    "seconds": 1.35
+   },
+   "man_latino.loud.1otfuaw8l4": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Drop it!",
+    "seconds": 0.62
+   },
+   "man_latino.loud.1t8azstr1z": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 1.18
+   },
+   "man_latino.loud.1v5bnuqjbw": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Officer down!",
+    "seconds": 1.03
+   },
+   "man_latino.loud.1yy0de9xsx": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Shots fired!",
+    "seconds": 1.34
+   },
+   "man_latino.loud.83fyou25e": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "All right, I give up!",
+    "seconds": 1.33
+   },
+   "man_latino.loud.cv7gd4tyu": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.26
+   },
+   "man_latino.loud.dnme1o3t2": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Drop the gun!",
+    "seconds": 0.94
+   },
+   "man_latino.loud.ga5faxmof": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Don't shoot!",
+    "seconds": 0.95
+   },
+   "man_latino.loud.gkl5spqf9": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "Suspect down!",
+    "seconds": 1.51
+   },
+   "man_latino.scared.1hle3tl09": {
+    "voice": "man_latino",
+    "how": "scared",
+    "text": "Jesus Christ! The hands were up! What did you do?",
+    "seconds": 3.29
+   },
+   "man_latino.scared.hr94s3po3": {
+    "voice": "man_latino",
+    "how": "scared",
+    "text": "Officer down! Officer down!",
+    "seconds": 2.24
+   },
+   "man_latino.scared.ns918rgnp": {
+    "voice": "man_latino",
+    "how": "scared",
+    "text": "That's not a gun! That's not a gun!",
+    "seconds": 2.95
+   },
+   "man_latino.scared.y88ne77oh": {
+    "voice": "man_latino",
+    "how": "scared",
+    "text": "Help me!",
+    "seconds": 0.62
+   },
+   "man_russian.loud.134cmyt6g3": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "I'm putting it down!",
+    "seconds": 1.2
+   },
+   "man_russian.loud.17jwft82s6": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Police! Don't move!",
+    "seconds": 1.58
+   },
+   "man_russian.loud.1eogu8e4t4": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Stay back!",
+    "seconds": 0.83
+   },
+   "man_russian.loud.1g81xjaqja": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Show me your hands!",
+    "seconds": 1.13
+   },
+   "man_russian.loud.1ohiou3vfz": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Okay! Okay!",
+    "seconds": 1.29
+   },
+   "man_russian.loud.1otfuaw8l4": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Drop it!",
+    "seconds": 0.61
+   },
+   "man_russian.loud.1t8azstr1z": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 0.79
+   },
+   "man_russian.loud.83fyou25e": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "All right, I give up!",
+    "seconds": 1.36
+   },
+   "man_russian.loud.cv7gd4tyu": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.22
+   },
+   "man_russian.loud.dnme1o3t2": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Drop the gun!",
+    "seconds": 0.78
+   },
+   "man_russian.loud.ga5faxmof": {
+    "voice": "man_russian",
+    "how": "loud",
+    "text": "Don't shoot!",
+    "seconds": 0.89
+   },
+   "man_russian.scared.134cmyt6g3": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "I'm putting it down!",
+    "seconds": 1.1
+   },
+   "man_russian.scared.13xz742xc8": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "Please, don't!",
+    "seconds": 0.91
+   },
+   "man_russian.scared.150uyo0r7e": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "Okay, okay!",
+    "seconds": 1.39
+   },
+   "man_russian.scared.1ohiou3vfz": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "Okay! Okay!",
+    "seconds": 1.27
+   },
+   "man_russian.scared.1sork2za6t": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "Don't shoot, please!",
+    "seconds": 1.4
+   },
+   "man_russian.scared.ga5faxmof": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "Don't shoot!",
+    "seconds": 0.84
+   },
+   "man_russian.scared.ts31au8ny": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "I didn't do anything!",
+    "seconds": 1.28
+   },
+   "man_southern.loud.1t8azstr1z": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 0.8
+   },
+   "man_southern.loud.cv7gd4tyu": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.41
+   },
+   "man_southern.scared.134cmyt6g3": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "I'm putting it down!",
+    "seconds": 2.02
+   },
+   "man_southern.scared.13xz742xc8": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Please, don't!",
+    "seconds": 1.16
+   },
+   "man_southern.scared.150uyo0r7e": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Okay, okay!",
+    "seconds": 1.31
+   },
+   "man_southern.scared.1ohiou3vfz": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Okay! Okay!",
+    "seconds": 1.31
+   },
+   "man_southern.scared.1sork2za6t": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Don't shoot, please!",
+    "seconds": 1.46
+   },
+   "man_southern.scared.ga5faxmof": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Don't shoot!",
+    "seconds": 0.77
+   },
+   "man_southern.scared.ts31au8ny": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "I didn't do anything!",
+    "seconds": 1.66
+   },
+   "man_young.loud.1t8azstr1z": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 1.11
+   },
+   "man_young.loud.cv7gd4tyu": {
+    "voice": "man_young",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.38
+   },
+   "man_young.scared.134cmyt6g3": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "I'm putting it down!",
+    "seconds": 1.18
+   },
+   "man_young.scared.13xz742xc8": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "Please, don't!",
+    "seconds": 1.23
+   },
+   "man_young.scared.150uyo0r7e": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "Okay, okay!",
+    "seconds": 1.4
+   },
+   "man_young.scared.1ohiou3vfz": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "Okay! Okay!",
+    "seconds": 1.4
+   },
+   "man_young.scared.1sork2za6t": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "Don't shoot, please!",
+    "seconds": 1.54
+   },
+   "man_young.scared.ga5faxmof": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "Don't shoot!",
+    "seconds": 0.79
+   },
+   "man_young.scared.ts31au8ny": {
+    "voice": "man_young",
+    "how": "scared",
+    "text": "I didn't do anything!",
+    "seconds": 1.22
+   },
+   "woman.loud.1t8azstr1z": {
+    "voice": "woman",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 1.01
+   },
+   "woman.loud.cv7gd4tyu": {
+    "voice": "woman",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.46
+   },
+   "woman.scared.134cmyt6g3": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "I'm putting it down!",
+    "seconds": 1.23
+   },
+   "woman.scared.13xz742xc8": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "Please, don't!",
+    "seconds": 1.27
+   },
+   "woman.scared.150uyo0r7e": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "Okay, okay!",
+    "seconds": 1.2
+   },
+   "woman.scared.1mbbwf81ou": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "It was me. I'm the one who called.",
+    "seconds": 2.05
+   },
+   "woman.scared.1ohiou3vfz": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "Okay! Okay!",
+    "seconds": 1.2
+   },
+   "woman.scared.1sork2za6t": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "Don't shoot, please!",
+    "seconds": 1.19
+   },
+   "woman.scared.ga5faxmof": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "Don't shoot!",
+    "seconds": 0.8
+   },
+   "woman.scared.ts31au8ny": {
+    "voice": "woman",
+    "how": "scared",
+    "text": "I didn't do anything!",
+    "seconds": 1.18
+   },
+   "woman_dispatcher.calm.140h3wae0i": {
+    "voice": "woman_dispatcher",
+    "how": "calm",
+    "text": "Fourteen, that caller is still on the line. She says she's in the house with you.",
+    "seconds": 3.74,
+    "radio": "police"
+   },
+   "woman_dispatcher.calm.17l9xd9drb": {
+    "voice": "woman_dispatcher",
+    "how": "calm",
+    "text": "She's hiding. She has a phone in her hand. Take it easy in there.",
+    "seconds": 3.46,
+    "radio": "police"
+   },
+   "woman_dispatcher.calm.bqolbei8w": {
+    "voice": "woman_dispatcher",
+    "how": "calm",
+    "text": "Fourteen, what's your status? Fourteen?",
+    "seconds": 2.7,
+    "radio": "police"
+   },
+   "woman_dispatcher.calm.ekms98do4": {
+    "voice": "woman_dispatcher",
+    "how": "calm",
+    "text": "Fourteen, female caller says four or five people inside. At least one gun.",
+    "seconds": 4.33,
+    "radio": "police"
+   },
+   "woman_dispatcher.calm.nash8nom3": {
+    "voice": "woman_dispatcher",
+    "how": "calm",
+    "text": "Copy, fourteen. House clear.",
+    "seconds": 2.06,
+    "radio": "police"
+   },
+   "woman_warm.loud.1t8azstr1z": {
+    "voice": "woman_warm",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 1.09
+   },
+   "woman_warm.loud.cv7gd4tyu": {
+    "voice": "woman_warm",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.51
+   },
+   "woman_warm.scared.134cmyt6g3": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "I'm putting it down!",
+    "seconds": 1.07
+   },
+   "woman_warm.scared.13xz742xc8": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "Please, don't!",
+    "seconds": 1.48
+   },
+   "woman_warm.scared.150uyo0r7e": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "Okay, okay!",
+    "seconds": 1.17
+   },
+   "woman_warm.scared.1ohiou3vfz": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "Okay! Okay!",
+    "seconds": 1.17
+   },
+   "woman_warm.scared.1sork2za6t": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "Don't shoot, please!",
+    "seconds": 1.41
+   },
+   "woman_warm.scared.ga5faxmof": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "Don't shoot!",
+    "seconds": 0.74
+   },
+   "woman_warm.scared.ts31au8ny": {
+    "voice": "woman_warm",
+    "how": "scared",
+    "text": "I didn't do anything!",
+    "seconds": 1.49
+   },
+   "woman_young.loud.1t8azstr1z": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "Get out of here!",
+    "seconds": 0.91
+   },
+   "woman_young.loud.cv7gd4tyu": {
+    "voice": "woman_young",
+    "how": "loud",
+    "text": "Don't come any closer!",
+    "seconds": 1.25
+   },
+   "woman_young.scared.134cmyt6g3": {
+    "voice": "woman_young",
+    "how": "scared",
+    "text": "I'm putting it down!",
+    "seconds": 1.28
+   },
+   "woman_young.scared.13xz742xc8": {
+    "voice": "woman_young",
+    "how": "scared",
+    "text": "Please, don't!",
+    "seconds": 1.45
+   },
+   "woman_young.scared.150uyo0r7e": {
+    "voice": "woman_young",
+    "how": "scared",
+    "text": "Okay, okay!",
+    "seconds": 1
+   },
+   "woman_young.scared.1ohiou3vfz": {
+    "voice": "woman_young",
+    "how": "scared",
+    "text": "Okay! Okay!",
+    "seconds": 1
+   },
+   "woman_young.scared.1sork2za6t": {
+    "voice": "woman_young",
+    "how": "scared",
+    "text": "Don't shoot, please!",
+    "seconds": 1.31
+   },
+   "woman_young.scared.ga5faxmof": {
+    "voice": "woman_young",
+    "how": "scared",
+    "text": "Don't shoot!",
+    "seconds": 0.88
+   },
+   "woman_young.scared.ts31au8ny": {
+    "voice": "woman_young",
+    "how": "scared",
+    "text": "I didn't do anything!",
+    "seconds": 1.28
+   }
+  },
+  "bytes": 557977,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

@@ -1,0 +1,160 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man_british.calm.1usrqner8c": "man_british.calm.1usrqner8c.opus",
+   "man_british.calm.f0900rr57": "man_british.calm.f0900rr57.opus",
+   "man_british.calm.zls0i8vgo": "man_british.calm.zls0i8vgo.opus",
+   "man_deep.calm.1mvdtxxjwj": "man_deep.calm.1mvdtxxjwj.opus",
+   "man_deep.calm.1uvask7kpv": "man_deep.calm.1uvask7kpv.opus",
+   "man_deep.calm.shuqxtge7": "man_deep.calm.shuqxtge7.opus",
+   "man_deep.calm.w4uia62uq": "man_deep.calm.w4uia62uq.opus",
+   "man_japanese.calm.161h9slsi1": "man_japanese.calm.161h9slsi1.opus",
+   "man_japanese.calm.1ccro3nke5": "man_japanese.calm.1ccro3nke5.opus",
+   "man_japanese.calm.1ssl640xny": "man_japanese.calm.1ssl640xny.opus",
+   "man_japanese.calm.1tvlxeldkp": "man_japanese.calm.1tvlxeldkp.opus",
+   "man_japanese.calm.9qnj5ui5i": "man_japanese.calm.9qnj5ui5i.opus",
+   "man_japanese.calm.kr2vzzyin": "man_japanese.calm.kr2vzzyin.opus",
+   "man_japanese.calm.tn2y9050a": "man_japanese.calm.tn2y9050a.opus",
+   "man_japanese.loud.1c4zfn1g5z": "man_japanese.loud.1c4zfn1g5z.opus",
+   "man_japanese.loud.qrkyjdp1": "man_japanese.loud.qrkyjdp1.opus",
+   "woman_japanese.calm.1y0f3d9nf7": "woman_japanese.calm.1y0f3d9nf7.opus",
+   "woman_japanese.calm.5alz0543v": "woman_japanese.calm.5alz0543v.opus"
+  },
+  "data": {
+   "man_british.calm.1usrqner8c": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "My insurance does not cover this, you know.",
+    "seconds": 2.9,
+    "radio": "police"
+   },
+   "man_british.calm.f0900rr57": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "Lovely evening for it. After me, then.",
+    "seconds": 2.6,
+    "radio": "police"
+   },
+   "man_british.calm.zls0i8vgo": {
+    "voice": "man_british",
+    "how": "calm",
+    "text": "Well. I am late for bed, I suppose.",
+    "seconds": 2.91,
+    "radio": "police"
+   },
+   "man_deep.calm.1mvdtxxjwj": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Keep the tape.",
+    "seconds": 0.9,
+    "radio": "police"
+   },
+   "man_deep.calm.1uvask7kpv": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "You flashed me. So drive.",
+    "seconds": 2.19,
+    "radio": "police"
+   },
+   "man_deep.calm.shuqxtge7": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "You are still there. Good.",
+    "seconds": 1.94,
+    "radio": "police"
+   },
+   "man_deep.calm.w4uia62uq": {
+    "voice": "man_deep",
+    "how": "calm",
+    "text": "Enjoy the view from the front.",
+    "seconds": 1.84,
+    "radio": "police"
+   },
+   "man_japanese.calm.161h9slsi1": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Too far. We lost that one. Go round again.",
+    "seconds": 2.69,
+    "radio": "police"
+   },
+   "man_japanese.calm.1ccro3nke5": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "The patrol car gave up. Go, go!",
+    "seconds": 2.64,
+    "radio": "police"
+   },
+   "man_japanese.calm.1ssl640xny": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Camera is running. The white fastback ahead, that is Midori. Flash your lights.",
+    "seconds": 5.6,
+    "radio": "police"
+   },
+   "man_japanese.calm.1tvlxeldkp": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Silver saloon ahead. He really is a dentist. The road is wet, be careful.",
+    "seconds": 5.18,
+    "radio": "police"
+   },
+   "man_japanese.calm.9qnj5ui5i": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "That is him. The black one. Nobody has him on tape.",
+    "seconds": 3.58,
+    "radio": "police"
+   },
+   "man_japanese.calm.kr2vzzyin": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Okay. One more time. Watch the lorries.",
+    "seconds": 2.97,
+    "radio": "police"
+   },
+   "man_japanese.calm.tn2y9050a": {
+    "voice": "man_japanese",
+    "how": "calm",
+    "text": "Good! You are in front. Now make it a big gap.",
+    "seconds": 3.34,
+    "radio": "police"
+   },
+   "man_japanese.loud.1c4zfn1g5z": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "Patrol car ahead! Do not slow down now!",
+    "seconds": 2.84,
+    "radio": "police"
+   },
+   "man_japanese.loud.qrkyjdp1": {
+    "voice": "man_japanese",
+    "how": "loud",
+    "text": "Two lorries, side by side! Keep right!",
+    "seconds": 2.32,
+    "radio": "police"
+   },
+   "woman_japanese.calm.1y0f3d9nf7": {
+    "voice": "woman_japanese",
+    "how": "calm",
+    "text": "Okay, okay. That was good. Now find the others.",
+    "seconds": 3.35,
+    "radio": "police"
+   },
+   "woman_japanese.calm.5alz0543v": {
+    "voice": "woman_japanese",
+    "how": "calm",
+    "text": "You again? Fine. Try to keep up.",
+    "seconds": 2.58,
+    "radio": "police"
+   }
+  },
+  "bytes": 167987,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

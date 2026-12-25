@@ -11,3 +11,5 @@ dist/
 out/
 .tools/
 __pycache__/
+# What ./gecam build and test make
+games/*/game.html

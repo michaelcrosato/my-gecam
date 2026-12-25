@@ -1,0 +1,142 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man.air.14y9x7byzp": "man.air.14y9x7byzp.opus",
+   "man.air.1nebbv1s6b": "man.air.1nebbv1s6b.opus",
+   "man.air.1x0qa4psvb": "man.air.1x0qa4psvb.opus",
+   "man.air.5cvyw85r2": "man.air.5cvyw85r2.opus",
+   "man.air.dwkq1d5x": "man.air.dwkq1d5x.opus",
+   "man_young.air.1bj210p6s": "man_young.air.1bj210p6s.opus",
+   "man_young.air.1mujhcff81": "man_young.air.1mujhcff81.opus",
+   "man_young.air.1u5rp2lgvf": "man_young.air.1u5rp2lgvf.opus",
+   "man_young.air.7hzyvir7c": "man_young.air.7hzyvir7c.opus",
+   "man_young.air.ptxysjcn3": "man_young.air.ptxysjcn3.opus",
+   "man_young.air.rn9sy9n5b": "man_young.air.rn9sy9n5b.opus",
+   "man_young.air.th8rk25d2": "man_young.air.th8rk25d2.opus",
+   "man_young.air.v7exs4li": "man_young.air.v7exs4li.opus",
+   "man_young.calm.7xpjhpfjp": "man_young.calm.7xpjhpfjp.opus",
+   "man_young.calm.qivy9sxyu": "man_young.calm.qivy9sxyu.opus",
+   "woman_young.calm.1ags72gbg8": "woman_young.calm.1ags72gbg8.opus",
+   "woman_young.calm.xvmfy23zy": "woman_young.calm.xvmfy23zy.opus"
+  },
+  "data": {
+   "man.air.14y9x7byzp": {
+    "voice": "man",
+    "how": "air",
+    "text": "It hears you when you run. So don't run.",
+    "seconds": 2.79,
+    "radio": "phone"
+   },
+   "man.air.1nebbv1s6b": {
+    "voice": "man",
+    "how": "air",
+    "text": "Did you hear that?",
+    "seconds": 0.94,
+    "radio": "phone"
+   },
+   "man.air.1x0qa4psvb": {
+    "voice": "man",
+    "how": "air",
+    "text": "Nell, turn the light off.",
+    "seconds": 1.75,
+    "radio": "phone"
+   },
+   "man.air.5cvyw85r2": {
+    "voice": "man",
+    "how": "air",
+    "text": "It was right there. By the water.",
+    "seconds": 2.28,
+    "radio": "phone"
+   },
+   "man.air.dwkq1d5x": {
+    "voice": "man",
+    "how": "air",
+    "text": "And it comes to the light. I put mine out and I kept low, and it walked right past me.",
+    "seconds": 5.29,
+    "radio": "phone"
+   },
+   "man_young.air.1bj210p6s": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "Their tents are empty.",
+    "seconds": 1.41
+   },
+   "man_young.air.1mujhcff81": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "Go. Go. Go.",
+    "seconds": 1.85
+   },
+   "man_young.air.1u5rp2lgvf": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "It's a tape. It's just a tape.",
+    "seconds": 2.25
+   },
+   "man_young.air.7hzyvir7c": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "Nell? Owen, are you out there?",
+    "seconds": 2.54
+   },
+   "man_young.air.ptxysjcn3": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "That's the same. That's exactly the same.",
+    "seconds": 2.9
+   },
+   "man_young.air.rn9sy9n5b": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "Orange. Okay. Follow the orange.",
+    "seconds": 2.68
+   },
+   "man_young.air.th8rk25d2": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "Don't look. Don't look. Just walk.",
+    "seconds": 2.32
+   },
+   "man_young.air.v7exs4li": {
+    "voice": "man_young",
+    "how": "air",
+    "text": "Owen? Is that you?",
+    "seconds": 1.65
+   },
+   "man_young.calm.7xpjhpfjp": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Nell? Nell, where are you?",
+    "seconds": 2.33
+   },
+   "man_young.calm.qivy9sxyu": {
+    "voice": "man_young",
+    "how": "calm",
+    "text": "Come on. Come on!",
+    "seconds": 1.64
+   },
+   "woman_young.calm.1ags72gbg8": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.",
+    "seconds": 4.48,
+    "radio": "police"
+   },
+   "woman_young.calm.xvmfy23zy": {
+    "voice": "woman_young",
+    "how": "calm",
+    "text": "Sam? Sam, are you there?",
+    "seconds": 2.01,
+    "radio": "police"
+   }
+  },
+  "bytes": 131023,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}

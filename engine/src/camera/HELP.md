@@ -9,7 +9,7 @@ lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white 
 
 **Who holds it** (call one; call again to change)
 ```ts
-g.cam.held('hand');                      // 'hand' 'shoulder' 'chest' 'head': carried by the player on foot
+g.cam.held('hand');                      // 'hand' 'shoulder' 'chest' 'head': carried by the player on foot; the two worn ones have a wide lens of their own, 70 degrees
 g.cam.mount(car, 'driver');              // vehicle mounts: 'driver' 'dash' 'roof' 'bonnet' 'bumper' 'rear'
 g.cam.views(car, ['driver', 'bumper', () => g.cam.helicopter(car)]);  // what the camera button steps through while driving or flying; starts with the first
 g.cam.mount(boat, [0, 1.2, -2], { look: [15, -5], stiff: 0.8 });  // any object: point in its space, look = [right, up] degrees. It looks along -Z: people, props and most models have their front at +Z, so look: [180, 0]

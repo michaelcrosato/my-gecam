@@ -157,7 +157,7 @@ export class Door {
   }
   /** Opens it over some seconds; `share` 1 is wide open. A locked door only rattles. */
   open(seconds = 1.1, share = 1): Done {
-    if (this.locked) { this.try(); return { done: true }; }
+    if (this.locked) { this.try(); this.g.log(`door.open(): it is locked and stays shut (set door.locked = false first, or kick() it)`); return { done: true }; }
     sfx(this.g, seconds > 1.6 ? 'door_open_creak' : 'door_open_wood', this.position);
     return this.go(this.max * share, seconds);
   }

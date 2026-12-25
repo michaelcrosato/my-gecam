@@ -38,6 +38,7 @@
  "sound-voices.test.ts": 10,
  "sound.test.ts": 28,
  "templates.test.ts": 1250,
+ "tools-asleep.test.ts": 54,
  "tools-keys.test.ts": 439,
  "tools-pack.test.ts": 786,
  "tools.test.ts": 5,
