@@ -178,8 +178,8 @@ function partOf(files, part, c) {
 async function test(c) {
   if (c.rest.length) return testGame(c, c.gameDir());
   const all = fs.readdirSync(path.join(ROOT, 'tests')).filter((f) => f.endsWith('.test.ts')).map((f) => path.join('tests', f)), files = c.flags.part ? partOf(all, String(c.flags.part), c) : all, env = { ...process.env, ...(c.flags.soft ? { GC_GPU: 'swiftshader' } : {}) };
-  // Each test with pictures keeps several cores busy when there is no graphics card.
-  const atOnce = c.flags.soft ? Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 3))) : 4; if (c.flags.part) console.log(`Part ${c.flags.part}: ${files.map((f) => path.basename(f, '.test.ts')).join(', ')}`);
+  // Without a graphics card each test with pictures keeps several cores busy, and what a card would hold lies in main memory: up to 6 GB.
+  const atOnce = c.flags.soft ? Math.max(1, Math.min(4, Math.floor(os.availableParallelism() / 3), Math.floor(os.freemem() / 7e9))) : 4; if (c.flags.part) console.log(`Part ${c.flags.part}: ${files.map((f) => path.basename(f, '.test.ts')).join(', ')}`);
   const { guard, inGB } = await import('./guard.mjs'), list = path.join(os.tmpdir(), `gecam-failed-${process.pid}`), run = async (files) => {
     const t = spawn(process.execPath, ['--test', `--test-concurrency=${atOnce}`, `--test-reporter=${path.join(ROOT, 'tools/lib/report.mjs')}`, '--test-reporter-destination=stdout', ...files], { cwd: ROOT, env: { ...env, GC_FAILED: list }, stdio: 'inherit' });
     const free = guard(t.pid, ({ pid, bytes }) => { console.log(`(a test took ${inGB(bytes)} of memory and was stopped: it is the file reported as killed)`); try { process.kill(pid, 'SIGKILL'); } catch { /* ended by itself */ } });
