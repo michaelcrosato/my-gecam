@@ -1,5 +1,5 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
-import type { Area, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
+import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import type { Hittable, World } from '../world/index.ts';
@@ -13,6 +13,7 @@ import { type Prototype, registerLoaders } from './load.ts';
 import { nextGrain } from './look.ts';
 import { Person } from './person.ts';
 import { type Formation, type SquadOptions, Team } from './squad.ts';
+import { type Answer, type ArrestOptions, type EscortOptions, type OrderOptions, Police, type SuspectOptions } from './police.ts';
 import type { StalkOptions } from './stalk.ts';
 registerLoaders();
 export { Person } from './person.ts';
@@ -48,6 +49,24 @@ declare module '../contract.ts' {
     stalk(who: Target, o?: StalkOptions): Stalk;
     /** Ends `fight`, `fear` or `stalk` from outside: weapon down, `mood` 'calm', takes orders again. */
     peace(): void;
+    // ---- police work
+    /**
+     * Somebody the police come for: until he notices them he goes on with what he is `doing`. An order, a shout from the next room or the sight of an officer startles him: 0.3 s, then he
+     * turns to it, hands half up, looks for a way out, and after 0.5 to 1.3 s begins to decide. `complies` and `courage` say how; orders and guns pointed at him wear his will down.
+     * People who were never called this answer orders like frightened bystanders. Done when he is in cuffs, or dead.
+     */
+    suspect(o?: SuspectOptions): Done;
+    /** What he does about an order: 'thinking' while he makes up his mind; 'complies' also for whoever has given up a fight. */
+    readonly answer: Answer;
+    /** Has a gun in the hand, or is just getting it out. */
+    readonly armed: boolean;
+    /** Hands behind the back, through everything he does: he can walk, kneel, lie, sit and be led, but not hold, aim or fight. Set it yourself for somebody who is in cuffs from the start; false takes them off. */
+    cuffed: boolean;
+    /**
+     * Takes somebody by the arm and leads him to a place or to a car, in whose back he sits down; lifts him from the ground first. Two in step: the prisoner a little ahead, right in front in
+     * doors and on stairs. An officer out of a squad goes back to it afterwards. Also for children and the wounded who can walk. Done when they are there.
+     */
+    escort(who: Person, to: Place | Target, o?: EscortOptions): Done;
     // ---- wounded, but alive
     /** Alive and on their feet. */
     readonly healthy: boolean;
@@ -101,6 +120,19 @@ declare module '../contract.ts' {
   interface PeoplePart {
     /** Soldiers, a police team, a gang: people who act together. They follow, cover each other, take care of their wounded and need no further code. */
     squad(members: readonly Person[], o?: SquadOptions): Squad;
+    /**
+     * An order, shouted by the player (voice and caption come by themselves) or by somebody else. Everybody within reach who hears it answers in his own way, see `suspect`; returns who heard it.
+     * "On the ground!", "On your knees!", "Turn around!", "Come out!" are understood, everything else means hands up; whoever has given up follows further orders. A second one counts more, a
+     * different one within 2.5 s confuses. Without words it says what fits: "Show me your hands!", "Drop it!", "Stop right there!", "Get on the ground!".
+     */
+    order(words?: string, o?: OrderOptions): readonly Person[];
+    /** Whoever has given up can be cuffed: the player holds `interact` beside him for 2 s (prompt "Cuff"), or `by: partner` does it. May be called long before, for everybody in the house. Done when the cuffs are on. */
+    arrest(who: Person, o?: ArrestOptions): Done & { remove(): void };
+    /** 'answer': somebody has decided ({ who, answer }). 'cuffed': { who, by, armed: he still had a gun in his belt }. */
+    on(event: 'answer', fn: (e: { who: Person; answer: Answer }) => void): void;
+    on(event: 'cuffed', fn: (e: { who: Person; by: Person | PlayerPart; armed: boolean }) => void): void;
+    /** A bullet has hit somebody. `armed`, `surrendered`, `cuffed` and `holding` ('remote', the id of the gun, or null) say how it was in the moment before: the rules of engagement are yours. */
+    on(event: 'shot', fn: (e: { who: Person; by: unknown; armed: boolean; surrendered: boolean; cuffed: boolean; holding: string | null; killed: boolean }) => void): void;
     /** A sound people notice: 1 is a shot (60 m), 0.3 running feet, 0.1 a walk. */
     noise(at: Vector3, loud: number, what?: string, by?: unknown): void;
   }
@@ -135,7 +167,7 @@ declare module '../contract.ts' {
     /** They take cover and aim, but nobody fires, whatever happens. `ceaseFire(false)` or `attack()` lifts it. */
     ceaseFire(on?: boolean): void;
     /** The first of them who can says it, those named in `by` before the others: nobody speaks when he is dead. */
-    say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: boolean; by?: Person | readonly Person[] }): Done;
+    say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean; by?: Person | readonly Person[] }): Done;
     /**
      * 'contact' (enemy, who saw him): the first sight after a quiet time. 'hit' (who) and 'down' (who: `who.alive` tells wounded from dead), 'up' (who): is on his
      * feet again. 'clear' (one of them): nobody left to fight, or nobody seen for 15 s; after `enter`, once, when the house is theirs.
@@ -162,7 +194,7 @@ export class People implements PeoplePart, Hittable {
   private seen = new Map<string, number>();
   private count = 0;
 
-  constructor(g: Game) { this.g = g; this.assets = (g as any).assets; (g.world as World).hittables.add(this); }
+  constructor(g: Game) { this.g = g; this.assets = (g as any).assets; this.police = new Police(g, this); (g.world as World).hittables.add(this); }
 
   private ready(where: string): void { if (this.clips.size) return; for (const p of PACKS) for (const c of this.assets.get<Clip[]>(p, 'motions', where)) this.clips.set(c.name, c); learnHanging(this.clip('m_idle_neutral_01', where)); }
   clip(name: string, where: string): Clip { const c = this.clips.get(name); if (!c) fail(where, `the movement "${name}" is missing`, 'the library is incomplete: run ./setup again.'); return c; }
@@ -201,7 +233,7 @@ export class People implements PeoplePart, Hittable {
       const dx = p.x - qx, dz = p.z - qz, d = Math.hypot(dx, dz); if (d > 1.7 || Math.abs(qy - p.y) > 1.6) return;
       if (d < r) { const k = (r - d) * 3.2; x += (dx / (d || 1)) * k; z += (dz / (d || 1)) * k; }
       if (v > 0.3) { const ahead = -(dx * wx + dz * wz) / v / (d || 1); if (ahead > 0.35) { const side = dx * wz - dz * wx > 0 ? 1 : -1, k = (1.7 - d) * ahead * 0.75; x += (wz / v) * side * k; z += (-wx / v) * side * k; } } };
-    for (const q of this.all) if (q !== me && q.alive && !q.driven && q.object.visible) add(q.position.x, q.position.z, q.position.y, 0.55);
+    for (const q of this.all) if (q !== me && q.alive && !q.driven && q.object.visible && q !== me.led && q !== me.leads) add(q.position.x, q.position.z, q.position.y, 0.55);
     const pl = this.player; if (pl && !me.driven) add(pl.position.x, pl.position.z, pl.position.y, 0.65);
     return [x, z];
   }
@@ -222,9 +254,11 @@ export class People implements PeoplePart, Hittable {
   // ---------------------------------------------------------------------------------------------- what can be heard and seen
   /** A sound that people notice: 1 is a shot (heard at 60 m), 0.3 running feet, 0.1 a walk. Walls halve the way it carries. */
   noise(at: Vector3, loud: number, what = 'noise', by: unknown = null): void {
-    for (const p of this.all) { if (p === by || !p.alive || !p.mind?.heard) continue; const d = p.position.distanceTo(at), far = loud * 60; if (d > far || (d > far * 0.5 && !this.g.world.sees(ear.copy(p.position).setY(p.position.y + 1.6), at))) continue; p.mind.heard(at, loud, what, by); }
+    for (const p of this.all) { if (p === by || !p.alive || !p.mind?.heard) continue; const d = p.position.distanceTo(at), far = loud * 60; if (d > far || (d > far * 0.5 && !this.carries(p.position, at, d))) continue; p.mind.heard(at, loud, what, by); }
     if (what === 'shot') for (const c of this.crowds) c.scare(at);
   }
+  /** Is there nothing in between that dampens a sound? A trunk or a post does not. */
+  private carries(to: Vector3, at: Vector3, d: number): boolean { const x = ((to.z - at.z) / d) * 1.2, z = ((at.x - to.x) / d) * 1.2; for (const k of [0, 1, -1]) if (this.g.world.sees(ear.set(to.x, to.y + 1.6, to.z), spot.set(at.x + x * k, at.y + 0.5, at.z + z * k))) return true; return false; }
   /** A round flies past: it frightens those it was meant for, and makes an enemy of whoever fires that close to somebody's head. */
   passing(from: Vector3, dir: Vector3, by: Target): void {
     for (const q of this.all) {
@@ -255,13 +289,13 @@ export class People implements PeoplePart, Hittable {
       if (flat < 1e-6) return false; const dx = p.x - from.x, dz = p.z - from.z, k = (dx * dir.x + dz * dir.z) / flat; if (Math.hypot(dx, dz) < 0.36 && from.y > p.y && from.y < p.y + tall) return true; /* the muzzle is in his ribs */ if (k < 0.25 || k > far + beyond || Math.hypot(dx - dir.x * k, dz - dir.z * k) > wide + (beyond ? Math.min(0.35, k * 0.01) : 0)) return false;
       const h = from.y + dir.y * k - p.y; return h > -0.25 && h < tall + (beyond ? 0.25 : 0.05) && (k < far || !this.g.world.ray(from, dir, k, { people: false })); // behind the enemy only as far as the round flies
     };
-    for (const q of this.all) if (q !== me && q.alive && !q.driven && !(standing(q) && foes.some((f) => f.who === q)) && (q.wounded ? near(q.position, 1, 0.9) : near(q.position, beyond || !(q.crouching || /cower|crouch|kneel|lie/.test(q.busy)) ? 1.75 : 1.15))) return true;
+    for (const q of this.all) if (q !== me && q.alive && !q.driven && !(standing(q) && foes.some((f) => f.who === q)) && (q.wounded ? near(q.position, Math.max(1, q.eye(ear).y - q.position.y + 0.2), 0.9) : /* whoever has just been hit is still falling */ near(q.position, beyond || !(q.crouching || /cower|crouch|kneel|lie/.test(q.busy)) ? 1.75 : 1.15))) return true;
     const pl = this.player as any; return !!pl && !foes.some((f) => this.same(f.who, pl)) && near(pl.position, 1.75);
   }
   /** Bodies are solid: whoever is walked into makes room. Where he cannot, the player gets no further, but not for long: in a corner one of the two has to get by. */
   private solid(dt: number): void {
     const all = this.all; for (let i = 0; i < all.length; i++) for (let j = i + 1; j < all.length; j++) {
-      const a = all[i].position, b = all[j].position, dx = b.x - a.x; if (dx > 0.4 || dx < -0.4) continue; const dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.4 || d < 1e-4 || Math.abs(a.y - b.y) > 1.5 || !all[i].solid || !all[j].solid || all[i].squeezing || all[j].squeezing) continue;
+      const a = all[i].position, b = all[j].position, dx = b.x - a.x; if (dx > 0.4 || dx < -0.4) continue; const dz = b.z - a.z, d = Math.hypot(dx, dz); if (d >= 0.4 || d < 1e-4 || Math.abs(a.y - b.y) > 1.5 || !all[i].solid || !all[j].solid || all[i].squeezing || all[j].squeezing || all[i].leads === all[j] || all[j].leads === all[i]) continue;
       const k = (0.4 - d) / 2; all[i].shift(-dx / d, -dz / d, k); all[j].shift(dx / d, dz / d, k);
     }
     const pl = this.player as any; if (!pl || pl.vehicle || pl.alive === false) return; const at = pl.position as Vector3;
@@ -274,15 +308,24 @@ export class People implements PeoplePart, Hittable {
     }
   }
   readonly squads: Team[] = [];
+  readonly police: Police;
+  order(words?: string, o?: OrderOptions): readonly Person[] { return this.police.order(words, o); }
+  arrest(who: Contract, o?: ArrestOptions): Done & { remove(): void } { return this.police.arrest(who as Person, o); }
+  on(event: 'answer' | 'cuffed' | 'shot', fn: (e: any) => void): void { this.police.on(event, fn); }
   squad(members: readonly Contract[], o: SquadOptions = {}): Team { const s = new Team(this.g, this, members as Person[], o); this.squads.push(s); return s; }
   /** Tells everybody on the same side who the enemy is and where. */
   alarm(p: Person, foe: Target): void { for (const q of this.all) if (q !== p && q.mind instanceof Fighter && q.position.distanceTo(p.position) < 26 && q.mind.foes.some((f) => f.who === foe)) q.mind.heard((foe as any).position.clone(), 0.6, 'call'); }
   /** Rough light at a place in lux: day, and at night every lamp near by. Enough to tell who stands in the dark. */
-  lightAt(p: Vector3): number {
-    const lamps = ((this.g.engine.lamps as any).found ?? []) as Lamp[]; let lux = 0;
+  lightAt(p: Vector3, without?: Vector3): number {
+    let lux = 0;
     if (!this.g.sky.night) lux = this.g.world.ray(p, UP, 30, { people: false }) ? 40 : 2000; else lux = 0.25 + this.g.sky.glow * 12;
-    for (const l of lamps) { if (!l.on || lux > 60) continue; spot.setFromMatrixPosition(l.matrixWorld); const d2 = Math.max(0.2, spot.distanceToSquared(p)); let k = l.lm * l.level / (12.57 * d2); if (l.kind === 'spot' || l.kind === 'headlamp') { const e = l.matrixWorld.elements, d = Math.sqrt(d2), c = -(e[8] * (p.x - spot.x) + e[9] * (p.y - spot.y) + e[10] * (p.z - spot.z)) / (d * Math.hypot(e[8], e[9], e[10])); k *= c > Math.cos((l.angle * Math.PI) / 360) ? 9 : 0; } lux += k; }
+    for (const l of this.lamps()) { if (!l.on || lux > 60) continue; spot.setFromMatrixPosition(l.matrixWorld); if (spot.distanceToSquared(p) > 2500) continue; l.updateWorldMatrix(true, false); spot.setFromMatrixPosition(l.matrixWorld); if (without && spot.distanceToSquared(without) < 2.5) continue; const d2 = Math.max(0.2, spot.distanceToSquared(p)); let k = l.lm * l.level / (12.57 * d2); if (l.kind === 'spot' || l.kind === 'headlamp') { const e = l.matrixWorld.elements, d = Math.sqrt(d2), c = -(e[8] * (p.x - spot.x) + e[9] * (p.y - spot.y) + e[10] * (p.z - spot.z)) / (d * Math.hypot(e[8], e[9], e[10])); k *= c > Math.cos((l.angle * Math.PI) / 360) ? 9 : 0; } lux += k; }
     return lux;
+  }
+  /** All lamps there are, looked for twice a second of game time. Not those of the last picture: a run without pictures would take another course. */
+  private bulbs: Lamp[] = []; private lookedAt = -9;
+  private lamps(): Lamp[] {
+    const t = this.g.time; if (t >= this.lookedAt && t - this.lookedAt < 0.5) return this.bulbs; this.lookedAt = t; const all: Lamp[] = (this.bulbs = []), walk = (o: Object3D): void => { if (!o.visible) return; if ((o as Lamp).isLamp) { o.updateWorldMatrix(true, false); all.push(o as Lamp); } for (const c of o.children) walk(c); }; walk(this.g.scene); return all;
   }
   /** The player makes noise like everybody else: steps by speed, and shots. */
   private listenToPlayer(dt: number): void {
@@ -291,7 +334,7 @@ export class People implements PeoplePart, Hittable {
   }
   private stepIn = 0; private gun = { id: '', rounds: 0 };
 
-  step(dt: number): void { (this.camera.position as Vector3).copy(this.g.engine.eye.position); this.listenToPlayer(dt); for (const s of this.squads) s.step(dt); for (const p of [...this.all]) p.step(dt); this.solid(dt); for (const c of this.crowds) c.step(dt); }
+  step(dt: number): void { (this.camera.position as Vector3).copy(this.g.engine.eye.position); this.listenToPlayer(dt); for (const s of this.squads) s.step(dt); this.police.step(dt); for (const p of [...this.all]) p.step(dt); this.solid(dt); for (const c of this.crowds) c.step(dt); }
   frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); for (const c of this.crowds) c.frame(); }
   end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }

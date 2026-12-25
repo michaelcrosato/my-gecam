@@ -1,6 +1,6 @@
 // Motion capture from other skeletons -> raw clips on ours. Runs in the work folder that rebuild.sh fills.
 //   node <repo>/library/make/people/retarget.mjs <repo>/library/make/people/jobs.json tmp/rawfinal [name...]
-// job: {name, set:'cmu|accad|style|ual1|ual2', file, anim?, from?, to?, loop?, cycle?:[min,max] s, root:'linear|path|none', trim.., smooth?, face?, credit, turn?}
+// job: {name, set:'cmu|accad|style|ual1|ual2', file, anim?, from?, to?, loop?, cycle?:[min,max] s, root:'linear|path|none', trim.., smooth?, face?, credit, turn?, reverse?}
 import fs from 'fs';import * as R from './lib/retarget.mjs';import {writeRaw,readRaw,qang} from './lib/rawclip.mjs';
 const {qmul,qinv,qrot,qnorm,qexp,qlog,sub,add,mul,len,ID}=R;
 const root=process.cwd()+'/';const [jobsFile,OUT,...only]=process.argv.slice(2);fs.mkdirSync(OUT,{recursive:true});
@@ -29,6 +29,7 @@ for(const job of JSON.parse(fs.readFileSync(jobsFile))){if(only.length&&!only.in
   let low=fr.map(x=>Math.min(...R.soles(R.fk(S,x.loc,x.hip)).map(p=>p[1])));const ls=[...low].sort((a,b)=>a-b);const g0=job.ground==='each'?null:ls[Math.floor(ls.length*(job.groundPct??.05))];
   if(job.standAt){const h=[];for(let u=job.standAt[0];u<=job.standAt[1];u+=1/30){const f=Math.min(src.n-1,u*F+first);const N={};for(const c in cal.ix)N[c]=qmul(samp(a=>src.W[a][cal.ix[c]],4,f),pre[c]);const a=samp(g=>src.P[g][cal.ix.leftUpperLeg],3,f),b=samp(g=>src.P[g][cal.ix.rightUpperLeg],3,f);const loc={};for(const z of bones){const p=S.by[z].parent;if(!N[z]){loc[z]=ID;continue}let pp=p;while(pp&&!N[pp])pp=S.by[pp].parent;loc[z]=pp?qmul(qinv(N[pp]),N[z]):N[z]}h.push(Math.min(...R.soles(R.fk(S,loc,mul(add(a,b),.5*k))).map(p=>p[1])))}h.sort((a,b)=>a-b);const g=h[h.length>>1];for(const x of fr)x.hip[1]-=g;const lowB=fr.map(x=>Math.min(...Object.entries(R.fk(S,x.loc,x.hip).P).filter(([k])=>/hips|spine|chest|head|LowerLeg|LowerArm/i.test(k)).map(([,p])=>p[1])));job._tw=(job._tw||'')+` stand ground ${g.toFixed(3)} lowest joint ${Math.min(...lowB).toFixed(3)}`}
   const pinned=!job.standAt&&(/fall|lie|getup|crawl|roll|death/i.test(job.name)||job.lowBody);if(job.standAt){}else if(pinned){const l2=fr.map(x=>Math.min(...Object.values(R.fk(S,x.loc,x.hip).P).map(p=>p[1])));const s2=[...l2].sort((a,b)=>a-b);const b0=s2[Math.floor(s2.length*.02)]-.05;for(const x of fr)x.hip[1]-=Math.min(g0,b0)}else for(const x of fr)x.hip[1]-=g0;
+  if(job.reverse)fr.reverse(); // getting down is getting up, backwards
   // heading, root path
   const yawOf=q=>{const f=qrot(q,[0,0,1]);return Math.atan2(f[0],f[2])};let yaw=fr.map(x=>yawOf(x.loc.hips));for(let i=1;i<n;i++){while(yaw[i]-yaw[i-1]>Math.PI)yaw[i]-=2*Math.PI;while(yaw[i]-yaw[i-1]<-Math.PI)yaw[i]+=2*Math.PI}
   let a=0,b=n-1,info={};

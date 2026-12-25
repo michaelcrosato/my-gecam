@@ -34,8 +34,15 @@ export function mentioned(gameDir, items) {
   if (/\bcrowd\s*\((?:(?!\bids\b)[^)])*\)/.test(text)) for (const id of CIVILIANS) if (Object.hasOwn(items, id)) ids.add(id);
   // Traffic without names: everyday cars, Japanese ones where the road is.
   if (/\btraffic\s*\((?:(?!\bids\b)[^;])*\)/.test(text)) for (const id of /expressway|tokyo|_jp'/.test(text) ? ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] : ['sedan_us', 'sedan_us_old', 'pickup_us', 'truck_box']) if (Object.hasOwn(items, id)) ids.add(id);
+  // What somebody who hunts or is arrested is heard with.
+  for (const [call, sounds] of [[/\.\s*stalk\s*\(/, ['twig_snap', 'branch_snap', 'crawl_brush', 'creature_growl', 'creature_breath', 'creature_scream']], [/\.\s*(?:suspect|arrest|escort)\s*\(/, ['handcuffs', 'cloth_move', 'door_lock', 'car_door']]]) if (call.test(text)) for (const id of sounds) if (Object.hasOwn(items, id)) ids.add(id);
   for (const [id, it] of Object.entries(items)) if (it.always) ids.add(id);
   return ids;
+}
+/** Ids the engine asks for by itself, such as footsteps: a build finds them by running the game, nobody has to write them down. */
+export function engineOwn() {
+  const ids = new Set(), walk = (d) => { for (const e of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (e.name.endsWith('.ts')) for (const m of fs.readFileSync(p, 'utf8').matchAll(/'([a-z][a-z0-9_]{2,40})'/g)) ids.add(m[1]); } };
+  walk(path.join(ROOT, 'engine/src')); return ids;
 }
 export function withNeeds(ids, items) {
   const all = new Set(), todo = [...ids];

@@ -1,0 +1,59 @@
+# g.people, when it gets serious - fights, squads, the wounded, police work, something that hunts
+
+One line sets somebody going, then leave them alone; `person.peace()` ends all of it: weapon down, free for orders again. Every option: `./gecam help people --types`.
+Children have no part in it: weapons, hits and cuffs on them are refused, shots pass them by.
+
+## Fighting and fear
+```ts
+thug.fight({ against: g.player, weapon: 'revolver', skill: 0.4, courage: 0.5 });   // done: gave up (hands up, mood 'calm') or dead. weapon: ./gecam find gun
+thug.fight({ against: squad, hold: true, from: [9, -30] });   // runs in from there; at his post he ducks, comes up to shoot, shifts his place
+girl.fear({ of: thug });                                      // backs away, runs, puts the hands up when cornered
+```
+They see 70 m by day, at night 4 m plus 20 m per lux on you (three times that with your torch on), 75 degrees to either side, less when you crouch; hear steps at
+6 m, running at 18 m, shots at 60 m (`g.people.noise(point, 0.5)`); warn for 2 s (`warns: false`: ambush), take cover, reload, search. `skill` 0 .. 0.5 .. 1: 20, 40, 70 %
+hits at 10 m. `courage`: aimed at from near by they give up after 3 s at 0, 13 s at 0.4, never above 0.65; two or three hits are enough up to 0.8.
+
+## Squads
+Soldiers, police, a gang; with the player, somebody else or nobody (`leader: null`) at the head. A partner is a squad of one. They need no further code.
+```ts
+const team = g.people.squad([marlow, deets, doc], { leader: g.player, weapon: 'rifle' });   // follow him, two ahead in his picture; formation: 'wedge' 'file' 'stack'
+yield team.goTo([0, -40]);  yield team.hold();  yield team.attack(foes);  yield team.enter(house, { first: 'leader' });  team.follow();  team.ceaseFire();
+team.on('contact', (enemy, by) => {});    // also 'hit' 'down' 'up' 'clear' (who);  team.contact  team.standing.length  team.say('Move!', { loud: true })
+```
+Under fire some run to the next cover while the others shoot; they call out what they see, never shoot through you, each other or bystanders, make way in
+corridors, catch up unseen, and help their wounded: `joe.wound({ where: 'leg', bleeds: 75 })` lies there and calls; `joe.help(doc)`, or you hold `interact` beside
+him. `joe.holdsOut = 90`: what would kill him wounds him.
+
+## Police work
+```ts
+// in game():  actions: { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' } }     in update():  if (g.input.consume('shout')) g.people.order();
+const house = g.place.rowhouse({ at: [0, 0], facing: 180 }), { street, door, kitchen, living, bedroom } = house.spots;
+g.player.walk({ at: street, facing: door, as: 'police_patrol' }); g.weapons.give('pistol'); g.player.torch = { on: true, battery: 1, drain: 0 }; g.cam.held('chest');
+const ruiz = g.people.add('police_vest', { at: street, name: 'Ruiz' }), s = { out: 0 }; g.people.squad([ruiz]);
+const dale = g.people.add('man_hoodie', { at: kitchen, name: 'Dale', doing: 'phone' }), rose = g.people.add('woman_cardigan', { at: living, name: 'Rose' }), kurt = g.people.add('man_denim_cap', { at: bedroom, name: 'Kurt' });
+rose.suspect({ complies: 0.95, holds: 'remote', hesitates: 2 });        // turns round with something dark in her hand, and is slow to understand
+dale.suspect({ complies: 0.4, courage: 0.2, hides: house.hides });      // two or three orders, or he runs, shuts the door behind him and hides in a closet
+kurt.suspect({ fakes: true, weapon: 'revolver', courage: 0.6 });        // gives up at once, with a gun in his belt: look away and he goes for it
+for (const p of [rose, dale, kurt]) g.people.arrest(p, { then: () => g.run(function* () { yield ruiz.escort(p, street); if (++s.out === 3) g.end({ won: true, title: 'HOUSE CLEAR' }); }) });
+g.people.on('shot', ({ who, by, armed, surrendered }) => { if (by === g.player && (!armed || surrendered)) g.end({ won: false, title: `${who.name.toUpperCase()} WAS NO THREAT` }); });
+g.run(function* () { yield 2; g.people.order('Police! Search warrant!'); g.ui.goal('Bring everybody out'); });
+```
+**Orders** `g.people.order(words)`: the player shouts them (caption and voice come by themselves; `by: partner` for somebody else). "Hands up", "on your knees", "on the ground", "turn around", "come out"
+are understood; without words it says what fits. Heard at 12 m, at half that through walls. Whoever hears it is startled for 0.3 s, turns with the hands half up, and decides after 0.5 to 1.3 s; a
+second order and a gun pointed at him count more, two different ones at once confuse. `person.answer`: 'none' 'thinking' 'complies' 'refuses' 'flees' 'fights'; `g.people.on('answer', ({ who, answer }) => {})`.
+`suspect` also takes `deaf`, `foreign`, `holds: 'gun'`, `skill`; without `hides` he runs out of sight, and nobody needs `suspect` to answer: others do it like frightened bystanders. A fight can be shouted down, too. Kneeling or lying they need longer to try anything.
+**Cuffs** `g.people.arrest(person)`: hold `interact` for 2 s beside whoever has given up; `by: partner` does it instead. `person.cuffed` (also to set): hands behind the back in everything he does.
+**Out** `partner.escort(person, place)`: by the arm, through doors and down stairs; name a car as the place and he sits in the back. Done when they are there. Also for children and the unhurt.
+**Rules** are yours: `shot` says who was hit, by whom, and whether he was `armed`, had `surrendered`, was `cuffed`, what he was `holding`, and if it `killed` him.
+
+## Something that hunts in the dark
+```ts
+g.place.forest({ size: 150, paths: [[[0, 60], [6, 5], [-20, -45]]] }); g.player.walk({ at: [0, 58], facing: 0 }); g.player.torch = { on: true, battery: 1, drain: 1 / 480 }; g.cam.held('hand');
+const it = g.people.add('creature_tall', { at: [-60, -60] }), hunt = it.stalk(g.player, { patience: 0.6 });     // where it stands does not matter: it is not there until it comes
+hunt.on('seen', () => g.log('seen'));  hunt.on('near', () => g.cam.glitch(0.5));  hunt.on('caught', () => g.end({ won: false, title: 'THE TAPE ENDS HERE' }));
+```
+It comes nearer from tree to tree and corner to corner, walks when you walk and stops a moment after you, stands half hidden where the light ends, does not stir while you look, and is gone when you look
+away. Looked at for too long, or when its `patience` is over, it charges: growl or scream first, 3 s before it can be there. It goes by steps (dry leaves: 39 m running, 15 m walking, 4 m crouching; grass
+half of that) and by your light (60 m); a dark body it sees from 6 m, one that keeps still and low from 2 m. **Light out, a few steps to the side, crouch, wait** until it has gone past: say so in the game.
+Long darkness brings it back sooner and nearer; a noise leads it astray once it has lost you (`g.people.noise(stone, 0.4)`). `nerve: 'flees'` fears the light, `'charges'` hates being looked at.
+`near`, `rest`, `catches`, `speed`; `hunt.state` 'away' 'nears' 'watches' 'searches' 'hunts'; `hunt.distance`; `hunt.charge()`; `hunt.leave(30)`, also after 'caught' when the game goes on.

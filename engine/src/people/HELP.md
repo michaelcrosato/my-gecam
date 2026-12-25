@@ -1,4 +1,4 @@
-# g.people - people who walk, talk, look, act, fight and fear
+# g.people - people who walk, talk, look and act
 
 ```ts
 const joe = g.people.add('ranger', { at: [4, -8], facing: 90 });      // ids: ./gecam find <words> --kind person ; ./gecam look ranger
@@ -24,7 +24,7 @@ present surrender cower. For `sit` give the seat as `at`: `{ at: sofa.position, 
 **Orders.** Everything returns something to wait for: `yield joe.goTo([3, -2])` in a `g.run(function* () {...})`. A new order replaces the old one.
 ```ts
 joe.goTo([3, -2]);  joe.goTo(car, { run: true, near: 2 });  joe.follow(g.player, { distance: 1.5 });  joe.flee(bear, { until: 30 });  joe.stop();
-joe.say('Did you hear that?');  joe.say('Get back!', { mood: 'angry', loud: true });  joe.say('Copy.', { radio: true });   // lips, hands, caption, voice
+joe.say('Did you hear that?');  joe.say('Get back!', { mood: 'angry', loud: true });  joe.say('Copy.', { radio: true });   // lips, hands, caption, voice; near others he waits for a pause (`over: true` does not)
 joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);     // eyes first, then head, then shoulders
 joe.act('wave');  joe.act('dance', { seconds: 12 });  joe.act('smoke', { loop: true });  joe.crouch = true;   // squats, creeps when he walks
 joe.sit(sofa);  joe.goTo([0, 0]);                                                   // sits down; gets up by itself for the next order
@@ -39,27 +39,14 @@ Moods: calm happy angry scared sad tired hurt drunk. `goTo` opens doors and clim
 **act** names: wave wave_long wave_help cheer cheer_wild clap dance dance_wild laugh shrug nod shake_head point present argue quarrel+quarrel_back
 look_around scratch_head cough breathe wait pace shiver stagger hands_in_pockets arms_folded lean_rail smoke drink phone write read take_picture
 film work fix search pick_up use push knock listen_at_door try_door direct_traffic look_with_torch throw climb ladder reload stand_up get_up fall
-scared cry upset punch jab fight box threaten scratch signal; until the next order: sit sit_table sit_nervous crouch crouch_talk kneel lie
-surrender surrender_kneel cower shield. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
+scared cry upset punch jab fight box threaten scratch signal shield; until the next order: sit sit_table sit_nervous crouch crouch_talk kneel lie
+prone (face down, arms out) surrender surrender_kneel cower. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
 
-**Fighting and fear**: one line, then leave them alone.
+**When it gets serious** one line is enough, too, and there is a page of its own: `./gecam help people/conflict` (fights, squads, the wounded, police work, something that hunts).
 ```ts
-thug.fight({ against: g.player, weapon: 'revolver', skill: 0.4, courage: 0.5 });   // done: gave up (hands up, mood 'calm') or dead. weapon: ./gecam find gun
-thug.fight({ against: squad, hold: true, from: [9, -30] });   // runs in from there; at his post he ducks, comes up to shoot, shifts his place
-girl.fear({ of: thug });   thug.peace();                      // peace() ends either from outside: weapon down, free for orders
+thug.fight({ against: g.player, weapon: 'revolver' });  girl.fear({ of: thug });  g.people.squad([ruiz, kowal]);  joe.wound({ where: 'leg' });  thug.peace();
+dale.suspect({ complies: 0.6, holds: 'phone' });  g.people.order('Police! Hands up!');  g.people.arrest(dale);  ruiz.escort(dale, car);  creature.stalk(g.player);
 ```
-They see 70 m by day, at night 4 m plus 20 m per lux on you (three times that with your torch on), 75 degrees to either side, less when you crouch; hear steps at
-6 m, running at 18 m, shots at 60 m (`g.people.noise(point, 0.5)`); warn for 2 s (`warns: false`: ambush), take cover, reload, search. `skill` 0 .. 0.5 .. 1: 20, 40, 70 %
-hits at 10 m. `courage`: aimed at from near by they give up after 3 s at 0, 13 s at 0.4, never above 0.65; two or three hits are enough up to 0.8.
-**Squads**: soldiers, police, a gang; with the player, somebody else or nobody (`leader: null`) at the head. They need no further code.
-```ts
-const team = g.people.squad([marlow, deets, doc], { leader: g.player, weapon: 'rifle' });   // follow him, two ahead in his picture; formation: 'wedge' 'file' 'stack'
-yield team.goTo([0, -40]);  yield team.hold();  yield team.attack(foes);  yield team.enter(house, { first: 'leader' });  team.follow();  team.ceaseFire();
-team.on('contact', (enemy, by) => {});    // also 'hit' 'down' 'up' 'clear' (who);  team.contact  team.standing.length  team.say('Move!', { loud: true })
-```
-Under fire some run to the next cover while the others shoot; they call out what they see, never shoot through you, each other or bystanders, make way in
-corridors, catch up unseen, and help their wounded. A partner is a squad of one.
-**Wounded**: `joe.wound({ where: 'leg', bleeds: 75 })` lies there and calls; `joe.help(doc)`, or you hold `interact` beside him. `joe.holdsOut = 90`: what would kill him wounds him.
 
 **Crowds**: hundreds for the price of two people: they walk about, talk, cheer or sit; a shot scatters them. `look`: what they all face.
 ```ts

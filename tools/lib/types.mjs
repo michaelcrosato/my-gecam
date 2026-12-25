@@ -59,7 +59,7 @@ export function callOf(part, name) {
 }
 
 /** Name of each part's help page, as one types it. */
-const PAGES = { core: 'game', 'place/buildings': 'buildings', 'place/nature': 'nature', 'place/roads': 'roads', people: 'people', vehicles: 'vehicles', 'vehicles/flight': 'flight', action: 'action', camera: 'camera', light: 'light', sound: 'sound', ui: 'ui', input: 'input', world: 'world' };
+const PAGES = { core: 'game', 'place/buildings': 'buildings', 'place/nature': 'nature', 'place/roads': 'roads', people: 'people', 'people/conflict': 'conflict', vehicles: 'vehicles', 'vehicles/flight': 'flight', action: 'action', camera: 'camera', light: 'light', sound: 'sound', ui: 'ui', input: 'input', world: 'world' };
 /** A word that is no part: what is called that, in whichever part, and the lines of the help pages that use it. */
 export function mentions(word) {
   const calls = new Map(), lines = [], name = word.replace(/[^\w.]/g, '');

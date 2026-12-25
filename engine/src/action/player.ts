@@ -18,7 +18,9 @@ export class Player implements PlayerPart {
   frozen = false;
   readonly position = new Vector3();
   readonly velocity = new Vector3();
-  heading = 0;
+  private facing = 0;
+  get heading(): number { return this.facing; }
+  set heading(h: number) { if (typeof h !== 'number' || !Number.isFinite(h)) fail('player.heading', `the heading would become ${typeof h === 'object' && h ? 'a place' : String(h)}, and it is a number of degrees`, 'g.player.heading = g.world.heading(place, g.player.position) turns him to a place; g.player.warp(at, facing) puts him somewhere.'); this.facing = h; }
   pitch = 0;
   health = 100;
   fear = 0;

@@ -1,5 +1,5 @@
 import { Box3, Matrix4, Object3D, Vector3 } from 'three/webgpu';
-import type { Done, Facing, Game, Mood, Person as Contract, Place, Surface, Target, Vehicle } from '../contract.ts';
+import type { Done, Facing, Game, Mood, Person as Contract, Place, Speech, Surface, Target, Vehicle } from '../contract.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
@@ -13,6 +13,7 @@ import type { People } from './index.ts';
 import { Limp } from './limp.ts';
 import { Afraid, type FearOptions, Fighter, type FightOptions } from './mind.ts';
 import type { Prototype } from './load.ts';
+import { type Answer, type EscortOptions, Suspect, type SuspectOptions } from './police.ts';
 import { Stalker, type StalkOptions } from './stalk.ts';
 import { J, JOINTS } from './rig.ts';
 
@@ -101,7 +102,9 @@ export class Person implements Contract {
   get healthy(): boolean { return this.alive && !this.hurting; }
   get wounded(): boolean { return this.alive && !!this.hurting; }
   /** Wounded, or only just getting up again: no use to anybody yet. */
-  get helpless(): boolean { return !!this.hurting || this.deed?.name === 'get_up'; }
+  get helpless(): boolean { return !!this.hurting || this.deed?.name === 'get_up' || this.deed?.name === 'get_up_front'; }
+  /** Has something on his mind. A suspect who has not noticed anybody yet still goes about his habits. */
+  private get minded(): boolean { return !!this.mind && !(this.mind as { idle?: boolean }).idle; }
   /** Free to follow orders. */
   private get able(): boolean { return this.alive && !this.hurting; }
   get crouch(): boolean { return this.low; }
@@ -184,12 +187,12 @@ export class Person implements Contract {
   }
   /** Turns to whom something is meant for, unless he is walking, sitting or busy with something. */
   private showTo(whom: Target | Vector3 | null, off: number): void {
-    if (!whom || this.driven || this.trip || this.deed || this.seat || this.facing || this.aiming || this.mind) return; this.glanceAt(whom as Target, 2.5);
+    if (!whom || this.driven || this.trip || this.deed || this.seat || this.facing || this.aiming || this.minded) return; this.glanceAt(whom as Target, 2.5);
     seen(whom, tmp); if (Math.abs(turnTo(this.g.world.heading([tmp.x, tmp.z], this.position) - this.h)) > off) this.face([tmp.x, tmp.z]);
   }
   /** Ends an act that has not ended by itself. */
   private stopDeed(quick: boolean): void {
-    if (this.deed) { const d = this.deed, sat = this.seated, from = this.seat; this.deed = null; d.end(); this.seat = null; if (from) this.alight(from); this.steering?.hub.removeFromParent(); this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.body.handsUp = 0; this.body.seat = 0; if (sat) this.rise(); else this.stand(quick ? 0.3 : 0.45); }
+    if (this.deed) { const d = this.deed, low = this.seated ? 'seat' : /^(lie|sleep)$/.test(d.name) ? 'back' : d.name === 'prone' ? 'belly' : null, from = this.seat; this.deed = null; d.end(); this.seat = null; if (from) this.alight(from); this.steering?.hub.removeFromParent(); this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.body.handsUp = 0; this.body.seat = 0; if (low) this.rise(low); else this.stand(quick ? 0.3 : 0.45); }
     if (this.over && !quick) { this.body.fadeOut(this.over.layer); this.over.end(); this.over = null; this.body.handsUp = 0; }
   }
   /** Back to a neutral stand. */
@@ -209,13 +212,13 @@ export class Person implements Contract {
   }
   private rising = 0;
   /** Gets up before doing anything else. */
-  private rise(): void { const c = this.people.clip(this.body.proto.sex === 'f' ? 'f_sit_stand_up_chair_01' : 'm_sit_stand_up_chair_01', 'person'), speed = 1.7; this.body.seat = 0; this.deed = Object.assign(new Task(), { name: 'stand_up', layer: this.body.play('base', c, { fade: 0.2, loop: false, speed }), left: c.seconds / speed, stays: false, upper: false, then: null, travels: true, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed; this.idle = null; this.rising = c.seconds / speed; }
+  private rise(from: 'seat' | 'back' | 'belly'): void { const c = this.people.clip(from === 'back' ? 'getup_back' : from === 'belly' ? 'getup_front' : this.body.proto.sex === 'f' ? 'f_sit_stand_up_chair_01' : 'm_sit_stand_up_chair_01', 'person'), speed = 1.7; this.body.seat = 0; this.deed = Object.assign(new Task(), { name: from === 'back' ? 'get_up' : from === 'belly' ? 'get_up_front' : 'stand_up', layer: this.body.play('base', c, { fade: 0.2, loop: false, speed }), left: c.seconds / speed, stays: false, upper: false, then: null, travels: true, root: [0, 0, 0] as [number, number, number], up: 0, hide: null }) as Deed; this.idle = null; this.rising = c.seconds / speed; }
   /** Moves to an exact place in a moment, past whatever is in the way: the last step to a chair. */
   private slide: { to: Vector3; left: number } | null = null;
 
   hold(item: string | Object3D | null, hand: 'right' | 'left' = 'right'): void {
     choose('person.hold', 'hand', hand, { left: 1, right: 1 });
-    if (item === null) { this.body.hold(hand, null); return; }
+    if (item === null) { this.body.hold(hand, null); return; } this.free('hold');
     let o: Object3D, kind: string | undefined;
     if (typeof item === 'string') { o = this.g.props.add(item, { solid: false, moves: false }); kind = (this.g as any).assets.item(item).data?.hold; if (!kind) kind = guess(item); } else { if (!(item as any)?.isObject3D) fail('person.hold', 'that is not a thing to hold', "pass a library id such as 'torch', a three.js object, or null to let go."); o = item; kind = (item.userData.hold as string) ?? (this.g as any).assets?.source?.items?.[item.name]?.data?.hold ?? guess(item.name); }
     if (this.child && /pistol|long|club/.test(kind) && !/bat|racket|stick/.test(o.name)) this.refuse(`hold('${o.name}')`);
@@ -243,38 +246,69 @@ export class Person implements Contract {
 
   // ---------------------------------------------------------------------------------------------- speaking
   /** What minds say by themselves: creatures without a voice keep quiet. */
-  shout(text: string, o: { mood?: Mood; loud?: boolean } = {}): void { if (this.voice !== 'none') this.say(text, o); }
-  say(text: string, o: { mood?: Mood; loud?: boolean; radio?: boolean } = {}): Done {
+  shout(text: string, o: { mood?: Mood; loud?: boolean; over?: boolean } = {}): void { if (this.voice !== 'none') this.say(text, o); }
+  say(text: string, o: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean } = {}): Done {
     if (typeof text !== 'string' || !text.trim()) fail('person.say', `the line is ${JSON.stringify(text)}`, "write what is said: ranger.say('Did you hear that?').");
     if (this.voice === 'none') fail('person.say', `${this.name} cannot speak`, "creatures have no words: use g.sound.play(id, { at: creature }) for a growl or a cry.");
-    const v = options('person.say', o, { mood: 'calm|happy|angry|scared|sad|tired|hurt|drunk?', loud: ['boolean', false], radio: ['boolean', false] }); if (!this.alive) return FINISHED;
+    const v = options('person.say', o, { mood: 'calm|happy|angry|scared|sad|tired|hurt|drunk?', loud: ['boolean', false], radio: ['boolean|string', false], over: ['boolean', false], must: ['boolean', false] }); if (!this.alive) return FINISHED;
     const mood: Mood = v.mood ?? this.mood; if (v.mood) this.mood = v.mood;
+    // Close to others he waits for his turn (sound/turns.ts). Lips, hands and caption begin with the voice; `done` when it has ended or was dropped.
+    const it: { line: Person['line']; voice?: { level: number; seconds: number; done: boolean } } = { line: null }, begins = (seconds: number): void => { it.line = this.voiced(text, seconds, mood, v.loud, !!v.radio, () => (typeof it.voice?.level === 'number' ? it.voice.level : null)); };
+    it.voice = (this.g.sound as any).speak(text, { voice: this.voice, at: this, radio: v.radio, mood, loud: v.loud, over: v.over, must: v.must, begins });
+    if (!it.line && !(typeof it.voice?.seconds === 'number' && it.voice.seconds > 0)) begins(mouthOf(text).seconds);
+    return { get done() { return it.line ? it.line.done : it.voice!.done; } };
+  }
+  /** His voice begins. */
+  private voiced(text: string, seconds: number, mood: Mood, loud: boolean, radio: boolean, level: () => number | null): NonNullable<Person['line']> {
     if (this.line) { this.body.fadeOut(this.line.layer, 0.2); this.line.end(); }
-    const s = (this.g.sound as any).speak(text, { voice: this.voice, at: this, radio: v.radio, mood, loud: v.loud }) as { level: number; seconds: number; done: boolean } | undefined, real = typeof s?.seconds === 'number' && s.seconds > 0, seconds = real ? s!.seconds : mouthOf(text).seconds;
-    this.body.face.speak(text, seconds, () => (real && typeof s!.level === 'number' ? s!.level : null)); this.body.face.strain = v.loud ? 1 : 0.3;
+    this.body.face.speak(text, seconds, level); this.body.face.strain = loud ? 1 : 0.3;
     (this.g.ui as any).subtitle(text, { who: this.called, person: this, seconds: seconds + 0.6 });
     // Hands talk along, unless they are full or the line is only a word or two.
-    let layer: Layer | null = null; const busy = this.deed && !this.deed.stays, full = this.body.held.right && this.body.held.left, down = this.deed && /lie|cower|surrender|fall/.test(this.deed.name);
+    let layer: Layer | null = null; const busy = this.deed && !this.deed.stays, full = this.body.held.right && this.body.held.left, down = this.bound || (this.deed && /lie|cower|surrender|fall|prone/.test(this.deed.name));
     if (seconds > 0.9 && !busy && !full && !down) {
       const f = this.body.proto.sex === 'f', pool: Record<string, string[]> = f ? { angry: ['f_gestic_talk_angry_01'], sad: ['f_gestic_talk_sad_01'], scared: ['f_gestic_talk_nervous_01'], any: ['f_gestic_talk_neutral_01', 'f_gestic_talk_neutral_02', 'f_gestic_talk_nervous_01'] } : { angry: ['m_gestic_talk_angry_01'], happy: ['m_gestic_talk_excited_01', 'm_gestic_talk_relaxed_01'], sad: ['m_gestic_talk_sad_01'], tired: ['m_gestic_talk_sad_01'], scared: ['m_gestic_talk_nervous_01'], any: ['m_gestic_talk_neutral_01', 'm_gestic_talk_neutral_02', 'm_gestic_talk_neutral_03', 'm_gestic_talk_relaxed_01', 'm_gestic_talk_self_assured_01'] };
       const c = this.people.clip(this.rng.pick(pool[mood] ?? pool.any), 'person.say'), one = !!this.body.held.right || !!this.body.held.left;
       layer = this.body.play('upper', c, { fade: 0.45, loop: true, weight: (this.speed > 0.4 ? 0.55 : 0.92) * (seconds < 1.6 ? 0.6 : 1), mask: one ? (this.body.held.right ? LEFT_ARM : RIGHT_ARM) : UPPER, keep: !!this.over }); layer.t = this.rng.range(0.3, Math.max(0.4, c.seconds - Math.min(seconds, c.seconds) - 0.3));
     }
     const t = Object.assign(new Task(), { until: this.g.time + seconds, layer, to: this.partner() });
-    this.line = t; if (!v.radio) { this.people.spoken(this, seconds, v.loud); if (seconds > 0.9) this.showTo(t.to, 70); } return t;
+    this.line = t; if (!radio) { this.people.spoken(this, seconds, loud); if (seconds > 0.9) this.showTo(t.to, 70); } return t;
   }
   /** Whom a speaker talks to: whom he watches, or whoever is near and in front. */
   private partner(): Target | null { if (this.eyes && !(this.eyes instanceof Vector3)) return this.eyes; const p = this.people.nearest(this.position, { within: 5, except: [this] }), me = this.people.player, d = me ? Math.hypot(me.position.x - this.position.x, me.position.z - this.position.z) : 99; return d < 6 && (!p || d < p.position.distanceTo(this.position)) ? this.people.camera : p; }
   /** Told by others: somebody near is speaking. */
-  listen(who: Person, seconds: number): void { if (!this.line && !this.mind && this.alive) { this.hearing = { who, until: this.g.time + seconds + 0.4 }; } }
+  listen(who: Person, seconds: number): void { if (!this.line && !this.minded && this.alive) { this.hearing = { who, until: this.g.time + seconds + 0.4 }; } }
 
   // ---------------------------------------------------------------------------------------------- minds
-  fight(o: FightOptions = {}): Done { if (this.child) this.refuse('fight'); this.mind?.end(); this.habitEnds(); const m = new Fighter(this, this.g, this.people, o); this.mind = m; return m; }
+  fight(o: FightOptions = {}): Done { if (this.child) this.refuse('fight'); this.free('fight'); this.mind?.end(); this.habitEnds(); const m = new Fighter(this, this.g, this.people, o); this.mind = m; return m; }
   fear(o: FearOptions): Done { this.mind?.end(); const m = new Afraid(this, this.g, this.people, o); this.mind = m; return { get done() { return m.state === 'gave up'; } }; }
-  stalk(who: Target, o: StalkOptions = {}): Stalker { if (this.child) this.refuse('stalk'); this.mind?.end(); this.habitEnds(); const m = new Stalker(this, this.g, this.people, who, o); this.mind = m; return m; }
+  stalk(who: Target, o: StalkOptions = {}): Stalker { if (this.child) this.refuse('stalk'); this.free('stalk'); this.mind?.end(); this.habitEnds(); const m = new Stalker(this, this.g, this.people, who, o); this.mind = m; return m; }
+  suspect(o: SuspectOptions = {}): Suspect { if (this.child) this.refuse('suspect'); this.deserts(); this.mind?.end(); const m = new Suspect(this, this.g, this.people, o); this.mind = m; if (this.bound) m.taken(); return m; }
+  /** What he does about an order. */
+  get answer(): Answer {
+    const m = this.mind; if (m instanceof Suspect) return m.answer; if (m instanceof Fighter) return m.state === 'gave up' ? 'complies' : m.state === 'calm' || m.state === 'alert' ? 'none' : 'fights'; if (m instanceof Afraid) return m.state === 'gave up' ? 'complies' : 'none';
+    return this.bound || /^surrender/.test(this.deed?.name ?? '') ? 'complies' : 'none';
+  }
+  /** A gun in the hand, or on its way there. */
+  get armed(): boolean { const o = this.holding(); return (this.mind instanceof Suspect && this.mind.draws) || (!!o && (/^(pistol|long)$/.test(String(o.userData.hold ?? this.body.held.right?.kind)) || !!o.getObjectByName('muzzle'))); }
+  /** State before the last hit: a bullet asks who it was that it has met. */
+  before = { armed: false, surrendered: false, cuffed: false, holding: null as string | null };
+  private bound = false;
+  get cuffed(): boolean { return this.bound; }
+  set cuffed(on: boolean) {
+    if (!on) { this.bound = false; this.body.bound = 0; return; } if (this.child) this.refuse('cuffed'); if (!this.alive || this.bound) return;
+    this.deserts(); this.bound = true; this.body.bound = 1; this.aimAt(null); this.ready = 0; this.strafing = null; this.pointing?.task.end(); this.pointing = null; this.body.point = null; this.body.handsUp = 0; this.drop('right'); this.drop('left'); if (this.over) { this.body.fadeOut(this.over.layer); this.over.end(); this.over = null; }
+    if (!(this.mind instanceof Suspect)) { this.mind?.end(); this.mind = new Suspect(this, this.g, this.people, {}); } (this.mind as Suspect).taken();
+  }
+  /** No longer one of a squad. */
+  private deserts(): void { for (const s of this.people.squads) if (s.members.includes(this)) s.release(this); }
+  /** Hands behind his back: what needs them cannot be done. */
+  private free(what: string): void { if (this.bound) fail(`person.${what}`, `${this.name} is in cuffs`, 'take them off first: person.cuffed = false.'); }
+  escort(who: Contract, to: Place | Target, o: EscortOptions = {}): Done { return this.people.police.escort(this, who as Person, to, o); }
+  /** Who leads him by the arm, and whom he leads. */
+  led: Person | null = null; leads: Person | null = null;
   /** Ends `fight`, `fear` or `stalk` from outside: lowers the weapon, stands easy, takes orders again. */
   peace(): void { this.mind?.end(); this.mind = null; this.aimAt(null); this.ready = 0; this.strafing = null; this.body.duck = this.low ? 1 : 0; this.gait(null); if (this.able) this.stop(); this.mood = 'calm'; }
-  private habitEnds(): void { this.habit?.end(); this.habit = null; }
+  habitEnds(): void { this.habit?.end(); this.habit = null; }
   /** Walks to a seat and sits down on it. A sofa or chair is faced away from by itself. */
   sit(on: Object3D | Place, facing?: Facing): Done {
     if (!this.able) return FINISHED; const p = isPlace(on) ? this.g.world.point(on) : (on as Object3D).getWorldPosition(new Vector3()), h = facing !== undefined ? this.g.world.heading(facing, p) : isPlace(on) ? this.heading : 180 - ((on as Object3D).rotation.y * 180) / Math.PI, a = h * RAD, front = new Vector3(p.x + Math.sin(a) * 0.46, p.y, p.z - Math.cos(a) * 0.46), g = this.g, me = this, t = new Task();
@@ -288,7 +322,7 @@ export class Person implements Contract {
   hit(damage: number, from?: Vector3, at?: Vector3): void {
     if (!(damage >= 0)) fail('person.hit', `the damage is ${damage}`, 'give a number: 100 is a whole healthy person.');
     if (this.child) { if ((globalThis as any).__gecamTools) this.refuse('hit'); this.mood = 'scared'; if (from) this.flee({ position: from.clone() }); return; }
-    if (!this.alive) return;
+    if (!this.alive) return; this.before = { armed: this.armed, surrendered: this.answer === 'complies', cuffed: this.bound, holding: this.holding()?.name || null };
     if (this.seat && !at) return; // whoever sits in a car is not run over by it
     if (!at) { const t = this.g.time, more = t - this.bluntAt < 0.7 ? damage - this.blunt : damage; this.bluntAt = t; if (more <= 0) return; this.blunt = damage; damage = more; } // a car that leans on somebody has hit him once, not in every step
     if (this.driven && damage < 1e5) { this.g.player.hurt(damage, from); this.body.knock(0, 0, this.rng.bell(0.12), 0.08, 0, 0); return; } // the player's own body: the player decides
@@ -352,7 +386,7 @@ export class Person implements Contract {
   private recover(): void {
     const h = this.hurting; if (!h || !this.alive) return; const lay = this.deed?.name === 'wounded' && this.deed.layer.clip.name !== 'm_crouch_in' && this.deed.layer.clip.name !== 'm_crouch_idle'; h.prompt?.remove(); this.hurting = null; this.body.wound = null; this.health = Math.max(60, this.health); this.mood = 'tired'; h.end(); this.g.log(`${this.name} is up again`);
     if (this.seat) return; let wait = 0.4; if (lay) { const up = this.act('get_up', { speed: 1.5 }) as Deed; wait = up.left; } else this.stop();
-    if (h.where === 'leg') { this.limping = true; this.gait('limp'); } this.g.after(wait, () => { if (h.gun && this.able && !this.holding()) { this.loose.get(h.gun)?.remove(); this.hold(h.gun); } });
+    if (h.where === 'leg') { this.limping = true; this.gait('limp'); } this.g.after(wait, () => { if (h.gun && this.able && !this.bound && !this.holding()) { this.loose.get(h.gun)?.remove(); this.hold(h.gun); } });
   }
   private loose = new Map<Object3D, { remove(): void }>();
   /** Time goes by for somebody who lies there: calls, stirs, bleeds. */
@@ -364,7 +398,7 @@ export class Person implements Contract {
   /** Seconds a wounded person has left. */
   get timeLeft(): number { return this.hurting?.left ?? Infinity; }
   /** Has the weapon in the hand again: the one he dropped, or another like it. */
-  regain(id: string): void { const o = [...this.loose.keys()].pop(); if (o?.parent) { this.loose.get(o)!.remove(); this.loose.delete(o); this.hold(o); } else this.hold(id); }
+  regain(id: string): void { if (this.bound) return; const o = [...this.loose.keys()].pop(); if (o?.parent) { this.loose.get(o)!.remove(); this.loose.delete(o); this.hold(o); } else this.hold(id); }
   /** Changes the speed of the walk he is on. */
   hurry(speed: number): void { if (this.trip) this.trip.speed = speed; }
   /** Having got nowhere this often on one walk he goes on along the planned way without minding what he hangs on to: over the ledge, past the chair. */
@@ -376,7 +410,7 @@ export class Person implements Contract {
   private marked = [0, 0]; private markIn = 0; private hung = 0;
   private mark(): void { this.marked[0] = this.position.x; this.marked[1] = this.position.z; this.markIn = 0.7; this.hung = 0; }
   /** Stands in the way of others: not the dead, the lying, the sitting. */
-  get solid(): boolean { return this.alive && this.object.visible && !this.driven && !this.seat && !this.seated && !this.hurting && !(this.deed && /^(lie|sleep|fall|get_up|stumble|knocked)/.test(this.deed.name)); }
+  get solid(): boolean { return this.alive && this.object.visible && !this.driven && !this.seat && !this.seated && !this.hurting && !(this.deed && /^(lie|sleep|prone|fall|get_up|stumble|knocked)/.test(this.deed.name)); }
   /** Seconds for which the player has pushed him where there is no room to give way. */
   pressed = 0;
   /** What he is doing keeps him where he is: he sits, leans, repairs. Whoever only stands there, hands up or not, can be moved. */
@@ -438,7 +472,7 @@ export class Person implements Contract {
     const b = this.body, g = this.g; this.since += dt;
     if (this.limp && this.fellAt.distanceToSquared(this.position) > 1e-4) { this.limp.shift(tmp.subVectors(this.position, this.fellAt)); this.fellAt.copy(this.position); this.frozen = 0; } // a game may move the dead as well
     if (this.limp) { if (!this.limp.done) { this.limp.step(dt); this.limp.middle(this.position); this.fellAt.copy(this.position); this.exactly(dt); } b.advance(dt); return; }
-    if (!this.driven) { this.mind?.step(dt); if (!this.mind) this.habit?.step(dt); }
+    if (!this.driven) { this.mind?.step(dt); if (!this.minded) this.habit?.step(dt); }
     if (!this.alive) { if (this.seat) { this.sitIn(); b.sitting = true; b.advance(dt); this.exactly(dt); } else if (!this.limp) this.die(tmp.set(0, 0, 0), null); return; }
     this.suffer(dt); if (!this.alive) return; if (!this.driven) b.crouch += ((this.low || (b.duck > 0.5 && !!this.trip) ? 1 : 0) - b.crouch) * ease(9, dt);
     if (this.line && g.time >= this.line.until) { b.fadeOut(this.line.layer, 0.5); this.line.end(); this.line = null; }
@@ -493,7 +527,7 @@ export class Person implements Contract {
   private travel(dt: number): void {
     if (this.slide) { const s = this.slide, k = Math.min(1, dt / Math.max(dt, s.left)); this.position.lerp(s.to, k); if ((s.left -= dt) <= 0) this.slide = null; this.velocity.set(0, 0, 0); }
     if (this.rising > 0) { this.rising -= dt; this.velocity.set(0, this.velocity.y, 0); return; }
-    if (this.deed && !this.trip && !this.wantHeading) { const k = Math.exp(-dt * 6); this.velocity.x *= k; this.velocity.z *= k; this.body.turning = 0; return; }
+    if (this.deed && !this.trip && this.wantHeading === null) { const k = Math.exp(-dt * 6); this.velocity.x *= k; this.velocity.z *= k; this.body.turning = 0; return; }
     const t = this.trip, v = this.velocity, p = this.position;
     let wx = 0, wz = 0; const pushed = this.push[2] > 0;
     if (pushed) { this.push[2] -= dt; wx = this.push[0]; wz = this.push[1]; }
@@ -560,7 +594,7 @@ export class Person implements Contract {
   /** A planned way has room for a body everywhere, so it is followed exactly; pushing against furniture is only for those who left it. */
   private onWay(dt: number): boolean {
     const n = this.trip!.way[0], p = this.position, v = this.velocity, w = this.g.world; if (!n) return false;
-    if (!this.wayTo.equals(n)) { this.wayFrom.copy(p); this.wayTo.copy(n); }
+    if (!this.wayTo.equals(n)) { this.wayFrom.copy(this.wayTo.distanceToSquared(p) < 0.8 ? this.wayTo : p); this.wayTo.copy(n); } // from point to point, not from where he has got to: running down a row of close points he would leave the way bit by bit, and the house with it
     const ax = n.x - this.wayFrom.x, az = n.z - this.wayFrom.z, l2 = ax * ax + az * az, u = l2 > 1e-4 ? clamp(((p.x - this.wayFrom.x) * ax + (p.z - this.wayFrom.z) * az) / l2, 0, 1) : 1, off = Math.hypot(p.x - this.wayFrom.x - ax * u, p.z - this.wayFrom.z - az * u);
     const over = (this.slipping -= this.speed * dt) > 0; if (!over && ((this.blocked -= dt) > 0 || off > 0.3)) return false;
     if (!over && (this.lookAhead -= dt) <= 0) { // doors and cars that were not there a moment ago, along the way and not straight ahead
@@ -606,8 +640,8 @@ export class Person implements Contract {
   private fidget(dt: number): void {
     const moving = this.speed > 0.15 || !!this.trip;
     if (this.idle?.done) this.stand(0.5);
-    if (this.folded && (this.over !== this.folded || moving || this.mind || this.aiming || this.line || this.holding())) { if (this.over === this.folded) { this.body.fadeOut(this.folded.layer, 0.35); this.over = null; } this.folded = null; }
-    if (moving || this.mind || this.aiming) { this.idleIn = Math.max(this.idleIn, 1.5); return; }
+    if (this.folded && (this.over !== this.folded || moving || this.minded || this.aiming || this.line || this.holding())) { if (this.over === this.folded) { this.body.fadeOut(this.folded.layer, 0.35); this.over = null; } this.folded = null; }
+    if (moving || this.minded || this.aiming) { this.idleIn = Math.max(this.idleIn, 1.5); return; }
     if ((this.idleIn -= dt) > 0) return;
     this.idleIn = this.rng.range(7, 22) * (this.mood === 'scared' ? 0.5 : 1);
     const f = this.body.proto.sex === 'f', full = !!this.holding() || !!this.holding('left'), list = (f ? ['f_idle_look_around_01', 'f_idle_neutral_02', 'f_idle_waiting_01', 'f_idle_nervous_01'] : ['m_idle_look_around_01', 'm_idle_look_around_02', 'm_idle_scratch_head_01', 'm_idle_waiting_01', 'm_idle_neutral_03', ...(this.mood === 'calm' ? ['idle_hands_in_pockets'] : [])]).filter((n) => !full || !/scratch|waiting|pockets/.test(n)); // nobody scratches his head with a suitcase

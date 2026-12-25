@@ -51,7 +51,7 @@ export class Stalker implements Stalk {
   private dark = 0; private hush = 0; private runs = false;
   /** Seconds it has been looked at, and not. */
   private gaze = 0; private unseen = 9; private startled = false;
-  private show = Infinity; private out = false; private glimpse = 12;
+  private show = Infinity; private out = false; private glimpse = 5;
   private warned = -99; private wind = 0; private hunted = 0; private angry = false;
   /** The search for cover that is under way, and what comes of it. */
   private job: Generator<undefined, Hide | null> | null = null; private then: (h: Hide | null) => void = () => undefined;
@@ -98,15 +98,17 @@ export class Stalker implements Stalk {
     this.will -= dt * (this.runs ? 3 : 1) * (this.dark > 12 ? 1.5 : 1); const d = this.far, near = this.o.near;
     if (this.trace > 7 + 4 * this.o.patience) { this.search(); this.tell('lost'); return; }
     if (d < near * 1.25 && !this.closed) { this.closed = true; this.frighten(0.5); if (!this.tell('near')) return; }
-    // Its patience is at an end; or he stumbles over it.
-    if (this.will < 0 && (d < near * 1.7 || (this.will < -8 && d < 34))) return this.attack(false); if (d < Math.min(3, near * 0.5) && this.state === 'watches') return this.o.nerve === 'flees' ? this.leave() : this.attack(false);
-    // Not seen for a long time, by somebody who walks with a light: then it stands beside a tree ahead of him, where the light does not reach yet.
-    if ((this.glimpse -= dt) < 0 && !this.job && this.will > 5 && d > near * 1.3) { this.glimpse = p.rng.range(8, 16); if (this.unseen > 9 && this.dark < 1 && this.hush < 1) this.look(p.rng.range(30, 34), true, true, (h) => { if (!h || this.seen || !this.covered(h.at) || !this.covered(p.position)) return; this.appear(h); if (h.out) p.position.copy(h.out); this.left = p.rng.range(9, 15); }); }
+    // Its patience is at an end, and it has come near or cannot come any nearer; or he stumbles over it.
+    if (this.will < 0 && (d < near * 1.25 || (this.will < -14 && d < 34))) return this.attack(false); if (d < Math.min(3, near * 0.5) && this.state === 'watches') return this.o.nerve === 'flees' ? this.leave() : this.attack(false);
+    // At first it keeps its distance, and stands beside a tree ahead of somebody who walks with a light: where that does not reach yet.
+    if ((this.glimpse -= dt) < 0 && !this.job && this.early) { this.glimpse = p.rng.range(8, 16); if (this.unseen > 6 && this.dark < 1 && this.hush < 1) this.look(p.rng.range(25, 30), true, true, (h) => { if (!h || this.seen || !this.covered(h.at) || !this.covered(p.position)) return; this.appear(h); if (h.out) p.position.copy(h.out); this.left = p.rng.range(12, 18); }); }
     if (this.state === 'nears') this.nears(dt, d); else this.watches(dt, d);
   }
 
   // ---------------------------------------------------------------------------------------------- senses
   private at(out: Vector3): Vector3 { const t = this.who as any; return t.isObject3D ? t.getWorldPosition(out) : out.copy(t.position); }
+  /** The first part of an approach: follows and shows itself. After that it closes in. */
+  private get early(): boolean { return this.will > 0.5 * (20 + 80 * this.o.patience); }
   private get far(): number { return flat(this.p.position, this.at(a)); }
   private get player(): any { return (this.g as any).made?.get('player') ?? null; }
   private get byPlayer(): boolean { const pl = this.player; return !!pl && (this.who === pl || (this.who as any) === pl.person); }
@@ -135,8 +137,8 @@ export class Stalker implements Stalk {
   private lens(out: Vector3): Vector3 { return this.byPlayer ? out.copy(this.g.engine.eye.position) : headOf(this.who, out); }
   /** Is a point in his picture, with nothing in between? */
   private framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; if (this.byPlayer && typeof cam?.inFrame === 'function') return !!cam.inFrame(q, { seen: true }); return Math.abs(wrap(toward(e, q) - ((this.who as any).heading ?? 0))) < 45 && this.g.world.sees(e, q); }
-  /** Too dark to be seen there: no lamp on it, none that he could point at it, no night vision. */
-  private gloom(q: Vector3, d: number): boolean { const cam = this.g.cam as any; return this.g.sky.night && !(d < 22 && this.light()) && !(d < 14 && this.byPlayer && cam?.nightShot) && this.people.lightAt(q) < 0.8; }
+  /** Too dark to be seen there: his own light, good for 18 m on tape, does not reach it, no other lamp shines on it, no night vision. */
+  private gloom(q: Vector3, d: number): boolean { const cam = this.g.cam as any; return this.g.sky.night && !(d < 18 && this.light()) && !(d < 14 && this.byPlayer && cam?.nightShot) && this.people.lightAt(q, this.g.engine.eye.position) < 0.7; }
   private looks(dt: number): void {
     if ((this.lookIn -= dt) <= 0) {
       this.lookIn = 0.06; const was = this.seen; if (this.hidden) this.seen = false; else { const e = this.lens(eye); this.p.at(J.head, b); this.p.at(J.chest, c); this.seen = !this.gloom(c, e.distanceTo(c)) && (this.framed(b, e) || this.framed(c, e)); }
@@ -147,7 +149,7 @@ export class Stalker implements Stalk {
   }
   /** Would nobody see a body that stood there: out of the picture, or behind something all over? */
   private covered(q: Vector3): boolean {
-    const e = this.lens(eye), d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 8)) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
+    const e = this.lens(eye), d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7)) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
     for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), e)) return false; return true;
   }
   private frighten(k: number): void { const pl = this.player; if (this.byPlayer && typeof pl.fear === 'number') pl.fear = Math.max(pl.fear, k); }
@@ -155,19 +157,19 @@ export class Stalker implements Stalk {
   // ---------------------------------------------------------------------------------------------- cover
   /**
    * What he cannot see behind: a fan of rays from his eye finds the fronts of trunks, walls and wrecks, a ray from beyond each of them its back.
-   * `fresh`: where it can come into being; otherwise where it can walk to from here. Ways are looked for from there: a place that is shut in shows that at once.
+   * `fresh`: where it can come into being, and `bold` with it: ahead of him; otherwise where it can walk to from here. Ways are looked for from there: a place that is shut in shows that at once.
    * It takes some twelve steps, a little work in each.
    */
   private look(ring: number, fresh: boolean, bold: boolean, then: (h: Hide | null) => void): void { this.job = this.seek(ring, fresh, bold); this.then = then; }
   private *seek(ring: number, fresh: boolean, bold: boolean): Generator<undefined, Hide | null> {
     const p = this.p, W = this.g.world, r = p.rng, me = this.at(new Vector3()), t = this.who as any, e = this.lens(new Vector3()), look = t.heading ?? 0, here = p.position, list: { h: Hide; s: number; x: number; z: number }[] = [], reach = Math.max(ring * 1.5, 9), first = r.range(0, 360);
-    if (flat(e, me) > 6) headOf(this.who, e); const mine = toward(me, here), soon = new Vector3().copy(me); if (t.velocity) soon.addScaledVector(t.velocity, Math.min(2.5, 0.12 * ring));
+    if (flat(e, me) > 6) headOf(this.who, e); const mine = toward(me, here), vx = t.velocity?.x ?? 0, vz = t.velocity?.z ?? 0;
     for (let i = 0; i < 40; i++) {
-      if (i % 8 === 7) yield; const angle = first + i * 9 + r.range(-3, 3), x = Math.sin(angle * RAD), z = -Math.cos(angle * RAD), front = W.ray(e, dir.set(x, 0, z), reach, { people: false }); if (!front || front.distance < 2 || front.normal.y > 0.4) continue;
+      if (i % 8 === 7) yield; const angle = fresh && bold ? look + (i - 19.5) * 0.75 + r.range(-0.3, 0.3) : first + i * 9 + r.range(-3, 3), x = Math.sin(angle * RAD), z = -Math.cos(angle * RAD), front = W.ray(e, dir.set(x, 0, z), reach, { people: false }); if (!front || front.distance < 2 || front.normal.y > 0.4) continue;
       const beyond = front.distance + 3, back = W.ray(a.copy(e).addScaledVector(dir, beyond), b.copy(dir).negate(), 3, { people: false }); if (!back || back.distance < 0.6) continue;
       const k = beyond - back.distance + 0.42, g = W.ground(e.x + x * k, e.z + z * k, front.point.y + 0.5); if (g.none || g.surface === 'water' || g.normal.y < 0.7 || Math.abs(g.y - me.y) > 7) continue;
-      // At the right distance from where he will be; not across his path; in front of him only when it means to be seen.
-      const at = new Vector3(e.x + x * k, g.y, e.z + z * k), far = flat(at, me), off = Math.abs(wrap(angle - look)); let s = Math.abs(flat(at, soon) - ring) * 0.8 + r.range(0, 2.5) + (off < 34 ? (bold ? off * 0.1 - 6 : 7) : off < 55 ? 1 : bold ? 4 : 0);
+      // At the right distance from where he will be by the time it gets there; not across his path; in front of him only when it means to be seen.
+      const at = new Vector3(e.x + x * k, g.y, e.z + z * k), far = flat(at, me), off = Math.abs(wrap(angle - look)), T = fresh ? 1.5 : Math.min(7, flat(here, at) / 2.4); let s = Math.abs(Math.hypot(at.x - me.x - vx * T, at.z - me.z - vz * T) - ring) * 0.8 + r.range(0, 2.5) + (off < 34 ? (bold ? off * 0.15 - 6 : 7) : off < 55 ? 1 : bold ? 4 : 0);
       if (!fresh) s += Math.abs(wrap(angle - mine)) * 0.035 + flat(here, at) * 0.1; if (this.g.sky.night && this.people.lightAt(b.set(at.x, g.y + 1, at.z)) > 2) s += 4; list.push({ h: { at, out: null, far }, s, x, z });
     }
     list.sort((m, n) => m.s - n.s);
@@ -203,15 +205,15 @@ export class Stalker implements Stalk {
   }
   /** The next cover, nearer by a quarter; by half in long darkness. */
   private next(): void {
-    const r = this.p.rng, ring = this.will < 0 ? this.o.near : Math.max(this.o.near, Math.min(24, this.far * (this.dark > 12 ? 0.55 : r.range(0.66, 0.8)))), bold = r.chance(0.35);
+    const r = this.p.rng, near = this.o.near, ring = this.will < 0 ? near : Math.max(this.early && this.dark < 12 ? near * 1.8 : near, Math.min(24, this.far * (this.dark > 12 ? 0.55 : r.range(0.62, 0.76)))), bold = r.chance(0.35);
     this.state = 'nears'; this.place = null; this.trip = null; this.left = 2.5; this.pace = r.range(1.5, 2.5); this.show = Infinity; this.out = false; this.look(ring, false, bold, (h) => { this.place = (!h || h.far > ring + 5 ? this.open(ring) : null) ?? h; });
   }
   private nears(dt: number, d: number): void {
     const p = this.p, v = (this.who as any).speed ?? 0, h = this.place; if (d > 45 && this.unseen > 1) { this.state = 'away'; this.left = 3; this.vanish(); return; } // left behind: comes from somewhere else
     if (!h) { this.turn(dt); if (!this.job && (this.left -= dt) <= 0) this.next(); return; }
     // Walks when he walks, and stops a little after him: one step too many. In the dark, or when that takes too long, it comes all the same.
-    if (this.hush > 0.6 && this.hush < 5 + 4 * this.o.patience && this.dark < 6) { if (this.trip) { p.stop(); this.trip = null; } this.turn(dt); return; }
-    if (!this.trip) this.trip = p.goTo(h.at, { speed: v > 1 && d > h.far + 5 ? Math.min(4.2, v + 1.3) : this.hush < 0.6 ? this.pace : 1.1, near: 0.3 });
+    if (this.hush > 0.6 && this.hush < 5 + 4 * this.o.patience && this.dark < 6 && this.will > 0) { if (this.trip) { p.stop(); this.trip = null; } this.turn(dt); return; }
+    if (!this.trip) this.trip = p.goTo(h.at, { speed: v > 1 ? Math.min(4.2, Math.max(this.pace, v + (d > h.far + 5 ? 1.4 : 0.6))) : this.hush < 0.6 ? this.pace : 1.1, near: 0.3 });
     if (this.trip.done) { this.trip = null; const r = p.rng; this.state = 'watches'; this.left = r.range(3.5, 9) * (0.6 + 0.8 * this.o.patience); this.show = h.out && r.chance(0.65) ? r.range(0.8, 3.5) : Infinity; this.out = false; if (r.chance(0.35)) this.sound('twig_snap', 0.9); }
   }
   /** Behind its cover, eyes on him; now and then half of it shows for a second. At the last one it stays until its patience is over. */

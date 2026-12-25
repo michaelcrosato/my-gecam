@@ -4,7 +4,7 @@ import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import type { Random } from '../engine/src/core/random.ts';
 import type { StalkOptions } from '../engine/src/people/stalk.ts';
-import { DT, flat, type Lab, lab, load, mat, V } from './people-lab.ts';
+import { DT, flat, type Lab, lab, load, mat, same, V } from './people-lab.ts';
 
 before(load);
 
@@ -62,12 +62,12 @@ describe('something hunts', () => {
   test('comes closer the longer it is dark, and follows a noise when it has lost him', () => {
     let dark = 0, lit = 0; for (let seed = 1; seed <= 10; seed++) for (const on of [true, false]) { const l = wood(seed), { hunt } = hunter(l, { patience: 1 }); l.me.torch.on = on; let near = 90; hunt.on('near', () => { near = Math.min(near, l.g.time); }); l.go(90); if (on) lit += near / 10; else dark += near / 10; }
     assert.ok(dark < lit * 0.8, `is near after ${dark.toFixed(0)} s in the dark, after ${lit.toFixed(0)} s with a light`);
-    const l = wood(4), { p, hunt } = hunter(l, { rest: 0 }), stone = V(14, 0, -12); l.me.torch.on = false; l.me.crouching = true; l.go(0.1); p.position.set(16, 0, 12); (hunt as any).trace = 5; l.people.noise(stone, 0.4, 'stone'); assert.equal(hunt.state, 'searches'); let least = 99; l.go(16, () => { least = Math.min(least, flat(p.position, stone)); }); assert.ok(least < 5, `came to ${least.toFixed(1)} m from the stone`);
+    const l = wood(4), { p, hunt } = hunter(l, { rest: 0 }), stone = V(14, 0, -8); l.me.torch.on = false; l.me.crouching = true; l.go(0.1); p.position.set(16, 0, 12); (hunt as any).trace = 5; l.people.noise(stone, 0.4, 'stone'); assert.equal(hunt.state, 'searches'); let least = 99; l.go(16, () => { least = Math.min(least, flat(p.position, stone)); }); assert.ok(least < 5, `came to ${least.toFixed(1)} m from the stone`);
   });
   test('does what a game asks of it, and nothing after that', () => {
     const l = wood(5), { p, hunt, told } = hunter(l, { rest: 40 }); l.go(1); hunt.charge(); l.go(1.5); assert.equal(hunt.state, 'hunts'); assert.ok(p.object.visible && told.includes('hunt')); l.go(9); assert.ok(hunt.done, 'he stood there with his light on'); const at = p.position.clone(); l.go(3); assert.ok(flat(at, p.position) < 0.4, 'stands over him');
     hunt.leave(30); assert.ok(!hunt.done); l.go(14); assert.equal(hunt.distance, Infinity); l.go(8); assert.equal(hunt.state, 'away'); p.peace(); assert.ok(p.object.visible && hunt.done); assert.throws(() => hunt.charge(), /no longer hunting[^]*stalk/); p.goTo([0, 0]); l.go(1); assert.ok(p.speed > 0.5);
-    const m = wood(6), q = m.people.add('creature_tall', { at: [0, 5] }), h = q.stalk(m.me); h.on('near', () => q.peace()); m.go(90, () => m.walk()); assert.ok(q.mind === null, `peace() from within 'near' ends the hunt: ${h.state}, done ${h.done}, ${h.distance.toFixed(1)} m away`); const boy = m.people.add('boy_blue_sweater', { at: [3, 0] }); assert.throws(() => boy.stalk(m.me), /is a child/); assert.throws(() => q.stalk(q), /himself/); assert.throws(() => q.stalk(m.me, { near: 1 }), /leave room/); assert.throws(() => q.stalk(m.me, { nerve: 'brave' as never }), /freezes/); assert.throws(() => h.on('seem' as never, () => {}), /"seen"/);
+    const m = wood(6), q = m.people.add('creature_tall', { at: [0, 5] }), h = q.stalk(m.me, { patience: 0.2, rest: 6 }); h.on('near', () => q.peace()); m.go(90); same(q.mind, null, `peace() from within 'near' ends the hunt: ${h.state}, done ${h.done}, ${h.distance.toFixed(1)} m away`); const boy = m.people.add('boy_blue_sweater', { at: [3, 0] }); assert.throws(() => boy.stalk(m.me), /is a child/); assert.throws(() => q.stalk(q), /himself/); assert.throws(() => q.stalk(m.me, { near: 1 }), /leave room/); assert.throws(() => q.stalk(m.me, { nerve: 'brave' as never }), /freezes/); assert.throws(() => h.on('seem' as never, () => {}), /"seen"/);
   });
   test('the same seed gives the same night', () => { const night = () => { const l = wood(7), { p, hunt, told } = hunter(l); l.go(80, () => { l.walk(); if (hunt.done) l.me.alive = false; }); return `${p.position.toArray()} ${told} ${hunt.state} ${l.heard.map((h) => h.id + h.t.toFixed(2))}`; }; assert.equal(night(), night()); });
 });

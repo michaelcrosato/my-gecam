@@ -20,7 +20,7 @@
   "walk_relaxed":{"use":"gait"}, "walk_rushed":{"use":"gait"}
 }},
 "cmu": {"licence":"LicenseRef-CMU-Mocap","author":"mocap.cs.cmu.edu, created with funding from NSF EIA-0196217","source":"http://mocap.cs.cmu.edu","clips":{
-  "signal_advance":{}, "fall_back":{}, "getup_back":{}, "lie_down":{}, "cower_dodge":{}, "crying":{}, "duck_cover":{}, "scared_look":{},
+  "signal_advance":{}, "fall_back":{}, "getup_back":{}, "getup_front":{}, "go_prone":{}, "lie_down":{}, "cower_dodge":{}, "crying":{}, "duck_cover":{}, "scared_look":{},
   "upset":{}, "boxing":{}, "punching":{}, "threaten_raise":{}, "direct_traffic":{}, "film_camcorder":{}, "smoke_drink":{}, "wave_help":{},
   "cold_shiver":{}, "pacing":{}, "ladder_up_down":{}, "flashlight_look":{}, "search_ground":{}, "argue":{}, "quarrel_a":{}, "quarrel_b":{}
 }},

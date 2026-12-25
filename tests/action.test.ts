@@ -41,7 +41,7 @@ describe('the library of held things', () => {
 describe('shots', () => {
   test('hit what they are aimed at, tell who fired, and leave a hole', () => {
     const { g, w, fx } = lab({ player: false }), wall = g.world.add(box(0, 1.5, -10, 6, 3, 0.4), { surface: 'concrete' }), who = {}, told: [Hit, unknown][] = []; w.onHit((h, by) => told.push([h, by]));
-    const h = w.fire('pistol', V(0, 1.5, 0), V(0, 0, -1), who)!; assert.equal(h.object, wall); assert.equal(h.surface, 'concrete'); assert.ok(Math.abs(h.distance - 9.8) < 0.05); assert.equal(told.length, 1); assert.equal(told[0][1], who); assert.ok(fx.sprites.n > 12, 'dust and grit'); assert.equal(w.fire('pistol', V(0, 1.5, 0), V(0, 1, 0)), null);
+    const h = w.fire('pistol', V(0, 1.5, 0), V(0, 0, -1), who)!; assert.ok(h.object === wall); assert.equal(h.surface, 'concrete'); assert.ok(Math.abs(h.distance - 9.8) < 0.05); assert.equal(told.length, 1); assert.equal(told[0][1], who); assert.ok(fx.sprites.n > 12, 'dust and grit'); assert.equal(w.fire('pistol', V(0, 1.5, 0), V(0, 1, 0)), null);
   });
   test('go through glass and thin wood, lose force in wood, stop in concrete', () => {
     const through = (surface: string, thick: number, gun = 'pistol') => { const { g, w } = lab({ player: false }), p = dummy(g, 0, -8); g.world.add(box(0, 1.5, -4, 3, 3, thick), { surface }); w.fire(gun, V(0, 1.2, 0), V(0, 0, -1)); return p.hits[0]?.damage ?? 0; };

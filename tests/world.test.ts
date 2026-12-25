@@ -17,8 +17,8 @@ test('ground finds the floor under a roof, not the roof', () => {
 test('rays hit scaled and turned objects at the true distance', () => {
   const w = make(), m = box(0, 1, -5, 1, 1, 1); m.scale.set(2, 2, 2); m.rotation.y = Math.PI / 4; w.add(m);
   const h = w.ray(V(0, 1, 0), V(0, 0, -3))!;
-  assert.ok(Math.abs(h.distance - (5 - Math.SQRT2)) < 1e-3, String(h.distance)); assert.equal(h.object, m);
-  assert.equal(w.ray(V(0, 5, 0), V(0, 0, -1)), null);
+  assert.ok(Math.abs(h.distance - (5 - Math.SQRT2)) < 1e-3, String(h.distance)); assert.ok(h.object === m);
+  assert.ok(w.ray(V(0, 5, 0), V(0, 0, -1)) === null);
   assert.throws(() => w.ray(V(0, 0, 0), V(0, 0, 0)), /direction/);
 });
 test('walking: stops at walls, slides along them, stays on the floor', () => {

@@ -82,6 +82,8 @@ export const ACTS: Record<string, Act> = {
   kneel: { m: 'kneel_fix', from: 0, to: 1.3, stays: true, about: 'goes down on one knee and stays' },
   lie: { m: 'lie_down', stays: true, travels: true, about: 'lies down on the back and stays' },
   get_up: { m: 'getup_back', travels: true, about: 'gets up from lying on the back' },
+  prone: { m: 'go_prone', speed: 1.7, stays: true, travels: true, about: 'goes down on the belly, arms out, and stays: "On the ground!"' },
+  get_up_front: { m: 'getup_front', travels: true, about: 'gets up from lying on the belly' },
   fall: { m: 'fall_back', travels: true, stays: true, about: 'slips, lands on the back, stays down' },
   // trouble
   surrender: { m: 'm_idle_neutral_02', f: 'f_idle_neutral_02', stays: true, loops: true, up: 1, about: 'hands up' },

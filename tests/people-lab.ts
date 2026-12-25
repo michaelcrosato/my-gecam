@@ -1,4 +1,5 @@
 // What the tests of people share: real library bodies and movements in a small world of boxes, without a browser.
+import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import zlib from 'node:zlib';
@@ -42,6 +43,8 @@ export const spot = (p: Person, n: string) => p.joint(n).getWorldPosition(V(0, 0
 
 /** The same with a player who walks from point to point, and with bullets that note whom they must not have hit. */
 export interface Field extends Lab { me: any; wrong: string[]; blocked: number; go(seconds: number, each?: () => void): void; crates(n: number): void; men(n: number, at?: (i: number) => [number, number]): Person[]; foes(n: number, against: any, o?: object): Person[] }
+/** One and the same? Never `assert.equal` for people, minds and things: when that fails Node prints both of them in full, and from each a way leads to the whole game. That took 93 GB once. */
+export const same = (a: unknown, b: unknown, what: string): void => assert.ok(a === b, what);
 export const flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
 export function field(seed = 1): Field {
   const l = lab(seed) as Field, g = l.g, eye = g.engine.eye.position as THREE.Vector3, r = g.rng.fork('field') as Random, me = (l.me = { position: V(0, 0, 0), velocity: V(0, 0, 0), heading: 0, speed: 0, alive: true, mode: 'walk', crouching: false, hits: 0, way: [] as THREE.Vector3[], pace: 1.4, person: null, vehicle: null, get head() { return me.position.clone().setY(me.position.y + 1.62); }, get chest() { return me.position.clone().setY(me.position.y + 1.25); } }); g.player = me; g.made.set('player', me);

@@ -12,7 +12,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ```
 ./gecam new night-walk --like walk        # a complete small game to change: walk, shooter, drive, fly or camera
 ./gecam play games/night-walk             # the autopilot plays it: story of the run, nine pictures, errors, speed (--log: every event)
-./gecam play games/night-walk --runs 8    # eight runs without pictures, in seconds: who wins, how long, which seed gets stuck
+./gecam play games/night-walk --runs 8    # eight runs without pictures, in seconds: who wins, how long, and where those stand that do not end
 ./gecam shot games/night-walk --at 3,20   # pictures at those seconds
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
 ./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
@@ -24,7 +24,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 | starter | what it is |
 |---|---|
 | `walk` | found footage: a camcorder in your hand, a wood at night, something that hears you (the game shown below) |
-| `shooter` | first through the door of a row house, camera on your chest, partner behind you |
+| `shooter` | a search warrant: shout, read their hands, cuff them; camera on your chest, partner behind you |
 | `drive` | duels on Tokyo's expressway, camera beside the driver's head |
 | `fly` | mail plane in the mountains, 16 mm film from behind the pilot |
 | `camera` | you are the cameraman: a birthday, and what you catch of it counts |
@@ -46,42 +46,44 @@ export default game({
   date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season (where: [latitude, longitude] says for which place)
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
-  help: ['Find the three reels.', 'It hears you run.'],
+  help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
 
   build(g) {                           // make the world; what you return is your state
     g.place.forest({ size: 150, paths: [[[0, 45], [6, 5], [-20, -45]]], clearings: [{ at: [-20, -45], radius: 9 }] });
     g.place.cabin({ at: [-20, -56], facing: 180 });
     g.player.walk({ at: [0, 44], facing: 0 });
-    g.player.torch = { on: true, battery: 1, drain: 1 / 480 };
+    g.player.torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' };
     g.cam.held('hand'); g.cam.stamp('camcorder');
     g.ui.gauge('light', () => g.player.torch.battery, { bar: true });
     g.sound.ambience('forest_night');
     g.ui.goal('Find the three reels');
 
-    const s = { found: 0, reels: [[12, 18], [-9, -14], [-20, -44]].map(([x, z]) => g.props.add('film_reel', { at: [x, z] })), hunter: g.people.add('creature_tall', { at: [-60, -60], health: 1e9 }) };
+    const hunt = g.people.add('creature_tall', { at: [-60, -60] }).stalk(g.player, { patience: 0.7, rest: 30 });   // comes from tree to tree, stands still when you look
+    const s = { found: 0, hide: 0, hunt, reels: [[12, 18], [-9, -14], [-20, -44]].map(([x, z]) => g.props.add('film_reel', { at: [x, z] })) };
     for (const reel of s.reels) g.player.usable(reel, { label: 'Take the reel', use() {
       g.world.remove(reel); s.found++; g.sound.play('tape_insert'); g.log('reel', s.found);
       g.ui.goal(s.found < 3 ? `${3 - s.found} left` : 'Back to the car');
     } });
+    hunt.on('caught', () => g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: [`${s.found} of 3 reels`] }));
     g.run(function* () {               // a sequence: yield seconds, a condition, or anything that finishes
       yield () => s.found === 1; g.sound.play('branch_snap', { at: [-30, -20], gain: 1.5 }); g.player.fear = 0.7;
-      yield () => s.found === 2; yield 12; s.hunter.follow(g.player, { distance: 1 });
+      yield () => s.found === 3; g.sound.play('creature_scream', { at: [-20, -70] });
     });
     return s;
   },
 
   update(g, s) {                       // rules, 60 times a second
-    const d = s.hunter.position.distanceTo(g.player.position);
-    if (d < 7) g.cam.glitch(1 - d / 7);
-    if (g.player.speed > 3.5 && g.rng.chance(1 / 240)) s.hunter.goTo(g.player.position, { run: true });   // it hears you run
-    if (d < 1.4) g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: [`${s.found} of 3 reels`] });
+    if (s.hunt.distance < 8) g.cam.glitch(1 - s.hunt.distance / 8);
     if (s.found === 3 && g.player.position.z > 41) g.end({ won: true, title: 'YOU MADE IT OUT' });
   },
 
   autopilot(g, s, pad) {               // plays with the same buttons a player has: title screen, tests and `play` use it
-    const next = s.reels.find((r) => r.parent);
+    if (s.hunt.state === 'hunts' || (g.time < s.hide && s.hunt.distance < 14)) s.hide = Math.max(s.hide, g.time + 3);
+    const hide = g.time < s.hide, next = s.reels.find((r) => r.parent);
+    if (g.player.torch.on === hide) pad.press('light');
+    if (hide) { pad.set('crouch', true); if (s.hunt.state === 'hunts' && s.hunt.distance > 5) pad.vector('move', 1, 0); return; }
     if (!next) return void pad.walkTo([0, 44], { run: true });
-    if (pad.walkTo(next, { near: 1.3, run: s.found === 2 }) && pad.lookAt(next)) pad.press('interact');
+    if (pad.walkTo(next, { near: 1.3 }) && pad.lookAt(next)) pad.press('interact');
   },
 });
 ```
@@ -105,7 +107,8 @@ export default game({
 | `g.place` | whole places in one call: `house rowhouse cabin rooms shop diner office warehouse street town desertTown gardenCentre` | `buildings` |
 | | `forest wilderness countryside desert shore park`, photographed backdrops | `nature` |
 | | `expressway mountainRoad raceTrack highway countryRoad airfield` | `roads` |
-| `g.people` | people who walk, talk with lips and voice, look, gesture, sit, hold, fight, fear, fall; crowds; creatures | `people` |
+| `g.people` | people who walk, talk with lips and voice, look, gesture, sit, hold things, fall; crowds; creatures | `people` |
+| | fights, squads, the wounded; police work: orders, arrests, escorts; something that hunts in the dark | `conflict` |
 | `g.vehicles` | cars, vans, trucks, police, motorcycles; drivers, traffic, chases, races | `vehicles` |
 | | aircraft and helicopters | `flight` |
 | `g.player` | on foot, driving, flying; torch, health, fear, things to use | `action` |
@@ -113,7 +116,7 @@ export default game({
 | `g.cam` | who holds the camera; zoom, focus, cuts, second picture, date stamp, glitches | `camera` |
 | `g.sky` `g.light` | clock, weather, wind, fog; lamps in lumens and kelvin | `light` |
 | `g.sound` | sounds in the world heard by the camera's microphone, engines, ambience, voices, music | `sound` |
-| `g.ui` | goal, messages, captions, readings, questions, race graphics | `ui` |
+| `g.ui` | goal, messages, captions, readings, questions, race graphics, letters and notes to read | `ui` |
 | `g.input` | rumble, your own actions, triggers and light bar of the DualSense | `input` |
 | `g.world` `g.props` | your own meshes, single library models, rays, line of sight, paths, falling things | `world` |
 
@@ -157,13 +160,14 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.
 - Write people's lines like people talk: short, unfinished, about something else than the plot.
+- `seed: 'each run'` in game() makes every try another run: other people behind the doors, other traffic. The first is always the same; `play --runs 8` plays the first eight.
 - `g.log('...')` marks what happened, for the report of `play`.
 
 ## When something is wrong
 
 - **Too dark**: more lumens, a lamp nearer, `g.cam.lamp = true`. **Everything grey**: light from everywhere; take lamps away.
 - **Player stuck or falling**: `{ solid: false }` for decoration; every floor of your own needs a solid mesh.
-- **Autopilot stuck**: look at the picture sheet, and `g.log(g.player.position)`.
+- **Autopilot stuck**: `play` says where the player stands, what the autopilot is at and what bars its way.
 - **Slow**: `play` prints milliseconds per picture. Hundreds of the same thing belong in `g.props.scatter`, many people in a crowd.
 - **Anything can be opened up**: `g.engine` has the renderer, the GPU device, the ray world and every system;
   `g.engine.use('name', { step(dt) {} }, 3.5)` adds a system of your own or replaces one; the number is its place in the order: your

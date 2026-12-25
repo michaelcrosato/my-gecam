@@ -47,6 +47,13 @@ const SCENES: Record<string, Scene> = {
     const team = g.people.squad(men, { leader: null, against: foes }); foes.forEach((p) => p.fight({ against: team, weapon: 'rifle_ak', hold: true, skill: 0.1, courage: 0.7, warns: false })); team.goTo([x + 3, -5.6], { run: true }); g.after(5.5, () => { men[1].wound({ where: 'leg' }); });
     if (film) g.cam.tripod([x - 2.4, 1.7, 2.4], [x - 1.6, 0.75, -5.4]); return { cast: [...men, ...foes], seconds: 27 };
   },
+  // An order, and what people do about it: hands up, a phone that falls, a run for it. Then on the ground, in cuffs, and out by the arm.
+  police(g, x, film) {
+    const ruiz = add(g, 'police_patrol', x - 1.3, 0.2, 0, { name: 'Ruiz' }), kowal = add(g, 'police_vest', x + 1.5, 0, 0, { name: 'Kowal' }), rose = add(g, 'woman_cardigan', x - 1.7, -5, 120, { name: 'Rose' }), dale = add(g, 'man_hoodie', x + 0.2, -5.4, 90, { name: 'Dale' }), kurt = add(g, 'man_denim_jacket', x + 2.5, -5.2, 270, { name: 'Kurt' });
+    rose.suspect({ complies: 1, holds: 'phone' }); dale.suspect({ complies: 1 }); kurt.suspect({ complies: 0, courage: 0.1 });
+    g.run(function* () { yield 0.8; g.people.order('Police! Hands up!', { by: ruiz }); yield 3; g.people.order('Get on the ground!', { by: kowal, to: dale }); yield g.people.arrest(dale, { by: kowal }); yield kowal.escort(dale, [x + 4, 1.5]); });
+    if (film) g.cam.tripod([x - 0.2, 1.6, 0.9], [x + 0.5, 0.95, -5]); return { cast: [ruiz, kowal, rose, dale, kurt], seconds: 13 };
+  },
   // Weapons in both hands: running with them, aiming, a new magazine.
   drill(g, x, film) {
     const men = ['soldier_woodland', 'soldier_olive', 'soldier_cap_woodland'].map((id, i) => { const p = add(g, id, x - 7 - i * 1.4, -3.4 - i * 0.7, 90); p.hold(i === 1 ? 'rifle_ak' : 'rifle'); p.ready = 1; return p; });

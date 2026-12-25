@@ -1,5 +1,5 @@
 import { Vector3 } from 'three/webgpu';
-import type { Built, Done, Game, Mood, Place, Squad, Target } from '../contract.ts';
+import type { Built, Done, Game, Mood, Place, Speech, Squad, Target } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { People } from './index.ts';
 import { type Cover, type Enemy, Fighter, standing } from './mind.ts';
@@ -154,7 +154,7 @@ export class Team implements Squad {
     for (const p of members) this.add(p); for (const t of this.flatten(v.against, 'against')) this.known.add(t); if (this.leader) this.place(this.here);
     if (this.o.talks) for (const p of new Map(this.members.map((m) => [m.voice, m])).values()) if (p.voice !== 'none') for (const [text, loud] of Object.values(this.words)) this.g.sound.prepare?.(text, { voice: p.voice, mood: loud ? 'angry' : 'calm', loud });
   }
-  private get words(): Partial<Record<Call, [string, boolean, number]>> { const p = this.members[0]; return WORDS[p.voice === 'soldier' || /^(soldier|fighter)/.test(p.id) ? 'army' : /^(police|guard)/.test(p.id) ? 'police' : 'gang']; }
+  private get words(): Partial<Record<Call, [string, boolean, number]>> { const p = this.members[0]; if (!p) return {}; return WORDS[p.voice === 'soldier' || /^(soldier|fighter)/.test(p.id) ? 'army' : /^(police|guard)/.test(p.id) ? 'police' : 'gang']; }
 
   // ---------------------------------------------------------------------------------------------- who
   add(p: Person): void {
@@ -204,7 +204,7 @@ export class Team implements Squad {
   ceaseFire(on = true): void { if (on && !this.quiet) this.call('cease'); this.quiet = on; if (on) for (const s of this.soldiers) s.p.aimAt(null); }
 
   // ---------------------------------------------------------------------------------------------- talk and events
-  say(text: string, o: { mood?: Mood; loud?: boolean; radio?: boolean; by?: Person | readonly Person[] } = {}): Done {
+  say(text: string, o: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean; by?: Person | readonly Person[] } = {}): Done {
     const { by, ...how } = o, first = by ? (Array.isArray(by) ? by : [by]) : [], up = this.members.filter((p) => p.healthy && p.voice !== 'none'), who = [...first.filter((p: Person) => up.includes(p)), ...up.filter((p) => !p.talking), ...up][0]; if (!who) return { done: true };
     for (const v of new Set(up.map((p) => p.voice))) if (v !== who.voice) this.g.sound.prepare?.(text, { voice: v, mood: how.mood ?? 'calm', loud: how.loud }); // another day somebody else says it
     this.mute = this.clock + 2.5; return who.say(text, how);
@@ -272,7 +272,9 @@ export class Team implements Squad {
     const d = this.dir, table = (this.leader as any)?.controls !== undefined || !(this.leader as any)?.body ? AHEAD : AFTER, [f0, r] = table[i % table.length], point = f0 > 0, f = f0 + (point && this.inContact ? 4 : 0), back = Math.floor(i / table.length) * 4, // under fire those in front go on to the next cover before he has passed them
       w = this.g.world.heading([L.x + d.x, L.z + d.z], L) + WATCH[i % 8]; let ok = false;
     if (this.form === 'wedge' && this.wide) for (const k of [1, 0.62, 0.35]) if (!ok && this.open(L, L.x + d.x * (f - back) * (0.6 + 0.4 * k) - d.z * r * k, L.z + d.z * (f - back) * (0.6 + 0.4 * k) + d.x * r * k, spot)) { ok = true; found.copy(spot); }
-    if (!ok) ok = this.behind((i + 1) * (this.form === 'stack' ? 0.95 : 2.1), i, found); if (ok) { const was = s.arrived; s.assign(found, { leash: point && this.form === 'wedge' ? 5 : 9, watch: w, moves: true }); if (was && flat(found, s.p.position) < this.slack) s.arrived = true; }
+    if (!ok) ok = this.behind((i + 1) * (this.form === 'stack' ? 0.95 : 2.1), i, found);
+    if (!ok && flat(s.p.position, L) > 5) for (let n = 0; n < 8 && !ok; n++) { const k = (n % 2 ? -1 : 1) * Math.ceil(n / 2) * 45 * RAD, x = -d.x * Math.cos(k) + d.z * Math.sin(k), z = -d.z * Math.cos(k) - d.x * Math.sin(k); if (this.open(L, L.x + x * 1.9, L.z + z * 1.9, spot)) { ok = true; found.copy(spot); } } // comes from somewhere else, and he has not moved yet: beside him
+    if (ok) { const was = s.arrived; s.assign(found, { leash: point && this.form === 'wedge' ? 5 : 9, watch: w, moves: true }); if (was && flat(found, s.p.position) < this.slack) s.arrived = true; }
   }
   /** Somewhere near with something to duck behind, looking out in this direction. */
   private outlook(o: Order, out: number, near: Vector3): { at: Vector3; low: boolean } {

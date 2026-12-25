@@ -53,7 +53,7 @@ export const standing = (t: Target): boolean => (t as any).alive !== false && !(
 const armed = (t: Target): boolean => { const p = t as any; if (p.mind instanceof Fighter) return p.mind.state !== 'gave up'; return !!(p.carry || p.torch) || !p.body; };
 
 /** Senses shared by everybody who watches out for somebody. */
-abstract class Watcher {
+export abstract class Watcher {
   readonly p: Person; readonly g: Game; readonly people: People; readonly foes: Enemy[];
   protected tick = 0; protected clock = 0;
   constructor(p: Person, g: Game, people: People, foes: readonly Target[]) { this.p = p; this.g = g; this.people = people; this.foes = []; for (const who of foes) this.know(who); this.tick = p.rng.range(0, 0.15); }
@@ -111,6 +111,8 @@ export class Fighter extends Watcher {
     if (this.done || this.coming) return; if (what === 'shot' && this.foes.some((f) => f.who === by)) this.stress += 0.008;
     if (this.state === 'calm' || this.state === 'alert') { this.state = 'alert'; this.hunch = at.clone().add(new Vector3(this.p.rng.bell(1.5), 0, this.p.rng.bell(1.5))); this.hunt = 9 + loud * 6; this.p.glanceAt(at.clone().setY(at.y + 1.2), 2); this.p.ready = 1; if (!this.trip || this.trip.done) this.p.face(this.hunch); }
   }
+  /** Is told to drop it, by somebody who stands `near` (0..1). */
+  told(near: number): void { if (!this.done) this.stress += (0.12 + 0.16 * near) * (1.25 - this.courage); }
   /** A round of an enemy went by `d` metres away. */
   passed(d: number): void { if (!this.done) this.stress += 0.1 * (1.3 - d) * (1.2 - this.courage) * (this.cover ? 0.5 : 1); }
   hurt(_from: Vector3 | undefined, damage: number): void { const by = _from && this.people.shooterAt(_from, this.p); if (by) this.know(by); this.stress += (damage / 60) * (1.25 - 0.75 * this.courage); if (this.p.alive && !this.done && _from && this.state !== 'fight') { this.state = 'fight'; this.hunch = _from.clone(); this.hunt = 10; this.p.face(_from); } }

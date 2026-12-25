@@ -1,6 +1,8 @@
 [
 {"name": "fall_back", "set": "cmu", "file": "90_18", "from": 0.35, "to": 2.9, "root": "path", "yaw": false, "info": {"cat": "fall"}, "standAt": [0, 0.3]},
 {"name": "getup_back", "set": "cmu", "file": "140_08", "from": 0.8, "to": 6.6, "root": "path", "yaw": false, "info": {"cat": "fall"}, "standAt": [6.8, 7.3]},
+{"name": "getup_front", "set": "cmu", "file": "140_01", "from": 0.8, "to": 5.3, "root": "path", "yaw": false, "info": {"cat": "fall"}, "standAt": [6.0, 6.8]},
+{"name": "go_prone", "set": "cmu", "file": "140_01", "from": 0.8, "to": 4.75, "reverse": true, "root": "path", "yaw": false, "info": {"cat": "fall"}, "standAt": [6.0, 6.8]},
 {"name": "lie_down", "set": "cmu", "file": "113_08", "from": 1.0, "to": 6.6, "root": "path", "yaw": false, "lowBody": true, "info": {"cat": "fall"}, "standAt": [0, 0.8]},
 {"name": "cower_dodge", "set": "cmu", "file": "76_03", "from": 1.0, "to": 8.6, "root": "path", "info": {"cat": "fear"}},
 {"name": "duck_cover", "set": "cmu", "file": "77_09", "from": 4.7, "to": 8.0, "root": "none", "info": {"cat": "fear"}},

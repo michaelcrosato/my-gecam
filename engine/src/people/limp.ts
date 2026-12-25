@@ -18,6 +18,8 @@ export class Limp {
   age = 0;
   private p: Float64Array; private o: Float64Array; private len: number[]; private fold: number[]; private side = 1;
   private body: Body; private world: World;
+  /** Falls with the hands tied behind the back. */
+  private tied: boolean;
   private still = 0;
   /** Seconds since it has come down on something. */
   private lain = 0;
@@ -26,7 +28,7 @@ export class Limp {
 
   /** `push` is a speed given to the part nearest to `at`. */
   constructor(body: Body, world: World, velocity: Vector3, push: Vector3, at: Vector3 | null) {
-    this.body = body; this.world = world;
+    this.body = body; this.world = world; this.tied = body.bound > 0.5;
     const n = POINTS.length, p = (this.p = new Float64Array(n * 3)), o = (this.o = new Float64Array(n * 3)), v = this.a;
     POINTS.forEach(([name], i) => { body.jointAt(J[name], v); if (name === 'head') v.y += 0.08; p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z; });
     const near = (i: number) => (at ? Math.exp(-((p[i * 3] - at.x) ** 2 + (p[i * 3 + 1] - at.y) ** 2 + (p[i * 3 + 2] - at.z) ** 2) / 0.09) : i === C ? 1 : 0.4), dt = 1 / 60;
@@ -65,6 +67,7 @@ export class Limp {
     for (let i = 0; i < n; i++) lowest[i] = Math.min(floor[i] + POINTS[i][1], o[i * 3 + 1] + 0.005 + 0.03 * live); // whatever begins inside a box comes out of it slowly
     for (let it = 0; it < 8; it++) {
       RODS.forEach(([i, j, s], c) => this.rod(i, j, this.len[c], s));
+      if (this.tied) { this.rod(LW, RW, 0.09, 1); this.front(vF); for (const i of [LW, RW]) { this.rod(i, H, 0.21, 0.5); const d = (p[i * 3] - p[0]) * vF.x + (p[i * 3 + 1] - p[1]) * vF.y + (p[i * 3 + 2] - p[2]) * vF.z + 0.12; if (d > 0) { p[i * 3] -= vF.x * d * 0.5; p[i * 3 + 1] -= vF.y * d * 0.5; p[i * 3 + 2] -= vF.z * d * 0.5; } } }
       FOLDS.forEach(([i, , j, tight, loose], c) => { const a = i * 3, b = j * 3, least = this.fold[c] * (tight + (loose - tight) * slack), d = Math.hypot(p[a] - p[b], p[a + 1] - p[b + 1], p[a + 2] - p[b + 2]); if (d < least) this.rod(i, j, least, 0.35); });
       for (let i = 0; i < n; i++) { const k = i * 3 + 1; if (p[k] < lowest[i]) { p[k] = lowest[i]; if (o[k] < lowest[i]) o[k] = lowest[i]; } } // set right, but not thrown up
     }
