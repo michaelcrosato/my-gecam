@@ -23,7 +23,6 @@ export class Stage {
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
       try { return await s.#open({ gpu, width, height, quality, seed, modest, page, mobile, args }); } catch (e) {
-        if (e.asleep && tries < 2) { s.browser = s.server = s.page = undefined; continue; } // the software renderer fell asleep before anything was lost: once more
         if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
@@ -58,7 +57,7 @@ export class Stage {
       }
       for (const t0 = Date.now(); !(await s.page.eval(() => !!globalThis.gecam)); await new Promise((r) => setTimeout(r, 100))) { const bad = s.problem(); if (bad) throw bad; if (Date.now() - t0 > 60000) throw new Error('the game did not start within a minute'); }
       await s.call('load');
-    } catch (e) { const p = s.problem() ?? (e.told ? e : new Error(explain(e, s.dir, s.where))); await s.browser?.close(); await s.server?.close(); throw p; }
+    } catch (e) { const p = s.problem() ?? new Error(explain(e, s.dir, s.where)); await s.browser?.close(); await s.server?.close(); throw p; }
     return s;
   }
   /** First thing that went wrong inside the page, if anything did. */
@@ -74,7 +73,8 @@ export class Stage {
   #stuck(over) {
     const wait = (ms) => new Promise((r) => { const t = setTimeout(r, ms); t.unref?.(); }), never = new Promise(() => {});
     const look = async () => {
-      const frames = await Promise.race([new Promise((r) => { this.look = r; void this.page.send('Debugger.pause').catch(() => {}); }), wait(4000)]); if (!frames) return null; // nothing runs: it waits for the graphics card
+      const frames = await Promise.race([new Promise((r) => { this.look = r; void this.page.send('Debugger.pause').catch(() => {}); }), wait(4000)]);
+      if (!frames) { this.look = null; return null; } // nothing runs: it waits for the graphics card. The pause comes later all the same; nobody waits for it then, and it is ended at once
       try { const { result } = await this.page.send('Debugger.evaluateOnCallFrame', { callFrameId: frames[0].callFrameId, expression: 'globalThis.gecam?.session?.count + ":" + globalThis.gecam?.session?.run?.time', returnByValue: true }); return { at: result.value, frames }; } finally { await this.page.send('Debugger.resume').catch(() => {}); }
     };
     return (async () => {

@@ -18,7 +18,6 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { worked } from './guard.mjs';
 import { encodePng } from './png.mjs';
 
 const HOOK = readFileSync(new URL('./page-hook.js', import.meta.url), 'utf8');
@@ -164,12 +163,10 @@ class Cdp {
         this.#pending.delete(id);
         reject(new DriverError(`${method} did not answer within ${timeout} ms`, { timedOut: true }));
       }, timeout);
-      this.#pending.set(id, { resolve, reject, timer, method, since: Date.now() });
+      this.#pending.set(id, { resolve, reject, timer, method });
       this.#out.write(JSON.stringify({ id, method, params, ...(session ? { sessionId: session } : {}) }) + '\0');
     });
   }
-  /** For how many ms the oldest question has been waiting for its answer. */
-  get waiting() { let t = Date.now(); const now = t; for (const p of this.#pending.values()) t = Math.min(t, p.since); return now - t; }
   fail(error) {
     if (this.closed) return;
     this.closed = error;
@@ -218,7 +215,7 @@ export async function launch(o = {}) {
           ? `GPU: ${name || info.adapter.vendor} (${info.adapter.vendor}/${info.adapter.architecture}, driver ${info.driverVersion})`
           : `SOFTWARE: SwiftShader on the CPU, slow${reasons.length ? `, because ${reasons.join('; ')}` : ' as requested'}`,
       };
-      o.log?.(browser.gpu.summary); if (!hardware) browser.watchSleep();
+      o.log?.(browser.gpu.summary);
       return browser;
     } catch (e) {
       if (browser) await browser.close();
@@ -306,7 +303,7 @@ async function probe(browser, mode) {
 
 export class Browser {
   gpu = null; version = ''; pages = new Set(); exited = null;
-  #err = []; #closing = null; #life = null; #sleep = null;
+  #err = []; #closing = null; #life = null;
   constructor(child, root, profile, options) {
     Object.assign(this, { child, root, profile, options });
     this.exit = new Promise((r) => child.once('exit', (code, signal) => { this.exited = { code, signal }; r(this.exited); }));
@@ -321,23 +318,6 @@ export class Browser {
     this.#life = setTimeout(() => { this.dying = `its lifetime of ${ms} ms is over`; this.cdp.fail(new DriverError(`Chrome was killed: ${this.dying}`, { timedOut: true })); this.kill(); }, ms);
     this.#life.unref();
   }
-  /**
-   * Without a graphics card, on small machines, now and then all threads of Chrome's software renderer wait for each other, and nothing in the browser moves again.
-   * That is not the game's doing. When somebody has been waiting for an answer and for half a minute the whole browser has not worked at all, it is closed;
-   * this question and every later one is answered with the reason at once, instead of each waiting for its own time limit.
-   */
-  watchSleep() {
-    let was = null, idle = 0, busy = false;
-    this.#sleep = setInterval(async () => {
-      if (busy || this.cdp.closed) return; busy = true;
-      try {
-        if (this.cdp.waiting < 20000) { was = null; idle = 0; return; }
-        const now = await worked(this.child.pid); if (now === null) { clearInterval(this.#sleep); return; }
-        idle = was !== null && now - was < 0.15 ? idle + 1 : 0; was = now; if (idle < 6 || this.cdp.waiting < 20000) return;
-        this.cdp.fail(new DriverError("Chrome's software renderer has fallen asleep: for half a minute nothing in the browser has worked.\n  Fix: that happens now and then without a graphics card and is no fault of the game: run it again.", { told: true, asleep: true })); this.kill();
-      } finally { busy = false; }
-    }, 5000); this.#sleep.unref();
-  }
   async newPage(o = {}) {
     const { targetId } = await this.cdp.send('Target.createTarget', { url: 'about:blank', newWindow: true, width: o.width ?? 960, height: o.height ?? 720 });
     const { sessionId } = await this.cdp.send('Target.attachToTarget', { targetId, flatten: true });
@@ -351,7 +331,7 @@ export class Browser {
   /** Always resolves. Says how Chrome went: 'quit', 'SIGTERM' or 'SIGKILL', and which processes had to be killed by hand. */
   close({ grace = 2500 } = {}) { return (this.#closing ??= this.#close(grace)); }
   async #close(grace) {
-    clearTimeout(this.#life); clearInterval(this.#sleep);
+    clearTimeout(this.#life);
     const t0 = performance.now(), gone = () => this.exited !== null;
     const within = (ms) => Promise.race([this.exit, sleep(ms)]);
     let how = 'quit';
