@@ -186,7 +186,7 @@ async function test(c) {
     try { return await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); } finally { free(); }
   };
   let code = await run(files);
-  if (code && c.flags.soft) { // the software renderer sometimes falls asleep for good (see stage.mjs): what is really broken fails twice
+  if (code && c.flags.soft) { // the software renderer sometimes falls asleep for good (see watchSleep in chrome.mjs): what is really broken fails twice
     const again = (fs.existsSync(list) ? fs.readFileSync(list, 'utf8').split('\n').filter(Boolean) : []).map((f) => path.relative(ROOT, f)); if (again.length && again.length <= 4) { console.log(`\nWithout a graphics card Chrome's renderer sometimes stops for good. What failed is tried once more: ${again.map((f) => path.basename(f, '.test.ts')).join(', ')}\n`); code = await run(again); console.log(code ? 'It failed again.' : 'It passed the second time.'); }
   }
   process.exitCode = code; fs.rmSync(list, { force: true });
