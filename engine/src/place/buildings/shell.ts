@@ -225,10 +225,13 @@ function floors(s: Shell): void {
       const [x0, z0, x1, z1] = q.rect, y = L.y + L.height, top = plan.levels[level + 1].y, trim = s.rooms[q.room].trim;
       b.zone = s.zone(q.room);
       const inside = (x: number, z: number) => plan.at(level, x, z) === q.room;
-      if (inside(x0 - 0.02, (z0 + z1) / 2)) wallPiece(b, trim, 'z', x0, 1, z0, z1, y, top + 0.03);
-      if (inside(x1 + 0.02, (z0 + z1) / 2)) wallPiece(b, trim, 'z', x1, -1, z0, z1, y, top + 0.03);
-      if (inside((x0 + x1) / 2, z0 - 0.02)) wallPiece(b, trim, 'x', z0, 1, x0, x1, y, top + 0.03);
-      if (inside((x0 + x1) / 2, z1 + 0.02)) wallPiece(b, trim, 'x', z1, -1, x0, x1, y, top + 0.03);
+      // Towards the hall a board; on a side with a wall that wall goes on up to the floor above, and where that floor ends at it, its edge has a cover. From the middle of the flight one looks right into this gap.
+      const xm = (x0 + x1) / 2, zm = (z0 + z1) / 2, hall = plan.at(level + 1, xm, zm);
+      for (const [axis, at, sign, dx, dz, a, e] of [['z', x0, 1, -1, 0, z0, z1], ['z', x1, -1, 1, 0, z0, z1], ['x', z0, 1, 0, -1, x0, x1], ['x', z1, -1, 0, 1, x0, x1]] as const) {
+        const px = dx ? at : xm, pz = dz ? at : zm; if (inside(px + dx * 0.02, pz + dz * 0.02)) { wallPiece(b, trim, axis, at, sign, a, e, y, top + 0.03); continue; }
+        const face = at + HALF * sign; wallPiece(b, s.rooms[q.room].wall, axis, face, sign, a, e, y - 0.01, top + 0.03); if (plan.at(level + 1, px + dx * 0.3, pz + dz * 0.3) !== hall) continue;
+        const u = Math.min(at, face), w = Math.max(at, face); if (axis === 'z') flatPiece(b, trim, u, z0, w, z1, top + 0.03, true); else flatPiece(b, trim, x0, u, x1, w, top + 0.03, true);
+      }
     }
   });
 }
