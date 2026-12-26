@@ -436,4 +436,6 @@ export function drive(g: Game, s: Night, pad: Pad): void {
   const d = s.gap(), find = s.phase === 'find';
   pad.drive(s.route, find ? { kmh: d > -70 ? 150 : 210, skill: 0.9 } : { kmh: 300, skill: Number(g.args.skill ?? 0.92) });
   if (find && d > -58 && d < 30) pad.press('headlights');
+  if (s.gears !== 'hand' || s.car.controls.gear === undefined) return;                       // the lever
+  const revs = s.car.rpm / (s.car as any).spec.red; if (revs > 0.94) pad.press('shiftUp'); else if (revs < 0.5 && s.car.gear > 1) pad.press('shiftDown');
 }
