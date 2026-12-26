@@ -1,15 +1,17 @@
 // What games ask of people in a scene: the player's own body, faces that turn, a camera crew, notes on people, free ground, doors that stay shut.
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import type { Person } from '../engine/src/people/index.ts';
 import { Suspect } from '../engine/src/people/police.ts';
 import { search } from '../tools/lib/library.mjs';
+import { entry } from '../tools/lib/person.mjs';
 import { lab as playing, load as arms } from './action-lab.ts';
 import { ACTS } from '../engine/src/people/acts.ts';
 import { furTexture } from '../engine/src/people/fur.ts';
 import { J } from '../engine/src/people/rig.ts';
-import { bodies, field, flat, index, lab, load, read, same, slab, spot, V } from './people-lab.ts';
+import { bodies, type Field, field, flat, index, lab, load, read, same, slab, spot, V } from './people-lab.ts';
 
 before(async () => { await load(); await arms(); });
 const turn = (a: number, b: number): number => Math.abs(((a - b + 540) % 360) - 180);
@@ -106,12 +108,20 @@ describe('a locked door', () => {
   });
 });
 
-test('everybody can be found by age and build', () => {
-  const people = Object.fromEntries(Object.entries(index).filter(([id, it]) => it.kind === 'person' && !/^creature/.test(id))), first = (words: string): string => search(people, words)[0]?.id;
-  for (const [id, it] of Object.entries(people)) {
-    const { age, child } = it.data, tags = it.tags as string[]; assert.match(it.about, /\b(about )?\d\d\b/, `${id}: how old?`); if (!child) assert.match(it.about.split(':')[0], /medium build|slim|stout|stocky|sturdy|athletic|big/i, `${id}: what build?`);
-    assert.equal(tags.includes('old'), age >= 55, `${id}, ${age}: old?`); assert.equal(tags.includes('young'), age <= 28, `${id}, ${age}: young?`);
+const found = (id: string, it: any): void => {
+  const { age, child } = it.data, tags = it.tags as string[]; assert.match(it.about, /\b(about )?\d\d\b/, `${id}: how old?`); if (!child) assert.match(it.about.split(':')[0], /medium build|slim|stout|stocky|sturdy|athletic|big/i, `${id}: what build?`);
+  assert.equal(tags.includes('old'), age >= 55, `${id}, ${age}: old?`); assert.equal(tags.includes('young'), age <= 28, `${id}, ${age}: young?`);
+};
+test('whoever is made from a sentence comes into the library with age and build, whatever the sentence leaves out', () => {
+  for (const [about, age, sex, body, says, tag] of [['a stout trucker of 55 in a quilted waistcoat', 55, 'm', 'ranger', /^Man about 55, stout: a stout trucker/, 'stout'], ['A woman of 60 in a raincoat, grey bob', 60, 'f', 'woman_long_cardigan', /^Woman about 60, slim: a woman of 60/, 'elderly'], ['a young man in slim trousers and a big scarf', 23, 'm', 'man_hoodie', /medium build/, 'young'],
+    ['a man of 48 in a grey suit, overweight, thin moustache', 48, 'm', 'man_black_suit', /^Man about 48, stout/, 'middle-aged'], ['White man about 40, stocky: brown overalls', 40, 'm', 'farmer', /^White man about 40, stocky: brown overalls$/, 'stocky'], ['an old, dirty tramp in sturdy boots, 35', 35, 'm', 'nobody', /^Man about 35, medium build/, 'tramp']] as const) {
+    const it = entry({ about, data: { age, sex, height: 1.8 }, files: { blobs: 'people/x.blobs' }, bytes: 1 }, undefined, index[body]); found(about, it); assert.match(it.about, says); assert.ok(it.tags.includes(tag), `${about}: ${it.tags}`); assert.ok(it.tags.includes(sex === 'f' ? 'woman' : 'man'));
   }
+  const old = index.ranger, again = entry({ about: 'somebody else', data: { age: 20, sex: 'm', height: 2 }, files: { blobs: 'people/ranger.blobs' }, bytes: 7 }, old); assert.deepEqual([again.about, again.tags, again.files.model, again.data.age, again.bytes], [old.about, old.tags, old.files.model, 60, 7], 'who was there keeps what is said about him');
+});
+test('everybody can be found by age and build, and stands on the page that lists them', () => {
+  const people = Object.fromEntries(Object.entries(index).filter(([id, it]) => it.kind === 'person' && !/^creature/.test(id))), first = (words: string): string => search(people, words)[0]?.id, page = fs.readFileSync(new URL('../engine/src/people/HELP.md', import.meta.url), 'utf8').match(/\*\*Who there is\*\*[\s\S]*?\n\n/)![0];
+  for (const [id, it] of Object.entries(people)) { found(id, it); assert.ok(new RegExp(`\\b${id}\\b|(?<=\\s)${id.replace(/^(wo)?man/, '')}(?![a-z_])`).test(page), `${id} is missing in people/HELP.md`); }
   assert.equal(first('old woman'), 'woman_long_cardigan'); assert.equal(first('stout man'), 'man_bald_tie'); assert.match(first('teenager'), /^teen/); assert.ok(people[first('young woman')].data.age < 29 && people[first('old man')].data.age > 54);
 });
 
@@ -119,6 +129,19 @@ test('twelve at most are posed in every step, and it does not matter who asks', 
   const go = (ask: boolean) => { const l = lab(6), a = l.people.add('man_denim_jacket', { at: [0, 0] }), b = l.people.add('woman_cardigan', { at: [3, 0] }); a.goTo([5, -5]); b.follow(a); l.run(5, () => { if (ask) a.joint('head'); }); return [a, b].map((p) => p.position.toArray().map((x) => x.toFixed(5)).join()).join(' '); }; assert.equal(go(true), go(false)); same(lab(1).people.few, true, 'nobody is a small cast');
 });
 
+test('whoever waits for something somebody was told to do goes on when he is shot dead or taken away, or when something else is on his mind', () => {
+  type Order = (p: any, q: any, l: Field) => any; const near = (p: any, x: number, z = 0): [number, number] => [p.position.x + x, p.position.z + z], put = (l: Field, p: any, x: number, y: number, z: number, w: number, h: number, d: number) => { const m = slab(p.position.x + x, y, p.position.z + z, w, h, d); l.g.world.add(m); return m; };
+  const orders: Record<string, Order> = {
+    goTo: (p) => p.goTo(near(p, 7, 7)), follow: (p, q) => p.follow(q), flee: (p, q) => p.flee(q), face: (p) => p.face(p.heading + 170), wave: (p) => p.act('wave', { seconds: 60 }), folded: (p) => p.act('arms_folded', { seconds: 60 }), dance: (p) => p.act('dance', { seconds: 60 }), sit: (p, _q, l) => p.sit(put(l, p, 3, 0.23, 0, 0.5, 0.46, 0.5)), 'sit far off': (p) => p.sit(near(p, 6), 90), 'sit near by': (p, _q, l) => { put(l, p, 1, 0.23, 0, 0.5, 0.46, 0.5); return p.act('sit'); },
+    lean: (p, _q, l) => { put(l, p, 0, 1.2, 0.45, 3, 2.4, 0.2); return p.act('lean', { seconds: 60 }); }, reload: (p) => { p.hold(slab(0, 0, 0, 0.1, 0.1, 0.3)); return p.act('reload', { seconds: 60 }); }, pointAt: (p) => p.pointAt([p.position.x + 5, 1.3, p.position.z - 5], { seconds: 60 }), say: (p) => p.say('We heard the bang, and then the lights went out in the whole street, all at once.'), wound: (p) => p.wound({ bleeds: 600 }), helps: (p, q) => { q.wound(); return q.help(p); }, 'is helped': (p, q) => { p.wound(); return p.help(q); },
+    fight: (p, q) => p.fight({ against: q }), fear: (p, q) => p.fear({ of: q }), suspect: (p) => p.suspect({ complies: 0.6 }), stalk: (p, _q, l) => p.stalk(l.me, { rest: 0 }), leads: (p, q) => p.escort(q, near(p, 7, 7)), 'is led': (p, q) => q.escort(p, near(p, 7, 7)),
+  }, minds = ['fight', 'fear', 'suspect', 'stalk'];
+  for (const [how, end, list] of [['is shot dead', (p: any) => { p.hit(300, V(p.position.x + 3, 1.3, p.position.z), V(p.position.x, 1.2, p.position.z)); assert.ok(!p.alive); }, Object.keys(orders)], ['is taken away', (p: any) => p.remove(), Object.keys(orders)], ['is left in peace', (p: any) => p.peace(), minds], ['is afraid of somebody else', (p: any, l: Field) => p.fear({ of: l.me }), minds]] as [string, (p: any, l: Field) => void, string[]][]) {
+    const l = field(4), went = new Set<string>(), all: any[] = []; (l.g as any).input = { actionNames: () => [] }; l.me.position.set(90, 0, 90); // each has his own corner of the world
+    list.forEach((name, i) => { const at: [number, number] = [-72 + (i % 6) * 26, -60 + Math.floor(i / 6) * 32], p = l.people.add('man_denim_jacket', { at, facing: 0, name }), q = l.people.add('soldier_desert', { at: [at[0] + 2, at[1] + 2], facing: 0, name: `beside ${name}` }), wait = orders[name](p, q, l); all.push(p); l.g.run(function* () { yield wait; went.add(name); }); });
+    l.go(0.2); assert.deepEqual([...went], [], `${how}: over before it began`); for (const p of all) end(p, l); l.go(3); assert.deepEqual(list.filter((n) => !went.has(n)), [], `he ${how}: these wait for ever`);
+  }
+});
 describe('acts that need a thing', () => {
   test('sit takes the chair, crate or wall that is there, before him or beside him, and says so where none is', () => {
     const l = lab(2, true), w = l.g.world, told: string[] = []; l.g.log = (t: string) => told.push(t); const sat = (at: [number, number], facing: number): Person => { const p = l.people.add('man_denim_jacket', { at, facing }); p.joint('head'); p.act('sit'); l.run(3.5); return p; };

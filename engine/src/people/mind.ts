@@ -83,7 +83,9 @@ export abstract class Watcher {
   /** Is this enemy pointing something at us? True for a player who aims or whose view rests on us. */
   protected threatened(f: Enemy): boolean { const t = f.who as any; if (!armed(f.who)) return false; headOf(f.who, v); const h = t.heading ?? 0, a = Math.abs(wrap((Math.atan2(this.p.position.x - v.x, -(this.p.position.z - v.z)) * 180) / Math.PI - h)), d = v.distanceTo(this.p.position); return a < 5 + 40 / Math.max(1, d) && (t.aiming || t.body?.aim || d < 5); }
   abstract step(dt: number): void;
-  end(): void {}
+  /** Something else is on his mind, or nothing: whoever waits for this to end goes on. */
+  ended = false;
+  end(): void { this.ended = true; }
 }
 
 /** An armed mind: watches, warns, takes cover, fires in bursts, reloads, retreats, gives up. Never sees or shoots through walls. */
@@ -105,7 +107,7 @@ export class Fighter extends Watcher {
     if (!p.holding()) { if ((g as any).assets?.source?.items?.[x.weapon]) p.hold(x.weapon); else { const t = SMALL.gun(); t.name = x.weapon; t.userData.hold = this.arm.long ? 'long' : 'pistol'; p.hold(t); } }
   }
   protected override get wary(): boolean { return this.state !== 'calm'; }
-  get done(): boolean { return this.state === 'gave up' || !this.p.alive; }
+  get done(): boolean { return this.state === 'gave up' || this.ended || !this.p.alive; }
 
   heard(at: Vector3, loud: number, what: string, by?: unknown): void {
     if (this.done || this.coming) return; if (what === 'shot' && this.foes.some((f) => f.who === by)) this.stress += 0.008;

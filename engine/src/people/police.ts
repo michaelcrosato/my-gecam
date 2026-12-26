@@ -109,9 +109,9 @@ export class Suspect extends Watcher {
   get draws(): boolean { return this.stage === 'reaches'; }
   /** A gun nobody has seen. */
   get hides(): boolean { return this.x.fakes && !this.drawn; }
-  get done(): boolean { return this.p.cuffed || !this.p.alive; }
+  get done(): boolean { return this.p.cuffed || this.ended || !this.p.alive; }
   protected override get wary(): boolean { return this.stage !== 'unaware'; }
-  end(): void { this.p.body.belt = 0; this.p.body.handsUp = 0; }
+  end(): void { super.end(); this.p.body.belt = 0; this.p.body.handsUp = 0; }
   /** The cuffs are on: whatever he had in mind is over. */
   taken(): void { this.exit = null; this.end(); this.pose ??= 'hands'; this.next = null; this.going = null; this.exits = null; this.stage = 'held'; this.set('complies'); }
   /** Has given up before, to somebody else's shouting. */

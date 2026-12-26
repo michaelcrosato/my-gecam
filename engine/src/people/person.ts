@@ -385,7 +385,7 @@ export class Person implements Contract {
 
   // ---------------------------------------------------------------------------------------------- minds
   fight(o: FightOptions = {}): Done { if (this.child) this.refuse('fight'); this.free('fight'); this.mind?.end(); this.habitEnds(); const m = new Fighter(this, this.g, this.people, o); this.mind = m; return m; }
-  fear(o: FearOptions): Done { this.mind?.end(); const m = new Afraid(this, this.g, this.people, o); this.mind = m; return { get done() { return m.state === 'gave up'; } }; }
+  fear(o: FearOptions): Done { this.mind?.end(); const m = new Afraid(this, this.g, this.people, o); this.mind = m; return { get done() { return m.state === 'gave up' || m.ended || !m.p.alive; } }; }
   stalk(who: Target | readonly Target[], o: StalkOptions = {}): Stalker { if (this.child) this.refuse('stalk'); this.free('stalk'); this.mind?.end(); this.habitEnds(); const m = new Stalker(this, this.g, this.people, who, o); this.mind = m; return m; }
   appear(o: AppearOptions = {}): Appearance { this.mine('person.appear'); this.free('appear'); this.mind?.end(); this.habitEnds(); const m = new Appearance(this, this.g, this.people, o); this.mind = m as unknown as Person['mind']; return m; }
   suspect(o: SuspectOptions = {}): Suspect { if (this.child) this.refuse('suspect'); this.deserts(); this.mind?.end(); const m = new Suspect(this, this.g, this.people, o); this.mind = m; if (this.bound) m.taken(); return m; }
@@ -422,7 +422,7 @@ export class Person implements Contract {
   private sitOn(p: Vector3, h: number, act: string): Done {
     const a = h * RAD, front = new Vector3(p.x + Math.sin(a) * 0.46, p.y, p.z - Math.cos(a) * 0.46), g = this.g, me = this, t = new Task();
     front.y = this.position.y; const low = g.world.ground(front.x, front.z, this.position.y + 0.3).y; if (Math.abs(low - front.y) < 0.6) front.y = low;
-    g.run(function* () { if (me.position.distanceTo(front) > 0.35) yield me.goTo(front, { near: 0.25 }); yield me.face(h); if (!me.alive) return; me.slide = { to: front, left: 0.35 }; yield 0.36; me.chosen = true; const down = me.act(act); me.chosen = false; yield down; t.end(); }); return t;
+    g.run(function* () { if (me.position.distanceTo(front) > 0.35) yield me.goTo(front, { near: 0.25 }); yield me.face(h); if (!me.alive) { t.end(); return; } me.slide = { to: front, left: 0.35 }; yield 0.36; me.chosen = true; const down = me.act(act); me.chosen = false; yield down; t.end(); }); return t;
   }
 
   // ---------------------------------------------------------------------------------------------- harm
@@ -454,10 +454,15 @@ export class Person implements Contract {
     this.loose.set(o, this.g.world.tumble(o, { mass: 2, surface: 'metal', velocity: this.velocity.clone().add(tmp2.set(this.rng.range(-0.5, 0.5), 0.8, this.rng.range(-0.5, 0.5))), spin: new Vector3(this.rng.range(-4, 4), this.rng.range(-3, 3), this.rng.range(-4, 4)) })); return o;
   }
   private die(push: Vector3, at: Vector3 | null): void {
-    this.health = 0; this.fell = [push.x, push.y, push.z]; if (this.hurting) { const h = this.hurting; this.hurting = null; h.prompt?.remove(); h.end(); this.body.wound = null; } this.trip?.end(); this.trip = null; this.deed?.end(); this.deed = null; this.over?.end(); this.over = null; this.facing?.end(); this.facing = null; if (this.line) { this.line.end(); this.line = null; this.body.face.hush(); (this.g.ui as any).subtitle?.(''); }
+    this.health = 0; this.fell = [push.x, push.y, push.z]; if (this.line) { this.body.face.hush(); (this.g.ui as any).subtitle?.(''); } this.letGo();
     this.mind?.end(); this.habit?.end(); this.habit = null; this.body.dead = true; this.body.aim = null; this.body.gaze = null; this.body.wheel = null; this.drop('right'); this.drop('left');
     if (this.seat) { this.body.lean = [0.24, 0, this.rng.chance(0.5) ? 0.2 : -0.2]; this.body.play('base', this.people.clip(this.body.proto.sex === 'f' ? 'f_sit_chair_idle_neutral_01' : 'm_sit_chair_idle_neutral_01', 'person'), { fade: 0.5, speed: 0.001 }); this.g.log(`${this.name} is down`); return; } // slumps in the seat and rides on
     this.limp = new Limp(this.body, this.g.world as World, this.velocity.clone(), push, at); this.fellAt.copy(this.position); this.velocity.set(0, 0, 0); this.g.log(`${this.name} is down`);
+  }
+  /** Nothing he was told to do will come to an end by itself any more, for the dead and those who are gone take no steps: whoever waits for it goes on now. */
+  private letGo(): void {
+    const h = this.hurting; if (h) { this.hurting = null; h.prompt?.remove(); h.end(); this.body.wound = null; } for (const k of ['trip', 'deed', 'over', 'facing', 'line', 'reloading'] as const) { this[k]?.end(); this[k] = null; }
+    this.pointing?.task.end(); this.pointing = null; this.body.point = null; this.reloadLeft = 0; this.body.reload = -1; this.upright();
   }
   // ---------------------------------------------------------------------------------------------- down, but alive
   private saved = 0;
@@ -558,7 +563,7 @@ export class Person implements Contract {
   /** Head, trunk, arm or leg: whatever is nearest to a point on the body. */
   partAt(p: Vector3): 'head' | 'torso' | 'arm' | 'leg' { let best = 1e9, part: 'head' | 'torso' | 'arm' | 'leg' = 'torso'; for (const [n, k] of PARTS) { const d = this.at(J[n], tmp3).distanceTo(p); if (d < best) { best = d; part = k; } } return part; }
 
-  remove(): void { this.gone = true; this.trip?.end(); this.deed?.end(); this.over?.end(); this.line?.end(); this.mind?.end(); this.object.removeFromParent(); this.people.forget(this); }
+  remove(): void { this.gone = true; this.letGo(); this.mind?.end(); this.object.removeFromParent(); this.people.forget(this); }
 
   // ---------------------------------------------------------------------------------------------- in a vehicle
   /** Gets into something that moves: a vehicle's 'driver' or 'passenger' seat, or any object, with the eyes at a point of it. */

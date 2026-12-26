@@ -458,7 +458,7 @@ def make(what, id=None, body=None, note='', again=None):
     if not dressed:
         d.update({k: v for k, v in (('age', want['age']), ('wear', 'civil')) if v})
     size, n = finish(id, s, p, {'id': id})
-    (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': who, 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',
+    (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': who, 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'body': base, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',
                                                               'source': 'tools/person; body: https://github.com/microsoft/Microsoft-Rocketbox'}}, indent=1))
     return id
 
