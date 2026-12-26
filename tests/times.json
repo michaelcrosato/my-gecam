@@ -53,6 +53,7 @@
  "seats-split.test.ts": 243,
  "seats.test.ts": 10,
  "sets.test.ts": 1,
+ "shared-guest.test.ts": 33,
  "shared-page.test.ts": 164,
  "shared-wire.test.ts": 1,
  "shared.test.ts": 43,
