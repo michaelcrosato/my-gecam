@@ -1,5 +1,6 @@
 import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Playing, Surface } from '../contract.ts';
+import { tells } from '../core/link.ts';
 import { camOf, handsOf, inNameOf, nearestEye } from '../core/seats.ts';
 import { TriggerEffect } from '../input/index.ts';
 import type { Car } from './car.ts';
@@ -43,9 +44,9 @@ export class Feel {
   step(dt: number): void {
     const v = this.v, g = v.g, fx = this.fx, driven = v.driven, mine = (c: Car): boolean => driven.some((d) => d.car === c), far = (c: Car): number => nearestEye(g, c.position).far;
     for (const [c, e] of this.ears) if (c.gone || (!mine(c) && far(c) > 130)) { this.hush(e); this.ears.delete(c); }
-    // The nearest few are heard one by one; the rest is the murmur of the road.
-    const close = v.all.filter((c) => mine(c) || (!c.rail && far(c) < 110)); if (close.length > 9) { close.sort((a, b) => +mine(b) - +mine(a) || far(a) - far(b)); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
-    for (const c of close) this.car(c, dt, fx);
+    // The nearest few are heard one by one; the rest is the murmur of the road. Those that another copy moves are as near as any.
+    const close = v.all.filter((c) => mine(c) || ((!c.rail || c.given) && far(c) < 110)); if (close.length > 9) { close.sort((a, b) => +mine(b) - +mine(a) || far(a) - far(b)); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
+    for (const c of close) this.car(c, dt, fx); for (const c of v.all) if (c.given) c.knock.speed = 0; // heard and seen by now
     const hands = driven.filter((d) => !d.who.out); /* whoever is out only watches */ for (const { car, who } of hands) this.player(car, who, dt); for (const [who, h] of this.hands) if (h.hum && !hands.some((d) => d.who === who)) { const i = handsOf(g, who) as any; i.hum('engine', 0, 0); i.hum('road', 0, 0); h.hum = false; }
   }
   private hush(e: Ears): void { e.engine?.stop?.(); for (const p of e.loops.values()) p.stop?.(0.2); e.steam?.stop(); }
@@ -75,10 +76,10 @@ export class Feel {
   }
   /** Two vehicles hit each other. */
   clash(a: Car, b: Car, speed: number, x: number, y: number, z: number): void {
-    for (const c of [a, b]) if (speed > c.knock.speed) { c.knock.speed = 0; } at.set(x, y, z); const e = this.ears.get(a) ?? this.ears.get(b); if (e && e.cool > 0) return; if (e) e.cool = 0.16; const fx = this.fx;
+    for (const c of [a, b]) { if (speed > c.knock.speed) c.knock.speed = 0; c.clashed = this.v.g.time; } at.set(x, y, z); const e = this.ears.get(a) ?? this.ears.get(b); if (e && e.cool > 0) return; if (e) e.cool = 0.16; const fx = this.fx;
     if (speed > 5) this.play('crash', { at: at.clone(), gain: clamp(speed / 14, 0.35, 1.2) }); else if (speed > 0.8) this.v.g.sound.contact?.('hit', 'metal', at, clamp(speed / 5, 0.2, 1)); this.debris(a, fx, at, dir.set(0, 0.6, 0), speed); for (const c of [a, b]) if (c.player) this.bump(c, speed);
   }
-  thud(c: Car, p: Vector3, speed: number): void { this.v.g.sound.contact?.('hit', 'flesh', p, clamp(speed / 10, 0.3, 1)); if (c.player) this.bump(c, speed * 0.25); }
+  thud(c: Car, p: Vector3, speed: number): void { tells(this.v.g, 'thud', c, p, speed); this.v.g.sound.contact?.('hit', 'flesh', p, clamp(speed / 10, 0.3, 1)); if (c.player) this.bump(c, speed * 0.25); }
 
   /** A blow that whoever drives it feels: hands, camera, tape. */
   private bump(c: Car, speed: number): void {
@@ -102,14 +103,14 @@ export class Feel {
     const o = c.mount('driver'), eyes = have('glance') ? i.vector('glance') : { x: 0, y: 0 }, behind = have('lookBack') && i.held('lookBack'), B = c.data.views?.back, home = (o.userData.place ??= o.position.clone()) as Vector3, inner = Math.sign(home.x || -1) * -1, over = B && Math.abs(B[0]) > c.plan.half ? -inner : inner, // over the shoulder next to the middle of the car; where a wall is behind him he leans out of his window
       yaw = behind ? (B ? (over > 0 ? B[3] : B[3] - 360) : 158) : eyes.x * 78, pitch = behind ? (B ? B[4] + 4.5 : -4) : eyes.y * 26, k = 1 - Math.exp(-dt * 9); me.look.lean += ((behind && B ? 1 : 0) - me.look.lean) * k; if (B) { if (me.look.lean > 0.002) o.position.set(home.x + (B[0] - home.x) * me.look.lean, home.y + (B[1] - home.y) * me.look.lean, home.z + (B[2] - home.z) * me.look.lean); else o.position.copy(home); } me.look.yaw += (yaw - me.look.yaw) * k; me.look.pitch += (pitch - me.look.pitch) * k;
     if (Math.abs(me.look.yaw) + Math.abs(me.look.pitch) > 0.05 || o.userData.turned) { o.quaternion.setFromAxisAngle(UP, -me.look.yaw * RAD).multiply(o.userData.home).multiply(tilt.setFromAxisAngle(X, me.look.pitch * RAD)); o.userData.turned = Math.abs(me.look.yaw) + Math.abs(me.look.pitch) > 0.05; }
-    // ---- lights: a tap flashes them, holding switches them
-    if (have('headlights')) { if (i.held('headlights')) { me.held += dt; if (me.held > 0.55 && me.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; me.flash = 0; } } else { if (me.held > 0 && me.held < 0.55) me.flash = 0.62; me.held = 0; } }
-    me.flash = Math.max(0, me.flash - dt); c.flashing = me.flash > 0.4 || (me.flash > 0 && me.flash < 0.24);
+    // ---- lights: a tap flashes them, holding switches them. In a car that another copy moves that copy answers the keys, or it would be done twice
+    if (have('headlights') && !c.given) { if (i.held('headlights')) { me.held += dt; if (me.held > 0.55 && me.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; me.flash = 0; } } else { if (me.held > 0 && me.held < 0.55) me.flash = 0.62; me.held = 0; } }
+    me.flash = Math.max(0, me.flash - dt); if (!c.given) c.flashing = me.flash > 0.4 || (me.flash > 0 && me.flash < 0.24);
     // ---- always a way out: the last place where it stood well
     const T = me.trail, now = (): Spot => ({ x: c.position.x, y: c.position.y, z: c.position.z, h: c.heading, soft: !!LOOSE[b.wheels[0].surface] }); if (me.of !== c) { me.of = c; T.length = 0; T.push(now()); me.due = 0; }
     if ((me.due -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && v > 4 && c.slide < (LOOSE[b.wheels[0].surface] ? 0.6 : 0.2)) { me.due = 1.2; const s = now(), n = T.length; if (n > 1 && apart(T[n - 1], T[n - 2]) < 40) T[n - 1] = s; else T.push(s); if (T.length > 16) T.splice(1, 1); }
-    if (have('reset') && i.pressed('reset') && !who.frozen && who.alive !== false) { if (this.v.time - me.went.t > 1) { this.back(c, me, cam); inNameOf(g, who, () => g.log('player reset the car')); } } // a double tap is one wish
-    else if (b.grounded === 0 && this.v.tick % 30 === 0 && c.position.y < T[T.length - 1].y - 8 && (g.world.ground(c.position.x, c.position.z, c.position.y + 1) as { none?: true }).none) { inNameOf(g, who, () => g.log(`the player's car fell out of the world at ${c.position.x.toFixed(0)}, ${c.position.z.toFixed(0)}: there is no ground. It is back where it last stood.`)); this.back(c, me, cam); }
+    if (have('reset') && i.pressed('reset') && !who.frozen && who.alive !== false) { if (this.v.time - me.went.t > 1) { if (c.given) me.went.t = this.v.time; else this.back(c, me, cam); inNameOf(g, who, () => g.log('player reset the car')); } } // a double tap is one wish
+    else if (!c.given && b.grounded === 0 && this.v.tick % 30 === 0 && c.position.y < T[T.length - 1].y - 8 && (g.world.ground(c.position.x, c.position.z, c.position.y + 1) as { none?: true }).none) { inNameOf(g, who, () => g.log(`the player's car fell out of the world at ${c.position.x.toFixed(0)}, ${c.position.z.toFixed(0)}: there is no ground. It is back where it last stood.`)); this.back(c, me, cam); }
   }
   /** The last place where it stood well. Firm ground close by comes first: that is the road it came off. On gravel or in snow, gravel and snow will do. */
   private back(c: Car, me: Hands, cam: { cut(change: () => void): void }): void {

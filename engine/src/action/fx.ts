@@ -8,6 +8,7 @@ import { eyesOf, handsOf, lensesOf, looksOf, nearestEye, playersOf } from '../co
 import { Lamp } from '../light/lamps.ts';
 import { texture } from '../props/load.ts';
 import type { View } from '../render/view.ts';
+import type { World } from '../world/index.ts';
 import { type BitKind, Bits } from './bits.ts';
 import { FarFires } from './farfire.ts';
 import { LensDrops } from './lens.ts';
@@ -61,6 +62,8 @@ export class Fx implements FxPart {
   private wind = new Vector3();
   private gust = 0;
   private lastCase = -1;
+  /** Minds see by fires. So how each of them flickers comes from the run and from how many there were, not from the dice of the effects: these depend on pictures and on what the player has set. */
+  private fires = 0;
 
   constructor(g: Game) {
     this.g = g;
@@ -74,7 +77,7 @@ export class Fx implements FxPart {
     this.hold.name = 'fx';
     this.hold.add(this.sprites.mesh, this.marks.mesh, this.bits.object, this.weather.drops, this.weather.splashes, this.distant.mesh);
     // Lamps that are always in the list, almost off: the light keeps recognising all the others when one of these flashes.
-    for (let i = 0; i < 4; i++) { const quick = i < 2, lamp = new Lamp({ kind: 'bulb', lm: 1, kelvin: quick ? 3000 : 2300, radius: quick ? 0.05 : 0.35 }); lamp.level = 1e-7; lamp.position.set(0, -500, 0); lamp.brief = quick; this.hold.add(lamp); this.flashes.push({ lamp, lm: 0, age: 9, life: 0, filmed: true, quick, parts: [] }); }
+    for (let i = 0; i < 4; i++) { const quick = i < 2, lamp = new Lamp({ kind: 'bulb', lm: 1, kelvin: quick ? 3000 : 2300, radius: quick ? 0.05 : 0.35 }); lamp.level = 1e-7; lamp.position.set(0, -500, 0); lamp.brief = quick; lamp.userData.reckoned = true /* nobody's mind sees by the light of a moment: how long and how bright it is hangs on the camera and on what the player has set */; this.hold.add(lamp); this.flashes.push({ lamp, lm: 0, age: 9, life: 0, filmed: true, quick, parts: [] }); }
     g.scene.add(this.hold);
   }
 
@@ -93,7 +96,7 @@ export class Fx implements FxPart {
     const x = options('fx.stream', o, { size: ['positive', 1], rate: ['number', 1] });
     if (!on) fail('fx.stream', 'there is nothing to stream from', 'pass an object (car.mount("exhaust"), a mesh) or a place such as [2, 0, -4].');
     const thing = (on as Object3D).isObject3D ? (on as Object3D) : this.point(on as Place, 'fx.stream').clone(), at = this.where(thing, new Vector3());
-    const st: Stream = { kind, on: thing, size: x.size, rate: x.rate, per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: this.rnd() * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, choked: 0 };
+    const st: Stream = { kind, on: thing, size: x.size, rate: x.rate, per: RATE[kind], debt: 1, last: at.clone(), at, lamp: null, sound: null, heat: 0, time: (kind === 'fire' ? this.g.rng.fork(`fire ${this.fires++}`).next() : this.rnd()) * 50, floor: -1e4, floorAt: new Vector3(1e9, 0, 0), stopped: false, choked: 0 };
     if (kind === 'fire') { st.lamp = new Lamp({ kind: 'bulb', lm: 2600 * x.size ** 2, kelvin: 1950, radius: 0.13 * x.size }); st.lamp.level = 1e-7; this.hold.add(st.lamp); st.sound = this.sound(x.size > 1.7 ? 'fire_big' : 'fire_camp', thing, { loop: true, gain: Math.min(2, 0.4 + x.size * 0.5) }); }
     this.streams.push(st);
     return { get rate() { return st.rate; }, set rate(r: number) { st.rate = Math.max(0, r); }, stop: () => { st.stopped = true; st.sound?.stop?.(1.5); } };
@@ -110,7 +113,7 @@ export class Fx implements FxPart {
   /** A foot has come down at a point, `heading` in degrees: people and players call this at every step. Snow, sand and mud keep the print. */
   tread(surface: Surface, at: { x: number; y: number; z: number }, heading: number, size = 0.3): void {
     const tone = TREAD[surface]; if (tone === undefined || nearestEye(this.g, at).far > 40) return;
-    const g = this.g.world.ground(at.x, at.z, at.y + 0.4); this.marks.add('footprint', w.set(at.x, g.y, at.z), g.normal, this.rnd, { turn: heading, size, tone, cell: 11 });
+    const W = this.g.world as World, h = W.ray(v.set(at.x, at.y + 0.4, at.z), DOWN, 1.4, { people: false, vehicles: false }); if (h) this.marks.add('step', h.point, h.normal, this.rnd, { turn: heading, size, tone, cell: 11, on: h.object && W.moves(h.object) ? h.object : null });
   }
 
   /** What a bullet does where it hits: hole, dust, chips, sparks, splinters, glass, by surface. `energy` 1 = pistol, 3 = rifle. */
