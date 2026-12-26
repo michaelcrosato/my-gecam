@@ -11,7 +11,7 @@ declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boo
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; tune?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; tune?: Record<string, string>; choose?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
   tongue.begin(); tongue.watch = !!tools; // before anything is shown or measured
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = innerWidth; canvas.height = innerHeight;
@@ -70,8 +70,8 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
-  const { args = {}, tune = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
-  s.replays = false; s.asPlayer = true; s.args = args; s.dev.from(tune);
+  const { args = {}, tune = {}, choose = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
+  s.replays = false; s.asPlayer = true; s.args = args; s.dev.from(tune); s.choices.from(choose);
   let tail = 60; const spent = { step: 0, draw: 0 };
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
   const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };

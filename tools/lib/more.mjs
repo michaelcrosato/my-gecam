@@ -103,16 +103,20 @@ async function testGame(c, dir) {
           const r = { clip: take.name, seed: take.seed, time: 0 }; out.push(r);
           try { s.asPlayer = false; s.screens.reel.want = take; await s.begin(true); const from = s.run.time; for (let n = 1; !s.run.over && s.run.time - from < take.seconds; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } r.time = s.run.time - from; } catch (e) { r.error = String(e?.message ?? e); return out; }
         }
+        for (const { id, usual, options } of s.choices.rows) for (const { value } of options) if (value !== usual) { // what players may choose: each answer once, for a while
+          const r = { choice: `${id}=${value}`, seed: 1, time: 0 }; out.push(r); s.asPlayer = true; s.scene = null; s.choices.set(id, value);
+          try { await s.begin(true, 1); for (let n = 1; !s.run.over && s.run.time < 45; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); } s.choices.set(id, usual); r.time = s.run.time; if (r.error) return out;
+        }
         for (const seed of [1, 2, 3]) {
           const t0 = performance.now(), r = { seed, time: 0 }; out.push(r); s.asPlayer = true; s.scene = null;
           try { await s.begin(true, seed); for (let n = 1; !s.run.over && s.run.time < 900 && performance.now() - t0 < 60000; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); }
           r.time = s.run.time; if (r.error) break;
         }
         return out;
-      }), wrong = demos.find((d) => d.error), scenes = demos.filter((d) => d.clip);
+      }), wrong = demos.find((d) => d.error), scenes = demos.filter((d) => d.clip), picks = demos.filter((d) => d.choice);
       const unlisted = await p.eval(() => [...__gecamSession.tongue.missing.values()].map((m) => m.text)), { wrongWords } = await import('./lines.mjs'), left = await wrongWords(dir);
       check(!unlisted.length && !left.length, `its words are ready for translators: ${words.own} lines of its own, ${Object.keys(words.block.lines).length - words.own} of the engine; all that was shown in these runs is among them`, left.length ? `${c.rel(left[0].file)}:${left[0].line}: ${left[0].what}. ${left[0].fix}${left.length > 1 ? ` (${left.length - 1} more: ./gecam check ${c.rel(dir)})` : ''}` : `shown and in no line: ${unlisted.slice(0, 5).map((t) => JSON.stringify(t)).join(', ')}. Texts are found where they are written in the source: ./gecam play ${c.rel(dir)} says where these come from.`);
-      check(!wrong, `the finished file plays through: ${scenes.length} scene${scenes.length > 1 ? 's' : ''} of its title (${scenes.map((d) => d.clip).join(', ')}) and ${demos.length - scenes.length} whole runs`, wrong ? `${wrong.clip ? `the scene "${wrong.clip}", where g.demo and g.cheat are true` : `a run with seed ${wrong.seed}`}, ${wrong.time.toFixed(0)} s after it began: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
+      check(!wrong, `the finished file plays through: ${scenes.length} scene${scenes.length > 1 ? 's' : ''} of its title (${scenes.map((d) => d.clip).join(', ')})${picks.length ? `, ${picks.length} more answer${picks.length > 1 ? 's' : ''} a player can choose` : ''} and ${demos.length - scenes.length - picks.length} whole runs`, wrong ? `${wrong.clip ? `the scene "${wrong.clip}", where g.demo and g.cheat are true` : wrong.choice ? `a run with --choose ${wrong.choice}` : `a run with seed ${wrong.seed}`}, ${wrong.time.toFixed(0)} s after it began: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
     }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
   } finally { await b.close(); free(); }

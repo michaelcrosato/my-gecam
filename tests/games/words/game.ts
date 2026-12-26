@@ -27,6 +27,7 @@ export const SCENES: Record<string, (g: Game) => void> = {
 export default game({
   title: ask.has('one') ? 'MILLWHEEL' : 'THE WHEEL TURNS', subtitle: 'Found in a mill at the end of the road', camera: 'hi8', date: '1994-10-21 23:10', controls: ['walk', 'drive'], style: (ask.get('style') ?? undefined) as 'tape',
   help: ['Find the three reels.', 'Hold {interact} at the door, and press {light} when it comes.'], credits: ['Written for a test and for nobody else'],
+  choices: { water: ['How high the river is', { low: 'Low', real: 'As it was that night', high: 'Over the bridge' }, 'real'], marks: ['The way is marked', { off: 'Off', on: 'On' }, 'off', { live: true, hint: 'Rags in the trees, for whoever loses his way in the dark.' }] },
   words: { brief: 'A test: every kind of text a game can show.', names: ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist'] },
   build(g) {
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a4a44 })), { surface: 'grass' }); g.player.walk({ at: [0, 0] }); g.cam.held('hand'); g.cam.stamp('camcorder');

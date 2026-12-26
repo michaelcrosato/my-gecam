@@ -14,6 +14,7 @@ export const KIND = {
   use: ['What a button does right now, beside its picture: an order.', 36], ask: ['A question; the player chooses an answer.'], answer: ['An answer the player can choose.', 34], note: ['Written by hand on a piece of paper that is found and read.'], note_title: ['Heading of a piece of paper that is found and read.', 30],
   gauge: ['A small reading in the display of the camera.', 14], gauge_label: ['Label of a small reading in the display of the camera.', 10], checkpoint: ['A part of the game one can go on from, on a button: "From ...".', 30], race: ['A reading on the race board.', 14], count: ['What is counted, behind a number on a scoreboard: "3 reels".', 24],
   end_title: ['Title of the results.', 32], end_line: ['A line of the results.'], title: ['Name of the game.', 40], subtitle: ['Below the name of the game on the title screen.'], help: ['How to play.'], credits: ['Who made it.'], action: ['Name of a button, in the list of controls and on a phone.', 20],
+  choice: ['A setting of this game, or one of its values.', 24], choice_hint: ['Explains a setting of this game, below the list.'],
   dev: ['For whoever tries the game out, or asks how it was made. Nobody has to translate it.'], write: ['Written into the picture by the game.', 24], draw: ['Drawn into a picture or a map by hand.', 16], stamp: ['Burned into the picture by the camera.', 24], word: ['Goes into the blank of another line.', 30],
 };
 /** Where a call says something under another name than its kind. */
@@ -116,6 +117,8 @@ function read({ text: code, where }) {
     else if (!mem && p === 'game' && a.length === 1) {
       const s = vals(a[0]), str = (l) => (l ?? []).filter(text).map((v) => wordings(v)).filter((w) => w.length === 1 && !w[0].blanks.length).map((w) => w[0].parts[0]), ofObj = (l) => (l ?? []).filter((v) => v.n.t === 'obj'); if (!s.some((v) => v.n.t === 'obj' && v.n.props.some((q) => q.key === 'build'))) continue;
       for (const k of ['title', 'subtitle', 'help', 'credits']) keep(k, c, prop(s, k) ?? []); spec.at = where(c.at);
+      // Settings of its own: what they are called, their answers, and the line that explains them.
+      for (const v of ofObj(prop(s, 'choices'))) for (const q of v.n.props) { const [label, answers, , more] = vals(q.value, v.env).flatMap((x) => (x.n.t === 'arr' ? x.n.list.map((e) => vals(e, x.env)) : [])); keep('choice', c, label ?? []); keep('choice', c, ofObj(answers).flatMap((x) => x.n.props.flatMap((y) => vals(y.value, x.env)))); keep('choice_hint', c, prop(more ?? [], 'hint') ?? []); }
       // What only testers and readers of the credits see: the names of the sliders, and how the game was made.
       for (const v of ofObj(prop(s, 'tune'))) for (const q of v.n.props) keep('dev', c, elems(vals(q.value, v.env)));
       for (const v of ofObj(prop(s, 'about'))) for (const q of v.n.props) keep('dev', c, vals(q.value, v.env).flatMap((x) => (x.n.t === 'obj' ? x.n.props.flatMap((y) => vals(y.value, x.env)) : [x])));
@@ -160,7 +163,7 @@ function groupsOf(code, spec) {
   const squads = [...code.matchAll(/\.squad\s*\(/g)].length, police = has(/["'`](?:police|guard)_?\w*["'`]/), army = has(/["'`](?:soldier|fighter)_?\w*["'`]/);
   add('doors', has(INDOORS)); add('arrest', call('arrest')); add('wounded', squads || call('wound', 'help') || has(/\bholdsOut\b/)); add('strangers', (spec.nameless || (sets.includes('fly') && spec.pilotless)) && (squads > 0 || call('say', 'order', 'suspect', 'fight', 'fear')));
   add('orders', squads || call('order', 'suspect', 'fight')); add('answers', squads || call('order', 'suspect', 'fight', 'fear')); add('squad', squads); add('squad:police', squads && police); add('squad:army', squads && (army || !police || squads > 1));
-  add('together', has(/\btogether\s*:/)); add('challenge', has(/\bchallenges\s*:/)); add('race', call('race')); add('crash', has(/\.cause\b/)); if (has(/\.hint\b/) && has(/\bwilderness\b/)) { const land = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1], known = land && (OWN[`strips:${land}`] ? [`strips:${land}`] : NAMES[land] ? ['strips:'] : null); out.push('strips', ...(known ?? Object.keys(OWN).filter((g) => /^strips:/.test(g)))); }
+  add('together', has(/\btogether\s*:/)); add('challenge', has(/\bchallenges\s*:/)); add('choices', has(/\bchoices\s*:/)); add('race', call('race')); add('crash', has(/\.cause\b/)); if (has(/\.hint\b/) && has(/\bwilderness\b/)) { const land = /\bterrain:\s*["'`](\w+)["'`]/.exec(code)?.[1], known = land && (OWN[`strips:${land}`] ? [`strips:${land}`] : NAMES[land] ? ['strips:'] : null); out.push('strips', ...(known ?? Object.keys(OWN).filter((g) => /^strips:/.test(g)))); }
   return out;
 }
 

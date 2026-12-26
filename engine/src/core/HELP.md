@@ -37,6 +37,10 @@ own, so that a change here does not change everything there. The same seed gives
 **Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values; one of another kind than you ask with counts as none. The first build writes `games/<name>/id`: what players have kept hangs on it, so it stays with the game. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
 (show the hints), `g.seed` this run's number.
 
+**What players may choose**, for the first page of Settings, "This game": how hard it is, what helps them. Kept between visits; in rounds of 52in1, challenges and scenes of the title everybody has the usual answers, and each other set has a best score of its own.
+`choices: { suspects: ['The people inside', { calm: 'Calm', real: 'As they come', hard: 'On edge' }, 'real'] }` in game(): name (26 letters), answers (2 to 6, 20 letters each), the usual one. Read it anywhere, `build` included: `if (g.choices.suspects === 'hard')`.
+A run goes by what was chosen before it. A fourth entry `{ live: true, hint: 'One line about it' }` lets a change count at once: for helps that `update` asks for. `./gecam play games/x --choose suspects=hard` (shot, film, keys as well) tries one; `test` plays each for a while.
+
 **How it was made**, for the credits: `about: { source: 'The Turn of the Screw (1898)', plan, genre, perspective, art, animation, audio, online, testing, research, environment, model: 'Anthropic, Claude Opus 5.6', effort: 'high',
 feedback: { testing: ['...'], engine: ['...'], prompt: ['...'] } }`. Plain text; what is left out reads "Unknown". Day and technique the tool knows. "Added on import" is where whoever publishes the page writes time and cost.
 

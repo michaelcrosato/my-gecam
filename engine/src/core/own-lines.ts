@@ -158,6 +158,10 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ...same('dev.about.', 'In the credits: an answer to how the game was made.', { unknown: 'unknown', on_import: 'added on import', with_effort: '{model}, reasoning effort {effort}', technique: '{tool}, TypeScript, three.js and WebGPU' }),
   ],
   /** A game that is opened by 52in1 for a round. Any game can be. */
+  choices: [
+    ['engine.page.game', 'This game', 'Tab of the settings, the first one: what can be chosen about this game alone, such as how hard it is.', 11],
+    ['engine.set.next', 'from the next run', 'Behind the name of a setting on that page that was changed in the middle of a run: this run goes on as it was. A run is one try, from the start to the results.', 20],
+  ],
   round: [
     ['engine.round.waiting', 'Waiting for the others', 'Last line of the results in a game that several people play at the same time: they are still at it.', 34],
     ['engine.count.points', 'points', 'What is counted, behind a number on a scoreboard: "120 points".', 24],
