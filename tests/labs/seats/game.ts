@@ -1,12 +1,13 @@
 import { game, type Game } from 'gecam';
+import { BoxGeometry, Mesh, MeshStandardMaterial } from 'three/webgpu';
 import { lay, oval } from '../cars/route.ts';
 
 /**
  * Several players, to look at: ./gecam shot tests/labs/seats --together 'same-screen co-op 3' --set scene=wood --at 4,9
- * wood: three of a party walk about in a forest. desk: prompts, messages, readings and a sheet for each. yard: guns. track: stock cars, from the air or (cam=side) from beside the track. house: two officers in a row house at night. road: two cars on the expressway.
+ * plain: a car park with nothing on it. wood: three of a party walk about in a forest. desk: prompts, messages, readings and a sheet for each. yard: guns. track: stock cars, from the air or (cam=side) from beside the track. house: two officers in a row house at night. road: two cars on the expressway.
  */
 const ask = (n: string): string | null => (globalThis as any).__gecamTools?.args?.[n] ?? new URLSearchParams(globalThis.location?.search ?? '').get(n), scene = ask('scene') ?? 'wood', BODIES = ['man_checked_shirt', 'woman_brown_jacket', 'man_denim_jacket', 'woman_cardigan'];
-const CONTROLS = { wood: 'walk', desk: 'walk', yard: 'shooter', track: 'drive', house: 'shooter', road: 'drive' } as const, NIGHT = scene === 'house' || scene === 'road';
+const CONTROLS = { plain: 'walk', wood: 'walk', desk: 'walk', yard: 'shooter', track: 'drive', house: 'shooter', road: 'drive' } as const, NIGHT = scene === 'house' || scene === 'road';
 
 /** What each of them is after: a new place now and then, near the others. */
 function about(g: Game, s: any, pad: any, far: number): void { const n = g.player.n, w = (s.way[n] ??= { at: null, until: 0 }); if (!w.at || g.time > w.until || pad.walkTo(w.at, { near: 1.2, run: n === 1 && g.time % 20 > 12 })) { const r = s.rng, c = g.players.reduce((a: any, p: any) => a.add(p.position), g.player.position.clone().set(0, 0, 0)).multiplyScalar(1 / g.players.length); w.at = [c.x + r.range(-far, far), c.z + r.range(-far, far)]; w.until = g.time + r.range(3, 8); } }
@@ -17,6 +18,7 @@ export default game<any>({
   assets: [...BODIES, 'police_vest', 'police_patrol', 'fighter_afghan', 'man_hoodie', 'pistol', 'rifle', 'stock_car', 'coupe_jp', 'sedan_jp', 'taxi_jp', 'truck_jp', 'asphalt_clean'],
   build(g) {
     const s: any = { way: {}, rng: g.rng.fork('way'), foes: [] };
+    if (scene === 'plain') { const lot = new Mesh(new BoxGeometry(120, 1, 120), new MeshStandardMaterial({ color: 0x77736a, roughness: 0.95 })); lot.position.y = -0.5; g.world.add(lot, { surface: 'concrete' }); g.player.walk({ at: [0, 0], facing: 0, as: BODIES }); }
     if (scene === 'wood') { g.place.forest({ size: 80, at: [0, 0], kind: 'summer', density: 0.5, seed: 'lab', clearings: [{ at: [0, 0], radius: 9 }], paths: [[[0, 0], [8, -16], [2, -34]]] }); g.player.walk({ at: [0, 0], facing: 0, as: BODIES }); const it = g.props.add('chair_plastic', { at: [1.4, -2.6], facing: 160 }); g.player.usable(it, { label: 'Sit down', use: (who) => { g.log(`${who.name} sits`); g.ui.tell('Too wet to sit on. {run} to run on'); } }); }
     if (scene === 'desk') { // prompts, messages, readings and a sheet of paper for each
       g.place.gardenCentre({ at: [0, 14], facing: 180, seed: 'pine hollow' }); g.player.walk({ at: [0, -4], facing: 0, as: BODIES }); g.ui.goal('Find something dry to sit on'); g.ui.gauge('battery', () => g.player.torch.battery, { bar: true }); g.players.forEach((p, i) => { p.torch = { on: false, battery: 1 - i * 0.3, drain: 0 }; });

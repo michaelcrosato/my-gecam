@@ -94,10 +94,13 @@ export class Session {
    */
   sit(text: string | null, o: { count?: number; plan?: readonly Partial<SeatPlan>[] } = {}): void {
     const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysOf(this.spec.together), text, o.count); next = { way, seats: Array.from({ length: count }, (_, i) => ({ ...o.plan?.[i], input: o.plan?.[i]?.input ?? deafInput(this.spec) })) }; }
-    this.table = next; for (const s of was) if (s.input !== this.input && !next?.seats.some((n) => n.input === s.input)) s.input.dispose();
+    this.table = next; for (const s of was) if (s.input !== this.input && !next?.seats.some((n) => n.input === s.input)) { this.resting = this.resting.filter((i) => i !== s.input); s.input.dispose(); }
   }
   /** The inputs of those who play, beside the session's own, which works the menus. */
   private get others(): Input<any>[] { return this.run?.seats.length > 1 ? this.run.seats.map((s) => s.input).filter((i) => i !== this.input) : NONE; }
+  /** While a menu is open what they press means nothing to the game, and the mouse is free. */
+  private rest(on: boolean): void { for (const i of this.resting) i.popUi(); this.resting = on ? this.others : NONE; for (const i of this.resting) i.pushUi(); }
+  private resting: Input<any>[] = NONE;
 
   async load(progress?: (share: number) => void): Promise<void> {
     await this.assets.loadAll([...Object.keys(this.assets.source.items).filter((id) => (this.assets.source as any).preload?.includes(id) ?? true), ...(this.spec.assets ?? [])], progress);
@@ -111,7 +114,7 @@ export class Session {
     seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
     try { await this.build(demo, seed, from); } catch (e) { this.flops = 9; throw e; } finally { this.building = false; }
-    this.debt = 0; this.last = 0;
+    this.debt = 0; this.last = 0; this.rest(false);
     this.screens?.show(this.phase, this);
   }
   private async build(demo: boolean, seed: number, from: unknown): Promise<void> {
@@ -188,12 +191,13 @@ export class Session {
 
   /** One step of game time, input included. */
   step(): void {
-    this.input.update(Engine.dt); for (const i of this.others) i.update(Engine.dt);
+    // Theirs first: the press that closes a menu is theirs as well, and must not open it again.
+    for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt);
     if (this.phase === 'pause') return;
     this.engine.step();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
       this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score);
-      if (this.run.demo) { this.after = -1e9; void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.screens?.show('over', this); }
+      if (this.run.demo) { this.after = -1e9; void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.rest(true); this.screens?.show('over', this); }
     }
   }
   private async fadeTo(then: () => Promise<void>): Promise<void> {
@@ -212,8 +216,8 @@ export class Session {
     const who = this.run.seats.length > 1 ? this.run.seats.filter((s) => s.input.pressed('pause' as never)) : []; this.pausedBy = who.length === 1 ? who[0]! : null; return who.length > 0 || this.input.pressed('pause' as never);
   }
   pause(on: boolean): void {
-    if (on && this.phase === 'play') { this.phase = 'pause'; for (const i of this.others) i.pushUi(); this.screens?.show('pause', this); }
-    else if (!on && this.phase === 'pause') { this.phase = 'play'; for (const i of this.others) i.popUi(); this.last = 0; this.screens?.show('play', this); }
+    if (on && this.phase === 'play') { this.phase = 'pause'; this.rest(true); this.screens?.show('pause', this); }
+    else if (!on && this.phase === 'pause') { this.phase = 'play'; this.rest(false); this.last = 0; this.screens?.show('play', this); }
   }
 
   /** Real time: called by the browser before every screen refresh. */

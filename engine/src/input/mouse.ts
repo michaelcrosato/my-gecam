@@ -31,6 +31,7 @@ export class MouseCapture {
     this.el = el;
   }
   get attached(): boolean { return this.el !== null; }
+  detach(): void { this.want(false); this.el = null; }
   /** The game wants the mouse but Chrome needs a click first. Show "click to look" while this is true. */
   get needsClick(): boolean { return this.wanted && !this.captured && !this.pending; }
 

@@ -1,11 +1,12 @@
 import { MENU_CSS, NOTICE_CSS, PROMPT_CSS, TOUCH_CSS } from '../input/index.ts';
 import { FACE } from './lettering.ts';
+import { JOIN_CSS } from './join.ts';
 import { MARK_CSS } from './marks.ts';
 
 /** Puts the style sheet into the page, once. The input module's own comes first; ours goes on top. */
 export function sheetOfStyles(): void {
   if (document.getElementById('gecam-ui')) return;
-  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + MARK_CSS;
+  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + MARK_CSS + JOIN_CSS;
   document.head.append(s);
 }
 

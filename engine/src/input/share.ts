@@ -13,6 +13,8 @@ export interface Device {
 interface Controls { readonly controls: Genre | readonly Genre[]; readonly actions?: any }
 
 const LEFT = new Set([...'QWERTASDFGZXCVB12345'].map((k) => key(k, '')).concat('Tab', 'Space', 'ShiftLeft', 'ControlLeft', 'CapsLock', 'AltLeft'));
+/** On which side of the keyboard a key lies, by its KeyboardEvent.code. */
+export const sideOf = (code: string): 'left' | 'right' => (LEFT.has(code) ? 'left' : 'right');
 /** Free keys of either side, those that lie best first. */
 const SPARE = { left: ['E', 'Q', 'F', 'R', 'C', 'X', 'Z', 'V', 'G', 'T', 'B', '1', '2', '3', '4', '5', 'Tab', 'Space'], right: ['Enter', 'ShiftRight', 'Period', 'Comma', 'Slash', 'L', 'K', 'M', 'J', 'N', 'O', 'P', 'I', 'U', '0', '9', '8', '7', 'Backspace'] };
 /** Where the second player's hand finds what it knows, beside the arrows. The first one keeps the keys of the ready-made sets. */

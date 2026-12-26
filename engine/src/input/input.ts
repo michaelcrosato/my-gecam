@@ -339,6 +339,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (![...this.table.values()].some((a) => a.bind.mouse)) throw new InputError('captureMouse() was called, but no action uses mouse movement.', `Add { type: 'look', pad: 'rightStick', mouse: true }, or leave the call out: games without mouse look keep the cursor.`);
     this.mouse.attach(el); this.mouse.want(this.ui === 0);
   }
+  /** @internal Somebody else looks around with it from now on. */
+  freeMouse(): void { this.mouse?.detach(); }
   /** Show "click to look" while this is true. */
   get needsClick(): boolean { return this.device === 'kbm' && !!this.mouse?.attached && this.mouse.needsClick; }
   get mouseCaptured(): boolean { return !!this.mouse?.captured; }

@@ -1,6 +1,7 @@
 import type { Genre, Results } from '../contract.ts';
 import { actionsOf } from '../core/game.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
+import type { Way } from '../core/together.ts';
 import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, setsOf } from '../input/index.ts';
 import { art, tally, type Card, ENDING, escape } from './art.ts';
 import { icon } from '../input/icons.ts';
@@ -9,6 +10,7 @@ import { badge } from './captions.ts';
 import { Clicks } from './clicks.ts';
 import { separateHands } from './hands.ts';
 import { Hud, ownPress, spoken } from './hud.ts';
+import { Couch, wayWords } from './join.ts';
 import { pagesOf } from './pages.ts';
 import { romSVG } from './rom.ts';
 import { Still } from './still.ts';
@@ -52,6 +54,7 @@ export class GameScreens implements Screens {
   private phase: Phase = 'loading';
   private busy = false;
   private resting = false;
+  private readonly couch: Couch;
   private mouseReady = false;
   /** Esc is down right now. */
   private escape = false;
@@ -65,7 +68,7 @@ export class GameScreens implements Screens {
 
   constructor(s: Session, stage: HTMLElement, canvas: HTMLCanvasElement) {
     this.s = s; this.stage = stage; this.canvas = canvas; const all = setsOf(s.spec.controls); this.sets = all.map((genre) => ({ genre, mode: all.length > 1 ? MODE[genre] : null }));
-    this.hands = separateHands(s); this.input = this.hands.real;
+    this.hands = separateHands(s); this.input = this.hands.real; this.couch = new Couch(s, this.input, () => this.hands.demo);
     this.look = lookOf({ spec: s.spec });
     this.hud = Hud.of(canvas, this.input);
     this.still = new Still(s.engine);
@@ -106,10 +109,11 @@ export class GameScreens implements Screens {
   show(phase: Phase): void {
     const was = this.phase;
     this.phase = phase; this.stage.dataset['phase'] = phase;
-    if (phase === 'title' && was === 'title' && this.main) return; // the next demo began behind the title: whoever is in a menu stays there
+    if (phase === 'title' && was === 'title' && (this.main || this.couch.page)) return; // the next demo began behind the title: whoever is in a menu stays there
     this.closeAll();
     if (phase === 'play') {
-      this.sign(null); this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
+      // Several play with inputs of their own; this one works the menus.
+      this.sign(null); this.still.stop(); this.rest(this.couch.on); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
       if (was !== 'pause') { if (was !== 'loading') (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known()); }
       this.mouse(); this.asleep ??= keepAwake();
       return;
@@ -160,15 +164,16 @@ export class GameScreens implements Screens {
       const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);
     }
     if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
+    if (this.phase === 'title' && this.couch.page) { this.couch.page.frame(dt); return; }
     if (this.phase === 'title') {
       this.watchPads();
       if (this.woken) { this.woken = false; this.main?.model.focus('play'); }
       if (this.turns.step(dt, { busy: this.stack.length > 1, cut: !!this.s.run.over || this.s.phase !== 'title' })) this.turn(false);
       if (this.input.unsupportedPad !== this.odd) this.dressTitle();
     }
-    if (this.phase === 'pause') this.still.frame(dt);
+    if (this.phase === 'pause') { this.still.frame(dt); this.couch.seek(this.layer); }
     if (this.phase === 'over' && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes
-    this.hud.clicks = this.phase === 'play' && this.input.needsClick && !this.hud.asking;
+    this.hud.clicks = this.phase === 'play' && !!this.couch.mouse?.needsClick && !this.hud.asking;
   }
 
   // ---- screens ----------------------------------------------------------------------------------------------------------
@@ -176,17 +181,24 @@ export class GameScreens implements Screens {
     this.turns = new Turns(); this.sign('PLAY ▶');
     this.screen = div('screen title', `${art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', []))}<div class="attract" style="--s:${Math.max(0.66, Math.min(1, 21 / this.s.spec.title.length)).toFixed(2)}"><b>${escape(this.s.spec.title)}</b><span class="press"></span></div>`);
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
+    // For several at this device, one line for each way. How to play with others elsewhere is not our business: the page around the game starts that.
+    const ways = this.couch.ways, first = ways.length ? 'way0' : 'how';
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
-      { id: 'play', label: 'Play', onSelect: () => void this.go(false) },
+      { id: 'play', label: 'Play', onSelect: () => this.alone() },
+      ...(ways.length > 2 ? [{ id: 'way0', label: `2 to ${Math.max(...ways.map((w) => w.max))} players`, onSelect: () => this.which(ways) }] : ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) }))),
       { id: 'how', label: 'How to play', onSelect: () => this.how() },
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       { id: 'credits', label: 'Credits', onSelect: () => this.credits() },
     ] });
     // From the wide first row "down" means the first of the small ones, whatever lies nearest.
     const model = this.main.model, move = model.move.bind(model);
-    model.move = (dir, boxes) => { if (dir === 'down' && model.current.id === 'play') model.focus('how'); else move(dir, boxes); };
+    model.move = (dir, boxes) => { if (dir === 'down' && model.current.id === 'play') model.focus(first); else move(dir, boxes); };
     this.dressTitle(); this.finish(this.screen);
   }
+  /** More ways than the title has room for have a page of their own. */
+  private which(ways: readonly Way[]): void { const m = this.open({ title: 'Several players', className: 'page', items: [...ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) })), { id: 'back', label: 'Back', onSelect: () => m.close() }] }); }
+  private join(way: Way): void { if (this.busy) return; this.closeAll(); this.couch.ask(way, { root: this.layer, sound: (w) => this.sound(w), start: () => void this.go(false), back: () => this.title() }); }
+
   /** "Press X to start", with whatever the player holds. */
   private dressTitle(): void {
     const row = this.main?.el.querySelector<HTMLElement>('[data-id="play"]');
@@ -216,7 +228,10 @@ export class GameScreens implements Screens {
     const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, l)}</p>`).join('');
     const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
     const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; };
-    const keysOf = (s: ControlSet): string => this.used(s).map((id) => ({ g: actionGlyphs(this.input, id), t: label(id) })).filter((x) => x.g).slice(0, two ? 8 : 10).map((x) => row(x.g, escape(x.t))).join('');
+    const keysOf = (s: ControlSet, i = this.input): string => this.used(s).map((id) => ({ g: actionGlyphs(i, id), t: label(id) })).filter((x) => x.g).slice(0, two ? 8 : 10).map((x) => row(x.g, escape(x.t))).join('');
+    if (this.couch.on) { // everybody finds his own keys
+      this.sheet('How to play', `<div class="words">${lines}</div><div class="keys two">${this.s.run.seats.map((p) => this.sets.map((s) => `<section><h3 style="color:${p.color}">${escape(p.name)}${two ? `, ${CALLED[s.mode!].toLowerCase()}` : ''}</h3>${keysOf(s, p.input)}</section>`).join('')).join('')}</div>`, 'how'); return;
+    }
     const thumbsOf = (s: ControlSet): string => {
       const p = two ? this.plan(s, this.known(s), { throttleByItself: this.input.settings.touchAutoThrottle }) : this.thumbs?.plan, at = (a: string): string => (s.mode && this.input.idsIn(s.mode).includes(`${a}@${s.mode}`) ? `${a}@${s.mode}` : a);
       return (p?.stick ? row(glyph('drag'), `Left thumb: ${label(at(p.stick)).toLowerCase()}`) : '') + (p?.look ? row(glyph('drag'), 'Right thumb: look around') : '') + (p?.run ? row(glyph('swipeUp'), 'Push further: run') : '')
@@ -273,14 +288,14 @@ export class GameScreens implements Screens {
 
   private pause(): void {
     const m = this.open({ className: 'pause', items: [
-      { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.clip(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
+      { id: 'resume', label: 'Resume', onSelect: () => { this.couch.seek(this.layer); this.s.pause(false); } }, ...this.clip(), ...(this.couch.on ? [{ id: 'how', label: 'How to play', onSelect: () => this.how() }] : []), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       this.sure('restart', 'Restart', () => void this.go(false)), ...this.checkpoint(true), this.sure('quit', 'Quit', () => void this.go(true)),
     ], onBack: () => this.s.pause(false) });
-    m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
+    m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.couch.word()}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
   }
   private results(r: Results): void {
     const names = ENDING[this.look.style], counted = r.score !== undefined;
-    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
+    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4)), players: r.players, won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
     this.finish(this.screen);
@@ -344,7 +359,8 @@ export class GameScreens implements Screens {
 
   // ---- starting and stopping ------------------------------------------------------------------------------------------------
   /** Any other button on the title starts the game as well, unless a page lies on top of it. */
-  private any(): void { if (this.phase === 'title' && this.main && this.stack.length === 1 && !this.turns.away && !this.turns.waking) { this.sound('select'); void this.go(false); } }
+  private any(): void { if (this.phase === 'title' && this.main && this.stack.length === 1 && !this.turns.away && !this.turns.waking) { this.sound('select'); this.alone(); } }
+  private alone(): void { this.couch.leave(); void this.go(false); }
   private watchPads(): void {
     const list = navigator.getGamepads?.() ?? [];
     let start = false, touched = false;
@@ -358,7 +374,7 @@ export class GameScreens implements Screens {
   }
   /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
   private async go(demo: boolean, from: unknown = null): Promise<void> {
-    if (this.busy) return;
+    if (this.busy) return; if (demo) this.couch.leave();
     this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);
@@ -376,8 +392,13 @@ export class GameScreens implements Screens {
   private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on', 'blue'); }
   /** While a screen is open the game's own buttons rest and the mouse is free. */
   private rest(on: boolean): void { if (on === this.resting) return; this.resting = on; if (on) this.input.pushUi(); else this.input.popUi(); }
+  /** The mouse belongs to one of them: to whoever plays alone, and of several to the one who has the keyboard. */
   private mouse(): void {
-    if (this.mouseReady || typeof this.stage.requestPointerLock !== 'function' || !Object.values(actionsOf(this.s.spec)).some((a) => a?.mouse)) return;
+    if (typeof this.stage.requestPointerLock !== 'function' || !Object.values(actionsOf(this.s.spec)).some((a) => a?.mouse)) return;
+    if (!this.mouseReady) this.guardMouse(); const to = this.couch.mouse; if (to !== this.looks) { this.looks?.freeMouse(); this.looks = to; to?.captureMouse(this.stage); }
+  }
+  private looks: Input<any> | null = null;
+  private guardMouse(): void {
     const lock = this.stage.requestPointerLock.bind(this.stage);
     this.stage.requestPointerLock = async (o) => {
       // Laptops have both: while the mouse is captured every touch arrives at 0, 0. So the stage does not give itself away to a finger.
@@ -385,12 +406,12 @@ export class GameScreens implements Screens {
       // Resumed with Esc: asked while that key is still down, Chrome gives the mouse and takes it away again with the same press,
       // which pauses the game at once. It also keeps the key's release to itself, and the next Esc would do nothing.
       if (this.escape) await new Promise<void>((r) => { const up = (): void => { removeEventListener('keyup', up, true); clearTimeout(late); r(); }, late = setTimeout(up, 1500); addEventListener('keyup', up, true); });
-      if (this.input.mode === 'ui') throw new DOMException('a menu is open by now', 'NotAllowedError');
+      if ((this.couch.mouse ?? this.input).mode === 'ui') throw new DOMException('a menu is open by now', 'NotAllowedError');
       return lock(o);
     };
     // Esc frees the mouse, and Chrome may keep the key's release to itself. That whoever loses the mouse gets the pause menu is the input's business.
     document.addEventListener('pointerlockchange', () => { if (!document.pointerLockElement) this.escape = false; });
-    this.mouseReady = true; this.input.captureMouse(this.stage);
+    this.mouseReady = true;
   }
   /** The touch helpers that mean something in this game: a choice without any effect would only be in the way. */
   private assists(): Assist[] {
