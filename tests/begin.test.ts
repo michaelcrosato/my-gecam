@@ -27,11 +27,11 @@ describe('one world at a time', { timeout: 120000 }, () => {
     await s.begin(false); assert.deepEqual([s.tries, s.run.seed], [2, 2]); const title = parts().s; for (const seed of [1, 2]) { assert.equal(await title.begin(true), true); assert.deepEqual([title.run.seed, title.tries], [seed, 0], 'the title goes from world to world as ever'); }
   });
   test('a card without room gets everything back, and the world is made once more on a lighter engine; if that has no room either it is said', async () => {
-    for (const helps of [true, false]) {
+    for (const helps of [true, false, null]) { // null: the browser gives no second one at all
       const { s, log, shown } = parts(), given: string[] = [], bench = (name: string, room: boolean): any => { const b: any = Object.assign(new Bench(), { left: [], stops: false, within: false, fits() {}, piecemeal: Engine.prototype.piecemeal }); b.device.destroy = () => given.push(name); if (!room) b.warmUp = async () => { throw new CardFull('no room'); }; return b; };
-      const first = bench('the first', false), light = bench('the lighter one', helps); s.engine = first; s.lighter = async () => { given.push('another'); return light; }; let took = 0; s.onEngine = () => { took++; };
-      if (helps) { assert.equal(await s.begin(false), true); assert.deepEqual([shown, s.tries, s.run.engine === light], [['play'], 1, true]); } else { await assert.rejects(s.begin(false), CardFull); assert.deepEqual(shown, []); }
-      assert.deepEqual([given, took, log.filter((l) => l.endsWith('.1')).length], [['the first', 'another'], 1, 2], 'once, and the card is empty before'); assert.equal(s.engine, light);
+      const first = bench('the first', false), light = bench('the lighter one', !!helps); s.engine = first; s.lighter = async () => { given.push('another'); if (helps === null) throw new Error('no graphics card'); return light; }; let took = 0; s.onEngine = () => { took++; };
+      if (helps) { assert.equal(await s.begin(false), true); assert.deepEqual([shown, s.tries, s.run.engine === light], [['play'], 1, true]); } else { await assert.rejects(s.begin(false), CardFull, 'what is said is that the card is full'); assert.deepEqual(shown, []); }
+      assert.deepEqual([given, took, log.filter((l) => l.endsWith('.1')).length], [['the first', 'another'], helps === null ? 0 : 1, helps === null ? 1 : 2], 'once, and the card is empty before'); assert.equal(s.engine, helps === null ? first : light);
     }
   });
   test('a build that waits for what never comes is told so; one that has a lot to do is not', async () => {
