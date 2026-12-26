@@ -25,6 +25,10 @@ export function everyone<T extends object>(o: Round<T>): T {
       const said = (): Asked | undefined => { const q = all.find((q) => q.done); if (q && !settled) { settled = true; if (typeof q.value === 'string') each((p, s) => { if (!all[o.seats().indexOf(s)]?.done) p.answer(q.value); }); } return q; };
       return { get done(): boolean { return !!said(); }, get value() { return said()?.value ?? null; } };
     },
+    /** Each has a second picture of his own, and what is done with the one that comes back is done with all. */
+    inset: (...a) => {
+      const all = each((p) => p.inset(...a) as Record<PropertyKey, any>); return new Proxy(all[0]!, { set: (_, k, v) => all.every((x) => Reflect.set(x, k, v)), get: (t, k) => (typeof t[k] !== 'function' ? t[k] : k === 'cut' ? (change: () => void) => all.reduceRight<() => void>((go, x) => () => x.cut(go), change)() : (...b: unknown[]) => all.map((x) => x[k](...b))[0]) });
+    },
     note: (...a) => { const all = each((p) => p.note(...a) as Asked); return { get done() { return all.every((q) => q.done); } }; },
   };
   const plays = (x: unknown): boolean => o.seats().some(({ g: { player: p } }) => x === p || (!!x && (x === p.person || x === p.vehicle))), his = (who: unknown, s: Seat): unknown => (Array.isArray(who) && who.length > 0 && who.every(plays) ? s.g.player : who);

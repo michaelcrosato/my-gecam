@@ -149,7 +149,7 @@ export class Car implements Vehicle {
   get surge(): number { return this.body.ax / G; }
   /** Angle of the front wheels in degrees, right positive. */
   get steerAngle(): number { return this.wheel / RAD; }
-  get braking(): boolean { return this.running && (this.reversing ? this.controls.throttle > 0.05 : this.controls.brake > 0.03); }
+  get braking(): boolean { return this.running && (this.given ? this.stops : this.reversing ? this.controls.throttle > 0.05 : this.controls.brake > 0.03); }
   /** How hard the tyres slide, 0 rolling .. 1 fully gone, and on what. */
   get slide(): number { let s = 0; for (const w of this.body.wheels) if (w.load > 0) s = Math.max(s, Math.min(1, (w.slide - 0.9) * 0.9) * Math.min(1, w.vs / 2.5)); return Math.max(0, s); }
   get onGround(): boolean { return this.body.grounded > 0; }
@@ -209,15 +209,33 @@ export class Car implements Vehicle {
   private readonly said = [0, 0, 0, 1];
   take(): number[] {
     const b = this.body, c = this.controls, q = this.said, s = q[0]! * b.qx + q[1]! * b.qy + q[2]! * b.qz + q[3]! * b.qw < 0 ? -1 : 1, lights = this.lights, i = this.indicator; q[0] = b.qx * s; q[1] = b.qy * s; q[2] = b.qz * s; q[3] = b.qw * s; // never the other sign for the same attitude: one can count between two of them
-    return [b.px, b.py, b.pz, b.vx, b.vy, b.vz, ...q, b.wx, b.wy, b.wz, this.wheel / RAD, this.foot, b.brake, b.rpm, b.gear, (c.handbrake ? 1 : 0) | (this.honk > 0 ? 2 : 0) | (lights === 'low' ? 4 : lights === 'high' ? 8 : 0) | (i === 'left' || i === 'both' ? 16 : 0) | (i === 'right' || i === 'both' ? 32 : 0) | (this.wail ? 64 : 0) | (this.beacon ? 128 : 0) | (this.flashing ? 256 : 0) | (this.reversing ? 512 : 0) | (this.cold ? 1024 : 0), this.moved];
+    return [b.px, b.py, b.pz, b.vx, b.vy, b.vz, ...q, b.wx, b.wy, b.wz, this.wheel / RAD, this.foot, b.brake, b.rpm, b.gear, (c.handbrake ? 1 : 0) | (this.honk > 0 ? 2 : 0) | (lights === 'low' ? 4 : lights === 'high' ? 8 : 0) | (i === 'left' || i === 'both' ? 16 : 0) | (i === 'right' || i === 'both' ? 32 : 0) | (this.wail ? 64 : 0) | (this.beacon ? 128 : 0) | (this.flashing ? 256 : 0) | (this.reversing ? 512 : 0) | (this.cold ? 1024 : 0) | (this.braking ? 2048 : 0) | this.slips, this.moved];
   }
+  /**
+   * What its tyres and its sides do that one cannot see from how it moves, for other copies: the front wheels slide because it brakes 4096, the back ones 8192, wheels spin 16384; it scrapes along something
+   * on the left 32768, on the right 65536; wheels stand still 131072. Each for a tenth of a second longer than it is so: it comes and goes from step to step, and what is said of a car is taken only now and then.
+   */
+  private get slips(): number { let f = 0; for (let i = 0; i < 6; i++) if (this.g.time < this.slipped[i]!) f |= 4096 << i; return f; }
+  private readonly slipped = [-1, -1, -1, -1, -1, -1];
+  private slip(): void {
+    const b = this.body, v = Math.abs(b.speed), k = this.knock, R = this.slipped, until = this.g.time + 0.1; if (k.scrape > 1.5) R[(k.x - b.px) * b.rx + (k.z - b.pz) * b.rz < 0 ? 3 : 4] = until;
+    for (const w of b.wheels) if (w.load > 0 && w.slide > 1.05 && w.vs > 2) { const r = Math.abs(w.spin * w.radius); if (r > v + 1) R[2] = until; else if (r < v * 0.9) { R[w.front ? 0 : 1] = until; if (r < v * 0.25) R[5] = until; } }
+  }
+  /** Of a car that another copy moves: its brake lights are on. */
+  private stops = false;
   /** Held where another copy says it is, and nothing here throws it off: no springs, no drivers, no blows. */
   give(n: readonly number[], dt: number): void {
     const b = this.body, f = n[18]!, l = Math.hypot(n[6]!, n[7]!, n[8]!, n[9]!) || 1; this.rail = GIVEN; b.asleep = 0; if (n[19] !== this.put) { this.put = n[19]!; this.jumped = true; this.moved++; }
     b.px = n[0]!; b.py = n[1]!; b.pz = n[2]!; b.vx = n[3]!; b.vy = n[4]!; b.vz = n[5]!; b.qx = n[6]! / l; b.qy = n[7]! / l; b.qz = n[8]! / l; b.qw = n[9]! / l; b.wx = n[10]!; b.wy = n[11]!; b.wz = n[12]!; b.axes();
     this.wheel = n[13]! * RAD; this.foot = b.pull = n[14]!; b.brake = n[15]!; b.engine = (n[16]! * Math.PI) / 30; b.gear = n[17]!; b.hand = f & 1; this.controls = { steer: 0, throttle: n[14]!, brake: n[15]!, handbrake: !!(f & 1) };
-    if (f & 2) this.honk = Math.max(this.honk, 0.1); else if (this.honk > 0) this.honk -= dt; this.lamps = f & 8 ? 'high' : f & 4 ? 'low' : 'off'; this.indicator = (f & 48) === 48 ? 'both' : f & 16 ? 'left' : f & 32 ? 'right' : 'off'; this.wail = !!(f & 64); this.beacon = !!(f & 128); this.flashing = !!(f & 256); this.reversing = !!(f & 512); this.cold = !!(f & 1024);
-    const v = b.speed, W = this.g.world as unknown as World, side = Math.abs(b.slip), near = this.away < 60; for (const w of b.wheels) { w.spin = v / w.radius; w.turn += w.spin * dt; w.steer = w.front && !this.spec.tracks ? this.wheel : 0; if (near) feel(W, b, w, dt, false); w.load = near && !w.hit ? 0 : w.f0; w.up = 0; w.vs = side; w.slide = Math.max(side / (2 + Math.abs(v) * 0.07), f & 1 && !w.front && Math.abs(v) > 2 ? 1.6 : 0); } // slides as it goes sideways, or with the handbrake on
+    if (f & 2) this.honk = Math.max(this.honk, 0.1); else if (this.honk > 0) this.honk -= dt; this.lamps = f & 8 ? 'high' : f & 4 ? 'low' : 'off'; this.indicator = (f & 48) === 48 ? 'both' : f & 16 ? 'left' : f & 32 ? 'right' : 'off'; this.wail = !!(f & 64); this.beacon = !!(f & 128); this.flashing = !!(f & 256); this.reversing = !!(f & 512); this.cold = !!(f & 1024); this.stops = !!(f & 2048);
+    const v = b.speed, W = this.g.world as unknown as World, side = Math.abs(b.slip), near = this.away < 60, k = this.knock;
+    for (const w of b.wheels) { // slides as it goes sideways, or as its driver's copy says
+      const slips = !!(f & (w.front ? 4096 : 8192)), races = !slips && w.share > 0 && !!(f & 16384), pace = slips ? (f & 131072 ? 0 : 0.6) * v : races ? v + 5 : v; w.spin = pace / w.radius; w.turn += w.spin * dt; w.steer = w.front && !this.spec.tracks ? this.wheel : 0; if (near) feel(W, b, w, dt, false); w.load = near && !w.hit ? 0 : w.f0; w.up = 0;
+      if (near && w.hit) { w.cx = w.gx; w.cy = w.gy; w.cz = w.gz; } else { const low = b.cg, back = w.z - b.cz; w.cx = b.px + b.rx * w.x - b.ux * low + b.bx * back; w.cy = b.py + b.ry * w.x - b.uy * low + b.by * back; w.cz = b.pz + b.rz * w.x - b.uz * low + b.bz * back; } // where smoke rises and marks are left
+      w.vs = Math.hypot(pace - v, side); w.slide = Math.max(side / (2 + Math.abs(v) * 0.07), slips || races ? 1.6 : 0);
+    }
+    k.scrape = f & 98304 ? Math.abs(v) * 0.8 : Math.max(0, k.scrape - dt * 60); if (f & 98304) { at.set(this.plan.half * (f & 32768 ? -1 : 1), 0.5, this.plan.from * 0.5).applyQuaternion(turn.set(b.qx, b.qy, b.qz, b.qw)); k.x = b.px + at.x; k.y = b.py + at.y; k.z = b.pz + at.z; k.surface = 'metal'; }
     this.pose();
   }
   get given(): boolean { return this.rail === GIVEN; }
@@ -248,7 +266,7 @@ export class Car implements Vehicle {
       glass: within(f?.glass, 0, 1, was.glass), damage: within(f?.damage, 0, 1, was.damage), wrecked: f?.wrecked ? 1 : 0, flat: whole(f?.flat ?? -1, -1, 8), fuel: within(f?.fuel, 0, 1, was.fuel), tyres: within(f?.tyres, 0, 1, was.tyres) };
   }
   learn(f: ReturnType<Car['facts']>): void {
-    for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; this.fuel = f.fuel; if (f.tyres !== hundredths(this.tyres)) this.tyres = f.tyres; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
+    for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); this.crashes(d); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; this.fuel = f.fuel; if (f.tyres !== hundredths(this.tyres)) this.tyres = f.tyres; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
     if (f.wrecked && !this.wrecked) { this.wrecked = true; this.driving = null; }
   }
 
@@ -366,7 +384,7 @@ export class Car implements Vehicle {
     b.ox = b.oy = b.oz = 0; if (this.knock.speed > this.contact.speed) { this.contact.speed = this.knock.speed; this.contact.surface = this.knock.surface; this.contact.car = null; }
     if (this.knock.speed > 0.5) this.crash(this.knock.speed, this.knock.x, this.knock.y, this.knock.z, this.knock.nx, this.knock.ny, this.knock.nz);
     if (this.spec.bike) { const lie = this.wrecked || this.body.uy < 0.4 ? 1.36 * (this.lean < 0 ? -1 : 1) : clamp(Math.atan(b.ay / G) * 1.06, -0.86, 0.86); this.lean += (lie - this.lean) * (1 - Math.exp(-(this.wrecked ? 3 : 5.5) * dt)); }
-    this.pose();
+    this.pose(); if ((this.g as unknown as { link?: unknown }).link) this.slip();
   }
   // ---------------------------------------------------------------------------------- racing: rubber, petrol, air
   /** Metres that a set of tyres and a tank last at racing speed; 0 = for ever. A race with those rules sets them. */
@@ -430,6 +448,13 @@ export class Car implements Vehicle {
     if (this.jack || Math.abs(this.lifted) > 0.01) { this.lifted += (this.jack - this.lifted) * 0.12; this.object.position.y += Math.abs(this.lifted) * 0.085; this.object.quaternion.multiply(turn.setFromAxisAngle(NOSE, this.lifted * -0.075)); }
   }
 
+  /** A dent it has got at another copy: here one hears and sees the blow (feel.ts), unless something of this copy has just been the other side of it. */
+  private crashes(d: Dent): void {
+    const k = this.knock; if (!this.given || this.g.time - this.clashed < 0.9 || d.speed <= k.speed) return; this.object.updateWorldMatrix(true, false); at.set(d.x, d.y, d.z).applyMatrix4(this.object.matrixWorld); dir.set(d.nx, d.ny, d.nz).transformDirection(this.object.matrixWorld);
+    k.speed = d.speed; k.x = at.x; k.y = at.y; k.z = at.z; k.nx = dir.x; k.ny = dir.y; k.nz = dir.z; k.surface = 'metal';
+  }
+  /** When two vehicles last met here and this was one of them. @internal */
+  clashed = -9;
   /** Bodywork meets something at `speed` m/s; the normal points towards this vehicle. */
   crash(speed: number, x: number, y: number, z: number, nx: number, ny: number, nz: number): void {
     if (speed < 1.2 || this.given) return;

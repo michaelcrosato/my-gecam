@@ -267,6 +267,9 @@ message says of which step it speaks.
   for the next ten.
 - **Everybody moves himself**, on foot, at the wheel and at the stick, and says where he is and how often he has pressed what. What he wants of the world he asks for (`Wish`): this used, that hit, seen there
   at that moment, and whoever decides looks where it was then. If the rules change something that is his to say, his place, his light, his fear, it is found after the step and sent to him as an order.
+- **What his hands begin**, a blow, a magazine, a throw, a switch (`DEEDS`), is a counted list among his facts, and every copy does it there itself (`Weapons.does`): his body moves, it makes its noise, and
+  nothing comes of it. What tyres and flanks of a car do and one cannot see from how it moves, they slip, spin, scrape, goes as switches in its record, and a new dent is heard and seen as the crash it was.
+  To find what is still missing let the host's player do a thing once and a guest once, and compare what all copies let see and hear (`shared-guest.test.ts`): that way about thirty gaps came up at once.
 - **What a guest says is a claim**, for his page may be anybody's. It is granted if it can be true (`grant` in `core/link.ts`, `Weapons.credible`, `meets`, `throws`): he lives, was given what he shoots with and has fired it,
   is near enough, and a bullet gets there. What he says of himself and of his car is taken in as numbers within their bounds (`credible` of `Player`, `Car`, `Aircraft`), and goes on to the others as this copy's word.
 - **A copy that cannot keep up** lets steps go, who is told after a quarter of a second, who decides after one, and `Delay` follows: so nobody falls behind for good.

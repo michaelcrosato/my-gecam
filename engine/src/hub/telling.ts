@@ -92,7 +92,7 @@ export class Telling {
       const s = run.turn, o = (k === 'play' || k === 'speak') && s && a[1]?.at === undefined ? a[1] ?? {} : null; if (!o) return this.lasting('sound', raw[k](...a), k, a);
       const who = s!.g.player as unknown as Player, there = { ...o, at: who.figure?.object ?? who }, his = 1 << (s!.n - 1), all = run.seats.reduce((m, x) => m | (1 << (x.n - 1)), 0), back = raw[k](a[0], who.here ? o : there);
       this.lasting('sound', back, k, [a[0], o], his); if (all !== his) this.tell?.('sound', all & ~his, k, [a[0], there]); return back;
-    } : null)) as Game['sound'];
+    } : null), (k, v) => { if (k === 'wears') this.tell?.('sound', 0, '=wears', [v]); }) as Game['sound'];
   }
   /** Something the game hangs into the scene itself: a lamp of its own, a mesh without a body. */
   private get scene(): Scene {
@@ -110,9 +110,10 @@ export class Telling {
     return this.part(raw, (r, k) => {
       if (part === 'cam' && k === 'cut') return (change: () => void) => { tell('cam', seat, 'cut<', []); try { return r.cut(change); } finally { tell('cam', seat, 'cut>', []); } };
       if (part === 'ui' && HERE.ui.has(k as never)) return (...a: unknown[]) => { if (this.plays) if (a.some((x) => typeof x === 'function')) this.late('ui', k); else tell(part, seat, k, a); return r[k](...a); };
+      if (part === 'cam' && k === 'inset') return (...a: unknown[]) => { const no = (): void => { if (this.plays) this.lacks('the second picture of g.cam.inset() is moved or switched by the rules: players elsewhere do not see that. Do it in show().'); }; no(); return this.part(r.inset(...a), (x, j) => (...b) => { no(); return x[j](...b); }, no); };
       if (part === 'input' && k === 'look') return (...a: unknown[]) => { this.lacks('g.input.look() is read by the rules: of a player elsewhere it is always 0. Ask where he looks: p.heading and p.pitch.'); return r[k](...a); };
       return said.has(k) ? (...a: unknown[]) => { tell(part, seat, k, a); return r[k](...a); } : null;
-    }, (k, v) => { if (part === 'cam' && (SETS.cam as ReadonlySet<string>).has(k)) tell('cam', seat, `=${k}`, [v]); });
+    }, (k, v) => { if (part === 'cam' && k === 'holder' && v && this.plays) this.lacks('g.cam.holder = ... is set by the rules: the camera of a player elsewhere stays with him. Set it in show().'); if (part === 'cam' && (SETS.cam as ReadonlySet<string>).has(k)) tell('cam', seat, `=${k}`, [v]); });
   }
   private all: { cam?: Any; ui?: Any } = {};
   /** What the game says while it is nobody's turn goes to every camera and every screen, as `everyone` does it for the run itself. */

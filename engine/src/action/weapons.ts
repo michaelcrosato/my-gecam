@@ -8,7 +8,7 @@ import { HOLDS } from '../camera/motion.ts';
 import { TriggerEffect } from '../input/dualsense-protocol.ts';
 import type { Prefab } from '../props/load.ts';
 import type { Fx } from './fx.ts';
-import { type Gun, GUNS, TOOLS } from './guns.ts';
+import { DEEDS, type Gun, GUNS, TOOLS } from './guns.ts';
 import { type ArmModel, fist, type HandPlace, openHand } from './hands.ts';
 import type { Player } from './player.ts';
 import { dressed, sleevesOf } from './sleeves.ts';
@@ -21,6 +21,8 @@ const ALSO: Record<string, string> = { gun: 'pistol', handgun: 'pistol', beretta
 /** How deep a bullet of energy 1 goes, metres. What is not listed stops it. */
 /** Small things that are gone when they are hit. */
 const BURSTS = /bottle|glass|jar|vase|bulb/;
+/** Small noises of the hands: a switch, a radio, the button of a camcorder. */
+const NOISES = { switch: ['torch_switch', 0.8], talk: ['radio_signals', 0.6], film: ['camcorder_beep', 0.6] } as const;
 const DEEP: Partial<Record<Surface, number>> = { glass: 0.05, cloth: 0.4, leaves: 0.6, grass: 0.3, carpet: 0.05, wood: 0.055, tile: 0.012, snow: 0.35, water: 0.5, metal: 0.0022, flesh: 0.16, concrete: 0.012 };
 
 interface Carried { id: string; thing: Thing; gun: Gun | null; rounds: number; spare: number; /** Of somebody at another machine: as many as he can have left, by what he was given and has fired. */ most: number; glow: ((on: number) => void) | null; charge: number }
@@ -323,8 +325,7 @@ export class Weapons implements WeaponsPart {
     if (this.has('melee') && I.consume('melee', 0.15) && !busy) this.blow(c, gun ? 30 : 34, gun ? 'thrust' : 'swing');
     if (this.grenades && this.has('grenade')) { I.quiet = true; const throws = I.consume('grenade', 0.15); I.quiet = false; if (throws && !busy) this.lob(); }
     if (this.bag.length > 1 && !busy) { const turn = (this.has('nextWeapon') && I.consume('nextWeapon', 0.15) ? 1 : 0) - (this.has('previousWeapon') && I.consume('previousWeapon', 0.15) ? 1 : 0); if (turn) this.next = this.bag[(this.bag.indexOf(c) + turn + this.bag.length) % this.bag.length]; }
-    // Smoke still comes out of a hot barrel.
-    if (gun && this.heat > 0.35 && this.wait <= 0 && (this.smoke -= dt) <= 0) { this.smoke = 0.07; if (hands?.point('muzzle', v0) || this.fromBody('muzzle', v0)) this.fx.wisp(v0, Math.min(1, this.heat * 0.7)); }
+    if (gun) this.smokes(dt);
     this.body(want, run);
     if (hands) {
       hands.aim = ease(this.aiming) * (1 - this.near); hands.run += ((run && !this.act ? 1 : 0) - hands.run) * Math.min(1, dt * 7);
@@ -333,9 +334,26 @@ export class Weapons implements WeaponsPart {
   }
   /** One step of hands at another machine: what they hold, where it points, and the shots that were heard of. */
   private shown(dt: number, p: Player, c: Carried | null): void {
-    this.wait = Math.max(0, this.wait - dt); this.heat = Math.max(0, this.heat - dt * 0.55); this.change(dt); this.lamp(this.g.input, false); this.draw(dt); if (!p.alive || !this.now) return;
-    this.aiming = clamp(this.aiming + (p.aiming ? dt * 5.5 : -dt * 6.5), 0, 1); if (c?.gun && p.due > 0 && this.wait <= 0.03) { p.due--; const n = p.shots, at = p.heading; c.rounds++; this.blank = true; try { this.pullTrigger(c, c.gun); } finally { this.blank = false; p.shots = n; p.heading = at; } } // where the kick has turned him he says himself else if (!c?.gun) p.due = 0;
+    this.wait = Math.max(0, this.wait - dt); this.heat = Math.max(0, this.heat - dt * 0.55); this.change(dt); this.lamp(this.g.input, false); this.draw(dt); if (!p.alive) { this.act = null; return; } this.goes(dt); if (!this.now) { this.body(0, false); return; }
+    this.aiming = clamp(this.aiming + (p.aiming ? dt * 5.5 : -dt * 6.5), 0, 1); if (c?.gun && p.due > 0 && this.wait <= 0.03) { p.due--; const n = p.shots, at = p.heading; c.rounds++; this.blank = true; try { this.pullTrigger(c, c.gun); } finally { this.blank = false; p.shots = n; p.heading = at; } } // where the kick has turned him he says himself
+    if (!c?.gun) p.due = 0; else this.smokes(dt);
     this.body(p.aiming ? 1 : 0, p.speed > 3.1);
+  }
+  /** Smoke still comes out of a hot barrel. */
+  private smokes(dt: number): void { if (this.heat > 0.35 && this.wait <= 0 && (this.smoke -= dt) <= 0) { this.smoke = 0.07; if (this.hands?.point('muzzle', v0) || this.fromBody('muzzle', v0)) this.fx.wisp(v0, Math.min(1, this.heat * 0.7)); } }
+  /** His hands begin something: whoever sees or hears him from another copy is told, and does it there as well (`does`). */
+  private begins(what: (typeof DEEDS)[number]): void { if (!this.blank) (this.g.player as unknown as Player).did.add(what); }
+  /** Somebody at another machine has begun it: here his body moves the same way and it makes the same noise. Nothing comes of it here; whom a blow has met and what is left in his gun is told by itself. @internal */
+  does(what: string): void {
+    const c = this.now, was = this.blank; this.blank = true; try {
+      if (what === 'reload') { if (c?.gun) { this.act = null; this.reload(c, c.gun); } } else if (what === 'thrust' || what === 'swing') { if (c) this.blow(c, 30, what); } else if (what === 'throw') this.pin();
+      else if (what === 'click') { if (c) this.click(c); } else if (Object.hasOwn(NOISES, what)) this.noise(what as keyof typeof NOISES);
+    } finally { this.blank = was; }
+  }
+  /** The rest of it: what is heard on the way, the case that flies out, what the blow strikes. How many are left in the gun stays as he has said. */
+  private goes(dt: number): void {
+    const a = this.act, c = this.now; if (!a) return; a.t += dt; const { rounds, spare } = c ?? { rounds: 0, spare: 0 }, was = this.blank; this.blank = true;
+    try { while (a.at?.length && a.t >= a.at[0]![0]) a.at.shift()![1](); if (a.t >= a.seconds && this.act === a) { this.act = null; a.done?.(); } } finally { this.blank = was; if (c) { c.rounds = rounds; c.spare = spare; } }
   }
   /**
    * Something solid nearer than muzzle or torch reach: the arms fold, in about 0.15 s, before anything goes into the wall. The same for people with
@@ -387,7 +405,7 @@ export class Weapons implements WeaponsPart {
   /** The same with a body: the person holds it, and points it where the player looks. A torch goes into the free hand. */
   private body(want: number, run: boolean): void {
     const p = this.g.player, who = p.person, c = this.now; if (!who) return;
-    const lit = p.torch.on && !(c && /^torch/.test(c.id)) ? this.torchThing : null, main = c?.thing ?? lit, side = c && c.thing.kind !== 'long' ? lit : null;
+    const lit = p.torch.on && !this.onCamera && !(c && /^torch/.test(c.id)) ? this.torchThing : null, main = c?.thing ?? lit, side = c && c.thing.kind !== 'long' ? lit : null;
     if (this.hung !== (main?.object ?? null)) { this.hands?.take(null); this.hung = main?.object ?? null; who.hold(this.hung, 'right'); }
     if (this.hungLeft !== (side?.object ?? null)) { this.hungLeft = side?.object ?? null; who.hold(this.hungLeft, 'left'); }
     if (!main) return;
@@ -426,7 +444,7 @@ export class Weapons implements WeaponsPart {
     if (gun.action === 'pump' || gun.action === 'hand') this.cycle(gun);
   }
   private eject(gun: Gun, soft = 1): void { const at = new Vector3(); if (this.hands?.point('eject', at)) { const f = this.hands.world(new Vector3(0, 0, 1)), s = this.hands.world(new Vector3(-1, 0.25, 0)).normalize(); this.casing(gun, at, f, s, soft); } else if (this.fromBody('eject', at)) { const l = this.line(); this.casing(gun, at, l.dir, undefined, soft); } else { const l = this.line(); this.casing(gun, l.from.clone().addScaledVector(l.dir, 0.4).add(new Vector3(0, -0.15, 0)), l.dir, undefined, soft); } }
-  private click(c: Carried): void { this.recoilClick(); this.fx.sound('gun_dry', this.close, { gain: 0.9 }); this.g.input.rumble({ weak: 0.25, seconds: 0.03 }); this.g.log(`click: ${c.id} is empty`); }
+  private click(c: Carried): void { this.begins('click'); this.recoilClick(); this.fx.sound('gun_dry', this.close, { gain: 0.9 }); this.g.input.rumble({ weak: 0.25, seconds: 0.03 }); this.g.log(`click: ${c.id} is empty`); }
   private recoilClick(): void { this.hands?.kick(0, -0.25, 0, 0); }
 
   /** Pump or bolt after a shot. */
@@ -444,7 +462,7 @@ export class Weapons implements WeaponsPart {
 
   private reload(c: Carried, gun: Gun): void {
     if (this.act || c.spare <= 0 || c.rounds >= gun.rounds) return;
-    const h = this.hands, empty = c.rounds === 0, ear = () => this.close;
+    const h = this.hands, empty = c.rounds === 0, ear = () => this.close; this.begins('reload');
     try { (this.g.player.person as any)?.act?.('reload', { seconds: gun.feed === 'shells' ? gun.reload * Math.min(gun.rounds - c.rounds, c.spare) : gun.reload }); } catch { /* bodies without that movement */ }
     this.g.log(`reload: ${c.id}`);
     if (gun.feed === 'shells') {
@@ -484,11 +502,11 @@ export class Weapons implements WeaponsPart {
 
   // ------------------------------------------------------------------------------------------------ blows, grenades, tools
   private blow(c: Carried, damage: number, how: 'thrust' | 'swing'): void {
-    this.play('punch'); const heavy = TOOLS[c.id]?.damage, s = how === 'swing' ? 0.62 : 0.46; this.fx.sound('cloth_move', this.close, { gain: 0.7 });
+    this.begins(how); this.play('punch'); const heavy = TOOLS[c.id]?.damage, s = how === 'swing' ? 0.62 : 0.46; this.fx.sound('cloth_move', this.close, { gain: 0.7 });
     this.act = { name: 'blow', t: 0, seconds: s, at: [[s * 0.36, () => this.land(heavy ?? damage, how)]], run: (f, _t, k) => { const wind = hill(k, 0, 0.22, 0.24, 0.36), go = hill(k, 0.24, 0.42, 0.5, 1); f.pose = how === 'swing' ? [0.1 * wind - 0.24 * go, 0.14 * wind - 0.02 * go, 0.12 * wind - 0.22 * go, 38 * wind - 62 * go, -34 * wind + 58 * go, 20 * wind - 48 * go] : [-0.05 * go, 0.03 * wind + 0.05 * go, 0.09 * wind - 0.24 * go, 10 * wind + 16 * go, 8 * wind - 30 * go, -30 * go]; } };
   }
   /** A worn body makes the movement too. */
-  private play(name: string): void { try { (this.g.player.person as any)?.act?.(name); } catch { /* bodies that do not know it */ } }
+  private play(name: string): void { try { (this.g.player.person as any)?.acts?.(name); } catch { /* bodies that do not know it */ } }
   private land(damage: number, how: 'thrust' | 'swing'): void {
     const g = this.g, l = this.line(), p = g.player, own = [p.person, p.person?.object].filter(Boolean); let h: Hit | null = null;
     for (const a of [0, 9, -9, 18, -18]) { const d = l.dir.clone().applyAxisAngle(UP, a * RAD), x = g.world.ray(l.from, d, how === 'swing' ? 1.75 : 1.4, { ignore: own }); if (x && (!h || (x.person && !h.person))) h = x; }
@@ -503,10 +521,10 @@ export class Weapons implements WeaponsPart {
 
   private lob(): void {
     const c = this.bag.find((x) => x.id === 'grenade'); if (!c || c.rounds + c.spare <= 0) return;
-    const inHand = this.now === c; this.play('throw');
-    this.fx.sound('grenade_pin', this.close, { gain: 1 }); this.g.log('grenade thrown');
+    const inHand = this.now === c; this.begins('throw'); this.pin();
     this.act = { name: 'throw', t: 0, seconds: 1.05, at: [[0.56, () => { if (c.rounds > 0) c.rounds--; else c.spare--; if (!c.rounds && c.spare) { c.spare--; c.rounds = 1; } this.release(); if (inHand && !c.rounds) { this.bag = this.bag.filter((x) => x !== c); this.next = this.bag[0] ?? null; } }]], run: (f, t) => { if (inHand) { const w = hill(t, 0, 0.34, 0.4, 0.56), go = hill(t, 0.42, 0.58, 0.66, 1); f.pose = [0.08 * w - 0.1 * go, 0.2 * w + 0.16 * go, 0.26 * w - 0.34 * go, 50 * w - 40 * go, 0, 0]; } else { f.pose = [0.06, -0.12, 0.05, -14, 0, 0].map((x) => x * hill(t, 0, 0.18, 0.78, 1.05)) as Frame['pose']; f.left.camera = true; f.left.away = hill(t, 0.02, 0.2, 0.8, 1.05); f.left.place = { fingers: [0.15, 0.4, -1], palm: [0.5, 0, -1] }; const w = ramp(t, 0.1, 0.4), go = ramp(t, 0.42, 0.6); f.left.at.set(-0.26 + 0.16 * go, -0.3 + 0.24 * w + 0.02 * go, -0.18 + 0.1 * w - 0.42 * go); f.left.grip = go > 0.6 ? openHand() : fist(); f.left.close = go > 0.6 ? 1 : 0.6; } } };
   }
+  private pin(): void { this.play('throw'); this.fx.sound('grenade_pin', this.close, { gain: 1 }); this.g.log('grenade thrown'); }
   private release(): void {
     const l = this.line(), v = l.dir.clone().multiplyScalar(12.5), side = new Vector3().crossVectors(l.dir, UP).normalize(), from = l.from.clone().addScaledVector(l.dir, 0.45).addScaledVector(side, -0.12); v.y += 4.2; v.add((this.g.player as unknown as Player).velocity);
     if (follows(this.g)) ((this.g as any).link as Link).ask('throw', this.g.player.n, from.x, from.y, from.z, v.x, v.y, v.z); else tells(this.g, 'throw', this.g.player.n, from, v); this.thrown(from, v);
@@ -534,8 +552,8 @@ export class Weapons implements WeaponsPart {
     if (use === 'swing') { if (fire && I.consume('fire', 0.15) && !this.act) this.blow(c, TOOLS[c.id]?.damage ?? 34, 'swing'); return; }
     if (use === 'throw') { if (fire && I.consume('fire', 0.15) && !this.act) this.lob(); return; }
     if (h) h.use += ((held && use !== 'film' && use !== 'light' ? 1 : 0) - h.use) * Math.min(1, dt * 8);
-    if (use === 'talk') { if (fire && (I.pressed('fire') || I.released?.('fire')) && c.id === 'radio') this.fx.sound('radio_signals', this.close, { gain: 0.6 }); return; }
-    if (use === 'film') { if (fire && I.consume('fire', 0.15)) this.fx.sound('camcorder_beep', this.close, { gain: 0.6 }); return; }
+    if (use === 'talk') { if (fire && (I.pressed('fire') || I.released?.('fire')) && c.id === 'radio') this.noise('talk'); return; }
+    if (use === 'film') { if (fire && I.consume('fire', 0.15)) this.noise('film'); return; }
     if (use === 'spray' && held && c.charge > 0) {
       c.charge -= dt / 14; this.spray += dt * 34; const l = this.line(), from = l.from.clone().addScaledVector(l.dir, 0.5); h?.place(); if (h?.root.visible) from.copy(h.where).add(v0.set(0.1, -0.2, -0.62).applyQuaternion(h.root.quaternion));
       const d = l.from.clone().addScaledVector(l.dir, 4).sub(from).normalize(); while (this.spray > 1) { this.spray--; this.fx.powder(from, d); }
@@ -543,10 +561,14 @@ export class Weapons implements WeaponsPart {
     } else if (use === 'spray') this.g.input.hum('spray', 0, 0);
   }
 
+  private noise(what: keyof typeof NOISES): void { this.begins(what); const [id, gain] = NOISES[what]; this.fx.sound(id, this.close, { gain }); }
+
   // ------------------------------------------------------------------------------------------------ light in the hand
+  /** Is the player's lamp the small one on his camera (action/player.ts)? Then nothing shines from his hand, unless he holds a torch as well. */
+  private get onCamera(): boolean { return this.g.player.torch.at === 'camera' && !(this.now && /^torch/.test(this.now.id)); }
   private lamp(I: any, can: boolean): void {
-    const p = this.g.player, c = this.now, own = !!c && /^torch/.test(c.id), t = p.torch, hands = this.hands;
-    if (can && this.has('light') && (own || this.torchThing || this.usesTorch) && (I.consume('light', 0.15) || (own && this.has('fire') && I.consume('fire', 0.15)))) { if (t.on || t.battery > 0) t.on = !t.on; this.fx.sound('torch_switch', this.close, { gain: 0.8 }); }
+    const p = this.g.player, c = this.now, own = !!c && /^torch/.test(c.id), t = p.torch, hands = this.hands; if (this.onCamera) { this.beam.shine(0, 0); return; }
+    if (can && this.has('light') && (own || this.torchThing || this.usesTorch) && (I.consume('light', 0.15) || (own && this.has('fire') && I.consume('fire', 0.15)))) { if (t.on || t.battery > 0) t.on = !t.on; this.noise('switch'); }
     if (t.on || (p as any).hasTorch) this.usesTorch = true;
     // A torch of its own when the hands hold something else, or nothing.
     if (this.usesTorch && !own && !this.torchThing) { const a = (this.g as any).assets, id = ['torch', 'torch_old'].find((x) => a.source.items[x] && a.has(x)); if (id) { this.torchThing = makeThing(id + ' ', a.get(id, 'model', 'weapons'), 0.8); this.torchGlow = lens(this.torchThing.object); } }
@@ -561,7 +583,7 @@ export class Weapons implements WeaponsPart {
   /** Once per picture: the hands go where the camera has gone, and the light with them. */
   frame(): void {
     const h = this.hands, p = this.g.player; h?.place();
-    if (!p.torch.on) return;
+    if (!p.torch.on || this.onCamera) return;
     this.point(); this.clear(this.beam.position);
   }
   /**
