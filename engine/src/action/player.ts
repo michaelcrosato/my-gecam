@@ -4,7 +4,7 @@ import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { goneFrom, type Link, numbered, type Shape, Tally, type Things } from '../core/link.ts';
-import { driverOf, inNameOf, playersOf, type Seat } from '../core/seats.ts';
+import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
 import { beside, footing } from '../people/footing.ts';
@@ -215,7 +215,7 @@ export class Player implements PlayerPart {
   /** Into the seat. A camera of his own changes over with a cut; whoever else films goes on filming. Somebody who sits there dead, or is out, is pulled out of it, to where he who wants it has stood. */
   private enter(b: Boarding): void {
     const at = this.position.clone(), facing = this.heading, by = driverOf(this.g, b.v), cam = this.g.cam as any, h = cam.holder, own = !h || h.own === true;
-    const go = (): void => { if (by && by !== this) inNameOf(this.g, by, () => { by.stepOut(b, at, facing); this.g.log(`${this.name} pulls him out of the seat`); }); if ('flight' in b.v) this.fly(b.v); else this.drive(b.v, { gears: b.gears }); if (own) this.seat(b.v); };
+    const go = (): void => { if (by && by !== this) (this.g as any).as(by, () => { by.stepOut(b, at, facing); this.g.log(`${this.name} pulls him out of the seat`); }); if ('flight' in b.v) this.fly(b.v); else this.drive(b.v, { gears: b.gears }); if (own) this.seat(b.v); };
     this.before.set(b.v, { film: own ? null : h, how: own ? (Object.keys(HOLDS) as HoldId[]).find((k) => HOLDS[k] === h?.motion?.spec) ?? 'hand' : this.before.get(b.v)?.how ?? 'hand' });
     if (own) cam.cut(go); else go();
     (this.g.fx as any).sound('car_door_in', this.g.cam.position, { gain: 0.9 });

@@ -111,7 +111,7 @@ export class Session {
   private building = false;
   /** Steps in a row that failed, demos in a row that could not go on, and what was already reported. */
   private bad = 0;
-  /** Seconds the pictures of a divided screen have come too slowly. */
+  /** Seconds in which the card has not finished what it was given a fiftieth of a second ago, for a divided screen. How many pictures the screen itself shows says nothing about the card: there are some of 30 and of 48. */
   private late = 0;
   private flops = 0;
   private told = new Set<string>();
@@ -183,8 +183,8 @@ export class Session {
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
     this.state = this.guard('build', () => this.spec.build(g)); this.dev.built(); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
-    this.seated(); this.spectators.clear(); this.run.onOut = () => this.watches(); this.watches(); void g.cam; void g.ui; void g.sound; this.run.films();
-    this.engine.use('game', { step: (dt) => { this.watches(); this.update(dt); } }, 0); this.engine.use('tally', new Tally(this.run), 11);
+    this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
+    this.watches(); this.engine.use('game', { step: (dt) => { this.watches(); this.update(dt); } }, 0); this.engine.use('tally', new Tally(this.run), 11);
     this.bots = []; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
@@ -218,7 +218,7 @@ export class Session {
    * Whoever is out watches the others, where each has a picture of his own: somebody films the next one for him who is still in it, or he flies along with his car. Asked in every step:
    * that one gets into a car, or out of it, or is out as well. A camera that the game has given him meanwhile stays his.
    */
-  private watches(): void {
+  private watches(_out?: Seat): void {
     const { run, spectators } = this; if (!run.apart) return; const left = (run.players as readonly Player[]).filter((p) => !p.out), next = left.find((p) => p.alive) ?? left[0];
     for (const s of run.seats) {
       if (s.out === null) continue; const cam = s.g.cam as unknown as Cam, w = spectators.get(s), who = w && !w.who.out ? w.who : next, what = who && (who.vehicle ?? who.figure); if (!what || what === w?.what || (w && cam.holder !== w.by)) continue;
@@ -343,7 +343,7 @@ export class Session {
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   private watch(dt: number): void {
     if (document.hidden || dt >= 0.1 || this.round) return;
-    if (this.engine.panes.length > 1) { // two seconds in which the card has not finished what it was given a fiftieth of a second ago, however many pictures the screen shows: from then on the panes take turns
+    if (this.engine.panes.length > 1) { // two seconds below fifty pictures: from then on the panes take turns
       if (this.phase !== 'play') return; const slow = dt > 1 / 50; this.late = this.drawing > (slow ? 0 : 1) || (slow && this.cpuMs > 14) ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
     }
     if (this.engine.low || this.settings.value.detail === 'full') return;

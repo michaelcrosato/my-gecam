@@ -4,12 +4,12 @@ A game for one stays as it is; playing together extends it. Name the ways, and t
 ```ts
 export default game({ title: 'WARRANT', controls: 'shooter', together: 'split-screen co-op 2, same-screen versus 2-4', ... })
 ```
-**Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8, though most browsers show four controllers: with the keyboard, or both its sides, five or six can play. (`shared-world`, online in one world, is not finished: leave it out.)
+**Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8. (`shared-world`, online in one world, is not finished: leave it out.)
 **How** `co-op` `versus` `other`. **How many** `2` or `2-4`. Then `g.play` is `{ where: 'split-screen', how: 'co-op', online: false }`; alone `where` is `'alone'` and `how` null: `if (g.play.how === 'versus') ...`.
 Racing each other online, each in a copy of his own, comes by itself (`./gecam help hub`): there `where` is `'ghost'`, `'parallel'` or `'moments'`, and `g.players` is one.
 
 A page on which everybody presses a button to take a seat (a controller each, one may take the keyboard), names and colours, "RED: the controller is gone", pause by anybody, results with everybody's
-name: all there. Do not build it.
+name: all there. Do not build it. (Most browsers show four controllers: with the keyboard, or both its sides, five or six can play at one device.)
 
 ## Rules for several
 `g.players` is everybody. Alone it is a list of one, so what goes through it holds for one as well.

@@ -11,6 +11,8 @@ interface Asked { readonly done: boolean; readonly value?: string | null }
  */
 export function everyone<T extends object>(o: Round<T>): T {
   const each = <R>(fn: (p: any, s: Seat) => R): R[] => o.seats().map((s) => o.as(s, () => fn(o.part(s), s))), first = (): any => o.part(o.seats()[0]!);
+  /** A thing of which each has one, and what one changes on it is changed on all: `g.cam.lampObject.flicker = 1`. */
+  const things: Record<string, () => object> = { lampObject: () => { const all = each((p) => p.lampObject as object); return new Proxy(all[0]!, { get: (t, k) => { const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; }, set: (_, k, v) => all.every((t) => Reflect.set(t, k, v)) }); } };
   /** Calls of their own kind: a cut changes the world once and every picture; the others look for the best answer, or wait for one. */
   const own: Record<string, (...a: any[]) => unknown> = {
     cut: (change: () => void) => o.seats().reduceRight<() => void>((go, s) => () => o.as(s, () => (o.part(s) as any).cut(go)), () => o.as(null, change))(),
@@ -25,8 +27,6 @@ export function everyone<T extends object>(o: Round<T>): T {
     },
     note: (...a) => { const all = each((p) => p.note(...a) as Asked); return { get done() { return all.every((q) => q.done); } }; },
   };
-  /** A thing of which each has one, and what one changes on it is changed on all: `g.cam.lampObject.flicker = 1`. */
-  const things: Record<string, () => object> = { lampObject: () => { const all = each((p) => p.lampObject as object); return new Proxy(all[0]!, { get: (t, k) => { const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; }, set: (_, k, v) => all.every((t) => Reflect.set(t, k, v)) }); } };
   const calls = new Map<PropertyKey, (...a: unknown[]) => unknown>();
   return new Proxy({} as T, {
     get(_, k) {
