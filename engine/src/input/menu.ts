@@ -11,6 +11,8 @@ interface Base {
   /** One line shown while the item has the focus. */
   hint?: string;
   disabled?: boolean;
+  /** Nothing can be done with it here, and this line under its name says what would have to happen first. Grey, and passed over like a disabled one. */
+  locked?: string;
   /** Places the item over the picture instead of in the list, 0..1 from the top left. For doors, monitors, map marks. */
   at?: { x: number; y: number };
 }
@@ -54,6 +56,7 @@ export class Repeater {
   }
 }
 
+const shut = (i: MenuItem): boolean => !!i.disabled || !!i.locked;
 /** Focus and values, without any drawing. Use it alone for menus inside the picture (a camcorder's own display). */
 export class MenuModel {
   readonly items: MenuItem[];
@@ -71,7 +74,7 @@ export class MenuModel {
       if (i.kind === 'toggle' && typeof i.value !== 'boolean') throw new InputError(`Toggle "${i.id}" has value ${JSON.stringify(i.value)}.`, 'Give value: true or value: false.');
       if (i.kind === 'choice' && !(i as ChoiceItem).options?.some((o) => o.value === i.value)) throw new InputError(`Choice "${i.id}" has value ${JSON.stringify(i.value)}, which is not one of its options.`, `Use one of: ${list(((i as ChoiceItem).options ?? []).map((o) => o.value))}, written as options: [{ value: 'a', label: 'A' }].`);
     }
-    this.items = [...items]; this.index = Math.max(0, this.items.findIndex((i) => !i.disabled));
+    this.items = [...items]; this.index = Math.max(0, this.items.findIndex((i) => !shut(i)));
   }
   get current(): MenuItem { return this.items[this.index]!; }
   item(id: string): MenuItem {
@@ -79,12 +82,12 @@ export class MenuModel {
     if (!i) { const n = nearest(id, this.items.map((x) => x.id)); throw new InputError(`This menu has no item "${id}".`, n ? `Write "${n}".` : `Items: ${list(this.items.map((x) => x.id))}.`); }
     return i;
   }
-  focus(id: string): void { const i = this.items.indexOf(this.item(id)); if (i !== this.index && !this.items[i]!.disabled) { this.index = i; this.onChange('focus'); } }
+  focus(id: string): void { const i = this.items.indexOf(this.item(id)); if (i !== this.index && !shut(this.items[i]!)) { this.index = i; this.onChange('focus'); } }
   /** boxes: where items are on screen; without them the list order counts. */
   move(dir: Dir, boxes?: ReadonlyMap<string, Box>): void {
     const c = this.current;
-    if ((dir === 'left' || dir === 'right') && c.kind && c.kind !== 'button' && !c.disabled) { this.adjust(dir === 'right' ? 1 : -1); return; }
-    const open = this.items.filter((i) => !i.disabled);
+    if ((dir === 'left' || dir === 'right') && c.kind && c.kind !== 'button' && !shut(c)) { this.adjust(dir === 'right' ? 1 : -1); return; }
+    const open = this.items.filter((i) => !shut(i));
     const here = boxes?.get(c.id);
     if (here) {
       const others = open.filter((i) => i !== c && boxes!.has(i.id)).map((i) => ({ id: i.id, box: boxes!.get(i.id)! }));
@@ -109,7 +112,7 @@ export class MenuModel {
   }
   accept(): void {
     const c = this.current;
-    if (c.disabled) return;
+    if (shut(c)) return;
     if (c.kind === 'toggle') this.setValue(c.id, !c.value); else if (c.kind === 'choice') this.adjust(1); else if (c.kind !== 'slider') (c as ButtonItem).onSelect?.();
   }
 }
@@ -184,12 +187,12 @@ export class Menu {
       // Only a mouse that really moved takes the focus; a menu that opens under a resting pointer does not jump.
       r.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) this.model.focus(it.id); if (this.drag === it.id) this.slide(it as SliderItem, e.clientX); });
       r.addEventListener('pointerdown', (e) => {
-        if (it.disabled || (e.pointerType !== 'touch' && e.button !== 0)) return;
+        if (shut(it) || (e.pointerType !== 'touch' && e.button !== 0)) return;
         this.model.focus(it.id);
         if (it.kind === 'slider') { this.drag = it.id; r.setPointerCapture(e.pointerId); this.slide(it, e.clientX); }
       });
       r.addEventListener('pointerup', () => { this.drag = null; }); r.addEventListener('pointercancel', () => { this.drag = null; });
-      r.addEventListener('click', (e) => { if (it.disabled || it.kind === 'slider') return; e.preventDefault(); this.model.focus(it.id); this.select(); });
+      r.addEventListener('click', (e) => { if (shut(it) || it.kind === 'slider') return; e.preventDefault(); this.model.focus(it.id); this.select(); });
     }
     if (!free) swipeAway(this.el, { onDismiss: () => this.back() }); // fingers flick a menu away sideways
     this.el.querySelector('.menu-help')!.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b?.dataset['do'] === 'back') this.back(); else if (b) this.select(); });
@@ -201,8 +204,8 @@ export class Menu {
   /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. */
   paint(): void {
     for (const it of this.model.items) {
-      const r = this.rows.get(it.id)!; const on = it === this.model.current;
-      r.classList.toggle('focus', on); r.classList.toggle('disabled', !!it.disabled); r.querySelector('.menu-label')!.textContent = it.label;
+      const r = this.rows.get(it.id)!; const on = it === this.model.current && !it.locked, label = r.querySelector('.menu-label')!;
+      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = it.label; if (it.locked) { const why = document.createElement('small'); why.textContent = it.locked; label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled');
       const v = r.querySelector('.menu-value');
       if (it.kind === 'slider') { v!.textContent = it.format ? it.format(it.value) : String(it.value); (r.querySelector('.menu-track') as HTMLElement).style.setProperty('--v', String((it.value - it.min) / (it.max - it.min))); }
       if (it.kind === 'toggle') { v!.textContent = it.value ? 'On' : 'Off'; r.setAttribute('aria-checked', String(it.value)); }
@@ -256,17 +259,22 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
     { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } },
     { kind: 'slider', id: 'deadZone', label: 'Stick dead zone', value: s.deadZone, min: 0, max: 0.4, step: 0.02, format: pct, hint: 'Raise it if the view drifts on its own.', onChange: set('deadZone') },
   ];
-  if (input.dualsense.supported) {
-    const t: ToggleItem = {
-      kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: input.dualsense.on, hint: 'Trigger resistance, light bar, tilt to aim. Chrome asks which controller to use.',
-      onChange: (on) => {
-        if (!on) { void input.dualsense.disable(); input.set({ dualsense: false }); return; }
-        void input.dualsense.enable().catch(() => false).then((ok) => { if (!ok) { t.value = false; t.hint = input.dualsense.problem || 'The controller did not answer. Plug it in again.'; } input.set({ dualsense: ok }); });
-      },
-    };
-    items.push(t);
-  }
   return items;
+}
+/**
+ * What a DualSense adds, for the settings: a switch for all of it, and aiming with the hands where the game's view can follow them. While 52in1 has not been told to share the controller
+ * there is one row that says so, and where. `extras` can change under an open page: see input.dualsense.onChange.
+ */
+export function dualSenseSettings(input: Input<any>): MenuItem[] {
+  const ds = input.dualsense, all: MenuItem = { kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: ds.on, hint: 'The light bar shows how you are doing, and the triggers push back.' };
+  if (!ds.asks && ds.problem) return [{ ...all, locked: ds.problem }];
+  all.onChange = (on) => {
+    if (!on) { void ds.disable(); input.set({ dualsense: false }); return; }
+    void ds.enable().catch(() => false).then((ok) => { if (!ok) { all.value = false; all.hint = ds.problem || 'The controller did not answer. Plug it in again.'; } input.set({ dualsense: ok }); });
+  };
+  if (!ds.on || !input.actionNames().some((a) => input.need(a, null, 'settings').type === 'look' && (input.need(a, null, 'settings').def as { gyro?: boolean }).gyro)) return [all];
+  return [all, { kind: 'toggle', id: 'tilt', label: 'Tilt to aim', value: input.tilts, hint: 'Turn the controller a little to aim finely. The stick works as before.', onChange: (v) => input.set({ tilt: v }) },
+    { kind: 'slider', id: 'gyroSensitivity', label: 'Tilt speed', value: Math.max(0.2, Math.min(3, input.settings.gyroSensitivity)), min: 0.2, max: 3, step: 0.1, format: pct, onChange: (v) => input.set({ gyroSensitivity: v }) }];
 }
 /** A screen that shows every action with its control and lets the player change it. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). */
 export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
@@ -301,7 +309,7 @@ export const MENU_CSS = `
 .menu-list{display:flex;flex-direction:column;gap:.12em;overflow-y:auto;width:min(100%,26em);scrollbar-width:none}
 .menu-item{display:flex;align-items:center;gap:.8em;min-height:max(1.75em,44px);padding:.1em .7em;border-radius:.25em;cursor:pointer;flex:none}
 .menu-item.focus{background:#f6f4ee;color:#131418}
-.menu-item.disabled{opacity:.4}
+.menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}
 .menu-group{margin:.6em 0 .1em .75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
 .menu-value{min-width:3.2em;text-align:right;display:flex;justify-content:flex-end;gap:.15em}

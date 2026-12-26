@@ -286,4 +286,8 @@ const PHONE = `
 #stage[data-shape=landscape] .page h2,#stage[data-shape=landscape] .page .menu-hint{display:none}
 #stage[data-shape=landscape] .pause .deck{left:max(calc(var(--px)*.35),env(safe-area-inset-left),20px);top:calc(var(--u)*5)}#stage[data-shape=landscape] .pause .deck p{margin-top:.5em}
 #stage[data-shape=landscape] .screens>.menu.pause .menu-list{width:min(44vw,20em);gap:6px}#stage[data-shape=landscape] .pause .menu-item{min-height:46px}
+/* On a short deck a slider keeps to one line, or four of them would not fit. */
+#stage[data-shape=portrait][data-deck=short] .kind-slider{flex-wrap:nowrap;padding:0 1em}#stage[data-shape=portrait][data-deck=short] .kind-slider .menu-track{order:0;width:32vw;height:1em}
+/* Held sideways a phone has room for four rows, and most pages have more: two beside each other. */
+#stage[data-shape=landscape] .screens>.menu.page{background:#060709f2}#stage[data-shape=landscape] .screens>.menu.page .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;width:100%}#stage[data-shape=landscape] .page .menu-label{white-space:normal;line-height:1.15}#stage[data-shape=landscape] .page .menu-track{width:min(8.26em,17vw)}
 `;

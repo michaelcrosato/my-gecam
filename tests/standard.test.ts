@@ -4,13 +4,26 @@ import test, { describe } from 'node:test';
 import { Saved } from '../engine/src/core/saved.ts';
 import { Settings } from '../engine/src/core/settings.ts';
 import { type Area, Kept, memory, Store } from '../engine/src/core/store.ts';
+import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { Gyro } from '../engine/src/input/gyro.ts';
+import { dualSenseSettings } from '../engine/src/input/menu.ts';
 import { createInput } from '../engine/src/input/input.ts';
+import { Tally, tally } from '../engine/src/input/tally.ts';
 import { presets } from '../engine/src/input/presets.ts';
+import { Desk } from '../engine/src/sound/desk.ts';
+import { createEngineCore } from '../engine/src/sound/engine-core.ts';
+import { MACHINES } from '../engine/src/sound/machines.ts';
+import { createRecorderCore } from '../engine/src/sound/recorder-core.ts';
+import { createStudioCore } from '../engine/src/sound/studio-core.ts';
+import { makeHub, type StandIn } from './helpers/hub.ts';
+import { explains, rig } from './helpers/input.ts';
 
 /** A browser's storage with these texts in it, and what it holds. */
 const holding = (texts: Record<string, string> = {}): Area & { all: Map<string, string> } => { const all = new Map(Object.entries(texts)); return { all, getItem: (k) => all.get(k) ?? null, setItem: (k, v) => void all.set(k, v) }; };
 const inputWith = (kept: Kept, env: object = {}) => createInput({ actions: presets.shooter(), kept, env: { window: null, document: null, hid: undefined, getGamepads: () => [], storage: null, vibrate: () => false, layoutMap: () => undefined, coarse: false, ...env } });
+
+/** Runs this with 52in1's settings in the page, and takes them away again. */
+function inHub<T>(start: Record<string, unknown>, fn: (hub: StandIn) => T): T { const g = globalThis as any, hub = (g.AIHubSettings = makeHub(start)), off = (): void => { delete g.AIHubSettings; }; let r: T; try { r = fn(hub); } catch (e) { off(); throw e; } if (r instanceof Promise) return r.finally(off) as T; off(); return r; }
 
 describe('what is kept in the browser', () => {
   /** Whatever may lie there instead of what was kept: half a file, another program's words, a hand that wrote into it. */
@@ -75,5 +88,85 @@ describe('aiming with the hands', () => {
   test('tipped back on the lap a turn to the left is still one to the left', () => {
     const lean = (deg: number) => { const g = new Gyro(), a = (deg * Math.PI) / 180, up = [0, Math.cos(a), Math.sin(a)]; for (let i = 0; i < 300; i++) g.step([0, 0, 0], up, 1 / 100); let yaw = 0; for (let i = 0; i < 100; i++) yaw += g.step([0, 40 * Math.cos(a), 40 * Math.sin(a)], up, 1 / 100).yaw; return (yaw * 180) / Math.PI; };
     for (const deg of [0, 30, 60]) assert.ok(Math.abs(lean(deg) - 40) < 1, `${deg} degrees: ${lean(deg)}`);
+  });
+});
+
+describe('volumes', () => {
+  const B = 128, dB = (x: number): number => 20 * Math.log10(x + 1e-9), close = (a: number, b: number, off: number, what: string): void => assert.ok(Math.abs(a - b) <= off, `${what}: ${a.toFixed(2)}, not ${b.toFixed(2)} +- ${off}`);
+  /** How strong one tone is in a recording. */
+  const tone = (x: number[], hz: number): number => { let re = 0, im = 0; for (let i = 0; i < x.length; i++) { const a = (2 * Math.PI * hz * i) / 48000; re += x[i]! * Math.cos(a); im += x[i]! * Math.sin(a); } return dB((2 * Math.hypot(re, im)) / x.length); };
+  /** Somebody speaks (1000 Hz) while something rattles (400 Hz), in a room, and music (2500 Hz) lies over it: what is on the tape after four seconds, with so much of each left. */
+  function mix(camera: string, left: { effects: number; voices: number; music?: number }): { voice: number; rattle: number; song: number; all: number } {
+    const core = createStudioCore(48000, createRecorderCore, createEngineCore), wave = (hz: number): Int16Array => Int16Array.from({ length: 32000 * 6 }, (_, i) => Math.sin((2 * Math.PI * hz * i) / 32000) * 12000), out: number[] = []; core.mail({ machine: camera, spec: { ...MACHINES[camera]!, seed: 3 } });
+    [1000, 400, 2500].forEach((hz, i) => { core.mail({ buf: i, x: wave(hz), rate: 32000 }); core.mail({ start: { id: i + 1, buf: i, from: 0, to: 190000, ...(i === 0 ? { say: true } : {}), ...(i === 2 ? { over: true } : {}) } }); }); let debt = 0;
+    for (let k = 0; k < 330; k++) { const f = new Float32Array(20 + 24); f[1] = 3; f[6] = f[15] = f[16] = 1; f[9] = f[10] = f[11] = 0.8; f[12] = 6; f[13] = 0.3; f[18] = 1 - left.effects; f[19] = 1 - left.voices; const m = 0.06 * (left.music ?? 1); f.set([1, 0.05, 0.05, 20000, 1, 1, 0.04, 0, 2, 0.05, 0.05, 20000, 1, 1, 0.04, 0, 3, m, m, 20000, 1, 1, 0, 0], 20); core.mail({ step: f }); debt += 800; while (debt >= B) { debt -= B; const l = new Float32Array(B), r = new Float32Array(B); core.process(l, r); if (k > 240) out.push(...l); } }
+    return { voice: tone(out, 1000), rattle: tone(out, 400), song: tone(out, 2500), all: dB(Math.sqrt(out.reduce((s, v) => s + v * v, 0) / out.length)) };
+  }
+  test('each kind goes down by what the player took away, and the gain control turns nothing up instead', () => {
+    for (const camera of ['hi8', 'vhs', 'film16']) {
+      const full = mix(camera, { effects: 1, voices: 1 });
+      for (const [effects, voices] of [[0.25, 0.25], [0.25, 1], [1, 0.2]] as const) { const now = mix(camera, { effects, voices }), what = `${camera}, effects ${effects}, voices ${voices}`; close(now.rattle - full.rattle, dB(effects), 1.5, `${what}: the rattling`); close(now.voice - full.voice, dB(voices), 1.5, `${what}: the voice`); close(now.song - full.song, 0, 1.5, `${what}: the music`); }
+    }
+  });
+  test('nothing left is silence: no hiss, no hum, no motor, only what is laid over it', () => {
+    for (const camera of ['hi8', 'vhs', 'film16']) { // a tape does not run evenly: one tone alone is smeared, so what should be heard is measured as a whole
+      assert.ok(mix(camera, { effects: 0, voices: 0, music: 0 }).all < -110, camera); const song = mix(camera, { effects: 0, voices: 0 }); assert.ok(song.all > -42 && Math.max(song.rattle, song.voice) < song.all - 45, `${camera}, music alone: ${JSON.stringify(song)}`);
+      const talk = mix(camera, { effects: 0, voices: 1, music: 0 }); assert.ok(talk.all > -30 && talk.rattle < talk.all - 40, `${camera}, voices alone, and no echo of the rest: ${JSON.stringify(talk)}`); const rest = mix(camera, { effects: 1, voices: 0, music: 0 }); assert.ok(rest.all > -30 && rest.voice < rest.all - 40, `${camera}, everything but voices: ${JSON.stringify(rest)}`);
+    }
+  });
+  test("our sliders and 52in1's multiply; voices count among its effects; the loudest kind is turned down last", () => {
+    const own = (x: number): number => x ** 1.6, end = (): number => (Desk as any).end, at = (a: number, b: number, what: string): void => close(a, b, 1e-9, what);
+    Desk.turn({ volume: 0.5, music: 1, effects: 1, voices: 1 }); at(end(), own(0.5), 'by itself'); assert.deepEqual(Desk.left, { music: 1, effects: 1, voices: 1 });
+    inHub({ music: 0.5, effects: 0.25 }, () => { Desk.turn({ volume: 1, music: 1, effects: 1, voices: 0.5 }); at(end(), 0.5, 'the music is the loudest'); at(Desk.left.music, 1, 'music'); at(Desk.left.effects, 0.5, 'effects'); at(Desk.left.voices, 0.5 * own(0.5), 'voices'); at(Desk.keys, 0.25, 'the menu'); });
+    inHub({ music: 0, effects: 0 }, () => { Desk.turn({ volume: 1, music: 1, effects: 1, voices: 1 }); assert.deepEqual([end(), Desk.left.music, Desk.left.effects, Desk.left.voices, Desk.keys], [0, 0, 0, 0, 0]); });
+    inHub({ music: 'loud', effects: 7 }, () => { Desk.turn({ volume: 1, music: 1, effects: 1, voices: 1 }); at(end(), 1, 'nonsense counts as nothing said'); }); Desk.turn({ volume: 0.9, music: 1, effects: 1, voices: 1 });
+  });
+});
+
+describe('the controller through 52in1', () => {
+  const ALL = { connected: true, lightbar: true, triggers: true, motion: true, touchpad: true, speaker: true }, last = (hub: StandIn, what: string, side?: string): unknown => hub.said.filter((s) => s[0] === what && (!side || s[1] === side)).at(-1)?.at(-1);
+  /** Hands on a controller that 52in1 holds. */
+  const held = (start: object = { dualsense: ALL }, more: object = {}) => { const hub = makeHub(start as Record<string, unknown>), r = rig({ actions: presets.shooter(), env: { hub }, ...more }); return { hub, ...r }; };
+  test('every effect of ours becomes one of its three, with the same numbers once it has turned them back', () => {
+    const back = (e: any) => ({ ...e, from: Math.round(e.from * 9), strength: Math.round(e.strength * 8), ...(e.to === undefined ? {} : { to: Math.round(e.to * 9) }) }), { hub, input } = held(), R = (e: any) => { input.dualsense.trigger('R2', e); const v = last(hub, 'trigger', 'right'); return v && back(v); };
+    for (let from = 0; from <= 9; from++) for (let strength = 1; strength <= 8; strength++) { assert.deepEqual(R(TriggerEffect.feedback({ from, strength })), { kind: 'resist', from, strength }); assert.deepEqual(R(TriggerEffect.vibration({ from, strength, hertz: 20 + from })), { kind: 'vibrate', from, strength, frequency: 20 + from }); }
+    assert.deepEqual(R(TriggerEffect.weapon({ from: 2, to: 5, strength: 7 })), { kind: 'weapon', from: 2, to: 5, strength: 7 }); assert.equal(R(TriggerEffect.off()), null);
+    assert.deepEqual(R(TriggerEffect.slope({ from: 2, to: 8, startStrength: 2, endStrength: 6 })), { kind: 'resist', from: 2, strength: 4 }); assert.deepEqual(R(TriggerEffect.feedbackZones([0, 0, 0, 2, 2, 4, 4, 8, 8, 8])), { kind: 'resist', from: 3, strength: 5 }); assert.deepEqual(R(TriggerEffect.vibrationZones(30, [0, 0, 0, 0, 6, 6, 6, 6, 6, 6])), { kind: 'vibrate', from: 4, strength: 6, frequency: 30 });
+    assert.equal(R(TriggerEffect.bow({ from: 1, to: 6, strength: 5, snap: 3 }))!.kind, 'weapon'); for (const e of [TriggerEffect.galloping({ from: 1, to: 8, firstFoot: 2, secondFoot: 5, hertz: 3 }), TriggerEffect.machine({ from: 1, to: 8, strengthA: 3, strengthB: 5, hertz: 40, tenths: 2 })]) assert.equal(R(e)!.kind, 'vibrate');
+    explains(() => input.dualsense.trigger('R1' as any, TriggerEffect.off()), /not a trigger/, /'L2' or 'R2'/); explains(() => input.dualsense.trigger('R2', { kind: 'resist' } as any), /instead of an effect/, /TriggerEffect\.weapon/);
+  });
+  test('only while a DualSense is there and its owner wants it: before that a grey row says where, afterwards all wishes come back', () => {
+    const { hub, input } = held({}), rows = () => dualSenseSettings(input).map((i) => [i.id, i.locked ?? (i as any).value]); assert.equal(input.dualsense.on, false);
+    assert.deepEqual(rows(), [['dualsense', "Connect it in 52in1's Settings, under Controller."]]); input.dualsense.light(1, 0, 0); input.dualsense.trigger('L2', TriggerEffect.feedback({ from: 3, strength: 4 })); assert.equal(last(hub, 'light'), null); assert.equal(last(hub, 'trigger', 'left'), null);
+    let told = 0; input.dualsense.onChange = () => told++; hub.turn({ dualsense: ALL }); assert.equal(told, 1); assert.equal(input.dualsense.on, true); assert.equal(last(hub, 'light'), '#ff0000'); assert.equal((last(hub, 'trigger', 'left') as any).kind, 'resist'); assert.deepEqual(rows(), [['dualsense', true], ['tilt', false], ['gyroSensitivity', 1]]);
+    (dualSenseSettings(input)[0] as any).onChange(false); assert.deepEqual([input.dualsense.on, input.settings.dualsense, last(hub, 'light'), last(hub, 'trigger', 'left')], [false, false, null, null], 'switched off in this game'); assert.deepEqual(rows(), [['dualsense', false]]);
+    hub.turn({ dualsense: { connected: false } }); assert.match(String(rows()[0]![1]), /Connect it/); assert.deepEqual(hub.said.filter((s) => s[0] === 'mic'), []);
+  });
+  test('in a menu the triggers are free and the light is given back; a new run begins with neither', () => {
+    const { hub, input } = held(); input.dualsense.light(0, 0, 1); input.dualsense.trigger('R2', TriggerEffect.weapon({ from: 2, to: 5, strength: 6 })); const now = () => [last(hub, 'light'), (last(hub, 'trigger', 'right') as any)?.kind ?? null];
+    assert.deepEqual(now(), ['#0000ff', 'weapon']); input.pushUi(); assert.deepEqual(now(), [null, null]); input.pushUi(); input.popUi(); assert.deepEqual(now(), [null, null], 'a page on top of the menu is closed'); input.popUi(); assert.deepEqual(now(), ['#0000ff', 'weapon']); input.fresh(); assert.deepEqual(now(), [null, null]);
+  });
+  test('the gyro is read only while somebody aims with it here: else it would take the stick from the Motion aim of 52in1', () => {
+    const { hub, input, frame } = held(); hub.move({ gyro: { x: 0, y: 40, z: 0 } }); frame(30); assert.equal(hub.reads['gyro'], 0, 'nobody has switched it on'); assert.equal(input.look('look').yaw, 0);
+    input.set({ tilt: true }); let yaw = 0; for (let i = 0; i < 60; i++) { frame(); yaw += input.look('look').yaw; } assert.ok(Math.abs((yaw * 180) / Math.PI - 40) < 1, `${(yaw * 180) / Math.PI} degrees in a second at 40`); const n = hub.reads['gyro']!; input.pushUi(); frame(30); assert.equal(hub.reads['gyro'], n, 'read in a menu'); input.popUi(); input.set({ tilt: false }); frame(30); assert.equal(hub.reads['gyro'], n);
+    const aims = held({ dualsense: { ...ALL, aim: true } }); aims.hub.move({ gyro: { x: 0, y: 40, z: 0 } }); aims.frame(5); assert.ok(aims.input.tilts && aims.input.look('look').yaw > 0, 'whoever aims so in 52in1 aims so here'); aims.input.set({ tilt: false }); assert.equal(aims.input.tilts, false);
+    const walks = held({ dualsense: { ...ALL, aim: true } }, { actions: presets.walk() }); walks.frame(30); assert.equal(walks.hub.reads['gyro'], 0, 'a game whose view does not follow the hands leaves it to 52in1'); assert.deepEqual(dualSenseSettings(walks.input).map((i) => i.id), ['dualsense']);
+  });
+  test('vibration goes the usual way, where 52in1 turns it down by itself; buttons and sticks as well', () => { const { input, pad, frame } = held(); pad.stick('left', 1, 0); pad.press('cross'); frame(); assert.equal(input.vector('move').x, 1); assert.equal(input.pressed('jump'), true); input.rumble({ strong: 1, seconds: 0.2 }); frame(); assert.ok(pad.rumbles.length > 0); assert.ok(input.extras.has('haptics')); });
+  test('who never touched the switch in an older version gets what 52in1 allows', () => {
+    const kept = (text: string) => { const area = holding({ k: text }), hub = makeHub({ dualsense: ALL }); return rig({ actions: presets.shooter(), kept: new Kept(area, 'k'), env: { hub } }).input; };
+    assert.deepEqual([kept('{"settings":{"dualsense":false,"rumble":0.5}}').dualsense.on, kept('{"v":2,"settings":{"dualsense":false}}').dualsense.on, kept('{"v":2,"settings":{"dualsense":null}}').dualsense.on, kept('{"settings":{"dualsense":true}}').dualsense.on], [true, false, true, true]);
+  });
+  test('without 52in1 nothing is there, nothing is asked, and wrong calls are still told', async () => {
+    const { input } = rig({ actions: presets.shooter() }), ds = input.dualsense; assert.deepEqual([ds.on, ds.supported, await ds.enable(), await ds.restore(), ds.wave(() => [1, 1], 0.1)], [false, false, false, false, false]); ds.light(1, 0, 0); ds.trigger('R2', TriggerEffect.off());
+    assert.deepEqual(dualSenseSettings(input).map((i) => [i.id, i.locked]), [['dualsense', 'Allow it on 52in1.com, in Settings.']]); explains(() => ds.light(-1, 0, 0), /light red is -1/, /0 to 1/); explains(() => ds.trigger('L3' as any, TriggerEffect.off()), /not a trigger/, /'L2'/);
+  });
+  test("the light bar is the camera's lamp: red while it records, a heart when he is badly hurt, red and blue near a siren", () => {
+    const told = { low: false, hurt: false, siren: false, calm: false }, at = (t: number, o: object) => tally(t, { ...told, ...o }), many = (o: object) => Array.from({ length: 240 }, (_, i) => at(i / 60, o)); assert.ok(many({}).every((c) => c[0] === 0.3 && c[1] === 0 && c[2] === 0));
+    const dark = many({ low: true }).filter((c) => c[0] === 0).length / 240; assert.ok(dark > 0.25 && dark < 0.4, `dark for ${dark} of the time`); const s = many({ siren: true }); assert.ok(s.some((c) => c[0] > 0.7 && !c[2]) && s.some((c) => c[2] > 0.7 && !c[0])); const h = many({ hurt: true }).map((c) => c[0]); assert.ok(Math.max(...h) > 0.95 && Math.min(...h) < 0.2);
+    // Whoever wants no flashes gets slow changes, never dark and bright at once.
+    for (const o of [{ hurt: true }, { siren: true }]) { const c = many({ ...o, calm: true }); assert.ok(c.every((v, i) => !i || Math.hypot(...v.map((x, k) => x - c[i - 1]![k]!)) < 0.06), JSON.stringify(o)); }
+    const { hub, input } = held(), g: any = { input, time: 0, over: null, engine: { eye: { position: { x: 0, y: 0, z: 0 } } }, made: new Map<string, any>([['player', { torch: { battery: 1 }, weak: false }]]) }, t = new Tally(g), run = (s: number) => { for (let i = 0; i < s * 60; i++) { g.time += 1 / 60; t.step(1 / 60); } }; assert.ok(input.extras.has('light bar'));
+    run(0.5); assert.equal(last(hub, 'light'), '#4d0000'); const n = hub.said.length; run(3); assert.equal(hub.said.length, n, 'the same colour is said once'); g.made.get('player').weak = true; run(1); assert.ok(hub.said.length > n + 5); input.dualsense.light(0, 1, 0); run(1); assert.equal(last(hub, 'light'), '#00ff00', "a game's own colour stays"); g.over = {}; input.dualsense.light(null); run(0.2); assert.equal(last(hub, 'light'), '#000000');
   });
 });

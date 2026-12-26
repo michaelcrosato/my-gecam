@@ -60,9 +60,14 @@ export interface RecorderState {
   /** zoom motor, -1..1 (speed) */ zoom: number;
   /** 0 = tape in good condition, 1 = worn or badly tracked */ wear: number;
 }
+/**
+ * What the player has turned down of the original sound, as factors from the beginning of a block to its end. The gain control goes on hearing all of it: it would only turn everything up again.
+ * With `l` and `r` voices and the rest are turned apart: that is the sound of the world with each taken back as far as it should, and the factors count for what the machine adds.
+ */
+export interface Turned { from: number; to: number; l: Float32Array | null; r: Float32Array | null }
 export interface RecorderCore {
   /** `over` is laid over the recording behind the gain control, already at its final level: music and narration added in the cutting room; `under` turns the original sound down beneath it. */
-  process(inL: Float32Array, inR: Float32Array | null, outL: Float32Array, outR: Float32Array | null, st: RecorderState, over?: Float32Array | null, under?: number): void;
+  process(inL: Float32Array, inR: Float32Array | null, outL: Float32Array, outR: Float32Array | null, st: RecorderState, over?: Float32Array | null, under?: number, turned?: Turned | null): void;
   /** knock on the body: 0.1 a finger, 1 the camera is dropped */
   bump(strength: number): void;
   /** a cut on the tape: short mute with a pop, the gain starts again from maximum */
@@ -99,7 +104,7 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
   const NCH = med.channels === 2 && mic.stereo > 0 ? 2 : 1;
   const RING = 1 << Math.ceil(Math.log2(sr * 0.12)), MASK = RING - 1;
   const mk = () => ({
-    lowCut: biquad('hp', mic.lowCut, 0.7), top: chain(biquad('pk', 6000, 0.9, mic.presence), biquad('lp', mic.highCut, 0.7)),
+    lowCut: biquad('hp', mic.lowCut, 0.7), top: chain(biquad('pk', 6000, 0.9, mic.presence), biquad('lp', mic.highCut, 0.7)), low2: biquad('hp', mic.lowCut, 0.7), top2: chain(biquad('pk', 6000, 0.9, mic.presence), biquad('lp', mic.highCut, 0.7)),
     selfN: chain(biquad('hs', 2500, 0.7, -3), biquad('hp', 60, 0.7)), wind1: 0, wind2: 0,
     emph: biquad('hs', 2800, 0.6, med.emphasis), deemph: biquad('hs', 2800, 0.6, -med.emphasis),
     lo: med.kind === 'linear' ? chain(biquad('hp', med.lo, 0.75), biquad('pk', med.lo * 1.9, 1, 2)) : biquad('hp', med.lo, 0.7),
@@ -142,7 +147,8 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
   const kEnvA = pole(0.004), kEnvR = pole(0.09), linear = med.kind === 'linear' || med.kind === 'optical', gHum = med.hum > -89 ? dB(med.hum) : 0, gCrk = dB(med.hiss + 21), popN = sr * 0.012;
   const zero = new Float32Array(16384), deep = 1 - Math.exp(-TAU * 500 / sr); let ownE = 0, ownN = 0, ownL = 0, lowE = 0, lowN = 0, lowL = 0, ownFast = 0; const kOwn = 1 - Math.exp(-1 / (0.1 * sr)), moment = { gain: 0, own: 0 };
 
-  function process(inL: Float32Array, inR: Float32Array | null, outL: Float32Array, outR: Float32Array | null, st: RecorderState, over: Float32Array | null = null, under = 1) {
+  function process(inL: Float32Array, inR: Float32Array | null, outL: Float32Array, outR: Float32Array | null, st: RecorderState, over: Float32Array | null = null, under = 1, turned: Turned | null = null) {
+    const part = turned && (turned.l || turned.from !== 1 || turned.to !== 1) ? turned : null, keepL = part?.l ?? null, keepR = part?.r ?? null; let e = part ? part.from : 1; const de = part ? (part.to - part.from) / outL.length : 0;
     const N = outL.length, wear = st.wear, w1 = 1 + wear * 2, windOn = st.wind > 0.05, gMot = PA * dB(mot.level) * st.motor, zT = Math.abs(st.zoom), gHs = gHiss * (1 + wear * 1.6), gSw = dB(med.headSwitch) * (1 + wear * 10);
     const src0 = inL.length ? inL : zero, src1 = inR && inR.length ? inR : src0, dMot = mot.drum * TB / sr, dHum = med.mains * TB / sr, pDrop = med.dropouts * (1 + wear * 14) / 60 / kr, pCrk = med.crackle * (1 + wear * 5) / kr;
     for (let i0 = 0; i0 < N; i0 += K) {
@@ -178,13 +184,14 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
         if (zEnv > 0) { zPh += dZ; if (zPh >= TB) zPh -= TB; body += PA * 224 * Math.min(1, zEnv * 3) * (zoomT[zPh | 0] + 0.5 * rnd()) * 0.7; }
         if (field) { if (++fieldT >= field) { fieldT -= field; side = -side; sw = 1; sw2 = (0.6 + 0.4 * rnd()) * side; } sw *= 0.965; }
         lin += dLin; pos += dPos; fl1 += dFl; drop += dDrop; hPh += dHum; if (hPh >= TB) hPh -= TB; if (mute > 0) mute--; if (popT > 0) popT--;
-        const rp = t - pos, ri = Math.floor(rp), f = rp - ri, take = pcmPh + 31468 / sr >= 1; pcmPh += 31468 / sr; if (take) pcmPh -= 1;
+        if (part) e += de; const rp = t - pos, ri = Math.floor(rp), f = rp - ri, take = pcmPh + 31468 / sr >= 1; pcmPh += 31468 / sr; if (take) pcmPh -= 1;
         for (let c = 0; c < NCH; c++) {
           const s = ch[c], pure = c ? src1[i] : src0[i]; let x = pure + body;
           if (windOn) { s.wind1 += (rnd() * wA - s.wind1) * wK; s.wind2 += (s.wind1 + rnd() * wB - s.wind2) * wK2; x += s.wind2; }
-          const self = s.selfN(rnd()) * gSelf, o = x - pure + self; x = (x > preLim ? preLim : x < -preLim ? -preLim : x) + self;           // wind and knocks overload here, before the low cut
+          const self = s.selfN(rnd()) * gSelf, o = x - pure + self, w = x; x = (x > preLim ? preLim : x < -preLim ? -preLim : x) + self;           // wind and knocks overload here, before the low cut
           if (!c) { ownL += (o - ownL) * deep; const q = (o - ownL) * (o - ownL); ownE += q; ownN++; ownFast += (q - ownFast) * kOwn; }
           x = s.top(s.lowCut(x)); const ax = x < 0 ? -x : x; if (ax > peak) peak = ax;
+          if (keepL) x = s.top2(s.low2(((c ? keepR! : keepL)[i] + (w - pure) * e) * (w > preLim ? preLim / w : w < -preLim ? -preLim / w : 1) + self * e)); else if (part) x *= e; // the gain has heard all of it
           x *= lin * under; if (over) { if (!c) { lowL += (x - lowL) * deep; lowE += (x - lowL) * (x - lowL); lowN++; } x += over[i]; } let y = x > 1 ? 1 : x < -1 ? -1 : x; if (y !== x) { clipCount++; clipTotal++; }                   // the recorder's limiter is a hard clipper
           if (linear) { y = s.emph(y); if (drv) y = Math.tanh(y * drv) / drv; y = s.deemph(y); if (med.kind === 'optical') y += 0.05 * y * y; }   // image spread of a print: even harmonics
           else if (med.kind === 'fm') y -= 0.04 * y * y * y;
@@ -192,13 +199,13 @@ export function createRecorderCore(sr: number, spec: RecorderSpec): RecorderCore
           // read the tape at a moving point, 4-point interpolation
           const r = s.ring; r[t & MASK] = y; const ym = r[(ri - 1) & MASK], y0 = r[ri & MASK], y1 = r[(ri + 1) & MASK], y2 = r[(ri + 2) & MASK];
           y = y0 + 0.5 * f * (y1 - ym + f * (2 * ym - 5 * y0 + 4 * y1 - y2 + f * (3 * (y0 - y1) + y2 - ym)));
-          const e = y < 0 ? -y : y; s.env += (e - s.env) * (e > s.env ? kEnvA : kEnvR);
+          const ay = y < 0 ? -y : y; s.env += (ay - s.env) * (ay > s.env ? kEnvA : kEnvR);
           const h = s.hissF(rnd()); let nz = h * gHs; if (breath) nz += h * unit * s.env * breath;    // companding: the noise rises with the programme
-          if (med.kind === 'fm') { if (drop > 0) y = y * (1 - drop) + rnd() * 0.32 * drop; if (field) nz += s.swF(sw * sw2) * gSw * (0.5 + 3 * s.env); }   // lost carrier: a burst of noise
+          if (med.kind === 'fm') { if (drop > 0) y = y * (1 - drop) + rnd() * 0.32 * drop * e; if (field) nz += s.swF(sw * sw2) * gSw * (0.5 + 3 * s.env); }   // lost carrier: a burst of noise
           else if (drop > 0) { s.dropLp += (y - s.dropLp) * (1 - 0.93 * drop); y = s.dropLp * (1 - drop * 0.8); nz *= 1 - drop * 0.5; } else s.dropLp = y;
           if (pCrk > 0) { nz += s.crk(crk) * gCrk; if (c === NCH - 1) crk = 0; }
-          y = s.hi2(s.hi(s.lo(y * fl1))) + nz + gHum * humT[hPh | 0];
-          if (mute > 0) y *= 0.02; if (popT > 0) y += Math.exp((popT - popN) / (sr * 0.0016)) * 0.5;
+          y = s.hi2(s.hi(s.lo(y * fl1))); if (part) y += (nz + gHum * humT[hPh | 0]) * e; else y = y + nz + gHum * humT[hPh | 0];
+          if (mute > 0) y *= 0.02; if (popT > 0) y += Math.exp((popT - popN) / (sr * 0.0016)) * 0.5 * e;
           const d = y - s.dcx + 0.9995 * s.dcy; s.dcx = y; s.dcy = d; y = d > 1 ? 1 : d < -1 ? -1 : d;
           if (c) { if (outR) outR[i] = y; } else { outL[i] = y; if (NCH === 1 && outR) outR[i] = y; }
         }

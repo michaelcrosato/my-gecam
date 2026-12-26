@@ -10,7 +10,9 @@ import { MouseCapture } from './mouse.ts';
 import { RumbleMixer, RumbleSender } from './rumble.ts';
 import type { Mix, Pulse } from './rumble.ts';
 import { approach, axial, curved, radial } from './stick.ts';
-import { DualSense } from './dualsense.ts';
+import { type Extras, HubPad, NoPad } from './extras.ts';
+import { OWN_PAD } from './own-pad.ts';
+import { type HubSettings, hubSettings } from '../core/hub-settings.ts';
 import { bothSets, type Genre } from './sets.ts';
 import type { HidLike } from './dualsense.ts';
 import { isFields, Kept, VERSION } from '../core/store.ts';
@@ -22,7 +24,11 @@ export interface PadLike {
 }
 /** What the browser provides. Tests replace any part of it. */
 export interface InputEnv {
-  window: EventTarget | null; document: Document | null; hid: HidLike | undefined;
+  window: EventTarget | null; document: Document | null;
+  /** The player's 52in1 settings; null on any other page. */
+  hub: HubSettings | null;
+  /** WebHID, for games that open the controller themselves (`ownPad`). By itself the browser's own, which nobody looks at before that. */
+  hid: HidLike | undefined;
   getGamepads(): ArrayLike<PadLike | null> | null;
   storage: Pick<Storage, 'getItem' | 'setItem'> | null;
   vibrate(pattern: number[]): boolean;
@@ -40,16 +46,18 @@ export interface Settings {
   padAim: number;
   /** Help for touch players, see assists.ts. */
   touchAim: number; touchAutoFire: boolean; touchAutoThrottle: boolean; touchAutoGears: boolean;
-  /** The player switched the DualSense extras on. With a storageKey they come back by themselves on the next visit, without a question. */
-  dualsense: boolean;
+  /** The DualSense's extras: on, off, or null while the player has not said: then as he has allowed them in 52in1. */
+  dualsense: boolean | null;
+  /** Aiming with the hands, on top of the stick: on, off, or null while he has not said: then as his Motion aim in 52in1. How fast is `gyroSensitivity`. */
+  tilt: boolean | null;
   /** Whether an aircraft holds itself steady: as the game has it, or as the player wants it. */
   flyingHelp: 'game' | 'on' | 'off';
 }
 const DEFAULTS: Settings = {
   glyphs: 'playstation', mouseSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, gyroSensitivity: 1, invertY: false, rumble: 1, deadZone: 0.12,
-  toggles: {}, padAim: 0.5, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: false, flyingHelp: 'game',
+  toggles: {}, padAim: 0.5, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: null, tilt: null, flyingHelp: 'game',
 };
-const CHOICES: Record<string, readonly string[]> = { glyphs: ['playstation', 'xbox', 'auto'], flyingHelp: ['game', 'on', 'off'] };
+const CHOICES: Record<string, readonly unknown[]> = { glyphs: ['playstation', 'xbox', 'auto'], flyingHelp: ['game', 'on', 'off'], dualsense: [true, false, null], tilt: [true, false, null] };
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   mouseSensitivity: [0.05, 10], padSensitivity: [0.1, 4], touchSensitivity: [0.1, 4], gyroSensitivity: [0, 10], rumble: [0, 1], deadZone: [0, 0.5], padAim: [0, 1], touchAim: [0, 1],
 };
@@ -70,6 +78,8 @@ export interface InputOptions<A> {
   /** Remembers settings and bindings between visits: one key per game in the browser's storage, or whoever keeps such things for the game. */
   storageKey?: string; kept?: Kept;
   settings?: Partial<Settings>;
+  /** The page opens a DualSense itself, over WebHID, once the player has switched that on and the browser has asked him. Not on 52in1, where the site holds the controller. */
+  ownPad?: boolean;
   env?: Partial<InputEnv>;
 }
 
@@ -148,7 +158,10 @@ export class VirtualSource {
 }
 
 export class Input<A extends Record<string, ActionDefs>> {
-  readonly dualsense: DualSense;
+  /** Light bar, triggers and gyro of a DualSense. `on` is false for everybody else: a game must be whole without them. */
+  readonly dualsense: Extras;
+  /** What this game does with a DualSense, in 52in1's words, noted whether one is there or not: the packer tells 52in1. */
+  readonly extras = new Set<'light bar' | 'adaptive triggers' | 'haptics' | 'motion' | 'touchpad' | 'speaker' | 'microphone'>();
   /** Drives actions on its own: attract mode, demos, automated tests. A real press stops it (event 'takeover'). */
   readonly bot: VirtualSource;
   /** Used by the touch layer. */
@@ -229,11 +242,11 @@ export class Input<A extends Record<string, ActionDefs>> {
     this.kept = o.kept ?? (o.storageKey ? new Kept(this.env.storage, o.storageKey) : null);
     this.load();
     this.tracker = new DeviceTracker(this.env.coarse ? 'touch' : 'kbm');
-    this.dualsense = new DualSense(this.env.hid);
+    this.dualsense = this.env.hub ? new HubPad(this.env.hub) : o.ownPad && OWN_PAD ? OWN_PAD(this.env.hid) : new NoPad();
     this.bot = new VirtualSource(this, 'bot');
     this.touch = new VirtualSource(this, 'touch');
     this.connect();
-    if (this.opts.dualsense) void this.dualsense.restore(); // allowed earlier: no prompt, and nothing happens if Chrome forgot it
+    if (this.opts.dualsense) void this.dualsense.restore(); else if (this.opts.dualsense === false) void this.dualsense.disable(); // chosen on an earlier visit: no prompt, and nothing happens if Chrome forgot it
   }
 
   // ---- once per frame -----------------------------------------------------------------------------------------
@@ -251,7 +264,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     this.pollPads(dt);
     if (this.listening) this.listenStep();
     const m = this.mouse?.take() ?? { dx: 0, dy: 0 };
-    const turn = this.dualsense.on ? this.dualsense.takeTurn() : null;
+    const turn = this.dualsense.takeTurn(dt, this.ui === 0 && this.tilts && this.aims);
     for (const a of this.table.values()) this.evaluate(a, dt, m, turn);
     const p = this.state.get('pause')!;
     if (this.pausePulse && this.ui === 0) { p.pressed = true; p.pressAge = 0; } else if (p.pressed) this.pauseReason = 'button';
@@ -297,7 +310,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** x right, y forward (up), length at most 1. */
   vector(name: VectorName<A>): { x: number; y: number } { const s = this.read(name, 'vector', 'vector'); return { x: s.x, y: s.y }; }
   /** Radians to add to the camera this frame: yaw turns left, pitch looks up (three.js rotation.y and rotation.x). Do not multiply by dt. */
-  look(name: LookName<A>): { yaw: number; pitch: number } { const s = this.read(name, 'look', 'look'); return { yaw: s.yaw, pitch: s.pitch }; }
+  look(name: LookName<A>): { yaw: number; pitch: number } { const s = this.read(name, 'look', 'look'); if ((this.pick(name, ['look'])!.def as LookDef).gyro) this.extras.add('motion'); return { yaw: s.yaw, pitch: s.pitch }; }
 
   // ---- device, modes, settings --------------------------------------------------------------------------------
   /** The device used last: 'pad', 'kbm' or 'touch'. Prompts follow it. */
@@ -307,6 +320,10 @@ export class Input<A extends Record<string, ActionDefs>> {
     return this.padLike ? { id: this.padLike.id, brand: /054c|sony|playstation|dualsense|dualshock/i.test(this.padLike.id) ? 'playstation' : 'xbox' } : null;
   }
   get settings(): Readonly<Settings> { return this.opts; }
+  /** The view can be turned with the hands right now. */
+  private get aims(): boolean { for (const a of this.table.values()) if ((a.def as LookDef).gyro && this.live(a)) return true; return false; }
+  /** The player aims with his hands as well, where a DualSense can: his choice, or that of his 52in1 settings. */
+  get tilts(): boolean { return this.opts.tilt ?? (this.dualsense instanceof HubPad ? this.dualsense.aim : true); }
   get mode(): string | null { return this.ui ? 'ui' : this.modeNow; }
   /** The game's own mode, also while a menu lies over it. */
   get playMode(): string | null { return this.modeNow; }
@@ -357,7 +374,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     } catch { return false; }
   }
   /** @internal Menus call these. While a menu is open the game's own actions rest and the mouse is free. */
-  pushUi(): void { this.ui++; if (this.ui === 1) { this.swallow(); this.mouse?.want(false); } }
+  pushUi(): void { this.ui++; if (this.ui === 1) { this.swallow(); this.mouse?.want(false); this.dualsense.relax(); } }
   /** @internal Runs a menu's code at the end of every update(). */
   addUi(f: (dt: number) => void): () => void { this.uiSteps.add(f); return () => this.uiSteps.delete(f); }
   /** What kind of action this is in this game, and in this mode: 'button', 'axis', 'vector', 'look', or null if there is none. */
@@ -371,16 +388,16 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** Names of the actions that were read while this mode was on; `heard`: with those the engine listens for by itself. */
   askedIn(mode: string, heard = false): Set<string> { return new Set([...this.seen, ...(heard ? this.overheard : [])].map((i) => this.table.get(i)!).filter((a) => !a.modes || a.modes.includes(mode)).map((a) => a.name)); }
   /** @internal */
-  popUi(): void { if (this.ui === 0) return; this.ui--; if (this.ui === 0) { this.swallow(); if (this.mouse?.attached) this.mouse.want(true); } }
+  popUi(): void { if (this.ui === 0) return; this.ui--; if (this.ui === 0) { this.swallow(); if (this.mouse?.attached) this.mouse.want(true); this.dualsense.resume(); } }
 
   // ---- rumble -------------------------------------------------------------------------------------------------
   /** One bump: input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.15 }). Bumps add up and never cut each other off. */
-  rumble(p: Pulse): void { this.mixer.pulse(p); }
+  rumble(p: Pulse): void { this.extras.add('haptics'); this.mixer.pulse(p); }
   /** Steady vibration under a name, until you change it: input.hum('engine', 0.1, rpm * 0.3). hum(name, 0, 0) ends it. Silent while a menu is open. */
-  hum(id: string, strong: number, weak: number): void { this.mixer.hum(id, strong, weak); }
+  hum(id: string, strong: number, weak: number): void { if (strong || weak) this.extras.add('haptics'); this.mixer.hum(id, strong, weak); }
   stopRumble(): void { this.mixer.clear(); }
   /** @internal A new run: nothing of the old one stays. */
-  fresh(): void { this.bot.clear(); this.mixer.clear(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) s.toggled = false; this.modeNow = this.modes()[0] ?? null; this.swallow(); }
+  fresh(): void { this.bot.clear(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) s.toggled = false; this.modeNow = this.modes()[0] ?? null; this.swallow(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
   buzz(pattern: number[]): void { if (this.device === 'touch' && this.opts.rumble > 0) this.env.vibrate(pattern); }
 
@@ -468,7 +485,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   }
   private read(name: string, type: ActionType | readonly ActionType[], call: string): State {
     const a = this.need(name, (Array.isArray(type) ? type : [type]) as ActionType[], `input.${call}`);
-    (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
+    if (a.bind.padButtons.includes('touchpad')) this.extras.add('touchpad'); (this.quiet ? this.heard : this.asked).add(a.name); if (this.within(a) || a.modes?.includes('ui')) (this.quiet ? this.overheard : this.seen).add(a.id);
     if (this.frame === 0) throw new InputError(`input.${call}('${name}') was read before the first input.update().`, `In build() nothing is pressed yet: read it in update(), or in a sequence of g.run().`);
     return this.state.get(a.id)!;
   }
@@ -777,7 +794,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!doc) return;
     this.mouse = new MouseCapture(doc, signal, () => this.requestPause('mouse'));
     doc.addEventListener('visibilitychange', () => {
-      if (doc.visibilityState === 'hidden') { this.releaseAll(); this.mixer.hush(); this.dualsense.relax(); this.requestPause('hidden'); } else this.dualsense.resume();
+      if (doc.visibilityState === 'hidden') { this.releaseAll(); this.mixer.hush(); this.dualsense.relax(); this.requestPause('hidden'); } else if (!this.ui) this.dualsense.resume();
     }, { signal });
     doc.addEventListener('fullscreenchange', () => { if (!doc.fullscreenElement) this.keyboardLocked = false; this.emit('bindings', null); }, { signal });
   }
@@ -797,14 +814,14 @@ export class Input<A extends Record<string, ActionDefs>> {
     const before = new Map(this.table);
     for (const [n, b] of Object.entries(of('bindings'))) try { const a = this.table.get(n); if (a && isFields(b)) { const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); } } catch { /* a button that is none */ }
     try { assertNoClash([...this.table.values()]); } catch { for (const [n, a] of before) this.table.set(n, a); }
-    if (form < VERSION) this.save();
+    if (form < VERSION) { if (this.opts.dualsense === false) this.opts = { ...this.opts, dualsense: null }; this.save(); } // every setting was written then, also those nobody had ever touched
   }
   private checkSetting(k: string, v: unknown): void {
     const like = DEFAULTS[k as keyof Settings];
     if (!(k in DEFAULTS)) { const near = nearest(k, Object.keys(DEFAULTS)); throw new InputError(`No input setting named "${k}".`, near ? `Write "${near}".` : `Settings are: ${list(Object.keys(DEFAULTS))}.`); }
     const r = RANGES[k as keyof Settings];
     if (r) needNumber(`Setting ${k}`, v, r[0], r[1]);
-    else if (k in CHOICES) { if (!CHOICES[k]!.includes(v as string)) throw new InputError(`Setting ${k} is ${JSON.stringify(v)}.`, `Use ${list(CHOICES[k]!)}.`); }
+    else if (k in CHOICES) { if (!CHOICES[k]!.includes(v)) throw new InputError(`Setting ${k} is ${JSON.stringify(v)}.`, `Use ${list(CHOICES[k]!.map(String))}.`); }
     else if (typeof v !== typeof like || v === null) throw new InputError(`Setting ${k} is ${JSON.stringify(v)}.`, `Pass ${typeof like === 'boolean' ? 'true or false' : 'an object like { crouch: true }'}.`);
     else if (k === 'toggles') for (const n of Object.keys(v as object)) this.need(n, ['button'], 'set({ toggles })');
   }
@@ -820,12 +837,12 @@ export function phonePattern(m: Mix): number[] {
 }
 
 function browserEnv(): InputEnv {
-  const g = globalThis as unknown as { window?: Window; document?: Document; navigator?: Navigator & { hid?: HidLike; keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } } };
+  const g = globalThis as unknown as { window?: Window; document?: Document; navigator?: Navigator & { keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } } };
   const nav = g.window ? g.navigator : undefined; // Node has a navigator too, but no pads
   let storage: Storage | null = null;
   try { storage = g.window?.localStorage ?? null; } catch { /* blocked by the player's privacy settings */ }
   return {
-    window: g.window ?? null, document: g.document ?? null, hid: nav?.hid, storage,
+    window: g.window ?? null, document: g.document ?? null, hub: g.window ? hubSettings() : null, hid: undefined, storage,
     getGamepads: () => (nav?.getGamepads ? (nav.getGamepads() as unknown as ArrayLike<PadLike | null>) : []),
     vibrate: (p) => (nav?.userActivation?.hasBeenActive === false ? false : (nav?.vibrate?.(p) ?? false)), // Chrome logs an error before the first tap
     layoutMap: () => nav?.keyboard?.getLayoutMap?.(),

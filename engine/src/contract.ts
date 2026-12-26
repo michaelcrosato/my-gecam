@@ -443,7 +443,7 @@ export interface UiPart extends System {
   targets(fn: (() => readonly Person[]) | null): void;
   /** Picks an option of the open question, as a player would. For autopilots. */
   answer(id: string): boolean;
-  /** Loudness of the player's voice, 0 to 1. Stays 0 unless the player turned the microphone on in the settings. */
+  /** Loudness of the player's voice, 0 to 1. Stays 0 unless he has allowed games the microphone in his 52in1 settings. */
   readonly voice: number;
 }
 
@@ -576,6 +576,8 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
+  /** Only for a page of your own, never for 52in1: the page opens a DualSense itself, over WebHID, when the player switches its extras on and the browser asks him. */
+  ownPad?: boolean;
   build(g: Game): S;
   update?(g: Game, s: S, dt: number): void;
   autopilot(g: Game, s: S, pad: Pad): void;

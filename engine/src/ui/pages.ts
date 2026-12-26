@@ -1,5 +1,5 @@
 import type { Session } from '../core/session.ts';
-import { type Input, inputSettings, type MenuItem } from '../input/index.ts';
+import { dualSenseSettings, type Input, inputSettings, type MenuItem } from '../input/index.ts';
 import type { Assist } from '../input/menu.ts';
 import { mic } from './mic.ts';
 
@@ -18,14 +18,11 @@ export function pagesOf(r: Reach): Page[] {
     { kind: 'toggle', id: 'captions', label: 'Captions', value: p.subtitles, hint: 'Speech in writing, as a television shows it.', onChange: (v) => s.settings.set('subtitles', v) },
   ];
   if (!touch && document.fullscreenEnabled) picture.push({ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: (v) => void (v ? input.fullscreen() : document.exitFullscreen().catch(() => undefined)) });
-  const sound: MenuItem[] = [{ kind: 'slider', id: 'volume', label: 'Volume', value: p.volume, min: 0, max: 1, step: 0.1, format: share, onChange: (v) => s.settings.set('volume', v) }];
-  const all = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying }), extras: MenuItem[] = all.filter((i) => i.id === 'dualsense'), controls = all.filter((i) => i.id !== 'dualsense');
+  const sound: MenuItem[] = ([['volume', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']] as const).map(([id, label]) => ({ kind: 'slider', id, label, value: p[id], min: 0, max: 1, step: 0.1, format: share, onChange: (v) => s.settings.set(id, v) }));
+  const controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying }), extras: MenuItem[] = touch ? [] : dualSenseSettings(input);
   if (!touch) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
   if (extras.length) input.dualsense.onChange = r.repaint;
-  if (mic.wanted && mic.supported) {
-    const item: MenuItem = { kind: 'toggle', id: 'microphone', label: 'Microphone', value: mic.on, hint: 'The game hears how loud you are. Nothing is recorded or sent.', onChange: (v) => { if (!v) { mic.disable(); return; } void mic.enable().then((ok) => { if (!ok) { (item as any).value = false; item.hint = mic.problem; } r.repaint(); }); } };
-    extras.push(item);
-  }
+  if (mic.wanted) sound.push({ kind: 'toggle', id: 'microphone', label: 'Microphone', value: mic.chosen, hint: mic.muted ? 'Muted on the controller.' : 'The game hears how loud you are. Nothing is recorded or sent.', locked: mic.problem || undefined, onChange: (v) => { mic.chosen = v; s.settings.set('microphone', v); } });
   return [{ id: 'picture', name: 'Picture', items: picture }, { id: 'sound', name: 'Sound', items: sound }, { id: 'controls', name: 'Controls', items: controls }, ...(extras.length ? [{ id: 'extras', name: 'Extras', items: extras }] : [])];
 }
 

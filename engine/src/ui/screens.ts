@@ -9,6 +9,7 @@ import { badge } from './captions.ts';
 import { Clicks } from './clicks.ts';
 import { separateHands } from './hands.ts';
 import { Hud, ownPress, spoken } from './hud.ts';
+import { mic } from './mic.ts';
 import { pagesOf } from './pages.ts';
 import { romSVG } from './rom.ts';
 import { Still } from './still.ts';
@@ -74,7 +75,8 @@ export class GameScreens implements Screens {
     this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
     this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
-    s.settings.watch((p) => { this.hud.captions = p.subtitles; this.clicks.volume = p.volume; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
+    mic.chosen = s.settings.value.microphone;
+    s.settings.watch((p) => { this.hud.captions = p.subtitles; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
     // The touch layer arranges itself on the same events: measure after it.
     const later = (): void => { requestAnimationFrame(() => this.fit()); };
     addEventListener('resize', later); this.fit();

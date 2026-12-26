@@ -46,6 +46,8 @@ class Source implements Playing {
   place: 'world' | 'camera' | 'over' = 'world';
   far = Infinity; size = 0.15; beam = 0; up = 0.12;
   speech = false; person: Person | null = null; name = '';
+  /** Music: the player may have turned that apart from the rest. */
+  song = false;
   /** Said by whoever holds the camera: close, but behind the lens. */
   behind = false;
   /** Whispered; and how much louder than usual somebody speaks to be heard, dB. */
@@ -163,9 +165,6 @@ export class Sound implements SoundPart {
   private budget = 0;
   private sorted = 0;
   private felt = 0;
-  private vol = 1;
-  /** Ends following the player's volume. */
-  private leave: (() => void) | null = null;
   private listening = false;
 
   constructor(g: Game) {
@@ -316,7 +315,7 @@ export class Sound implements SoundPart {
     const u = options('sound.music', o, { from: 'object?', gain: ['number', 1], over: 'boolean?' }), over = u.over ?? !u.from, clip = this.assets.get<Clip>(id, 'music', 'sound.music');
     if (over && u.from) fail('sound.music', 'music cannot be laid over the programme and come from something in the scene', 'use either `over: true` or `from: radio`.');
     // A small loudspeaker swallows the bass, so people turn it up.
-    const s = new Source(clip, { gain: u.gain * (over ? 1 : 2), rate: 1, loop: !!clip.info.loop, target: u.from ?? null }); s.small = !over; if (over) { s.place = 'over'; s.mix = 0.1 / (P0 * amp(clip.info.spl)); } else if (u.from) { s.beam = 4; s.size = 0.3; } else { s.place = 'camera'; s.gain *= 0.5; } this.song = s; return this.begin(s);
+    const s = new Source(clip, { gain: u.gain * (over ? 1 : 2), rate: 1, loop: !!clip.info.loop, target: u.from ?? null }); s.small = !over; if (over) { s.place = 'over'; s.mix = 0.1 / (P0 * amp(clip.info.spl)); } else if (u.from) { s.beam = 4; s.size = 0.3; } else { s.place = 'camera'; s.gain *= 0.5; } s.song = true; this.song = s; return this.begin(s);
   }
 
   /** Loudness at the microphone, 0 silence .. 1 deafening: things that listen can use it. The same in every replay. */
@@ -329,9 +328,6 @@ export class Sound implements SoundPart {
   get output(): AudioNode | null { return Desk.open()?.output ?? null; }
   /** The same as a stream, for recorders that want one. */
   captureStream(): MediaStream | null { return Desk.open()?.capture() ?? null; }
-  /** 0 .. 1; follows the player's settings by itself. */
-  get volume(): number { return this.vol; }
-  set volume(x: number) { this.vol = clamp(x, 0, 1); const d = Desk.current; if (d) d.volume = this.vol; }
 
   /** For the tools: from now on the recording is kept. Works without loudspeakers and in step with the game's clock. */
   listen(): void { this.tape = new Tape(); this.attach(this.tape); this.listening = true; }
@@ -362,7 +358,7 @@ export class Sound implements SoundPart {
       if (s.ending >= 0 && !s.kept) { if (s.id) this.out?.send({ stop: s.id, fade: s.ending }); s.over = true; }
       if (s.over || s.done) { s.over = true; continue; }
       live[k++] = s; s.begun = true;
-      const e = this.hear(s, dt, f, n); sum += e; if (s.loop) calm += e; if (s.speech && s.t >= 0) { talk = Math.max(talk, e); if (s.place === 'over') { told = true; if (s.mic) this.wired.said = 0.7; } }
+      const e = this.hear(s, dt, f, n), mine = this.share(s); if (mine !== 1) { f[n + 1] *= mine; f[n + 2] *= mine; f[n + 6] *= mine; } sum += e; if (s.loop) calm += e; if (s.speech && s.t >= 0) { talk = Math.max(talk, e); if (s.place === 'over') { told = true; if (s.mic) this.wired.said = 0.7; } }
       const top = s.place === 'over' ? 99 : dB((this.reach * s.clip.top) / P0);
       if (!s.id && this.out && (top > floor + 2 || s.speech)) this.wake(s); else if (s.id && s.loop && top < floor - 4) { this.out?.send({ stop: s.id, fade: 0.3 }); s.id = 0; }
       if (s.id) { f[n] = s.id; n += SOUND; count++; }
@@ -390,11 +386,11 @@ export class Sound implements SoundPart {
     const hold = (cam.holder?.handling as number) ?? 0; if (hold - this.knocked > 0.3) this.out.send({ bump: (hold - this.knocked) * 0.3 }); this.knocked = hold;
     // The weather's wind blows ten metres up; at head height, among hedges, a third of it is left. Walking makes hardly any.
     const shelter = Math.max(this.room.roof * 0.92, this.cabin), breeze = Math.min(12, Math.hypot(g.sky.wind.speed * 0.32, this.inside || (cam.holder as any)?.on ? 0 : Math.max(0, Math.min(9, speed) - 1.2) * 0.55));
-    f[0] = (start - HEAD) / ECHO; f[1] = count; f[2] = engines; f[3] = cut ? 1 : 0; f[4] = breeze * (1 - shelter); f[5] = hold * (this.inside ? 0.1 : 0.17); f[6] = 1; f[7] = Math.min(1, zoom / 0.9); f[8] = el.damage; const t = this.room.t60; f[9] = t[0]; f[10] = t[1]; f[11] = t[2]; f[12] = this.room.free; f[13] = this.room.level; f[14] = this.cabin; f[15] = 1 - 0.4 * this.talk; f[17] = this.wired.trouble; f[16] = (this.wired.said -= dt) > 0 ? 0.3 : this.hush > 0 ? 0.4 : this.wired.who ? 0.65 : this.song && !this.song.done && this.song.place === 'over' ? 0.8 : 1;
+    f[0] = (start - HEAD) / ECHO; f[1] = count; f[2] = engines; f[3] = cut ? 1 : 0; f[4] = breeze * (1 - shelter); f[5] = hold * (this.inside ? 0.1 : 0.17); f[6] = 1; f[7] = Math.min(1, zoom / 0.9); f[8] = el.damage; const t = this.room.t60; f[9] = t[0]; f[10] = t[1]; f[11] = t[2]; f[12] = this.room.free; f[13] = this.room.level; f[14] = this.cabin; f[15] = 1 - 0.4 * this.talk; f[17] = this.wired.trouble; f[16] = (this.wired.said -= dt) > 0 ? 0.3 : this.hush > 0 ? 0.4 : this.wired.who ? 0.65 : this.song && !this.song.done && this.song.place === 'over' ? 0.8 : 1; f[18] = 1 - Desk.left.effects; f[19] = 1 - Desk.left.voices;
     if (cut && this.g.time > 0.5) this.out.send({ cut: true });
     if (this.tape) this.tape.step(f, n, this.level2, this.sources, this.motors, this.inside, this.layers); else { const m = f.slice(0, n); this.out.send({ step: m }, [m.buffer]); }
   }
-  end(): void { this.leave?.(); this.leave = null; this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
+  end(): void { this.hushBooth(); this.turns.clear(); this.speaking = null; this.out?.send({ clear: true }); this.sources.length = 0; this.layers.length = 0; this.motors.length = 0; }
 
   // ------------------------------------------------------------------------------------------------ inside
   /** Finds the loudspeakers as soon as the browser allows them, and keeps them awake while the game runs. */
@@ -403,7 +399,7 @@ export class Sound implements SoundPart {
     const d = Desk.open(); if (!d) return;
     if (this.desk !== d) {
       this.desk = d; if (!d.started) { d.started = true; void d.load(STUDIO, studioSource()).catch((e) => console.warn(`No sound: ${e?.message ?? e}`)); }
-      this.attach(d as Out); const p = (globalThis as any).__gecamSession?.settings; if (p) this.leave ??= p.watch((x: { volume: number }) => { this.volume = x.volume; }); else d.volume = this.vol;
+      this.attach(d as Out);
     }
     d.wake();
   }
@@ -454,7 +450,7 @@ export class Sound implements SoundPart {
   private wake(s: Source): void {
     const c = s.clip, r = c.rate, [a, b] = c.info.loop ?? [0, c.seconds]; this.hand(c); s.id = this.number();
     const looped = s.loop, span = b - a, t = Math.max(0, s.t), from = looped ? a + (t % span) : s.from + t, late = s.t < 0 ? -s.t / s.rate : 0;
-    this.out!.send({ start: { id: s.id, buf: c.num, from: from * r, to: looped ? b * r : (s.from + s.long) * r, ...(looped ? { loop: [a * r, b * r] as [number, number] } : {}), wait: late, fade: t > 0.02 ? 0.03 : s.place === 'over' && s.loop ? 0.3 : 0, over: s.place === 'over', small: s.small, ...(s.ear ? { ear: s.ear } : {}), ...(s.mic ? { mic: s.mic } : {}) } });
+    this.out!.send({ start: { id: s.id, buf: c.num, from: from * r, to: looped ? b * r : (s.from + s.long) * r, ...(looped ? { loop: [a * r, b * r] as [number, number] } : {}), wait: late, fade: t > 0.02 ? 0.03 : s.place === 'over' && s.loop ? 0.3 : 0, over: s.place === 'over', small: s.small, ...(s.speech || s.lead?.speech ? { say: true } : {}), ...(s.ear ? { ear: s.ear } : {}), ...(s.mic ? { mic: s.mic } : {}) } });
   }
 
   private where(t: Target, out: Vector3): Vector3 { const o = t as any; if (o.isObject3D) { o.updateWorldMatrix(true, false); return out.setFromMatrixPosition(o.matrixWorld); } return out.copy(o.position); }
@@ -497,6 +493,11 @@ export class Sound implements SoundPart {
     const m = this.mic, front = v.dot(this.front), side = v.dot(this.right), a = m.stereo * RAD, p = m.pattern, c = front * Math.cos(a), s = side * Math.sin(a);
     f[n + 1] = g * Math.abs(p + (1 - p) * (c - s)); f[n + 2] = g * Math.abs(p + (1 - p) * (c + s)); f[n + 4] = amp((m.shadow * (1 - front)) / 2);
   }
+  /**
+   * How much of this sound the player has left. What is laid over the recording is turned down here; the world's own only behind the gain control, all of it in one (`f[18]`, `f[19]` in step), but
+   * for music out of a radio in the scene, which can only be softer than the rest. What the game itself hears (`level`) does not change with it.
+   */
+  private share(s: Source): number { const { music, effects, voices } = Desk.left; return s.place === 'over' ? (s.song ? music : s.speech ? voices : effects) : s.song && music < effects ? music / effects : 1; }
   private echoes(o: number): number {
     const f = this.numbers; let n = 0; if (!this.out) return 0;
     for (const x of this.room.walls) { if (n >= 7) break; const far = 2 * x.d; if (far < 1.5) continue; v.copy(x.n).negate(); const i = o + n * ECHO; this.capsules(f, i, (x.hard * 0.75) / far); const a = f[i + 1], b = f[i + 2]; f[i] = far / AIR; f[i + 1] = a; f[i + 2] = b; f[i + 3] = clamp(26000 / Math.sqrt(far), 700, 12000); n++; }

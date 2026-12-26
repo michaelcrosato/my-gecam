@@ -72,13 +72,13 @@ test('gyro: calibrated, integrated by the sensor clock, drift removed', async ()
   for (let i = 0; i < 500; i++) pad.emit({ clock: (clock += tick), gyro: [10, 5, 9] }); // two seconds still, with a small offset
   near(ds.gyro[0], 0, 0.05); near(ds.accel[1], 1, 0.01); ds.takeTurn();
   for (let i = 0; i < 250; i++) pad.emit({ clock: (clock += tick), gyro: [10, 5 + 1440, 9], accel: [8, 8192, -12] }); // 90 deg/s for one second about the upright axis
-  const t = ds.takeTurn(); near((t.yaw * 180) / Math.PI, 90, 1); near((t.pitch * 180) / Math.PI, 0, 0.5);
+  const t = ds.takeTurn()!; near((t.yaw * 180) / Math.PI, 90, 1); near((t.pitch * 180) / Math.PI, 0, 0.5);
   assert.deepEqual(ds.takeTurn(), { yaw: 0, pitch: 0 });
-  clock = 4294967296 - 6000; pad.emit({ clock, gyro: [10, 1445, 9] }); ds.takeTurn(); pad.emit({ clock: 6000, gyro: [10, 1445, 9] }); near((ds.takeTurn().yaw * 180) / Math.PI, 0.36, 0.02, 'clock wrap-around');
+  clock = 4294967296 - 6000; pad.emit({ clock, gyro: [10, 1445, 9] }); ds.takeTurn(); pad.emit({ clock: 6000, gyro: [10, 1445, 9] }); near((ds.takeTurn()!.yaw * 180) / Math.PI, 0.36, 0.02, 'clock wrap-around');
 });
 test('while WebHID is on, Input reads the pad from it and ignores the frozen Gamepad entry', async () => {
   const hid = new FakeHid(); const pad = new FakeDualSense('bluetooth'); hid.allowed = [pad]; const frozen = new FakePad(); frozen.stick('left', 1, 0);
-  const { input, frame } = rig({ actions: presets.shooter(), pads: [frozen], env: { hid } });
+  const { input, frame } = rig({ actions: presets.shooter(), pads: [frozen], ownPad: true, env: { hid } });
   frame(); assert.equal(input.vector('move').x, 1);
   await input.dualsense.restore(); frame(); assert.equal(input.vector('move').x, 1, 'until the first report the Gamepad API is used');
   pad.emit({ clock: 1, buttons: [0x08, 0, 0] }); frame(); assert.equal(input.vector('move').x, 0);
@@ -97,8 +97,9 @@ test('voice coils over Bluetooth: 3 kHz packets at the right pace, silent tail, 
 });
 test('switched on once, the extras come back on the next visit without a prompt', async () => {
   const hid = new FakeHid(); hid.allowed = [new FakeDualSense('usb')]; const data = new Map([['g', '{"settings":{"dualsense":true}}']]); const storage = { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
-  const { input } = rig({ actions: presets.shooter(), storageKey: 'g', env: { hid, storage } }); await settle(); assert.equal(input.dualsense.on, true); assert.equal(hid.prompts, 0);
-  const off = rig({ actions: presets.shooter(), env: { hid: Object.assign(new FakeHid(), { allowed: [new FakeDualSense('usb')] }) } }); await settle(); assert.equal(off.input.dualsense.on, false, 'off until the player asks');
+  const { input } = rig({ actions: presets.shooter(), storageKey: 'g', ownPad: true, env: { hid, storage } }); await settle(); assert.equal(input.dualsense.on, true); assert.equal(hid.prompts, 0);
+  const own = () => ({ hid: Object.assign(new FakeHid(), { allowed: [new FakeDualSense('usb')] }) }), off = rig({ actions: presets.shooter(), ownPad: true, env: own() }); await settle(); assert.equal(off.input.dualsense.on, false, 'off until the player asks');
+  const usual = rig({ actions: presets.shooter(), settings: { dualsense: true }, env: { hid: new Proxy({}, { get: () => assert.fail('a game without ownPad used WebHID') }) as any } }); await settle(); assert.equal(await usual.input.dualsense.enable(), false); assert.equal(usual.input.dualsense.on, false);
 });
 test('misuse and helpers', () => {
   const ds = new DualSense(new FakeHid());

@@ -5,7 +5,7 @@ import { Input, setsOf } from '../input/index.ts';
 /** An Input that hears no device, only its bot, and remembers which actions the game asked for. */
 export class Robot extends Input<any> {
 }
-const DEAF = { window: null, document: null, hid: undefined, getGamepads: () => [], storage: null, vibrate: () => false, layoutMap: () => undefined, coarse: false };
+const DEAF = { window: null, document: null, hub: null, hid: undefined, getGamepads: () => [], storage: null, vibrate: () => false, layoutMap: () => undefined, coarse: false };
 
 /**
  * On the title screen the autopilot plays while the player uses the menu. They cannot share one Input: an open menu puts the

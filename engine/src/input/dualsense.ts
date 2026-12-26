@@ -1,5 +1,6 @@
 // DualSense extras over WebHID. Nothing here runs until the game calls enable() from its settings screen.
 import { InputError } from './errors.ts';
+import { checkTrigger, type Extras, type Side } from './extras.ts';
 import {
   DUALSENSE_EDGE, HID_FILTERS, NOMINAL, SONY, TriggerEffect, applyCalibration, bluetoothPacket, clampLight, encodeOutput,
   parseCalibration, parseFirmware, parseReport, playerLights, transportOf, usbPacket,
@@ -19,12 +20,11 @@ export interface HidDeviceLike extends EventTarget {
 export interface HidLike extends EventTarget {
   getDevices(): Promise<HidDeviceLike[]>; requestDevice(o: { filters: object[] }): Promise<HidDeviceLike[]>;
 }
-type Side = 'L2' | 'R2';
 const FIRMWARE_LIGHT_SHOW = 10_200_000; // sensor ticks (3.4 s) before Bluetooth lets go of the light bar, from SDL
 
-export class DualSense {
+export class DualSense implements Extras {
   /** WebHID exists: desktop Chrome on a secure page (https, localhost or file). Never on phones. */
-  readonly supported: boolean;
+  readonly supported: boolean; readonly asks = true;
   transport: Transport | null = null;
   edge = false;
   report: DualSenseReport | null = null;
@@ -105,7 +105,12 @@ export class DualSense {
   }
 
   /** Light bar colour, 0..1 each. */
-  light(r: number, g: number, b: number): void { this.set({ light: clampLight(r, g, b) }); }
+  light(r: number | null, g = 0, b = 0): void { this.own = r === null ? null : clampLight(r, g, b); this.shine(); }
+  glow(colour: readonly [number, number, number] | null): void { this.lamp = colour; this.shine(); }
+  private own: readonly [number, number, number] | null = null; private lamp: readonly [number, number, number] | null = null;
+  private shine(): void { const c = this.own ?? this.lamp, had = this.keep.light; if (c && !had?.every((v, i) => v === c[i])) this.set({ light: c }); }
+  /** Another run: nothing of the old one stays. */
+  fresh(): void { this.own = this.lamp = null; for (const side of ['L2', 'R2'] as const) if (this.keep[side === 'L2' ? 'left' : 'right']) this.trigger(side, TriggerEffect.off()); }
   /** The white lights: 1..4 like a PS5, 0 for off. */
   player(n: number): void { this.set({ players: playerLights(n) }); }
   micLight(mode: 'off' | 'on' | 'pulse'): void {
@@ -115,8 +120,7 @@ export class DualSense {
   }
   /** trigger('R2', TriggerEffect.weapon({ from: 2, to: 5, strength: 7 })). Safe to call every frame: repeats cost nothing. */
   trigger(side: Side, effect: TriggerBytes): void {
-    if (side !== 'L2' && side !== 'R2') throw new InputError(`trigger('${String(side)}') is not a trigger.`, `Use 'L2' or 'R2'.`);
-    if (!(effect instanceof Uint8Array) || effect.length !== 11) throw new InputError(`trigger('${side}', ...) got ${JSON.stringify(effect)} instead of an effect.`, `Build it with TriggerEffect, for example TriggerEffect.weapon({ from: 2, to: 5, strength: 7 }), or TriggerEffect.off().`);
+    checkTrigger(side, effect);
     const k = side === 'L2' ? 'left' : 'right';
     const old = this.keep[k];
     if (old && old.every((v, i) => v === effect[i])) return;
@@ -153,7 +157,7 @@ export class DualSense {
   get battery(): { level: number; state: string } | null { return this.report?.full?.battery ?? null; }
 
   /** Radians turned since the last call, integrated from every report (250 to 1000 a second), not sampled per frame. */
-  takeTurn(): { yaw: number; pitch: number } { const t = this.turn; this.turn = { yaw: 0, pitch: 0 }; return t; }
+  takeTurn(_dt = 0, wanted = true): { yaw: number; pitch: number } | null { const t = this.turn; this.turn = { yaw: 0, pitch: 0 }; return wanted && this.dev ? t : null; }
 
   /** Trigger effects outlive the page, so they must be released when it is hidden, closed or crashes into an error screen. */
   relax(): void {

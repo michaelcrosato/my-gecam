@@ -66,5 +66,5 @@ everything fits, the running order waits first, then a name's second line, readi
 away everywhere. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>
 suspects.filter((p) => p.alive))`. Never put bystanders in that list.
 
-**Also**: `g.ui.voice` is how loud the player is at the microphone, 0..1; reading it adds the switch to Settings, 0 until the player turns it on.
+**Also**: `g.ui.voice` is how loud the player is at the microphone, 0..1. It comes through 52in1 alone, once he has allowed it there for all games, and is 0 everywhere else: a game must work without. Reading it adds the switch to Settings.
 Mistakes people make: long goals (nobody reads while running), a `tell` for what a prompt says, `gauge(id, value)` without a function, `caption` for speech, `pick.value` before `yield pick`.

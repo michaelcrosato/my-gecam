@@ -170,8 +170,8 @@ export class Ui implements UiPart {
     this.foes = fn;
   }
   foes: (() => readonly Person[]) | null = null;
-  /** How loud the player is at their own microphone, 0..1; 0 until they allow it in Settings, where the switch appears once a game has asked. */
-  get voice(): number { return mic.level; }
+  /** How loud the player is at their own microphone, 0..1; 0 where 52in1 has not been told that games may hear it, and while the autopilot plays. */
+  get voice(): number { this.g.input.extras.add('microphone'); if (this.g.auto) { mic.wanted = true; return 0; } return mic.level; }
 
   // ---- in the picture -----------------------------------------------------------------------------------------------
   caption(title: string, sub = '', o: { style?: CaptionStyle; seconds?: number } = {}): Done {
@@ -223,6 +223,9 @@ export class Ui implements UiPart {
     this.every = options('ui.draw', o, { every: ['positive', 0] }).every;
     if (fn !== this.own) this.sheet.anew(); this.own = fn; this.due = this.t; this.stale = true;
   }
+
+  /** A reading on the screen blinks: the player should look. */
+  get warns(): boolean { return this.gauges.some((x) => x.hot && !x.mute); }
 
   // ---- by the clock -------------------------------------------------------------------------------------------------
   step(dt: number): void {

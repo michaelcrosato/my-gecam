@@ -381,7 +381,7 @@ export class Weapons implements WeaponsPart {
   private empties: Object3D[] = [];
 
   /** Adaptive triggers, for players who switched them on. */
-  private triggerFeel(gun: Gun, loaded: boolean): void { const ds = (this.g.input as any).dualsense; if (!ds?.on) return; const key = `${gun.sound}${loaded}`; if (key === this.feel) return; this.feel = key; ds.trigger('R2', !loaded ? TriggerEffect.feedback({ from: 3, strength: 2 }) : gun.auto ? TriggerEffect.vibration({ from: 4, strength: Math.min(8, Math.round(3 + gun.shake * 8)), hertz: Math.round(gun.rate / 60) }) : TriggerEffect.weapon({ from: 2, to: 5, strength: Math.min(8, Math.round(4 + gun.shake * 4)) })); ds.trigger('L2', TriggerEffect.feedback({ from: 2, strength: 2 })); }
+  private triggerFeel(gun: Gun, loaded: boolean): void { const { dualsense: ds, extras } = this.g.input as any; extras?.add('adaptive triggers'); if (!ds?.on) return; const key = `${gun.sound}${loaded}`; if (key === this.feel) return; this.feel = key; ds.trigger('R2', !loaded ? TriggerEffect.feedback({ from: 3, strength: 2 }) : gun.auto ? TriggerEffect.vibration({ from: 4, strength: Math.min(8, Math.round(3 + gun.shake * 8)), hertz: Math.round(gun.rate / 60) }) : TriggerEffect.weapon({ from: 2, to: 5, strength: Math.min(8, Math.round(4 + gun.shake * 4)) })); ds.trigger('L2', TriggerEffect.feedback({ from: 2, strength: 2 })); }
 
   // ------------------------------------------------------------------------------------------------ blows, grenades, tools
   private blow(c: Carried, damage: number, how: 'thrust' | 'swing'): void {

@@ -49,9 +49,12 @@ to up / F (shooter: T), shiftUp shiftDown to X Z (not with shooter), airbrake to
 In texts `{zoom}` is the button of the moment, `{zoom@plane}` always that one (one way of it: `{stick@plane.back}`); modes: 'foot' 'car' 'plane'. Under `actions` a change stays where the action is, something new counts in both,
 `mode: 'car'` only there, and a list gives each its own: `gadget: [{ type: 'button', pad: 'L1', keys: 'X', mode: 'foot' }, { type: 'button', pad: 'left', keys: 'G', mode: 'car' }]`.
 
-DualSense extras (only once the player switched them on in Settings; everything must work without):
+**DualSense**: nothing to do. Triggers push back by themselves with every weapon, pedal and skidding wheel; the light bar is the camera's red lamp, blinks with a reading on the screen (`warn`), beats like a heart when the player is
+badly hurt, and turns red and blue near a siren. Players allow it once for all games in their 52in1 settings; everybody else plays without, so nothing may depend on it. Your own on top of that:
 ```ts
 import { TriggerEffect } from 'gecam/input/index.ts';
-const ds = g.input.dualsense;
-if (ds.on) { ds.trigger('R2', TriggerEffect.weapon({ from: 2, to: 5, strength: 6 })); ds.light(1, 0.16, 0); }   // 0..1 each
+const ds = g.input.dualsense;                          // does nothing where there is none; ds.on says whether somebody feels it
+ds.trigger('R2', TriggerEffect.weapon({ from: 2, to: 5, strength: 6 }));   ds.light(1, 0.16, 0);   // 0..1 each; ds.light(null) gives the bar back to the red lamp. Menus free both, a new run begins without
 ```
+A page never asks for the controller or the microphone. Only for a page of your own elsewhere, never for 52in1: `ownPad: true` in game() lets it open a DualSense itself, over WebHID, when the player says so in Settings.
+The browser then asks him which one it is.

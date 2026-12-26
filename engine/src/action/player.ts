@@ -83,6 +83,8 @@ export class Player implements PlayerPart {
   /** The ready-made controls of this game: one set, or one to walk and one to sit. */
   private get sets(): readonly Genre[] { const c = (this.g as any).spec?.controls; return c ? setsOf(c) : []; }
   get alive(): boolean { return this.health > 0; }
+  /** Little is left of him. */
+  get weak(): boolean { return this.alive && this.health <= this.o.health * 0.35; }
   get speed(): number { return this.vehicle ? Math.abs(this.vehicle.speed) : Math.hypot(this.velocity.x, this.velocity.z); }
 
   /** What a later call does not name stays as it was: whoever gets out of a car keeps wounds, pace and clothes. */
