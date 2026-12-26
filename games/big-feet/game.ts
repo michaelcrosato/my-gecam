@@ -195,7 +195,7 @@ export default game({
 
   *build(g) {
     const act0 = Number(g.args.act ?? g.from?.act ?? 0), scene = g.args.scene ?? null;      // a scene of its own (moments.ts): then no programme runs
-    g.place.gardenCentre({ at: [0, 0], facing: 180, seed: 'pine hollow', lawn: '#c08856', trees: 0 });
+    g.place.gardenCentre({ at: [0, 0], facing: 180, seed: 'pine hollow', lawn: '#c08856', trees: 0, cars: false, inside: false, clutter: 0 });      // nobody ever sees its front or goes in
     g.place.trees({ at: [{ at: [6.6, 0, -15.2], height: 13, kind: 'maple', clear: 3 }, { at: [-15.4, 0, -12.6], height: 11, kind: 'birch', clear: 2.6 }, { at: [18.4, 0, -14.6], height: 11, kind: 'fir' }, { at: [-24.6, 0, -18.8], height: 9, kind: 'fir' }] as any, season: 'autumn' });
     yield;
     const woods = g.place.forest({
@@ -543,8 +543,9 @@ export default game({
     const goes = (p: (typeof g.players)[number]) => {
       const old = p.person!, was = old === norm, at = old.position.clone(), carried = s.carry.get(p); g.log('goes home', old.name);
       s.carry.delete(p); s.fakeRisk.delete(old); s.sees.delete(old); men.splice(men.indexOf(old), 1); away(old); if (s.shows === old) s.shows = null; if (s.offers?.who === old) { g.world.remove(s.offers.held); s.offers = null; }
-      const he = g.people.add(was ? 'man_diamond_sweater' : 'man_checked_shirt', { at: [at.x, at.y, at.z], facing: old.heading, name: old.name, voice: was ? 'man_gravel' : 'man', like: old });
-      if (was) { norm = s.norm = he; mate = null; chat.remove(); chat = askNorm(); } else { dale = s.dale = he; he.follow(norm, { distance: 2.6 }); }
+      const o = { at: [at.x, at.y, at.z] as XYZ, facing: old.heading, like: old };
+      if (was) { norm = s.norm = g.people.add('man_diamond_sweater', { ...o, name: 'Norm', voice: 'man_gravel' }); mate = null; chat.remove(); chat = askNorm(); }
+      else { dale = s.dale = g.people.add('man_checked_shirt', { ...o, name: 'Dale', voice: 'man' }); dale.follow(norm, { distance: 2.6 }); }
       if (carried && s.act === 2) bait(carried, place(carried, [at.x, at.z])); if (!s.busy) everyday();
     };
 

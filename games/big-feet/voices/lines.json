@@ -1,5 +1,5 @@
 {
- "source": "3f411cd532a6",
+ "source": "d816cea89b0b",
  "lines": [
   {
    "voice": "man",
@@ -66,6 +66,12 @@
    "together": true
   },
   {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "That's Marge.",
+   "together": true
+  },
+  {
    "voice": "man",
    "how": "calm",
    "text": "Well, would you look at that. Fresh. Still damp, even."
@@ -128,6 +134,28 @@
    "together": true
   },
   {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I've seen strange things in this yard. Most of them were Dale.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "If he takes it, I want a receipt."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "This is the mating call. I did it myself. In the shower."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I told them, no face. So they wrote my name under it.",
+   "together": true
+  },
+  {
    "voice": "man",
    "how": "scared",
    "text": "There! Behind you! No, behind me!"
@@ -138,57 +166,9 @@
    "text": "I got it. I think I got it."
   },
   {
-   "voice": "man_gravel",
+   "voice": "man_young",
    "how": "calm",
-   "text": "I've seen strange things in this yard. Most of them were Dale.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "If he takes it, I want a receipt.",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "This is the mating call. I did it myself. In the shower."
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "That was the display model.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "I told them, no face. So they wrote my name under it.",
-   "together": true
-  },
-  {
-   "voice": "pilot",
-   "how": "calm",
-   "text": "Thirty-one years in these woods. You know what I have seen?",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "Bigfoot.",
-   "together": true
-  },
-  {
-   "voice": "pilot",
-   "how": "calm",
-   "text": "I've seen you, in a fur coat, in July.",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "That was a separate project.",
-   "together": true
+   "text": "Where did he go?"
   },
   {
    "voice": "man_gravel",
@@ -202,15 +182,15 @@
    "text": "Now, if a big female shows up instead, nobody run."
   },
   {
-   "voice": "man",
-   "how": "calm",
-   "text": "Everybody likes apples. That isn't even a theory."
-  },
-  {
    "voice": "man_gravel",
    "how": "calm",
    "text": "If he wants a gnome, he can pay for a gnome.",
    "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Everybody likes apples. That isn't even a theory."
   },
   {
    "voice": "man",
@@ -230,7 +210,7 @@
   {
    "voice": "man_gravel",
    "how": "calm",
-   "text": "I have a store to open in the morning.",
+   "text": "I brought the good flashlight. Nobody gets the good flashlight.",
    "together": true
   },
   {
@@ -259,7 +239,8 @@
   {
    "voice": "man_young",
    "how": "calm",
-   "text": "Where did he go?"
+   "text": "Dale? Dale! He does this.",
+   "together": true
   },
   {
    "voice": "man",
@@ -269,13 +250,13 @@
   {
    "voice": "man_gravel",
    "how": "calm",
-   "text": "I brought the good flashlight. Nobody gets the good flashlight.",
+   "text": "It's not the dark I mind. It's the company.",
    "together": true
   },
   {
    "voice": "man_gravel",
    "how": "calm",
-   "text": "It's not the dark I mind. It's the company.",
+   "text": "I have a store to open in the morning.",
    "together": true
   },
   {
@@ -284,19 +265,77 @@
    "text": "He took Gary. He took Gary, and he left change."
   },
   {
-   "voice": "woman_reporter",
+   "voice": "man",
    "how": "calm",
-   "text": "Dale. Is that one of the gnomes?"
+   "text": "Eight feet tall. Nine, if he stood up straight, which he doesn't.",
+   "together": true
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "He borrowed my ladder. And I want to be fair to him. He brought it back."
+   "text": "Eight feet tall, and nobody's ever helped him move a couch."
+  },
+  {
+   "voice": "man",
+   "how": "loud",
+   "text": "Guys? Guys! Over here!",
+   "together": true
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "My ex-wife said it was him or her. And he was here first."
+   "text": "You can smell him sometimes. Like a wet couch. With opinions."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "What does he do?",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "Looks at the gnomes. Puts them back neater than Norm.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "You don't find him. He lets you walk around until dinner.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "I took a week off for this. From what is none of your business."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "They blur my face on this. So now I know how he feels."
+  },
+  {
+   "voice": "pilot",
+   "how": "calm",
+   "text": "Thirty-one years in these woods. You know what I have seen?"
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Bigfoot.",
+   "together": true
+  },
+  {
+   "voice": "pilot",
+   "how": "calm",
+   "text": "I've seen you, in a fur coat, in July.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "That was a separate project.",
+   "together": true
   },
   {
    "voice": "man",
@@ -306,7 +345,34 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "Eight feet tall, and nobody's ever helped him move a couch."
+   "text": "Nature. You can't put a price on it. Norm does."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "My ex-wife said it was him or her. And he was here first."
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Dale? Where did he go?",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "People say it's dark. It's not dark. It's just not lit.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "He can see us. He's probably thinking, who brought the lady."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "He borrowed my ladder. And I want to be fair to him. He brought it back."
   },
   {
    "voice": "man",
@@ -326,17 +392,7 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "Nature. You can't put a price on it. Norm does."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
    "text": "This is Gary. Gary is the bait."
-  },
-  {
-   "voice": "man",
-   "how": "scared",
-   "text": "Guys? Guys! Over here!"
   },
   {
    "voice": "man",
@@ -346,22 +402,12 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "You can smell him sometimes. Like a wet couch. With opinions."
+   "text": "Bears."
   },
   {
-   "voice": "man",
+   "voice": "pilot",
    "how": "calm",
-   "text": "I took a week off for this. From what is none of your business."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "They blur my face on this. So now I know how he feels."
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "Dale? Dale! He does this."
+   "text": "Paperwork. But also bears."
   },
   {
    "voice": "man",
@@ -371,12 +417,7 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "If I don't come back, the truck needs a new battery."
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "He can see us. He's probably thinking, who brought the lady."
+   "text": "I'm not saying he's my friend. I'm saying he waves."
   },
   {
    "voice": "man_gravel",
@@ -404,6 +445,16 @@
    "text": "I'm not cold. This is alertness."
   },
   {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "Dale. Is that one of the gnomes?"
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "My mother is watching this. So I can't say what I think of Norm."
+  },
+  {
    "voice": "man",
    "how": "air",
    "text": "That's all of them. That's every single gnome."
@@ -412,36 +463,6 @@
    "voice": "woman_reporter",
    "how": "air",
    "text": "We're live in ten seconds, Dale."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "There he is. That's him. And that is Gary."
-  },
-  {
-   "voice": "woman_reporter",
-   "how": "calm",
-   "text": "Oh my God. Gil, are you getting this?"
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "Battery is at two percent."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "How come you can see his face?"
-  },
-  {
-   "voice": "woman_reporter",
-   "how": "calm",
-   "text": "He signed the form."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "There's a form?"
   }
  ],
  "cast": {
