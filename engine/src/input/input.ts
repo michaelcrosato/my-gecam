@@ -816,7 +816,7 @@ export class Input<A extends Record<string, ActionDefs>> {
       if (typing(e)) return;
       if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
       const code = codeOf(e); if (this.listening || bound(code)) e.preventDefault();
-      if (!e.repeat) this.keyDown(code);
+      if (e.repeat) return; if (code !== 'Escape') this.mouse?.key(); this.keyDown(code);
     }, { signal });
     w.addEventListener('keyup', (ev) => this.keyUp(codeOf(ev as KeyboardEvent)), { signal });
     const fromTouch = (e: MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } | null }): boolean => !!e.sourceCapabilities?.firesTouchEvents;
