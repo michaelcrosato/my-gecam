@@ -404,20 +404,20 @@ export default game({
     if (!s.checkpoint && all.some((p) => house.roomAt(p.position) === 'landing') && cast.filter((c) => !c.up && !c.late && c.p.name === 'Rose').every((c) => c.p.cuffed || !c.p.alive)) { s.checkpoint = true; s.save(); }
 
     // still in there: people, rooms nobody has looked through, and rooms nobody could call clear
-    const left = cast.filter((c) => free(c) && c.active), todo = rooms.filter((r) => !r.looked), open = rooms.filter((r) => !r.done), cuffs = s.taken - cast.filter((c) => c.safe).length;
+    const left = cast.filter((c) => free(c) && c.active), rest = rooms.filter((r) => !r.looked), todo = rooms.filter((r) => !r.done), cuffs = s.taken - cast.filter((c) => c.safe).length;
 
     // those who are still hidden give themselves away, sooner or later
     if (s.stage !== 'street' && g.time > s.nextNoise) {
-      const q = g.tune.quiet * (todo.length ? 1 : 0.4); s.nextNoise = g.time + g.rng.range(q * 0.73, q * 1.27);
+      const q = g.tune.quiet * (rest.length ? 1 : 0.4); s.nextNoise = g.time + g.rng.range(q * 0.73, q * 1.27);
       const hid = left.filter((c) => !c.found || near(c.p.position) > 5);
-      if (hid.length) { const w = g.rng.pick(hid), id = todo.length ? g.rng.pick(['creak_floor', 'creak_floor', 'bed_creak', 'impact_thud']) : g.rng.pick(['cough', 'creak_floor']); g.sound.play(id, { at: w.p, gain: todo.length ? 1.2 : 1.6 }); hear(s, id as keyof typeof NOISES, w.p.position); }
+      if (hid.length) { const w = g.rng.pick(hid), id = rest.length ? g.rng.pick(['creak_floor', 'creak_floor', 'bed_creak', 'impact_thud']) : g.rng.pick(['cough', 'creak_floor']); g.sound.play(id, { at: w.p, gain: rest.length ? 1.2 : 1.6 }); hear(s, id as keyof typeof NOISES, w.p.position); }
     }
     if (!g.challenge || g.challenge === 'whole-house') {
-      if (s.stage !== 'street' && s.stage !== 'leave' && !todo.length && left.length && g.time - s.lastNews > 14) { s.lastNews = g.time; g.ui.goal(s.denise.alive && left[0].p === s.denise ? 'The caller is hiding. Follow the crying.' : 'Somebody is still in here. Listen.'); }
+      if (s.stage !== 'street' && s.stage !== 'leave' && !rest.length && left.length && g.time - s.lastNews > 14) { s.lastNews = g.time; g.ui.goal(s.denise.alive && left[0].p === s.denise ? 'The caller is hiding. Follow the crying.' : 'Somebody is still in here. Listen.'); }
       const asks = all.some((p) => p.input.consume('map')); if (asks) s.mapped = true;
-      if (asks || ((s.stage === 'inside' || s.stage === 'dark') && open.length && g.time - s.lastNews > 40)) {
+      if (asks || ((s.stage === 'inside' || s.stage === 'dark') && todo.length && g.time - s.lastNews > 40)) {
         s.lastNews = g.time;
-        g.ui.tell(open.length ? `Not cleared: ${open.slice(0, 3).map((r) => r.label).join(', ')}${open.length > 3 ? `, ${open.length - 3} more` : ''}` : left.length ? 'Every room cleared. Somebody is still in here.' : 'House clear. Walk out.', { title: `${cuffs} in cuffs`, seconds: 5 });
+        g.ui.tell(todo.length ? `Not cleared: ${todo.slice(0, 3).map((r) => r.label).join(', ')}${todo.length > 3 ? `, ${todo.length - 3} more` : ''}` : left.length ? 'Every room cleared. Somebody is still in here.' : 'House clear. Walk out.', { title: `${cuffs} in cuffs`, seconds: 5 });
       }
       // it is over with whoever came in at the back: a word about it, and what is left to do
       const came = [s.eddie, ...(s.ray ? [s.ray] : [])];
@@ -434,7 +434,7 @@ export default game({
     }
 
     // all of them: out into the light
-    if (s.back && s.stage === 'dark' && !left.length && !todo.length && s.caller === 'waits') {
+    if (s.back && s.stage === 'dark' && !left.length && !rest.length && s.caller === 'waits') {
       s.caller = 'calls'; g.log('THE CALLER');
       g.run(function* () {
         yield 2.5; yield () => !s.talks; if (s.ruiz.healthy && !s.busy) yield s.ruiz.say(s.killed ? 'That\'s all of them. You all right?' : 'That\'s all of them. Nice work.', { mood: 'calm' }); else yield 1.5;
@@ -444,7 +444,7 @@ export default game({
         g.ui.goal('The caller is hiding in here. Listen.');
         yield g.sound.speak('She\'s hiding. She has a phone in her hand. Take it easy in there.', { voice: 'woman_dispatcher', radio: true });
       });
-    } else if (s.back && s.stage === 'dark' && !left.length && !todo.length && s.caller === 'done') {
+    } else if (s.back && s.stage === 'dark' && !left.length && !rest.length && s.caller === 'done') {
       s.stage = 'leave'; g.ui.goal('House clear. Walk out the front.'); g.log('ALL DONE');
       g.run(function* () { yield 0.8; yield () => !s.talks; yield me.person!.say('House is clear. Coming out.'); yield g.sound.speak('Copy, fourteen. House clear.', { voice: 'woman_dispatcher', radio: true }); });
     }
