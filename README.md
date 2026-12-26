@@ -4,7 +4,7 @@ A first-person 3D game engine for AI agents. Every game it makes looks like real
 the camera is simulated, not imitated: traced light, a lens, a sensor, electronics that adjust late, tape or film, a microphone,
 and the body or mount that shakes them all.
 
-![Ten moments from five games: a stairway on a camcorder, a police raid, Tokyo at night, a cockpit in Alaska, a man who looks for Bigfoot](docs/img/five-games.jpg)
+![Ten moments from five games: a wood on a camcorder, a police raid, Tokyo at night, the last mail in Alaska, a man who looks for Bigfoot](docs/img/five-games.jpg)
 
 These five games were begun by fresh agents who had nothing but this engine and one page of guide, and have grown with it since. The same briefs, given to agents without it, cost two and
 a half times as many new tokens, and the games were poorer ([how it was measured](bench/README.md)). To play them: `./gecam build games/tape4`, or `warrant`,
@@ -18,9 +18,10 @@ What every game has without a line of its own: a title that plays itself, settin
 controller held ten feet from a television, keyboard and mouse, and a phone held either way. With one line more, two to four play at one screen, and on
 [52in1.com](https://52in1.com) friends play side by side, against each other's ghosts, for a short challenge, or together in one world.
 
-Somebody who films, half a second late, and finds whoever is talking:
+A fresh agent with nothing but the guide made this man from one sentence, and a television report about his letter box, which stands a little farther down
+the road every morning (`games/interview`):
 
-![Twelve moments of an interview](docs/img/interview.jpg)
+![Eight moments of a television report from 1991: a letter box, a farmer, a reporter with a microphone](docs/img/interview.jpg)
 
 A whip pan, frame by frame. Nothing in these pictures is a filter:
 

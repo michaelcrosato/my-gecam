@@ -11,6 +11,8 @@ engine has learned since: several players, short challenges, rounds with friends
 | `kestrel` | the last mail flight in Alaska: four rough strips, ice, snow and a letter | 16 mm film behind the pilot |
 | `big-feet` | Dale has promised television to prove that Bigfoot exists | Betacam on a cameraman's shoulder |
 
+`interview` is no game: a television report of fifty seconds, only to be watched, by an agent who had the guide and one sentence about a farmer.
+
 ```
 ./gecam build games/tape4      # packs it into games/tape4/game.html: open that in Chrome
 ./gecam play games/tape4       # the autopilot plays it and shows what happened
