@@ -24,7 +24,7 @@ g.cam.cut(() => { g.player.walk({ at: [2, 0] }); g.cam.held('hand'); });   // yo
 const open = g.player.usable(door, { label: 'Open', use: () => swing(), hold: 0, reach: 2.1, when: () => !locked });  open.remove();
 g.player.torch = { on: true, battery: 1, drain: 1 / 300 };        // hot spot and weak wide light; 10 m clear, 20 m shapes; yellow below 15 %. The light button switches it
 g.player.torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' };   // or the small lamp on the camcorder (300 lm, wide): same button, nothing in the hand
-g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;  g.player.lean = 1;   // fear: trembling, fades
+g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;  g.player.lean = 1;   // frozen: a scene is on, and on a phone the controls step aside; fear: trembling, fades
 g.player.position  .heading  .pitch  .speed  .health  .alive  .crouching  .lean  .head  .chest  .looking(3)?.object  .person  .vehicle  .carry   // carry: your own list of strings
 ```
 **usable** takes an object, a person or a place. The prompt shows within `reach` metres, less than 57 degrees off the way the player faces, up to 2.2 m higher or lower,

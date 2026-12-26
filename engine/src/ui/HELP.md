@@ -8,6 +8,7 @@ running demo after a few seconds, with everything your game writes: let the auto
 ```ts
 g.ui.goal('Find the three reels');                    // under 60 letters; shown a while when it changes and again in the pause menu
 g.ui.tell('Hold {crouch} to hide', { title: 'Tip' }); // {action} becomes the player's own button, key or touch picture; one way of it: {throttle+} {stick.back}
+g.ui.offer('interact', 'Next scene');                  // every step while it is possible: the button and what it does now; on a phone a button that pops up, even where the others step aside for a scene
 g.ui.banner('WRECK AHEAD - GO LOW', { color: 'red' }); // big and short, at the top or right below what stands there; ' - ' starts a new row
 g.ui.caption('Sgt. Ray Moss', 'Patrol, 3rd district'); // name or place, in the style of the programme; can be waited for
 g.ui.subtitle('Did you hear that?', { who: 'Owen' }); // closed captions; person.say() does this by itself
