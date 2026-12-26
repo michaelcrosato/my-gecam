@@ -206,7 +206,7 @@ export class Session {
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
     if (this.engine.view.model !== model) this.engine.view.setModel(model); this.engine.faces = this.spec.faces ?? 'blocks';
-    const table = demo && !this.asPlayer ? null : this.table; this.input.fresh(); for (const s of table?.seats ?? []) s.input.fresh();
+    const table = demo && !this.asPlayer ? null : this.table; this.input.fresh(); for (const { input } of table?.seats ?? []) { input.fresh(); if (input !== this.input) input.desert(); }
     this.result = null; this.after = 0; this.debt = 0; this.pausedBy = null;
     const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, { ...this.args, ...scene?.args, ...is?.args }, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries, table);
@@ -229,7 +229,7 @@ export class Session {
     await this.engine.first(Assets.complete()); this.run.follow();
     this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60))); this.run.unseen = false;
     this.round?.cast(this.run);
-    await this.everybody(); await this.engine.warmUp((id) => void this.enter(id)); void this.enter(null); this.settings.doubt(false);
+    await this.everybody(); await this.engine.warmUp((id) => void this.enter(id)); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
@@ -375,7 +375,7 @@ export class Session {
   /** Out of a pause: the game goes on by one picture, and stands still again. */
   one(): void { let n = 0; do { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); for (let i = 1; i < this.engine.turns; i++) this.spare(); } // three or four parts of a screen take turns
 
-  /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
+  /** The title screen doubles as a speed test, and so does a round, which has no title: a machine that cannot keep up gets lighter light there at once, for the price of one late picture. Who is in the middle of a run of his own gets it with the next. */
   private slow = false;
   /** As much light as the player wants, or as this machine keeps up with. */
   private light(): void { const { detail } = this.settings.value; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); }
@@ -391,8 +391,7 @@ export class Session {
     if (this.engine.low || this.settings.value.detail === 'full') return;
     this.pace += ((dt > 1 / 40 && !waiting ? 1 / 60 : dt) - this.pace) * 0.015; // late while the card has nothing left to do: the screen shows no more than that
     this.watched += dt;
-    if (this.round) { if (this.tooSlow) { this.slow = true; this.light(); } return; } // no title before it, and no next run: at once, as a rule while everybody still stands by
-    if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }
+    if (this.tooSlow && (this.round || this.phase === 'title')) { this.slow = true; this.light(); }
   }
 }
 const NONE: Input<any>[] = [];
