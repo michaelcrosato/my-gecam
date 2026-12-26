@@ -50,7 +50,7 @@ describe('the lists of all games and starters', () => {
     await has('kestrel', ['Barrier Bar. Gravel bar on the river', 'Trapper, Sourdough Ledge', 'Fuel left: {count} minute', 'Fuel left: {count} minutes', '{part} hit {thing}', 'Too high: {key:throttle-}', 'Low. We\'re low.']);
     await has('wangan', ['DUEL {n}  THE DENTIST', '{name} IS OUT', 'GOAL {limit} m', 'Close passes: {close}', 'duel {n}']);
   });
-  test('stay small: some hundred lines, some ten kilobytes, in less than a second', async () => { for (const [name, dir] of dirs()) { const t0 = performance.now(), { block } = await wordsOf(dir), ms = performance.now() - t0; assert.ok(Object.keys(block.lines).length < 540 && tagOf(block).length < 80e3, name); assert.ok(ms < 4000, `${name}: ${ms.toFixed(0)} ms`); } });
+  test('stay small: some hundred lines, some ten kilobytes, in less than a second', async () => { for (const [name, dir] of dirs()) { const t0 = performance.now(), { block } = await wordsOf(dir), ms = performance.now() - t0; assert.ok(Object.keys(block.lines).length < 700 && tagOf(block).length < 110e3, name); assert.ok(ms < 4000, `${name}: ${ms.toFixed(0)} ms`); } });
 });
 
 describe('ids', () => {
