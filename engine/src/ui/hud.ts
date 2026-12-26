@@ -281,9 +281,11 @@ export class Hud {
   /** What to do next, in the game's own language: it is compared and timed by that, and shown in the player's. */
   goal(text: string | null): void {
     if (text === this.aim) return;
-    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
+    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0; this.known = false;
     this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, 'goal', text); this.dirty = true; this.came ||= !!text;
   }
+  /** Whoever plays has had the goal before his eyes for a while, as in a countdown: a tip that waits need not wait until he has read it. */
+  known = false;
   /** Takes away whatever messages are up. */
   hush(): void { for (const m of this.messages) m.close(); if (this.messages.length) this.dirty = true; this.messages = []; }
   /** `who`: whom of several who share this screen it is for. Then it has his name and his colour, and names the buttons he has in his hands. */
@@ -398,7 +400,7 @@ export class Hud {
     const n = this.messages.length; this.messages = this.messages.filter((m) => m.card?.isConnected); if (this.messages.length !== n) this.dirty = true;
     if (this.told.step(dt)) this.dirty = true; const goal = this.goalLeft > 0, m = goal ? undefined : this.messages[0], up = goal ? this.aims : m ?? null; if (up !== this.up) { this.up = up; this.seen = 0; }
     if (up && !this.told.lacks) {
-      this.seen += dt; const next = this.messages.length > (goal ? 0 : 1) && this.seen > readIn(goal ? this.aims! : `${m!.title ?? ''} ${m!.text}`), left = goal ? (this.goalLeft -= dt) : (m!.left -= dt);
+      this.seen += dt; const next = this.messages.length > (goal ? 0 : 1) && this.seen > (goal && this.known ? 0.5 : readIn(goal ? this.aims! : `${m!.title ?? ''} ${m!.text}`)), left = goal ? (this.goalLeft -= dt) : (m!.left -= dt);
       if (next || left <= 0) { if (goal) { this.goalLeft = 0; this.goalEl.className = 'goal'; } else this.messages.shift()!.close(); this.dirty = true; }
     }
     this.moment();
