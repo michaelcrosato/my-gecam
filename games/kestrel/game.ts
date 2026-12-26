@@ -147,7 +147,8 @@ export default game({
   hub: {
     about: 'Fly the last mail into the mountains of Alaska in an old bush plane: four strips in one afternoon, each with less light and more weather, and a film crew behind your shoulder.',
     tagline: 'Four strips, one afternoon, one letter', genre: 'Flight', tags: ['story', 'exploration'], color: '#6f8f9f', minutes: 10,
-    goal: 'Be the first to bring all four bags to their strips', covers: ['the last letter', 'low over the river'],
+    goal: 'Be the first to bring all four bags to their strips', howto: 'Arrows or left stick to fly; W and S or R2 and L2 to set the power',
+    covers: [618, 'fires in the snow'],                 // 618 s into the run Ada holds the letter into the light
   },
   // how it was made, for the credits
   about: {
@@ -158,6 +159,11 @@ export default game({
     online: 'Rounds side by side, ghosts and challenges on 52in1', research: 'The heights of a real valley in Alaska; how a bush plane of the 1950s climbs, stalls and gathers ice',
     testing: 'An autopilot, a hundred simulated beginners for each challenge, real keys, and every picture looked at', environment: 'Linux, Claude Code, Chrome with WebGPU',
     model: 'Anthropic, Claude Opus 5.6', effort: 'max',
+    feedback: {
+      testing: ['A lab that flies the real country without pictures tries a challenge hundreds of times in a minute. It was wrong twice, about snow under the wheels and about how far a bag falls, until the browser was asked.', 'Playing by hand found what no number had shown: a wing that hid the strip, and a needle whose two ends looked alike.'],
+      engine: ['A camera on the wheel, the strut or the fin costs one line, and each of them tells another story.', 'The strips of a real country are chosen by the wind, and the wind came from the seed: every world had other strips until it was fixed.'],
+      prompt: ['It left the story alone and wanted proof for everything else. That was right.'],
+    },
   },
   clips: {
     'over the lake': { seconds: 18 },
@@ -236,7 +242,7 @@ export default game({
 
     const s = {
       land, plane, stops, leg, scene: false, choice: null as string | null, late: saved?.late ?? false,
-      score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, landing: null as unknown,
+      score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, story: 0, landing: null as unknown,
       air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, cough: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
     };
 
@@ -252,7 +258,7 @@ export default game({
     g.sound.prepare('Who\'d write to me in this weather?', { voice: 'old_woman', mood: 'calm' });
 
     const voice = (line: Line, who?: ReturnType<typeof g.people.add>) => {
-      const { who: name, text, mood } = line;
+      const { who: name, text, mood } = line; s.story = g.time + 6;                   // while the story is told nobody mutters about speed and height
       if (name === 'nora') return g.sound.speak(text, { ...NORA, radio: 'intercom' });
       return (name === 'walt' ? plane.pilot : who!).say(text, mood ? { mood, ...headset(plane) } : { ...headset(plane) });
     };
@@ -306,7 +312,7 @@ export default game({
       if (i === 3) g.run(function* () {
         yield () => s.air > 22; const strip = stops[3]; strip.lit = true; g.log('barrels lit');
         yield () => quiet() || s.dead; if (s.dead || s.scene) return;
-        yield g.sound.speak('Walt, it\'s Ada. I lit the barrels. Follow the fires in.', { voice: 'old_woman', name: 'Ada', radio: 'aircraft', must: true });
+        s.story = g.time + 12; yield g.sound.speak('Walt, it\'s Ada. I lit the barrels. Follow the fires in.', { voice: 'old_woman', name: 'Ada', radio: 'aircraft', must: true });
         yield plane.pilot.say('Copy that. Put the coffee on.', { ...headset(plane), mood: 'tired' });
       });
     };
@@ -348,15 +354,15 @@ export default game({
             const [x, z] = at(-(2.5 + d * 0.2 + Math.sin(d * 0.4) * 0.5 + (n % 2 ? 0.12 : -0.12)), -d), q = g.world.ground(x, z);
             if (q.surface !== 'water') g.fx.mark('footprint', g.world.point([q.x, q.y + 0.035, q.z]), q.normal, { size: 0.36, turn: plane.heading + 101 + (n % 2 ? 6 : -6) });
           }
-          if (i === 0) who.hold('bread'); if (i === 1) { who.hold('spanner'); g.props.add('jerrycan', { at: at(-1.6, -3.1), facing: 40 }); g.props.add('jerrycan', { at: at(-2.1, -3.4), facing: 95 }); } if (i === 3) { const lamp = g.props.add('lantern_kerosene', { at: at(-2, -4), lit: true, solid: false }); who.hold(lamp, 'left'); g.cam.exposure = 0.4; }
+          if (i === 0) who.hold('bread'); if (i === 1) { who.hold('spanner'); g.props.add('jerrycan', { at: at(-1.6, -3.1), facing: 40 }); g.props.add('jerrycan', { at: at(-2.1, -3.4), facing: 95 }); } if (i === 3) { const lamp = g.props.add('lantern_kerosene', { at: at(-2, -4), lit: true, solid: false }); who.hold(lamp, 'left'); g.cam.exposure = 0.4; } if (i === 2) g.cam.exposure = 0.55;
         });
         running.push(breathes(who, () => who.heading), breathes(walt, () => plane.heading - 70));
         if (i === 3) { // her lantern lights them both
           const glow = g.light.lamp({ kind: 'bulb', lm: 700, kelvin: 2000, bare: true, at: [0, 0, 0] }), face = new THREE.Vector3();
           running.push(g.run(function* () { while (who.object.parent) { const l = who.holding('left'); if (l) { l.getWorldPosition(glow.position); walt.joint('head').getWorldPosition(face); face.sub(glow.position).setY(0).normalize(); glow.position.addScaledVector(face, 0.24); glow.position.y += 0.1; } yield 0; } glow.removeFromParent(); }));
         }
-        if (i === 1) { // he stands with his back to the sun: the crew's hand lamp helps him
-          const [x, z] = at(0.75, -0.5), sun = g.light.lamp({ kind: 'spot', lm: 12000, kelvin: 5000, angle: 34, soft: 0.8, radius: 0.09, bare: true, at: [x, plane.position.y + 0.55, z] });
+        if (i === 1 || i === 2) { // one stands with his back to the sun, the other has none any more: the crew's hand lamp helps them
+          const [x, z] = at(0.75, -0.5), sun = g.light.lamp({ kind: 'spot', lm: i === 1 ? 12000 : 2400, kelvin: 5000, angle: 34, soft: 0.8, radius: 0.09, bare: true, at: [x, plane.position.y + 0.55, z] });
           running.push(g.run(function* () { while (who.object.parent) { sun.lookAt(who.joint('chest').getWorldPosition(new THREE.Vector3())); yield 0; } sun.removeFromParent(); }));
         }
         g.sound.play('film_camera', { gain: 0.5 }).stop(9);
@@ -510,7 +516,7 @@ export default game({
     const word = way?.say ?? (way?.final && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
     if (word !== s.said && !p.onGround && g.time > 16 && !(word === 'climb' && (s.air < 20 || p.verticalSpeed > 1.5))) {
       s.said = word; const call = word && CALLS[word];
-      if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(call.tell, { seconds: 5 }); if (!p.pilot.talking) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
+      if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(call.tell, { seconds: 5 }); if (!p.pilot.talking && g.time > s.story) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
     }
     if (Math.max(p.ice, p.frost * 0.6) > 0.22 && g.time > s.lastIce && !p.onGround && !p.pilot.talking) { s.lastIce = g.time + 45; g.log('ice', p.ice.toFixed(2), 'glass', p.frost.toFixed(2)); p.pilot.say(g.rng.pick(['That\'s ice on the wing. Get us out of this cloud.', 'She\'s getting heavy. Get below it.']), { ...headset(p) }); g.ui.tell('Ice: get out of the cloud', { seconds: 4 }); }
     if (p.fuel < 0.115 && !s.fuelSaid && !p.onGround && !p.pilot.talking) { s.fuelSaid = true; g.log('fuel lamp'); p.pilot.say('Don\'t look at that one. It always says empty.', { ...headset(p), mood: 'tired' }); }
