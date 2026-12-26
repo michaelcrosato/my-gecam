@@ -2,7 +2,7 @@
  * A round of 52in1, after my-3D2dge's module HUB (engine/modules/hub.js, v0.186.0), https://github.com/michaelcrosato/my-3d2dge
  * MIT License, Copyright (c) 2026 Michael Crosato: the whole notice stands in track.ts, and in the licences of every packed game.
  */
-import { letters, show } from '../core/tongue.ts';
+import { letters, show, tongue } from '../core/tongue.ts';
 import { Pace, Track, type TrackShape } from './track.ts';
 
 /** What tools/hub/session.js puts into the page as `AIHub`: the only way out of it. */
@@ -87,7 +87,7 @@ export class Round {
   constructor(client: HubClient, info: RoundInfo, hooks: Hooks) {
     this.client = client; this.info = info; this.hooks = hooks; this.me = info.me; this.attempt = info.attempt ?? 1; this.limit = Math.max(1, (finite(info.limitMs) ? info.limitMs : 9e5) / 1000);
     this.mode = (['parallel', 'ghost', 'moments', 'shared-world'].includes(info.mode) ? info.mode : 'parallel') as RoundMode; this.challenge = this.mode === 'moments' ? info.moment ?? null : null;
-    this.players = info.players.map((p) => ({ id: p.id, name: String(p.name ?? ''), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#f3eef7', left: null }));
+    this.players = info.players.map((p) => ({ id: p.id, name: tongue.stranger(String(p.name ?? '')), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#f3eef7', left: null }));
     // The client keeps what came before somebody listened, so nothing is lost here.
     const on = (event: string, fn: (...a: any[]) => void): void => { this.off.push(client.on(event, (...a) => { if (this.phase !== 'over') fn(...a); })); };
     on('start', () => { this.phase = 'countdown'; this.hooks.started?.(); this.tick(); });

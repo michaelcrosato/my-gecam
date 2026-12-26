@@ -10,6 +10,9 @@ const UP = 0.55, TURN = 0.34, DOWN = 0.3, DEAF = 0.28;
 /** Where the lens looks while a sheet is held in front of it, in dioptres. */
 const NEAR = 1 / 0.42;
 
+/** Seconds a robot takes for a sheet. On the title screen nobody waits for the slow readers. */
+export const readingTime = (p: Page, demo: boolean): number => Math.min(demo ? 5 : Infinity, sheetTime(p));
+
 interface Reading {
   pages: readonly Page[]; leaves: (Leaf | null)[]; lit: Lit; noise: number;
   at: number; t: number; /** Since the last turn, and which way that sheet went: -1 left, 1 right; `back` when it came in instead. */ turned: number; way: number; back: boolean;
@@ -45,8 +48,7 @@ export class Reader {
     this.say();
     return { get done() { return n.done; } };
   }
-  /** On the title screen nobody waits for the slow readers. */
-  private time(n: Reading): number { const p = n.pages[n.at], s = p.time ?? sheetTime(p); return this.g.demo ? Math.min(5, s) : s; }
+  private time(n: Reading): number { const p = n.pages[n.at]; return p.time ?? readingTime(p, this.g.demo); }
   private say(): void { const n = this.now!; if (!this.g.demo) this.hud.reads(n.at + 1, n.pages.length); }
 
   /** The next sheet, the one before, or away with it after the last. */

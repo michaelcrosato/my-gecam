@@ -1,6 +1,49 @@
 {
- "source": "99e737917757",
+ "source": "43634cee7039",
  "lines": [
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Drop it!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Police! Don't move!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Clear!",
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "Dwyer has that one. I'm on my way back.",
+   "radio": "police",
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "Come on. Outside. You wait for me, partner.",
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Stay back!",
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Don't shoot!",
+   "together": true
+  },
   {
    "voice": "man_latino",
    "how": "scared",
@@ -372,34 +415,9 @@
    "named": true
   },
   {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Drop it!",
-   "together": true
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Police! Don't move!",
-   "together": true
-  },
-  {
    "voice": "man_latino",
    "how": "calm",
    "text": "I'll walk this one out. Stay sharp."
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Clear!",
-   "together": true
-  },
-  {
-   "voice": "man_latino",
-   "how": "calm",
-   "text": "Dwyer has that one. I'm on my way back.",
-   "radio": "police",
-   "together": true
   },
   {
    "voice": "man_gravel",
@@ -414,26 +432,8 @@
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "Come on. Outside. You wait for me, partner.",
-   "together": true
-  },
-  {
-   "voice": "man_latino",
-   "how": "calm",
    "text": "Did you kill the lights? I'm still outside.",
    "radio": "police"
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Stay back!",
-   "together": true
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Don't shoot!",
-   "together": true
   },
   {
    "voice": "man_latino",
