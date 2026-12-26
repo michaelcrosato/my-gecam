@@ -1,4 +1,4 @@
-//   node tools/film.mjs out.png 6 0 "D.sim.play('night',0); D.sim.c=3"     settled pictures: several with  "a.png|b.png"  and  "setup a|setup b"
+//   node tools/film.mjs out.png 6 0 "D.sim.cut('night','man')"     settled pictures: several with  "a.png|b.png"  and  "setup a|setup b"
 //   node tools/film.mjs out.rgb 6 3 "..."                                   three seconds, raw 30 fps rgb24
 import fs from 'node:fs'
 import { open, pixels, done, save } from './stage.mjs'

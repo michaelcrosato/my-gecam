@@ -1,9 +1,10 @@
 import * as THREE from 'three/webgpu'
 import { wgsl, wgslFn, texture, sampler, uniform, screenCoordinate } from 'three/tsl'
 import { MAXN } from './splats.js'
+import { block_letters, Deck } from './osd.js'
 
-// The camera from the night-tape demo, with three changes: the scene arrives as picture values and is turned back into
-// light first, a mosaic hides the face before anything else sees the picture, and white balance belongs to the scene.
+// The camera of Night Tape, with three changes: the scene arrives as picture values and is turned back into light first,
+// a mosaic hides the face before anything else sees the picture, and white balance belongs to the scene.
 const lib = wgsl(/* wgsl */ `
 fn h1(p0: f32) -> f32 { var p = fract(p0 * 0.1031); p *= p + 33.33; p *= p + p; return fract(p); }
 fn h3(p: vec3f) -> f32 { var q = fract(p * 0.1031); q += dot(q, q.zyx + 31.32); return fract((q.x + q.y) * q.z); }
@@ -14,9 +15,9 @@ fn lum(c: vec3f) -> f32 { return dot(c, vec3f(0.30, 0.59, 0.11)); }
 `)
 
 const fnResolve = wgslFn(/* wgsl */ `
-fn resolve(p: vec2f, atlas: texture_2d<f32>, sm: sampler, grid: vec4f, size: vec2f, lens: vec4f, wh: vec4f) -> vec4f {
-  let q = p / size; let c = (q - 0.5) * vec2f(1.33333, 1.0); let r2 = dot(c, c); let f = (1.0 + lens.x * r2) / (1.0 + lens.x * 0.69444); var col = vec3f(0.0); let n = i32(grid.z); let hp = 0.5 / size; let g = vec2f(grid.x, grid.y);
-  let b = c * f / vec2f(1.33333, 1.0); let uR = clamp(b * (1.0 - lens.y) + 0.5, hp, 1.0 - hp); let uG = clamp(b + 0.5, hp, 1.0 - hp); let uB = clamp(b * (1.0 + lens.y) + 0.5, hp, 1.0 - hp);
+fn resolve(p: vec2f, atlas: texture_2d<f32>, sm: sampler, grid: vec4f, size: vec2f, lens: vec4f, shape: vec4f, wh: vec4f) -> vec4f {
+  let q = p / size; let c = (q - 0.5) * vec2f(shape.x, 1.0); let r2 = dot(c, c) * shape.y; let f = (1.0 + lens.x * r2) / (1.0 + lens.x * 0.69444); var col = vec3f(0.0); let n = i32(grid.z); let hp = 0.5 / size; let g = vec2f(grid.x, grid.y);
+  let b = c * f / vec2f(shape.x, 1.0); let uR = clamp(b * (1.0 - lens.y) + 0.5, hp, 1.0 - hp); let uG = clamp(b + 0.5, hp, 1.0 - hp); let uB = clamp(b * (1.0 + lens.y) + 0.5, hp, 1.0 - hp);
   for (var i = 0; i < n; i++) { let o = vec2f(f32(i % i32(grid.x)), f32(i / i32(grid.x))); var G = textureSampleLevel(atlas, sm, (o + uG) / g, 0.0).rgb; if (lens.y > 0.0) { G = vec3f(textureSampleLevel(atlas, sm, (o + uR) / g, 0.0).r, G.g, textureSampleLevel(atlas, sm, (o + uB) / g, 0.0).b); }
     let l = G * (G * (G * 0.305306 + 0.682171) + 0.012523); col += l * wh.x * (1.0 + wh.y * smoothstep(wh.z, 1.02, max(G.r, max(G.g, G.b)))); }
   return vec4f(col / f32(n) * (1.0 - lens.z * r2 * r2 * 2.2), 1.0);
@@ -32,26 +33,18 @@ const fnUp = wgslFn(/* wgsl */ `
 fn up(p: vec2f, hi: texture_2d<f32>, lo: texture_2d<f32>, sm: sampler, size: vec2f, w: vec2f) -> vec4f { let u = p / size; let t = 2.0 / size; var c = vec3f(0.0);
   for (var y = -1; y < 2; y++) { for (var x = -1; x < 2; x++) { c += textureSampleLevel(lo, sm, u + vec2f(f32(x), f32(y)) * t, 0.0).rgb * f32((2 - abs(x)) * (2 - abs(y))) / 16.0; } }
   return vec4f(textureSampleLevel(hi, sm, u, 0.0).rgb * w.x + c * w.y, 1.0); }`)
-// the wiper has scratched the windscreen in arcs, so every lamp throws a streak across them
-const fnStreak = wgslFn(
-  /* wgsl */ `
-fn streak(p: vec2f, src: texture_2d<f32>, sm: sampler, size: vec2f, shift: vec2f) -> vec4f { let u = p / size; let pv = vec2f(0.30, 1.55) + shift; let d0 = (u - pv) * vec2f(1.33333, 1.0); let d = normalize(d0); let r = length(d0); var c = vec3f(0.0); var W = 0.0;
-  for (var i = -14; i < 15; i++) { let k = f32(i); let w = exp(-abs(k) * 0.20); c += textureSampleLevel(src, sm, u + d / vec2f(1.33333, 1.0) * k * 0.0085, 0.0).rgb * w; W += w; }
-  let a = atan2(d0.x, -d0.y); return vec4f(c / W * (0.55 + 0.9 * n1(r * 46.0, 3.0) * n1(a * 9.0 + 4.0, 1.0)), 1.0); }`,
-  [lib],
-)
 const fnSmear = wgslFn(/* wgsl */ `
 fn smear(p: vec2f, src: texture_2d<f32>, expT: texture_2d<f32>, size: vec2f) -> vec4f { let ex = textureLoad(expT, vec2i(0, 0), 0).x; var c = vec3f(0.0); let n = i32(size.y); for (var y = 0; y < n; y++) { c += min(max(textureLoad(src, vec2i(i32(p.x), y), 0).rgb * ex - 3.0, vec3f(0.0)), vec3f(2500.0)); } return vec4f(c / size.y, 1.0); }`)
 const fnMeter = wgslFn(/* wgsl */ `
-fn meter(p: vec2f, src: texture_2d<f32>, prev: texture_2d<f32>, a: vec4f, lim: vec2f) -> vec4f { let o = textureLoad(prev, vec2i(0, 0), 0); var ex = o.x; if (ex <= 0.0 || a.w > 0.5) { ex = lim.y; } let sz = vec2i(textureDimensions(src)); var t = 0.0; var w = 0.0;
-  for (var y = 0; y < sz.y; y++) { for (var x = 0; x < sz.x; x++) { let q = (vec2f(f32(x), f32(y)) + 0.5) / vec2f(sz) - vec2f(0.5, 0.52); let k = exp(-dot(q, q) * 5.0); let c = textureLoad(src, vec2i(x, y), 0).rgb; t += min(dot(c, vec3f(0.30, 0.59, 0.11)) * ex, 1.5) * k; w += k; } }
+fn meter(p: vec2f, src: texture_2d<f32>, prev: texture_2d<f32>, a: vec4f, lim: vec2f, shape: vec4f) -> vec4f { let o = textureLoad(prev, vec2i(0, 0), 0); var ex = o.x; if (ex <= 0.0 || a.w > 0.5) { ex = lim.y; } let sz = vec2i(textureDimensions(src)); var t = 0.0; var w = 0.0;
+  for (var y = 0; y < sz.y; y++) { for (var x = 0; x < sz.x; x++) { let q = ((vec2f(f32(x), f32(y)) + 0.5) / vec2f(sz) - vec2f(0.5, 0.52)) * shape.zw; if (max(abs(q.x), abs(q.y)) > 0.53) { continue; } let k = exp(-dot(q, q) * 5.0); let c = textureLoad(src, vec2i(x, y), 0).rgb; t += min(dot(c, vec3f(0.30, 0.59, 0.11)) * ex, 1.5) * k; w += k; } }
   let m = max(t / w, 0.0005); let e = log(a.x / m); let sp = select(a.y, a.z, e < 0.0); ex = clamp(ex * exp(clamp(e, -3.0, 3.0) * sp), lim.x, lim.y); return vec4f(ex, m, 0.0, 1.0); }`)
 
 const fnSensor = wgslFn(
   /* wgsl */ `
-fn sensor(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, strT: texture_2d<f32>, smT: texture_2d<f32>, expT: texture_2d<f32>, osd: texture_2d<f32>, sm: sampler, size: vec2f, t: f32, k: vec4f, wb: vec4f) -> vec4f {
-  let ip = vec2i(p); let u = p / size; let ex = textureLoad(expT, vec2i(0, 0), 0).x; let g = textureSampleLevel(glareT, sm, u, 0.0).rgb; let st = textureSampleLevel(strT, sm, u, 0.0).rgb;
-  var c = textureLoad(src, ip, 0).rgb * (1.0 - k.x) + g * k.x + st * k.y; c *= ex; c += textureLoad(smT, vec2i(ip.x, 0), 0).rgb * k.z;
+fn sensor(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, smT: texture_2d<f32>, expT: texture_2d<f32>, osd: texture_2d<f32>, sm: sampler, size: vec2f, t: f32, k: vec4f, wb: vec4f) -> vec4f {
+  let ip = vec2i(p); let u = p / size; let ex = textureLoad(expT, vec2i(0, 0), 0).x; let g = textureSampleLevel(glareT, sm, u, 0.0).rgb;
+  var c = textureLoad(src, ip, 0).rgb * (1.0 - k.x) + g * k.x; c *= ex; c += textureLoad(smT, vec2i(ip.x, 0), 0).rgb * k.z;
   c *= wb.rgb;                                                                     // white balance, a little off as ever
   let gain = clamp(ex * 24.0, 0.15, 1.6); let s = vec3f(p, t);
   c += (sqrt(max(c, vec3f(0.0))) * 0.020 + 0.0068) * gain * k.w * vec3f(g3(s), g3(s + 5.1) * 0.8, g3(s + 11.9) * 1.35);
@@ -89,11 +82,11 @@ fn tape(p: vec2f, src: texture_2d<f32>, size: vec2f, t: f32, k: vec4f) -> vec4f 
 
 // two half pictures, taken a sixtieth of a second apart, woven into one
 const fnShow = wgslFn(/* wgsl */ `
-fn show(p: vec2f, out: vec2f, f0: texture_2d<f32>, f1: texture_2d<f32>, sm: sampler, size: vec2f) -> vec4f {
+fn show(p: vec2f, out: vec2f, f0: texture_2d<f32>, f1: texture_2d<f32>, sm: sampler, size: vec2f, deck: texture_2d<f32>) -> vec4f {
   let q = p / out; let fy = q.y * size.y * 2.0 - 0.5; let l0 = floor(fy); var c = vec3f(0.0); var w = 0.0;
   for (var i = -1; i < 3; i++) { let l = clamp(l0 + f32(i), 0.0, size.y * 2.0 - 1.0); let d = l - fy; let k = exp(-d * d * 1.05); let odd = i32(l) & 1; let uv = vec2f(q.x, (floor(l * 0.5) + 0.5) / size.y);
     let s = select(textureSampleLevel(f0, sm, uv, 0.0).rgb, textureSampleLevel(f1, sm, uv, 0.0).rgb, odd == 1); c += s * k; w += k; }
-  c /= w; let Y = c.x; let U = c.y; let V = c.z; var o = vec3f(Y + 1.140 * V, Y - 0.395 * U - 0.581 * V, Y + 2.032 * U); o = o * 0.955 + 0.028; return vec4f(clamp(o, vec3f(0.0), vec3f(1.0)), 1.0); }`)
+  c /= w; let Y = c.x; let U = c.y; let V = c.z; var o = vec3f(Y + 1.140 * V, Y - 0.395 * U - 0.581 * V, Y + 2.032 * U); o = clamp(o * 0.955 + 0.028, vec3f(0.0), vec3f(1.0)); let v = textureSampleLevel(deck, sm, q, 0.0); return vec4f(mix(o, v.rgb, v.a), 1.0); }`)
 
 // 16 mm black-and-white film, pushed two stops
 const fnFilm = wgslFn(
@@ -112,10 +105,10 @@ fn film(p: vec2f, src: texture_2d<f32>, glareT: texture_2d<f32>, expT: texture_2
   [lib],
 )
 const fnFilmShow = wgslFn(/* wgsl */ `
-fn filmShow(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler) -> vec4f { let q = p / out; let c = textureSampleLevel(f, sm, q, 0.0).rgb; let d = (abs(q - 0.5) - vec2f(0.5 - 0.035, 0.5 - 0.035)) * vec2f(out.x / out.y, 1.0); let r = length(max(d, vec2f(0.0))) - 0.030; return vec4f(c * (1.0 - smoothstep(-0.002, 0.004, r)), 1.0); }`)
+fn filmShow(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler, deck: texture_2d<f32>) -> vec4f { let q = p / out; let c = textureSampleLevel(f, sm, q, 0.0).rgb; let m = min(out.x, out.y); let d = (abs(q - 0.5) - 0.5) * out / m + 0.045; let r = length(max(d, vec2f(0.0))) - 0.045; let o = c * (1.0 - smoothstep(0.0005, 0.005, r)); let v = textureSampleLevel(deck, sm, q, 0.0); return vec4f(mix(o, v.rgb, v.a), 1.0); }`)
 // what the same scene looks like with no camera in between
 const fnPlain = wgslFn(/* wgsl */ `
-fn plain(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler, wh: vec4f) -> vec4f { let c = textureSampleLevel(f, sm, p / out, 0.0).rgb / wh.x; return vec4f(select(1.055 * pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(0.41667)) - 0.055, c * 12.92, c < vec3f(0.0031308)), 1.0); }`)
+fn plain(p: vec2f, out: vec2f, f: texture_2d<f32>, sm: sampler, wh: vec4f, deck: texture_2d<f32>) -> vec4f { let q = p / out; let c = textureSampleLevel(f, sm, q, 0.0).rgb / wh.x; let o = select(1.055 * pow(clamp(c, vec3f(0.0), vec3f(1.0)), vec3f(0.41667)) - 0.055, c * 12.92, c < vec3f(0.0031308)); let v = textureSampleLevel(deck, sm, q, 0.0); return vec4f(mix(o, v.rgb, v.a), 1.0); }`)
 
 const target = (w, h, o = {}) => {
   const t = new THREE.RenderTarget(w, h, { type: THREE.HalfFloatType, depthBuffer: false, ...o })
@@ -134,6 +127,26 @@ const halton = (i, b) => {
   return r
 }
 
+const smooth = (a, b, x) => {
+  const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
+  return t * t * (3 - 2 * t)
+}
+const canvasTexture = (w, h) => {
+  const c = document.createElement('canvas')
+  c.width = w
+  c.height = h
+  c.getContext('2d') // a canvas nobody has asked for its context can't be copied to the graphics card
+  const t = new THREE.CanvasTexture(c)
+  t.flipY = false
+  t.colorSpace = THREE.NoColorSpace
+  t.generateMipmaps = false
+  t.minFilter = t.magFilter = THREE.LinearFilter
+  t.premultiplyAlpha = false
+  return t
+}
+
+// The window is the picture, whatever its shape. A tape has 480 lines, and a wider window sees more to both sides. One that is held
+// upright gets more lines instead, and more sky and gravel, so that the narrow side is not starved.
 export class Recorder {
   constructor(renderer, scene, splats) {
     this.r = renderer
@@ -144,34 +157,29 @@ export class Recorder {
     this.ei = 0
     this.device = 'tape'
     this.N = MAXN
-    this.plain = [1200, 900, 4]
+    this.plain = 4 // exposures with no camera in between: these only smooth the edges
     this.sets = {}
+    this.safe = [0, 0, 0, 0] // how much of the picture a notch or a rounded corner covers: top, right, bottom, left
+    this.aspect = 4 / 3
     this.u = {
       t: uniform(0),
       size: uniform(new THREE.Vector2()),
       grid: uniform(new THREE.Vector4()),
       lens: uniform(new THREE.Vector4()),
+      shape: uniform(new THREE.Vector4(4 / 3, 1, 1, 1)), // the aspect, what the corner counts for, and how much more it sees than 4:3 does
       out: uniform(new THREE.Vector2()),
       opt: uniform(new THREE.Vector4()),
       sig: uniform(new THREE.Vector4()),
       meter: uniform(new THREE.Vector4()),
       lim: uniform(new THREE.Vector2()),
-      shift: uniform(new THREE.Vector2()),
       wh: uniform(new THREE.Vector4(300, 0, 0.9, 0)),
       wb: uniform(new THREE.Vector4(1, 1, 1, 0)),
       face: uniform(new THREE.Vector4()),
       block: uniform(new THREE.Vector2(12, 5)),
     }
-    const c = document.createElement('canvas')
-    c.width = 720
-    c.height = 240
-    this.osd = c
-    this.osdT = new THREE.CanvasTexture(c)
-    this.osdT.flipY = false
-    this.osdT.colorSpace = THREE.NoColorSpace
-    this.osdT.generateMipmaps = false
-    this.osdT.minFilter = this.osdT.magFilter = THREE.LinearFilter
-    this.osdT.premultiplyAlpha = false
+    this.osdT = canvasTexture(720, 240)
+    this.deckT = canvasTexture(1280, 960)
+    this.deck = new Deck(this.deckT.image)
     // always the same sixteen cameras, some of them asleep: taking fewer exposures then costs no new shaders
     this.cam = new THREE.ArrayCamera(
       Array.from({ length: MAXN }, () => {
@@ -186,7 +194,72 @@ export class Recorder {
     this.cam.matrixAutoUpdate = this.cam.matrixWorldAutoUpdate = false
     this.cam.near = 0.05
     this.cam.far = 1500
-    this.use('tape')
+    this.shape(4 / 3)
+  }
+  // ---------------------------------------------------------------- the shape of the picture
+  // half of what the lens sees to the side, and up and down, as slopes. fov is what it would be across a 4:3 picture.
+  view(fov, a = this.aspect) {
+    const x = Math.tan((fov * Math.PI) / 360),
+      y = x * 0.75
+    if (a >= 4 / 3) {
+      const k = Math.sqrt(Math.min(1, 1.9 / a)) // past cinema width it takes a little off above and below as well
+      return [y * k * a, y * k]
+    }
+    const k = (a * 0.75) ** (0.35 * smooth(20, 45, fov)) // looking closely at something, all of its width stays in the picture
+    return [x * k, (x * k) / a]
+  }
+  // how many dots that is for each kind of camera
+  dots(device, a = this.aspect) {
+    const lines = 480 * Math.sqrt(Math.max(1, 4 / 3 / a)),
+      k = device === 'none' ? 1.875 : 1,
+      H = Math.round((lines * k) / 4) * 4,
+      W = Math.min(1920, Math.round(((device === 'none' ? 1 : 1.125) * a * H) / 8) * 8)
+    return device === 'tape' ? [W, H / 2] : [W, H]
+  }
+  // the smaller and smaller pictures the glare is made of: a spot has to stay round
+  steps(a = this.aspect) {
+    const [, y] = this.view(45, a),
+      h = (240 * y) / (Math.tan((45 * Math.PI) / 360) * 0.75)
+    return [1, 2, 4, 8, 16, 30].map((k) => [Math.max(4, Math.floor((h * a) / k + 1e-6)), Math.max(4, Math.floor(h / k + 1e-6))])
+  }
+  // the window has another shape now
+  shape(a) {
+    a = Math.min(4, Math.max(0.3, a))
+    if (a === this.aspect && this.sets[this.device]) return
+    this.aspect = a
+    for (const d in this.sets) this.fit(d, this.sets[d])
+    this.key = ''
+    const [w, h] = this.dots('tape'),
+      resize = (t, w, h) => {
+        t.image.width = w
+        t.image.height = h
+        t.dispose()
+        t.needsUpdate = true
+      }
+    resize(this.osdT, w, h)
+    const tall = a < 1 ? 1440 : 960
+    resize(this.deckT, Math.min(2560, Math.round(tall * a)), tall)
+    this.deck.key = ''
+    this.fresh = true
+    this.use(this.device)
+  }
+  // gives every step of one kind of camera the size it needs
+  fit(d, S) {
+    const [W, H] = this.dots(d),
+      put = (t, w, h) => t?.setSize(w, h),
+      sz = this.steps()
+    Object.assign(S, { W, H })
+    put(S.atlas, W * S.cols, H * S.rows)
+    put(S.raw, W, H)
+    put(S.R0, W, H)
+    if (d === 'none') return
+    S.dn.forEach((t, i) => put(t, ...sz[i]))
+    S.up.forEach((t, i) => put(t, ...sz[i]))
+    S.v2.forEach((v, i) => v.value.set(...sz[i]))
+    put(S.smr, W, 1)
+    put(S.sen, W, H)
+    S.f?.forEach((t) => put(t, W, H))
+    put(S.frame, W, H)
   }
   pass(node) {
     const m = new THREE.NodeMaterial()
@@ -204,54 +277,46 @@ export class Recorder {
   build(d) {
     const cols = d === 'none' ? 2 : 4,
       rows = cols,
-      [W, H] = d === 'tape' ? [720, 240] : d === 'film' ? [720, 480] : this.plain,
+      [W, H] = this.dots(d),
       S = { W, H, cols, rows },
       p = screenCoordinate.xy,
       u = this.u,
-      tx = (t) => texture(t.texture)
+      tx = (t) => texture(t.texture),
+      deck = texture(this.deckT)
     S.atlas = target(W * cols, H * rows)
     const at = tx(S.atlas)
     S.raw = target(W, H)
     S.R0 = target(W, H)
-    S.qResolve = this.pass(fnResolve({ p, atlas: at, sm: sampler(at), grid: u.grid, size: u.size, lens: u.lens, wh: u.wh }))
+    S.qResolve = this.pass(fnResolve({ p, atlas: at, sm: sampler(at), grid: u.grid, size: u.size, lens: u.lens, shape: u.shape, wh: u.wh }))
     const rw = tx(S.raw)
     S.qHide = this.pass(fnHide({ p, src: rw, sm: sampler(rw), size: u.size, f: u.face, b: u.block }))
     if (d === 'none') {
       const s = tx(S.R0)
-      S.qShow = this.pass(fnPlain({ p, out: u.out, f: s, sm: sampler(s), wh: u.wh }))
+      S.qShow = this.pass(fnPlain({ p, out: u.out, f: s, sm: sampler(s), wh: u.wh, deck }))
       return S
     }
-    const sz = [
-        [320, 240],
-        [160, 120],
-        [80, 60],
-        [40, 30],
-        [20, 15],
-        [10, 8],
-      ],
+    const sz = this.steps(),
       v2 = (a) => uniform(new THREE.Vector2(...a))
+    S.v2 = sz.map(v2)
     S.dn = sz.map((s) => target(...s))
     S.up = sz.slice(0, 5).map((s) => target(...s))
     S.qDown = sz.map((s, i) => {
       const a = tx(i ? S.dn[i - 1] : S.R0)
-      return this.pass(fnDown({ p, src: a, sm: sampler(a), size: v2(s) }))
+      return this.pass(fnDown({ p, src: a, sm: sampler(a), size: S.v2[i] }))
     })
     const wt = [0.3, 0.22, 0.17, 0.13, 0.1, 0.08]
     S.qUp = sz.slice(0, 5).map((s, i) => {
       const hi = tx(S.dn[i]),
         lo = tx(i === 4 ? S.dn[5] : S.up[i + 1])
-      return this.pass(fnUp({ p, hi, lo, sm: sampler(hi), size: v2(s), w: v2([wt[i], i === 4 ? wt[5] : 1]) }))
+      return this.pass(fnUp({ p, hi, lo, sm: sampler(hi), size: S.v2[i], w: v2([wt[i], i === 4 ? wt[5] : 1]) }))
     })
     S.expA = [target(1, 1), target(1, 1)]
     for (const e of S.expA) e.texture.minFilter = e.texture.magFilter = THREE.NearestFilter
     const m3 = tx(S.dn[3])
-    S.qMeter = [0, 1].map((i) => this.pass(fnMeter({ p, src: m3, prev: tx(S.expA[1 - i]), a: u.meter, lim: u.lim })))
+    S.qMeter = [0, 1].map((i) => this.pass(fnMeter({ p, src: m3, prev: tx(S.expA[1 - i]), a: u.meter, lim: u.lim, shape: u.shape })))
     const src = tx(S.R0),
       gl = tx(S.up[0])
     if (d === 'tape') {
-      S.str = target(160, 120)
-      const s1 = tx(S.dn[1])
-      S.qStreak = this.pass(fnStreak({ p, src: s1, sm: sampler(s1), size: v2([160, 120]), shift: u.shift }))
       S.smr = target(W, 1)
       S.qSmear = [0, 1].map((i) => this.pass(fnSmear({ p, src, expT: tx(S.expA[i]), size: u.size })))
       S.sen = target(W, H)
@@ -262,7 +327,6 @@ export class Recorder {
             p,
             src,
             glareT: gl,
-            strT: tx(S.str),
             smT: tx(S.smr),
             expT: tx(S.expA[i]),
             osd: o,
@@ -278,19 +342,19 @@ export class Recorder {
       S.qTape = this.pass(fnTape({ p, src: tx(S.sen), size: u.size, t: u.t, k: u.sig }))
       const a = tx(S.f[0]),
         b = tx(S.f[1])
-      S.qShow = this.pass(fnShow({ p, out: u.out, f0: a, f1: b, sm: sampler(a), size: u.size }))
+      S.qShow = this.pass(fnShow({ p, out: u.out, f0: a, f1: b, sm: sampler(a), size: u.size, deck }))
     } else {
       S.frame = target(W, H)
       S.qFilm = [0, 1].map((i) => this.pass(fnFilm({ p, src, glareT: gl, expT: tx(S.expA[i]), sm: sampler(src), size: u.size, t: u.t, k: u.opt })))
       const s = tx(S.frame)
-      S.qShow = this.pass(fnFilmShow({ p, out: u.out, f: s, sm: sampler(s) }))
+      S.qShow = this.pass(fnFilmShow({ p, out: u.out, f: s, sm: sampler(s), deck }))
     }
     return S
   }
   use(device, N = this.N) {
     const S = (this.sets[device] ||= this.build(device))
     if (device !== this.device) this.fresh = true
-    Object.assign(this, S, { device, N, n: device === 'none' ? Math.min(this.plain[2], N >= 12 ? 4 : N >= 6 ? 2 : 1) : N })
+    Object.assign(this, S, { device, N, n: device === 'none' ? Math.min(this.plain, N >= 12 ? 4 : N >= 6 ? 2 : 1) : N })
     this.u.size.value.set(S.W, S.H)
     this.u.grid.value.set(S.cols, S.rows, this.n, 0)
     this.cam.cameras.forEach((c, i) => {
@@ -306,8 +370,7 @@ export class Recorder {
       S = sim,
       none = this.device === 'none',
       shutter = none ? 0 : this.device === 'film' ? 1 / 48 : 1 / 60,
-      tanX = Math.tan((S.fov * Math.PI) / 360),
-      tanY = tanX * 0.75,
+      [tanX, tanY] = this.view(S.fov),
       near = 0.05,
       far = 50,
       M = new THREE.Matrix4(),
@@ -326,7 +389,7 @@ export class Recorder {
       M.makeTranslation(lx, ly, 0)
       c.matrixWorld.multiplyMatrices(at(tau), M)
       c.matrixWorldInverse.copy(c.matrixWorld).invert()
-      sp.u.time.array[i] = S.clip(tau)
+      sp.u.time.array[i] = 1 + tau / dt
       sp.u.next.array[i].multiplyMatrices(at(tau + shutter / n), M).invert()
       const e = c.projectionMatrix.elements
       e.fill(0)
@@ -352,22 +415,21 @@ export class Recorder {
     cam.projectionMatrix.copy(c0.projectionMatrix)
     const now = at(0),
       E = now.elements
-    sp.u.dT.value = S.clip(shutter / n) - S.clip(0)
+    sp.u.dT.value = shutter / n / dt
     sp.u.size.value.set(W, H)
     sp.u.lens.value.set(none ? 0 : S.lens / Math.sqrt(n), S.focus)
     const [ex, sx, ey, sy] = S.look.eye, lim = (v) => Math.max(-1.15, Math.min(1.15, v))
     sp.u.eye.value.set(lim((E[12] - ex) / sx), lim((E[13] - ey) / sy))
-    if (S.look.tintA) {
-      sp.u.tintA.value.set(...(none ? S.look.tintA.map((v) => 1 + (v - 1) * 0.55) : S.look.tintA))
-      sp.u.tintB.value.set(...S.look.tintB)
-      const k = S.look.lamp
-      if (k) {
-        const p = new THREE.Vector3(...k.at).applyMatrix4(now), d = new THREE.Vector3(...k.aim).normalize().transformDirection(now)
-        sp.u.lampA.value.set(p.x, p.y, p.z, k.power)
-        sp.u.lampB.value.set(d.x, d.y, d.z, k.cone)
-        sp.u.lampC.value.set(...k.color, k.ambient)
-      } else sp.u.lampA.value.w = 0
-    }
+    sp.u.tintA.value.set(...(none ? S.look.tintA.map((v) => 1 + (v - 1) * 0.55) : S.look.tintA))
+    sp.u.tintB.value.set(...S.look.tintB)
+    const l = S.look.lamp
+    if (l) {
+      const p = new THREE.Vector3(...l.at).applyMatrix4(now),
+        d = new THREE.Vector3(...l.aim).normalize().transformDirection(now)
+      sp.u.lampA.value.set(p.x, p.y, p.z, l.power * S.lit)
+      sp.u.lampB.value.set(d.x, d.y, d.z, l.cone)
+      sp.u.lampC.value.set(...l.color, l.ambient)
+    } else sp.u.lampC.value.w = 1
     if (none) sp.u.gain.value.set(0, 0, 0)
     else sp.u.gain.value.set(...S.look.boost)
     this.r.setRenderTarget(this.atlas)
@@ -376,6 +438,10 @@ export class Recorder {
     u.t.value = this.t % 4096
     const k1 = this.device === 'tape' ? 0.12 : 0
     u.lens.value.set(...(this.device === 'tape' ? [k1, 0.0016, 0.3] : this.device === 'film' ? [0.0, 0, 0.3] : [0, 0, 0]), 0)
+    const a = this.aspect,
+      half = Math.tan((S.fov * Math.PI) / 360),
+      corner = 0.69444 / (a * a * 0.25 + 0.25)
+    u.shape.value.set(a, corner, tanX / half, tanY / (half * 0.75))
     u.wh.value.set(S.look.white, none ? 0 : S.look.spark, S.look.from, 0)
     u.wb.value.set(...S.look.wb, 0)
     this.run(this.qResolve, this.raw)
@@ -386,15 +452,15 @@ export class Recorder {
     if (v.z < -0.05 && f.r > 0) {
       let x = v.x / -v.z / tanX / 2,
         y = -v.y / -v.z / tanY / 2
-      const rr = (x * 4) / 3,
-        r2 = rr * rr + y * y,
+      const rr = x * a,
+        r2 = (rr * rr + y * y) * corner,
         g = (1 + k1 * 0.69444) / (1 + k1 * r2)
       x *= g
       y *= g
-      const R = (f.r / -v.z / tanX / 2) * g
-      u.face.value.set((x + 0.5) * W, (y + 0.5) * H, R * W, ((R * 4) / 3) * H)
-      const b = Math.max((R * H * 4) / 3 / 3.4, H / 60)
-      u.block.value.set((b * W * 3) / 4 / H, b)
+      const R = (f.r / -v.z / tanY / 2) * g // its size, as a share of the picture's height
+      u.face.value.set((x + 0.5) * W, (y + 0.5) * H, (R / a) * W, R * H)
+      const b = Math.max((R * H) / 3.4, H / 60)
+      u.block.value.set((b * W) / a / H, b)
     } else u.face.value.set(0, 0, 0, 0)
     this.run(this.qHide, this.R0)
     if (none) return
@@ -424,56 +490,26 @@ export class Recorder {
     this.qShow.render(this.r)
   }
 
+  // Which way a point of the window lies, from 0 to 1 across and down, as the camera sees it: right, up, and 1 ahead.
+  ray(x, y, fov) {
+    const [tx, ty] = this.view(fov)
+    return [(x - 0.5) * 2 * tx, -(y - 0.5) * 2 * ty, 1]
+  }
   // date and time, burned into the picture by the camera's own blocky letters
   stamp(lines) {
     const key = lines.join('|')
     if (key === this.key) return
     this.key = key
-    const g = this.osd.getContext('2d')
-    g.clearRect(0, 0, 720, 240)
-    const F = {
-      0: '0e11131519110e',
-      1: '040c040404040e',
-      2: '0e11010204081f',
-      3: '1f02040201110e',
-      4: '02060a121f0202',
-      5: '1f101e0101110e',
-      6: '0608101e11110e',
-      7: '1f010204080808',
-      8: '0e11110e11110e',
-      9: '0e11110f01020c',
-      ':': '00040400040400',
-      '.': '000000000c0c',
-      A: '0e11111f111111',
-      P: '1e11111e101010',
-      M: '111b1515111111',
-      O: '0e11111111110e',
-      C: '0e11101010110e',
-      T: '1f040404040404',
-      S: '0f10100e01011e',
-      E: '1f10101e10101f',
-      N: '11191513111111',
-      V: '11111111110a04',
-      D: '1c12111111121c',
-      ' ': '00',
-    }
-    const dot = (x, y, w, h) => g.fillRect(x, y, w, h),
-      put = (s, x0, y0, sh) => {
-        let x = x0
-        for (const ch of s) {
-          const b = F[ch] || '00'
-          for (let r = 0; r * 2 < b.length; r++) {
-            const v = parseInt(b.slice(r * 2, r * 2 + 2), 16)
-            for (let k = 0; k < 5; k++)
-              if (v & (16 >> k)) dot(x + k * 4 - (sh ? 2 : 0), y0 + r * 2 - (sh ? 1 : 0), 4 + (sh ? 4 : 0), 2 + (sh ? 2 : 0))
-          }
-          x += 25
-        }
-      }
-    for (const sh of [1, 0]) {
-      g.fillStyle = sh ? 'rgba(6,6,6,0.92)' : '#fff'
-      lines.forEach((s, i) => put(s, 72, 188 + i * 19, sh))
-    }
+    const c = this.osdT.image,
+      g = c.getContext('2d'),
+      { width: W, height: H } = c,
+      [, , bottom, left] = this.safe
+    g.clearRect(0, 0, W, H)
+    lines.forEach((s, i) => block_letters(g, s, Math.round(Math.min(72, W * 0.1) + left * W), Math.round(H - 52 - bottom * H) + i * 19, 4, 2))
     this.osdT.needsUpdate = true
+  }
+  // what is written over the finished picture: the menu, what the buttons do, and what is being said
+  say(what, o) {
+    if (this.deck.draw(what, { safe: this.safe, ...o })) this.deckT.needsUpdate = true
   }
 }

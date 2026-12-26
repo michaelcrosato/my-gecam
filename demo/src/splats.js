@@ -1,8 +1,8 @@
 import * as THREE from 'three/webgpu'
 import { Fn, wgslFn, texture, uniform, uniformArray, attribute, varyingProperty, cameraIndex, cameraViewMatrix, cameraProjectionMatrix, int } from 'three/tsl'
 
-// A recording made of soft coloured blobs ("Gaussian splats") that each live for a moment and drift while they do.
-// Every blob is placed for every exposure on its own, so hands, flames and the camera itself blur the way they should.
+// A place and somebody in it, made of soft coloured blobs ("Gaussian splats"), 263,000 for the place and 39,000 for a person.
+// Every blob is placed for every exposure on its own, so hands and the camera itself blur the way they should.
 export const MAXN = 16
 const HALF = (() => {
   const t = new Float32Array(65536)
@@ -46,9 +46,9 @@ const dress = (T, g, c, i) => {
 }
 const rgb = (a, i) => a[i * 3] | (a[i * 3 + 1] << 8) | (a[i * 3 + 2] << 16)
 
-// a place, or a whole recording: blobs in the world. Without times of their own they are simply always there
+// a place: blobs that are simply always there
 function cloud(c, n, meta) {
-  const pos = new Float32Array(n * 3), drift = c.drift && new Float32Array(n * 3), tm = c.tm && new Float32Array(n), st = c.tm && new Float32Array(n), rad = new Float32Array(n), S = meta.squeeze || 1.5
+  const pos = new Float32Array(n * 3), rad = new Float32Array(n), S = meta.squeeze || 1.5
   const W = 4096, H = Math.ceil(n / 1024), T = new Uint32Array(W * H * 4), F = new Float32Array(T.buffer)
   for (let i = 0; i < n; i++) {
     const i3 = i * 3, g = i * 16
@@ -56,24 +56,14 @@ function cloud(c, n, meta) {
     const r = Math.hypot(x, y, z)
     if (r > S) { const k = (S * S) / Math.max(1e-3, 2 * S - r) / r; x *= k; y *= k; z *= k }
     pos[i3] = F[g] = x; pos[i3 + 1] = F[g + 1] = y; pos[i3 + 2] = F[g + 2] = z
-    if (tm) {
-      for (let j = 0; j < 3; j++) drift[i3 + j] = HALF[c.drift[i3 + j]]
-      tm[i] = (c.tm[i] / 65535) * 16 - 7
-      st[i] = HALF[c.st[i]]
-      T[g + 3] = c.tm[i] | (c.st[i] << 16)
-      T[g + 8] = c.drift[i3] | (c.drift[i3 + 1] << 16)
-    }
     rad[i] = dress(T, g + 4, c, i)
     T[g + 7] = c.a[i] | (rgb(c.c0, i) << 8)
-    let moves = 0
-    if (c.b1) for (let j = 0; j < 3; j++) moves |= c.b1[i3 + j] | c.b2[i3 + j]
-    T[g + 9] = (tm ? c.drift[i3 + 2] : 0) | (c.boost[i] << 16) | (moves ? 1 << 24 : 0)
+    T[g + 9] = c.boost[i] << 16
     T[g + 10] = rgb(c.gx, i)
     T[g + 11] = rgb(c.gy, i)
-    if (c.nor) T[g + 14] = rgb(c.nor, i)
-    if (moves) { T[g + 12] = rgb(c.b1, i); T[g + 13] = rgb(c.b2, i) }
+    T[g + 14] = rgb(c.nor, i)
   }
-  return { n, T, W, H, ground: meta.ground, sort: { n, pos, drift, tm, st, rad } }
+  return { n, T, W, H, ground: meta.ground, sort: { n, pos, rad } }
 }
 // somebody made of blobs that hang on a skeleton, four bones each, standing with his arms out
 function body(c, n, meta, rest) {
@@ -86,7 +76,7 @@ function body(c, n, meta, rest) {
     T[g + 7] = c.a[i] | (rgb(c.c0, i) << 8)
     T[g + 8] = c.bw[i * 4] | (c.bw[i * 4 + 1] << 8) | (c.bw[i * 4 + 2] << 16) | (c.bw[i * 4 + 3] << 24)
     T[g + 9] = rgb(c.nor, i)
-    if (c.part) T[g + 10] = c.part[i]
+    T[g + 10] = c.part ? c.part[i] : 0 // 2 inside the mouth, 3 in the eyes
     for (let j = 0; j < 4; j++) bw[i * 4 + j] = c.bw[i * 4 + j] / 255
   }
   const moves = {}
@@ -95,14 +85,14 @@ function body(c, n, meta, rest) {
     for (let ch = 0, o = 0; ch < 220; ch++) for (let f = 0, p = 0; f < m.n; f++, o++) { p = (p + (b[o] | (b[o + N] << 8))) & 65535; q[f * 220 + ch] = (p > 32767 ? p - 65536 : p) / 32767 }
     moves[k] = { n: m.n, q, h: m.h, speed: m.speed, hip: m.hip }
   }
-  return { n, T, W, H, moves, J: meta.J, parents: meta.parents, sole: meta.sole, sort: { n, pos, rad, bi: c.bi, bw } }
+  return { n, T, W, H, moves, J: meta.J, parents: meta.parents, sole: meta.sole, lid: meta.lid || [0.6, 0.45, 0.4], up: meta.up || [0, 0, 0], sort: { n, pos, rad, bi: c.bi, bw } }
 }
 
 // farthest first. It runs in a worker, so it can't use anything from outside itself.
 export function makeSorter(d) {
-  const { n, pos, drift, tm, st, rad, body } = d, all = n + (body ? body.n : 0), Z = new Float32Array(all), id = new Uint32Array(all), cnt = new Uint32Array(65537)
+  const { n, pos, rad, body } = d, all = n + (body ? body.n : 0), Z = new Float32Array(all), id = new Uint32Array(all), cnt = new Uint32Array(65537)
   return (v, out, bones) => {
-    const [ex, ey, ez, rx, ry, rz, ux, uy, uz, fx, fy, fz, kx, ky, t, m0] = v, sx = Math.hypot(1, kx), sy = Math.hypot(1, ky)
+    const [ex, ey, ez, rx, ry, rz, ux, uy, uz, fx, fy, fz, kx, ky] = v, sx = Math.hypot(1, kx), sy = Math.hypot(1, ky)
     let m = 0, lo = 1e9, hi = 0
     const take = (x, y, z, R, i) => {
       const w = x * fx + y * fy + z * fz
@@ -115,12 +105,7 @@ export function makeSorter(d) {
       if (w < lo) lo = w
       if (w > hi) hi = w
     }
-    if (tm) for (let i = 0, j = 0; i < n; i++, j += 3) {
-      const dt = t - tm[i]
-      if ((dt < 0 ? -dt : dt) > 2.448 * st[i] + m0) continue
-      take(pos[j] + drift[j] * dt - ex, pos[j + 1] + drift[j + 1] * dt - ey, pos[j + 2] + drift[j + 2] * dt - ez, rad[i], i)
-    }
-    else for (let i = 0, j = 0; i < n; i++, j += 3) take(pos[j] - ex, pos[j + 1] - ey, pos[j + 2] - ez, rad[i], i)
+    for (let i = 0, j = 0; i < n; i++, j += 3) take(pos[j] - ex, pos[j + 1] - ey, pos[j + 2] - ez, rad[i], i)
     if (body) {
       const { pos: P, bi, bw } = body, B = bones
       for (let i = 0; i < body.n; i++) {
@@ -146,40 +131,37 @@ export function makeSorter(d) {
 
 const COLUMNS = `let l0 = unpack2x16float(b.x); let l1 = unpack2x16float(b.y); let l2 = unpack2x16float(b.z); M0 = vec3f(l0.x, l0.y, l1.y); M1 = vec3f(0.0, l1.x, l2.x); M2 = vec3f(0.0, 0.0, l2.y);`
 const COLOUR = `col = vec3f(vec3u((b.w >> 8u) & 255u, (b.w >> 16u) & 255u, b.w >> 24u)) * (1.5 / 255.0) - 0.2; let gx = unpack4x8snorm(c.z).xyz * 0.4; let gy = unpack4x8snorm(c.w).xyz * 0.4; col += gx * eye.x + gy * eye.y;`
-const RECORDING = `
-  let a = textureLoad(geo, at, 0); let b = textureLoad(geo, at + vec2i(1, 0), 0);
-  let dt = t - (f32(a.w & 65535u) * (16.0 / 65535.0) - 7.0); let st = max(unpack2x16float(a.w).y, 0.0005); let mg = exp(-0.5 * dt * dt / (st * st)); al = f32(b.w & 255u) / 255.0 * mg; if (mg < 0.05 || al < 0.0045) { return o; }
-  let c = textureLoad(geo, at + vec2i(2, 0), 0); let dr = vec3f(unpack2x16float(c.x), unpack2x16float(c.y).x); P = bitcast<vec3f>(a.xyz) + dr * dt; P2 = P + dr * dT; ${COLUMNS} ${COLOUR}
-  if (((c.y >> 24u) & 1u) == 1u) { let g = textureLoad(geo, at + vec2i(3, 0), 0); let ph = 6.2831853 * dt; col += (cos(ph) - 1.0) * unpack4x8snorm(g.x).xyz * 0.4 + (cos(2.0 * ph) - 1.0) * unpack4x8snorm(g.y).xyz * 0.4; }
-  col = max(col, vec3f(0.0)) * (1.0 + gain * f32((c.y >> 16u) & 255u) / 255.0);`
 // a lamp on the camera: falls off with distance, stays inside its cone, and he throws a shadow (his limbs are capsules)
 const LAMP = (n, shadow) => `
-    if (lampA.w > 0.0) { let N = normalize(unpack4x8snorm(${n}).xyz); let L = lampA.xyz - P; let d2 = dot(L, L); let l = L / sqrt(d2); let cone = smoothstep(lampB.w, lampB.w + 0.10, dot(-l, lampB.xyz)); var lit = cone * max(dot(N, l) * 0.92 + 0.08, 0.0) * lampA.w / d2;
+    if (lampC.w < 1.0) { let N = normalize(unpack4x8snorm(${n}).xyz); let L = lampA.xyz - P; let d2 = dot(L, L); let l = L / sqrt(d2); let cone = smoothstep(lampB.w, lampB.w + 0.10, dot(-l, lampB.xyz)); var lit = cone * max(dot(N, l) * 0.92 + 0.08, 0.0) * lampA.w / d2;
       ${shadow ? `if (lit > 0.004) { for (var i = 0; i < 14; i++) { let a = textureLoad(bones, vec2i(16 + i * 2, 2), 0); let e = textureLoad(bones, vec2i(17 + i * 2, 2), 0).xyz - a.xyz; let w0 = P - a.xyz; let A = d2; let B = dot(L, e); let C = dot(e, e); let D = dot(L, w0); let E = dot(e, w0); let den = max(A * C - B * B, 1e-6);
         var s = clamp((B * E - C * D) / den, 0.0, 1.0); let u = clamp((B * s + E) / C, 0.0, 1.0); s = clamp((B * u - D) / A, 0.0, 1.0); let gap = length(w0 + L * s - e * u) - a.w; lit *= smoothstep(-0.012, 0.012 + 0.05 * s, gap); } }` : ''}
-      col = pow(pow(max(col, vec3f(0.0)), vec3f(2.2)) * (lit * lampC.rgb + lampC.w), vec3f(0.4545)); }`
+      let G = textureLoad(bones, vec2i(14, 2), 0); var far = vec3f(0.0); if (G.w > 0.0) { let g = G.xyz - P; let g2 = max(dot(g, g), 0.2); far = vec3f(1.0, 0.66, 0.34) * (max(dot(N, g) / sqrt(g2) * 0.85 + 0.15, 0.0) * G.w / g2); }
+      col = pow(pow(max(col, vec3f(0.0)), vec3f(2.2)) * (lit * lampC.rgb + far + lampC.w * vec3f(0.62, 0.78, 1.0)), vec3f(0.4545)); }`
 // a still place with somebody in it. Where he stands less of the sky reaches the ground, which is all the shadow there is in the shade
 const YARD = `
   let root = textureLoad(bones, vec2i(0, 2), 0);
   if (id < first) {
-    let a = textureLoad(geo, at, 0); let b = textureLoad(geo, at + vec2i(1, 0), 0); let c = textureLoad(geo, at + vec2i(2, 0), 0); al = f32(b.w & 255u) / 255.0; P = bitcast<vec3f>(a.xyz); P2 = P; ${COLUMNS} ${COLOUR}
+    let a = textureLoad(geo, at, 0); let b = textureLoad(geo, at + vec2i(1, 0), 0); let c = textureLoad(geo, at + vec2i(2, 0), 0); al = f32(b.w & 255u) / 255.0; P = bitcast<vec3f>(a.xyz); P2 = P; bits = textureLoad(bones, vec2i(12, 2), 0).w; ${COLUMNS} ${COLOUR}
     col = max(col, vec3f(0.0)) * tintA * (1.0 + gain * f32((c.y >> 16u) & 255u) / 255.0);
     let h = P - root.xyz; if (dot(h.xz, h.xz) < 4.0 && P.y < root.w + 0.22) { var oc = 0.0; for (var i = 1; i < 11; i++) { let bl = textureLoad(bones, vec2i(i, 2), 0); let d = bl.xyz - P; let r2 = bl.w * bl.w; let l2 = max(dot(d, d), r2); oc += 1.5 * r2 / l2 * clamp(d.y / sqrt(l2) + 0.12, 0.0, 1.0); if (i < 5) { oc += 0.42 * exp(-dot(d.xz, d.xz) / 0.016) * smoothstep(0.30, 0.03, bl.y - root.w); } } col *= pow(clamp(1.0 - oc, 0.07, 1.0), 0.5); }
     ${LAMP('textureLoad(geo, at + vec2i(3, 0), 0).z', true)}
   } else {
     let k = id - first; let bt = vec2i(i32(k & 1023u) * 4, i32(k >> 10u)); let a = textureLoad(bodyT, bt, 0); let b = textureLoad(bodyT, bt + vec2i(1, 0), 0); let e = textureLoad(bodyT, bt + vec2i(2, 0), 0);
-    if ((e.z & 255u) == 2u) { return o; } al = f32(b.w & 255u) / 255.0; var A0 = vec4f(0.0); var A1 = vec4f(0.0); var A2 = vec4f(0.0); var B0 = vec4f(0.0); var B1 = vec4f(0.0); var B2 = vec4f(0.0); let w = unpack4x8unorm(e.x);
+    let face = textureLoad(bones, vec2i(12, 2), 0); let part = e.z & 255u; al = f32(b.w & 255u) / 255.0; if (part == 2u) { al *= face.x; if (al < 0.0045) { return o; } } bits = face.z; var A0 = vec4f(0.0); var A1 = vec4f(0.0); var A2 = vec4f(0.0); var B0 = vec4f(0.0); var B1 = vec4f(0.0); var B2 = vec4f(0.0); let w = unpack4x8unorm(e.x);
     for (var i = 0; i < 4; i++) { if (w[i] <= 0.0) { continue; } let j = i32((a.w >> (8u * u32(i))) & 255u) * 3; A0 += w[i] * textureLoad(bones, vec2i(j, 0), 0); A1 += w[i] * textureLoad(bones, vec2i(j + 1, 0), 0); A2 += w[i] * textureLoad(bones, vec2i(j + 2, 0), 0); B0 += w[i] * textureLoad(bones, vec2i(j, 1), 0); B1 += w[i] * textureLoad(bones, vec2i(j + 1, 1), 0); B2 += w[i] * textureLoad(bones, vec2i(j + 2, 1), 0); }
     let x = vec4f(bitcast<vec3f>(a.xyz), 1.0); let p = vec3f(dot(A0, x), dot(A1, x), dot(A2, x)); let q = vec3f(dot(B0, x), dot(B1, x), dot(B2, x)); P = mix(p, q, t); P2 = mix(p, q, t + dT); ${COLUMNS}
     let R = transpose(mat3x3f(B0.xyz, B1.xyz, B2.xyz)); M0 = R * M0; M1 = R * M1; M2 = R * M2;
-    col = vec3f(vec3u((b.w >> 8u) & 255u, (b.w >> 16u) & 255u, b.w >> 24u)) / 255.0 * tintB; col *= mix(0.74, 1.0, smoothstep(0.0, 0.55, P.y - root.w));
+    col = vec3f(vec3u((b.w >> 8u) & 255u, (b.w >> 16u) & 255u, b.w >> 24u)) / 255.0; if (part == 3u) { col = mix(col, textureLoad(bones, vec2i(13, 2), 0).rgb, face.y); } col *= tintB; col *= mix(0.74, 1.0, smoothstep(0.0, 0.55, P.y - root.w));
     ${LAMP('e.y', false).replace('normalize(unpack4x8snorm(e.y).xyz)', 'normalize(R * unpack4x8snorm(e.y).xyz)')}
   }`
 const projection = (find, more) => wgslFn(/* wgsl */ `
 fn splat(id: u32, corner: vec2f, geo: texture_2d<u32>, V: mat4x4f, U: mat4x4f, Pm: mat4x4f, t: f32, dT: f32, size: vec2f, eye: vec2f, lens: vec2f, gain: vec3f${more}) -> mat4x4f {
   var o = mat4x4f(vec4f(0.0, 0.0, 2.0, 1.0), vec4f(0.0), vec4f(0.0), vec4f(0.0)); let at = vec2i(i32(id & 1023u) * 4, i32(id >> 10u));
-  var P: vec3f; var P2: vec3f; var M0: vec3f; var M1: vec3f; var M2: vec3f; var al: f32; var col: vec3f;
+  var P: vec3f; var P2: vec3f; var M0: vec3f; var M1: vec3f; var M2: vec3f; var al: f32; var col: vec3f; var bits = 0.0;
   ${find}
+  // what they are made of: every blob drawn in to a round bead, about as big as it was
+  if (bits > 0.0) { let k = sqrt(dot(M0, M0) + dot(M1, M1) + dot(M2, M2)) * 0.27; M0 = mix(M0, vec3f(k, 0.0, 0.0), bits); M1 = mix(M1, vec3f(0.0, k, 0.0), bits); M2 = mix(M2, vec3f(0.0, 0.0, k), bits); al = mix(al, smoothstep(0.12, 0.3, al), bits); }
   let v = (V * vec4f(P, 1.0)).xyz; let z = -v.z; if (z < 0.05) { return o; }
   let s = vec2f(Pm[0][0], Pm[1][1]) * 0.5 * size; let ndc = (Pm * vec4f(v, 1.0)).xy / z; let q = clamp(v.xy / z, -1.3 / vec2f(Pm[0][0], Pm[1][1]) - 0.1, 1.3 / vec2f(Pm[0][0], Pm[1][1]) + 0.1);
   // how the blob's own axes land on the picture
@@ -193,11 +175,11 @@ fn splat(id: u32, corner: vec2f, geo: texture_2d<u32>, V: mat4x4f, U: mat4x4f, P
   var ax = select(vec2f(B, r - h), vec2f(h + r, B), h >= 0.0); ax = select(vec2f(1.0, 0.0), normalize(ax), r > 1e-6);
   let e = min(3.0, sqrt(2.0 * log(max(255.0 * al, 1.01)))) * corner; let px = e.x * sg.x * ax + e.y * sg.y * vec2f(-ax.y, ax.x);
   let pos = ndc + px / (0.5 * size); if (any(abs(ndc) > 1.0 + 3.0 * vec2f(sg.x) / (0.5 * size))) { return o; }
-  o[0] = vec4f(pos, 0.5, 1.0); o[1] = vec4f(col, al); o[2] = vec4f(e, 0.0, 0.0); return o;
+  o[0] = vec4f(pos, 0.5, 1.0); o[1] = vec4f(col, al); o[2] = vec4f(e, bits, 0.0); return o;
 }`)
-const recordingFn = projection(RECORDING, ''), yardFn = projection(YARD, ', first: u32, bodyT: texture_2d<u32>, bones: texture_2d<f32>, tintA: vec3f, tintB: vec3f, lampA: vec4f, lampB: vec4f, lampC: vec4f')
+const yardFn = projection(YARD, ', first: u32, bodyT: texture_2d<u32>, bones: texture_2d<f32>, tintA: vec3f, tintB: vec3f, lampA: vec4f, lampB: vec4f, lampC: vec4f')
 const dotFn = wgslFn(/* wgsl */ `
-fn dotOf(c: vec4f, o: vec2f) -> vec4f { let a = min(0.99, c.a * exp(-0.5 * dot(o, o))); return vec4f(c.rgb * a, a); }`)
+fn dotOf(c: vec4f, o: vec3f) -> vec4f { let r2 = dot(o.xy, o.xy); let a = min(0.99, c.a * mix(exp(-0.5 * r2), smoothstep(3.4, 1.9, r2), o.z)); return vec4f(c.rgb * a, a); }`)
 
 export class Splats {
   constructor(scene) {
@@ -228,9 +210,9 @@ export class Splats {
       }
     } catch { this.worker = null }
   }
-  // body: somebody on a skeleton (see body.js) who is drawn, and sorted, together with the place
+  // who: somebody on a skeleton (see body.js) who is drawn, and sorted, together with the place
   add(name, d, who) {
-    const all = d.n + (who ? who.d.n : 0), g = new THREE.InstancedBufferGeometry(), order = new THREE.InstancedBufferAttribute(new Uint32Array(all), 1), u = this.u, m = new THREE.NodeMaterial()
+    const all = d.n + who.d.n, g = new THREE.InstancedBufferGeometry(), order = new THREE.InstancedBufferAttribute(new Uint32Array(all), 1), u = this.u, m = new THREE.NodeMaterial()
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array([-1, -1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0]), 3))
     g.setIndex([0, 1, 2, 2, 1, 3])
     order.setUsage(THREE.DynamicDrawUsage)
@@ -238,19 +220,20 @@ export class Splats {
     g.setAttribute('order', order)
     g.instanceCount = 0
     const data = (k) => {
-        const t = new THREE.DataTexture(k.T, k.W, k.H, THREE.RGBAIntegerFormat, THREE.UnsignedIntType)
+        if (k.tex) return texture(k.tex) // two people can stand in the same place
+        const t = (k.tex = new THREE.DataTexture(k.T, k.W, k.H, THREE.RGBAIntegerFormat, THREE.UnsignedIntType))
         t.magFilter = t.minFilter = THREE.NearestFilter
         t.generateMipmaps = false
         t.needsUpdate = true
         return texture(t)
       },
       p = { id: attribute('order', 'uint'), corner: attribute('position', 'vec3').xy, geo: data(d), V: cameraViewMatrix, U: u.next.element(cameraIndex), Pm: cameraProjectionMatrix, t: u.time.element(cameraIndex), dT: u.dT, size: u.size, eye: u.eye, lens: u.lens, gain: u.gain }
-    if (who) Object.assign(p, { first: u.first, bodyT: data(who.d), bones: texture(who.tex), tintA: u.tintA, tintB: u.tintB, lampA: u.lampA, lampB: u.lampB, lampC: u.lampC })
-    const col = varyingProperty('vec4', 'vCol'), off = varyingProperty('vec2', 'vOff')
+    Object.assign(p, { first: u.first, bodyT: data(who.d), bones: texture(who.tex), tintA: u.tintA, tintB: u.tintB, lampA: u.lampA, lampB: u.lampB, lampC: u.lampC })
+    const col = varyingProperty('vec4', 'vCol'), off = varyingProperty('vec3', 'vOff')
     m.vertexNode = Fn(() => {
-      const r = (who ? yardFn : recordingFn)(p).toVar()
+      const r = yardFn(p).toVar()
       col.assign(r.element(int(1)))
-      off.assign(r.element(int(2)).xy)
+      off.assign(r.element(int(2)).xyz)
       return r.element(int(0))
     })()
     m.fragmentNode = dotFn({ c: col, o: off })
@@ -268,7 +251,7 @@ export class Splats {
     mesh.visible = false
     this.scene.add(mesh)
     const s = (this.takes[name] = { mesh, order, n: all, first: d.n, who, sort: null })
-    s.data = who ? { ...d.sort, body: who.d.sort } : d.sort
+    s.data = { ...d.sort, body: who.d.sort }
     if (this.worker) this.worker.postMessage({ add: name, data: s.data })
   }
   show(name) {
@@ -290,9 +273,9 @@ export class Splats {
     s.mesh.geometry.instanceCount = m
     this.drawn = m
   }
-  // v: eye, right, up, forward, half-angles, clip time, slack in time. now = don't wait for the worker
+  // v: eye, right, up, forward, half-angles. now = don't wait for the worker
   sortFor(v, now) {
-    const s = this.takes[this.name], bones = s.who && s.who.cur
+    const s = this.takes[this.name], bones = s.who.cur
     if (this.worker && !now) {
       if (this.wait) return
       this.wait = true

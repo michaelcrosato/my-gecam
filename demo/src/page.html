@@ -3,58 +3,66 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Interview tape: a test with photoreal people</title>
+<!--HEAD-->
+<!--WORDS-->
 <style>
   :root { color-scheme: dark }
   * { box-sizing: border-box }
-  html, body { margin: 0; height: 100%; background: #000; color: #e9e6df; font: 15px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; overflow: hidden; overscroll-behavior: none }
-  #stage { position: fixed; inset: 0; display: grid; place-items: center; touch-action: none; cursor: grab }
-  #stage:active { cursor: grabbing }
-  canvas { display: block; background: #000 }
-  #bar { position: fixed; left: 0; right: 0; bottom: 0; display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 8px 10px; padding: 28px 16px calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0,0,0,.82)); transition: opacity .35s }
-  .quiet #bar { opacity: 0; pointer-events: none }
-  .quiet #bar:focus-within { opacity: 1; pointer-events: auto }
-  .quiet #stage { cursor: none }
-  .set { display: inline-flex; border: 1px solid rgba(233,230,223,.34); border-radius: 6px; overflow: hidden }
-  button { font: inherit; color: inherit; background: rgba(12,12,12,.84); border: 1px solid rgba(233,230,223,.34); border-radius: 6px; padding: 8px 13px; min-height: 40px; cursor: pointer }
-  .set button { border: 0; border-radius: 0 }
-  .set button + button { border-left: 1px solid rgba(233,230,223,.34) }
-  button[aria-pressed=true] { background: #e9e6df; color: #111 }
-  button:hover { background: rgba(60,58,54,.9) } button[aria-pressed=true]:hover { background: #fff }
-  button:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px }
-  .set button:focus-visible { outline-offset: -3px }
-  #keys { flex-basis: 100%; text-align: center; margin: 0; font-size: 14px; color: #cfcbc1; text-wrap: balance }
-  #info { position: fixed; top: calc(12px + env(safe-area-inset-top)); left: calc(14px + env(safe-area-inset-left)); margin: 0; padding: 4px 9px; background: rgba(0,0,0,.72); border-radius: 5px; font-size: 14px; font-variant-numeric: tabular-nums }
+  html, body { margin: 0; height: 100%; background: #000; color: #e9e6df; font: 15px/1.45 "Helvetica Neue", Helvetica, Arial, sans-serif; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent }
+  #stage, #c { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; user-select: none; -webkit-user-select: none }
+  #safe { position: fixed; visibility: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left) }
+  #say { position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  #info { position: fixed; top: calc(12px + env(safe-area-inset-top)); right: calc(14px + env(safe-area-inset-right)); margin: 0; padding: 4px 9px; background: rgba(0,0,0,.72); border-radius: 5px; font-size: 14px; font-variant-numeric: tabular-nums; pointer-events: none }
   #msg { position: fixed; inset: 0; display: grid; align-content: center; justify-items: center; text-align: center; gap: 10px; padding: 24px; background: #0b0b0b }
   #msg h1 { font-size: 26px; font-weight: 600; margin: 0; text-wrap: balance } #msg p { margin: 0; max-width: 46ch; color: #cfcbc1 }
-  #load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: #cfcbc1 }
-  dialog { max-width: min(62ch, calc(100vw - 32px)); max-height: calc(100vh - 48px); overflow: auto; border: 1px solid rgba(233,230,223,.3); border-radius: 10px; background: #161513; color: #e9e6df; padding: 22px 24px }
-  dialog::backdrop { background: rgba(0,0,0,.6) }
-  dialog h2 { font-size: 19px; margin: 0 0 10px } dialog p { margin: 0 0 12px } dialog a { color: #ffc77d } dialog summary { cursor: pointer; margin: 0 0 10px }
-  dialog pre { white-space: pre-wrap; overflow-wrap: anywhere; font: 12.5px/1.5 ui-monospace, Menlo, Consolas, monospace; color: #cfcbc1 }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; margin: 0; color: #cfcbc1; pointer-events: none }
+  button { font: inherit; color: inherit; background: rgba(12,12,12,.84); border: 1px solid rgba(233,230,223,.34); border-radius: 6px; padding: 9px 15px; min-height: 44px; cursor: pointer }
+  button:hover { background: rgba(40,38,34,.92) } button:focus-visible { outline: 2px solid #ffb347; outline-offset: 2px }
+  kbd { display: inline-block; min-width: 1.75em; padding: 1px 6px; border: 1px solid currentColor; border-radius: 5px; font: 600 .82em/1.5 "Helvetica Neue", Helvetica, Arial, sans-serif; text-align: center; opacity: .8 }
+  button kbd { margin-inline-start: 9px }
+  .paper { position: fixed; inset: 0; overflow: auto; display: grid; align-content: safe center; justify-items: center; gap: 16px; padding: calc(20px + env(safe-area-inset-top)) calc(14px + env(safe-area-inset-right)) calc(20px + env(safe-area-inset-bottom)) calc(14px + env(safe-area-inset-left)); background: radial-gradient(80% 80% at 50% 45%, rgba(0,0,0,.12), rgba(0,0,0,.62)) }
+  .sheet { width: min(600px, 100%); background: #e4e6de; color: #20202a; border-radius: 3px; padding: 18px 24px 20px; box-shadow: 0 2px 0 #c0c3b4, 0 18px 50px rgba(0,0,0,.55) }
+  .sheet h1 { margin: 0; padding-bottom: 9px; border-bottom: 3px solid #1f6b50; font-size: 21px }
+  .sheet p { margin: 11px 0 0; font-size: 15.5px } .sheet .first-line { font-weight: 700 }
+  .sheet h2 { margin: 18px 0 0; font-size: 14px; color: #4d5560 } .sheet h2 ~ p { font-size: 13px; line-height: 1.4; margin-top: 6px; color: #4d5560 }
+  #rows { list-style: none; margin: 6px 0 0; padding: 0 } #rows li { display: grid; grid-template-columns: 9.5em 1fr; gap: 12px; align-items: baseline; padding: 5px 0; border-bottom: 1px solid #c6c9bd } #rows li > :first-child { justify-self: end; color: #1d5a44 }
   [hidden] { display: none !important }
-  @media (pointer: coarse) { .k { display: none } } @media (pointer: fine) { .t { display: none } }
+  @media (max-width: 480px) { .sheet { padding: 14px 15px 16px } #rows li { grid-template-columns: 7em 1fr } }
+  @media (max-height: 460px) { .paper { align-content: start } }
 </style>
 </head>
 <body>
 <div id="stage"><canvas id="c"></canvas></div>
-<p id="load">Loading the tape…</p>
+<p id="load" data-line="load">Loading the tape…</p>
 <p id="info" hidden></p>
-<div id="bar" hidden>
-  <span class="set" role="group" aria-label="Recording"><button data-take="yard" aria-pressed="true">Interview</button><button data-take="lamp" aria-pressed="false">At night</button></span>
-  <span class="set" role="group" aria-label="Camera"><button data-dev="tape" aria-pressed="true">Camcorder</button><button data-dev="film" aria-pressed="false">16 mm film</button><button data-dev="none" aria-pressed="false">No camera</button></span>
-  <button id="walk">Send him walking</button><button id="blur">Show his face</button><button id="snd">Sound on</button><button id="full">Full screen</button><button id="who">Credits</button>
-  <p id="keys"><span class="k">Drag to point the camera, scroll to zoom, WASD to walk around (R and F: up and down). Leave it alone and it films by itself. I shows the frame rate.</span><span class="t">Drag to point the camera, pinch to zoom. Leave it alone and it films by itself.</span></p>
+<div id="keys" class="paper" role="dialog" aria-modal="true" aria-labelledby="kh" hidden>
+  <section class="sheet">
+    <h1 id="kh" data-line="keys.title">How to film</h1>
+    <ul id="rows"></ul>
+    <div id="notes"></div>
+  </section>
+  <button class="first" data-key="back"><span data-line="close">Close</span></button>
+</div>
+<div id="about" class="paper" role="dialog" aria-modal="true" aria-labelledby="ah" hidden>
+  <section class="sheet">
+    <h1 id="ah" data-line="about.title">How it works</h1>
+    <p class="first-line" data-line="about.nobody"></p>
+    <p data-line="about.people"></p>
+    <p data-line="about.place"></p>
+    <p data-line="about.camera"></p>
+    <h2 data-line="about.credits"></h2>
+    <p data-line="dev.credits.1"></p>
+    <p data-line="dev.credits.2"></p>
+    <p data-line="dev.credits.3"></p>
+    <p data-line="dev.credits.4"></p>
+  </section>
+  <button class="first" data-key="back"><span data-line="close">Close</span></button>
 </div>
 <div id="msg" hidden></div>
-<dialog id="about" aria-labelledby="ah">
-  <h2 id="ah">What this is</h2>
-  <p>A private test of how real people can look through an old camcorder. It is not for a finished game or any commercial use.</p>
-  <p><b>Interview.</b> The man doesn’t exist. A picture of him was generated (RealVisXL V5.0 Lightning) and turned into a 3D person by <a href="https://github.com/aigc3d/LHM" target="_blank" rel="noopener">LHM</a>, whose skeleton, SMPL-X, is licensed for non-commercial research. He moves with recordings from Microsoft Rocketbox (MIT), and his voice was generated with Chatterbox Turbo (MIT) and lowered. The rail yard is the “Train” scene of <a href="https://tanksandtemples.org" target="_blank" rel="noopener">Tanks and Temples</a> (Knapitsch, Park, Zhou and Koltun, 2017, CC BY 4.0), in the 3D version made with 3D Gaussian Splatting (Kerbl and others, 2023).</p>
-  <button id="shut">Close</button>
-</dialog>
-<!--TAKES-->
-<script>window.META=/*META*/;</script>
+<p id="say" aria-live="polite"></p>
+<i id="safe"></i>
+<!--DATA-->
+<script>window.META=/*META*/;window.BOOK=/*BOOK*/;</script>
 <script>/*APP*/</script>
 </body>
 </html>

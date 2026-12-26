@@ -1,0 +1,20 @@
+{
+  "name": "Interview Tape",
+  "tagline": "Two people who don’t exist, filmed in 1991",
+  "description": "Hold a camcorder from 1991 and interview two people who look real and don’t exist. Walk around them, ask your questions, come back at night, and see what they are made of.",
+  "theme": "#3E8E6E",
+  "tags": {
+    "hub:catalogue": "1",
+    "hub:type": "Tech demo",
+    "hub:genre": "Graphics",
+    "hub:tags": "3d, first-person, story, touch, gamepad",
+    "hub:controls": "WASD or left stick to walk; mouse or right stick to look; wheel or L2/R2 to zoom; E or Cross to ask; N or Triangle for night; F for light; Esc for menu",
+    "hub:model": "Claude Opus 5.6",
+    "hub:effort": "max",
+    "hub:harness": "Claude Code",
+    "hub:session": "0",
+    "hub:webgpu": "required",
+    "hub:play-start": "1",
+    "hub:dualsense": "light bar, adaptive triggers, haptics, motion, speaker"
+  }
+}

@@ -2,4 +2,5 @@ weights/
 .venv/
 out/
 node_modules/
+interview-tape.html
 __pycache__/

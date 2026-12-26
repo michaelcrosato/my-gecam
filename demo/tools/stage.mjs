@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 const root = fileURLToPath(new URL('..', import.meta.url))
 Object.assign(globalThis, globals)
 const gpu = create([])
-export const W = +(process.env.W || 960), H = W * 0.75
+export const W = +(process.env.W || 960), H = +(process.env.H || W * 0.75)
 Object.defineProperty(globalThis, 'navigator', { value: { gpu: { requestAdapter: (o) => gpu.requestAdapter({ powerPreference: o.powerPreference }), getPreferredCanvasFormat: () => 'bgra8unorm', wgslLanguageFeatures: gpu.wgslLanguageFeatures }, userAgent: 'node' }, configurable: true })
 Object.assign(globalThis, { self: globalThis, window: globalThis, innerWidth: W, innerHeight: H, devicePixelRatio: 1, addEventListener() {}, removeEventListener() {}, requestAnimationFrame: () => 0, cancelAnimationFrame() {} })
 globalThis.document = { createElement: () => Object.assign(createCanvas(4, 4), { style: {} }), fonts: { add() {} } }
@@ -26,10 +26,10 @@ export async function open(N) {
   fs.writeFileSync(f, r.outputFiles[0].text)
   const { start } = await import(pathToFileURL(f).href)
   fs.unlinkSync(f)
-  const takes = {}
-  for (const k of (process.env.TAKES || 'yard,man').split(',')) takes[k] = { bin: new Uint8Array(fs.readFileSync(root + 'data/' + k + '.bin')), meta: JSON.parse(fs.readFileSync(root + 'data/' + k + '.json')) }
+  const data = {}
+  for (const k of ['yard', 'man', 'woman']) data[k] = { bin: new Uint8Array(fs.readFileSync(root + 'data/' + k + '.bin')), meta: JSON.parse(fs.readFileSync(root + 'data/' + k + '.json')) }
   globalThis.Worker = undefined
-  const D = await start(canvas, takes, { N, sync: true })
+  const D = await start(canvas, data, JSON.parse(fs.readFileSync(root + 'data/voice.json')), { N, sync: true })
   dev = D.renderer.backend.device
   dev.onuncapturederror = (e) => console.log('GPU ERROR', String(e.error.message).slice(0, 1200))
   return D

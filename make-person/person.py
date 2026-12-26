@@ -1,12 +1,15 @@
 """One photo of a whole person -> a photoreal 3D person on a skeleton.   (run setup.py once first)
 
-    python person.py all  photo.png man      every step below, about 3 minutes on two processor cores (add moves.json at the end to pack movements too)
+    python person.py all  photo.png man      every step below, about 3 minutes on two processor cores
     python person.py cut  photo.png man      cuts the person out of the photo   -> out/man/cut.png   LOOK AT IT before going on
     python person.py body man                looks at the whole body (Sapiens 1B)
     python person.py head man                looks at the head (DINOv2)
     python person.py make man                40,000 soft blobs on the SMPL-X skeleton (LHM 500M)  -> out/man/person.npz
-    python person.py look man                pictures of the result from all sides                -> out/man/look.png
-    python person.py pack man [moves.json]   the small file the page plays                        -> out/man/man.bin + man.json
+    python person.py look man [rig.json]     pictures of the result from all sides                -> out/man/look.png
+    python person.py pack man [moves.json] [rig.json]   the small file the page plays             -> out/man/man.bin + man.json
+
+SMPL-X, the skeleton LHM uses, is for research and may not be passed on. With a rig.json (skin.mjs makes one) the file that goes out holds
+another skeleton instead, joints and all.
 
 The network is LHM (https://github.com/aigc3d/LHM), run here without its training code, its renderer or a graphics card.
 A graphics card is used when torch sees one. That path has not been tried."""
@@ -232,7 +235,8 @@ class Person:
         self.parents, self.body, self.faces, self.expr = z['parents'].tolist(), z['body'], z['faces'], z['expr']
         U, _, V = np.linalg.svd(z['A0'])
         self.R = (U @ V) @ quat(z['rot'])
-        self.part = np.zeros(len(self.x), np.uint8)  # 1 goes dark as the mouth opens, 2 is only there while it is open, 3 becomes eyelid in a blink
+        self.h = self.J[HEAD].copy()  # the point the face is measured from
+        self.part = np.zeros(len(self.x), np.uint8)  # 2 is only there while the mouth is open, 3 becomes eyelid in a blink
         self.lid = [0.6, 0.45, 0.4]
 
     def pose(self, turns, face=()):
@@ -304,14 +308,30 @@ def alive(p):
     light = np.apply_along_axis(lambda r: np.convolve(r, np.ones(9) / 9, 'same'), 1, light)
     dark = light - np.apply_along_axis(lambda c: np.convolve(c, np.ones(41) / 41, 'same'), 0, light)
     ys, xs = hy - side(np.arange(n)), side(np.arange(n))
-    dark[(ys > h[1] - 0.006) | (ys < h[1] - 0.042)] = 1e9
-    c = np.abs(xs) < 0.016
-    fit = np.polyfit(xs[c], ys[np.argmin(dark[:, c], 0)], 2, w=np.maximum(0.1, -dark.min(0)[c]))
-    line = np.polyval(fit, np.clip(p.x[:, 0], -0.024, 0.024))
+    dark[(ys > h[1] - 0.006) | (ys < h[1] - 0.042)] = 1
+    # the darkest way from one corner to the other that nowhere jumps
+    c = np.where(np.abs(xs) < 0.026)[0]
+    cost, back = dark[:, c[0]].copy(), []
+    for i in c[1:]:
+        ways = np.stack([np.roll(cost, k) + 0.012 * abs(k) for k in (-1, 0, 1)])
+        back.append(np.argmin(ways, 0))
+        cost = ways.min(0) + dark[:, i]
+    path = [int(np.argmin(cost))]
+    for b in reversed(back):
+        path.append(path[-1] - (int(b[path[-1]]) - 1))
+    path, trust = ys[np.array(path[::-1])], np.ones(len(c))
+    for _ in range(12):  # where it strays to the edge of a lip it is not believed
+        curve = np.polyfit(xs[c] * 40, path, 4, w=trust)
+        trust = 1 / (1 + ((np.polyval(curve, xs[c] * 40) - path) / 0.0006) ** 2)
+    seam = lambda x: np.polyval(curve, np.clip(x, xs[c[0]], xs[c[-1]]) * 40)
+    line, p.seam = seam(p.x[:, 0]), seam
     # above that line everything belongs to the head, below it to the jaw. At the corners of the mouth the change is soft
     soft = 0.0012 + np.clip(ax - 0.0225, 0, 1) * 1.1
     jaw = ease(0.5 + (line - p.x[:, 1]) / (2 * soft))
+    corner = lambda x: 1 - ease((np.abs(x) - 0.007) / 0.0165)  # both lips hang on the corners: it opens like a lens, not like a drawer
+    jaw = 0.5 + (jaw - 0.5) * corner(p.x[:, 0])
     near = ease((0.055 - np.abs(p.x[:, 1] - line)) / 0.02) * ease((0.062 - ax) / 0.02) * front
+    p.lips = (near, jaw)
     j = p.w[:, JAW] + (jaw - p.w[:, JAW]) * near
     rest = p.w.copy()
     rest[:, JAW] = 0
@@ -321,7 +341,7 @@ def alive(p):
     # how far forward the lips are, at every place along them
     deep, us = middle(p, p.x[:, 2].astype(np.float32), (0, hy, h[2] + 0.09), half, n), np.linspace(-0.022, 0.022, 23)
     px = lambda v: int(round(v / (2 * half / n) + n / 2 - 0.5))
-    zs = [np.median(deep[px(hy - np.polyval(fit, u)) - 9:px(hy - np.polyval(fit, u)) + 10, px(u) - 3:px(u) + 4]) for u in us]
+    zs = [np.median(deep[px(hy - seam(u)) - 9:px(hy - seam(u)) + 10, px(u) - 3:px(u) + 4]) for u in us]
     z = np.polyfit(us, zs, 2)
     # hands that were in a pocket took its colour: whatever on them is not like the skin of the face becomes it
     face = front & (np.abs(p.x[:, 1] - h[1] - 0.02) < 0.02) & (ax > 0.02) & (ax < 0.05) & (p.alpha > 0.4)
@@ -330,21 +350,17 @@ def alive(p):
     off = np.abs(p.rgb / (p.rgb.sum(1, keepdims=True) + 1e-6) - tone / tone.sum()).sum(1)
     wrong = np.clip((off - 0.10) / 0.10, 0, 1)[:, None] * hand[:, None]
     p.rgb = (p.rgb * (1 - wrong) + np.clip(tone * 0.92, 0, 1) * wrong).astype(np.float32)
-    # what lies behind the lips was never seen; it turns into the inside of the mouth
-    behind = np.polyval(z, np.clip(p.x[:, 0], -0.022, 0.022)) - p.x[:, 2]
-    p.part[((ax / 0.0175) ** 2 + ((p.x[:, 1] - line + 0.002) / 0.0115) ** 2 < 1) & (behind > 0.0045) & (behind < 0.05)] = 1
     add = []
-    for u in np.linspace(-0.0165, 0.0165, 12):
-        r = np.sqrt(max(0.05, 1 - (u / 0.019) ** 2))
-        for v in np.linspace(-0.012 * r, 0.007 * r, 7):
-            add.append(((u, np.polyval(fit, u) + v, np.polyval(z, u) - 0.0105), (0.0026, 0.0026, 0.002), (0.12, 0.04, 0.035), np.clip(0.5 - v / 0.018, 0, 1)))
-    for u in np.linspace(-0.0115, 0.0115, 8):  # upper teeth
-        add.append(((u, np.polyval(fit, u) + 0.0024, np.polyval(z, u) - 0.0072), (0.0014, 0.0021, 0.001), (0.60, 0.54, 0.46), 0.0))
+    for u in np.linspace(-0.0165, 0.0165, 13):
+        for v in np.linspace(0, 1, 8):  # a dark sheet from one lip to the other: folded up at rest, stretched as they part
+            add.append(((u, seam(u) + 0.0012 - 0.0024 * v, np.polyval(z, u) - 0.0035 - 0.0035 * corner(u)), (0.0021, 0.0013, 0.0012), (0.12, 0.04, 0.035), 0.5 + (v - 0.5) * corner(u)))
+    for u in np.linspace(-0.0115, 0.0115, 8):  # the edge of the upper teeth
+        add.append(((u, seam(u) - 0.0004, np.polyval(z, u) - 0.0050), (0.0014, 0.0013, 0.0007), (0.60, 0.54, 0.46), 0.5 - 0.5 * corner(u)))
     k, w = len(add), np.zeros((len(add), 55))
     w[:, JAW] = [a[3] for a in add]
     w[:, HEAD] = 1 - w[:, JAW]
     # the eyes: whatever is within them takes the colour of the skin above when he blinks
-    lids = []
+    lids, p.eyes = [], []
     for e in EYES:
         ex, ey, _ = p.J[e]
         # nobody's eyes are quite where the average body has them: the darkest spot near there is one
@@ -354,29 +370,97 @@ def alive(p):
         ex, ey = ex + (col - 59.5) / 3000, ey - (row - 59.5) / 3000
         d = ((p.x[:, 0] - ex) / 0.0165) ** 2 + ((p.x[:, 1] - ey - 0.0015) / 0.0085) ** 2
         p.part[(d < 1) & front] = 3
-        above = (np.abs(p.x[:, 0] - ex) < 0.012) & (np.abs(p.x[:, 1] - ey - 0.0125) < 0.003) & front & (p.alpha > 0.4)
-        lids.append(np.median(p.rgb[above], 0) if above.sum() > 2 else p.lid)
+        there = front & (d < 1) & (p.alpha > 0.3)
+        p.eyes.append(((ex, ey, float(np.percentile(p.x[there, 2], 80)) - 0.012), np.append(ease((1 - d) / 0.6) * front * 0.9, np.zeros(k))))
+        round_ = (d > 1.15) & (d < 3.2) & front & (p.alpha > 0.4)  # lids have the colour of the skin around the eye, which lies in its own shade
+        lids.append(np.median(p.rgb[round_], 0) if round_.sum() > 5 else p.lid)
     p.lid = [round(float(v), 3) for v in np.mean(lids, 0)]
     p.x, p.scale = np.concatenate([p.x, [a[0] for a in add]]), np.concatenate([p.scale, [a[1] for a in add]])
     p.rgb, p.alpha = np.concatenate([p.rgb, np.array([a[2] for a in add], np.float32)]), np.concatenate([p.alpha, np.full(k, 0.96)])
     p.R, p.w = np.concatenate([p.R, np.repeat(np.eye(3)[None], k, 0)]), np.concatenate([p.w, w])
     p.expr, p.part = np.concatenate([p.expr, np.zeros((k, 3, p.expr.shape[2]), p.expr.dtype)]), np.concatenate([p.part, np.full(k, 2, np.uint8)])
-    log(f'lips {1000 * (np.polyval(fit, 0) - h[1]):.0f} mm from the head joint, {int((p.part == 1).sum())} blobs behind them, {int((p.part == 3).sum())} in the eyes, lids {p.lid}')
+    p.lips = (np.append(near, np.ones(k)), np.append(jaw, w[:, JAW]))
+    log(f'lips {1000 * (seam(0) - h[1]):.0f} mm from the head joint, {int((p.part == 3).sum())} in the eyes, lids {p.lid}')
     return p
 
 
-def look(out):
+def skin(V, F, W, longest=0.03):
+    """points all over a skin, not only at its corners, each with its bones"""
+    side = np.stack([np.linalg.norm(V[F[:, a]] - V[F[:, b]], axis=1) for a, b in ((0, 1), (1, 2), (2, 0))], 1).max(1)
+    places, bones = [V], [W]
+    for n in (2, 3, 4, 6):
+        f = F[(side > longest * (n - 1 if n < 6 else 4)) & (side <= longest * n if n < 6 else True)]
+        b = np.array([(i / n, j / n, 1 - (i + j) / n) for i in range(n + 1) for j in range(n + 1 - i) if (i, j) not in ((0, 0), (n, 0), (0, n))])
+        if len(f):
+            places.append(np.einsum('kb,fbc->fkc', b, V[f]).reshape(-1, 3))
+            bones.append(np.einsum('kb,fbc->fkc', b, W[f]).reshape(-1, W.shape[1]))
+    return np.concatenate(places), np.concatenate(bones)
+
+
+def other_bones(p, file, rounds=60):
+    """LHM's people hang on SMPL-X, a skeleton that may be used for research but not passed on. This hangs the same person on another one, from
+    skin.mjs: its body is pulled over the blobs, joint by joint, until the two fit, and every blob takes the bones of the skin nearest to it."""
+    from scipy.spatial import cKDTree
+    rig = json.loads(Path(file).read_text())
+    V, W, J, F = np.array(rig['V'], float), np.array(rig['W'], float), np.array(rig['J'], float), np.array(rig['F']).reshape(-1, 3)
+    X = p.x[(p.alpha > 0.35) & (p.part != 2)]
+    up = (0, np.percentile(X[:, 1], 0.05), 0)  # both stand on the same ground
+    V, J = V + up, J + up
+    Vs, Ws = skin(V, F, W)
+    left, right = [1, 4, 7, 10, 13, 16, 18, 20, 23, *range(25, 40)], [2, 5, 8, 11, 14, 17, 19, 21, 24, *range(40, 55)]
+    tree, D, rng, unit = cKDTree(X), np.zeros((55, 3)), np.random.default_rng(1), len(Vs) / 55
+    for it in range(rounds):
+        loose = 0.5 ** (it / 12)
+        now, lim = Vs + Ws @ D, 0.03 + 0.12 * loose
+        near = X[tree.query(now, k=6)[1]].mean(1)
+        some = rng.choice(len(X), min(14000, len(X)), replace=False)
+        far, j = cKDTree(now).query(X[some])
+        trust = lambda r: np.where(r < lim, 1 - (r / lim) ** 2, 0)[:, None]
+        a, b = trust(np.linalg.norm(near - now, axis=1)), trust(far)
+        A, B = np.concatenate([Ws * a, Ws[j] * b]), np.concatenate([(near - Vs) * a, (X[some] - Vs[j]) * b])
+        H, g = A.T @ A + np.eye(55) * unit * 0.002, A.T @ B
+        for c in range(1, 55):  # a bone would rather keep its length and its direction
+            u, k = p.parents[c], unit * (0.02 + 0.9 * loose) * (3 if c >= 25 else 1.5 if c in (NECK, HEAD, JAW, *EYES) else 1)
+            H[c, c] += k; H[u, u] += k; H[c, u] -= k; H[u, c] -= k
+        new = np.zeros_like(D)
+        for ax in range(3):  # and both sides of a body are alike
+            M, s = H.copy(), -1 if ax == 0 else 1
+            for l, r in zip(left, right):
+                M[l, l] += unit * 0.4; M[r, r] += unit * 0.4; M[l, r] -= s * unit * 0.4; M[r, l] -= s * unit * 0.4
+            new[:, ax] = np.linalg.solve(M, g[:, ax])
+        D += (new - D) * 0.8
+    was, now = p.J, Vs + Ws @ D
+    p.body, p.faces, p.J = V + W @ D, F, J + D
+    far, i = cKDTree(now).query(p.x, k=8)
+    k = 1 / (far + 0.004) ** 2
+    w = (Ws[i] * (k / k.sum(1, keepdims=True))[..., None]).sum(1)
+    near, jaw = p.lips  # the mouth and the eyes are where alive() found them
+    parts = {JAW: w[:, JAW] + (jaw - w[:, JAW]) * near}
+    for e, (at, share) in zip(EYES, p.eyes):
+        p.J[e], parts[e] = at, share * (1 - parts[JAW])
+    w[:, [JAW, *EYES]] = 0
+    w *= ((1 - sum(parts.values())) / (w.sum(1) + 1e-9))[:, None]
+    for c, v in parts.items():
+        w[:, c] = v
+    w[:, HEAD] += 1 - w.sum(1)
+    p.w = w
+    log(f'other bones: {rig["name"]}, {1000 * np.median(far[:, 0]):.0f} mm from the blobs; elbows, wrists, knees and ankles {1000 * np.linalg.norm(was - p.J, axis=1)[[18, 19, 20, 21, 4, 5, 7, 8]].mean():.0f} mm from where they were')
+    return p
+
+
+def look(out, rig=None):
     from PIL import Image
     p, turns = alive(Person(out / 'person.npz')), np.zeros((55, 3))
+    p = other_bones(p, rig) if rig else p
     turns[16], turns[17], turns[18], turns[19] = (0, 0, -1.15), (0, 0, 1.15), (0, -0.25, 0), (0, 0.25, 0)  # arms down
     x, C, P = p.pose(turns)
-    mid, face = (0, -0.35, 0), P[HEAD] + (0, 0.07, 0.04)
+    mid, face = (0, -0.35, 0), P[HEAD] + p.h - p.J[HEAD] + (0, 0.07, 0.04)
     views = [((0, -0.3, 3.4), mid, 34), ((2.5, -0.3, 2.3), mid, 34), ((0, -0.3, -3.4), mid, 34), (face + (0.12, 0.02, 0.95), face, 26)]
     shut = np.where(p.part == 2, 0, p.alpha)
     all_ = [picture(x, C, shut, p.rgb, e, a, f, 420, 630) for e, a, f in views]
     turns[JAW] = (0.13, 0, 0)  # and saying something, with his eyes closed
     x, C, P = p.pose(turns)
-    rgb = np.where((p.part == 1)[:, None], (0.12, 0.04, 0.035), np.where((p.part == 3)[:, None], p.lid, p.rgb)).astype(np.float32)
+    rgb = np.where((p.part == 3)[:, None], p.lid, p.rgb).astype(np.float32)
     Image.fromarray(np.hstack([*all_, picture(x, C, p.alpha, rgb, *views[3], 420, 630)])).save(out / 'look.png')
     log('look at', out / 'look.png')
 
@@ -390,7 +474,7 @@ def facing(p):
         np.add.at(n, f[:, k], flat)
     n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-9
     # eyeballs and the inside of the mouth look the wrong way: on the head, only what points away from its middle counts
-    out = v - (p.J[HEAD] + (0, 0.075, 0.02))
+    out = v - (p.h + (0, 0.075, 0.02))
     far = np.linalg.norm(out, axis=1)
     good = (far > 0.19) | ((n * out).sum(1) / (far + 1e-9) > 0.45)
     d, i = cKDTree(v[good]).query(p.x, k=48)
@@ -401,12 +485,30 @@ def facing(p):
     thin = thin[cKDTree(p.x).query(p.x, k=16)[1]].mean(1)
     skin = np.clip(p.w[:, [NECK, HEAD, JAW, *EYES]].sum(1), 0, 1)[:, None]
     n = base + 0.55 * (1 - skin) * thin
+    n /= np.linalg.norm(n, axis=1, keepdims=True)
+    # The face, where every wrong direction shows as a bruise: from its own depth, seen from straight ahead, and rounded off by a ball
+    import cv2
+    h, half, m = p.h, 0.125, 250
+    c = h + (0, 0.035, 0.09)
+    deep = cv2.GaussianBlur(middle(p, np.clip(p.x[:, 2], h[2] - 0.02, h[2] + 0.17).astype(np.float32), c, half, m), (0, 0), 5)
+    down, right = np.gradient(deep, 2 * half / m)
+    col = np.clip((p.x[:, 0] - c[0]) / (2 * half) * m + m / 2, 0, m - 1).astype(int)
+    row = np.clip(m / 2 - (p.x[:, 1] - c[1]) / (2 * half) * m, 0, m - 1).astype(int)
+    seen = np.stack([-right[row, col], down[row, col], np.ones(len(p.x))], 1)
+    seen /= np.linalg.norm(seen, axis=1, keepdims=True)
+    ball = (p.x - (h + (0, 0.05, 0.015))) / (0.075, 0.105, 0.095)
+    ball /= np.linalg.norm(ball, axis=1, keepdims=True) + 1e-9
+    soft = lambda x, a, b: (lambda t: t * t * (3 - 2 * t))(np.clip((x - a) / (b - a), 0, 1))
+    k = np.clip(p.w[:, [HEAD, JAW, *EYES]].sum(1), 0, 1) * soft(ball[:, 2], 0.05, 0.45) * soft(seen[:, 2], 0.25, 0.6)
+    k = (k * soft(p.x[:, 1], h[1] - 0.10, h[1] - 0.06))[:, None]
+    n = n * (1 - k) + (0.6 * seen + 0.4 * ball) * k
     return n / np.linalg.norm(n, axis=1, keepdims=True)
 
 
-def pack(out, moves=None):
+def pack(out, moves=None, rig=None):
     """gzip of plain columns, one byte plane after another; the .json says which.  Read by unpack() in demo/src/splats.js"""
     p, half = alive(Person(out / 'person.npz')), lambda a: np.asarray(a).astype(np.float16).view(np.uint16)
+    p = other_bones(p, rig) if rig else p
     M = p.R * p.scale[:, None, :]
     C = M @ M.transpose(0, 2, 1)
     keep = np.where((p.alpha > 0.02) & (np.linalg.norm(p.x, axis=1) < 2))[0]
@@ -437,7 +539,7 @@ def pack(out, moves=None):
                 raw += v.tobytes()
         layout.append([name, a.shape[1], 2 if a.dtype == np.uint16 else 1, int(name == 'pos')])
     clips, blob, at = {}, [], 0
-    for k, m in (json.loads(Path(moves).read_text()) if moves else {}).items():  # rotations, 30 a second, as differences
+    for k, m in (json.loads(Path(moves).read_text()) if moves and moves != '-' else {}).items():  # rotations, 30 a second, as differences
         q = np.array(m['q'], np.float32).reshape(m['n'], 55, 4)
         sign = np.sign((q[1:] * q[:-1]).sum(-1))
         sign[sign == 0] = 1
@@ -451,7 +553,7 @@ def pack(out, moves=None):
     data = gzip.compress(raw + b''.join(b.tobytes() for b in blob), 9)
     sole = float(np.percentile(p.x[p.w[:, FEET].sum(1) > 0.6, 1], 1))
     (out / 'man.bin').write_bytes(data)
-    (out / 'man.json').write_text(json.dumps(dict(n=len(o), layout=layout, box=1.5, moves=len(raw), clips=clips, J=np.round(p.J, 5).ravel().tolist(), parents=p.parents, sole=round(sole, 4), lid=p.lid)))
+    (out / 'man.json').write_text(json.dumps(dict(n=len(o), layout=layout, box=1.5, moves=len(raw), clips=clips, J=np.round(p.J, 5).ravel().tolist(), parents=p.parents, sole=round(sole, 4), lid=p.lid, up=np.round(p.h - p.J[HEAD], 4).tolist())))
     log(f'{len(o)} blobs, {len(person) / 1e6:.2f} MB; with {len(clips)} movements {len(data) / 1e6:.2f} MB  ->  {out / "man.bin"}')
 
 
@@ -469,8 +571,10 @@ def main():
         cut(photo, out)
     elif step == 'pack':
         pack(out, *rest[1:])
+    elif step == 'look':
+        look(out, *rest[1:])
     else:
-        {'body': body, 'head': head, 'make': make, 'look': look}[step](out)
+        {'body': body, 'head': head, 'make': make}[step](out)
 
 
 if __name__ == '__main__':

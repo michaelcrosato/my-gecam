@@ -1,0 +1,172 @@
+{
+ "q_what": {
+  "voice": "woman_reporter",
+  "text": "So, what happened here that day?",
+  "seed": 3
+ },
+ "a_what1": {
+  "voice": "man_gravel",
+  "text": "Uh, it was, I'd say, about a quarter past four. I was walking the line, same as every day.",
+  "seed": 4
+ },
+ "a_what2": {
+  "voice": "man_gravel",
+  "text": "And I hear this engine start up. This one. Right here behind me.",
+  "seed": 5
+ },
+ "q_strange": {
+  "voice": "woman_reporter",
+  "text": "And what's strange about that?",
+  "seed": 6
+ },
+ "a_strange": {
+  "voice": "man_gravel",
+  "text": "Now, this thing hasn't run since seventy nine. There's no battery in it. There's no fuel in it.",
+  "seed": 7
+ },
+ "q_who": {
+  "voice": "woman_reporter",
+  "text": "Then who was driving it?",
+  "seed": 8
+ },
+ "a_who": {
+  "voice": "man_gravel",
+  "text": "[sigh] So I walk down there, and I look up at the cab, and there's nobody in it.",
+  "seed": 9
+ },
+ "q_tell": {
+  "voice": "woman_reporter",
+  "text": "Did you tell anybody?",
+  "seed": 10
+ },
+ "a_tell1": {
+  "voice": "man_gravel",
+  "text": "I told them all this already. Nobody wrote it down.",
+  "seed": 11
+ },
+ "a_tell2": {
+  "voice": "man_gravel",
+  "text": "You can put that on your tape.",
+  "seed": 12
+ },
+ "q_where": {
+  "voice": "woman_reporter",
+  "text": "Can you show me where you were standing?",
+  "seed": 13
+ },
+ "a_where1": {
+  "voice": "man_gravel",
+  "text": "Yeah. Sure. It was over here.",
+  "seed": 14
+ },
+ "a_where2": {
+  "voice": "man_gravel",
+  "text": "Right about here. I could feel it in my feet, before I could hear it.",
+  "seed": 15
+ },
+ "q_still": {
+  "voice": "woman_reporter",
+  "text": "Does it still happen?",
+  "seed": 16
+ },
+ "a_still": {
+  "voice": "man_gravel",
+  "text": "Well. You come back here when it's dark. Then you'll see.",
+  "seed": 17
+ },
+ "q_time": {
+  "voice": "woman_reporter",
+  "text": "What time does it start?",
+  "seed": 18
+ },
+ "a_time": {
+  "voice": "man_gravel",
+  "text": "Quarter to twelve. Every night. You could set your watch by it.",
+  "seed": 19
+ },
+ "q_afraid": {
+  "voice": "woman_reporter",
+  "text": "Are you afraid of it?",
+  "seed": 20
+ },
+ "a_afraid": {
+  "voice": "man_gravel",
+  "text": "No. [chuckle] No, it never hurt anybody. I think it's just waiting for its crew.",
+  "seed": 21
+ },
+ "q_wait": {
+  "voice": "woman_reporter",
+  "text": "What are we waiting for?",
+  "seed": 22
+ },
+ "a_wait1": {
+  "voice": "man_gravel",
+  "text": "Shh. Listen.",
+  "seed": 23
+ },
+ "a_wait2": {
+  "voice": "man_gravel",
+  "text": "There she goes.",
+  "seed": 24
+ },
+ "q_how": {
+  "voice": "woman_reporter",
+  "text": "How is that possible?",
+  "seed": 25
+ },
+ "a_how": {
+  "voice": "man_gravel",
+  "text": "You tell me. You're the one with the camera.",
+  "seed": 26
+ },
+ "q_you": {
+  "voice": "woman_reporter",
+  "text": "And who are you?",
+  "seed": 40
+ },
+ "w_you": {
+  "voice": "woman_warm",
+  "text": "I'm Ellen. I live right across the tracks. My grandfather drove this engine.",
+  "seed": 41
+ },
+ "q_drove": {
+  "voice": "woman_reporter",
+  "text": "He drove this one?",
+  "seed": 42
+ },
+ "w_drove": {
+  "voice": "woman_warm",
+  "text": "For twenty six years. He was the last one who did. He retired the day they shut it down.",
+  "seed": 43
+ },
+ "q_like": {
+  "voice": "woman_reporter",
+  "text": "What was he like?",
+  "seed": 44
+ },
+ "w_like": {
+  "voice": "woman_warm",
+  "text": "[laugh] Punctual. A quarter past four, every day. You could hear it from our kitchen.",
+  "seed": 45
+ },
+ "q_quarter": {
+  "voice": "woman_reporter",
+  "text": "A quarter past four?",
+  "seed": 46
+ },
+ "w_quarter": {
+  "voice": "woman_warm",
+  "text": "Yeah. I know. I know what he told you.",
+  "seed": 47
+ },
+ "q_believe": {
+  "voice": "woman_reporter",
+  "text": "Do you believe him?",
+  "seed": 48
+ },
+ "w_believe": {
+  "voice": "woman_warm",
+  "text": "I don't know. But I brought my grandfather's hat. Just in case.",
+  "seed": 49
+ }
+}
