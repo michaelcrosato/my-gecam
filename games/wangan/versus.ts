@@ -67,14 +67,16 @@ export function build(g: Game): Night {
       const d = STRETCHES[s.stretch]!; s.flow?.stop(); s.result = null; s.phase = 'ready';
       s.one.forEach((o, i) => o.p.cam.cut(() => {           // side by side, in the lanes that are left and right of each other
         if (o.car.wrecked) { o.car.remove(); o.car = made(i); o.p.drive(o.car); o.p.cam.views(o.car, ['driver', 'shoulder', 'bonnet']); }
-        const p = spot(d.at, 1 + ((i + s.stretch) % 2)); o.car.driver = null; o.car.parked = false; o.car.place(p.at, p.facing, 115 / 3.6); Object.assign(o, { ready: false, nerve: 1, slow: 0 }); o.passed.clear(); o.p.cam.mount(o.car, 'driver');
+        const lane = 1 + ((i + s.stretch) % 2), p = spot(d.at, lane); o.car.parked = false; o.car.limit = 999; o.car.place(p.at, p.facing, 118 / 3.6);
+        o.car.driver = g.vehicles.follow(route, { kmh: 118, lane, overtake: false });   // a rolling start: until both are ready the cars keep beside each other by themselves
+        Object.assign(o, { ready: false, nerve: 1, slow: 0 }); o.passed.clear(); o.p.cam.mount(o.car, 'driver');
       }));
       { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
       g.sky.time = d.clock; g.sky.change(d.weather, 0); s.flow = g.vehicles.traffic(route, { perKm: d.perKm, kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] }) as unknown as Night['flow'];
-      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 4 }); } g.ui.goal('Flash your lights when you are ready: {headlights}'); if (s.stretch === 0) for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
+      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 4 }); } g.ui.goal('Flash your lights to start: {headlights}'); if (s.stretch === 0) for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
 
       const late = g.time + 14; yield () => s.one.every((o) => o.ready) || g.time > late;
-      s.phase = 'duel'; s.began = g.time; g.log('duel', s.stretch + 1); g.ui.goal('Open the gap'); g.ui.banner('DUEL', { color: 'yellow', seconds: 1.6 }); g.sound.music('music_race_video', { gain: 0.3 });
+      for (const o of s.one) o.car.driver = null; s.phase = 'duel'; s.began = g.time; g.log('duel', s.stretch + 1); g.ui.goal('Open the gap'); g.ui.banner('DUEL', { color: 'yellow', seconds: 1.6 }); g.sound.music('music_race_video', { gain: 0.3 });
       const events = g.run(function* () { yield 16; if (s.stretch === 2) g.run(police); else twoLorries(); yield 24; for (;;) { twoLorries(); for (const o of s.one) s.once(o, 'limit', 'The gap that decides is getting smaller.'); yield 28; } });
       yield () => s.result !== null; events.stop(); g.sound.music(null);
       const { by, why, line, other } = s.result!; by.won++; g.log(`WON duel ${s.stretch + 1}: ${by.p.name}`, why, `after ${Math.round(g.time - s.began)} s`);
@@ -106,8 +108,7 @@ export function update(g: Game, s: Night, dt: number): void {
       }
     }
     o.nerve = Math.min(1, o.nerve + dt * 0.006); if (o.nerve < 0.35) { s.once(o, 'nerve', 'Your nerve is going, your foot lifts. Drive clean.'); g.player.fear = 0.8; }
-    // Before it begins they stay beside each other: whoever is in front cannot go faster than that.
-    car.limit = !duel ? (gap > 3 ? 112 : 124) / 3.6 : o.nerve < 0.35 ? (190 + Math.max(0, o.nerve) * 200) / 3.6 : 999;
+    car.limit = duel && o.nerve < 0.35 ? (190 + Math.max(0, o.nerve) * 200) / 3.6 : 999;
 
     if (s.patrol.siren && duel) { const p = s.route.nearest(car.position).distance - s.route.nearest(s.patrol.position).distance; o.slow = car.kmh < 100 && p > -30 && p < 45 ? o.slow + dt : Math.max(0, o.slow - dt); if (o.slow > 1.2) g.ui.banner('TOO SLOW', { color: 'red', seconds: 1 }); if (o.slow > 4.5) return loses('patrol', 'PULLED OVER'); }
     if (duel && gap < -s.limit()) loses('gap', `${Math.round(-gap)} m AHEAD`); else if (duel && o.nerve <= 0) loses('nerve', 'NO NERVE LEFT');
@@ -116,5 +117,5 @@ export function update(g: Game, s: Night, dt: number): void {
 
 /** Two of the same skill would never decide it: each has his good and his bad stretches. */
 export function autopilot(g: Game, s: Night, pad: Pad): void {
-  const n = g.player.n, mood = Math.sin(g.time * 0.11 + n * 2.1 + s.stretch) * 0.05; pad.drive(s.route, { kmh: s.phase === 'ready' ? 118 : 300, skill: Number(g.args[`skill${n}`] ?? 0.9) + mood }); if (s.phase === 'ready' && g.time % 3 > 1.2 + n * 0.4) pad.press('headlights');
+  const n = g.player.n, mood = Math.sin(g.time * 0.11 + n * 2.1 + s.stretch) * 0.05; pad.drive(s.route, { kmh: 300, skill: Number(g.args[`skill${n}`] ?? 0.9) + mood }); if (s.phase === 'ready' && g.time % 3 > 1.2 + n * 0.4) pad.press('headlights');
 }
