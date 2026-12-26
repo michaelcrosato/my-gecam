@@ -21,6 +21,7 @@ export function withoutHead(g: BufferGeometry, bones: readonly Bone[]): BufferGe
  * body's stand-in for rays, which keeps its head.
  */
 export function behead(person: unknown, off: boolean): void {
+  const soft = (person as any)?.body?.blobs; if (soft) soft.headless = off;
   for (const m of ((person as any)?.body?.meshes ?? []) as SkinnedMesh[]) {
     const whole = (m.userData.whole ??= m.geometry) as BufferGeometry; m.geometry = off ? withoutHead(whole, m.skeleton.bones) : whole;
     m.visible = m.geometry.index!.count > 0;

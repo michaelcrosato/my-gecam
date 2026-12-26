@@ -88,7 +88,7 @@ const PREPARE = /* wgsl */ `
 ${CLOUD_BINDINGS}
 /// The far view: the computed sky with its clouds, or a photograph at full sharpness.
 fn seen(d: vec3f, v: vec4f) -> vec3f { if (frame.skyZ.x <= 0.0) { return bareSky(d) * v.w + v.rgb * frame.white; } let uv = vec2f(fract(atan2(d.x, -d.z) / 6.2831853 + 0.5 - frame.skyZ.y), acos(clamp(d.y, -1.0, 1.0)) / PI); let c = textureSampleLevel(photo, skySamp, uv, 0.0).rgb; return c * (1.0 + 2.5 * smoothstep(0.85, 1.0, max(c.r, max(c.g, c.b)))) * frame.skyZ.x; }
-fn along(p: vec2i) -> f32 { let d = textureLoad(nDepth, clamp(p, vec2i(0), vec2i(frame.size) - 1), 0); let k = bitcast<vec4f>(frame.opt); return select(k.x / (k.y + d * k.z), 1e9, d <= 0.0); }
+fn along(p: vec2i) -> f32 { if (any(p < vec2i(0)) || any(p >= vec2i(frame.size))) { return 1e9; } let d = textureLoad(nDepth, p, 0); let k = bitcast<vec4f>(frame.opt); return select(k.x / (k.y + d * k.z), 1e9, d <= 0.0); } // nothing lies outside the picture
 fn at(p: vec2i) -> vec3f { let r = pixelRay(p); return r * (along(p) / -dot(r, frame.z.xyz)); }
 fn hash2(p: vec2f) -> f32 { return f32(pcg3(vec3u(bitcast<vec2u>(vec2i(floor(p))), 7u)).x >> 8u) * 5.96e-8; }
 fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); return mix(mix(hash2(p), hash2(p + vec2f(1.0, 0.0)), u.x), mix(hash2(p + vec2f(0.0, 1.0)), hash2(p + vec2f(1.0, 1.0)), u.x), u.y); }
@@ -106,6 +106,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   let P = at(px); let l = at(px - vec2i(1, 0)); let r = at(px + vec2i(1, 0)); let u = at(px - vec2i(0, 1)); let b = at(px + vec2i(0, 1));
   let dx = select(r - P, P - l, abs(along(px - vec2i(1, 0)) - z) < abs(along(px + vec2i(1, 0)) - z)); let dy = select(b - P, P - u, abs(along(px - vec2i(0, 1)) - z) < abs(along(px + vec2i(0, 1)) - z));
   var ng = cross(dy, dx); let nl = dot(ng, ng); ng = select(n, ng * inverseSqrt(max(nl, 1e-30)), nl > 1e-22); if (dot(ng, d) > 0.0) { ng = -ng; }
+  if (g.w > 0.5) { ng = n; if (dot(ng, d) > -0.02) { ng = normalize(ng - d * (dot(ng, d) + 0.02)); } } // made of soft blobs: neighbouring pixels lie on different ones, and only the mixed normal means anything
   if (dot(n, ng) < -0.2) { n = -n; } if (dot(ng, n) < 0.1) { ng = n; if (dot(ng, d) > 0.0) { ng = -d; } }
   let k = dot(n, -d); let grazing = max(k, -d.y); if (k < 0.02) { n = normalize(n - d * (0.02 - k)); }
   var s: Surface; let a = textureLoad(nAlbedo, px, 0); s.pos = frame.pos.xyz + P; s.dist = length(P); s.n = n; s.ng = ng; s.rough = a.a; s.metal = g.z; s.mat = m >> 20u;
@@ -319,7 +320,7 @@ export class Lighting {
     fd.set([k.x, k.y, k.z, Math.tan(sky.keyRadius), E[0], E[1], E[2], E[1] > 0 ? 1 : 0], 44);
     for (let l = 0; l < 4; l++) { const s = this.lampCell * 2.5 ** l; for (let a = 0; a < 3; a++) fd[60 + l * 4 + a] = Math.floor(e[12 + a] / s) - [8, 4, 8][a]; fd[63 + l * 4] = s; }
     fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows; fd[55] = f.heat ?? 0;
-    fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28;
+    fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28; fd[78] = this.gpu.software ? (0.6 * tanY) / this.height : 6e-5; // .z: how far off a surface rays start, per metre from the camera. What a processor draws lies up to a quarter of a pixel off: 4 mm at 3 m in 136 lines
     fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near; fu[83] = lamps.flash ? 1 : 0;
     this.gpu.device.queue.writeBuffer(this.fb, 0, fd);
   }

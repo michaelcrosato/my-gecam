@@ -2,11 +2,13 @@ import { type BufferGeometry, Matrix4, type Mesh, type MeshStandardMaterial, Qua
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Assets, type LibraryItem } from '../core/assets.ts';
+import { type BlobBody, readBlobs } from './blobs.ts';
 import { type Clip, inflate, readPack } from './clips.ts';
-import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, skin } from './look.ts';
+import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, lining, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
 import { geometryOf, joinShapes, rounded, type Shape, shapeOf, tidy, upright } from './shape.ts';
+import { type Shell, shell } from './shell.ts';
 
 export interface Part { name: string; geometry: BufferGeometry; material: AnyMaterial; morphs: string[]; /** Hair that hangs below the chin and swings. */ loose?: boolean }
 /** A person of the library, ready to be put into the world any number of times. */
@@ -27,9 +29,13 @@ export interface Prototype {
   parts: Part[];
   /** One light body for rays: shadows, mirrors, bounced light. */
   rays: { geometry: BufferGeometry; materials: MeshStandardMaterial[]; names: string[]; inverses: Matrix4[] } | null;
+  /** What shows between the blobs of somebody made of them, where cloth is pulled apart. */
+  lining: { geometry: BufferGeometry; material: AnyMaterial } | null;
   /** The light body as it was modelled, arms held out, with its pieces. */
   far: { shape: Shape; ranges: [number, number][]; names: string[]; maps: (Texture | null)[]; orm: (Texture | null)[] };
   dye: { share: number[]; mean: (number[] | null)[]; suit: boolean } | null;
+  /** Made of blobs instead of the parts above, see blobs.ts; and how thick the trunk is, which the arms must keep off. */
+  blobs: (BlobBody & Pick<Shell, 'trunk'>) | null;
 }
 
 /** Phones draw 324 lines: pictures of half the size look the same there and take a quarter of the memory. */
@@ -38,6 +44,8 @@ async function halve(t: Texture): Promise<void> {
   t.image = await createImageBitmap(i, { resizeWidth: i.width >> 1, resizeHeight: i.height >> 1, resizeQuality: 'medium', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); t.needsUpdate = true; i.close?.();
 }
 
+/** Parts that belong to a face, if somebody wants it hidden. */
+export const FACE = /^(head|eyes|hair|glasses)$/;
 let gltf: GLTFLoader | null = null;
 export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
   gltf ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
@@ -62,7 +70,7 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
     if (name.startsWith('far_')) { far.push({ name: name.slice(4), shape: name === 'far_hair' ? tidy({ ...s, M: {} }) : upright(tidy({ ...s, M: {} })), map: maps.color, orm: maps.orm }); continue; }
     const kind = name === 'cloth' || name === 'gear' ? 'cloth' : name;
     let mat = made.get(name);
-    if (!mat) { mat = item.data?.fur && /^(cloth|skin|head)$/.test(kind) ? hide(maps) : kind === 'cloth' ? cloth(maps, name === 'gear' ? 0.25 : 0.55) : kind === 'eyes' ? eye(maps, item.data?.eyes) : kind === 'hair' ? hair(maps) : kind === 'glasses' ? glasses(maps) : skin(maps); mat.name = `${item.id} ${name}`; mat.userData.ground = 'flesh'; made.set(name, mat); }
+    if (!mat) { mat = item.data?.fur && /^(cloth|skin|head)$/.test(kind) ? hide(maps) : kind === 'cloth' ? cloth(maps, name === 'gear' ? 0.25 : 0.55) : kind === 'eyes' ? eye(maps, item.data?.eyes) : kind === 'hair' ? hair(maps) : kind === 'glasses' ? glasses(maps) : skin(maps); mat.name = `${item.id} ${name}`; mat.userData.ground = 'flesh'; if (FACE.test(name)) mat.userData.surface = { ...mat.userData.surface, face: true }; made.set(name, mat); }
     const card = name === 'hair' || name === 'glasses', fine = card || name === 'eyes' ? s : upright(phone ? s : rounded(tidy(s)));
     const loose = name === 'hair' && loosen(fine, rest);
     parts.push({ name, geometry: geometryOf(fine), material: mat, morphs: Object.keys(fine.M), loose });
@@ -72,8 +80,18 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   const d = item.data ?? {};
   return {
     item, id: item.id, sex: info.sex ?? 'm', child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: info.height, hip: info.hip, rest, inverse, inverses, parts, dye: info.dye ?? null,
-    rays: null,
+    rays: null, lining: null, blobs: null,
     far: { shape: all.shape, ranges: all.ranges, names: far.map((f) => f.name), maps: far.map((f) => f.map), orm: far.map((f) => f.orm) },
+  };
+}
+const HANDS = new Set(JOINTS.map((_, i) => i).filter((i) => /Hand|Thumb|Index|Middle|Ring|Little/.test(JOINTS[i])));
+/** Somebody made of blobs. No model is needed: what rays meet and what a far crowd shows is made from the blobs themselves. */
+export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> { return softPerson(item, await readBlobs(bytes, item.id)); }
+export function softPerson(item: LibraryItem, b: BlobBody): Prototype {
+  const own = shell(b.cloud, b.at), d = item.data ?? {}, { shape, ranges, maps, orm } = own, I: number[] = []; for (let t = ranges[0][0]; t < ranges[0][0] + ranges[0][1]; t += 3) { const v = shape.I.subarray(t, t + 3); if (!v.some((i) => HANDS.has(shape.J[i * 4]))) I.push(...v); } // through spread fingers one sees the wall
+  return {
+    item, id: item.id, sex: b.sex, child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: b.height, hip: b.hip, rest: b.rest, inverse: b.inverse, inverses: JOINTS.map((_, i) => new Matrix4().fromArray(b.inverse, i * 16)), parts: [],
+    dye: { share: own.share, mean: b.mean, suit: !!d.suit }, rays: null, lining: { geometry: geometryOf({ ...shape, I: Uint32Array.from(I) }), material: lining({ color: maps[0], orm: orm[0] }) }, blobs: { ...b, trunk: own.trunk }, far: { shape: own.shape, ranges: own.ranges, names: own.names, maps: own.maps, orm: own.orm },
   };
 }
 
@@ -140,6 +158,6 @@ let registered = false;
 export function registerLoaders(): void {
   if (registered) return;
   registered = true;
-  Assets.loader('person', async (item, get) => readPerson(item, await get('model')));
+  Assets.loader('person', async (item, get) => (item.files.blobs ? readSoft(item, await get('blobs')) : readPerson(item, await get('model'))));
   Assets.loader('motions', async (_item, get): Promise<Clip[]> => readPack(await inflate(await get('data'))));
 }

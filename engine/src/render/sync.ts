@@ -1,4 +1,5 @@
 import { type BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, type SkinnedMesh } from 'three/webgpu';
+import type { Blobs } from './blobs.ts';
 import type { MaterialTable } from './materials.ts';
 import { blocks } from './materials.ts';
 import { LAYER, layerOf, tidyBlending } from './see-through.ts';
@@ -59,6 +60,8 @@ export class SceneSync {
   private nextId = 1;
   /** Objects drawn after the light: glass, smoke, rain. */
   readonly seeThrough: Mesh[] = [];
+  /** People made of blobs: every view draws them itself, see blobs.ts. */
+  readonly blobs: Blobs[] = [];
   private rays: RayTarget;
   private table: MaterialTable;
 
@@ -67,7 +70,7 @@ export class SceneSync {
   update(scene: Object3D): void {
     this.tick++;
     this.table.begin();
-    this.seeThrough.length = 0;
+    this.seeThrough.length = this.blobs.length = 0;
     this.walk(scene);
     for (const [o, e] of this.entries) if (e.seen !== this.tick) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); }
   }
@@ -75,8 +78,14 @@ export class SceneSync {
   private walk(o: Object3D): void {
     if (!o.visible) return;
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
+    else if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
     else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { const layer = layerOf((o as any).material); o.layers.set(layer); if (layer !== LAYER.solid) this.seeThrough.push(o as Mesh); }
     for (const c of o.children) this.walk(c);
+  }
+
+  private cloud(o: Blobs): void {
+    if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + 1) % 0xf0000 || 1; }
+    o.looks.forEach((m, i) => { o.rows[i] = this.table.row(m); }); this.blobs.push(o);
   }
 
   private mesh(o: Mesh): void {

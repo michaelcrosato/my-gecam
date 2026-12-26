@@ -62,5 +62,5 @@ girl.appear({ at: house.windows });     // or places of yours: { at: [[4, 2.8, -
 ```
 Your own body: `g.player.walk({ as: 'police_vest', name: 'Reyes', voice: 'man_gravel' })`; `g.player.person` is that person: film it, give it things, let it speak; its `face` turns you.
 Filmed by somebody else (`g.cam.film`, a tripod): whoever follows, stands or walks about keeps out of the line from the lens to the face it films.
-Mistakes people make: more than 12 full people near the camera (use a crowd behind them) or 12 different ids (each 28 MB of graphics memory; the same id again is
+Mistakes people make: more than 12 full people near the camera (use a crowd behind them) or 12 different ids (each up to 28 MB of graphics memory; the same id again is
 free and wears other colours); children in violent parts (refused, shots pass them by); `act` in every `update` step (call it once); no ground under `at`.
