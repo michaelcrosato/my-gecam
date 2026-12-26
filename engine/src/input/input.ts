@@ -405,7 +405,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     } catch { return false; }
   }
   /** @internal Menus call these. While a menu is open the game's own actions rest and the mouse is free. */
-  pushUi(): void { this.ui++; if (this.ui === 1) { this.swallow(); this.mouse?.want(false); this.dualsense.relax(); } }
+  pushUi(): void { this.ui++; if (this.ui === 1) { this.swallow(); this.mixer.ebb(); this.mouse?.want(false); this.dualsense.relax(); } }
   /** @internal Runs a menu's code at the end of every update(). */
   addUi(f: (dt: number) => void): () => void { this.uiSteps.add(f); return () => this.uiSteps.delete(f); }
   /** What kind of action this is in this game, and in this mode: 'button', 'axis', 'vector', 'look', or null if there is none. */
@@ -485,8 +485,12 @@ export class Input<A extends Record<string, ActionDefs>> {
   get rebinding(): boolean { return this.listening !== null; }
   resetBindings(): void { for (const [n, d] of this.defaults) { const a = this.table.get(n)!; this.replace(n, { ...a, def: d, bind: compileBindings(a.name, d) }); } this.save(); this.emit('bindings', null); }
 
-  /** @internal The buttons as another input of this game has them, in which somebody has changed them: several play with their own ones, and the menus work with one for all. */
-  learn(o: Input<any>): void {
+  /**
+   * @internal Settings and buttons as another input of this game has them: several play with their own ones, and the menus work with one for all, which is where somebody changes them and what
+   * is kept. `buttons`: false for half a keyboard. Light and triggers rest where several play.
+   */
+  learn(o: Input<any>, buttons = true): void {
+    this.opts = { ...o.opts, toggles: { ...o.opts.toggles }, dualsense: false }; if (!buttons) return;
     let news = false; for (const [n, { def, bind }] of o.table) { const a = this.table.get(n); if (a && wired(a.def) !== wired(def)) { this.replace(n, { ...a, def, bind }); news = true; } }
     if (news) { this.swallow(); this.emit('bindings', null); }
   }
@@ -872,11 +876,13 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** What was kept can be older than the game, or damaged: whatever does not fit any more is dropped by itself, never thrown, and the rest counts. */
   private load(): void {
     if (!this.kept) return;
-    const { v: form, value } = this.kept.read(), of = (k: string): Record<string, any> => (isFields(value[k]) ? value[k] : {});
-    for (const [k, v] of Object.entries(of('settings'))) try { this.checkSetting(k, v); if (form >= VERSION || v !== DEFAULTS[k as keyof Settings]) this.opts = { ...this.opts, [k]: v }; } catch { /* setting is gone or out of range */ }
-    const before = new Map(this.table);
-    for (const [n, b] of Object.entries(of('bindings'))) try { const a = this.table.get(n); if (a && isFields(b)) { const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); } } catch { /* a button that is none */ }
-    try { assertNoClash([...this.table.values()]); } catch { for (const [n, a] of before) this.table.set(n, a); }
+    const { v: form, value } = this.kept.read(), of = (o: unknown): [string, any][] => (isFields(o) ? Object.entries(o) : []), one = (f: () => void): void => { try { f(); } catch { /* a setting that is gone or out of range, an action that is no more, a button that is none */ } };
+    for (const [k, v] of of(value['settings'])) if (k !== 'toggles') one(() => { this.checkSetting(k, v); if (form >= VERSION || v !== DEFAULTS[k as keyof Settings]) this.opts = { ...this.opts, [k]: v }; });
+      else for (const [n, on] of of(v)) if (typeof on === 'boolean') one(() => { this.need(n, ['button'], 'load'); this.opts = { ...this.opts, toggles: { ...this.opts.toggles, [n]: on } }; });
+    const own = new Map<string, Action>();
+    for (const [n, b] of of(value['bindings'])) one(() => { const a = this.table.get(n); if (!a || !isFields(b)) return; const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); own.set(n, a); });
+    // This version may need a button that he has given to something else: only that one goes back to where the game has it, and whatever it meets there after it.
+    for (let c; (c = findClash([...this.table.values()])); ) { const back = [c.a.id, c.b.id].filter((n) => own.has(n)); if (!back.length) break; for (const n of back) { this.replace(n, own.get(n)!); own.delete(n); } }
     if (form < VERSION) { if (this.opts.dualsense === false) this.opts = { ...this.opts, dualsense: null }; this.save(); } // every setting was written then, also those nobody had ever touched
   }
   private checkSetting(k: string, v: unknown): void {

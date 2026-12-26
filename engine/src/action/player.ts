@@ -19,6 +19,11 @@ const around = (d: number) => (((d % 360) + 540) % 360) - 180;
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
 /** Something to use. There is one list for everybody who plays; how far each has got with it is in his own hands. */
 export interface Usable { what: Object3D | Person | Vector3; label: string; use: (who: PlayerPart) => void; reach: number; hold: number; when: ((who: PlayerPart) => boolean) | null; weak: boolean; gaze: number; for: PlayerPart | null }
+/** Where something to use is, in the world. Null once it has been taken away: a thing, a person, a car or an aircraft, a door handle or a hand of one of them, somebody who has left. */
+function placeOf(w: any, out: Vector3, scene: Object3D): Vector3 | null {
+  if (w instanceof Vector3) return out.copy(w); if (w.gone) return null; let o = (w.isObject3D ? w : w.object ?? null) as Object3D | null;
+  if (o) { while (o.parent) o = o.parent; if (o !== scene) return null; } return w.isObject3D ? w.getWorldPosition(out) : out.copy(w.position);
+}
 /** How long he has held the button there, whether a wall is between, and when that was looked up. */
 interface Grip { held: number; free?: boolean; asked?: number }
 /** A vehicle one may take: its door, and what the way out is called. */
@@ -378,7 +383,7 @@ export class Player implements PlayerPart {
   /** Uses the thing with this number, for somebody on another copy, if he is near enough and it can be used. `late`: metres he may have walked on meanwhile. @internal */
   usesThing(n: number, late: number): boolean {
     const u = this.things?.get<Usable>('use', n), w = u?.what as any; if (!u || !this.alive || this.frozen || (u.for && u.for !== this) || (u.when && !u.when(this))) return false;
-    const p = w instanceof Vector3 ? w : w.isObject3D ? (w.parent ? w.getWorldPosition(new Vector3()) : null) : w.position; if (!p || Math.hypot(p.x - this.position.x, p.z - this.position.z) > u.reach + late) return false; this.fire(u); return true;
+    const p = placeOf(w, new Vector3(), this.g.scene); if (!p || Math.hypot(p.x - this.position.x, p.z - this.position.z) > u.reach + late) return false; this.fire(u); return true;
   }
   /** Out of what he drives. @internal */
   leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || Math.abs((b.v as any).speed) > 2.5 || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
@@ -590,7 +595,7 @@ export class Player implements PlayerPart {
     const letGo = (u: Usable): void => { const q = this.grips.get(u); if (q) q.held = 0; };
     for (const u of list) {
       const w = u.what as any; if (u.for && u.for !== this) continue;
-      if (w instanceof Vector3) p.copy(w); else if (w.isObject3D) { if (!w.parent) continue; w.getWorldPosition(p); } else { p.copy(w.position); p.y += 1.2; }
+      if (!placeOf(w, p, this.g.scene)) { letGo(u); continue; } if (!(w instanceof Vector3) && !w.isObject3D) p.y += 1.2;
       const d = Math.hypot(p.x - eye.x, p.z - eye.z), high = Math.abs(p.y - eye.y);
       if (d > u.reach || high > 2.2 || (u.when && !u.when(this))) { letGo(u); continue; }
       const facing = d < 0.5 || filmed ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // seen from outside nobody has to look at it first: he turns to it

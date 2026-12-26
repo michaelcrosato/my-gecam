@@ -128,8 +128,10 @@ describe('what the game says to nobody in particular', () => {
     }
   });
   test('a question is put to all, and one answer is enough', () => {
-    const made = [0, 1].map(() => { const q = { open: null as any, ask() { return (this.open = { done: false, value: null }); }, answer(id: string) { this.open.value = id; this.open.done = true; return true; } }; return q; }), seats = made.map((_, i) => ({ n: i + 1 })) as any[], all = everyone<any>({ seats: () => seats, part: (s) => made[s.n - 1], as: (_, fn) => fn() });
+    const made = [0, 1].map(() => { const q = { open: null as any, ask() { return (this.open = { done: false, value: null }); }, answer(id: string) { this.open.value = id; this.open.done = true; return true; } }; return q; }), seats = made.map((_, i) => ({ n: i + 1 })) as any[], asks: (() => boolean)[] = [], all = everyone<any>({ seats: () => seats, part: (s) => made[s.n - 1], as: (_, fn) => fn(), until: (fn) => { asks.push(fn); } });
     const pick = all.ask('Open it?', { yes: 'Yes', no: 'No' }); assert.equal(pick.done, false); made[1].answer('no'); assert.equal(pick.done, true); assert.equal(pick.value, 'no'); assert.equal(made[0].open.done, true, 'the other one need not answer any more');
+    // Also when the game never looks what they have said: it has only let them read it.
+    all.ask('Ready?', { yes: 'Ready' }); const over = asks.at(-1)!; assert.equal(over(), false); assert.deepEqual(made.map((q) => q.open.done), [false, false]); made[0].answer('yes'); assert.equal(over(), true, 'asked in every step, until it is over'); assert.deepEqual(made.map((q) => [q.open.done, q.open.value]), [[true, 'yes'], [true, 'yes']]);
   });
   test('whoever sits elsewhere is told as well, and it is kept for whoever carries it to him', async () => {
     const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); g.ui.goal('Find the car'); return {}; } }, { way: 'shared-world co-op', plan: [{}, { where: 'net' }] }), g = p.run, [, b] = g.players; assert.equal(b.here, false); assert.deepEqual((b.ui as any).take(), [['goal', ['Find the car']]]); b.ui.tell('Only you'); assert.deepEqual((b.ui as any).take(), [['tell', ['Only you']]]); assert.deepEqual(g.looks.length, 1); assert.equal(g.lenses.length, 2);
@@ -187,6 +189,27 @@ describe('people among several players', () => {
   });
 });
 
+describe('what is over for one is over for all who wait for it', () => {
+  test('a prompt is there as long as the thing, the person or the car it belongs to, or a part of it; and nobody uses from another copy what is gone', async () => {
+    const gone = { 'a thing': (g: any, x: any) => g.world.remove(x), 'a person': (_: any, x: any) => x.remove(), 'the hand of a person': (_: any, x: any) => x.remove(), 'a car': (_: any, x: any) => x.remove(), 'the bonnet of a car': (_: any, x: any) => x.remove(), 'somebody who has left': (g: any) => g.leave(g.players[1]) } as const;
+    for (const what of Object.keys(gone) as (keyof typeof gone)[]) {
+      const p = await play({ controls: ['walk', 'drive'], together: WAYS, build(g: any) {
+        g.player.walk({ at: [0, 0], facing: 0, as: ['police_vest', 'man_denim_jacket'] }); g.players[1].warp(what === 'somebody who has left' ? [0, -1.4] : [30, 30]); const car = /car/.test(what), it = what === 'a thing' ? slab(0, 0.6, -1.4, 0.3, 1.2, 0.3) : car ? g.vehicles.add('sedan_us', { at: [0, -2.8], facing: 90 }) : /person/.test(what) ? g.people.add('woman_cardigan', { at: [0, -1.4], facing: 180 }) : g.players[1]; if (what === 'a thing') g.world.add(it);
+        const s = { it, used: 0 }; g.player.usable(what === 'the hand of a person' ? it.joint('chest') : what === 'the bonnet of a car' ? it.mount('bonnet') : it, { label: 'Have a look', reach: 4, use() { s.used++; } }); return s; } }, { way: 'shared-world co-op', count: 2, plan: [{}, { where: 'net' }], link: { decides: true, ask() {} } }), g = p.run, s = (p.session as any).state, [a, b] = g.players, u = a.usables.find((x: any) => x.label === 'Have a look'), n = g.things.of(u), paper = p.papers.find((x) => x.n === 1)!;
+      p.go(0.3); assert.equal(paper.offered, 'Have a look', what); if (what !== 'somebody who has left') { b.warp([0.9, -0.3], [0, -1.4]); assert.equal(g.grant('use', 2, n), true, what); assert.equal(s.used, 1); } gone[what](g, s.it); p.go(0.3); assert.equal(paper.offered, null, `${what} is gone, and the prompt stays`); const used = s.used; p.press(1, 'interact', 0.1); p.go(0.3); if (what !== 'somebody who has left') assert.equal(g.grant('use', 2, n), false, `${what}: from another copy`); assert.equal(s.used, used, what);
+    }
+    const p = await two(), joe = p.run.people.add('woman_cardigan', { at: [0, -3] }); assert.throws(() => p.run.world.remove(joe), /world\.remove: .*no object[\s\S]*joe\.remove\(\)/); assert.throws(() => p.run.world.remove(undefined), /nothing to take away/);
+  });
+  /** A second picture, without the graphics card it is taken with. */
+  const second = (g: any): any => { const v = g.cam.view; v.blind = true; try { return g.cam.inset({ size: 0.36 }); } finally { v.blind = false; } };
+  test('a walk of the camera is over when another one takes over, or when the second picture it is for is switched off', async () => {
+    for (const how of ['left alone', 'another camera', 'a cut', 'the second one is switched off'] as const) {
+      const p = await play({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0 }); const other = how.startsWith('the second') ? second(g) : null, s = { went: 0, second: other }; g.run(function* () { yield (other ?? g.cam).along([[0, 4], [0, -10]], [0, 1, -20], { seconds: 5 }); s.went = g.time; }); return s; } }), s = (p.session as any).state; p.go(1); assert.equal(s.went, 0); if (how === 'another camera') p.run.cam.held('hand'); else if (how === 'a cut') p.run.cam.cut(() => p.run.cam.tripod([3, 3], [0, 0])); else if (s.second) s.second.on = false;
+      p.go(0.2); if (how !== 'left alone') { assert.ok(s.went > 0, `${how}: the script stands for good`); continue; } assert.equal(s.went, 0); p.go(5); assert.ok(s.went > 4.9 && s.went < 5.2, `${s.went}`);
+    }
+  });
+});
+
 describe('two pictures on one card', () => {
   test('take turns when the card cannot finish both, not because the screen shows few pictures', async () => {
     const page = (globalThis as any).document; (globalThis as any).document = { hidden: false };
@@ -208,6 +231,13 @@ describe('two at the wheel', () => {
   test('a race gives an autopilot only to those whom nobody drives', async () => {
     const p = await cars({ update(_g: any, s: any) { void s; } }, (g, c) => { const more = g.vehicles.add('sedan_us', { at: [0, 12], facing: 0 }), race = g.vehicles.race(oval(3), { cars: [...c, more], laps: 3, countdown: 0 }); return { more, race }; }), st = (p.session as any).state; p.go(4);
     assert.ok(st.more.driver && st.more.speed > 5, 'the third drives by itself'); for (const c of st.c) { assert.equal(c.driver, null); assert.ok(Math.abs(c.speed) < 0.2, `${c.speed}`); } assert.equal(st.race.standings.length, 3);
+  });
+  test('no car comes or goes before a second camera either, which stands at the far end of the road that is alive', async () => {
+    const road = oval(3); let near = 0, moved = 0; for (let seed = 1; seed <= 3; seed++) {
+      const p = await play({ controls: 'drive', build(g: any) { const q = road.at(40); g.player.drive(g.vehicles.add('sedan_us', { at: q.point, facing: q.heading })); g.vehicles.traffic(road, { perKm: 14, kmh: 90, reach: 700 }); const v = g.cam.view as any; v.blind = true; const c = g.cam.inset({ size: 0.36 }); v.blind = false; const at = road.at(40 + 650), to = road.at(40 + 700); c.tripod([at.point.x + 9, 5, at.point.z + 9], to.point); return { c }; } }, { seed }), { c } = (p.session as any).state, was = new Map<any, any>(), shows = (q: any): boolean => q.distanceTo(c.eye.position) < 85 && c.maySee(V(q.x, q.y + 0.9, q.z), { seen: false });
+      const list = (): any[] => p.run.vehicles.all.filter((x: any) => !x.gone), keep = (): void => { was.clear(); for (const x of list()) was.set(x, x.position.clone()); }; p.go(0.2); keep(); // a wreck that is put back onto its wheels is another matter
+      p.go(100, () => { const all = new Set(list()); for (const [x, q] of was) { const now = all.has(x), jumped = now && !x.dents.length && x.position.distanceTo(q) > 8; if (!now || jumped) { moved++; assert.ok(!shows(q), `seed ${seed}, after ${p.run.time.toFixed(1)} s: a car is ${now ? 'somewhere else' : 'gone'} all of a sudden, ${q.distanceTo(c.eye.position).toFixed(0)} m before it`); if (now) assert.ok(!shows(x.position), `seed ${seed}, after ${p.run.time.toFixed(1)} s: a car comes out of nothing ${x.position.distanceTo(c.eye.position).toFixed(0)} m before it`); } } for (const x of all as Set<any>) { if (!was.has(x)) { moved++; assert.ok(!shows(x.position), 'a new one comes out of nothing before it'); } if (shows(x.position)) near++; } keep(); });
+    } assert.ok(near > 300 && moved > 20, `${near} times a car was in its picture, ${moved} times one came or went somewhere`);
   });
   test('traffic is round both of them, however far apart they are', async () => {
     const line = new TestRoute(Array.from({ length: 41 }, (_, i) => [0, 0, 4000 - i * 200] as [number, number, number]), { closed: false, lanes: 4, laneWidth: 3.5 }), p = await cars({}, (g, c) => { g.world.add(slab(0, -0.5, 0, 60, 1, 9000), { surface: 'asphalt' }); const at = (d: number) => line.at(d, 1.75); c.forEach((x: any, i: number) => { const q = at(i ? 5200 : 1500); x.place([q.point.x, 0.05, q.point.z], q.heading, 25); }); return { flow: g.vehicles.traffic(line, { perKm: 8, kmh: 80 }) }; }), st = (p.session as any).state;
