@@ -207,13 +207,13 @@ export class Works {
     for (const m of used) if (m.name !== 'glints') { const s = new Soup(); s.tri(s.vert(0, -900, 0, 0, 1, 0, 0, 0, 0), s.vert(0.01, -900, 0, 0, 1, 0, 1, 0, 0), s.vert(0, -900, 0.01, 0, 1, 0, 0, 1, 0)); const x = new Mesh(s.geometry(), m); x.frustumCulled = false; x.userData.rays = false; x.userData.solid = false; specks.add(x); }
     object.add(specks);
     g.scene.add(object); ring.follow(0);
-    let night = g.sky.night, shown = night, awake = look.awake.value, clock = '';
+    let night = g.sky.night, shown = night, awake = look.awake.value, clock = '', check = 0;
     // It works as long as the place can be seen, and stops for good when somebody takes it out of the world.
     abide(g, `${object.name} ${++Works.count}`, object, {
       end() { object.traverse((o) => { (o as Mesh).geometry?.dispose(); }); },
       step: (dt: number) => {
         const eyes = eyesOf(g); while (rings.length < eyes.length) rings.push(new LampRing(object, this.lamps, !!line?.closed, eyes.length > 2 ? Math.round(this.lampCount * 0.6) : this.lampCount, night));
-        const time = g.sky.time, at = time.slice(0, 16); if (at !== clock) { clock = at; night = g.sky.night; awake = awakeAt(time); for (const r of rings) r.shining = night; }
+        const time = g.sky.time, at = time.slice(0, 16); if (at !== clock || (check -= dt) <= 0) { clock = at; check = 1; night = g.sky.night; awake = awakeAt(time); for (const r of rings) r.shining = night; }
         rings.forEach((r, i) => r.follow(line ? line.nearest(eyes[i]!.position).distance : 0)); LampRing.share(rings);
       },
       frame: (dt: number) => {
