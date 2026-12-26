@@ -111,6 +111,8 @@ export class World implements WorldPart {
   }
   /** Small things lie on the ground round the lens, on whatever says that it is grass, gravel, earth or street: settled with the first step, when the world stands. */
   private strewn = false;
+  /** For the packer: everything one can step on here; null as soon as some of it is land that is worked out where somebody asks for it. */
+  grounds(): Surface[] | null { for (const s of this.solids) if (!(s.mesh as { pos?: unknown }).pos) return null; return [...new Set([...this.surfaces()].filter((x) => x !== undefined))]; }
   private *surfaces(): Generator<Surface | undefined> { for (const s of this.solids) yield s.surface; for (const f of this.flats) yield f.surface ?? ((f.object as Mesh).material as Material | undefined)?.userData?.ground; }
 
   private tree(): Bvh2 | undefined {

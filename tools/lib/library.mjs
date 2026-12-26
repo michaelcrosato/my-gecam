@@ -1,5 +1,5 @@
 // The asset library: index, search, and which ids a game needs.
-import fs from 'node:fs'; import path from 'node:path'; import { handled } from '../../engine/src/sound/handling.ts';
+import fs from 'node:fs'; import path from 'node:path'; import { RUN, STEP } from '../../engine/src/sound/contacts.ts'; import { handled } from '../../engine/src/sound/handling.ts';
 export const ROOT = path.resolve(import.meta.dirname, '../..');
 export const LIBRARY = path.join(ROOT, 'library');
 
@@ -95,7 +95,7 @@ const FEET = ['asphalt', 'carpet', 'concrete', 'concrete_run', 'forest', 'glass'
  * What the player may run into though the test run did not: ground nobody walked on, a fall, weather that turns. `parts`: the engine parts in use.
  * Everything else comes from the kits of places, vehicles and weapons.
  */
-export function mayHappen(gameDir, items, parts) {
+export function mayHappen(gameDir, items, parts, ground = null) {
   const text = sources(gameDir).map((f) => fs.readFileSync(f, 'utf8')).join('\n'), ids = [], onFoot = /\.\s*walk\s*\(/.test(text);
   if (onFoot || parts.has('people')) ids.push(...FEET, 'cloth_move', 'body_fall', 'creak_floor');
   if (onFoot) ids.push('breath_run', 'breath_panic', 'gasp', 'cough', 'crawl_brush', 'twig_snap', 'torch_switch');
@@ -103,7 +103,9 @@ export function mayHappen(gameDir, items, parts) {
   if (parts.has('weapons')) ids.push('gun_handling', 'gun_dry');
   if (/\busable\s*\(/.test(text)) ids.push(...handled(text)); // 'Search', 'Open the drawer': the sound part lets hands be heard
   if (/\b(rain|storm)\b/.test(text)) ids.push('rain_light', 'rain_heavy', 'rain_roof', 'rain_car', 'thunder_far', 'thunder_close', 'wind_howl');
-  return ids.filter((id) => Object.hasOwn(items, id));
+  // Where the world is the same in every run, all there is to step on is known, and there is no snow in a house.
+  const none = ground ? new Set([...Object.keys(STEP).filter((s) => !ground.has(s)).flatMap((s) => [...STEP[s][0], ...(RUN[s] ? [RUN[s]] : [])]), ...(['grass', 'leaves', 'dirt'].some((s) => ground.has(s)) ? [] : ['crawl_brush', 'twig_snap']), ...(['dirt', 'mud', 'sand', 'grass', 'snow'].some((s) => ground.has(s)) ? [] : ['shovel_dirt']), ...(ground.has('water') ? [] : ['splash'])]) : new Set(), here = ground ? new Set([...ground, 'wood', 'carpet', 'glass', 'concrete'].flatMap((s) => [...(STEP[s]?.[0] ?? []), ...(RUN[s] ? [RUN[s]] : [])])) : new Set();
+  return ids.filter((id) => Object.hasOwn(items, id) && (!none.has(id) || here.has(id)));
 }
 export function withNeeds(ids, items) {
   const all = new Set(), todo = [...ids];
