@@ -183,7 +183,7 @@ export default game({
     'bread for ada': { seconds: 12.6, args: { leg: '0', stop: '1' }, skip: 2 },
     'off the ledge': { seconds: 13, from: { leg: 3, fuel: 0.2, score: 500, hard: 0.8, late: false }, skip: 7.5 },
     'fires in the snow': { seconds: 14, challenge: 'crosswind' },
-    'the last letter': { seconds: 20, args: { leg: '3', stop: '1' }, skip: 2 },
+    'the last letter': { seconds: 10.6, args: { leg: '3', stop: '1' }, skip: 2 },          // until she has it in her hand: what is in it is for those who flew it there
   },
   // for whoever tries it out: these change how it plays
   tune: {
@@ -210,6 +210,7 @@ export default game({
     interact: { type: 'button', pad: 'cross', keys: 'Enter', label: 'Next scene' },              // by this name it has no place of its own on a phone: it pops up while a scene is on
     fire: { type: 'button', pad: null, keys: null, label: 'Fire' },
     missile: { type: 'button', pad: null, keys: null, label: 'Missile' },
+    gear: { type: 'button', pad: null, keys: null, label: 'Gear' },                                    // her wheels are bolted on
   },
   assets: ['woman_parka', 'man_miner', 'man_down_jacket', 'woman_wool_coat'],
   words: {
@@ -382,7 +383,7 @@ export default game({
         const there = plane.meets(who); g.cam.attend(who, { seconds: 60 });
         g.ui.caption(f.title, f.job);
         // Whoever has seen a scene, or knows how they go by now, may leave it: four seconds of a hint, and on a phone a button as long as it lasts.
-        if (i || g.tries) {
+        if (i || g.tries || g.input.device === 'touch') {
           if (g.input.device !== 'touch') g.ui.tell('{interact} Next scene', { seconds: 4 });
           running.push(g.run(function* () { while (!gone && !asks && s.scene) { if (g.input.device === 'touch') g.ui.offer('interact', 'Next scene'); yield 0; } }));
         }
@@ -493,7 +494,7 @@ export default game({
       g.ui.caption('Walt Brannick', 'Mail pilot, Merrill Camp');
       yield g.sound.speak('Walt Brannick has flown the mail to Kestrel for twenty-six years. Today is the last time.', { voice: 'narrator' });
       g.sound.music(null);
-      yield 0.5; goal(); yield 5; g.ui.tell('Follow the orange needle: {stick.left} {stick.right}', { seconds: 7 });
+      yield 0.5; goal(); yield 1; g.ui.tell('Follow the orange needle: {stick.left} {stick.right}', { seconds: 7 });
     });
     else { s.air = 0; goal(); hint(); }
     return { s, m, stop, onward, route, behind, feel, lose, again };
