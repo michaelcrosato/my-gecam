@@ -29,7 +29,7 @@ export default game({
   subtitle: 'Baltimore, February 1996. Vest camera, unit 14',
   clothes: 'notSkin',   // the torch turns salmon, tan and cream into bare skin
   camera: vest, date: '1996-02-09 23:41', where: [39.29, -76.62], weather: 'overcast', controls: 'shooter', seed: 'each run', together: 'split-screen co-op 2',
-  peopleDetail: 0.7,   // nine of them in one page, and this lens shows no more
+  peopleDetail: 0.67,   // nine of them in one page, and this lens shows no more
   actions: { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' }, map: { type: 'button', pad: ['touchpad', 'create'], keys: ['Tab', 'M'], label: 'What is left' }, melee: { type: 'button', pad: null, keys: null, label: 'Strike' } },
   help: [
     'Shout first: {shout}. Some give up when told, some only with a gun on them: hold {aim}. Then hold {interact} beside them to cuff.',
