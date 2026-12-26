@@ -232,6 +232,7 @@ export default game({
     const open: [number, number, number] = [first.x + from[0], from[1], first.z + from[2]]; g.log('ground under the start', Math.round(land.height(open[0], open[2])));
     const gas = TANKS[g.choices.tanks as 'real'];
     const plane: Aircraft = g.vehicles.add('bush_plane', {
+      base: '#cfae4a', plate: 'N3192J',                                            // Walt's own, the same in every round
       ...(leg ? { at: stops[leg - 1] } : { at: open, facing: Number(g.args.face ?? 128), speed: 54 }),
       pilot: { name: 'Walt', ...WALT }, units: 'mph', dirt: 0.6, dials: 1.5, load: 320, tune: { power: g.tune.power, drag: 0.82 }, thirst: g.tune.thirst, fuel: Math.min(1, saved?.fuel ?? FULL[leg] * gas * g.tune.gas),
       note: ['LAST RUN 10-14-88', 'Loon Lake', 'Barrier Bar', 'Sourdough', 'KESTREL'],
