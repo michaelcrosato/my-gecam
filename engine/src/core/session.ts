@@ -127,7 +127,7 @@ export class Session {
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    this.state = this.guard('build', () => this.spec.build(g)); if (is?.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state));
+    this.state = this.guard('build', () => this.spec.build(g)); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
     void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
     this.bot = demo ? new Bot(g) : null; this.begun = false;

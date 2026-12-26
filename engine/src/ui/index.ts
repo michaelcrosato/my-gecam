@@ -113,7 +113,8 @@ export class Ui implements UiPart {
   goal(text: string | null): void {
     if (text !== null && typeof text !== 'string') fail('ui.goal', `the goal is ${JSON.stringify(text)}`, "say what to do in a few words: g.ui.goal('Find the car'), or null to take it away.");
     if (!some(text)) text = null; else { checkActions(this.g.input, text, 'ui.goal'); if (text.length > 60) this.g.log(`ui.goal has ${text.length} letters; under 60 can be read while playing`); }
-    this.hud.goal(text);
+    const { challenge, spec } = this.g as unknown as { challenge: string | null; spec: GameSpec<unknown> }, is = challenge ? spec.challenges?.[challenge] : null;
+    this.hud.goal(text && is?.kind === 'moment' ? is.goal : text); // a few seconds have one goal: those of the way there would only mislead
   }
   tell(text: string, o: { seconds?: number; title?: string } = {}): void {
     if (typeof text !== 'string') fail('ui.tell', `the message is ${JSON.stringify(text)}`, "g.ui.tell('Press {interact} to climb').");

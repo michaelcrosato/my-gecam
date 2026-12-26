@@ -71,16 +71,16 @@ describe('a finished page', { timeout: 900000 }, () => {
     try {
       await p.goto(`${server.url}GAME.html?noui=1`, { timeout: 60000 });
       // asked before the game has been unpacked: the head answers for it
-      const first = await p.eval(async () => { const a = (globalThis as any).attract, took = await a.play('the yard'); return { clips: a.clips, took }; }, { timeout: 120000 });
+      const first: any = await p.evalWith({ timeout: 60000 }, async () => { const a = (globalThis as any).attract, took = await a.play('the yard'); return { clips: a.clips, took }; });
       assert.deepEqual(first.clips, ['the yard', 'the lamp']); assert.equal(first.took.clip, 'the yard'); assert.equal(first.took.how, 'ended'); assert.ok(Math.abs(first.took.seconds - 4) < 0.3, `${first.took.seconds} s`);
-      const second = await p.eval(async () => {
+      const second: any = await p.evalWith({ timeout: 60000 }, async () => {
         const { attract, __gecamSession: s } = globalThis as any, stage = document.querySelector('#stage')!, veil = document.querySelector('.veil')!, seen: any = {};
         const a = attract.play('the lamp'); seen.black = getComputedStyle(veil).opacity !== '0' && veil.classList.contains('on'); // in the same task: whoever films begins two pictures later
         const again = attract.play('the lamp'); seen.stopped = (await a).how; const until = async (ok: () => boolean) => { while (!ok()) await new Promise((r) => setTimeout(r, 20)); };
         await until(() => !veil.classList.contains('on') && s.run.time > 0.2); const at = s.run.made.get('player').position; seen.at = [at.x, at.z].map((v: number) => Math.round(v * 10) / 10);
         seen.over = [...stage.children].filter((e) => !(e instanceof HTMLCanvasElement) && !e.classList.contains('veil') && getComputedStyle(e).display !== 'none').map((e) => e.className); seen.sign = s.run.ui?.sign ?? null; seen.cheat = s.run.cheat; seen.demo = s.run.demo;
         seen.how = (await again).how; seen.unknown = await attract.play('nothing').then(() => null, (e: Error) => e.message); return seen;
-      }, { timeout: 120000 });
+      });
       assert.equal(second.black, true); assert.equal(second.stopped, 'stopped'); assert.equal(second.how, 'ended'); assert.ok(Math.hypot(second.at[0] - 4, second.at[1] + 4) < 0.8, `it begins at the lamp, not at ${second.at}`);
       assert.deepEqual(second.over, []); assert.equal(second.cheat, true); assert.match(second.unknown, /the yard.*the lamp/s); assert.deepEqual(p.errors.map((e: any) => e.text), []);
     } finally { await p.close(); }

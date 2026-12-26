@@ -33,7 +33,7 @@ challenges: {
 ```
 - `kind`: a **moment** lasts `seconds` 3 to 15; a game has five of them or none, and three are played in a row. **short** up to 150 s, **medium** 300, **long** 600: one is enough.
 - Three sorts of goal: reach `target` (over as soon as `watch` gives it), `lasts: true` (hold out; seconds are counted), `most: true` (as much as possible; `target` is what a good first try makes).
-- `watch` starts at 0 and says how far he has got also when he fails. `args` and `from` give `build` what `g.args` and `g.from` are, to begin further in. `g.challenge` is its name, or null.
+- `goal` also stands on the screen; in a moment nothing else does, whatever the game itself passes to `g.ui.goal`. `watch` starts at 0 and says how far he has got also when he fails. `args` and `from` give `build` what `g.args` and `g.from` are, to begin further in. `g.challenge` is its name, or null.
 - `verb` is one of 52in1's thirty: aim balance block build catch climb collect defeat defend destroy dodge drift escape find fly hide hit jump land park race reach score shoot sneak solve steer stop survive throw.
 - Most people reach it at the first try, but not nearly all. The autopilot has to win it, in four worlds; where it would not, write one beside it: `autopilot(g, s, pad)`. Nobody wins by doing nothing or holding one button.
 

@@ -238,11 +238,13 @@ export class GameScreens implements Screens {
     this.building = true; this.held = null; this.reel.want = this.reel.next(); if (this.bare !== null) this.veil.classList.add('on'); await this.s.fadeTo(() => this.s.begin(true)); this.building = false; if (this.bare !== null) { this.lift(true); return; }
     if (this.phase !== 'title' || this.busy) return; const e = this.s.engine, was = e.still; e.still = () => undefined; if (!this.turns.away) this.sign('PAUSE ❚'); this.held = () => { this.held = null; if (this.s.engine === e && !this.busy) e.still = was; };
   }
-  /** `window.attract.play`: this scene now, from whatever screen, the same every time. Answers when it is over. */
+  /** `window.attract.play`: this scene now, from whatever screen, the same every time. Answers when it is over, or when somebody has asked for another one, also while its world is still being built. */
+  private asks = 0;
   async play(name: unknown): Promise<Ended> {
     if (this.s.round) throw new Error('This page plays a round of 52in1, and has no title to show scenes on.'); const take = this.reel.named(name);
     this.cut('stopped'); this.veil.classList.remove('blue'); this.veil.innerHTML = ''; this.veil.classList.add('on'); // at once: whoever films has begun already
-    while (this.busy || this.building) await nextFrame(); this.reel.want = take; await this.go(true); if (this.s.phase !== 'title') throw new Error(`"${take.name}" could not be built.`);
+    const mine = ++this.asks, gone: Ended = { clip: take.name, how: 'stopped', seconds: 0 }; while (this.busy || this.building) { await nextFrame(); if (mine !== this.asks) return gone; }
+    this.reel.want = take; await this.go(true); if (mine !== this.asks) return gone; if (this.s.phase !== 'title') throw new Error(`"${take.name}" could not be built.`);
     this.turns.go(); return new Promise((done) => this.shows(done));
   }
   /** The card leaves the picture to the demo or comes back over it, with a dip in the tracking like a tape that is touched. */
