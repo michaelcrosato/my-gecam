@@ -1,4 +1,4 @@
-import type { Object3D } from 'three/webgpu';
+import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Player } from '../action/player.ts';
 import type { Results } from '../contract.ts';
 import { type Kind, placeOf, type Wish } from '../core/link.ts';
@@ -17,6 +17,8 @@ interface Entry { text: string; again: number; at: number; waits: number }
 const NEAR = 60, AGAIN = 2, SURE = 60;
 /** Steps back that it is known where everybody was: longer than any message takes. */
 const LOG = 90;
+/** Metres before somebody can reach a thing from which on he is told whether it is there for him: a second's way. */
+const AHEAD = 4;
 /** Calls of which only the last word counts, when a game says them in every step. */
 const LAST = /^(glitch|shake|hum|=.*|(gain|rate|rpm|load)#\d+)$/;
 
@@ -43,8 +45,8 @@ export class Host extends World {
   private facts = new Map<string, Plain>(); private lamps = new Map<number, readonly [on: boolean, level: number, flicker: number]>(); private mirrored: Plain | undefined;
   /** Where things without a will stood before the game's own code ran, and those it has moved. */
   private stood = new Map<Object3D, number[]>(); private moving = new Set<string>();
-  /** Things to use that were made on the way: when they are there is a function of the game that only this copy has. For whom, bit by bit. */
-  private offers = new Map<number, { u: Any; open: number }>();
+  /** Things to use with a condition: who may use them now, bit by bit. Only here is everything known that the condition may ask for; the others are told as soon as somebody comes near. */
+  private offers = new Map<number, { u: Any; open: number; told: number }>();
   /** Where everybody was in the last steps, for shots that were fired at what somebody saw a moment later. */
   private were = new Map<object, Float64Array>();
   /** Letters that may still go to each of the others, and when that was reckoned. */
@@ -58,7 +60,7 @@ export class Host extends World {
   protected start(): void {
     const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); } for (const [n, l] of t.all<Any>('lamp')) this.lamps.set(n, [l.on, l.level, l.flicker]);
-    this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.tells('gone', w); };
+    for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.tells('gone', w); };
     this.remember(); run.engine.use('what the game has moved', { step: () => this.compare() }, 0.5); // right after the game's own code
   }
 
@@ -78,7 +80,7 @@ export class Host extends World {
   /** Something was made that the others do not have: from what, where it is, and its chance. */
   private made(kind: Kind, n: number, x: Any, how: Any): void {
     const { run } = this, w = run.things!.word(x)!; // all its facts are told with the next ones
-    if (kind === 'use') { this.offers.set(n, { u: x, open: 0 }); this.tells('use', w, x.what, { label: x.label, reach: x.reach, hold: x.hold, weak: x.weak, gaze: x.gaze, seat: x.for?.n ?? 0 }); }
+    if (kind === 'use') { if (x.when) this.offers.set(n, { u: x, open: 0, told: 0 }); this.tells('use', w, x.what, { label: x.label, reach: x.reach, hold: x.hold, weak: x.weak, gaze: x.gaze, seat: x.for?.n ?? 0, asks: !!x.when }); }
     else if (kind === 'mesh') run.notes.add('a mesh of its own is added on the way: players elsewhere do not see it. Add it in build() and keep it hidden (visible = false) until its time has come.');
     else if (kind === 'lamp') { this.lamps.set(n, [x.on, x.level, x.flicker]); this.tells('lamp', w, how, x.parent === run.scene ? placeOf(x) : null); }
     else if (how) { // the lamps of a model come with it
@@ -147,7 +149,11 @@ export class Host extends World {
   private seldom(): void {
     const { run } = this, tell = (w: string, now: unknown): void => { const f = this.news(w, now, this.facts); if (f !== undefined) this.events.push([this.n, 'facts', w, f]); }; for (const [w, x] of this.all()) tell(w, x.facts()); for (const p of run.players as readonly Player[]) { tell(`F${p.n}`, p.fate()); tell(`P${p.n}`, p.facts()); }
     for (const [n, l] of run.things!.all<Any>('lamp')) { const was = this.lamps.get(n), level = l.dances ? 1 : l.level; if (was && was[0] === l.on && Math.abs(was[1] - level) < 0.02 && Math.abs(was[2] - l.flicker) < 0.02) continue; this.lamps.set(n, [l.on, level, l.flicker]); this.events.push([this.n, 'facts', `l${n}`, { '=': l.facts() }]); }
-    for (const [n, o] of this.offers) { if (!run.things!.get('use', n)) { this.offers.delete(n); continue; } let open = 0; for (const { p } of this.there) if (!o.u.when || run.as(p, () => o.u.when(p))) open |= 1 << (p.n - 1); if (open !== o.open) { o.open = open; this.events.push([this.n, 'open', `u${n}`, open]); } }
+    const at = new Vector3(); for (const [n, o] of this.offers) {
+      if (!run.things!.get('use', n)) { this.offers.delete(n); continue; } const w = o.u.what; if (w.isVector3) at.copy(w); else if (w.isObject3D) w.getWorldPosition(at); else at.copy(w.position); let { open, told } = o;
+      for (const { p } of this.there) { const bit = 1 << (p.n - 1); if (Math.hypot(at.x - p.position.x, at.z - p.position.z) > o.u.reach + AHEAD) continue; told |= bit; open = run.as(p, () => o.u.when(p)) ? open | bit : open & ~bit; } if (open === o.open && told === o.told) continue;
+      o.open = open; o.told = told; this.events.push([this.n, 'open', `u${n}`, open, told]);
+    }
   }
   private mirror(): void { const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now); this.mirrored = now; if (c !== undefined) this.events.push([this.n, 'state', c as Plain]); if (!this.look.full) this.run.notes.add('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
   /** What is his to say, or what he alone has: where he looks, fear and breath, the lamp in his hand. The rules may change it all the same. */

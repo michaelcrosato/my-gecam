@@ -343,7 +343,7 @@ export class Person implements Contract {
   suspect(o: SuspectOptions = {}): Suspect { if (this.child) this.refuse('suspect'); this.deserts(); this.mind?.end(); const m = new Suspect(this, this.g, this.people, o); this.mind = m; if (this.bound) m.taken(); return m; }
   /** What he does about an order. */
   get answer(): Answer {
-    const m = this.mind; if (m instanceof Suspect) return m.answer; if (m instanceof Fighter) return m.state === 'gave up' ? 'complies' : m.state === 'calm' || m.state === 'alert' ? 'none' : 'fights'; if (m instanceof Afraid) return m.state === 'gave up' ? 'complies' : 'none';
+    if (this.told && !this.driven) return this.told.answer; const m = this.mind; if (m instanceof Suspect) return m.answer; if (m instanceof Fighter) return m.state === 'gave up' ? 'complies' : m.state === 'calm' || m.state === 'alert' ? 'none' : 'fights'; if (m instanceof Afraid) return m.state === 'gave up' ? 'complies' : 'none';
     return this.bound || /^surrender/.test(this.deed?.name ?? '') ? 'complies' : 'none';
   }
   /** A gun in the hand, or on its way there. */
@@ -555,7 +555,7 @@ export class Person implements Contract {
    */
   facts() {
     const b = this.body, me = this.driven ? this.owner : null, clip = (l: Layer | null | undefined): Move => (l && l.to > 0 ? [l.id, l.clip.name, l.loop ? 1 : 0, l.speed, l.from, l.until, l.hold ? 1 : 0] as const : null), in_ = this.seat && this.rides, name = (h: 'right' | 'left') => { const o = this.holding(h); return o && !(me && ofPlayer(this.g, me, 'weapons')?.holds(o)) ? o.name : null; };
-    return { act: clip(this.deed?.layer), over: clip(this.over?.layer), sits: this.seated ? 1 : 0, high: b.handsUp, seat: Math.round(b.seat * 100) / 100, wound: b.wound, cuffs: this.bound ? 1 : 0, gait: this.walks, mood: this.mood, right: name('right'), left: name('left'), in: in_ && !me ? [this.things.of(in_.on as object) || 0, in_.seat] as const : null, fell: !me && (this.limp || this.fell) ? this.fell : null, looks: me && this.eyes && this.eyes !== this.ownLook ? wordOf(this.g, this.eyes) : null };
+    return { act: clip(this.deed?.layer), over: clip(this.over?.layer), sits: this.seated ? 1 : 0, high: b.handsUp, seat: Math.round(b.seat * 100) / 100, wound: b.wound, cuffs: this.bound ? 1 : 0, gait: this.walks, mood: this.mood, answer: this.answer, right: name('right'), left: name('left'), in: in_ && !me ? [this.things.of(in_.on as object) || 0, in_.seat] as const : null, fell: !me && (this.limp || this.fell) ? this.fell : null, looks: me && this.eyes && this.eyes !== this.ownLook ? wordOf(this.g, this.eyes) : null };
   }
   learn(f: ReturnType<Person['facts']>): void {
     const b = this.body, was = this.told, own = this.driven; this.told = f; if (!this.alive) return; this.mood = f.mood; if (f.gait !== was?.gait) this.gait(f.gait);

@@ -36,8 +36,8 @@ export class Follower extends World {
   private facts = new Map<string, Plain>(); private said = new Map<string, Plain>();
   /** The vehicle he sits in: does he move it, and how often has that changed? */
   private wheel = { k: 0, mine: false };
-  /** For things to use that were made on the way: for whom they are there at this moment. */
-  private open = new Map<number, number>();
+  /** For whom a thing to use is there at this moment, by the word of the copy that decides, and for whom it has said so. */
+  private open = new Map<number, readonly [open: number, told: number]>();
   private question: { readonly done: boolean; readonly value: string | null } | null = null;
   /** What is said between the two ends of a cut is done inside it. */
   private cut: Event[] | null = null;
@@ -52,8 +52,11 @@ export class Follower extends World {
   protected start(): void {
     const { run } = this, all = run.players as readonly Player[]; this.telling.counts = false; for (const p of all) if (p.here) this.me = p; else this.others.set(p.n, new Mover(p)); this.presses = new Presses((this.me as Any).g.input);
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); }
-    this.said.set('me', this.plain(this.me.facts())); this.wishes.push(['sum', run.things!.sum()]);
+    for (const [n, u] of run.things!.all<Any>('use')) u.when = this.offered(n, u.when); this.said.set('me', this.plain(this.me.facts())); this.wishes.push(['sum', run.things!.sum()]);
   }
+
+  /** Is a thing there for him? Its own condition may ask for what only the other copy knows, so that one's word comes first, once it has given it. */
+  private offered(n: number, own: ((who: Any) => boolean) | null): ((who: Any) => boolean) | null { return own && ((who) => { const bit = 1 << (who.n - 1), said = this.open.get(n); return said && said[1] & bit ? !!(said[0] & bit) : own(who); }); }
 
   // ---- what comes in --------------------------------------------------------------------------------------------
   heard(d: unknown): void { this.trust(() => { if (typeof d === 'string') this.moved(d); else if (Array.isArray(d)) for (const e of d) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string') this.events.push(e as unknown as Event); }); }
@@ -104,9 +107,9 @@ export class Follower extends World {
     lamp: (w: string, o: Plain, at: number[] | null) => { const t = this.run.things!; t.expect('lamp', Number(w.slice(1))); const l = this.run.light.lamp(this.learn.value(o) as Any); if (at) { this.run.scene.add(l); putAt(l, at); } },
     use: (w: string, what: Plain, o: Any) => {
       const thing = this.learn.value(what) as Any, n = Number(w.slice(1)); if (!thing || !o) return; this.run.things!.expect('use', n);
-      this.me.usable(thing, { label: String(o.label), reach: o.reach, hold: o.hold, weak: o.weak, gaze: Math.max(0, o.gaze), ...(o.seat ? { for: this.run.players[o.seat - 1] } : {}), use() {}, when: (who) => !!((this.open.get(n) ?? 0) & (1 << (who.n - 1))) });
+      this.me.usable(thing, { label: String(o.label), reach: o.reach, hold: o.hold, weak: o.weak, gaze: Math.max(0, o.gaze), ...(o.seat ? { for: this.run.players[o.seat - 1] } : {}), use() {}, ...(o.asks ? { when: this.offered(n, () => false)! } : {}) });
     },
-    open: (w: string, seats: number) => { this.open.set(Number(w.slice(1)), seats); },
+    open: (w: string, seats: number, told: number) => { this.open.set(Number(w.slice(1)), [seats, told]); },
     gone: (w: string) => { const { run } = this, x = run.things!.by(w) as Any; if (!x) return; if (w[0] === 'u') run.root.uses.list = run.root.uses.list.filter((u) => u !== x); else if (w[0] === 'p' || w[0] === 'v') x.remove(); else run.world.remove(x as Object3D); },
     end: (r: Results) => { this.run.over = { ...r, won: r.players?.find((p) => p.n === this.me.n)?.won ?? r.won }; },
   };
