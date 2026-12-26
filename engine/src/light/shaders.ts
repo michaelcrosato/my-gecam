@@ -503,7 +503,7 @@ const SPEC_MAX = 0.6;
   if (h.tri == NO_HIT) { L = sky(d) / frame.white; }
   else {
     let q = surfaceAt(h, o, d); t = h.t; let isLamp = isLamp(q);
-    let c = cacheSoft(q.pos, q.n, rnd2(&seed)); var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); if (s.rough < 0.06) { for (var k = 0; k < 9; k++) { direct += directAt(q, &seed); } direct *= 0.1; } }
+    var c: CacheHit; if (s.rough < 0.2) { c = cacheSoft(q.pos, q.n, rnd2(&seed)); } else { c = cacheLookup(q.pos, q.n); } var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); if (s.rough < 0.06) { for (var k = 0; k < 9; k++) { direct += directAt(q, &seed); } direct *= 0.1; } }
     L = q.emit / frame.white * select(1.0, 1.0 - lampShare(s.rough), isLamp) + q.albedo * (direct + c.indirect);
   }
   textureStore(outSpec, px, sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), t)));

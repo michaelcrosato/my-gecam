@@ -120,7 +120,7 @@ fn cacheSoft(p: vec3f, n: vec3f, u: vec2f) -> CacheHit {
 }
 #if CACHE_WRITE
 fn cacheAdd`);
-patch('reflect', 'let c = cacheLookup(q.pos, q.n); var direct = c.direct;', 'let c = cacheSoft(q.pos, q.n, rnd2(&seed)); var direct = c.direct;');
+patch('reflect', 'let c = cacheLookup(q.pos, q.n); var direct = c.direct;', 'var c: CacheHit; if (s.rough < 0.2) { c = cacheSoft(q.pos, q.n, rnd2(&seed)); } else { c = cacheLookup(q.pos, q.n); } var direct = c.direct;'); // duller surfaces blur the cells by themselves
 // Where a surface turns within a pixel, one direction stands for many, and a highlight smaller than a pixel flashes up and is gone in the next picture. It becomes as wide as the turn (Tokuyoshi and
 // Kaplanyan 2021). Only what sun and lamps draw: a thin rim that is traced with so wide a mirror would collect the light of a whole window. The small number is what ten bits a normal turn by themselves.
 patch('restir-shade', 'const NEIGHBOURS = $NEIGHBOURSu;', `const NEIGHBOURS = $NEIGHBOURSu;
