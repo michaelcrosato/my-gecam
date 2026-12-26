@@ -7,10 +7,10 @@ import { elbowRoom } from './elbows.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
 import { grimace } from './grimace.ts';
-import { type Prototype, SOLID, standIn, TIPS } from './load.ts';
-import { TIP } from './blobs.ts';
+import { FACE, type Prototype, SOLID, standIn, TIPS } from './load.ts';
+import { ALL, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
-import { blobLooks, dress, forRays, PLAIN } from './look.ts';
+import { blobLooks, dress, faceLook, forRays, PLAIN } from './look.ts';
 import { palmOf } from './palm.ts';
 import { SMALL } from './small.ts';
 import { axisAngle, axisOf, BELOW, between, euler, J, JOINTS, N, PARENT, qmul, Skeleton80 } from './rig.ts';
@@ -209,7 +209,7 @@ export class Body {
       const m = new SkinnedMesh(p.geometry, p.material); m.name = p.name; m.bindMode = DetachedBindMode; m.bind(p.loose ? (this.locks ??= new Bones(this.bones, proto.inverses)) : this.skeleton, id); m.boundingSphere = p.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; m.updateMorphTargets(); size.add(m); this.meshes.push(m);
     }
     if (proto.blobs) {
-      const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array((N + 1) * 16), new Float32Array((N + 1) * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
+      const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
     }
     // In mirrors and bounced light the clothes keep their dye as one average tint.
     const rays = standIn(proto, clips), tint = proto.dye ? this.average(dye) : null, mats = rays.materials.map((m, i) => (rays.names[i] !== 'body' || !tint || dye === PLAIN ? m : forRays(m.map, { color: tint })));
@@ -217,6 +217,13 @@ export class Body {
     const solid = SOLID.map((j) => { const b = new Bone(); b.name = JOINTS[j]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; b.matrixWorld = this.bones[j].matrixWorld; return b; });
     const shadow = new SkinnedMesh(rays.geometry, mats as any); shadow.name = 'rays'; shadow.bindMode = DetachedBindMode; shadow.bind(new Skeleton(solid, rays.inverses), id); shadow.boundingSphere = rays.geometry.boundingSphere!; shadow.boundingBox = room; shadow.userData.solid = false; size.add(shadow);
   }
+  /**
+   * Is this a face that television would hide? Then its head has rows of its own in the material table, with `FLAG.face`, and whoever hides faces finds every pixel of it in the G-buffer's
+   * ids. All are, until somebody says otherwise.
+   */
+  get masked(): boolean { return this.hides; }
+  set masked(on: boolean) { if (on === this.hides) return; this.hides = on; if (this.blobs) this.blobs.looks = blobLooks(on); this.meshes.forEach((m, i) => { if (FACE.test(m.name)) m.material = faceLook(this.proto.parts[i].material, on); }); }
+  private hides = true;
   private average(dye: readonly { x: number; y: number; z: number; w: number }[]): [number, number, number] {
     const d = this.proto.dye!, out: [number, number, number] = [0, 0, 0]; let W = 0;
     for (let k = 0; k < 3; k++) { const m = d.mean[k], s = d.share[k + 1]; if (!m || !s) continue; const l = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2], t = [dye[k].x, dye[k].y, dye[k].z]; for (let i = 0; i < 3; i++) out[i] += (s * (l + (m[i] - l) * dye[k].w) * t[i]) / Math.max(0.004, m[i]); W += s; }
@@ -320,10 +327,21 @@ export class Body {
     vC.crossVectors(vA, vD).normalize(); axisAngle(e4, vC.x, vC.y, vC.z, Math.min(angle_, most)); const [x, y, z, w] = e4, P = this.sk.P, hx = P[J.head * 3], hy = P[J.head * 3 + 1], hz = P[J.head * 3 + 2];
     for (let k = 0; k < 4; k++) { const o = J.head * 16 + k * 4, t = TIPS * 16 + k * 4, q = k === 3 ? 1 : 0, ux = now[o] - hx * q, uy = now[o + 1] - hy * q, uz = now[o + 2] - hz * q, cx = 2 * (y * uz - z * uy), cy = 2 * (z * ux - x * uz), cz = 2 * (x * uy - y * ux); now[t] = ux + w * cx + y * cz - z * cy + hx * q; now[t + 1] = uy + w * cy + z * cx - x * cz + hy * q; now[t + 2] = uz + w * cz + x * cy - y * cx + hz * q; now[t + 3] = q; }
   }
-  /** Hands the pose to the graphics card for the next picture. */
-  show(): void {
+  /** Hands the pose to the graphics card for the next picture, `dt` after the last one. */
+  show(dt = 1 / 60): void {
     for (const s of this.locks ? [this.skeleton, this.locks] : [this.skeleton]) { s.last.set(s.shown); s.shown.set(s.now); } this.shapes();
-    const b = this.blobs; if (!b) return; b.lids = Math.max(this.face.now.blinkLeft ?? 0, this.face.now.blinkRight ?? 0); b.last.set(b.now); b.now.set(this.skeleton.now); const tip = this.locks ? TIPS : J.head; b.now.set((this.locks ?? this.skeleton).now.subarray(tip * 16, tip * 16 + 16), TIP * 16);
+    const b = this.blobs; if (!b) return; b.lids = Math.max(this.face.now.blinkLeft ?? 0, this.face.now.blinkRight ?? 0); b.last.set(b.now); b.now.set(this.skeleton.now); const tip = this.locks ? TIPS : J.head; b.now.set((this.locks ?? this.skeleton).now.subarray(tip * 16, tip * 16 + 16), TIP * 16); this.trail(b.now, dt);
+  }
+  /**
+   * Where the joints that cloth hangs on were a tenth of a second ago, as seen from where he stands now: a coat comes after a turn and after a stride, but does not stay behind because
+   * somebody walks on evenly. After a cut there is no before.
+   */
+  private readonly past: { age: number; turn: Quaternion; at: Vector3; m: Float32Array }[] = [];
+  private trail(now: Float32Array, dt: number): void {
+    const P = this.past, r = this.root; for (const p of P) p.age += dt; if (P.length && P[0].at.distanceTo(vA.setFromMatrixPosition(r.matrixWorld)) > 1.5) P.length = 0;
+    const e: (typeof P)[0] = P.length > 1 && P[P.length - 2].age > 0.11 ? P.pop()! : { age: 0, turn: new Quaternion(), at: new Vector3(), m: new Float32Array(LATE.length * 16) }; e.age = 0; e.turn.setFromRotationMatrix(r.matrixWorld); e.at.setFromMatrixPosition(r.matrixWorld); LATE.forEach((j, i) => e.m.set(now.subarray(j * 16, j * 16 + 16), i * 16)); P.unshift(e);
+    let k = 0; while (k < P.length - 1 && P[k + 1].age <= 0.1) k++; const a = P[k], c = P[Math.min(k + 1, P.length - 1)], u = c.age > a.age ? clamp((0.1 - a.age) / (c.age - a.age), 0, 1) : 0, back = Q1.copy(e.turn).invert();
+    for (const [p, w] of [[a, 1 - u], [c, u]] as const) { M1.makeRotationFromQuaternion(Q2.copy(back).multiply(p.turn)); for (let i = 0; i < LATE.length; i++) { const o = (TIP + 1 + i) * 16; M2.fromArray(p.m, i * 16).premultiply(M1); for (let n = 0; n < 16; n++) now[o + n] = (p === a ? 0 : now[o + n]) + M2.elements[n] * w; if (a === c) for (let n = 0; n < 16; n++) now[o + n] = M2.elements[n]; } if (a === c) break; }
   }
   /** The recorded motions, mixed, with this one's ways and mood. */
   private motion(sk: Skeleton80): void {
@@ -633,7 +651,7 @@ const SWING = ['leftUpperArm', 'rightUpperArm', 'leftLowerArm', 'rightLowerArm']
 /** Trunk forward, head forward, shoulders up, in radians: how a mood stands. */
 const MOOD_POSE: Record<Mood, [number, number, number]> = { calm: [0, 0, 0], happy: [-0.03, -0.04, 0], angry: [0.06, 0.03, 0.02], scared: [0.07, 0.02, 0.09], sad: [0.09, 0.2, -0.02], tired: [0.12, 0.13, -0.04], hurt: [0.22, 0.12, 0.05], drunk: [0.05, 0.06, -0.02] };
 const vA = new Vector3(), vB = new Vector3(), vC = new Vector3(), vD = new Vector3();
-const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
+const e4 = new Float64Array(4), g4 = new Float64Array(4), h4 = new Float64Array(4), v3 = new Float64Array(3), M1 = new Matrix4(), M2 = new Matrix4(), M3 = new Matrix4(), M4 = new Matrix4(), M5 = new Matrix4(), M6 = new Matrix4(), Q1 = new Quaternion(), Q2 = new Quaternion(), vx = new Vector3(), vy = new Vector3(), vz = new Vector3(), v3b = new Vector3();
 const sockets = new Map<string, Matrix4>();
 const socketOf = (kind: string, side: 'left' | 'right'): Matrix4 => { const k = kind + side; let m = sockets.get(k); if (!m) sockets.set(k, (m = socket(kind, side))); return m; };
 /** The supporting hand lies under the fore-end, palm up, fingers across. */

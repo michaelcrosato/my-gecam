@@ -22,6 +22,8 @@ export interface BlobColumns {
   joint: Uint8Array; weight: Uint8Array;
   /** PART in render/blobs.ts. */
   part: Uint8Array;
+  /** Neighbours lie one after the other: `inOrder` has been here. */
+  sorted?: boolean;
 }
 export interface BlobInfo {
   /** Offset of each of the 80 joints from its parent, metres. The hips' own is their place above the ground; left at zero it is [0, hip, 0]. */
@@ -52,10 +54,11 @@ function along(x: number, y: number, z: number): number {
 const side = (n: ArrayLike<number>, i: number): number => { const x = n[i * 3], y = n[i * 3 + 1], z = n[i * 3 + 2], a = Math.abs(x), b = Math.abs(y), c = Math.abs(z); return a > b && a > c ? (x > 0 ? 0 : 1) : c >= b ? (z > 0 ? 2 : 3) : y > 0 ? 4 : 5; };
 /** Puts blobs in the order of the file. */
 export function inOrder(b: BlobColumns): BlobColumns {
+  if (b.sorted) return b;
   const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < b.n * 3; i++) { const k = i % 3; lo[k] = Math.min(lo[k], b.place[i]); hi[k] = Math.max(hi[k], b.place[i]); } const wide = Math.max(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) || 1, at = (i: number, k: number) => Math.min(1023, Math.floor(((b.place[i * 3 + k] - lo[k]) / wide) * 1024));
   const key = Float64Array.from({ length: b.n }, (_, i) => (b.part[i] * 8 + side(b.normal, i)) * 2 ** 30 + along(at(i, 0), at(i, 1), at(i, 2))), order = Uint32Array.from({ length: b.n }, (_, i) => i).sort((p, q) => key[p] - key[q] || p - q);
   const take = <T extends Float32Array | Uint8Array | Int8Array>(a: T, k: number): T => { const r = new (a.constructor as any)(b.n * k) as T; for (let i = 0; i < b.n; i++) for (let j = 0; j < k; j++) r[i * k + j] = a[order[i] * k + j]; return r; };
-  return { n: b.n, place: take(b.place, 3), shape: take(b.shape, 6), alpha: take(b.alpha, 1), color: take(b.color, 3), rough: take(b.rough, 1), normal: take(b.normal, 3), joint: take(b.joint, 4), weight: take(b.weight, 4), part: take(b.part, 1) };
+  return { n: b.n, place: take(b.place, 3), shape: take(b.shape, 6), alpha: take(b.alpha, 1), color: take(b.color, 3), rough: take(b.rough, 1), normal: take(b.normal, 3), joint: take(b.joint, 4), weight: take(b.weight, 4), part: take(b.part, 1), sorted: true };
 }
 
 /** Sizes and directions of the three axes of a shape, longest first (Jacobi's method). */
@@ -138,7 +141,7 @@ function tight(h: any, raw: Uint8Array, bad: Bad, numbers: Numbers): BlobColumns
     let x = 2 * (q[0] * q[2] + q[1] * q[3]), e = 2 * (q[1] * q[2] - q[0] * q[3]), z = 1 - 2 * (q[0] * q[0] + q[1] * q[1]); if (!h.flat) { x = next(9, at(18) + i, -128) / 31; e = next(10, at(19) + i, -128) / 31; z = 1 - Math.abs(x) - Math.abs(e); if (z < 0) { const a = x; x = (1 - Math.abs(e)) * (a >= 0 ? 1 : -1); e = (1 - Math.abs(a)) * (e >= 0 ? 1 : -1); } } const l = Math.hypot(x, e, z) || 1; b.normal[i * 3] = Math.round((x / l) * 127); b.normal[i * 3 + 1] = Math.round((e / l) * 127); b.normal[i * 3 + 2] = Math.round((z / l) * 127);
     const w1 = Math.round(raw[last + 3 * n + i] * 8.5), w2 = Math.min(255 - w1, Math.round(raw[last + 4 * n + i] * 8.5)); for (let k = 0; k < 3; k++) b.joint[i * 4 + k] = raw[last + k * n + i]; b.weight[i * 4] = 255 - w1 - w2; b.weight[i * 4 + 1] = w1; b.weight[i * 4 + 2] = w2;
   }
-  return b;
+  b.sorted = true; return b;
 }
 
 const f32 = new Float32Array(1), u32 = new Uint32Array(f32.buffer);

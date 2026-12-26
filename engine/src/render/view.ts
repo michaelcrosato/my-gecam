@@ -45,7 +45,7 @@ export class View {
   constructor(renderer: WebGPURenderer, gpu: Gpu, model: CameraModel, width = 800, height = 540, quality: LightQuality = LIGHT_QUALITY.high, format: GPUTextureFormat = 'rgba8unorm') {
     this.renderer = renderer; this.gpu = gpu; this.model = model;
     this.gbuffer = new GBuffer(renderer, width, height);
-    this.people = new BlobLayer(gpu, width, height, quality.giPasses < LIGHT_QUALITY.high.giPasses);
+    this.people = new BlobLayer(gpu, quality.giPasses < LIGHT_QUALITY.high.giPasses);
     this.lighting = new Lighting(gpu, width, height, quality);
     this.recorder = new Recorder(gpu, model, width, height, format);
     this.electronics = new Electronics(model);

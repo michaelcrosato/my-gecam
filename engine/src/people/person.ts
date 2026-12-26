@@ -557,7 +557,7 @@ export class Person implements Contract {
   private exactly(dt: number): void { if (this.driven || this.mind || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
   private posed = -1;
   /** Works out the picture. */
-  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(); }
+  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
   /** Pictures since a dead body came to rest: after the third nothing changes any more. */
   private frozen = 0;
   /** Out of the seat and onto free ground beside it: the door side first, then the other side, then behind. */

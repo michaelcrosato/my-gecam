@@ -9,6 +9,7 @@ import { elbowRoom } from './elbows.ts';
 import { onThing, vehicleAt } from './footing.ts';
 import type { Prototype } from './load.ts';
 import { matrices, skinned } from './load.ts';
+import { ALL, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, type Dye, forRays, grain } from './look.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
@@ -166,14 +167,14 @@ export class Crowd {
     for (const m of this.members) if (m.soft && !next.has(m)) { m.soft.visible = false; m.soft = null; m.share = 0; }
     for (const [m, share] of next) {
       const k = m.kind; let b = m.soft; const known = !!b;
-      if (!b) { b = k.near.find((q) => !q.visible) ?? null; if (!b) { b = new Blobs(k.proto.blobs!.cloud, blobLooks(true), new Float32Array((N + 1) * 16), new Float32Array((N + 1) * 16), new Float32Array(MAIN.length * 3)); b.userData.solid = false; k.near.push(b); this.object.add(b); } m.soft = b; b.visible = true; b.dye = m.dye; }
+      if (!b) { b = k.near.find((q) => !q.visible) ?? null; if (!b) { b = new Blobs(k.proto.blobs!.cloud, blobLooks(true), new Float32Array(ALL * 16), new Float32Array(ALL * 16), new Float32Array(MAIN.length * 3)); b.userData.solid = false; k.near.push(b); this.object.add(b); } m.soft = b; b.visible = true; b.dye = m.dye; }
       m.share = b.share = share; b.position.set(m.x, m.y, m.z); b.rotation.set(0, m.h, 0); b.scale.setScalar(m.size); b.last.set(b.now); this.bend(m, b); if (!known) b.last.set(b.now);
     }
   }
   /** Joints of a member out of the table of poses, as the card reads it for the others. */
   private bend(m: Member, b: Blobs): void {
     const d = m.kind.table.tex.image.data as unknown as Float32Array, at = m.kind.proto.blobs!.at, row = (q: Motion, phase: number): [number, number, number] => { const f = (phase - Math.floor(phase)) * q.rows, i = Math.floor(f); return [(q.base + (i % q.rows)) * WIDE * 4, (q.base + ((i + 1) % q.rows)) * WIDE * 4, f - i]; }, [a0, a1, t] = row(m.motion, m.phase), w = m.fade * m.fade * (3 - 2 * m.fade), [b0, b1, bt] = w > 0.001 ? row(m.was, m.wasPhase) : [0, 0, 0];
-    for (let j = 0; j <= N; j++) { const k = MAIN_OF[Math.min(j, N - 1)] * 12, o = j * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const e = k + r * 4 + c; let v = d[a0 + e] * (1 - t) + d[a1 + e] * t; if (w > 0.001) v += (d[b0 + e] * (1 - bt) + d[b1 + e] * bt - v) * w; b.now[o + c * 4 + r] = v; } }
+    for (let j = 0; j < ALL; j++) { const k = MAIN_OF[j < N ? j : j === TIP ? J.head : LATE[j - TIP - 1]] * 12, o = j * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const e = k + r * 4 + c; let v = d[a0 + e] * (1 - t) + d[a1 + e] * t; if (w > 0.001) v += (d[b0 + e] * (1 - bt) + d[b1 + e] * bt - v) * w; b.now[o + c * 4 + r] = v; } }
     MAIN.forEach((j, i) => { const o = j * 16, x = at[j * 3], y = at[j * 3 + 1], z = at[j * 3 + 2]; for (let r = 0; r < 3; r++) b.points[i * 3 + r] = b.now[o + r] * x + b.now[o + 4 + r] * y + b.now[o + 8 + r] * z + b.now[o + 12 + r]; });
   }
   frame(): void {

@@ -1,0 +1,159 @@
+// People made of blobs: their files, their levels, how they are bent and what is made from them. The second half films one in the browser, beside the mesh he comes from.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import { deflateRawSync } from 'node:zlib';
+import { Matrix4, Vector3 } from 'three/webgpu';
+import { type BlobColumns, type BlobFile, inOrder, readBlobFile, writeBlobs } from '../engine/src/people/blobs-file.ts';
+import { ALL, blobAt, blobBody, LATE, TIP } from '../engine/src/people/blobs.ts';
+import { elbowRoom } from '../engine/src/people/elbows.ts';
+import { grimace } from '../engine/src/people/grimace.ts';
+import { coarser } from '../engine/src/people/levels.ts';
+import { matrices, type Prototype, softPerson, standIn } from '../engine/src/people/load.ts';
+import { palmOf } from '../engine/src/people/palm.ts';
+import { J, JOINTS, N, Skeleton80 } from '../engine/src/people/rig.ts';
+import { shell } from '../engine/src/people/shell.ts';
+import { levelsAt, PART } from '../engine/src/render/blobs.ts';
+import { decodePng } from '../tools/lib/png.mjs';
+import { Stage } from '../tools/lib/stage.mjs';
+import { doll } from './helpers/doll.ts';
+import { bodies, clips, index, lab, load, slab, spot } from './people-lab.ts';
+
+const percent = (l: number[], p: number): number => [...l].sort((a, b) => a - b)[Math.min(l.length - 1, Math.floor(l.length * p))], S = (L: ArrayLike<number>, o: number): number[] => { const l = [[L[o], 0, 0], [L[o + 1], L[o + 2], 0], [L[o + 3], L[o + 4], L[o + 5]]]; return l.flatMap((r) => l.map((q) => r[0] * q[0] + r[1] * q[1] + r[2] * q[2])); };
+const strong = (b: Uint8Array) => deflateRawSync(b, { level: 9 }), item = (id: string): any => ({ id, ...index.man_denim_jacket });
+let base: Prototype, file: BlobFile; before(async () => { await load(); base = bodies.get('man_denim_jacket')!; file = doll(base.rest, base.hip); });
+/** The older kind of file, as tools write it that have no encoder: 16-bit columns, and levels that nobody reads any more. */
+function old(f: BlobFile, change: (h: any) => void = () => {}): Uint8Array<ArrayBuffer> {
+  const b = f.blobs, n = b.n, all = n + 2, box = [-1.2, -0.2, -0.6, 1.2, 2.2, 0.6], half = (v: number) => { const F = new Float32Array([v]), x = new Uint32Array(F.buffer)[0], e = ((x >>> 23) & 255) - 112; return e <= 0 ? ((x >>> 16) & 0x8000) | Math.round(Math.abs(v) * 2 ** 24) : ((x >>> 16) & 0x8000) | (e << 10) | ((x >>> 13) & 1023); }, planes: Uint8Array[] = [];
+  const wide = (get: (i: number) => number, delta: boolean) => { const p = new Uint8Array(all * 2); let was = 0; for (let i = 0; i < all; i++) { const v = get(Math.min(i, n - 1)), d = delta ? (v - was) & 0xffff : v; was = v; p[i] = d & 255; p[all + i] = d >> 8; } planes.push(p); }, byte = (a: ArrayLike<number>, k: number) => { for (let c = 0; c < k; c++) planes.push(Uint8Array.from({ length: all }, (_, i) => a[Math.min(i, n - 1) * k + c])); };
+  for (let k = 0; k < 3; k++) wide((i) => Math.round(((b.place[i * 3 + k] - box[k]) / (box[k + 3] - box[k])) * 65535), true); for (let k = 0; k < 6; k++) wide((i) => half(b.shape[i * 6 + k]), false); byte(b.alpha, 1); byte(b.color, 3); byte(b.normal, 3); byte(b.rough, 1); byte(b.joint, 4); byte(b.weight, 4); byte(b.part, 1);
+  const h = { n: [n, 1, 1], box, rest: [...f.rest], hip: f.hip, height: f.height, sex: f.sex, skin: f.skin, layout: [['pos', 3, 2, 1], ['chol', 6, 2, 0], ['alpha', 1, 1, 0], ['color', 3, 1, 0], ['normal', 3, 1, 0], ['rough', 1, 1, 0], ['joint', 4, 1, 0], ['weight', 4, 1, 0], ['part', 1, 1, 0]] }; change(h);
+  const head = new TextEncoder().encode(JSON.stringify(h)), body = deflateRawSync(Buffer.concat(planes)), out = new Uint8Array(8 + head.length + body.length); out.set([71, 66, 76, 49]); new DataView(out.buffer).setUint32(4, head.length, true); out.set(head, 8); out.set(body, 8 + head.length); return out;
+}
+/** How far two sets of blobs in the same order are from each other. */
+function apart(a: BlobColumns, b: BlobColumns) {
+  const place: number[] = [], shape: number[] = [], turn: number[] = [], weight: number[] = []; let color = 0;
+  for (let i = 0; i < a.n; i++) {
+    place.push(Math.hypot(...[0, 1, 2].map((k) => a.place[i * 3 + k] - b.place[i * 3 + k])) * 1000); const p = S(a.shape, i * 6), q = S(b.shape, i * 6); shape.push(Math.hypot(...p.map((v, k) => v - q[k])) / Math.hypot(...p));
+    const u = [0, 1, 2].map((k) => a.normal[i * 3 + k]), v = [0, 1, 2].map((k) => b.normal[i * 3 + k]); turn.push((Math.acos(Math.min(1, (u[0] * v[0] + u[1] * v[1] + u[2] * v[2]) / (Math.hypot(...u) * Math.hypot(...v)))) * 180) / Math.PI); for (let k = 0; k < 3; k++) color += (a.color[i * 3 + k] - b.color[i * 3 + k]) ** 2 / (a.n * 3);
+    const m = new Map<number, number>(); for (let k = 0; k < 4; k++) { m.set(a.joint[i * 4 + k], (m.get(a.joint[i * 4 + k]) ?? 0) + a.weight[i * 4 + k]); m.set(b.joint[i * 4 + k], (m.get(b.joint[i * 4 + k]) ?? 0) - b.weight[i * 4 + k]); } weight.push([...m.values()].reduce((s, x) => s + Math.abs(x), 0) / 510);
+  }
+  return { place, shape, turn, weight, color: Math.sqrt(color) };
+}
+
+describe('files of people made of blobs', () => {
+  test('a file is small, and what comes out of it is what went in, as far as anybody can see', async () => {
+    for (const thinSays of [true, false]) {
+      const f = doll(base.rest, base.hip, { count: 20000, thinSays }), bytes = await writeBlobs(f, f.blobs, strong), g = await readBlobFile(bytes, 'doll'), e = apart(inOrder(f.blobs), g.blobs), what = thinSays ? 'flat blobs' : 'blobs that look elsewhere';
+      assert.equal(g.blobs.n, f.blobs.n); assert.ok(bytes.length / f.blobs.n < 13, `${what}: ${(bytes.length / f.blobs.n).toFixed(1)} bytes each`); assert.ok(Math.max(...e.place) < 0.5, `${what}: places ${Math.max(...e.place)} mm`); assert.ok(percent(e.shape, 0.5) < 0.05 && percent(e.shape, 0.95) < 0.09, `${what}: shapes ${percent(e.shape, 0.5)}, ${percent(e.shape, 0.95)}`);
+      assert.ok(percent(e.turn, 0.95) < 4, `${what}: directions ${percent(e.turn, 0.95)} degrees`); assert.ok(e.color < 1.6, `${what}: colours ${e.color}`); assert.ok(percent(e.weight, 0.95) < 0.04); assert.deepEqual(g.blobs.part, inOrder(f.blobs).part); assert.ok(g.rest.every((v, i) => Math.abs(v - f.rest[i]) < 1e-4) && g.hip === +f.hip.toFixed(5) && g.sex === 'm');
+    }
+  });
+  test('weights of three joints keep their shares', async () => {
+    const f = doll(base.rest, base.hip, { count: 3000 }), b = f.blobs; for (let i = 0; i < b.n; i++) { const a = i % 200, c = (i * 7) % (255 - a), d = 255 - a - c; b.joint.set([J.spine, J.chest, J.hips, 0], i * 4); b.weight.set([a, c, d, 0], i * 4); }
+    const e = apart(inOrder(b), (await readBlobFile(await writeBlobs(f, b), 'doll')).blobs); assert.ok(Math.max(...e.weight) < 0.05, `${Math.max(...e.weight)}`);
+  });
+  test('the older kind is still read', async () => {
+    const a = file.blobs, { blobs: b } = await readBlobFile(old(file), 'doll'); assert.equal(b.n, a.n); // in another order: each looks for its own
+    for (let i = 0; i < a.n; i += 41) { let near = 0, d = 9; for (let j = 0; j < b.n; j++) { const e = Math.hypot(a.place[i * 3] - b.place[j * 3], a.place[i * 3 + 1] - b.place[j * 3 + 1], a.place[i * 3 + 2] - b.place[j * 3 + 2]); if (e < d) { d = e; near = j; } } assert.ok(d < 5e-5, `${d} m`); assert.deepEqual([...b.color.slice(near * 3, near * 3 + 3), b.joint[near * 4], b.part[near]], [...a.color.slice(i * 3, i * 3 + 3), a.joint[i * 4], a.part[i]]); const p = S(a.shape, i * 6), q = S(b.shape, near * 6); assert.ok(Math.hypot(...p.map((v, k) => v - q[k])) < Math.hypot(...p) * 0.01); }
+  });
+  test('a broken file says what is wrong with it, whose it is, and what to do', async () => {
+    const good = await writeBlobs(file, file.blobs), says = async (bytes: Uint8Array<ArrayBuffer>, re: RegExp) => assert.rejects(readBlobFile(bytes, 'joe'), (e: Error) => { assert.match(e.message, /blobs of "joe"/); assert.match(e.message, re); assert.match(e.message, /Fix: /); return true; }), head = (change: (h: any) => void) => old(file, change);
+    await says(new Uint8Array([1, 2, 3]), /does not begin with "GBL2"/); await says(good.slice(0, 40), /cut off/); await says(good.slice(0, good.length - 900), /unpack/); await says(head((h) => { h.rest.length = 10; }), /rest has 10 numbers.*240/); await says(head((h) => { h.n = [5, 5]; }), /n is \[5,5\]/); await says(head((h) => { h.layout.pop(); }), /"part" is missing/); await says(head((h) => { h.sex = 'x'; }), /sex is "x"/);
+    const b = file.blobs, bad = { ...b, joint: b.joint.slice() }; bad.joint[0] = 99; await says(old({ ...file, blobs: bad }), /joint 99, and there are 80/);
+  });
+});
+
+describe('levels', () => {
+  test('are joined from neighbours: a quarter and a sixteenth, as tight as before, in the same place and colour', () => {
+    const b = inOrder(file.blobs), sum = (c: BlobColumns) => { let w = 0; const at = [0, 0, 0], col = [0, 0, 0]; for (let i = 0; i < c.n; i++) { const s = S(c.shape, i * 6), area = Math.sqrt(Math.max(0, s[0] * s[4] - s[1] * s[1] + s[0] * s[8] - s[2] * s[2] + s[4] * s[8] - s[5] * s[5])) * c.alpha[i]; w += area; for (let k = 0; k < 3; k++) { at[k] += area * c.place[i * 3 + k]; col[k] += area * c.color[i * 3 + k]; } } return { w, at: at.map((v) => v / w), col: col.map((v) => v / w) }; }, was = sum(b);
+    for (const many of [4, 16]) { const c = coarser(b, many), is = sum(c); assert.ok(c.n > b.n / many - 1 && c.n < (b.n / many) * 1.7, `${b.n} -> ${c.n} by ${many}`); assert.ok(is.w > was.w * 0.8 && is.w < was.w * 1.25, `cover ${is.w / was.w}`); for (let k = 0; k < 3; k++) { assert.ok(Math.abs(is.at[k] - was.at[k]) < 0.01); assert.ok(Math.abs(is.col[k] - was.col[k]) < 3); } for (let i = 0; i < c.n; i++) { assert.equal(c.weight[i * 4] + c.weight[i * 4 + 1] + c.weight[i * 4 + 2] + c.weight[i * 4 + 3], 255); assert.ok(Math.hypot(c.normal[i * 3], c.normal[i * 3 + 1], c.normal[i * 3 + 2]) > 120); } }
+  });
+  test('no blob of a coarser level lies inside a limb: both sides of a hand never become one', () => { const c = coarser(inOrder(file.blobs), 16), at = blobBody(file, 'doll').at; let deep = 0, all = 0; for (let i = 0; i < c.n; i++) { if (c.part[i] !== PART.hand) continue; const s = c.joint[i * 4] < J.rightShoulder ? 'left' : 'right', y = c.place[i * 3 + 1] - at[J[s + 'Hand'] * 3 + 1], z = c.place[i * 3 + 2] - at[J[s + 'Hand'] * 3 + 2]; all++; if (Math.hypot(y, z) < 0.018) deep++; } assert.ok(all > 8 && deep <= all * 0.1, `${deep} of ${all}`); });
+  test('give way to each other without a jump', () => {
+    let was = levelsAt(1000); assert.deepEqual(was, [{ level: 0, share: 1 }]); for (let ppm = 1000; ppm > 5; ppm *= 0.997) { const l = levelsAt(ppm), sum = l.reduce((s, x) => s + x.share, 0); assert.ok(Math.abs(sum - 1) < 1e-9 && l.length <= 2); for (const x of [...l, ...was]) { const a = l.find((q) => q.level === x.level)?.share ?? 0, b = was.find((q) => q.level === x.level)?.share ?? 0; assert.ok(Math.abs(a - b) < 0.03, `level ${x.level} at ${ppm.toFixed(1)}: ${b} -> ${a}`); } was = l; }
+    assert.deepEqual(was, [{ level: 2, share: 1 }]); assert.equal(levelsAt(200)[0].level, 0); assert.equal(levelsAt(200, 2)[0].level, 1);
+  });
+});
+
+describe('bending', () => {
+  test('the card gets the joints of the skeleton: a blob on one bone goes where that bone goes', () => {
+    const L = lab(3, true), p = L.people.add('man_denim_jacket', { at: [1, 2], facing: 70 }), soft = put(L, 'soft'), q = L.people.add('soft', { at: [1, 2], facing: 70 }); void p; q.act('wave'); L.run(1.5); const b = (q as any).body, c = b.blobs.cloud, at = (b.proto as Prototype).blobs!.at, W = b.root.children[0].matrixWorld as Matrix4, seen = new Set<number>();
+    for (let i = 0; i < c.n[0]; i += 7) { const x = blobAt(c, i), j = x.joints[0]; if (x.weights[0] < 0.99 || j >= N) continue; seen.add(j); const rel = new Vector3(...[0, 1, 2].map((k) => x.place[k] - at[j * 3 + k])), want = rel.applyMatrix4(b.bones[j].matrixWorld), got = new Vector3(...x.place).applyMatrix4(new Matrix4().fromArray(b.blobs.now, j * 16)).applyMatrix4(W); assert.ok(want.distanceTo(got) < 1e-3, `${JOINTS[j]}: ${want.distanceTo(got)}`); }
+    assert.ok(seen.size > 8, [...seen].map((j) => JOINTS[j]).join()); assert.ok(soft.blobs);
+  });
+  test('a run goes the same way whether somebody is a mesh or made of blobs', () => {
+    const go = (id: string) => { const L = lab(5, true); if (id === 'soft') put(L, 'soft'); const p = L.people.add(id, { at: [0, 0], facing: 0, seed: 'x', name: 'Joe' }); p.hold(slab(0, 0, 0, 0.04, 0.04, 0.2)); p.goTo([3, -4]); L.run(3); p.sit([3, 0.45, -5], 180); L.run(2.5); p.act('wave'); L.run(1); return [p.position.toArray(), spot(p, 'head').toArray(), spot(p, 'leftFoot').toArray(), p.busy].flat().map((v) => (typeof v === 'number' ? +v.toFixed(3) : v)); };
+    assert.deepEqual(go('soft'), go('man_denim_jacket'));
+  });
+  test('loose cloth hangs partly where it was a tenth of a second ago, and comes to rest', () => {
+    const L = lab(7, true); put(L, 'soft'); const p = L.people.add('soft', { at: [0, 0], facing: 0 }), b = (p as any).body.blobs, off = () => LATE.map((j, i) => { let d = 0; for (let k = 0; k < 16; k++) d = Math.max(d, Math.abs(b.now[(TIP + 1 + i) * 16 + k] - b.now[j * 16 + k])); return d; }), most = () => Math.max(...off());
+    assert.equal(b.cloud.joints, ALL); L.run(1); p.face(180); let far = 0; L.run(1, () => { far = Math.max(far, most()); }); assert.ok(far > 0.1, `turning: ${far}`); L.run(4); assert.ok(most() < 0.03, `at rest: ${most()}`);
+  });
+  test('faces speak, blink and smile with their joints', () => {
+    const k = new Skeleton80(base.rest), rest = () => { k.q.fill(0); for (let i = 0; i < N; i++) k.q[i * 4 + 3] = 1; k.t.fill(0); k.solve(); }; rest(); const y = (n: string) => k.P[J[n] * 3 + 1], x = (n: string) => k.P[J[n] * 3], shut = y('lipTop') - y('lipBottom'), corner = y('leftMouthCorner'), lid = y('leftLidTop');
+    assert.equal(grimace(k, {}), 0); assert.ok(grimace(k, { jawOpen: 0.4 }) > 0.3); k.solve(); assert.ok(y('lipTop') - y('lipBottom') > shut + 0.004); rest(); assert.ok(grimace(k, { viseme_PP: 1 }) < 0.01); k.solve(); assert.ok(y('lipTop') - y('lipBottom') < shut); rest(); grimace(k, { blinkLeft: 1 }); k.solve(); assert.ok(y('leftLidTop') < lid - 0.008); rest(); grimace(k, { smile: 1 }); k.solve(); assert.ok(y('leftMouthCorner') > corner + 0.003); assert.ok(Math.abs(x('leftMouthCorner') + x('rightMouthCorner')) < 0.002);
+  });
+});
+
+/** Puts somebody made of blobs into a world of tests. */
+function put(L: ReturnType<typeof lab>, id: string, o: Parameters<typeof doll>[2] = {}): Prototype { const p = softPerson(item(id), blobBody(doll(base.rest, base.hip, o), id)); L.g.assets.source.items[id] = item(id); L.g.assets.ready.set(id, p); return p; }
+const all = () => new Map([...clips.values()].flat().map((c) => [c.name, c]));
+
+describe('what is made from the blobs', () => {
+  test('the plain body for rays lies just below the skin everywhere, and is closed', () => {
+    const b = blobBody(file, 'doll'), s = shell(b.cloud, b.at), t = s.trunk; assert.ok(s.shape.I.length / 3 > 800 && s.shape.I.length / 3 < 2600, `${s.shape.I.length / 3} triangles`); assert.ok([...s.shape.P].every(Number.isFinite)); let out = 0, deep = 0, n = 0;
+    for (let i = 0; i < s.shape.P.length / 3; i++) { if (s.shape.J[i * 4] !== J.leftUpperLeg || s.shape.W[i * 4] < 0.99) continue; const a = b.at, r = Math.hypot(s.shape.P[i * 3] - a[J.leftUpperLeg * 3], s.shape.P[i * 3 + 2] - a[J.leftUpperLeg * 3 + 2]); if (r < 0.03) continue; n++; if (r > 0.086) out++; if (r < 0.05) deep++; } assert.ok(n > 20 && out === 0 && deep === 0, `${out} outside, ${deep} too deep of ${n}`);
+    assert.ok(t.wide.some((w) => Math.abs(w - 0.15) < 0.012), `trunk ${Math.max(...t.wide)}`); assert.ok(s.share[1] > s.share[2] && s.share[2] > s.share[3] && s.share[3] > 0); const p = softPerson(item('soft'), b), rays = standIn(p, all()); assert.ok(rays.geometry.index!.count / 3 > 600); assert.equal(rays.materials.length, 2);
+  });
+  test('arms keep off a belly, and slim people move as before', () => {
+    for (const belly of [0.12, 0.26]) {
+      const p = softPerson(item('x'), blobBody(doll(base.rest, base.hip, { belly }), 'x')), k = new Skeleton80(p.rest), c = all().get('m_idle_neutral_01')!; let most = 0, near = 9;
+      for (let t = 0; t < 4; t += 0.5) { k.q.fill(0); k.hips.fill(0); c.sample(t, 1, k.q); c.hips(t, 1, p.hip, k.hips); k.solve(); const was = k.P.slice(); elbowRoom(k, p.blobs!); for (const s of ['left', 'right']) for (const n of ['LowerArm', 'Hand']) { const j = J[s + n] * 3; most = Math.max(most, Math.hypot(k.P[j] - was[j], k.P[j + 1] - was[j + 1], k.P[j + 2] - was[j + 2])); if (n === 'LowerArm') near = Math.min(near, Math.abs(k.P[j] - k.P[J.spine * 3])); } }
+      if (belly < 0.2) assert.ok(most < 0.05, `slim: ${most}`); else assert.ok(near > 0.27 && most < 0.35, `elbows ${near} from the middle, moved ${most}`);
+    }
+  });
+  test('top, trousers and shoes are told apart, and a second one wears other clothes', () => {
+    const b = blobBody(file, 'doll'), c = b.cloud, seen = [0, 0, 0, 0]; let wrong = 0; for (let i = 0; i < c.n[0]; i++) { const x = blobAt(c, i); seen[x.code]++; if (x.part === PART.clothes && (x.color[0] > x.color[2]) !== (x.code === 1)) wrong++; } assert.ok(wrong < c.n[0] * 0.01, `${wrong} wrong`); assert.ok(seen.every((n) => n > 100)); assert.ok(b.mean[0]![0] > b.mean[0]![2] * 4 && b.mean[1]![2] > b.mean[1]![0] * 4);
+    const L = lab(2); put(L, 'soft'); const [p, q] = [0, 1].map((i) => L.people.add('soft', { at: [i, 0] })) as any[], d = (x: any) => x.body.blobs.dye.map((v: any) => v.toArray().map((y: number) => +y.toFixed(3)).join()).join(' '); assert.notEqual(d(p), d(q)); assert.ok(p.body.blobs.dye[0].x > 0.8 && p.body.blobs.dye[0].x < 1.2);
+  });
+  test('long hair hangs on a joint of its own', () => { const long = blobBody(doll(base.rest, base.hip, { hair: true }), 'x'), short = blobBody(file, 'x'); assert.ok(long.loose && !short.loose); let tips = 0; for (let i = 0; i < long.cloud.n[0]; i++) { const x = blobAt(long.cloud, i); if (x.part === PART.hair && x.joints.some((j, k) => j === TIP && x.weights[k] > 0.5)) tips++; } assert.ok(tips > 100); });
+  test('his own hands are measured for whoever closes them round a wheel', () => { const h = palmOf(softPerson(item('soft'), blobBody(doll(base.rest, base.hip, { count: 30000 }), 'soft'))); assert.ok(h.part.some((l) => l.length > 0)); assert.equal(h.kind, palmOf(base).kind); });
+  test('a face can be shown: then its head carries no mark', () => { const L = lab(4); put(L, 'soft'); for (const id of ['soft', 'man_denim_jacket']) { const p = L.people.add(id, { at: [0, 0] }) as any, marks = () => (p.body.blobs ? p.body.blobs.looks.filter((m: any) => m.userData.surface.face).length : p.body.meshes.filter((m: any) => m.material.userData.surface?.face).length); assert.ok(marks() > 0, id); p.body.masked = false; assert.equal(marks(), 0, id); p.body.masked = true; assert.ok(marks() > 0, id); } });
+});
+
+const soft = process.env.GC_GPU === 'swiftshader';
+describe('people made of blobs before the lens', { timeout: 900000 }, () => {
+  let s: any; before(async () => { s = await Stage.open(path.join(import.meta.dirname, 'games/blobs'), { gpu: soft ? 'swiftshader' : undefined, width: 640, height: 480 }); }); after(async () => { await s?.close(); });
+  const js = (fn: any, ...a: unknown[]): Promise<any> => s.page.evalWith({ timeout: 300000 }, fn, ...a);
+  const show = async (args: Record<string, string>, seconds = soft ? 0.5 : 1): Promise<void> => { await js((a: any) => { (globalThis as any).gecam.session.args = a; }, args); await s.call('begin', false, 1); await s.call('advance', seconds, soft ? 0.15 : 0.6); };
+  /** A texture of the G-buffer as numbers, one row after the other. */
+  const read = async (what: 'albedo' | 'velocity' | 'id' | 'depth'): Promise<{ w: number; h: number; at: (x: number, y: number) => number[] }> => {
+    const r = await js(async (what: string) => { const e = (globalThis as any).gecam.session.engine, t = e.renderer.backend.get(e.view.gbuffer[what]).texture, d = e.gpu.device, row = Math.ceil((t.width * 4) / 256) * 256, b = d.createBuffer({ size: row * t.height, usage: 9 }), enc = d.createCommandEncoder(); enc.copyTextureToBuffer({ texture: t, aspect: what === 'depth' ? 'depth-only' : 'all' }, { buffer: b, bytesPerRow: row }, [t.width, t.height]); d.queue.submit([enc.finish()]); await b.mapAsync(1); const u = new Uint8Array(b.getMappedRange()); let a = ''; for (let i = 0; i < u.length; i += 0x8000) a += String.fromCharCode(...u.subarray(i, i + 0x8000)); b.destroy(); return { w: t.width, h: t.height, row, data: btoa(a) }; }, what);
+    const b = Buffer.from(r.data, 'base64'), half = (h: number) => { const x = (h >> 10) & 31, m = h & 1023; return (h & 0x8000 ? -1 : 1) * (x ? 2 ** (x - 15) * (1 + m / 1024) : 2 ** -14 * (m / 1024)); }; return { w: r.w, h: r.h, at: (x, y) => { const k = y * r.row + x * 4; return what === 'albedo' ? [b[k], b[k + 1], b[k + 2]] : what === 'velocity' ? [half(b.readUInt16LE(k)), half(b.readUInt16LE(k + 2))] : what === 'id' ? [b.readUInt32LE(k)] : [b.readFloatLE(k)]; } };
+  };
+  /** Pixels of people, found by the material of what is there: neither the grey of the wall nor sky. */
+  const people = async () => { const id = await read('id'), a = await read('albedo'), rows: number[] = await js(() => { const e = (globalThis as any).gecam.session.engine, l: number[] = []; e.scene.traverse((o: any) => { if (o.isBlobs) l.push(...o.rows); else if (o.isSkinnedMesh && o.name !== 'rays') l.push(o.material.userData.gid); }); return l; }), set = new Set(rows), on: [number, number][] = []; for (let y = 0; y < id.h; y++) for (let x = 0; x < id.w; x++) if (set.has(id.at(x, y)[0] >>> 20)) on.push([x, y]); const mean = [0, 1, 2].map((k) => on.reduce((c, [x, y]) => c + a.at(x, y)[k], 0) / Math.max(1, on.length)); return { on, mean, w: id.w, h: id.h, id, a }; };
+
+  test('he fills the same pixels in the same colours as his mesh', async () => {
+    await show({ as: 'mesh' }); const m = await people(); await show({ as: 'blobs' }); const b = await people(), key = ([x, y]: [number, number]) => y * m.w + x, have = new Set(m.on.map(key)), both = b.on.filter((p) => have.has(key(p))).length, share = both / (m.on.length + b.on.length - both); assert.ok(m.on.length > 300, `${m.on.length} pixels of the mesh`); assert.ok(share > (soft ? 0.7 : 0.86), `${(share * 100).toFixed(0)} % of the pixels in common`);
+    for (let k = 0; k < 3; k++) assert.ok(Math.abs(m.mean[k] - b.mean[k]) < 14, `colour ${m.mean.map(Math.round)} as a mesh, ${b.mean.map(Math.round)} as blobs`);
+  });
+  test('is lit like his mesh', async () => { const light = async () => { const { data, width, height } = decodePng(await s.photo(undefined, 640, 480)); let t = 0, n = 0; for (let y = Math.round(height * 0.3); y < height * 0.8; y++) for (let x = Math.round(width * 0.45); x < width * 0.55; x++) { const i = (y * width + x) * 4; t += 0.3 * data[i] + 0.59 * data[i + 1] + 0.11 * data[i + 2]; n++; } return t / n; }; await show({ as: 'mesh' }); const m = await light(); await show({ as: 'blobs' }); const b = await light(); assert.ok(Math.abs(m - b) < 16, `brightness ${m.toFixed(0)} and ${b.toFixed(0)}`); });
+  test('what stands before him hides him, whole or half', async () => { await show({ do: 'stand' }); const all = (await people()).on, foot = Math.max(...all.map((p) => p[1])); await show({ do: 'gone' }); assert.equal((await people()).on.length, 0); await show({ do: 'behind' }); const half = (await people()).on; assert.ok(half.length > all.length * 0.3 && half.length < all.length * 0.75, `${half.length} of ${all.length}`); assert.ok(Math.max(...half.map((p) => p[1])) < foot - 8); });
+  test('two of them who hide each other: every pixel belongs to one, the nearer one in front', async () => { await show({ do: 'two' }); const { on, id } = await people(), who = new Map<number, number>(); for (const [x, y] of on) { const g = id.at(x, y)[0] & 0xfffff; who.set(g, (who.get(g) ?? 0) + 1); } const n = [...who.values()].sort((a, b) => b - a); assert.equal(n.length, 2); assert.ok(n[1] > n[0] * 0.15 && n[1] < n[0] * 0.8, n.join()); });
+  test('the shutter knows how fast he goes', async () => {
+    await show({ do: 'walk' }, 1.4); const { on } = await people(), v = await read('velocity'), z = await read('depth'), speed = await js(() => (globalThis as any).gecam.session.run.people.all[0].speed), P = await js(() => (globalThis as any).gecam.session.engine.view.camera.projectionMatrix.elements), all: number[] = on.map(([x, y]) => (v.at(x, y)[0] * ((0.05 * 130000) / (0.05 + z.at(x, y)[0] * 130000)) * 60) / P[0]);
+    assert.ok(Math.abs(percent(all, 0.5) - speed) < speed * 0.25, `${percent(all, 0.5).toFixed(2)} m/s in the picture, ${speed.toFixed(2)} on the ground`);
+  });
+  test('the recorder finds the face in the ids, unless it may be shown', async () => {
+    const faces = async () => { const { on, id, h } = await people(), rows: number[] = await js(() => { const e = (globalThis as any).gecam.session.engine; return Array.from({ length: 4096 }, (_, i) => i).filter((i) => e.table.ints[i * 16 + 8] & 64); }), set = new Set(rows), f = on.filter(([x, y]) => set.has(id.at(x, y)[0] >>> 20)); void h; return { f, on }; };
+    await show({}); const { f, on } = await faces(), top = Math.min(...on.map((p) => p[1])), foot = Math.max(...on.map((p) => p[1])); assert.ok(f.length > on.length * 0.03, `${f.length} of ${on.length}`); assert.ok(f.every(([, y]) => y < top + (foot - top) * 0.25)); await js(() => { (globalThis as any).gecam.session.run.people.all[0].body.masked = false; }); await s.call('advance', 0.1, 0.1); assert.equal((await faces()).f.length, 0);
+  });
+  test('the card bends blobs as the processor does', async () => {
+    await show({ do: 'walk' }, 1); const off: { most: number; n: number } = await js(async () => {
+      const e = (globalThis as any).gecam.session.engine, L = e.view.people, b = e.blobs.list[0], d = e.gpu.device, n = b.cloud.n[0], get = async (g: any) => { const c = d.createBuffer({ size: g.size, usage: 9 }), enc = d.createCommandEncoder(); enc.copyBufferToBuffer(g, 0, c, 0, g.size); d.queue.submit([enc.finish()]); await c.mapAsync(1); return c.getMappedRange(); }; L.only = 0; const p = e.view.settling; void p; await e.draw(); const recs = new Float32Array(await get(L.b.recs)), keys = new Uint32Array(await get(L.b.keys)), W = b.cloud.words, box = b.cloud.box, V = e.view.camera, M = b.matrixWorld.elements, vi = V.matrixWorldInverse.elements, P = V.projectionMatrix.elements, w = L.width, h = L.height, j = e.view.lighting.jitter; let most = 0, seen = 0;
+      for (let i = 0; i < n; i += 11) { if (keys[i] === 0xffffffff) continue; const o = i * 9, x = [0, 1, 2].map((k) => box[k] + ([W[o] & 65535, W[o] >>> 16, W[o + 1] & 65535][k] / 65535) * (box[k + 3] - box[k])), q = [0, 0, 0]; for (let k = 0; k < 4; k++) { const g = ((W[o + 8] >>> (8 * k)) & 255) / 255, m = ((W[o + 7] >>> (8 * k)) & 255) * 16; if (g) for (let r = 0; r < 3; r++) q[r] += g * (b.now[m + r] * x[0] + b.now[m + 4 + r] * x[1] + b.now[m + 8 + r] * x[2] + b.now[m + 12 + r]); } const a = [0, 1, 2].map((r) => M[r] * q[0] + M[4 + r] * q[1] + M[8 + r] * q[2] + M[12 + r]), v = [0, 1, 2].map((r) => vi[r] * a[0] + vi[4 + r] * a[1] + vi[8 + r] * a[2] + vi[12 + r]), px = w / 2 - j[0] + ((P[0] * w) / 2) * (v[0] / -v[2]), py = h / 2 - j[1] - ((P[5] * h) / 2) * (v[1] / -v[2]); most = Math.max(most, Math.hypot(recs[i * 12] - px, recs[i * 12 + 1] - py), Math.abs(recs[i * 12 + 2] + v[2]) * 100); seen++; } L.only = null; return { most, n: seen };
+    }); assert.ok(off.n > 800, `${off.n} blobs`); assert.ok(off.most < 0.05, `off by ${off.most} pixels or centimetres`);
+  });
+});

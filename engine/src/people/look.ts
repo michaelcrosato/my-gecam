@@ -77,6 +77,9 @@ export function blobLooks(hidden: boolean): readonly MeshStandardMaterial[] {
   let l = kinds.get(hidden); if (l) return l; const head = hidden ? { face: true } : {}, of = (name: string, surface: object): MeshStandardMaterial => { const m = new MeshStandardMaterial({ roughness: 0.7 }); m.name = `blobs ${name}`; Object.assign(m.userData, { surface, soft: true, fuzzy: true, keep: true, ground: 'flesh' }); return m; };
   const flesh = of('skin', { skin: true }), face = of('face', { skin: true, ...head }); l = [of('cloth', { sheen: 0.55 }), face, of('hair', { thin: 0.25, ...head }), of('mouth', { ...head }), face, flesh, flesh, of('shoes', {})]; kinds.set(hidden, l); return l;
 }
+const bare = new WeakMap<Material, Material>();
+/** The material of a head, eyes, hair or glasses as `masked` wants it: with the mark by which the recorder finds a face to hide, as the library makes them, or the same without it. */
+export function faceLook<T extends Material>(m: T, masked: boolean): T { if (masked) return m; let b = bare.get(m) as T | undefined; if (!b) { b = m.clone() as T; delete b.userData.gid; b.userData.surface = { ...m.userData.surface, face: false }; bare.set(m, b); } return b; }
 export function glasses(m: Maps): MeshStandardNodeMaterial { const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.25, metalness: 0.2, side: 2, alphaTest: 0.4 } as any); x.userData.cover = 0.3; return x; }
 
 /** Stands in for a person where only rays look: mirrors, shadows, bounced light. Never drawn. */

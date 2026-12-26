@@ -98,22 +98,26 @@ fn leave(s: Surface) -> vec3f {
 /// The same towards a lamp: thin things may be lit from behind, and skin softens its own shadow line.
 fn leaveTo(s: Surface, l: vec3f) -> vec3f {
   let f = mats[s.mat].flags; var q = s;
+  // People made of blobs have a plain body for rays that only comes near what one sees of them: its bumps must not throw spots on their skin, and light past their shadow line starts outside it.
+  if ((f & M_FUZZY) != 0u) { if (dot(s.ng, l) < -0.3) { q.ng = -s.ng; } return leave(q) + l * 0.05; }
   if (dot(s.ng, l) < 0.0) { q.ng = -s.ng; }
-  // People made of blobs have a plain body for rays that only comes near what one sees of them: its bumps must not throw spots on their skin.
-  return leave(q) + l * select(select(0.0, 0.02, (f & M_SKIN) != 0u), 0.05, (f & M_FUZZY) != 0u);
+  return leave(q) + select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u);
 }
 /// Light from one lamp sample without its shadow; diff leaves out the albedo. Both are divided by white.
 struct Shaded { diff: vec3f, spec: vec3f }
 fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   let m = mats[s.mat]; let raw = dot(s.n, ls.dir); let E = ls.li / frame.white;
   var o = Shaded(vec3f(0.0), vec3f(0.0));
+  let fuzzy = (m.flags & (M_FUZZY | M_SKIN)) == M_FUZZY; // cloth and hair of blobs: which way they look is only known roughly, so their shadow line is soft
   if (raw <= 0.0 || dot(s.ng, ls.dir) <= 0.0) {
+    if (fuzzy) { o.diff = E * max(raw + 0.15, 0.0) / (1.15 * PI); }
     if ((m.flags & M_SKIN) != 0u) { o.diff = E * max((raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145), vec3f(0.0)) / PI; } // blood glows past the shadow line
-    if (m.thin > 0.0) { o.diff = E * abs(raw) * m.thin / PI; } // leaves, curtains, lampshades lit from behind; a leaf's normal may point to the sun while its card points away
+    if (m.thin > 0.0) { o.diff = max(o.diff, E * abs(raw) * m.thin / PI); } // leaves, curtains, lampshades lit from behind; a leaf's normal may point to the sun while its card points away
     return o;
   }
   var nl = vec3f(raw);
   if ((m.flags & M_SKIN) != 0u) { nl = (raw + vec3f(0.18, 0.1, 0.07)) / vec3f(1.392, 1.21, 1.145); }
+  if (fuzzy) { nl = vec3f((raw + 0.15) / 1.15); }
   o.diff = E * nl / PI;
   let share = lampShare(s.rough); if (share > 0.0) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw * share; }
   if (m.sheen > 0.0) { let h = normalize(v + ls.dir); o.spec += E * raw * m.sheen * pow(1.0 - max(dot(s.n, h), 0.0), 3.0) * 0.12 * max(s.albedo, vec3f(0.1)); }

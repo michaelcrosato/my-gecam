@@ -106,7 +106,7 @@ export class Engine {
   private freeView = () => {};
   private build(model: CameraModel, [w, h]: [number, number]): void {
     const { value, free } = this.gpu.owned(() => new View(this.renderer, this.gpu, model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format));
-    this.view = value; this.freeView = () => { value.people.free(); free(); };
+    this.view = value; this.freeView = free;
   }
   /** For machines that cannot keep up: a smaller picture and fewer rays from now on. Call between runs only, parts hold on to the view. */
   lighten(): void {

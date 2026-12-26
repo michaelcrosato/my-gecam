@@ -249,16 +249,16 @@ interface Seen { b: Blobs; rect: [number, number, number, number]; near: number;
 
 /** Draws the people made of blobs for one camera. */
 export class BlobLayer {
-  /** Blobs that one picture may take; if there are more, everybody gets a coarser level. */
-  readonly room: number;
-  /** Pixels per metre count for less on weak machines. */
+  /** Blobs that one picture may take, by its size; if there are more, everybody gets a coarser level. */
+  room = 0;
+  /** On weak machines a level gives way to the next this much earlier. */
   readonly coarser: number;
   /** For looking at one level by itself. */
   only: number | null = null;
   /** Of the last picture: people, blobs looked at, turns taken. */
   readonly stats = { people: 0, blobs: 0, turns: 0 };
   private gpu: Gpu;
-  private width: number; private height: number;
+  private width = 0; private height = 0;
   private passes: { skin: ComputePass; count: ComputePass; total: ComputePass; place: ComputePass; tidy: ComputePass } | null = null;
   private pipes: { blend: GPURenderPipeline | null; resolve: GPURenderPipeline | null } = { blend: null, resolve: null };
   private make: { blend: GPURenderPipelineDescriptor; resolve: GPURenderPipelineDescriptor } | null = null;
@@ -272,7 +272,7 @@ export class BlobLayer {
   /** Where everybody was in this camera's last picture, and how it saw. */
   private was = new WeakMap<Blobs, Matrix4>(); private view = new Matrix4(); private scale = [1, 1]; private fresh = true;
 
-  constructor(gpu: Gpu, width: number, height: number, low: boolean) { this.gpu = gpu; this.width = width; this.height = height; this.room = low ? 50000 : 240000; this.coarser = low ? 2 : 1; }
+  constructor(gpu: Gpu, low: boolean) { this.gpu = gpu; this.coarser = low ? 2 : 1; gpu.also(() => this.free()); }
 
   /** After a cut nobody has come from anywhere. */
   cut(): void { this.fresh = true; }
@@ -298,8 +298,8 @@ export class BlobLayer {
   /** Rooms on the card for so many blobs and people. */
   private hold(slots: number, people: number): void {
     const { gpu } = this, W = this.width, H = this.height, use = GPUTextureUsage.RENDER_ATTACHMENT | GPUTextureUsage.TEXTURE_BINDING, S = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC, U = GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST, put = (k: string, bytes: number, usage = S): void => { this.b[k]?.destroy(); this.b[k] = gpu.buffer('blobs ' + k, bytes, usage); this.groups = null; };
-    if (!this.t.color) { for (const k of ['color', 'turn', 'move']) this.t[k] = gpu.texture('blobs ' + k, W, H, 'rgba16float', { usage: use }); this.t.ids = gpu.texture('blobs ids', W, H, 'r32uint', { usage: use }); put('see', 32, U); }
-    if (slots > this.slots) { this.slots = Math.min(this.room + 4096, Math.max(slots, this.slots * 2, 16384)); put('recs', this.slots * 48); put('keys', this.slots * 4); put('order', this.slots * 4); put('chunks', (Math.ceil(this.slots / GROUP) + MOST * 2) * 16); }
+    if (!this.t.color) { this.groups = null; for (const k of ['color', 'turn', 'move']) this.t[k] = gpu.texture('blobs ' + k, W, H, 'rgba16float', { usage: use }); this.t.ids = gpu.texture('blobs ids', W, H, 'r32uint', { usage: use }); if (!this.b.see) put('see', 32, U); }
+    if (slots > this.slots) { this.slots = Math.max(slots, Math.min(this.room + 4096, this.slots * 2), 16384); put('recs', this.slots * 48); put('keys', this.slots * 4); put('order', this.slots * 4); put('chunks', (Math.ceil(this.slots / GROUP) + MOST * 2) * 16); }
     if (people > this.people) { this.people = Math.min(MOST, Math.max(people, this.people * 2, 4)); const n = this.people; put('hist', n * BUCKETS * 4); put('sums', (n * BUCKETS) / 64); put('bases', n * 16); put('draws', n * 16, S | GPUBufferUsage.INDIRECT); put('items', n * 2 * 224); put('who', n * 256, U); }
   }
 
@@ -325,7 +325,9 @@ export class BlobLayer {
 
   /** Draws everybody into the G-buffer. The solid world must be in it already. */
   draw(enc: GPUCommandEncoder, store: BlobStore, to: Target): void {
-    const { camera, jitter } = to, W = this.width, H = this.height, P = camera.projectionMatrix.elements, sx = (P[0] * W) / 2, sy = (P[5] * H) / 2, jx = W / 2 - jitter[0], jy = H / 2 - jitter[1], view = V.copy(camera.matrixWorldInverse), fresh = this.fresh;
+    const { camera, jitter } = to, W = to.albedo.width, H = to.albedo.height, P = camera.projectionMatrix.elements, sx = (P[0] * W) / 2, sy = (P[5] * H) / 2, jx = W / 2 - jitter[0], jy = H / 2 - jitter[1], view = V.copy(camera.matrixWorldInverse), fresh = this.fresh;
+    // The picture may have got another shape since the last one.
+    if (W !== this.width || H !== this.height) { for (const k in this.t) this.t[k].destroy(); this.t = {}; this.width = W; this.height = H; this.room = Math.round(Math.min(240000, W * H * 0.55) * (this.coarser > 1 ? 0.6 : 1)); }
     if (fresh) { this.view.copy(view); this.scale = [sx, sy]; this.fresh = false; }
     const seen = this.look(store.list, view, sx, sy, jx, jy); this.stats.people = seen.length; this.stats.blobs = this.stats.turns = 0;
     if (seen.length) this.paint(enc, store, to, seen, view, [sx, sy, jx, jy], fresh);
