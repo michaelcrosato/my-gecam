@@ -66,7 +66,7 @@ export class Couch {
     this.page = new Join({ root: o.root, sound: o.sound, way, controls: s.spec.controls, style: padStyle(input), back: () => done(o.back), start: (devices) => done(() => {
       // The extras of a DualSense rest meanwhile: they read one controller past the browser, and here everybody has his own.
       this.devices = devices; void input.dualsense.disable();
-      s.sit(way.key, { count: devices.length, plan: devices.map((d) => ({ input: inputFor(s.spec, d, { like: input, storageKey: `gecam-input:${s.spec.title}` }) })) }); o.start();
+      s.sit(way.key, { count: devices.length, plan: devices.map((d) => ({ input: inputFor(s.spec, d, { like: input }) })) }); o.start();
     }) });
   }
   /** One plays alone again, and his controller has its extras back: always where he has allowed them once for all games, otherwise if he has switched them on here. */

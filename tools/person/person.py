@@ -198,7 +198,7 @@ def soften(s, p, steps=1450, many=MANY):
     """the finest level: blobs on the surface, sharpened against every photograph  ->  numbers of each blob, standing as photographed"""
     import torch
     torch.set_num_threads(THREADS)
-    from blobs import HAIR, MOUTH, Atlas, Blobs, Target, in_motion, scatter, sharpen
+    from blobs import FACE, HAIR, MOUTH, Atlas, Blobs, Target, in_motion, scatter, sharpen
     a = Atlas(s, p)
     say('   parts: ' + ', '.join(f'{n} {(a.part == k).mean():.0%}' for k, n in enumerate(('clothes', 'face', 'hair', 'mouth', 'lid', 'hand', 'skin', 'shoes')) if (a.part == k).any()))
     tri = s.place[s.I]
@@ -212,17 +212,24 @@ def soften(s, p, steps=1450, many=MANY):
     dense, tear = (a.dense[t] * w).sum(1), (a.tear[t] * w).sum(1)
     size = gap * np.sqrt(dense) * 0.62
     most = np.log(np.maximum((a.largest[t] * w).sum(1), 1.05 * gap * 0.62) / size)  # never so small that the skin has holes
-    B = Blobs(x, N, size, color, low=np.minimum(-1.6 + 1.3 * np.clip((tear - 1.15) / 0.5, 0, 1), most - 0.3), high=np.minimum(most, 1.0))
     targets = []
     for v, W in zip(p.views, p.W):
         hit = v.face >= 0
         weight = np.zeros(v.face.shape, np.float32)
         weight[hit] = (W[tri[v.face[hit]]] * v.bary[hit]).sum(1)
         targets.append(Target(v.c, v.on, weight * (1 - v.lost), np.maximum(v.cover, v.lost), own=None if v.only is None else torch.from_numpy(v.only[f].astype(np.float32))))
-    B.both[:] = torch.from_numpy(a.part[t[np.arange(len(t)), w.argmax(1)]] == HAIR)
+    of = a.part[t[np.arange(len(t)), w.argmax(1)]]
     poses = in_motion(s, a, p, f, w)
     say(f'   {len(f)} blobs, {np.percentile(gap, 5) * 1000:.1f} to {np.percentile(gap, 95) * 1000:.1f} mm apart, against {len(targets)} photographs and {len(poses)} pictures in motion')
-    sharpen(B, targets + poses, steps, say)
+    for seed in (3, 4):
+        B = Blobs(x, N, size, color, low=np.minimum(-1.6 + 1.3 * np.clip((tear - 1.15) / 0.5, 0, 1), most - 0.3), high=np.minimum(most, 1.0))
+        B.both[:] = torch.from_numpy(of == HAIR)
+        sharpen(B, targets + poses, steps, say, seed=seed)
+        with torch.no_grad():
+            thin = thinned(x[of == FACE], x, B()[0].numpy())
+        if thin < 0.04:
+            break
+        say(f'   {thin:.0%} of the dense places of the face have lost their blobs' + (': once more' if seed == 3 else ' again: look at the mouth'))
     with torch.no_grad():
         x, S, alpha, color = (v.numpy().astype(np.float64) for v in B())
     born = B.born.numpy()
@@ -235,6 +242,14 @@ def soften(s, p, steps=1450, many=MANY):
     return {k: np.concatenate([m[k] for m in more]) for k in out}, a
 
 
+def thinned(places, before, after, reach=0.007):
+    """Once in some thirty people the blobs round the lips were gone after the sharpening, for a reason I have not found; the same start came out whole the next time.
+    ->  the share of closely covered places that have kept less than a third of what lay round them (5 % then; 0 to 2 % in everybody else)"""
+    was, now = (cKDTree(q).query_ball_point(places, reach, return_length=True) for q in (before, after))
+    dense = was >= 6
+    return float((now[dense] < 0.35 * was[dense]).sum() / max(dense.sum(), 1500))  # dark glasses and a chin strap leave few such places
+
+
 def discs(x, n, size, color, W, part, rough, alpha=0.95):
     """flat round blobs, made by hand"""
     size = np.broadcast_to(size, len(x))[:, None, None]
@@ -245,7 +260,7 @@ def discs(x, n, size, color, W, part, rough, alpha=0.95):
 def mouth(s, p, a, inside, flesh=460, teeth=80):
     """What one sees when it opens: a dark hole behind the lips and two pale rows in it. No photo looked in there, so the bending may have left it crooked: it is the
     mouth of the library's head as it was made, carried along with the lips."""
-    from blobs import MOUTH, ROUGH, SPEAKING, moved, scatter
+    from blobs import MOUTH, ROUGH, SKIN, SPEAKING, moved, scatter
     if inside.sum() < 20:
         return []
     J, I, X, third = s.body.J, s.place[s.I], s.first, np.full((1, 3), 1 / 3)
@@ -301,14 +316,16 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
     d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
     W = on_surface(s, a, f, w)[0]
     size, ok = np.minimum(size, 0.6 * d), (d > 0.0025) & (x[:, 2] < skin(x) - 0.002) & behind(x, W)  # nothing may stick out through the skin
-    out = [discs(x[ok], n[ok], size[ok], color[ok], W[ok], MOUTH, ROUGH[MOUTH])]
+    # MOUTH shows only while the mouth is open. What lies deeper is always there: seen from half aside there is a slit between shut lips now and then, and it must not show the wall behind.
+    kind = np.where(skin(x) - x[:, 2] > 0.008, SKIN, MOUTH)
+    out = [discs(x[ok], n[ok], size[ok], color[ok], W[ok], kind[ok], ROUGH[MOUTH])]
     # and darkness behind it all, or one looks through at the back of the head from inside
     bone = np.eye(len(J))
     x = lip + step + np.stack(np.meshgrid(np.linspace(-0.022, 0.022, 10), np.linspace(-0.022, 0.012, 8), [-0.034]), -1).reshape(-1, 3)
     d, _ = cKDTree(s.X[(a.name == 'head') & (a.exposed > 0.1)]).query(x)
     W = np.repeat(0.5 * (bone[J['head']] + bone[J['jaw']])[None], len(x), 0).astype(np.float32)
     ok = (d > 0.006) & (x[:, 2] < skin(x) - 0.012) & behind(x, W)
-    out.append(discs(x[ok], np.repeat([[0, 0, 1.0]], ok.sum(), 0), 0.0042, np.repeat([[0.075, 0.03, 0.028]], ok.sum(), 0), W[ok], MOUTH, ROUGH[MOUTH]))
+    out.append(discs(x[ok], np.repeat([[0, 0, 1.0]], ok.sum(), 0), 0.0042, np.repeat([[0.075, 0.03, 0.028]], ok.sum(), 0), W[ok], SKIN, ROUGH[MOUTH]))
     # the teeth, spread evenly over what faces the lips; the library lets the lower ones hang half on the skull: here each row is one piece
     rng = np.random.default_rng(5)
     for row, W, up in ((hangs <= 0.1, bone[J['head']], lift), (hangs > 0.1, 0.25 * bone[J['head']] + 0.75 * bone[J['jaw']], 0)):
@@ -343,9 +360,10 @@ def lids(s, p, a, many=26, skin=150):
     if 'eyes' not in s.names:
         return out
     front = Camera(0, 900, 400, 5000, middle=(s.joints[J['leftEye']] + s.joints[J['rightEye']]) / 2 + [0, 0, 0.03])
-    face, bary, _ = s.seen(front)
+    bare_ = np.isin(np.array(s.names)[s.V['part'][s.I[:, 0]]], ('head', 'eyes'))  # as if no strand of hair and no glasses hung before the eyes
+    face, bary, _ = s.seen(front, only=bare_)
     name = np.array([*s.names, ''])[np.where(face >= 0, s.V['part'][s.I[face, 0]], -1)]
-    look, up = p.picture(front)[0], s.normals()
+    look, up = p.picture(front, only=bare_)[0], s.normals()
     for side in ('left', 'right'):
         ball = (name == 'eyes') & (a.W[s.place[s.I[face, 0]], J[side + 'Eye']] > 0.5)
         cols = np.nonzero(ball.sum(0) > 6)[0]
@@ -373,10 +391,10 @@ def shaded(s, p, a, side, many):
     J, t, X = s.body.J, s.place[s.I], s.X
     down, eye = a.W[:, J[side + 'LidTop']], s.joints[J[side + 'Eye']]
     head = a.name == 'head'
-    strip = np.nonzero((down[t].min(1) > 0.03) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
+    strip = np.nonzero((down[t].max(1) > 0.3) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
     away = np.linalg.norm((X - eye)[:, :2], axis=1)
-    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (np.abs(X[:, 2] - eye[2]) < 0.035) & (a.exposed > 0.2)
-    if len(strip) < 8 or beside.sum() < 12:
+    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (np.abs(X[:, 2] - eye[2]) < 0.05) & (a.exposed > 0.2)
+    if len(strip) < 4 or beside.sum() < 6:
         return []
     c = p.color[beside]
     tone = np.median(c[c.mean(1) >= np.median(c.mean(1))], 0)  # the brighter half of the skin around it
@@ -432,7 +450,7 @@ HELP = """One person of the library, or one sentence -> somebody who looks like 
 
   python tools/person/setup.py                                       once: networks and packages (2.5 GB, no account, no graphics card)
   python tools/person/person.py man_checked_shirt                    somebody of the library, as photographs of a real person in those clothes
-  python tools/person/person.py "a stout trucker of 55, quilted waistcoat, cap" --id trucker_joe      somebody new
+  python tools/person/person.py "a stout man of 55, a trucker, quilted waistcoat, cap" --id trucker_joe      somebody new
   python tools/person/person.py look trucker_joe                     the check pictures again          (pack: the file; blobs: the blobs, from the photographs that are there)
 
   --id name      what the new person is called          --body id      which body of the library to start from (else the closest in sex, age, build and outline)
@@ -486,7 +504,20 @@ def faithful(s, p):
             for _ in range(5):  # softly, or the cloth gets stains
                 hue, some = p.beside @ hue, p.beside @ some
             k[on] = min(dim, 1) * (f / dim) ** (hue / np.maximum(some, 1e-6))[on][:, None]
-    say('   light times: ' + ', '.join(f'{n} {np.round(np.median(k[m], 0), 2)}' for n, m in (('face', part == 'head'), ('kit', kit), ('hat', hat), ('cloth', plain), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (np.median(k[m], 0) != 1).any()))
+    # Fair and grey hair comes out darker as a rule, and then the blonde is none. Brown and black may differ: nobody sees it.
+    bun, top, face = part == 'hair', s.joints[J['browMiddle']], np.median(p.lib[near], 0) if near.sum() > 60 else np.array([0.75, 0.6, 0.52])
+    crown = (part == 'head') & ~hat & ((s.X[:, 1] > top[1] + 0.02) | (s.X[:, 2] < top[2] - 0.09)) & (s.X[:, 1] > top[1] - 0.12)
+    sure = bun if bun.sum() > 200 else crown & (s.X[:, 1] > top[1] + 0.07)
+    own = np.median(p.lib[sure], 0) if sure.any() else face
+    to_face, to_hair = (np.linalg.norm(p.lib - c, axis=1) for c in (face, own))
+    w = np.where(bun, 1, np.where(crown, np.clip(0.5 + 1.5 * (to_face - to_hair) / np.maximum(to_face + to_hair, 0.02), 0, 1), 0))
+    for _ in range(3):
+        w = np.where(bun | crown, p.beside @ w, 0)
+    seen = (w > 0.7) & (p.known > 0.5)
+    if np.linalg.norm(own - face) > 0.07 and light(own) @ [0.2126, 0.7152, 0.0722] > 0.08 and seen.sum() > 200:
+        a, b = np.median(old[seen], 0), np.median(new[seen], 0)
+        k = k ** (1 - w[:, None]) * np.clip(((a + 0.006) / (b + 0.006)) ** 0.7, 0.7, 1.9) ** w[:, None]  # in place of what the face got
+    say('   light times: ' + ', '.join(f'{n} {np.round(np.median(k[m], 0), 2)}' for n, m in (('hair', w > 0.7), ('face', part == 'head'), ('kit', kit), ('hat', hat), ('cloth', plain), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (np.median(k[m], 0) != 1).any()))
     return k
 
 
@@ -579,6 +610,7 @@ def make(what, **flags):
     s = Surface(unpack(w['base'], work), stand())
     p = paint_all(s, work, adults.said(who, w['age'], w['note']), dressed)
     (work / 'painted.pkl').write_bytes(pickle.dumps((s, p), protocol=5))
+    s, p = pickle.loads((work / 'painted.pkl').read_bytes())  # on from what was kept, so that `blobs` later on starts from the very same
     d = {**s.body.data, 'age': w['age'], **({} if dressed else {'wear': 'civil'})}
     size, n = finish(id, s, p, {'id': id})
     (HOME / 'out' / id / 'entry.json').write_text(json.dumps({id: {'kind': 'person', 'about': w['about'], 'tags': w['tags'], 'files': {'blobs': f'people/{id}.blobs'}, 'bytes': size, 'data': d, 'licence': 'MIT', 'author': 'gecam; body: Microsoft Rocketbox',

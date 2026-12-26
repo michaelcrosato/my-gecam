@@ -35,7 +35,7 @@ const PLAIN = new Color(1, 1, 1), insideOf = uniform(PLAIN.clone()).onObjectUpda
 
 interface Kit { id: string; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; /** Distant ones, drawn together, page by page. */ pages: Pool[]; coat: Material | null; crew: CrewModel[]; /** The rider of a motorcycle as a plain shape. */ rider: BufferGeometry | null; /** The arms of its driver, and how each kind of hand suits the wheel. */ arm: ArmModel | null; ease: Map<string, Ease>; /** The steering wheel as hands feel it, with a round rim, and the gear lever, cut out of the cabin. */ wheelAt: Wheel | null; stick: BufferGeometry | null; /** Its windscreen, and the body without wipers, made when it first rains. */ pane: Pane | null; bare?: BufferGeometry | null }
 /** Distant ones of one kind, all in one go. */
-interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; number: InstancedMesh | null; rider: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number }
+interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; number: InstancedMesh | null; rider: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number; /** Has the card all it needs of it? */ ready: boolean }
 
 const EMIT: Record<string, { color: [number, number, number]; nits: number; beam?: 1 | -1 }> = {
   head: { color: [1, 0.86, 0.66], nits: 52000, beam: 1 }, tail: { color: [1, 0.035, 0.015], nits: 900 }, brake: { color: [1, 0.035, 0.015], nits: 7500 }, reverse: { color: [1, 0.9, 0.74], nits: 7000 }, indicator_l: { color: [1, 0.36, 0.03], nits: 7500 }, indicator_r: { color: [1, 0.36, 0.03], nits: 7500 },
@@ -83,6 +83,8 @@ class Shell {
   car: Car | null = null;
   /** Pictures until it may be seen: its place in the last picture must be known first. */
   hidden = 1;
+  /** Has the card all it needs of it? The first of its kind in a running game takes a moment, and the simple model stands in for it. */
+  ready = true;
   dents = 0;
   private own: BufferGeometry[] = [];
   private paintMat: MeshStandardNodeMaterial;
@@ -261,7 +263,8 @@ export class Fleet {
     for (const p of k.pages) if (p.free.length) return p; let left = 0; for (const c of this.v.all) if (!c.gone && c.look === k.id && (this.modes.get(c)?.slot ?? -1) < 0) left++;
     const P = k.model.parts, size = Math.max(28, left), make = (g: BufferGeometry, m: Material): InstancedMesh => { const i = new InstancedMesh(g, m, size); i.instanceMatrix.setUsage(DynamicDrawUsage); i.frustumCulled = false; i.userData.solid = false; i.userData.rays = false; i.name = 'far ' + k.id; for (let n = 0; n < size; n++) i.setMatrixAt(n, parked); this.v.g.scene.add(i); return i; };
     const old = k.coat as MeshStandardNodeMaterial | null, paint = old ?? new MeshStandardNodeMaterial({ roughness: 0.16, metalness: 0, color: 0xffffff }), [cw, ch] = Liveries.SIZE, many = !!k.data.livery && this.liveries.ready(); if (!old) { k.coat = paint; if (k.paintMap) paint.map = k.paintMap; paint.colorNode = mix(many ? texture(this.liveries.sheet!, uv().mul(vec2(cw, ch)).add(attribute('cell', 'vec2'))).rgb : k.paintMap ? texture(k.paintMap, uv()).rgb : vec3(1), MUD.mul(2.2), clampN(film.mul(0.55), 0, 0.5)); if (k.wear && k.wear !== 'crashed') { const w = aged(k.wear, paint.colorNode, float(0.5), float(0), true); paint.colorNode = w.color; paint.roughnessNode = w.rough; } } let skin = P.get('far_paint') ?? P.get('paint')!; if (many) { skin = skin.clone(); const at = new InstancedBufferAttribute(new Float32Array(size * 2), 2); at.setUsage(DynamicDrawUsage); skin.setAttribute('cell', at); } const a = make(skin, paint); a.instanceColor = new InstancedBufferAttribute(new Float32Array(size * 3).fill(0.4), 3); a.instanceColor.setUsage(DynamicDrawUsage);
-    const g = P.get('far_glass'), dark = (k.pages[0]?.glass?.material as Material | undefined) ?? new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06 }), page: Pool = { paint: a, shell: make(P.get('far_shell') ?? P.get('shell')!, k.shell), glass: g ? make(g, dark) : null, number: this.farNumbers(k, make, size), rider: k.rider ? make(k.rider, k.crew[0].material) : null, free: Array.from({ length: size }, (_, i) => i), used: new Uint8Array(size), size, age: 0 }; k.pages.push(page); return page;
+    const g = P.get('far_glass'), dark = (k.pages[0]?.glass?.material as Material | undefined) ?? new MeshStandardMaterial({ color: 0x07090a, roughness: 0.06 }), page: Pool = { paint: a, shell: make(P.get('far_shell') ?? P.get('shell')!, k.shell), glass: g ? make(g, dark) : null, number: this.farNumbers(k, make, size), rider: k.rider ? make(k.rider, k.crew[0].material) : null, free: Array.from({ length: size }, (_, i) => i), used: new Uint8Array(size), size, age: 0, ready: true }; k.pages.push(page);
+    const e = this.v.g.engine, soon = e.opening || !e.expect ? [] : [page.paint, page.shell, page.glass, page.number, page.rider].flatMap((i) => (i ? [e.expect(i)] : [])); if (soon.length) { page.ready = false; void Promise.all(soon).then(() => { page.ready = true; }); } return page;
   }
   private farNumbers(k: Kit, make: (g: BufferGeometry, m: Material) => InstancedMesh, size: number): InstancedMesh | null { const s0 = this.skin(k), m0 = s0 && this.numbers.material; return s0 && m0 ? make(Numbers.room(s0.clone(), size), m0) : null; }
   /** The lowest free place, so that only as many are drawn as there are. */
@@ -283,25 +286,26 @@ export class Fleet {
     let given = 0; const heads: Car[] = [];
     for (const c of order) {
       const k = this.kit(c.look), off = c.away; if (!k) continue; const m = this.mode(c), want = off < (m.shell ? FAR : NEAR) && given < MOST + driven.length, mine = played(c); if (want) given++;
-      if (want && !m.shell) { const i = this.spare.findIndex((s) => s.kit === k), s = i >= 0 ? this.spare.splice(i, 1)[0] : new Shell(k, this); s.give(c, this); m.shell = s; c.fresh.length = 0; }
+      if (want && !m.shell) { const i = this.spare.findIndex((s) => s.kit === k), s = i >= 0 ? this.spare.splice(i, 1)[0] : new Shell(k, this); s.give(c, this); m.shell = s; c.fresh.length = 0; const soon = i < 0 && !mine && !e.opening ? e.expect?.(s.group) : null; if (soon) { s.ready = s.group.visible = false; void soon.then(() => { s.ready = s.group.visible = true; }); } }
       if (m.shell) {
         const s = m.shell; if (c.jumped) { s.hidden = Math.max(s.hidden, 1); s.show(false); }
-        s.near = off < 30; if ((v.tick + c.object.id) % 20 === 0 || s.hidden > 0) s.manned = v.manned(c); if (mine) { const p = c.data.points.eye_driver; if (p) at.set(p[0], p[1], p[2]).applyQuaternion(c.object.quaternion).add(c.object.position); s.inside = !!p && eyes.some((y) => at.distanceTo(y.p) < OWN_EYES); } s.eyes3 = eyes.map((y) => y.p); s.update(this.time, mine, dark); if (s.hidden > 0 && --s.hidden === 0) { s.show(true); if (m.slot >= 0) this.leave(m); }
+        s.near = off < 30 || !s.ready; if ((v.tick + c.object.id) % 20 === 0 || s.hidden > 0) s.manned = v.manned(c); if (mine) { const p = c.data.points.eye_driver; if (p) at.set(p[0], p[1], p[2]).applyQuaternion(c.object.quaternion).add(c.object.position); s.inside = !!p && eyes.some((y) => at.distanceTo(y.p) < OWN_EYES); } s.eyes3 = eyes.map((y) => y.p); s.update(this.time, mine, dark); if (s.ready && s.hidden > 0 && --s.hidden === 0) { s.show(true); if (m.slot >= 0) this.leave(m); }
         if (mine) { s.cockpit ??= new Cockpit(s, v); s.cockpit.update(c, dt, dark, s.inside); } else s.cockpit?.hide();
-        if (!want) { // going away: the simple model takes its place inside the old one first
+        if (!want && !s.ready) { s.take(this.limbo); this.spare.push(s); m.shell = null; } // gone before it was there: the simple one never left
+        else if (!want) { // going away: the simple model takes its place inside the old one first
           if (m.swap === 0) { this.sit(c, m, k, small); m.swap = 1; } else if (m.swap === 1) { this.put(m.page!, m.slot, tmp.compose(c.object.position, c.object.quaternion, one), c); m.swap = 0; m.far = true; s.take(this.limbo); this.spare.push(s); m.shell = null; }
           continue;
         }
-        m.swap = 0; if (m.slot >= 0 && s.hidden === 0) this.leave(m); // turned back at the edge of the range
+        else { m.swap = 0; if (m.slot >= 0 && s.hidden === 0) this.leave(m); } // turned back at the edge of the range
       }
-      if (!m.shell || m.slot >= 0) {
+      if (!m.shell || m.slot >= 0 || !m.shell.ready) {
         if (off > 1700) { if (m.slot >= 0) this.leave(m); continue; }
         if (m.slot < 0) { this.sit(c, m, k, tiny); m.far = true; m.still = false; } else if (!m.still || !c.body.asleep || c.jumped) { this.put(m.page!, m.slot, tmp.compose(c.object.position, c.object.quaternion, c.jumped ? tiny : one), c); m.still = c.body.asleep > 0 && !c.jumped; }
         if (off < 420 && c.lights !== 'off') heads.push(c);
       }
     }
     this.distant(order, dark); this.beamsFor(heads); this.forRays(order, played, dt); for (const c of order) c.jumped = false;
-    for (const k of this.kits.values()) for (const p of k?.pages ?? []) { let n = 0; for (let i = 0; i < p.size; i++) if (p.used[i]) n = i + 1; if (n && p.age++ === 0) n = p.size; /* the first picture reserves room for all */ for (const i of [p.paint, p.shell, p.glass, p.number, p.rider]) if (i) { i.count = n; i.visible = n > 0; } }
+    for (const k of this.kits.values()) for (const p of k?.pages ?? []) { let n = 0; for (let i = 0; i < p.size; i++) if (p.used[i]) n = i + 1; if (n && p.age++ === 0) n = p.size; /* the first picture reserves room for all */ for (const i of [p.paint, p.shell, p.glass, p.number, p.rider]) if (i) { i.count = n; i.visible = n > 0 && p!.ready; } }
   }
   /** One mesh for each car that is near enough to throw a shadow or show in a mirror. */
   private forRays(list: readonly Car[], played: (c: Car) => boolean, dt: number): void {

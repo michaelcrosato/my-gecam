@@ -5,10 +5,13 @@ import type { Surface } from '../contract.ts';
 const { attribute, normalMap, texture, uv, varying, vec2, vec3, float, screenCoordinate, uniform, fract, dot } = TSL as any;
 export type MarkKind = 'bullet' | 'crack' | 'scorch' | 'blood' | 'footprint' | 'skid' | 'oil';
 
+/** What a game asks for, and the steps of people and players: these have places of their own, or a minute of walking about would wipe out the tracks that a game has laid. */
+type Kind = MarkKind | 'step';
+
 /** Cells of the sheet (4 x 4), usual size in metres, how many may exist, roughness and lacquer-like wetness. */
-const KINDS: Record<MarkKind, { cells: number[]; size: number; room: number; rough: number }> = {
+const KINDS: Record<Kind, { cells: number[]; size: number; room: number; rough: number }> = {
   bullet: { cells: [0, 1, 2], size: 0.085, room: 120, rough: 0.95 }, crack: { cells: [5, 6], size: 0.42, room: 24, rough: 0.35 }, scorch: { cells: [7], size: 1.6, room: 14, rough: 1 }, blood: { cells: [8, 9], size: 0.38, room: 64, rough: 0.22 },
-  footprint: { cells: [11], size: 0.3, room: 120, rough: 0.9 }, skid: { cells: [12], size: 0.24, room: 420, rough: 0.8 }, oil: { cells: [13], size: 0.7, room: 24, rough: 0.12 },
+  footprint: { cells: [11], size: 0.3, room: 120, rough: 0.9 }, step: { cells: [11], size: 0.3, room: 240, rough: 0.9 }, skid: { cells: [12], size: 0.24, room: 420, rough: 0.8 }, oil: { cells: [13], size: 0.7, room: 24, rough: 0.12 },
 };
 /** What a bullet leaves in each material: cells and size. */
 const HOLES: Partial<Record<Surface, [number[], number]>> = { wood: [[3], 0.075], metal: [[4], 0.042], glass: [[5], 0.3], tile: [[15], 0.1], dirt: [[14], 0.1], gravel: [[14], 0.1], grass: [[14], 0.09], leaves: [[14], 0.09], mud: [[14], 0.11], sand: [[14], 0.13], snow: [[14], 0.1], carpet: [[14], 0.03], cloth: [[14], 0.025], asphalt: [[0, 2], 0.07] };
@@ -19,15 +22,15 @@ const Z = new Vector3(0, 0, 1), q = new Quaternion(), q2 = new Quaternion(), s =
 export class Marks {
   readonly mesh: InstancedMesh;
   private data: InstancedBufferAttribute;
-  private first = {} as Record<MarkKind, number>;
-  private count = {} as Record<MarkKind, number>;
+  private first = {} as Record<Kind, number>;
+  private count = {} as Record<Kind, number>;
   private held: { on: Object3D; base: Matrix4; local: Matrix4; seen: Matrix4 }[] = [];
   private total = 0;
   private dirty = 2;
   private tick = uniform(0);
 
   constructor(sheet: Texture, relief: Texture) {
-    for (const k in KINDS) { this.first[k as MarkKind] = this.total; this.count[k as MarkKind] = 0; this.total += KINDS[k as MarkKind].room; }
+    for (const k in KINDS) { this.first[k as Kind] = this.total; this.count[k as Kind] = 0; this.total += KINDS[k as Kind].room; }
     const g = new PlaneGeometry(1, 1);
     this.data = new InstancedBufferAttribute(new Float32Array(this.total * 4), 4);
     g.setAttribute('markCell', this.data);
@@ -46,18 +49,18 @@ export class Marks {
   }
 
   /** `turn` in degrees about the normal; `on` is what it sticks to. Returns false where nothing can be left. */
-  add(kind: MarkKind, at: Vector3, normal: Vector3, rnd: () => number, o: { size?: number; turn?: number; surface?: Surface; on?: Object3D | null; tone?: number; cell?: number } = {}): boolean {
+  add(kind: Kind, at: Vector3, normal: Vector3, rnd: () => number, o: { size?: number; turn?: number; surface?: Surface; on?: Object3D | null; tone?: number; cell?: number } = {}): boolean {
     const k = KINDS[kind];
     if (o.surface && NO.has(o.surface)) return false;
     let cells = k.cells, size = k.size;
     if (kind === 'bullet' && o.surface && HOLES[o.surface]) [cells, size] = HOLES[o.surface]!;
-    const slot = this.first[kind] + (this.count[kind]++ % k.room), cell = o.cell ?? cells[Math.floor(rnd() * cells.length)], big = (o.size ?? size) * (kind === 'skid' || kind === 'footprint' ? 1 : 0.85 + 0.35 * rnd());
+    const way = kind === 'skid' || kind === 'footprint' || kind === 'step', slot = this.first[kind] + (this.count[kind]++ % k.room), cell = o.cell ?? cells[Math.floor(rnd() * cells.length)], big = (o.size ?? size) * (way ? 1 : 0.85 + 0.35 * rnd()), turn = o.turn ?? (way ? 0 : cell === 3 ? (rnd() - 0.5) * 12 : rnd() * 360);
     n0.copy(normal).normalize();
-    // Its own top points up the wall, or north on the floor; `turn` is measured from there.
-    const upright = Math.abs(n0.y) > 0.8 ? s.set(0, 0, -1) : s.set(0, 1, 0), x = p.crossVectors(upright, n0).normalize(), y = new Vector3().crossVectors(n0, x);
-    q.setFromRotationMatrix(m.makeBasis(x, y, n0));
-    const turn = o.turn ?? (kind === 'footprint' || kind === 'skid' ? 0 : cell === 3 ? (rnd() - 0.5) * 12 : rnd() * 360);
-    q.multiply(q2.setFromAxisAngle(Z, (-turn * Math.PI) / 180));
+    if (way && n0.y > 0.2) { // what somebody leaves on his way points there as seen from above, however steep it is
+      const a = (turn * Math.PI) / 180, y = new Vector3(Math.sin(a), 0, -Math.cos(a)); y.y = -(y.x * n0.x + y.z * n0.z) / n0.y; y.normalize(); q.setFromRotationMatrix(m.makeBasis(p.crossVectors(y, n0), y, n0));
+    } else { // its own top points up the wall, or north on the floor; `turn` is measured from there
+      const upright = Math.abs(n0.y) > 0.8 ? s.set(0, 0, -1) : s.set(0, 1, 0), x = p.crossVectors(upright, n0).normalize(), y = new Vector3().crossVectors(n0, x); q.setFromRotationMatrix(m.makeBasis(x, y, n0)); q.multiply(q2.setFromAxisAngle(Z, (-turn * Math.PI) / 180));
+    }
     const long = kind === 'skid' ? 4.2 : 1, lift = 0.0016 + 0.0007 * (slot % 5);
     p.copy(at).addScaledVector(n0, lift);
     m.compose(p, q, s.set(big, big * long, 1));

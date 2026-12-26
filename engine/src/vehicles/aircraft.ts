@@ -4,7 +4,7 @@ import type { Controls, Done, Driver, Facing, Game, Hit, Person, Place, Route, S
 import { Assets } from '../core/assets.ts';
 import { Bot } from '../core/autopilot.ts';
 import { choose, fail, options } from '../core/errors.ts';
-import { diceFor, follows, type Shape, SHAPES } from '../core/link.ts';
+import { diceFor, follows, type Shape, SHAPES, within } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import { driverOf, handsOf, lensesOf, looksOf, nearestEye } from '../core/seats.ts';
 import type { Lamp } from '../light/lamps.ts';
@@ -31,7 +31,7 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ?
 Bot.pilot = autoland; Bot.flyer = autofly;
 Assets.loader('aircraft', async (item, get) => {
   if (!item.files.model) return { item, scene: null };
-  const scene = await glb(await get('model')); if (item.data?.gear) splitGear(scene, item.data.gear);
+  const scene = await glb(await get('model'), undefined, item.id); if (item.data?.gear) splitGear(scene, item.data.gear);
   return { item, scene };
 });
 
@@ -40,6 +40,8 @@ export interface AircraftOptions { /** A place, or a strip: ready to take off th
 /** The engines of an aircraft, as one: `plane.engine`. */
 export interface Engineroom { /** Runs, or is switched on and off. */ on: boolean; /** Loses power over some seconds and coughs until it stops; `power` is what is left. */ fail(o?: { seconds?: number; power?: number; which?: number }): void; /** As good as new, and running. */ fix(): void; /** Share of its power it can still give, and ice in the carburettor, 0..1. */ readonly health: number; readonly carbIce: number; readonly rpm: number }
 export interface Landing { /** Metres per second downwards at the first touch. Under 1 is smooth, over 2 costs a little, over 3.3 bends something. */ verticalSpeed: number; /** Metres beside the centre line of the nearest strip, right positive, and behind its start. Both 0 where no strip is known. */ centre: number; distance: number; /** Whether it was on that strip. */ onStrip: boolean; /** m/s over the ground. */ speed: number; /** Metres from touching down to standing still, once it stands. */ roll: number }
+/** All the ways in which one comes to its end, in the words of this engine. */
+const ENDS = /^(?:(?:the (?:left |right )?(?:propeller|nose|roof|belly|tail|fin|wing|rotor)|it) hit (?:the|a|an) [a-z]{2,16}|it (?:flew too fast and came apart|was pulled about until it came apart|tipped over|came down without wheels|came down too hard, \d{1,3} m\/s|broke|came apart))$/;
 type Flying = Aircraft;
 declare module '../contract.ts' {
   /** An aeroplane or helicopter: what `add` gives for their ids. For a game's own state: `import { game, type Aircraft } from 'gecam'`. */
@@ -369,6 +371,11 @@ export class Aircraft implements Vehicle {
   /** This copy flies it again. @internal */
   release(): void { this.told = null; }
   facts() { const f = this.flight, r = (x: number): number => Math.round(x * 100) / 100, d = this.lastLanding; return { wrecked: f.wrecked ? this.cause : null, damage: r(f.damage), fuel: r(this.fuel), ice: r(f.ice), landing: d && { ...d, verticalSpeed: r(d.verticalSpeed), centre: r(d.centre), distance: r(d.distance), speed: r(d.speed), roll: Math.round(d.roll) } }; }
+  /** What the page of whoever flies it says of that, as far as it can be so: how it came down in this engine's own words, or in none. @internal */
+  credible(k: any): ReturnType<Aircraft['facts']> {
+    const was = this.facts(), d = k?.landing, n = (key: string, most: number): number => within(d[key], -most, most, 0), why = k?.wrecked; return { damage: within(k?.damage, 0, 1, was.damage), fuel: within(k?.fuel, 0, 1, was.fuel), ice: within(k?.ice, 0, 1, was.ice), wrecked: typeof why !== 'string' ? null : ENDS.test(why) ? why : 'it came apart',
+      landing: d && typeof d === 'object' ? { verticalSpeed: n('verticalSpeed', 60), centre: n('centre', 9999), distance: n('distance', 99999), speed: n('speed', 999), roll: n('roll', 99999), onStrip: d.onStrip === true } : null };
+  }
   learn(k: ReturnType<Aircraft['facts']>): void { const f = this.flight; f.damage = k.damage; f.ice = k.ice; f.fuel = [k.fuel * this.tank, k.fuel * this.tank]; this.lastLanding = k.landing as Landing | null; if (k.wrecked && !f.wrecked) { f.wreck(k.wrecked); this.crashed = true; this.driving = null; } }
   /** What the rules say of one that somebody else flies: the help he gets, how fast fuel goes and ice comes, freight; that it was filled up, mended, or something in it broken. */
   terms(): (number | string | null)[] { return [this.assist, this.thirst, this.icing, this.load, this.filled, this.mended, this.broke]; }

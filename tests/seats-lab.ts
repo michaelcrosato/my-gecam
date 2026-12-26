@@ -36,13 +36,14 @@ export class Bench {
   divide = (n: number): any[] => (this.panes = Array.from({ length: n === 3 ? 4 : n }, (_, i) => (i ? { view: glass(), eye: { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion() }, at: [0, 0, 1, 1], peg: null } : this.panes[0])));
   systems = new Map<string, any>(); private order = new Map<string, number>();
   use(name: string, s: any, order = 11): any { this.systems.get(name)?.end?.(); this.systems.set(name, s); this.order.set(name, order); this.systems = new Map([...this.systems].sort((a, b) => this.order.get(a[0])! - this.order.get(b[0])!)); return s; }
-  reset(seed: number): void { for (const s of [...this.systems.values()].reverse()) s.end?.(); this.systems.clear(); this.scripts = new Scripts(); this.scene = new THREE.Scene(); this.extra.length = 0; this.panes = this.panes.slice(0, 1); this.rng = new Random(seed); this.time = this.tick = 0; this.eye.position.set(0, 1.6, 0); this.eye.quaternion.identity(); this.still = null; }
+  private off: AbortSignal | null = null; idle = async (): Promise<void> => {};
+  reset(seed: number, off: AbortSignal | null = null): void { this.off = off; for (const s of [...this.systems.values()].reverse()) s.end?.(); this.systems.clear(); this.scripts = new Scripts(); this.scene = new THREE.Scene(); this.extra.length = 0; this.panes = this.panes.slice(0, 1); this.rng = new Random(seed); this.time = this.tick = 0; this.eye.position.set(0, 1.6, 0); this.eye.quaternion.identity(); this.still = null; }
   step(): void { if (this.still) return this.still(DT); this.time += DT; this.tick++; this.scripts.step(DT); for (const s of this.systems.values()) s.step?.(DT); this.scene.updateMatrixWorld(); }
   picture(): void { for (const s of this.systems.values()) s.frame?.(DT); this.scene.updateMatrixWorld(); if (this.panes.length > 1) for (const p of this.panes) for (const s of this.systems.values()) { s.through?.(p.view, p.eye, DT); void s.unseen?.(p.view); } this.view.index++; }
   /** A world is opened in one go here: nobody watches. */
   first = async (): Promise<void> => this.step(); opened(): void {} leave(): void {} /** How often it was asked for a first picture. */ warmed = 0;
   warmUp = async (): Promise<void> => { this.warmed++; };
-  async piecemeal(next: () => IteratorResult<unknown, unknown>, between?: () => Promise<void>): Promise<unknown> { for (;;) { const r = next(); if (r.done) return r.value; await between?.(); } }
+  async piecemeal(next: () => IteratorResult<unknown, unknown>, between?: () => Promise<void>): Promise<unknown> { for (;;) { const r = next(); if (r.done) return r.value; await between?.(); this.off?.throwIfAborted(); } }
 }
 
 /** A screen that writes down what it is told. `offered` is the prompt of the last step. */
