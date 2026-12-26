@@ -7,6 +7,7 @@ import { findPath, roomy } from './paths.ts';
 import { segmentTriangle, TriMesh } from './trimesh.ts';
 import type { Claimed } from './claims.ts';
 import { Tumbling } from './tumble.ts';
+import { Strew, strewable } from '../place/nature/strew.ts';
 
 /** One solid mesh in the world. */
 interface Solid { object: Object3D; mesh: TriMesh; toWorld: Matrix4; toLocal: Matrix4; box: Box3; surface: Surface; moves: boolean; owner: Object3D }
@@ -39,10 +40,12 @@ export class World implements WorldPart {
     if (v.facing !== undefined) object.rotation.y = (((object as any).isLamp ? 0 : 180) - this.heading(v.facing, object.position)) * (Math.PI / 180); // the +Z side is the front, as in glTF files; a lamp shines along -Z
     if (!object.parent) this.g.scene.add(object);
     object.updateWorldMatrix(true, true);
-    if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves);
+    if (v.solid !== false) this.solidify(object, v.solid === 'box', v.surface, v.moves); else this.flats.push({ object, surface: v.surface });
     return object;
   }
 
+  /** What was put into the world without being solid: a sheet of gravel or a patch of mud among it is ground to look at. */
+  readonly flats: { object: Object3D; surface?: Surface }[] = [];
   /** Who has built where. Land that comes later asks here; land that is there already is told (`onClaim`). */
   readonly claims: Claimed[] = [];
   readonly onClaim: ((c: Claimed) => void)[] = [];
@@ -86,7 +89,7 @@ export class World implements WorldPart {
     this.moving = this.moving.filter((x) => !under(x.owner) && !under(x.object));
     this.dirty = true;
     this.version++;
-    for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
+    for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land], [this.flats, (f: any) => f.object]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
     object.removeFromParent(); this.bodies.forget(object); goneFrom(this.g, object);
   }
 
@@ -95,8 +98,11 @@ export class World implements WorldPart {
       m.object.updateWorldMatrix(true, false);
       if (!m.toWorld.equals(m.object.matrixWorld)) { m.toWorld.copy(m.object.matrixWorld); m.toLocal.copy(m.toWorld).invert(); m.box.set(m.mesh.min, m.mesh.max).applyMatrix4(m.toWorld); this.version++; }
     }
-    this.bodies.step(dt);
+    this.bodies.step(dt); if (!this.strewn) { this.strewn = true; if (typeof GPUBufferUsage !== 'undefined' && this.g.engine.device && strewable(this.surfaces())) this.g.engine.use('strewn', new Strew(this.g), 6); }
   }
+  /** Small things lie on the ground round the lens, on whatever says that it is grass, gravel, earth or street: settled with the first step, when the world stands. */
+  private strewn = false;
+  private *surfaces(): Generator<Surface | undefined> { for (const s of this.solids) yield s.surface; for (const f of this.flats) yield f.surface ?? ((f.object as Mesh).material as Material | undefined)?.userData?.ground; }
 
   private tree(): Bvh2 | undefined {
     if (this.dirty) {
@@ -127,7 +133,7 @@ export class World implements WorldPart {
 
   /** Did the last ray meet a face from behind? */
   private back = false;
-  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): Hit | null {
+  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], still = true): Hit | null {
     let best = max, found: Solid | null = null, mirrored = false;
     const normal = new Vector3(), test = (x: Solid) => {
       if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner) || (x.owner.userData.vehicle && (ignore.includes(x.owner.userData.vehicle) || ignore.includes(x.owner.userData.vehicle.object))))) return;
@@ -137,7 +143,7 @@ export class World implements WorldPart {
       const e = x.toLocal.elements, k = Math.hypot(e[0] * dir.x + e[4] * dir.y + e[8] * dir.z, e[1] * dir.x + e[5] * dir.y + e[9] * dir.z, e[2] * dir.x + e[6] * dir.y + e[10] * dir.z);
       if (x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best * k, raw)) { best = raw.t / k; found = x; normal.set(raw.nx * e[0] + raw.ny * e[1] + raw.nz * e[2], raw.nx * e[4] + raw.ny * e[5] + raw.nz * e[6], raw.nx * e[8] + raw.ny * e[9] + raw.nz * e[10]).normalize(); mirrored = x.toWorld.determinant() < 0; }
     };
-    const t = this.tree();
+    const t = still ? this.tree() : undefined;
     if (t) {
       const f = t.f32, st = this.stack, ix = 1 / (dir.x || 1e-12), iy = 1 / (dir.y || 1e-12), iz = 1 / (dir.z || 1e-12);
       const enter = (k: number): number => {
@@ -179,6 +185,12 @@ export class World implements WorldPart {
   sees(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
     const dir = to.clone().sub(from), l = dir.length();
     return l < 0.05 || !this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+  }
+
+  /** Is anything between two places that is solid and can move: a car, a door? */
+  passing(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
+    const dir = to.clone().sub(from), l = dir.length();
+    return l > 0.05 && !!this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore, false);
   }
 
   /** The lowest floor with room to stand on; with `from`, the first floor below that height. */

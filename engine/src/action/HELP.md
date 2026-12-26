@@ -62,7 +62,7 @@ g.fx.mark('blood', hit.point, hit.normal, { size: 0.4 });        // sizes in met
 g.fx.lens = 0.7;                                                 // rain on the camera's glass, 0..1; it dries when set to 0
 ```
 Kinds: smoke steam dust fire embers sparks muzzle glass splinters blood splash exhaust breath leaves explosion tyre. Size 1 = a camp fire (from afar a point of light, up to 2 km), a metre of dust, a broken pane, a hand grenade.
-Marks (usual size): bullet 0.085 (fits what it hits), crack 0.42, scorch 1.6, blood 0.38, footprint 0.3, skid 0.24 wide (one every half metre), oil 0.7.
+Marks (usual size): bullet 0.085 (fits what it hits), crack 0.42, scorch 1.6, blood 0.38, footprint 0.3, skid 0.24 wide (one every half metre), oil 0.7. Feet of people and players leave prints in snow, sand and mud by themselves.
 Rain, snow, splashes, dripping roofs, breath in the cold come from the weather (`help sky`), only under open sky. Cars smoke, spark and leave tracks alone.
 
 Mistakes people make: `burst` in every `update` step where a `stream` belongs (room for 4,000 particles) | a target passed as a direction: write `to.clone().sub(from)` | ids only

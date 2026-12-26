@@ -21,6 +21,9 @@ export function onSheet(block: Block, i: number, inset = 0.03): Rect {
 }
 export const cellOf = (i: number, cols: number, rows: number, inset = 0.02): Rect => { const x = i % cols, y = Math.floor(i / cols) % rows; return [(x + inset) / cols, (y + inset) / rows, (x + 1 - inset) / cols, (y + 1 - inset) / rows]; };
 
+/** Where hands and feet go: round a handle, round a switch, along a skirting, at the foot of a door; a trodden path, a worn stair, dust over something hot, hands along a wall; runs, dirt along an edge, where a picture hung, rings of cups. */
+const MARKS = ['handle', 'switch', 'scuffs', 'kicks', 'path', 'stair', 'dust', 'hands', 'runs', 'edge', 'ghost', 'rings'] as const;
+export type Mark = (typeof MARKS)[number];
 const made = new WeakMap<Assets, Map<string, Material>>(), ageing = new WeakMap<Assets, { color: any; rough: any }>();
 /** Average linear colours of the mown lawn picture and of the drawn blades, which are only used for their light and dark. */
 const LAWN = [0.133, 0.235, 0.0216], BLADE = [0.258, 0.197, 0.104];
@@ -107,7 +110,7 @@ export class Look {
       if (!this.has('lawn_mown') || !this.has('grime')) return new MeshStandardMaterial({ color: '#4a5a30', roughness: 1, vertexColors: true }) as Material;
       const t = this.assets.get<Tile>('lawn_mown', 'material', 'place'), s = t.material, m = new MeshStandardNodeMaterial(), near = texture(s.map!, uv()).rgb, far = texture(s.map!, uv().mul(0.31).add(0.2)).rgb, k = near.g.div(LAWN[1]).pow(1.9).mul(far.g.div(LAWN[1]).pow(1.3));
       m.map = s.map; m.normalMap = s.normalMap; m.normalScale.copy(s.normalScale).multiplyScalar(1.5); m.roughness = 1; m.vertexColors = true; m.color.setRGB(0.1 / LAWN[0], 0.115 / LAWN[1], 0.034 / LAWN[2]); // what bounced light sees
-      m.colorNode = vec4(this.soil(dry).mul(clamp(k, 0.35, 1.9)), 1); m.userData = { ...s.userData, metres: t.metres };
+      m.colorNode = vec4(this.soil(dry).mul(clamp(k, 0.35, 1.9)), 1); m.userData = { ...s.userData, metres: t.metres, turf: () => this.soil(dry) }; // blades strewn on it take the colour of their place
       return m as Material;
     }) as unknown as MeshStandardMaterial;
   }
@@ -147,10 +150,10 @@ export class Look {
 
   flat(id: string): { color: Texture; glow: Texture | null; nits: number } { return this.assets.get<Flat>(id, 'picture', 'place'); }
   /** Printed sheet or photograph, opaque. */
-  print(id: string, o: { rough?: number; glow?: number | boolean } = {}): MeshStandardMaterial {
+  print(id: string, o: { rough?: number; glow?: number | boolean; /** Colour of the light behind it. */ light?: string } = {}): MeshStandardMaterial {
     return this.once(`${id}|print|${JSON.stringify(o)}`, () => {
       const f = this.flat(id), m = new MeshStandardMaterial({ map: f.color, roughness: o.rough ?? 0.7, vertexColors: true });
-      if (o.glow) { m.emissiveMap = f.glow ?? f.color; m.emissive.set(0xffffff); m.emissiveIntensity = typeof o.glow === 'number' ? o.glow : f.nits; }
+      if (o.glow) { m.emissiveMap = f.glow ?? f.color; m.emissive.set(o.light ?? 0xffffff); m.emissiveIntensity = typeof o.glow === 'number' ? o.glow : f.nits; }
       return m;
     });
   }
@@ -160,6 +163,8 @@ export class Look {
   marks(id: string): MeshStandardMaterial {
     return this.once(`${id}|marks`, () => { const m = new MeshStandardMaterial({ map: this.flat(id).color, roughness: 0.92, alphaHash: true, vertexColors: true }); m.userData.decal = true; return m; });
   }
+  /** Marks that use leaves (library/make/materials/wear.py), by name: the material and where they are on its sheet. Null in a game that was packed without them. */
+  worn(mark: Mark): { material: MeshStandardMaterial; at: Rect } | null { return this.has('sheet_wear') ? { material: this.marks('sheet_wear'), at: cellOf(MARKS.indexOf(mark), 4, 3, 0.012) } : null; }
   /** Coats, heaps of clothes, litter: solid shapes with a cut edge. */
   cut(id: string, o: { decal?: boolean } = {}): MeshStandardMaterial {
     return this.once(`${id}|cut|${!!o.decal}`, () => { const m = new MeshStandardNodeMaterial({ map: this.flat(id).color, roughness: 0.95, alphaTest: 0.5, side: 2, vertexColors: true }); if (id === 'sheet_garden') { // crowns are lit as a whole, not leaf by leaf

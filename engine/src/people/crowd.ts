@@ -1,4 +1,4 @@
-import { BufferAttribute, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NearestFilter, Object3D, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
+import { BufferAttribute, Color, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, NearestFilter, Object3D, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Area, Game } from '../contract.ts';
 import { playersOf, sightsOf } from '../core/seats.ts';
@@ -15,6 +15,7 @@ import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, type Dye, forRays, grain } from './look.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
 import { geometryOf, type Shape } from './shape.ts';
+import { carrier } from './small.ts';
 
 const { attribute, cos, dot, Fn, float, fract, floor, If, instanceIndex, int, ivec2, materialReference, max, mix, mod, normalLocal, positionGeometry, normalGeometry, positionPrevious, sin, step: edge, texture, varying, vec3, vec4 } = TSL as any;
 
@@ -26,7 +27,7 @@ const PER = 10;
 const NEAR = 24, LARGE = 42;
 interface Motion { base: number; rows: number; seconds: number; length: number }
 export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit';
-interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number }
+interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number; /** How fast he goes compared with others. */ pace: number; /** Whom he is out with, and how far to that one's side he keeps. */ lead: Member | null; side: number }
 interface Kind { proto: Prototype; members: Member[]; data: Float32Array; tex: DataTexture; shadow: InstancedMesh; table: Table; near: Blobs[] }
 interface Table { tex: DataTexture; motions: Map<string, Motion> }
 
@@ -70,7 +71,7 @@ function material(kind: { tex: DataTexture; table: Table; near?: Blobs[] }, map:
   return x;
 }
 const CLIPS: Record<CrowdDoing, { m: string[]; f: string[] }> = {
-  walk: { m: ['m_idle_neutral_01', 'm_idle_look_around_01'], f: ['f_idle_neutral_01', 'f_idle_look_around_01'] },
+  walk: { m: ['m_idle_neutral_01', 'm_idle_look_around_01', 'm_gestic_talk_neutral_02', 'm_gestic_listen_neutral_01'], f: ['f_idle_neutral_01', 'f_idle_look_around_01', 'f_gestic_talk_neutral_01', 'f_gestic_listen_neutral_01'] },
   stand: { m: ['m_idle_neutral_01', 'm_idle_waiting_01', 'm_gestic_talk_neutral_02', 'm_gestic_listen_neutral_01', 'm_gestic_talk_relaxed_01', 'idle_hands_in_pockets', 'm_idle_look_around_02'], f: ['f_idle_neutral_01', 'f_idle_waiting_01', 'f_gestic_talk_neutral_01', 'f_gestic_listen_neutral_01', 'f_idle_look_around_01'] },
   cheer: { m: ['m_cheer_01', 'm_cheer_02', 'm_cheer_04', 'm_claphands_01', 'm_idle_waiting_01'], f: ['f_cheer_01', 'f_cheer_03', 'f_claphands_01', 'f_idle_waiting_01'] },
   sit: { m: ['m_sit_chair_idle_neutral_01', 'm_sit_chair_idle_nervous_01'], f: ['f_sit_chair_idle_neutral_01'] },
@@ -92,14 +93,32 @@ export class Crowd {
       const data = new Float32Array(list.length * PER * 4), kind: Kind = { proto, members: [], data, tex: floats(data, PER, list.length), table: tb, shadow: null as any, near: [] };
       list.forEach((s, slot) => {
         const p = spots[s], calm = names.filter((n) => !/talk|listen/.test(n)), group = names.filter((n) => /talk/.test(n)), hears = names.filter((n) => /listen/.test(n)), rest = tb.motions.get(p.role === 'talk' && group.length ? r.pick(group) : p.role === 'hear' && hears.length ? r.pick(hears) : r.pick(calm))!;
-        const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, soft: null, share: 0, known: null, dye: null as any };
+        const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, pace: r.range(0.86, 1.14) * (r.chance(0.16) ? 1.28 : r.chance(0.24) || proto.age > 62 ? 0.76 : 1), lead: null, side: 0, soft: null, share: 0, known: null, dye: null as any };
         kind.members.push(m); this.members.push(m);
         const d = (m.dye = dress(proto.wear, proto.dye, r, slot === 0)); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
       });
       this.build(kind); this.kinds.push(kind);
       if (o.look) for (const m of kind.members) m.h = m.look = Math.atan2(o.look.x - m.x, o.look.z - m.z) + r.bell(0.12);
     });
+    if (o.doing === 'walk') this.company(r.fork('company')); if (o.doing === 'walk' || o.doing === 'stand') this.pack(r.fork('bags'));
     this.frame(); this.frame();
+  }
+  /** Half of those who are out are not out alone: they go side by side, wait for each other, and talk where they stop. */
+  private company(r: Random): void {
+    const free = r.shuffle([...this.members]), w = this.g.world; while (free.length > 1) { const L = free.pop()!; if (!r.chance(0.36)) continue; const n = r.chance(0.2) ? 2 : 1, say = (m: Member, what: RegExp) => { const l = [...m.kind.table.motions].filter(([k]) => what.test(k)); if (l.length) { if (m.motion === m.rest) m.motion = m.was = l[0][1]; m.rest = l[0][1]; } };
+      for (let i = 0; i < n && free.length; i++) { const m = free.pop()!, side = (i ? -1 : 1) * r.range(0.56, 0.74), x = L.x + Math.cos(L.h) * side, z = L.z - Math.sin(L.h) * side, g = w.ground(x, z, L.y + 0.8); if (Math.abs(g.y - L.y) > 0.4 || !w.sees(a.set(L.x, L.y + 0.9, L.z), b.set(x, L.y + 0.9, z))) continue; Object.assign(m, { lead: L, side, x, y: g.y, z, ground: g.y, h: L.h, wait: 1e9 }); say(m, /listen/); say(L, /talk/); L.pace = Math.min(L.pace, 1); } }
+  }
+  /** Bags that hang from their hands: of the shops, of leather, of cloth. */
+  private bags: { mesh: InstancedMesh; who: Member[]; hand: number; at: Vector3[] } | null = null;
+  private pack(r: Random): void {
+    const who = this.members.filter(() => r.chance(0.34)); if (!who.length) return; const mesh = new InstancedMesh(carrier(), new MeshStandardMaterial({ roughness: 0.55, side: 2 }), who.length), c = new Color(), COLOURS = ['#a59c88', '#b8b4a8', '#7a2f28', '#2b3a4a', '#4a3524', '#1d1b1a', '#8a6a3c', '#5c6b4a']; mesh.name = 'crowd bags'; mesh.frustumCulled = false; mesh.userData.rays = false; mesh.userData.solid = false;
+    const hand = MAIN.indexOf(J.rightHand); who.forEach((m, i) => mesh.setColorAt(i, c.set(r.pick(COLOURS)).multiplyScalar(r.range(0.7, 1.05)))); this.object.add(mesh);
+    this.bags = { mesh, who, hand, at: who.map((m) => { const I = m.kind.proto.inverse, o = J.rightHand * 16; return new Vector3(-I[o + 12] - 0.075, -I[o + 13] - 0.03, -I[o + 14]); }) };
+  }
+  private carry(): void {
+    const q = this.bags; if (!q) return; q.who.forEach((m, i) => { // where the hand is in this picture, from the same table as on the card
+      const t = m.kind.table.tex.image.data as unknown as Float32Array, f = (m.phase - Math.floor(m.phase)) * m.motion.rows, r0 = Math.floor(f), k = f - r0, p = q.at[i], P = [0, 0, 0]; for (const [row, w] of [[m.motion.base + r0, 1 - k], [m.motion.base + ((r0 + 1) % m.motion.rows), k]]) for (let a = 0; a < 3; a++) { const o = (row * WIDE + q.hand * 3 + a) * 4; P[a] += (t[o] * p.x + t[o + 1] * p.y + t[o + 2] * p.z + t[o + 3]) * w; }
+      const c = Math.cos(m.h), s = Math.sin(m.h); X.compose(a.set(m.x + (P[0] * c + P[2] * s) * m.size, m.y + P[1] * m.size, m.z + (P[2] * c - P[0] * s) * m.size), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.kind.proto.child ? 0.7 : 1)); q.mesh.setMatrixAt(i, X); }); q.mesh.instanceMatrix.needsUpdate = true;
   }
   /** Where they stand: groups that talk, rows that watch, or anybody anywhere. */
   private spread(count: number, doing: CrowdDoing): { x: number; y: number; z: number; h: number; role: string }[] {
@@ -134,6 +153,10 @@ export class Crowd {
     for (let i = 0; i < M.length; i++) {
       const m = M[i]; const s = film && m.flee <= 0 && this.doing !== 'sit' ? film.before(m.x, m.y, m.z, m.want === 0 ? 0.6 : 1.3) : null; if (s && m.want === 0) { const a = s.dz * s.fx - s.dx * s.fz, k = (a >= 0 ? 1 : -1) * 1.15 - a; m.goalX = m.x - s.fz * k; m.goalZ = m.z + s.fx * k; m.want = 0.9; this.change(m, m.walk, r.next()); }
       if (m.flee > 0) m.flee -= dt; if (m.fade > 0) { m.fade = Math.max(0, m.fade - dt * 3); m.wasPhase += m.was.length ? (m.speed * dt) / (m.was.length * m.size) : dt / m.was.seconds; }
+      const L = m.lead; if (L && m.flee <= 0 && L.flee <= 0) { // beside whom he is out with, wherever that is
+        const sx = Math.cos(L.h) * m.side, sz = -Math.sin(L.h) * m.side, fx = Math.sin(L.h), fz = Math.cos(L.h), go = L.want > 0 && L.speed > 0.2, ox = L.x + sx - m.x, oz = L.z + sz - m.z, off = Math.hypot(ox, oz); m.goalX = L.x + sx + (go ? fx * 1.6 : 0); m.goalZ = L.z + sz + (go ? fz * 1.6 : 0);
+        if (go || off > 0.6) { if (m.want === 0) this.change(m, m.walk, L.phase + 0.5); m.want = Math.min(2.4, Math.max(0.4, L.speed + (ox * fx + oz * fz) * 1.2)); } else { m.want = 0; m.wait = 1e9; const to = Math.atan2(L.x - m.x, L.z - m.z), turn = to - m.h - Math.round((to - m.h) / 6.283185) * 6.283185; m.h += turn * Math.min(1, dt * 1.6); if (L.want === 0) { const back = to + Math.PI, t2 = back - L.h - Math.round((back - L.h) / 6.283185) * 6.283185; if (Math.abs(t2) > 0.5) L.h += t2 * Math.min(1, dt * 0.8) * 0.5; } }
+      }
       if (m.want === 0) { // standing: until it is time to go somewhere
         m.speed = Math.max(0, m.speed - dt * 3); if (m.speed < 0.3 && m.motion !== m.rest) this.change(m, m.rest, r.next());
         if (m.motion === m.rest) m.phase += dt / m.rest.seconds; else m.phase += (m.speed * dt) / (m.motion.length * m.size);
@@ -143,12 +166,12 @@ export class Crowd {
         let x: number, z: number; if (scared) { const a = Math.atan2(m.x - this.from.x, m.z - this.from.z) + r.range(-0.7, 0.7), d = r.range(8, 16); x = m.x + Math.sin(a) * d; z = m.z + Math.cos(a) * d; } else [x, z] = inArea(this.area, r);
         const d = Math.hypot(x - m.x, z - m.z); if (d < 2) continue; const g = w.ground(x, z, m.y + 2); if (Math.abs(g.y - m.y) > 1.5) continue;
         a.set(m.x, m.y + 0.55, m.z); b.set(x, g.y + 0.55, z); if (!w.sees(a, b)) continue;
-        m.goalX = x; m.goalZ = z; m.want = scared ? r.range(2.8, 3.8) : (m.walk.length / m.walk.seconds) * r.range(0.85, 1.12); this.change(m, scared ? m.run : m.walk, r.next());
+        m.goalX = x; m.goalZ = z; m.want = scared ? r.range(2.8, 3.8) : (m.walk.length / m.walk.seconds) * m.pace * r.range(0.95, 1.05); this.change(m, scared ? m.run : m.walk, r.next());
       }
       let dx = m.goalX - m.x, dz = m.goalZ - m.z; const d = Math.hypot(dx, dz); if (d < 0.4) { m.want = 0; m.wait = m.flee > 0 ? 0.05 : r.chance(0.5) ? r.range(0.2, 1) : r.range(3, 14); continue; }
       dx /= d; dz /= d;
       // Neighbours: a few looked at per step is enough to flow round each other.
-      for (let k = 1; k <= 6; k++) { const o = M[(i + k * 7 + this.turn) % M.length]; if (o === m) continue; const ex = m.x - o.x, ez = m.z - o.z, e = Math.hypot(ex, ez); if (e < 1.1 && e > 0.01) { dx += (ex / e) * (1.1 - e) * 2.4; dz += (ez / e) * (1.1 - e) * 2.4; } }
+      for (let k = 1; k <= 6; k++) { const o = M[(i + k * 7 + this.turn) % M.length]; if (o === m || o === L || o.lead === m || (L && o.lead === L)) continue; const ex = m.x - o.x, ez = m.z - o.z, e = Math.hypot(ex, ez); if (e < 1.1 && e > 0.01) { dx += (ex / e) * (1.1 - e) * 2.4; dz += (ez / e) * (1.1 - e) * 2.4; } }
       if (s) { const a = (s.dz * s.fx - s.dx * s.fz >= 0 ? 1 : -1) * 1.6; dx -= s.fz * a; dz += s.fx * a; }
       for (const { position: player } of players) { const ex = m.x - player.x, ez = m.z - player.z, e = Math.hypot(ex, ez); if (e < 1.3 && e > 0.01) { dx += (ex / e) * (1.3 - e) * 3; dz += (ez / e) * (1.3 - e) * 3; } }
       const want = Math.atan2(dx, dz), turn = want - m.h - Math.round((want - m.h) / 6.283185) * 6.283185; m.h += Math.max(-3.4 * dt, Math.min(3.4 * dt, turn * 6 * dt)); m.speed += Math.max(-3 * dt, Math.min(2.5 * dt, m.want * (Math.abs(turn) > 1.2 ? 0.3 : 1) - m.speed));
@@ -203,6 +226,7 @@ export class Crowd {
       for (const m of k.members) { const o = m.slot * PER * 4; for (let i = 0; i < 8; i++) d[o + 8 + i] = d[o + i]; moved ||= d[o] !== m.x || d[o + 2] !== m.z || d[o + 3] !== m.h || !this.ready; d[o] = m.x; d[o + 1] = m.y; d[o + 2] = m.z; d[o + 3] = m.h; d[o + 4] = m.motion.base; d[o + 5] = m.motion.rows; d[o + 6] = m.phase - Math.floor(m.phase); d[o + 7] = m.size; for (let i = 0; i < 4; i++) d[o + 32 + i] = d[o + 28 + i]; d[o + 28] = m.was.base; d[o + 29] = m.was.rows; d[o + 30] = m.wasPhase - Math.floor(m.wasPhase); d[o + 31] = m.fade * m.fade * (3 - 2 * m.fade); d[o + 36] = m.share; if (moved) k.shadow.setMatrixAt(m.slot, X.compose(a.set(m.x, m.y, m.z), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.size))); }
       k.tex.needsUpdate = true; if (moved) k.shadow.instanceMatrix.needsUpdate = true;
     }
+    this.carry();
     this.ready = true;
   }
   private ready = false;
