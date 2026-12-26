@@ -66,7 +66,7 @@ ${walk(true)}
 /** Looking up what a ray hit: triangle attributes, the material table and the small hit textures. */
 export const SURFACE_WGSL = (material: string) => /* wgsl */ `
 ${material}
-const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u;
+const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u; const M_FUZZY = 128u;
 @group(1) @binding(1) var<storage, read> mats: array<Mat>;
 @group(1) @binding(4) var<storage, read> triAttrs: array<u32>;
 @group(1) @binding(7) var hitTex: texture_2d_array<f32>;
@@ -99,7 +99,8 @@ fn leave(s: Surface) -> vec3f {
 fn leaveTo(s: Surface, l: vec3f) -> vec3f {
   let f = mats[s.mat].flags; var q = s;
   if (dot(s.ng, l) < 0.0) { q.ng = -s.ng; }
-  return leave(q) + select(vec3f(0.0), l * 0.02, (f & M_SKIN) != 0u);
+  // People made of blobs have a plain body for rays that only comes near what one sees of them: its bumps must not throw spots on their skin.
+  return leave(q) + l * select(select(0.0, 0.02, (f & M_SKIN) != 0u), 0.05, (f & M_FUZZY) != 0u);
 }
 /// Light from one lamp sample without its shadow; diff leaves out the albedo. Both are divided by white.
 struct Shaded { diff: vec3f, spec: vec3f }

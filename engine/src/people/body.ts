@@ -6,7 +6,9 @@ import type { Clip } from './clips.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
 import { type Prototype, SOLID, standIn, TIPS } from './load.ts';
-import { dress, forRays, PLAIN } from './look.ts';
+import { TIP } from './blobs.ts';
+import { Blobs } from '../render/blobs.ts';
+import { blobLooks, dress, forRays, PLAIN } from './look.ts';
 import { palmOf } from './palm.ts';
 import { SMALL } from './small.ts';
 import { axisAngle, axisOf, BELOW, between, euler, J, JOINTS, N, PARENT, qmul, Skeleton80 } from './rig.ts';
@@ -101,6 +103,8 @@ export class Body {
   readonly face: Face;
   readonly gait: Gait;
   readonly meshes: SkinnedMesh[] = [];
+  /** What the lens sees of somebody made of blobs. */
+  readonly blobs: Blobs | null = null;
   readonly scale: [number, number, number];
   // ---- what the person wants
   /** Speed over the ground in the person's own space, m/s: forward and to the left. */
@@ -201,6 +205,9 @@ export class Body {
     const room = new Box3(new Vector3(-0.3, 0, -0.22), new Vector3(0.3, proto.height, 0.24)); // for whoever asks how big a person is
     for (const p of proto.parts) {
       const m = new SkinnedMesh(p.geometry, p.material); m.name = p.name; m.bindMode = DetachedBindMode; m.bind(p.loose ? (this.locks ??= new Bones(this.bones, proto.inverses)) : this.skeleton, id); m.boundingSphere = p.geometry.boundingSphere!; m.boundingBox = room; m.userData.rays = false; m.userData.solid = false; m.userData.dye = dye; m.updateMorphTargets(); size.add(m); this.meshes.push(m);
+    }
+    if (proto.blobs) {
+      const b = (this.blobs = new Blobs(proto.blobs.cloud, blobLooks(true), new Float32Array((N + 1) * 16), new Float32Array((N + 1) * 16), this.sk.P)); b.dye = dye; b.userData.solid = false; size.add(b); if (proto.blobs.loose) this.locks = new Bones(this.bones, proto.inverses);
     }
     // In mirrors and bounced light the clothes keep their dye as one average tint.
     const rays = standIn(proto, clips), tint = proto.dye ? this.average(dye) : null, mats = rays.materials.map((m, i) => (rays.names[i] !== 'body' || !tint || dye === PLAIN ? m : forRays(m.map, { color: tint })));
@@ -310,7 +317,10 @@ export class Body {
     for (let k = 0; k < 4; k++) { const o = J.head * 16 + k * 4, t = TIPS * 16 + k * 4, q = k === 3 ? 1 : 0, ux = now[o] - hx * q, uy = now[o + 1] - hy * q, uz = now[o + 2] - hz * q, cx = 2 * (y * uz - z * uy), cy = 2 * (z * ux - x * uz), cz = 2 * (x * uy - y * ux); now[t] = ux + w * cx + y * cz - z * cy + hx * q; now[t + 1] = uy + w * cy + z * cx - x * cz + hy * q; now[t + 2] = uz + w * cz + x * cy - y * cx + hz * q; now[t + 3] = q; }
   }
   /** Hands the pose to the graphics card for the next picture. */
-  show(): void { for (const s of this.locks ? [this.skeleton, this.locks] : [this.skeleton]) { s.last.set(s.shown); s.shown.set(s.now); } this.shapes(); }
+  show(): void {
+    for (const s of this.locks ? [this.skeleton, this.locks] : [this.skeleton]) { s.last.set(s.shown); s.shown.set(s.now); } this.shapes();
+    const b = this.blobs; if (!b) return; b.last.set(b.now); b.now.set(this.skeleton.now); const tip = this.locks ? TIPS : J.head; b.now.set((this.locks ?? this.skeleton).now.subarray(tip * 16, tip * 16 + 16), TIP * 16);
+  }
   /** The recorded motions, mixed, with this one's ways and mood. */
   private motion(sk: Skeleton80): void {
     const q = sk.q; q.fill(0); sk.hips.fill(0); sk.t.fill(0);

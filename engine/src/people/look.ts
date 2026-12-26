@@ -67,6 +67,15 @@ export function hide(m: Maps): MeshStandardNodeMaterial {
   x.colorNode = vec4((materialReference('map', 'texture') as any).rgb.mul(shade()).mul(1.15), 1);
   return x;
 }
+const kinds = new Map<boolean, MeshStandardMaterial[]>();
+/**
+ * What people made of blobs are made of, part by part (PART in render/blobs.ts). Their colours and how rough they are the blobs bring along; light still needs to know what is
+ * skin, cloth or hair. One set for everybody. `hidden`: heads and headgear carry the mark by which the recorder finds a face that television would hide.
+ */
+export function blobLooks(hidden: boolean): readonly MeshStandardMaterial[] {
+  let l = kinds.get(hidden); if (l) return l; const head = hidden ? { face: true } : {}, of = (name: string, surface: object): MeshStandardMaterial => { const m = new MeshStandardMaterial({ roughness: 0.7 }); m.name = `blobs ${name}`; Object.assign(m.userData, { surface, soft: true, fuzzy: true, keep: true, ground: 'flesh' }); return m; };
+  const flesh = of('skin', { skin: true }), face = of('face', { skin: true, ...head }); l = [of('cloth', { sheen: 0.55 }), face, of('hair', { thin: 0.25, ...head }), of('mouth', { ...head }), face, flesh, flesh, of('shoes', {})]; kinds.set(hidden, l); return l;
+}
 export function glasses(m: Maps): MeshStandardNodeMaterial { const x = new MeshStandardNodeMaterial({ map: m.color, roughness: 0.25, metalness: 0.2, side: 2, alphaTest: 0.4 } as any); x.userData.cover = 0.3; return x; }
 
 /** Stands in for a person where only rays look: mirrors, shadows, bounced light. Never drawn. */

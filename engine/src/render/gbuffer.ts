@@ -38,7 +38,7 @@ export function rememberPlaces(scene: Object3D): void {
 /**
  * Everything the light needs to know about each pixel, drawn once by three.js:
  *   albedo   rgba8unorm-srgb  base colour, roughness
- *   normal   rgb10a2unorm     world normal (octahedral), metalness
+ *   normal   rgb10a2unorm     world normal (octahedral), metalness, 1 for people made of blobs: no flat normal can be had from their depth
  *   emissive rg11b10ufloat    light given off, cd/m2 divided by EMISSIVE_SCALE
  *   velocity rg16float        NDC motion since the last picture, y up
  *   id       r32uint          material << 20 | object

@@ -106,6 +106,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   let P = at(px); let l = at(px - vec2i(1, 0)); let r = at(px + vec2i(1, 0)); let u = at(px - vec2i(0, 1)); let b = at(px + vec2i(0, 1));
   let dx = select(r - P, P - l, abs(along(px - vec2i(1, 0)) - z) < abs(along(px + vec2i(1, 0)) - z)); let dy = select(b - P, P - u, abs(along(px - vec2i(0, 1)) - z) < abs(along(px + vec2i(0, 1)) - z));
   var ng = cross(dy, dx); let nl = dot(ng, ng); ng = select(n, ng * inverseSqrt(max(nl, 1e-30)), nl > 1e-22); if (dot(ng, d) > 0.0) { ng = -ng; }
+  if (g.w > 0.5) { ng = n; if (dot(ng, d) > -0.02) { ng = normalize(ng - d * (dot(ng, d) + 0.02)); } } // made of soft blobs: neighbouring pixels lie on different ones, and only the mixed normal means anything
   if (dot(n, ng) < -0.2) { n = -n; } if (dot(ng, n) < 0.1) { ng = n; if (dot(ng, d) > 0.0) { ng = -d; } }
   let k = dot(n, -d); let grazing = max(k, -d.y); if (k < 0.02) { n = normalize(n - d * (0.02 - k)); }
   var s: Surface; let a = textureLoad(nAlbedo, px, 0); s.pos = frame.pos.xyz + P; s.dist = length(P); s.n = n; s.ng = ng; s.rough = a.a; s.metal = g.z; s.mat = m >> 20u;

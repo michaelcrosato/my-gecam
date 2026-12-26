@@ -2,11 +2,13 @@ import { type BufferGeometry, Matrix4, type Mesh, type MeshStandardMaterial, Qua
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { Assets, type LibraryItem } from '../core/assets.ts';
+import { type BlobBody, readBlobs } from './blobs.ts';
 import { type Clip, inflate, readPack } from './clips.ts';
 import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
 import { geometryOf, joinShapes, rounded, type Shape, shapeOf, tidy, upright } from './shape.ts';
+import { type Shell, shell } from './shell.ts';
 
 export interface Part { name: string; geometry: BufferGeometry; material: AnyMaterial; morphs: string[]; /** Hair that hangs below the chin and swings. */ loose?: boolean }
 /** A person of the library, ready to be put into the world any number of times. */
@@ -30,6 +32,8 @@ export interface Prototype {
   /** The light body as it was modelled, arms held out, with its pieces. */
   far: { shape: Shape; ranges: [number, number][]; names: string[]; maps: (Texture | null)[]; orm: (Texture | null)[] };
   dye: { share: number[]; mean: (number[] | null)[]; suit: boolean } | null;
+  /** Made of blobs instead of the parts above, see blobs.ts; and how thick the trunk is, which the arms must keep off. */
+  blobs: (BlobBody & Pick<Shell, 'trunk'>) | null;
 }
 
 /** Phones draw 324 lines: pictures of half the size look the same there and take a quarter of the memory. */
@@ -72,8 +76,16 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   const d = item.data ?? {};
   return {
     item, id: item.id, sex: info.sex ?? 'm', child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: info.height, hip: info.hip, rest, inverse, inverses, parts, dye: info.dye ?? null,
-    rays: null,
+    rays: null, blobs: null,
     far: { shape: all.shape, ranges: all.ranges, names: far.map((f) => f.name), maps: far.map((f) => f.map), orm: far.map((f) => f.orm) },
+  };
+}
+/** Somebody made of blobs. No model is needed: what rays meet and what a far crowd shows is made from the blobs themselves. */
+export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
+  const b = await readBlobs(bytes, item.id), own = shell(b.cloud, b.at), d = item.data ?? {};
+  return {
+    item, id: item.id, sex: b.sex, child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: b.height, hip: b.hip, rest: b.rest, inverse: b.inverse, inverses: JOINTS.map((_, i) => new Matrix4().fromArray(b.inverse, i * 16)), parts: [],
+    dye: { share: own.share, mean: b.mean, suit: !!d.suit }, rays: null, blobs: { ...b, trunk: own.trunk }, far: { shape: own.shape, ranges: own.ranges, names: own.names, maps: own.maps, orm: own.orm },
   };
 }
 
@@ -140,6 +152,6 @@ let registered = false;
 export function registerLoaders(): void {
   if (registered) return;
   registered = true;
-  Assets.loader('person', async (item, get) => readPerson(item, await get('model')));
+  Assets.loader('person', async (item, get) => (item.files.blobs ? readSoft(item, await get('blobs')) : readPerson(item, await get('model'))));
   Assets.loader('motions', async (_item, get): Promise<Clip[]> => readPack(await inflate(await get('data'))));
 }
