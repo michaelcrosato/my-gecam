@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from 'three/webgpu';
+import { type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Driver, Facing, Game, Hit, Place, Route, Surface, Target, Vehicle, VehiclesPart } from '../contract.ts';
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
@@ -176,6 +176,10 @@ export class Vehicles implements VehiclesPart {
     this.ms += (performance.now() - t0 - this.ms) * 0.05;
   }
   frame(dt: number): void { this.fleet.frame(dt); for (const a of this.flying) a.frame?.(dt); }
+  /** Before each camera of a divided screen draws: whoever looks out of a car's own eyes sees two arms, everybody else a driver. */
+  through(_view: unknown, eye: { position: Vector3 }): void { for (const { car } of this.driven) this.fleet.shellOf(car)?.through(eye.position); }
+  /** Instruments and gear lever of a car are for whoever drives it: from another car nobody sees them, and each has twenty pieces. */
+  unseen(): readonly (Object3D | null | undefined)[] { return this.driven.map(({ car }) => { const s = this.fleet.shellOf(car); return s && s.away > 7 ? s.cockpit?.group : null; }); }
   end(): void { this.fleet.end(); }
 
   private findPairs(dt: number): void {

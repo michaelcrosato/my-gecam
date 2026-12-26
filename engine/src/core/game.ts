@@ -37,8 +37,8 @@ export function game<S>(spec: GameSpec<S>): GameSpec<S> {
 /** Order in which the parts run in every step; the camera comes after everything it might film. */
 const ORDER: Record<string, number> = { game: 0, sky: 1, player: 2, people: 3, vehicles: 4, world: 5, weapons: 6, fx: 7, cam: 8, sound: 9, ui: 10 };
 
-/** An engine that can divide its canvas: a view for each who sits here, the first of them its own. */
-interface Panes { panes?(n: number): readonly View[] }
+/** What a run needs to know of one part of a divided screen (render/panes.ts). */
+interface Glass { readonly view: View; readonly eye: Eye; readonly peg?: HTMLElement | null }
 /** Who sits where in a run for several, and which of the game's ways to play together it is. */
 export interface Table { way: Way; seats: readonly SeatPlan[]; /** Other copies of this run on other machines. */ link?: Link | null }
 const ALONE: Play = { where: 'alone', how: null, online: false };
@@ -97,7 +97,7 @@ export class GameRun implements Game {
     const plans = table?.seats ?? [{ input }], several = plans.length > 1; this.play = table ? { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) } : ALONE; this.apart = several && this.play.where !== 'same-screen'; this.link = table?.link ?? null; this.things = this.link && new Things();
     this.seats = plans.map((p, i) => new Seat(i + 1, p, !several)); if (several) this.made = new Shelf(() => this.now.own, this.common);
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
-    const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], views = here.length ? ((engine as unknown as Panes).panes?.(here.length) ?? [engine.view]) : []; for (const s of this.seats) s.g = several ? this.view(s, views[here.indexOf(s)] ?? null) : this;
+    const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], panes: readonly Glass[] = here.length ? engine.divide(here.length) : []; for (const s of this.seats) s.g = several ? this.view(s, panes[here.indexOf(s)] ?? null) : this; this.fourth = here.length === 3 ? panes[3] ?? null : null;
     if (several && !this.apart) this.leash = engine.use('leash', new Leash(this), 8.5);
     if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn) }); this.cams = all('cam'); this.uis = all('ui'); }
   }
@@ -110,8 +110,8 @@ export class GameRun implements Game {
    * The run as one of several players has it: it inherits everything and puts his own player, hands, camera, screen and buttons in front. Whatever is made with it, a class of the engine or
    * a game's own, finds his. Without a picture of his own he has everybody's camera and screen.
    */
-  private view(s: Seat, view: View | null): Game {
-    const run = this, own = (name: PartName) => ({ get: () => run.own(s, name) }), e = this.engine, engine = !this.apart ? e : engineWith(e, view ?? new Blind(e.view.model), view === e.view ? { eye: e.eye } : {});
+  private view(s: Seat, pane: Glass | null): Game {
+    const run = this, own = (name: PartName) => ({ get: () => run.own(s, name) }), e = this.engine, engine = !this.apart ? e : engineWith(e, pane?.view ?? new Blind(e.view.model), { eye: pane?.eye, canvas: pane?.peg as HTMLCanvasElement | undefined });
     return Object.create(run, { seat: { value: s }, input: { value: s.input }, engine: { value: engine }, made: { value: new Shelf(() => s.own, this.common) }, player: own('player'), weapons: own('weapons'), ...(this.apart ? { cam: own('cam'), ui: own('ui') } : {}), ...(s.auto ? { auto: { value: true } } : {}) }) as Game;
   }
   /** Whose turn it is; the first one's, if it is nobody's in particular. */
@@ -134,7 +134,7 @@ export class GameRun implements Game {
     const run = this.root; if (run.seats.length < 2) return run.part(name); let p = s.own.get(name);
     if (!p) {
       p = name === 'ui' && (s.g.engine.view as unknown as Blind).blind ? new Far() : new (PARTS[name] as any)(s.g); s.own.set(name, p); if (name === 'player') { run.present.push(p); run.present.sort((a, b) => a.n - b.n); }
-      const his = (fn: ((dt: number) => void) | undefined) => (fn ? (dt: number) => run.as(s, () => fn.call(p, dt)) : undefined); if (p.step || p.frame || p.end) run.engine.use(s.n > 1 ? `${name} ${s.n}` : name, { step: his(p.step), frame: his(p.frame), end: () => p.end?.() }, (ORDER[name] ?? 11) + (s.n - 1) / 100);
+      const his = (fn: ((dt: number) => void) | undefined) => (fn ? (dt: number) => run.as(s, () => fn.call(p, dt)) : undefined); if (p.step || p.frame || p.end) run.engine.use(s.n > 1 ? `${name} ${s.n}` : name, { step: his(p.step), frame: his(p.frame), end: () => p.end?.(), through: p.through?.bind(p), unseen: p.unseen?.bind(p) }, (ORDER[name] ?? 11) + (s.n - 1) / 100);
     }
     return p;
   }
@@ -147,9 +147,17 @@ export class GameRun implements Game {
   /** Every camera whose picture somebody looks at, here or elsewhere, and where their lenses are. */
   get lenses(): readonly Cam[] { const run = this.root; return (run.glass ??= run.apart ? run.seats.map((s) => run.own<Cam>(s, 'cam')) : [run.part<Cam>('cam')]); }
   get eyes(): readonly Eye[] { const run = this.root; return (run.lookers ??= run.apart ? run.seats.map((s) => s.g.engine.eye) : [run.engine.eye]); }
-  /** Of these the ones whose picture is taken here. */
-  get looks(): readonly Look[] { const run = this.root; return (run.taken ??= run.lenses.map((cam, i) => { const e = run.apart ? run.seats[i]!.g.engine : run.engine; return { cam, eye: e.eye, get view() { return e.view; } }; }).filter((l) => !(l.view as unknown as Blind).blind)); }
+  /** Of these the ones whose picture is taken here, and the one that stands in for a fourth player. */
+  get looks(): readonly Look[] { const run = this.root; return (run.taken ??= [...run.lenses.map((cam, i) => { const e = run.apart ? run.seats[i]!.g.engine : run.engine; return { cam, eye: e.eye, get view() { return e.view; } }; }).filter((l) => !(l.view as unknown as Blind).blind), ...(run.crew ? [run.crew] : [])]); }
   private taken: readonly Look[] | null = null;
+  /** Three leave a quarter of the screen free. There runs the tape of somebody who films all of them, as a crew would that has come along: nobody plays by it, and no rule asks it anything. */
+  private readonly fourth: Glass | null;
+  private crew: Look | null = null;
+  films(): void {
+    const run = this.root, pane = run.fourth; if (!pane || run.crew) return; const e = engineWith(run.engine, pane.view, { eye: pane.eye }), g: any = Object.create(run, { seat: { value: run.seats[0] }, engine: { value: e }, apart: { value: false }, cam: { get: () => cam } }), cam: Cam = new (PARTS.cam as any)(g), all = run.players;
+    if (all.every((p) => p.vehicle)) cam.helicopter(all as any, all.some((p) => 'flight' in p.vehicle!) ? { height: 60, distance: 160 } : { height: 34, distance: 30 }); else cam.film(all as any, { style: 'documentary' });
+    run.crew = { cam, eye: pane.eye, view: pane.view }; run.taken = null; const c = cam as any; run.engine.use('cam of the crew', { step: (dt) => c.step?.(dt), frame: (dt) => c.frame?.(dt), end: () => c.end?.() }, ORDER.cam! + 0.5);
+  }
   private seatOf(who: unknown, where: string): Seat { const run = this.root, s = who instanceof Seat ? who : run.seats.find((x) => (run.seats.length < 2 ? run.common : x.own).get('player') === who); if (!s) fail(where, 'that is none of the players', `pass one of g.players${run.seats.length > 1 ? ` (${run.seats.length} of them, g.players[0] is the first)` : ''}, for example g.player.`); return s; }
   as<T>(who: PlayerPart | Seat, fn: () => T): T {
     const run = this.root, s = run.seatOf(who, 'g.as'); if (typeof fn !== 'function') fail('g.as', 'there is nothing to run', 'g.as(player, () => { g.ui.goal(...); }).'); return run.for(s, fn);

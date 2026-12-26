@@ -37,6 +37,7 @@ const BASE = `
 `;
 
 const HUD = `
+.part{position:absolute;overflow:hidden;z-index:11;pointer-events:none}.pane{position:absolute;inset:0}.pane>i{display:none}
 .over{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);z-index:11;pointer-events:none}
 .glyph{height:1em}
 .prompt{--glyph:max(calc(var(--u)*6.6),34px)}

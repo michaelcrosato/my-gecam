@@ -177,7 +177,7 @@ export class GameScreens implements Screens {
     }
     if (this.phase === 'pause') { this.still.frame(dt); this.couch.seek(this.layer); }
     if (this.phase === 'over' && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes
-    this.hud.clicks = this.phase === 'play' && !!this.couch.mouse?.needsClick && !this.hud.asking;
+    { const { mouse } = this.couch, on = this.phase === 'play' && !!mouse?.needsClick && !this.hud.asking, hud = this.hud.of(mouse); if (hud !== this.told) { if (this.told) this.told.clicks = false; this.told = hud; } hud.clicks = on; }
   }
 
   // ---- screens ----------------------------------------------------------------------------------------------------------
@@ -401,6 +401,8 @@ export class GameScreens implements Screens {
     if (!this.mouseReady) this.guardMouse(); const to = this.couch.mouse; if (to !== this.looks) { this.looks?.freeMouse(); this.looks = to; to?.captureMouse(this.stage); }
   }
   private looks: Input<any> | null = null;
+  /** Whose part of the screen asks for a click. */
+  private told: Hud | null = null;
   private guardMouse(): void {
     const lock = this.stage.requestPointerLock.bind(this.stage);
     this.stage.requestPointerLock = async (o) => {

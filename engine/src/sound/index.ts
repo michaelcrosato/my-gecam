@@ -3,7 +3,7 @@ import type { Done, Game, Mood, Person, Place, Playing, SoundPart, Surface, Targ
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
-import { playersOf, wearerOf } from '../core/seats.ts';
+import { looksOf, playersOf, wearerOf } from '../core/seats.ts';
 import { type Bed, Beds, type Recipe } from './beds.ts';
 import { type Asked, CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf, type VoiceId } from './cast.ts';
 import { Clip, STEPS } from './clip.ts';
@@ -32,8 +32,12 @@ const v = new Vector3(), w = new Vector3(), v3 = new Vector3(), q = new Quaterni
 interface Out { send(m: StudioMail, move?: Transferable[]): void; readonly holds: Set<number> }
 
 /** One sound in the world. */
+/** From where is heard: a microphone, which way it looks, and the car it rides in. */
+interface Ear { at: Vector3; front: Vector3; right: Vector3; inside: Vehicle | null; cabin: number }
 class Source implements Playing {
   gain: number; rate: number;
+  /** Which of several microphones hears it. */
+  by = 0;
   /** Number in the studio; 0 while nobody could hear it. */
   id = 0;
   readonly clip: Clip;
@@ -137,6 +141,24 @@ export class Sound implements SoundPart {
   private carrier: unknown[] = [];
   private inside: Vehicle | null = null;
   private cabin = 0;
+  /**
+   * On a divided screen there is a microphone on every camera, and one pair of loudspeakers for all of them. Each sound is heard from the one it is nearest to: so everybody hears his own steps, his own
+   * gun and his own engine as loud as they are for him, and nobody hears two rooms at once. The first one's room gives the echo.
+   */
+  private readonly ears: Ear[] = [];
+  private from = 0;
+  private hearers(dt: number): void {
+    const all = looksOf(this.g).slice(0, playersOf(this.g).length), { ears } = this; if (all.length < 2) { ears.length = 0; return; } ears.length = Math.min(ears.length, all.length); void dt;
+    all.forEach(({ cam }, i) => {
+      const e = (ears[i] ??= { at: new Vector3(), front: new Vector3(), right: new Vector3(), inside: null, cabin: 0 }); if (!i) { e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin; return; }
+      this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion); this.cabin = e.cabin; this.cabinOf(); e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin;
+    }); this.from = -1; this.goTo(0);
+  }
+  private goTo(i: number): void { const e = this.ears[i]; if (!e || i === this.from) return; this.from = i; this.ear.copy(e.at); this.front.copy(e.front); this.right.copy(e.right); this.inside = e.inside; this.cabin = e.cabin; }
+  /** How far a place is from whoever hears best what happens there. */
+  private off(at: Vector3): number { return this.ears.length ? this.ears[this.nearest(at, null)]!.at.distanceTo(at) : at.distanceTo(this.ear); }
+  /** The microphone that is nearest to a place, or that rides in the car a sound belongs to. */
+  private nearest(at: Vector3, on: unknown): number { let k = 0, d = Infinity; this.ears.forEach((e, i) => { const q = on && on === e.inside ? -1 : e.at.distanceToSquared(at); if (q < d) { d = q; k = i; } }); return k; }
   private road: { id: number; spec: EngineSpec; kind: string } | null = null;
   private loudness = 0;
   private floor = 14;
@@ -185,11 +207,11 @@ export class Sound implements SoundPart {
     const u = options('sound.play', o, { at: 'point|object?', gain: ['number', 1], rate: ['positive', 1], loop: 'boolean?', far: 'positive?' }); let clip = this.assets.get<Clip>(id, 'sound', 'sound.play');
     const target = isTarget(u.at) ? (u.at as Target) : null, point = u.at === undefined ? null : target ? this.where(target, v) : v.copy(this.g.world.point(u.at as Place));
     // From far away another recording is the right one: a rifle across the valley is a thump with an echo.
-    if (point && clip.info.beyond) { const d = point.distanceTo(this.ear); for (const [m, other] of clip.info.beyond) if (d > m && this.need(other)) clip = this.assets.get<Clip>(other, 'sound', 'sound.play'); }
+    if (point && clip.info.beyond) { const d = this.off(point); for (const [m, other] of clip.info.beyond) if (d > m && this.need(other)) clip = this.assets.get<Clip>(other, 'sound', 'sound.play'); }
     const s = new Source(clip, { gain: Math.max(0, u.gain), rate: u.rate * (clip.info.rate ?? 1), loop: u.loop ?? !!clip.info.loop, target });
     if (point && !target) s.at.copy(point); if (!point) s.place = 'camera';
     if (u.far) s.far = u.far;
-    if (!point || point.distanceTo(this.ear) < 6) for (const h of this.hands) h.asked = this.g.time;
+    if (!point || this.off(point) < 6) for (const h of this.hands) h.asked = this.g.time;
     this.take(s); return this.begin(s);
   }
 
@@ -198,7 +220,7 @@ export class Sound implements SoundPart {
     const table = kind === 'step' ? STEP : kind === 'hit' ? HIT : kind === 'drop' ? DROP : kind === 'scrape' ? SCRAPE : choose('sound.contact', 'kind of contact', kind, { step: STEP, hit: HIT, scrape: SCRAPE, drop: DROP }), touch: Touch = choose('sound.contact', 'surface', surface, table);
     if (!(strength > 0) || !at) return;
     const him = kind === 'step' ? this.wired.who : null; if (him && Math.hypot(him.position.x - at.x, him.position.z - at.z) < 0.7) this.rub(strength);
-    const d = at.distanceTo(this.ear); if (d > 90) return;
+    const d = this.off(at); if (d > 90) return;
     let id = touch[0][0]; if (kind === 'step' && strength > 0.78 && RUN[surface] && this.need(RUN[surface]!)) id = RUN[surface]!; else if (touch[0].length > 1) id = touch[0][this.rng.int(0, touch[0].length - 1)];
     // Not here yet: rather no sound than a step on another ground.
     if (!this.need(id)) { const other = touch[0].find((x) => this.need(x)); if (!other) return; id = other; }
@@ -346,7 +368,7 @@ export class Sound implements SoundPart {
     this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.going += (Math.min(9, speed) - this.going) * 0.05; this.earWas.copy(this.ear); this.holder = cam.holder;
     if (cut) { this.room.reset(); this.carrier = [cam.holder?.on, ...[g.player, ...playersOf(g)].flatMap((p: any) => [p.person ?? p.double, (p.person ?? p.double)?.object])].filter(Boolean); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
-    this.cabinOf(); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
+    this.cabinOf(); this.hearers(dt); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
     this.weather(dt); this.body(dt); this.chest(dt); this.handle();
     if ((this.felt -= dt) <= 0) { this.felt = 8; this.surfaces(); this.census(); }
 
@@ -361,13 +383,13 @@ export class Sound implements SoundPart {
       if (s.speech && s.ending < 0 && (s.person as any)?.alive === false) s.ending = 0.12; // the dead do not finish their sentences
       if (s.ending >= 0 && !s.kept) { if (s.id) this.out?.send({ stop: s.id, fade: s.ending }); s.over = true; }
       if (s.over || s.done) { s.over = true; continue; }
-      live[k++] = s; s.begun = true;
+      live[k++] = s; s.begun = true; if (this.ears.length) { const i = s.place === 'world' ? this.nearest(s.target ? this.where(s.target, w) : s.at, s.target) : 0; if (i !== s.by) { s.by = i; s.away = -1; s.look = 0; } this.goTo(i); }
       const e = this.hear(s, dt, f, n); sum += e; if (s.loop) calm += e; if (s.speech && s.t >= 0) { talk = Math.max(talk, e); if (s.place === 'over') { told = true; if (s.mic) this.wired.said = 0.7; } }
       const top = s.place === 'over' ? 99 : dB((this.reach * s.clip.top) / P0);
       if (!s.id && this.out && (top > floor + 2 || s.speech)) this.wake(s); else if (s.id && s.loop && top < floor - 4) { this.out?.send({ stop: s.id, fade: 0.3 }); s.id = 0; }
       if (s.id) { f[n] = s.id; n += SOUND; count++; }
     }
-    live.length = k; this.hush = told ? 0.7 : this.hush - dt; this.dip += ((this.hush > 0 ? 0.32 : 1) - this.dip) * (this.hush > 0 ? 0.07 : 0.025);
+    live.length = k; this.goTo(0); this.hush = told ? 0.7 : this.hush - dt; this.dip += ((this.hush > 0 ? 0.32 : 1) - this.dip) * (this.hush > 0 ? 0.07 : 0.025);
     // --- beds
     k = 0;
     for (const l of this.layers) {
@@ -434,7 +456,7 @@ export class Sound implements SoundPart {
   }
   private begin(s: Source): Source {
     const i = s.clip.info; if (i.size) s.size = i.size; if (i.beam !== undefined) s.beam = i.beam;
-    if (s.place === 'world') { const o = (s.target as any)?.object ?? s.target; if (o) s.spare.push(o); const d = (s.target ? this.where(s.target, w) : w.copy(s.at)).distanceTo(this.ear); s.t = -(d / AIR) * s.rate; if (i.spl + dB(s.gain) >= 100) this.note(s.clip.id, `sound ${s.clip.id}, ${Math.round(d)} m away`); }
+    if (s.place === 'world') { const o = (s.target as any)?.object ?? s.target; if (o) s.spare.push(o); const d = this.off(s.target ? this.where(s.target, w) : w.copy(s.at)); s.t = -(d / AIR) * s.rate; if (i.spl + dB(s.gain) >= 100) this.note(s.clip.id, `sound ${s.clip.id}, ${Math.round(d)} m away`); }
     this.sources.push(s); return s;
   }
   private note(id: string, words: string): void { const t = this.told.get(id); if (t !== undefined && this.g.time - t < 15) return; this.told.set(id, this.g.time); this.g.log(words); }
@@ -525,7 +547,7 @@ export class Sound implements SoundPart {
     const list = this.motors; let count = 0, k = 0; this.engineE = 0;
     for (const m of list) {
       if (m.gone) { if (m.id) this.out?.send({ stop: m.id, fade: 0.12 }); continue; } list[k++] = m;
-      this.where(m.on, m.at); if (!m.started) { m.was.copy(m.at); m.started = true; } const moved = m.at.distanceTo(m.was); m.speed += ((moved > 12 ? 0 : moved / dt) - m.speed) * 0.2; m.was.copy(m.at);
+      this.where(m.on, m.at); if (!m.started) { m.was.copy(m.at); m.started = true; } const moved = m.at.distanceTo(m.was); m.speed += ((moved > 12 ? 0 : moved / dt) - m.speed) * 0.2; m.was.copy(m.at); if (this.ears.length) { const i = this.nearest(m.at, m.on); if (i !== m.by) { m.by = i; m.away = 0; } this.goTo(i); }
       const d = Math.max(1.5, m.at.distanceTo(this.ear)); m.near = m.on === this.inside ? 200 : m.spl - 20 * Math.log10(d);
     }
     list.length = k;
@@ -534,7 +556,7 @@ export class Sound implements SoundPart {
       best.forEach((m, i) => { const full = i < most && m.near > 48; if (full !== m.full) { if (m.id) { this.out?.send({ stop: m.id, fade: 0.15 }); m.id = 0; } m.full = full; } });
     }
     for (const m of list) {
-      const heard = m.near > Math.max(16, this.floor - 4) && m.turns > 0; if (!heard) { if (m.id) { this.out?.send({ stop: m.id, fade: 0.25 }); m.id = 0; } continue; }
+      if (this.ears.length) this.goTo(m.by); const heard = m.near > Math.max(16, this.floor - 4) && m.turns > 0; if (!heard) { if (m.id) { this.out?.send({ stop: m.id, fade: 0.25 }); m.id = 0; } continue; }
       const own = m.on === this.inside, shut = own ? this.cabin : 0, other = this.inside && !own ? this.cabin : 0, e0 = m.spl; this.engineE += (P0 * amp(e0 - 10 * shut - 11 * other) / Math.max(1.5, m.at.distanceTo(this.ear))) ** 2;
       if (!this.out || count >= 60) continue;
       if (!m.id) { m.id = this.number(); this.out.send({ engine: { id: m.id, key: m.kind, spec: m.spec, seed: m.nth, far: !m.full, tyre: m.wheels && !own } }); }
@@ -547,6 +569,7 @@ export class Sound implements SoundPart {
       }
       m.pace += (pace - m.pace) * 0.3; f[o + 16] = m.pace / AIR; count++;
     }
+    if (this.ears.length) this.goTo(Math.max(0, this.ears.findIndex((e) => e.inside)));
     // Tyres and wind around whoever sits inside.
     const c = this.inside, plane = c && /aircraft/.test((this.assets.source.items[c.id] as LibraryItem | undefined)?.kind ?? ''), want = c ? (plane ? 'cabinAir' : 'roadInside') : '';
     if (this.road && this.road.kind !== want) { this.out?.send({ stop: this.road.id, fade: 0.3 }); this.road = null; }
@@ -555,7 +578,7 @@ export class Sound implements SoundPart {
       const o = n + count * ENGINE, sp = Math.max(Math.abs(c!.speed), (c as any).airspeed ?? 0), ground = this.g.world.ground(c!.position.x, c!.position.z, c!.position.y + 0.5).surface; f[o] = this.road.id; f[o + 1] = sp; f[o + 2] = ROUGH[ground] ?? 0.25; f[o + 3] = 0; f[o + 16] = 0;
       for (const a of [o + 4, o + 10]) { f[a] = f[a + 1] = 0.8 * this.cabin; f[a + 2] = 20000; f[a + 3] = 1; f[a + 4] = 0; f[a + 5] = 0.002; } this.engineE += (P0 * amp(70) * (sp / 28) ** 1.8) ** 2; count++;
     }
-    return count;
+    this.goTo(0); return count;
   }
   /** Something between an engine and us, looked at now and then. */
   private shade(m: Motor, p: Vector3, dt: number): number { if ((m.look -= dt) <= 0 && this.budget > 0) { this.budget--; m.look = 0.3; const y = this.ways.find(way, p, this.ear, this.carrier.concat([(m.on as any).object ?? m.on]), false); m.shade = Math.min(24, y.db); m.hz = y.hz; } return m.shade; }

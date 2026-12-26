@@ -5,6 +5,7 @@ import { driverOf, playersOf, plays, shared, turnOf } from '../core/seats.ts';
 import { type Eye } from '../engine.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
+import { Blind } from '../render/blind.ts';
 import { View } from '../render/view.ts';
 import { Fingers } from './fingers.ts';
 import { bendOf, shareOf, type Slopes, slopes, straighten } from './frame.ts';
@@ -211,6 +212,8 @@ export class Cam extends Rig implements CamPart {
   /** The step in which night shot was last switched: when the game does it, the player's fingers do not do it again. */
   nightAt = -1;
   set nightShot(on: boolean) { this.nightAt = this.g.engine.tick; this.night = on; this.infra.on = on; this.view.recorder.night = on ? 1 : 0; this.view.electronics.sensitivity = this.cap ? 1e-7 : on ? 5 : 1; }
+  /** Infra-red light is for the one camera that sees it. */
+  unseen(view: unknown): Object3D[] { return this.night && view !== this.view ? [this.infra] : []; }
   shake(strength: number): void { if (!Number.isFinite(strength)) fail('cam.shake', `the strength is ${strength}`, 'give a number: 0.2 is a bump, 1 a hard hit.'); this.holder?.hit(Math.min(6, strength)); }
   glitch(strength: number, seconds = 0.4): void { const s = Math.min(1, strength); if (!(s > 0)) return; if (s < this.damage) return void (this.next = { s, seconds, at: this.g.time }); this.damageLeft = s > this.damage ? seconds : Math.max(this.damageLeft, seconds); this.damage = s; }
   /** The latest weaker trouble: takes over when the stronger one is through. */
@@ -225,6 +228,8 @@ export class Cam extends Rig implements CamPart {
     if (this.view.model.film) fail('cam.inset', 'film has no picture in picture', "record on tape (camera: 'betacam'), or cut between cameras: g.cam.cut(() => ...).");
     const v = options('cam.inset', o, { corner: 'tl|tr|bl|br?', size: ['positive', 0.36], border: ['boolean', true] }), e = this.g.engine;
     if (this.insets.length >= 1) fail('cam.inset', 'there is already a second picture', 'keep the handle from the first cam.inset() call and move that camera instead.');
+    // In a pane of a divided screen there is neither room nor time for it: the handle works, and nothing is shown.
+    if (e.panes?.length > 1 || (this.view as unknown as Blind).blind) { const rig = new InsetRig(this.g, new Blind(this.view.model) as unknown as View, { position: new Vector3(), quaternion: new Quaternion() }); this.insets.push(rig); return rig; }
     const eye = { position: new Vector3(), quaternion: new Quaternion() }, { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
     e.extra.push({ view, eye, every: 2, get on() { return rig.on && !!rig.holder; } } as any);
     this.insets.push(rig); this.free = () => { free(); view.gbuffer.dispose(); };

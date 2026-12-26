@@ -532,7 +532,7 @@ export class Aircraft implements Vehicle {
 /** Rain and ice on the panes. */
   private freeze(dt: number): void {
     const f = this.flight, sky = this.g.sky, a = f.sample, rain = (sky as any).snowing ? 0 : Math.max(sky.falling, a.celsius > 1 ? a.cloud * 0.45 : 0); this.drops += ((a.cloud > 0.02 || sky.falling > 0 ? rain : 0) - this.drops) * Math.min(1, dt * 0.8);
-    for (const p of this.craft.panes) p.update(this.glassIce, this.drops, f.now.tas, dt, this.g.engine.sky.keyDir); fitPass(this.g.engine.view); for (const x of this.g.engine.extra) fitPass(x.view);
+    for (const p of this.craft.panes) p.update(this.glassIce, this.drops, f.now.tas, dt, this.g.engine.sky.keyDir); fitPass(this.g.engine.view); for (const x of [...this.g.engine.panes ?? [], ...this.g.engine.extra]) fitPass(x.view);
   }
   /** Without clouds one can see, the air itself has to turn white inside them. */
   private fog(): void { const g = this.g, e = g.engine; if ((g as any).clouds || !this.near || g.scene.getObjectByName('clouds')) return; const k = this.flight.sample.cloud; if (k > 0.02) e.air.density = Math.max(e.air.density, 0.045 * k ** 1.5); }

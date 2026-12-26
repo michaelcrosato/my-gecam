@@ -41,7 +41,7 @@ export class Open extends Planter {
   private readonly wearMap: DataTexture;
   private readonly lanes: { map: DataTexture; bytes: Uint8Array; track: 'walk' | 'ruts' } | null = null;
   private later: ((free: Free) => void)[] = [];
-  private eachPicture: (() => void)[] = [];
+  private eachPicture: ((eye: Vector3) => void)[] = [];
   /** Metres to where the world ends on foot. */
   readonly toEnd: (p: Place) => number;
   readonly left: Left;
@@ -75,7 +75,7 @@ export class Open extends Planter {
         this.cast(); this.plant(); misplaced(g, name, o.end);
       },
       step: (dt) => { this.flora.step(dt); if (o.hold) for (const p of playersOf(g)) if (!p.vehicle) slow(g, o.hold(p.position.x, p.position.z), p); },
-      frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(); },
+      frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(this.g.engine.eye.position); }, through: (view, eye) => { this.through(view, eye); for (const f of this.eachPicture) f(eye); },
       end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); },
     });
   }
@@ -97,7 +97,7 @@ export class Open extends Planter {
   carpet(o: { sheet: string; tall: number; step?: number; share?: number; tint?: number; count?: number; wide?: number; from?: number }): void { this.carpets.push(new Carpet(this.g, this.root, this.ground, this.wearMap, this.sheets, o, this.lanes ?? undefined)); }
 
   /** Runs before every picture for as long as the place can be seen. */
-  onFrame(f: () => void): void { this.eachPicture.push(f); }
+  onFrame(f: (eye: Vector3) => void): void { this.eachPicture.push(f); }
   built(spots: Record<string, P2>): Built & { height(x: number, z: number): number; clear(area: Area): void; toEnd(p: Place): number; wild: number } { const G = this.ground, F = this.flora; return { object: this.root, spots: Object.fromEntries(Object.entries(spots).map(([k, p]) => [k, new Vector3(p[0], G.y(p[0], p[1]), p[1])])), contains: (p) => Math.abs(p.x) < this.half && Math.abs(p.z) < this.half, height: (x, z) => G.y(x, z), clear: (a) => this.clear(a), toEnd: this.toEnd, get wild() { return F.wild; }, set wild(v) { F.wild = tame('wild', v); } }; }
 }
 const lines = (where: string, v: unknown): P2[][] => { if (!Array.isArray(v) || v.some((l) => !Array.isArray(l) || l.length < 2 || l.some((p: any) => !Array.isArray(p) || p.length !== 2 || !p.every(Number.isFinite)))) fail(where, 'a lane or path is not a list of places', 'write it as [[[0, 40], [5, 0], [-20, -45]]]: a list of lines, each with at least two points [x, z].'); return v as P2[][]; };
@@ -185,7 +185,7 @@ export function shore(g: Game, opts: ShoreOptions = {}): Spread {
   const water = new Mesh(sea, seaMaterial()); water.name = 'sea'; water.frustumCulled = false; p.root.add(water);
   // Whoever ducks under a wave, or puts a camera below, sees murk: the surface has no underside.
   const murk = new Mesh(new SphereGeometry(1, 24, 16), murkMaterial(g.engine.sky.map)); murk.name = 'under water'; murk.scale.setScalar(0.3); murk.visible = false; murk.frustumCulled = false; murk.userData.rays = false; murk.userData.solid = false; p.root.add(murk);
-  p.onFrame(() => { const e = g.engine.eye.position, d = wade(e.x, e.z); murk.visible = d > 0.5 && e.y < 0.03 + swell(d, e.x, g.time); water.visible = !murk.visible; murk.position.copy(e); });
+  p.onFrame((e) => { const d = wade(e.x, e.z); murk.visible = d > 0.5 && e.y < 0.03 + swell(d, e.x, g.time); water.visible = !murk.visible; murk.position.copy(e); });
   p.onPlant((free) => { const G = p.ground, t = (x: number, z: number) => G.read(G.toPath, x, z), D = p.tufts('grass_dry', { size: 0.62, count: 5, spread: 0.6, far: 90, sway: 0.9 }), W = p.tufts('grass_green', { size: 0.55, count: 4, spread: 0.6, far: 90, sway: 0.9 }), B = p.tufts('branch_bush', { size: 0.9, count: 4, spread: 0.6, far: 160 }), T = p.stones(3, 0.5), K = p.driftwood();
     p.sow(1.05, half + 60, (x, z) => { const d = line(x) - z; return d < 30 ? 0 : smooth(30, 46, d) * clamp(0.45 + 0.8 * noise2(x / 8, z / 8)); }, (x, z) => { if (t(x, z) > 0.8 && free(x, z, 0.1)) p.put(p.rng.pick(p.rng.chance(0.7) ? D : W), x, z, p.rng.range(0.7, 1.35), { lean: true }); });
     p.sow(6, half + 100, (x, z) => (line(x) - z > 55 ? 0.35 : 0), (x, z) => { if (t(x, z) > 1.4 && free(x, z, 0.6)) p.put(p.rng.pick(B), x, z, p.rng.range(0.8, 1.6)); });

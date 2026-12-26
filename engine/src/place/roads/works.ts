@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, Color, Group, type Material, Mesh, type MeshStandardNodeMaterial, Quaternion, Sphere, Vector3 } from 'three/webgpu';
 import { kelvin } from '../../camera/electronics.ts';
 import type { Game, Surface } from '../../contract.ts';
+import { eyesOf, sightsOf } from '../../core/seats.ts';
 import { Lamp } from '../../light/lamps.ts';
 import { abide } from '../nature/presence.ts';
 import type { RoadLine } from './line.ts';
@@ -59,6 +60,11 @@ export class LampRing {
     // Towards both ends of the window they fade.
     const edge = N < M ? Math.max(2, N * 0.12) : 0;
     for (let v = from; v < from + N; v++) this.lamps[wrap(v, N)].level = edge ? Math.max(1e-5, Math.min(1, (Math.min(v - from, from + N - 1 - v) + 0.5) / edge)) : 1;
+  }
+  /** Several look at this road, each from a place of his own, and each has a ring round him. Where two of them reach the same lamp of the road, the one in which it burns brighter has it. */
+  static share(rings: readonly LampRing[]): void {
+    if (rings.length < 2) return; const best = new Map<number, Lamp>();
+    for (const r of rings) { const N = r.lamps.length, M = r.sites.length; for (let v = r.start; v < r.start + N; v++) { const l = r.lamps[((v % N) + N) % N]!, i = ((v % M) + M) % M, had = best.get(i); l.on = r.on || !!l.userData.always; if (!had) best.set(i, l); else if (l.level > had.level) { had.on = false; best.set(i, l); } else l.on = false; } }
   }
   private put(l: Lamp, i: number): void {
     const s = this.sites[i];
@@ -193,7 +199,7 @@ export class Works {
     for (const p of this.patches) used.add(p.mesh.material as Material);
     const far = this.glints.mesh(look);
     if (far) { object.add(far); used.add(far.material as Material); }
-    const ring = new LampRing(object, this.lamps, !!line?.closed, this.lampCount, g.sky.night);
+    const ring = new LampRing(object, this.lamps, !!line?.closed, this.lampCount, g.sky.night), rings = [ring];
     // One speck of every material right from the start: a shader that is first needed at 280 km/h would stop the picture.
     const specks = new Group();
     for (const m of used) if (m.name !== 'glints') { const s = new Soup(); s.tri(s.vert(0, -900, 0, 0, 1, 0, 0, 0, 0), s.vert(0.01, -900, 0, 0, 1, 0, 1, 0, 0), s.vert(0, -900, 0.01, 0, 1, 0, 0, 1, 0)); const x = new Mesh(s.geometry(), m); x.frustumCulled = false; x.userData.rays = false; x.userData.solid = false; specks.add(x); }
@@ -204,18 +210,19 @@ export class Works {
     abide(g, `${object.name} ${++Works.count}`, object, {
       end() { object.traverse((o) => { (o as Mesh).geometry?.dispose(); }); },
       step: (dt: number) => {
-        if ((check -= dt) <= 0) { check = 1; night = ring.shining = g.sky.night; }
-        ring.follow(line ? line.nearest(g.engine.eye.position).distance : 0);
+        const eyes = eyesOf(g); while (rings.length < eyes.length) rings.push(new LampRing(object, this.lamps, !!line?.closed, eyes.length > 2 ? Math.round(this.lampCount * 0.6) : this.lampCount, night));
+        if ((check -= dt) <= 0) { check = 1; night = g.sky.night; for (const r of rings) r.shining = night; }
+        rings.forEach((r, i) => r.follow(line ? line.nearest(eyes[i]!.position).distance : 0)); LampRing.share(rings);
       },
       frame: (dt: number) => {
-        const eye = g.engine.eye.position;
+        const eye = g.engine.eye.position, eyes = sightsOf(g).map((s) => s.eye.position), off = (c: { x: number; z: number }): number => { let d = Infinity; for (const e of eyes) d = Math.min(d, Math.hypot(c.x - e.x, c.z - e.z)); return d; };
         this.pictures++;
         if (this.pictures === 5) { if (far) far.visible = night; specks.removeFromParent(); for (const s of this.sections) s.group.traverse((o) => { o.frustumCulled = true; }); for (const p of this.patches) p.mesh.frustumCulled = true; }
         if (night !== shown) { shown = night; if (far) far.visible = night; look.dusk(night); }
         look.time.value = g.time;
         // Everything is shown for the first pictures, so that the graphics card has it all before the game starts.
-        if (this.pictures > 4) for (const s of this.sections) { if (s.far) continue; const b = s.ball, d = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) - b.radius, on = s.group.visible ? d < this.reach + 120 : d < this.reach, fine = s.small.visible ? d < this.smallReach + 60 : d < this.smallReach; if (on !== s.group.visible) s.group.visible = on; if (fine !== s.small.visible) s.small.visible = fine; }
-        if (this.pictures > 4) for (const { mesh, reach } of this.patches) { const b = ((mesh as any).boundingSphere ?? mesh.geometry.boundingSphere) as Sphere, d = Math.hypot(b.center.x - eye.x, b.center.z - eye.z) - b.radius, on = mesh.visible ? d < reach + 30 : d < reach; if (on !== mesh.visible) mesh.visible = on; }
+        if (this.pictures > 4) for (const s of this.sections) { if (s.far) continue; const b = s.ball, d = off(b.center) - b.radius, on = s.group.visible ? d < this.reach + 120 : d < this.reach, fine = s.small.visible ? d < this.smallReach + 60 : d < this.smallReach; if (on !== s.group.visible) s.group.visible = on; if (fine !== s.small.visible) s.small.visible = fine; }
+        if (this.pictures > 4) for (const { mesh, reach } of this.patches) { const b = ((mesh as any).boundingSphere ?? mesh.geometry.boundingSphere) as Sphere, d = off(b.center) - b.radius, on = mesh.visible ? d < reach + 30 : d < reach; if (on !== mesh.visible) mesh.visible = on; }
         for (const f of this.each) f(eye, dt);
       },
     }, 11); // after the camera has moved

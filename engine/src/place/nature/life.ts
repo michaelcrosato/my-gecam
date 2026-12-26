@@ -78,18 +78,23 @@ export class Life {
       for (const l of this.leaf) { l.angle += l.rate * dt; const k = this.clock * 1.6 + l.phase; l.at.x += (sx + Math.sin(k) * 0.55) * dt; l.at.z += (sz + Math.cos(k * 0.8) * 0.55) * dt; l.at.y -= (0.75 + 0.35 * Math.sin(k * 1.3)) * dt; }
     }
   }
+  /**
+   * The leaves live in a box that travels with the camera, so there are always some in the picture.
+   * None falls indoors: each is asked now and then, and whenever it changes to the other side of the box, whether there is a roof above it.
+   */
+  round(c: Vector3): void {
+    if (!this.drift) return; const turns = (v: number, o: number, r: number) => Math.floor((v - o + r) / (2 * r));
+    this.leaf.forEach((l, i) => {
+      const a = turns(l.at.x, c.x, WIDE), b = turns(l.at.y, c.y + 2, HIGH), d = turns(l.at.z, c.z, WIDE), box = a * 1e6 + b * 1e3 + d; p.set(l.at.x - a * 2 * WIDE, l.at.y - b * 2 * HIGH, l.at.z - d * 2 * WIDE);
+      if (box !== l.box || i % 12 === this.turn) { l.box = box; l.roof = !!this.g.world.ray(p, UP, 14, { people: false }); }
+      this.drift!.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(l.spin, l.angle), s.setScalar(l.roof ? 0 : l.size)));
+    });
+    this.drift.instanceMatrix.needsUpdate = true;
+  }
   frame(): void {
     this.flap.value = this.clock;
     if (this.drift) {
-      // The leaves live in a box that travels with the camera, so there are always some in the picture.
-      // None falls indoors: each is asked now and then, and whenever it changes to the other side of the box, whether there is a roof above it.
-      const c = this.g.cam.position, turns = (v: number, o: number, r: number) => Math.floor((v - o + r) / (2 * r)); this.turn = (this.turn + 1) % 12;
-      this.leaf.forEach((l, i) => {
-        const a = turns(l.at.x, c.x, WIDE), b = turns(l.at.y, c.y + 2, HIGH), d = turns(l.at.z, c.z, WIDE), box = a * 1e6 + b * 1e3 + d; p.set(l.at.x - a * 2 * WIDE, l.at.y - b * 2 * HIGH, l.at.z - d * 2 * WIDE);
-        if (box !== l.box || i % 12 === this.turn) { l.box = box; l.roof = !!this.g.world.ray(p, UP, 14, { people: false }); }
-        this.drift!.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(l.spin, l.angle), s.setScalar(l.roof ? 0 : l.size)));
-      });
-      this.drift.instanceMatrix.needsUpdate = true;
+      this.turn = (this.turn + 1) % 12; this.round(this.g.cam.position);
     }
     if (this.flock && this.birds.length) {
       for (let i = 0; i < 24; i++) { const b = this.birds[i]; if (!b || b.wait > 0) { this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; } q.setFromAxisAngle(axis.set(0, 1, 0), Math.atan2(-b.v.x, -b.v.z)); this.flock.setMatrixAt(i, m4.compose(b.at, q, s.setScalar(1.3))); }

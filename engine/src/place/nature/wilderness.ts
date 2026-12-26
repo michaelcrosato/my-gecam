@@ -8,6 +8,7 @@ import { weather } from './materials.ts';
 import { Markers } from './markers.ts';
 import { Palette } from './palette.ts';
 import { ghosts, melted, pose, post, solidOnly } from './planting.ts';
+import { carried, clearOf } from './flora.ts';
 import { abide, drawn } from './presence.ts';
 import { type Cover, Scrub } from './scrub.ts';
 import { type Rule, Sower, STEP, treeIn } from './sow.ts';
@@ -127,7 +128,7 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   const clouds = new Clouds(g, root, strips[0]?.position.y ?? land.y(0, 0), (x, z) => land.y(x, z));
   (g as any).clouds = clouds; // aircraft ask how deep they are in one: ice, bumps, blindness
   const views = new Set<any>(), off = drawn(g, root, (c) => terrain.look(c));
-  const see = () => { for (const v of [g.engine.view, ...g.engine.extra.map((x) => x.view)]) if (v.camera.far < 1e5) { v.camera.far = 130000; views.add(v); } };
+  const see = () => { for (const v of [g.engine.view, ...[...g.engine.panes ?? [], ...g.engine.extra].map((x) => x.view)]) if (v.camera.far < 1e5) { v.camera.far = 130000; views.add(v); } };
   see();
   // Next to the strips the same trees stand for light and for wings.
   { const at = sorts.map(() => [] as ReturnType<typeof pose>[]), leafy = sorts.map(() => [] as ReturnType<typeof pose>[]), done = new Set<string>(), near: { kind: number; at: ReturnType<typeof pose>; off: number }[] = []; for (const q of land.grades) { const R = q.long + 170, i0 = Math.floor((q.x - R) / STEP), i1 = Math.ceil((q.x + R) / STEP), j0 = Math.floor((q.z - R) / STEP), j1 = Math.ceil((q.z + R) / STEP); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * STEP - q.x, z = (j + 0.5) * STEP - q.z, u = Math.abs(x * q.dx + z * q.dz) - q.long, v = Math.abs(z * q.dx - x * q.dz) - q.wide; if (u > 160 || v > 90 || done.has(`${i},${j}`)) continue; done.add(`${i},${j}`); const t = treeIn(land, rule, i, j); if (t) near.push({ kind: t.kind, at: pose(t.x, t.y - 0.05, t.z, t.turn, t.size), off: Math.max(0, u) * 0.6 + Math.max(0, v) }); } }
@@ -140,7 +141,7 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   const markers = new Markers(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, snow: weather.snow.value > 0.5 || land.ice(s.position.x, s.position.z) > 0.5 || s.position.y > line + 60 })), root, o.lit ?? g.sky.night, (p) => terrain.tone(p));
   strips.forEach((s, i) => Object.defineProperty(s, 'lit', { enumerable: true, get: () => markers.lit(i), set: (on: boolean) => markers.light(i, !!on) }));
   if (sorts.length) sower = new Sower(g, root, terrain, sorts, kinds, rule, bark, leaf);
-  abide(g, `wilderness ${root.id}`, root, { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); markers.frame(); }, end() { off(); markers.end(); sower?.end(); scrub.flora.end(); clouds.dispose(); if ((g as any).clouds === clouds) delete (g as any).clouds; for (const v of views) v.camera.far = 6000; terrain.dispose(); } });
+  abide(g, `wilderness ${root.id}`, root, { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); markers.frame(); }, through(view, eye) { clearOf(view, eye, carried(g, eye)); }, end() { off(); markers.end(); sower?.end(); scrub.flora.end(); clouds.dispose(); if ((g as any).clouds === clouds) delete (g as any).clouds; for (const v of views) v.camera.far = 6000; terrain.dispose(); } });
   const spots: Record<string, Vector3> = {};
   strips.forEach((s, i) => { spots[i ? `strip${i}` : 'home'] = s.position.clone(); });
   return { object: root, spots, strips, height: (x, z) => land.y(x, z), trees: (x, z) => land.trees(x, z), shore: (x, z) => land.shore(x, z), cloud: (p) => clouds.at(p), shower: (p) => clouds.shower(p), contains: (p) => Math.max(Math.abs(p.x), Math.abs(p.z)) < country.size / 2 };

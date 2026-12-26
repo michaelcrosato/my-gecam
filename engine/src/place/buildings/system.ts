@@ -3,8 +3,9 @@ import { slopes } from '../../camera/frame.ts';
 import type { Game } from '../../contract.ts';
 import { follows, numbered } from '../../core/link.ts';
 import { eyesOf, handsOf, playersOf, sightsOf, wearerOf } from '../../core/seats.ts';
-import type { Engine, System } from '../../engine.ts';
+import type { Engine, Eye, System } from '../../engine.ts';
 import type { Lamp } from '../../light/lamps.ts';
+import type { View } from '../../render/view.ts';
 import type { World } from '../../world/index.ts';
 import type { Door } from './doors.ts';
 import { sfx } from './doors.ts';
@@ -116,14 +117,18 @@ export class Buildings implements System {
     for (const me of playersOf(this.g) as readonly any[]) if ((me.g ?? this.g).auto && !me.vehicle && !handsOf(this.g, me).actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) return void d.open(0.6);
   }
 
+  /** On a divided screen each lens draws the rooms it sees and no others, and grass is thick near whoever looks at it. */
+  through(view: View, eye: Eye): void { if (this.sods.length) mow(this.sods, eye.position, v); this.showRooms([eye], view); }
   frame(): void {
     for (const b of this.all) b.mains.keep();
     if (this.sods.length) mow(this.sods, this.g.engine.eye.position, v);
+    if (!(this.g.engine.panes?.length > 1)) this.showRooms(sightsOf(this.g).map((s) => s.eye), this.g.engine.view);
+  }
+  private showRooms(eyes: readonly Eye[], view: View): void {
     if (!this.culling || !this.all.length) return;
-    const eyes = sightsOf(this.g).map((s) => s.eye);
     for (const b of this.all) {
       const seen = new Set<string>(['outside', 'always', 'terrain']);
-      for (const eye of eyes) this.look(b, eye.position, q.set(0, 0, -1).applyQuaternion(eye.quaternion), seen);
+      for (const eye of eyes) this.look(b, eye.position, q.set(0, 0, -1).applyQuaternion(eye.quaternion), seen, view);
       for (const [name, zone] of b.zones) {
         const on = seen.has(name);
         if (this.shown.get(zone) === on && this.count > 8) continue;
@@ -137,13 +142,13 @@ export class Buildings implements System {
   private sizeOf(o: Object3D): number { let n = 0; o.traverse((c) => { if ((c as any).isMesh) n++; }); return n; }
 
   /** Rooms in view: from the eye through every open door and window in turn, each narrowing what lies behind it. */
-  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>): void {
+  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>, view: View): void {
     v.copy(eye); b.root.worldToLocal(v);
     const x = v.x, z = v.z, y = v.y, plan = b.plan, d = dir.clone().transformDirection(b.root.matrixWorld.clone().invert());
     let level = 0;
     plan.levels.forEach((l, i) => { if (y > l.y - 0.3) level = i; });
     const start = y < plan.levels[0].y - 1 ? -1 : plan.at(level, x, z);
-    const heading = Math.atan2(d.x, -d.z), flat = Math.hypot(d.x, d.z), view = (this.g as any).engine?.view, { x: th, y: tv } = slopes(view?.shape?.aspect ?? 4 / 3, 2 * Math.atan(Math.tan(((view?.model?.lens?.fov ?? 60) * Math.PI) / 360) / Math.max(0.3, view?.electronics?.zoom ?? 1))), rest = flat - tv * Math.abs(d.y);
+    const heading = Math.atan2(d.x, -d.z), flat = Math.hypot(d.x, d.z), { x: th, y: tv } = slopes(view?.shape?.aspect ?? 4 / 3, 2 * Math.atan(Math.tan(((view?.model?.lens?.fov ?? 60) * Math.PI) / 360) / Math.max(0.3, view?.electronics?.zoom ?? 1))), rest = flat - tv * Math.abs(d.y);
     // The corners of a tilted picture see far more to the sides than its middle; looking steeply up or down they see everything around.
     const half = flat < 0.75 || rest < 0.1 ? Math.PI : Math.max(0.95, Math.atan(th / rest) + 0.2);
     const wrap = (a: number) => { a = (a + Math.PI * 3) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };

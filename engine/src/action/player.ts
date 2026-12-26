@@ -391,6 +391,12 @@ export class Player implements PlayerPart {
     if (this.mode !== 'none' && !this.frozen && this.alive) this.using(dt);
   }
 
+  /** On a divided screen, before one of its cameras draws: a lens on his forehead must not look at the inside of his helmet, and all others see that he has a head. */
+  through(view: unknown): void { if (!this.person) return; const off = view === this.g.engine.view && this.alive && !this.vehicle && (this.g.cam as any).holder?.motion?.spec === HOLDS.head; if (off !== this.bare) behead(this.person, (this.bare = off)); }
+  /** What his own lens does not see, as long as he looks through it himself: the figure that stands for him among the others, and the body that sits where his eyes are. */
+  unseen(view: unknown): (Object3D | null | undefined)[] {
+    if (view !== this.g.engine.view) return []; const own = this.g.cam.position.distanceTo(this.vehicle ? this.position : this.head) < (this.vehicle ? 2.6 : 0.9); return !own ? [] : this.vehicle ? [this.person?.object] : [this.double?.object];
+  }
   /** The small lamp on the camcorder: the same battery and the same button, but nothing in the hand. */
   private onCamera(): void {
     const t = this.torch, cam = this.g.cam as any, I = this.g.input as any;
@@ -533,7 +539,7 @@ export class Player implements PlayerPart {
     this.position.copy(car.position); this.heading = car.heading;
     if (this.person) { // with his own eyes one sees the arms the vehicle brings along; whoever films from the seat behind sees him
       const eye = (car as any).data?.points?.eye_driver as [number, number, number] | undefined, at = eye && this.mode === 'drive' ? from.fromArray(eye).applyQuaternion(car.object.quaternion).add(car.object.position) : car.mount('driver').getWorldPosition(from);
-      const own = this.g.cam.position.distanceTo(at) < (eye && this.mode === 'drive' ? 0.32 : 1.3); if (this.person.object.visible === own) this.person.object.visible = !own;
+      const own = this.g.cam.position.distanceTo(at) < (eye && this.mode === 'drive' ? 0.32 : 1.3); const hide = own && !(this.several && (this.g as any).apart); if (this.person.object.visible === hide) this.person.object.visible = !hide; // among several each lens leaves out its own (unseen)
     }
     if (this.mode === 'drive') {
       c.steer = can ? i.value('steer') : 0; c.throttle = can ? i.value('throttle') : 0; c.brake = can ? i.value('brake') : 0.3;

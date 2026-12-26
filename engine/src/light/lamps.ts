@@ -111,14 +111,14 @@ export class LampList {
     this.buffer = gpu.buffer('lamps', MAX_LAMPS * 64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   }
 
-  /** `from` is where the camera is: distant lamps give way when there are too many. */
-  update(root: Object3D, time: number, from: Vector3): void {
+  /** `from` is where the camera is, or where all of them are on a divided screen: distant lamps give way when there are too many. */
+  update(root: Object3D, time: number, from: Vector3 | readonly Vector3[]): void {
     this.count = 0; this.time = time;
     this.flash = false;
     this.found.length = 0;
     this.walk(root);
     if (this.found.length > MAX_LAMPS) {
-      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, ((l.kind === 'window' ? 4000 : l.lm) * l.shine) / (25 + p.distanceToSquared(from))); }
+      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, ((l.kind === 'window' ? 4000 : l.lm) * l.shine) / (25 + (Array.isArray(from) ? Math.min(...from.map((f) => p.distanceToSquared(f))) : p.distanceToSquared(from as Vector3)))); }
       this.found.sort((a, b) => this.rank.get(b)! - this.rank.get(a)!);
       this.found.length = MAX_LAMPS;
       // Same order every picture, so the light passes recognise last picture's lamps.

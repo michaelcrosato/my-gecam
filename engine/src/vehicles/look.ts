@@ -173,6 +173,13 @@ class Shell {
     const f = c.placed('face'); if (f) { let l = f.userData.lamp as Lamp | undefined; if (!l) { f.userData.lamp = l = new Lamp({ kind: 'spot', lm: 1, kelvin: 3400, angle: 52, soft: 1, radius: 0.03 }); l.userData.reckoned = true; l.position.set(0, 0.05, 0); f.add(l); } l.on = dark && this.eyes3.some((y) => f.getWorldPosition(at3).distanceTo(y) < 0.12); }
     if (this.fitted !== c.inner) this.furnish(c); if (this.cabin) { this.cabin.userData.rays = mine ? undefined : false; const near = this.near; this.cabin.visible = near; if (this.steering) this.steering.visible = near; }
   }
+  /** Metres from the driver's eyes to the lens that is about to draw, on a divided screen. */
+  away = 0;
+  /** The same for one of several lenses: is it at the driver's own eyes? */
+  through(eye: Vector3): void {
+    const o = this.sitter, c = this.car, p = this.kit.data.points.eye_driver; if (!c || !p) return; this.away = at3.set(p[0]!, p[1]!, p[2]!).applyQuaternion(c.object.quaternion).add(c.object.position).distanceTo(eye); if (!o || !this.seat?.visible) return;
+    const m = o.mesh.material as Material, plain = (m.userData.plain ?? m) as Material, looks = this.away < OWN_EYES; o.mesh.material = looks ? own(plain, c.spec.bike ? null : o.wide) : plain;
+  }
   near = true;
   /** The camera is at the driver's own head: then only the arms are seen. */
   inside = false;

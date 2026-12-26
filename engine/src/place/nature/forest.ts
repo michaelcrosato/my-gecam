@@ -6,7 +6,7 @@ import { playersOf } from '../../core/seats.ts';
 import { sunAt } from '../../light/astronomy.ts';
 import { slow, type Soft, tame } from './brush.ts';
 import { barrier, ends, type Left, misplaced, pieces, square, trace } from './edge.ts';
-import { Flora } from './flora.ts';
+import { carried, clearOf, Flora } from './flora.ts';
 import { Ground, type P2, wander, woodland } from './ground.ts';
 import { addHeights, whenClaimed, yields } from './heights.ts';
 import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, stoneMaterial, waterMaterial, weather } from './materials.ts';
@@ -151,6 +151,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     begin() { planted = true; plant(); misplaced(g, 'forest', left); },
     step(dt: number) { breathe(); flora.step(dt); life.step(dt); if (flora.wild > 0) for (const p of playersOf(g)) { const l = p.vehicle ? 99 : left(p.position.x, p.position.z); if (l < 6) slow(g, 1 - 0.68 * smooth(6, 0.5, l) * flora.wild, p); } if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },
     frame(dt: number) { breathe(); flora.frame(dt); life.frame(); crowns?.look(g.cam.position); },
+    through(view: object, eye: Vector3) { clearOf(view, eye, carried(g, eye)); life.round(eye); crowns?.look(eye); },
     end() { if (g.sky.haze === hung) { g.sky.haze = before.haze; air.height = before.height; air.base = before.base; } /* its mist goes too */ for (const f of deaf) f(); flora.end(); pictures?.dispose(); life.end(); geo.dispose(); wear.dispose(); ground.fade(); },
   });
 

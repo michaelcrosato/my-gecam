@@ -88,13 +88,25 @@ export class Hud {
   touch: Touch | null = null;
   /** Help for thumbs, run once per step while the player uses the glass. */
   thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void } | null = null;
+  /**
+   * On a divided screen each part has one of these, with the measure of its own picture (render/panes.ts). What the menus say to the screen as a whole holds for all of them, and
+   * is said to the one that lies over all of it.
+   */
+  private readonly parts = new Set<Hud>();
+  private readonly above: Hud | null;
+  /** The one of a part whose player presses these buttons, or this one. */
+  of(input: Input<any> | null): Hud { for (const p of this.parts) if (p.input === input) return p; return this; }
   /** What the deck writes into the picture instead of the camera's own stamps: PLAY under a title, STOP under the results. */
-  sign: string | null = null;
+  get sign(): string | null { return this.above ? this.above.sign : this.signed; }
+  set sign(s: string | null) { this.signed = s; }
+  private signed: string | null = null;
   /** The player's choice: closed captions on or off. */
-  captions = true;
+  get captions(): boolean { return this.above ? this.above.captions : this.captioned; }
+  set captions(on: boolean) { this.captioned = on; }
+  private captioned = true;
   /** Set by the screens: a question must not keep the player from pausing. */
-  onPause: (() => void) | null = null;
-  onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined;
+  onPause: (() => void) | null = (): void => this.above?.onPause?.();
+  onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined = (w): void => this.above?.onSound?.(w);
   shape: Shape = 'wide';
   box: Box = { x: 0, y: 0, w: 0, h: 0 };
   /** The picture fills the window. The controls of a phone lie on it then, and not beside it. */
@@ -104,7 +116,8 @@ export class Hud {
   set on(s: Space) { this.space = s; this.spot = null; this.dirty = true; this.size(); }
   private space = STANDARD;
   /** The goal as it stands; the pause screen shows it again. */
-  aim: string | null = null;
+  get aim(): string | null { return this.aims ?? [...this.parts][0]?.aim ?? null; }
+  private aims: string | null = null;
   private goalEl: HTMLElement;
   private goalLeft = 0;
   private open: Asked | null = null;
@@ -117,7 +130,7 @@ export class Hud {
   private readonly each = new Map<number, { el: HTMLElement; input: Input<any>; prompts: Prompts }>();
 
   private constructor(canvas: HTMLCanvasElement, input: Input<any>) {
-    this.input = input; this.stage = canvas.parentElement ?? document.body;
+    this.input = input; this.stage = canvas.parentElement ?? document.body; const whole = this.stage.closest('#stage'), picture = whole !== this.stage && whole?.querySelector<HTMLCanvasElement>(':scope > canvas'); this.above = (picture && Hud.made.get(picture)) || null; this.above?.parts.add(this);
     sheetOfStyles();
     this.root = document.createElement('div'); this.root.className = 'over'; this.root.hidden = true;
     const column = document.createElement('div'), offers = document.createElement('div');
@@ -127,8 +140,12 @@ export class Hud {
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
     input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword()); input.on('mode', () => this.reword());
     const fresh = (): void => { const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; if (!this.touch) this.place(this.whole ? { x: 0, y: 0, w, h } : fitPicture(w, h), 'wide', this.whole); };
-    addEventListener('resize', fresh); fresh();
+    addEventListener('resize', fresh, { signal: this.gone.signal }); fresh(); if (this.above) this.show(!this.above.root.hidden);
+    if (whole && whole !== this.stage) { const o = new ResizeObserver(fresh); o.observe(this.stage); this.gone.signal.addEventListener('abort', () => o.disconnect()); } // the screen may be divided another way when the window is pulled
   }
+  private readonly gone = new AbortController();
+  /** Its part of the screen is no more. */
+  drop(): void { this.clear(); if (!this.above) return; this.above.parts.delete(this); this.gone.abort(); this.root.remove(); }
 
   /** Puts everything on the picture's place. `reach`: what notch and controls take from its edges, in pixels. */
   place(b: Box, shape: Shape, whole: boolean, reach: Insets = CLEAR): void {
@@ -218,11 +235,11 @@ export class Hud {
     this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
     if (to) { const edge = `${((to.right ? on.W - on.right + 1 : on.left + 1) / on.W) * 100}%`; Object.assign(el.style, { top: `${(to.y / on.H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
   }
-  show(on: boolean): void { this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
+  show(on: boolean): void { for (const p of this.parts) p.show(on); this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
 
   goal(text: string | null): void {
     if (text === this.aim) return;
-    this.aim = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
+    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
     this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, text); this.dirty = true; this.came ||= !!text;
   }
   /** Takes away whatever messages are up. */
@@ -310,7 +327,7 @@ export class Hud {
   private usual: { id: string; modes: string[] | null } | null = null;
   private dropOffers(): void { this.prompts.root.replaceChildren(); for (const p of [this.prompts, ...[...this.each.values()].map((e) => e.prompts)]) { if (p !== this.prompts) p.root.replaceChildren(); (p as any).shown.clear(); } this.offered.clear(); this.dirty = true; }
   answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
-  get asking(): boolean { return this.open !== null; }
+  get asking(): boolean { return this.open !== null || [...this.parts].some((p) => p.asking); }
 
   /** Game time goes by. */
   step(dt: number): void {
@@ -323,7 +340,7 @@ export class Hud {
     const { waits } = this.over; // what has to wait for a place does not grow old meanwhile
     if (this.over.step(dt, !this.messages.length && this.goalLeft <= 0)) this.dirty = true;
     if (waits && this.goalLeft > 0) { /* the goal waits */ } else if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
-    else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aim && (this.goalLeft -= dt) <= -1) { this.goalEl.className = 'goal'; this.dirty = true; }
+    else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aims && (this.goalLeft -= dt) <= -1) { this.goalEl.className = 'goal'; this.dirty = true; }
     if (this.messages.length) this.messages = this.messages.filter((m, i, all) => { const up = !!m.card?.isConnected; if (up && (waits === 'all' || (waits === 'most' && i < all.length - 1) || (m.left -= dt) > 0)) return true; m.close(); this.dirty = true; return false; });
     this.prompts.update(); for (const p of this.each.values()) { p.prompts.update(); if (!p.el.childElementCount) p.el.remove(); }
     for (const [k, o] of this.offered) if (o.input.frame - o.frame > 1) { this.offered.delete(k); this.dirty = true; }

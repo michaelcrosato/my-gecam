@@ -1,4 +1,5 @@
 import { Electronics } from '../camera/electronics.ts';
+import { TV } from '../camera/frame.ts';
 import type { CameraModel } from '../camera/models.ts';
 
 /**
@@ -11,6 +12,8 @@ export class Blind {
   readonly recorder = { night: 0, meter: undefined, setInset(): void {}, setModel(): void {}, cut(): void {} };
   readonly lighting = { width: 480, height: 324 };
   readonly overscan = 1.12;
+  /** As the rules see him: what his own window is like only his copy knows. */
+  readonly shape = TV;
   readonly settings = undefined;
   readonly settling = false;
   index = 0;

@@ -516,6 +516,8 @@ export class Weapons implements WeaponsPart {
     else { const side = v1.set(Math.cos(p.heading * RAD), 0, Math.sin(p.heading * RAD)), cam = this.g.cam as any, film = cam.holder?.body && !p.person; if (film) { b.position.copy(cam.position).addScaledVector(side, -0.17).add(v0.set(0, -0.2, 0)).addScaledVector(l.dir, 0.12); if (!this.lag) this.lag = l.dir.clone(); this.lag.lerp(l.dir, 0.22).normalize(); b.lookAt(v0.copy(b.position).addScaledVector(this.lag, 10).add(v1.set(Math.sin(this.g.time * 1.3), Math.sin(this.g.time * 1.7 + 1), Math.sin(this.g.time * 1.1 + 2)).multiplyScalar(0.12))); } else { b.position.copy(p.chest).addScaledVector(side, this.hungLeft ? -0.2 : 0.18).addScaledVector(l.dir, 0.5 - 0.3 * this.near); b.position.y += 0.12 * this.near; b.lookAt(far); } }
   }
   private lag: Vector3 | null = null;
+  /** His bare arms are for his own eyes: the others see his body holding the same thing. */
+  unseen(view: unknown): Object3D[] { return this.hands && view !== this.g.engine.view ? [this.hands.root] : []; }
   end(): void { this.hands?.remove(); this.beam.removeFromParent(); }
 }
 const UP = new Vector3(0, 1, 0), v0 = new Vector3(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();

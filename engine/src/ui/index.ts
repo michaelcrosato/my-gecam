@@ -122,7 +122,7 @@ export class Ui implements UiPart {
 
   /** The picture has another shape, or something reaches further into it: everything that stands gets its place anew. True when that was so. */
   private measure(): boolean {
-    const { hud, view } = this, { titles } = view.recorder, off = hud.insets(view.shape.lines); if (this.sheet && !hud.fits(view.shape.aspect)) return false; // the window has changed and the picture is still to follow: until then it is stretched over it with all that is written on it
+    const { hud, view } = this, { titles } = view.recorder, off = hud.insets(view.shape.lines); if (this.sheet?.target === titles && !hud.fits(view.shape.aspect)) return false; // the window has changed and the picture is still to follow: until then it is stretched over it with all that is written on it
     if (this.sheet?.target === titles && this.off && (['top', 'right', 'bottom', 'left'] as const).every((k) => Math.abs(this.off![k] - off[k]) < 1)) return false;
     const on = (this.on = hud.on = new Space(view.shape, off)); this.off = off; this.sheet = new Sheet(this.g.engine.device, titles, on);
     this.stand();
@@ -323,7 +323,7 @@ export class Ui implements UiPart {
   private spread!: Spread;
   /** Where the words that are up now have begun. They stay there, whatever comes up beside them. */
   private said!: Spread;
-  end(): void { this.wake(true); this.marks?.clear(); this.reader.drop(); this.sheet.draw(() => undefined); this.sheet.blank(); this.sheet.send(false); this.hud.clear(); }
+  end(): void { this.wake(true); this.marks?.clear(); this.reader.drop(); this.sheet.draw(() => undefined); this.sheet.blank(); this.sheet.send(false); this.hud.drop(); }
   /** Looks whether a second picture is up and where. True when that has changed. */
   private inset(): boolean {
     const i = (this.view.recorder as unknown as { inset: { rect: readonly number[]; on(): boolean } | null }).inset, had = this.second, { W, H } = this.on; // private there: see the request in the report

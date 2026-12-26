@@ -1,17 +1,19 @@
 import { Color, Group, Object3D, Quaternion, Vector3 } from 'three/webgpu';
+import type { Cam } from '../camera/index.ts';
 import type { Effect, FxPart, Game, Hit, Place, Surface } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
-import { eyesOf, handsOf, lensesOf, nearestEye, playersOf } from '../core/seats.ts';
+import { eyesOf, handsOf, lensesOf, looksOf, nearestEye, playersOf } from '../core/seats.ts';
 import { Lamp } from '../light/lamps.ts';
 import { texture } from '../props/load.ts';
+import type { View } from '../render/view.ts';
 import { type BitKind, Bits } from './bits.ts';
 import { FarFires } from './farfire.ts';
 import { LensDrops } from './lens.ts';
 import { type MarkKind, Marks } from './marks.ts';
 import { DUST, R } from './recipes.ts';
-import { type Recipe, Sprites, type Strip } from './sprites.ts';
+import { type Passing, type Recipe, Sprites, type Strip } from './sprites.ts';
 import { Falling } from './weather.ts';
 
 interface Sheets { sprites: any; marks: any; normal: any; size: [number, number]; strips: Record<string, Strip> }
@@ -39,6 +41,10 @@ export class Fx implements FxPart {
   /** Drops on the camera's glass, 0..1: rain on the lens. They dry when it goes back to 0. */
   lens = 0;
   private glassy: LensDrops | null = null;
+  /** On a divided screen the lenses after the first: rain that falls round them, drops that run down them. */
+  private readonly others = new Map<View, { weather: Falling; glassy: LensDrops | null; puffs: Passing }>();
+  private other(view: View) { let o = this.others.get(view); if (!o) { const weather = new Falling({ top: this.roofs }); this.hold.add(weather.drops, weather.splashes); this.others.set(view, (o = { weather, glassy: null, puffs: { last: new Vector3(), seen: false } })); } return o; }
+  private readonly roofs = (x: number, z: number): number => { const h = this.g.world.ray(v.set(x, 300, z), DOWN, 700, { people: false, vehicles: false }); return h ? h.point.y : -1e4; };
   private g: Game;
   private rng: Random;
   private rnd: () => number;
@@ -62,7 +68,7 @@ export class Fx implements FxPart {
     this.marks = new Marks(a.marks, a.normal);
     this.bits = new Bits((p) => { const h = g.world.ray(v.set(p.x, p.y + 0.06, p.z), DOWN, 40, { people: false, vehicles: false }); return h ? { y: h.point.y, surface: h.surface } : { y: -1e4, surface: 'dirt' }; });
     this.bits.onLand = (k, at, surface, speed) => this.landed(k, at, surface, speed);
-    this.weather = new Falling({ top: (x, z) => { const h = g.world.ray(v.set(x, 300, z), DOWN, 700, { people: false, vehicles: false }); return h ? h.point.y : -1e4; } });
+    this.weather = new Falling({ top: this.roofs });
     this.hold.name = 'fx';
     this.hold.add(this.sprites.mesh, this.marks.mesh, this.bits.object, this.weather.drops, this.weather.splashes, this.distant.mesh);
     // Lamps that are always in the list, almost off: the light keeps recognising all the others when one of these flashes.
@@ -283,15 +289,19 @@ export class Fx implements FxPart {
     if (this.lens > 0 && !this.glassy) { this.glassy = new LensDrops(g.engine.view); this.hold.add(this.glassy.mesh); }
     this.glassy?.step(dt, Math.min(1, this.lens), this.rnd);
     this.weather.step(dt, sky.falling, snow, this.wind.x, this.wind.z, eye);
-    if (this.weather.amount > 0.05) this.wet(dt, snow, eye);
+    if (this.weather.amount > 0.05) this.wet(dt, snow, eye, this.weather);
+    if (g.engine.panes?.length > 1) for (const { view, eye: e } of looksOf(g)) if (view !== g.engine.view) {
+      const o = this.other(view); if (this.lens > 0 && !o.glassy) { o.glassy = new LensDrops(view); this.hold.add(o.glassy.mesh); } o.glassy?.step(dt, Math.min(1, this.lens), this.rnd);
+      o.weather.step(dt, sky.falling, snow, this.wind.x, this.wind.z, e.position); if (o.weather.amount > 0.05) this.wet(dt, snow, e.position, o.weather, false);
+    }
   }
   private indoors = false;
 
-  private wet(dt: number, snow: boolean, eye: Vector3): void {
-    const r = this.rnd, eaves = this.weather.eaves;
-    if (!snow && eaves.length) { this.drips += dt * Math.min(60, eaves.length * 2.4) * this.weather.amount; while (this.drips > 1) { this.drips--; const p = eaves[Math.floor(r() * eaves.length)]; this.sprites.add(R.drip, p.x + (r() - 0.5) * 0.5, p.y, p.z + (r() - 0.5) * 0.5, 0, 0, 0, 1, r, p.y - 6); } }
+  private wet(dt: number, snow: boolean, eye: Vector3, weather: Falling, first = true): void {
+    const r = this.rnd, eaves = weather.eaves;
+    if (!snow && eaves.length) { this.drips += dt * Math.min(60, eaves.length * 2.4) * weather.amount; while (this.drips > 1) { this.drips--; const p = eaves[Math.floor(r() * eaves.length)]; this.sprites.add(R.drip, p.x + (r() - 0.5) * 0.5, p.y, p.z + (r() - 0.5) * 0.5, 0, 0, 0, 1, r, p.y - 6); } }
     // The breath of whoever carries a camera.
-    if (snow) { const all = playersOf(this.g); lensesOf(this.g).forEach((cam, i) => {
+    if (snow && first) { const all = playersOf(this.g); lensesOf(this.g).forEach((cam, i) => {
       const p = all[i] ?? this.g.player; if (p.vehicle !== null || (this.breathing[i] = (this.breathing[i] ?? 0) - dt) > 0 || !(cam as any).holder?.body) return; this.breathing[i] = 2.6 + r() * 1.4 - 1.2 * Math.min(1, p.speed / 4);
       const d = v.set(0, -0.25, -1).applyQuaternion(cam.quaternion); this.puffs(R.breath, w.copy(cam.position).addScaledVector(d, 0.3).addScaledVector(UP, -0.12).clone(), d.clone(), { n: 3, speed: [0.4, 1], spread: 0.15, scale: 0.9 }); }); }
   }
@@ -343,21 +353,26 @@ export class Fx implements FxPart {
   frame(dt: number): void {
     for (const f of this.flashes) if (f.quick && f.parts.length) { if (f.filmed) { f.parts.shift(); f.filmed = f.parts.length > 0; } else f.filmed = true; }
     this.shine();
-    const e = this.g.engine, view = e.view, { position, quaternion, sees } = this.g.cam, fovY = 2 * Math.atan(sees.y), lines = view.lighting.height / view.overscan, shutter = view.model.sensor.shutter;
-    this.sprites.mesh.visible = this.sprites.n > 0 || this.pictures < 6;
-    this.sprites.daylight = Math.min(9, Math.max(1, 1 / (760 * (view.settings?.exposure ?? 1))));
-    if (this.sprites.mesh.visible) this.sprites.frame(position, quaternion, fovY, lines, shutter, dt);
-    this.glassy?.frame(view, position, quaternion, sees, Math.tan((this.g.cam.fov * Math.PI) / 360) * 0.75);
-    this.bits.frame(); this.marks.frame(view.index);
-    this.weather.frame(position, quaternion, fovY, lines, shutter, dt, this.g.time, this.sprites.flash, this.shelter());
+    const { view } = this.g.engine; this.sprites.mesh.visible = this.sprites.n > 0 || this.pictures < 6; this.bits.frame(); this.marks.frame(view.index);
+    if (!(this.g.engine.panes?.length > 1)) this.lay(view, this.g.cam as unknown as Cam, dt, this.weather, this.glassy, undefined); else for (const w of [this.weather, ...[...this.others.values()].map((o) => o.weather)]) { w.drops.visible = w.amount > 0; w.splashes.visible = w.amount > 0; }
     if (this.pictures < 6) { this.weather.drops.visible = this.weather.splashes.visible = true; } // so that the first shower does not stutter
     for (const f of this.flashes) if (f.age > 0) f.filmed = true;
     this.pictures++;
   }
+  /** Lays out for one lens what is made for whoever looks through it: puffs from far to near, rain round him, drops on the glass. */
+  private lay(view: View, cam: Cam, dt: number, weather: Falling, glassy: LensDrops | null, puffs: Passing | undefined): void {
+    const { position, quaternion, sees } = cam, fovY = 2 * Math.atan(sees.y), lines = view.lighting.height / view.overscan, shutter = view.model.sensor.shutter;
+    this.sprites.daylight = Math.min(9, Math.max(1, 1 / (760 * (view.settings?.exposure ?? 1))));
+    if (this.sprites.mesh.visible) this.sprites.frame(position, quaternion, fovY, lines, shutter, dt, puffs);
+    glassy?.frame(view, position, quaternion, sees, Math.tan((cam.fov * Math.PI) / 360) * 0.75);
+    weather.frame(position, quaternion, fovY, lines, shutter, dt, this.g.time, this.sprites.flash, this.shelter(position, weather));
+  }
+  /** Before each camera of a divided screen draws. What it does not see hangs before the lenses of the others. */
+  through(view: View, _eye: unknown, dt: number): void { const l = looksOf(this.g).find((x) => x.view === view), o = view === this.g.engine.view ? null : this.other(view); if (!l) return; this.lay(view, l.cam, dt, o?.weather ?? this.weather, o ? o.glassy : this.glassy, o?.puffs); for (const m of [o?.glassy ?? this.glassy]) m?.mesh.updateMatrixWorld(true); }
+  unseen(view: View): Object3D[] { const own = view === this.g.engine.view, all: (Object3D | undefined)[] = own ? [] : [this.weather.drops, this.weather.splashes, this.glassy?.mesh]; for (const [v2, o] of this.others) if (v2 !== view) all.push(o.weather.drops, o.weather.splashes, o.glassy?.mesh); return all.filter((x): x is Object3D => !!x); }
   /** The car around a camera that rides in one: no rain falls in there. */
-  private shelter(): { axis: Vector3; half: Vector3 } | null {
-    const car = this.g.player.vehicle; if (!car || this.weather.amount <= 0) return null;
-    if (car.position.distanceToSquared(this.g.cam.position) > 9) return null;
+  private shelter(eye: Vector3, weather: Falling): { axis: Vector3; half: Vector3 } | null {
+    if (weather.amount <= 0) return null; const car = playersOf(this.g).map((p) => p.vehicle).find((c) => c && c.position.distanceToSquared(eye) <= 9); if (!car) return null;
     const a = (car.heading * Math.PI) / 180;
     return { axis: new Vector3(Math.sin(a), 0, -Math.cos(a)), half: new Vector3(2.1, 0.75, 0.95) };
   }
