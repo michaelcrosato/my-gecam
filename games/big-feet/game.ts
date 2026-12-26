@@ -262,7 +262,7 @@ export default game({
       woods, dale, norm, marge, ellis, deb, foot, wood,
       men, act: act0, viewers: 320, proof: 0, strikes: 0, trust: 1, minutes: 14 * 60 + 10, rate: 0, live: false, insert: '' as '' | 'thing' | 'man', steps: null as null | number, reach: 2.4, tells: false, out: 0, joked: false, shouts: 0, told: 0, ring: false, you: scene ? 0 : -9, asks: false, crow: false,
       busy: true, lost: 0, seen: true, front: true, sees: new Map(men.map((m) => [m, true])), score: 0, fresh: 1, noise: 0, warned: false, finale: false,
-      ape: null as null | ReturnType<typeof foot.appear>, real: 0, sighted: 0, taped: false, mudTold: false, asking: null as null | { ids: string[]; at: number }, muttered: 0, mutterIndex: 0, apeInShot: 0, taught: false, tapped: 0,
+      ape: null as null | ReturnType<typeof foot.appear>, real: 0, sighted: 0, taped: false, mudTold: 0, asking: null as null | { ids: string[]; at: number }, muttered: 0, mutterIndex: 0, apeInShot: 0, taught: false, tapped: 0,
       signs: [] as Sign[], muds: [] as Mud[], shown: 0, faked: 0,
       carry: new Map<unknown, string>(), items: [] as Item[], traps: [] as Trap[], alarm: null as null | Trap, checked: 0,
       target: null as null | THREE.Vector3, targetName: '', mark: null as null | THREE.Object3D, beams: new Map<unknown, THREE.Vector3>(), talked: {} as Record<string, boolean>, claim: '', hamIndex: 0,
@@ -308,7 +308,7 @@ export default game({
       if (s.busy || s.live) return;
       const goal = two ? next(g, s, g.player) : s.target && { at: s.target, name: s.targetName }; if (goal) arrow(goal.at, goal.name, top + (short ? 66 : 90), '#ffd23a');
       const mud = s.act === 1 && s.mudTold && s.muds.filter((m) => !m.done).sort((a, b) => a.point.distanceTo(here()) - b.point.distanceTo(here()))[0];
-      if (mud) arrow(mud.point, 'MUD', top + 118, '#d8b48a');
+      if (mud) { c.globalAlpha = Math.min(1, 0.17 + Math.max(0, g.time - s.mudTold - 0.5) * 3); arrow(mud.point, 'MUD', top + 118, '#d8b48a'); c.globalAlpha = 1; }      // it fades in: whatever stood there has made room by then
     }, { every: 0.1, whole: true });
 
     /** With the pen of the sports people: this one is you, and that one is what you want. */
@@ -703,7 +703,11 @@ export default game({
         yield 2; g.ui.tell('Orange cones mark the signs. Wait for the crew before you show one.', { seconds: 6 });
         yield () => s.shown >= 1 && !s.busy; yield 0.5; g.ui.tell('{ham} plays to the camera and keeps people watching.', { seconds: 6 });
         yield () => s.shown + s.faked >= 1 && !s.busy; yield 6;
-        if (s.act === 1) s.mudTold = true; if (s.act === 1) g.ui.tell('Dark mud takes a wooden foot. {decoy} first, so that nobody sees it.', { seconds: 7, title: 'Between us' });
+        if (s.act === 1) { s.mudTold ||= g.time; g.ui.tell('Dark mud takes a wooden foot.', { seconds: 5, title: 'Between us' }); }
+      });
+      g.run(function* () {                                         // the rest of it when he stands there, foot in hand
+        yield () => s.act > 1 || (!s.busy && s.muds.some((m) => !m.done && there(g).some((p) => m.point.distanceTo(p.position) < 3)));
+        if (s.act === 1) { s.mudTold ||= g.time; g.ui.tell('{decoy} first, so that nobody sees it.', { seconds: 6 }); }
       });
       yield () => s.shown >= 3 && !s.busy; yield 1.5;
     }
