@@ -477,9 +477,11 @@ export default game({
 
     /** A missed approach. In a film there is a cut here: she is on her way in once more, a mile before the strip and in line with it. What the way round would have burnt has gone in part. */
     const again = () => {
-      const strip = stops[s.leg], ahead = COMES[s.leg] > 0;
-      g.cam.cut(() => { put(strip, ahead ? -1500 : strip.length + 1500, 0, 128, ahead ? 0 : 180, 40); plane.homing = null; plane.homing = strip; plane.controls.throttle = 0.66; plane.flaps = 1; });                // with that much power nobody is brought down: she waits for the hand that takes it back
-      plane.fuel = Math.max(0.03, plane.fuel - 0.01); s.said = null; s.told = {}; s.off = 0; s.near = g.time + 10; g.log('once more, fuel', plane.fuel.toFixed(3));
+      const strip = stops[s.leg], ahead = COMES[s.leg] > 0, { point, heading } = strip.route.at(ahead ? 0 : strip.length), a = heading * RAD, w = ahead ? -1 : 1; let up = 135, out = 1500;
+      // Whoever is to land has to see the strip: where the cloud hangs low she begins lower, and nearer by as much.
+      const grey = (d: number) => plane.air.cloud(point.x + Math.sin(a) * w * d, point.y + (up * d) / out, point.z - Math.cos(a) * w * d) > 0.06; do { up -= 7; out = Math.max(1000, up / 0.0853); } while (up > 72 && [out, out - 250, out - 500].some(grey));
+      g.cam.cut(() => { put(strip, ahead ? -out : strip.length + out, 0, up, ahead ? 0 : 180, 40); plane.homing = null; plane.homing = strip; plane.controls.throttle = 0.66; plane.flaps = 1; });                // with that much power nobody is brought down: she waits for the hand that takes it back
+      plane.fuel = Math.max(0.03, plane.fuel - 0.01); s.said = null; s.told = {}; s.off = 0; s.near = g.time + 10; g.log('once more,', up, 'm up, fuel', plane.fuel.toFixed(3));
     };
 
     if (leg > 0) loaf();
@@ -540,24 +542,26 @@ export default game({
     const warn = p.warning;
     if (warn && !p.onGround && g.time > s.shout) { s.shout = g.time + 7; p.pilot.say(SHOUTS[warn], { ...headset(p), mood: 'scared', loud: true }); }
     if (way?.say === 'missed' && !s.round && !p.onGround && p.fuel > 0) { // he flies past, says so, and the film goes on where the next try begins
-      s.round = g.time; const { say, tell } = CALLS.missed; if (!p.pilot.talking) p.pilot.say(say[s.calls++ % say.length], { ...headset(p), mood: 'calm' });
+      s.round = g.time; g.ui.tell(''); const { say, tell } = CALLS.missed; if (!p.pilot.talking) p.pilot.say(say[s.calls++ % say.length], { ...headset(p), mood: 'calm' });
       g.run(function* () { yield 1.8; if (!s.dead && !s.scene && !p.onGround && !p.wrecked) { all.again(); yield 0.8; if (!g.auto) g.ui.tell(tell, { seconds: 6 }); } s.round = 0; });
     }
     if (s.round) return;
-    const word = way?.say ?? (way?.final && Math.abs(way.turn) < 15 && way.above > way.left * 0.055 && g.time > (s.told.low ?? -99) + 12 && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
+    // How high she would be over the beginning of the strip if she went on like this. Whoever would reach it is not too low, however low it looks.
+    const edge = way ? way.above + (p.verticalSpeed * way.left) / Math.max(20, p.speed) : 0, called = way?.say === 'low' && way.left < 700 && edge > 3 && p.controls.throttle > 0.25 ? null : way?.say;
+    const word = called ?? (way?.final && Math.abs(way.turn) < 15 && way.above > way.left * 0.055 && g.time > Math.max(s.near, (s.told.low ?? -99) + 12) && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
     if (word !== s.said && !p.onGround && g.time > 16 && !(word === 'climb' && (s.air < 20 || p.verticalSpeed > 1.5))) {
       s.said = word; const call = word && CALLS[word];
       if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(hands(word, p, way!.left), { seconds: 5 }); if (!p.pilot.talking && g.time > s.story) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
     } else if (word && word !== 'down' && word !== 'missed' && !g.auto && !p.onGround && g.time > (s.told[word] ?? 0) + 6) { // it still is so: short of a strip there are trees, and behind it as well
       s.told[word] = g.time; g.ui.tell(hands(word, p, way!.left, true), { seconds: 5 }); if (word === 'low' && !p.pilot.talking) p.pilot.say('Little more power.', { ...headset(p), mood: 'calm' });
     }
-    // How early one has to come down, and how slow, where the strip is short: said while there is room for it. `edge`: how high she would be over its beginning if she went on like this
+    // How early one has to come down, and how slow, where the strip is short: said while there is room for it
     if (way && !word && !g.auto && !p.onGround && s.air > 25 && g.time > s.near) {
-      const v = p.airspeed, gas = p.controls.throttle, ledge = s.leg === 2, edge = way.above + p.verticalSpeed * way.left / Math.max(20, p.speed);
+      const v = p.airspeed, gas = p.controls.throttle, ledge = s.leg === 2;
       const tell = way.left < 5000 && way.left > 900 && p.height > 110 && way.above > way.left * 0.085 + 40 && edge > 60 ? (ledge ? 'Come down now, well before the ledge: {throttle-} and {stick.forward}' : 'Come down now, well before the strip: {throttle-} and {stick.forward}')
         : !way.final && way.left < 3200 && v > 57 && gas > 0.3 && way.above + (v * v - 1600) / 19.6 > way.left * 0.085 - 60 ? (ledge ? 'Slow down before the ledge: {throttle-}' : 'Slow down before the strip: {throttle-}')
         : way.left < 5000 && way.left > 500 && gas < 0.3 && v < 45 && edge < -30 ? 'That is enough. A little more {throttle+}'
-        : way.final && way.left < 700 && v > 38 && gas > 0.06 ? (ledge ? 'Too fast for the ledge: {throttle-}' : 'Too fast to land: {throttle-}') : null;
+        : way.final && way.left < 700 && v > (ledge ? 41.5 : 45) && gas > 0.06 ? (ledge ? 'Too fast for the ledge: {throttle-}' : 'Too fast to land: {throttle-}') : null;
       if (tell) { s.near = g.time + 6; g.ui.tell(tell, { seconds: 5 }); }
     }
     // What nobody says aloud, but whoever has never flown cannot know
