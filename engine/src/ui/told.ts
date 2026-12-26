@@ -28,6 +28,7 @@ export interface Writer {
   /** The player wants large letters. */ large: boolean;
   /** The foot of the picture is an instrument panel: nothing may cover that. */ cockpit: boolean;
   /** Where somebody is filmed. */ him: readonly Rect[];
+  /** Which take this is: a cut has shown another place since. */ take?: number;
 }
 
 /** Is one press not enough? */

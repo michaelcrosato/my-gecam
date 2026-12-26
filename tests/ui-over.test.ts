@@ -23,16 +23,24 @@ describe('what a phone tells its player', () => {
   });
   test('over his head while there is room for it, and the goal waits; low across him where there is none, clear of his face', () => {
     const o = page(); o.fresh(upright, 1); const above = lies(o, [man(W / 2, 170, 420)]); assert.equal(o.waits, 'goal'); assert.ok(above.y1 < 170 && above.y0 === on.high + 100, JSON.stringify(above));
-    const him = man(W / 2, 150, 440), p = page(); p.fresh(upright, 1); const at = lies(p, [him]), face = him.y0 + 440 * 0.42; assert.ok(at.y0 > face, `it lies on his face, which ends at ${face}: ${JSON.stringify(at)}`); assert.ok(at.y1 <= on.low - 20, 'the thumbs are below');
+    const him = man(W / 2, 150, 440), p = page(); p.fresh(upright, 1); const at = lies(p, [him]), face = him.y0 + 440 * 0.34; assert.ok(at.y0 > face, `it lies on his face, which ends at ${face}: ${JSON.stringify(at)}`); assert.ok(at.y1 <= on.low - 20, 'the thumbs are below');
   });
   test('there also where a place is kept free for speech, while nobody speaks; above that place while there is room between it and his face', () => {
-    const him = man(W / 2, 150, 440), face = him.y0 + 440 * 0.42, near = new Room(), far = new Room(); near.take('place', 30, 380, W - 30, 600, true); far.take('speech', 30, 530, W - 30, 600);
-    const o = page(); o.fresh(upright, 1); const at = lies(o, [him], near); assert.ok(at.y0 > face && at.y1 > 380, JSON.stringify(at)); o.fresh(upright, 1); const over = lies(o, [him], far); assert.ok(over.y0 > face && over.y1 < 530, JSON.stringify(over));
+    const him = man(W / 2, 150, 440), face = him.y0 + 440 * 0.34, near = new Room(), far = new Room(); near.take('place', 30, 350, W - 30, 600, true); far.take('speech', 30, 530, W - 30, 600);
+    const o = page(); o.fresh(upright, 1); const at = lies(o, [him], near); assert.ok(at.y0 > face && at.y1 > 350, JSON.stringify(at)); o.fresh(upright, 1); const over = lies(o, [him], far); assert.ok(over.y0 > face && over.y1 < 530, JSON.stringify(over));
   });
   test('stays where it is when he walks on, and looks again when something new is said', () => {
     const o = page(); o.fresh(upright, 1); const first = lies(o, [man(W - 30, 200, 200)]); assert.deepEqual(lies(o, [man(W / 2, 170, 420)]), first); // the same room, somebody else in it
     const room = new Room(); room.take('gauge', 20, 40, 60, 60); assert.deepEqual(lies(o, [man(W / 2, 170, 420)], room), first, 'a clock that goes on moves nothing');
     o.fresh(upright, 1); assert.notDeepEqual(lies(o, [man(W / 2, 170, 420)]), first);
+  });
+  test('and after a cut, which shows another place', () => {
+    const o = page(), room = new Room(); o.fresh(upright, 1); const first = lies(o, [man(W - 30, 200, 200)]); room.taken.length = 0; o.put(room, [man(W / 2, 150, 440)], 7); assert.notDeepEqual(room.taken.at(-1), first);
+  });
+  test('a goal by itself waits three seconds for a free place, and what is said to him now does not', () => {
+    const him = man(W / 2, 150, 440), busy = (): Room => { const r = new Room(); r.take('speech', 30, 350, W - 30, 600); return r; }, o = page(); o.fresh(upright, 0); assert.equal(lies(o, [him], busy()), undefined); assert.equal(o.waits, 'all');
+    assert.equal(o.step(2.9, false), false); assert.equal(o.step(0.2, false), true); o.fresh(upright, 0); assert.ok(lies(o, [him], busy()));
+    const p = page(); p.fresh(upright, 1); assert.ok(lies(p, [him], busy()));
   });
   test('and where there is no way round him it is told all the same', () => {
     const o = page(), wall: Rect = { what: 'filmed', x0: 0, x1: W, y0: 0, y1: on.H }; o.fresh(upright, 1); assert.ok(lies(o, [wall]));

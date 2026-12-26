@@ -92,7 +92,8 @@ export class View {
   /** Swaps the machine: another lens, sensor and tape from the next picture on. */
   setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.swap(model); }
 
-  private cutAt = 0;
+  /** The first picture after the last cut: another number is another place. */
+  cutAt = 0;
   /** The first pictures after a cut are for the light meter: a camera in a studio is ready before it goes on air. */
   get settling(): boolean { return !this.electronics.ready && this.index - this.cutAt < 9; }
   /** After a cut: no motion blur between shots, no light remembered from the other place. */
