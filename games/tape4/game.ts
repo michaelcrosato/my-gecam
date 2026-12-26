@@ -351,7 +351,7 @@ export default game({
     }
     if (!final && !g.args.naive) {                        // it hears steps: aside is only worth it if he is still again before it comes
       if (h.state === 'hunts') { if (g.time > s.hide) { s.side = freer(g, s); s.aside = g.time + g.rng.range(0.9, 1.5); } s.hide = g.time + 6; }
-      else if (g.time < s.hide && (h.metres < 12 || h.state === 'searches')) s.hide = Math.max(s.hide, g.time + 1.5);
+      else if (g.time < s.hide && g.time < s.aside + 22 && (h.metres < 12 || h.state === 'searches')) s.hide = Math.max(s.hide, g.time + 1.5);
     }
     const hide = g.time < s.hide && !final;
     if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
@@ -493,7 +493,7 @@ const behind = (g: any, metres: number, spread = 70, who = g.player): P2 => {
 /** Kim's bot: a few steps behind Sam, on her own side of the trail, lamp off and down when he is. */
 function beside(g: any, s: any, pad: any): void {
   const him = g.players[0], me = s.one[g.player.n - 1], hunted = s.about.state === 'hunts', h = THREE.MathUtils.degToRad(him.heading), at: P2 = [him.position.x + Math.cos(h) * 1.6 - Math.sin(h) * 1.4, him.position.z + Math.sin(h) * 1.6 + Math.cos(h) * 1.4];
-  if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && (s.about.metres < 12 || s.about.state === 'searches')) me.hide = Math.max(me.hide, g.time + 1.5);
+  if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && g.time < me.aside + 22 && (s.about.metres < 12 || s.about.state === 'searches')) me.hide = Math.max(me.hide, g.time + 1.5);
   const hide = g.time < me.hide && s.found < 5; if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
   if (hide) { if (g.time < me.aside) sideways(g, s, pad, me.side); else pad.set('crouch', true); return; }
   if (s.gaze && g.time < s.gaze.until) return void pad.lookAt([s.gaze.x, s.gaze.y, s.gaze.z]);
