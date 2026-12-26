@@ -125,7 +125,7 @@ function hook(s: Session): void {
     trial: async (id: string, seed: number, lazy?: [string, number | [number, number]] | null) => {
       tail = 60; s.asPlayer = true; s.saved.clear(); s.scene = { challenge: id }; await s.begin(lazy === undefined, seed); const bot = s.input.bot, t = s.trial!;
       for (let n = 1; !t.over && !s.run.over && n < 60 * 700; n++) { if (lazy) { const [a, v] = lazy; if (Array.isArray(v)) bot.vector(a, v[0], v[1]); else bot.set(a, v); } s.step(); if (s.engine.due) (s.engine as any).pictureDebt -= 1; if (n % 600 === 0) await new Promise((r) => setTimeout(r)); }
-      return { ...(t.over ?? t.end(!!s.run.over?.won)), seconds: s.run.time, of: t.seconds };
+      return { ...(t.over ?? t.end(!!s.run.over?.won)), seconds: s.run.time - t.from, of: t.seconds };
     },
     photo: (w?: number, h?: number) => { const [W, H] = s.engine.size; return png(w ?? W, h ?? H); },
   };

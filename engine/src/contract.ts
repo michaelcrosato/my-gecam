@@ -738,6 +738,8 @@ export interface Challenge<S> {
   from?: unknown;
   /** Always this world. Without it one of four, the same on every copy, and `./gecam test` tries them all. */
   seed?: number;
+  /** Seconds, 2 at most, that go by unseen before it opens: where it begins with a cut or a move, people and cameras need half a one to stand still in the picture that friends see during the countdown. */
+  skip?: number;
   /** After `build`: puts everything into the middle of it. */
   set?(g: Game, s: S): void;
   /** The score so far, asked after every `update`. Left out only where one just has to last. */
