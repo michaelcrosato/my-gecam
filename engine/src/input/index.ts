@@ -4,7 +4,7 @@ export type { InputOptions, InputEnv, Settings, Events, PadLike } from './input.
 export type { ActionDef, ActionDefs, ButtonDef, AxisDef, VectorDef, LookDef } from './actions.ts';
 export { PAD_BUTTONS, PAD_EXTRA_BUTTONS, PS } from './controls.ts';
 export { presets } from './presets.ts';
-export { actionsFor, actionsIn, CALLED, fittings, MODE, setIn, setsOf } from './sets.ts';
+export { actionsFor, actionsIn, CALLED, fittings, MODE, setIn, setsOf, watched } from './sets.ts';
 export type { Mode } from './sets.ts';
 export { glyph, glyphURL } from './glyphs.ts';
 export { Prompts, PROMPT_CSS, actionGlyphs, controlsFor, NAMED, padStyle, pressWord, promptHTML, say, wayOf } from './prompts.ts';

@@ -29,7 +29,7 @@ export default game({
   seed: 7,
   camera: 'hi8',                      // which machine records it
   date: '1994-10-21 23:48',           // clock on the tape, and where the sun and moon are
-  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film
+  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film; 'none' for a scene that is only watched
   build(g) {                          // make the world; whatever you return is your state, typed
     const woods = g.place.forest({ size: 160 });
     const ranger = g.people.add('ranger', { at: [4, -12] });
@@ -186,7 +186,8 @@ distortion are as large in every window, and the light meter looks at the same 4
 `together` in `game({ ... })` names the ways (`core/together.ts`, in the words of 52in1's checker). In such a run everybody has a **seat** (`core/seats.ts`): a `g` of his own, which inherits everything from
 the run and puts his player, hands and buttons in front, and with a picture of his own his camera and screen as well. A class of the engine that is made with it finds his without knowing it. What belongs to
 the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`, `framed(g, p)` and `mayBeSeen(g, p)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
-run without `together` is what it was, step for step.
+run without `together` is what it was, step for step. Whatever meets a body in the world, cars, bullets, doors, grass, asks `presentOf(g)`: until the game has put a player somewhere he stands nowhere, and not at
+[0, 0]; in a scene that is only watched (`controls: 'none'`) that is so to the end.
 
 - **In whose name.** `g.as(p, fn)` sets whose turn it is; sequences, timers and `use` remember for whom they were begun. In nobody's name `g.ui` and `g.cam` speak to everybody (`core/everyone.ts`).
 - **One picture for all**: a `Group` stands in for whoever is filmed (`camera/group.ts`), the leash keeps everybody in it (`action/leash.ts`), names stand over the heads (`ui/marks.ts`).

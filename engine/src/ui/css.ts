@@ -172,7 +172,8 @@ const ART = `
 #stage[data-shape=wide] .title.away .attract .press{animation:gc-breathe 2.6s ease-in-out infinite}
 @keyframes gc-breathe{50%{opacity:.62}}
 #stage[data-shape=wide] .title{overflow:hidden}
-#stage:has(.title.away:not(.covered)){cursor:none}
+#stage:has(.title.away:not(.covered)),#stage.alone{cursor:none}
+#stage.alone .touch>.small{opacity:0;pointer-events:none;transition:opacity .35s}
 .results::before{content:"";position:absolute;left:0;top:0;width:100%;height:100%;background:#000000a6}#stage:is([data-shape=portrait],[data-shape=landscape]) .results::before{left:var(--px);top:var(--py);width:var(--pw);height:var(--ph)}
 /* The card has the left of a wide window, and the footage the rest; what comes in bands runs across all of it, and film stands in the middle. Upright it lies in the upper part. */
 .art{position:absolute;left:calc(var(--zx) - var(--px));top:calc((var(--ph) - var(--ah))*.36);width:min(100%,var(--ah)*1.33333);height:var(--ah);--u:calc(var(--ah)/100)}

@@ -3,7 +3,7 @@ import * as TSL from 'three/tsl';
 import type { Game, Playing } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
 import type { Random } from '../../core/random.ts';
-import { camOf, eyesOf, handsOf, playersOf } from '../../core/seats.ts';
+import { camOf, eyesOf, handsOf, presentOf } from '../../core/seats.ts';
 import { clamp, smooth } from './noise.ts';
 import type { Palette } from './palette.ts';
 
@@ -74,7 +74,7 @@ export class Brush {
 
   step(dt: number, wild: number): void {
     this.count = 0; this.awake = Math.max(0, this.awake - dt); this.lens.y = -1e6; this.tick++;
-    const g = this.g, all = playersOf(g) as readonly any[]; if (!(wild > 0)) { for (const p of all) this.thick.delete(p); return; }
+    const g = this.g, all = presentOf(g) as readonly any[]; if (!(wild > 0)) { for (const p of all) this.thick.delete(p); return; }
     const made = (g as any).made as Map<string, any> | undefined, eyes = eyesOf(g), walk = all.filter((p) => !p.vehicle && p.person !== undefined), near: { who: any; d: number }[] = [];
     for (const on of walk) { near.push({ who: on, d: -1 }); const eye = camOf(g, on).position; if (on.head.distanceTo(eye) < 0.8) this.lens.copy(eye); }
     for (const p of made?.get('people')?.all ?? []) { if (p.object?.visible === false || walk.some((on) => p === on.person || p === on.double)) continue; let d = Infinity; for (const e of eyes) d = Math.min(d, p.position.distanceTo(e.position)); if (d < HEARD) near.push({ who: p, d }); }

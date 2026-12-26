@@ -10,7 +10,7 @@ import { DEEDS } from './guns.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
 import { beside, footing } from '../people/footing.ts';
-import { FEET, fittings, type Genre, type Mode, SEATS, setsOf } from '../input/sets.ts';
+import { FEET, fittings, type Genre, type Mode, SEATS, setsOf, watched } from '../input/sets.ts';
 import type { World } from '../world/index.ts';
 import { behead } from './headless.ts';
 import { sleevesOf } from './sleeves.ts';
@@ -185,6 +185,7 @@ export class Player implements PlayerPart {
   /** The buttons this needs, or how the game gets them. `kinds` are the ready-made sets that have them. */
   private need(actions: string[], where: string, kinds: readonly Genre[]): void {
     const have = this.g.input.actionNames(), a = actions.find((x) => !have.includes(x)), { sets } = this; if (!a) return;
+    if (watched(sets[0])) fail(where, "nobody plays a scene with controls: 'none'", `leave this out: whoever is seen in it comes from g.people.add(), and whoever drives by himself is a vehicle's driver. If somebody is to play after all, give him controls: ${kinds.map((k) => `'${k}'`).join(' or ')}.`);
     const others = kinds.length > 1 ? ` (or ${kinds.slice(1).map((k) => `'${k}'`).join(', ')} in its place)` : '', kind = (g: Genre): boolean => (FEET as readonly Genre[]).includes(g) === (FEET as readonly Genre[]).includes(kinds[0]);
     fail(where, `the game has no "${a}" action`, sets.some((s) => kinds.includes(s)) ? `it was taken out of the controls: leave it in, or give it another place under actions.` : sets.length === 1 && !kind(sets[0]) ? `write controls: ['${sets[0]}', '${kinds[0]}']${others} in game({ ... }): one set to walk and one to sit, and this call changes over from one to the other.`
       : sets.length > 1 ? `write controls: ['${sets.find((s) => !kind(s))}', '${kinds[0]}']: a game has one set to walk and one to sit, and this one has ${sets.map((s) => `'${s}'`).join(' and ')}.` : `set controls: ${kinds.map((k) => `'${k}'`).join(' or ')} in game({ ... }), or add the action under actions.`);
