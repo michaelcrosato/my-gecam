@@ -53,6 +53,8 @@ export class Couch {
   get on(): boolean { const { run } = this.s; return !!run && run.seats.length > 1 && !this.demo(); }
   /** One of them plays with the input that works the menus as well: whoever tries a game from the command line (`gecam keys --together`) sits beside bots. */
   get shares(): boolean { return this.on && this.s.run.seats.some((p) => p.input === this.input); }
+  /** Out of a question or a letter somebody asks for a pause. Of several his hands are read before those that work the menus, for which the same press counts: the menu opens when it is over. */
+  stop(by: Input<any>): void { const { s } = this, him = this.on ? s.run.seats.find((p) => p.input === by && by !== this.input) ?? null : null, stop = (): void => { if (s.phase !== 'play') return; s.pausedBy = him; s.pause(true); }; if (him) queueMicrotask(stop); else stop(); }
   /** The ways to play together at this device. How to play with others elsewhere is not our business: the page around the game starts that. */
   get ways(): Way[] { return this.input.device === 'touch' ? [] : waysOf(this.s.spec.together).filter(isLocal); }
   /** Whose mouse looks around: of several, that of whoever has the keyboard to himself. */
@@ -73,6 +75,8 @@ export class Couch {
   private get lost(): Seat | null { if (!this.on) return null; const here = pads(), i = this.devices.findIndex((d) => d.kind === 'pad' && !here.some((p) => p.index === d.pad)); return i < 0 ? null : this.s.run.seats[i] ?? null; }
   /** For the pause page: whose controller is gone, or who has stopped the game. Nothing for somebody who plays alone. */
   word(): string { const who = (this.missed = this.lost) ?? this.s.pausedBy; return who ? `<p class="waits${this.missed ? ' lost' : ''}" style="--who:${who.color}">${own(tongue.line(this.missed ? '{name}: the controller is gone. Plug it in again, or press a button on another one.' : '{name} has stopped the tape.', { name: who.name }))}</p>` : ''; }
+  /** While the game runs, before every picture: somebody has no controller any more, and nobody has been told. A letter was up when it went, or the results. Whoever goes on without him is not asked again. */
+  watch(): void { if (this.s.phase !== 'play' || this.s.round) return; const { lost } = this; if (!lost) this.missed = null; else if (lost.n !== this.missed?.n) { this.s.pausedBy = null; this.s.pause(true); } }
   /** While the game waits: a controller that was unplugged comes back, or somebody presses a button on one that is nobody's. */
   seek(root: HTMLElement): void {
     if (!this.on) return; const { lost } = this;
@@ -99,7 +103,7 @@ export class Join {
   private closed = false;
   constructor(o: JoinOptions) {
     this.o = o; this.shares = sharesKeys(o.controls, o.way.where === 'same-screen'); const { el } = this;
-    el.className = 'screen join'; tongue.guide(el).innerHTML = `<div class="who"><h2>${own(wayWords(o.way, []))}</h2><p>${own(HOW[o.way.how ?? ''] ?? '')}</p><ol></ol><p class="hint"></p></div>`; o.root.append(el);
+    el.className = 'screen join'; tongue.guide(el).innerHTML = `<div class="who"><h2>${own(wayWords(o.way, []))}</h2><p>${own(HOW[o.way.how ?? ''] ?? '')}</p><ol class="${o.way.max > 5 ? 'many' : ''}"></ol><p class="hint"></p></div>`; o.root.append(el);
     addEventListener('keydown', this.key, true); el.addEventListener('pointerdown', this.click); for (const p of pads()) this.down.set(p.index, p.buttons.map((b) => b.value > 0.5)); this.paint();
   }
   private get ready(): boolean { return this.places.length >= Math.max(2, this.o.way.min); }
@@ -145,10 +149,11 @@ export const JOIN_CSS = `
 .art .player{display:flex;gap:.7em;align-items:baseline}.art .player .name{color:var(--who);font-weight:400}.art .player:has(span) .name{min-width:7.5em;text-align:start}.art .player span{min-width:4em;text-align:end}
 .art .paper .player .name{color:color-mix(in srgb,var(--who) 58%,#1b1430)}
 .pause .waits{color:var(--who)!important}.pause .waits.lost~p{display:none}
-.screen.join{display:grid;place-items:center;background:#060709e8;font:400 max(calc(var(--u)*3.9),16px)/1.2 var(--sans);color:var(--ink)}
-.join .who{width:min(calc(var(--u)*92),92vw)}.join h2{font-size:1.7em;font-weight:400;margin:0 0 .15em}.join p{margin:0;color:var(--dim);min-height:1.3em}
-.join ol{list-style:none;margin:1em 0;padding:0;display:grid;gap:.4em}
-.join li{display:grid;grid-template-columns:2.2em 7.5em 1fr;align-items:center;min-height:2.9em;background:#17191e;color:var(--dim)}
+.screen.join{display:grid;grid-template-rows:minmax(0,1fr);place-items:center;background:#060709e8;font:400 max(calc(var(--u)*3.9),16px)/1.2 var(--sans);color:var(--ink)}
+.join .who{width:min(calc(var(--u)*92),92vw);max-height:96%;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto}.join h2{font-size:1.7em;font-weight:400;margin:0 0 .15em}.join p{margin:0;color:var(--dim);min-height:1.3em}
+/* As high as it likes to be; where many may play the places are lower, and the line that says how to begin stays in the window. */
+.join ol{list-style:none;margin:1em 0;padding:0;display:grid;grid-auto-rows:minmax(0,2.9em);gap:.4em}.join ol.many{margin:.6em 0;gap:.2em}
+.join li{display:grid;grid-template-columns:2.2em 7.5em 1fr;align-items:center;min-height:0;background:#17191e;color:var(--dim)}
 .join li b{font-weight:400;font-size:1.25em;height:100%;display:grid;place-items:center;background:color-mix(in srgb,var(--who) 30%,#17191e);color:#0b0c0e}
 .join li span{padding-inline-start:.8em;color:color-mix(in srgb,var(--who) 55%,#777)}.join li i{font-style:normal;display:flex;align-items:center;gap:.3em}.join li i .glyph{height:1.75em}.join li em{display:flex;align-items:center;gap:.3em;margin-left:.6em;direction:ltr}.join[dir=rtl] li em{margin:0 .6em 0 0}
 .join li.on{background:#22252c;color:var(--ink)}.join li.on b{background:var(--who)}.join li.on span{color:var(--who)}

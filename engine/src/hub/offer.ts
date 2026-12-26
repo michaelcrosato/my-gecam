@@ -1,5 +1,5 @@
 import type { GameSpec } from '../contract.ts';
-import { isLocal, type Way, waysOf } from '../core/together.ts';
+import { isLocal, type Way, waysFor } from '../core/together.ts';
 import { type Action, compileActions } from '../input/actions.ts';
 import { actionsFor, MODE, setsOf } from '../input/sets.ts';
 import { sharesKeys } from '../input/share.ts';
@@ -13,6 +13,7 @@ export interface Facts {
   /** How long the autopilot took. */ seconds?: number | null;
   /** Share of the run in which somebody else filmed the player. */ outside?: number;
   /** He was in a vehicle. */ rides?: boolean;
+  /** He was somewhere in the world, on foot or in something: `g.player` alone says nothing, for others ask it too. */ goes?: boolean;
   /** What it does with a DualSense. */ extras?: readonly string[];
 }
 export interface Offered { id: string; kind: keyof typeof KINDS; verb: string; goal: string; seconds: number }
@@ -74,7 +75,7 @@ const short = (t: string, most: number): string => { const one = plain(t).split(
 const COLOR: Record<string, string> = { tape: '#3f5f8a', evidence: '#b4532f', race: '#d0342c', film: '#a08a5a', station: '#2f66b0', network: '#c79a2b' }, GENRE: Record<string, string> = { fly: 'Flight', drive: 'Racing', shooter: 'Shooter', walk: 'Adventure', camera: 'Adventure' }, GOAL: Record<string, string> = { fly: 'Land safely before the others', drive: 'Get further than the others, or there first', shooter: 'Hold out longer than the others', walk: 'Get further than the others, or out first', camera: 'Film more than the others' };
 
 /** Does its player go about in a world, so that others can be shown in it? */
-export const haunted = (spec: Pick<GameSpec<any>, 'hub'>, f: Facts): boolean => spec.hub?.ghost !== false && (!f.parts || f.parts.includes('player'));
+export const haunted = (spec: Pick<GameSpec<any>, 'hub'>, f: Facts): boolean => spec.hub?.ghost !== false && f.goes !== false;
 
 export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   const h = spec.hub, sets = setsOf(spec.controls), style = spec.style ?? styleFor(spec), notes: string[] = [], help = (spec.help ?? []).map(String), ghost = haunted(spec, f);
@@ -82,7 +83,7 @@ export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   const made: Offered[] = Object.entries(spec.challenges ?? {}).map(([id, c]) => ({ id, kind: c.kind, verb: c.verb, goal: c.goal, seconds: c.seconds ?? KINDS[c.kind] })), few = made.filter((c) => c.kind === 'moment').length, challenges = few < MOMENTS ? made.filter((c) => c.kind !== 'moment') : made, dealt = challenges.length > 0;
   if (few && few < MOMENTS) notes.push(`it has ${few} moment${few === 1 ? '' : 's'}, and 52in1 deals moments only from a game with at least ${MOMENTS}: until then ${few === 1 ? 'it is' : 'they are'} not offered. Write ${MOMENTS - few} more, or one of kind: 'short', which is a round by itself.`);
   // Several players in one world, or at one screen, are named by the author: `together` (docs: gecam help together). What each plays for himself comes by itself.
-  const named = waysOf(spec.together).filter((w) => w.how !== null), more = named.map((w) => `${w.key} ${w.min === w.max ? w.min : `${w.min}-${w.max}`}`), online = named.filter((w) => !isLocal(w)), others = othersOf(spec, named);
+  const named = waysFor(spec).filter((w) => w.how !== null), more = named.map((w) => `${w.key} ${w.min === w.max ? w.min : `${w.min}-${w.max}`}`), online = named.filter((w) => !isLocal(w)), others = othersOf(spec, named);
   const ways = ['parallel 1-4', ...(ghost ? ['ghost 2-4'] : []), ...(dealt ? ['moments 1-4'] : []), ...more], modes = ['parallel', ...(ghost ? ['ghost'] : []), ...(online.length ? ['shared-world'] : []), ...(dealt ? ['moments'] : [])], count = [...(ghost ? [4] : []), ...named.map((w) => w.max)];
   const about = h?.about.trim() ?? upTo(plain([spec.subtitle, ...help].filter(Boolean).map((t) => (/[.!?]$/.test(t!) ? t : `${t}.`)).join(' ')) || 'A game in first person that looks like camera footage of the 1980s and 90s.', 200);
   if (!h) notes.push(`it does not say what it is: add hub: { about: 'One or two sentences: what it is, and what one does in it.' } to game({ ... }). Until then its page says "${about}"`);

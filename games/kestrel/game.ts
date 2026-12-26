@@ -143,6 +143,7 @@ export default game({
     'To leave: full {throttle+}, then pull {stick.back}. Cloud means ice. Watch the fuel. Land gently.',
   ],
   // with friends on 52in1, and on its title screen
+  // No world for several (no `together`): it would have one sky, and here hour and weather jump at every stop, for each when he gets there. Everybody flies in a world of his own, against the others' ghosts.
   hub: {
     // Online only `parallel` and `ghost`: there is one sky for all, and its clock and weather jump at every stop, so two pilots in one world would tear the afternoon out of each other's hands.
     about: 'Fly the last mail into the mountains of Alaska in an old bush plane: four strips in one afternoon, each with less light and more weather, and a film crew behind your shoulder.',

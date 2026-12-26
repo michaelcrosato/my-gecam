@@ -12,7 +12,7 @@ export class Light implements LightPart {
     if (!bare && l.kind !== 'spot' && l.kind !== 'headlamp' && l.kind !== 'window') l.add(glow(l));
     if (at) { l.position.copy(this.g.world.point(at)); this.g.scene.add(l); }
     if (look) { const p = this.g.world.point(look); l.lookAt(p); }
-    numbered(this.g, 'lamp', l); return l;
+    numbered(this.g, 'lamp', l, { ...rest, bare }); return l;
   }
 }
 /** The visible part of a lamp. Its light already comes from the lamp, so shadow and bounce rays skip it; mirrors and puddles show it. */

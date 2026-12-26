@@ -45,7 +45,7 @@ const sorts = (): Sort[] => [
 ];
 
 /** The ground round one lens, as far as it is known, and whether things are strewn there: not while it goes by fast. */
-interface Patch { readonly floor: Underfoot; readonly ground: GPUBuffer; readonly last: Vector3; calm: number; stale: boolean }
+interface Patch { readonly floor: Underfoot; readonly ground: GPUBuffer; readonly last: Vector3; /** How far it went between the last two pictures. */ step: number; calm: number; stale: boolean }
 /** Small things on the ground round the lens, by the same rule at the same place whenever one comes by: stones, grass, leaves, twigs, weeds where two grounds meet. */
 export class Strew implements System {
   private g: Game; private flora: Flora; private pass: ComputePass; private own: { destroy(): void }[] = []; private table = Array.from({ length: GREEN + 1 }, () => new Vector4(0.1, 0.1, 0.1, 0)); private colours: any;
@@ -101,12 +101,13 @@ fn cell(p: vec2f) -> vec4f { let i = vec2i(floor(p / ${FINE})); if (any(abs(vec2
   }
 
   private patch(view: object): Patch {
-    let p = this.patches.get(view); if (p) return p; const floor = new Underfoot(this.g, (s) => !!SOILS[s], (...a) => this.soil(...a)); p = { floor, ground: this.g.engine.device.createBuffer({ label: 'strewn: ground', size: floor.map.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), last: new Vector3(1e9, 0, 0), calm: 1, stale: true }; this.patches.set(view, p); return p;
+    let p = this.patches.get(view); if (p) return p; const floor = new Underfoot(this.g, (s) => !!SOILS[s], (...a) => this.soil(...a)); p = { floor, ground: this.g.engine.device.createBuffer({ label: 'strewn: ground', size: floor.map.byteLength, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST }), last: new Vector3(1e9, 0, 0), step: 0, calm: 1, stale: true }; this.patches.set(view, p); return p;
   }
   /** Follows a lens. From a car it would only flicker: there nothing is strewn. */
   private follow(view: object, eye: Vector3, dt: number): void {
-    const q = (this.now = this.patch(view)), speed = dt > 0 ? eye.distanceTo(q.last) / dt : 0, cut = q.last.distanceTo(eye) > 1.5; q.last.copy(eye);
-    q.calm += ((cut || speed < 9 ? 1 : speed > 15 ? 0 : 1 - (speed - 9) / 6) - q.calm) * (cut ? 1 : Math.min(1, dt * 3)); this.flora.root.visible = q.calm > 0.03; if (this.flora.root.visible && q.floor.follow(eye, cut)) q.stale = true;
+    // A cut is a jump out of nothing: whoever flies goes two metres from one picture of a film to the next, and again two metres.
+    const q = (this.now = this.patch(view)), step = eye.distanceTo(q.last), speed = dt > 0 ? step / dt : 0, cut = step > 1.5 && step > q.step * 2.5, want = cut || speed < 9 ? 1 : speed > 15 ? 0 : 1 - (speed - 9) / 6; q.last.copy(eye); q.step = step;
+    q.calm += (want - q.calm) * (cut ? 1 : Math.min(1, dt * (want < q.calm ? 12 : 3))); this.flora.root.visible = q.calm > 0.03; if (this.flora.root.visible && q.floor.follow(eye, cut)) q.stale = true;
   }
   frame(dt: number): void { const e = this.g.engine; if ((e.panes?.length ?? 1) < 2) this.follow(e.view, e.eye.position, dt); this.flora.frame(dt); }
   through(view: object, eye: { position: Vector3 }, dt: number): void { this.follow(view, eye.position, dt); }

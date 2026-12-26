@@ -140,7 +140,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   // It thins out as it gets dark, whenever that is: a wood built by day may have its night later.
   const mist = (o.mist ?? W.mist) as number, where = ((g as any).spec?.where ?? [45, 0]) as [number, number], air = g.engine.air, before = { haze: g.sky.haze, height: air.height, base: air.base }, thick = (): number => { const day = smooth(-7, 3, sunAt(g.sky.time.slice(0, 16), ...where).altitude); return Math.max(before.haze, mist * (0.013 * day + (o.mist === undefined ? 0.0028 : 0.006) * (1 - day))); };
   let hung = -1, minute = '';
-  if (mist > 0) { g.sky.haze = hung = thick(); air.height = 9; air.base = ground.y(at[0], at[1]) - 1; }
+  if (mist > 0) { g.sky.haze = hung = thick(); air.height = 9; air.base = ground.peek(at[0], at[1]) - 1; }
   const breathe = (): void => { if (mist <= 0 || g.sky.haze !== hung) return; const now = g.sky.time.slice(0, 16); if (now === minute) return; minute = now; const h = thick(); air.density = Math.max(0, air.density + h - hung); g.sky.haze = hung = h; };
 
   const trunks: { position: Vector3; radius: number }[] = [], keep: Area[] = [], flora: Flora = new Flora(g, { bark: (n) => barkMaterial(sheets, n), leaf: (n) => leafMaterial(leaves, n, { rich: kind === 'summer' || kind === 'rain' ? 1.0 : 0.88 }), stone: (n) => stoneMaterial(floors, 'ground_cliff', n, 0.8), picture: (n) => pictureMaterial(pictures!, n) }), life = new Life(g, { leaves, falling: W.falling, kinds: W.fallen, trees: trunks, home: root });
@@ -257,11 +257,13 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     life.ready();
   }
 
-  const spots: Record<string, Vector3> = {}, spot = (name: string, p: P2) => { spots[name] = new Vector3(p[0], ground.y(p[0], p[1]), p[1]); };
+  // Told without working out the whole ground: whoever builds beside this wood changes it once more anyway.
+  const named: [string, P2][] = [], spot = (name: string, p: P2) => { named.push([name, p]); };
   if (trails[0]) { const inside = trails[0].points.filter(([x, z]) => Math.max(Math.abs(x - at[0]), Math.abs(z - at[1])) < half - 2); spot('path_start', inside[0] ?? trails[0].points[0]); spot('path_end', inside.at(-1) ?? trails[0].points.at(-1)!); spot('path_middle', inside[inside.length >> 1] ?? trails[0].points[0]); }
   holes.forEach((c, i) => spot(i ? `clearing${i + 1}` : 'clearing', c.at));
   if (brook.length) { const p = brook[0].points, m = p.reduce((a, b) => (Math.hypot(b[0] - at[0], b[1] - at[1]) < Math.hypot(a[0] - at[0], a[1] - at[1]) ? b : a)); spot('stream', m); }
-  { let best: P2 = at, far = -1; for (let i = 0; i < 60; i++) { const p: P2 = [at[0] + r.range(-0.42, 0.42) * o.size, at[1] + r.range(-0.42, 0.42) * o.size], d = ground.read(ground.toPath, p[0], p[1]) + Math.min(8, ground.read(ground.toStream, p[0], p[1])) - Math.max(0, ground.read(ground.open, p[0], p[1])); if (d > far) { far = d; best = p; } } spot('deep', best); }
+  const tries = Array.from({ length: 60 }, (): P2 => [at[0] + r.range(-0.42, 0.42) * o.size, at[1] + r.range(-0.42, 0.42) * o.size]), are = ground.peeks([...named.map(([, p]) => p), at, ...tries]), spots: Record<string, Vector3> = {}, put = (name: string, p: P2, k: number) => { spots[name] = new Vector3(p[0], are[k].y, p[1]); };
+  named.forEach(([name, p], k) => put(name, p, k)); { const n = named.length; let best = -1, far = -1; tries.forEach((_, i) => { const q = are[n + 1 + i], d = q.toPath + Math.min(8, q.toStream) - Math.max(0, q.open); if (d > far) { far = d; best = i; } }); put('deep', best < 0 ? at : tries[best], n + 1 + best); }
   return { object: root, spots, paths: trails.map((t) => t.points), trees: trunks, height: (x, z) => ground.y(x, z), contains: (p) => Math.abs(p.x - at[0]) <= half && Math.abs(p.z - at[1]) <= half, clear: (a) => { if (planted) fail('forest.clear', 'the forest has grown already', 'call it in build(), right after g.place.forest().'); keep.push(a); }, scare: (p) => life.scare(g.world.point(p)), toEnd, get wild() { return flora.wild; }, set wild(v) { flora.wild = tame('forest.wild', v); } };
 }
 

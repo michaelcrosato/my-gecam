@@ -10,7 +10,7 @@ export function finishedPage(dir) {
   return all.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] ?? null;
 }
 /** Without pictures: the camera decides on lens and light as always, but no shader is built and nothing is drawn. For machines without a graphics card, and for whoever only wants to know whether rounds run. */
-const BLIND = `{let s;const G=globalThis.GPUDevice;if(G){G.prototype.createComputePipelineAsync=()=>new Promise(()=>{});Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}}`;
+export const BLIND = `{let s;const G=globalThis.GPUDevice;if(G){G.prototype.createComputePipelineAsync=()=>new Promise(()=>{});Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}}`;
 
 /** Every round 52in1 plays with a page like this one, or the ones that were asked for. */
 export function runsFor(modes, challenges, ask = {}) {
@@ -42,11 +42,17 @@ const PICTURES = async () => {
   }
 }, AWAY = () => { for (const f of document.querySelectorAll('iframe')) f.contentDocument?.querySelectorAll('.hub-photo').forEach((o) => o.remove()); };
 /** What our own copies know that the harness does not ask. */
-const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { id: (f.contentWindow.gcCopy ??= Math.random()), pictures: s.engine.view.index, at: performance.now(), steps: p.steps, ready: r.readied, clock: Math.max(-999, r.now) /* no number has infinity in JSON */, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), alone: s.run.players.length === 1 && s.run.play.where, cpu: +s.cpuMs.toFixed(1) } : null; });
+const INSIDE = () => [...document.querySelectorAll('iframe')].map((f) => { const s = f.contentWindow?.__gecamSession, p = s?.round, r = p?.round; return r ? { id: (f.contentWindow.gcCopy ??= Math.random()), server: r.server, pictures: s.engine.view.index, at: performance.now(), steps: p.steps, ready: r.readied, clock: Math.max(-999, r.now) /* no number has infinity in JSON */, sent: r.stats.sent, refused: r.stats.refused, seed: s.run.seed, low: s.engine.low, phase: s.phase, stands: p.standing(), alone: s.run.players.length === 1 && s.run.play.where, cpu: +s.cpuMs.toFixed(1), world: p.world && { odd: p.world.odd, complaints: [...p.world.complaints], unlisted: [...p.world.lines.unlisted], missed: [...p.world.missed], stats: { ...p.world.stats }, hosts: p.world.decides } } : null; });
+
+/** One world for several: have all copies built the same, and could each do what it was told? The harness sees neither. */
+function worlds(inside) {
+  const all = inside.filter((x) => x?.world).map((x) => x.world), odd = all.map((w) => w.odd).filter(Boolean), cannot = [...new Set(all.flatMap((w) => w.complaints))], loose = [...new Set(all.flatMap((w) => w.unlisted ?? []))], missed = [...new Set(all.flatMap((w) => w.missed ?? []))], host = all.find((w) => w.hosts)?.stats;
+  return [{ name: 'all copies have built the same world', pass: !odd.length, detail: odd.join('; ') }, { name: 'every copy can do what it is told', pass: !cannot.length, detail: cannot.slice(0, 4).join('; ') }, { name: 'players elsewhere get everything the game does', pass: !missed.length, detail: missed.join('; ') }, { name: 'the copies tell each other lines of the list, no sentences', pass: !loose.length, detail: loose.slice(0, 4).map((t) => `"${t}"`).join(', ') }, { name: 'the world fits into its messages', pass: !host || host.longest <= 1100, detail: host ? `the longest has ${host.longest} letters; ${host.events} things happened in ${host.batches} messages` : '' }];
+}
 
 /** One round in the harness, to its end. */
 export async function playRound(browser, url, run, o = {}) {
-  const page = await browser.newPage({ width: 1280, height: 860 }), t0 = performance.now(); if (o.blind) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: BLIND });
+  const page = await browser.newPage(o.size ?? { width: 1280, height: 860 }), t0 = performance.now(); if (o.blind) await page.send('Page.addScriptToEvaluateOnNewDocument', { source: BLIND });
   const q = new URLSearchParams({ game: 'GAME.html', players: run.players, ...NET, auto: 1, scenario: run.scenario ?? 'standard', play: o.play ?? 8000, strict: 1, sendMinimum: 30, momentMinimum: 5, mode: run.mode, ...(run.how ? { how: run.how } : {}), ...(run.host ? { host: run.host } : {}), ...(run.kind ? { kind: run.kind } : {}), ...(o.seed ? { seed: o.seed } : {}), ...(o.limit ? { limit: o.limit } : {}) });
   try {
     await page.goto(`${url}harness.html?${q}`, { timeout: 60000 }); const last = t0 + 300000 + (run.ids?.length ?? 0) * 60000; let inside = null, begun = null, shot = null, ready = null; const drew = new Map(); // of every page there was: among challenges each one is a page of its own
@@ -57,8 +63,8 @@ export async function playRound(browser, url, run, o = {}) {
       await wait(150);
     }
     const report = (await page.eval(() => window.__hubCheck).catch(() => null)) ?? { pass: false, checks: [] }, checks = [...(report.checks ?? [])], done = await page.eval(() => document.body?.dataset.complete === 'true').catch(() => false); if (!done) checks.push({ name: 'the harness came to its end', pass: false, detail: `it stopped after: ${checks.at(-1)?.name ?? 'nothing'}` });
-    const said = page.logs.filter((l) => l.text.startsWith('[AIHub]')).map((l) => l.text), bad = page.errors.filter((e) => !/favicon/.test(e.text)).map((e) => e.text.split('\n')[0]); if (said.length) checks.push({ name: 'the client warns of nothing', pass: false, detail: [...new Set(said)].slice(0, 3).join('; ') }); if (bad.length) checks.push({ name: 'no errors, from the first script on', pass: false, detail: [...new Set(bad)].slice(0, 3).join('; ') });
-    const fps = [...drew.values()].filter((d) => d.last.at - d.first.at > 1000).map((d) => ((d.last.pictures - d.first.pictures) / (d.last.at - d.first.at)) * 1000);
+    const said = page.logs.filter((l) => l.text.startsWith('[AIHub]')).map((l) => l.text), bad = page.errors.filter((e) => !/favicon/.test(e.text)).map((e) => e.text.split('\n')[0]); if (run.mode === 'shared-world' && inside) checks.push(...worlds(inside)); if (said.length) checks.push({ name: 'the client warns of nothing', pass: false, detail: [...new Set(said)].slice(0, 3).join('; ') }); if (bad.length) checks.push({ name: 'no errors, from the first script on', pass: false, detail: [...new Set(bad)].slice(0, 3).join('; ') });
+    const fps = [...drew.values()].filter((d) => !d.last.server && d.last.at - d.first.at > 1000).map((d) => ((d.last.pictures - d.first.pictures) / (d.last.at - d.first.at)) * 1000);
     return { ...run, pass: report.pass === true && done && checks.every((c) => c.pass), checks, smooth: report.smooth, fps, ready, inside, seconds: (performance.now() - t0) / 1000, log: report.log };
   } finally { await page.close(); }
 }
@@ -87,23 +93,30 @@ export function tell(r) {
 const LATE = /ready without a key press|the round starts when the card ends|starts once its cue is over|by the end of its grace|result adds up|was not measured|others see its player/, busy = () => os.loadavg()[0] > os.availableParallelism();
 /** Nothing but time was missing, and this machine had more to do than it can: such a round says nothing about the game. */
 const unfair = (r) => busy() && ((!r.pass && r.checks.filter((c) => !c.pass).every((c) => LATE.test(c.name))) || (r.players > 1 && r.fps.length > 0 && Math.min(...r.fps) < 20));
+/** Its memory gave out while other games were on the card as well: that says nothing about this one either. `others`: how many. */
+const crowded = (r, others) => others > 0 && r.checks.some((c) => !c.pass && /OUT_OF_DEVICE_MEMORY|OutOfMemoryError/.test(c.detail ?? ''));
 
 /** The command. */
 export async function hub(c) {
-  const dir = c.gameDir(), file = finishedPage(dir), { flags } = c; if (!file) c.oops(`${c.rel(dir)} has no finished page yet`, `./gecam package ${c.rel(dir)}, then this again`);
+  const dir = c.gameDir(), file = finishedPage(dir), { flags } = c, { width, height } = c.size(), size = width && { width, height }; if (!file) c.oops(`${c.rel(dir)} has no finished page yet`, `./gecam package ${c.rel(dir)}, then this again`);
   for (const [k, all] of [['mode', ['parallel', 'ghost', 'moments', 'shared-world']], ['scenario', ['standard', 'host-leave', 'every', 'server']], ['kind', ['moment', 'short', 'medium', 'long']]]) if (flags[k] !== undefined && !all.includes(flags[k])) c.oops(`--${k} is "${flags[k]}"`, `one of: ${all.join(', ')}`);
   const newer = Math.max(...sources(dir).map((f) => fs.statSync(f).mtimeMs)) > fs.statSync(file).mtimeMs, html = fs.readFileSync(file, 'utf8'), { readPage } = await import('../hub/catalogue-check.mjs'), { parseMultiplayer, everyChallenge } = await import('../hub/round.js'), page = readPage(html), meta = (n) => page.metas?.find?.((m) => m.name === n)?.content ?? new RegExp(`<meta name="${n}" content="([^"]*)"`).exec(html)?.[1], all = (n) => [...html.slice(0, html.indexOf('</head>')).matchAll(new RegExp(`<meta name="${n}" content="([^"]*)"`, 'g'))].map((m) => m[1]);
   const { modes } = parseMultiplayer(meta('hub:multiplayer') ?? ''), online = modes.filter((m) => ['parallel', 'ghost', 'moments', 'shared-world'].includes(m.where)), challenges = everyChallenge({ moments: all('hub:moment'), short: all('hub:short'), medium: all('hub:medium'), long: all('hub:long') }), runs = runsFor(online, challenges, { mode: flags.mode, players: flags.players, scenario: flags.scenario, kind: flags.kind, how: flags.how }), one = ['mode', 'players', 'scenario', 'kind'].some((k) => flags[k] !== undefined);
-  console.log(`${c.rel(file)}${newer ? '   (older than the game's source: build it again to try what is in there now)' : ''}`); if (!runs.length) c.oops('no such round with this game', `it names ${online.map((m) => m.key).join(', ')}: ./gecam hub ${c.rel(dir)} --mode ghost --players 3`);
+  console.log(`${c.rel(file)}${newer ? "   (older than the game's source: build it again to try what is in there now)" : ''}`); if (!runs.length) c.oops('no such round with this game', `it names ${online.map((m) => m.key).join(', ')}: ./gecam hub ${c.rel(dir)} --mode ghost --players 3`);
   let bad = 0; const read = await readCheck(html); if (read.length) { bad++; console.log(`FAIL  the page itself\n${read.map((x) => `      - ${x}`).join('\n')}`); } else console.log('ok    the page itself: the released client, and nothing in its code that 52in1 forbids');
-  const { launch } = await import('./chrome.mjs'), { serve } = await import('./serve.mjs'), { takeSlot } = await import('./queue.mjs'), free = await takeSlot(), server = await serve(HUB, { handler: (q, r, url) => { if (url.pathname !== '/GAME.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html); return true; } }), out = path.resolve(String(flags.out ?? path.join(c.outDir(dir), 'hub'))), results = [];
+  const { launch } = await import('./chrome.mjs'), { serve } = await import('./serve.mjs'), { takeSlot, running } = await import('./queue.mjs'), free = await takeSlot(), server = await serve(HUB, { handler: (q, r, url) => { if (url.pathname !== '/GAME.html') return false; r.writeHead(200, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' }).end(html); return true; } }), out = path.resolve(String(flags.out ?? path.join(c.outDir(dir), 'hub'))), results = [];
   const cache = path.join(ROOT, '.cache/shaders'); fs.mkdirSync(cache, { recursive: true }); let browser;
   try {
     browser = await launch({ gpu: flags.soft ? 'swiftshader' : undefined, timeout: 240000, args: ['--autoplay-policy=no-user-gesture-required'], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
     for (const run of runs) {
-      // Waits for a calmer minute and plays it again, twice at most; a game that is too slow by itself stays too slow.
-      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
-      let r = await once(); for (let again = 0; again < 2 && unfair(r); again++) { console.log(`(${named(run)}: too slow just now. This machine has work for ${Math.round(os.loadavg()[0])} processors and has ${os.availableParallelism()}: played again when it is calmer)`); for (const t0 = Date.now(); busy() && Date.now() - t0 < 240000; ) await wait(5000); r = await once(); }
+      // Waits for a calmer minute and plays it again, twice at most, and four times if the card was full; a game that is too slow by itself stays too slow.
+      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, size, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
+      let r = await once();
+      for (let again = 0; ; again++) {
+        const others = running() - 1, full = crowded(r, others); if (again >= (full ? 4 : 2) || !(full || unfair(r))) break;
+        console.log(`(${named(run)}: ${full ? `the graphics card has no memory left, for ${others} other game${others > 1 ? 's run' : ' runs'} on this machine` : `too slow just now. This machine has work for ${Math.round(os.loadavg()[0])} processors and has ${os.availableParallelism()}`}: played again when it is calmer)`);
+        if (full) await wait(30000); for (const t0 = Date.now(); busy() && Date.now() - t0 < 240000; ) await wait(5000); r = await once();
+      }
       results.push(r); if (!r.pass) bad++; console.log(tell(r));
     }
     if (!one) { const own = await onItsOwn(browser, server.url, { blind: !!flags.blind }); if (own.length) { bad++; console.log(`FAIL  on its own, without 52in1\n${own.map((x) => `      - ${x}`).join('\n')}`); } else console.log('ok    on its own, without 52in1'); }

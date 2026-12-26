@@ -61,6 +61,10 @@ export function onSheets(rows: readonly string[], first: number, rest: number, s
   }
 }
 /** Seconds a sheet takes to be read, found first and then read at leisure. */
+/** Steps of the run until a robot that counts down from so many seconds turns the sheet over: Reader.step. */
+const stepsOf = (seconds: number): number => { let n = 0; for (let left = seconds; left > 0 || n === 0; n++) left -= 1 / 60; return n; };
+/** Seconds for each of `n` sheets in another language, so that a robot is through with them at the same step of the run as with the English ones, however many those are. */
+export function sharedOut(english: readonly number[], n: number): number[] { const all = english.reduce((s, t) => s + stepsOf(t), 0); return Array.from({ length: n }, (_, i) => (Math.floor(((i + 1) * all) / n) - Math.floor((i * all) / n) - 0.5) / 60); }
 export const sheetTime = (p: Pick<Page, 'rows' | 'title' | 'by' | 'draw'>): number => Math.min(11, Math.max(2.4, 1.4 + (p.rows.join(' ').length + p.title.length + p.by.length) / 18 + (p.draw ? 2 : 0)));
 
 const hash = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); return h >>> 0; };

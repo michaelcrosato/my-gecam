@@ -21,7 +21,12 @@ export interface RoomLook {
   joists?: boolean;
 }
 export interface OutsideLook { wall: Mat; trim: Mat; /** Half thickness outwards from the middle line. */ depth: number; age: number; /** Below the ground floor. */ plinth?: { material: Mat; height: number }; shutters?: Mat; sill?: Mat; lintel?: Mat; skip?: (w: Wall) => boolean }
-export interface WindowPlace { wall: Wall; o: Opening; level: number; inside: number; /** Middle of the pane, on the plan. */ x: number; y: number; z: number; /** Way in: +1 or -1 along z (axis x) or x (axis z). */ way: number; width: number; height: number }
+/**
+ * What hangs before a window and hides what is behind it: a net, and pieces of cloth or boards, each [from, to, low, high]: metres to the right of its middle as one looks out, and above the
+ * floor. All of it is drawn but not solid, so whoever wants to know what can be seen through a window asks here. Phones and slow computers know it as well as any other.
+ */
+export interface Veil { net: boolean; cloth: [from: number, to: number, low: number, high: number][] }
+export interface WindowPlace { veil: Veil; wall: Wall; o: Opening; level: number; inside: number; /** Middle of the pane, on the plan. */ x: number; y: number; z: number; /** Way in: +1 or -1 along z (axis x) or x (axis z). */ way: number; width: number; height: number }
 export interface DoorPlace { wall: Wall; o: Opening; level: number; x: number; y: number; z: number; width: number; height: number }
 export interface Shell { plan: Plan; b: Builder; solids: Solids; look: Look; rng: Random; rooms: RoomLook[]; outside: OutsideLook | null; zone: (room: number) => string; windows: WindowPlace[]; doors: DoorPlace[] }
 
@@ -325,7 +330,7 @@ function opening(s: Shell, w: Wall, o: Opening): void {
     if (s.outside.shutters && width < 1.4) for (const e of [o.a - 0.1 - width * 0.42, o.b + 0.1]) { const g = outer - 0.03 * way, W = width * 0.42, lo2 = Math.min(outer, g), hi2 = Math.max(outer, g), sh = s.outside.shutters; bx(sh, e, o.y0 - 0.03, lo2, e + W, o.y1 + 0.03, hi2, undefined, 'y', 0.8); for (let q = o.y0 + 0.05; q < o.y1 - 0.04; q += 0.055) bx(sh, e + 0.04, q, Math.min(g, g - 0.01 * way), e + W - 0.04, q + 0.035, Math.max(g, g - 0.01 * way), undefined, 'x', 1.05); }
   }
   if (!open) s.solids.box('glass', ...(x ? [o.a, y + o.y0, at - 0.01] : [at - 0.01, y + o.y0, o.a]) as V3, ...(x ? [o.b, y + o.y1, at + 0.01] : [at + 0.01, y + o.y1, o.b]) as V3);
-  s.windows.push({ wall: w, o, level: w.level, inside: room, x: x ? mid : at, y: y + (o.y0 + o.y1) / 2, z: x ? at : mid, way, width: width - 2 * F, height: height - 2 * F });
+  s.windows.push({ wall: w, o, level: w.level, inside: room, x: x ? mid : at, y: y + (o.y0 + o.y1) / 2, z: x ? at : mid, way, width: width - 2 * F, height: height - 2 * F, veil: { net: false, cloth: [] } });
 }
 
 /** A straight flight with treads, risers, strings, rail and balusters; walked on as a slope. */

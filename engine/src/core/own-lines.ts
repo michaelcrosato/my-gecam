@@ -205,6 +205,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.end.win', '{names} WIN', 'Title of the results when more than one of them has won: "RED AND BLUE WIN".', 14],
     ['engine.end.and', '{name} AND {other}', 'The names in it; {name} may be two of them already: "RED AND BLUE AND GREEN".', 12],
     ['engine.end.draw', 'A DRAW', 'Title of the results when nobody has won.', 24],
+    ['engine.end.time', 'OUT OF TIME', 'Title of the results when time was called before the players had done it.', 24],
   ],
   challenge: [
     ['engine.round.result', '{score} of {target} {label}', 'Result of a short challenge: so many of so many, and what is counted, "3 of 5 cars".', 28],

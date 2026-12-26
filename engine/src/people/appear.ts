@@ -17,7 +17,7 @@ export interface AppearOptions {
   seconds?: number;
   /** Seconds between two appearances, more or less; 30. The first comes after a third of that. */
   every?: number;
-  /** Only at these places: the end of a corridor, or `house.windows` as they are. It steps up from the side. `from` and `to` do not count then, unless you give them. */
+  /** Only at these places: the end of a corridor, or `house.windows` as they are, which know their curtains. It steps up from the side. `from` and `to` do not count then, unless you give them. */
   at?: readonly (Place | { readonly at: Vector3 })[];
   /** After so many sightings it stays away for good. */
   times?: number;
@@ -47,7 +47,7 @@ export class Appearance extends Lurker {
     const v = options('person.appear', o as any, { near: 'any?', from: 'positive?', to: 'positive?', seconds: ['positive', 6], every: ['positive', 30], at: 'array?', times: 'positive?' }), who = (v.near ?? (g as any).made?.get('player') ?? { position: g.engine.eye.position }) as any;
     super(p, g, people, who); this.any = v.near === undefined && playersOf(g).length > 1; if (!(who.isObject3D || who.position)) fail('person.appear', '`near` is nobody', 'near: g.player, a person, a vehicle or an object.'); if (who === p) fail('person.appear', `${p.name} cannot appear to himself`, 'near: g.player.');
     const from = v.from ?? (v.at ? 0 : Math.min(14, (v.to ?? 30) * 0.5)), to = v.to ?? (v.at ? 1e9 : Math.max(30, from * 1.6)); if (from >= to) fail('person.appear', `it is to be at least ${from} m away and at most ${to} m`, 'leave room between them: from: 14, to: 30.');
-    this.o = { from, to, seconds: v.seconds, every: v.every, times: v.times ?? Infinity }; this.spots = v.at ? v.at.map((q: any) => (q?.at?.isVector3 ? this.window(q.at, q.facing) : { at: g.world.point(q), facing: null, stands: [] })) : null; if (this.spots && !this.spots.length) fail('person.appear', 'the list of places is empty', 'at: house.windows, or [house.spots.landing, [4, 2.8, -6]]; without `at` it finds places by itself.');
+    this.o = { from, to, seconds: v.seconds, every: v.every, times: v.times ?? Infinity }; this.spots = v.at ? v.at.map((q: any) => (q?.at?.isVector3 ? this.window(q) : { at: g.world.point(q), facing: null, stands: [] })) : null; if (this.spots && !this.spots.length) fail('person.appear', 'the list of places is empty', 'at: house.windows, or [house.spots.landing, [4, 2.8, -6]]; without `at` it finds places by itself.');
     this.left = this.rest = v.every * p.rng.range(0.25, 0.4); if (g.time - p.born < 0.1) { this.vanish(); this.rest = null; } else this.state = 'goes'; // whoever has only just been made is not there yet; somebody who stands there goes away first
   }
 
@@ -72,21 +72,23 @@ export class Appearance extends Lurker {
   protected override lens(out: Vector3): Vector3 { return out.copy(this.his.eye); }
   protected override framed(q: Vector3, l: Looker, any = false): boolean { const cam = l.cam as any, ask = any ? 'maySee' : 'inFrame'; return (typeof cam?.[ask] === 'function' ? !!cam[ask](q, { seen: false }) : true) && this.through(l.eye, q); }
   /**
-   * Curtains are drawn but not solid, so they are looked at with the eyes of the ray tracer. Once, when the places are named: what hangs there keeps still, and the trees it
-   * asks are those of the last picture, so whoever asked again during the game would have a filmed run go another way than one that nobody films.
+   * Curtains are drawn but not solid. What hangs where the house says (`Veil` in place/buildings/shell.ts), so that a run goes the same way on every machine, whether or not it can ask
+   * rays. Reckoned once, when the places are named: what hangs there keeps still.
    */
-  private window(at: Vector3, facing: unknown): Spot {
+  private window({ at, facing, pane, veil }: { at: Vector3; facing?: unknown; pane?: Vector3; veil?: { net: boolean; cloth: readonly (readonly number[])[] } }): Spot {
     if (typeof facing !== 'number') return { at: at.clone(), facing: null, stands: [] };
-    const W = this.g.world, w = this.g.engine as any, k = this.p.object.scale.y, fx = Math.sin(facing * RAD), fz = -Math.cos(facing * RAD), near = at.clone().addScaledVector(dir.set(fx, 0, fz), 0.18), q = this.roomy(near) ? near : at;
+    const W = this.g.world, k = this.p.object.scale.y, fx = Math.sin(facing * RAD), fz = -Math.cos(facing * RAD), near = at.clone().addScaledVector(dir.set(fx, 0, fz), 0.18), q = this.roomy(near) ? near : at;
+    /** Does something hang between a point behind the window and one before it? Curtains hang 14 cm inside the middle of the wall. */
+    const hidden = (p: Vector3, e: Vector3): boolean => {
+      if (!pane || !veil) return false; const deep = (v: Vector3) => (v.x - pane.x) * fx + (v.z - pane.z) * fz + 0.14, t = deep(p) / (deep(p) - deep(e)); if (!(t > 0 && t < 1)) return false;
+      const x = (p.x + (e.x - p.x) * t - pane.x) * -fz + (p.z + (e.z - p.z) * t - pane.z) * fx, y = p.y + (e.y - p.y) * t - pane.y; return veil.cloth.some(([from, to, low, high]) => x > from! && x < to! && y > low! && y < high!);
+    };
     const stands = [-35, 0, 35].map((turn) => {
       const x = Math.sin((facing + turn) * RAD), z = -Math.cos((facing + turn) * RAD), e = new Vector3(q.x + x * 9, 0, q.z + z * 9), p = new Vector3(); e.y = W.ground(e.x, e.z, q.y + 1).y + 1.55; let best = 0.5, stand: Vector3 | null = null;
       for (const s of [0, 0.15, -0.15, 0.3, -0.3, 0.45, -0.45]) {
-        p.set(q.x - fz * s, q.y, q.z + fx * s); let n = 0; for (const y of [1.15, 1.4, 1.62]) for (const m of [-0.12, 0, 0.12]) { c.set(p.x - z * m, p.y + y * k, p.z + x * m); const from = b.subVectors(e, c).setLength(Math.min(2.2, c.distanceTo(e))).add(c); if (w.clear?.(from, c, 0.2) ?? true) n++; } // from two metres before the window: hedges and cars are another matter
+        p.set(q.x - fz * s, q.y, q.z + fx * s); let n = 0; for (const y of [1.15, 1.4, 1.62]) for (const m of [-0.12, 0, 0.12]) if (!hidden(c.set(p.x - z * m, p.y + y * k, p.z + x * m), e)) n++;
         const good = n / 9 - Math.abs(s) * 0.2; if (good > best && (!s || this.roomy(p))) { best = good; stand = p.clone(); } } return stand; });
-    // A short line along the window, just inside the glass, runs through every fold of a net.
-    const p = stands[1] ?? stands[0] ?? stands[2] ?? q; dir.set(fx, 0, fz); const net = [1.3, 1.74].every((y) => {
-      const pane = W.ray(a.set(p.x, p.y + y, p.z), dir, 1.6, { people: false }), deep = pane ? pane.distance : 0.6; for (let d = Math.max(0.05, deep - 0.28); d < deep - 0.05; d += 0.02) if (w.clear?.(b.set(p.x + fx * d - fz * 0.1, p.y + y, p.z + fz * d + fx * 0.1), c.set(p.x + fx * d + fz * 0.1, p.y + y, p.z + fz * d - fx * 0.1), 0) === false) return true; return false; });
-    return { at: q, facing, net, stands };
+    return { at: q, facing, net: !!veil?.net, stands };
   }
   /** Which way the lens looks, degrees, half of what it takes in, and half of what the widest window shows. */
   private view(): [number, number, number] { const cam = this.his.cam, q = cam?.quaternion ?? (this.g.engine.eye as any).quaternion, f = q ? dir.set(0, 0, -1).applyQuaternion(q) : null; return [f ? Math.atan2(f.x, -f.z) / RAD : ((this.who as any).heading ?? 0), (cam?.fov ?? 48) / 2, Math.atan((cam as any)?.most?.x ?? 0.8) / RAD]; }
