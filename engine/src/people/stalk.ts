@@ -47,7 +47,7 @@ export class Stalker extends Lurker implements Stalk {
   private eager = false; private closed = false;
   private place: Hide | null = null; private pace = 1.6;
   /** Seconds since it last knew where he is, where that was, and where it runs. */
-  private trace = 0; private readonly known = new Vector3(); private readonly aim = { position: new Vector3() }; private miss = 0;
+  private trace = 0; private readonly known = new Vector3(); private readonly aim = { position: new Vector3() }; private miss = 0; /** The way it was running when it lost him, and whether it misses whoever has crept aside: nine times out of ten. */ private readonly rush = new Vector3(); private fair = true;
   /** Seconds he has been without a light, and has stood still. */
   private dark = 0; private hush = 0; private runs = false;
   private startled = false;
@@ -268,7 +268,7 @@ export class Stalker extends Lurker implements Stalk {
   // ---------------------------------------------------------------------------------------------- the charge
   private attack(looked: boolean): void {
     if (this.den) { this.den.pounds = this.p.rng.int(3, 5); this.den.tour.length = 0; this.den.post = null; this.den.stay = 0; this.sound('creature_growl', 1.1); this.frighten(0.9); return; } // it cannot get in: it lets him hear that
-    const p = this.p, d = this.far; this.state = 'hunts'; this.place = null; this.trip = null; this.startled = this.slips = false; this.passes.length = 0; this.gaze = 0; this.trace = 0; this.miss = 0; this.hunted = 0; this.angry = true; this.warned = this.clock; this.job = null; this.at(this.known); p.stop(); p.lookAt(this.who); p.face(toward(p.position, this.known));
+    const p = this.p, d = this.far; this.state = 'hunts'; this.place = null; this.trip = null; this.startled = this.slips = false; this.passes.length = 0; this.gaze = 0; this.trace = 0; this.miss = 0; this.fair = p.rng.chance(0.9); this.hunted = 0; this.angry = true; this.warned = this.clock; this.job = null; this.at(this.known); p.stop(); p.lookAt(this.who); p.face(toward(p.position, this.known));
     this.wind = Math.max(0.6, 3 - Math.max(0, d - this.o.catches) / this.o.speed); // heard three seconds before it can be where he stands
     if (!this.sound(looked ? 'creature_scream' : 'creature_growl', 1.2)) this.sound('branch_snap', 1.6); this.frighten(1); this.tell('hunt');
   }
@@ -276,15 +276,19 @@ export class Stalker extends Lurker implements Stalk {
     const p = this.p, W = this.g.world, k = this.known; this.hunted += dt; this.frighten(0.9); if (this.wind > 0) { this.wind -= dt; return; }
     if (this.o.nerve === 'flees' && this.seen && this.gaze > 0.7 && this.light()) { this.sound('creature_growl', 0.8); return this.leave(); } if (this.trace > 2.4) { this.search(); this.tell('lost'); return; } if (this.hunted > 32) return this.leave();
     // He has put the light out and keeps still: it runs past where he was, a little to one side.
-    const to = this.aim.position; if (this.trace < 0.4) { to.copy(k); this.miss = 0; } else if (!this.miss) { const d = flat(k, p.position) || 1, x = (k.x - p.position.x) / d, z = (k.z - p.position.z) / d; this.miss = this.past(x, z) * Math.min(3.4, 1.4 + d * 0.3); to.set(k.x + x * 3.5 - z * this.miss, k.y, k.z + z * 3.5 + x * this.miss); this.trip = null; }
+    // He may still be on his way to the side: as long as it has not come near it goes past on the other one. It makes for a place beside him, not for one far beyond: on the way there it would brush him.
+    const to = this.aim.position; if (this.trace < 0.4) { to.copy(k); this.miss = 0; } else {
+      const d = flat(k, p.position) || 1, fresh = !this.miss, far = fresh ? Math.min(3.4, 1.4 + d * 0.3) : Math.abs(this.miss); if (fresh) this.rush.set((k.x - p.position.x) / d, 0, (k.z - p.position.z) / d); const { x, z } = this.rush, side = fresh || d > 3.5 ? this.past(x, z, Math.sign(this.miss)) : Math.sign(this.miss);
+      if (side * far !== this.miss) { this.miss = side * far; to.set(k.x + x - z * this.miss * 1.1, k.y, k.z + z + x * this.miss * 1.1); this.trip = null; }
+    }
     if (!this.trip || this.trip.done) this.trip = p.goTo(this.aim as unknown as Target, { speed: this.o.speed, near: 0.4 }); const me = this.at(b);
     if (!this.g.cheat.safe && flat(me, p.position) < this.o.catches && Math.abs(me.y - p.position.y) < 1.6 && this.clock - this.warned >= 2 && this.trace < 0.6 && !(this.who as any).vehicle && W.sees(a.set(me.x, me.y + 1, me.z), c.set(p.position.x, p.position.y + 1, p.position.z))) { this.done = true; p.stop(); this.trip = null; this.breath?.stop(0.5); this.breath = null; this.tell('caught'); }
   }
   /** On which side it goes past the place where it knew him, coming along (x, z): whoever has crept aside by more than a step is passed on the other side, nine times out of ten. That is what makes hiding a skill and no lottery. */
-  private past(x: number, z: number): 1 | -1 { const at = this.at(b), k = this.known, off = (at.z - k.z) * x - (at.x - k.x) * z, r = this.p.rng; return Math.abs(off) > 1.2 && r.chance(0.9) ? (off > 0 ? -1 : 1) : r.chance(0.5) ? 1 : -1; }
-  /** Goes past where it last knew him, a few steps to one side, a little further, and away. The longer he sits in the dark, the closer it passes. */
+  private past(x: number, z: number, was = 0): number { const at = this.at(b), k = this.known, off = (at.z - k.z) * x - (at.x - k.x) * z; return Math.abs(off) > 1.2 && this.fair ? (off > 0 ? -1 : 1) : was || (this.p.rng.chance(0.5) ? 1 : -1); }
+  /** Goes past where it last knew him, a few steps to one side, a little further, and away. The longer he sits in the dark, the closer it passes. If it has run past him already it comes back on the same side: it must not walk right across the place where he keeps still. */
   private search(): void {
-    const p = this.p, r = p.rng, W = this.g.world, k = this.known, d = flat(k, p.position) || 1, x = (k.x - p.position.x) / d, z = (k.z - p.position.z) / d, side = (this.miss ? Math.sign(this.miss) : this.past(x, z)) * Math.max(1.7, 3.6 - this.dark * 0.04); this.state = 'searches'; this.left = r.range(11, 16) + d / 1.9; this.trip = null; this.place = null; this.startled = false; this.passes.length = 0; this.miss = 0; this.job = null;
+    const p = this.p, r = p.rng, W = this.g.world, k = this.known, d = flat(k, p.position) || 1, x = (k.x - p.position.x) / d, z = (k.z - p.position.z) / d, side = this.past(x, z, Math.sign(this.miss) * (this.rush.x * x + this.rush.z * z < 0 ? -1 : 1)) * Math.max(1.7, 3.6 - this.dark * 0.04); this.state = 'searches'; this.left = r.range(11, 16) + d / 1.9; this.trip = null; this.place = null; this.startled = false; this.passes.length = 0; this.miss = 0; this.job = null;
     for (const [on, off] of [[0, side], [7, side * 1.2], [26, side * 2]]) { const q = new Vector3(k.x + x * on - z * off, k.y, k.z + z * on + x * off), g = W.ground(q.x, q.z, k.y + 1.5); if (g.none) continue; q.y = g.y; this.passes.push(q); }
   }
   private searches(dt: number): void {
