@@ -34,6 +34,10 @@ All tests: `./gecam test` (with a graphics card), `./gecam test --soft` (without
 `tests/times.json`, seconds per file without a card, which `GC_TIMES=$PWD/tests/times.json ./gecam test --soft` writes anew. A change to the light or the
 camera shows in games that were made before it: play a few of them again (`gecam play`) and look, before and after.
 
+What tests without a card do not have in common with a machine that has one: a picture takes about half a second, so wait for what should happen (`until` in `tests/window.test.ts`), never for so many
+milliseconds; light, clips and much else are those of a weak machine (`engine.low`); and a floor of 300 m in one piece is drawn a pixel and a half too low now and then, and is black in that picture.
+Pieces of 75 m are exact: `new THREE.BoxGeometry(300, 1, 300, 8, 1, 8)`. What is about sizes, order and what stays on the card needs no picture at all: `tests/card-lab.ts` runs the real engine in Node.
+
 Whatever lies in the picture or over it is looked at in more than one window: `--size 2100x900` and `--size 390x844`, a phone held upright. Look at every picture you make at full size. Then say what gives it away as computer-made, fix the worst thing, and look again.
 Do this until you run out of things a stranger would notice, not until it works. The real stills to compare with are in
 `reference/` (private: never copy, commit or publish them). Judge motion from strips, not single frames.
