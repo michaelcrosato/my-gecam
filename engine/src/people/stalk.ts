@@ -26,6 +26,8 @@ export interface StalkOptions {
   catches?: number;
   /** Metres per second in a charge; 4.8. The player runs 4.6, slower once he is out of breath. */
   speed?: number;
+  /** 0..1, how often it goes past whoever has put out his light, stepped aside and keeps low; 0.9. With 1 that is a rule he can rely on: right where being caught ends the game. */
+  misses?: number;
 }
 type Event = 'comes' | 'seen' | 'near' | 'hunt' | 'lost' | 'caught';
 /** He is in a house and no way leads in: the places round it, those on its way now, where it stands and for how long, how long all this goes on, and blows on a door still to come. */
@@ -47,7 +49,7 @@ export class Stalker extends Lurker implements Stalk {
   private eager = false; private closed = false;
   private place: Hide | null = null; private pace = 1.6;
   /** Seconds since it last knew where he is, where that was, and where it runs. */
-  private trace = 0; private readonly known = new Vector3(); private readonly aim = { position: new Vector3() }; private miss = 0; /** The way it was running when it lost him, and whether it misses whoever has crept aside: nine times out of ten. */ private readonly rush = new Vector3(); private fair = true;
+  private trace = 0; private readonly known = new Vector3(); private readonly aim = { position: new Vector3() }; private miss = 0; /** The way it was running when it lost him, and whether it misses whoever has crept aside: nine times out of ten, unless the game says otherwise. */ private readonly rush = new Vector3(); private fair = true;
   /** Seconds he has been without a light, and has stood still. */
   private dark = 0; private hush = 0; private runs = false;
   private startled = false;
@@ -62,7 +64,7 @@ export class Stalker extends Lurker implements Stalk {
 
   constructor(p: Person, g: Game, people: People, whom: Target | readonly Target[], o: StalkOptions) {
     const all = (Array.isArray(whom) ? whom : [whom]) as Target[], who = all[0]!; if (!all.length) fail('person.stalk', 'the list of those to hunt is empty', 'creature.stalk(g.players) once they are there, or creature.stalk([dale, norm]).'); for (const t of all as any[]) if (!t || !(t.isObject3D || t.position)) fail('person.stalk', 'there is nobody to hunt', 'creature.stalk(g.player), creature.stalk(g.players), or a person made before this call.');
-    super(p, g, people, who); this.prey = all; const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], light: ['number', 2], enters: ['boolean', true], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8] }), t = who as any;
+    super(p, g, people, who); this.prey = all; const v = options('person.stalk', o as any, { patience: ['number', 0.5], nerve: ['freezes|flees|charges', 'freezes'], light: ['number', 2], enters: ['boolean', true], near: ['positive', 7], rest: ['number', 25], catches: ['positive', 1.2], speed: ['positive', 4.8], misses: ['number', 0.9] }), t = who as any;
     if (t === p) fail('person.stalk', `${p.name} cannot hunt himself`, 'creature.stalk(g.player).');
     if (v.catches >= v.near) fail('person.stalk', `it charges from ${v.near} m but catches at ${v.catches} m`, 'leave room between them: near: 7, catches: 1.2.');
     this.o = { ...v, patience: Math.min(1, Math.max(0, v.patience)), light: Math.max(1, v.light), rest: Math.max(0, v.rest) }; this.senseIn = p.rng.range(0, 0.1);
@@ -270,7 +272,7 @@ export class Stalker extends Lurker implements Stalk {
   // ---------------------------------------------------------------------------------------------- the charge
   private attack(looked: boolean): void {
     if (this.den) { this.den.pounds = this.p.rng.int(3, 5); this.den.tour.length = 0; this.den.post = null; this.den.stay = 0; this.sound('creature_growl', 1.1); this.frighten(0.9); return; } // it cannot get in: it lets him hear that
-    const p = this.p, d = this.far; this.state = 'hunts'; this.place = null; this.trip = null; this.startled = this.slips = false; this.passes.length = 0; this.gaze = 0; this.trace = 0; this.miss = 0; this.fair = p.rng.chance(0.9); this.hunted = 0; this.angry = true; this.warned = this.clock; this.job = null; this.at(this.known); p.stop(); p.lookAt(this.who); p.face(toward(p.position, this.known));
+    const p = this.p, d = this.far; this.state = 'hunts'; this.place = null; this.trip = null; this.startled = this.slips = false; this.passes.length = 0; this.gaze = 0; this.trace = 0; this.miss = 0; this.fair = p.rng.chance(this.o.misses); this.hunted = 0; this.angry = true; this.warned = this.clock; this.job = null; this.at(this.known); p.stop(); p.lookAt(this.who); p.face(toward(p.position, this.known));
     this.wind = Math.max(0.6, 3 - Math.max(0, d - this.o.catches) / this.o.speed); // heard three seconds before it can be where he stands
     if (!this.sound(looked ? 'creature_scream' : 'creature_growl', 1.2)) this.sound('branch_snap', 1.6); this.frighten(1); this.tell('hunt');
   }
