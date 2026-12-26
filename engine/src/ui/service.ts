@@ -32,7 +32,9 @@ export function servicePages(h: Hands): Page[] {
     sure(input, '.usual', "Back to the game's values", () => { dev.back(); h.repaint(true); }),
     { id: '.copy', label: 'Copy the values', hint: 'What you have changed, with build and seed, for whoever makes the game.', onSelect() { const text = report(s); void (navigator.clipboard?.writeText(text) ?? Promise.reject()).then(() => { this.label = 'Copied'; h.repaint(); }, () => h.show('The values', text)); } },
   ];
-  for (let i = 0; i < Math.max(1, knobs.length); i += ROWS) pages.push({ id: i ? `tune${i / ROWS + 1}` : 'tune', name: i ? 'More' : 'Tune', items: [...knobs.slice(i, i + ROWS).map((k): MenuItem => {
+  /** The game's own values are on the first pages; those with nothing but the engine's are about the one who plays. */
+  const called = (i: number): string => { const what = i && knobs.slice(i, i + ROWS).every((k) => k.id[0] === '.') ? 'Player' : 'Tune', n = pages.filter((p) => p.name.startsWith(what)).length; return n ? `${what} ${n + 1}` : what; };
+  for (let i = 0; i < Math.max(1, knobs.length); i += ROWS) pages.push({ id: i ? `tune${i / ROWS + 1}` : 'tune', name: called(i), items: [...knobs.slice(i, i + ROWS).map((k): MenuItem => {
     const row: MenuItem = { kind: 'slider', id: k.id, label: k.label, value: k.value, min: k.min, max: k.max, step: k.step, changed: Math.abs(k.value - k.usual) > k.step * 0.01, ...(k.later && k.label.length < 19 ? { note: 'next try' } : {}), format: (v) => `${neat(v, k.step)}${k.unit ? ` ${k.unit}` : ''}`, hint: k.later ? `The game has ${neat(k.usual, k.step)}. Counts from the next try on.` : `The game has ${neat(k.usual, k.step)}.`, onChange: (v) => { dev.turn(k.id, v); row.changed = Math.abs(v - k.usual) > k.step * 0.01; } }; return row;
   }), ...last()] });
   pages.push({ id: 'rules', name: 'Rules', items: [

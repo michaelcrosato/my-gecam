@@ -75,6 +75,9 @@ describe('names that a game may give', () => {
     for (const n of ['.pace', 'a b', '2nd', '']) assert.throws(() => spec({ tune: { [n]: [0.7, 0, 1, 'Its patience'] } }), (e: any) => /no name the game could read/.test(e.message) && /letters and digits/.test(e.fix), n);
     const p = pages(spec({ tune: { a: [0.7, 0, 1, 'A'] } })); for (const list of [p.settings().filter((x) => x.id !== 'buttons').map((x) => x.items.at(-1)!.id), [p.service()[0]!.items.at(-2)!.id, p.service()[0]!.items.at(-1)!.id]]) for (const id of list) assert.ok(id.startsWith('.'), id);
   });
+  test('no two pages of the dev mode have the same name, however many sliders a game has', () => {
+    for (const n of [0, 3, 6, 10, 15]) { const p = pages(spec({ tune: Object.fromEntries(Array.from({ length: n }, (_, i) => [`own${i}`, [0.5, 0, 1, `Value ${i}`]])) }), { run: { present: [{ started: true, o: { speed: 1.75, run: 4.6, stamina: 13, health: 100 }, health: 100, harm: 1, torch: { drain: 0.01 } }] } }), names = p.service().map((x) => x.name); assert.equal(new Set(names).size, names.length, `${n} of its own: ${names.join(', ')}`); assert.equal(names[0], 'Tune'); for (const x of names) assert.ok(x.length <= 8, x); }
+  });
   test('in a round the page "This game" is left out: everybody plays the usual game, and nothing on it would count', () => {
     const sp = spec({ choices: { suspects: ['The people inside', { calm: 'Calm', real: 'As they come' }, 'real'] } }); assert.equal(pages(sp).settings()[0]!.id, 'game'); const round = pages(sp, { run: { round: {} } }).settings(); assert.ok(!round.some((p) => p.id === 'game')); assert.equal(round[0]!.id, 'picture');
   });

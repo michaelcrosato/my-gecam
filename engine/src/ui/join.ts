@@ -18,10 +18,10 @@ const YES = 0, NO = 1, CREATE = 8, MENU = 9;
 /** Seconds before it begins by itself, once every place is taken. */
 const SOON = 1.6;
 const HOW: Record<string, string> = { 'co-op': 'Together', versus: 'Against each other' }, WHERE: Record<string, string> = { 'split-screen': 'split screen', 'same-screen': 'one screen' };
-/** What is still free, beside controllers: by how many sit at the keyboard already, where it has two sides and where one has all of it. */
+/** What is still free, beside controllers: by how many sit at the keyboard already, where it has two sides and where one has all of it. Once somebody sits there it says whose turn it is. */
 const FREE = {
-  sides: ['Everybody presses a button on what he plays with: a controller, or a side of the keyboard.', 'Everybody presses a button on what he plays with: a controller, or the other side of the keyboard.', 'Everybody presses a button on what he plays with: a controller.'],
-  whole: ['Everybody presses a button on what he plays with: a controller, or the keyboard.', 'Everybody presses a button on what he plays with: a controller.'],
+  sides: ['Everybody presses a button on what he plays with: a controller, or a side of the keyboard.', 'Player {n}: press a button on a controller, or on the other side of the keyboard.', 'Player {n}: press a button on a controller.'],
+  whole: ['Everybody presses a button on what he plays with: a controller, or the keyboard.', 'Player {n}: press a button on a controller.'],
 };
 const own = (text: string): string => escape(show('engine', text));
 const pads = (): Gamepad[] => Array.from(navigator.getGamepads?.() ?? []).filter((p): p is Gamepad => !!p?.connected && p.mapping === 'standard');
@@ -157,7 +157,7 @@ export class Join {
     const { places, o, shares, hand } = this, keys = (p: Place): string => (p.device.kind === 'pad' || p.device.part === 'all' ? '' : `<em>${(p.side === 'left' ? ['KeyW', 'KeyA', 'KeyS', 'KeyD'] : ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']).map((k) => glyph(k)).join('')}</em>`);
     this.el.querySelector('ol')!.innerHTML = Array.from({ length: o.way.max }, (_, i) => { const p = places[i], [name, color] = COLORS[i % COLORS.length]!; return `<li style="--who:${color}" class="${p ? 'on' : ''}"><b>${i + 1}</b><span>${escape(show('who', name))}</span><i>${p ? `${own(p.name)}${keys(p)}` : i === places.length ? own('Press a button') : ''}</i></li>`; }).join('');
     const free = shares ? FREE.sides : FREE.whole, left = free[Math.min(this.at('keys').length, free.length - 1)]!;
-    this.el.querySelector('.hint')!.innerHTML = this.soon > 0 ? own('Here we go') : this.ready ? `${this.at('pad').length ? glyph('cross', o.style) : glyph('Enter', o.style, 'Enter')}<span>${own(`Start with ${places.length}`)}</span>` : `<span>${own(left)}</span>`;
+    this.el.querySelector('.hint')!.innerHTML = this.soon > 0 ? own('Here we go') : this.ready ? `${this.at('pad').length ? glyph('cross', o.style) : glyph('Enter', o.style, 'Enter')}<span>${own(`Start with ${places.length}`)}</span>` : `<span>${own(left.replace('{n}', String(places.length + 1)))}</span>`;
     this.el.querySelector('[data-do=back]')!.innerHTML = `${hand === 'touch' ? '<span class="menu-arrow">‹</span>' : hand === 'pad' ? glyph('circle', o.style) : glyph('Escape', o.style, 'Esc')}<span>${own('Back')}</span>`;
   }
 }
