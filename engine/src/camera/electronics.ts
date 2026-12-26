@@ -40,7 +40,8 @@ export class Electronics {
   spot: { x: number; y: number; w: number; h: number } | null = null;
   /**
    * The camera sits in a vehicle and looks out of it: whoever set it up there closed the iris until the country outside shows, and let the cockpit go dark.
-   * It only ever closes: a black night outside does not make the dashboard glow.
+   * It only ever closes: a black night outside does not make the dashboard glow. And he keeps the gain low: a hand-held camera makes a grey evening of every night, but from inside
+   * a car a night is black, with lamps in it, and what the headlights reach. Beyond 13 dB it makes up for only a third of what is missing: darker where it is darker, and never nothing.
    */
   outlook = false;
   /**
@@ -144,7 +145,7 @@ export class Electronics {
       if (this.outlook) lo = Math.max(lo - 2.2, Math.min(lo, this.outside(meter)));
       let right = Math.log2((exposure * 2 ** lo) / k0); const seen = this.onSpot(meter); // measured from what the machine can do: a night is darker than any gain makes up for
       if (!Number.isNaN(seen)) { const all = clamp(right, minStops, maxStops); right = clamp(Math.log2((exposure * 2 ** seen) / k0), all - 6, all + 0.7); }
-      const want = clamp(right + this.bias, minStops, maxStops);
+      const plain = right + this.bias, low = 13 / 6.02, want = clamp(this.outlook && plain > low ? low + (plain - low) * 0.34 : plain, minStops, maxStops);
       this.usual -= dt * 0.35; if (meter !== this.read) { this.read = meter; if (this.settled && !this.model.film) this.jump(-right); }
       if (!this.settled) { const calm = this.readings > 0 && Math.abs(want - this.stops) < 0.25; this.stops = want; this.readings++; if (this.readings > 3) this.settled = true; this.ready ||= calm || this.settled; }
       else {

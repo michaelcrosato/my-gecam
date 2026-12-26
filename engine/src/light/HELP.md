@@ -44,5 +44,5 @@ g.sky.heat = 0.8;                                       // hot air over the grou
 g.sky.moonlight = 20;                                   // nights are lifted (9) so they can be played, 1 is the real, black thing. Whoever hides with the lamp out needs 20: trunks, a cabin, something that moves
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```
-Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates (they burn out white in a lamp; a marker that must keep its colour: `retro: 0.03`, roughness 0.15), `{ thin: 0.6 }` leaves lit from behind,
+Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates (they burn out white in a lamp; a marker that must keep its colour: `retro: 0.09`, roughness 0.15 and a dark colour), `{ thin: 0.6 }` leaves lit from behind,
 `{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth; `material.userData.glass = true` a window pane (roughness = dirt).

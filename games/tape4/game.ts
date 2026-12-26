@@ -127,8 +127,8 @@ export default game({
     car.indicator = 'both';
 
     // ---- reflectors
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4a36, roughness: 0.9 }), tape = new THREE.MeshStandardMaterial({ color: 0xe15a10, roughness: 0.15 });
-    tape.userData.surface = { retro: 0.03 }; // a good one burns out white in the lamp, and it is the colour that shows the way
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4a36, roughness: 0.9 }), tape = new THREE.MeshStandardMaterial({ color: 0x643302, roughness: 0.15 });
+    tape.userData.surface = { retro: 0.09 }; // a good one burns out white in the lamp, and it is the colour that shows the way: dark tape that is just brighter than white is most orange
     const posts: any[] = [], bands: any[] = [];
     let gap = 0, side = 1;
     for (let i = 1; i < PATH.length; i++) {
