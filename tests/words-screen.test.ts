@@ -55,6 +55,10 @@ describe('in the test languages', { timeout: 1500000 }, () => {
   });
 });
 
+describe('a title of one long word', { timeout: 600000 }, () => {
+  test('gets smaller, and is broken before it leaves its label', async () => { for (const style of ['tape', ...STYLES]) for (const shape of ['tv', 'tall'] as const) { const h = await open(shape, { lang: 'en-XA', style, one: 'yes' }); await clean(h, 'en-XA', `${style}, ${shape}`); assert.match(await h.eval(() => document.querySelector('.art h1')!.textContent), /^\[MÍLLWHÉÉL·+\]$/); await h.close(); } });
+});
+
 describe('the choice of language', { timeout: 600000 }, () => {
   const texts = (h: Hands) => h.eval(() => [...document.querySelectorAll('.title-menu .menu-item:not([data-id=play]) .menu-label')].map((e) => e.textContent));
   test('stands on the title when the page has more than one language, and is kept', async () => {

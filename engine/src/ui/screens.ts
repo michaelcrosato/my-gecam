@@ -307,7 +307,10 @@ export class GameScreens implements Screens {
     const card = all.getBoundingClientRect(), u = card.height / 100, body = all.querySelector('.paper, .group') ?? all.lastElementChild ?? all, end = wide && foot ? foot.getBoundingClientRect().top + parseFloat(getComputedStyle(foot).paddingTop) - u : card.bottom - u;
     for (let size = 1; size > 0.5; size -= 0.04) {
       if (size < 1) all.style.setProperty('--u', `${(u * size).toFixed(2)}px`);
-      for (const h of all.querySelectorAll<HTMLElement>('h1')) for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (h.scrollWidth <= h.clientWidth + 1) break; }
+      for (const h of all.querySelectorAll<HTMLElement>('h1')) {
+        h.classList.remove('broken'); for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (h.scrollWidth <= h.clientWidth + 1) break; }
+        if (h.scrollWidth > h.clientWidth + 1) { h.classList.add('broken'); h.style.setProperty('--k', '0.7'); } // one word that is longer than its label
+      }
       const r = body.getBoundingClientRect(); if (r.bottom <= end && r.top >= card.top + u * 2) break; // some stand on the menu and grow upwards
     }
     const r = body.getBoundingClientRect(), { box: b, on } = this.hud, k = b.h / on.H; if (!el.classList.contains('away')) this.tall = r.top < b.y + (on.top + 31) * k && r.right > b.x + (on.right - 126) * k; this.sign(this.word); // where the deck's sign stands; labels lie a little crooked

@@ -25,7 +25,7 @@ export const SCENES: Record<string, (g: Game) => void> = {
 };
 
 export default game({
-  title: 'THE WHEEL TURNS', subtitle: 'Found in a mill at the end of the road', camera: 'hi8', date: '1994-10-21 23:10', controls: ['walk', 'drive'], style: (ask.get('style') ?? undefined) as 'tape',
+  title: ask.has('one') ? 'MILLWHEEL' : 'THE WHEEL TURNS', subtitle: 'Found in a mill at the end of the road', camera: 'hi8', date: '1994-10-21 23:10', controls: ['walk', 'drive'], style: (ask.get('style') ?? undefined) as 'tape',
   help: ['Find the three reels.', 'Hold {interact} at the door, and press {light} when it comes.'], credits: ['Written for a test and for nobody else'],
   words: { brief: 'A test: every kind of text a game can show.', names: ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist'] },
   build(g) {

@@ -63,7 +63,7 @@
  "words-lines.test.ts": 4,
  "words-page.test.ts": 1,
  "words-runs.test.ts": 420,
- "words-screen.test.ts": 240,
+ "words-screen.test.ts": 300,
  "words.test.ts": 1,
  "world.test.ts": 1
 }

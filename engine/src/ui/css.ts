@@ -153,7 +153,7 @@ const ART = `
 .art{position:absolute;left:calc(var(--zx) - var(--px));top:calc((var(--ph) - var(--ah))*.36);width:min(100%,var(--ah)*1.33333);height:var(--ah);--u:calc(var(--ah)/100)}
 .art:is(.station,.network,.film){left:0;width:100%;--in:calc(var(--zx) - var(--px))}
 .art h1,.art p,.art ul,.art dl,.art dd{margin:0;padding:0;font-weight:400}.art ul{list-style:none}
-.art h1{--k:1}.row{display:block;white-space:nowrap}
+.art h1{--k:1}.row{display:block;white-space:nowrap}.broken .row{white-space:normal;overflow-wrap:anywhere}
 /* Score and best stand in two columns; a new best is written the way each programme would shout. */
 .art li b{font-weight:400}.art :is(.score,.best) span{display:inline-block;min-width:3.1em}
 .paper{position:absolute;box-sizing:border-box;color:#1a1c22;background:${GRAIN},#ebe5d5;box-shadow:0 calc(var(--u)*.3) calc(var(--u)*.6) #0009,0 calc(var(--u)*1.2) calc(var(--u)*4) #0008}
@@ -329,6 +329,7 @@ const WHOLE = `
  * as a rule and with accents above the capitals.
  */
 const OTHERS = `
+.art.plain li b{font-weight:inherit}
 .tape.plain :is(h1,p,li,footer i),#stage[data-style=tape] .attract.plain b{font-family:"Marker Felt","Segoe Print",cursive}
 .evidence.plain :is(h1,p,li,dd,footer i),#stage[data-style=evidence] .attract.plain b{font-family:"Courier New",Courier,monospace;font-weight:700}
 .race.plain h1,#stage[data-style=race] .attract.plain b{font-family:"Arial Black",Arial,sans-serif;font-weight:900;font-style:italic}.race.plain :is(p,li){font-weight:700}
