@@ -70,18 +70,10 @@ test('where a box is free no ray meets anything, and searches rely on it: over o
   assert.ok(free > 500 && free < 2700, `${free} of 3000 boxes are free`); assert.ok(!w.free(-0.1, -0.1, 20, 0.1, 0.1, 20.2) && w.free(-0.1, 0.01, 20, 0.1, 3, 20.2), 'the floor is not free, the air over it is');
   const open = make(); floor(open); const sees = open.sees.bind(open); open.sees = (...a) => { rays++; return sees(...a); }; open.add(box(0, 1.5, 0, 12, 3, 0.2)); assert.ok(open.path(V(0, 0, 9), V(0, 0, -9)).length >= 2); assert.ok(rays < 2000, `${rays} rays for one way round a wall, not some 20000`);
 });
-test('nobody looks for a way out of a house that is one closed block; out of a hut with a door, or from under a roof, there is one', () => {
-  // As the neighbours of a row stand there: blocks in one shape, their undersides at the height of the pavement, and under them the plain ground.
-  const w = make(), corners: number[] = []; w.add(box(0, -0.94, 0, 90, 1, 90), { surface: 'dirt' }); w.add(box(0, -0.25, 10, 70, 0.5, 8), { surface: 'concrete' });
-  for (const [x0, z0, x1, z1] of [[-28, -6, -2, 6], [2, -6, 28, 6], [-28, 14, 28, 26]] as const) { const b = new THREE.BoxGeometry(x1 - x0, 7, z1 - z0).toNonIndexed(); b.translate((x0 + x1) / 2, 3.5, (z0 + z1) / 2); corners.push(...b.attributes.position.array); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners), 3)); w.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial())); w.add(box(2.05, 1.3, 0, 0.3, 2.6, 11)); w.add(box(-2.05, 1.3, 0, 0.3, 2.6, 11)); // the walls of the house between them reach into both
-  let rays = 0; const { meets, solidRay } = w as any; for (const [k, f] of Object.entries({ meets, solidRay })) (w as any)[k] = (...a: unknown[]) => { rays++; return f.apply(w, a); };
-  for (const [x, z] of [[14.6, -1.2], [-10.9, -4.3]] as const) { rays = 0; const at = V(x, w.ground(x, z, 1.2).y, z); assert.ok(Math.abs(at.y + 0.44) < 1e-3, 'the ground under the block'); assert.deepEqual(w.path(at, V(-1, 0, 10)), []); assert.ok(rays < 200, `${rays} rays`); }
-  assert.ok(w.path(V(-1, 0, 10), V(20, 0, 12)).length, 'on the pavement one gets along');
-  // A hut of which only the outside is there, with a gap for a door; and a roof without anything under it.
-  const hut = make(); floor(hut); const shell = new THREE.BoxGeometry(5, 2.6, 5), keep = Array.from(shell.index!.array); shell.setIndex([...keep.slice(0, 24), ...keep.slice(30)]); const h = new THREE.Mesh(shell, new THREE.MeshStandardMaterial()); h.position.y = 1.35; hut.add(h); hut.add(box(-1.6, 1.3, 2.5, 1.8, 2.6, 0.02)); hut.add(box(1.6, 1.3, 2.5, 1.8, 2.6, 0.02));
-  const lid = new THREE.Mesh(new THREE.PlaneGeometry(6, 6), new THREE.MeshStandardMaterial()); lid.rotation.x = -Math.PI / 2; lid.position.set(12, 2.5, 0); hut.add(lid);
-  for (const [from, what] of [[V(1.5, 0, -1.5), 'out of the hut'], [V(12, 0, 0), 'from under the roof']] as const) { const way = hut.path(from, V(-6, 0, 9)); assert.ok(way.length && way[way.length - 1]!.distanceTo(V(-6, 0, 9)) < 0.05, what); }
+test('inside a house that is one closed block one is inside, in a room, under a roof and in the open one is not', () => {
+  const w = make(); floor(w); w.add(box(10, 3.5, 0, 8, 7, 8)); w.add(box(5.9, 1.3, 0, 0.3, 2.6, 8)); // the wall of the house beside it reaches into the block
+  for (const [a, b] of [[-10, 0.1], [-10, 2.7], [-10, 5.4]] as const) w.add(box(a, b, 0, 6, 0.2, 6)); w.add(box(-13, 1.4, 0, 0.2, 2.8, 6)); const roof = new THREE.Mesh(new THREE.PlaneGeometry(4, 4), new THREE.MeshStandardMaterial()); roof.rotation.x = Math.PI / 2; roof.position.set(0, 2.5, 12); w.add(roof);
+  for (const [x, z, is] of [[10, 0, true], [6.2, 3, true], [13.9, -3.9, true], [-10, 0, false], [0, 12, false], [0, 0, false], [5.5, 0, false]] as const) assert.equal(w.inside(V(x, 1.1, z)), is, `${x}, ${z}`);
 });
 test('a room that can only be entered from corner to corner is no closed room', () => {
   const w = make(), wall = (x: number, z: number, wide: number, deep: number, turn = 0) => { const m = box(x, 1.3, z, wide, 2.6, deep); m.rotation.y = turn; w.add(m); }, e = 0.46 / Math.SQRT2; w.add(box(0, -0.5, 0, 80, 1, 80));

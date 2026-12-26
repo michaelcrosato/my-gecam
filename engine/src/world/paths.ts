@@ -65,8 +65,6 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): V
     return true;
   };
   if (straight(from, to)) return [to.clone()];
-  // Nobody gets out of a closed block, and only a search through all of it would tell: somebody who looks round for a place to hide may think of one in there.
-  if (w.inside?.(new Vector3(from.x, from.y + 1, from.z))) return [];
   const gx = Math.round(to.x / CELL), gz = Math.round(to.z / CELL), nodes = new Map<number, Node>(), heap: Node[] = [];
   const left = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5, guess = (x: number, z: number, y: number) => left(x, z, y) * eager;
   // A goal nobody can walk to (inside a cupboard, behind a locked door) would make the search visit everything: look out from there first, all the ways the search itself takes.
