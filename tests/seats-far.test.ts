@@ -13,7 +13,7 @@ import { Person } from '../engine/src/people/person.ts';
 import { Player } from '../engine/src/action/player.ts';
 
 const plain = <T>(x: T): T => JSON.parse(JSON.stringify(x)), same = (a: unknown, b: unknown): boolean => JSON.stringify(a) === JSON.stringify(b), far = (a: any, b: any): number => a.distanceTo(b);
-const paint = new MeshStandardMaterial(), look = new Proxy({ has: () => false, brass: paint, steel: paint } as any, { get: (t, k) => t[k] ?? (() => paint) });
+const paint = new MeshStandardMaterial(), look = new Proxy({ has: () => false, worn: () => null, brass: paint, steel: paint } as any, { get: (t, k) => t[k] ?? (() => paint) });
 interface Pair { host: Play; guest: Play; asked: unknown[][]; go(seconds: number, each?: (t: number) => void): void; told: Map<string, unknown> }
 /** The first sits at the machine that decides, the second at another one. */
 async function pair(spec: any): Promise<Pair> {
@@ -80,6 +80,11 @@ describe('two copies of one run', () => {
     const p = await pair(yard), d = state(p.host).door, e = state(p.guest).door; p.go(0.3); assert.match(p.guest.papers.find((x) => x.n === 2)!.offered ?? '', /Open the door/); p.guest.press(2, 'interact', 0.1); let gap = 0; p.go(2, () => { gap = Math.max(gap, Math.abs(d.angle - e.angle)); }); assert.deepEqual(p.asked.map((a) => a.slice(0, 2)), [['use', 2]]); assert.ok(d.isOpen && e.isOpen); assert.ok(gap < 0.01); assert.deepEqual(e.facts(), d.facts()); assert.ok(p.host.log().some((l) => /used: Open the door \(BLUE\)/.test(l)));
     // Too far away the word of his copy is not enough.
     const n = p.guest.run.things.of(p.guest.run.players[1].usables.find((u: any) => u.label === 'Close the door')), him = p.host.run.players[1], at = him.position.clone(); him.warp([25, 25]); assert.equal(p.host.run.grant('use', 2, n), false); him.warp([at.x, at.z]); assert.equal(p.host.run.grant('use', 2, n), true); p.go(1.5); assert.equal(e.angle, 0); assert.equal(p.host.run.grant('use', 2, 999), false);
+  });
+  test('somebody points over there: on the other copy his arm goes up as well, follows what he points at, and comes down with his', async () => {
+    const p = await pair(yard), [h, g] = [p.host, p.guest].map((q) => state(q).foe), hand = (q: any) => q.joint('rightHand').getWorldPosition(V(0, 0, 0)), car = state(p.host).car; p.go(0.5); const low = hand(h).y; let said = 0; const was = p.told.set.bind(p.told); p.told.set = (k, v) => { if (k === `person ${p.host.run.things.of(h)}`) said++; return was(k, v); };
+    h.pointAt([30, 1.4, -20], { seconds: 2 }); p.go(1.2); assert.ok(hand(h).y > low + 0.3, 'nobody points'); assert.ok(far(hand(h), hand(g)) < 0.05, `hands ${(far(hand(h), hand(g)) * 100).toFixed(0)} cm apart`); p.go(2); assert.ok(hand(g).y < low + 0.1 && far(hand(h), hand(g)) < 0.05, 'it stays up');
+    h.pointAt(car, { seconds: 3 }); p.go(1.5, () => { car.position.x += 1.5 * DT; }); assert.ok(far(hand(h), hand(g)) < 0.06, `hands ${(far(hand(h), hand(g)) * 100).toFixed(0)} cm apart`); h.hit(300, V(30, 1, -20)); p.go(0.3); assert.equal((g as any).pointing, null); assert.ok(said < 24, `${said} messages about it`);
   });
   test('lamps go out on both', async () => { const p = await pair(yard); p.go(0.2); state(p.host).lamp.on = false; p.go(0.1); assert.equal(state(p.guest).lamp.on, false); state(p.host).lamp.on = true; state(p.host).lamp.level = 0.4; p.go(0.1); assert.deepEqual([state(p.guest).lamp.on, state(p.guest).lamp.level], [true, 0.4]); });
   test('he takes a car, drives it on his own copy, and the other one shows it on a hook that nothing throws it off', async () => {

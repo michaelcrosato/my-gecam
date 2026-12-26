@@ -42,8 +42,11 @@ export abstract class Lurker {
   protected get byPlayer(): boolean { return !!this.player; }
   /** Everybody who might see it: all lenses there are, if it is there for a player, else only the one it is there for. */
   protected get lookers(): readonly Looker[] { return this.byPlayer ? this.everyLens : [{ eye: headOf(this.who, new Vector3()), cam: null, who: null }]; }
-  /** All before whom it may not come out of nothing, be gone, or stand somewhere else: those, and the lenses of all who play. While it hunts an actor somebody films the two of them. */
-  private get witnesses(): readonly Looker[] { const mind = this.lookers, all = this.everyLens; return mind === all ? all : [...mind, ...all]; }
+  /** All before whom it may not come out of nothing, be gone, or stand somewhere else: those, and the lenses of all who play, for while it hunts an actor somebody films the two of them; and the second pictures in the corners. */
+  private get witnesses(): readonly Looker[] {
+    const mind = this.lookers, all = this.everyLens, small = lensesOf(this.g).flatMap((c: any) => c?.insets ?? []); if (mind === all && !small.length) return all;
+    return [...new Set([...mind, ...all]), ...small.map((cam) => ({ eye: cam.eye.position, cam, who: null }))];
+  }
   /** The lenses of all who play. */
   protected get everyLens(): readonly Looker[] {
     const cams = lensesOf(this.g); if (this.seers?.cams !== cams) { const eyes = eyesOf(this.g), all = playersOf(this.g); this.seers = { cams, list: cams.map((cam, i) => ({ eye: eyes[i]!.position, cam, get who() { return cams.length > 1 ? all[i] : null; } })) }; } return this.seers.list;
