@@ -577,6 +577,11 @@ export class Person implements Contract {
   get solid(): boolean { return this.alive && this.object.visible && !this.driven && !this.seat && !this.seated && !this.hurting && !(this.deed && /^(lie|sleep|prone|fall|get_up|stumble|knocked)/.test(this.deed.name)); }
   /** Seconds for which the player has pushed him where there is no room to give way. */
   pressed = 0;
+  /** Of two who go through a house together, one led by the other: seconds for which a player who stands in their way no longer stops them. */
+  passes = 0;
+  private heldUp = 0; private heldAt = [0, 0];
+  /** Seconds he has been within 20 cm of the same place although he wants to go on. */
+  getsOn(held: boolean, dt: number): number { const { x, z } = this.position; if (!held || Math.hypot(x - this.heldAt[0]!, z - this.heldAt[1]!) > 0.2) { this.heldAt = [x, z]; this.heldUp = 0; } return (this.heldUp += dt); }
   /** What he is doing keeps him where he is: he sits, leans, repairs. Whoever only stands there, hands up or not, can be moved. */
   private get rooted(): boolean { return !!this.deed && !this.trip && !/^(surrender|cower|hands|wait|guard|stand|idle|watch|talk|wave|point|shout|cheer|clap|laugh|look|smoke|phone|search|nod|shrug)/.test(this.deed.name); }
   /** Which way he can go down on his belly here: as he faces if there is room for him, else the nearest way that has it, or the one with most of it. */
