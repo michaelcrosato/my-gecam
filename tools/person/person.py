@@ -343,9 +343,10 @@ def lids(s, p, a, many=26, skin=150):
     if 'eyes' not in s.names:
         return out
     front = Camera(0, 900, 400, 5000, middle=(s.joints[J['leftEye']] + s.joints[J['rightEye']]) / 2 + [0, 0, 0.03])
-    face, bary, _ = s.seen(front)
+    bare_ = np.isin(np.array(s.names)[s.V['part'][s.I[:, 0]]], ('head', 'eyes'))  # as if no strand of hair and no glasses hung before the eyes
+    face, bary, _ = s.seen(front, only=bare_)
     name = np.array([*s.names, ''])[np.where(face >= 0, s.V['part'][s.I[face, 0]], -1)]
-    look, up = p.picture(front)[0], s.normals()
+    look, up = p.picture(front, only=bare_)[0], s.normals()
     for side in ('left', 'right'):
         ball = (name == 'eyes') & (a.W[s.place[s.I[face, 0]], J[side + 'Eye']] > 0.5)
         cols = np.nonzero(ball.sum(0) > 6)[0]
@@ -373,10 +374,10 @@ def shaded(s, p, a, side, many):
     J, t, X = s.body.J, s.place[s.I], s.X
     down, eye = a.W[:, J[side + 'LidTop']], s.joints[J[side + 'Eye']]
     head = a.name == 'head'
-    strip = np.nonzero((down[t].min(1) > 0.03) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
+    strip = np.nonzero((down[t].max(1) > 0.3) & head[t].all(1) & (np.abs(X[t[:, 0]] - eye).max(1) < 0.03))[0]
     away = np.linalg.norm((X - eye)[:, :2], axis=1)
-    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (np.abs(X[:, 2] - eye[2]) < 0.035) & (a.exposed > 0.2)
-    if len(strip) < 8 or beside.sum() < 12:
+    beside = head & (down < 0.02) & (away > 0.013) & (away < 0.028) & (X[:, 1] < eye[1] + 0.003) & (np.abs(X[:, 2] - eye[2]) < 0.05) & (a.exposed > 0.2)
+    if len(strip) < 4 or beside.sum() < 6:
         return []
     c = p.color[beside]
     tone = np.median(c[c.mean(1) >= np.median(c.mean(1))], 0)  # the brighter half of the skin around it

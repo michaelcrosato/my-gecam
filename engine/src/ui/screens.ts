@@ -5,7 +5,7 @@ import { shapeOf } from '../camera/frame.ts';
 import { playersOf } from '../core/seats.ts';
 import { pageScreen, type Stage } from '../core/loading.ts';
 import { CardGone, report } from '../core/report.ts';
-import type { Phase, Screens, Session } from '../core/session.ts';
+import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
 import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf } from '../input/index.ts';
@@ -13,7 +13,7 @@ import { art, tally, type Card, ENDING, escape, plain } from './art.ts';
 import { icon } from '../input/icons.ts';
 import { type Ended, Reel, takesOf } from '../hub/attract.ts';
 import type { Scene } from '../core/session.ts';
-import type { Assist } from '../input/menu.ts';
+import type { Assist, ToggleItem } from '../input/menu.ts';
 import { badge } from './captions.ts';
 import { Clicks } from './clicks.ts';
 import { FreeCamera } from './free.ts';
@@ -111,7 +111,9 @@ export class GameScreens implements Screens {
       this.hud.captions = p.captions; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness);
       if (p.picture !== filled) { filled = p.picture; this.controls(this.known()); this.fit(true); }
     }); this.fit(true);
-    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.left = true; const m = this.stack.at(-1), item = m?.model.items.find((i) => i.id === 'fullscreen') as { value?: boolean } | undefined; if (item) { item.value = !!document.fullscreenElement; m!.paint(); } });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.left = true; this.full(); });
+    // Whoever closes the page, or puts it away, while his last place is still being built has not lost it: nothing has gone wrong so far.
+    document.addEventListener('visibilitychange', () => this.s.lastPlace.away(document.visibilityState === 'hidden')); addEventListener('pagehide', () => this.s.lastPlace.away(true));
     addEventListener('keydown', (e) => { if (e.code === 'Escape') this.escape = true; }, true); addEventListener('keyup', (e) => { if (e.code === 'Escape') this.escape = false; }, true); addEventListener('blur', () => { this.escape = false; });
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -227,7 +229,7 @@ export class GameScreens implements Screens {
     const ways = this.couch.ways, first = ways.length ? 'way0' : 'how';
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => this.alone() },
-      ...(this.s.lastPlace.now ? [{ id: 'on', label: english() ? `Go on from ${amid(this.s.lastPlace.now.name)}` : tongue.line('Go on from {place}', { place: this.s.lastPlace.now.name }), onSelect: () => { const p = this.s.goesOn(); if (p) { this.couch.leave(); void this.go(false, p.from, p.seed); } } }] : []),
+      ...(this.s.lastPlace.now ? [{ id: 'on', label: english() ? `Go on from ${amid(this.s.lastPlace.now.name)}` : tongue.line('Go on from {place}', { place: this.s.lastPlace.now.name }), onSelect: () => { const p = this.s.goesOn(); if (p) { this.couch.leave(); void this.go(false, p.from, p.seed, p.past); } } }] : []),
       ...(ways.length > 2 ? [{ id: 'way0', label: `2 to ${Math.max(...ways.map((w) => w.max))} players`, onSelect: () => this.which(ways) }] : ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) }))),
       { id: 'how', label: 'How to play', onSelect: () => this.how() },
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
@@ -342,10 +344,10 @@ export class GameScreens implements Screens {
     });
   }
 
-  private settings(at = this.s.choices.rows.length ? 'game' : 'picture'): void {
+  private settings(at = ''): void { // by itself the first page there is
     this.book('Settings', at, (menu) => {
       const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
-      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
+      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => void this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
     });
   }
   /** What one does for a while in this game, crouching, aiming or running, and may hold a button for or press it once. */
@@ -353,13 +355,18 @@ export class GameScreens implements Screens {
     const { input } = this, touch = input.device === 'touch'; return ['crouch', 'steady', 'aim', 'run', 'sprint'].filter((n) => this.sets.some((s) => { const known = this.known(s, true); return known.has(MAIN[s.genre][0]) ? known.has(n) : MAIN[s.genre].includes(n); }) && (touch ? this.sets.some((s) => this.plan(s, this.known(s)).buttons.some((b) => b.action === n)) : input.actionNames().includes(n) && input.controls(n).length > 0));
   }
   /** Full screen as the player wants it. Whoever has chosen it gets it again with the next run, unless he has left it by hand meanwhile. */
-  private fullscreen(on: boolean): void { this.s.settings.set('fullscreen', on); this.left = false; if (on) void this.input.fullscreen(); else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }
+  private async fullscreen(on: boolean): Promise<void> {
+    this.left = false; if (on) await this.input.fullscreen(); else if (document.fullscreenElement) await document.exitFullscreen().catch(() => undefined);
+    const is = !!document.fullscreenElement; if (is === on) this.s.settings.set('fullscreen', on); this.full(on && !is ? 'Your browser wants a key or a click for this: press Enter here.' : undefined);
+  }
+  /** Its row shows what the browser has really done. From a controller some of them refuse it. */
+  private full(hint?: string): void { const m = this.stack.at(-1), row = m?.model.items.find((i) => i.id === 'fullscreen' && i.kind === 'toggle') as ToggleItem | undefined; if (row) { row.value = !!document.fullscreenElement; row.hint = hint; m!.paint(); } }
   private left = false;
   /** The dev mode: what whoever tries the game out may change about it (core/dev.ts), in the shape of a camcorder's service menu. */
   private service(at = 'tune'): void {
     const { s, hud } = this;
     this.book('SERVICE', at, (menu) => servicePages({
-      session: s, input: this.input, repaint: (anew) => (anew ? menu.anew() : menu.paint()), go: (from, seed) => void this.go(false, from, seed), resume: () => s.pause(false), on: () => { s.one(); this.still.start(); },
+      session: s, input: this.input, repaint: (anew) => (anew ? menu.anew() : menu.paint()), go: (from, seed, past) => void this.go(false, from, seed, past), resume: () => s.pause(false), on: () => { s.one(); this.still.start(); },
       scenes: this.reel.names, scene: (name) => void this.play(name).catch(() => undefined), fly: () => { s.dev.byHand(); s.pause(false); this.flight = new FreeCamera(s, this.input, this.stage, () => { this.flight = null; s.pause(true); this.service('view'); }); },
       get bare() { return hud.bare !== null; }, set bare(on) { hud.bare = on ? 'most' : null; }, show: (title, text) => this.sheet(title, `<div class="words dev" lang="en" dir="ltr">${text.split('\n').map((l) => `<p>${escape(l)}</p>`).join('')}</div>`, 'how'),
     }));
@@ -437,7 +444,7 @@ export class GameScreens implements Screens {
   private checkpoint(ask: boolean): MenuItem[] {
     const at = this.further ? this.s.checkpoint : null;
     if (!at) return [];
-    const go = (): void => void this.go(false, at.data ?? {}), label = english() ? `From ${amid(at.name)}` : tongue.line('From {place}', { place: at.name });
+    const go = (): void => void this.go(false, at.data ?? {}, undefined, at), label = english() ? `From ${amid(at.name)}` : tongue.line('From {place}', { place: at.name });
     return [ask ? this.sure('from', label, go) : { id: 'from', label, onSelect: go }];
   }
   /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there, or a page that lies on it. */
@@ -488,18 +495,19 @@ export class GameScreens implements Screens {
     if (touched) this.wake();
   }
   /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
-  private async go(demo: boolean, from: unknown = null, seed?: number): Promise<void> {
+  private async go(demo: boolean, from: unknown = null, seed?: number, past: Past | null = null): Promise<void> {
     if (this.busy || this.s.round) return; if (demo) this.couch.leave(); else if (this.s.settings.value.fullscreen && !this.left && !document.fullscreenElement) void this.input.fullscreen(); // in a round there is one world only, and when it is over nothing begins here any more
     this.busy = true; this.held = null; if (!demo) this.cut('stopped'); this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.innerHTML = `${demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`}<div class="wait"></div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading'; const over = pageScreen()?.again(this.veil.querySelector<HTMLElement>('.wait')!);
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
-    try { await this.s.begin(demo, seed, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; over?.(); }
+    try { await this.s.begin(demo, seed, from, past); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; over?.(); }
   }
   private told = false;
   /** The game cannot go on. The page's own screen says so in plain words, with a report to copy; trying again loads the page afresh, but not in a round, which would not let it in any more. */
   broken(e: unknown): void {
     this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); this.veil.innerHTML = ''; this.veil.classList.add('on'); if (document.pointerLockElement) document.exitPointerLock();
+    this.s.halt(); this.s.lastPlace.fails(); this.rest(true); this.input.stopRumble(); // behind this page nothing runs on, and lamp, triggers and motors are given back
     const page = pageScreen(); page?.fail(page.text[e instanceof CardGone ? 'lost' : 'broke']!, report(this.s, e), !this.s.round && !(globalThis as { AIHub?: { active: boolean } }).AIHub?.active);
   }
   /** Recordings start with a cut; the title may come up softly. */
@@ -554,6 +562,7 @@ export class GameScreens implements Screens {
    */
   private fit(now = false): void {
     const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight, { whole } = this, touch = this.input.device === 'touch' ? this.thumbs?.touch.layout : undefined, b = touch?.picture ?? (whole ? { x: 0, y: 0, w, h } : fitPicture(w, h));
+    if (!(b.w > 0 && b.h > 0)) return; // a frame that is not shown yet; it says so when it is
     if (!touch) this.hud.place(b, 'wide', whole, whole ? this.thumbs?.touch.safeArea() : undefined);
     if (this.screen) this.finish(this.screen); // the phone was turned, the window pulled
     const aspect = b.w / b.h, { lines } = shapeOf(aspect), on = b.h * (globalThis.devicePixelRatio || 1), high = Math.round(Math.min(lines * 2.25, Math.max(lines, on)) / 4) * 4, wide = Math.round(high * aspect), key = [wide, high, aspect, whole, on].join();
