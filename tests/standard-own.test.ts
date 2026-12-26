@@ -78,6 +78,16 @@ describe('names that a game may give', () => {
   test('in a round the page "This game" is left out: everybody plays the usual game, and nothing on it would count', () => {
     const sp = spec({ choices: { suspects: ['The people inside', { calm: 'Calm', real: 'As they come' }, 'real'] } }); assert.equal(pages(sp).settings()[0]!.id, 'game'); const round = pages(sp, { run: { round: {} } }).settings(); assert.ok(!round.some((p) => p.id === 'game')); assert.equal(round[0]!.id, 'picture');
   });
+  test('crouching with a controller is pressed or held as it comes; whoever wants only one of them says so, and may take that back', () => {
+    const p = pages(spec({}), { device: 'pad' }), row = () => p.settings().flatMap((x) => x.items).find((i) => i.id === 'crouch') as any; assert.deepEqual([row().value, row().options.map((o: any) => o.value)], ['either', ['either', 'hold', 'press']]); for (const v of ['hold', 'press', 'either']) { row().onChange(v); assert.equal(row().value, v); } assert.deepEqual(p.input.settings.toggles, {}, 'nothing of his own is left');
+    const aim = p.settings().flatMap((x) => x.items).find((i) => i.id === 'aim') as any; assert.deepEqual([aim.value, aim.options.map((o: any) => o.value)], ['hold', ['hold', 'press']]);
+  });
+  test('the page about the DualSense says what the packed game does with it, whatever it has come to so far', () => {
+    for (const [extras, promises] of [[undefined, false], [['light bar', 'haptics'], false], [['light bar', 'adaptive triggers'], true]] as const) { const p = pages(spec({}), { device: 'pad' }); p.input.dualsense = { asks: true, on: true, problem: '', onChange() {} }; p.session.assets.source.made = extras && { extras }; const row = p.settings().find((x) => x.id === 'extras')!.items[0] as any; assert.equal(/triggers/.test(row.hint), promises, `${extras}`); }
+  });
+  test('what a packed game is known to read stands in its lists before anybody has read it, and changes no button on a phone', () => {
+    const i = visit(area(), ['walk', 'drive']); i.knows(['move', 'interact@car', 'throttle', 'nobody', 'pause', 'uiAccept']); assert.deepEqual([[...i.asked], i.askedIn('foot').size], [[], 0], 'the thumbs go by this'); assert.deepEqual([[...i.askedIn('foot', true)].filter((n) => n !== 'pause'), [...i.askedIn('car', true)].filter((n) => n !== 'pause')], [['move'], ['interact', 'throttle']]); assert.deepEqual(i.reads, ['move', 'interact@car', 'throttle']);
+  });
   test('numbers that were kept lie beyond the end of a slider: the page opens, and the slider stands at its end', () => {
     for (const [device, id, kept, at] of [['kbm', 'mouseSensitivity', 8, 5], ['kbm', 'mouseSensitivity', 0.07, 0.1], ['pad', 'padSensitivity', 3.6, 3], ['pad', 'deadZone', 0.45, 0.4], ['touch', 'touchSensitivity', 0.2, 0.3]] as const) {
       const a = area({ 'gecam:g1:input': { v: 2, settings: { [id]: kept } } }), p = pages(spec({}), { a, device }), all = p.settings(); opens(all); const row = all.flatMap((x) => x.items).find((i) => i.id === id) as any; assert.equal(row.value, at, `${id} ${kept}`); assert.equal(p.input.settings[id], kept, 'nobody has touched it yet');

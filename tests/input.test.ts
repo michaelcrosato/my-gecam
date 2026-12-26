@@ -79,12 +79,27 @@ test('tap and hold share a pad button, while keys stay plain presses', () => {
 
 test('toggle on the pad, hold on the keyboard, and the player can change it', () => {
   const { input, pad, keys, frame } = rig({ actions: { crouch: B('circle', 'C', { toggle: 'pad' }) } });
-  pad.press('circle'); frame(); pad.release('circle'); frame(3); assert.equal(input.held('crouch'), true);
-  pad.press('circle'); frame(); assert.equal(input.held('crouch'), false); assert.equal(input.released('crouch'), true); pad.release('circle'); frame();
+  pad.press('circle'); frame(); assert.equal(input.pressed('crouch'), true); pad.release('circle'); frame(3); assert.equal(input.held('crouch'), true);
+  pad.press('circle'); frame(); assert.equal(input.pressed('crouch'), false, 'it was on already'); pad.release('circle'); frame(); assert.equal(input.held('crouch'), false); assert.equal(input.released('crouch'), true); frame();
   keys.down('C'); frame(2); assert.equal(input.held('crouch'), true); keys.up('C'); frame(); assert.equal(input.held('crouch'), false);
   input.set({ toggles: { crouch: true } });
   keys.tap('C'); frame(3); assert.equal(input.held('crouch'), true);
   input.touch.press('crouch'); frame(2); assert.equal(input.held('crouch'), false, 'a touch button switches it off again');
+});
+
+test('a controller: a tap switches, a press that lasts holds, so that a text may say "hold" on every device', () => {
+  const { input, pad, keys, frame } = rig({ actions: presets.walk() }), low = () => input.held('crouch'), runs = () => input.held('run'), press = (b: string, frames: number) => { pad.press(b as never); frame(frames); pad.release(b as never); frame(2); };
+  pad.press('circle'); frame(40); assert.equal(low(), true, 'as long as it is held'); pad.release('circle'); frame(2); assert.equal(low(), false, 'and no longer');
+  press('circle', 6); frame(90); assert.equal(low(), true, 'a tap switches it on'); press('circle', 6); assert.equal(low(), false, 'and one more off'); press('circle', 6); pad.press('circle'); frame(40); assert.equal(low(), true, 'who has tapped it and then holds it stays down'); pad.release('circle'); frame(2); assert.equal(low(), false, 'and gets up as he lets go');
+  // The same with the stick that is clicked: held it runs, let go it walks.
+  pad.stick('left', 0, 1); pad.press('L3'); frame(60); assert.equal(runs(), true); pad.release('L3'); frame(2); assert.equal(runs(), false); press('L3', 5); frame(60); assert.equal(runs(), true, 'one click is enough');
+  // Whoever goes down has stopped running, and whoever runs gets up; what is held down goes on.
+  press('circle', 5); assert.deepEqual([low(), runs()], [true, false]); press('L3', 5); assert.deepEqual([low(), runs()], [false, true], 'he crawls on while he thinks he runs'); pad.press('circle'); frame(30); press('L3', 5); assert.equal(low(), true, 'his thumb is on it'); pad.release('circle'); frame(2); assert.deepEqual([low(), runs()], [false, true]);
+  // A menu that opens while it is held: he lets go under it, and nothing goes on afterwards. What a tap has switched on does.
+  pad.stick('left', 0, 0); frame(3); pad.press('circle'); frame(30); input.pushUi(); frame(2); pad.release('circle'); frame(2); input.popUi(); frame(2); assert.equal(low(), false); press('circle', 5); input.pushUi(); frame(5); input.popUi(); frame(2); assert.equal(low(), true); press('circle', 5);
+  // On the keyboard it is held, as ever; whoever has asked for presses gets presses, however slow his hand is.
+  keys.down('C'); frame(40); assert.equal(low(), true); keys.up('C'); frame(2); assert.equal(low(), false); assert.deepEqual([input.wayOf('crouch'), input.toggles('crouch')], ['hold', false]); press('cross', 2); assert.deepEqual([input.device, input.wayOf('crouch'), input.toggles('crouch')], ['pad', 'either', true]);
+  input.set({ toggles: { crouch: true } }); assert.deepEqual([input.wayOf('crouch'), input.wayOf('crouch', true)], ['press', 'either']); press('circle', 60); assert.equal(low(), true); press('circle', 60); assert.equal(low(), false); input.set({ toggles: { crouch: false } }); press('circle', 5); assert.equal(low(), false); pad.press('circle'); frame(4); assert.equal(low(), true); pad.release('circle'); frame(2);
 });
 
 test('sticks: dead zone without a jump, full tilt before the rim, y is forward', () => {

@@ -2,7 +2,7 @@
 import { type Kind, show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { glyph } from './glyphs.ts';
-import { actionGlyphs, escape, padStyle, pressWord } from './prompts.ts';
+import { actionGlyphs, escape, padStyle, pressWord, say } from './prompts.ts';
 import { swipeAway } from './swipe.ts';
 import type { ActionDef } from './actions.ts';
 import type { Input } from './input.ts';
@@ -231,7 +231,7 @@ export class Menu {
       if (it.kind === 'choice') v!.textContent = words(it.options.find((o) => o.value === it.value)!.label);
       if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
     }
-    this.el.querySelector('.menu-hint')!.textContent = show(this.o.kind === 'choice' ? 'choice_hint' : 'engine', this.model.current.hint ?? '');
+    this.el.querySelector('.menu-hint')!.innerHTML = say(this.input, show(this.o.kind === 'choice' ? 'choice_hint' : 'engine', this.model.current.hint ?? ''));
     const touch = this.input.device === 'touch';
     const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
     this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>${own('Select')}</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>${own('Back')}</span></button>`;
@@ -251,9 +251,9 @@ export function sure(input: Input<any>, id: string, label: string, then: () => v
 // ---- ready-made settings ---------------------------------------------------------------------------------------------------
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 export type Assist = 'aim' | 'fire' | 'throttle' | 'gears';
-/** One press for on and one for off, or for as long as the button is down: for what one does for a while. The player's choice, for each of these actions. */
+/** One press for on and one for off, or for as long as the button is down, or either: for what one does for a while. The player's choice, for each of these actions. */
 function holdOrPress(input: Input<any>, names: readonly string[]): MenuItem[] {
-  return names.map((n) => ({ kind: 'choice', id: n, label: input.need(n, ['button'], 'settings').def.label ?? n, value: input.toggles(n) ? 'press' : 'hold', options: [{ value: 'hold', label: 'Hold' }, { value: 'press', label: 'Press' }], hint: 'Hold the button, or press it once for on and once more for off.', onChange: (v) => input.set({ toggles: { [n]: v === 'press' } }) }));
+  return names.map((n) => { const usual = input.wayOf(n, true); return { kind: 'choice', id: n, label: input.need(n, ['button'], 'settings').def.label ?? n, value: input.wayOf(n), options: [...(usual === 'either' ? [{ value: 'either', label: 'Press or hold' }] : []), { value: 'hold', label: 'Hold' }, { value: 'press', label: 'Press' }], hint: 'Hold the button, or press it once for on and once more for off.', onChange: (v) => (v === usual ? input.reset([], [n]) : input.set({ toggles: { [n]: v === 'press' } })) }; });
 }
 /**
  * Everything a player may change about the controls on the device he has in hand. Put these items in the game's own settings menu next to sound and
@@ -289,10 +289,10 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
 }
 /**
  * What a DualSense adds, for the settings: a switch for all of it, and aiming with the hands where the game's view can follow them. While 52in1 has not been told to share the controller
- * there is one row that says so, and where. `extras` can change under an open page: see input.dualsense.onChange.
+ * there is one row that says so, and where. `extras` can change under an open page: see input.dualsense.onChange. `triggers`: they push back in this game.
  */
-export function dualSenseSettings(input: Input<any>): MenuItem[] {
-  const ds = input.dualsense, all: MenuItem = { kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: ds.on, hint: 'The light bar shows how you are doing, and the triggers push back.' };
+export function dualSenseSettings(input: Input<any>, { triggers = input.extras.has('adaptive triggers') } = {}): MenuItem[] {
+  const ds = input.dualsense, all: MenuItem = { kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: ds.on, hint: triggers ? 'The light bar shows how you are doing, and the triggers push back.' : 'The light bar shows how you are doing.' };
   if (!ds.asks && ds.problem) return [{ ...all, locked: ds.problem }];
   all.onChange = (on) => {
     if (!on) { void ds.disable(); input.set({ dualsense: false }); return; }
@@ -315,7 +315,7 @@ export function controlsMenu(input: Input<any>, { groups: all, ...o }: Omit<Menu
     const a = input.need(n, null, 'controlsMenu') as { type: string; def: ActionDef }; const it = menu.model.item(n);
     if (a.type !== 'button') { it.hint = 'Sticks, triggers and movement keys stay as they are.'; menu.paint(); return; }
     if (busy || performance.now() - clicked < 700) return; busy = true; // the click that has just been bound is not a choice as well
-    const device = input.device === 'pad' ? 'pad' : 'keys'; it.hint = device === 'pad' ? 'Press the new button. Options cancels.' : 'Press the new key or mouse button. Esc cancels.'; menu.paint();
+    const device = input.device === 'pad' ? 'pad' : 'keys'; it.hint = device === 'pad' ? 'Press the new button. {uiStart} cancels.' : 'Press the new key or mouse button. Esc cancels.'; menu.paint();
     let r: Awaited<ReturnType<typeof input.rebind>>; try { r = await input.rebind(n as never, device); } finally { busy = false; }
     clicked = r.control === 'MouseLeft' ? performance.now() : -1e9;
     it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: r.with ? `That one belongs to ${input.need(r.with, null, '').def.label}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); keys();

@@ -1,13 +1,15 @@
-/** Seconds the title card stands while nobody touches anything: at first, between two scenes, after the last touch. A page of its menu closes after the same time. */
+/** Seconds the title card stands while nobody touches anything: at first, between two scenes, after the last touch. */
 export const CARD = 10;
+/** Seconds a page of its menu stays open untouched, at least: whoever reads it, or looks into a dark corner while he sets the brightness, or has gone to the settings of 52in1, finds it as he left it. */
+export const PAGE = 60;
 
 /**
  * What the title does now. 'clip': the card goes, and a scene has the picture to itself. 'card': it comes back. 'build': the next scene is to be built behind the card.
  * 'close': nobody reads the open page any more.
  */
 export type Cue = 'clip' | 'card' | 'build' | 'close';
-/** `page`: a page of the menu is open; `reading`: its text still rolls. `ready`: a scene stands behind the card. `building`: one is on its way. `ended`: the one that runs is over. */
-export interface Title { page: boolean; reading: boolean; ready: boolean; building: boolean; ended: boolean }
+/** `page`: for so many seconds the page of the menu that is open may stand untouched, 0 if there is none; `reading`: its text still rolls. `ready`: a scene stands behind the card. `building`: one is on its way. `ended`: the one that runs is over. */
+export interface Title { page: number; reading: boolean; ready: boolean; building: boolean; ended: boolean }
 
 /** The title screen takes turns like an arcade machine: the card, then a scene with only a small line on it, then the card again, then the next scene. */
 export class Turns {
@@ -28,7 +30,7 @@ export class Turns {
     this.back += dt; this.t = o.reading ? 0 : this.t + dt;
     if (this.away) { if (!o.ended) return null; this.away = false; this.t = 0; this.alone = true; return 'card'; }
     if (o.building) return null;
-    if (this.t < this.card) return this.alone && !o.ready ? 'build' : null;
+    if (this.t < (o.page || this.card)) return this.alone && !o.ready ? 'build' : null;
     if (o.page) return 'close'; if (!o.ready) return 'build';
     this.away = true; this.t = 0; return 'clip';
   }

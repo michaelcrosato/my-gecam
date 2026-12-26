@@ -17,7 +17,7 @@ import { AIR, area, BLOCK, boxesOf, clash, corner, type Rect, Room } from '../en
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
-import { CARD, type Title, Turns } from '../engine/src/ui/turns.ts';
+import { CARD, PAGE, type Title, Turns } from '../engine/src/ui/turns.ts';
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./'";
 /** A pen that leaves no trace and takes every letter to be 0.55 of its size wide: enough to find places without a browser. */
@@ -246,7 +246,7 @@ describe('banners', () => {
 });
 
 describe('the title takes turns with its scenes', () => {
-  const QUIET: Title = { page: false, reading: false, ready: true, building: false, ended: false };
+  const QUIET: Title = { page: 0, reading: false, ready: true, building: false, ended: false };
   /** What happened, and in which second. */
   const run = (t: Turns, seconds: number, o: Partial<Title> = {}): [string, number][] => { const at: [string, number][] = []; for (let i = 1; i <= Math.round(seconds * 60); i++) { const c = t.step(1 / 60, { ...QUIET, ...o }); if (c) at.push([c, Math.round(i / 6) / 10]); } return at; };
   test('the card for ten seconds, a scene until it ends, the card, and the next world is built at once: nobody is there', () => {
@@ -257,7 +257,7 @@ describe('the title takes turns with its scenes', () => {
     const t = new Turns(); run(t, CARD + 3); assert.equal(t.wake(), true); assert.equal(t.away, false); assert.equal(t.waking, true); t.wake(); run(t, 0.6, { ready: false }); assert.equal(t.waking, false, 'going on moving the mouse does not lock the buttons'); assert.deepEqual(run(t, CARD - 0.6, { ready: false }), [['build', CARD - 0.6]]);
   });
   test('whoever moves through the menu keeps it', () => { const t = new Turns(); for (let i = 0; i < 5; i++) { assert.deepEqual(run(t, 8), []); assert.equal(t.wake(), false); } });
-  test('a page closes after the same time, but not while its text still rolls', () => { const t = new Turns(); assert.deepEqual(run(t, 60, { page: true, reading: true }), []); assert.deepEqual(run(t, CARD, { page: true }), [['close', CARD]]); assert.deepEqual(run(t, 0.1), [['clip', 0]]); });
+  test('a page has a time of its own, a minute at least, and does not close while its text still rolls', () => { assert.ok(PAGE >= 60); for (const page of [PAGE, PAGE * 2]) { const t = new Turns(); assert.deepEqual(run(t, page + 30, { page, reading: true }), []); assert.deepEqual(run(t, page - 0.1, { page }), []); assert.equal(run(t, 0.2, { page })[0]?.[0], 'close'); assert.deepEqual(run(t, 0.1), [['clip', 0]]); } });
   test('without a card one scene follows the other, for whoever films', () => { const t = new Turns(0); assert.equal(t.step(1 / 60, QUIET), 'clip'); assert.equal(t.step(1 / 60, { ...QUIET, ended: true }), 'card'); assert.equal(t.step(1 / 60, { ...QUIET, ready: false }), 'build'); assert.equal(t.step(1 / 60, QUIET), 'clip'); });
 });
 
