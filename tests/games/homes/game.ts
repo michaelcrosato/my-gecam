@@ -1,5 +1,6 @@
 import { game, THREE } from 'gecam';
 import { Buildings } from '../../../engine/src/place/buildings/system.ts';
+import { Things } from '../../../engine/src/place/buildings/things.ts';
 
 type V = InstanceType<typeof THREE.Vector3>;
 /** A bench for houses: builds one after the other in the same place and answers questions about them. tests/buildings.test.ts asks. */
@@ -73,6 +74,21 @@ export default game({
         for (const [n, f] of Object.entries(free) as [string, number][]) { const i = b.names.indexOf(n), r = b.plan.rooms[i]; if (b.spaces![i]!.area > 9 && r.type !== 'hallway' && f < 0.45) out.push(`${n}: only ${f} m free round its place to stand`); }
         for (const c of h.closets) if (g.world.sees(up(c.door.sides[c.door.sides[0].distanceTo(c.at) < 0.2 ? 1 : 0], 1.6), up(c.at, 1.4))) out.push(`one sees through the shut closet in ${c.room}`);
         for (const c of h.hides) if (c.kind === 'behind the door' || c.kind === 'beside the door') { const k = c.door.rooms[0] === c.room ? 1 : 0; me.open(h); if (g.world.sees(up(c.door.sides[k], 1.6), up(c.at, 1.35), [c.door.solid])) out.push(`${c.kind} in ${c.room}: one is seen from outside`); }
+        return out;
+      },
+      /** Builds a house and looks which pictures are hung in each of its rooms: how many there are, and those that hang twice in one. */
+      pictures(kind: string, o: object): { all: number; twice: string[] } {
+        const paint = Things.prototype.picture, rooms = new Map<object, string[]>(); let all = 0; const twice: string[] = []; Things.prototype.picture = function (this: Things, ...a: Parameters<typeof paint>) { const l = rooms.get(this) ?? []; rooms.set(this, l); const it = `${a[0]} ${a[1]}`; all++; if (l.includes(it)) twice.push(it); l.push(it); return paint.apply(this, a); };
+        try { make(kind, o); } finally { Things.prototype.picture = paint; } return { all, twice };
+      },
+      /** From the middle of every flight, at the height of a lens, all round and upwards (downwards are the windows of the hall): where one looks past walls and floors out of the house. By what is drawn, not by what is solid. */
+      gaps(h: any): string[] {
+        shut(h); h.object.updateMatrixWorld(true); const b = sys.all.find((q) => q.root === h.object)!, drawn: any[] = [], out: string[] = [], ray = new THREE.Raycaster(), all = new THREE.Box3(), d = new THREE.Vector3(); h.object.traverseVisible((o: any) => { if (o.isMesh && o.name !== 'far' && !/^solid /.test(o.name)) drawn.push(o); });
+        for (const r of Object.values(h.rooms) as any[]) all.expandByPoint(r.min).expandByPoint(r.max); all.expandByVector(new THREE.Vector3(0.45, 9, 0.45));
+        for (const s of b.plan.stairs) { const [x0, z0, x1, z1] = s.rect, low = b.plan.levels[s.level].y, high = b.plan.levels[s.level + 1].y, bad: string[] = [];
+          for (const u of [0.35, 0.5, 0.65, 0.8]) { const k = s.up === 's' || s.up === 'e' ? u : 1 - u, along = s.up === 'n' || s.up === 's', eye = h.object.localToWorld(new THREE.Vector3(along ? (x0 + x1) / 2 : x0 + (x1 - x0) * k, low + (high - low) * u + 1.35, along ? z0 + (z1 - z0) * k : (z0 + z1) / 2));
+            for (let yaw = 0; yaw < 360; yaw += 15) for (const pitch of [0, 10, 20, 30]) { const a = (yaw * Math.PI) / 180, e = (pitch * Math.PI) / 180; ray.set(eye, d.set(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e))); const hit = ray.intersectObjects(drawn, false)[0]; if (!hit || !all.containsPoint(hit.point)) bad.push(`${yaw}/${pitch} from ${eye.toArray().map((x: number) => x.toFixed(2)).join(' ')}${hit ? ` to ${hit.object.name} ${hit.point.toArray().map((x: number) => x.toFixed(2)).join(' ')}` : ''}`); } }
+          if (bad.length) out.push(`${bad.length} of 384 looks, first ${bad.slice(0, 3).join('; ')}`); }
         return out;
       },
       /** Rays through every shut doorway, from both sides: those that get through. */

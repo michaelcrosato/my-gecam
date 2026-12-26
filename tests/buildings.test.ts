@@ -161,6 +161,12 @@ describe('homes by the dozen', { timeout: 1200000 }, () => {
     await run(3); const r = await on((b, _g, kinds) => { let doors = 0; const bad = kinds.flatMap(([k, o]: any) => { const h = b.make(k, { ...o, seed: 'doors' }); doors += h.doors.length; return b.leaks(h, 40, 12).map((q: string) => `${k} ${q}`); }); return { doors, bad }; }, KINDS);
     assert.ok(r.doors > 45, `${r.doors} doors`); assert.deepEqual(r.bad, []);
   });
+  test('no picture hangs twice in one room', async () => {
+    await run(4); const r = await on((b, _g, list) => list.map(([k, o]: any) => b.pictures(k, o)), Array.from({ length: 12 }, (_, i) => [i % 2 ? 'house' : 'rowhouse', { ...(i % 2 ? PLAIN : { street: false, cars: 0 }), clutter: 1, seed: `wall ${i}` }])); assert.ok(r.reduce((n: number, q: any) => n + q.all, 0) > 60, JSON.stringify(r.map((q: any) => q.all))); assert.deepEqual(r.flatMap((q: any) => q.twice), []);
+  });
+  test('on the stairs nobody looks out of the house between the storeys', async () => {
+    await run(4); const bad = await on((b, _g, list) => list.flatMap(([k, o]: any) => b.gaps(b.make(k, o)).map((q: string) => `${k} "${o.seed}": ${q}`)), Array.from({ length: 5 }, (_, i) => [['rowhouse', { street: false, cars: 0, state: 'squalid', seed: `flight ${i}` }], ['house', { ...PLAIN, kind: 'colonial', seed: `flight ${i}` }]]).flat()); assert.deepEqual(bad, []);
+  });
   test('closets open, hold somebody, and a way leads there', async () => {
     await run(5); const r = await on((b, g) => { const h = b.make('rowhouse', { street: false, cars: 0, seed: 'closet' }), c = h.closets[0], from = h.rooms[c.room].at, end = () => { const w = g.world.path(from, c.at); return w[w.length - 1].distanceTo(c.at); }, out: any = { kinds: [...new Set(h.hides.map((q: any) => q.kind))], room: h.roomAt(c.at), listed: Object.keys(h.rooms).join(' ') }; b.shut(h); c.door.locked = true; out.locked = end(); c.door.locked = false; c.door.open(0.05); b.steps(12); out.open = end(); out.seen = g.world.sees(b.up(c.door.position.clone().lerp(c.at, -1.5), 1.6), b.up(c.at, 1.3)); out.front = Math.abs(((c.facing - g.world.heading(c.door.position, c.at) + 540) % 360) - 180); return out; });
     assert.ok(r.kinds.includes('closet')); assert.equal(r.room, 'bedroom'); assert.doesNotMatch(r.listed, /closet/); assert.ok(r.locked > 0.3, `${r.locked}`); assert.ok(r.open < 0.2, `${r.open}`); assert.equal(r.seen, true); assert.ok(r.front < 1);
