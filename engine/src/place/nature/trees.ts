@@ -196,17 +196,17 @@ export function tube(o: Mold, b: { p: V3[]; r: number[]; level: number }, round:
 
 /** Where a spray's picture is on its sheet: four per sheet, standing on the middle of the lower edge. */
 const TILES = [[0, 0], [0.5, 0], [0, 0.5], [0.5, 0.5]] as const;
-export function card(o: Mold, c: { at: V3; dir: V3; across: V3; size: number; tile: number }, layer: number, n: number, puff: number, middle: V3, sway: number, shade: number, bend = 0.12, droop = 0, foot = 1): void {
-  const N = unit(cross3(c.across, c.dir)), base = o.count, [u, v] = TILES[c.tile], e = 0.004;
+export function card(o: Mold, c: { at: V3; dir: V3; across: V3; size: number; tile: number }, layer: number, n: number, puff: number, middle: V3, sway: number, shade: number, bend = 0.12, droop = 0, foot = 1, /** How far both sides hang down from the twig in the middle, as a share of the size: no board. */ fold = 0): void {
+  const N = unit(cross3(c.across, c.dir)), base = o.count, [u, v] = TILES[c.tile], e = 0.004, cols = fold ? [0, 0.5, 1] : [0, 1], m = cols.length, D = unit(N[1] < 0 ? [-N[0], -N[1], -N[2]] : N);
   for (let i = 0; i <= n; i++) {
     const f = i / n, q = add(add(c.at, c.dir, c.size * f * 0.98), N, bend * c.size * (f * f - f * 0.35));
     q[1] -= droop * c.size * f * f;
-    for (const k of [0, 1]) {
-      const p = add(q, c.across, (k - 0.5) * c.size), out = unit([p[0] - middle[0], (p[1] - middle[1]) * 0.8 + 0.6, p[2] - middle[2]]), g = dot3(N, out) < 0 ? -1 : 1, nn = unit([N[0] * g * (1 - puff) + out[0] * puff, N[1] * g * (1 - puff) + out[1] * puff, N[2] * g * (1 - puff) + out[2] * puff]);
+    for (const k of cols) {
+      const w = k * 2 - 1, p = add(add(q, c.across, (k - 0.5) * c.size * (1 - fold * 0.4)), D, fold ? -fold * c.size * Math.abs(w) * (0.4 + 0.6 * f) : 0), F = fold ? unit(add(D, c.across, w * fold * 2)) : N, out = unit([p[0] - middle[0], (p[1] - middle[1]) * 0.8 + 0.6, p[2] - middle[2]]), g = dot3(F, out) < 0 ? -1 : 1, nn = unit([F[0] * g * (1 - puff) + out[0] * puff, F[1] * g * (1 - puff) + out[1] * puff, F[2] * g * (1 - puff) + out[2] * puff]);
       o.vert(p[0], p[1], p[2], nn[0], nn[1], nn[2], u + e + (0.5 - 2 * e) * k, v + 0.5 - e - (0.5 - 2 * e) * f, sway + 0.22 * f, (c.at[0] * 0.37 + c.at[2] * 0.61 + 9) % 1, shade * (foot + (1 - foot) * Math.min(1, f * 1.5)), layer);
     }
   }
-  for (let i = 0; i < n; i++) { const a = base + i * 2; o.quad(a, a + 1, a + 3, a + 2); }
+  for (let i = 0; i < n; i++) for (let k = 0; k < m - 1; k++) { const a = base + i * m + k; o.quad(a, a + 1, a + m + 1, a + m); }
 }
 
 /** Which points of its line a simpler trunk needs so that it leaves the true one nowhere by more than `slack`: many round a bend, two for a mast. */
@@ -238,7 +238,7 @@ export function shapeTree(t: Tree, level: 0 | 1 | 2 | 3, bark: Layers, leaf: Lay
   }
   for (const c of list) {
     const deep = clamp(Math.hypot(c.at[0], c.at[2]) / (t.span * 0.8)), shade = s.bare ? 0.85 + 0.3 * c.pick : s.inner && c.tip !== undefined ? (0.14 + 0.98 * c.tip) * (0.86 + 0.28 * c.pick) : 0.5 + 0.5 * Math.max(deep, c.deep ** 2);
-    card(L, { ...c, size: c.size * wide }, leaf(c.layer), level === 0 ? 2 : 1, puff, [0, foot, 0], (Math.max(0, c.at[1]) / H) ** 1.5 * 0.55, shade, s.conifer ? -0.1 : 0.12, s.conifer ? 0.08 : s.bare ? 0 : 0.1);
+    card(L, { ...c, size: c.size * wide }, leaf(c.layer), level === 0 ? 2 : 1, puff, [0, foot, 0], (Math.max(0, c.at[1]) / H) ** 1.5 * 0.55, shade, s.conifer ? -0.1 : 0.12, s.conifer ? 0.08 : s.bare ? 0 : 0.1, 1, s.conifer && !level ? 0.1 + 0.16 * ((c.pick * 7.3) % 1) : 0);
   }
   return L.count ? { bark: B, leaf: L } : { bark: B };
 }
