@@ -1,3 +1,4 @@
+import { lensesOf, looksOf } from '../core/seats.ts';
 import type { Session } from '../core/session.ts';
 import type { Prefs } from '../core/settings.ts';
 import { type ButtonItem, dualSenseSettings, type Input, inputSettings, type MenuItem, sure } from '../input/index.ts';
@@ -59,10 +60,8 @@ export function pagesOf(r: Reach): Page[] {
   ];
 }
 
-/** The hand that holds the camera changes at once, also in a run that is on. */
+/** The hand that holds the camera changes at once, also in a run that is on: of several each has one, and so has whoever films them. */
 export function applyShake(s: Session, v: number): void {
-  const g = s.run as any, cam = g?.made?.get?.('cam');
-  if (!g) return;
-  g.shake = v;
-  for (const rig of [cam, ...(cam?.insets ?? [])]) if (rig?.holder) rig.holder.shake = v;
+  const g = s.run as any; if (!g) return; g.shake = v;
+  for (const cam of new Set([...lensesOf(g), ...looksOf(g).map((l) => l.cam)]) as Set<any>) for (const rig of [cam, ...(cam?.insets ?? [])]) if (rig?.holder) rig.holder.shake = v;
 }

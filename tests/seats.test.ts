@@ -11,6 +11,8 @@ import { Random } from '../engine/src/core/random.ts';
 import { waysOf } from '../engine/src/core/together.ts';
 import { mayBeSeen } from '../engine/src/core/seats.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
+import { applyShake } from '../engine/src/ui/pages.ts';
+import { GameScreens } from '../engine/src/ui/screens.ts';
 import { onPicture } from '../engine/src/vehicles/crew.ts';
 
 before(load);
@@ -113,6 +115,13 @@ describe('what the game says to nobody in particular', () => {
   test('a cut changes the world once and every picture', async () => {
     const p = await two(), g = p.run, [a, b] = g.players; let n = 0; p.go(0.2); g.cam.cut(() => { n++; g.cam.tripod([9, 3], [0, 0]); }); p.go(0.1); assert.equal(n, 1); for (const q of [a, b]) assert.ok(near(q.cam.position, { x: 9, z: 3 }) < 0.3, `${q.cam.position.toArray()}`);
     assert.ok(g.cam.inFrame(V(0, 1, 0))); b.cam.cut(() => b.cam.tripod([9, 3], [30, 3])); p.go(0.1); assert.equal(b.cam.inFrame(V(0, 1, 0)), null); assert.ok(g.cam.inFrame(V(0, 1, 0)), 'in the first one still'); a.cam.cut(() => a.cam.tripod([9, 3], [30, 3])); p.go(0.1); assert.equal(g.cam.inFrame(V(0, 1, 0)), null);
+  });
+  test('and what is chosen in the pause menu holds for all of them: how much the hand shakes, how much an aircraft helps', async () => {
+    for (const [way, count] of [['split-screen co-op', 2], ['same-screen co-op', 2], ['split-screen versus', 3]] as const) {
+      const p = await two({}, { way, count }), g = p.run, films = [...new Set([...g.lenses, ...g.looks.map((l: any) => l.cam)])] as any[]; assert.equal(films.length, { 2: way.startsWith('same') ? 1 : 2, 3: 4 }[count]); p.go(0.3); applyShake(p.session, 0); assert.deepEqual(films.map((c) => c.holder.shake), films.map(() => 0), way); applyShake(p.session, 0.7); assert.deepEqual(films.map((c) => c.holder.shake), films.map(() => 0.7));
+      const planes = g.players.map((q: any) => (q.vehicle = { flight: {}, assist: 'expert', position: q.position })), chosen = (flyingHelp: string): string[] => { (GameScreens.prototype as any).help.call({ input: { settings: { flyingHelp } }, s: p.session }); return planes.map((v: any) => v.assist); };
+      assert.deepEqual(chosen('game'), planes.map(() => 'expert')); assert.deepEqual(chosen('on'), planes.map(() => 'gentle')); assert.deepEqual(chosen('off'), planes.map(() => 'expert'));
+    }
   });
   test('a question is put to all, and one answer is enough', () => {
     const made = [0, 1].map(() => { const q = { open: null as any, ask() { return (this.open = { done: false, value: null }); }, answer(id: string) { this.open.value = id; this.open.done = true; return true; } }; return q; }), seats = made.map((_, i) => ({ n: i + 1 })) as any[], all = everyone<any>({ seats: () => seats, part: (s) => made[s.n - 1], as: (_, fn) => fn() });
