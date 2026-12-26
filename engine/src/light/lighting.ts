@@ -82,6 +82,7 @@ const PREPARE = /* wgsl */ `
 @group(2) @binding(7) var oAlbedo: texture_storage_2d<rgba8unorm, write>;
 @group(2) @binding(8) var oMotion: texture_storage_2d<rgba32float, write>;
 @group(2) @binding(9) var oEmit: texture_storage_2d<rgba16float, write>;
+@group(2) @binding(10) var pSurf: texture_2d<u32>;
 @group(2) @binding(12) var photo: texture_2d<f32>;
 @group(2) @binding(13) var veil: texture_2d<f32>;
 @group(2) @binding(14) var smp: sampler;
@@ -123,7 +124,10 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
     if (k > 0.0 && slope > 0.0) { col = mix(col, vec3f(0.94), k); s.rough = mix(s.rough, 0.03, k); s.metal = mix(s.metal, 1.0, k); s.n = normalize(mix(s.n, vec3f(0.0, 1.0, 0.0), k)); s.ng = s.n; }
   }
   let v = textureLoad(nVel, px, 0).xy * vec2f(0.5, -0.5) * size; // motion in pixels, sub-pixel shift not included
-  let q = prevPixel(s.pos); let ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
+  // How far away this was in the last picture, as a share of now. Where the world stands still the camera's own way tells. What moves by itself, a cockpit that travels along,
+  // a car, somebody who runs, is as far away as the last picture says if that is the same thing, else as far as now: without this everything in a moving car forgot its light in every picture, and crawled.
+  let q = prevPixel(s.pos); var ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
+  if (distance(q.xy - here - frame.jitter, -v) > 0.35) { let was = bitcast<f32>(textureLoad(pSurf, clamp(vec2i(floor(here - v)), vec2i(0), vec2i(frame.size) - 1), 0).x); ratio = select(1.0, was / s.dist, abs(was - s.dist) < 0.02 * s.dist + 0.08); }
   textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(col), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, z));
   textureStore(oEmit, px, vec4f(min(textureLoad(nGlow, px, 0).rgb / frame.white, vec3f(6e4)), 0.0));
 }`;
