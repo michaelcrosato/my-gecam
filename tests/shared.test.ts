@@ -69,6 +69,23 @@ describe('one world, several copies', () => {
     } finally { tongue.start(() => null, null, null, []); }
   });
 
+  test('a game with one picture for all gives everybody online a crew of his own: "film the players" means him, a scene is a scene for all', async () => {
+    const o = once(), r = await share({
+      spec: { controls: 'walk', together: 'same-screen co-op 2-4', build(g: any) { g.player.walk({ at: [0, 0], facing: 180, as: ['police_vest', 'man_denim_jacket'] }); const ray = g.people.add('woman_cardigan', { at: [4, -6], facing: 180, name: 'Ray' }); g.run(function* () { yield 2; g.cam.film(ray, { style: 'documentary' }); yield 2; g.cam.film(g.players, { style: 'documentary', distance: 4 }); }); return { ray }; } }, n: 2, play: 8,
+      each: (all, t) => {
+        const whom = (c: Copy): string => { const h = c.run.players[c.id].cam.holder; return `${h?.constructor.name} ${h?.who?.name ?? ''}`; }, names = (): string[] => all.map(whom), each = ['Operator Red Fox', 'Operator Blue Otter'];
+        o(t, 1.5, () => { assert.deepEqual(names(), each); for (const c of all) assert.ok(c.run.crews && c.run.players[c.id].filmed, 'the stick means what it looks like in the picture'); }); o(t, 3.5, () => assert.deepEqual(names(), ['Operator Ray', 'Operator Ray'])); o(t, 5, () => assert.deepEqual(names(), each));
+      },
+    }); assert.deepEqual([r.errors, r.fails, r.issues, r.warnings], [[], [], [], []]);
+  });
+
+  test('two copies that have not built the same world are told so, and one that changes as soon as play begins is no other world', async () => {
+    for (const odd of [false, true]) {
+      const r = await share({ spec: { controls: 'walk', build(g: any) { g.player.walk(walk); if (odd && g.players[0].here) g.people.add('woman_cardigan', { at: [5, 5], facing: 0 }); g.run(function* () { for (let i = 0; i < 6; i++) { yield 0.05; g.people.add('woman_cardigan', { at: [i * 2, -8], facing: 0 }); } }); return {}; } }, n: 2, play: 3 }), [h, g] = r.copies as [Copy, Copy];
+      assert.deepEqual([r.errors, r.fails, r.issues], [[], [], []]); if (odd) assert.match(h.world.odd!, /Blue Otter has built another world: 2 of the kind "person" there, 3 here/); else assert.deepEqual([h.world.odd, unlike(h, g)], [null, []]);
+    }
+  });
+
   test('he asks, and it is done: a door, something to take that came later, a question; on his own copy the hand moves at once', async () => {
     const o = once(); let asked = 0, granted = 0; const r = await share({
       spec: { controls: 'shooter', build(g: any) {

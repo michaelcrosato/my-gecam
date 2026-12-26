@@ -21,24 +21,8 @@ from the start (on foot), kilometres (driving, flying) or seconds held out (`sho
 On a phone held upright everything written begins below the scores, your drawing too, and the pause button always stands at the left then.
 The same start for all comes from `g.rng` and `g.seed`; never from real time.
 
-**One world for several** What can be played together at one device (`together`, `./gecam help together`) can be played online too, by up to four friends in one world, each at his own device; on one side also by one
-alone. That comes by itself. `hub: { online: false }` switches it off, `online: ['co-op']` all but that. One copy of the game runs the rules, `update`, `each`, every `g.run` and everybody the engine moves, and the
-others are told, sounds, cuts and words as well; everybody moves himself. Write it for several at one device, and mind three things:
-```ts
-export default game({ controls: 'walk', together: 'split-screen co-op 2-3', ...          // and so online: co-op for 1 to 3
-  build(g) {                                       // 1. runs on every copy: every place, and every mesh of your own, has to be made here, hidden until its time comes
-    g.player.walk({ at: [0, 8], as: ['man_hoodie', 'woman_brown_jacket'] });
-    const s = { gate: g.world.add(bars, { at: [0, 0, -9] }), open: 0, scared: 0 }; g.ui.gauge('gate', () => s.open, { bar: true }); return s;
-  },
-  update(g, s, dt) {                               // 2. what the others have to know stands in what build() returns
-    if (g.players.every((p) => p.out || p.position.z < -7)) s.open = Math.min(1, s.open + dt / 3); s.gate.position.y = s.open * 2.2; s.scared = Math.max(0, s.scared - dt);
-  },
-  show(g, s) { if (s.scared) { g.cam.shake(s.scared * 0.2); g.input.hum('heart', 0.3, 0.1); } },     // 3. runs on every copy after each step, for each player: what follows from that for eyes, ears and hands
-```
-- In the state travel numbers, words, lists, `Map`, `Set`, plain objects, places, people, cars and things. A class of your own, a function and a variable outside of it do not: gauges, drawings, `show` and `when` must not ask for them.
-- People, cars, aircraft, races, models, lamps and things to use may be made on the way as well. A call with a function or a mesh of your own in it, a note with a drawing, belongs into `show`, or players elsewhere do not see it.
-- Whoever leaves is out (`p.gone`): ask for `!p.out`, never for `g.players[0]`. Nobody waits for a sheet that somebody reads: `g.ui.note` does not stop the world.
-- A mode with one picture for all (`same-screen`) gives everybody online a crew of his own, and `g.cam.film(g.players)` means: each films his. For a scene that all shall see film whom it is about.
+**One world for several** What can be played together at one device (`together`, `./gecam help together`) can be played online as well, by up to four in one world, each at his own device; on one side also by one alone.
+That comes by itself too. What to mind when you write for it: `./gecam help shared-world`.
 
 **Challenges** are stretches of your game with a goal; 52in1 opens straight into them, so begin in the middle of things: no way there, no story, and what to do is plain within a second. Write them **below `build`**
 (from what that returns TypeScript learns what `s` is).

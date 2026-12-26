@@ -109,6 +109,6 @@ export class Telling {
   /** What the game says while it is nobody's turn goes to every camera and every screen, as `everyone` does it for the run itself. */
   private theirs(part: 'cam' | 'ui'): Any {
     const { run } = this; if (!run.apart) return run[part]; if (run.turn) return this.his(run.turn.g.player as unknown as Player, part);
-    return (this.all[part] ??= everyone<Any>({ seats: () => run.seats.filter((s) => !s.gone), part: (s) => this.his(s.g.player as unknown as Player, part), as: (s, fn) => (run as Any).for(s, fn) }));
+    return (this.all[part] ??= everyone<Any>({ seats: () => run.seats.filter((s) => !s.gone), part: (s) => this.his(s.g.player as unknown as Player, part), as: (s, fn) => (run as Any).for(s, fn), crews: run.crews }));
   }
 }

@@ -55,13 +55,16 @@ export class Host extends World {
   /** Letters that may still go to each of the others, and when that was reckoned. */
   private letters = FLOW; private at = 0;
 
+  /** What had been built when play began: the others say what they have, and by the time that is here a car may have come or gone. */
+  private built: { sum: string; counts: Record<string, number> } = { sum: '', counts: {} };
+
   ask(): void { throw new Error('whoever decides asks nobody'); }
   /** A vehicle goes on being moved here until its driver has it: until the first word of him comes in which he does. */
   moves(vehicle: object): boolean { const g = this.there.find((x) => x.car === vehicle); return !g || !g.his || !g.road.newest; }
   private get there(): Guest[] { return this.guests.filter((g) => !g.p.gone); }
 
   protected start(): void {
-    const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
+    const { run } = this, t = run.things!, all = run.players as readonly Player[]; this.built = { sum: t.sum(), counts: t.counts() }; this.events = []; this.guests = all.filter((p) => !p.here).map((p) => new Guest(p, this.round.players[p.n - 1]!.id)); for (const g of this.guests) { g.own = this.own(g); g.known.set(`P${g.p.n}`, this.plain(g.p.facts())); }
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); } for (const [n, l] of t.all<Any>('lamp')) this.lamps.set(n, [l.on, l.level, l.flicker]);
     for (const [n, u] of t.all<Any>('use')) if (u.when) this.offers.set(n, { u, open: 0, told: 0 }); this.mirrored = this.look.take(this.state); t.onMade = (kind, n, x, how) => this.made(kind, n, x, how as Any); t.onGone = (_kind, _n, x) => { const w = t.word(x)!; this.facts.delete(w); this.tells('gone', w); };
     this.remember(); run.engine.use('what the game has moved', { step: () => this.compare() }, 0.5); // right after the game's own code
@@ -110,7 +113,10 @@ export class Host extends World {
   private word(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;
     if (what === 'facts') p.learn(this.whole(`P${p.n}`, a[0], g.known)); else if (what === 'car') { const c = g.car; if (c && run.things!.word(c) === a[0]) c.learn(this.whole(a[0] as string, a[1], g.known)); }
-    else if (what === 'sum') { const own = run.things!.sum(); if (a[0] !== own) { this.odd = `${p.name} has built another world: ${String(a[0])}, here it is ${own}`; run.log(this.odd); console.warn(`gecam, shared world: ${this.odd}`); } }
+    else if (what === 'sum' && a[0] !== this.built.sum) {
+      const { counts } = this.built, theirs = (a[1] && typeof a[1] === 'object' ? a[1] : {}) as Record<string, unknown>, other = Object.keys({ ...counts, ...theirs }).filter((k) => counts[k] !== theirs[k]).map((k) => `${Number(theirs[k] ?? 0)} of the kind "${k}" there, ${counts[k] ?? 0} here`);
+      this.odd = `${p.name} has built another world: ${other.join('; ') || 'as many things, and not the same ones'}`; run.log(this.odd); console.warn(`gecam, shared world: ${this.odd}`);
+    }
   }
   private wish(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;

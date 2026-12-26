@@ -52,7 +52,7 @@ export class Follower extends World {
   protected start(): void {
     const { run } = this, all = run.players as readonly Player[]; this.telling.counts = false; for (const p of all) if (p.here) this.me = p; else this.others.set(p.n, new Mover(p)); this.presses = new Presses((this.me as Any).g.input);
     for (const [w, x] of this.all()) this.facts.set(w, this.plain(x.facts())); for (const p of all) { this.facts.set(`F${p.n}`, this.plain(p.fate())); this.facts.set(`P${p.n}`, this.plain(p.facts())); }
-    for (const [n, u] of run.things!.all<Any>('use')) u.when = this.offered(n, u.when); this.said.set('me', this.plain(this.me.facts())); this.wishes.push(['sum', run.things!.sum()]);
+    for (const [n, u] of run.things!.all<Any>('use')) u.when = this.offered(n, u.when); this.said.set('me', this.plain(this.me.facts())); this.wishes.push(['sum', run.things!.sum(), run.things!.counts()]);
   }
 
   /** Is a thing there for him? Its own condition may ask for what only the other copy knows, so that one's word comes first, once it has given it. */

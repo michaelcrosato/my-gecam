@@ -5,7 +5,7 @@ A game for one stays as it is; playing together extends it. Name the ways, and t
 export default game({ title: 'WARRANT', controls: 'shooter', together: 'split-screen co-op 2, same-screen versus 2-4', ... })
 ```
 **Where** `split-screen`: a camera, a tape and a screen for each, 2 to 4. `same-screen`: one picture, and a crew that keeps everybody in it, 2 to 8. Both can be played online as well, by up to four in one world, each
-at his own device: `shared-world`, comes by itself (`./gecam help hub`: what to mind; `hub: { online: false }` switches it off).
+at his own device: `shared-world`, comes by itself (`./gecam help shared-world`; `hub: { online: false }` switches it off).
 **How** `co-op` `versus` `other`. **How many** `2` or `2-4`. Then `g.play` is `{ where: 'split-screen', how: 'co-op', online: false }`, online `where` is `'shared-world'`; alone it is `'alone'` and `how` null: `if (g.play.how === 'versus') ...`.
 Racing each other online, each in a copy of his own, comes by itself (`./gecam help hub`): there `where` is `'ghost'`, `'parallel'` or `'moments'`, and `g.players` is one.
 

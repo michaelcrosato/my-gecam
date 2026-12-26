@@ -87,6 +87,8 @@ export class Things {
   get<T = any>(kind: Kind, n: number): T | null { return (this.kinds.get(kind)?.all.get(n) as T | undefined) ?? null; }
   /** Everything there is of a kind that has a number on all copies, by number. */
   *all<T = any>(kind: Kind): Generator<[number, T]> { for (const [n, t] of this.kinds.get(kind)?.all ?? []) if (n > 0) yield [n, t as T]; }
+  /** How many of each kind were made. */
+  counts(): Record<string, number> { return Object.fromEntries([...this.kinds].map(([kind, k]) => [kind, k.next - 1])); }
   /** Names and counts of what was made, as one short word: two copies that do not say the same have not built the same world. */
   sum(): string { let h = 2166136261; const eat = (t: string): void => { for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 16777619); }; for (const kind of [...this.kinds.keys()].sort()) { const k = this.kinds.get(kind)!; eat(`${kind} ${k.next}`); for (const [n, t] of k.all) if (n > 0) eat(`${n} ${[(t as any).id, (t as any).name, (t as any).label].find((x) => typeof x === 'string') ?? ''}`); } return (h >>> 0).toString(36); }
 }
