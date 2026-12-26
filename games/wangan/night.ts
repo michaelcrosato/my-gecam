@@ -21,6 +21,8 @@ const FLASH = { behind: 90, ahead: 40 };
 export type Car = ReturnType<Game['vehicles']['add']>;
 export type Night = ReturnType<typeof night> extends Generator<unknown, infer S, unknown> ? S : never;
 type Shot = 'road' | 'wheel' | 'who' | 'behind' | 'rival';
+/** A phone held upright, say: roof and dashboard would leave a strip of road between them. */
+const upright = (g: Game): boolean => (g.engine.view as any).shape.aspect < 0.8;
 /** Who sits in the three cars. The tape hides their faces; a dentist is one all the same. */
 const WHO = ['woman_pink_blazer', 'doctor', 'man_black_suit'] as const;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -70,13 +72,15 @@ export function* night(g: Game) {
     /** A thousand for each rival, ten for each minute left before sunrise, fifty for each close pass, and the top speed. */
     score: () => s.beaten * 1000 + Math.round(s.top) + s.close * 50 + (s.beaten === 3 ? Math.max(0, DAWN - s.clock) * 10 : 0), beaten: Math.min(3, first),
     /** For challenges. `shows`: what stands where the gap stands otherwise. `script`: people talk and things happen by themselves. `hit`: the hardest blow so far, m/s; 99 for touching another car. `lets`: whether the rival takes it easy first; null leaves him to whoever has set him up. `alone`: no rival at all. */
-    script: true, shows: null as null | { what: 'go' | 'gap' | 'seconds' | 'passes'; now(): number; of: number }, hit: 0, best: 0, cars: [] as Car[], lets: false as boolean | null, alone: g.args.alone === 'yes', place, wall, block, hunt, others,
+    tall: upright(g), script: true, shows: null as null | { what: 'go' | 'gap' | 'seconds' | 'passes'; now(): number; of: number }, hit: 0, best: 0, cars: [] as Car[], lets: false as boolean | null, alone: g.args.alone === 'yes', place, wall, block, hunt, others,
   };
   yield;
   const line = guide(g, route, car);
 
   g.player.drive(car);
-  g.cam.views(car, ['driver', 'shoulder', 'bonnet']); g.cam.stamp('camcorder');
+  /** Upright the camera sits on the bonnet: road from edge to edge. */
+  const stand = (tall: boolean) => { s.tall = tall; g.cam.views(car, tall ? ['bonnet', 'driver', 'shoulder'] : ['driver', 'shoulder', 'bonnet']); };
+  stand(s.tall); g.cam.stamp('camcorder');
   g.sound.ambience('highway', { gain: 0.3 });
   g.sky.glow = 0.15; g.sky.moonlight = 5;
   g.vehicles.traffic(road.opposite, { perKm: 6, kmh: 95, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
@@ -84,28 +88,30 @@ export function* night(g: Game) {
   // ---- what stands in the picture. The mirror is at the left: numbers keep out of it
   const rolls = () => s.phase === 'find' || s.phase === 'duel';
   g.ui.gauge('nerve', () => (rolls() ? `${Math.round(s.nerve * 100)}%` : null), { label: 'NERVE', side: 'right', warn: () => s.nerve < 0.35, flash: 3 });
-  g.ui.gauge('speed', () => (rolls() ? `${Math.round(car.kmh)}` : null), { label: 'KM/H', side: 'right' });
+  const thumbs = () => g.input.device === 'touch';            // they need the right side: there the speed stands under the bar, or it would end up on the mirror
+  g.ui.gauge('speed', () => (rolls() && !thumbs() ? `${Math.round(car.kmh)}` : null), { label: 'KM/H', side: 'right' });
   g.ui.gauge('gear', () => (rolls() && s.gears === 'hand' ? Math.max(0, car.gear) : null), { label: 'GEAR', side: 'right', warn: () => s.revs });
   g.ui.draw((c, _time, p) => {                              // the two cars on a line, and the gap that decides at either end
     if (!rolls()) return;
+    const tall = p.height > p.width, half = Math.min(96, p.width * 0.19), x0 = tall ? p.left + half + 6 : p.width / 2 + 8, y = p.top + (tall && thumbs() ? 44 : 28), white = '#ffffff', yellow = '#ffe23a';      // upright, the buttons are above it
+    const row = (text: string, at: number, color = white, size = 22) => write(c, text, x0, y + at, { size, face: 'race', align: 'center', color, width: half * 2 + (tall ? 10 : 40) }), speed = (at: number) => { if (thumbs()) row(`${Math.round(car.kmh)} km/h`, at, yellow); };
     if (s.shows || !s.script) {                             // a challenge counts something else
-      if (!s.shows) return; const { what, now, of } = s.shows, n = now(), x = p.height > p.width ? p.left + 90 : p.width / 2 + 8, big = { size: 30, face: 'race', align: 'center', color: '#ffe23a' } as const, small = { size: 22, face: 'race', align: 'center', color: '#ffffff', width: 200 } as const, y = p.top + 12;
-      if (what === 'go') { write(c, `${Math.max(0, Math.round(n))} m`, x, y, big); write(c, 'TO GO', x, y + 24, small); }
-      else if (what === 'gap') { write(c, `${Math.abs(Math.round(n))} m`, x, y, big); if (n < 0) write(c, 'TO THE RIVAL', x, y + 24, small); else write(c, 'AHEAD', x, y + 24, small); }
-      else if (what === 'seconds') { write(c, `${n.toFixed(1)} s`, x, y, big); write(c, `OF ${of} SECONDS`, x, y + 24, small); }
-      else { write(c, `${n}`, x, y, big); write(c, `OF ${of} CLOSE PASSES`, x, y + 24, small); }
-      return;
+      if (!s.shows) return; const { what, now, of } = s.shows, n = now();
+      if (what === 'go') { row(`${Math.max(0, Math.round(n))} m`, -16, yellow, 30); row('TO GO', 8); }
+      else if (what === 'gap') { row(`${Math.abs(Math.round(n))} m`, -16, yellow, 30); if (n < 0) row('TO THE RIVAL', 8); else row('AHEAD', 8); }
+      else if (what === 'seconds') { row(`${n.toFixed(1)} s`, -16, yellow, 30); row(`OF ${of} SECONDS`, 8); }
+      else { row(`${n}`, -16, yellow, 30); row(`OF ${of} CLOSE PASSES`, 8); }
+      return speed(54);
     }
-    const gap = s.gap(), limit = s.limit(), half = Math.min(96, p.width * 0.19), tall = p.height > p.width, x0 = tall ? p.left + half + 6 : p.width / 2 + 8, y = p.top + 28, x = x0 + half * clamp(gap / (gap < 0 ? s.behind() : limit), -1, 1);
-    const hot = (gap > limit * 0.7 || gap < -s.behind() * 0.7) && s.phase === 'duel';
-    write(c, s.phase === 'duel' && gap >= 0 ? `+${Math.round(gap)} m` : s.phase === 'duel' ? `${Math.round(gap)} m` : `${Math.abs(Math.round(gap))} m`, x0, y - 18, { size: 28, face: 'race', align: 'center', color: s.phase === 'find' ? '#ffffff' : gap >= 0 ? '#ffe23a' : '#ff5a3c' });
-    if (s.phase === 'find') return void write(c, gap < 0 ? 'TO THE RIVAL' : 'RIVAL IS BEHIND', x0, y + 6, { size: 22, face: 'race', align: 'center', color: '#ffffff', width: half * 2 + 40 });
+    const gap = s.gap(), limit = s.limit(), x = x0 + half * clamp(gap / (gap < 0 ? s.behind() : limit), -1, 1), hot = (gap > limit * 0.7 || gap < -s.behind() * 0.7) && s.phase === 'duel';
+    if (s.phase === 'find') { row(`${Math.abs(Math.round(gap))} m`, -18, white, 28); if (gap < 0) row('TO THE RIVAL', 6); else row('RIVAL IS BEHIND', 6); return speed(54); }
+    row(gap >= 0 ? `+${Math.round(gap)} m` : `${Math.round(gap)} m`, -18, gap >= 0 ? yellow : '#ff5a3c', 28);
     c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(x0 - half - 4, y - 8, half * 2 + 8, 16);
     c.fillStyle = '#ff5a3c'; c.fillRect(x0 - half, y - 3, half, 6); c.fillStyle = '#ffe23a'; c.fillRect(x0, y - 3, half, 6);
     c.fillStyle = '#fff'; c.fillRect(x0 - 2, y - 8, 4, 16);
     if (!hot || g.time % 0.4 < 0.25) { c.fillStyle = '#000'; c.fillRect(x - 8, y - 11, 16, 22); c.fillStyle = '#fff'; c.fillRect(x - 5, y - 8, 10, 16); }
-    if (car.draft > 0.35 && gap < 0) write(c, 'SLIPSTREAM', x0, y + 30, { size: 22, face: 'race', align: 'center', color: '#8fe0ff', width: half * 2 + 20 });
-    else write(c, `GOAL ${Math.round(limit)} m`, x0, y + 30, { size: 22, face: 'race', align: 'center', color: '#ffffff' });
+    if (car.draft > 0.35 && gap < 0) row('SLIPSTREAM', 30, '#8fe0ff'); else row(`GOAL ${Math.round(limit)} m`, 30);
+    speed(54);
   }, { every: 0.1, whole: true });
 
   // ---- voices over the radio
@@ -118,8 +124,9 @@ export function* night(g: Game) {
 
   // ---- the second picture in the corner
   const second = g.cam.inset({ corner: 'br', size: 0.3 }); second.on = false;
-  let hide: { stop(): void } | null = null;
+  let hide: { stop(): void } | null = null, busy = 0;
   const show = (kind: Shot, seconds = 5) => {
+    if (s.tall && kind !== 'who') return; busy = g.time + seconds; second.mirrored = false;
     second.cut(() => {
       if (kind === 'road') second.trackside(route, car, { every: 170 });
       else if (kind === 'wheel') second.mount(car, 'wheel_fr');
@@ -129,6 +136,8 @@ export function* night(g: Game) {
     });
     second.on = true; hide?.stop(); hide = g.after(seconds, () => { second.on = false; });
   };
+  /** On the bonnet there is no mirror: whoever is close behind is in the second picture instead, left and right as in one. */
+  const glass = (on: boolean) => { if (g.time < busy || on === (second.on && second.mirrored)) return; if (on) { hide?.stop(); second.cut(() => second.mount(car, 'behind')); } second.on = second.mirrored = on; };
 
   // ---- what gets in their way. Whatever is still under way when a duel is decided ends with it
   const under: { stop(): void }[] = [], go = (what: () => Generator<any, any, any>) => void under.push(g.run(what));
@@ -233,7 +242,7 @@ export function* night(g: Game) {
       patrol.driver = null; patrol.siren = false; const p = away(3); patrol.place(p.at, p.facing, 0); patrol.parked = true;
       lorries.forEach((t, i) => { const q = spot(d.at + 9000 + i * 60, i % 3); t.place(q.at, q.facing, 22); });
       g.sky.time = clock(s.clock); g.sky.change(d.weather, 0); g.sky.haze = 0; g.cam.exposure = s.clock > 270 ? 0.5 : -0.3;      // against the morning sky the road would be black
-      g.cam.mount(car, 'driver');
+      g.cam.mount(car, s.tall ? 'bonnet' : 'driver');
     });
     s.flow = g.vehicles.traffic(route, { perKm: d.perKm * Math.max(0.05, g.tune.traffic! * Number(g.args.traffic ?? 1)), kmh: 88, clear: s.alone ? 100 : 450, overtake: s.alone ? 0.15 : 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
     s.phase = 'find'; g.log('stretch', s.duel + 1, clock(s.clock));
@@ -315,13 +324,13 @@ export function* night(g: Game) {
     }
   });
 
-  return Object.assign(s, { line, remark, ogawa, midori, dentist, away });
+  return Object.assign(s, { line, remark, ogawa, midori, dentist, away, stand, glass });
 }
 
 /** The rules, once a step. */
 export function rules(g: Game, s: Night, dt: number): void {
   const { car, rival } = s, busy = s.phase === 'find' || s.phase === 'duel';
-  assists(g, s); s.line.step(dt, busy); if (s.phase !== 'over') g.standing(s.score() + (s.phase === 'duel' ? Math.round(900 * clamp(s.gap() / s.limit(), 0, 1)) : 0), 'points');
+  assists(g, s); s.line.step(dt, busy); { const tall = upright(g); if (tall !== s.tall && busy) s.stand(tall); } if (s.phase !== 'over') g.standing(s.score() + (s.phase === 'duel' ? Math.round(900 * clamp(s.gap() / s.limit(), 0, 1)) : 0), 'points');
   if (!busy) return;
   const gap = s.gap();
   if (s.phase === 'find') {
@@ -356,6 +365,7 @@ export function rules(g: Game, s: Night, dt: number): void {
     if (s.slow > 1.2) g.ui.banner('TOO SLOW', { color: 'red', seconds: 1 });
     if (s.slow > 6 && !g.cheat.safe) { s.phase = 'over'; g.log('pulled over'); return g.end({ won: false, title: 'PULLED OVER', lines: [`${s.beaten} of 3 rivals`, 'The patrol car keeps the tape.'], score: s.score() }); }
   }
+  if (s.tall) { const p = s.patrol.siren ? s.between(car, s.patrol) : -1; s.glass((gap > 2 && gap < 110) || (p > 0 && p < 70)); }
   if (s.phase === 'duel' && g.input.consume('headlights')) aside(g, s);
   if (s.phase !== 'duel' || s.alone) return;
   if (g.time - s.began < 4.5 && s.script) {                             // they saw the flash coming and are on the throttle first
