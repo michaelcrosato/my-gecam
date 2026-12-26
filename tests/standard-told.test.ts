@@ -1,0 +1,144 @@
+// Goal, tips and prompts written into the picture (engine/src/ui/told.ts): one at a time, in the letters of the machine that records, round everything else and beside whoever is filmed.
+// The places are arithmetic and tried out here in hundreds of rooms; what comes out on the tape and under the player's hands is looked at in a browser.
+import assert from 'node:assert/strict';
+import path from 'node:path';
+import { describe, test } from 'node:test';
+import { presets } from '../engine/src/input/presets.ts';
+import type { Rect } from '../engine/src/ui/room.ts';
+import type { Line, Writer } from '../engine/src/ui/told.ts';
+import type { Style } from '../engine/src/ui/style.ts';
+import { rig } from './helpers/input.ts';
+import { pagesOf } from './ui-lab.ts';
+
+/** A pen that leaves no trace and takes every letter to be 0.55 of its size wide. */
+const pen = (): any => { const own: Record<string, any> = { font: '10px x', letterSpacing: '0px', getTransform: () => ({ a: 1.125, d: 1, e: 0, f: 0 }), measureText: (t: string) => ({ width: [...t].length * (parseFloat(/([\d.]+)px/.exec(own['font'])![1]) * 0.55 + parseFloat(own['letterSpacing'])) }), getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4) }), createLinearGradient: () => ({ addColorStop() {} }) }; return new Proxy(own, { get: (o, k: string) => (k in o ? o[k] : () => undefined) }); };
+(globalThis as any).OffscreenCanvas ??= class { width: number; height: number; private c = pen(); constructor(w: number, h: number) { this.width = w; this.height = h; } getContext() { return this.c; } };
+const { Told, readIn } = await import('../engine/src/ui/told.ts'), { Space } = await import('../engine/src/ui/space.ts'), { Room, meets } = await import('../engine/src/ui/room.ts');
+
+const STYLES: readonly Style[] = ['tape', 'evidence', 'station', 'race', 'network', 'film'];
+const PICTURES = { '16:9': new Space({ aspect: 16 / 9, samples: 960, lines: 480 }), '4:3': new Space(), '21:9': new Space({ aspect: 64 / 27, samples: 1280, lines: 480 }) };
+const writer = (style: Style, him: readonly Rect[] = [], more: Partial<Writer> = {}): Writer => ({ c: pen(), fill: '#efefef', style, large: false, cockpit: false, him, ...more });
+const { input } = rig({ actions: presets.walk() });
+const GOAL: Line = { kind: 'goal', text: 'Find 3 signs of Bigfoot and show them to the camera' }, TIP: Line = { kind: 'tip', title: 'Between us', text: 'Dark mud takes a wooden foot. {interact} first, or slip behind the shed: caught three times and it is over.' }, OFFER: Line = { kind: 'offer', text: 'Take the notebook', action: 'interact' };
+const body = (x: number, high: number, foot: number): Rect => ({ what: 'filmed', x0: x - high * 0.2, x1: x + high * 0.2, y0: foot - high, y1: foot });
+
+describe('places', () => {
+  test('nothing lies on anything, nothing leaves the picture, and nobody who is filmed is written over while there is a place beside him', () => {
+    let seed = 7; const next = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647; let covered = 0, free = 0, narrow = 0;
+    for (const style of STYLES) for (const [name, on] of Object.entries(PICTURES)) for (let n = 0; n < 60; n++) {
+      const room = new Room(), told = new Told(), him = Array.from({ length: 1 + Math.floor(next() * 2) }, () => body(on.left + next() * (on.right - on.left), 120 + next() * 420, 260 + next() * 300)), lines = [[GOAL], [TIP], [OFFER], [OFFER, GOAL], [OFFER, TIP]][n % 5];
+      for (let i = Math.floor(next() * 4); i > 0; i--) { const w = 90 + next() * 220, h = 26 + next() * 60, x = next() < 0.5 ? on.left : on.right - w, y = next() < 0.5 ? on.top + next() * 60 : on.foot - h - next() * 60; room.take('stamp', x, y, x + w, y + h); }
+      const was = [...room.taken]; told.put(writer(style, him), on, room, input, lines); const mine = told.taken, where = `${style} ${name} ${n}`;
+      for (const [i, r] of mine.entries()) {
+        for (const o of [...was, ...mine.slice(i + 1)]) assert.ok(!meets(r, o), `${where}: ${r.what} lies on ${o.what}`); assert.ok(r.x0 >= on.left - 1 && r.x1 <= on.right + 1 && r.y0 >= on.high && r.y1 <= on.low, `${where}: ${r.what} leaves the picture ${JSON.stringify(r)}`);
+        if (!him.some((p) => meets(p, r))) continue; covered++;
+        // Is there really nowhere else? Everything that was there when this line looked for its place, and every place on a fine grid, for the narrowest of its shapes.
+        const l = lines.find((l) => (l.kind === 'offer') === (r.what === 'offer'))!, long = l.text.length > 62 && !['tape', 'evidence'].includes(style) ? 0.86 : 1, shapes = [...(told as any).cache].find(([k]) => k.includes(`|${l.kind}|`))![1].map((s: { w: number; h: number }) => ({ w: s.w * long, h: s.h * long })) as { w: number; h: number }[], [side, air] = l.kind === 'offer' ? [16, 8] : [6, 15];
+        for (const s of shapes) for (let x = on.left; x + s.w <= on.right; x += 5) for (let y = on.high + 24; y + s.h <= on.low - 26; y += 5) { const q = { x0: x - side, y0: y - air, x1: x + s.w + side, y1: y + s.h + air }; if (![...was, ...mine.slice(0, i), ...him].some((o) => meets(q, o))) assert.fail(`${where}: "${l.text.slice(0, 20)}" lies over somebody at ${[r.x0, r.y0].map(Math.round)}, and ${Math.round(x)}, ${Math.round(y)} is free for ${Math.round(s.w)} x ${Math.round(s.h)}`); }
+        free++;
+      }
+      narrow += mine.length;
+    }
+    assert.ok(narrow > 900, `${narrow} lines were written`); assert.ok(covered < narrow / 5, `${covered} of ${narrow} over somebody`); assert.equal(free, covered);
+  });
+  test('what is being read stays where it is, whatever comes up beside it, and goes only when its place is taken', () => {
+    for (const style of STYLES) {
+      const on = PICTURES['16:9'], told = new Told(), at = (what: string) => { const r = told.taken.find((r) => r.what === what); return r && [r.x0, r.y0].map(Math.round); }, put = (lines: Line[], more: (r: InstanceType<typeof Room>) => void = () => {}) => { const room = new Room(); more(room); told.put(writer(style), on, room, input, lines); };
+      put([GOAL]); const goal = at('message'); assert.ok(goal, style); put([OFFER, GOAL]); assert.deepEqual(at('message'), goal, `${style}: a prompt has pushed the goal away`); assert.ok(at('offer')); const offer = at('offer');
+      put([OFFER, GOAL], (r) => r.take('stamp', on.right - 200, on.top, on.right, on.top + 40)); assert.deepEqual([at('message'), at('offer')], [goal, offer], style); put([OFFER]); assert.deepEqual(at('offer'), offer, `${style}: the prompt has moved because the goal has gone`);
+      put([OFFER, GOAL]); put([OFFER, GOAL], (r) => r.take('speech', goal[0] + 20, goal[1] + 6, goal[0] + 300, goal[1] + 60)); assert.notDeepEqual(at('message'), goal, `${style}: somebody speaks right there`);
+    }
+  });
+  test('where nothing is in the way each line has the place of its machine: under the counter, in the lower third, over the panel of a cockpit', () => {
+    for (const style of STYLES) for (const cockpit of [false, true]) { const on = PICTURES['16:9'], told = new Told(); told.put(writer(style, [], { cockpit }), on, new Room(), input, [OFFER, GOAL]); const [offer, goal] = ['offer', 'message'].map((w) => told.taken.find((r) => r.what === w)!), top = goal.y0 < 160, where = `${style}${cockpit ? ' in a cockpit' : ''}: ${JSON.stringify(told.taken)}`; assert.equal(top, cockpit || style === 'tape' || style === 'evidence', where); assert.ok(Math.abs(offer.x0 + offer.x1 - on.W) < 4, where); assert.ok(cockpit ? offer.y1 < 290 : offer.y0 > 300, where); if (style !== 'film' && !cockpit) assert.equal(goal.x0, on.left, where); }
+  });
+  test('without any place it waits, says so, and comes as soon as there is one', () => {
+    const on = PICTURES['4:3'], told = new Told(), full = new Room(); full.take('board', 0, 0, on.W, on.H); const lost = told.put(writer('tape'), on, full, input, [OFFER, GOAL]); assert.deepEqual([lost, told.taken.length, told.lacks], [42, 0, true]);
+    assert.equal(told.put(writer('tape'), on, new Room(), input, [OFFER, GOAL], true), 0, 'only tried'); assert.equal(told.taken.length, 0); told.put(writer('tape'), on, new Room(), input, [OFFER, GOAL]); assert.deepEqual([told.taken.length, told.lacks], [2, false]);
+  });
+});
+
+describe('words and rows', () => {
+  const rowsOf = (style: Style, l: Line, on = PICTURES['16:9']): string[] => { const told = new Told(); told.put(writer(style), on, new Room(), input, [l]); const laid = [...(told as any).cache.values()][0][0], at = laid.rows.map((r: any) => r.bits.map((b: any) => b.bit.word ?? `[${b.bit.label ?? b.bit.control}]`).join(' ')); for (const r of laid.rows) assert.ok(r.w <= laid.w + 0.5 && r.w > 0, `${style}: a row sticks out of its box`); return at; };
+  test('rows end where a clause ends, a button keeps its words, no word is left alone', () => {
+    assert.deepEqual(rowsOf('race', { kind: 'tip', text: 'Hold {run} to go, let go to brake, {crouch} to steer' }), ['Hold [SHIFT] to go,', 'let go to brake, [C] to steer']);
+    for (const style of STYLES) { const rows = rowsOf(style, TIP); assert.equal(rows[0], 'Between us', style); assert.ok(rows.length <= 6, `${style}: ${rows.length} rows`); assert.ok(rows.at(-1)!.includes(' '), `${style}: "${rows.at(-1)}" stands alone`); const with_ = rows.find((r) => r.includes('[E]'))!; assert.match(with_, /\[E\] first,/, style); }
+  });
+  test('a prompt says Hold where one press is not enough, and names one button', () => { assert.deepEqual(rowsOf('tape', { ...OFFER, held: 0.4 }), ['Hold [E] Take the notebook']); assert.deepEqual(rowsOf('film', OFFER), ['[E] Take the notebook']); assert.deepEqual(rowsOf('tape', { kind: 'hint', text: 'Click to look around', button: { control: 'MouseLeft', style: 'playstation' } }), ['[MouseLeft] Click to look around']); });
+  test('Japanese breaks between any two signs but not before a full stop, and a word longer than a row is cut', () => {
+    for (const style of STYLES) { const jp = rowsOf(style, { kind: 'goal', text: '湾岸線を走って、ライバルの車を追い越してから、次の出口で高速道路を降りてください。' }); assert.ok(jp.length > 1, style); for (const r of jp) assert.ok(!/^[、。]/.test(r), `${style}: ${r}`); assert.match(rowsOf(style, { kind: 'goal', text: '湾岸線でSKYLINEを追い越して、次の出口で高速道路を降りる' }).join(' '), /で SKYLINE を/, 'a foreign name stays whole'); const long = rowsOf(style, { kind: 'goal', text: 'x'.repeat(90) }); assert.ok(long.length > 1, `${style}: ${long.join('|')}`); assert.equal(long.join('').replace(/ /g, '').length, 90); }
+  });
+  test('Arabic runs from right to left, with buttons and foreign names in their places', () => {
+    for (const style of STYLES) { const [row] = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).slice(0, 1), whole = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).join(' '); assert.ok(row.trimEnd().endsWith('اضغط'), `${style}: the first word stands at the right: ${row}`); assert.match(whole, /\. \[E\]/, `${style}: the full stop comes after the button`); assert.match(whole, /Big Foot/, style); }
+  });
+  test('it stands long enough to be read', () => { assert.ok(readIn('Find the car') > 1.4 && readIn('Find the car') < 2); assert.ok(readIn(TIP.text) > 5 && readIn(TIP.text) < 8); });
+});
+
+const open = pagesOf(path.join(import.meta.dirname, 'labs/ui'), { reel: 'no' });
+type Hands = Awaited<ReturnType<typeof open>>;
+const CAMERAS: Record<Style, Record<string, string>> = { tape: { camera: 'hi8' }, evidence: { camera: 'dashcam' }, race: { camera: 'hi8', controls: 'drive' }, film: { camera: 'film16color' }, station: { camera: 'betacam' }, network: { camera: 'betacam', controls: 'drive', station: 'CTN' } };
+/** Two pictures have been written since, however slow the machine is. */
+const written = async (h: Hands): Promise<void> => { const n = await S(h, '__written'); await h.soon('no picture is written', async () => (await S(h, '__written')) >= n + 2); };
+/** Into the game, past what the lab itself has to say. */
+const start = async (h: Hands): Promise<void> => { await h.key('Enter'); await h.until('play'); await h.ahead(2.4); await h.eval(() => { const g = globalThis as any, { ui } = g.__gecamSession.run, frame = ui.frame.bind(ui); g.__written = 0; ui.frame = () => { frame(); g.__written++; }; ui.hud.hush(); ui.goal(null); ui.cues.clear(); }); await written(h); };
+/** What is up in the picture, and what is only waiting; how much ink there is where it should be. */
+const up = (h: Hands) => h.eval(() => {
+  const { ui } = (globalThis as any).__gecamSession.run, { told } = ui.hud, { on } = ui, c = ui.sheet.still.getContext('2d'), ink = (r: any) => { const d = c.getImageData(Math.round(r.x0 * on.dense), Math.round(r.y0), Math.max(1, Math.round((r.x1 - r.x0) * on.dense)), Math.max(1, Math.round(r.y1 - r.y0))).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 128) n++; return n; };
+  return { lines: ui.hud.lines.map((l: any) => [l.kind, l.text]), boxes: told.taken.map((r: any) => ({ what: r.what, x0: r.x0, y0: r.y0, x1: r.x1, y1: r.y1, ink: ink(r) })), time: ui.g.time };
+}) as Promise<{ lines: [string, string][]; boxes: { what: string; x0: number; y0: number; x1: number; y1: number; ink: number }[]; time: number }>;
+/** Offers something in every step of the game, as a game does, until it is told to stop. */
+const offers = (h: Hands, call: string): Promise<unknown> => S(h, `(() => { const step = ui.step.bind(ui); let on = true; globalThis.__stop = () => { on = false; }; ui.step = (dt) => { if (on) ${call}; step(dt); }; })()`);
+const S = (h: Hands, code: string): Promise<any> => h.eval(new Function(`const s = globalThis.__gecamSession, g = s.run, ui = g.ui, hud = ui.hud; return (${code});`) as () => unknown);
+
+describe('in the picture', { timeout: 900000 }, () => {
+  test('one thing at a time: the goal, then the tips as they came, each as long as it takes to read', async () => {
+    const h = await open(); await start(h); await S(h, "(ui.goal('Find the car'), ui.tell('First tip of two', { seconds: 9 }), ui.tell('Second tip', { seconds: 2 }))"); await written(h);
+    const seen: [string, number][] = [], watch = async (to: number) => { const { time } = await up(h); for (let t = time; t < time + to; t += 0.25) { await h.ahead(t); await written(h); const u = await up(h), what = u.lines.map((l) => l[1]).join(' + ') || 'nothing'; assert.ok(u.boxes.filter((b) => b.what === 'message').length <= 1, 'two at once'); if (seen.at(-1)?.[0] !== what) seen.push([what, u.time]); } };
+    await watch(9); assert.deepEqual(seen.map((s) => s[0]), ['Find the car', 'First tip of two', 'Second tip', 'nothing']); const long = seen.slice(1).map((s, i) => s[1] - seen[i][1]); assert.ok(long[0] > 1.2 && long[0] < 2.2 && long[1] > 1.4 && long[1] < 2.6 && long[2] > 1.6 && long[2] < 2.6, `they stood ${long.map((v) => v.toFixed(1))} s`);
+    // Alone it stands its full time; a tip that comes when it can have been read already does not wait at all.
+    seen.length = 0; await S(h, "ui.goal('Find the car once more')"); await watch(4); assert.deepEqual(seen.map((s) => s[0]), ['Find the car once more']); await S(h, "ui.tell('Now!', { seconds: 1.5 })"); await written(h); assert.deepEqual((await up(h)).lines, [['tip', 'Now!']]); await watch(2.5); assert.equal(seen.at(-1)![0], 'nothing');
+    // A new goal goes first, and the tip it has pushed aside comes back.
+    seen.length = 0; await S(h, "ui.tell('Slowly does it', { seconds: 6 })"); await watch(1); await S(h, "ui.goal('Run')"); await watch(6); assert.deepEqual(seen.map((s) => s[0]).slice(0, 3), ['Slowly does it', 'Run', 'Slowly does it']);
+    await h.close();
+  });
+  test('all six machines write it on the tape and nothing of it on the page, which keeps the words for those who have them read out', async () => {
+    for (const style of STYLES) {
+      const h = await open('tv', { ...CAMERAS[style], style }), a = style === 'race' || style === 'network' ? 'handbrake' : 'interact'; await start(h); await offers(h, `ui.offer('${a}', 'Show the trash can')`); await S(h, "ui.goal('Find 3 signs of Bigfoot')"); await written(h);
+      const u = await up(h); assert.deepEqual(u.boxes.map((b) => b.what).sort(), ['message', 'offer'], style); for (const b of u.boxes) { const share = b.ink / ((b.x1 - b.x0) * (b.y1 - b.y0)); assert.ok(share > 0.25, `${style}: ${b.what} is ${(share * 100).toFixed(0)} % ink`); }
+      assert.deepEqual(await h.eval(() => [...document.querySelectorAll<HTMLElement>('.goal, .offer')].map((e) => { let o = 1; for (let n: HTMLElement | null = e; n; n = n.parentElement) o *= +getComputedStyle(n).opacity; return [o, /Find 3 signs|Show the trash can/.test(e.textContent!)]; })), [[0, true], [0, true]], style);
+      await S(h, '__stop()'); await h.key('Escape'); await h.until('pause'); await h.beat(3); const under = await up(h); assert.deepEqual([under.lines, under.boxes], [[], []], `${style}: the still picture under the pause menu, which shows the goal itself`); await h.close();
+    }
+  });
+  test('it names the buttons of what the player holds, at once, and stays where it is', async () => {
+    const h = await open('tv', { camera: 'hi8' }), named = () => S(h, "[...hud.told.cache.values()].flatMap((all) => all[0].rows.flatMap((r) => r.bits.filter((b) => b.plate).map((b) => b.bit.style.slice(0, 4) + ' ' + b.bit.control)))"); await start(h); await S(h, "ui.tell('{interact} opens it, {move} walks', { seconds: 1e4 })"); await written(h);
+    assert.deepEqual(await named(), ['play KeyE', 'play KeyW', 'play KeyA', 'play KeyS', 'play KeyD']); const [at] = (await up(h)).boxes; await h.plug(); await h.pad(13); await h.becomes(named, ['play square', 'play leftStick']); const [now] = (await up(h)).boxes; assert.deepEqual([now.x0, now.y0], [at.x0, at.y0]); assert.ok(now.x1 < at.x1 - 30, 'the box still has room for four keys');
+    await S(h, "s.screens.input.set({ glyphs: 'xbox' })"); await h.becomes(named, ['xbox square', 'xbox leftStick']); await h.close();
+  });
+  test('whoever is filmed is left alone: it goes beside him, and moves when he walks behind it', async () => {
+    for (const style of STYLES) {
+      const h = await open('tv', { ...CAMERAS[style], style }); await start(h); const him = (x: number) => S(h, `(ui.bodies = () => [{ what: 'filmed', x0: ${x} - 70, x1: ${x} + 70, y0: 110, y1: 470 }], 0)`), clear = async (x: number) => { const { boxes } = await up(h); return boxes.length === 1 && boxes.every((b) => b.x1 < x - 69 || b.x0 > x + 69 || b.y1 < 111); };
+      for (const x of [150, 427, 700]) { await S(h, 'ui.goal(null)'); await him(x); await written(h); await S(h, "ui.goal('Find 3 signs of Bigfoot and show them to the camera')"); await written(h); assert.ok(await clear(x), `${style}, he stands at ${x}: ${JSON.stringify(await up(h))}`); }
+      await S(h, 'ui.goal(null)'); await him(-900); await written(h); await S(h, "ui.tell('Come and look at this once more', { seconds: 1e4 })"); await written(h); const { boxes: [b] } = await up(h), x = (b.x0 + b.x1) / 2; await him(x); await h.soon(`${style}: he stands behind it for good`, () => clear(x)); await h.close();
+    }
+  });
+  test('a held button fills up without anything being thought over again', async () => {
+    const h = await open('tv', { camera: 'betacam' }); await start(h); await S(h, '(globalThis.__held = 0)'); await offers(h, "ui.offer('interact', 'Press the wooden foot', globalThis.__held)"); await written(h); const bright = () => S(h, "(() => { const r = hud.told.taken[0], { on } = ui, d = ui.sheet.still.getContext('2d').getImageData(Math.round(r.x0 * on.dense), Math.round(r.y1) - 6, Math.round((r.x1 - r.x0) * on.dense), 1).data; let n = 0; for (let i = 0; i < d.length; i += 4) if (d[i] > 200) n++; return n / (d.length / 4); })()"), turn = await S(h, 'hud.turn'), empty = await bright();
+    assert.ok(empty < 0.05, `${empty}`); for (const [held, lo, hi] of [[0.5, 0.4, 0.6], [1, 0.9, 1.1]]) { await S(h, `(globalThis.__held = ${held})`); await h.soon(`the bar never shows ${held}`, async () => { const b = await bright(); return b > lo && b < hi; }, async () => `it shows ${await bright()}`); } assert.equal(await S(h, 'hud.turn'), turn); await h.close();
+  });
+  test('large captions make these larger as well, where the machine has more than one size', async () => {
+    for (const [camera, more] of [['betacam', true], ['hi8', false]] as const) { const h = await open('tv', { camera }); await start(h); await S(h, "ui.goal('Find the car')"); await written(h); const wide = async () => { const [b] = (await up(h)).boxes; return b.x1 - b.x0; }, before = await wide(); await S(h, "s.settings.set('captions', 'large')"); await written(h); const now = await wide(); assert.ok(more ? now > before * 1.2 : Math.abs(now - before) < 1, `${camera}: ${before} and ${now}`); await h.close(); }
+  });
+  test('every button has a picture of its own in every hand, light with something dark on it', async () => {
+    const h = await open(); const bad = await h.eval(() => {
+      const plate = (globalThis as any).__plate, out: string[] = [], pads = ['cross', 'circle', 'square', 'triangle', 'L1', 'R1', 'L2', 'R2', 'L3', 'R3', 'create', 'options', 'up', 'down', 'left', 'right', 'dpad', 'touchpad', 'mic', 'fnLeft', 'paddleLeft', 'paddleRight', 'leftStick', 'rightStick', 'leftStick.x', 'leftStick.y', 'leftStick.up', 'leftStick.down', 'leftStick.left', 'rightStick.right'], mice = ['MouseLeft', 'MouseRight', 'MouseMiddle', 'MouseBack', 'MouseForward', 'WheelUp', 'WheelDown', 'mouse movement', 'mouse movement.left', 'mouse movement.up', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'], keys = [['KeyE', 'E'], ['Space', 'SPACE'], ['ShiftLeft', 'SHIFT'], ['Digit1', '1'], ['Comma', ','], ['KeyZ', 'Y']];
+      const prints = { rom: { high: 36, dot: { dx: 1.46, dy: 2 }, font: 'monospace' }, news: { high: 32, font: 'Arial', track: 0.02 }, film: { high: 28, font: 'Arial' } };
+      for (const [name, print] of Object.entries(prints)) for (const style of ['playstation', 'xbox']) { const seen = new Map<string, string>(); for (const k of [...pads.map((control) => ({ control, style })), ...mice.map((control) => ({ control, style })), ...keys.map(([control, label]) => ({ control, style, label }))]) {
+        const p = plate(k, print), { width, height } = p.sheet, d = p.sheet.getContext('2d').getImageData(0, 0, width, height).data, what = `${name} ${style} ${k.control}`; let light = 0, dark = 0; const key: number[] = []; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 128) { d[i] > 128 ? light++ : dark++; key.push(d[i] > 128 ? 1 : 0); } else key.push(2); const all = width * height;
+        if (light < all * 0.3) out.push(`${what}: ${Math.round((light / all) * 100)} % light`); if (dark < all * 0.015) out.push(`${what}: ${Math.round((dark / all) * 100)} % dark`); if (Math.abs(p.h - (print as any).high) > 0.1 || p.w < p.h * 0.6) out.push(`${what}: ${p.w} x ${p.h}`); const same = key.join(''), had = seen.get(same); if (had) out.push(`${what} looks like ${had}`); seen.set(same, k.control);
+      } } return out;
+    }); assert.deepEqual(bad, []); await h.close();
+  });
+  test('phones keep it on the glass, sharp and under the thumb', async () => {
+    for (const shape of ['tall', 'flat'] as const) { const h = await open(shape, { camera: 'hi8' }); await h.tap('[data-id=play]'); await h.until('play'); await h.ahead(2.4); await h.beat(4); const u = await up(h); assert.deepEqual(u.boxes, [], shape); assert.ok(!(await h.eval(() => document.querySelector('.over')!.hasAttribute('data-inside')))); const r = await h.see('.goal.on, .notice'); assert.ok(r.l > -1); assert.equal(await h.eval(() => getComputedStyle(document.querySelector('.message')!).opacity), '1'); await h.close(); }
+  });
+});

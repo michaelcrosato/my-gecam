@@ -48,7 +48,7 @@ describe('the autopilot', () => {
 
 describe('what a game keeps', () => {
   test('comes back as it was, never by reference, and refuses what cannot be written down', () => {
-    const s = new Saved('T', true), list = [1, 2]; assert.equal(s.get('best', 7), 7); s.set('list', list); list.push(3); assert.deepEqual(s.get('list', [] as number[]), [1, 2]); s.get('list', [] as number[]).push(9); assert.deepEqual(s.get('list', []), [1, 2]);
+    const s = new Saved(), list = [1, 2]; assert.equal(s.get('best', 7), 7); s.set('list', list); list.push(3); assert.deepEqual(s.get('list', [] as number[]), [1, 2]); s.get('list', [] as number[]).push(9); assert.deepEqual(s.get('list', []), [1, 2]);
     for (const bad of [NaN, Infinity, () => 1, undefined]) assert.throws(() => s.set('x', bad), /Fix: keep plain values/); const loop: any = {}; loop.self = loop; assert.throws(() => s.set('x', loop), /Fix/);
     s.locked = true; s.set('list', []); assert.deepEqual(s.get('list', []), [1, 2], 'the title screen writes nothing'); s.locked = false; s.clear(); assert.equal(s.get('list', null), null);
   });

@@ -1,6 +1,6 @@
 import type { Game, Genre, Person, Vehicle } from '../contract.ts';
 import { AimAssist, aimedAt, AutoFire, autoThrottle, createTouch, haptic, type Input, presets, type Touch, touchLayout, type TouchLayout } from '../input/index.ts';
-import { OFFER_HEIGHT } from '../input/touch-layout.ts';
+import { OFFER_HEIGHT, SIZES } from '../input/touch-layout.ts';
 import type { Hud } from './hud.ts';
 
 /** What a phone shows for a game: the left thumb's stick, buttons for the right one, small ones in the corner, a rocker. */
@@ -54,10 +54,10 @@ export class Thumbs {
   /** The picture keeps this shape and the controls lie beside it; left out, they lie on one that fills the screen. */
   private aspect: number | undefined;
 
-  constructor(input: Input<any>, hud: Hud, picture: HTMLElement, genre: Genre, plan: TouchPlan, aspect?: number) {
+  constructor(input: Input<any>, hud: Hud, picture: HTMLElement, genre: Genre, plan: TouchPlan, aspect?: number, fullscreen?: () => boolean) {
     this.input = input; this.hud = hud; this.plan = plan; this.genre = genre; this.aspect = aspect;
     if (plan.rocker) this.rocker = this.makeRocker(plan.rocker);
-    this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, aspect, scores: () => hud.scores, onLayout: (l) => this.arrange(l) });
+    this.touch = createTouch(input, { root: hud.stage, picture, stick: plan.stick, run: plan.run, look: plan.look, buttons: plan.buttons, corner: plan.corner, prompts: hud.prompts, aspect, fullscreen, scores: () => hud.scores, onLayout: (l) => this.arrange(l) });
     if (this.rocker) this.touch.el.append(this.rocker);
     hud.touch = this.touch;
     this.touch.el.classList.add(genre);
@@ -67,7 +67,7 @@ export class Thumbs {
 
   /** The rocker takes the main button's place and the others fan out round it. */
   private arrange(l: TouchLayout): void {
-    const whole = !this.aspect, { clientHeight: h = innerHeight, clientWidth: w = innerWidth } = this.hud.stage; this.hud.place(l.picture, l.kind, whole, l.inset);
+    const whole = !this.aspect, { clientHeight: h = innerHeight, clientWidth: w = innerWidth } = this.hud.stage, inset = this.input.settings.touchSide === 'left' ? { ...l.inset, left: l.inset.right, right: l.inset.left } : l.inset; this.hud.place(l.picture, l.kind, whole, inset);
     // Below this line a phone held upright has its menus: under the picture, or under the title card where the picture is everywhere.
     this.hud.stage.style.setProperty('--deck', `${l.kind !== 'portrait' ? 0 : whole ? l.inset.top + 12 + w * 0.75 : l.picture.y + l.picture.h}px`);
     if (!this.touch) return;
@@ -75,10 +75,10 @@ export class Thumbs {
     // Beside a wide picture bar the small buttons lie in a row, out of the way of the thumb's fan.
     if (l.kind === 'landscape' && l.picture.x >= 60 + 50 * this.plan.corner.length) ['pause', ...this.plan.corner].forEach((a, i) => { const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${a}"]`), p = l.corner[0]; if (el) { el.style.left = `${p.x - p.r + (p.x < w / 2 ? i : -i) * 50}px`; el.style.top = `${p.y - p.r}px`; } });
     else if (l.kind === 'landscape' && this.plan.corner.length > 1 && !this.hud.scores) { // where the bar is too narrow for that, the third one goes over to the other thumb: on this side it would lie on the fan
-      const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${this.plan.corner[1]}"]`), p = l.corner[0]; if (el) { el.style.left = `${this.touch.safeArea().left + 30 - p.r}px`; el.style.top = `${p.y - p.r}px`; }
+      const el = this.touch.el.querySelector<HTMLElement>(`.touch-button.small[data-touch="${this.plan.corner[1]}"]`), p = l.corner[0]; if (el) { el.style.left = `${this.touch.room().left + 30 - p.r}px`; el.style.top = `${p.y - p.r}px`; }
     }
     if (!this.rocker) return;
-    const safe = this.touch.safeArea(), full = touchLayout(w, h, safe, this.plan.buttons.length + 1, this.aspect), spots = full.buttons, main = spots[0], put = (el: HTMLElement, x: number, y: number, rx: number, ry: number): void => { Object.assign(el.style, { left: `${x - rx}px`, top: `${y - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` }); el.style.setProperty('--r', `${rx}px`); };
+    const safe = this.touch.room(), full = touchLayout(w, h, safe, this.plan.buttons.length + 1, this.aspect, SIZES[this.input.settings.touchSize]), spots = full.buttons, main = spots[0], put = (el: HTMLElement, x: number, y: number, rx: number, ry: number): void => { Object.assign(el.style, { left: `${x - rx}px`, top: `${y - ry}px`, width: `${rx * 2}px`, height: `${ry * 2}px` }); el.style.setProperty('--r', `${rx}px`); };
     // The pop-ups have a line of their own under it when the phone lies, and stand above everything when it is upright: the rocker ends before them, and they step aside for what has moved.
     const lies = l.kind === 'landscape', wide = main.r * 0.72, line = lies ? h - full.offers.bottom - OFFER_HEIGHT - 8 : Infinity, top = main.y - main.r * 1.75, end = Math.min(main.y + main.r * 1.75, Math.max(line, top + main.r * 2.2)), x0 = main.x + main.r * 0.2;
     const taken = [{ x: x0 - wide, top, end }]; put(this.rocker, x0, (top + end) / 2, wide, (end - top) / 2);
@@ -90,7 +90,7 @@ export class Thumbs {
       if (room) at = i === 2 ? { x: x0, y: top - r - 8, r } : { x: x0 - wide - 8 - r, y: line - r - (i < 2 ? i : i - 1) * pitch, r };
       put(el, at.x, at.y, at.r, at.r); taken.push({ x: at.x - at.r, top: at.y - at.r, end: at.y + at.r });
     });
-    if (whole && !lies) this.hud.place(l.picture, l.kind, whole, { ...l.inset, bottom: Math.max(l.inset.bottom, h - Math.min(...taken.map((t) => t.top)) + 6) });
+    if (whole && !lies) this.hud.place(l.picture, l.kind, whole, { ...inset, bottom: Math.max(l.inset.bottom, h - Math.min(...taken.map((t) => t.top)) + 6) });
     const pops = this.touch.el.querySelector<HTMLElement>('.touch-offers')!.style; pops.bottom = `${lies ? full.offers.bottom : h - Math.min(...taken.map((t) => t.top)) + 12}px`; pops.right = `${lies ? Math.max(safe.right + 14, ...taken.filter((t) => t.end > line + 2).map((t) => w - t.x + 12)) : full.offers.right}px`;
   }
   private makeRocker(action: string): HTMLElement {

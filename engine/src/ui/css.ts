@@ -6,12 +6,37 @@ import { MARK_CSS } from './marks.ts';
 /** Puts the style sheet into the page, once. The input module's own comes first; ours goes on top. */
 export function sheetOfStyles(): void {
   if (document.getElementById('gecam-ui')) return;
-  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE + MARK_CSS + JOIN_CSS + OTHERS;
+  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE + SERVICE + MARK_CSS + JOIN_CSS + OTHERS;
   document.head.append(s);
 }
 
 /** A hard shadow pulled out to the lower right, step by step. */
 const pulled = (steps: number, by: number): string => Array.from({ length: steps }, (_, i) => `${((i + 1) * by).toFixed(3)}em ${((i + 1) * by * 1.15).toFixed(3)}em 0 #050507`).join();
+/** The dev mode: its sliders, the readings at the foot of the picture, and the free camera. */
+const SERVICE = `
+#stage:not([data-shape=portrait]) .service .kind-slider .menu-value{min-width:4.1em}#stage:not([data-shape=portrait]) .service .menu-track{width:6.72em}
+.readings{position:absolute;left:calc(var(--px) + var(--pw)*.05);bottom:max(6px,calc(100% - var(--py) - var(--ph) + var(--u)*1.2));font-size:max(calc(var(--u)*2.9),13px);z-index:45;pointer-events:none;color:var(--ink)}
+.free-camera{position:absolute;inset:0;z-index:25;touch-action:none;cursor:grab}.free-camera:active{cursor:grabbing}#stage[data-free] :is(.over,.touch){visibility:hidden!important}
+.free-camera p{position:absolute;left:calc(var(--px) + var(--pw)*.05);bottom:calc(100% - var(--py) - var(--ph) + var(--u)*25);margin:0;max-width:calc(var(--pw)*.9);box-sizing:border-box;padding:.5em .8em;background:#08090be6;display:flex;flex-wrap:wrap;gap:.4em 1.1em;font:400 max(calc(var(--u)*2.7),14px)/1.2 var(--sans);color:var(--ink);animation:gc-off 1.2s 8s forwards;pointer-events:none}
+#stage[data-shape=portrait] .free-camera p{bottom:max(24px,env(safe-area-inset-bottom))}
+.free-camera p span{display:flex;align-items:center;gap:.35em}.free-camera .glyph{height:1.7em}@keyframes gc-off{to{opacity:0}}
+.free-camera button{all:unset;position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));min-width:92px;min-height:48px;display:grid;place-items:center;background:#22252bd9;box-shadow:inset 0 0 0 1px #eceae355;color:var(--ink);font:400 17px var(--sans)}
+.words.dev p{font-size:max(calc(var(--u)*3.4),15px);line-height:1.4;max-width:none;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+/* "Go on from Moose Bar", for whoever has been here before: a row of its own below the first one. */
+.title-menu [data-id=on]{grid-column:1/-1;justify-self:start}.title-menu [data-id=on] .menu-label{white-space:normal;text-wrap:balance}
+#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on] .menu-label{flex:0 1 auto;min-width:0}
+.pause .deck p.why{color:var(--hot)}
+/* Written into the picture: on the page it is only there for those who have it read to them. */
+.over[data-inside] :is(.message,.offers,.look){opacity:0!important;pointer-events:none!important}.over[data-inside] .notice{pointer-events:none}
+/* The credits: twelve lines at a time, and they roll on by themselves. */
+.credits .body{max-height:15em}#stage[data-shape=portrait] .credits .body{max-height:none}
+#stage[data-shape=landscape] .free-camera button{right:50%;transform:translateX(50%)}
+/* Six tabs beside the camera's counter, and on a phone. */
+.service .tabs button{padding-inline:.38em;white-space:nowrap}.touching .service .tabs button{padding:0 .4em}
+.roll h3{margin:1.6em 0 .7em;font-weight:400;font-size:1.05em;color:var(--hot)}.roll h3:first-child{margin-top:0}
+/* Answers on a short phone: every one large enough for a finger, two in a row where there are many. */
+#stage[data-shape=portrait][data-deck=short] .ask .menu-item{min-height:44px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto;gap:6px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)) .menu-item{min-width:0;padding:2px 8px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)) .menu-label{white-space:normal;line-height:1.1;font-size:.94em}#stage[data-shape=portrait][data-deck=short] .ask .menu-item:last-child:nth-child(odd):nth-child(n+5){grid-column:1/-1}
+`;
 /** Paper that is not quite flat: a little noise, made by the browser itself. */
 const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .32 0 0 0 0 .27 0 0 0 0 .18 0 0 0 .55 -.17"/></filter><rect width="240" height="240" filter="url(#n)"/></svg>')}")`;
 
@@ -79,6 +104,7 @@ const MENUS = `
 .tabs .glyph{height:1.75em}.tabs button:has(.glyph){padding:0 .2em}
 .page{justify-content:flex-start;padding-top:calc(var(--py) + var(--u)*8.5);background:linear-gradient(90deg,#060709fa var(--zx),#060709f2 calc(var(--zx) + var(--u)*80),#06070900 calc(var(--zx) + var(--u)*139))}.page .menu-list{width:calc(var(--u)*108)}.page .menu-item{min-height:1.66em}#stage[data-shape=wide] .page:not(.controls):has(.menu-item:nth-child(8)) .menu-item{min-height:1.56em}#stage[data-shape=wide] .page:not(.controls):has(.menu-item:nth-child(9)) .menu-item{min-height:1.39em}#stage[data-shape=wide] .page:not(.controls):has(.menu-item:nth-child(10)) .menu-item{min-height:1.25em}.touching .page .menu-item{min-height:48px}.page .menu-hint{min-height:2.4em}
 .menu-label{white-space:nowrap}
+.refused{flex:none;font-size:max(.74em,14px);line-height:1.3;color:var(--hot);max-width:36em}
 .sheet .menu-list,.sheet .menu-hint,.sheet [data-do=select]{display:none}
 .covered .art,.covered .foot{visibility:hidden!important}.covered::before{display:none}
 .sheet .body{max-width:calc(var(--u)*100);overflow-y:auto;scrollbar-width:none;flex:0 1 auto;min-height:0}
@@ -288,6 +314,10 @@ const PHONE = `
 #stage[data-shape=landscape] .page h2,#stage[data-shape=landscape] .page .menu-hint{display:none}
 #stage[data-shape=landscape] .pause .deck{left:max(calc(var(--px)*.35),env(safe-area-inset-left),20px);top:calc(var(--u)*5)}#stage[data-shape=landscape] .pause .deck p{margin-top:.5em}
 #stage[data-shape=landscape] .screens>.menu.pause .menu-list{width:min(44vw,20em);gap:6px}#stage[data-shape=landscape] .pause .menu-item{min-height:46px}
+/* On a short deck a slider keeps to one line, or four of them would not fit. */
+#stage[data-shape=portrait][data-deck=short] .kind-slider{flex-wrap:nowrap;padding:0 1em}#stage[data-shape=portrait][data-deck=short] .kind-slider .menu-track{order:0;width:32vw;height:1em}
+/* Held sideways a phone has room for four rows, and most pages have more: two beside each other. */
+#stage[data-shape=landscape] .screens>.menu.page{background:#060709f2}#stage[data-shape=landscape] .screens>.menu.page .menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-content:start;width:100%}#stage[data-shape=landscape] .page .menu-label{white-space:normal;line-height:1.15}#stage[data-shape=landscape] .page .menu-track{width:min(8.26em,17vw)}
 `;
 
 /** Where the picture fills the glass, everything lies on it: controls that let it through and yet stand out from snow and from night, and menus over a shade of it instead of on a panel. */

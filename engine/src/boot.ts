@@ -19,7 +19,7 @@ const far = aside('files', () => ({ inflate: async (b: Uint8Array<ArrayBuffer>):
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; tune?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
   tongue.begin(); tongue.watch = !!tools; // before anything is shown or measured
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = innerWidth; canvas.height = innerHeight;
@@ -60,9 +60,10 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
   const users = new Map<string, number>(); for (const it of Object.values(items)) for (const f of Object.values(it.files)) users.set(f, (users.get(f) ?? 0) + 1);
   const left = gcPack.names.includes('left.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('left.json'))) as string[]) : [];
   if (gcPack.names.includes('known.json')) learn(JSON.parse(new TextDecoder().decode(await gcPack.bytes('known.json'))) as Record<string, string>);
+  const made = gcPack.names.includes('made.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('made.json'))) as AssetSource['made']) : undefined;
   const scenes = gcPack.names.includes('scenes.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('scenes.json'))) as AssetSource['scenes']) : undefined;
   gcPack.inflate = (b) => far('inflate', b.byteLength / 16, () => { const own = b.slice(); return [[own], [own.buffer]]; }).result; // models and lists lie deflated in the file
-  return { items, left, scenes, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
+  return { items, left, made, scenes, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
 }
 
 /** For the command line: steps the game without a screen, and answers questions about it. */
@@ -76,8 +77,8 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
-  const { args = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
-  s.replays = false; s.asPlayer = true; s.args = args;
+  const { args = {}, tune = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
+  s.replays = false; s.asPlayer = true; s.args = args; s.dev.from(tune);
   let tail = 60; const spent = { step: 0, draw: 0 };
   /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
   const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
