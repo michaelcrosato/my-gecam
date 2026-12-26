@@ -304,6 +304,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
   drive: [
     ['engine.set.throttle', 'Accelerate by itself', 'Setting on a phone: the car accelerates without a button.', 26],
     ['engine.set.gears', 'Change gears by itself', 'Setting on a phone.', 26],
+    ['engine.use.reset', 'Back on the road', 'What a button does while the player holds it down: his car is put back on the road, where it last stood well.', 34],
   ],
   fly: [
     ['engine.set.flying', 'Flying help', 'Setting, on or off.', 24],

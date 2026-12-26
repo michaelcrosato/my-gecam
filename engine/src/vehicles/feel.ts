@@ -11,6 +11,8 @@ const RAD = Math.PI / 180, clamp = (x: number, a: number, b: number) => (x < a ?
 export const SOUNDS = { squeal: 'tire_squeal', skid: 'tire_skid', gravel: 'tire_gravel', horn: 'car_horn', truckHorn: 'truck_horn', wail: 'siren_wail', yelp: 'siren_yelp', hilo: 'siren_hilo', crash: 'car_crash', scrape: 'car_scrape', glass: 'glass_break', start: 'car_start' } as const;
 type Sounds = keyof typeof SOUNDS;
 interface Ears { engine: { rpm: number; load: number; stop(): void } | null; loops: Map<Sounds, Playing>; steam: { rate: number; stop(): void } | null; cool: number; marked: Vector3[]; shifts: number }
+/** Slower than this, m/s, a car stands or is stuck: a touch of Reset puts it back on the road. Faster, and on the road, the button has to be held for so many seconds. */
+const SLOW = 30 / 3.6, HOLD = 0.7;
 const LOOSE: Partial<Record<Surface, true>> = { gravel: true, dirt: true, grass: true, sand: true, mud: true, leaves: true, snow: true };
 
 /** What goes with one who drives: how his pad hums, where he looks, his lamp switch, and the places where his car stood well. */
@@ -20,13 +22,15 @@ interface Hands {
   readonly trail: Spot[]; of: Car | null; due: number;
   /** The place Reset last went to, and when: pressed again there, it goes further back. */
   readonly went: { at: number; t: number };
+  /** How long he has been holding Reset, 0 while he does not, and how long he is still told that it has to be held. */
+  wish: number; told: number;
 }
 /** What driving feels, sounds and leaves behind: motors in the pad, engines, tyres, horns, crashes, smoke, marks on the road. */
 export class Feel {
   private v: Vehicles;
   private ears = new Map<Car, Ears>();
   private hands = new Map<unknown, Hands>();
-  private at(who: unknown): Hands { let h = this.hands.get(who); if (!h) this.hands.set(who, (h = { hum: false, look: { yaw: 0, pitch: 0, lean: 0 }, held: 0, flash: 0, jolt: 0, triggers: '', trail: [], of: null, due: 0, went: { at: 0, t: -99 } })); return h; }
+  private at(who: unknown): Hands { let h = this.hands.get(who); if (!h) this.hands.set(who, (h = { hum: false, look: { yaw: 0, pitch: 0, lean: 0 }, held: 0, flash: 0, jolt: 0, triggers: '', trail: [], of: null, due: 0, went: { at: 0, t: -99 }, wish: 0, told: 0 })); return h; }
   constructor(v: Vehicles) { this.v = v; }
 
   private effects: any;
@@ -109,7 +113,14 @@ export class Feel {
     // ---- always a way out: the last place where it stood well
     const T = me.trail, now = (): Spot => ({ x: c.position.x, y: c.position.y, z: c.position.z, h: c.heading, soft: !!LOOSE[b.wheels[0].surface] }); if (me.of !== c) { me.of = c; T.length = 0; T.push(now()); me.due = 0; }
     if ((me.due -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && v > 4 && c.slide < (LOOSE[b.wheels[0].surface] ? 0.6 : 0.2)) { me.due = 1.2; const s = now(), n = T.length; if (n > 1 && apart(T[n - 1], T[n - 2]) < 40) T[n - 1] = s; else T.push(s); if (T.length > 16) T.splice(1, 1); }
-    if (have('reset') && i.pressed('reset') && !who.frozen && who.alive !== false) { if (this.v.time - me.went.t > 1) { if (c.given) me.went.t = this.v.time; else this.back(c, me, cam); inNameOf(g, who, () => g.log('player reset the car')); } } // a double tap is one wish
+    // R lies beside F, and Create beside Square: at speed and on the road one touch must not throw a race away. There it has to be held, and says so. Slow, stuck, beside the road or on his roof he is back at once.
+    let wants = false; if (!have('reset') || who.frozen || who.alive === false) me.wish = me.told = 0;
+    else {
+      if (i.pressed('reset')) { me.wish = 1e-6; me.told = 1.4; } else if (me.wish > 0) me.wish = i.held('reset') ? me.wish + dt : 0;
+      const lost = v < SLOW || b.uy < 0.5 || (b.grounded > 0 && b.wheels.every((w) => w.load <= 0 || LOOSE[w.surface]) && T.some((s) => !s.soft)); wants = me.wish > 0 && (lost || me.wish >= HOLD); me.told = wants ? 0 : me.told - dt;
+      if (me.told > 0) inNameOf(g, who, () => (g.ui as any)?.offer?.('reset', 'Back on the road', me.wish / HOLD));
+    }
+    if (wants) { me.wish = 0; if (this.v.time - me.went.t > 1) { if (c.given) me.went.t = this.v.time; else this.back(c, me, cam); inNameOf(g, who, () => g.log('player reset the car')); } } // a double tap is one wish
     else if (!c.given && b.grounded === 0 && this.v.tick % 30 === 0 && c.position.y < T[T.length - 1].y - 8 && (g.world.ground(c.position.x, c.position.z, c.position.y + 1) as { none?: true }).none) { inNameOf(g, who, () => g.log(`the player's car fell out of the world at ${c.position.x.toFixed(0)}, ${c.position.z.toFixed(0)}: there is no ground. It is back where it last stood.`)); this.back(c, me, cam); }
   }
   /** The last place where it stood well. Firm ground close by comes first: that is the road it came off. On gravel or in snow, gravel and snow will do. */
