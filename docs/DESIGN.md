@@ -267,6 +267,10 @@ message says of which step it speaks.
   for the next ten.
 - **Everybody moves himself**, on foot, at the wheel and at the stick, and says where he is and how often he has pressed what. What he wants of the world he asks for (`Wish`): this used, that hit, seen there
   at that moment, and whoever decides looks where it was then. If the rules change something that is his to say, his place, his light, his fear, it is found after the step and sent to him as an order.
+- **What a guest says is a claim**, for his page may be anybody's. It is granted if it can be true (`grant` in `core/link.ts`, `Weapons.credible`, `meets`, `throws`): he lives, was given what he shoots with and has fired it,
+  is near enough, and a bullet gets there. What he says of himself and of his car is taken in as numbers within their bounds (`credible` of `Player`, `Car`, `Aircraft`), and goes on to the others as this copy's word.
+- **A copy that cannot keep up** lets steps go, who is told after a quarter of a second, who decides after one, and `Delay` follows: so nobody falls behind for good.
+- **The state of a guest** is made his own before the first word (`apart` in `mirror.ts`): no place that the engine keeps, no object under two names. A list says which of its rows have moved. It waits while the messages are full.
 - **A new part of the engine** is told by itself if it says what changes: with `take`/`give` what moves, with `facts`/`learn` what changes seldom, with `tells(g, ...)` what happens once. Better still it is
   worked out on every copy from what is there already, as a race does (`Race.told`). Where will, harm or chance are decided it asks `follows(g)` first.
 - Tests: `tests/shared-lab.ts` plays whole rounds with the hub's own code and network on one clock, two to four real sessions in Node; `./gecam hub` with the finished page. A copy that has built another world
