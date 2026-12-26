@@ -39,8 +39,6 @@ export interface Hooks {
   heard?(data: unknown, from: number, sent: number): void;
   /** Step `n` of play is done: what a shared world has to tell now. */
   tell?(n: number): void;
-  /** Play has begun anew for this player, whose page was loaded again: it knows nothing of what was said once. */
-  back?(from: number): void;
   /** The hub has started the count, and play begins at `now` 0. */
   started?(): void;
   over?(why: string): void;
@@ -164,7 +162,7 @@ export class Round {
    * when a message left, so his 0 lies as far from ours as the least late of them. A machine that is too slow falls behind bit by bit: that is no clock of its own but lateness, which the track knows how to show.
    */
   private here(from: number, t: number, sent: number): number {
-    let c = this.clocks.get(from); if (c && t < c.last - (this.now - c.at > SILENT ? 0 : AGAIN)) { this.tracks.delete(from); c = undefined; this.hooks.back?.(from); }
+    let c = this.clocks.get(from); if (c && t < c.last - (this.now - c.at > SILENT ? 0 : AGAIN)) { this.tracks.delete(from); c = undefined; }
     if (!c) this.clocks.set(from, (c = { last: t, at: 0, off: Infinity, own: null })); c.last = Math.max(c.last, t); c.at = this.now; if (t <= 0) return sent; // he waits for his start, and that is where he stands now
     c.off = Math.min(c.off, sent - t); c.own ??= Math.abs(c.off) > APART; return c.own ? t + c.off : t;
   }
