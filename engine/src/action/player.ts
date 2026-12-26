@@ -470,8 +470,8 @@ export class Player implements PlayerPart {
   private turnTo: number | null = null;
   private fromOutside(m: { x: number; y: number }, look: { yaw: number; pitch: number }, dt: number): { x: number; y: number } {
     const eye = this.g.cam.position, from = Math.atan2(this.position.x - eye.x, -(this.position.z - eye.z)) / RAD, len = Math.min(1, Math.hypot(m.x, m.y)), push = Math.atan2(m.x, m.y) / RAD, holder = (this.g.cam as any).holder as Holder, i = this.g.input as any, sends = !!look.yaw && !!holder.orbit && !(this.outside && i.has('fire'));
-    // A mouse that turns a head by so much sends a crew round by three times that: nobody aims with it, and half a turn has to fit on a desk. How long the lens is does not count either.
-    const turn = look.yaw * (i.device === 'kbm' ? SWING : 1) / (i.lookScale || 1); if (sends) holder.orbit!(-turn, this, i.device === 'pad' ? 0.5 : undefined);
+    // A mouse that turns a head by so much sends a crew round by three times that: nobody aims with it, and half a turn has to fit on a desk. How long the lens is does not count either. An autopilot has nothing in its hands, on whatever machine it plays.
+    const { auto } = this.g, turn = auto ? look.yaw : (look.yaw * (i.device === 'kbm' ? SWING : 1)) / (i.lookScale || 1); if (sends) holder.orbit!(-turn, this, !auto && i.device === 'pad' ? 0.5 : undefined);
     // Up is what it is in the picture when he begins to push, and stays that for as long as he pushes the same way: whoever films may walk round him, and he goes straight on. When he pushes
     // another way he has looked at the picture again; but for a moment after a cut he still thinks of the one before. Whoever turns the camera himself steers with it.
     this.uncut = Math.abs(around(from - this.picture)) > 40 ? 0 : this.uncut + dt; this.picture = from; const up = holder.due == null ? from : holder.due / RAD;
