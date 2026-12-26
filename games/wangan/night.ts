@@ -91,8 +91,8 @@ export function* night(g: Game) {
   g.ui.gauge('gear', () => (rolls() && s.gears === 'hand' ? Math.max(0, car.gear) : null), { label: 'GEAR', side: 'right', warn: () => s.revs });
   g.ui.draw((c, _time, p) => {
     if (!rolls()) return;
-    if (s.phase === 'duel' && s.script) return gapBar(g, c, p, { gap: s.gap(), limit: s.limit(), behind: s.behind(), kmh: car.kmh, draft: car.draft });
-    const { row, speed } = head(g, c, p, car.kmh); if (s.script) { const gap = s.gap(); row(`${Math.abs(Math.round(gap))} m`, -18, undefined, 28); if (gap < 0) row('TO THE RIVAL', 6); else row('RIVAL IS BEHIND', 6); return speed(); }
+    const plain = s.script && !s.shows; if (s.phase === 'duel' && plain) return gapBar(g, c, p, { gap: s.gap(), limit: s.limit(), behind: s.behind(), kmh: car.kmh, draft: car.draft });
+    const { row, speed } = head(g, c, p, car.kmh); if (plain) { const gap = s.gap(); row(`${Math.abs(Math.round(gap))} m`, -18, undefined, 28); if (gap < 0) row('TO THE RIVAL', 6); else row('RIVAL IS BEHIND', 6); return speed(); }
     if (!s.shows) return; const { what, now, of } = s.shows, n = now();        // a challenge counts something else
     if (what === 'go') { row(`${Math.max(0, Math.round(n))} m`, -16, YELLOW, 30); row('TO GO', 8); }
     else if (what === 'gap') { row(`${Math.abs(Math.round(n))} m`, -16, YELLOW, 30); if (n < 0) row('TO THE RIVAL', 8); else row('AHEAD', 8); }

@@ -74,7 +74,7 @@ export const moments: Record<string, Challenge<any>> = {
     watch: (_g, s: Night) => duel(s),
   },
   'needle-work': {
-    kind: 'short', seconds: 75, verb: 'score', goal: 'No rival, much traffic: slip past as closely as you dare', label: 'close passes', target: 6, most: true, args: { duel: '0', traffic: '2.6', alone: 'yes' },
+    kind: 'short', seconds: 75, verb: 'score', goal: 'No rival, much traffic: slip past as closely as you dare', label: 'close passes', target: 6, most: true, args: { duel: '0', traffic: '1.6', alone: 'yes' },
     set: (_g, s: Night) => { s.shows = { what: 'passes', now: () => s.close, of: 6 }; },
     watch: (_g, s: Night) => ({ score: s.close, lost: s.phase === 'over' }),
     autopilot: (_g, s: Night, pad) => needle(s, pad),
