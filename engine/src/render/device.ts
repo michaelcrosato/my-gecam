@@ -36,7 +36,7 @@ export async function openRenderer(canvas: HTMLCanvasElement | OffscreenCanvas, 
   const r = new WebGPURenderer({ canvas: canvas as HTMLCanvasElement, device, antialias: false, alpha: false, reversedDepthBuffer: true } as any);
   await r.init();
   if (!(r.backend as any).isWebGPUBackend) throw new NoWebGpu('three.js did not start on WebGPU.');
-  r.setPixelRatio(1);
+  r.setPixelRatio(1); (r as any).lighting.enabled = false; // our own passes do the light. It is a part of the key of every shader: with it on, whatever is compiled in slices, between two pictures, would be built again when it is drawn
   (r as any).frameAutoUpdate = false; // the engine decides when a new picture starts
   inOneGo((r.backend as any).textureUtils._getPassUtils(), device);
   return r;

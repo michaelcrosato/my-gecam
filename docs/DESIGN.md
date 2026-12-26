@@ -75,6 +75,9 @@ hear and answer. Who adds something that takes long should know:
 - Whoever asks a helper says how long it takes and whose turn it is: 0 somebody waits for it, 1 it takes long and lets everything short pass, 2 nobody misses it yet, as pictures before the first
   one is taken. Work of the second kind takes a breath (`breathe`) between its parts.
 - Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
+- Shaders are built before the first picture for all there is, seen or not, hidden people included (`Engine.warmUp`). Whatever comes into a world that runs already is met right after the next
+  picture (`Engine.welcome`): behind the lens, in the next room or hidden, it is made ready beside the game, and nobody waits when it is seen. What is new and has to be seen at once is the one
+  case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as

@@ -58,6 +58,8 @@ export class SceneSync {
   readonly blobs: Blobs[] = [];
   /** Heads of everybody who is there, `userData.head` of whatever they are part of: recorders may have to hide the faces. */
   readonly heads: Head[] = [];
+  /** Things met for the first time, and people nobody has seen yet, hidden or not: whoever comes into a world that runs already has to be made ready for the card (engine.ts, `welcome`). */
+  readonly fresh: Object3D[] = [];
   private rays: RayTarget;
   private table: MaterialTable;
 
@@ -92,7 +94,7 @@ export class SceneSync {
   owners(): Map<number, Object3D> { const of = new Map<number, Object3D>(); for (const [o, e] of this.entries) if (!e.bones) for (const i of e.ids) of.set(i, o); return of; }
 
   private walk(o: Object3D): void {
-    if (!o.visible) return; if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
+    if (!o.visible) { if (o.userData.person && !o.userData.met) { o.userData.met = true; this.fresh.push(o); } return; } if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
     else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { if (this.pass(o, [(o as any).material]) !== LAYER.solid) this.seeThrough.push(o as Mesh); }
     for (const c of o.children) this.walk(c);
@@ -106,7 +108,7 @@ export class SceneSync {
   private mesh(o: Mesh): void {
     const mats = Array.isArray(o.material) ? o.material : [o.material];
     const n = (o as InstancedMesh).isInstancedMesh ? (o as InstancedMesh).count : 1;
-    if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + Math.max(1, n)) % 0xf0000 || 1; }
+    if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + Math.max(1, n)) % 0xf0000 || 1; this.fresh.push(o); }
     if ((o as SkinnedMesh).isSkinnedMesh) for (const m of mats) m.userData.soft = true;
     const rows = mats.map((m) => this.table.row(m));
     if (this.pass(o, mats) !== LAYER.solid) { this.seeThrough.push(o); return; }
@@ -123,14 +125,18 @@ export class SceneSync {
     } else if (moved(o, e)) { toRow(o.matrixWorld.elements, row); this.rays.move(e.ids[0], row, 0); }
   }
 
+  /** The rigid pieces of a body, one for each bone: made once for everybody who wears it. */
+  private cut(o: SkinnedMesh, mats: Material[]): { id: number; bone: number }[] { let parts = this.pieces.get(o.geometry); if (!parts || parts.some((p) => !this.rays.has(p.id))) this.pieces.set(o.geometry, (parts = skinPieces(o).map((p) => ({ id: this.rays.mesh(p.triangles, mats), bone: p.bone })))); return parts; }
+  /** Makes what rays need of somebody's body before he is seen for the first time. */
+  prepare(root: Object3D): void { root.traverse((o) => { const m = o as SkinnedMesh; if (m.isSkinnedMesh && o.userData.rays !== false && !this.pieces.has(m.geometry)) this.cut(m, Array.isArray(m.material) ? m.material : [m.material]); }); }
+
   private enter(o: Mesh, mats: Material[], rows: number[], n: number): Entry {
     // It is where it is now: compared with nothing, whatever comes in during a game would count as moved in its second picture, and as moving from then on.
     const e: Entry = { seen: this.tick, ids: [], geometry: o.geometry, material: o.material, last: new Float32Array(o.matrixWorld.elements), instanceVersion: -1, count: n, state: stateOf(o) };
     toRow(o.matrixWorld.elements, row);
     if ((o as SkinnedMesh).isSkinnedMesh) {
       const s = o as SkinnedMesh;
-      let parts = this.pieces.get(o.geometry);
-      if (!parts || parts.some((p) => !this.rays.has(p.id))) this.pieces.set(o.geometry, (parts = skinPieces(s).map((p) => ({ id: this.rays.mesh(p.triangles, mats), bone: p.bone }))));
+      const parts = this.cut(s, mats);
       e.bones = parts.map((p) => ({ bone: s.skeleton.bones[p.bone], toBone: new Matrix4().multiplyMatrices(s.skeleton.boneInverses[p.bone], s.bindMatrix) }));
       e.ids = parts.map((p) => this.rays.add(p.id, rows, row, 0));
       return e;

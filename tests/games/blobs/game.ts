@@ -18,10 +18,11 @@ export default game({
     if (what === 'behind') g.world.add(new THREE.Mesh(new THREE.BoxGeometry(2, 1, 0.2), grey), { at: [0, 0.5, -1] });
     if (what === 'gone') g.world.add(new THREE.Mesh(new THREE.BoxGeometry(3, 2.6, 0.2), grey), { at: [0, 1.3, -1] });
     if (what === 'two') g.people.add(as === 'blobs' ? 'soft' : id, { at: [0.25, -3.4], facing: 180 });
+    const knot = () => new THREE.Mesh(new THREE.TorusKnotGeometry(0.3, 0.1), new THREE.MeshPhysicalMaterial({ color: '#aa3311', vertexColors: false, roughness: 0.3, clearcoat: 1, side: 2 })), pane = () => new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshPhysicalMaterial({ color: '#ccddcc', transmission: 1, transparent: true, opacity: 0.3, roughness: 0 }));
     // Behind the lens at first: himself, one who is a model, and a thing of a kind that nothing else here is; a creature that nobody can see until it comes, and a pane of glass. Or a crowd, and a second picture of it.
-    const late = what === 'late' ? [p, g.people.add('man_denim_jacket', { at: [1, 6] }), g.world.add(new THREE.Mesh(new THREE.TorusKnotGeometry(0.3, 0.1), new THREE.MeshPhysicalMaterial({ color: '#aa3311', vertexColors: false, roughness: 0.3, clearcoat: 1, side: 2 })), { at: [-1, 1, 6] }), g.people.add('creature_tall', { at: [2, -2.5], facing: 180 }), g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(0.8, 0.8), new THREE.MeshPhysicalMaterial({ color: '#ccddcc', transmission: 1, transparent: true, opacity: 0.3, roughness: 0 })), { at: [0, 1.4, 6] })] : []; if (what === 'late') { p.position.set(0, 0, 6); (late[3] as typeof p).object.visible = false; }
+    const late = what === 'late' ? [p, g.people.add('man_denim_jacket', { at: [1, 6] }), g.world.add(knot(), { at: [-1, 1, 6] }), g.people.add('creature_tall', { at: [2, -2.5], facing: 180 }), g.world.add(pane(), { at: [0, 1.4, 6] })] : []; if (what === 'late') { p.position.set(0, 0, 6); (late[3] as typeof p).object.visible = false; }
     if (what === 'crowd') { p.position.set(30, 0, 30); g.people.crowd({ area: { from: [-2.5, -4.5], to: [2.5, -1.5] }, count: 12, doing: 'stand', ids: [as === 'blobs' ? 'soft' : id] }); g.cam.inset({ size: 0.4 }).tripod([1.2, 1.5, 1.4], [0, 1, -3]); }
-    g.cam.tripod([0, 1.4, 1.6], [0, 1, -2]); return { p, late };
+    g.cam.tripod([0, 1.4, 1.6], [0, 1, -2]); return { p, late, kinds: { knot, pane } };
   },
   autopilot() {},
 });

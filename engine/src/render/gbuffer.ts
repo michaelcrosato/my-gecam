@@ -98,8 +98,8 @@ export class GBuffer {
   }
 
   render(scene: Scene, camera: Camera): void { this.within(() => this.renderer.render(scene, camera)); }
-  /** Builds every pipeline up front, so nothing stutters when it first appears. */
-  compile(scene: Scene, camera: Camera): Promise<unknown> { return everywhere(scene, () => this.within(() => (this.renderer as any).compileAsync(scene, camera))); }
+  /** Builds every pipeline up front, so nothing stutters when it first appears: of all there is, or only `of` this. */
+  compile(scene: Scene, camera: Camera, of: Object3D = scene): Promise<unknown> { return everywhere(of, () => this.within(() => (this.renderer as any).compileAsync(of, camera, scene))); }
   /** What the card calls the textures above: for passes that draw into them and are prepared before there is a picture. */
   get formats(): Formats { return { albedo: 'rgba8unorm-srgb', normal: 'rgb10a2unorm', glow: this.emissive.type === HalfFloatType ? 'rgba16float' : 'rg11b10ufloat', velocity: 'rg16float', id: 'r32uint', depth: 'depth32float' }; }
   resize(width: number, height: number): void { this.target.setSize(width, height); }
