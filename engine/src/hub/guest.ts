@@ -76,7 +76,7 @@ export class Follower extends World {
     this.n = n; const now = n * DT, { run, events } = this, t = (this.shown = Math.max(this.shown, now - this.delay.back(now))); while (events.length && events[0]![0] * DT <= t) { const e = events.shift()!; this.trust(() => this.happens(e)); }
     for (const m of this.others.values()) if (!m.p.gone) m.give(now);
     for (const x of this.tracks.values()) {
-      const thing = x.rests ? null : run.things!.get<Any>(TOLD[x.kind].kind, x.n); if (!thing || (TOLD[x.kind].kind === 'vehicle' && this.moves(thing))) continue; const at = x.track.view(now); if (!at) continue;
+      const thing = x.rests ? null : run.things!.get<Any>(TOLD[x.kind].kind, x.n); if (!thing || (TOLD[x.kind].kind === 'vehicle' && this.moves(thing))) continue; const at = TOLD[x.kind].kind === 'vehicle' ? this.carried(thing, x.track, now) : x.track.view(now); if (!at) continue;
       if (x.kind === 'thing' || x.kind === 'mesh' || x.kind === 'lamp') { (run.world as Any).bodies.forget(thing); if (!thing.parent) run.scene.add(thing); putAt(thing, at); thing.visible = at[7]! > 0.5; } else thing.give(at, DT); // what falls here by itself lies where it is said to lie
       if (TOLD[x.kind].kind !== 'vehicle' && t - x.track.last > 0.3) x.rests = true; // it stands there until it is told of again
     }
@@ -95,7 +95,7 @@ export class Follower extends World {
     state: (c: unknown) => this.learn.into(this.state, c),
     wheel: (seat: number, w: string, k: number, his: number, at: number[] | null) => {
       const m = this.others.get(seat), c = w ? this.run.things!.by(w) as Car | null : null; if (m) { m.k = k; return; } if (seat !== this.me.n) return; this.wheel = { k, mine: his === 1 }; if (!c) return;
-      const x = this.track(kindOf(c), this.run.things!.of(c), this.delay); if (at) x.begin(this.shown, at); const now = x.newest && (at || c.given) ? x.view(this.n * DT) : null; if (now && his) c.give(now, DT); // from where it is by now he drives on
+      const x = this.track(kindOf(c), this.run.things!.of(c), this.delay); if (at) x.begin(this.shown, at); const now = x.newest && (at || (c.given && !this.rides.has(c))) ? x.view(this.n * DT) : null; if (now && his) c.give(now, DT); if (his) this.rides.delete(c); // from where he sees it by now he drives on
     },
     order: (seat: number, o: Any) => { if (seat === this.me.n && o && typeof o === 'object') this.order(o); },
     say: (who: Plain, text: Plain, o: Plain) => (this.learn.value(who) as Any)?.say?.(String(this.learn.value(text)), this.learn.value(o) ?? {}),
