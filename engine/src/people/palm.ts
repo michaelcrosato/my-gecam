@@ -19,5 +19,5 @@ export function palmOf(p: Prototype): HandSkin {
   // Somebody made of blobs has skin where the blobs of his hand are; they stand with the arm held out already, but on their feet: these joints hang from the hips.
   const root = p.blobs?.at; for (let i = 0; i < (p.blobs?.cloud.n[0] ?? 0); i++) { const q = blobAt(p.blobs!.cloud, i); let own = 0; for (let k = 0; k < 4; k++) if (q.joints[k] >= wrist && q.joints[k] <= last) own += q.weights[k]; if (own < 0.7 || q.alpha < 0.4) continue; pos.push(...q.place.map((x, k) => x - root![k] + sk.P[k])); joint.push(...q.joints); weight.push(...q.weights); }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(joint), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(weight), 4));
-  const hand = new HandSkin(g, JOINTS.map((n, i) => ({ name: n.startsWith('right') ? n.slice(5) : '-', at: at[i] }))); if (p.blobs) hand.whose = p.id; palms.set(p, hand); return hand;
+  const hand = new HandSkin(g, JOINTS.map((n, i) => ({ name: n.startsWith('right') ? n.slice(5) : '-', at: at[i] }))); hand.whose = p.id; palms.set(p, hand); return hand;
 }

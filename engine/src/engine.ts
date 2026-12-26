@@ -1,5 +1,5 @@
 import { modelDirection, modelPosition, modelRadius, modelScale, modelViewPosition, modelWorldMatrix } from 'three/tsl';
-import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import { Frustum, Group, Matrix4, type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
@@ -58,7 +58,7 @@ const holds = new WeakMap<Engine, Map<object, (dt: number) => void>>();
 /** What a machine that cannot keep up works with, and what is enough for a picture that is small on the screen. That one may grow again, so it knows the world as well as a large one does. */
 const SMALL: Lit = { size: [480, 324], quality: { ...LIGHT_QUALITY.low, cacheCells: LIGHT_QUALITY.high.cacheCells } };
 /** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
-const _to = new Vector3();
+const _to = new Vector3(), _seen = new Frustum(), _lens = new Matrix4();
 const quiet = (s: Scene): Scene => { s.matrixWorldAutoUpdate = false; return s; };
 
 /**
@@ -224,8 +224,24 @@ export class Engine {
 
   /** A world is being made: nobody looks at it before it stands. */
   opening = false;
-  /** This comes into the world being made. The trees in which rays look for it are begun beside the page's thread. */
-  expect(o: Object3D): void { if (this.opening) this.sync.expect(o); }
+  /**
+   * This comes into the world and will be drawn soon. While the world is being made, the trees in which rays look for it are begun beside the page's thread. In a world that runs already all the
+   * card needs of it is made beside the game, hidden or not: done when it may be shown without anybody having to wait for it.
+   */
+  expect(o: Object3D): Promise<void> { if (this.opening) this.sync.expect(o); return this.opening || !this.tick || this.still ? Promise.resolve() : new Promise((done) => this.coming.push({ o, done })); }
+  private coming: { o: Object3D; done: () => void }[] = [];
+  /**
+   * Makes whoever has come into a running world ready for the card, right after a picture: what was in that one has been built on the spot, there was no time. The others have some, behind the lens, in the
+   * next room or hidden, and must not make the game stand still when they are seen. They count as there while three.js gathers what to compile, which it does before it waits for the first time.
+   */
+  private welcome(): void {
+    const asked = this.coming.splice(0), { view } = this.panes[0]!, { camera } = view, all = new Set(asked.map((x) => x.o)); _seen.setFromProjectionMatrix(_lens.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse), camera.coordinateSystem, (camera as any).reversedDepth);
+    for (const o of this.sync.fresh.splice(0)) if (!(o as Mesh).isMesh || (o.frustumCulled && !_seen.intersectsObject(o))) all.add(o); const list = [...all].filter((o) => o.parent), back: Object3D[] = [], bag = new Group(), r = this.renderer as any;
+    if (!list.length) { for (const x of asked) x.done(); return; } for (const o of list) for (let p: Object3D | null = o; p; p = p.parent) if (!p.visible) { p.visible = true; back.push(p); }
+    for (const o of list) { o.updateWorldMatrix(true, true); this.sync.dress(o); this.sync.prepare(o); } bag.children = list; bag.matrixWorldAutoUpdate = false; r.calm = r.unmoved = true; // they stay where they are: the bag only holds them out
+    const work = [view.gbuffer.compile(this.scene, camera, bag), view.layer.compile(this.scene, camera, bag)]; r.calm = false; for (const p of back) p.visible = false;
+    void Promise.all(work).catch(() => {}).then(() => { for (const x of asked) x.done(); });
+  }
   /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. `between`: what else has to come before it goes on. */
   async piecemeal<T>(next: () => IteratorResult<unknown, T>, between?: () => Promise<void>): Promise<T> {
     this.stops = true;
@@ -298,7 +314,7 @@ export class Engine {
   get due(): boolean { return this.pictureDebt >= 1 - 1e-6; }
 
   /** Records one picture with the main camera (and any extra ones) and shows it. */
-  draw(): Promise<void> { this.follow(); this.frames(); return this.take(); }
+  draw(): Promise<void> { this.follow(); this.frames(); const taken = this.take(); if (!this.opening && this.sync.fresh.length + this.coming.length) this.welcome(); return taken; }
   /** What everybody does once per picture, before it is taken. */
   private frames(): void { this.pictureDebt = Math.min(this.pictureDebt - 1, 1); for (const s of this.systems.values()) s.frame?.(1 / this.view.model.rate); }
   private take(): Promise<void> {
@@ -423,7 +439,7 @@ export class Engine {
     if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
   }
   /** The world stands, or could not be made: nothing is hurried on any more. */
-  opened(): void { this.opening = false; dismiss(); this.compiling = null; }
+  opened(): void { this.opening = false; dismiss(); this.compiling = null; this.sync.fresh.length = 0; for (const x of this.coming.splice(0)) x.done(); }
 
   /** Empties the world for a new run. Loaded library things stay loaded. */
   reset(seed: number): void {

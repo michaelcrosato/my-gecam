@@ -165,13 +165,14 @@ interface Shown {
 export class Ghosts {
   private g: GameRun; private round: Round;
   private all = new Map<number, Shown>();
-  private said = '';
+  /** What was said last of how he looks; somebody has asked since; and when that was last answered, and looked at at all. By the round's clock: the world of whoever is done stands still, and he is still seen. */
+  private said = ''; private asked = false; private answered = -Infinity; private looked = -Infinity;
   private was = { at: new Vector3(NaN, 0, 0), t: 0, area: 0, rides: null as Vehicle | null, q: new Quaternion() };
   constructor(g: GameRun, round: Round) {
     this.g = g; this.round = round; round.follow(SHAPE, SIZE); const mine = this.read(this.look());
     // All of them stand there before the first picture, or their shaders would be built in the middle of the race. They look as the player himself does, or as `body` says of each, until they say otherwise.
     for (const p of round.players) if (p.id !== round.me) this.all.set(p.id, this.make(p, this.player?.person ? mine : { ...mine, as: this.body(p.id) }));
-    if (!mine.ride) this.rack = this.shelf(); g.engine.use('ghosts', this, 12); this.tell();
+    if (!mine.ride) this.rack = this.shelf(); g.engine.use('ghosts', this, 12); round.say({ k: 'who' }); this.tell();
   }
   /** Everything somebody here may take into his hands is drawn once with the first pictures, unseen: in the middle of the race the card would stop for it. */
   private rack: Group | null = null;
@@ -191,15 +192,20 @@ export class Ghosts {
     const { items } = this.g.assets.source, own = this.g.spec.hub?.as; if (own) return own;
     const all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.g.assets.has(id) && !items[id].data?.child && !items[id].data?.fur && !/creature/.test(id)); return all.length ? all[n % all.length]! : null;
   }
-  /** Another page was loaded again, and knows of nobody what he looks like: everything is said once more. */
-  again(): void { this.said = ''; }
-  private tell(): void { const l = this.look(), said = JSON.stringify(l); if (said === this.said) return; this.said = said; this.round.say({ k: 'look', ...l }); }
+  /**
+   * Says what he looks like when that is new, or when somebody has asked, but answers once a second at most. Every page asks when it begins: one that was loaded again, in the middle of the race or while it is
+   * being counted down, has heard nothing of what was said before.
+   */
+  private tell(): void {
+    const { now } = this.round; if (this.asked && !(now - this.answered < 1)) { this.asked = false; this.answered = now; this.said = ''; }
+    const l = this.look(), said = JSON.stringify(l); if (said === this.said) return; this.said = said; this.round.say({ k: 'look', ...l });
+  }
 
   /** Where he is and what he does, 30 times a second. */
   state(): number[] | null {
     const g = this.g, p = this.player; if (!p || (p as any).mode === 'none') return null; const { was } = this, v = p.vehicle as any, t = g.engine.tick, at_ = v ? v.position : p.position, vel = v ? v.velocity : p.velocity;
     // Put somewhere else, into a car or out of one: there is no way in between.
-    const far = at.copy(at_).sub(was.at).length(); if (v !== was.rides || far > 1.5 + (vel.length() + 3) * ((t - was.t) / 60) * 2) was.area = (was.area + 1) % 1000; was.at.copy(at_); was.t = t; was.rides = v; if (t % 30 < 2) this.tell();
+    const far = at.copy(at_).sub(was.at).length(); if (v !== was.rides || far > 1.5 + (vel.length() + 3) * ((t - was.t) / 60) * 2) was.area = (was.area + 1) % 1000; was.at.copy(at_); was.t = t; was.rides = v; if (!(this.round.now - this.looked < 0.5)) { this.looked = this.round.now; this.tell(); }
     const moves = t !== this.stood; this.stood = t; const [vx, vy, vz] = moves ? [vel.x, vel.y, vel.z] : [0, 0, 0];
     if (!v) return [at_.x, at_.y, at_.z, vx, vy, vz, p.heading, p.pitch, 0, p.crouching ? 1 : 0, 0, (p.torch.on ? F.light : 0) | (p.aiming ? F.aims : 0) | (p.grounded ? 0 : F.flies) | (p.alive ? 0 : F.down), was.area];
     const q = turn.copy(v.object.quaternion); if (q.dot(was.q) < 0) q.set(-q.x, -q.y, -q.z, -q.w); was.q.copy(q); // q and -q are the same attitude, but not the way between them
@@ -218,11 +224,11 @@ export class Ghosts {
     const as = look.as && items[look.as]?.kind === 'person' && g.assets.has(look.as) ? look.as : this.body(n); return as ? new Walker(g, look, as, h, n) : null;
   }
   /**
-   * Another copy says what its player looks like. It is somebody else's page, and he can make it say anything: what counts is a person, a car or a thing for the hand that this page has.
+   * Another copy says what its player looks like, or asks. It is somebody else's page, and he can make it say anything: what counts is a person, a car or a thing for the hand that this page has.
    * It is done with the next picture, and nobody is built more often than every two seconds, whatever comes in.
    */
   heard(d: unknown, from: number): void {
-    const m = d as Record<string, unknown>, s = this.all.get(from); if (m.k === 'look' && s) s.next = this.read(m);
+    const m = d as Record<string, unknown>, s = this.all.get(from); if (m.k === 'who') this.asked = true; else if (m.k === 'look' && s) s.next = this.read(m);
   }
   private read(m: { [K in keyof Look]?: unknown }): Look {
     const { g } = this, { items } = g.assets.source, one = (v: unknown, kind: string): string | null => (typeof v === 'string' && Object.hasOwn(items, v) && items[v]!.kind === kind && g.assets.has(v) ? v : null), thing = (v: unknown): string | null => (typeof v === 'string' && holdable(g, v) ? v : null);

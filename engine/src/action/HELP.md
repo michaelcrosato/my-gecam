@@ -27,7 +27,7 @@ g.player.torch = { on: true, battery: 1, drain: 1 / 480, at: 'camera' };   // or
 g.player.hurt(30, from);  g.player.warp([2, -8], 90);  g.player.frozen = true;  g.player.fear = 0.8;  g.player.lean = 1;   // fear: trembling, fades
 g.player.position  .heading  .pitch  .speed  .health  .alive  .crouching  .lean  .head  .chest  .looking(3)?.object  .person  .vehicle  .carry   // carry: your own list of strings
 ```
-**usable** takes an object, a person or a place. The prompt shows within `reach` metres, less than 57 degrees off the way the player faces, up to 2.2 m higher or lower,
+**usable** takes an object, a person or a place, and is gone with it. The prompt shows within `reach` metres, less than 57 degrees off the way the player faces, up to 2.2 m higher or lower,
 while `when` says so; the best placed one wins. `hold: 2`: the button must be held for 2 s, and the prompt says so. Works from a car too. Doors of generated houses bring their own.
 **What one sees.** Without `as`: two forearms and what they hold; no legs, shadow or reflection, and nothing at all with empty hands. With `as` (any person): own arms and gun from
 'chest' and 'head' (there along the sights), own shadow and reflection, and others can film you. `sleeves` for the two forearms: shirt (default) bare jacket desert woodland olive black
