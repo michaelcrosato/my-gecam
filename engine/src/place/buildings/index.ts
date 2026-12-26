@@ -33,7 +33,7 @@ declare module '../../contract.ts' {
     office(o?: ShopOptions): BuiltHouse;
     warehouse(o?: ShopOptions): BuiltHouse;
     /** Garden centre with glasshouse and tables of plants. */
-    gardenCentre(o?: ShopOptions): BuiltHouse;
+    gardenCentre(o?: ShopOptions & { /** Two parked before it. Default true; false saves 0.9 MB in the finished page of a game that never sees its front. */ cars?: boolean; /** Counter, shelves, office and store room. Default true; false where nobody goes in: the glasshouse keeps its plants. */ inside?: boolean }): BuiltHouse;
   }
 }
 export type { BuiltHouse, CabinOptions, Door, DesertTownOptions, DoorSpec, HouseOptions, RoomInfo, RoomsOptions, RowhouseOptions, ShopOptions, State, Street, StreetOptions, TownOptions };
