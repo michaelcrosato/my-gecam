@@ -49,7 +49,8 @@ struct Frame {
   white: f32, time: f32, fogDensity: f32, rescale: f32, // luminance (cd/m2) shown as 1.0; every light buffer is stored divided by it
   sunDir: vec4f,                                  // to the sun; w = tan of its angular radius
   sunE: vec4f,                                    // lux on a facing surface; w = 1 if there is one
-  skyZ: vec4f, skyH: vec4f,
+  skyZ: vec4f,
+  skyH: vec4f,                                    // light of the sun from around its disc: share, how far it spreads (radians), and of that the share that spreads further, and how far
   grid: array<vec4f, 4>,                          // light grid levels: first cell (whole numbers), cell size
   cache: vec4f,                                   // cell size, distance per level step, -, -
   opt: vec4u,                                     // free switches for experiments
@@ -314,11 +315,14 @@ const CANDIDATES = $CANDIDATESu;
 @group(2) @binding(4) var outDiff: texture_storage_2d<rgba16float, write>;
 @group(2) @binding(5) var outSpec: texture_storage_2d<rgba16float, write>;
 const NEIGHBOURS = $NEIGHBOURSu;
+/// How far the surface has turned from one pixel to the next, squared; 0 where something else begins.
+fn turned(q: vec2i, s: Surface) -> f32 { if (any(q >= vec2i(frame.size))) { return 0.0; } let g = textureLoad(gSurf, q, 0); if (g.x == 0u || (g.z & 0xffffu) != s.mat || abs(bitcast<f32>(g.x) - s.dist) > 0.03 * s.dist) { return 0.0; } let t = octDecode(g.y) - s.n; return dot(t, t); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= frame.size)) { return; }
   let px = vec2i(id.xy); let i = id.y * frame.size.x + id.x; let g = textureLoad(gSurf, px, 0);
   if (g.x == 0u) { outRes[i] = vec4u(0u); textureStore(outDiff, px, vec4f(0.0)); textureStore(outSpec, px, vec4f(0.0)); return; }
   let d = pixelRay(px); let a = textureLoad(gAlbedo, px, 0).xyz; let s = unpackSurface(g, a * a, frame.pos.xyz, d); var seed = seedOf(id.xy, frame.frame, 2u);
+  var wide = s; let share = lampShare(s.rough); if (share > 0.0) { wide.rough = sqrt(sqrt(pow(s.rough, 4.0) + clamp(0.318 * (turned(px + vec2i(1, 0), s) + turned(px + vec2i(0, 1), s)) - 2e-5, 0.0, 0.18))); }
   var r = unpackRes(inRes[i]); var diff = vec3f(0.0); var spec = vec3f(0.0); var hitT = 0.0;
   if (frame.lightCount > 0u) {
     var ph = lampValue(s, -d, r.light, r.uv); var tot = r.m * ph * r.w; var m = r.m; var pick = -1; var at: array<vec2i, NEIGHBOURS>; var ms: array<f32, NEIGHBOURS>; let base = rnd(&seed) * 6.2832;
@@ -337,15 +341,15 @@ const NEIGHBOURS = $NEIGHBOURSu;
     r.w = select(0.0, tot * own / (z * ph), ph > 0.0 && z > 0.0); r.m = m;
     if (r.w > 0.0) {
       let ls = sampleLight(r.light, unpack2x16unorm(r.uv), s.pos);
-      if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) { let c = shadeSample(s, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = ls.dist; } else { r.w = 0.0; }
+      if (visible(s, ls, pcg(r.uv ^ (r.light * 2654435769u)))) { let c = shadeSample(wide, -d, ls); diff = c.diff * r.w; spec = c.spec * r.w; hitT = ls.dist; } else { r.w = 0.0; }
     }
   }
   r.w = sane(r.w); r.m = sane(r.m); outRes[i] = packRes(r);
   if (frame.sunE.w > 0.0) {
-    let f = basis(frame.sunDir.xyz); let u = rnd2(&seed); let an = 6.2832 * u.y; let l = normalize(frame.sunDir.xyz + (f[0] * cos(an) + f[1] * sin(an)) * (sqrt(u.x) * frame.sunDir.w));
-    let ls = LightSample(l, 1e9, frame.sunE.xyz); let c = shadeSample(s, -d, ls); if (luma(c.diff) > 0.0 && !traceAny(leaveTo(s, l), l, 0.0, 1e9, seed)) { diff += c.diff; spec += c.spec; }
+    let f = basis(frame.sunDir.xyz); let u = rnd2(&seed); let an = 6.2832 * u.y; let l = normalize(frame.sunDir.xyz + (f[0] * cos(an) + f[1] * sin(an)) * select(sqrt(u.x) * frame.sunDir.w, min(-select(frame.skyH.y, frame.skyH.w, rnd(&seed) < frame.skyH.z) * log(max(rnd(&seed) * rnd(&seed), 1e-6)), 0.35), rnd(&seed) < frame.skyH.x));
+    let ls = LightSample(l, 1e9, frame.sunE.xyz); let c = shadeSample(wide, -d, ls); if (luma(c.diff) > 0.0 && !traceAny(leaveTo(s, l), l, 0.0, 1e9, seed)) { diff += c.diff; spec += c.spec; }
   }
-  diff = sane3(diff); spec = sane3(spec);
+  spec *= share / max(lampShare(wide.rough), 1e-3) * step(1e-4, share) + step(share, 1e-4); diff = sane3(diff); spec = sane3(spec);
   // Fireflies: nothing brighter than 64 times white survives.
   let k = min(1.0, 64.0 / max(luma(diff), 1e-6)); let ks = min(1.0, 64.0 / max(luma(spec), 1e-6)); textureStore(outDiff, px, vec4f(diff * k, hitT)); textureStore(outSpec, px, vec4f(spec * ks, hitT));
 }
@@ -473,7 +477,7 @@ fn bounceEmission(s: Surface) -> vec3f { let m = mats[s.mat]; return select(sele
       let far = select(smoothstep(1.0, 2.5, h.t / size), 0.0, burst);
       L = bounceEmission(q) + q.albedo * (mix(direct, c.direct, trust * far) + mix(ind, c.indirect, trust));
     }
-    L *= (1.0 + thin) * lets * min(1.0, 16.0 / max(luma(L), 1e-6)); sum += vec4f(L, t);
+    L *= (1.0 + thin) * lets * min(1.0, 16.0 / max(luma(L), 1e-6)); sum += vec4f(L, 1.0 / clamp(t, 0.02, 3.0));
   }
   textureStore(outGi, id.xy, sane4(sum / $GI_SPP.0));
 }
@@ -585,13 +589,17 @@ const R = $KERNEL_R;
   // Sharp mirrors stay sharp: narrow the filter with roughness and with how near the mirrored thing is.
   reach = clamp(s.rough * 5.0 * mix(0.35, 1.0, clamp(mc.w / (mc.w + s.dist) * 2.0, 0.0, 1.0)), 0.0, 1.0); if (reach * 4.0 < f32(STEP) * 0.5) { textureStore(dst, px, c); return; }
 #endif
+  var close = 0.0;
+#if NEAR
+  close = 8.2 * pow(max(mc.w - 0.34, 0.0), 2.0);
+#endif
   var sum = c.xyz; var w = 1.0; var sv = c.w; let kern = array<f32, 3>(1.0, 0.6667, 0.1667);
   for (var y = -R; y <= R; y++) { for (var x = -R; x <= R; x++) {
     if (x == 0 && y == 0) { continue; }
     let q = px + vec2i(x, y) * STEP; if (any(q < vec2i(0)) || any(q >= size)) { continue; }
     let f = min(q * DIV, lim); let qg = textureLoad(gSurf, f, 0); if (qg.x == 0u) { continue; } let e = textureLoad(src, q, 0);
     let p = frame.pos.xyz + pixelRay(f) * bitcast<f32>(qg.x);
-    let k = kern[abs(x)] * kern[abs(y)] * pow(max(0.0, dot(octDecode(qg.y), s.n)), $NORMAL_POW) * exp(-abs(dot(p - s.pos, s.n)) * kz - abs(luma(e.xyz) - lc) * kl) * reach;
+    let k = kern[abs(x)] * kern[abs(y)] * pow(max(0.0, dot(octDecode(qg.y), s.n)), $NORMAL_POW) * exp(-abs(dot(p - s.pos, s.n)) * kz - abs(luma(e.xyz) - lc) * kl - close * dot(p - s.pos, p - s.pos)) * reach;
     sum += e.xyz * k; sv += e.w * k * k; w += k;
   } }
   textureStore(dst, px, vec4f(sum / w, sv / (w * w)));
@@ -601,6 +609,7 @@ const R = $KERNEL_R;
 // Puts the pieces together: albedo x (direct + bounced light) + highlights + reflections + glow. Output is luminance / white.
 #include "lite"
 #include "brdf"
+#include "material"
 @group(2) @binding(0) var gSurf: texture_2d<u32>;
 @group(2) @binding(1) var gAlbedo: texture_2d<f32>;
 @group(2) @binding(2) var gEmit: texture_2d<f32>;
@@ -623,6 +632,7 @@ const R = $KERNEL_R;
     e = select(near, e / max(w, 1e-5), w > 1e-3);
     let env = envBrdf(f0Of(s), s.rough, max(dot(s.n, -d), 0.0)); let r = textureLoad(refl, px, 0);
     c += diffuseOf(s) * (textureLoad(direct, px, 0).xyz + e) + textureLoad(spec, px, 0).xyz + env * mix(r.xyz, e, smoothstep(0.42, 0.6, s.rough));
+    let fur = mats[s.mat].sheen; if (fur > 0.0) { c += e * sqrt(s.albedo) * (fur * 0.36 * (0.03 + 0.63 * pow(1.0 - max(dot(s.n, -d), 0.0), 3.3))); }
   }
   textureStore(outC, px, vec4f(c, 1.0));
 }

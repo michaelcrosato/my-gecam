@@ -101,6 +101,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   if (m == 0u || z > 1e8) {
     let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; let half = vec2f(textureDimensions(veil)); let v = textureSampleLevel(veil, smp, (vec2f(px) * 0.5 + 0.25) / half, 0.0); var L = seen(d, v);
     if (cu.disc.x > 0.0 && dot(d, cu.key.xyz) > cu.disc.w) { L += cu.disc.rgb * select(v.w * v.w * v.w, 1.0, frame.skyZ.x > 0.0); }
+    if (frame.skyH.x > 0.0 && dot(d, cu.key.xyz) > 0.93) { let h = frame.skyH; let r = acos(min(dot(d, cu.key.xyz), 1.0)); L += frame.sunE.xyz * (h.x / 6.2832 * ((1.0 - h.z) / (h.y * h.y) * exp(-r / h.y) + h.z / (h.w * h.w) * exp(-r / h.w) * smoothstep(0.93, 0.95, cos(r))) * v.w * v.w * v.w); }
     textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 1e6)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0)); return;
   }
   let g = textureLoad(nNormal, px, 0); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let t = max(-n.z, 0.0); n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0); n = normalize(n);
@@ -224,7 +225,7 @@ export class Lighting {
     make('dir temporal', 'temporal', { CLAMP_R: 2, CLAMP_K: '1.2', MAXN: q.directFrames.toFixed(1) });
     make('gi temporal', 'temporal', { DIV: q.giDiv, CLAMP_R: 2, CLAMP_K: '1.5', MAXN: q.giFrames.toFixed(1) });
     for (let i = 0; i < q.directPasses; i++) make('dir wave ' + i, 'atrous', { KERNEL_R: 1, SIGMA_L: '2.5', NORMAL_POW: '64.0' }, { STEP: 1 << i });
-    for (let i = 0; i < q.giPasses; i++) make('gi wave ' + i, 'atrous', { DIV: q.giDiv, KERNEL_R: 2, SIGMA_L: '5.0', NORMAL_POW: '24.0' }, { STEP: 1 << i });
+    for (let i = 0; i < q.giPasses; i++) make('gi wave ' + i, 'atrous', { DIV: q.giDiv, KERNEL_R: 2, SIGMA_L: '5.0', NORMAL_POW: '24.0', NEAR: true }, { STEP: 1 << i });
     if (q.reflections) {
       make('reflections', 'reflect');
       make('refl temporal', 'temporal', { SPEC: true, CLAMP_R: 1, CLAMP_K: '1.5', MAXN: q.reflFrames.toFixed(1) });
@@ -301,7 +302,7 @@ export class Lighting {
     const k = sky.keyDir, E = sky.keyLux;
     fd.set([k.x, k.y, k.z, Math.tan(sky.keyRadius), E[0], E[1], E[2], E[1] > 0 ? 1 : 0], 44);
     for (let l = 0; l < 4; l++) { const s = this.lampCell * 2.5 ** l; for (let a = 0; a < 3; a++) fd[60 + l * 4 + a] = Math.floor(e[12 + a] / s) - [8, 4, 8][a]; fd[63 + l * 4] = s; }
-    fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows; fd[55] = f.heat ?? 0;
+    fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows; fd[55] = f.heat ?? 0; fd[56] = sky.halo; fd[57] = 0.012; fd[58] = 0.35; fd[59] = 0.055;
     fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28;
     fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near; fu[83] = lamps.flash ? 1 : 0;
     this.gpu.device.queue.writeBuffer(this.fb, 0, fd);
