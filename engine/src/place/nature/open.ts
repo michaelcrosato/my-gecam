@@ -49,7 +49,7 @@ export class Open extends Planter {
   readonly bright: number;
 
   constructor(g: Game, name: string, o: { size: number; far: number; seed: number; shape: GroundOptions['shape']; paths?: { points: P2[]; width: number }[]; streams?: { points: P2[]; width: number }[]; floor: FloorSheets; wear: (x: number, z: number, g: Ground) => [number, number, number, number]; leaf: string[]; bark: string[]; surface: (x: number, z: number, g: Ground) => Surface; stone?: string; moss?: number; cells?: number; bright?: number; /** Resolution of the barks, and how dark they are. */ barkSize?: number; dark?: number; /** Metres left to where one can walk no farther, the fence that stands there (as far down as `deepest`), and how much of his pace a place leaves whoever walks. */ end: Left; fence: FenceKind; deepest?: number; hold?: (x: number, z: number) => number }) {
-    super(g, new Random(1).fork(`${name} ${o.seed}`)); this.half = o.size / 2; this.root.name = name; this.bright = o.bright ?? 1;
+    super(g, new Random(1).fork(`${name} ${o.seed}`)); this.half = o.size / 2; this.root.name = name; this.root.userData.sown = true; this.bright = o.bright ?? 1;
     g.scene.add(this.root);
     const total = o.size + o.far * 2, where = 'place.' + name;
     this.ground = new Ground({ beside: { claims: () => (g.world as any).claims ?? [], owner: this.root, half: this.half + 8 }, size: total, seed: o.seed, inner: this.half, cells: o.cells ?? 1024, shape: o.shape, trails: o.paths, streams: o.streams, surface: (x, z, q) => (weather.snow.value > 0.5 ? 'snow' : o.surface(x, z, q)) });

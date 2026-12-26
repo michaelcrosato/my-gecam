@@ -8,15 +8,23 @@ import { SMALL } from './small.ts';
 export interface Habit { step(dt: number): void; end(): void }
 type Make = (p: Person, g: Game) => Habit;
 
-/** An act that goes on, with pauses in which the person just stands. */
-const busy = (act: string, o: { item?: string; hand?: 'left' | 'right'; on?: [number, number]; off?: [number, number] } = {}): Make => (p) => {
-  let left = p.rng.range(0, 1.5), doing = false; const thing = o.item ? SMALL[o.item]() : null;
-  if (thing) { thing.userData.hold = 'flat'; thing.name = o.item!; p.hold(thing, o.hand ?? 'right'); }
+/** An act that goes on, with pauses in which the person just stands. `lounges`: with something to lean on right by him, he leans on it meanwhile, as often as that says. */
+const busy = (act: string, o: { item?: string; hand?: 'left' | 'right'; on?: [number, number]; off?: [number, number]; lounges?: number } = {}): Make => (p) => {
+  let left = p.rng.range(0, 1.5), doing = false, task: { done: boolean } | null = null, rest = 0; const thing = o.item ? SMALL[o.item]() : null, hand = o.hand ?? 'right';
+  if (thing) { const had = p.holding(hand), other = hand === 'right' ? 'left' : 'right'; if (had && !p.holding(other)) { p.hold(null, hand); p.hold(had, other); } thing.userData.hold = o.item === 'cup' ? 'cup' : 'flat'; thing.name = o.item!; p.hold(thing, hand); }
   return {
-    step(dt) { if (p.talking && !o.item) return; if ((left -= dt) > 0) return; if (doing && o.off) { doing = false; left = p.rng.range(...o.off); p.stop(); return; } doing = true; left = o.on ? p.rng.range(...o.on) : 1e9; p.act(act, { loop: true }); },
-    end() { if (thing && p.holding(o.hand ?? 'right') === thing) p.hold(null, o.hand ?? 'right'); },
+    step(dt) {
+      if (o.lounges && !p.leaning && p.speed < 0.1 && (rest -= dt) <= 0) { rest = 20; p.lounge(0.9, 110, o.lounges); } if (p.talking && !o.item) return;
+      if (doing && task?.done && ACTS[act].stands && p.speed < 0.1) { left = Math.min(left, 0.6); task = null; doing = false; } // he has walked off meanwhile
+      if ((left -= dt) > 0) return; if (doing && o.off) { doing = false; left = p.rng.range(...o.off); p.lull(); return; } if (p.leaning && !ACTS[act].upper) { left = 2; return; } doing = true; left = o.on ? p.rng.range(...o.on) : 1e9; task = p.act(act, { loop: true });
+    },
+    end() { if (thing && p.holding(hand) === thing) p.hold(null, hand); },
   };
 };
+/** Stands where he is; with a wall right behind him or at his shoulder he may lean on it. */
+const stands: Make = (p) => { let asked = false; return { step() { if (!asked) { asked = true; p.lounge(0.6, 28, 0.55); } }, end() {} }; };
+/** Leans, and stands up now and then. */
+const leans: Make = (p) => { let left = 0; return { step(dt) { if (p.leaning || p.talking || p.speed > 0.1 || (left -= dt) > 0) return; left = p.act('lean', { seconds: p.rng.range(40, 150) }).done ? 1e9 : p.rng.range(3, 9); }, end() {} }; };
 /** Goes to places near where he started, looks about, goes on. */
 const round = (radius: number, wait: [number, number], run = false): Make => (p, g) => {
   const home = p.position.clone(), first = p.heading, points: Vector3[] = []; let next = 0, left = p.rng.range(0.5, 3), trip: { done: boolean } | null = null;
@@ -42,11 +50,11 @@ const film: Make = (p, g) => { let o: Object3D | null = null; try { o = g.props.
 
 /** `doing` of g.people.add: what somebody does until told otherwise. */
 export const HABITS: Record<string, Make> = {
-  stand: () => ({ step() {}, end() {} }), wait: busy('wait', { on: [10, 25], off: [3, 9] }), guard, patrol: round(11, [2, 7]), wander: round(8, [3, 14]), pace: busy('pace', { on: [8, 9], off: [1, 4] }), jog: round(26, [0.1, 1], true),
-  smoke: busy('smoke', { item: 'cigarette', on: [4.2, 4.6], off: [4, 11] }), drink: busy('drink', { item: 'cup', on: [6, 12], off: [4, 10] }), phone: busy('phone', { item: 'handset' }), write: busy('write', { item: 'pad', hand: 'left' }), read: busy('read'), film,
+  stand: stands, wait: busy('wait', { on: [10, 25], off: [3, 9], lounges: 0.75 }), guard, patrol: round(11, [2, 7]), wander: round(8, [3, 14]), pace: busy('pace', { on: [8, 9], off: [1, 4] }), jog: round(26, [0.1, 1], true),
+  smoke: busy('smoke', { item: 'cigarette', on: [4.2, 4.6], off: [4, 11], lounges: 0.7 }), drink: busy('drink', { item: 'cup', on: [6, 12], off: [4, 10], lounges: 0.6 }), phone: busy('phone', { item: 'handset', lounges: 0.5 }), write: busy('write', { item: 'pad', hand: 'left' }), read: busy('read'), film,
   work: busy('work', { on: [9, 22], off: [1.5, 4] }), fix: busy('fix', { on: [10, 25], off: [2, 5] }), search: busy('search', { on: [10, 10.2], off: [1, 3] }), direct_traffic: busy('direct_traffic'), push: busy('push'),
   sit: still('sit'), sit_table: still('sit_table'), sit_nervous: still('sit_nervous'), crouch: still('crouch'), kneel: still('kneel'), lie: still('lie'), sleep: still('lie'), cower: still('cower'), surrender: still('surrender'),
-  dance: busy('dance'), dance_wild: busy('dance_wild'), cheer: busy('cheer', { on: [5, 14], off: [2, 7] }), clap: busy('clap', { on: [4, 9], off: [2, 6] }), lean_rail: busy('lean_rail'), arms_folded: busy('arms_folded', { on: [12, 40], off: [3, 8] }), hands_in_pockets: busy('hands_in_pockets', { on: [12, 40], off: [3, 8] }), shiver: busy('shiver', { on: [8, 9], off: [2, 6] }), cry: busy('cry', { on: [7, 7.3], off: [1, 3] }), stagger: busy('stagger'), argue: busy('argue', { on: [6, 8], off: [1, 4] }), present: busy('present'),
+  dance: busy('dance'), dance_wild: busy('dance_wild'), cheer: busy('cheer', { on: [5, 14], off: [2, 7] }), clap: busy('clap', { on: [4, 9], off: [2, 6] }), lean: leans, lean_rail: busy('lean_rail'), arms_folded: busy('arms_folded', { on: [25, 70], off: [3, 8] }), hands_in_pockets: busy('hands_in_pockets', { on: [25, 70], off: [3, 8] }), hand_in_pocket: busy('hand_in_pocket', { on: [25, 70], off: [3, 8] }), thumbs_in_belt: busy('thumbs_in_belt', { on: [25, 70], off: [3, 8] }), hand_on_hip: busy('hand_on_hip', { on: [25, 60], off: [3, 8] }), hands_on_hips: busy('hands_on_hips', { on: [25, 60], off: [3, 8] }), hands_in_front: busy('hands_in_front', { on: [25, 70], off: [3, 8] }), hands_behind: busy('hands_behind', { on: [25, 70], off: [3, 8] }), hold_arm: busy('hold_arm', { on: [25, 70], off: [3, 8] }), shiver: busy('shiver', { on: [8, 9], off: [2, 6] }), cry: busy('cry', { on: [7, 7.3], off: [1, 3] }), stagger: busy('stagger'), argue: busy('argue', { on: [6, 8], off: [1, 4] }), present: busy('present'),
 };
 const MOODS: Record<string, string> = { scared: 'cower, shiver or wait', afraid: 'cower, shiver or wait', angry: 'pace or guard', sad: 'sit or stand', happy: 'talk or cheer', tired: 'sit or lean', calm: 'stand', hurt: 'sit or lie', drunk: 'stand' };
 export const habit = (name: string, p: Person, g: Game): Habit => {

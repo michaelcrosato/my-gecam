@@ -1,4 +1,4 @@
-import { Bone, BufferAttribute, BufferGeometry, Matrix4, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three/webgpu';
+import { Bone, BufferAttribute, BufferGeometry, Matrix4, Object3D, Quaternion, Skeleton, SkinnedMesh, Vector3 } from 'three/webgpu';
 import { type Grasp, grasp, HandSkin, Hold, Limb, mirrored, rod } from './grip.ts';
 import type { DriversHands } from './hands.ts';
 import type { CrewModel } from './load.ts';
@@ -15,6 +15,8 @@ export class Sitter {
     // Arms are thought of as they are stored in the library, facing the other way than somebody at a wheel.
     B.forEach((b, i) => { if (b.parent < 0) return; const o = bones[i]; if (b.parent === 0) { o.position.copy(b.at); o.quaternion.copy(ROUND); } else { V0.subVectors(b.at, B[b.parent].at); o.position.set(-V0.x, V0.y, -V0.z); } bones[b.parent].add(o); });
     bones[0].updateMatrixWorld(true); this.mesh = new SkinnedMesh(model.body, model.material); this.mesh.add(bones[0]); this.mesh.bind(new Skeleton(bones), new Matrix4()); this.mesh.frustumCulled = false; this.mesh.userData.solid = false; this.mesh.userData.rays = false; this.mesh.name = 'driver';
+    // Recorders hide his face like anybody's. His model has its origin between the eyes and looks along -Z.
+    const brow = new Object3D(); brow.rotation.y = Math.PI; brow.userData.head = { joint: brow.matrixWorld, eyes: new Vector3(), size: 1, hidden: !!model.material.userData.surface?.face }; this.mesh.add(brow);
     this.arm = SIDES.map((s, k) => { const own = new Map(B.map((b, i) => [b.name, i] as const).filter(([n]) => n.startsWith(s)).map(([n, i]) => [n.slice(s.length), bones[i]])); return { limb: new Limb(own, s), from: B[B.findIndex((b) => b.name === s + 'UpperArm')].at.clone(), pole: new Vector3(k ? 0.55 : -0.55, -1, 0.05) }; }); this.wide = Math.abs(this.arm[1].from.x);
   }
   /** The hands where they are at the wheel; `eye` is where this body's eyes are in the car. */

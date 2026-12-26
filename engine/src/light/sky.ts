@@ -144,6 +144,8 @@ export interface SkyState {
   seed: number;
   /** Moonlight times this. */
   moonlight?: number;
+  /** Thin high cloud before the sun, as its optical thickness: 0 none, 1 a milky veil through which shadows are still seen. */
+  veil?: number;
 }
 
 const bodyDir = (b: SkyBody) => { const a = (b.azimuth * Math.PI) / 180, e = (b.altitude * Math.PI) / 180; return new Vector3(Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)); };
@@ -162,6 +164,8 @@ export class Sky {
   readonly keyLux: [number, number, number] = [0, 0, 0];
   /** Apparent radius in radians; clouds soften it. */
   keyRadius = 0.00465;
+  /** Share of that light which comes from a few degrees around the disc: scattered forwards by the ice of thin high cloud (Reinhardt 2014). */
+  halo = 0;
   /** Lightning, 0..1: lights everything from above for a moment. */
   flash = 0;
   private passes: ComputePass[];
@@ -206,9 +210,12 @@ export class Sky {
     const byDay = s.sun.altitude > -1.5, d = byDay ? sun : moon, T = transmittance(d.y, s.haze);
     const E = byDay ? [128000, 123500, 119000] : [0.92 * moonLux, 0.97 * moonLux, moonLux];
     const q = Math.min(1, Math.max(0, (s.cover - 0.3) / 0.62)), through = 0.98 * (1 - q * q * (3 - 2 * q)); // between broken clouds the sun comes through, closed cloud hides it
+    // A veil of ice takes sunlight and gives half of it back from all over the sky (clouds.ts). Moonlight keeps its strength: it is set so that nights can be played.
+    const veil = s.veil ?? 0, thin = byDay ? Math.exp(-0.5 * veil) : 1; this.halo = 1 - Math.exp(-0.28 * veil);
     this.keyDir.copy(d);
-    for (let i = 0; i < 3; i++) this.keyLux[i] = d.y > 0 ? E[i] * T[i] * through : 0;
+    for (let i = 0; i < 3; i++) this.keyLux[i] = d.y > 0 ? E[i] * T[i] * through * thin : 0;
     this.keyRadius = 0.00465 * (1 + 18 * s.cover ** 4);
+    if (this.flash > 0 || this.photo) this.halo = 0;
     if (this.flash > 0) { this.keyDir.set(0.25, 0.93, 0.27).normalize(); this.keyLux[0] = 15000 * this.flash; this.keyLux[1] = 17500 * this.flash; this.keyLux[2] = 21000 * this.flash; this.keyRadius = 0.05; }
     if (this.photo) { // the photograph decides where the light comes from
       const s2 = this.photo.sun;
@@ -216,7 +223,7 @@ export class Sky {
     }
     // Sun or moon above the air, the clouds' own place in the world, and the disc as it looks through a gap.
     const c = this.cloud, lux = byDay ? E : [0.92, 0.97, 1].map((x) => (x * moonLux) / dim), base = 1.35 - 0.4 * s.dense, rare = (s.seed * 0.618) % 1, open = this.photo ? this.keyRadius : 0.00465, disc = 1 / (Math.PI * Math.tan(open) ** 2);
-    c.set([d.x, d.y, d.z, 0, lux[0], lux[1], lux[2], 0, s.cover, s.dense, s.seed % 211, s.haze, this.drift[0], this.drift[1], base, base + 0.5 + 0.7 * s.cover + 2.4 * s.dense, ...s.glowTint, s.glow, this.flash * 1800, (1 - s.cover) * (0.2 + 0.8 * rare), 0, 0]);
+    c.set([d.x, d.y, d.z, 0, lux[0], lux[1], lux[2], 0, s.cover, s.dense, s.seed % 211, s.haze, this.drift[0], this.drift[1], base, base + 0.5 + 0.7 * s.cover + 2.4 * s.dense, ...s.glowTint, s.glow, this.flash * 1800, (1 - s.cover) * (0.2 + 0.8 * rare), byDay ? veil : 0, 0]);
     for (let i = 0; i < 3; i++) c[24 + i] = this.photo ? this.keyLux[i] * disc : d.y > 0 ? E[i] * T[i] * disc : 0; c[27] = Math.cos(open);
     this.dirty = true;
   }

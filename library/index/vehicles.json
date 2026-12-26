@@ -14366,6 +14366,7 @@
   "kind": "crew",
   "hidden": true,
   "data": {
+   "masked": true,
    "cloth": 0.0241
   },
   "files": {
@@ -14426,6 +14427,7 @@
   "kind": "crew",
   "hidden": true,
   "data": {
+   "masked": true,
    "cloth": 0.0209
   },
   "files": {

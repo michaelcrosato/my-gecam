@@ -32,7 +32,7 @@ export function abide(g: Game, name: string, root: Object3D, work: Work, order =
     frame(dt: number) { if (w && here()) w.frame?.(dt); },
     through(view, eye) { if (w?.through && here()) w.through(view, eye.position); },
     end,
-  }, order);
+  }, order); g.engine.grown?.();
 }
 
 const lists = new WeakMap<object, Set<(camera: PerspectiveCamera) => void>>();

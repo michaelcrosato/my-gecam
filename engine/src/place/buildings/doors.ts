@@ -64,6 +64,8 @@ export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: num
     b.with(new Object3D().matrix.clone().makeRotationX((Math.PI / 2) * s).setPosition(w - 0.06, 0.98, t * s), () => b.lathe(metal, 0, 0, 0, [[0.012, 0], [0.011, 0.025], [0.024, 0.036], [0.029, 0.05], [0.024, 0.062], [0, 0.066]], 12));
   }
   for (const y of [0.22, h - 0.25]) b.bar(metal, [[-0.004, y - 0.045, t + 0.002], [-0.004, y + 0.045, t + 0.002]], 0.007, 6);
+  // Hands leave their mark round the knob, shoes and hoovers at the foot: on both faces, the more the older it is.
+  const grip = age > 0.2 && look.worn('handle'), foot = age > 0.35 && style !== 'screen' && look.worn('kicks'); if (grip) b.tinted(1.9 - age, () => { for (const s of [1, -1]) b.with(new Object3D().matrix.clone().makeRotationY(s > 0 ? 0 : Math.PI), () => { b.card(grip.material, s * (w - 0.115), 0.98 - 0.2, t + 0.0035, 0.23, 0.4, grip.at); if (foot) b.card(foot.material, (s * w) / 2, 0.012, t + 0.0035, w * 0.86, 0.3, foot.at); }); });
 }
 
 interface Body { readonly position: Vector3 }

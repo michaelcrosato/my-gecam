@@ -175,6 +175,10 @@ function suburb(c: Construction, o: YardPlan, G: Garden, X0: number, X1: number)
   furnishStreet(c, { x0, x1, near: Z + 2.45, far: zF - 2.45, y, r, every: 34, wires: true, skip: [[o.gx, 2.6], [o.px, 1.4]] });
   const box = (x: number, z: number, f: number) => { const p = look.paint('#5a4636', { rough: 0.8, age: 0.6 }); b.block(p, x, y, z, 0.09, 1.02, 0.09); if (look.has('mailbox_us')) g.props.add('mailbox_us', { on: c.zone('outside'), at: [x, y + 1.0, z], facing: f, solid: false }); solids.box('wood', x - 0.05, y, z - 0.05, x + 0.05, y + 1.2, z + 0.05); };
   box(o.gx - 2.1, Z + 2.55, 180); for (const x of [-20, 28]) box(x, Z + 2.55, 180);
+  { // The dustmen come tomorrow: tins and sacks at the kerb, before most houses.
+    const q = r.fork('rubbish'), out = (x: number, z: number, f: number) => { for (let k = 0, n = q.int(1, 3); k < n; k++) { const id = q.pick(['trash_can_metal', 'wheelie_bin', 'trash_bag', 'trash_bag', 'trash_can_rusty']); if (look.has(id)) g.props.add(id, { on: c.zone('outside'), at: [x + k * 0.66 + q.bell(0.05), y - 0.012, z + q.bell(0.05)], facing: f + q.bell(14) }); } };
+    for (const x of [o.gx + 2.7, -19.6, 20.6, 29.4]) if (q.chance(0.75)) out(x, Z + 2.2, 180); for (const x of [-31, -9.5, 14.2, 38]) if (q.chance(0.7)) out(x, zF - 2.2, 0);
+  }
   const cars = ['sedan_us', 'hatch_eu', 'van_us', 'pickup_us', 'sedan_jp'], spots: [number, number, number][] = [[o.gx, o.wing[3] + 3.4, 180], [o.px - 5, Z + 1.5 + 1.4 + 1.05, 90], [o.px + 19, zF - 1.5 - 1.4 - 1.05, 270], [-27, Z + 3.95, 90]];
   park(c, cars, spots.slice(0, o.cars), y, r);
 }

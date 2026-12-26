@@ -43,7 +43,7 @@ export const CLOUD_BYTES = 112;
  * Needs in scope: `cu` (Clouds), `cShape`, `cDetail` (3d textures), `cSamp` (repeating), `cSun` (the air's transmittance) and `bareSky(d)`, the sky without clouds.
  */
 export const CLOUDS = /* wgsl */ `
-struct Clouds { key: vec4f, lux: vec4f, cover: f32, dense: f32, seed: f32, haze: f32, drift: vec2f, base: f32, top: f32, glow: vec4f, flash: f32, high: f32, p0: f32, p1: f32, disc: vec4f }
+struct Clouds { key: vec4f, lux: vec4f, cover: f32, dense: f32, seed: f32, haze: f32, drift: vec2f, base: f32, top: f32, glow: vec4f, flash: f32, high: f32, veil: f32, p1: f32, disc: vec4f }
 fn ease(v: f32, a: f32, b: f32) -> f32 { return clamp((v - a) / (b - a), 0.0, 1.0); }
 /// How far clouds have grown over a place, 0..1: groups some 4 km wide, single heaps of about 1.5 km. Kilometres.
 fn grown(p: vec2f) -> f32 {
@@ -99,6 +99,8 @@ fn cloudsAt(d: vec3f, steps: i32, dither: f32) -> vec4f {
     let a = ease(n.r * 0.7 + m * 0.35, 0.55, 1.15) * ease(k, 0.55, 0.85) * cu.high * 0.55 * exp(-th * 0.004 * (0.5 + cu.haze));
     L += T * a * (sun * (0.05 + 0.25 * lobe(mu, 0.7)) + around * 0.6); T *= 1.0 - a;
   }
+  // An even veil of ice, higher still: the sky turns milky, most of all around the sun.
+  if (cu.veil > 0.0) { L += T * sun * cu.veil * (0.06 * max(cu.key.y, 0.0) + 0.045 * lobe(mu, 0.75)); }
   return vec4f(L, T);
 }
 /// A closed grey ceiling, after the CIE overcast sky, for what the heaps grow into.

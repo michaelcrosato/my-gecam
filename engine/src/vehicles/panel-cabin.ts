@@ -1,5 +1,6 @@
-import { Color, type Group, type Material, MeshStandardMaterial, Object3D } from 'three/webgpu';
+import { Color, DataTexture, type Group, LinearFilter, LinearMipmapLinearFilter, type Material, MeshStandardMaterial, Object3D, RepeatWrapping } from 'three/webgpu';
 import type { Game } from '../contract.ts';
+import { Random } from '../core/random.ts';
 import { fine, Kit, move, type P2, type P3, sideWindow } from './flight-kit.ts';
 import type { Bar } from './flight-hands.ts';
 import { clamp, lerp } from './flight-shape.ts';
@@ -17,14 +18,26 @@ export function materials(g: Game, o: { base: string; accent: string; trim: stri
   const paint = tile('aircraft_skin', o.base, 0.42, 1.2), accent = tile('aircraft_skin', o.accent, 0.42, 1.2), trim = tile('aircraft_skin', o.trim, 0.42, 1.2); for (const x of [paint, accent, trim]) x.userData.surface = { lacquer: 0.35 };
   const glass = m('#f4f8f6', 0.05); glass.userData.glass = true; const pane = m('#f6faf8', 0.012); pane.userData.glass = true; const visor = m('#26352c', 0.03); const combiner = m('#8fa694', 0.01); combiner.userData.glass = true; visor.userData.glass = true;
   const board = flat('aircraft_panel', 0.6, 0.5); board.map = calm(board.map); board.bumpMap = board.map; board.color.setScalar(1.05); // black crackle paint gone dull
-  return {
+  const all: Mats = {
     paint, accent, trim, glass, pane, visor, combiner, edge: m('#191a1a', 0.9), metal: m('#b9b9b4', 0.38, 1), steel: m('#6d6f70', 0.5, 0.8), dark: m('#111214', 0.42), black: m('#0f0f10', 0.5), scraps: scraps(o.card, o.limit, o.seed), yellow: m('#d8a516', 0.55), rubber: m('#16161a', 0.93), soot: m('#2a2320', 0.8, 0.4),
     cabin: tile('aircraft_skin', '#62665d', 0.6, 0.8, 1.1), tube: m('#565a53', 0.5, 0.1), vinyl: tile('aircraft_seat', '#d8d0c8', 0.52, 2.5), cloth: tile('aircraft_headliner', '#c9c2b2', 0.95, 1.5), floor: tile('aircraft_floor', '#b8b8b8', 0.7, 1.2), wrinkle: (() => { const x = tile('aircraft_wrinkle', '#c9b99c', 0.8, 1.2); x.color.multiplyScalar(1.5); return x; })(), // dusty, or no sun would show on it
     canvas: tile('aircraft_headliner', '#8d9384', 0.95, 2),
-    panel: board, door: flat('aircraft_door', 0.6, 2), sack: flat('mail_sack', 0.95, 2.5), chart: flat('air_chart', 0.85), red: m('#a81c14', 0.4), white: m('#d9d4c6', 0.6), knobBlack: m('#17171a', 0.45), knobRed: m('#a3211a', 0.42), knobBlue: m('#2c4a78', 0.42), leather: m('#4a3526', 0.7), green: m('#3f4f36', 0.5),
+    panel: board, door: flat('aircraft_door', 0.6, 2), sack: flat('mail_sack', 0.95, 2.5), chart: flat('air_chart', 0.85), red: m('#a81c14', 0.4), white: m('#d9d4c6', 0.6), knobBlack: m('#17171a', 0.45), knobRed: m('#a3211a', 0.42), knobBlue: m('#2c4a78', 0.42), leather: m('#4a3526', 0.7), green: scuffed(m('#54684a', 0.46)),
   };
+  for (const k of ['cabin', 'vinyl', 'cloth', 'floor', 'wrinkle', 'panel', 'scraps', 'sack', 'chart', 'knobBlack', 'knobRed', 'knobBlue', 'leather']) all[k].userData.surface = { ...all[k].userData.surface, dry: true };
+  return all;
 }
 
+let scuffs: DataTexture | null = null;
+/** Plastic that has been in and out of a bag for twenty years: scratches down to the pale ground, dull patches, a few chips. */
+function scuffed(m: MeshStandardMaterial): MeshStandardMaterial {
+  if (!scuffs) {
+    const n = 128, d = new Uint8Array(n * n * 4), r = new Random(41), v = new Float32Array(n * n); for (let i = 0; i < n * n; i++) v[i] = 0.74 + 0.045 * Math.sin((i % n) * 0.21 + 2 * Math.sin(i / n / 9)) * Math.sin(i / n * 0.17 + 1) + r.range(-0.025, 0.025);
+    for (let k = 0; k < 58; k++) { const a = r.bell(0.5) + (r.chance(0.3) ? 1.4 : 0), l = r.range(5, 38), x0 = r.range(0, n), y0 = r.range(0, n), up = r.chance(0.72) ? r.range(0.08, 0.26) : -r.range(0.1, 0.3); for (let t = 0; t < l; t += 0.5) { const i = Math.floor(x0 + Math.cos(a) * t + n) % n, j = Math.floor(y0 + Math.sin(a) * t + n * 2) % n; v[j * n + i] += up * Math.min(1, (l - t) / 6); } } for (let k = 0; k < 9; k++) { const x = r.int(2, n - 3), y = r.int(2, n - 3); for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) if (r.chance(0.7)) v[(y + j) * n + x + i] = 1; }
+    for (let i = 0; i < n * n; i++) { const c = Math.round(255 * Math.min(1, Math.max(0.3, v[i]))); d[i * 4] = d[i * 4 + 1] = d[i * 4 + 2] = c; d[i * 4 + 3] = 255; } scuffs = new DataTexture(d, n, n); scuffs.wrapS = scuffs.wrapT = RepeatWrapping; scuffs.minFilter = LinearMipmapLinearFilter; scuffs.magFilter = LinearFilter; scuffs.generateMipmaps = true; scuffs.anisotropy = 4; scuffs.userData.keep = true; scuffs.needsUpdate = true;
+  }
+  m.map = scuffs; m.roughnessMap = null; return m;
+}
 /** The photograph of the panel without its thousand fine white cracks, which are noise on film: the paint is smoothed, radios and switches stay as they are. */
 function calm(map: MeshStandardMaterial['map']): MeshStandardMaterial['map'] {
   const had = map && calmed.get(map); if (had) return had; if (!map || typeof OffscreenCanvas === 'undefined') return map;

@@ -231,7 +231,7 @@ export default game({
       for (const at of [[16.2, -18.2], g.rng.pick([[-14.4, -18], [-9.4, -27.6]] as XZ[])] as XZ[]) {
         const puddle = new THREE.Shape(); for (let i = 0; i <= 40; i++) { const a = (i / 40) * Math.PI * 2, k = 1.1 + 0.16 * Math.sin(a * 3 + at[0]) + 0.09 * Math.sin(a * 5); if (i) puddle.lineTo(Math.cos(a) * k, Math.sin(a) * k); else puddle.moveTo(k, 0); }
         const patch = new THREE.Mesh(new THREE.ShapeGeometry(puddle).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x1c1109, roughness: 0.95 }));
-        g.world.add(patch, { at: [at[0], woodsY(at) + 0.025, at[1]], solid: false });
+        g.world.add(patch, { at: [at[0], woodsY(at) + 0.025, at[1]], solid: false, surface: 'mud' });
         const mud: Mud = { at, done: false, rest: 0, point: new THREE.Vector3(at[0], woodsY(at), at[1]) }; s.muds.push(mud);
         g.player.usable(mud.point, {
           label: 'Press the wooden foot', hold: 2.4, reach: 2.2, when: () => !mud.done && s.act === 1 && g.time > mud.rest && free(),

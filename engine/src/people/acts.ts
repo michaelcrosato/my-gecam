@@ -1,3 +1,5 @@
+import type { Arms } from './stance.ts';
+
 /** Every movement with a plain name. `m`/`f`: clips for men and women. */
 export interface Act {
   m: string; f?: string;
@@ -5,6 +7,12 @@ export interface Act {
   upper?: boolean;
   /** Goes on by itself: looping it looks right. */
   loops?: boolean;
+  /** For somebody who stands: it ends as soon as he walks off. */
+  stands?: boolean;
+  /** A way to stand, see stance.ts: hands somewhere, everything else as he always stands. */
+  stance?: Arms;
+  /** Leans on what is near while he stands so. */
+  leans?: boolean;
   /** Stays in the last pose until something else is asked for. */
   stays?: boolean;
   /** Enter and stay: another clip that loops once the first is over. */
@@ -26,7 +34,7 @@ export const ACTS: Record<string, Act> = {
   wave_help: { shows: 60, m: 'wave_help', upper: true, about: 'waves both arms over the head: here! help!' },
   cheer: { shows: 9, m: 'm_cheer_04', f: 'f_cheer_03', loops: true, about: 'cheers' },
   cheer_wild: { shows: 9, m: 'm_cheer_02', f: 'f_cheer_01', loops: true, about: 'jumps and cheers like a fan' },
-  clap: { m: 'm_claphands_01', f: 'f_claphands_01', upper: true, loops: true, about: 'claps' },
+  clap: { stands: true, m: 'm_claphands_01', f: 'f_claphands_01', upper: true, loops: true, about: 'claps' },
   dance: { m: 'm_dancing_neutral', f: 'f_dancing_neutral', loops: true, about: 'dances, calm' },
   dance_wild: { m: 'm_dancing_silly', f: 'f_dancing_cool', loops: true, about: 'dances, showing off' },
   laugh: { m: 'm_gestic_laugh_loud', f: 'f_gestic_laugh_loud', upper: true, about: 'laughs out loud' },
@@ -34,8 +42,8 @@ export const ACTS: Record<string, Act> = {
   nod: { m: 'm_gestic_listen_accept_01', f: 'f_gestic_listen_accept_01', upper: true, about: 'nods' },
   shake_head: { m: 'm_gestic_listen_deny_01', upper: true, about: 'shakes the head' },
   point: { m: 'm_gestic_presentation_left_01', upper: true, from: 0.6, to: 5, about: 'points something out at one side' },
-  present: { shows: 25, m: 'm_moderate_01', f: 'f_moderate_01', upper: true, loops: true, about: 'speaks to an audience or camera, without words' },
-  argue: { m: 'argue', upper: true, about: 'argues with big gestures' },
+  present: { shows: 25, stands: true, m: 'm_moderate_01', f: 'f_moderate_01', upper: true, loops: true, about: 'speaks to an audience or camera, without words' },
+  argue: { stands: true, m: 'argue', upper: true, about: 'argues with big gestures' },
   quarrel: { m: 'quarrel_a', about: 'has a quarrel (quarrel_back is the other person)' },
   quarrel_back: { m: 'quarrel_b', about: 'the other half of quarrel' },
   // alone
@@ -44,8 +52,16 @@ export const ACTS: Record<string, Act> = {
   cough: { m: 'm_idle_cough_01', upper: true, about: 'coughs' },
   breathe: { m: 'm_idle_breathe_01', f: 'f_idle_breathe_01', loops: true, about: 'out of breath, hands low' },
   wait: { m: 'm_idle_waiting_01', f: 'f_idle_waiting_01', loops: true, about: 'waits, bored' },
-  hands_in_pockets: { m: 'idle_hands_in_pockets', loops: true, about: 'stands with hands in the pockets' },
-  arms_folded: { m: 'idle_arms_folded', upper: true, loops: true, about: 'stands with folded arms' },
+  hands_in_pockets: { stance: 'pockets', m: 'idle_hands_in_pockets', upper: true, stands: true, loops: true, about: 'stands with hands in the pockets' },
+  hand_in_pocket: { stance: 'pocket', m: 'idle_hands_in_pockets', upper: true, stands: true, loops: true, about: 'stands with one hand in the pocket' },
+  arms_folded: { stance: 'folded', stands: true, m: 'idle_arms_folded', upper: true, loops: true, about: 'stands with folded arms' },
+  thumbs_in_belt: { stance: 'belts', m: 'm_idle_neutral_01', upper: true, stands: true, loops: true, about: 'stands with the thumbs in the belt' },
+  hand_on_hip: { stance: 'hip', m: 'm_idle_neutral_01', upper: true, stands: true, loops: true, about: 'stands with a hand on the hip' },
+  hands_on_hips: { stance: 'hips', m: 'm_idle_neutral_01', upper: true, stands: true, loops: true, about: 'stands with both hands on the hips' },
+  hands_in_front: { stance: 'front', m: 'm_idle_neutral_01', upper: true, stands: true, loops: true, about: 'stands with one hand over the other before the belt' },
+  hands_behind: { stance: 'back', m: 'm_idle_neutral_01', upper: true, stands: true, loops: true, about: 'stands with the hands behind the back' },
+  hold_arm: { stance: 'arm', m: 'm_idle_neutral_01', upper: true, stands: true, loops: true, about: 'stands with one hand on the other arm' },
+  lean: { leans: true, m: 'm_idle_neutral_01', upper: true, stands: true, loops: true, about: 'leans with back, shoulder or hips on what is within reach: a wall, a car, a counter; where there is nothing he just stands' },
   lean_rail: { m: 'idle_rail', loops: true, about: 'steps up to a rail, counter or bonnet within reach and leans on it; without one the hands go into the pockets' },
   pace: { m: 'pacing', travels: true, about: 'paces up and down' },
   shiver: { m: 'cold_shiver', loops: true, about: 'hugs himself, cold' },
@@ -54,7 +70,7 @@ export const ACTS: Record<string, Act> = {
   smoke: { m: 'smoke_drink', upper: true, to: 4.6, loops: true, about: 'smokes' },
   drink: { m: 'm_drink_drinking', upper: true, loops: true, about: 'drinks from a glass or can' },
   phone: { m: 'm_cell_phone_talk_01', upper: true, loops: true, about: 'talks on the telephone' },
-  write: { m: 'm_documents_note', upper: true, loops: true, about: 'writes on a pad' },
+  write: { stands: true, m: 'm_documents_note', upper: true, loops: true, about: 'writes on a pad' },
   read: { m: 'm_documents_idle', loops: true, about: 'leans over papers on a table' },
   take_picture: { m: 'm_take_picture', upper: true, about: 'takes a photograph' },
   film: { m: 'film_camcorder', upper: true, loops: true, about: 'films with a camcorder' },

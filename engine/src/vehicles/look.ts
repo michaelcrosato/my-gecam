@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, Object3D, Vector3 } from 'three/webgpu';
+import { BufferAttribute, BufferGeometry, CircleGeometry, Color, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, type Material, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, Object3D, Vector3, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import { Lamp } from '../light/lamps.ts';
 import { TriMesh } from '../world/trimesh.ts';
@@ -6,7 +6,7 @@ import type { Car, Dent, VehicleData } from './car.ts';
 import { dyeFor, own, OWN_EYES } from './cloth.ts';
 import { Cockpit } from './cockpit.ts';
 import { paintOf } from './colors.ts';
-import { glassMaterial, paneOf } from './glass.ts';
+import { glassMaterial, type Pane, paneOf, withoutWipers } from './glass.ts';
 import type { Vehicles } from './index.ts';
 import type { CrewModel, VehicleModel } from './load.ts';
 import { Liveries, skinned } from './livery.ts';
@@ -33,7 +33,7 @@ const level = uniform(0).onObjectUpdate(({ material }: any) => material.userData
 /** The inside of one car: factors that turn its dashboard from the colour its picture has into the one it should have, and how polished it is. */
 const PLAIN = new Color(1, 1, 1), insideOf = uniform(PLAIN.clone()).onObjectUpdate(({ object }: any) => object.userData.inside ?? PLAIN), shineOf = uniform(0).onObjectUpdate(({ object }: any) => object.userData.shine ?? 0);
 
-interface Kit { id: string; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; /** Distant ones, drawn together, page by page. */ pages: Pool[]; coat: Material | null; crew: CrewModel[]; /** The rider of a motorcycle as a plain shape. */ rider: BufferGeometry | null; /** The arms of its driver, and how each kind of hand suits the wheel. */ arm: ArmModel | null; ease: Map<string, Ease>; /** The steering wheel as hands feel it, with a round rim, and the gear lever, cut out of the cabin. */ wheelAt: Wheel | null; stick: BufferGeometry | null }
+interface Kit { id: string; rays: RayKit; wear: Wear | null; data: VehicleData; model: VehicleModel; shell: Material; wheel: Material; cabin: Material | null; glass: Material; mirror: Material; paintMap: any; hit: TriMesh | null; glassFrom: number; lamps: string[]; /** Distant ones, drawn together, page by page. */ pages: Pool[]; coat: Material | null; crew: CrewModel[]; /** The rider of a motorcycle as a plain shape. */ rider: BufferGeometry | null; /** The arms of its driver, and how each kind of hand suits the wheel. */ arm: ArmModel | null; ease: Map<string, Ease>; /** The steering wheel as hands feel it, with a round rim, and the gear lever, cut out of the cabin. */ wheelAt: Wheel | null; stick: BufferGeometry | null; /** Its windscreen, and the body without wipers, made when it first rains. */ pane: Pane | null; bare?: BufferGeometry | null }
 /** Distant ones of one kind, all in one go. */
 interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; number: InstancedMesh | null; rider: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number }
 
@@ -153,6 +153,7 @@ class Shell {
     const c = this.car!; if (this.wears !== c.sleeves) this.dress(c); if (mine !== this.player) this.sit(mine); const b = c.body, on = c.lights !== 'off', high = c.lights === 'high' || c.flashing, live = c.powered, blink = (time * 1.42) % 1 < 0.52, has = (k: string) => !c.broken.has(k);
     if (c.fresh.length) { this.bend(c.fresh); c.fresh.length = 0; }
     if (this.glass) { this.glass.userData.dirt = c.wear === 'rusty' ? 5 : c.dirt; this.glass.userData.cracks = c.glass > 0.15 ? c.glass : 0; }
+    this.rain(c, time);
     this.wheels.forEach(({ hub, of }) => { const w = b.wheels[of]; if (!w) return; hub.position.y = w.y + Math.max(-0.12, Math.min(0.14, w.up)) + (Number.isFinite(w.load) ? 0 : 0); hub.rotation.set(-w.turn % 6.283185307, -w.steer, 0); });
     // What the hands do: 15 turns of the wheel for one of the road wheels, and an arm follows a moment later, never in jerks and never faster than two turns a second.
     if (this.steering) {
@@ -173,6 +174,17 @@ class Shell {
     const f = c.placed('face'); if (f) { let l = f.userData.lamp as Lamp | undefined; if (!l) { f.userData.lamp = l = new Lamp({ kind: 'spot', lm: 1, kelvin: 3400, angle: 52, soft: 1, radius: 0.03 }); l.userData.reckoned = true; l.position.set(0, 0.05, 0); f.add(l); } l.on = dark && this.eyes3.some((y) => f.getWorldPosition(at3).distanceTo(y) < 0.12); }
     if (this.fitted !== c.inner) this.furnish(c); if (this.cabin) { this.cabin.userData.rays = mine ? undefined : false; const near = this.near; this.cabin.visible = near; if (this.steering) this.steering.visible = near; }
   }
+  /** Rain on its glass: as much as falls, unless there is a roof above it; in a tunnel the air soon blows it dry. Whoever drives has the wipers on, and lets them come to rest when it is over. */
+  private rain(c: Car, time: number): void {
+    const o = this.glass; if (!o) return; const g = this.fleet.g, sky = g.sky as { falling: number; snowing?: boolean }, w = (o.userData.rain ??= new Vector4(0, 0, -1, -1)) as Vector4, away = time - w.z, dt = Math.max(0, Math.min(0.1, away)), fall = sky.snowing ? 0 : sky.falling;
+    if (fall <= 0 && w.x < 0.004 && w.w < 0) { w.set(0, 0, time, -1); return; } if (away > 1 || away < 0 || (this.looks = (this.looks + 1) % 15) === 1) this.roofed = !!g.world.ray(at3.copy(c.position).setY(c.position.y + 2.2), UP, 18, { people: false, vehicles: false });
+    const to = this.roofed ? 0 : fall, every = 1.75 - 0.8 * Math.min(1, Math.max(fall, w.x)); w.y = Math.min(1, Math.abs(c.speed) / 50); w.z = time;
+    if (away > 1 || away < 0) { w.x = to; w.w = c.powered && !c.parked && to > 0.03 ? (time / every) % 1000 : -1; } // nobody has looked at it for a while: it is as it would be by now
+    else { w.x += (to - w.x) * (1 - Math.exp(-dt / (to > w.x ? 0.5 : 1.1))); const on = c.powered && !c.parked && w.x > 0.03; if (on || w.w >= 0) { const next = Math.max(0, w.w) + dt / every; w.w = !on && Math.floor(next) > Math.floor(w.w) ? -1 : next % 1000; } }
+    const k = this.kit, whole = k.model.parts.get('shell')!, works = w.w >= 0 && !!k.pane; if (works && k.bare === undefined) k.bare = withoutWipers(whole, k.pane!); // a bent body keeps what it has
+    if (works && k.bare && this.body.geometry === whole) this.body.geometry = k.bare; else if (!works && k.bare && this.body.geometry === k.bare) this.body.geometry = whole;
+  }
+  private looks = 0; private roofed = false;
   /** Metres from the driver's eyes to the lens that is about to draw, on a divided screen. */
   away = 0;
   /** The same for one of several lenses: is it at the driver's own eyes? */
@@ -219,6 +231,7 @@ export class Fleet {
   private dots: { head: Dots; tail: Dots; brake: Dots; left: Dots; right: Dots; red: Dots; blue: Dots } | null = null;
   private beams: Lamp[] = [];
   private time = 0;
+  get g(): Vehicles['g'] { return this.v.g; }
   constructor(v: Vehicles) { this.v = v; this.limbo.position.y = AWAY; this.limbo.name = 'parked models'; const m = new MeshStandardMaterial({ roughness: 0.4, map: this.plates.texture }); m.userData.surface = { retro: 0.9 }; this.plateMat = m; }
 
   /** `look` is the model's id, for wrecks with '|rusty' and the like behind it. */
@@ -227,11 +240,11 @@ export class Fleet {
     const it = this.v.assets.item(id), whole = this.v.assets.get<VehicleModel | null>(id, 'vehicle', 'vehicles.add'); if (!whole?.parts) { this.kits.set(look, null); return null; } let model = wear ? agedModel(wear, whole) : whole; if (it.data?.livery) { const parts = new Map(model.parts); for (const p of ['paint', 'far_paint']) if (parts.has(p)) parts.set(p, skinned(parts.get(p)!, it.data as VehicleData)); model = { ...model, parts }; } const data = (wear ? agedData(wear, it.data as VehicleData) : it.data) as VehicleData;
     const T = model.tex, surf = (color: any, orm: any, nor: any, dirty: number, dash = false): MeshStandardNodeMaterial => { const m = new MeshStandardNodeMaterial({ color: 0x5a5a5a, roughness: 0.6, metalness: 0, side: 2 }), t = uv(); let deep: any = null; const o = orm ? texture(orm, t) : null, f = film.mul(dirty); let c = color ? texture(color, t).rgb : vec3(0.2);
       // Vinyl and hard plastic are nearly black under their skin: of the 3 to 6 per cent one measures of a dashboard most is the skin itself, and its grain swallows a part of that (`deep`). The light cloth of a headliner stays as it is.
-      if (dash) { m.color.set(0x343434); const dark = float(1).sub(smoothstep(0.07, 0.2, dot(c, vec3(0.2126, 0.7152, 0.0722)))); c = min(c.mul(mix(vec3(1), insideOf, dark)), vec3(0.75)).mul(mx_noise_float(positionGeometry.mul(430)).mul(0.16).add(1)); deep = smoothstep(0.03, 0.01, dot(c, vec3(0.2126, 0.7152, 0.0722))).mul(0.6); c = c.div(float(1).sub(deep)); }
+      if (dash) { m.color.set(0x343434); const dark = float(1).sub(smoothstep(0.07, 0.2, dot(c, vec3(0.2126, 0.7152, 0.0722)))); c = min(c.mul(mix(vec3(1), insideOf, dark)), vec3(0.75)).mul(mx_noise_float(positionGeometry.mul(430)).mul(0.16).add(1)); deep = smoothstep(0.03, 0.01, dot(c, vec3(0.2126, 0.7152, 0.0722))).mul(0.6); c = c.div(float(1).sub(deep)); m.userData.surface = { dry: true }; }
       m.colorNode = mix(c, MUD, f); m.roughnessNode = mix(o ? max(o.g, 0.07) : float(0.6), float(0.88), f); if (dash) m.roughnessNode = mix(float(0.72), float(1), smoothstep(0.47, 0.58, m.roughnessNode)).mul(float(1).sub(shineOf.mul(0.6))); /* a cabin fills half the picture: what is smoother than 0.6 traces a reflection for each of its points, so only a game that asks for it pays for it */ m.metalnessNode = o ? o.b.mul(float(1).sub(f)) : float(0); if (deep) m.metalnessNode = max(m.metalnessNode, deep); if (nor) m.normalNode = normalMap(texture(nor, t), vec2(1, 1)); if (wear) { const a = aged(wear, m.colorNode, m.roughnessNode, m.metalnessNode, false); m.colorNode = a.color; m.roughnessNode = a.rough; m.metalnessNode = a.metal; if (wear === 'burnt') m.color.setRGB(0.09, 0.05, 0.03); } return m; };
-    const pane = model.parts.get('glass') ? paneOf(model.parts.get('glass')!, it.data?.points?.eye_driver ?? [-0.35, 1.1, 0.2]) : null, glass = glassMaterial(pane);
-    const mirror = new MeshStandardMaterial({ color: new Color(0.86, 0.87, 0.88), metalness: 1, roughness: 0.02 }), lamps = [...model.parts.keys()].filter((p) => p.startsWith('lamp_')).map((p) => p.slice(5)), overlay = lamps.includes('brake') && lamps.includes('tail') && it.data?.lamps?.brake && same(it.data.lamps.brake, it.data.lamps.tail);
-    k = { id: look, rays: new RayKit(model, data, wear), wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pages: [], coat: null, rider: null, arm: null, ease: new Map(), wheelAt: null, stick: null, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; const sleeve = (it.needs ?? []).find((n) => n.startsWith('arms_')); if (sleeve) k.arm = this.v.assets.get<ArmModel | null>(sleeve, 'sleeve', 'vehicles.add'); this.kits.set(look, k);
+    const pane = model.parts.get('glass') ? paneOf(model.parts.get('glass')!, it.data?.points?.eye_driver ?? [-0.35, 1.1, 0.2]) : null, glass = glassMaterial(pane, !this.v.g.engine.low);
+    const mirror = new MeshStandardMaterial({ color: new Color(0.86, 0.87, 0.88), metalness: 1, roughness: 0.02 }); mirror.userData.surface = { dry: true }; const lamps = [...model.parts.keys()].filter((p) => p.startsWith('lamp_')).map((p) => p.slice(5)), overlay = lamps.includes('brake') && lamps.includes('tail') && it.data?.lamps?.brake && same(it.data.lamps.brake, it.data.lamps.tail);
+    k = { id: look, rays: new RayKit(model, data, wear), wear, data, model, shell: surf(T.color, T.orm, T.normal, 1), wheel: surf(T.color, T.orm, T.normal, 0.55), cabin: model.parts.has('cabin') ? surf(T.inColor, T.inOrm, T.inNormal, 0.12, true) : null, glass, mirror, paintMap: T.paint ?? null, hit: null, glassFrom: 1e9, lamps: overlay ? lamps.filter((l) => l !== 'brake') : lamps, pages: [], coat: null, rider: null, arm: null, ease: new Map(), wheelAt: null, stick: null, pane, crew: (wear && wear !== 'rusty' ? [] : it.needs ?? []).filter((n) => /^(driver|rider)_/.test(n)).map((n) => this.v.assets.get<CrewModel | null>(n, 'crew', 'vehicles.add')).filter((c): c is CrewModel => !!c) }; const sleeve = (it.needs ?? []).find((n) => n.startsWith('arms_')); if (sleeve) k.arm = this.v.assets.get<ArmModel | null>(sleeve, 'sleeve', 'vehicles.add'); this.kits.set(look, k);
     const e = (data as VehicleData & { crewAt?: number[] }).crewAt ?? data.points.eye_driver; if (data.grips && k.crew.length && e) { const s = new Sitter(k.crew[0]); s.ride(data.grips, e, 0); k.rays.rider = k.rider = s.bake(e); }
     return k;
   }
@@ -322,7 +335,7 @@ export class Fleet {
 const order: Car[] = [], tmp = new Matrix4(), one = new Vector3(1, 1, 1), small = new Vector3(0.9, 0.9, 0.9), tiny = new Vector3(0.02, 0.02, 0.02), parked = new Matrix4().makeTranslation(0, AWAY, 0);
 const same = (a: number[][], b: number[][]): boolean => a.length === b.length && a.every((x, i) => Math.hypot(x[0] - b[i][0], x[1] - b[i][1], x[2] - b[i][2]) < 0.05 && Math.abs(x[3] - b[i][3]) < 0.08);
 
-const at3 = new Vector3();
+const at3 = new Vector3(), UP = new Vector3(0, 1, 0);
 /** Somebody sits in it, though the game never put anybody there. */
 const seated = (c: Car): boolean => c.player || (!c.parked && !c.wrecked && (c.driver !== null || c.rail !== null));
 

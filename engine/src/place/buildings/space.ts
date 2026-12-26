@@ -14,6 +14,8 @@ export interface WallWish {
   front?: number;
   /** May stand in front of a window although it is higher than the sill. */
   cover?: boolean; edge?: Edge; loose?: boolean;
+  /** Chance of its own, for what comes in later: the places that are looked for afterwards stay the same. */
+  rng?: Random;
 }
 export interface Point { x: number; z: number }
 /** From x, z to x, z. */
@@ -234,7 +236,7 @@ export class Space {
 
   /** Best free stretch of wall for something w wide, d deep, h high. Its back is to the wall. */
   wall(w: number, d: number, h: number, o: WallWish = {}): Spot | null {
-    const list: { s: Spot; score: number }[] = [], gap = o.gap ?? 0.02;
+    const list: { s: Spot; score: number }[] = [], gap = o.gap ?? 0.02, rng = o.rng ?? this.rng;
     for (const e of this.edges) {
       if (o.edge && e !== o.edge) continue;
       for (let s = e.a + w / 2 + 0.01; s <= e.b - w / 2 - 0.01 + 1e-6; s += 0.1) {
@@ -242,7 +244,7 @@ export class Space {
         const win = e.windows.find((q) => s + w / 2 > q.a - 0.05 && s - w / 2 < q.b + 0.05);
         if (win && h > win.sill + 0.03 && !o.cover) continue;
         const off = e.plane + e.sign * (gap + d / 2), x = e.axis === 'x' ? s : off, z = e.axis === 'x' ? off : s, facing = e.axis === 'x' ? (e.sign > 0 ? 180 : 0) : e.sign > 0 ? 90 : 270;
-        let score = this.rng.next() * 0.35;
+        let score = rng.next() * 0.35;
         const end = Math.min(s - w / 2 - e.a, e.b - s - w / 2), mid = 1 - Math.abs(s - (e.a + e.b) / 2) / ((e.b - e.a) / 2 + 0.01);
         if (o.want === 'corner') score += 1.2 * Math.exp(-end / 0.25); else if (o.want === 'middle') score += mid + Math.min(1, (e.b - e.a) / 6); else if (o.want === 'window') score += win ? 1.5 : 0; else if (o.want === 'door') { const k = Math.min(9, ...e.doors.map(([a, b]) => Math.min(Math.abs(s - a), Math.abs(s - b)))); score += Math.exp(-k / 0.9) * 1.4; } else score += 0.3 * Math.exp(-end / 0.3);
         if (o.near) score += 1.6 * Math.exp(-Math.hypot(x - o.near.x, z - o.near.z) / 1.4);
