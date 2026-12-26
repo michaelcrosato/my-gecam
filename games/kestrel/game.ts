@@ -1,4 +1,5 @@
 import { game, MODELS, THREE, type Aircraft, type Pad, type Person } from 'gecam';
+import type { Strip } from 'gecam/place/nature/index.ts';
 
 /**
  * LAST MAIL TO KESTREL. A documentary crew has bolted a 16 mm camera behind Walt Brannick's right shoulder on the day
@@ -84,6 +85,11 @@ const along = (x: number, z: number): { along: number; side: number } => {
 };
 const pointOf = (d: number): readonly [number, number] => { for (let i = 1; i < RIVER.length; i++) { const [ax, az] = RIVER[i - 1], dx = RIVER[i][0] - ax, dz = RIVER[i][1] - az, l = Math.hypot(dx, dz); if (d <= l || i === RIVER.length - 1) return [ax + (dx * d) / l, az + (dz * d) / l]; d -= l; } return RIVER[0]; };
 
+/** How a longer challenge stands: metres of its way, all of them once the last bag is out. */
+const flown = (all: { s: { dead: boolean }; behind(): number }, target: number): { score: number; lost: boolean } => { const k = all.behind(); return { score: k >= 1 ? target : Math.min(target - 1, Math.round(target * k)), lost: all.s.dead }; };
+/** The challenges that are whole legs of the route. */
+const LONGER = new Set(['gravel-bar', 'last-light', 'over-the-pass', 'mail-run']);
+
 /** While tuning: numbers from the command line. */
 const num = (g: any) => (k: string, v: number): number => Number(g.args[k] ?? v);
 /** For the autopilot of a moment: the stick as somebody works it who can fly, for a bank in degrees and so many metres a second up or down. */
@@ -96,6 +102,16 @@ const ontoLine = (p: Aircraft, strip: { route: { at(d: number): { heading: numbe
 };
 /** The way down to a place so many metres behind the beginning of a strip, m/s. */
 const down = (p: Aircraft, at: { along: number; up: number }, to = 50): number => (at.up < 5 ? -0.9 : -Math.max(0.6, (at.up - 1.5) / Math.max(1.2, (to - at.along) / Math.max(20, p.speed))));
+
+/** One bag goes out of the door and flies on with the aircraft until it is down. What counts is how near it comes down to the cross at `mark`. */
+function drop(g: any, s: { plane: Aircraft; stops: readonly any[] }, m: { mark: number; bags: number; falling: number; far: number }): void {
+  const p = s.plane, a = p.heading * RAD, bag = g.props.add('mail_bag', { at: [p.position.x - Math.cos(a) * 0.9, p.position.y - 0.9, p.position.z - Math.sin(a) * 0.9], facing: p.heading, solid: false }) as THREE.Object3D, to = s.stops[3].route.at(m.mark).point as THREE.Vector3;
+  m.bags--; m.falling++; g.sound.play('cloth_move', { gain: 2 }); const body = g.world.tumble(bag, { mass: 14, bounce: 0.1, surface: 'cloth', velocity: p.velocity.clone(), spin: new THREE.Vector3(g.rng.range(-2, 2), g.rng.range(-1, 1), g.rng.range(-3, 3)) }) as { v?: THREE.Vector3; done: boolean };
+  g.run(function* () {
+    const down = g.time + 9; yield () => bag.position.y < g.world.ground(bag.position.x, bag.position.z).y + 0.55 || g.time > down; body.v?.multiplyScalar(0.3);
+    const far = Math.hypot(bag.position.x - to.x, bag.position.z - to.z); m.falling--; m.far = Math.max(m.far, 60 - far); g.fx.burst('dust', bag.position.clone(), { size: 2.2, surface: 'snow' }); g.sound.contact('drop', 'cloth', bag.position, 1); g.input.rumble({ strong: 0.3, weak: 0.3, seconds: 0.12 }); g.log('bag down', far.toFixed(0), 'm from the cross');
+  });
+}
 
 /** A landing that counts by itself: metres of the way that are behind her, all of them once she touches the strip. Over when she comes down anywhere else, or flies past. */
 function land(s: { plane: Aircraft; stops: readonly any[] }, m: { by(strip: any): { along: number; side: number; up: number; away: number }; far: number }, i: number, all: number): { score: number; lost: boolean } | number {
@@ -126,6 +142,7 @@ export default game({
   },
   actions: {
     heat: { type: 'button', pad: 'left', keys: 'H', label: 'Carb heat' },
+    drop: { type: 'button', pad: 'circle', keys: 'Space', label: 'Drop the bag' },
     skip: { type: 'button', pad: 'cross', keys: 'Enter', label: 'Next scene' },
     fire: { type: 'button', pad: null, keys: null, label: 'Fire' },
     missile: { type: 'button', pad: null, keys: null, label: 'Missile' },
@@ -137,7 +154,7 @@ export default game({
       + 'Nora is the film-maker and asks questions over the intercom. June, Gus and Roy live at the airstrips on the way and know Walt well. Ada is the postmistress of Kestrel and its last inhabitant. They love each other and have never said so: the last letter in the bag is from Walt to her and says that there is room at his place. Nobody mentions love; it has to stay between the lines. '
       + '"Just Ada, now", "Then it isn\'t heavy" and "Just open it" carry the story and must stay as plain as they are. "Didn\'t even wake the mail" is his joke about a soft landing. The narrator speaks like an old nature film. A bar here is a bank of gravel in a river, never a pub; a strip is a landing strip.',
     names: ['Walt', 'Brannick', 'Nora', 'June', 'Halvorsen', 'Gus', 'Tolliver', 'Roy', 'Pruitt', 'Ada', 'Lindqvist', 'Kestrel', 'Loon Lake', 'Barrier Bar', 'Sourdough Ledge', 'Merrill Camp', 'Alaska'],
-    notes: { 'Carb heat': 'warm air for the carburettor, which melts the ice in it', 'Next scene': 'skips what is being said' },
+    notes: { 'Drop the bag': 'a button: a bag of mail falls out of the aircraft', 'Carb heat': 'warm air for the carburettor, which melts the ice in it', 'Next scene': 'skips what is being said' },
   },
 
   build(g) {
@@ -173,6 +190,11 @@ export default game({
       air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, far0: -1, far: 1,
     };
 
+    /** What a challenge counts. Of the longer ones: from which leg to which, how far it is from where he begins to the first strip, all of it, and what lies behind him. */
+    const m = { put: null as unknown as (strip: Strip, along: number, side: number, up: number, off?: number, speed?: number) => void, by: null as unknown as (strip: Strip) => { along: number; side: number; up: number; away: number },
+      busy: false, far: 0, far0: 1, since: 0, seen: 0, way: 1, mark: 300, bags: 0, falling: 0, first: 0, last: 4, start: 0, total: 1, done: 0 };
+    const apart = (i: number) => (i === m.first ? m.start : stops[i - 1].position.distanceTo(stops[i].position));
+
     // Whose voice these are, for the packer: it cannot tell from the table.
     g.sound.prepare('You\'re not going up there now.', { voice: 'man', mood: 'calm' });
     g.sound.prepare('Walt. That bag\'s one letter.', { voice: 'man', mood: 'calm' });
@@ -207,7 +229,7 @@ export default game({
 
     /** Everything that happens on one leg in the air. */
     const flight = (i: number) => {
-      g.run(function* () {                                         // the talk
+      if (!g.challenge) g.run(function* () {                       // the talk
         for (const part of TALK[i]) {
           if (typeof part === 'number') yield part;
           yield () => quiet() || s.leg !== i || s.scene;
@@ -241,6 +263,20 @@ export default game({
       const r = g.rng.fork(`breath of ${who.name}`), at = new THREE.Vector3(), way = new THREE.Vector3();
       return g.run(function* () { while (who.object.parent) { const h = to() * RAD; way.set(Math.sin(h), 0.02, -Math.cos(h)); who.joint('head').getWorldPosition(at).addScaledVector(way, 0.15); at.y += 0.02; g.fx.burst('breath', at, { direction: way, size: who.talking ? 0.42 : 0.5, count: 2 }); yield who.talking ? r.range(0.5, 1.1) : r.range(2.6, 3.8); } });
     };
+
+    /** In a challenge nobody comes to the window: the bag is out, she is turned round, and on it goes. */
+    const onward = (i: number) => {
+      s.scene = true; m.done += apart(i); if (i + 1 >= m.last) { m.done = m.total; return; }
+      g.run(function* () { yield 0.8; s.leg = i + 1; g.cam.cut(() => { plane.homing = stops[s.leg]; day(s.leg); leave(s.leg); plane.engine.on = true; }); begin(); s.scene = false; });
+    };
+    /** Begins such a challenge: in the air, a share of the way from the strip before to the first of its strips; or on that strip, ready to go. */
+    const route = (count: number, share = 0, up = 170, off = 0) => {
+      const to = stops[s.leg].position, from = stops[s.leg - 1].position; m.first = s.leg; m.last = s.leg + count;
+      if (share) { const x = from.x + (to.x - from.x) * share, z = from.z + (to.z - from.z) * share; plane.place([x, Math.max(land.height(x, z), Math.min(from.y, to.y)) + up, z], Math.atan2(to.x - from.x, from.z - to.z) / RAD + off, 52); plane.controls.throttle = 0.75; s.air = 30; }
+      m.start = plane.position.distanceTo(to); m.total = m.start; for (let i = m.first + 1; i < m.last; i++) m.total += apart(i);
+    };
+    /** How much of it is behind him, 0..1. */
+    const behind = () => { if (!s.scene) m.far = Math.max(m.far, m.done + Math.max(0, apart(s.leg) - plane.position.distanceTo(stops[s.leg].position))); return Math.max(m.far, m.done) / m.total; };
 
     /** The stop: a cut, somebody at the window, a few words, something changes hands, a cut, engine up. */
     const stop = (i: number) => {
@@ -336,21 +372,21 @@ export default game({
 
     // ---- challenges: 52in1 opens straight into the middle of something
     /** Puts her somewhere by a strip: metres along it from where it begins (before it: below 0), to its right and above it, degrees off its direction, m/s. */
-    const put = (strip: (typeof stops)[number], along: number, side: number, up: number, off = 0, speed = 40) => {
+    const put = (strip: Strip, along: number, side: number, up: number, off = 0, speed = 40) => {
       const { point, heading } = strip.route.at(0), a = heading * RAD, dx = Math.sin(a), dz = -Math.cos(a), x = point.x + dx * along - dz * side, z = point.z + dz * along + dx * side;
       if (up > 0) plane.place([x, point.y + up, z], heading + off, speed); else { plane.place([x, z], heading + off); const h = (heading + off) * RAD; plane.velocity.set(Math.sin(h) * speed, 0, -Math.cos(h) * speed); }
     };
     /** Where she is by a strip: metres along it and to its right, over it, and how far from its nearest edge. */
-    const by = (strip: (typeof stops)[number]) => {
+    const by = (strip: Strip) => {
       const { point, heading } = strip.route.at(0), a = heading * RAD, x = plane.position.x - point.x, z = plane.position.z - point.z, along = x * Math.sin(a) - z * Math.cos(a), side = x * Math.cos(a) + z * Math.sin(a);
       return { along, side, up: plane.position.y - point.y, away: Math.hypot(Math.max(0, -along, along - strip.length), Math.max(0, Math.abs(side) - strip.width / 2)) };
     };
-    const m = { put, by, busy: false, far: 0, far0: 1, tries: 0, since: 0, seen: 0, way: 1 };
+    Object.assign(m, { put, by });
 
     if (leg > 0) loaf();
-    if (g.challenge) { day(leg); plane.homing = stops[leg]; m.busy = true; s.air = 9; }
+    const moment = g.challenge && !LONGER.has(g.challenge); if (moment) { day(leg); plane.homing = stops[leg]; m.busy = true; s.air = 9; }
     else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } }); flight(leg); if (!leg) plane.homing = stops[0]; }
-    if (g.challenge) { /* its own `set` does the rest */ }
+    if (moment) { /* its own `set` does the rest */ }
     else if (!leg) g.run(function* () {
       g.sound.music('music_nature_film', { over: true, gain: 0.7 });
       g.ui.caption('Walt Brannick', 'Mail pilot, Merrill Camp');
@@ -360,7 +396,7 @@ export default game({
     });
     else { s.air = 0; goal(); hint(); }
     if (g.args.stop) { if (leg === 3) { stops[3].lit = true; g.sky.change('snow', 0); } plane.lineUp(stops[leg]); stop(leg); }                  // --set leg=1,stop=1: straight to the window at that strip
-    return { s, m, stop, lose };
+    return { s, m, stop, onward, route, behind, lose };
   },
 
   update(g, all, dt) {
@@ -370,6 +406,7 @@ export default game({
       if (p.warning && !p.onGround && g.time > s.shout) { s.shout = g.time + 7; p.pilot.say(SHOUTS[p.warning], { ...headset(p), mood: 'scared', loud: true }); }
       if (p.lastLanding && p.lastLanding !== s.landing) { s.landing = p.lastLanding; const v = p.lastLanding.verticalSpeed; g.log('touch', v.toFixed(1), 'm/s', p.lastLanding.onStrip ? 'on strip' : 'OFF strip'); }
       if (p.wrecked) g.cam.shake(1.5);
+      if (m.bags && g.input.consume('drop')) drop(g, s, m);
       if (g.input.consume('heat') && p.carbHeat === 'auto' && p.faults.includes('carburettor')) { p.carbHeat = true; g.sound.play('switch_light'); g.log('heat on'); }
       return;
     }
@@ -387,7 +424,7 @@ export default game({
     }
     // Standing on the right strip
     s.still = p.onGround && p.speed < 3 && s.air > 5 && p.position.distanceTo(strip.position) < strip.length + 150 ? s.still + dt : 0;
-    if (s.still > 0.3) { const v = p.lastLanding?.verticalSpeed ?? 2; s.score += Math.round(Math.max(20, 200 - Math.max(0, v - 0.6) * 60)); s.still = 0; g.log('delivered', s.leg + 1, 'fuel', p.fuel.toFixed(3), 'ice', p.ice.toFixed(2)); return void stop(s.leg); }
+    if (s.still > 0.3) { const v = p.lastLanding?.verticalSpeed ?? 2; s.score += Math.round(Math.max(20, 200 - Math.max(0, v - 0.6) * 60)); s.still = 0; g.log('delivered', s.leg + 1, 'fuel', p.fuel.toFixed(3), 'ice', p.ice.toFixed(2)); return void (g.challenge ? all.onward(s.leg) : stop(s.leg)); }
     s.astray = !s.still && p.onGround && p.speed < 1 && s.air > 5 ? s.astray + dt : 0;
     if (s.astray > 3 && p.fuel > 0) { s.astray = -9; g.log('down in the wrong place'); p.pilot.say('Nobody here. Let\'s get off again.', { ...headset(p), mood: 'tired' }); g.ui.tell('Not the strip. Full {throttle+}, then pull {stick.back}', { seconds: 6 }); }
     if (p.fuel <= 0 && p.onGround && p.speed < 1) return lose('OUT OF GAS', 'She came down in one piece, a long way from anybody.', 1.5);
@@ -412,55 +449,94 @@ export default game({
   },
 
   challenges: {
-    glide: {
+    'dead-engine': {
       kind: 'moment', seconds: 15, verb: 'land', goal: 'The engine has quit. Glide her onto the beach strip', label: 'metres', target: 300, args: { leg: '0' },
-      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], n('from', -290), n('side', 65) * m.way, n('up', 44), n('off', 0) * m.way, 38); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.ui.tell('{stick.left} {stick.right} over to the strip, then level', { seconds: 6 }); },
+      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; g.sky.wind.speed = n('wind', 1.5); m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], n('from', -300), n('side', 45) * m.way, n('up', 48), n('off', 0) * m.way, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, 'tail'); g.ui.tell('{stick.left} {stick.right} over to the strip, then level', { seconds: 6 }); },
       watch: (_g, { s, m }) => land(s, m, 0, 300),
       autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0], at), down(s.plane, at)); },
     },
     crosswind: {
-      kind: 'moment', seconds: 14, verb: 'land', goal: 'Wind from the side. Keep her over the snow and set her down', label: 'metres', target: 300, args: { leg: '3' },
+      kind: 'moment', seconds: 15, verb: 'land', goal: 'Wind from the side. Keep her over the snow and set her down', label: 'metres', target: 300, args: { leg: '3' },
       set(g, { s, m }) {
-        const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; strip.lit = true; g.sky.wind.speed = 1; m.put(strip, n('from', -230), 0, n('up', 22), 0, 34); p.controls.throttle = n('gas', 0.4); p.flaps = 2; m.way = g.rng.pick([-1, 1]);
-        g.sky.wind.heading = (strip.route.at(0).heading + n('across', 90) * m.way + 360) % 360;
-        g.run(function* () { yield 0.5; g.log('gust'); g.cam.shake(0.5); g.sound.play('mic_wind', { gain: 1.6 }).stop(3); for (let k = 0; k < 1; k += 1 / 45) { g.sky.wind.speed = 1 + n('wind', 15) * k; yield 0; } });
+        const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]);
+        g.sky.wind.heading = (strip.route.at(0).heading + 90 * m.way + 360) % 360; g.sky.wind.speed = n('wind', 6.5); m.put(strip, n('from', -210), n('side', 0) * m.way, n('up', 24), 0, 34); p.controls.throttle = n('gas', 0.4); p.flaps = 2;
+        g.run(function* () { yield 1.2; g.log('gust'); g.cam.shake(0.5); g.sound.play('mic_wind', { gain: 1.6 }).stop(3); for (let k = 0; k < 1; k += 1 / 45) { g.sky.wind.speed = n('wind', 6.5) + n('gust', 4) * k; yield 0; } });
         g.ui.tell('Steer against it. Over the strip: {throttle-}', { seconds: 6 });
       },
       watch: (_g, { s, m }) => land(s, m, 3, 300),
       autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[3]); pad.set('throttle', s.plane.controls.throttle > 0.02 ? -1 : 0); work(pad, s.plane, ontoLine(s.plane, s.stops[3], at), down(s.plane, at)); },
     },
-    river: {
+    'two-bends': {
       kind: 'moment', seconds: 15, verb: 'fly', goal: 'Low over the river. Stay with it round both bends', label: 'metres', target: 600, args: { leg: '1' },
       set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const [x, z] = RIVER[1]; p.place([x, n('high', 352), z], n('head', 139), n('speed', 50)); p.controls.throttle = n('gas', 0.6); g.cam.mount(p, 'gear'); m.far0 = along(x, z).along; m.far = 0; g.ui.tell('{stick.left} {stick.right} along the river', { seconds: 5 }); },
       watch(g, { s, m }) { const n = num(g), r = along(s.plane.position.x, s.plane.position.z); m.far = Math.max(m.far, r.along - m.far0); m.since = Math.abs(r.side) > n('wide', 60) ? m.since + 1 / 60 : 0; return { score: Math.round(m.far), lost: s.plane.wrecked || s.plane.onGround || m.since > 0.7 }; },
       autopilot(_g, { s }, pad) { const p = s.plane, r = along(p.position.x, p.position.z), to = pointOf(r.along + 110); work(pad, p, turnTo(p, Math.atan2(to[0] - p.position.x, p.position.z - to[1]) / RAD), (350 - p.position.y) * 0.3); },
     },
-    ledge: {
-      kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 30, args: { leg: '3' },
-      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[2]; g.sky.time = '18:20'; g.sky.change('broken', 0); p.load = n('load', 200); m.put(strip, n('from', 110), 0, 0, 0, n('speed', 12)); p.controls.throttle = 0; g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
+    'off-the-ledge': {
+      kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 40, args: { leg: '3' },
+      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[2]; g.sky.time = '18:05'; g.sky.change('broken', 0); g.cam.exposure = 0; p.load = n('load', 200); m.put(strip, n('from', 110), 0, 0, 0, n('speed', 13)); p.controls.throttle = 0; g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
       watch: (_g, { s, m }) => { const at = m.by(s.stops[2]); m.far = Math.max(m.far, at.along > s.stops[2].length + 40 ? at.up : 0); return { score: Math.max(0, Math.round(m.far)), lost: s.plane.wrecked }; },
       autopilot(_g, { s }, pad) { const p = s.plane; pad.set('throttle', 1); pad.vector('stick', 0, p.speed > 27 ? 0.8 : 0); },
     },
-    fires: {
+    'find-the-fires': {
       kind: 'moment', seconds: 15, verb: 'find', goal: 'The needle is dead. Find the fires and fly at them', label: 'per cent', target: 100, args: { leg: '3' },
       set(g, { s, m }) {
-        const n = num(g), p = s.plane, strip = s.stops[3], to = strip.position; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]); m.put(strip, n('from', -700), n('side', 900), n('up', 120), 0, 42);
-        m.far0 = n('turn', 105); p.place([p.position.x, p.position.y, p.position.z], (Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD + m.far0 * m.way + 360) % 360, n('speed', 40)); p.controls.throttle = n('gas', 0.5); p.fail('electrics'); g.ui.tell('{stick.left} {stick.right} until you see them, then level', { seconds: 5 });
+        const n = num(g), p = s.plane, strip = s.stops[3], to = strip.position; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]); m.put(strip, n('from', -900), n('side', 800), n('up', 130), 0, 42);
+        m.far0 = n('turn', 95); p.place([p.position.x, p.position.y, p.position.z], (Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD + m.far0 * m.way + 360) % 360, n('speed', 39)); p.controls.throttle = n('gas', 0.5); p.fail('electrics');
+        g.ui.tell(m.way > 0 ? 'They burn somewhere on your left: {stick.left}' : 'They burn somewhere on your right: {stick.right}', { seconds: 5 });
       },
-      watch(g, { s, m }) { const n = num(g), p = s.plane, to = s.stops[3].position, off = Math.abs(wrap(Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD - p.heading)); m.since = off < n('close', 9) ? m.since + 1 / 60 : 0; m.far = Math.max(m.far, 100 * (1 - off / m.far0)); return { score: m.since > n('hold', 1.8) ? 100 : Math.max(0, Math.min(99, Math.round(m.far))), lost: p.wrecked }; },
+      watch(g, { s, m }) { const n = num(g), p = s.plane, to = s.stops[3].position, off = Math.abs(wrap(Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD - p.heading)); m.since = off < n('close', 9) ? m.since + 1 / 60 : 0; m.far = Math.max(m.far, 100 * (1 - off / m.far0)); return { score: m.since > n('hold', 1.6) ? 100 : Math.max(0, Math.min(99, Math.round(m.far))), lost: p.wrecked }; },
       autopilot(_g, { s }, pad) { const p = s.plane, to = s.stops[3].position; work(pad, p, turnTo(p, Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD, 48), 0); },
     },
-    choking: {
-      kind: 'moment', seconds: 15, verb: 'survive', goal: 'She is choking on ice. Warm her carburettor and climb', label: 'metres', target: 25, args: { leg: '1' },
-      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const strip = s.stops[1]; m.put(strip, -1900, -500, n('up', 125), 0, n('speed', 40)); p.controls.throttle = 1; p.fail('carburettor', { seconds: 6 }); (p as any).flight.engines[0].choke = n('ice', 0.5); m.far = 0; m.seen = p.position.y; g.ui.tell('Carburettor heat: {heat}. Then pull {stick.back}', { seconds: 6 }); },
+    'iced-up': {
+      kind: 'moment', seconds: 15, verb: 'survive', goal: 'She is choking on ice. Warm her carburettor and climb', label: 'metres', target: 32, args: { leg: '1' },
+      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; m.put(s.stops[1], -1900, -500, n('up', 75), 0, n('speed', 40)); p.controls.throttle = 1; p.fail('carburettor', { seconds: 6 }); (p as any).flight.engines[0].choke = n('ice', 0.55); m.far = 0; m.seen = p.position.y; g.ui.tell('Carburettor heat: {heat}. Then pull {stick.back}', { seconds: 6 }); },
       watch: (_g, { s, m }) => { m.far = Math.max(m.far, s.plane.position.y - m.seen); return { score: Math.max(0, Math.round(m.far)), lost: s.plane.wrecked || s.plane.onGround }; },
       autopilot(g, { s }, pad) { const p = s.plane; if (g.time > 0.8 && p.carbHeat === 'auto') pad.press('heat'); pad.set('throttle', 1); work(pad, p, 0, p.engine.carbIce > 0.25 ? -0.5 : 6); },
     },
-    brush: {
+    'touch-and-go': {
       kind: 'moment', seconds: 14, verb: 'jump', goal: 'Touch the snow with the wheels, then climb away again', label: 'metres', target: 20, args: { leg: '3' },
-      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; g.sky.time = '18:40'; m.put(strip, 30, -3, n('up', 12), 0, n('speed', 38)); p.controls.throttle = n('gas', 0.45); p.flaps = 1; g.cam.mount(p, 'gear'); m.far = 0; g.ui.tell('{stick.forward} down onto the snow, then full {throttle+} and {stick.back}', { seconds: 7 }); },
+      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; g.sky.time = '18:30'; g.cam.exposure = 0; m.put(strip, 30, -3, n('up', 9), 0, n('speed', 37)); p.controls.throttle = n('gas', 0.45); p.flaps = 1; g.cam.mount(p, 'gear'); m.far = 0; g.ui.tell('{stick.forward} down onto the snow, then full {throttle+} and {stick.back}', { seconds: 7 }); },
       watch: (_g, { s, m }) => { const p = s.plane; if (p.onGround) m.seen = 1; if (m.seen) m.far = Math.max(m.far, p.height); return { score: m.seen ? Math.min(20, 1 + Math.floor(m.far * 0.96)) : 0, lost: p.wrecked }; },
       autopilot(_g, { s, m }, pad) { const p = s.plane; if (!m.seen) { pad.vector('stick', 0, p.height > 3 ? -0.5 : -0.2); pad.set('throttle', p.height < 8 ? -1 : 0); } else { pad.set('throttle', 1); pad.vector('stick', 0, p.airspeed > 29 ? 0.8 : 0); } },
+    },
+    'mail-drop': {
+      kind: 'moment', seconds: 14, verb: 'throw', goal: 'Drop a mail bag by the orange cross. You have three', label: 'points', target: 35, args: { leg: '3' },
+      set(g, { s, m }) {
+        const n = num(g), p = s.plane, strip = s.stops[3], { point, heading } = strip.route.at(m.mark); p.lands = false; g.sky.time = '17:20'; g.sky.change('broken', 0); g.cam.exposure = 0; m.way = g.rng.pick([-1, 1]); m.put(strip, n('from', -60), n('side', 20) * m.way, n('up', 30), 0, n('speed', 39)); p.controls.throttle = n('gas', 0.45); m.bags = 3; m.far = 0;
+        const cloth = new THREE.MeshStandardMaterial({ color: '#d4501c', roughness: 0.95 }); for (const turn of [45, -45]) { const strip = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.05, 9), cloth); g.world.add(strip, { at: [point.x, point.y + 0.09, point.z], facing: heading + turn, solid: false }); }
+        g.cam.mount(p, [n('cx', 0), -0.8, n('cz', 0.3)], { look: [0, n('down', -52)], fov: n('fov', 74) }); g.ui.tell('{drop} drops a bag. It flies on with you: let go early', { seconds: 6 });
+      },
+      watch: (_g, { m }) => ({ score: Math.max(0, Math.round(m.far)), lost: m.bags === 0 && m.falling === 0 }),
+      autopilot(_g, { s, m }, pad) {
+        const p = s.plane, strip = s.stops[3], at = m.by(strip), a = strip.route.at(0).heading * RAD, v = p.velocity.x * Math.sin(a) - p.velocity.z * Math.cos(a), h = Math.max(1, p.position.y - strip.route.at(m.mark).point.y - 1), t = (p.verticalSpeed + Math.sqrt(p.verticalSpeed ** 2 + 2 * 9.81 * h)) / 9.81;
+        work(pad, p, ontoLine(p, strip, at, 25), (30 - at.up) * 0.2); if (m.bags === 3 && at.along + v * t * 0.97 > m.mark - 2) pad.press('drop'); else if (m.bags < 3 && m.falling === 0 && at.along < m.mark - 60) pad.press('drop');
+      },
+    },
+    'beside-roy': {
+      kind: 'moment', seconds: 13, verb: 'stop', goal: 'Roll up to Roy and stop with the window beside him', label: 'metres', target: 110, args: { leg: '2' },
+      set(g, { s, m }) {
+        const n = num(g), p = s.plane, strip = s.stops[2]; g.sky.time = '17:50'; m.mark = n('mark', 250); m.put(strip, m.mark - n('from', 118), 0, 0, 0, n('speed', 17)); p.controls.throttle = n('gas', 0.3); const { point, heading } = strip.route.at(m.mark, -4.2), f = FOLK[2];
+        const roy = g.people.add(f.id, { at: [point.x, point.z], facing: heading + 160, name: f.name, voice: f.voice }); roy.act('wave_long', { loop: true }); g.ui.tell('{throttle-} rolls out and brakes, {throttle+} rolls on', { seconds: 6 });
+      },
+      watch: (_g, { s, m }) => { const p = s.plane, d = m.by(s.stops[2]).along - m.mark; m.far = Math.max(m.far, 118 - Math.abs(d)); return { score: p.speed < 0.7 && Math.abs(d) < 8 ? 110 : Math.max(0, Math.min(109, Math.round(m.far))), lost: p.wrecked || d > 30 }; },
+      autopilot(_g, { s, m }, pad) { const p = s.plane, d = m.mark - m.by(s.stops[2]).along, need = p.speed ** 2 / (2 * Math.max(0.3, d)); pad.set('throttle', need > 2.2 ? -1 : p.speed < Math.min(8, d * 0.8) ? 1 : p.controls.throttle > 0.12 && need > 1.2 ? -1 : 0); pad.set('airbrake', need > 3.2 || d < 1.5); },
+    },
+    'gravel-bar': {
+      kind: 'short', verb: 'land', goal: 'The engine ices up on the way. Get down on Barrier Bar', label: 'metres', target: 3000, args: { leg: '1' },
+      set: (_g, all) => all.route(1, 0.24, 170, -20), watch: (_g, all) => flown(all, 3000),
+    },
+    'last-light': {
+      kind: 'short', verb: 'land', goal: 'Snow and hardly any light. Follow the fires to Kestrel', label: 'metres', target: 3000, args: { leg: '3' },
+      set: (_g, all) => all.route(1, 0.27, 170, 25), watch: (_g, all) => flown(all, 3000),
+    },
+    'over-the-pass': {
+      kind: 'medium', verb: 'fly', goal: 'Off the gravel, over the pass, and down on the ledge', label: 'metres', target: 5000, args: { leg: '2' },
+      set: (_g, all) => all.route(1), watch: (_g, all) => flown(all, 5000),
+    },
+    'mail-run': {
+      kind: 'long', verb: 'fly', goal: 'Three bags for three strips, the last one before dark', label: 'metres', target: 13000, args: { leg: '1' },
+      set: (_g, all) => all.route(3, 0.24, 170, -20), watch: (_g, all) => flown(all, 13000),
     },
   },
 
