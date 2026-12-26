@@ -13,10 +13,12 @@ export type Kind =
 export type Forms = string | { readonly [form: string]: string };
 export type Values = { readonly [blank: string]: string | number };
 /** Which line a text is, and what stands in its blanks: figures, names, other lines. Or several lines in a row. Copies of a game send each other this and never a sentence. */
-export type Found = One | { list: readonly Piece[] };
+export type Found = (One | { list: readonly Piece[] }) & { /** All of it is in capitals, and the line is not. */ loud?: true };
 type Piece = string | number | Found;
 /** `worn`: with a capital in front or a full stop behind that the line itself does not have. */
 interface One { id: string; values: { readonly [blank: string]: Piece }; worn?: 'capital' | 'stop' | 'both' }
+/** What a text is looked up in: whole lines by their words, lines with blanks in them, names. */
+interface Book { plain: Map<string, One[]>; open: { id: string; re: RegExp; names: string[]; fixed: number }[]; names: Map<string, string> }
 interface Block { language?: unknown; lines?: { [id: string]: unknown }; max?: { [id: string]: number }; names?: unknown }
 
 /** The plural forms there are, as Intl.PluralRules names them, and `zero` for exactly none. */
@@ -34,6 +36,8 @@ const escaped = (t: string): string => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const ours = (t: string): string => t.replace(/\{key:/g, '{');
 const usable = (v: unknown): v is Forms => (typeof v === 'string' && v !== '') || (!!v && typeof v === 'object' && !Array.isArray(v) && Object.keys(v).length > 0 && Object.values(v).every((s) => typeof s === 'string' && s !== ''));
 const tags = (t: string): string => t.replace(/\{[^{}]*\}/g, ' ');
+/** Capitals everywhere but in the names of buttons. */
+const raised = (t: string, up: (p: string) => string = (p) => p.toUpperCase()): string => t.split(/(\{[^{}]*\})/).map((p, i) => (i % 2 ? p : up(p))).join('');
 /** Is there a word in it that somebody reads? Not in numbers, clocks, units and the names of buttons. */
 export const wordy = (t: string): boolean => (tags(t).match(/\p{L}{2,}/gu) ?? []).some((w) => !UNITS.has(w.toLowerCase()));
 /** Whole letters, however many parts they are built of. */
@@ -63,11 +67,11 @@ export class Tongue {
   private same = true;
   /** The spelling of names in another alphabet, as the translation gives it. */
   private spelled: unknown = {};
-  private plain = new Map<string, One[]>();
-  private open: { id: string; re: RegExp; names: string[]; fixed: number }[] = [];
+  private book: Book = { plain: new Map(), open: [], names: new Map() };
+  /** The same in capitals, made when somebody shouts for the first time. */
+  private big: Book | null = null;
   /** Lines by their words with the blanks in them, for sentences made by `line`. */
   private forms = new Map<string, string>();
-  private names = new Set<string>();
   private made = new Map<string, One>();
   private kept = new Map<string, string>();
 
@@ -87,16 +91,16 @@ export class Tongue {
     this.source = block('game-lines') ?? {}; this.own = typeof this.source.language === 'string' && this.source.language ? this.source.language : 'en'; this.asked = asked !== null;
     this.languages = [this.own, ...(all && typeof all === 'object' && !Array.isArray(all) ? Object.keys(all).filter((k) => { const l = own(all[k], 'lines'); return k !== this.own && !!l && typeof l === 'object' && !Array.isArray(l); }) : [])];
     this.lang = asked && FAKES.includes(asked) ? asked : this.pick([asked, saved, ...browser]); this.dir = RTL.test(this.lang) ? 'rtl' : 'ltr'; this.same = this.lang === this.own; this.table = own(own(all, this.lang), 'lines'); this.spelled = own(own(all, this.lang), 'names');
-    this.names = new Set(Array.isArray(this.source.names) ? this.source.names.filter((n) => typeof n === 'string') : []); this.plain.clear(); this.forms.clear(); this.open = []; this.made.clear(); this.kept.clear(); this.missing.clear();
+    const { plain, open } = (this.book = { plain: new Map(), open: [], names: new Map((Array.isArray(this.source.names) ? this.source.names : []).filter((n) => typeof n === 'string').map((n) => [n, n])) } as Book); this.big = null; this.forms.clear(); this.made.clear(); this.kept.clear(); this.missing.clear();
     const lines = this.source.lines; if (!lines || typeof lines !== 'object') return;
     for (const [id, line] of Object.entries(lines)) if (usable(line)) for (const [form, t] of typeof line === 'string' ? [['', line]] : Object.entries(line)) {
       const text = ours(t), names = [...t.matchAll(BLANK)].map((m) => m[1]!), told = this.forms.has(t); if (!told) this.forms.set(t, id);
-      if (!names.length) { const l = this.plain.get(text), one: One = { id, values: form in ONLY ? { count: ONLY[form]! } : {} }; if (l) l.push(one); else this.plain.set(text, [one]); continue; } // "One reel left" has no number in it and still counts
+      if (!names.length) { const l = plain.get(text), one: One = { id, values: form in ONLY ? { count: ONLY[form]! } : {} }; if (l) l.push(one); else plain.set(text, [one]); continue; } // "One reel left" has no number in it and still counts
       if (told) continue;
       const parts = t.split(/\{\w+\}/).map(ours), fixed = tags(parts.join(' ')).replace(/\P{L}/gu, '').length;
-      if (fixed > 1) this.open.push({ id, names, fixed, re: new RegExp(`^${parts.map((p, i) => escaped(p) + (i < names.length ? (names[i] === 'count' ? '([+-]?\\d[\\d.,]*)' : '(.+?)') : '')).join('')}$`, 's') });
+      if (fixed > 1) open.push({ id, names, fixed, re: new RegExp(`^${parts.map((p, i) => escaped(p) + (i < names.length ? (names[i] === 'count' ? '([+-]?\\d[\\d.,]*)' : '(.+?)') : '')).join('')}$`, 's') });
     }
-    this.open.sort((a, b) => b.fixed - a.fixed);
+    open.sort((a, b) => b.fixed - a.fixed);
   }
   /** A code matches in full, then the same language in the same writing, then the same language: zh-TW takes zh-Hant before zh-Hans, es-MX takes es-419. */
   private pick(wants: readonly (string | null)[]): string {
@@ -129,11 +133,17 @@ export class Tongue {
   }
   /** Which line a finished English text is, and what stands in its blanks; null when it is none. */
   find(kind: Kind, text: string): Found | null {
-    const t = text.trim(), hit = this.match(kind, t); if (hit) return hit;
+    const t = text.trim(), hit = this.sentence(kind, t); if (hit || !SHOUTS.test(tags(t)) || t !== raised(t)) return hit;
+    // A race board writes MOREAU, a game may shout the name of a place: the line is the one that reads so in small letters.
+    const book = this.book, caps = <T>(l: Iterable<[string, T]>): Map<string, T> => { const m = new Map<string, T>(); for (const [k, v] of l) { const c = raised(k); if (!m.has(c) || c === k) m.set(c, v); } return m; };
+    this.book = this.big ??= { plain: caps(book.plain), open: book.open.map((o) => ({ ...o, re: new RegExp(o.re.source, 'is') })), names: caps(book.names) }; try { const loud = this.sentence(kind, t); return loud && { ...loud, loud: true }; } finally { this.book = book; }
+  }
+  private sentence(kind: Kind, t: string): Found | null {
+    const hit = this.match(kind, t); if (hit) return hit;
     // A piece that was made a sentence: "the left wing hit a tree" stands there as "The left wing hit a tree."
     const stop = /[^.]\.$/.test(t), low = t.charAt(0).toLowerCase() + t.slice(1), capital = low !== t, as = (inner: string, worn: 'stop' | 'both' | 'capital'): Found | null => { const m = this.match(kind, inner); return m && { ...m, worn }; };
     const worn = (stop && as(t.slice(0, -1), 'stop')) || (stop && capital && as(low.slice(0, -1), 'both')) || (capital && as(low, 'capital')); if (worn) return worn;
-    return this.row(kind, t);
+    const names = t.split(', ').map((n) => this.book.names.get(n)); return this.row(kind, t) ?? (names.every((n) => n !== undefined) ? { list: names as string[] } : null);
   }
   /** Several lines with commas between them: "5 brought out alive, 2 dead" counts two things, and so it is two lines; "closet, front bedroom, landing" is two of three. As few pieces as there can be, each a line, a name or a figure. */
   private row(kind: Kind, t: string): Found | null {
@@ -141,10 +151,10 @@ export class Tongue {
     for (let j = 1; j <= n; j++) { best[j] = null; for (let i = 0; i < j; i++) { const had = best[i], now = best[j]; if (!had || (now && now!.length <= had.length + 1)) continue; const p = this.one(kind, parts.slice(i, j).join(', ')); if (p !== null) best[j] = [...had, p]; } }
     const list = best[n]; return list && list.length > 1 && list.some((p) => typeof p === 'object') ? { list } : null;
   }
-  private one(kind: Kind, t: string): Piece | null { return this.match(kind, t) ?? (!wordy(t) || this.names.has(t) ? t : null); }
+  private one(kind: Kind, t: string): Piece | null { return this.match(kind, t) ?? (wordy(t) ? this.book.names.get(t) ?? null : t); }
   private match(kind: Kind, t: string): One | null {
-    const made = this.made.get(t); if (made) return made; const all = this.plain.get(t); if (all) return all.find((l) => l.id.startsWith(`${kind}.`)) ?? all[0]!;
-    for (const o of this.open) { const m = o.re.exec(t), values = m?.slice(1).map((v) => this.piece(v)); if (values?.every((v) => v !== null)) return { id: o.id, values: Object.fromEntries(o.names.map((n, i) => [n, values[i]!])) }; }
+    const made = this.made.get(t); if (made) return made; const { plain, open } = this.book, all = plain.get(t); if (all) return all.find((l) => l.id.startsWith(`${kind}.`)) ?? all[0]!;
+    for (const o of open) { const m = o.re.exec(t), values = m?.slice(1).map((v) => this.piece(v)); if (values?.every((v) => v !== null)) return { id: o.id, values: Object.fromEntries(o.names.map((n, i) => [n, values[i]!])) }; }
     return null;
   }
   /**
@@ -152,11 +162,12 @@ export class Tongue {
    * from this line, or that a word is missing in the list: null, and it stays whole, in English, instead of coming out half and scrambled.
    */
   private piece(v: string): Piece | null {
-    return this.one('word', v) ?? this.row('word', v) ?? (v.split(', ').every((x) => this.names.has(x)) ? v : null);
+    const names = v.split(', ').map((x) => this.book.names.get(x)); return this.one('word', v) ?? this.row('word', v) ?? (names.every((n) => n !== undefined) ? (names.length > 1 ? { list: names as string[] } : names[0]!) : null);
   }
 
   /** The words of a line in the player's language. A line that nobody has translated, or that is empty or no text, stays in the game's own. */
   fill(what: Found): string {
+    if (what.loud) { const { loud, ...low } = what; return raised(this.fill(low as Found), (p) => this.upper(p)); }
     if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(/^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', '); // no "and": the English has none
     const { id, values } = what, fake = FAKES.includes(this.lang), theirs = own(this.table, id), done = usable(theirs), lang = done ? this.lang : this.own, line = done ? theirs : own(this.source.lines, id); if (!usable(line)) return id;
     let t = typeof line === 'string' ? line : pickForm(line, Number(values['count'] ?? 0), lang); if (fake) t = disguise(this.lang, t, own(this.source.max, id));
@@ -195,7 +206,7 @@ export class Tongue {
     return out;
   }
 }
-const UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, OPENING = /^[([\u300c\u300e\u3010\u300a\uff08\u201c\u2018]+$/;
+const SHOUTS = /\p{Lu}{2}/u, UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, OPENING = /^[([\u300c\u300e\u3010\u300a\uff08\u201c\u2018]+$/;
 const rules = new Map<string, Intl.PluralRules>();
 const pickForm = (line: { readonly [form: string]: string }, n: number, lang: string): string => { let r = rules.get(lang); if (!r) rules.set(lang, (r = new Intl.PluralRules(lang))); return (n === 0 && line['zero']) || line[r.select(Number.isFinite(n) ? n : 0)] || line['other'] || Object.values(line)[0]!; };
 

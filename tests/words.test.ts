@@ -40,11 +40,16 @@ describe('a text finds its line', () => {
     const t = speaks('de'); assert.equal(t.show('end_line', 'The left wing hit a tree.'), 'De<de<the left wing> hit de<a tree>>.'); assert.equal(t.show('goal', 'Kitchen'), 'De<kitchen>');
     assert.equal(t.show('end_line', '1 brought out alive, 5 dead'), 'de.one<1 brought out alive>, de.other<5 dead>'); assert.equal(t.show('end_line', '1 brought out alive, 5 asleep'), '1 brought out alive, 5 asleep');
   });
+  test('in capitals it is the same line, and comes out in capitals: a race board writes MOREAU, a game may shout', () => {
+    const lines = J({ ...LINES, lines: { ...LINES.lines, 'banner.loud': 'THE DENTIST', 'action.gear': 'Gear' } }), more = { de: marked('de') } as any; more.de.names = { Rose: 'Rosa' }; const t = speaks('de', { more: J(more) });
+    for (const [text, said] of [['THE DENTIST', 'DE<THE DENTIST>'], ['3 LEFT', 'DE.OTHER<3 LEFT>'], ['ROSE HAD SURRENDERED.', 'DE<ROSA HAD SURRENDERED.>'], ['THE LEFT WING HIT A TREE.', 'DE<DE<THE LEFT WING> HIT DE<A TREE>>.'], ['NOT CLEARED: KITCHEN, LANDING', 'DE<NOT CLEARED: DE<KITCHEN>, DE<LANDING>>'], ['HOLD {interact} TO LIFT KITCHEN', 'DE<HOLD {interact} TO LIFT DE<KITCHEN>>'], ['ROSE', 'ROSA'], ['Rose', 'Rosa'], ['MOOSE BAR', 'MOOSE BAR']] as const) assert.equal(t.show('goal', text), said);
+    assert.equal(t.missing.size, 0); assert.equal(t.show('goal', 'THE MOON'), 'THE MOON'); assert.equal(t.show('goal', 'KITCHen'), 'KITCHen'); assert.equal(t.missing.size, 2); assert.equal((speaks('de', { lines }).find('banner', 'THE DENTIST') as any).id, 'banner.loud', 'a line that is in capitals itself comes first');
+  });
   test('commas stand between lines and inside them: as few pieces as there can be', () => {
     const lines = J({ ...LINES, lines: { 'tell.not_cleared': 'Not cleared: {rooms}', 'word.closet': 'closet, front bedroom', 'word.landing': 'landing', 'word.beach': 'lake beach', 'word.up': '{kind}, uphill', 'word.away': { one: '{kind}, {count} mile {way}', other: '{kind}, {count} miles {way}' }, 'word.east': 'east' } }), t = speaks('de', { lines, more: null });
     assert.deepEqual((t.find('tell', 'Not cleared: landing, closet, front bedroom') as any).values.rooms.list.map((x: any) => x.id), ['word.landing', 'word.closet']);
     assert.equal(speaks('zh-XC', { lines }).show('goal', 'Moose Bar, lake beach, uphill, 9 miles east').replace(/\p{Script=Han}+/gu, '#'), 'Moose Bar、#，#，9#', 'the name stays, everything else is said');
-    assert.equal(t.find('goal', 'Moose Bar, Rose'), null, 'names alone are no line'); assert.equal(t.find('goal', 'lake beach, somewhere'), null);
+    assert.deepEqual(t.find('goal', 'Moose Bar, Rose'), { list: ['Moose Bar', 'Rose'] }, 'names alone need no line'); assert.equal(t.find('goal', 'Moose Bar, Bob'), null); assert.equal(t.find('goal', 'lake beach, somewhere'), null);
     assert.equal(speaks('zh-XC', { lines }).show('goal', 'landing, lake beach').split('、').length, 2); assert.equal(speaks('ar-XB', { lines }).show('goal', 'landing, lake beach').split('، ').length, 2);
   });
   test('line() makes a sentence and remembers of what', () => {
