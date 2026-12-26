@@ -59,7 +59,7 @@ Ice: deep in cloud between 0 and -22 °C the glass is blind after 90 s (`frost` 
 is free again after 2 minutes, the wings after 12, both within a minute above freezing.
 Carburettor, piston engines only: in damp air around 6 °C ice chokes it, in 2 minutes with the lever closed, 4 at cruise. `plane.engine.carbIce` 0..1, the
 manifold needle sinks, the engine coughs and loses power. `plane.carbHeat = true` melts it in 11 s; 'auto' (default): the pilot sees to it in `gentle`.
-**How it flies.** Buttons of 'fly': `stick`, `throttle` (moves a lever, 1.8 s from end to end), `rudder`, `airbrake` (the wheel brakes on the ground), `flaps` (next
+**How it flies.** Buttons of 'fly': `stick`, `throttle` (moves a lever, 1.8 s from end to end), `rudder`, `airbrake` (the wheel brakes on the ground; with the gentle help {throttle-} held on brakes as well), `flaps` (next
 notch), `gear`, `boost` (afterburner), `fire`, `missile`, `camera`; `glance` looks round from the seat, `zoom` looks closer, both by themselves.
 `gentle` (default) is for people who have never flown. The stick bends its path and leans it over, a tap only a little; let go, it keeps the climb, descent or
 turn it had (`plane.levels = true`: no turn). It never stalls, does not sink into the ground (push for 2 s: down to the grass; go on: into it) and turns from slopes it

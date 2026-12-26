@@ -561,7 +561,8 @@ export class Player implements PlayerPart {
     const push = can ? i.value('throttle') : 0, lever = clamp((this.lever ?? c.throttle) + (full ? Math.max(0, push) : push) * dt * 0.55, 0, 1);
     c.throttle = full ? Math.min(1, c.throttle + dt * 2) : this.lever === null ? lever : Math.max(lever, c.throttle - dt * 2);
     this.lever = full || c.throttle > lever ? lever : null; (c as any).boost = full;
-    c.brake = fits.airbrake && has('airbrake') && i.held('airbrake') ? 1 : 0; // what this one has not got is not read either, so that no list and no phone shows a button for it
+    // What this one has not got is not read either, so that no list and no phone shows a button for it. With the gentle help the lever pulled on when it is shut brakes on the ground, as everybody expects of that key.
+    c.brake = fits.airbrake && has('airbrake') && i.held('airbrake') ? 1 : fits.airbrake && push < -0.5 && c.throttle <= 0 && a.onGround && a.assist === 'gentle' ? 0.85 : 0;
     if (fits.flaps && has('flaps') && i.pressed('flaps')) a.flaps = ((a.flaps ?? 0) + 1) % 4;
     if (fits.gear && has('gear') && i.pressed('gear') && !(a.onGround && a.wheels)) a.wheels = !a.wheels; // as in real ones, a lock keeps the wheels out while it stands on them
   }
