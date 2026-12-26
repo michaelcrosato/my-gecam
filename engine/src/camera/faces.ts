@@ -29,7 +29,7 @@ export interface Head {
 const MOST = 16, EACH = 8;
 /** What is covered, measured from between the eyes, metres: its middle up and forward, and how far it reaches sideways, up and forward. Blocks take the whole head, for hair tells as much as a face; the soft oval of the networks left the hair sharp. */
 const COVER: Record<Exclude<Hides, 'shown'>, { up: number; ahead: number; reach: readonly [number, number, number] }> = {
-  blocks: { up: 0.002, ahead: -0.064, reach: [0.106, 0.148, 0.142] }, soft: { up: -0.02, ahead: -0.008, reach: [0.088, 0.112, 0.06] }, dot: { up: -0.02, ahead: -0.012, reach: [0.105, 0.125, 0.085] }, bar: { up: 0.002, ahead: -0.012, reach: [0.082, 0.03, 0.062] },
+  blocks: { up: 0.002, ahead: -0.064, reach: [0.1, 0.139, 0.134] }, soft: { up: -0.02, ahead: -0.008, reach: [0.088, 0.112, 0.06] }, dot: { up: -0.02, ahead: -0.012, reach: [0.105, 0.125, 0.085] }, bar: { up: 0.002, ahead: -0.012, reach: [0.082, 0.03, 0.062] },
 };
 /** From the hairline to the chin and from cheek to cheek, metres. */
 const FACE = 0.2, WIDE = 0.13;
@@ -58,7 +58,7 @@ fn hidden(p: vec2f, c: vec3f) -> vec3f {
     let w = F.list[k]; let much = level[u32(w.slot) & 15u]; if (much <= 0.0) { continue; }
     let turn = mat2x2f(w.m.x, w.m.z, w.m.y, w.m.w); var s = vec3f(0.0); var m = 0.0;
     if (kind == 1) { // the blocks stand still while the head moves behind them; each is the mean of what lies under it
-      let cell = vec2f(${NARROW}, 1.0) * w.size; let b = floor(p / cell); if (length(turn * ((b + 0.5) * cell - w.at)) > 1.0) { continue; }
+      let cell = vec2f(${NARROW}, 1.0) * w.size; let b = floor(p / cell); let q = abs(turn * ((b + 0.5) * cell - w.at)); if (dot(q * q, q) > 1.0) { continue; } // rounder than a box and fuller than an oval, whose crown would be a single block
       for (var i = 0; i < 16; i++) { s += under((b + (vec2f(f32(i & 3), f32(i >> 2u)) + 0.5) * 0.25) * cell); } s /= 16.0; m = 1.0;
     } else if (kind == 2) {
       let r = length(turn * (p - w.at)); if (r > 1.14) { continue; } var all = 0.0;
