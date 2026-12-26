@@ -1,4 +1,4 @@
-import { game, MODELS, type Aircraft } from 'gecam';
+import { game, MODELS, type Aircraft, type Pad } from 'gecam';
 
 /**
  * LAST MAIL TO KESTREL. A documentary crew has bolted a 16 mm camera behind Walt Brannick's right shoulder on the day
@@ -21,6 +21,8 @@ const LEGS = [
 const FROM = ['start', 'start', 'end', 'end'] as const;
 
 const WALT = { voice: 'man_gravel' }, NORA = { voice: 'woman_warm', name: 'Nora' };
+
+const RAD = Math.PI / 180;
 
 /** In the air the sound man takes Walt off the intercom: over full throttle nothing else is heard. */
 const headset = (p: Aircraft) => (p.engine.on && !p.onGround ? { radio: 'intercom' as const } : {});
@@ -71,6 +73,36 @@ const FOLK = [
   { who: 'roy', id: 'man_heavy_coat', name: 'Roy', voice: 'man', title: 'Roy Pruitt', job: 'Trapper, Sourdough Ledge' },
   { who: 'ada', id: 'woman_long_cardigan', name: 'Ada', voice: 'old_woman', title: 'Ada Lindqvist', job: 'Postmistress, Kestrel. Population 1' },
 ] as const;
+
+const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x)), wrap = (d: number): number => d - 360 * Math.round(d / 360);
+
+/** The middle of the river above Barrier Bar, down two bends. */
+const RIVER = [[5905, 240], [5941, 340], [5956, 430], [5970, 521], [5984, 600], [6006, 680], [6038, 750], [6086, 822], [6150, 880], [6215, 918], [6280, 962], [6340, 1008], [6400, 1052], [6470, 1092]] as const;
+/** How far along the river a place is, and how far beside its middle; and the place so many metres along it. */
+const along = (x: number, z: number): { along: number; side: number } => {
+  let best = { along: 0, side: 1e9 }, done = 0; for (let i = 1; i < RIVER.length; i++) { const [ax, az] = RIVER[i - 1], dx = RIVER[i][0] - ax, dz = RIVER[i][1] - az, l = Math.hypot(dx, dz), t = clamp(((x - ax) * dx + (z - az) * dz) / l / l, 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < Math.abs(best.side)) best = { along: done + l * t, side: d }; done += l; } return best;
+};
+const pointOf = (d: number): readonly [number, number] => { for (let i = 1; i < RIVER.length; i++) { const [ax, az] = RIVER[i - 1], dx = RIVER[i][0] - ax, dz = RIVER[i][1] - az, l = Math.hypot(dx, dz); if (d <= l || i === RIVER.length - 1) return [ax + (dx * d) / l, az + (dz * d) / l]; d -= l; } return RIVER[0]; };
+
+/** While tuning: numbers from the command line. */
+const num = (g: any) => (k: string, v: number): number => Number(g.args[k] ?? v);
+/** For the autopilot of a moment: the stick as somebody works it who can fly, for a bank in degrees and so many metres a second up or down. */
+const work = (pad: Pad, p: Aircraft, bank: number, climb: number): void => pad.vector('stick', clamp((bank - p.bank) / 12, -1, 1), clamp((climb - p.verticalSpeed) * 0.45, -1, 1));
+/** How far to lean over to come round to a heading. */
+const turnTo = (p: Aircraft, heading: number, most = 42): number => clamp(wrap(heading - p.heading) * 2.4, -most, most);
+/** How far to lean over to come onto the middle of a strip and stay there, wind or no wind. */
+const ontoLine = (p: Aircraft, strip: { route: { at(d: number): { heading: number } } }, at: { side: number }, most = 38): number => {
+  const a = strip.route.at(0).heading * RAD, over = p.velocity.x * Math.cos(a) + p.velocity.z * Math.sin(a); return clamp(Math.atan(-(0.3 * at.side + 1.05 * over) / 9.81) / RAD, -most, most);
+};
+/** The way down to a place so many metres behind the beginning of a strip, m/s. */
+const down = (p: Aircraft, at: { along: number; up: number }, to = 50): number => (at.up < 5 ? -0.9 : -Math.max(0.6, (at.up - 1.5) / Math.max(1.2, (to - at.along) / Math.max(20, p.speed))));
+
+/** A landing that counts by itself: metres of the way that are behind her, all of them once she touches the strip. Over when she comes down anywhere else, or flies past. */
+function land(s: { plane: Aircraft; stops: readonly any[] }, m: { by(strip: any): { along: number; side: number; up: number; away: number }; far: number }, i: number, all: number): { score: number; lost: boolean } | number {
+  const p = s.plane, strip = s.stops[i], at = m.by(strip); if (!m.far) m.far = Math.max(1, at.away);
+  if (p.onGround && !p.wrecked && at.away < 3) return all; const score = Math.max(0, Math.min(all - 1, Math.round(all * (1 - at.away / m.far))));
+  return { score, lost: p.wrecked || p.onGround || at.along > strip.length };
+}
 
 export default game({
   title: 'LAST MAIL TO KESTREL',
@@ -266,8 +298,23 @@ export default game({
       c.globalAlpha = k > 0.5 ? 1 : 0.35 + k; c.fillRect(0, 0, all.width, all.height); c.globalAlpha = 1;
     }, { whole: true });
 
-    g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } }); flight(leg); if (!leg) plane.homing = stops[0];
-    if (!leg) g.run(function* () {
+    // ---- challenges: 52in1 opens straight into the middle of something
+    /** Puts her somewhere by a strip: metres along it from where it begins (before it: below 0), to its right and above it, degrees off its direction, m/s. */
+    const put = (strip: (typeof stops)[number], along: number, side: number, up: number, off = 0, speed = 40) => {
+      const { point, heading } = strip.route.at(0), a = heading * RAD, dx = Math.sin(a), dz = -Math.cos(a), x = point.x + dx * along - dz * side, z = point.z + dz * along + dx * side;
+      if (up > 0) plane.place([x, point.y + up, z], heading + off, speed); else { plane.place([x, z], heading + off); const h = (heading + off) * RAD; plane.velocity.set(Math.sin(h) * speed, 0, -Math.cos(h) * speed); }
+    };
+    /** Where she is by a strip: metres along it and to its right, over it, and how far from its nearest edge. */
+    const by = (strip: (typeof stops)[number]) => {
+      const { point, heading } = strip.route.at(0), a = heading * RAD, x = plane.position.x - point.x, z = plane.position.z - point.z, along = x * Math.sin(a) - z * Math.cos(a), side = x * Math.cos(a) + z * Math.sin(a);
+      return { along, side, up: plane.position.y - point.y, away: Math.hypot(Math.max(0, -along, along - strip.length), Math.max(0, Math.abs(side) - strip.width / 2)) };
+    };
+    const m = { put, by, busy: false, far: 0, far0: 1, tries: 0, since: 0, seen: 0, way: 1 };
+
+    if (g.challenge) { day(leg); plane.homing = stops[leg]; m.busy = true; s.air = 9; }
+    else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } }); flight(leg); if (!leg) plane.homing = stops[0]; }
+    if (g.challenge) { /* its own `set` does the rest */ }
+    else if (!leg) g.run(function* () {
       g.sound.music('music_nature_film', { over: true, gain: 0.7 });
       g.ui.caption('Walt Brannick', 'Mail pilot, Merrill Camp');
       yield g.sound.speak('Walt Brannick has flown the mail to Kestrel for twenty-six years. Today is the last time.', { voice: 'narrator' });
@@ -276,12 +323,18 @@ export default game({
     });
     else { s.air = 0; goal(); hint(); }
     if (g.args.stop) { plane.lineUp(stops[leg]); stop(leg); }                  // --set leg=1,stop=1: straight to the window at that strip
-    return { s, stop, lose };
+    return { s, m, stop, lose };
   },
 
   update(g, all, dt) {
-    const { s, stop, lose } = all, p = s.plane, strip = s.stops[s.leg], way = p.approach;
+    const { s, m, stop, lose } = all, p = s.plane, strip = s.stops[s.leg], way = p.approach;
     if (s.dead) return;
+    if (m.busy) { // a moment: what counts is in its own `watch`; Walt still says what he feels
+      if (p.warning && !p.onGround && g.time > s.shout) { s.shout = g.time + 7; p.pilot.say(SHOUTS[p.warning], { ...headset(p), mood: 'scared', loud: true }); }
+      if (p.lastLanding && p.lastLanding !== s.landing) { s.landing = p.lastLanding; const v = p.lastLanding.verticalSpeed; g.log('touch', v.toFixed(1), 'm/s', p.lastLanding.onStrip ? 'on strip' : 'OFF strip'); }
+      if (p.wrecked) g.cam.shake(1.5);
+      return;
+    }
     // beside others: the bags so far, and how much of the way to the next strip is behind him. The end counts on the same scale
     if (s.far0 !== s.leg) { s.far0 = s.leg; s.far = p.position.distanceTo(strip.position); } g.standing(Math.round(s.score + 150 * Math.max(0, 1 - p.position.distanceTo(strip.position) / Math.max(1, s.far))), 'points');
     if (p.wrecked) { g.cam.shake(1.5); return lose('THEY FOUND THE CAMERA', `${p.cause![0].toUpperCase()}${p.cause!.slice(1)}.`, 1.6); }
@@ -318,6 +371,59 @@ export default game({
     if (p.fuel < 0.115 && !s.fuelSaid && !p.onGround && !p.pilot.talking) { s.fuelSaid = true; g.log('fuel lamp'); p.pilot.say('Don\'t look at that one. It always says empty.', { ...headset(p), mood: 'tired' }); }
     if (p.fuel <= 0 && !p.onGround && g.time > s.bad) { s.bad = g.time + 30; g.log('tanks dry'); p.pilot.say('That\'s it. That\'s the gas gone.', { ...headset(p), mood: 'scared' }); g.ui.tell('No engine. Glide: keep the nose down and find somewhere flat', { seconds: 7 }); }
     if (g.input.consume('heat') && p.carbHeat === 'auto' && p.faults.includes('carburettor')) { p.carbHeat = true; g.sound.play('switch_light'); g.log('heat on'); }
+  },
+
+  challenges: {
+    glide: {
+      kind: 'moment', seconds: 15, verb: 'land', goal: 'The engine has quit. Glide her onto the beach strip', label: 'metres', target: 300, args: { leg: '0' },
+      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], n('from', -290), n('side', 65) * m.way, n('up', 44), n('off', 0) * m.way, 38); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.ui.tell('{stick.left} {stick.right} over to the strip, then level', { seconds: 6 }); },
+      watch: (_g, { s, m }) => land(s, m, 0, 300),
+      autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0], at), down(s.plane, at)); },
+    },
+    crosswind: {
+      kind: 'moment', seconds: 14, verb: 'land', goal: 'Wind from the side. Keep her over the snow and set her down', label: 'metres', target: 300, args: { leg: '3' },
+      set(g, { s, m }) {
+        const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; strip.lit = true; g.sky.wind.speed = 1; m.put(strip, n('from', -230), 0, n('up', 22), 0, 34); p.controls.throttle = n('gas', 0.4); p.flaps = 2; m.way = g.rng.pick([-1, 1]);
+        g.sky.wind.heading = (strip.route.at(0).heading + n('across', 90) * m.way + 360) % 360;
+        g.run(function* () { yield 0.5; g.log('gust'); g.cam.shake(0.5); g.sound.play('mic_wind', { gain: 1.6 }).stop(3); for (let k = 0; k < 1; k += 1 / 45) { g.sky.wind.speed = 1 + n('wind', 15) * k; yield 0; } });
+        g.ui.tell('Steer against it. Over the strip: {throttle-}', { seconds: 6 });
+      },
+      watch: (_g, { s, m }) => land(s, m, 3, 300),
+      autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[3]); pad.set('throttle', s.plane.controls.throttle > 0.02 ? -1 : 0); work(pad, s.plane, ontoLine(s.plane, s.stops[3], at), down(s.plane, at)); },
+    },
+    river: {
+      kind: 'moment', seconds: 15, verb: 'fly', goal: 'Low over the river. Stay with it round both bends', label: 'metres', target: 600, args: { leg: '1' },
+      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const [x, z] = RIVER[0]; p.place([x, n('high', 356), z], n('head', 165), n('speed', 50)); p.controls.throttle = n('gas', 0.7); g.cam.mount(p, 'gear'); m.far = 0; g.ui.tell('{stick.left} {stick.right} along the river', { seconds: 5 }); },
+      watch(g, { s, m }) { const n = num(g), r = along(s.plane.position.x, s.plane.position.z); m.far = Math.max(m.far, r.along); m.since = Math.abs(r.side) > n('wide', 62) ? m.since + 1 / 60 : 0; return { score: Math.round(m.far), lost: s.plane.wrecked || s.plane.onGround || m.since > 0.8 }; },
+      autopilot(_g, { s }, pad) { const p = s.plane, r = along(p.position.x, p.position.z), to = pointOf(r.along + 120); work(pad, p, turnTo(p, Math.atan2(to[0] - p.position.x, p.position.z - to[1]) / RAD), (350 - p.position.y) * 0.3); },
+    },
+    ledge: {
+      kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 30, args: { leg: '3' },
+      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[2]; g.sky.time = '18:20'; g.sky.change('broken', 0); p.load = n('load', 200); m.put(strip, n('from', 110), 0, 0, 0, n('speed', 12)); p.controls.throttle = 0; g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
+      watch: (_g, { s, m }) => { const at = m.by(s.stops[2]); m.far = Math.max(m.far, at.along > s.stops[2].length + 40 ? at.up : 0); return { score: Math.max(0, Math.round(m.far)), lost: s.plane.wrecked }; },
+      autopilot(_g, { s }, pad) { const p = s.plane; pad.set('throttle', 1); pad.vector('stick', 0, p.speed > 27 ? 0.8 : 0); },
+    },
+    fires: {
+      kind: 'moment', seconds: 15, verb: 'find', goal: 'The needle is dead. Find the fires and fly at them', label: 'per cent', target: 100, args: { leg: '3' },
+      set(g, { s, m }) {
+        const n = num(g), p = s.plane, strip = s.stops[3], to = strip.position; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]); m.put(strip, n('from', -700), n('side', 900), n('up', 120), 0, 42);
+        m.far0 = n('turn', 105); p.place([p.position.x, p.position.y, p.position.z], (Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD + m.far0 * m.way + 360) % 360, n('speed', 40)); p.controls.throttle = n('gas', 0.5); p.fail('electrics'); g.ui.tell('{stick.left} {stick.right} until you see them, then level', { seconds: 5 });
+      },
+      watch(g, { s, m }) { const n = num(g), p = s.plane, to = s.stops[3].position, off = Math.abs(wrap(Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD - p.heading)); m.since = off < n('close', 9) ? m.since + 1 / 60 : 0; m.far = Math.max(m.far, 100 * (1 - off / m.far0)); return { score: m.since > n('hold', 1.8) ? 100 : Math.max(0, Math.min(99, Math.round(m.far))), lost: p.wrecked }; },
+      autopilot(_g, { s }, pad) { const p = s.plane, to = s.stops[3].position; work(pad, p, turnTo(p, Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD, 48), 0); },
+    },
+    choking: {
+      kind: 'moment', seconds: 15, verb: 'survive', goal: 'She is choking on ice. Warm her carburettor and climb', label: 'metres', target: 25, args: { leg: '1' },
+      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const strip = s.stops[1]; m.put(strip, -1900, -500, n('up', 125), 0, n('speed', 40)); p.controls.throttle = 1; p.fail('carburettor', { seconds: 6 }); (p as any).flight.engines[0].choke = n('ice', 0.5); m.far = 0; m.seen = p.position.y; g.ui.tell('Carburettor heat: {heat}. Then pull {stick.back}', { seconds: 6 }); },
+      watch: (_g, { s, m }) => { m.far = Math.max(m.far, s.plane.position.y - m.seen); return { score: Math.max(0, Math.round(m.far)), lost: s.plane.wrecked || s.plane.onGround }; },
+      autopilot(g, { s }, pad) { const p = s.plane; if (g.time > 0.8 && p.carbHeat === 'auto') pad.press('heat'); pad.set('throttle', 1); work(pad, p, 0, p.engine.carbIce > 0.25 ? -0.5 : 6); },
+    },
+    brush: {
+      kind: 'moment', seconds: 14, verb: 'jump', goal: 'Touch the snow with the wheels, then climb away again', label: 'metres', target: 20, args: { leg: '3' },
+      set(g, { s, m }) { const n = num(g), p = s.plane, strip = s.stops[3]; p.lands = false; g.sky.time = '18:40'; m.put(strip, 30, -3, n('up', 12), 0, n('speed', 38)); p.controls.throttle = n('gas', 0.45); p.flaps = 1; g.cam.mount(p, 'gear'); m.far = 0; g.ui.tell('{stick.forward} down onto the snow, then full {throttle+} and {stick.back}', { seconds: 7 }); },
+      watch: (_g, { s, m }) => { const p = s.plane; if (p.onGround) m.seen = 1; if (m.seen) m.far = Math.max(m.far, p.height); return { score: m.seen ? Math.min(20, 1 + Math.floor(m.far * 0.96)) : 0, lost: p.wrecked }; },
+      autopilot(_g, { s, m }, pad) { const p = s.plane; if (!m.seen) { pad.vector('stick', 0, p.height > 3 ? -0.5 : -0.2); pad.set('throttle', p.height < 8 ? -1 : 0); } else { pad.set('throttle', 1); pad.vector('stick', 0, p.airspeed > 29 ? 0.8 : 0); } },
+    },
   },
 
   // --set stranger=1: somebody who has never flown. --set leg=2: from the third leg on. --set gas=1: takes the fuel.
