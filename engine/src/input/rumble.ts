@@ -4,6 +4,8 @@ import { InputError, needNumber } from './errors.ts';
 export interface Pulse { strong?: number; weak?: number; leftTrigger?: number; rightTrigger?: number; seconds?: number }
 export interface Mix { strong: number; weak: number; leftTrigger: number; rightTrigger: number }
 
+/** So many seconds after a menu has opened the last bump is over. */
+const EBB = 0.2;
 export class RumbleMixer {
   private pulses: { p: Required<Pulse>; age: number }[] = [];
   private hums = new Map<string, Mix>();
@@ -27,6 +29,8 @@ export class RumbleMixer {
   clear(): void { this.pulses = []; this.hums.clear(); }
   /** Another tab came to the front: bumps are over, a hum waits for the game to go on. */
   hush(): void { this.pulses = []; }
+  /** A menu opens: what still shakes from the game dies away, long as it was meant to be. What the menu itself makes felt comes after it and is whole. */
+  ebb(): void { for (const q of this.pulses) q.p.seconds = Math.min(q.p.seconds, q.age + EBB); }
 
   /** Advance time and return the current mix. Bumps ride on top of the hum. `muteHums` is for menus: a paused engine must not buzz on. */
   mix(dt: number, muteHums = false): Mix {

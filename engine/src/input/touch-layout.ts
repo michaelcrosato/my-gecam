@@ -24,6 +24,9 @@ export interface TouchLayout {
   notes: Box;
 }
 export const MAX_BUTTONS = 6;
+/** Lower or narrower than this no phone is, but the half of a divided screen can be: it gets what the smallest one has, and all of it smaller by as much. */
+const LEAST = 200;
+const times = <T>(v: T, k: number): T => (typeof v === 'number' ? v * k : Array.isArray(v) ? v.map((x) => times(x, k)) : typeof v === 'object' && v ? Object.fromEntries(Object.entries(v).map(([n, x]) => [n, times(x, k)])) : v) as T;
 export const OFFER_HEIGHT = 54;
 /** Positions round the main button, in units of its radius: the nearest four are within a thumb's sweep. */
 type Fan = readonly (readonly [number, number, number])[];
@@ -40,6 +43,7 @@ export const scoresOf = (width: number, players: number): { w: number; h: number
  * in 52in1's scores, and the small buttons leave that corner; for whoever has his buttons under the left thumb all this is seen in a mirror, `mirrored`, and it is the other one.
  */
 export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect?: number, size = 1, scores = 0, mirrored = false): TouchLayout {
+  const least = Math.max(1, Math.min(width, height)) / LEAST; if (width >= 0 && height >= 0 && least < 1) { const to = (v: number): number => Math.min(10000, Math.max(LEAST, v / least)); return times(touchLayout(to(width), to(height), times(safe, 1 / least), buttons, aspect, size, scores, mirrored), least); }
   let l: TouchLayout; for (let k = size; ; k -= 0.03) { l = laid(width, height, safe, buttons, aspect, Math.max(k, Math.min(size, 1))); if (k <= 1 || !crowded(l, height, aspect)) break; }
   if (!(scores > 0)) return l; const s = scoresOf(width, scores), over = !aspect && l.kind === 'portrait';
   return { ...l, corner: aside(l, width, safe, s, mirrored), inset: over ? { ...l.inset, top: Math.max(l.inset.top, s.h - 6) } : l.inset }; // on a narrow picture nothing much fits beside the scores: what is written begins right below them, some air of its own comes on top
@@ -58,7 +62,7 @@ function crowded(l: TouchLayout, height: number, aspect: number | undefined): bo
   return l.kind === 'portrait' ? (aspect ? l.buttons.some((b) => b.y - b.r < l.picture.y + l.picture.h) : l.inset.bottom > height * 0.475) : !aspect && l.stick.y + l.stick.r > height * 0.76;
 }
 function laid(width: number, height: number, safe: Insets, buttons: number, aspect: number | undefined, size: number): TouchLayout {
-  needNumber('Screen width', width, 200, 10000, ' CSS px'); needNumber('Screen height', height, 200, 10000, ' CSS px');
+  needNumber('Screen width', width, LEAST, 10000, ' CSS px'); needNumber('Screen height', height, LEAST, 10000, ' CSS px');
   if (buttons < 0 || buttons > MAX_BUTTONS) throw new InputError(`${buttons} touch buttons do not fit under one thumb.`, `Keep ${MAX_BUTTONS} or fewer. Show the rest only when they matter with prompts.offer(), or let an assist do them.`);
   let u = Math.max(33.5, Math.max(34, Math.min(52, Math.min(width, height) * 0.108)) * size); // main button radius: 42 px on a phone, at least 11 mm across
   const inner = { l: safe.left, r: width - safe.right, t: safe.top, b: height - safe.bottom };
