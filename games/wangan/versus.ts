@@ -72,7 +72,8 @@ export function build(g: Game): Night {
       }));
       { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
       g.sky.time = d.clock; g.sky.change(d.weather, 0); s.flow = g.vehicles.traffic(route, { perKm: d.perKm, kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] }) as unknown as Night['flow'];
-      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 4 }); } g.ui.goal('Flash your lights to start: {headlights}'); for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
+      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 2.4 }); } const n = s.stretch; g.after(2.6, () => { if (s.phase === 'ready' && s.stretch === n) g.ui.goal('Flash your lights to start: {headlights}'); });      // when the caption has gone: beside it there is no room but for one word under the other
+      for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
 
       const late = g.time + 14; yield () => s.one.every((o) => o.ready) || g.time > late;
       for (const o of s.one) o.car.driver = null; s.phase = 'duel'; s.began = g.time; g.log('duel', s.stretch + 1); g.ui.goal('Open the gap'); g.ui.banner('DUEL', { color: 'yellow', seconds: 1.6 }); g.sound.music('music_race_video', { gain: 0.3 });
