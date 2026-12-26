@@ -102,7 +102,7 @@ patch('taa', '  textureStore(outC, px,', `  let front = near * textureLoad(gMoti
   if (gone > 1) { o = mix(c, m1, 0.6); }
   textureStore(outC, px,`);
 // A wall of windows is an even glow to bounced light, or every ray that happens to meet a lit one would leave a bright dot.
-patch('hitlight', 'return select(s.emit / frame.white, vec3f(0.0), isLamp(s));', 'let m = mats[s.mat]; return select(select(s.emit, m.glow, (m.flags & M_PANES) != 0u) / frame.white, vec3f(0.0), isLamp(s));');
+patch('hitlight', 'return select(s.emit / frame.white, vec3f(0.0), isLamp(s));', 'let m = mats[s.mat]; return select(select(s.emit, vec3f(1.0, 0.92, 0.78) * m.glow.g, (m.flags & M_PANES) != 0u) / frame.white, vec3f(0.0), isLamp(s));');
 // Light that has come from close by changes within a hand's width: in a corner, along a skirting board, under a shoe. The filter knows how long the rays were (as nearness, or those that reach the sky
 // would rule the mean) and keeps to about as few centimetres; over open ground nothing changes.
 patch('gi', 'sum += vec4f(L, t);', 'sum += vec4f(L, 1.0 / clamp(t, 0.02, 3.0));');

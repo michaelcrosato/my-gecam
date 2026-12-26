@@ -446,7 +446,7 @@ fn directAt(s: Surface, seed: ptr<function, u32>) -> vec3f {
   return e / (PI * frame.white);
 }
 /// Emission seen by a diffuse bounce: lamps are skipped because they are sampled directly.
-fn bounceEmission(s: Surface) -> vec3f { let m = mats[s.mat]; return select(select(s.emit, m.glow, (m.flags & M_PANES) != 0u) / frame.white, vec3f(0.0), isLamp(s)); }
+fn bounceEmission(s: Surface) -> vec3f { let m = mats[s.mat]; return select(select(s.emit, vec3f(1.0, 0.92, 0.78) * m.glow.g, (m.flags & M_PANES) != 0u) / frame.white, vec3f(0.0), isLamp(s)); }
 `,
   "gi": /* wgsl */ `
 // One cosine-weighted bounce per half-resolution pixel. What it hits is lit from the radiance cache; the same ray feeds

@@ -83,14 +83,21 @@ export interface SurfaceOptions {
   oil?: number;
 }
 
+/** Of all who have light at eight in the evening so many still have it, by the hour: a city goes to bed. */
+const AWAKE = [[0, 0.95], [1, 0.85], [2, 0.6], [3, 0.42], [4, 0.3], [5, 0.34], [6, 0.6], [7, 0.8], [18, 0.9], [20, 1], [24, 0.95]] as const;
+/** The same for a time as `g.sky.time` gives it. */
+export function awakeAt(time: string): number { const h = +time.slice(11, 13) + +time.slice(14, 16) / 60, i = AWAKE.findIndex(([at]) => at > h), [b, y] = AWAKE[i < 0 ? AWAKE.length - 1 : i]!, [a, x] = AWAKE[i < 0 ? AWAKE.length - 1 : i - 1]!; return b > a ? x + ((y - x) * (h - a)) / (b - a) : y; }
+
 /** Materials of roads. Made once and kept, so that every place after the first one builds without a hitch. */
 export class Look {
   private static all = new WeakMap<object, Look>();
-  static of(g: Game): Look { const a = (g as any).assets as Assets; let l = Look.all.get(a); if (!l) Look.all.set(a, (l = new Look(a))); l.dusk(g.sky.night); return l; }
+  static of(g: Game): Look { const a = (g as any).assets as Assets; let l = Look.all.get(a); if (!l) Look.all.set(a, (l = new Look(a))); l.dusk(g.sky.night, awakeAt(g.sky.time)); return l; }
   /** 1 after dark: windows, signs and shop fronts shine. */
   readonly night = uniform(1);
   readonly time = uniform(0);
-  dusk(night: boolean): void { this.night.value = night ? 1 : 0; this.settle(); }
+  /** How many windows of the city are still lit, of those that were in the evening. */
+  readonly awake = uniform(1);
+  dusk(night: boolean, awake: number): void { this.night.value = night ? 1 : 0; this.awake.value = awake; this.settle(); }
   private assets: Assets;
   private made = new Map<string, MeshStandardNodeMaterial>();
   private constructor(a: Assets) { this.assets = a; }
@@ -302,12 +309,12 @@ export class Look {
       const cells = uniformArray(f.fronts.map((q) => new Vector2(q.columns, q.floors))), nits = uniformArray(f.fronts.map((q) => q.nits)), cell = floor(uv()), seed = floor(ex.y.mul(255).add(0.5)), n = cells.element(int(kind)), t = uv().div(n), v = vec2(t.x, t.y.negate());
       const c = texture(f.c, v).depth(int(kind)).rgb, e = texture(f.e, v).depth(int(kind)).rgb, id = cell.x.add(200).add(cell.y.add(20).mul(431)).add(seed.mul(9973));
       // Offices empty floor by floor; flats one by one.
-      const floorOn = hash(cell.y.add(20).add(seed.mul(131))), whole = step(kind, 0.5).add(step(3.5, kind).mul(step(kind, 6.5))), share = ex.z.mul(mix(float(1), floorOn.mul(floorOn).mul(2.6), whole.mul(0.75)));
+      const floorOn = hash(cell.y.add(20).add(seed.mul(131))), whole = step(kind, 0.5).add(step(3.5, kind).mul(step(kind, 6.5))), share = ex.z.mul(mix(float(1), floorOn.mul(floorOn).mul(2.6), whole.mul(0.75))).mul(this.awake);
       const on = step(hash(id), share), level = pow(hash(id.add(31)), 2.4).mul(1.2).add(0.07), tube = hash(id.add(77)), warm = mix(mix(vec3(1, 0.95, 0.87), vec3(0.84, 1, 0.95), step(tube, 0.62)), vec3(1, 0.72, 0.42), step(tube, 0.27)); // blinds, tubes, bulbs
       const stain = texture(G, vec2(uv().x.div(3), uv().y.div(4))).g.mul(0.4).add(0.72);
       m.colorNode = c.mul(ex.w.mul(2.3)).mul(stain).mul(hash(seed.add(5)).mul(vec3(0.3, 0.26, 0.2)).add(vec3(0.72, 0.75, 0.8))); m.roughnessNode = float(0.78);
       m.emissiveNode = e.mul(warm).mul(on).mul(level).mul(nits.element(int(kind))).mul(this.night);
-      m.emissive.setRGB(1, 0.92, 0.78); m.emissiveIntensity = 3.5;
+      m.emissive.setRGB(1, 1, 0); m.emissiveIntensity = 3.5;           // for rays (`pane` in light/trace.ts): how bright, and what share is lit
       return m;
     });
   }
@@ -433,6 +440,7 @@ export class Look {
 
   /** What rays take for the glow of a material has to follow the time of day as well. */
   settle(): void {
+    const city = this.made.get('city'); if (city) city.emissive.g = this.awake.value;
     for (const m of this.made.values()) { const own = (m.userData.lit ??= m.emissiveIntensity); const want = this.night.value || m.userData.always ? own : 0; if (m.emissiveIntensity !== want) m.emissiveIntensity = want; }
   }
   /** For whoever forgot an asset in the index. */
