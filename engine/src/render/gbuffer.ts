@@ -92,5 +92,7 @@ export class GBuffer {
   /** Builds every pipeline up front, so nothing stutters when it first appears. */
   compile(scene: Scene, camera: Camera): Promise<unknown> { return this.within(() => (this.renderer as any).compileAsync(scene, camera)); }
   resize(width: number, height: number): void { this.target.setSize(width, height); }
+  /** What its textures are on the card, for whoever draws into them by himself: known before three.js has made them. */
+  get formats() { return { albedo: 'rgba8unorm-srgb', normal: 'rgb10a2unorm', glow: this.emissive.type === HalfFloatType ? 'rgba16float' : 'rg11b10ufloat', velocity: 'rg16float', id: 'r32uint', depth: 'depth32float' } as const; }
   dispose(): void { this.target.dispose(); }
 }

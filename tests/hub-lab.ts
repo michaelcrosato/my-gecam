@@ -9,9 +9,12 @@ import { RoundPlay } from '../engine/src/hub/play.ts';
 import type { TrackShape } from '../engine/src/hub/track.ts';
 
 const tool = (f: string): URL => new URL(`../tools/hub/${f}`, import.meta.url);
-const { createBridge, createLocalNetwork } = await import(tool('bridge.js').href), { createRound, createMoments, TIMINGS } = await import(tool('round.js').href), { createSmooth, smoothChecks } = await import(tool('smooth.js').href);
+const { createBridge, createLocalNetwork } = await import(tool('bridge.js').href), { createRound, createMoments, TIMINGS, resultProblems } = await import(tool('round.js').href), { createSmooth, smoothChecks } = await import(tool('smooth.js').href);
 const CLIENT = new vm.Script(fs.readFileSync(tool('session.js'), 'utf8'), { filename: 'session.js' });
 export const rngOf = (s: number) => (): number => { s = (s + 0x6d2b79f5) >>> 0; let t = s; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+
+/** What 52in1 has to say against the result of a challenge. */
+export { resultProblems };
 
 /** One virtual clock: timers in order of their time, and whatever promises they settle in between. */
 export function makeClock() {

@@ -2,9 +2,10 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { PRELUDE } from './helpers/hub.ts';
 import { pagesOf } from './ui-lab.ts';
 
-const open = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain' });
+const open = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain' }, undefined, PRELUDE);
 type Hands = Awaited<ReturnType<typeof open>>;
 const texts = (h: Hands, sel: string): Promise<string[]> => h.eval((s: string) => [...document.querySelectorAll(s)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim()), sel);
 const rows = (h: Hands) => texts(h, '.join li'), hint = async (h: Hands) => (await texts(h, '.join .hint'))[0] ?? '', waits = async (h: Hands) => (await texts(h, '.pause .waits'))[0] ?? '';
@@ -55,6 +56,13 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await h.eval(() => { const m = (globalThis as any).__gecamSession.screens.stack.at(-1).model; m.focus('restart'); }); await h.key('Enter'); await h.key('Enter'); await h.until('play'); assert.deepEqual(await stick(h, 2), [2]); assert.deepEqual(await stick(h, 0), [1]); await h.close();
   });
 
+  test('light bar and triggers rest while several play, and whoever plays alone afterwards has them again', async () => {
+    const h = await open('tv', { hub: JSON.stringify({ dualsense: { connected: true, lightbar: true, triggers: true } }) }), on = () => h.eval(() => (globalThis as any).__gecamSession.screens.input.dualsense.on), light = () => h.eval(() => (globalThis as any).AIHubSettings.said.filter((s: unknown[]) => s[0] === 'light').at(-1)?.[1] ?? null);
+    await plug(h, 0, 1); await press(h, 0, 0); await h.until('play'); await h.soon('the lamp of the camera is on the light bar', async () => (await light()) !== null); await h.toTitle();
+    await to(h, '2 to 4 players together, one screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 1, 0); await h.until('play'); await h.beat(20); assert.deepEqual([await on(), await light()], [false, null], 'one controller shows what both do'); assert.deepEqual(await h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => p.input.dualsense.on)), [false, false]);
+    await h.toTitle(); await press(h, 0, 0); await h.until('play'); assert.equal(await on(), true); await h.soon('it is there again', async () => (await light()) !== null); await h.close();
+  });
+
   test('another window in front stops the game once, in nobody\'s name', async () => {
     const h = await open(); await plug(h, 0); await to(h, '2 to 4 players together, one screen'); await h.key('KeyW'); await press(h, 0, 0); await press(h, 0, 0); await h.until('play'); await h.eval(() => void dispatchEvent(new Event('blur'))); await h.until('pause'); assert.equal(await waits(h), ''); await h.key('Enter'); await h.until('play'); await h.beat(30); assert.equal(await h.phase(), 'play'); await h.close();
   });
@@ -71,7 +79,10 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     // Under the pause menu nothing of it is left in any of the pictures.
     await split.key('Escape'); await split.until('pause'); await split.beat(3); assert.deepEqual(await split.eval(() => (globalThis as any).__gecamSession.run.seats.map((s: any) => s.g.ui.hud.told.taken.length)), [0, 0]); await split.close();
     const one = await open(); await plug(one, 0); await to(one, '2 to 4 players together, one screen'); await one.key('KeyW'); await press(one, 0, 0); await press(one, 0, 0); await one.until('play');
-    assert.deepEqual(await said(one), [{ boxes: ['message', 'offer', 'offer'], lines: [['offer', 'RED', 'Take the chair', 'KeyE', 'kbm'], ['offer', 'BLUE', 'Open the tin', 'square', 'pad'], ['tip', 'RED', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }], 'one tip after the other'); await one.close();
+    assert.deepEqual(await said(one), [{ boxes: ['message', 'offer', 'offer'], lines: [['offer', 'RED', 'Take the chair', 'KeyE', 'kbm'], ['offer', 'BLUE', 'Open the tin', 'square', 'pad'], ['tip', 'RED', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }], 'one tip after the other');
+    // Somebody looks for himself: the names come up over their heads, and whatever is written goes round them.
+    await one.eval(() => { const g = (globalThis as any).__gecamSession.run; for (const p of g.players) p.sought = g.time + 60; }); await one.beat(20); await one.eval(() => { const { hud } = (globalThis as any).__gecamSession.run.ui; hud.told.move(); hud.dirty = true; }); await one.beat(4);
+    assert.deepEqual(await one.eval(() => { const { ui } = (globalThis as any).__gecamSession.run, names = ui.marks.taken(ui.on), page = [...document.querySelectorAll('.mark')].map((e) => e.getBoundingClientRect()), k = ui.on.W / ui.hud.box.w; return [names.length, names.every((n: any, i: number) => Math.abs((n.x0 + n.x1) / 2 - ((page[i]!.left + page[i]!.right) / 2 - ui.hud.box.x) * k) < 14), ui.hud.told.taken.filter((l: any) => names.some((n: any) => Math.min(l.x1, n.x1) > Math.max(l.x0, n.x0) && Math.min(l.y1, n.y1) > Math.max(l.y0, n.y0))).map((l: any) => l.what)]; }), [2, true, []], 'a line lies on a name'); await one.close();
   });
 
   test('the results name everybody, and another round has the same seats', async () => {
