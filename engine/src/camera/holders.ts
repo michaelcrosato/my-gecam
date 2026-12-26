@@ -406,7 +406,7 @@ export class Operator implements Holder {
     if (!this.started) { this.seen.copy(v); this.last.copy(v); this.angle = 0.35 * (this.rng.chance(0.5) ? 1 : -1); const at = this.place(v), a = this.wanted();
       if (at) this.position.copy(at); else { this.position.set(v.x + Math.sin(a) * 0.9, v.y, v.z - Math.cos(a) * 0.9); this.position.y = this.g.world.ground(this.position.x, this.position.z, v.y + 1.2).y; } // nowhere to stand: as close as it gets
       this.vel.setScalar(0); this.goal = at?.clone() ?? null; this.scout = 1; this.lost = 0; this.past = []; this.route = []; this.started = true; }
-    const moved = w.subVectors(v, this.last).divideScalar(dt);
+    const moved = new Vector3().subVectors(v, this.last).divideScalar(dt); // his own: w is written to again before this is read for the last time
     this.last.copy(v);
     if (moved.lengthSq() > 900) moved.setScalar(0);
     const speed = Math.hypot(moved.x, moved.z);
