@@ -244,8 +244,8 @@ export function review(lines) {
 
 /** Which voices have to say what: `heard` in a run of the autopilot, and whatever the source holds beyond that. `open`: lines whose speaker nobody can tell, each with those who might. */
 async function wanted(files, heard, cast, items) {
-  const want = new Map(), notes = [], open = [], low = (t) => plan(t, 'man').text.toLowerCase(), said = new Map(), named = new Set(), talk = new Map(), where = (l) => `${path.relative(process.cwd(), l.file)}:${l.line}`; let src = { people: [], lines: [] }, whole = true;
-  for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(), k = said.get(t); if (k) k.push(l.voice); else said.set(t, [l.voice]); if (l.named) named.add(t); if (!l.radio) talk.set(l.voice, (talk.get(l.voice) ?? 0) + 1); }
+  const want = new Map(), notes = [], open = [], low = (t) => plan(t, 'man').text.toLowerCase(), said = new Map(), alone = new Map(), named = new Set(), talk = new Map(), where = (l) => `${path.relative(process.cwd(), l.file)}:${l.line}`; let src = { people: [], lines: [] }, whole = true;
+  for (const l of heard) { want.set(keyOf(l), l); const t = l.text.toLowerCase(), k = said.get(t); if (k) k.push(l.voice); else said.set(t, [l.voice]); if (!l.together) alone.set(t, [...(alone.get(t) ?? []), l.voice]); if (l.named) named.add(t); if (!l.radio) talk.set(l.voice, (talk.get(l.voice) ?? 0) + 1); }
   try { src = await speakers(files, new Set(Object.keys(CAST))); } catch (e) { whole = false; notes.push(`the lines in the source could not be read, so only those have a voice that the autopilot said (${String(e?.message ?? e).split('\n')[0].slice(0, 160)}).`); }
   // The run knows people by their names and by their place in the state, the source by variable, field and name.
   const met = new Map(Object.entries(cast).map(([k, c]) => [k.toLowerCase(), c])), look = (id) => { const it = items[id], d = it?.data; return it?.kind !== 'person' || !d ? null : d.voice ?? (d.child ? (d.sex === 'f' ? 'girl' : 'boy') : d.age < 19 ? (d.sex === 'f' ? 'girl_teen' : 'boy_teen') : d.age > 58 ? (d.sex === 'f' ? 'old_woman' : 'old_man_slow') : d.sex === 'f' ? 'woman' : d.age > 42 ? 'man_gravel' : 'man'); };
@@ -261,8 +261,8 @@ async function wanted(files, heard, cast, items) {
     // prepare() has settled it, or the run: only a speaker the source is sure of comes on top.
     if (!voices.length && before) continue; if (voices.length > 3 && named.has(t)) continue; let unsure = null; if (!voices.length || voices.length > 3) { const all = voices.length ? voices : everyone; voices = [...new Set([...(before ?? []).filter((v) => all.includes(v)), ...all.toSorted((a, b) => (talk.get(b) ?? 0) - (talk.get(a) ?? 0))])].slice(0, 3); if (!before) open.push((unsure = { l, voices, want: new Map() })); }
     const moods = l.moods.length ? l.moods : [...new Set(l.people.flatMap((p) => p.moods))]; if (!moods.length) moods.push('calm');
-    // Where the manner depends on what happens, the one he used in the run will do.
-    for (const v of voices) if (l.firm && l.moods.length + +l.loud[0] || !before?.includes(v)) for (const mood of moods) for (const loud of l.loud) { const p = plan(l.text, v, mood, loud), want_ = unsure?.want ?? want, room = l.radio ?? (l.call === 'speak' && !l.placed && (l.over || OFF.test(v)) ? roomOf(v) : null), k = keyOf(p); if (!want.has(k)) want_.set(k, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}) }); }
+    // Where the manner depends on what happens, the one he used in the run will do; but how he said it beside others does not count for whoever plays alone.
+    for (const v of voices) if (l.firm && l.moods.length + +l.loud[0] || !alone.get(t)?.includes(v)) for (const mood of moods) for (const loud of l.loud) { const p = plan(l.text, v, mood, loud), want_ = unsure?.want ?? want, room = l.radio ?? (l.call === 'speak' && !l.placed && (l.over || OFF.test(v)) ? roomOf(v) : null), k = keyOf(p); if (!want.has(k)) want_.set(k, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}) }); }
   }
   // Who fights or is afraid also says things nobody wrote, and the autopilot hears only some of them.
   for (const c of Object.values(cast)) if (CAST[c.voice]) for (const l of ownLines()) if (c[l.who]) { const p = plan(l.text, c.voice, l.mood, l.loud); want.set(keyOf(p), { voice: p.voice, how: p.how, text: p.text }); }
@@ -335,7 +335,7 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
   if (!asked && (old.source !== print || fresh) && stage) {
     const s = await stage(gameDir), hear = async () => { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); return s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); };
     // Several who play together say things that nobody says alone, and there is somebody more to say them.
-    try { asked = await hear(); for (const way of (await s.call('ways')) ?? []) { await s.call('sit', way); const more = await hear(); if (more) asked = { lines: [...(asked?.lines ?? []), ...more.lines], cast: { ...more.cast, ...asked?.cast } }; } } finally { await s.close(); }
+    try { asked = await hear(); for (const way of (await s.call('ways')) ?? []) { await s.call('sit', way); const more = await hear(); if (more) asked = { lines: [...(asked?.lines ?? []), ...more.lines.map((l) => ({ ...l, together: true }))], cast: { ...more.cast, ...asked?.cast } }; } } finally { await s.close(); }
   }
   // Lines heard in earlier runs of the same source stay wanted: another run may take another turn.
   const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, found = await wanted(files, heard, cast, loadIndex(gameDir)), { want, notes, whole, who, nobody } = found, file = (k) => path.join(dir, k + '.opus');
@@ -350,7 +350,7 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
     const keys = Object.keys(known).filter((k) => fs.existsSync(file(k))).sort(); if (!keys.length && !fs.existsSync(index) && !stop) return;
     fs.mkdirSync(dir, { recursive: true }); const entry = { kind: 'lines', about: 'Spoken lines of this game', hidden: true, always: true, files: Object.fromEntries(keys.map((k) => [k, k + '.opus'])), data: Object.fromEntries(keys.map((k) => [k, known[k]])), bytes: keys.reduce((n, k) => n + fs.statSync(file(k)).size, 0), licence: 'CC0-1.0', author: 'rendered for this game with designed voices', source: 'tools/lib/voices.mjs' };
     const put = (f, v) => { const t = JSON.stringify(v, null, 1) + '\n'; if (!fs.existsSync(f) || fs.readFileSync(f, 'utf8') !== t) fs.writeFileSync(f, t); }; if (keys.length || fs.existsSync(index)) put(index, { lines: entry });
-    if (asked || old.source === print || stop) put(memo, { source: print, ...(stop || told ? { told: true } : {}), lines: [...new Map(heard.map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}), ...(l.named ? { named: true } : {}) }])).values()], cast });
+    if (asked || old.source === print || stop) put(memo, { source: print, ...(stop || told ? { told: true } : {}), lines: [...new Map([...heard].sort((a, b) => +!!b.together - +!!a.together).map((l) => [keyOf(l), { voice: l.voice, how: l.how, text: l.text, ...(l.radio ? { radio: l.radio } : {}), ...(l.named ? { named: true } : {}), ...(l.together ? { together: true } : {}) }])).values()], cast });
   };
   // What the text alone can tell comes before the first recording, all of it at once.
   const all = [...todo, ...new Map(held.flatMap((o) => [...o.want]))], ask = can && !told && all.length ? [...(held.length ? [speechless(held, who, nobody, 'each would be made for those who might, {more} recordings')] : []), ...review(all.map(([, l]) => l))] : [];

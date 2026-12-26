@@ -1,5 +1,5 @@
 {
- "source": "610437834716",
+ "source": "9f4d8b271a47",
  "lines": [
   {
    "voice": "man_latino",
@@ -538,6 +538,32 @@
    "how": "calm",
    "text": "Copy, fourteen. House clear.",
    "radio": "police"
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Drop it!"
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Police! Don't move!"
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Clear!"
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "Dwyer has that one. I'm on my way back.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Stay back!"
   }
  ],
  "cast": {
@@ -601,6 +627,14 @@
   },
   "all": {
    "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Hardy": {
+   "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Keane": {
+   "voice": "man_southern",
    "mood": "angry"
   }
  }

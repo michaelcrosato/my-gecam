@@ -35,9 +35,9 @@ function woodenFoot(material: THREE.Material) {
 const crew = { voice: 'man_young', name: 'Gil' }, reporter = { voice: 'woman_reporter', name: 'Debbie' };
 /** What Norm says where Dale would say something else, when somebody plays him. */
 const NORM: Record<string, string> = {
-  'footprint': 'That is a footprint. It is standing on my petunias.', 'trash can': 'That is my trash can. He owes me a lid.', 'stick thing': 'I sell those. Four ninety-nine.', 'bent bucket': 'Somebody bit my bucket. I want that on the record.',
-  'broken chair': 'That was the display model.', 'giant hat': 'We do not carry that size. I checked.', 'moved statue': 'Forty pounds, that statue. I am not saying who. I am saying how.', 'fresh print': 'Fresh. And I just raked this.',
-  'garden_gnome': 'That is my gnome. I want that gnome back.', 'bucket_bait': 'Those are my apples. This is costing me money.', 'boombox_silver': 'I have heard the tape. I have asked him to stop.',
+  'footprint': "That's a footprint. It's standing on my petunias.", 'trash can': "That's my trash can. He owes me a lid.", 'stick thing': 'I sell those. Four ninety-nine.', 'bent bucket': 'Somebody bit my bucket. I want that on the record.',
+  'broken chair': 'That was the display model.', 'giant hat': "We don't carry that size. I checked.", 'moved statue': "Forty pounds, that statue. I'm not saying who. I'm saying how.", 'fresh print': 'Fresh. And I just raked this.',
+  'garden_gnome': "That's my gnome. I want that gnome back.", 'bucket_bait': 'Those are my apples. This is costing me money.', 'boombox_silver': "I've heard the tape. I've asked him to stop.",
 };
 const MUTTER = ['Where did he go?', 'Dale? Dale! He does this.', 'I had him. I had him a second ago.', "I think he's behind the shed."];
 
@@ -233,7 +233,7 @@ export default game({
       g.ui.banner(`CAUGHT ON CAMERA - ${s.strikes} OF ${STRIKES}`, { color: 'red', seconds: 1.7 }); g.after(1.6, () => by.act('present')); g.input.rumble({ strong: 0.8, weak: 0.4, seconds: 0.3 });
       like(40 / s.strikes); prove(-10);
       g.run(function* () {
-        if (s.strikes < 3 && by !== dale) { yield g.sound.speak(s.strikes > 1 ? 'That is the wooden foot again, Norm.' : 'Norm? Is that a foot?', reporter); yield norm.say(s.strikes > 1 ? 'I am only holding it for Dale.' : 'It is a sample.'); }
+        if (s.strikes < 3 && by !== dale) { yield g.sound.speak(s.strikes > 1 ? "That's the wooden foot again, Norm." : 'Norm? Is that a foot?', reporter); yield norm.say(s.strikes > 1 ? "I'm only holding it for Dale." : "It's a sample."); }
         else if (s.strikes === 1) { yield g.sound.speak('Dale? What\'s that in your hand?', reporter); yield dale.say('This? This is a different foot.'); }
         else if (s.strikes === 2) { yield g.sound.speak('Dale, that is the wooden foot again.', reporter); yield dale.say('I was comparing. It\'s called science.'); }
         else {
@@ -267,8 +267,8 @@ export default game({
       () => { gesture('shrug'); return dale.say('My mother is watching this. So I can\'t say what I think of Norm.'); },
     ];
     g.rng.shuffle(HAM); g.rng.shuffle(NIGHT);
-    const DRY: [string, string][] = [['arms_folded', 'Open nine to five. Closed when it howls.'], ['present', 'No comment. The comment is, ten percent off mulch.'], ['shrug', 'Dale is my best customer. He has never bought anything.'], ['nod', 'I have seen strange things in this yard. Most of them were Dale.'], ['scratch_head', 'If he wants a gnome, he can pay for a gnome.'], ['arms_folded', 'This is the smile.']];
-    const DARK: [string, string][] = [['shiver', 'I have a store to open in the morning.'], ['present', 'I brought the good flashlight. Nobody gets the good flashlight.'], ['shrug', 'It is not the dark I mind. It is the company.']];
+    const DRY: [string, string][] = [['arms_folded', 'Open nine to five. Closed when it howls.'], ['present', 'No comment. The comment is, ten percent off mulch.'], ['shrug', "Dale is my best customer. He's never bought anything."], ['nod', "I've seen strange things in this yard. Most of them were Dale."], ['scratch_head', 'If he wants a gnome, he can pay for a gnome.'], ['arms_folded', 'This is the smile.']];
+    const DARK: [string, string][] = [['shiver', 'I have a store to open in the morning.'], ['present', 'I brought the good flashlight. Nobody gets the good flashlight.'], ['shrug', "It's not the dark I mind. It's the company."]];
     if (mate) { g.rng.shuffle(DRY); g.rng.shuffle(DARK); }
     const ham = (by = dale) => {
       s.hamHot = g.time + 3.4; const lens = g.cam.position.clone(); by.face(lens); by.lookAt(lens); g.after(3, () => { if (!s.busy) by.lookAt(null); });
