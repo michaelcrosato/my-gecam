@@ -76,8 +76,9 @@ export class Host extends World {
   }
 
   // ---- what happens ---------------------------------------------------------------------------------------------
+  /** Before play has begun every copy does and hears all of it for itself. */
   tells(what: string, ...args: unknown[]): void {
-    if (!this.telling) return; const look = SPOKEN.test(what) ? this.speech : this.look; if (what === 'call') this.call(...(args as [string, number, string, unknown[]])); else this.events.push([this.n, what, ...args.map((a) => look.take(a) ?? null)]);
+    if (!this.telling?.plays) return; const look = SPOKEN.test(what) ? this.speech : this.look; if (what === 'call') this.call(...(args as [string, number, string, unknown[]])); else this.events.push([this.n, what, ...args.map((a) => look.take(a) ?? null)]);
   }
   /** A call for eyes and ears. The same one for several players is told once, and of what a game says in every step only the last word before each batch. */
   private call(part: string, seats: number, call: string, a: unknown[]): void {
