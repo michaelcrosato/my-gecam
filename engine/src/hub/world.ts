@@ -70,9 +70,9 @@ export class Mover {
   constructor(p: Player) { this.p = p; }
   /** His vehicle is another one, or somewhere else: its way begins anew. */
   parks(): void { this.road = new Track(TOLD.vehicle.shape, this.delay); }
-  /** True if it is news. */
-  heard(s: Shown, now: number, sent: number): boolean {
-    const t = Math.min(s.t / 60, now); if (t <= this.track.last) return false; this.delay.heard(t, now, sent); s.list[10] = this.shots = since(this.shots, s.list[10]!, 6); s.list[11] = since(this.p.fate().warps[0], s.list[11]!, 6);
+  /** True if it is news. `clock`: nobody is ahead of the hub's, but he may well be ahead of a world that is behind it. */
+  heard(s: Shown, now: number, sent: number, clock: number): boolean {
+    const t = Math.min(s.t / 60, clock); if (t <= this.track.last) return false; this.delay.heard(t, now, sent); s.list[10] = this.shots = since(this.shots, s.list[10]!, 6); s.list[11] = since(this.p.fate().warps[0], s.list[11]!, 6);
     this.track.push(t, s.list, now); if (s.car && s.k === this.k) this.road.push(t, s.car.list, now); return true;
   }
   give(now: number): void { const at = this.track.view(now); if (at) this.p.give(at); }

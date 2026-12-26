@@ -109,7 +109,7 @@ export class Host extends World {
   }
   /** Thirty times a second: what he presses, where he is. */
   private pose(g: Guest, d: string, now: number, sent: number): void {
-    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1), raw = d.slice(Math.ceil((k * 5) / 6)); r.raw(0); const s = shownIn(r); if (r.broken || !r.done || !g.heard(s, now, sent)) return;
+    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1), raw = d.slice(Math.ceil((k * 5) / 6)); r.raw(0); const s = shownIn(r); if (r.broken || !r.done || !g.heard(s, now, sent, Math.max(now, this.round.now))) return;
     g.presses.learn(count, held); g.raw = raw;
   }
   /** What he says of himself, of his car, and of the world he has built. */
