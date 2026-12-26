@@ -14,6 +14,8 @@ export interface LibraryItem {
   needs?: string[];
   data?: Record<string, any>;
   bytes: number;
+  /** In a finished game: which of its colour pictures the card needs for the very first picture, as '101', says the packer. */
+  first?: string;
   licence: string;
   author: string;
   source: string;
@@ -77,6 +79,18 @@ export class Assets {
     return this.ready.get(id) as T;
   }
 
+  /** The colour pictures of a thing, always in the same order. */
+  colours(id: string): Texture[] {
+    const out = new Set<Texture>(), look = (v: any, deep = 0): void => {
+      if (!v || typeof v !== 'object' || deep > 3) return;
+      if (v.isTexture) { if (v.colorSpace === 'srgb') out.add(v); } else if (v.isMaterial) for (const k of ['map', 'emissiveMap']) look(v[k], 3); else if (v.isObject3D) v.traverse((o: any) => { for (const m of [o.material].flat()) look(m, 3); });
+      else if (Array.isArray(v) || Object.getPrototypeOf(v) === Object.prototype) for (const x of Object.values(v)) look(x, deep + 1);
+    };
+    look(this.ready.get(id)); return [...out];
+  }
+  /** Those among them that the card needs for the very first picture, as far as they are unpacked. */
+  firstColours(): Texture[] { return Object.entries(this.source.items).flatMap(([id, it]) => (it.first ? this.colours(id).filter((t, i) => it.first![i] === '1' && t.image) : [])); }
+
   load(id: string): Promise<unknown> {
     const have = this.pending.get(id);
     if (have) return have;
@@ -92,8 +106,6 @@ export class Assets {
    * At any other time a thing is only there when all of it is.
    */
   static hurry = false;
-  /** Textures that came meanwhile, with or without their pictures yet. */
-  static readonly fresh: Texture[] = [];
   private static owed = new Set<Promise<unknown>>();
   /** This still comes, and has to be there before anybody looks. */
   static owe(p: Promise<unknown>): void { Assets.owed.add(p); p.then(() => Assets.owed.delete(p), () => {}); }

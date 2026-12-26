@@ -85,7 +85,7 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
       const p = plan[k]; if (!p || (now && plan[now].n > p.n)) return; const t = performance.now();
       if (now !== k) {
         if (now) took[now] = Math.round(t - since); if (!sure && took.things && now === 'things') pace = clamp(took.things / plan.things.ms, 0.5, 12); // a slower machine than the one that packed the game
-        now = k; since = t; say.textContent = `${p.n}/${list.length} ${text[k]}`; count.textContent = ''; last = 0; if (n === undefined) move([[part(p, 0.85), 0.34], [part(p, 0.97), 1]], p.ms * pace * 3);
+        now = k; since = t; say.textContent = `${p.n}/${list.length} ${text[k]}`; count.textContent = ''; last = 0; if (n === undefined) move([[part(p, 0.85), 1 / 12], [part(p, 0.97), 3 / 12], [part(p, 0.995), 1]], p.ms * pace * 12);
       }
       if (n === undefined) return frames();
       if (n < whole && t - last < 60) return; last = t; // things come by the dozen

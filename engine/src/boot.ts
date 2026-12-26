@@ -65,6 +65,8 @@ function hook(s: Session): void {
     load: () => s.load(),
     /** What long searches have found (core/known.ts): goes into the finished page. */
     known: () => learned(),
+    /** After the first world has been built: which colour pictures of each thing lie on the card by now. */
+    first: () => { const r = s.engine.renderer as any, there = (t: any) => r.backend.get(t).texture !== undefined && r._textures.get(t).isDefaultTexture === false; return Object.fromEntries(Object.keys(s.assets.source.items).map((id) => [id, s.assets.has(id) ? s.assets.colours(id).map((t) => (there(t) ? '1' : '0')).join('') : ''] as const).filter(([, bits]) => bits.includes('1'))); },
     /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */
     start: () => ({ title: s.spec.title, took: s.took, style: s.spec.style ?? styleFor(s.spec) }),
     // No seed arrives as null from outside: it must mean the same run in every tool.

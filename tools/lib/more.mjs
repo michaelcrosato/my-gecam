@@ -14,13 +14,13 @@ async function make(c) {
 
 /**
  * Plays the game once from beginning to end, and a moment from each of its checkpoints, to learn which library things and engine parts it uses.
- * `run` is how that ended: { over, time, where }; `start` what the page has to know before the game itself runs: { title, took, style }; `known` what long searches found.
+ * `run` is how that ended: { over, time, where }; `start` what the page has to know before the game itself runs: { title, took, style }; `first` which pictures the card needs at once, `known` what long searches found.
  */
 async function survey(s, seconds) {
-  await s.call('begin', true); let run, was; const start = await s.call('start'); do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); } while (!run.over && run.time < seconds && run.time > was);
+  await s.call('begin', true); let run, was; const start = await s.call('start'), first = await s.call('first'); do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); } while (!run.over && run.time < seconds && run.time > was);
   const parts = new Set(run.parts); let last = run;
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
-  return { run, parts, used: last.used, open: last.open, start, known: await s.call('known') };
+  return { run, parts, used: last.used, open: last.open, start, first, known: await s.call('known') };
 }
 /** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. */
 async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
@@ -37,7 +37,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
   const wanted = [...seen.used, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts)], ids = [...withNeeds(new Set(wanted), items)].filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
   // A kit that has trees in it needs the code that plants them, even if the test run came by none.
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
-  for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
+  for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined, first: seen.first[id] }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
   if (Object.keys(seen.known).length) files['known.json'] = JSON.stringify(seen.known);
   const html = packHtml({ ...seen.start, main: code, files, made: made(dir) }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
