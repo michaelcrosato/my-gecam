@@ -351,7 +351,7 @@ export default game({
     }
     if (!final && !g.args.naive) {                        // it hears steps: aside is only worth it if he is still again before it comes
       if (h.state === 'hunts') { if (g.time > s.hide) { s.side = freer(g, s); s.aside = g.time + g.rng.range(0.9, 1.5); } s.hide = g.time + 6; }
-      else if (g.time < s.hide && h.metres < 12) s.hide = Math.max(s.hide, g.time + 1.5);
+      else if (g.time < s.hide && (h.metres < 12 || h.state === 'searches')) s.hide = Math.max(s.hide, g.time + 1.5);
     }
     const hide = g.time < s.hide && !final;
     if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
@@ -450,7 +450,7 @@ const own = { read: '', dark: [] as number[], step: [] as number[], lamp: [] as 
  * half as dark for both when one lamp burns; whoever is out sees through the lens of the other one.
  */
 function night(g: any, s: any, dt: number): void {
-  const n = g.player.n, p = g.player.out ? up(g)[0] ?? g.player : g.player, lit = p.torch.on && p.torch.battery > 0; own.dark[n] = THREE.MathUtils.clamp((own.dark[n] ?? s.dark) + (lit ? -dt * 3 : g.time < s.black ? 0 : dt / 2.5), 0, 1);
+  const n = g.player.n, p = g.player.out ? up(g)[0] ?? g.player : g.player, lit = p.torch.on && p.torch.battery > 0; own.dark[n] = THREE.MathUtils.clamp((own.dark[n] ?? s.dark) + (lit ? -dt * 9 : g.time < s.black ? 0 : dt / 2.5), 0, 1);        // back at once: in the lamp the mist would be a white veil
   const here = g.players.filter((q: any) => q.here), k = here.reduce((sum: number, q: any) => sum + (own.dark[q.n] ?? s.dark), 0) / (here.length || 1); if (k === own.sky) return;
   own.sky = k; lamp(1 - k); g.sky.moonlight = 23 + (g.tune.dark - 23) * k; g.sky.haze = s.air + (g.tune.mist / 1000 - s.air) * k;
 }
@@ -493,7 +493,7 @@ const behind = (g: any, metres: number, spread = 70, who = g.player): P2 => {
 /** Kim's bot: a few steps behind Sam, on her own side of the trail, lamp off and down when he is. */
 function beside(g: any, s: any, pad: any): void {
   const him = g.players[0], me = s.one[g.player.n - 1], hunted = s.about.state === 'hunts', h = THREE.MathUtils.degToRad(him.heading), at: P2 = [him.position.x + Math.cos(h) * 1.6 - Math.sin(h) * 1.4, him.position.z + Math.sin(h) * 1.6 + Math.cos(h) * 1.4];
-  if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && s.about.metres < 12) me.hide = Math.max(me.hide, g.time + 1.5);
+  if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && (s.about.metres < 12 || s.about.state === 'searches')) me.hide = Math.max(me.hide, g.time + 1.5);
   const hide = g.time < me.hide && s.found < 5; if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
   if (hide) { if (g.time < me.aside) sideways(g, s, pad, me.side); else pad.set('crouch', true); return; }
   if (s.gaze && g.time < s.gaze.until) return void pad.lookAt([s.gaze.x, s.gaze.y, s.gaze.z]);
