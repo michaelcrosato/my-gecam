@@ -23,7 +23,7 @@ const gameDir = () => {
 const oneGame = () => { if (rest.length > 1 && !['help', 'find', 'look', 'keys'].includes(cmd)) oops(`"${rest.slice(1).join(' ')}" was not understood`, Object.keys(flags).length ? 'several values need commas and no spaces: --at 2,4,6   --set scene=house,foes=0' : `one game at a time: ./gecam ${cmd} ${rest[0]}`); };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
-const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', check: '', new: 'like', shot: 'at demo title phone seed set out log', film: 'from to every demo title phone seed set out log', play: 'seconds seed log runs pictures set out phone', keys: 'on after seed set out', sound: 'from to seed set out', screens: 'phone set out', voices: 'fresh set', build: 'out seconds set', test: 'set part' };
+const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', check: '', new: 'like', shot: 'at demo title phone seed set together out log', film: 'from to every demo title phone seed set together out log', play: 'seconds seed log runs pictures set together out phone', keys: 'on after seed set together out', sound: 'from to seed set out', screens: 'phone set out', voices: 'fresh set', build: 'out seconds set', test: 'set part' };
 /** A slip of the finger, or a thing with the same words in its name: `drawer_open` is no `door_metal_open`. */
 function like(items, id, kinds, nearest) {
   const far = (a, b) => { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; };
@@ -32,7 +32,9 @@ function like(items, id, kinds, nearest) {
 }
 /** --set scene=house,foes=0; numbers with commas belong together: eye=0.1,0.2,0 */
 const settings = () => Object.fromEntries(String(flags.set ?? '').split(',').filter(Boolean).reduce((all, p) => (all.length && !p.includes('=') && /^\s*[-+.\d]/.test(p) ? all[all.length - 1] += `,${p}` : all.push(p), all), []).map((p) => { const i = p.indexOf('='); return i < 0 ? [p.trim(), 'true'] : [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
-const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
+/** --together 'split-screen versus': the game is played by several, each of them by the autopilot. */
+const together = () => { const t = flags.together; if (t === true || (t !== undefined && !String(t).trim())) oops('--together does not say how', "name one of the ways of the game's own `together`: --together 'split-screen versus', or with a number of players: --together 'same-screen co-op 3'"); return t === undefined ? null : String(t); };
+const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), together: together(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
 const journal = (list, max = 40) => { if (flags.log) max = 1e9; const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more: --log shows all of it`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
 
 /** Seconds without a step and without news after which `play` gives a run up: distant noises are no news. */
@@ -56,6 +58,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   keys <game> "W 2, look 40, F, click, wait 1"        play it yourself with real keys: what happened and a picture for each step; the game waits in between
        [--on] [--after 40]                            --on goes on from there; --after: the autopilot plays that far first. Without steps: the game's keys
   ... --set scene=house,foes=0                        with shot, film, play, sound: g.args.scene, to start in the middle
+  ... --together 'split-screen versus'                with shot, film, play: several play, each by the autopilot; with keys: you are the first of them
   sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture
   screens <game> [--phone]                            title, play, pause and results as a player sees them
   voices <game>                                       records the spoken lines (build and test do it too)

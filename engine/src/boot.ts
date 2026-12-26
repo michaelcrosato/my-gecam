@@ -1,13 +1,14 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { Session } from './core/session.ts';
+import { waysOf } from './core/together.ts';
 import { NoWebGpu } from './render/device.ts';
 
 declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void };
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string> };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; together?: string; keys?: boolean };
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = 960; canvas.height = 720;
   stage.append(canvas); document.body.append(stage);
@@ -53,11 +54,16 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
-  s.replays = false; s.asPlayer = true; s.args = (globalThis as any).__gecamTools?.args ?? {};
+  const { args = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
+  s.replays = false; s.asPlayer = true; s.args = args;
   let tail = 60; const spent = { step: 0, draw: 0 };
   (globalThis as any).gecam = {
     session: s,
-    load: () => s.load(),
+    // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
+    load: async () => { await s.load(); s.sit(together, { plan: keys ? [{ input: s.input }, ...Array.from({ length: 7 }, () => ({ auto: true }))] : [] }); },
+    /** The ways to play together in which more people and things are in the world than alone, and one of them for the next runs. */
+    ways: () => waysOf(s.spec.together).filter((w) => w.how !== null).map((w) => w.key),
+    sit: (way: string | null) => s.sit(way),
     // No seed arrives as null from outside: it must mean the same run in every tool.
     begin: (demo: boolean, seed?: number | null, title = false) => { tail = 60; s.asPlayer = !title; s.saved.clear(); return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */

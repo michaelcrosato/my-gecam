@@ -1,6 +1,7 @@
 import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { CamPart, Game, Inset, Person, Place, Route, Target, Vehicle } from '../contract.ts';
+import type { CamPart, Game, Inset, Person, Place, PlayerPart, Route, Target, Vehicle } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { playersOf, shared, turnOf } from '../core/seats.ts';
 import { type Eye } from '../engine.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
@@ -156,7 +157,7 @@ export class Cam extends Rig implements CamPart {
   get fov() { return (2 * Math.atan(Math.tan((this.view.model.lens.fov * Math.PI) / 360) / this.view.electronics.zoom) * 180) / Math.PI; }
 
   use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) { const { on, level } = this.top; this.g.scene.remove(this.top); this.top = null; this.lamp = on; this.top!.level = level; } } // another machine has another lamp
-  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++));
+  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++, this.carrier));
     // What is strapped to a body is a small camera with a wide lens, whatever tape it records to: arms and gun belong into the picture. A machine that is wider by itself stays as it is.
     const own = this.view.model.lens.fov, wide = (how === 'chest' || how === 'head') && own < WORN ? Math.tan((own * Math.PI) / 360) / Math.tan((WORN * Math.PI) / 360) : 1; if (wide !== 1 || this.rest !== 1) { this.motor(wide); this.rest = this.view.electronics.zoom = this.zoomTo; }
     if (lifted) this.lift = { p: this.eye.position.clone(), q: this.eye.quaternion.clone(), t: 0 }; }
@@ -165,8 +166,10 @@ export class Cam extends Rig implements CamPart {
   private lift: { p: Vector3; q: Quaternion; t: number } | null = null;
   drop(o: { push?: [number, number, number] } = {}): void {
     const v = options('cam.drop', o, { push: 'array?' }), p = v.push ? new Vector3().fromArray(v.push) : ((this.g.player as unknown as { velocity: Vector3 }).velocity ?? new Vector3()).clone().multiplyScalar(0.7).add(new Vector3(0, 0.4, 0));
-    if (this.holder instanceof Dropped) return; this.lift = null; this.set(new Dropped(this.g, this.eye, p, this.g.rng.fork('drop' + this.seed++), (s) => { if (s > 1) this.glitch(Math.min(0.8, s / 7), 0.12 + s * 0.05); }));
+    if (this.holder instanceof Dropped) return; this.lift = null; this.set(new Dropped(this.g, this.eye, p, this.g.rng.fork('drop' + this.seed++), (s) => { if (s > 1) this.glitch(Math.min(0.8, s / 7), 0.12 + s * 0.05); }, this.carrier));
   }
+  /** Where several share this camera, whoever takes it up is the one for whom the game runs right now. */
+  private get carrier(): PlayerPart | null { return shared(this.g) ? turnOf(this.g) : null; }
   get dropped(): boolean { return this.holder instanceof Dropped; }
   get capped(): boolean { return this.cap; }
   set capped(on: boolean) { this.cap = on; this.view.electronics.sensitivity = on ? 1e-7 : this.night ? 5 : 1; }
@@ -229,8 +232,8 @@ export class Cam extends Rig implements CamPart {
   shot(who: Target): Shot {
     const t = this.target(who, 'cam.shot'); if (t instanceof Vector3) fail('cam.shot', 'that is a place', 'pass a person, a vehicle or an object; for a place use cam.inFrame(point).');
     const man = typeof (t as Person).joint === 'function' ? (t as Person) : null, head = this.headOf(t), f = this.inFrame(head, { seen: false }), k = this.tracks.get(t) ?? { x: f?.x ?? 0.5, y: f?.y ?? 0.5, asked: 0, moves: 0.2 }; k.asked = this.g.time; this.tracks.set(t, k);
-    const h = ((man?.heading ?? 0) * Math.PI) / 180, to = this.eye.position.clone().sub(head).setY(0).normalize(), made = (this.g as any).made as Map<string, any> | undefined, me = this.g.player;
-    return rate({ seen: !!f && this.g.world.sees(this.eye.position, head, [t, (t as Person).object, me, me.person].filter(Boolean)), x: f?.x ?? 0, y: f?.y ?? 0, size: (f?.size ?? 0) * (man ? 1.75 : 1), face: man ? Math.sin(h) * to.x - Math.cos(h) * to.z : 0.5, steady: 1 - Math.min(1, k.moves / 0.9), lux: (this.lamp || me.torch.on ? 4 : 0) + (made?.get('people')?.lightAt?.(head) ?? (this.g.sky.night ? 1 : 500)) });
+    const h = ((man?.heading ?? 0) * Math.PI) / 180, to = this.eye.position.clone().sub(head).setY(0).normalize(), made = (this.g as any).made as Map<string, any> | undefined, me = this.g.player, all = playersOf(this.g);
+    return rate({ seen: !!f && this.g.world.sees(this.eye.position, head, [t, (t as Person).object, me, me.person, ...(all.length > 1 ? all.flatMap((p) => [p, p.person, p.double]) : [])].filter(Boolean)), x: f?.x ?? 0, y: f?.y ?? 0, size: (f?.size ?? 0) * (man ? 1.75 : 1), face: man ? Math.sin(h) * to.x - Math.cos(h) * to.z : 0.5, steady: 1 - Math.min(1, k.moves / 0.9), lux: (this.lamp || me.torch.on ? 4 : 0) + (made?.get('people')?.lightAt?.(head) ?? (this.g.sky.night ? 1 : 500)) });
   }
   private follow(dt: number): void {
     for (const [t, k] of this.tracks) {
@@ -248,7 +251,7 @@ export class Cam extends Rig implements CamPart {
   get focused(): number | Target | null { return this.focusOn; }
   step(dt: number): void {
     const e = this.view.electronics;
-    if (this.seats.length > 1 && this.g.input.actionNames().includes('camera') && this.g.input.pressed('camera')) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
+    if (this.seats.length > 1 && (shared(this.g) ? playersOf(this.g).map((p) => p.input) : [this.g.input]).some((i) => i.actionNames().includes('camera') && i.pressed('camera'))) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
     if (!this.holder) this.held('hand');
     this.holder!.step(dt, this.eye); if (this.late) { this.late = false; this.over(); }
     if (this.lift) { const l = this.lift, k = Math.min(1, (l.t += dt) / 1.1), s = k * k * (3 - 2 * k); this.eye.position.lerpVectors(l.p, this.eye.position, s); this.eye.quaternion.copy(l.q.clone().slerp(this.eye.quaternion, s)); if (k >= 1) this.lift = null; }

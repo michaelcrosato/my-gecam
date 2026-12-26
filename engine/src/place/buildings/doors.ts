@@ -1,6 +1,7 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three/webgpu';
 import type { Done, Game } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
+import { playersOf, wearerOf } from '../../core/seats.ts';
 import type { Look } from './look.ts';
 import { Builder, type V3 } from './mesh.ts';
 import type { MeshStandardMaterial } from 'three/webgpu';
@@ -64,6 +65,7 @@ export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: num
   for (const y of [0.22, h - 0.25]) b.bar(metal, [[-0.004, y - 0.045, t + 0.002], [-0.004, y + 0.045, t + 0.002]], 0.007, 6);
 }
 
+interface Body { readonly position: Vector3 }
 let hidden: MeshBasicMaterial | null = null;
 const V1 = new Vector3(), V2 = new Vector3();
 /** From the middle of a door to where one stands on either side: furniture keeps clear of a body there. */
@@ -124,9 +126,9 @@ export class Door {
     this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -SIDE))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, SIDE)));
     const at = this.position.clone().setY(this.position.y + 1), can = () => !this.moving; // shut doors are used at their middle: the knob of a wide one is out of sight for who stands close
     /** One that stands ajar is pushed open by walking on; whoever it opens towards has to pull. */
-    const pull = () => this.angle < 8 || (this.angle < 60 && this.towards(g.player.position));
-    g.player.usable(at, { weak: true, label: 'Open the door', use: () => void this.open(this.towards(g.player.position) ? 0.6 : 1.1), reach: 1.9, when: () => can() && pull() && !this.locked });
-    g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: () => can() && !pull() && !this.broken });
+    const pull = (who: Body) => this.angle < 8 || (this.angle < 60 && this.towards(who.position));
+    g.player.usable(at, { weak: true, label: 'Open the door', use: (who: Body = g.player) => void this.open(this.towards(who.position) ? 0.6 : 1.1), reach: 1.9, when: (who: Body = g.player) => can() && pull(who) && !this.locked });
+    g.player.usable(this.knob, { weak: true, gaze: 0.9, label: 'Close the door', use: () => void this.close(), reach: 1.7, when: (who: Body = g.player) => can() && !pull(who) && !this.broken });
     g.player.usable(at, { weak: true, label: 'Kick the door in', use: () => void this.kick(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength > 0 });
     g.player.usable(at, { weak: true, label: 'Locked', use: () => this.try(), reach: 1.8, when: () => can() && this.angle < 8 && this.locked && this.strength <= 0 });
   }
@@ -151,7 +153,7 @@ export class Door {
   get isOpen(): boolean { return this.angle > 50; }
   private pose(): void { this.object.rotation.y = this.rest + this.way * this.angle * RAD + Math.sin(this.rattle * 60) * this.rattle * 0.02; }
   private go(to: number, seconds: number): Done {
-    this.waits = 0; this.gives = false; this.back = null; this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
+    this.waits = 0; this.gives = false; this.back.clear(); this.from = this.angle; this.to = to; this.seconds = Math.max(0.05, seconds); this.t = Math.abs(to - this.angle) < 0.5 ? 1 : 0;
     const self = this;
     return { get done() { return self.t >= 1; } };
   }
@@ -208,34 +210,35 @@ export class Door {
   }
   /** An open leaf gives way to whoever walks against it, to either side: nobody is ever shut in behind a door. */
   private giveWay(dt: number): void {
-    if (this.angle < 2) return; const g = this.g as any, me = g.player, was = this.angle;
+    if (this.angle < 2) return; const g = this.g as any, was = this.angle;
     const push = (p: Vector3) => {
       const s = this.seen(p), r = 0.312; if (!s || s.far < r + 0.01 || s.far > this.width + r) return; // right at the hinge nobody moves it
       const reach = Math.min(this.width, s.far), half = s.far <= this.width ? Math.asin(r / s.far) : Math.acos(Math.min(1, (s.far * s.far + reach * reach - r * r) / (2 * s.far * reach))), off = this.angle - s.deg, need = half / RAD - Math.abs(off); if (need <= 0) return;
       const max = 300 * dt; this.angle = Math.max(0, Math.min(this.max, this.angle + (off >= 0 ? 1 : -1) * Math.min(max, need)));
     };
-    if (!me.vehicle && me.started) push(me.position);
-    for (const p of (g.made?.get('people')?.all ?? []) as { position: Vector3; alive: boolean; trip?: unknown }[]) if (p !== me.person && p.alive && p.trip && Math.abs(p.position.x - this.position.x) < 1.6 && Math.abs(p.position.z - this.position.z) < 1.6) push(p.position);
+    for (const me of playersOf(g) as readonly any[]) if (!me.vehicle && me.started) push(me.position);
+    for (const p of (g.made?.get('people')?.all ?? []) as { position: Vector3; alive: boolean; trip?: unknown }[]) if (!wearerOf(g, p) && p.alive && p.trip && Math.abs(p.position.x - this.position.x) < 1.6 && Math.abs(p.position.z - this.position.z) < 1.6) push(p.position);
     if (this.angle === was) { this.still += dt; return; }
     if (this.still > 0.6) sfx(this.g, 'door_open_wood', this.position, 0.35); else if (this.angle < 1 && was >= 1) sfx(this.g, 'door_close_wood', this.position, 0.6);
     this.still = 0; if (this.angle < 1) this.angle = 0; this.from = this.to = this.angle; this.pose();
   }
   private still = 9;
   /** Pulling a door open one takes a step back, out of its swing; who does not would be swept into the corner behind it. True as long as he is in its way. Whoever hides behind it stays there. */
-  private retreat(): boolean {
-    const me = this.g.player as any; if (me.vehicle || !me.started || me.frozen || !this.towards(me.position)) { this.back = null; return false; }
+  private retreat(): boolean { let any = false; for (const me of playersOf(this.g)) if (this.stepsBack(me)) any = true; return any; }
+  private stepsBack(me: any): boolean {
+    if (me.vehicle || !me.started || me.frozen || !this.towards(me.position)) { this.back.delete(me); return false; }
     const s = this.seen(me.position), R = this.width + 0.33, inside = !!s && s.deg > -12 && s.deg < this.max - 6 && s.far < R - 0.05;
-    if (!this.back) {
+    let to = this.back.get(me); if (!to) {
       if (!inside) return false;
       // straight away from the hinge if there is room, else to the nearest free place round the leaf
       const h = this.object.getWorldPosition(new Vector3()), base = this.rest + Math.atan2(-this.object.parent!.matrixWorld.elements[2], this.object.parent!.matrixWorld.elements[0]), at = (deg: number) => { const a = base + this.way * deg * RAD; return new Vector3(h.x + Math.cos(a) * R, me.position.y, h.z - Math.sin(a) * R); };
       const from = Math.max(8, Math.min(86, s!.deg)), list = Array.from({ length: 13 }, (_, i) => from + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 13).filter((d) => d > 2 && d < 92).map(at);
-      this.back = list.find((q) => this.roomAt(q, me.position)) ?? null; if (!this.back) return false;
+      to = list.find((q) => this.roomAt(q, me.position)); if (!to) return false; this.back.set(me, to);
     }
-    const x = this.back.x - me.position.x, z = this.back.z - me.position.z, l = Math.hypot(x, z), v = Math.min(2.3, l * 9) / (l || 1); me.velocity.x = x * v; me.velocity.z = z * v; // as a step: the legs move, and walls still stop him
+    const x = to.x - me.position.x, z = to.z - me.position.z, l = Math.hypot(x, z), v = Math.min(2.3, l * 9) / (l || 1); me.velocity.x = x * v; me.velocity.z = z * v; // as a step: the legs move, and walls still stop him
     return inside;
   }
-  private back: Vector3 | null = null;
+  private readonly back = new Map<unknown, Vector3>();
   /** How long somebody has been in its way, and whether it is waiting for him to get out of it. */
   private waits = 0;
   private gives = false;
@@ -258,16 +261,16 @@ export class Door {
   }
   /** Does it swing towards somebody standing there? One pulls it open with a quick step back. */
   towards(p: Vector3): boolean { const at = (k: number) => Math.hypot(this.sides[k].x - p.x, this.sides[k].z - p.z); return (at(1) < at(0)) === this.toHigh; }
-  /** 0 free, 1 the leaf touches the player, 2 it would squeeze them. */
-  private blocked(next: number): 0 | 1 | 2 {
-    if (this.g.player.vehicle) return 0;
-    const sign = Math.sign(next - this.angle) * this.way, p = new Vector3().copy(this.g.player.position); if (!sign) return 0; // the last bit of the way, too small to count
+  /** 0 free, 1 the leaf touches somebody who plays, 2 it would squeeze them. */
+  private blocked(next: number): 0 | 1 | 2 { let most: 0 | 1 | 2 = 0; for (const me of playersOf(this.g)) { const b = me.vehicle ? 0 : this.meets(me.position, next); if (b > most) most = b; } return most; }
+  private meets(me: Vector3, next: number): 0 | 1 | 2 {
+    const sign = Math.sign(next - this.angle) * this.way, p = new Vector3().copy(me); if (!sign) return 0; // the last bit of the way, too small to count
     this.object.worldToLocal(p);
     if (p.y < -1.6 || p.y > 2 || p.x < -0.05 || p.x > this.width + 0.2 || -p.z * sign < -0.02 || -p.z * sign > 0.31) return 0;
     if (-p.z * sign < 0.2 || p.x < 0.36) return 2;
     // It pushes only as long as there is room behind them: nobody is ever squeezed against a wall.
     const w = this.g.world, from = new Vector3(), push = new Vector3(0, 0, -sign).transformDirection(this.object.matrixWorld).setY(0).normalize(), dir = new Vector3();
-    for (const a of [0, 0.7, -0.7]) for (const h of [0.45, 1.2]) if (w.ray(from.copy(this.g.player.position).setY(this.g.player.position.y + h), dir.set(push.x * Math.cos(a) + push.z * Math.sin(a), 0, push.z * Math.cos(a) - push.x * Math.sin(a)), 0.4, { ignore: [this.solid], people: false })) return 2;
+    for (const a of [0, 0.7, -0.7]) for (const h of [0.45, 1.2]) if (w.ray(from.copy(me).setY(me.y + h), dir.set(push.x * Math.cos(a) + push.z * Math.sin(a), 0, push.z * Math.cos(a) - push.x * Math.sin(a)), 0.4, { ignore: [this.solid], people: false })) return 2;
     return 1;
   }
 }

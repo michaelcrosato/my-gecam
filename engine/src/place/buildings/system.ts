@@ -1,5 +1,6 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
+import { eyesOf, handsOf, playersOf, sightsOf, wearerOf } from '../../core/seats.ts';
 import type { Engine, System } from '../../engine.ts';
 import type { Lamp } from '../../light/lamps.ts';
 import type { World } from '../../world/index.ts';
@@ -91,7 +92,7 @@ export class Buildings implements System {
   step(dt: number): void {
     const t = this.g.time;
     if (this.count % 30 === 0) { const now = this.g.sky.night; if (this.dark !== null && this.dark !== now) for (const f of this.dusk) f(now); this.dark = now; }
-    if (this.count % 10 === 0) { const s = (this.g as any).made?.get('sound'), p = this.g.cam.position; if (s) s.powerless = this.all.some((b) => !b.mains.on && this.room(b, p) >= 0); } // the fridge in the surroundings falls silent
+    if (this.count % 10 === 0) { const s = (this.g as any).made?.get('sound'), eyes = eyesOf(this.g); if (s) s.powerless = eyes.every((e) => this.all.some((b) => !b.mains.on && this.room(b, e.position) >= 0)); } // the fridge in the surroundings falls silent
     for (const b of this.all) {
       b.mains.keep();
       for (const d of b.doors) { d.step(dt); if (this.count % 6 === 0 && !d.locked && !d.moving && d.angle < 70) this.pass(d); }
@@ -101,20 +102,20 @@ export class Buildings implements System {
   }
   /**
    * People open the doors their way leads through. Whoever only stands near one, crouches or fidgets behind it in his closet leaves it shut.
-   * The player has a button for it, and so has the autopilot, unless the game has none.
+   * A player has a button for it, and so has the autopilot, unless the game has none.
    */
   private pass(d: Door): void {
     const comes = (p: Vector3, vx: number, vz: number) => { const x = d.position.x - p.x, z = d.position.z - p.z, l = Math.hypot(x, z); return Math.abs(p.y - d.position.y) < 1.2 && l < 2 && (l < 0.75 || (vx * x + vz * z) / l > 0.25 * Math.hypot(vx, vz) + 0.12); };
-    const me = this.g.player as any, people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null }[] | undefined;
-    if (people) for (const p of people) if (p !== me.person && p.alive && p.trip && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
-    if (this.g.auto && !me.vehicle && !this.g.input.actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) d.open(0.6);
+    const people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null }[] | undefined;
+    if (people) for (const p of people) if (!wearerOf(this.g, p) && p.alive && p.trip && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
+    for (const me of playersOf(this.g) as readonly any[]) if ((me.g ?? this.g).auto && !me.vehicle && !handsOf(this.g, me).actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) return void d.open(0.6);
   }
 
   frame(): void {
     for (const b of this.all) b.mains.keep();
     if (this.sods.length) mow(this.sods, this.g.engine.eye.position, v);
     if (!this.culling || !this.all.length) return;
-    const e = this.g.engine, eyes = [e.eye, ...e.extra.filter((x) => x.on).map((x) => x.eye)];
+    const eyes = sightsOf(this.g).map((s) => s.eye);
     for (const b of this.all) {
       const seen = new Set<string>(['outside', 'always', 'terrain']);
       for (const eye of eyes) this.look(b, eye.position, q.set(0, 0, -1).applyQuaternion(eye.quaternion), seen);

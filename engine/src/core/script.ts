@@ -16,12 +16,15 @@ export class Running {
   readonly name: string;
   /** Where the game started it: a mistake inside shows up long after that line has run. */
   private from: string;
-  constructor(seq: Sequence, name: string, from = '') { this.seq = seq; this.name = name; this.from = from; }
+  /** Among several players: runs each of its steps in the name of the one for whom it was begun. */
+  private within: ((fn: () => void) => void) | null;
+  constructor(seq: Sequence, name: string, from = '', within: Running['within'] = null) { this.seq = seq; this.name = name; this.from = from; this.within = within; }
   private refuse(what: string, fix: string): never { try { return fail(this.name === 'g.run' || this.name === 'unnamed' ? 'a sequence' : `the sequence "${this.name}"`, what, fix); } catch (e: any) { if (this.from) e.stack = `${e.name}: ${e.message}\n${this.from}`; throw e; } }
   /** Ends it. A sequence may also stop itself, from inside: it then ends at its next yield. */
   stop(): void { if (!this.done) { this.done = true; if (!this.inside) this.seq.return?.(undefined); } }
   private inside = false;
-  step(dt: number): void {
+  step(dt: number): void { if (this.within) this.within(() => this.go(dt)); else this.go(dt); }
+  private go(dt: number): void {
     for (let guard = 0; !this.done; guard++) {
       if (guard > 1000) this.refuse('ran 1000 steps without waiting', 'put a yield with a time, such as `yield 0.1`, inside the loop.');
       const w = this.wait;
@@ -46,11 +49,11 @@ export class Running {
 
 export class Scripts {
   private list: Running[] = [];
-  run(make: Sequence | (() => Sequence), name = 'unnamed'): Running {
+  run(make: Sequence | (() => Sequence), name = 'unnamed', within: ((fn: () => void) => void) | null = null): Running {
     const s = typeof make === 'function' ? make() : make;
     if ((s as any)?.[Symbol.asyncIterator]) fail('g.run', 'got an async sequence, and promises know nothing of game time', "leave out 'async': g.run(function* () { yield 1; ... }).");
     if (!s || typeof (s as any).next !== 'function') fail('g.run', 'needs a generator function', "write g.run(function* () { yield 1; ... }) with the star after 'function'.");
-    const r = new Running(s, name, new Error().stack?.split('\n').slice(2).join('\n'));
+    const r = new Running(s, name, new Error().stack?.split('\n').slice(2).join('\n'), within);
     this.list.push(r);
     return r;
   }

@@ -25,6 +25,18 @@ export interface System {
 /** Where a view's camera is right now. Whoever holds the camera keeps this up to date. */
 export interface Eye { position: Vector3; quaternion: Quaternion }
 
+/** The engine as one of several players has it: a view and an eye of his own, and everything else, clock and world and card, as it is. */
+export function engineWith(e: Engine, view: unknown, o: { eye?: Eye; canvas?: HTMLCanvasElement } = {}): Engine {
+  const me = {}, all = holds.get(e) ?? holds.set(e, new Map()).get(e)!; let mine: Engine['still'] = null;
+  return Object.create(e, {
+    view: { value: view, writable: true }, eye: { value: o.eye ?? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } }, canvas: { value: o.canvas ?? e.canvas }, use: { value: (name: string, system: System, order?: number) => e.use(name, system, order) },
+    // Everybody may hold a sheet of paper in front of his lens: the world goes on when the last one has put his away.
+    still: { get: () => mine, set: (fn: Engine['still']) => { mine = fn; if (fn) all.set(me, fn); else all.delete(me); e.still = all.size ? (dt) => { for (const f of [...all.values()]) f(dt); } : null; } },
+  }) as Engine;
+}
+/** Who holds the world still, for each engine. */
+const holds = new WeakMap<Engine, Map<object, (dt: number) => void>>();
+
 /** The engine brings all matrices up to date once per picture; three.js would do it again before every pass. */
 const _to = new Vector3();
 const quiet = (s: Scene): Scene => { s.matrixWorldAutoUpdate = false; return s; };

@@ -1,35 +1,48 @@
-import type { Game, GameSpec, PlacePart, Results } from '../contract.ts';
+import type { Player } from '../action/player.ts';
+import type { Cam } from '../camera/index.ts';
+import type { Ending, Game, GameSpec, PlacePart, Placed, Play, PlayerPart, Results } from '../contract.ts';
 import { MODELS } from '../camera/models.ts';
-import { Engine } from '../engine.ts';
+import { type Engine, type Eye, engineWith } from '../engine.ts';
 import type { Input } from '../input/input.ts';
 import { actionsFor, SETS_HELP, wrongSets } from '../input/sets.ts';
 import { PARTS, type PartName } from '../parts.ts';
+import { Blind } from '../render/blind.ts';
+import { Far } from '../ui/far.ts';
+import type { View } from '../render/view.ts';
 import type { Assets } from './assets.ts';
 import { choose, fail, options } from './errors.ts';
 import type { Random } from './random.ts';
 import type { Saved } from './saved.ts';
 import type { Running, Sequence } from './script.ts';
+import { everyone } from './everyone.ts';
+import { type Look, Seat, type SeatPlan, Shelf } from './seats.ts';
+import { isLocal, type Way, waysOf } from './together.ts';
 import { plain, words } from './words.ts';
 
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', together: 'string?', build: 'function', update: 'function?', each: 'function?', autopilot: 'function',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
-  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.');
+  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together);
   return s;
 }
 
 /** Order in which the parts run in every step; the camera comes after everything it might film. */
 const ORDER: Record<string, number> = { game: 0, sky: 1, player: 2, people: 3, vehicles: 4, world: 5, weapons: 6, fx: 7, cam: 8, sound: 9, ui: 10 };
 
+/** An engine that can divide its canvas: a view for each who sits here, the first of them its own. */
+interface Panes { panes?(n: number): readonly View[] }
+/** Who sits where in a run for several, and which of the game's ways to play together it is. */
+export interface Table { way: Way; seats: readonly SeatPlan[] }
+const ALONE: Play = { where: 'alone', how: null, online: false };
+
 export class GameRun implements Game {
   readonly engine: Engine;
-  readonly input: Input<any>;
   readonly assets: Assets;
   readonly demo: boolean;
   readonly auto: boolean;
@@ -46,28 +59,90 @@ export class GameRun implements Game {
   /** Every checkpoint of this run. The packer visits them all, to see what the game needs from there on. */
   readonly points: { name: string; data: unknown }[] = [];
   over: Results | null = null;
+  /** The run itself, also for those who hold one player's view of it: whatever changes is written here. */
+  readonly root: GameRun = this;
+  readonly play: Play;
+  /** Who plays, by number. Alone it is one, and he has the run itself for his own. */
+  readonly seats: readonly Seat[];
+  /** For whom the game's own code runs at this moment; null while it runs for nobody in particular, and then `g.player` is the first. */
+  turn: Seat | null = null;
+  /** Each has a picture of his own: on a split screen, and online. */
+  readonly apart: boolean;
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
   /** Lines from the middle of the journal there was no room for. */
   dropped = 0;
-  private made = new Map<string, any>();
+  /** The parts that belong to everybody; alone all of them. */
+  private common = new Map<string, any>();
+  private made: Map<string, any> | Shelf = this.common;
+  /** What there is to use, and the vehicles one may take: it belongs to the world, whoever asks for it (action/player.ts). */
+  readonly uses = { list: [] as unknown[], boarding: new Map<unknown, unknown>() };
+  /** Who listens to `g.weapons.onHit`, whoever fires. */
+  readonly hits: unknown[] = [];
   /** Parts of the engine this run touched, and which places it generated: the packer leaves the rest out. */
   get parts(): string[] { return [...this.made.keys(), ...((this.made.get('place') as any)?.built ?? [])]; }
 
-  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string>, from: unknown, auto: boolean, saved: Saved, seed = 1, tries = 0) {
+  constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string>, from: unknown, auto: boolean, saved: Saved, seed = 1, tries = 0, table: Table | null = null) {
     this.auto = auto; this.saved = saved; this.seed = seed; this.tries = tries;
-    this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.input = input; this.assets = assets; this.demo = demo;
+    this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.assets = assets; this.demo = demo;
+    const plans = table?.seats ?? [{ input }], several = plans.length > 1; this.play = table ? { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) } : ALONE; this.apart = several && this.play.where !== 'same-screen';
+    this.seats = plans.map((p, i) => new Seat(i + 1, p, !several)); if (several) this.made = new Shelf(() => this.now.own, this.common);
+    // The pictures are for those who sit here. Whoever has none looks through a camera without one.
+    const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], views = here.length ? ((engine as unknown as Panes).panes?.(here.length) ?? [engine.view]) : []; for (const s of this.seats) s.g = several ? this.view(s, views[here.indexOf(s)] ?? null) : this;
+    if (this.apart) { const all = <T extends object>(name: PartName): T => everyone<T>({ seats: () => this.seats.filter((s) => !s.gone), part: (s) => this.own<T>(s, name), as: (s, fn) => this.for(s, fn) }); this.cams = all('cam'); this.uis = all('ui'); }
   }
+  /** Every camera and every screen, for what the game says to nobody in particular (core/everyone.ts). Null where all have the same. */
+  private cams: Game['cam'] | null = null;
+  private uis: Game['ui'] | null = null;
+  /**
+   * The run as one of several players has it: it inherits everything and puts his own player, hands, camera, screen and buttons in front. Whatever is made with it, a class of the engine or
+   * a game's own, finds his. Without a picture of his own he has everybody's camera and screen.
+   */
+  private view(s: Seat, view: View | null): Game {
+    const run = this, own = (name: PartName) => ({ get: () => run.own(s, name) }), e = this.engine, engine = !this.apart ? e : engineWith(e, view ?? new Blind(e.view.model), view === e.view ? { eye: e.eye } : {});
+    return Object.create(run, { seat: { value: s }, input: { value: s.input }, engine: { value: engine }, made: { value: new Shelf(() => s.own, this.common) }, player: own('player'), weapons: own('weapons'), ...(this.apart ? { cam: own('cam'), ui: own('ui') } : {}), ...(s.auto ? { auto: { value: true } } : {}) }) as Game;
+  }
+  /** Whose turn it is; the first one's, if it is nobody's in particular. */
+  private get now(): Seat { return this.root.turn ?? this.root.seats[0]!; }
+  get seat(): Seat { return this.now; }
+  get input(): Input<any> { return this.now.input; }
 
+  /** A part of everybody's: made when somebody first asks for it. */
   private part<T>(name: PartName): T {
-    let p = this.made.get(name);
+    const run = this.root; let p = run.common.get(name);
     if (!p) {
-      p = new (PARTS[name] as any)(this);
-      this.made.set(name, p);
-      if (p.step || p.frame || p.end) this.engine.use(name, p, ORDER[name] ?? 11);
+      p = new (PARTS[name] as any)(run);
+      run.common.set(name, p); if (name === 'player') run.present.push(p);
+      if (p.step || p.frame || p.end) run.engine.use(name, p, ORDER[name] ?? 11);
     }
     return p;
   }
+  /** One player's own part. Its steps and pictures run in his name, so that the game's own code finds him from there: what `use` does, what a gauge reads. */
+  private own<T>(s: Seat, name: PartName): T {
+    const run = this.root; if (run.seats.length < 2) return run.part(name); let p = s.own.get(name);
+    if (!p) {
+      p = name === 'ui' && (s.g.engine.view as unknown as Blind).blind ? new Far() : new (PARTS[name] as any)(s.g); s.own.set(name, p); if (name === 'player') { run.present.push(p); run.present.sort((a, b) => a.n - b.n); }
+      const his = (fn: ((dt: number) => void) | undefined) => (fn ? (dt: number) => run.as(s, () => fn.call(p, dt)) : undefined); if (p.step || p.frame || p.end) run.engine.use(s.n > 1 ? `${name} ${s.n}` : name, { step: his(p.step), frame: his(p.frame), end: () => p.end?.() }, (ORDER[name] ?? 11) + (s.n - 1) / 100);
+    }
+    return p;
+  }
+  /** The players there are by now, for the parts of the engine (core/seats.ts): a game that never asks for `g.player` has none. */
+  readonly present: Player[] = [];
+  private glass: readonly Cam[] | null = null;
+  private lookers: readonly Eye[] | null = null;
+  private everybody: readonly Player[] | null = null;
+  get players(): readonly Player[] { const run = this.root; return (run.everybody ??= Object.freeze(run.seats.map((s) => run.own<Player>(s, 'player')))); }
+  /** Every camera whose picture somebody looks at, here or elsewhere, and where their lenses are. */
+  get lenses(): readonly Cam[] { const run = this.root; return (run.glass ??= run.apart ? run.seats.map((s) => run.own<Cam>(s, 'cam')) : [run.part<Cam>('cam')]); }
+  get eyes(): readonly Eye[] { const run = this.root; return (run.lookers ??= run.apart ? run.seats.map((s) => s.g.engine.eye) : [run.engine.eye]); }
+  /** Of these the ones whose picture is taken here. */
+  get looks(): readonly Look[] { const run = this.root; return (run.taken ??= run.lenses.map((cam, i) => { const e = run.apart ? run.seats[i]!.g.engine : run.engine; return { cam, eye: e.eye, get view() { return e.view; } }; }).filter((l) => !(l.view as unknown as Blind).blind)); }
+  private taken: readonly Look[] | null = null;
+  private seatOf(who: unknown, where: string): Seat { const run = this.root, s = who instanceof Seat ? who : run.seats.find((x) => (run.seats.length < 2 ? run.common : x.own).get('player') === who); if (!s) fail(where, 'that is none of the players', `pass one of g.players${run.seats.length > 1 ? ` (${run.seats.length} of them, g.players[0] is the first)` : ''}, for example g.player.`); return s; }
+  as<T>(who: PlayerPart | Seat, fn: () => T): T {
+    const run = this.root, s = run.seatOf(who, 'g.as'); if (typeof fn !== 'function') fail('g.as', 'there is nothing to run', 'g.as(player, () => { g.ui.goal(...); }).'); return run.for(s, fn);
+  }
+  private for<T>(s: Seat | null, fn: () => T): T { const was = this.turn; this.turn = s; try { return fn(); } finally { this.turn = was; } }
   get world() { return this.part<Game['world']>('world'); }
   get place() { return this.part<PlacePart>('place'); }
   get props() { return this.part<Game['props']>('props'); }
@@ -75,40 +150,62 @@ export class GameRun implements Game {
   get light() { return this.part<Game['light']>('light'); }
   get people() { return this.part<Game['people']>('people'); }
   get vehicles() { return this.part<Game['vehicles']>('vehicles'); }
-  get cam() { return this.part<Game['cam']>('cam'); }
-  get player() { return this.part<Game['player']>('player'); }
-  get weapons() { return this.part<Game['weapons']>('weapons'); }
+  get cam() { return this.apart ? (this.root.turn ? this.own<Game['cam']>(this.root.turn, 'cam') : this.root.cams!) : this.part<Game['cam']>('cam'); }
+  get player() { return this.own<Game['player']>(this.now, 'player'); }
+  get weapons() { return this.own<Game['weapons']>(this.now, 'weapons'); }
   get fx() { return this.part<Game['fx']>('fx'); }
   get sound() { return this.part<Game['sound']>('sound'); }
-  get ui() { return this.part<Game['ui']>('ui'); }
+  get ui() { return this.apart ? (this.root.turn ? this.own<Game['ui']>(this.root.turn, 'ui') : this.root.uis!) : this.part<Game['ui']>('ui'); }
 
   /** From here the player may go on after a loss: "From Moose Bar" on the results screen. The next run finds `data` in g.from. */
   checkpoint(name: string, data: unknown = {}): void {
     if (typeof name !== 'string' || !name || name.length > 28) fail('g.checkpoint', `the name is ${JSON.stringify(name)}`, "give a short name players read on a button: g.checkpoint('Moose Bar', { strip: 2 }).");
-    if (this.over) return; // a sequence that runs on behind the results opens no way past the place where the player lost
+    const run = this.root; if (run.over) return; // a sequence that runs on behind the results opens no way past the place where the player lost
     if (data === null || data === undefined) data = {};
-    data = plain(data, 'g.checkpoint', `what "${name}" keeps`); this.points.push({ name, data });
-    this.log('checkpoint', name); this.onCheckpoint?.(name, structuredClone(data));
+    data = plain(data, 'g.checkpoint', `what "${name}" keeps`); run.points.push({ name, data });
+    this.log('checkpoint', name); run.onCheckpoint?.(name, structuredClone(data));
   }
 
   get time(): number { return this.engine.time; }
   get rng(): Random { return this.engine.rng; }
   get scene() { return this.engine.scene; }
 
-  run(sequence: Sequence | (() => Sequence)): Running { return this.engine.scripts.run(sequence, typeof sequence === 'function' ? sequence.name || 'g.run' : 'g.run'); }
+  run(sequence: Sequence | (() => Sequence)): Running { const s = this.whose; return this.engine.scripts.run(sequence, typeof sequence === 'function' ? sequence.name || 'g.run' : 'g.run', s && ((fn) => this.root.as(s, fn))); }
+  /** In whose name something begins here, among several: his whose view of the run this is, or whose turn it is. Null for nobody in particular. */
+  private get whose(): Seat | null { const run = this.root; return run.seats.length < 2 ? null : this === run ? run.turn : this.seat; }
   after(seconds: number, fn: () => void): Running { return this.run(function* () { yield seconds; fn(); }); }
   every(seconds: number, fn: () => void): Running {
     if (!(seconds > 0)) fail('g.every', `the interval is ${seconds}`, 'use a number of seconds above 0.');
     return this.run(function* () { for (;;) { yield seconds; fn(); } });
   }
-  end(r: Results): void {
-    if (this.over) return;
-    this.over = options('g.end', r as any, { won: 'boolean', title: 'string?', lines: 'array?', score: 'number?' });
-    this.log(`END ${r.won ? 'won' : 'lost'}${r.title ? `: ${r.title}` : ''}${r.score !== undefined ? ` (score ${r.score})` : ''}`);
+  out(who: PlayerPart, why = ''): void {
+    const run = this.root, s = run.seatOf(who, 'g.out'); if (s.out !== null || run.over) return;
+    s.out = String(why); who.frozen = true; run.as(s, () => run.log(`out${why ? `: ${why}` : ''}`)); run.onOut?.(s);
   }
+  /** The session lets whoever is out watch the others. */
+  onOut: ((s: Seat) => void) | null = null;
+  end(r: Ending): void {
+    const run = this.root; if (run.over) return;
+    const judged = r?.winner !== undefined || r?.scores !== undefined, { winner, scores, ...o } = options('g.end', r as any, { won: judged ? 'boolean?' : 'boolean', title: 'string?', lines: 'array?', score: 'number?', winner: 'any?', scores: 'any?' }), several = run.seats.length > 1;
+    if (judged) {
+      const won = run.winners(winner, scores); o.won ??= won.length > 0; if (several) o.title ??= run.play.how === 'co-op' ? undefined : won.length ? `${won.map((s) => s.name).join(' AND ')} WIN${won.length > 1 ? '' : 'S'}` : 'A DRAW'; if (!several && scores) o.score ??= run.scored(scores, 0) ?? undefined;
+      if (several) o.players = run.placed(won, scores);
+    } else if (several) o.players = run.placed(o.won ? run.seats.filter((s) => s.out === null) : [], undefined);
+    if (o.title === undefined) delete o.title; run.over = o as Results;
+    run.log(`END ${o.won ? 'won' : 'lost'}${o.title ? `: ${o.title}` : ''}${o.score !== undefined ? ` (score ${o.score})` : ''}${several && scores ? ` (${o.players.map((p: Placed) => `${p.name} ${p.score}`).join(', ')})` : ''}`);
+  }
+  private scored(scores: Ending['scores'], i: number): number | null { const v = scores instanceof Map ? scores.get(this.players[i]!) : (scores as readonly number[] | undefined)?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
+  /** Who has won: whom the game names; else, where they played against each other, whoever has most, and nobody when all have the same. */
+  private winners(winner: Ending['winner'], scores: Ending['scores']): Seat[] {
+    const all = this.seats; if (scores !== undefined && !(scores instanceof Map) && (!Array.isArray(scores) || scores.length !== all.length)) fail('g.end', `scores is ${Array.isArray(scores) ? `a list of ${scores.length}, and ${all.length} play` : typeof scores}`, 'give a number for each player in the order of g.players: scores: g.players.map((p) => s.points[p.n]), or a Map with the players as its keys.');
+    if (winner !== undefined) return (Array.isArray(winner) ? winner : [winner]).map((w) => this.seatOf(w, 'g.end'));
+    const points = all.map((_, i) => this.scored(scores, i)), most = Math.max(...points.map((p) => p ?? -Infinity)); if (all.length < 2 || this.play.how === 'co-op') return [...all];
+    const best = all.filter((_, i) => points[i] === most && most > -Infinity); return best.length === all.length ? [] : best;
+  }
+  private placed(won: readonly Seat[], scores: Ending['scores']): Placed[] { return this.seats.map((s, i) => ({ n: s.n, name: s.name, color: s.color, won: won.includes(s), score: this.scored(scores, i), out: s.out !== null })).sort((a, b) => +b.won - +a.won || (b.score ?? 0) - (a.score ?? 0) || +a.out - +b.out || a.n - b.n); }
   log(...what: unknown[]): void {
-    if (this.journal.length >= 2000) { this.journal.splice(1000, 1); this.dropped++; } // how it began and how it ended both stay
-    this.journal.push([+this.time.toFixed(2), what.map((w) => words(w)).join(' ')]);
+    const run = this.root, who = this.whose; if (run.journal.length >= 2000) { run.journal.splice(1000, 1); run.dropped++; } // how it began and how it ended both stay
+    run.journal.push([+this.time.toFixed(2), what.map((w) => words(w)).join(' ') + (who ? ` (${who.name})` : '')]);
   }
 }
 

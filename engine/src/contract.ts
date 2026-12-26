@@ -277,9 +277,29 @@ export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend
 
 // ------------------------------------------------------------------------------------------------ the player
 export interface PlayerPart extends System {
-  /** On foot. The body is a library person; the camera is held, worn, or in somebody else's hands. */
+  // ---- one of several (alone he is the first, called 'Player')
+  /** 1 for the first. */
+  readonly n: number;
+  /** What captions and results call him: 'RED', 'BLUE' at one device, the name he has online; and his colour. */
+  readonly name: string;
+  readonly color: string;
+  /** He sits at this device. False for somebody online, and for one whom the autopilot plays. */
+  readonly here: boolean;
+  /** `g.out(player)` has been called for him: he watches. */
+  readonly out: boolean;
+  /** Has left for good, online. */
+  readonly gone: boolean;
+  /** His buttons, camera, screen and hands: what `g.input`, `g.cam`, `g.ui` and `g.weapons` are in `each`, in `use` and in sequences begun there. On the same screen camera and screen are everybody's. */
+  readonly input: Input<any> & InputPart;
+  readonly cam: CamPart;
+  readonly ui: UiPart;
+  readonly weapons: WeaponsPart;
+  /**
+   * On foot. The body is a library person; the camera is held, worn, or in somebody else's hands. With several players the first one brings along whoever has not been put anywhere yet:
+   * they stand beside him, the same in everything, and in the figures of the list if `as` is one: `as: ['police_patrol', 'police_vest']`.
+   */
   walk(o?: {
-    at?: Place; facing?: Facing; as?: string; health?: number; speed?: number; run?: number; stamina?: number;
+    at?: Place; facing?: Facing; as?: string | readonly string[]; health?: number; speed?: number; run?: number; stamina?: number;
     /** Left out: keys and pads can jump, and a phone has no button for it. `true`: this game needs it, so a phone shows one as well. `false`: he cannot. */
     jump?: boolean;
     /** What captions call the body he is in ('you'), and the voice it speaks with (one that suits it): as in g.people.add. */
@@ -327,8 +347,8 @@ export interface PlayerPart extends System {
   stamina: number;
   /** The light the player has: a torch in the free hand, or, with `at: 'camera'`, the small lamp on the camcorder. `battery` 0..1, `drain` per second; the light button switches it. */
   torch: { on: boolean; battery: number; drain: number; at?: 'hand' | 'camera' };
-  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others; with `gaze: 0.9` it is only offered to who looks straight at it (cosine; 0.9 = 25 degrees) and has no gun raised: for what one hardly ever wants. `hold`: seconds the button has to be held; the prompt then says "Hold" and fills up. */
-  usable(what: Object3D | Person | Place, o: { label: string; use: () => void; reach?: number; hold?: number; when?: () => boolean; weak?: boolean; gaze?: number }): { remove(): void };
+  /** Something the player can use when near and looking at it; shows the prompt, calls `use`. Of several in reach, what he looks at comes first, people before things; `weak` ones (a house's doors and switches) give way to all others; with `gaze: 0.9` it is only offered to who looks straight at it (cosine; 0.9 = 25 degrees) and has no gun raised: for what one hardly ever wants. `hold`: seconds the button has to be held; the prompt then says "Hold" and fills up. With several players it is there for all of them: `use(who)` and `when(who)` are told whose hand it is, and `g.player` is his meanwhile; `for` keeps it for one. */
+  usable(what: Object3D | Person | Place, o: { label: string; use: (who: PlayerPart) => void; reach?: number; hold?: number; when?: (who: PlayerPart) => boolean; weak?: boolean; gaze?: number; for?: PlayerPart }): { remove(): void };
   /** What the player is looking at, within reach. */
   looking(max?: number): Hit | null;
   carry: string[];
@@ -448,7 +468,29 @@ export interface UiPart extends System {
 }
 
 // ------------------------------------------------------------------------------------------------ the game
-export interface Results { won: boolean; title?: string; lines?: string[]; score?: number }
+export interface Results {
+  won: boolean; title?: string; lines?: string[]; score?: number;
+  /** Of several players, best first: for the results screen. */
+  readonly players?: readonly Placed[];
+}
+/** How one of several has done. */
+export interface Placed { readonly n: number; readonly name: string; readonly color: string; readonly won: boolean; readonly score: number | null; readonly out: boolean }
+/** What `g.end` takes. */
+export interface Ending {
+  /** May be left out where `winner` or `scores` say it. */
+  won?: boolean;
+  title?: string; lines?: string[]; score?: number;
+  /** Who has won: one, several, or [] for nobody. Without a title it says "RED WINS". */
+  winner?: PlayerPart | readonly PlayerPart[];
+  /** What each has: a list in the order of `g.players`, or a Map. Against each other the highest wins, unless `winner` says otherwise. */
+  scores?: readonly number[] | ReadonlyMap<PlayerPart, number>;
+}
+/** How the game is being played: alone, or in one of the ways `together` names. */
+export interface Play {
+  readonly where: 'alone' | 'same-screen' | 'split-screen' | 'shared-world' | 'parallel' | 'ghost' | 'moments';
+  readonly how: 'co-op' | 'versus' | 'other' | null;
+  readonly online: boolean;
+}
 export interface Game {
   readonly engine: Engine;
   readonly time: number;
@@ -478,7 +520,12 @@ export interface Game {
   readonly people: PeoplePart;
   readonly vehicles: VehiclesPart;
   readonly cam: CamPart;
+  /** The player. Of several the first, but in `each`, `use` and in sequences begun there the one whose turn it is; the same for `input`, `cam`, `ui` and `weapons`. */
   readonly player: PlayerPart;
+  /** Everybody who plays, here and elsewhere, by number. Alone it is a list of one, so rules written for all of them hold there as well. */
+  readonly players: readonly PlayerPart[];
+  /** Alone, or how together: `if (g.play.how === 'versus')`. */
+  readonly play: Play;
   readonly weapons: WeaponsPart;
   readonly fx: FxPart;
   readonly sound: SoundPart;
@@ -488,8 +535,12 @@ export interface Game {
   run(sequence: Sequence | (() => Sequence)): Running;
   after(seconds: number, fn: () => void): Running;
   every(seconds: number, fn: () => void): Running;
-  /** Ends the run and shows the results. */
-  end(r: Results): void;
+  /** Runs `fn` for one player: `g.player`, `g.input`, `g.cam`, `g.ui` and `g.weapons` are his meanwhile, and so they are for every sequence begun there. `each`, `use` and `when` do it by themselves. */
+  as<T>(who: PlayerPart, fn: () => T): T;
+  /** One of several is out and watches the others; `each` is not called for him any more. When nobody is left, `end` is still yours to call. */
+  out(who: PlayerPart, why?: string): void;
+  /** Ends the run for everybody and shows the results. */
+  end(r: Ending): void;
   readonly over: Results | null;
   /** Anything worth a line in the test report: g.log('found tape', n). */
   log(...what: unknown[]): void;
@@ -576,8 +627,15 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
+  /**
+   * How else it is played than alone, in the words of 52in1: where, how, how many. 'shared-world co-op 1-2, split-screen co-op 2, same-screen versus 2-4'. The title offers what goes on one
+   * device, 52in1 what goes online; racing each other online (`parallel`, `ghost`) comes by itself.
+   */
+  together?: string;
   build(g: Game): S;
   update?(g: Game, s: S, dt: number): void;
+  /** Rules that hold for every player: called after `update`, once for each who is not out; `g.player`, `g.input`, `g.cam`, `g.ui` and `g.weapons` are his. Alone it is called once. */
+  each?(g: Game, s: S, dt: number): void;
   autopilot(g: Game, s: S, pad: Pad): void;
 }
 export type { Running, Sequence };

@@ -3,6 +3,7 @@ import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import type { Claimed } from '../../world/claims.ts';
 import { fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
+import { playersOf } from '../../core/seats.ts';
 import { slow, tame } from './brush.ts';
 import { ends, type Left, misplaced, square, trace } from './edge.ts';
 import { type FenceKind, fenceMaterial } from './fences.ts';
@@ -73,7 +74,7 @@ export class Open extends Planter {
         this.fence(o.fence, trace((x, z) => o.end(x, z) + 0.4, [0, 0]), (o.paths ?? []).map((p) => p.points), free, o.deepest); for (const f of this.later.splice(0)) f((x, z, r) => (r < 0.3 || Math.abs(o.end(x, z) + 0.4) > 0.3 + r * 0.6) && free(x, z, r));
         this.cast(); this.plant(); misplaced(g, name, o.end);
       },
-      step: (dt) => { this.flora.step(dt); const p = o.hold && ((g as any).made as Map<string, any>)?.get('player'); if (p && !p.vehicle) slow(g, o.hold!(p.position.x, p.position.z)); },
+      step: (dt) => { this.flora.step(dt); if (o.hold) for (const p of playersOf(g)) if (!p.vehicle) slow(g, o.hold(p.position.x, p.position.z), p); },
       frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(); },
       end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); },
     });

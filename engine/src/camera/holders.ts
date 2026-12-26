@@ -1,5 +1,5 @@
 import { Box3, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { Game, Person, Route, Target } from '../contract.ts';
+import type { Game, Person, PlayerPart, Route, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
 import { BodyMotion, type Carrier, HOLDS, type HoldId, MountMotion, type Shake, Spring } from './motion.ts';
@@ -21,8 +21,9 @@ export interface Holder {
   shake: number;
   /** Handling noise for the microphone, 0..1. */
   handling: number;
-  /** Carried or worn by the player: he sees what it sees. Anybody else's camera films him from outside. */
+  /** Carried or worn by the player: he sees what it sees. Anybody else's camera films him from outside. `by`: by which of several who share it. */
   readonly own?: boolean;
+  readonly by?: PlayerPart | null;
   /** Asks whoever films to walk round the subject, clockwise from above, in radians. */
   orbit?(turn: number): void;
   /** Asks him to look at something for a while. */
@@ -50,15 +51,17 @@ const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Tar
 export class Held implements Holder {
   readonly own = true;
   readonly motion: BodyMotion;
+  /** In whose hands it is, among several players who share one camera; null for the one player there is. */
+  readonly by: PlayerPart | null;
   private g: Game;
   private c: Carrier = { position: new Vector3(), speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
-  constructor(g: Game, how: HoldId, seed: number) { this.g = g; this.motion = new BodyMotion(HOLDS[how], seed); }
+  constructor(g: Game, how: HoldId, seed: number, by: PlayerPart | null = null) { this.g = g; this.by = by; this.motion = new BodyMotion(HOLDS[how], seed); }
   get shake() { return this.motion.shake; }
   set shake(x: number) { this.motion.shake = x; }
   get handling() { return this.motion.handling; }
   get body() { return { position: this.c.position, speed: this.c.speed, stepped: this.motion.stepped }; }
   step(dt: number, eye: Eye): void {
-    const p = this.g.player, c = this.c;
+    const p = this.by ?? this.g.player, c = this.c;
     c.position.copy(p.position); c.speed = p.speed; c.heading = p.heading * RAD; c.pitch = p.pitch * RAD; c.crouch = p.crouching ? 1 : 0; c.stress = p.fear; c.rough = ROUGH[(p as any).surface as string] ?? 0.6;
     c.onGround = (p as any).grounded ?? true; c.lean = p.vehicle ? 0 : p.lean;
     c.at = p.person && p.alive && !p.vehicle && (this.motion.spec === HOLDS.head || this.motion.spec === HOLDS.chest) ? this.worn(p.person, dt) : null;
@@ -578,14 +581,16 @@ export class Dropped implements Holder {
   wantsZoom: number | null = null;
   /** Lies still. */
   rest = false;
+  /** Out of whose hands it fell, among several who share one camera. */
+  readonly by: PlayerPart | null;
   private g: Game;
   private at = new Vector3(); private v = new Vector3(); private spin = new Vector3(); private turn = new Quaternion();
   private lies: Quaternion | null = null;
   private calm = 0;
   private side: number; private nose: number;
   private onHit: (strength: number) => void;
-  constructor(g: Game, eye: Eye, push: Vector3, rng: Random, onHit: (strength: number) => void) {
-    this.g = g; this.at.copy(eye.position); this.turn.copy(eye.quaternion); this.v.copy(push); this.onHit = onHit;
+  constructor(g: Game, eye: Eye, push: Vector3, rng: Random, onHit: (strength: number) => void, by: PlayerPart | null = null) {
+    this.g = g; this.by = by; this.at.copy(eye.position); this.turn.copy(eye.quaternion); this.v.copy(push); this.onHit = onHit;
     this.side = (rng.chance(0.5) ? 1 : -1) * rng.range(74, 97); this.nose = rng.range(-2, 9); this.spin.set(rng.range(-4, 1.5), rng.bell(1.6), this.side > 0 ? rng.range(2, 5) : rng.range(-5, -2));
   }
   /** The heading near the present one along which the lens sees furthest, lying on the floor. */

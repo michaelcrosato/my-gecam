@@ -1,6 +1,7 @@
 import { BufferAttribute, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NearestFilter, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Area, Game } from '../contract.ts';
+import { playersOf } from '../core/seats.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import { inArea } from '../props/index.ts';
@@ -122,7 +123,7 @@ export class Crowd {
   private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
   /** `film`: says who is between a lens and the face it films, or about to walk in there: they go round it, whoever stands there walks on a few steps. */
   step(dt: number, film: { before(x: number, y: number, z: number, wide: number): { dx: number; dz: number; fx: number; fz: number } | null } | null = null): void {
-    const r = this.r, w = this.g.world, M = this.members, player = (this.g as any).made?.get('player')?.position as Vector3 | undefined; this.turn++;
+    const r = this.r, w = this.g.world, M = this.members, players = playersOf(this.g); this.turn++;
     if (this.panic > 0) this.panic -= dt;
     for (let i = 0; i < M.length; i++) {
       const m = M[i]; const s = film && m.flee <= 0 && this.doing !== 'sit' ? film.before(m.x, m.y, m.z, m.want === 0 ? 0.6 : 1.3) : null; if (s && m.want === 0) { const a = s.dz * s.fx - s.dx * s.fz, k = (a >= 0 ? 1 : -1) * 1.15 - a; m.goalX = m.x - s.fz * k; m.goalZ = m.z + s.fx * k; m.want = 0.9; this.change(m, m.walk, r.next()); }
@@ -143,7 +144,7 @@ export class Crowd {
       // Neighbours: a few looked at per step is enough to flow round each other.
       for (let k = 1; k <= 6; k++) { const o = M[(i + k * 7 + this.turn) % M.length]; if (o === m) continue; const ex = m.x - o.x, ez = m.z - o.z, e = Math.hypot(ex, ez); if (e < 1.1 && e > 0.01) { dx += (ex / e) * (1.1 - e) * 2.4; dz += (ez / e) * (1.1 - e) * 2.4; } }
       if (s) { const a = (s.dz * s.fx - s.dx * s.fz >= 0 ? 1 : -1) * 1.6; dx -= s.fz * a; dz += s.fx * a; }
-      if (player) { const ex = m.x - player.x, ez = m.z - player.z, e = Math.hypot(ex, ez); if (e < 1.3 && e > 0.01) { dx += (ex / e) * (1.3 - e) * 3; dz += (ez / e) * (1.3 - e) * 3; } }
+      for (const { position: player } of players) { const ex = m.x - player.x, ez = m.z - player.z, e = Math.hypot(ex, ez); if (e < 1.3 && e > 0.01) { dx += (ex / e) * (1.3 - e) * 3; dz += (ez / e) * (1.3 - e) * 3; } }
       const want = Math.atan2(dx, dz), turn = want - m.h - Math.round((want - m.h) / 6.283185) * 6.283185; m.h += Math.max(-3.4 * dt, Math.min(3.4 * dt, turn * 6 * dt)); m.speed += Math.max(-3 * dt, Math.min(2.5 * dt, m.want * (Math.abs(turn) > 1.2 ? 0.3 : 1) - m.speed));
       m.x += Math.sin(m.h) * m.speed * dt; m.z += Math.cos(m.h) * m.speed * dt; m.phase += (m.speed * dt) / (m.motion.length * m.size);
       if ((i + this.turn) % 12 === 0) { const g = w.ground(m.x, m.z, m.y + 0.8); if (Math.abs(g.y - m.y) < 0.9) m.ground = g.y; else { m.want = 0; m.wait = 0.2; } a.set(m.x, m.y + 0.6, m.z); b.set(Math.sin(m.h), 0, Math.cos(m.h)); if (w.ray(a, b, 0.7, { people: false })) { m.want = 0; m.wait = r.range(0.1, 0.5); m.speed = 0; m.h += 1.6; } }

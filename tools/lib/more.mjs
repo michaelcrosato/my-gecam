@@ -21,6 +21,8 @@ async function survey(s, seconds) {
   await s.call('begin', true); let run, was; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); } while (!run.over && run.time < seconds && run.time > was);
   const parts = new Set(run.parts); let last = run;
   for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
+  // With several there are more people and other prompts in the world: the first two minutes of each way to play together.
+  for (const way of await s.call('ways')) { await s.call('sit', way); await s.call('begin', true); let st, t; do { t = st?.time ?? -1; st = await s.call('advance', 15, st ? 0 : 0.1); } while (!st.over && st.time < 120 && st.time > t); last = st; st.parts.forEach((p) => parts.add(p)); }
   return { run, parts, used: last.used, open: last.open };
 }
 /** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. */

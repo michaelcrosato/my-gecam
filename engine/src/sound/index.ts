@@ -3,6 +3,7 @@ import type { Done, Game, Mood, Person, Place, Playing, SoundPart, Surface, Targ
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
+import { playersOf, wearerOf } from '../core/seats.ts';
 import { type Bed, Beds, type Recipe } from './beds.ts';
 import { type Asked, CAST, keyOf, OFF, plan, roomOf, secondsOf, throatOf, type VoiceId } from './cast.ts';
 import { Clip, STEPS } from './clip.ts';
@@ -188,7 +189,7 @@ export class Sound implements SoundPart {
     const s = new Source(clip, { gain: Math.max(0, u.gain), rate: u.rate * (clip.info.rate ?? 1), loop: u.loop ?? !!clip.info.loop, target });
     if (point && !target) s.at.copy(point); if (!point) s.place = 'camera';
     if (u.far) s.far = u.far;
-    if (!point || point.distanceTo(this.ear) < 6) this.hands.asked = this.g.time;
+    if (!point || point.distanceTo(this.ear) < 6) for (const h of this.hands) h.asked = this.g.time;
     this.take(s); return this.begin(s);
   }
 
@@ -249,7 +250,7 @@ export class Sound implements SoundPart {
       if (near) { s.place = 'camera'; if (mine) s.ear = LINKS[link!].spl + 0.8 + Math.max(0, dB(u.gain)); } else if (u.at === undefined) { s.place = 'camera'; s.behind = true; } else if (!target) s.at.copy(this.g.world.point(u.at as Place));
       // Somebody whose lips and hands cannot wait (no `begins`) starts at once; the others still wait for him.
       if (u.over || (who && !u.begins)) s.turn();
-      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud || link === 'megaphone', far: () => (own || s.place === 'camera' ? 0 : (target ? this.where(target, new Vector3()) : s.at).distanceTo(this.ear)), mine: s.behind || (!!who && who === (this.g.player.person as unknown)), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
+      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud || link === 'megaphone', far: () => (own || s.place === 'camera' ? 0 : (target ? this.where(target, new Vector3()) : s.at).distanceTo(this.ear)), mine: s.behind || (!!who && (!!wearerOf(this.g, who) || who === (this.g.player.person as unknown))), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
     }
     return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade?: number) => { if (!s.turn) { s.stop(fade ?? (s.begun ? 0.08 : undefined)); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
   }
@@ -272,8 +273,8 @@ export class Sound implements SoundPart {
   private chest(dt: number): void {
     const c = this.wired, cam = this.g.cam as any; if (c.who && !c.by) c.by = cam.holder; else if (c.who && c.by !== cam.holder) c.who = null; const p = c.who as any;
     if (!p || p.alive === false || p.gone) { c.loop?.stop(0.3); c.loop = null; c.id = ''; c.trouble = 0; return; }
-    const mine = p === (this.g.player.person as unknown), v = p.speed ?? 0; c.effort = clamp(c.effort + dt * (v > 2.4 ? 1 / 8 : v > 1.7 ? 1 / 45 : -1 / 13), 0, 1);
-    const tired = Math.max(c.effort, mine ? this.g.player.tired ?? 0 : 0), fear = Math.max(mine ? this.g.player.fear ?? 0 : 0, p.mood === 'scared' ? 0.35 : 0), easy = (k: string): number => (c.id === k ? 0.18 : 0.32), id = fear > easy('breath_panic') && fear >= tired - 0.1 ? 'breath_panic' : tired > easy('breath_run') ? 'breath_run' : 'breath_calm', busy = this.sources.some((s) => s.mic && s.speech && s.person === p && s.t >= 0);
+    const him = (wearerOf(this.g, p) ?? this.g.player) as any, mine = p === (him.person as unknown), v = p.speed ?? 0; c.effort = clamp(c.effort + dt * (v > 2.4 ? 1 / 8 : v > 1.7 ? 1 / 45 : -1 / 13), 0, 1);
+    const tired = Math.max(c.effort, mine ? him.tired ?? 0 : 0), fear = Math.max(mine ? him.fear ?? 0 : 0, p.mood === 'scared' ? 0.35 : 0), easy = (k: string): number => (c.id === k ? 0.18 : 0.32), id = fear > easy('breath_panic') && fear >= tired - 0.1 ? 'breath_panic' : tired > easy('breath_run') ? 'breath_run' : 'breath_calm', busy = this.sources.some((s) => s.mic && s.speech && s.person === p && s.t >= 0);
     if (id !== c.id && this.need(id)) { c.loop?.stop(0.6); c.id = id; c.loop = this.wire(id, 0.01, true); } if (c.loop) { const to = amp((id === 'breath_calm' ? -47 : -37 + 11 * Math.max(tired, fear)) - (busy ? 16 : 0)); c.loop.gain += (to - c.loop.gain) * (busy ? 0.4 : 0.05); } // nobody pants while he speaks
     if ((c.rub -= dt) <= 0) { c.rub = this.rng.range(1.4, 5); if (!busy && (p.talking || v > 0.3)) this.rub(0.35); }
     if ((c.look -= dt) <= 0) { c.look = 0.4; w.copy(p.position); w.y += 1.2; const d = w.distanceTo(this.ear), hit = d > 2 ? this.g.world.ray(this.ear, v3.subVectors(w, this.ear).normalize(), d - 0.4, { people: false, ignore: this.carrier }) : null; c.trouble = clamp((d - 30) / 80, 0, 0.8) + (hit?.surface === 'metal' ? 0.5 : 0); }
@@ -344,7 +345,7 @@ export class Sound implements SoundPart {
     // The microphone sits on the camera.
     this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.going += (Math.min(9, speed) - this.going) * 0.05; this.earWas.copy(this.ear); this.holder = cam.holder;
-    if (cut) { this.room.reset(); this.carrier = [cam.holder?.on, g.player.person, (g.player.person as any)?.object].filter(Boolean); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
+    if (cut) { this.room.reset(); this.carrier = [cam.holder?.on, ...[g.player, ...playersOf(g)].flatMap((p: any) => [p.person ?? p.double, (p.person ?? p.double)?.object])].filter(Boolean); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
     this.cabinOf(); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
     this.weather(dt); this.body(dt); this.chest(dt); this.handle();
     if ((this.felt -= dt) <= 0) { this.felt = 8; this.surfaces(); this.census(); }
@@ -438,15 +439,20 @@ export class Sound implements SoundPart {
   }
   private note(id: string, words: string): void { const t = this.told.get(id); if (t !== undefined && this.g.time - t < 15) return; this.told.set(id, this.g.time); this.g.log(words); }
   private glance = 0;
-  private hands = new Hands<Vector3>({ need: (id) => void this.need(id), play: (id, at) => { if (!this.need(id)) return null; const was = this.hands.asked, s = this.play(id, { at }); this.hands.asked = was; return s; } });
-  /** The player's hands: what the prompt is about, how long he has held the button, and whether it was used in this step, which the journal tells. */
+  private pair(): Hands<Vector3> { const h: Hands<Vector3> = new Hands<Vector3>({ need: (id) => void this.need(id), play: (id, at) => { if (!this.need(id)) return null; const was = h.asked, s = this.play(id, { at }); h.asked = was; return s; } }); return h; }
+  /** Those of every player, by number. */
+  private readonly hands: Hands<Vector3>[] = [];
+  /** A player's hands: what the prompt is about, how long he has held the button, and whether it was used in this step, which the journal tells. */
   private handle(): void {
-    const g = this.g as any, u = g.player.focus ?? null, what = u?.what, person = typeof what?.say === 'function', lines = g.journal as [number, string][] | undefined, now = +g.time.toFixed(2); let used = false;
-    if (--this.glance < 0) { this.glance = 20; for (const x of g.player.usables ?? []) this.hands.expect(x.label); }
-    if (u && lines) for (let i = lines.length - 1; i >= 0 && lines[i][0] === now && !used; i--) used = lines[i][1] === `used: ${u.label}`;
-    this.hands.step(g.time, u, person, used, () => {
-      // An arm's length from his chest towards the thing: in the middle of a cupboard its own doors would muffle it.
-      const chest = w.copy(g.player.position ?? this.ear), at = what.isVector3 ? what.clone() : this.where(what, new Vector3()); if (person) at.y += 1.1; chest.y += g.player.position ? 1.25 : -0.35; return at.sub(chest).clampLength(0, 0.75).add(chest);
+    const g = this.g as any, me = g.player, all = playersOf(g).length ? (playersOf(g) as readonly any[]) : [me]; all.forEach((_, i) => { this.hands[i] ??= this.pair(); });
+    if (--this.glance < 0) { this.glance = 20; for (const x of me.usables ?? []) for (const h of this.hands) h.expect(x.label); }
+    all.forEach((p, i) => {
+      const u = p.focus ?? null, what = u?.what, person = typeof what?.say === 'function', lines = g.journal as [number, string][] | undefined, now = +g.time.toFixed(2), says = `used: ${u?.label}${all.length > 1 ? ` (${p.name})` : ''}`; let used = false;
+      if (u && lines) for (let k = lines.length - 1; k >= 0 && lines[k][0] === now && !used; k--) used = lines[k][1] === says;
+      this.hands[i]!.step(g.time, u && { label: u.label, hold: u.hold, held: p.progress ? p.progress(u) * u.hold : u.held ?? 0 }, person, used, () => {
+        // An arm's length from his chest towards the thing: in the middle of a cupboard its own doors would muffle it.
+        const chest = w.copy(p.position ?? this.ear), at = what.isVector3 ? what.clone() : this.where(what, new Vector3()); if (person) at.y += 1.1; chest.y += p.position ? 1.25 : -0.35; return at.sub(chest).clampLength(0, 0.75).add(chest);
+      });
     });
   }
   /** Starts it in the studio, or takes it up again where it would be by now. */
@@ -561,7 +567,7 @@ export class Sound implements SoundPart {
   /** Whoever carries the camera: his steps when he is not the player, his breath, his heart. */
   private body(dt: number): void {
     const h = (this.g.cam as any).holder; if (!h?.body) { this.pant(''); return; }
-    const other = !h.own, p = this.g.player as any;
+    const other = !h.own, p = (h.by ?? this.g.player) as any;
     if (other && h.body.stepped) { const b = h.body.position as Vector3; this.contact('step', this.g.world.ground(b.x, b.z, b.y + 0.6).surface, w.copy(b), 0.3 + 0.1 * h.body.speed); }
     // Another cameraman gets out of breath after some seconds of running and needs longer to calm down; he is used to it and breathes away from the microphone.
     this.puffed = other ? clamp(this.puffed + dt * (h.body.speed > 2.4 ? 1 / 9 : h.body.speed > 1.7 ? 1 / 50 : -1 / 12), 0, 1) : 0; const fear = other ? 0 : p.fear, tired = other ? this.puffed : p.tired ?? 0, was = this.breath.id === 'breath_run' ? 0.18 : 0.32;

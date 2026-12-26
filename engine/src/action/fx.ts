@@ -3,6 +3,7 @@ import type { Effect, FxPart, Game, Hit, Place, Surface } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
+import { eyesOf, handsOf, lensesOf, nearestEye, playersOf } from '../core/seats.ts';
 import { Lamp } from '../light/lamps.ts';
 import { texture } from '../props/load.ts';
 import { type BitKind, Bits } from './bits.ts';
@@ -48,7 +49,7 @@ export class Fx implements FxPart {
   private pictures = 0;
   private ticks = 0;
   private drips = 0;
-  private breathing = 0;
+  private breathing: number[] = [];
   private wind = new Vector3();
   private gust = 0;
   private lastCase = -1;
@@ -218,7 +219,7 @@ export class Fx implements FxPart {
     for (let i = 0; i < 2; i++) { const d = i ? this.cone(DOWN, 0.25, new Vector3()) : this.cone(w.copy(dir).negate().clone(), 0.2, new Vector3()), h = this.g.world.ray(p, d, i ? 2.4 : 1.6, { people: false }); if (h && r() < (i ? 0.8 : 0.65)) this.marks.add('blood', h.point, h.normal, r, { size: (i ? 0.2 : 0.3) * (0.6 + 0.6 * r()) * Math.min(1.4, size), surface: h.surface, on: h.vehicle?.object ?? null }); }
   }
   private explosion(p: Vector3, size: number, surface?: Surface): void {
-    const g = this.g, r = this.rnd, ground = g.world.ray(v.set(p.x, p.y + 0.3, p.z), DOWN, 2.5 * size + 0.5, { people: false, vehicles: false }), f = surface ?? ground?.surface ?? 'concrete', dust = DUST[f], y = ground ? Math.max(p.y, ground.point.y + 0.35 * size) : p.y, c = new Vector3(p.x, y, p.z), away = g.cam.position.distanceTo(c), low = ground ? ground.point.y : -1e4;
+    const g = this.g, r = this.rnd, ground = g.world.ray(v.set(p.x, p.y + 0.3, p.z), DOWN, 2.5 * size + 0.5, { people: false, vehicles: false }), f = surface ?? ground?.surface ?? 'concrete', dust = DUST[f], y = ground ? Math.max(p.y, ground.point.y + 0.35 * size) : p.y, c = new Vector3(p.x, y, p.z), away = nearestEye(g, c).far, low = ground ? ground.point.y : -1e4;
     this.flash(c, 5e6 * size ** 2, 0.05, 0.25 * size); this.flash(w.copy(c).addScaledVector(UP, 0.4 * size).clone(), 9e5 * size ** 2, 0.42 + 0.12 * size, 0.55 * size);
     this.puffs(R.flash, c, UP, { n: 3, speed: [0, 1], spread: 1, scale: 11 * size, jitter: 0.2 * size });
     for (let i = 0; i < 3; i++) this.puffs(R.blast, w.set(c.x + (r() - 0.5) * 0.7 * size, c.y + 0.25 * size, c.z + (r() - 0.5) * 0.7 * size).clone(), UP, { n: 1, speed: [0.4, 1.4], spread: 0.6, scale: size * (0.62 + 0.3 * r()) });
@@ -233,8 +234,9 @@ export class Fx implements FxPart {
     }
     // The smoke comes out of the fire when it dies, and stays.
     g.after(0.16, () => { this.puffs(R.soot, w.copy(c).addScaledVector(UP, 0.5 * size).clone(), UP, { n: 9, speed: [0.8, 3.6], spread: 0.8, scale: 1.15 * size, jitter: 0.5 * size, dim: 1.2, low, long: 1.5 }); this.puffs(R.smoke, w.copy(c).addScaledVector(UP, 0.3 * size).clone(), UP, { n: 10, speed: [0.5, 3], spread: 1, scale: 1.7 * size, color: [0.24, 0.225, 0.21], jitter: 0.6 * size, dim: 1.2, low, long: 1.7 }); this.puffs(R.dustSlow, w.copy(c).clone(), UP, { n: 12, speed: [0.3, 2], spread: 1.1, scale: 3 * size, color: dust, jitter: 0.8 * size, dim: 1.6, low, long: 1.6 }); });
-    const shock = Math.min(4, (7 * size) / (away + 1.2)), late = Math.min(1.2, away / 343);
-    if (shock > 0.04) g.after(late, () => { g.cam.shake(shock); g.input.rumble({ strong: Math.min(1, shock * 0.5), weak: Math.min(1, shock * 0.35), seconds: 0.2 + 0.12 * Math.min(3, shock) }); });
+    // It shakes every picture and every pad as hard as that one is near, once the sound has got there. Who is filmed together with others feels it where he stands.
+    const all = playersOf(g), cams = lensesOf(g), feel = (at: Vector3, cam: { shake(k: number): void } | null, who: unknown): void => { const far = at.distanceTo(c), shock = Math.min(4, (7 * size) / (far + 1.2)), late = Math.min(1.2, far / 343); if (shock > 0.04) g.after(late, () => { cam?.shake(shock); if (who !== null) handsOf(g, who).rumble({ strong: Math.min(1, shock * 0.5), weak: Math.min(1, shock * 0.35), seconds: 0.2 + 0.12 * Math.min(3, shock) }); }); };
+    if (all.length > cams.length) { feel(cams[0]!.position, cams[0]!, null); for (const p of all) feel(p.position, null, p); } else cams.forEach((cam, i) => feel(cam.position, cam, all[i]));
     this.sound(away > 90 ? 'explosion_far' : 'explosion_close', c, { gain: Math.min(2, 0.8 + 0.3 * size), far: 900 }); if (away < 60) this.sound('explosion_debris', c, { gain: 0.6 });
   }
 
@@ -265,15 +267,15 @@ export class Fx implements FxPart {
 
   // ------------------------------------------------------------------------------------------------ time
   step(dt: number): void {
-    const g = this.g, sky = g.sky, a = (sky.wind.heading * Math.PI) / 180, eye = g.cam.position;
+    const g = this.g, sky = g.sky, a = (sky.wind.heading * Math.PI) / 180, eye = g.cam.position, eyes = eyesOf(g);
     this.gust += dt; const blow = sky.wind.speed * (0.8 + 0.35 * Math.sin(this.gust * 0.7) + 0.2 * Math.sin(this.gust * 1.9 + 1));
     this.wind.set(Math.sin(a) * blow, 0, -Math.cos(a) * blow);
     // Under a roof the air stands still.
-    if (this.ticks++ % 20 === 0) this.indoors = !!g.world.ray(eye, UP, 30, { people: false, vehicles: false });
+    if (this.ticks++ % 20 === 0) this.indoors = eyes.some((e) => g.world.ray(e.position, UP, 30, { people: false, vehicles: false }));
     const wx = this.wind.x, wz = this.wind.z;
     for (const f of this.flashes) f.age += dt; this.hung -= dt;
     this.shine();
-    this.distant.clear(); for (const st of this.streams) this.flow(st, dt, eye); this.distant.show();
+    this.distant.clear(); for (const st of this.streams) this.flow(st, dt, eyes); this.distant.show();
     if (this.streams.some((x) => x.stopped && x.heat <= 0.01)) this.streams = this.streams.filter((x) => { const gone = x.stopped && x.heat <= 0.01; if (gone) x.lamp?.removeFromParent(); return !gone; });
     this.sprites.step(dt, g.time, wx, wz);
     this.bits.step(dt, wx, wz);
@@ -288,13 +290,15 @@ export class Fx implements FxPart {
   private wet(dt: number, snow: boolean, eye: Vector3): void {
     const r = this.rnd, eaves = this.weather.eaves;
     if (!snow && eaves.length) { this.drips += dt * Math.min(60, eaves.length * 2.4) * this.weather.amount; while (this.drips > 1) { this.drips--; const p = eaves[Math.floor(r() * eaves.length)]; this.sprites.add(R.drip, p.x + (r() - 0.5) * 0.5, p.y, p.z + (r() - 0.5) * 0.5, 0, 0, 0, 1, r, p.y - 6); } }
-    // The breath of whoever carries the camera.
-    if (snow && this.g.player.vehicle === null && (this.breathing -= dt) <= 0 && (this.g.cam as any).holder?.body) { this.breathing = 2.6 + r() * 1.4 - 1.2 * Math.min(1, this.g.player.speed / 4); const d = v.set(0, -0.25, -1).applyQuaternion(this.g.cam.quaternion); this.puffs(R.breath, w.copy(eye).addScaledVector(d, 0.3).addScaledVector(UP, -0.12).clone(), d.clone(), { n: 3, speed: [0.4, 1], spread: 0.15, scale: 0.9 }); }
+    // The breath of whoever carries a camera.
+    if (snow) { const all = playersOf(this.g); lensesOf(this.g).forEach((cam, i) => {
+      const p = all[i] ?? this.g.player; if (p.vehicle !== null || (this.breathing[i] = (this.breathing[i] ?? 0) - dt) > 0 || !(cam as any).holder?.body) return; this.breathing[i] = 2.6 + r() * 1.4 - 1.2 * Math.min(1, p.speed / 4);
+      const d = v.set(0, -0.25, -1).applyQuaternion(cam.quaternion); this.puffs(R.breath, w.copy(cam.position).addScaledVector(d, 0.3).addScaledVector(UP, -0.12).clone(), d.clone(), { n: 3, speed: [0.4, 1], spread: 0.15, scale: 0.9 }); }); }
   }
 
   private distant = new FarFires();
-  private flow(st: Stream, dt: number, eye: Vector3): void {
-    const r = this.rnd, p = this.where(st.on, st.at), d2 = p.distanceToSquared(eye), size = st.size;
+  private flow(st: Stream, dt: number, eyes: readonly { position: Vector3 }[]): void {
+    const r = this.rnd, p = this.where(st.on, st.at), size = st.size; let d2 = Infinity; for (const e of eyes) d2 = Math.min(d2, p.distanceToSquared(e.position));
     if (!st.stopped && (st.on as Object3D).isObject3D && !(st.on as Object3D).parent) st.stopped = true;
     st.time += dt; st.heat += ((st.stopped ? 0 : Math.min(1.5, st.rate)) - st.heat) * Math.min(1, dt * (st.stopped ? 2.4 : 1.8));
     move.subVectors(p, st.last); vel.copy(move).divideScalar(dt);

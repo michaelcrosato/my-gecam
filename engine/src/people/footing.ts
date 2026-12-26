@@ -35,3 +35,15 @@ export function footing(g: Game, w: World, p: Vector3, taken: (x: number, y: num
   }
   return p;
 }
+/** Right, left, behind and further off, in metres to the right and back: where others stand who come along with somebody. */
+const BESIDE: readonly (readonly [number, number])[] = [[1.1, 0.1], [-1.1, 0.1], [1, 1.1], [-1, 1.1], [0, 1.4], [2.1, 0.3], [-2.1, 0.3], [0.9, 2.2], [-0.9, 2.2], [0, 2.8], [3, 0.4], [-3, 0.4], [0, -1.3], [1.2, -1], [-1.2, -1], [0, 4], [1.6, 3.6], [-1.6, 3.6]];
+/** Free ground beside somebody who stands at `p`: on the same floor, on his side of every wall, with room for a body, and where nobody is yet. `p` itself where there is none. */
+export function beside(g: Game, w: World, p: Vector3, heading: number, taken: (x: number, y: number, z: number) => boolean): Vector3 {
+  const h = (heading * Math.PI) / 180, c = Math.cos(h), s = Math.sin(h);
+  for (const [x, z] of BESIDE) {
+    const q = new Vector3(p.x + c * x - s * z, p.y, p.z + s * x + c * z), f = w.ground(q.x, q.z, p.y + 0.6); if (f.none || Math.abs(f.y - p.y) > 0.4 + 0.25 * Math.hypot(x, z) || f.normal.y < 0.7) continue; q.y = f.y; // a slope, but no other storey
+    if (taken(q.x, q.y, q.z) || vehicleAt(g, q.x, q.y, q.z, 0.35) || !w.sees(a.set(p.x, p.y + 1, p.z), b.set(q.x, q.y + 1, q.z)) || !w.sees(a.set(p.x, p.y + 0.45, p.z), b.set(q.x, q.y + 0.45, q.z))) continue;
+    if ([0.45, 1.1].every((y) => w.sees(a.set(q.x - 0.3, q.y + y, q.z), b.set(q.x + 0.3, q.y + y, q.z)) && w.sees(a.set(q.x, q.y + y, q.z - 0.3), b.set(q.x, q.y + y, q.z + 0.3))) && w.roomy(q)) return q;
+  }
+  return p.clone();
+}
