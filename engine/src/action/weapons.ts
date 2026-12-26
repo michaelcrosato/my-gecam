@@ -21,7 +21,7 @@ const ALSO: Record<string, string> = { gun: 'pistol', handgun: 'pistol', beretta
 /** How deep a bullet of energy 1 goes, metres. What is not listed stops it. */
 const DEEP: Partial<Record<Surface, number>> = { glass: 0.05, cloth: 0.4, leaves: 0.6, grass: 0.3, carpet: 0.05, wood: 0.055, tile: 0.012, snow: 0.35, water: 0.5, metal: 0.0022, flesh: 0.16, concrete: 0.012 };
 
-interface Carried { id: string; thing: Thing; gun: Gun | null; rounds: number; spare: number; glow: ((on: number) => void) | null; charge: number }
+interface Carried { id: string; thing: Thing; gun: Gun | null; rounds: number; spare: number; /** Of somebody at another machine: as many as he can have left, by what he was given and has fired. */ most: number; glow: ((on: number) => void) | null; charge: number }
 interface Act { name: string; t: number; seconds: number; run(f: Frame, t: number, s: number): void; at?: [number, () => void][]; done?(): void; /** Shots and blows cut it short. */ loose?: boolean }
 
 /** What the player holds, and every shot in the world. Of several players each has one: his own hands, and shots that find everybody. */
@@ -82,13 +82,49 @@ export class Weapons implements WeaponsPart {
   give(id: string | null, o: { rounds?: number; spare?: number } = {}): void {
     (this.g.player as unknown as Player).arms.add([id, o]); if (id === null) { this.bag = []; this.next = null; return; }
     const x = options('weapons.give', o, { rounds: 'integer?', spare: 'integer?' }), real = this.name(id, 'weapons.give'), gun = GUNS[real] ?? null, have = this.bag.find((c) => c.id === real);
-    if (have) { have.spare += x.spare ?? gun?.spare ?? 1; if (x.rounds !== undefined) have.rounds = x.rounds; this.next = have; return; }
-    const thing = this.thing(real, 'weapons.give'), c: Carried = { id: real, thing, gun, rounds: x.rounds ?? gun?.rounds ?? 1, spare: x.spare ?? gun?.spare ?? (real === 'grenade' ? 2 : 0), glow: null, charge: 1 };
+    if (have) { const more = x.spare ?? gun?.spare ?? 1; have.spare += more; have.most += more; if (x.rounds !== undefined) { have.most += Math.max(0, x.rounds - have.rounds); have.rounds = x.rounds; } this.next = have; return; }
+    const thing = this.thing(real, 'weapons.give'), c: Carried = { id: real, thing, gun, rounds: x.rounds ?? gun?.rounds ?? 1, spare: x.spare ?? gun?.spare ?? (real === 'grenade' ? 2 : 0), most: 0, glow: null, charge: 1 }; c.most = c.rounds + c.spare;
     if (/^torch/.test(real)) c.glow = lens(thing.object);
     this.bag.push(c); this.next = c;
   }
-  /** What somebody at another machine has in his hand, by his own word. @internal */
-  carries(c: readonly [id: string, rounds: number, spare: number] | null): void { const have = c && this.bag.find((x) => x.id === c[0]); if (have) { have.rounds = c[1]; have.spare = c[2]; if (this.now !== have) this.next = have; } else if (!c && this.now) this.next = null; }
+  /** What somebody at another machine has in his hand, by his own word: one of those he was given, and where it is decided no more in it than he can have left. @internal */
+  carries(c: readonly [id: string, rounds: number, spare: number] | null): void {
+    const have = c && this.bag.find((x) => x.id === c[0]); if (!have) { if (!c && this.now) this.next = null; return; } const free = follows(this.g) || this.g.cheat.endless, n = (x: number): number => Math.max(0, Math.floor(x) || 0);
+    have.rounds = free ? c![1] : Math.min(n(c![1]), have.gun?.rounds ?? have.most, have.most); have.spare = free ? c![2] : Math.min(n(c![2]), have.most - have.rounds); if (this.now !== have) this.next = have;
+  }
+
+  // ---- what somebody at another machine says he has done with them: this copy decides, and his page may say anything
+  /** Bullets of his that may still have met somebody, as many as he has fired and no faster than his gun can; when that was reckoned, and when he struck last. */
+  private loose = 0; private reckoned = 0; private struckAt = -9;
+  /** So many more shots by his own count. @internal */
+  spent(shots: number): void {
+    const c = this.next ?? this.now, { time, cheat } = this.g, since = time - this.reckoned; if (!c?.gun || !(shots > 0)) return; this.reckoned = time; const n = Math.min(shots, Math.ceil((since * c.gun.rate) / 40) + 2, cheat.endless ? Infinity : c.most); if (!cheat.endless) c.most -= n;
+    this.loose = Math.min(c.gun.pellets * (c.gun.rate / 60 + 4), this.loose + n * c.gun.pellets);
+  }
+  /**
+   * The harm he can have done from there to there, to somebody or to a player, who bears more: 0 if none. With a gun he was given and has fired, no more than it does at that distance to a head, and where a bullet gets to; or with what he has in his hand,
+   * within reach. The word of a hit may be here before that of its shot, so three shots are taken on trust. @internal
+   */
+  credible(damage: number, from: Vector3, at: Vector3, player: boolean): number {
+    const p = this.g.player as unknown as Player, far = from.distanceTo(at), { time } = this.g, k = player ? 3.3 * 0.45 : 3.3; if (!(damage > 0) || !p.alive || !(from.distanceTo(p.head) < 4)) return 0;
+    let best: Gun | null = null, most = 0; for (const { gun, most: left } of this.bag) if (gun && (this.loose > 0 || ((left > 0 || this.g.cheat.endless) && this.loose > -3 * gun.pellets))) { const x = gun.damage * 0.5 ** (far / gun.half); if (x > most) { most = x; best = gun; } }
+    if (best && this.reaches(best, from, at)) { this.loose--; return Math.min(damage, most * k); }
+    if (far > 2.4 || time - this.struckAt < 0.4 || !this.reaches(null, from, at)) return 0; this.struckAt = time; return Math.min(damage, (TOOLS[(this.next ?? this.now)?.id ?? '']?.damage ?? 34) * k);
+  }
+  /** Does a bullet get from there to there, through what it goes through? Without a gun: is nothing in between? People and cars have moved on meanwhile, and are not asked. */
+  private reaches(gun: Gun | null, from: Vector3, at: Vector3): boolean {
+    const w = this.g.world, d = at.clone().sub(from), p = from.clone(), only = { people: false, vehicles: false }; let left = d.length() - 0.5, power = gun?.energy ?? 0; d.normalize();
+    for (let n = 0; n < 6; n++) {
+      const h = left > 0 ? w.ray(p, d, left, only) : null; if (!h) return true; const deep = (DEEP[h.surface] ?? 0) * power; if (!deep) return false;
+      let far = 0.012; const out = w.ray(new Vector3().copy(h.point).addScaledVector(d, 0.004), d, deep + 0.02, only); if (out && out.object === h.object) far = out.distance + 0.004; else if (!/^(glass|leaves|cloth|grass)$/.test(h.surface)) return false; if (far > deep) return false;
+      power *= h.surface === 'glass' ? 0.86 : 1 - 0.7 * (far / deep); p.copy(h.point).addScaledVector(d, far + 0.006); left -= h.distance + far;
+    } return false;
+  }
+  /** A grenade out of his bag, if there is one. @internal */
+  throws(): boolean {
+    const c = this.bag.find((x) => x.id === 'grenade'); if (!c || c.rounds + c.spare <= 0) return false; c.most--; if (c.rounds > 0) c.rounds--; else c.spare--; if (!c.rounds && c.spare) { c.spare--; c.rounds = 1; }
+    if (!c.rounds && this.now === c) { this.bag = this.bag.filter((x) => x !== c); this.next = this.bag[0] ?? null; } return true;
+  }
   /** Somebody who plays on another copy has hit this one, as he has seen it: it counts here. Whoever listens for hits hears of it. @internal */
   claimed(him: Person | Player | Vehicle, damage: number, from: Vector3, at: Vector3): void {
     const me = this.g.player, car = 'controls' in him, who = car ? null : 'person' in him ? (him as Player).figure : (him as Person); if (car) (him as any).hit?.(damage, at, at.clone().sub(from).normalize()); else if ('person' in him) (him as Player).shot(damage, from); else (him as Person).hit(damage, from, at);

@@ -8,7 +8,7 @@ import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
 import { changes, parts, type Plain } from './mirror.ts';
 import { head, In, Out, put } from './wire.ts';
-import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, SELDOM, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
+import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, SELDOM, type Shown, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
 
 type Any = any;
 type At = { readonly x: number; readonly y: number; readonly z: number };
@@ -31,8 +31,8 @@ const holdsCode = (x: unknown): boolean => !!x && typeof x === 'object' && Objec
 /** Somebody who plays at another copy, as the one that decides knows him. */
 class Guest extends Mover {
   readonly id: number; readonly presses: Presses;
-  /** What his copy has said of him last, as it came: like that, with his own time in it, it goes on to the others. */
-  raw = ''; passed = '';
+  /** What his copy has said of him last, and of which moment: with his own time in it that goes on to the others, as this copy has understood it. */
+  said: Shown | null = null; passed = -1;
   /** The vehicle he sits in, whether he moves it himself, and how often it had been put somewhere. */
   car: Car | null = null; his = false; moved = 0;
   /** What is his to say, as he has said it: whatever is different after a step, the rules have changed. */
@@ -105,20 +105,24 @@ export class Host extends World {
   heard(d: unknown, from: number, sent: number): void { if (this.inbox.length < 600) this.inbox.push({ d, from, sent }); }
   before(n: number): void {
     this.n = n; const now = n * DT, asked: [Guest, unknown[]][] = [];
-    for (const { d, from, sent } of this.inbox.splice(0)) { const g = this.there.find((x) => x.id === from); if (g) this.trust(() => { if (typeof d === 'string') this.pose(g, d, now, sent); else if (Array.isArray(d)) for (const e of d.slice(0, 40)) if (Array.isArray(e) && (e[0] === 'ask' || e[0] === 'answer')) asked.push([g, e]); else if (Array.isArray(e)) this.word(g, e); }); }
+    for (const { d, from, sent } of this.inbox.splice(0)) { const g = this.there.find((x) => x.id === from); if (g) this.trust(() => { if (typeof d === 'string') this.pose(g, d, now, sent); else if (Array.isArray(d)) for (const e of d.slice(0, 120)) if (Array.isArray(e) && (e[0] === 'ask' || e[0] === 'answer')) asked.push([g, e]); else if (Array.isArray(e)) this.word(g, e); }); }
     for (const g of this.there) { g.give(now); const c = g.car, at = c && c === (g.p.vehicle as unknown) && g.his ? this.carried(c, g.road, now) : null; if (at) { c!.give(at, DT); g.moved = c!.moved; } g.own = this.own(g); g.terms = c?.terms() ?? []; }
     for (const [g, e] of asked) if (!g.p.gone) this.trust(() => this.wish(g, e)); // only now: whatever is different from here on is the rules' doing
   }
   /** Thirty times a second: what he presses, where he is. */
   private pose(g: Guest, d: string, now: number, sent: number): void {
-    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1), raw = d.slice(Math.ceil((k * 5) / 6)); r.raw(0); const s = shownIn(r); if (r.broken || !r.done || !g.heard(s, now, sent, Math.max(now, this.round.now))) return;
-    g.presses.learn(count, held); g.raw = raw;
+    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1); r.raw(0); const s = shownIn(r), clock = Math.max(now, this.round.now), was = g.shots; s.t = Math.min(s.t, Math.floor(clock * 60)); if (r.broken || !r.done || !g.heard(s, now, sent, clock)) return;
+    g.presses.learn(count, held); if (g.shots > was) this.run.as(g.p, () => (this.run.weapons as Any).spent(g.shots - was)); g.said = { ...s, car: s.car && s.k === g.k && g.his && this.run.things!.of(g.car!) === s.car.n && kindOf(g.car!) === s.car.kind ? s.car : null }; // of cars he speaks only for his own
   }
-  /** What he says of himself, of his car, and of the world he has built. */
+  /**
+   * What he says of himself, of his car, and of the world he has built. His page may be anybody's: of all it says only numbers within their bounds are taken in, and names of what he was given or what his car
+   * has. From here on it is this copy's word, and goes to the others as such.
+   */
   private word(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;
-    if (what === 'facts') p.learn(this.whole(`P${p.n}`, a[0], g.known)); else if (what === 'car') { const c = g.car; if (c && run.things!.word(c) === a[0]) c.learn(this.whole(a[0] as string, a[1], g.known)); }
-    else if (what === 'sum' && a[0] !== this.first.sum) {
+    if (what === 'facts') { const f = p.credible(this.whole(`P${p.n}`, a[0], g.known)); g.known.set(`P${p.n}`, f as Plain); p.learn(f); }
+    else if (what === 'car') { const c = g.car as Any, w = c && run.things!.word(c); if (c && w === a[0] && g.his) { const f = c.credible(this.whole(w, a[1], g.known)); g.known.set(w, this.plain(f)); c.learn(f); } }
+    else if (what === 'sum' && a[0] !== this.first.sum && !this.odd) {
       const { counts } = this.first, theirs = (a[1] && typeof a[1] === 'object' ? a[1] : {}) as Record<string, unknown>, other = Object.keys({ ...counts, ...theirs }).filter((k) => counts[k] !== theirs[k]).map((k) => `${Number(theirs[k] ?? 0)} of the kind "${k}" there, ${counts[k] ?? 0} here`);
       this.odd = `${p.name} has built another world: ${other.join('; ') || 'as many things, and not the same ones'}`; run.log(this.odd); console.warn(`gecam, shared world: ${this.odd}`);
     }
@@ -198,8 +202,8 @@ export class Host extends World {
   private everything(n: number, others: readonly Guest[]): void {
     const { run } = this, t = run.things!, all = run.players as readonly Player[], begin = (): Out => new Out().u(n, 24), list: { e: Entry; text: string; weight: number }[] = []; let o = begin();
     for (const p of all) {
-      const g = this.guests.find((x) => x.p === p), c = p.vehicle as Car | null; if (p.gone) continue; if (!g) head(o, 'player', p.n).raw(shownOut(n, p, 0, c && (c as Any).take ? { n: t.of(c), kind: kindOf(c), list: c.take() } : null));
-      else if (g.raw && g.raw !== g.passed && others.length > 1) { g.passed = g.raw; head(o, 'player', p.n).raw(g.raw); }
+      const g = this.guests.find((x) => x.p === p), c = p.vehicle as Car | null; if (p.gone) continue; if (!g) head(o, 'player', p.n).raw(shownOut(n, p.take(), 0, c && (c as Any).take ? { n: t.of(c), kind: kindOf(c), list: c.take() } : null));
+      else if (g.said && g.said.t !== g.passed && others.length > 1) { const s = g.said; g.passed = s.t; head(o, 'player', p.n).raw(shownOut(s.t, s.list, s.k, s.car)); }
     }
     const add = (kind: keyof typeof TOLD, k: number, take: () => readonly number[], at: At): void => {
       let far = Infinity; for (const g of others) far = Math.min(far, Math.hypot(g.p.position.x - at.x, g.p.position.z - at.z)); const id = `${kind}${k}`; let e = this.entries.get(id); if (e && far > NEAR && n - e.at < 6 && !e.waits) return;

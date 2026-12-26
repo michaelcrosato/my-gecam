@@ -33,7 +33,7 @@ export const TOLD: Record<Exclude<RecordKind, 'player'>, { layout: Layout; shape
 const HIM = shaped(SHAPES.player, { rests: undefined, bends: true });
 /** How far a player is told, on the way to the host and on from there: his own time, his own list, and the vehicle he moves. */
 export interface Shown { t: number; list: number[]; k: number; car: { n: number; kind: 'vehicle' | 'plane'; list: number[] } | null }
-export function shownOut(t: number, p: Player, k: number, car: { n: number; kind: 'vehicle' | 'plane'; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, p.take()).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 17).u(car.kind === 'plane' ? 1 : 0, 1), TOLD[car.kind].layout, car.list); return o.text; }
+export function shownOut(t: number, his: readonly number[], k: number, car: { n: number; kind: 'vehicle' | 'plane'; list: readonly number[] } | null): string { const o = put(new Out().u(t, 24), LAYOUT.player, his).u(k, 5).u(car ? 1 : 0, 1); if (car) put(o.u(car.n, 17).u(car.kind === 'plane' ? 1 : 0, 1), TOLD[car.kind].layout, car.list); return o.text; }
 export function shownIn(r: In): Shown { const t = r.u(24), list = get(r, LAYOUT.player), k = r.u(5); let car: Shown['car'] = null; if (r.u(1)) { const n = r.u(17), kind = r.u(1) ? 'plane' : 'vehicle'; car = { n, kind, list: get(r, TOLD[kind].layout) }; } r.raw(0); return { t, list, k, car }; }
 /** Cars and aircraft say the same numbers, aircraft faster ones. */
 export const kindOf = (v: object): 'vehicle' | 'plane' => ('flight' in v ? 'plane' : 'vehicle');
@@ -64,7 +64,8 @@ export class Mover {
   road = new Track(TOLD.vehicle.shape, this.delay);
   /** Counts who has the wheel: it goes up whenever that changes, or the rules have put the vehicle somewhere. What was said before means nothing any more. */
   k = 0;
-  private shots = 0;
+  /** By his own count. */
+  shots = 0;
   /** What his copy has said of him and of his vehicle that changes seldom. */
   readonly known = new Map<string, Plain>();
   constructor(p: Player) { this.p = p; }

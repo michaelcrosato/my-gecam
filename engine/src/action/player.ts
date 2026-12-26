@@ -3,7 +3,7 @@ import { Operator } from '../camera/holders.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
-import { follows, goneFrom, type Link, numbered, type Shape, SHAPES, Tally, tells, type Things } from '../core/link.ts';
+import { follows, goneFrom, type Link, numbered, type Shape, SHAPES, Tally, tells, type Things, whole, within } from '../core/link.ts';
 import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
@@ -360,6 +360,8 @@ export class Player implements PlayerPart {
   shots = 0; due = 0;
   /** What he alone decides and changes seldom: what is in his hands. */
   facts() { const c = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number; spare: number } | null | undefined; return { hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50 }; }
+  /** What his page says of that, as far as it can be so. @internal */
+  credible(f: any): ReturnType<Player['facts']> { const h = f?.hand, was = this.heardOf; return { hand: Array.isArray(h) && typeof h[0] === 'string' ? [h[0].slice(0, 60), whole(h[1], 0, 9999), whole(h[2], 0, 9999)] : null, battery: within(f?.battery, 0, 1, was?.battery ?? 1) }; }
   learn(f: ReturnType<Player['facts']>): void {
     const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand);
   }

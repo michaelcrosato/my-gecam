@@ -1,7 +1,7 @@
 import { BoxGeometry, Matrix4, Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Controls, Driver, Facing, Game, Place, Surface, Vehicle } from '../contract.ts';
 import { choose, fail } from '../core/errors.ts';
-import { type Shape, SHAPES, Tally } from '../core/link.ts';
+import { type Shape, SHAPES, Tally, whole, within } from '../core/link.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import type { Plan } from './bump.ts';
@@ -239,6 +239,12 @@ export class Car implements Vehicle {
   private put = -1;
   private readonly blows = new Tally<Dent>();
   facts() { return { dents: this.blows.facts(), broken: [...this.broken], glass: Math.round(this.glass * 100) / 100, damage: Math.round(this.damage * 100) / 100, wrecked: this.wrecked ? 1 : 0, flat: this.flat }; }
+  /** What the page of whoever drives it says of that, as far as it can be so. @internal */
+  credible(f: any): ReturnType<Car['facts']> {
+    const was = this.facts(), blows = f?.dents, list = Array.isArray(blows) && Array.isArray(blows[1]) ? blows[1].slice(-4).filter((d: unknown) => !!d && typeof d === 'object') : null, x = (d: any, k: string, most: number): number => within(d[k], -most, most, 0);
+    return { dents: list ? [whole(blows[0], 0, 1e6), list.map((d: any) => ({ x: x(d, 'x', 12), y: x(d, 'y', 6), z: x(d, 'z', 12), nx: x(d, 'nx', 1), ny: x(d, 'ny', 1), nz: x(d, 'nz', 1), speed: Math.abs(x(d, 'speed', 60)) }))] : was.dents, broken: Array.isArray(f?.broken) ? f.broken.filter((k: unknown) => typeof k === 'string' && Object.hasOwn(this.data.points, k)) : was.broken,
+      glass: within(f?.glass, 0, 1, was.glass), damage: within(f?.damage, 0, 1, was.damage), wrecked: f?.wrecked ? 1 : 0, flat: whole(f?.flat ?? -1, -1, 8) };
+  }
   learn(f: ReturnType<Car['facts']>): void {
     for (const d of this.blows.learn(f.dents)) { this.fresh.push(d); this.dents.push(d); if (this.dents.length > 24) this.dents.shift(); } for (const k of f.broken) this.broken.add(k); this.glass = f.glass; this.damage = f.damage; if (f.flat >= 0 && this.flat < 0) this.burst = true; this.flat = f.flat;
     if (f.wrecked && !this.wrecked) { this.wrecked = true; this.driving = null; }

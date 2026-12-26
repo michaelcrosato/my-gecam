@@ -157,7 +157,7 @@ export class Follower extends World {
     if (mine?.contact && mine.contact.speed > 0.6 && (n - this.bumped > 6 || mine.contact.speed > 4)) { this.bumped = n; this.ask('bump', me.n, mine.contact.speed, SURFACES.indexOf(mine.contact.surface), things.of(mine.contact.car)); }
     if (n % SELDOM === 0) { const f = this.news('me', me.facts(), this.said); if (f !== undefined) wishes.push(['facts', f]); if (mine) { const w = things.word(mine)!, q = this.news(w, mine.facts(), this.said); if (q !== undefined) wishes.push(['car', w, q]); } }
     if (this.question?.it.done) { wishes.push(['answer', this.speech.take(this.question.it.value ?? ''), this.question.n]); this.question = null; } if (wishes.length && this.round.send(wishes, { reliable: true, to })) this.wishes = [];
-    if (n % 2) return; const o = new Out(); for (const k of this.counted) o.u(k, 4); for (const h of this.presses.held()) o.u(h ? 1 : 0, 1); const text = o.raw(shownOut(n, me, wheel.k, mine ? { n: things.of(mine), kind: kindOf(mine), list: mine.take() } : null)).text;
+    if (n % 2) return; const o = new Out(); for (const k of this.counted) o.u(k, 4); for (const h of this.presses.held()) o.u(h ? 1 : 0, 1); const text = o.raw(shownOut(n, me.take(), wheel.k, mine ? { n: things.of(mine), kind: kindOf(mine), list: mine.take() } : null)).text;
     if (this.round.send(text, { reliable: false, to })) { this.stats.packets++; this.stats.letters += text.length; this.stats.longest = Math.max(this.stats.longest, text.length); }
   }
 }

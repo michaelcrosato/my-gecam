@@ -3,6 +3,7 @@
 import { type Copy, load, type Shared, share, unlike } from './shared-lab.ts'; // first of all: see there
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
+import { Session } from '../engine/src/core/session.ts';
 import { slab, V } from './seats-lab.ts';
 
 const state = (c: Copy): any => (c.session as any).state, once = (): ((t: number, when: number, fn: () => void) => void) => { const did = new Set<number>(); return (t, when, fn) => { if (t >= when && !did.has(when)) { did.add(when); fn(); } }; };
@@ -47,6 +48,30 @@ describe('what a guest does, has and sees', () => {
       if ((t > 0.6 && t < 2.8) || t > 5) { for (const [c, q] of [[h, 1], [g, 0]] as const) { c.session.input.bot.set('aim', true); aim(c, c.run.players[q].chest); if (Math.floor(t * 3) !== Math.floor((t - 1 / 60) * 3)) c.session.input.bot.press('fire', 0.05); } } if (t > 5) for (const c of all) c.session.input.bot.vector('move', Math.sin(t * 1.5), 0);
     } }); sound(r); assert.equal(bodies[0], bodies[1], 'not the same bodies'); assert.match(bodies[0]!, /^true true \d+; true true \d+ of 2$/); const [h, g] = r.copies as [Copy, Copy]; assert.ok(hits[0]! > 3 && hits[1]! > 3 && hits[2]! > 9 && hits[3]! > hits[2]! * 0.6, `hits in the first life ${hits[0]} and ${hits[1]}, in the second ${hits[2]} and ${hits[3]}`);
     for (const c of [h, g]) { const p = c.run.players[c.id]; assert.ok(p.cam.position.distanceTo(p.person.position) < 2, `${c.key} looks from somewhere else`); }
+  });
+  test("what a guest's page claims is granted only if it can be true: whom he has hit, what he throws, whose car he moves, what is broken on his own", async () => {
+    const o = once(), rows: string[] = [], as = [...walk.as, 'woman_cardigan']; let live = 0, bags = 0, far = 0; const r = await share({ n: 3, how: 'versus', play: 6, spec: { controls: ['shooter', 'drive'], build(g: any) {
+      g.player.walk({ ...walk, as }); g.world.add(slab(0, 2, -20, 60, 4, 1)); for (const p of g.players) if (p.n < 3) p.weapons.give('grenade', { rounds: 1, spare: 0 }); const cars = [0, 1, 2].map((i) => g.vehicles.add('sedan_us', { at: [i * 6 - 6, 30], facing: 0 })); g.players[1].drive(cars[1]); return { cars, them: [0, 1, 2].map((i) => g.people.add('woman_cardigan', { at: [i * 4 - 4, -40], facing: 0 })), near: g.people.add('woman_cardigan', { at: [6, -5], facing: 0 }) };
+    } }, each: (all, t) => {
+      const [h, b, c] = all as [Copy, Copy, Copy], alive = (): string => [...h.run.players, ...state(h).them, state(h).near].map((p: any) => (p.alive ? 'x' : '.')).join('');
+      o(t, 1.5, () => { const w: unknown[][] = []; for (const who of [b, c]) { w.length = 0; const me = who.run.players[who.id], eye = me.head, hit = (kind: number, n: number, p: any): number => w.push(['ask', 'hit', kind, n, 400, eye.x, eye.y, eye.z, p.x, p.y + 1.2, p.z, (who.world as any).shown]); for (const p of who.run.players) if (p !== me) hit(1, p.n, p.position); for (const p of [...state(who).them, state(who).near]) hit(0, who.run.things.of(p), p.position); (who.client as any).send(w, { to: 0 }); } });
+      o(t, 2.2, () => rows.push(alive())); o(t, 2.5, () => { const p = c.run.players[2].position; (c.client as any).send(Array.from({ length: 40 }, () => ['ask', 'throw', p.x, p.y + 1.5, p.z, 0, 5, 0]), { to: 0 }); bags = h.run.players[2].weapons.grenades; }); o(t, 3, () => { live = h.run.players[2].weapons.live.length; });
+      o(t, 3.2, () => { (b.client as any).send([['car', 'v2', { dents: [3, [null, 5, { x: 'a', speed: 1e9 }]], broken: ['nothing', 7], damage: 'x', glass: -4, flat: NaN }], ['car', 'v1', { damage: 1, wrecked: 1 }], ['facts', { hand: ['rifle', 1e9, 1e9], battery: 'full', x: 'y'.repeat(900) }]], { to: 0 }); });
+      o(t, 3.6, () => { const T = b.run.things, of = T.of.bind(T); T.of = (x: any) => (x === state(b).cars[1] ? 1 : of(x)); }); if (t > 3.6) for (const x of [h, c]) far = Math.max(far, state(x).cars[0].position.distanceTo(V(-6, state(x).cars[0].position.y, 30))); // his record says from now on that the first car is where his own one is
+      o(t, 5, () => rows.push(alive()));
+    } }); assert.deepEqual([r.errors, r.fails], [[], []]); assert.deepEqual(rows, ['xxxxxxx', 'xxxxxxx'], 'who still lives after what two of them have claimed'); assert.deepEqual([bags, live], [0, 0], 'grenades he has not got'); assert.ok(far < 0.5, `the first car stands ${far.toFixed(1)} m from its place`);
+    for (const c of r.copies) { const car = state(c).cars[1]; assert.ok(car.fresh.every((d: any) => Object.values(d).every(Number.isFinite)) && car.dents.every((d: any) => d.speed <= 60), `${c.key}: ${JSON.stringify(car.dents)}`); assert.ok(!state(c).cars[0].wrecked && car.damage < 0.5 && !car.broken.has('nothing'), c.key); assert.equal(c.run.players[1].weapons.current?.id ?? 'grenade', 'grenade'); }
+  });
+  test('what a guest shoots with was given to him, and is empty some day: more than he has fired cannot have met anybody', async () => {
+    const o = once(), r = await share({ n: 2, play: 7.5, spec: { controls: 'shooter', build(g: any) { g.player.walk(walk); for (const p of g.players) p.weapons.give('pistol', { rounds: 5, spare: 2 }); return { them: Array.from({ length: 16 }, (_, i) => g.people.add('woman_cardigan', { at: [i - 8, -6], facing: 0 })), far: g.people.add('woman_cardigan', { at: [0, -300], facing: 0 }) }; } }, each: (all, t) => {
+      const [h, b] = all as [Copy, Copy], me = b.run.players[1], claim = (list: any[]): void => { const e = me.head; (b.client as any).send(list.map((p) => ['ask', 'hit', 0, b.run.things.of(p), 1000, e.x, e.y, e.z, p.position.x, p.position.y + 1.2, p.position.z, (b.world as any).shown]), { to: 0 }); };
+      o(t, 1.2, () => claim(state(b).them)); o(t, 2, () => { const dead = state(h).them.filter((p: any) => !p.alive).length; assert.ok(dead <= 3, `${dead} are dead, and he has not fired once`); }); for (let k = 0; k < 14; k++) o(t, 2.2 + k * 0.3, () => { b.session.input.bot.press('fire', 0.05); claim(state(b).them); claim([state(b).far]); });
+      o(t, 6.5, () => { const dead = state(h).them.filter((p: any) => !p.alive).length; assert.ok(dead <= 7 + 3, `${dead} are dead by seven bullets`); assert.ok(state(h).far.alive && state(h).far.health > 60, `at 300 m: ${state(h).far.health}`); });
+    } }); sound(r); const [h] = r.copies as [Copy, Copy]; const n = h.run.players[1].shots; assert.ok(n >= 6 && n <= 7, `${n} shots out of seven`);
+  });
+  test('a picture that cannot be taken is not waited for: after three of them there would be none any more', async () => {
+    const s: any = { drawing: 0, readings: { drawn() {} }, engine: { draw() { throw new Error('a dent that is none'); }, device: { queue: { onSubmittedWorkDone: async () => undefined } } } }, draw = (Session.prototype as any).draw; for (let i = 0; i < 5; i++) assert.throws(() => draw.call(s), /none/); assert.equal(s.drawing, 0);
+    s.engine.draw = async () => undefined; draw.call(s); assert.equal(s.drawing, 1); await new Promise((r) => setTimeout(r, 5)); assert.equal(s.drawing, 0);
   });
   test('an answer is for the question that was asked, not for the one that has come up meanwhile', async () => {
     for (const both of [true, false]) {
