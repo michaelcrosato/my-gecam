@@ -26,6 +26,8 @@ type Event = 'seen' | 'gone';
 /** A place that was named. Of a window also: which way it looks out, and where the curtains leave the widest view of somebody behind it, seen from the left, from straight ahead and from the right. */
 interface Spot { at: Vector3; facing: number | null; stands: (Vector3 | null)[]; /** A net hangs across it: nobody can look in unless it is dark outside and light inside. */ net?: boolean }
 const a = new Vector3(), b = new Vector3(), c = new Vector3(), dir = new Vector3();
+/** Metres from the middle of a body to the end of its shoulders. */
+const WIDE = 0.2;
 /** Lux in which one can make out something on tape, and in which one can tell what it is. */
 const DIM = 0.8, PLAIN = 3;
 
@@ -132,10 +134,16 @@ export class Appearance extends Lurker {
     for (const k of [0.8, 1.2, 1.7, 2.4]) for (const s of [first, -first]) { const g = W.ground(q.x + x * s * k, q.z + z * s * k, q.y + 0.6), to = new Vector3(q.x + x * s * k, g.y, q.z + z * s * k); if (!g.none && Math.abs(g.y - q.y) < 0.5 && this.roomy(to) && W.sees(a.set(q.x, q.y + 0.9, q.z), b.set(to.x, to.y + 0.9, to.z)) && this.covered(to)) return to; }
     return null;
   }
-  /** Would nobody see it come into being there, or go? Asked at that very moment: the lens may just be turning that way. */
-  private unlit(q: Vector3): boolean { return this.covered(q) || !this.touches(q); }
-  /** Is any of a body that stands there in anybody's picture, whatever window he has? */
-  private touches(q: Vector3): boolean { return this.lookers.some((l) => [0.3, 1.1, 1.9].some((y) => this.framed(b.set(q.x, q.y + y, q.z), l, true))); }
+  /**
+   * Would nobody see it come into being there, or go? Asked at that very moment: the lens may just be turning that way. Its shoulders have to be out of sight as well as its middle: nobody comes out of
+   * nothing beside a thin trunk.
+   */
+  private unlit(q: Vector3): boolean { return this.witnesses.every((l) => this.shaded(q, l) || this.outside(q, l, WIDE)); }
+  /** The ray to this place has met what stands before it anywhere: behind its middle it hides a whole body, not half of one. (x, z): the way the lens at `e` looks there. */
+  private tuck(q: Vector3, x: number, z: number, e: Vector3): void {
+    const free = (k: number): boolean => this.through(e, b.set(q.x - z * k, q.y + 1.1, q.z + x * k)); let l = 0, r = 0; while (l < 0.7 && !free(-l - 0.1)) l += 0.1; while (r < 0.7 && !free(r + 0.1)) r += 0.1;
+    const k = (r - l) / 2; if (!k) return; q.x -= z * k; q.z += x * k; const g = this.g.world.ground(q.x, q.z, q.y + 0.5); if (!g.none) q.y = g.y;
+  }
 
   /** Is it as far from him as it is to be? In the dark it comes as near as a torch reaches. Then `shy` says how near is too near. */
   private fits(q: Vector3, far: number): boolean {
@@ -163,7 +171,7 @@ export class Appearance extends Lurker {
     }
     list.sort((m, n) => m.s - n.s);
     for (const { h, x, z, open } of list.slice(0, 12)) {
-      yield; const q = h.at; if (!this.roomy(q) || !this.unlit(q) || !this.fits(q, h.far)) continue; if (open) { if (this.through(e, b.set(q.x, q.y + 1.6, q.z)) && this.through(e, b.set(q.x, q.y + 0.9, q.z)) && W.path(q, me).length) return h; continue; }
+      yield; const q = h.at; if (!open) this.tuck(q, x, z, e); if (!this.roomy(q) || !this.unlit(q) || !this.fits(q, h.far)) continue; if (open) { if (this.through(e, b.set(q.x, q.y + 1.6, q.z)) && this.through(e, b.set(q.x, q.y + 0.9, q.z)) && W.path(q, me).length) return h; continue; }
       const side = r.chance(0.5) ? 1 : -1; for (const k of [0.45, 0.65, 0.9, 1.15]) for (const s of [side, -side]) if (!h.out && this.framed(b.set(q.x - z * s * k, q.y + 1.6, q.z + x * s * k), this.his) && this.framed(b.set(q.x - z * s * k, q.y + 1.1, q.z + x * s * k), this.his)) h.out = new Vector3(q.x - z * s * (k + 0.1), q.y, q.z + x * s * (k + 0.1)); if (h.out && W.path(q, me).length) return h;
     }
     return null;

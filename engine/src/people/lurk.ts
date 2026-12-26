@@ -43,7 +43,7 @@ export abstract class Lurker {
   /** Everybody who might see it: all lenses there are, if it is there for a player, else only the one it is there for. */
   protected get lookers(): readonly Looker[] { return this.byPlayer ? this.everyLens : [{ eye: headOf(this.who, new Vector3()), cam: null, who: null }]; }
   /** All before whom it may not come out of nothing, be gone, or stand somewhere else: those, and the lenses of all who play, for while it hunts an actor somebody films the two of them; and the second pictures in the corners. */
-  private get witnesses(): readonly Looker[] {
+  protected get witnesses(): readonly Looker[] {
     const mind = this.lookers, all = this.everyLens, small = lensesOf(this.g).flatMap((c: any) => c?.insets ?? []); if (mind === all && !small.length) return all;
     return [...new Set([...mind, ...all]), ...small.map((cam) => ({ eye: cam.eye.position, cam, who: null }))];
   }
@@ -84,9 +84,15 @@ export abstract class Lurker {
   }
   /** Would nobody see a body that stood there: out of everybody's picture whatever window he has, behind something all over, or in the dark? */
   protected covered(q: Vector3): boolean { return this.witnesses.every((l) => this.hides(q, l)); }
-  private hides(q: Vector3, l: Looker): boolean {
-    const e = l.eye, d = flat(q, e); if (d < 3) return false; if (d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7, l) && !this.dusk) return true; const x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
-    for (const y of [0.4, 1.1, 1.9]) for (const k of [-0.36, 0, 0.36]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), l, true)) return false; return true;
+  private hides(q: Vector3, l: Looker): boolean { return flat(q, l.eye) >= 3 && (this.shaded(q, l) || this.outside(q, l)); }
+  /** Too dark there to make out anybody, also when his light comes a few metres nearer. */
+  protected shaded(q: Vector3, l: Looker): boolean { const d = flat(q, l.eye); return d > 6 && this.gloom(b.set(q.x, q.y + 1, q.z), d - 7, l) && !this.dusk; }
+  /** Would nobody see it if it stood there from this moment on? Less than `covered`: where it is too dark right now his light may reach it in the next moment, and then it has been standing there. */
+  protected secret(q: Vector3): boolean { return this.witnesses.every((l) => (!this.dusk && this.gloom(b.set(q.x, q.y + 1, q.z), l.eye.distanceTo(b), l)) || this.outside(q, l)); }
+  /** Is nothing of a body that stands there in his picture, whatever window he has? `half`: how far it reaches to both sides of its middle, with something to spare. */
+  protected outside(q: Vector3, l: Looker, half = 0.36): boolean {
+    const e = l.eye, d = flat(q, e) || 1, x = -(q.z - e.z) / d, z = (q.x - e.x) / d;
+    for (const y of [0.4, 1.1, 1.9]) for (const k of [-half, 0, half]) if (this.framed(b.set(q.x + x * k, q.y + y, q.z + z * k), l, true)) return false; return true;
   }
   protected frighten(k: number): void { const pl = this.player; if (typeof pl?.fear === 'number') pl.fear = Math.max(pl.fear, k); }
 
