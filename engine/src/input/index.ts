@@ -14,7 +14,7 @@ export { DualSenseAudio, BluetoothHaptics, HapticMixer } from './dualsense-audio
 export { FakePad, FakeKeys, installPads, playScript } from './fake.ts';
 export type { ScriptStep } from './fake.ts';
 export { FakeDualSense, FakeHid } from './fake-hid.ts';
-export { createMenu, Menu, MenuModel, MENU_CSS, inputSettings, controlsMenu, neighbour, Repeater } from './menu.ts';
+export { createMenu, Menu, MenuModel, MENU_CSS, inputSettings, controlsMenu, neighbour, Repeater, sure } from './menu.ts';
 export type { MenuItem, MenuOptions } from './menu.ts';
 export { createTouch, Touch, TOUCH_CSS, haptic, keepAwake, lockOrientation } from './touch.ts';
 export type { TouchOptions, TouchButton } from './touch.ts';

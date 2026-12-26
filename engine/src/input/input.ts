@@ -634,7 +634,17 @@ export class Input<A extends Record<string, ActionDefs>> {
     const changed = hard ? this.tracker.hard(kind) : this.tracker.soft(kind, amount);
     if (hard || amount > 0.2) this.idleSeconds = 0;
     if (hard && this.bot.active) { this.bot.clear(); this.emit('takeover', kind); }
-    if (changed) { this.sender.forget(); this.emit('device', kind); }
+    if (!changed) return; this.sender.forget();
+    if (kind === 'touch' && this.ui) this.lifted(() => { if (this.device === kind) this.emit('device', kind); }); else this.emit('device', kind);
+  }
+  /**
+   * A finger in a menu made for keys or a controller: what lies under it must not grow, move or be exchanged before it has done what it came for. So the screen changes for
+   * fingers once this one is up and its click has been heard.
+   */
+  private lifted(then: () => void): void {
+    const w = this.env.window, off = new AbortController(); if (!w) { then(); return; } let late: ReturnType<typeof setTimeout> | undefined; const signal = AbortSignal.any([off.signal, this.off.signal]);
+    const go = (): void => { clearTimeout(late); if (!off.signal.aborted) { off.abort(); then(); } };
+    w.addEventListener('click', () => setTimeout(go), { signal, capture: true }); for (const e of ['pointerup', 'pointercancel']) w.addEventListener(e, () => { late = setTimeout(go, 350); }, { signal, capture: true }); // drawn across the glass there is no click
   }
 
   private pollPads(dt: number): void {

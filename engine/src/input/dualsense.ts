@@ -6,6 +6,7 @@ import {
 } from './dualsense-protocol.ts';
 import { BluetoothHaptics, DualSenseAudio } from './dualsense-audio.ts';
 import type { Waveform } from './dualsense-audio.ts';
+import { Gyro } from './gyro.ts';
 import type { Calibration, DualSenseReport, Output, Packet, Touch, Transport, TriggerBytes } from './dualsense-protocol.ts';
 
 /** The parts of WebHID this file uses; TypeScript has no types for it yet, and tests pass a fake. */
@@ -29,8 +30,9 @@ export class DualSense {
   report: DualSenseReport | null = null;
   /** Why it is not working, in words for the settings screen. Empty when all is well. */
   problem = '';
-  /** Degrees per second: x tips up, y turns left, z rolls left. Drift is removed while the pad lies still. */
-  gyro: [number, number, number] = [0, 0, 0];
+  /** Degrees per second: x tips up, y turns left, z rolls left. Without the sensor's drift; 0 while it is only trembling (gyro.ts). */
+  get gyro(): readonly [number, number, number] { return this.hand.rate; }
+  private readonly hand = new Gyro();
   /** In g. Lying flat reads about [0, 1, 0]. */
   accel: [number, number, number] = [0, 0, 0];
   reports = 0;
@@ -54,9 +56,6 @@ export class DualSense {
   private sending = false;
   private lightsMine = false;
   private lastClock = -1;
-  private drift: [number, number, number] = [0, 0, 0];
-  private stillFor = 0;
-  private up: [number, number, number] = [0, 1, 0];
   private turn = { yaw: 0, pitch: 0 };
   private readonly onInput = (e: Event): void => this.input(e as Event & { reportId: number; data: DataView });
   private readonly onPlug = (e: Event): void => void this.plugged((e as Event & { device: HidDeviceLike }).device);
@@ -205,7 +204,7 @@ export class DualSense {
   private lost(): void {
     this.dev?.removeEventListener('inputreport', this.onInput);
     this.dev = null; this.stream = null; this.transport = null; this.report = null; this.firmware = null; this.rumbling = null; this.sending = false; this.pending = {};
-    this.gyro = [0, 0, 0]; this.turn = { yaw: 0, pitch: 0 };
+    this.hand.forget(); this.turn = { yaw: 0, pitch: 0 };
     this.onChange();
   }
 
@@ -224,23 +223,9 @@ export class DualSense {
     if (!this.lightsMine && clock >= FIRMWARE_LIGHT_SHOW) { this.lightsMine = true; void this.claimLights(); }
   }
   private motion(gyro: readonly number[], accel: readonly number[], dt: number): void {
-    const g = applyCalibration(gyro, this.cal.gyro);
-    this.accel = applyCalibration(accel, this.cal.accel);
-    const size = Math.hypot(...this.accel);
-    const calm = [0, 1, 2].every((i) => Math.abs(g[i]! - this.drift[i]!) < 1.5) && Math.abs(size - 1) < 0.04;
-    this.stillFor = calm ? this.stillFor + dt : 0;
-    if (this.stillFor > 0.5) for (let i = 0; i < 3; i++) this.drift[i]! += (g[i]! - this.drift[i]!) * Math.min(1, dt * 2);
-    this.gyro = [g[0] - this.drift[0], g[1] - this.drift[1], g[2] - this.drift[2]];
-    if (size > 0.5 && size < 1.5) {
-      const k = Math.min(1, dt * 4);
-      for (let i = 0; i < 3; i++) this.up[i]! += (this.accel[i]! / size - this.up[i]!) * k;
-    }
-    // "Player space" (Jibb Smart): turning works the same however far the pad is tipped back on the player's lap.
-    const [gx, gy, gz] = this.gyro;
-    const world = gy * this.up[1] + gz * this.up[2];
-    const yaw = Math.sign(world) * Math.min(Math.abs(world) * 1.41, Math.hypot(gy, gz));
-    const rad = (dt * Math.PI) / 180;
-    this.turn.yaw += yaw * rad; this.turn.pitch += gx * rad;
+    // The bias of the calibration says how strong a turn reads, not where zero is: that the firmware has corrected already (so does Linux's hid-playstation).
+    const g = gyro.map((v, i) => v * this.cal.gyro[i]!.scale); this.accel = applyCalibration(accel, this.cal.accel);
+    const t = this.hand.step(g, this.accel, dt); this.turn.yaw += t.yaw; this.turn.pitch += t.pitch;
   }
 
   private async claimLights(): Promise<void> {

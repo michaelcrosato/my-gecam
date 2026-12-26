@@ -196,7 +196,7 @@ export class Session {
       let stepped = false;
       try {
         while (this.debt >= 1 && !this.building) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.input.pressed('pause' as never)) this.pause(true); }
-        if (stepped && this.phase !== 'pause' && this.engine.due) { void this.engine.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
+        if (stepped && this.phase !== 'pause' && this.engine.due && this.drawing < 3) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); }
         if (stepped) this.bad = 0;
       } catch (e) { this.failed(e); } finally { this.screens?.frame(dt); }
       this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
@@ -204,6 +204,12 @@ export class Session {
     requestAnimationFrame(tick);
   }
   stop(): void { this.looping = false; }
+  /**
+   * Pictures the graphics card has been given and has not finished. A card that is slow, or busy with another program, would let them queue up, and what one sees would fall further and
+   * further behind one's hands (0.4 to 1.6 s on a card that others used to 92 %). With three on the way the next one is left out; the game itself goes on in time.
+   */
+  private drawing = 0;
+  private draw(): void { this.drawing++; const done = (): void => { this.drawing--; }; void Promise.all([this.engine.draw(), this.engine.device.queue.onSubmittedWorkDone()]).then(done, done); }
 
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }

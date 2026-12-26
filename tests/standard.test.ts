@@ -4,6 +4,7 @@ import test, { describe } from 'node:test';
 import { Saved } from '../engine/src/core/saved.ts';
 import { Settings } from '../engine/src/core/settings.ts';
 import { type Area, Kept, memory, Store } from '../engine/src/core/store.ts';
+import { Gyro } from '../engine/src/input/gyro.ts';
 import { createInput } from '../engine/src/input/input.ts';
 import { presets } from '../engine/src/input/presets.ts';
 
@@ -57,5 +58,22 @@ describe('what is kept in the browser', () => {
   test('a value of another kind than the game asks for is none: another version of it may have kept that', () => {
     const v = new Saved(new Kept(memory(), 'k')); v.set('n', 5); v.set('list', [1]); v.set('o', { a: 1 }); v.set('none', null);
     assert.deepEqual([v.get('n', 0), v.get('n', 'five'), v.get('n', null), v.get('list', [] as number[]), v.get('list', { a: 0 }), v.get('o', { a: 0 }), v.get('o', [] as number[]), v.get('none', 3), v.get('none', null)], [5, 'five', 5, [1], { a: 0 }, { a: 1 }, [], 3, null]);
+  });
+});
+
+describe('aiming with the hands', () => {
+  /** Turns that sensors report, seconds by seconds: how far the view goes, in degrees, against how far the hands went. */
+  const view = (hertz: number, parts: [seconds: number, from: number, to: number][], drift = 0) => { const g = new Gyro(); let went = 0, hands = 0, n = 0; for (const [s, a, b] of parts) for (let i = 0; i < s * hertz; i++) { const w = a + ((b - a) * i) / (s * hertz), shiver = 0.25 * Math.sin(n * 1.7) * Math.sin(n++ * 0.31); hands += w / hertz; went += (g.step([0.1, w + drift + shiver, -0.1], [0, 1, 0], 1 / hertz).yaw * 180) / Math.PI; } return { went, hands }; };
+  test('a slow turn arrives, however slowly one aims; a controller at rest moves nothing', () => {
+    for (const hertz of [60, 250]) {
+      for (const drift of [0, 0.3, -0.5, 0.9]) { const { went } = view(hertz, [[90, 0, 0]], drift); assert.ok(Math.abs(went) < 0.05, `${drift} a second of drift at ${hertz} Hz: the view crept ${went.toFixed(2)} degrees`); }
+      for (const speed of [2.6, 4, 9]) { const { went, hands } = view(hertz, [[3, 0, 0], [20, speed, speed]], 0.3); assert.ok(went > hands * 0.9 && went < hands * 1.12, `20 s at ${speed} degrees a second, ${hertz} Hz: ${went.toFixed(1)} of ${hands.toFixed(1)} degrees`); }
+      const { went, hands } = view(hertz, [[2, 0, 0], [3, 0, 1.4], [3, 1.4, 2.8], [3, 2.8, 4.2], [12, 4.2, 4.2]]); assert.ok(went > hands * 0.8, `a turn that eases in, ${hertz} Hz: ${went.toFixed(1)} of ${hands.toFixed(1)} degrees`); // the rule before this one learned every step of it as drift
+      const calm = view(hertz, [[20, 1.4, 1.4]]).went, after = view(hertz, [[20, 1.4, 1.4], [30, 0, 0]]).went; assert.ok(Math.abs(after - calm) < 0.05, `laid down after a slow pan it creeps ${(after - calm).toFixed(2)} degrees`);
+    }
+  });
+  test('tipped back on the lap a turn to the left is still one to the left', () => {
+    const lean = (deg: number) => { const g = new Gyro(), a = (deg * Math.PI) / 180, up = [0, Math.cos(a), Math.sin(a)]; for (let i = 0; i < 300; i++) g.step([0, 0, 0], up, 1 / 100); let yaw = 0; for (let i = 0; i < 100; i++) yaw += g.step([0, 40 * Math.cos(a), 40 * Math.sin(a)], up, 1 / 100).yaw; return (yaw * 180) / Math.PI; };
+    for (const deg of [0, 30, 60]) assert.ok(Math.abs(lean(deg) - 40) < 1, `${deg} degrees: ${lean(deg)}`);
   });
 });

@@ -325,8 +325,8 @@ export class GameScreens implements Screens {
     if (!clip) return [];
     const item: MenuItem = { id: 'clip', label: 'Save clip', onSelect: () => {
       const say = (label: string, off: boolean): void => { item.label = label; item.disabled = off; this.stack.at(-1)?.paint(); };
-      say('Saving...', true);
-      clip.save().then(() => say('Clip saved', false), (e) => { console.warn(e); say('Could not save', false); });
+      say('Saving...', true); // a page inside another one may be forbidden to hand out files, and nobody tells it so
+      clip.save().then(() => say(self === top ? 'Clip saved' : 'Saved, if downloads work here', false), (e) => { console.warn(e); say('Could not save', false); });
     } };
     return [item];
   }

@@ -216,6 +216,15 @@ export class Menu {
   }
 }
 export function createMenu(input: Input<any>, o: MenuOptions): Menu { return new Menu(input, o); }
+/** A row for what cannot be undone: the first press puts `question` in its place, the second does it, and moving on takes the question back. */
+export function sure(input: Input<any>, id: string, label: string, question: string, then: () => void): ButtonItem {
+  let off: (() => void) | null = null; const back = (m: Menu | undefined): void => { off?.(); off = null; item.label = label; if (m?.isOpen) m.paint(); };
+  const item: ButtonItem = { id, label, onSelect: () => {
+    const m = stack.at(-1); if (off) { back(m); then(); return; }
+    item.label = question; off = input.addUi(() => { if (!m?.isOpen || m.model.current !== item) back(m); }); m?.paint();
+  } };
+  return item;
+}
 
 // ---- ready-made settings ---------------------------------------------------------------------------------------------------
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
@@ -263,7 +272,7 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
 export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
   const names = groups ? groups.flatMap((g) => g.ids) : input.actionNames(); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
-  items.push({ id: 'reset-all', label: 'Reset all', onSelect: () => input.resetBindings() });
+  items.push(sure(input, 'reset-all', 'Reset all', 'Reset all? Press again', () => input.resetBindings()));
   const menu = new Menu(input, { title: 'Controls', ...o, items, className: `controls ${o.className ?? ''}` });
   for (const g of groups ?? []) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = g.title; menu.el.querySelector(`[data-id="${g.ids[0]}"]`)!.before(h); }
   const show = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } const hold = pressWord(input, n); g.innerHTML = `${hold ? `<small>${hold}</small>` : ''}${actionGlyphs(input, n) || '-'}`; } };
