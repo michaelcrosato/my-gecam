@@ -72,8 +72,9 @@ export class DualSense {
    */
   async enable(): Promise<boolean> {
     if (!this.hid) { this.problem = 'This browser has no controller extras. Use Chrome or Edge on a computer.'; this.onChange(); return false; }
+    if (this.dev) return true; const known = await this.known(); if (!known) return false;
     this.wanted = true; this.listen();
-    if (this.dev || (await this.openAny(await this.hid.getDevices()))) return true;
+    if (await this.openAny(known)) return true;
     let picked: HidDeviceLike[];
     try { picked = await this.hid.requestDevice({ filters: HID_FILTERS }); } catch (e) {
       this.wanted = false;
@@ -84,9 +85,13 @@ export class DualSense {
   }
   /** Switches the extras on again without asking, if the player allowed them on an earlier visit. Input does this by itself when the 'dualsense' setting is on. */
   async restore(): Promise<boolean> {
-    if (!this.hid) return false;
+    const known = this.hid ? await this.known() : null; if (!known) return false;
     this.wanted = true; this.listen();
-    return this.openAny(await this.hid.getDevices());
+    return this.openAny(known);
+  }
+  /** The controllers this page was given before; null, with the reason in `problem`, where it may have none: a page inside another site's. */
+  private async known(): Promise<readonly HidDeviceLike[] | null> {
+    try { return await this.hid!.getDevices(); } catch { this.problem = 'The page this game is in does not let it use the controller itself. Vibration works all the same.'; this.onChange(); return null; }
   }
   async disable(): Promise<void> {
     this.wanted = false;

@@ -252,7 +252,7 @@ export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[
       kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: input.dualsense.on, hint: 'Trigger resistance, light bar, tilt to aim. Chrome asks which controller to use.',
       onChange: (on) => {
         if (!on) { void input.dualsense.disable(); input.set({ dualsense: false }); return; }
-        void input.dualsense.enable().then((ok) => { if (!ok) { t.value = false; t.hint = input.dualsense.problem; } input.set({ dualsense: ok }); });
+        void input.dualsense.enable().catch(() => false).then((ok) => { if (!ok) { t.value = false; t.hint = input.dualsense.problem || 'The controller did not answer. Plug it in again.'; } input.set({ dualsense: ok }); });
       },
     };
     items.push(t);

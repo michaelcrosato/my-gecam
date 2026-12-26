@@ -17,6 +17,11 @@ export class Desk {
   readonly holds = new Set<number>();
   /** Whether the studio's code is on its way. */
   started = false;
+  /**
+   * Silent, and connected to nothing: 52in1 quiets a game between two rounds by stopping every context in which it has seen a source start, and ours has none but the
+   * studio, which it cannot know. Kept here, or the browser may throw it away.
+   */
+  private readonly known: ConstantSourceNode;
 
   /** The desk of this page, made on first use. Before the first click or key a browser keeps it silent, so ask `allowed` first. */
   static open(): Desk | null {
@@ -32,6 +37,7 @@ export class Desk {
     this.context = new AudioContext({ sampleRate: Desk.rate, latencyHint: 'interactive' });
     this.output = new GainNode(this.context, { gain: 0.9 });
     this.output.connect(this.context.destination);
+    this.known = new ConstantSourceNode(this.context, { offset: 0 }); this.known.start();
   }
 
   /** Loads the studio's code into the audio thread. */

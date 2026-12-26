@@ -35,6 +35,10 @@ test('restore() is silent, cancel and refusal are explained', async () => {
   const none = new DualSense(undefined); assert.equal(none.supported, false); assert.equal(await none.enable(), false); assert.match(none.problem, /Chrome or Edge on a computer/);
   hid.allowed = [new FakeDualSense('bluetooth'), new FakeDualSense('usb')]; const two = new DualSense(hid); assert.equal(await two.restore(), true); assert.equal(two.transport, 'usb', 'the cable wins');
 });
+test('a page inside another site may not have the controller: that is said, and nothing is thrown', async () => {
+  const hid = Object.assign(new FakeHid(), { getDevices: async () => { throw new DOMException('Access to the feature "hid" is disallowed by permissions policy.', 'SecurityError'); } }), ds = new DualSense(hid as any); let told = 0; ds.onChange = () => told++;
+  assert.equal(await ds.restore(), false); assert.equal(await ds.enable(), false); assert.match(ds.problem, /does not let it use the controller/); assert.deepEqual([ds.on, hid.prompts, told], [false, 0, 2]);
+});
 test('Bluetooth: valid CRC, rising sequence, lights only after the pairing animation', async () => {
   const hid = new FakeHid(); const pad = new FakeDualSense('bluetooth'); hid.allowed = [pad]; const ds = new DualSense(hid);
   ds.light(0, 0, 1); await ds.restore(); await ds.idle();
