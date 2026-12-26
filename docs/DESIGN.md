@@ -176,11 +176,11 @@ run without `together` is what it was, step for step.
 - **A picture each**: `engine.divide(n)` gives every pane a `View`, a `Ui`, a `Sheet` and a `Hud` (`render/panes.ts`). A pane is lit as finely as its size on the screen deserves. Where the card is too slow they are
   taken in turns, every other picture each. Code that draws for one eye has to know two calls, made for every pane before it is drawn, and never without panes:
   `through(view, eye, dt)` arranges what this lens sees (plants, rooms, sprites, rain), and `unseen(view)` names what it does not see (the hands of the others, their dashboards) while light and shadow still do.
+- **What outlives a run must not hold it.** Inputs, settings and the page's own screens go on from run to run: whoever listens to one of them stops when his part ends (`Hud.drop`), or every restart keeps a whole world. What is
+  written to a player's `g.engine` is written to the one engine (`engineWith`); a method that writes to the run writes to `this.root`. Menus lie over each other only where they answer to the same input.
 - **Elsewhere**: a seat is `here`, `net` or `bot`. For the last two `render/blind.ts` stands in for the picture, so that `inFrame` still answers. `core/link.ts` is one run on several machines: every copy builds the same
   world, one decides what happens, the others are told. Things made in the same order have the same number (`Things`); `take`/`give` say where one of them is, `facts`/`learn` what changes seldom, `run.grant`
   what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change.
-- **What outlives a run must not hold it.** Inputs, settings and the page's own screens go on from run to run: whoever listens to one of them stops when his part ends (`Hud.drop`), or every restart keeps a whole world. What is
-  written to a player's `g.engine` is written to the one engine (`engineWith`); a method that writes to the run writes to `this.root`. Menus lie over each other only where they answer to the same input.
 - Tests: `tests/seats*.test.ts`; to look at: `tests/labs/seats` with `--together`.
 
 ## Parts and what they promise
