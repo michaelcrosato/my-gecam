@@ -85,7 +85,7 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.page.controls', 'Controls', 'Tab of the settings: buttons and sticks.', 13],
     ['engine.page.dualsense', 'DualSense', 'Tab of the settings: the name of the PlayStation 5 controller, which stays as it is.', 13],
     ['engine.set.shake', 'Camera shake', 'Setting, a slider in per cent.', 24],
-    ['engine.set.shake_hint', 'How much the hand or the car moves the picture.', 'Explains the setting "Camera shake".'],
+    ['engine.set.shake_hint', 'How much the picture sways and shakes.', 'Explains the setting "Camera shake": what the hand that films does, or the car or aircraft the camera is in.'],
     ['engine.set.flashes', 'Flashes', 'Setting: how hard bright flashes in the picture are.', 24],
     ['engine.set.flashes_full', 'Full', 'Value of the settings "Flashes" and "Detail".', 18],
     ['engine.set.flashes_soft', 'Soft', 'Value of the setting "Flashes".', 18],
