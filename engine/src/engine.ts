@@ -391,18 +391,19 @@ export class Engine {
     if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
     await this.compile(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await settled(); say('picture'); await this.take();
     for (let i = 0; i < 2; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
-    await this.device.queue.onSubmittedWorkDone();
-    // three.js remembers every drawn object, and with it its whole world. Library things stay loaded, so nothing tells it to forget them:
-    // done here, once the new world has taken over the shaders both share.
+    await this.device.queue.onSubmittedWorkDone(); this.opened();
+  }
+  /**
+   * Lets go of every world but this one, once it has taken over the shaders they share: three.js remembers each drawn object, and with it its whole world. Library things stay loaded, so
+   * nothing else tells it to forget them. What an old world still had under way when the last one stood goes as well.
+   */
+  leave(): void {
     const drawn = (this.renderer as any)._objects?._renderObjects as Set<{ scene: Scene; dispose(): void }> | undefined;
-    if (drawn && this.past.size) for (const o of [...drawn]) if (this.past.has(o.scene)) o.dispose();
+    for (const o of [...(drawn ?? [])]) if (o.scene !== this.scene) o.dispose();
     for (const r of ((this.renderer.info as any).resources ?? []) as Set<{ creator: unknown }>) r.creator = null; // who was drawing when a texture was made: a scene as well
-    this.past.clear(); this.opened();
   }
   /** The world stands, or could not be made: nothing is hurried on any more. */
   opened(): void { this.opening = false; dismiss(); this.compiling = null; }
-  /** Worlds that are over, until the next one stands. */
-  private past = new Set<Scene>();
 
   /** Empties the world for a new run. Loaded library things stay loaded. */
   reset(seed: number): void {
@@ -410,7 +411,7 @@ export class Engine {
     this.systems.clear();
     this.scripts.clear();
     this.scripts = new Scripts(); this.late.length = 0;
-    this.release(this.scene); this.table.forget(); this.past.add(this.scene); this.forget();
+    this.release(this.scene); this.table.forget(); this.forget();
     this.rays.dispose(); this.sight = null; this.settles = 0;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
