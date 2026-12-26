@@ -36,7 +36,7 @@ machine yours waits for its turn and says so: behind three of them it has taken 
 photographed stays: if it stops, the same command goes on from there. Without Codex it names the request and the pictures for any other image generator.
 
 **Look at him** at full size, at all the pictures the command names in the end. `./gecam person look trucker_joe` films him again: near, talking, walking, by lamp, from behind, sitting, and close
-while he speaks. What to do about a mistake:
+while he speaks. In `body.png` a skirt or a long coat tears between the legs in a long step; the engine closes it, so judge that in the film. What to do about a mistake:
 
 | what is wrong | what helps |
 |---|---|
