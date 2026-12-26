@@ -12,7 +12,7 @@ import { CLIENT, headOf } from '../tools/lib/head.mjs';
 import { packHtml, unpack } from '../tools/lib/pack.mjs';
 import { fileNameOf } from '../tools/lib/package.mjs';
 import { takeSlot } from '../tools/lib/queue.mjs';
-import { playRound, readCheck, runsFor } from '../tools/lib/rounds.mjs';
+import { BLIND, playRound, readCheck, runsFor } from '../tools/lib/rounds.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 
 const ROOT = path.join(import.meta.dirname, '..'), GAME = path.join(import.meta.dirname, 'games/together'), gpu = process.env.GC_GPU === 'swiftshader' ? 'swiftshader' : undefined;
@@ -35,7 +35,7 @@ describe('what a page tells 52in1 of its game', () => {
     const hub = { about: 'Follow the reflectors into the wood and get out again.', genre: 'Horror', tags: ['story'], goal: 'Find all five and get out', howto: 'WASD to move; mouse to look', tagline: 'Found footage', model: 'Somebody', source: 'An old film', color: '#7a2f1a', minutes: 6 };
     const { offer, html } = page({ hub }), r = await read(html); assert.deepEqual(r.errors, []); assert.deepEqual(offer.notes, []); assert.equal(offer.genre, 'Horror'); assert.ok(html.includes('<title>TAPE 4 — Found footage</title>')); assert.ok(html.includes('content="Claude Opus 5.6"') && !html.includes('Somebody'));
     assert.ok(offer.tags.includes('story') && offer.tags.includes('first-person') && offer.tags.includes('race'), offer.tags.join()); assert.deepEqual(offer.ways, ['parallel 1-4', 'ghost 2-4']);
-    assert.deepEqual(page({ hub: { ...hub, ghost: false } }).offer.ways, ['parallel 1-4']); assert.deepEqual(page({ hub }, { ...walks, parts: ['cam'] }).offer.ways, ['parallel 1-4'], 'nobody goes about in it');
+    assert.deepEqual(page({ hub: { ...hub, ghost: false } }).offer.ways, ['parallel 1-4']); assert.deepEqual(page({ hub }, { ...walks, goes: false }).offer.ways, ['parallel 1-4'], 'nobody goes about in it, though the sound has asked for the player');
   });
   test('several at one device: each way with its players, what the second one plays with, and the tags that go with it', async () => {
     const hub = { about: 'A game.' }, want: [object, string[], RegExp, string, string[]][] = [
@@ -49,7 +49,7 @@ describe('what a page tells 52in1 of its game', () => {
       assert.equal(offer.players, players); assert.deepEqual(offer.tags.filter((t) => t === 'co-op' || t === 'versus').sort(), tags); assert.doesNotMatch(offer.howto, /player 2/, 'the card before a round online is about one'); assert.equal(offer.modes.includes('shared-world'), /shared-world/.test(ways.join()));
     }
   });
-  test('names with a colon or a dash keep both halves', async () => { for (const title of ['TAPE 4: THE WOODS', 'MIDNIGHT — WANGAN']) { const r = await read(page({ title, hub: { about: 'A game.' } }).html); assert.deepEqual(r.errors, [], title); } });
+  test('names with a colon or a dash keep both halves, and the second is not said twice', async () => { for (const title of ['TAPE 4: THE WOODS', 'MIDNIGHT — WANGAN']) for (const subtitle of [undefined, 'Hi8, found beside Route 9']) { const r = await read(page({ title, subtitle, hub: { about: 'A game.' } }).html); assert.deepEqual([r.errors, r.warnings, r.fields.name, r.fields.tagline], [[], [], title, subtitle ?? ''], title); } });
   test('challenges: moments from five on, a longer one by itself', async () => {
     const hub = { about: 'A game.' }, long = { way: { kind: 'short', verb: 'reach', goal: 'Reach the car', target: 1, watch: () => 0 } };
     for (const [challenges, ids, noted] of [[moment(5), 5, false], [moment(3), 0, true], [{ ...moment(1), ...long }, 1, true], [{ ...moment(6), ...long }, 7, false]] as const) {
@@ -61,7 +61,10 @@ describe('what a page tells 52in1 of its game', () => {
     assert.ok(html.indexOf(fs.readFileSync(CLIENT, 'utf8')) > 0 && html.indexOf('<script>') < html.indexOf('aihub-session')); assert.deepEqual([...out.keys()], ['main.js', ...Object.keys(files)]); assert.deepEqual([...out.get('b.png')], [1, 2, 3, 0, 255]); assert.equal(out.get('a.json').toString(), '{"a":1}');
     assert.deepEqual(await readCheck(html), []); assert.match((await readCheck(packHtml({ ...headOf(offer), main: 'localStorage.clear();' }))).join(), /clear/); assert.match((await readCheck(html.replace('AIHub', 'AIHud'))).join(), /not the released one/); assert.match((await readCheck(packHtml({ main: '1' }))).join(), /no session client/);
   });
-  test('names of files', () => assert.deepEqual(['LAST MAIL TO KESTREL', 'BIG FEET, SMALL TOWN', 'TAPE 4', "Nobody's Café: Nº 2"].map(fileNameOf), ['Last-Mail-to-Kestrel', 'Big-Feet-Small-Town', 'Tape-4', 'Nobodys-Cafe-N-2']));
+  test('names of files, which are addresses: in Latin letters, after the folder where the title has none', () => {
+    const of = (title: string, dir = 'tokyo-rain') => fileNameOf(title, dir), want = { 'LAST MAIL TO KESTREL': 'Last-Mail-to-Kestrel', 'BIG FEET, SMALL TOWN': 'Big-Feet-Small-Town', 'TAPE 4': 'Tape-4', "Nobody's Café: Nº 2": 'Nobodys-Cafe-N-2', 'ÆRØ': 'Aero', 'STRAßE 9': 'Strasse-9', 'İSTANBUL': 'Istanbul', K2: 'K2' };
+    assert.deepEqual(Object.fromEntries(Object.keys(want).map((t) => [t, of(t)])), want); for (const t of ['湾岸ミッドナイト', 'الشريط الأخير', 'Дача', 'ΚΑΣΕΤΑ 4', '...', '7']) assert.equal(of(t), 'Tokyo-Rain', t); assert.equal(fileNameOf('Дача', ''), '');
+  });
 });
 
 describe('a finished page', { timeout: 900000 }, () => {
@@ -78,6 +81,42 @@ describe('a finished page', { timeout: 900000 }, () => {
       const r = await playRound(browser, server.url, run, { blind: !!gpu }); assert.deepEqual(r.checks.filter((c: any) => !c.pass).map((c: any) => `${c.name}: ${c.detail}`), [], `${run.mode} ${run.players}`); assert.equal(r.pass, true);
       assert.deepEqual(r.inside.map((x: any) => x?.alone), Array(run.players).fill(run.mode), 'two can play it at one device, and in a round everybody is alone in his copy');
     }
+  });
+  /** A round in the harness by hand, without pictures. `source` runs in every page before anything else; `look` is asked with `args` ten times a second until it says something. */
+  const byHand = async (q: Record<string, string>, source: string): Promise<{ page: any; until: (look: (...a: any[]) => unknown, args?: unknown[], ms?: number) => Promise<any> }> => {
+    const page = await browser.newPage({ width: 1100, height: 700 }); await page.send('Page.addScriptToEvaluateOnNewDocument', { source: `${BLIND};${source}` }); await page.goto(`${server.url}harness.html?${new URLSearchParams({ game: 'GAME.html', latency: '60', ...q })}`, { timeout: 60000 });
+    return { page, until: async (look, args = [], ms = gpu ? 300000 : 60000) => { for (const t0 = performance.now(); ; await wait(100)) { const v = await page.eval(look, ...args); if (v) return v; if (performance.now() - t0 > ms) throw new Error(`nothing came of it: ${look}\n${await page.eval(() => document.querySelector('#log')!.textContent!.slice(-1500))}`); } } };
+  };
+  const inside = (i: number) => { const w = document.querySelectorAll('iframe')[i]?.contentWindow as any, s = w?.__gecamSession, r = s?.round?.round; return r?.now > 0.5 && r.phase === 'play' ? { now: r.now, time: s.run.time } : null; };
+  test('whoever is done and touches nothing stays where he is, and a page that nobody looks at goes on, even where its own timers have gone to sleep', async () => {
+    // while they load the browser complains about its own layout, which is no reason to give up; and the timers that keep a hidden page going never ring
+    const { page, until } = await byHand({ players: '2', mode: 'parallel', limit: '120' }, `if (parent !== window) { const real = setInterval, raf = requestAnimationFrame; window.setInterval = (f, ms, ...a) => (ms === 200 ? 0 : real(f, ms, ...a)); window.requestAnimationFrame = (f) => (window.unseen ? 0 : raf(f)); const id = real(() => { if (document.querySelector('#gc-load')) dispatchEvent(new ErrorEvent('error', { message: 'ResizeObserver loop completed with undelivered notifications.' })); else if (window.__gecamSession?.round) clearInterval(id); }, 20); }`);
+    try {
+      await until(inside, [0]); await until(inside, [1]); const from = await page.eval(() => { const [a, b] = [...document.querySelectorAll('iframe')].map((f) => f.contentWindow as any); a.__gecamSession.run.end({ won: true }); b.unseen = true; return { time: b.__gecamSession.run.time, now: b.__gecamSession.round.round.now }; });
+      await until(() => (document.querySelectorAll('iframe')[0]!.contentWindow as any).__gecamSession.phase === 'over'); await page.eval(() => { const s = (document.querySelectorAll('iframe')[0]!.contentWindow as any).__gecamSession; Object.defineProperty(s.input, 'idleSeconds', { configurable: true, get: () => 500, set() {} }); }); await wait(1200);
+      const state = () => { const w = document.querySelectorAll('iframe')[0]!.contentWindow as any, s = w.__gecamSession; return { phase: s.phase, screen: w.document.querySelector('#stage').dataset.phase, worlds: s.count, demo: s.run.demo, round: s.round.round.phase }; }, want = { phase: 'over', screen: 'over', worlds: 1, demo: false, round: 'play' }; assert.deepEqual(await page.eval(state), want);
+      await page.eval(() => { const w = document.querySelectorAll('iframe')[0]!.contentWindow as any; for (const type of ['keydown', 'keyup']) w.document.body.dispatchEvent(new w.KeyboardEvent(type, { key: 'Enter', code: 'Enter', bubbles: true, cancelable: true })); }); await wait(700); assert.deepEqual(await page.eval(state), want, 'nor does a key begin another run');
+      const then: any = await page.eval(inside, 1), lived = then.time - from.time, passed = then.now - from.now; assert.ok(passed > 1.5 && Math.abs(lived - passed) < 0.4, `unseen for ${passed.toFixed(1)} s, its world has lived ${lived.toFixed(1)}`); assert.deepEqual(page.errors.map((e: any) => e.text).filter((t: string) => !/favicon|ResizeObserver/.test(t)), []);
+    } finally { await page.close(); }
+  });
+  test('the world does not wait for somebody who reads his notes, neither in a challenge nor in a round', async () => {
+    for (const q of [{ kind: 'short' }, { mode: 'parallel', limit: '60' }] as Record<string, string>[]) {
+      const { page, until } = await byHand({ players: '1', ...q }, ''); try {
+        await until(() => { const s = (document.querySelector('iframe')?.contentWindow as any)?.__gecamSession; if (!(s?.round?.round.now > 0.3)) return null; (window as any).read = s.run.ui.note('The map of the yard'); (window as any).from = [s.run.time, s.round.round.now]; return true; }); await wait(1500);
+        const now: any = await page.eval(() => { const s = (document.querySelector('iframe')!.contentWindow as any).__gecamSession, [time, clock] = (window as any).from; return { lived: s.run.time - time, passed: s.round.round.now - clock, up: !(window as any).read.done, still: !!s.engine.still, challenge: s.run.challenge }; });
+        assert.equal(now.challenge, 'kind' in q ? 'lamp' : null); assert.ok(now.up && !now.still && now.passed > 1.2 && Math.abs(now.lived - now.passed) < 0.3, JSON.stringify(now));
+      } finally { await page.close(); }
+    }
+  });
+  test('a graphics card that goes while the page loads: 52in1 hears of it at once, and nobody waits', async () => {
+    const lost = `if (parent !== window && /GAME/.test(location.pathname)) { parent.loads = (parent.loads ?? 0) + 1; if (parent.document.querySelector('iframe') === frameElement) { let lost; Object.defineProperty(GPUDevice.prototype, 'lost', { configurable: true, get: () => (lost ??= new Promise((r) => { const id = setInterval(() => { if (window.__gecamSession) { clearInterval(id); r({ reason: 'unknown', message: 'gone' }); } }, 1); })) }); } }`, { page, until } = await byHand({ players: '2', mode: 'ghost', limit: '60' }, lost);
+    try {
+      const began = await until(() => { const s = (document.querySelectorAll('iframe')[1]?.contentWindow as any)?.__gecamSession; return s?.round?.round.now > 0 && { cells: [...document.querySelectorAll('.cell__state')].map((e) => e.textContent), log: document.querySelector('#log')!.textContent, loads: (window as any).loads, says: document.querySelectorAll('iframe')[0]?.contentDocument?.querySelector('#gc-load')?.textContent, round: document.querySelector('#round')!.textContent }; });
+      assert.match(began.cells[0], /cannot-run/); assert.match(began.round, /p0: .*gone/); assert.equal(began.loads, 2, 'no page loads itself again'); assert.match(began.says ?? '', /graphics card/i, 'and its player sees why'); assert.match(began.log, /start in/);
+    } finally { await page.close(); }
+  });
+  test('a game in which nobody goes about offers no race against ghosts', async () => {
+    const box = path.join(dir, 'box.html'); await promisify(execFile)('./gecam', ['build', path.join(import.meta.dirname, 'games/box'), '--out', box, ...(gpu ? ['--soft'] : [])], { cwd: ROOT, maxBuffer: 1e7 }); const head = fs.readFileSync(box, 'utf8').slice(0, 20000), of = (n: string): string | undefined => new RegExp(`<meta name="hub:${n}" content="([^"]*)"`).exec(head)?.[1]; assert.deepEqual([of('multiplayer'), of('session-mode')], ['parallel 1-4', 'parallel']);
   });
   test('shows its scenes to whoever asks for them, the same every time, with nothing written over the picture', async () => {
     const p = await browser.newPage({ width: 640, height: 480 });

@@ -8,6 +8,8 @@ import type { Player } from '../action/player.ts';
 import { FACE, type Ink, romText } from '../ui/lettering.ts';
 import { DISPLAY } from '../ui/rom.ts';
 import type { Vehicles } from '../vehicles/index.ts';
+import { unnumbered } from '../core/link.ts';
+import { WEARS } from '../vehicles/wear.ts';
 import { expose, haunt, type Haunt } from './ghostly.ts';
 import type { Mate, Round } from './round.ts';
 import type { TrackShape } from './track.ts';
@@ -21,9 +23,16 @@ const { float, length, smoothstep, texture, uniform, uv, vec3, vec4 } = TSL as a
 const X = 0, V = 3, A = 6, D = 9, E = 10, FLAGS = 11, AREA = 12, SIZE = 13;
 const F = { rides: 1, light: 2, aims: 4, flies: 8, down: 16, brakes: 32 } as const;
 export const SHAPE: TrackShape = { pos: [X, X + 1, X + 2], vel: [V, V + 1, V + 2], angles: [A, A + 1], steps: [FLAGS], area: AREA, snap: 4, carry: (s) => !!(s[FLAGS] & F.rides), lead: [A, A + 1, A + 2, D] };
+/** In something this page does not know: his name goes about without him. */
+const ELSE = 'something else';
 /** What he looks like: said once, and again when it changes. */
 interface Look { as: string | null; ride: string | null; hand: string | null; torch: string | null; films: boolean }
-const text = (v: unknown): string | null => (typeof v === 'string' && v.length < 60 ? v : null);
+/** What makes him another figure. What he holds does not: that changes in his hands. */
+const figureOf = (l: Look): string => l.ride ?? l.as ?? '';
+/** Kinds of things players carry about: weapons, lamps, cameras (`data.hold` in the library). */
+const CARRIED = /^(pistol|long|ball|torch|club|camera)$/;
+/** So many figures are kept for each player: on foot, in his car, and one more. */
+const KEPT = 3;
 
 interface Figure {
   readonly object: Object3D;
@@ -37,6 +46,8 @@ interface Figure {
   show(s: readonly number[], dt: number, there: number, share: number): void;
   /** Not to be seen at the moment. */
   hide(): void;
+  /** He holds something else. */
+  holds?(look: Look): void;
   remove(): void;
 }
 const at = new Vector3(), speed = new Vector3(), turn = new Quaternion(), eye = new Vector3(), back = new Matrix4();
@@ -49,13 +60,21 @@ const HALF = 0.52, FAR = 0.9;
 class Walker implements Figure {
   readonly object: Object3D; readonly tall: number; readonly from = 4; readonly size = 1.7;
   private p: Person; private look: Look; private lamp: Mesh; private g: GameRun; private h: Haunt;
+  /** What he has had in his hands so far: however often he changes, nothing is made twice. */
+  private things = new Map<string, Object3D>();
   constructor(g: GameRun, look: Look, id: string, h: Haunt, n: number) {
-    this.look = look; this.h = h; const p = (this.p = (g.people as unknown as People).apart(id, `ghost ${n}`, new Random(n + 7))); this.object = p.object; this.tall = p.body.proto.height + 0.22;
-    for (const [what, hand] of [[look.hand, 'right'], [look.torch, look.hand ? 'left' : 'right']] as const) if (what && g.assets.source.items[what] && g.assets.has(what)) p.hold(what, hand);
-    if (look.films && !look.hand) { const id = ['camcorder', 'camcorder_90s'].find((c) => g.assets.source.items[c] && g.assets.has(c)); if (id) { p.hold(id); p.act('film', { loop: true }); } }
-    p.tint = h.tint; p.ghost = 0.001;
+    this.g = g; this.look = look; this.h = h; const p = (this.p = (g.people as unknown as People).apart(id, `ghost ${n}`, new Random(n + 7))); this.object = p.object; this.tall = p.body.proto.height + 0.22;
+    p.tint = h.tint; this.holds(look);
     // His lamp lights nothing here, but one sees it burn, and it blinds whoever he looks at.
-    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }) as any, o = (this.lamp = new Mesh(new PlaneGeometry(0.16, 0.16), m)); m.colorNode = vec4(0, 0, 0, 1); m.emissiveNode = vec3(2.6, 2.4, 2.05).mul(film); m.opacityNode = lit.mul(smoothstep(0.5, 0.12, length(uv().sub(0.5)))); o.name = 'lamp'; o.frustumCulled = false; o.userData.rays = o.userData.solid = false; g.scene.add(o); this.g = g;
+    const m = new MeshBasicNodeMaterial({ transparent: true, depthWrite: false }) as any, o = (this.lamp = new Mesh(new PlaneGeometry(0.16, 0.16), m)); m.colorNode = vec4(0, 0, 0, 1); m.emissiveNode = vec3(2.6, 2.4, 2.05).mul(film); m.opacityNode = lit.mul(smoothstep(0.5, 0.12, length(uv().sub(0.5)))); o.name = 'lamp'; o.frustumCulled = false; o.userData.rays = o.userData.solid = false; g.scene.add(o);
+  }
+  /** Weapon, lamp or camcorder: in his hands at once, and as much of a ghost as he is. */
+  holds(look: Look): void {
+    const { p, g } = this, camera = look.films && !look.hand ? ['camcorder', 'camcorder_90s'].find((c) => holdable(g, c)) ?? null : null; this.look = look; p.hold(null); p.hold(null, 'left'); p.lull();
+    for (const [what, hand] of [[look.hand ?? camera, 'right'], [look.torch, look.hand || camera ? 'left' : 'right']] as const) if (what) try {
+      const had = this.things.get(what); had?.position.set(0, 0, 0); had?.quaternion.identity(); p.hold(had ?? what, hand); this.things.set(what, p.holding(hand)!);
+    } catch { /* he has it, and here nobody can tell how to hold it */ }
+    if (camera) p.act('film', { loop: true }); p.ghost = Math.max(0.001, p.ghost);
   }
   show(s: readonly number[], dt: number, there: number, share: number): void {
     const { p, look } = this, f = s[FLAGS]; p.ready = f & F.aims || (f & F.light && look.torch) ? 1 : look.hand ? 0.35 : 0;
@@ -64,8 +83,12 @@ class Walker implements Figure {
     p.eye(lamp.position).addScaledVector(speed, 0.24); lamp.quaternion.copy(e.quaternion); const k = Math.max(0, speed.dot(eye.subVectors(e.position, lamp.position).normalize())); lamp.userData.lit = there * (0.25 * k + 0.75 * k ** 6);
   }
   hide(): void { this.object.visible = this.lamp.visible = false; }
-  remove(): void { this.lamp.removeFromParent(); this.p.remove(); }
+  remove(): void { this.lamp.removeFromParent(); this.p.remove(); free(this.object); free(this.lamp); }
 }
+/** Is there such a thing in this page, and can it be held? */
+const holdable = (g: GameRun, id: string): boolean => { const { items } = g.assets.source; return Object.hasOwn(items, id) && !!items[id]!.data?.hold && g.assets.has(id); };
+/** What a figure that will not come back holds on the card for himself: his joints, and shapes that are nobody else's. */
+const free = (root: Object3D): void => root.traverse((o) => { const m = o as Mesh & { skeleton?: { dispose(): void } }; m.skeleton?.dispose(); if (m.isMesh && m.geometry instanceof PlaneGeometry) { m.geometry.dispose(); (m.material as MeshStandardMaterial).dispose(); } });
 
 /** A car: the same model as it stands in the library, all in one, its wheels turning. */
 class Rolling implements Figure {
@@ -131,7 +154,12 @@ class Tag {
   remove(): void { this.mesh.removeFromParent(); }
 }
 
-interface Shown { look: Look; figure: Figure | null; tag: Tag; haunt: Haunt; there: number }
+interface Shown {
+  look: Look; figure: Figure | null; tag: Tag; haunt: Haunt; there: number;
+  /** Everything he has been so far: he may get into his car and out of it again. */ kept: Map<string, Figure | null>;
+  /** What he says he looks like now, until there is time for it; and when somebody was last built for him. */ next: Look | null; built: number;
+  /** He has not said yet what he looks like. */ guess: boolean;
+}
 
 /** The other players of a ghost race in this copy's world, and what this one's player tells the others. */
 export class Ghosts {
@@ -140,10 +168,16 @@ export class Ghosts {
   private said = '';
   private was = { at: new Vector3(NaN, 0, 0), t: 0, area: 0, rides: null as Vehicle | null, q: new Quaternion() };
   constructor(g: GameRun, round: Round) {
-    this.g = g; this.round = round; round.follow(SHAPE, SIZE); const mine = this.look();
-    // All of them stand there before the first picture, or their shaders would be built in the middle of the race. They look like the player himself until they say otherwise.
-    for (const p of round.players) if (p.id !== round.me) this.all.set(p.id, this.make(p, mine));
-    g.engine.use('ghosts', this, 12); this.tell();
+    this.g = g; this.round = round; round.follow(SHAPE, SIZE); const mine = this.read(this.look());
+    // All of them stand there before the first picture, or their shaders would be built in the middle of the race. They look as the player himself does, or as `body` says of each, until they say otherwise.
+    for (const p of round.players) if (p.id !== round.me) this.all.set(p.id, this.make(p, this.player?.person ? mine : { ...mine, as: this.body(p.id) }));
+    if (!mine.ride) this.rack = this.shelf(); g.engine.use('ghosts', this, 12); this.tell();
+  }
+  /** Everything somebody here may take into his hands is drawn once with the first pictures, unseen: in the middle of the race the card would stop for it. */
+  private rack: Group | null = null;
+  private shelf(): Group | null {
+    const { g } = this, all = Object.entries(g.assets.source.items).filter(([id, it]) => CARRIED.test(String(it.data?.hold)) && g.assets.has(id)), out = new Group(); if (!all.length) return null;
+    for (const [id] of all) out.add(unnumbered(g, () => g.props.add(id, { solid: false, moves: false }))); out.name = 'ghosts of things'; g.scene.add(out); haunt(out, { share: 0, tint: new Color() }); return out;
   }
   private get player(): Player | null { return (this.g as any).made?.get('player') ?? null; }
 
@@ -157,6 +191,8 @@ export class Ghosts {
     const { items } = this.g.assets.source, own = this.g.spec.hub?.as; if (own) return own;
     const all = Object.keys(items).filter((id) => items[id].kind === 'person' && this.g.assets.has(id) && !items[id].data?.child && !items[id].data?.fur && !/creature/.test(id)); return all.length ? all[n % all.length]! : null;
   }
+  /** Another page was loaded again, and knows of nobody what he looks like: everything is said once more. */
+  again(): void { this.said = ''; }
   private tell(): void { const l = this.look(), said = JSON.stringify(l); if (said === this.said) return; this.said = said; this.round.say({ k: 'look', ...l }); }
 
   /** Where he is and what he does, 30 times a second. */
@@ -173,20 +209,34 @@ export class Ghosts {
 
   // ---- what it shows of the others --------------------------------------------------------------------------------
   private make(who: Mate, look: Look): Shown {
-    const h: Haunt = { share: 0, tint: new Color(who.color) }; return { look, haunt: h, figure: this.figure(look, h, who.id), tag: new Tag(this.g, who.name, who.color), there: 0 };
+    const h: Haunt = { share: 0, tint: new Color(who.color) }, figure = this.figure(look, h, who.id); return { look, haunt: h, figure, tag: new Tag(this.g, who.name, who.color), there: 0, kept: new Map([[figureOf(look), figure]]), next: null, built: -9, guess: true };
   }
   private figure(look: Look, h: Haunt, n: number): Figure | null {
     const g = this.g, items = g.assets.source.items, own = this.player?.vehicle as any;
-    if (look.ride?.startsWith('air ')) return own?.flight ? new Flying(g, own, h) : null;
-    if (look.ride) { const id = look.ride.split('|')[0]!; return items[id]?.kind === 'vehicle' && g.assets.has(id) ? new Rolling(g, look.ride, h) : null; }
+    if (look.ride === 'air') return own?.flight ? new Flying(g, own, h) : null;
+    if (look.ride) return look.ride === ELSE ? null : new Rolling(g, look.ride, h);
     const as = look.as && items[look.as]?.kind === 'person' && g.assets.has(look.as) ? look.as : this.body(n); return as ? new Walker(g, look, as, h, n) : null;
   }
-  /** Another copy says what its player looks like. It is somebody else's page: names of things that are not there change nothing. */
+  /**
+   * Another copy says what its player looks like. It is somebody else's page, and he can make it say anything: what counts is a person, a car or a thing for the hand that this page has.
+   * It is done with the next picture, and nobody is built more often than every two seconds, whatever comes in.
+   */
   heard(d: unknown, from: number): void {
-    const m = d as Record<string, unknown>, s = this.all.get(from); if (m.k !== 'look' || !s) return; const look: Look = { as: text(m.as), ride: text(m.ride), hand: text(m.hand), torch: text(m.torch), films: m.films === true };
-    if (JSON.stringify(look) === JSON.stringify(s.look)) return; s.look = look; s.figure?.remove(); s.figure = this.figure(look, s.haunt, from);
+    const m = d as Record<string, unknown>, s = this.all.get(from); if (m.k === 'look' && s) s.next = this.read(m);
   }
-  gone(id: number): void { const s = this.all.get(id); if (!s) return; s.figure?.remove(); s.tag.remove(); this.all.delete(id); }
+  private read(m: { [K in keyof Look]?: unknown }): Look {
+    const { g } = this, { items } = g.assets.source, one = (v: unknown, kind: string): string | null => (typeof v === 'string' && Object.hasOwn(items, v) && items[v]!.kind === kind && g.assets.has(v) ? v : null), thing = (v: unknown): string | null => (typeof v === 'string' && holdable(g, v) ? v : null);
+    const car = (v: string): string => { const [id, wear, more] = v.split('|'); return one(id, 'vehicle') && more === undefined && (wear === undefined || Object.hasOwn(WEARS, wear)) ? v : ELSE; };
+    return { as: one(m.as, 'person'), ride: typeof m.ride !== 'string' ? null : m.ride.startsWith('air ') ? 'air' : car(m.ride), hand: thing(m.hand), torch: thing(m.torch), films: m.films === true };
+  }
+  private dress(s: Shown, n: number): void {
+    const look = s.next!, key = figureOf(look); if (s.guess && key !== figureOf(s.look)) { s.figure?.remove(); s.figure = null; s.kept.clear(); } s.guess = false; // somebody he never was
+    const had = s.kept.get(key); if (had === undefined && this.age - s.built < 2) return; s.next = null; if (JSON.stringify(look) === JSON.stringify(s.look)) return;
+    s.look = look; s.figure?.hide(); if (had !== undefined) { s.figure = had; had?.holds?.(look); return; }
+    if (s.kept.size >= KEPT) for (const [k, f] of s.kept) { f?.remove(); s.kept.delete(k); break; } // the one he has been first
+    s.built = this.age; s.figure = null; try { s.figure = this.figure(look, s.haunt, n); } catch (e) { console.info(`Player ${n} cannot be shown as he says he looks.`, e); } s.kept.set(key, s.figure);
+  }
+  gone(id: number): void { const s = this.all.get(id); if (!s) return; for (const f of s.kept.values()) f?.remove(); s.tag.remove(); this.all.delete(id); }
 
   /** How much of him is shown, by how high he stands in the picture: half, and more from a tenth of it down. */
   private much(f: Figure | null, s: readonly number[]): number {
@@ -195,14 +245,17 @@ export class Ghosts {
   }
 
   private pictures = 0;
+  /** Seconds of pictures. */
+  private age = 0;
   frame(dt: number): void {
-    if (this.pictures++ < 3) return; // everything about them is built with the first ones, unseen
+    this.age += dt; if (this.pictures++ < 3) return; // everything about them is built with the first ones, unseen
+    this.rack?.removeFromParent(); this.rack = null; for (const [id, s] of this.all) if (s.next) this.dress(s, id);
     const { g, round } = this, light = g.engine.view.settings?.exposure ?? 1, seen = new Set<number>(), p = this.player, mine = p && (p as any).mode !== 'none' ? p.vehicle?.position ?? p.position : null; expose(light); film.value = 1 / Math.max(1e-6, light);
     for (const { who, s, quiet } of round.others()) {
       const o = this.all.get(who.id); if (!o) continue; seen.add(who.id); round.drawn(who.id, s[X], s[X + 1], s[X + 2]);
       // Whoever comes or goes does it softly. And nobody stands in the player's own body, where all of them begin: seen from outside that would be a man with six arms.
-      o.there = Math.min(1, Math.max(0, o.there + (quiet > 1 || s[FLAGS] & F.down ? -dt : dt) * 2)); const f = o.figure, rides = o.look.ride ? 3 : 1, k = o.there * (mine ? Math.min(1, Math.max(0, (Math.hypot(s[X] - mine.x, s[X + 1] - mine.y, s[X + 2] - mine.z) / rides - 0.3) / 0.8)) : 1); o.haunt.share = k * this.much(f, s); o.haunt.breath = 1 / Math.max(1e-6, light); if (!f || !!(s[FLAGS] & F.rides) !== !!o.look.ride) { f?.hide(); o.tag.mesh.visible = false; continue; } // his new looks are on their way
-      if (k > 0) { f.object.visible = true; f.show(s, dt, k, o.haunt.share); } else f.hide(); o.tag.show(g, eye.set(s[X], s[X + 1] + (s[D] > 0.5 && !o.look.ride ? f.tall * 0.7 : f.tall), s[X + 2]), f.from, o.there);
+      o.there = Math.min(1, Math.max(0, o.there + (quiet > 1 || s[FLAGS] & F.down ? -dt : dt) * 2)); const f = o.figure, rides = o.look.ride ? 3 : 1, k = o.there * (mine ? Math.min(1, Math.max(0, (Math.hypot(s[X] - mine.x, s[X + 1] - mine.y, s[X + 2] - mine.z) / rides - 0.3) / 0.8)) : 1); o.haunt.share = k * this.much(f, s); o.haunt.breath = 1 / Math.max(1e-6, light); if (!!(s[FLAGS] & F.rides) !== !!o.look.ride) { f?.hide(); o.tag.mesh.visible = false; continue; } // his new looks are on their way
+      if (f && k > 0) { f.object.visible = true; f.show(s, dt, k, o.haunt.share); } else f?.hide(); const tall = f?.tall ?? 1.9; o.tag.show(g, eye.set(s[X], s[X + 1] + (s[D] > 0.5 && !o.look.ride ? tall * 0.7 : tall), s[X + 2]), f?.from ?? 4, o.there);
     }
     for (const [id, o] of this.all) if (!seen.has(id)) { o.there = 0; o.figure?.hide(); o.tag.mesh.visible = false; }
     if (mine) round.drawn(round.me, mine.x, mine.y, mine.z);

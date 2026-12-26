@@ -18,7 +18,7 @@ export { FakePad, FakeKeys, installPads, playScript } from './fake.ts';
 export type { ScriptStep } from './fake.ts';
 export { FakeDualSense, FakeHid } from './fake-hid.ts';
 export { createMenu, Menu, MenuModel, MENU_CSS, inputSettings, dualSenseSettings, controlsMenu, neighbour, Repeater, sure } from './menu.ts';
-export type { ButtonItem, MenuItem, MenuOptions } from './menu.ts';
+export type { ButtonItem, ChoiceItem, MenuItem, MenuOptions } from './menu.ts';
 export { createTouch, Touch, TOUCH_CSS, haptic, keepAwake, lockOrientation } from './touch.ts';
 export type { TouchOptions, TouchButton } from './touch.ts';
 export { touchLayout, fitPicture } from './touch-layout.ts';

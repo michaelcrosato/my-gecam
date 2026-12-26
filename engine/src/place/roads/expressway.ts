@@ -2,6 +2,7 @@ import { Vector3 } from 'three/webgpu';
 import type { Built, Game } from '../../contract.ts';
 import { options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
+import { afterwards } from '../nature/presence.ts';
 import { city, landmark } from './city.ts';
 import { flowing, type Stretch } from './flow.ts';
 import { across, arcs, JOINT_HALF, newPose, type Plan, RoadLine, smooth, within } from './line.ts';
@@ -290,14 +291,18 @@ export function expressway(g: Game, opts: ExpresswayOptions = {}): Expressway {
   }
   /** How much of its height a house may have here: none at the foot of the tower, little in front of it. */
   const room = (x: number, z: number) => { if (!tower) return 1; const u = (x - tower.sx) * tower.fx + (z - tower.sz) * tower.fz, v = Math.abs((x - tower.sx) * -tower.fz + (z - tower.sz) * tower.fx); return Math.hypot(x - tower.x, z - tower.z) < 74 ? 0 : u > 20 && u < tower.far && v < 46 ? 0.45 : 1; };
-  city(w, axis, r.fork('city'), { street: 0, half: W, build: (x, z, wide) => (dry(x, z) && merges.every((m) => m.ramp.away(x, z, 80) > Math.max(17, wide + 4) && m.street.away(x, z, 80) > wide + 7.5) && crossings.every((c) => { const u = (x - c.x) * c.fx + (z - c.z) * c.fz, v = (x - c.x) * -c.fz + (z - c.z) * c.fx; return Math.abs(u) > CROSS / 2 + 25 || Math.abs(v) > Math.max(22, wide + 11); }) ? room(x, z) : 0), skip: (d, gap) => gap < 20 && !!tunnelAt(d, 12) });
-  if (tower) landmark(w, tower.x, tower.z, 0, 20);
-  avenues(w, axis, r.fork('avenues'), dry);
-  if (bridge > 0) pylons(w, axis, bridge, W);
-  w.finish(axis);
-  // A city lights its own sky; the moonlight that makes other nights playable would only turn it grey.
-  if (!g.sky.glow) g.sky.glow = 0.03;
-  if (g.sky.moonlight === 9) g.sky.moonlight = 1;
+  const cityDice = r.fork('city'), avenueDice = r.fork('avenues');
+  // Who asked for the road can drive on it; the rest of the town goes up after that (Engine.afterwards).
+  afterwards(g, (function* () {
+    yield* city(w, axis, cityDice, { street: 0, half: W, build: (x, z, wide) => (dry(x, z) && merges.every((m) => m.ramp.away(x, z, 80) > Math.max(17, wide + 4) && m.street.away(x, z, 80) > wide + 7.5) && crossings.every((c) => { const u = (x - c.x) * c.fx + (z - c.z) * c.fz, v = (x - c.x) * -c.fz + (z - c.z) * c.fx; return Math.abs(u) > CROSS / 2 + 25 || Math.abs(v) > Math.max(22, wide + 11); }) ? room(x, z) : 0), skip: (d, gap) => gap < 20 && !!tunnelAt(d, 12) });
+    yield; if (tower) landmark(w, tower.x, tower.z, 0, 20);
+    yield; avenues(w, axis, avenueDice, dry);
+    yield; if (bridge > 0) pylons(w, axis, bridge, W);
+    yield* w.finishing(axis);
+    // A city lights its own sky; the moonlight that makes other nights playable would only turn it grey.
+    if (!g.sky.glow) g.sky.glow = 0.03;
+    if (g.sky.moonlight === 9) g.sky.moonlight = 1;
+  })());
 
   const lane = (k: number) => (Math.max(0, Math.min(lanes - 1, k)) - (lanes - 1) / 2) * LANE, spots: Record<string, Vector3> = { start: route.at(0).point };
   { const long = route.straights(200).sort((a, b) => b.to - b.from - (a.to - a.from))[0]; if (long) spots.straight = route.at(long.from).point; }
@@ -329,7 +334,7 @@ function avenues(w: Works, axis: RoadLine, r: Random, dry: (x: number, z: number
   const GAP = 62, reach = axis.length / (2 * Math.PI) + 1100;
   for (const [apart, along] of [[444, true], [406, false]] as const) for (let k = Math.floor(-reach / apart); k * apart < reach; k++) for (const f of [1, -1]) {
     const u = (k + 0.5) * apart - f * r.range(3, 8), speed = r.range(9, 15), start = r.range(0, GAP), X = (p: number, q: number) => 0.94 * p - 0.34 * q, Z = (p: number, q: number) => 0.34 * p + 0.94 * q, dx = along ? X(0, f) : X(f, 0), dz = along ? Z(0, f) : Z(f, 0);
-    for (let v = -reach + start; v < reach; v += GAP) { if (r.chance(0.3)) continue; const x = along ? X(u, v) : X(v, u), z = along ? Z(u, v) : Z(v, u); if (Math.abs(axis.nearest({ x, z }).side) < 850 && dry(x, z) && dry(x + dx * GAP, z + dz * GAP)) w.glints.car(x, 0.75, z, dx, dz, GAP, speed); }
+    for (let v = -reach + start; v < reach; v += GAP) { if (r.chance(0.3)) continue; const x = along ? X(u, v) : X(v, u), z = along ? Z(u, v) : Z(v, u); if (!axis.beyond(x, z, 900) && dry(x, z) && dry(x + dx * GAP, z + dz * GAP) && Math.abs(axis.nearest({ x, z }).side) < 850) w.glints.car(x, 0.75, z, dx, dz, GAP, speed); }
   }
 }
 

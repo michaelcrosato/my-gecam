@@ -2,7 +2,7 @@
 import { MOMENTS, WORLDS } from '../../engine/src/hub/spec.ts';
 
 /** Ways of winning without playing: nothing at all, or one thing held down from beginning to end. Those a game does not have are left out. */
-const LAZY = [[null, 'whoever does nothing at all'], [['move', [0, 1]], 'whoever only holds the stick forward'], [['throttle', 1], 'whoever only stands on the gas'], [['fire', 1], 'whoever only holds the trigger'], [['interact', 1], 'whoever only holds the button for "use"']];
+const LAZY = [[null, 'whoever does nothing at all'], [['move', [0, 1]], 'whoever only holds the stick forward'], [['throttle', 1], 'whoever only stands on the gas'], [['fire', 1], 'whoever only holds the trigger'], [['interact', 1], 'whoever only holds the button for "use"'], [['notes', 1], 'whoever only looks at his notes'], [['crouch', 1], 'whoever only crouches']];
 /** Every challenge in every world it may be dealt in: won by the autopilot from where it begins, and by nobody who does not play. Without pictures. Gives lines of a report, `ok` or what is wrong and how to put it right. */
 export async function tryChallenges(s, spec, worlds = WORLDS) {
   const out = [], all = Object.entries(spec.challenges ?? {}), has = await s.page.eval(() => gecam.session.input.actionNames());

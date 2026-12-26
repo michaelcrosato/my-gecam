@@ -192,10 +192,10 @@ describe('two pictures on one card', () => {
     const page = (globalThis as any).document; (globalThis as any).document = { hidden: false };
     try {
       for (const [hz, waiting, cpu, turns] of [[60, 1, 4, 1], [50, 1, 4, 1], [48, 1, 4, 1], [30, 0, 4, 1], [144, 1, 4, 1], [60, 2, 4, 2], [30, 1, 4, 2], [24, 0, 30, 2]] as const) {
-        const p = await two(), s = p.session as any, e = p.bench as any; e.turns = 1; e.slow = false; s.drawing = waiting; s.cpuMs = cpu; for (let i = 0; i < hz * 6; i++) s.watch(1 / hz + (i % 2 ? 1e-4 : -1e-4)); assert.equal(e.turns, turns, `${hz} pictures a second, ${waiting} still on the card, ${cpu} ms of the processor`); assert.equal(!!e.slow, turns > 1);
+        const p = await two(), s = p.session as any, e = p.bench as any; e.turns = 1; e.slow = false; s.cpuMs = cpu; for (let i = 0; i < hz * 6; i++) s.watch(1 / hz + (i % 2 ? 1e-4 : -1e-4), false, waiting); assert.equal(e.turns, turns, `${hz} pictures a second, ${waiting} still on the card, ${cpu} ms of the processor`); assert.equal(!!e.slow, turns > 1);
       }
       // Nor does somebody who plays alone get lighter light for it.
-      for (const [hz, waiting, slow] of [[60, 1, false], [30, 0, false], [30, 1, true], [24, 2, true]] as const) { const s = (await play({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0 }); return {}; } })).session as any; s.drawing = waiting; for (let i = 0; i < hz * 8; i++) s.watch(1 / hz); assert.equal(s.tooSlow, slow, `alone, ${hz} pictures a second, ${waiting} still on the card`); }
+      for (const [hz, waiting, slow] of [[60, 1, false], [30, 0, false], [30, 1, true], [24, 2, true]] as const) { const s = (await play({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0 }); return {}; } })).session as any; for (let i = 0; i < hz * 8; i++) s.watch(1 / hz, false, waiting); assert.equal(s.tooSlow, slow, `alone, ${hz} pictures a second, ${waiting} still on the card`); }
     } finally { (globalThis as any).document = page; }
   });
 });
