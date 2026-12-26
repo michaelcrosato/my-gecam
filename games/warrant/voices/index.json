@@ -77,6 +77,7 @@
    "man_russian.scared.ts31au8ny": "man_russian.scared.ts31au8ny.opus",
    "man_southern.loud.10p986xoa5": "man_southern.loud.10p986xoa5.opus",
    "man_southern.loud.17jwft82s6": "man_southern.loud.17jwft82s6.opus",
+   "man_southern.loud.1diprs961f": "man_southern.loud.1diprs961f.opus",
    "man_southern.loud.1otfuaw8l4": "man_southern.loud.1otfuaw8l4.opus",
    "man_southern.loud.1t8azstr1z": "man_southern.loud.1t8azstr1z.opus",
    "man_southern.loud.cv7gd4tyu": "man_southern.loud.cv7gd4tyu.opus",
@@ -87,6 +88,7 @@
    "man_southern.scared.1sork2za6t": "man_southern.scared.1sork2za6t.opus",
    "man_southern.scared.ga5faxmof": "man_southern.scared.ga5faxmof.opus",
    "man_southern.scared.ts31au8ny": "man_southern.scared.ts31au8ny.opus",
+   "man_southern.scared.y88ne77oh": "man_southern.scared.y88ne77oh.opus",
    "man_young.loud.1t8azstr1z": "man_young.loud.1t8azstr1z.opus",
    "man_young.loud.cv7gd4tyu": "man_young.loud.cv7gd4tyu.opus",
    "man_young.scared.134cmyt6g3": "man_young.scared.134cmyt6g3.opus",
@@ -568,6 +570,12 @@
     "text": "Police! Don't move!",
     "seconds": 1.65
    },
+   "man_southern.loud.1diprs961f": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Get on the ground!",
+    "seconds": 1.01
+   },
    "man_southern.loud.1otfuaw8l4": {
     "voice": "man_southern",
     "how": "loud",
@@ -627,6 +635,12 @@
     "how": "scared",
     "text": "I didn't do anything!",
     "seconds": 1.66
+   },
+   "man_southern.scared.y88ne77oh": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Help me!",
+    "seconds": 0.58
    },
    "man_young.loud.1t8azstr1z": {
     "voice": "man_young",
@@ -886,7 +900,7 @@
     "seconds": 1.28
    }
   },
-  "bytes": 566947,
+  "bytes": 572428,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

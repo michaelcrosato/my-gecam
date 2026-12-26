@@ -123,6 +123,8 @@ export class Host extends World {
     if (what === 'ask') { const [wish, ...n] = a.map((x) => (typeof x === 'string' || Number.isFinite(x) ? x : 0)) as [Wish, ...number[]]; if (['use', 'leave', 'hit', 'hurt', 'bump', 'throw'].includes(wish) && (wish !== 'hit' || this.was(n))) run.grant(wish, p.n, ...n); }
     else { const said = this.learn.value(a[0]); if (typeof said === 'string') run.as(p, () => (p as Any).g.ui.answer(said)); }
   }
+  /** Whoever has been asked something and is gone will not answer: nobody waits for him. */
+  override left(n: number): void { const p = this.run?.players[n - 1]; if (p && !p.gone) (p as Any).g.ui.answer?.(''); super.left(n); }
   /** Was he there when he was seen there? Whoever shoots at what is shown to him hits what was here a moment ago. */
   private was([kind, n, , , , , x, y, z, when]: number[]): boolean {
     const { run } = this, g = kind === 1 ? this.guests.find((q) => q.p.n === n) : undefined, it = kind === 1 ? run.players[n! - 1] : run.things!.get<Any>(kind === 2 ? 'vehicle' : 'person', n!); if (!it) return false; let at: readonly number[] | null = null;
