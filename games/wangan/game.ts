@@ -60,6 +60,7 @@ export default game({
     'flash your lights': { seconds: 15, from: { duel: 0 } },
     'the dentist, in the rain': { seconds: 14, from: { duel: 1 }, skip: 7 },
     'two lorries': { seconds: 11, challenge: 'lorries' },
+    'patrol car': { seconds: 12, challenge: 'patrol' },
     'the black gt': { seconds: 15, from: { duel: 2 }, skip: 8 },
     'on the way home': { seconds: 12, from: { duel: 3 } },
   },

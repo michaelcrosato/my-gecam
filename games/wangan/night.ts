@@ -22,7 +22,7 @@ export type Car = ReturnType<Game['vehicles']['add']>;
 export type Night = ReturnType<typeof night> extends Generator<unknown, infer S, unknown> ? S : never;
 type Shot = 'road' | 'wheel' | 'who' | 'behind' | 'rival';
 /** Who sits in the three cars. The tape hides their faces; a dentist is one all the same. */
-const WHO = ['woman_pink_blazer', 'doctor', 'man_dark_tshirt'] as const;
+const WHO = ['woman_pink_blazer', 'doctor', 'man_black_suit'] as const;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
 /** The road, the four cars, and the story of the night: three duels, and what gets in their way. */
@@ -299,7 +299,7 @@ export function* night(g: Game) {
       yield 1.3;
       g.cam.cut(() => g.cam.trackside(route, won ? car : rival, { every: 170 }));       // the other camera, full picture
       yield 2.2;
-      if (won) g.cam.cut(() => g.cam.mount(rival, 'face'));     // and who that was
+      if (won) { g.cam.cut(() => g.cam.mount(rival, 'face')); yield 0.4; }     // and who that was
       if (won && n === 0) midori('Okay, okay. That was good. Now find the others.');
       if (won && n === 1) dentist('Well. I am late for bed, I suppose.');
       if (won && n === 2) black('Keep the tape.');
