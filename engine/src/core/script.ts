@@ -61,5 +61,7 @@ export class Scripts {
     for (const r of [...this.list]) r.step(dt);
     if (this.list.some((r) => r.done)) this.list = this.list.filter((r) => !r.done);
   }
+  /** Whatever was begun until now stands still from here on; what is begun later runs. For a copy of a run that is told what happens. */
+  hold(): void { this.list = []; }
   clear(): void { this.list.forEach((r) => r.stop()); this.list = []; }
 }

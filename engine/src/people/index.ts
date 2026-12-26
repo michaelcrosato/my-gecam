@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
+import { follows, goneFrom, numbered } from '../core/link.ts';
 import { eyesOf, lensesOf, ofPlayer, playersOf } from '../core/seats.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
@@ -236,10 +237,10 @@ export class People implements PeoplePart, Hittable {
     const n = this.seen.get(id) ?? 0; this.seen.set(id, n + 1); this.count++;
     const rng = this.g.rng.fork(v.seed ?? `person ${id} ${n}`), on = this.g.world.point(v.at), at = !Array.isArray(v.at) || v.at.length !== 2 || /^(sit|lie|sleep)/.test(v.doing ?? '') ? on : footing(this.g, this.g.world as World, on, (x, y, z) => this.all.some((q) => Math.hypot(q.position.x - x, q.position.z - z) < 0.7 && Math.abs(q.position.y - y) < 1)), p = new Person(this.g, this, proto, { at, heading: v.facing === undefined ? rng.range(0, 360) : toward(this.g, v.facing, at, 'people.add', v.name ?? id), name: v.name ?? (n ? `${id} ${n + 1}` : id), voice: v.voice, mood: v.mood, health: v.health, rng, original: n === 0 && v.seed === undefined });
     p.introduced = v.name !== undefined;
-    this.g.scene.add(p.object); this.all.push(p); if (v.doing) p.habit = habit(v.doing, p, this.g);
+    this.g.scene.add(p.object); this.all.push(p); numbered(this.g, 'person', p); if (v.doing) p.habit = habit(v.doing, p, this.g);
     return p;
   }
-  forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); }
+  forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); goneFrom(this.g, 'person', p); }
   /** Many background people for the price of one or two. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D {
     const v = options('people.crowd', o as any, { area: 'object', count: 'integer', ids: 'array?', doing: ['walk|stand|cheer|sit', 'walk'], look: 'point?' }); if (v.count < 1 || v.count > 400) fail('people.crowd', `the count is ${v.count}`, 'use 1 to 400 people; put several crowds in different places instead of one huge one.');
@@ -430,7 +431,7 @@ export class People implements PeoplePart, Hittable {
   }
   private heardOf = new Map<unknown, { stepIn: number; gun: { id: string; rounds: number } }>();
 
-  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); this.listenToPlayers(dt); this.watchLens(); for (const s of this.squads) s.step(dt); this.police.step(dt); for (const p of [...this.all]) p.step(dt); this.solid(dt); for (const c of this.crowds) c.step(dt, this.sight ? this : null); }
+  step(dt: number): void { eyesOf(this.g).forEach((e, i) => { ((this.lenses[i] ??= { position: new Vector3(), isLens: true } as any).position as Vector3).copy(e.position); }); const told = follows(this.g); if (!told) this.listenToPlayers(dt); this.watchLens(); if (!told) { for (const s of this.squads) s.step(dt); this.police.step(dt); } for (const p of [...this.all]) p.step(dt); if (!told) this.solid(dt); for (const c of this.crowds) c.step(dt, this.sight ? this : null); }
   frame(dt: number): void { nextGrain(this.g.engine.view.index); for (const p of this.all) p.frame(dt); for (const c of this.crowds) c.frame(); }
   end(): void { for (const p of this.all) p.object.removeFromParent(); this.all.length = 0; this.crowds.length = 0; this.squads.length = 0; (this.g.world as World).hittables.delete(this); }
 }

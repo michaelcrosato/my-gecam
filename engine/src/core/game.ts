@@ -16,6 +16,7 @@ import type { Random } from './random.ts';
 import type { Saved } from './saved.ts';
 import type { Running, Sequence } from './script.ts';
 import { everyone } from './everyone.ts';
+import { grant, type Link, Things, type Wish } from './link.ts';
 import { type Look, Seat, type SeatPlan, Shelf } from './seats.ts';
 import { isLocal, type Way, waysOf } from './together.ts';
 import { plain, words } from './words.ts';
@@ -39,7 +40,7 @@ const ORDER: Record<string, number> = { game: 0, sky: 1, player: 2, people: 3, v
 /** An engine that can divide its canvas: a view for each who sits here, the first of them its own. */
 interface Panes { panes?(n: number): readonly View[] }
 /** Who sits where in a run for several, and which of the game's ways to play together it is. */
-export interface Table { way: Way; seats: readonly SeatPlan[] }
+export interface Table { way: Way; seats: readonly SeatPlan[]; /** Other copies of this run on other machines. */ link?: Link | null }
 const ALONE: Play = { where: 'alone', how: null, online: false };
 
 export class GameRun implements Game {
@@ -69,6 +70,11 @@ export class GameRun implements Game {
   turn: Seat | null = null;
   /** Each has a picture of his own: on a split screen, and online. */
   readonly apart: boolean;
+  /** The other copies of this run, if there are any (core/link.ts); numbers for all that is made, so that they can speak of it. */
+  readonly link: Link | null;
+  readonly things: Things | null;
+  /** Another copy decides what happens: from its second step on this one only shows it, and moves nobody but those who sit here. */
+  follows = false;
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
   /** Lines from the middle of the journal there was no room for. */
@@ -86,7 +92,7 @@ export class GameRun implements Game {
   constructor(spec: GameSpec<any>, engine: Engine, input: Input<any>, assets: Assets, demo: boolean, args: Record<string, string>, from: unknown, auto: boolean, saved: Saved, seed = 1, tries = 0, table: Table | null = null) {
     this.auto = auto; this.saved = saved; this.seed = seed; this.tries = tries;
     this.args = args; this.from = from; this.spec = spec; this.engine = engine; this.assets = assets; this.demo = demo;
-    const plans = table?.seats ?? [{ input }], several = plans.length > 1; this.play = table ? { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) } : ALONE; this.apart = several && this.play.where !== 'same-screen';
+    const plans = table?.seats ?? [{ input }], several = plans.length > 1; this.play = table ? { where: table.way.where as Play['where'], how: table.way.how, online: !isLocal(table.way) } : ALONE; this.apart = several && this.play.where !== 'same-screen'; this.link = table?.link ?? null; this.things = this.link && new Things();
     this.seats = plans.map((p, i) => new Seat(i + 1, p, !several)); if (several) this.made = new Shelf(() => this.now.own, this.common);
     // The pictures are for those who sit here. Whoever has none looks through a camera without one.
     const here = this.apart ? this.seats.filter((s) => s.where === 'here') : [], views = here.length ? ((engine as unknown as Panes).panes?.(here.length) ?? [engine.view]) : []; for (const s of this.seats) s.g = several ? this.view(s, views[here.indexOf(s)] ?? null) : this;
@@ -186,6 +192,12 @@ export class GameRun implements Game {
     const run = this.root, s = run.seatOf(who, 'g.out'); if (s.out !== null || run.over) return;
     s.out = String(why); who.frozen = true; run.as(s, () => run.log(`out${why ? `: ${why}` : ''}`)); run.onOut?.(s);
   }
+  /** The world is built and has taken its first step, on this copy as on all others. If another one decides, nothing goes on by itself here from now on. */
+  follow(): void { if (!this.link || this.link.decides) return; this.follows = true; this.things!.told = true; this.engine.scripts.hold(); }
+  /** On the copy that decides: does what somebody on another one has asked for. */
+  grant(what: Wish, who: number, ...n: number[]): boolean { return grant(this, what, who, ...n); }
+  /** His copy of the game is gone, and he will not be back: he is out, and nobody waits for him. */
+  leave(who: PlayerPart): void { const run = this.root, s = run.seatOf(who, 'run.leave'); if (s.gone) return; s.gone = true; run.out(who, 'has left'); }
   /** The session lets whoever is out watch the others. */
   onOut: ((s: Seat) => void) | null = null;
   end(r: Ending): void {

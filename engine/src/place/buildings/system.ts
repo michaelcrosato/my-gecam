@@ -1,5 +1,6 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
+import { follows, numbered } from '../../core/link.ts';
 import { eyesOf, handsOf, playersOf, sightsOf, wearerOf } from '../../core/seats.ts';
 import type { Engine, System } from '../../engine.ts';
 import type { Lamp } from '../../light/lamps.ts';
@@ -26,6 +27,9 @@ export class Mains {
   glow(m: { emissiveIntensity: number }, rated: number, lamp: Lamp | null = null): void { if (!this.glows.some((q) => q.m === m)) this.glows.push({ m, rated, lamp }); m.emissiveIntensity = rated; }
   /** Switches a lamp, or remembers it until the power is back. */
   set(lamp: Lamp, on: boolean): void { if (this.live || !this.lamps.has(lamp)) lamp.on = on; else this.lamps.set(lamp, on); }
+  /** For another copy of the run (core/link.ts). */
+  facts(): 0 | 1 { return this.live ? 1 : 0; }
+  learn(on: number): void { this.on = !!on; }
   get on(): boolean { return this.live; }
   set on(v: boolean) {
     v = !!v; if (v === this.live) return; this.live = v;
@@ -83,19 +87,19 @@ export class Buildings implements System {
     this.ways = new Ways(w, this.all, () => g.time);
     w.path = (from: Vector3, to: Vector3): Vector3[] => this.ways.find(from, to); // people and the autopilot go by rooms and doors
   }
-  add(b: Building): void { this.all.push(b); }
+  add(b: Building): void { this.all.push(b); numbered(this.g, 'house', b.mains); for (const s of b.tvs) s.lamp.dances = true; }
   /** Leaves a building alone that the game has taken away. */
   forget(root: Object3D): void { const i = this.all.findIndex((b) => b.root === root); if (i >= 0) { for (const z of this.all[i].zones.values()) { this.shown.delete(z); this.meshes.delete(z); } this.all.splice(i, 1); } }
   /** Has a look at what is solid in every room, so that people find their way at once. */
   learn(b: Building): void { b.names.forEach((_, i) => this.ways.learn(b, i)); }
 
   step(dt: number): void {
-    const t = this.g.time;
+    const t = this.g.time, told = follows(this.g);
     if (this.count % 30 === 0) { const now = this.g.sky.night; if (this.dark !== null && this.dark !== now) for (const f of this.dusk) f(now); this.dark = now; }
     if (this.count % 10 === 0) { const s = (this.g as any).made?.get('sound'), eyes = eyesOf(this.g); if (s) s.powerless = eyes.every((e) => this.all.some((b) => !b.mains.on && this.room(b, e.position) >= 0)); } // the fridge in the surroundings falls silent
     for (const b of this.all) {
       b.mains.keep();
-      for (const d of b.doors) { d.step(dt); if (this.count % 6 === 0 && !d.locked && !d.moving && d.angle < 70) this.pass(d); }
+      for (const d of b.doors) { d.step(dt); if (this.count % 6 === 0 && !told && !d.locked && !d.moving && d.angle < 70) this.pass(d); }
       for (const s of b.tvs) if (s.lamp.on && this.count % 2 === 0) { const k = Math.floor(t * 0.7 + s.seed) * 12.9898, cut = Math.abs(Math.sin(k) * 43758.5453) % 1; s.lamp.level = 0.55 + cut * 0.6 + Math.sin(t * 9 + s.seed) * 0.05; }
     }
     this.count++;

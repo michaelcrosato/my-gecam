@@ -9,6 +9,7 @@ import { ClipSaver } from '../record/index.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
 import { actionsOf, GameRun, type Table } from './game.ts';
+import type { Link } from './link.ts';
 import { Saved } from './saved.ts';
 import type { Seat, SeatPlan } from './seats.ts';
 import { Settings } from './settings.ts';
@@ -90,10 +91,10 @@ export class Session {
 
   /**
    * The next runs are played like this: 'split-screen versus', 'same-screen co-op 3', one of the ways the game names in `together`; null: alone. `plan` says who sits where, by number; a seat
-   * without an input gets one that only a bot or a far copy presses. The demo of the title is always played alone.
+   * without an input gets one that only a bot or a far copy presses. `link`: this is one of several copies of the run (core/link.ts). The demo of the title is always played alone.
    */
-  sit(text: string | null, o: { count?: number; plan?: readonly Partial<SeatPlan>[] } = {}): void {
-    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysOf(this.spec.together), text, o.count); next = { way, seats: Array.from({ length: count }, (_, i) => ({ ...o.plan?.[i], input: o.plan?.[i]?.input ?? deafInput(this.spec) })) }; }
+  sit(text: string | null, o: { count?: number; plan?: readonly Partial<SeatPlan>[]; link?: Link | null } = {}): void {
+    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysOf(this.spec.together), text, o.count); next = { way, seats: Array.from({ length: count }, (_, i) => ({ ...o.plan?.[i], input: o.plan?.[i]?.input ?? deafInput(this.spec) })), link: o.link ?? null }; }
     this.table = next; for (const s of was) if (s.input !== this.input && !next?.seats.some((n) => n.input === s.input)) { this.resting = this.resting.filter((i) => i !== s.input); s.input.dispose(); }
   }
   /** The inputs of those who play, beside the session's own, which works the menus. */
@@ -134,10 +135,10 @@ export class Session {
     this.state = this.guard('build', () => this.spec.build(g));
     this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound;
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
-    this.bots = this.run.seats.map((s) => (demo || s.auto ? new Bot(s.g) : null)); this.begun = false;
+    this.bots = this.run.seats.map((s) => (s.where !== 'net' && (demo || s.auto) ? new Bot(s.g) : null)); this.begun = false;
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
-    this.engine.step();
+    this.engine.step(); this.run.follow();
     await this.engine.warmUp();
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
@@ -160,7 +161,7 @@ export class Session {
   private begun = false;
   private update(dt: number): void {
     const run = this.run, g = run as any;
-    if (run.over) return;
+    if (run.over) return; if (run.follows) { this.bots.forEach((bot, i) => { const s = run.seats[i]!; if (bot && s.out === null) { bot.fresh(); this.guard('autopilot', () => run.as(s, () => this.spec.autopilot(g, this.state, bot))); } }); return; } // the rules run elsewhere
     // `update` has always run once before the autopilot asks for what it sets. Of several each plays with his own hands: `g.player` in the autopilot is the one it presses for.
     if (this.begun) this.bots.forEach((bot, i) => { if (!bot) return; const s = run.seats[i]!; bot.fresh(); if (s.out === null) this.guard('autopilot', () => run.as(s, () => this.spec.autopilot(g, this.state, bot))); });
     this.guard('update', () => this.spec.update?.(g, this.state, dt)); this.begun = true;

@@ -3,6 +3,7 @@ import { Operator } from '../camera/holders.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
+import { goneFrom, type Link, numbered, type Shape, Tally, type Things } from '../core/link.ts';
 import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
@@ -214,9 +215,12 @@ export class Player implements PlayerPart {
   }
   /** Out beside the driver's door, or wherever there is room; false when there is none. */
   private alight(b: Boarding): boolean {
-    const { v } = b, p = this.exit(v), cam = this.g.cam as any, { film, how } = this.before.get(v) ?? { film: null, how: 'hand' as HoldId }; if (!p) return false;
-    const own = !(film && cam.holder === film) && this.own(v), go = (): void => { this.walk({ at: [p.x, p.y, p.z], facing: v.heading }); if (own) cam.held(how); }; if (own) cam.cut(go); else go();
-    (this.g.fx as any).sound('car_door', v.position.clone().setY(p.y + 1), { gain: 0.9 }); return true;
+    const p = this.exit(b.v); if (p) this.stepOut(b, p, b.v.heading); return !!p;
+  }
+  private stepOut(b: Boarding, p: Vector3, facing: number): void {
+    const { v } = b, cam = this.g.cam as any, { film, how } = this.before.get(v) ?? { film: null, how: 'hand' as HoldId };
+    const own = !(film && cam.holder === film) && this.own(v), go = (): void => { this.walk({ at: [p.x, p.y, p.z], facing }); if (own) cam.held(how); }; if (own) cam.cut(go); else go();
+    (this.g.fx as any).sound('car_door', v.position.clone().setY(p.y + 1), { gain: 0.9 });
   }
   /** In the seat, is the picture his own: in his hand, at his head, a view of the camera button? Whoever else films goes on: a cameraman, or the dashcam that sees him get out. Without a body there is nobody to film. */
   private own(v: Vehicle): boolean {
@@ -240,14 +244,18 @@ export class Player implements PlayerPart {
   private wayOut(b: Boarding, key: string, dt: number): void {
     const i = this.g.input as any, v = b.v as any, still = Math.abs(v.speed) < 1.2 && (v.onGround !== false || (!('flight' in v) && v.velocity.lengthSq() < 1)); this.stood = still ? this.stood + dt : 0; if (!still) return;
     if (this.stood > 0.7 && !(i.value('throttle') > 0.1 && this.mode === 'drive')) { this.leaving = b.out; (this.g.ui as any).offer?.(key, b.out); }
-    if (!i.consume(key, 0.25)) return;
+    if (!i.consume(key, 0.25)) return; if ((this.g as any).follows) { this.link!.ask('leave', this.n); return; }
     if (this.alight(b)) { this.g.log(`used: ${b.out}`); i.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); } else { this.g.log('no room to get out here'); (this.g.ui as any).tell?.('No room to get out here'); }
   }
 
   order(words?: string): readonly Person[] { return (this.g.people as unknown as { order(words?: string): readonly Person[] }).order(words); }
   warp(at: Place, facing?: Facing): void {
     const to = this.g.world.point(at), near = (x: number, y: number, z: number): boolean => ((this.g as any).made?.get('people')?.all as readonly Person[] | undefined ?? []).some((p) => p !== this.figure && Math.hypot(p.position.x - x, p.position.z - z) < 0.6 && Math.abs(p.position.y - y) < 1);
-    this.position.copy(Array.isArray(at) && at.length === 2 ? footing(this.g, this.g.world as World, to, near) : to); // [x, z] is the ground, not the roof of the car that is parked there
+    this.put(Array.isArray(at) && at.length === 2 ? footing(this.g, this.g.world as World, to, near) : to, facing); // [x, z] is the ground, not the roof of the car that is parked there
+    this.warps.add([this.position.x, this.position.y, this.position.z, this.heading]);
+  }
+  private put(at: Vector3 | [number, number, number], facing?: Facing): void {
+    if (Array.isArray(at)) this.position.set(...at); else this.position.copy(at);
     this.velocity.set(0, 0, 0);
     if (facing !== undefined) this.heading = this.g.world.heading(facing, this.position);
     const body = this.figure; if (body) { body.position.copy(this.position); body.heading = this.heading; } // whoever films him must find him there at once
@@ -279,8 +287,8 @@ export class Player implements PlayerPart {
     const v = options('player.usable', opts as object, { label: 'string', use: 'function', reach: ['positive', 2.1], hold: ['number', 0], when: 'function?', weak: ['boolean', false], gaze: ['number', 0], for: 'any?' });
     const u: Usable = { what: Array.isArray(what) ? this.g.world.point(what) : (what as any), label: v.label, use: v.use, reach: v.reach, hold: v.hold, when: v.when ?? null, weak: v.weak, gaze: Math.min(0.999, v.gaze), for: v.for ?? null }, { uses } = this;
     if (!u.what) fail('player.usable', 'there is nothing to use', 'pass an object, a person or a place first.'); if (u.for && !playersOf(this.g).includes(u.for as Player)) fail('player.usable', '`for` is none of the players', 'for: g.players[1], or leave it out: then it is there for everybody.');
-    uses.list.push(u);
-    return { remove: () => { uses.list = uses.list.filter((x) => x !== u); } };
+    uses.list.push(u); numbered(this.g, 'use', u);
+    return { remove: () => { uses.list = uses.list.filter((x) => x !== u); goneFrom(this.g, 'use', u); } };
   }
   private grip(u: Usable): Grip { let q = this.grips.get(u); if (!q) this.grips.set(u, (q = { held: 0 })); return q; }
   /** How far he has got with something that is to be held, 0 to 1; `on`: another hold has begun where the last one ended, seconds ago. For cuffs. @internal */
@@ -299,7 +307,10 @@ export class Player implements PlayerPart {
     this.hurt(damage, from);
   }
   hurt(damage: number, from?: Vector3): void {
-    if (!this.alive || !(damage > 0)) return;
+    if (!this.alive || !(damage > 0) || (this.g as any).follows) return; // the rules run on another copy: it says what became of him
+    this.blows.add(from ? [damage, from.x, from.y, from.z] : [damage]); this.suffers(damage, from);
+  }
+  private suffers(damage: number, from?: Vector3): void {
     this.health = Math.max(0, this.health - damage);
     this.fear = Math.min(1, this.fear + 0.3 + damage / 120);
     this.since = 0;
@@ -309,7 +320,64 @@ export class Player implements PlayerPart {
     if (!this.alive) { this.g.log('player died'); this.figure?.hit(1e6, from); this.g.cam.shake(2.5); if (this.mode === 'walk' && this.carries((this.g.cam as any).holder)) this.g.cam.drop(); }
   }
 
+  // ---------------------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
+  /** Does he sit at another machine? His own copy says where he is; here nobody walks or steers for him. */
+  get far(): boolean { return this.who?.where === 'net'; }
+  private get link(): Link | null { return (this.g as any).link ?? null; }
+  /**
+   * What only he knows, said by his own copy many times a second: feet and speed, heading, pitch, how far he leans; grounded 1, low 2, aims 4, torch on 8; shots he has fired; how often he was put
+   * somewhere. In a vehicle that is told by itself, and here is only where he looks.
+   */
+  static readonly SHAPE: Shape = { pos: [0, 1, 2], vel: [3, 4, 5], angles: [6, 7], steps: [9, 10], area: 11 };
+  take(): number[] { const p = this.position, v = this.velocity; return [p.x, p.y, p.z, v.x, v.y, v.z, this.heading, this.pitch, this.leant, (this.grounded ? 1 : 0) | (this.crouching ? 2 : 0) | (this.aiming ? 4 : 0) | (this.torch.on ? 8 : 0), this.shots, this.warps.facts()[0]]; }
+  give(n: readonly number[]): void {
+    if (n[11] !== this.warps.facts()[0]) return; // said before he was put where he is now
+    const f = n[9]!; if (!this.vehicle) { this.position.set(n[0]!, n[1]!, n[2]!); this.velocity.set(n[3]!, n[4]!, n[5]!); this.heading = n[6]!; } this.pitch = n[7]!; this.leant = n[8]!; this.grounded = !!(f & 1); this.crouching = !!(f & 2); this.aiming = !!(f & 4); this.torch.on = !!(f & 8); this.due += Math.max(0, Math.min(6, n[10]! - this.shots)); this.shots = n[10]!;
+  }
+  /** Shots he has fired since the run began, counted by his hands; and those of a far one that have not been seen here yet. @internal */
+  shots = 0; due = 0;
+  /** What he alone decides and changes seldom: what is in his hands, and the movements of his body that somebody has asked for. */
+  facts() { const w = (this.g as any).made?.get('weapons'), me = this.figure as Person & { facts?(): { act: any; over: any } } | null, m = me?.facts?.(), c = w?.current as { id: string; rounds: number; spare: number } | null | undefined; return { hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50, act: m?.act ?? null, over: m?.over ?? null }; }
+  learn(f: ReturnType<Player['facts']>): void {
+    const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand); if (!this.vehicle && this.alive) (this.figure as any)?.moves?.(f.act, f.over, was);
+  }
+  private heardOf: ReturnType<Player['facts']> | null = null;
+  /** What the rules have made of him, said by the copy that decides: to all others, his own included. */
+  fate() { const s = this.who; return { health: Math.round(this.health * 100) / 100, frozen: this.frozen ? 1 : 0, out: s?.out ?? null, rides: this.vehicle ? this.things!.of(this.vehicle) : 0, blows: this.blows.facts(), warps: this.warps.facts(), arms: this.arms.facts() }; }
+  accept(f: ReturnType<Player['fate']>): void {
+    this.frozen = !!f.frozen; const put = this.warps.learn(f.warps), car = f.rides ? this.things!.get<Vehicle>('vehicle', f.rides) : null;
+    if (car && car !== this.vehicle) { const b = this.boarding.get(car); if (b) this.enter(b); else if ('flight' in car) this.fly(car); else this.drive(car); } else if (!car && this.vehicle) { const at = put.pop() ?? this.warps.facts()[1].at(-1) ?? [this.position.x, this.position.y, this.position.z, this.heading], b = this.boarding.get(this.vehicle); if (b) this.stepOut(b, new Vector3(at[0], at[1], at[2]), at[3]!); else this.walk({ at: [at[0]!, at[1]!, at[2]!], facing: at[3] }); this.warps.learn(f.warps); }
+    else for (const [x, y, z, h] of put) this.put([x!, y!, z!], h);
+    for (const a of this.arms.learn(f.arms)) { (this.g.weapons as any).give(...a); this.arms.learn(f.arms); }
+    for (const [d, x, y, z] of this.blows.learn(f.blows)) if (this.alive) this.suffers(d!, x === undefined ? undefined : new Vector3(x, y, z)); this.health = f.health;
+    if (f.out !== null && this.who && this.who.out === null) (this.g as any).root.out(this, f.out);
+  }
+  private get things(): Things | null { return (this.g as any).things ?? null; }
+  private readonly blows = new Tally<number[]>();
+  private readonly warps = new Tally<number[]>();
+  /** Guns and tools the game has handed out: `g.weapons.give` of his. @internal */
+  readonly arms = new Tally<[string | null, { rounds?: number; spare?: number }?]>();
+  /** Uses the thing with this number, for somebody on another copy, if he is near enough and it can be used. `late`: metres he may have walked on meanwhile. @internal */
+  usesThing(n: number, late: number): boolean {
+    const u = this.things?.get<Usable>('use', n), w = u?.what as any; if (!u || !this.alive || this.frozen || (u.for && u.for !== this) || (u.when && !u.when(this))) return false;
+    const p = w instanceof Vector3 ? w : w.isObject3D ? (w.parent ? w.getWorldPosition(new Vector3()) : null) : w.position; if (!p || Math.hypot(p.x - this.position.x, p.z - this.position.z) > u.reach + late) return false; this.fire(u); return true;
+  }
+  /** Out of what he drives. @internal */
+  leaves(): boolean { const b = this.vehicle && this.boarding.get(this.vehicle); if (!b || Math.abs((b.v as any).speed) > 2.5 || !this.alight(b)) return false; this.g.log(`used: ${b.out}`); return true; }
+  /** One step of somebody who sits at another machine: his body goes where he has been said to be. */
+  private shown(dt: number): void {
+    this.fear = Math.max(0, this.fear - dt * 0.045); if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; }
+    if (this.vehicle) { this.leant = 0; this.position.copy(this.vehicle.position); this.heading = this.vehicle.heading; if (this.person) this.person.object.visible = true; }
+    else if (this.mode === 'walk') {
+      const h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h), side = this.leant * 0.2, me = this.figure as any, v = this.speed; if (me?.body?.lean) me.body.lean[1] = -0.5 * this.leant;
+      (me as Puppet | null)?.drive?.({ position: from.set(this.position.x + c * side, this.position.y, this.position.z + s * side), heading: this.heading, pitch: this.pitch, velocity: this.velocity, crouch: this.crouching ? 1 : 0, grounded: this.grounded, aiming: this.aiming }, dt);
+      if (this.grounded && v > 0.4) { this.stride += v * dt; const len = 0.62 + 0.19 * v; if (this.stride > len) { this.stride -= len; this.surface = this.g.world.ground(this.position.x, this.position.z, this.position.y + 0.3).surface; this.g.sound.contact('step', this.surface, this.position, (this.crouching ? 0.25 : 0.4) + v * 0.11); } }
+    }
+    this.locate();
+  }
+
   step(dt: number): void {
+    if (this.far) { this.shown(dt); return; }
     this.fear = Math.max(0, this.fear - dt * 0.045);
     this.since += dt;
     if (this.o.heals > 0 && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt);
@@ -422,7 +490,7 @@ export class Player implements PlayerPart {
     // Wedged between furniture: whoever pushes for a while and has no way out in any direction climbs over what is low enough.
     this.wedged = wish > 0.6 && Math.hypot(this.position.x - x0, this.position.z - z0) < 0.12 * dt ? this.wedged + dt : Math.max(0, this.wedged - dt * 3); if (this.wedged > 1.4) { this.wedged = 0; this.unwedge(Math.atan2(wx, -wz)); }
     this.bend(can && this.grounded && !wantsRun ? clamp((have('lean') ? i.value('lean') : 0) || this.wish, -1, 1) : 0, dt);
-    if (r.fell > 3.2) { this.g.cam.shake(Math.min(3, r.fell / 4)); this.g.sound.contact('hit', r.surface, this.position, Math.min(1, r.fell / 9)); if (r.fell > 8) this.hurt((r.fell - 8) * 14); }
+    if (r.fell > 3.2) { this.g.cam.shake(Math.min(3, r.fell / 4)); this.g.sound.contact('hit', r.surface, this.position, Math.min(1, r.fell / 9)); if (r.fell > 8) this.harms((r.fell - 8) * 14); }
     if (this.position.y < -200) fail('player', 'fell out of the world', 'there is no ground under the player: add some with g.place or g.world.add before g.player.walk, or start at another place.');
     const v = this.speed;
     if (this.grounded && v > 0.4) { this.stride += v * dt; const len = 0.62 + 0.19 * v; if (this.stride > len) { this.stride -= len; this.g.sound.contact('step', this.surface, this.position, (this.crouching ? 0.25 : 0.4) + v * 0.11); } }
@@ -518,9 +586,11 @@ export class Player implements PlayerPart {
     return (own.free = [0.05, 0.3, 0.7].some((up) => { to.copy(p); to.y += up; dir.subVectors(to, eye); const l = dir.length(); return !this.g.world.ray(eye, dir.multiplyScalar(1 / l), l - Math.min(0.45, l * 0.4), { people: false, vehicles: false, ignore: skip }); }));
   }
   private spent = false;
+  /** He has hurt himself. */
+  private harms(damage: number): void { if ((this.g as any).follows) this.link!.ask('hurt', this.n, damage); else this.hurt(damage); }
   private fire(u: Usable): void {
     if (this.filmed) { const w = u.what as any, p = w instanceof Vector3 ? w : w.isObject3D ? w.getWorldPosition(new Vector3()) : w.position; this.turnTo = Math.atan2(p.x - this.position.x, -(p.z - this.position.z)) / RAD; }
-    this.g.log(`used: ${u.label}`); this.g.input.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); u.use(this); }
+    this.g.log(`used: ${u.label}`); this.g.input.rumble({ strong: 0.15, weak: 0.3, seconds: 0.06 }); if ((this.g as any).follows) this.link!.ask('use', this.n, this.things!.of(u)); else u.use(this); }
   /** What the prompt is about right now. */
   get atHand(): string | null { return this.focus?.label ?? this.leaving; }
 }

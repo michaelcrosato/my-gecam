@@ -65,6 +65,10 @@ export class Lamp extends Object3D {
     const l = 0.2126 * this.tint.r + 0.7152 * this.tint.g + 0.0722 * this.tint.b;
     this.tint.multiplyScalar(1 / Math.max(0.02, l));
   }
+  /** For another copy of the run (core/link.ts): switch, dimmer and flicker. A picture tube or a fire dances by itself on every copy. */
+  dances = false;
+  facts(): [on: 0 | 1, level: number, flicker: number] { return [this.on ? 1 : 0, this.dances ? 1 : Math.round(this.level * 50) / 50, Math.round(this.flicker * 50) / 50]; }
+  learn([on, level, flicker]: [number, number, number]): void { this.on = !!on; if (!this.dances) this.level = level; this.flicker = flicker; }
   /** What its bulb or tube glows with at full power; the list of lamps dims it. */
   glow: { mesh: { material: { emissiveIntensity: number } }; rated: number } | null = null;
   /** Points the beam (it runs along -Z) at a place of the world. */

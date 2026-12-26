@@ -1,6 +1,7 @@
 import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three/webgpu';
 import type { Done, Game } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
+import { follows, numbered, type Shape, Tally } from '../../core/link.ts';
 import { playersOf, wearerOf } from '../../core/seats.ts';
 import type { Look } from './look.ts';
 import { Builder, type V3 } from './mesh.ts';
@@ -66,6 +67,8 @@ export function leaf(b: Builder, look: Look, style: DoorStyle, w: number, h: num
 }
 
 interface Body { readonly position: Vector3 }
+type Noise = 'open' | 'creak' | 'close' | 'slam' | 'try' | 'knock' | 'kick' | 'burst' | 'slam in';
+const NOISES = { open: 'door_open_wood', creak: 'door_open_creak', close: 'door_close_wood', slam: 'door_slam' } as const;
 let hidden: MeshBasicMaterial | null = null;
 const V1 = new Vector3(), V2 = new Vector3();
 /** From the middle of a door to where one stands on either side: furniture keeps clear of a body there. */
@@ -120,7 +123,7 @@ export class Door {
     this.angle = this.from = this.to = s.locked ? 0 : (s.open ?? 0) * 92;
     this.pose();
     this.object.updateWorldMatrix(true, true);
-    g.world.add(solid, { solid: 'mesh', moves: true, surface: s.style === 'metal' ? 'metal' : 'wood' });
+    g.world.add(solid, { solid: 'mesh', moves: true, surface: s.style === 'metal' ? 'metal' : 'wood' }); numbered(g, 'door', this);
     const mid = new Vector3(o.at[0] + Math.cos(o.yaw) * (o.width / 2), o.at[1], o.at[2] - Math.sin(o.yaw) * (o.width / 2)), n = new Vector3(...o.across);
     this.position.copy(o.root.localToWorld(mid.clone()));
     this.sides[0].copy(o.root.localToWorld(mid.clone().addScaledVector(n, -SIDE))); this.sides[1].copy(o.root.localToWorld(mid.clone().addScaledVector(n, SIDE)));
@@ -160,30 +163,42 @@ export class Door {
   /** Opens it over some seconds; `share` 1 is wide open. A locked door only rattles. */
   open(seconds = 1.1, share = 1): Done {
     if (this.locked) { this.try(); this.g.log(`door.open(): it is locked and stays shut (set door.locked = false first, or kick() it)`); return { done: true }; }
-    sfx(this.g, seconds > 1.6 ? 'door_open_creak' : 'door_open_wood', this.position);
+    this.noise(seconds > 1.6 ? 'creak' : 'open');
     return this.go(this.max * share, seconds);
   }
-  close(seconds = 0.9): Done { sfx(this.g, seconds < 0.35 ? 'door_slam' : 'door_close_wood', this.position); return this.go(0, seconds); }
+  close(seconds = 0.9): Done { this.noise(seconds < 0.35 ? 'slam' : 'close'); return this.go(0, seconds); }
   toggle(): Done { return this.angle > 8 ? this.close() : this.open(); }
   /** Rattles the handle of a locked door. */
-  try(): void { this.rattle = 0.5; sfx(this.g, 'door_handle', this.position); }
-  knock(): void { sfx(this.g, 'knock_door', this.position); maybe(() => this.g.sound.contact('hit', 'wood', this.position, 0.5)); }
+  try(): void { this.noise('try'); }
+  knock(): void { this.noise('knock'); }
   /** One kick. True when the door has burst open. */
   kick(): boolean {
-    this.g.cam.shake(1.1);
-    sfx(this.g, 'knock_pound', this.position, 1.4); maybe(() => this.g.sound.contact('hit', 'wood', this.position, 1));
-    if (this.strength <= 0 && this.locked) { this.rattle = 0.5; return false; }
-    if (this.locked && (this.hold = Math.max(0, this.hold - 1)) > 0) { this.rattle = 0.5; return false; }
-    const at = this.object.localToWorld(new Vector3(this.width - 0.03, 1, 0));
-    maybe(() => { this.g.fx.burst('splinters', at, { size: 0.5 }); this.g.fx.burst('dust', at, { size: 0.6 }); });
-    if (this.locked) this.broken = true;
+    if ((this.strength <= 0 && this.locked) || (this.locked && (this.hold = Math.max(0, this.hold - 1)) > 0)) { this.noise('kick'); return false; }
+    this.noise('burst'); if (this.locked) this.broken = true;
     this.locked = false; this.burst = 1;
-    sfx(this.g, 'door_slam', this.position, 1.5);
+    this.noise('slam in');
     this.go(this.max, 0.22);
     return true;
   }
+  // ---- on another copy of the run (core/link.ts)
+  /** Degrees it stands open. */
+  static readonly SHAPE: Shape = { pos: [], vel: [], angles: [], steps: [] };
+  take(): number[] { return [this.angle]; }
+  give(n: readonly number[]): void { this.angle = this.from = this.to = Math.max(0, n[0]!); this.t = 1; this.burst = 0; this.pose(); }
+  /** What was heard of it, in this order. */
+  private readonly did = new Tally<Noise>();
+  facts() { return { did: this.did.facts(), locked: this.bolt ? 1 : 0, broken: this.broken ? 1 : 0, holds: this.hold }; }
+  learn(f: ReturnType<Door['facts']>): void { for (const x of this.did.learn(f.did)) this.heard(x); this.bolt = !!f.locked; this.broken = !!f.broken; this.hold = f.holds; }
+  private noise(x: Noise): void { this.did.add(x); this.heard(x); }
+  private heard(x: Noise): void {
+    const p = this.position; if (x === 'try') { this.rattle = 0.5; sfx(this.g, 'door_handle', p); return; } if (x === 'knock') { sfx(this.g, 'knock_door', p); maybe(() => this.g.sound.contact('hit', 'wood', p, 0.5)); return; }
+    if (x === 'kick' || x === 'burst') { this.g.cam.shake(1.1); sfx(this.g, 'knock_pound', p, 1.4); maybe(() => this.g.sound.contact('hit', 'wood', p, 1)); if (x === 'kick') { this.rattle = 0.5; return; } const at = this.object.localToWorld(new Vector3(this.width - 0.03, 1, 0)); maybe(() => { this.g.fx.burst('splinters', at, { size: 0.5 }); this.g.fx.burst('dust', at, { size: 0.6 }); }); return; }
+    if (x === 'slam in') { sfx(this.g, 'door_slam', p, 1.5); return; } sfx(this.g, NOISES[x], p);
+  }
+
   step(dt: number): void {
     if (this.rattle > 0) { this.rattle = Math.max(0, this.rattle - dt * 1.6); this.pose(); }
+    if (follows(this.g)) return; // it stands where it is said to stand
     if (this.t >= 1) { this.giveWay(dt); return; }
     const opens = this.to > this.from && !this.burst, inWay = opens && this.retreat();
     const t = Math.min(1, this.t + dt / this.seconds), e = this.burst ? t : t * t * (3 - 2 * t), next = this.from + (this.to - this.from) * e;
