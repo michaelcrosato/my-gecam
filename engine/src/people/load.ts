@@ -44,6 +44,10 @@ async function halve(t: Texture): Promise<void> {
   t.image = await createImageBitmap(i, { resizeWidth: i.width >> 1, resizeHeight: i.height >> 1, resizeQuality: 'medium', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); t.needsUpdate = true; i.close?.();
 }
 
+/** Where the eyes are, from the joint of the head, and how large that head is beside a grown-up's: what a recorder must know that hides it. */
+export function eyesOf(p: Pick<Prototype, 'rest'>): { eyes: Vector3; size: number } { const r = p.rest, a = J.leftEye * 3, b = J.rightEye * 3, eyes = new Vector3((r[a] + r[b]) / 2, (r[a + 1] + r[b + 1]) / 2, (r[a + 2] + r[b + 2]) / 2); return { eyes, size: eyes.z / 0.086 }; }
+/** A creature has nobody's face, and who wears a mask has hidden his own. */
+export const secret = (p: Pick<Prototype, 'item'>): boolean => p.item.data?.eyes === undefined && !p.item.data?.masked;
 /** Parts that belong to a face, if somebody wants it hidden. */
 export const FACE = /^(head|eyes|hair|glasses)$/;
 let gltf: GLTFLoader | null = null;

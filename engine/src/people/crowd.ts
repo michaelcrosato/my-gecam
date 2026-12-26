@@ -1,4 +1,4 @@
-import { BufferAttribute, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NearestFilter, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
+import { BufferAttribute, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardNodeMaterial, NearestFilter, Object3D, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Area, Game } from '../contract.ts';
 import type { Random } from '../core/random.ts';
@@ -8,7 +8,7 @@ import type { Clip } from './clips.ts';
 import { elbowRoom } from './elbows.ts';
 import { onThing, vehicleAt } from './footing.ts';
 import type { Prototype } from './load.ts';
-import { matrices, skinned } from './load.ts';
+import { eyesOf, FACE, matrices, secret, skinned } from './load.ts';
 import { ALL, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, type Dye, forRays, grain } from './look.ts';
@@ -25,7 +25,7 @@ const PER = 10;
 const NEAR = 24, LARGE = 42;
 interface Motion { base: number; rows: number; seconds: number; length: number }
 export type CrowdDoing = 'walk' | 'stand' | 'cheer' | 'sit';
-interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number }
+interface Member { x: number; y: number; z: number; h: number; size: number; motion: Motion; phase: number; speed: number; want: number; /** Blobs that stand in for him right now, and whether they did in the last picture. */ soft: Blobs | null; share: number; /** Carries his head for recorders, while he is so near that his face could be told from others. */ known: Object3D | null; dye: Dye; was: Motion; wasPhase: number; fade: number; goalX: number; goalZ: number; wait: number; look: number; kind: Kind; slot: number; rest: Motion; walk: Motion; run: Motion; ground: number; flee: number }
 interface Kind { proto: Prototype; members: Member[]; data: Float32Array; tex: DataTexture; shadow: InstancedMesh; table: Table; near: Blobs[] }
 interface Table { tex: DataTexture; motions: Map<string, Motion> }
 
@@ -91,7 +91,7 @@ export class Crowd {
       const data = new Float32Array(list.length * PER * 4), kind: Kind = { proto, members: [], data, tex: floats(data, PER, list.length), table: tb, shadow: null as any, near: [] };
       list.forEach((s, slot) => {
         const p = spots[s], calm = names.filter((n) => !/talk|listen/.test(n)), group = names.filter((n) => /talk/.test(n)), hears = names.filter((n) => /listen/.test(n)), rest = tb.motions.get(p.role === 'talk' && group.length ? r.pick(group) : p.role === 'hear' && hears.length ? r.pick(hears) : r.pick(calm))!;
-        const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, soft: null, share: 0, dye: null as any };
+        const m: Member = { x: p.x, y: p.y, z: p.z, h: p.h, size: r.range(0.94, 1.05), motion: rest, rest, walk: tb.motions.get(r.chance(0.7) ? gaits[0] : gaits[2])!, run: tb.motions.get(gaits[1])!, phase: r.next(), speed: 0, want: 0, was: rest, wasPhase: 0, fade: 0, goalX: p.x, goalZ: p.z, wait: o.doing === 'walk' ? r.range(0, 3) : 1e9, look: p.h, kind, slot, ground: p.y, flee: 0, soft: null, share: 0, known: null, dye: null as any };
         kind.members.push(m); this.members.push(m);
         const d = (m.dye = dress(proto.wear, proto.dye, r, slot === 0)); d.forEach((v, i) => v.toArray(data, (slot * PER + 4 + i) * 4));
       });
@@ -114,7 +114,7 @@ export class Crowd {
     const { shape, ranges, names, maps, orm } = k.proto.far, s: Shape = { ...shape, J: shape.J.map((j) => MAIN_OF[j]) };
     names.forEach((name, i) => {
       const g = geometryOf(s), all = g.index!.array.slice(ranges[i][0], ranges[i][0] + ranges[i][1]); g.setIndex(new BufferAttribute(all as any, 1)); g.boundingSphere = new Sphere(new Vector3(), 1e6);
-      const m = new Mesh(g, material(k, maps[i], name === 'body' ? orm[i] : null, name === 'body', name === 'hair', !!k.proto.blobs)); (m as any).count = k.members.length; m.frustumCulled = false; m.userData.rays = false; m.userData.solid = false; m.name = `crowd ${name}`; this.object.add(m);
+      const look = material(k, maps[i], name === 'body' ? orm[i] : null, name === 'body', name === 'hair', !!k.proto.blobs), m = new Mesh(g, look); if (FACE.test(name) && secret(k.proto)) look.userData.surface = { ...look.userData.surface, face: true }; (m as any).count = k.members.length; m.frustumCulled = false; m.userData.rays = false; m.userData.solid = false; m.name = `crowd ${name}`; this.object.add(m);
     });
     // For shadows and mirrors a stiff figure per member is enough.
     const sk = new Skeleton80(k.proto.rest), t = k.table.tex.image.data as unknown as Float32Array, row = k.members[0].rest.base, M = new Float32Array(N * 16); for (let j = 0; j < N; j++) for (let a = 0; a < 3; a++) for (let b = 0; b < 4; b++) M[j * 16 + b * 4 + a] = t[(row * WIDE + MAIN_OF[j] * 3 + a) * 4 + b]; void sk;
@@ -180,8 +180,23 @@ export class Crowd {
     for (let j = 0; j < ALL; j++) { const k = MAIN_OF[j < N ? j : j === TIP ? J.head : LATE[j - TIP - 1]] * 12, o = j * 16; for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) { const e = k + r * 4 + c; let v = d[a0 + e] * (1 - t) + d[a1 + e] * t; if (w > 0.001) v += (d[b0 + e] * (1 - bt) + d[b1 + e] * bt - v) * w; b.now[o + c * 4 + r] = v; } }
     MAIN.forEach((j, i) => { const o = j * 16, x = at[j * 3], y = at[j * 3 + 1], z = at[j * 3 + 2]; for (let r = 0; r < 3; r++) b.points[i * 3 + r] = b.now[o + r] * x + b.now[o + 4 + r] * y + b.now[o + 8 + r] * z + b.now[o + 12 + r]; });
   }
+  /** Recorders hide the faces of whoever is near enough for it, of the largest in any lens first. */
+  private meet(): void {
+    const e = this.g.engine, list: { m: Member; tall: number }[] = [], lenses = [e.view, ...e.extra.filter((x) => x.on).map((x) => x.view)].map((v) => ({ c: v.camera.matrixWorld.elements, P: v.camera.projectionMatrix.elements, lines: v.shape.lines }));
+    if (e.faces !== 'shown') for (const m of this.members) { if (!secret(m.kind.proto)) continue; let tall = 0; for (const { c, P, lines } of lenses) { const x = m.x - c[12], y = m.y + 1.5 - c[13], z = m.z - c[14], d = -(c[8] * x + c[9] * y + c[10] * z); if (d > 0.1 && Math.abs(c[0] * x + c[1] * y + c[2] * z) * P[0] < d * 1.1 + 0.5) tall = Math.max(tall, (0.1 * lines * P[5]) / d); } if (tall > 7) list.push({ m, tall }); }
+    if (list.length > 16) { list.sort((a, b) => b.tall - a.tall); list.length = 16; } const now = new Set(list.map((l) => l.m)); for (const m of this.members) if (m.known) m.known.visible = now.has(m);
+    for (const { m } of list) {
+      if (!m.known) { m.known = new Object3D(); m.known.name = 'head'; m.known.userData = { solid: false, head: { joint: new Matrix4(), ...eyesOf(m.kind.proto), hidden: true } }; this.object.add(m.known); }
+      const M = this.poses(m, MAIN.indexOf(J.head)), J4 = m.known.userData.head.joint as Matrix4; X.compose(a.set(m.x, m.y, m.z), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.size)); J4.set(M[0], M[1], M[2], M[3], M[4], M[5], M[6], M[7], M[8], M[9], M[10], M[11], 0, 0, 0, 1).premultiply(X).multiply(X.copy(m.kind.proto.inverses[J.head]).invert());
+    }
+  }
+  /** Joint number `k` of a member (of `MAIN`) out of the table of poses, three rows of four numbers. */
+  private poses(m: Member, k: number): number[] {
+    const d = m.kind.table.tex.image.data as unknown as Float32Array, one = (q: Motion, phase: number, i: number): number => { const f = (phase - Math.floor(phase)) * q.rows, r = Math.floor(f), t = f - r, o = k * 12 + i; return d[(q.base + (r % q.rows)) * WIDE * 4 + o] * (1 - t) + d[(q.base + ((r + 1) % q.rows)) * WIDE * 4 + o] * t; }, w = m.fade * m.fade * (3 - 2 * m.fade);
+    return Array.from({ length: 12 }, (_, i) => { const v = one(m.motion, m.phase, i); return w > 0.001 ? v + (one(m.was, m.wasPhase, i) - v) * w : v; });
+  }
   frame(): void {
-    this.approach();
+    this.approach(); this.meet();
     for (const k of this.kinds) {
       const d = k.data; let moved = false;
       for (const m of k.members) { const o = m.slot * PER * 4; for (let i = 0; i < 8; i++) d[o + 8 + i] = d[o + i]; moved ||= d[o] !== m.x || d[o + 2] !== m.z || d[o + 3] !== m.h || !this.ready; d[o] = m.x; d[o + 1] = m.y; d[o + 2] = m.z; d[o + 3] = m.h; d[o + 4] = m.motion.base; d[o + 5] = m.motion.rows; d[o + 6] = m.phase - Math.floor(m.phase); d[o + 7] = m.size; for (let i = 0; i < 4; i++) d[o + 32 + i] = d[o + 28 + i]; d[o + 28] = m.was.base; d[o + 29] = m.was.rows; d[o + 30] = m.wasPhase - Math.floor(m.wasPhase); d[o + 31] = m.fade * m.fade * (3 - 2 * m.fade); d[o + 36] = m.share; if (moved) k.shadow.setMatrixAt(m.slot, X.compose(a.set(m.x, m.y, m.z), Q.setFromAxisAngle(UP, m.h), b.setScalar(m.size))); }

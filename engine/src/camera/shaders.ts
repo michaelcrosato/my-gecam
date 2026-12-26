@@ -3,8 +3,9 @@
  *   dof -> blur (shutter) -> glare (lens scatter) -> expose (lens geometry, iris) -> columns (CCD smear)
  *   -> electronics (sensor noise, white balance, knee, gamma) -> field (interlace, detail circuit, burned-in text)
  *   -> tape (time base, FM luma, colour-under chroma, dropouts) -> playback (comb filter, deinterlace) -> present
- * Film replaces electronics/field/tape with `film`.
+ * Film replaces electronics/field/tape with `film`. Faces are hidden in `field`, on film before it is developed: see faces.ts.
  */
+import { COVERED } from './faces.ts';
 
 export const NOISE = /* wgsl */ `
 fn pcg3(p: vec3u) -> vec3u {
@@ -304,7 +305,10 @@ ${u}
 @group(0) @binding(2) var titles: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var inset: texture_2d<f32>;
+@group(0) @binding(5) var<uniform> F: Windows;
+@group(0) @binding(6) var<storage, read> level: array<f32>;
 ${YUV}
+${COVERED('video', 'toYuv(vec3f(0.41, 0.47, 0.59))')}
 fn row(x: i32, j: i32) -> vec3f {
   let size = vec2i(textureDimensions(video));
   let r = clamp(2 * j + i32(U.parity), 0, size.y - 1); let q = clamp(x, 0, size.x - 1);
@@ -319,6 +323,7 @@ fn core(d: f32) -> f32 { return sign(d) * min(max(abs(d) - U.coring, 0.0), U.det
   let h = c.x - 0.5 * (row(x - k, j).x + row(x + k, j).x);
   let v = c.x - 0.5 * (row(x, j - 1).x + row(x, j + 1).x);
   c.x = clamp(c.x + core(h) * U.detailH + core(v) * U.detailV, 0.0, U.whiteClip);
+  c = hidden(vec2f(f32(x) + 0.5, f32(2 * j + i32(U.parity)) + 0.5), c); // faces that television would not show
   // Second picture, mixed in before the tape: a white line round it, slightly soft like any wipe generator's.
   let uv = vec2f(f32(x) + 0.5, f32(2 * j + i32(U.parity)) + 0.5) / vec2f(textureDimensions(video));
   if (U.inset.z > U.inset.x) {

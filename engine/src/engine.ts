@@ -1,4 +1,5 @@
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
+import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
 import { fail } from './core/errors.ts';
@@ -65,6 +66,8 @@ export class Engine {
   wet = 0;
   /** Hot air over the ground, 0..1: far things swim in a long lens, far roads mirror the sky. */
   heat = 0;
+  /** How recorders hide the faces of people who have not signed. */
+  faces: Hides = 'blocks';
   view!: View;
   readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
   /** Extra cameras: insets, monitors. Drawn after the main one, each as often as `every` says. */
@@ -168,7 +171,7 @@ export class Engine {
     this.rays.commit();
     this.lamps.update(this.scene, this.time, this.eye.position);
     r.updateFrame?.(dt);
-    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, blobs: this.blobs, wet: this.wet, heat: this.heat };
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, blobs: this.blobs, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat };
     waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     for (const x of this.extra) if (x.on && this.view.index % x.every === 0) waits.push(x.view.record(world, x.eye.position, x.eye.quaternion, dt * x.every, this.time, rand).settled);
     if (!this.view.settling) this.show();
@@ -244,7 +247,7 @@ export class Engine {
     this.air = { ...CLEAR_AIR };
     this.sky.backdrop = null; this.sky.flash = 0; this.sky.drift[0] = this.sky.drift[1] = 0;
     this.wet = 0;
-    this.heat = 0;
+    this.heat = 0; this.faces = 'blocks';
     this.rng = new Random(seed); this.dice = this.rng.fork('camera');
     this.time = this.tick = 0; this.eye.position.set(0, 1.6, 0); this.eye.quaternion.identity();
     this.still = null;

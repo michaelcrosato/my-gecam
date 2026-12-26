@@ -1,5 +1,6 @@
 import { Matrix4, type Mesh, type Object3D, PerspectiveCamera, type Scene, type WebGPURenderer } from 'three/webgpu';
 import { Electronics } from '../camera/electronics.ts';
+import type { Head, Hides } from '../camera/faces.ts';
 import { bendOf, detailOf, marginOf, pixelsOf, type Shape, type Slopes, slopes, TV } from '../camera/frame.ts';
 import type { CameraModel } from '../camera/models.ts';
 import { Recorder, type Settings } from '../camera/recorder.ts';
@@ -16,7 +17,7 @@ import { SeeThrough, smoky } from './see-through.ts';
 
 /** Pixels of the light passes for a 4:3 picture, and how much work goes into each. */
 export interface Lit { size: readonly [number, number]; quality: LightQuality }
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; blobs?: BlobStore }
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; blobs?: BlobStore; /** Everybody's heads, and how those are hidden that must not be shown. */ heads?: readonly Head[]; faces?: Hides }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -140,7 +141,7 @@ export class View {
       lit = this.behind[0];
     }
     if (air.density > 0 || drew.haze) { this.air.apply(enc, shared, lit, this.lighting.motion, tex(this.layer.haze.texture), this.behind[1]); lit = this.behind[1]; }
-    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch }, s, this.index, time);
+    this.recorder.record(enc, { color: lit, motion: this.lighting.motion, overscan: this.overscan, preExposure: s.exposure, heat: world.heat ?? 0, pitch: this.pitch, faces: world.heads && { heads: world.heads, as: world.faces ?? 'blocks', camera: this.camera, ids: tex(this.gbuffer.id), mats: world.table.buffer } }, s, this.index, time);
     const back = this.recorder.readMeter(enc, this.index), stamps = this.gpu.resolveTimings(enc);
     q.submit([enc.finish()]);
     stamps?.();

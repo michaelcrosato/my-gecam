@@ -7,7 +7,7 @@ import { elbowRoom } from './elbows.ts';
 import { Face } from './face.ts';
 import { Gait } from './gait.ts';
 import { grimace } from './grimace.ts';
-import { FACE, type Prototype, SOLID, standIn, TIPS } from './load.ts';
+import { eyesOf, FACE, type Prototype, secret, SOLID, standIn, TIPS } from './load.ts';
 import { ALL, LATE, TIP } from './blobs.ts';
 import { Blobs } from '../render/blobs.ts';
 import { blobLooks, dress, faceLook, forRays, PLAIN } from './look.ts';
@@ -202,7 +202,7 @@ export class Body {
     this.root.name = proto.id;
     for (let i = 0; i < N; i++) { const b = new Bone(); b.name = JOINTS[i]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; if (PARENT[i] >= 0) this.bones[PARENT[i]].add(b); this.bones.push(b); }
     this.skeleton = new Bones(this.bones, proto.inverses);
-    const size = new Group(); size.scale.set(...this.scale); this.root.add(size);
+    const size = new Group(); size.scale.set(...this.scale); this.root.add(size); size.userData.head = this.head = { joint: this.bones[J.head].matrixWorld, ...eyesOf(proto), hidden: true };
     const dye = dress(proto.wear, proto.dye, r.fork('clothes'), original), id = new Matrix4();
     const room = new Box3(new Vector3(-0.3, 0, -0.22), new Vector3(0.3, proto.height, 0.24)); // for whoever asks how big a person is
     for (const p of proto.parts) {
@@ -217,14 +217,16 @@ export class Body {
     // Its bones have no parents on purpose: the ray world joins small pieces to the parent, and then forearms would not bend.
     const solid = SOLID.map((j) => { const b = new Bone(); b.name = JOINTS[j]; b.matrixAutoUpdate = b.matrixWorldAutoUpdate = false; b.matrixWorld = this.bones[j].matrixWorld; return b; });
     const shadow = new SkinnedMesh(rays.geometry, mats as any); shadow.name = 'rays'; shadow.bindMode = DetachedBindMode; shadow.bind(new Skeleton(solid, rays.inverses), id); shadow.boundingSphere = rays.geometry.boundingSphere!; shadow.boundingBox = room; shadow.userData.solid = false; size.add(shadow);
+    this.masked = secret(proto);
   }
   /**
-   * Is this a face that television would hide? Then its head has rows of its own in the material table, with `FLAG.face`, and whoever hides faces finds every pixel of it in the G-buffer's
-   * ids. All are, until somebody says otherwise.
+   * Is this a face that television would hide? Then its head has rows of its own in the material table, with `FLAG.face`, and whoever hides faces (camera/faces.ts) finds every pixel of it
+   * in the G-buffer's ids. All are, until somebody says otherwise; only creatures and masks are not.
    */
   get masked(): boolean { return this.hides; }
-  set masked(on: boolean) { if (on === this.hides) return; this.hides = on; if (this.blobs) this.blobs.looks = blobLooks(on); this.meshes.forEach((m, i) => { if (FACE.test(m.name)) m.material = faceLook(this.proto.parts[i].material, on); }); }
+  set masked(on: boolean) { if (on === this.hides) return; this.hides = on; this.head.hidden = on; if (this.blobs) this.blobs.looks = blobLooks(on); this.meshes.forEach((m, i) => { if (FACE.test(m.name)) m.material = faceLook(this.proto.parts[i].material, on); }); }
   private hides = true;
+  private head!: { joint: Matrix4; eyes: Vector3; size: number; hidden: boolean };
   private average(dye: readonly { x: number; y: number; z: number; w: number }[]): [number, number, number] {
     const d = this.proto.dye!, out: [number, number, number] = [0, 0, 0]; let W = 0;
     for (let k = 0; k < 3; k++) { const m = d.mean[k], s = d.share[k + 1]; if (!m || !s) continue; const l = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2], t = [dye[k].x, dye[k].y, dye[k].z]; for (let i = 0; i < 3; i++) out[i] += (s * (l + (m[i] - l) * dye[k].w) * t[i]) / Math.max(0.004, m[i]); W += s; }

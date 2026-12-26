@@ -28,7 +28,7 @@ const NONE = { r: 0, g: 0, b: 0 };
 /** How a material stops traced light, as the flags of its triangles: 1 always .. for cut-outs and nets the share they stop. What glows by itself lets a lamp inside it out. */
 export function blocks(m: Material): string { const a = m as any, s = m.userData.surface, e = a.emissive, glows = e && !a.emissiveMap && Math.max(e.r, e.g, e.b) * (a.emissiveIntensity ?? 1) >= 300; return `${s?.noShadow || glows ? 'n' : ''}${s?.lets ?? ''}/${m.alphaTest > 0 || a.alphaHash ? m.userData.cover ?? 0.5 : ''}`; }
 export const FLAG = { alpha: 1, skin: 2, noShadow: 4, lamp: 8, twoSided: 16, soft: 32, face: 64, fuzzy: 128 } as const;
-const ROW = 16; // floats per material
+export const ROW = 16; // floats per material
 const LAYER = 128; // hit textures are tiny: a bounce ray only needs the gist
 export const MATERIAL_WGSL = /* wgsl */ `
 struct Mat { color: vec3f, rough: f32, glow: vec3f, metal: f32, flags: u32, layer: i32, glowLayer: i32, retro: f32, thin: f32, sheen: f32, lacquer: f32, opacity: f32 }

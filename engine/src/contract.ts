@@ -130,6 +130,8 @@ export interface Person {
   readonly alive: boolean;
   readonly speed: number;
   readonly talking: boolean;
+  /** Has agreed to be shown: the tape leaves his face alone (`faces` in `game()` says how it hides the others). False unless you say so; creatures and masks need no leave. */
+  signed: boolean;
   /** Yours: what the game wants to remember about him, `dale.data.role = 'witness'`. The engine never looks at it. */
   data: Record<string, any>;
   /**
@@ -170,7 +172,7 @@ export interface PeoplePart extends System {
    * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person;
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string; signed?: boolean }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
@@ -221,6 +223,8 @@ export interface CamPart extends System {
   /** Lets go of it: it falls, bounces, comes to rest on its side and goes on recording. `held` picks it up again. Happens by itself when a player dies who carries or wears it. */
   drop(o?: { push?: [number, number, number] }): void;
   readonly dropped: boolean;
+  /** How the tape hides faces from now on, as `faces` in `game()`: 'blocks', 'soft', 'dot', 'bar' or 'shown'. */
+  faces: 'blocks' | 'soft' | 'dot' | 'bar' | 'shown';
   /** Lens cap on: black and noise on the tape, the sound goes on. */
   capped: boolean;
   /** Bolted to something that moves. `at` is a mount name of a vehicle or a point in the object's own space. */
@@ -568,6 +572,11 @@ export interface GameSpec<S> {
   seed?: number | 'each run';
   /** Which machine records it. Default 'vhs'. */
   camera?: CameraId | CameraModel;
+  /**
+   * How the tape hides the faces of people who have not `signed`, the way television did it: 'blocks' (the usual; home and local stations), 'soft' (the oval of the American networks and
+   * police programmes), 'dot', 'bar' over the eyes, or 'shown'. It follows every head by itself, also in insets and saved clips. Change it later with `g.cam.faces`.
+   */
+  faces?: 'blocks' | 'soft' | 'dot' | 'bar' | 'shown';
   /** Clock on the tape: '1994-10-21 23:48'. Also decides sun, moon and stars. */
   date?: string;
   /** Latitude and longitude, for the sun. Default Maryland. */

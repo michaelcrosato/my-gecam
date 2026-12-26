@@ -1,4 +1,6 @@
 import { type ComputePass, Gpu, type Uniforms } from '../gpu/gpu.ts';
+import type { PerspectiveCamera } from 'three/webgpu';
+import { Faces, type Head, type Hides } from './faces.ts';
 import { bendOf, type Shape, slopes, TV } from './frame.ts';
 import type { CameraModel } from './models.ts';
 import * as S from './shaders.ts';
@@ -14,6 +16,8 @@ export interface Take {
   /** Hot air over the ground, 0..1, and how far the camera looks up, in radians. */
   heat?: number;
   pitch?: number;
+  /** Whose faces are not to be shown, and how: the heads, the camera that sees them, the G-buffer's ids and the material table that says which of them are faces. */
+  faces?: { heads: readonly Head[]; as: Hides; camera: PerspectiveCamera; ids: GPUTexture; mats: GPUBuffer };
 }
 
 /** The camera's settings for one picture, decided by its own electronics. */
@@ -74,6 +78,7 @@ export class Recorder {
   private glareUp: GPUTexture[] = [];
   private glareU: Uniforms<{ own: number; below: number }>[] = [];
   private p: Record<string, ComputePass> = {};
+  private faces: Faces;
   private samp: GPUSampler;
   private columns!: GPUBuffer;
   private meterBuf: GPUBuffer;
@@ -125,6 +130,7 @@ export class Recorder {
       tape: gpu.pass('tape', S.TAPE(u.tape.wgsl('TapeU'))), play: gpu.pass('playback', S.PLAYBACK(u.play.wgsl('PlayU'))), film: gpu.pass('film', S.FILM(u.film.wgsl('FilmU'))),
       copy: gpu.pass('copy', S.COPY(u.copy.wgsl('CopyU'))), deblock: gpu.pass('deblock', S.DEBLOCK(u.copy.wgsl('CopyU'))),
     };
+    this.faces = new Faces(gpu, u.lens.wgsl('LensU'));
     const m = d.createShaderModule({ label: 'present', code: S.PRESENT });
     this.present = d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: canvasFormat }] } });
     this.presentU = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
@@ -148,7 +154,7 @@ export class Recorder {
   }
 
   /** The next picture comes from another place: nothing of the last one stays in the tube, in the comb filter or in the copy. */
-  cut(): void { this.fresh = true; }
+  cut(): void { this.fresh = true; this.faces.cut(); }
   private fresh = true;
   /** 1 while the infra-red mode is on. */
   night = 0;
@@ -203,6 +209,7 @@ export class Recorder {
       heat: ((shot.heat ?? 0) * 1.15e-5) / high, cells: Math.min(45, Math.max(3, (high * set.focus * 0.5) / 0.12)), tan: high, pitch: shot.pitch ?? 0, time: time % 600,
     }).upload();
     p.expose.run(enc, { U: u.lens.buffer, src: img, glare: this.glareUp[0], wide: this.glareUp[3], samp: this.samp, dst: t.photo, motion: shot.motion }, S1);
+    const f = shot.faces, hides = f ? this.faces.plan(f.heads, f.as, f.camera, this.shape, set.fov, bend, set.shutter * model.rate, index) : 0; if (f && hides) this.faces.count(enc, u.lens.buffer, f.ids, f.mats, t.photo);
     // The light meter looks at the middle, as much of it as a television would show: a wide window does not darken the picture because of the sky beside it.
     const mw = aspect > TV.aspect ? (samples * TV.aspect) / aspect : samples, mh = aspect > TV.aspect ? lines : (lines * aspect) / TV.aspect, cell = [Math.floor(mw / 32), Math.floor(mh / 24)];
     u.meter.set({ at: [Math.floor((samples - mw) / 2), Math.floor((lines - mh) / 2)], cell }).upload();
@@ -210,7 +217,8 @@ export class Recorder {
     if (model.film) {
       const f = model.film;
       u.film.set({ balance: set.balance, frame: index, time, contrast: f.contrast, base: f.base, white: f.white, mono: +f.mono, grain: f.grain, grainSize: f.grainSize, halation: f.halation, weave: f.weave, flicker: f.flicker, dust: f.dust, scratch: f.scratch, saturation: el.saturation, gate: this.open ? -20 : 5, area: (samples * lines) / (SAMPLES * LINES) }).upload();
-      p.film.run(enc, { U: u.film.buffer, photo: t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: t.master }, S1);
+      if (hides) this.faces.film(enc, t.photo, t.video);
+      p.film.run(enc, { U: u.film.buffer, photo: hides ? t.video : t.photo, halo: this.glareUp[1], titles: this.titles, samp: this.samp, dst: t.master }, S1);
       this.copy(enc, shot, index);
       return;
     }
@@ -224,7 +232,7 @@ export class Recorder {
     const parity = index & 1, tp = model.tape!;
     const ins = this.inset?.on() ? this.inset : null;
     u.field.set({ inset: ins ? ins.rect : [0, 0, 0, 0], shape: aspect === TV.aspect ? 1.3333 : aspect, border: ins?.border ? 1 : 0, parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
-    p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field }, [samples, lines / 2]);
+    p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field, F: this.faces.box, level: this.faces.level }, [samples, lines / 2]);
     const q = biquad(tp.luma * 1.12, 0.78), late = MHZ / (0.78 * Math.PI * tp.luma * 1.12) + 0.5, bad = 1 + set.damage * 6;
     u.tape.set({
       lp: [q.b0, q.b1], lpA: [q.a1, q.a2], frame: index, playA: onePole(Math.max(1.7, tp.luma * 1.05)), peak: tp.peak, noise: tp.noise * 3.4 * Math.sqrt(bad), streak: tp.noise * tp.streak, hiss: tp.hiss,
