@@ -38,7 +38,7 @@ test('keys, looks and actions by name; each step says where one is and what happ
   assert.match(line(4, then.out), /asks "Once more\?": > Yes \| Not now/, 'Enter has put the sheet away'); assert.match(line(5, then.out), /Yes \| > Not now/); assert.match(then.out, /says no/); assert.ok(!/Enter[^\n]*does nothing/.test(then.out), then.out); assert.match(line(7, then.out), /KeyZ does nothing in this game/);
   // The end is no end: the results come up as for a player, and lead back to the checkpoint. The pause menu, by key and by mouse.
   const end = await run('keys', 'bell', '--on', 'interact, wait 3, Enter, wait 0.5, Esc, Down, Down, click Restart, Esc, wait 0.2'); assert.ok(!end.bad, end.out); assert.match(end.out, /the bell rings 2/); assert.match(line(2, end.out), /results "BOTH TIMES": > From the first ring \| From the start \| Title/); assert.match(end.out, /a new run\n[^\n]*back at the bell/);
-  assert.match(line(5, end.out), /pause menu: > Resume \| Settings \| Restart \| From the first ring \| Quit/); assert.match(line(7, end.out), /Settings \| > Restart/, 'two presses are two steps'); assert.match(line(8, end.out), /> Restart\? Press again/); assert.ok(!/menu/.test(line(9, end.out)), 'Esc goes on');
+  assert.match(line(5, end.out), /pause menu: > Resume \| Settings \| Restart \| From the first ring \| Dev mode \| Quit/); assert.match(line(7, end.out), /Settings \| > Restart/, 'two presses are two steps'); assert.match(line(8, end.out), /> Restart\? Press again/); assert.ok(!/menu/.test(line(9, end.out)), 'Esc goes on');
   const none = await run('keys', 'bell', 'Esc, click Save the game'); assert.ok(none.bad); assert.match(none.out, /there is no "Save the game" to click[^]*here: Resume, Settings/);
 });
 

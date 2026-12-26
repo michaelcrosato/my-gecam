@@ -21,7 +21,7 @@ const drawn = { has: (id: string) => !!skins[id] || own.has(id), get(id: string,
 /** A game with a world and vehicles. `press` holds the buttons that go down in the next step, `look` is where the camera points in degrees, null for nowhere. */
 export function stage(seed = 5) {
   const press = new Set<string>(), g: any = {
-    scene: new THREE.Scene(), rng: new Random(seed), made: new Map(), assets: own, lines: [] as string[], log(...w: unknown[]) { g.lines.push(w.join(' ')); }, time: 0, spec: { where: [35.6, 139.8] }, press, look: null as number | null,
+    cheat: { safe: false, endless: false }, scene: new THREE.Scene(), rng: new Random(seed), made: new Map(), assets: own, lines: [] as string[], log(...w: unknown[]) { g.lines.push(w.join(' ')); }, time: 0, spec: { where: [35.6, 139.8] }, press, look: null as number | null,
     sky: { night: false, wet: 0, falling: 0, weather: 'clear', glow: 0, moonlight: 9, wind: { speed: 3, heading: 40 }, light: 1, warmth: 1 }, sound: quiet(), people: { all: [] },
     input: { actionNames: () => ['reset'], hum() {}, rumble() {}, dualsense: null, vector: () => ({ x: 0, y: 0 }), held: () => false, pressed: (n: string) => press.delete(n), consume: () => false },
     engine: { eye: { position: new THREE.Vector3(0, 2, 0), quaternion: new THREE.Quaternion() }, use: (_: string, s: unknown) => s, light: quiet(), view: { electronics: { zoom: 1 } }, extra: [], tick: 0, faces: 'shown' }

@@ -2,7 +2,7 @@
 // game has been unpacked: the round is asked for at once, and whoever looks for the scenes of the title finds them. What it says is worked out in engine/src/hub/offer.ts.
 import fs from 'node:fs'; import path from 'node:path';
 import { offerOf } from '../../engine/src/hub/offer.ts';
-import { emblem } from './icon.mjs'; import { ROOT } from './library.mjs';
+import { emblem } from './icon.mjs'; import { HEAD } from './identity.mjs'; import { ROOT } from './library.mjs';
 
 export { offerOf };
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]), json = (v) => JSON.stringify(v).replace(/</g, '\\u003c');
@@ -18,7 +18,7 @@ export function headOf(offer, by = {}) {
     tag('hub:catalogue', 1), tag('hub:type', 'Game'), tag('hub:genre', o.genre), tag('hub:tags', o.tags.join(', ')), tag('hub:controls', o.controls), tag('hub:model', o.model), tag('hub:effort', o.effort), tag('hub:harness', o.harness), tag('hub:session', 1), tag('hub:source', o.source), tag('hub:series', o.series),
     tag('hub:players', o.players), tag('hub:multiplayer', o.ways.join(', ')), tag('hub:webgpu', 'required'), tag('hub:play-start', 1), tag('hub:dualsense', o.extras.join(', ')), odd ? tag('hub:name', o.name) + (tag('hub:tagline', o.tagline) || '<meta name="hub:tagline" content="">\n') : '', // without a line of its own it says so, or 52in1 takes the second half of the name for one
     tag('hub:session-players', o.seats.join('-')), tag('hub:session-mode', o.main), tag('hub:session-goal', o.goal), tag('hub:session-howto', o.howto), tag('hub:session-minutes', o.minutes),
-    ...o.challenges.map((c) => tag(`hub:${c.kind}`, c.kind === 'moment' ? `${c.id} ${c.verb} ${c.seconds} ${c.goal}` : `${c.id} ${c.verb} ${c.goal}`)),
+    ...o.challenges.map((c) => tag(`hub:${c.kind}`, c.kind === 'moment' ? `${c.id} ${c.verb} ${c.seconds} ${c.goal}` : `${c.id} ${c.verb} ${c.goal}`)), `${HEAD}\n`,
   ].join('');
   // A game that takes long to unpack would miss the hub's roll call, and whoever films it does not wait to be asked twice.
   const script = `<script>

@@ -46,8 +46,8 @@ clips: {
   'caught by the light': { seconds: 12, challenge: 'battery', skip: 4 },   // skip: seconds that go by unseen first
 },
 ```
-Without them it plays the beginning and what comes after each `g.checkpoint(...)`. In clips `g.demo` and `g.cheat` are true: nothing the engine decides hurts him and nothing runs out. What your own code decides may
-ask: `if (caught && !g.cheat) g.end(...)`. In the page `window.attract.clips` lists them and `await window.attract.play('the stairs')` shows one; `?noui` in the address leaves nothing over the picture but what the
+Without them it plays the beginning and what comes after each `g.checkpoint(...)`. In clips `g.demo`, `g.cheat.safe` and `g.cheat.endless` are true: nothing the engine decides hurts him and nothing runs out. What your own
+code decides may ask: `if (caught && !g.cheat.safe) g.end(...)`. In the page `window.attract.clips` lists them and `await window.attract.play('the stairs')` shows one; `?noui` in the address leaves nothing over the picture but what the
 camera itself writes, `?noui=all` not even that.
 
 **Trying it**

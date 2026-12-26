@@ -131,7 +131,7 @@ describe('a finished page', { timeout: 900000 }, () => {
         seen.how = (await again).how; seen.unknown = await attract.play('nothing').then(() => null, (e: Error) => e.message); return seen;
       });
       assert.equal(second.black, true); assert.equal(second.stopped, 'stopped'); assert.equal(second.how, 'ended'); assert.ok(Math.hypot(second.at[0] - 4, second.at[1] + 4) < 0.8, `it begins at the lamp, not at ${second.at}`);
-      assert.deepEqual(second.over, []); assert.equal(second.cheat, true); assert.match(second.unknown, /the yard.*the lamp/s); assert.deepEqual(p.errors.map((e: any) => e.text), []);
+      assert.deepEqual(second.over, []); assert.deepEqual(second.cheat, { safe: true, endless: true }); assert.match(second.unknown, /the yard.*the lamp/s); assert.deepEqual(p.errors.map((e: any) => e.text), []);
     } finally { await p.close(); }
   });
 });

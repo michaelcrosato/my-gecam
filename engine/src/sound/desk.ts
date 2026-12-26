@@ -1,3 +1,7 @@
+import { hubShare } from '../core/hub-settings.ts';
+
+/** What a player has turned his volumes to, 0..1 each: all of it, and three kinds of sound apart. */
+export interface Volumes { volume: number; music: number; effects: number; voices: number }
 /**
  * What stands between the game and the loudspeakers: one AudioContext and one output node for the whole life of the page.
  * Runs come and go, each with its own `Sound`; they all play through this. There is none where nobody listens (tools, tests).
@@ -17,6 +21,11 @@ export class Desk {
   readonly holds = new Set<number>();
   /** Whether the studio's code is on its way. */
   started = false;
+  /**
+   * Silent, and connected to nothing: 52in1 quiets a game between two rounds by stopping every context in which it has seen a source start, and ours has none but the
+   * studio, which it cannot know. Kept here, or the browser may throw it away.
+   */
+  private readonly known: ConstantSourceNode;
 
   /** The desk of this page, made on first use. Before the first click or key a browser keeps it silent, so ask `allowed` first. */
   static open(): Desk | null {
@@ -33,8 +42,24 @@ export class Desk {
 
   private constructor() {
     this.context = new AudioContext({ sampleRate: Desk.rate, latencyHint: 'interactive' });
-    this.output = new GainNode(this.context, { gain: 0.9 });
+    this.output = new GainNode(this.context, { gain: Desk.end });
     this.output.connect(this.context.destination);
+    this.known = new ConstantSourceNode(this.context, { offset: 0 }); this.known.start();
+  }
+
+  /**
+   * What is left of each kind of sound next to the loudest of the three: every run reads it in each step (Sound.step). The loudest is turned down at the very end, in `output`, because in
+   * front of the camera's microphone its gain control would turn everything up again.
+   */
+  static readonly left = { music: 1, effects: 1, voices: 1 };
+  /** How loud the deck's own keys click in the menus: with the effects. */
+  static keys = 0.9;
+  private static end = 0.9 ** 1.6;
+  /** The player has moved a slider here or in 52in1, which counts voices among the effects: its volumes and our own multiply. */
+  static turn(v: Volumes): void {
+    const own = (x: number): number => Math.max(0, Math.min(1, x)) ** 1.6, m = own(v.music) * hubShare('music'), e = own(v.effects) * hubShare('effects'), s = own(v.voices) * hubShare('effects'), most = Math.max(m, e, s);
+    Object.assign(Desk.left, { music: most && m / most, effects: most && e / most, voices: most && s / most }); Desk.keys = v.volume * e; Desk.end = own(v.volume) * most;
+    if (Desk.one) Desk.one.output.gain.setTargetAtTime(Desk.end, Desk.one.context.currentTime, 0.03);
   }
 
   /** Loads the studio's code into the audio thread. */
@@ -54,7 +79,6 @@ export class Desk {
   wake(): void { const now = performance.now(); if (this.context.state !== 'running' && Desk.allowed && now - this.woken > 400) { this.woken = now; void this.context.resume().catch(() => undefined); } }
   /** When that was asked for last: a browser that does not let us keeps every one of these promises. */
   private woken = -Infinity;
-  set volume(v: number) { this.output.gain.setTargetAtTime(Math.max(0, Math.min(1, v)) ** 1.6, this.context.currentTime, 0.03); }
 
   /** The same sound as a media stream, for recorders that want one. */
   capture(): MediaStream { if (!this.stream) { this.stream = new MediaStreamAudioDestinationNode(this.context); this.output.connect(this.stream); } return this.stream.stream; }

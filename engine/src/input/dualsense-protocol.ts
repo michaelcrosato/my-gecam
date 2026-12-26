@@ -1,6 +1,7 @@
 // DualSense HID reports as pure functions. No browser objects, so every byte can be tested in Node.
 // Offsets were cross-checked against Linux hid-playstation, SDL, dualsensectl, pydualsense, nondebug/dualsense and the
 // Game Controller Collective wiki; REPORT.md lists where they disagree. Trigger packing follows Nielk1's MIT notes (rev 6).
+import type { HubEffect } from '../core/hub-settings.ts';
 import { InputError, needInt, needNumber } from './errors.ts';
 
 export const SONY = 0x054c;
@@ -13,7 +14,7 @@ export const HID_FILTERS = [
 export type Transport = 'usb' | 'bluetooth';
 
 // ---- CRC32 (Bluetooth only) --------------------------------------------------------------------------------------
-const CRC = new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
+const CRC = /* @__PURE__ */ new Uint32Array(256).map((_, n) => { let c = n; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; return c >>> 0; });
 /** IEEE CRC-32 over the HIDP header byte (0xA1 input, 0xA2 output, 0xA3 feature in, 0x53 feature out), the report ID, then the data. */
 export function hidCrc(header: number, reportId: number, data: Uint8Array, length: number): number {
   let c = 0xffffffff;
@@ -127,11 +128,17 @@ export function parseFirmware(d: DataView): { updateVersion: number; hardware: n
 }
 
 // ---- adaptive triggers: 11 bytes, first the mode, then its parameters ----------------------------------------------
-export type TriggerBytes = Uint8Array & { readonly breakPoint?: number };
-const made = (mode: number, p: readonly number[], breakPoint?: number): TriggerBytes => {
+/** What the controller itself understands, and `as`: the nearest effect 52in1 has, for a page that reaches the controller only through it. */
+export type TriggerBytes = Uint8Array & { readonly breakPoint?: number; readonly as?: HubEffect | null };
+const made = (mode: number, p: readonly number[], as: HubEffect | null, breakPoint?: number): TriggerBytes => {
   const b = new Uint8Array(11); b[0] = mode; b.set(p, 1);
-  return breakPoint === undefined ? b : Object.assign(b, { breakPoint });
+  return Object.assign(b, breakPoint === undefined ? { as } : { as, breakPoint });
 };
+/** Tenths of the way and strengths of 1 to 8 as 52in1 counts them, 0..1; it turns them back into the same numbers. */
+const resist = (from: number, strength: number): HubEffect => ({ kind: 'resist', from: from / 9, strength: strength / 8 });
+const vibrate = (from: number, strength: number, frequency: number): HubEffect => ({ kind: 'vibrate', from: from / 9, strength: strength / 8, frequency });
+const pull = (from: number, to: number, strength: number): HubEffect => ({ kind: 'weapon', from: from / 9, to: to / 9, strength: strength / 8 });
+const mean = (s: readonly number[]): number => { const on = s.filter((v) => v > 0); return on.reduce((a, b) => a + b, 0) / on.length; };
 const pair = (a: number, b: number): [number, number] => { const m = (1 << a) | (1 << b); return [m & 255, m >> 8]; };
 /** Ten zones along the trigger's travel; strengths 1..8 are stored as 0..7 in three bits each, 0 leaves the zone free. */
 function zones(strength: readonly number[]): number[] {
@@ -152,49 +159,49 @@ const span = (what: string, from: number, to: number, lo: number, hi: number): v
  * Positions are tenths of the travel (0 released, 9 fully pulled); strengths go from 1 (faint) to 8 (hard to pull).
  */
 export const TriggerEffect = {
-  off: (): TriggerBytes => made(0x05, []),
+  off: (): TriggerBytes => made(0x05, [], null),
   /** Constant resistance from a point on: brake pedal, heavy door, tired spring. */
   feedback({ from, strength }: { from: number; strength: number }): TriggerBytes {
     needInt('feedback from', from, 0, 9); needInt('feedback strength', strength, 1, 8);
-    return made(0x21, zones(Array.from({ length: 10 }, (_, i) => (i >= from ? strength : 0))));
+    return made(0x21, zones(Array.from({ length: 10 }, (_, i) => (i >= from ? strength : 0))), resist(from, strength));
   },
   /** Resistance that suddenly gives way, like a gun's trigger or a camera's record button. Fires at `breakPoint`. */
   weapon({ from, to, strength }: { from: number; to: number; strength: number }): TriggerBytes {
     span('weapon', from, to, 2, 8); needInt('weapon strength', strength, 1, 8);
-    return made(0x25, [...pair(from, to), strength - 1], (to + 0.5) / 10);
+    return made(0x25, [...pair(from, to), strength - 1], pull(from, to, strength), (to + 0.5) / 10);
   },
   /** Buzz from a point on: automatic fire, ABS, a rev limiter. */
   vibration({ from, strength, hertz }: { from: number; strength: number; hertz: number }): TriggerBytes {
     needInt('vibration from', from, 0, 9); needInt('vibration strength', strength, 1, 8); needInt('vibration hertz', hertz, 1, 255);
-    return made(0x26, [...zones(Array.from({ length: 10 }, (_, i) => (i >= from ? strength : 0))), 0, 0, hertz]);
+    return made(0x26, [...zones(Array.from({ length: 10 }, (_, i) => (i >= from ? strength : 0))), 0, 0, hertz], vibrate(from, strength, hertz));
   },
   /** Resistance that grows or eases between two points: a pedal that stiffens. */
   slope({ from, to, startStrength, endStrength }: { from: number; to: number; startStrength: number; endStrength: number }): TriggerBytes {
     span('slope', from, to, 0, 9); needInt('slope startStrength', startStrength, 1, 8); needInt('slope endStrength', endStrength, 1, 8);
-    return made(0x21, zones(Array.from({ length: 10 }, (_, i) => (i < from ? 0 : i > to ? endStrength : roundEven(startStrength + ((endStrength - startStrength) * (i - from)) / (to - from))))));
+    return made(0x21, zones(Array.from({ length: 10 }, (_, i) => (i < from ? 0 : i > to ? endStrength : roundEven(startStrength + ((endStrength - startStrength) * (i - from)) / (to - from))))), resist(from, (startStrength + endStrength) / 2));
   },
   /** A strength for each tenth of the travel. */
-  feedbackZones(strength: readonly number[]): TriggerBytes { const z = zones(ten('feedbackZones', strength)); return z[0]! + z[1]! ? made(0x21, z) : TriggerEffect.off(); },
+  feedbackZones(strength: readonly number[]): TriggerBytes { const z = zones(ten('feedbackZones', strength)); return z[0]! + z[1]! ? made(0x21, z, resist(strength.findIndex((s) => s > 0), mean(strength))) : TriggerEffect.off(); },
   /** A buzz strength for each tenth of the travel, one frequency. */
   vibrationZones(hertz: number, strength: readonly number[]): TriggerBytes {
     needInt('vibrationZones hertz', hertz, 1, 255); const z = zones(ten('vibrationZones', strength));
-    return z[0]! + z[1]! ? made(0x26, [...z, 0, 0, hertz]) : TriggerEffect.off();
+    return z[0]! + z[1]! ? made(0x26, [...z, 0, 0, hertz], vibrate(strength.findIndex((s) => s > 0), mean(strength), hertz)) : TriggerEffect.off();
   },
   // The next three are leftovers in the firmware, not in Sony's own library. They work today and may disappear.
   /** Weapon with a snap back. */
   bow({ from, to, strength, snap }: { from: number; to: number; strength: number; snap: number }): TriggerBytes {
     span('bow', from, to, 0, 8); needInt('bow strength', strength, 1, 8); needInt('bow snap', snap, 1, 8);
-    return made(0x22, [...pair(from, to), (strength - 1) | ((snap - 1) << 3)]);
+    return made(0x22, [...pair(from, to), (strength - 1) | ((snap - 1) << 3)], pull(from, to, strength));
   },
   /** Two beats per cycle; only readable at a few hertz. */
   galloping({ from, to, firstFoot, secondFoot, hertz }: { from: number; to: number; firstFoot: number; secondFoot: number; hertz: number }): TriggerBytes {
     span('galloping', from, to, 0, 9); needInt('galloping firstFoot', firstFoot, 0, 6); needInt('galloping secondFoot', secondFoot, firstFoot + 1, 7); needInt('galloping hertz', hertz, 1, 255);
-    return made(0x23, [...pair(from, to), secondFoot | (firstFoot << 3), hertz]);
+    return made(0x23, [...pair(from, to), secondFoot | (firstFoot << 3), hertz], vibrate(from, secondFoot + 1, hertz));
   },
   /** Buzz that swings between two strengths (0..7) every `tenths` of a second. */
   machine({ from, to, strengthA, strengthB, hertz, tenths }: { from: number; to: number; strengthA: number; strengthB: number; hertz: number; tenths: number }): TriggerBytes {
     span('machine', from, to, 1, 9); needInt('machine strengthA', strengthA, 0, 7); needInt('machine strengthB', strengthB, 0, 7); needInt('machine hertz', hertz, 1, 255); needInt('machine tenths', tenths, 0, 255);
-    return made(0x27, [...pair(from, to), strengthA | (strengthB << 3), hertz, tenths]);
+    return made(0x27, [...pair(from, to), strengthA | (strengthB << 3), hertz, tenths], vibrate(from, (strengthA + strengthB) / 2 + 1, hertz));
   },
 };
 function roundEven(v: number): number { const f = Math.floor(v); const r = v - f; return r > 0.5 || (r === 0.5 && f % 2 === 1) ? f + 1 : f; }

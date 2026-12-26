@@ -381,7 +381,7 @@ export class Aircraft implements Vehicle {
   /** Broken for good but not in pieces, or on its belly: two seconds after it has come to rest it counts as wrecked, or a run would never end. */
   private cripple(dt: number): void {
     const f = this.flight, n = f.now; if (f.wrecked) return; const lies = Math.abs(n.bank) > 50 || Math.abs(n.pitch) > 50, stuck = f.broken && (f.engines.every((e) => e.health < 0.05) || Math.min(...f.wings) < 0.6), belly = f.spec.folds && !this.rotary && f.surfaces.wheels < 0.4;
-    this.helpless = n.ground < 1.5 && n.height < 6 && (lies || stuck || belly) && !(this.mine && this.g.cheat) ? this.helpless + dt : 0; if (this.helpless > 2) { f.wreck(f.broken || (lies ? 'it tipped over' : 'it came down without wheels')); this.log(`wrecked: ${f.ruin}`); }
+    this.helpless = n.ground < 1.5 && n.height < 6 && (lies || stuck || belly) && !(this.mine && this.g.cheat.safe) ? this.helpless + dt : 0; if (this.helpless > 2) { f.wreck(f.broken || (lies ? 'it tipped over' : 'it came down without wheels')); this.log(`wrecked: ${f.ruin}`); }
   }
   private helpless = 0;
   /** What there is to warn of. */
@@ -427,7 +427,7 @@ export class Aircraft implements Vehicle {
       const f = this.flight; if (!this.down) { this.down = { verticalSpeed: k.speed, centre: 0, distance: 0, onStrip: false, speed: f.now.ground, roll: 0 }; this.rolled.copy(at); let least = Infinity;
         for (const r of this.fields) { const p = stripOf(r), a = (at.x - p.ax) * p.dx + (at.z - p.az) * p.dz, b = -(at.x - p.ax) * p.dz + (at.z - p.az) * p.dx, far = Math.hypot(b, Math.max(0, -a, a - p.length)); if (!(far < least)) continue; least = far; const same = Math.cos((f.now.heading - p.heading / RAD) * RAD) > 0; this.down.centre = same ? b : -b; this.down.distance = same ? a : p.length - a; this.down.onStrip = Math.abs(b) < 25 && a > -5 && a < p.length + 5; }
         this.lastLanding = this.down; } else this.down.verticalSpeed = Math.max(this.down.verticalSpeed, k.speed);
-      const safe = this.mine && g.cheat; if (k.speed > FIRM && !safe) f.damage = Math.min(1, f.damage + (Math.min(k.speed, TOUGH) - FIRM) * 0.04 + Math.max(0, k.speed - TOUGH) * 0.14); if (k.speed > TOUGH && !safe) { if (k.speed > TOUGH * 1.9) f.wreck(`it came down too hard, ${k.speed.toFixed(0)} m/s`); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
+      const safe = this.mine && g.cheat.safe; if (k.speed > FIRM && !safe) f.damage = Math.min(1, f.damage + (Math.min(k.speed, TOUGH) - FIRM) * 0.04 + Math.max(0, k.speed - TOUGH) * 0.14); if (k.speed > TOUGH && !safe) { if (k.speed > TOUGH * 1.9) f.wreck(`it came down too hard, ${k.speed.toFixed(0)} m/s`); this.log(`hard landing, ${k.speed.toFixed(1)} m/s`); }
       any.sound?.contact?.('hit', k.surface, at, 0.25 + s * 0.75); if (this.mine) handsOf(g, driverOf(g, this)).rumble({ strong: 0.25 + s * 0.75, weak: 0.4, seconds: 0.12 + s * 0.2 });
       if (DUSTY.has(k.surface)) any.fx?.burst?.('dust', at, { size: 0.8 + s * 2, surface: k.surface });
     } else { any.sound?.contact?.(k.speed > 3 ? 'hit' : 'scrape', k.surface, at, Math.min(1, 0.3 + s)); any.fx?.burst?.(k.speed > 5 ? 'dust' : 'sparks', at, { size: 1 + s * 3, surface: k.surface }); if (this.mine) handsOf(g, driverOf(g, this)).rumble({ strong: 1, weak: 1, seconds: 0.3 }); if (this.flight.wrecked && !this.crashed) { this.crashed = true; this.log(`wrecked, ${k.part.replace(/_/g, ' ')} first`); any.fx?.burst?.('smoke', at, { size: 4 }); } }
