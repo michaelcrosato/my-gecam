@@ -6,6 +6,8 @@ import { BufferAttribute, BufferGeometry, Sphere } from 'three/webgpu';
  */
 const plain = (a: BufferAttribute | undefined): Float32Array | null => (a?.isBufferAttribute && a.itemSize === 3 && !a.normalized && a.array instanceof Float32Array ? a.array : null);
 const sphere = BufferGeometry.prototype.computeBoundingSphere, normals = BufferGeometry.prototype.computeVertexNormals;
+/** three.js' own two, to hold these against. */
+export const own = { sphere, normals };
 
 BufferGeometry.prototype.computeBoundingSphere = function (this: BufferGeometry): void {
   const at = this.attributes.position as BufferAttribute | undefined, p = plain(at); if (!p || !at!.count || this.morphAttributes.position) return sphere.call(this);
