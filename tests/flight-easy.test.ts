@@ -1,11 +1,13 @@
 // The gentle setting in the hands of people who have never flown. No autopilots here: keys that are on or off, too late, too long, and then let go of.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
+import { Vector3 } from 'three/webgpu';
 import { Air } from '../engine/src/vehicles/flight-air.ts';
 import type { Runway } from '../engine/src/vehicles/flight-easy.ts';
 import { HeliFlight } from '../engine/src/vehicles/flight-heli.ts';
+import { Guide } from '../engine/src/vehicles/flight-guide.ts';
 import { AIRFRAMES, ROTORCRAFT } from '../engine/src/vehicles/flight-types.ts';
-import { beginner, over } from './flight-beginner.ts';
+import { beginner, flown, over } from './flight-beginner.ts';
 
 const D = 180 / Math.PI, flat = () => 0, turn = (a: number, b: number) => Math.abs(((a - b + 540) % 360) - 180);
 /** In level flight at a share of its cruising speed, trimmed. */
@@ -78,6 +80,21 @@ describe('a strip in front', () => {
     for (const side of [-90, 60]) { const { f, tick } = over(id, flat, { wind: 3, to: 60 }), S = f.spec.speeds, far = 1500 * (S.approach / 40); f.runways = [strip]; f.place(side, far * 0.085, far, 12 * Math.sign(-side), S.approach * 1.25); f.sticks.flaps = 2; f.surfaces.flaps = f.spec.flaps.notches[2]; f.sticks.throttle = 0.22; let hit = 0, at = 0;
       for (let t = 0; t < 150; t += 1 / 60) { if (f.position.z < 60) f.sticks.throttle = Math.max(0, f.sticks.throttle - 0.01); tick(); for (const e of f.knocks) if (!hit) { hit = e.kind === 'touch' ? e.speed : 99; at = -f.position.z; } if (hit && f.now.ground < 0.5) break; }
       const how = `from ${side} m beside: touched at ${hit.toFixed(1)} m/s after ${at.toFixed(0)} m, stands ${(-f.position.z).toFixed(0)} m along, ${f.position.x.toFixed(0)} beside`; assert.ok(hit > 0 && hit < 2 && at > -40 && at < 420, how); assert.ok(-f.position.z < 720 && Math.abs(f.position.x) < 12 && f.damage === 0 && f.now.ground < 0.5, how); }
+  });
+  test('too low before a strip on a shelf, full power, hands off: it flies up to the strip and is not turned away from the slope below it', () => {
+    for (const id of ['bush_plane', 'trainer', 'twin_prop']) for (const high of [70, 45]) {
+      const shelf = (x: number, z: number) => 60 * Math.min(1, Math.max(0, (-z - 150) / 480)) + Math.max(0, Math.abs(x) - 60) * 0.12, { f, tick } = over(id, shelf), at: Runway = { ax: 0, ay: 60, az: -660, dx: 0, dz: -1, length: 500 }; f.runways = [at]; f.place(0, high, 100, 0, f.spec.speeds.approach); f.sticks.flaps = 3; f.surfaces.flaps = f.spec.flaps.notches.at(-1)!; f.sticks.throttle = 0.15; let off = 0;
+      for (let t = 0; t < 45 && f.position.z > at.az && !f.wrecked; t += 1 / 60) { if (t > 4) f.sticks.throttle = Math.min(1, f.sticks.throttle + 0.01); tick(); off = Math.max(off, Math.min(f.now.heading, 360 - f.now.heading)); }
+      assert.ok(!f.wrecked && f.position.z <= at.az && Math.abs(f.position.x) < 25 && f.position.y < 85, `${id} from ${high} m: ${f.position.z.toFixed(0)} of ${at.az} m, ${f.position.x.toFixed(0)} beside, ${(f.position.y - 60).toFixed(0)} above it, turned ${off.toFixed(0)} degrees on the way`);
+    }
+  });
+  test('`low` is said in time where the air falls, while there is height left, and never on a good way down', () => {
+    const said = (throttle: number, falls: number) => {
+      const { f, tick } = over('bush_plane', flat), route = { length: 500, closed: false, at: (d: number, e = 0) => ({ point: new Vector3(e, 0, -1000 - d), heading: 0, bank: 0, curve: 0 }) } as any, air = f.air, as = air.at.bind(air); air.at = (...q) => { const o = as(...q); o.y -= falls; return o; };
+      f.runways = [{ ax: 0, ay: 0, az: -1000, dx: 0, dz: -1, length: 500 }]; f.place(0, 105, 0, 0, f.spec.speeds.approach * 1.05); f.sticks.flaps = 3; f.surfaces.flaps = f.spec.flaps.notches.at(-1)!; f.sticks.throttle = throttle; const way = new Guide(flown(f, air, flat), route, false);
+      for (let t = 0; t < 60 && !f.onGround; t += 1 / 60) { way.step(1 / 60); tick(); if (way.say) return `${way.say} at ${f.position.y.toFixed(0)}`; } return 'nothing';
+    };
+    const [good, idle, falling] = [said(0.3, 0), said(0, 0), said(0, 3.5)]; assert.equal(good, 'nothing'); for (const [w, least] of [[idle, 40], [falling, 60]] as const) assert.ok(w.startsWith('low') && +w.split(' ')[2] > least, `${w} m, wanted low above ${least}`);
   });
   test('on the way down the flaps come out by themselves, one after the other, and stay as they are once somebody has worked them', () => {
     const { f, tick } = over('bush_plane', flat), run = (s: number, each?: () => void) => { for (let i = 0; i < s * 60; i++) { each?.(); tick(); } }; f.runways = [strip]; f.place(0, 130, 1500, 0, 50); f.sticks.throttle = 0.2; const steps: number[] = []; run(30, () => { if (f.sticks.flaps !== steps.at(-1)) steps.push(f.sticks.flaps); }); assert.deepEqual(steps, [0, 1, 2, 3]);

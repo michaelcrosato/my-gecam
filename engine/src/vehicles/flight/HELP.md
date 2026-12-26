@@ -33,7 +33,7 @@ beginners in the bush plane all arrive that way; with a needle at the strip's mi
 ```ts
 const way = plane.approach;   // null while homing is no strip. { point /* to fly to */, turn /* degrees, left < 0 */, left /* m to where the strip begins */, above /* m */, final, say }
 if (way?.final) hint('Hold {throttle-} and let it sink');                   // in line with it: time to come down
-if (way?.say && way.say !== s.said) walt(LINES[(s.said = way.say)]);        // 'climb' 'high' 'low' 'fast' 'missed' (round again: full power, follow the needle)
+if (way?.say && way.say !== s.said) walt(LINES[(s.said = way.say)]);        // 'climb' 'high' 'low' 'fast' 'missed' (round again: full power, follow the needle); while 'low' stands, say it again every few seconds
 ```
 
 **What a game reads and does**
@@ -64,7 +64,7 @@ notch), `gear`, `boost` (afterburner), `fire`, `missile`, `camera`; `glance` loo
 `gentle` (default) is for people who have never flown. The stick bends its path and leans it over, a tap only a little, and so do the rudder's keys; let go, it keeps the climb, descent or
 turn it had (`plane.levels = true`: no turn). It never stalls, does not sink into the ground (push for 2 s: down to the grass; go on: into it) and turns from slopes it
 cannot climb. With the throttle under two thirds, a strip within 1.9 km and the nose towards it or its line, it lands: turns in, lets flaps and wheels out, glides to the
-beginning, rounds out, touches at about 1 m/s, brakes. The stick overrules all of that; whoever moves the flaps himself keeps them. `plane.lands = false`: finding the line and the way down are the
+beginning, rounds out, touches at about 1 m/s, brakes. Too low on that way, full power brings it up to the strip (above it, full power goes round). The stick overrules all of that; whoever moves the flaps himself keeps them. `plane.lands = false`: finding the line and the way down are the
 player's, only the last metres stay soft. A helicopter stays where it is.
 `expert`: stick and rudder as they are, with stall, wing drop, spin, torque and slip.
 Bush plane, speeds in knots (mph): lifts off at 52 (60), climbs best at 76 (87), cruises at 124 (143), approach 64 (74), stalls at 54 (62), 48 (55) with full flaps.
