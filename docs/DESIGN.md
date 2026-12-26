@@ -176,6 +176,7 @@ by. One draw for each of two materials, nothing in the ray world, nothing the ru
 
 Wear in houses is the same thought indoors: `Room.wear` and `untidy` (`place/buildings`) put marks where hands and feet go and things where nobody has to walk. Both
 use a chance of their own (`rng.fork('wear')`), so that no wall, door or chair moves when they change.
+On a divided screen every lens has a map of its own (`through`), and people and players leave prints where the ground keeps them (`fx.tread`).
 
 ## Who is playing
 
