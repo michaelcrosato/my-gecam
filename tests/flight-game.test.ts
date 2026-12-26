@@ -1,7 +1,7 @@
 // Aircraft as a game meets them: parked, taken over, walked into, sent off from any strip. Each test was once a fault somebody found in a game.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { DoubleSide, Group, type InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, MeshStandardMaterial, type NodeMaterial, type Object3D, Quaternion, Raycaster, Vector3 } from 'three/webgpu';
+import { DoubleSide, Group, type InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, MeshStandardMaterial, type NodeMaterial, type Object3D, Quaternion, Ray, Raycaster, Vector3 } from 'three/webgpu';
 import { FarFires } from '../engine/src/action/farfire.ts';
 import { wayOut } from '../engine/src/vehicles/flight-pilot.ts';
 import { Cam } from '../engine/src/camera/index.ts';
@@ -82,6 +82,24 @@ test('the same seed paints the same aircraft, also in a second run', () => {
   const own = (seed: number, o: object): string => { const g = airfield(seed); floor(g); const m = add(g, 'bush_plane', { at: [0, 0], parked: true, ...o }).craft.mats as any; return ['paint', 'accent', 'trim'].map((k) => m[k].color.getHexString()).join(' '); };
   assert.deepEqual([...new Set([1, 2, 3, 4, 5, 6].map((seed) => own(seed, { base: '#cfae4a' })))], ['cfae4a 33372f 1d201b']); assert.equal(own(2, { base: '#d0b050', color: '#804020' }), 'd0b050 804020 1d201b');
   assert.ok(new Set([1, 2, 3, 4, 5, 6].map((seed) => own(seed, {}))).size > 1, 'without it the lot decides'); assert.throws(() => own(1, { base: 'yellowish' }), /yellowish/);
+});
+
+describe('looking at it from outside', () => {
+  // A centimetre between the fin and its rudder is enough: against a bright sky it shines as a dotted line, in the last picture of a story of all places.
+  for (const id of ['bush_plane', 'crop_duster', 'twin_prop']) test(`${id}: no sky between the tail and what moves on it`, () => {
+    const { root } = add(airfield(), id, { at: [0, 0, 0] }).craft, R = Math.PI / 180, all: [Vector3, Vector3, Vector3, boolean][] = [], hit = new Vector3(); root.updateMatrixWorld(true);
+    root.traverse((o) => { const m = o as Mesh, q = m.geometry?.getAttribute('position'), ix = m.geometry?.index; if (!m.isMesh || !q) return; const flip = m.matrixWorld.determinant() < 0, both = (m.material as NodeMaterial).side === DoubleSide, at = (i: number) => new Vector3().fromBufferAttribute(q, ix ? ix.getX(i) : i).applyMatrix4(m.matrixWorld); for (let i = 0; i < (ix ?? q).count; i += 3) { const [a, b, c] = [at(i), at(i + 1), at(i + 2)]; if (Math.max(a.z, b.z, c.z) > 2.5) all.push(flip ? [a, c, b, both] : [a, b, c, both]); } });
+    const moving: Object3D[] = []; root.traverse((o) => { if (/^(rudder|elevator)/.test(o.name)) moving.push(o); }); assert.ok(moving.length >= 3, 'no rudder or no elevators');
+    for (const part of moving) {
+      const up = /^rudder/.test(part.name), h = part.getWorldPosition(new Vector3()), span = up ? 1 : part.children[0]!.scale.x < 0 ? -1 : 1, near = all.filter(([a, b, c]) => [a, b, c].some((p) => Math.abs(p.z - h.z) < 0.9)), lost: string[] = [];
+      for (const far of [0.35, 0.6, 0.85, 1.1]) for (const turn of [-65, -35, 0, 35, 65]) for (const lift of [-25, 0, 25]) for (const side of [1, -1]) {
+        const way = new Vector3(Math.cos(turn * R) * Math.cos(lift * R) * side, Math.sin(lift * R), Math.sin(turn * R) * Math.cos(lift * R)); if (!up) way.set(way.y, way.x, way.z); // at the tailplane one looks from above and from below
+        const row: boolean[] = []; for (let z = -0.35; z < 0.35; z += 0.004) { const to = up ? new Vector3(0, h.y + far, h.z + z) : new Vector3(h.x + far * span, h.y, h.z + z), ray = new Ray(to.addScaledVector(way, -4), way); row.push(near.some(([a, b, c, both]) => ray.intersectTriangle(a, b, c, !both, hit))); }
+        const first = row.indexOf(true), last = row.lastIndexOf(true), gap = row.findIndex((on, i) => i > first && i < last && !on); if (gap > 0) lost.push(`${part.name} ${far} m out, seen from ${turn}/${lift}`);
+      }
+      assert.deepEqual(lost, []);
+    }
+  });
 });
 
 describe('looking round from the seat', () => {
