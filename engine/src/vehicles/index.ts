@@ -7,7 +7,7 @@ import { driverOf, eyesOf, playersOf } from '../core/seats.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { makeAircraft } from './aircraft.ts';
 import { bump, collide } from './bump.ts';
-import { Car, type Help, type VehicleData } from './car.ts';
+import { Car, type Help, type Inside, type VehicleData } from './car.ts';
 import { colorFor, hexOf } from './colors.ts';
 import { Chase, type ChaseOptions, Follow, type FollowOptions, where } from './drivers.ts';
 import { Feel } from './feel.ts';
@@ -25,12 +25,12 @@ import { type Flow, Traffic, type TrafficOptions } from './traffic.ts';
 import { agedData, blows, type Wear, wearOf } from './wear.ts';
 registerVehicleLoader();
 
-export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** The inside of the player's car: colour of dashboard, doors and seats ('#171615', black vinyl), or { color, shine }: 0 matt, 1 polished, so that street lamps run across it. */ cabin?: string | { color?: string; shine?: number }; /** What whoever drives it wears: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier', or a colour for the sleeves that suit the car: '#5a2320'. */ sleeves?: Sleeves; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
+export interface AddOptions { at: Place; facing?: Facing; color?: string; plate?: string; /** Factors, 1 = as built: power, grip, mass, brakes, gearing, stiff, drag, steer, balance; down 0..1. */ tune?: { [part: string]: number | undefined }; driver?: Driver | null; /** 0 showroom .. 1 barn find. */ dirt?: number; /** The inside of the player's car: colour of dashboard, doors and seats ('#171615', black vinyl), or { color, shine }: 0 matt, 1 polished, so that street lamps run across it. */ cabin?: string | { color?: string; shine?: number; mirror?: 'flat' | 'wide' }; /** What whoever drives it wears: 'sports' 'suit' 'denim' 'hoodie' 'police' 'soldier', or a colour for the sleeves that suit the car: '#5a2320'. */ sleeves?: Sleeves; /** Metres per second it already has; or say it in km/h. */ speed?: number; kmh?: number; /** Engine off, nobody in it. */ parked?: boolean; /** What became of it: a wreck by the road. */ wear?: Wear; /** What captions, lists and race graphics call it. */ name?: string; /** Race number 0..99 on doors and roof of racing cars; without it each gets one of its own. */ number?: number; /** Racing cars: colours, design and sponsors; what is left out is made up, different for every car. Police cars and taxis: only `town`. */ livery?: Partial<Livery> & { number?: number; town?: string }; extra?: boolean }
 /** What a road vehicle tells on top of what every vehicle has. */
 export interface RoadVehicle extends Vehicle {
   /** 0 showroom .. 1 barn find. */ dirt: number; /** Emergency lights without the siren. */ beacon: boolean;
   /** Tyres sliding: 0 rolling .. 1 gone. */ readonly slide: number; /** Sideways g, to the right. */ readonly lateral: number;
-  /** The inside: '#3a2f26', or { color, shine }. */ get cabin(): { readonly color: string; readonly shine: number }; set cabin(o: string | { color?: string; shine?: number });
+  /** The inside: '#3a2f26', or { color, shine, mirror: 'wide' }. */ get cabin(): Inside; set cabin(o: string | { color?: string; shine?: number; mirror?: 'flat' | 'wide' });
   /** What whoever drives it wears: 'suit', '#5a2320'; null: what suits the car. */ sleeves: Sleeves | null;
   readonly onGround: boolean; readonly upsideDown: boolean; /** What the front wheels stand on: 'asphalt', 'grass', 'gravel', ... */ readonly surface: Surface;
   /** Engine off, nobody in it. */ parked: boolean; /** How easily it breaks: 1 like the real thing, 0.3 for a film hero. */ fragile: number;

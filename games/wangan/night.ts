@@ -34,7 +34,7 @@ export function* night(g: Game) {
 
   const car = g.vehicles.add('coupe_jp', {
     ...spot(DUELS[Math.min(2, first)]!.at, 1), color: '#1b1d22', kmh: 110, tune: { power: g.tune.power, grip: g.tune.grip, brakes: 1.2, steer: 0.85 },
-    cabin: { color: '#070708', shine: 0.7 }, sleeves: '#1d2430', name: 'YOU',
+    cabin: { color: '#070708', shine: 0.7, mirror: 'wide' }, sleeves: '#1d2430', name: 'YOU',
   });
   car.fragile = 0.5; g.vehicles.help = 'easy'; g.cam.exposure = -0.3;
   const away = (i: number) => { const r = road.ramps[i % road.ramps.length]!.route, p = r.at(r.length - 40, 0); return { at: p.point, facing: p.heading }; };   // whoever has no part in it stands down in a street
@@ -62,11 +62,11 @@ export function* night(g: Game) {
     behind: () => Math.max(s.limit(), s.they.behind - Math.max(0, g.time - s.began - 125)),
     get they() { return THEY[g.choices.rivals as keyof typeof THEY]; },
     along, between, spot,
-    once(id: string, text: string) { if (!g.demo && !s.told.has(id)) { s.told.add(id); g.ui.tell(text, { seconds: 5 }); } },
+    once(id: string, text: string) { if (!g.demo && s.script && !s.told.has(id)) { s.told.add(id); g.ui.tell(text, { seconds: 5 }); } },
     /** A thousand for each rival, ten for each minute left before sunrise, fifty for each close pass, and the top speed. */
     score: () => s.beaten * 1000 + Math.round(s.top) + s.close * 50 + (s.beaten === 3 ? Math.max(0, DAWN - s.clock) * 10 : 0), beaten: Math.min(3, first),
-    /** For challenges. `script`: people talk and things happen by themselves. `lets`: whether the rival takes it easy first; null leaves him to whoever has set him up. `alone`: no rival at all. */
-    script: true, hit: false, best: 0, cars: [] as Car[], lets: false as boolean | null, alone: g.args.alone === 'yes', place, wall, block, hunt, others,
+    /** For challenges. `script`: people talk and things happen by themselves. `hit`: the hardest blow so far, m/s; 99 for touching another car. `lets`: whether the rival takes it easy first; null leaves him to whoever has set him up. `alone`: no rival at all. */
+    script: true, hit: 0, best: 0, cars: [] as Car[], lets: false as boolean | null, alone: g.args.alone === 'yes', place, wall, block, hunt, others,
   };
   yield;
   const line = guide(g, route, car);
@@ -147,8 +147,9 @@ export function* night(g: Game) {
   function* block(at: number, voice = true) {
     const [, middle, fast] = wall(at, [0, 1, 2], 80), near = () => Math.max(between(car, fast!), between(s.rival, fast!)); g.log('three lorries');
     if (voice) { yield () => near() > -330; ogawa('Three lorries! All lanes! Brake, brake!', true); yield () => near() > -190; }
+    else { const p = spot(at + 14, 2); fast!.place(p.at, p.facing, 92 / 3.6); }      // a challenge comes upon them when he is about to pull over
     fast!.driver = g.vehicles.follow(route, { kmh: 106, lane: 2, overtake: false });
-    yield () => between(fast!, middle!) > 24; fast!.driver = g.vehicles.follow(route, { kmh: 104, lane: 1, overtake: false }); g.log('the right lane opens');
+    yield () => between(fast!, middle!) > 24; g.log('the right lane opens'); yield* pull(g, fast!, road.lane(2), road.lane(1), 2.8); fast!.driver = g.vehicles.follow(route, { kmh: 104, lane: 1, overtake: false });
   }
   /** The patrol car right behind him, siren on. `help`: how much stronger than built it may be. */
   function hunt(back: number, help = 0.2, distance = 18) { const p = spot(along(car) - back, 1); patrol.parked = false; patrol.place(p.at, p.facing, car.speed); patrol.siren = true; patrol.driver = g.vehicles.chase(car, { distance, help, route }); }
@@ -319,7 +320,7 @@ export function rules(g: Game, s: Night, dt: number): void {
   s.top = Math.max(s.top, car.kmh);
 
   // nerve: hits take it, close passes give it
-  const hit = car.contact.speed; if (hit > 1.5) s.hit = true;
+  const hit = car.contact.speed; if (hit > 1.5) s.hit = Math.max(s.hit, car.contact.car ? 99 : hit);
   if (hit > 1.5 && g.time - s.lastHit > 0.6) {
     s.lastHit = g.time; s.nerve = Math.max(s.phase === 'find' ? 0.2 : 0, s.nerve - g.tune.nerve! * Math.min(0.5, 0.04 + hit * (car.contact.car ? 0.022 : 0.013))); g.cam.glitch(Math.min(1, hit / 14), 0.3); g.log('hit', car.contact.surface, car.contact.car?.id ?? '', hit.toFixed(1), 'm/s at', Math.round(car.kmh));
     if (hit > 5) s.remark('rented', () => s.ogawa('Careful! That camera is rented!'));
@@ -368,13 +369,20 @@ function assists(g: Game, s: Night): void {
   g.input.dualsense.trigger('R2', revs ? TriggerEffect.vibration({ from: 3, strength: 4, hertz: 45 }) : TriggerEffect.feedback({ from: 5, strength: 1 }));      // the pedal says when it is time
 }
 
+/** From one place across the road to another, whoever comes up behind: by himself an ordinary driver would wait until that one is past. */
+function* pull(g: Game, t: Car, from: number, to: number, seconds: number) {
+  const way = t as unknown as { orders: { side: number } | null }, began = g.time; t.indicator = to < from ? 'left' : 'right';
+  for (;;) { const k = clamp((g.time - began) / seconds, 0, 1); way.orders = { side: from + (to - from) * k * k * (3 - 2 * k) }; if (k >= 1) break; yield 1 / 60; }
+  way.orders = null; t.indicator = 'off';
+}
+
 /** Lights flashed at somebody slow in his lane: most of them look into the mirror and move over to the left, if there is room. */
 function aside(g: Game, s: Night): void {
   const { car, route, road } = s, mine = route.nearest(car.position), all = [...(s.flow?.cars ?? []), ...s.lorries] as Car[], at = all.map((t) => ({ t, far: s.between(t, car), side: route.nearest(t.position).side }));
   const slow = at.filter((x) => x.far > 12 && x.far < 230 && Math.abs(x.side - mine.side) < 1.8).sort((a, b) => a.far - b.far)[0], left = slow && slow.side - route.laneWidth; if (!slow || left! < road.lane(0) - 1) return;
   if (at.some((x) => x !== slow && Math.abs(x.side - left!) < 1.8 && x.far > slow.far - 30 && x.far < slow.far + 14)) return;
   const d = slow.t.driver as unknown as { lane?: number | null } | null; if (!d || typeof d.lane !== 'number' || !g.rng.chance(0.8)) return;
-  d.lane = Math.max(0, d.lane - 1); slow.t.indicator = 'left'; g.log('moves over', slow.t.id, Math.round(slow.far), 'm ahead');
+  const to = Math.max(0, d.lane - 1); g.log('moves over', slow.t.id, Math.round(slow.far), 'm ahead'); g.run(function* () { yield g.rng.range(0.2, 0.7); yield* pull(g, slow.t, slow.side, road.lane(to), 1.9); d.lane = to; });
 }
 
 /** Whoever he goes past at speed: a breath of air, a bump from a lorry, and nerve for him who leaves no room. */
