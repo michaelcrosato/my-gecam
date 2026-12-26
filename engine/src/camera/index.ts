@@ -6,7 +6,7 @@ import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { View } from '../render/view.ts';
 import { Fingers } from './fingers.ts';
-import { bendOf, shareOf, type Slopes, slopes, straighten } from './frame.ts';
+import { bendOf, shareOf, type Slopes, slopes, straighten, widest } from './frame.ts';
 import { Dropped, FILM, Held, Helicopter, type Holder, Mounted, Operator, placeOf, Stand, Trackside, Walker } from './holders.ts';
 import { type CameraId, type CameraModel, MODELS } from './models.ts';
 import { HOLDS, type HoldId } from './motion.ts';
@@ -225,6 +225,10 @@ export class Cam extends Rig implements CamPart {
     const t = Math.tan((this.fov * Math.PI) / 360); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen);
   }
   onScreen(p: Vector3, o: { seen?: boolean } = {}): { x: number; y: number; size: number } | null { return this.framed(p, this.sees, bendOf(this.view.model.lens, (this.fov * Math.PI) / 180), o.seen); }
+  /** Whoever comes, goes or is put somewhere else because nobody sees it asks here. One frame for all windows, as `inFrame` is, but the largest there is: or things would come out of nothing at the sides of a wide one. */
+  maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { return this.framed(p, this.most, 0, o.seen) !== null; }
+  /** Half of that frame, one metre away; a bent picture takes in a little more than a straight one. */
+  get most(): Slopes { const fov = (this.fov * Math.PI) / 180, { x, y } = widest(fov), k = 1 + 1.25 * bendOf(this.view.model.lens, fov); return { x: x * k, y: y * k }; }
   private framed(p: Vector3, s: Slopes, bend: number, seen = true): { x: number; y: number; size: number } | null {
     const q = p.clone().sub(this.eye.position).applyQuaternion(this.eye.quaternion.clone().invert());
     if (q.z > -0.05) return null;

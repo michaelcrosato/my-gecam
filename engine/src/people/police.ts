@@ -399,7 +399,8 @@ export class Escort implements Done {
   private seat(): [number, number, number] { const p = (this.o.into as any).data?.points ?? {}, e = p.eye_passenger ?? p.eye_driver ?? [0.36, 1.12, 0.15]; return [Math.abs(e[0]) * this.side * 0.9, e[1] - 0.02, e[2] + 0.68]; }
   /** When he last looked for a way out: a search that finds none is long, once a second is enough. */
   private asked = -9;
-  private seen(...at: Vector3[]): boolean { const cam = this.g.cam as any; return typeof cam?.inFrame === 'function' && at.some((p) => cam.inFrame(a.set(p.x, p.y + 1.2, p.z), { seen: true })); }
+  /** Could anybody see one of them there, whatever window he has? */
+  private seen(...at: Vector3[]): boolean { const cam = this.g.cam as any; return typeof cam?.maySee === 'function' && at.some((p) => cam.maySee(a.set(p.x, p.y + 1.2, p.z))); }
   private place(p: Human, at: Vector3): void { p.stop(); p.position.set(at.x, this.g.world.ground(at.x, at.z, at.y + 0.6).y, at.z); p.velocity.set(0, 0, 0); }
 
   step(dt: number): void {

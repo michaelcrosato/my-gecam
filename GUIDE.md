@@ -161,6 +161,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`.
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
+- Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(place)`. Wide windows show more to the sides than the pictures of `shot` do.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.
 - Write people's lines like people talk: short, unfinished, about something else than the plot.
 - `seed: 'each run'` in game() makes every try another run: another house, other people behind the doors. The first is always the same; `play --runs 8` plays the first eight.

@@ -106,7 +106,9 @@ distortion are as large in every window, and the light meter looks at the same 4
   frees the last ones; shaders, exposure, focus, the light known of the world and the run stay. Until then the page stretches the last picture.
 - **What is written** asks the picture for its measure, a `Space` (`ui/space.ts`): square units, one line high. There is no width or height to import, because two pictures can be up at once.
 - **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
-  elsewhere. `g.cam.onScreen` is for the eye alone. The same seed gives the same run at every shape (`tests/window.test.ts`).
+  elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
+- **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as
+  wide as a window of 2.4 to 1 and as high as the longest phone. Asked with `inFrame` they would come out of nothing at the sides of every ordinary screen.
 - "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
 ## Parts and what they promise
