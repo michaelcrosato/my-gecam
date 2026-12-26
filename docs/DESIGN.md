@@ -87,6 +87,9 @@ hear and answer. Who adds something that takes long should know:
   case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
   The stand-in itself has to be there: every kind of car in a world has its simple model from the start, and the full models of those a game has placed itself are made beside the first seconds. What is closer
   than 120 m and has neither is built on the spot. Tools that step by hand wait for `engine.idle()` after a picture, or theirs would show what a player never sees.
+- A card without room refuses single things and goes on. While the first world is made every such refusal counts, for nobody can tell what would be missing: the card gets everything back and the
+  world is made once more on another engine, with as little light as on a phone (`Session.lighter`; that needs about 100 MB less). If that is refused too, the page says who fills the card, and a round
+  hears `fail()`. Later on the pictures decide (`Engine.onBlind`): three in a row that could not be drawn end the game, one thing that is missing does not.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that. Also in a
   game that opens with a letter and stands still from the beginning: the place stands behind the paper.
