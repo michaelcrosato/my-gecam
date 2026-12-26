@@ -129,8 +129,8 @@ collided with and filmed like everything else.
 People are models, or they are made from photographs: then their library item has a file `blobs`, some 40,000 soft coloured spots (Gaussian splats) that bend with the same skeleton
 (`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). They are in the G-buffer before light begins, so nothing after it knows the difference. Rays never
 meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. Its head is the
-outline of the blobs with peak, rim and chin (`people/husk.ts`). It lies only nearly where one sees the blobs, so a ray towards a light that leaves such a person looks twice at what is
-within 6 cm of him (`shy` in `light/trace.ts`): head and arms count, and shade a face or a belly, all else (`standIn` in `people/load.ts` says what) throws its shadows farther away only.
+outline of the blobs with peak, rim and chin (`people/husk.ts`), so a cap shades the face under it. The plain body lies only nearly where one sees the blobs: a ray towards a light that leaves
+such a person may begin inside a piece of it, and looks twice at what it meets close by (`shy` in `light/trace.ts`).
 What all views share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
 
 Nobody's face is shown unless he has `signed` (`camera/faces.ts`). That is what the footage of the time looks like, and the one thing no engine draws well is gone. The box lies where a studio had it: after the

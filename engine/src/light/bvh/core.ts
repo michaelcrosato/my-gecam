@@ -52,7 +52,7 @@ export interface BuiltMesh {
 /** What bodies walk on and shots hit: triangles with their search tree, and nothing for the eye. */
 export interface Body { pos: Float32Array; slot: Uint16Array; f32: Float32Array; order: Uint32Array; nodeCount: number; depth: number }
 
-export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000, /** Throws no shadow on people made of blobs that is closer than a hand's width: what of their plain body only comes near what one sees. */ Shy: 0x20000000 } as const;
+export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000, /** Throws no shadow on what is close to it if that is somebody made of blobs (`shy` in trace.ts): what of the plain body stands before the skin. */ Shy: 0x20000000 } as const;
 
 export function treeCore() {
   const BINS = 16, SMALL = 6, ALPHA = 0x80000000, SHY = 0x20000000;
