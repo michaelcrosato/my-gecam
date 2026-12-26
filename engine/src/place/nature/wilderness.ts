@@ -14,6 +14,7 @@ import { type Cover, Scrub } from './scrub.ts';
 import { type Rule, Sower, STEP, treeIn } from './sow.ts';
 import { INSTEAD, KIND, LOCAL, MADE, NAMES, WINDS } from './strip-words.ts';
 import { chooseStrips, really, type StripKind, wished } from './strips.ts';
+import { inPieces } from '../pieces.ts';
 import { known } from '../../core/known.ts';
 import { Terrain } from './terrain.ts';
 import { furnish } from './things.ts';
@@ -84,6 +85,10 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   if (!Number.isInteger(many) || many < 0 || many > 6) fail('place.wilderness', `strips: ${JSON.stringify(o.strips)}`, "give a number from 0 to 6, or up to 6 kinds in order: strips: ['airfield', 'gravel_bar', { kind: 'ledge', name: 'Kestrel' }].");
   for (const s of list ?? []) { if (!(s.kind in KIND)) fail('place.wilderness', `there is no strip of kind "${s.kind}"`, `kinds: ${Object.keys(KIND).join(', ')}.`); const odd = Object.keys(s).find((k) => k !== 'kind' && k !== 'name'); if (odd) fail('place.wilderness', `a strip has no option "${odd}"`, 'give { kind, name }.'); }
   if (o.spread < 0.8 || o.spread > 3) fail('place.wilderness', `the spread is ${o.spread}`, 'use 0.8 to 3: 1 puts 3 to 6 km between strips, 2 twice as much.');
+  return inPieces(making(g, o, seed, list, many));
+}
+/** All of it, stopping wherever something else may come in between. */
+function* making(g: Game, o: { terrain?: string; spread: number; lit?: boolean; snow?: number }, seed: number, list: { kind: StripKind; name?: string }[] | null, many: number): Generator<unknown, Wilderness, void> {
   const country: Country = o.terrain ? (g as any).assets.get(o.terrain, 'terrain', 'place.wilderness') : madeUp(seed), land = new Land(country), root = new Group();
   root.name = 'wilderness';
   g.scene.add(root);
@@ -99,16 +104,16 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
     const say = (s.natural !== false ? words : real === s.kind ? INSTEAD[s.kind] ?? words : real === 'ledge' ? INSTEAD.snowfield : words) + (s.rise > 0.025 ? ', uphill' : ''), prev = chosen[i - 1], mx = prev ? s.at[0] - prev.at[0] : 0, mz = prev ? s.at[1] - prev.at[1] : 0, miles = Math.max(1, Math.round(Math.hypot(mx, mz) / 1609)), wind = WINDS[Math.round((((Math.atan2(mx, -mz) * 180) / Math.PI + 360) % 360) / 45) % 8];
     strips.push({ kind: s.kind, name, hint: prev ? `${say}, ${miles} mile${miles > 1 ? 's' : ''} ${wind}` : `home, ${say}`, natural: s.natural !== false, position: new Vector3(grade.x, grade.y, grade.z), length: s.length, width: s.width, lit: false, route: straight(land, grade) });
   });
-  land.forget();
+  land.forget(); yield;
   const spec = (g as any).spec as { date?: string; weather?: string } | undefined, month = +(spec?.date ?? '1994-08').slice(5, 7), lat = Math.abs(((g as any).spec?.where?.[0] as number | undefined) ?? 45);
-  const paint = Palette.of(g, ['ground_alpine', 'ground_moss', 'ground_stones', 'ground_cliff'], 'place.wilderness', 512), terrain = new Terrain(g, land, paint);
+  const paint = Palette.of(g, ['ground_alpine', 'ground_moss', 'ground_stones', 'ground_cliff'], 'place.wilderness', 512), terrain = new Terrain(g, land, paint); yield;
   // Trees by the real land cover.
   const W = WOODS[country.name] ?? { ...WOODS.alaska_valley, line: 1200, dense: 0.8 }, sorts = W.trees(month).map(([k, over], i) => grow({ ...SPECIES[k], ...over } as Species, 300 + seed * 11 + i * 7)), bark = Palette.of(g, [...new Set(sorts.map((t) => t.s.bark))], 'place.wilderness', 512), leaf = Palette.of(g, [...new Set(sorts.flatMap((t) => [...t.s.leaf]))], 'place.wilderness'), rule: Rule = { dense: W.dense, line: W.line, tall: W.tall, kinds: sorts.length };
-  const kinds = sorts.map((t) => ({ name: 'tree', looks: [22, 55, 150].map((far, l) => ({ far, parts: shapeTree(t, l as 0, bark.layer, leaf.layer) })), radius: Math.max(t.height * 0.56, t.span * 1.3), middle: t.height * 0.5 }));
+  yield; const kinds = sorts.map((t) => ({ name: 'tree', looks: [22, 55, 150].map((far, l) => ({ far, parts: shapeTree(t, l as 0, bark.layer, leaf.layer) })), radius: Math.max(t.height * 0.56, t.span * 1.3), middle: t.height * 0.5 }));
   let sower: Sower | null = null;
   // Where the snow lies at this time of the year: low in winter, near the peaks in August.
   const cold = Math.cos(((month - 1.2) / 12) * 2 * Math.PI) * 0.5 + 0.5, line = o.snow ?? 4600 - lat * 48 - cold * (1500 + lat * 22) + (country.name === 'island_coast' ? 9000 : country.name === 'desert_basin' ? 1200 : 0);
-  terrain.snowline.value = line; terrain.season();
+  yield; terrain.snowline.value = line; terrain.season(); yield;
   if (country.name === 'forest_hills' || country.name === 'japan_mountains') { const part = country.name === 'forest_hills' ? 1 : 0.35, to = month >= 10 && month < 12 ? [3.0, 1.25, 0.65] : month >= 12 || month <= 3 ? [2.1, 1.35, 1.25] : [1, 1, 1]; terrain.leaves.value.set(1 + (to[0] - 1) * part, 1 + (to[1] - 1) * part, 1 + (to[2] - 1) * part); }
   weather.snow.value = spec?.weather === 'snow' ? 0.7 : 0; weather.moss.value = 0.3;
   root.add(terrain.root);
@@ -118,18 +123,18 @@ export function wilderness(g: Game, opts: WildernessOptions = {}): Wilderness {
   (g as any).clouds = clouds; // aircraft ask how deep they are in one: ice, bumps, blindness
   const views = new Set<any>(), off = drawn(g, root, (c) => terrain.look(c));
   const see = () => { for (const v of [g.engine.view, ...[...g.engine.panes ?? [], ...g.engine.extra].map((x) => x.view)]) if (v.camera.far < 1e5) { v.camera.far = 130000; views.add(v); } };
-  see();
+  see(); yield;
   // Next to the strips the same trees stand for light and for wings.
   { const at = sorts.map(() => [] as ReturnType<typeof pose>[]), leafy = sorts.map(() => [] as ReturnType<typeof pose>[]), done = new Set<string>(), near: { kind: number; at: ReturnType<typeof pose>; off: number }[] = []; for (const q of land.grades) { const R = q.long + 170, i0 = Math.floor((q.x - R) / STEP), i1 = Math.ceil((q.x + R) / STEP), j0 = Math.floor((q.z - R) / STEP), j1 = Math.ceil((q.z + R) / STEP); for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) { const x = (i + 0.5) * STEP - q.x, z = (j + 0.5) * STEP - q.z, u = Math.abs(x * q.dx + z * q.dz) - q.long, v = Math.abs(z * q.dx - x * q.dz) - q.wide; if (u > 160 || v > 90 || done.has(`${i},${j}`)) continue; done.add(`${i},${j}`); const t = treeIn(land, rule, i, j); if (t) near.push({ kind: t.kind, at: pose(t.x, t.y - 0.05, t.z, t.turn, t.size), off: Math.max(0, u) * 0.6 + Math.max(0, v) }); } }
     // Crowns are single things to the light, and it has room for 12000 of them all in all: the nearest ones get theirs.
     near.sort((a, b) => a.off - b.off).forEach((t, n) => { at[t.kind].push(t.at); if (n < 5500) leafy[t.kind].push(t.at); });
     const shade = new Group(), block = new Group(), stems: Parameters<typeof melted>[0][number][] = [], posts: typeof stems = []; sorts.forEach((t, i) => { if (!at[i].length) return; const sh = shadowTree(t); stems.push({ mold: sh.trunk, at: at[i] }); posts.push({ mold: post(t.radius, t.height * 0.8), at: at[i] }); if (sh.crown && leafy[i].length) shade.add(...ghosts(sh.crown, [leafy[i]], { color: 0x26331a, cover: sh.cover, thin: 0.4, name: 'crowns' })); }); for (const m of melted(stems, { color: 0x3a3026, cell: 120, name: 'trunks' })) shade.add(m); for (const m of solidOnly(posts, 120)) block.add(m); root.add(shade, block); if (block.children.length) g.world.add(block, { solid: 'mesh', surface: 'wood' }); }
-  const cover = COVER[country.name] ?? COVER.alaska_valley, green = month >= 5 && month <= 9 ? cover.grass : 'grass_dry';
+  yield; const cover = COVER[country.name] ?? COVER.alaska_valley, green = month >= 5 && month <= 9 ? cover.grass : 'grass_dry';
   const scrub = new Scrub(g, terrain, Palette.of(g, [green, cover.bush], 'place.wilderness', 512), Palette.of(g, ['bark_dark'], 'place.wilderness', 512), paint, 'ground_cliff', { ...cover, grass: green });
-  furnish(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, field: s.kind === 'airfield' })), root);
-  const markers = new Markers(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, snow: weather.snow.value > 0.5 || land.ice(s.position.x, s.position.z) > 0.5 || s.position.y > line + 60 })), root, o.lit ?? g.sky.night, (p) => terrain.tone(p), ((t) => t && { leaf, spray: t.s.leaf[0] })(sorts.find((t) => t.s.conifer && bark.ids.includes('bark_dark'))));
+  yield; furnish(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, field: s.kind === 'airfield' })), root);
+  yield; const markers = new Markers(g, strips.map((s) => ({ at: (d: number, e: number) => s.route.at(d, e), length: s.length, width: s.width, snow: weather.snow.value > 0.5 || land.ice(s.position.x, s.position.z) > 0.5 || s.position.y > line + 60 })), root, o.lit ?? g.sky.night, (p) => terrain.tone(p), ((t) => t && { leaf, spray: t.s.leaf[0] })(sorts.find((t) => t.s.conifer && bark.ids.includes('bark_dark'))));
   strips.forEach((s, i) => Object.defineProperty(s, 'lit', { enumerable: true, get: () => markers.lit(i), set: (on: boolean) => markers.light(i, !!on) }));
-  if (sorts.length) sower = new Sower(g, root, terrain, sorts, kinds, rule, bark, leaf);
+  yield; if (sorts.length) sower = new Sower(g, root, terrain, sorts, kinds, rule, bark, leaf);
   abide(g, `wilderness ${root.id}`, root, { step(dt: number) { sower?.step(dt); scrub.flora.step(dt); if (g.sky.weather === 'snow') weather.snow.value = Math.min(1, weather.snow.value + dt / 200); }, frame(dt: number) { see(); terrain.frame(g.time); sower?.frame(dt); scrub.flora.frame(dt); clouds.frame(dt); markers.frame(dt); }, through(view, eye) { clearOf(view, eye, carried(g, eye)); }, end() { off(); markers.end(); sower?.end(); scrub.flora.end(); clouds.dispose(); if ((g as any).clouds === clouds) delete (g as any).clouds; for (const v of views) v.camera.far = 6000; terrain.dispose(); } });
   const spots: Record<string, Vector3> = {};
   strips.forEach((s, i) => { spots[i ? `strip${i}` : 'home'] = s.position.clone(); });

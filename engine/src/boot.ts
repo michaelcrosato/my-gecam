@@ -6,7 +6,7 @@ import { pageScreen } from './core/loading.ts';
 import { CardGone, report } from './core/report.ts';
 import { type Scene, Session } from './core/session.ts';
 import { show, tongue } from './core/tongue.ts';
-import { waysOf } from './core/together.ts';
+import { waysFor } from './core/together.ts';
 import { playRound } from './hub/play.ts';
 import type { HubClient, RoundInfo } from './hub/round.ts';
 import { NoWebGpu } from './render/device.ts';
@@ -34,6 +34,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
     const s = session, { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(s, stage, canvas); s.screens = screens;
     // Sleep, a driver update, a phone that needed the memory: said instead of played on in the dark. In a round the others hear of it at once, whatever was still loading here.
     void s.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; const e = new CardGone(why.message || 'device lost'); if (mates) { gone = true; s.stop(); if (s.round) s.round.broke(e); else hub!.fail(e.message); } screens.broken(e); });
+    void round?.then((info) => { if (info?.server) s.dark = true; }, () => undefined); // it plays nobody and shows nothing
     await s.load((share, of) => void screens.loading(share, 'things', of));
     const info = await round; mates = !!info; if (info) { await s.everybody(); if (gone) return; await playRound(s, hub!, info, () => gcPack?.ready?.()); return; }
     await session.begin(true);
@@ -89,7 +90,7 @@ function hook(s: Session): void {
     // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
     load: async () => { await s.load(); s.sit(together, { plan: keys ? [{ input: s.input }, ...Array.from({ length: 7 }, () => ({ auto: true }))] : [] }); },
     /** The ways to play together in which more people and things are in the world than alone, and one of them for the next runs. */
-    ways: () => waysOf(s.spec.together).filter((w) => w.how !== null).map((w) => w.key),
+    ways: () => waysFor(s.spec).filter((w) => w.how !== null).map((w) => w.key),
     sit: (way: string | null) => s.sit(way),
     /** What long searches have found (core/known.ts): goes into the finished page. */
     known: () => learned(),

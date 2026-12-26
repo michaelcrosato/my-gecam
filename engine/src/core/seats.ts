@@ -41,6 +41,8 @@ export class Seat {
   called(name: string): void { if (!this.known) this.name = name.toUpperCase(); }
   /** Has left for good: his copy of the game is gone. */
   gone = false;
+  /** How he stands, by the game's own word (g.standing). */
+  stands: { score: number; label: string } | null = null;
   constructor(n: number, plan: SeatPlan, alone: boolean) { this.n = n; this.where = plan.where ?? 'here'; this.auto = plan.auto ?? this.where === 'bot'; const [name, color] = COLORS[(n - 1) % COLORS.length]!; this.known = !!plan.name?.trim(); this.name = plan.name?.trim() ? tongue.stranger(plan.name.trim()) : alone ? 'Player' : name; this.color = plan.color ?? color; this.input = plan.input; }
 }
 
@@ -68,8 +70,10 @@ export const inNameOf = <T>(g: Game, who: unknown, fn: () => T): T => { const r 
 /** Do several look at the one picture of this run? */
 export const shared = (g: Game): boolean => { const r = g as unknown as Several; return (r.present?.length ?? 0) > 1 && !r.apart; };
 /** What he presses, and what he looks through. Tests hand over players without either: then it is what the game has. */
-export const handsOf = (g: Game, p: unknown): Input<any> => (p as { input?: Input<any> } | null)?.input ?? (g.input as Input<any>);
-export const camOf = (g: Game, p: unknown): Cam => (p as { cam?: Cam } | null)?.cam ?? (g.cam as unknown as Cam);
+export const handsOf = (g: Game, p: unknown): Input<any> => (p as Own)?.g?.input ?? (p as { input?: Input<any> } | null)?.input ?? (g.input as Input<any>);
+export const camOf = (g: Game, p: unknown): Cam => ((p as Own)?.g?.cam as unknown as Cam) ?? (p as { cam?: Cam } | null)?.cam ?? (g.cam as unknown as Cam);
+/** The run as he has it: with his own parts in front, and not as the game gets them. */
+type Own = { g?: Game } | null;
 /** A part of one player's own, only if there is one by now: his 'weapons', his 'cam'. */
 export const ofPlayer = (g: Game, p: unknown, name: string): any => (((p as { g?: Several }).g ?? g) as Several).made?.get(name);
 /** Who drives or flies this, or null. */

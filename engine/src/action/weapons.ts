@@ -2,8 +2,8 @@ import { type Mesh, Object3D, Vector3 } from 'three/webgpu';
 import type { Game, Hit, Person, Surface, Vehicle, WeaponsPart } from '../contract.ts';
 import { choose, fail, nearest, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
-import { follows, type Link, type Things } from '../core/link.ts';
-import { lensesOf, nearestEye, playersOf, wearerOf, shared } from '../core/seats.ts';
+import { follows, type Link, tells, type Things } from '../core/link.ts';
+import { lensesOf, nearestEye, ofPlayer, playersOf, wearerOf, shared } from '../core/seats.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { TriggerEffect } from '../input/dualsense-protocol.ts';
 import type { Prefab } from '../props/load.ts';
@@ -48,6 +48,8 @@ export class Weapons implements WeaponsPart {
   private readonly first: boolean;
   private hung: Object3D | null = null;
   private hungLeft: Object3D | null = null;
+  /** Is it these hands that hold this, and not somebody who has put it into them? @internal */
+  holds(o: Object3D): boolean { return o === this.hung || o === this.hungLeft; }
   private fired = 0;
   private torchThing: Thing | null = null;
   private torchGlow: ((on: number) => void) | null = null;
@@ -99,12 +101,13 @@ export class Weapons implements WeaponsPart {
   get inSight(): Person | null { const l = this.line(), me = this.g.player.person; return this.g.world.ray(l.from, l.dir, 150, { ignore: me ? [this.g.player, me, me.object] : [this.g.player] })?.person ?? null; }
   onHit(fn: (hit: Hit, by: unknown) => void): void { if (typeof fn !== 'function') fail('weapons.onHit', 'that is not a function', 'pass one: g.weapons.onHit((hit, by) => { ... }).'); this.listeners.push(fn); }
 
-  fire(id: string, from: Vector3, direction: Vector3, by?: unknown): Hit | null {
+  /** `dice`: the chance of a shot another copy has decided. @internal */
+  fire(id: string, from: Vector3, direction: Vector3, by?: unknown, dice?: number): Hit | null {
     const real = this.name(id, 'weapons.fire'), gun = GUNS[real];
     if (!gun) fail('weapons.fire', `"${id}" does not shoot`, `use one of: ${Object.keys(GUNS).join(', ')}.`);
     if (!Number.isFinite(from?.x + from?.y + from?.z)) fail('weapons.fire', 'the starting point is broken', 'pass Vector3s: g.weapons.fire("pistol", from, to.clone().sub(from), guard).');
     if (!(direction?.lengthSq() > 1e-9)) fail('weapons.fire', 'the direction has no length', 'pass a direction, not a place: target.clone().sub(from).');
-    const dir = direction.clone().normalize();
+    const dir = direction.clone().normalize(), r = this.rng as Random, link = (this.g as any).link as Link | null; if (link) { r.dice = dice ?? r.dice; tells(this.g, 'fire', real, from, dir, by ?? null, r.dice); } // the same scatter on every copy
     this.fx.muzzle(from, dir, gun.flash, gun.smoke, gun.light);
     this.bang(gun, from);
     this.casing(gun, from.clone().addScaledVector(dir, -0.35), dir);
@@ -443,15 +446,19 @@ export class Weapons implements WeaponsPart {
     this.act = { name: 'throw', t: 0, seconds: 1.05, at: [[0.56, () => { if (c.rounds > 0) c.rounds--; else c.spare--; if (!c.rounds && c.spare) { c.spare--; c.rounds = 1; } this.release(); if (inHand && !c.rounds) { this.bag = this.bag.filter((x) => x !== c); this.next = this.bag[0] ?? null; } }]], run: (f, t) => { if (inHand) { const w = hill(t, 0, 0.34, 0.4, 0.56), go = hill(t, 0.42, 0.58, 0.66, 1); f.pose = [0.08 * w - 0.1 * go, 0.2 * w + 0.16 * go, 0.26 * w - 0.34 * go, 50 * w - 40 * go, 0, 0]; } else { f.pose = [0.06, -0.12, 0.05, -14, 0, 0].map((x) => x * hill(t, 0, 0.18, 0.78, 1.05)) as Frame['pose']; f.left.camera = true; f.left.away = hill(t, 0.02, 0.2, 0.8, 1.05); f.left.place = { fingers: [0.15, 0.4, -1], palm: [0.5, 0, -1] }; const w = ramp(t, 0.1, 0.4), go = ramp(t, 0.42, 0.6); f.left.at.set(-0.26 + 0.16 * go, -0.3 + 0.24 * w + 0.02 * go, -0.18 + 0.1 * w - 0.42 * go); f.left.grip = go > 0.6 ? openHand() : fist(); f.left.close = go > 0.6 ? 1 : 0.6; } } };
   }
   private release(): void {
-    const g = this.g, l = this.line(), items = (g as any).assets, o = items.source.items.grenade && items.has('grenade') ? makeThing('grenade', items.get('grenade', 'model', 'weapons'), 0.4).object : new Object3D(), side = new Vector3().crossVectors(l.dir, UP).normalize();
-    o.name = 'live grenade'; o.position.copy(l.from).addScaledVector(l.dir, 0.45).addScaledVector(side, -0.12); g.scene.add(o);
-    const v = l.dir.clone().multiplyScalar(12.5); v.y += 4.2; v.add((g.player as unknown as Player).velocity); g.world.tumble(o, { mass: 0.4, surface: 'metal', bounce: 0.32, velocity: v, spin: new Vector3(this.rng.range(-9, 9), this.rng.range(-4, 4), this.rng.range(-9, 9)) });
+    const l = this.line(), v = l.dir.clone().multiplyScalar(12.5), side = new Vector3().crossVectors(l.dir, UP).normalize(), from = l.from.clone().addScaledVector(l.dir, 0.45).addScaledVector(side, -0.12); v.y += 4.2; v.add((this.g.player as unknown as Player).velocity);
+    if (follows(this.g)) ((this.g as any).link as Link).ask('throw', this.g.player.n, from.x, from.y, from.z, v.x, v.y, v.z); else tells(this.g, 'throw', this.g.player.n, from, v); this.thrown(from, v);
+  }
+  /** A grenade is on its way. On a copy that is told it lies there until it is told of the blast. @internal */
+  thrown(from: Vector3, v: Vector3): void {
+    const g = this.g, items = (g as any).assets, o = items.source.items.grenade && items.has('grenade') ? makeThing('grenade', items.get('grenade', 'model', 'weapons'), 0.4).object : new Object3D(); o.name = 'live grenade'; o.position.copy(from); g.scene.add(o); g.world.tumble(o, { mass: 0.4, surface: 'metal', bounce: 0.32, velocity: v, spin: new Vector3(this.rng.range(-9, 9), this.rng.range(-4, 4), this.rng.range(-9, 9)) });
     this.live.push({ object: o, left: 3.4 });
   }
-  private explode(l: { object: Object3D; left: number }): void { this.live = this.live.filter((x) => x !== l); const at = l.object.position.clone(); at.y += 0.06; this.g.world.remove(l.object); this.blast(at, 1, this.g.player); }
+  private explode(l: { object: Object3D; left: number }): void { if (follows(this.g) && l.left > -4) return; this.live = this.live.filter((x) => x !== l); const at = l.object.position.clone(); at.y += 0.06; this.g.world.remove(l.object); this.blast(at, 1, this.g.player); }
   /** An explosion with all it does: 1 = hand grenade, 3 = a car. */
   blast(at: Vector3, size = 1, by?: unknown): void {
-    const g = this.g, reach = 9 * size; this.fx.burst('explosion', at, { size });
+    const g = this.g, reach = 9 * size; tells(g, 'blast', at, size, by ?? null); this.fx.burst('explosion', at, { size });
+    if (follows(g)) for (const p of playersOf(g)) { const w = ofPlayer(g, p, 'weapons') as Weapons | undefined, near = w?.live.find((x) => x.object.position.distanceTo(at) < 6); if (near) { w!.live = w!.live.filter((x) => x !== near); g.world.remove(near.object); } }
     const eye = at.clone(); eye.y += 0.25;
     for (const p of (g as any).made?.get('people') ? [...g.people.all] : []) { const c = p.position.clone(); c.y += 1.1; const d = c.distanceTo(at); if (d < reach && p.alive && !wearerOf(g, p) && g.world.sees(eye, c)) { p.hit(170 * size * Math.max(0, 1 - d / reach) ** 1.4, at, c); const h: Hit = { point: c, normal: at.clone().sub(c).normalize(), distance: d, surface: 'flesh', object: p.object, person: p, vehicle: null }; for (const fn of this.listeners) fn(h, by); } }
     for (const car of (g as any).made?.get('vehicles') ? [...g.vehicles.all] : []) { const d = car.position.distanceTo(at); if (d < reach) (car as any).hit?.(90 * size * (1 - d / reach), at, car.position.clone().sub(at)); }
