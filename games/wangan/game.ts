@@ -70,6 +70,7 @@ export default game({
     return yield* night(g);
   },
   update(g, s, dt) { if (g.play.how === 'versus') versus.update(g, s as never, dt); else rules(g, s, dt); },
+  show(g, s) { if (g.play.how === 'versus') versus.show(g, s as never); },
   autopilot(g, s, pad) { if (g.play.how === 'versus') versus.autopilot(g, s as never, pad); else drive(g, s, pad); },
   challenges: moments,
 });

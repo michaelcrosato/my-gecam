@@ -1,6 +1,7 @@
-import { type Game, type Pad, write } from 'gecam';
+import type { Game, Pad } from 'gecam';
 import { TriggerEffect } from 'gecam/input/index.ts';
 import { guide } from './guide.ts';
+import { gapBar, head, thumbs, upright, YELLOW } from './hud.ts';
 
 /** Where on the loop, in which weather, against whom. `push`: so many metres he tries to be in front; `rest`: when he takes it easy, which is when one gets past him. */
 export const DUELS = [
@@ -21,8 +22,6 @@ const FLASH = { behind: 90, ahead: 40 };
 export type Car = ReturnType<Game['vehicles']['add']>;
 export type Night = ReturnType<typeof night> extends Generator<unknown, infer S, unknown> ? S : never;
 type Shot = 'road' | 'wheel' | 'who' | 'behind' | 'rival';
-/** A phone held upright, say: roof and dashboard would leave a strip of road between them. */
-const upright = (g: Game): boolean => (g.engine.view as any).shape.aspect < 0.8;
 /** Who sits in the three cars. The tape hides their faces; a dentist is one all the same. */
 const WHO = ['woman_pink_blazer', 'doctor', 'man_black_suit'] as const;
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
@@ -88,30 +87,18 @@ export function* night(g: Game) {
   // ---- what stands in the picture. The mirror is at the left: numbers keep out of it
   const rolls = () => s.phase === 'find' || s.phase === 'duel';
   g.ui.gauge('nerve', () => (rolls() ? `${Math.round(s.nerve * 100)}%` : null), { label: 'NERVE', side: 'right', warn: () => s.nerve < 0.35, flash: 3 });
-  const thumbs = () => g.input.device === 'touch';            // they need the right side: there the speed stands under the bar, or it would end up on the mirror
-  g.ui.gauge('speed', () => (rolls() && !thumbs() ? `${Math.round(car.kmh)}` : null), { label: 'KM/H', side: 'right' });
+  g.ui.gauge('speed', () => (rolls() && !thumbs(g) ? `${Math.round(car.kmh)}` : null), { label: 'KM/H', side: 'right' });
   g.ui.gauge('gear', () => (rolls() && s.gears === 'hand' ? Math.max(0, car.gear) : null), { label: 'GEAR', side: 'right', warn: () => s.revs });
-  g.ui.draw((c, _time, p) => {                              // the two cars on a line, and the gap that decides at either end
+  g.ui.draw((c, _time, p) => {
     if (!rolls()) return;
-    const tall = p.height > p.width, half = Math.min(96, p.width * 0.19), x0 = tall ? p.left + half + 6 : p.width / 2 + 8, y = p.top + (tall && thumbs() ? 44 : 28), white = '#ffffff', yellow = '#ffe23a';      // upright, the buttons are above it
-    const row = (text: string, at: number, color = white, size = 22) => write(c, text, x0, y + at, { size, face: 'race', align: 'center', color, width: half * 2 + (tall ? 10 : 40) }), speed = (at: number) => { if (thumbs()) row(`${Math.round(car.kmh)} km/h`, at, yellow); };
-    if (s.shows || !s.script) {                             // a challenge counts something else
-      if (!s.shows) return; const { what, now, of } = s.shows, n = now();
-      if (what === 'go') { row(`${Math.max(0, Math.round(n))} m`, -16, yellow, 30); row('TO GO', 8); }
-      else if (what === 'gap') { row(`${Math.abs(Math.round(n))} m`, -16, yellow, 30); if (n < 0) row('TO THE RIVAL', 8); else row('AHEAD', 8); }
-      else if (what === 'seconds') { row(`${n.toFixed(1)} s`, -16, yellow, 30); row(`OF ${of} SECONDS`, 8); }
-      else { row(`${n}`, -16, yellow, 30); row(`OF ${of} CLOSE PASSES`, 8); }
-      return speed(54);
-    }
-    const gap = s.gap(), limit = s.limit(), x = x0 + half * clamp(gap / (gap < 0 ? s.behind() : limit), -1, 1), hot = (gap > limit * 0.7 || gap < -s.behind() * 0.7) && s.phase === 'duel';
-    if (s.phase === 'find') { row(`${Math.abs(Math.round(gap))} m`, -18, white, 28); if (gap < 0) row('TO THE RIVAL', 6); else row('RIVAL IS BEHIND', 6); return speed(54); }
-    row(gap >= 0 ? `+${Math.round(gap)} m` : `${Math.round(gap)} m`, -18, gap >= 0 ? yellow : '#ff5a3c', 28);
-    c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(x0 - half - 4, y - 8, half * 2 + 8, 16);
-    c.fillStyle = '#ff5a3c'; c.fillRect(x0 - half, y - 3, half, 6); c.fillStyle = '#ffe23a'; c.fillRect(x0, y - 3, half, 6);
-    c.fillStyle = '#fff'; c.fillRect(x0 - 2, y - 8, 4, 16);
-    if (!hot || g.time % 0.4 < 0.25) { c.fillStyle = '#000'; c.fillRect(x - 8, y - 11, 16, 22); c.fillStyle = '#fff'; c.fillRect(x - 5, y - 8, 10, 16); }
-    if (car.draft > 0.35 && gap < 0) row('SLIPSTREAM', 30, '#8fe0ff'); else row(`GOAL ${Math.round(limit)} m`, 30);
-    speed(54);
+    if (s.phase === 'duel' && s.script) return gapBar(g, c, p, { gap: s.gap(), limit: s.limit(), behind: s.behind(), kmh: car.kmh, draft: car.draft });
+    const { row, speed } = head(g, c, p, car.kmh); if (s.script) { const gap = s.gap(); row(`${Math.abs(Math.round(gap))} m`, -18, undefined, 28); if (gap < 0) row('TO THE RIVAL', 6); else row('RIVAL IS BEHIND', 6); return speed(); }
+    if (!s.shows) return; const { what, now, of } = s.shows, n = now();        // a challenge counts something else
+    if (what === 'go') { row(`${Math.max(0, Math.round(n))} m`, -16, YELLOW, 30); row('TO GO', 8); }
+    else if (what === 'gap') { row(`${Math.abs(Math.round(n))} m`, -16, YELLOW, 30); if (n < 0) row('TO THE RIVAL', 8); else row('AHEAD', 8); }
+    else if (what === 'seconds') { row(`${n.toFixed(1)} s`, -16, YELLOW, 30); row(`OF ${of} SECONDS`, 8); }
+    else { row(`${n}`, -16, YELLOW, 30); row(`OF ${of} CLOSE PASSES`, 8); }
+    speed();
   }, { every: 0.1, whole: true });
 
   // ---- voices over the radio
@@ -403,7 +390,7 @@ function* pull(g: Game, t: Car, from: number, to: number, seconds: number) {
 }
 
 /** Lights flashed at somebody slow in his lane: most of them look into the mirror and move over to the left, if there is room. */
-function aside(g: Game, s: Night): void {
+export function aside(g: Game, s: Pick<Night, 'car' | 'route' | 'road' | 'lorries' | 'between'> & { flow: { cars: readonly unknown[] } | null }): void {
   const { car, route, road } = s, mine = route.nearest(car.position), all = [...(s.flow?.cars ?? []), ...s.lorries] as Car[], at = all.map((t) => ({ t, far: s.between(t, car), side: route.nearest(t.position).side }));
   const slow = at.filter((x) => x.far > 12 && x.far < 230 && Math.abs(x.side - mine.side) < 1.8).sort((a, b) => a.far - b.far)[0], left = slow && slow.side - route.laneWidth; if (!slow || left! < road.lane(0) - 1) return;
   if (at.some((x) => x !== slow && Math.abs(x.side - left!) < 1.8 && x.far > slow.far - 30 && x.far < slow.far + 14)) return;
