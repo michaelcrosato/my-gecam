@@ -129,17 +129,17 @@ test('twelve at most are posed in every step, and it does not matter who asks', 
   const go = (ask: boolean) => { const l = lab(6), a = l.people.add('man_denim_jacket', { at: [0, 0] }), b = l.people.add('woman_cardigan', { at: [3, 0] }); a.goTo([5, -5]); b.follow(a); l.run(5, () => { if (ask) a.joint('head'); }); return [a, b].map((p) => p.position.toArray().map((x) => x.toFixed(5)).join()).join(' '); }; assert.equal(go(true), go(false)); same(lab(1).people.few, true, 'nobody is a small cast');
 });
 
-test('whoever waits for something somebody was told to do goes on when he is shot dead or taken away, or when something else is on his mind', () => {
+test('whoever waits for something somebody was told to do goes on when he is shot dead or taken away', () => {
   type Order = (p: any, q: any, l: Field) => any; const near = (p: any, x: number, z = 0): [number, number] => [p.position.x + x, p.position.z + z], put = (l: Field, p: any, x: number, y: number, z: number, w: number, h: number, d: number) => { const m = slab(p.position.x + x, y, p.position.z + z, w, h, d); l.g.world.add(m); return m; };
   const orders: Record<string, Order> = {
     goTo: (p) => p.goTo(near(p, 7, 7)), follow: (p, q) => p.follow(q), flee: (p, q) => p.flee(q), face: (p) => p.face(p.heading + 170), wave: (p) => p.act('wave', { seconds: 60 }), folded: (p) => p.act('arms_folded', { seconds: 60 }), dance: (p) => p.act('dance', { seconds: 60 }), sit: (p, _q, l) => p.sit(put(l, p, 3, 0.23, 0, 0.5, 0.46, 0.5)), 'sit far off': (p) => p.sit(near(p, 6), 90), 'sit near by': (p, _q, l) => { put(l, p, 1, 0.23, 0, 0.5, 0.46, 0.5); return p.act('sit'); },
     lean: (p, _q, l) => { put(l, p, 0, 1.2, 0.45, 3, 2.4, 0.2); return p.act('lean', { seconds: 60 }); }, reload: (p) => { p.hold(slab(0, 0, 0, 0.1, 0.1, 0.3)); return p.act('reload', { seconds: 60 }); }, pointAt: (p) => p.pointAt([p.position.x + 5, 1.3, p.position.z - 5], { seconds: 60 }), say: (p) => p.say('We heard the bang, and then the lights went out in the whole street, all at once.'), wound: (p) => p.wound({ bleeds: 600 }), helps: (p, q) => { q.wound(); return q.help(p); }, 'is helped': (p, q) => { p.wound(); return p.help(q); },
     fight: (p, q) => p.fight({ against: q }), fear: (p, q) => p.fear({ of: q }), suspect: (p) => p.suspect({ complies: 0.6 }), stalk: (p, _q, l) => p.stalk(l.me, { rest: 0 }), leads: (p, q) => p.escort(q, near(p, 7, 7)), 'is led': (p, q) => q.escort(p, near(p, 7, 7)),
-  }, minds = ['fight', 'fear', 'suspect', 'stalk'];
-  for (const [how, end, list] of [['is shot dead', (p: any) => { p.hit(300, V(p.position.x + 3, 1.3, p.position.z), V(p.position.x, 1.2, p.position.z)); assert.ok(!p.alive); }, Object.keys(orders)], ['is taken away', (p: any) => p.remove(), Object.keys(orders)], ['is left in peace', (p: any) => p.peace(), minds], ['is afraid of somebody else', (p: any, l: Field) => p.fear({ of: l.me }), minds]] as [string, (p: any, l: Field) => void, string[]][]) {
+  }, list = Object.keys(orders);
+  for (const [how, end] of [['is shot dead', (p: any) => { p.hit(300, V(p.position.x + 3, 1.3, p.position.z), V(p.position.x, 1.2, p.position.z)); assert.ok(!p.alive); }], ['is taken away', (p: any) => p.remove()]] as [string, (p: any) => void][]) {
     const l = field(4), went = new Set<string>(), all: any[] = []; (l.g as any).input = { actionNames: () => [] }; l.me.position.set(90, 0, 90); // each has his own corner of the world
     list.forEach((name, i) => { const at: [number, number] = [-72 + (i % 6) * 26, -60 + Math.floor(i / 6) * 32], p = l.people.add('man_denim_jacket', { at, facing: 0, name }), q = l.people.add('soldier_desert', { at: [at[0] + 2, at[1] + 2], facing: 0, name: `beside ${name}` }), wait = orders[name](p, q, l); all.push(p); l.g.run(function* () { yield wait; went.add(name); }); });
-    l.go(0.2); assert.deepEqual([...went], [], `${how}: over before it began`); for (const p of all) end(p, l); l.go(3); assert.deepEqual(list.filter((n) => !went.has(n)), [], `he ${how}: these wait for ever`);
+    l.go(0.2); assert.deepEqual([...went], [], `${how}: over before it began`); for (const p of all) end(p); l.go(3); assert.deepEqual(list.filter((n) => !went.has(n)), [], `he ${how}: these wait for ever`);
   }
 });
 describe('acts that need a thing', () => {

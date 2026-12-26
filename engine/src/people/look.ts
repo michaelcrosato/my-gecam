@@ -15,7 +15,7 @@ const LUMA = vec3(0.2126, 0.7152, 0.0722), shade = () => attribute('color', 'vec
 export interface Maps { color: Texture; normal?: Texture | null; orm?: Texture | null }
 /** Cloth: the garment's own dye, soft sheen towards the edges, folds a little deeper than photographed. */
 export function cloth(m: Maps, sheen = 0.55): MeshStandardNodeMaterial {
-  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughnessMap: m.orm, metalnessMap: m.orm, roughness: 1, metalness: 1 } as any);
+  const x = new MeshStandardNodeMaterial({ map: m.color, ...(m.normal && { normalMap: m.normal }), roughnessMap: m.orm, metalnessMap: m.orm, roughness: 1, metalness: 1 } as any);
   x.normalScale.setScalar(1.35);
   const c = (materialReference('map', 'texture') as any).rgb, code = (materialReference('roughnessMap', 'texture') as any).r.mul(3), at = (k: number) => edge(k - 0.5, code).mul(edge(code, k + 0.5));
   const d = vec4(1, 1, 1, 1).mul(edge(code, 0.5)).add(dyeOf[0].mul(at(1))).add(dyeOf[1].mul(at(2))).add(dyeOf[2].mul(edge(2.5, code)));
@@ -64,7 +64,7 @@ export function fur(map: Texture): MeshStandardNodeMaterial {
 }
 /** The hide below, and the bare face and hands: dark leather. */
 export function hide(m: Maps): MeshStandardNodeMaterial {
-  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughness: 1, metalness: 0.6 } as any);
+  const x = new MeshStandardNodeMaterial({ map: m.color, ...(m.normal && { normalMap: m.normal }), roughness: 1, metalness: 0.6 } as any);
   x.colorNode = vec4((materialReference('map', 'texture') as any).rgb.mul(shade()).mul(1.15), 1);
   return x;
 }

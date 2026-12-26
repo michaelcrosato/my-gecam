@@ -44,7 +44,7 @@ declare module '../contract.ts' {
      * stands in the line. Every shot passes children by.
      */
     fight(o?: FightOptions): Done;
-    /** Unarmed and afraid of somebody: startles, backs away, runs, puts the hands up when cornered (children hide their heads). Done when they have given up. */
+    /** Unarmed and afraid of somebody: startles, backs away, runs, puts the hands up when cornered (children hide their heads). Done when they have given up, or are dead. */
     fear(o: FearOptions): Done;
     /**
      * Hunts somebody in the dark; for creatures, and for people without a word. It comes nearer in stages, from trunk to trunk and corner to corner, walks when he walks and stops a

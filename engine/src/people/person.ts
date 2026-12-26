@@ -385,7 +385,7 @@ export class Person implements Contract {
 
   // ---------------------------------------------------------------------------------------------- minds
   fight(o: FightOptions = {}): Done { if (this.child) this.refuse('fight'); this.free('fight'); this.mind?.end(); this.habitEnds(); const m = new Fighter(this, this.g, this.people, o); this.mind = m; return m; }
-  fear(o: FearOptions): Done { this.mind?.end(); const m = new Afraid(this, this.g, this.people, o); this.mind = m; return { get done() { return m.state === 'gave up' || m.ended || !m.p.alive; } }; }
+  fear(o: FearOptions): Done { this.mind?.end(); const m = new Afraid(this, this.g, this.people, o); this.mind = m; return { get done() { return m.state === 'gave up' || !m.p.alive; } }; }
   stalk(who: Target | readonly Target[], o: StalkOptions = {}): Stalker { if (this.child) this.refuse('stalk'); this.free('stalk'); this.mind?.end(); this.habitEnds(); const m = new Stalker(this, this.g, this.people, who, o); this.mind = m; return m; }
   appear(o: AppearOptions = {}): Appearance { this.mine('person.appear'); this.free('appear'); this.mind?.end(); this.habitEnds(); const m = new Appearance(this, this.g, this.people, o); this.mind = m as unknown as Person['mind']; return m; }
   suspect(o: SuspectOptions = {}): Suspect { if (this.child) this.refuse('suspect'); this.deserts(); this.mind?.end(); const m = new Suspect(this, this.g, this.people, o); this.mind = m; if (this.bound) m.taken(); return m; }
