@@ -7,13 +7,15 @@ import * as THREE from 'three/webgpu';
 import { Assets } from '../engine/src/core/assets.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { Scripts } from '../engine/src/core/script.ts';
+import { blobAt } from '../engine/src/people/blobs.ts';
 import { type Clip, readPack } from '../engine/src/people/clips.ts';
 import { People, type Person } from '../engine/src/people/index.ts';
-import { type Prototype, readPerson } from '../engine/src/people/load.ts';
+import { type Prototype, readPerson, readSoft } from '../engine/src/people/load.ts';
 import { palmOf } from '../engine/src/people/palm.ts';
 import { J } from '../engine/src/people/rig.ts';
 import { FINGERS, Hold, JOINTS as PHALANGES, mirrored, relaxed, type Thing, THUMB } from '../engine/src/vehicles/grip.ts';
 import { World } from '../engine/src/world/index.ts';
+import { lens } from './helpers/lens.ts';
 
 export const LIB = path.join(import.meta.dirname, '../library'), index: Record<string, any> = JSON.parse(fs.readFileSync(path.join(LIB, 'index/people.json'), 'utf8')), V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 export const DT = 1 / 60, clips = new Map<string, Clip[]>(), bodies = new Map<string, Prototype>();
@@ -24,12 +26,14 @@ function bare(file: string): Uint8Array<ArrayBuffer> {
   let t = JSON.stringify(j); while (t.length % 4) t += ' '; const head = Buffer.alloc(20); head.write('glTF', 0); head.writeUInt32LE(2, 4); head.writeUInt32LE(20 + t.length + bin.length, 8); head.writeUInt32LE(t.length, 12); head.write('JSON', 16); return new Uint8Array(Buffer.concat([head, Buffer.from(t), bin]));
 }
 export const CAST = ['soldier_desert', 'fighter_afghan', 'man_denim_jacket', 'woman_cardigan', 'police_vest', 'boy_blue_sweater', 'creature_tall', 'woman_long_hair'];
-/** One person who is not in the cast, as the engine reads him. */
-export const read = (id: string): Promise<Prototype> => readPerson({ id, ...index[id] }, bare(path.join(LIB, index[id].files.model)));
+/** One person, as the engine reads him: made of blobs if he is. */
+export const read = (id: string): Promise<Prototype> => (index[id].files.blobs ? readSoft({ id, ...index[id] }, new Uint8Array(fs.readFileSync(path.join(LIB, index[id].files.blobs)))) : model(id));
+/** The model he was made from, or still is. */
+export const model = (id: string): Promise<Prototype> => readPerson({ id, ...index[id] }, bare(path.join(LIB, index[id].files.model)));
 /** Reads them all, once for each file of tests. */
 export const load = async (): Promise<void> => {
   for (const id in index) if (index[id].kind === 'motions') clips.set(id, readPack(new Uint8Array(zlib.inflateRawSync(fs.readFileSync(path.join(LIB, index[id].files.data))))));
-  for (const id of CAST) bodies.set(id, await readPerson({ id, ...index[id] }, bare(path.join(LIB, index[id].files.model))));
+  for (const id of CAST) bodies.set(id, await read(id));
 };
 
 export const mat = new THREE.MeshStandardMaterial(), slab = (x: number, y: number, z: number, w: number, h: number, d: number) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat); m.position.set(x, y, z); return m; };
@@ -47,12 +51,19 @@ export function held(p: Person, side: 'left' | 'right', on: THREE.Object3D, thin
 }
 /** A game with nothing in it but a floor, people, and records of what they do. `film` also poses them for pictures. */
 export function lab(seed = 1, film = false): Lab {
-  const scene = new THREE.Scene(), scripts = new Scripts(), late: { step?(dt: number): void }[] = [], engine: any = { use: (_: string, x: { step?(dt: number): void }) => { late.push(x); return x; }, tick: 0, faces: 'shown', eye: { position: V(0, 1.6, 30) }, view: { index: 0 }, lamps: { found: [] } }, rng = new Random(seed), steps: Lab['steps'] = [], shots: Lab['shots'] = [], said: string[] = [];
+  const scene = new THREE.Scene(), scripts = new Scripts(), late: { step?(dt: number): void }[] = [], engine: any = { use: (_: string, x: { step?(dt: number): void }) => { late.push(x); return x; }, tick: 0, faces: 'shown', eye: { position: V(0, 1.6, 30) }, view: lens(), extra: [], lamps: { found: [] } }, rng = new Random(seed), steps: Lab['steps'] = [], shots: Lab['shots'] = [], said: string[] = [];
   const assets = cast();
   const g: any = { cheat: { safe: false, endless: false }, scene, engine, assets, rng, time: 0, made: new Map(), sky: { night: false, glow: 0 }, cam: {}, log() {}, run: (s: any) => scripts.run(s, 'test'), after: (t: number, fn: () => void) => scripts.run(function* () { yield t; fn(); }, 'after'),
     sound: { contact: (_k: string, surface: string, at: THREE.Vector3) => steps.push({ surface, at: at.clone() }), speak: () => undefined }, ui: { subtitle: (t: string) => said.push(t) }, weapons: { fire: (_id: string, from: THREE.Vector3, dir: THREE.Vector3, by: Person) => { shots.push({ from, dir, by }); const h = g.world.ray(from, dir, 100, { ignore: [by] }); h?.person?.hit(30, from, h.point); return h; } } };
   g.world = new World(g); g.world.add(slab(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); const people = new People(g); g.people = people; g.made.set('people', people);
-  return { g, people, steps, shots, said, run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { g.time += DT; engine.tick++; scripts.step(DT); people.step(DT); g.world.step(DT); for (const x of late) x.step?.(DT); if (film) { people.frame(DT); scene.updateMatrixWorld(); engine.view.index++; } each?.(); } } };
+  return { g, people, steps, shots, said, run(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { g.time += DT; engine.tick++; scripts.step(DT); people.step(DT); g.world.step(DT); for (const x of late) x.step?.(DT); if (film) { const c = engine.view.camera; c.position.copy(engine.eye.position); c.updateMatrixWorld(); people.frame(DT); scene.updateMatrixWorld(); engine.view.index++; } each?.(); } } };
+}
+/** Points of what the lens sees of somebody, in the world, one of every `step`: the corners of his model or the middles of his blobs, bent as they are drawn. */
+export function skinOf(p: Person, step = 2): number[] {
+  const out: number[] = [], v = V(0, 0, 0), b = (p as any).body, put = (at: (o: THREE.Vector3) => void, all: readonly [THREE.Matrix4, number][]): void => { const o = V(0, 0, 0); for (const [m, w] of all) { at(v); o.addScaledVector(v.applyMatrix4(m), w); } out.push(o.x, o.y, o.z); };
+  if (b.blobs) { const c = b.blobs.cloud, M = Array.from({ length: c.joints }, (_, j) => new THREE.Matrix4().fromArray(b.blobs.now, j * 16).premultiply(b.blobs.matrixWorld)); for (let i = 0; i < c.n[0]; i += step) { const q = blobAt(c, i); put((o) => o.fromArray(q.place), q.joints.map((j, k) => [M[j], q.weights[k]] as [THREE.Matrix4, number]).filter(([, w]) => w)); } return out; }
+  for (const q of b.meshes as THREE.SkinnedMesh[]) { const P = q.geometry.attributes.position, W = q.geometry.attributes.skinWeight, B = q.geometry.attributes.skinIndex, M = q.skeleton.bones.map((x, i) => new THREE.Matrix4().multiplyMatrices(x.matrixWorld, q.skeleton.boneInverses[i])); for (let i = 0; i < P.count; i += step) put((o) => o.fromBufferAttribute(P, i), [0, 1, 2, 3].filter((c) => W.getComponent(i, c)).map((c) => [M[B.getComponent(i, c)], W.getComponent(i, c)])); }
+  return out;
 }
 export const spot = (p: Person, n: string) => p.joint(n).getWorldPosition(V(0, 0, 0));
 

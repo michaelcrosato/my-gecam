@@ -5,11 +5,14 @@ import { MeshStandardMaterial } from 'three/webgpu';
 import { DT, load, play, slab, V } from './seats-lab.ts'; // before the engine: see there
 import { oval, TestRoute } from './labs/cars/route.ts';
 import { everyone } from '../engine/src/core/everyone.ts';
+import { engineWith } from '../engine/src/engine.ts';
 import { game } from '../engine/src/core/game.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { waysOf } from '../engine/src/core/together.ts';
 import { mayBeSeen } from '../engine/src/core/seats.ts';
 import { Door } from '../engine/src/place/buildings/doors.ts';
+import { applyShake } from '../engine/src/ui/pages.ts';
+import { GameScreens } from '../engine/src/ui/screens.ts';
 import { onPicture } from '../engine/src/vehicles/crew.ts';
 
 before(load);
@@ -104,9 +107,25 @@ describe('what the game says to nobody in particular', () => {
     assert.ok(of(1).includes('goal Find the car') && of(2).includes('goal Find the car')); assert.ok(of(1).includes('tell RED') && !of(1).includes('tell BLUE') && of(2).includes('tell BLUE') && !of(2).includes('tell RED'));
     const hits: number[] = []; [a, b].forEach((q, i) => { const h = q.cam.holder; h.hit = () => { hits.push(i + 1); }; }); g.cam.shake(1); assert.deepEqual(hits, [1, 2]); b.cam.shake(1); assert.deepEqual(hits, [1, 2, 2]); g.cam.exposure = 0.5; assert.equal(b.cam.exposure, 0.5); assert.ok(g.cam.position === a.cam.position);
   });
+  test('what anybody sets on the engine is set for the one that draws: how faces are hidden, how wet the ground is, what it remembers of the world', async () => {
+    const p = await two({ faces: 'shown' }), g = p.run, [a, b] = g.players, e = p.bench as any; assert.equal(e.faces, 'shown'); for (const [who, how] of [[g, 'bar'], [a, 'soft'], [b, 'shown'], [g, 'blocks']] as const) { who.cam.faces = how; assert.deepEqual([e, a.cam, b.cam, g.cam].map((x) => x.faces), Array(4).fill(how)); }
+    b.g.engine.wet = 0.4; assert.equal(e.wet, 0.4); assert.ok(a.g.engine.view !== b.g.engine.view && a.g.engine.eye !== b.g.engine.eye, 'but each looks through his own lens');
+    let n = 0; const base: any = { sight: null, clear() { this.sight ??= { nth: ++n }; } }, all = [0, 1].map(() => engineWith(base, {}) as any); for (const x of [...all, ...all, base]) x.clear(); assert.equal(n, 1, 'each player has the world looked over once more');
+  });
   test('a cut changes the world once and every picture', async () => {
     const p = await two(), g = p.run, [a, b] = g.players; let n = 0; p.go(0.2); g.cam.cut(() => { n++; g.cam.tripod([9, 3], [0, 0]); }); p.go(0.1); assert.equal(n, 1); for (const q of [a, b]) assert.ok(near(q.cam.position, { x: 9, z: 3 }) < 0.3, `${q.cam.position.toArray()}`);
     assert.ok(g.cam.inFrame(V(0, 1, 0))); b.cam.cut(() => b.cam.tripod([9, 3], [30, 3])); p.go(0.1); assert.equal(b.cam.inFrame(V(0, 1, 0)), null); assert.ok(g.cam.inFrame(V(0, 1, 0)), 'in the first one still'); a.cam.cut(() => a.cam.tripod([9, 3], [30, 3])); p.go(0.1); assert.equal(g.cam.inFrame(V(0, 1, 0)), null);
+  });
+  test('a lamp that dies in nobody\'s name dies on every camera', async () => {
+    const p = await two(), g = p.run, [a, b] = g.players; p.go(0.1); g.cam.lamp = true; g.cam.lampObject.flicker = 0.8; g.cam.lampObject.level = 0.4; assert.deepEqual([a, b].map((q) => [q.cam.lamp, q.cam.lampObject.flicker, q.cam.lampObject.level]), [[true, 0.8, 0.4], [true, 0.8, 0.4]]);
+    b.cam.lampObject.flicker = 0; assert.deepEqual([a.cam.lampObject.flicker, g.cam.lampObject.flicker, b.cam.lampObject.flicker], [0.8, 0.8, 0]); p.go(0.05); assert.ok(near(g.cam.lampObject.getWorldPosition(V(0, 0, 0)), a.cam.position) < 0.5 && near(b.cam.lampObject.getWorldPosition(V(0, 0, 0)), b.cam.position) < 0.5);
+  });
+  test('and what is chosen in the pause menu holds for all of them: how much the hand shakes, how much an aircraft helps', async () => {
+    for (const [way, count] of [['split-screen co-op', 2], ['same-screen co-op', 2], ['split-screen versus', 3]] as const) {
+      const p = await two({}, { way, count }), g = p.run, films = [...new Set([...g.lenses, ...g.looks.map((l: any) => l.cam)])] as any[]; assert.equal(films.length, { 2: way.startsWith('same') ? 1 : 2, 3: 4 }[count]); p.go(0.3); applyShake(p.session, 0); assert.deepEqual(films.map((c) => c.holder.shake), films.map(() => 0), way); applyShake(p.session, 0.7); assert.deepEqual(films.map((c) => c.holder.shake), films.map(() => 0.7));
+      const planes = g.players.map((q: any) => (q.vehicle = { flight: {}, assist: 'expert', position: q.position })), chosen = (flyingHelp: string): string[] => { (GameScreens.prototype as any).help.call({ input: { settings: { flyingHelp } }, s: p.session }); return planes.map((v: any) => v.assist); };
+      assert.deepEqual(chosen('game'), planes.map(() => 'expert')); assert.deepEqual(chosen('on'), planes.map(() => 'gentle')); assert.deepEqual(chosen('off'), planes.map(() => 'expert'));
+    }
   });
   test('a question is put to all, and one answer is enough', () => {
     const made = [0, 1].map(() => { const q = { open: null as any, ask() { return (this.open = { done: false, value: null }); }, answer(id: string) { this.open.value = id; this.open.done = true; return true; } }; return q; }), seats = made.map((_, i) => ({ n: i + 1 })) as any[], all = everyone<any>({ seats: () => seats, part: (s) => made[s.n - 1], as: (_, fn) => fn() });
@@ -118,6 +137,23 @@ describe('what the game says to nobody in particular', () => {
   });
   test('whoever is out sees what somebody films of the one who is left', async () => {
     const p = await two(), g = p.run, [a, b] = g.players; b.warp([20, 20]); p.go(0.5); g.out(b); p.go(1); assert.ok(near(b.cam.position, a.position) < 6, `${near(b.cam.position, a.position)}`); assert.ok(near(a.cam.position, a.position) < 1);
+  });
+  test('and goes on seeing him when he gets into a car, drives off, and gets out again; his camera button does not put him back into his wreck', async () => {
+    for (const as of [undefined, ['police_vest', 'man_denim_jacket']]) {
+      const p = await play({ controls: ['walk', 'drive'], together: WAYS, build(g: any) { g.player.walk({ at: [0, 60], facing: 0, ...(as ? { as } : {}) }); const cars = [4, -30].map((x) => g.vehicles.add('sedan_us', { at: [x, 60], facing: 0 })); for (const c of cars) g.player.boards(c, { views: ['driver', 'bumper'] }); return { cars }; } }, { way: 'split-screen co-op' }), [a, b] = p.run.players, { cars } = (p.session as any).state;
+      /** How much of the time he has whom he watches in his picture. */
+      const seen = (seconds: number, each: () => void = () => {}): number => { let n = 0, k = 0; p.go(seconds, () => { each(); n++; if (b.cam.inFrame(a.vehicle ? a.vehicle.position.clone().setY(1) : a.chest, { seen: false })) k++; }); return k / n; }, what = as ? 'with bodies' : 'without', by = () => b.cam.holder.constructor.name;
+      b.warp([-31.6, 60], [-30, 60]); p.go(0.3); p.press(2, 'interact'); p.go(1); assert.ok(b.vehicle === cars[1], 'he sits in his car'); p.run.out(b, 'out of petrol'); p.go(1); const on = by(); assert.ok(seen(2) > 0.9, `${what}: on foot`);
+      a.warp([2.4, 60], [4, 60]); p.go(0.3); p.press(1, 'interact'); p.go(1); assert.ok(a.vehicle === cars[0], 'the other one as well'); assert.notEqual(by(), on, `${what}: still a ${by()}`); p.go(1); assert.ok(seen(12, () => { p.hold(1, 'throttle', a.vehicle.speed < 9 ? 0.6 : 0); p.hold(1, 'steer', 0.2); }) > 0.9, `${what}: at the wheel`);
+      p.press(2, 'camera'); p.go(0.5); assert.ok(near(b.cam.position, b.vehicle.position) > 6, `${what}: he sits in his wreck again`); assert.ok(seen(1) > 0.9); p.hold(1, 'throttle', 0); p.hold(1, 'steer', 0); p.hold(1, 'brake', 0.6); p.go(4, () => { if (a.vehicle.speed < 1) { p.hold(1, 'brake', 0); p.hold(1, 'handbrake', true); } }); p.press(1, 'interact'); p.go(1); assert.ok(!a.vehicle, 'he has got out'); assert.equal(by(), on);
+      p.hold(1, 'move', [0, 1]); p.hold(1, 'run', true); assert.ok(seen(12) > 0.8, `${what}: out of the car again`); assert.ok(near(a.position, cars[0].position) > 25);
+      // Nor does he lose him when he is pulled out of his wreck for him. What the game shows him is the game's business from then on; whoever still plays has his own picture all the time.
+      p.hold(1, 'move', [0, 0]); a.warp([-31.6, 60], [-30, 60]); p.go(0.3); p.press(1, 'interact'); p.go(1); assert.ok(a.vehicle === cars[1] && !b.vehicle, `${what}: he has not got the other car`); assert.ok(seen(2) > 0.9, `${what}: in the other car`); assert.ok(near(a.cam.position, a.position) < 1.5);
+      b.cam.tripod([9, 3], [0, 0]); const his = b.cam.holder; p.press(1, 'interact'); p.go(1); assert.ok(!a.vehicle && b.cam.holder === his, `${what}: the game's own camera is taken from him`); assert.ok(near(a.cam.position, a.position) < 1.5);
+    }
+    // Out from the first moment; and when the one he watches is out as well he sees the next one.
+    const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: ['police_vest', 'man_denim_jacket', 'woman_cardigan'] }); g.players[1].warp([40, 40]); g.players[2].warp([-40, -40]); g.out(g.players[1], 'sits this one out'); return {}; } }, { way: 'split-screen versus', count: 3 }), g = p.run, [a, b, c] = g.players;
+    p.go(1); assert.ok(near(b.cam.position, a.position) < 8, `${near(b.cam.position, a.position)}`); g.out(a); p.go(1); for (const q of [a, b]) assert.ok(near(q.cam.position, c.position) < 8, `${q.name}: ${near(q.cam.position, c.position)}`); assert.ok(near(c.cam.position, c.position) < 1.5);
   });
 });
 
@@ -151,6 +187,19 @@ describe('people among several players', () => {
   });
 });
 
+describe('two pictures on one card', () => {
+  test('take turns when the card cannot finish both, not because the screen shows few pictures', async () => {
+    const page = (globalThis as any).document; (globalThis as any).document = { hidden: false };
+    try {
+      for (const [hz, waiting, cpu, turns] of [[60, 1, 4, 1], [50, 1, 4, 1], [48, 1, 4, 1], [30, 0, 4, 1], [144, 1, 4, 1], [60, 2, 4, 2], [30, 1, 4, 2], [24, 0, 30, 2]] as const) {
+        const p = await two(), s = p.session as any, e = p.bench as any; e.turns = 1; e.slow = false; s.cpuMs = cpu; for (let i = 0; i < hz * 6; i++) s.watch(1 / hz + (i % 2 ? 1e-4 : -1e-4), false, waiting); assert.equal(e.turns, turns, `${hz} pictures a second, ${waiting} still on the card, ${cpu} ms of the processor`); assert.equal(!!e.slow, turns > 1);
+      }
+      // Nor does somebody who plays alone get lighter light for it.
+      for (const [hz, waiting, slow] of [[60, 1, false], [30, 0, false], [30, 1, true], [24, 2, true]] as const) { const s = (await play({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0 }); return {}; } })).session as any; for (let i = 0; i < hz * 8; i++) s.watch(1 / hz, false, waiting); assert.equal(s.tooSlow, slow, `alone, ${hz} pictures a second, ${waiting} still on the card`); }
+    } finally { (globalThis as any).document = page; }
+  });
+});
+
 describe('two at the wheel', () => {
   const cars = (more: object = {}, build: (g: any, c: any[]) => object = () => ({})) => play({ controls: 'drive', together: WAYS, build(g: any) { const c = [0, 1].map((i) => g.vehicles.add('sedan_us', { at: [i * 4, 0], facing: 0 })); g.players.forEach((p: any, i: number) => p.drive(c[i])); return { c, ...build(g, c) }; }, ...more }, { way: 'split-screen versus' });
   test('both cars have lights at night, somebody in them and no autopilot of their own', async () => {
@@ -163,6 +212,25 @@ describe('two at the wheel', () => {
   test('traffic is round both of them, however far apart they are', async () => {
     const line = new TestRoute(Array.from({ length: 41 }, (_, i) => [0, 0, 4000 - i * 200] as [number, number, number]), { closed: false, lanes: 4, laneWidth: 3.5 }), p = await cars({}, (g, c) => { g.world.add(slab(0, -0.5, 0, 60, 1, 9000), { surface: 'asphalt' }); const at = (d: number) => line.at(d, 1.75); c.forEach((x: any, i: number) => { const q = at(i ? 5200 : 1500); x.place([q.point.x, 0.05, q.point.z], q.heading, 25); }); return { flow: g.vehicles.traffic(line, { perKm: 8, kmh: 80 }) }; }), st = (p.session as any).state;
     p.go(12, () => { for (const n of [1, 2]) p.hold(n, 'throttle', p.run.players[n - 1].vehicle.speed < 25 ? 0.6 : 0); }); const count = (c: any): number => st.flow.cars.filter((x: any) => near(x.position, c.position) < 900).length; for (const c of st.c) assert.ok(count(c) >= 5, `${st.c.map(count)} of ${st.flow.count}`); assert.ok(st.flow.count > 16, `${st.flow.count}`);
+  });
+  test('whoever is out at the wheel, or cannot drive for a while, comes to a stand and stays there; his buttons do nothing', async () => {
+    const cars = (g: any): object => { g.world.add(slab(0, -0.4, 0, 400, 1, 400), { surface: 'asphalt' }); g.players.forEach((q: any, i: number) => q.drive(g.vehicles.add('sedan_us', { at: [i * 5, 80], facing: 0 }))); return {}; };
+    const p = await play({ controls: 'drive', together: WAYS, build: cars }, { way: 'split-screen versus' }), [a, b] = p.run.players, car = b.vehicle; p.hold(2, 'throttle', 1); p.go(4); p.hold(2, 'throttle', 0); assert.ok(car.speed > 8, `${car.speed}`); p.run.out(b, 'too slow');
+    p.go(6); const at = car.position.clone(); assert.ok(Math.abs(car.speed) < 0.1, `it still does ${car.speed.toFixed(1)} m/s`); p.press(2, 'reset'); p.go(0.2); p.hold(2, 'throttle', 1); p.go(12); assert.ok(car.position.distanceTo(at) < 0.3, `it has moved ${car.position.distanceTo(at).toFixed(1)} m by itself`); assert.ok(!p.log().some((l) => /reset the car/.test(l))); assert.equal(a.vehicle.damage, 0);
+    // Alone in a scene: hands off for eight seconds, and then he drives on. It rolled forward, it stood, or it rolled back when it began.
+    for (const [way, how] of [['throttle', 2], ['throttle', 0], ['brake', 3]] as const) {
+      const q = await play({ controls: 'drive', build: cars }), me = q.run.player, c = me.vehicle; q.hold(1, way, 1); q.go(how); q.hold(1, way, 0); const from = c.speed; me.frozen = true; q.go(8); const z = c.position.z; assert.ok(Math.abs(c.speed) < 0.1, `from ${from.toFixed(1)} to ${c.speed.toFixed(1)} m/s`);
+      q.go(4); assert.ok(Math.abs(c.position.z - z) < 0.1); me.frozen = false; q.hold(1, 'throttle', 1); q.go(3); assert.ok(c.speed > 5, `the brake is still on: ${c.speed.toFixed(1)} m/s`);
+    }
+  });
+  test('a car belongs to nobody who is dead or out: whoever takes it pulls him out of the seat', async () => {
+    for (const [as, how, why] of [[true, 'split-screen co-op', 'dead'], [false, 'split-screen co-op', 'dead'], [true, 'same-screen co-op', 'dead'], [false, 'split-screen co-op', 'out'], [true, 'same-screen co-op', 'out']] as const) {
+      const p = await play({ controls: ['walk', 'drive'], together: WAYS, build(g: any) { g.player.walk({ at: [0, 0], facing: 0, ...(as ? { as: ['police_vest', 'man_denim_jacket'] } : {}) }); const car = g.vehicles.add('sedan_us', { at: [4, 0], facing: 0 }); g.player.boards(car); return { car }; } }, { way: how }), [a, b] = p.run.players, { car } = (p.session as any).state, what = `${how}, ${as ? 'bodies' : 'no bodies'}, ${why}`;
+      b.warp([2.4, 0], [4, 0]); a.warp([2.0, 1.0], [4, 0]); p.go(0.3); p.press(2, 'interact'); p.go(0.6); assert.ok(b.vehicle === car, what); a.warp([2.4, 0], [4, 0]); p.go(0.3); p.press(1, 'interact'); p.go(0.3); assert.ok(!a.vehicle, `${what}: he sits there alive`);
+      if (why === 'dead') { b.hurt(500); assert.equal(b.alive, false); } else p.run.out(b, 'has gone home'); p.go(1); assert.ok(b.vehicle === car, 'by himself he stays where he is'); p.press(1, 'interact'); p.go(2.5); assert.ok(a.vehicle === car && !b.vehicle, what);
+      const him = b.figure; assert.ok(him && !him.riding && near(him.position, car.position) > 0.9 && near(him.position, car.position) < 4 && him.position.y < 1, `${what}: he is ${near(him.position, car.position).toFixed(1)} m from the middle of the car, ${him.position.y.toFixed(1)} m up`); assert.equal(him.alive, why === 'out', what);
+      p.hold(1, 'throttle', 1); p.go(3); assert.ok(car.speed > 4, `${what}: ${car.speed}`); assert.ok(near(him.position, car.position) > 4, 'he comes along');
+    }
   });
   test('one reads his own pad: the bump of the second does not shake the first', async () => {
     const p = await cars({}, (g) => { g.world.add(slab(4, 0.5, -25, 6, 1, 1), { surface: 'concrete' }); return {}; }), [a, b] = p.run.players, shook: string[] = []; for (const q of [a, b]) { const was = q.input.rumble.bind(q.input); q.input.rumble = (x: any) => { if (x.strong > 0.4) shook.push(q.name); was(x); }; } p.hold(2, 'throttle', 1); p.go(6); assert.ok(shook.includes('BLUE')); assert.ok(!shook.includes('RED'));
@@ -184,7 +252,7 @@ describe('`together`', () => {
   });
   const bad: [string, RegExp][] = [
     ['', /empty/], ['split screen co-op 2', /"split" is no place to play together/], ['splitscreen co-op 2', /did you mean "split-screen"/], ['split-screen coop 2', /"coop" is no way to play[\s\S]*co-op/], ['split-screen 2', /does not say how they play/], ['split-screen co-op', /does not end with the players/], ['split-screen co-op two', /does not end with the players/],
-    ['split-screen co-op 2-6', /6 players[\s\S]*split into four at most/], ['shared-world co-op 2-8', /8 players[\s\S]*4 seats at most/], ['same-screen versus 4-2', /the least is more than the most/], ['same-screen co-op 1', /one player on one device plays alone/], ['parallel versus 2', /parallel is always a race/], ['hot-seat versus 2', /no hot seat/], ['split-screen co-op 2, split-screen co-op 3', /named twice[\s\S]*split-screen co-op 2-3/],
+    ['split-screen co-op 2-6', /6 players[\s\S]*split into four at most/], ['shared-world co-op 2-8', /8 players[\s\S]*4 seats at most/], ['same-screen co-op 6-8', /begins with 6 players at least[\s\S]*four controllers[\s\S]*same-screen co-op 2-8/], ['same-screen versus 4-2', /the least is more than the most/], ['same-screen co-op 1', /one player on one device plays alone/], ['parallel versus 2', /parallel is always a race/], ['hot-seat versus 2', /no hot seat/], ['split-screen co-op 2, split-screen co-op 3', /named twice[\s\S]*split-screen co-op 2-3/],
   ];
   for (const [text, says] of bad) test(`explains "${text}"`, () => { assert.throws(() => game({ title: 'T', controls: 'walk', together: text, build: () => ({}), autopilot() {} } as any), (e: any) => { assert.match(`${e.message}`, says); assert.match(`${e.message}\n${e.fix ?? ''}`, /Fix|write|leave|name|begin/i); return true; }); });
   test('a way that the game does not have is refused by name', async () => { await assert.rejects(two({}, { way: 'split-screen race' }), /this game has no "split-screen race"[\s\S]*It names: 'split-screen co-op'/); await assert.rejects(two({}, { way: 'split-screen' }), /may be "split-screen co-op" or "split-screen versus"/); await assert.rejects(two({}, { way: 'split-screen co-op', count: 3 }), /with 3 players[\s\S]*it takes 2/); const p = await two({}, { way: 'split-screen versus 3' }); assert.equal(p.run.players.length, 3); });

@@ -118,8 +118,8 @@ export class Hud {
   get captions(): 'off' | 'on' | 'large' { return this.above ? this.above.captions : this.captioned; }
   set captions(how: 'off' | 'on' | 'large') { this.captioned = how; }
   private captioned: 'off' | 'on' | 'large' = 'on';
-  /** Set by the screens: a question must not keep the player from pausing. */
-  onPause: (() => void) | null = (): void => this.above?.onPause?.();
+  /** Set by the screens: a question must not keep the player from pausing. `by`: whose hands have asked for it. */
+  onPause: ((by: Input<any>) => void) | null = (by): void => this.above?.onPause?.(by);
   onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined = (w): void => this.above?.onSound?.(w);
   shape: Shape = 'wide';
   box: Box = { x: 0, y: 0, w: 0, h: 0 };
@@ -162,7 +162,7 @@ export class Hud {
     this.goalEl = document.createElement('div'); this.goalEl.className = 'goal'; tongue.guide(this.goalEl); this.pointer = tongue.guide(document.createElement('div')); this.pointer.className = 'look'; this.pointer.hidden = true; this.column = column;
     column.append(this.goalEl); this.root.append(column, offers, this.pointer); this.stage.append(this.root); this.over = new Over({ stage: this.stage, column, offers, pointer: this.pointer, fit: (width) => this.refit(width) });
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
-    input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword()); input.on('mode', () => this.reword());
+    const deaf = (['device', 'bindings', 'settings', 'mode'] as const).map((e) => input.on(e, () => this.reword())); this.gone.signal.addEventListener('abort', () => deaf.forEach((f) => f())); // an input outlives a part of the screen by many runs, and what it calls would keep that part's whole world
     const fresh = (): void => { const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; if (!this.touch) this.place(this.whole ? { x: 0, y: 0, w, h } : fitPicture(w, h), 'wide', this.whole); };
     addEventListener('resize', fresh, { signal: this.gone.signal }); fresh(); if (this.above) this.show(!this.above.root.hidden);
     if (whole && whole !== this.stage) { const o = new ResizeObserver(fresh); o.observe(this.stage); this.gone.signal.addEventListener('abort', () => o.disconnect()); } // the screen may be divided another way when the window is pulled
@@ -318,7 +318,7 @@ export class Hud {
       get done() { return state.done; }, get value() { return state.value; }, left: seconds ?? Infinity, seconds: seconds ?? 0, menu: null,
       settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; hud.dirty = true; if (this.menu?.isOpen) this.menu.close(); },
     };
-    const menu = ownPress(createMenu(this.input, { title: question, kind: 'answer', className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) }));
+    const menu = ownPress(createMenu(this.input, { title: question, kind: 'answer', className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(this.input); return false; }, onSound: (w) => this.onSound?.(w) }));
     this.dropOffers();
     const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
     asked.menu = menu; this.open = asked; menu.open(); this.dirty = true;
@@ -342,7 +342,7 @@ export class Hud {
     const unhook = input.addUi(() => {
       if (this.root.hidden) return; // the pause menu lies over it
       const x = input.vector('uiMove').x, now = Math.abs(x) > 0.5 ? Math.sign(x) : 0, flip = now === was ? 0 : now; was = now;
-      if (input.pressed('uiStart')) this.onPause?.();
+      if (input.pressed('uiStart')) this.onPause?.(input);
       else if (input.pressed('uiBack')) o.away();
       else if (input.pressed('uiPrev') || flip < 0) o.turn(-1);
       else if (input.pressed('uiAccept') || input.pressed('uiNext') || (flip > 0 && this.leaf!.at < this.leaf!.of) || (this.usual && input.pressed('interact'))) o.turn(1);

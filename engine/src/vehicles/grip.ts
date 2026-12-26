@@ -37,6 +37,8 @@ export class HandSkin {
   readonly joint = new Map<string, Vector3>();
   /** Hands of the same build have the same name: what one can hold, the other can. */
   readonly kind: string;
+  /** Somebody whose skin is his own, though his bones are those of many: what is in no table is worked out for him alone, and never depends on who took hold of it before him. */
+  whose = '';
   private read: () => Float64Array[]; private points: Float64Array[] | null = null;
   /** Skin that follows a finger (0..3), the thumb (4) or only the palm (5): x y z, then its share of hand and three joints. */
   get part(): Float64Array[] { return (this.points ??= this.read()); }
@@ -77,7 +79,7 @@ export interface Grasp { readonly hand: Matrix4; readonly closed: Closed }
 /** Everything worked out so far, by kind of hand and thing. */
 export const known = new Map<string, Grasp>();
 /** A way of holding: from the table of holds.ts, or worked out now. `key` names the thing and the way. */
-export function grasp(skin: HandSkin, key: string, work: () => Grasp): Grasp { const k = `${skin.kind} ${key}`; let g = known.get(k); if (!g) { const s = HOLDS[k]; known.set(k, (g = s ? unpack(s) : work())); } return g; }
+export function grasp(skin: HandSkin, key: string, work: () => Grasp): Grasp { const all = `${skin.kind} ${key}`, s = HOLDS[all], k = s || !skin.whose ? all : `${skin.whose} ${all}`; let g = known.get(k); if (!g) known.set(k, (g = s ? unpack(s) : work())); return g; }
 /** 31 numbers of 16 bits: place, turn, twelve bends, three turns of the thumb. */
 export function pack(g: Grasp): string { const p = new Vector3(), q = new Quaternion(); g.hand.decompose(p, q, new Vector3()); const n = [...p.toArray().map((x) => x * 1e5), ...q.toArray().map((x) => x * 32767), ...Array.from(g.closed.bend, (x) => x * 1e4), ...g.closed.thumb.flatMap((t) => t.toArray().map((x) => x * 32767))]; return btoa(n.map((x) => { const v = Math.round(x) & 0xffff; return String.fromCharCode(v & 255, v >> 8); }).join('')); }
 export function unpack(s: string): Grasp { const b = atob(s), n = Array.from({ length: b.length / 2 }, (_, i) => ((b.charCodeAt(i * 2) | (b.charCodeAt(i * 2 + 1) << 8)) << 16) >> 16), q = (i: number) => new Quaternion(n[i], n[i + 1], n[i + 2], n[i + 3]).normalize(); return { hand: new Matrix4().compose(new Vector3(n[0], n[1], n[2]).multiplyScalar(1e-5), q(3), new Vector3(1, 1, 1)), closed: { bend: Float32Array.from(n.slice(7, 19), (x) => x / 1e4), thumb: [q(19), q(23), q(27)] } }; }

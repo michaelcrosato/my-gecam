@@ -130,8 +130,8 @@ export class Things {
   spill(sheet: 'sheet_stains' | 'sheet_litter' | 'sheet_clothes', i: number, w: number, y = 0.004): void { if (!this.look.has(sheet)) return; const c = sheet === 'sheet_stains' ? cellOf(i, 3, 3, 0.01) : [0, 0, 1, 1] as Rect; this.b.lying(sheet === 'sheet_stains' ? this.look.marks(sheet) : this.look.cut(sheet, { decal: true }), 0, y, 0, w, w, c); }
 
   // ---------------------------------------------------------------- cloth
-  /** Curtains on a rod across a window w wide; `shut` 0 drawn back .. 1 closed. Wall at z = 0, rod at y = top. */
-  curtains(w: number, top: number, bottom: number, m: Mat, shut = 0.35, o: { net?: Mat | null; rod?: boolean; sag?: number } = {}): void {
+  /** Curtains on a rod across a window w wide; `shut` 0 drawn back .. 1 closed. Wall at z = 0, rod at y = top. Says from where to where its halves hang. */
+  curtains(w: number, top: number, bottom: number, m: Mat, shut = 0.35, o: { net?: Mat | null; rod?: boolean; sag?: number } = {}): [from: number, to: number][] {
     const b = this.b, full = w + 0.36, t = 1 / ((m.userData.metres as number) ?? 1), sag = o.sag ?? 0;
     if (o.rod !== false) { b.bar(this.age > 0.6 ? this.look.steel : this.look.brass, [[-full / 2, top, 0.075], [full / 2, top, 0.075]], 0.011, 8); for (const x of [-full / 2 + 0.05, full / 2 - 0.05]) b.bar(this.look.brass, [[x, top, 0], [x, top, 0.075]], 0.006, 5); }
     const panel = (x0: number, x1: number, mat: Mat, z: number, fold: number, low: number, seed: number, drop = 0) => {
@@ -140,7 +140,7 @@ export class Things {
     };
     if (o.net) panel(-w / 2 - 0.04, w / 2 + 0.04, o.net, 0.035, 0.09, bottom, 1.3);
     const part = Math.max(0.13, shut / 2) * full, s = this.r.range(0, 6);
-    panel(-full / 2, -full / 2 + part * this.r.range(0.9, 1.1), m, 0.08, 0.105, bottom, s, sag); panel(full / 2 - part * this.r.range(0.9, 1.1), full / 2, m, 0.08, 0.105, bottom, s + 2, sag);
+    const left = -full / 2 + part * this.r.range(0.9, 1.1), right = full / 2 - part * this.r.range(0.9, 1.1); panel(-full / 2, left, m, 0.08, 0.105, bottom, s, sag); panel(right, full / 2, m, 0.08, 0.105, bottom, s + 2, sag); return [[-full / 2, left], [right, full / 2]];
   }
   /** Venetian blind; `drop` 0..1 how far it is let down. */
   blind(w: number, top: number, h: number, drop = 1, tilted = 0.5): void { const b = this.b, n = Math.floor((h * drop) / 0.028); this.dye('#ddd8c8', (m) => { b.box(m, -w / 2, top - 0.03, 0.012, w / 2, top + 0.012, 0.05); for (let i = 0; i < n; i++) { const y = top - 0.05 - i * 0.028, bent = this.age > 0.4 && this.r.chance(0.06) ? this.r.range(-0.03, 0.03) : 0, c = Math.cos(tilted) * 0.0125, s = Math.sin(tilted) * 0.0125; for (const q of [1, -1]) b.quad(m, q > 0 ? [[-w / 2, y - s, 0.03 + c], [w / 2, y - s + bent, 0.03 + c], [w / 2, y + s + bent, 0.03 - c], [-w / 2, y + s, 0.03 - c]] : [[w / 2, y - s + bent, 0.03 + c], [-w / 2, y - s, 0.03 + c], [-w / 2, y + s, 0.03 - c], [w / 2, y + s + bent, 0.03 - c]], [[0, 0], [1, 0], [1, 1], [0, 1]]); } b.box(m, -w / 2, top - 0.05 - n * 0.028 - 0.012, 0.018, w / 2, top - 0.05 - n * 0.028, 0.042); }); for (const x of [-w * 0.35, w * 0.35]) this.dye('#c9c3b2', (m) => b.bar(m, [[x, top, 0.044], [x, top - h * drop, 0.044]], 0.0012, 3), true); }

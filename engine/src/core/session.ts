@@ -1,3 +1,5 @@
+import type { Player } from '../action/player.ts';
+import type { Cam } from '../camera/index.ts';
 import { MODELS } from '../camera/models.ts';
 import type { GameSpec, Results } from '../contract.ts';
 import { Engine, type Window } from '../engine.ts';
@@ -126,7 +128,7 @@ export class Session {
   private building = false;
   /** Steps in a row that failed, demos in a row that could not go on, and what was already reported. */
   private bad = 0;
-  /** Seconds the pictures of a divided screen have come too slowly. */
+  /** Seconds in which the card was behind with a divided screen: two pictures still on their way when the next is due, or one after a fortieth of a second. How many the screen itself shows says nothing about the card: there are some of 30 and of 48. */
   private late = 0;
   private flops = 0;
   private told = new Set<string>();
@@ -220,7 +222,7 @@ export class Session {
     let part = (this.assets.part = 0); const made = this.guard('build', () => this.spec.build(g)); this.state = typeof made?.next === 'function' && typeof made[Symbol.iterator] === 'function' ? await this.engine.piecemeal(() => this.guard('build', () => made.next()), () => this.gather(++part)) : made; await this.gather(STEP); this.dev.built();
     if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
     this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
-    this.engine.use('game', { step: (dt) => this.update(dt) }, 0); this.engine.use('tally', new Tally(this.run), 11);
+    this.watches(); this.engine.use('game', { step: (dt) => { this.watches(); this.update(dt); } }, 0); this.engine.use('tally', new Tally(this.run), 11);
     this.bots = []; this.byItself = demo; this.steer(); this.begun = false; this.engine.use('dev', this.dev, 12);
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
@@ -251,13 +253,19 @@ export class Session {
     const { seats, apart } = this.run; if (seats.length < 2) return;
     for (const s of seats) { if ((s.g.player as any).mode === 'none') fail('build', `${s.n === 1 ? 'nobody has' : `${seats.length} play, and ${s.name} has not`} been put anywhere`, s.n === 1 ? 'g.player.walk({ at }) puts everybody on his feet; whoever drives gets a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).' : `g.player.walk() brings the others along; whoever drives needs a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).`); if (apart) { void s.g.cam; void s.g.ui; } void s.g.weapons; }
   }
-  /** Whoever is out watches the others, where each has a picture of his own: somebody films the next one for him who is still in it, or he flies along with his car. */
-  private watches(out: Seat): void {
-    const run = this.run; if (!run.apart) return; const left = run.players.filter((p) => !p.out), next = left.find((p) => p.alive) ?? left[0]; if (!next) return;
-    for (const s of run.seats) if (s === out || (s.out !== null && this.spectators.get(s) === out)) { const cam = s.g.cam, { vehicle, figure } = next; this.spectators.set(s, run.seats[next.n - 1]!); run.as(s, () => cam.cut(() => (vehicle ? cam.helicopter(vehicle, { height: 26, distance: 34 }) : cam.film(figure!, { style: 'documentary' })))); }
+  /**
+   * Whoever is out watches the others, where each has a picture of his own: somebody films the next one for him who is still in it, or he flies along with his car. Asked in every step:
+   * that one gets into a car, or out of it, or is out as well. A camera that the game has given him meanwhile stays his.
+   */
+  private watches(_out?: Seat): void {
+    const { run, spectators } = this; if (!run.apart) return; const left = (run.players as readonly Player[]).filter((p) => !p.out), next = left.find((p) => p.alive) ?? left[0];
+    for (const s of run.seats) {
+      if (s.out === null) continue; const cam = s.g.cam as unknown as Cam, w = spectators.get(s), who = w && !w.who.out ? w.who : next, what = who && (who.vehicle ?? who.figure); if (!what || what === w?.what || (w && cam.holder !== w.by)) continue;
+      run.as(s, () => cam.cut(() => { if (who.vehicle) cam.helicopter(who.vehicle, { height: 26, distance: 34 }); else cam.film(who.figure!, { style: 'documentary' }); })); spectators.set(s, { who, what, by: cam.holder });
+    }
   }
-  /** Whom they watch. */
-  private readonly spectators = new Map<Seat, Seat>();
+  /** Whom each of them watches: him, what of him is filmed, and who holds the camera. */
+  private readonly spectators = new Map<Seat, { who: Player; what: unknown; by: unknown }>();
   private begun = false;
   private update(dt: number): void {
     const run = this.run, g = run as any, plays = this.trial?.is.autopilot ?? this.spec.autopilot;
@@ -346,13 +354,13 @@ export class Session {
     this.last = now; this.turned = performance.now();
     const began = performance.now(), pace = this.phase === 'play' ? this.dev.speed : 1; if (seen) this.readings.look();
     this.debt = round ? round.due(this.debt, dt) : Math.min(this.debt + dt * 60 * pace, 4 * Math.max(1, pace));
-    let stepped = false, full = false;
+    let stepped = false, full = false; const waiting = this.drawing;
     try {
       while (this.debt >= 1 && !this.building && (!round || !stepped || round.spends(began, seen))) { this.debt--; if (this.phase === 'title' && this.flops > 2) this.input.update(Engine.dt); else { this.step(); stepped = true; } if (this.phase === 'play' && this.wantsPause()) this.pause(true); }
       if (!pace) { for (const i of this.others) i.update(Math.min(dt, 0.1)); this.input.update(Math.min(dt, 0.1)); if (this.wantsPause()) this.pause(true); } // the game stands still, the menu must open all the same
       if (this.look && this.phase === 'play') { this.look(dt); if (this.drawing < 3) this.spare(); } else if (seen && stepped && this.phase !== 'pause' && this.engine.due) { if (!(full = this.drawing >= 3)) { this.draw(); if (this.phase !== 'title') this.clip?.frame(this); } }
       if (stepped) this.bad = 0;
-    } catch (e) { this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full); } round?.round.tick(); }
+    } catch (e) { this.failed(e); } finally { if (seen) { this.screens?.frame(dt); this.watch(dt, full, waiting); } round?.round.tick(); }
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
   }
   stop(): void { this.looping = false; }
@@ -373,14 +381,15 @@ export class Session {
   private light(): void { const { detail } = this.settings.value; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); }
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   /** After every refresh. `full`: its picture was left out, so the next one comes late, and that is what counts: the screen itself goes on at its own pace, however slow the card is. */
-  private watch(dt: number, full: boolean): void {
+  /** After every refresh: how long it took, whether a picture was left out, and how many were still `waiting` on the card when it began. */
+  private watch(dt: number, full: boolean, waiting: number): void {
     if (document.hidden) { this.since = 0; return; } this.since += dt; if (full) return; dt = this.since; this.since = 0;
     if (dt < 0.1) this.long = 0; else if (++this.long < 10) return; // one long picture is a hitch, ten in a row are a card that can do no better
     if (this.engine.panes.length > 1) { // two seconds below fifty pictures: from then on the panes take turns
-      if (this.phase !== 'play') return; this.late = dt > 1 / 50 ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
+      if (this.phase !== 'play') return; const rare = dt > 1 / 40; this.late = waiting > (rare ? 0 : 1) || (rare && this.cpuMs > 14) ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
     }
     if (this.engine.low || this.settings.value.detail === 'full') return;
-    this.pace += (dt - this.pace) * 0.015;
+    this.pace += ((dt > 1 / 40 && !waiting ? 1 / 60 : dt) - this.pace) * 0.015; // late while the card has nothing left to do: the screen shows no more than that
     this.watched += dt;
     if (this.round) { if (this.tooSlow) { this.slow = true; this.light(); } return; } // no title before it, and no next run: at once, as a rule while everybody still stands by
     if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }
