@@ -34,7 +34,10 @@ function slim(gameDir, only) {
     },
   };
 }
-const engine = (minify, thin, only) => ({ name: 'gecam', setup(b) {
+/** Only a game that says `ownPad: true` opens a DualSense by itself; in every other page there is no line of WebHID. */
+const opens = (gameDir) => sources(gameDir).some((f) => /\bownPad\s*:\s*true\b/.test(fs.readFileSync(f, 'utf8')));
+const engine = (minify, thin, only, ownPad) => ({ name: 'gecam', setup(b) {
+  if (!ownPad) b.onLoad({ filter: /engine\/src\/input\/own-pad\.ts$/ }, () => ({ loader: 'ts', contents: 'export const OWN_PAD = null;' }));
   b.onResolve({ filter: /^gecam$/ }, () => ({ path: path.join(SRC, 'index.ts') }));
   b.onResolve({ filter: /^gecam\// }, (a) => ({ path: path.join(SRC, a.path.slice(6)) }));
   if (minify) b.onLoad({ filter: /engine\/src\/.*\.ts$/ }, async (a) => {
@@ -58,7 +61,7 @@ export async function bundle(gameDir, { minify = false, only = null } = {}) {
     const r = await build({
       stdin: { contents: `import spec from ${JSON.stringify(entry)};\nimport { boot } from 'gecam/boot.ts';\nif (!spec || typeof spec.build !== 'function') throw new Error('game.ts must end with: export default game({ ... })');\nvoid boot(spec);`, resolveDir: ROOT, loader: 'ts' }, absWorkingDir: ROOT, // source maps name files from here, wherever the command was typed
       bundle: true, write: false, format: 'esm', target: 'es2024', minify, legalComments: 'none', logLevel: 'silent', sourcemap: minify ? false : 'inline', sourcesContent: false,
-      plugins: [threeSmall, engine(minify, only && slim(gameDir, only), only)], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, treeShaking: true,
+      plugins: [threeSmall, engine(minify, only && slim(gameDir, only), only, opens(gameDir))], define: { 'process.env.NODE_ENV': '"production"' }, metafile: true, treeShaking: true,
     });
     return { code: r.outputFiles[0].text, ms: Math.round(performance.now() - t), meta: r.metafile };
   } catch (e) {

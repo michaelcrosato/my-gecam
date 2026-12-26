@@ -41,6 +41,10 @@ export class SkyPart implements Contract {
   /** Every game has clouds of its own. */
   private shape: number;
   private bolt = 0;
+  /** What the lightning gives by itself, 0..1; and the same for whoever wants no flashes: how bright at most, and how far that swell of light has come. */
+  private power = 0;
+  private most = 0;
+  private swell = 1;
   private strike = 6;
   /** Told when lightning strikes, with its distance in metres. */
   onLightning: ((distance: number) => void) | null = null;
@@ -106,9 +110,12 @@ export class SkyPart implements Contract {
       this.stale = Math.min(this.stale, 0.1);
     }
     if (this.kind === 'storm' && this.now.dense > 0.7) {
-      if ((this.strike -= dt) <= 0) { const r = this.g.rng; this.strike = r.range(5, 18); this.bolt = 1; const d = r.range(300, 5000); this.g.engine.sky.flash = Math.min(1, 900 / d); this.onLightning?.(d); }
+      if ((this.strike -= dt) <= 0) { const r = this.g.rng; this.strike = r.range(5, 18); this.bolt = 1; const d = r.range(300, 5000); this.power = this.g.engine.sky.flash = Math.min(1, 900 / d); this.swell = 0; this.most = Math.min(0.25, 2.2e-4 / (this.g.engine.view.settings?.exposure ?? 1)) * this.power ** 0.4; this.onLightning?.(d); }
     }
-    if (this.bolt > 0) { this.bolt -= dt * 4; const f = this.g.engine.sky; f.flash = this.bolt > 0 ? f.flash * (this.g.rng.next() < 0.35 ? 0.25 : 1) : 0; this.stale = 0; }
+    const e = this.g.engine;
+    if (this.bolt > 0) { this.bolt -= dt * 4; e.sky.flash = this.power = this.bolt > 0 ? this.power * (this.g.rng.next() < 0.35 ? 0.25 : 1) : 0; this.stale = 0; }
+    // Softly: the sky lights up as far as a grey wall gets half as bright as white, and that dies down within a second. The dice above fall all the same, so that a run is the same for everybody.
+    if (e.flashes < 1 && this.swell < 1) { this.swell = Math.min(1, this.swell + dt / 1.2); const t = this.swell; e.sky.flash = this.most * (t < 0.15 ? t / 0.15 : ((1 - t) / 0.85) ** 2); this.stale = 0; }
     if ((this.stale -= dt) <= 0) { this.stale = 0.5; this.apply(); }
   }
 

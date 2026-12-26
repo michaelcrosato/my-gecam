@@ -21,7 +21,7 @@ export function paintFlag(c: Ink, f: keyof typeof FLAGS, x: number, y: number, w
 }
 
 /** A box as a graphics computer filled it: a rule on top, one below, and a hard shadow. */
-function box(c: Ink, x: number, y: number, w: number, h: number, fill: string | null, rules = true): void {
+export function paintBox(c: Ink, x: number, y: number, w: number, h: number, fill: string | null, rules = true): void {
   c.fillStyle = '#050507'; c.fillRect(x + 6, y + 7, w, h);
   if (fill) c.fillStyle = fill; else { const g = c.createLinearGradient(0, y, 0, y + h); g.addColorStop(0, '#2d52bd'); g.addColorStop(1, '#0f1d5a'); c.fillStyle = g; }
   c.fillRect(x, y, w, h);
@@ -93,7 +93,7 @@ export function paintBug(c: Ink, station: string, y: number, end: number): void 
 /** A name over the lower third, `w` wide from `x`. '#43 Dale Rainey' puts the car's number in a box of its own. Says how far it reaches and how narrow its letters got. */
 export function paintLowerThird(c: Ink, title: string, sub: string, station: string, x: number, w: number): { x0: number; x1: number; squeeze: number } {
   const m = /^#\s?(\S{1,3})\s+(.+)$/.exec(title), y = 338, h = sub ? 86 : 60, a = m ? 98 : 0, [net] = letters(station), room = w - a - 32, sign = station ? net : '', name = tongue.upper(m ? m[2] : title), low = tongue.upper(sub);
-  box(c, x, y, w, h, null);
+  paintBox(c, x, y, w, h, null);
   if (m) { c.fillStyle = YELLOW; c.fillRect(x, y, a - 8, h); write(c, m[1], x + (a - 8) / 2, y + h / 2 + 21, { size: 60, face, color: BLACK, align: 'center', width: a - 20, edge: 'none' }); }
   write(c, name, x + a + 16, y + (sub ? 44 : 43), { size: 44, face, color: YELLOW, width: room });
   let free = room; if (sub) { const n = sign ? write(c, sign, x + w - 14, y + 74, { size: 24, face, color: YELLOW, align: 'right' }) : 0; free = room - n - 14; write(c, low, x + a + 16, y + 74, { size: 28, face, color: WHITE, width: free }); }
