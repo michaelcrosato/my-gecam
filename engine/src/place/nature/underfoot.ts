@@ -51,9 +51,9 @@ export class Underfoot {
     for (const f of this.sheets()) { if (x < f.x0 || x > f.x1 || z < f.z0 || z > f.z1) continue; p.set(x, y + 0.3, z).applyMatrix4(f.inv); q.set(x, y - 0.06, z).applyMatrix4(f.inv).sub(p); const l = q.length(); if (!f.mesh.ray(p.x, p.y, p.z, q.x / l, q.y / l, q.z / l, l, HIT)) continue; y += 0.3 - (HIT.t / l) * 0.36; kind = this.kind(f.surface, f.object, x, y, z); s[2] = s[3] = 0; }
     s[0] = y; s[1] = kind; return s;
   }
-  private flats: Sheet[] | null = null; private flatsFor = -1;
+  private flats: Sheet[] | null = null; private flatsFor = -1; private flatsAt = -9;
   private sheets(): Sheet[] {
-    const list = (this.g.world as any).flats as { object: Object3D; surface?: Surface }[]; if (this.flats && this.flatsFor === list.length) return this.flats; this.flatsFor = list.length; const out: Sheet[] = (this.flats = []);
+    const list = (this.g.world as any).flats as { object: Object3D; surface?: Surface }[]; if (this.flats && (this.flatsFor === list.length || Math.abs(this.g.time - this.flatsAt) < 1)) return this.flats; this.flatsFor = list.length; this.flatsAt = this.g.time; const out: Sheet[] = (this.flats = []);
     for (const { object, surface } of list) object.traverse((c) => { const m = c as Mesh, mat = first(m); if (!m.isMesh || (m as any).isInstancedMesh || mat?.transparent) return; const s = surface ?? (mat?.userData.ground as Surface | undefined); if (!s || !this.known(s)) return; m.updateWorldMatrix(true, false); const mesh = TriMesh.of(m.geometry), b = m.geometry.boundingBox ?? (m.geometry.computeBoundingBox(), m.geometry.boundingBox!), t = b.clone().applyMatrix4(m.matrixWorld); if (t.max.y - t.min.y > 1.5) return; out.push({ object: m, surface: s, mesh, inv: new Matrix4().copy(m.matrixWorld).invert(), x0: t.min.x, x1: t.max.x, z0: t.min.z, z1: t.max.z }); });
     return out;
   }

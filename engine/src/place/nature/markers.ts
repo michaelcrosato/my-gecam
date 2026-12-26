@@ -76,13 +76,14 @@ export class Markers {
     if (pots.length) root.add(this.smoke(pots, tone));
     if (lit) strips.forEach((_, n) => this.light(n, true));
   }
-  /** Boughs near the camera grow as the trees of the wood do; what one sees of them beyond 120 m, and their shadow, is the simple shape. */
+  /** Boughs near the camera grow as the trees of the wood do. The simple shape is the dark inside of each: from 40 m on, where needles are smaller than a pixel, it is as big as the bough and holds its outline; so nothing changes over at once. */
   private boughs(at: readonly Matrix4[], { bark, leaf, spray }: { bark: Palette; leaf: Palette; spray: string }, cloth: MeshStandardMaterial): void {
     const f = (this.twigs = new Flora(this.g, { bark: (n) => barkMaterial(bark, n), leaf: (n) => leafMaterial(leaf, n) })), p = new Vector3(), q = new Quaternion(), s = new Vector3(), P: number[] = [], N: number[] = [], C: number[] = [], F: number[] = [], I: number[] = [], one = SHAPES.bough(), v = new Vector3(); f.home = this.root;
     const kinds = [0, 1, 2].map((i) => { const t = grow({ ...YOUNG.sapling_fir, leaf: [spray], h: [1.7, 2], crown: 0.66, clear: 0.05, gap: 0.15 }, 610 + i); return f.kind({ name: 'bough', looks: [22, 60, 130].map((far, l) => ({ far, parts: shapeTree(t, l as 0, bark.layer, leaf.layer) })), radius: 1.3, middle: 0.9 }); });
     at.forEach((m, i) => { m.decompose(p, q, s); f.add({ kind: kinds[i % 3], x: p.x, y: p.y - 0.06, z: p.z, turn: 2 * Math.atan2(q.y, q.w), size: s.y * 0.86, tint: 0.75 + ((i * 0.618) % 1) * 0.35 }); const base = P.length / 3, A = one.attributes; for (let k = 0; k < A.position.count; k++) { v.fromBufferAttribute(A.position, k).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(A.normal, k).transformDirection(m); N.push(v.x, v.y, v.z); C.push(A.color.getX(k), A.color.getY(k), A.color.getZ(k)); F.push(p.x, p.y, p.z); } for (let k = 0; k < one.index!.count; k++) I.push(base + one.index!.getX(k)); }); f.commit();
     const g = this.keep(new BufferGeometry()), m = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }); g.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); g.setAttribute('normal', new BufferAttribute(Float32Array.from(N), 3)); g.setAttribute('color', new BufferAttribute(Float32Array.from(C), 3)); g.setAttribute('foot', new BufferAttribute(Float32Array.from(F), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); g.setIndex(I);
-    m.userData = cloth.userData; m.positionNode = select(distance(attribute('foot', 'vec3'), cameraPosition).lessThan(118), attribute('foot', 'vec3'), positionGeometry); const far = new Mesh(g, m); far.name = 'boughs'; far.frustumCulled = false; far.userData.solid = false; this.root.add(far);
+    const foot = attribute('foot', 'vec3'), full = smoothstep(7, 42, distance(foot, cameraPosition)).mul(0.68).add(0.32);
+    m.userData = cloth.userData; m.positionNode = foot.add(positionGeometry.sub(foot).mul(vec3(full, full.mul(0.6).add(0.4), full))); const far = new Mesh(g, m); far.name = 'boughs'; far.frustumCulled = false; far.userData.solid = false; this.root.add(far);
   }
   lit(n: number): boolean { return this.burning.has(n); }
   /** Lights the barrels along a strip or puts them out, also in the middle of a game. */
