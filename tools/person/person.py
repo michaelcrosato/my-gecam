@@ -255,7 +255,11 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
         return []
     step = (s.X - X)[ring].mean(0)
     front = Camera(0, 360, 260, 4000, middle=lip + step)
-    depth = s.seen(front)[2]
+    face, _, depth = s.seen(front)
+    y, x = np.mgrid[0:front.h, 0:front.w]
+    here = face[np.hypot((x - front.w / 2) / 2, y - front.h / 2) < 26]  # the lips and what lies round them
+    if np.mean(a.name[s.place[s.I[here[here >= 0], 0]]] == 'head') < 0.5:  # a helmet or a scarf before it: when he speaks his teeth would come out below
+        return []
     depth = cv2.medianBlur(cv2.medianBlur(np.where(np.isfinite(depth), depth, front.far).astype(np.float32), 5), 5)  # without the slit between the lips
     skin = lambda x: front.eye[2] - depth[tuple(np.clip(front(x)[:, k].astype(int), 0, m - 1) for k, m in ((1, front.h), (0, front.w)))]
     # how far the upper lip comes down when the mouth is open
