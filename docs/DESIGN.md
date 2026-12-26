@@ -54,6 +54,32 @@ export default game({
 Engine parts the game neither names nor touches are left out (`bundle.mjs`); those that others reach for by themselves always stay. `./gecam test`
 then plays the packed file itself with the seeds of its title screen, so a missing piece shows there and not at a player's.
 
+## How a game starts
+
+| Stage | What happens | What the bar goes by |
+|---|---|---|
+| tape | The page is read, in pieces of 3 MB. Its code comes first and starts while the rest is still on its way | bytes |
+| things | Everything in the file is unpacked, while the graphics card is being opened | how many of how many |
+| place | The game's `build` and the first step | the time it took on the last visit, or in the packer's test run |
+| camera | Shaders for what the first picture shows | the same |
+| picture | The first three pictures; then the title | the same |
+
+All of this waits for one thread, the page's own. So everything that needs no page goes to helpers beside it (`core/aside.ts`), and the rest comes in slices, between which the page can draw,
+hear and answer. Who adds something that takes long should know:
+
+- A *kit* is one function that uses nothing from outside and gives back functions; its text is what the helpers are made of. So they come out of the page itself, also from a file on disk
+  and inside a frame of another site. Where no helpers are allowed the same work is done on the page's thread, in slices. There is one for ray trees and bodies, pictures, people's shapes, fur,
+  recordings, countries and the grime of roads.
+- Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
+- Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
+- What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step.
+- **Nothing of this may change a world.** The same seed gives the same tape, whoever did the work and in whatever order it came back. `tests/start.test.ts` holds the trees against those of
+  the engine before.
+
+The loading screen is written by the packer as readable HTML (`tools/lib/loading.mjs`), because it has to stand there before anything is unpacked. The same screen, with its words in one
+list, shows below STBY when a restart takes longer than a moment, and says it when a game cannot go on, with a report to copy (`core/report.ts`). Its bar is moved by an animation of the browser's
+compositor: a bar moved by script stands still exactly when somebody wonders whether anything is happening.
+
 ## Conventions
 
 - Metres, seconds, kilograms, Y up, -Z is north. Headings in **degrees clockwise from north** (0 = -Z, 90 = +X). Angles in options are degrees.

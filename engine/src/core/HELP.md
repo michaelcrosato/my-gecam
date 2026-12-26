@@ -4,6 +4,9 @@
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
 `station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
 
+**A big world** can be built piece by piece: write `*build(g)` instead of `build(g)` and say `yield;` after each big `g.place...` call. The page breathes there, so that the loading screen and
+other pages of the same browser go on. What you return is still your state.
+
 **Time**
 ```ts
 g.time                                   // seconds since the run began; stands still while paused

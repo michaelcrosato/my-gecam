@@ -1,5 +1,6 @@
 // Runs a game in headless Chrome straight from its sources, under the control of the command line.
 import fs from 'node:fs'; import path from 'node:path';
+import { loadingParts } from './loading.mjs';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
 import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
 
@@ -36,7 +37,7 @@ export class Stage {
     const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style><script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
-      if (p === '/') return send('text/html; charset=utf-8', html);
+      if (p === '/') return send('text/html; charset=utf-8', page ? html.replace('<script type="module"', (m) => loadingParts(path.basename(s.dir)) + m) : html);
       if (p === '/game.js') return send('text/javascript; charset=utf-8', code);
       if (p === '/library/needed.json') return send('application/json', JSON.stringify(Object.fromEntries(preload.map((id) => [id, items[id]]))));
       if (p === '/library/index.json') return send('application/json', JSON.stringify(items));

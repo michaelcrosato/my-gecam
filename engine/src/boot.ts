@@ -1,8 +1,12 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { Session } from './core/session.ts';
+import { pageScreen } from './core/loading.ts';
+import { CardGone, report } from './core/report.ts';
 import { NoWebGpu } from './render/device.ts';
+import { styleFor } from './ui/style.ts';
 
+/** What the packer has written into the page (tools/lib/pack.mjs), with the screen it shows until `ready` (core/loading.ts). */
 declare const gcPack: undefined | { names: string[]; bytes(n: string, keep?: boolean): Promise<Uint8Array<ArrayBuffer>>; ready?(): void };
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
@@ -11,20 +15,19 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = 960; canvas.height = 720;
   stage.append(canvas); document.body.append(stage);
-  document.title = spec.title;
+  document.title = spec.title; let session: Session | null = null;
   try {
-    const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality });
+    session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
-    void session.engine.device.lost.then((why) => { if (why.reason !== 'destroyed') location.reload(); }); // sleep, a driver update, a phone that needed the memory: begin again instead of playing on in the dark
-    const { GameScreens } = await import('./ui/screens.ts');
-    session.screens = new GameScreens(session, stage, canvas);
-    await session.load((s) => session.screens!.loading(s));
+    const { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(session, stage, canvas); session.screens = screens;
+    void session.engine.device.lost.then((why) => { if (why.reason !== 'destroyed') screens.broken(new CardGone(why.message || 'The graphics card is gone.')); }); // sleep, a driver update, a phone that needed the memory: said instead of played on in the dark
+    await session.load((share, of) => void screens.loading(share, 'things', of));
     await session.begin(true);
     gcPack?.ready?.();
     session.loop();
   } catch (e) {
-    if (e instanceof NoWebGpu) { document.body.innerHTML = `<main style="position:fixed;inset:0;display:grid;place-content:center;gap:1em;padding:8vw;background:#000;color:#ddd;font:600 clamp(18px,3vmin,40px)/1.4 system-ui;text-align:center"><p>${e.message}</p><p style="font-weight:400;opacity:.75">Please open this game in a current version of Chrome, on a computer with a graphics card or a recent phone.</p></main>`; return; }
+    const screen = pageScreen(); screen?.fail((e instanceof NoWebGpu ? screen.text[isSecureContext ? 'noGpu' : 'insecure'] : screen.text['failed'])!, report(session, e)); if (screen && e instanceof NoWebGpu) return;
     throw e;
   }
 }
@@ -58,6 +61,8 @@ function hook(s: Session): void {
   (globalThis as any).gecam = {
     session: s,
     load: () => s.load(),
+    /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */
+    start: () => ({ title: s.spec.title, took: s.took, style: s.spec.style ?? styleFor(s.spec) }),
     // No seed arrives as null from outside: it must mean the same run in every tool.
     begin: (demo: boolean, seed?: number | null, title = false) => { tail = 60; s.asPlayer = !title; s.saved.clear(); return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */

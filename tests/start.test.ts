@@ -1,0 +1,135 @@
+// How a game starts: work beside the page's thread gives the same as before, also where a browser allows no helpers, and the loading screen says what happens, never runs back and
+// moves while the page is busy.
+import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, before, describe, test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import { aside, atOnce, breathe, crew, dismiss, hire, inSlices } from '../engine/src/core/aside.ts';
+import { treeCore } from '../engine/src/light/bvh/core.ts';
+import { askBody, askRays, raw, settled, takeBody, takeRays } from '../engine/src/light/bvh/shapes.ts';
+import { flagsOf, RayWorld } from '../engine/src/light/rays.ts';
+import { decodePng } from '../tools/lib/png.mjs';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms)), bytes = (a: ArrayBufferView) => new Uint8Array(a.buffer, a.byteOffset, a.byteLength), soft = process.env.GC_GPU === 'swiftshader', gpu = soft ? 'swiftshader' : undefined;
+(globalThis as any).GPUBufferUsage ??= { STORAGE: 1, COPY_DST: 2, COPY_SRC: 4 };
+
+/** Shapes of every kind there is: with and without index and normals, packed into whole numbers and woven, with two materials, a heap of loose triangles, a single one. */
+function shapes(): Record<string, THREE.BufferGeometry> {
+  let s = 7; const r = () => { s = (Math.imul(s, 48271) >>> 0) % 2147483647; return s / 2147483647; };
+  const soup = new THREE.BufferGeometry(), p = new Float32Array(900 * 9).map(() => r() * 20 - 10); for (let i = 0; i < p.length; i += 9) for (let k = 3; k < 9; k++) p[i + k] = p[i + (k % 3)] + (r() - 0.5); soup.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const knot = new THREE.TorusKnotGeometry(3, 0.7, 160, 12), P = knot.attributes.position, q = new Int16Array(P.count * 4); for (let i = 0; i < P.count; i++) q.set([P.getX(i), P.getY(i), P.getZ(i), 0].map((v) => Math.round(v * 6000)), i * 4);
+  const woven = new THREE.BufferGeometry(); woven.setAttribute('position', new THREE.InterleavedBufferAttribute(new THREE.InterleavedBuffer(q, 4), 3, 0, true) as any); woven.setAttribute('uv', knot.attributes.uv); woven.setIndex(knot.index); woven.addGroup(0, 3000, 0); woven.addGroup(3000, knot.index!.count - 3000, 1);
+  return { box: new THREE.BoxGeometry(1, 2, 3), knot, soup, woven, one: new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array([0, 0, 0, 1, 0, 0, 0, 1, 0]), 3)) };
+}
+const mats = [new THREE.MeshStandardMaterial(), new THREE.MeshStandardMaterial({ alphaTest: 0.5 })]; mats[1].userData.cover = 0.3;
+/** What went to the card for each of them, and what bodies stood on, before any of this was done by helpers: taken from the engine as it was then. */
+const BEFORE: Record<string, [string, string]> = { box: ['787d2d6f2296', '1cfe5609fe71'], knot: ['2e0a6f0fb1c0', '0696c52c6c51'], soup: ['2603c02b3241', '677c0d4aeecd'], woven: ['6afe4a42357e', '965819b7e219'], one: ['bb3a9fc06968', '3db09c00a790'] };
+function digests(list: Record<string, THREE.BufferGeometry>): Record<string, [string, string]> {
+  return Object.fromEntries(Object.entries(list).map(([n, g]) => {
+    const h = createHash('md5'), card: any = { buffer: (label: string, size: number) => ({ label, size, destroy() {} }), device: { limits: { maxStorageBufferBindingSize: 1 << 30 }, createCommandEncoder: () => ({ copyBufferToBuffer() {}, finish() {} }), queue: { submit() {}, writeBuffer(b: any, at: number, data: any, from = 0, n?: number) { const v = ArrayBuffer.isView(data) ? bytes(data).subarray(from * (data as any).BYTES_PER_ELEMENT, (from + (n ?? (data as any).length - from)) * (data as any).BYTES_PER_ELEMENT) : new Uint8Array(data, from, n); h.update(`${b.label} ${at} ${v.length} `).update(v); } } } };
+    const w = new RayWorld(card); w.add(w.shape(g, mats), [1, 2], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0] as any, 0); w.commit();
+    const b = takeBody(g), k = createHash('md5').update(new Uint8Array(b.f32.slice(0, b.nodeCount * 8).buffer)).update(new Uint8Array(new Uint32Array(b.order).buffer)); return [n, [h.digest('hex').slice(0, 12), k.digest('hex').slice(0, 12)]];
+  }));
+}
+/** Asks for all of it beforehand, as a world does while it is being built, and says how much of that had to be made on the spot all the same. */
+async function asked(): Promise<Record<string, [string, string]>> { const list = shapes(); for (const g of Object.values(list)) { askRays(g, flagsOf(mats)); askBody(g); } await settled(); return digests(list); }
+
+/** Helpers for Node: they run the very text a page would send them, a moment later, on copies of what they get. `how` makes them fail. */
+class Helper {
+  static how: 'well' | 'silent' | 'dying' | 'refused' = 'well'; static made = 0; static jobs = 0;
+  onmessage: ((e: any) => void) | null = null; onerror: ((e: any) => void) | null = null; private gone = false; private inside: any = {};
+  constructor(url: string) {
+    if (Helper.how === 'refused') throw new DOMException('not in this page', 'SecurityError'); Helper.made++; const { how } = Helper, self = this.inside, text = decodeURIComponent(url.slice(url.indexOf(',') + 1));
+    if (how === 'silent') return; if (how === 'dying') { setTimeout(() => this.onerror?.({ preventDefault() {} }), 20); return; }
+    self.postMessage = (data: any, move: Transferable[] = []) => { const d = structuredClone(data, { transfer: move }); setTimeout(() => { if (!this.gone) this.onmessage?.({ data: d }); }); };
+    new Function('self', 'postMessage', `${text};self.onmessage=onmessage`.replace('onmessage=async', 'const onmessage=async'))(self, self.postMessage);
+  }
+  postMessage(data: any, move: Transferable[]): void { Helper.jobs++; const d = structuredClone(data, { transfer: move }); setTimeout(() => { if (!this.gone) this.inside.onmessage?.({ data: d }); }, 1); }
+  terminate(): void { this.gone = true; }
+}
+
+describe('work beside the page', () => {
+  const make = URL.createObjectURL;
+  before(() => { const g = globalThis as any; g.document ??= {}; g.Worker = Helper; URL.createObjectURL = () => { throw new Error('as in a frame without an origin of its own: then the text stands in the address'); }; });
+  after(() => { delete (globalThis as any).document; delete (globalThis as any).Worker; URL.createObjectURL = make; });
+
+  test('trees are what they were, made on the spot', () => assert.deepEqual(digests(shapes()), BEFORE));
+  test('trees are what they were, asked for and made here in slices where nobody helps', async () => { assert.equal(crew().helpers, 0); assert.deepEqual(await asked(), BEFORE); assert.equal(crew().jobs, 0); });
+  test('trees are what they were, made by helpers out of the text of the page', async () => {
+    Helper.how = 'well'; const early = asked(); hire(); // the first ones are asked for before anybody was hired
+    assert.ok(crew().helpers >= 1 && crew().helpers <= 4, `${crew().helpers} helpers`); assert.deepEqual(await early, BEFORE); assert.deepEqual(await asked(), BEFORE); assert.ok(Helper.jobs >= 10, `${Helper.jobs} jobs went to them`);
+    // What lies ready is taken, not made again; other corners make it worthless.
+    const g = new THREE.BoxGeometry(2, 2, 2); askBody(g); await settled(); assert.equal(takeBody(g).nodeCount > 0, true); askRays(g, flagsOf(mats)); g.attributes.position.setX(0, 5); g.attributes.position.needsUpdate = true; const now = takeRays(g, flagsOf(mats), false); assert.equal(now.bounds[3], 5, 'the corner that was moved after it had been asked for'); await settled();
+    dismiss(); assert.equal(crew().helpers, 0);
+  });
+  test('a helper that dies leaves its work to others, and a page without any does it itself', async () => {
+    const was = Helper.made; Helper.how = 'dying'; hire(); assert.ok(Helper.made > was); assert.deepEqual(await asked(), BEFORE); assert.equal(crew().helpers, 0); assert.ok(crew().refused, 'nobody ever said a word: not asked again'); hire(); assert.equal(crew().helpers, 0);
+  });
+  test('the kits use nothing from outside: their text alone gives the same trees', () => {
+    const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); }
+  });
+  test('slices give back what the work gives back, in its order, and let others in between', async () => {
+    const list: number[] = []; function* work(): Generator<unknown, string, void> { for (let i = 0; i < 6; i++) { const t = performance.now(); while (performance.now() - t < 25); list.push(i); yield; } return 'done'; }
+    let turns = 0; const other = setInterval(() => turns++, 1), said = await inSlices(work()); clearInterval(other); assert.equal(said, 'done'); assert.deepEqual(list, [0, 1, 2, 3, 4, 5]); assert.ok(turns >= 2, `${turns} turns for others`); list.length = 0; assert.equal(atOnce(work()), 'done'); assert.equal(list.length, 6);
+    await breathe(); const far = aside('sums', () => ({ add: (a: number, b: number) => a + b, fail: () => { throw new Error('on purpose'); } })); assert.equal(await far('add', 1, () => [[2, 3]]).result, 5); await assert.rejects(far('fail', 1, () => [[]]).result, /on purpose/);
+    const off = far('add', 1, () => [[1, 1]]); off.cancel(); await assert.rejects(off.result, /called off/); assert.equal(crew().jobs, 0);
+  });
+});
+
+/** A finished page of a small test game, packed without playing it first. */
+async function pageOf(name: string, o: Record<string, unknown> = {}): Promise<string> {
+  const { bundle } = await import('../tools/lib/bundle.mjs'), { fileOf, loadIndex, mentioned, withNeeds } = await import('../tools/lib/library.mjs'), { packHtml } = await import('../tools/lib/pack.mjs'), dir = path.join(import.meta.dirname, 'games', name), items = loadIndex(dir), ids = [...withNeeds(mentioned(dir, items), items)] as string[], { code } = await bundle(dir, { minify: true }), files: Record<string, unknown> = {};
+  for (const id of ids) for (const p of Object.values(items[id].files) as string[]) files['lib/' + p] ??= fs.readFileSync(fileOf(p, dir)); files['library.json'] = JSON.stringify(Object.fromEntries(ids.map((id) => [id, items[id]])));
+  return packHtml({ title: name.toUpperCase(), main: code, files, ...o } as any);
+}
+const STAGES = ['Reading the tape', 'Unpacking', 'Building the place', 'Preparing the camera', 'First picture'];
+/** Runs in the page before everything else: notes every word of the screen and, picture by picture, where the bar is; holds the page up while the world is being built. */
+const WATCH = `(() => { const said = (globalThis.said = []), bar = (globalThis.bar = []), long = (globalThis.long = []); let last = '';
+  new PerformanceObserver((l) => { for (const e of l.getEntries()) long.push([Math.round(e.startTime), Math.round(e.duration)]); }).observe({ type: 'longtask', buffered: true });
+  new MutationObserver(() => { const t = document.querySelector('#gc-load .gc-stage span')?.textContent; if (t && t !== last) said.push((last = t)); }).observe(document, { childList: true, subtree: true, characterData: true });
+  const tick = () => { const b = document.querySelector('#gc-load .gc-bar b'); if (b) { bar.push([Math.round(performance.now()), new DOMMatrix(getComputedStyle(b).transform).a]); const r = b.parentElement.getBoundingClientRect(); globalThis.row = (r.top + r.height / 2) / innerHeight; } requestAnimationFrame(tick); }; requestAnimationFrame(tick);
+  let s; Object.defineProperty(globalThis, '__gecamSession', { configurable: true, get: () => s, set(v) { s = v; if (!globalThis.HOLD) return; const own = s.spec.build; s.spec.build = function (g) { globalThis.held = [performance.now()]; while (performance.now() - globalThis.held[0] < globalThis.HOLD); globalThis.held.push(performance.now()); return own.call(this, g); }; } }); })()`;
+
+describe('a page that starts', { timeout: 900000 }, () => {
+  let dir = '', b: any, free: () => void; const file = (n: string, html: string) => { const f = path.join(dir, n); fs.writeFileSync(f, html); return f; };
+  before(async () => { const { launch } = await import('../tools/lib/chrome.mjs'), { takeSlot } = await import('../tools/lib/queue.mjs'); dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-start-')); free = await takeSlot(); b = await launch({ gpu, timeout: 240000 }); });
+  after(async () => { await b?.close(); free?.(); fs.rmSync(dir, { recursive: true, force: true }); });
+  const open = async (f: string, script = '', o: object = {}): Promise<any> => { const p = await b.newPage({ width: 960, height: 720, ...o }); await p.send('Page.addScriptToEvaluateOnNewDocument', { source: `${script};${WATCH}` }); await p.goto(f, { timeout: 240000 }); return p; };
+  const up = (p: any) => p.waitFor(() => (globalThis as any).__gecamSession?.phase === 'title' && !document.querySelector('#gc-load'), { timeout: 240000 });
+  /** Every tree and body of a world, and what was there to help. */
+  const world = (p: any) => p.eval(() => { const s = (globalThis as any).__gecamSession, r = s.engine.rays, hash = (a: any) => { const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength); let h = 2166136261; for (let i = 0; i < u.length; i++) h = Math.imul(h ^ u[i], 16777619); return (h >>> 0).toString(36); }; const out: string[] = []; for (const k of Object.keys(r)) if (ArrayBuffer.isView(r[k])) out.push(`${k} ${hash(r[k])}`); return { out, stats: JSON.stringify({ ...r.stats, ms: 0 }), at: s.run.time }; });
+
+  test('says every stage in its order; the bar never runs back, and moves while the page is held up', async () => {
+    const f = file('smoke.html', await pageOf('smoke', { took: { tape: 100, things: 200, place: 2000, camera: 300, picture: 400 } })), p = await open(f, 'globalThis.HOLD = 1800'), shots: [number, Buffer][] = [];
+    p.on('Page.screencastFrame', (e: any) => { shots.push([e.metadata.timestamp * 1000, Buffer.from(e.data, 'base64')]); void p.send('Page.screencastFrameAck', { sessionId: e.sessionId }).catch(() => {}); }); await p.send('Page.startScreencast', { format: 'png', everyNthFrame: 1 }); await p.send('Page.reload'); await wait(300); await up(p); await p.send('Page.stopScreencast');
+    const { said, bar, held, zero, row } = await p.eval(() => { const g = globalThis as any; return { said: g.said, bar: g.bar, held: g.held, zero: performance.timeOrigin, row: g.row }; });
+    const numbers = said.map((t: string) => +t[0]); assert.deepEqual([...new Set(said.map((t: string) => t.slice(4)))], STAGES, said.join(' | ')); assert.deepEqual(numbers, [...numbers].sort((a: number, b: number) => a - b));
+    for (let i = 1; i < bar.length; i++) assert.ok(bar[i][1] >= bar[i - 1][1] - 0.004, `back from ${bar[i - 1][1].toFixed(3)} to ${bar[i][1].toFixed(3)} at ${bar[i][0]} ms`); assert.ok(bar.at(-1)[1] <= 1);
+    // What somebody saw meanwhile: the light part of the bar, picture by picture as the browser sent them out.
+    const seen = shots.filter(([t]) => t > zero + held[0] + 150 && t < zero + held[1]).map(([, png]) => { const { data, width, height } = decodePng(png), y = Math.round(height * row); let n = 0; for (let x = 0; x < width; x++) { const i = (y * width + x) * 4; if (data[i] > 200 && data[i + 1] > 200) n++; } return n; });
+    assert.ok(new Set(seen).size >= 8, `${new Set(seen).size} places of the bar in ${seen.length} pictures while nothing else could run: ${seen.join(' ')}`); for (let i = 1; i < seen.length; i++) assert.ok(seen[i] >= seen[i - 1] - 3, `back from ${seen[i - 1]} to ${seen[i]}`);
+    // The next visit goes by what this one took.
+    const kept = await p.eval(() => Object.entries(localStorage).filter(([k]) => k.endsWith(':load')).map(([k, v]) => [k, JSON.parse(v as string)])); assert.equal(kept.length, 1); assert.ok(kept[0][1].place >= 1800, JSON.stringify(kept)); await p.close();
+  });
+  test('looks the same whether helpers come, are refused or never answer', async () => {
+    const f = file('box.html', await pageOf('box')), lists: any[] = [], how = { here: 'globalThis.answers = 0; const W = Worker; globalThis.Worker = class extends W { constructor(...a) { super(...a); this.addEventListener("message", () => answers++); } }', refused: "globalThis.Worker = class { constructor() { throw new DOMException('no', 'SecurityError'); } }", mute: 'globalThis.Worker = class { postMessage() {} terminate() {} }' };
+    for (const [n, script] of Object.entries(how)) { const p = await open(f, script); await up(p); lists.push([n, await world(p)]); assert.deepEqual(p.errors, [], n); if (n === 'here') { const answers = await p.eval(() => (globalThis as any).answers); assert.ok(answers > 5, `${answers} answers from helpers`); } await p.close(); }
+    assert.ok(lists[0][1].out.length > 0, 'there is something to compare'); for (const [n, w] of lists.slice(1)) assert.equal(w.stats, lists[0][1].stats, n);
+  });
+  test('holds the page up only for moments', { skip: soft }, async () => {
+    // A generous limit: a busy computer is slower than ours, and before, one stretch alone took two to five seconds.
+    const f = file('smoke2.html', await pageOf('smoke')), p = await open(f); await up(p); const long: [number, number][] = await p.eval(() => (globalThis as any).long); const worst = Math.max(0, ...long.map((x) => x[1])); assert.ok(worst < 1500, `${worst} ms in one stretch: ${JSON.stringify(long)}`); await p.close();
+  });
+  test('says in plain words what is wrong, and what to do', async () => {
+    const good = await pageOf('box'), at = good.indexOf('<script type="text/plain">') + 5000, state = (p: any) => p.eval(() => { const b = document.querySelector('#gc-load'); return { alert: b?.getAttribute('role'), why: b?.querySelector('.gc-why')?.textContent, all: b?.textContent, keys: [...(b?.querySelectorAll('button') ?? [])].map((x) => x.textContent), on: document.activeElement?.textContent }; }), said = (p: any) => p.waitFor(() => document.querySelector('#gc-load')?.getAttribute('role') === 'alert', { timeout: 60000 });
+    for (const [n, html, script, words] of [['changed', good.slice(0, at) + (good[at] === 'A' ? 'B' : 'A') + good.slice(at + 1), '', /damaged.*download it again/], ['broken off', good.slice(0, good.length * 0.7), '', /damaged.*download it again/], ['no WebGPU', good, "Object.defineProperty(Navigator.prototype, 'gpu', { get: () => undefined })", /needs WebGPU.*Chrome/]] as const) {
+      const p = await open(file('bad.html', html), script); await said(p); await wait(100); const s = await state(p); assert.match(s.why, words, n); assert.deepEqual(s.keys, ['Try again', 'Copy the report'], n); assert.equal(s.on, 'Try again', n); assert.doesNotMatch(s.all, /file:|\/tmp/, 'where the page came from is nobody\'s business'); await p.close();
+    }
+    // The card goes while somebody plays: it is said, not played on in the dark. Enter begins afresh.
+    const p = await open(file('good.html', good)); await up(p); await p.eval(() => { const s = (globalThis as any).__gecamSession; s.screens.broken(new Error('Something of the game broke')); }); await said(p); const s = await state(p); assert.match(s.why, /cannot go on/); assert.match(s.all, /BOX: Something of the game broke[\s\S]*seed 1/);
+    await p.press('ArrowRight', 60); assert.equal((await state(p)).on, 'Copy the report'); await p.press('ArrowLeft', 60); await wait(700); await p.eval(() => { (globalThis as any).old = true; }); await p.press('Enter', 60); await p.waitFor(() => !(globalThis as any).old, { timeout: 60000 }); await up(p); await p.close();
+  });
+});

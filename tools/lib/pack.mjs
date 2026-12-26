@@ -12,15 +12,18 @@
 // Layout: all files one after another, cut into pieces of 3 MB. Each piece is base64 inside <script type="text/plain">,
 // followed by a tiny script that decodes it and removes the text. So the page shows progress while it loads, and never
 // holds all the text at once. Code, JSON, wasm and meshes are deflated; pictures and sound are stored as they are.
+// The code comes first and starts as soon as it is there: whoever asks for a file that is still on its way waits for it.
 // The game's own code is inside the pack too: no host, minifier or mail scanner finds any code or address to rewrite.
 import { deflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
+import { loadingScreen, screen, stagesOf, TEXT } from './loading.mjs';
 
 const PIECE = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64 without padding
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const packed = /\.(avif|webp|png|jpe?g|gif|ktx2|opus|ogg|mp3|m4a|aac|webm|mp4|woff2|gz|br|zip)$/i;
 
-export function packHtml({ title = 'Game', main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, head = '' }) {
+/** `style` dresses the loading screen; `took` is what the stages of a start took in a test run; `made` = { id, build, tool } says whose page this is and which build. */
+export function packHtml({ title = 'Game', main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, head = '', style, took, made = {} }) {
   if (typeof main !== 'string' || !main) throw new Error('packHtml: main must be the bundled game code as a string (esbuild --bundle --format=esm)');
   if (/^\s*import\s*[\w{*'"]/m.test(main.slice(0, 20000)) && /from\s*['"][^'"]+['"]/.test(main.slice(0, 20000))) throw new Error('packHtml: main still has import statements; bundle it first, one HTML file cannot load modules from beside itself');
   const index = [], parts = []; let at = 0;
@@ -32,24 +35,24 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
   }
   const all = Buffer.concat(parts, at), pieces = [], sums = [];
   for (let i = 0; i < all.length; i += PIECE) { const p = all.subarray(i, i + PIECE); sums.push(createHash('sha256').update(p).digest('hex').slice(0, 16)); pieces.push(p.toString('base64')); }
-  const text = { loading: 'Loading', noGpu: 'This game needs WebGPU. Please open it in a current version of Chrome on a computer with a graphics card, or on a recent phone.', insecure: 'WebGPU works only on https pages or in a file on your computer. Please open the https address of this game.', damaged: 'This copy of the game is damaged. Please download it again.', failed: 'The game could not start.', ...messages };
-  const config = JSON.stringify({ index, sums, size: all.length, piece: PIECE, text }).replace(/</g, '\\u003c');
+  const text = { ...TEXT, ...messages }, show = loadingScreen({ title, style, text, stages: stagesOf(took), id: made.id ?? title, build: [made.build, made.tool && `packed by ${made.tool}`].filter(Boolean).join(', ') });
+  const config = JSON.stringify({ index, sums, size: all.length, piece: PIECE, text, page: show.config }).replace(/</g, '\\u003c');
   return [
     `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title>${head}`,
-    `<style>html,body{margin:0;height:100%;background:${background};color:${color};overflow:hidden}#gc-load{position:fixed;inset:0;display:grid;place-content:center;justify-items:center;gap:1em;padding:2em;text-align:center;font:18px/1.5 system-ui,sans-serif;white-space:pre-line}#gc-load i{display:block;width:min(60vw,16em);height:4px;background:#fff3}#gc-load b{display:block;height:100%;width:0;background:currentColor}</style></head><body>`,
-    `<div id="gc-load" role="status"><span>${esc(text.loading)}</span><i><b></b></i></div>`,
-    `<script>(${loader})(${config})</script>\n`,
+    `<style>html,body{margin:0;height:100%;background:${background};color:${color};overflow:hidden}${show.css}</style></head><body>`,
+    show.html,
+    `<script>(${loader})(${config}, ${screen})</script>\n`,
     ...pieces.flatMap((p) => ['<script type="text/plain">', p, '</script><script>gcPack.piece()</script>\n']),
     '<script>gcPack.start()</script></body></html>\n',
   ].join('');
 }
 
-// Runs in the browser, so it uses nothing from this file. Keep it small: it is the only readable code in the page.
-function loader({ index, sums, size, piece, text }) {
-  const box = document.getElementById('gc-load'), files = new Map(), checks = [];
-  let next = 0, at = 0, dead = false, file = 0;
-  const say = (message, detail) => { dead = true; box.style.display = ''; box.textContent = message + (detail ? '\n\n' + detail : ''); if (detail) console.error(message, detail); };
-  for (const [name, stored, raw, how] of index) files.set(name, { name, stored, raw, how, fill: 0, data: null });
+// Runs in the browser, so it uses nothing from this file. Keep it small: with `screen` of loading.mjs it is the only readable code in the page.
+function loader({ index, sums, size, piece, text, page }, screen) {
+  const show = screen({ ...page, text }), files = new Map(), checks = [], MB = 1e6;
+  let next = 0, at = 0, dead = false, file = 0, begun = false;
+  const say = (message, detail) => { if (dead) return; dead = true; if (detail) console.error(message, detail); show.fail(message, detail ? [`${page.title}: ${message}`, detail, '', ...show.facts()].join('\n') : ''); };
+  for (const [name, stored, raw, how] of index) { const f = { name, stored, raw, how, fill: 0, data: null }; f.here = new Promise((r) => { f.come = r; }); files.set(name, f); }
   const list = [...files.values()];
   const hex = (b) => Array.from(new Uint8Array(b, 0, 8), (x) => x.toString(16).padStart(2, '0')).join('');
   const inflate = async (u8) => new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
@@ -59,45 +62,54 @@ function loader({ index, sums, size, piece, text }) {
     for (let i = 0; i < 8; i++) { if (await navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }).catch(() => null)) return true; await new Promise((r) => setTimeout(r, 60 * (i + 1))); }
     say(text.noGpu);
   })();
+  // A piece of 3 MB is long on a slow line: how much of it is here already shows in the script that is just being read.
+  const read = (more = 0) => show.stage('tape', (at + more) / MB, size / MB, 'mb'), coming = setInterval(() => { const s = document.scripts[document.scripts.length - 1]; let n = 0; if (s?.type === 'text/plain') for (const c of s.childNodes) n += c.length; read(Math.min(n * 0.75, piece, size - at)); }, 300); read();
+  const begin = async () => {
+    if (begun) return; begun = true;
+    if (!(await gpu)) return;
+    let code; try { code = await pack.text('main.js'); } catch { return; } // it has said so
+    if (dead) return;
+    const failed = (e) => say(text.failed, String(e?.error?.stack ?? e?.reason?.stack ?? e?.message ?? e).slice(0, 1200));
+    addEventListener('error', failed); addEventListener('unhandledrejection', failed);
+    pack.ready = () => { show.done(); removeEventListener('error', failed); removeEventListener('unhandledrejection', failed); };
+    // An inline module script runs wherever this loader itself was allowed to run; import(blob:) is refused by stricter hosts.
+    const s = document.createElement('script'); s.type = 'module'; s.textContent = code + '\n//# sourceURL=game.js'; document.head.append(s);
+  };
   const pack = {
-    names: index.map((e) => e[0]),
+    names: index.map((e) => e[0]), screen: show,
     piece() {
-      const script = document.currentScript, el = script.previousElementSibling, n = next++;
+      const script = document.currentScript, n = next++; let el = script.previousElementSibling; while (el && el.type !== 'text/plain') el = el.previousElementSibling; // the game may have put its own things in between by now
       if (dead) { el.remove(); script.remove(); return; }
       try {
         const want = Math.min(piece, size - at), bytes = Uint8Array.fromBase64 ? Uint8Array.fromBase64(el.textContent) : Uint8Array.from(atob(el.textContent), (c) => c.charCodeAt(0));
         if (bytes.length !== want) throw new Error(`piece ${n} has ${bytes.length} bytes instead of ${want}`);
-        if (globalThis.crypto?.subtle) checks.push(crypto.subtle.digest('SHA-256', bytes).then((d) => { if (hex(d) !== sums[n]) throw new Error(`piece ${n} was changed`); }));
+        if (globalThis.crypto?.subtle) checks.push(crypto.subtle.digest('SHA-256', bytes).then((d) => { if (hex(d) !== sums[n]) { const e = new Error(`piece ${n} was changed`); say(text.damaged, e.message); throw e; } }));
+        const good = Promise.all(checks); good.catch(() => {});
         for (let from = 0; from < bytes.length;) { // hand the bytes to the files they belong to
           const f = list[file]; f.data ??= new Uint8Array(f.stored);
-          const n2 = Math.min(f.stored - f.fill, bytes.length - from); f.data.set(bytes.subarray(from, from + n2), f.fill); f.fill += n2; from += n2; if (f.fill === f.stored) file++;
+          const n2 = Math.min(f.stored - f.fill, bytes.length - from); f.data.set(bytes.subarray(from, from + n2), f.fill); f.fill += n2; from += n2; if (f.fill === f.stored) { f.come(good); f.here.catch(() => {}); file++; }
         }
-        at += bytes.length; const bar = box.querySelector('b'); if (bar) bar.style.width = (100 * at) / size + '%';
+        at += bytes.length; read(); if (list[0].fill === list[0].stored) void begin();
       } catch (e) { say(text.damaged, e.message); }
       el.remove(); script.remove();
     },
     async bytes(name) {
-      const f = files.get(name);
+      const f = files.get(name), keep = arguments[1];
       if (!f) throw new Error(`gcPack: there is no file "${name}". Files: ${pack.names.join(', ')}`);
+      await f.here;
       if (!f.data) throw new Error(`gcPack: "${name}" was already taken. Keep the bytes yourself, or read it with bytes(name, true)`);
-      const data = f.data; if (!arguments[1]) f.data = null; // so that memory is freed when the game is done with it
+      const data = f.data; if (!keep) f.data = null; // so that memory is freed when the game is done with it
       return f.how ? inflate(data) : data;
     },
     async text(name) { return new TextDecoder().decode(await pack.bytes(name)); },
     async blob(name, type = '') { return new Blob([await pack.bytes(name)], { type }); },
     async bitmap(name, options) { return createImageBitmap(await pack.blob(name), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', ...options }); },
-    async start() {
-      document.currentScript?.remove();
-      if (at !== size && !dead) say(text.damaged, `only ${at} of ${size} bytes arrived`);
-      if (dead || !(await gpu)) return;
-      try { await Promise.all(checks); } catch (e) { return say(text.damaged, e.message); }
-      const code = await pack.text('main.js');
-      const failed = (e) => say(text.failed, String(e?.error?.stack ?? e?.reason?.stack ?? e?.message ?? e).slice(0, 600));
-      addEventListener('error', failed); addEventListener('unhandledrejection', failed);
-      pack.ready = () => { box.remove(); removeEventListener('error', failed); removeEventListener('unhandledrejection', failed); };
-      // An inline module script runs wherever this loader itself was allowed to run; import(blob:) is refused by stricter hosts.
-      const s = document.createElement('script'); s.type = 'module'; s.textContent = code + '\n//# sourceURL=game.js'; document.head.append(s);
+    /** All of the page is here. */
+    start() {
+      document.currentScript?.remove(); clearInterval(coming); if (!dead) read();
+      if (at === size) void begin();
     },
   };
   globalThis.gcPack = pack;
+  addEventListener('DOMContentLoaded', () => { if (at !== size) say(text.damaged, `only ${at} of ${size} bytes arrived`); }); // a file that breaks off in the middle never comes to its last line
 }

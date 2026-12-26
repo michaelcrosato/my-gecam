@@ -59,7 +59,7 @@ function lose(h: Helper): void { if (!helpers.includes(h)) return; helpers = hel
 /** What a helper runs. It hands its results over instead of copying them: lists of numbers and pictures, however deep they lie. `__name` is there because some bundlers call it inside functions. */
 const source = (): string => `const __name=(f)=>f,kits={${[...kits].map(([n, { make, uses }]) => `${n}:(${make})(${uses.map((u) => `(${u})`).join()})`).join()}};postMessage(0);
 const dig=(v,to)=>{if(ArrayBuffer.isView(v))to.add(v.buffer);else if(typeof ImageBitmap!=='undefined'&&v instanceof ImageBitmap)to.add(v);else if(v&&typeof v==='object'&&typeof v[0]!=='number')for(const x of Object.values(v))dig(x,to);return to};
-onmessage=async({data:[n,kit,fn,args]})=>{let r;try{r=await kits[kit][fn](...args)}catch(e){postMessage([n,null,String(e&&e.stack||e)]);return}postMessage([n,r],[...dig(r,new Set())])}`;
+onmessage=async({data:[n,kit,fn,args]})=>{try{const r=await kits[kit][fn](...args);postMessage([n,r],[...dig(r,new Set())])}catch(e){postMessage([n,null,String(e&&e.stack||e)])}}`;
 
 /** Hires helpers, as many as this computer has room for. They come while the page goes on; what is asked for meanwhile waits for them. */
 export function hire(): void {
