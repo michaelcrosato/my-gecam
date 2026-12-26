@@ -49,7 +49,7 @@ export const wrap = (a: number) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.
 const groupOf = (t: Target): Group | null => (typeof (t as unknown as Group).fit === 'function' ? (t as unknown as Group) : null);
 export const placeOf = (t: Target, out: Vector3): Vector3 => ((t as Object3D).isObject3D ? (t as Object3D).getWorldPosition(out) : out.copy(t.position));
 
-/** Whether a lens at `from` sees a place: by what is drawn and stands still, and by cars and doors where they are now; or, on phones, by what is solid. Never by the last picture: rules rest on where a camera stands. */
+/** Whether a lens at `from` sees a place: by what is drawn and stands still, and by cars and doors where they are now. Never by the last picture or by how good the machine is: rules rest on where a camera stands. Stand-ins of tests know what is solid. */
 export const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Target): boolean => { const own = ignore ? [ignore, (ignore as any).object ?? ignore, (ignore as any).riding] : undefined; return (g.engine.clear?.(from, to, short) ?? g.world.sees(from, to, own)) && !(g.world as any).passing?.(from, to, own); };
 
 /** The player carries it: hand, shoulder, chest or head. */

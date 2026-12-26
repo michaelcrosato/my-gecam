@@ -89,7 +89,7 @@ describe('work beside the page', { timeout: 120000 }, () => {
     const was = Helper.made; Helper.how = 'dying'; hire(); assert.ok(Helper.made > was); assert.deepEqual(await asked(), BEFORE); assert.equal(crew().helpers, 0); assert.ok(crew().refused, 'nobody ever said a word: not asked again'); hire(); assert.equal(crew().helpers, 0);
   });
   test('the kits use nothing from outside: their text alone gives the same trees', () => {
-    const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); }
+    const core = new Function(`const __name = (f) => f; return (${treeCore})()`)() as ReturnType<typeof treeCore>, list = shapes(); for (const [n, g] of Object.entries(list)) { const a = core.rays(raw(g), flagsOf(mats)), b = takeRays(g, flagsOf(mats), false); assert.deepEqual(Buffer.compare(bytes(a.nodes), bytes(b.nodes)), 0, n); assert.deepEqual(a.opaque, b.opaque, `${n}, for cameras`); }
   });
   test('somebody made of blobs is the same, unpacked by a helper from what the packer has written down', async () => {
     const { textOf } = await import('../tools/lib/bundle.mjs'), { unpack } = await import('../engine/src/people/unpack.ts'), root = path.join(import.meta.dirname, '..'), file = () => new Uint8Array(fs.readFileSync(path.join(root, 'library/people/man_checked_shirt.blobs')));

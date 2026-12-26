@@ -25,14 +25,14 @@ export function afterwards(g: Game, work: Generator<unknown, void, void>): void 
 export function abide(g: Game, name: string, root: Object3D, work: Work, order = -1): void {
   let w: Work | null = work, at: Object3D | null = root, begun = false;
   const end = () => { const was = w; w = at = null; was?.end(); }, here = (): boolean => { const p = presence(at); if (p === 'gone') end(); return p === 'seen'; };
-  function* once(): Generator<unknown, void, void> { if (begun || !w) return; here(); if (!w) return; begun = true; const r = w.begin?.() as Generator | undefined; if (typeof r?.next === 'function') yield* r; }
+  function* once(): Generator<unknown, void, void> { if (begun || !w) return; here(); if (!w) return; begun = true; const r = w.begin?.() as Generator | undefined; if (typeof r?.next === 'function') yield* r; g.engine.grown?.(); }
   g.engine.use(name, {
     once,
     step(dt: number) { if (!w) return; const seen = here(); if (!begun) atOnce(once()); if (seen) w?.step?.(dt); },
     frame(dt: number) { if (w && here()) w.frame?.(dt); },
     through(view, eye) { if (w?.through && here()) w.through(view, eye.position); },
     end,
-  }, order); g.engine.grown?.();
+  }, order);
 }
 
 type Look = (camera: PerspectiveCamera) => void;

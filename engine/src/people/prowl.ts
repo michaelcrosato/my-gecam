@@ -16,7 +16,7 @@ export function hangsTogether(g: Game, house: any, from: Vector3 | null, room: n
   for (const t of (plan.stairs ?? []) as { room: number; level: number; rect: [number, number, number, number] }[]) links.push([t.room, plan.at(t.level + 1, (t.rect[0] + t.rect[2]) / 2, (t.rect[1] + t.rect[3]) / 2)]); if (house.outer?.length) links.push([-1, -3]);
   while (todo.length) { const r = todo.pop()!; if (r === room) return true; for (const [p, q] of links) for (const [x, y] of [[p, q], [q, p]]) if (x === r && !seen.has(y)) { seen.add(y); todo.push(y); } } return false;
 }
-/** Can one look out there, or do curtains or boards hang before it? The house knows; rays would only tell where they are kept, and on phones they are not. */
+/** Can one look out there, or do curtains or boards hang before it? The house knows, without a single ray. */
 const clearView = (q: Portal): boolean => { let n = 0; for (const h of [1.3, 1.47, 1.65]) for (const x of [-0.15, 0.15]) if (!q.veil?.cloth.some(([from, to, low, high]) => x > from && x < to && h > low && h < high)) n++; return n >= 4; };
 /** Where something can stand outside it, in the order of a walk round the walls: before every window and door of the ground floor, and at the corners. A window nobody can look through is only a place to pass by. */
 export function postsOf(g: Game, house: any): Post[] {
