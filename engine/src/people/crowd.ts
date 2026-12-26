@@ -157,13 +157,16 @@ export class Crowd {
     }
   }
   /**
-   * Who is near enough to be made of blobs. The nearest of them all, and nobody changes at once: on his way in and out he is there on more and more pixels, and
-   * when there are too many the last ones are further along on that way, so that nobody pops when another one steps in front.
+   * Who is near enough to a lens to be made of blobs: to any that is filming, for all of them draw the same people. Nobody changes at once: on his way in and out he is there on more and
+   * more pixels, and when there are too many the last ones are further along on that way, so that nobody pops when another one steps in front.
    */
   private approach(): void {
-    if (!this.kinds.some((k) => k.proto.blobs)) return; const v = this.g.engine.view, c = v.camera.matrixWorld.elements, P = v.camera.projectionMatrix.elements, H = v.lighting.height, eye = this.g.engine.eye.position, list: { m: Member; d: number }[] = [], most = this.g.engine.low ? 6 : NEAR, limit = LARGE * (this.g.engine.low ? 1.6 : 1);
-    for (const m of this.members) { if (!m.kind.proto.blobs) continue; const x = m.x - eye.x, y = m.y + 0.9 - eye.y, z = m.z - eye.z, d = -(c[8] * x + c[9] * y + c[10] * z), aside = Math.abs(c[0] * x + c[1] * y + c[2] * z); if (d > -1 && (aside - 1.2) * P[0] < Math.max(d, 0.5) * 1.1) list.push({ m, d: Math.max(0.3, d) }); }
-    list.sort((p, q) => p.d - q.d); const reach = Math.min((P[5] * H) / 2 / limit, list[most]?.d ?? 1e9), next = new Map<Member, number>(); for (const { m, d } of list.slice(0, most)) { const u = Math.min(1, Math.max(0, (reach - d) / (reach * 0.2))); if (u > 0) next.set(m, u * u * (3 - 2 * u)); }
+    if (!this.kinds.some((k) => k.proto.blobs)) return; const e = this.g.engine, most = e.low ? 6 : NEAR, list: { m: Member; r: number }[] = [], next = new Map<Member, number>();
+    const lenses = [e.view, ...e.extra.filter((x) => x.on).map((x) => x.view)].map((v) => { const P = v.camera.projectionMatrix.elements; return { c: v.camera.matrixWorld.elements, wide: P[0], reach: (P[5] * v.lighting.height) / 2 / (LARGE * (e.low ? 1.6 : 1)) }; });
+    for (const m of this.members) { // how far he is, as a part of the way at which he would be too small
+      if (!m.kind.proto.blobs) continue; let r = 9; for (const { c, wide, reach } of lenses) { const x = m.x - c[12], y = m.y + 0.9 - c[13], z = m.z - c[14], d = -(c[8] * x + c[9] * y + c[10] * z), aside = Math.abs(c[0] * x + c[1] * y + c[2] * z); if (d > -1 && (aside - 1.2) * wide < Math.max(d, 0.5) * 1.1) r = Math.min(r, Math.max(0.3, d) / reach); } if (r < 1) list.push({ m, r });
+    }
+    list.sort((p, q) => p.r - q.r); const end = Math.min(1, list[most]?.r ?? 1); for (const { m, r } of list.slice(0, most)) { const u = Math.min(1, Math.max(0, (end - r) / (end * 0.2))); if (u > 0) next.set(m, u * u * (3 - 2 * u)); }
     for (const m of this.members) if (m.soft && !next.has(m)) { m.soft.visible = false; m.soft = null; m.share = 0; }
     for (const [m, share] of next) {
       const k = m.kind; let b = m.soft; const known = !!b;

@@ -1,6 +1,7 @@
 {
  "action-walls.test.ts": 4,
  "action.test.ts": 3,
+ "blobs.test.ts": 60,
  "browser.test.ts": 504,
  "buildings-ask.test.ts": 700,
  "buildings-doors.test.ts": 680,
