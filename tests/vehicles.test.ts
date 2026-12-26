@@ -7,6 +7,9 @@ import { Random } from '../engine/src/core/random.ts';
 import { Assets } from '../engine/src/core/assets.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
 import { Vehicles } from '../engine/src/vehicles/index.ts';
+import { partsOf, shut } from '../engine/src/vehicles/load.ts';
+import { glb } from '../engine/src/props/load.ts';
+import { TriMesh } from '../engine/src/world/trimesh.ts';
 import { World } from '../engine/src/world/index.ts';
 import { oval, pass, TestRoute } from './labs/cars/route.ts';
 import { slower } from './helpers/speed.ts';
@@ -181,4 +184,20 @@ describe('for games', () => {
     const g = await make(); floor(g); const v = g.vehicles as any; assert.throws(() => v.add('sedan_su', { at: [0, 0] }), /did you mean .*"sedan_us"/); assert.throws(() => v.add('sedan_us', {}), /"at" is missing/); assert.throws(() => v.add('sedan_us', { at: [0, 0], colour: 'red' }), /did you mean "color"/); assert.throws(() => v.add('sedan_us', { at: [0, 0], tune: { powr: 2 } }), /did you mean "power"/); assert.throws(() => v.follow({}), /route/); assert.throws(() => v.follow(oval(), { lane: 7 }), /3 lanes/); assert.throws(() => v.chase(null), /nobody to chase/); assert.throws(() => v.traffic(oval(), { perKm: 5, ids: [] }), /empty/);
     const c = v.add('sedan_us', { at: [0, 0] }); assert.throws(() => c.mount('drivr'), /did you mean "driver"/); assert.throws(() => { c.siren = true; }, /has no siren/); assert.throws(() => { c.lights = 'on'; }, /setting/); assert.throws(() => { c.driver = {}; }, /not a driver/);
   });
+});
+
+test('nobody looks past his dashboard into the engine room: after a blow the lamps shine in there, and it lay in white shreds under the windscreen', async () => {
+  const closed: string[] = []; for (const id of ROAD) {
+    const it = index[id], eye = it.data?.points?.eye_driver as [number, number, number] | undefined; if (!it.files?.inColor || !eye) continue;
+    const parts = partsOf(await glb(new Uint8Array(fs.readFileSync(new URL(`../library/${it.files.model}`, import.meta.url))), undefined, id), it.data.wheels), was = parts.get('cabin'); if (!was) continue; const old = TriMesh.of(was), skin = ['paint', 'shell', 'glass', 'steering'].flatMap((n) => { const g = parts.get(n); return g ? [[n, TriMesh.of(g)] as const] : []; });
+    shut(parts, eye); const now = parts.get('cabin')!, cabin = TriMesh.of(now), hit = (m: TriMesh, o: readonly number[], d: readonly number[]): number => { const h: any = {}; return m.ray(o[0]!, o[1]!, o[2]!, d[0]!, d[1]!, d[2]!, 9, h) ? h.t : Infinity; };
+    let through = 0, taken = 0; for (const [dx, dy, dz] of [[0, 0, 0], [0.06, 0.05, 0], [-0.08, 0.04, 0.04], [0, -0.05, -0.05]] as const) for (let a = -50; a <= 50; a += 2) for (let b = -28; b <= 3; b += 0.5) { // where he sits, and where a camera beside his head does
+      const A = (a * Math.PI) / 180, B = (b * Math.PI) / 180, d = [Math.sin(A) * Math.cos(B), Math.sin(B), -Math.cos(A) * Math.cos(B)], o = [eye[0] + dx, eye[1] + dy, eye[2] + dz], first = skin.map(([n, m]) => [n, hit(m, o, d)] as const).reduce((p, q) => (q[1] < p[1] ? q : p)), in1 = hit(cabin, o, d), in0 = hit(old, o, d);
+      if (first[1] < in1 && (first[0] === 'paint' || first[0] === 'shell')) { const dash = hit(cabin, o, [d[0]!, d[1]! - 0.06, d[2]!]); if (first[1] > dash + 0.45 && d[2]! * first[1] < -0.6) through++; }
+      if (in1 < first[1] && in0 > first[1] && (first[0] === 'glass' || first[1] === Infinity)) taken++;
+    }
+    assert.ok(through <= 3, `${id}: ${through} looks into the engine room`); assert.ok(taken <= 1, `${id}: the bulkhead hides the road, ${taken} times`); if (now === was) continue; closed.push(id);
+    const P = now.attributes.position!; for (let i = was.attributes.position!.count + 1; i < P.count; i += 2) { const o = [P.getX(i), P.getY(i) + 1.5, P.getZ(i)], over = 1.5 - Math.min(...skin.filter(([n]) => n !== 'steering').map(([, m]) => hit(m, o, [0, -1, 0]))); assert.ok(over > -0.02, `${id}: it comes out under the open sky at x ${o[0]!.toFixed(2)} by ${(-over * 1000).toFixed(0)} mm`); }
+  }
+  assert.ok(closed.includes('coupe_jp') && closed.length === 10, closed.join());
 });
