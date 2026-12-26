@@ -270,7 +270,7 @@ export class Recorder {
     enc.copyBufferToBuffer(this.meterBuf, 0, b, 0, 32 * 24 * 32);
     const exposure = this.lastExposure;
     return async () => {
-      await b.mapAsync(GPUMapMode.READ);
+      try { await b.mapAsync(GPUMapMode.READ); } catch (e) { if ((e as Error).name === 'AbortError') return; throw e; } // this camera was taken away while its meter was still being read
       this.meterExposure = exposure; this.meterIndex = index;
       this.meter = new Float32Array(b.getMappedRange().slice(0));
       b.unmap();
