@@ -1,6 +1,6 @@
 // ./gecam hub <game>: the finished page in 52in1's own harness (tools/hub/, never edited), in all the rounds 52in1's test plays (scripts/hub-check.mjs there) and on the same poor
 // network, on this machine alone. A round takes as long as it loads and twelve seconds more.
-import fs from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto';
+import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { createHash } from 'node:crypto';
 import { ROOT } from './library.mjs'; import { unpack } from './pack.mjs';
 const HUB = path.join(ROOT, 'tools/hub'), wait = (ms) => new Promise((r) => setTimeout(r, ms)), NET = { latency: 150, jitter: 50, loss: 5, upload: 3 };
 
@@ -83,6 +83,11 @@ export function tell(r) {
   return lines.join('\n');
 }
 
+/** What fails of itself on a machine that is busy with something else: whatever has to be there in so many seconds, and what the harness gives up on afterwards. */
+const LATE = /ready without a key press|the round starts when the card ends|starts once its cue is over|by the end of its grace|result adds up|was not measured|others see its player/, busy = () => os.loadavg()[0] > os.availableParallelism();
+/** Nothing but time was missing, and this machine had more to do than it can: such a round says nothing about the game. */
+const unfair = (r) => busy() && ((!r.pass && r.checks.filter((c) => !c.pass).every((c) => LATE.test(c.name))) || (r.players > 1 && r.fps.length > 0 && Math.min(...r.fps) < 20));
+
 /** The command. */
 export async function hub(c) {
   const dir = c.gameDir(), file = finishedPage(dir), { flags } = c; if (!file) c.oops(`${c.rel(dir)} has no finished page yet`, `./gecam package ${c.rel(dir)}, then this again`);
@@ -96,7 +101,9 @@ export async function hub(c) {
   try {
     browser = await launch({ gpu: flags.soft ? 'swiftshader' : undefined, timeout: 240000, args: ['--autoplay-policy=no-user-gesture-required'], env: { __GL_SHADER_DISK_CACHE: '1', __GL_SHADER_DISK_CACHE_PATH: cache, __GL_SHADER_DISK_CACHE_SKIP_CLEANUP: '1' } });
     for (const run of runs) {
-      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, r = await playRound(browser, server.url, run, { blind: !!flags.blind, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
+      // Waits for a calmer minute and plays it again, twice at most; a game that is too slow by itself stays too slow.
+      const name = `${run.mode}-${run.players}${run.kind ? `-${run.kind}` : ''}${run.scenario ? `-${run.scenario}` : ''}${run.how ? `-${run.how}` : ''}${run.host ? `-host${run.host}` : ''}`, once = () => playRound(browser, server.url, run, { blind: !!flags.blind, play: c.num('play', 8000), seed: flags.seed ? c.num('seed') : undefined, limit: flags.limit ? c.num('limit') : undefined, shot: flags.blind ? undefined : path.join(out, `${name}.png`) });
+      let r = await once(); for (let again = 0; again < 2 && unfair(r); again++) { console.log(`(${named(run)}: too slow just now. This machine has work for ${Math.round(os.loadavg()[0])} processors and has ${os.availableParallelism()}: played again when it is calmer)`); for (const t0 = Date.now(); busy() && Date.now() - t0 < 240000; ) await wait(5000); r = await once(); }
       results.push(r); if (!r.pass) bad++; console.log(tell(r));
     }
     if (!one) { const own = await onItsOwn(browser, server.url, { blind: !!flags.blind }); if (own.length) { bad++; console.log(`FAIL  on its own, without 52in1\n${own.map((x) => `      - ${x}`).join('\n')}`); } else console.log('ok    on its own, without 52in1'); }
