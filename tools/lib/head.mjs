@@ -16,7 +16,7 @@ export function headOf(offer, by = {}) {
   const tags = [
     tag('description', o.about), tag('theme-color', o.color), `<link rel="icon" href="data:image/png;base64,${emblem(o.style, o.color).toString('base64')}">\n`,
     tag('hub:catalogue', 1), tag('hub:type', 'Game'), tag('hub:genre', o.genre), tag('hub:tags', o.tags.join(', ')), tag('hub:controls', o.controls), tag('hub:model', o.model), tag('hub:effort', o.effort), tag('hub:harness', o.harness), tag('hub:session', 1), tag('hub:source', o.source), tag('hub:series', o.series),
-    tag('hub:players', o.players), tag('hub:multiplayer', o.ways.join(', ')), tag('hub:webgpu', 'required'), tag('hub:play-start', 1), tag('hub:dualsense', o.extras.join(', ')), odd ? tag('hub:name', o.name) + tag('hub:tagline', o.tagline) : '',
+    tag('hub:players', o.players), tag('hub:multiplayer', o.ways.join(', ')), tag('hub:webgpu', 'required'), tag('hub:play-start', 1), tag('hub:dualsense', o.extras.join(', ')), odd ? tag('hub:name', o.name) + (tag('hub:tagline', o.tagline) || '<meta name="hub:tagline" content="">\n') : '', // without a line of its own it says so, or 52in1 takes the second half of the name for one
     tag('hub:session-players', o.seats.join('-')), tag('hub:session-mode', o.main), tag('hub:session-goal', o.goal), tag('hub:session-howto', o.howto), tag('hub:session-minutes', o.minutes),
     ...o.challenges.map((c) => tag(`hub:${c.kind}`, c.kind === 'moment' ? `${c.id} ${c.verb} ${c.seconds} ${c.goal}` : `${c.id} ${c.verb} ${c.goal}`)),
   ].join('');

@@ -10,7 +10,7 @@ export function finishedPage(dir) {
   return all.sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs)[0] ?? null;
 }
 /** Without pictures: the camera decides on lens and light as always, but no shader is built and nothing is drawn. For machines without a graphics card, and for whoever only wants to know whether rounds run. */
-const BLIND = `{let s;const G=globalThis.GPUDevice;if(G){G.prototype.createComputePipelineAsync=()=>new Promise(()=>{});Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}}`;
+export const BLIND = `{let s;const G=globalThis.GPUDevice;if(G){G.prototype.createComputePipelineAsync=()=>new Promise(()=>{});Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}}`;
 
 /** Every round 52in1 plays with a page like this one, or the ones that were asked for. */
 export function runsFor(modes, challenges, ask = {}) {
