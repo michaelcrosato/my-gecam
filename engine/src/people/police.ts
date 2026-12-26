@@ -196,11 +196,13 @@ export class Suspect extends Watcher {
     const p = this.p, W = this.g.world, at = this.at; if (W.sees(headOf(p, a), b.copy(at).setY(at.y + 1.5))) return null; let door: any = null, near = 4.5;
     const doors = this.people.police.doors(), shut = (d: any): boolean => !d.broken && d.angle <= 25 && !!d.sides && Math.abs(d.position.y - p.position.y) < 1.2; for (const d of doors) {
       const l = flat(d.position, p.position); if (l >= near || !shut(d)) continue; const [x, y] = d.sides as [Vector3, Vector3], mine = flat(x, p.position) < flat(y, p.position) ? x : y, out = mine === x ? y : x; if (l > 0.9 && !W.sees(a.set(p.position.x, p.position.y + 1, p.position.z), b.set(mine.x, mine.y + 1, mine.z))) { const way = W.path(p.position, mine), end = way[way.length - 1]; if (!end || flat(end, mine) > 0.5 || way.length > 30 || doors.some((o) => shut(o) && way.some((q) => flat(q, o.position) < 0.4))) continue; }
-      if (flat(out, at) > 1.3 && !W.sees(a.set(out.x, out.y + 1.4, out.z), b.set(at.x, at.y + 1.5, at.z))) { const way = W.path(out, at), end = way[way.length - 1]; if (!end || flat(end, at) > 0.6 || doors.some((o) => o !== d && shut(o) && way.some((q) => flat(q, o.position) < 0.4))) continue; } // it has to lead to whoever calls him, and not into his wardrobe
+      if (flat(out, at) > 1.3 && !W.sees(a.set(out.x, out.y + 1.4, out.z), b.set(at.x, at.y + 1.5, at.z))) { const way = W.path(out, at), end = way[way.length - 1]; if (!end || flat(end, at) > 0.6 || doors.some((o) => o !== d && shut(o) && way.some((q) => flat(q, o.position) < 0.4)) || this.passes([out, ...way], mine)) continue; } // it has to lead to whoever calls him: not into his wardrobe, and not out of the back door and in again by the same way
       near = l; door = d; }
     if (!door || (door.locked && !(door.strength > 0) && door !== this.behindMe && door !== this.refuge?.door)) return null; const [x, y] = door.sides as [Vector3, Vector3], out = flat(x, p.position) > flat(y, p.position) ? x : y, k = 0.55 / (flat(out, door.position) || 1);
     return { door, to: new Vector3(out.x + (out.x - door.position.x) * k, out.y, out.z + (out.z - door.position.z) * k), at: this.clock + p.rng.range(0.5, 0.9), went: false };
   }
+  /** Does a way go past this place? */
+  private passes(way: readonly Vector3[], place: Vector3): boolean { for (let i = 1; i < way.length; i++) { const p = way[i - 1]!, q = way[i]!, n = Math.max(1, Math.ceil(flat(p, q) / 0.2)); for (let k = 1; k <= n; k++) if (flat(v.lerpVectors(p, q, k / n), place) < 0.4) return true; } return false; }
   private comesOut(): void {
     const p = this.p, q = this.exit!, d = q.door; p.body.handsUp = 1; if (!this.going && this.clock < q.at) return;
     if (!q.went) { // first the door, then he; whoever stands right before it is given room: then he waits in the doorway
