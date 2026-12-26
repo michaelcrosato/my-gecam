@@ -39,7 +39,7 @@ export class Look {
       if (v instanceof Map) { const l: Plain[] = []; for (const [k, e] of v) { const a = this.at(k, deep + 1), b = this.at(e, deep + 1); if (a === undefined || b === undefined) return undefined; l.push([a, b]); } return { $: 'm', v: l }; }
       if (v instanceof Set) { const l: Plain[] = []; for (const e of v) { const a = this.at(e, deep + 1); if (a === undefined) return undefined; l.push(a); } return { $: 's', v: l }; }
       if (!plain(v)) return undefined; const out: { [k: string]: Plain } = {};
-      for (const k of Object.keys(v)) { const d = Object.getOwnPropertyDescriptor(v, k)!; if (d.get || k === '$' || typeof d.value === 'function') continue; out[k] = this.at(d.value, deep + 1) ?? { $: '?' }; } // what is worked out from other values is worked out there as well
+      for (const k of Object.keys(v)) { const d = Object.getOwnPropertyDescriptor(v, k)!; if (d.get || k === '$' || d.value === undefined || typeof d.value === 'function') continue; out[k] = this.at(d.value, deep + 1) ?? { $: '?' }; } // what is worked out from other values is worked out there as well
       return out;
     } finally { this.way.pop(); }
   }
@@ -58,6 +58,8 @@ export function changes(was: Plain | undefined, now: Plain): Change | undefined 
 export class Learn {
   private readonly names: Names;
   constructor(names: Names) { this.names = names; }
+  /** What a value in a message stands for. */
+  value(x: unknown): unknown { return this.made(x as Plain, undefined, 0); }
   into(state: object, c: unknown): void { if (isObject(c) && !('=' in c)) this.inside(state, c, 0); else if (isObject(c)) this.fill(state, c['='] as Plain, 0); }
   private inside(o: any, c: { [k: string]: any }, deep: number): void {
     if (deep > DEEP + 2) return; if (Array.isArray(o) && Number.isInteger(c['#']) && c['#'] >= 0 && c['#'] < o.length) o.length = c['#'];

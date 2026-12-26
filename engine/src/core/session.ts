@@ -16,7 +16,7 @@ import type { Link } from './link.ts';
 import { Saved } from './saved.ts';
 import type { Seat, SeatPlan } from './seats.ts';
 import { Settings } from './settings.ts';
-import { wayBy, waysOf } from './together.ts';
+import { wayBy, waysFor } from './together.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
@@ -113,11 +113,11 @@ export class Session {
    * without an input gets one that only a bot or a far copy presses. `link`: this is one of several copies of the run (core/link.ts). The demo of the title is always played alone.
    */
   sit(text: string | null, o: { count?: number; plan?: readonly Partial<SeatPlan>[]; link?: Link | null } = {}): void {
-    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysOf(this.spec.together), text, o.count); next = { way, seats: Array.from({ length: count }, (_, i) => ({ ...o.plan?.[i], input: o.plan?.[i]?.input ?? deafInput(this.spec) })), link: o.link ?? null }; }
+    const was = this.table?.seats ?? []; let next: Table | null = null; if (text !== null) { const { way, count } = wayBy(waysFor(this.spec), text, o.count); next = { way, seats: Array.from({ length: count }, (_, i) => ({ ...o.plan?.[i], input: o.plan?.[i]?.input ?? deafInput(this.spec) })), link: o.link ?? null }; }
     this.table = next; for (const s of was) if (s.input !== this.input && !next?.seats.some((n) => n.input === s.input)) { this.resting = this.resting.filter((i) => i !== s.input); s.input.dispose(); }
   }
   /** The inputs of those who play, beside the session's own, which works the menus. */
-  private get others(): Input<any>[] { return this.run?.seats.length > 1 ? this.run.seats.map((s) => s.input).filter((i) => i !== this.input) : NONE; }
+  private get others(): Input<any>[] { return this.run?.several ? this.run.seats.map((s) => s.input).filter((i) => i !== this.input) : NONE; }
   /** While a menu is open what they press means nothing to the game, and the mouse is free. */
   private rest(on: boolean): void { for (const i of this.resting) i.popUi(); this.resting = on ? this.others : NONE; for (const i of this.resting) i.pushUi(); }
   private resting: Input<any>[] = NONE;
@@ -151,10 +151,10 @@ export class Session {
     this.run.round = this.round?.part ?? null; this.run.challenge = id ?? null; this.run.cheat = this.run.demo; this.trial = is && new Trial(id!, is, this.round?.round.limit);
     this.saved.locked = this.run.demo; this.best = this.saved.get<number | null>(this.record, null); if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => { if (!this.run.demo && this.run.play.how !== 'versus') this.checkpoint = { name, data }; };
-    const g = this.run as any;
+    const g = this.run as any, game = this.run.forGame;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
-    this.state = this.guard('build', () => this.spec.build(g)); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(g, this.state)); }
+    this.state = this.guard('build', () => this.spec.build(game)); if (is) { g.ui.goal(is.goal); if (is.set) this.guard(`challenge "${id}": set`, () => is.set!(game, this.state)); }
     this.seated(); this.spectators.clear(); this.run.onOut = (s) => this.watches(s); void g.cam; void g.ui; void g.sound; this.run.films();
     this.engine.use('game', { step: (dt) => this.update(dt) }, 0);
     this.bots = this.run.seats.map((s) => (s.where !== 'net' && (demo || s.auto) ? new Bot(s.g) : null)); this.begun = false;
@@ -163,7 +163,7 @@ export class Session {
     this.engine.step(); this.run.follow();
     this.run.unseen = true; for (let n = Math.round((scene?.skip ?? 0) * 60); n > 0 && !this.run.over; n--) { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); if (n % 120 === 0) await new Promise((r) => setTimeout(r)); }
     this.run.unseen = false;
-    this.round?.cast(this.run);
+    this.round?.cast(this.run, this.state);
     await this.engine.warmUp();
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip && !this.round) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
@@ -173,7 +173,7 @@ export class Session {
   private get record(): string { const { play } = this.run; return play.how === null ? 'best score' : `best score ${play.where} ${play.how}`; }
   /** After build() everybody has to be somewhere; and whoever has a screen of his own gets it before the first step. */
   private seated(): void {
-    const { seats, apart } = this.run; if (seats.length < 2) return;
+    const { seats, apart, several } = this.run; if (!several) return;
     for (const s of seats) { if ((s.g.player as any).mode === 'none') fail('build', `${s.n === 1 ? 'nobody has' : `${seats.length} play, and ${s.name} has not`} been put anywhere`, s.n === 1 ? 'g.player.walk({ at }) puts everybody on his feet; whoever drives gets a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).' : `g.player.walk() brings the others along; whoever drives needs a car of his own: g.players.forEach((p, i) => p.drive(cars[i])).`); if (apart) { void s.g.cam; void s.g.ui; } void s.g.weapons; }
   }
   /** Whoever is out watches the others, where each has a picture of his own: somebody films the next one for him who is still in it, or he flies along with his car. */
@@ -185,14 +185,16 @@ export class Session {
   private readonly spectators = new Map<Seat, Seat>();
   private begun = false;
   private update(dt: number): void {
-    const run = this.run, g = run as any, plays = this.trial?.is.autopilot ?? this.spec.autopilot;
-    if (run.over) return; if (run.follows) { this.bots.forEach((bot, i) => { const s = run.seats[i]!; if (bot && s.out === null) { bot.fresh(); this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); } }); return; } // the rules run elsewhere
+    const run = this.run, g = run.forGame, plays = this.trial?.is.autopilot ?? this.spec.autopilot;
+    if (run.over) return; if (run.follows) { this.bots.forEach((bot, i) => { const s = run.seats[i]!; if (bot && s.out === null) { bot.fresh(); this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); } }); this.shows(dt); return; } // the rules run elsewhere
     // `update` has always run once before the autopilot asks for what it sets. Of several each plays with his own hands: `g.player` in the autopilot is the one it presses for.
     if (this.begun) this.bots.forEach((bot, i) => { if (!bot) return; const s = run.seats[i]!; bot.fresh(); if (s.out === null) this.guard('autopilot', () => run.as(s, () => plays(g, this.state, bot))); });
     this.guard('update', () => this.spec.update?.(g, this.state, dt)); this.begun = true;
     if (this.spec.each) for (const s of run.seats) if (s.out === null && !run.over) this.guard('each', () => run.as(s, () => this.spec.each!(g, this.state, dt)));
-    if (this.trial) this.judge(this.trial);
+    this.shows(dt); if (this.trial) this.judge(this.trial);
   }
+  /** On every copy of a shared world: what follows from the state for eyes and ears. */
+  private shows(dt: number): void { const { run } = this; if (this.spec.show) for (const s of run.seats) if (!s.gone && !run.over) this.guard('show', () => run.as(s, () => this.spec.show!(run.root, this.state, dt))); }
   /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
   private judge(t: Trial): void {
     const { run } = this, own = run.over, v = t.step(run.time, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
@@ -227,7 +229,7 @@ export class Session {
     for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt);
     if (this.phase === 'pause') return;
     if (this.round && this.phase === 'over') { this.round.stepped(); return; } // done, while others still play: the picture rests
-    this.engine.step(); this.round?.stepped();
+    this.round?.before(); this.engine.step(); this.round?.stepped();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
       this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score);
       if (this.run.demo) { this.after = -1e9; if (!this.screens?.scene) void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.rest(true); this.screens?.show('over', this); }
@@ -284,7 +286,7 @@ export class Session {
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   private watch(dt: number): void {
-    if (document.hidden || dt >= 0.1 || this.round) return;
+    if (this.round || document.hidden || dt >= 0.1) return;
     if (this.engine.panes.length > 1) { // two seconds below fifty pictures: from then on the panes take turns
       if (this.phase !== 'play') return; this.late = dt > 1 / 50 ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
     }

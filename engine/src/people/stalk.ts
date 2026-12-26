@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Playing, Stalk, Target } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { heardBy } from '../core/link.ts';
 import { inNameOf } from '../core/seats.ts';
 import type { People } from './index.ts';
 import { chestOf, headOf, standing } from './mind.ts';
@@ -292,9 +293,9 @@ export class Stalker extends Lurker implements Stalk {
   }
 
   // ---------------------------------------------------------------------------------------------- what one hears of it
-  private sound(id: string, gain: number, at?: Vector3): Playing | null { const g = this.g as any; return typeof g.sound?.play === 'function' && g.assets?.has(id) && (this.p.voice === 'none' || !/^creature/.test(id)) ? g.sound.play(id, { at: at ?? this.p, gain }) : null; }
+  private sound(id: string, gain: number, at?: Vector3): Playing | null { const g = this.g as any; return typeof g.sound?.play === 'function' && g.assets?.has(id) && (this.p.voice === 'none' || !/^creature/.test(id)) ? heardBy(g).sound.play(id, { at: at ?? this.p, gain }) : null; }
   private breathes(): void {
     const g = this.g as any, d = this.far, close = this.state !== 'away' && d < (this.state === 'hunts' ? 12 : 6.5); if (close && d < 6) this.frighten(0.75 - d * 0.08); if (close === !!this.breath) return;
-    if (!close) { this.breath!.stop(1.2); this.breath = null; } else if (this.p.voice === 'none' && typeof g.sound?.play === 'function' && g.assets?.has('creature_breath')) this.breath = g.sound.play('creature_breath', { at: this.p, loop: true, gain: 1.4 });
+    if (!close) { this.breath!.stop(1.2); this.breath = null; } else if (this.p.voice === 'none' && typeof g.sound?.play === 'function' && g.assets?.has('creature_breath')) this.breath = heardBy(g).sound.play('creature_breath', { at: this.p, loop: true, gain: 1.4 });
   }
 }

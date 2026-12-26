@@ -87,7 +87,7 @@ export class World implements WorldPart {
     this.dirty = true;
     this.version++;
     for (const [l, owner] of [[this.claims, (c: any) => c.owner], [this.ends, (e: any) => e.land]] as [unknown[], (x: unknown) => Object3D][]) for (let i = l.length - 1; i >= 0; i--) if (under(owner(l[i]))) l.splice(i, 1);
-    object.removeFromParent(); this.bodies.forget(object); goneFrom(this.g, 'prop', object);
+    object.removeFromParent(); this.bodies.forget(object); goneFrom(this.g, object);
   }
 
   step(dt: number): void {

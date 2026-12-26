@@ -220,6 +220,14 @@ export class Car implements Vehicle {
     this.pose();
   }
   get given(): boolean { return this.rail === GIVEN; }
+  /** What the rules say of a car that somebody else drives: no faster than this, held, engine off, grip, how easily it breaks, how strong it is; its lamps and signals. */
+  terms(): (number | string | null)[] { const top = (x: number): number | null => (Number.isFinite(x) ? x : null); return [top(this.limit), this.stay ? 1 : 0, this.cold ? 1 : 0, this.slick, this.fragile, this.stronger, this.lamps, this.indicator, this.wail ? 1 : 0, this.beacon ? 1 : 0]; }
+  /** On the copy that drives it: only what is new, by its place in that list. */
+  obey(t: Readonly<Record<string, any>>): void {
+    if ('0' in t) this.limit = t[0] ?? Infinity; if ('1' in t) this.stay = !!t[1]; if ('2' in t) this.parked = !!t[2]; if ('3' in t) this.grip = t[3]; if ('4' in t) this.fragile = t[4]; if ('5' in t) this.stronger = t[5]; if ('6' in t) this.lamps = t[6]; if ('7' in t) this.indicator = t[7]; if ('8' in t) this.wail = !!t[8]; if ('9' in t) this.beacon = !!t[9];
+  }
+  /** Its driver sits at another copy, and there it has run into something: for the rules, which look at `contact`. It holds for one step. @internal */
+  bumped(speed: number, surface: Surface, car: unknown): void { if (!this.given || speed < this.contact.speed) return; this.contact.speed = speed; this.contact.surface = surface; this.contact.car = car instanceof Car ? car : null; }
   /** This copy drives it again. @internal */
   mine(): void { if (!this.given) return; this.rail = NOBODY; this.loose(); }
   private put = -1;

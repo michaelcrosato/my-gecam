@@ -2,7 +2,7 @@ import { type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Driver, Facing, Game, Hit, Place, Route, Surface, Target, Vehicle, VehiclesPart } from '../contract.ts';
 import type { Assets, LibraryItem } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
-import { follows, goneFrom, numbered } from '../core/link.ts';
+import { diceFor, follows, goneFrom, type Link, numbered } from '../core/link.ts';
 import { driverOf, eyesOf, playersOf } from '../core/seats.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { makeAircraft } from './aircraft.ts';
@@ -104,7 +104,7 @@ export class Vehicles implements VehiclesPart {
 
   /** Everything `add` does after checking its input. */
   make(id: string, o: AddOptions): Car {
-    const it = this.item(id, 'vehicles.add'), rng = this.g.rng.fork(`${id}|${this.made++}`), wear = wearOf(o.wear ?? it.data?.wear, 'vehicles.add'), kind = (it.data?.like as string | undefined) ?? id; this.assets.get(kind, 'vehicle', 'vehicles.add');
+    const it = this.item(id, 'vehicles.add'), rng = diceFor(this.g, `${id}|${this.made++}`), dice = rng.dice, wear = wearOf(o.wear ?? it.data?.wear, 'vehicles.add'), kind = (it.data?.like as string | undefined) ?? id; this.assets.get(kind, 'vehicle', 'vehicles.add');
     let data = (kind === id ? it.data : { ...this.item(kind, 'vehicles.add').data, ...it.data }) as VehicleData; if (wear) data = agedData(wear, data);
     let spec: DriveSpec = data.drive; if (o.tune) { for (const k in o.tune) if (o.tune[k] === undefined) continue; else if (!(k in TUNES)) options('vehicles.add tune', o.tune, Object.fromEntries(Object.keys(TUNES).map((t) => [t, 'number?']))); else if (!(o.tune[k]! >= 0) || !Number.isFinite(o.tune[k])) fail('vehicles.add', `tune.${k} is ${o.tune[k]}`, `${k}: ${TUNES[k]}. Give a factor such as 1.4.`); const W = data.wheels as Record<string, number[]>; spec = tuned(spec, Object.fromEntries(Object.entries(o.tune).filter(([, x]) => x !== undefined)) as Record<string, number>, (spec.layout === 'fwd' ? W.fl ?? W.f : W.rl ?? W.r)?.[3]); }
     const car = new Car(this.g, id, data, spec, { kind, color: String(o.color ?? data.paint ?? '#888888'), plate: '', rng });
@@ -117,7 +117,7 @@ export class Vehicles implements VehiclesPart {
     car.name = o.name ?? (car.number !== null ? `No. ${car.number}` : id.replace(/_(us|jp|eu)$/, '').replace(/_/g, ' ')); this.g.scene.add(car.object); car.place(o.at, o.facing ?? 0, o.speed ?? 0); if (o.driver) car.driver = o.driver; car.parked = o.parked ?? (!!wear && !o.driver);
     if (o.cabin !== undefined) car.cabin = o.cabin as string; if (o.sleeves != null) car.sleeves = o.sleeves;
     if (wear) { car.wear = wear; car.dents.push(...blows(wear, data, rng)); car.dirt = o.dirt ?? 0.9; if (wear !== 'rusty') { car.wrecked = true; car.glass = 1; } }
-    this.all.push(car); numbered(this.g, 'vehicle', car);
+    const { at, facing, driver, speed, kmh, ...rest } = o; this.all.push(car); numbered(this.g, 'vehicle', car, { id, dice, o: { ...rest, parked: car.parked } });
     return car;
   }
 
@@ -162,12 +162,13 @@ export class Vehicles implements VehiclesPart {
       const now = c.controls, was = this.feet.get(c) ?? NOTHING; if (!c.driver && was.steer === now.steer && was.throttle === now.throttle && was.brake === now.brake && was.handbrake === now.handbrake && was.gear === now.gear) c.leave();
     }
     for (const { car } of driven) { car.help = this.help; this.feet.set(car, { ...car.controls }); }
-    for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i].gone) { goneFrom(g, 'vehicle', this.all[i]); this.fleet.drop(this.all[i]); this.all.splice(i, 1); }
+    for (let i = this.all.length - 1; i >= 0; i--) if (this.all[i].gone) { goneFrom(g, this.all[i]); this.fleet.drop(this.all[i]); this.all.splice(i, 1); }
     // Of several copies of a run each drives the cars of those who sit there, and one of them all others.
-    const told = follows(g); if ((g as any).link) for (const c of this.all) if (c.given) { const by = driven.find((d) => d.car === c)?.who; if (by ? by.here : !told) c.mine(); }
+    const told = follows(g), link = (g as any).link as Link | null; if (link) for (const c of this.all) if (c.given) { const by = driven.find((d) => d.car === c)?.who; if (link.moves ? link.moves(c) : by ? by.here : !told) c.mine(); }
     if (!told) for (const f of this.flows) f.step(F); for (const c of this.all) { if (c.rail) c.rail.hold(c, dt); else if (!told && c.driver && !c.wrecked) c.driver.step(c, dt); }
     if (!told) { if (this.tick % 3 === 0) this.drafts(); for (const r of this.races) r.step(dt); }
     const near2 = 60 * 60; for (const c of this.all) if (!c.rail) c.prepare(dt, c.player || F.some((p) => c.position.distanceToSquared(p) < near2 * 0.25));
+    if (link) for (const c of this.all) if (c.given) { c.contact.speed = 0; c.contact.car = null; } // the rules have seen it by now
     this.findPairs(dt); const h = dt / SLICES;
     for (let k = 0; k < SLICES; k++) { for (const c of this.all) if (!c.rail) c.slice(h, wet); for (let i = 0; i < this.pairs.length; i += 2) this.touch(this.pairs[i], this.pairs[i + 1]); }
     for (const c of this.all) if (!c.rail) c.finish(dt);
@@ -199,7 +200,7 @@ export class Vehicles implements VehiclesPart {
   }
   private touch(a: Car, b: Car): void {
     if (!collide(a.body, a.plan, b.body, b.plan)) return;
-    a.touched = b; b.touched = a; for (const [c, o] of [[a, b], [b, a]] as const) if (bump.speed > c.contact.speed) { c.contact.speed = bump.speed; c.contact.surface = 'metal'; c.contact.car = o; } if (bump.speed < 0.4) return;
+    a.touched = b; b.touched = a; for (const [c, o] of [[a, b], [b, a]] as const) if (bump.speed > c.contact.speed && !c.given) { c.contact.speed = bump.speed; c.contact.surface = 'metal'; c.contact.car = o; } if (bump.speed < 0.4) return;
     a.crash(Math.min(bump.speed, bump.ja * 1.3), bump.x, bump.y, bump.z, bump.nx, 0, bump.nz); b.crash(Math.min(bump.speed, bump.jb * 1.3), bump.x, bump.y, bump.z, -bump.nx, 0, -bump.nz);
     this.feel.clash(a, b, bump.speed, bump.x, bump.y, bump.z);
   }
@@ -208,7 +209,7 @@ export class Vehicles implements VehiclesPart {
   private people(): void {
     const parts = (this.g as any).made as Map<string, any> | undefined, crowd = parts?.get('people')?.all as any[] | undefined, all = playersOf(this.g) as readonly any[], walk = all.filter((p) => !p.vehicle && p.alive); if (!crowd?.length && !walk.length) return;
     for (const c of this.all) {
-      const v = Math.hypot(c.velocity.x, c.velocity.z); if (v < 0.3 || c.rail) continue;
+      const v = Math.hypot(c.velocity.x, c.velocity.z); if (v < 0.3 || (c.rail && !c.given)) continue;
       const near = (p: Vector3): boolean => { const dx = p.x - c.position.x, dz = p.z - c.position.z; if (dx * dx + dz * dz > 40 || Math.abs(p.y - c.position.y) > 1.6) return false; const b = c.body, x = dx * b.rx + dz * b.rz, z = dx * b.bx + dz * b.bz; return Math.abs(x) < c.plan.half + 0.22 && z > c.plan.from - 0.25 && z < c.plan.to + 0.25; };
       if (crowd) for (const p of crowd) if (p.alive && !p.riding && !all.some((q) => p === q.person || p === q.double) && near(p.position)) this.run(c, p, v, (d) => p.hit(d, c.position.clone()));
       for (const p of walk) if (near(p.position)) this.run(c, p, v, (d) => p.hurt?.(d, c.position.clone()));

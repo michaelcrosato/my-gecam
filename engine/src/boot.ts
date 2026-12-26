@@ -1,7 +1,7 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { type Scene, Session } from './core/session.ts';
-import { waysOf } from './core/together.ts';
+import { waysFor } from './core/together.ts';
 import { playRound } from './hub/play.ts';
 import type { HubClient, RoundInfo } from './hub/round.ts';
 import { NoWebGpu } from './render/device.ts';
@@ -74,7 +74,7 @@ function hook(s: Session): void {
     // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
     load: async () => { await s.load(); s.sit(together, { plan: keys ? [{ input: s.input }, ...Array.from({ length: 7 }, () => ({ auto: true }))] : [] }); },
     /** The ways to play together in which more people and things are in the world than alone, and one of them for the next runs. */
-    ways: () => waysOf(s.spec.together).filter((w) => w.how !== null).map((w) => w.key),
+    ways: () => waysFor(s.spec).filter((w) => w.how !== null).map((w) => w.key),
     sit: (way: string | null) => s.sit(way),
     // No seed arrives as null from outside: it must mean the same run in every tool.
     begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = 60; s.asPlayer = !title; s.saved.clear(); s.scene = scene; return s.begin(demo, seed ?? undefined); },

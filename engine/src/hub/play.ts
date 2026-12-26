@@ -3,13 +3,19 @@ import type { Session } from '../core/session.ts';
 import { setsOf } from '../input/sets.ts';
 import { Desk } from '../sound/desk.ts';
 import type { GameRun } from '../core/game.ts';
+import { waysFor } from '../core/together.ts';
 import { Ghosts } from './ghosts.ts';
+import { Follower } from './guest.ts';
+import { Host } from './host.ts';
 import { type Hooks, type HubClient, Round, type RoundInfo, type Standing } from './round.ts';
 import { WORLDS } from './spec.ts';
 import type { Verdict } from './trial.ts';
+import type { World } from './world.ts';
 
 /** A world that has fallen further behind the round's clock than this many steps lets the rest go: ten seconds. A computer that slept does not play the night after. */
 const FORGIVE = 600;
+/** Steps between the end of a shared world and the word to the hub: the others see it that much later, and a little more. */
+const LAST = 24;
 /** Milliseconds one picture may spend on steps that are owed, and one call without a picture. */
 const SPEND = { seen: 28, unseen: 120 };
 
@@ -26,6 +32,8 @@ export class RoundPlay implements Hooks {
   readonly part: RoundPart;
   /** The others in this world, in a ghost race. */
   ghosts: Ghosts | null = null;
+  /** The one world of a shared-world round, as this copy has it. */
+  readonly world: World | null;
   /** Play has begun here. */
   on = false;
   private s: Session;
@@ -37,7 +45,7 @@ export class RoundPlay implements Hooks {
   private far = 0;
 
   constructor(s: Session, client: HubClient, info: RoundInfo) {
-    this.s = s; const r = (this.round = new Round(client, info, this));
+    this.s = s; const r = (this.round = new Round(client, info, this)); this.world = r.mode !== 'shared-world' ? null : r.hosts ? new Host(r) : new Follower(r);
     this.part = { mode: r.mode, players: r.players, me: r.me, limit: r.limit, get seconds() { return r.now; } };
     // A page that nobody sees gets no refreshes, and timers there run once a second: the world goes on all the same, and what comes in from others wakes it as well.
     this.timer = setInterval(() => { this.round.tick(); this.woken(); }, 200);
@@ -45,7 +53,7 @@ export class RoundPlay implements Hooks {
   woken(): void { if (this.on && performance.now() - this.s.turned > 150) this.s.turn(performance.now(), false); }
 
   /** The world stands and no picture was taken yet: the others come into it. */
-  cast(g: GameRun): void { if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
+  cast(g: GameRun, state: unknown): void { this.world?.begin(g, state); if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
   /** The world is built and waits for the start: a camcorder on standby, whose picture is live and in which nothing moves. */
   wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; }
   private go(): void { if (this.on) return; this.on = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); }
@@ -58,17 +66,27 @@ export class RoundPlay implements Hooks {
   }
   /** May this picture take one more of them? It has a picture to draw as well. */
   spends(since: number, seen: boolean): boolean { return performance.now() - since < (seen ? SPEND.seen : SPEND.unseen); }
+  /** A step is about to be done: first whatever has come in from the others. */
+  before(): void { if (this.on) this.world?.before(this.steps + 1); }
+  tell(n: number): void { this.world?.tell(n); }
   /** A step is done, or would have been: whoever has finished stands where he ended and goes on being told about, as long as the others play. */
   stepped(): void {
     if (!this.on) return; this.steps++; const { run } = this.s;
     if (this.steps % 30 === 0) this.measure();
-    if (run.over && !this.round.outcome) this.round.result(this.sum(run.over));
+    if (run.over && !this.round.outcome) this.ended(run.over);
     this.round.step(this.steps);
   }
+  /** Alone each reports for himself. In one world the copy that decides tells the others at once, and the hub, which covers the game with its results, when they have seen the end as well. */
+  private ended(r: Results): void {
+    const { world } = this; if (!world) { this.round.result(this.sum(r)); return; } if (!(world instanceof Host)) return;
+    if (!this.last) { this.last = { at: this.steps, r }; world.ends(r); const { run } = this.s, mine = r.players?.find((p) => run.players[p.n - 1]!.here); if (mine) run.over = { ...r, won: mine.won }; } else if (this.steps - this.last.at >= LAST) this.round.result(world.sum(this.last.r));
+  }
+  /** When it ended, and how: for whoever sits here it may have gone another way than for the one who has won. */
+  private last: { at: number; r: Results } | null = null;
   /** The state goes to the others, as numbers. */
   state(): number[] | null { return this.ghosts?.state() ?? null; }
-  heard(d: unknown, from: number): void { this.ghosts?.heard(d, from); }
-  left(who: { id: number }): void { this.ghosts?.gone(who.id); }
+  heard(d: unknown, from: number): void { this.world?.heard(d, from); this.ghosts?.heard(d, from); }
+  left(who: { id: number }): void { this.world?.left(this.round.players.findIndex((p) => p.id === who.id) + 1); this.ghosts?.gone(who.id); }
 
   // ---- what it reports -----------------------------------------------------------------------------------------------
   private measure(): void {
@@ -88,7 +106,10 @@ export class RoundPlay implements Hooks {
   }
   private told(v: Verdict): Record<string, unknown> { return { ...v, time: this.time }; }
   /** Time is up, and this player was still at it. */
-  final(): Record<string, unknown> { const { trial, run } = this.s; return trial ? this.told(trial.late(this.round.now)) : run.over ? this.sum(run.over) : { score: this.standing().score }; }
+  final(): Record<string, unknown> {
+    const { trial, run } = this.s, { world } = this; if (world instanceof Host) { const r = this.last?.r ?? world.called(); if (!this.last) world.ends(r); return world.sum(r); }
+    return trial ? this.told(trial.late(this.round.now)) : run.over ? this.sum(run.over) : { score: this.standing().score };
+  }
 
   // ---- how it ends --------------------------------------------------------------------------------------------------
   over(): void {
@@ -100,11 +121,17 @@ export class RoundPlay implements Hooks {
   broke(e: unknown): void { if (this.round.outcome) return; if (this.round.playing) this.round.result(this.final()); else this.round.fail(e); }
 }
 
+/** One world for all of them: everybody has the same seat on every copy, in the order in which the hub names them. Whoever sits elsewhere is played by his own copy. */
+export function takeSeats(s: Session, info: RoundInfo, link: World): void {
+  const ways = waysFor(s.spec).filter((w) => w.where === 'shared-world'), n = info.players.length, way = ways.find((w) => w.how === info.play) ?? ways.find((w) => w.min <= n && w.max >= n) ?? ways[0]; if (!way) throw new Error('This game has no world for several players.');
+  s.sit(way.key, { count: n, link, plan: info.players.map((p) => ({ where: p.id === info.me ? 'here' : 'net', name: String(p.name ?? '').slice(0, 24), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : undefined, input: p.id === info.me ? s.input : undefined })) });
+}
+
 /** Opens straight into the round: no title, no question, and one world only. `up` is called when the first picture is there. */
 export async function playRound(s: Session, client: HubClient, info: RoundInfo, up: () => void): Promise<void> {
   const id = info.mode === 'moments' ? info.moment ?? '' : null, is = id === null ? null : s.spec.challenges?.[id];
   if (id !== null && !is) throw new Error(`This game has no challenge called "${id}".`);
-  const p = (s.round = new RoundPlay(s, client, info)); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
+  const p = (s.round = new RoundPlay(s, client, info)); if (p.world) takeSeats(s, info, p.world); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
   await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)));
   s.screens?.sign?.('STBY'); p.wait(); up(); s.loop();
   await s.engine.device.queue.onSubmittedWorkDone(); p.round.ready();

@@ -86,12 +86,12 @@ export const LAYOUT = {
   car: [FAR, HIGH, FAR, ['s', 0.02, 14], ['s', 0.03, 12], ['s', 0.02, 14], ['q', 11], ['s', 0.03, 9], ['s', 0.03, 9], ['s', 0.03, 9], ['s', 0.5, 8], ['u', 1 / 31, 5], ['u', 1 / 15, 4], ['u', 50, 8], ['s', 1, 5], ['u', 1, 11], ['c', 6]],
   /** A door's leaf, degrees. */
   door: [['u', 0.25, 10]],
-  /** placeOf: a thing without a will. */
-  thing: [['s', 0.002, 25], ['s', 0.002, 23], ['s', 0.002, 25], ['q', 10]],
+  /** placeOf: a thing without a will; and whether it is to be seen. */
+  thing: [['s', 0.002, 25], ['s', 0.002, 23], ['s', 0.002, 25], ['q', 10], ['u', 1, 1]],
 } as const satisfies Record<string, Layout>;
 
 /** Kind and number of a record: two letters, or five for a number that does not fit in the second. */
-export const KINDS = ['player', 'person', 'vehicle', 'door', 'thing', 'plane'] as const;
+export const KINDS = ['player', 'person', 'vehicle', 'door', 'thing', 'mesh', 'lamp', 'plane'] as const;
 export type RecordKind = (typeof KINDS)[number];
 export function head(o: Out, kind: RecordKind, n: number): Out { o.raw('').u(KINDS.indexOf(kind), 4); return n < 255 ? o.u(n, 8) : o.u(255, 8).u(n, 18); }
-export function headed(r: In): { kind: RecordKind | null; n: number } { const kind = KINDS[r.u(4)] ?? null, n = r.u(8); return { kind, n: n < 255 ? n : r.u(18) }; }
+export function headed(r: In): { kind: RecordKind | null; n: number } { r.raw(0); const kind = KINDS[r.u(4)] ?? null, n = r.u(8); return { kind, n: n < 255 ? n : r.u(18) }; }

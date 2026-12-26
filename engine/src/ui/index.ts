@@ -203,7 +203,7 @@ export class Ui implements UiPart {
     if (pages.length > 6) this.g.log(`ui.note takes ${pages.length} sheets; more than three are rarely read to the end`);
     this.g.log(`reads: ${[v.title, text, v.by].filter((t) => t.trim()).join(' / ').replace(/\s+/g, ' ') || 'a drawing'}`);
     if (this.hud.sign || this.g.over) return { done: true }; // behind a title or the results nobody reads
-    return this.rest(this.reader.show(pages, v.pause));
+    return this.rest(this.reader.show(pages, v.pause && !(this.g as any).link)); // a world that others are in as well does not wait
   }
 
   /** Who the enemies are, for players without a trigger: thumbs aim at them more easily, and the gun fires by itself while one is in the sights. */

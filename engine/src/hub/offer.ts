@@ -1,5 +1,5 @@
 import type { GameSpec } from '../contract.ts';
-import { isLocal, type Way, waysOf } from '../core/together.ts';
+import { isLocal, type Way, waysFor } from '../core/together.ts';
 import { type Action, compileActions } from '../input/actions.ts';
 import { actionsFor, MODE, setsOf } from '../input/sets.ts';
 import { sharesKeys } from '../input/share.ts';
@@ -82,7 +82,7 @@ export function offerOf(spec: GameSpec<any>, f: Facts = {}): Offer {
   const made: Offered[] = Object.entries(spec.challenges ?? {}).map(([id, c]) => ({ id, kind: c.kind, verb: c.verb, goal: c.goal, seconds: c.seconds ?? KINDS[c.kind] })), few = made.filter((c) => c.kind === 'moment').length, challenges = few < MOMENTS ? made.filter((c) => c.kind !== 'moment') : made, dealt = challenges.length > 0;
   if (few && few < MOMENTS) notes.push(`it has ${few} moment${few === 1 ? '' : 's'}, and 52in1 deals moments only from a game with at least ${MOMENTS}: until then ${few === 1 ? 'it is' : 'they are'} not offered. Write ${MOMENTS - few} more, or one of kind: 'short', which is a round by itself.`);
   // Several players in one world, or at one screen, are named by the author: `together` (docs: gecam help together). What each plays for himself comes by itself.
-  const named = waysOf(spec.together).filter((w) => w.how !== null), more = named.map((w) => `${w.key} ${w.min === w.max ? w.min : `${w.min}-${w.max}`}`), online = named.filter((w) => !isLocal(w)), others = othersOf(spec, named);
+  const named = waysFor(spec).filter((w) => w.how !== null), more = named.map((w) => `${w.key} ${w.min === w.max ? w.min : `${w.min}-${w.max}`}`), online = named.filter((w) => !isLocal(w)), others = othersOf(spec, named);
   const ways = ['parallel 1-4', ...(ghost ? ['ghost 2-4'] : []), ...(dealt ? ['moments 1-4'] : []), ...more], modes = ['parallel', ...(ghost ? ['ghost'] : []), ...(online.length ? ['shared-world'] : []), ...(dealt ? ['moments'] : [])], count = [...(ghost ? [4] : []), ...named.map((w) => w.max)];
   const about = h?.about.trim() ?? upTo(plain([spec.subtitle, ...help].filter(Boolean).map((t) => (/[.!?]$/.test(t!) ? t : `${t}.`)).join(' ')) || 'A game in first person that looks like camera footage of the 1980s and 90s.', 200);
   if (!h) notes.push(`it does not say what it is: add hub: { about: 'One or two sentences: what it is, and what one does in it.' } to game({ ... }). Until then its page says "${about}"`);

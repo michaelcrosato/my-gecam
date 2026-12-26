@@ -12,6 +12,7 @@ export interface HubClient {
   on(event: string, fn: (...a: any[]) => void): () => void;
   progress(p: { score: number; label?: string }): void;
   result(o: object): void;
+  finish(o: object): void;
   send(data: unknown, o?: { to?: number; reliable?: boolean }): boolean;
   drawn?(id: number, x: number, y: number, z: number): void;
   rng(label: string): () => number;
@@ -19,7 +20,7 @@ export interface HubClient {
 }
 export type RoundMode = 'parallel' | 'ghost' | 'moments' | 'shared-world';
 /** The welcome, as the client hands it on. */
-export interface RoundInfo { me: number; host: number; players: readonly { id: number; name: string; color: string }[]; mode: string; play?: string | null; moment?: string; attempt?: number; seed: number; limitMs: number; round?: number; limits?: Record<string, number> }
+export interface RoundInfo { me: number; host: number; /** Hosts a shared world without a player of its own. */ server?: boolean; players: readonly { id: number; name: string; color: string }[]; mode: string; play?: string | null; moment?: string; attempt?: number; seed: number; limitMs: number; round?: number; limits?: Record<string, number> }
 export interface Mate { readonly id: number; readonly name: string; readonly color: string; /** Null while he is there, else why he went. */ left: string | null }
 export interface Standing { score: number; label: string }
 
@@ -33,8 +34,10 @@ export interface Hooks {
   state?(): number[] | null;
   /** Something has come from another copy. Messages also reach a page that nobody sees, whose timers hardly run any more. */
   woken?(): void;
-  /** Something another copy says once. */
+  /** Something another copy says once. In a shared world everything that comes in. */
   heard?(data: unknown, from: number): void;
+  /** Step `n` of play is done: what a shared world has to tell now. */
+  tell?(n: number): void;
   /** The hub has started the count, and play begins at `now` 0. */
   started?(): void;
   over?(why: string): void;
@@ -62,6 +65,10 @@ export class Round {
   readonly players: readonly Mate[];
   /** Seconds of play at most. Never from the page's head: a second try in the same round has less. */
   readonly limit: number;
+  /** In a shared world: this copy decides what happens in it. Any copy may, also one without a player (`server`). */
+  readonly hosts: boolean;
+  readonly server: boolean;
+  readonly host: number;
   /** 1, or more when the hub gives another go in what is left of the round. */
   readonly attempt: number;
   phase: 'card' | 'countdown' | 'play' | 'grace' | 'over' = 'card';
@@ -69,7 +76,7 @@ export class Round {
   outcome: Record<string, unknown> | null = null;
   readonly stats = { sent: 0, refused: 0 };
   private hooks: Hooks;
-  private pace = new Pace();
+  private pace: Pace;
   private said = -Infinity;
   private readied = false;
   private tracks = new Map<number, Track>();
@@ -79,7 +86,8 @@ export class Round {
 
   constructor(client: HubClient, info: RoundInfo, hooks: Hooks) {
     this.client = client; this.info = info; this.hooks = hooks; this.me = info.me; this.attempt = info.attempt ?? 1; this.limit = Math.max(1, (finite(info.limitMs) ? info.limitMs : 9e5) / 1000);
-    this.mode = (['parallel', 'ghost', 'moments', 'shared-world'].includes(info.mode) ? info.mode : 'parallel') as RoundMode; this.challenge = this.mode === 'moments' ? info.moment ?? null : null;
+    this.mode = (['parallel', 'ghost', 'moments', 'shared-world'].includes(info.mode) ? info.mode : 'parallel') as RoundMode; this.challenge = this.mode === 'moments' ? info.moment ?? null : null; const shared = this.mode === 'shared-world';
+    this.host = info.host; this.hosts = shared && info.host === info.me; this.server = shared && info.server === true; this.pace = shared ? new Pace(60, 60) : new Pace();
     this.players = info.players.map((p) => ({ id: p.id, name: String(p.name ?? ''), color: /^#[0-9a-f]{6}$/i.test(p.color) ? p.color : '#f3eef7', left: null }));
     // The client keeps what came before somebody listened, so nothing is lost here.
     const on = (event: string, fn: (...a: any[]) => void): void => { this.off.push(client.on(event, (...a) => { if (this.phase !== 'over') fn(...a); })); };
@@ -112,7 +120,12 @@ export class Round {
    * The world has done step `n` of play: every second one is told to the others, that is 30 a second. The frame says which moment of play it shows, not when it was
    * sent: steps come in twos and threes on a slow screen and in dozens in a hidden page, and still make a smooth way.
    */
-  step(n: number): void { if (n % 2 === 0) this.tell(n / 60); }
+  step(n: number): void { if (this.mode === 'shared-world') { if (this.phase === 'play' || this.phase === 'grace') this.hooks.tell?.(n); } else if (n % 2 === 0) this.tell(n / 60); }
+  /** A message of a shared world, to everybody or to one; false when the hub takes none at this moment: 60 a second, of whatever kind. */
+  send(data: unknown, o: { reliable: boolean; to?: number }): boolean {
+    if (this.mode !== 'shared-world' || this.phase === 'over' || this.players.every((p) => p.id === this.me || p.left) && this.hosts || !this.pace.take(Math.max(this.now, -9) + 10)) return false;
+    if (this.client.send(data, o)) this.stats.sent++; else this.stats.refused++; return true;
+  }
   private told = -Infinity;
   private tell(t: number): void {
     if (this.mode !== 'ghost' || !this.hooks.state || this.players.length < 2 || this.phase === 'over' || this.phase === 'card') return;
@@ -130,6 +143,7 @@ export class Round {
   private size = 0;
   /** Another copy's page is somebody else's: only what looks like a frame counts as one, and nothing else gets into the world. */
   private receive(d: unknown, from: number): void {
+    if (this.mode === 'shared-world') { if (from !== this.me && (from === this.host || (this.hosts && this.players.some((p) => p.id === from && !p.left)))) { this.hooks.heard?.(d, from); this.hooks.woken?.(); } return; } // guests hear the host, and he hears them
     if (from === this.me || !this.players.some((p) => p.id === from && !p.left)) return;
     if (!Array.isArray(d)) { if (d && typeof d === 'object') this.hooks.heard?.(d, from); return; }
     if (!this.shape || d.length !== this.size + 1 || !d.every((x) => finite(x) && Math.abs(x) < 1e6)) return;
@@ -145,12 +159,12 @@ export class Round {
   /** Says where this copy shows a player in this picture. Only the harness listens. */
   drawn(id: number, x: number, y: number, z: number): void { this.client.drawn?.(id, x, y, z); }
 
-  /** This player is done: once, and never before play has begun. */
+  /** This player is done, or in a shared world all of them, and then only its host says so: once, and never before play has begun. */
   result(o: Record<string, unknown>): boolean {
-    this.begun(); if (this.outcome || this.phase === 'card' || this.phase === 'countdown' || this.phase === 'over') return false;
-    this.outcome = o; this.client.result(o); return true;
+    this.begun(); if (this.outcome || this.phase === 'card' || this.phase === 'countdown' || this.phase === 'over' || (this.mode === 'shared-world' && !this.hosts)) return false;
+    this.outcome = o; if (this.hosts) this.client.finish(o); else this.client.result(o); return true;
   }
   /** Answered here and now, in the hub's own message: a machine that is still busy with a picture would miss the grace. */
-  private timeUp(): void { this.phase = 'grace'; if (!this.outcome) this.result(this.hooks.final()); }
+  private timeUp(): void { this.begun(); this.phase = 'grace'; if (!this.outcome && (this.mode !== 'shared-world' || this.hosts)) this.result(this.hooks.final()); }
   private end(why: string): void { this.phase = 'over'; this.words.length = 0; for (const f of this.off) f(); this.off.length = 0; this.hooks.over?.(why); }
 }

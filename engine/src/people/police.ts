@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Done, Game, Person, Place, Target, Vehicle } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
+import { heardBy, tells } from '../core/link.ts';
 import { inNameOf, mayBeSeen, playersOf } from '../core/seats.ts';
 import type { People } from './index.ts';
 import { type Enemy, Fighter, headOf, Watcher } from './mind.ts';
@@ -276,7 +277,7 @@ export class Police {
     if (event === 'shot' && !this.hooked) { this.hooked = true; const w = this.g.weapons as any; w?.onHit?.((h: { person: Human | null }, by: unknown) => { const who = h.person; if (who) this.tell('shot', { who, by, ...who.before, killed: !who.alive }); }); }
   }
   /** Sounds that belong to this part of the engine: fetched as soon as there is a suspect. */
-  sound(id: string, at: unknown, gain = 1): void { const g = this.g as any; if (g.assets?.has(id)) g.sound.play?.(id, { at, gain }); }
+  sound(id: string, at: unknown, gain = 1): void { const g = this.g as any; if (g.assets?.has(id)) (heardBy(g).sound as any).play?.(id, { at, gain }); }
   fetch(): void { if (this.fetched) return; this.fetched = true; const A = (this.g as any).assets; for (const id of ['handcuffs', 'cloth_move', 'door_lock', 'car_door']) if (A?.source.items[id]) { A.used.add(id); if (!A.has(id)) void A.load(id).catch(() => undefined); } }
   private fetched = false;
   /** Hiding places somebody has run to already. */
@@ -302,7 +303,7 @@ export class Police {
     if (by.alive === false) return []; const self: Human | null = by.body ? by : (by.person ?? null); if (by.body && by !== pl?.person) this.joins(by);
     const only = v.to === undefined ? null : ((Array.isArray(v.to) ? v.to : [v.to]) as Human[]), head = headOf(by, new Vector3()), near = this.people.all.filter((q) => q !== self && q.alive && !q.driven && q.voice !== 'none' && (only ? only.includes(q) : !this.uniformed(q))), text = words ?? this.fitting(near, head, by.heading ?? 0), wants = (v.wants ?? meaning(text)) as Demand;
     if (!this.ready && !words) { this.ready = true; for (const t of Object.values(SHOUTS)) g.sound.prepare?.(t, { voice: self?.voice ?? v.voice, mood: 'angry', loud: true }); }
-    if (self) self.shout(text, { mood: 'angry', loud: true, over: true }); else g.sound.speak(text, { voice: v.voice, mood: 'angry', loud: true, over: true, at: by }); const out: Human[] = [];
+    if (self) self.shout(text, { mood: 'angry', loud: true, over: true }); else { g.sound.speak(text, { voice: v.voice, mood: 'angry', loud: true, over: true, at: by }); tells(this.g, 'speak', text, { voice: v.voice, mood: 'angry', loud: true, over: true, at: by }); } const out: Human[] = [];
     for (const q of near) {
       if (this.force.has(q)) continue; const got = this.carries(head, by.position, q, v.reach), m = q.mind; if (!got) continue;
       if (m instanceof Fighter && m.state !== 'gave up') { m.told(got.near); out.push(q); continue; }

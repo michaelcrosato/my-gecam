@@ -658,6 +658,8 @@ export interface HubSpec {
   as?: string;
   /** false: nobody sees the others' ghosts in this game. */
   ghost?: boolean;
+  /** What several play at one device (`together`) they also play online, in one world, each at his own. false: not this game; ['co-op']: only that. */
+  online?: boolean | ('co-op' | 'versus' | 'other')[];
   /** Up to three pictures for the wall: seconds of the autopilot's run, or names of clips. By itself the title and the two best of many. */
   covers?: (number | string)[];
   /** Who wrote this build: the model by its maker's name for it ('Claude Opus 5.6'), its effort, the agent tool it ran in. Also `./gecam package --model ... --effort ... --harness ...`. */
@@ -757,6 +759,11 @@ export interface GameSpec<S> {
   update?(g: Game, s: S, dt: number): void;
   /** Rules that hold for every player: called after `update`, once for each who is not out; `g.player`, `g.input`, `g.cam`, `g.ui` and `g.weapons` are his. Alone it is called once. */
   each?(g: Game, s: S, dt: number): void;
+  /**
+   * What only has to be seen, heard or felt, and follows from the state: a lamp that hangs at the player's camera, tape trouble when the creature is near. Called after `each`, for every player. Nothing in here
+   * decides anything: online, where the rules run on one player's machine alone, this runs on everybody's own, and so it is there at once.
+   */
+  show?(g: Game, s: S, dt: number): void;
   autopilot(g: Game, s: S, pad: Pad): void;
 }
 export type { Running, Sequence };

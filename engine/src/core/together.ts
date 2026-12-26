@@ -39,6 +39,16 @@ export function waysOf(text: unknown): readonly Way[] {
   return out;
 }
 
+/**
+ * All ways of a game. What several can play at one device they can play online as well, each at his own: that comes by itself, on one side also for somebody whose friends have gone. Unless the game names
+ * it itself, `shared-world co-op 2-4` in `together`, or does not want it: `hub: { online: false }`, or a list of what goes, `online: ['co-op']`.
+ */
+export function waysFor(spec: { together?: unknown; hub?: { online?: boolean | readonly string[] } }): readonly Way[] {
+  const named = waysOf(spec.together), online = spec.hub?.online ?? true, goes = (w: { how: string | null }): boolean => (Array.isArray(online) ? online.includes(w.how!) : online !== false), out = named.filter((w) => w.where !== 'shared-world' || goes(w));
+  for (const how of HOWS as readonly How[]) { const here = named.filter((w) => isLocal(w) && w.how === how); if (here.length && goes({ how }) && !named.some((w) => w.key === `shared-world ${how}`)) out.push({ where: 'shared-world', how, min: how === 'co-op' ? 1 : Math.min(...here.map((w) => w.min)), max: Math.min(MOST.online, Math.max(...here.map((w) => w.max))), key: `shared-world ${how}` }); }
+  return out;
+}
+
 /** One of a game's ways by its name, 'split-screen versus' or only 'split-screen' if that is clear, and how many play: the least it takes, but never one alone. */
 export function wayBy(ways: readonly Way[], text: string, count?: number): { way: Way; count: number } {
   const [, name = '', number] = /^\s*(.*?)(?:\s+(\d+))?\s*$/.exec(text.toLowerCase()) ?? [], hits = ways.filter((w) => w.key === name || w.where === name || w.how === name), here = ways.map((w) => `'${w.key}'`).join(', ');

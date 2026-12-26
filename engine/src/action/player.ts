@@ -100,12 +100,12 @@ export class Player implements PlayerPart {
   get here(): boolean { return (this.who?.where ?? 'here') === 'here'; }
   get out(): boolean { return (this.who?.out ?? null) !== null; }
   get gone(): boolean { return !!this.who?.gone; }
-  get input(): Game['input'] { return this.g.input; }
-  get cam(): Game['cam'] { return this.g.cam; }
-  get ui(): Game['ui'] { return this.g.ui; }
+  get input(): Game['input'] { return this.link?.his?.(this, 'input') ?? this.g.input; }
+  get cam(): Game['cam'] { return this.link?.his?.(this, 'cam') ?? this.g.cam; }
+  get ui(): Game['ui'] { return this.link?.his?.(this, 'ui') ?? this.g.ui; }
   get weapons(): Game['weapons'] { return this.g.weapons; }
   /** Others play as well, here or elsewhere; and all of them share one picture. */
-  private get several(): boolean { return ((this.g as any).seats?.length ?? 1) > 1; }
+  private get several(): boolean { return (this.g as any).several === true; }
   private get shares(): boolean { return this.several && !(this.g as any).apart; }
   /** When he last looked for himself in a picture he shares: then his name stands over him for a moment (ui/marks.ts). @internal */
   sought = -99;
@@ -288,7 +288,7 @@ export class Player implements PlayerPart {
     const u: Usable = { what: Array.isArray(what) ? this.g.world.point(what) : (what as any), label: v.label, use: v.use, reach: v.reach, hold: v.hold, when: v.when ?? null, weak: v.weak, gaze: Math.min(0.999, v.gaze), for: v.for ?? null }, { uses } = this;
     if (!u.what) fail('player.usable', 'there is nothing to use', 'pass an object, a person or a place first.'); if (u.for && !playersOf(this.g).includes(u.for as Player)) fail('player.usable', '`for` is none of the players', 'for: g.players[1], or leave it out: then it is there for everybody.');
     uses.list.push(u); numbered(this.g, 'use', u);
-    return { remove: () => { uses.list = uses.list.filter((x) => x !== u); goneFrom(this.g, 'use', u); } };
+    return { remove: () => { uses.list = uses.list.filter((x) => x !== u); goneFrom(this.g, u); } };
   }
   private grip(u: Usable): Grip { let q = this.grips.get(u); if (!q) this.grips.set(u, (q = { held: 0 })); return q; }
   /** How far he has got with something that is to be held, 0 to 1; `on`: another hold has begun where the last one ended, seconds ago. For cuffs. @internal */
@@ -320,6 +320,12 @@ export class Player implements PlayerPart {
     if (!this.alive) { this.g.log('player died'); this.figure?.hit(1e6, from); this.g.cam.shake(2.5); if (this.mode === 'walk' && this.carries((this.g.cam as any).holder)) this.g.cam.drop(); }
   }
 
+  /** His copy of the run is gone, and he with it: nobody stands there any more whom one could see, hunt or hit, and what he drove rolls to a stand. @internal */
+  vanish(): void {
+    const { vehicle } = this, eye = this.g.engine.eye; this.health = 0; this.velocity.set(0, 0, 0); this.torch.on = false; if (this.figure) this.figure.object.visible = false; if (this.far) eye.position.set(0, 1e5, 0);
+    this.vehicle = null; if (vehicle && 'leave' in vehicle) (vehicle as unknown as { leave(): void }).leave(); this.mode = 'none';
+  }
+
   // ---------------------------------------------------------------------------------------------- on another copy of the run (core/link.ts)
   /** Does he sit at another machine? His own copy says where he is; here nobody walks or steers for him. */
   get far(): boolean { return this.who?.where === 'net'; }
@@ -336,10 +342,10 @@ export class Player implements PlayerPart {
   }
   /** Shots he has fired since the run began, counted by his hands; and those of a far one that have not been seen here yet. @internal */
   shots = 0; due = 0;
-  /** What he alone decides and changes seldom: what is in his hands, and the movements of his body that somebody has asked for. */
-  facts() { const w = (this.g as any).made?.get('weapons'), me = this.figure as Person & { facts?(): { act: any; over: any } } | null, m = me?.facts?.(), c = w?.current as { id: string; rounds: number; spare: number } | null | undefined; return { hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50, act: m?.act ?? null, over: m?.over ?? null }; }
+  /** What he alone decides and changes seldom: what is in his hands. */
+  facts() { const c = (this.g as any).made?.get('weapons')?.current as { id: string; rounds: number; spare: number } | null | undefined; return { hand: c ? [c.id, c.rounds, c.spare] as const : null, battery: Math.round(this.torch.battery * 50) / 50 }; }
   learn(f: ReturnType<Player['facts']>): void {
-    const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand); if (!this.vehicle && this.alive) (this.figure as any)?.moves?.(f.act, f.over, was);
+    const was = this.heardOf; this.heardOf = f; this.torch.battery = f.battery; if (f.hand || was?.hand) (this.g.weapons as any).carries(f.hand);
   }
   private heardOf: ReturnType<Player['facts']> | null = null;
   /** What the rules have made of him, said by the copy that decides: to all others, his own included. */
