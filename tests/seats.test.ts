@@ -164,6 +164,25 @@ describe('two at the wheel', () => {
     const line = new TestRoute(Array.from({ length: 41 }, (_, i) => [0, 0, 4000 - i * 200] as [number, number, number]), { closed: false, lanes: 4, laneWidth: 3.5 }), p = await cars({}, (g, c) => { g.world.add(slab(0, -0.5, 0, 60, 1, 9000), { surface: 'asphalt' }); const at = (d: number) => line.at(d, 1.75); c.forEach((x: any, i: number) => { const q = at(i ? 5200 : 1500); x.place([q.point.x, 0.05, q.point.z], q.heading, 25); }); return { flow: g.vehicles.traffic(line, { perKm: 8, kmh: 80 }) }; }), st = (p.session as any).state;
     p.go(12, () => { for (const n of [1, 2]) p.hold(n, 'throttle', p.run.players[n - 1].vehicle.speed < 25 ? 0.6 : 0); }); const count = (c: any): number => st.flow.cars.filter((x: any) => near(x.position, c.position) < 900).length; for (const c of st.c) assert.ok(count(c) >= 5, `${st.c.map(count)} of ${st.flow.count}`); assert.ok(st.flow.count > 16, `${st.flow.count}`);
   });
+  test('whoever is out at the wheel, or cannot drive for a while, comes to a stand and stays there; his buttons do nothing', async () => {
+    const cars = (g: any): object => { g.world.add(slab(0, -0.4, 0, 400, 1, 400), { surface: 'asphalt' }); g.players.forEach((q: any, i: number) => q.drive(g.vehicles.add('sedan_us', { at: [i * 5, 80], facing: 0 }))); return {}; };
+    const p = await play({ controls: 'drive', together: WAYS, build: cars }, { way: 'split-screen versus' }), [a, b] = p.run.players, car = b.vehicle; p.hold(2, 'throttle', 1); p.go(4); p.hold(2, 'throttle', 0); assert.ok(car.speed > 8, `${car.speed}`); p.run.out(b, 'too slow');
+    p.go(6); const at = car.position.clone(); assert.ok(Math.abs(car.speed) < 0.1, `it still does ${car.speed.toFixed(1)} m/s`); p.press(2, 'reset'); p.go(0.2); p.hold(2, 'throttle', 1); p.go(12); assert.ok(car.position.distanceTo(at) < 0.3, `it has moved ${car.position.distanceTo(at).toFixed(1)} m by itself`); assert.ok(!p.log().some((l) => /reset the car/.test(l))); assert.equal(a.vehicle.damage, 0);
+    // Alone in a scene: hands off for eight seconds, and then he drives on. It rolled forward, it stood, or it rolled back when it began.
+    for (const [way, how] of [['throttle', 2], ['throttle', 0], ['brake', 3]] as const) {
+      const q = await play({ controls: 'drive', build: cars }), me = q.run.player, c = me.vehicle; q.hold(1, way, 1); q.go(how); q.hold(1, way, 0); const from = c.speed; me.frozen = true; q.go(8); const z = c.position.z; assert.ok(Math.abs(c.speed) < 0.1, `from ${from.toFixed(1)} to ${c.speed.toFixed(1)} m/s`);
+      q.go(4); assert.ok(Math.abs(c.position.z - z) < 0.1); me.frozen = false; q.hold(1, 'throttle', 1); q.go(3); assert.ok(c.speed > 5, `the brake is still on: ${c.speed.toFixed(1)} m/s`);
+    }
+  });
+  test('a car belongs to nobody who is dead or out: whoever takes it pulls him out of the seat', async () => {
+    for (const [as, how, why] of [[true, 'split-screen co-op', 'dead'], [false, 'split-screen co-op', 'dead'], [true, 'same-screen co-op', 'dead'], [false, 'split-screen co-op', 'out'], [true, 'same-screen co-op', 'out']] as const) {
+      const p = await play({ controls: ['walk', 'drive'], together: WAYS, build(g: any) { g.player.walk({ at: [0, 0], facing: 0, ...(as ? { as: ['police_vest', 'man_denim_jacket'] } : {}) }); const car = g.vehicles.add('sedan_us', { at: [4, 0], facing: 0 }); g.player.boards(car); return { car }; } }, { way: how }), [a, b] = p.run.players, { car } = (p.session as any).state, what = `${how}, ${as ? 'bodies' : 'no bodies'}, ${why}`;
+      b.warp([2.4, 0], [4, 0]); a.warp([2.0, 1.0], [4, 0]); p.go(0.3); p.press(2, 'interact'); p.go(0.6); assert.equal(b.vehicle, car, what); a.warp([2.4, 0], [4, 0]); p.go(0.3); p.press(1, 'interact'); p.go(0.3); assert.equal(a.vehicle, null, `${what}: he sits there alive`);
+      if (why === 'dead') { b.hurt(500); assert.equal(b.alive, false); } else p.run.out(b, 'has gone home'); p.go(1); assert.equal(b.vehicle, car, 'by himself he stays where he is'); p.press(1, 'interact'); p.go(2.5); assert.equal(a.vehicle, car, what); assert.equal(b.vehicle, null);
+      const him = b.figure; assert.ok(him && !him.riding && near(him.position, car.position) > 0.9 && near(him.position, car.position) < 4 && him.position.y < 1, `${what}: he is ${near(him.position, car.position).toFixed(1)} m from the middle of the car, ${him.position.y.toFixed(1)} m up`); assert.equal(him.alive, why === 'out', what);
+      p.hold(1, 'throttle', 1); p.go(3); assert.ok(car.speed > 4, `${what}: ${car.speed}`); assert.ok(near(him.position, car.position) > 4, 'he comes along');
+    }
+  });
   test('one reads his own pad: the bump of the second does not shake the first', async () => {
     const p = await cars({}, (g) => { g.world.add(slab(4, 0.5, -25, 6, 1, 1), { surface: 'concrete' }); return {}; }), [a, b] = p.run.players, shook: string[] = []; for (const q of [a, b]) { const was = q.input.rumble.bind(q.input); q.input.rumble = (x: any) => { if (x.strong > 0.4) shook.push(q.name); was(x); }; } p.hold(2, 'throttle', 1); p.go(6); assert.ok(shook.includes('BLUE')); assert.ok(!shook.includes('RED'));
   });
