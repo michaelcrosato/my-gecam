@@ -146,7 +146,7 @@ export class Session {
   private resting: Input<any>[] = NONE;
 
   async load(progress?: (share: number) => void): Promise<void> {
-    await this.assets.loadAll([...Object.keys(this.assets.source.items).filter((id) => (this.assets.source as any).preload?.includes(id) ?? true), ...(this.spec.assets ?? [])], progress);
+    await this.assets.loadAll([...Object.keys(this.assets.source.items).filter((id) => (this.assets.source as any).preload?.includes(id) ?? true), ...(this.spec.assets ?? []).filter((id) => !id.startsWith('place:') || id in this.assets.source.items)], progress); // a finished page has what a place needs, but no entry for the place itself
   }
 
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */

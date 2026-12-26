@@ -28,7 +28,7 @@ function slim(gameDir, only) {
       const made = new Set([...only].filter((id) => id.startsWith('place:')).map((id) => id.split(':')[1])); // 'place:street:suburb' is g.place.street
       for (const [line, group, file] of [...src.matchAll(/import \{ (\w+) \} from '\.\/(\w+)\/index\.ts';\n/g)]) {
         const names = /export const \w+\s*(?::[^=]+)?=\s*\{([^}]*)\}/.exec(fs.readFileSync(path.join(SRC, 'place', file, 'index.ts'), 'utf8'))?.[1].match(/\w+/g) ?? [];
-        if (!names.some((n) => made.has(n) || used(n))) src = src.replace(line, '').replace(new RegExp(`\\.\\.\\.${group}\\b,?\\s*`), '');
+        if (!names.some((n) => made.has(n) || used(n))) src = src.replace(line, `const ${group} = {};\n`).replace(new RegExp(`\\.\\.\\.${group}\\b,?\\s*`), '');
       }
       return src;
     },
