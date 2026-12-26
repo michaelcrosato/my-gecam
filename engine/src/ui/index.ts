@@ -1,5 +1,5 @@
 import type { Vector3 } from 'three/webgpu';
-import type { Done, Game, GameSpec, Person, UiPart } from '../contract.ts';
+import type { Done, Game, GameSpec, Line, Person, UiPart } from '../contract.ts';
 import { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
 import { inNameOf, playersOf, shared } from '../core/seats.ts';
@@ -259,6 +259,14 @@ export class Ui implements UiPart {
     const said = spokenOnly(text);
     this.cues.columns = this.spread.columns; this.cues.large = this.spread.large; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }
+  /** What the player listens to, until it has been said or he has heard enough. */
+  private heard: { line: Line; done: boolean } | null = null;
+  listen(line: Line): Done {
+    if (typeof line?.stop !== 'function' || typeof line.done !== 'boolean') fail('ui.listen', 'it is not a line', "give it what somebody says: yield g.ui.listen(dale.say('...')), or a line of g.sound.speak(...).");
+    if (this.g.auto || this.g.demo || this.g.round) return line; if (this.heard) this.heard.done = true; const h = (this.heard = { line, done: false }); return h;
+  }
+  /** Has somebody at this screen pressed on? */
+  private enough(): boolean { const all = this.hud.mates(); return (all.length > 1 ? all : [this.hud.input]).map((i) => i.goesOn()).some(Boolean); }
   /** A voice was cut off: what it had not said yet does not stay in the picture. */
   unsaid(text: string): void { const said = spokenOnly(text); if (said) this.cues.cut(said); }
   gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number; side?: 'left' | 'right' } = {}): void {
@@ -295,6 +303,7 @@ export class Ui implements UiPart {
     if (this.shout && (this.shout.t += dt) >= this.shout.length) { this.shout.done = true; this.shout = null; this.stale = true; }
     if (this.robot && (this.robot.left -= dt) <= 0) this.settle!(this.robot.pick);
     this.reader.step(dt); this.wake();
+    const l = this.heard; if (l && (l.line.done || this.enough())) { if (!l.line.done) l.line.stop(); l.done = true; this.heard = null; }
     if (this.g.demo) return; const { hud } = this; hud.step(dt); hud.thumbs?.step(dt, this.g, this.foes); if (hud.homeless) { this.remark(`ui.goal, ui.tell: "${hud.homeless.replace(/^(.{70}).+$/s, '$1...')}" finds no place in a picture of this shape, not even in pieces. Say it in fewer words, or draw less of your own there`); hud.homeless = ''; }
   }
   frame(dt = 1 / 60): void {

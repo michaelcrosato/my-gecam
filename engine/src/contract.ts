@@ -25,6 +25,8 @@ export type Facing = number | Place;
 export type Target = Object3D | { readonly position: Vector3 };
 /** Anything with `done` can be waited for: `yield ranger.say('...')`. */
 export interface Done { readonly done: boolean }
+/** A line somebody is saying. `stop` cuts it off, with lips, hands and caption. */
+export interface Line extends Done { stop(): void }
 
 /** What a surface is made of: decides footsteps, bullet marks, tyre grip, dust and sound. */
 export type Surface = 'asphalt' | 'concrete' | 'gravel' | 'dirt' | 'grass' | 'leaves' | 'mud' | 'sand' | 'snow' | 'ice' | 'wood' | 'carpet' | 'tile' | 'metal' | 'water' | 'glass' | 'cloth' | 'flesh';
@@ -155,7 +157,7 @@ export interface Person {
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
   face(f: Facing | Target): Done;
   /** Speaks with moving lips, closed captions and a voice, if one was made for the line. While somebody is heard he waits for a pause: `over` talks over them, `must` waits as long as it takes. */
-  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean }): Done;
+  say(text: string, o?: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean }): Line;
   /** Plays a named movement: 'wave', 'sit', 'surrender', 'cheer', ... `gecam help people` lists them. Done when it is over; those that last (sit, lie, kneel, surrender) are done once they are down and stay so until the next order. */
   act(name: string, o?: { loop?: boolean; seconds?: number; speed?: number }): Done;
   /**
@@ -497,6 +499,11 @@ export interface UiPart extends System {
   targets(fn: (() => readonly Person[]) | null): void;
   /** Picks an option of the open question, as a player would. For autopilots. */
   answer(id: string): boolean;
+  /**
+   * For openings and talks in which the player can only listen: done when the line has been said, or when he has heard enough. Enter or Space, Cross, or a tap ends it, and he goes on with the next:
+   * `yield g.ui.listen(dale.say('...'))`. In a round nobody ends a line for the others.
+   */
+  listen(line: Line): Done;
   /** Loudness of the player's voice, 0 to 1. Stays 0 unless he has allowed games the microphone in his 52in1 settings. */
   readonly voice: number;
 }

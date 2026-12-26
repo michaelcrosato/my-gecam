@@ -1,5 +1,5 @@
 import { Box3, Color, Matrix4, Object3D, Vector3 } from 'three/webgpu';
-import type { Done, Facing, Game, Mood, Person as Contract, Place, PlayerPart, Speech, Surface, Target, Vehicle } from '../contract.ts';
+import type { Done, Facing, Game, Line, Mood, Person as Contract, Place, PlayerPart, Speech, Surface, Target, Vehicle } from '../contract.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import { byWord, follows, type Shape, SHAPES, tells, type Things, unnumbered, wordOf } from '../core/link.ts';
@@ -30,7 +30,7 @@ import { SMALL } from './small.ts';
 import type { Support } from './stance.ts';
 
 const RAD = Math.PI / 180, turnTo = (a: number) => ((((a + 180) % 360) + 360) % 360) - 180;
-const FINISHED: Done = { done: true };
+const FINISHED: Done = { done: true }, UNSAID: Line = { done: true, stop() {} };
 /** Where the eyes of a motorcyclist are, from the point his body starts from. */
 const BIKE: [number, number, number] = [0, 1.14, 0.03];
 /** Something a person is doing until it is over or something else takes its place. */
@@ -396,16 +396,16 @@ export class Person implements Contract {
   // ---------------------------------------------------------------------------------------------- speaking
   /** What minds say by themselves: creatures without a voice keep quiet. */
   shout(text: string, o: { mood?: Mood; loud?: boolean; over?: boolean } = {}): void { if (this.voice !== 'none') this.say(text, o); }
-  say(text: string, o: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean } = {}): Done {
+  say(text: string, o: { mood?: Mood; loud?: boolean; radio?: Speech['radio']; over?: boolean; must?: boolean } = {}): Line {
     if (typeof text !== 'string' || !text.trim()) fail('person.say', `the line is ${JSON.stringify(text)}`, "write what is said: ranger.say('Did you hear that?').");
     if (this.voice === 'none') fail('person.say', `${this.name} cannot speak`, "creatures have no words: use g.sound.play(id, { at: creature }) for a growl or a cry.");
-    const v = options('person.say', o, { mood: 'calm|happy|angry|scared|sad|tired|hurt|drunk?', loud: ['boolean', false], radio: ['boolean|string', false], over: ['boolean', false], must: ['boolean', false] }); if (!this.alive) return FINISHED;
+    const v = options('person.say', o, { mood: 'calm|happy|angry|scared|sad|tired|hurt|drunk?', loud: ['boolean', false], radio: ['boolean|string', false], over: ['boolean', false], must: ['boolean', false] }); if (!this.alive) return UNSAID;
     const mood: Mood = v.mood ?? this.mood; if (v.mood) this.mood = v.mood;
     // Close to others he waits for his turn (sound/turns.ts). Lips, hands and caption begin with the voice; `done` when it has ended or was dropped.
-    const it: { line: Person['line']; voice?: { level: number; seconds: number; done: boolean } } = { line: null }, begins = (seconds: number): void => { it.line = this.voiced(text, seconds, mood, v.loud, !!v.radio, () => (typeof it.voice?.level === 'number' ? it.voice.level : null)); };
+    const it: { line: Person['line']; voice?: { level: number; seconds: number; done: boolean; stop?(): void } } = { line: null }, begins = (seconds: number): void => { it.line = this.voiced(text, seconds, mood, v.loud, !!v.radio, () => (typeof it.voice?.level === 'number' ? it.voice.level : null)); };
     it.voice = (this.g.sound as any).speak(text, { voice: this.voice, at: this, radio: v.radio, mood, loud: v.loud, over: v.over, must: v.must, begins });
     if (!it.line && !(typeof it.voice?.seconds === 'number' && it.voice.seconds > 0)) begins(mouthOf(text).seconds); tells(this.g, 'say', this, text, o);
-    return { get done() { return it.line ? it.line.done : it.voice!.done; } };
+    return { get done() { return it.line ? it.line.done : it.voice!.done; }, stop: () => { const l = it.line; if (l?.done) return; it.voice!.stop?.(); if (l && this.line === l) { l.until = this.g.time; this.body.face.hush(); (this.g.ui as any).unsaid?.(text); } } };
   }
   /** His voice begins. */
   private voiced(text: string, seconds: number, mood: Mood, loud: boolean, radio: boolean, level: () => number | null): NonNullable<Person['line']> {

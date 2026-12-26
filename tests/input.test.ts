@@ -30,6 +30,13 @@ test('a key tapped between two frames is not lost', () => {
   keys.up('Space'); frame(2);
 });
 
+test('whoever can only listen presses on: Enter, Space, Cross or a tap, once per press, and nothing that belongs to a menu', () => {
+  const { input, keys, pad, frame } = rig({ actions: { use: B('square', 'E') } }), on = (): boolean => { frame(); return input.goesOn(); };
+  assert.equal(on(), false); keys.tap('Enter'); assert.deepEqual([on(), on()], [true, false]); keys.down('Space'); assert.deepEqual([on(), on()], [true, false], 'held down it counts once'); keys.up('Space'); frame(); keys.tap('E'); assert.equal(on(), false, 'the game\'s own button'); frame();
+  pad.press('cross'); assert.deepEqual([on(), on()], [true, false]); pad.release('cross'); frame(2); input.tap(); assert.deepEqual([on(), on()], [true, false]);
+  keys.tap('Enter'); frame(2); assert.equal(input.goesOn(), false, 'pressed before anybody waited'); input.pushUi(); keys.tap('Enter'); assert.equal(on(), false); keys.down('Enter'); frame(); input.popUi(); assert.equal(on(), false, 'the press that closed the menu'); keys.up('Enter'); frame(); keys.tap('Enter'); assert.equal(on(), true);
+});
+
 test('a key whose release was never heard counts again the next time, also after a menu', () => {
   // Chrome keeps the release of Esc to itself when it takes the mouse away with that key.
   const { input, keys, frame } = rig({ actions: presets.walk() }); keys.down('Esc'); frame(); assert.equal(input.pressed('pause'), true); frame(5); assert.equal(input.pressed('pause'), false); keys.down('Esc'); frame(); assert.equal(input.pressed('pause'), true);
