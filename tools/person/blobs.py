@@ -177,6 +177,10 @@ def sharpen(blobs, targets, steps, log=print, lift=0.35, seed=3, rate=1.0, moves
         opt.step()
         with torch.no_grad():
             blobs.color.clamp_(0.002, 0.998)
+            # How large one may be is more than a wish: skin under a sleeve grew to a hand's width to stop up the sleeve from inside, and stood out of it as a haze.
+            for q in (blobs.a, blobs.c):
+                q.copy_(torch.minimum(q, blobs.high + 0.1))
+            blobs.b.clamp_(-1.5, 1.5)
         told.append(float(loss))
         if k + 1 in jumps:
             _relocate(blobs, opt, targets, int(n * share), rng)
