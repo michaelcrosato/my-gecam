@@ -3,19 +3,19 @@ import type { Done, Game, SkyPart as Contract, Weather } from '../contract.ts';
 import { choose, fail, nearest, options } from '../core/errors.ts';
 import { moonAt, sunAt } from '../light/astronomy.ts';
 
-interface Look { cover: number; dense: number; haze: number; air: number; falling: number; wet: number; wind: number }
-/** What each weather means: cloud, how dark it is, haze, fog in the air, rain or snow, wet ground, wind in m/s. */
+interface Look { cover: number; dense: number; haze: number; air: number; falling: number; wet: number; wind: number; veil: number }
+/** What each weather means: cloud, how dark it is, haze, fog in the air, rain or snow, wet ground, wind in m/s, and thin high cloud before the sun. */
 const WEATHER: Record<Weather, Look> = {
-  clear: { cover: 0.08, dense: 0, haze: 1.2, air: 0, falling: 0, wet: 0, wind: 2 },
-  hazy: { cover: 0.22, dense: 0, haze: 5, air: 0.0007, falling: 0, wet: 0, wind: 1 },
-  broken: { cover: 0.45, dense: 0.1, haze: 1.7, air: 0, falling: 0, wet: 0, wind: 4 },
-  overcast: { cover: 1, dense: 0.2, haze: 2.2, air: 0.0003, falling: 0, wet: 0, wind: 3 },
-  rain: { cover: 1, dense: 0.5, haze: 3, air: 0.002, falling: 0.6, wet: 1, wind: 5 },
-  storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.0028, falling: 1, wet: 1, wind: 12 },
-  snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.0042, falling: 0.6, wet: 0, wind: 3 },
-  fog: { cover: 0.92, dense: 0.1, haze: 4, air: 0.03, falling: 0, wet: 0.35, wind: 0.5 },
+  clear: { cover: 0.08, dense: 0, haze: 1.2, air: 0, falling: 0, wet: 0, wind: 2, veil: 0 },
+  hazy: { cover: 0.22, dense: 0, haze: 5, air: 0.0007, falling: 0, wet: 0, wind: 1, veil: 1 },
+  broken: { cover: 0.45, dense: 0.1, haze: 1.7, air: 0, falling: 0, wet: 0, wind: 4, veil: 0.35 },
+  overcast: { cover: 1, dense: 0.2, haze: 2.2, air: 0.0003, falling: 0, wet: 0, wind: 3, veil: 0 },
+  rain: { cover: 1, dense: 0.5, haze: 3, air: 0.002, falling: 0.6, wet: 1, wind: 5, veil: 0 },
+  storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.0028, falling: 1, wet: 1, wind: 12, veil: 0 },
+  snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.0042, falling: 0.6, wet: 0, wind: 3, veil: 0 },
+  fog: { cover: 0.92, dense: 0.1, haze: 4, air: 0.03, falling: 0, wet: 0.35, wind: 0.5, veil: 0 },
 };
-const KEYS = ['cover', 'dense', 'haze', 'air', 'falling', 'wet', 'wind'] as const;
+const KEYS = ['cover', 'dense', 'haze', 'air', 'falling', 'wet', 'wind', 'veil'] as const;
 
 /** Clock, sun, moon and weather. */
 export class SkyPart implements Contract {
@@ -127,7 +127,7 @@ export class SkyPart implements Contract {
     e.heat = this.heat;
     if (key === this.drawn) return;
     this.drawn = key;
-    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: this.shape, moonlight: this.moonlight });
+    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, veil: w.veil, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: this.shape, moonlight: this.moonlight });
   }
 }
 function parse(t: string): number {

@@ -174,7 +174,7 @@ export interface PeoplePart extends System {
    * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string; signed?: boolean }): Person;
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; holds?: string; health?: number; seed?: string; signed?: boolean }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;

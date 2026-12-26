@@ -124,7 +124,7 @@ export class Land implements HeightSource {
     const k = (Math.imul(i, 73856093) ^ Math.imul(j, 19349663)) & 0xffff, key = j * this.nx + i;
     if (this.memoKey[k] === key) return this.memo[k];
     this.memoKey[k] = key;
-    return (this.memo[k] = this.y(this.x0 + i * this.cell, this.z0 + j * this.cell));
+    this.memo[k] = this.y(this.x0 + i * this.cell, this.z0 + j * this.cell); return this.memo[k]; // the first who asks gets what everybody gets after him: not a digit more, or a look at the ground would change a flight
   }
   /** Bounds of a block, wide enough for the made-up relief. */
   private bounds(a: number, b: number): [number, number] {

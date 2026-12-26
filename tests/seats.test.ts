@@ -15,7 +15,7 @@ import { onPicture } from '../engine/src/vehicles/crew.ts';
 before(load);
 const near = (a: { x: number; z: number }, b: { x: number; z: number }): number => Math.hypot(a.x - b.x, a.z - b.z), WAYS = 'split-screen co-op 2, split-screen versus 2-4, same-screen co-op 2-4, shared-world co-op 1-4';
 /** What a door is painted with, where nobody looks at it. */
-const paint = new MeshStandardMaterial(), plain = new Proxy({ has: () => false, brass: paint, steel: paint } as any, { get: (t, k) => t[k] ?? (() => paint) });
+const paint = new MeshStandardMaterial(), plain = new Proxy({ has: () => false, worn: () => null, brass: paint, steel: paint } as any, { get: (t, k) => t[k] ?? (() => paint) });
 /** Two men side by side, looking north, each with his own picture. */
 const two = (more: object = {}, o: object = {}) => play({ controls: 'shooter', together: WAYS, build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: ['police_vest', 'man_denim_jacket'] }); return {}; }, ...more }, { way: 'split-screen co-op', ...o });
 

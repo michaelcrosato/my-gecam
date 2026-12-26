@@ -21,6 +21,8 @@ export function elbowRoom(sk: Skeleton80, b: Build): void {
     }
   }
 }
+/** Where an elbow that lies inside the trunk would come out of it, for arms whose hand has been laid somewhere already: into a pocket, on the hip, behind the back. False if it is outside. */
+export function elbowOut(sk: Skeleton80, b: Build, side: 'left' | 'right', out: Float64Array): boolean { const e = J[side + 'LowerArm'] * 3, P = sk.P; return outside(sk, b, P[e], P[e + 1], P[e + 2], b.trunk.elbow * 0.85, side === 'left' ? 1 : -1, true, out); }
 /** Where a point inside the trunk would come out of it, for something so thick; false if it is outside already. The trunk is looked at joint by joint, so it may bend. */
 function outside({ P, Q }: Skeleton80, { at, trunk: t }: Build, x: number, y: number, z: number, thick: number, f: number, hanging: boolean, out: Float64Array): boolean {
   let j = J.upperChest, lx = 0, ly = 0, lz = 0;

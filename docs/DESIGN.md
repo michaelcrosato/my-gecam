@@ -100,7 +100,9 @@ sharp through a long zoom.
 
 Two questions sound alike and have different answers. `g.world.sees(a, b)` asks what is **solid** (bullets, minds, footing).
 `g.engine.clear(a, b)` asks what is **drawn**, exact to the triangle, by walking the ray tracer's own trees in main memory; cameras that
-look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones.
+look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones. It knows what stood there when the
+world had been built, and leaves out what has moved or gone since: moving things are asked of `g.world`. So the answer never depends on whether a picture has
+been drawn, and a run goes the same way unwatched, filmed at three moments or at thirty. Whatever a game's rules can read is worked out in the steps.
 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
@@ -167,6 +169,18 @@ run without `together` is what it was, step for step.
 A generated place that brings its own ground reports its yard with `g.world.claim(new Claim(...))` (`world/claims.ts`). Nature yields to
 it, whichever was built first: its land is level at the yard and lies below it, nothing grows there, and the hills at a wood's rim do not
 bury the neighbour's meadow (`Ground.beside`, `yields()` in `place/nature`). A new kind of place needs only the one line with `claim`.
+
+## Small things on the ground
+
+Nothing gives a place away as quickly as ground that is only a picture. So stones, blades, leaves, twigs, crumbs and weeds lie within ten metres of the lens on
+every level ground out of doors, a game's own mesh as well (`place/nature/strew.ts`, set up by the world with the first step). `underfoot.ts` asks the world with rays
+what lies there, some forty in a picture and all at once after a cut; the graphics card sows by place, so the same stone lies at the same spot whenever one comes
+by. One draw for each of two materials, nothing in the ray world, nothing the rules could notice. Colours come from the material of the ground (`toneOf`), or from
+`userData.turf` and `userData.soil` where only a shader knows them. Places that grow by themselves say `userData.sown`.
+
+Wear in houses is the same thought indoors: `Room.wear` and `untidy` (`place/buildings`) put marks where hands and feet go and things where nobody has to walk. Both
+use a chance of their own (`rng.fork('wear')`), so that no wall, door or chair moves when they change.
+On a divided screen every lens has a map of its own (`through`), and people and players leave prints where the ground keeps them (`fx.tread`).
 
 ## Who is playing
 

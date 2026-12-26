@@ -29,6 +29,15 @@ const stage = () => {
   const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(), shape = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshStandardMaterial();
   return { scene, draw: () => { scene.updateMatrixWorld(); sync.update(scene); rays.commit(); return [rays.stats.still, rays.stats.moving]; }, box: () => new THREE.Mesh(shape, mat), boxes: (n: number) => { const m = new THREE.InstancedMesh(shape, mat, n); for (let i = 0; i < n; i++) m.setMatrixAt(i, new THREE.Matrix4().makeTranslation(i % 25, 0, Math.floor(i / 25))); return m; } };
 };
+test('what cameras ask is what stood there at the start and stands there still, whether or not pictures were taken', () => {
+  const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(), brick = new THREE.MeshStandardMaterial(), add = (x: number, parent: THREE.Object3D = scene) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2), brick); m.position.x = x; parent.add(m); return m; };
+  const wall = add(0), gate = add(10), hut = new THREE.Group(), crate = add(20, hut); scene.add(hut); const draw = () => { scene.updateMatrixWorld(); sync.update(scene); rays.commit(); }, free = (s: any, x: number, tick: number) => s.clear(p(x, 0, 5), p(x, 0, -5), tick);
+  draw(); const s = rays.freeze(sync.owners(), scene); for (const x of [0, 10, 20]) assert.equal(free(s, x, 1), false, `something stands at ${x}`); assert.ok(free(s, 5, 1), 'and nothing in between');
+  wall.visible = false; draw(); draw(); assert.equal(free(s, 0, 2), false, 'hidden because it is far from the camera, but there');
+  gate.position.x = 14; assert.ok(free(s, 10, 3), 'the gate has slid away, though no picture has shown it yet'); assert.ok(free(s, 14, 3), 'where it is now is for the world to say'); gate.position.x = 10; assert.equal(free(s, 10, 4), false, 'shut again');
+  hut.removeFromParent(); assert.ok(free(s, 20, 5), 'taken away'); assert.ok(crate);
+  const late = add(30); draw(); assert.ok(free(s, 30, 6), 'a new one is not known'); const more = rays.freeze(sync.owners(), scene, s); assert.equal(free(more, 30, 7), false, 'until it has looked again'); assert.equal(free(more, 0, 7), false, 'and what it knew before it knows still'); assert.ok(late);
+});
 test('still things that come in while a game runs stay still, however deep in a place they stand', () => {
   const { scene, draw, box, boxes } = stage(); scene.add(box()); for (let i = 0; i < 3; i++) assert.deepEqual(draw(), [1, 0]);
   // A second scene behind a cut: place, part and crowns are new in one and the same step, none has ever worked out where it is.

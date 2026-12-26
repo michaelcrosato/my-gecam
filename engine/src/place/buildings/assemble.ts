@@ -7,7 +7,7 @@ import { Room, STATES, type State } from './furnish.ts';
 import { Look } from './look.ts';
 import { Builder, Solids, type V3 } from './mesh.ts';
 import { HALF, type Plan, type PlanRoom, type RoomType, type Wall } from './plan.ts';
-import { furnish } from './recipes.ts';
+import { byTheWall, furnish } from './recipes.ts';
 import { buildShell, hang, hingeOf, type OutsideLook, type RoomLook, type Shell, swingOf } from './shell.ts';
 import { listed, named } from './names.ts';
 import { groundThere } from './surround.ts';
@@ -124,7 +124,7 @@ export function construct(s: Spec): BuiltHouse {
     for (const { wall: w, high } of plan.around(i)) for (const o of w.openings) if (o.kind === 'arch') { const q = (o.a + o.b) / 2, e = w.c + (high ? HALF : -HALF); m.space.keepDoor(w.axis === 'x' ? q : e, w.axis === 'x' ? e : q, o.b - o.a, w.axis, high ? 1 : -1, false); }
     rooms.push(m);
     if (r.type !== 'closet') switches.push({ m, at: m.socketsAndSwitch() });
-    if (s.furniture && r.extra.furniture !== false) furnish(m); else if (r.type !== 'empty') { m.ceilingLamp(r.type === 'bathroom' ? 'globe' : 'dish'); m.dirt(); }
+    if (s.furniture && r.extra.furniture !== false) furnish(m); else if (r.type !== 'empty') { m.ceilingLamp(r.type === 'bathroom' ? 'globe' : 'dish'); m.dirt(); } m.wear();
     const own = r.extra.lights ?? s.lights;
     if ((own === 'on' || own === true) && !m.lamps.some((l) => l.lamp.on)) { const l = m.lamps.find((q) => q.works) ?? m.lamps[0]; if (l) { l.works = true; l.lamp.on = true; } } // asked for light: no dead bulbs then
   });
@@ -147,24 +147,28 @@ export function construct(s: Spec): BuiltHouse {
   // One lamp per window hands the sky into the room.
   for (const w of shell.windows) { const l = g.light.lamp({ kind: 'window', size: [w.width, w.height] }), x = w.wall.axis === 'x'; l.position.set(w.x + (x ? 0 : w.way * 0.035), w.y, w.z + (x ? w.way * 0.035 : 0)); l.rotation.y = x ? (w.way > 0 ? Math.PI : 0) : w.way > 0 ? -Math.PI / 2 : Math.PI / 2; l.level = s.windowLight ?? 0.8; zone('always').add(l); }
 
-  // Merge what was drawn, make it solid.
-  for (const [name, group] of b.meshes()) { const z = zone(name); for (const m of [...group.children]) { z.add(m); if (name === 'terrain') g.world.add(m, { solid: 'mesh', surface: ((m as Mesh).material as any).userData.ground ?? 'grass' }); } }
-  unseen ??= new MeshBasicMaterial();
-  for (const { surface, mesh } of solids.meshes(unseen)) { root.add(mesh); g.world.add(mesh, { solid: 'mesh', surface: surface as any }); }
-  root.updateMatrixWorld(true);
-  for (const z of zones.values()) z.traverse((o) => { if ((o as Mesh).isMesh && !isDoor(o)) o.matrixAutoUpdate = false; });
-
+  // Make it solid: what people bump into, and what tells them their way.
+  const harden = () => { unseen ??= new MeshBasicMaterial(); for (const { surface, mesh } of solids.meshes(unseen)) { root.add(mesh); g.world.add(mesh, { solid: 'mesh', surface: surface as any }); } };
+  for (const m of [...(b.meshes('terrain').get('terrain')?.children ?? [])]) { zone('terrain').add(m); g.world.add(m, { solid: 'mesh', surface: ((m as Mesh).material as any).userData.ground ?? 'grass' }); }
+  harden(); root.updateMatrixWorld(true);
   const building: Building = { root, mains, plan, doors, names: plan.rooms.map((r) => r.name), zones, zoneOf, outer: c.outer, tvs: rooms.flatMap((m) => m?.tvs ?? []), spaces: rooms.map((m) => m?.space ?? null), portals: plan.walls.flatMap((w: Wall) => w.openings.map((o) => ({ a: w.low, b: w.high, axis: w.axis, c: w.c, from: o.a, to: o.b, level: w.level, door: byOpening.get(o) ?? null, window: o.kind === 'window' }))) };
   system.add(building);
   // In the evening the rooms somebody would be in are lit, in the morning they go dark.
   if (s.lights === 'some') { const evening = rng.fork('evening'), used = plan.rooms.map((_, i) => evening.chance(order[i].k)); system.dusk.push((dark) => rooms.forEach((m, i) => { if (m && used[i] && !m.info.extra.working) for (const l of m.lamps) mains.set(l.lamp, dark && l.works); })); }
   system.learn(building);
-  // Chairs reach further than the plan thinks: what still blocks a way is taken out again, small things first.
-  for (const m of rooms) {
+  // Chairs reach further than the plan thinks: what still blocks a way is taken out again, small things first, and what stands on it goes along. Where that was a table a small one by the wall takes its place.
+  for (const [i, m] of rooms.entries()) {
     if (!m || m.space.passable()) continue;
-    const list = m.props.filter((o) => o.parent).map((o) => { const k = new Box3().setFromObject(o).applyMatrix4(new Matrix4().copy(root.matrixWorld).invert()); return { o, line: [k.min.x, k.min.z, k.max.x, k.max.z] as const, big: (k.max.x - k.min.x) * (k.max.z - k.min.z) }; }).sort((p, q) => p.big - q.big);
-    for (const k of m.space.clearing(list.map((q) => q.line))) { g.world.remove(list[k].o); list[k].o.removeFromParent(); }
+    const clear = (): Object3D | null => {
+      const list = m.props.filter((o) => o.parent).map((o) => { const k = new Box3().setFromObject(o).applyMatrix4(new Matrix4().copy(root.matrixWorld).invert()); return { o, line: [k.min.x, k.min.z, k.max.x, k.max.z] as const, big: (k.max.x - k.min.x) * (k.max.z - k.min.z) }; }).sort((p, q) => p.big - q.big);
+      let table: Object3D | null = null; for (const k of m.space.clearing(list.map((q) => q.line))) { const { o } = list[k]; if (m.takeAway(o) > 0.9 && /table/.test(o.name)) table = o; } return table;
+    };
+    if (clear() && byTheWall(m)) { harden(); root.updateMatrixWorld(true); system.learn(building, i); if (!m.space.passable()) clear(); }
   }
+  // Merge what was drawn.
+  for (const [name, group] of b.meshes()) zone(name).add(...group.children);
+  root.updateMatrixWorld(true);
+  for (const z of zones.values()) z.traverse((o) => { if ((o as Mesh).isMesh && !isDoor(o)) o.matrixAutoUpdate = false; });
 
   for (const { m, at } of switches) { const list = m.lamps.filter((l) => !l.own); if (at && list.some((l) => l.works)) { const p = root.localToWorld(new Vector3(...at)); g.player.usable(p, { weak: true, label: 'Light switch', reach: 1.1, when: () => mains.on, use: () => toggle(g, list, p, mains) }); } }
 

@@ -21,7 +21,7 @@ export function dyeFor(want: Sleeves | null, cloth: number): Vector4 | undefined
 const dyed = (map: Texture, where: (c: any) => any): any => { const c = texture(map), l = dot(c.rgb, vec3(0.2126, 0.7152, 0.0722)); return mix(c.rgb, clamp(dyeOf.xyz.mul(l), 0, 0.85), where(c).mul(dyeOf.w)); };
 
 /** Somebody at the wheel or on the saddle. What of him is cloth stands in the alpha of his picture. */
-export function bodyMaterial(map: Texture, cloth: number): MeshStandardNodeMaterial { const m = new MeshStandardNodeMaterial({ map, roughness: 0.72 }); m.colorNode = dyed(map, (c) => c.a); m.userData.cloth = cloth; return m; }
+export function bodyMaterial(map: Texture, cloth: number): MeshStandardNodeMaterial { const m = new MeshStandardNodeMaterial({ map, roughness: 0.72 }); m.colorNode = dyed(map, (c) => c.a); m.userData.cloth = cloth; m.userData.surface = { dry: true }; return m; }
 /** How near its eyes a camera is that looks out of a body, metres. */
 export const OWN_EYES = 0.32;
 /**
@@ -30,10 +30,10 @@ export const OWN_EYES = 0.32;
  */
 export function own(m: Material, shoulder: number | null): Material {
   const key = shoulder === null ? 'headless' : 'bodyOnly'; if (m.userData[key]) return m.userData[key]; const k = new MeshStandardNodeMaterial({ roughness: 0.72, map: (m as MeshStandardMaterial).map }), away = cameraPosition.sub(modelWorldMatrix.mul(vec4(0, 0, 0, 1)).xyz).length().greaterThan(OWN_EYES);
-  k.colorNode = (m as MeshStandardNodeMaterial).colorNode; k.maskNode = away.or(shoulder === null ? positionGeometry.length().greaterThan(0.3) : positionGeometry.y.lessThan(-0.165).and(positionGeometry.x.abs().lessThan(shoulder + 0.125))); k.userData.plain = m; k.userData.cloth = m.userData.cloth; return (m.userData[key] = k);
+  k.colorNode = (m as MeshStandardNodeMaterial).colorNode; k.maskNode = away.or(shoulder === null ? positionGeometry.length().greaterThan(0.3) : positionGeometry.y.lessThan(-0.165).and(positionGeometry.x.abs().lessThan(shoulder + 0.125))); k.userData.plain = m; k.userData.cloth = m.userData.cloth; k.userData.surface = m.userData.surface; return (m.userData[key] = k);
 }
 /** The fine arms on those shoulders: only in the pictures where the body does without its own. The blue of their roughness picture says what is cloth. */
 export function armMaterial(m: MeshStandardMaterial): MeshStandardNodeMaterial {
   if (m.userData.fine) return m.userData.fine; const k = new MeshStandardNodeMaterial({ map: m.map, normalMap: m.normalMap, roughnessMap: m.roughnessMap, roughness: m.roughness, metalness: 0 }); k.normalScale.copy(m.normalScale); const mask = m.metalnessMap;
-  if (m.map) k.colorNode = dyed(m.map, () => (mask && m.userData.cloth ? texture(mask).b : 0)); k.maskNode = cameraPosition.sub(eyesOf.xyz).length().lessThan(eyesOf.w); k.userData.surface = m.userData.surface; k.userData.cloth = m.userData.cloth; return (m.userData.fine = k);
+  if (m.map) k.colorNode = dyed(m.map, () => (mask && m.userData.cloth ? texture(mask).b : 0)); k.maskNode = cameraPosition.sub(eyesOf.xyz).length().lessThan(eyesOf.w); k.userData.surface = { ...m.userData.surface, dry: true }; k.userData.cloth = m.userData.cloth; return (m.userData.fine = k);
 }

@@ -296,7 +296,7 @@ export class Look {
   /** Whole building fronts. uv = window columns and floors; extra = kind of front / 255, seed, share of lit windows, brightness of the wall. */
   city(): MeshStandardNodeMaterial {
     return this.once('city', () => {
-      const f = this.fronts, m = this.base([0.13, 0.125, 0.12], 0.8, 'concrete'), ex = attribute('ex', 'vec4'), kind = floor(ex.x.mul(255).add(0.5)), G = grime();
+      const f = this.fronts, m = this.base([0.13, 0.125, 0.12], 0.8, 'concrete', { panes: true }), ex = attribute('ex', 'vec4'), kind = floor(ex.x.mul(255).add(0.5)), G = grime();
       const cells = uniformArray(f.fronts.map((q) => new Vector2(q.columns, q.floors))), nits = uniformArray(f.fronts.map((q) => q.nits)), cell = floor(uv()), seed = floor(ex.y.mul(255).add(0.5)), n = cells.element(int(kind)), t = uv().div(n), v = vec2(t.x, t.y.negate());
       const c = texture(f.c, v).depth(int(kind)).rgb, e = texture(f.e, v).depth(int(kind)).rgb, id = cell.x.add(200).add(cell.y.add(20).mul(431)).add(seed.mul(9973));
       // Offices empty floor by floor; flats one by one.

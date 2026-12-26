@@ -94,6 +94,46 @@ patch('hitlight', 'dot(s.ng, frame.sunDir.xyz) > 0.0 && !traceAny(leave(s), fram
 patch('gi', 'let d = cosineDir(s.n, rnd2(&seed)); if (dot(d, s.ng) <= 0.0) { continue; }', 'let thin = mats[s.mat].thin; var lets = 1.0; var d = cosineDir(s.n, rnd2(&seed)); if (thin > 0.0 && rnd(&seed) * (1.0 + thin) < thin) { d = -d; } else if (dot(d, s.ng) <= 0.0) { if (thin <= 0.0) { continue; } lets = thin; }');
 patch('gi', 'let o = leave(s); let h = traceClosest(o, d, 0.0, 1e9, seed); var L', 'let o = leaveTo(s, d); let h = traceClosest(o, d, 0.0, 1e9, seed); var L');
 patch('gi', 'L *= min(1.0, 16.0 / max(luma(L), 1e-6));', 'L *= (1.0 + thin) * lets * min(1.0, 16.0 / max(luma(L), 1e-6));');
+// Somebody runs past high grass: its colours differ so much that his shirt fits in between them, and he drew a red trail. What stood here in the last picture, nearer than anything
+// that is around here now, has gone, and its light goes with it. Leaves and blades that only sway are still there.
+patch('taa', '@group(2) @binding(5) var smp: sampler;', '@group(2) @binding(5) var smp: sampler;\n@group(2) @binding(6) var pSurf: texture_2d<u32>;');
+patch('taa', '  textureStore(outC, px,', `  let front = near * textureLoad(gMotion, px, 0).z * 0.93 - 0.05; let q0 = vec2i(floor(uv * vec2f(frame.size) - 0.5)); var gone = 0;
+  for (var k = 0; k < 4; k++) { let z = textureLoad(pSurf, clamp(q0 + vec2i(k & 1, k >> 1), vec2i(0), lim), 0).x; if (z != 0u && bitcast<f32>(z) < front) { gone++; } }
+  if (gone > 1) { o = mix(c, m1, 0.6); }
+  textureStore(outC, px,`);
+// A wall of windows is an even glow to bounced light, or every ray that happens to meet a lit one would leave a bright dot.
+patch('hitlight', 'return select(s.emit / frame.white, vec3f(0.0), isLamp(s));', 'let m = mats[s.mat]; return select(select(s.emit, m.glow, (m.flags & M_PANES) != 0u) / frame.white, vec3f(0.0), isLamp(s));');
+// Light that has come from close by changes within a hand's width: in a corner, along a skirting board, under a shoe. The filter knows how long the rays were (as nearness, or those that reach the sky
+// would rule the mean) and keeps to about as few centimetres; over open ground nothing changes.
+patch('gi', 'sum += vec4f(L, t);', 'sum += vec4f(L, 1.0 / clamp(t, 0.02, 3.0));');
+patch('atrous', '  var sum = c.xyz; var w = 1.0;', '  var close = 0.0;\n#if NEAR\n  close = 8.2 * pow(max(mc.w - 0.34, 0.0), 2.0);\n#endif\n  var sum = c.xyz; var w = 1.0;');
+patch('atrous', '- abs(luma(e.xyz) - lc) * kl)', '- abs(luma(e.xyz) - lc) * kl - close * dot(p - s.pos, p - s.pos))');
+// Fibres that stand up from cloth catch bounced light at its outline: 3 per cent of it seen head-on, two thirds seen flat, for a white one (Conty and Kulla 2017).
+patch('composite', '#include "brdf"', '#include "brdf"\n#include "material"');
+patch('composite', '  }\n  textureStore(outC', '    let fur = mats[s.mat].sheen; if (fur > 0.0) { c += e * sqrt(s.albedo) * (fur * 0.36 * (0.03 + 0.63 * pow(1.0 - max(dot(s.n, -d), 0.0), 3.3))); }\n  }\n  textureStore(outC');
+// In a mirror, a wet road or a window the cells of the light memory stood as a mosaic. Four looks spread over the width of one cell, somewhere else in every picture, give a smooth course.
+patch('cache', '#if CACHE_WRITE\nfn cacheAdd', `/// The same without the edges of the cells, for what is seen as sharp as in a mirror: the mean over the width of a cell along the surface. "u" shifts the four looks, 0..1.
+fn cacheSoft(p: vec3f, n: vec3f, u: vec2f) -> CacheHit {
+  let b = basis(n); let s = cacheSize(p); var o = CacheHit(vec3f(0.0), vec3f(0.0), 0u); var w = 0.0;
+  for (var k = 0; k < 4; k++) { let h = cacheLookup(p + (b[0] * (fract(u.x + f32(k & 1) * 0.5) - 0.5) + b[1] * (fract(u.y + f32(k >> 1) * 0.5) - 0.5)) * s, n); if (h.n > 0u) { o.direct += h.direct; o.indirect += h.indirect; o.n = max(o.n, h.n); w += 1.0; } }
+  if (w > 0.0) { o.direct /= w; o.indirect /= w; } return o;
+}
+#if CACHE_WRITE
+fn cacheAdd`);
+patch('reflect', 'let c = cacheLookup(q.pos, q.n); var direct = c.direct;', 'var c: CacheHit; if (s.rough < 0.2) { c = cacheSoft(q.pos, q.n, rnd2(&seed)); } else { c = cacheLookup(q.pos, q.n); } var direct = c.direct;'); // duller surfaces blur the cells by themselves
+// Where a surface turns within a pixel, one direction stands for many, and a highlight smaller than a pixel flashes up and is gone in the next picture. It becomes as wide as the turn (Tokuyoshi and
+// Kaplanyan 2021). Only what sun and lamps draw: a thin rim that is traced with so wide a mirror would collect the light of a whole window. The small number is what ten bits a normal turn by themselves.
+patch('restir-shade', 'const NEIGHBOURS = $NEIGHBOURSu;', `const NEIGHBOURS = $NEIGHBOURSu;
+/// How far the surface has turned from one pixel to the next, squared; 0 where something else begins.
+fn turned(q: vec2i, s: Surface) -> f32 { if (any(q >= vec2i(frame.size))) { return 0.0; } let g = textureLoad(gSurf, q, 0); if (g.x == 0u || (g.z & 0xffffu) != s.mat || abs(bitcast<f32>(g.x) - s.dist) > 0.03 * s.dist) { return 0.0; } let t = octDecode(g.y) - s.n; return dot(t, t); }`);
+patch('restir-shade', '  var r = unpackRes(inRes[i]);', `  var wide = s; let share = lampShare(s.rough); if (share > 0.0) { wide.rough = sqrt(sqrt(pow(s.rough, 4.0) + clamp(0.318 * (turned(px + vec2i(1, 0), s) + turned(px + vec2i(0, 1), s)) - 2e-5, 0.0, 0.18))); }
+  var r = unpackRes(inRes[i]);`);
+patch('restir-shade', 'let c = shadeSample(s, -d, ls); diff = c.diff * r.w;', 'let c = shadeSample(wide, -d, ls); diff = c.diff * r.w;');
+patch('restir-shade', 'let c = shadeSample(s, -d, ls); if (luma(c.diff)', 'let c = shadeSample(wide, -d, ls); if (luma(c.diff)');
+patch('restir-shade', '  diff = sane3(diff); spec = sane3(spec);', '  spec *= share / max(lampShare(wide.rough), 1e-3) * step(1e-4, share) + step(share, 1e-4); diff = sane3(diff); spec = sane3(spec);');
+// The sun behind thin high cloud or haze: part of its light comes from a degree around it, a part of that from ten, and shadows keep a sharp core in a soft edge.
+patch('restir-shade', '(sqrt(u.x) * frame.sunDir.w)', 'select(sqrt(u.x) * frame.sunDir.w, min(-select(frame.skyH.y, frame.skyH.w, rnd(&seed) < frame.skyH.z) * log(max(rnd(&seed) * rnd(&seed), 1e-6)), 0.35), rnd(&seed) < frame.skyH.x)');
+patch('frame', 'skyZ: vec4f, skyH: vec4f,', 'skyZ: vec4f,\n  skyH: vec4f,                                    // light of the sun from around its disc: share, how far it spreads (radians), and of that the share that spreads further, and how far');
 const esc = (s) => s.replace(/\\/g, '\\\\').replace(/`/g, '\\`').replace(/\$\{/g, '\\${');
 fs.writeFileSync(out, `// Generated by tools/dev/import-light.mjs. Do not edit by hand: change the source shaders or the patches there.\nexport const LIGHT_SHADERS: Record<string, string> = {\n${names.map((n) => `  ${JSON.stringify(n)}: /* wgsl */ \`\n${esc(f[n])}\n\`,`).join('\n')}\n};\n`);
 console.log(`wrote ${path.relative(process.cwd(), out)}: ${names.length} shaders`);
