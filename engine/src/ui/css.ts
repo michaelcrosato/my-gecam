@@ -345,6 +345,8 @@ const OTHERS = `
 
 .goal[dir=rtl]{border-left:0;border-right:calc(var(--u)*.9) solid var(--hot);padding:.42em .6em .4em .7em}
 .leaf p[dir=rtl] i{margin:0 .35em 0 0}
+/* Keys lie as they do on the keyboard: left is left. */
+:is(.goal,.notice)[dir=rtl] .prompt,.menu[dir=rtl] :is(.key .g,.words .prompt,.deck .prompt),.controls[dir=rtl] .menu-value{direction:ltr}.controls[dir=rtl] .menu-value{justify-content:flex-start}
 .menu[dir=rtl]:not(.title-menu,.end-menu,.ask){padding-left:calc(var(--px) + var(--u)*9);padding-right:max(calc(var(--zx) + var(--u)*9),env(safe-area-inset-right));background:linear-gradient(270deg,#060709fa var(--zx),#060709ec calc(var(--zx) + var(--u)*56),#06070900 calc(var(--zx) + var(--u)*122))}
 .menu.page[dir=rtl]{background:linear-gradient(270deg,#060709fa var(--zx),#060709f2 calc(var(--zx) + var(--u)*80),#06070900 calc(var(--zx) + var(--u)*139))}.menu.how[dir=rtl]{background:#060709d9}.menu.credits[dir=rtl]{background:#060709eb}
 #stage[data-shape=landscape] .screens>.menu[dir=rtl]:not(.sheet){background:linear-gradient(270deg,#060709fa 0,#060709ec 46%,#06070900 80%)}

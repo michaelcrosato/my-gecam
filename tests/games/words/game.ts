@@ -6,7 +6,7 @@ const ask = new URLSearchParams(globalThis.location?.search ?? '');
 const NETWORK = { look: 'network' } as const, LETTER = 'The water mill has not turned for years. Last night I heard it turn.\n\nDo not go in there without a light. If the wheel stands still again, somebody is holding it.';
 
 export const SCENES: Record<string, (g: Game) => void> = {
-  hints(g) { g.ui.goal('Find the three reels behind the mill'); g.ui.tell('Hold {interact} at the door, and press {light} when it comes.', { title: 'The water mill', seconds: 60 }); },
+  hints(g) { g.ui.goal('Find the three reels behind the mill'); g.ui.tell('Walk with {move}. Hold {interact} at the door, and press {light} when it comes.', { title: 'The water mill', seconds: 60 }); },
   speech(g) { g.ui.subtitle('Did you hear that? It came from behind the water mill, and it did not sound like the wheel.', { who: 'The Miller', seconds: 60 }); },
   name(g) { g.ui.caption('Colleen Barrett', 'Leads the search party', { seconds: 60 }); },
   warning(g) { g.ui.banner('BRIDGE IS OUT - TURN BACK', { seconds: 60 }); },
