@@ -25,7 +25,7 @@ export function cloth(m: Maps, sheen = 0.55): MeshStandardNodeMaterial {
 }
 /** Skin: lit softly past the shadow line by the engine, with reddish folds baked in. */
 export function skin(m: Maps): MeshStandardNodeMaterial {
-  const x = new MeshStandardNodeMaterial({ map: m.color, normalMap: m.normal, roughnessMap: m.orm, roughness: 1, metalness: 0 } as any);
+  const x = new MeshStandardNodeMaterial({ map: m.color, ...(m.normal && { normalMap: m.normal }), roughnessMap: m.orm, roughness: 1, metalness: 0 } as any);
   x.colorNode = vec4((materialReference('map', 'texture') as any).rgb.mul(shade()), 1);
   x.userData.surface = { skin: true };
   return x;

@@ -1,7 +1,7 @@
 import type { GameSpec } from './contract.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
 import { type Scene, Session } from './core/session.ts';
-import { playRound, smallFrame } from './hub/play.ts';
+import { playRound } from './hub/play.ts';
 import type { HubClient, RoundInfo } from './hub/round.ts';
 import { NoWebGpu } from './render/device.ts';
 
@@ -17,7 +17,7 @@ export async function boot(spec: GameSpec<any>): Promise<void> {
   // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).
   const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined;
   try {
-    const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality ?? (round && smallFrame(innerWidth, innerHeight, devicePixelRatio) ? 'low' : undefined), window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
+    const session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality, window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
     void session.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; if (!session.round) { location.reload(); return; } session.stop(); const e = new Error('The graphics card is gone.'); session.round.broke(e); session.screens?.broken?.(e); }); // sleep, a driver update, a phone that needed the memory: begin again instead of playing on in the dark

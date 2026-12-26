@@ -48,9 +48,9 @@ const HALF = 0.52, FAR = 0.9;
 /** On foot, in a body of the library that nobody in the game knows of. */
 class Walker implements Figure {
   readonly object: Object3D; readonly tall: number; readonly from = 4; readonly size = 1.7;
-  private p: Person; private look: Look; private lamp: Mesh; private g: GameRun;
+  private p: Person; private look: Look; private lamp: Mesh; private g: GameRun; private h: Haunt;
   constructor(g: GameRun, look: Look, id: string, h: Haunt, n: number) {
-    this.look = look; const p = (this.p = (g.people as unknown as People).apart(id, `ghost ${n}`, new Random(n + 7))); this.object = p.object; this.tall = p.body.proto.height + 0.22;
+    this.look = look; this.h = h; const p = (this.p = (g.people as unknown as People).apart(id, `ghost ${n}`, new Random(n + 7))); this.object = p.object; this.tall = p.body.proto.height + 0.22;
     for (const [what, hand] of [[look.hand, 'right'], [look.torch, look.hand ? 'left' : 'right']] as const) if (what && g.assets.source.items[what] && g.assets.has(what)) p.hold(what, hand);
     if (look.films && !look.hand) { const id = ['camcorder', 'camcorder_90s'].find((c) => g.assets.source.items[c] && g.assets.has(c)); if (id) { p.hold(id); p.act('film', { loop: true }); } }
     p.tint = h.tint; p.ghost = 0.001;
@@ -59,7 +59,7 @@ class Walker implements Figure {
   }
   show(s: readonly number[], dt: number, there: number, share: number): void {
     const { p, look } = this, f = s[FLAGS]; p.ready = f & F.aims || (f & F.light && look.torch) ? 1 : look.hand ? 0.35 : 0;
-    p.drive({ position: at.set(s[X], s[X + 1], s[X + 2]), heading: s[A], pitch: s[A + 1], velocity: speed.set(s[V], s[V + 1], s[V + 2]), crouch: s[D] > 0.5 ? 1 : 0, grounded: !(f & F.flies), aiming: !!(f & F.aims) }, dt); p.step(dt); p.frame(dt); p.ghost = Math.max(0.001, share);
+    p.drive({ position: at.set(s[X], s[X + 1], s[X + 2]), heading: s[A], pitch: s[A + 1], velocity: speed.set(s[V], s[V + 1], s[V + 2]), crouch: s[D] > 0.5 ? 1 : 0, grounded: !(f & F.flies), aiming: !!(f & F.aims) }, dt); p.step(dt); p.frame(dt); p.breath = this.h.breath ?? 0; p.ghost = Math.max(0.001, share);
     const { lamp } = this, on = !!(f & F.light) && there > 0; lamp.visible = on; if (!on) return; const h = (s[A] * Math.PI) / 180, t = (s[A + 1] * Math.PI) / 180, e = this.g.engine.eye; speed.set(Math.sin(h) * Math.cos(t), Math.sin(t), -Math.cos(h) * Math.cos(t));
     p.eye(lamp.position).addScaledVector(speed, 0.24); lamp.quaternion.copy(e.quaternion); const k = Math.max(0, speed.dot(eye.subVectors(e.position, lamp.position).normalize())); lamp.userData.lit = there * (0.25 * k + 0.75 * k ** 6);
   }
@@ -201,7 +201,7 @@ export class Ghosts {
     for (const { who, s, quiet } of round.others()) {
       const o = this.all.get(who.id); if (!o) continue; seen.add(who.id); round.drawn(who.id, s[X], s[X + 1], s[X + 2]);
       // Whoever comes or goes does it softly. And nobody stands in the player's own body, where all of them begin: seen from outside that would be a man with six arms.
-      o.there = Math.min(1, Math.max(0, o.there + (quiet > 1 || s[FLAGS] & F.down ? -dt : dt) * 2)); const f = o.figure, rides = o.look.ride ? 3 : 1, k = o.there * (mine ? Math.min(1, Math.max(0, (Math.hypot(s[X] - mine.x, s[X + 1] - mine.y, s[X + 2] - mine.z) / rides - 0.3) / 0.8)) : 1); o.haunt.share = k * this.much(f, s); if (!f || !!(s[FLAGS] & F.rides) !== !!o.look.ride) { f?.hide(); o.tag.mesh.visible = false; continue; } // his new looks are on their way
+      o.there = Math.min(1, Math.max(0, o.there + (quiet > 1 || s[FLAGS] & F.down ? -dt : dt) * 2)); const f = o.figure, rides = o.look.ride ? 3 : 1, k = o.there * (mine ? Math.min(1, Math.max(0, (Math.hypot(s[X] - mine.x, s[X + 1] - mine.y, s[X + 2] - mine.z) / rides - 0.3) / 0.8)) : 1); o.haunt.share = k * this.much(f, s); o.haunt.breath = 1 / Math.max(1e-6, light); if (!f || !!(s[FLAGS] & F.rides) !== !!o.look.ride) { f?.hide(); o.tag.mesh.visible = false; continue; } // his new looks are on their way
       if (k > 0) { f.object.visible = true; f.show(s, dt, k, o.haunt.share); } else f.hide(); o.tag.show(g, eye.set(s[X], s[X + 1] + (s[D] > 0.5 && !o.look.ride ? f.tall * 0.7 : f.tall), s[X + 2]), f.from, o.there);
     }
     for (const [id, o] of this.all) if (!seen.has(id)) { o.there = 0; o.figure?.hide(); o.tag.mesh.visible = false; }

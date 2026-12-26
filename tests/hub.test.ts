@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { Challenge } from '../engine/src/contract.ts';
-import { smallFrame, worldOf } from '../engine/src/hub/play.ts';
+import { worldOf } from '../engine/src/hub/play.ts';
 import { checkHub, KINDS } from '../engine/src/hub/spec.ts';
 import { BEHIND, Pace, Track, type TrackShape } from '../engine/src/hub/track.ts';
 import { Trial } from '../engine/src/hub/trial.ts';
@@ -86,7 +86,6 @@ describe('challenges', () => {
   });
 });
 
-test('small frames get the lighter light: three and four copies in the harness, never a window of its own', () => { assert.deepEqual([[457, 332], [457, 697], [924, 697], [1280, 720]].map(([w, h]) => smallFrame(w!, h!)), [true, true, false, false]); assert.equal(smallFrame(390, 844, 3), false); });
 
 describe('what a game says of itself', () => {
   const ok = { hub: { about: 'Find five things and get out.' } }, bad = (o: object, m: RegExp): void => { assert.throws(() => checkHub(o as never), (e: Error) => { assert.match(e.message, m); assert.match(e.message, /Fix:/); return true; }); }, moment = { kind: 'moment', seconds: 8, verb: 'find', goal: 'Find the car', label: 'metres', target: 40, watch: () => 0 };

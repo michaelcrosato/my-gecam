@@ -63,7 +63,13 @@ export class Person implements Contract {
   driven = false;
   /** Half there, like a second exposure on the tape: 0 is a man of flesh and blood, 0.5 a ghost. No shadow, no reflection; `tint` is the breath of colour he has. Set it again when his hands hold something new. */
   get ghost(): number { return this.shade; }
-  set ghost(v: number) { this.shade = v; haunt(this.object, v > 0 ? { share: v, tint: this.tint } : null); }
+  set ghost(v: number) {
+    const on = v > 0, was = this.shade > 0; if (on && !was) { this.known = this.signed; this.signed = true; } // a friend who plays along: nobody hides his face
+    this.shade = v; haunt(this.object, on ? { share: v, tint: this.tint, breath: this.breath } : null); if (was && !on) this.signed = this.known;
+  }
+  /** Light a ghost made of blobs gives off by himself, as hub/ghostly.ts works it out for everybody else. */
+  breath = 0;
+  private known = false;
   private shade = 0;
   tint = new Color(0.6, 0.6, 0.6);
   private g: Game;

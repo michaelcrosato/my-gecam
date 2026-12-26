@@ -100,9 +100,6 @@ export class RoundPlay implements Hooks {
   broke(e: unknown): void { if (this.round.outcome) return; if (this.round.playing) this.round.result(this.final()); else this.round.fail(e); }
 }
 
-/** In a frame this small the lighter light is right from the beginning: nobody sees the difference, and four copies beside each other draw three times as often. */
-export const smallFrame = (width: number, height: number, dense = 1): boolean => Math.min(height, (width * 3) / 4) * Math.min(dense, 2) < 500;
-
 /** Opens straight into the round: no title, no question, and one world only. `up` is called when the first picture is there. */
 export async function playRound(s: Session, client: HubClient, info: RoundInfo, up: () => void): Promise<void> {
   const id = info.mode === 'moments' ? info.moment ?? '' : null, is = id === null ? null : s.spec.challenges?.[id];

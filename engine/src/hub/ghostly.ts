@@ -8,7 +8,7 @@ const { abs, attribute, dot, float, fract, mix, normalView, normalize, positionV
  * reflection. What makes it so lies in `userData.haunts` of everything he is made of, so that figures that are drawn in other ways, such as people made of blobs,
  * can follow it: `share`, how much of him is there, and `tint`, linear light.
  */
-export interface Haunt { share: number; tint: Color }
+export interface Haunt { share: number; tint: Color; /** The same as `breath` below, for those who are not drawn by these materials. */ breath?: number }
 const NONE: Haunt = { share: 0.5, tint: new Color(0.6, 0.6, 0.6) }, of = (o: any): Haunt => o.userData.haunts ?? NONE;
 const share = uniform(0.5).onObjectUpdate(({ object }: any) => of(object).share), tint = uniform(new Color()).onObjectUpdate(({ object }: any, self: any) => { self.value.copy(of(object).tint); });
 /** Light a ghost gives off by itself, in the scene's own measure: always the same share of what the film can hold, or nobody would find him in the dark. */
@@ -47,7 +47,7 @@ export function haunt(root: Object3D, h: Haunt | null, fades = 1.1): void {
     const all = (Array.isArray(m.material) ? m.material : [m.material]) as any[];
     m.userData.alive = { material: m.material, rays: m.userData.rays, solid: m.userData.solid, visible: m.visible }; m.frustumCulled = false; // a few at most, and all of them are built with the first picture
     // What only light rays meet stands for his shadow: he has none. Lamps' glasses and panes would shine on their own.
-    if (m.userData.rays === 'only' || all.every((x) => x.visible === false || x.transparent || x.userData.glass)) { m.visible = false; return; }
+    if (m.userData.rays === 'only' || all.every((x) => x.visible === false || x.transparent || x.userData.glass || x.name === 'blobs lining')) { m.visible = false; return; }
     m.userData.rays = m.userData.solid = false; const list = all.map((x) => ghostOf(x, !!m.geometry.attributes.color && x.isMeshStandardNodeMaterial && !!(m as any).isSkinnedMesh)); m.material = Array.isArray(m.material) ? list : list[0];
   });
 }
