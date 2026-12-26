@@ -24,6 +24,16 @@ describe('what a building is asked', { timeout: LIMIT }, () => {
     });
     assert.ok(r.open > 70, `${r.open}`); assert.equal(r.at, true); assert.equal(r.moving, true); assert.equal(r.shut, 0); assert.equal(r.stays, 0); assert.deepEqual(r.kicks, [false, true]); assert.equal(r.burst, true); assert.deepEqual(r.mended, [false, true, 0, 2]);
   });
+  test('a door that holds the first kick shows it: a gap, torn wood at the lock, and the button says so; then it bursts, and a new lock makes it whole', async () => {
+    const r = await ask({ of: 'rowhouse' }, (b, g, steps) => {
+      const d = b.door('living', 'outside'), k = d.rooms[0] === 'outside' ? 0 : 1, out: any = {}, turn = () => Math.round(((d.object.rotation.y - d.rest) * d.way * 1800) / Math.PI) / 10, away = d.sides[k].clone().sub(d.position).setY(0).normalize();
+      d.strength = 2; d.locked = true; g.player.warp([d.position.x + away.x, d.sides[k].y, d.position.z + away.z], (Math.atan2(-away.x, away.z) * 180) / Math.PI); steps(8); out.before = [turn(), d.scars.visible, g.player.atHand];
+      out.first = d.kick(); let far = 0; for (let i = 0; i < 50; i++) { steps(1); far = Math.max(far, turn()); } out.jolt = far; out.after = [turn(), d.scars.visible, d.angle, d.locked]; steps(8); out.hand = g.player.atHand; out.second = d.kick(); steps(90); out.burst = [d.angle > 60, d.sprung, d.scars.visible]; d.locked = true; steps(60); out.mended = [turn(), d.scars.visible, g.player.atHand];
+      const n = b.door('kitchen', 'outside'); n.strength = 'never'; n.locked = true; n.kick(); steps(50); out.never = [n.sprung, n.scars?.visible ?? false]; return out;
+    });
+    assert.deepEqual(r.before, [0, false, 'Kick the door in']); assert.equal(r.first, false); assert.ok(r.jolt > 5, `the leaf gives by ${r.jolt} degrees`); assert.ok(r.after[0] > 2.5 && r.after[0] < 4, `it stands ${r.after[0]} degrees out of its frame`); assert.deepEqual(r.after.slice(1), [true, 0, true]);
+    assert.equal(r.hand, 'Kick it again'); assert.equal(r.second, true); assert.deepEqual(r.burst, [true, 0, true]); assert.deepEqual(r.mended, [0, false, 'Kick the door in']); assert.deepEqual(r.never, [0, false], 'one that nobody ever forces shows nothing');
+  });
   test("strength 'never': no kick opens it, it says that it is locked, and nonsense is refused", async () => {
     const r = await ask({ of: 'rowhouse' }, (b, g, steps) => {
       const d = b.door('kitchen', 'outside'), k = d.rooms[0] === 'outside' ? 1 : 0, out: any = {}; d.strength = 'never'; d.locked = true; out.reads = d.strength; out.kicks = Array.from({ length: 12 }, () => d.kick()).some(Boolean); g.player.warp(d.sides[k], g.world.heading(d.position, d.sides[k])); steps(20); out.angle = d.angle; out.hand = g.player.atHand;
