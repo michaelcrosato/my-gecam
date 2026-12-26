@@ -15,12 +15,14 @@ export function materials(g: Game, o: { base: string; accent: string; trim: stri
   const paint = tile('aircraft_skin', o.base, 0.42, 1.2), accent = tile('aircraft_skin', o.accent, 0.42, 1.2), trim = tile('aircraft_skin', o.trim, 0.42, 1.2); for (const x of [paint, accent, trim]) x.userData.surface = { lacquer: 0.35 };
   const glass = m('#f4f8f6', 0.05); glass.userData.glass = true; const pane = m('#f6faf8', 0.012); pane.userData.glass = true; const visor = m('#26352c', 0.03); const combiner = m('#8fa694', 0.01); combiner.userData.glass = true; visor.userData.glass = true;
   const board = flat('aircraft_panel', 0.6, 0.5); board.map = calm(board.map); board.bumpMap = board.map; board.color.setScalar(1.05); // black crackle paint gone dull
-  return {
+  const all: Mats = {
     paint, accent, trim, glass, pane, visor, combiner, edge: m('#191a1a', 0.9), metal: m('#b9b9b4', 0.38, 1), steel: m('#6d6f70', 0.5, 0.8), dark: m('#111214', 0.42), black: m('#0f0f10', 0.5), scraps: scraps(o.card, o.limit, o.seed), yellow: m('#d8a516', 0.55), rubber: m('#16161a', 0.93), soot: m('#2a2320', 0.8, 0.4),
     cabin: tile('aircraft_skin', '#62665d', 0.6, 0.8, 1.1), tube: m('#565a53', 0.5, 0.1), vinyl: tile('aircraft_seat', '#d8d0c8', 0.52, 2.5), cloth: tile('aircraft_headliner', '#c9c2b2', 0.95, 1.5), floor: tile('aircraft_floor', '#b8b8b8', 0.7, 1.2), wrinkle: (() => { const x = tile('aircraft_wrinkle', '#c9b99c', 0.8, 1.2); x.color.multiplyScalar(1.5); return x; })(), // dusty, or no sun would show on it
     canvas: tile('aircraft_headliner', '#8d9384', 0.95, 2),
     panel: board, door: flat('aircraft_door', 0.6, 2), sack: flat('mail_sack', 0.95, 2.5), chart: flat('air_chart', 0.85), red: m('#a81c14', 0.4), white: m('#d9d4c6', 0.6), knobBlack: m('#17171a', 0.45), knobRed: m('#a3211a', 0.42), knobBlue: m('#2c4a78', 0.42), leather: m('#4a3526', 0.7), green: m('#3f4f36', 0.5),
   };
+  for (const k of ['cabin', 'vinyl', 'cloth', 'floor', 'wrinkle', 'panel', 'scraps', 'sack', 'chart', 'knobBlack', 'knobRed', 'knobBlue', 'leather']) all[k].userData.surface = { ...all[k].userData.surface, dry: true };
+  return all;
 }
 
 /** The photograph of the panel without its thousand fine white cracks, which are noise on film: the paint is smoothed, radios and switches stay as they are. */

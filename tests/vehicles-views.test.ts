@@ -1,9 +1,12 @@
 // What one sees of a vehicle from inside and what its driver wears: real models, no browser. Pictures of it: tests/labs/cars.
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { BoxGeometry, type BufferGeometry } from 'three/webgpu';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { SLEEVES } from '../engine/src/action/sleeves.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
 import { dyeFor, OWN_EYES, WORN } from '../engine/src/vehicles/cloth.ts';
+import { withoutWipers } from '../engine/src/vehicles/glass.ts';
 import { index, solid } from '../library/make/vehicles/models.ts';
 import { callOf } from '../tools/lib/types.mjs';
 import { clear, floor, stage } from './vehicles-lab.ts';
@@ -22,6 +25,12 @@ test('every place for a camera shows what its name says, in every car', async ()
     const f = car.mount('face').position, w = [eye[0] - f.x, eye[1] - f.y, eye[2] - f.z], l = Math.hypot(...w); if (body.ray(f.x, f.y, f.z, w[0] / l, w[1] / l, w[2] / l, l - 0.12, hit)) bad.push(`${id} face: something between lens and face`); assert.ok(l > OWN_EYES, `${id}: a camera on his face is not one that looks out of his eyes`);
   }
   assert.deepEqual(bad, []);
+});
+
+test('while they work the wipers are taken out of the body, with what belongs to them and nothing else', () => {
+  const parts: BufferGeometry[] = [], add = (w: number, h: number, d: number, x: number, y: number, z: number) => { parts.push(new BoxGeometry(w, h, d).translate(x, y, z)); }, pane = { x: 0.7, y0: 0.9, y1: 1.3, rake: 1.6, z: -0.3, driver: -1 as const };
+  add(1.8, 0.5, 4, 0, 0.6, 0); add(0.45, 0.02, 0.05, -0.3, 0.92, -0.8); add(0.45, 0.02, 0.05, 0.25, 0.92, -0.8); add(0.03, 0.05, 0.03, -0.1, 0.91, -0.78); add(0.15, 0.1, 0.08, 0.85, 1, -0.6); add(0.3, 0.03, 0.03, 0, 1.28, -0.1); // body, two wipers, a spindle; a mirror outside, a trim on the roof
+  const all = mergeGeometries(parts), left = withoutWipers(all, pane)!; assert.equal(all.index!.count, 6 * 36); assert.equal(left.index!.count, 3 * 36); assert.equal(left.attributes.position, all.attributes.position, 'the corners are shared'); assert.equal(withoutWipers(mergeGeometries([parts[0], parts[4]]), pane), null);
 });
 
 test('dashboards are as dark as they were, and a game may want another inside', () => {

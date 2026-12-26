@@ -66,7 +66,7 @@ ${walk(true)}
 /** Looking up what a ray hit: triangle attributes, the material table and the small hit textures. */
 export const SURFACE_WGSL = (material: string) => /* wgsl */ `
 ${material}
-const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u; const M_FUZZY = 128u;
+const M_SKIN = 2u; const M_LAMP = 8u; const M_SOFT = 32u; const M_FUZZY = 128u; const M_PANES = 256u;
 @group(1) @binding(1) var<storage, read> mats: array<Mat>;
 @group(1) @binding(4) var<storage, read> triAttrs: array<u32>;
 @group(1) @binding(7) var hitTex: texture_2d_array<f32>;
@@ -76,6 +76,11 @@ fn matRow(inst: u32, slot: u32) -> u32 {
   let k = inst * INST_STRIDE;
   if (slot < 2u) { return (bitcast<u32>(bvhInst[k + 3u].z) >> (slot * 16u)) & 0xffffu; }
   let w = bitcast<vec4u>(bvhInst[k + 7u]); return (w[(slot - 2u) >> 1u] >> ((slot & 1u) * 16u)) & 0xffffu;
+}
+/// Light of one window in a wall of them: a third are lit, few of them brightly, by tubes, bulbs and through blinds. "wall" tells one wall from the next.
+fn pane(uv: vec2f, wall: f32, glow: f32) -> vec3f {
+  let f = fract(uv); let r = pcg3(vec3u(bitcast<vec2u>(vec2i(floor(uv))), bitcast<u32>(i32(floor(wall))))); if ((r.x >> 24u) >= 84u || f.x < 0.15 || f.x > 0.85 || f.y < 0.25 || f.y > 0.85) { return vec3f(0.0); }
+  return select(select(vec3f(1.0, 0.95, 0.87), vec3f(0.84, 1.0, 0.95), (r.z & 255u) < 159u), vec3f(1.0, 0.72, 0.42), (r.z & 255u) < 69u) * glow * (0.9 + 16.0 * pow(f32(r.y >> 8u) * 5.96e-8, 2.4));
 }
 fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   var s: Surface; let a = h.tri * 6u; let w = 1.0 - h.uv.x - h.uv.y;
@@ -87,6 +92,7 @@ fn surfaceAt(h: Hit, ro: vec3f, rd: vec3f) -> Surface {
   let m = mats[s.mat]; s.albedo = m.color; s.rough = m.rough; s.metal = m.metal; s.emit = m.glow;
   if (m.layer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.layer, 0.0).rgb; s.albedo *= c * c; }
   if (m.glowLayer >= 0) { let c = textureSampleLevel(hitTex, hitSamp, uv, m.glowLayer, 0.0).rgb; s.emit *= c * c; }
+  if ((m.flags & M_PANES) != 0u) { s.emit = pane(uv, dot(ng, bvhTris[h.tri * 3u].xyz) * 2.0, m.glow.r); }
   let t = bitcast<u32>(bvhInst[h.inst * INST_STRIDE + 3u].w); if (t != 0u) { let c = unpack4x8unorm(t).rgb; s.albedo *= c * c; }
   return s;
 }
@@ -120,10 +126,10 @@ fn shadeMaterial(s: Surface, v: vec3f, ls: LightSample) -> Shaded {
   if (fuzzy) { nl = vec3f((raw + 0.15) / 1.3225); }
   o.diff = E * nl / PI;
   let share = lampShare(s.rough); if (share > 0.0) { o.spec = ggx(s.n, v, ls.dir, s.rough, f0Of(s)) * E * raw * share; }
-  if (m.sheen > 0.0) { let h = normalize(v + ls.dir); o.spec += E * raw * m.sheen * pow(1.0 - max(dot(s.n, h), 0.0), 3.0) * 0.12 * max(s.albedo, vec3f(0.1)); }
-  if (m.retro > 0.0) { // glass beads and prisms: a bright cone back towards the lamp, a few degrees wide
+  if (m.sheen > 0.0) { let nh = dot(s.n, normalize(v + ls.dir)); let nv = max(dot(s.n, v), 0.0); o.spec += E * sqrt(s.albedo) * (raw * m.sheen * 0.057 * (1.0 - nh * nh) / max(raw + nv - raw * nv, 0.1)); } // fibres that stand up from the cloth: Conty and Kulla 2017 for a roughness of a half
+  if (m.retro > 0.0) { // back towards the lamp. Prisms, smooth as plastic: the closer one is, the further the lamp seems beside the lens, and that makes up for its strength: as bright near as far. Glass beads in rough paint and foil: also a few degrees beside it
     let a = acos(clamp(dot(v, ls.dir), -1.0, 1.0)) * 57.3;
-    o.spec += E * m.retro * (60.0 * exp(-a * a / 0.6) + 9.0 * exp(-a / 1.6)) * smoothstep(0.0, 0.5, raw) * max(s.albedo, vec3f(0.02));
+    o.spec += E * m.retro * (9.0 / ((a * a + 0.06) * (1.0 + a * a)) + 9.0 * exp(-a / 1.6) * smoothstep(0.15, 0.4, s.rough)) * smoothstep(0.0, 0.5, raw) * max(s.albedo, vec3f(0.004));
   }
   return o;
 }

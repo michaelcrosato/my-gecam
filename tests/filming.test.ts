@@ -63,6 +63,17 @@ describe('filming', { timeout: 1500000 }, () => {
     const v = await steps(3, `(g) => { const p = gnome.position.clone(), low = where(g, p), top = where(g, p.setY(p.y + 0.42)); return low && top ? [+(inside(low) && inside(top)), Math.abs(low[1] - top[1]), +g.world.sees(g.cam.position, p, [gnome])] : [0, 0, 0]; }`);
     assert.ok(mean(v.map((x) => x[0])) > 0.9, `whole in ${(mean(v.map((x) => x[0])) * 100).toFixed(0)} %`); const high = mean(v.map((x) => x[1])); assert.ok(high > 0.3 && high < 0.7, `fills ${(high * 100).toFixed(0)} % of the height`); assert.ok(mean(v.map((x) => x[2])) > 0.9, `seen in ${(mean(v.map((x) => x[2])) * 100).toFixed(0)} %`);
   });
+  test('by day he strolls round somebody who stands there until the sun is behind him; at night he stays where he is', async () => {
+    // -1: the sun is behind the camera, 0: it comes from the side, 1: the camera looks towards it. He begins on the side, before a face that looks past the sun.
+    const sun = (g: any) => { const d = g.engine.sky.keyDir, p = g.player.position, c = g.cam.position, x = p.x - c.x, z = p.z - c.z; return (x * d.x + z * d.z) / Math.hypot(x, z) / Math.hypot(d.x, d.z); };
+    const go = async (time: string): Promise<{ from: number; to: number; way: number; seen: number }> => {
+      await begin({ walk: { as: 'man_checked_shirt', at: [0, 0] }, scene: `(g) => { g.sky.time = '${time}'; g.cam.film(g.player.person, { style: 'documentary', side: 'front' }); return {}; }` }); await steps(0.7, () => undefined);
+      await run((g: any) => { const d = g.engine.sky.keyDir; g.cam.cut(() => { g.player.warp([0, 0], (Math.atan2(d.x, -d.z) * 180) / Math.PI + 90); g.cam.film(g.player.person, { style: 'documentary', side: 'front' }); }); }); await steps(1, () => undefined);
+      const from = await run(sun), at = await run((g: any) => g.cam.position.toArray()); await run((g: any) => { g.cam.film(g.player.person, { style: 'documentary' }); }); const v = await steps(12, (g: any) => +g.cam.shot(g.player.person).seen), end = await run((g: any) => g.cam.position.toArray());
+      return { from, to: await run(sun), way: Math.hypot(end[0] - at[0], end[2] - at[2]), seen: mean(v) };
+    }, day = await go('16:30'), night = await go('23:50');
+    assert.ok(Math.abs(day.from) < 0.72 && day.to > 0.55, `by day from ${day.from.toFixed(2)} to ${day.to.toFixed(2)}`); assert.ok(day.seen > 0.98, `seen ${(day.seen * 100).toFixed(0)} % of the time on the way`); assert.ok(night.way < 0.6, `at night he walked ${night.way.toFixed(1)} m`);
+  });
   test('somebody unseen walks along a way with the camera, in his time, and looks at what he is told', async () => {
     await begin({ scene: `(g) => { globalThis.tent = g.props.add('camping_tent', { at: [2, -12] }); g.run(function* () { yield 0.2; globalThis.walk = g.cam.along([[12, 8], [9, 1], [4, -4], [2.6, -8.6]], tent, { seconds: 6, height: 1.9 }); yield walk; globalThis.there = g.time; }); return {}; }` });
     const v = await steps(8, `(g, i) => (i > 20 && i % 6 === 0 ? [g.cam.position.x, g.cam.position.y - g.world.ground(g.cam.position.x, g.cam.position.z).y, g.cam.position.z, +inside(where(g, tent.position))] : undefined)`), jumps = v.slice(1).map((p, i) => Math.hypot(p[0] - v[i][0], p[2] - v[i][2]));

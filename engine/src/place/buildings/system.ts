@@ -89,7 +89,7 @@ export class Buildings implements System {
     this.ways = new Ways(w, this.all, () => g.time);
     w.path = (from: Vector3, to: Vector3): Vector3[] => this.ways.find(from, to); // people and the autopilot go by rooms and doors
   }
-  add(b: Building): void { this.all.push(b); numbered(this.g, 'house', b.mains); for (const s of b.tvs) s.lamp.dances = true; }
+  add(b: Building): void { this.all.push(b); numbered(this.g, 'house', b.mains); for (const s of b.tvs) s.lamp.dances = true; this.g.engine.grown?.(); }
   /** Leaves a building alone that the game has taken away. */
   forget(root: Object3D): void { const i = this.all.findIndex((b) => b.root === root); if (i >= 0) { for (const z of this.all[i].zones.values()) { this.shown.delete(z); this.meshes.delete(z); } this.all.splice(i, 1); } }
   /** Has a look at what is solid in every room, so that people find their way at once. */
