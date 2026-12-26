@@ -257,7 +257,7 @@ export default game({
       const hip = g.cam.onScreen(at.clone().setY(at.y + high / 2)), top = g.cam.onScreen(at.clone().setY(at.y + high)); if (!hip || !top || age <= 0) return;
       const tall = (hip.y - top.y) * all.height * 1.12, near = tall > all.height * 0.42, x = hip.x * all.width, h = near ? all.height * 0.21 : Math.max(26, tall), y = near ? top.y * all.height + h * 0.8 : hip.y * all.height, w = near ? h * 0.85 : Math.max(18, h * 0.42), drawn = Math.min(1, age / 0.45);
       c.save(); c.lineCap = 'round'; for (const [ink, wide] of [['#101010', 7.5], ['#ffe23a', 4.2]] as const) { c.strokeStyle = ink; c.lineWidth = wide; c.beginPath(); for (let i = 0; i <= 46 * drawn; i++) { const a = -1.1 + (i / 46) * 6.75, k = 1 + 0.035 * Math.sin(a * 2 + 1) + i * 0.0014; const px = x + Math.cos(a) * w * k, py = y + Math.sin(a) * h * k; if (i) c.lineTo(px, py); else c.moveTo(px, py); } c.stroke(); } c.restore();
-      if (drawn === 1) write(c, label, Math.min(all.right - 60, x + w * 1.15), Math.max(all.top + 60, y - h * 0.72), { size: 34, face: 'hand', color: '#ffe23a', edge: 'ring' });
+      if (drawn === 1) write(c, label, Math.min(all.right - 60, x + w * 1.15), y - h * 0.72 > all.top + 135 || x + w * 1.15 < all.right - (short ? 190 : 380) ? Math.max(all.top + 40, y - h * 0.72) : Math.max(all.top + 150, y + h * 0.75), { size: 34, face: 'hand', color: '#ffe23a', edge: 'ring' });
     };
     const like = (n: number) => { s.viewers = Math.max(0, Math.min(999, s.viewers + n)); if (Math.abs(n) >= 12) g.log(n > 0 ? 'viewers up' : 'viewers down', Math.round(n), 'to', Math.round(s.viewers)); };
     const prove = (n: number) => { s.proof = Math.max(0, Math.min(100, s.proof + n)); g.log('proof', Math.round(n), 'to', Math.round(s.proof)); };
