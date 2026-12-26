@@ -390,7 +390,7 @@ export default game({
         yield pass(there);
         /** A place before her: metres ahead, to her right, and up. */
         const before = (ahead: number, right: number, up: number): [number, number, number] => { const a = who.heading * RAD, p = who.position; return [p.x + Math.sin(a) * ahead + Math.cos(a) * right, p.y + up, p.z - Math.cos(a) * ahead + Math.sin(a) * right]; };
-        if (i === 3 && !gone) who.reach(before(0.3, -0.3, 1.42), 'left');
+        if (i === 3 && !gone) who.reach(before(0.44, -0.36, 1.35), 'left');                                      // the lantern held out to him; nearer to her the wide sleeve folds up into a block
         for (const [n, line] of MEET[i].entries()) {
           if (gone) break; let hands: { done: boolean } | null = null;
           if (i === 0 && n === 2) hands = who.handTo(walt);                                               // the bread
