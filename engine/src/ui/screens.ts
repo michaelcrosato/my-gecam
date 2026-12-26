@@ -78,11 +78,11 @@ export class GameScreens implements Screens {
     this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
     mic.chosen = s.settings.value.microphone;
-    s.settings.watch((p) => { this.hud.captions = p.subtitles; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
+    s.settings.watch((p) => { this.hud.captions = p.captions; canvas.style.filter = p.brightness === 1 ? '' : this.gamma(p.brightness); });
     // The touch layer arranges itself on the same events: measure after it.
     const later = (): void => { requestAnimationFrame(() => this.fit()); };
     addEventListener('resize', later); this.fit();
-    document.addEventListener('fullscreenchange', () => { const m = this.stack.at(-1), item = m?.model.items.find((i) => i.id === 'fullscreen') as { value?: boolean } | undefined; if (item) { item.value = !!document.fullscreenElement; m!.paint(); } });
+    document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) this.left = true; const m = this.stack.at(-1), item = m?.model.items.find((i) => i.id === 'fullscreen') as { value?: boolean } | undefined; if (item) { item.value = !!document.fullscreenElement; m!.paint(); } });
     addEventListener('keydown', (e) => { if (e.code === 'Escape') this.escape = true; }, true); addEventListener('keyup', (e) => { if (e.code === 'Escape') this.escape = false; }, true); addEventListener('blur', () => { this.escape = false; });
     addEventListener('keydown', (e) => {
       if (e.repeat) return;
@@ -261,9 +261,16 @@ export class GameScreens implements Screens {
   private settings(at = 'picture'): void {
     this.book('Settings', at, (menu) => {
       const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
-      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), ...(flying ? { flying: flying === 'gentle' } : {}), repaint: menu.paint, changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
+      return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), whole: (on) => this.whole(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
     });
   }
+  /** What one does for a while in this game, crouching, aiming or running, and may hold a button for or press it once. */
+  private get holds(): string[] {
+    const { input } = this, touch = input.device === 'touch'; return ['crouch', 'steady', 'aim', 'run', 'sprint'].filter((n) => this.sets.some((s) => { const known = this.known(s, true); return known.has(MAIN[s.genre][0]) ? known.has(n) : MAIN[s.genre].includes(n); }) && (touch ? this.thumbs?.plan.buttons.some((b) => b.action === n) : input.actionNames().includes(n) && input.controls(n).length > 0));
+  }
+  /** Full screen as the player wants it. Whoever has chosen it gets it again with the next run, unless he has left it by hand meanwhile. */
+  private whole(on: boolean): void { this.s.settings.set('fullscreen', on); this.left = false; if (on) void this.input.fullscreen(); else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }
+  private left = false;
   /** The dev mode: what whoever tries the game out may change about it (core/dev.ts), in the shape of a camcorder's service menu. */
   private service(at = 'tune'): void {
     const { s, hud } = this, reel = (this as unknown as { reel?: { names: string[] } }).reel; // the scenes of the title come with branch hub
@@ -277,9 +284,10 @@ export class GameScreens implements Screens {
   /** A menu of several pages with tabs. `make` gives them anew each time: they differ with the device in the hands, and with what has just been changed. `row`: where the focus goes. */
   private book(name: string, at: string, make: (menu: { paint(): void; anew(): void }) => Page[], row?: string): void {
     let menu: Menu; const open = (to: string, row?: string): void => { menu.close(); this.book(name, to, make, row); };
-    const pages = make({ paint: () => { if (menu.isOpen) menu.paint(); }, anew: () => { if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); } }), n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { this.sound('move'); open(pages[(n + by + pages.length) % pages.length].id); };
+    const pages = make({ paint: () => { if (menu.isOpen) menu.paint(); }, anew: () => { if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); } }), n = Math.max(0, pages.findIndex((p) => p.id === at), at === 'buttons' ? pages.findIndex((p) => p.id === 'controls') : 0), page = pages[n], turn = (by: number): void => { this.sound('move'); open(pages[(n + by + pages.length) % pages.length].id); };
     menu = this.open({ title: name, className: `page p-${page.id}${name === 'SERVICE' ? ' service' : ''}`, items: page.items }); if (name === 'SERVICE') menu.el.querySelector('h2')!.innerHTML = romSVG('SERVICE ❚', { edge: '#000' });
-    const to = page.items.findIndex((i) => i.id === row); if (to >= 0) { menu.model.index = to; menu.paint(); }
+    const to = page.items.findIndex((i) => i.id === row && !i.disabled && !i.locked); if (to >= 0) { menu.model.index = to; menu.paint(); }
+    if (this.s.store.refused && name === 'Settings') menu.el.querySelector('.menu-help')!.before(div('refused', 'This browser keeps nothing: settings last until you close the page.'));
     const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
     const tabs = div('tabs', `${turner(-1, 'uiPrev')}${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${p.name}</button>`).join('')}${turner(1, 'uiNext')}`);
     tabs.dataset['noswipe'] = '';
@@ -387,7 +395,7 @@ export class GameScreens implements Screens {
   }
   /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
   private async go(demo: boolean, from: unknown = null, seed?: number): Promise<void> {
-    if (this.busy) return;
+    if (this.busy) return; if (!demo && this.s.settings.value.fullscreen && !this.left && !document.fullscreenElement) void this.input.fullscreen();
     this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);
@@ -430,7 +438,7 @@ export class GameScreens implements Screens {
   private controls(asked: ReadonlySet<string> | null): void {
     const { settings } = this.input, { set } = this;
     this.thumbs?.dispose(); this.planned = [...(asked ?? [])].join(); this.laid = this.seat; this.christen();
-    this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }));
+    this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }), () => this.s.settings.value.fullscreen !== false);
     this.hud.thumbs = this.thumbs;
     this.fit();
   }

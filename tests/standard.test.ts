@@ -8,7 +8,7 @@ import { Settings } from '../engine/src/core/settings.ts';
 import { type Area, Kept, memory, Store } from '../engine/src/core/store.ts';
 import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { Gyro } from '../engine/src/input/gyro.ts';
-import { dualSenseSettings } from '../engine/src/input/menu.ts';
+import { dualSenseSettings, inputSettings } from '../engine/src/input/menu.ts';
 import { createInput } from '../engine/src/input/input.ts';
 import { Tally, tally } from '../engine/src/input/tally.ts';
 import { presets } from '../engine/src/input/presets.ts';
@@ -17,6 +17,8 @@ import { createEngineCore } from '../engine/src/sound/engine-core.ts';
 import { MACHINES } from '../engine/src/sound/machines.ts';
 import { createRecorderCore } from '../engine/src/sound/recorder-core.ts';
 import { createStudioCore } from '../engine/src/sound/studio-core.ts';
+import { cueHeight, cueReach, Cues, DECODED, pages, PRINTED, printHeight, spreadOf } from '../engine/src/ui/cues.ts';
+import { type Blocks, flashes } from './helpers/flashes.ts';
 import { makeHub, type StandIn } from './helpers/hub.ts';
 import { explains, rig } from './helpers/input.ts';
 
@@ -209,4 +211,52 @@ describe('the dev mode', () => {
     const { d } = at(); d.turn('patience', 0.4); d.turn('.pace', 2.1); d.set('safe', true); d.speed = 0.5; assert.equal(d.words, 'patience 0.4 (0.7), walking pace 2.1 (1.75), nothing hurts, speed 50 %'); assert.equal(d.flags, 'patience=0.4,pace=2.1');
     const e = at().d; e.from({ patience: '0.4', pace: '2.1' }); assert.equal(e.flags, d.flags); for (const [v, problem, fix] of [[{ patince: '1' }, /no value called "patince"/, /did you mean patience/], [{ patience: 'much' }, /is "much"/, /from 0 to 1/], [{ pace: '99' }, /is "99"/, /from 0\.5 to 4/], [{ zzz: '1' }, /"zzz"/, /there are: patience, far, pace/]] as const) assert.throws(() => at().d.from(v as any), (x: any) => problem.test(x.message) && fix.test(x.fix));
   });
+});
+
+describe('what a player may set', () => {
+  const g = globalThis as any, less = (on: boolean): void => { if (on) g.matchMedia = (q: string) => ({ matches: /prefers-reduced-motion: reduce/.test(q) }); else delete g.matchMedia; };
+  test('whoever wants less motion on his machine starts with less of it here, and only what he changes himself is kept', () => {
+    const area = holding(), open = (): Settings => new Settings(new Store('T', 'g1', area).part('prefs')), kept = (): object => JSON.parse(area.all.get('gecam:g1:prefs') ?? 'null');
+    try {
+      less(true); let s = open(); assert.deepEqual([s.value.shake, s.value.flashes, s.value.volume], [0.4, 'soft', 0.9]); s.set('volume', 0.3); assert.deepEqual(kept(), { v: 2, volume: 0.3 });
+      less(false); s = open(); assert.deepEqual([s.value.shake, s.value.flashes, s.value.volume], [1, 'full', 0.3], 'he has changed his mind about motion, and never said anything here');
+      less(true); s = open(); s.set('shake', 1); s.set('flashes', 'full'); s = open(); assert.deepEqual([s.value.shake, s.value.flashes], [1, 'full'], 'what he has chosen here counts for more'); let told = 0; s.watch(() => told++); s.reset(['shake', 'flashes']); assert.equal(told, 2); assert.deepEqual([s.value.shake, s.value.flashes, open().value.shake, s.value.volume], [0.4, 'soft', 0.4, 0.3]); assert.deepEqual(kept(), { v: 2, volume: 0.3 });
+      area.all.clear(); area.setItem('gecam:T', '{"shake":1,"volume":0.5,"subtitles":true,"brightness":1}'); s = open(); assert.deepEqual([s.value.shake, s.value.volume, s.value.captions], [0.4, 0.5, 'on'], 'the first version wrote everything down, also what nobody had touched');
+      g.matchMedia = () => { throw new Error('no'); }; assert.equal(open().start.shake, 1);
+    } finally { less(false); }
+    area.all.clear(); area.setItem('gecam:T', '{"subtitles":false}'); assert.equal(open().value.captions, 'off'); assert.equal(open().value.captions, 'off');
+  });
+  test('the full light on a weak machine is not remembered before it has worked: what breaks a graphics card must not do so at every visit', () => {
+    const area = memory(), open = (): Settings => new Settings(new Store('T', 'g1', area).part('prefs')), s = open(); s.set('detail', 'full'); s.set('volume', 0.2); s.doubt(true); assert.equal(s.value.detail, 'full'); assert.deepEqual([open().value.detail, open().value.volume], ['auto', 0.2], 'this is what is found after a crash'); s.doubt(false); assert.equal(open().value.detail, 'full');
+  });
+  test('hold or press: said for each action; the autopilot, and a thumb that runs by pushing further, hold for as long as they mean it', () => {
+    const { input, keys, pad, frame } = rig({ actions: presets.shooter() }), held = (n: 'aim' | 'crouch' | 'sprint') => input.held(n); keys.tap('W'); frame(2); assert.deepEqual([input.toggles('crouch'), input.toggles('sprint'), input.toggles('aim')], [false, false, false]);
+    pad.stick('left', 0, 1); pad.press('L3'); frame(2); assert.equal(input.device, 'pad'); assert.deepEqual([input.toggles('crouch'), input.toggles('sprint'), input.toggles('aim')], [true, true, false]); pad.release('L3'); frame(60); assert.equal(held('sprint'), true, 'one click of the stick is enough to run'); pad.stick('left', 0, 0); frame(3); assert.equal(held('sprint'), false, 'who stands still has stopped'); pad.stick('left', 0, 1); frame(3); assert.equal(held('sprint'), false);
+    input.set({ toggles: { aim: true } }); pad.press('L2'); frame(2); pad.release('L2'); frame(20); assert.equal(held('aim'), true); pad.press('L2'); frame(2); pad.release('L2'); frame(2); assert.equal(held('aim'), false);
+    for (const [who, name] of [[input.bot, 'aim'], [input.touch, 'sprint']] as const) { input.touch.steady = 'sprint'; input.set({ toggles: { sprint: true } }); for (let i = 0; i < 3; i++) { who.set(name, true); frame(20); assert.equal(held(name), true, who.name); who.set(name, false); frame(2); assert.equal(held(name), false, who.name); } }
+    assert.equal(input.usual(['rumble'], ['aim']), false); input.reset(['rumble'], ['aim', 'sprint']); assert.equal(input.usual(['rumble'], ['aim', 'sprint']), true); assert.deepEqual(input.settings.toggles, {}); explains(() => input.reset([], ['aimm']), /no such action/, /'aim'/);
+  });
+  test("a game's own start is what a player goes back to, and only what differs from it is kept", () => {
+    const area = holding(), open = (rumble: number) => createInput({ actions: presets.shooter(), settings: { rumble, toggles: { crouch: true } }, kept: new Store('T', 'g1', area).part('input'), env: { window: null, document: null, hid: undefined, getGamepads: () => [], storage: null, layoutMap: () => undefined } });
+    let i = open(0.6); i.set({ padSensitivity: 2 }); assert.deepEqual(JSON.parse(area.all.get('gecam:g1:input')!).settings, { padSensitivity: 2 }); i = open(0.4); assert.deepEqual([i.settings.rumble, i.settings.padSensitivity, i.settings.toggles], [0.4, 2, { crouch: true }], 'the next version of the game may start with another number'); i.set({ rumble: 1, toggles: { crouch: false } }); i.reset(['rumble', 'padSensitivity'], ['crouch']); assert.deepEqual([i.settings.rumble, i.settings.padSensitivity, i.settings.toggles], [0.4, 1, { crouch: true }]);
+  });
+  test('each device shows its own rows, and only those', () => {
+    const { input, keys, pad, frame } = rig({ actions: presets.shooter() }), ids = () => inputSettings(input, { holds: ['crouch', 'aim', 'sprint'], assists: ['aim', 'fire'] }).map((i) => i.id); keys.tap('W'); frame(2); assert.deepEqual(ids(), ['mouseSensitivity', 'invertY', 'crouch', 'aim', 'sprint']);
+    pad.press('cross'); frame(2); assert.deepEqual(ids(), ['padSensitivity', 'padAim', 'invertY', 'deadZone', 'rumble', 'glyphs', 'crouch', 'aim', 'sprint']); input.signal('touch', 1, true); assert.deepEqual(ids(), ['touchSensitivity', 'touchAim', 'invertY', 'rumble', 'touchSide', 'touchSize', 'crouch', 'aim', 'sprint', 'touchAutoFire']);
+  });
+  test('large captions are a third larger, stay in the picture and break their lines anew', () => {
+    const text = 'November, nineteen eighty-eight. The Postal Service is closing Route seventy-eight, and nobody in the valley has been asked about it.';
+    for (const film of [false, true]) {
+      const usual = spreadOf(film), large = spreadOf(film, 0, 640, true); assert.deepEqual([usual.large, large.large], [false, true]); assert.equal(large.columns, film ? 32 : 22); assert.ok(large.from >= 24 && large.to <= 616, JSON.stringify(large)); assert.ok(film ? printHeight(true) > printHeight() * 1.25 : cueHeight(2, true) === cueHeight(2) * (4 / 3));
+      const cues = new Cues(film ? PRINTED : DECODED); cues.columns = large.columns; cues.large = true; cues.add(text, { seconds: 12 }); const seen: string[] = []; for (let i = 0; i < 1200 && cues.rows.length; i++) { for (const r of cues.rows) { assert.ok(r.length <= large.columns, r); if (!film) { const { from, to } = cueReach([r], 320, true); assert.ok(from >= 20 && to <= 620, r); } if (seen.at(-1) !== r && seen.at(-2) !== r) seen.push(r); } cues.step(1 / 60); } assert.equal(seen.join(' ').toLowerCase().replace(/[^a-z]/g, ''), text.toLowerCase().replace(/[^a-z]/g, ''));
+    }
+    for (const p of pages(text, { ...DECODED, columns: 22 })) assert.ok(p.length <= 2); assert.equal(spreadOf(false, 200, 440, true).columns, 22, 'where nothing is readable any more it goes above what is in its way');
+  });
+});
+
+test('counting flashes: how many a second, how strong and how large they have to be', () => {
+  const W = 48, H = 36, film = (seconds: number, of: (t: number, x: number, y: number) => number, red = false): Blocks[] => Array.from({ length: seconds * 60 }, (_, i) => { const v = Float32Array.from({ length: W * H }, (_, k) => of(i / 60, k % W, Math.floor(k / W))); return { w: W, h: H, light: red ? new Float32Array(W * H).fill(0.2) : v, red: red ? v : new Float32Array(W * H) }; });
+  const blink = (hz: number, lo: number, hi: number) => (t: number): number => (Math.floor(t * hz * 2) % 2 ? hi : lo); assert.equal(flashes(film(3, blink(10, 0.05, 0.6)), 60).bright, 10); assert.equal(flashes(film(3, blink(3, 0.05, 0.6)), 60).bright, 3); assert.equal(flashes(film(3, blink(10, 0.05, 0.12)), 60).bright, 0, 'too weak to count'); assert.equal(flashes(film(3, blink(10, 0.85, 1)), 60).bright, 0, 'bright to brighter');
+  const part = (w: number, h: number) => (t: number, x: number, y: number): number => (x >= 10 && x < 10 + w && y >= 10 && y < 10 + h ? blink(10, 0.05, 0.6)(t) : 0.05); assert.equal(flashes(film(2, part(4, 4)), 60).bright, 0, 'a small lamp'); assert.equal(flashes(film(2, part(9, 7)), 60).bright, 10, 'a quarter of ten degrees'); assert.equal(flashes(film(2, blink(6, 0, 0.3), true), 60).red, 6);
+  const slow = flashes(film(4, (t) => 0.3 + 0.25 * Math.sin(t * 6.283)), 60); assert.ok(slow.bright <= 1 && slow.jump < 0.03, JSON.stringify(slow)); // comes and goes once a second
 });

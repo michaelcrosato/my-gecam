@@ -36,8 +36,12 @@ export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; 
  * between runs; `reset` empties the world for the next one.
  */
 export class Engine {
-  /** True on phones and without a graphics card: a smaller picture and fewer rays, the same look. */
+  /** A smaller picture and fewer rays, the same look: on phones, without a graphics card, and where the player wants it. */
   low = false;
+  /** No graphics card: the processor draws, and even the light picture is almost too much for it. */
+  readonly software: boolean;
+  /** By what it is this machine starts with the light one. */
+  readonly weak: boolean;
   static readonly dt = 1 / 60;
   readonly renderer: WebGPURenderer;
   readonly device: GPUDevice;
@@ -54,6 +58,11 @@ export class Engine {
   wet = 0;
   /** Hot air over the ground, 0..1: far things swim in a long lens, far roads mirror the sky. */
   heat = 0;
+  /**
+   * How hard light may flash, 0..1: the player's choice, for whoever cannot bear it. At 0 shots, lightning, dying tubes and a police car's beacon come and go softly, no brighter than the
+   * camera takes for white, and nothing blinks more than three times a second. Only what one sees changes: who sees whom, and what the dice say, stays the same.
+   */
+  flashes = 1;
   view!: View;
   readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
   /** Extra cameras: insets, monitors. Drawn after the main one, each as often as `every` says. */
@@ -96,7 +105,7 @@ export class Engine {
     this.lamps = new LampList(this.gpu);
     this.sky = new Sky(this.gpu);
     const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
-    this.low = this.sky.small = software || phone || o.quality === 'low';
+    this.software = software; this.low = this.sky.small = this.weak = software || phone || o.quality === 'low';
     this.build(o.model, software ? [200, 136] : this.low ? [480, 324] : [800, 540]);
   }
   private freeView = () => {};
@@ -104,12 +113,12 @@ export class Engine {
     const { value, free } = this.gpu.owned(() => new View(this.renderer, this.gpu, model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format));
     this.view = value; this.freeView = free;
   }
-  /** For machines that cannot keep up: a smaller picture and fewer rays from now on. Call between runs only, parts hold on to the view. */
-  lighten(): void {
-    if (this.low) return;
-    this.low = true;
+  /** For machines that cannot keep up: a smaller picture and fewer rays from now on; or all of it again. Call between runs only, parts hold on to the view. */
+  lighten(low = true): void {
+    if (this.low === low || this.software) return;
+    this.low = low;
     const free = this.freeView;
-    this.build(this.view.model, [480, 324]);
+    this.build(this.view.model, low ? [480, 324] : [800, 540]);
     void this.device.queue.onSubmittedWorkDone().then(free);
   }
 
@@ -148,7 +157,7 @@ export class Engine {
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
     this.rays.commit();
-    this.lamps.update(this.scene, this.time, this.eye.position);
+    this.lamps.update(this.scene, this.time, this.eye.position, this.flashes < 1);
     r.updateFrame?.(dt);
     const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, wet: this.wet, heat: this.heat };
     waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);

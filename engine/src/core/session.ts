@@ -89,7 +89,7 @@ export class Session {
     this.store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined); // in the tools every run starts with nothing kept, so that it can be repeated
     this.settings = new Settings(this.store.part('prefs')); this.saved = new Saved(this.store.part('saved'));
     this.dev = new Dev(spec, this.store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
-    this.settings.watch((p) => Desk.turn(p)); hubSettings()?.addEventListener('change', () => Desk.turn(this.settings.value)); // the page's own, once: runs come and go
+    this.settings.watch((p) => { Desk.turn(p); engine.flashes = p.flashes === 'soft' ? 0 : 1; }); hubSettings()?.addEventListener('change', () => Desk.turn(this.settings.value)); // the page's own, once: runs come and go
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
@@ -111,7 +111,7 @@ export class Session {
     this.screens?.show(this.phase, this);
   }
   private async build(demo: boolean, seed: number, from: unknown): Promise<void> {
-    if (this.tooSlow) this.engine.lighten();
+    if (this.tooSlow) this.slow = true; const { detail } = this.settings.value, bold = detail === 'full' && this.engine.weak; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); if (bold) this.settings.doubt(true);
     this.watched = 0;
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
@@ -131,7 +131,7 @@ export class Session {
     if (g.cam.holder) { g.cam.holder.shake = this.settings.value.shake; g.cam.holder.step(1 / 60, this.engine.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0);
     this.engine.step();
-    await this.engine.warmUp();
+    await this.engine.warmUp(); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
@@ -232,9 +232,10 @@ export class Session {
   one(): void { let n = 0; do { this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); }
 
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
+  private slow = false;
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
   private watch(dt: number): void {
-    if (this.engine.low || document.hidden || dt >= 0.1) return;
+    if (this.engine.low || this.settings.value.detail === 'full' || document.hidden || dt >= 0.1) return;
     this.pace += (dt - this.pace) * 0.015;
     this.watched += dt;
     if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }

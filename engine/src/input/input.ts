@@ -46,6 +46,8 @@ export interface Settings {
   padAim: number;
   /** Help for touch players, see assists.ts. */
   touchAim: number; touchAutoFire: boolean; touchAutoThrottle: boolean; touchAutoGears: boolean;
+  /** Under which thumb the buttons lie, and how large they are; the stick lies under the other. Large ones shrink where a screen has no room for them. */
+  touchSide: 'right' | 'left'; touchSize: 'small' | 'normal' | 'large';
   /** The DualSense's extras: on, off, or null while the player has not said: then as he has allowed them in 52in1. */
   dualsense: boolean | null;
   /** Aiming with the hands, on top of the stick: on, off, or null while he has not said: then as his Motion aim in 52in1. How fast is `gyroSensitivity`. */
@@ -55,9 +57,9 @@ export interface Settings {
 }
 const DEFAULTS: Settings = {
   glyphs: 'playstation', mouseSensitivity: 1, padSensitivity: 1, touchSensitivity: 1, gyroSensitivity: 1, invertY: false, rumble: 1, deadZone: 0.12,
-  toggles: {}, padAim: 0.5, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, dualsense: null, tilt: null, flyingHelp: 'game',
+  toggles: {}, padAim: 0.5, touchAim: 1, touchAutoFire: true, touchAutoThrottle: true, touchAutoGears: true, touchSide: 'right', touchSize: 'normal', dualsense: null, tilt: null, flyingHelp: 'game',
 };
-const CHOICES: Record<string, readonly unknown[]> = { glyphs: ['playstation', 'xbox', 'auto'], flyingHelp: ['game', 'on', 'off'], dualsense: [true, false, null], tilt: [true, false, null] };
+const CHOICES: Record<string, readonly unknown[]> = { glyphs: ['playstation', 'xbox', 'auto'], touchSide: ['right', 'left'], touchSize: ['small', 'normal', 'large'], flyingHelp: ['game', 'on', 'off'], dualsense: [true, false, null], tilt: [true, false, null] };
 const RANGES: Partial<Record<keyof Settings, [number, number]>> = {
   mouseSensitivity: [0.05, 10], padSensitivity: [0.1, 4], touchSensitivity: [0.1, 4], gyroSensitivity: [0, 10], rumble: [0, 1], deadZone: [0, 0.5], padAim: [0, 1], touchAim: [0, 1],
 };
@@ -113,6 +115,8 @@ const half = (): Half => ({ raw: false, for: 0, fired: false });
 const fresh = (): State => ({ pad: half(), keys: half(), virtual: false, down: false, pressed: false, released: false, value: 0, downFor: 0, toggled: false, pressAge: Infinity, axis: 0, digital: 0, x: 0, y: 0, yaw: 0, pitch: 0, ramp: 0 });
 const WHEEL_HOLD = 0.12; // one wheel notch acts like holding a key this long, so wheel and trigger zoom share one speed
 const DEG = Math.PI / 180;
+/** Whoever stands still has stopped running, also where one press is enough to run. */
+const RUNS = new Set(['run', 'sprint']);
 
 /** Feeds actions directly: the touch screen, a bot, a test script or a replay. */
 export class VirtualSource {
@@ -122,6 +126,8 @@ export class VirtualSource {
   private vectors = new Map<string, { x: number; y: number }>();
   private pulses = new Map<string, number>();
   private looks = new Map<string, { yaw: number; pitch: number }>();
+  /** Held by where the thumb is, the stick pushed past its rim, and not pressed: one press for on, one for off means nothing to it. */
+  steady: string | null = null;
   constructor(input: Input<any>, name: string) { this.input = input; this.name = name; }
   get active(): boolean { return this.values.size + this.vectors.size + this.pulses.size + this.looks.size > 0; }
   /** Button (0/1, true/false) or axis (-1..1). Stays until changed. */
@@ -204,6 +210,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   private readonly listeners = new Map<string, Set<(v: any) => void>>();
   private mouse: MouseCapture | null = null;
   private opts: Settings;
+  /** What a player of this game starts with. */
+  private start: Settings;
   private modeNow: string | null;
   private ui = 0;
   private readonly uiSteps = new Set<(dt: number) => void>();
@@ -239,6 +247,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     else if (modes.length) this.modeNow = modes[0]!;
     this.opts = { ...DEFAULTS, toggles: {} };
     if (o.settings) this.set(o.settings); // nothing is kept yet, so this cannot overwrite what the player saved
+    this.start = this.opts;
     this.kept = o.kept ?? (o.storageKey ? new Kept(this.env.storage, o.storageKey) : null);
     this.load();
     this.tracker = new DeviceTracker(this.env.coarse ? 'touch' : 'kbm');
@@ -341,6 +350,17 @@ export class Input<A extends Record<string, ActionDefs>> {
     this.opts = { ...this.opts, ...change, toggles: { ...this.opts.toggles, ...change.toggles } };
     this.save(); this.emit('settings', change);
   }
+  /** These settings go back to what the game starts with; `toggles`: for these actions. The buttons themselves: resetBindings(). */
+  reset(names: readonly (keyof Settings)[], toggles: readonly string[] = []): void {
+    for (const k of names) if (k !== 'toggles') this.checkSetting(k, this.start[k]); const own = { ...this.opts.toggles }; for (const n of toggles) { this.need(n, ['button'], 'reset'); delete own[n]; if (n in this.start.toggles) own[n] = this.start.toggles[n]!; }
+    const back = Object.fromEntries(names.filter((k) => k !== 'toggles').map((k) => [k, this.start[k]])); this.opts = { ...this.opts, ...back, toggles: own }; this.save();
+    if ('dualsense' in back) void (back['dualsense'] ?? this.dualsense instanceof HubPad ? this.dualsense.restore() : this.dualsense.disable());
+    this.emit('settings', { ...back, toggles: own });
+  }
+  /** Are these as the game starts with them? */
+  usual(names: readonly (keyof Settings)[], toggles: readonly string[] = []): boolean { return names.every((k) => this.opts[k] === this.start[k]) && toggles.every((n) => this.opts.toggles[n] === this.start.toggles[n]); }
+  /** One press for on and one for off, on the device in hand: the player's choice, or else as the action has it. */
+  toggles(name: ButtonName<A>): boolean { const a = this.need(name, ['button'], 'toggles'), { toggle } = a.def as ButtonDef; return this.opts.toggles[a.name] ?? (toggle === 'pad' ? this.device === 'pad' : !!toggle); }
   on<K extends keyof Events>(type: K, fn: (v: Events[K]) => void): () => void {
     if (!['device', 'pad', 'bindings', 'settings', 'takeover', 'mode'].includes(type)) throw new InputError(`input.on('${type}') is unknown.`, `Events are: device, pad, bindings, settings, takeover, mode.`);
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
@@ -514,7 +534,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   private button(a: Action, d: ButtonDef, s: State, dt: number): void {
     const travel = Math.max(0, ...a.bind.padButtons.map((c) => this.padValue(c)));
     const key = Math.max(0, ...a.bind.keyButtons.map((c) => this.keyValue(c)));
-    const virtual = Math.max(this.bot.readValue(a.name), this.touch.readValue(a.name));
+    const bot = this.bot.readValue(a.name), thumb = this.touch.readValue(a.name), virtual = Math.max(bot, thumb);
     const point = this.points.get(a.name) ?? d.pressPoint ?? 0.3;
     // Hysteresis on the trigger's travel, so a trembling finger does not chatter.
     const p = this.half(s.pad, travel >= (s.pad.raw ? point * 0.65 : point), false, pressKind(d, 'pad'), a, dt);
@@ -526,8 +546,10 @@ export class Input<A extends Record<string, ActionDefs>> {
     s.value = Math.max(travel, key, virtual);
     const was = s.down;
     if (this.opts.toggles[a.name] ?? (d.toggle === 'pad' ? this.device === 'pad' : d.toggle)) {
-      if (press) s.toggled = !s.toggled;
-      down = s.toggled; press = press && s.toggled;
+      // The autopilot, and a thumb that runs by pushing further, hold for as long as they mean it.
+      const held = bot >= point || (thumb >= point && this.touch.steady === a.name); if (press && !held) s.toggled = !s.toggled;
+      if (s.toggled && RUNS.has(a.name) && s.downFor > 0.2) { const m = this.names.has('move') ? this.state.get(this.pick('move', ['vector'])?.id ?? '') : undefined; if (m && Math.hypot(m.x, m.y) < 0.1) s.toggled = false; }
+      down = s.toggled || held; press = press && down;
     } else s.toggled = false;
     s.down = down; s.pressed = press; s.released = was && !down;
     s.downFor = down ? (press ? 0 : s.downFor + dt) : 0;
@@ -804,13 +826,14 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!this.kept) return;
     const bindings: Record<string, { pad?: unknown; keys?: unknown }> = {};
     for (const [n, a] of this.table) { const d = this.defaults.get(n) as ButtonDef; const now = a.def as ButtonDef; if (JSON.stringify([d.pad, d.keys]) !== JSON.stringify([now.pad, now.keys])) bindings[n] = { pad: now.pad ?? null, keys: now.keys ?? null }; }
-    this.kept.write({ settings: this.opts, bindings });
+    const same = (k: string): boolean => JSON.stringify(this.opts[k as keyof Settings]) === JSON.stringify(this.start[k as keyof Settings]); // what nobody has touched is not kept: it may change with the next version of the game
+    this.kept.write({ settings: Object.fromEntries(Object.entries(this.opts).filter(([k]) => !same(k))), bindings });
   }
   /** What was kept can be older than the game, or damaged: whatever does not fit any more is dropped by itself, never thrown, and the rest counts. */
   private load(): void {
     if (!this.kept) return;
     const { v: form, value } = this.kept.read(), of = (k: string): Record<string, any> => (isFields(value[k]) ? value[k] : {});
-    for (const [k, v] of Object.entries(of('settings'))) try { this.checkSetting(k, v); this.opts = { ...this.opts, [k]: v }; } catch { /* setting is gone or out of range */ }
+    for (const [k, v] of Object.entries(of('settings'))) try { this.checkSetting(k, v); if (form >= VERSION || v !== DEFAULTS[k as keyof Settings]) this.opts = { ...this.opts, [k]: v }; } catch { /* setting is gone or out of range */ }
     const before = new Map(this.table);
     for (const [n, b] of Object.entries(of('bindings'))) try { const a = this.table.get(n); if (a && isFields(b)) { const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); } } catch { /* a button that is none */ }
     try { assertNoClash([...this.table.values()]); } catch { for (const [n, a] of before) this.table.set(n, a); }

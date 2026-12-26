@@ -117,8 +117,15 @@ export class Fx implements FxPart {
     if (f === 'metal' || (hard && rnd() < 0.5)) { this.puffs(R.spark, p, off, { n: Math.round((f === 'metal' ? 26 : 8) * k), speed: [2, 13], spread: 0.55, scale: 1, floor: true }); if (f === 'metal') this.puffs(R.gunSmoke, p, n, { n: 1, speed: [0.2, 0.5], spread: 0.5, scale: 0.7 }); this.flash(p, 90, 0.03, 0.02, off); }
   }
 
+  /** The player wants no flashes. Then nothing here is brighter than what the camera takes for white (cd/m2), its light comes and goes within half a second, and guns show their flame twice a second. */
+  private get soft(): boolean { return this.g.engine.flashes < 1; }
+  private get white(): number { return 1 / Math.max(this.open, this.g.engine.view.settings?.exposure ?? 1e-6); }
+  /** How far open the camera has been lately. It closes when guns light up a room, and what it takes for white then would let in more light, for which it would close again. */
+  private open = 0;
+  private flamed = -9;
   /** Light for a moment. Muzzle flashes and short circuits: a hard white light for a picture or two. Fireballs: seconds. */
   flash(at: Vector3, lumens: number, life: number, radius = 0.05, off?: Vector3, parts = this.caught(life)): void {
+    if (this.soft) { lumens = Math.min(lumens, 900 * this.white); life = Math.max(life, 0.45); parts = []; }
     const quick = life < 0.08, list = this.flashes.filter((f) => f.quick === quick), worth = (x: (typeof list)[0]) => (quick ? x.lm * (x.parts[0] ?? 0) : x.age < x.life ? x.lm * (1 - x.age / x.life) : 0), f = list.reduce((a, b) => (worth(b) < worth(a) ? b : a));
     if (quick && !parts.length) return; if (worth(f) > lumens * (quick ? parts[0] || 1 : 1)) return;
     f.lamp.position.copy(at); if (off) f.lamp.position.addScaledVector(off, 0.06);
@@ -193,8 +200,8 @@ export class Fx implements FxPart {
   /** Flash, sparks and smoke at the end of a barrel. `smoke` apart from the flash: shotguns and revolvers smoke, rifles hardly. */
   muzzle(p: Vector3, dir: Vector3, size: number, smoke = size, light: readonly [number, number] = [38000 * size, 2.5 + size]): void {
     const r = this.rnd, big = r() < 0.25 ? 1.3 : 0.6 + 0.45 * r(), parts = this.caught(light[1] / 1000); // no two flashes are alike, and many are small
-    if (parts.length) {
-      this.puffs(R.flash, p, dir, { n: 2, speed: [0, 0.5], spread: 0.1, scale: size * big * 0.8, jitter: 0.012 });
+    if (parts.length && this.soft && this.g.time - this.flamed < 0.6) this.flash(p, light[0], 0.45, 0.045 * Math.sqrt(size), dir); else if (parts.length) {
+      this.flamed = this.g.time; if (this.soft) size *= 0.6; this.puffs(R.flash, p, dir, { n: 2, speed: [0, 0.5], spread: 0.1, scale: size * big * 0.8, jitter: 0.012 });
       for (let i = 1; i < 2 + 2 * big; i++) this.puffs(R.jet, w.copy(p).addScaledVector(dir, 0.045 * i * size * (0.7 + 0.6 * r())).clone(), dir, { n: 1, speed: [2, 5], spread: 0.1, scale: size * big * (1.1 - 0.22 * i) });
       this.puffs(R.grain, p, dir, { n: 3 + Math.floor(9 * size * r()), speed: [8, 34], spread: 0.14, scale: 0.8 });
       this.flash(p, (light[0] * big * 1000) / (60 * light[1]), light[1] / 1000, 0.045 * Math.sqrt(size), dir, parts);
@@ -341,7 +348,8 @@ export class Fx implements FxPart {
     this.shine();
     const e = this.g.engine, view = e.view, { position, quaternion } = this.g.cam, fovX = (this.g.cam.fov * Math.PI) / 180, fovY = 2 * Math.atan(Math.tan(fovX / 2) * 0.75), lines = view.lighting.height / view.overscan, shutter = view.model.sensor.shutter;
     this.sprites.mesh.visible = this.sprites.n > 0 || this.pictures < 6;
-    this.sprites.daylight = Math.min(9, Math.max(1, 1 / (760 * (view.settings?.exposure ?? 1))));
+    const open = view.settings?.exposure ?? 1; this.open = Math.max(open, this.open * Math.exp(-dt / 8));
+    this.sprites.daylight = Math.min(9, Math.max(1, 1 / (760 * open))); this.sprites.most = this.soft ? 0.7 * this.white : Infinity;
     if (this.sprites.mesh.visible) this.sprites.frame(position, quaternion, fovY, lines, shutter, dt);
     this.glassy?.frame(view, position, quaternion, fovY);
     this.bits.frame(); this.marks.frame(view.index);

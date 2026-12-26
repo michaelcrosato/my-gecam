@@ -165,7 +165,7 @@ class Shell {
     this.heads.forEach((l, i) => { l.on = live && (on || c.flashing) && has(i ? 'head_r' : 'head_l'); l.level = c.lights === 'off' && c.flashing ? 1 : 1; }); this.beam.on = live && high && (has('head_l') || has('head_r'));
     this.tail.on = live && (on || brake); this.tail.level = brake ? 8 : 1;
     // Turning mirrors behind coloured glass: a sweep, not a blink.
-    if (this.blue.length) { const on2 = c.beacon && !c.wrecked, a = time * 2 * Math.PI * 1.75; this.blue.forEach((l, i) => { l.on = on2; l.rotation.set(-0.03, (i ? -a : a) + i * 1.7, 0); }); for (const [i, k] of ['beacon_l', 'beacon_r'].entries()) { const m = this.lamps.get(k); if (m) { const s = Math.cos((i ? -a : a) + i * 1.7); set(m, on2 ? 0.05 + Math.max(0, s) ** 5 + 0.5 * Math.max(0, -s) ** 5 : 0); } } }
+    if (this.blue.length) { const on2 = c.beacon && !c.wrecked, a = time * 2 * Math.PI * this.fleet.turns; this.blue.forEach((l, i) => { l.on = on2; l.rotation.set(-0.03, (i ? -a : a) + i * 1.7, 0); }); for (const [i, k] of ['beacon_l', 'beacon_r'].entries()) { const m = this.lamps.get(k); if (m) { const s = Math.cos((i ? -a : a) + i * 1.7); set(m, on2 ? 0.05 + Math.max(0, s) ** 5 + 0.5 * Math.max(0, -s) ** 5 : 0); } } }
     if (this.seat) { const seen = seated(c), looks = mine && this.inside; this.seat.visible = seen && (this.near || c.spec.bike === true) && !this.manned; const o = this.sitter; if (o) { const m = o.mesh.material as Material, plain = (m.userData.plain ?? m) as Material, e = this.eyes()!, P = this.seat.position; o.mesh.material = !looks ? plain : own(plain, c.spec.bike ? null : o.wide);
       if (this.seat.visible) { if (this.hands) { if (mine) { P.set(e[0] + Math.max(-0.02, Math.min(0.02, b.ay * -0.0016)), e[1], e[2] + Math.max(-0.015, Math.min(0.015, b.ax * -0.0012))); this.posed = false; } if (!this.posed) o.drive(this.hands, P); this.posed = true; } else if (c.data.grips) o.ride(c.data.grips, e, b.pull); } } }
     // A camera that looks at the driver at night brings its own little lamp, as they do: or there is nothing to see but the lights behind him.
@@ -211,6 +211,8 @@ export class Fleet {
   private dots: { head: Dots; tail: Dots; brake: Dots; left: Dots; right: Dots; red: Dots; blue: Dots } | null = null;
   private beams: Lamp[] = [];
   private time = 0;
+  /** How often a second a beacon's mirrors go round; slowly for whoever wants no flashes. */
+  get turns(): number { return this.v.g.engine.flashes < 1 ? 0.5 : 1.75; }
   constructor(v: Vehicles) { this.v = v; this.limbo.position.y = AWAY; this.limbo.name = 'parked models'; const m = new MeshStandardMaterial({ roughness: 0.4, map: this.plates.texture }); m.userData.surface = { retro: 0.9 }; this.plateMat = m; }
 
   /** `look` is the model's id, for wrecks with '|rusty' and the like behind it. */
@@ -284,7 +286,7 @@ export class Fleet {
     const eye = this.v.g.engine.eye.position, blink = (this.time * 1.42) % 1 < 0.52;
     for (const c of list) {
       const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if (c.away > 420) { m.ray?.hide(); continue; } const d = c.position.distanceToSquared(eye); m.cut = c === mine && d < 36 ? 'fine' : k.rider ? (seated(c) ? 'closed' : 'open') : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
-      const on = c.lights !== 'off', live = c.powered; (m.ray ??= new RayBody(k.rays, c, c.livery ? this.liveries.mini(c.livery, c.data) : null)).update(c, m.cut, dt, (l) => { if (!live) return 0; const e = 0.3 * EMIT[l].nits; if (l === 'head') return on || c.flashing ? e * (c.lights === 'high' || c.flashing ? 1.5 : 1) * (c.broken.has('head_l') && c.broken.has('head_r') ? 0 : 1) : 0; if (l === 'tail') return e * (c.braking ? 8 : on ? 1 : 0); if (l[0] === 'i') return blink && (c.indicator === 'both' || c.indicator === (l === 'indicator_l' ? 'left' : 'right')) ? e : 0; return c.beacon && (Math.floor(this.time * 7) % 2 === 0) === (l === 'beacon_l') ? e : 0; });
+      const on = c.lights !== 'off', live = c.powered; (m.ray ??= new RayBody(k.rays, c, c.livery ? this.liveries.mini(c.livery, c.data) : null)).update(c, m.cut, dt, (l) => { if (!live) return 0; const e = 0.3 * EMIT[l].nits; if (l === 'head') return on || c.flashing ? e * (c.lights === 'high' || c.flashing ? 1.5 : 1) * (c.broken.has('head_l') && c.broken.has('head_r') ? 0 : 1) : 0; if (l === 'tail') return e * (c.braking ? 8 : on ? 1 : 0); if (l[0] === 'i') return blink && (c.indicator === 'both' || c.indicator === (l === 'indicator_l' ? 'left' : 'right')) ? e : 0; return c.beacon && (Math.floor(this.time * 4 * this.turns) % 2 === 0) === (l === 'beacon_l') ? e : 0; });
     }
   }
   private tint(p: Pool, i: number, c: Car): void { const k = this.kits.get(c.look)!, q = k.paintMap || c.livery ? [1, 1, 1] : paintOf(c.color).rgb; p.paint.instanceColor!.setXYZ(i, q[0], q[1], q[2]); p.paint.instanceColor!.needsUpdate = true; if (p.number) Numbers.dress(p.number.geometry, i, 1, c.number ?? 0, c.livery?.ink ?? '#f1eee5', c.livery?.edge ?? '#0f0f11', c.livery?.shift ?? 0); const s = p.paint.geometry.attributes.cell as InstancedBufferAttribute | undefined; if (s && c.livery) { const [u, v] = this.liveries.cell(c.livery, c.data); s.setXY(i, u, v); s.needsUpdate = true; } }
@@ -297,7 +299,7 @@ export class Fleet {
       const m = this.modes.get(c); if (!m || m.slot < 0 || (m.shell && m.shell.hidden === 0) || !c.powered) continue; const L = c.data.lamps, on = c.lights !== 'off', pair = (k: string, d: Dots, z: number) => { const a = L?.[k]; if (a?.length) d.add(c, a.length > 1 ? Math.abs(a[1][0]) : Math.max(0.3, a[0][3] / 2 - 0.1), a[0][1], a[0][2] + z * (a[0][5] / 2 + 0.03)); };
       if (on) { pair('head', D.head, -1); if (c.braking) pair(L?.brake ? 'brake' : 'tail', D.brake, 1); else pair('tail', D.tail, 1); } else if (c.braking) pair(L?.brake ? 'brake' : 'tail', D.brake, 1);
       if (blink && c.indicator !== 'off') { const p = c.data.points, w = c.plan.half - 0.12, y = p.ind_rl?.[1] ?? p.tail_l?.[1] ?? 0.7; if (c.indicator !== 'right') { D.left.one(c, -w, y, c.plan.to + 0.03); D.left.one(c, -w, y, c.plan.from - 0.03, true); } if (c.indicator !== 'left') { D.right.one(c, w, y, c.plan.to + 0.03); D.right.one(c, w, y, c.plan.from - 0.03, true); } }
-      if (c.beacon && c.data.points.beacon_l) { const f = Math.floor(this.time * 7) % 2, p = c.data.points[f ? 'beacon_l' : 'beacon_r'] ?? c.data.points.beacon_l, d = c.data.beacons === 'us' && f ? D.blue : D.red; d.one(c, p[0], p[1] + 0.05, p[2] - 0.15, true); d.one(c, p[0], p[1] + 0.05, p[2] + 0.15); }
+      if (c.beacon && c.data.points.beacon_l) { const f = Math.floor(this.time * 4 * this.turns) % 2, p = c.data.points[f ? 'beacon_l' : 'beacon_r'] ?? c.data.points.beacon_l, d = c.data.beacons === 'us' && f ? D.blue : D.red; d.one(c, p[0], p[1] + 0.05, p[2] - 0.15, true); d.one(c, p[0], p[1] + 0.05, p[2] + 0.15); }
     }
     for (const d of Object.values(D)) d.finish();
   }

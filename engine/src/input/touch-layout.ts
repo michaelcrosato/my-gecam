@@ -29,10 +29,20 @@ const WIDE: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2
 /** Portrait leaves the left half to the stick, so the last two go below instead of further in. */
 const TALL: Fan = [[0, 0, 1], [-2.05, 0.45, 0.72], [-1.5, -1.45, 0.72], [0.3, -2.05, 0.72], [-1.25, 2.1, 0.66], [0.5, 2.05, 0.66]];
 
-export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect = 4 / 3): TouchLayout {
+/** How much larger or smaller than usual the player wants his buttons. */
+export const SIZES = { small: 0.84, normal: 1, large: 1.25 } as const;
+/** `size`: larger ones shrink until nothing lies on anything else. */
+export function touchLayout(width: number, height: number, safe: Insets = { top: 0, right: 0, bottom: 0, left: 0 }, buttons = 1, aspect = 4 / 3, size = 1): TouchLayout {
+  for (let k = size; ; k -= 0.03) { const l = laid(width, height, safe, buttons, aspect, Math.max(k, Math.min(size, 1))); if (k <= 1 || !crowded(l)) return l; }
+}
+function crowded(l: TouchLayout): boolean {
+  const all = [...l.buttons, ...l.corner.slice(0, 2), l.stick], z = l.stickZone;
+  return l.buttons.some((b) => b.x - b.r < z.x + z.w && b.y + b.r > z.y) || all.some((a, i) => all.some((b, j) => j > i && Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r + 2)) || (l.kind === 'portrait' && l.buttons.some((b) => b.y - b.r < l.picture.y + l.picture.h));
+}
+function laid(width: number, height: number, safe: Insets, buttons: number, aspect: number, size: number): TouchLayout {
   needNumber('Screen width', width, 200, 10000, ' CSS px'); needNumber('Screen height', height, 200, 10000, ' CSS px');
   if (buttons < 0 || buttons > MAX_BUTTONS) throw new InputError(`${buttons} touch buttons do not fit under one thumb.`, `Keep ${MAX_BUTTONS} or fewer. Show the rest only when they matter with prompts.offer(), or let an assist do them.`);
-  let u = Math.max(34, Math.min(52, Math.min(width, height) * 0.108)); // main button radius: 42 px on a phone, at least 11 mm across
+  let u = Math.max(33.5, Math.max(34, Math.min(52, Math.min(width, height) * 0.108)) * size); // main button radius: 42 px on a phone, at least 11 mm across
   const inner = { l: safe.left, r: width - safe.right, t: safe.top, b: height - safe.bottom };
   const box = (x: number, y: number, r: number): Spot => ({ x: Math.min(inner.r - r - 8, Math.max(inner.l + r + 8, x)), y: Math.min(inner.b - r - 8, Math.max(inner.t + r + 8, y)), r });
   if (height > width) {

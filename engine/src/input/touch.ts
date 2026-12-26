@@ -1,7 +1,7 @@
 // Touch controls for phones, as an add-on: they appear when a finger touches the screen and vanish when a pad or key is used.
 import { InputError, list, nearest } from './errors.ts';
 import { icon } from './icons.ts';
-import { touchLayout } from './touch-layout.ts';
+import { SIZES, touchLayout } from './touch-layout.ts';
 import type { Insets, Spot, TouchLayout } from './touch-layout.ts';
 import type { Input } from './input.ts';
 import type { Prompts } from './prompts.ts';
@@ -27,8 +27,8 @@ export interface TouchOptions {
   /** Offers become buttons under the thumb. */
   prompts?: Prompts;
   aspect?: number;
-  /** Go fullscreen at the first tap. Default true. */
-  fullscreen?: boolean;
+  /** Go fullscreen at the first tap. Default true. A function is asked at every tap. */
+  fullscreen?: boolean | (() => boolean);
   onLayout?(l: TouchLayout): void;
 }
 interface Finger { role: 'stick' | 'look' | 'button'; x: number; y: number; x0: number; y0: number; t0: number; t: number; path: number; action?: string; drag?: boolean; el?: HTMLElement; held?: boolean }
@@ -66,7 +66,7 @@ export class Touch {
     this.probe = div('touch-probe'); this.base = div('touch-stick'); this.knob = div('touch-knob'); this.base.append(this.knob); this.offerBox = div('touch-offers');
     this.el.append(this.probe, this.base, this.offerBox);
     if (!o.stick) this.base.hidden = true;
-    if (o.run) { const r = div('touch-run'); r.innerHTML = icon('run')!; this.base.append(r); }
+    input.touch.steady = o.run ?? null; if (o.run) { const r = div('touch-run'); r.innerHTML = icon('run')!; this.base.append(r); }
     if (o.stick && input.need(o.stick, null, 'touch').type === 'axis') this.base.classList.add('flat');
     for (const x of o.buttons ?? []) { const b = typeof x === 'string' ? { action: x } : x; const el = this.button(b, 'touch-button'); this.buttons.push({ b, el }); this.el.append(el); }
     for (const a of ['pause', ...(o.corner ?? [])]) { const el = this.button({ action: a }, 'touch-button small'); this.corner.push(el); this.el.append(el); }
@@ -79,7 +79,7 @@ export class Touch {
     o.root.addEventListener('contextmenu', (e) => { if (input.device === 'touch') e.preventDefault(); }, { signal }); // long press
     window.addEventListener('popstate', () => { if (this.guarded) { this.guarded = false; input.requestPause('back'); } }, { signal });
     window.addEventListener('resize', () => this.place(), { signal }); screen.orientation?.addEventListener('change', () => this.place(), { signal });
-    this.unhook = [input.addUi((dt) => this.step(dt)), input.on('device', (d) => this.show(d === 'touch'))];
+    this.unhook = [input.addUi((dt) => this.step(dt)), input.on('device', (d) => this.show(d === 'touch')), input.on('settings', (c) => { if ('touchSide' in c || 'touchSize' in c) this.place(); })];
     this.show(input.device === 'touch'); this.place();
   }
   dispose(): void { this.off.abort(); this.unhook.forEach((f) => f()); this.releaseAll(); this.el.remove(); if (this.o.prompts) this.o.prompts.onTouch = null; }
@@ -92,6 +92,11 @@ export class Touch {
     const words = long ? `Hold: ${text}` : text, span = s.el.querySelector('span')!; if (span.textContent !== words) span.textContent = words;
     s.el.classList.toggle('long', long); s.frame = this.input.frame;
   }
+  /** The buttons lie under the left thumb. Everything here is laid out for the right one, and the whole layer is then seen as in a mirror. */
+  get mirrored(): boolean { return this.input.settings.touchSide === 'left'; }
+  /** Notch and home bar as the layout sees them: in the mirror, if there is one. */
+  room(): Insets { const s = this.safeArea(); return this.mirrored ? { ...s, left: s.right, right: s.left } : s; }
+  private across(e: PointerEvent): number { return this.mirrored ? (this.o.root.clientWidth || innerWidth) - e.clientX : e.clientX; }
   /** Notch and home bar, from env(safe-area-inset-*). */
   safeArea(): Insets { const c = getComputedStyle(this.probe); const n = (v: string): number => parseFloat(v) || 0; return { top: n(c.paddingTop), right: n(c.paddingRight), bottom: n(c.paddingBottom), left: n(c.paddingLeft) }; }
 
@@ -124,8 +129,8 @@ export class Touch {
   private place(): void {
     const { root, picture } = this.o; const w = root.clientWidth || innerWidth; const h = root.clientHeight || innerHeight;
     if (this.input.device !== 'touch') { for (const p of ['left', 'top', 'width', 'height', 'position']) picture.style.removeProperty(p); for (const k of ['x', 'w', 'b']) root.style.removeProperty(`--notes-${k}`); return; }
-    const l = touchLayout(w, h, this.safeArea(), this.buttons.length, this.o.aspect); this.layout = l;
-    this.el.dataset['kind'] = l.kind;
+    const l = touchLayout(w, h, this.room(), this.buttons.length, this.o.aspect, SIZES[this.input.settings.touchSize]); this.layout = l;
+    this.el.dataset['kind'] = l.kind; this.el.classList.toggle('mirrored', this.mirrored);
     put(picture, l.picture.x, l.picture.y, l.picture.w, l.picture.h); picture.style.position = 'absolute';
     const body = this.el.querySelector<HTMLElement>('.touch-body')!; body.style.top = l.kind === 'portrait' ? `${l.picture.y + l.picture.h}px` : '0';
     spot(this.base, l.stick); this.buttons.forEach(({ el }, i) => spot(el, l.buttons[i]!)); this.corner.forEach((el, i) => spot(el, l.corner[i]!));
@@ -137,36 +142,36 @@ export class Touch {
   private down(e: PointerEvent): void {
     if (e.pointerType === 'mouse' || this.input.mode === 'ui' || !this.el.classList.contains('on')) return;
     const target = e.target as Element; if (target.closest('[data-ui]')) return;
-    const f: Finger = { role: 'look', x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, t0: this.now, t: e.timeStamp, path: 0 };
+    const x = this.across(e), f: Finger = { role: 'look', x, y: e.clientY, x0: x, y0: e.clientY, t0: this.now, t: e.timeStamp, path: 0 };
     const b = target.closest<HTMLElement>('[data-touch]'); const l = this.layout; const z = l.stickZone;
     if (b) {
       f.role = 'button'; f.action = b.dataset['touch']!; f.drag = 'drag' in b.dataset; f.el = b; b.classList.add('down');
       if (this.input.need(f.action, null, 'touch').type === 'button') this.input.touch.press(f.action); this.input.touch.set(f.action, 1); haptic(this.input, 'tick');
-    } else if (this.o.stick && e.clientX >= z.x && e.clientX <= z.x + z.w && e.clientY >= z.y && e.clientY <= z.y + z.h && ![...this.fingers.values()].some((q) => q.role === 'stick')) {
-      f.role = 'stick'; const r = l.stick.r; const s = this.safeArea(); // the ring comes to the thumb, but stays on the screen
-      f.x0 = Math.max(s.left + r, e.clientX); f.y0 = Math.min(this.o.root.clientHeight - s.bottom - r, e.clientY); this.base.classList.add('down'); this.stick(f);
+    } else if (this.o.stick && x >= z.x && x <= z.x + z.w && e.clientY >= z.y && e.clientY <= z.y + z.h && ![...this.fingers.values()].some((q) => q.role === 'stick')) {
+      f.role = 'stick'; const r = l.stick.r; const s = this.room(); // the ring comes to the thumb, but stays on the screen
+      f.x0 = Math.max(s.left + r, x); f.y0 = Math.min(this.o.root.clientHeight - s.bottom - r, e.clientY); this.base.classList.add('down'); this.stick(f);
     }
     this.fingers.set(e.pointerId, f);
     try { this.o.root.setPointerCapture(e.pointerId); } catch { /* already lifted */ }
   }
   private move(e: PointerEvent): void {
     const f = this.fingers.get(e.pointerId); if (!f) return;
-    const dx = e.clientX - f.x; const dy = e.clientY - f.y; f.x = e.clientX; f.y = e.clientY; f.path += Math.hypot(dx, dy);
+    const x = this.across(e), way = this.mirrored ? -1 : 1, dx = x - f.x; const dy = e.clientY - f.y; f.x = x; f.y = e.clientY; f.path += Math.hypot(dx, dy);
     if (f.role === 'stick') { this.stick(f); return; }
     if (this.o.look && (f.role === 'look' || f.drag)) {
       const ms = Math.max(1, e.timeStamp - f.t); const speed = Math.hypot(dx, dy) / ms; // quick flicks turn further, slow drags stay precise
       const k = ((0.3 * Math.PI) / 180) * (1 + 0.8 * Math.min(1, Math.max(0, (speed - 0.4) / 1.2)));
-      this.input.touch.look(this.o.look, -dx * k, -dy * k);
+      this.input.touch.look(this.o.look, -dx * way * k, -dy * k);
     }
     f.t = e.timeStamp;
   }
   private up(e: PointerEvent, cancelled: boolean): void {
-    if (this.o.fullscreen !== false && e.pointerType === 'touch' && !cancelled && !document.fullscreenElement) void this.input.fullscreen(); // lifting a finger counts as a user action, touching does not
+    if ((typeof this.o.fullscreen === 'function' ? this.o.fullscreen() : this.o.fullscreen !== false) && e.pointerType === 'touch' && !cancelled && !document.fullscreenElement) void this.input.fullscreen(); // lifting a finger counts as a user action, touching does not
     // Android's back gesture starts where thumbs are. The first one opens the pause menu; a second one in a row leaves the game.
     if (!this.guarded && !cancelled && e.pointerType === 'touch') { this.guarded = true; history.pushState({ game: 'back guard' }, ''); }
     const f = this.fingers.get(e.pointerId); if (!f) return; this.fingers.delete(e.pointerId); this.release(f);
     const g = this.o.gestures; if (cancelled || f.role !== 'look' || !g || f.held) return;
-    const long = this.now - f.t0; const dx = f.x - f.x0; const dy = f.y - f.y0;
+    const long = this.now - f.t0; const dx = (f.x - f.x0) * (this.mirrored ? -1 : 1); const dy = f.y - f.y0;
     if (f.path < 12 && long < 0.25) {
       if (g.doubleTap && this.now - this.lastTap < 0.3) { this.pendingTap = 0; this.lastTap = -Infinity; this.input.touch.press(g.doubleTap); } else { this.lastTap = this.now; if (g.tap) { if (g.doubleTap) this.pendingTap = 0.3; else this.input.touch.press(g.tap); } }
     } else if (long < 0.35 && Math.hypot(dx, dy) > 45) {
@@ -180,7 +185,7 @@ export class Touch {
     const tilt = Math.min(1, Math.max(0, (Math.hypot(dx, dy) / r - 0.12) / 0.88)); const a = Math.atan2(dy, dx);
     this.base.style.left = `${f.x0 - r}px`; this.base.style.top = `${f.y0 - r}px`;
     const show = Math.min(r, Math.hypot(dx, dy)); this.knob.style.transform = `translate(${Math.cos(a) * show}px,${Math.sin(a) * show}px)`;
-    if (flat) this.input.touch.set(this.o.stick!, Math.cos(a) * tilt); else this.input.touch.vector(this.o.stick!, Math.cos(a) * tilt, -Math.sin(a) * tilt);
+    const way = this.mirrored ? -1 : 1; if (flat) this.input.touch.set(this.o.stick!, Math.cos(a) * tilt * way); else this.input.touch.vector(this.o.stick!, Math.cos(a) * tilt * way, -Math.sin(a) * tilt);
     if (this.o.run) { const run = Math.hypot(dx, dy) > r * 1.25 && -dy > Math.abs(dx) * 0.6; this.base.classList.toggle('run', run); this.input.touch.set(this.o.run, run); }
   }
   private release(f: Finger): void {
@@ -218,6 +223,7 @@ export const TOUCH_CSS = `
 .touching{touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
 .touch{position:absolute;inset:0;z-index:10;visibility:hidden;color:#eceae3;font:600 10.5px/1 system-ui,sans-serif}
 .touch.on{visibility:visible}.touch.resting{opacity:.25}
+.touch.mirrored,.touch.mirrored :is(.touch-button,.touch-offer,.rocker){scale:-1 1}
 .touch-probe{position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .touch-body{position:absolute;left:0;right:0;bottom:0}
 .touch[data-kind=portrait] .touch-body{background:linear-gradient(#25262b,#191a1e 22%,#141518);box-shadow:inset 0 1px 0 #ffffff26}

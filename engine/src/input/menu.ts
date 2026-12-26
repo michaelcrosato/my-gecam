@@ -236,34 +236,40 @@ export function sure(input: Input<any>, id: string, label: string, question: str
 // ---- ready-made settings ---------------------------------------------------------------------------------------------------
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 export type Assist = 'aim' | 'fire' | 'throttle' | 'gears';
+/** One press for on and one for off, or for as long as the button is down: for what one does for a while. The player's choice, for each of these actions. */
+function holdOrPress(input: Input<any>, names: readonly string[]): MenuItem[] {
+  return names.map((n) => ({ kind: 'choice', id: n, label: input.need(n, ['button'], 'settings').def.label ?? n, value: input.toggles(n) ? 'press' : 'hold', options: [{ value: 'hold', label: 'Hold' }, { value: 'press', label: 'Press' }], hint: 'Hold the button, or press it once for on and once more for off.', onChange: (v) => input.set({ toggles: { [n]: v === 'press' } }) }));
+}
 /**
- * Everything a player may change about the controls. Put these items in the game's own settings menu next to sound and
- * camera shake. On a phone it lists the touch settings instead, with the assists the game uses: { assists: ['aim', 'fire'] }.
- * `flying`: the player flies an aircraft, and whether it helps him now.
+ * Everything a player may change about the controls on the device he has in hand. Put these items in the game's own settings menu next to sound and
+ * camera shake, and make them anew when the device changes. On a phone with the assists the game uses: { assists: ['aim', 'fire'] }.
+ * `flying`: the player flies an aircraft, and whether it helps him now. `holds`: actions that he may hold or press: ['crouch', 'aim'].
  */
-export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[]; flying?: boolean } = {}): MenuItem[] {
-  const s = input.settings; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[]; flying?: boolean; holds?: readonly string[] } = {}): MenuItem[] {
+  const s = input.settings, { device } = input; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+  const holds = holdOrPress(input, o.holds ?? []), invert: MenuItem = { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') };
   const flight: MenuItem[] = o.flying === undefined ? [] : [{ kind: 'toggle', id: 'flyingHelp', label: 'Flying help', value: s.flyingHelp === 'game' ? o.flying : s.flyingHelp === 'on', hint: 'On: let go, and it flies on, level and safe. Off: stick and rudder as in a real one, with stalls and spins.', onChange: (v) => set('flyingHelp')(v ? 'on' : 'off') }];
-  if (input.device === 'touch') {
+  if (device === 'touch') {
     const all: Record<Assist, MenuItem> = {
       aim: { kind: 'slider', id: 'touchAim', label: 'Aim help', value: s.touchAim, min: 0, max: 1, step: 0.1, format: pct, onChange: set('touchAim') }, fire: { kind: 'toggle', id: 'touchAutoFire', label: 'Fire by itself', value: s.touchAutoFire, onChange: set('touchAutoFire') },
       throttle: { kind: 'toggle', id: 'touchAutoThrottle', label: 'Accelerate by itself', value: s.touchAutoThrottle, onChange: set('touchAutoThrottle') }, gears: { kind: 'toggle', id: 'touchAutoGears', label: 'Change gears by itself', value: s.touchAutoGears, onChange: set('touchAutoGears') },
-    };
+    }, help = (o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; });
     return [
-      { kind: 'slider', id: 'touchSensitivity', label: 'Drag speed', value: s.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: pct, onChange: set('touchSensitivity') }, { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
-      { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...(o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; }), ...flight,
+      { kind: 'slider', id: 'touchSensitivity', label: 'Drag speed', value: s.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: pct, onChange: set('touchSensitivity') }, ...help.filter((x) => x === all.aim), invert,
+      { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...flight,
+      { kind: 'choice', id: 'touchSide', label: 'Buttons', value: s.touchSide, options: [{ value: 'right', label: 'On the right' }, { value: 'left', label: 'On the left' }], onChange: set('touchSide') },
+      { kind: 'choice', id: 'touchSize', label: 'Button size', value: s.touchSize, options: [{ value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }], onChange: set('touchSize') }, ...holds, ...help.filter((x) => x !== all.aim),
     ];
   }
-  const items: MenuItem[] = [...flight,
-    { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') },
-    ...(input.actionNames().some((a) => input.typeOf(a) === 'look') ? [{ kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
-    ...(['aim', 'fire'].every((a) => input.actionNames().includes(a)) ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []),
-    { kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') },
-    { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
-    { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } },
+  const looks = input.actionNames().some((a) => input.typeOf(a) === 'look'), aims = ['aim', 'fire'].every((a) => input.actionNames().includes(a));
+  if (device === 'kbm') return [{ kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') }, invert, ...flight, ...holds];
+  return [
+    ...(looks ? [{ kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
+    ...(aims ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []), invert,
     { kind: 'slider', id: 'deadZone', label: 'Stick dead zone', value: s.deadZone, min: 0, max: 0.4, step: 0.02, format: pct, hint: 'Raise it if the view drifts on its own.', onChange: set('deadZone') },
+    { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } }, ...flight,
+    { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') }, ...holds,
   ];
-  return items;
 }
 /**
  * What a DualSense adds, for the settings: a switch for all of it, and aiming with the hands where the game's view can follow them. While 52in1 has not been told to share the controller

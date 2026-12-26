@@ -89,6 +89,7 @@ const MENUS = `
 .tabs .glyph{height:1.75em}.tabs button:has(.glyph){padding:0 .2em}
 .page{justify-content:flex-start;padding-top:calc(var(--py) + var(--u)*8.5);background:linear-gradient(90deg,#060709fa var(--px),#060709f2 calc(var(--px) + var(--pw)*.6),#06070900 calc(var(--px) + var(--pw)*1.04))}.page .menu-list{width:calc(var(--u)*108)}.page .menu-item{min-height:1.66em}#stage[data-shape=wide] .page:not(.controls):has(.menu-item:nth-child(8)) .menu-item{min-height:1.56em}#stage[data-shape=wide] .page:not(.controls):has(.menu-item:nth-child(9)) .menu-item{min-height:1.39em}#stage[data-shape=wide] .page:not(.controls):has(.menu-item:nth-child(10)) .menu-item{min-height:1.25em}.touching .page .menu-item{min-height:48px}.page .menu-hint{min-height:2.4em}
 .menu-label{white-space:nowrap}
+.refused{flex:none;font-size:max(.74em,14px);line-height:1.3;color:var(--hot);max-width:36em}
 .sheet .menu-list,.sheet .menu-hint,.sheet [data-do=select]{display:none}
 .covered .art,.covered .foot{visibility:hidden!important}.covered::before{display:none}
 .sheet .body{max-width:calc(var(--u)*100);overflow-y:auto;scrollbar-width:none;flex:0 1 auto;min-height:0}

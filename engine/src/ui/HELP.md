@@ -1,7 +1,7 @@
 # g.ui - what is written on the screen
 
 Two layers. **In the picture** (stamps, captions, speech, readings, boards) goes through the tape and is in saved clips. **Over the picture** (goal, messages, prompts, questions, all
-screens) stays sharp and is not. Title, how to play, pause, settings (camera shake down to 0 %, brightness, captions, volume, buttons), results, credits and the phone layout are there already: do not build your own. An empty text means nothing in all calls, the same as null. The title card gives way to the
+screens) stays sharp and is not. Title, how to play, pause, settings (camera shake down to 0 %, soft flashes, brightness, captions off / on / large, detail, full screen, volumes, buttons), results, credits and the phone layout are there already: do not build your own. An empty text means nothing in all calls, the same as null. The title card gives way to the
 running demo after a few seconds, with everything your game writes: let the autopilot begin with something worth watching.
 
 ```ts

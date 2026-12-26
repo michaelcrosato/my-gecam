@@ -10,7 +10,7 @@ export const presets = {
   walk: () => make({
     move: { type: 'vector', pad: 'leftStick', keys: 'WASD', label: 'Move' },
     look: { type: 'look', pad: 'rightStick', mouse: true, speed: 130, label: 'Look' },
-    run: { type: 'button', pad: 'L3', keys: 'Shift', label: 'Run' },
+    run: { type: 'button', pad: 'L3', keys: 'Shift', toggle: 'pad', label: 'Run' },
     crouch: { type: 'button', pad: 'circle', keys: ['C', 'Ctrl'], toggle: 'pad', label: 'Crouch' },
     jump: { type: 'button', pad: 'cross', keys: 'Space', label: 'Jump' },
     interact: { type: 'button', pad: 'square', keys: ['E', 'MouseLeft'], label: 'Use' },
@@ -29,7 +29,7 @@ export const presets = {
     interact: { type: 'button', pad: 'square', keys: 'F', on: { pad: 'hold' }, label: 'Use' },
     jump: { type: 'button', pad: 'cross', keys: 'Space', label: 'Jump' },
     crouch: { type: 'button', pad: 'circle', keys: ['C', 'Ctrl'], toggle: 'pad', label: 'Crouch' },
-    sprint: { type: 'button', pad: 'L3', keys: 'Shift', label: 'Sprint' },
+    sprint: { type: 'button', pad: 'L3', keys: 'Shift', toggle: 'pad', label: 'Sprint' },
     lean: { type: 'axis', pad: { minus: 'left', plus: 'right' }, keys: { minus: 'Q', plus: 'E' }, rise: 0.15, fall: 0.12, label: 'Lean' },
     melee: { type: 'button', pad: 'R3', keys: 'V', label: 'Melee' },
     grenade: { type: 'button', pad: 'R1', keys: 'G', label: 'Grenade' },
@@ -83,6 +83,6 @@ export const presets = {
     steady: { type: 'button', pad: 'circle', keys: ['C', 'Ctrl'], toggle: 'pad', label: 'Kneel' },
     light: { type: 'button', pad: 'triangle', keys: 'F', label: 'Light' },
     nightShot: { type: 'button', pad: 'square', keys: 'N', label: 'Night shot' },
-    run: { type: 'button', pad: 'L3', keys: 'Shift', label: 'Run' },
+    run: { type: 'button', pad: 'L3', keys: 'Shift', toggle: 'pad', label: 'Run' },
   }),
 } as const;

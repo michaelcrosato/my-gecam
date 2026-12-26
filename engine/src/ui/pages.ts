@@ -1,29 +1,61 @@
 import type { Session } from '../core/session.ts';
-import { dualSenseSettings, type Input, inputSettings, type MenuItem } from '../input/index.ts';
+import type { Prefs } from '../core/settings.ts';
+import { type ButtonItem, dualSenseSettings, type Input, inputSettings, type MenuItem, sure } from '../input/index.ts';
+import type { Settings as InputSettings } from '../input/index.ts';
 import type { Assist } from '../input/menu.ts';
 import { mic } from './mic.ts';
 
 export interface Page { id: string; name: string; items: MenuItem[] }
 /** What the pages may do to the running game. */
-export interface Reach { session: Session; input: Input<any>; /** Help for thumbs that means something in this game. */ assists: readonly Assist[]; /** He flies an aircraft, and it helps him now. */ flying?: boolean; changeButtons(): void; /** Something changed by itself: draw the page again. */ repaint(): void }
+export interface Reach {
+  session: Session; input: Input<any>;
+  /** Help for thumbs that means something in this game. */ assists: readonly Assist[];
+  /** He flies an aircraft, and it helps him now. */ flying?: boolean;
+  /** What he does for a while in this game, and may hold or press: crouching, aiming, running. */ holds: readonly string[];
+  /** Another list, with every button. */ changeButtons(): void;
+  /** Full screen, or back out of it. */ whole(on: boolean): void;
+  /** Something changed by itself: draw the page again, or, with `anew`, make it again. */ repaint(anew?: boolean): void;
+}
 
 const share = (v: number): string => `${Math.round(v * 100)}%`;
+/** More rows do not fit on a page that is read from the sofa. */
+const MOST = 8;
+/** Which of the controls' rows go to a page of their own when all of them do not fit on one. */
+const BUTTONS = ['glyphs', 'crouch', 'steady', 'aim', 'run', 'sprint', 'touchSide', 'touchSize', 'touchAutoFire', 'touchAutoThrottle', 'touchAutoGears'];
+const SOUND = ['volume', 'music', 'effects', 'voices', 'microphone'] as const, PICTURE = ['shake', 'flashes', 'brightness', 'captions', 'detail'] as const;
 
-/** Settings in short pages. Pages without anything to set on this device are left out. */
+/** Settings in short pages, for the device in hand. The last row of each puts everything on it back to normal. */
 export function pagesOf(r: Reach): Page[] {
-  const { session: s, input } = r, p = s.settings.value, touch = input.device === 'touch';
+  const { session: s, input } = r, p = s.settings.value, touch = input.device === 'touch', word = (value: string, label: string) => ({ value, label });
+  const put = <K extends keyof Prefs>(k: K) => (v: unknown): void => { s.settings.set(k, v as Prefs[K]); };
   const picture: MenuItem[] = [
     { kind: 'slider', id: 'shake', label: 'Camera shake', value: p.shake, min: 0, max: 1, step: 0.1, format: share, hint: 'How much the hand or the car moves the picture.', onChange: (v) => { s.settings.set('shake', v); applyShake(s, v); } },
-    { kind: 'slider', id: 'brightness', label: 'Brightness', value: p.brightness, min: 0.6, max: 1.6, step: 0.1, format: share, hint: 'Raise it until you can just see into the dark corners.', onChange: (v) => s.settings.set('brightness', v) },
-    { kind: 'toggle', id: 'captions', label: 'Captions', value: p.subtitles, hint: 'Speech in writing, as a television shows it.', onChange: (v) => s.settings.set('subtitles', v) },
+    { kind: 'choice', id: 'flashes', label: 'Flashes', value: p.flashes, options: [word('full', 'Full'), word('soft', 'Soft')], hint: 'Soft: shots, lightning and beacons come and go gently, for eyes that cannot bear flashes.', onChange: put('flashes') },
+    { kind: 'slider', id: 'brightness', label: 'Brightness', value: p.brightness, min: 0.6, max: 1.6, step: 0.1, format: share, hint: 'Raise it until you can just see into the dark corners.', onChange: put('brightness') },
+    { kind: 'choice', id: 'captions', label: 'Captions', value: p.captions, options: [word('off', 'Off'), word('on', 'On'), word('large', 'Large')], hint: 'Speech in writing, as a television shows it.', onChange: put('captions') },
+    ...(s.engine.software ? [] : [{ kind: 'choice', id: 'detail', label: 'Detail', value: p.detail, options: [word('auto', 'Automatic'), word('full', 'Full'), word('light', 'Light')], hint: 'Light runs smoothly on weaker machines. Counts from the next run on.', onChange: put('detail') } as MenuItem]),
+    ...(document.fullscreenEnabled ? [{ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: r.whole } as MenuItem] : []),
   ];
-  if (!touch && document.fullscreenEnabled) picture.push({ kind: 'toggle', id: 'fullscreen', label: 'Full screen', value: !!document.fullscreenElement, onChange: (v) => void (v ? input.fullscreen() : document.exitFullscreen().catch(() => undefined)) });
-  const sound: MenuItem[] = ([['volume', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']] as const).map(([id, label]) => ({ kind: 'slider', id, label, value: p[id], min: 0, max: 1, step: 0.1, format: share, onChange: (v) => s.settings.set(id, v) }));
-  const controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying }), extras: MenuItem[] = touch ? [] : dualSenseSettings(input);
-  if (!touch) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
-  if (extras.length) input.dualsense.onChange = r.repaint;
+  const sound: MenuItem[] = ([['volume', 'Volume'], ['music', 'Music'], ['effects', 'Effects'], ['voices', 'Voices']] as const).map(([id, label]) => ({ kind: 'slider', id, label, value: p[id], min: 0, max: 1, step: 0.1, format: share, onChange: put(id) }));
   if (mic.wanted) sound.push({ kind: 'toggle', id: 'microphone', label: 'Microphone', value: mic.chosen, hint: mic.muted ? 'Muted on the controller.' : 'The game hears how loud you are. Nothing is recorded or sent.', locked: mic.problem || undefined, onChange: (v) => { mic.chosen = v; s.settings.set('microphone', v); } });
-  return [{ id: 'picture', name: 'Picture', items: picture }, { id: 'sound', name: 'Sound', items: sound }, { id: 'controls', name: 'Controls', items: controls }, ...(extras.length ? [{ id: 'extras', name: 'Extras', items: extras }] : [])];
+
+  const controls = inputSettings(input, { ...(touch ? { assists: r.assists } : {}), flying: r.flying, holds: touch ? r.holds.filter((n) => input.touch.steady !== n) : r.holds });
+  if (!touch) controls.push({ id: 'buttons', label: 'Change buttons', onSelect: r.changeButtons });
+  // The extras of a DualSense where one is in hand; or where the page itself would open it, for which it needs a click.
+  const ds = input.dualsense, extras: MenuItem[] = !touch && (ds.asks || ds.on || (input.device === 'pad' && input.pad?.brand === 'playstation')) ? dualSenseSettings(input) : [];
+  ds.onChange = () => r.repaint(true);
+
+  const back = (items: MenuItem[], names: readonly (keyof Prefs)[], own: readonly string[] = []): MenuItem[] => {
+    const mine = own.filter((n) => !r.holds.includes(n)) as (keyof InputSettings)[], held = own.filter((n) => r.holds.includes(n)), usual = (): boolean => names.every((k) => s.settings.value[k] === s.settings.start[k]) && input.usual(mine, held);
+    const row: ButtonItem = sure(input, 'normal', 'Back to normal', 'Back to normal? Press again', () => { s.settings.reset(names); input.reset(mine, held); if (names.includes('shake')) applyShake(s, s.settings.value.shake); if (names.includes('microphone')) mic.chosen = s.settings.value.microphone; r.repaint(true); });
+    row.disabled = usual(); for (const i of items as { kind?: string; onChange?: (v: never) => void }[]) if (i.kind) { const change = i.onChange; i.onChange = (v) => { change?.(v); row.disabled = usual(); }; }
+    return items.some((i) => i.kind && !i.locked) ? [...items, row] : items;
+  }, ids = (items: readonly MenuItem[]): string[] => items.filter((i) => i.kind).map((i) => i.id);
+  const page = (id: string, name: string, items: MenuItem[]): Page => ({ id, name, items: back(items, [], ids(items)) }), first = controls.filter((i) => !BUTTONS.includes(i.id) && i.id !== 'buttons'), rest = controls.filter((i) => !first.includes(i));
+  return [
+    { id: 'picture', name: 'Picture', items: back(picture, PICTURE) }, { id: 'sound', name: 'Sound', items: back(sound, mic.wanted ? SOUND : SOUND.slice(0, 4)) },
+    ...(controls.length < MOST ? [page('controls', 'Controls', controls)] : [page('controls', 'Controls', first), page('buttons', 'Buttons', rest)]), ...(extras.length ? [page('extras', 'DualSense', extras)] : []),
+  ];
 }
 
 /** The hand that holds the camera changes at once, also in a run that is on. */

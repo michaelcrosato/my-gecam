@@ -88,8 +88,8 @@ export class Hud {
   dev = false;
   /** 'most': nothing but what the camera itself writes. For films of the game, and for whoever wants to look. */
   bare: 'most' | null = null;
-  /** The player's choice: closed captions on or off. */
-  captions = true;
+  /** The player's choice: closed captions off, on, or a third larger. */
+  captions: 'off' | 'on' | 'large' = 'on';
   /** Set by the screens: a question must not keep the player from pausing. */
   onPause: (() => void) | null = null;
   onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined;
@@ -124,7 +124,7 @@ export class Hud {
     this.box = b; this.shape = shape; this.dirty = true;
     const s = this.stage.style, set = (k: string, v: number): void => s.setProperty(k, `${v}px`);
     set('--px', b.x); set('--py', b.y); set('--pw', b.w); set('--ph', b.h); set('--u', b.h / 100);
-    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x - (this.touch?.safeArea().left ?? 0) >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
+    this.stage.dataset['shape'] = shape; this.stage.dataset['bars'] = b.x - (this.touch?.room().left ?? 0) >= 130 ? 'wide' : 'narrow'; this.stage.dataset['deck'] = shape === 'portrait' && (this.stage.clientHeight || innerHeight) - b.y - b.h < 430 ? 'short' : 'long';
   }
   // ---- where everything stands ----------------------------------------------------------------------------------------
   /** Something here has come, gone or changed its size since everything was arranged last. */
@@ -133,7 +133,7 @@ export class Hud {
   changed(): boolean {
     const was = (this.dirty ||= !this.alone && this.over.grown); if (!was) return false;
     this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage } = this;
-    if (box.w) this.over.fresh({ box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.safeArea().left ?? 0, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
+    if (box.w) this.over.fresh({ box, shape, w: stage.clientWidth || innerWidth, h: stage.clientHeight || innerHeight, notch: this.touch?.room().left ?? 0, mirrored: !!this.touch?.mirrored, thumbs: this.fixed.filter((r) => r.what === 'thumb'), edges }, this.messages.length);
     return true;
   }
   /** How often that has been. */

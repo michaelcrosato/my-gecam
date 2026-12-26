@@ -64,14 +64,14 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
   });
 
   test('every setting does something at once and is remembered', async () => {
-    const h = await open(), S = () => h.eval(() => { const s = (globalThis as any).__gecamSession, v = s.settings.value, i = s.screens.input.settings; return { shake: v.shake, holder: s.run.cam.holder.shake, brightness: v.brightness, subtitles: v.subtitles, hud: s.screens.hud.captions, volume: v.volume, glyphs: i.glyphs, invert: i.invertY }; });
+    const h = await open(), S = () => h.eval(() => { const s = (globalThis as any).__gecamSession, v = s.settings.value, i = s.screens.input.settings; return { shake: v.shake, holder: s.run.cam.holder.shake, brightness: v.brightness, captions: v.captions, hud: s.screens.hud.captions, volume: v.volume, invert: i.invertY }; });
     /** All of them at every step: a key that moved the wrong one shows up at once. */
     const want: Record<string, unknown> = { ...(await S()) }, now = async (change: Record<string, unknown>, what: string) => { Object.assign(want, change); await h.becomes(S, want, what); };
     await h.click('[data-id=settings]'); await h.see('.p-picture');
     for (let i = 1; i <= 4; i++) { await h.key('ArrowLeft'); const shake = +(1 - i / 10).toFixed(1); await now({ shake, holder: shake }, 'the slider, and the hand that holds the camera'); }
-    await h.key('ArrowDown'); await h.key('ArrowRight'); await h.key('ArrowRight'); await now({ brightness: 1.2 }, 'two steps brighter'); assert.match(await h.eval(() => document.querySelector<HTMLElement>('#picture')!.style.filter), /gc-bright/); await h.key('ArrowDown'); await h.key('Enter'); await now({ subtitles: false, hud: false }, 'captions off');
+    await h.key('ArrowDown'); await h.key('ArrowDown'); await h.key('ArrowRight'); await h.key('ArrowRight'); await now({ brightness: 1.2 }, 'two steps brighter'); assert.match(await h.eval(() => document.querySelector<HTMLElement>('#picture')!.style.filter), /gc-bright/); await h.key('ArrowDown'); await h.key('ArrowLeft'); await now({ captions: 'off', hud: 'off' }, 'captions off');
     await h.key('KeyE'); const t = await h.see('.p-sound [data-id=volume] .menu-track'); await h.p.mouseMove(t.x, t.y); await h.p.mouseDown(); await h.p.mouseMove(t.l + t.w * 0.3, t.y); await h.p.mouseUp(); await now({ volume: 0.3 }, 'dragging the slider with the mouse');
-    await h.click('[data-page=controls]'); await h.see('.p-controls'); await h.key('ArrowRight'); await now({ glyphs: 'xbox' }, 'other pictures for the buttons'); await h.click('[data-id=invertY]'); await now({ invert: true }, 'up is down');
+    await h.click('[data-page=controls]'); await h.see('.p-controls'); await h.click('[data-id=invertY]'); await now({ invert: true }, 'up is down');
     await h.click('[data-id=buttons]'); await h.see('.controls'); await h.key('Escape'); await h.see('.p-controls'); await h.key('Escape'); await h.becomes(h.focus, 'settings');
     await h.p.goto(await h.eval(() => location.href), { timeout: 120000 }); await h.until('title'); await now({}, 'all of it is still there on the next visit'); await h.close();
   });
@@ -223,7 +223,7 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
   test('nothing hangs over the edge on any screen shape', async () => {
     for (const shape of Object.keys(SHAPES) as (keyof typeof SHAPES)[]) {
       const h = await open(shape, { title: 'THE LONGEST NIGHT OF THE LAST SUMMER', subtitle: 'Found in a car near Garrett County' });
-      const outside = () => h.eval(() => [...document.querySelectorAll('.screens .menu:not(.behind) .menu-item, .screens .menu:not(.behind) h2, .screens .art h1 .row, .tabs button, .menu-help button')].filter((e) => { if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || e.closest('.behind, .covered')) return false; const r = e.getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1; }).map((e) => (e.textContent ?? '').trim()));
+      const outside = () => h.eval(() => [...document.querySelectorAll('.screens .menu:not(.behind) .menu-item, .screens .menu:not(.behind) h2, .screens .art h1 .row, .tabs button, .menu-help button')].filter((e) => { if (!e.getClientRects().length || getComputedStyle(e).visibility === 'hidden' || e.closest('.behind, .covered')) return false; const list = e.closest('.menu-list'), rolls = list && list.scrollHeight > list.clientHeight + 1 && getComputedStyle(list).overflowY === 'auto' && list.clientHeight > 150, r = (rolls ? list : e).getBoundingClientRect(); return r.left < -1 || r.right > innerWidth + 1 || r.top < -1 || r.bottom > innerHeight + 1; }).map((e) => (e.textContent ?? '').trim())); // on a short phone a finger rolls the list on
       await h.becomes(outside, [], `title, ${shape}`);
       for (const page of ['picture', 'sound', 'controls']) { await h.eval((at: string) => { const s = (globalThis as any).__gecamSession.screens; while (s.stack.length > 1) s.stack.at(-1).close(); s.settings(at); }, page); await h.see(`.p-${page}`); await h.becomes(outside, [], `${page}, ${shape}`); }
       await h.close();

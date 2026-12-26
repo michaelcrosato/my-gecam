@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MenuModel, Repeater, neighbour } from '../engine/src/input/menu.ts';
 import type { MenuItem } from '../engine/src/input/menu.ts';
-import { MAX_BUTTONS, OFFER_HEIGHT, fitPicture, touchLayout } from '../engine/src/input/touch-layout.ts';
+import { MAX_BUTTONS, OFFER_HEIGHT, SIZES, fitPicture, touchLayout } from '../engine/src/input/touch-layout.ts';
 import type { Spot } from '../engine/src/input/touch-layout.ts';
 import { AimAssist, AutoFire, AutoGears, aimedAt, autoThrottle, cornerLimit } from '../engine/src/input/assists.ts';
 import { DeviceTracker } from '../engine/src/input/tracker.ts';
@@ -51,8 +51,8 @@ const SCREENS: [string, number, number, any][] = [
   ['tablet', 1180, 820, { top: 24, right: 0, bottom: 20, left: 0 }], ['tablet portrait', 820, 1180, { top: 24, right: 0, bottom: 20, left: 0 }], ['full HD touch', 1920, 1080, { top: 0, right: 0, bottom: 0, left: 0 }], ['foldable', 720, 748, { top: 0, right: 0, bottom: 0, left: 0 }],
 ];
 test('touch layouts: inside the safe area, nothing overlaps, big enough for a thumb, on every screen', () => {
-  for (const [name, w, h, safe] of SCREENS) for (let n = 1; n <= MAX_BUTTONS; n++) {
-    const l = touchLayout(w, h, safe, n); const at = `${name}, ${n} buttons`;
+  for (const [name, w, h, safe] of SCREENS) for (const size of Object.values(SIZES)) for (let n = 1; n <= MAX_BUTTONS; n++) {
+    const l = touchLayout(w, h, safe, n, undefined, size); const at = `${name}, ${n} buttons, size ${size}`, usual = touchLayout(w, h, safe, n); if (size > 1) assert.ok(l.buttons[0]!.r >= usual.buttons[0]!.r, at); if (size > 1 && Math.min(w, h) > 800) assert.ok(l.buttons[0]!.r > usual.buttons[0]!.r * 1.2, `${at}: there is room for large ones here`); if (size < 1) assert.ok(l.buttons[0]!.r <= usual.buttons[0]!.r, at);
     near(l.picture.w / l.picture.h, 4 / 3, 1e-6, at); assert.ok(l.picture.w <= w + 0.01 && l.picture.h <= h + 0.01, at);
     if (l.kind === 'portrait') { assert.ok(l.picture.y >= safe.top); assert.ok(l.buttons.every((b) => b.y - b.r >= l.picture.y + l.picture.h - 1), `${at}: a button covers the picture`); }
     const spots: [string, Spot][] = [...l.buttons.map((b, i) => [`button ${i}`, b] as [string, Spot]), ...l.corner.slice(0, 2).map((b, i) => [`corner ${i}`, b] as [string, Spot]), ['stick', l.stick]];

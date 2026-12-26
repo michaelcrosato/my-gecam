@@ -5,7 +5,7 @@ import type { Session } from '../core/session.ts';
 import { type BannerColor, bannerLength, bannerPhase, paintBanner, placeBanner, type Placed } from './banner.ts';
 import { type Board, type BoardLook, lookFor, paintBoard, readBoard, speedWide } from './board.ts';
 import { captionLength, captionPhase, type CaptionStyle, paintCaption, placeCaption, type Plate } from './captions.ts';
-import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, spokenOnly, type Spread, spreadOf } from './cues.ts';
+import { cueHeight, cueReach, Cues, DECODED, paintCues, paintSubtitles, PRINT, PRINTED, printHeight, spokenOnly, type Spread, spreadOf } from './cues.ts';
 import { badRange, GAUGE_PITCH, type GaugeSpec, Jumps, MOST, ofCamera, paintGauge, paintRaceGauge, RACE_PITCH, raceLabel, type Range, type Reading, reading } from './gauges.ts';
 import { mic } from './mic.ts';
 import { checkActions, Hud } from './hud.ts';
@@ -86,7 +86,7 @@ export class Ui implements UiPart {
   private rowKey = '';
   private dark = false;
   private sign: string | null = null;
-  private spoken = true;
+  private spoken: Hud['captions'] = 'on';
   private tried = false;
   private bare: 'most' | null = null;
   private stale = true;
@@ -201,7 +201,7 @@ export class Ui implements UiPart {
     if (typeof text !== 'string') fail('ui.subtitle', `the text is ${typeof text}`, "g.ui.subtitle('Did you hear that?', { who: 'Owen' }).");
     const { person, ...v } = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?', person: 'any?' });
     const said = spokenOnly(text);
-    this.cues.columns = this.spread.columns; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
+    this.cues.columns = this.spread.columns; this.cues.large = this.spread.large; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }
   gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number } = {}): void {
     const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number }, at = this.gauges.findIndex((x) => x.id === id);
@@ -258,13 +258,13 @@ export class Ui implements UiPart {
     if (this.title) { const p = captionPhase(this.title.style, this.title.t, this.title.length); if (p !== this.title.phase) { this.title.phase = p; this.stale = true; } }
     if (this.shout) { const p = bannerPhase(this.net ? 'network' : this.look.style, this.shout.t, this.shout.length); if (p !== this.shout.phase) { this.shout.phase = p; this.stale = true; } }
     if (this.cues.version !== this.seenCues) { this.seenCues = this.cues.version; this.stale = true; }
-    if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.dev !== this.tried || this.hud.bare !== this.bare) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.tried = this.hud.dev; this.bare = this.hud.bare; this.stale = true; }
+    if (this.hud.sign !== this.sign || this.hud.captions !== this.spoken || this.hud.dev !== this.tried || this.hud.bare !== this.bare) { this.sign = this.hud.sign; this.spoken = this.hud.captions; this.spread = this.widest(); this.tried = this.hud.dev; this.bare = this.hud.bare; this.stale = true; }
     if (this.reader.open && (this.sign || g.over)) this.reader.away();
     this.reader.frame();
     const { reader, sheet } = this, paper = reader.up && !this.sign;
     if (paper !== this.held) { this.held = paper; this.stale = true; }
     if (this.inset()) this.stale = true;
-    if (this.hud.changed()) { this.stale = true; this.comes ||= this.hud.came; this.hud.came = false; const { left, right } = this.hud.edges; this.spread = spreadOf(this.film, left, right); }
+    if (this.hud.changed()) { this.stale = true; this.comes ||= this.hud.came; this.hud.came = false; this.spread = this.widest(); }
     const own = this.sign ? null : this.own; // a game's own writing steps back under a title as well
     let drawn = false;
     if (own) {
@@ -284,6 +284,7 @@ export class Ui implements UiPart {
   private drawnAt = '';
   /** Where speech stands from left to right: the whole width, or on a narrow phone what the thumbs leave of it. */
   private spread: Spread = spreadOf(false);
+  private widest(): Spread { const { left, right } = this.hud.edges; return spreadOf(this.film, left, right, this.hud.captions === 'large'); }
   /** Where the words that are up now have begun. They stay there, whatever comes up beside them. */
   private said: Spread = this.spread;
   end(): void { this.reader.drop(); this.sheet.draw(() => undefined); this.sheet.blank(); this.sheet.send(false); this.hud.clear(); }
@@ -369,7 +370,7 @@ export class Ui implements UiPart {
     const { film, net, held, second } = this, { rows } = this.cues, hard = !!back.own, board = back.board || held ? null : this.boardNow, title = back.name || held ? null : this.title, gauges = back.gauges || held ? [] : this.gauges.filter((x) => !x.mute); // while a sheet is read, only date and speech at its foot stay
     /** What this costs: everything that has to be left out has its price. */
     let lost = held ? 0 : (this.boardNow && !board ? LOST.board : 0) + (this.title && !title ? LOST.name : 0) + (gauges.length ? 0 : LOST.gauge * this.gauges.filter((x) => !x.mute).length) + (hard && this.sheet.steady.length ? LOST.own : 0);
-    const cockpit = this.cockpit && !held, head = cockpit ? PRINT.top + PRINT.high + 9 : EDGE.top, foot = H - 40, says = this.hud.captions && !!this.cues.version, speaks = says && rows.length > 0;
+    const cockpit = this.cockpit && !held, head = cockpit ? PRINT.top + printHeight(this.spread.large) + 5 : EDGE.top, foot = H - 40, says = this.hud.captions !== 'off' && !!this.cues.version, speaks = says && rows.length > 0;
     if (this.sheet.steady.length) room.taken.push(...this.sheet.steady);
     if (second) room.taken.push(second);
     room.taken.push(...this.hud.fixed);
@@ -407,7 +408,7 @@ export class Ui implements UiPart {
     const { edges } = this.hud, end = Math.min(W - 40, edges.right), from = Math.max(40, edges.left), car = this.boardLook === 'race';
     let line: number | null = null, stop = end; // where the speed stands
     // A sports network keeps the foot of the picture free for closed captions once somebody has spoken: sign and speed stand above them.
-    const base = says ? foot - cueHeight(2) - AIR - 2 : H - 36, bug = net && !held && !title && !(board?.replay && !this.look.letters) ? room.rise(end - 190, end, 27, base, 200) : null; // without letters it says LIVE, which a replay is not
+    const base = says ? foot - cueHeight(2, this.spread.large) - AIR - 2 : H - 36, bug = net && !held && !title && !(board?.replay && !this.look.letters) ? room.rise(end - 190, end, 27, base, 200) : null; // without letters it says LIVE, which a replay is not
     if (bug !== null) { paintBug(c, this.look.letters, bug - 6, end - 2); room.take('bug', end - 190, bug - 27, end, bug); }
     if (board && board.speed !== undefined && !board.replay && (car || !title)) { // in the right corner, else in the left one, else above what has both
       const wide = speedWide(c, board, this.boardLook), high = car ? 60 : 46, at = car ? 442 : base, free = (x1: number): boolean => room.free({ x0: x1 - wide, x1, y0: at - high, y1: at });
@@ -415,7 +416,7 @@ export class Ui implements UiPart {
       if (line === null) lost += 1; else { room.take('speed', stop - wide, line - high, stop, line); line -= car ? 8 : 4; }
     }
     // Where people speak at all, their place is kept free, or everything else would hop about between two sentences. In a film it is below the names, whether anybody speaks or not.
-    const spread = speaks ? this.said : this.spread, box = { x0: spread.from, x1: spread.to }, mid = (box.x0 + box.x1) / 2, tall = film ? PRINT.high + 4 : cueHeight(2);
+    const spread = speaks ? this.said : this.spread, box = { x0: spread.from, x1: spread.to }, mid = (box.x0 + box.x1) / 2, { large } = spread, tall = film ? printHeight(large) : cueHeight(2, large);
     let speech = cockpit ? (room.sink(box.x0, box.x1, tall, PRINT.top, 220, { hard }) ?? PRINT.top) + tall : film ? room.rise(box.x0, box.x1, tall, PRINT.bottom + 4, 150, { hard }) : null;
     if (film && speech !== null) room.take(speaks ? 'speech' : 'place', box.x0, speech - tall, box.x1, speech, !speaks);
     if (title) {
@@ -423,8 +424,8 @@ export class Ui implements UiPart {
       if (!title.at || !room.free(title.at, 0) || title.at.sub !== !!text.sub) title.at = placeCaption(title.style, text, room, foot, 130, hard, this.hud.edges);
       if (title.at) { paintCaption(c, title.at, title.phase); room.take('name', title.at.x0, title.at.y0, title.at.x1, title.at.y1); if (title.sub && !title.at.sub) lost += LOST.line; } else lost += LOST.name;
     }
-    if (!film) { speech = room.rise(box.x0, box.x1, tall, foot, 84, { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, 24, { hard: true }); if (speaks) { const at = cueReach(rows, mid); if (speech !== null) room.take('speech', at.from, speech - cueHeight(rows.length), at.to, speech); } }
-    if (speaks) { if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, spread, cockpit); else paintCues(c, rows, speech, mid); }
+    if (!film) { speech = room.rise(box.x0, box.x1, tall, foot, 84, { hard, air: AIR + 2 }) ?? room.rise(box.x0, box.x1, tall, foot, 24, { hard: true }); if (speaks) { const at = cueReach(rows, mid, large); if (speech !== null) room.take('speech', at.from, speech - cueHeight(rows.length, large), at.to, speech); } }
+    if (speaks) { if (speech === null) lost += LOST.speech; else if (film) paintSubtitles(c, rows, this.cues.aside, cockpit ? speech - tall - PRINT.top : speech - 4, spread, cockpit, large); else paintCues(c, rows, speech, mid, large); }
 
     // ---- the top: laps, places, running order, readings, one under the other in two columns
     const side = (right: boolean): { x0: number; x1: number } => (right ? { x0: W - 240, x1: W - 40 } : { x0: 40, x1: 240 });

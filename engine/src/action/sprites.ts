@@ -73,6 +73,8 @@ export class Sprites {
   private seen = false;
   /** Flames are as good as invisible in sunlight, but not on tape, whose highlights are pressed together: this much brighter. */
   daylight = 1;
+  /** Nothing that flares up is brighter than this, in cd/m2: for players who want no flashes. */
+  most = Infinity;
   /** Drops what no longer fits instead of growing: the oldest puffs of a storm of them are not missed. */
   get full(): boolean { return this.n >= MAX - 8; }
 
@@ -186,7 +188,7 @@ export class Sprites {
     const n = this.n, f = this.f, data = this.buffer.array as Float32Array, { key, order, bins } = this;
     const mx = (eye.x - this.last.x) / Math.max(dt, 1e-3), my = (eye.y - this.last.y) / Math.max(dt, 1e-3), mz = (eye.z - this.last.z) / Math.max(dt, 1e-3), jump = !this.seen || mx * mx + my * my + mz * mz > 40000, cx = jump ? 0 : mx, cy = jump ? 0 : my, cz = jump ? 0 : mz;
     this.last.copy(eye); this.seen = true;
-    const d = look.set(0, 0, -1).applyQuaternion(turn), dx = d.x, dy = d.y, dz = d.z, ex = eye.x, ey = eye.y, ez = eye.z, fade = this.fade, wide = this.wide, daylight = this.daylight;
+    const d = look.set(0, 0, -1).applyQuaternion(turn), dx = d.x, dy = d.y, dz = d.z, ex = eye.x, ey = eye.y, ez = eye.z, fade = this.fade, wide = this.wide, daylight = this.daylight, most = this.most;
     const [px, py, pz, vx, vy, vz, age, life, from, to, rot, , cover, red, green, blue, glows, cool, , , , , kind, cell, , floor, bounce] = f;
     bins.fill(0);
     let m = 0;
@@ -207,8 +209,8 @@ export class Sprites {
       if (strip < 0) {
         const x = (vx[i] - cx) * shutter, y = (vy[i] - cy) * shutter, z = (vz[i] - cz) * shutter; data[o + 4] = x; data[o + 5] = y; data[o + 6] = z;
         // A spark is a bright speck, not a bright line: it spends only a moment of the exposure at each point of its way.
-        if (glow > 0) glow *= (size * 2) / (size * 2 + Math.sqrt(x * x + y * y + z * z));
-      } else data[o + 4] = data[o + 5] = data[o + 6] = 0;
+        if (glow > 0) glow = Math.min(most, glow * (size * 2) / (size * 2 + Math.sqrt(x * x + y * y + z * z)));
+      } else { data[o + 4] = data[o + 5] = data[o + 6] = 0; if (!up && glow > most) glow = most; }
       data[o + 7] = rot[i];
       data[o + 8] = red[i]; data[o + 9] = green[i]; data[o + 10] = blue[i]; data[o + 11] = show > 0 ? cover[i] * show : 0;
       data[o + 12] = cell[i]; data[o + 13] = strip; data[o + 14] = glow; data[o + 15] = strip < 0 ? 1 : wide[strip];

@@ -30,7 +30,8 @@ right picture: `g.ui.tell('Hold {crouch} to hide')`. In autopilot() press action
 for the view): 'Hold {throttle+}, then pull {stick.back}' reads W and the upper arrow on a keyboard, R2 and the stick with an arrow on a pad. Pulled back, an aircraft's nose rises, and so it does with that key.
 
 **A phone** shows the buttons your game reads and none that would do nothing: Jump only after `g.player.walk({ jump: true })`, Grenade only while he carries one, gear and flaps only where the aircraft has them.
-**Settings** has all that players want to change: buttons, speeds, vibration, camera shake from 100 down to 0 %, brightness, captions, volume, and Flying help on / off where they fly: their choice goes before `assist` on the aircraft.
+**Settings** has all that players want to change, for the device in hand: buttons, speeds, vibration, hold or press for crouching, aiming and running, a phone's buttons on the left or larger, camera shake, flashes, captions, volumes, and
+Flying help on / off where they fly: their choice goes before `assist` on the aircraft. "Back to normal" on each page goes back to what a player starts with.
 
 **On foot and at the wheel in one game**: one of walk, shooter, camera and one of drive, fly.
 ```ts
