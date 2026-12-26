@@ -120,6 +120,8 @@ const NORM: Record<string, string> = {
 };
 const MUTTER = ['Where did he go?', 'Dale? Dale! He does this.', 'I had him. I had him a second ago.', "I think he's behind the shed."];
 
+/** Is half of him in anybody's picture, where a tree has his face? He counts as well: whoever sees him and shouts is right. */
+const half = (g: Game, him: { joint(name: any): THREE.Object3D; object: THREE.Object3D }, men: readonly { object: THREE.Object3D }[]) => { const parts = (['chest', 'hips', 'leftUpperArm', 'rightUpperArm'] as const).map((j) => him.joint(j).getWorldPosition(new THREE.Vector3())), not = [him, him.object, ...men, ...men.map((m) => m.object), ...g.players]; return there(g).some((p) => parts.filter((q) => p.cam.inFrame(q, { seen: false }) && g.world.sees(p.cam.position, q, not)).length > 1); };
 /** Between all who play: alone it is where he stands. */
 const middle = (g: Game) => { const all = there(g); return all.reduce((v, p) => v.add(p.position), new THREE.Vector3()).divideScalar(all.length); };
 /** Who still plays: somebody may leave a round. */
@@ -789,7 +791,7 @@ export default game({
       const open = (q: THREE.Vector3, air: number) => !woods.trees.some((w) => Math.hypot(w.position.x - q.x, w.position.z - q.z) < w.radius + air);
       for (const far of [7.5, 9.5, 6]) for (let i = 0; i < 12; i++) for (const off of [0.24, -0.24]) {
         const to = new THREE.Vector3(0, 0, 1).applyAxisAngle(up, from + (i * Math.PI) / 6), q = me.clone().addScaledVector(to, far), lens = high(me.clone().addScaledVector(to.clone().applyAxisAngle(up, off), -3.2), 1.5);
-        if (!open(q, 0.75) || !open(lens, 0.6) || !g.world.sees(lens, high(me, 1.5)) || ![[0, 1], [0, 1.7], [0.38, 1.3], [-0.38, 1.3]].every(([k, y]) => g.world.sees(lens, high(q.clone().add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(k!)), y!))) || (two && g.cam.maySee(high(q, 1.2)))) continue;
+        if (!open(q, 0.75) || !open(lens, 0.6) || !g.world.sees(lens, high(me, 1.5)) || ![[0, 1], [0, 1.7], [0, 2.2], [0.2, 1.5], [-0.2, 1.5], [0.4, 1.3], [-0.4, 1.3]].every(([k, y]) => g.world.sees(lens, high(q.clone().add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(k!)), y!))) || (two && g.cam.maySee(high(q, 1.2)))) continue;
         s.ape?.leave(); foot.peace(); put(foot, [q.x, q.z]); foot.heading = (Math.atan2(-to.x, to.z) * 180) / Math.PI; foot.crouch = false; foot.object.visible = s.walks = true; s.insert = 'man';
         his.cut(() => { his.tripod([lens.x, lens.y, lens.z], [me.x + to.x * far * 0.3, me.y * 0.7 + q.y * 0.3 + 1.2, me.z + to.z * far * 0.3]); his.zoom(1.15, { snap: true }); his.lampObject.level = 0.12; if (!two) put(deb, [lens.x - to.x * 2.6, lens.z - to.z * 2.6]); }); seen(); foot.lookAt(by);
         const until = g.time + Math.max(5, g.tune.stays!); yield () => g.time > until || s.taped || by.position.distanceTo(me) > 3.5; if (s.taped) { const long = g.time + 3.2; yield () => !s.insert || g.time > long; }
@@ -888,8 +890,8 @@ export default game({
 
     // ---- him, in the picture
     const him = (s.ape || s.walks) && s.foot.object.visible ? g.cam.shot(s.foot) : null;
-    s.apeInShot = him?.seen ? s.apeInShot + dt : 0; if (him?.seen && s.called) s.footage += dt;
-    if (g.time < s.sighted && him?.seen) { s.tapped += dt; if (s.tapped > 0.8) { s.sighted = 0; s.taped = true; s.like(75); s.prove(20); g.log('BIGFOOT ON TAPE'); g.ui.banner('ON TAPE', { color: 'green' }); g.sound.speak('I got it. I think I got it.', crew); } }
+    const plain = !!him && (him.seen || half(g, s.foot, s.men)); s.apeInShot = plain ? s.apeInShot + dt : 0; if (plain && s.called) s.footage += dt;
+    if (g.time < s.sighted && plain) { s.tapped += dt; if (s.tapped > 0.8) { s.sighted = 0; s.taped = true; s.like(75); s.prove(20); g.log('BIGFOOT ON TAPE'); g.ui.banner('ON TAPE', { color: 'green' }); g.sound.speak('I got it. I think I got it.', crew); } }
     else if (s.sighted && g.time > s.sighted) { s.sighted = 0; g.log('missed him'); g.sound.speak('Sorry. I thought it was another tree.', crew); }
 
     // ---- live: what the viewers at home can make out behind Dale
