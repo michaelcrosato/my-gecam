@@ -236,9 +236,13 @@ export interface CamPart extends System {
   views(on: Vehicle | Object3D, list: readonly (string | [number, number, number] | (() => void))[]): void;
   /** Somebody nobody sees walks along these places with the camera and looks at something, or where he goes: another tape, an intruder's eyes, an opening shot. `height` of the lens in metres, `stress` 0..1. Wait for it with yield. */
   along(way: readonly Place[], look?: Target | Place | null, o?: { seconds?: number; hold?: 'hand' | 'shoulder' | 'chest' | 'head'; height?: number; stress?: number }): Done;
-  tripod(at: Place, look: Target | Place): void;
-  /** Fixed high in a corner; `pan` swings it slowly from side to side, in degrees. */
-  wall(at: Place, look: Place, o?: { pan?: number }): void;
+  /**
+   * Stands there and follows somebody or something, or looks at a place. `[x, z]` is 1.5 m over the ground there, or `height`; three numbers are a point of the world, whatever the ground does.
+   * The zoom frames people as one expects: near on the face, then head and shoulders, wide on all of him.
+   */
+  tripod(at: Place, look: Target | Place, o?: { height?: number }): void;
+  /** Fixed high in a corner, `[x, z]` 2.8 m over the floor or at `height`; `pan` swings it slowly from side to side, in degrees. */
+  wall(at: Place, look: Place, o?: { pan?: number; height?: number }): void;
   /** A person with a camera who follows somebody: runs after them, reframes, zooms, loses them and finds them again. Called again for the same person, he walks to where he can film it that way; inside `cut` he is there at once. Two in brackets, `film([dale, norm])`: both in one picture, from the side, for as long as they stand together. Farther apart he looks past the first at the other: somebody behind his back. */
   film(who: Target | readonly Target[] | null, o?: { style?: 'cops' | 'news' | 'home' | 'documentary' | 'sports' | 'sneak'; distance?: number; side?: 'behind' | 'front' | 'any'; /** false: no wireless microphone on whom a TV crew follows ('cops', 'news', 'documentary' on betacam and film16color). */ mic?: boolean }): void;
   /** "Look at that!": whoever films (a person or a tripod) turns to it, a moment late, stays for some seconds and comes back. He walks to where he sees it. A thing fills about half the picture's height in 'close', a third in 'medium'. */
