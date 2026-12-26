@@ -8,7 +8,7 @@ import { CardGone, report } from '../core/report.ts';
 import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
-import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf } from '../input/index.ts';
+import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, PS, setsOf, watched } from '../input/index.ts';
 import { art, tally, type Card, ENDING, escape, plain } from './art.ts';
 import { icon } from '../input/icons.ts';
 import { type Ended, Reel, takesOf } from '../hub/attract.ts';
@@ -34,7 +34,7 @@ interface ControlSet { genre: Genre; mode: Mode | null }
 /** What every game of a kind has, for a set the demo has not come to yet. The first one is asked for in every step, as soon as somebody walks, drives or flies. */
 const MAIN: Record<Genre, readonly string[]> = {
   walk: ['move', 'look', 'run', 'crouch', 'jump', 'light'], shooter: ['move', 'look', 'fire', 'aim', 'reload', 'crouch', 'sprint'], camera: ['move', 'look', 'zoom', 'run', 'light'],
-  drive: ['steer', 'throttle', 'brake', 'handbrake', 'headlights', 'horn'], fly: ['stick', 'throttle', 'rudder', 'flaps', 'airbrake', 'gear'],
+  drive: ['steer', 'throttle', 'brake', 'handbrake', 'headlights', 'horn'], fly: ['stick', 'throttle', 'rudder', 'flaps', 'airbrake', 'gear'], none: [],
 };
 const div = (cls: string, html = ''): HTMLElement => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
@@ -46,6 +46,8 @@ const amid = (t: string): string => t.replace(/^(The|A|An) /, (w) => w.toLowerCa
 const QUIET = /^(Arrow|Key[WASD]$|Enter$|NumpadEnter$|Space$|Escape$|Backspace$|Tab$|Shift|Control|Alt|Meta|OS|CapsLock|F\d|Audio|Media|Volume|PrintScreen|ContextMenu|Page)/;
 /** What the line on the running demo names: these start the game even while the card is away. */
 const START = /^(Enter|NumpadEnter|Space)$/;
+/** Seconds without a hand after which nothing lies on the picture of a scene that is only watched. */
+const ALONE = 3;
 /** Pad buttons that belong to the menu: cross, circle and the d-pad. */
 const MENU_BUTTONS = new Set([0, 1, 12, 13, 14, 15]), CREATE = 8, OPTIONS = 9;
 /** Why a pause has come that nobody asked for. */
@@ -93,7 +95,7 @@ export class GameScreens implements Screens {
   private odd: string | null = null;
 
   constructor(s: Session, stage: HTMLElement, canvas: HTMLCanvasElement) {
-    this.s = s; this.stage = stage; this.canvas = canvas; const all = setsOf(s.spec.controls); this.sets = all.map((genre) => ({ genre, mode: all.length > 1 ? MODE[genre] : null }));
+    this.s = s; this.stage = stage; this.canvas = canvas; const all = setsOf(s.spec.controls); this.bystander = watched(s.spec.controls) && !Object.keys(s.spec.actions ?? {}).length; this.sets = all.map((genre) => ({ genre, mode: all.length > 1 ? MODE[genre] : null }));
     this.hands = separateHands(s); this.input = this.hands.real; this.couch = new Couch(s, this.input, () => this.hands.demo);
     this.look = lookOf({ spec: s.spec }); this.reel = new Reel(takesOf(s.spec, s.assets.source.scenes));
     this.hud = Hud.of(canvas, this.input); if (this.bare !== null) { this.hud.bare = this.bare === 'all' ? 'all' : 'most'; const css = document.createElement('style'); css.textContent = '#stage,#stage *{cursor:none!important}#stage>:not(canvas,.veil){display:none!important}'; document.head.append(css); }
@@ -124,6 +126,7 @@ export class GameScreens implements Screens {
     let moved = 0, then = 0;
     addEventListener('mousemove', (e) => { if (e.timeStamp - then > 400) moved = 0; then = e.timeStamp; moved += Math.abs(e.movementX) + Math.abs(e.movementY); if (moved > 5) this.wake(); });
     addEventListener('wheel', () => this.wake(), { passive: true });
+    if (this.bystander) for (const t of ['pointerdown', 'pointermove'] as const) stage.addEventListener(t, () => { this.unmoved = 0; }, true);
     // A press that began on another screen does not start the game either.
     let pressed: HTMLElement | null = null;
     stage.addEventListener('pointerdown', () => { pressed = this.turns.away ? null : this.screen; this.wake(); }, true);
@@ -166,6 +169,10 @@ export class GameScreens implements Screens {
   }
   /** The round is over: the hub shows how it went, and here nothing moves any more. */
   done(): void { if (this.phase === 'play') { this.closeAll(); this.rest(true); this.hud.show(false); } this.asleep?.(); this.asleep = null; }
+  /** Nobody plays, and there is nothing to press but what opens the menus: a scene that is only watched. */
+  private readonly bystander: boolean;
+  /** Seconds in which no hand has touched it: then a phone's pause button and the pointer of a mouse leave the picture alone, and the first touch brings them back. */
+  private unmoved = 0;
   /** The game's sets of controls, and the mode each counts in; null for the only one of a game with one. */
   private readonly sets: readonly ControlSet[];
   /** The one in the player's hands. */
@@ -208,6 +215,7 @@ export class GameScreens implements Screens {
       const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);
     }
     if (this.hands.demo) this.input.update(Math.min(dt, 0.1)); // the session looks after the demo's own hands
+    if (this.bystander) { this.unmoved = this.phase === 'play' ? this.unmoved + dt : 0; this.stage.classList.toggle('alone', this.unmoved > ALONE); }
     if (this.phase === 'title' && this.couch.page) { this.couch.page.frame(dt); return; }
     if (this.phase === 'title') {
       this.watchPads();
@@ -226,12 +234,12 @@ export class GameScreens implements Screens {
     this.screen = tongue.guide(div('screen title', `${art(this.look.style, this.card(name, show('subtitle', this.s.spec.subtitle ?? ''), []))}<div class="attract${plain(this.look.style, name)}" style="--s:${Math.max(0.66, Math.min(1, 21 / width(name))).toFixed(2)}"><b>${escape(name)}</b><span class="press"></span></div>`));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     // For several at this device, one line for each way. How to play with others elsewhere is not our business: the page around the game starts that.
-    const ways = this.couch.ways, first = ways.length ? 'way0' : 'how';
+    const ways = this.couch.ways, tells = !this.bystander || !!this.s.spec.help?.length, first = ways.length ? 'way0' : tells ? 'how' : 'settings';
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => this.alone() },
       ...(this.s.lastPlace.now ? [{ id: 'on', label: english() ? `Go on from ${amid(this.s.lastPlace.now.name)}` : tongue.line('Go on from {place}', { place: this.s.lastPlace.now.name }), onSelect: () => { const p = this.s.goesOn(); if (p) { this.couch.leave(); void this.go(false, p.from, p.seed, p.past); } } }] : []),
       ...(ways.length > 2 ? [{ id: 'way0', label: `2 to ${Math.max(...ways.map((w) => w.max))} players`, onSelect: () => this.which(ways) }] : ways.map((w, i) => ({ id: `way${i}`, label: wayWords(w, ways), onSelect: () => this.join(w) }))),
-      { id: 'how', label: 'How to play', onSelect: () => this.how() },
+      ...(tells ? [{ id: 'how', label: this.bystander ? 'About' : 'How to play', onSelect: () => this.how() }] : []),
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       { id: 'credits', label: 'Credits', onSelect: () => this.credits() },
       ...(tongue.languages.length > 1 && !tongue.asked ? [{ id: 'language', label: 'Language', onSelect: () => this.languages() }] : []), // named in the address, it is the page around the game that has the menu for it
@@ -297,7 +305,7 @@ export class GameScreens implements Screens {
 
   private how(): void {
     this.christen(); const spec = this.s.spec, touch = this.input.device === 'touch', two = this.sets.length > 1;
-    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, show('help', l))}</p>`).join('');
+    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, show('help', l))}</p>`).join(''); if (this.bystander) { this.sheet('About', `<div class="words">${lines}</div>`, 'how'); return; }
     const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
     const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; }, button = (id: string): string => escape(show('action', label(id)));
     const keysOf = (s: ControlSet, i = this.input): string => this.used(s).map((id) => ({ g: actionGlyphs(i, id), id })).filter((x) => x.g).slice(0, two ? 8 : 10).map((x) => row(x.g, button(x.id))).join('');
@@ -405,7 +413,7 @@ export class GameScreens implements Screens {
     this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', names[r.won ? 0 : 1]), '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length).map((l) => show('end_line', l)), ...others]), players: r.players, won: r.won, score: counted ? { ...tally(r.score!, round ? null : this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined })));
     const foot = div('foot'); this.screen.append(foot); this.layer.append(this.screen);
     if (round) { this.finish(this.screen); return; } // what comes next is the hub's
-    const title = (): void => void this.go(true); this.open({ className: 'end-menu', root: foot, flick: this.screen, deaf: DEAF, onStart: () => {}, onBack: () => { title(); return false; }, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.saves(), { id: 'title', label: 'Title', onSelect: title }] });
+    const title = (): void => void this.go(true); this.open({ className: 'end-menu', root: foot, flick: this.screen, deaf: DEAF, onStart: () => {}, onBack: () => { title(); return false; }, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : watched(this.s.spec.controls) ? 'Watch again' : 'Again', onSelect: () => void this.go(false) }, ...this.saves(), { id: 'title', label: 'Title', onSelect: title }] });
     this.finish(this.screen);
   }
 

@@ -16,7 +16,7 @@ const field = g.place.airfield({ length: 1100, heading: 90, at: [0, 0] });    //
 More options: expressway and highway `lanes` (per direction, default 3 and 2), expressway `style: 'mixed' | 'city' | 'bay'` (what stands beside it; no tunnels on the bay); raceTrack `width`, `crowd` 0..1;
 Your own course: `along` (mountainRoad, highway, countryRoad) and `points` (raceTrack) are `[x, z]` or `[x, height, z]`. Lengths: expressway and highway 4 to 40 km, mountainRoad 1 to 16, countryRoad 0.1 to 30.
 **A road through a wood:** `g.place.forest({ ... }); g.place.countryRoad({ along: [[-134, -128], [20, -123], [134, -130]], land: false })`, in either order. It lies in the ground
-with shoulders and banks, and trees keep off it. `land: false` works on any ground, your own mesh too, and for an airfield as well.
+with shoulders and banks, painted as the land they lie on, and trees keep off it. `land: false` works on any ground, your own mesh too, and for an airfield as well.
 
 **Routes.** Every place has `route`, the middle line by distance in metres:
 ```ts

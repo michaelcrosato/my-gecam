@@ -29,7 +29,7 @@ export default game({
   seed: 7,
   camera: 'hi8',                      // which machine records it
   date: '1994-10-21 23:48',           // clock on the tape, and where the sun and moon are
-  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film
+  controls: 'walk',                   // genre bindings: walk, shoot, drive, fly, film; 'none' for a scene that is only watched
   build(g) {                          // make the world; whatever you return is your state, typed
     const woods = g.place.forest({ size: 160 });
     const ranger = g.people.add('ranger', { at: [4, -12] });
@@ -147,11 +147,16 @@ three wavelengths make every dusk violet. Its clouds are a lit volume (`light/cl
 sharp through a long zoom.
 
 Two questions sound alike and have different answers. `g.world.sees(a, b)` asks what is **solid** (bullets, minds, footing).
-`g.engine.clear(a, b)` asks what is **drawn**, exact to the triangle, by walking the ray tracer's own trees in main memory; cameras that
-look for a place use it, because a noise barrier or a tower block beside a road need not be solid. It is null on phones, so no rule may rest on it: what hangs before a
-window, for one, the house says itself (`Veil` in `place/buildings/shell.ts`). It knows what stood there when the
-world had been built, and leaves out what has moved or gone since: moving things are asked of `g.world`. So the answer never depends on whether a picture has
+`g.engine.clear(a, b)` asks what is **drawn**, triangle by triangle; cameras that
+look for a place use it, because a noise barrier or a tower block beside a road need not be solid. What hangs before a
+window the house says itself (`Veil` in `place/buildings/shell.ts`). It knows what stood there when the
+world had been built and what has grown since, and leaves out what has moved or gone. People, crowds and vehicles are never in it, for pictures bring what rays see of them and take it away again: vehicles,
+whether they drive or stand, and doors are asked of `g.world.passing`. So the answer never depends on whether a picture has
 been drawn, and a run goes the same way unwatched, filmed at three moments or at thirty. Whatever a game's rules can read is worked out in the steps.
+
+Nor may it depend on the machine: two who play one round of 52in1 must play the same run, and one of them may be found too slow in the middle of it. So the trees that `clear` walks are not the
+graphics card's (80 bytes per triangle, 53 MB in big-feet), which a phone has no room for, but a small copy that every machine keeps (`Opaque` in `light/bvh/core.ts`: 16 bytes, 11 MB): corners on
+a grid of 16 bits, eight triangles to a leaf that share them. What `engine.low` changes is the picture and nothing else (`tests/filming.test.ts`: "play the same run").
 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
@@ -181,7 +186,8 @@ distortion are as large in every window, and the light meter looks at the same 4
 `together` in `game({ ... })` names the ways (`core/together.ts`, in the words of 52in1's checker). In such a run everybody has a **seat** (`core/seats.ts`): a `g` of his own, which inherits everything from
 the run and puts his player, hands and buttons in front, and with a picture of his own his camera and screen as well. A class of the engine that is made with it finds his without knowing it. What belongs to
 the world asks for all of them: `playersOf(g)`, `eyesOf(g)`, `lensesOf(g)`, `driverOf(g, car)`, `wearerOf(g, body)`, `framed(g, p)` and `mayBeSeen(g, p)`. **Where anybody could be meant, `g.player` is a mistake.** Alone these are lists of one, and a
-run without `together` is what it was, step for step.
+run without `together` is what it was, step for step. Whatever meets a body in the world, cars, bullets, doors, grass, asks `presentOf(g)`: until the game has put a player somewhere he stands nowhere, and not at
+[0, 0]; in a scene that is only watched (`controls: 'none'`) that is so to the end.
 
 - **In whose name.** `g.as(p, fn)` sets whose turn it is; sequences, timers and `use` remember for whom they were begun. In nobody's name `g.ui` and `g.cam` speak to everybody (`core/everyone.ts`).
 - **One picture for all**: a `Group` stands in for whoever is filmed (`camera/group.ts`), the leash keeps everybody in it (`action/leash.ts`), names stand over the heads (`ui/marks.ts`).

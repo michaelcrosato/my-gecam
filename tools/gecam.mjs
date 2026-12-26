@@ -88,7 +88,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   ... --choose suspects=hard                          with shot, film, play, keys: what a player can choose in Settings, This game (choices in game())
   ... --together 'split-screen versus'                with shot, film, play: several play, each by the autopilot; with keys: you are the first of them
       --lang en-XA                                    with shot, film, play, keys, screens: a test language, to see whether the game is ready for translators; en-XA accents, zh-XC Chinese signs, ar-XB right to left
-  ... --captions off                                  with shot, film, play: without the writing of what is said, as a player can switch it off in Settings (or large)
+  ... --captions off                                  with shot, film, play: without the writing of what is said, as a player can switch it off in Settings (or on, or large). For good: captions: false in game()
   ... --challenge last-battery, --clip "the stairs"   with shot, film, play (the first also with keys): begins with this challenge, or with this scene of the title screen
   sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture, and what was played and nobody hears
   screens <game> [--phone] [--lang en-XA]             title, play, pause and results as a player sees them, on a television and on a phone held upright (--phone: held both ways)

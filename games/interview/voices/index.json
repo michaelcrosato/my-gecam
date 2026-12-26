@@ -1,0 +1,144 @@
+{
+ "lines": {
+  "kind": "lines",
+  "about": "Spoken lines of this game",
+  "hidden": true,
+  "always": true,
+  "files": {
+   "man_southern.sad.18rr5x13qd": "man_southern.sad.18rr5x13qd.opus",
+   "man_southern.sad.1eqprj62ko": "man_southern.sad.1eqprj62ko.opus",
+   "man_southern.sad.1fbrwvrjzz": "man_southern.sad.1fbrwvrjzz.opus",
+   "man_southern.sad.1k54c2sjp0": "man_southern.sad.1k54c2sjp0.opus",
+   "man_southern.sad.1pv4jhtxth": "man_southern.sad.1pv4jhtxth.opus",
+   "man_southern.sad.2i19r2qnw": "man_southern.sad.2i19r2qnw.opus",
+   "man_southern.sad.8sg3b6g90": "man_southern.sad.8sg3b6g90.opus",
+   "man_southern.sad.jcscr9x3d": "man_southern.sad.jcscr9x3d.opus",
+   "man_southern.sad.jfefym7s2": "man_southern.sad.jfefym7s2.opus",
+   "man_southern.sad.jlr72txwh": "man_southern.sad.jlr72txwh.opus",
+   "man_southern.sad.wrfos9v9l": "man_southern.sad.wrfos9v9l.opus",
+   "woman_reporter.calm.10udffw0h6": "woman_reporter.calm.10udffw0h6.opus",
+   "woman_reporter.calm.188zyjxhx1": "woman_reporter.calm.188zyjxhx1.opus",
+   "woman_reporter.calm.1ff38mh3kp": "woman_reporter.calm.1ff38mh3kp.opus",
+   "woman_reporter.calm.1m7pnt0yni": "woman_reporter.calm.1m7pnt0yni.opus",
+   "woman_reporter.calm.bvhx8z1mb": "woman_reporter.calm.bvhx8z1mb.opus",
+   "woman_reporter.calm.i2vzswzgu": "woman_reporter.calm.i2vzswzgu.opus",
+   "woman_reporter.calm.s0tcysujc": "woman_reporter.calm.s0tcysujc.opus"
+  },
+  "data": {
+   "man_southern.sad.18rr5x13qd": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "I looked down to pour my coffee...",
+    "seconds": 1.91
+   },
+   "man_southern.sad.1eqprj62ko": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "So Wednesday I sat up with it.",
+    "seconds": 1.52
+   },
+   "man_southern.sad.1fbrwvrjzz": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "No, ma'am.",
+    "seconds": 0.74
+   },
+   "man_southern.sad.1k54c2sjp0": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "Town, looks like.",
+    "seconds": 1.7
+   },
+   "man_southern.sad.1pv4jhtxth": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "In the truck. All night.",
+    "seconds": 2.45
+   },
+   "man_southern.sad.2i19r2qnw": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "it's across the road. Post and all.",
+    "seconds": 2.57
+   },
+   "man_southern.sad.8sg3b6g90": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "[chuckle] She thinks it's me.",
+    "seconds": 2.04
+   },
+   "man_southern.sad.jcscr9x3d": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "Monday. I come out for the paper, and it's, uh...",
+    "seconds": 3
+   },
+   "man_southern.sad.jfefym7s2": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "Well, yeah. I figured kids.",
+    "seconds": 2.83
+   },
+   "man_southern.sad.jlr72txwh": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "Dug it in deep. Next morning, it's out past the gate.",
+    "seconds": 4.32
+   },
+   "man_southern.sad.wrfos9v9l": {
+    "voice": "man_southern",
+    "how": "sad",
+    "text": "and it was further off.",
+    "seconds": 1.13
+   },
+   "woman_reporter.calm.10udffw0h6": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "What does your wife say?",
+    "seconds": 1.25
+   },
+   "woman_reporter.calm.188zyjxhx1": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "On Sugar Run Road, Carol Dunn, Channel Six News.",
+    "seconds": 3.36,
+    "radio": "booth"
+   },
+   "woman_reporter.calm.1ff38mh3kp": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "So you put it back.",
+    "seconds": 1.23
+   },
+   "woman_reporter.calm.1m7pnt0yni": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "For thirty-one years, Gene Tully's mailbox stood at the end of his drive. Then, last Monday, it moved.",
+    "seconds": 6.89,
+    "radio": "booth"
+   },
+   "woman_reporter.calm.bvhx8z1mb": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "And you saw it move?",
+    "seconds": 1.31
+   },
+   "woman_reporter.calm.i2vzswzgu": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "When did you first notice?",
+    "seconds": 1.62
+   },
+   "woman_reporter.calm.s0tcysujc": {
+    "voice": "woman_reporter",
+    "how": "calm",
+    "text": "Where do you think it's going?",
+    "seconds": 1.46
+   }
+  },
+  "bytes": 133557,
+  "licence": "CC0-1.0",
+  "author": "rendered for this game with designed voices",
+  "source": "tools/lib/voices.mjs"
+ }
+}
