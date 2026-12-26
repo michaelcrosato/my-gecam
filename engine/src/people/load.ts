@@ -58,7 +58,7 @@ let gltf: GLTFLoader | null = null;
 export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
   gltf ??= reader();
   await MeshoptDecoder.ready;
-  const g = await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, ''), meshes = new Map<string, SkinnedMesh>();
+  const g = await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, item.id), meshes = new Map<string, SkinnedMesh>();
   let info: any = {};
   g.scene.traverse((o) => { if ((o as Mesh).isMesh) meshes.set(o.name.replace(/^mesh_/, ''), o as SkinnedMesh); if (o.userData.hip) info = o.userData; });
   const any = meshes.get('head') ?? meshes.values().next().value!, sk = any.skeleton, order = JOINTS.map((n) => sk.bones.findIndex((b) => b.name === n)), rest = new Float32Array(N * 3), inverse = new Float32Array(N * 16), inverses: Matrix4[] = [];

@@ -29,14 +29,14 @@ let done = false;
 export function registerVehicleLoader(): void {
   if (done) return; done = true;
   Assets.loader('crew', async (item, get): Promise<CrewModel | null> => {
-    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then(glb), get('color').then((b) => texture(b, item.files.color, { srgb: true }))]); const f = figureOf(scene); if (!f) return null; const material = bodyMaterial(color, item.data?.cloth ?? 0); if (!item.data?.masked) material.userData.surface = { face: true }; return { ...f, material }; // all of him carries the mark: the box lies over his head anyway
+    if (typeof createImageBitmap === 'undefined') return null; const [scene, color] = await Promise.all([get('model').then((b) => glb(b, undefined, item.id)), get('color').then((b) => texture(b, item.files.color, { of: item.id, srgb: true }))]); const f = figureOf(scene); if (!f) return null; const material = bodyMaterial(color, item.data?.cloth ?? 0); if (!item.data?.masked) material.userData.surface = { face: true }; return { ...f, material }; // all of him carries the mark: the box lies over his head anyway
   });
   // The sleeves of whoever drives are the same thing as the arms that carry weapons (action/hands.ts), but tests without a browser do without them.
   Assets.loader('sleeve', async (item, get) => { if (typeof createImageBitmap === 'undefined') return null; const a = await (Assets as any).loaders.get('arm')(item, get); a.material.userData.cloth = item.data?.cloth ?? 0; return a; });
   Assets.loader('vehicle', async (item, get): Promise<VehicleModel | null> => {
     if (typeof createImageBitmap === 'undefined' || !item.files.model) return null; // tests without a browser drive the numbers only
     const pictures = ['color', 'orm', 'normal', 'inColor', 'inOrm', 'inNormal', 'paint'].filter((k) => item.files[k]);
-    const [scene, ...tex] = await Promise.all([get('model').then(glb), ...pictures.map(async (k) => texture(await get(k), item.files[k], { srgb: /color|paint/i.test(k) }))]);
+    const [scene, ...tex] = await Promise.all([get('model').then((b) => glb(b, undefined, item.id)), ...pictures.map(async (k) => texture(await get(k), item.files[k], { of: item.id, srgb: /color|paint/i.test(k) }))]);
     return { item, parts: partsOf(scene, item.data?.wheels as Record<string, number[]> | undefined), tex: Object.fromEntries(pictures.map((k, i) => [k, tex[i]])) };
   });
 }

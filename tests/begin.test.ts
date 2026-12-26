@@ -1,0 +1,45 @@
+// One world is made at a time: whoever begins another one meanwhile, as the player does while the title makes its next scene, gets his own and nothing of the other. Here on the engine's own
+// session without a browser; with real pictures and a real key in start.test.ts.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { sessionOf, slab } from './seats-lab.ts'; // first of all, see there
+import { Engine } from '../engine/src/engine.ts';
+import { playRound } from '../engine/src/hub/play.ts';
+
+const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+describe('one world at a time', { timeout: 120000 }, () => {
+  /** A game whose world is made in parts, by the engine's own way to do that: each part puts down a box with the number of its run on it. `shown`: the screens it calls for. `flat`: without a breath between the parts. */
+  const parts = (spec: object = {}, flat = false) => {
+    const log: string[] = [], shown: string[] = []; let runs = 0;
+    const { s, bench } = sessionOf({ *build(g: any) { const n = ++runs; for (let i = 1; i <= 8; i++) { const b = slab(i - 4, 0.5, -6, 1, 1, 1); b.name = `run ${n}`; g.world.add(b); log.push(`${n}.${i}`); yield; } g.player.walk({ at: [0, 0] }); return {}; }, ...spec });
+    (s as any).wantsClip = false; if (!flat) Object.assign(bench, { left: [], stops: false, within: false, piecemeal: Engine.prototype.piecemeal }); s.screens = { show: (p: string) => { shown.push(p); }, frame() {}, loading() {} } as any;
+    return { s, log, shown, stands: () => { const all: Record<string, number> = {}; bench.scene.traverse((o) => { if (/^run/.test(o.name)) all[o.name] = (all[o.name] ?? 0) + 1; }); return all; }, until: async (what: string) => { while (!log.includes(what)) await wait(0); } };
+  };
+  test('whoever begins while another world is being made gets his own, and nothing of the other in it', async () => {
+    const { s, log, shown, stands, until } = parts(), title = s.begin(true); await until('1.3'); const run = s.begin(false), [first, second] = await Promise.all([title, run]);
+    assert.deepEqual(stands(), { 'run 2': 8 }); assert.deepEqual(shown, ['play'], 'nothing of the title in between'); assert.deepEqual([s.phase, s.run.demo, s.tries], ['play', false, 1]); assert.ok(!log.includes('1.8'), 'nobody goes on with what nobody wants'); assert.deepEqual([first, second], [false, true], 'each hears whether his stands');
+  });
+  test('three in a row: only the last one is made, and what was not played is no try', async () => {
+    const { s, log, stands, until } = parts({ seed: 'each run' }), all = [s.begin(false)]; await until('1.2'); all.push(s.begin(true), s.begin(false)); await Promise.all(all);
+    assert.deepEqual(log.filter((l) => l.endsWith('.1')), ['1.1', '2.1']); assert.deepEqual(stands(), { 'run 2': 8 }); assert.deepEqual([s.phase, s.tries, s.run.seed], ['play', 1, 1], 'his first run is still the first world');
+    await s.begin(false); assert.deepEqual([s.tries, s.run.seed], [2, 2]); const title = parts().s; for (const seed of [1, 2]) { assert.equal(await title.begin(true), true); assert.deepEqual([title.run.seed, title.tries], [seed, 0], 'the title goes from world to world as ever'); }
+  });
+  test('a build that waits for what never comes is told so; one that has a lot to do is not', async () => {
+    const waits = parts({ *build(g: any) { const state = { ready: false }; g.after(1, () => { state.ready = true; }); for (let n = 0; !state.ready; n++) { if (n > 60000) throw new Error('nobody has said anything'); yield; } return state; } }, true); await assert.rejects(waits.s.begin(false), /^GecamError: build: it has said yield \d+ times in a row[\s\S]*Fix: nothing moves while the world is built.*g\.run/);
+    const long = parts({ *build(g: any) { for (let i = 0; i < 30000; i++) { if (i % 3000 === 0) g.world.add(slab(i / 3000, 1, -5, 0.5, 0.5, 0.5)); yield; } return {}; } }, true); assert.equal(await long.s.begin(false), true);
+  });
+  test('a round that is over before the world stands: nobody goes on making it, and no picture is taken of it', async () => {
+    const g = globalThis as any, was = { document: g.document, requestAnimationFrame: g.requestAnimationFrame }, on: Record<string, (e: object) => void> = {}, said: string[] = [], { s, log, until } = parts(); let asked = 0;
+    g.document ??= { hidden: false, pointerLockElement: null, exitPointerLock() {} }; g.requestAnimationFrame = () => { asked++; return 0; };
+    try {
+      s.screens = { show: (p: string) => said.push(`shows ${p}`), frame() {}, loading() {}, sign: (w: string | null) => said.push(`writes ${w}`), done: () => said.push('done') } as any; const client = { active: true, on: (e: string, f: (e: object) => void) => { on[e] = f; return () => { delete on[e]; }; }, time: () => -Infinity, rng: () => () => 0.5, ready: () => said.push('ready'), fail: (w: string) => said.push(`fails: ${w}`), send: () => true, progress() {}, result() {} } as any;
+      const round = playRound(s, client, { me: 0, host: 0, players: [{ id: 0, name: 'A', color: '#ff0000' }, { id: 1, name: 'B', color: '#00ff00' }], mode: 'parallel', seed: 5, limitMs: 600000 } as any, () => said.push('the loading screen goes')); await until('1.3'); on.end!({ reason: 'sat-out' }); await round;
+      assert.deepEqual(said, ['done']); assert.deepEqual([s.round!.round.phase, asked], ['over', 0]); assert.ok(!log.includes('1.8'), log.join(' '));
+    } finally { (s.round as any)?.ticks(); Object.assign(g, was); if (!was.document) delete g.document; }
+  });
+  test('the title says nothing when the player has not waited for its scene', async () => {
+    const g = globalThis as any, was = g.requestAnimationFrame, said: unknown[] = []; g.requestAnimationFrame = (f: (t: number) => void) => setTimeout(() => f(performance.now()), 1); const { s, shown, until } = parts(), failed = (s as any).failed; (s as any).failed = (e: unknown) => { said.push(e); };
+    try { const scene = s.fadeTo(() => s.begin(true)); await until('1.4'); await s.begin(false); assert.equal(await scene, false); assert.deepEqual([said, shown, s.phase], [[], ['play'], 'play']); } finally { g.requestAnimationFrame = was; (s as any).failed = failed; }
+  });
+});

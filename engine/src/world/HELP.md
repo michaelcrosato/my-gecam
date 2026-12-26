@@ -4,7 +4,7 @@
 g.world.add(mesh, { at: [3, -2], facing: 90, surface: 'wood' });   // any three.js object: lit, filmed, solid; its +Z side is the front
 g.world.add(door, { moves: true });          // something you move yourself: stays solid where it is now
 g.world.add(ivy, { solid: false });          // decoration
-g.world.remove(mesh);
+g.world.remove(mesh);                        // for good, also a whole place: g.world.remove(house.object) takes its doors, lamps and ways along
 g.world.ground(x, z).y                       // floor height; ground(x, z, 5) looks down from 5 m, for upper storeys
 g.world.ray(from, direction, 60)             // first hit: { point, normal, distance, surface, object, person, vehicle } or null
 g.world.sees(a, b)                           // true when nothing solid is between two points
@@ -14,7 +14,8 @@ g.world.near(point, 3)                       // [{ object, distance }] within 3 
 ```
 Surfaces: asphalt concrete gravel dirt grass leaves mud sand snow ice wood carpet tile metal water glass cloth flesh. They decide
 footsteps, bullet marks, tyre grip, dust, and what lies on the ground within ten metres of the lens: blades, stones, leaves, twigs, crumbs and weeds where two
-kinds meet. That comes by itself on every level mesh out of doors that says what it is, in its own colours; a sheet that is not solid says it, too:
+kinds meet. That comes by itself on every level mesh under the open sky that says what it is (`surface`, or `material.userData.ground`) and stands still, in
+its own colours, also on one that is laid later; what is taken away takes along what lay on it. A sheet that is not solid says it, too:
 `g.world.add(patch, { at: [16, 0.03, -18], solid: false, surface: 'mud' })`. `mesh.userData.sown = true`: nothing there, please.
 
 ```ts

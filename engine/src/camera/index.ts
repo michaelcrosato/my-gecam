@@ -118,6 +118,9 @@ class Rig {
   /** Where the zoom motor is going. */
   get zooming(): number { return this.zoomTo; }
   motor(times: number): void { this.zoomTo = Math.min(Math.max(times, 0.55), this.longest); this.byHand = true; } // whoever films leaves the lens alone until somebody else takes over
+  /** Where the zoom stands at this moment; and the one of somebody at another machine, by his own word. @internal */
+  get zoomed(): number { return this.view.electronics.zoom; }
+  stands(times: number): void { this.view.electronics.zoom = this.zoomTo = Math.min(Math.max(times, 0.5), 100); this.byHand = true; }
   private ring = 0;
   /** Betacam and film have no autofocus: whoever films turns the ring, on his subject, or on what the middle of the picture shows. */
   private pull(dt: number): void {
@@ -154,7 +157,7 @@ class InsetRig extends Rig implements Inset {
   get texture(): GPUTexture { return this.view.recorder.picture; }
   /** Is anything of it to be seen? In every window it is 4:3, and a bent one takes in a little more. */
   maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { if (!this.on || !this.holder) return false; const a = (this.fov * Math.PI) / 180, t = Math.tan(a / 2) * (1 + 1.25 * bendOf(this.view.model.lens, a)); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen) !== null; }
-  run(dt: number): void { if (!this.on) this.cuts(); if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
+  run(dt: number): void { if (!this.on) return this.cuts(); if (!this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
 }
 
 /** The recording camera: what the player sees is what it sees. */
