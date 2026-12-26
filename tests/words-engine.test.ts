@@ -27,10 +27,6 @@ const NOT = /^(?:about|keys|pad|minus|plus|mouse|className|id|kind|type|face|fon
 const STAYS = new Set(['PlayStation', 'Xbox', 'Hi8', 'MP', 'VHS', 'DualSense', 'Num', 'YXZ']);
 /** Buttons of the menus that are only ever shown as a picture. */
 const UNNAMED = new Set(['Close', 'Next', 'Previous']);
-/**
- * Known and still open: places in ui/ that wait until the layout of the picture is settled (docs/DESIGN.md, "Words"). Nothing may be added here; what is done has to go, or the test says so.
- */
-const OPEN = new Set(['ui/screens.ts: "7 to rewind the tape."', 'ui/screens.ts: "Press any button"', 'ui/screens.ts: "Tap"', 'ui/screens.ts: "Press 7 to start"', ...'JAN FEB MAR APR MAY JUN JUL AUG SEP OCT NOV DEC SUN MON TUE WED THU FRI SAT'.split(' ').map((t) => `ui/stamps.ts: "${t}"`)]);
 const FONTS = /\b(?:sans-serif|serif|monospace|cursive|px)\b/;
 
 /** Does this read like something a player is told, and not like a class name, a key or a colour? */
@@ -52,8 +48,7 @@ describe('the words of the engine', () => {
     const lost: string[] = []; let found = 0;
     for (const f of SCREEN) for (const n of pieces(await tree(f))) if (n.t === 'str' || n.t === 'mix') for (const t of said(n)) if (reads(t) && !(f === 'input/input.ts' && UNNAMED.has(t))) { found++; if (!known(t)) lost.push(`${f}: ${JSON.stringify(t)}`); }
     assert.ok(found > 150, `only ${found} texts found: does this test still read anything?`);
-    assert.deepEqual([...OPEN].filter((x) => !lost.includes(x)), [], 'These are done: take them out of OPEN.');
-    assert.deepEqual([...new Set(lost)].filter((x) => !OPEN.has(x)), [], 'Fix: add a line for each to engine/src/core/own-lines.ts (texts of the dev mode with ids that begin with "dev."), and hand the text through show() where it is shown.');
+    assert.deepEqual([...new Set(lost)], [], 'Fix: add a line for each to engine/src/core/own-lines.ts (texts of the dev mode with ids that begin with "dev."), and hand the text through show() where it is shown.');
   });
   test('that somebody says, or that a button does, are in it as well', async () => {
     const lost: string[] = []; let found = 0; const files = under('.').filter((f) => !SCREEN.includes(path.normalize(f)) && !/(^|\/)(?:css|own-lines|contract)\.ts$/.test(f));

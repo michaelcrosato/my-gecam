@@ -1,4 +1,5 @@
 import { choose, options } from '../core/errors.ts';
+import { show, tongue } from '../core/tongue.ts';
 import { slab } from './captions.ts';
 import { fit, type Ink, isJapanese, ringText, thinText, W } from './lettering.ts';
 import { cloth, FLAGS, lapLine, paintFlag, paintNetwork, type Placed } from './network.ts';
@@ -35,10 +36,11 @@ export const LOOKS = { race: 'Japanese and international motorsport television, 
 export type BoardLook = keyof typeof LOOKS;
 export const lookFor = (name: string): BoardLook => { choose('ui.race', 'look', name, LOOKS); return name as BoardLook; };
 
-/** Checks what a game returned, so that a typo says what is wrong instead of drawing nothing. */
+/** Checks what a game returned, so that a typo says what is wrong instead of drawing nothing. Its words come out in the player's language. */
 export function readBoard(b: unknown): Board {
   const o = options('ui.race', b as object, { rows: 'array?', lap: 'string|array?', position: 'string|array?', time: 'string?', speed: 'number?', unit: 'km/h|mph?', flag: 'green|yellow|white|red|chequered|checkered?', replay: 'boolean?' }) as Board;
-  return { ...o, rows: o.rows?.map((r) => options('ui.race row', r as object, { place: 'number|string', name: 'string', number: 'number|string?', gap: 'string?', you: 'boolean?' })) };
+  const said = <T>(t: T): T => (typeof t === 'string' ? (show('race', t) as T) : t);
+  return { ...o, lap: said(o.lap), position: said(o.position), time: said(o.time), rows: o.rows?.map((r) => { const q = options('ui.race row', r as object, { place: 'number|string', name: 'string', number: 'number|string?', gap: 'string?', you: 'boolean?' }) as BoardRow; return { ...q, place: said(q.place), name: show('who', q.name), gap: said(q.gap) }; }) };
 }
 /** The rows that fit: the leaders, and always the player with the car ahead. */
 export function chosen(rows: readonly BoardRow[], most = MOST_ROWS): BoardRow[] {
@@ -82,12 +84,12 @@ function paintRace(c: Ink, b: Board, rows: readonly BoardRow[], room: Room): Pla
     if (pic) paintFlag(c, pic, x + 9, y + 6, 30);
     from = Math.max(from, x + w + 10); y += 40;
   };
-  if (b.replay) { if (!room.dark) bar('REPLAY', '#c4152c', '#f4f4f0', undefined); else y += 40; return { left: y, right: z, from, to }; }
-  if (b.lap !== undefined) { tag('LAP', pair(b.lap), false, y); y += 42; }
+  if (b.replay) { if (!room.dark) bar(show('race', 'REPLAY'), '#c4152c', '#f4f4f0', undefined); else y += 40; return { left: y, right: z, from, to }; }
+  if (b.lap !== undefined) { tag(show('race', 'LAP'), pair(b.lap), false, y); y += 42; }
   const flag = cloth(b.flag);
-  if (flag && flag !== 'green') bar(flag === 'yellow' ? 'YELLOW FLAG' : lapLine({ flag })!.text, flag === 'chequered' ? '#0b0b0e' : FLAGS[flag].cloth, FLAGS[flag].ink, flag);
-  if (b.position !== undefined) { tag('POS', pair(b.position), true, z); z += 42; }
-  if (b.time !== undefined) { tag('TIME', b.time, true, z); z += 42; }
+  if (flag && flag !== 'green') bar(show('race', flag === 'yellow' ? 'YELLOW FLAG' : lapLine({ flag })!.text), flag === 'chequered' ? '#0b0b0e' : FLAGS[flag].cloth, FLAGS[flag].ink, flag);
+  if (b.position !== undefined) { tag(show('race', 'POS'), pair(b.position), true, z); z += 42; }
+  if (b.time !== undefined) { tag(show('race', 'TIME'), b.time, true, z); z += 42; }
   if (rows.length) {
     const gaps = rows.some((r) => r.gap), numbers = rows.some((r) => r.number !== undefined), n = numbers ? 34 : 0, wide = (gaps ? 252 : 172) + n;
     rows.forEach((r, i) => {
@@ -97,7 +99,7 @@ function paintRace(c: Ink, b: Board, rows: readonly BoardRow[], room: Room): Pla
       c.fillStyle = r.you ? '#f4f4f0' : '#0b0b0e'; c.textAlign = 'center'; fit(c, String(r.place), 'broadcast', 24, 28, { min: 18 }); c.fillText(String(r.place), x + 16, at + 24);
       if (r.number !== undefined) { c.fillStyle = r.you ? '#c4152c' : '#f5d633'; fit(c, String(r.number), 'broadcast', 23, 30, { min: 17 }); c.fillText(String(r.number), x + 52, at + 23.5); }
       c.textAlign = 'left'; c.fillStyle = r.you ? '#0b0b0e' : '#f2f2ee';
-      const name = jp ? r.name : r.name.toUpperCase(), f = fit(c, name, jp ? 'gothic' : 'broadcast', jp ? 25 : 23, 126, { min: 18, track: jp ? 0.05 : 0.02 }), nx = x + 40 + n;
+      const name = jp ? r.name : tongue.upper(r.name), f = fit(c, name, jp ? 'gothic' : 'broadcast', jp ? 25 : 23, 126, { min: 18, track: jp ? 0.05 : 0.02 }), nx = x + 40 + n;
       // Heavy kanji fill up at this size; a little thinner they stay letters.
       if (jp) thinText(c, name, nx, at + 24.5, r.you ? '#0b0b0e' : '#f2f2ee', 1.1, 0, f.squeeze, true); else { c.save(); c.translate(nx, at + 23.5); c.scale(f.squeeze, 1); c.fillText(name, 0, 0); c.restore(); }
       if (r.gap) { c.textAlign = 'right'; c.fillStyle = r.you ? '#0b0b0e' : '#f5d633'; const g = fit(c, r.gap, 'broadcast', 23, 78, { min: 17 }); c.save(); c.translate(x + wide - 7, at + 23.5); c.scale(g.squeeze, 1); c.fillText(r.gap, 0, 0); c.restore(); }

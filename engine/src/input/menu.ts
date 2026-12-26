@@ -1,5 +1,5 @@
 // Menus with one focus for every device: d-pad and stick move it, the mouse moves it by hovering, a tap moves and selects.
-import { type Kind, show } from '../core/tongue.ts';
+import { type Kind, show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { glyph } from './glyphs.ts';
 import { actionGlyphs, escape, padStyle, pressWord } from './prompts.ts';
@@ -142,7 +142,7 @@ export class Menu {
   constructor(input: Input<any>, o: MenuOptions) {
     this.input = input; this.o = o; this.model = new MenuModel(o.items);
     this.model.onChange = (what) => { this.paint(); o.onSound?.(what === 'focus' ? 'move' : 'change'); };
-    this.el = document.createElement('div'); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
+    this.el = tongue.guide(document.createElement('div')); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
     this.build();
   }
   get isOpen(): boolean { return stack.includes(this); }

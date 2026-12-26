@@ -1,4 +1,5 @@
 import { H, type Ink, SHEET, W } from './lettering.ts';
+import { handed } from './pen.ts';
 import { BLOCK, boxesOf, type Rect } from './room.ts';
 import type { Space } from './space.ts';
 
@@ -66,7 +67,7 @@ export class Sheet {
     const { on } = this, apart = this.apart && !whole, [w, h] = [apart ? SHEET : on.samples, on.H]; this.first ||= !this.kept || this.whole !== whole; this.whole = whole;
     if (this.kept?.width !== w || this.kept.height !== h) this.kept = new OffscreenCanvas(w, h);
     const c = wipe(this.kept); c.save(); if (whole) this.units(c); else if (!apart) c.translate(Math.round((on.samples - SHEET) / 2), 0);
-    fn(c, time, { width: on.W, height: on.H, left: on.left, right: on.right, top: on.top, bottom: on.foot }); c.restore();
+    handed(c, () => fn(c, time, { width: on.W, height: on.H, left: on.left, right: on.right, top: on.top, bottom: on.foot })); c.restore();
   }
   /**
    * Looks where that drawing is, on a shrunken copy. Costs about as much as the drawing itself: now and then, not every picture. `placed`: the game has asked where there is room and

@@ -171,7 +171,8 @@ export class Tongue {
     if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(/^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', '); // no "and": the English has none
     const { id, values } = what, fake = FAKES.includes(this.lang), theirs = own(this.table, id), done = usable(theirs), lang = done ? this.lang : this.own, line = done ? theirs : own(this.source.lines, id); if (!usable(line)) return id;
     let t = typeof line === 'string' ? line : pickForm(line, Number(values['count'] ?? 0), lang); if (fake) t = disguise(this.lang, t, own(this.source.max, id));
-    t = t.replace(BLANK, (tag, k: string) => { if (!Object.hasOwn(values, k)) return tag; const v = this.value(values[k]!, lang); return this.dir === 'rtl' ? `\u2068${v}\u2069` : v; }); // set apart, so that a Latin name or a number cannot scramble the sentence round it
+    const put = (tag: string, k: string): string => (Object.hasOwn(values, k) ? this.value(values[k]!, lang) : tag);
+    t = this.dir === 'rtl' ? t.replace(FIGURES, (run) => { const v = run.replace(BLANK, put); return v === run ? run : `\u2068${v}\u2069`; }) : t.replace(BLANK, put); // set apart, so that a Latin name or a number cannot scramble the sentence round it
     if (what.worn) { if (what.worn !== 'stop') t = t.replace(/\p{L}/u, (c) => this.upper(c)); if (what.worn !== 'capital' && !/\p{Sentence_Terminal}$/u.test(t)) t += BROAD.test(t.at(-1) ?? '') ? '\u3002' : '.'; }
     return ours(!done && !fake && this.dir === 'rtl' && !RTL.test(this.own) ? `\u2068${t}\u2069` : t); // an English line in the middle of Arabic keeps its order
   }
@@ -190,22 +191,33 @@ export class Tongue {
   weekday(n: number): string { return this.stamped({ weekday: 'short' }, Date.UTC(2000, 0, 2 + n)); }
   private stamped(o: Intl.DateTimeFormatOptions, at: number): string { const t = new Intl.DateTimeFormat(this.lang, { ...o, calendar: 'gregory', timeZone: 'UTC' }).format(at); return this.upper(this.lang === 'en-XA' ? accents(t) : t).replace(/\.$/, ''); }
 
+  /** The words in this part of the page run the player's way. Where the part stands is not for this to say: from left to right nothing is touched. */
+  guide<T extends HTMLElement>(el: T): T { if (this.dir === 'rtl') el.dir = 'rtl'; return el; }
+  /** Is it 16:35 there, and not 4:35 PM? */
+  get day24(): boolean { return !this.same && !new Intl.DateTimeFormat(this.lang, { hour: 'numeric' }).resolvedOptions().hour12; }
+  /** What the engine puts together itself, by the id of the line: `{place}.` where English has 1ST. Null when the page does not have it. */
+  say(id: string, values: Values = {}): string | null { const line = own(this.source.lines, id); return this.same || !usable(line) ? null : this.fill({ id, values }); }
+
   /** Capitals of the player's language: in Turkish an i becomes İ. */
   upper(t: string): string { return this.same && this.own === 'en' ? t.toUpperCase() : t.toLocaleUpperCase(this.lang.replace(/-X.$/, '')); }
   /**
    * Where a text may be broken: its words, and what stands between each and the next. Chinese, Japanese, Thai, Lao, Khmer and Burmese put no spaces there; the browser knows
-   * where their words end, and signs stay with the word before them.
+   * where their words end, and signs stay with the word before them. In an English game a few Japanese ones stay together, as whoever made it wrote them.
    */
   words(t: string): { t: string; gap: '' | ' ' }[] {
     const out: { t: string; gap: '' | ' ' }[] = [];
     for (const w of t.split(/\s+/).filter(Boolean)) {
-      if (!UNSPACED.test(w)) { out.push({ t: w, gap: ' ' }); continue; }
+      if (!UNSPACED.test(w) || (this.same && this.own === 'en')) { out.push({ t: w, gap: ' ' }); continue; }
       const seg: string[] = []; for (const { segment: s, isWordLike } of new Intl.Segmenter(this.lang, { granularity: 'word' }).segment(w)) if ((isWordLike || !seg.length || OPENING.test(s)) && !(seg.length && OPENING.test(seg.at(-1)!))) seg.push(s); else seg[seg.length - 1] += s;
       seg.forEach((s, i) => out.push({ t: s, gap: i < seg.length - 1 ? '' : ' ' }));
     }
     return out;
   }
+  /** Rows of a broken text in one again, with a space between them where that writing has one. */
+  joined(rows: readonly string[]): string { return rows.reduce((a, b) => (a ? `${a}${UNSPACED.test(a.at(-1) ?? '') && UNSPACED.test(b.charAt(0)) ? '' : ' '}${b}` : b), ''); }
 }
+/** A blank with the figures and signs that belong to it: "{minutes}:{seconds}", "{n}/5", "{share}%" are one thing, and read from left to right in every language. */
+const FIGURES = /(?:[+\u2212-]|\d+[:.,/])*\{\w+\}(?:[:.,/\u00d7-]?(?:\{\w+\}|\d+))*%?/g;
 const SHOUTS = /\p{Lu}{2}/u, UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, OPENING = /^[([\u300c\u300e\u3010\u300a\uff08\u201c\u2018]+$/;
 const rules = new Map<string, Intl.PluralRules>();
 const pickForm = (line: { readonly [form: string]: string }, n: number, lang: string): string => { let r = rules.get(lang); if (!r) rules.set(lang, (r = new Intl.PluralRules(lang))); return (n === 0 && line['zero']) || line[r.select(Number.isFinite(n) ? n : 0)] || line['other'] || Object.values(line)[0]!; };

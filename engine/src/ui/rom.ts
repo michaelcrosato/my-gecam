@@ -127,6 +127,9 @@ export function spell(rom: Rom, text: string): string {
   return out;
 }
 
+/** Which way a text runs: one with Arabic or Hebrew letters from right to left. Numbers and Latin names keep their order in it by themselves. */
+export const flow = (text: string): CanvasDirection => (/[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/.test(text) ? 'rtl' : 'ltr');
+
 export interface Runs { x: number; y: number; n: number }
 /** A line of text as horizontal runs of dots, in dots from its top left corner. */
 export function runs(rom: Rom, text: string): Runs[] {
@@ -140,9 +143,46 @@ export function runs(rom: Rom, text: string): Runs[] {
   return out;
 }
 
+/** The device's own letters for a writing no generator has, how much of a cell they are high, and how wide a cell is for its height. */
+const STRANGE = '"Helvetica Neue", Arial, sans-serif', TALL = 0.84, WIDE = 0.58;
+let pen: OffscreenCanvasRenderingContext2D | null = null;
+const met = new Map<string, { wide: number; k: number; base: number }>(), laid = new Map<string, { list: Runs[]; wide: number }>();
+/** How such a line stands in a cell `high` lines high: its width, how much smaller it gets where accents or tails would not fit, and the line it stands on. */
+function meet(text: string, high: number): { wide: number; k: number; base: number } {
+  const key = `${high} ${text}`, had = met.get(key); if (had) return had; pen ??= new OffscreenCanvas(8, 8).getContext('2d')!;
+  pen.font = `700 ${high * TALL}px ${STRANGE}`; pen.direction = flow(text); const m = pen.measureText(text), up = m.actualBoundingBoxAscent, down = m.actualBoundingBoxDescent, k = Math.min(1, high / Math.max(1, up + down)), out = { wide: m.width * k, k, base: Math.min(high - down * k, Math.max(up * k, high * 0.79)) };
+  met.set(key, out); if (met.size > 400) met.delete(met.keys().next().value!); return out;
+}
+/** How much wider than usual the dots of a generator are set here. */
+const stretch = (rom: Rom, dx: number, dy: number): number => (rom.w * dx) / (WIDE * rom.h * dy);
+/** "PLAY ▶": the signs of a deck are its own in every language, and stand behind the word. */
+const SIGN = /^(.+) ([●▶◀❚■▮▯])$/u;
+/** The width of a line in units, its dots `dx` wide and `dy` high: letters times cell, or what the device's letters take. */
+export function wideOf(rom: Rom, text: string, dx: number, dy: number): number { if (!foreign(rom, text)) return [...text].length * rom.w * dx; const s = SIGN.exec(text); return meet(s?.[1] ?? text, rom.h * dy).wide * stretch(rom, dx, dy) + (s ? 1.6 * rom.w * dx : 0); }
+/**
+ * Such a line as runs of dots: drawn once, and whatever is nearly half covered counts. They are finer than the generator's own, one to a line of the picture, or Chinese would be a blot; the
+ * hard edges and the black round them still make it lettering of the machine. `dense`: dots to a unit from left to right.
+ */
+export function strange(rom: Rom, text: string, dx: number, dy: number, dense: number): { list: readonly Runs[]; wide: number } {
+  const high = rom.h * dy, across = stretch(rom, dx, dy) * dense, key = `${high} ${across.toFixed(3)} ${text}`, had = laid.get(key); if (had) return had;
+  const s = SIGN.exec(text); if (s) {
+    const word = strange(rom, s[1]!, dx, dy, dense), kx = dx * dense, back = flow(s[1]!) === 'rtl', at = back ? 0 : word.wide + 0.6 * rom.w * kx, by = back ? 1.6 * rom.w * kx : 0;
+    const out = { list: [...word.list.map((r) => ({ ...r, x: r.x + by })), ...runs(rom, s[2]!).flatMap((r) => Array.from({ length: dy }, (_, i) => ({ x: at + r.x * kx, y: r.y * dy + i, n: r.n * kx })))], wide: word.wide + 1.6 * rom.w * kx }; laid.set(key, out); return out; // never mirrored: it says which way the tape runs
+  }
+  const { wide, k, base } = meet(text, high), W = Math.ceil(wide * across) + 8, c = new OffscreenCanvas(W, high).getContext('2d', { willReadFrequently: true })!, list: Runs[] = [];
+  c.font = pen!.font; c.direction = flow(text); c.textAlign = 'left'; c.setTransform(across * k, 0, 0, k, 4, base); c.fillText(text, 0, 0);
+  const { data: d } = c.getImageData(0, 0, W, high), on = (x: number, y: number): boolean => x < W && d[(y * W + x) * 4 + 3]! > 117; for (let y = 0; y < high; y++) for (let x = 0; x < W; x++) if (on(x, y)) { const from = x; while (on(x + 1, y)) x++; list.push({ x: from - 4, y, n: x - from + 1 }); }
+  const out = { list, wide: wide * across }; laid.set(key, out); if (laid.size > 60) laid.delete(laid.keys().next().value!); return out;
+}
+
 /** The same lettering for the page: sharp at any size, one path, colour from CSS. `dot` is how wide a dot is for its height. */
 export function romSVG(text: string, o: { rom?: Rom; dot?: number; edge?: string } = {}): string {
-  const rom = o.rom ?? DISPLAY, k = o.dot ?? 0.98, list = runs(rom, spell(rom, text)), n = (v: number) => String(Math.round(v * 100) / 100);
+  const rom = o.rom ?? DISPLAY, k = o.dot ?? 0.98, own = spell(rom, text), n = (v: number) => String(Math.round(v * 100) / 100);
+  if (foreign(rom, own)) { // in lines of a picture, two to a dot
+    const { list, wide } = strange(rom, own, k * 2, 2, 1), high = rom.h * 2, path = (e: number): string => list.map((r) => `M${r.x - e} ${r.y - e}h${r.n + 2 * e}v${1 + 2 * e}h${-(r.n + 2 * e)}z`).join('');
+    return `<svg class="rom" xmlns="http://www.w3.org/2000/svg" viewBox="-2 -2 ${n(wide + 4)} ${high + 4}" style="aspect-ratio:${n(wide + 4)}/${high + 4}" role="img" aria-label="${text.replace(/[&<>"]/g, '')}">${o.edge ? `<path fill="${o.edge}" d="${path(2)}"/>` : ''}<path fill="currentColor" d="${path(0)}"/></svg>`;
+  }
+  const list = runs(rom, own);
   const path = (e: number): string => list.map((r) => `M${n((r.x - e) * k)} ${r.y - e}h${n((r.n + 2 * e) * k)}v${1 + 2 * e}h${n(-(r.n + 2 * e) * k)}z`).join('');
   const w = [...text].length * rom.w * k;
   return `<svg class="rom" xmlns="http://www.w3.org/2000/svg" viewBox="-1 -1 ${n(w + 2)} ${rom.h + 2}" style="aspect-ratio:${n(w + 2)}/${rom.h + 2}" role="img" aria-label="${text.replace(/[&<>"]/g, '')}">${o.edge ? `<path fill="${o.edge}" d="${path(1)}"/>` : ''}<path fill="currentColor" d="${path(0)}"/></svg>`;

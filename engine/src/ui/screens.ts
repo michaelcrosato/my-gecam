@@ -2,8 +2,9 @@ import type { Genre, Results } from '../contract.ts';
 import { actionsOf } from '../core/game.ts';
 import { shapeOf } from '../camera/frame.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
+import { languageName, show, tongue, width } from '../core/tongue.ts';
 import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, setsOf } from '../input/index.ts';
-import { art, tally, type Card, ENDING, escape } from './art.ts';
+import { art, tally, type Card, ENDING, escape, plain } from './art.ts';
 import { icon } from '../input/icons.ts';
 import type { Assist } from '../input/menu.ts';
 import { badge } from './captions.ts';
@@ -26,6 +27,10 @@ const MAIN: Record<Genre, readonly string[]> = {
 };
 const div = (cls: string, html = ''): HTMLElement => { const d = document.createElement('div'); d.className = cls; d.innerHTML = html; return d; };
 const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFrame(r));
+/** One of the engine's own texts for the page, in the player's language. */
+const own = (text: string): string => escape(show('engine', text));
+/** A name in the middle of an English sentence begins small; in other languages it stays as their list has it. */
+const amid = (t: string): string => t.replace(/^(The|A|An) /, (w) => w.toLowerCase()), english = (): boolean => tongue.lang === tongue.own;
 /** Keys that move through a menu or belong to the browser; every other one starts the game. */
 const QUIET = /^(Arrow|Key[WASD]$|Enter$|NumpadEnter$|Space$|Escape$|Backspace$|Tab$|Shift|Control|Alt|Meta|OS|CapsLock|F\d|Audio|Media|Volume|PrintScreen|ContextMenu|Page)/;
 /** What the line on the running demo names: these start the game even while the card is away. */
@@ -70,9 +75,9 @@ export class GameScreens implements Screens {
     this.look = lookOf({ spec: s.spec });
     this.hud = Hud.of(canvas, this.input);
     this.still = new Still(s.engine);
-    stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading';
-    stage.append(this.layer, this.veil);
-    this.veil.innerHTML = `<div class="tube">${romSVG('LOADING', { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
+    stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading'; if (!english()) stage.dataset['words'] = 'told';
+    stage.append(this.layer, tongue.guide(this.veil));
+    this.veil.innerHTML = `<div class="tube">${romSVG(show('engine', 'LOADING'), { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
     this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
     // The touch layer arranges itself on the same events: measure after it.
@@ -177,14 +182,15 @@ export class GameScreens implements Screens {
 
   // ---- screens ----------------------------------------------------------------------------------------------------------
   private title(): void {
-    this.turns = new Turns(); this.sign('PLAY ▶');
-    this.screen = div('screen title', `${art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', []))}<div class="attract" style="--s:${Math.max(0.66, Math.min(1, 21 / this.s.spec.title.length)).toFixed(2)}"><b>${escape(this.s.spec.title)}</b><span class="press"></span></div>`);
+    this.turns = new Turns(); this.sign('PLAY ▶'); const name = show('title', this.s.spec.title);
+    this.screen = tongue.guide(div('screen title', `${art(this.look.style, this.card(name, show('subtitle', this.s.spec.subtitle ?? ''), []))}<div class="attract${plain(this.look.style, name)}" style="--s:${Math.max(0.66, Math.min(1, 21 / width(name))).toFixed(2)}"><b>${escape(name)}</b><span class="press"></span></div>`));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => void this.go(false) },
       { id: 'how', label: 'How to play', onSelect: () => this.how() },
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       { id: 'credits', label: 'Credits', onSelect: () => this.credits() },
+      ...(tongue.languages.length > 1 && !tongue.asked ? [{ id: 'language', label: 'Language', onSelect: () => this.languages() }] : []), // named in the address, it is the page around the game that has the menu for it
     ] });
     // From the wide first row "down" means the first of the small ones, whatever lies nearest.
     const model = this.main.model, move = model.move.bind(model);
@@ -197,10 +203,10 @@ export class GameScreens implements Screens {
     if (!row) return;
     const touch = this.input.device === 'touch';
     if (!row.querySelector('.press')) { const p = document.createElement('span'); p.className = 'press'; row.append(p); }
-    for (const p of this.screen!.querySelectorAll('.press')) p.innerHTML = touch ? 'Tap to start' : `Press ${actionGlyphs(this.input, 'uiAccept')} to start`;
+    for (const p of this.screen!.querySelectorAll('.press')) p.innerHTML = touch ? own('Tap to start') : own('Press {uiAccept} to start').replace('{uiAccept}', () => actionGlyphs(this.input, 'uiAccept'));
     const odd = (this.odd = this.input.unsupportedPad);
     this.screen?.querySelector('.odd')?.remove();
-    if (odd) this.screen?.append(div('odd', `The browser does not know this controller: ${escape(odd.replace(/\s*\(.*$/, ''))}`));
+    if (odd) this.screen?.append(div('odd', own(tongue.line('The browser does not know this controller: {name}', { name: odd.replace(/\s*\(.*$/, '') }))));
   }
 
   /** Somebody touched something: the card comes back at once, if it was away, and stays long enough to read the menu. */
@@ -217,16 +223,16 @@ export class GameScreens implements Screens {
 
   private how(): void {
     this.christen(); const spec = this.s.spec, touch = this.input.device === 'touch', two = this.sets.length > 1;
-    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, l)}</p>`).join('');
+    const lines = (spec.help ?? []).map((l) => `<p>${spoken(this.input, show('help', l))}</p>`).join('');
     const row = (g: string, t: string): string => `<div class="key"><span class="g">${g}</span><span>${t}</span></div>`;
-    const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; };
-    const keysOf = (s: ControlSet): string => this.used(s).map((id) => ({ g: actionGlyphs(this.input, id), t: label(id) })).filter((x) => x.g).slice(0, two ? 8 : 10).map((x) => row(x.g, escape(x.t))).join('');
+    const label = (id: string): string => { const a = this.input.need(id, null, 'how to play'); return a.def.label ?? a.name; }, button = (id: string): string => escape(show('action', label(id)));
+    const keysOf = (s: ControlSet): string => this.used(s).map((id) => ({ g: actionGlyphs(this.input, id), id })).filter((x) => x.g).slice(0, two ? 8 : 10).map((x) => row(x.g, button(x.id))).join('');
     const thumbsOf = (s: ControlSet): string => {
       const p = two ? this.plan(s, this.known(s), { throttleByItself: this.input.settings.touchAutoThrottle }) : this.thumbs?.plan, at = (a: string): string => (s.mode && this.input.idsIn(s.mode).includes(`${a}@${s.mode}`) ? `${a}@${s.mode}` : a);
-      return (p?.stick ? row(glyph('drag'), `Left thumb: ${label(at(p.stick)).toLowerCase()}`) : '') + (p?.look ? row(glyph('drag'), 'Right thumb: look around') : '') + (p?.run ? row(glyph('swipeUp'), 'Push further: run') : '')
-        + (p?.buttons ?? []).filter((b) => icon(b.action)).slice(0, 2).map((b) => row(`<span class="touch-pic">${icon(b.action)}</span>`, escape(label(at(b.action))))).join('');
-    }, listOf = touch ? thumbsOf : keysOf, swipes = touch ? row(glyph('swipeRight'), 'Swipe messages away') : '';
-    this.sheet('How to play', `<div class="words">${lines}</div>${two ? `<div class="keys two">${this.sets.map((s) => `<section><h3>${CALLED[s.mode!]}</h3>${listOf(s)}</section>`).join('')}</div>${swipes}` : `<div class="keys">${listOf(this.sets[0])}${swipes}</div>`}`, 'how');
+      return (p?.stick ? row(glyph('drag'), own(english() ? `Left thumb: ${label(at(p.stick)).toLowerCase()}` : tongue.line('Left thumb: {what}', { what: label(at(p.stick)) }))) : '') + (p?.look ? row(glyph('drag'), own('Right thumb: look around')) : '') + (p?.run ? row(glyph('swipeUp'), own('Push further: run')) : '')
+        + (p?.buttons ?? []).filter((b) => icon(b.action)).slice(0, 2).map((b) => row(`<span class="touch-pic">${icon(b.action)}</span>`, button(at(b.action)))).join('');
+    }, listOf = touch ? thumbsOf : keysOf, swipes = touch ? row(glyph('swipeRight'), own('Swipe messages away')) : '';
+    this.sheet('How to play', `<div class="words">${lines}</div>${two ? `<div class="keys two">${this.sets.map((s) => `<section><h3>${own(CALLED[s.mode!])}</h3>${listOf(s)}</section>`).join('')}</div>${swipes}` : `<div class="keys">${listOf(this.sets[0])}${swipes}</div>`}`, 'how');
   }
   /** Every button of a set, as lists show them: what one has to know first comes first, getting out last. */
   private idsOf(s: ControlSet): string[] { const order = Object.keys(presets[s.genre]()), at = (id: string): number => { const n = order.indexOf(id.split('@')[0]); return n < 0 ? 99 : n; }, all = this.input.idsIn(s.mode).sort((a, b) => at(a) - at(b)), out = all.filter((id) => id.startsWith('interact') && s.mode !== 'foot'); return [...all.filter((id) => !out.includes(id)), ...out]; }
@@ -238,9 +244,11 @@ export class GameScreens implements Screens {
     return [...this.idsOf(s), ...this.input.idsIn(null)].filter((id) => { const n = id.split('@')[0]; return n !== 'pause' && (n === 'interact' ? known.has(n) || use : new_ ? MAIN[s.genre].includes(n) && (s.genre !== 'fly' || none[n] !== null) : known.has(n)); });
   }
   private credits(): void {
-    const own = (this.s.spec.credits ?? []).map((l) => `<p>${escape(l)}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
-    this.sheet('Credits', `<div class="roll">${own}${library}<p>Made with gecam and three.js</p></div>`, 'credits');
+    const names = (this.s.spec.credits ?? []).map((l) => `<p>${escape(show('credits', l))}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
+    this.sheet('Credits', `<div class="roll">${names}${library}<p>${escape(show('dev', 'Made with gecam and three.js'))}</p></div>`, 'credits');
   }
+  /** The languages this page has, each called what it is called in itself. */
+  private languages(): void { const m = this.open({ title: 'Language', className: 'page languages', items: [...tongue.languages.map((l) => ({ id: `lang-${l}`, label: languageName(l), onSelect: () => (l === tongue.lang ? m.close() : tongue.choose(l)) }))] }); if (tongue.languages.includes(tongue.lang)) m.model.focus(`lang-${tongue.lang}`); }
   /** A page to read, closed by any of the usual buttons. */
   private sheet(name: string, html: string, cls: string): void {
     const m = this.open({ title: name, className: `sheet ${cls}`, items: [{ id: 'back', label: 'Back', onSelect: () => m.close() }] }), body = div('body', html);
@@ -263,7 +271,7 @@ export class GameScreens implements Screens {
     const n = Math.max(0, pages.findIndex((p) => p.id === at)), page = pages[n], turn = (by: number): void => { menu.close(); this.sound('move'); this.settings(pages[(n + by + pages.length) % pages.length].id); };
     menu = this.open({ title: 'Settings', className: `page p-${page.id}`, items: page.items });
     const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);
-    const tabs = div('tabs', `${turner(-1, 'uiPrev')}${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${p.name}</button>`).join('')}${turner(1, 'uiNext')}`);
+    const tabs = div('tabs', `${turner(-1, 'uiPrev')}${pages.map((p) => `<button data-page="${p.id}" tabindex="-1" class="${p === page ? 'on' : ''}">${own(p.name)}</button>`).join('')}${turner(1, 'uiNext')}`);
     tabs.dataset['noswipe'] = '';
     menu.el.querySelector('h2')!.after(tabs);
     tabs.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('button'); if (!b) return; if (b.dataset['page'] && b.dataset['page'] !== page.id) { menu.close(); this.sound('move'); this.settings(b.dataset['page']); } else if (b.dataset['turn']) turn(+b.dataset['turn']); });
@@ -280,11 +288,11 @@ export class GameScreens implements Screens {
       { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.clip(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       this.sure('restart', 'Restart', () => void this.go(false)), ...this.checkpoint(true), this.sure('quit', 'Quit', () => void this.go(true)),
     ], onBack: () => this.s.pause(false) });
-    m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
+    m.el.prepend(div('deck', `${romSVG(`${show('engine', 'PAUSE')} ❚`, { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, show('goal', this.hud.aim))}</p>` : ''}`));
   }
   private results(r: Results): void {
     const names = ENDING[this.look.style], counted = r.score !== undefined;
-    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
+    this.screen = tongue.guide(div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() ? show('end_title', r.title.trim()) : show('engine', names[r.won ? 0 : 1]), '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4).map((l) => show('end_line', l))), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined })));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
     this.finish(this.screen);
@@ -315,7 +323,7 @@ export class GameScreens implements Screens {
   private checkpoint(ask: boolean): MenuItem[] {
     const at = this.further ? this.s.checkpoint : null;
     if (!at) return [];
-    const go = (): void => void this.go(false, at.data ?? {}), label = `From ${at.name.replace(/^(The|A|An) /, (w) => w.toLowerCase())}`;
+    const go = (): void => void this.go(false, at.data ?? {}), label = english() ? `From ${amid(at.name)}` : tongue.line('From {place}', { place: at.name });
     return [ask ? this.sure('from', label, go) : { id: 'from', label, onSelect: go }];
   }
   /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there, or a page that lies on it. */
@@ -363,7 +371,7 @@ export class GameScreens implements Screens {
   private async go(demo: boolean, from: unknown = null): Promise<void> {
     if (this.busy) return;
     this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
-    this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
+    this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
     try { await this.s.begin(demo, undefined, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; }
@@ -371,7 +379,7 @@ export class GameScreens implements Screens {
   /** The game cannot go on: says so on the tape's blue screen, and any button loads the page afresh. */
   broken(e: unknown): void {
     this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null);
-    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String((e as any)?.message ?? e).split('\n')[0])}</p><p>${this.input.device === 'touch' ? 'Tap' : 'Press any button'} to rewind the tape.</p></div>`;
+    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG(show('engine', 'TAPE ERROR'), { edge: '#000' })}<p dir="ltr">${escape(String((e as any)?.message ?? e).split('\n')[0])}</p><p>${own(this.input.device === 'touch' ? 'Tap to rewind the tape.' : 'Press any button to rewind the tape.')}</p></div>`;
     const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b) => b.pressed))) again(); else requestAnimationFrame(pads); };
     setTimeout(() => { addEventListener('keydown', again); addEventListener('pointerdown', again); }, 800); pads();
   }

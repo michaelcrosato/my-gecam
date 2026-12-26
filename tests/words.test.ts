@@ -75,6 +75,10 @@ describe('numbers, plurals, directions', () => {
     assert.deepEqual(Array.from({ length: 12 }, (_, i) => en.month(i)), ['JAN', 'FEB', 'MAR', 'APR', 'MAY', 'JUN', 'JUL', 'AUG', 'SEP', 'OCT', 'NOV', 'DEC']); assert.deepEqual(Array.from({ length: 7 }, (_, i) => en.weekday(i)), ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT']);
     assert.equal(speaks('en-XA').month(9), 'ÓÇT'); assert.match(speaks('zh-XC').month(9), /^10月$/); assert.match(speaks('ar-XB').month(9), /^\p{Script=Arabic}+$/u);
   });
+  test('from right to left figures that belong together stay in their order: 4:17 is no 17:4', () => {
+    const lines = J({ ...LINES, lines: { a: '{minutes}:{seconds} of tape used', b: '{found}/5 reels', c: '{share}% done.', d: '{left} left of 3:{end}', e: 'On {when}.' } }), t = speaks('ar-XB', { lines }), set = (x: string): string[] => [...t.show('goal', x).matchAll(/\u2068([^\u2068\u2069]*)\u2069/g)].map((m) => m[1]!);
+    assert.deepEqual(set('4:17 of tape used'), ['4:17']); assert.deepEqual(set('3/5 reels'), ['3/5']); assert.deepEqual(set('80% done.'), ['80%']); assert.deepEqual(set('2 left of 3:20'), ['2', '3:20']); assert.deepEqual(set('On 7.'), ['7'], 'a full stop belongs to the sentence');
+  });
   test('from right to left what is filled in is set apart, and an English line among the others as a whole', () => {
     const t = speaks('ar', { more: J({ ar: { by: 'nobody', lines: { 'end_line.top': 'ar<Top speed {top} km/h>' } } }) }); assert.equal(t.dir, 'rtl'); assert.equal(t.show('end_line', 'Top speed 200 km/h'), 'ar<Top speed \u2068200\u2069 km/h>'); assert.equal(t.show('end_line', 'Rose had surrendered.'), '\u2068\u2068Rose\u2069 had surrendered.\u2069');
     for (const [l, d] of [['he', 'rtl'], ['ckb', 'rtl'], ['ps', 'rtl'], ['de', 'ltr']] as const) assert.equal(speaks(l, { more: J(all('he', 'ckb', 'ps', 'de')) }).dir, d);

@@ -118,7 +118,7 @@ export class Touch {
   private button(b: TouchButton, cls: string): HTMLElement {
     const el = div(cls); el.dataset['touch'] = b.action; if (b.drag) el.dataset['drag'] = ''; el.setAttribute('role', 'button');
     const label = b.label !== undefined ? show('use', b.label) : show('action', this.input.need(b.action, null, 'touch').def.label ?? b.action); const pic = icon(b.icon ?? b.action);
-    el.setAttribute('aria-label', label); el.innerHTML = `${pic ?? ''}<span></span>`; const words = el.querySelector('span')!; words.textContent = label; words.dir = tongue.dir; if (!pic) el.classList.add('text');
+    el.setAttribute('aria-label', label); el.innerHTML = `${pic ?? ''}<span></span>`; const words = tongue.guide(el.querySelector('span')!); words.textContent = label; if (!pic) el.classList.add('text');
     return el;
   }
   private show(on: boolean): void { this.el.classList.toggle('on', on); this.o.root.classList.toggle('touching', on); if (!on) this.releaseAll(); this.place(); }

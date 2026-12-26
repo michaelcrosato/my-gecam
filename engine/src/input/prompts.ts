@@ -1,5 +1,5 @@
 // "[X] Open door": one call that shows the right picture for whatever the player holds, and turns into a button on a phone.
-import { show } from '../core/tongue.ts';
+import { show, tongue } from '../core/tongue.ts';
 import { InputError, nearest } from './errors.ts';
 import { glyph } from './glyphs.ts';
 import type { PadStyle } from './glyphs.ts';
@@ -92,7 +92,7 @@ export class Prompts {
     if (this.input.device === 'touch' && this.onTouch) { this.onTouch(action, words, long); return; }
     const hold = a.type === 'button' && !long ? this.input.holdProgress(action as never) : 0;
     let s = this.shown.get(action);
-    if (!s) { const el = document.createElement('div'); el.className = 'offer'; this.root.append(el); s = { el, frame: 0, html: '' }; this.shown.set(action, s); }
+    if (!s) { const el = tongue.guide(document.createElement('div')); el.className = 'offer'; this.root.append(el); s = { el, frame: 0, html: '' }; this.shown.set(action, s); }
     const html = promptHTML(this.input, action, words, long);
     if (s.html !== html) { s.html = html; s.el.innerHTML = html; }
     s.el.style.setProperty('--hold', String(hold));
