@@ -9,7 +9,7 @@ export default game({
   build(g) {
     const A = (g as any).assets, id = 'man_checked_shirt', as = g.args.as ?? 'blobs', mesh = A.get(id, 'person') as Prototype, item = A.source.items[id]; if (as === 'blobs' && !mesh.blobs && !A.has('soft')) { A.source.items.soft = { ...item, id: 'soft' }; A.ready.set('soft', softPerson(item, blobBody(asBlobs(mesh), 'soft'))); }
     const grey = new THREE.MeshStandardMaterial({ color: '#808080', roughness: 1 }); g.world.add(new THREE.Mesh(new THREE.BoxGeometry(40, 0.4, 40), grey), { at: [0, -0.2, 0] }); g.world.add(new THREE.Mesh(new THREE.BoxGeometry(14, 6, 0.3), grey), { at: [0, 3, -5] });
-    const p = g.people.add(as === 'blobs' ? 'soft' : id, { at: [0, -2], facing: 180, seed: 'twin' }), what = g.args.do ?? 'stand'; p.lookAt([0, 1.6, 4]);
+    const p = g.people.add(as === 'blobs' ? 'soft' : id, { at: [0, -2], facing: 180, seed: 'twin' }), what = g.args.do ?? 'stand'; p.lookAt([0, 1.6, 4]); const arms = (p as any).body.stance; arms.take(arms.wish = 'hang', true); // folded arms throw a shadow on him that is not the same for both kinds
     if (g.args.time) g.sky.time = `1994-06-18 ${g.args.time}`; if (g.args.torch) g.cam.lamp = true;
     if (what === 'walk') { p.position.set(-2.5, 0, -2); p.heading = 90; p.goTo([4, -2]); }
     if (what === 'crouch') { p.heading = 0; void p.act('crouch', { loop: true }); }
