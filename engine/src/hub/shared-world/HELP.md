@@ -21,9 +21,9 @@ export default game({ controls: 'walk', together: 'split-screen co-op 2-3', ... 
 ```
 - **In the state travel** numbers, words, lists, `Map`, `Set`, plain objects, places, players, people, cars, things and the meshes `build` has made. A class of your own, a function and a variable outside of it do
   not: gauges, drawings, `show` and `when` must not ask for them. Something that has no value yet is `null`. Keep it small: hundreds of things that move in it in every step arrive late.
-- **On the way** you may make people, cars, aircraft, races, models, lamps and things to use, and bring somebody back with `p.walk({ at, health: 100, as })`. A mesh of your own is only moved, turned, shown, hidden, taken
-  away, put back and given into a hand then: it has to be in the world or in the state. Places, crowds, gauges and drawings begin in `build` as well, empty or hidden until their time comes. A call with a function or a mesh in it, such as a note with a drawing, belongs into `show`: `if (s.reads === g.player.n && !shown) { shown = true; g.ui.note(text, { draw }); }`. Sequences run on one copy
-  only: no `g.run`, no `g.after` in `show`.
+- **On the way** you may make people, cars, aircraft, races, models, lamps and things to use, and bring somebody back with `p.walk({ at, health: 100, as })`. A mesh of your own is only moved, turned, shown, hidden,
+  taken away, put back and given into a hand then: it has to be in the world or in the state. Places, crowds, gauges and drawings begin in `build` as well, empty or hidden until their time comes. A call with a function
+  in it, such as a note with a drawing, belongs into `show`: `if (s.reads === g.player.n && !shown) { shown = true; g.ui.note(text, { draw }); }`. Sequences run on one copy only: no `g.run`, no `g.after` in `show`.
 - **Whoever leaves** is out, and `p.gone`: ask for `!p.out`, not for `g.players[0]`, and give back what he alone had. Against each other the last one wins by himself; on one side it is over when the last one who
   was still in it has gone. If the copy that runs the rules leaves, 52in1 ends the round.
 - **Nobody waits**: a sheet that one of them reads does not stop the world. What two have to do together needs a moment in which both are there, not the same tenth of a second: what one does the other sees a quarter of a
