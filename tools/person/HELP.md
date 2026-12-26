@@ -4,7 +4,7 @@ The library comes first: `./gecam find farmer, woman coat --kind person`, then `
 about eleven minutes, and can do all that the others can. Only grown-ups, and only invented ones. (The very first time 2.5 GB of tools come into `.cache/person/`.)
 
 **A good sentence** names everything there is to see. What it leaves out is made up, and never the same way twice:
-- man or woman, the age in figures, height, build: "a tall, lean farmer of 62"
+- man or woman, the age in figures, height, build: "a tall, lean man of 62, a farmer" ("a farmer of 62" may get the body of a woman)
 - face and hair: "a long weathered face, a thick grey moustache, short grey hair"
 - every garment from head to foot, with cloth, colour, wear, and how it is worn: "a tan canvas work coat with a brown corduroy collar, buttoned to the chest, over a red plaid flannel shirt,
   worn blue jeans, scuffed brown leather boots"

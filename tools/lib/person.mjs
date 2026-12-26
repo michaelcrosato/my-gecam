@@ -97,13 +97,13 @@ export async function casting(id, out) {
 export async function person(c) {
   const { spawnSync } = await import('node:child_process'), { loadIndex } = await import('./library.mjs'), [first, ...more] = c.rest, own = path.join(ROOT, 'tools/person'), python = path.join(WORKSHOP, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
   const show = async (id) => c.rel(await casting(id, c.flags.out ? path.resolve(c.flags.out) : path.join(ROOT, `.cache/person-${id}.png`)));
-  if (!first || first === 'help') c.oops('gecam person needs somebody', './gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   or, to see somebody of the library filmed: ./gecam person look ranger. What makes a good sentence: ./gecam help person');
+  if (!first || first === 'help') c.oops('gecam person needs somebody', './gecam person "a stout man of 55, a trucker, in a quilted waistcoat" --id trucker_joe   or, to see somebody of the library filmed: ./gecam person look ranger. What makes a good sentence: ./gecam help person');
   for (const k of ['id', 'body', 'note', 'again', 'out']) if (c.flags[k] === true || c.flags[k] === '') c.oops(`--${k} says nothing`, { id: '--id trucker_joe', body: '--body man_denim_jacket (whose build he gets: ./gecam find --kind person)', note: '--note "the cap is green"', again: '--again sides   (or corners, head, hand)', out: '--out joe.png' }[k]);
   if ((first === 'look' || first === 'back') && !more.length) c.oops(`gecam person ${first} needs somebody`, first === 'look' ? './gecam person look ranger   (who is there: ./gecam find --kind person)' : './gecam person back trucker_joe   (brings back who he was before he was made anew)');
   if (first === 'look' || first === 'back') for (const id of more) if (loadIndex()[id]?.kind !== 'person') c.oops(`there is nobody called "${id}"`, './gecam find --kind person');
   if (first === 'look') { for (const id of more) console.log(`${await show(id)}   ${FILMED}`); return; }
   if (first === 'back') {
-    for (const id of more) { const was = back(id); if (!was) c.oops(`nobody came before "${id}"`, `he was made once only on this machine. Made anew he is kept: ./gecam person ${id} --again head   (sides, corners or hand; or another sentence with --id ${id})`);
+    for (const id of more) { const was = back(id); if (!was) c.oops(`nobody came before "${id}"`, `he was made once only on this machine. Made anew he is kept: ./gecam person ${id} --again head   (or sides, corners, hand)`);
       console.log(`"${id}" is again who he was before${was.photos ? ', with his photographs and his sentence' : '; his photographs are not on this machine'}. The other one is kept: the same command brings that one back.\nHim before the camera: ./gecam person look ${id}`); }
     return;
   }

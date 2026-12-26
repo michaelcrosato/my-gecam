@@ -20,7 +20,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam play games/night-walk --together 'split-screen co-op'   # two play, a bot for each, if the game names that way
 ./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood, and what was played and nobody hears
 ./gecam find old sofa, tent, radio        # search the library (without words: all its names); look <id> <id> ... shows pictures
-./gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   # somebody new, if nobody of the library fits: eleven minutes, or longer. First ./gecam help person
+./gecam person "a stout man of 55, a trucker, in a quilted waistcoat" --id trucker_joe   # somebody new, if nobody of the library fits: eleven minutes, or longer. First ./gecam help person
 ./gecam look cabin --seed maple           # the plan of a house: rooms, doors, spots with coordinates, what comes with it; look games/<name>: all houses of your game
 ./gecam check games/night-walk            # types and common mistakes, in seconds
 ./gecam screens games/night-walk --lang en-XA   # title, pause, results with accents on every word a translator would get: a word without them is missing in the list
