@@ -76,7 +76,7 @@ const MEET: readonly (readonly Line[])[] = [
 
 const FOLK = [
   { who: 'june', id: 'woman_parka', name: 'June', voice: 'woman', title: 'June Halvorsen', job: 'Loon Lake lodge' },
-  { who: 'gus', id: 'man_heavy_coat', name: 'Gus', voice: 'man_deep', title: 'Gus Tolliver', job: 'Placer miner, Barrier Bar' },
+  { who: 'gus', id: 'man_miner', name: 'Gus', voice: 'man_deep', title: 'Gus Tolliver', job: 'Placer miner, Barrier Bar' },
   { who: 'roy', id: 'man_down_jacket', name: 'Roy', voice: 'man', title: 'Roy Pruitt', job: 'Trapper, Sourdough Ledge' },
   { who: 'ada', id: 'woman_wool_coat', name: 'Ada', voice: 'old_woman', title: 'Ada Lindqvist', job: 'Postmistress, Kestrel. Population 1' },
 ] as const;
@@ -200,7 +200,7 @@ export default game({
     fire: { type: 'button', pad: null, keys: null, label: 'Fire' },
     missile: { type: 'button', pad: null, keys: null, label: 'Missile' },
   },
-  assets: ['woman_parka', 'man_heavy_coat', 'man_down_jacket', 'woman_wool_coat'],
+  assets: ['woman_parka', 'man_miner', 'man_down_jacket', 'woman_wool_coat'],
   words: {
     brief: 'A documentary film of 1988, slow, warm and a little sad: a bush pilot in Alaska flies the mail to a village in which one person is left. The player is Walt Brannick, a man of about sixty who has done this for twenty-six years. He says little and says it dryly; he calls his aircraft "she" and "girl". '
       + 'Nora is the film-maker and asks questions over the intercom. June, Gus and Roy live at the airstrips on the way and know Walt well. Ada is the postmistress of Kestrel and its last inhabitant. They love each other and have never said so: the last letter in the bag is from Walt to her and says that there is room at his place. Nobody mentions love; it has to stay between the lines. '
