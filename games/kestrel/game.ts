@@ -156,9 +156,10 @@ export default game({
   // No world for several (no `together`): it would have one sky, and here hour and weather jump at every stop, for each when he gets there. Everybody flies in a world of his own, against the others' ghosts.
   hub: {
     about: 'Fly the last mail into the mountains of Alaska in an old bush plane: four strips in one afternoon, each with less light and more weather, and a film crew behind your shoulder.',
-    tagline: 'Four strips, one afternoon, one letter', genre: 'Flight', tags: ['story', 'exploration', 'first-person', 'third-person'],   // from the crew's seat, and from the wing, the wheel and the ground
+    tagline: 'Four strips, one afternoon, one letter', genre: 'Flight', tags: ['story', 'first-person', 'third-person'],   // from the crew's seat, and from the wing, the wheel and the ground
     color: '#6f8f9f', minutes: 10,
     goal: 'Be the first to bring all four bags to their strips', howto: 'Arrows or left stick to fly; W and S or R2 and L2 to set the power',
+    controls: 'arrows or left stick to fly; W or S or R2 or L2 to set the power; H or D-pad left to warm the carburettor; B or Square to brake; Space or Circle to drop the bag',
     covers: [618, 'fires in the snow'],                 // 618 s into the run Ada holds the letter into the light
   },
   // how it was made, for the credits
