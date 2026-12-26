@@ -76,6 +76,7 @@ describe('a finished page', { timeout: 900000 }, () => {
   test("plays its rounds in 52in1's harness: alone, two who see each other, and every challenge", async () => {
     for (const run of [{ mode: 'parallel', players: 1 }, { mode: 'ghost', players: 2 }, runsFor([{ where: 'moments', seats: [1, 4], key: 'moments' }], [{ id: 'lamp', kind: 'short' }]).at(-1)]) {
       const r = await playRound(browser, server.url, run, { blind: !!gpu }); assert.deepEqual(r.checks.filter((c: any) => !c.pass).map((c: any) => `${c.name}: ${c.detail}`), [], `${run.mode} ${run.players}`); assert.equal(r.pass, true);
+      assert.deepEqual(r.inside.map((x: any) => x?.alone), Array(run.players).fill(run.mode), 'two can play it at one device, and in a round everybody is alone in his copy');
     }
   });
   test('shows its scenes to whoever asks for them, the same every time, with nothing written over the picture', async () => {

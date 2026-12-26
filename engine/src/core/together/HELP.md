@@ -1,4 +1,4 @@
-# Several players: one picture for all, a picture each, one world
+# Several players: one picture for all, or a picture each
 
 A game for one stays as it is; playing together extends it. Name the ways, and the title offers them:
 ```ts
