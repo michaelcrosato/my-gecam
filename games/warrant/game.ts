@@ -33,9 +33,9 @@ export default game({
   actions: { shout: { type: 'button', pad: 'down', keys: 'H', label: 'Shout' }, map: { type: 'button', pad: ['touchpad', 'create'], keys: ['Tab', 'M'], label: 'What is left' }, melee: { type: 'button', pad: null, keys: null, label: 'Strike' } },
   help: [
     'Shout first: {shout}. Some give up when told, some only with a gun on them: hold {aim}. Then hold {interact} beside them to cuff.',
-    'Not everybody in there is armed. Shoot somebody who is not, or who has given up, and your career is over.',
+    'Not all of them are armed. Shoot one who is not, or who has given up, and your career is over.',
     'Two hits and you are down. Twelve rounds, no more. Your torch gives you away: {light}.',
-    'Which rooms are not cleared yet: {map}.',
+    'Rooms not cleared yet: {map}.',
   ],
   words: {
     brief: 'The tape of a police camera, Baltimore, February 1996: a search of a dark house at night. Serious, terse, like a documentary; no jokes. The player is a police officer, a man in his fifties without a name, called "You" in the captions; on the radio he is "Fourteen", the number of his unit. '
