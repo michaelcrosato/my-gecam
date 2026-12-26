@@ -6,7 +6,7 @@ process.env.CHROME_PATH ??= findChrome() ?? '';
 if (!process.env.CHROME_PATH) delete process.env.CHROME_PATH;
 
 const argv = process.argv.slice(2), cmd = argv.shift() ?? 'help', flags = {}, rest = [];
-for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) { rest.push(argv[i]); continue; } const v = m[2] !== undefined ? m[2] : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['soft', 'phone', 'fresh', 'types', 'log', 'title', 'on'].includes(m[1]) ? argv[++i] : true; flags[m[1]] = m[1] === 'set' && flags.set ? `${flags.set},${v}` : v; }
+for (let i = 0; i < argv.length; i++) { const m = /^--([\w-]+)(?:=(.*))?$/.exec(argv[i]); if (!m) { rest.push(argv[i]); continue; } const v = m[2] !== undefined ? m[2] : argv[i + 1] !== undefined && !argv[i + 1].startsWith('--') && !['soft', 'phone', 'fresh', 'types', 'log', 'title', 'on', 'blind', 'offline'].includes(m[1]) ? argv[++i] : true; flags[m[1]] = m[1] === 'set' && flags.set ? `${flags.set},${v}` : v; }
 class Oops extends Error {}
 /** Folders on the way to --out are made; a picture is not lost for want of one. */
 if (typeof flags.out === 'string') fs.mkdirSync(path.dirname(path.resolve(flags.out)), { recursive: true });
@@ -23,7 +23,7 @@ const gameDir = () => {
 const oneGame = () => { if (rest.length > 1 && !['help', 'find', 'look', 'keys'].includes(cmd)) oops(`"${rest.slice(1).join(' ')}" was not understood`, Object.keys(flags).length ? 'several values need commas and no spaces: --at 2,4,6   --set scene=house,foes=0' : `one game at a time: ./gecam ${cmd} ${rest[0]}`); };
 const outDir = (dir) => { const o = path.join(dir, 'out'); fs.mkdirSync(o, { recursive: true }); return o; };
 /** What each command understands: a flag that does nothing must not pass in silence. */
-const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', check: '', new: 'like', shot: 'at demo title phone seed set out log', film: 'from to every demo title phone seed set out log', play: 'seconds seed log runs pictures set out phone', keys: 'on after seed set out', sound: 'from to seed set out', screens: 'phone set out', voices: 'fresh set', build: 'out seconds set', test: 'set part' };
+const FLAGS = { help: 'types', find: 'kind max', look: 'out seed at facing set', check: '', new: 'like', shot: 'at demo title phone seed set out log challenge clip', film: 'from to every demo title phone seed set out log challenge clip', play: 'seconds seed log runs pictures set out phone challenge clip', keys: 'on after seed set out challenge', sound: 'from to seed set out', screens: 'phone set out', voices: 'fresh set', build: 'out seconds set model effort harness', test: 'set part', hub: 'mode how players scenario kind blind play seed limit out', package: 'model effort harness offline set' };
 /** A slip of the finger, or a thing with the same words in its name: `drawer_open` is no `door_metal_open`. */
 function like(items, id, kinds, nearest) {
   const far = (a, b) => { let row = [...Array(b.length + 1).keys()]; for (let i = 1; i <= a.length; i++) { const next = [i]; for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); row = next; } return row[b.length]; };
@@ -33,6 +33,12 @@ function like(items, id, kinds, nearest) {
 /** --set scene=house,foes=0; numbers with commas belong together: eye=0.1,0.2,0 */
 const settings = () => Object.fromEntries(String(flags.set ?? '').split(',').filter(Boolean).reduce((all, p) => (all.length && !p.includes('=') && /^\s*[-+.\d]/.test(p) ? all[all.length - 1] += `,${p}` : all.push(p), all), []).map((p) => { const i = p.indexOf('='); return i < 0 ? [p.trim(), 'true'] : [p.slice(0, i).trim(), p.slice(i + 1).trim()]; }));
 const stage = async (dir, o = {}) => { const { Stage } = await import('./lib/stage.mjs'); const s = await Stage.open(dir, { gpu: flags.soft ? 'swiftshader' : undefined, quality: flags.phone ? 'low' : undefined, args: settings(), ...o }); if (!s.browser.gpu.hardware) console.log(`(${s.browser.gpu.summary})`); return s; };
+/** --challenge battery, --clip "the stairs": where the run begins instead of at the game's own start. A clip is played as the title does it: g.demo is true, and nothing happens to the player. */
+const scene = async (s) => {
+  const { challenge, clip } = flags; if (challenge === undefined && clip === undefined) return null; const spec = await s.call('spec'), all = Object.keys((challenge !== undefined ? spec.challenges : spec.clips) ?? {}), name = String(challenge ?? clip), what = challenge !== undefined ? 'challenge' : 'clip';
+  if (!all.includes(name)) { const { nearest } = await import('../engine/src/core/errors.ts'), [n] = nearest(name, all, 1); oops(`there is no ${what} "${name}" in this game`, all.length ? `${n ? `did you mean "${n}"? ` : ''}It has: ${all.join(', ')}` : `write one first: ./gecam help hub`); }
+  if (challenge !== undefined) return { challenge: name }; const { seconds, ...t } = spec.clips[name]; return t;
+};
 const journal = (list, max = 40) => { if (flags.log) max = 1e9; const l = list.length > max ? [...list.slice(0, max >> 1), ['...', `${list.length - max} more: --log shows all of it`], ...list.slice(-(max >> 1))] : list; return l.map(([t, w]) => `  ${typeof t === 'number' ? t.toFixed(1).padStart(6) + ' s' : t.padStart(8)}  ${w}`).join('\n'); };
 
 /** Seconds without a step and without news after which `play` gives a run up: distant noises are no news. */
@@ -45,7 +51,7 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   look <id> [<id> ...]                                a picture of library things
   look <place> [--seed maple] [--set state=squalid]   the plan of a house, shop or street, as text and picture: rooms, doors, spots, closets, what comes with it
        [--at -12,-60 --facing 20]                     with the coordinates of your game; look <game>: the plans of all its houses
-  help <topic> [<topic> ...] [--types]                exact calls of the parts: game buildings nature roads people vehicles flight action camera light sound ui input world
+  help <topic> [<topic> ...] [--types]                exact calls of the parts: game buildings nature roads people vehicles flight action camera light sound ui input world hub
   help ui.gauge people.fight                          single calls with all their options
   check <game>                                        types and common mistakes, in seconds
   shot <game> --at 2,10,30 [--demo no] [--phone]      pictures at those seconds, as one sheet (--demo no: nobody plays; --title: the run behind the title screen, g.demo is true;
@@ -56,10 +62,15 @@ const usage = () => `gecam - make games that look like real 1980s and 90s footag
   keys <game> "W 2, look 40, F, click, wait 1"        play it yourself with real keys: what happened and a picture for each step; the game waits in between
        [--on] [--after 40]                            --on goes on from there; --after: the autopilot plays that far first. Without steps: the game's keys
   ... --set scene=house,foes=0                        with shot, film, play, sound: g.args.scene, to start in the middle
+  ... --challenge last-battery, --clip "the stairs"   with shot, film, play (the first also with keys): begins with this challenge, or with this scene of the title screen
   sound <game> --from 5 --to 20                       what the microphone hears, in words and as a picture
   screens <game> [--phone]                            title, play, pause and results as a player sees them
   voices <game>                                       records the spoken lines (build and test do it too)
   build <game>                                        one self-contained HTML file
+  package <game> --model "Claude Opus 5.6"            PACKAGE/ as 52in1.com takes it: the page and three pictures, read by its own checker (--offline: without comparing it with the games there)
+       --effort max --harness "Claude Code"
+  hub <game> [--mode ghost] [--players 3] [--blind]   the finished page in 52in1's harness: every round 52in1 tries before it lets friends play it together (--blind: without
+       [--scenario host-leave] [--kind moment]        pictures, for machines without a graphics card)
   test [<game>]                                       checks a finished game, or the engine itself (--part 2/6: a sixth of its tests; --soft: without a graphics card)
 
 Start with GUIDE.md.`;
@@ -70,18 +81,18 @@ const commands = {
     const said = new Set(), unsaid = (text) => { const own = text.split(/\n(?=(?:\/\*\*[^\n]*\n)?(?:interface|type) )/).filter((b) => !said.has(b)); for (const b of own) said.add(b); return own.join('\n'); };
     for (const asked of rest) {
       const topic = asked.replace(/^g\.(?=.)/, '');
-const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: 'people/conflict', squad: 'people/conflict', squads: 'people/conflict', fight: 'people/conflict', fighting: 'people/conflict', stalk: 'people/conflict', hunter: 'people/conflict', cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
-      if (['shot', 'film', 'play', 'screens', 'find', 'look', 'check', 'build', 'test', 'new', 'voices', 'keys'].includes(topic) || (topic === 'sound' && rest.length === 1 && flags.command)) { let mine = false; const t = usage().split('\n').filter((l) => { if (/^ {2}\S/.test(l)) mine = new RegExp(`^ {2}${topic}\\b`).test(l) || (/^ {2}\.\.\. --set/.test(l) && ['shot', 'film', 'play', 'sound', 'keys'].includes(topic)); return mine && l.trim(); }); console.log(`./gecam\n${t.join('\n')}`); continue; }
+const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', ghosts: 'hub', rounds: 'hub', '52in1': 'hub', online: 'hub', together: 'hub', conflict: 'people/conflict', police: 'people/conflict', arrest: 'people/conflict', squad: 'people/conflict', squads: 'people/conflict', fight: 'people/conflict', fighting: 'people/conflict', stalk: 'people/conflict', hunter: 'people/conflict', cam: 'camera', cars: 'vehicles', driving: 'vehicles', traffic: 'vehicles', flight: 'vehicles/flight', aircraft: 'vehicles/flight', flying: 'vehicles/flight', planes: 'vehicles/flight', player: 'action', weapons: 'action', fx: 'action', effects: 'action', voices: 'sound', music: 'sound', controls: 'input', dualsense: 'input', props: 'world', sky: 'light', weather: 'light', lamps: 'light', buildings: 'place/buildings', rooms: 'place/buildings', house: 'place/buildings', street: 'place/buildings', nature: 'place/nature', forest: 'place/nature', wilderness: 'place/nature', backdrop: 'place/nature', roads: 'place/roads', track: 'place/roads', airfield: 'place/roads' };
+      if (['shot', 'film', 'play', 'screens', 'find', 'look', 'check', 'build', 'test', 'new', 'voices', 'keys', 'package'].includes(topic) || (['sound', 'hub'].includes(topic) && rest.length === 1 && flags.command)) { let mine = false; const t = usage().split('\n').filter((l) => { if (/^ {2}\S/.test(l)) mine = new RegExp(`^ {2}${topic}\\b`).test(l) || (/^ {2}\.\.\. --set/.test(l) && ['shot', 'film', 'play', 'sound', 'keys'].includes(topic)) || (/^ {2}\.\.\. --challenge/.test(l) && ['shot', 'film', 'play', 'keys'].includes(topic)); return mine && l.trim(); }); console.log(`./gecam\n${t.join('\n')}`); continue; }
       if (/^places?$/.test(topic)) { console.log('g.place has three help pages: ./gecam help buildings (houses, rooms, streets, shops), help nature (forest, wilderness, countryside, shore), help roads (expressway, track, mountain road, airfield).'); continue; }
       if (topic.includes('.')) { const { callOf } = await import('./lib/types.mjs'), [a, b] = topic.split('.'), t = callOf((/^people\/c/.test(dirs[a] ?? '') ? 'people' : dirs[a]) ?? dirs[a + 's'] ?? { game: 'core', g: 'core', pad: 'core', autopilot: 'core', rng: 'core', saved: 'core', engine: 'engine', person: 'people', crowd: 'people', hunt: 'people', vehicle: 'vehicles', car: 'vehicles', plane: 'vehicles/flight', route: 'place/roads', track: 'place/roads', camera: 'camera', weapon: 'action' }[a] ?? a, b); if (!t.text) oops(`there is no call "${b}" in ${a}`, t.near ? `did you mean ${t.near}? All of them: ./gecam help ${a}` : `see ./gecam help ${a}`); console.log(t.text + '\n'); continue; }
       const part = dirs[topic] ?? dirs[topic + 's'] ?? (/^(vehicle|sound|camera|light|building|road)$/.test(topic) ? dirs[topic + 's'] ?? { vehicle: 'vehicles' }[topic] : null) ?? { person: 'people', game: 'core', autopilot: 'core' }[topic] ?? topic, f = path.join(ROOT, 'engine/src', part, 'HELP.md');
-      if (flags.types) { const { typesOf, typeNamed } = await import('./lib/types.mjs'), t = unsaid(typesOf(part) || typeNamed(topic)); if (!t) oops(`there are no types for "${topic}"`, 'parts: game buildings nature roads people vehicles flight action camera light sound ui input world'); console.log(t); continue; }
+      if (flags.types) { const { typesOf, typeNamed } = await import('./lib/types.mjs'), t = unsaid(typesOf(part) || typeNamed(topic)); if (!t) oops(`there are no types for "${topic}"`, 'parts: game buildings nature roads people vehicles flight action camera light sound ui input world hub'); console.log(t); continue; }
       if (!fs.existsSync(f)) { // no part, but perhaps something in one: `help torch`, `help g.end`
         const { mentions } = await import('./lib/types.mjs'), { calls, lines } = mentions(topic), pages = [...new Set([...calls.map((c) => c.page), ...lines.map((l) => l[0])])];
         if (pages.length) { console.log([...calls.slice(0, 3).map((c) => `(${c.page})\n${c.text}`), ...(lines.length ? [`In the help pages:\n${lines.slice(0, 10).map(([p, l]) => `${p}: ${l.length > 260 ? l.slice(0, 258) + '...' : l}`).join('\n')}${lines.length > 10 ? `\n(${lines.length - 10} more lines)` : ''}`] : []), `Whole pages: ${pages.map((p) => `./gecam help ${p}`).join(', ')}`].join('\n\n') + '\n'); continue; }
       }
-      if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, 'parts: game (sequences, autopilot), buildings, nature, roads, people, conflict (fights, squads, police work, a hunter), vehicles, flight, action (player, weapons, fx), camera, light (sky, weather), sound, ui, input, world (props)');
-      console.log(`${fs.readFileSync(f, 'utf8').trim()}\n\n(One call with all its options: ./gecam help ${{ buildings: 'place.house', nature: 'place.forest', roads: 'place.expressway', people: 'people.fight', vehicles: 'vehicles.traffic', flight: 'flight.tune', action: 'player.usable', camera: 'cam.film', light: 'sky.change', sound: 'sound.play', ui: 'ui.gauge', world: 'world.ray', game: 'game.run' }[topic] ?? 'ui.gauge'}. Every signature: ./gecam help ${topic} --types. There is no need to read engine/src.)`);
+      if (!fs.existsSync(f)) oops(`there is no help on "${topic}"`, 'parts: game (sequences, autopilot), buildings, nature, roads, people, conflict (fights, squads, police work, a hunter), vehicles, flight, action (player, weapons, fx), camera, light (sky, weather), sound, ui, input, world (props), hub (with others on 52in1, challenges, scenes of the title)');
+      console.log(`${fs.readFileSync(f, 'utf8').trim()}\n\n(One call with all its options: ./gecam help ${{ buildings: 'place.house', nature: 'place.forest', roads: 'place.expressway', people: 'people.fight', vehicles: 'vehicles.traffic', flight: 'flight.tune', action: 'player.usable', camera: 'cam.film', light: 'sky.change', sound: 'sound.play', ui: 'ui.gauge', world: 'world.ray', game: 'game.run', hub: 'hub.watch' }[topic] ?? 'ui.gauge'}. Every signature: ./gecam help ${topic} --types. There is no need to read engine/src.)`);
     }
     if (rest.length) return;
     console.log(usage());
@@ -125,7 +136,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
     if (at.some((t) => !(t > 0))) oops(`--at is "${flags.at}"`, 'give seconds of game time: --at 2,10,30');
     const s = await stage(dir, { seed: num('seed', null) });
     try {
-      await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!flags.title);
+      await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!(flags.title || flags.clip), await scene(s));
       const list = []; let st;
       for (const t of at) { if (st && st.time >= t) { list.push(list.at(-1)); continue; } st = await s.call('advance', t - (st?.time ?? 0)); list.push({ png: await s.photo(), label: `${+st.time.toFixed(1)}s` }); if (st.over) break; }
       const { sheet } = await import('./lib/sheet.mjs'), f = path.resolve(flags.out ?? path.join(outDir(dir), 'shot.png'));
@@ -140,7 +151,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
     if (!(to > from)) oops(`--to ${to} is not after --from ${from}`, 'for example --from 5 --to 8');
     const s = await stage(dir);
     try {
-      await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!flags.title); await s.call('advance', from);
+      await s.call('begin', flags.demo !== 'no', flags.seed ? num('seed') : undefined, !!(flags.title || flags.clip), await scene(s)); await s.call('advance', from);
       const list = [{ png: await s.photo(), label: `${from}s` }]; let st = await s.call('status');
       for (let t = from + every; t <= to + 1e-6 && list.length < 24 && !st.over; t += every) { st = await s.call('advance', every, every); list.push({ png: await s.photo(), label: st.time.toFixed(2) }); }
       if (st.over) console.log(`The run ended after ${st.time.toFixed(1)} s (${st.over.won ? 'won' : 'lost'}${st.over.title ? `: "${st.over.title}"` : ''}): nothing to film after that. --demo no keeps the autopilot out, --seed <n> takes another run.`);
@@ -156,7 +167,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
       try {
         const runs = num('runs', 6), first = num('seed', 1), rows = [];
         for (let i = first; i < first + runs; i++) {
-          await s.call('begin', true, i); let st, was = -1, seen = 0, news = 0; do { was = st?.time ?? -1; st = await s.call('advance', Math.min(15, max - (st?.time ?? 0)), 0); if (stirs(st.journal, seen)) news = st.time; seen = st.journal.length; } while (st.time < max - 0.01 && !st.over && st.time > was && !(st.time - news > IDLE && st.stands > IDLE));
+          await s.call('begin', true, i, !!flags.clip, await scene(s)); let st, was = -1, seen = 0, news = 0; do { was = st?.time ?? -1; st = await s.call('advance', Math.min(15, max - (st?.time ?? 0)), 0); if (stirs(st.journal, seen)) news = st.time; seen = st.journal.length; } while (st.time < max - 0.01 && !st.over && st.time > was && !(st.time - news > IDLE && st.stands > IDLE));
           rows.push(st); console.log(`seed ${String(i).padStart(3)}  ${st.over ? (st.over.won ? 'WON ' : 'LOST') : 'on  '}  ${st.time.toFixed(0).padStart(5)} s  ${st.over?.title ?? ''}${st.over?.score !== undefined ? `  score ${st.over.score}` : ''}  ${(st.over?.lines ?? []).join(' | ')}`); if (!st.over) console.log(st.where.map((l) => `          ${l}`).join('\n')); else if (!st.over.won && !flags.log) console.log(st.journal.filter(([t, w]) => typeof t === 'number' && !/^(sound|says|not said|END) /.test(w)).slice(-4).map(([t, w]) => `          ${t.toFixed(1)} s  ${w}`).join('\n')); if (flags.log) console.log(journal(st.journal));
         }
         const won = rows.filter((r) => r.over?.won), times = rows.filter((r) => r.over).map((r) => r.time).sort((a, b) => a - b);
@@ -164,7 +175,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
       } finally { await s.close(); }
     }
     try {
-      await s.call('begin', true, flags.seed ? num('seed') : undefined);
+      await s.call('begin', true, flags.seed ? num('seed') : undefined, !!flags.clip, await scene(s));
       const list = []; let st = await s.call('status'); const step = () => Math.max(2, Math.min(st.time < 60 ? 5 : st.time < 240 ? 10 : 15, max / 12));
       if (st.over) list.push({ png: await s.photo(undefined, 640, 480), label: '0s' });
       // A picture is worth most right after something has happened. Talk and noises do not count, they happen all the time.
@@ -179,6 +190,7 @@ const dirs = { conflict: 'people/conflict', police: 'people/conflict', arrest: '
       // Nobody reads from a log that there is nothing to be seen: the brightest twentieth of the picture's middle tells.
       const { decodePng } = await import('./lib/png.mjs'), black = list.filter((p) => { const q = decodePng(p.png), n = q.data.length / (q.width * q.height), v = []; for (let y = Math.round(q.height * 0.35); y < q.height * 0.8; y += 3) for (let x = Math.round(q.width * 0.06); x < q.width * 0.94; x += 3) { const i = (y * q.width + x) * n; v.push(q.data[i] * 0.3 + q.data[i + 1] * 0.59 + q.data[i + 2] * 0.11); } v.sort((a, b) => a - b); return v[Math.floor(v.length * 0.95)] < 30; });
       const gpu = Object.values(st.timings).reduce((a, b) => a + b, 0), slow = Math.max(gpu, st.cpu) > 12.5, others = (await import('./lib/queue.mjs')).running() - 1;
+      if (st.trial) console.log(`Challenge "${st.trial.id}": ${!st.trial.over ? 'still on' : st.trial.over.won === undefined ? 'over' : st.trial.over.won ? 'done' : 'missed'}, ${st.trial.over?.score ?? st.trial.score} of ${st.trial.target} ${st.trial.label}.`);
       console.log(st.over ? `The autopilot ${st.over.won ? 'WON' : 'LOST'} after ${st.time.toFixed(0)} s${st.over.title ? ` ("${st.over.title}")` : ''}.${st.time < 0.5 ? ' What ends the run is true from the very start: a list that is still empty, a sequence that never waits?' : ''}` : `${idle ? `Stopped after ${st.time.toFixed(0)} s: for ${IDLE} s nobody had moved and nothing had happened.` : `Still going after ${st.time.toFixed(0)} s of play: the autopilot neither won nor lost.`}\n${st.where.map((l) => `  ${l}`).join('\n')}`);
       const missing = st.used.filter((id) => s.items[id] && !s.items[id].hidden && !s.packed.has(id)), own = missing.length ? (await import('./lib/library.mjs')).engineOwn() : null, left = missing.filter((id) => !own.has(id)); if (left.length) console.log(`Not packed into game.html: ${left.join(', ')}\n  Fix: write these names as plain strings somewhere in the source, or list them: game({ assets: ['${left[0]}'], ... }).`);
       if (black.length > 1 && black.length > list.length * 0.2) console.log(`Black: in ${black.length} of ${list.length} pictures (${black.slice(0, 8).map((p) => p.label).join(', ')}) there is nothing to be seen.\n  Fix: dark is fine, blind is not. Leave something: trunks against the sky (g.sky.moonlight, ${st.moon} now, 20 shows them), a far lamp, a window. Or keep such moments to a few seconds.`);
