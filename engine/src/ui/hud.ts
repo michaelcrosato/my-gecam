@@ -28,9 +28,9 @@ export interface Question { readonly done: boolean; readonly value: string | nul
 export interface Reads { turn(by: 1 | -1, way?: number): void; away(): void; push(x: number): void }
 interface Asked extends Question { left: number; menu: Menu | null; seconds: number; settle(v: string | null): void }
 
-/** Text for the player, in his language already, with {actions} shown as what they hold: a button, a key, or the picture on the touch control. */
-export function spoken(input: Input<any>, text: string): string {
-  if (input.device !== 'touch') return say(input, text);
+/** Text for the player, in his language already, with {actions} shown as what they hold: a button, a key, or the picture on the touch control. For several who share a screen and read it together the button of each. */
+export function spoken(who: Input<any> | readonly Input<any>[], text: string): string {
+  const [input] = [who].flat() as [Input<any>]; if (input.device !== 'touch') return say(who, text);
   return escape(text).replace(NAMED, (_, name: string, way = '') => { const a = input.need(name, null, 'ui.tell'), label = show('action', a.def.label ?? a.name), pic = (way && onGlass(input, name, way)) || icon(a.name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
 }
 /** One way of a stick or a lever on the glass: where the thumb goes, or which end of the rocker. '' where there is only one. */
@@ -268,12 +268,12 @@ export class Hud {
   arrange(room: Room, w: Writer): number {
     if (!this.box.w) return 0;
     if (this.line) { this.corner(room.taken); return 0; }
-    return this.inside ? this.told.put(w, this.on, room, this.input, this.lines) : this.alone ? 0 : this.over.put(room, w.him, w.take);
+    return this.inside ? this.told.put(w, this.on, room, this.hands, this.lines) : this.alone ? 0 : this.over.put(room, w.him, w.take);
   }
   /** What would be lost if the tape were written like this. */
   try(room: Room, w: Writer): number {
     if (!this.box.w || this.line) return 0; if (!this.inside) return this.alone ? 0 : this.over.try(room, w.him, w.take);
-    const n = room.taken.length, lost = this.told.put(w, this.on, room, this.input, this.lines, true); room.taken.length = n; return lost;
+    const n = room.taken.length, lost = this.told.put(w, this.on, room, this.hands, this.lines, true); room.taken.length = n; return lost;
   }
   /** A title, paper or a question is up: nothing else is. */
   private get alone(): boolean { return !!this.root.hidden || !!this.leaf || !!this.open; }
@@ -451,6 +451,9 @@ export class Hud {
   private up: unknown = null; private seen = 0;
   private cut = 1; private piece = 0; private lost = 0; private given = false;
   private entire(): void { if (this.cut > 1) this.dirty = true; this.cut = 1; this.piece = this.lost = 0; }
+  /** The hands of all who share this screen, when there are several: what is said to nobody by name is said to all of them, with the button of each. */
+  mates: () => readonly Input<any>[] = () => [];
+  private get hands(): Input<any> | readonly Input<any>[] { const all = this.mates(); return all.length > 1 ? all : this.input; }
   /** What finds no place in this picture, not even in pieces: whoever steps this one notes it down for the maker of the game, and takes it away. */
   homeless = '';
   /** Where in the picture the goal or tip stands that is being read right now. */

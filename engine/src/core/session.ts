@@ -262,7 +262,7 @@ export class Session {
     for (const c of this.run.lenses as any[]) if (c.holder) { c.holder.shake = this.settings.value.shake; c.holder.step(1 / 60, c.eye); } // the lens is where it belongs before anything looks for it
     this.input.update(0); for (const i of this.others) i.update(0);
     await this.engine.first(Assets.complete(), this.dark); off.throwIfAborted(); this.run.follow();
-    this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? 0) * 60)), off); this.run.unseen = false;
+    this.run.unseen = true; await inSlices(this.skip(Math.round((scene?.skip ?? is?.skip ?? 0) * 60)), off); this.run.unseen = false; if (this.trial && is?.skip && !scene?.skip) this.trial.from = this.run.time;
     this.round?.cast(this.run, this.state);
     await orOff(this.everybody(), off); if (this.dark) { this.engine.scene.updateMatrixWorld(); this.engine.opened(); } else await this.engine.warmUp((id) => void this.enter(id)); off.throwIfAborted(); this.engine.leave(); void this.enter(null); this.settings.doubt(false);
     this.phase = demo ? 'title' : 'play';
@@ -317,7 +317,7 @@ export class Session {
   private shows(dt: number): void { const { run } = this; if (this.spec.show) for (const s of run.seats) if (!s.gone && !run.over) this.guard('show', () => run.as(s, () => this.spec.show!(run.root, this.state, dt))); }
   /** After every step of a challenge: how far he has got, and whether it is over. If the game itself comes to an end, that is its end as well. */
   private judge(t: Trial): void {
-    const { run } = this, own = run.over, v = t.step(run.time, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
+    const { run } = this, own = run.over, v = t.step(run.time - t.from, this.guard(`challenge "${t.id}": watch`, () => t.is.watch?.(run as any, this.state))) ?? (own && t.end(own.won)); if (!v || (run.demo && !own)) return; // a scene of the title shows how it is done, and goes on
     run.over = null; run.end({ won: v.won ?? v.score >= v.target, title: own?.title, lines: [`${v.score} of ${v.target} ${v.label}`] });
   }
   /** Errors in a game's own code say which function they came from. */

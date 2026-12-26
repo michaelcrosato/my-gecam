@@ -297,12 +297,23 @@ export class Input<A extends Record<string, ActionDefs>> {
     const p = this.state.get('pause')!;
     if (this.pausePulse && this.ui === 0) { p.pressed = true; p.pressAge = 0; } else if (p.pressed) this.pauseReason = 'button';
     this.pausePulse = false;
+    const on = this.table.get('uiAccept')!.bind, down = on.padButtons.some((c) => this.padValue(c) > 0.5) || on.keyButtons.some((c) => this.keyValue(c) > 0);
+    this.went = this.ui === 0 && (this.tapped || (down && (!this.onDown || on.keyButtons.some((c) => this.keysDown.get(c)?.again)))); this.onDown = down; this.tapped = false;
     for (const k of this.keysDown.values()) { k.presses = Math.max(0, k.wheel > 0 ? k.presses - 1 : 0); k.again = k.presses > 0; k.wheel = Math.max(0, k.wheel - dt); }
     this.bot.step(dt); this.touch.step(dt);
     this.rumbleStep(dt);
     for (const f of [...this.uiSteps]) f(dt);
     this.cursor.moved = false;
   }
+
+  /**
+   * Whoever can only watch or listen wants to go on: what chooses in a menu, Enter or Space and Cross, or a tap on the bare glass. True once per press, and never while a menu is open: for the
+   * engine's own waiting (`g.ui.listen`), for games have actions.
+   */
+  goesOn(): boolean { const w = this.went; this.went = false; return w; }
+  private went = false; private onDown = false; private tapped = false;
+  /** @internal A finger has touched the bare glass for a moment. */
+  tap(): void { this.tapped = true; }
 
   // ---- reading ------------------------------------------------------------------------------------------------
   /** True on the frame the button goes down. */

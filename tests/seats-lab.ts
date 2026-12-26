@@ -65,7 +65,7 @@ export class Paper {
 class Skies { frozen = false; night = false; wet = 0; falling = 0; snowing = false; weather = 'clear'; glow = 0; moonlight = 9; haze = 0; heat = 0; light = 1; warmth = 1; wind = { speed: 2, heading: 40 }; time = '1994-06-18 16:20:00'; onLightning = null; sun = { altitude: 40, azimuth: 200 }; }
 Object.assign(PARTS, { ui: Paper, sky: Skies, sound: quiet() });
 
-export interface Play { session: Session; run: any; bench: Bench; papers: Paper[]; go(seconds: number, each?: (t: number) => void): void; press(n: number, action: string, seconds?: number): void; hold(n: number, action: string, v: number | boolean | readonly [number, number]): void; log(): string[] }
+export interface Play { session: Session; run: any; bench: Bench; papers: Paper[]; go(seconds: number, each?: (t: number) => void): void; press(n: number, action: string, seconds?: number): void; hold(n: number, action: string, v: number | boolean | readonly [number, number]): void; /** Turns the head or the camera by so many radians, once. */ look(n: number, yaw: number): void; log(): string[] }
 /** The engine's own session for a game that stands on a floor of concrete, 200 m wide, with everything loaded that Node can read. Nothing is built yet. */
 export function sessionOf(spec: any): { s: Session; bench: Bench } {
   const { build, ...rest } = spec, cars = stage(1).assets as any, items = { ...cars.source.items, ...all, ...Object.fromEntries([...Object.entries(index), ...Object.entries(planes)].map(([id, it]) => [id, { id, ...it }])) }, bench = new Bench(), store = new Store('Lab', undefined, memory());
@@ -83,6 +83,6 @@ export async function play(spec: any, o: { way?: string; count?: number; seed?: 
   const input = (n: number): any => run.seats[n - 1].input;
   return {
     session: s, run, bench, papers: Paper.all, go(seconds, each) { for (let i = 0; i < Math.round(seconds * 60); i++) { each?.(i / 60); s.step(); if (i % 2) bench.picture(); } },
-    press: (n, action, seconds = 0) => input(n).bot.press(action, seconds), hold: (n, action, v) => { if (Array.isArray(v)) input(n).bot.vector(action, v[0], v[1]); else input(n).bot.set(action, v); }, log: () => run.journal.map(([t, w]: [number, string]) => `${t} ${w}`),
+    press: (n, action, seconds = 0) => input(n).bot.press(action, seconds), hold: (n, action, v) => { if (Array.isArray(v)) input(n).bot.vector(action, v[0], v[1]); else input(n).bot.set(action, v); }, look: (n, yaw) => input(n).bot.look('look', yaw, 0), log: () => run.journal.map(([t, w]: [number, string]) => `${t} ${w}`),
   };
 }
