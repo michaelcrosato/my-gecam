@@ -222,12 +222,15 @@ export default game({
       if (p.alive && !(p as any).led) p.act('kneel');
     });
 
+    /** Does one of them see this place, or may he with half a turn of his head? Nobody appears there. */
+    const watched = (at: V3, up = 0.9) => s.up().some((q) => q.cam.maySee(at.clone().setY(at.y + up)));
+
     /** The caller goes where nobody can look just now: into a closet, a corner. */
     s.hides = () => {
       const p = denise, away = (h: Nook) => Math.min(...s.up().map((q) => Math.hypot(h.at.x - q.position.x, h.at.z - q.position.z) + Math.abs(h.at.y - q.position.y) * 2));
       const corner = (n: string): Nook => ({ kind: 'corner', room: n, at: house.spots[`${n}_corner`], facing: house.views[`${n}_corner`] ?? 0, low: true, door: null });
       const nooks: Nook[] = [...house.hides, ...house.closets.map((c): Nook => ({ kind: 'closet', room: c.room, at: c.at, facing: c.facing, low: false, door: c.door })), ...['kitchen', 'dining', 'living', 'bathroom', 'bedroom2'].map(corner)];
-      const far = nooks.filter((h) => away(h) > 5 && !g.cam.maySee(h.at.clone().setY(h.at.y + 0.8))).sort((a, b) => away(b) - away(a));
+      const far = nooks.filter((h) => away(h) > 5 && !watched(h.at)).sort((a, b) => away(b) - away(a));
       const spot = far[g.rng.int(0, Math.min(3, far.length - 1))];
       spot.door?.close(); p.position.copy(spot.at); p.face(spot.facing); p.crouch = spot.low;
       suspect(p, { complies: 0.9, courage: 0.1, holds: 'phone', hesitates: 1.4 });
@@ -296,9 +299,9 @@ export default game({
       yield 1.6;
       const back = house.door('kitchen', 'outside'); back.locked = false; back.open(0.25);
       g.sound.play('door_slam', { at: back.position }); g.sound.play('dishes', { at: kitchen }); hear(g, 'door_slam', back.position);
-      eddie.position.copy(kitchen); eddie.stop(); s.back = true; cast.find((c) => c.p === eddie)!.active = true;
+      const seen = watched(kitchen); eddie.position.copy(kitchen); eddie.stop(); s.back = true; cast.find((c) => c.p === eddie)!.active = true;
       const mood = rng.fork('nerve'), against = [...g.players, ruiz];
-      eddie.fight({ against, weapon: 'revolver', skill, courage: Math.min(1, mood.range(0.3, 0.6) * bold), hold: true });
+      eddie.fight({ against, weapon: 'revolver', skill, courage: Math.min(1, mood.range(0.3, 0.6) * bold), hold: true, ...(seen ? { from: [1.4, -7.4] as [number, number] } : {}) });   // whoever still stands in the kitchen sees him come through the door
       if (ray) { ray.stop(); ray.position.copy(landing); cast.find((c) => c.p === ray)!.active = true; ray.fight({ against, weapon: 'pistol', skill, courage: Math.min(1, mood.range(0.35, 0.6) * bold), from: [1.4, -8] }); }
       s.stuck = g.time;
       yield 1.5;
@@ -479,6 +482,7 @@ export default game({
       return;
     }
     if (!next) {   // nothing to do for the moment: from the middle of the room he watches what his partner does
+      if (mate && flat(mate.position, me) < 2.2 && Math.abs(mate.position.y - me.y) < 1) return void pad.lookAt(new THREE.Vector3(me.x * 2 - mate.position.x, me.y + 1.2, me.z * 2 - mate.position.z), { speed: 80 });   // two wait back to back
       const here = house.rooms[house.roomAt(me) ?? '']?.at, r = s.ruiz;
       if (here && flat(here, me) > 0.8 && !pad.walkTo(here, { near: 0.6 })) return;
       if (r.alive && Math.abs(r.position.y - me.y) < 1.2 && sees(r)) pad.lookAt(up(r.position, 1.3), { speed: 70 }); else pad.look(0.22, 0); return;
