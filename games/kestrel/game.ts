@@ -21,6 +21,8 @@ const LEGS = [
 ] as const;
 
 const FROM = ['start', 'start', 'end', 'end'] as const;
+/** From which end people come down on each strip: from where it begins (1), or from the far one. */
+const COMES = [1, 1, -1, 1] as const;
 /** What is in the tanks when a leg begins, 0..1. */
 const FULL = [0.36, 0.27, 0.2, 0.14] as const;
 
@@ -41,7 +43,15 @@ const CALLS: Record<string, { say: string[]; tell: string }> = {
   high: { say: ['Bit high.', 'Too high. Let her sink.'], tell: 'Too high: {throttle-}' },
   low: { say: ['Low. We\'re low.', 'Little more power.'], tell: 'Too low: {throttle+}' },
   fast: { say: ['Too fast.', 'Whoa. Slow down, girl.'], tell: 'Too fast: {throttle-}' },
-  missed: { say: ['No. No good. We go round.', 'Missed it. Round again.'], tell: 'Go round: full {throttle+}, then follow the orange needle' },
+  missed: { say: ['No. No good. We go round.', 'Missed it. Round again.'], tell: 'Once more, in line with the strip: {throttle-} a little' },
+};
+/** The same said for the hands. It depends on how fast she is and on where the lever stands: with speed to spare height comes from the stick, and power that is off already cannot go back. `again`: she has heard it and it still is so. */
+const hands = (word: string, p: Aircraft, left: number, again = false): string => {
+  const quick = p.airspeed > 50, gas = p.controls.throttle > 0.06;
+  if (word === 'climb') return quick ? 'Climb: pull {stick.back}' : CALLS.climb.tell;
+  if (word === 'low') return quick ? 'Too low: pull {stick.back}' : again && left > 400 ? 'Still too low: {throttle+} and {stick.back}' : again ? 'Still too low: more {throttle+}' : CALLS.low.tell;
+  if (word === 'high') return again || !gas ? 'Still too high: {throttle-} and {stick.forward}' : CALLS.high.tell;
+  return word === 'fast' && !gas ? 'Too fast: pull {stick.back} a little' : CALLS[word].tell;
 };
 const SHOUTS: Record<string, string> = { ground: 'Up! Come on, up!', stall: 'Nose down. Nose down!', steep: 'Easy. Easy!', fast: 'Easy on her, easy!' };
 const TOUCH = { soft: ['There. Like a feather.', 'Didn\'t even wake the mail.'], fair: ['That\'ll do.', 'We\'re down.'], hard: ['Ooh. Sorry, girl.', 'Felt that one in my teeth.'], bent: ['That bent something.', 'Damn it. She won\'t take another like that.'] };
@@ -244,7 +254,7 @@ export default game({
     const s = {
       land, plane, stops, leg, scene: false, choice: null as string | null, late: saved?.late ?? false,
       score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, story: 0, landing: null as unknown,
-      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, cough: 0, cloudy: 0, tip: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
+      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, cough: 0, cloudy: 0, tip: 0, round: 0, near: 0, air0: { wind: 4, rough: 0.1, icing: 2, load: 320 },
     };
 
     /** What a challenge counts. Of the longer ones: from which leg to which, how far it is from where he begins to the first strip, all of it, and what lies behind him. */
@@ -462,6 +472,13 @@ export default game({
     };
     Object.assign(m, { put, by, stand });
 
+    /** A missed approach. In a film there is a cut here: she is on her way in once more, a mile before the strip and in line with it. What the way round would have burnt has gone in part. */
+    const again = () => {
+      const strip = stops[s.leg], ahead = COMES[s.leg] > 0;
+      g.cam.cut(() => { put(strip, ahead ? -1500 : strip.length + 1500, 0, 128, ahead ? 0 : 180, 40); plane.homing = null; plane.homing = strip; plane.controls.throttle = 0.66; plane.flaps = 1; });                // with that much power nobody is brought down: she waits for the hand that takes it back
+      plane.fuel = Math.max(0.03, plane.fuel - 0.01); s.said = null; s.told = {}; s.off = 0; s.near = g.time + 10; g.log('once more, fuel', plane.fuel.toFixed(3));
+    };
+
     if (leg > 0) loaf();
     m.start = new THREE.Vector3(...open).distanceTo(stops[0].position); m.total = 0; stops.forEach((_, i) => { m.total += apart(i); if (i < leg) m.done += apart(i); }); // the whole route, for whoever looks at the others
     const moment = g.challenge && !LONGER.has(g.challenge), window = !!g.args.stop;                                      // --set leg=1,stop=1: straight to the window at that strip
@@ -477,7 +494,7 @@ export default game({
       yield 0.5; goal(); yield 5; g.ui.tell('Follow the orange needle: {stick.left} {stick.right}', { seconds: 7 });
     });
     else { s.air = 0; goal(); hint(); }
-    return { s, m, stop, onward, route, behind, feel, lose };
+    return { s, m, stop, onward, route, behind, feel, lose, again };
   },
 
   update(g, all, dt) {
@@ -501,6 +518,7 @@ export default game({
     if (p.lastLanding && p.lastLanding !== s.landing) {
       s.landing = p.lastLanding; const v = p.lastLanding.verticalSpeed;
       s.hard = Math.max(s.hard, v); g.input.rumble({ strong: Math.min(1, 0.25 + v * 0.2), weak: 0.4, seconds: 0.2 }); g.log('touch', v.toFixed(1), 'm/s', p.lastLanding.onStrip ? 'on strip' : 'OFF strip');
+      if (!g.auto && p.speed > 22) g.ui.tell('Brake: hold {throttle-} and {airbrake}', { seconds: 5 });
       if (g.time > s.lastTouch + 4) { s.lastTouch = g.time; p.pilot.say(g.rng.pick(v < 1.1 ? TOUCH.soft : v < 2.1 ? TOUCH.fair : v < 3.4 ? TOUCH.hard : TOUCH.bent), { ...headset(p), mood: 'tired' }); }
     }
     // Standing on the right strip
@@ -518,29 +536,45 @@ export default game({
     // What Walt says about how it goes
     const warn = p.warning;
     if (warn && !p.onGround && g.time > s.shout) { s.shout = g.time + 7; p.pilot.say(SHOUTS[warn], { ...headset(p), mood: 'scared', loud: true }); }
+    if (way?.say === 'missed' && !s.round && !p.onGround && p.fuel > 0) { // he flies past, says so, and the film goes on where the next try begins
+      s.round = g.time; const { say, tell } = CALLS.missed; if (!p.pilot.talking) p.pilot.say(say[s.calls++ % say.length], { ...headset(p), mood: 'calm' });
+      g.run(function* () { yield 1.8; if (!s.dead && !s.scene && !p.onGround && !p.wrecked) { all.again(); yield 0.8; if (!g.auto) g.ui.tell(tell, { seconds: 6 }); } s.round = 0; });
+    }
+    if (s.round) return;
     const word = way?.say ?? (way?.final && Math.abs(way.turn) < 15 && way.above > way.left * 0.055 && g.time > (s.told.low ?? -99) + 12 && p.controls.throttle > 0.6 && !p.onGround && p.verticalSpeed < 1.5 && way.left > 150 ? 'down' : null);
     if (word !== s.said && !p.onGround && g.time > 16 && !(word === 'climb' && (s.air < 20 || p.verticalSpeed > 1.5))) {
       s.said = word; const call = word && CALLS[word];
-      if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(call.tell, { seconds: 5 }); if (!p.pilot.talking && g.time > s.story) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
-    } else if ((word === 'low' || word === 'high') && !g.auto && !p.onGround && g.time > (s.told[word] ?? 0) + 6) { // it still is so: short of a strip there are trees, and behind it as well
-      s.told[word] = g.time; if (word === 'high') g.ui.tell('Still too high: {throttle-} and {stick.forward}', { seconds: 5 }); else { g.ui.tell('Still too low: more {throttle+}', { seconds: 5 }); if (!p.pilot.talking) p.pilot.say('Little more power.', { ...headset(p), mood: 'calm' }); }
+      if (call && g.time > (s.told[word] ?? -99) + 9) { s.told[word] = g.time; if (!g.auto) g.ui.tell(hands(word, p, way!.left), { seconds: 5 }); if (!p.pilot.talking && g.time > s.story) p.pilot.say(call.say[s.calls++ % call.say.length], { ...headset(p), mood: 'calm' }); }
+    } else if (word && word !== 'down' && word !== 'missed' && !g.auto && !p.onGround && g.time > (s.told[word] ?? 0) + 6) { // it still is so: short of a strip there are trees, and behind it as well
+      s.told[word] = g.time; g.ui.tell(hands(word, p, way!.left, true), { seconds: 5 }); if (word === 'low' && !p.pilot.talking) p.pilot.say('Little more power.', { ...headset(p), mood: 'calm' });
+    }
+    // How early one has to come down, and how slow, where the strip is short: said while there is room for it. `edge`: how high she would be over its beginning if she went on like this
+    if (way && !word && !g.auto && !p.onGround && s.air > 25 && g.time > s.near) {
+      const v = p.airspeed, gas = p.controls.throttle, ledge = s.leg === 2, edge = way.above + p.verticalSpeed * way.left / Math.max(20, p.speed);
+      const tell = way.left < 5000 && way.left > 900 && p.height > 110 && way.above > way.left * 0.085 + 40 && edge > 60 ? (ledge ? 'Come down now, well before the ledge: {throttle-} and {stick.forward}' : 'Come down now, well before the strip: {throttle-} and {stick.forward}')
+        : !way.final && way.left < 3200 && v > 57 && gas > 0.3 && way.above + (v * v - 1600) / 19.6 > way.left * 0.085 - 60 ? (ledge ? 'Slow down before the ledge: {throttle-}' : 'Slow down before the strip: {throttle-}')
+        : way.left < 5000 && way.left > 500 && gas < 0.3 && v < 45 && edge < -30 ? 'That is enough. A little more {throttle+}'
+        : way.final && way.left < 700 && v > 38 && gas > 0.06 ? (ledge ? 'Too fast for the ledge: {throttle-}' : 'Too fast to land: {throttle-}') : null;
+      if (tell) { s.near = g.time + 6; g.ui.tell(tell, { seconds: 5 }); }
     }
     // What nobody says aloud, but whoever has never flown cannot know
     s.cloudy = p.inCloud > 0.4 && p.height > 140 ? s.cloudy + dt : 0;
     const v = p.velocity, q = p.position, white = word !== 'climb' && v.y > 2 && p.air.cloud(q.x + v.x * 12, q.y + v.y * 12, q.z + v.z * 12) > 0.35;
-    const tip = p.ice > 0.35 && way?.final && p.controls.throttle < 0.35 && p.height < 160 ? 'Heavy with ice. Keep some {throttle+} until she is down' : s.cloudy > 5 && v.y > -1.5 ? 'In the cloud. Down out of it: {stick.forward}' : white ? 'Stay under the cloud: {stick.forward} a little' : way && !way.final && v.y > 3 && p.controls.throttle > 0.6 && q.y > way.point.y + 160 ? 'High enough: {stick.forward} a little' : null;
+    const tip = p.ice > 0.35 && way?.final && p.controls.throttle < 0.35 && p.height < 160 ? 'Heavy with ice. Keep some {throttle+} until she is down' : s.cloudy > 5 && v.y > -1.5 ? 'In the cloud. Down out of it: {stick.forward}' : white ? 'Stay under the cloud: {stick.forward} a little' : way && !way.final && v.y > 3 && p.controls.throttle > 0.6 && q.y > way.point.y + 160 ? 'High enough: less power, {throttle-}' : null;
     if (tip && !g.auto && !p.onGround && s.air > 25 && g.time > s.tip) { s.tip = g.time + 20; g.ui.tell(tip, { seconds: 5 }); }
     if (Math.max(p.ice, p.frost * 0.6) > 0.22 && g.time > s.lastIce && !p.onGround && !p.pilot.talking) { s.lastIce = g.time + 45; g.log('ice', p.ice.toFixed(2), 'glass', p.frost.toFixed(2)); p.pilot.say(g.rng.pick(['That\'s ice on the wing. Get us out of this cloud.', 'She\'s getting heavy. Get below it.']), { ...headset(p) }); g.ui.tell('Ice: get out of the cloud', { seconds: 4 }); }
     if (p.fuel < 0.115 && !s.fuelSaid && !p.onGround && !p.pilot.talking) { s.fuelSaid = true; g.log('fuel lamp'); p.pilot.say('Don\'t look at that one. It always says empty.', { ...headset(p), mood: 'tired' }); }
-    if (p.fuel <= 0 && !p.onGround && g.time > s.bad) { s.bad = g.time + 30; g.log('tanks dry'); p.pilot.say('That\'s it. That\'s the gas gone.', { ...headset(p), mood: 'scared' }); g.ui.tell('No engine. Glide: keep the nose down and find somewhere flat', { seconds: 7 }); }
+    if (p.fuel > 0.02) s.bad = 0;
+    if (p.fuel <= 0 && !p.onGround && !s.bad) { s.bad = 1; g.log('tanks dry'); p.pilot.say('That\'s it. That\'s the gas gone.', { ...headset(p), mood: 'scared' }); g.ui.tell('No engine. Glide: keep the nose down and find somewhere flat', { seconds: 7 }); }
     if (g.input.consume('heat') && p.carbHeat === 'auto' && p.faults.includes('carburettor')) { p.carbHeat = true; g.sound.play('switch_light'); g.log('heat on'); }
   },
 
   challenges: {
     'dead-engine': {
       kind: 'moment', seconds: 15, verb: 'land', goal: 'The engine has quit. Glide her onto the beach strip', label: 'metres', target: 300, args: { leg: '0' },
-      set(g, { s, m }) { const p = s.plane; p.lands = false; p.levels = true; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -300, 45 * m.way, 44, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, [0, 2.35, 5.5], { look: [0, -12] }); g.ui.tell('{stick.left} {stick.right} over to the strip, then let go', { seconds: 6 }); },
-      watch: (_g, { s, m }) => land(s, m, 0, 300),
+      set(g, { s, m }) { const p = s.plane; p.lands = false; p.levels = true; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -290, 45 * m.way, 42, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, [0, 2.35, 5.5], { look: [0, -12] }); g.ui.tell('{stick.left} {stick.right} over to the strip, then let go', { seconds: 6 }); },
+      // Once she is turned towards the strip, whoever lets go is brought into line with it
+      watch: (_g, { s, m }) => { const strip = s.stops[0]; if (wrap(s.plane.heading - strip.route.at(0).heading) * -Math.sign(m.by(strip).side) > 6.5) s.plane.lands = true; return land(s, m, 0, 300); },
       autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0].route.at(0).heading, at.side), down(s.plane, at)); },
     },
     crosswind: {
@@ -549,7 +583,7 @@ export default game({
         const p = s.plane, strip = s.stops[3]; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]);
         g.sky.wind.heading = (strip.route.at(0).heading + 90 * m.way + 360) % 360; g.sky.wind.speed = 6.5; m.put(strip, -210, 0, 21, 0, 34); p.controls.throttle = 0.4; p.flaps = 2; g.cam.mount(p, WHEEL, AHEAD);
         g.run(function* () { yield 1.2; g.log('gust'); g.cam.shake(0.5); g.sound.play('mic_wind', { gain: 1.6 }).stop(3); for (let k = 0; k < 1; k += 1 / 45) { g.sky.wind.speed = 6.5 + 4 * k; yield 0; } });
-        g.ui.tell('Steer against it. Over the strip: {throttle-}', { seconds: 6 });
+        g.ui.tell('Steer against it. Over the strip: {throttle-} and {stick.forward}', { seconds: 6 });
       },
       watch: (_g, { s, m }) => land(s, m, 3, 300),
       autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[3]), gas = at.up > 6 ? 0.3 : 0.02; pad.set('throttle', s.plane.controls.throttle > gas ? -1 : 0); work(pad, s.plane, ontoLine(s.plane, s.stops[3].route.at(0).heading, at.side), down(s.plane, at)); },
@@ -561,8 +595,8 @@ export default game({
       autopilot(_g, { s }, pad) { const p = s.plane, r = along(p.position.x, p.position.z), to = pointOf(r.along + 110); work(pad, p, turnTo(p, Math.atan2(to[0] - p.position.x, p.position.z - to[1]) / RAD), (350 - p.position.y) * 0.3); },
     },
     'off-the-ledge': {
-      kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 40, args: { leg: '3' },
-      set(g, { s, m }) { const p = s.plane, strip = s.stops[2]; g.sky.time = '18:05'; g.sky.change('broken', 0); g.cam.exposure = 0; p.load = 200; m.put(strip, 110, 0, 0, 0, 13); p.controls.throttle = 0; g.sky.wind.speed = 1.5; m.stand(strip, 440, -10, 2.2, 45); g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
+      kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 44, args: { leg: '3' },
+      set(g, { s, m }) { const p = s.plane, strip = s.stops[2]; g.sky.time = '18:05'; g.sky.change('broken', 0); g.cam.exposure = 0; p.load = 200; m.put(strip, 110, 0, 0, 0, 20); p.controls.throttle = 0; g.sky.wind.speed = 1.5; m.stand(strip, 440, -10, 2.2, 45); g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); },
       watch: (_g, { s, m }) => { const at = m.by(s.stops[2]); m.far = Math.max(m.far, at.along > s.stops[2].length + 40 ? at.up : 0); return { score: Math.max(0, Math.round(m.far)), lost: s.plane.wrecked }; },
       autopilot(_g, { s }, pad) { const p = s.plane; pad.set('throttle', 1); pad.vector('stick', 0, p.speed > 27 ? 0.8 : 0); },
     },
@@ -570,7 +604,7 @@ export default game({
       kind: 'moment', seconds: 15, verb: 'find', goal: 'The needle is dead. Find the fires and fly at them', label: 'per cent', target: 100, args: { leg: '3' },
       set(g, { s, m }) {
         const p = s.plane, strip = s.stops[3], to = strip.position; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]); m.put(strip, -900, 800, 130, 0, 42);
-        m.far0 = 95; p.place([p.position.x, p.position.y, p.position.z], (Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD + m.far0 * m.way + 360) % 360, 39); p.controls.throttle = 0.5; p.fail('electrics');
+        m.far0 = 75; p.place([p.position.x, p.position.y, p.position.z], (Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD + m.far0 * m.way + 360) % 360, 39); p.controls.throttle = 0.5; p.fail('electrics');
         g.ui.tell(m.way > 0 ? 'They burn somewhere on your left: {stick.left}' : 'They burn somewhere on your right: {stick.right}', { seconds: 5 });
       },
       watch(g, { s, m }) { const p = s.plane, to = s.stops[3].position, off = Math.abs(wrap(Math.atan2(to.x - p.position.x, p.position.z - to.z) / RAD - p.heading)); m.since = off < 10 ? m.since + 1 / 60 : 0; m.far = Math.max(m.far, 100 * (1 - off / m.far0)); const held = m.since / 1.5; m.seen = Math.max(m.seen, held); return { score: held >= 1 ? 100 : Math.max(0, Math.min(99, Math.round(m.far * 0.75 + m.seen * 25))), lost: p.wrecked }; },
