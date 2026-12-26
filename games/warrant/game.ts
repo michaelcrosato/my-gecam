@@ -223,8 +223,10 @@ export default game({
     return s;
   },
 
+  /** The torch lights the sleeves of whoever carries it, wherever he is seen from. */
+  show(g, s) { const l = s.spills[g.player.n - 1]!; l.position.copy(g.cam.position); l.position.y += 0.12; l.quaternion.copy(g.cam.quaternion); l.on = g.player.torch.on; },
+
   update(g, s) {
-    g.players.forEach((p, i) => { const l = s.spills[i]!; l.position.copy(p.cam.position); l.position.y += 0.12; l.quaternion.copy(p.cam.quaternion); l.on = p.torch.on; });
     if (s.lost) return;
     const all = s.up(), me = all[0] ?? g.player, down = g.players.every((p) => !p.alive), { house, cast, rooms } = s, near = (at: THREE.Vector3) => Math.min(...all.map((p) => p.position.distanceTo(at)));
     for (const p of all) if (p.input.consume('shout')) g.as(p, () => g.people.order());

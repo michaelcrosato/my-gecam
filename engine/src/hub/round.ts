@@ -34,8 +34,8 @@ export interface Hooks {
   state?(): number[] | null;
   /** Something has come from another copy. Messages also reach a page that nobody sees, whose timers hardly run any more. */
   woken?(): void;
-  /** Something another copy says once. In a shared world everything that comes in. */
-  heard?(data: unknown, from: number): void;
+  /** Something another copy says once. In a shared world everything that comes in. `sent`: when it set off, in seconds of play. */
+  heard?(data: unknown, from: number, sent: number): void;
   /** Step `n` of play is done: what a shared world has to tell now. */
   tell?(n: number): void;
   /** The hub has started the count, and play begins at `now` 0. */
@@ -92,7 +92,7 @@ export class Round {
     // The client keeps what came before somebody listened, so nothing is lost here.
     const on = (event: string, fn: (...a: any[]) => void): void => { this.off.push(client.on(event, (...a) => { if (this.phase !== 'over') fn(...a); })); };
     on('start', () => { this.phase = 'countdown'; this.hooks.started?.(); this.tick(); });
-    on('message', (d, from) => this.receive(d, from)); on('time-up', () => this.timeUp()); on('end', (e) => this.end(e?.reason ?? 'void'));
+    on('message', (d, from, m) => this.receive(d, from, finite(m?.sent) ? m.sent / 1000 : this.now)); on('time-up', () => this.timeUp()); on('end', (e) => this.end(e?.reason ?? 'void'));
     on('leave', (e) => { const p = this.players.find((x) => x.id === e?.id); if (!p || p.left) return; p.left = String(e.reason ?? 'left'); this.tracks.delete(p.id); this.hooks.left?.(p); });
   }
 
@@ -142,13 +142,13 @@ export class Round {
   follow(shape: TrackShape, size: number): void { this.shape = shape; this.size = size; }
   private size = 0;
   /** Another copy's page is somebody else's: only what looks like a frame counts as one, and nothing else gets into the world. */
-  private receive(d: unknown, from: number): void {
-    if (this.mode === 'shared-world') { if (from !== this.me && (from === this.host || (this.hosts && this.players.some((p) => p.id === from && !p.left)))) { this.hooks.heard?.(d, from); this.hooks.woken?.(); } return; } // guests hear the host, and he hears them
+  private receive(d: unknown, from: number, sent: number): void {
+    if (this.mode === 'shared-world') { if (from !== this.me && (from === this.host || (this.hosts && this.players.some((p) => p.id === from && !p.left)))) { this.hooks.heard?.(d, from, sent); this.hooks.woken?.(); } return; } // guests hear the host, and he hears them
     if (from === this.me || !this.players.some((p) => p.id === from && !p.left)) return;
-    if (!Array.isArray(d)) { if (d && typeof d === 'object') this.hooks.heard?.(d, from); return; }
+    if (!Array.isArray(d)) { if (d && typeof d === 'object') this.hooks.heard?.(d, from, sent); return; }
     if (!this.shape || d.length !== this.size + 1 || !d.every((x) => finite(x) && Math.abs(x) < 1e6)) return;
     const now = Math.max(this.now, 0), t = Math.min(now, Math.max(0, d[0])); // nobody is ahead of the clock
-    let k = this.tracks.get(from); if (!k) this.tracks.set(from, (k = new Track(this.shape))); k.push(t, d.slice(1), now); this.hooks.woken?.();
+    let k = this.tracks.get(from); if (!k) this.tracks.set(from, (k = new Track(this.shape))); k.push(t, d.slice(1), now, sent); this.hooks.woken?.();
   }
   /** The others as they are to be drawn now. Whoever has said nothing for three seconds is not there. */
   others(): { who: Mate; s: number[]; quiet: number }[] {

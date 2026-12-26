@@ -21,6 +21,8 @@ export interface Plan {
   hz?: number; seed?: number; /** Seconds of play before time is called. */ play?: number; net?: { latency?: number; jitter?: number; loss?: number };
   /** Before every picture of the harness: presses keys, looks at both worlds. */ each?: (all: Copy[], t: number) => void;
   leaves?: { who: number; at: number }; hides?: { who: number; from: number };
+  /** The page that shows all copies stands still for so many milliseconds, at this second of play: no picture, no timer, no message. It does when a copy leaves and its world is torn down. */ stalls?: { at: number; ms: number };
+  /** Milliseconds of every picture in which nothing else can happen on that page, and of every step of one copy. */ busy?: number; cost?: number;
 }
 export interface Shared { copies: Copy[]; record: any; fails: string[]; issues: string[]; warnings: string[]; errors: string[]; checks: { name: string; pass: boolean; detail: string }[]; pictures: any[]; rates: number[]; weights: number[] }
 
@@ -39,12 +41,12 @@ export async function share(o: Plan): Promise<Shared> {
     page.window = page; vm.createContext(page); CLIENT.runInContext(page); const client = (c.client = page.AIHub) as HubClient & { connect(o: object): Promise<RoundInfo | null>; drawnTo?(f: (id: unknown, x: number, y: number, z: number) => void): void }; client.drawnTo?.((who, x, y, z) => smooth.drawn(key, who, x, y, z));
     void client.connect({ mode: ['shared-world'], seats: [1, 4] }).then(async (info) => {
       if (!info) { fails.push(`${key}: no welcome`); return; } session.screens = { show() {}, frame() {}, loading() {}, sign() {}, done: () => { c.ends = 'done'; }, broken: (e: unknown) => { c.errors.push(String((e as Error)?.stack ?? e)); } } as any; (session as any).failed = (e: unknown) => { c.errors.push(String((e as Error)?.stack ?? e)); };
-      try { Paper.all = []; await playRound(session, client, info, () => undefined); c.papers = Paper.all; c.run = session.run; c.world = session.round!.world as Copy['world']; } catch (e) { c.errors.push(String((e as Error).stack ?? e)); }
+      try { Paper.all = []; await playRound(session, client, info, () => undefined); c.papers = Paper.all; c.run = session.run; if (o.cost) { const step = session.step.bind(session); session.step = () => { C.freeze(o.cost!); step(); }; } c.world = session.round!.world as Copy['world']; } catch (e) { c.errors.push(String((e as Error).stack ?? e)); }
     });
   }
-  const at = (): number => copies.find((c) => c.alive && c.session.round?.on)?.session.round!.round.now ?? -1;
+  let stalled = false; const at = (): number => copies.find((c) => c.alive && c.session.round?.on)?.session.round!.round.now ?? -1;
   const frame = (): void => {
-    if (record && copies.every((c) => c.ends || !c.alive)) return; const now = at(); if (o.hides && now >= o.hides.from) copies[o.hides.who]!.hidden = true; if (now >= 0 && !record) o.each?.(copies, now); smooth.frame(C.T);
+    if (record && copies.every((c) => c.ends || !c.alive)) return; const now = at(); if (o.hides && now >= o.hides.from) copies[o.hides.who]!.hidden = true; if (now >= 0 && !record) o.each?.(copies, now); if (o.stalls && !stalled && now >= o.stalls.at) { stalled = true; C.freeze(o.stalls.ms); } if (o.busy) C.freeze(o.busy); smooth.frame(C.T);
     for (const c of copies) if (c.alive && c.run && !c.hidden) { c.session.turn(C.T, true); if (c.session.round!.on && !c.ends && !c.session.round!.round.server) c.bench.picture(); } C.setTimeout(frame, (1000 / hz) * (0.8 + 0.4 * rnd()));
   };
   C.setTimeout(frame, 5); let from = 0, rates: number[] = [], weights: number[] = [];

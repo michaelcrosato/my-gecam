@@ -59,15 +59,15 @@ export class Follower extends World {
   private offered(n: number, own: ((who: Any) => boolean) | null): ((who: Any) => boolean) | null { return own && ((who) => { const bit = 1 << (who.n - 1), said = this.open.get(n); return said && said[1] & bit ? !!(said[0] & bit) : own(who); }); }
 
   // ---- what comes in --------------------------------------------------------------------------------------------
-  heard(d: unknown): void { this.trust(() => { if (typeof d === 'string') this.moved(d); else if (Array.isArray(d)) for (const e of d) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string') this.events.push(e as unknown as Event); }); }
+  heard(d: unknown, _from: number, sent: number): void { this.trust(() => { if (typeof d === 'string') this.moved(d, sent); else if (Array.isArray(d)) for (const e of d) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string') this.events.push(e as unknown as Event); }); }
   /** Where everything was in one step. A message that makes no sense changes nothing. */
-  private moved(d: string): void {
+  private moved(d: string, sent: number): void {
     const r = new In(d), now = Math.max(this.n * DT, this.round.now), t = Math.min(r.u(24) / 60, now), all: (() => void)[] = [];
     while (!r.done && !r.broken) {
       const { kind, n } = headed(r); if (!kind || kind === 'plane') return; if (kind !== 'player') { const list = get(r, TOLD[kind].layout); all.push(() => this.track(kind, n, this.delay).push(t, list, now)); continue; }
-      const s = shownIn(r); all.push(() => { const m = this.others.get(n); if (!m) return; m.k = s.k; if (m.heard(s, now) && s.car) this.track('vehicle', s.car.n, m.delay).push(Math.min(s.t / 60, now), s.car.list, now); });
+      const s = shownIn(r); all.push(() => { const m = this.others.get(n); if (!m) return; m.k = s.k; if (m.heard(s, now, sent) && s.car) this.track('vehicle', s.car.n, m.delay).push(Math.min(s.t / 60, now), s.car.list, now); });
     }
-    if (r.broken) return; this.delay.heard(t, now); for (const f of all) f();
+    if (r.broken) return; this.delay.heard(t, now, sent); for (const f of all) f();
   }
   private track(kind: Moved, n: number, delay: Delay): Track { const key = `${kind}${n}`; let x = this.tracks.get(key); if (!x) this.tracks.set(key, (x = { track: new Track(TOLD[kind].shape, delay), kind, n, rests: false })); x.rests = false; return x.track; }
 

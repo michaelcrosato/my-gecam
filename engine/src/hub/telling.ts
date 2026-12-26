@@ -51,9 +51,9 @@ export class Telling {
 
   /** A part of the engine with some of its calls in other hands. `make`: null for those that go straight through. */
   private part<T extends object>(raw: T, make: (raw: Any, k: string) => ((...a: Any[]) => unknown) | null, set?: (k: string, v: unknown) => void): T {
-    let p = this.parts.get(raw) as T | undefined; if (p) return p; const fns = new Map<string, unknown>();
+    let p = this.parts.get(raw) as T | undefined; if (p) return p; const fns = new Map<unknown, unknown>(); // by the function itself: a game may put another one in its place
     this.parts.set(raw, (p = new Proxy(raw, {
-      get: (t: Any, k) => { const v = t[k]; if (typeof v !== 'function' || typeof k !== 'string') return v; let f = fns.get(k); if (!f) fns.set(k, (f = make(t, k) ?? v.bind(t))); return f; },
+      get: (t: Any, k) => { const v = t[k]; if (typeof v !== 'function' || typeof k !== 'string') return v; let f = fns.get(v); if (!f) fns.set(v, (f = make(t, k) ?? v.bind(t))); return f; },
       set: (t: Any, k, v) => { t[k] = v; if (typeof k === 'string') set?.(k, v); return true; },
     }))); return p!;
   }

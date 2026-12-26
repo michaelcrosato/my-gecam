@@ -85,7 +85,7 @@ export class RoundPlay implements Hooks {
   private last: { at: number; r: Results } | null = null;
   /** The state goes to the others, as numbers. */
   state(): number[] | null { return this.ghosts?.state() ?? null; }
-  heard(d: unknown, from: number): void { this.world?.heard(d, from); this.ghosts?.heard(d, from); }
+  heard(d: unknown, from: number, sent: number): void { this.world?.heard(d, from, sent); this.ghosts?.heard(d, from); }
   left(who: { id: number }): void { this.world?.left(this.round.players.findIndex((p) => p.id === who.id) + 1); this.ghosts?.gone(who.id); }
 
   // ---- what it reports -----------------------------------------------------------------------------------------------

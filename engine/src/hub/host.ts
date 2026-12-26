@@ -38,7 +38,7 @@ class Guest extends Mover {
 export class Host extends World {
   readonly decides = true;
   private guests: Guest[] = [];
-  private inbox: { d: unknown; from: number }[] = [];
+  private inbox: { d: unknown; from: number; sent: number }[] = [];
   private events: Event[] = []; private batched = -BATCH;
   private entries = new Map<string, Entry>();
   /** What was told that changes seldom, by thing; lamps apart, there are many of them; and the state of the game. */
@@ -90,16 +90,16 @@ export class Host extends World {
   }
 
   // ---- before a step --------------------------------------------------------------------------------------------
-  heard(d: unknown, from: number): void { if (this.inbox.length < 600) this.inbox.push({ d, from }); }
+  heard(d: unknown, from: number, sent: number): void { if (this.inbox.length < 600) this.inbox.push({ d, from, sent }); }
   before(n: number): void {
     this.n = n; const now = n * DT, asked: [Guest, unknown[]][] = [];
-    for (const { d, from } of this.inbox.splice(0)) { const g = this.there.find((x) => x.id === from); if (g) this.trust(() => { if (typeof d === 'string') this.pose(g, d, now); else if (Array.isArray(d)) for (const e of d.slice(0, 40)) if (Array.isArray(e) && (e[0] === 'ask' || e[0] === 'answer')) asked.push([g, e]); else if (Array.isArray(e)) this.word(g, e); }); }
+    for (const { d, from, sent } of this.inbox.splice(0)) { const g = this.there.find((x) => x.id === from); if (g) this.trust(() => { if (typeof d === 'string') this.pose(g, d, now, sent); else if (Array.isArray(d)) for (const e of d.slice(0, 40)) if (Array.isArray(e) && (e[0] === 'ask' || e[0] === 'answer')) asked.push([g, e]); else if (Array.isArray(e)) this.word(g, e); }); }
     for (const g of this.there) { g.give(now); const c = g.car, at = c && c === (g.p.vehicle as unknown) && g.his ? g.road.view(now) : null; if (at) { c!.give(at, DT); g.moved = c!.moved; } g.own = this.own(g); g.terms = c?.terms() ?? []; }
     for (const [g, e] of asked) if (!g.p.gone) this.trust(() => this.wish(g, e)); // only now: whatever is different from here on is the rules' doing
   }
   /** Thirty times a second: what he presses, where he is. */
-  private pose(g: Guest, d: string, now: number): void {
-    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1), raw = d.slice(Math.ceil((k * 5) / 6)); r.raw(0); const s = shownIn(r); if (r.broken || !r.done || !g.heard(s, now)) return;
+  private pose(g: Guest, d: string, now: number, sent: number): void {
+    const r = new In(d), k = g.presses.names.length, count = Array.from({ length: k }, () => r.u(4)), held = Array.from({ length: k }, () => r.u(1) === 1), raw = d.slice(Math.ceil((k * 5) / 6)); r.raw(0); const s = shownIn(r); if (r.broken || !r.done || !g.heard(s, now, sent)) return;
     g.presses.learn(count, held); g.raw = raw;
   }
   /** What he says of himself, of his car, and of the world he has built. */

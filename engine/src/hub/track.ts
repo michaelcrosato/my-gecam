@@ -62,20 +62,24 @@ const around = (d: number): number => ((((d + 180) % 360) + 360) % 360) - 180;
 
 /** How late what one sender says arrives, and how far behind the clock it is shown for that. In a shared world one for all that comes from him, so that everything in it is shown at one and the same moment. */
 export class Delay {
-  private late: { at: number; by: number }[] = [];
-  /** Seconds nine messages in ten take, over the last sixty. */
+  private late: { at: number; way: number; own: number }[] = [];
+  /** Seconds after which what he says is here, as a rule: what nine messages in ten need for the way, over the last sixty, and what two in three of the last thirty were behind the clock when they set off. */
   lag = 0;
   private was: { now: number; back: number } | null = null;
-  /** Something of the time `t` has arrived at `at`. */
-  heard(t: number, at: number): void {
+  /**
+   * Something of the time `t` has arrived at `at`; it left at `sent`. The two parts are kept apart because a machine that has stood still for a moment catches up, and as long as it does everything it says is
+   * late: that is no reason to show him later for seconds afterwards. One that is always late is known by two messages in three. Measured, a page that stands still for a second: 420 ms behind the network in
+   * the six seconds after it with one rule for both, 100 with two.
+   */
+  heard(t: number, at: number, sent = t): void {
     // A page that has stood still for a while sends and takes what has piled up in one go. That counts once, as the newest of it: it says nothing about the way.
-    const L = this.late, z = L.at(-1); if (z && Math.abs(at - z.at) < ONCE) z.by = Math.min(z.by, at - t); else L.push({ at, by: at - t }); if (L.length > 60) L.shift();
-    const q = L.map((x) => x.by).sort((a, b) => a - b); this.lag = Math.max(0, q[Math.max(0, Math.ceil(q.length * 0.9) - 1)]);
+    const L = this.late, z = L.at(-1), s = Math.max(t, Math.min(at, sent)), way = at - s, own = s - t; if (z && Math.abs(at - z.at) < ONCE) { z.way = Math.min(z.way, way); z.own = Math.min(z.own, own); } else L.push({ at, way, own }); if (L.length > 60) L.shift();
+    const share = (k: 'way' | 'own', last: number, part: number): number => { const q = L.slice(-last).map((x) => x[k]).sort((a, b) => a - b); return q[Math.max(0, Math.ceil(q.length * part) - 1)]!; }; this.lag = Math.max(0, share('way', 60, 0.9) + share('own', 30, 0.66));
   }
-  /** It follows at a tenth of time's own pace, so nobody ever walks backwards for it. */
+  /** It grows at a tenth of time's own pace, so nobody ever stands still for it or walks backwards, and shrinks at a quarter of it: nobody sees that somebody walks so much faster for a second. */
   back(now: number): number {
     const w = this.was, want = this.lag + BEHIND, dt = w ? now - w.now : 0; if (w && !dt) return w.back;
-    const back = w && dt > 0 ? Math.max(w.back - dt * 0.1, Math.min(w.back + dt * 0.1, want)) : want; this.was = { now, back }; return back;
+    const back = w && dt > 0 ? Math.max(w.back - dt * 0.25, Math.min(w.back + dt * 0.1, want)) : want; this.was = { now, back }; return back;
   }
 }
 
@@ -97,13 +101,13 @@ export class Track {
   get last(): number { return this.frames.at(-1)?.t ?? -Infinity; }
 
   /** A frame of the time `t` that arrived at `at`. One that comes late slots in; one that came before is dropped. */
-  push(t: number, s: readonly number[], at = t): void {
+  push(t: number, s: readonly number[], at = t, sent = t): void {
     const F = this.frames; let i = F.length; while (i > 0 && F[i - 1].t > t) i--;
     if (i > 0 && F[i - 1].t === t) return; const { rests, quats, vel } = this.shape, a = F[i - 1];
     if (quats && a) for (const k of quats) if (a.s[k] * s[k] + a.s[k + 1] * s[k + 1] + a.s[k + 2] * s[k + 2] + a.s[k + 3] * s[k + 3] < 0) { s = [...s]; for (let j = k; j < k + 4; j++) (s as number[])[j] *= -1; }
     if (rests && a && i === F.length && t - a.t > rests && vel.every((k) => Math.abs(a.s[k]) < 0.08)) { F.push({ t: t - 1 / 30, s: a.s }); i++; }
     F.splice(i, 0, { t, s }); const old = F[F.length - 1].t - 1; while (F.length > 2 && F[0].t < old) F.shift();
-    this.heard = Math.max(this.heard, at); this.top = Math.max(this.top * 0.995, Math.hypot(...vel.map((k) => s[k]))); if (!this.shares) this.delay.heard(t, at);
+    this.heard = Math.max(this.heard, at); this.top = Math.max(this.top * 0.995, Math.hypot(...vel.map((k) => s[k]))); if (!this.shares) this.delay.heard(t, at, sent);
   }
   /** From here on he is where this says, whatever was told before: somebody else has moved him meanwhile. */
   begin(t: number, s: readonly number[]): void { this.frames = [{ t, s }]; this.shown = null; }

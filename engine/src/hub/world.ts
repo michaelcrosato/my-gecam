@@ -50,8 +50,8 @@ export class Mover {
   /** His vehicle is another one, or somewhere else: its way begins anew. */
   parks(): void { this.road = new Track(TOLD.vehicle.shape, this.delay); }
   /** True if it is news. */
-  heard(s: Shown, now: number): boolean {
-    const t = Math.min(s.t / 60, now); if (t <= this.track.last) return false; this.delay.heard(t, now); s.list[10] = this.shots = since(this.shots, s.list[10]!, 6); s.list[11] = since(this.p.fate().warps[0], s.list[11]!, 6);
+  heard(s: Shown, now: number, sent: number): boolean {
+    const t = Math.min(s.t / 60, now); if (t <= this.track.last) return false; this.delay.heard(t, now, sent); s.list[10] = this.shots = since(this.shots, s.list[10]!, 6); s.list[11] = since(this.p.fate().warps[0], s.list[11]!, 6);
     this.track.push(t, s.list, now); if (s.car && s.k === this.k) this.road.push(t, s.car.list, now); return true;
   }
   give(now: number): void { const at = this.track.view(now); if (at) this.p.give(at); }
@@ -108,7 +108,7 @@ export abstract class World implements Link {
   abstract before(n: number): void;
   /** After every second one. */
   abstract tell(n: number): void;
-  abstract heard(d: unknown, from: number): void;
+  abstract heard(d: unknown, from: number, sent: number): void;
   /** Somebody's copy is gone. */
   left(n: number): void { const p = this.run?.players[n - 1]; if (p) this.run.leave(p); }
 
