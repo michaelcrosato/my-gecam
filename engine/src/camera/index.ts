@@ -2,6 +2,7 @@ import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { CamPart, Game, Inset, Person, Place, PlayerPart, Route, Target, Vehicle } from '../contract.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import { driverOf, playersOf, plays, shared, turnOf } from '../core/seats.ts';
+import { tongue } from '../core/tongue.ts';
 import { type Eye } from '../engine.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
@@ -251,7 +252,10 @@ export class Cam extends Rig implements CamPart {
     const eye = { position: new Vector3(), quaternion: new Quaternion() }, { value: view, free } = e.gpu.owned(() => new View(e.renderer, e.gpu, this.view.model, 288, 196, { ...LIGHT_QUALITY.low, cacheCells: 1 << 15 })), rig = new InsetRig(this.g, view, eye);
     e.extra.push({ view, eye, every: 2, get on() { return rig.on && !!rig.holder; } } as any);
     this.insets.push(rig); this.free = () => { free(); view.gbuffer.dispose(); };
-    this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl'), size: v.size, border: v.border, on: () => rig.shown, mirrored: () => rig.mirrored });
+    this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => {
+      const c = v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl');
+      return this.g.demo && tongue.dir === 'rtl' ? (`${c[0]}${c[1] === 'l' ? 'r' : 'l'}` as typeof c) : c; // on the title the menu stands where lines begin: at the right in Arabic, and there it would lie on it
+    }, size: v.size, border: v.border, on: () => rig.shown, mirrored: () => rig.mirrored });
     return rig;
   }
   /** The rules of a game ask here, and so it is the same picture in every window: 4:3. Or whoever has a wider one would find people sooner, and no run could be played again on another screen. */

@@ -51,6 +51,13 @@ test('a second picture comes up when its camera has seen the place, not as a bla
   } finally { await s.close(); }
 });
 
+test('on the title a second picture stands where the menu is not: at the other side in a language that is written from right to left', { timeout: 600000 }, async () => {
+  for (const [lang, title, left] of [[null, true, false], ['ar-XB', true, true], ['ar-XB', false, false]] as const) {
+    const s: any = await Stage.open(path.join(import.meta.dirname, 'labs/cars/ride'), { gpu: soft ? 'swiftshader' : undefined, width: 320, height: 240, lang });
+    try { await s.call('begin', true, 1, title); const x: number = await s.page.eval(() => { const [a, , b] = (globalThis as any).gecam.session.run.engine.view.recorder.inset.rect; return (a + b) / 2; }); assert.equal(x < 0.5, left, `${lang ?? 'English'}, ${title ? 'title' : 'game'}: its middle is at ${x.toFixed(2)}`); } finally { await s.close(); }
+  }
+});
+
 test('rain lies on the glass and fades from it; wipers run while somebody drives, and come to rest when it is over', { timeout: 600000 }, async () => {
   const s: any = await Stage.open(path.join(import.meta.dirname, 'games/meadow'), { gpu: soft ? 'swiftshader' : undefined, width: 480, height: 360 });
   /** Of every car in sight: how much rain is on its glass, and where its wipers are (below 0: at rest). */
