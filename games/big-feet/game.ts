@@ -344,8 +344,10 @@ export default game({
       if (low) g.run(function* () {
         const who = g.players.find((q) => q.person === by), to = by.position.clone().sub(p).setY(0); if (!who || to.length() < 0.3) return; to.normalize();
         const front = new THREE.Vector3(0, 0, 1).applyQuaternion(thing.quaternion), shows = (turn: number) => to.clone().applyAxisAngle(up, turn).dot(front);      // a radio from behind is a box
+        /** The other man, where somebody plays only one of the two: beside the expert, not before what he shows. */
+        const aside = () => { if (mate && !played(dale) && by !== dale) { put(dale, [p.x + to.x * 1.5 - to.z * 0.95, p.z + to.z * 1.5 + to.x * 0.95]); dale.face(thing); dale.lookAt(thing); } };
         yield 1.1; const above = around(thing.userData.sown ? [2.4, -2.4, 1.7, -1.7, 3.1] : [2.4, -2.4, 1.5, -1.5, 3.1, 0.9, -0.9].sort((a, b) => shows(b) - shows(a)), 0.55 + size.y, 1 + size.y * 0.6, p.clone().setY(p.y + size.y + 0.12), to); if (!s.busy) return;
-        if (above) { s.insert = 'thing'; g.cam.cut(() => { g.cam.tripod([above.x, above.y, above.z], [p.x, p.y + size.y * 0.5, p.z]); g.cam.zoom(1.2, { snap: true }); }); }
+        if (above) { s.insert = 'thing'; g.cam.cut(() => { aside(); g.cam.tripod([above.x, above.y, above.z], [p.x, p.y + size.y * 0.5, p.z]); g.cam.zoom(1.2, { snap: true }); }); }
         yield 2; if (!s.busy) return; const yard = p.z > -22.6, at = p.clone().addScaledVector(to, 0.8), lens = around([Math.PI, 2.6, -2.6, 2, -2], yard ? 2.3 : 1.75, yard ? 0.95 : 1.12, at.clone().setY(at.y + 0.75), to);
         if (!lens) { s.insert = 'man'; g.cam.cut(() => g.cam.film(by, { style: 'documentary', distance: 2.4, side: 'front' })); return; }
         s.insert = 'thing'; g.cam.cut(() => { if (by.position.distanceTo(p) > 1.05) { who.warp([at.x, at.z], p); by.act('crouch_talk', { loop: true }); } g.cam.tripod([lens.x, lens.y, lens.z], [p.x + to.x * 0.5, p.y + (yard ? 0.14 : 0.4), p.z + to.z * 0.5]); g.cam.zoom(1, { snap: true }); by.lookAt(lens); if (s.act === 3) g.cam.lampObject.level = 0.3; });
