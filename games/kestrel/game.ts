@@ -96,7 +96,7 @@ const DAY = { kind: [0.5, 0.4, 0.4], real: [1, 1, 1], rough: [1.45, 1.8, 1.7] } 
 /** How a longer challenge stands: metres of its way, all of them once the last bag is out. */
 const flown = (all: { s: { dead: boolean }; behind(): number }, target: number): { score: number; lost: boolean } => { const k = all.behind(); return { score: k >= 1 ? target : Math.min(target - 1, Math.round(target * k)), lost: all.s.dead }; };
 /** The crew's second camera, bolted behind the left wheel: it looks straight ahead, for whoever has to steer by it. */
-const WHEEL: [number, number, number] = [-1.75, -0.45, 0.5], AHEAD: { look: [number, number] } = { look: [1, -9] };
+const WHEEL: [number, number, number] = [-2.2, -0.35, 0.9], AHEAD: { look: [number, number] } = { look: [2, -9] };
 /** The challenges that are whole legs of the route. */
 const LONGER = new Set(['gravel-bar', 'last-light', 'over-the-pass', 'mail-run']);
 
@@ -129,7 +129,7 @@ function drop(g: any, s: { plane: Aircraft; land: { strips: readonly Strip[] } }
 /** A landing that counts by itself: metres of the way that are behind her, all of them once she touches the strip. Over when she comes down anywhere else, or flies past. */
 function land(s: { plane: Aircraft; stops: readonly Strip[] }, m: { by(strip: Strip): { along: number; side: number; up: number; away: number }; far: number }, i: number, all: number): { score: number; lost: boolean } | number {
   const p = s.plane, strip = s.stops[i], at = m.by(strip); if (!m.far) m.far = Math.max(1, at.away);
-  if (p.onGround && !p.wrecked && at.away < 3) return all; const score = Math.max(0, Math.min(all - 1, Math.round(all * (1 - at.away / m.far))));
+  if (p.onGround && !p.wrecked && at.away < 6) return all; const score = Math.max(0, Math.min(all - 1, Math.round(all * (1 - at.away / m.far))));
   return { score, lost: p.wrecked || p.onGround || at.along > strip.length };
 }
 
@@ -160,10 +160,10 @@ export default game({
     model: 'Anthropic, Claude Opus 5.6', effort: 'max',
   },
   clips: {
-    'over the lake': { seconds: 18, skip: 3 },
+    'over the lake': { seconds: 18 },
     'low over the river': { seconds: 13, challenge: 'two-bends' },
-    'bread for ada': { seconds: 14, args: { leg: '0', stop: '1' }, skip: 2 },
-    'over the pass': { seconds: 18, from: { leg: 2, fuel: 0.3, score: 350, hard: 0.8, late: false }, skip: 15 },
+    'bread for ada': { seconds: 12.6, args: { leg: '0', stop: '1' }, skip: 2 },
+    'off the ledge': { seconds: 13, from: { leg: 3, fuel: 0.2, score: 500, hard: 0.8, late: false }, skip: 7.5 },
     'fires in the snow': { seconds: 14, challenge: 'crosswind' },
     'the last letter': { seconds: 20, args: { leg: '3', stop: '1' }, skip: 2 },
   },
@@ -420,6 +420,9 @@ export default game({
     };
     const lose = (title: string, why: string, wait: number) => { if (s.dead) return; s.dead = true; g.ui.goal(''); g.ui.tell(''); g.log('lost', why); g.run(function* () { yield wait; s.frame = g.time; yield 1.1; finish(false, title, why); }); };
 
+    // Behind the title nobody has to steer: there the first flight is cut as a film is, from one of the crew's cameras to the next.
+    if (g.demo && !leg && !g.challenge && !g.args.stop) g.run(function* () { yield 7.5; g.cam.cut(() => g.cam.mount(plane, 'strut')); yield 5; g.cam.cut(() => g.cam.mount(plane, 'tail')); });
+
     // The end of the reel: the film runs out of the gate. Drawn into the picture, so it goes through grain and lens.
     g.ui.draw((c, t, all) => {
       if (!s.frame) return;
@@ -451,7 +454,7 @@ export default game({
     m.start = new THREE.Vector3(...open).distanceTo(stops[0].position); m.total = 0; stops.forEach((_, i) => { m.total += apart(i); if (i < leg) m.done += apart(i); }); // the whole route, for whoever looks at the others
     const moment = g.challenge && !LONGER.has(g.challenge), window = !!g.args.stop;                                      // --set leg=1,stop=1: straight to the window at that strip
     if (moment) { day(leg); plane.homing = stops[leg]; m.busy = true; s.air = 9; }                                        // its own `set` does the rest
-    else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } }); if (!window) flight(leg); if (!leg) plane.homing = stops[0]; }
+    else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } if (leg === 3 && !window && !g.challenge) away(); }); if (!window) flight(leg); if (!leg) plane.homing = stops[0]; }
     if (window) { if (leg === 3) { stops[3].lit = true; g.sky.change('snow', 0); } plane.lineUp(stops[leg]); stop(leg); }
     else if (moment) { /* nothing else */ }
     else if (!leg) g.run(function* () {
@@ -517,7 +520,7 @@ export default game({
   challenges: {
     'dead-engine': {
       kind: 'moment', seconds: 15, verb: 'land', goal: 'The engine has quit. Glide her onto the beach strip', label: 'metres', target: 300, args: { leg: '0' },
-      set(g, { s, m }) { const p = s.plane; p.lands = false; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -300, 45 * m.way, 48, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, 'tail'); g.ui.tell('{stick.left} {stick.right} over to the strip, then level', { seconds: 6 }); },
+      set(g, { s, m }) { const p = s.plane; p.lands = false; g.sky.wind.speed = 1.5; m.way = g.rng.pick([-1, 1]); m.put(s.stops[0], -300, 45 * m.way, 44, 0, 39); p.engine.on = false; p.controls.throttle = 0; p.flaps = 1; g.cam.mount(p, [0, 2.35, 5.5], { look: [0, -12] }); g.ui.tell('{stick.left} {stick.right} over to the strip, then level', { seconds: 6 }); },
       watch: (_g, { s, m }) => land(s, m, 0, 300),
       autopilot(_g, { s, m }, pad) { const at = m.by(s.stops[0]); work(pad, s.plane, ontoLine(s.plane, s.stops[0].route.at(0).heading, at.side), down(s.plane, at)); },
     },
@@ -525,7 +528,7 @@ export default game({
       kind: 'moment', seconds: 15, verb: 'land', goal: 'Wind from the side. Keep her over the snow and set her down', label: 'metres', target: 300, args: { leg: '3' },
       set(g, { s, m }) {
         const p = s.plane, strip = s.stops[3]; p.lands = false; strip.lit = true; m.way = g.rng.pick([-1, 1]);
-        g.sky.wind.heading = (strip.route.at(0).heading + 90 * m.way + 360) % 360; g.sky.wind.speed = 6.5; m.put(strip, -210, 0, 24, 0, 34); p.controls.throttle = 0.4; p.flaps = 2; g.cam.mount(p, WHEEL, AHEAD);
+        g.sky.wind.heading = (strip.route.at(0).heading + 90 * m.way + 360) % 360; g.sky.wind.speed = 6.5; m.put(strip, -210, 0, 21, 0, 34); p.controls.throttle = 0.4; p.flaps = 2; g.cam.mount(p, WHEEL, AHEAD);
         g.run(function* () { yield 1.2; g.log('gust'); g.cam.shake(0.5); g.sound.play('mic_wind', { gain: 1.6 }).stop(3); for (let k = 0; k < 1; k += 1 / 45) { g.sky.wind.speed = 6.5 + 4 * k; yield 0; } });
         g.ui.tell('Steer against it. Over the strip: {throttle-}', { seconds: 6 });
       },
