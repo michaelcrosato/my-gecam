@@ -54,6 +54,16 @@ describe('lands', { timeout: soft ? 2400000 : 1200000 }, () => {
       assert.equal(n.on, 0, `${Object.keys(land)[0]} first: grass on the road`); assert.ok(n.beside > 5, `${Object.keys(land)[0]} first: none beside it either`);
     }
   });
+  test('no seam runs along a road through the fields: its bank has the colour of the meadow, in autumn as in summer', async () => {
+    // The date of this game is in October. From above, so that no grass stands in the way: places on the bank, a hand beyond the shoulder, and in the field behind it.
+    await begin({ countryside: { size: 200, seed: 3, farm: false, wires: false, lanes: [[[-190, 80], [190, 82]]] }, road: { along: [[-90, -40], [-20, -25], [40, -35], [90, -20]], land: false } }); const off: number[] = [];
+    for (const d of [60, 84, 100, 120]) for (const f of [-1, 1]) {
+      await on((b, g, [d, f]: any) => { const r = b.all.road.route, up = (s: number, y: number) => { const p = r.at(d, f * s).point.clone(); p.y = g.world.ground(p.x, p.z).y + y; return p; }; g.cam.cut(() => { g.cam.tripod(up(6.4, 4.2), up(4.3, 0)); }); }, [d, f]); await s.call('advance', 1.6, soft ? 0.12 : 1.6);
+      const at: [number, number][][] = await on((b, g, [d, f]: any) => { const r = b.all.road.route; return [[4.3, 4.45], [5.6, 5.9]].map((S) => { const l: [number, number][] = []; for (let u = -1.2; u <= 1.2; u += 0.04) for (const s of S) { const p = r.at(d + u, f * s).point.clone(); p.y = g.world.ground(p.x, p.z).y; const q = g.cam.onScreen(p, { seen: false }); if (q) l.push([q.x, q.y]); } return l; }); }, [d, f]);
+      const { data, width: w, height: h } = decodePng(await s.photo(undefined, 640, 480)), [bank, field] = at.map((l) => { let r = 0, g = 0; for (const [x, y] of l) { const i = (Math.min(h - 1, Math.floor(y * h)) * w + Math.min(w - 1, Math.floor(x * w))) * 4; r += data[i]!; g += data[i + 1]!; } return (g - r) / (g + r); }); assert.ok(at.every((l) => l.length > 60), `${at.map((l) => l.length)} places in the picture`); off.push(bank! - field!);
+    }
+    const worst = Math.max(...off.map(Math.abs)), mean = off.reduce((a, b) => a + b) / off.length; assert.ok(worst < 0.05 && Math.abs(mean) < 0.025, `greener than the field by ${off.map((v) => v.toFixed(3)).join(' ')}`);
+  });
   test('it does not matter whether cabin or wood comes first: the door is at the ground', async () => {
     for (const land of [{ cabin: { at: [16, -14], facing: 180 }, forest: { size: 100, seed: 3 } }, { forest: { size: 100, seed: 3 }, cabin: { at: [16, -14], facing: 180 } }, { cabin: { at: [0, -30], facing: 180 }, shore: { size: 120 } }]) { await begin(land); for (const h of await on((b) => b.sill())) assert.ok(h > -0.12 && h < 0.95, `${Object.keys(land)}: the ground lies ${h.toFixed(2)} m below the sill`); }
   });
