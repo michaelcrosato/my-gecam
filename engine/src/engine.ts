@@ -250,6 +250,8 @@ export class Engine {
   }
   /** Whoever adds to the world or looks for something in it finds nothing half done. */
   complete(): void { if (this.left.length && !this.within) atOnce(this.leftover()); }
+  /** Something that was handed over before it was finished is being made right now: nobody can be asked what it is. */
+  get making(): boolean { return this.within; }
   private left: Generator<unknown, void, void>[] = []; private stops = false; private within = false;
   private *leftover(): Generator<unknown, void, void> { while (this.left.length) { const w = this.left[0]; for (let done = false; !done;) { this.within = true; try { done = !!w.next().done; } finally { this.within = false; } if (!done) yield; } if (this.left[0] === w) this.left.shift(); } }
   /** For while a world is being made: what has to look at all of it, once its first step is done and before its first picture. */
