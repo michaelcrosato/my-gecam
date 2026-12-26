@@ -125,7 +125,7 @@ describe('several players at one device', { timeout: 1200000 }, () => {
   });
 
   test('a run that is over leaves nothing behind, neither its world nor who listens for it nor its last pictures: alone and on a divided screen', async () => {
-    const seen: Record<string, unknown> = {};
+    const seen: Record<string, unknown> = {}; // where no pictures are taken three.js still holds the last thing it has prepared, and through it one more run: two after five restarts, and two after ten
     for (const two of [false, true]) {
       const h = await open('tv', soft ? {} : { pictures: 'yes' }); await plug(h, 0, 1); if (two) { await to(h, '2 to 4 players together, split screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 0, 0); } else await h.key('Enter');
       // What a part showed before its camera cut is kept while that one gets used to the light: how many of these pictures are there now?
@@ -133,7 +133,7 @@ describe('several players at one device', { timeout: 1200000 }, () => {
       const again = async (n: number) => { for (let i = 0; i < n; i++) { await h.until('play'); await h.beat(20); await h.eval(async () => { const w = globalThis as any, s = w.__gecamSession; w.runs.push(new WeakRef(s.run)); await s.screens.go(false); }); } await h.until('play'); await h.beat(20); };
       const now = async () => { for (let i = 0; i < 3; i++) { await h.p.send('HeapProfiler.collectGarbage'); await h.beat(2); } return h.eval(() => { const w = globalThis as any, s = w.__gecamSession; return { runs: w.runs.filter((r: WeakRef<object>) => r.deref()).length, heard: [s.input, ...s.others].map((i: any) => [...i.listeners.values()].reduce((n: number, l: any) => n + l.size, 0)).join(), pictures: w.kept }; }); };
       await again(1); const a = await now(); await again(4); const b = await now(); seen[two ? 'two' : 'one'] = { a, b }; assert.equal(b.heard, a.heard, `${two ? 'two halves' : 'alone'}: who listens after one restart and after five`);
-      assert.ok(b.runs <= 1, `${two ? 'two halves' : 'alone'}: ${b.runs} of 5 runs are still in memory`); assert.ok(b.pictures <= (two ? 2 : 1), `${two ? 'two halves' : 'alone'}: ${b.pictures} pictures from before a cut`); await h.close();
+      assert.ok(b.runs <= (soft && two ? 2 : 1), `${two ? 'two halves' : 'alone'}: ${b.runs} of 5 runs are still in memory`); assert.ok(b.pictures <= (two ? 2 : 1), `${two ? 'two halves' : 'alone'}: ${b.pictures} pictures from before a cut`); await h.close();
     }
     if (process.env['GC_SAY']) console.log(JSON.stringify(seen));
   });

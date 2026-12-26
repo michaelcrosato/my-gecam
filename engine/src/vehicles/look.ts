@@ -276,7 +276,8 @@ export class Fleet {
   end(): void { this.modes.clear(); this.spare.length = 0; }
 
   frame(dt: number): void {
-    const v = this.v, g = v.g, e = g.engine; this.time += dt; if (!this.limbo.parent) g.scene.add(this.limbo); const eyes = sightsOf(g).map((x) => ({ p: x.eye.position, z: x.view.electronics?.zoom ?? 1 })), driven = v.driven, played = (c: Car): boolean => driven.some((d) => d.car === c), dark = g.sky.night || g.sky.weather === 'fog' || g.sky.weather === 'storm';
+    const v = this.v, g = v.g, e = g.engine; this.time = v.time; // of the game, not of the pictures: rain dries, lamps blink and turn while nobody films as well
+    if (!this.limbo.parent) g.scene.add(this.limbo); const eyes = sightsOf(g).map((x) => ({ p: x.eye.position, z: x.view.electronics?.zoom ?? 1 })), driven = v.driven, played = (c: Car): boolean => driven.some((d) => d.car === c), dark = g.sky.night || g.sky.weather === 'fog' || g.sky.weather === 'storm';
     // ---- who is near enough for the full model
     order.length = 0; for (const c of v.all) { if (c.gone) continue; let d = 1e9; for (const y of eyes) d = Math.min(d, c.position.distanceTo(y.p) / Math.max(1, y.z)); c.away = played(c) ? -1 : d; order.push(c); } order.sort((a, b) => a.away - b.away);
     let given = 0; const heads: Car[] = [];

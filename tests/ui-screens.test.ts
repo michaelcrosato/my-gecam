@@ -363,9 +363,10 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await r.show("ui.note('One line.')"); await r.ready(); await h.pad(9); await h.until('pause'); assert.equal(await r.at(), 1, 'the pause took it away'); await h.pad(0); await h.until('play'); await h.beat(6); assert.equal(await r.at(), 1, 'the button that ended the pause put it away'); await press(() => h.pad(0), 0, 'after the pause it cannot be put away'); await h.close();
   });
   for (const shape of ['flat', 'tall'] as const) test(`paper on a phone held ${shape === 'flat' ? 'sideways' : 'upright'}: a tap, a push, a swipe`, async () => {
+    // without a graphics card a finger is too slow for a flick: so it goes more than a third of the sheet
     const h = await open(shape, { note: 'letter' }), r = reading(h), [x, y] = shape === 'flat' ? [420, 180] : [190, 160], heading = () => h.eval(() => (globalThis as any).__gecamSession.run.player.heading); await h.tap('[data-id=play]'); await h.until('play'); await r.ready(); const facing = await heading();
     await h.p.touch([{ id: 1, x, y }]); for (const by of [30, 60, 30, 0]) await h.p.touch([{ id: 1, x: x + by, y }]); await h.p.touch([]); await h.beat(12); assert.equal(await r.at(), 1, 'pushed a little and let back, it has to stay');
-    await h.tapAt(x, y); await h.becomes(r.at, 2, 'a tap turns it'); await r.show("ui.note('First.\\n'.repeat(12))"); await r.ready(); await h.swipe(x, y, -150); await h.becomes(r.at, 2, 'a swipe turns it'); await r.ready(); await h.swipe(x, y, 150); await h.becomes(r.at, 0, 'a swipe puts it away'); await h.beat(12); assert.equal(await heading(), facing, 'the finger on the paper also turned the camera');
+    await h.tapAt(x, y); await h.becomes(r.at, 2, 'a tap turns it'); await r.show("ui.note('First.\\n'.repeat(12))"); await r.ready(); const far = shape === 'flat' ? 330 : 150; await h.swipe(x, y, -far); await h.becomes(r.at, 2, 'a swipe turns it'); await r.ready(); await h.swipe(x, y, far); await h.becomes(r.at, 0, 'a swipe puts it away'); await h.beat(12); assert.equal(await heading(), facing, 'the finger on the paper also turned the camera');
     await h.see('.touch-stick'); await h.close();
   });
   test('paper: the world may go on, the results take it away, and behind the title nobody reads', async () => {

@@ -388,8 +388,10 @@ export class Session {
   /** As much light as the player wants, or as this machine keeps up with. */
   private light(): void { const { detail } = this.settings.value; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); }
   private get tooSlow(): boolean { return this.watched > 4 && this.pace > 1 / 42 && this.cpuMs < 12; }
-  /** After every refresh. `full`: its picture was left out, so the next one comes late, and that is what counts: the screen itself goes on at its own pace, however slow the card is. */
-  /** After every refresh: how long it took, whether a picture was left out, and how many were still `waiting` on the card when it began. */
+  /**
+   * After every refresh. `full`: its picture was left out, so the next one comes late, and that is what counts: the screen itself goes on at its own pace, however slow the card is. `waiting`: so many
+   * pictures were still on the card when it began; with none of them it is the screen that shows no more, and not the card that is slow.
+   */
   private watch(dt: number, full: boolean, waiting: number): void {
     if (document.hidden) { this.since = 0; return; } this.since += dt; if (full) return; dt = this.since; this.since = 0;
     if (dt < 0.1) this.long = 0; else if (++this.long < 10) return; // one long picture is a hitch, ten in a row are a card that can do no better
