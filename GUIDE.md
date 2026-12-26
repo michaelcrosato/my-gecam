@@ -171,7 +171,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 
 ## Making it a game
 
-- Say the goal in the first ten seconds, in a few words: `g.ui.goal('...')`. Always a way to win **and** a way to lose.
+- Say the goal in the first ten seconds, in a few words: `g.ui.goal('...')`. Goals, tips and prompts are written into the picture one at a time, so keep urgent ones short. Always a way to win **and** a way to lose.
 - Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise, then let go, then more.
 - The title screen steps aside and shows your autopilot playing: its first half minute is the trailer. Start with a picture worth seeing.
 - Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`.
@@ -198,5 +198,5 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 ## Done
 
 `./gecam test games/<name>` must say "Ready to ship"; the finished file is `games/<name>/game.html` (`./gecam build games/<name> --out <file>`
-puts it elsewhere). One file, opens from disk, no network. The autopilot knows your game; a stranger does not: play the first minute
+puts it elsewhere). One file, opens from disk, no network. Keep the small file `id` beside your game: players' saves hang on it. The autopilot knows your game; a stranger does not: play the first minute
 with `keys` and do only what the screen tells you. Is it clear what to press, does the middle surprise, would you show it to a stranger?
