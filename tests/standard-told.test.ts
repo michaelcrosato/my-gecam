@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { tongue } from '../engine/src/core/tongue.ts';
 import { presets } from '../engine/src/input/presets.ts';
 import type { Rect } from '../engine/src/ui/room.ts';
 import type { Line, Writer } from '../engine/src/ui/told.ts';
@@ -70,6 +71,13 @@ describe('words and rows', () => {
   });
   test('Arabic runs from right to left, with buttons and foreign names in their places', () => {
     for (const style of STYLES) { const [row] = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).slice(0, 1), whole = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).join(' '); assert.ok(row.trimEnd().endsWith('اضغط'), `${style}: the first word stands at the right: ${row}`); assert.match(whole, /\. \[E\]/, `${style}: the full stop comes after the button`); assert.match(whole, /Big Foot/, style); }
+  });
+  test('the yellow stroke of a racing video stands where one begins to read: at the left, and at the right in Arabic', () => {
+    const was = tongue.dir, where = (dir: 'ltr' | 'rtl'): { stroke: number; ground: number } => {
+      const seen: Record<string, number> = {}, c = pen(); c.moveTo = (x: number) => { seen[c.fillStyle] ??= x; }; tongue.dir = dir;
+      new Told().put(writer('race', [], { c }), PICTURES['16:9'], new Room(), input, [{ kind: 'goal', text: 'Open the gap' }]); return { stroke: seen['#f2c81e']!, ground: seen['#0b0b0e']! };
+    };
+    try { const l = where('ltr'), r = where('rtl'); assert.ok(l.stroke > 0); assert.equal(l.stroke, l.ground, 'at the left end of the first row'); assert.ok(r.stroke > r.ground + 80, `in Arabic the row begins at ${r.ground} and the stroke stands at ${r.stroke}`); } finally { tongue.dir = was; }
   });
   test('it stands long enough to be read', () => { assert.ok(readIn('Find the car') > 1.4 && readIn('Find the car') < 2); assert.ok(readIn(TIP.text) > 5 && readIn(TIP.text) < 8); });
 });
