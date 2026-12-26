@@ -18,3 +18,14 @@ test('the driver in the corner of the picture is as sharp at 250 km/h as in a ca
     const alike = a / Math.sqrt(b * c); assert.ok(Math.sqrt(b / still.length) > 12, `the picture is empty: ${Math.sqrt(b / still.length).toFixed(1)}`); assert.ok(alike > 0.9, `only ${alike.toFixed(2)} alike: something seems to move that does not`);
   } finally { await s.close(); }
 });
+
+test('rain lies on the glass and fades from it; wipers run while somebody drives, and come to rest when it is over', { timeout: 600000 }, async () => {
+  const s: any = await Stage.open(path.join(import.meta.dirname, 'games/meadow'), { gpu: soft ? 'swiftshader' : undefined, width: 480, height: 360 });
+  /** Of every car in sight: how much rain is on its glass, and where its wipers are (below 0: at rest). */
+  const glass = (): Promise<[number, number][]> => s.page.eval(() => { const out: [number, number][] = []; (globalThis as any).gecam.session.run.scene.traverseVisible((o: any) => { const r = o.userData.rain; if (r) out.push([r.x, r.w]); }); return out.sort((a, b) => a[1] - b[1]); });
+  try {
+    await s.page.eval(() => { (globalThis as any).__scene = (g: any) => { g.sky.weather = 'rain'; g.vehicles.add('sedan_us', { at: [7, -13], parked: true }); const car = g.vehicles.add('sedan_us', { at: [-8, -12], facing: 90 }); car.driver = { step(c: any) { c.controls.throttle = 0.1; } }; return {}; }; });
+    await s.call('begin', true, 1); await s.call('advance', 2.5, soft ? 0.4 : 1.5); const wet = await glass(); assert.equal(wet.length, 2, `${wet.length} panes`); assert.ok(wet.every(([x]) => x > 0.3), `rain on them: ${wet.map(([x]) => x.toFixed(2))}`); assert.ok(wet[0][1] < 0 && wet[1][1] >= 0, `wipers: ${wet.map(([, w]) => w.toFixed(2))}`);
+    await s.page.eval(() => { (globalThis as any).gecam.session.run.sky.change('clear', 0); }); await s.call('advance', 6, soft ? 0.4 : 6); const dry = await glass(); assert.ok(dry.every(([x, w]) => x < 0.05 && w < 0), `after the rain: ${dry.map((v) => v.map((x) => x.toFixed(2)).join('/'))}`);
+  } finally { await s.close(); }
+});

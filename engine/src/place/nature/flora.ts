@@ -59,8 +59,8 @@ export class Flora implements System {
   reach = 400;
   /** Blades that part round feet: for dense grass sown by the card. */
   grass = false;
-  /** Plants that the graphics card sows by itself: how many places there are, and what fills them for each camera. */
-  feed: { count: number; fill(enc: GPUCommandEncoder, camera: PerspectiveCamera, plants: GPUBuffer): void } | null = null;
+  /** Plants that the graphics card sows by itself: how many places there are, how many each kind can have at most (all, unless told), and what fills them for each camera. */
+  feed: { count: number; room?: readonly number[]; fill(enc: GPUCommandEncoder, camera: PerspectiveCamera, plants: GPUBuffer): void } | null = null;
 
   constructor(g: Game, materials: Record<string, (data: PlantNodes) => Material>) { this.g = g; this.materials = materials; this.root.name = 'plants'; }
 
@@ -75,7 +75,7 @@ export class Flora implements System {
     // Soft plants come first: only they have springs.
     const soft = feed ? [] : this.stands.filter((s) => kinds[s.kind].soft), stands = soft.length ? [...soft, ...this.stands.filter((s) => !kinds[s.kind].soft)] : this.stands;
     // Bins: one list of visible plants per kind and level.
-    const per = kinds.map(() => (feed ? n : 0));
+    const per = kinds.map((_, i) => (feed ? feed.room?.[i] ?? n : 0));
     if (!feed) for (const s of stands) per[s.kind]++;
     const bins: { at: number; room: number }[] = [], first: number[] = [];
     let room = 0;
@@ -250,7 +250,7 @@ function plantNodes(plants: any, count: number, seen: any, room: number, lean: {
     // Twigs that hang from what does not bend give way to the lens alone.
     const clear = (v: any, eye: any) => { const q = v.sub(eye), far = q.length().max(0.02); return v.add(q.div(far).mul(float(0.5).sub(far).max(0)).mul(smoothstep(0.01, 0.05, extra.x))); };
     if (grass) {
-      const part = (v: any, k: 'now' | 'before') => feet.reduce((q: any, f) => { const d = q.xz.sub(f[k].xz), far = d.length().max(0.01), near = smoothstep(0.42, 0.12, far).mul(smoothstep(1.2, 0.8, q.y.sub(f[k].y).abs())); return vec3(q.x.add(d.x.div(far).mul(near).mul(0.2)), q.y.sub(q.y.sub(a.y).mul(near).mul(0.6)), q.z.add(d.y.div(far).mul(near).mul(0.2))); }, v);
+      const part = (v: any, k: 'now' | 'before') => feet.reduce((q: any, f) => { const d = q.xz.sub(f[k].xz), far = d.length().max(0.01), near = smoothstep(0.42, 0.12, far).mul(smoothstep(1.2, 0.8, q.y.sub(f[k].y).abs())).mul(smoothstep(0, 0.004, extra.x)); /* the foot of a blade and a stone stay where they are */ return vec3(q.x.add(d.x.div(far).mul(near).mul(0.2)), q.y.sub(q.y.sub(a.y).mul(near).mul(0.6)), q.z.add(d.y.div(far).mul(near).mul(0.2))); }, v);
       positionPrevious.assign(part(a.xyz.add(p).add(move(wind.before)), 'before')); return part(a.xyz.add(p).add(move(wind.now)), 'now');
     }
     positionPrevious.assign(clear(a.xyz.add(pushed(springy?.zw)).add(move(wind.before)), lens.before));

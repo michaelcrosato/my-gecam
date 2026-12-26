@@ -13,7 +13,9 @@ g.world.tumble(crate, { mass: 8, velocity: new THREE.Vector3(2, 1, 0) });  // fa
 g.world.near(point, 3)                       // [{ object, distance }] within 3 m, nearest first
 ```
 Surfaces: asphalt concrete gravel dirt grass leaves mud sand snow ice wood carpet tile metal water glass cloth flesh. They decide
-footsteps, bullet marks, tyre grip and dust.
+footsteps, bullet marks, tyre grip, dust, and what lies on the ground within ten metres of the lens: blades, stones, leaves, twigs, crumbs and weeds where two
+kinds meet. That comes by itself on every level mesh out of doors that says what it is, in its own colours; a sheet that is not solid says it, too:
+`g.world.add(patch, { at: [16, 0.03, -18], solid: false, surface: 'mud' })`. `mesh.userData.sown = true`: nothing there, please.
 
 ```ts
 g.props.add('sofa_brown', { at: [2, -3], facing: 180 });            // ids: ./gecam find sofa   /  look sofa_brown

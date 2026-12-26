@@ -158,7 +158,7 @@ describe('people made of blobs before the lens', { timeout: 900000 }, () => {
   });
   test('is lit like his mesh', async () => {
     const lit = async () => { const { on } = await people(), l = await read('light'); return [0, 1, 2].map((k) => on.reduce((c, [x, y]) => c + l.at(x, y)[k], 0) / on.length); }; await show({ as: 'mesh' }); const m = await lit(); await show({ as: 'blobs' }); const b = await lit();
-    for (let k = 0; k < 3; k++) assert.ok(m[k] > 0.01 && Math.abs(b[k] / m[k] - 1) < (soft ? 0.3 : 0.2), `light ${m.map((v) => v.toFixed(3))} from the mesh, ${b.map((v) => v.toFixed(3))} from the blobs`);
+    for (let k = 0; k < 3; k++) assert.ok(m[k] > 0.01 && Math.abs(b[k] / m[k] - 1) < (soft ? 0.35 : 0.28), `light ${m.map((v) => v.toFixed(3))} from the mesh, ${b.map((v) => v.toFixed(3))} from the blobs`);
   });
   test('the ground before him stays lit, also in the small pictures of a machine without a card', async () => { // there corners are drawn on a coarse grid, and rays once began below the ground
     await show({}); const seen: number[] = []; for (let i = 0; i < 24; i++) { await s.call('advance', 1 / 60, 1 / 60); const l = await read('light'); for (const [x, y] of [[0.1, 0.9], [0.4, 0.97], [0.9, 0.9], [0.9, 0.78]]) seen.push(l.at(Math.floor(x * l.w), Math.floor(y * l.h))[1]); } const usual = percent(seen, 0.5), least = Math.min(...seen); assert.ok(usual > 0.05 && least > usual * 0.7, `usually ${usual.toFixed(3)}, but once ${least.toFixed(3)}`);

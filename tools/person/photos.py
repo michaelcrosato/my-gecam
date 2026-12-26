@@ -2,6 +2,7 @@
 stands exactly there. Codex makes them if it is installed; any other image generator will do: put its picture where the message says."""
 import ctypes
 import fcntl
+import os
 import re
 import shutil
 import subprocess
@@ -227,15 +228,31 @@ _turn = None
 
 
 def take(log=print):
-    """One person at a time on the processor, from the first photograph on; the next one may be with Codex meanwhile."""
+    """One person at a time on the processor, from the first photograph on; the next one may be with Codex meanwhile. Who came first is served first."""
     global _turn
-    TURN.parent.mkdir(exist_ok=True)
-    _turn = open(TURN, 'w')
+    line = TURN.with_suffix('.line')
+    line.mkdir(parents=True, exist_ok=True)
+    mine = line / f'{time.time_ns()}-{os.getpid()}'
+    mine.touch()
+    told = False
     try:
-        fcntl.flock(_turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        log('  (waiting: somebody else is just being made on this machine)')
-        fcntl.flock(_turn, fcntl.LOCK_EX)
+        while True:
+            ahead = [f for f in line.iterdir() if f.name < mine.name]
+            for f in ahead:
+                if not Path(f'/proc/{f.name.split("-")[1]}').exists() and Path('/proc').exists():  # whoever stood there is gone
+                    f.unlink(missing_ok=True)
+            if not ahead:
+                _turn = open(TURN, 'w')
+                try:
+                    fcntl.flock(_turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    return
+                except BlockingIOError:
+                    _turn.close()
+            if not told:
+                told = log('  (waiting: somebody else is just being made on this machine)') or True
+            time.sleep(1)
+    finally:
+        mine.unlink(missing_ok=True)
 
 
 def give():

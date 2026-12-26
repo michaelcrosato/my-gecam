@@ -46,7 +46,7 @@ export class Cockpit {
     this.v = v;
     this.s = s; const d = s.kit.data as VehicleData & { needles?: Record<string, Needle>; dials?: string }, style = d.dials ?? d.plate ?? 'eu', q = d.gauges; this.night = NIGHT[style] ?? NIGHT.jp; this.group.name = 'cockpit'; s.group.add(this.group);
     const put = (o: Object3D, m: { at: number[]; n: number[]; up: number[] }, off = 0) => { const z = new Vector3(...(m.n as [number, number, number])), y = new Vector3(...(m.up as [number, number, number])), x = y.clone().cross(z).normalize(); o.quaternion.setFromRotationMatrix(new Matrix4().makeBasis(x, y, z)); o.position.set(...(m.at as [number, number, number])).addScaledVector(z, off); this.group.add(o); };
-    const quiet = (o: Object3D) => { o.traverse((c) => { c.userData.rays = false; c.userData.solid = false; c.frustumCulled = false; }); return o; };
+    const quiet = (o: Object3D) => { o.traverse((c) => { c.userData.rays = false; c.userData.solid = false; c.frustumCulled = false; if ((c as Mesh).isMesh) ((c as Mesh).material as MeshStandardMaterial).userData.surface ??= { dry: true }; }); return o; };
     this.hand = new MeshStandardMaterial({ color: 0xc8481c, roughness: 0.62, emissive: new Color(1, 0.22, 0.05), emissiveIntensity: 0 });
     if (q && d.needles) {
       let f = cache.get(s.kit.id); if (f === undefined) cache.set(s.kit.id, (f = faces(d, style)));

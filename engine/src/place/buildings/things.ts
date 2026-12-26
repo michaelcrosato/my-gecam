@@ -1,6 +1,6 @@
 import type { MeshStandardMaterial } from 'three/webgpu';
 import type { Random } from '../../core/random.ts';
-import { type Block, cellOf, type Look, onSheet } from './look.ts';
+import { type Block, cellOf, type Look, type Mark, onSheet } from './look.ts';
 import type { Builder, Rect, V3 } from './mesh.ts';
 
 type Mat = MeshStandardMaterial;
@@ -124,6 +124,8 @@ export class Things {
     if (!this.look.has(sheet)) return;
     const c = sheet === 'sheet_stains' ? cellOf(i, 3, 3, 0.01) : sheet === 'sheet_graffiti' ? cellOf(i, 3, 2, 0.01) : [0, 0, 1, 1] as Rect; this.b.card(this.look.marks(sheet), 0, y - h / 2, out, w, h, c);
   }
+  /** A mark of use, its middle at y, mirrored if `w` is negative; on the floor (`flat`) its top edge away from the reader. */
+  mark(m: Mark, w: number, h: number, y: number, out = 0.0035, flat = false): void { const q = this.look.worn(m); if (!q) return; const at: Rect = w < 0 ? [q.at[2], q.at[1], q.at[0], q.at[3]] : q.at; w = Math.abs(w); if (flat) this.b.lying(q.material, 0, y, 0, w, h, at); else this.b.card(q.material, 0, y - h / 2, out, w, h, at); }
   /** The same on the floor. */
   spill(sheet: 'sheet_stains' | 'sheet_litter' | 'sheet_clothes', i: number, w: number, y = 0.004): void { if (!this.look.has(sheet)) return; const c = sheet === 'sheet_stains' ? cellOf(i, 3, 3, 0.01) : [0, 0, 1, 1] as Rect; this.b.lying(sheet === 'sheet_stains' ? this.look.marks(sheet) : this.look.cut(sheet, { decal: true }), 0, y, 0, w, w, c); }
 

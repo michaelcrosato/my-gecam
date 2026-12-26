@@ -23,6 +23,8 @@ Assets.loader('fx', async (item, get): Promise<Sheets> => {
 });
 
 const EFFECTS: Record<Effect, string> = { smoke: '', steam: '', dust: '', fire: '', embers: '', sparks: '', muzzle: '', glass: '', splinters: '', blood: '', splash: '', exhaust: '', breath: '', leaves: '', explosion: '', tyre: '' };
+/** Where a foot leaves its print, and how bright that is beside the sheet's dark tread: a hole in the snow lies in shadow, mud is black and wet. */
+const TREAD: Partial<Record<Surface, number>> = { snow: 2.4, sand: 2.2, mud: 0.5 };
 const MARKS: Record<MarkKind, string> = { bullet: '', crack: '', scorch: '', blood: '', footprint: '', skid: '', oil: '' };
 /** Puffs, flames or drops per second of a stream at rate 1. */
 const RATE: Record<Effect, number> = { smoke: 5, steam: 16, dust: 9, fire: 13, embers: 14, sparks: 90, muzzle: 10, glass: 12, splinters: 8, blood: 26, splash: 60, exhaust: 11, breath: 0.3, leaves: 5, explosion: 0.3, tyre: 26 };
@@ -102,7 +104,13 @@ export class Fx implements FxPart {
     const x = options('fx.mark', o, { size: 'positive?', turn: 'number?' }), p = this.point(at, 'fx.mark');
     if (!((normal as any)?.lengthSq?.() > 1e-6)) fail('fx.mark', 'the normal has no direction', 'pass the way the surface faces: hit.normal, or new THREE.Vector3(0, 1, 0) for a floor.');
     const h = kind === 'bullet' || kind === 'crack' || kind === 'blood' ? this.g.world.ray(w.copy(p).addScaledVector(normal, 0.04), v.copy(normal).negate(), 0.1) : null;
-    this.marks.add(kind, p, normal, this.rnd, { ...x, surface: h?.surface, on: h?.vehicle ? h.vehicle.object : null });
+    this.marks.add(kind, p, normal, this.rnd, { ...x, surface: h?.surface, on: h?.vehicle ? h.vehicle.object : null, tone: kind === 'footprint' ? TREAD[this.g.world.ground(p.x, p.z, p.y + 0.4).surface] : undefined });
+  }
+
+  /** A foot has come down at a point, `heading` in degrees: people and players call this at every step. Snow, sand and mud keep the print. */
+  tread(surface: Surface, at: { x: number; y: number; z: number }, heading: number, size = 0.3): void {
+    const tone = TREAD[surface]; if (tone === undefined || nearestEye(this.g, at).far > 40) return;
+    const g = this.g.world.ground(at.x, at.z, at.y + 0.4); this.marks.add('footprint', w.set(at.x, g.y, at.z), g.normal, this.rnd, { turn: heading, size, tone, cell: 11 });
   }
 
   /** What a bullet does where it hits: hole, dust, chips, sparks, splinters, glass, by surface. `energy` 1 = pistol, 3 = rifle. */
