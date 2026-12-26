@@ -60,7 +60,7 @@ describe('leaning', () => {
   });
   test('from a chair: he gets up first, then goes there and leans', () => {
     const l = lab(5, true), g = l.g; g.world.add(slab(0, 1.5, 0, 8, 3, 0.2), { surface: 'plaster' }); g.world.add(slab(0, 0.225, 0.8, 0.45, 0.45, 0.45), { surface: 'wood' }); const p = l.people.add('man_denim_jacket', { at: [0, 0.8], facing: 180, doing: 'sit' }) as any; p.joint('head'); l.run(3); assert.equal(p.busy, 'sit'); const sat = p.position.clone(), d = p.act('lean', { loop: true }); let slid = 0; l.run(0.6, () => { slid = Math.max(slid, flat(sat, p.position)); });
-    assert.ok(!d.done && slid < 0.25, `slides ${slid.toFixed(2)} m while he gets up`); // half a step forward is part of it l.run(5); assert.ok(p.leaning && !d.done && p.body.stance.leaning > 0.9, `busy ${p.busy}`);
+    assert.ok(!d.done && slid < 0.25, `slides ${slid.toFixed(2)} m while he gets up`); l.run(5); assert.ok(p.leaning && !d.done && p.body.stance.leaning > 0.9, `busy ${p.busy}`);
   });
 });
 
