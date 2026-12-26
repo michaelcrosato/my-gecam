@@ -285,7 +285,8 @@ const PHONE = `
 #stage[data-shape=portrait] .screens>.menu .menu-list{width:100%}
 #stage[data-shape=portrait] .screens>.menu .menu-help{margin-top:auto}
 #stage[data-shape=portrait] .screens>.menu.page{padding-top:10px}#stage[data-shape=portrait] .page h2{display:none}
-#stage[data-shape=portrait] .tabs{margin:0 -12px}.touching .tabs button{flex:1 1 auto}
+#stage[data-shape=portrait] .tabs{margin:0 -12px;flex-wrap:wrap}.touching .tabs button{flex:1 1 auto}
+#stage[data-shape=portrait] .p-game .menu-label{white-space:normal;line-height:1.15;padding:.35em 0}#stage:is([data-shape=portrait],[data-shape=landscape]) .p-game .menu-label i{display:block;margin:.15em 0 0}#stage[data-shape=portrait] .p-game .menu-value{flex:0 0 auto;max-width:54%;line-height:1.15;text-wrap:balance}
 #stage[data-shape=portrait] .kind-slider{flex-wrap:wrap;gap:0 1em;padding:9px 1em 13px}#stage[data-shape=portrait] .kind-slider .menu-track{order:3;width:100%;height:18px}#stage[data-shape=portrait] .kind-slider .menu-label{line-height:28px}
 #stage[data-shape=portrait] .words p{font-size:1.1em}#stage[data-shape=portrait] .keys{grid-template-columns:1fr;gap:10px;margin-top:16px}
 #stage[data-shape=portrait] .screens>.menu.pause{justify-content:center}#stage[data-shape=portrait] .pause .deck{position:fixed;left:calc(var(--u)*5);top:calc(var(--py) + var(--u)*5);max-width:62%;background:#08090be6;padding:calc(var(--u)*2.4) calc(var(--u)*3.4)}#stage[data-shape=portrait] .pause .deck p{margin:calc(var(--u)*2) 0 0;font-size:15px}

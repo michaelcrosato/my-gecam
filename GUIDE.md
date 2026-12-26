@@ -16,6 +16,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam keys games/night-walk "W 2, look 40, F, wait 1"   # play it yourself: real keys, a picture and what happened for every step; --on goes on from there, menus and results too: Enter, "click Restart"
 ./gecam shot games/night-walk --at 3,20   # pictures at those seconds; --size 2100x900 or 390x844: in a wide window, on a phone. The picture fills every window
 ./gecam film games/night-walk --from 5 --to 8   # a strip of frames: does it move right?
+./gecam play games/night-walk --together 'split-screen co-op'   # two play, a bot for each, if the game names that way
 ./gecam sound games/night-walk --from 5 --to 20   # what the microphone hears, in words: which lines can be understood
 ./gecam find old sofa, tent, radio        # search the library (without words: all its names); look <id> <id> ... shows pictures
 ./gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   # somebody new, from photographs, if nobody of the library fits: ten minutes; person look <id>: him before the camera
@@ -23,6 +24,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam check games/night-walk            # types and common mistakes, in seconds
 ./gecam screens games/night-walk --lang en-XA   # title, pause, results with accents on every word a translator would get: a word without them is missing in the list
 ./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
+./gecam package games/night-walk          # for 52in1.com: its folder with page and three pictures; ./gecam hub games/night-walk plays that page as friends do there, in every kind of round
 ```
 
 | starter | what it is |
@@ -52,6 +54,7 @@ export default game({
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
+  hub: { about: 'Three reels in a wood at night, and something that hears you.' },   // friends play it side by side on 52in1.com and see each other as ghosts: that is all it takes
   words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
     brief: 'Found footage, short and dry, meant to frighten. Somebody nobody ever sees, a man or a woman, is alone in a wood at night with a camcorder. "It" is a creature without a name.',
     names: ['Garrett County'],         // people, places, invented things
@@ -85,6 +88,7 @@ export default game({
   update(g, s) {                       // rules, 60 times a second
     if (s.hunt.distance < 8) g.cam.glitch(1 - s.hunt.distance / 8);
     if (s.found === 3 && g.player.position.z > 41) g.end({ won: true, title: 'YOU MADE IT OUT' });
+    g.standing(s.found, 'reels');      // how far one is: what counts beside the others there
   },
 
   autopilot(g, s, pad) {               // plays with the same buttons a player has: title screen, tests and `play` use it
@@ -116,6 +120,9 @@ export default game({
 | part | what it does | help |
 |---|---|---|
 | `g` | time, sequences, chance, checkpoints, values kept between visits; the autopilot's pad | `game` |
+| `together` | two to four at one device, in one picture or with a camera and a tape each: seats, menus, results are there | `together` |
+| `hub` `challenges` `clips` | rounds with friends on 52in1.com, short challenges out of the middle of your game, the scenes of the title screen | `hub` |
+| `tune` | the few numbers that decide how it feels: sliders in the dev mode of the pause menu, `--tune patience=0.4` | `game` |
 | `g.place` | whole places in one call: `house rowhouse cabin rooms shop diner office warehouse street town desertTown gardenCentre` | `buildings` |
 | | `forest wilderness countryside desert shore park`, photographed backdrops | `nature` |
 | | `expressway mountainRoad raceTrack highway countryRoad airfield` | `roads` |
@@ -159,7 +166,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
    cameras cannot hold bright and dark at once: let lamps and windows burn out, let corners go black.
 2. **Put something close to the lens**: a door frame, a shoulder, a dashboard, branches.
 3. **Nothing new, clean, straight or empty.** Real rooms are full, real streets are dirty.
-4. **People are the hardest test.** Keep them doing something, looking at something, talking to each other, partly out of frame.
+4. **People pass for real, and they stay the hardest test.** The tape hides their faces, so stance, clothes, hands and voice say who they are. Keep them doing something, holding something, looking at something, talking to each other, partly out of frame.
 5. **Less is more frightening, and more believable.** What is heard, or half seen, beats what is shown.
 
 ## Making it a game
@@ -168,6 +175,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Something must change every 30 to 60 seconds: a sound, a place, a rule, a person. Let pressure rise, then let go, then more.
 - The title screen steps aside and shows your autopilot playing: its first half minute is the trailer. Start with a picture worth seeing.
 - Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`.
+- Two at one screen make many games better: `together: 'split-screen co-op 2'` in game(), then ask `g.players` where you asked `g.player`.
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
 - Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(place)`. Wide windows show more to the sides than the pictures of `shot` do.

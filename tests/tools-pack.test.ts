@@ -67,6 +67,9 @@ describe('packed games', { timeout: 1200000 }, () => {
       assert.ok(p.errors.length >= 2, 'both mistakes were reported'); assert.ok(p.errors.length < 12, `${p.errors.length} reports are too many`);
     } finally { await s.close(); }
   });
+  test('start with a wood that has a word as its seed and no house in it, and with a place that is only named in `assets`', async () => { // the part for houses is left out, and nobody may ask for it
+    const seen = await packed('word-seed', [[1, null]]); assert.equal(seen.error, undefined); assert.deepEqual(seen.runs, [[1, 'THROUGH']]);
+  });
   test('furnish a house with a seed exactly as it was furnished while the game was made', async () => {
     // Everything that stands in the rooms, by name and place: from the sources, where the whole library lies at hand, and from the finished file.
     const list = () => { const s = (globalThis as any).gecam?.session ?? (globalThis as any).__gecamSession, out: string[] = []; s.run.scene.traverse((o: any) => { if (o.isMesh && !/plant|far |tree|veg/.test(o.name)) { o.geometry.computeBoundingSphere(); const p = o.getWorldPosition(o.position.clone()); out.push(`${o.name} ${o.geometry.index?.count ?? 0} ${p.x.toFixed(2)} ${p.y.toFixed(2)} ${p.z.toFixed(2)}`); } }); return out.sort(); };

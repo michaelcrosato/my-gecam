@@ -6,6 +6,7 @@ export default game({
   subtitle: 'Alaska, 1988',
   camera: 'film16color', date: '1988-10-14 17:20', where: [61, -153], weather: 'broken', controls: 'fly',
   help: ['The orange needle leads to the next strip: turn until it stands straight up.', 'Full {throttle+}, then pull {stick.back}. In line with the strip hold {throttle-} and let it sink.', 'Land, let the mail be unloaded, take off again.'],
+  hub: { about: 'Mail for three mountain strips, and less weather at every one of them.' },
   words: {                             // for whoever translates it one day; the game itself stays in English
     brief: 'A quiet documentary film of 1988 about a mail pilot in the mountains of Alaska. Nobody speaks; the messages are what an experienced pilot beside the player would say, short and calm. A strip is a landing strip, a bar is a bank of gravel in a river.',
     names: ['Alaska'],                 // the names of the strips come along by themselves

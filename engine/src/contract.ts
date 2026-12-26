@@ -7,6 +7,7 @@ import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
 import type { Shot } from './camera/shot.ts';
 import type { About } from './core/about.ts';
+import type { Choice } from './core/choices.ts';
 import type { Tuned } from './core/dev.ts';
 import type { Random } from './core/random.ts';
 import type { Running, Sequence } from './core/script.ts';
@@ -541,6 +542,8 @@ export interface Game {
   readonly tries: number;
   /** The numbers of `tune` in game({...}) as they are now, a tester may be moving them: read them where they are needed, do not copy them. */
   readonly tune: Readonly<Record<string, number>>;
+  /** What the player has chosen of `choices` in game({...}): `if (g.choices.suspects === 'hard')`. From `build` on; the same for the whole run, unless the choice is `live`. In rounds of 52in1, challenges and scenes of the title always the usual. */
+  readonly choices: Readonly<Record<string, string>>;
   /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
   readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
@@ -774,6 +777,11 @@ export interface GameSpec<S> {
    * `g.tune.patience` where they are needed: value, least, most, what it is called (26 letters), and the step if it is not to be the usual one.
    */
   tune?: Readonly<Record<string, Tuned>>;
+  /**
+   * What players may choose about this game, for a page of its own in Settings, "This game": how hard it is, what helps them. Its name (26 letters), the answers with what they are called (20),
+   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ hint: '...' }` explains the row.
+   */
+  choices?: Readonly<Record<string, Choice>>;
   /**
    * How it was made, for the credits: what it is based on, how it looks and sounds, who built it, and what he says about the engine and his task. What is left out is "unknown" there; day and
    * technique the tool knows by itself, and time and cost are written in by whoever publishes it.

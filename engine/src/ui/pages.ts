@@ -1,11 +1,12 @@
 import type { Session } from '../core/session.ts';
 import type { Prefs } from '../core/settings.ts';
-import { type ButtonItem, dualSenseSettings, type Input, inputSettings, type MenuItem, sure } from '../input/index.ts';
+import type { Kind } from '../core/tongue.ts';
+import { type ButtonItem, type ChoiceItem, dualSenseSettings, type Input, inputSettings, type MenuItem, sure } from '../input/index.ts';
 import type { Settings as InputSettings } from '../input/index.ts';
 import type { Assist } from '../input/menu.ts';
 import { mic } from './mic.ts';
 
-export interface Page { id: string; name: string; items: MenuItem[] }
+export interface Page { id: string; name: string; items: MenuItem[]; /** Whose words its rows are, if not the engine's. */ kind?: Kind }
 /** What the pages may do to the running game. */
 export interface Reach {
   session: Session; input: Input<any>;
@@ -54,9 +55,19 @@ export function pagesOf(r: Reach): Page[] {
   }, ids = (items: readonly MenuItem[]): string[] => items.filter((i) => i.kind).map((i) => i.id);
   const page = (id: string, name: string, items: MenuItem[]): Page => ({ id, name, items: back(items, [], ids(items)) }), first = controls.filter((i) => !BUTTONS.includes(i.id) && i.id !== 'buttons'), rest = controls.filter((i) => !first.includes(i));
   return [
-    { id: 'picture', name: 'Picture', items: back(picture, PICTURE) }, { id: 'sound', name: 'Sound', items: back(sound, mic.wanted ? SOUND : SOUND.slice(0, 4)) },
+    ...(s.choices.rows.length ? [ownPage(r)] : []), { id: 'picture', name: 'Picture', items: back(picture, PICTURE) }, { id: 'sound', name: 'Sound', items: back(sound, mic.wanted ? SOUND : SOUND.slice(0, 4)) },
     ...(controls.length < MOST ? [page('controls', 'Controls', controls)] : [page('controls', 'Controls', first), page('buttons', 'Buttons', rest)]), ...(extras.length ? [page('extras', 'DualSense', extras)] : []),
   ];
+}
+
+/** "This game": what the game itself lets a player choose. A run that is on goes by what was chosen before it, and a row that differs says so. */
+function ownPage(r: Reach): Page {
+  const { choices } = r.session, normal = sure(r.input, 'normal', 'Back to normal', () => { choices.back(); r.repaint(true); });
+  const items = choices.rows.map((c): ChoiceItem => {
+    const item: ChoiceItem = { kind: 'choice', id: c.id, label: c.label, value: c.value, options: c.options, ...(c.hint ? { hint: c.hint } : {}) }, tell = (): void => { const now = choices.rows; item.note = now.find((x) => x.id === c.id)!.later ? 'from the next run' : undefined; normal.disabled = now.every((x) => x.value === x.usual); };
+    item.onChange = (v) => { choices.set(c.id, v); tell(); }; tell(); return item;
+  });
+  return { id: 'game', name: 'This game', kind: 'choice', items: [...items, normal] };
 }
 
 /** The hand that holds the camera changes at once, also in a run that is on. */
