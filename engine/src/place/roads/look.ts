@@ -88,6 +88,12 @@ const AWAKE = [[0, 0.95], [1, 0.85], [2, 0.6], [3, 0.42], [4, 0.3], [5, 0.34], [
 /** The same for a time as `g.sky.time` gives it. */
 export function awakeAt(time: string): number { const h = +time.slice(11, 13) + +time.slice(14, 16) / 60, i = AWAKE.findIndex(([at]) => at > h), [b, y] = AWAKE[i < 0 ? AWAKE.length - 1 : i]!, [a, x] = AWAKE[i < 0 ? AWAKE.length - 1 : i - 1]!; return b > a ? x + ((y - x) * (h - a)) / (b - a) : y; }
 
+/**
+ * Waves on the sea, layer upon layer: how long, m, which way they lie, how fast they go and how high they are. No two may lie along or across each other, and none may go into another a whole
+ * number of times: from a bridge one would see a tablecloth.
+ */
+export const WAVES = [[8.3, 0.35, 0.022, 1], [22.7, 1.42, -0.014, 1.2], [3.1, 2.6, 0.06, 0.5], [61, 3.9, 0.006, 1]] as const;
+
 /** Materials of roads. Made once and kept, so that every place after the first one builds without a hitch. */
 export class Look {
   private static all = new WeakMap<object, Look>();
@@ -332,12 +338,12 @@ export class Look {
     });
   }
 
-  /** Water at night or by day: small waves over a dark body. Each layer of them lies another way and repeats at another length, or from a bridge one would see a tablecloth; and wind lies on the sea in patches. */
+  /** Water at night or by day: small waves over a dark body, and wind lies on it in patches. */
   water(): MeshStandardNodeMaterial {
     return this.once('water', () => {
       const m = this.base([0.012, 0.018, 0.02], 0.12, 'water'), G = grime(), p = positionWorld.xz, t = this.time, far = clamp(distance(positionWorld, cameraPosition).div(500), 0, 1);
       const w = (scale: number, turn: number, v: number) => { const c = Math.cos(turn) / scale, s = Math.sin(turn) / scale; return texture(G, vec2(p.x.mul(c).sub(p.y.mul(s)).add(t.mul(v)), p.x.mul(s).add(p.y.mul(c)).add(t.mul(v * 0.4)))).rg.sub(0.5); };
-      const wind = w(463, 0.7, 0).x.add(w(171, 2.2, 0).y.mul(0.8)).add(0.45), r = w(8.3, 0.35, 0.022).add(w(22.7, 1.42, -0.014).mul(1.2)).add(w(3.1, 2.6, 0.06).mul(0.5)).add(w(61, 3.9, 0.006)).mul(clamp(wind, 0.12, 1.3).mul(1.5));
+      const wind = w(463, 0.7, 0).x.add(w(171, 2.2, 0).y.mul(0.8)).add(0.45), r = WAVES.map(([long, turn, v, high]) => w(long, turn, v).mul(high)).reduce((a, b) => a.add(b)).mul(clamp(wind, 0.12, 1.3).mul(1.5));
       m.colorNode = vec3(0.012, 0.018, 0.02); m.roughnessNode = mix(float(0.07), float(0.22), far);
       m.normalNode = normalize(cameraViewMatrix.mul(vec4(normalize(vec3(r.x.mul(0.11), 1, r.y.mul(0.11))), 0)).xyz);
       return m;
