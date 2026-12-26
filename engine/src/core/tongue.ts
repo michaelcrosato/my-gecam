@@ -219,12 +219,12 @@ export class Tongue {
   upper(t: string): string { return this.same && this.own === 'en' ? t.toUpperCase() : t.toLocaleUpperCase(this.lang.replace(/-X.$/, '')); }
   /**
    * Where a text may be broken: its words, and what stands between each and the next. Chinese, Japanese, Thai, Lao, Khmer and Burmese put no spaces there; the browser knows
-   * where their words end, and signs stay with the word before them. In an English game a few Japanese ones stay together, as whoever made it wrote them.
+   * where their words end, and signs stay with the word before them. In an English game a few Japanese ones stay together, as whoever made it wrote them; with `cut` they do not.
    */
-  words(t: string): { t: string; gap: '' | ' ' }[] {
+  words(t: string, cut = false): { t: string; gap: '' | ' ' }[] {
     const out: { t: string; gap: '' | ' ' }[] = [];
     for (const w of t.split(/\s+/).filter(Boolean)) {
-      if (!UNSPACED.test(w) || (this.same && this.own === 'en')) { out.push({ t: w, gap: ' ' }); continue; }
+      if (!UNSPACED.test(w) || (!cut && this.same && this.own === 'en')) { out.push({ t: w, gap: ' ' }); continue; }
       const seg: string[] = []; for (const { segment: s, isWordLike } of new Intl.Segmenter(this.lang, { granularity: 'word' }).segment(w)) if ((isWordLike || !seg.length || OPENING.test(s)) && !(seg.length && OPENING.test(seg.at(-1)!))) seg.push(s); else seg[seg.length - 1] += s;
       seg.forEach((s, i) => out.push({ t: s, gap: i < seg.length - 1 ? '' : ' ' }));
     }
@@ -236,6 +236,8 @@ export class Tongue {
 /** A blank with the figures and signs that belong to it: "{minutes}:{seconds}", "{n}/5", "{share}%" are one thing, and read from left to right in every language. */
 const FIGURES = /(?:[+\u2212-]|\d+[:.,/])*\{\w+\}(?:[:.,/\u00d7-]?(?:\{\w+\}|\d+))*%?/g;
 const SHOUTS = /\p{Lu}{2}/u, UNSPACED = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u, OPENING = /^[([\u300c\u300e\u3010\u300a\uff08\u201c\u2018]+$/;
+/** Is some of it in a writing that puts no spaces between its words? */
+export const unspaced = (t: string): boolean => UNSPACED.test(t);
 const rules = new Map<string, Intl.PluralRules>();
 const pickForm = (line: { readonly [form: string]: string }, n: number, lang: string): string => { let r = rules.get(lang); if (!r) rules.set(lang, (r = new Intl.PluralRules(lang))); return (n === 0 && line['zero']) || line[r.select(Number.isFinite(n) ? n : 0)] || line['other'] || Object.values(line)[0]!; };
 

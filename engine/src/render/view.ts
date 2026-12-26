@@ -53,11 +53,12 @@ export class View {
   private anew: (fn: () => void) => void;
   /** How well a 4:3 picture is lit that fills a screen, and how well one that is small on it: pixels, and work for each. */
   private best: Lit;
+  private full: Lit;
   private least: Lit;
 
   /** `width` and `height`: pixels of the light passes for a 4:3 picture that fills a screen. Another shape gets as many as `pixelsOf` in camera/frame.ts says, and a small one as few as `least`; `high`: how many pixels high it is on the screen. */
   constructor(renderer: WebGPURenderer, gpu: Gpu, model: CameraModel, width = 800, height = 540, quality: LightQuality = LIGHT_QUALITY.high, format: GPUTextureFormat = 'rgba8unorm', { shape = TV, high = Infinity, least }: { shape?: Shape; high?: number; least?: Lit } = {}) {
-    this.best = { size: [width, height], quality }; this.least = least ?? this.best; quality = this.light((this.shape = shape), high); [width, height] = this.pixels; this.anew = gpu.renewable();
+    this.best = this.full = { size: [width, height], quality }; this.least = least ?? this.best; quality = this.light((this.shape = shape), high); [width, height] = this.pixels; this.anew = gpu.renewable();
     this.renderer = renderer; this.gpu = gpu; this.model = model;
     this.gbuffer = new GBuffer(renderer, width, height);
     this.people = new BlobLayer(gpu);
@@ -85,8 +86,8 @@ export class View {
     if (samples === shape.samples && lines === shape.lines && w === was[0] && h === was[1]) { this.recorder.shape = shape; return; } // a window that is a few pixels wider
     this.gbuffer.resize(w, h); this.lighting.resize(w, h); this.recorder.resize(shape, [w, h]); this.air.restart(); this.layer.resize(w, h, this.lighting.motion); this.through(w, h); this.fresh = true;
   }
-  /** From now on every picture is lit with as little work as a small one: for a machine that cannot keep up. */
-  lighten(): void { this.best = this.least; this.resize(this.shape, this.high); }
+  /** From now on every picture is lit with as little work as a small one, for a machine that cannot keep up; or as well as at first. */
+  lighten(low = true): void { this.best = low ? this.least : this.full; this.resize(this.shape, this.high); }
 
   /** Swaps the machine: another lens, sensor and tape from the next picture on. */
   setModel(model: CameraModel): void { this.model = model; this.recorder.setModel(model); this.electronics.swap(model); }
