@@ -122,7 +122,7 @@ export function* night(g: Game) {
       else if (kind === 'wheel') second.mount(car, 'wheel_fr');
       else if (kind === 'who') second.mount(s.rival, 'face');
       else if (kind === 'behind') second.mount(car, 'behind');
-      else second.mount(s.rival, 'behind');
+      else second.mount(s.rival, s.gap() > 0 ? 'bonnet' : 'behind');      // where the other one is: him she sees in front of her, or behind her
     });
     second.on = true; hide?.stop(); hide = g.after(seconds, () => { second.on = false; });
   };
