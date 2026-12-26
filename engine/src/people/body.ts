@@ -419,6 +419,15 @@ export class Body {
     euler(e4, -bend * 0.35 + nod * 0.5 + f[3] * 0.5, f[5] * 0.6, side * 0.4 - f[4] * 0.6); pre(q, J.head * 4, e4);
     for (const s of SIDES) { const k = s === 'left' ? 1 : -1; euler(e4, 0, 0, k * (0.016 * b * deep + m[2])); pre(q, J[s + 'Shoulder'] * 4, e4); }
     if (this.pressW > 0.02 && this.sk.hips[1] < this.proto.hip * 0.36) this.writhe(q, smooth(this.pressW));
+    this.kneels(q);
+  }
+  /** Whoever was told to kneel, in cuffs or with his hands up, holds himself upright and only bows his head: the recording is of somebody at work on the ground, and from behind he had no head. */
+  private kneels(q: Float32Array): void {
+    let k = 0, all = 0; for (const l of this.base) { all += l.w; if (l.hold && l.clip.name === 'kneel_fix') k += l.w * smooth(l.t / 0.9); }
+    k = all > 0 ? (k / all) * smooth(Math.max(this.boundW, this.upW)) : 0; if (k < 0.01) return;
+    const pitch = (upTo: number[]): number => { g4[0] = g4[1] = g4[2] = 0; g4[3] = 1; for (const j of upTo) { qmul(h4, 0, g4, 0, q, j * 4); g4.set(h4); } axisOf(g4, 0, 0, 1, 0, v3); return Math.atan2(v3[2], v3[1]); }, lean = (j: number, a: number): void => { euler(e4, a, 0, 0); pre(q, j * 4, e4); };
+    const trunk = [J.hips, J.spine, J.chest, J.upperChest], back = Math.min(0, 0.1 - pitch(trunk)) * k; lean(J.spine, back * 0.42); lean(J.chest, back * 0.33); lean(J.upperChest, back * 0.25);
+    const nod = Math.min(0, 0.32 - pitch([...trunk, J.neck, J.head])) * k; lean(J.neck, nod * 0.5); lean(J.head, nod * 0.5);
   }
   /** Walking one way and facing another: the hips turn towards the way, the trunk stays. */
   private twistLegs(): void {
