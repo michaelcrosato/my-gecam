@@ -15,6 +15,8 @@ interface Solid { object: Object3D; mesh: TriMesh; toWorld: Matrix4; toLocal: Ma
 export interface Hittable { kind: 'person' | 'vehicle'; ray(from: Vector3, dir: Vector3, max: number, ignore: readonly unknown[] | undefined): Hit | null }
 
 const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
+/** Up, down, and eight ways to the sides. */
+const AROUND = [UP, DOWN, ...Array.from({ length: 8 }, (_, i) => new Vector3(Math.sin((i * Math.PI) / 4), 0, Math.cos((i * Math.PI) / 4)))];
 const raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), s = new Vector3(), q = new Vector3(), tri = [new Vector3(), new Vector3(), new Vector3()];
 
@@ -228,6 +230,9 @@ export class World implements WorldPart {
     for (const m of this.moving) if (m.box.min.x <= x1 && m.box.max.x >= x0 && m.box.min.y <= y1 && m.box.max.y >= y0 && m.box.min.z <= z1 && m.box.max.z >= z0 && touches(m, x0, y0, z0, x1, y1, z1)) return false;
     return true;
   }
+
+  /** Is this place inside something solid, as in the house across the street that is only one closed block? Whatever one meets from there one meets from behind, wherever one looks. */
+  inside(p: Vector3): boolean { return AROUND.every((dir) => !!this.solidRay(p, dir, 1000) && this.back); }
 
   /** Is anything between two places that is solid and can move: a car, a door? */
   passing(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {

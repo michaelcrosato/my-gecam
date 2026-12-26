@@ -5,7 +5,7 @@ const CELL = 0.45, STEP = 0.36, BODY = 0.28; // what `walk` can climb, with a li
 interface Node { x: number; z: number; y: number; cost: number; guess: number; from: Node | null; open: boolean }
 /** Where a body needs room: heights, and sides of the line it walks. The low ones find logs too high to step over, the middle finds thin walls. */
 const ROOM = [[0.34, -1], [0.34, 1], [0.34, 0], [1.35, -1], [1.35, 1], [1, 0]] as const;
-const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const;
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]] as const, ALL = [...SIDES, [1, 1], [-1, 1], [1, -1], [-1, -1]] as const;
 const remembered = new WeakMap<World, { version: number; floors: Map<number, number | null>; links: Map<number, number> }>();
 /** A square on its storey, as one number: 2^20 squares each way, 2^13 storeys of 80 cm. */
 const key = (x: number, z: number, y: number): number => ((x + 524288) * 1048576 + (z + 524288)) * 8192 + Math.round(y / 0.8) + 4096;
@@ -38,11 +38,11 @@ function grid(w: World) {
     ok ||= w.free(Math.min(ax, bx) - WIDE, Math.min(cy, y) + LOW - MARGIN, Math.min(az, bz) - WIDE, Math.max(ax, bx) + WIDE, Math.max(cy, y) + HIGH + MARGIN, Math.max(az, bz) + WIDE) || clear(ax, cy, az, bx, y, bz);
     links.set(link, known | way | (ok ? way << 9 : 0)); return ok;
   };
-  /** How many squares one can walk to from round a place, counted up to `most`; stops early when it meets `home`. */
-  const reach = (at: Vector3, most: number, home?: number): number => {
+  /** How many squares one can walk to from round a place, by `ways`, counted up to `most`; stops early when it meets `home`. */
+  const reach = (at: Vector3, most: number, ways: readonly (readonly [number, number])[], home?: number): number => {
     const gx = Math.round(at.x / CELL), gz = Math.round(at.z / CELL), seen = new Set<number>(), todo: [number, number, number][] = [];
     for (let z = gz - 1; z <= gz + 1; z++) for (let x = gx - 1; x <= gx + 1; x++) { const y = floor(x, z, at.y); if (y !== null && Math.abs(y - at.y) < 0.5 && w.sees(p.set(at.x, at.y + 0.3, at.z), q.set(x * CELL, y + 0.3, z * CELL)) && w.sees(p.set(at.x, at.y + 1, at.z), q.set(x * CELL, y + 1, z * CELL))) { seen.add(key(x, z, y)); todo.push([x, z, y]); } }
-    while (todo.length) { const [cx, cz, cy] = todo.pop()!; for (const [dx, dz] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const x = cx + dx, z = cz + dz, y = floor(x, z, cy); if (y === null || Math.abs(y - cy) > STEP) continue; const k = key(x, z, y); if (seen.has(k) || !linked(cx, cz, cy, x, z, y)) continue; if (k === home) return most; seen.add(k); if (seen.size >= most) return most; todo.push([x, z, y]); } }
+    while (todo.length) { const [cx, cz, cy] = todo.pop()!; for (const [dx, dz] of ways) { const x = cx + dx, z = cz + dz, y = floor(x, z, cy); if (y === null || Math.abs(y - cy) > STEP) continue; const k = key(x, z, y); if (seen.has(k) || !linked(cx, cz, cy, x, z, y)) continue; if (k === home) return most; seen.add(k); if (seen.size >= most) return most; todo.push([x, z, y]); } }
     return seen.size;
   };
   /** Right at the foot of a ledge a body does not fit: it can cross such a square, but should not walk along it. */
@@ -50,7 +50,7 @@ function grid(w: World) {
   return { floor, clear, linked, reach, ledge };
 }
 /** Can somebody walk away from here, or does he stand in a pocket between furniture? */
-export const roomy = (w: World, at: Vector3): boolean => grid(w).reach(at, 30) >= 30;
+export const roomy = (w: World, at: Vector3): boolean => grid(w).reach(at, 30, SIDES) >= 30;
 
 /** A way for somebody on foot. Grid search over floors found on demand, so it works in any place, on any storey. */
 export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): Vector3[] {
@@ -65,10 +65,12 @@ export function findPath(w: World, from: Vector3, to: Vector3, limit = 14000): V
     return true;
   };
   if (straight(from, to)) return [to.clone()];
+  // Nobody gets out of a closed block, and only a search through all of it would tell: somebody who looks round for a place to hide may think of one in there.
+  if (w.inside?.(new Vector3(from.x, from.y + 1, from.z))) return [];
   const gx = Math.round(to.x / CELL), gz = Math.round(to.z / CELL), nodes = new Map<number, Node>(), heap: Node[] = [];
   const left = (x: number, z: number, y: number) => Math.hypot(x - gx, z - gz) * CELL + Math.abs(y - to.y) * 1.5, guess = (x: number, z: number, y: number) => left(x, z, y) * eager;
-  // A goal nobody can walk to (inside a cupboard, behind a locked door) would make the search visit everything: look out from there first.
-  const shut = reach(to, 150, key(Math.round(from.x / CELL), Math.round(from.z / CELL), from.y)) < 150;
+  // A goal nobody can walk to (inside a cupboard, behind a locked door) would make the search visit everything: look out from there first, all the ways the search itself takes.
+  const shut = reach(to, 150, ALL, key(Math.round(from.x / CELL), Math.round(from.z / CELL), from.y)) < 150;
   if (shut) limit = Math.min(limit, 2500);
   const push = (n: Node) => { heap.push(n); let i = heap.length - 1; while (i > 0) { const u = (i - 1) >> 1; if (heap[u].cost + heap[u].guess <= n.cost + n.guess) break; heap[i] = heap[u]; i = u; } heap[i] = n; };
   const pop = (): Node => { const top = heap[0], n = heap.pop()!; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1].cost + heap[c + 1].guess < heap[c].cost + heap[c].guess) c++; if (heap[c].cost + heap[c].guess >= n.cost + n.guess) break; heap[i] = heap[c]; i = c; } heap[i] = n; } return top; };
