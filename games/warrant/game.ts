@@ -535,7 +535,7 @@ export default game({
         g.player.warp(on(0.55, -0.6, true), g.rng.pick([0, 180])); s.tip('Listen. {interact} opens doors');
         g.run(function* () { yield () => p.answer === 'complies'; yield 1.6; p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
       }, watch(g, s) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; return +(c.door.isOpen && flat(g.player.position, c.front) < 2.4 && g.player.position.y > 3); },
-      autopilot(g, s, pad) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; if (pad.walkTo(c.front, { near: 1, run: true }) && pad.lookAt(new THREE.Vector3(c.door.position.x, c.door.position.y + 1.2, c.door.position.z)) && !c.door.isOpen) pad.press('interact'); const p = s.cast.at(-1)!.p; if (c.door.isOpen && g.time > 5.2 && pad.walkTo(p, { near: 1.2 }) && pad.lookAt(p)) pad.set('interact', !p.cuffed); },
+      autopilot(g, s, pad) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; if (pad.walkTo(c.front, { near: 1, run: true }) && pad.lookAt(new THREE.Vector3(c.door.position.x, c.door.position.y + 1.2, c.door.position.z)) && !c.door.isOpen) pad.press('interact'); const p = s.cast.at(-1)!.p; if (p.cuffed) return stepBack(g, pad, p); if (c.door.isOpen && g.time > 5.2 && pad.walkTo(p, { near: 1.2 }) && pad.lookAt(p)) pad.set('interact', true); },
     },
     'light-switch': {
       kind: 'moment', seconds: 10, verb: 'find', goal: 'Torch dead, somebody comes. Find the switch by the door', label: 'metres', target: 5, args: { scene: 'room' },
@@ -556,7 +556,7 @@ export default game({
         });
         g.run(function* () { yield () => s.lit; p.stop(); p.suspect({ complies: 1, courage: 0 }); (p as any).mind.gaveUp(); p.act('surrender'); p.say('Okay! Okay! You got me!', { mood: 'scared', loud: true }); });
       }, watch: (g, s) => { const p = s.cast.at(-1)!.p, gap = flat(p.position, g.player.position); if (gap < 1.15 && Math.abs(p.position.y - g.player.position.y) < 1) s.lit = true; return s.lit ? 4 : { score: Math.min(3.9, Math.max(0, Math.round((s.goal - gap) * 10) / 10)), lost: p.position.z < -14.4 }; },
-      autopilot(_g, s, pad) { const p = s.cast.at(-1)!.p; if (pad.walkTo(p, { near: s.lit ? 1.15 : 0.8, run: true }) && s.lit && pad.lookAt(p)) pad.set('interact', !p.cuffed); },
+      autopilot(g, s, pad) { const p = s.cast.at(-1)!.p; if (p.cuffed) return stepBack(g, pad, p); if (pad.walkTo(p, { near: s.lit ? 1.15 : 0.8, run: true }) && s.lit && pad.lookAt(p)) pad.set('interact', true); },
     },
     ruiz: {
       kind: 'moment', seconds: 13, verb: 'reach', goal: 'Ruiz is hit. Get down to him and stop the bleeding', label: 'metres', target: 12, args: { scene: 'room' },
@@ -616,6 +616,9 @@ function hear(g: Game, id: keyof typeof NOISES, at: V3): void {
   if (g.choices.noises !== 'on') return;
   for (const p of g.players) { const up = at.y - p.position.y, turn = ((g.world.heading(at, p.position) - p.heading + 900) % 360) - 180; p.ui.subtitle(NOISES[id], { who: up > 1.5 ? 'Upstairs' : up < -1.5 ? 'Downstairs' : Math.abs(turn) < 45 ? 'Ahead' : Math.abs(turn) > 135 ? 'Behind you' : turn > 0 ? 'To the right' : 'To the left', seconds: 3 }); }
 }
+
+/** Whoever is in cuffs is looked at from a step away. */
+const stepBack = (g: Game, pad: { vector(name: string, x: number, y: number): void; lookAt(p: Person): boolean }, p: Person): void => { if (flat(p.position, g.player.position) < 2.1) pad.vector('move', 0, -0.6); pad.lookAt(p); };
 
 /** A place in the house: its floors lie 0.62 and 3.54 metres up. */
 const on = (x: number, z: number, upstairs = false): [number, number, number] => [x, upstairs ? 3.56 : 0.64, z];
