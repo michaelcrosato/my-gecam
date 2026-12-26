@@ -148,9 +148,9 @@ export default game({
   subtitle: 'Alaska, October 1988',
   camera: { ...MODELS.film16color, rate: 60 }, faces: 'soft', date: '1988-10-14 10:05', where: [61, -153], weather: 'broken', controls: 'fly', style: 'film',
   help: [
-    'Turn until the orange needle on the panel stands straight up: that way lies the next strip.',
-    'In line with the strip, hold {throttle-} and let it sink. She settles by herself if you let her.',
-    'To leave: full {throttle+}, then pull {stick.back}. Cloud means ice. Watch the fuel. Land gently.',
+    'Turn until the orange needle stands up: there lies the next strip.',
+    'In line with it, let her sink early: {throttle-}. She settles by herself. On the wheels, brake: {airbrake}.',
+    'To leave: full {throttle+}, then pull {stick.back}. Cloud means ice. Watch the fuel.',
   ],
   // with friends on 52in1, and on its title screen
   // No world for several (no `together`): it would have one sky, and here hour and weather jump at every stop, for each when he gets there. Everybody flies in a world of his own, against the others' ghosts.
@@ -494,9 +494,9 @@ export default game({
     else if (!leg) g.run(function* () {
       g.sound.music('music_nature_film', { over: true, gain: 0.7 });
       g.ui.caption('Walt Brannick', 'Mail pilot, Merrill Camp');
-      yield g.sound.speak('Walt Brannick has flown the mail to Kestrel for twenty-six years. Today is the last time.', { voice: 'narrator' });
-      g.sound.music(null);
-      yield 0.5; goal(); yield 1; g.ui.tell('Follow the orange needle: {stick.left} {stick.right}', { seconds: 7 });
+      const told = g.sound.speak('Walt Brannick has flown the mail to Kestrel for twenty-six years. Today is the last time.', { voice: 'narrator' });
+      yield 3.4; goal(); yield 1; g.ui.tell('Follow the orange needle: {stick.left} {stick.right}', { seconds: 7 });                                // where to, and with what: while he is still speaking, so that nobody waits for his keys
+      yield told; g.sound.music(null);
     });
     else { s.air = 0; goal(); hint(); }
     return { s, m, stop, onward, route, behind, feel, lose, again };
