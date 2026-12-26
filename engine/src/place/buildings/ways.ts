@@ -262,6 +262,7 @@ function careful(w: World): World {
     get version() { return w.version; },
     ground: (x: number, z: number, y?: number) => w.ground(x, z, y),
     beyond: (x: number, y: number, z: number) => w.beyond(x, y, z),
+    free: (...box: Parameters<World['free']>) => w.free(...box),
     sees: (p: Vector3, q: Vector3) => {
       const d = Math.hypot(p.x - last.x, p.z - last.z), pair = Math.abs(p.y - last.y) < 1e-6 && d > 0.5 && d < 0.62 && Math.abs(Math.hypot(q.x - end.x, q.z - end.z) - d) < 1e-3; // the other shoulder
       if (pair) { a.copy(p).add(last).multiplyScalar(0.5); b.copy(q).add(end).multiplyScalar(0.5); }
@@ -269,7 +270,7 @@ function careful(w: World): World {
       if (!w.sees(p, q) || (pair && !w.sees(a, b))) return false;
       return !pair || w.sees(a.setY(a.y - 0.1), b.setY(b.y - 0.1));
     },
-  } satisfies Pick<World, 'version' | 'ground' | 'beyond' | 'sees'> as unknown as World;
+  } satisfies Pick<World, 'version' | 'ground' | 'beyond' | 'free' | 'sees'> as unknown as World;
 }
 /** What a door costs, in metres one would rather walk. */
 function price(d: Door | null): number { return !d || d.angle > 60 ? 0 : !d.locked ? 0.6 : d.strength > 0 ? 5 + d.strength * 2.5 : 250; }

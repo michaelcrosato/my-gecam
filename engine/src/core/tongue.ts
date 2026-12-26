@@ -8,7 +8,7 @@
 /** Where a text stands. The same word may have a line for each place: "Light" the button, "Light" the reading. */
 export type Kind =
   | 'goal' | 'tell' | 'tell_title' | 'banner' | 'caption' | 'caption_sub' | 'say' | 'who' | 'use' | 'ask' | 'answer' | 'note' | 'note_title' | 'gauge' | 'gauge_label' | 'checkpoint'
-  | 'end_title' | 'end_line' | 'title' | 'subtitle' | 'help' | 'credits' | 'action' | 'write' | 'draw' | 'stamp' | 'race' | 'count' | 'word' | 'engine' | 'dev';
+  | 'end_title' | 'end_line' | 'title' | 'subtitle' | 'help' | 'credits' | 'action' | 'write' | 'draw' | 'stamp' | 'race' | 'count' | 'choice' | 'choice_hint' | 'word' | 'engine' | 'dev';
 /** A line: words with {blanks}, or one wording for each plural form, chosen by {count}. */
 export type Forms = string | { readonly [form: string]: string };
 export type Values = { readonly [blank: string]: string | number };

@@ -1,7 +1,9 @@
+import { modelDirection, modelPosition, modelRadius, modelScale, modelViewPosition, modelWorldMatrix } from 'three/tsl';
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
+import { atOnce, breathe, dismiss, hire, inSlices, SLICE } from './core/aside.ts';
 import { fail } from './core/errors.ts';
 import { Random } from './core/random.ts';
 import { Scripts } from './core/script.ts';
@@ -9,18 +11,26 @@ import { Gpu } from './gpu/gpu.ts';
 import type { Air } from './light/air.ts';
 import { CLEAR_AIR } from './light/air.ts';
 import { LampList } from './light/lamps.ts';
+import { settled } from './light/bvh/shapes.ts';
 import { LIGHT_QUALITY } from './light/lighting.ts';
 import { RayWorld, type Sight } from './light/rays.ts';
 import { Sky } from './light/sky.ts';
 import { BlobStore } from './render/blobs.ts';
 import { openDevice, openRenderer } from './render/device.ts';
 import { MaterialTable } from './render/materials.ts';
+import './render/quick.ts';
 import { divided, type Looks, type Pane, partOf, pixelsIn, turnOf } from './render/panes.ts';
 import { SceneSync } from './render/sync.ts';
 import { type Lit, View } from './render/view.ts';
 
-/** A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over; the rest is for divided screens (render/panes.ts). */
+/** Nodes that all of three.js shares, and that each keep what was drawn with them last. */
+const LAST = [modelWorldMatrix, modelPosition, modelScale, modelDirection, modelViewPosition, modelRadius] as unknown as { object3d: object | null }[];
+/**
+ * A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over; the rest is for divided screens (render/panes.ts). `once` is what
+ * is done once, before its first step and takes long: it stops at every `yield`, so that a world can be opened in slices. Whoever comes into a world that runs already does that in his first step.
+ */
 export interface System extends Looks {
+  once?(): Generator<unknown, void, void>;
   step?(dt: number): void;
   frame?(dt: number): void;
   end?(): void;
@@ -29,10 +39,14 @@ export interface System extends Looks {
 /** Where a view's camera is right now. Whoever holds the camera keeps this up to date. */
 export interface Eye { position: Vector3; quaternion: Quaternion }
 
-/** The engine as one of several players has it: a view and an eye of his own, and everything else, clock and world and card, as it is. */
+/**
+ * The engine as one of several players has it: a view and an eye of his own, and everything else, clock and world and card, as it is. What is set here is set for all (`g.cam.faces`, what
+ * `clear` remembers of the world): an object that only inherits would keep it to itself, and whoever draws would never hear of it.
+ */
 export function engineWith(e: Engine, view: unknown, o: { eye?: Eye; canvas?: HTMLCanvasElement } = {}): Engine {
-  const me = {}, all = holds.get(e) ?? holds.set(e, new Map()).get(e)!; let mine: Engine['still'] = null;
+  const me = {}, all = holds.get(e) ?? holds.set(e, new Map()).get(e)!; let mine: Engine['still'] = null; const every = e as unknown as Record<string, unknown>;
   return Object.create(e, {
+    ...Object.fromEntries(Object.keys(e).map((k) => [k, { get: () => every[k], set: (v: unknown) => { every[k] = v; } }])),
     view: { value: view, writable: true }, eye: { value: o.eye ?? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } }, canvas: { value: o.canvas ?? e.canvas }, use: { value: (name: string, system: System, order?: number) => e.use(name, system, order) },
     // Everybody may hold a sheet of paper in front of his lens: the world goes on when the last one has put his away.
     still: { get: () => mine, set: (fn: Engine['still']) => { mine = fn; if (fn) all.set(me, fn); else all.delete(me); e.still = all.size ? (dt) => { for (const f of [...all.values()]) f(dt); } : null; } },
@@ -164,7 +178,7 @@ export class Engine {
    * written over it. Called between two runs: making a camera takes a tenth of a second.
    */
   divide(n: number): readonly Pane[] {
-    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0;
+    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; for (const b of this.before.values()) b.anew(() => undefined); this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0;
     const parts = divided(n, this.window.aspect), { open, high, aspect } = this.window;
     parts.forEach((at, i) => {
       const want = partOf(at, parts.length, aspect, high); let peg: HTMLElement | null = null;
@@ -208,12 +222,61 @@ export class Engine {
     return s as T;
   }
 
+  /** A world is being made: nobody looks at it before it stands. */
+  opening = false;
+  /** This comes into the world being made. The trees in which rays look for it are begun beside the page's thread. */
+  expect(o: Object3D): void { if (this.opening) this.sync.expect(o); }
+  /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. `between`: what else has to come before it goes on. */
+  async piecemeal<T>(next: () => IteratorResult<unknown, T>, between?: () => Promise<void>): Promise<T> {
+    this.stops = true;
+    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover()); if (r.done) return r.value; await breathe(); await between?.(); await settled('bodies'); } } finally { this.stops = false; this.left.length = 0; }
+  }
+  /**
+   * What a big place still has to do once its maker has everything it gives back. In a build that stops at `yield` this is done in slices, right there; anywhere else at once. If somebody asks
+   * the world for something before that, it is done then (`complete`): so everything happens in the order in which it was written.
+   */
+  afterwards(work: Generator<unknown, void, void>): void { this.left.push(work); if (!this.stops) this.complete(); }
+  /** Whoever adds to the world or looks for something in it finds nothing half done. */
+  complete(): void { if (this.left.length && !this.within) atOnce(this.leftover()); }
+  private left: Generator<unknown, void, void>[] = []; private stops = false; private within = false;
+  private *leftover(): Generator<unknown, void, void> { while (this.left.length) { const w = this.left[0]; for (let done = false; !done;) { this.within = true; try { done = !!w.next().done; } finally { this.within = false; } if (!done) yield; } if (this.left[0] === w) this.left.shift(); } }
+  /** For while a world is being made: what has to look at all of it, once its first step is done and before its first picture. */
+  soon(fn: () => void): void { this.late.push(fn); }
+  private late: (() => void)[] = [];
+  /**
+   * The first step of a world. It is like any other, but whatever is done once goes in slices, each at its turn, so that it finds the world as it always did. Meanwhile
+   * the shaders of what stands already are compiled. Some look through the trees of rays in their first step (`clear`), for a place to stand: nobody has to wait for them then. `ready`: what else it takes
+   * before anybody may look, as the pictures that are still being unpacked.
+   */
+  async first(ready?: Promise<unknown>): Promise<void> {
+    ready?.catch(() => {}); await breathe(); this.expect(this.scene); await breathe(); await ready; this.compiling = this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
+    if (this.still) this.step(); else {
+      let since = performance.now(); const rest = async (): Promise<void> => { if (performance.now() - since > SLICE) await breathe(); since = performance.now(); };
+      await settled(); await rest(); this.count();
+      for (const s of this.systems.values()) { await rest(); if (s.once) { await inSlices(s.once()); this.expect(this.scene); } await settled(); await rest(); s.step?.(Engine.dt); }
+      this.pictureDebt += this.view.model.rate / 60;
+    }
+    for (const f of this.late.splice(0)) f();
+  }
+  private compiling: Promise<void> | null = null;
+  /**
+   * Compiles all there is, in the first picture or not, and hands its shapes and pictures to the card. In slices, beside whatever else goes on.
+   * Everything learns by it where it stood before the next picture; not so with `unmoved`, between the preparations for a picture and the picture itself (tools/lib/bundle.mjs).
+   */
+  private async compile(unmoved = false): Promise<void> {
+    (this.renderer as any).unmoved = unmoved; this.scene.updateMatrixWorld(); this.sync.dress(this.scene); for (const p of this.panes) await this.through(p);
+  }
+  private async through({ view: v, eye }: Pane): Promise<void> {
+    const c = v.camera, wide = (1.3 * Math.tan((v.model.lens.fov * Math.PI) / 360)) / v.electronics.zoom; // three.js wants a camera, though nothing is left out for it (`everywhere`)
+    c.position.copy(eye.position); c.quaternion.copy(eye.quaternion); c.aspect = Math.max(4 / 3, this.canvas.width / this.canvas.height); c.fov = (Math.atan(wide * 0.75) * 360) / Math.PI; c.updateProjectionMatrix(); c.updateMatrixWorld(true);
+    await v.gbuffer.compile(this.scene, c); await v.layer.compile(this.scene, c);
+  }
+  private count(): void { this.time += Engine.dt; this.tick++; this.scripts.step(Engine.dt); }
+
   /** One sixtieth of a second of game time. */
   step(): void {
     if (this.still) { this.pictureDebt += this.view.model.rate / 60; this.still(Engine.dt); return; }
-    this.time += Engine.dt;
-    this.tick++;
-    this.scripts.step(Engine.dt);
+    this.count();
     for (const s of this.systems.values()) s.step?.(Engine.dt);
     if (this.settles && !--this.settles && !this.low) this.survey();
     this.pictureDebt += this.view.model.rate / 60;
@@ -223,11 +286,11 @@ export class Engine {
   get due(): boolean { return this.pictureDebt >= 1 - 1e-6; }
 
   /** Records one picture with the main camera (and any extra ones) and shows it. */
-  draw(): Promise<void> {
-    this.follow();
-    this.pictureDebt = Math.min(this.pictureDebt - 1, 1);
+  draw(): Promise<void> { this.follow(); this.frames(); return this.take(); }
+  /** What everybody does once per picture, before it is taken. */
+  private frames(): void { this.pictureDebt = Math.min(this.pictureDebt - 1, 1); for (const s of this.systems.values()) s.frame?.(1 / this.view.model.rate); }
+  private take(): Promise<void> {
     const dt = 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next, { panes } = this, many = panes.length > 1;
-    for (const s of this.systems.values()) s.frame?.(dt);
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
     this.blobs.update(this.sync.blobs);
@@ -318,19 +381,23 @@ export class Engine {
     return out;
   }
 
-  /** Builds every shader and pipeline before the first picture is shown. */
-  async warmUp(): Promise<void> {
-    await this.gpu.ready();
+  /**
+   * Takes the first pictures, once everything they need is there: the trees that the helpers were asked for, and the shaders. Many things get their looks only when a picture is
+   * taken (cars, people): those are compiled between that and the picture itself, for whatever is compiled on the spot makes the card wait. `say` hears when each part begins.
+   */
+  async warmUp(say: (stage: 'camera' | 'picture') => void = () => {}): Promise<void> {
+    say('camera');
+    this.expect(this.scene); await Promise.all([this.compiling, this.gpu.ready(), settled()]); this.compiling = null;
     if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
-    const back = this.comes(); for (const p of this.panes) await p.view.gbuffer.compile(this.scene, p.view.camera); back();
-    for (let i = 0; i < 3; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
+    const back = this.comes(); await this.compile(); back(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await settled(); say('picture'); await this.take();
+    for (let i = 0; i < 2; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
     // three.js remembers every drawn object, and with it its whole world. Library things stay loaded, so nothing tells it to forget them:
     // done here, once the new world has taken over the shaders both share.
     const drawn = (this.renderer as any)._objects?._renderObjects as Set<{ scene: Scene; dispose(): void }> | undefined;
     if (drawn && this.past.size) for (const o of [...drawn]) if (this.past.has(o.scene)) o.dispose();
     for (const r of ((this.renderer.info as any).resources ?? []) as Set<{ creator: unknown }>) r.creator = null; // who was drawing when a texture was made: a scene as well
-    this.past.clear();
+    this.past.clear(); this.opened();
   }
   /**
    * Somebody who is hidden when the game begins, a creature that hunts, steps into the picture without notice, and that is the worst moment for the game to stand still: what the card and the
@@ -340,6 +407,8 @@ export class Engine {
     const all: Object3D[] = []; this.scene.traverse((o) => { if (!o.visible && o.userData.person) { o.visible = true; all.push(o); } });
     if (all.length) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } return () => { for (const o of all) o.visible = false; };
   }
+  /** The world stands, or could not be made: nothing is hurried on any more. */
+  opened(): void { this.opening = false; dismiss(); this.compiling = null; }
   /** Worlds that are over, until the next one stands. */
   private past = new Set<Scene>();
 
@@ -348,8 +417,8 @@ export class Engine {
     for (const s of [...this.systems.values()].reverse()) s.end?.();
     this.systems.clear();
     this.scripts.clear();
-    this.scripts = new Scripts();
-    this.release(this.scene); this.table.forget(); this.past.add(this.scene);
+    this.scripts = new Scripts(); this.late.length = 0;
+    this.release(this.scene); this.table.forget(); this.past.add(this.scene); this.forget();
     this.rays.dispose(); this.sight = null; this.settles = 0;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
@@ -364,7 +433,13 @@ export class Engine {
     this.still = null;
     this.fade = 1;
     this.pictureDebt = 1;
-    this.view.cut();
+    this.view.cut(); this.opening = true; hire();
+  }
+
+  /** three.js remembers what it has drawn last, for nobody, and its lists for ten more pictures: until others come, that thing's whole world would stay. */
+  private forget(): void {
+    const r = this.renderer as any, f = r._nodes?.nodeFrame; if (f) f.object = f.material = f.scene = f.camera = null;
+    r._renderLists?.dispose(); for (const n of LAST) n.object3d = null;
   }
 
   /** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */

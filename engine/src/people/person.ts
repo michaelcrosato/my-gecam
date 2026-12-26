@@ -570,7 +570,11 @@ export class Person implements Contract {
   // ---------------------------------------------------------------------------------------------- in a vehicle
   /** Gets into something that moves: a vehicle's 'driver' or 'passenger' seat, or any object, with the eyes at a point of it. */
   ride(on: Vehicle | Object3D | null, seat: 'driver' | 'passenger' | Object3D | [number, number, number] = 'driver'): Done {
-    if (on === null) { const t = new Task(); if (!this.seat) return FINISHED; this.stop(); this.g.after(this.rising + 0.05, () => t.end()); return t; }
+    if (on === null) {
+      const t = new Task(), { seat } = this; if (!seat) return FINISHED;
+      if (!this.alive) { this.seat = null; this.deed = null; this.steering = null; this.body.wheel = null; this.body.lean = [0, 0, 0]; this.limp = new Limp(this.body, this.g.world as World, new Vector3(), new Vector3(), null); this.fellAt.copy(this.position); return FINISHED; } // the dead fall to wherever somebody puts them
+      this.stop(); this.g.after(this.rising + 0.05, () => t.end()); return t;
+    }
     const car = (on as any)?.isObject3D ? null : (on as Vehicle), base = car ? car.object : (on as Object3D); if (!base?.isObject3D) fail('person.ride', 'there is nothing to get into', 'pass a vehicle from g.vehicles.add() or a three.js object.');
     this.stop(); this.rising = 0; const m = new Matrix4(), drives = seat === 'driver' && !!car; this.rides = { on, seat: typeof seat === 'string' || Array.isArray(seat) ? seat : seat.name };
     if (Array.isArray(seat)) m.makeTranslation(...seat); else { if (typeof seat === 'string' && !car) fail('person.ride', `"${seat}" is a seat of a vehicle, but this is an object`, 'say where the eyes are instead: person.ride(boat, [0, 1.2, 0.4]).'); const eye = typeof seat === 'string' ? ((car as any).data?.points?.['eye_' + seat] as [number, number, number] | undefined) : undefined; if (eye) m.makeTranslation(eye[0], eye[1] - 0.03, eye[2] + 0.05); else { const o = typeof seat === 'string' ? car!.mount(seat === 'driver' ? 'eyes' : seat) : seat; o.updateWorldMatrix(true, false); base.updateWorldMatrix(true, false); m.copy(base.matrixWorld).invert().multiply(o.matrixWorld); } }

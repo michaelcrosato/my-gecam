@@ -53,7 +53,7 @@ export function landmark(w: Works, x: number, z: number, y: number, turn: number
 }
 
 /** Fills the land beside a road with blocks: a row that nearly touches it, more behind, and plain ones out to the horizon. */
-export function city(w: Works, line: RoadLine, r: Random, o: CityOptions): void {
+export function* city(w: Works, line: RoadLine, r: Random, o: CityOptions): Generator<unknown, void, void> {
   const look = w.look, fronts = look.fronts.fronts, cells = fronts.map((f) => ({ w: f.w, h: f.h })), wall = look.city(), taken = new Map<number, [number, number, number][]>(), G = 40;
   const at = (x: number, z: number) => Math.floor(x / G) * 5000 + Math.floor(z / G);
   const free = (x: number, z: number, rad: number) => { const i = Math.floor(x / G), j = Math.floor(z / G), q = Math.ceil((rad + 45) / G); for (let a = -q; a <= q; a++) for (let b = -q; b <= q; b++) for (const [px, pz, pr] of taken.get((i + a) * 5000 + j + b) ?? []) if (Math.hypot(px - x, pz - z) < (pr + rad) * 0.86) return false; return true; };
@@ -64,6 +64,7 @@ export function city(w: Works, line: RoadLine, r: Random, o: CityOptions): void 
   // The rows along the road.
   for (const [gap, front, tall, density] of [[r.range(5, 7), [8, 20], [16, 44], 1], [30, [12, 28], [18, 62], 0.95], [66, [16, 36], [22, 105], 0.8]] as [number, [number, number], [number, number], number][]) for (const side of [-1, 1]) {
     for (let d = r.range(0, 20); d < line.length - 10; ) {
+      yield;
       const W = r.range(front[0], front[1]), D = r.range(9, 20) + (gap > 40 ? 8 : 0), m = d + W / 2, back = gap + (gap < 20 ? r.range(0, 9) : r.range(-4, 10));
       d += W + (r.chance(0.3) ? r.range(2.5, 9) : r.range(0.4, 1.6));
       if (r.next() > density || o.skip?.(m, gap)) continue;
@@ -92,6 +93,7 @@ export function city(w: Works, line: RoadLine, r: Random, o: CityOptions): void 
   // Plain blocks out to the horizon: thinner the further they are.
   const deep = o.deep ?? 700, P = POSE;
   for (let d = 0; d < line.length; d += 26) for (const side of [-1, 1]) for (let off = o.half + 110; off < deep; off *= 1.24) {
+    if (off === o.half + 110) yield;
     const m = d + r.range(0, 26), p = line.pose(m, P), a = side * (off + r.range(0, off * 0.2)), x = p.x + p.rx * a, z = p.z + p.rz * a;
     if (r.next() > Math.min(0.75, 190 / off)) continue;
     const W = r.range(12, 34), D = r.range(12, 26), rad = Math.hypot(W, D) / 2, room = o.build(x, z, rad);

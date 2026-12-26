@@ -30,6 +30,7 @@ const spec = game({
     testing: 'played by its autopilot, no limit', research: 'camcorder manuals of 1994', environment: 'Claude Code on Linux', model: 'Anthropic, Claude Opus 5.6', effort: 'high',
     feedback: { testing: ['The first shot was black until the lamp beside the door had more light.', 'A run of ten seeds found two places where the autopilot could not get out of the cellar again.'], engine: ['Rooms with a seed of their own made building the house a matter of minutes.', 'I missed a way to ask which lamp somebody stands under.'], prompt: ['The size of the game was not said: I took twenty minutes of play.'] },
   } } : {}),
+  ...(query('choices') ? { choices: { wood: ['What is out there', { calm: 'Keeps away', real: 'As it comes', hard: 'Knows you are here' }, 'real'], map: ['The way is marked', { off: 'Off', on: 'On' }, 'off', { live: true, hint: 'Rags in the trees, for whoever loses his way in the dark.' }] } as const } : {}),
   tune: { patience: [0.7, 0, 1, 'Its patience'], drain: [0.01, 0, 0.1, 'Battery used in a second', 0.005], far: [3.4, 1, 9, 'Metres to the box', 0.2] },
   build(g) {
     const ui = g.ui as Ui, std = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });

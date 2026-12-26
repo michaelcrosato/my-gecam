@@ -285,7 +285,7 @@ export class Cam extends Rig implements CamPart {
   get focused(): number | Target | null { return this.focusOn; }
   step(dt: number): void {
     const e = this.view.electronics;
-    if (this.seats.length > 1 && (shared(this.g) ? playersOf(this.g).map((p) => p.input) : [this.g.input]).some((i) => i.actionNames().includes('camera') && i.pressed('camera'))) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
+    if (this.seats.length > 1 && (shared(this.g) ? playersOf(this.g) : [turnOf(this.g)]).some((p) => { const i = p?.input ?? this.g.input; return !p?.out && i.actionNames().includes('camera') && i.pressed('camera'); })) { this.seat = (this.seat + 1) % this.seats.length; this.cut(this.seats[this.seat]); }
     if (!this.holder) this.held('hand');
     this.holder!.step(dt, this.eye); if (this.late) { this.late = false; this.over(); }
     if (this.lift) { const l = this.lift, k = Math.min(1, (l.t += dt) / 1.1), s = k * k * (3 - 2 * k); this.eye.position.lerpVectors(l.p, this.eye.position, s); this.eye.quaternion.copy(l.q.clone().slerp(this.eye.quaternion, s)); if (k >= 1) this.lift = null; }

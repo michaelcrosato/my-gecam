@@ -1,0 +1,26 @@
+import type { Session } from './session.ts';
+import { pageScreen } from './loading.ts';
+
+/** The graphics card has left the page: after sleep, with a new driver, or because its memory was full. */
+export class CardGone extends Error {}
+
+/**
+ * What somebody needs to find out why a game did what it did: the error, the build, the run and how to get there again, the machine. For the screen of a game that cannot go on, and
+ * for testers. It names nobody and says nothing about where the page came from. `session` is null if things went wrong before there was one.
+ */
+export function report(session: Session | null, error?: unknown): string {
+  const lines: string[] = [], page = pageScreen(), title = session?.spec.title ?? document.title, run = session?.run as any;
+  if (error !== undefined) { const e = error as { message?: string; stack?: string }, stack = String(e?.stack ?? '').split('\n').filter((l) => /^\s*at |@/.test(l)).slice(0, 5).map((l) => `  ${l.trim()}`); lines.push(`${title}: ${String(e?.message ?? error).trim()}`, ...stack); } else lines.push(title);
+  if (page?.build) lines.push(`build ${page.build}`);
+  if (session && run) {
+    const last = (run.journal as [number, string][]).slice(-3).map(([t, w]) => `${t.toFixed(1)} ${w}`).join(' | ');
+    lines.push(`seed ${run.seed}, ${run.demo ? 'the title' : `try ${session.tries}`}${session.checkpoint ? `, from "${session.checkpoint.name}"` : ''}, ${run.time.toFixed(1)} s into the run`, ...(session.dev.words ? [`changed by hand: ${session.dev.words}`] : []), ...(last ? [`last: ${last}`] : []));
+  }
+  const pads = [...(navigator.getGamepads?.() ?? [])].flatMap((p) => (p ? [p.id.replace(/\s*\(.*$/, '')] : []));
+  lines.push([page?.facts().at(-1) ?? navigator.userAgent, pads.length ? `controller ${pads.join(' and ')}` : 'no controller'].join(', '));
+  if (session) {
+    const { engine } = session, card = ((engine.device as any).adapterInfo ?? (engine.device as any).info ?? {}) as { vendor?: string; architecture?: string; description?: string }, busy = Object.values(engine.gpu.timings ?? {}).reduce((a: number, b) => a + (typeof b === 'number' ? b : 0), 0);
+    lines.push([[card.vendor, card.architecture || card.description].filter(Boolean).join(' ') || 'unknown graphics card', engine.low ? 'low' : 'high', ...(session.cpuMs ? [`processor ${session.cpuMs.toFixed(0)} ms`] : []), ...(busy ? [`card ${busy.toFixed(0)} ms`] : [])].join(', '));
+  }
+  return lines.join('\n');
+}

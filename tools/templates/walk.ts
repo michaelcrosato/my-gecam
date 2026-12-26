@@ -9,6 +9,7 @@ export default game({
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
+  hub: { about: 'Three reels in a wood at night, and something that hears you.' },   // friends play it side by side on 52in1.com and see each other as ghosts: that is all it takes
   words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
     brief: 'Found footage, short and dry, meant to frighten. Somebody nobody ever sees, a man or a woman, is alone in a wood at night with a camcorder. "It" is a creature without a name.',
     names: ['Garrett County'],         // people, places, invented things
@@ -42,6 +43,7 @@ export default game({
   update(g, s) {                       // rules, 60 times a second
     if (s.hunt.distance < 8) g.cam.glitch(1 - s.hunt.distance / 8);
     if (s.found === 3 && g.player.position.z > 41) g.end({ won: true, title: 'YOU MADE IT OUT' });
+    g.standing(s.found, 'reels');      // how far one is: what counts beside the others there
   },
 
   autopilot(g, s, pad) {               // plays with the same buttons a player has: title screen, tests and `play` use it
