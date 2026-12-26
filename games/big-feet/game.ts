@@ -133,8 +133,8 @@ export default game({
   controls: 'walk', together: 'same-screen co-op 2',
   seed: 'each run',
   actions: {
+    decoy: { type: 'button', pad: 'R1', keys: 'R', label: 'Look over there!' },                                      // first, so it is the large one under a thumb: it is what has to be quick
     ham: { type: 'button', pad: 'L1', keys: 'Q', label: 'Play to the camera' },
-    decoy: { type: 'button', pad: 'R1', keys: 'R', label: 'Look over there!' },
     light: { type: 'button', pad: null, keys: null, label: 'Light' },
     zoom: { type: 'axis', pad: null, keys: null, label: 'Zoom' },
     nightShot: { type: 'button', pad: null, keys: null, label: 'Night shot' },
