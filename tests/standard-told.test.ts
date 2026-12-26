@@ -188,12 +188,6 @@ describe('in the picture', { timeout: 900000 }, () => {
     // The game holds him still in a scene of another kind, with nobody before him, and moves him itself: there he has to read what to do.
     await S(h, '(globalThis.him.position.z += 20, 0)'); await S(h, "ui.goal('Stand in front of him')"); await held(true); assert.deepEqual(await lines(1), ['Stand in front of him']); await h.close();
   });
-  test('of two who share a picture one is out, before somebody: that is no talk, for the other plays on; when he is held as well, it is one', async () => {
-    const h = await pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain', camera: 'betacam', places: '2' })('tv'); await h.click('.title-menu [data-id=way0]'); await h.click('.menu.page [data-id=way1]'); await h.see('.join'); await h.key('KeyW'); await h.key('ArrowUp'); await h.until('play');
-    const lines = async (): Promise<string[]> => { await h.ahead((await S(h, 'g.time')) + 0.2); await h.beat(4); return S(h, 'hud.lines.map((l) => l.text)'); }; await S(h, "(() => { const [a] = g.players, turn = ((a.person ?? a).heading * Math.PI) / 180, at = a.position.clone(); at.x += 2 * Math.sin(turn); at.z -= 2 * Math.cos(turn); const peek = ui.peek.bind(ui); ui.peek = (name) => (name === 'people' ? { all: [{ position: at, alive: true }] } : peek(name)); ui.goal('Find the car'); g.out(a, 'caught'); })()");
-    assert.deepEqual(await S(h, '[g.players.length, g.players[0].out, g.players[0].frozen, g.players[1].frozen]'), [2, true, true, false]); assert.deepEqual(await lines(), ['Find the car']);
-    await S(h, "(() => { const [, b] = g.players, turn = ((b.person ?? b).heading * Math.PI) / 180; const { position: at } = ui.peek('people').all[0]; at.copy(b.position); at.x += 2 * Math.sin(turn); at.z -= 2 * Math.cos(turn); b.frozen = true; })()"); assert.deepEqual(await lines(), []); await S(h, '(g.players[1].frozen = false, 0)'); assert.deepEqual(await lines(), ['Find the car']); await h.close();
-  });
   test('on a phone the cards told before a talk are put away as long as it lasts, and come back with their time', async () => {
     const h = await open('tall', { camera: 'betacam' }); await h.tap('[data-id=play]'); await h.until('play'); await h.ahead(7); const seen = async (after = 0.2): Promise<string[]> => { await h.ahead((await S(h, 'g.time')) + after); await h.beat(3); return h.eval(() => [...document.querySelectorAll<HTMLElement>('.goal.on, .notice')].filter((e) => e.getClientRects().length).map((e) => e.querySelector('.notice-text')?.textContent ?? e.textContent!)); };
     await S(h, "(() => { hud.hush(); const peek = ui.peek.bind(ui), at = g.player.position.clone(); at.z -= 2; const him = { position: at, alive: true }; ui.peek = (name) => (name === 'people' ? { all: [him] } : peek(name)); ui.goal('Find the car'); ui.tell('Cones mark the signs', { seconds: 3 }); })()"); assert.deepEqual(await seen(), ['Find the car', 'Cones mark the signs']);
@@ -219,5 +213,15 @@ describe('in the picture', { timeout: 900000 }, () => {
   });
   test('phones keep it on the glass, sharp and under the thumb', async () => {
     for (const shape of ['tall', 'flat'] as const) { const h = await open(shape, { camera: 'hi8' }); await h.tap('[data-id=play]'); await h.until('play'); await h.ahead(2.4); await h.beat(4); const u = await up(h); assert.deepEqual(u.boxes, [], shape); assert.ok(!(await h.eval(() => document.querySelector('.over')!.hasAttribute('data-inside')))); const r = await h.see('.goal.on, .notice'); assert.ok(r.l > -1); assert.equal(await h.eval(() => getComputedStyle(document.querySelector('.message')!).opacity), '1'); await h.close(); }
+  });
+});
+
+describe('in a picture that several share', { timeout: 600000 }, () => {
+  const table = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain', camera: 'betacam', places: '2' });
+  test('of two who share a picture one is out, before somebody: that is no talk, for the other plays on; when he is held as well, it is one', async () => {
+    const h = await table('tv'); await h.click('.title-menu [data-id=way0]'); await h.click('.menu.page [data-id=way0]'); await h.see('.join'); await h.key('KeyW'); await h.key('ArrowUp'); await h.until('play');
+    const lines = async (): Promise<string[]> => { await h.ahead((await S(h, 'g.time')) + 0.2); await h.beat(4); return S(h, 'hud.lines.map((l) => l.text)'); }; await S(h, "(() => { const [a] = g.players, turn = ((a.person ?? a).heading * Math.PI) / 180, at = a.position.clone(); at.x += 2 * Math.sin(turn); at.z -= 2 * Math.cos(turn); const peek = ui.peek.bind(ui); ui.peek = (name) => (name === 'people' ? { all: [{ position: at, alive: true }] } : peek(name)); ui.goal('Find the car'); g.out(a, 'caught'); })()");
+    assert.deepEqual(await S(h, '[g.players.length, g.players[0].out, g.players[0].frozen, g.players[1].frozen]'), [2, true, true, false]); assert.deepEqual(await lines(), ['Find the car']);
+    await S(h, "(() => { const [, b] = g.players, turn = ((b.person ?? b).heading * Math.PI) / 180; const { position: at } = ui.peek('people').all[0]; at.copy(b.position); at.x += 2 * Math.sin(turn); at.z -= 2 * Math.cos(turn); b.frozen = true; })()"); assert.deepEqual(await lines(), []); await S(h, '(g.players[1].frozen = false, 0)'); assert.deepEqual(await lines(), ['Find the car']); await h.close();
   });
 });
