@@ -10,6 +10,7 @@ import { Planter } from './planter.ts';
 import { abide, presence } from './presence.ts';
 import { pictureMaterial } from './sow.ts';
 import { sheetsFor, WEARS } from './crowns.ts';
+import { shapesThere } from './looks.ts';
 import { SPECIES, type Species } from './trees.ts';
 
 export type TreeKind = 'oak' | 'maple' | 'beech' | 'birch' | 'spruce' | 'fir' | 'bush' | 'hedge';
@@ -65,28 +66,29 @@ class Grove extends Planter {
   }
   protected y(): number { return this.level; }
   protected up(): readonly [number, number, number] { return [0, 1, 0]; }
-  private grow(): void {
+  private *grow(): Generator<unknown, void, void> {
     const g = this.g, sorts = new Map<string, Order>(), left = this.orders.splice(0).filter((o) => presence(o.own) !== 'gone'); groves.delete(g);
     for (const o of left) sorts.set(`${o.kind} ${o.season}${o.solid ? '' : ' soft'}`, o);
     const all = [...sorts.values()]; if (!all.length) { this.root.removeFromParent(); return; }
-    if (g.sky.weather === 'snow') weather.snow.value = 1;
-    this.sheets = Palette.of(g, all.flatMap((o): readonly string[] => (low(o.kind) ? sheetsFor([small(o.season)]) : sort(o.kind, o.season).wear ? sheetsFor(sort(o.kind, o.season).wear!) : SPECIES[sort(o.kind, o.season).species].leaf)), 'place.trees');
-    this.barks = Palette.of(g, [...new Set(['bark_dark', ...all.flatMap((o) => (low(o.kind) ? [] : [SPECIES[sort(o.kind, o.season).species].bark]))])], 'place.trees', 512);
+    if (g.sky.weather === 'snow') weather.snow.value = 1; yield;
+    this.sheets = Palette.of(g, all.flatMap((o): readonly string[] => (low(o.kind) ? sheetsFor([small(o.season)]) : sort(o.kind, o.season).wear ? sheetsFor(sort(o.kind, o.season).wear!) : SPECIES[sort(o.kind, o.season).species].leaf)), 'place.trees'); yield;
+    this.barks = Palette.of(g, [...new Set(['bark_dark', ...all.flatMap((o) => (low(o.kind) ? [] : [SPECIES[sort(o.kind, o.season).species].bark]))])], 'place.trees', 512); yield;
     this.flora = new Plants(g, { leaf: (n) => leafMaterial(this.sheets, n, { relief: 1.2, rich: 1, thin: 0.6 }), bark: (n) => barkMaterial(this.barks, n, { dark: 0.42 }), picture: (n) => pictureMaterial(this.pictures!, n, 0.95) }); this.flora.reach = 900; this.flora.home = this.root;
     const ids = new Map<string, { ids: number[]; tall: number }>();
     for (const [name, { kind: k, season, solid }] of sorts) {
+      yield;
       const { species, wear } = sort(k, season), S = SPECIES[species] as Species;
       if (low(k)) { const tall = k === 'bush' ? 1.3 : 1.8; ids.set(name, { tall, ids: this.bushes(name, { foliage: [small(season)], height: [tall, tall], wide: k === 'bush' ? [0.7, 0.95] : [0.8, 0.95] }, 4) }); }
       else ids.set(name, { tall: 12, ids: this.trees(name, (S.conifer ? { ...S, h: [12, 12], clear: 0.03, dead: 0, gap: 0.33, inner: 9, crown: S.crown * (k === 'fir' ? 0.92 : 0.86) } : { ...S, clear: 0.2, crown: S.crown * 1.1, h: [12, 12], n1: 24, n2: wear ? 7 : 9, per: 2 }) as Species, 3, S.conifer ? [30, 70] : undefined, wear ? { foliage: wear, full: season === 'autumn' ? 0.85 : 1 } : undefined, solid) });
     }
-    const p = new Vector3(); let last: Object3D | null = null;
+    const p = new Vector3(); let last: Object3D | null = null; yield;
     for (const o of left) {
       if (o.own !== last) { if (last) this.cast(last, 40); last = o.own; this.owner = this.owners.push({ o: last, seen: true }) - 1; }
       const m = ids.get(`${o.kind} ${o.season}${o.solid ? '' : ' soft'}`)!, flat = Array.isArray(o.at) && o.at.length === 2;
       p.copy(g.world.point(o.at)); if (o.within) { if (Array.isArray(o.at)) p.set(o.at[0], flat ? 0 : (o.at as readonly number[])[1], o.at[flat ? 1 : 2] as number); o.within.updateWorldMatrix(true, false); p.applyMatrix4(o.within.matrixWorld); }
       this.level = flat ? g.world.ground(p.x, p.z).y : p.y; this.put(this.rng.pick(m.ids), p.x, p.z, o.height / m.tall);
     }
-    this.cast(last!, 40); this.plant();
+    this.cast(last!, 40); yield shapesThere(); this.plant();
   }
 }
 

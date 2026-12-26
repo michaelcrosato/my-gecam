@@ -32,6 +32,6 @@ describe('the loading screen and the game', () => {
 });
 
 test('every word of the loader is a line of the engine, and the loader takes them from there', () => {
-  const html: string = packHtml({ title: 'X', main: 'void 0' }), text = JSON.parse(/"text":(\{[^}]*\})/.exec(html)![1]!) as Record<string, string>, ours = new Set(boot.map(([, t]) => t));
+  const html: string = packHtml({ title: 'X', main: 'void 0' }), text = JSON.parse(/"text":(\{.*?\}),"page"/s.exec(html)![1]!) as Record<string, string>, ours = new Set(boot.map(([, t]) => t));
   assert.ok(Object.keys(text).length >= 5); for (const [k, t] of Object.entries(text)) assert.ok(ours.has(t), `${k}: ${t}`); assert.ok(html.includes('function pageWords()'));
 });

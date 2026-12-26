@@ -4,8 +4,17 @@ import fs from 'node:fs'; import path from 'node:path'; import { spawn } from 'n
 import { author, buildGame, kb } from './more.mjs'; import { ROOT } from './library.mjs';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** 'LAST MAIL TO KESTREL' is Last-Mail-to-Kestrel: letters, digits and hyphens. The wall makes the game's address from it. */
-export const fileNameOf = (name) => name.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean).map((w, i) => (w === w.toUpperCase() && /[A-Z]{2}/.test(w) ? (i && /^(THE|A|AN|OF|TO|IN|ON|AT|AND|OR|FOR|BY)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()) : w)).join('-') || 'Game';
+/** Letters that are Latin and do not come apart into one and its accent. */
+const LATIN = { Æ: 'AE', æ: 'ae', Ø: 'O', ø: 'o', Œ: 'OE', œ: 'oe', ẞ: 'SS', ß: 'ss', Ł: 'L', ł: 'l', Đ: 'D', đ: 'd', Ð: 'D', ð: 'd', Þ: 'Th', þ: 'th', ı: 'i' };
+/**
+ * 'LAST MAIL TO KESTREL' is Last-Mail-to-Kestrel: letters, digits and hyphens. The wall makes the game's address from it, and no two games have the same. A title in other letters would keep
+ * less than half of them: then it is named after its folder, `dir`, which is Latin and stands once in games/.
+ */
+export function fileNameOf(name, dir = 'game') {
+  const words = (t) => t.replace(/\p{Lu}ß/gu, (c) => c[0] + 'SS').replace(/[ÆæØøŒœẞßŁłĐđÐðÞþı]/g, (c) => LATIN[c]).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/['’]/g, '').split(/[^A-Za-z0-9]+/).filter(Boolean);
+  const all = (name.match(/\p{L}/gu) ?? []).length, own = words(name), kept = own.join('').replace(/\d/g, '').length, latin = kept && kept * 2 >= all ? own : words(dir).map((w) => w[0].toUpperCase() + w.slice(1));
+  return latin.map((w, i) => (w === w.toUpperCase() && /[A-Z]{2}/.test(w) ? (i && /^(THE|A|AN|OF|TO|IN|ON|AT|AND|OR|FOR|BY)$/.test(w) ? w.toLowerCase() : w[0] + w.slice(1).toLowerCase()) : w)).join('-');
+}
 
 /** In the page: how much a picture shows, by what the eye finds first: light and dark side by side, edges as sharp as they get (a smear has none), and somebody in it. */
 const WORTH = () => { globalThis.gcWorth = async (c) => {
@@ -47,7 +56,9 @@ export async function takeCovers(browser, file, { covers = [], seconds = null, c
 /** The command. */
 export async function pack(c) {
   const dir = c.gameDir(), who = author(c), was = path.join(dir, 'PACKAGE/games'), old = [path.join(dir, 'game.html'), ...(fs.existsSync(was) ? fs.readdirSync(was).filter((f) => /\.html$/.test(f)).map((f) => path.join(was, f)) : [])]; // translations are put into the page that is handed in, too
-  const { html, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, old, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); }, who }), name = fileNameOf(offer.name), out = path.join(dir, 'PACKAGE'), { slugOf } = await import('../hub/catalogue-check.mjs'), { slug } = slugOf(name);
+  const { html, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, old, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); }, who }), name = fileNameOf(offer.name, path.basename(dir)), out = path.join(dir, 'PACKAGE'), { slugOf } = await import('../hub/catalogue-check.mjs'), { slug } = slugOf(name);
+  if (!name) c.oops(`"${offer.name}" and the folder "${path.basename(dir)}" have no letter that an address can hold`, 'give the folder a name in small letters and digits: games/night-shift. The page on 52in1 is called after it, whatever the title is written in.');
+  if (!fileNameOf(offer.name, '')) console.log(`"${offer.name}" has hardly a letter that an address can hold: the file, and with it the page on 52in1, is called after the game's folder, ${name}. No two games there have the same.`);
   for (const n of offer.notes) console.log(`For 52in1: ${n}`); for (const n of notes) console.log(`${n.what}\n  Fix: ${n.fix}`);
   const lacks = ['model', 'effort', 'harness'].filter((k) => !(who[k] || offer[k])); if (lacks.length) console.log(`52in1 names whoever wrote a build, and this one does not say it: ${lacks.map((k) => `--${k}`).join(', ')} ${lacks.length > 1 ? 'are' : 'is'} missing.\n  Fix: ./gecam package ${c.rel(dir)} --model "Claude Opus 5.6" --effort max --harness "Claude Code"   (the model's name as its maker writes it; or once and for all in game({ hub: { model, effort, harness } }))`);
   // Of an earlier package only what one like this has written is cleared away.

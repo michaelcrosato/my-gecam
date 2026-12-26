@@ -2,6 +2,8 @@ import type { Challenge, Watched } from '../contract.ts';
 import { fail } from '../core/errors.ts';
 import { KINDS } from './spec.ts';
 
+/** Seconds a world can be behind the round's clock and still catch up: what `RoundPlay.due` forgives, and a little. */
+const SLEPT = 12;
 /** What a challenge says to the hub when it is over (https://52in1.com/lib/hub/README.md, "The goal"). */
 export interface Verdict { won?: boolean; score: number; target: number; label: string }
 
@@ -35,15 +37,21 @@ export class Trial {
     if (!this.is.most && !this.is.lasts && this.score >= this.target) return this.end(true);
     return t >= this.seconds - 1e-6 ? this.late(t) : null;
   }
-  /** The clock has run out, here or at the hub. */
-  late(t: number): Verdict {
+  /**
+   * The clock has run out, here or at the hub. `lived`: seconds the world itself has gone through. A slow machine is a little behind the clock, and nobody loses for that; a world that
+   * has missed more than it can ever make up, because the computer slept, was not survived.
+   */
+  late(t: number, lived = t): Verdict {
     if (this.over) return this.over; if (!this.is.lasts) return this.end(false);
+    if (t - lived > SLEPT) { this.score = Math.max(this.score, lived); return this.end(false); }
     this.score = t > this.seconds - 0.5 ? this.target : Math.max(0, t); return this.end(true, t);
   }
   /** `t`: whoever is called away while still holding out has reached the goal, with the seconds he lasted. */
   end(won: boolean, t = Infinity): Verdict {
     if (this.over) return this.over; const { target, is } = this, near = (v: number): number => Math.round(v * 10) / 10; let score = near(Math.max(0, this.score));
-    if (won && !is.most) score = is.lasts && t < this.seconds - 0.5 ? near(t) : target; else if (!is.most) score = near(Math.max(0, Math.min(score, target - (this.whole && !is.lasts && target > 1 ? 1 : target > 1 ? 0.1 : target * 0.1))));
+    if (won && !is.most) score = is.lasts && t < this.seconds - 0.5 ? near(t) : target;
+    // Whoever has missed it stays below it by what can be seen: one of what is counted, or a tenth. Half a kilometre has no room for that: it is told in metres, and never rounded up.
+    else if (!is.most) score = target > 1 ? near(Math.max(0, Math.min(score, target - (this.whole && !is.lasts ? 1 : 0.1)))) : Math.floor(Math.max(0, Math.min(this.score, target - 0.001)) * 1000 + 1e-6) / 1000;
     return (this.over = { ...(is.most ? {} : { won }), score, target, label: this.label });
   }
 }

@@ -169,6 +169,8 @@ export class Sky {
   /** Lightning, 0..1: lights everything from above for a moment. */
   flash = 0;
   private passes: ComputePass[];
+  /** Used once, in the first picture, and compiled long before it. */
+  private carvers: ComputePass[];
   private u: GPUBuffer;
   private tr: GPUTexture;
   private ms: GPUTexture;
@@ -198,7 +200,7 @@ export class Sky {
     this.ms = gpu.texture('sky multiple scattering', 32, 32, 'rgba16float');
     this.u = gpu.buffer('sky', this.data.byteLength, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear', addressModeU: 'clamp-to-edge' });
-    this.passes = [gpu.pass('sky air', TRANSMIT), gpu.pass('sky multi', MULTI), gpu.pass('sky map', BARE), gpu.pass('sky light', MAP)];
+    this.passes = [gpu.pass('sky air', TRANSMIT), gpu.pass('sky multi', MULTI), gpu.pass('sky map', BARE), gpu.pass('sky light', MAP)]; this.carvers = [gpu.pass('cloud shapes', CLOUD_SHAPE), gpu.pass('cloud detail', CLOUD_DETAIL)];
   }
 
   set(s: SkyState): void {
@@ -229,11 +231,11 @@ export class Sky {
   /** What a pass needs that draws the clouds itself: the bindings `CLOUDS` in clouds.ts asks for. */
   get cloudBindings(): Record<string, GPUTexture | GPUBuffer | GPUSampler> { const n = this.noise!; return { cu: this.cu, cShape: n.shape, cDetail: n.detail, cSamp: this.wrap, cSun: this.tr, skyBare: this.bare }; }
   private carve(enc: GPUCommandEncoder): void {
-    const make = (label: string, n: number, code: string): GPUTexture => {
+    const make = (label: string, n: number, pass: ComputePass): GPUTexture => {
       const t = this.gpu.device.createTexture({ label, size: [n, n, n], dimension: '3d', format: 'rgba8unorm', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_SRC });
-      this.gpu.pass(label, code).run(enc, { dst: t }, [n, n, n], [4, 4, 4]); return t;
+      pass.run(enc, { dst: t }, [n, n, n], [4, 4, 4]); return t;
     };
-    this.noise = { shape: make('cloud shapes', this.small ? 64 : 128, CLOUD_SHAPE), detail: make('cloud detail', 32, CLOUD_DETAIL) };
+    this.noise = { shape: make('cloud shapes', this.small ? 64 : 128, this.carvers[0]), detail: make('cloud detail', 32, this.carvers[1]) };
   }
 
   record(enc: GPUCommandEncoder): void {

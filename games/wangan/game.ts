@@ -45,9 +45,10 @@ export default game({
     'the black gt': { seconds: 15, from: { duel: 2, clock: 247, lost: 0 }, skip: 8 },
   },
 
-  build(g) {
+  *build(g) {
     if (g.play.how === 'versus') return versus.build(g) as never;       // the other player is the rival
     const road = g.place.expressway({ km: 20, seed: 4, bends: 'sweeping', tunnels: 3 }), route = road.route;
+    yield;
     const spot = (d: number, lane: number) => { const p = route.at(d, road.lane(lane)); return { at: p.point, facing: p.heading }; };
     const first = Math.min(2, Number(g.from?.duel ?? g.args.duel ?? (g.demo ? (g.seed - 1) % 3 : 0)));
 

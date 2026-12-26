@@ -1,14 +1,18 @@
 import { type BufferGeometry, Matrix4, type Mesh, type MeshStandardMaterial, Quaternion, type SkinnedMesh, type Texture, Vector3 } from 'three/webgpu';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import type { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { aside, asideModule, type Asked } from '../core/aside.ts';
 import { Assets, type LibraryItem } from '../core/assets.ts';
-import { type BlobBody, readBlobs } from './blobs.ts';
+import { pictured, reader } from '../props/load.ts';
+import type { BlobBody } from './blobs.ts';
 import { type Clip, inflate, readPack } from './clips.ts';
 import { type AnyMaterial, cloth, eye, forRays, fur, glasses, hair, hide, lining, skin } from './look.ts';
 import { furOver, furTexture } from './fur.ts';
 import { J, JOINTS, N, PARENT, Skeleton80 } from './rig.ts';
-import { geometryOf, joinShapes, rounded, type Shape, shapeOf, tidy, upright } from './shape.ts';
-import { type Shell, shell } from './shell.ts';
+import { geometryOf, joinShapes, type Shape, shapeOf, shapesAside, tidy } from './shape.ts';
+import { painted, type Shell, shell } from './shell.ts';
+import { unpack } from './unpack.ts';
+import text from './unpack.text.ts';
 
 export interface Part { name: string; geometry: BufferGeometry; material: AnyMaterial; morphs: string[]; /** Hair that hangs below the chin and swings. */ loose?: boolean }
 /** A person of the library, ready to be put into the world any number of times. */
@@ -40,7 +44,7 @@ export interface Prototype {
 
 /** Phones draw 324 lines: pictures of half the size look the same there and take a quarter of the memory. */
 async function halve(t: Texture): Promise<void> {
-  const i = t.image as ImageBitmap; if (i.width < 512) return;
+  const i = await pictured(t); if (i.width < 512) return;
   t.image = await createImageBitmap(i, { resizeWidth: i.width >> 1, resizeHeight: i.height >> 1, resizeQuality: 'medium', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }); t.needsUpdate = true; i.close?.();
 }
 
@@ -52,7 +56,7 @@ export const secret = (p: Pick<Prototype, 'item'>): boolean => p.item.data?.eyes
 export const FACE = /^(head|eyes|hair|glasses)$/;
 let gltf: GLTFLoader | null = null;
 export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
-  gltf ??= new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  gltf ??= reader();
   await MeshoptDecoder.ready;
   const g = await gltf.parseAsync(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer, ''), meshes = new Map<string, SkinnedMesh>();
   let info: any = {};
@@ -66,21 +70,23 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   });
   const parts: Part[] = [], far: { name: string; shape: Shape; map: Texture | null; orm: Texture | null }[] = [], phone = typeof navigator !== 'undefined' && /Android|Mobile/i.test(navigator.userAgent);
   if (phone) { const all = new Set<Texture>(); for (const m of meshes.values()) { const x = m.material as MeshStandardMaterial; for (const t of [x.map, x.normalMap, x.roughnessMap]) if (t) all.add(t); } await Promise.all([...all].map(halve)); }
-  const made = new Map<string, AnyMaterial>();
+  // The long work on the shapes goes first, on all of them at once.
+  const made = new Map<string, AnyMaterial>(), shaped = (fn: 'near' | 'far' | 'upright', s: Shape) => shapesAside(fn, s.P.length, () => [[s]]).result, shapes = new Map([...meshes].map(([name, m]) => {
+    const s = shapeOf(m.geometry, info.unit ?? 2, Object.entries(m.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map((e) => e[0]));
+    return [name, name === 'far_hair' ? tidy({ ...s, M: {} }) : name.startsWith('far_') ? shaped('far', { ...s, M: {} }) : /^(hair|glasses|eyes)$/.test(name) ? s : shaped(phone ? 'upright' : 'near', s)] as const;
+  }));
   for (const [name, m] of meshes) {
-    const src = m.material as MeshStandardMaterial, maps = { color: src.map!, normal: src.normalMap, orm: src.roughnessMap }, targets = Object.entries(m.morphTargetDictionary ?? {}).sort((a, b) => a[1] - b[1]).map((e) => e[0]);
+    const src = m.material as MeshStandardMaterial, maps = { color: src.map!, normal: src.normalMap, orm: src.roughnessMap }, fine = (await shapes.get(name))!;
     for (const t of [maps.color, maps.normal, maps.orm]) if (t) t.anisotropy = 4;
-    const s = shapeOf(m.geometry, info.unit ?? 2, targets);
-    if (name.startsWith('far_')) { far.push({ name: name.slice(4), shape: name === 'far_hair' ? tidy({ ...s, M: {} }) : upright(tidy({ ...s, M: {} })), map: maps.color, orm: maps.orm }); continue; }
+    if (name.startsWith('far_')) { far.push({ name: name.slice(4), shape: fine, map: maps.color, orm: maps.orm }); continue; }
     const kind = name === 'cloth' || name === 'gear' ? 'cloth' : name;
     let mat = made.get(name);
     if (!mat) { mat = item.data?.fur && /^(cloth|skin|head)$/.test(kind) ? hide(maps) : kind === 'cloth' ? cloth(maps, name === 'gear' ? 0.25 : 0.55) : kind === 'eyes' ? eye(maps, item.data?.eyes) : kind === 'hair' ? hair(maps) : kind === 'glasses' ? glasses(maps) : skin(maps); mat.name = `${item.id} ${name}`; mat.userData.ground = 'flesh'; if (FACE.test(name)) mat.userData.surface = { ...mat.userData.surface, face: true }; made.set(name, mat); }
-    const card = name === 'hair' || name === 'glasses', fine = card || name === 'eyes' ? s : upright(phone ? s : rounded(tidy(s)));
     const loose = name === 'hair' && loosen(fine, rest);
     parts.push({ name, geometry: geometryOf(fine), material: mat, morphs: Object.keys(fine.M), loose });
   }
   const all = joinShapes(far.map((f) => f.shape));
-  if (item.data?.fur) parts.push({ name: 'fur', geometry: furOver(all.ranges.map(([a, n]) => ({ ...all.shape, I: all.shape.I.slice(a, a + n) })), (n) => new Vector3().setFromMatrixPosition(inverses[JOINTS.indexOf(n)].clone().invert()), phone ? 0.5 : 1), material: fur(furTexture()), morphs: [] });
+  if (item.data?.fur) parts.push({ name: 'fur', geometry: await furOver(all.ranges.map(([a, n]) => ({ ...all.shape, I: all.shape.I.slice(a, a + n) })), (n) => new Vector3().setFromMatrixPosition(inverses[JOINTS.indexOf(n)].clone().invert()), phone ? 0.5 : 1), material: fur(await furTexture()), morphs: [] });
   const d = item.data ?? {};
   return {
     item, id: item.id, sex: info.sex ?? 'm', child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: info.height, hip: info.hip, rest, inverse, inverses, parts, dye: info.dye ?? null,
@@ -89,10 +95,14 @@ export async function readPerson(item: LibraryItem, bytes: Uint8Array<ArrayBuffe
   };
 }
 const HANDS = new Set(JOINTS.map((_, i) => i).filter((i) => /Hand|Thumb|Index|Middle|Ring|Little/.test(JOINTS[i])));
+const far = asideModule('soft', text, { unpack });
 /** Somebody made of blobs. No model is needed: what rays meet and what a far crowd shows is made from the blobs themselves. */
-export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> { return softPerson(item, await readBlobs(bytes, item.id)); }
-export function softPerson(item: LibraryItem, b: BlobBody): Prototype {
-  const own = shell(b.cloud, b.at), d = item.data ?? {}, { shape, ranges, maps, orm } = own, I: number[] = []; for (let t = ranges[0][0]; t < ranges[0][0] + ranges[0][1]; t += 3) { const v = shape.I.subarray(t, t + 3); if (!v.some((i) => HANDS.has(shape.J[i * 4]))) I.push(...v); } // through spread fingers one sees the wall
+export async function readSoft(item: LibraryItem, bytes: Uint8Array<ArrayBuffer>): Promise<Prototype> {
+  const { body, inside } = await far('unpack', bytes.byteLength * 3, () => { const b = bytes.slice(); return [[b, item.id], [b.buffer]]; }, 1).result.catch(() => unpack(bytes, item.id)); // what is wrong with a file is said here, in plain words
+  return softPerson(item, body, painted(inside));
+}
+export function softPerson(item: LibraryItem, b: BlobBody, own: Shell = shell(b.cloud, b.at)): Prototype {
+  const d = item.data ?? {}, { shape, ranges, maps, orm } = own, I: number[] = []; for (let t = ranges[0][0]; t < ranges[0][0] + ranges[0][1]; t += 3) { const v = shape.I.subarray(t, t + 3); if (!v.some((i) => HANDS.has(shape.J[i * 4]))) I.push(...v); } // through spread fingers one sees the wall
   return {
     item, id: item.id, sex: b.sex, child: !!d.child, age: d.age ?? 35, wear: d.wear ?? 'civil', height: b.height, hip: b.hip, rest: b.rest, inverse: b.inverse, inverses: JOINTS.map((_, i) => new Matrix4().fromArray(b.inverse, i * 16)), parts: [],
     dye: { share: own.share, mean: b.mean, suit: !!d.suit }, rays: null, lining: { geometry: geometryOf({ ...shape, I: Uint32Array.from(I) }), material: lining({ color: maps[0], orm: orm[0] }) }, blobs: { ...b, trunk: own.trunk }, far: { shape: own.shape, ranges: own.ranges, names: own.names, maps: own.maps, orm: own.orm },
@@ -125,23 +135,54 @@ const PIECE = JOINTS.map((_, i) => { let j = i; while (!SOLID.includes(j)) j = P
 /** How far a piece may be cut down before a limb would vanish: hands and faces little, coats more. */
 const DEEPEST = SOLID.map((j) => (/Hand/.test(JOINTS[j]) ? 0.008 : JOINTS[j] === 'head' ? 0.012 : /LowerArm|Foot/.test(JOINTS[j]) ? 0.022 : /UpperArm|LowerLeg/.test(JOINTS[j]) ? 0.03 : 0.045));
 
+/** How somebody stands, in the pose his light body is cut in and in all it has to fit into: matrices of his joints, and of the pieces. */
+function posesOf(p: Prototype, clips: ReadonlyMap<string, Clip>): { poses: [standing: Float32Array, others: [joints: Float32Array, pieces: Float32Array][]]; inverses: Matrix4[] } {
+  const [standing, ...rest] = FITS.map((f) => { const c = clips.get(p.sex === 'f' ? f[1] : f[0])!, k = new Skeleton80(p.rest); k.q.fill(0); k.hips.fill(0); c.sample(f[2], 1, k.q); c.hips(f[2], 1, p.hip, k.hips); k.solve(); return k; });
+  const place = (k: Skeleton80, j: number) => new Matrix4().compose(new Vector3().fromArray(k.P, j * 3), new Quaternion().fromArray(k.Q, j * 4), new Vector3(1, 1, 1)), inverses = SOLID.map((j) => place(standing, j).invert());
+  return { poses: [matrices(standing, p.inverse), rest.map((k) => [matrices(k, p.inverse), Float32Array.from(SOLID.flatMap((j, i) => place(k, j).multiply(inverses[i]).elements))])], inverses };
+}
+/** The long part of it. It uses nothing from outside: helpers do it while a game starts (core/aside.ts). */
+export function fitCore() {
+  /** Bends a shape by joint matrices on the processor. */
+  function skinned(s: Pick<Shape, 'P' | 'N' | 'J' | 'W'>, m: Float32Array): { P: Float32Array; N: Float32Array } {
+    const n = s.P.length / 3, P = new Float32Array(n * 3), O = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      const x = s.P[i * 3], y = s.P[i * 3 + 1], z = s.P[i * 3 + 2], u = s.N[i * 3], v = s.N[i * 3 + 1], t = s.N[i * 3 + 2];
+      for (let k = 0; k < 4; k++) { const w = s.W[i * 4 + k]; if (!w) continue; const e = s.J[i * 4 + k] * 16; for (let a = 0; a < 3; a++) { P[i * 3 + a] += w * (m[e + a] * x + m[e + 4 + a] * y + m[e + 8 + a] * z + m[e + 12 + a]); O[i * 3 + a] += w * (m[e + a] * u + m[e + 4 + a] * v + m[e + 8 + a] * t); } }
+      const l = Math.hypot(O[i * 3], O[i * 3 + 1], O[i * 3 + 2]) || 1; for (let a = 0; a < 3; a++) O[i * 3 + a] /= l;
+    }
+    return { P, N: O };
+  }
+  /** The skin as it stands, and for every point of it the bone whose piece stays closest to it in all other poses, and how far that still sticks out. `piece`: which piece each joint belongs to. */
+  function fitted(shape: Pick<Shape, 'P' | 'N' | 'J' | 'W'>, standing: Float32Array, others: readonly [joints: Float32Array, pieces: Float32Array][], piece: readonly number[]): { P: Float32Array; N: Float32Array; main: Uint8Array; stuck: Float32Array } {
+    const s = skinned(shape, standing), { P } = s, n = P.length / 3, main = new Uint8Array(n), stuck = new Float32Array(n), fits = others.map(([joints, m]) => ({ real: skinned(shape, joints).P, m }));
+    for (let i = 0; i < n; i++) {
+      const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], u = s.N[i * 3], v = s.N[i * 3 + 1], t = s.N[i * 3 + 2]; let least = 1e9;
+      for (let c = 0; c < 4; c++) {
+        if (shape.W[i * 4 + c] < 0.04) continue; const j = piece[shape.J[i * 4 + c]], e = j * 16; let far = 0, out = 0;
+        for (const { real, m } of fits) { let d2 = 0, o = 0; for (let a = 0; a < 3; a++) { const d = m[e + a] * x + m[e + 4 + a] * y + m[e + 8 + a] * z + m[e + 12 + a] - real[i * 3 + a]; d2 += d * d; o += d * (m[e + a] * u + m[e + 4 + a] * v + m[e + 8 + a] * t); } if (d2 > far) far = d2; if (o > out) out = o; }
+        if (far < least) { least = far; main[i] = j; stuck[i] = out; }
+      }
+    }
+    return { P, N: s.N, main, stuck };
+  }
+  return { skinned, fitted };
+}
+export const { skinned, fitted } = fitCore();
+const fitAside = aside('fits', fitCore), fits = new WeakMap<Prototype, ReturnType<typeof posesOf> & { job: Asked<ReturnType<typeof fitted>>; here: ReturnType<typeof fitted> | null }>();
+/** He will stand somewhere soon. Gives a word when all is ready for it, or when nobody waits for that any more. */
+async function askStandIn(p: Prototype, clips: ReadonlyMap<string, Clip>): Promise<unknown> {
+  if (p.rays || fits.has(p)) return fits.get(p)?.job.result.catch(() => {}); const { P, N, J, W } = p.far.shape, how = posesOf(p, clips), it = { ...how, here: null as ReturnType<typeof fitted> | null, job: fitAside('fitted', P.length * 10, () => [[{ P, N, J, W }, ...how.poses, PIECE]]) }; fits.set(p, it); return it.job.result.then((r) => { it.here = r; }, () => {});
+}
+
 /**
  * The body rays meet: one rigid piece per bone, cut in the pose people are in most of the time. The real skin bends smoothly
  * and pieces do not, so each point is drawn in by as much as it would stick out in everyday poses: a sleeve never shades itself.
  */
 export function standIn(p: Prototype, clips: ReadonlyMap<string, Clip>): NonNullable<Prototype['rays']> {
   if (p.rays) return p.rays;
-  const { shape, ranges, names, maps } = p.far, n = shape.P.length / 3, main = new Uint8Array(n), stuck = new Float32Array(n), poses = FITS.map((f) => { const c = clips.get(p.sex === 'f' ? f[1] : f[0])!, k = new Skeleton80(p.rest); k.q.fill(0); k.hips.fill(0); c.sample(f[2], 1, k.q); c.hips(f[2], 1, p.hip, k.hips); k.solve(); return k; });
-  const standing = poses[0], s = skinned(shape, matrices(standing, p.inverse)), P = s.P, place = (k: Skeleton80, j: number) => new Matrix4().compose(new Vector3().fromArray(k.P, j * 3), new Quaternion().fromArray(k.Q, j * 4), new Vector3(1, 1, 1)), inverses = SOLID.map((j) => place(standing, j).invert()), fits = poses.slice(1).map((k) => ({ real: skinned(shape, matrices(k, p.inverse)).P, m: Float32Array.from(SOLID.flatMap((j, i) => place(k, j).multiply(inverses[i]).elements)) }));
-  for (let i = 0; i < n; i++) { // the bone whose piece stays closest to the skin, and how far the piece still sticks out
-    const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], u = s.N[i * 3], v = s.N[i * 3 + 1], t = s.N[i * 3 + 2]; let least = 1e9;
-    for (let c = 0; c < 4; c++) {
-      if (shape.W[i * 4 + c] < 0.04) continue; const j = PIECE[shape.J[i * 4 + c]], e = j * 16; let far = 0, out = 0;
-      for (const { real, m } of fits) { let d2 = 0, o = 0; for (let a = 0; a < 3; a++) { const d = m[e + a] * x + m[e + 4 + a] * y + m[e + 8 + a] * z + m[e + 12 + a] - real[i * 3 + a]; d2 += d * d; o += d * (m[e + a] * u + m[e + 4 + a] * v + m[e + 8 + a] * t); } if (d2 > far) far = d2; if (o > out) out = o; }
-      if (far < least) { least = far; main[i] = j; stuck[i] = out; }
-    }
-  }
-  names.forEach((name, k) => { if (name === 'hair') return; for (const i of new Set(shape.I.subarray(ranges[k][0], ranges[k][0] + ranges[k][1]))) { const d = Math.min(DEEPEST[main[i]], stuck[i] + 0.003); stuck[i] -= d; for (let a = 0; a < 3; a++) P[i * 3 + a] -= s.N[i * 3 + a] * d; } });
+  const { shape, ranges, names, maps } = p.far, n = shape.P.length / 3, ahead = fits.get(p), { poses, inverses } = ahead ?? posesOf(p, clips), { P, N, main, stuck } = ahead?.here ?? (ahead?.job.cancel(), fitted(shape, ...poses, PIECE)); fits.delete(p);
+  names.forEach((name, k) => { if (name === 'hair') return; for (const i of new Set(shape.I.subarray(ranges[k][0], ranges[k][0] + ranges[k][1]))) { const d = Math.min(DEEPEST[main[i]], stuck[i] + 0.003); stuck[i] -= d; for (let a = 0; a < 3; a++) P[i * 3 + a] -= N[i * 3 + a] * d; } });
   // Light must get into an open mouth: the stand-in has no lips.
   const head = names.indexOf('head'), I = shape.I.slice(), lips = (i: number) => { let w = 0; for (let k = 0; k < 4; k++) if (/lip|tongue|MouthCorner/i.test(JOINTS[shape.J[i * 4 + k]])) w += shape.W[i * 4 + k]; return w; };
   if (head >= 0) for (let t = ranges[head][0]; t < ranges[head][0] + ranges[head][1]; t += 3) if (lips(I[t]) + lips(I[t + 1]) + lips(I[t + 2]) > 1.1) I[t + 1] = I[t + 2] = I[t];
@@ -150,7 +191,7 @@ export function standIn(p: Prototype, clips: ReadonlyMap<string, Clip>): NonNull
   // Every garment is a piece of its own, so that a mirror shows trousers in the colour of the trousers.
   const list = names.map((name, k) => ({ name, range: ranges[k], map: maps[k] })), b = names.indexOf('body'), kinds = b < 0 ? null : worn(shape, ranges[b], p.far.orm[b]);
   if (kinds) { const [a, n] = ranges[b], was = I.slice(a, a + n), split: typeof list = []; let o = a; for (let c = 0; c < 4; c++) { const from = o; kinds.forEach((k, t) => { if (k === c) { I.set(was.subarray(t * 3, t * 3 + 3), o); o += 3; } }); if (o > from) split.push({ name: GARMENTS[c], range: [from, o - from], map: maps[b] }); } list.splice(b, 1, ...split); }
-  return (p.rays = { geometry: geometryOf({ ...shape, I, J: B, W, P, N: s.N }, list.map((l) => l.range)), names: list.map((l) => l.name), inverses, materials: list.map((l) => forRays(l.map, { skin: l.name === 'head', cut: l.name === 'hair' ? 0.75 : undefined })) });
+  return (p.rays = { geometry: geometryOf({ ...shape, I, J: B, W, P, N }, list.map((l) => l.range)), names: list.map((l) => l.name), inverses, materials: list.map((l) => forRays(l.map, { skin: l.name === 'head', cut: l.name === 'hair' ? 0.75 : undefined })) });
 }
 /** Joint matrices times inverse binds, 16 numbers each. */
 export function matrices(sk: Skeleton80, inverse: Float32Array): Float32Array {
@@ -158,17 +199,6 @@ export function matrices(sk: Skeleton80, inverse: Float32Array): Float32Array {
   for (let i = 0; i < N; i++) a.compose(v.fromArray(sk.P, i * 3), q.fromArray(sk.Q, i * 4), one).multiply(b.fromArray(inverse, i * 16)).toArray(out, i * 16);
   return out;
 }
-/** Bends a shape by joint matrices on the processor. */
-export function skinned(s: Shape, m: Float32Array): { P: Float32Array; N: Float32Array } {
-  const n = s.P.length / 3, P = new Float32Array(n * 3), O = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) {
-    const x = s.P[i * 3], y = s.P[i * 3 + 1], z = s.P[i * 3 + 2], u = s.N[i * 3], v = s.N[i * 3 + 1], t = s.N[i * 3 + 2];
-    for (let k = 0; k < 4; k++) { const w = s.W[i * 4 + k]; if (!w) continue; const e = s.J[i * 4 + k] * 16; for (let a = 0; a < 3; a++) { P[i * 3 + a] += w * (m[e + a] * x + m[e + 4 + a] * y + m[e + 8 + a] * z + m[e + 12 + a]); O[i * 3 + a] += w * (m[e + a] * u + m[e + 4 + a] * v + m[e + 8 + a] * t); } }
-    const l = Math.hypot(O[i * 3], O[i * 3 + 1], O[i * 3 + 2]) || 1; for (let a = 0; a < 3; a++) O[i * 3 + a] /= l;
-  }
-  return { P, N: O };
-}
-
 let registered = false;
 /** Teaches the asset library what people and movements are. */
 export function registerLoaders(): void {
@@ -176,4 +206,5 @@ export function registerLoaders(): void {
   registered = true;
   Assets.loader('person', async (item, get) => (item.files.blobs ? readSoft(item, await get('blobs')) : readPerson(item, await get('model'))));
   Assets.loader('motions', async (_item, get): Promise<Clip[]> => readPack(await inflate(await get('data'))));
+  Assets.whenAll((ready) => { const clips = new Map<string, Clip>(), people: Prototype[] = []; for (const v of ready.values()) if (Array.isArray(v)) { if (v[0]?.sample) for (const c of v as Clip[]) clips.set(c.name, c); } else if ((v as Prototype | null)?.far?.shape) people.push(v as Prototype); return FITS.every((f) => clips.has(f[0]) && clips.has(f[1])) ? Promise.all(people.map((p) => askStandIn(p, clips))) : undefined; });
 }
