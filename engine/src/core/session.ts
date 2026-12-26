@@ -10,6 +10,7 @@ import { fail, GecamError } from './errors.ts';
 import { actionsOf, GameRun } from './game.ts';
 import { Saved } from './saved.ts';
 import { Settings } from './settings.ts';
+import { memory, Store } from './store.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
@@ -22,6 +23,8 @@ export class Session {
   readonly input: Input<any>;
   readonly assets: Assets;
   readonly settings: Settings;
+  /** Everything this game keeps in the player's browser. */
+  readonly store: Store;
   screens: Screens | null = null;
   /** Saves the last minute as a video. Set once somebody plays and the browser can encode. */
   clip: ClipSaver | null = null;
@@ -44,6 +47,7 @@ export class Session {
   best: number | null = null;
   /** The title screen starts the next demo when one ends. The command line wants to see the end instead. */
   replays = true;
+  private get record(): number | null { const v = this.saved.get<unknown>('best score', null); return typeof v === 'number' ? v : null; }
   /** Values from the command line (`--set scene=house`), readable as g.args. */
   args: Record<string, string> = {};
   /** Where the player may start again after a loss: the last place the game named with g.checkpoint(). */
@@ -72,9 +76,10 @@ export class Session {
   private constructor(spec: GameSpec<any>, source: AssetSource, engine: Engine) {
     this.spec = spec; this.engine = engine;
     this.assets = new Assets(source);
-    this.settings = new Settings(spec.title); this.saved = new Saved(spec.title, '__gecamTools' in globalThis);
+    this.store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined); // in the tools every run starts with nothing kept, so that it can be repeated
+    this.settings = new Settings(this.store.part('prefs')); this.saved = new Saved(this.store.part('saved'));
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
-    this.input = createInput({ actions: known, controls: setsOf(spec.controls), storageKey: `gecam-input:${spec.title}` }) as Input<any>;
+    this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input') }) as Input<any>;
     this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
   }
 
@@ -102,7 +107,7 @@ export class Session {
     this.input.fresh();
     this.result = null; this.after = 0; this.debt = 0;
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
-    this.saved.locked = this.run.demo; this.best = this.saved.get<number | null>('best score', null); if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
+    this.saved.locked = this.run.demo; this.best = this.record; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => { if (!this.run.demo) this.checkpoint = { name, data }; };
     const g = this.run as any;
     void g.sky; // clock and weather always run

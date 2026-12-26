@@ -1,17 +1,19 @@
+import { type Fits, fitting, type Kept, VERSION } from './store.ts';
+
 /** What a player may change about the picture and the sound. Kept between visits. */
 export interface Prefs { shake: number; volume: number; subtitles: boolean; brightness: number }
 const DEFAULTS: Prefs = { shake: 1, volume: 0.9, subtitles: true, brightness: 1 };
+const RULES: { [K in keyof Prefs]: Fits } = { shake: [0, 1], volume: [0, 1], subtitles: 'boolean', brightness: [0.6, 1.6] };
 export class Settings {
-  readonly value: Prefs = { ...DEFAULTS };
-  private key: string;
+  readonly value: Prefs;
+  private kept: Kept;
   private told = new Set<(p: Prefs) => void>();
-  constructor(title: string) {
-    this.key = `gecam:${title}`;
-    try { Object.assign(this.value, JSON.parse(localStorage.getItem(this.key) ?? '{}')); } catch { /* private window: settings last until the page closes */ }
+  constructor(kept: Kept) {
+    this.kept = kept; const { v, value } = kept.read();
+    this.value = fitting(value, DEFAULTS, RULES); if (v < VERSION) kept.write(this.value);
   }
   set<K extends keyof Prefs>(k: K, v: Prefs[K]): void {
-    this.value[k] = v;
-    try { localStorage.setItem(this.key, JSON.stringify(this.value)); } catch { /* as above */ }
+    this.value[k] = v; this.kept.write(this.value);
     this.told.forEach((f) => f(this.value));
   }
   /** Tells `fn` now and after every change. Returns what ends it: whoever belongs to one run has to leave with it, or the whole world of that run stays in memory. */

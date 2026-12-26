@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs'; import { made } from './identity.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
@@ -40,6 +40,7 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
   for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
+  files['made.json'] = JSON.stringify(made(dir));
   const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];
   if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);

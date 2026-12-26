@@ -13,6 +13,7 @@ import { approach, axial, curved, radial } from './stick.ts';
 import { DualSense } from './dualsense.ts';
 import { bothSets, type Genre } from './sets.ts';
 import type { HidLike } from './dualsense.ts';
+import { isFields, Kept, VERSION } from '../core/store.ts';
 
 export interface PadLike {
   readonly id: string; readonly index: number; readonly connected: boolean; readonly mapping: string;
@@ -66,8 +67,8 @@ export interface InputOptions<A> {
   mode?: string;
   /** The ready-made sets the game has chosen, so that messages can name the one that is missing. */
   controls?: readonly Genre[];
-  /** Remembers settings and bindings between visits. One key per game. */
-  storageKey?: string;
+  /** Remembers settings and bindings between visits: one key per game in the browser's storage, or whoever keeps such things for the game. */
+  storageKey?: string; kept?: Kept;
   settings?: Partial<Settings>;
   env?: Partial<InputEnv>;
 }
@@ -207,7 +208,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   private msFrames = 0;
   private lastUpdate = performance.now();
   private listening: { device: 'pad' | 'keys'; done: (c: string | null) => void } | null = null;
-  private storageKey: string | undefined;
+  private kept: Kept | null = null;
 
   constructor(o: InputOptions<A>) {
     if (!o || typeof o !== 'object' || !o.actions) throw new InputError('createInput() needs actions.', `Write createInput({ actions: presets.shooter() }) or list your own: { jump: { type: 'button', pad: 'cross', keys: 'Space' } }.`);
@@ -224,8 +225,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (o.mode !== undefined) this.setMode(o.mode);
     else if (modes.length) this.modeNow = modes[0]!;
     this.opts = { ...DEFAULTS, toggles: {} };
-    if (o.settings) this.set(o.settings); // no storage key yet, so this cannot overwrite what the player saved
-    this.storageKey = o.storageKey;
+    if (o.settings) this.set(o.settings); // nothing is kept yet, so this cannot overwrite what the player saved
+    this.kept = o.kept ?? (o.storageKey ? new Kept(this.env.storage, o.storageKey) : null);
     this.load();
     this.tracker = new DeviceTracker(this.env.coarse ? 'touch' : 'kbm');
     this.dualsense = new DualSense(this.env.hid);
@@ -773,22 +774,20 @@ export class Input<A extends Record<string, ActionDefs>> {
 
   // ---- storage ------------------------------------------------------------------------------------------------------
   private save(): void {
-    if (!this.storageKey || !this.env.storage) return;
+    if (!this.kept) return;
     const bindings: Record<string, { pad?: unknown; keys?: unknown }> = {};
     for (const [n, a] of this.table) { const d = this.defaults.get(n) as ButtonDef; const now = a.def as ButtonDef; if (JSON.stringify([d.pad, d.keys]) !== JSON.stringify([now.pad, now.keys])) bindings[n] = { pad: now.pad ?? null, keys: now.keys ?? null }; }
-    try { this.env.storage.setItem(this.storageKey, JSON.stringify({ settings: this.opts, bindings })); } catch { /* storage full or blocked: the game still works */ }
+    this.kept.write({ settings: this.opts, bindings });
   }
+  /** What was kept can be older than the game, or damaged: whatever does not fit any more is dropped by itself, never thrown, and the rest counts. */
   private load(): void {
-    if (!this.storageKey || !this.env.storage) return;
-    let saved: { settings?: object; bindings?: Record<string, { pad?: unknown; keys?: unknown }> };
-    try { saved = JSON.parse(this.env.storage.getItem(this.storageKey) ?? '{}'); } catch { return; }
-    // Saved data can be older than the game, so anything that no longer fits is dropped, never thrown.
-    for (const [k, v] of Object.entries(saved.settings ?? {})) try { this.checkSetting(k, v); this.opts = { ...this.opts, [k]: v }; } catch { /* setting is gone or out of range */ }
+    if (!this.kept) return;
+    const { v: form, value } = this.kept.read(), of = (k: string): Record<string, any> => (isFields(value[k]) ? value[k] : {});
+    for (const [k, v] of Object.entries(of('settings'))) try { this.checkSetting(k, v); this.opts = { ...this.opts, [k]: v }; } catch { /* setting is gone or out of range */ }
     const before = new Map(this.table);
-    try {
-      for (const [n, b] of Object.entries(saved.bindings ?? {})) { const a = this.table.get(n); if (a) { const def = { ...a.def, pad: b.pad ?? undefined, keys: b.keys ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); } }
-      assertNoClash([...this.table.values()]);
-    } catch { for (const [n, a] of before) this.table.set(n, a); }
+    for (const [n, b] of Object.entries(of('bindings'))) try { const a = this.table.get(n); if (a && isFields(b)) { const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); } } catch { /* a button that is none */ }
+    try { assertNoClash([...this.table.values()]); } catch { for (const [n, a] of before) this.table.set(n, a); }
+    if (form < VERSION) this.save();
   }
   private checkSetting(k: string, v: unknown): void {
     const like = DEFAULTS[k as keyof Settings];
