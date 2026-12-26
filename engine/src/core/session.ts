@@ -111,7 +111,7 @@ export class Session {
   private building = false;
   /** Steps in a row that failed, demos in a row that could not go on, and what was already reported. */
   private bad = 0;
-  /** Seconds in which the card has not finished what it was given a fiftieth of a second ago, for a divided screen. How many pictures the screen itself shows says nothing about the card: there are some of 30 and of 48. */
+  /** Seconds in which the card was behind with a divided screen: two pictures still on their way when the next is due, or one after a fortieth of a second. How many the screen itself shows says nothing about the card: there are some of 30 and of 48. */
   private late = 0;
   private flops = 0;
   private told = new Set<string>();
@@ -344,10 +344,10 @@ export class Session {
   private watch(dt: number): void {
     if (document.hidden || dt >= 0.1 || this.round) return;
     if (this.engine.panes.length > 1) { // two seconds below fifty pictures: from then on the panes take turns
-      if (this.phase !== 'play') return; const slow = dt > 1 / 50; this.late = this.drawing > (slow ? 0 : 1) || (slow && this.cpuMs > 14) ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
+      if (this.phase !== 'play') return; const long = dt > 1 / 40; this.late = this.drawing > (long ? 0 : 1) || (long && this.cpuMs > 14) ? this.late + dt : Math.max(0, this.late - dt * 1.5); if (this.late > 2 && this.engine.turns < 2) { this.engine.turns = 2; this.engine.slow = true; this.late = 0; } return;
     }
     if (this.engine.low || this.settings.value.detail === 'full') return;
-    this.pace += (dt - this.pace) * 0.015;
+    this.pace += ((dt > 1 / 40 && !this.drawing ? 1 / 60 : dt) - this.pace) * 0.015; // late while the card has nothing left to do: the screen shows no more than that
     this.watched += dt;
     if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }
   }
