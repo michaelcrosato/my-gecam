@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { Vector3 } from 'three/webgpu';
-import { apart, changes, Learn, Look, type Names } from '../engine/src/hub/mirror.ts';
+import { apart, changes, Learn, Look, type Names, parts } from '../engine/src/hub/mirror.ts';
 import { Delay, Track, type TrackShape } from '../engine/src/hub/track.ts';
 import { get, head, headed, In, KINDS, LAYOUT, type Layout, lettersOf, Out, put, since } from '../engine/src/hub/wire.ts';
 import { rngOf } from './hub-lab.ts';
@@ -32,7 +32,7 @@ describe('numbers as letters', () => {
 
 describe("a game's state on the other copies", () => {
   /** Two copies of one state: things are known on both by the same word. */
-  const pair = (make: (thing: (w: string) => object) => any) => { const side = () => { const things = new Map<string, object>(), thing = (w: string): object => { let t = things.get(w); if (!t) things.set(w, (t = new (class Thing {})())); return t; }, names: Names = { of: (o) => [...things].find(([, t]) => t === o)?.[0] ?? null, get: (w) => things.get(w) }; return { thing, names, s: make(thing) }; }, a = side(), b = side(), look = new Look(a.names), learn = new Learn(b.names); let was = look.take(a.s)!; return { a: a.s, b: b.s, A: a, B: b, look, tell(): string | null { const now = look.take(a.s)!, c = changes(was, now, look.from); was = now; if (c === undefined) return null; const t = JSON.stringify(c); learn.into(b.s, JSON.parse(t)); return t; } }; };
+  const pair = (make: (thing: (w: string) => object) => any) => { const side = () => { const things = new Map<string, object>(), thing = (w: string): object => { let t = things.get(w); if (!t) things.set(w, (t = new (class Thing {})())); return t; }, names: Names = { of: (o) => [...things].find(([, t]) => t === o)?.[0] ?? null, get: (w) => things.get(w) }; return { thing, names, s: make(thing) }; }, a = side(), b = side(), look = new Look(a.names), learn = new Learn(b.names); let was = look.take(a.s)!; return { a: a.s, b: b.s, A: a, B: b, look, tell(): string | null { const now = look.take(a.s)!, c = changes(was, now, look.from); was = now; if (c === undefined) return null; const t = JSON.stringify(c); for (const q of parts(c, 90)) learn.into(b.s, JSON.parse(JSON.stringify(q))); return t; } }; }; // in small pieces, as a large one goes
   test('only what has changed is told, and what the game holds in its functions stays the same thing', () => {
     const p = pair((t) => ({ stage: 'street', found: 0, nerve: [1, 1], cast: [{ p: t('p1'), out: false }, { p: t('p2'), out: false }], mark: null, at: new Vector3(1, 2, 3), run() { return 7; }, get twice() { return this.found * 2; } })), { nerve, cast, at } = p.b; assert.equal(p.tell(), null);
     p.a.found = 3; p.a.cast[1].out = true; p.a.mark = p.a.cast[1].p; p.a.at.set(4, 5, 6.00001); p.a.nerve[0] = 0.123456; const t = p.tell()!; assert.ok(t.length < 170, t); assert.deepEqual([p.b.found, p.b.twice, p.b.cast[1].out, p.b.cast[0].out, p.b.nerve[0], p.b.run()], [3, 6, true, false, 0.123, 7]);
@@ -55,6 +55,9 @@ describe("a game's state on the other copies", () => {
       if (k % 9 === 4) a.rows = l.filter((r) => r.n !== 3); p.tell(); assert.deepEqual(JSON.parse(JSON.stringify([p.b.rows, [...p.b.by]])), JSON.parse(JSON.stringify([a.rows, [...a.by]])), `after ${k}`);
       const now = new Map<object, object>(); a.rows.forEach((r: any, i: number) => { const was = who.get(r); if (was) assert.ok(was === p.b.rows[i], `after ${k}: row ${r.id} is somebody else`); now.set(r, p.b.rows[i]); }); who.clear(); for (const [x, y] of now) who.set(x, y);
     }
+  });
+  test('a change that is too large for one message goes in pieces, none longer than it may be', () => {
+    const p = pair(() => ({ birds: Array.from({ length: 300 }, (_, i) => ({ x: i, y: 0 })), n: 0 })); const was = p.look.take(p.a)!; p.a.birds.forEach((b: any, i: number) => { b.y = i * 1.234; }); p.a.birds.reverse(); p.a.n = 1; const c = changes(was, p.look.take(p.a)!, p.look.from)!, all = parts(c, 2000); assert.ok(all.length > 4 && all.every((q) => JSON.stringify(q).length <= 2000), `${all.map((q) => JSON.stringify(q).length)}`); const learn = new Learn(p.B.names); for (const q of all) learn.into(p.b, JSON.parse(JSON.stringify(q))); assert.deepEqual(p.b, JSON.parse(JSON.stringify(p.look.take(p.a))));
   });
   test('a place that the engine keeps, or one under two names, is not written to; what the game alone holds is', () => {
     const live = new Vector3(1, 0, 1), own = new Vector3(2, 0, 2), deep: any = { a: { at: live } }; deep.a.self = deep.a; const s: any = { target: live, at: own, again: own, deep, list: [live, own], far: new Map([['x', live]]), get twice() { return 2; } }; apart(s, { of: () => null }, new Set([live]));

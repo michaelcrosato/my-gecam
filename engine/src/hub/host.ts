@@ -6,7 +6,7 @@ import { letters, show } from '../core/tongue.ts';
 import { Presses } from '../input/presses.ts';
 import type { Person } from '../people/person.ts';
 import type { Car } from '../vehicles/car.ts';
-import { changes, type Plain } from './mirror.ts';
+import { changes, parts, type Plain } from './mirror.ts';
 import { head, In, Out, put } from './wire.ts';
 import { BATCH, DT, type Event, FLOW, hung, kindOf, Mover, PACKET, SELDOM, shownIn, shownOut, STATE, TOLD, World } from './world.ts';
 
@@ -154,7 +154,7 @@ export class Host extends World {
   }
   /** Against each other one alone has nobody left to beat: unless the rules say otherwise, he has won. */
   private alone(): void { const { run } = this, left = run.seats.filter((s) => !s.gone); if (run.over || run.play.how !== 'versus' || left.length > 1 || run.seats.length < 2) { this.since = this.n; return; } if (this.n - this.since > 60) run.end({ winner: left.map((s) => run.players[s.n - 1]!) }); }
-  private since = 0;
+  private since = 0; private full = 0; private waited = 0;
   /** Who has the wheel of a vehicle in which somebody sits elsewhere: he himself, unless the rules have given it to a driver. And wherever they have put it, there he goes on. */
   private wheel(g: Guest): void {
     const c = g.p.vehicle as Car | null, same = c === g.car; if ((c && !(c as Any).take) || (same && (!c || (!c.driver === g.his && c.moved === g.moved)))) return; const put_ = same && c!.moved !== g.moved;
@@ -170,7 +170,13 @@ export class Host extends World {
       o.open = open; o.told = told; this.events.push([this.n, 'open', `u${n}`, open, told]);
     }
   }
-  private mirror(): void { const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now, this.look.from); this.mirrored = now; if (c !== undefined) this.events.push([this.n, 'state', c as Plain]); if (!this.look.full) this.lacks('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
+  /**
+   * What has changed in the game's state since it was told last. It waits while there is hardly any room, for where everybody is must get through whatever a game keeps in there; nothing is lost by that, the
+   * next word says all of it.
+   */
+  private mirror(): void {
+    if (this.letters < FLOW * 0.4) { this.full ||= this.n; if (this.n - this.full === 30 && ++this.waited > 2) this.lacks('its state changes faster than it can be told: players elsewhere get it late. Keep in it what they need, and let show() work out what follows from that.'); return; } this.full = 0;
+    const now = this.look.take(this.state); if (now === undefined) return; const c = changes(this.mirrored, now, this.look.from); this.mirrored = now; if (c !== undefined) for (const p of parts(c, 6000)) this.events.push([this.n, 'state', p as Plain]); if (!this.look.full) this.lacks('its state holds more than 3000 objects: players elsewhere get only a part of it.'); }
   /** What is his to say, or what he alone has: where he looks, fear and breath, the lamp in his hand. The rules may change it all the same. */
   private own({ p }: Guest): Guest['own'] { const t = p.torch, rides = !!p.vehicle; return { fear: p.fear, tired: p.tired, stamina: p.stamina, on: t.on ? 1 : 0, battery: t.battery, drain: t.drain, at: t.at ?? null, pitch: rides ? 0 : p.pitch, heading: rides ? 0 : p.heading, carry: p.carry.join() }; }
   private order(g: Guest): void {

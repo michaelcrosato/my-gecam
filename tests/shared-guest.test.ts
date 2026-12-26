@@ -37,6 +37,15 @@ describe('what a guest does, has and sees', () => {
     }
   });
 
+  test('a state in which much changes leaves room for where everybody is; one that cannot be told as fast as it changes comes late, whole, and its author hears of it', async () => {
+    for (const many of [200, 900]) {
+      const o = once(); let still = 0, seen = 0, last: any = null; const old: number[] = [], r = await share({ n: 2, play: 9, spec: { controls: 'walk', build(g: any) { g.player.walk(walk); return { birds: Array.from({ length: many }, () => ({ x: 0, y: 0, z: 0 })), at: 0, rest: false }; }, update(g: any, s: any) { if (g.time > 7) { s.rest = true; return; } s.at = g.time; s.birds.forEach((b: any, i: number) => { b.x = Math.sin(g.time + i) * 20; b.y = 5 + Math.sin(g.time * 2 + i); b.z = Math.cos(g.time + i) * 20; }); } },
+        each: (all, t) => { all[0]!.session.input.bot.vector('move', 0, 1); const p = all[1]!.run?.players[0].position; if (!p) return; if (t > 3 && t < 7 && last) { seen++; if (p.distanceTo(last) < 1e-4) still++; old.push(state(all[0]!).at - state(all[1]!).at); } last = p.clone(); o(t, 1, () => undefined); } });
+      sound(r); const [h, g] = r.copies as [Copy, Copy], late = old.reduce((a, b) => a + b, 0) / old.length; assert.ok(still < seen * 0.1, `${many}: he stands still in ${still} of ${seen} pictures`); assert.ok(late < (many > 500 ? 1.6 : 0.5), `${many}: the state is ${late.toFixed(2)} s old`); assert.ok(r.weights[0]! < 66000, `${r.weights[0]} letters a second`);
+      assert.ok(state(g).birds.every((b: any, i: number) => Math.abs(b.x - state(h).birds[i].x) < 0.01 && Math.abs(b.y - state(h).birds[i].y) < 0.01), `${many}: not all of it has come`); assert.equal(h.world.missed.size > 0, many > 500, `${[...h.world.missed]}`);
+    }
+  });
+
   test('a goal that is the place of a thing moves no thing, a state that knows where somebody is does not hold him, and a table that is sorted is the same table for all', async () => {
     const far: number[] = [], stood = new Set<string>(), r = await share({ spec: { controls: 'walk', build(g: any) {
       g.player.walk({ ...walk, at: [0, 6] }); const signs = [[-6, -4], [6, -4], [0, -12]].map(([x, z]) => ({ done: false, thing: g.world.add(slab(x!, 0.5, z!, 0.5, 1, 0.5), { solid: false }) })), crews = g.players.map((p: any) => ({ p, points: 0, name: `crew ${p.n}` })), s: any = { signs, target: signs[0]!.thing.position, crews, first: crews[0], his: g.players[1].position };

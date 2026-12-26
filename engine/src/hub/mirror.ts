@@ -70,6 +70,12 @@ export function changes(was: Plain | undefined, now: Plain, from: WeakMap<object
   const c: Change = { ...(order ? { '@': order } : {}), ...(any ? { '~': inner } : {}), ...(shorter ? { '#': now.length } : {}), ...(gone.length ? { '-': gone } : {}) }; return list && !now.some(isObject) && JSON.stringify(c).length > JSON.stringify(now).length + 6 ? { '=': now } : c; // a list of numbers is often shorter as a whole
 }
 
+/** The same change in pieces of at most so many letters, one after the other: a message has an end. What cannot be divided, a new text as long as a book, stays as long as it is. */
+export function parts(c: Change, most: number): Change[] {
+  const size = (x: unknown): number => JSON.stringify(x).length; if (!isObject(c) || !('~' in c) || size(c) <= most) return [c]; const { '~': inner, ...first } = c as { '~': { [k: string]: Change } }, out: Change[] = []; let now: { [k: string]: Change } = {}, room = most;
+  for (const [k, d] of Object.entries(inner)) for (const e of parts(d, most - k.length - 12)) { const l = size(e) + k.length + 4; if (l > room || k in now) { if (Object.keys(now).length) out.push({ '~': now }); now = {}; room = most; } now[k] = e; room -= l; }
+  if (Object.keys(now).length) out.push({ '~': now }); if (Object.keys(first).length) out.unshift(first); return out; // rows first go to their places, and then they change
+}
 /**
  * Makes a state its copy's own, before anything is written into it. Everything in it is told under its name. So what stands there under two names gets an object for each, or one word would change both; and
  * a place that the engine keeps, where a thing stands or somebody is, gets a place of the state's own, or the word that something else is the goal now would move the thing itself. `kept`: those.
