@@ -200,6 +200,7 @@ def soften(s, p, steps=1450, many=MANY):
     torch.set_num_threads(THREADS)
     from blobs import HAIR, MOUTH, Atlas, Blobs, Target, in_motion, scatter, sharpen
     a = Atlas(s, p)
+    hard = helmeted(s, a)
     say('   parts: ' + ', '.join(f'{n} {(a.part == k).mean():.0%}' for k, n in enumerate(('clothes', 'face', 'hair', 'mouth', 'lid', 'hand', 'skin', 'shoes')) if (a.part == k).any()))
     tri = s.place[s.I]
     inside = (a.part[tri] == MOUTH).sum(1) >= 2
@@ -231,7 +232,7 @@ def soften(s, p, steps=1450, many=MANY):
     N = N[born]
     look = unit(np.where((look * N).sum(1, keepdims=True) < 0.1, N, look))
     out = dict(x=x, S=S, alpha=alpha, color=color, normal=look, rough=rough, W=W, part=part)
-    more = [out, *mouth(s, p, a, inside), *lids(s, p, a)]
+    more = [out] if hard else [out, *mouth(s, p, a, inside), *lids(s, p, a)]
     return {k: np.concatenate([m[k] for m in more]) for k in out}, a
 
 
@@ -240,6 +241,20 @@ def discs(x, n, size, color, W, part, rough, alpha=0.95):
     size = np.broadcast_to(size, len(x))[:, None, None]
     S = size ** 2 * (np.eye(3) - n[:, :, None] * n[:, None]) + (0.2 * size) ** 2 * n[:, :, None] * n[:, None]
     return dict(x=x, S=S, alpha=np.broadcast_to(alpha, len(x)).astype(float), color=np.clip(color, 0, 1), normal=n, rough=np.broadcast_to(rough, len(x)).astype(float), W=W, part=np.broadcast_to(part, len(x)).astype(int))
+
+
+def helmeted(s, a):
+    """whether something hard lies before the mouth: the chin of a closed helmet. Then nothing of the face moves, or the jaw would come out below it when he speaks"""
+    J = s.body.J
+    c = Camera(0, 180, 130, 2000, middle=(s.joints[J['lipTop']] + s.joints[J['lipBottom']]) / 2)
+    y, x = np.mgrid[0:c.h, 0:c.w]
+    here = s.seen(c)[0][np.hypot((x - c.w / 2) / 2, y - c.h / 2) < 13]
+    if not (here >= 0).any() or np.mean(a.name[s.place[s.I[here[here >= 0], 0]]] == 'gear') < 0.5:
+        return False
+    face = [k for n, k in J.items() if n == 'jaw' or k >= J['lipBottom']]
+    a.W[:, J['head']] += a.W[:, face].sum(1)
+    a.W[:, face] = 0
+    return True
 
 
 def mouth(s, p, a, inside, flesh=460, teeth=80):
@@ -255,11 +270,7 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
         return []
     step = (s.X - X)[ring].mean(0)
     front = Camera(0, 360, 260, 4000, middle=lip + step)
-    face, _, depth = s.seen(front)
-    y, x = np.mgrid[0:front.h, 0:front.w]
-    here = face[np.hypot((x - front.w / 2) / 2, y - front.h / 2) < 26]  # the lips and what lies round them
-    if np.mean(a.name[s.place[s.I[here[here >= 0], 0]]] == 'head') < 0.5:  # a helmet or a scarf before it: when he speaks his teeth would come out below
-        return []
+    depth = s.seen(front)[2]
     depth = cv2.medianBlur(cv2.medianBlur(np.where(np.isfinite(depth), depth, front.far).astype(np.float32), 5), 5)  # without the slit between the lips
     skin = lambda x: front.eye[2] - depth[tuple(np.clip(front(x)[:, k].astype(int), 0, m - 1) for k, m in ((1, front.h), (0, front.w)))]
     # how far the upper lip comes down when the mouth is open
