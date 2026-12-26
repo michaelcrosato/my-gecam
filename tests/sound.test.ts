@@ -172,6 +172,15 @@ describe('g.sound', () => {
     const [quiet, none] = tape((p) => p.stop()); assert.ok(none < quiet * 1.5, `silent at once: ${none} against ${quiet}`); const far = tape((p) => p.stop(0.7), -60); assert.ok(far[2] > far[0] * 2, `also when it is still on its way: ${far}`); const { s, run } = make(), p = s.play('hum', { at: [0, -2], loop: true }); p.stop(0.7); run(0.1); assert.equal(p.done, true);
   });
   test('nearer is louder, and the same run gives the same loudness', () => { const at = (z: number) => { const { s, run } = make(); s.play('hum', { at: [0, z], loop: true }); run(1); return s.level2; }; near(at(-4) - at(-16), 12, 1.5, 'four times as far'); assert.equal(at(-7), at(-7)); });
+  test('on a divided screen a sound is heard by the microphone it is nearest to: as loud as for whoever stands there alone, and on that side', () => {
+    const at = (x: number, z: number, second: boolean) => {
+      const { g, s, run } = make(), other = { position: V(60, 1.6, 0), quaternion: new THREE.Quaternion(), holder: null }; if (second) { g.present = [g.player, { ...g.player }]; g.looks = [{ cam: g.cam }, { cam: other }]; }
+      s.listen(); s.play('hum', { at: [x, z], loop: true, gain: 30 }); run(1.5); const h = s.heard(), side = (k: number) => rms(h.pcm.filter((_: number, i: number) => i % 2 === k), h.rate * 0.5, h.rate * 1.4); return { level: s.level2, left: dB(side(0)), right: dB(side(1)) };
+    };
+    const alone = at(5, -1, false), first = at(5, -1, true), there = at(65, -1, true), between = at(30, -1, true), far = at(65, -1, false); assert.ok(alone.right > alone.left + 1, `alone it is on the right: ${alone.left} ${alone.right}`);
+    for (const [what, x] of [['beside the first', first], ['beside the other one', there]] as const) { near(x.level, alone.level, 0.3, what); near(x.right - x.left, alone.right - alone.left, 0.5, `${what}, sides`); }
+    assert.ok(between.level < alone.level - 12, 'half way it is far from both'); assert.ok(there.level > far.level + 15, 'one microphone alone hears little of it');
+  });
   test('a line without a recording still takes its time, moves the lips and is written down', () => { const { g, s, run } = make(), l = s.speak('Is anybody out there? Hello?', { voice: 'man_gravel', at: { position: V(1, 1.6, -2) } }); assert.ok(l.seconds > 1 && l.seconds < 4); let top = 0; for (let i = 0; i < 60; i++) { run(1 / 60); top = Math.max(top, l.level); } assert.ok(top > 0.4 && top <= 1, `level ${top}`); run(l.seconds); assert.equal(l.done, true); assert.equal(l.level, 0); assert.deepEqual(g.said, ['Is anybody out there? Hello?']); const w = s.wanted(); assert.equal(w.lines[0].voice, 'man_gravel'); assert.match(g.journal[0], /says man_gravel/); });
   test('the opening line is heard from its first word, also from the next room', () => {
     const { g, s, run } = make({ meadow: { id: 'meadow', kind: 'sound', data: { spl: 46, pa: 0.03, loop: [0.1, 1.1] } }, amb_yard: { id: 'amb_yard', kind: 'ambience', needs: ['meadow'], data: { where: 'out', layers: [['meadow', 1]] } } }); const has = g.assets.has; g.assets.has = (id: string) => id === 'amb_yard' || has(id); s.ambience('yard');

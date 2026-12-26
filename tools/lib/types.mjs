@@ -23,7 +23,7 @@ function publicOf([file, name, as, only, not = []]) {
 const PARTS = {
   'place/buildings': [['Built'], 'place/buildings'], 'place/nature': [['Built'], 'place/nature'], 'place/roads': [['Built', 'Route'], 'place/roads'],
   people: [['PeoplePart', 'Person', 'Mood'], 'people'], vehicles: [['VehiclesPart', 'Vehicle', 'Driver', 'Controls', 'Route'], 'vehicles', /aircraft|flight/], 'vehicles/flight': [['Vehicle'], 'vehicles', /^(?!.*(aircraft|flight))/],
-  'people/conflict': [[], 'people'],
+  'people/conflict': [[], 'people'], 'core/together': [['PlayerPart', 'Play', 'Ending', 'Placed'], 'core/together'],
   action: [['PlayerPart', 'WeaponsPart', 'FxPart', 'Effect'], 'action'], camera: [['CamPart', 'Inset'], 'camera'], light: [['SkyPart', 'LightPart', 'Weather'], 'light'], sound: [['SoundPart', 'Playing'], 'sound'], ui: [['UiPart'], 'ui'],
   input: [['InputPart', 'OwnActions', 'Pad'], 'input'], world: [['WorldPart', 'PropsPart', 'Collider', 'Body', 'Hit', 'Surface', 'Area', 'Place', 'Facing', 'Target', 'Done'], 'world'], core: [['Game', 'GameSpec', 'Pad', 'Results'], 'core'], engine: [[], 'core'],
 };
@@ -97,7 +97,7 @@ export function callOf(part, name) {
 }
 
 /** Name of each part's help page, as one types it. */
-const PAGES = { core: 'game', 'place/buildings': 'buildings', 'place/nature': 'nature', 'place/roads': 'roads', people: 'people', 'people/conflict': 'conflict', vehicles: 'vehicles', 'vehicles/flight': 'flight', action: 'action', camera: 'camera', light: 'light', sound: 'sound', ui: 'ui', input: 'input', world: 'world' };
+const PAGES = { core: 'game', 'core/together': 'together', 'place/buildings': 'buildings', 'place/nature': 'nature', 'place/roads': 'roads', people: 'people', 'people/conflict': 'conflict', vehicles: 'vehicles', 'vehicles/flight': 'flight', action: 'action', camera: 'camera', light: 'light', sound: 'sound', ui: 'ui', input: 'input', world: 'world' };
 /** A word that is no part: what is called that, in whichever part, and the lines of the help pages that use it. */
 export function mentions(word) {
   const calls = new Map(), lines = [], name = word.replace(/[^\w.]/g, '');

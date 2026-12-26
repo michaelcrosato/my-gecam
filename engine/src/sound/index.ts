@@ -147,8 +147,8 @@ export class Sound implements SoundPart {
    */
   private readonly ears: Ear[] = [];
   private from = 0;
-  private hearers(dt: number): void {
-    const all = looksOf(this.g).slice(0, playersOf(this.g).length), { ears } = this; if (all.length < 2) { ears.length = 0; return; } ears.length = Math.min(ears.length, all.length); void dt;
+  private hearers(): void {
+    const all = looksOf(this.g).slice(0, playersOf(this.g).length), { ears } = this; if (all.length < 2) { ears.length = 0; return; } ears.length = Math.min(ears.length, all.length);
     all.forEach(({ cam }, i) => {
       const e = (ears[i] ??= { at: new Vector3(), front: new Vector3(), right: new Vector3(), inside: null, cabin: 0 }); if (!i) { e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin; return; }
       this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion); this.cabin = e.cabin; this.cabinOf(); e.at.copy(this.ear); e.front.copy(this.front); e.right.copy(this.right); e.inside = this.inside; e.cabin = this.cabin;
@@ -368,7 +368,7 @@ export class Sound implements SoundPart {
     this.ear.copy(cam.position); this.front.set(0, 0, -1).applyQuaternion(cam.quaternion); this.right.set(1, 0, 0).applyQuaternion(cam.quaternion);
     const moved = this.ear.distanceTo(this.earWas), cut = moved > 8 || cam.holder !== this.holder, speed = cut ? 0 : moved / dt; this.going += (Math.min(9, speed) - this.going) * 0.05; this.earWas.copy(this.ear); this.holder = cam.holder;
     if (cut) { this.room.reset(); this.carrier = [cam.holder?.on, ...[g.player, ...playersOf(g)].flatMap((p: any) => [p.person ?? p.double, (p.person ?? p.double)?.object])].filter(Boolean); for (const s of this.sources) { s.away = -1; s.look = 0; s.checked = false; } }
-    this.cabinOf(); this.hearers(dt); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
+    this.cabinOf(); this.hearers(); this.room.step(g.world, this.ear, this.carrier); this.ways.step(dt);
     this.weather(dt); this.body(dt); this.chest(dt); this.handle();
     if ((this.felt -= dt) <= 0) { this.felt = 8; this.surfaces(); this.census(); }
 

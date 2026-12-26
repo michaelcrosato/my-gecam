@@ -1,0 +1,120 @@
+import { type Game, type Pad, type PlayerPart, write } from 'gecam';
+
+/**
+ * Two lipstick cameras, two tapes, one night: the other player is the rival. The same road, the same rules: the gap decides, and it gets smaller. Three stretches, and whoever
+ * wins two of them has the night.
+ */
+const STRETCHES = [
+  { at: 300, clock: '00:43', weather: 'hazy', perKm: 5 }, { at: 5150, clock: '02:25', weather: 'rain', perKm: 5.5 }, { at: 13000, clock: '04:07', weather: 'broken', perKm: 6 },
+] as const;
+const PAINT = ['#a3161c', '#1d3f95'];
+
+type Vehicle = ReturnType<Game['vehicles']['add']>;
+interface One { p: PlayerPart; car: Vehicle; ready: boolean; nerve: number; top: number; close: number; won: number; lastHit: number; slow: number; passed: Map<unknown, number>; told: Set<string> }
+export interface Night { one: One[]; stretch: number; phase: 'ready' | 'duel' | 'cut' | 'over'; began: number; result: { by: One; why: string; line: string; other: string } | null; gap(i: number): number; limit(): number; patrol: Vehicle; route: any; flow: { cars: Vehicle[]; stop(): void } | null; once(o: One, id: string, text: string): void }
+
+export function build(g: Game): Night {
+  const road = g.place.expressway({ km: 20, seed: 4, bends: 'sweeping', tunnels: 3 }), route = road.route;
+  const spot = (d: number, lane: number) => { const p = route.at(d, road.lane(lane)); return { at: p.point, facing: p.heading }; }, along = (c: { position: any }): number => route.nearest(c.position).distance;
+  const away = () => { const r = road.ramps[3 % road.ramps.length]!.route, p = r.at(r.length - 40, 0); return { at: p.point, facing: p.heading }; };
+  g.vehicles.help = 'easy';
+  const made = (i: number): Vehicle => { const c = g.vehicles.add('coupe_jp', { ...spot(STRETCHES[0].at, i + 1), color: PAINT[i % 2]!, kmh: 110, tune: { power: 1.95, grip: 1.08, brakes: 1.2, steer: 0.85 }, cabin: { color: '#070708', shine: 0.7 }, sleeves: i ? '#2a2f38' : '#1d2430', name: g.players[i]!.name }); c.fragile = 0.5; return c; };
+  const patrol = g.vehicles.add('police_jp', { ...away(), tune: { power: 1.9, grip: 1.05 } }), lorries: Vehicle[] = [];
+
+  const s: Night = {
+    one: g.players.map((p, i) => ({ p, car: made(i), ready: false, nerve: 1, top: 0, close: 0, won: 0, lastHit: -9, slow: 0, passed: new Map(), told: new Set() })),
+    stretch: 0, phase: 'cut', began: 0, result: null, patrol, route, flow: null,
+    /** Metres in front of the other one; below 0 he leads. */
+    gap: (i) => ((along(s.one[i]!.car) - along(s.one[1 - i]!.car) + route.length * 1.5) % route.length) - route.length / 2,
+    /** The gap that decides: 200 m at first, 30 m after two minutes. */
+    limit: () => (s.phase === 'duel' ? Math.max(30, 200 - Math.max(0, g.time - s.began - 15) * 1.7) : 200),
+    once(o, id, text) { if (!o.told.has(id)) { o.told.add(id); g.as(o.p, () => g.ui.tell(text, { seconds: 5 })); } },
+  };
+  const me = (): One => s.one[g.player.n - 1]!, rolls = (): boolean => s.phase === 'ready' || s.phase === 'duel';
+  for (const o of s.one) { o.p.drive(o.car); o.p.cam.views(o.car, ['driver', 'shoulder', 'bonnet']); o.p.cam.stamp('camcorder'); o.p.cam.exposure = -0.3; }
+  g.sound.ambience('highway', { gain: 0.3 }); g.sky.glow = 0.15; g.sky.moonlight = 5;
+  g.vehicles.traffic(road.opposite, { perKm: 6, kmh: 95, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] });
+
+  // Each has these on his own tape, and reads his own numbers there.
+  g.ui.gauge('nerve', () => (rolls() ? `${Math.round(me().nerve * 100)}%` : null), { label: 'NERVE', warn: () => me().nerve < 0.35, flash: 3 });
+  g.ui.gauge('speed', () => (rolls() ? `${Math.round(me().car.kmh)}` : null), { label: 'KM/H' });
+  g.ui.draw((c, _time, pic) => {                             // the two cars on a line, and the gap that decides at either end
+    if (s.phase !== 'duel') return;
+    const i = g.player.n - 1, gap = s.gap(i), limit = s.limit(), x0 = pic.width / 2, half = Math.min(110, pic.width * 0.2), y = pic.top + 34, x = x0 + half * Math.max(-1, Math.min(1, gap / limit)), hot = Math.abs(gap) > limit * 0.7;
+    write(c, `${gap >= 0 ? '+' : ''}${Math.round(gap)} m`, x0, y - 16, { size: 28, face: 'race', align: 'center', color: gap >= 0 ? '#ffe23a' : '#ff5a3c' });
+    c.fillStyle = 'rgba(0,0,0,.55)'; c.fillRect(x0 - half - 4, y - 8, half * 2 + 8, 16); c.fillStyle = '#ff5a3c'; c.fillRect(x0 - half, y - 3, half, 6); c.fillStyle = '#ffe23a'; c.fillRect(x0, y - 3, half, 6); c.fillStyle = '#fff'; c.fillRect(x0 - 2, y - 8, 4, 16);
+    if (!hot || g.time % 0.4 < 0.25) { c.fillStyle = '#000'; c.fillRect(x - 8, y - 11, 16, 22); c.fillStyle = '#fff'; c.fillRect(x - 5, y - 8, 10, 16); }
+    write(c, `GOAL ${Math.round(limit)} m`, x0, y + 30, { size: 22, face: 'race', align: 'center', color: '#ffffff' });
+  }, { every: 0.1, whole: true });
+
+  const ogawa = (text: string, loud = false): void => void g.sound.speak(text, { voice: 'man_japanese', radio: true, name: 'Ogawa', loud }), first = (): One => (s.gap(0) >= 0 ? s.one[0]! : s.one[1]!);
+  /** From there on, the first 60 metres without a car in them. */
+  const empty = (at: number): number => { const taken = [...(s.flow?.cars ?? []), ...lorries].map(along); for (let i = 0; i < 12 && taken.some((d) => Math.abs(d - (at % route.length)) < 30); i++) at += 35; return at; };
+  const twoLorries = (): void => {                          // side by side, one lane left, in front of whoever leads
+    if (patrol.siren) return; const at = empty(along(first().car) + 800);
+    for (const i of [0, 1]) { const p = spot(at + i * 4, i), t = (lorries[i] ??= g.vehicles.add('truck_jp', { ...p, kmh: 80 })); t.place(p.at, p.facing, 22); t.driver ??= g.vehicles.follow(route, { kmh: 80, lane: i, overtake: false }); }
+    g.log('two lorries'); ogawa('Two lorries, side by side! Keep right!', true);
+  };
+  function* police() {                                      // hunts whoever is in front when he wakes up
+    const p = spot(empty(along(first().car) + 900), 0); patrol.parked = false; patrol.place(p.at, p.facing, 25); patrol.driver = g.vehicles.follow(route, { kmh: 85, lane: 0, overtake: false }); ogawa('Patrol car ahead! Do not slow down now!', true);
+    yield () => Math.abs(along(patrol) - along(first().car)) < 25; const prey = first(); patrol.siren = true; g.log('patrol car hunts', prey.p.name); g.ui.banner('PATROL CAR', { color: 'red', seconds: 2 }); s.once(prey, 'patrol', 'Stay above 100 km/h or he pulls you over.');
+    patrol.driver = g.vehicles.chase(prey.car, { distance: 18, help: 0.2, route }); const until = g.time + 45; yield () => s.phase !== 'duel' || along(prey.car) - along(patrol) > 260 || g.time > until;
+    if (s.phase === 'duel') { patrol.siren = false; patrol.driver = g.vehicles.follow(route, { kmh: 80, lane: 0, overtake: false }); g.log('patrol car gave up'); ogawa('The patrol car gave up. Go, go!'); }
+  }
+
+  g.run(function* () {
+    for (; s.stretch < 3; s.stretch++) {
+      const d = STRETCHES[s.stretch]!; s.flow?.stop(); s.result = null; s.phase = 'ready';
+      s.one.forEach((o, i) => o.p.cam.cut(() => {           // side by side, in the lanes that are left and right of each other
+        if (o.car.wrecked) { o.car.remove(); o.car = made(i); o.p.drive(o.car); o.p.cam.views(o.car, ['driver', 'shoulder', 'bonnet']); }
+        const p = spot(d.at, 1 + ((i + s.stretch) % 2)); o.car.driver = null; o.car.parked = false; o.car.place(p.at, p.facing, 115 / 3.6); Object.assign(o, { ready: false, nerve: 1, slow: 0 }); o.passed.clear(); o.p.cam.mount(o.car, 'driver');
+      }));
+      { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
+      g.sky.time = d.clock; g.sky.change(d.weather, 0); s.flow = g.vehicles.traffic(route, { perKm: d.perKm, kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] }) as unknown as Night['flow'];
+      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 4 }); } g.ui.goal('Flash your lights when you are ready: {headlights}'); if (s.stretch === 0) for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
+
+      const late = g.time + 14; yield () => s.one.every((o) => o.ready) || g.time > late;
+      s.phase = 'duel'; s.began = g.time; g.log('duel', s.stretch + 1); g.ui.goal('Open the gap'); g.ui.banner('DUEL', { color: 'yellow', seconds: 1.6 }); g.sound.music('music_race_video', { gain: 0.3 });
+      const events = g.run(function* () { yield 16; if (s.stretch === 2) g.run(police); else twoLorries(); yield 24; for (;;) { twoLorries(); for (const o of s.one) s.once(o, 'limit', 'The gap that decides is getting smaller.'); yield 28; } });
+      yield () => s.result !== null; events.stop(); g.sound.music(null);
+      const { by, why, line, other } = s.result!; by.won++; g.log(`WON duel ${s.stretch + 1}: ${by.p.name}`, why, `after ${Math.round(g.time - s.began)} s`);
+      for (const o of s.one) { g.as(o.p, () => { g.ui.goal(null); g.ui.caption(o === by ? 'WIN' : 'LOST', o === by ? line : other, { style: 'race', seconds: 5 }); }); o.car.limit = 999; if (!o.car.wrecked) o.car.driver = g.vehicles.follow(route, { kmh: 200, skill: 0.9 }); }
+      yield 5.5; if (by.won === 2) break; for (const o of s.one) o.p.cam.glitch(1, 0.6); yield 0.3;
+    }
+    s.phase = 'over'; const [a, b] = s.one as [One, One], w = a.won > b.won ? a : b, l = w === a ? b : a;
+    g.end({ winner: w.p, scores: s.one.map((o) => o.won), lines: [`${w.won} to ${l.won} duels`, `${Math.round(w.top)} and ${Math.round(l.top)} km/h at the most`] });
+  });
+  return s;
+}
+
+export function update(g: Game, s: Night, dt: number): void {
+  if (s.phase !== 'ready' && s.phase !== 'duel') return; const duel = s.phase === 'duel';
+  s.one.forEach((o, i) => g.as(o.p, () => {
+    const { car } = o, gap = s.gap(i), other = s.one[1 - i]!, loses = (why: string, line: string): void => { if (s.result || !duel) return; s.phase = 'cut'; s.result = { by: other, why, line: why === 'gap' ? line : `${o.p.name} IS OUT`, other: why === 'gap' ? `${Math.round(-gap)} m BEHIND` : line }; };
+    o.top = Math.max(o.top, car.kmh);
+    if (!duel) { if (g.input.consume('headlights')) { o.ready = true; g.log('ready'); g.ui.tell('Ready', { seconds: 2 }); } }
+
+    // nerve: hits take it, close passes give it
+    const hit = car.contact.speed;
+    if (hit > 1.5 && g.time - o.lastHit > 0.6) { o.lastHit = g.time; o.nerve = Math.max(duel ? 0 : 0.2, o.nerve - Math.min(0.5, 0.04 + hit * (car.contact.car ? 0.022 : 0.013))); g.cam.glitch(Math.min(1, hit / 14), 0.3); g.log('hit', car.contact.surface, car.contact.car?.id ?? '', hit.toFixed(1), 'm/s'); }
+    if (hit > 27 || car.wrecked) { g.cam.shake(3); g.cam.glitch(1, 2.5); car.parked = true; if (duel) return loses('crash', 'THE CAR IS DONE'); }
+    if (car.kmh > 150 && s.flow) {
+      const h = (car.heading * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h);
+      for (const t of s.flow.cars) {
+        const dx = t.position.x - car.position.x, dz = t.position.z - car.position.z; if (Math.abs(dx * fx + dz * fz) > 3.5 || Math.abs(dx * fz - dz * fx) > (t.id === 'truck_jp' ? 3 : 2.75) || g.time - (o.passed.get(t) ?? -9) < 6 || car.speed - t.speed < 18) continue;
+        o.passed.set(t, g.time); g.after(0.3, () => { if (g.time - o.lastHit > 0.8) { o.close++; o.nerve = Math.min(1, o.nerve + 0.07); g.input.rumble({ weak: 0.6, seconds: 0.12 }); s.once(o, 'close', 'Close! That gives nerve back.'); } });
+      }
+    }
+    o.nerve = Math.min(1, o.nerve + dt * 0.006); if (o.nerve < 0.35) { s.once(o, 'nerve', 'Your nerve is going, your foot lifts. Drive clean.'); g.player.fear = 0.8; }
+    // Before it begins they stay beside each other: whoever is in front cannot go faster than that.
+    car.limit = !duel ? (gap > 3 ? 112 : 124) / 3.6 : o.nerve < 0.35 ? (190 + Math.max(0, o.nerve) * 200) / 3.6 : 999;
+
+    if (s.patrol.siren && duel) { const p = s.route.nearest(car.position).distance - s.route.nearest(s.patrol.position).distance; o.slow = car.kmh < 100 && p > -30 && p < 45 ? o.slow + dt : Math.max(0, o.slow - dt); if (o.slow > 1.2) g.ui.banner('TOO SLOW', { color: 'red', seconds: 1 }); if (o.slow > 4.5) return loses('patrol', 'PULLED OVER'); }
+    if (duel && gap < -s.limit()) loses('gap', `${Math.round(-gap)} m AHEAD`); else if (duel && o.nerve <= 0) loses('nerve', 'NO NERVE LEFT');
+  }));
+}
+
+/** Two of the same skill would never decide it: each has his good and his bad stretches. */
+export function autopilot(g: Game, s: Night, pad: Pad): void {
+  const n = g.player.n, mood = Math.sin(g.time * 0.11 + n * 2.1 + s.stretch) * 0.05; pad.drive(s.route, { kmh: s.phase === 'ready' ? 118 : 300, skill: Number(g.args[`skill${n}`] ?? 0.9) + mood }); if (s.phase === 'ready' && g.time % 3 > 1.2 + n * 0.4) pad.press('headlights');
+}

@@ -142,7 +142,7 @@ export class Buildings implements System {
   private sizeOf(o: Object3D): number { let n = 0; o.traverse((c) => { if ((c as any).isMesh) n++; }); return n; }
 
   /** Rooms in view: from the eye through every open door and window in turn, each narrowing what lies behind it. */
-  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>, view: View): void {
+  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>, view: View = this.g.engine.view): void {
     v.copy(eye); b.root.worldToLocal(v);
     const x = v.x, z = v.z, y = v.y, plan = b.plan, d = dir.clone().transformDirection(b.root.matrixWorld.clone().invert());
     let level = 0;

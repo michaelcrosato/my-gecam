@@ -333,7 +333,9 @@ export async function prepareVoices(gameDir, { stage, asked = null, say = consol
   const plain = files.map((f) => fs.readFileSync(f, 'utf8')).join('\n'); if (!/\.\s*(say|speak)\s*\(/.test(plain) && !fs.existsSync(index)) return { lines: 0, made: 0, ready: 0, missing: 0, notes: [] };
   const print = createHash('sha1').update('3' + plain).digest('hex').slice(0, 12), old = read(memo, { source: '', lines: [], cast: {} }), item = read(index, {}).lines ?? null, known = fresh ? {} : { ...(item?.data ?? {}) };
   if (!asked && (old.source !== print || fresh) && stage) {
-    const s = await stage(gameDir); try { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); asked = await s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); } finally { await s.close(); }
+    const s = await stage(gameDir), hear = async () => { await s.call('begin', true); let st, t = 0; do { st = await s.call('advance', 15, 0); t += 15; } while (t < seconds && !st.over); return s.page.eval(() => gecam.session.run.sound.wanted?.(gecam.session.state) ?? null); };
+    // Several who play together say things that nobody says alone, and there is somebody more to say them.
+    try { asked = await hear(); for (const way of (await s.call('ways')) ?? []) { await s.call('sit', way); const more = await hear(); if (more) asked = { lines: [...(asked?.lines ?? []), ...more.lines], cast: { ...more.cast, ...asked?.cast } }; } } finally { await s.close(); }
   }
   // Lines heard in earlier runs of the same source stay wanted: another run may take another turn.
   const heard = [...(asked?.lines ?? []), ...(old.source === print ? old.lines : [])], cast = { ...old.cast, ...(asked?.cast ?? {}) }, found = await wanted(files, heard, cast, loadIndex(gameDir)), { want, notes, whole, who, nobody } = found, file = (k) => path.join(dir, k + '.opus');
