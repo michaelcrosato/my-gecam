@@ -480,3 +480,9 @@ class Atlas:
         self.wish *= 1 + 1.5 * np.clip((0.024 - eyes) / 0.008, 0, 1) * (self.name != 'cloth')  # everybody looks at the eyes
         self.dense = np.clip(self.tear, 1, 2.5)  # so many more blobs, of the size they have elsewhere
         self.wish = self.wish * self.dense
+        # Much hair takes many blobs. Whatever is left, the face has a tenth of all: a thin one lets through what lies behind it.
+        tri = s.place[s.I]
+        room = np.linalg.norm(np.cross(s.X[tri[:, 1]] - s.X[tri[:, 0]], s.X[tri[:, 2]] - s.X[tri[:, 0]]), axis=1) * self.wish[tri].mean(1)
+        mine = room[(part[tri] == FACE).sum(1) >= 2].sum()
+        if 0 < mine < 0.1 * room.sum():
+            self.wish = np.where(part == FACE, self.wish * min((room.sum() - mine) / (9 * mine), 1.6), self.wish)

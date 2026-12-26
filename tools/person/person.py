@@ -260,7 +260,7 @@ def helmeted(s, a):
 def mouth(s, p, a, inside, flesh=460, teeth=80):
     """What one sees when it opens: a dark hole behind the lips and two pale rows in it. No photo looked in there, so the bending may have left it crooked: it is the
     mouth of the library's head as it was made, carried along with the lips."""
-    from blobs import MOUTH, ROUGH, SKIN, SPEAKING, moved, scatter
+    from blobs import FACE, MOUTH, ROUGH, SKIN, SPEAKING, moved, scatter
     if inside.sum() < 20:
         return []
     J, I, X, third = s.body.J, s.place[s.I], s.first, np.full((1, 3), 1 / 3)
@@ -319,6 +319,14 @@ def mouth(s, p, a, inside, flesh=460, teeth=80):
     # MOUTH shows only while the mouth is open. What lies deeper is always there: seen from half aside there is a slit between shut lips now and then, and it must not show the wall behind.
     kind = np.where(skin(x) - x[:, 2] > 0.008, SKIN, MOUTH)
     out = [discs(x[ok], n[ok], size[ok], color[ok], W[ok], kind[ok], ROUGH[MOUTH])]
+    # A second skin behind the first, which goes where the lips go: a face is a little thin here and there, and the dark hole shone through it like a beard.
+    at = s.X - lip - step
+    round_ = (a.part == FACE) & (np.linalg.norm(at / [1.4, 1, 1.5], axis=1) < 0.034) & (a.exposed > 0.1) & ((np.abs(at[:, 1]) > 0.0035) | (np.abs(at[:, 0]) > 0.026))
+    if round_[I].all(1).sum() > 20:
+        f, w, gap = scatter(s, np.ones(len(s.X)), 280, only=round_[I].all(1))
+        n = unit((s.normals()[I[f]] * w[..., None]).sum(1))
+        x = (s.X[I[f]] * w[..., None]).sum(1) - 0.003 * n
+        out.append(discs(x, n, np.minimum(0.8 * gap, 0.0038), 0.94 * p.at(I[f], w, face=f)[0], on_surface(s, a, f, w)[0], FACE, ROUGH[FACE]))
     # and darkness behind it all, or one looks through at the back of the head from inside
     bone = np.eye(len(J))
     x = lip + step + np.stack(np.meshgrid(np.linspace(-0.022, 0.022, 10), np.linspace(-0.022, 0.012, 8), [-0.034]), -1).reshape(-1, 3)
