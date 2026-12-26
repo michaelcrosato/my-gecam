@@ -133,7 +133,7 @@ export class World implements WorldPart {
 
   /** Did the last ray meet a face from behind? */
   private back = false;
-  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[]): Hit | null {
+  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], still = true): Hit | null {
     let best = max, found: Solid | null = null, mirrored = false;
     const normal = new Vector3(), test = (x: Solid) => {
       if (ignore && (ignore.includes(x.object) || ignore.includes(x.owner) || (x.owner.userData.vehicle && (ignore.includes(x.owner.userData.vehicle) || ignore.includes(x.owner.userData.vehicle.object))))) return;
@@ -143,7 +143,7 @@ export class World implements WorldPart {
       const e = x.toLocal.elements, k = Math.hypot(e[0] * dir.x + e[4] * dir.y + e[8] * dir.z, e[1] * dir.x + e[5] * dir.y + e[9] * dir.z, e[2] * dir.x + e[6] * dir.y + e[10] * dir.z);
       if (x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best * k, raw)) { best = raw.t / k; found = x; normal.set(raw.nx * e[0] + raw.ny * e[1] + raw.nz * e[2], raw.nx * e[4] + raw.ny * e[5] + raw.nz * e[6], raw.nx * e[8] + raw.ny * e[9] + raw.nz * e[10]).normalize(); mirrored = x.toWorld.determinant() < 0; }
     };
-    const t = this.tree();
+    const t = still ? this.tree() : undefined;
     if (t) {
       const f = t.f32, st = this.stack, ix = 1 / (dir.x || 1e-12), iy = 1 / (dir.y || 1e-12), iz = 1 / (dir.z || 1e-12);
       const enter = (k: number): number => {
@@ -185,6 +185,12 @@ export class World implements WorldPart {
   sees(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
     const dir = to.clone().sub(from), l = dir.length();
     return l < 0.05 || !this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+  }
+
+  /** Is anything between two places that is solid and can move: a car, a door? */
+  passing(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
+    const dir = to.clone().sub(from), l = dir.length();
+    return l > 0.05 && !!this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore, false);
   }
 
   /** The lowest floor with room to stand on; with `from`, the first floor below that height. */

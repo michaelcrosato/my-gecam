@@ -89,6 +89,13 @@ export default game({
     'It hears you run, and it comes to your light. When it is close: {light} lamp off, a few steps aside, hold {crouch}, wait.',
     'Never keep it in the picture. Look away.',
   ],
+  words: {
+    brief: 'A found-footage horror game: quiet, dry and frightening, without a single joke. October 1994, a wood in Maryland. The player is Sam, a young man with a camcorder who looks for his friends Nell (a woman) and Owen (a man). Sam only whispers to himself, in short, unfinished sentences. '
+      + 'Nell and Owen are never met: Nell has left handwritten notes, in a hurry, and Owen has whispered advice onto a tape. "It" is a tall creature that has no name and is never explained; it hears running and comes to light. '
+      + "Nell's sentence \"Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.\" is a recording that lures Sam: it comes over the radio and from a tape in exactly the same words, and he notices that it is the same. The messages to the player are plain orders.",
+    names: ['Sam', 'Nell', 'Owen', 'Elk Hollow', 'Maryland'],
+    notes: { Tape: 'Not a person: the voice comes from a tape that plays by itself', Radio: 'Not a person: the voice comes from a radio that lies on the ground', twigs: 'on a map: a clearing full of figures made of twigs', shack: 'on a map: a hut of boards' },
+  },
   actions: { nightShot: { type: 'button', pad: null, keys: null, label: 'Night shot' } },    // Hi8 had none before 1998
 
   // ---------------------------------------------------------------- with friends on 52in1, and on its title screen
@@ -149,8 +156,8 @@ export default game({
     car.indicator = 'both';
 
     // ---- reflectors
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4a36, roughness: 0.9 }), tape = new THREE.MeshStandardMaterial({ color: 0xd8662a, roughness: 0.4 });
-    tape.userData.surface = { retro: 1 };
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4a36, roughness: 0.9 }), tape = new THREE.MeshStandardMaterial({ color: 0x643302, roughness: 0.15 });
+    tape.userData.surface = { retro: 0.09 }; // a good one burns out white in the lamp, and it is the colour that shows the way: dark tape that is just brighter than white is most orange
     const posts: any[] = [], bands: any[] = [];
     let gap = 0, side = 1;
     for (let i = 1; i < PATH.length; i++) {
@@ -158,7 +165,7 @@ export default game({
       for (let d = 9 - gap; d < len; d += 9) {
         const x = ax + dx * d - dz * 1.25 * side, z = az + dz * d + dx * 1.25 * side, y = woods.height(x, z), turn = Math.atan2(dx, dz);
         side = -side;
-        posts.push({ at: [x, y + 0.42, z], size: [0.035, 0.95, 0.03], turn }); bands.push({ at: [x, y + 0.8, z], size: [0.07, 0.13, 0.05], turn });
+        posts.push({ at: [x, y + 0.42, z], size: [0.035, 0.95, 0.03], turn }); bands.push({ at: [x, y + 0.8, z], size: [0.08, 0.16, 0.05], turn });
       }
       gap = (gap + len) % 9;
     }

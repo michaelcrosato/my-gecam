@@ -4,6 +4,15 @@
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
 `station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
 
+**Words** Write plain English everywhere, whole sentences, numbers and names in `${}`: `` `${n} of 5 found` ``. The game stays in English; the tools collect its texts into a list in the finished page, for whoever
+translates it one day. They cannot know what `words` in game() tells: `words: { brief: 'what the game is, its tone, who talks and how, the player a man or a woman, jokes explained', names: ['Owen', 'Elk Hollow'],
+notes: { Strike: 'a button: he hits' } }`. `./gecam check` says what is missing and where; `shot`, `play` and `screens` with `--lang en-XA` show every word that is in the list with accents. Two things that are counted
+are two texts, or stand with a comma between them. For a correct plural or a line for none:
+```ts
+g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left', other: '{count} reels left' }, { count: n }));   // plain English, goes wherever a text goes
+g.clock(16 * 60 + 35)                    // '4:35 PM', and on the screen every language shows it its own way
+```
+
 **Time**
 ```ts
 g.time                                   // seconds since the run began; stands still while paused
@@ -23,10 +32,21 @@ step: a flag that others look at ("a scene is on") is set before the call, not i
 own, so that a change here does not change everything there. The same seed gives the same run.
 
 **Ending** `g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: ['3 of 5 found'], score: 1200 })`; once is enough, later calls do nothing. `g.over` holds it.
-`g.checkpoint('Moose Bar', { strip: 2 })` offers "From Moose Bar" after a loss; in that run `g.from` is `{ strip: 2 }`, otherwise null: read it at the start of `build`.
+`g.checkpoint('Moose Bar', { strip: 2 })` offers "From Moose Bar" after a loss, and "Go on from Moose Bar" on the title when the page is opened again before he has won; in that run `g.from` is `{ strip: 2 }`, otherwise null: read it at the start of `build`.
 
-**Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
+**Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values; one of another kind than you ask with counts as none. The first build writes `games/<name>/id`: what players have kept hangs on it, so it stays with the game. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
 (show the hints), `g.seed` this run's number.
+
+**How it was made**, for the credits: `about: { source: 'The Turn of the Screw (1898)', plan, genre, perspective, art, animation, audio, online, testing, research, environment, model: 'Anthropic, Claude Opus 5.6', effort: 'high',
+feedback: { testing: ['...'], engine: ['...'], prompt: ['...'] } }`. Plain text; what is left out reads "Unknown". Day and technique the tool knows. "Added on import" is where whoever publishes the page writes time and cost.
+
+**For whoever tries it out** Name the four to eight numbers that decide how your game feels, and they are sliders in the pause menu's Dev mode, live while the game runs:
+```ts
+tune: { patience: [0.7, 0, 1, 'Its patience'], far: [24, 8, 60, 'Metres it walks', 2] },   // in game(): value, least, most, name (26 letters), step
+if (watched > g.tune.patience * 40) ...                  // read it where it is needed: a copy made in build counts only from the next try on, and the slider says so
+```
+`./gecam play games/x --tune patience=0.4` (shot, film, keys as well) moves the same ones. Dev mode has more by itself: pace, stamina, health, battery, moonlight and the car's strength, nothing that hurts or runs out, slow motion, single
+pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved.
 
 **For yourself** `g.log('door open', n)` appears in `play` and `shot` with its time. `g.args.scene` is what `--set scene=house` says: begin there, to look at a later part.
 `g.demo` is true on the title screen only (`shot --title` shows that run): start it where there is something to see. `g.auto` is true whenever the autopilot plays.

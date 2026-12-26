@@ -97,14 +97,16 @@ export class Recorder {
   meterIndex = -1;
   private lastExposure = 0;
   private gpu: Gpu;
+  /** Makes what has the size of the light passes, and what has that of the tape. */
   private anew: (fn: () => void) => void;
+  private tape: (fn: () => void) => void;
   private model: CameraModel;
   /** Pixels of the light passes, and how many a television would get: what is measured in pixels is measured there. */
   private size: readonly [number, number] = [0, 0];
   private tv: readonly [number, number];
 
   constructor(gpu: Gpu, model: CameraModel, tv: readonly [number, number], canvasFormat: GPUTextureFormat) {
-    this.gpu = gpu; this.anew = gpu.renewable();
+    this.gpu = gpu; this.anew = gpu.renewable(); this.tape = gpu.renewable();
     this.model = model; this.tv = tv;
     const d = gpu.device;
     const u = (this.u = {
@@ -136,19 +138,24 @@ export class Recorder {
     this.presentU = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
-  /** Makes everything that has the size of the picture: for the first time, or anew for another shape, and what was there goes back to the card. No shader is compiled for it, and the machine remembers what it knew. */
+  /**
+   * Makes everything that has the size of the picture: for the first time, or anew for another shape, and what was there goes back to the card. No shader is compiled for it, and the machine remembers what it knew.
+   * Where only the light changes, the tape runs on: its last pictures stay, and so does the sheet others write their titles on.
+   */
   resize(shape: Shape, size: readonly [number, number]): void {
-    const { gpu } = this, [rw, rh] = size, { samples, lines } = shape, T = (n: string, w: number, h: number, f: GPUTextureFormat = 'rgba16float') => (this.t[n] = gpu.texture(n, w, h, f)), tiles = [Math.ceil(rw / 20), Math.ceil(rh / 20)] as const;
-    this.shape = shape; this.size = size; this.presentBind = undefined;
+    const { gpu } = this, [rw, rh] = size, { samples, lines } = shape, T = (n: string, w: number, h: number, f: GPUTextureFormat = 'rgba16float') => (this.t[n] = gpu.texture(n, w, h, f)), tiles = [Math.ceil(rw / 20), Math.ceil(rh / 20)] as const, runs = !!this.picture && samples === this.shape.samples && lines === this.shape.lines;
+    this.shape = shape; this.size = size;
     this.anew(() => {
-      T('focused', rw, rh); T('shuttered', rw, rh); T('tilesA', ...tiles); T('tilesB', ...tiles);
+      T('focused', rw, rh); T('shuttered', rw, rh); T('tilesA', ...tiles); T('tilesB', ...tiles); let w = rw, h = rh; this.glare = []; this.glareUp = [];
+      for (let i = 0; i < SCATTER.length; i++) { w = Math.max(4, w >> 1); h = Math.max(3, h >> 1); this.glare.push(gpu.texture('glare' + i, w, h, 'rgba16float')); this.glareUp.push(gpu.texture('glareUp' + i, w, h, 'rgba16float')); }
+    });
+    if (runs) return; this.presentBind = undefined;
+    this.tape(() => {
       for (const n of ['photo', 'video', 'lag0', 'lag1', 'master', 'coded', 'ref0', 'ref1']) T(n, samples, lines);
       for (const n of ['field', 'play0', 'play1']) T(n, samples, lines / 2);
       this.picture = T('picture', samples, lines);
       this.titles = gpu.texture('titles', samples, lines, 'rgba8unorm', { usage: GPUTextureUsage.TEXTURE_BINDING | GPUTextureUsage.COPY_DST | GPUTextureUsage.RENDER_ATTACHMENT });
       this.columns = gpu.buffer('columns', samples * 16);
-      let w = rw, h = rh; this.glare = []; this.glareUp = [];
-      for (let i = 0; i < SCATTER.length; i++) { w = Math.max(4, w >> 1); h = Math.max(3, h >> 1); this.glare.push(gpu.texture('glare' + i, w, h, 'rgba16float')); this.glareUp.push(gpu.texture('glareUp' + i, w, h, 'rgba16float')); }
     });
     this.fresh = true; // nothing has been recorded in this shape yet
   }
@@ -226,7 +233,7 @@ export class Recorder {
     const e0 = sensor.electrons / gain, lagA = this.flip ? t.lag0 : t.lag1, lagB = this.flip ? t.lag1 : t.lag0;
     u.elec.set({
       balance: set.balance, frame: index, chips: sensor.chips, shot: 1 / e0, read: sensor.read / e0, well: Math.max(1.15, sensor.well / Math.sqrt(gain)), pattern: 0.0006 * gain, colorNoise: sensor.colorNoise,
-      night: this.night, smear: sensor.smear, dark: 0.00015 * gain, lag: fresh ? 0 : sensor.lag, comet: fresh ? 0 : sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation,
+      night: this.night, smear: sensor.smear, dark: 0.00015 * gain, lag: fresh ? 0 : sensor.lag, comet: fresh ? 0 : sensor.comet, knee: el.knee, kneeSlope: el.kneeSlope, whiteClip: el.whiteClip, pedestal: el.pedestal, gamma: el.gamma, saturation: el.saturation * (1 - el.dusk * Math.min(1, Math.max(0, (set.gain - 8) / 16))),
     }).upload();
     p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
     const parity = index & 1, tp = model.tape!;
@@ -270,7 +277,7 @@ export class Recorder {
     enc.copyBufferToBuffer(this.meterBuf, 0, b, 0, 32 * 24 * 32);
     const exposure = this.lastExposure;
     return async () => {
-      await b.mapAsync(GPUMapMode.READ);
+      try { await b.mapAsync(GPUMapMode.READ); } catch (e) { if ((e as Error).name === 'AbortError') return; throw e; } // this camera was taken away while its meter was still being read
       this.meterExposure = exposure; this.meterIndex = index;
       this.meter = new Float32Array(b.getMappedRange().slice(0));
       b.unmap();

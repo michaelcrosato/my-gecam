@@ -6,6 +6,8 @@ import type { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/
 import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
 import type { Shot } from './camera/shot.ts';
+import type { About } from './core/about.ts';
+import type { Tuned } from './core/dev.ts';
 import type { Random } from './core/random.ts';
 import type { Running, Sequence } from './core/script.ts';
 import type { Engine, System } from './engine.ts';
@@ -483,7 +485,7 @@ export interface UiPart extends System {
   targets(fn: (() => readonly Person[]) | null): void;
   /** Picks an option of the open question, as a player would. For autopilots. */
   answer(id: string): boolean;
-  /** Loudness of the player's voice, 0 to 1. Stays 0 unless the player turned the microphone on in the settings. */
+  /** Loudness of the player's voice, 0 to 1. Stays 0 unless he has allowed games the microphone in his 52in1 settings. */
   readonly voice: number;
 }
 
@@ -527,13 +529,18 @@ export interface Game {
   readonly rng: Random;
   /** True while the autopilot plays on the title screen (not in `play` and `shot`; `shot --title` shows that run). For a shorter way to something worth seeing. */
   readonly demo: boolean;
-  /** Nothing the engine decides hurts the player, and ammunition, battery and breath never run out: in the scenes of the title. What your game itself decides may ask for it: `if (caught && !g.cheat) g.end(...)`. */
-  readonly cheat: boolean;
+  /**
+   * `safe`: nothing the engine decides hurts the player. `endless`: ammunition, battery and breath never run out. Both in the scenes of the title, and either where whoever tries the game out has asked for it in
+   * the dev mode. What your game itself decides may ask: `if (caught && !g.cheat.safe) g.end(...)`.
+   */
+  readonly cheat: { readonly safe: boolean; readonly endless: boolean };
   /** True whenever the autopilot plays: title screen, `play`, tests. */
   readonly auto: boolean;
   /** Number of this run's chance, and how many runs this player has played before it since the game was opened (0 in the first). */
   readonly seed: number;
   readonly tries: number;
+  /** The numbers of `tune` in game({...}) as they are now, a tester may be moving them: read them where they are needed, do not copy them. */
+  readonly tune: Readonly<Record<string, number>>;
   /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
   readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
   /** What the command line set: `./gecam shot games/x --at 3 --set scene=house` gives `g.args.scene === 'house'`. For starting in the middle while you build; empty in the finished game. */
@@ -582,6 +589,13 @@ export interface Game {
   readonly challenge: string | null;
   /** Anything worth a line in the test report: g.log('found tape', n). */
   log(...what: unknown[]): void;
+  /**
+   * A sentence with a number or a name in it, where a template is not enough: plural forms and a line for none. `g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left',
+   * other: '{count} reels left' }, { count: n }))`. It is plain English and goes wherever a text goes; whoever translates the game gets one line with its forms.
+   */
+  line(text: string | { zero?: string; one: string; other: string }, values?: Record<string, string | number>): string;
+  /** A time of day as text, from minutes since midnight: `g.clock(995)` is '4:35 PM', and on the screen every language shows it its own way. */
+  clock(minutes: number): string;
 }
 /** Generated places. Each part of the world adds its generators here; `gecam help place` lists them all. */
 export interface PlacePart {}
@@ -635,6 +649,17 @@ export interface Pad extends Pick<VirtualSource, 'set' | 'press' | 'vector' | 'c
   flyTo(to: Place, o?: { height?: number; kmh?: number }): boolean;
 }
 
+/** What a translator who has never seen the game has to be told. Nobody translates it by itself: the game stays in English until its owner has it done. */
+export interface Words {
+  /** Some sentences: what the game is and its tone, who talks and how, whether the player is a man or a woman, and every joke with what is funny about it. */
+  brief: string;
+  /** Proper names of people, places and invented things, as they are written. Names made of ordinary words (The Dentist) are translated and stay off the list. */
+  names?: string[];
+  /** A word more about a text that says too little alone: { Strike: 'a button: he hits with the gun in his hand' }. A text the tools could not find gets into the list this way as well. */
+  notes?: Record<string, string>;
+  /** true where the play is the words themselves (a quiz, an anagram): such a game cannot be translated. */
+  wordPlay?: boolean;
+}
 // ------------------------------------------------------------------------------------------------ with others: 52in1.com
 /** What a game says of itself on 52in1.com. Only `about` is asked for; the rest is worked out from the game. */
 export interface HubSpec {
@@ -742,6 +767,20 @@ export interface GameSpec<S> {
   help?: string[];
   /** Who made what, besides the library (whose credits are added by themselves). */
   credits?: string[];
+  /** For whoever translates the game one day: what the texts alone do not say. The texts themselves are found by the tools. */
+  words?: Words;
+  /**
+   * The four to eight numbers that decide how the game feels, for whoever tries it out: sliders in the dev mode of the pause menu, `--tune patience=0.4` on the command line. Read them as
+   * `g.tune.patience` where they are needed: value, least, most, what it is called (26 letters), and the step if it is not to be the usual one.
+   */
+  tune?: Readonly<Record<string, Tuned>>;
+  /**
+   * How it was made, for the credits: what it is based on, how it looks and sounds, who built it, and what he says about the engine and his task. What is left out is "unknown" there; day and
+   * technique the tool knows by itself, and time and cost are written in by whoever publishes it.
+   */
+  about?: About;
+  /** Only for a page of your own, never for 52in1: the page opens a DualSense itself, over WebHID, when the player switches its extras on and the browser asks him. */
+  ownPad?: boolean;
   /**
    * How else it is played than alone, in the words of 52in1: where, how, how many. 'shared-world co-op 1-2, split-screen co-op 2, same-screen versus 2-4'. The title offers what goes on one
    * device, 52in1 what goes online; racing each other online (`parallel`, `ghost`) comes by itself.

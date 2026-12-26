@@ -1,7 +1,7 @@
 import type { PerspectiveCamera } from 'three/webgpu';
 import type { Bindable, ComputePass, Gpu } from '../gpu/gpu.ts';
 import type { GBuffer } from '../render/gbuffer.ts';
-import { MATERIAL_WGSL, type MaterialTable } from '../render/materials.ts';
+import { FLAG, MATERIAL_WGSL, type MaterialTable } from '../render/materials.ts';
 import { compose, type Defs } from './compose.ts';
 import { type LampList, MAX_LAMPS } from './lamps.ts';
 import { CLOUDS } from './clouds.ts';
@@ -82,6 +82,8 @@ const PREPARE = /* wgsl */ `
 @group(2) @binding(7) var oAlbedo: texture_storage_2d<rgba8unorm, write>;
 @group(2) @binding(8) var oMotion: texture_storage_2d<rgba32float, write>;
 @group(2) @binding(9) var oEmit: texture_storage_2d<rgba16float, write>;
+#include "material"
+@group(2) @binding(10) var pSurf: texture_2d<u32>;
 @group(2) @binding(12) var photo: texture_2d<f32>;
 @group(2) @binding(13) var veil: texture_2d<f32>;
 @group(2) @binding(14) var smp: sampler;
@@ -99,6 +101,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   if (m == 0u || z > 1e8) {
     let q = prevPixel(frame.pos.xyz + d * 1e5); let mv = q.xy - here - frame.jitter; let half = vec2f(textureDimensions(veil)); let v = textureSampleLevel(veil, smp, (vec2f(px) * 0.5 + 0.25) / half, 0.0); var L = seen(d, v);
     if (cu.disc.x > 0.0 && dot(d, cu.key.xyz) > cu.disc.w) { L += cu.disc.rgb * select(v.w * v.w * v.w, 1.0, frame.skyZ.x > 0.0); }
+    if (frame.skyH.x > 0.0 && dot(d, cu.key.xyz) > 0.93) { let h = frame.skyH; let r = acos(min(dot(d, cu.key.xyz), 1.0)); L += frame.sunE.xyz * (h.x / 6.2832 * ((1.0 - h.z) / (h.y * h.y) * exp(-r / h.y) + h.z / (h.w * h.w) * exp(-r / h.w) * smoothstep(0.93, 0.95, cos(r))) * v.w * v.w * v.w); }
     textureStore(oSurf, px, vec4u(0u)); textureStore(oAlbedo, px, vec4f(0.0)); textureStore(oMotion, px, vec4f(mv, 1.0, 1e6)); textureStore(oEmit, px, vec4f(min(L / frame.white, vec3f(6e4)), 0.0)); return;
   }
   let g = textureLoad(nNormal, px, 0); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let t = max(-n.z, 0.0); n.x += select(t, -t, n.x >= 0.0); n.y += select(t, -t, n.y >= 0.0); n = normalize(n);
@@ -112,7 +115,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   var s: Surface; let a = textureLoad(nAlbedo, px, 0); s.pos = frame.pos.xyz + P; s.dist = length(P); s.n = n; s.ng = ng; s.rough = a.a; s.metal = g.z; s.mat = m >> 20u;
   // Rain: water darkens what it soaks into and lies in the hollows of anything level, if the sky is open above.
   var col = a.rgb;
-  if (frame.fogDensity > 0.0 && n.y > -0.2 && !traceAny(s.pos + ng * 0.02, normalize(vec3f(0.05, 1.0, 0.03)), 0.0, 200.0, pcg(id.x + id.y * 4096u))) {
+  if (frame.fogDensity > 0.0 && n.y > -0.2 && (mats[s.mat].flags & ${FLAG.dry}u) == 0u && !traceAny(s.pos + ng * 0.02, normalize(vec3f(0.05, 1.0, 0.03)), 0.0, 200.0, pcg(id.x + id.y * 4096u))) {
     let w = frame.fogDensity; let level = smoothstep(0.86, 0.985, ng.y); let q = s.pos.xz; let pool = level * smoothstep(0.56, 0.7, blot(q * 0.55) * 0.65 + blot(q * 2.1) * 0.35 + 0.12 * w) * w;
     col *= mix(1.0, 0.52, w * (0.35 + 0.65 * max(n.y, 0.0))); s.rough = mix(s.rough, mix(0.34, 0.2, level), w * 0.8); s.rough = mix(s.rough, 0.045, pool);
     s.n = normalize(mix(n, mix(n, ng, 0.6), w * level)); s.n = normalize(mix(s.n, ng + vec3f(blot(q * 9.0 + frame.time * 1.7) - 0.5, 0.0, blot(q * 9.0 + 40.0 - frame.time * 1.9) - 0.5) * 0.03, pool)); col = mix(col, col * 0.6, pool);
@@ -124,7 +127,10 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
     if (k > 0.0 && slope > 0.0) { col = mix(col, vec3f(0.94), k); s.rough = mix(s.rough, 0.03, k); s.metal = mix(s.metal, 1.0, k); s.n = normalize(mix(s.n, vec3f(0.0, 1.0, 0.0), k)); s.ng = s.n; }
   }
   let v = textureLoad(nVel, px, 0).xy * vec2f(0.5, -0.5) * size; // motion in pixels, sub-pixel shift not included
-  let q = prevPixel(s.pos); let ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
+  // How far away this was in the last picture, as a share of now. Where the world stands still the camera's own way tells. What moves by itself, a cockpit that travels along,
+  // a car, somebody who runs, is as far away as the last picture says if that is the same thing, else as far as now: without this everything in a moving car forgot its light in every picture, and crawled.
+  let q = prevPixel(s.pos); var ratio = select(1.0, distance(s.pos, frame.ppos.xyz) / s.dist, q.z > 0.0);
+  if (distance(q.xy - here - frame.jitter, -v) > 0.35) { let was = bitcast<f32>(textureLoad(pSurf, clamp(vec2i(floor(here - v)), vec2i(0), vec2i(frame.size) - 1), 0).x); ratio = select(1.0, was / s.dist, abs(was - s.dist) < 0.02 * s.dist + 0.08); }
   textureStore(oSurf, px, packSurface(s)); textureStore(oAlbedo, px, vec4f(sqrt(col), 1.0)); textureStore(oMotion, px, vec4f(-v, ratio, z));
   textureStore(oEmit, px, vec4f(min(textureLoad(nGlow, px, 0).rgb / frame.white, vec3f(6e4)), 0.0));
 }`;
@@ -225,6 +231,7 @@ export class Lighting {
     files.frame = SKY_MAP + files.frame;
     files.head = files.slim = '#include "tracer"\n#include "frame"\n#include "gsurf"\n#include "surface"';
     files.lite = '#include "common"\n#include "frame"\n#include "gsurf"';
+    files.material = `${MATERIAL_WGSL}\n@group(1) @binding(1) var<storage, read> mats: array<Mat>;`;
     const base = this.defs(this.q); this.build = (source, defs = {}) => compose({ ...files, extra: source }, 'extra', { ...base, ...defs });
   }
   private compile(q: LightQuality): Record<string, ComputePass> {
@@ -241,7 +248,7 @@ export class Lighting {
     make('dir temporal', 'temporal', { CLAMP_R: 2, CLAMP_K: '1.2', MAXN: q.directFrames.toFixed(1) });
     make('gi temporal', 'temporal', { DIV: q.giDiv, CLAMP_R: 2, CLAMP_K: '1.5', MAXN: q.giFrames.toFixed(1) });
     for (let i = 0; i < q.directPasses; i++) make('dir wave ' + i, 'atrous', { KERNEL_R: 1, SIGMA_L: '2.5', NORMAL_POW: '64.0' }, { STEP: 1 << i });
-    for (let i = 0; i < q.giPasses; i++) make('gi wave ' + i, 'atrous', { DIV: q.giDiv, KERNEL_R: 2, SIGMA_L: '5.0', NORMAL_POW: '24.0' }, { STEP: 1 << i });
+    for (let i = 0; i < q.giPasses; i++) make('gi wave ' + i, 'atrous', { DIV: q.giDiv, KERNEL_R: 2, SIGMA_L: '5.0', NORMAL_POW: '24.0', NEAR: true }, { STEP: 1 << i });
     if (q.reflections) {
       make('reflections', 'reflect');
       make('refl temporal', 'temporal', { SPEC: true, CLAMP_R: 1, CLAMP_K: '1.5', MAXN: q.reflFrames.toFixed(1) });
@@ -322,7 +329,7 @@ export class Lighting {
     const k = sky.keyDir, E = sky.keyLux;
     fd.set([k.x, k.y, k.z, Math.tan(sky.keyRadius), E[0], E[1], E[2], E[1] > 0 ? 1 : 0], 44);
     for (let l = 0; l < 4; l++) { const s = this.lampCell * 2.5 ** l; for (let a = 0; a < 3; a++) fd[60 + l * 4 + a] = Math.floor(e[12 + a] / s) - [8, 4, 8][a]; fd[63 + l * 4] = s; }
-    fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows; fd[55] = f.heat ?? 0;
+    fd[52] = sky.backdrop?.nits ?? 0; fd[53] = (sky.backdrop?.heading ?? 0) / 360; fd[54] = lamps.windows; fd[55] = f.heat ?? 0; fd[56] = sky.halo; fd[57] = 0.012; fd[58] = 0.35; fd[59] = 0.055;
     fd[76] = this.cacheCell; fd[77] = this.cacheCell * 28; fd[78] = this.gpu.software ? (0.6 * tanY) / this.height : 6e-5; // .z: how far off a surface rays start, per metre from the camera. What a processor draws lies up to a quarter of a pixel off: 4 mm at 3 m in 136 lines
     fd[80] = c.near * c.far; fd[81] = c.near; fd[82] = c.far - c.near; fu[83] = lamps.flash ? 1 : 0;
     this.gpu.device.queue.writeBuffer(this.fb, 0, fd);

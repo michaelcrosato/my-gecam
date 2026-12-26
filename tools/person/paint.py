@@ -47,10 +47,9 @@ class Paint:
                 np.add.at(first, t[:, k], s.texture(np.arange(len(s.I)), b)[:, :3])
                 np.add.at(many, t[:, k], 1)
             self.lib = first / np.maximum(many, 1)[:, None]
-            lips = s.X - (s.joints[s.body.J['lipTop']] + s.joints[s.body.J['lipBottom']]) / 2
-            head = np.zeros(n, bool)
-            head[s.place[s.V['part'] == s.names.index('head')]] = True
-            self.throat = head & (np.abs(lips[:, 0]) < 0.03) & (np.abs(lips[:, 1]) < 0.02) & (lips[:, 2] < 0.003) & (lips[:, 2] > -0.07)
+            self.throat = np.zeros(n)
+            if hasattr(s, 'inner'):
+                self.throat[s.inner[0]] = s.inner[1]
             self.hair = np.zeros(n, bool)
             self.hair[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'hair'])]] = True
         self.W = self.two = None
@@ -135,8 +134,8 @@ class Paint:
 
     def lent(self, col, known, tone):
         """What the photos make of the library's colours is best asked where they saw the same stuff: a white band goes on white under the arm, though all round it is blue"""
-        sure = np.nonzero((known > 0.9) & (self.facing.max(0) > 0.45) & ~self.hair & ~self.throat)[0]
-        need = np.nonzero((known < 0.95) & ~self.hair & ~self.throat)[0]
+        sure = np.nonzero((known > 0.9) & (self.facing.max(0) > 0.45) & ~self.hair & (self.throat == 0))[0]
+        need = np.nonzero((known < 0.95) & ~self.hair & (self.throat == 0))[0]
         if len(sure) < 200 or not len(need):
             return tone
         sure = np.random.default_rng(2).choice(sure, min(len(sure), 3500), False)

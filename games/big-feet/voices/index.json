@@ -18,7 +18,6 @@
    "man.calm.170g0wjlxr": "man.calm.170g0wjlxr.opus",
    "man.calm.18pjlit78v": "man.calm.18pjlit78v.opus",
    "man.calm.19byhzq83a": "man.calm.19byhzq83a.opus",
-   "man.calm.1fm15tlpkl": "man.calm.1fm15tlpkl.opus",
    "man.calm.1jejpmlry5": "man.calm.1jejpmlry5.opus",
    "man.calm.1jwesjsyoc": "man.calm.1jwesjsyoc.opus",
    "man.calm.1lbsh858sx": "man.calm.1lbsh858sx.opus",
@@ -43,6 +42,7 @@
    "man.calm.9l6dsizkg": "man.calm.9l6dsizkg.opus",
    "man.calm.a2xforeul": "man.calm.a2xforeul.opus",
    "man.calm.ca49hxi55": "man.calm.ca49hxi55.opus",
+   "man.calm.cwryejm53": "man.calm.cwryejm53.opus",
    "man.calm.e3c2z9rfh": "man.calm.e3c2z9rfh.opus",
    "man.calm.g663ey96o": "man.calm.g663ey96o.opus",
    "man.calm.ghfix5hfn": "man.calm.ghfix5hfn.opus",
@@ -220,12 +220,6 @@
     "text": "I'm not cold. This is alertness.",
     "seconds": 2.69
    },
-   "man.calm.1fm15tlpkl": {
-    "voice": "man",
-    "how": "calm",
-    "text": "Everybody likes apples. That'sn't even a theory.",
-    "seconds": 2.75
-   },
    "man.calm.1jejpmlry5": {
     "voice": "man",
     "how": "calm",
@@ -369,6 +363,12 @@
     "how": "calm",
     "text": "That's a tooth mark. Or my truck. But probably a tooth.",
     "seconds": 3.46
+   },
+   "man.calm.cwryejm53": {
+    "voice": "man",
+    "how": "calm",
+    "text": "Everybody likes apples. That isn't even a theory.",
+    "seconds": 2.95
    },
    "man.calm.e3c2z9rfh": {
     "voice": "man",
@@ -954,7 +954,7 @@
     "seconds": 1.82
    }
   },
-  "bytes": 1131718,
+  "bytes": 1132466,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

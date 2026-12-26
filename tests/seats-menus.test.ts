@@ -41,6 +41,11 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await h.key('Escape'); await h.until('pause'); assert.equal(await waits(h), '', 'a key that two share says nothing about who it was'); await h.click('.pause [data-id=how]'); await h.see('.sheet.how'); assert.deepEqual(await texts(h, '.how h3'), ['RED', 'BLUE', 'YELLOW']); assert.ok((await h.eval(() => [...document.querySelectorAll('.how section')].map((e) => e.querySelector('.key')!.innerHTML))).every((t: string, i: number, all: string[]) => all.indexOf(t) === i), 'they all read the same keys'); await h.close();
   });
 
+  test('two at one keyboard need no controller: they read how to begin, and begin', async () => {
+    const h = await open(); await to(h, '2 to 4 players together, one screen'); await h.key('KeyW'); await h.key('ArrowUp'); assert.match(await hint(h), /Start with 2$/); assert.equal(await h.eval(() => document.querySelectorAll('.join .hint .glyph').length), 1); await h.key('Enter'); await h.until('play');
+    assert.deepEqual(await keys(h, 'KeyW'), [1]); assert.deepEqual(await keys(h, 'ArrowUp'), [2]); await h.close();
+  });
+
   test('a controller that is unplugged stops the game and says whose it is; another one may take its place', async () => {
     const h = await open(); await plug(h, 0, 1, 2); await to(h, '2 to 4 players together, one screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 1, 9); await h.until('play'); assert.deepEqual(await stick(h, 1), [2]);
     await h.p.gamepad.disconnect(1); await h.until('pause'); assert.match(await waits(h), /^BLUE: the controller is gone/); await plug(h, 1); await h.becomes(() => waits(h), 'BLUE has a controller again.'); await press(h, 0, 0); await h.until('play'); assert.deepEqual(await stick(h, 1), [2]);
@@ -54,6 +59,21 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     const h = await open(); await plug(h, 0); await to(h, '2 to 4 players together, one screen'); await h.key('KeyW'); await press(h, 0, 0); await press(h, 0, 0); await h.until('play'); await h.eval(() => void dispatchEvent(new Event('blur'))); await h.until('pause'); assert.equal(await waits(h), ''); await h.key('Enter'); await h.until('play'); await h.beat(30); assert.equal(await h.phase(), 'play'); await h.close();
   });
 
+  test('what the game tells them stands in the picture: in each part with the buttons of whoever sits there, on one screen with the name of each', async () => {
+    /** Offers everybody something in every step, and tells each of them something. Then what is written where: whose name, which words, which buttons. */
+    const said = async (h: Hands) => {
+      await h.eval(() => { const g = (globalThis as any).__gecamSession.run, step = g.engine.step.bind(g.engine); g.engine.step = () => { for (const p of g.players) g.as(p, () => g.ui.offer('interact', p.n > 1 ? 'Open the tin' : 'Take the chair')); step(); }; for (const p of g.players) g.as(p, () => g.ui.tell(`Tip ${p.n}: {interact} works here`, { seconds: 60 })); });
+      const at = () => h.eval(() => { const g = (globalThis as any).__gecamSession.run, huds = [...new Set(g.seats.map((s: any) => s.g.ui.hud))] as any[]; return huds.map((hud) => ({ boxes: hud.told.taken.map((r: any) => r.what).sort(), lines: hud.lines.map((l: any) => { const input = l.who?.input ?? hud.input, laid = [...hud.told.cache].find(([k]: any) => k.includes(l.text))?.[1][0]; return [l.kind, l.who?.name ?? '', l.text, (laid?.rows ?? []).flatMap((r: any) => r.bits.filter((b: any) => b.plate).map((b: any) => b.bit.control)).join(), input.device]; }) })); });
+      await h.soon('nobody writes anything', async () => (await at()).every((x: any) => x.boxes.length > 1)); return at();
+    };
+    const split = await open(); await plug(split, 0); await to(split, '2 to 4 players together, split screen'); await split.key('KeyW'); await press(split, 0, 0); await press(split, 0, 0); await split.until('play');
+    assert.deepEqual(await said(split), [{ boxes: ['message', 'offer'], lines: [['offer', '', 'Take the chair', 'KeyE', 'kbm'], ['tip', '', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }, { boxes: ['message', 'offer'], lines: [['offer', '', 'Open the tin', 'square', 'pad'], ['tip', '', 'Tip 2: {interact} works here', 'square', 'pad']] }]);
+    // Under the pause menu nothing of it is left in any of the pictures.
+    await split.key('Escape'); await split.until('pause'); await split.beat(3); assert.deepEqual(await split.eval(() => (globalThis as any).__gecamSession.run.seats.map((s: any) => s.g.ui.hud.told.taken.length)), [0, 0]); await split.close();
+    const one = await open(); await plug(one, 0); await to(one, '2 to 4 players together, one screen'); await one.key('KeyW'); await press(one, 0, 0); await press(one, 0, 0); await one.until('play');
+    assert.deepEqual(await said(one), [{ boxes: ['message', 'offer', 'offer'], lines: [['offer', 'RED', 'Take the chair', 'KeyE', 'kbm'], ['offer', 'BLUE', 'Open the tin', 'square', 'pad'], ['tip', 'RED', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }], 'one tip after the other'); await one.close();
+  });
+
   test('the results name everybody, and another round has the same seats', async () => {
     const h = await open(); await plug(h, 0, 1); await to(h, '2 to 4 players against each other, one screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 1, 0); await h.until('play'); await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.players[1].name = 'BLUE'; g.end({ winner: g.players[1], scores: [2, 5], lines: ['Two tins short'] }); }); await h.until('over');
     assert.deepEqual(await texts(h, '.results li'), ['Two tins short', 'BLUE 5', 'RED 2']); assert.deepEqual(await h.eval(() => [...document.querySelectorAll('.results .name')].map((e) => (e as HTMLElement).style.getPropertyValue('--who'))), ['#58b4ff', '#ff5a3c']); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.checkpoint), null);
@@ -61,7 +81,7 @@ describe('several players at one device', { timeout: 1200000 }, () => {
   });
 
   test('where a game needs the mouse, the keyboard is one place and the mouse is his', async () => {
-    const h = await open('tv', { scene: 'yard' }); await plug(h, 0); await to(h, '2 to 4 players together, split screen'); await h.key('KeyW'); assert.equal((await rows(h))[0], '1REDKeyboard and mouse'); assert.match(await hint(h), /plays with: a controller\./); await h.key('ArrowUp'); assert.equal((await rows(h))[1], '2BLUEPress a button', 'the other side of it is no second place');
+    const h = await open('tv', { scene: 'plain' }); await plug(h, 0); await to(h, '2 to 4 players together, split screen'); await h.key('KeyW'); assert.equal((await rows(h))[0], '1REDKeyboard and mouse'); assert.match(await hint(h), /plays with: a controller\./); await h.key('ArrowUp'); assert.equal((await rows(h))[1], '2BLUEPress a button', 'the other side of it is no second place');
     await press(h, 0, 0); await press(h, 0, 0); await h.until('play'); const caught = () => h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => p.input.mouseCaptured)); await h.p.click(640, 360); await h.becomes(caught, [true, false]);
     const yaw = () => h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => +p.heading.toFixed(3))), a = await yaw(); for (let i = 1; i < 8; i++) await h.p.mouseMove(640 + i * 30, 360); await h.beat(6); const b = await yaw(); assert.notEqual(a[0], b[0], 'the mouse turns nobody'); assert.equal(a[1], b[1]);
     await h.key('Escape'); await h.until('pause'); assert.match(await waits(h), /RED has stopped/); await h.becomes(caught, [false, false]); await h.toTitle(); await h.key('Enter'); await h.until('play'); await h.p.click(640, 360); await h.becomes(() => h.eval(() => (globalThis as any).__gecamSession.input.mouseCaptured), true, 'whoever plays alone afterwards does not get the mouse'); await h.close();

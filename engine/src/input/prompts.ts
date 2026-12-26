@@ -1,4 +1,5 @@
 // "[X] Open door": one call that shows the right picture for whatever the player holds, and turns into a button on a phone.
+import { show, tongue } from '../core/tongue.ts';
 import { InputError, nearest } from './errors.ts';
 import { glyph } from './glyphs.ts';
 import type { PadStyle } from './glyphs.ts';
@@ -35,22 +36,26 @@ function controlOf(input: Input<any>, { a, x, y }: { a: Action; x: number; y: nu
   if (a.type === 'axis') return (x > 0 ? b.keySide?.plus : b.keySide?.minus)?.[0] ?? '';
   return b.mouse === 'look' || (b.mouse && !b.keyQuad) ? `mouse movement.${name(y * flip)}` : b.keyQuad?.[name(a.type === 'look' ? y * flip : y) as 'up'][0] ?? '';
 }
-/** The glyphs of an action for the device in use. Alternatives are left out: a prompt shows one way. `way`: only that end of an axis ('+', '-') or that way of a stick ('.back'). */
-export function actionGlyphs(input: Input<any>, action: string, way = ''): string {
-  const a = input.need(action, null, 'actionGlyphs');
+/** One control as it has to be shown: its name, whose signs the pad has, and what stands on the key. */
+export interface Control { control: string; style: PadStyle; label?: string }
+/** What an action lies on, on the device in use. Alternatives are left out: a prompt shows one way. `way`: only that end of an axis ('+', '-') or that way of a stick ('.back'). */
+export function controlsFor(input: Input<any>, action: string, way = ''): Control[] {
+  const a = input.need(action, null, 'actionGlyphs'), style = padStyle(input);
   const device = input.device === 'pad' ? 'pad' : 'keys';
   const all = way ? [controlOf(input, wayOf(input, action, way, 'actionGlyphs'))].filter(Boolean) : input.controls(action, device);
-  const key = (c: string): string => glyph(c, padStyle(input), device === 'keys' && !/^(Mouse|Wheel|mouse)/.test(c) ? input.label(c) : undefined);
-  if (all.length === 0) return '';
-  if (way || a.type === 'button' || all[0] === 'mouse movement') return key(all[0]!);
-  if (device === 'pad') return (a.bind.padSide ? all : all.slice(0, 1)).map(key).join('');
+  const key = (c: string): Control => (device === 'keys' && !/^(Mouse|Wheel|mouse)/.test(c) ? { control: c, style, label: input.label(c) } : { control: c, style });
+  if (all.length === 0) return [];
+  if (way || a.type === 'button' || all[0] === 'mouse movement') return [key(all[0]!)];
+  if (device === 'pad') return (a.bind.padSide ? all : all.slice(0, 1)).map(key);
   const q = a.bind.keyQuad; const s = a.bind.keySide;
   if (q) {
-    const pad = [q.down, q.left, q.right, q.up].map((k) => /^Numpad(\d)$/.exec(k[0]!)?.[1]); if (pad.every(Boolean)) return glyph(q.up[0]!, padStyle(input), `Num ${pad.join(' ')}`); // four wide keys would fill the line
-    return [q.up, q.left, q.down, q.right].map((k) => key(k[0]!)).join('');
+    const pad = [q.down, q.left, q.right, q.up].map((k) => /^Numpad(\d)$/.exec(k[0]!)?.[1]); if (pad.every(Boolean)) return [{ control: q.up[0]!, style, label: `Num ${pad.join(' ')}` }]; // four wide keys would fill the line
+    return [q.up, q.left, q.down, q.right].map((k) => key(k[0]!));
   }
-  return s ? [...s.minus.slice(0, 1), ...s.plus.slice(0, 1)].map(key).join('') : key(all[0]!);
+  return s ? [...s.minus.slice(0, 1), ...s.plus.slice(0, 1)].map(key) : [key(all[0]!)];
 }
+/** The same as pictures. */
+export const actionGlyphs = (input: Input<any>, action: string, way = ''): string => controlsFor(input, action, way).map((c) => glyph(c.control, c.style, c.label)).join('');
 /** 'Hold' when the action needs a long press on the device in use, so two actions on one button can be told apart. */
 export function pressWord(input: Input<any>, action: string): string {
   const a = input.need(action, null, 'pressWord');
@@ -58,12 +63,12 @@ export function pressWord(input: Input<any>, action: string): string {
 }
 /** {name} or {name@mode} in a text for the player, and at the end, if only one way of it is meant, which: {throttle+}, {stick.back}. */
 export const NAMED = /\{(\w+(?:@\w+)?)([+-]|\.\w+)?\}/g;
-const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-/** Glyph plus text. Without text the action's own label is used. `long`: the button has to be held for a while, whatever its usual press is. */
+export const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
+/** Glyph plus text, in the player's language. Without text the action's own label is used. `long`: the button has to be held for a while, whatever its usual press is. */
 export function promptHTML(input: Input<any>, action: string, text?: string, long = false): string {
   const a = input.need(action, null, 'promptHTML');
   const hold = long ? 'Hold' : pressWord(input, action);
-  return `<span class="prompt">${hold ? `<span class="prompt-text before">${hold}</span>` : ''}${actionGlyphs(input, action)}<span class="prompt-text">${escape(text ?? a.def.label ?? '')}</span></span>`;
+  return `<span class="prompt">${hold ? `<span class="prompt-text before">${escape(show('engine', hold))}</span>` : ''}${actionGlyphs(input, action)}<span class="prompt-text">${escape(text === undefined ? show('action', a.def.label ?? '') : show('use', text))}</span></span>`;
 }
 /** Text with glyphs inside: say(input, 'Hold {aim} and press {fire}'). A name that has another button in another mode may say which is meant: {fire@plane}. One way only: {throttle+}, {stick.back}. */
 export function say(input: Input<any>, text: string): string {
@@ -91,7 +96,7 @@ export class Prompts {
     if (this.input.device === 'touch' && this.onTouch) { this.onTouch(action, words, long); return; }
     const hold = a.type === 'button' && !long ? this.input.holdProgress(action as never) : 0;
     let s = this.shown.get(action);
-    if (!s) { const el = document.createElement('div'); el.className = 'offer'; this.root.append(el); s = { el, frame: 0, html: '' }; this.shown.set(action, s); }
+    if (!s) { const el = tongue.guide(document.createElement('div')); el.className = 'offer'; this.root.append(el); s = { el, frame: 0, html: '' }; this.shown.set(action, s); }
     const html = promptHTML(this.input, action, words, long);
     if (s.html !== html) { s.html = html; s.el.innerHTML = html; }
     s.el.style.setProperty('--hold', String(hold));
@@ -107,8 +112,8 @@ export class Prompts {
 export const PROMPT_CSS = `
 .glyph{height:1em;width:auto;display:block;flex:none}
 .prompt{display:inline-flex;align-items:center;gap:.16em;font-size:var(--glyph,max(6.7vh,34px));line-height:1;vertical-align:middle}
-.prompt-text{font:600 .52em/1.1 system-ui,sans-serif;color:#f6f4ee;margin-left:.3em;text-shadow:0 0 .12em #000,0 .06em .2em #000}
-.prompt-text.before{margin:0 .3em 0 0}
+.prompt-text{font:600 .52em/1.1 system-ui,sans-serif;color:#f6f4ee;margin-inline-start:.3em;text-shadow:0 0 .12em #000,0 .06em .2em #000}
+.prompt-text.before{margin:0;margin-inline-end:.3em}
 .offer{position:absolute;left:50%;bottom:7%;transform:translateX(-50%);white-space:nowrap}
 .offer.at{bottom:auto;transform:translate(-50%,-50%)}
 .offer::after{content:"";position:absolute;left:0;bottom:-.5vh;height:.7vh;border-radius:1vh;background:#ffb938;width:calc(var(--hold,0)*100%)}

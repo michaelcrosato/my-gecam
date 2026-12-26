@@ -1,15 +1,17 @@
-import { fit, type Ink, romText, type Size, W } from './lettering.ts';
-import { DECODER, spell } from './rom.ts';
+import { letters, show, tongue, width } from '../core/tongue.ts';
+import { fit, type Ink, romText, romWide, type Size, W } from './lettering.ts';
+import { DECODER, DISPLAY, spell } from './rom.ts';
 import { STANDARD, type Space } from './space.ts';
 
 /** A caption decoder has 32 columns; captioners kept to about 30 so that nothing touched the edge of the tube. */
 export const COLUMNS = 30;
-const SIZE: Size = { rom: DECODER, dx: 1.04, dy: 2 }, PITCH = 30;
+/** The decoder's letters; and for whoever wants them a third larger the big ones that camcorders write with. Both have two lines to a dot. */
+const USUAL = { size: { rom: DECODER, dx: 1.04, dy: 2 } as Size, pitch: 30, columns: COLUMNS }, LARGE = { size: { rom: DISPLAY, dx: 1.89, dy: 2 } as Size, pitch: 40, columns: 22 };
 
 /** How speech is set: by a caption decoder in capitals and 30 columns, or printed into a film as subtitles. */
 export interface Setting { columns: number; spell(text: string): string; film?: boolean }
 /** Between which edges speech stands, and how many letters go into a row there. */
-export interface Spread { from: number; to: number; columns: number }
+export interface Spread { from: number; to: number; columns: number; /** A third larger than usual. */ large: boolean }
 export const DECODED: Setting = { columns: COLUMNS, spell: (t) => spell(DECODER, t) };
 /** Typeset like a title: upper and lower case, real quotation marks. */
 export const PRINTED: Setting = { columns: 42, film: true, spell: (t) => t.replace(/(^|[\s([])"/g, '$1\u201c').replace(/"/g, '\u201d').replace(/(^|[\s([\u201c])'/g, '$1\u2018').replace(/'/g, '\u2019').replace(/\.\.\./g, '\u2026').replace(/\s-\s/g, ' \u2013 ') };
@@ -25,23 +27,28 @@ const READING = 15, SHORTEST = 1.3;
  * Pages end where sentences or clauses do, if that is anywhere near.
  */
 export function pages(text: string, set: Setting = DECODED): string[][] {
-  const { columns } = set, words = set.spell(text).split(/\s+/).filter(Boolean).flatMap((w) => (w.length <= columns ? [w] : w.match(new RegExp(`.{1,${columns}}`, 'g'))!)), n = words.length;
+  const { columns } = set, words = tongue.words(set.spell(text)).flatMap((w) => cut(w, columns)), n = words.length, wide = words.map((w) => width(w.t));
   if (!n) return [];
-  const length = (i: number, j: number): number => { let l = j - i - 1; for (let k = i; k < j; k++) l += words[k].length; return l; };
+  const length = (i: number, j: number): number => { let l = 0; for (let k = i; k < j; k++) l += wide[k] + (k < j - 1 && words[k].gap ? 1 : 0); return l; }, row = (i: number, j: number): string => words.slice(i, j).map((w, k) => w.t + (k < j - i - 1 ? w.gap : '')).join('');
   /** Best place to break words i..j into two rows; -1 when one row is enough, null when two are not. */
   const split = (i: number, j: number): number | null => {
     if (length(i, j) <= columns) return -1;
     let best: number | null = null, score = Infinity;
-    for (let k = i + 1; k < j; k++) { const a = length(i, k), b = length(k, j); if (a > columns || b > columns) continue; const s = Math.abs(a - b) - (/[,;:.!?]$/.test(words[k - 1]) ? 7 : 0); if (s < score) { score = s; best = k; } }
+    for (let k = i + 1; k < j; k++) { const a = length(i, k), b = length(k, j); if (a > columns || b > columns) continue; const s = Math.abs(a - b) - (/[,;:.!?，、；：。！？،؛؟]$/.test(words[k - 1].t) ? 7 : 0); if (s < score) { score = s; best = k; } }
     return best;
   };
-  const end = (j: number): number => (j === n || /[.!?]["')]*$/.test(words[j - 1]) ? 0 : /[,;:]$/.test(words[j - 1]) ? 90 : 320), ideal = Math.min(length(0, n), columns * 1.7);
+  const end = (j: number): number => (j === n || /[.!?。！？؟]["')”’」』）]*$/.test(words[j - 1].t) ? 0 : /[,;:，、；：،؛]$/.test(words[j - 1].t) ? 90 : 320), ideal = Math.min(length(0, n), columns * 1.7);
   const cost = new Array(n + 1).fill(Infinity) as number[], from = new Array(n + 1).fill(0) as number[];
   cost[0] = 0;
   for (let j = 1; j <= n; j++) for (let i = j - 1; i >= 0 && length(i, j) <= columns * 2 + 1; i--) { if (split(i, j) === null) continue; const short = Math.max(0, ideal - length(i, j)), c = cost[i] + 200 + short * short + end(j); if (c < cost[j]) { cost[j] = c; from[j] = i; } }
   const out: string[][] = [];
-  for (let j = n; j > 0; j = from[j]) { const i = from[j], k = split(i, j)!; out.unshift(k < 0 ? [words.slice(i, j).join(' ')] : [words.slice(i, k).join(' '), words.slice(k, j).join(' ')]); }
+  for (let j = n; j > 0; j = from[j]) { const i = from[j], k = split(i, j)!; out.unshift(k < 0 ? [row(i, j)] : [row(i, k), row(k, j)]); }
   return out;
+}
+/** A word that is longer than a row, in pieces of whole letters. */
+function cut(w: { t: string; gap: '' | ' ' }, columns: number): { t: string; gap: '' | ' ' }[] {
+  if (width(w.t) <= columns) return [w]; const out: { t: string; gap: '' | ' ' }[] = []; let t = '';
+  for (const l of letters(w.t)) { if (t && width(t + l) > columns) { out.push({ t, gap: '' }); t = ''; } t += l; } return [...out, { t, gap: w.gap }];
 }
 /** Seconds a page has to stand to be read. */
 export const readingTime = (rows: readonly string[]): number => Math.max(SHORTEST, rows.join(' ').length / READING + 0.5);
@@ -62,30 +69,35 @@ export class Cues {
   constructor(set: Setting = DECODED) { this.set = set; }
   /** Shorter rows from now on, where thumbs hold the edges of the picture. What is up already stays as it is. */
   set columns(n: number) { if (n !== this.set.columns) this.set = { ...this.set, columns: n }; }
+  /** Larger letters from now on, or the usual ones: not every machine has the same. */
+  set large(on: boolean) { if (!this.set.film) this.set = { ...this.set, spell: on ? (t) => spell(LARGE.size.rom, t) : DECODED.spell }; }
 
   /** The picture has another shape, in the middle of a sentence perhaps. Rows that do not fit into it are broken anew, and what is left of the voice's time is shared out among them. */
   refold(columns: number): void {
     this.columns = columns; const { t } = this;
     for (const c of this.list) {
-      if (c.rows.every((page) => page.every((r) => r.length <= columns))) continue;
-      const n = Math.max(0, c.until.findIndex((u) => u > t)), left = c.until[c.until.length - 1] - t, rows = pages(c.rows.slice(n).flat().join(' '), this.set), chars = rows.reduce((n, r) => n + r.join(' ').length, 0); let at = t;
+      if (c.rows.every((page) => page.every((r) => width(r) <= columns))) continue;
+      const n = Math.max(0, c.until.findIndex((u) => u > t)), left = c.until[c.until.length - 1] - t, rows = pages(tongue.joined(c.rows.slice(n).flat()), this.set), chars = rows.reduce((n, r) => n + r.join(' ').length, 0); let at = t;
       c.rows = rows; c.until = rows.map((r) => (at += Math.max(readingTime(r) * 0.62, (left * r.join(' ').length) / chars)));
     }
     this.show();
   }
 
-  /** `seconds` is how long the voice speaks. `name` says who it is, for viewers who cannot tell. */
+  /** `text` and `who` in the language of the game: here they find their lines. `seconds` is how long the voice speaks. The name says who it is, for viewers who cannot tell. */
   add(text: string, o: { who?: string; seconds?: number; unclear?: boolean } = {}): void {
-    const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8;
-    const rows = pages(who && o.unclear && !again ? `${who}: ${text}` : text, this.set);
+    const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8, named = !!who && !!o.unclear && !again;
+    const rows = pages(named ? `${who}: ${text}` : text, this.set);
     if (!rows.length) return;
     // Pages share the voice's time by their length; nobody gets less than it takes to read.
     const chars = rows.reduce((n, r) => n + r.join(' ').length, 0), until: number[] = [];
     let at = this.t;
     for (const r of rows) { const need = readingTime(r); at += o.seconds ? Math.max(need * 0.62, (o.seconds * r.join(' ').length) / chars) : need; until.push(at); }
     if (o.seconds) until[until.length - 1] = Math.max(at, this.t + o.seconds + 0.45);
+    // In another language the words are others and the time is the same.
+    const said = show('say', text), name = named ? show('who', who!) : who; let shown = { rows, until };
+    if (said !== text || name !== who) { const more = pages(named ? `${name}: ${said}` : said, this.set), all = until[until.length - 1] - this.t, long = more.map((r) => width(r.join(' '))), sum = long.reduce((a, b) => a + b, 0); let to = this.t; if (more.length) shown = { rows: more, until: long.map((n) => (to += (all * n) / sum)) }; }
     this.list = this.list.filter((c) => c.who !== who || who === null); // the same mouth: the new line replaces the old
-    this.list.push({ who, rows, until, from: this.t, aside: who === null });
+    this.list.push({ who, ...shown, from: this.t, aside: who === null });
     this.spoke = { who, at: until[until.length - 1] };
     this.show();
   }
@@ -102,39 +114,44 @@ export class Cues {
   }
 }
 
+/** How many columns a row takes in this size. */
+const cells = (row: string, size: Size): number => +(romWide(size, row) / (size.rom.w * size.dx)).toFixed(4);
 /** White capitals on black boxes. `bottom` is the line they stand on, `mid` their middle. */
-export function paintCues(c: Ink, rows: readonly string[], bottom: number, mid = W / 2): void {
-  const cell = SIZE.rom.w * SIZE.dx, top = Math.round((bottom - rows.length * PITCH) / 2) * 2, wide = Math.max(...rows.map((r) => r.length));
+export function paintCues(c: Ink, rows: readonly string[], bottom: number, mid = W / 2, large = false): void {
+  const { size, pitch } = large ? LARGE : USUAL, cell = size.rom.w * size.dx, top = Math.round((bottom - rows.length * pitch) / 2) * 2, long = rows.map((r) => cells(r, size)), wide = Math.max(...long);
   rows.forEach((r, i) => {
     // The decoder writes into columns: a shorter row starts on a whole cell.
-    const left = mid - (wide * cell) / 2 + Math.floor((wide - r.length) / 2) * cell, y = top + i * PITCH;
-    c.fillStyle = '#030303'; c.fillRect(left - cell * 0.8, y, (r.length + 1.6) * cell, PITCH);
-    romText(c, SIZE, r, left, y + 2, { edge: null, fill: '#ececec' });
+    const left = mid - (wide * cell) / 2 + Math.floor((wide - long[i]) / 2) * cell, y = top + i * pitch;
+    c.fillStyle = '#030303'; c.fillRect(left - cell * 0.8, y, (long[i] + 1.6) * cell, pitch);
+    romText(c, size, r, left, y + 2, { edge: null, fill: '#ececec' });
   });
 }
 /** How far the black boxes reach to either side. */
-export const cueReach = (rows: readonly string[], mid = W / 2): { from: number; to: number } => { const half = (Math.max(0, ...rows.map((r) => r.length)) / 2 + 0.8) * SIZE.rom.w * SIZE.dx; return { from: mid - half, to: mid + half }; };
-export const cueHeight = (rows: number): number => rows * PITCH;
-/** Fewest letters in a row beside something: below that no sentence can be read any more, and speech goes above what is in its way. */
-const FEWEST = 20;
+export const cueReach = (rows: readonly string[], mid = W / 2, large = false): { from: number; to: number } => { const { size } = large ? LARGE : USUAL, half = (Math.max(0, ...rows.map((r) => cells(r, size))) / 2 + 0.8) * size.rom.w * size.dx; return { from: mid - half, to: mid + half }; };
+export const cueHeight = (rows: number, large = false): number => rows * (large ? LARGE : USUAL).pitch;
+/** Fewest letters in a row beside something, usual and large ones: below that no sentence can be read any more, and speech goes above what is in its way. */
+const FEWEST = [20, 15] as const;
 /** The widest row there can be: speech always stands clear of what is anywhere below that, so that its lines do not jump with every sentence. Between `left` and `right`, the thumbs' controls on a narrow phone, it gets shorter; and so it does in an upright picture, which has no room for the rows of a television. */
-export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = STANDARD): Spread {
-  const cell = film ? 548 / PRINTED.columns : SIZE.rom.w * SIZE.dx, most = film ? PRINTED.columns : COLUMNS, edge = film ? 0 : 1.6, own = [on.left - 16, on.right + 16] as const;
-  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (hi - lo < (FEWEST + edge) * cell) [lo, hi] = own;
-  const columns = Math.min(most, Math.floor((hi - lo) / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, on.W / 2)); return { from: mid - half, to: mid + half, columns }; // in the middle, or as near to it as the thumbs allow
+export function spreadOf(film: boolean, left = 0, right = Infinity, on: Space = STANDARD, large = false): Spread {
+  const { size, columns: decoded } = large ? LARGE : USUAL, most = film ? (large ? 32 : PRINTED.columns) : decoded, cell = film ? 548 / most : size.rom.w * size.dx, edge = film ? 0 : 1.6, own = [on.left - 16, on.right + 16] as const;
+  let lo = Math.max(left, own[0]), hi = Math.min(right, own[1]); if (hi - lo < (FEWEST[large ? 1 : 0] + edge) * cell) [lo, hi] = own;
+  const columns = Math.min(most, Math.floor((hi - lo) / cell - edge)), half = ((columns + edge) * cell) / 2, mid = Math.min(hi - half, Math.max(lo + half, on.W / 2)); return { from: mid - half, to: mid + half, columns, large }; // in the middle, or as near to it as the thumbs allow
 }
 
 /** Subtitles of a 16 mm print: small, slightly warm letters with a thin dark edge, no box. Two lines end at 455, or begin at 30 where the foot of the picture is an instrument panel. */
-const TYPE = 24, LEAD = 25;
+const TYPE = 24, LEAD = 25, THIRD = 4 / 3;
 export const PRINT = { top: 30, bottom: 455, high: 41 } as const;
-const measured = (c: Ink, row: string, wide: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE, wide, { min: 20, track: 0.014, word: 0.08 });
+/** How much room two rows of it take. */
+export const printHeight = (large = false): number => Math.round(PRINT.high * (large ? THIRD : 1)) + 4;
+const measured = (c: Ink, row: string, wide: number, k: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE * k, wide, { min: 20 * k, track: 0.014, word: 0.08 });
 /** `foot` is the line the last row stands on; with `top` they hang from the top of the picture instead, that much lower than usual. */
-export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number, at: { from: number; to: number } = { from: 46, to: W - 46 }, top = false): void {
+export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number, at: { from: number; to: number } = { from: 46, to: W - 46 }, top = false, large = false): void {
+  const k = large ? THIRD : 1;
   c.save(); c.textAlign = 'left'; c.textBaseline = 'alphabetic'; c.lineJoin = 'round';
   rows.forEach((r, i) => {
-    const f = measured(c, r, at.to - at.from), y = top ? PRINT.top + foot + 17 + i * LEAD : foot - (rows.length - 1 - i) * LEAD;
+    const f = measured(c, r, at.to - at.from, k), y = top ? PRINT.top + foot + (17 + i * LEAD) * k : foot - (rows.length - 1 - i) * LEAD * k;
     c.save(); c.translate((at.from + at.to) / 2 - f.width / 2, y); if (aside[i]) c.transform(1, 0, -0.21, 1, 0, 0); c.scale(f.squeeze, 1);
-    c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.4; c.strokeText(r, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(r, 0, 0);
+    c.strokeStyle = 'rgba(16,11,7,.9)'; c.lineWidth = 3.4 * k; c.strokeText(r, 0, 0); c.fillStyle = '#f4ecd8'; c.fillText(r, 0, 0);
     c.restore();
   });
   c.restore();

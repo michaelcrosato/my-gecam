@@ -15,7 +15,7 @@ clean and at the right strength, for any hour and weather; sunbeams come through
 Library lamps (`./gecam find lamp`) bring their light with them and shine after dark: `g.props.add('floor_lamp_brass', { at, lit: true })`,
 then `lamp.userData.lamps[0].on = false`.
 
-`lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. A lamp is a three.js object: parent it, move it.
+`lamp.on`, `lamp.level` (0..1), `lamp.flicker` (0 steady .. 1 dying) can change every step. Players who cannot bear flashes set them to soft: then every lamp takes half a second to follow, so tell nothing by blinking alone. A lamp is a three.js object: parent it, move it.
 `color: '#ff2010'` instead of kelvin for neon and signals. `bare: true` leaves out the visible bulb.
 
 | lumens | | kelvin | |
@@ -44,5 +44,5 @@ g.sky.heat = 0.8;                                       // hot air over the grou
 g.sky.moonlight = 20;                                   // nights are lifted (9) so they can be played, 1 is the real, black thing. Whoever hides with the lamp out needs 20: trunks, a cabin, something that moves
 if (g.sky.night) ...    g.sky.wind.speed    g.sky.wet    g.sky.falling
 ```
-Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates, `{ thin: 0.6 }` leaves lit from behind,
+Materials can answer light in special ways: `material.userData.surface = { retro: 1 }` road signs and number plates (they burn out white in a lamp; a marker that must keep its colour: `retro: 0.09`, roughness 0.15 and a dark colour), `{ thin: 0.6 }` leaves lit from behind,
 `{ thin: 0.5, lets: 0.4 }` lampshades and net curtains (lets = share of light that passes), `{ skin: true }`, `{ sheen: 0.5 }` cloth; `material.userData.glass = true` a window pane (roughness = dirt).

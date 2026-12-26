@@ -17,7 +17,7 @@ const XBOX = 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e Product: 0
 
 describe('controllers', () => {
   test('the pad in the hand counts, also when a DualSense with its extras on lies on the table', async () => {
-    const hid = new FakeHid(), d = new FakeDualSense('usb'); hid.picks = [d]; const xb = new FakePad({ index: 1, id: XBOX }), { input, frame } = rig({ actions: presets.walk(), pads: [new FakePad({ index: 0 }), xb], env: { hid } as any });
+    const hid = new FakeHid(), d = new FakeDualSense('usb'); hid.picks = [d]; const xb = new FakePad({ index: 1, id: XBOX }), { input, frame } = rig({ actions: presets.walk(), pads: [new FakePad({ index: 0 }), xb], ownPad: true, env: { hid } as any });
     await input.dualsense.enable(); d.emit({}); frame(3); xb.press('cross'); xb.stick('left', 0, 1); d.emit({}); frame(); assert.ok(input.pressed('jump')); for (let i = 0; i < 30; i++) { d.emit({}); frame(); } near(input.vector('move').y, 1, 0.01); xb.press('options'); d.emit({}); frame(); assert.ok(input.pressed('pause'));
   });
   test('losing the one in the hand pauses, whatever else is connected', () => {

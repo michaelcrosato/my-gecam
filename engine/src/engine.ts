@@ -10,7 +10,7 @@ import type { Air } from './light/air.ts';
 import { CLEAR_AIR } from './light/air.ts';
 import { LampList } from './light/lamps.ts';
 import { LIGHT_QUALITY } from './light/lighting.ts';
-import { RayWorld } from './light/rays.ts';
+import { RayWorld, type Sight } from './light/rays.ts';
 import { Sky } from './light/sky.ts';
 import { BlobStore } from './render/blobs.ts';
 import { openDevice, openRenderer } from './render/device.ts';
@@ -59,8 +59,12 @@ export interface EngineOptions { canvas: HTMLCanvasElement; model: CameraModel; 
  * between runs; `reset` empties the world for the next one.
  */
 export class Engine {
-  /** True on phones and without a graphics card: a smaller picture and fewer rays, the same look. */
+  /** A smaller picture and fewer rays, the same look: on phones, without a graphics card, and where the player wants it. */
   low = false;
+  /** No graphics card: the processor draws, and even the light picture is almost too much for it. */
+  readonly software: boolean;
+  /** By what it is this machine starts with the light one. */
+  readonly weak: boolean;
   static readonly dt = 1 / 60;
   readonly renderer: WebGPURenderer;
   readonly device: GPUDevice;
@@ -81,6 +85,11 @@ export class Engine {
   heat = 0;
   /** How recorders hide the faces of people who have not signed. */
   faces: Hides = 'blocks';
+  /**
+   * How hard light may flash, 0..1: the player's choice, for whoever cannot bear it. At 0 shots, lightning, dying tubes and a police car's beacon come and go softly, no brighter than the
+   * camera takes for white, and nothing blinks more than three times a second. Only what one sees changes: who sees whom, and what the dice say, stays the same.
+   */
+  flashes = 1;
   view!: View;
   readonly eye: Eye = { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() };
   /** The pictures the screen is divided into; mostly one, that of `view` and `eye`, and it fills it. */
@@ -136,14 +145,19 @@ export class Engine {
     this.lamps = new LampList(this.gpu);
     this.sky = new Sky(this.gpu);
     const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
-    this.low = this.sky.small = software || phone || o.quality === 'low';
+    this.software = software; this.weak = software || phone || o.quality === 'low'; this.grows = !software && (!this.weak || o.quality === 'high'); this.low = this.sky.small = !this.grows;
     const { aspect, open, high }: Window = (this.window = o.window ?? { aspect: 4 / 3, open: false }), [w, h] = software ? [200, 136] : this.low ? SMALL.size : [800, 540];
-    this.view = new View(renderer, this.gpu, o.model, w, h, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format, { shape: shapeOf(aspect), high, least: this.low ? undefined : SMALL }); this.view.recorder.open = open; this.best = [w, h];
+    this.best = [w, h]; this.view = this.look(o.model, shapeOf(aspect), high); this.view.recorder.open = open;
     this.panes.push({ view: this.view, eye: this.eye, at: [0, 0, 1, 1], peg: null });
   }
-  /** For machines that cannot keep up: a smaller picture and fewer rays from now on, in the middle of a run as well. */
-  lighten(): void { if (this.low) return; this.low = true; for (const { view } of [{ view: this.view }, ...this.spare]) view.lighten(); }
+  /** For machines that cannot keep up, and for whoever wants it so: a smaller picture and fewer rays from now on, in the middle of a run as well; or all of it again, where the page was opened for that. */
+  lighten(low = true): void { if (this.low === low || !this.grows) return; this.low = low; for (const { view } of [{ view: this.view }, ...this.spare]) view.lighten(low); }
+  private grows: boolean;
   private readonly best: readonly [number, number];
+  /** A camera of this engine: for a card that has the time with all the light, and less of it at once if that is how things stand. */
+  private look(model: CameraModel, shape: Shape, high?: number): View {
+    const v = new View(this.renderer, this.gpu, model, ...this.best, LIGHT_QUALITY[this.grows ? 'high' : 'low'], this.format, { shape, high, least: this.grows ? SMALL : undefined }); if (this.low && this.grows) v.lighten(); return v;
+  }
 
   /**
    * Divides the screen among `n` pictures for the run that begins now, each with a camera of its own; the first is the one there has always been. In a page each gets a place of its own for what is
@@ -155,7 +169,7 @@ export class Engine {
     parts.forEach((at, i) => {
       const want = partOf(at, parts.length, aspect, high); let peg: HTMLElement | null = null;
       if (stage && n > 1) { const part = document.createElement('div'), pane = document.createElement('div'); part.className = 'part'; pane.className = 'pane'; pane.append((peg = document.createElement('i'))); part.append(pane); stage.append(part); }
-      if (i > spare.length) { const { value, free } = this.gpu.owned(() => new View(this.renderer, this.gpu, this.view.model, ...this.best, LIGHT_QUALITY[this.low ? 'low' : 'high'], this.format, { shape: want.shape, high: want.high, least: this.low ? undefined : SMALL })); spare.push({ view: value, free: () => { free(); value.gbuffer.dispose(); } }); }
+      if (i > spare.length) { const { value, free } = this.gpu.owned(() => this.look(this.view.model, want.shape, want.high)); spare.push({ view: value, free: () => { free(); value.gbuffer.dispose(); } }); }
       const view = i ? spare[i - 1]!.view : this.view; if (view.model !== this.view.model) view.setModel(this.view.model); view.recorder.open = open; view.resize(want.shape, want.high); if (i) view.cut();
       panes.push({ view, eye: i ? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } : this.eye, at, peg });
     });
@@ -173,7 +187,7 @@ export class Engine {
    */
   fit(width: number, height: number, window: Window = { aspect: width / height, open: true, high: height }): void { this.next = { window, width, height }; }
   /** For a game that rests while its window changes: takes pictures of the world as it stands, as many as light needs to come to rest. The game does not notice. */
-  retake(): void { const debt = this.pictureDebt; for (let i = 0; i < 10; i++) void this.draw(); this.pictureDebt = debt; }
+  retake(pictures = 10): void { const debt = this.pictureDebt; for (let i = 0; i < pictures; i++) void this.draw(); this.pictureDebt = debt; }
   private follow(): void {
     const n = this.next, { canvas, panes } = this; if (!n || this.settling) return; this.next = null; // right after a cut nothing is shown for some pictures: an emptied canvas would stay black
     if (canvas.width !== n.width || canvas.height !== n.height) { canvas.width = n.width; canvas.height = n.height; }
@@ -201,6 +215,7 @@ export class Engine {
     this.tick++;
     this.scripts.step(Engine.dt);
     for (const s of this.systems.values()) s.step?.(Engine.dt);
+    if (this.settles && !--this.settles && !this.low) this.survey();
     this.pictureDebt += this.view.model.rate / 60;
   }
 
@@ -217,7 +232,7 @@ export class Engine {
     this.sync.update(this.scene);
     this.blobs.update(this.sync.blobs);
     this.rays.commit();
-    this.lamps.update(this.scene, this.time, many ? panes.map((p) => p.eye.position) : this.eye.position);
+    this.lamps.update(this.scene, this.time, many ? panes.map((p) => p.eye.position) : this.eye.position, this.flashes < 1);
     r.updateFrame?.(dt); if (!many && this.spare.length) { for (const s of this.spare) s.free(); this.spare.length = 0; }
     const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat };
     if (!many) waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
@@ -226,7 +241,7 @@ export class Engine {
       panes.forEach(({ view, eye }, i) => {
         if (!turnOf(i, n, by) && !view.settling) return; const hidden: Object3D[] = [];
         for (const s of this.systems.values()) { s.through?.(view, eye, dt * by); for (const o of s.unseen?.(view) ?? []) if (o?.visible) { o.visible = false; hidden.push(o); } }
-        const dim = hidden.some((o) => (o as unknown as { isLamp?: boolean }).isLamp); if (dim || dimmed) this.lamps.update(this.scene, this.time, panes.map((p) => p.eye.position)); dimmed = dim; // light that only one of the cameras sees
+        const dim = hidden.some((o) => (o as unknown as { isLamp?: boolean }).isLamp); if (dim || dimmed) this.lamps.update(this.scene, this.time, panes.map((p) => p.eye.position), this.flashes < 1); dimmed = dim; // light that only one of the cameras sees
         waits.push(view.record(world, eye.position, eye.quaternion, dt * by, this.time, rand).settled); for (const o of hidden) o.visible = true;
       });
     }
@@ -236,13 +251,23 @@ export class Engine {
   }
 
   /**
-   * Whether something at `b` can be seen from `a`: by what is drawn, not by what is solid (that is `g.world.sees`). `short` metres before `b` do not count,
-   * so that a thing does not hide itself. Null on phones, which do not keep the trees for it.
+   * Whether something at `b` can be seen from `a`: by what is drawn, not by what is solid (that is `g.world.sees`), and of that only by what stands still where it stood when the game
+   * began; what moves is no business of this. `short` metres before `b` do not count, so that a thing does not hide itself. The answer is the same whether or not pictures are taken,
+   * so rules may rest on it. Null on phones, which do not keep the trees for it.
    */
   clear(a: Vector3, b: Vector3, short = 0.2): boolean | null {
-    if (this.low) return null;
-    if (!this.rays.stats.still && !this.rays.stats.moving) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit(); this.rays.unplace(); }
-    const l = a.distanceTo(b); return l <= short + 0.1 || this.rays.clear(a, _to.copy(b).lerp(a, short / l));
+    if (this.low || !this.rays.keeps) return null;
+    if (!this.sight) this.survey();
+    const l = a.distanceTo(b); return l <= short + 0.1 || this.sight!.clear(a, _to.copy(b).lerp(a, short / l), this.tick);
+  }
+  private sight: Sight | null = null;
+  private settles = 0;
+  /** A place has been built while the game runs: cameras that look for somewhere to stand shall know it. In a moment, when it has grown and nothing of it is hidden yet. */
+  grown(): void { if (this.tick > 1) this.settles = 2; }
+  /** Remembers everything that stands there now, on top of what it knows. */
+  private survey(fresh = false): void {
+    const first = !this.rays.stats.still && !this.rays.stats.moving; this.scene.updateMatrixWorld(); this.sync.update(this.scene); this.rays.commit();
+    this.sight = this.rays.freeze(this.sync.owners(), this.scene, fresh ? undefined : this.sight ?? undefined); if (first || fresh) this.rays.unplace(); // the first picture may still put things in their place without their counting as moving
   }
 
   /** The shape of all that is seen: of the one picture, or of the screen that is divided. */
@@ -296,8 +321,7 @@ export class Engine {
   /** Builds every shader and pipeline before the first picture is shown. */
   async warmUp(): Promise<void> {
     await this.gpu.ready();
-    this.scene.updateMatrixWorld();
-    this.sync.update(this.scene);
+    if (this.low) { this.scene.updateMatrixWorld(); this.sync.update(this.scene); } else this.survey(true); // before the first picture, which hides what is far away
     for (const p of this.panes) await p.view.gbuffer.compile(this.scene, p.view.camera);
     for (let i = 0; i < 3; i++) await this.draw(); if (this.turns > 1) for (let i = 0; i < 3; i++) await this.draw();
     await this.device.queue.onSubmittedWorkDone();
@@ -318,7 +342,7 @@ export class Engine {
     this.scripts.clear();
     this.scripts = new Scripts();
     this.release(this.scene); this.table.forget(); this.past.add(this.scene);
-    this.rays.dispose();
+    this.rays.dispose(); this.sight = null; this.settles = 0;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
     this.sync = new SceneSync(this.rays, this.table);

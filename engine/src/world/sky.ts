@@ -3,19 +3,19 @@ import type { Done, Game, SkyPart as Contract, Weather } from '../contract.ts';
 import { choose, fail, nearest, options } from '../core/errors.ts';
 import { moonAt, sunAt } from '../light/astronomy.ts';
 
-interface Look { cover: number; dense: number; haze: number; air: number; falling: number; wet: number; wind: number }
-/** What each weather means: cloud, how dark it is, haze, fog in the air, rain or snow, wet ground, wind in m/s. */
+interface Look { cover: number; dense: number; haze: number; air: number; falling: number; wet: number; wind: number; veil: number }
+/** What each weather means: cloud, how dark it is, haze, fog in the air, rain or snow, wet ground, wind in m/s, and thin high cloud before the sun. */
 const WEATHER: Record<Weather, Look> = {
-  clear: { cover: 0.08, dense: 0, haze: 1.2, air: 0, falling: 0, wet: 0, wind: 2 },
-  hazy: { cover: 0.22, dense: 0, haze: 5, air: 0.0007, falling: 0, wet: 0, wind: 1 },
-  broken: { cover: 0.45, dense: 0.1, haze: 1.7, air: 0, falling: 0, wet: 0, wind: 4 },
-  overcast: { cover: 1, dense: 0.2, haze: 2.2, air: 0.0003, falling: 0, wet: 0, wind: 3 },
-  rain: { cover: 1, dense: 0.5, haze: 3, air: 0.002, falling: 0.6, wet: 1, wind: 5 },
-  storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.0028, falling: 1, wet: 1, wind: 12 },
-  snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.0042, falling: 0.6, wet: 0, wind: 3 },
-  fog: { cover: 0.92, dense: 0.1, haze: 4, air: 0.03, falling: 0, wet: 0.35, wind: 0.5 },
+  clear: { cover: 0.08, dense: 0, haze: 1.2, air: 0, falling: 0, wet: 0, wind: 2, veil: 0 },
+  hazy: { cover: 0.22, dense: 0, haze: 5, air: 0.0007, falling: 0, wet: 0, wind: 1, veil: 1 },
+  broken: { cover: 0.45, dense: 0.1, haze: 1.7, air: 0, falling: 0, wet: 0, wind: 4, veil: 0.35 },
+  overcast: { cover: 1, dense: 0.2, haze: 2.2, air: 0.0003, falling: 0, wet: 0, wind: 3, veil: 0 },
+  rain: { cover: 1, dense: 0.5, haze: 3, air: 0.002, falling: 0.6, wet: 1, wind: 5, veil: 0 },
+  storm: { cover: 1, dense: 0.95, haze: 3.5, air: 0.0028, falling: 1, wet: 1, wind: 12, veil: 0 },
+  snow: { cover: 1, dense: 0.25, haze: 2.5, air: 0.0042, falling: 0.6, wet: 0, wind: 3, veil: 0 },
+  fog: { cover: 0.92, dense: 0.1, haze: 4, air: 0.03, falling: 0, wet: 0.35, wind: 0.5, veil: 0 },
 };
-const KEYS = ['cover', 'dense', 'haze', 'air', 'falling', 'wet', 'wind'] as const;
+const KEYS = ['cover', 'dense', 'haze', 'air', 'falling', 'wet', 'wind', 'veil'] as const;
 
 /** Clock, sun, moon and weather. */
 export class SkyPart implements Contract {
@@ -41,6 +41,10 @@ export class SkyPart implements Contract {
   /** Every game has clouds of its own. */
   private shape: number;
   private bolt = 0;
+  /** What the lightning gives by itself, 0..1; and the same for whoever wants no flashes: how bright at most, and how far that swell of light has come. */
+  private power = 0;
+  private most = 0;
+  private swell = 1;
   private strike = 6;
   /** Told when lightning strikes, with its distance in metres. */
   onLightning: ((distance: number) => void) | null = null;
@@ -106,9 +110,12 @@ export class SkyPart implements Contract {
       this.stale = Math.min(this.stale, 0.1);
     }
     if (this.kind === 'storm' && this.now.dense > 0.7) {
-      if ((this.strike -= dt) <= 0) { const r = this.g.rng; this.strike = r.range(5, 18); this.bolt = 1; const d = r.range(300, 5000); this.g.engine.sky.flash = Math.min(1, 900 / d); this.onLightning?.(d); }
+      if ((this.strike -= dt) <= 0) { const r = this.g.rng; this.strike = r.range(5, 18); this.bolt = 1; const d = r.range(300, 5000); this.power = this.g.engine.sky.flash = Math.min(1, 900 / d); this.swell = 0; this.most = Math.min(0.25, 2.2e-4 / (this.g.engine.view.settings?.exposure ?? 1)) * this.power ** 0.4; this.onLightning?.(d); }
     }
-    if (this.bolt > 0) { this.bolt -= dt * 4; const f = this.g.engine.sky; f.flash = this.bolt > 0 ? f.flash * (this.g.rng.next() < 0.35 ? 0.25 : 1) : 0; this.stale = 0; }
+    const e = this.g.engine;
+    if (this.bolt > 0) { this.bolt -= dt * 4; e.sky.flash = this.power = this.bolt > 0 ? this.power * (this.g.rng.next() < 0.35 ? 0.25 : 1) : 0; this.stale = 0; }
+    // Softly: the sky lights up as far as a grey wall gets half as bright as white, and that dies down within a second. The dice above fall all the same, so that a run is the same for everybody.
+    if (e.flashes < 1 && this.swell < 1) { this.swell = Math.min(1, this.swell + dt / 1.2); const t = this.swell; e.sky.flash = this.most * (t < 0.15 ? t / 0.15 : ((1 - t) / 0.85) ** 2); this.stale = 0; }
     if ((this.stale -= dt) <= 0) { this.stale = 0.5; this.apply(); }
   }
 
@@ -120,7 +127,7 @@ export class SkyPart implements Contract {
     e.heat = this.heat;
     if (key === this.drawn) return;
     this.drawn = key;
-    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: this.shape, moonlight: this.moonlight });
+    e.sky.set({ sun: sunAt(at, lat, lon), moon: moonAt(at, lat, lon), cover: w.cover, dense: w.dense, haze: w.haze, veil: w.veil, glow: this.glow, glowTint: [1, 0.62, 0.3], seed: this.shape, moonlight: this.moonlight });
   }
 }
 function parse(t: string): number {

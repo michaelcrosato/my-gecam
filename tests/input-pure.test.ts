@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { MenuModel, Repeater, neighbour } from '../engine/src/input/menu.ts';
 import type { MenuItem } from '../engine/src/input/menu.ts';
-import { MAX_BUTTONS, OFFER_HEIGHT, fitPicture, touchLayout } from '../engine/src/input/touch-layout.ts';
+import { MAX_BUTTONS, OFFER_HEIGHT, SIZES, fitPicture, scoresOf, touchLayout } from '../engine/src/input/touch-layout.ts';
 import type { Spot } from '../engine/src/input/touch-layout.ts';
 import { AimAssist, AutoFire, AutoGears, aimedAt, autoThrottle, cornerLimit } from '../engine/src/input/assists.ts';
 import { DeviceTracker } from '../engine/src/input/tracker.ts';
@@ -50,9 +50,21 @@ const SCREENS: [string, number, number, any][] = [
   ['Pixel portrait', 412, 915, { top: 0, right: 0, bottom: 0, left: 0 }], ['Pixel landscape', 915, 412, { top: 0, right: 0, bottom: 0, left: 36 }], ['small phone', 360, 640, { top: 24, right: 0, bottom: 0, left: 0 }], ['small landscape', 640, 360, { top: 0, right: 0, bottom: 0, left: 0 }],
   ['tablet', 1180, 820, { top: 24, right: 0, bottom: 20, left: 0 }], ['tablet portrait', 820, 1180, { top: 24, right: 0, bottom: 20, left: 0 }], ['full HD touch', 1920, 1080, { top: 0, right: 0, bottom: 0, left: 0 }], ['foldable', 720, 748, { top: 0, right: 0, bottom: 0, left: 0 }],
 ];
+test('in a round of 52in1 no small button stands under its scores, on every screen, and upright all writing begins below them', () => {
+  for (const aspect of [undefined, 4 / 3]) for (const [name, w, h, safe] of [...SCREENS, ['the smallest', 320, 568, { top: 20, right: 0, bottom: 0, left: 0 }], ['the smallest, held sideways', 568, 320, { top: 0, right: 0, bottom: 0, left: 0 }]] as typeof SCREENS) for (let n = 1; n <= MAX_BUTTONS; n++) for (const players of [2, 3, 4]) {
+    const l = touchLayout(w, h, safe, n, aspect, 1, players), { corner, inset, ...rest } = l, { corner: _, inset: i0, ...was } = touchLayout(w, h, safe, n, aspect), box = scoresOf(w, players), at = `${name}, ${n} buttons, ${players} players${aspect ? ', 4:3' : ''}`; void _; assert.deepEqual(rest, was, `${at}: the thumbs' controls move`); assert.deepEqual(inset, { ...i0, top: aspect || l.kind === 'landscape' ? i0.top : Math.max(i0.top, box.h - 6) }, at);
+    corner.forEach((s, i) => {
+      assert.ok(s.x + s.r <= w - box.w || s.y - s.r >= box.h, `${at}: the scores lie on small button ${i}`); assert.ok(s.x - s.r >= safe.left && s.y - s.r >= safe.top && s.y + s.r <= h - safe.bottom && s.r >= 22, `${at}: small button ${i} leaves the safe area`);
+      for (const [what, q] of [...corner.slice(i + 1), l.stick, ...l.buttons].map((q, k) => [k, q] as const)) assert.ok(Math.hypot(s.x - q.x, s.y - q.y) >= s.r + q.r - 0.01, `${at}: small button ${i} lies on control ${what}`);
+      if (!aspect) assert.ok(l.kind === 'portrait' ? s.y + s.r <= l.inset.top : s.x + s.r <= l.inset.left, `${at}: small button ${i} lies on what is written`);
+    });
+  }
+  assert.deepEqual(touchLayout(844, 390, undefined, 3, undefined, 1, 0), touchLayout(844, 390, undefined, 3)); assert.deepEqual([scoresOf(390, 4), scoresOf(844, 2), scoresOf(844, 0)], [{ w: 176, h: 121.8 }, { w: 288, h: 75.4 }, { w: 0, h: 0 }]);
+});
 test('touch layouts: inside the safe area, nothing overlaps, big enough for a thumb, on every screen', () => {
-  for (const aspect of [undefined, 4 / 3]) for (const [name, w, h, safe] of SCREENS) for (let n = 1; n <= MAX_BUTTONS; n++) {
-    const l = touchLayout(w, h, safe, n, aspect); const at = `${name}, ${n} buttons${aspect ? ', 4:3' : ''}`;
+  for (const aspect of [undefined, 4 / 3]) for (const [name, w, h, safe] of SCREENS) for (const size of Object.values(SIZES)) for (let n = 1; n <= MAX_BUTTONS; n++) {
+    const l = touchLayout(w, h, safe, n, aspect, size); const at = `${name}, ${n} buttons${aspect ? ', 4:3' : ''}, size ${size}`, was = touchLayout(w, h, safe, n, aspect).buttons[0]!.r, now = l.buttons[0]!.r;
+    assert.ok(size > 1 ? now >= was : now <= was, at); if (size > 1 && Math.min(w, h) > 800) assert.ok(now > was * 1.2, `${at}: there is room for large ones here`);
     if (!aspect) { // the picture is the whole screen, and says how far the controls reach into it: all buttons lie in what it gives away, or at the sides of a phone that lies
       assert.deepEqual(l.picture, { x: 0, y: 0, w, h }, at); const thumbs = [l.stick, ...l.buttons], i = l.inset;
       if (l.kind === 'portrait') { assert.ok(thumbs.every((s) => s.y - s.r >= h - i.bottom), `${at}: a control lies on what is written`); assert.ok(l.corner.every((s) => s.y + s.r <= i.top), at); assert.ok(h - i.bottom > h * 0.52, `${at}: only ${(1 - i.bottom / h).toFixed(2)} of the picture is free`); assert.ok(l.stick.y > h * 0.6 && l.buttons[0]!.y > h * 0.6, `${at}: the thumbs lie too high`); }

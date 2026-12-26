@@ -18,6 +18,7 @@ from the start (on foot), kilometres (driving, flying) or seconds held out (`sho
 
 **In a round** there is no title, no pause and no second run, and time does not wait. `g.round` is `{ mode, players, me, seconds, limit }`, otherwise null: `if (g.round) skipTheOpening();`. `players` have `name` and
 `color`: draw names as text. The top right corner of the window belongs to 52in1's scores: gauges, captions and `g.ui.room(...)` keep away by themselves, a drawing at fixed places has to do it.
+On a phone held upright everything written begins below the scores, your drawing too, and the pause button always stands at the left then.
 The same start for all comes from `g.rng` and `g.seed`; never from real time.
 
 **Challenges** are stretches of your game with a goal; 52in1 opens straight into them, so begin in the middle of things: no way there, no story, and what to do is plain within a second. Write them **below `build`**
@@ -44,8 +45,8 @@ clips: {
   'caught by the light': { seconds: 12, challenge: 'battery', skip: 4 },   // skip: seconds that go by unseen first
 },
 ```
-Without them it plays the beginning and what comes after each `g.checkpoint(...)`. In clips `g.demo` and `g.cheat` are true: nothing the engine decides hurts him and nothing runs out. What your own code decides may
-ask: `if (caught && !g.cheat) g.end(...)`. In the page `window.attract.clips` lists them and `await window.attract.play('the stairs')` shows one; `?noui` in the address leaves nothing over the picture but what the
+Without them it plays the beginning and what comes after each `g.checkpoint(...)`. In clips `g.demo`, `g.cheat.safe` and `g.cheat.endless` are true: nothing the engine decides hurts him and nothing runs out. What your own
+code decides may ask: `if (caught && !g.cheat.safe) g.end(...)`. In the page `window.attract.clips` lists them and `await window.attract.play('the stairs')` shows one; `?noui` in the address leaves nothing over the picture but what the
 camera itself writes, `?noui=all` not even that.
 
 **Trying it**

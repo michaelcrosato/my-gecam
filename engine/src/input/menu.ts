@@ -1,7 +1,8 @@
 // Menus with one focus for every device: d-pad and stick move it, the mouse moves it by hovering, a tap moves and selects.
+import { type Kind, show, tongue } from '../core/tongue.ts';
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { glyph } from './glyphs.ts';
-import { actionGlyphs, padStyle, pressWord } from './prompts.ts';
+import { actionGlyphs, escape, padStyle, pressWord } from './prompts.ts';
 import { swipeAway } from './swipe.ts';
 import type { ActionDef } from './actions.ts';
 import type { Input } from './input.ts';
@@ -11,6 +12,12 @@ interface Base {
   /** One line shown while the item has the focus. */
   hint?: string;
   disabled?: boolean;
+  /** Nothing can be done with it here, and this line under its name says what would have to happen first. Grey, and passed over like a disabled one. */
+  locked?: string;
+  /** A word or two behind the name, smaller: 'from the next try'. */
+  note?: string;
+  /** Its value is not the usual one: it stands out. */
+  changed?: boolean;
   /** Places the item over the picture instead of in the list, 0..1 from the top left. For doors, monitors, map marks. */
   at?: { x: number; y: number };
 }
@@ -54,6 +61,7 @@ export class Repeater {
   }
 }
 
+const shut = (i: MenuItem): boolean => !!i.disabled || !!i.locked;
 /** Focus and values, without any drawing. Use it alone for menus inside the picture (a camcorder's own display). */
 export class MenuModel {
   readonly items: MenuItem[];
@@ -71,7 +79,7 @@ export class MenuModel {
       if (i.kind === 'toggle' && typeof i.value !== 'boolean') throw new InputError(`Toggle "${i.id}" has value ${JSON.stringify(i.value)}.`, 'Give value: true or value: false.');
       if (i.kind === 'choice' && !(i as ChoiceItem).options?.some((o) => o.value === i.value)) throw new InputError(`Choice "${i.id}" has value ${JSON.stringify(i.value)}, which is not one of its options.`, `Use one of: ${list(((i as ChoiceItem).options ?? []).map((o) => o.value))}, written as options: [{ value: 'a', label: 'A' }].`);
     }
-    this.items = [...items]; this.index = Math.max(0, this.items.findIndex((i) => !i.disabled));
+    this.items = [...items]; this.index = Math.max(0, this.items.findIndex((i) => !shut(i)));
   }
   get current(): MenuItem { return this.items[this.index]!; }
   item(id: string): MenuItem {
@@ -79,12 +87,12 @@ export class MenuModel {
     if (!i) { const n = nearest(id, this.items.map((x) => x.id)); throw new InputError(`This menu has no item "${id}".`, n ? `Write "${n}".` : `Items: ${list(this.items.map((x) => x.id))}.`); }
     return i;
   }
-  focus(id: string): void { const i = this.items.indexOf(this.item(id)); if (i !== this.index && !this.items[i]!.disabled) { this.index = i; this.onChange('focus'); } }
+  focus(id: string): void { const i = this.items.indexOf(this.item(id)); if (i !== this.index && !shut(this.items[i]!)) { this.index = i; this.onChange('focus'); } }
   /** boxes: where items are on screen; without them the list order counts. */
   move(dir: Dir, boxes?: ReadonlyMap<string, Box>): void {
     const c = this.current;
-    if ((dir === 'left' || dir === 'right') && c.kind && c.kind !== 'button' && !c.disabled) { this.adjust(dir === 'right' ? 1 : -1); return; }
-    const open = this.items.filter((i) => !i.disabled);
+    if ((dir === 'left' || dir === 'right') && c.kind && c.kind !== 'button' && !shut(c)) { this.adjust(dir === 'right' ? 1 : -1); return; }
+    const open = this.items.filter((i) => !shut(i));
     const here = boxes?.get(c.id);
     if (here) {
       const others = open.filter((i) => i !== c && boxes!.has(i.id)).map((i) => ({ id: i.id, box: boxes!.get(i.id)! }));
@@ -109,7 +117,7 @@ export class MenuModel {
   }
   accept(): void {
     const c = this.current;
-    if (c.disabled) return;
+    if (shut(c)) return;
     if (c.kind === 'toggle') this.setValue(c.id, !c.value); else if (c.kind === 'choice') this.adjust(1); else if (c.kind !== 'slider') (c as ButtonItem).onSelect?.();
   }
 }
@@ -119,9 +127,17 @@ export interface MenuOptions {
   title?: string; items: readonly MenuItem[];
   /** Circle, Esc or the back arrow. Leave it out and the menu closes. Return false to keep it open. */
   onBack?(): void | false;
+  /** Options or Start. Leave it out and it does the same as Circle. */
+  onStart?(): void;
+  /** Seconds in which it answers nothing: for a menu that comes up under a thumb that is still mashing a button. */
+  deaf?: number;
+  /** What a finger flicks away: by itself the menu, or the whole screen it stands on. */
+  flick?: HTMLElement;
   /** Element that covers the picture. Default: the page. */
   root?: HTMLElement;
   className?: string;
+  /** What its items are, for whoever finds their words in the player's language: 'answer' to a question, 'action' in a list of buttons. Default: the engine's own words. */
+  kind?: Kind;
   /** For sounds: 'move', 'select', 'back', 'change'. */
   onSound?(what: 'move' | 'select' | 'back' | 'change'): void;
 }
@@ -136,10 +152,11 @@ export class Menu {
   private readonly repeat = new Repeater();
   private unhook: (() => void)[] = [];
   private drag: string | null = null;
+  private deaf: number;
   constructor(input: Input<any>, o: MenuOptions) {
-    this.input = input; this.o = o; this.model = new MenuModel(o.items);
+    this.input = input; this.o = o; this.deaf = o.deaf ?? 0; this.model = new MenuModel(o.items);
     this.model.onChange = (what) => { this.paint(); o.onSound?.(what === 'focus' ? 'move' : 'change'); };
-    this.el = document.createElement('div'); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
+    this.el = tongue.guide(document.createElement('div')); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
     this.build();
   }
   get isOpen(): boolean { return stack.includes(this); }
@@ -157,24 +174,24 @@ export class Menu {
   }
   /** Moves an item that has `at`, for things that move in the picture. 0..1. */
   place(id: string, x: number, y: number): void { const i = this.model.item(id); i.at = { x, y }; const r = this.rows.get(id)!; r.style.left = `${x * 100}%`; r.style.top = `${y * 100}%`; }
-  back(): void { this.o.onSound?.('back'); if (this.o.onBack) { if (this.o.onBack() !== false && this.isOpen) this.close(); } else this.close(); }
-  select(): void { this.o.onSound?.('select'); this.model.accept(); }
+  back(): void { if (this.deaf > 0) return; this.o.onSound?.('back'); if (this.o.onBack) { if (this.o.onBack() !== false && this.isOpen) this.close(); } else this.close(); }
+  select(): void { if (this.deaf > 0) return; this.o.onSound?.('select'); this.model.accept(); }
 
   private step(dt: number): void {
-    if (stack.at(-1) !== this) return;
+    this.deaf -= dt; if (stack.at(-1) !== this) return;
     const i = this.input;
     if (i.rebinding) return;
     const d = this.repeat.step(i.vector('uiMove'), dt);
     if (d) this.model.move(d, this.boxes());
     if (i.pressed('uiAccept')) this.select();
-    else if (i.pressed('uiBack') || i.pressed('uiStart')) this.back();
+    else if (i.pressed('uiStart') && this.o.onStart) this.o.onStart(); else if (i.pressed('uiBack') || i.pressed('uiStart')) this.back();
   }
   private boxes(): Map<string, Box> { return new Map([...this.rows].map(([id, e]) => { const r = e.getBoundingClientRect(); return [id, { x: r.left, y: r.top, w: r.width, h: r.height }]; })); }
   private build(): void {
     const free = this.model.items.every((i) => i.at);
     if (free) this.el.classList.add('free');
     this.el.innerHTML = `${this.o.title ? '<h2></h2>' : ''}<div class="menu-list" role="menu"></div><p class="menu-hint"></p><div class="menu-help"></div>`;
-    if (this.o.title) this.el.querySelector('h2')!.textContent = this.o.title;
+    if (this.o.title) this.el.querySelector('h2')!.textContent = show(this.o.kind === 'answer' ? 'ask' : 'engine', this.o.title);
     const listEl = this.el.querySelector('.menu-list')!;
     for (const it of this.model.items) {
       const r = document.createElement('div'); r.className = `menu-item kind-${it.kind ?? 'button'}`; r.setAttribute('role', it.kind === 'toggle' ? 'menuitemcheckbox' : 'menuitem'); r.dataset['id'] = it.id;
@@ -184,89 +201,110 @@ export class Menu {
       // Only a mouse that really moved takes the focus; a menu that opens under a resting pointer does not jump.
       r.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) this.model.focus(it.id); if (this.drag === it.id) this.slide(it as SliderItem, e.clientX); });
       r.addEventListener('pointerdown', (e) => {
-        if (it.disabled || (e.pointerType !== 'touch' && e.button !== 0)) return;
+        if (shut(it) || (e.pointerType !== 'touch' && e.button !== 0)) return;
         this.model.focus(it.id);
         if (it.kind === 'slider') { this.drag = it.id; r.setPointerCapture(e.pointerId); this.slide(it, e.clientX); }
       });
       r.addEventListener('pointerup', () => { this.drag = null; }); r.addEventListener('pointercancel', () => { this.drag = null; });
-      r.addEventListener('click', (e) => { if (it.disabled || it.kind === 'slider') return; e.preventDefault(); this.model.focus(it.id); this.select(); });
+      r.addEventListener('click', (e) => { if (shut(it) || it.kind === 'slider') return; e.preventDefault(); this.model.focus(it.id); this.select(); });
     }
-    if (!free) swipeAway(this.el, { onDismiss: () => this.back() }); // fingers flick a menu away sideways
+    if (!free) swipeAway(this.o.flick ?? this.el, { onDismiss: () => this.back() }); // fingers flick a menu away sideways
     this.el.querySelector('.menu-help')!.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b?.dataset['do'] === 'back') this.back(); else if (b) this.select(); });
   }
   private slide(it: SliderItem, clientX: number): void {
     const t = this.rows.get(it.id)!.querySelector('.menu-track')!.getBoundingClientRect(); const f = Math.min(1, Math.max(0, (clientX - t.left) / t.width));
     this.model.setValue(it.id, tidy(it.min + Math.round((f * (it.max - it.min)) / it.step) * it.step, it.step));
   }
-  /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. */
+  /** Redraws values, focus and the help line. Runs by itself; call it after changing items from outside. Every word of a menu gets into the player's language here. */
   paint(): void {
+    const words = (t: string): string => show(this.o.kind ?? 'engine', t), own = (t: string): string => escape(show('engine', t));
     for (const it of this.model.items) {
-      const r = this.rows.get(it.id)!; const on = it === this.model.current;
-      r.classList.toggle('focus', on); r.classList.toggle('disabled', !!it.disabled); r.querySelector('.menu-label')!.textContent = it.label;
+      const r = this.rows.get(it.id)!; const on = it === this.model.current && !it.locked, label = r.querySelector('.menu-label')!;
+      r.classList.toggle('focus', on); r.classList.toggle('disabled', shut(it)); r.classList.toggle('locked', !!it.locked); label.textContent = words(it.label); if (it.locked) { const why = document.createElement('small'); why.textContent = show('engine', it.locked); label.append(why); r.setAttribute('aria-disabled', 'true'); } else r.removeAttribute('aria-disabled'); if (it.note) { const n = document.createElement('i'); n.textContent = show('engine', it.note); label.append(n); } r.classList.toggle('changed', !!it.changed);
       const v = r.querySelector('.menu-value');
       if (it.kind === 'slider') { v!.textContent = it.format ? it.format(it.value) : String(it.value); (r.querySelector('.menu-track') as HTMLElement).style.setProperty('--v', String((it.value - it.min) / (it.max - it.min))); }
-      if (it.kind === 'toggle') { v!.textContent = it.value ? 'On' : 'Off'; r.setAttribute('aria-checked', String(it.value)); }
-      if (it.kind === 'choice') v!.textContent = it.options.find((o) => o.value === it.value)!.label;
+      if (it.kind === 'toggle') { v!.textContent = show('engine', it.value ? 'On' : 'Off'); r.setAttribute('aria-checked', String(it.value)); }
+      if (it.kind === 'choice') v!.textContent = words(it.options.find((o) => o.value === it.value)!.label);
       if (on && this.isOpen) r.scrollIntoView({ block: 'nearest' });
     }
-    this.el.querySelector('.menu-hint')!.textContent = this.model.current.hint ?? '';
+    this.el.querySelector('.menu-hint')!.textContent = show('engine', this.model.current.hint ?? '');
     const touch = this.input.device === 'touch';
     const g = (a: string): string => (touch ? '' : actionGlyphs(this.input, a));
-    this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>Select</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>Back</span></button>`;
+    this.el.querySelector('.menu-help')!.innerHTML = `${touch ? '' : `<button data-do="select" tabindex="-1">${g('uiAccept')}<span>${own('Select')}</span></button>`}<button data-do="back" tabindex="-1">${g('uiBack') || '<span class="menu-arrow">‹</span>'}<span>${own('Back')}</span></button>`;
   }
 }
 export function createMenu(input: Input<any>, o: MenuOptions): Menu { return new Menu(input, o); }
+/** A row for what cannot be undone: the first press asks, the second does it, and moving on takes the question back. */
+export function sure(input: Input<any>, id: string, label: string, then: () => void): ButtonItem {
+  let off: (() => void) | null = null; const back = (m: Menu | undefined): void => { off?.(); off = null; item.label = label; if (m?.isOpen) m.paint(); };
+  const item: ButtonItem = { id, label, onSelect: () => {
+    const m = stack.at(-1); if (off) { back(m); then(); return; }
+    item.label = tongue.line('{what}? Press again', { what: label }); off = input.addUi(() => { if (!m?.isOpen || m.model.current !== item) back(m); }); m?.paint();
+  } };
+  return item;
+}
 
 // ---- ready-made settings ---------------------------------------------------------------------------------------------------
 const pct = (v: number): string => `${Math.round(v * 100)}%`;
 export type Assist = 'aim' | 'fire' | 'throttle' | 'gears';
+/** One press for on and one for off, or for as long as the button is down: for what one does for a while. The player's choice, for each of these actions. */
+function holdOrPress(input: Input<any>, names: readonly string[]): MenuItem[] {
+  return names.map((n) => ({ kind: 'choice', id: n, label: input.need(n, ['button'], 'settings').def.label ?? n, value: input.toggles(n) ? 'press' : 'hold', options: [{ value: 'hold', label: 'Hold' }, { value: 'press', label: 'Press' }], hint: 'Hold the button, or press it once for on and once more for off.', onChange: (v) => input.set({ toggles: { [n]: v === 'press' } }) }));
+}
 /**
- * Everything a player may change about the controls. Put these items in the game's own settings menu next to sound and
- * camera shake. On a phone it lists the touch settings instead, with the assists the game uses: { assists: ['aim', 'fire'] }.
- * `flying`: the player flies an aircraft, and whether it helps him now.
+ * Everything a player may change about the controls on the device he has in hand. Put these items in the game's own settings menu next to sound and
+ * camera shake, and make them anew when the device changes. On a phone with the assists the game uses: { assists: ['aim', 'fire'] }.
+ * `flying`: the player flies an aircraft, and whether it helps him now. `holds`: actions that he may hold or press: ['crouch', 'aim'].
  */
-export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[]; flying?: boolean } = {}): MenuItem[] {
-  const s = input.settings; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+export function inputSettings(input: Input<any>, o: { assists?: readonly Assist[]; flying?: boolean; holds?: readonly string[] } = {}): MenuItem[] {
+  const s = input.settings, { device } = input; const set = (k: string) => (v: unknown): void => input.set({ [k]: v } as never);
+  const holds = holdOrPress(input, o.holds ?? []), invert: MenuItem = { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') };
   const flight: MenuItem[] = o.flying === undefined ? [] : [{ kind: 'toggle', id: 'flyingHelp', label: 'Flying help', value: s.flyingHelp === 'game' ? o.flying : s.flyingHelp === 'on', hint: 'On: let go, and it flies on, level and safe. Off: stick and rudder as in a real one, with stalls and spins.', onChange: (v) => set('flyingHelp')(v ? 'on' : 'off') }];
-  if (input.device === 'touch') {
+  if (device === 'touch') {
     const all: Record<Assist, MenuItem> = {
       aim: { kind: 'slider', id: 'touchAim', label: 'Aim help', value: s.touchAim, min: 0, max: 1, step: 0.1, format: pct, onChange: set('touchAim') }, fire: { kind: 'toggle', id: 'touchAutoFire', label: 'Fire by itself', value: s.touchAutoFire, onChange: set('touchAutoFire') },
       throttle: { kind: 'toggle', id: 'touchAutoThrottle', label: 'Accelerate by itself', value: s.touchAutoThrottle, onChange: set('touchAutoThrottle') }, gears: { kind: 'toggle', id: 'touchAutoGears', label: 'Change gears by itself', value: s.touchAutoGears, onChange: set('touchAutoGears') },
-    };
+    }, help = (o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; });
     return [
-      { kind: 'slider', id: 'touchSensitivity', label: 'Drag speed', value: s.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: pct, onChange: set('touchSensitivity') }, { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
-      { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...(o.assists ?? []).map((a) => { if (!all[a]) throw new InputError(`No assist "${a}".`, "Use 'aim', 'fire', 'throttle' or 'gears'."); return all[a]; }), ...flight,
+      { kind: 'slider', id: 'touchSensitivity', label: 'Drag speed', value: s.touchSensitivity, min: 0.3, max: 3, step: 0.1, format: pct, onChange: set('touchSensitivity') }, ...help.filter((x) => x === all.aim), invert,
+      { kind: 'toggle', id: 'rumble', label: 'Vibration', value: s.rumble > 0, onChange: (v) => { input.set({ rumble: v ? 1 : 0 }); input.buzz([30]); } }, ...flight,
+      { kind: 'choice', id: 'touchSide', label: 'Buttons', value: s.touchSide, options: [{ value: 'right', label: 'On the right' }, { value: 'left', label: 'On the left' }], onChange: set('touchSide') },
+      { kind: 'choice', id: 'touchSize', label: 'Button size', value: s.touchSize, options: [{ value: 'small', label: 'Small' }, { value: 'normal', label: 'Normal' }, { value: 'large', label: 'Large' }], onChange: set('touchSize') }, ...holds, ...help.filter((x) => x !== all.aim),
     ];
   }
-  const items: MenuItem[] = [...flight,
-    { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') },
-    ...(input.actionNames().some((a) => input.typeOf(a) === 'look') ? [{ kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
-    ...(['aim', 'fire'].every((a) => input.actionNames().includes(a)) ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []),
-    { kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') },
-    { kind: 'toggle', id: 'invertY', label: 'Invert up and down', value: s.invertY, onChange: set('invertY') },
-    { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } },
+  const looks = input.actionNames().some((a) => input.typeOf(a) === 'look'), aims = ['aim', 'fire'].every((a) => input.actionNames().includes(a));
+  if (device === 'kbm') return [{ kind: 'slider', id: 'mouseSensitivity', label: 'Mouse speed', value: s.mouseSensitivity, min: 0.1, max: 5, step: 0.1, format: pct, onChange: set('mouseSensitivity') }, invert, ...flight, ...holds];
+  return [
+    ...(looks ? [{ kind: 'slider', id: 'padSensitivity', label: 'Stick speed', value: s.padSensitivity, min: 0.2, max: 3, step: 0.1, format: pct, onChange: set('padSensitivity') } as MenuItem] : []), // it is how fast the view turns: nothing at the wheel
+    ...(aims ? [{ kind: 'slider', id: 'padAim', label: 'Aim help', value: s.padAim, min: 0, max: 1, step: 0.1, format: pct, hint: 'For the stick of a controller. The mouse is never helped.', onChange: set('padAim') } as MenuItem] : []), invert,
     { kind: 'slider', id: 'deadZone', label: 'Stick dead zone', value: s.deadZone, min: 0, max: 0.4, step: 0.02, format: pct, hint: 'Raise it if the view drifts on its own.', onChange: set('deadZone') },
+    { kind: 'slider', id: 'rumble', label: 'Vibration', value: s.rumble, min: 0, max: 1, step: 0.1, format: pct, onChange: (v) => { input.set({ rumble: v }); input.rumble({ strong: 0.7, weak: 0.7, seconds: 0.15 }); } }, ...flight,
+    { kind: 'choice', id: 'glyphs', label: 'Button pictures', value: s.glyphs, options: [{ value: 'playstation', label: 'PlayStation' }, { value: 'xbox', label: 'Xbox' }, { value: 'auto', label: 'As on my controller' }], onChange: set('glyphs') }, ...holds,
   ];
-  if (input.dualsense.supported) {
-    const t: ToggleItem = {
-      kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: input.dualsense.on, hint: 'Trigger resistance, light bar, tilt to aim. Chrome asks which controller to use.',
-      onChange: (on) => {
-        if (!on) { void input.dualsense.disable(); input.set({ dualsense: false }); return; }
-        void input.dualsense.enable().then((ok) => { if (!ok) { t.value = false; t.hint = input.dualsense.problem; } input.set({ dualsense: ok }); });
-      },
-    };
-    items.push(t);
-  }
-  return items;
+}
+/**
+ * What a DualSense adds, for the settings: a switch for all of it, and aiming with the hands where the game's view can follow them. While 52in1 has not been told to share the controller
+ * there is one row that says so, and where. `extras` can change under an open page: see input.dualsense.onChange.
+ */
+export function dualSenseSettings(input: Input<any>): MenuItem[] {
+  const ds = input.dualsense, all: MenuItem = { kind: 'toggle', id: 'dualsense', label: 'DualSense extras', value: ds.on, hint: 'The light bar shows how you are doing, and the triggers push back.' };
+  if (!ds.asks && ds.problem) return [{ ...all, locked: ds.problem }];
+  all.onChange = (on) => {
+    if (!on) { void ds.disable(); input.set({ dualsense: false }); return; }
+    void ds.enable().catch(() => false).then((ok) => { if (!ok) { all.value = false; all.hint = ds.problem || 'The controller did not answer. Plug it in again.'; } input.set({ dualsense: ok }); });
+  };
+  if (!ds.on || !input.actionNames().some((a) => input.need(a, null, 'settings').type === 'look' && (input.need(a, null, 'settings').def as { gyro?: boolean }).gyro)) return [all];
+  return [all, { kind: 'toggle', id: 'tilt', label: 'Tilt to aim', value: input.tilts, hint: 'Turn the controller a little to aim finely. The stick works as before.', onChange: (v) => input.set({ tilt: v }) },
+    { kind: 'slider', id: 'gyroSensitivity', label: 'Tilt speed', value: Math.max(0.2, Math.min(3, input.settings.gyroSensitivity)), min: 0.2, max: 3, step: 0.1, format: pct, onChange: (v) => input.set({ gyroSensitivity: v }) }];
 }
 /** A screen that shows every action with its control and lets the player change it. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). */
 export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
   const names = groups ? groups.flatMap((g) => g.ids) : input.actionNames(); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
-  items.push({ id: 'reset-all', label: 'Reset all', onSelect: () => input.resetBindings() });
-  const menu = new Menu(input, { title: 'Controls', ...o, items, className: `controls ${o.className ?? ''}` });
-  for (const g of groups ?? []) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = g.title; menu.el.querySelector(`[data-id="${g.ids[0]}"]`)!.before(h); }
-  const show = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } const hold = pressWord(input, n); g.innerHTML = `${hold ? `<small>${hold}</small>` : ''}${actionGlyphs(input, n) || '-'}`; } };
+  items.push(sure(input, 'reset-all', 'Reset all', () => input.resetBindings()));
+  const menu = new Menu(input, { title: 'Controls', kind: 'action', ...o, items, className: `controls ${o.className ?? ''}` });
+  for (const g of groups ?? []) { const h = document.createElement('h3'); h.className = 'menu-group'; h.textContent = show('engine', g.title); menu.el.querySelector(`[data-id="${g.ids[0]}"]`)!.before(h); }
+  const keys = (): void => { for (const n of names) { const r = menu.el.querySelector(`[data-id="${n}"]`)!; let g = r.querySelector('.menu-value'); if (!g) { g = document.createElement('span'); g.className = 'menu-value'; r.append(g); } const hold = pressWord(input, n); g.innerHTML = `${hold ? `<small>${escape(show('engine', hold))}</small>` : ''}${actionGlyphs(input, n) || '-'}`; } };
   const change = async (n: string): Promise<void> => {
     const a = input.need(n, null, 'controlsMenu') as { type: string; def: ActionDef }; const it = menu.model.item(n);
     if (a.type !== 'button') { it.hint = 'Sticks, triggers and movement keys stay as they are.'; menu.paint(); return; }
@@ -274,9 +312,9 @@ export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptio
     const device = input.device === 'pad' ? 'pad' : 'keys'; it.hint = device === 'pad' ? 'Press the new button. Options cancels.' : 'Press the new key or mouse button. Esc cancels.'; menu.paint();
     let r: Awaited<ReturnType<typeof input.rebind>>; try { r = await input.rebind(n as never, device); } finally { busy = false; }
     clicked = r.control === 'MouseLeft' ? performance.now() : -1e9;
-    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: r.with ? `That one belongs to ${input.need(r.with, null, '').def.label}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); show();
+    it.hint = { bound: '', swapped: `Swapped with ${input.need(r.with ?? n, null, '').def.label}.`, refused: r.with ? `That one belongs to ${input.need(r.with, null, '').def.label}.` : 'This key does not work in a browser window. Take another one.', cancelled: '' }[r.status]; menu.paint(); keys();
   };
-  const paint = menu.paint.bind(menu); menu.paint = () => { paint(); show(); };
+  const paint = menu.paint.bind(menu); menu.paint = () => { paint(); keys(); };
   return menu;
 }
 /** Small picture of a control for custom screens, in the player's style. */
@@ -292,18 +330,20 @@ export const MENU_CSS = `
 .menu-list{display:flex;flex-direction:column;gap:.12em;overflow-y:auto;width:min(100%,26em);scrollbar-width:none}
 .menu-item{display:flex;align-items:center;gap:.8em;min-height:max(1.75em,44px);padding:.1em .7em;border-radius:.25em;cursor:pointer;flex:none}
 .menu-item.focus{background:#f6f4ee;color:#131418}
-.menu-item.disabled{opacity:.4}
-.menu-group{margin:.6em 0 .1em .75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
+.menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}
+.kind-choice.focus .menu-value::before{content:"\u2039\u00a0"}.kind-choice.focus .menu-value::after{content:"\u00a0\u203a"}
+.menu-label i{font-style:normal;font-size:.72em;margin-inline-start:.9em;opacity:.72}.menu-item.changed:not(.focus) .menu-value{color:#ffb938}
+.menu-group{margin:.6em 0 .1em;margin-inline-start:.75em;font-size:.86em;font-weight:600;color:#ffb938}.menu-group:first-child{margin-top:0}
 .menu-label{flex:1}
-.menu-value{min-width:3.2em;text-align:right;display:flex;justify-content:flex-end;gap:.15em}
-.menu-value .glyph{height:1.55em}.menu-value small{align-self:center;font-size:.8em;margin-right:.3em}
+.menu-value{min-width:3.2em;text-align:end;display:flex;justify-content:flex-end;gap:.15em}
+.menu-value .glyph{height:1.55em}.menu-value small{align-self:center;font-size:.8em;margin-inline-end:.3em}
 .menu-track{position:relative;width:min(8em,22vw);height:.42em;border-radius:1em;background:currentColor;flex:none;--v:0}
 .menu-track i{position:absolute;top:50%;left:calc(var(--v)*100%);width:.95em;height:.95em;border-radius:50%;transform:translate(-50%,-50%);background:#ffb938;box-shadow:0 0 0 .13em #131418}
 .menu-hint{margin:0;min-height:1.2em;font-size:.78em;font-weight:500;color:#c9c6bd}
 .menu-help{display:flex;gap:1.2em}
 .menu-help button{all:unset;display:flex;align-items:center;gap:.4em;cursor:pointer;min-height:44px}
 .menu-help .glyph{height:1.7em}
-.menu-arrow{font-size:1.6em;line-height:1}
+.menu-arrow{font-size:1.6em;line-height:1}[dir=rtl] .menu-arrow{transform:scaleX(-1)}
 .menu.free{background:none;padding:0;touch-action:none}
 .menu.free .menu-list{position:absolute;inset:0;width:auto;overflow:visible;pointer-events:none}
 .menu-item.at{position:absolute;transform:translate(-50%,-50%);pointer-events:auto;background:#131418cc;border:.1em solid #f6f4ee88}

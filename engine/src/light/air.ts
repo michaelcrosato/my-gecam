@@ -140,6 +140,12 @@ fn paneLight(p: vec3f, n: vec3f, seed: u32) -> Faces {
   if (frame.sunE.w > 0.0) { let nl = dot(n, frame.sunDir.xyz); let side = select(-1.0, 1.0, nl > 0.0); if (!traceAny(p + n * (side * 0.004), frame.sunDir.xyz, 0.0, 1e9, seed)) { if (side > 0.0) { out.near += frame.sunE.xyz * nl; } else { out.far -= frame.sunE.xyz * nl; } } }
   out.near /= PI * frame.white; out.far /= PI * frame.white; return out;
 }
+fn paneAt(p: vec2i) -> vec3f { let q = clamp(p, vec2i(0), vec2i(frame.size) - 1); let k = bitcast<vec4f>(frame.opt); let r = pixelRay(q); return r * (k.x / (k.y + textureLoad(glassD, q, 0) * k.z) / -dot(r, frame.z.xyz)); }
+/// The pane itself, without what lies on it: from its distance at the neighbour on either side that is part of it.
+fn paneFlat(px: vec2i, z: f32, d: vec3f) -> vec3f {
+  let P = paneAt(px); let l = P - paneAt(px - vec2i(1, 0)); let r = paneAt(px + vec2i(1, 0)) - P; let u = P - paneAt(px - vec2i(0, 1)); let b = paneAt(px + vec2i(0, 1)) - P;
+  let x = select(r, l, dot(l, l) < dot(r, r)); let y = select(b, u, dot(u, u) < dot(b, b)); let f = cross(x, y); let n = f * inverseSqrt(max(dot(f, f), 1e-30)); return select(n, -n, dot(n, d) > 0.0);
+}
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (any(id.xy >= frame.size)) { return; }
   let px = vec2i(id.xy); var c = textureLoad(lit, px, 0).rgb; let k = bitcast<vec4f>(frame.opt); let dd = textureLoad(glassD, px, 0);
@@ -147,8 +153,20 @@ fn paneLight(p: vec3f, n: vec3f, seed: u32) -> Faces {
   if (dd > 0.0 && z < textureLoad(dist, px, 0).w) {
     let g = textureLoad(glassN, px, 0); let t = textureLoad(glassC, px, 0); let d = pixelRay(px); let e = g.xy * 2.0 - 1.0; var n = vec3f(e, 1.0 - abs(e.x) - abs(e.y)); let q = max(-n.z, 0.0); n.x += select(q, -q, n.x >= 0.0); n.y += select(q, -q, n.y >= 0.0); n = normalize(n);
     if (dot(n, d) > 0.0) { n = -n; } let p = frame.pos.xyz + d * (z / -dot(d, frame.z.xyz)); let s = seedOf(id.xy, frame.frame, 9u);
+    if (g.z > 0.5) { // rain on it: a drop is a little lens, and how far it leans away from the pane decides where one looks through it
+      let f = paneFlat(px, z, d); let lean = n - f; let bend = vec2f(dot(lean, normalize(frame.x.xyz)), -dot(lean, normalize(frame.y.xyz))); let l = length(bend);
+      if (l > 0.063) { // each of its pixels shows a wide piece of the scene: a few looks into it, and a lamp in one of them counts for no more than its share
+        var sum = vec3f(0.0); var got = 0.0; var dice = seedOf(id.xy, 0u, 5u); let turn = rnd(&dice) * 6.2831853;
+        for (var i = 0; i < 5; i++) {
+          let a = turn + f32(i) * 2.3999632; let q = px + vec2i((bend * 0.3 + vec2f(cos(a), sin(a)) * sqrt(f32(i) + 0.5) * 0.02) * f32(frame.size.y)); if (any(q < vec2i(0)) || any(q >= vec2i(frame.size)) || textureLoad(dist, q, 0).w <= z) { continue; }
+          let x = textureLoad(lit, q, 0).rgb; sum += x / (1.0 + luma(x) * 0.35); got += 1.0;
+        }
+        if (got > 0.0) { let x = sum / got; c = mix(c, x / max(1.0 - luma(x) * 0.35, 0.3), smoothstep(0.063, 0.16, l)); } c *= 1.0 - 0.6 * smoothstep(0.35, 0.9, l) + 0.2 * smoothstep(0.05, 0.4, -bend.y) * (1.0 - smoothstep(0.4, 0.7, l));
+      }
+      n = f;
+    }
     let F = min(1.0, (0.04 + 0.96 * pow(1.0 - max(dot(n, -d), 0.0), 5.0)) * 1.9); let r = reflect(d, n); let h = traceClosest(p + n * 0.003, r, 0.0, 1e9, s); var L = sky(r) / frame.white;
-    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheLookup(u.pos, u.n); L = u.emit / frame.white + u.albedo * (m.direct + m.indirect); /* the remembered light only: one fresh sample per pixel would sparkle */ }
+    if (h.tri != NO_HIT) { let u = surfaceAt(h, p, r); let m = cacheSoft(u.pos, u.n, vec2f(0.25)); L = u.emit / frame.white + u.albedo * (m.direct + m.indirect); /* the remembered light only: one fresh sample per pixel would sparkle */ }
     let dirt = t.a; var on = Faces(vec3f(0.0), vec3f(0.0)); if (dirt > 0.002) { on = paneLight(p, n, s); }
     c = c * t.rgb * (1.0 - F) * (1.0 - dirt * 0.5) + min(L, vec3f(200.0)) * F + (on.far * 0.5 + on.near * 0.35) * dirt;
   }

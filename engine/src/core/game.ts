@@ -12,6 +12,8 @@ import { Blind } from '../render/blind.ts';
 import { Far } from '../ui/far.ts';
 import type { View } from '../render/view.ts';
 import type { Assets } from './assets.ts';
+import { checkAbout } from './about.ts';
+import { checkTune } from './dev.ts';
 import { choose, fail, options } from './errors.ts';
 import type { Random } from './random.ts';
 import type { Saved } from './saved.ts';
@@ -20,19 +22,21 @@ import { everyone } from './everyone.ts';
 import { grant, type Link, Things, type Wish } from './link.ts';
 import { type Look, Seat, type SeatPlan, Shelf } from './seats.ts';
 import { isLocal, type Way, waysOf } from './together.ts';
+import { type Forms, FORMS, tongue, type Values } from './tongue.ts';
 import { plain, words } from './words.ts';
 
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', together: 'string?', build: 'function', update: 'function?', each: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
-  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkHub(s);
-  return s;
+  if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkAbout(s.about);
+  if (s.words) { const w = options('game: words', s.words, { brief: 'string', names: 'array?', notes: 'object?', wordPlay: 'boolean?' }), odd = [...(w.names ?? []), ...Object.values(w.notes ?? {})].find((x) => typeof x !== 'string' || !x.trim()); if (odd !== undefined) fail('game: words', `there is ${JSON.stringify(odd)} among the names and notes`, "names are words, and so is a note: words: { brief: '...', names: ['Owen'], notes: { Strike: 'a button: he hits' } }."); }
+  checkHub(s); return s;
 }
 
 /** Order in which the parts run in every step; the camera comes after everything it might film. */
@@ -43,6 +47,12 @@ interface Glass { readonly view: View; readonly eye: Eye; readonly peg?: HTMLEle
 /** Who sits where in a run for several, and which of the game's ways to play together it is. */
 export interface Table { way: Way; seats: readonly SeatPlan[]; /** Other copies of this run on other machines. */ link?: Link | null }
 const ALONE: Play = { where: 'alone', how: null, online: false };
+
+/** Title of the results: 'RED WINS', 'RED AND BLUE WIN', 'A DRAW'. Made of lines, so that it can be said in every language, whatever those who play are called. */
+function victory(won: readonly Seat[]): string {
+  const [first, ...more] = won.map((s) => s.name); if (first === undefined) return 'A DRAW'; if (!more.length) return tongue.line('{name} WINS', { name: first });
+  return tongue.line('{names} WIN', { names: more.reduce((a, b) => tongue.line('{name} AND {other}', { name: a, other: b }), first) });
+}
 
 export class GameRun implements Game {
   readonly engine: Engine;
@@ -78,6 +88,8 @@ export class GameRun implements Game {
   readonly things: Things | null;
   /** Another copy decides what happens: from its second step on this one only shows it, and moves nobody but those who sit here. */
   follows = false;
+  /** The numbers of `tune` in game({...}); the session puts them here before `build`. */
+  tune: Readonly<Record<string, number>> = {};
   /** Everything the test report wants to know: [seconds, words]. */
   readonly journal: [number, string][] = [];
   /** What whoever makes the game should know about what he draws, each once. It depends on the shape of the window, so it is no part of the run and stands in no journal. */
@@ -88,7 +100,7 @@ export class GameRun implements Game {
   round: RoundPart | null = null;
   challenge: string | null = null;
   /** The engine lets nothing happen to the player and nothing run out: in the scenes of the title, where the autopilot plays and nobody wants to see it lose. */
-  cheat = false;
+  cheat: { readonly safe: boolean; readonly endless: boolean } = { safe: false, endless: false };
   /** These steps go by faster than time, and nobody sees or hears them. */
   unseen = false;
   /** What the game said last about how the player stands. */
@@ -219,6 +231,14 @@ export class GameRun implements Game {
     const run = this.root, s = run.seatOf(who, 'g.out'); if (s.out !== null || run.over) return;
     s.out = String(why); who.frozen = true; run.as(s, () => run.log(`out${why ? `: ${why}` : ''}`)); run.onOut?.(s);
   }
+  line(text: Forms, values: Values = {}): string {
+    const forms = typeof text === 'string' ? { other: text } : text, help = "g.line({ one: '{count} reel left', other: '{count} reels left' }, { count: n }), or one text with blanks: g.line('From {place}', { place: name }).";
+    if (!forms || typeof forms !== 'object' || !Object.values(forms).every((t) => typeof t === 'string')) fail('g.line', `the text is ${JSON.stringify(text)}`, help); if (!values || typeof values !== 'object') fail('g.line', `what goes into the blanks is ${JSON.stringify(values)}`, help);
+    if (typeof text !== 'string') { const odd = Object.keys(forms).find((k) => !(FORMS as readonly string[]).includes(k)); if (odd) fail('g.line', `there is no plural form "${odd}"`, `English has one and other, and zero for none: ${help}`); if (!forms.other) fail('g.line', 'the form "other" is missing', help); if (typeof values['count'] !== 'number' || !Number.isFinite(values['count'])) fail('g.line', `count is ${JSON.stringify(values['count'])}`, `the number that chooses the form is called count: ${help}`); }
+    for (const [k, v] of Object.entries(values)) { if (typeof v !== 'string' && !(typeof v === 'number' && Number.isFinite(v))) fail('g.line', `"${k}" is ${typeof v === 'number' ? v : JSON.stringify(v) ?? typeof v}`, 'a blank takes a number or a text.'); if (!Object.values(forms).some((t) => t.includes(`{${k}}`))) fail('g.line', `there is no {${k}} in ${JSON.stringify(text)}`, help); }
+    return tongue.line(text, values);
+  }
+  clock(minutes: number): string { if (typeof minutes !== 'number' || !Number.isFinite(minutes)) fail('g.clock', `the time is ${minutes}`, 'give minutes since midnight: g.clock(16 * 60 + 35) is 4:35 PM.'); return tongue.clock(minutes); }
   /** The world is built and has taken its first step, on this copy as on all others. If another one decides, nothing goes on by itself here from now on. */
   follow(): void { if (!this.link || this.link.decides) return; this.follows = true; this.things!.told = true; this.engine.scripts.hold(); }
   /** On the copy that decides: does what somebody on another one has asked for. */
@@ -231,7 +251,7 @@ export class GameRun implements Game {
     const run = this.root; if (run.over) return;
     const judged = r?.winner !== undefined || r?.scores !== undefined, { winner, scores, ...o } = options('g.end', r as any, { won: judged ? 'boolean?' : 'boolean', title: 'string?', lines: 'array?', score: 'number?', winner: 'any?', scores: 'any?' }), several = run.seats.length > 1;
     if (judged) {
-      const won = run.winners(winner, scores); o.won ??= won.length > 0; if (several) o.title ??= run.play.how === 'co-op' ? undefined : won.length ? `${won.map((s) => s.name).join(' AND ')} WIN${won.length > 1 ? '' : 'S'}` : 'A DRAW'; if (!several && scores) o.score ??= run.scored(scores, 0) ?? undefined;
+      const won = run.winners(winner, scores); o.won ??= won.length > 0; if (several) o.title ??= run.play.how === 'co-op' ? undefined : victory(won); if (!several && scores) o.score ??= run.scored(scores, 0) ?? undefined;
       if (several) o.players = run.placed(won, scores);
     } else if (several) o.players = run.placed(o.won ? run.seats.filter((s) => s.out === null) : [], undefined);
     if (o.title === undefined) delete o.title; run.over = o as Results;

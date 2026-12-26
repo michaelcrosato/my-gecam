@@ -2,6 +2,7 @@
  * A round of 52in1, after my-3D2dge's module HUB (engine/modules/hub.js, v0.186.0), https://github.com/michaelcrosato/my-3d2dge
  * MIT License, Copyright (c) 2026 Michael Crosato: the whole notice stands in track.ts, and in the licences of every packed game.
  */
+import { letters, show } from '../core/tongue.ts';
 import { Pace, Track, type TrackShape } from './track.ts';
 
 /** What tools/hub/session.js puts into the page as `AIHub`: the only way out of it. */
@@ -104,7 +105,7 @@ export class Round {
   tick(): void {
     this.begun(); if (this.phase === 'card' || this.phase === 'over') return;
     if (this.phase === 'play' && !this.outcome && (this.mode === 'parallel' || this.mode === 'ghost') && this.now - this.said >= 1) {
-      this.said = this.now; const s = this.hooks.standing(); if (finite(s.score)) this.client.progress({ score: cm(s.score), label: s.label.slice(0, 24) });
+      this.said = this.now; const s = this.hooks.standing(); if (finite(s.score)) this.client.progress({ score: cm(s.score), label: letters(show('count', s.label)).slice(0, 24).join('') }); // 52in1 shows it to this player, in his language
     }
     if (this.phase === 'countdown' && this.now - this.told >= 0.5) { this.told = this.now; this.tell(0); } // everybody stands at the start before it goes off
   }
