@@ -108,7 +108,7 @@ export class Person implements Contract {
     this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: proto.height * this.body.scale[1] };
     this.h = degrees(o.heading, 'people.add', o.name); this.idleIn = this.whims.range(1, 14);
     this.body.ground = (x, z, y) => people.ground(x, z, y); this.body.free = (from, to) => { tmp3.subVectors(to, from); const l = tmp3.length(), h = l > 0.05 ? g.world.ray(from, tmp3, l, { people: false }) : null; return h ? h.distance / l : 1; };
-    this.body.onStep = (_left, x, z) => { const v = this.speed; if (!this.driven && v > 0.25) { (g.sound as any).contact('step', this.surface, stepAt.set(x, this.position.y, z), 0.18 + Math.min(0.75, v * 0.13)); (g.fx as any).tread?.(this.surface, stepAt, this.h, this.child ? 0.2 : 0.29); } };
+    this.body.onStep = (_left, x, z) => { const v = this.speed; if (!this.driven && v > 0.25) { (g.sound as any).contact('step', this.surface, stepAt.set(x, this.position.y, z), 0.18 + Math.min(0.75, v * 0.13)); (g as any).fx?.tread?.(this.surface, stepAt, this.h, this.child ? 0.2 : 0.29); } };
     this.settle(true);
     this.object.rotation.y = Math.PI - this.h * RAD;
     this.body.advance(1 / 60); this.body.pose(1 / 60); this.body.show();

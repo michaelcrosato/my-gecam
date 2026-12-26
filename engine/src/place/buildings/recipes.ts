@@ -54,7 +54,7 @@ function living(m: Room): void {
       for (const dist of [2.6, 2.9, 2.3, 3.2]) { if (sofa) break; const p = m.from(tv, r.bell(0.15), dist), s: Spot = { x: p.x, z: p.z, facing: (tv.facing + 180) % 360, w: w + 0.05, d, h, edge: null, s: 0 }; if (r.chance(0.55) && space.claim(s)) { sofa = s; m.add(sofaId, s.x, s.z, s.facing + r.bell(1.5)); } }
     }
     sofa ??= m.wall(sofaId, { across: tv, want: 'middle', gap: 0.05 });
-    if (sofa) { dress(m, sofaId); m.behind.push({ kind: 'behind the sofa', ...m.from(sofa, 0, -sofa.d / 2 - 0.36), facing: sofa.facing }); }
+    if (sofa) { dress(m, sofaId); m.sat(sofaId, sofa); m.behind.push({ kind: 'behind the sofa', ...m.from(sofa, 0, -sofa.d / 2 - 0.36), facing: sofa.facing }); }
   }
   if (sofa) {
     const a = m.from(sofa, r.bell(0.1), sofa.d / 2 + 0.62), id = m.pick(['coffee_table_wood', 'coffee_table_oak_round', 'coffee_table_wood']);
@@ -70,7 +70,7 @@ function living(m: Room): void {
     const id = m.pick(worn ? CHAIRS.worn : CHAIRS.good);
     if (!id || !focus) continue;
     const [w, h, d] = m.size(id), s = space.wall(w, d + 0.1, h, { near: sofa ? m.from(sofa, 0, 1.2) : undefined, want: 'corner', gap: 0.08 }) ?? space.floor(w, d, h, { near: m.from(focus, 0, 1.8), within: 1.6 });
-    if (s) { const look = (Math.atan2(focus.x - s.x, -(focus.z - s.z)) * 180) / Math.PI, turn = ((look - s.facing + 540) % 360) - 180; m.add(id, s.x, s.z, s.facing + Math.max(-28, Math.min(28, turn * 0.5))); dress(m, id); if (s.edge) m.tall.push(s); }
+    if (s) { const look = (Math.atan2(focus.x - s.x, -(focus.z - s.z)) * 180) / Math.PI, turn = ((look - s.facing + 540) % 360) - 180; const way = s.facing + Math.max(-28, Math.min(28, turn * 0.5)); m.add(id, s.x, s.z, way); dress(m, id); m.sat(id, { x: s.x, z: s.z, facing: way }); if (s.edge) m.tall.push(s); }
   }
   if (m.state === 'christmas') tree(m); else if (m.chance(0.5) && m.has('piano_upright') && space.area > 20) { const p = m.wall('piano_upright', { front: 0.5 }); if (p) { const h = m.top('piano_upright'); m.strew(p, h, 1.1, 0.12, [() => t.photo(), () => t.photo(), () => t.candle(), () => t.bowl()], { size: 0.2 }); } }
   const bw = r.pick([0.8, 1.0, 1.2]), book = m.made(bw, 0.27, 1.85, { want: 'corner', front: 0.4 }, () => {});

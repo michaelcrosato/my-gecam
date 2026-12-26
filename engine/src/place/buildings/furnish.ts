@@ -125,6 +125,19 @@ export class Room {
     for (const { t, m } of l) { const inv = m.matrixWorld.clone().invert(); a.set(dx, below, dz).applyMatrix4(inv); d.set(dx, below - 1, dz).applyMatrix4(inv).sub(a); const k = d.length(); d.multiplyScalar(1 / k); if (t.ray(a.x, a.y, a.z, d.x, d.y, d.z, 99, out)) best = Math.max(best, below - out.t / k); }
     return best;
   }
+  /** Where people sit a seat is rubbed dark in the middle, and the arms where hands lie. Each mark follows the cushion under it; where there is none, there is no mark. */
+  sat(id: string, at: { x: number; z: number; facing: number }): void {
+    const a = this.age, seat = this.look.worn('path'), arm = this.look.worn('hands'); if (a < 0.25 || !seat || !arm) return;
+    const r = this.r.fork(`sat ${id}`), [w, , d] = this.size(id), n = Math.max(1, Math.round((w - 0.35) / 0.62)), N = 6;
+    const lay = (m: typeof seat, x: number, z: number, wide: number, long: number, low: number, high: number): void => {
+      const h = Array.from({ length: (N + 1) ** 2 }, (_, i) => this.top(id, x + ((i % (N + 1)) / N - 0.5) * wide, z + (0.5 - Math.floor(i / (N + 1)) / N) * long, high)); if (Math.min(...h) < low || Math.max(...h) - Math.min(...h) > 0.13) return;
+      this.at(at, () => this.b.sheet(m.material, N, N, (u, v) => [x + (u - 0.5) * wide, h[Math.round(v * N) * (N + 1) + Math.round(u * N)] + 0.004, z + (0.5 - v) * long], (u, v) => [m.at[0] + (m.at[2] - m.at[0]) * u, m.at[3] + (m.at[1] - m.at[3]) * v]));
+    };
+    this.b.tinted(0.62 - 0.25 * a, () => { // grease: darker than what feet leave on a carpet
+      for (let i = 0; i < n; i++) if (r.chance(0.55 + 0.45 * a)) lay(seat, ((i - (n - 1) / 2) * (w - 0.34)) / n + r.bell(0.02), d * 0.08, 0.44, 0.44, 0.28, 0.62);
+      for (const e of [-1, 1]) if (r.chance(0.3 + 0.7 * a)) for (const k of [0.09, 0.13]) lay(arm, e * (w / 2 - k), d * 0.2, 0.1, 0.24, 0.45, 0.85);
+    });
+  }
   /** A handful of things spread over a flat top w x d. */
   strew(s: { x: number; z: number; facing: number }, height: number, w: number, d: number, list: readonly (() => void)[], o: { size?: number; cx?: number; cz?: number } = {}): void {
     const used: [number, number][] = [], gap = o.size ?? 0.17;
