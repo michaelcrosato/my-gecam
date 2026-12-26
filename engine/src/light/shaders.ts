@@ -639,9 +639,9 @@ fn expand(c: vec3f) -> vec3f { return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b)
   m1 /= 9.0; let sd = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0.0))); let uv = (vec2f(px) + 0.5 + textureLoad(gMotion, at, 0).xy) / vec2f(frame.size);
   let sm = textureLoad(gSurf, px, 0).z; let mirror = ((sm >> 16u) & 255u) < 14u && (sm >> 24u) > 128u;
   var o = c; if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) { let h = squeeze(textureSampleLevel(hist, smp, uv, 0.0).xyz * frame.rescale); o = mix(clamp(h, max(lo, m1 - sd * 1.5), min(hi, m1 + sd * 1.5)), c, select($TAA_ALPHA, 0.6, mirror)); }
-  let own = textureLoad(gSurf, px, 0).x; let far = select(1e9, bitcast<f32>(own) * textureLoad(gMotion, px, 0).z, own != 0u) * 0.93 - 0.05; let q0 = vec2i(floor(uv * vec2f(frame.size) - 0.5)); var gone = near > far;
-  for (var k = 0; k < 4 && gone; k++) { let z = textureLoad(pSurf, clamp(q0 + vec2i(k & 1, k >> 1), vec2i(0), lim), 0).x; gone = z != 0u && bitcast<f32>(z) < far; }
-  if (gone) { o = mix(c, m1, 0.6); }
+  let front = near * textureLoad(gMotion, px, 0).z * 0.93 - 0.05; let q0 = vec2i(floor(uv * vec2f(frame.size) - 0.5)); var gone = 0;
+  for (var k = 0; k < 4; k++) { let z = textureLoad(pSurf, clamp(q0 + vec2i(k & 1, k >> 1), vec2i(0), lim), 0).x; if (z != 0u && bitcast<f32>(z) < front) { gone++; } }
+  if (gone > 1) { o = mix(c, m1, 0.6); }
   textureStore(outC, px, vec4f(sane3(expand(o)), 1.0));
 }
 `,
