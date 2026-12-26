@@ -566,10 +566,10 @@ export class GameScreens implements Screens {
   }
   /** The touch controls for this game. Once the demo has shown which actions the game reads, the others go. */
   private controls(asked: ReadonlySet<string> | null): void {
-    const { settings } = this.input, { set } = this;
+    const { settings } = this.input, { set } = this, still = !!this.thumbs?.still || !!(this.s.run as any)?.made?.get?.('player')?.frozen;
     this.thumbs?.dispose(); this.planned = [...(asked ?? [])].join(); this.laid = this.seat; this.christen();
     this.thumbs = new Thumbs(this.input, this.hud, this.canvas, set.genre, this.plan(set, asked, { throttleByItself: settings.touchAutoThrottle, shiftByHand: !settings.touchAutoGears && !!(this.s.run as any)?.made?.get?.('player')?.manual }), this.whole ? undefined : 4 / 3, () => this.s.settings.value.fullscreen !== false);
-    this.hud.thumbs = this.thumbs;
+    this.thumbs.still = still; this.hud.thumbs = this.thumbs; // laid anew in the middle of a scene, because something is offered there, they do not flash up for a picture
     this.fit();
   }
 
