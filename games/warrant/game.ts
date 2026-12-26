@@ -132,7 +132,7 @@ export default game({
     const low = g.players.map(() => 0);
     g.engine.use('lowered light', { step(dt: number) {
       g.players.forEach((p, i) => {
-        const h = p.heading * RAD, near = g.people.all.reduce((k, q) => { if (!q.alive || q.armed || q === p.person || Math.abs(q.position.y - p.position.y) > 1) return k; const x = q.position.x - p.position.x, z = q.position.z - p.position.z, d = Math.hypot(x, z), far = q.cuffed || q.answer === 'complies' || q === ruiz || q === dwyer ? 2.9 : 2.1; return d < far && (x * Math.sin(h) - z * Math.cos(h)) / (d || 1) > 0.6 ? Math.max(k, Math.min(1, (far - d) / 0.9)) : k; }, 0);
+        const h = p.heading * RAD, near = g.people.all.reduce((k, q) => { const ours = q === ruiz || q === dwyer || g.players.some((o) => o.person === q); if (!q.alive || (q.armed && !ours) || q === p.person || Math.abs(q.position.y - p.position.y) > 1) return k; const x = q.position.x - p.position.x, z = q.position.z - p.position.z, d = Math.hypot(x, z), far = q.cuffed || q.answer === 'complies' || ours ? 2.9 : 2.1; return d < far && (x * Math.sin(h) - z * Math.cos(h)) / (d || 1) > 0.6 ? Math.max(k, Math.min(1, (far - d) / 0.9)) : k; }, 0);
         low[i]! += (near - low[i]!) * Math.min(1, dt * 7); const b = (p.weapons as any).beam as { centre: { level: number }; ring: { level: number } } | undefined; if (b && p.torch.on) { b.centre.level *= 1 - 0.997 * low[i]!; b.ring.level *= 1 - 0.95 * low[i]!; }
       });
     } }, 7.5);
@@ -285,8 +285,9 @@ export default game({
         if (!p.alive || !ruiz.healthy) continue;
         s.busy = true; ruiz.say(takes());
         const place: [number, number] = [0.2 + (n % 6) * 1.2 + (n > 5 ? 0.6 : 0), n > 5 ? 7.3 : n % 2 ? 8.2 : 8.1]; n++;   // on the curb, side by side, a second row behind them
-        yield ruiz.escort(p, place, { speed: T.ruiz });
-        one.out = true; s.busy = false; p.act('kneel'); g.log('out', p.name);
+        yield ruiz.escort(p, place, { speed: T.ruiz }); s.busy = false;
+        if (!ruiz.healthy || !p.alive) { if (p.alive) s.queue.unshift(one); n--; continue; }   // hit on the way: the man waits where he is, until somebody has helped Ruiz up
+        one.out = true; p.act('kneel'); g.log('out', p.name);
         if (s.stage !== 'leave' && talk.chance(0.7)) ruiz.say(back(), { radio: true });
       }
     });
@@ -455,6 +456,8 @@ export default game({
     if (foe && pad.shoot(foe.p)) return;
     if (gun) { pad.lookAt(gun.p, { speed: 170 }); pad.set('aim', true); shouts(1.7); if (gun.p.position.distanceTo(me) < 2) pad.vector('move', 0, -0.7); return; }
 
+    // Ruiz lies there: whoever is nearer goes to him first
+    if (!s.ruiz.healthy && s.ruiz.alive && !live.some((c) => c.found && c.p.answer === 'fights') && (!mate || s.ruiz.position.distanceTo(me) <= s.ruiz.position.distanceTo(mate.position))) { if (pad.walkTo(s.ruiz, { near: 1.4 }) && pad.lookAt(s.ruiz)) pad.set('interact', true); return; }
     // a step back from whoever was cuffed, and out of the other one's picture
     if (g.time < bot.back) { pad.vector('move', 0.35 - i * 0.7, -0.8); return; }
     // one at a time, and of two officers each takes whoever is nearer to him
