@@ -7,7 +7,7 @@ import { aside } from './night.ts';
  * wins two of them has the night.
  */
 const STRETCHES = [
-  { at: 300, clock: '00:43', weather: 'hazy', perKm: 5 }, { at: 5150, clock: '02:25', weather: 'rain', perKm: 5.5 }, { at: 13000, clock: '04:23', weather: 'hazy', perKm: 6 },
+  { at: 300, clock: '00:43', weather: 'hazy', perKm: 5 }, { at: 5150, clock: '02:25', weather: 'rain', perKm: 5.5 }, { at: 13000, clock: '04:23', weather: 'broken', perKm: 6 },
 ] as const;
 const PAINT = ['#a3161c', '#1d3f95'];
 

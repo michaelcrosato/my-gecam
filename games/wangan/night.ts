@@ -7,7 +7,7 @@ import { gapBar, head, thumbs, upright, YELLOW } from './hud.ts';
 export const DUELS = [
   { name: 'MIDORI', what: '1988 FASTBACK - 330 PS', at: 300, weather: 'hazy', perKm: 5, power: 1.62, skill: 0.86, push: 40, rest: 4 },
   { name: 'THE DENTIST', what: '1985 SALOON - 390 PS', at: 5150, weather: 'rain', perKm: 5.5, power: 2.4, skill: 0.9, push: 45, rest: 6 },
-  { name: 'THE BLACK GT', what: '1990 TWIN TURBO - 480 PS', at: 13000, weather: 'hazy', perKm: 6, power: 1.8, skill: 0.94, push: 45, rest: 4 },
+  { name: 'THE BLACK GT', what: '1990 TWIN TURBO - 480 PS', at: 13000, weather: 'broken', perKm: 6, power: 1.8, skill: 0.94, push: 45, rest: 4 },
 ] as const;
 /** Minutes after midnight: when each of them begins for whoever has lost none, and when it is light. */
 const START = [43, 145, 263] as const, DAWN = 300;
