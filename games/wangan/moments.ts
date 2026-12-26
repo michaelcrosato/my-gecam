@@ -43,12 +43,12 @@ export const moments: Record<string, Challenge<any>> = {
   },
   patrol: {
     kind: 'moment', seconds: 12, verb: 'escape', goal: 'A patrol car behind you. Never drop below 100 km/h', lasts: true, args: { duel: '2' },
-    set: (g, s: Night) => quiet(s, () => { s.place({ gap: -90, kmh: 150, his: 210, on: 940, duel: true, lanes: 0 }); s.hunt(15, 1.2, 9); s.others([[105, 1, 84], [165, 2, 88], [225, 0, 84], [300, 1, 86]]); }, held(g, 12)),
+    set: (g, s: Night) => quiet(s, () => { s.place({ gap: -90, kmh: 150, his: 210, on: 940, duel: true, lanes: 0 }); s.hunt(15, 1.2, 9); s.others([[100, 1, 84], [152, 2, 88], [204, 0, 84], [262, 1, 86], [322, 2, 90]]); }, held(g, 12)),
     watch: (_g, s: Night) => ({ score: 0, lost: down(s, 4) || s.result !== null || s.car.kmh < 100 }),
   },
   'lights-out': {
     kind: 'moment', seconds: 14, verb: 'find', goal: 'The black car has no lights on. Find it and get past it', label: 'metres', target: 80, args: { duel: '2' },
-    set: (g, s: Night) => quiet(s, () => { s.place({ gap: -80, kmh: 215, his: 192, on: 250, duel: true, lane: 2 }); s.rival.lights = 'off'; s.rival.driver = g.vehicles.follow(s.route, { kmh: 194, skill: 0.9 }); s.lets = null; s.others([[165, 2, 112], [235, 0, 118]]); }, gap(s)),
+    set: (g, s: Night) => quiet(s, () => { s.place({ gap: -80, kmh: 215, his: 192, on: 250, duel: true, lane: 2 }); s.rival.lights = 'off'; s.rival.driver = g.vehicles.follow(s.route, { kmh: 194, skill: 0.9 }); s.lets = null; s.flow?.stop(); s.others([[175, 2, 112], [380, 0, 104]]); }, gap(s)),      // his own lane is about to end behind somebody; the dark one has the middle
     watch: (_g, s: Night) => { s.rival.lights = 'off'; return { score: Math.max(0, Math.round(80 * Math.min(1, (80 + s.gap()) / 85))), lost: down(s) }; },
   },
   slipstream: {                                             // nobody else on this side of the road: with somebody in front of her and you at her side she would have to brake, and hard
