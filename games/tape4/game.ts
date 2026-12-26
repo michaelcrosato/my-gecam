@@ -16,6 +16,15 @@ const TRAIL: P2[][] = [
 const PATH: P2[] = TRAIL.flatMap((leg, i) => (i ? leg.slice(1) : leg));
 const FOUND = ['Notebook', "Owen's recorder", 'Instant photos', "Owen's radio", 'Car keys'];
 const TAPE = 13 * 60;                       // seconds of tape left when Sam wakes up
+/** Metres of the trail from the camp on, up to where he is on the way to the next thing: how he stands beside others who walk it. */
+const LONG = TRAIL.map((leg) => leg.slice(1).reduce((sum, q, i) => sum + Math.hypot(q[0] - leg[i]![0], q[1] - leg[i]![1]), 0)), before = (found: number) => LONG.slice(0, found).reduce((a, b) => a + b, 0);
+function along(found: number, p: { x: number; z: number }): number {
+  const leg = TRAIL[Math.min(found, 5)]!; let near = Infinity, at = 0, sum = 0;
+  for (let i = 1; i < leg.length; i++) { const [ax, az] = leg[i - 1]!, dx = leg[i]![0] - ax, dz = leg[i]![1] - az, len = Math.hypot(dx, dz), t = Math.max(0, Math.min(1, ((p.x - ax) * dx + (p.z - az) * dz) / (len * len))), d = Math.hypot(p.x - ax - dx * t, p.z - az - dz * t); if (d < near) { near = d; at = sum + t * len; } sum += len; }
+  return before(Math.min(found, 5)) + at;
+}
+/** Metres he has come nearer to something since the challenge began; `whole` once he has it, one less until then. */
+const nearer = (g: any, s: any, to: any, has: boolean, whole: number): number => { const p = g.player.position, d = Math.hypot(to.x - p.x, to.z - p.z); s.off ??= d; return has ? whole : Math.min(whole - 1, Math.max(0, Math.floor(s.off - d))); };
 
 const pick2 = (g: any, list: P2[]): P2 => (g.seed === 1 ? list[0] : g.rng.pick(list));
 
@@ -80,7 +89,27 @@ export default game({
     'It hears you run, and it comes to your light. When it is close: {light} lamp off, a few steps aside, hold {crouch}, wait.',
     'Never keep it in the picture. Look away.',
   ],
+  words: {
+    brief: 'A found-footage horror game: quiet, dry and frightening, without a single joke. October 1994, a wood in Maryland. The player is Sam, a young man with a camcorder who looks for his friends Nell (a woman) and Owen (a man). Sam only whispers to himself, in short, unfinished sentences. '
+      + 'Nell and Owen are never met: Nell has left handwritten notes, in a hurry, and Owen has whispered advice onto a tape. "It" is a tall creature that has no name and is never explained; it hears running and comes to light. '
+      + "Nell's sentence \"Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.\" is a recording that lures Sam: it comes over the radio and from a tape in exactly the same words, and he notices that it is the same. The messages to the player are plain orders.",
+    names: ['Sam', 'Nell', 'Owen', 'Elk Hollow', 'Maryland'],
+    notes: { Tape: 'Not a person: the voice comes from a tape that plays by itself', Radio: 'Not a person: the voice comes from a radio that lies on the ground', twigs: 'on a map: a clearing full of figures made of twigs', shack: 'on a map: a hut of boards' },
+  },
   actions: { nightShot: { type: 'button', pad: null, keys: null, label: 'Night shot' } },    // Hi8 had none before 1998
+
+  // ---------------------------------------------------------------- with friends on 52in1, and on its title screen
+  hub: {
+    about: 'Nell and Owen are gone, and their camcorder is all you have. Follow the orange reflectors through the wood at night, find five things, and do not look at what follows you.',
+    genre: 'Horror', tags: ['story', 'exploration', 'stealth'], color: '#8a5a2b', goal: 'Find the five things, then get to the road alive', covers: ['the twig figures', 'it is coming'],
+  },
+  clips: {
+    'empty tents': { seconds: 17, from: { found: 0, tape: TAPE, battery: 0.9 } },
+    'the twig figures': { seconds: 14, from: { found: 2, tape: 480, battery: 0.8 }, args: { at: 'twigs' } },
+    'it is coming': { seconds: 14, challenge: 'it-comes' },
+    'the old house': { seconds: 14, challenge: 'keys' },
+    'the last run': { seconds: 13, challenge: 'car' },
+  },
 
   *build(g) {
     const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
@@ -177,7 +206,7 @@ export default game({
     const s = {
       found, things, woods, house, car, flame, atHouse: false, player2, road, hunt: null as any, it: null as any,
       tape: from ? Math.max(from.tape, [0, 0, 480, 390, 290, 170][found]!) : TAPE, used: 0, stare: 0, over: false, scene: false, taught: false, warned: false, stuck: 0, hinted: 0,
-      cell: cell as any, loops: [] as any[], wp: 0, leg: -1, hide: 0, aside: 0, side: 1, free: false, praised: false, charged: 0, at: 0,
+      cell: cell as any, loops: [] as any[], wp: 0, leg: -1, hide: 0, aside: 0, side: 1, free: false, praised: false, charged: 0, at: 0, far: 0, inCar: false, spot: null as any,
     };
     s.used = TAPE - s.tape;
     for (let i = 0; i < found; i++) g.world.remove(things[i]);
@@ -218,6 +247,7 @@ export default game({
   update(g, s, dt) {
     if (s.over) { g.input.hum('dread', 0, 0); return; }
     s.tape = Math.max(0, s.tape - dt); s.used += dt; s.stuck += dt;
+    s.far = Math.max(s.far, along(s.found, g.player.position)); g.standing(Math.round(s.far), 'metres of the trail');
     if (s.tape <= 0) { s.over = true; g.log('tape out'); g.run(tapeOut(g, s)); return; }
     if (g.player.torch.battery < 0.2 && !s.warned) { s.warned = true; g.ui.tell('The lamp is dying. {light} saves it'); }
 
@@ -257,8 +287,8 @@ export default game({
       const way = TRAIL[s.found] ?? [], p = g.player.position, far = (q: P2) => Math.hypot(q[0] - p.x, q[1] - p.z);
       s.leg = s.found; s.wp = way.reduce((best, q, i) => (far(q) < far(way[best]!) ? i : best), 0);
     }
-    if (h && !final && !g.args.naive) {
-      if (h.state === 'hunts') { if (g.time > s.hide) { s.side = g.rng.chance(0.5) ? 1 : -1; s.aside = g.time + g.rng.range(1.5, 2.3); } s.hide = g.time + 6; }
+    if (h && !final && !g.args.naive) {                        // it hears steps: aside is only worth it if he is still again before it comes
+      if (h.state === 'hunts') { if (g.time > s.hide) { s.side = g.rng.chance(0.5) ? 1 : -1; s.aside = g.time + g.rng.range(0.9, 1.5); } s.hide = g.time + 6; }
       else if (g.time < s.hide && h.distance < 12) s.hide = Math.max(s.hide, g.time + 1.5);
     }
     const hide = g.time < s.hide && !final;
@@ -273,6 +303,41 @@ export default game({
     const next = final ? s.car : s.things[s.found];
     if (pad.walkTo(next, { near: final ? 2.4 : 1.4, run }) && pad.lookAt(next)) pad.press('interact');
   },
+  // ---------------------------------------------------------------- stretches of it with a goal of their own
+  challenges: {
+    recorder: {
+      kind: 'moment', seconds: 15, verb: 'find', goal: "Find Owen's recorder: listen, and look for its red light", label: 'metres', target: 11, args: { stage: '1' },
+      set(g, s) { g.player.warp([-13.2, 40.5], 75); s.wp = 9; }, watch: (g, s) => nearer(g, s, s.things[1].position, s.found > 1, 11),
+      autopilot(g, s, pad) { if (pad.walkTo(s.things[1], { near: 1.4 }) && pad.lookAt(s.things[1])) pad.press('interact'); },
+    },
+    'it-comes': {
+      kind: 'moment', seconds: 15, verb: 'hide', goal: 'It is coming. Lamp off, step aside, keep low', lasts: true, args: { stage: '3' },
+      set(g, s) { g.player.warp([15.4, -33.4], 303); hunts(g, s); s.charged = s.found; g.ui.tell('{light} lamp off, step aside, hold {crouch}', { seconds: 6 }); g.after(3, () => s.hunt.charge()); }, watch: (_g, s) => ({ score: 0, lost: s.over }),
+      autopilot(g, s, pad) { if (g.player.torch.on) { if (g.time > 1) pad.press('light'); } else if (s.hunt.state === 'hunts' && !s.hide) s.hide = g.time; else if (g.time < (s.hide || 0) + 1.1 && s.hide) pad.vector('move', 1, 0); else pad.set('crouch', true); },
+    },
+    battery: {
+      kind: 'moment', seconds: 13, verb: 'find', goal: 'The lamp is dying. Find the battery beside the truck', label: 'metres', target: 10, args: { stage: '3' },
+      set(g, s) { g.player.warp([35.2, -29.5], 60); g.player.torch.battery = 0.036; s.charged = s.found; s.warned = true; s.spot = s.cell.position.clone(); }, watch: (g, s) => nearer(g, s, s.spot, !s.cell, 10),
+      autopilot(_g, s, pad) { if (s.cell && pad.walkTo(s.cell, { near: 1.4 }) && pad.lookAt(s.cell)) pad.press('interact'); },
+    },
+    keys: {
+      kind: 'moment', seconds: 15, verb: 'collect', goal: 'The car keys are upstairs. Take them before the lamp dies', label: 'keys', target: 1, args: { stage: '4' },
+      set(g, s) { g.player.warp(s.house.spots.entry, 250); g.player.torch.battery = 0.042; s.atHouse = s.warned = true; }, watch: (_g, s) => (s.found > 4 ? 1 : 0),
+      autopilot(_g, s, pad) { if (pad.walkTo(s.things[4], { near: 1.4 }) && pad.lookAt(s.things[4])) pad.press('interact'); },
+    },
+    car: {
+      kind: 'moment', seconds: 15, verb: 'escape', goal: 'Run for the car and get in. Do not look back', label: 'metres', target: 30, args: { stage: '5' },
+      set(g, s) { g.player.warp([-44.5, -87], 40); s.free = true; }, watch: (g, s) => (s.inCar ? 30 : { score: nearer(g, s, s.car.position, false, 30), lost: s.over }),
+    },
+    shack: {
+      kind: 'short', verb: 'sneak', goal: "Get Owen's radio from the shack without being caught", label: 'metres', target: 60, args: { stage: '3' },
+      watch: (g, s) => (s.found > 3 ? 60 : { score: Math.min(59, Math.floor(s.far - before(3))), lost: s.over }),
+    },
+    'way-out': {
+      kind: 'medium', verb: 'escape', goal: 'Get the keys from the old house and reach the car', label: 'metres', target: 110, args: { stage: '4' },
+      watch: (_g, s) => (s.inCar ? 110 : { score: Math.min(109, Math.floor(s.far - before(4))), lost: s.over }),
+    },
+  },
 });
 
 const GOALS = ["Nell's notebook is by the fire. Take it", "Follow the reflectors to the creek. Find Owen", 'Follow the trail. Find Nell', 'Go on to the shack', 'Get to the old house. Nell is upstairs', 'Run for the road. The car is there'];
@@ -285,12 +350,14 @@ const behind = (g: any, metres: number, spread = 70): P2 => {
 };
 
 function* wake(g: any, s: any): any {
-  s.scene = true; g.player.frozen = true; g.cam.drop();
-  g.sound.play('camcorder_beep');
-  yield 2.6;
-  g.sound.play('branch_snap', { at: [0, 62] });
-  yield 1.6;
-  g.sound.play('tape_handling'); g.cam.held('hand'); g.player.frozen = false; s.scene = false;
+  if (!g.round) {                             // with friends nobody lies about first
+    s.scene = true; g.player.frozen = true; g.cam.drop();
+    g.sound.play('camcorder_beep');
+    yield 2.6;
+    g.sound.play('branch_snap', { at: [0, 62] });
+    yield 1.6;
+    g.sound.play('tape_handling'); g.cam.held('hand'); g.player.frozen = false; s.scene = false;
+  }
   g.ui.goal(GOALS[0]!);
   yield sam(g, '[whisper] Nell? Owen, are you out there?');
   yield 1.2;
@@ -350,7 +417,7 @@ function* afterNotebook(g: any, s: any): any {
   const ghost = g.people.add('creature_tall', { at: [-90, 90] }), show = ghost.appear({ from: 13, to: 20, seconds: 0.9, every: 10, times: 1 });
   show.on('seen', () => { g.log('glimpse'); g.cam.glitch(0.35, 0.5); g.player.fear = 0.8; });
   show.on('gone', () => { g.sound.play('crawl_brush', { at: ghost.position.clone() }); });
-  yield () => s.found > 1; show.leave(); ghost.remove();
+  yield () => s.found > 1; show.leave(); yield () => show.state === 'away'; ghost.remove();
 }
 
 function* afterRecorder(g: any, s: any): any {
@@ -390,7 +457,7 @@ function* window(g: any, s: any): any {
   const ghost = g.people.add('creature_tall', { at: [-90, 90] }), show = ghost.appear({ at: [s.house.spots.window5], seconds: 1.6, every: 1, times: 1 });
   show.on('seen', () => { g.log('in the window'); g.player.fear = 0.7; g.cam.glitch(0.25, 0.4); });
   show.on('gone', () => g.sound.play('creak_floor', { at: s.house.spots.child }));
-  yield () => s.found > 4 || s.house.roomAt(g.player.position); show.leave(); ghost.remove();
+  yield () => s.found > 4 || s.house.roomAt(g.player.position); show.leave(); yield () => show.state === 'away'; ghost.remove();
 }
 
 function* afterKeys(g: any, s: any): any {
@@ -428,7 +495,7 @@ function* outside(g: any, s: any): any {
 }
 
 function* drive(g: any, s: any): any {
-  s.over = true; g.log('in the car'); g.ui.goal(''); s.hunt?.leave(500);
+  s.over = s.inCar = true; g.log('in the car'); g.ui.goal(''); s.hunt?.leave(500);
   g.sound.play('car_door', { at: s.car }); g.player.frozen = true; g.player.torch.on = false;
   yield 0.4;
   g.cam.cut(() => { s.car.indicator = 'off'; g.cam.mount(s.car, 'passenger'); });

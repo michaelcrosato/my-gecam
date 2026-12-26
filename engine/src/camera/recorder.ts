@@ -83,9 +83,10 @@ export class Recorder {
   private columns!: GPUBuffer;
   private meterBuf: GPUBuffer;
   private meterFree: GPUBuffer[];
-  private present: GPURenderPipeline;
+  /** By the format of what is drawn on: the canvas, a texture for a clip. */
+  private present = new Map<GPUTextureFormat, GPURenderPipeline>();
   private presentU: GPUBuffer;
-  private presentBind?: { key: GPUTexture; g: GPUBindGroup };
+  private presentBind?: { key: GPUTexture; to: GPURenderPipeline; g: GPUBindGroup };
   private u;
   private flip = 0;
   /** Latest light-meter reading: 32x24 cells of 8 numbers (see METER) over the 4:3 middle of the picture, or undefined before the first one arrives. */
@@ -130,9 +131,8 @@ export class Recorder {
       tape: gpu.pass('tape', S.TAPE(u.tape.wgsl('TapeU'))), play: gpu.pass('playback', S.PLAYBACK(u.play.wgsl('PlayU'))), film: gpu.pass('film', S.FILM(u.film.wgsl('FilmU'))),
       copy: gpu.pass('copy', S.COPY(u.copy.wgsl('CopyU'))), deblock: gpu.pass('deblock', S.DEBLOCK(u.copy.wgsl('CopyU'))),
     };
+    this.present.set(canvasFormat, this.onto(canvasFormat));
     this.faces = new Faces(gpu, u.lens.wgsl('LensU'));
-    const m = d.createShaderModule({ label: 'present', code: S.PRESENT });
-    this.present = d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format: canvasFormat }] } });
     this.presentU = d.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST });
   }
 
@@ -270,7 +270,7 @@ export class Recorder {
     enc.copyBufferToBuffer(this.meterBuf, 0, b, 0, 32 * 24 * 32);
     const exposure = this.lastExposure;
     return async () => {
-      await b.mapAsync(GPUMapMode.READ);
+      try { await b.mapAsync(GPUMapMode.READ); } catch (e) { if ((e as Error).name === 'AbortError') return; throw e; } // this camera was taken away while its meter was still being read
       this.meterExposure = exposure; this.meterIndex = index;
       this.meter = new Float32Array(b.getMappedRange().slice(0));
       b.unmap();
@@ -278,14 +278,18 @@ export class Recorder {
     };
   }
 
-  /** Puts the picture on all of the target. Where that has another shape, because a window has just been pulled and the next picture is still to come, it is stretched for that moment. */
-  show(enc: GPUCommandEncoder, target: GPUTexture, fade = 1): void {
-    const d = this.gpu.device, { samples, lines } = this.shape;
-    d.queue.writeBuffer(this.presentU, 0, new Float32Array([0, 0, target.width, target.height, samples, lines, fade, 0]));
-    if (this.presentBind?.key !== this.picture) {
-      this.presentBind = { key: this.picture, g: d.createBindGroup({ layout: this.present.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.presentU } }, { binding: 1, resource: this.picture.createView() }] }) };
+  /**
+   * Puts the picture on all of the target. Where that has another shape, because a window has just been pulled and the next picture is still to come, it is stretched for that moment.
+   * `part`: only on these pixels of it, one of several; the first of them clears what is left between them. `picture`: another one than the latest.
+   */
+  show(enc: GPUCommandEncoder, target: GPUTexture, fade = 1, part: { at: readonly [number, number, number, number]; first: boolean; picture?: GPUTexture } | null = null): void {
+    const d = this.gpu.device, { samples, lines } = this.shape, [x, y, w, h] = part?.at ?? [0, 0, target.width, target.height], picture = part?.picture ?? this.picture, { format } = target;
+    d.queue.writeBuffer(this.presentU, 0, new Float32Array([x, y, w, h, samples, lines, fade, 0])); let to = this.present.get(format); if (!to) this.present.set(format, (to = this.onto(format)));
+    if (this.presentBind?.key !== picture || this.presentBind.to !== to) {
+      this.presentBind = { key: picture, to, g: d.createBindGroup({ layout: to.getBindGroupLayout(0), entries: [{ binding: 0, resource: { buffer: this.presentU } }, { binding: 1, resource: picture.createView() }] }) };
     }
-    const r = enc.beginRenderPass({ label: 'present', colorAttachments: [{ view: target.createView(), loadOp: 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
-    r.setPipeline(this.present); r.setBindGroup(0, this.presentBind.g); r.draw(3); r.end();
+    const r = enc.beginRenderPass({ label: 'present', colorAttachments: [{ view: target.createView(), loadOp: part && !part.first ? 'load' : 'clear', storeOp: 'store', clearValue: [0, 0, 0, 1] }] });
+    if (part) r.setScissorRect(x, y, w, h); r.setPipeline(to); r.setBindGroup(0, this.presentBind.g); r.draw(3); r.end();
   }
+  private onto(format: GPUTextureFormat): GPURenderPipeline { const d = this.gpu.device, m = d.createShaderModule({ label: 'present', code: S.PRESENT }); return d.createRenderPipeline({ label: 'present', layout: 'auto', vertex: { module: m }, fragment: { module: m, targets: [{ format }] } }); }
 }

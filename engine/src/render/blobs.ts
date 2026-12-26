@@ -43,6 +43,11 @@ export class Blobs extends Object3D {
   constructor(cloud: Cloud, looks: readonly Material[], now: Float32Array, last: Float32Array, points: Float32Array) { super(); this.cloud = cloud; this.looks = looks; this.now = now; this.last = last; this.points = points; this.name = 'blobs'; }
 }
 
+/** Another player of a round is there in part: so much of him, `tint` the colour of his seat, `breath` the light he gives off by himself (hub/ghostly.ts). He fades where he comes too close to the lens. */
+interface Haunt { share: number; tint: { r: number; g: number; b: number }; breath?: number }
+const hauntOf = (b: Blobs): Haunt | null => (b.userData.haunts as Haunt | undefined) ?? null;
+const partOf = (b: Blobs, near: number): number => { const h = hauntOf(b); if (!h) return b.share; const f = (b.userData.fades as number | undefined) ?? 1.1, x = Math.min(1, Math.max(0, (near + REACH - f) / (f * 1.2))); return b.share * h.share * x * x * (3 - 2 * x); };
+
 /** Pixels per metre at which a level gives way to the next: a man 230 and 90 lines tall. The next one's blobs then lie less than two pixels apart, which none of these cameras can tell. */
 const LIMITS = [130, 50];
 /** Half the width of the change, in octaves of size. */
@@ -207,8 +212,11 @@ struct Out { @location(0) albedo: vec4f, @location(1) normal: vec4f, @location(2
   let t = textureLoad(turn, p, 0).xyz / c.w; let m = textureLoad(moved, p, 0).xyz / c.w; let fast = smoothstep(1.0, 4.0, length(m.xy * who.size) * 0.5);
   let grain = fract(52.9829189 * fract(dot(at.xy + who.grain * 5.588238, vec2f(0.06711056, 0.00583715)))); if ((c.w - 0.06) / (who.solid - 0.06) <= mix(grain, 0.55, fast) || grain >= who.x.w) { discard; } let s = dot(t.xy, t.xy); let n = vec3f(2.0 * t.xy, 1.0 - s) / (1.0 + s); let w = normalize(n.x * who.x.xyz + n.y * who.y.xyz + n.z * who.w.xyz);
   let e = w.xy / (abs(w.x) + abs(w.y) + abs(w.z)); let o = select(e, (1.0 - abs(e.yx)) * select(vec2f(-1.0), vec2f(1.0), e >= vec2f(0.0)), w.z < 0.0);
-  let q = clamp(c.rgb / c.w, vec3f(0.0), vec3f(1.0)); let light = select(pow((q + 0.055) / 1.055, vec3f(2.4)), q / 12.92, q <= vec3f(0.04045)); // the target turns it back
-  return Out(vec4f(light, t.z), vec4f(o * 0.5 + 0.5, 0.0, 1.0), ${glow}(0.0), m.xy, textureLoad(ids, p, 0).x, deep(who.z + m.z));
+  let q = clamp(c.rgb / c.w, vec3f(0.0), vec3f(1.0)); var light = select(pow((q + 0.055) / 1.055, vec3f(2.4)), q / 12.92, q <= vec3f(0.04045)); // the target turns it back
+  // Another player of a round, shown as a second exposure of the tape: what hub/ghostly.ts does with everybody else. Grey but for a breath of his seat's colour, and what turns away from the lens shines a little by itself.
+  var shine = vec3f(0.0);
+  if (who.y.w > 0.0) { let tint = unpack4x8unorm(bitcast<u32>(who.w.w)).rgb; let grey = dot(light, vec3f(0.2126, 0.7152, 0.0722)) * 0.75 + 0.1; let rim = 1.0 - abs(n.z); light = mix(vec3f(grey), tint * grey * 1.6, 0.3); shine = mix(vec3f(0.5), tint, 0.65) * (rim * rim * 0.24 + grey * 0.1) * who.y.w; }
+  return Out(vec4f(light, t.z), vec4f(o * 0.5 + 0.5, 0.0, 1.0), ${glow === 'vec3f' ? 'shine' : 'vec4f(shine, 0.0)'}, m.xy, textureLoad(ids, p, 0).x, deep(who.z + m.z));
 }`;
 
 const M = new Matrix4(), V = new Matrix4();
@@ -310,7 +318,7 @@ export class BlobLayer {
         const k = 1 / Math.max(0.12, d - r), u = e[0] * x + e[4] * y + e[8] * z + e[12], v = e[1] * x + e[5] * y + e[9] * z + e[13], q = 1 / Math.max(0.12, d + r), lo = (a: number) => Math.min(a * k, a * q), hi = (a: number) => Math.max(a * k, a * q);
         x0 = Math.min(x0, jx + sx * lo(u - r)); x1 = Math.max(x1, jx + sx * hi(u + r)); y0 = Math.min(y0, jy - sy * hi(v + r)); y1 = Math.max(y1, jy - sy * lo(v - r));
       }
-      x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1)); if (x0 >= x1 || y0 >= y1 || b.share <= 0.004) continue;
+      x0 = Math.max(0, Math.floor(x0)); y0 = Math.max(0, Math.floor(y0)); x1 = Math.min(W, Math.ceil(x1)); y1 = Math.min(H, Math.ceil(y1)); if (x0 >= x1 || y0 >= y1 || partOf(b, near) <= 0.004) continue;
       seen.push({ b, rect: [x0, y0, x1, y1], near: Math.max(0.05, near), far, ppm: sy / Math.max(0.2, near + REACH), levels: [], turn: 0, base: 0 });
     }
     seen.sort((a, b) => a.near - b.near); if (seen.length > MOST) seen.length = MOST;
@@ -348,7 +356,8 @@ export class BlobLayer {
         itemsU[o + 52] = b.first; itemsU[o + 53] = cloud.joints * 3; itemsU[o + 54] = p; itemsU[o + 55] = ((b.userData.gid ?? b.id) & 0xfffff) | (b.headless ? 0x80000000 : 0);
         let l = work.get(cloud); if (!l) work.set(cloud, (l = [])); for (let i = 0; i < n; i += GROUP) l.push(first + i, item, slot + i, Math.min(GROUP, n - i)); slot += n; item++;
       }
-      const o = p * 64; who.set([W, H, c.near, c.far, ...s.rect, (s.near + s.far) / 2, 0, to.index % 64, 0.7, m[0], m[1], m[2], b.share, m[4], m[5], m[6], 0, m[8], m[9], m[10], 0], o); whoU[o + 9] = s.base;
+      const o = p * 64, ghost = hauntOf(b), byte = (v: number): number => Math.round(Math.min(1, Math.max(0, v)) * 255); who.set([W, H, c.near, c.far, ...s.rect, (s.near + s.far) / 2, 0, to.index % 64, 0.7, m[0], m[1], m[2], partOf(b, s.near), m[4], m[5], m[6], ghost ? Math.max(1e-6, ghost.breath ?? 0) : 0, m[8], m[9], m[10], 0], o);
+      whoU[o + 9] = s.base; if (ghost) whoU[o + 23] = byte(ghost.tint.r) | (byte(ghost.tint.g) << 8) | (byte(ghost.tint.b) << 16);
     });
     this.hold(slot, seen.length); const B = this.b, chunks: number[] = [], starts: [Cloud, number, number][] = []; for (const [cloud, l] of work) { starts.push([cloud, chunks.length / 4, l.length / 4]); for (const x of l) chunks.push(x); }
     this.see.set([sx, sy, jx, jy, this.scale[0], this.scale[1], W, H]); q.writeBuffer(B.see, 0, this.see); q.writeBuffer(B.items, 0, items, 0, item * 56); q.writeBuffer(B.chunks, 0, Uint32Array.from(chunks)); q.writeBuffer(B.bases, 0, bases, 0, seen.length * 4); q.writeBuffer(B.who, 0, who, 0, seen.length * 64);

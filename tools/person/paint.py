@@ -3,6 +3,7 @@ import cv2
 import numpy as np
 import scipy.sparse as sp
 from scipy.sparse.linalg import cg
+from scipy.spatial.distance import cdist
 
 from body import drawn, sample, unit
 from shape import GREY, follow, hold, neighbours, outline, relief, together
@@ -46,12 +47,15 @@ class Paint:
                 np.add.at(first, t[:, k], s.texture(np.arange(len(s.I)), b)[:, :3])
                 np.add.at(many, t[:, k], 1)
             self.lib = first / np.maximum(many, 1)[:, None]
+            self.throat = np.zeros(n)
+            if hasattr(s, 'inner'):
+                self.throat[s.inner[0]] = s.inner[1]
             self.hair = np.zeros(n, bool)
             self.hair[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'hair'])]] = True
-        self.W = None
+        self.W = self.two = None
 
     def __getstate__(self):
-        return {k: v for k, v in self.__dict__.items() if k not in ('W', 'near', 'lib', 'tone', 'color', 'known', 'facing', 'risky', 'beside', 'pattern')}
+        return {k: v for k, v in self.__dict__.items() if k not in ('W', 'near', 'lib', 'tone', 'color', 'known', 'facing', 'risky', 'beside', 'pattern', 'two')}
 
     def __setstate__(self, d):
         views = d['views']
@@ -122,11 +126,45 @@ class Paint:
             a, b = strange(c, other) * (self.W[i] > 0), (self.W[i] > 0).astype(float)
             for _ in range(3):
                 a, b = self.beside @ a, self.beside @ b
-            self.W[i] *= np.where(self.hair, 1, self.belief(c, other, self.facing[i], self.pattern * ~self.risky[i], a / np.maximum(b, 1e-6)))
+            self.W[i] *= np.where(self.hair, self.hairy(c), self.belief(c, other, self.facing[i], self.pattern * ~self.risky[i], a / np.maximum(b, 1e-6)))
 
     def belief(self, c, other, facing, pattern, wide=0.0):
         """0..1: how far a photo is believed that shows the colours c where `other` is expected"""
         return 1 - np.clip((np.maximum(strange(c, other) - pattern, wide) - 0.4) / 0.25, 0, 1) * (1 - np.clip((facing - 0.5) / 0.25, 0, 1))
+
+    def lent(self, col, known, tone):
+        """What the photos make of the library's colours is best asked where they saw the same stuff: a white band goes on white under the arm, though all round it is blue"""
+        sure = np.nonzero((known > 0.9) & (self.facing.max(0) > 0.45) & ~self.hair & (self.throat == 0))[0]
+        need = np.nonzero((known < 0.95) & ~self.hair & (self.throat == 0))[0]
+        if len(sure) < 200 or not len(need):
+            return tone
+        sure = np.random.default_rng(2).choice(sure, min(len(sure), 3500), False)
+        L, tone, X = np.log(self.lib + 0.03), tone.copy(), self.s.X
+        r = np.log((np.clip(col[sure], 0, 1) + 0.03)) - L[sure]
+        for i in range(0, len(need), 1500):
+            n = need[i:i + 1500]
+            w = np.exp(-0.5 * (cdist(X[n], X[sure], 'sqeuclidean') / 0.13 ** 2 + cdist(L[n], L[sure], 'sqeuclidean') / 0.3 ** 2))
+            total = w.sum(1, keepdims=True)
+            t = w @ r / np.maximum(total, 1e-9)
+            w = w * np.exp(-0.5 * cdist(t, r, 'sqeuclidean') / 0.4 ** 2)  # not those that were painted over by something else
+            t = w @ r / np.maximum(w.sum(1, keepdims=True), 1e-9)
+            c = np.clip(total / 3, 0, 1) * np.clip(w.sum(1, keepdims=True) / 0.5, 0, 1)
+            tone[n] = tone[n] * (1 - c) + np.clip(t, -1.5, 1.5) * c
+        return tone
+
+    def tones(self, col, known):
+        """the colour of the hair and that of the face beside it"""
+        J, sure = self.s.body.J, (known > 0.5) & (self.facing.max(0) > 0.5)
+        near = np.min([np.linalg.norm(self.s.X - self.s.joints[J[k]], axis=1) for k in ('nose', 'leftCheek', 'rightCheek')], 0) < 0.03
+        a, b = sure & self.hair, sure & near & ~self.hair
+        self.two = (np.median(col[a], 0), np.median(col[b], 0)) if a.sum() > 50 and b.sum() > 50 else None
+
+    def hairy(self, c):
+        """0..1: strands of hair that have the colour of the cheek were taken for it"""
+        if self.two is None:
+            return np.ones(len(c))
+        hair, skin = (strange(c, t[None]) for t in self.two)
+        return 1 - np.clip((hair - skin) / 0.3, 0, 1) * np.clip((hair - 0.4) / 0.2, 0, 1)
 
     def smooth(self, value, trust):
         """`value` where it is trusted, and what lies next to it on the body elsewhere"""
@@ -145,12 +183,20 @@ class Paint:
             if self.texture:  # the library's pattern, in the light and wear of the photo beside it. Compared are means over a hand's width: the patterns never fit to the line
                 a, b = self.smooth(col, k * 0.02), self.smooth(self.lib, k * 0.02)
                 self.tone = np.clip(np.log((np.clip(a, 0, 1) + 0.03) / (np.clip(b, 0, 1) + 0.03)), -1.2, 1.2)
+                if not again:
+                    self.tone = self.lent(col, known, self.tone)
+                self.tone += np.log([0.5, 0.36, 0.36]) * (self.throat * (1 - k))[:, None]  # what lies behind the lips lies in the dark
                 other = np.exp(self.tone) * (self.lib + 0.03) - 0.03
             if again:
+                self.tones(col, known)
                 self.doubt(other)
         self.known = known
         if self.texture:
-            other = np.where(self.hair[:, None], self.smooth(col, k * 20), other)  # between its strands the library's hair has no colour that means anything
+            strands = self.smooth(col, k * 20)  # between its strands the library's hair has no colour that means anything
+            if self.two is not None:
+                h = self.hairy(strands)[:, None]
+                strands = strands * h + self.two[0] * (1 - h)
+            other = np.where(self.hair[:, None], strands, other)
         else:
             other = self.smooth(col, k * 20)
         self.color = np.clip(col * k[:, None] + other * (1 - k[:, None]), 0, 1)
@@ -256,10 +302,11 @@ class Paint:
                 p = v.c(x[m])
                 c, k = sample(getattr(v, what), p[:, 0] - 0.5, p[:, 1] - 0.5), k[m]
                 if what == 'on' and self.texture and face is not None:
-                    low = mean(self.facing[i])[m]
-                    q = np.nonzero((low < 0.75) & ~self.hair[t[m, 0]])[0]
+                    low, hair = mean(self.facing[i])[m], self.hair[t[m, 0]]
+                    q = np.nonzero((low < 0.75) & ~hair)[0]
                     j = np.nonzero(m)[0][q]
                     k[q] *= self.belief(c[q], other[j], low[q], ((self.pattern * ~self.risky[i])[t[j]] * b[j]).sum(1))
+                    k[hair] *= self.hairy(c[hair])
                 out[m] += c * k[:, None]
                 total[m] += k
         sure = np.clip((total - 0.05) / 0.3, 0, 1)

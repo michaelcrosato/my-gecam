@@ -1,10 +1,12 @@
 import { MENU_CSS, NOTICE_CSS, PROMPT_CSS, TOUCH_CSS } from '../input/index.ts';
 import { FACE } from './lettering.ts';
+import { JOIN_CSS } from './join.ts';
+import { MARK_CSS } from './marks.ts';
 
 /** Puts the style sheet into the page, once. The input module's own comes first; ours goes on top. */
 export function sheetOfStyles(): void {
   if (document.getElementById('gecam-ui')) return;
-  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE;
+  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE + MARK_CSS + JOIN_CSS + OTHERS;
   document.head.append(s);
 }
 
@@ -31,6 +33,7 @@ const BASE = `
 `;
 
 const HUD = `
+.part{position:absolute;overflow:hidden;z-index:11;pointer-events:none}.pane{position:absolute;inset:0}.pane>i{display:none}
 .over{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);z-index:11;pointer-events:none}
 .glyph{height:1em}
 .prompt{--glyph:max(calc(var(--u)*6.6),34px)}
@@ -40,7 +43,7 @@ const HUD = `
 .offer::after{bottom:-.9vh;height:calc(var(--u)*.8);border-radius:0;width:calc(max(var(--hold,0),var(--held,0))*100%)}
 .offer.long::before{content:"";position:absolute;left:0;bottom:-.9vh;height:calc(var(--u)*.8);width:100%;background:#0009;box-shadow:inset 0 0 0 1px #f1eee480}
 .message{position:absolute;left:7%;top:21%;width:43%;display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--u)*1.6)}
-#stage[data-side=right] .message{align-items:flex-end}#stage[data-side=right] .notices{align-items:flex-end}
+:is(#stage,.pane)[data-side=right]>.over>.message,:is(#stage,.pane)[data-side=right]>.over>.message>.notices{align-items:flex-end}
 .goal{display:none;box-sizing:border-box;max-width:100%;background:#08090be6;border-left:calc(var(--u)*.9) solid var(--hot);padding:.42em .7em .4em .6em;font-size:max(calc(var(--u)*4.4),18px);line-height:1.2;text-wrap:balance;width:max-content}
 .goal.on{display:block;animation:gc-in .18s ease-out}.goal.off{display:block;opacity:0;transition:opacity .5s}
 @keyframes gc-in{from{opacity:0;transform:translateX(calc(var(--u)*-3))}}
@@ -99,7 +102,7 @@ const MENUS = `
 .over:has(>.leaf) :is(.message,.offers){visibility:hidden}
 .leaf{position:fixed;inset:0;pointer-events:auto;touch-action:none;cursor:none}
 .leaf p{--glyph:1.7em;position:absolute;left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*7.3);top:calc(var(--py) + var(--ph) - var(--u)*7.5);transform:translate(-100%,-100%);margin:0;display:flex;align-items:center;gap:.5em;white-space:nowrap;padding:.42em .85em .42em .6em;background:#08090be6;color:var(--ink);font:400 max(calc(var(--u)*3.9),15px)/1.2 var(--sans)}
-.leaf .prompt{margin:0}#stage[data-says=yes]:not([data-shape=portrait]) .leaf p{top:calc(var(--py) + var(--ph) - var(--u)*22.5);left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*6);padding:.2em}#stage[data-says=yes]:not([data-shape=portrait]) .leaf :is(span:not(.prompt,.prompt *),i){display:none}
+.leaf .prompt{margin:0}:is(#stage,.pane)[data-says=yes]:not([data-shape=portrait])>.over>.leaf p{top:calc(var(--py) + var(--ph) - var(--u)*22.5);left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*6);padding:.2em}:is(#stage,.pane)[data-says=yes]:not([data-shape=portrait])>.over>.leaf :is(span:not(.prompt,.prompt *),i){display:none}
 .leaf i{font-style:normal;opacity:.62;margin-left:.35em}.leaf .glyph{height:1.7em}
 .ask-time{position:absolute;left:50%;bottom:4%;height:calc(var(--u)*.7);width:calc(var(--left,1)*36%);transform:translateX(-50%);background:var(--hot)}
 .foot{position:absolute;left:calc(var(--zx) - var(--px));right:calc(var(--zx) - var(--px));bottom:0;padding:0 calc(var(--u)*9) calc(var(--u)*8)}
@@ -149,7 +152,7 @@ const ART = `
 .art{position:absolute;left:calc(var(--zx) - var(--px));top:calc((var(--ph) - var(--ah))*.36);width:min(100%,var(--ah)*1.33333);height:var(--ah);--u:calc(var(--ah)/100)}
 .art:is(.station,.network,.film){left:0;width:100%;--in:calc(var(--zx) - var(--px))}
 .art h1,.art p,.art ul,.art dl,.art dd{margin:0;padding:0;font-weight:400}.art ul{list-style:none}
-.art h1{--k:1}.row{display:block;white-space:nowrap}
+.art h1{--k:1}.row{display:block;white-space:nowrap}.broken .row{white-space:normal;overflow-wrap:anywhere}
 /* Score and best stand in two columns; a new best is written the way each programme would shout. */
 .art li b{font-weight:400}.art :is(.score,.best) span{display:inline-block;min-width:3.1em}
 .paper{position:absolute;box-sizing:border-box;color:#1a1c22;background:${GRAIN},#ebe5d5;box-shadow:0 calc(var(--u)*.3) calc(var(--u)*.6) #0009,0 calc(var(--u)*1.2) calc(var(--u)*4) #0008}
@@ -317,4 +320,48 @@ const WHOLE = `
 #stage[data-fill=whole][data-shape=landscape] .screen .art.film{width:calc(100% - var(--foot) - max(14px,env(safe-area-inset-right)))}
 #stage[data-fill=whole][data-shape=landscape] :is(.title,.results) .paper{left:3%;width:94%}
 #stage[data-fill=whole][data-shape=landscape] .sheet .body{max-width:none}#stage[data-fill=whole][data-shape=landscape] .words p{max-width:none}#stage[data-fill=whole][data-shape=landscape] .keys:not(.two){grid-template-columns:repeat(3,max-content)}
+`;
+
+/**
+ * Other languages. `plain`: a title card with a letter its hand does not have, all of it in the device's own font. `[dir=rtl]`: from right to left, what stands beside the words changes sides with
+ * them; the picture, the controls under the thumbs and the boards in the picture stay where they are. `data-words=told`: what one reads is no longer what the game was laid out with, longer
+ * as a rule and with accents above the capitals.
+ */
+const OTHERS = `
+.art.plain li b{font-weight:inherit}
+.tape.plain :is(h1,p,li,footer i),#stage[data-style=tape] .attract.plain b{font-family:"Marker Felt","Segoe Print",cursive}
+.evidence.plain :is(h1,p,li,dd,footer i),#stage[data-style=evidence] .attract.plain b{font-family:"Courier New",Courier,monospace;font-weight:700}
+.race.plain h1,#stage[data-style=race] .attract.plain b{font-family:"Arial Black",Arial,sans-serif;font-weight:900;font-style:italic}.race.plain :is(p,li){font-weight:700}
+:is(.film,#stage[data-style=film] .attract).plain :is(h1,p,li,b){font-family:Palatino,"Palatino Linotype","Book Antiqua",Georgia,serif}
+.station.plain :is(h1,p,li),#stage[data-style=station] .attract.plain b{font-family:"Helvetica Neue",Arial,sans-serif;font-weight:700}
+:is(.network,#stage[data-style=network] .attract).plain :is(h1,p,li,b,i){font-family:"Helvetica Neue Condensed","Arial Narrow",Arial,sans-serif;font-weight:700}
+#stage:is(:lang(ar),:lang(fa),:lang(ur),:lang(hi),:lang(mr),:lang(ne),:lang(bn),:lang(ta),:lang(te),:lang(th),:lang(my),:lang(km),:lang(lo)) *{letter-spacing:0!important}
+#stage[data-shape=portrait] .title-menu .menu-list:has([data-id=language]){grid-template-columns:repeat(2,minmax(0,1fr))}
+#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language]) .menu-item{min-height:44px}#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language]) .menu-item:first-child{min-height:68px}
+#stage[data-words=told][data-shape=portrait] .title-menu .menu-list:not(:has([data-id=language])){grid-template-columns:repeat(3,minmax(0,1fr))}
+#stage[data-words=told]:is([data-shape=portrait],[data-shape=landscape]) .foot .menu-label{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.15}
+#stage[data-words=told] .menu-label{white-space:normal;overflow-wrap:anywhere}
+#stage[data-words=told] .tape h1{padding-top:calc(var(--u)*5)}
+
+.goal[dir=rtl]{border-left:0;border-right:calc(var(--u)*.9) solid var(--hot);padding:.42em .6em .4em .7em}
+.leaf p[dir=rtl] i{margin:0 .35em 0 0}
+/* Keys lie as they do on the keyboard: left is left. */
+:is(.goal,.notice)[dir=rtl] .prompt,.menu[dir=rtl] :is(.key .g,.words .prompt,.deck .prompt),.controls[dir=rtl] .menu-value{direction:ltr}.controls[dir=rtl] .menu-value{justify-content:flex-start}
+.menu[dir=rtl]:not(.title-menu,.end-menu,.ask){padding-left:calc(var(--px) + var(--u)*9);padding-right:max(calc(var(--zx) + var(--u)*9),env(safe-area-inset-right));background:linear-gradient(270deg,#060709fa var(--zx),#060709ec calc(var(--zx) + var(--u)*56),#06070900 calc(var(--zx) + var(--u)*122))}
+.menu.page[dir=rtl]{background:linear-gradient(270deg,#060709fa var(--zx),#060709f2 calc(var(--zx) + var(--u)*80),#06070900 calc(var(--zx) + var(--u)*139))}.menu.how[dir=rtl]{background:#060709d9}.menu.credits[dir=rtl]{background:#060709eb}
+#stage[data-shape=landscape] .screens>.menu[dir=rtl]:not(.sheet){background:linear-gradient(270deg,#060709fa 0,#060709ec 46%,#06070900 80%)}
+#stage:not(.touching) .menu[dir=rtl]:not(.title-menu,.end-menu,.ask) :is(.menu-list){margin-left:0;margin-right:calc(var(--f)*-1.35)}#stage:not(.touching) .menu[dir=rtl]:not(.title-menu,.end-menu,.ask) .menu-item{padding:0 1.35em 0 .8em}
+.menu[dir=rtl] .menu-item.focus::before{left:auto;right:.52em;transform:translateY(-54%) scaleX(-1)}.menu[dir=rtl] .menu-group{margin:.55em 1.45em .05em 0}
+.menu[dir=rtl] .tabs{margin-left:0;margin-right:-.4em}
+.menu[dir=rtl] .deck{left:auto;right:calc(var(--zx) + var(--u)*8)}
+#stage[data-shape=wide] :is(.title-menu,.end-menu)[dir=rtl] .menu-list{margin:0 -.6em 0 0}
+#stage[data-shape=wide] .screen[dir=rtl] .odd{right:auto;left:calc(var(--zx) - var(--px) + var(--u)*8);text-align:left}
+#stage[data-shape=wide] .screen[dir=rtl] .art:not(.station,.network,.film){left:auto;right:calc(var(--zx) - var(--px))}
+#stage[data-shape=wide] .screen[dir=rtl] .paper{left:auto;right:7%}#stage[data-shape=wide] .results[dir=rtl] .paper{right:5%}
+.title[dir=rtl].away .art{transform:translateX(108%) skewX(7deg)}.title[dir=rtl].away :is(.tape,.evidence){transform:translate(112%,9%) rotate(5deg)}.title[dir=rtl].away .film{transform:none}
+[dir=rtl] .tape footer i{margin:0 0 0 auto}[dir=rtl] .tape footer u{margin-left:calc(var(--u)*-.7);margin-right:calc(var(--u)*.6)}
+[dir=rtl] .evidence dl div{border-left:0;border-right:calc(var(--u)*.25) solid #b3202a}[dir=rtl] .evidence dl div:first-child{border:0}[dir=rtl] .evidence em{right:auto;left:4%}
+[dir=rtl] .race .group{left:2.5%;right:6.5%}[dir=rtl] .race h1{margin:calc(var(--u)*3) calc(var(--u)*-1.4) 0 0}[dir=rtl] .race .row::before{left:auto;right:.12em}[dir=rtl] .race :is(p,li){transform-origin:100% 50%}[dir=rtl] .race .new b{margin:0 0 0 .3em}
+#stage[data-shape=wide] [dir=rtl] .station .band{padding-left:calc(var(--in) + var(--u)*39);padding-right:calc(var(--in) + var(--u)*9)}#stage[data-shape=wide] [dir=rtl] .station .sign{right:auto;left:calc(var(--in) + var(--u)*7)}[dir=rtl] .station .new{margin:.12em -.45em 0 0}
+#stage[data-shape=wide] [dir=rtl] .network .net{margin:0 calc(var(--in) + var(--u)*9) calc(var(--u)*-.2) 0}#stage[data-shape=wide] [dir=rtl] .network .band{margin:0 0 0 calc(var(--in) + var(--u)*7);padding-left:calc(var(--u)*3);padding-right:calc(var(--in) + var(--u)*9)}#stage[data-shape=wide] [dir=rtl] .network ul{margin:calc(var(--u)*3.4) 0 0 calc(var(--u)*7)}#stage[data-shape=wide] [dir=rtl] .network li{padding:.05em calc(var(--in) + var(--u)*9) .02em .5em}
 `;

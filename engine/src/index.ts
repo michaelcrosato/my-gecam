@@ -10,7 +10,8 @@ export type { CameraModel } from './camera/models.ts';
 export { HOLDS } from './camera/motion.ts';
 export { FILM } from './camera/holders.ts';
 /** Lettering for a game's own `g.ui.draw`: `write` does it in one call, the others are its parts. */
-export { FACE, fit, ringText, romText, shadowText, thinText, write } from './ui/lettering.ts';
+export { FACE } from './ui/lettering.ts';
+export { fit, ringText, romText, shadowText, thinText, write } from './ui/pen.ts';
 export { DECODER, DISPLAY, MATRIX } from './ui/rom.ts';
 export { Lamp } from './light/lamps.ts';
 export { View } from './render/view.ts';

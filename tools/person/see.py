@@ -1,7 +1,12 @@
 """What a photograph says about the body in it: which way every bit of surface looks, how far away it is, and where the person ends.
 
-The network is DAViD (Microsoft, MIT licence, trained on Microsoft's own computer-made people): 1.4 seconds a look on the processor."""
+The network is DAViD (Microsoft, MIT licence, trained on Microsoft's own computer-made people): 1.4 seconds a look on the processor. It takes 2.4 GB, and a process
+never gives memory back entirely; so it runs in one of its own (`read`) that is gone when all pictures of a sheet have been looked at."""
 import os
+import subprocess
+import sys
+import tempfile
+from pathlib import Path
 
 import cv2
 import numpy as np
@@ -16,14 +21,20 @@ def net(weights):
         import onnxruntime as ort
         o = ort.SessionOptions()
         o.intra_op_num_threads = int(os.environ.get('OMP_NUM_THREADS', 8))
+        o.enable_cpu_mem_arena = o.enable_mem_pattern = False
+        o.add_session_config_entry('session.disable_prepacking', '1')
         _net = ort.InferenceSession(str(weights), o, providers=['CPUExecutionProvider'])
     return _net
 
 
-def forget():
-    """gives the network's 2.5 GB back"""
-    global _net
-    _net = None
+def read(weights, pictures, finer=0.5):
+    """understand() for many pictures, in a process of its own.  ->  a list of (normals, matte)"""
+    with tempfile.TemporaryDirectory() as d:
+        a, b = Path(d) / 'in.npz', Path(d) / 'out.npz'
+        np.savez(a, finer=-1 if finer is None else finer, **{f'p{i}': p for i, p in enumerate(pictures)})
+        subprocess.run([sys.executable, __file__, str(weights), str(a), str(b)], check=True, stderr=subprocess.DEVNULL)
+        with np.load(b) as z:
+            return [(z[f'n{i}'], z[f'm{i}']) for i in range(len(pictures))]
 
 
 def look(weights, rgb):
@@ -73,3 +84,13 @@ def to_world(normals, camera):
     """from the viewer's axes into the person's space"""
     R = camera.R
     return normals[..., :1] * R[0] - normals[..., 1:2] * R[1] - normals[..., 2:] * R[2]
+
+
+if __name__ == '__main__':
+    weights, a, b = sys.argv[1:]
+    with np.load(a) as z:
+        finer, pictures = float(z['finer']), [z[f'p{i}'] for i in range(len(z.files) - 1)]
+    out = {}
+    for i, p in enumerate(pictures):
+        out[f'n{i}'], out[f'm{i}'] = (v.astype(np.float16) for v in understand(weights, p, finer if finer > 0 else None))
+    np.savez(b, **out)

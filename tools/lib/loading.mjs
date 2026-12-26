@@ -13,7 +13,7 @@ export const TEXT = {
   of: '{n} of {all}', mb: '{n} of {all} MB', long: 'The first start takes longest.',
   noGpu: 'This game needs WebGPU. Please open it in a current version of Chrome on a computer with a graphics card, or on a recent phone.',
   insecure: 'WebGPU works only on https pages or in a file on your computer. Please open the https address of this game.',
-  damaged: 'This copy of the game is damaged. Please download it again.', failed: 'The game could not start.', broke: 'The game cannot go on from here. Try again starts it afresh.',
+  damaged: 'This copy of the game is damaged. Please download it again.', failed: 'The game could not start.', broke: 'The game cannot go on from here.',
   lost: 'The graphics card is gone: that happens after sleep, with a new driver, or when its memory is full. Close other games and tabs if it happens again.',
   again: 'Try again', copy: 'Copy the report', copied: 'Copied',
 };
@@ -36,11 +36,12 @@ ${Object.entries(DRESS).map(([k, [back, ink, bar]]) => `.gc-screen[data-dress=${
 .gc-stage i{font-style:normal;margin-inline-start:auto;opacity:.78;font-variant-numeric:tabular-nums}
 .gc-bar{height:max(calc(var(--u)*4),16px);background:#ffffff40;--s:max(calc(var(--u)*2.4),10px);--g:max(calc(var(--u)*.8),3px);-webkit-mask:repeating-linear-gradient(90deg,#000 0 var(--s),#0000 0 calc(var(--s) + var(--g)));mask:repeating-linear-gradient(90deg,#000 0 var(--s),#0000 0 calc(var(--s) + var(--g)))}
 .gc-bar b{display:block;height:100%;background:var(--bar,#f1eee4);transform:scaleX(0);transform-origin:0 0;will-change:transform}
+.gc-screen[dir=rtl] .gc-bar b{transform-origin:100% 0}
 .gc-line .gc-long{min-height:1.3em;margin-top:.8em;opacity:0;animation:gc-late .4s 8s forwards}@keyframes gc-late{to{opacity:.78}}
 .gc-line.late{opacity:0;animation:gc-soon .4s 1.5s forwards}@keyframes gc-soon{to{opacity:1}}
 .gc-screen .gc-why{max-width:34em;margin-top:1.1em}.gc-screen pre{margin:1em 0 0;font:.72em/1.45 ui-monospace,monospace;white-space:pre-wrap;overflow-wrap:anywhere;opacity:.78;overflow:auto;min-height:0;flex:0 1 auto;user-select:text;-webkit-user-select:text}
 .gc-do{display:flex;flex:none;flex-wrap:wrap;gap:.6em;margin-top:auto;padding-top:1em}.gc-do button{all:unset;cursor:pointer;box-sizing:border-box;min-height:max(1.9em,48px);display:flex;align-items:center;padding:0 1.1em;background:#0004;box-shadow:inset 0 0 0 1px #eceae355}
-.gc-do button:is(:focus,:hover){background:var(--ink);color:#08090b}`;
+.gc-do button[hidden]{display:none}.gc-do button:is(:focus,:hover){background:var(--ink);color:#08090b}`;
 
 /** The style sheet, the screen as it stands at the very first picture, and what the script below needs besides. */
 export function loadingScreen({ title, style = 'tape', text, stages, id, build = '' }) {
@@ -58,10 +59,10 @@ export function loadingParts(title) {
   return `<style>${show.css}</style>${show.html}<script>gcPack.screen=(${screen})(${JSON.stringify({ ...show.config, text: TEXT }).replace(/</g, '\\u003c')});gcPack.ready=()=>gcPack.screen.done()</script>`;
 }
 
-/** Runs in the browser, so it uses nothing from this file. `text`: the list above, by now in the language of whoever plays. */
-export function screen({ stages, id, build, title, drawn: [loading, error, errorWord], text }) {
+/** Runs in the browser, so it uses nothing from this file. `text`: the list above, by now in the language of whoever plays, and `dir` which way that is written. */
+export function screen({ stages, id, build, title, drawn: [loading, error, errorWord], text, dir = 'ltr' }) {
   const box = document.getElementById('gc-load'), key = `gecam:${id}:load`, clamp = (v, a, b) => Math.min(b, Math.max(a, v)), fill = (line, v) => line.replace(/\{(\w+)\}/g, (_, k) => v[k]);
-  if (text.loading !== loading) box.querySelector('.gc-word').textContent = text.loading.toUpperCase(); box.querySelector('.gc-long').textContent = text.long; // the deck's own letters are drawn for its own two words only
+  box.dir = dir; box.querySelector('.gc-name').textContent = title; if (text.loading !== loading) box.querySelector('.gc-word').textContent = text.loading.toUpperCase(); box.querySelector('.gc-long').textContent = text.long; // the deck's own letters are drawn for its own two words only
   // A page that nobody looks at gets no pictures, and must not wait for one.
   const frames = () => (document.hidden ? Promise.resolve() : Promise.race([new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))), new Promise((r) => setTimeout(r, 150))]));
   let kept = null; try { const v = JSON.parse(localStorage.getItem(key)); if (v && typeof v === 'object') kept = v; } catch { /* a page that may keep nothing */ }
@@ -97,17 +98,17 @@ export function screen({ stages, id, build, title, drawn: [loading, error, error
   let start = track(box, known(kept), !!kept), again = null, times = null, dead = false;
   /** Everything about this machine that says something about a failure, and nothing about its owner. */
   const facts = () => { const u = navigator.userAgent, b = navigator.userAgentData?.brands?.find((x) => !/not.a.brand|chromium/i.test(x.brand)) ?? null, browser = b ? `${b.brand} ${b.version}` : /(Firefox|Edg|OPR|Chrome|Version)\/(\d+)/.exec(u)?.slice(1, 3).join(' ').replace('Version', 'Safari') ?? 'unknown browser', os = navigator.userAgentData?.platform || /Android|iPhone|iPad|Windows|Mac OS X|CrOS|Linux/.exec(u)?.[0] || 'unknown system'; return [...(build ? [`build ${build}`] : []), `${browser}, ${os}, ${innerWidth} x ${innerHeight} at ${devicePixelRatio}, touch ${navigator.maxTouchPoints ? 'yes' : 'no'}${isSecureContext ? '' : ', not secure'}`]; };
-  /** The end of it: plain words, a report for whoever can help, and two buttons. For keys, controller, mouse and finger. */
-  const fail = (message, report = '') => {
+  /** The end of it: plain words, a report for whoever can help, and two buttons, or without `anew` one. For keys, controller, mouse and finger. */
+  const fail = (message, report = '', anew = true) => {
     if (dead) return; dead = true; start?.end(); again?.end(); const all = report || [`${title}: ${message}`, ...facts()].join('\n');
-    box.classList.remove('gone'); box.setAttribute('role', 'alert'); if (!box.isConnected) document.body.append(box); box.innerHTML = '<div class="gc-word"></div><p class="gc-why"></p><pre></pre><div class="gc-do"><button></button><button></button></div>';
+    box.classList.remove('gone'); box.setAttribute('role', 'alert'); if (!box.isConnected) document.body.append(box); box.innerHTML = '<div class="gc-word"></div><p class="gc-why"></p><pre></pre><div class="gc-do"><button></button><button></button></div>'; box.querySelector('pre').dir = 'ltr';
     if (text.error === error) box.firstChild.innerHTML = errorWord; else box.firstChild.textContent = text.error.toUpperCase(); box.querySelector('.gc-why').textContent = message; box.querySelector('pre').textContent = all.startsWith(`${title}: ${message}`) ? all.slice(title.length + message.length + 3).trim() : all;
-    const [retry, copy] = box.querySelectorAll('button'), back = () => location.reload(), take = () => { const show = () => getSelection().selectAllChildren(box.querySelector('pre')); (navigator.clipboard ? navigator.clipboard.writeText(all) : Promise.reject()).then(() => { copy.textContent = text.copied; }, show); };
-    retry.textContent = text.again; copy.textContent = text.copy; retry.onclick = back; copy.onclick = take;
+    const [retry, copy] = box.querySelectorAll('button'), back = () => { if (anew) location.reload(); }, take = () => { const show = () => getSelection().selectAllChildren(box.querySelector('pre')); (navigator.clipboard ? navigator.clipboard.writeText(all) : Promise.reject()).then(() => { copy.textContent = text.copied; }, show); };
+    retry.textContent = text.again; copy.textContent = text.copy; retry.onclick = back; copy.onclick = take; retry.hidden = !anew;
     const from = performance.now(), before = []; // a button still held from the game answers nothing
-    const press = () => (document.activeElement === copy ? take : back)();
+    const press = () => (document.activeElement === copy || !anew ? take : back)();
     addEventListener('keydown', (e) => { e.stopImmediatePropagation(); if (/^Arrow|^Tab$/.test(e.code)) { (document.activeElement === retry ? copy : retry).focus(); e.preventDefault(); } else if (/^(Enter|NumpadEnter|Space)$/.test(e.code)) { e.preventDefault(); if (!e.repeat && performance.now() - from > 600) press(); } }, true);
-    const pads = () => { for (const p of navigator.getGamepads?.() ?? []) if (p) { const d = [0, 2, 12, 13, 14, 15].map((b) => !!p.buttons[b]?.pressed), o = before[p.index] ?? d; before[p.index] = d; if (performance.now() - from > 600) { if (d[0] && !o[0]) press(); if (d[1] && !o[1]) take(); if ((d[2] && !o[2]) || (d[4] && !o[4])) retry.focus(); if ((d[3] && !o[3]) || (d[5] && !o[5])) copy.focus(); } } requestAnimationFrame(pads); }; pads(); setTimeout(() => retry.focus({ focusVisible: false }));
+    const pads = () => { for (const p of navigator.getGamepads?.() ?? []) if (p) { const d = [0, 2, 12, 13, 14, 15].map((b) => !!p.buttons[b]?.pressed), o = before[p.index] ?? d; before[p.index] = d; if (performance.now() - from > 600) { if (d[0] && !o[0]) press(); if (d[1] && !o[1]) take(); if ((d[2] && !o[2]) || (d[4] && !o[4])) retry.focus(); if ((d[3] && !o[3]) || (d[5] && !o[5])) copy.focus(); } } requestAnimationFrame(pads); }; pads(); setTimeout(() => (anew ? retry : copy).focus({ focusVisible: false }));
   };
   return {
     text, facts, fail, build,

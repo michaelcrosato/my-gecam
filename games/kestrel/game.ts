@@ -81,6 +81,17 @@ export default game({
     'In line with the strip, hold {throttle-} and let it sink. She settles by herself if you let her.',
     'To leave: full {throttle+}, then pull {stick.back}. Cloud means ice. Watch the fuel. Land gently.',
   ],
+  // with friends on 52in1, and on its title screen
+  hub: {
+    about: 'Fly the last mail over the mountains of Alaska in an old bush plane: four strips, one afternoon, less light and more weather on every leg, and a film crew behind your shoulder.',
+    tags: ['story', 'exploration'], color: '#6f8f9f', goal: 'Bring the mail to all four strips, and land gently', covers: ['on the way to the lake', 'over the pass'],
+  },
+  clips: {
+    'on the way to the lake': { seconds: 18, skip: 3 },
+    'the gravel bar': { seconds: 18, from: { leg: 1, fuel: 0.3, score: 180, hard: 0.8, late: false }, skip: 6 },
+    'over the pass': { seconds: 20, from: { leg: 2, fuel: 0.3, score: 350, hard: 0.8, late: false }, skip: 15 },
+    'snow at kestrel': { seconds: 20, from: { leg: 3, fuel: 0.3, score: 500, hard: 0.8, late: false }, skip: 15 },
+  },
   actions: {
     heat: { type: 'button', pad: 'left', keys: 'H', label: 'Carb heat' },
     skip: { type: 'button', pad: 'cross', keys: 'Enter', label: 'Next scene' },
@@ -89,6 +100,13 @@ export default game({
     camera: { type: 'button', pad: null, keys: null, label: 'Camera' },
   },
   assets: ['woman_brown_jacket', 'man_denim_cap', 'man_heavy_coat', 'woman_long_cardigan'],
+  words: {
+    brief: 'A documentary film of 1988, slow, warm and a little sad: a bush pilot in Alaska flies the mail to a village in which one person is left. The player is Walt Brannick, a man of about sixty who has done this for twenty-six years. He says little and says it dryly; he calls his aircraft "she" and "girl". '
+      + 'Nora is the film-maker and asks questions over the intercom. June, Gus and Roy live at the airstrips on the way and know Walt well. Ada is the postmistress of Kestrel and its last inhabitant. They love each other and have never said so: the last letter in the bag is from Walt to her and says that there is room at his place. Nobody mentions love; it has to stay between the lines. '
+      + '"Just Ada, now", "Then it isn\'t heavy" and "Just open it" carry the story and must stay as plain as they are. "Didn\'t even wake the mail" is his joke about a soft landing. The narrator speaks like an old nature film. A bar here is a bank of gravel in a river, never a pub; a strip is a landing strip.',
+    names: ['Walt', 'Brannick', 'Nora', 'June', 'Halvorsen', 'Gus', 'Tolliver', 'Roy', 'Pruitt', 'Ada', 'Lindqvist', 'Kestrel', 'Loon Lake', 'Barrier Bar', 'Sourdough Ledge', 'Merrill Camp', 'Alaska'],
+    notes: { 'Carb heat': 'warm air for the carburettor, which melts the ice in it', 'Next scene': 'skips what is being said' },
+  },
 
   *build(g) {
     const land = g.place.wilderness({
@@ -121,7 +139,7 @@ export default game({
     const s = {
       land, plane, stops, leg, scene: false, choice: null as string | null, late: saved?.late ?? false,
       score: saved?.score ?? 0, hard: saved?.hard ?? 0, calls: 0, still: 0, astray: 0, off: 0, said: null as string | null, told: {} as Record<string, number>, shout: 0, landing: null as unknown,
-      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0,
+      air: 0, dead: false, lastIce: 0, lastTouch: 0, bad: 0, fuelSaid: false, frame: 0, far0: -1, far: 1,
     };
 
     // Whose voice these are, for the packer: it cannot tell from the table.
@@ -265,6 +283,8 @@ export default game({
   update(g, all, dt) {
     const { s, stop, lose } = all, p = s.plane, strip = s.stops[s.leg], way = p.approach;
     if (s.dead) return;
+    // beside others: the bags so far, and how much of the way to the next strip is behind him. The end counts on the same scale
+    if (s.far0 !== s.leg) { s.far0 = s.leg; s.far = p.position.distanceTo(strip.position); } g.standing(Math.round(s.score + 150 * Math.max(0, 1 - p.position.distanceTo(strip.position) / Math.max(1, s.far))), 'points');
     if (p.wrecked) { g.cam.shake(1.5); return lose('THEY FOUND THE CAMERA', `${p.cause![0].toUpperCase()}${p.cause!.slice(1)}.`, 1.6); }
     if (s.scene) { p.controls.throttle = 0; return; }
     if (!p.onGround) s.air += dt;

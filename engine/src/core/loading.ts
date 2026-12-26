@@ -18,8 +18,8 @@ export interface PageScreen {
   done(): void;
   /** Stages of a restart, in `host`; they show when it takes longer than one likes to wait. Call what comes back when it is over. */
   again(host: HTMLElement): () => void;
-  /** Plain words, a report for whoever can help, "Try again" and "Copy the report". */
-  fail(message: string, report?: string): void;
+  /** Plain words, a report for whoever can help, "Try again" and "Copy the report"; without `anew` only the second: nobody gets back into a round of 52in1. */
+  fail(message: string, report?: string, anew?: boolean): void;
   /** Browser, screen and system, a line each. */
   facts(): string[];
 }

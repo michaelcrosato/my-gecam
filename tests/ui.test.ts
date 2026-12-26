@@ -12,12 +12,12 @@ import { Robot, separateHands } from '../engine/src/ui/hands.ts';
 import { write } from '../engine/src/ui/lettering.ts';
 import { cloth, lapLine, letters, ordinal } from '../engine/src/ui/network.ts';
 import { addressRows, breakRows, KINDS, onSheets, type PaperKind, sheetsOf, sheetTime, sketchRoom } from '../engine/src/ui/paper.ts';
-import { DECODER, DISPLAY, dots, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
+import { DECODER, DISPLAY, dots, foreign, MATRIX, romSVG, runs, spell } from '../engine/src/ui/rom.ts';
 import { AIR, area, BLOCK, boxesOf, clash, corner, type Rect, Room } from '../engine/src/ui/room.ts';
 import { counter, STAMP, stampRows } from '../engine/src/ui/stamps.ts';
 import { lookOf, STYLES, styleFor } from '../engine/src/ui/style.ts';
 import { planTouch } from '../engine/src/ui/thumbs.ts';
-import { CARD, DEMO, STAY, Turns } from '../engine/src/ui/turns.ts';
+import { CARD, type Title, Turns } from '../engine/src/ui/turns.ts';
 
 const LETTERS = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789:-./'";
 /** A pen that leaves no trace and takes every letter to be 0.55 of its size wide: enough to find places without a browser. */
@@ -33,8 +33,13 @@ describe('character generators', () => {
     }
   });
   test('texts lose what a generator cannot show, not their meaning', () => {
-    assert.equal(spell(DISPLAY, 'Café “Łódź” – 5×'), 'CAFE "LODZ" - 5X'); assert.equal(spell(DECODER, 'a☃b'), 'A B');
+    assert.equal(spell(DISPLAY, 'Café “Łódź” – 5×'), 'CAFÉ "ŁÓDŹ" - 5X'); assert.equal(spell(DECODER, 'a☃b'), 'A B');
   });
+  test('capitals keep their accents: a little shorter, with the mark above or below, each different from the plain one', () => {
+    for (const rom of [DISPLAY, DECODER, MATRIX]) for (const c of 'ÁÉÍÓÚÑÀÂÄÇĄĘČŠŽŘĚĞĂŻİŐŰŁØĐȘȚÅŮ¿¡·[]') { const g = dots(rom, c); assert.ok(g, `"${c}" is missing in the ${rom.w} x ${rom.h} generator`); assert.equal(g.length, rom.h); for (const row of g) assert.ok(row >= 0 && row < 2 ** rom.w, `"${c}" leaves its cell`); const plain = dots(rom, c.normalize('NFD')[0]!); assert.ok(!plain || c.normalize('NFD').length < 2 || g.join() !== plain.join(), `"${c}" looks like the plain letter`); }
+    assert.equal(spell(DISPLAY, '[Fíñd thé réél ··]'), '[FÍÑD THÉ RÉÉL ··]'); assert.equal(spell(DECODER, 'x\u2068y\u2069'), 'XY', 'marks for the direction of writing take no room');
+  });
+  test('a writing the generators do not have stays whole, for the device to draw', () => { for (const t of ['你好', 'Привет', 'مرحبا', 'नमस्ते', 'xin chào Ơ']) assert.ok(foreign(DISPLAY, t), t); for (const t of ['Plain 12:45', 'á☃b', '♪ la', '▶']) assert.ok(!foreign(DISPLAY, t), t); assert.equal(spell(DISPLAY, '你好, a'), '你好, A'); });
   test('a line of text becomes runs from left to right', () => {
     const r = runs(DISPLAY, '--'); assert.equal(r.length, 6); assert.ok(r.some((q) => q.x >= DISPLAY.w)); assert.equal(runs(DISPLAY, '   ').length, 0);
   });
@@ -234,13 +239,20 @@ describe('banners', () => {
   });
 });
 
-describe('the title takes turns with the demo', () => {
-  const run = (t: Turns, seconds: number, o = { busy: false, cut: false }): number[] => { const at: number[] = []; for (let i = 1; i <= seconds * 60; i++) if (t.step(1 / 60, o)) at.push(Math.round(i / 6) / 10); return at; };
-  test('the card, the demo by itself, the card again', () => { const t = new Turns(); assert.deepEqual(run(t, CARD + DEMO + 1), [CARD, CARD + DEMO]); assert.equal(t.away, false); assert.ok(CARD >= 6 && CARD <= 8 && DEMO >= 20 && DEMO <= 25); });
-  test('a touch brings the card back at once and gives time to read', () => { const t = new Turns(); run(t, CARD + 3); assert.equal(t.away, true); assert.equal(t.wake(), true); assert.equal(t.away, false); assert.equal(t.waking, true); t.wake(); run(t, 0.6); assert.equal(t.waking, false, 'going on moving the mouse does not lock the buttons'); assert.deepEqual(run(t, STAY), [STAY - 0.6]); });
-  test('whoever moves through the menu keeps it', () => { const t = new Turns(); for (let i = 0; i < 5; i++) { assert.deepEqual(run(t, 5), []); assert.equal(t.wake(), false); } });
-  test('it never leaves while a page is open', () => { const t = new Turns(); assert.deepEqual(run(t, 60, { busy: true, cut: false }), []); assert.deepEqual(run(t, CARD + 0.1), [CARD]); });
-  test('the card covers the end of a demo and the start of the next', () => { const t = new Turns(); run(t, CARD + 4); assert.equal(t.away, true); assert.equal(t.step(1 / 60, { busy: false, cut: true }), true); assert.equal(t.away, false); assert.deepEqual(run(t, 30, { busy: false, cut: true }), []); const [left] = run(t, 20); assert.ok(left >= 3 && left <= CARD, `it left ${left} s into the next demo`); });
+describe('the title takes turns with its scenes', () => {
+  const QUIET: Title = { page: false, reading: false, ready: true, building: false, ended: false };
+  /** What happened, and in which second. */
+  const run = (t: Turns, seconds: number, o: Partial<Title> = {}): [string, number][] => { const at: [string, number][] = []; for (let i = 1; i <= Math.round(seconds * 60); i++) { const c = t.step(1 / 60, { ...QUIET, ...o }); if (c) at.push([c, Math.round(i / 6) / 10]); } return at; };
+  test('the card for ten seconds, a scene until it ends, the card, and the next world is built at once: nobody is there', () => {
+    const t = new Turns(); assert.equal(CARD, 10); assert.deepEqual(run(t, CARD + 5), [['clip', CARD]]); assert.equal(t.away, true); assert.equal(t.step(1 / 60, { ...QUIET, ready: false, ended: true }), 'card'); assert.equal(t.step(1 / 60, { ...QUIET, ready: false }), 'build');
+    assert.deepEqual(run(t, 4, { building: true, ready: false }), []); assert.deepEqual(run(t, 7), [['clip', 6]].map(([c, s]) => [c, s]) as never);
+  });
+  test('a touch brings the card back at once and gives time to read; nothing is built while a hand is there', () => {
+    const t = new Turns(); run(t, CARD + 3); assert.equal(t.wake(), true); assert.equal(t.away, false); assert.equal(t.waking, true); t.wake(); run(t, 0.6, { ready: false }); assert.equal(t.waking, false, 'going on moving the mouse does not lock the buttons'); assert.deepEqual(run(t, CARD - 0.6, { ready: false }), [['build', CARD - 0.6]]);
+  });
+  test('whoever moves through the menu keeps it', () => { const t = new Turns(); for (let i = 0; i < 5; i++) { assert.deepEqual(run(t, 8), []); assert.equal(t.wake(), false); } });
+  test('a page closes after the same time, but not while its text still rolls', () => { const t = new Turns(); assert.deepEqual(run(t, 60, { page: true, reading: true }), []); assert.deepEqual(run(t, CARD, { page: true }), [['close', CARD]]); assert.deepEqual(run(t, 0.1), [['clip', 0]]); });
+  test('without a card one scene follows the other, for whoever films', () => { const t = new Turns(0); assert.equal(t.step(1 / 60, QUIET), 'clip'); assert.equal(t.step(1 / 60, { ...QUIET, ended: true }), 'card'); assert.equal(t.step(1 / 60, { ...QUIET, ready: false }), 'build'); assert.equal(t.step(1 / 60, QUIET), 'clip'); });
 });
 
 describe('styles', () => {

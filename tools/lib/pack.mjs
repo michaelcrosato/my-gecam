@@ -14,16 +14,21 @@
 // holds all the text at once. Code, JSON, wasm and meshes are deflated; pictures and sound are stored as they are.
 // The code comes first and starts as soon as it is there: whoever asks for a file that is still on its way waits for it.
 // The game's own code is inside the pack too: no host, minifier or mail scanner finds any code or address to rewrite.
-import { deflateRawSync } from 'node:zlib';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import { createHash } from 'node:crypto';
 import { loadingScreen, screen, stagesOf, TEXT } from './loading.mjs';
+import { pageWords } from './page-words.mjs';
 
 const PIECE = 3 * 1024 * 1024; // a multiple of 3, so every piece is whole base64 without padding
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 const packed = /\.(avif|webp|png|jpe?g|gif|ktx2|opus|ogg|mp3|m4a|aac|webm|mp4|woff2|gz|br|zip)$/i;
 
-/** `style` dresses the loading screen; `took` is what the stages of a start took in a test run; `made` = { id, build, tool } says whose page this is and which build. */
-export function packHtml({ title = 'Game', main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, head = '', style, took, made = {} }) {
+/**
+ * The order in the head is 52in1's (catalogue.md, "The head"): charset, then its session client `client` before every other script and byte for byte as it was, then title and `tags`, and
+ * only then what else runs or styles: `lines` (the game's own texts as JSON, lines.mjs: the loader reads them already), `script`, the loader's style. `notice` is a comment that comes before all of it. head.mjs makes most of it.
+ * The loading screen says `name` and wears what `style` dresses it in; `took` is what the stages of a start took in a test run; `made` = { id, build, tool } says whose page this is and which build.
+ */
+export function packHtml({ title = 'Game', name = title, main, files = {}, lang = 'en', background = '#000', color = '#ccc', messages = {}, notice = '', client = '', tags = '', script = '', lines = '', style, took, made = {} }) {
   if (typeof main !== 'string' || !main) throw new Error('packHtml: main must be the bundled game code as a string (esbuild --bundle --format=esm)');
   if (/^\s*import\s*[\w{*'"]/m.test(main.slice(0, 20000)) && /from\s*['"][^'"]+['"]/.test(main.slice(0, 20000))) throw new Error('packHtml: main still has import statements; bundle it first, one HTML file cannot load modules from beside itself');
   const index = [], parts = []; let at = 0;
@@ -36,23 +41,37 @@ export function packHtml({ title = 'Game', main, files = {}, lang = 'en', backgr
   }
   const all = Buffer.concat(parts, at), pieces = [], sums = [];
   for (let i = 0; i < all.length; i += PIECE) { const p = all.subarray(i, i + PIECE); sums.push(createHash('sha256').update(p).digest('hex').slice(0, 16)); pieces.push(p.toString('base64')); }
-  const text = { ...TEXT, ...messages }, show = loadingScreen({ title, style, text, stages: stagesOf(took), id: made.id ?? title, build: [made.build, made.tool && `packed by ${made.tool}`].filter(Boolean).join(', ') });
+  const text = { ...TEXT, ...messages }, show = loadingScreen({ title: name, style, text, stages: stagesOf(took), id: made.id ?? title, build: [made.build, made.tool && `packed by ${made.tool}`].filter(Boolean).join(', ') });
   const config = JSON.stringify({ index, sums, size: all.length, piece: PIECE, text, page: show.config }).replace(/</g, '\\u003c');
   return [
-    `<!doctype html>\n<html lang="${esc(lang)}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>${esc(title)}</title>${head}`,
+    `<!doctype html>\n${notice}<html lang="${esc(lang)}"><head><meta charset="utf-8">\n`, client ? `<script>${client}</script>\n` : '',
+    `<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">\n<title>${esc(title)}</title>\n${tags}${lines}${script}`,
     `<style>html,body{margin:0;height:100%;background:${background};color:${color};overflow:hidden}${show.css}</style></head><body>`,
     show.html,
-    `<script>(${loader})(${config}, ${screen})</script>\n`,
+    `<script>(${loader})(${config}, ${screen}, ${pageWords})</script>\n`,
     ...pieces.flatMap((p) => ['<script type="text/plain">', p, '</script><script>gcPack.piece()</script>\n']),
     '<script>gcPack.start()</script></body></html>\n',
   ].join('');
 }
 
-// Runs in the browser, so it uses nothing from this file. Keep it small: with `screen` of loading.mjs it is the only readable code in the page.
-function loader({ index, sums, size, piece, text, page }, screen) {
-  const show = screen({ ...page, text }), files = new Map(), checks = [], MB = 1e6;
+/** The files of a packed page again, by name: for whoever has to look into one. */
+export function unpack(html) {
+  // What the loader was started with: from its first brace to the one that closes it, whatever comes after that.
+  const from = html.indexOf('({"index":') + 1; if (!from) throw new Error('unpack: this page was not made by packHtml'); let deep = 0, end = from; for (let quoted = false; end < html.length; end++) { const c = html[end]; if (quoted) { if (c === '\\') end++; else if (c === '"') quoted = false; } else if (c === '"') quoted = true; else if (c === '{' || c === '[') deep++; else if ((c === '}' || c === ']') && !--deep) break; }
+  const { index } = JSON.parse(html.slice(from, end + 1)), all = Buffer.concat([...html.matchAll(/<script type="text\/plain">([^<]*)<\/script>/g)].map((m) => Buffer.from(m[1], 'base64'))), out = new Map(); let at = 0;
+  for (const [name, stored, , how] of index) { const b = all.subarray(at, (at += stored)); out.set(name, how ? inflateRawSync(b) : b); }
+  return out;
+}
+
+// Runs in the browser, so it uses nothing from this file. Keep it small: with `screen` of loading.mjs and `pageWords` it is the only readable code in the page.
+function loader({ index, sums, size, piece, text, page }, screen, words) {
+  let own = { say: (t) => t, dir: 'ltr' }; try { own = words(); } catch (e) { console.warn(e); } for (const k in text) text[k] = own.say(text[k]); page.title = own.say(page.title); // in the player's language, if the page has it
+  const show = screen({ ...page, text, dir: own.dir }), files = new Map(), checks = [], MB = 1e6;
   let next = 0, at = 0, dead = false, file = 0, begun = false;
-  const say = (message, detail) => { if (dead) return; dead = true; if (detail) console.error(message, detail); show.fail(message, detail ? [`${page.title}: ${message}`, detail, '', ...show.facts()].join('\n') : ''); };
+  const say = (message, detail) => {
+    if (dead) return; dead = true; if (detail) console.error(message, detail); const round = !!globalThis.AIHub?.active; if (round) AIHub.fail(message); // in a round of 52in1 the others need not wait for this one
+    show.fail(message, detail ? [`${page.title}: ${message}`, detail, '', ...show.facts()].join('\n') : '', !round);
+  };
   for (const [name, stored, raw, how] of index) { const f = { name, stored, raw, how, fill: 0, data: null }; f.here = new Promise((r) => { f.come = r; }); files.set(name, f); }
   const list = [...files.values()];
   const hex = (b) => Array.from(new Uint8Array(b, 0, 8), (x) => x.toString(16).padStart(2, '0')).join('');

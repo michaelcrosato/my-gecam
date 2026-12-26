@@ -30,6 +30,8 @@ export interface AssetSource {
   bytes(path: string): Promise<Uint8Array<ArrayBuffer>>;
   /** In a finished game: what lay at hand while it was made but is not in the file, because nothing used it. */
   readonly left?: readonly string[];
+  /** The scenes of its title, as the packer has tried them. */
+  readonly scenes?: readonly import('../hub/attract.ts').Take[];
 }
 /** Turns an item's files into something ready to use. Registered by the part that owns the kind. */
 export type Loader = (item: LibraryItem, get: (file: string) => Promise<Uint8Array<ArrayBuffer>>) => Promise<unknown>;

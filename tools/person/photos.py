@@ -1,5 +1,6 @@
 """The photographs. A picture of the body is drawn from several sides as a guide, and an image model turns it into photographs of a real person who
 stands exactly there. Codex makes them if it is installed; any other image generator will do: put its picture where the message says."""
+import ctypes
 import fcntl
 import re
 import shutil
@@ -221,6 +222,34 @@ Landscape format 3:2, a grid of 3 by 2 equal square fields with the same content
 
 # ---------------------------------------------------------------- asking
 
+TURN = Path.home() / '.cache' / 'gecam-person.lock'
+_turn = None
+
+
+def take(log=print):
+    """One person at a time on the processor, from the first photograph on; the next one may be with Codex meanwhile."""
+    global _turn
+    TURN.parent.mkdir(exist_ok=True)
+    _turn = open(TURN, 'w')
+    try:
+        fcntl.flock(_turn, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        log('  (waiting: somebody else is just being made on this machine)')
+        fcntl.flock(_turn, fcntl.LOCK_EX)
+
+
+def give():
+    """lets the next one have the processor, and gives back the memory that is free"""
+    global _turn
+    if _turn:
+        _turn.close()
+        _turn = None
+    try:
+        ctypes.CDLL('libc.so.6').malloc_trim(0)
+    except OSError:
+        pass
+
+
 def photograph(folder, text, guide, others=(), log=print, tries=2):
     """guide and text into `folder`, the finished photo.png back as bytes, h x w x 3. A photo that is already there is taken as it is."""
     folder = Path(folder)
@@ -236,6 +265,7 @@ def photograph(folder, text, guide, others=(), log=print, tries=2):
         by_hand = f'''Or make the picture with any image generator: the request is {folder / "ask.txt"}, the pictures to attach are {", ".join(str(folder / f) for f in files)}. Save what comes back as {photo} and run the same command again: it goes on from there.'''
         if not shutil.which('codex'):
             raise Missing(f'Codex is not installed, and it takes the photographs (https://github.com/openai/codex, then `codex login`). {by_hand}')
+        give()
         for k in range(tries):
             t = time.time()
             lock = Path.home() / '.cache' / 'gecam-codex.lock'  # two at once spoil each other's login
@@ -258,4 +288,6 @@ def photograph(folder, text, guide, others=(), log=print, tries=2):
         else:
             why = 'Codex wants a new login: `codex login`.' if re.search(r'log ?in|401|unauthori', said, re.I) else 'Codex may have reached its limit of pictures; its last words are in ' + str(folder / 'log.txt') + '.'
             raise Missing(f'Codex gave no picture. {why} {by_hand}')
+    if _turn is None:
+        take(log)
     return np.asarray(Image.open(photo).convert('RGB'))

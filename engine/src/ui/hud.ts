@@ -1,9 +1,12 @@
 import type { Game, Person } from '../contract.ts';
 import { fail } from '../core/errors.ts';
+import { type Kind, show, tongue } from '../core/tongue.ts';
 import { glyph } from '../input/glyphs.ts';
 import { icon } from '../input/icons.ts';
 import { actionGlyphs, fitPicture, type Input, type Menu, createMenu, InputError, NAMED, Notices, Prompts, say, wayOf } from '../input/index.ts';
+import { escape } from '../input/prompts.ts';
 import type { Touch } from '../input/touch.ts';
+import { scoresOf } from '../input/touch-layout.ts';
 import { sheetOfStyles } from './css.ts';
 import { shapeOf } from '../camera/frame.ts';
 import { Over } from './over.ts';
@@ -15,16 +18,17 @@ const CLEAR: Insets = { top: 0, right: 0, bottom: 0, left: 0 };
 /** How large a button is that pops up on a phone, in pixels: "Hold: Take the map". */
 const POP = { w: 190, h: 54 };
 export type Shape = 'wide' | 'portrait' | 'landscape';
+/** One of several who share a screen. */
+export interface Whose { readonly n: number; readonly name: string; readonly color: string; readonly input: Input<any> }
 export interface Question { readonly done: boolean; readonly value: string | null }
 /** What a player can do with a sheet of paper: the next one (1) or the one before (-1), away with it, push it about with a finger. */
 export interface Reads { turn(by: 1 | -1, way?: number): void; away(): void; push(x: number): void }
 interface Asked extends Question { left: number; menu: Menu | null; seconds: number; settle(v: string | null): void }
 
-/** Text for the player with {actions} shown as what they hold: a button, a key, or the picture on the touch control. */
+/** Text for the player, in his language already, with {actions} shown as what they hold: a button, a key, or the picture on the touch control. */
 export function spoken(input: Input<any>, text: string): string {
   if (input.device !== 'touch') return say(input, text);
-  const escape = (t: string): string => t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
-  return escape(text).replace(NAMED, (_, name: string, way = '') => { const a = input.need(name, null, 'ui.tell'), label = a.def.label ?? a.name, pic = (way && onGlass(input, name, way)) || icon(a.name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
+  return escape(text).replace(NAMED, (_, name: string, way = '') => { const a = input.need(name, null, 'ui.tell'), label = show('action', a.def.label ?? a.name), pic = (way && onGlass(input, name, way)) || icon(a.name); return pic ? `<span class="touch-pic" role="img" aria-label="${escape(label)}">${pic}</span>` : `<b>${escape(label)}</b>`; });
 }
 /** One way of a stick or a lever on the glass: where the thumb goes, or which end of the rocker. '' where there is only one. */
 function onGlass(input: Input<any>, id: string, way: string): string {
@@ -39,8 +43,8 @@ function onGlass(input: Input<any>, id: string, way: string): string {
 function hug(box: HTMLElement, text: HTMLElement): void {
   box.style.width = '';
   const r = document.createRange(), s = getComputedStyle(text), at = text.getBoundingClientRect().left + (text === box ? parseFloat(s.paddingLeft) + parseFloat(s.borderLeftWidth) : 0); r.selectNodeContents(text);
-  let right = -Infinity; for (const q of r.getClientRects()) right = Math.max(right, q.right);
-  const inner = text === box ? text.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) : text.clientWidth, needs = right - at + parseFloat(s.fontSize) * 0.12;
+  let right = -Infinity, left = Infinity; for (const q of r.getClientRects()) { right = Math.max(right, q.right); left = Math.min(left, q.left); }
+  const inner = text === box ? text.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) : text.clientWidth, needs = (tongue.dir === 'rtl' ? at + inner - left : right - at) + parseFloat(s.fontSize) * 0.12; // from right to left it is the left edge that rows leave open
   if (right > at && needs < inner) box.style.width = `${Math.ceil(box.offsetWidth - inner + needs) + 1}px`;
 }
 /** A button's picture never stands alone at the end of a line: the word before it and the first ones after it stay with it. */
@@ -86,13 +90,31 @@ export class Hud {
   touch: Touch | null = null;
   /** Help for thumbs, run once per step while the player uses the glass. */
   thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void } | null = null;
+  /** Somebody films: 'most' leaves only what the camera itself writes into the picture, 'all' not even that. */
+  get bare(): 'most' | 'all' | null { return this.above ? this.above.bare : this.stripped; }
+  set bare(how: 'most' | 'all' | null) { this.stripped = how; }
+  private stripped: 'most' | 'all' | null = null;
+  /**
+   * On a divided screen each part has one of these, with the measure of its own picture (render/panes.ts). What the menus say to the screen as a whole holds for all of them, and
+   * is said to the one that lies over all of it.
+   */
+  private readonly parts = new Set<Hud>();
+  private above: Hud | null;
+  /** Menus that come later than the run they belong to lie over its parts as well: `gecam keys` puts them round it. */
+  under(all: Hud): void { if (all === this || all === this.above) return; this.above = all; all.parts.add(this); }
+  /** The one of a part whose player presses these buttons, or this one. */
+  of(input: Input<any> | null): Hud { for (const p of this.parts) if (p.input === input) return p; return this; }
   /** What the deck writes into the picture instead of the camera's own stamps: PLAY under a title, STOP under the results. */
-  sign: string | null = null;
+  get sign(): string | null { return this.above ? this.above.sign : this.signed; }
+  set sign(s: string | null) { this.signed = s; }
+  private signed: string | null = null;
   /** The player's choice: closed captions on or off. */
-  captions = true;
+  get captions(): boolean { return this.above ? this.above.captions : this.captioned; }
+  set captions(on: boolean) { this.captioned = on; }
+  private captioned = true;
   /** Set by the screens: a question must not keep the player from pausing. */
-  onPause: (() => void) | null = null;
-  onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined;
+  onPause: (() => void) | null = (): void => this.above?.onPause?.();
+  onSound: ((what: 'move' | 'select' | 'back' | 'change') => void) | undefined = (w): void => this.above?.onSound?.(w);
   shape: Shape = 'wide';
   box: Box = { x: 0, y: 0, w: 0, h: 0 };
   /** The picture fills the window. The controls of a phone lie on it then, and not beside it. */
@@ -102,28 +124,36 @@ export class Hud {
   set on(s: Space) { this.space = s; this.spot = null; this.dirty = true; this.size(); }
   private space = STANDARD;
   /** The goal as it stands; the pause screen shows it again. */
-  aim: string | null = null;
+  get aim(): string | null { return this.aims ?? [...this.parts][0]?.aim ?? null; }
+  private aims: string | null = null;
   private goalEl: HTMLElement;
   private goalLeft = 0;
   private open: Asked | null = null;
-  private texts: { el: HTMLElement; text: string }[] = [];
+  private texts: { el: HTMLElement; text: string; input: Input<any> }[] = [];
   private messages: { left: number; text: string; title: string | undefined; card: Element | null; close(): void }[] = [];
   private column: HTMLElement;
   private pointer: HTMLElement;
+  private offersEl: HTMLElement;
+  /** The prompts of several who share this screen, by number. */
+  private readonly each = new Map<number, { el: HTMLElement; input: Input<any>; prompts: Prompts }>();
 
   private constructor(canvas: HTMLCanvasElement, input: Input<any>) {
-    this.input = input; this.stage = canvas.parentElement ?? document.body;
+    this.input = input; this.stage = canvas.parentElement ?? document.body; const whole = this.stage.closest('#stage'), picture = whole !== this.stage && whole?.querySelector<HTMLCanvasElement>(':scope > canvas'); this.above = (picture && Hud.made.get(picture)) || null; this.above?.parts.add(this);
     sheetOfStyles();
     this.root = document.createElement('div'); this.root.className = 'over'; this.root.hidden = true;
     const column = document.createElement('div'), offers = document.createElement('div');
-    column.className = 'message'; offers.className = 'offers';
-    this.goalEl = document.createElement('div'); this.goalEl.className = 'goal'; this.pointer = document.createElement('div'); this.pointer.className = 'look'; this.pointer.hidden = true; this.column = column;
+    column.className = 'message'; offers.className = 'offers'; this.offersEl = offers;
+    this.goalEl = document.createElement('div'); this.goalEl.className = 'goal'; tongue.guide(this.goalEl); this.pointer = tongue.guide(document.createElement('div')); this.pointer.className = 'look'; this.pointer.hidden = true; this.column = column;
     column.append(this.goalEl); this.root.append(column, offers, this.pointer); this.stage.append(this.root); this.over = new Over({ stage: this.stage, column, offers, pointer: this.pointer, fit: (width) => this.refit(width) });
     this.prompts = new Prompts(input, offers); this.notices = new Notices(input, column);
     input.on('device', () => this.reword()); input.on('bindings', () => this.reword()); input.on('settings', () => this.reword()); input.on('mode', () => this.reword());
     const fresh = (): void => { const w = this.stage.clientWidth || innerWidth, h = this.stage.clientHeight || innerHeight; if (!this.touch) this.place(this.whole ? { x: 0, y: 0, w, h } : fitPicture(w, h), 'wide', this.whole); };
-    addEventListener('resize', fresh); fresh();
+    addEventListener('resize', fresh, { signal: this.gone.signal }); fresh(); if (this.above) this.show(!this.above.root.hidden);
+    if (whole && whole !== this.stage) { const o = new ResizeObserver(fresh); o.observe(this.stage); this.gone.signal.addEventListener('abort', () => o.disconnect()); } // the screen may be divided another way when the window is pulled
   }
+  private readonly gone = new AbortController();
+  /** Its part of the screen is no more. */
+  drop(): void { this.clear(); if (!this.above) return; this.above.parts.delete(this); this.gone.abort(); this.root.remove(); }
 
   /** Puts everything on the picture's place. `reach`: what notch and controls take from its edges, in pixels. */
   place(b: Box, shape: Shape, whole: boolean, reach: Insets = CLEAR): void {
@@ -142,7 +172,7 @@ export class Hud {
   // ---- where everything stands ----------------------------------------------------------------------------------------
   /** Something here has come, gone or changed its size since everything was arranged last. */
   private dirty = true;
-  private offered = new Map<string, { label: string; frame: number }>();
+  private offered = new Map<string, { label: string; frame: number; input: Input<any> }>();
   changed(): boolean {
     const was = (this.dirty ||= !this.alone && this.over.grown); if (!was) return false;
     this.dirty = false; this.turn++; this.fixed = this.measured(); const { box, shape, edges, stage, on, whole } = this;
@@ -156,6 +186,8 @@ export class Hud {
   private over: Over;
   /** What stands over the picture, or beside it, and cannot give way: an open question and the thumbs' controls. In units of the picture. */
   fixed: readonly Rect[] = [];
+  /** So many players stand in 52in1's scores, which lie over the top right corner of the window in a round and take the taps there. 0: there are none. */
+  scores = 0;
   /**
    * What the thumbs leave of the lower half of the picture, from left to right, and of its upper part on the right. All of it, except on phones held sideways: upright they hold all of
    * the foot, and that is no part of what is written on (Space.low).
@@ -175,7 +207,12 @@ export class Hud {
   private measured(): Rect[] {
     const out: Rect[] = [], { on, box } = this, e = (this.edges = { left: 0, right: Infinity, above: Infinity }); this.ground = null;
     if (!box.w) return out;
-    if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[0]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
+    if (this.scores) {
+      const w = this.stage.clientWidth || innerWidth, kx = on.W / box.w, ky = on.H / box.h, s = scoresOf(w, this.scores);
+      out.push({ what: 'scores', x0: (w - s.w - box.x) * kx, y0: -box.y * ky, x1: (w - box.x) * kx, y1: (s.h - box.y) * ky });
+    }
+    const first = out.length;
+    if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[first]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
     if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) out.push(this.rect(el, 'thumb', true));
     if (this.whole && this.touch && this.shape !== 'wide') {
       const { right, bottom } = this.touch.el.querySelector<HTMLElement>('.touch-offers')!.style, k = on.H / box.h, x1 = on.W - (parseFloat(right) || 0) * k, y1 = on.H - (parseFloat(bottom) || 0) * k; this.ground = { what: 'pop', x0: x1 - POP.w * k, x1, y0: y1 - POP.h * k, y1 };
@@ -198,7 +235,7 @@ export class Hud {
   /** In a narrow column a key and its words may part rather than stick out of their box. */
   private refit(width: number): void { for (const t of this.texts) if (t.el.isConnected && this.column.contains(t.el)) { for (const k of t.el.querySelectorAll<HTMLElement>('.kept')) { k.style.whiteSpace = ''; if (k.offsetWidth > width * 0.56) k.style.whiteSpace = 'normal'; } this.fit(t.el); } }
   /** The mouse looks around only after a click: says so, where nobody speaks. */
-  set clicks(on: boolean) { if (this.pointer.hidden !== on) return; this.pointer.hidden = !on; if (on) this.pointer.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">Click to look around</span></span>`; this.dirty = true; }
+  set clicks(on: boolean) { if (this.pointer.hidden !== on) return; this.pointer.hidden = !on; if (on) this.pointer.innerHTML = `<span class="prompt">${glyph('MouseLeft')}<span class="prompt-text">${escape(show('engine', 'Click to look around'))}</span></span>`; this.dirty = true; }
 
   /** The title screen's small line while it stands on the running demo; null under the card and while playing. */
   get small(): HTMLElement | null { return this.line; }
@@ -214,30 +251,38 @@ export class Hud {
     this.spot = to; el.dataset['at'] = to ? 'here' : 'off';
     if (to) { const edge = `${((to.right ? on.W - on.right + 1 : on.left + 1) / on.W) * 100}%`; Object.assign(el.style, { top: `${(to.y / on.H) * 100}%`, left: to.right ? 'auto' : edge, right: to.right ? edge : 'auto', textAlign: to.right ? 'right' : 'left' }); el.dataset['side'] = to.right ? 'right' : 'left'; el.getAnimations().forEach((a) => { if (a instanceof CSSAnimation) { a.cancel(); a.play(); } }); }
   }
-  show(on: boolean): void { this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
+  show(on: boolean): void { for (const p of this.parts) p.show(on); this.root.hidden = !on; this.dirty = true; if (this.open?.menu) this.open.menu.el.hidden = !on; this.useOnPaper(on && this.leaf !== null); }
 
+  /** What to do next, in the game's own language: it is compared and timed by that, and shown in the player's. */
   goal(text: string | null): void {
     if (text === this.aim) return;
-    this.aim = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
-    this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, text); this.dirty = true; this.came ||= !!text;
+    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
+    this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, 'goal', text); this.dirty = true; this.came ||= !!text;
   }
   /** Takes away whatever messages are up. */
   hush(): void { for (const m of this.messages) m.close(); if (this.messages.length) this.dirty = true; this.messages = []; }
-  tell(text: string, o: { seconds?: number; title?: string }): void {
-    const plain = text.replace(NAMED, '$1'), left = o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), same = this.messages.find((m) => m.text === text && m.title === o.title && m.card?.isConnected);
+  /** `who`: whom of several who share this screen it is for. Then it has his name and his colour, and names the buttons he has in his hands. */
+  tell(text: string, o: { seconds?: number; title?: string }, who: Whose | null = null): void {
+    if (who) o = { ...o, title: o.title ?? who.name }; const plain = text.replace(NAMED, '$1'), left = o.seconds ?? Math.max(3.2, 1.6 + plain.length * 0.06), same = this.messages.find((m) => m.text === text && m.title === o.title && m.card?.isConnected);
     if (same) { same.left = Math.max(same.left, left); return; } // said again while it is still up: it stays longer
     // Timed by the game's clock: what comes up just before a pause is still there after it.
-    const close = this.notices.show({ title: o.title, text: plain, seconds: 1e6 }), card = this.notices.el.lastElementChild;
+    const close = this.notices.show({ title: o.title && show('tell_title', o.title), text: plain, seconds: 1e6 }), card = this.notices.el.lastElementChild;
     this.messages.push({ left, text, title: o.title, card, close }); this.dirty = this.came = true;
+    if (who && card) { card.classList.add('his'); (card as HTMLElement).style.setProperty('--who', who.color); }
     const el = card?.querySelector<HTMLElement>('.notice-text');
-    if (el) this.word(el, text);
+    if (el) this.word(el, 'tell', text, who?.input);
   }
   /** `held`: a press is not enough here, and how much of the time is over. */
-  offer(action: string, words: string, held: number | null): void {
+  offer(action: string, words: string, held: number | null, who: Whose | null = null): void {
     if (this.open) return; // one thing at a time
-    this.prompts.offer(action, words, undefined, held !== null);
-    const label = `${held === null ? '' : 'Hold '}${words}`, had = this.offered.get(action); if (!had || had.label !== label) { this.offered.set(action, { label, frame: this.input.frame }); this.dirty = this.came = true; } else had.frame = this.input.frame;
-    this.stage.style.setProperty('--held', String(held ?? 0));
+    const { prompts, input, el } = who ? this.hisOwn(who) : { prompts: this.prompts, input: this.input, el: this.stage };
+    prompts.offer(action, words, undefined, held !== null); if (who) for (const o of el.children) (o as HTMLElement).dataset['who'] = show('who', who.name);
+    const key = who ? `${who.n} ${action}` : action, label = `${held === null ? '' : 'Hold '}${words}`, had = this.offered.get(key); if (!had || had.label !== label) { this.offered.set(key, { label, frame: input.frame, input }); this.dirty = this.came = true; } else had.frame = input.frame;
+    el.style.setProperty('--held', String(held ?? 0));
+  }
+  private hisOwn(who: Whose): { el: HTMLElement; input: Input<any>; prompts: Prompts } {
+    let p = this.each.get(who.n); if (p && p.input !== who.input) { p.el.remove(); p = undefined; }
+    if (!p) { const el = document.createElement('div'); el.className = 'whose'; el.style.setProperty('--who', who.color); this.each.set(who.n, (p = { el, input: who.input, prompts: new Prompts(who.input, el) })); } if (!p.el.isConnected) this.offersEl.append(p.el); return p;
   }
   /** Shows a question. Every device can answer; `seconds` lets the moment pass. */
   ask(question: string, choices: Record<string, string>, seconds: number | undefined): Question {
@@ -247,7 +292,7 @@ export class Hud {
       get done() { return state.done; }, get value() { return state.value; }, left: seconds ?? Infinity, seconds: seconds ?? 0, menu: null,
       settle(v) { if (state.done) return; state.value = v; state.done = true; hud.open = null; hud.dirty = true; if (this.menu?.isOpen) this.menu.close(); },
     };
-    const menu = ownPress(createMenu(this.input, { title: question, className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) }));
+    const menu = ownPress(createMenu(this.input, { title: question, kind: 'answer', className: 'ask', root: this.root, items: Object.entries(choices).map(([id, label]) => ({ id, label, onSelect: () => asked.settle(id) })), onBack: () => { this.onPause?.(); return false; }, onSound: (w) => this.onSound?.(w) }));
     this.dropOffers();
     const bar = document.createElement('i'); bar.className = 'ask-time'; bar.hidden = !seconds; menu.el.append(bar);
     asked.menu = menu; this.open = asked; menu.open(); this.dirty = true;
@@ -258,7 +303,7 @@ export class Hud {
     if (this.leaf) { const l = this.leaf; this.leaf = null; l.end(); }
     if (!o) return;
     const { input } = this, el = document.createElement('div'), off = new AbortController(), s = { signal: off.signal };
-    el.className = 'leaf'; el.dataset['ui'] = ''; el.innerHTML = '<p></p>';
+    el.className = 'leaf'; el.dataset['ui'] = ''; el.innerHTML = '<p></p>'; tongue.guide(el.firstElementChild as HTMLElement);
     let finger = -1, x0 = 0, t0 = 0, far = 0, most = 0, was = 0;
     el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'touch') { if (e.button === 0) o.turn(1); else if (e.button === 2) o.away(); } else if (finger < 0) { finger = e.pointerId; x0 = e.clientX; t0 = e.timeStamp; far = most = 0; } }, s);
     el.addEventListener('pointermove', (e) => { if (e.pointerId === finger) { far = e.clientX - x0; most = Math.max(most, Math.abs(far)); o.push(Math.abs(far) > 8 ? (far / this.box.w) * this.on.W : 0); } }, s);
@@ -286,7 +331,7 @@ export class Hud {
     const l = this.leaf; if (!l) return;
     l.at = at; l.of = of;
     const { input } = this, { device } = input, key = device === 'touch' ? glyph('tap') : spoken(input, device === 'kbm' && this.usual ? '{interact}' : '{uiAccept}');
-    l.el.firstElementChild!.innerHTML = `${key}<span>${at < of ? 'Next sheet' : 'Put it away'}</span>${of > 1 ? `<i>${at} / ${of}</i>` : ''}`;
+    l.el.firstElementChild!.innerHTML = `${key}<span>${escape(show('engine', at < of ? 'Next sheet' : 'Put it away'))}</span>${of > 1 ? `<i dir="ltr">${at} / ${of}</i>` : ''}`;
   }
   /** Somebody speaks while a sheet is up: the line shrinks to the button alone and makes room for the words. */
   set brief(on: boolean) { this.stage.dataset['says'] = on ? 'yes' : 'no'; }
@@ -297,9 +342,9 @@ export class Hud {
     if (on) { this.usual = { id: a.id, modes: a.modes }; a.modes = ['ui']; } else { a.modes = this.usual!.modes; this.usual = null; }
   }
   private usual: { id: string; modes: string[] | null } | null = null;
-  private dropOffers(): void { this.prompts.root.replaceChildren(); (this.prompts as any).shown.clear(); this.offered.clear(); this.dirty = true; }
+  private dropOffers(): void { this.prompts.root.replaceChildren(); for (const p of [this.prompts, ...[...this.each.values()].map((e) => e.prompts)]) { if (p !== this.prompts) p.root.replaceChildren(); (p as any).shown.clear(); } this.offered.clear(); this.dirty = true; }
   answer(id: string | null): boolean { if (!this.open) return false; this.open.settle(id); return true; }
-  get asking(): boolean { return this.open !== null; }
+  get asking(): boolean { return this.open !== null || [...this.parts].some((p) => p.asking); }
 
   /** Game time goes by. */
   step(dt: number): void {
@@ -312,22 +357,22 @@ export class Hud {
     const { waits } = this.over; // what has to wait for a place does not grow old meanwhile
     if (this.over.step(dt, !this.messages.length && this.goalLeft <= 0)) this.dirty = true;
     if (waits && this.goalLeft > 0) { /* the goal waits */ } else if (this.goalLeft > 0 && (this.goalLeft -= dt) <= 0) this.goalEl.className = 'goal off';
-    else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aim && (this.goalLeft -= dt) <= -1) { this.goalEl.className = 'goal'; this.dirty = true; }
+    else if (this.goalLeft <= 0 && this.goalLeft > -1 && this.aims && (this.goalLeft -= dt) <= -1) { this.goalEl.className = 'goal'; this.dirty = true; }
     if (this.messages.length) this.messages = this.messages.filter((m, i, all) => { const up = !!m.card?.isConnected; if (up && (waits === 'all' || (waits === 'most' && i < all.length - 1) || (m.left -= dt) > 0)) return true; m.close(); this.dirty = true; return false; });
-    this.prompts.update();
-    for (const [k, o] of this.offered) if (this.input.frame - o.frame > 1) { this.offered.delete(k); this.dirty = true; }
+    this.prompts.update(); for (const p of this.each.values()) { p.prompts.update(); if (!p.el.childElementCount) p.el.remove(); }
+    for (const [k, o] of this.offered) if (o.input.frame - o.frame > 1) { this.offered.delete(k); this.dirty = true; }
   }
   /** Between runs nothing of the old one may stay. */
   clear(): void {
     this.answer(null); this.read(null); this.notices.clear(); this.goal(null); this.texts = []; this.messages = []; this.clicks = false;
-    this.dropOffers();
+    this.dropOffers(); this.each.clear();
     this.stage.style.setProperty('--held', '0');
   }
 
-  private word(el: HTMLElement, text: string): void { this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text }); this.set(el, text); }
-  private set(el: HTMLElement, text: string): void { el.innerHTML = spoken(this.input, text); keepTogether(el); this.dirty = true; }
+  private word(el: HTMLElement, kind: Kind, text: string, input = this.input): void { const said = show(kind, text); this.texts = this.texts.filter((t) => t.el.isConnected || t.el === el); this.texts.push({ el, text: said, input }); this.set(el, said, input); }
+  private set(el: HTMLElement, text: string, input: Input<any>): void { el.innerHTML = spoken(input, text); keepTogether(el); this.dirty = true; }
   private fit(el: HTMLElement): void { const card = el.closest<HTMLElement>('.notice'); if (el === this.goalEl) hug(el, el); else if (card) hug(card, el); }
   /** The player picked up something else: every button named on screen changes with it. */
-  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) this.set(t.el, t.text); if (this.leaf) this.reads(this.leaf.at, this.leaf.of); this.dirty = true; }
+  private reword(): void { this.texts = this.texts.filter((t) => t.el.isConnected); for (const t of this.texts) this.set(t.el, t.text, t.input); if (this.leaf) this.reads(this.leaf.at, this.leaf.of); this.dirty = true; }
 }
 export { actionGlyphs };

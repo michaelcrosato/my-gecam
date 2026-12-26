@@ -1,5 +1,5 @@
 {
- "source": "610437834716",
+ "source": "99e737917757",
  "lines": [
   {
    "voice": "man_latino",
@@ -372,9 +372,34 @@
    "named": true
   },
   {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Drop it!",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Police! Don't move!",
+   "together": true
+  },
+  {
    "voice": "man_latino",
    "how": "calm",
-   "text": "Got you. Walk. Watch your step."
+   "text": "I'll walk this one out. Stay sharp."
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "Clear!",
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "Dwyer has that one. I'm on my way back.",
+   "radio": "police",
+   "together": true
   },
   {
    "voice": "man_gravel",
@@ -384,13 +409,13 @@
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "One more on the curb. Coming back in.",
-   "radio": "police"
+   "text": "Got you. Walk. Watch your step."
   },
   {
    "voice": "man_latino",
    "how": "calm",
-   "text": "I'll walk this one out. Stay sharp."
+   "text": "Come on. Outside. You wait for me, partner.",
+   "together": true
   },
   {
    "voice": "man_latino",
@@ -401,13 +426,20 @@
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Don't come any closer!",
-   "named": true
+   "text": "Stay back!",
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "All right, I give up!"
+   "text": "Don't shoot!",
+   "together": true
+  },
+  {
+   "voice": "man_latino",
+   "how": "calm",
+   "text": "One more on the curb. Coming back in.",
+   "radio": "police"
   },
   {
    "voice": "man_russian",
@@ -455,6 +487,12 @@
    "voice": "man_russian",
    "how": "loud",
    "text": "Get out of here!",
+   "named": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "Don't come any closer!",
    "named": true
   },
   {
@@ -538,6 +576,11 @@
    "how": "calm",
    "text": "Copy, fourteen. House clear.",
    "radio": "police"
+  },
+  {
+   "voice": "man_russian",
+   "how": "loud",
+   "text": "All right, I give up!"
   }
  ],
  "cast": {
@@ -601,6 +644,14 @@
   },
   "all": {
    "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Hardy": {
+   "voice": "man_gravel",
+   "mood": "angry"
+  },
+  "Keane": {
+   "voice": "man_southern",
    "mood": "angry"
   }
  }

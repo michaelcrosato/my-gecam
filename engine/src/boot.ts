@@ -1,10 +1,14 @@
 import type { GameSpec } from './contract.ts';
 import { aside } from './core/aside.ts';
 import type { AssetSource, LibraryItem } from './core/assets.ts';
-import { Session } from './core/session.ts';
 import { learn, learned } from './core/known.ts';
 import { pageScreen } from './core/loading.ts';
 import { CardGone, report } from './core/report.ts';
+import { type Scene, Session } from './core/session.ts';
+import { show, tongue } from './core/tongue.ts';
+import { waysOf } from './core/together.ts';
+import { playRound } from './hub/play.ts';
+import type { HubClient, RoundInfo } from './hub/round.ts';
 import { NoWebGpu } from './render/device.ts';
 import { styleFor } from './ui/style.ts';
 import { TriMesh } from './world/trimesh.ts';
@@ -15,23 +19,32 @@ const far = aside('files', () => ({ inflate: async (b: Uint8Array<ArrayBuffer>):
 
 /** The page behind every game: finds its assets, opens the session, and hands the tools a way in. */
 export async function boot(spec: GameSpec<any>): Promise<void> {
-  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
+  const tools = (globalThis as any).__gecamTools as undefined | { library: string; preload: string[]; quality?: 'high' | 'low'; args?: Record<string, string>; together?: string; keys?: boolean; /** As a player's window shows it: the picture runs on to its very edge. */ whole?: boolean };
+  tongue.begin(); tongue.watch = !!tools; // before anything is shown or measured
   const stage = document.createElement('div'), canvas = document.createElement('canvas');
   stage.id = 'stage'; canvas.id = 'picture'; canvas.width = innerWidth; canvas.height = innerHeight;
   stage.append(canvas); document.body.append(stage);
-  document.title = spec.title; let session: Session | null = null;
+  if (!document.title || tongue.lang !== tongue.own) document.title = show('title', spec.title);
+  // Opened by 52in1 for a round: the page's head has asked for its welcome already, whatever is still loading (tools/lib/head.mjs).
+  const hub = (globalThis as any).AIHub as HubClient | undefined, round = !tools && hub?.active ? ((globalThis as any).gcRound as Promise<RoundInfo | null> | undefined) : undefined; let session: Session | null = null;
   try {
     session = await Session.open(spec, await source(tools), canvas, { quality: tools?.quality, window: tools && { aspect: innerWidth / innerHeight, open: !!tools.whole, high: innerHeight * devicePixelRatio } });
     if (tools) { hook(session); return; }
     (globalThis as any).__gecamSession = session; // for tests and the curious
-    const { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(session, stage, canvas); session.screens = screens;
-    void session.engine.device.lost.then((why) => { if (why.reason !== 'destroyed') screens.broken(new CardGone(why.message || 'The graphics card is gone.')); }); // sleep, a driver update, a phone that needed the memory: said instead of played on in the dark
-    await session.load((share, of) => void screens.loading(share, 'things', of));
+    const s = session, { GameScreens } = await import('./ui/screens.ts'), screens = new GameScreens(s, stage, canvas); s.screens = screens;
+    // Sleep, a driver update, a phone that needed the memory: said instead of played on in the dark.
+    void s.engine.device.lost.then((why) => { if (why.reason === 'destroyed') return; const e = new CardGone(why.message || 'device lost'); if (s.round) { s.stop(); s.round.broke(e); } screens.broken(e); });
+    await s.load((share, of) => void screens.loading(share, 'things', of));
+    const info = await round; if (info) { await s.everybody(); await playRound(s, hub!, info, () => gcPack?.ready?.()); return; }
     await session.begin(true);
     gcPack?.ready?.();
     session.loop();
+    // The head of the page holds this place from the first moment on (tools/lib/head.mjs); whoever has asked meanwhile is answered now.
+    const a = ((globalThis as any).attract ??= {}) as { clips: string[]; play(name: string): Promise<unknown>; asked?: { name: string; done(v: unknown): void; failed(e: unknown): void }[] }, asked = a.asked ?? []; delete a.asked;
+    a.clips = screens.reel.names; a.play = (name) => screens.play(name); for (const q of asked) await a.play(q.name).then(q.done, q.failed);
   } catch (e) {
-    const screen = pageScreen(); screen?.fail((e instanceof NoWebGpu ? screen.text[isSecureContext ? 'noGpu' : 'insecure'] : screen.text['failed'])!, report(session, e)); if (screen && e instanceof NoWebGpu) return;
+    if (round) hub!.fail(String((e as Error)?.message ?? e).split('\n')[0]!.slice(0, 300)); // the others need not wait for this one
+    const screen = pageScreen(); screen?.fail((e instanceof NoWebGpu ? screen.text[isSecureContext ? 'noGpu' : 'insecure'] : screen.text['failed'])!, report(session, e), !round); if (screen && e instanceof NoWebGpu) return;
     throw e;
   }
 }
@@ -47,8 +60,9 @@ async function source(tools?: { library: string; preload: string[] }): Promise<A
   const users = new Map<string, number>(); for (const it of Object.values(items)) for (const f of Object.values(it.files)) users.set(f, (users.get(f) ?? 0) + 1);
   const left = gcPack.names.includes('left.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('left.json'))) as string[]) : [];
   if (gcPack.names.includes('known.json')) learn(JSON.parse(new TextDecoder().decode(await gcPack.bytes('known.json'))) as Record<string, string>);
+  const scenes = gcPack.names.includes('scenes.json') ? (JSON.parse(new TextDecoder().decode(await gcPack.bytes('scenes.json'))) as AssetSource['scenes']) : undefined;
   gcPack.inflate = (b) => far('inflate', b.byteLength / 16, () => { const own = b.slice(); return [[own], [own.buffer]]; }).result; // models and lists lie deflated in the file
-  return { items, left, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
+  return { items, left, scenes, bytes: (p) => ((users.get(p) ?? 0) > 1 ? gcPack.bytes('lib/' + p, true) : gcPack.bytes('lib/' + p)) };
 }
 
 /** For the command line: steps the game without a screen, and answers questions about it. */
@@ -62,11 +76,20 @@ function hook(s: Session): void {
     return btoa(t);
   };
   s.engine.gpu.profile = true;
-  s.replays = false; s.asPlayer = true; s.args = (globalThis as any).__gecamTools?.args ?? {};
+  const { args = {}, together = null, keys = false } = (globalThis as any).__gecamTools ?? {};
+  s.replays = false; s.asPlayer = true; s.args = args;
   let tail = 60; const spent = { step: 0, draw: 0 };
+  /** Texts that were shown and stand in no line of the page: nobody could translate them. No results are shown here, so theirs are asked for. */
+  const unlisted = () => { const o = s.run.over; if (o) { if (o.title) show('end_title', o.title); for (const l of o.lines ?? []) show('end_line', String(l)); for (const p of o.players ?? []) show('who', p.name); } return [...tongue.missing.values()]; };
+  /** What the packer tells 52in1: which buttons the game reads, whether somebody else films the player, whether he drives, what it does with a DualSense. */
+  const about = () => { const i = s.input as any, p = (s.run as any).made?.get('player'); return { standing: s.run.stands, asked: [...i.asked, ...(p?.usables?.length ? ['interact'] : [])].filter((a: string) => !/^ui[A-Z]/.test(a)), filmed: !!p?.filmed, rides: !!p?.vehicle, extras: [...(i.extras ?? [])] }; };
   (globalThis as any).gecam = {
     session: s,
-    load: () => s.load(),
+    // Several play: the autopilot for each of them, or for all but the first, who has the real keys.
+    load: async () => { await s.load(); s.sit(together, { plan: keys ? [{ input: s.input }, ...Array.from({ length: 7 }, () => ({ auto: true }))] : [] }); },
+    /** The ways to play together in which more people and things are in the world than alone, and one of them for the next runs. */
+    ways: () => waysOf(s.spec.together).filter((w) => w.how !== null).map((w) => w.key),
+    sit: (way: string | null) => s.sit(way),
     /** What long searches have found (core/known.ts): goes into the finished page. */
     known: () => learned(),
     /** After the first world has been built: what of each thing it needed at once. */
@@ -74,9 +97,9 @@ function hook(s: Session): void {
     /** For the loading screen of the finished page: the game's name, how long each stage of the last start took, and the style that dresses it. */
     start: () => ({ title: s.spec.title, took: s.took, style: s.spec.style ?? styleFor(s.spec) }),
     // No seed arrives as null from outside: it must mean the same run in every tool.
-    begin: (demo: boolean, seed?: number | null, title = false) => { tail = 60; s.asPlayer = !title; s.saved.clear(); return s.begin(demo, seed ?? undefined); },
+    begin: (demo: boolean, seed?: number | null, title = false, scene: Scene | null = null) => { tail = 60; s.asPlayer = !title; s.saved.clear(); s.scene = scene; return s.begin(demo, seed ?? undefined); },
     /** From one of the checkpoints a run came by, as `status` named them with that run's seed. The run that starts there has a list of its own. */
-    resume: (data: unknown, seed: number) => { tail = 60; return s.begin(true, seed, data); },
+    resume: (data: unknown, seed: number) => { tail = 60; s.scene = null; return s.begin(true, seed, data); },
     /**
      * Runs so many seconds of game time. Pictures are only taken during the last `warm` seconds, which is long enough for light and exposure to settle. While somebody
      * reads a note the clock stands still: that comes on top, and if it happens right before the end, the note is what one gets to see.
@@ -86,13 +109,21 @@ function hook(s: Session): void {
       for (let left = all, still = 0, i = 1; left > 0; i++) {
         if (s.run.over) { if (tail === 0) break; left = Math.min(left, tail); tail = 0; } // a second of aftermath, then the run is done
         const was = s.run.time, began = performance.now(); s.step(); spent.step += (performance.now() - began - spent.step) * 0.02; const goes = s.run.time > was, seen = left <= view;
-        if (goes) { left--; still = 0; if (left === view - 1 && all > view) s.engine.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
-        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.view.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
+        if (goes) { left--; still = 0; if (left === view - 1 && all > view) for (const p of s.engine.panes) p.view.electronics.reset(); } else if (++still > (seen ? 45 : 10800)) break;
+        if (left < view && s.engine.due) { const at = performance.now(), drawn = s.engine.draw(); spent.draw += (performance.now() - at - spent.draw) * 0.05; await drawn; const e = s.engine as any, debt = e.pictureDebt; for (let k = 0; k < 8 && s.engine.settling; k++) await s.engine.draw(); e.pictureDebt = debt; } else if (s.engine.due) (s.engine as any).pictureDebt -= 1;
         if (i % 240 === 0) await new Promise((r) => setTimeout(r));
       }
       return this.status();
     },
-    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats }),
+    status: () => ({ where: s.run.over ? [] : s.report(), seed: s.run.seed, time: +s.run.time.toFixed(2), over: s.run.over, phase: s.phase, journal: s.run.journal, notes: [...s.run.notes], used: [...s.assets.used], open: [...s.assets.open], points: s.run.points, /** Seconds since the autopilot's man last got a metre further. */ stands: s.stands, moon: (s.run as any).sky?.moonlight, dropped: s.run.dropped, parts: s.run.parts, timings: s.engine.gpu.timings, /** Milliseconds of processor for each sixtieth of a second: the step, and its share of a picture. */ cpu: spent.step + (spent.draw * s.engine.view.model.rate) / 60, rays: s.engine.rays.stats, ...about(), trial: s.trial && { id: s.trial.id, score: s.trial.score, target: s.trial.target, label: s.trial.label, over: s.trial.over } , unlisted: unlisted() }),
+    /** The game's own description, as far as it is words and numbers: for the head of its page. */
+    spec: () => JSON.parse(JSON.stringify(s.spec)),
+    /** A challenge from its beginning to its end, without pictures: by the autopilot, or by somebody who does nothing (null) or holds one thing down all the time, [action, how far]. */
+    trial: async (id: string, seed: number, lazy?: [string, number | [number, number]] | null) => {
+      tail = 60; s.asPlayer = true; s.saved.clear(); s.scene = { challenge: id }; await s.begin(lazy === undefined, seed); const bot = s.input.bot, t = s.trial!;
+      for (let n = 1; !t.over && !s.run.over && n < 60 * 700; n++) { if (lazy) { const [a, v] = lazy; if (Array.isArray(v)) bot.vector(a, v[0], v[1]); else bot.set(a, v); } s.step(); if (s.engine.due) (s.engine as any).pictureDebt -= 1; if (n % 600 === 0) await new Promise((r) => setTimeout(r)); }
+      return { ...(t.over ?? t.end(false)), seconds: s.run.time, of: t.seconds };
+    },
     photo: (w?: number, h?: number) => { const [W, H] = s.engine.size; return png(w ?? W, h ?? H); },
   };
 }

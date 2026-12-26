@@ -65,6 +65,10 @@ export class Lamp extends Object3D {
     const l = 0.2126 * this.tint.r + 0.7152 * this.tint.g + 0.0722 * this.tint.b;
     this.tint.multiplyScalar(1 / Math.max(0.02, l));
   }
+  /** For another copy of the run (core/link.ts): switch, dimmer and flicker. A picture tube or a fire dances by itself on every copy. */
+  dances = false;
+  facts(): [on: 0 | 1, level: number, flicker: number] { return [this.on ? 1 : 0, this.dances ? 1 : Math.round(this.level * 50) / 50, Math.round(this.flicker * 50) / 50]; }
+  learn([on, level, flicker]: [number, number, number]): void { this.on = !!on; if (!this.dances) this.level = level; this.flicker = flicker; }
   /** What its bulb or tube glows with at full power; the list of lamps dims it. */
   glow: { mesh: { material: { emissiveIntensity: number } }; rated: number } | null = null;
   /** Points the beam (it runs along -Z) at a place of the world. */
@@ -107,14 +111,14 @@ export class LampList {
     this.buffer = gpu.buffer('lamps', MAX_LAMPS * 64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   }
 
-  /** `from` is where the camera is: distant lamps give way when there are too many. */
-  update(root: Object3D, time: number, from: Vector3): void {
+  /** `from` is where the camera is, or where all of them are on a divided screen: distant lamps give way when there are too many. */
+  update(root: Object3D, time: number, from: Vector3 | readonly Vector3[]): void {
     this.count = 0; this.time = time;
     this.flash = false;
     this.found.length = 0;
     this.walk(root);
     if (this.found.length > MAX_LAMPS) {
-      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, ((l.kind === 'window' ? 4000 : l.lm) * l.shine) / (25 + p.distanceToSquared(from))); }
+      for (const l of this.found) { p.setFromMatrixPosition(l.matrixWorld); this.rank.set(l, ((l.kind === 'window' ? 4000 : l.lm) * l.shine) / (25 + (Array.isArray(from) ? Math.min(...from.map((f) => p.distanceToSquared(f))) : p.distanceToSquared(from as Vector3)))); }
       this.found.sort((a, b) => this.rank.get(b)! - this.rank.get(a)!);
       this.found.length = MAX_LAMPS;
       // Same order every picture, so the light passes recognise last picture's lamps.

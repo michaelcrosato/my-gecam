@@ -21,6 +21,7 @@ holds the camera are simulated, so **you never add a "retro" effect**. You make 
 ./gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   # somebody new, from photographs, if nobody of the library fits: ten minutes; person look <id>: him before the camera
 ./gecam look cabin --seed maple           # the plan of a house: rooms, doors, spots with coordinates, what comes with it; look games/<name>: all houses of your game
 ./gecam check games/night-walk            # types and common mistakes, in seconds
+./gecam screens games/night-walk --lang en-XA   # title, pause, results with accents on every word a translator would get: a word without them is missing in the list
 ./gecam test games/night-walk             # packs game.html and tries it like a player, with every device
 ```
 
@@ -51,6 +52,10 @@ export default game({
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
   controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
+  words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
+    brief: 'Found footage, short and dry, meant to frighten. Somebody nobody ever sees, a man or a woman, is alone in a wood at night with a camcorder. "It" is a creature without a name.',
+    names: ['Garrett County'],         // people, places, invented things
+  },
 
   build(g) {                           // make the world; what you return is your state
     g.place.forest({ size: 150, paths: [[[0, 45], [6, 5], [-20, -45]]], clearings: [{ at: [-20, -45], radius: 9 }] });
@@ -100,6 +105,8 @@ export default game({
 - `update` runs 60 times per second of game time. Time is `g.time`, chance is `g.rng.range(a, b)`, `g.rng.pick(list)`, `g.rng.chance(0.3)`;
   later is `g.after(seconds, fn)`, `g.every(seconds, fn)`, `g.run(function* () {...})`. Never `Math.random`, `Date`, `setTimeout`.
 - Library ids are plain strings in your source (`g.props.add('sofa_brown')`): that is how the packer knows what to pack.
+- Write plain English where it is shown, in whole sentences; numbers and names may stand in `${}`. Two things that are counted are two sentences, or
+  have a comma between them. Nobody translates anything: `words: { brief, names }` is all a translator would need from you, and `check` says what is missing.
 - Every call checks what you pass. An error says what was wrong, what to write instead, and in which line. Do that first.
 - Underneath everything is three.js: `import { THREE } from 'gecam'`, build a mesh, `g.world.add(mesh, { at: [3, 0, 2] })`, and it is lit,
   shadowed, reflected, solid and filmed like the rest.
@@ -163,6 +170,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 - Longer than five minutes? `g.checkpoint('Moose Bar', { strip: 2 })` lets players go on from there after a loss; `build` finds the data in `g.from`.
 - A first run of 5 to 10 minutes. `play` shows the length for somebody who knows the way: a new player takes two to three times that.
 - Players see through old footage: anything that matters needs light on it, sound from it, or movement.
+- Put somebody somewhere else, or take a thing away, only where nobody can see it: `yield () => !g.cam.maySee(place)`. Wide windows show more to the sides than the pictures of `shot` do.
 - Give every action an answer within a tenth of a second: sound, `g.input.rumble`, movement.
 - Write people's lines like people talk: short, unfinished, about something else than the plot.
 - `seed: 'each run'` in game() makes every try another run: another house, other people behind the doors. The first is always the same; `play --runs 8` plays the first eight.

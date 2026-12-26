@@ -2,10 +2,11 @@ import { BufferAttribute, BufferGeometry, DataTexture, Group, LinearFilter, Matr
 import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import { choose, fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
+import { playersOf } from '../../core/seats.ts';
 import { sunAt } from '../../light/astronomy.ts';
 import { slow, type Soft, tame } from './brush.ts';
 import { barrier, ends, type Left, misplaced, pieces, square, trace } from './edge.ts';
-import { Flora } from './flora.ts';
+import { carried, clearOf, Flora } from './flora.ts';
 import { Ground, type P2, wander, woodland } from './ground.ts';
 import { addHeights, isLater, lay, whenClaimed, yields } from './heights.ts';
 import { barkMaterial, type FloorSheets, floorMaterial, leafMaterial, stoneMaterial, waterMaterial, weather } from './materials.ts';
@@ -145,8 +146,9 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
   let planted = false, pictures: Pictures | null = null, crowns: Crowns | null = null; flora.home = root;
   abide(g, `forest ${root.id}`, root, {
     *begin() { planted = true; void geo.attributes; g.engine.expect?.(floor); yield; yield* plant(); misplaced(g, 'forest', left); ground.settle(); },
-    step(dt: number) { breathe(); flora.step(dt); life.step(dt); const p = ((g as any).made as Map<string, any>)?.get('player'), l = p && !p.vehicle && flora.wild > 0 ? left(p.position.x, p.position.z) : 99; if (l < 6) slow(g, 1 - 0.68 * smooth(6, 0.5, l) * flora.wild); if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },
+    step(dt: number) { breathe(); flora.step(dt); life.step(dt); if (flora.wild > 0) for (const p of playersOf(g)) { const l = p.vehicle ? 99 : left(p.position.x, p.position.z); if (l < 6) slow(g, 1 - 0.68 * smooth(6, 0.5, l) * flora.wild, p); } if (g.sky.weather === 'snow' && snowy < 1 && o.snow === undefined) weather.snow.value = Math.min(1, weather.snow.value + dt / 240); },
     frame(dt: number) { breathe(); flora.frame(dt); life.frame(); crowns?.look(g.cam.position); },
+    through(view: object, eye: Vector3) { clearOf(view, eye, carried(g, eye)); life.round(eye); crowns?.look(eye); },
     end() { if (g.sky.haze === hung) { g.sky.haze = before.haze; air.height = before.height; air.base = before.base; } /* its mist goes too */ for (const f of deaf) f(); flora.end(); pictures?.dispose(); life.end(); geo.dispose(); wear.dispose(); ground.fade(); },
   });
 
