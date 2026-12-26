@@ -7,6 +7,7 @@ import { launch } from '../tools/lib/chrome.mjs';
 import { findChrome } from '../tools/lib/find-chrome.mjs';
 import { serve } from '../tools/lib/serve.mjs';
 import { keyOf, plan } from '../engine/src/sound/cast.ts';
+import { Lines } from '../engine/src/sound/lines.ts';
 import { cacheKey, CLEAR, crew, Ear, figures, lasts, listen, opus, ownLines, prepareVoices, readyMade, review, spectrum, spoken, toGo } from '../tools/lib/voices.mjs';
 
 process.env.CHROME_PATH ??= findChrome() ?? '';
@@ -123,4 +124,11 @@ test('listening goes by the clock of the game: a note is a pause, an end is an e
   const fine = await hear(1e9, null, 31, 45); assert.doesNotMatch(fine, /ended|stood still/); assert.match(fine, /^ +34\.0 s  door_creak/m, 'told by the clock of the game, two seconds of run-up included');
   const pause = await hear(38, null, 31, 45); assert.match(pause, /Game time stood still at 38 s/); assert.match(pause, /not over/); assert.doesNotMatch(pause, /ended/); const end = await hear(38, { won: true, title: 'HOME' }, 31, 45); assert.match(end, /The game ended at 38 s \("HOME"\)/); assert.doesNotMatch(end, /stood still/);
   assert.match(await hear(20, null, 31, 45), /^! Game time stood still at 20 s.*nothing to hear from second 31 on.*autopilot answer it/s); assert.match(await hear(20, { title: 'HOME' }, 31, 45), /^! The game ended at 20 s.*listen earlier/s);
+});
+
+test('words nobody recorded in this voice are borrowed from somebody like him, never from the other sex and never from a grown-up for a child', () => {
+  const said = [['man_latino', 'scared', 'Help me!'], ['woman', 'calm', 'Come in.'], ['woman', 'loud', 'Come in.'], ['girl', 'calm', 'It is my bear.']].map(([voice, how, text]) => ({ voice, how, text }) as any), data = Object.fromEntries(said.map((l) => [keyOf(l), l])), clips = new Map(Object.keys(data).map((k) => [k, k]));
+  const lines = new Lines({ source: { items: { lines: { data } } }, has: () => true, get: () => clips } as any), find = (voice: string, how: string, text: string) => lines.find({ voice, how, text } as any) as unknown as string | null, k = (n: number) => keyOf(said[n]!);
+  assert.equal(find('man_latino', 'scared', 'Help me!'), k(0)); assert.equal(find('man', 'loud', 'help me!'), k(0), 'another man'); for (const voice of ['woman', 'old_woman', 'girl_teen', 'boy', 'girl']) assert.equal(find(voice, 'scared', 'Help me!'), null, voice);
+  assert.equal(find('woman_warm', 'loud', 'Come in.'), k(2), 'the mood she is in'); assert.equal(find('man_deep', 'calm', 'Come in.'), null); assert.equal(find('boy', 'calm', 'It is my bear.'), null); assert.equal(find('woman', 'calm', 'It is my bear.'), null);
 });
