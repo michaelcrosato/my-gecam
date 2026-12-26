@@ -81,6 +81,13 @@ describe('a strip in front', () => {
       for (let t = 0; t < 150; t += 1 / 60) { if (f.position.z < 60) f.sticks.throttle = Math.max(0, f.sticks.throttle - 0.01); tick(); for (const e of f.knocks) if (!hit) { hit = e.kind === 'touch' ? e.speed : 99; at = -f.position.z; } if (hit && f.now.ground < 0.5) break; }
       const how = `from ${side} m beside: touched at ${hit.toFixed(1)} m/s after ${at.toFixed(0)} m, stands ${(-f.position.z).toFixed(0)} m along, ${f.position.x.toFixed(0)} beside`; assert.ok(hit > 0 && hit < 2 && at > -40 && at < 420, how); assert.ok(-f.position.z < 720 && Math.abs(f.position.x) < 12 && f.damage === 0 && f.now.ground < 0.5, how); }
   });
+  test('level with the stick let go, in line with a strip: once the power goes back it gives up its height and comes down to where the strip begins', () => {
+    for (const id of ['bush_plane', 'trainer', 'crop_duster', 'twin_prop']) for (const after of [2, 6]) {
+      const { f, tick } = over(id, flat), S = f.spec.speeds, far = 1500 * (S.approach / 40), run = (s: number) => { for (let i = 0; i < s * 60; i++) tick(); }; f.runways = [strip]; f.place(0, far * 0.085, far, 0, S.approach * 1.2); f.sticks.flaps = 1; f.sticks.throttle = 0.66; run(after);
+      const high = f.position.y; assert.ok(high > far * 0.085 - 12, `${id}: with that much power nobody is brought down, and it is ${high.toFixed(0)} m up`); f.sticks.throttle = 0.42; let t = 0; while (f.position.z > 0 && !f.onGround && t++ < 60 * 60) tick();
+      assert.ok(f.position.y < 16 && f.position.z < 60 && f.damage === 0, `${id}, power back after ${after} s: ${f.position.y.toFixed(0)} m up when the strip begins (${high.toFixed(0)} before), ${f.position.z.toFixed(0)} m before it`);
+    }
+  });
   test('it takes over only where it can still turn onto the line; from further to the side the turn is left to whoever steers', () => {
     const bank = (x: number) => { const { f, tick } = over('bush_plane', flat), run = (s: number, each?: () => void) => { for (let i = 0; i < s * 60; i++) { each?.(); tick(); } }; f.runways = [strip]; f.place(x, 120, 900, 30, 44); f.sticks.throttle = 0.4; run(3); run(1.2, () => { f.sticks.roll = -1; }); f.sticks.roll = 0; run(4); return f.now.bank; };
     const far = bank(-640), near = bank(-320); assert.ok(far < -20, `640 m beside the line his turn to the left was taken from him: banked ${far.toFixed(0)} degrees four seconds after a press of one`); assert.ok(near > -8, `320 m beside it nobody helps: ${near.toFixed(0)}`);
