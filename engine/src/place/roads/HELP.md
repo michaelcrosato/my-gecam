@@ -13,6 +13,7 @@ const hw = g.place.highway({ scene: 'desert', km: 14 });                  // or 
 const lane = g.place.countryRoad({ along: [[0, 0], [80, -40], [210, -60]] }); // or km and seed; style 'us' | 'eu', surface 'paved' | 'gravel', season 'summer' | 'autumn'
 const field = g.place.airfield({ length: 1100, heading: 90, at: [0, 0] });    // surface 'paved' | 'grass', parked: 6 aircraft
 ```
+A city goes to bed: of the windows lit at eight in the evening 95 of 100 still are at midnight, 60 at two, 30 at four, by `g.sky.time`.
 More options: expressway and highway `lanes` (per direction, default 3 and 2), expressway `style: 'mixed' | 'city' | 'bay'` (what stands beside it; no tunnels on the bay); raceTrack `width`, `crowd` 0..1;
 Your own course: `along` (mountainRoad, highway, countryRoad) and `points` (raceTrack) are `[x, z]` or `[x, height, z]`. Lengths: expressway and highway 4 to 40 km, mountainRoad 1 to 16, countryRoad 0.1 to 30.
 **A road through a wood:** `g.place.forest({ ... }); g.place.countryRoad({ along: [[-134, -128], [20, -123], [134, -130]], land: false })`, in either order. It lies in the ground

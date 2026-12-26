@@ -65,6 +65,6 @@ const mine = g.vehicles.add('police_us', at(60)), partner = g.vehicles.add('poli
 g.player.drive(mine); mine.siren = partner.siren = true; g.vehicles.traffic(road.route, { perKm: 4, kmh: 85, ids: ['sedan_us', 'pickup_us', 'van_us'] });
 // update: if (suspect.wrecked) g.end({ won: true });       several police cars: another distance for each (6, 14, 25), one of them ram: true
 ```
-Without asking: engine, tyre and crash sounds, skid marks, smoke, dents, broken lamps, steam, rumble, people hurt when hit, somebody at the wheel whose hands hold it, feed it through and change gear. Player: a tap on the
+Without asking: tail lamps that are red dots as far as 250 m by night, engine, tyre and crash sounds, skid marks, smoke, dents, broken lamps, steam, rumble, people hurt when hit, somebody at the wheel whose hands hold it, feed it through and change gear. Player: a tap on the
 headlight button flashes, holding it switches; `reset` goes back to where it last stood well, the road first, pressed again further back; `g.player.drive(car, { gears: 'manual' })` shifts with E and Q.
 Mistakes people make: `[x, z]` for a car on a bridge or expressway (use `route.at(d, side).point`); a new driver in every `update`; `controls` of a car that has a driver; `lane` or less than 150 km/h for a race driver (that is traffic).
