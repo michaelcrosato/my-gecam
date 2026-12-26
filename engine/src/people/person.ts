@@ -1,8 +1,9 @@
-import { Box3, Matrix4, Object3D, Vector3 } from 'three/webgpu';
+import { Box3, Color, Matrix4, Object3D, Vector3 } from 'three/webgpu';
 import type { Done, Facing, Game, Mood, Person as Contract, Place, Speech, Surface, Target, Vehicle } from '../contract.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
+import { haunt } from '../hub/ghostly.ts';
 import { Hands } from '../vehicles/flight-hands.ts';
 import { DriversHands, type Rim, wheelOf } from '../vehicles/hands.ts';
 import type { Grips } from '../vehicles/sitter.ts';
@@ -16,7 +17,7 @@ import { mouthOf } from './face.ts';
 import type { People } from './index.ts';
 import { Limp } from './limp.ts';
 import { Afraid, type FearOptions, Fighter, type FightOptions } from './mind.ts';
-import type { Prototype } from './load.ts';
+import { type Prototype, secret } from './load.ts';
 import { palmOf } from './palm.ts';
 import { type Answer, type EscortOptions, Suspect, type SuspectOptions } from './police.ts';
 import { Stalker, type StalkOptions } from './stalk.ts';
@@ -48,6 +49,8 @@ export class Person implements Contract {
   mood: Mood;
   /** Where the eyes rest when nothing better is said: 0 aims at nobody .. 1 stares. */
   curious = 1;
+  get signed(): boolean { return !this.body.masked; }
+  set signed(yes: boolean) { this.body.masked = !yes && secret(this.body.proto); }
   /** What the game notes down about him. The engine never looks at it. */
   data: Record<string, any> = {};
   /** Somebody who fights or fears; set by `fight` and `fear`. This and the other names without a value here are guarded: see `reserve` below. */
@@ -58,6 +61,17 @@ export class Person implements Contract {
   declare tending: Person | null;
   /** The player's own body: steered from outside. */
   driven = false;
+  /** Half there, like a second exposure on the tape: 0 is a man of flesh and blood, 0.5 a ghost. No shadow, no reflection; `tint` is the breath of colour he has. Set it again when his hands hold something new. */
+  get ghost(): number { return this.shade; }
+  set ghost(v: number) {
+    const on = v > 0, was = this.shade > 0; if (on && !was) { this.known = this.signed; this.signed = true; } // a friend who plays along: nobody hides his face
+    this.shade = v; haunt(this.object, on ? { share: v, tint: this.tint, breath: this.breath } : null); if (was && !on) this.signed = this.known;
+  }
+  /** Light a ghost made of blobs gives off by himself, as hub/ghostly.ts works it out for everybody else. */
+  breath = 0;
+  private known = false;
+  private shade = 0;
+  tint = new Color(0.6, 0.6, 0.6);
   private g: Game;
   private people: People;
   private h = 0;
@@ -557,7 +571,7 @@ export class Person implements Contract {
   private exactly(dt: number): void { if (this.driven || this.mind || this.people.few) this.body.exact = true; if (!this.body.exact && !this.limp) return; this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); this.posed = this.g.engine.tick; }
   private posed = -1;
   /** Works out the picture. */
-  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(); }
+  frame(dt: number): void { if (this.gone || this.frozen > 2) return; if (this.limp?.done) this.frozen++; if (this.posed !== this.g.engine.tick) { this.steering?.(dt); this.object.updateMatrixWorld(false); this.body.pose(dt); } this.body.show(dt); }
   /** Pictures since a dead body came to rest: after the third nothing changes any more. */
   private frozen = 0;
   /** Out of the seat and onto free ground beside it: the door side first, then the other side, then behind. */

@@ -7,6 +7,10 @@ imperfect, as they did. You decide which machine it is, who holds it and what it
 grainy at night, has night shot | `betacam` TV crew: clean, rich colour, 14x zoom | `dashcam` fixed focus, blown highlights | `onboard` wide
 lipstick camera in a car | `cctv` worn security tape | `film16` black-and-white film, 24 pictures a second | `film16color` documentary film (film needs light: 60 lux, a room by day or strong lamps; tape sees at 10. 24 pictures a second also feel slower under the hands: `camera: { ...MODELS.film16color, rate: 60 }`, with MODELS from 'gecam', where quick hands count).
 
+**Faces are hidden**, as television did with people it had not asked: blocks follow every head by themselves, in insets and saved clips as well. `faces: 'soft'` in game() is the blurred oval of American networks
+and police programmes, `'dot'` and `'bar'` are what they say, `'shown'` hides nobody; `g.cam.faces = 'soft'` changes it later. One person may be shown: `g.people.add('ranger', { at, signed: true })` or `walt.signed = true`.
+It is the look of the time, and it is kinder than any face we can draw: leave it on, and let clothes, stance, hands and voice say who somebody is. Creatures and masks are never hidden.
+
 **Who holds it** (call one; call again to change)
 ```ts
 g.cam.held('hand');                      // 'hand' 'shoulder' 'chest' 'head': carried by the player on foot; the two worn ones have a wide lens of their own, 70 degrees

@@ -47,7 +47,7 @@ export function held(p: Person, side: 'left' | 'right', on: THREE.Object3D, thin
 }
 /** A game with nothing in it but a floor, people, and records of what they do. `film` also poses them for pictures. */
 export function lab(seed = 1, film = false): Lab {
-  const scene = new THREE.Scene(), scripts = new Scripts(), late: { step?(dt: number): void }[] = [], engine: any = { use: (_: string, x: { step?(dt: number): void }) => { late.push(x); return x; }, tick: 0, eye: { position: V(0, 1.6, 30) }, view: { index: 0 }, lamps: { found: [] } }, rng = new Random(seed), steps: Lab['steps'] = [], shots: Lab['shots'] = [], said: string[] = [];
+  const scene = new THREE.Scene(), scripts = new Scripts(), late: { step?(dt: number): void }[] = [], engine: any = { use: (_: string, x: { step?(dt: number): void }) => { late.push(x); return x; }, tick: 0, faces: 'shown', eye: { position: V(0, 1.6, 30) }, view: { index: 0 }, lamps: { found: [] } }, rng = new Random(seed), steps: Lab['steps'] = [], shots: Lab['shots'] = [], said: string[] = [];
   const assets = cast();
   const g: any = { scene, engine, assets, rng, time: 0, made: new Map(), sky: { night: false, glow: 0 }, cam: {}, log() {}, run: (s: any) => scripts.run(s, 'test'), after: (t: number, fn: () => void) => scripts.run(function* () { yield t; fn(); }, 'after'),
     sound: { contact: (_k: string, surface: string, at: THREE.Vector3) => steps.push({ surface, at: at.clone() }), speak: () => undefined }, ui: { subtitle: (t: string) => said.push(t) }, weapons: { fire: (_id: string, from: THREE.Vector3, dir: THREE.Vector3, by: Person) => { shots.push({ from, dir, by }); const h = g.world.ray(from, dir, 100, { ignore: [by] }); h?.person?.hit(30, from, h.point); return h; } } };

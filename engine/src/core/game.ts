@@ -1,6 +1,7 @@
-import type { Game, GameSpec, PlacePart, Results } from '../contract.ts';
+import type { Game, GameSpec, PlacePart, Results, RoundPart } from '../contract.ts';
 import { MODELS } from '../camera/models.ts';
 import { Engine } from '../engine.ts';
+import { checkHub } from '../hub/spec.ts';
 import type { Input } from '../input/input.ts';
 import { actionsFor, SETS_HELP, wrongSets } from '../input/sets.ts';
 import { PARTS, type PartName } from '../parts.ts';
@@ -14,14 +15,14 @@ import { plain, words } from './words.ts';
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
-    title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function',
+    title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', build: 'function', update: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.');
-  return s;
+  checkHub(s); return s;
 }
 
 /** Order in which the parts run in every step; the camera comes after everything it might film. */
@@ -52,6 +53,15 @@ export class GameRun implements Game {
   readonly notes = new Set<string>();
   /** Lines from the middle of the journal there was no room for. */
   dropped = 0;
+  /** The round of 52in1 and the challenge this run belongs to; the session sets them before `build`. */
+  round: RoundPart | null = null;
+  challenge: string | null = null;
+  /** The engine lets nothing happen to the player and nothing run out: in the scenes of the title, where the autopilot plays and nobody wants to see it lose. */
+  cheat = false;
+  /** These steps go by faster than time, and nobody sees or hears them. */
+  unseen = false;
+  /** What the game said last about how the player stands. */
+  stands: { score: number; label: string } | null = null;
   private made = new Map<string, any>();
   /** Parts of the engine this run touched, and which places it generated: the packer leaves the rest out. */
   get parts(): string[] { return [...this.made.keys(), ...((this.made.get('place') as any)?.built ?? [])]; }
@@ -102,6 +112,11 @@ export class GameRun implements Game {
   every(seconds: number, fn: () => void): Running {
     if (!(seconds > 0)) fail('g.every', `the interval is ${seconds}`, 'use a number of seconds above 0.');
     return this.run(function* () { for (;;) { yield seconds; fn(); } });
+  }
+  standing(score: number, label = ''): void {
+    if (typeof score !== 'number' || !Number.isFinite(score)) fail('g.standing', `the score is ${String(score)}`, "give a number, higher is better: g.standing(s.found * 100, 'things').");
+    if (typeof label !== 'string' || label.length > 24) fail('g.standing', `the label is ${typeof label === 'string' ? `${label.length} letters long` : typeof label}`, "say in a word or two what is counted, at most 24 letters: g.standing(s.found, 'reels').");
+    this.stands = { score, label };
   }
   end(r: Results): void {
     if (this.over) return;
