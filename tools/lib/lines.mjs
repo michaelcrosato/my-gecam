@@ -14,7 +14,7 @@ export const KIND = {
   use: ['What a button does right now, beside its picture: an order.', 36], ask: ['A question; the player chooses an answer.'], answer: ['An answer the player can choose.', 34], note: ['Written by hand on a piece of paper that is found and read.'], note_title: ['Heading of a piece of paper that is found and read.', 30],
   gauge: ['A small reading in the display of the camera.', 14], gauge_label: ['Label of a small reading in the display of the camera.', 10], checkpoint: ['A part of the game one can go on from, on a button: "From ...".', 30], race: ['A reading on the race board.', 14], count: ['What is counted, behind a number on a scoreboard: "3 reels".', 24],
   end_title: ['Title of the results.', 32], end_line: ['A line of the results.'], title: ['Name of the game.', 40], subtitle: ['Below the name of the game on the title screen.'], help: ['How to play.'], credits: ['Who made it.'], action: ['Name of a button, in the list of controls and on a phone.', 20],
-  write: ['Written into the picture by the game.', 24], draw: ['Drawn into a picture or a map by hand.', 16], stamp: ['Burned into the picture by the camera.', 24], word: ['Goes into the blank of another line.', 30],
+  dev: ['For whoever tries the game out, or asks how it was made. Nobody has to translate it.'], write: ['Written into the picture by the game.', 24], draw: ['Drawn into a picture or a map by hand.', 16], stamp: ['Burned into the picture by the camera.', 24], word: ['Goes into the blank of another line.', 30],
 };
 /** Where a call says something under another name than its kind. */
 const AS = { name: 'who', car: 'who', by: 'who' };
@@ -116,6 +116,9 @@ function read({ text: code, where }) {
     else if (!mem && p === 'game' && a.length === 1) {
       const s = vals(a[0]), str = (l) => (l ?? []).filter(text).map((v) => wordings(v)).filter((w) => w.length === 1 && !w[0].blanks.length).map((w) => w[0].parts[0]), ofObj = (l) => (l ?? []).filter((v) => v.n.t === 'obj'); if (!s.some((v) => v.n.t === 'obj' && v.n.props.some((q) => q.key === 'build'))) continue;
       for (const k of ['title', 'subtitle', 'help', 'credits']) keep(k, c, prop(s, k) ?? []); spec.at = where(c.at);
+      // What only testers and readers of the credits see: the names of the sliders, and how the game was made.
+      for (const v of ofObj(prop(s, 'tune'))) for (const q of v.n.props) keep('dev', c, elems(vals(q.value, v.env)));
+      for (const v of ofObj(prop(s, 'about'))) for (const q of v.n.props) keep('dev', c, vals(q.value, v.env).flatMap((x) => (x.n.t === 'obj' ? x.n.props.flatMap((y) => vals(y.value, x.env)) : [x])));
       for (const v of ofObj(prop(s, 'actions'))) for (const q of v.n.props) for (const d of vals(q.value, v.env).flatMap((x) => (x.n.t === 'arr' ? elems([x]) : [x])).filter((x) => x.n.t === 'obj')) { const off = ['pad', 'keys'].every((k) => d.n.props.some((x) => x.key === k && x.value.t === 'none')), label = prop([d], 'label') ?? []; spec.actions.push({ name: q.key, label: str(label)[0], off }); if (!off) keep('action', c, label.length ? label : [{ n: { t: 'str', at: q.value.at, v: q.key }, env: null }]); } // an action taken away everywhere has no button
       for (const v of ofObj(prop(s, 'challenges'))) for (const q of v.n.props) for (const d of vals(q.value, v.env)) keep('count', c, prop([d], 'label') ?? []);
       const w = ofObj(prop(s, 'words'))[0]; if (w) spec.words = { at: where(w.n.at), brief: str(prop([w], 'brief'))[0], names: prop([w], 'names') ? str(elems(prop([w], 'names'))) : undefined, wordPlay: (prop([w], 'wordPlay') ?? []).some((v) => v.n.v === true), notes: Object.fromEntries(ofObj(prop([w], 'notes')).flatMap((v) => v.n.props.map((q) => [q.key, str(vals(q.value, v.env))[0] ?? '']))) };
@@ -148,7 +151,7 @@ const twins = (x, y) => { let i = 0; while (i < x.length && x[i] === y[i]) i++; 
 const sourceOf = (dir) => (typeof dir === 'object' ? dir : entryOf(path.resolve(dir)));
 /** The groups of the engine's own lines that this game can show. In doubt a group comes along: a line too many is only read, a line too few stays English for ever. */
 function groupsOf(code, spec) {
-  const has = (re) => re.test(code), call = (...n) => new RegExp(`\\.(?:${n.join('|')})\\s*\\(`).test(code), sets = spec.controls ?? [], own = spec.actions.filter((a) => !a.off).map((a) => a.name), out = ['boot', 'always', 'round'], add = (g, yes) => { if (yes) out.push(g); };
+  const has = (re) => re.test(code), call = (...n) => new RegExp(`\\.(?:${n.join('|')})\\s*\\(`).test(code), sets = spec.controls ?? [], own = spec.actions.filter((a) => !a.off).map((a) => a.name), out = ['boot', 'always', 'dev', 'round'], add = (g, yes) => { if (yes) out.push(g); };
   const look = (camera) => { try { return styleFor({ camera, controls: sets.length > 1 ? sets : sets[0] ?? 'walk' }); } catch { return 'tape'; } }, styles = [...new Set(spec.styles?.length ? spec.styles : spec.cameras?.length ? spec.cameras.map(look) : [look(undefined)])]; for (const style of styles) add(`style:${style}`, !!OWN[`style:${style}`]);
   add('gauge:names', styles.some((style) => /^(?:network|race)$/.test(style)) && has(/\.gauge\(\s*["'`](?:battery|light|torch|lamp|tape)["'`]/)); // everywhere else a picture says it
   add('stamp:camcorder', has(/\.stamp\(\s*(?!["'`](?:dashcam|cctv|bodycam))/)); add('stamp:cctv', has(/\.stamp\(\s*(?!["'`](?:dashcam|camcorder|bodycam))/));

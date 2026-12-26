@@ -63,12 +63,12 @@ export class Couch {
     const { s, input } = this, done = (then: () => void): void => { this.page = null; then(); };
     this.page = new Join({ root: o.root, sound: o.sound, way, controls: s.spec.controls, style: padStyle(input), back: () => done(o.back), start: (devices) => done(() => {
       // The extras of a DualSense rest meanwhile: they read one controller past the browser, and here everybody has his own.
-      this.devices = devices; if (input.dualsense.on) void input.dualsense.disable();
+      this.devices = devices; void input.dualsense.disable();
       s.sit(way.key, { count: devices.length, plan: devices.map((d) => ({ input: inputFor(s.spec, d, { like: input, storageKey: `gecam-input:${s.spec.title}` }) })) }); o.start();
     }) });
   }
-  /** One plays alone again. */
-  leave(): void { this.s.sit(null); if (!this.devices.length) return; this.devices = []; if (this.input.settings.dualsense) void this.input.dualsense.restore(); }
+  /** One plays alone again, and his controller has its extras back: always where he has allowed them once for all games, otherwise if he has switched them on here. */
+  leave(): void { this.s.sit(null); if (!this.devices.length) return; this.devices = []; const { settings, dualsense: d } = this.input; if (settings.dualsense ?? !d.asks) void d.restore(); }
 
   private get lost(): Seat | null { if (!this.on) return null; const here = pads(), i = this.devices.findIndex((d) => d.kind === 'pad' && !here.some((p) => p.index === d.pad)); return i < 0 ? null : this.s.run.seats[i] ?? null; }
   /** For the pause page: whose controller is gone, or who has stopped the game. Nothing for somebody who plays alone. */

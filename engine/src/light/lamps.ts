@@ -37,8 +37,10 @@ export class Lamp extends Object3D {
   level = 1;
   /** Failing tube or loose wire: 0 steady .. 1 dying. */
   flicker = 0;
-  /** What it gives right now, 0..1: switch, dimmer and flicker together. */
-  shine = 1;
+  /** What it gives right now, 0..1: switch, dimmer and flicker together. Below 0 as long as nobody has looked. */
+  shine = -1;
+  /** Half way there, for a lamp that comes and goes softly. */
+  lag = 0;
   /** On for a moment only: a shot, a spark. Lit air and the memory of bounced light leave it out, so nothing glows on after it. */
   brief = false;
   readonly tint = new Color(1, 1, 1);
@@ -85,8 +87,11 @@ export class Lamp extends Object3D {
   }
 }
 
-function shining(l: Lamp, time: number): number {
+/** Soft: a dying tube only goes down and comes back slowly, about every two seconds, and any lamp needs about half a second to follow its switch: twice `SLOW`, one after the other, so that whatever blinks fast hardly shows. */
+const SLOW = 0.2;
+function shining(l: Lamp, time: number, soft: boolean): number {
   let k = l.on ? l.level : 0;
+  if (l.flicker > 0 && k > 0 && soft) return k * (1 - 0.92 * Math.min(1, Math.max(0, (Math.sin(time * 3.1 + l.id * 7) - 1.2 + 1.7 * l.flicker) * 2)));
   if (l.flicker > 0 && k > 0) { const w = Math.sin(time * 47 + l.id) * Math.sin(time * 13.7 + l.id * 3) + Math.sin(time * 3.1 + l.id * 7); if (w > 1.6 - 1.7 * l.flicker) k *= 0.08; }
   return k;
 }
@@ -111,9 +116,9 @@ export class LampList {
     this.buffer = gpu.buffer('lamps', MAX_LAMPS * 64, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
   }
 
-  /** `from` is where the camera is, or where all of them are on a divided screen: distant lamps give way when there are too many. */
-  update(root: Object3D, time: number, from: Vector3 | readonly Vector3[]): void {
-    this.count = 0; this.time = time;
+  /** `from` is where the camera is, or where all of them are on a divided screen: distant lamps give way when there are too many. `soft`: the player wants no flashes. */
+  update(root: Object3D, time: number, from: Vector3 | readonly Vector3[], soft = false): void {
+    this.count = 0; this.soft = soft; this.step = soft ? 1 - Math.exp(-Math.max(0, time - this.time) / SLOW) : 1; this.time = time; // asked again for the same moment nothing goes on
     this.flash = false;
     this.found.length = 0;
     this.walk(root);
@@ -131,11 +136,14 @@ export class LampList {
   }
 
   private time = 0;
+  private soft = false;
+  /** Share of the way to its new brightness a lamp goes in this picture. */
+  private step = 1;
   private found: Lamp[] = [];
   private rank = new WeakMap<Lamp, number>();
   private walk(o: Object3D): void {
     if (!o.visible) return;
-    if ((o as Lamp).isLamp) { const l = o as Lamp; l.shine = shining(l, this.time); if (l.glow) l.glow.mesh.material.emissiveIntensity = l.glow.rated * l.shine; if (l.kind !== 'window' || l.shine > 0) this.found.push(l); } // also those that are off: they keep their numbers, and the light its memory
+    if ((o as Lamp).isLamp) { const l = o as Lamp, { soft } = this, to = shining(l, this.time, soft); if (l.shine < 0 || !soft) l.shine = l.lag = to; else { l.lag += (to - l.lag) * this.step; l.shine += (l.lag - l.shine) * this.step; } if (l.glow) l.glow.mesh.material.emissiveIntensity = l.glow.rated * l.shine; if (l.kind !== 'window' || l.shine > 0) this.found.push(l); } // also those that are off: they keep their numbers, and the light its memory
     for (const c of o.children) this.walk(c);
   }
 

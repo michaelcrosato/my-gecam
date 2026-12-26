@@ -60,7 +60,8 @@ export function inputFor(spec: Controls, d: Device, o: { env?: InputEnv; like?: 
   const all = actionsFor(spec.controls, spec.actions), env = o.env ?? browserEnv(), pad = d.kind === 'pad', half = !pad && d.part && d.part !== 'all' ? d.part : null, { storage } = env;
   const input = new Input<any>({
     actions: half ? halfOf(all, half) : all, controls: setsOf(spec.controls), device: pad ? 'pad' : 'kbm', ...(o.storageKey && !half ? { storageKey: o.storageKey } : {}), ...(o.like ? { settings: { ...o.like.settings, dualsense: false } } : {}),
-    env: { ...env, window: pad ? null : env.window, hid: undefined, coarse: false, vibrate: () => false, storage: storage && { getItem: (k) => storage.getItem(k), setItem: () => {} }, getGamepads: () => (pad ? Array.from(env.getGamepads() ?? []).filter((p) => p?.index === d.pad) : []) },
+    env: { ...env, window: pad ? null : env.window, hid: undefined, hub: null, within: !!(env.within || env.hub), // light and triggers rest where several play; which buttons are 52in1's stays
+      coarse: false, vibrate: () => false, storage: storage && { getItem: (k) => storage.getItem(k), setItem: () => {} }, getGamepads: () => (pad ? Array.from(env.getGamepads() ?? []).filter((p) => p?.index === d.pad) : []) },
   });
   const deaf = o.like?.on('settings', (c) => input.set({ ...c, dualsense: false })), end = input.dispose.bind(input); input.dispose = () => { deaf?.(); end(); };
   return input;
