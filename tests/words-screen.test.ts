@@ -20,6 +20,8 @@ const still = async (): Promise<void> => { await Promise.all(document.getAnimati
 const eye = (h: Hands, lang: string): Promise<string[]> => h.eval(wrongWords, { lang, stays: [...STAYS, ...NAMES] }), clean = async (h: Hands, lang: string, what: string): Promise<void> => { await h.beat(3); await h.eval(still); assert.deepEqual(await eye(h, lang), [], `${lang}, ${what}`); };
 /** Most of a second of play, or of reading, while the world stands still. */
 const steps = (h: Hands, n = 48): Promise<void> => h.eval((n: number) => { for (let i = 0; i < n; i++) (globalThis as any).__gecamSession.step(); }, n);
+/** What stands in the picture has been written anew. Rounds of input say nothing about that: on a card with much to do several go by before the next picture. */
+const painted = (h: Hands) => h.soon('what stands in the picture was not written anew', () => h.eval(() => !(globalThis as any).__gecamSession.run.ui.stale));
 const scene = async (h: Hands, name: string): Promise<void> => { await h.eval((n: string) => (globalThis as any).__scene(n), name); await steps(h); await h.beat(3); };
 
 describe('in the test languages', { timeout: 1500000 }, () => {
@@ -30,12 +32,12 @@ describe('in the test languages', { timeout: 1500000 }, () => {
       put('left:10px;top:10px', 'Left alone'); put('left:300px;top:10px;width:60px;background:#333;white-space:nowrap', '[Múçh tóó lóñg fór ít]'); put('right:-80px;top:60px;white-space:nowrap', '[Óvér thé édgé óf ít]'); put('left:10px;top:60px', '12 km/h, Hayashi');
       (globalThis as any).__gecamSession.tongue.show = (_: string, t: string) => t; (globalThis as any).__gecamSession.run.ui.stale = true; // as if a place had been forgotten
     });
-    await h.beat(3); const seen = (await eye(h, 'en-XA')).join('\n'); for (const want of [/still English on the page: Left alone/, /sticks out of its box \(DIV\): "\[Múçh/, /sticks out of the window: "\[Óvér/, /still English in the picture: PLAY/]) assert.match(seen, want); assert.doesNotMatch(seen, /Hayashi/);
+    await painted(h); const seen = (await eye(h, 'en-XA')).join('\n'); for (const want of [/still English on the page: Left alone/, /sticks out of its box \(DIV\): "\[Múçh/, /sticks out of the window: "\[Óvér/, /still English in the picture: PLAY/]) assert.match(seen, want); assert.doesNotMatch(seen, /Hayashi/);
     const ar = (await eye(h, 'ar-XB')).join('\n'); assert.match(ar, /still English on the page: Left alone/); await h.close();
   });
 
   for (const lang of LANGS) for (const shape of ['tv', 'tall', 'flat'] as const) test(`${lang}: every page of the menus, ${{ tv: 'on a television', tall: 'on a phone held upright', flat: 'on a phone held sideways' }[shape]}`, async () => {
-    const h = await open(shape, { lang }), press = (sel: string): Promise<void> => (shape === 'tv' ? h.click(sel) : h.tap(sel)); await h.eval(watchPen); await h.eval(() => { (globalThis as any).__gecamSession.run.ui.stale = true; }); await clean(h, lang, 'the title');
+    const h = await open(shape, { lang }), press = (sel: string): Promise<void> => (shape === 'tv' ? h.click(sel) : h.tap(sel)); await h.eval(watchPen); await h.eval(() => { (globalThis as any).__gecamSession.run.ui.stale = true; }); await painted(h); await clean(h, lang, 'the title');
     for (const [id, page] of [['how', '.how'], ['credits', '.credits']] as const) { await press(`[data-id=${id}]`); await h.see(page); await clean(h, lang, id); await press(`${page} [data-do=back]`); }
     await h.eval(() => { const c = (globalThis as any).__gecamSession.choices; c.set('water', 'high'); }); for (const page of ['game', 'picture', 'sound', 'controls']) { await h.eval((at: string) => { const s = (globalThis as any).__gecamSession.screens; while (s.stack.length > 1) s.stack.at(-1).close(); s.settings(at); }, page); await h.see(`.p-${page}`); await clean(h, lang, `settings, ${page}`); }
     if (shape === 'tv') { await h.click('[data-id=buttons]'); await h.see('.controls'); await clean(h, lang, 'the list of buttons'); }
