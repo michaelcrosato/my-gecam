@@ -367,7 +367,7 @@ export class Session {
   /** Out of a pause: the game goes on by one picture, and stands still again. */
   one(): void { let n = 0; do { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); for (let i = 1; i < this.engine.turns; i++) this.spare(); } // three or four parts of a screen take turns
 
-  /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
+  /** The title screen doubles as a speed test, and so does a round, which has no title: a machine that cannot keep up gets lighter light there at once, for the price of one late picture. Who is in the middle of a run of his own gets it with the next. */
   private slow = false;
   /** As much light as the player wants, or as this machine keeps up with. */
   private light(): void { const { detail } = this.settings.value; this.engine.lighten(detail === 'light' || (detail === 'auto' && (this.slow || this.engine.weak))); }
@@ -382,8 +382,7 @@ export class Session {
     if (this.engine.low || this.settings.value.detail === 'full') return;
     this.pace += (dt - this.pace) * 0.015;
     this.watched += dt;
-    if (this.round) { if (this.tooSlow) { this.slow = true; this.light(); } return; } // no title before it, and no next run: at once, as a rule while everybody still stands by
-    if (this.tooSlow && this.phase === 'title') { this.phase = 'loading'; void this.fadeTo(() => this.begin(true)); }
+    if (this.tooSlow && (this.round || this.phase === 'title')) { this.slow = true; this.light(); }
   }
 }
 const NONE: Input<any>[] = [];

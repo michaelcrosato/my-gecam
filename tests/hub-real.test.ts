@@ -1,11 +1,12 @@
 // What goes wrong in rounds of 52in1: games that end where nobody looks, pages that are hidden, loaded again, slow or broken, and other players' pages that say odd things. With the
 // engine's own session and the hub's own code, without a browser. The pages themselves: hub-page.test.ts.
 import { brief, type Page, type Plan, ride } from './hub-real.ts'; // first of all
+import { makeClock, useClock } from './hub-lab.ts';
 import assert from 'node:assert/strict';
 import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import { Desk } from '../engine/src/sound/desk.ts';
-import { load, slab } from './seats-lab.ts';
+import { load, sessionOf, slab } from './seats-lab.ts';
 
 const walks = (g: any, at = [0, 60], as?: string): object => { g.player.walk({ at, facing: 0, as }); return {}; }, onward = (g: any): void => g.input.bot?.vector('move', 0, 1), ghosts = (p: Page): any => p.s.round.ghosts;
 /** A frame or a word as it comes in from another player's page. */
@@ -100,5 +101,13 @@ describe('rounds in which something goes wrong', { timeout: 600000 }, () => {
     for (const card of [120, 66, 33]) { const [first, ...more] = await of(60, { prepare: (p) => { p.card = card; } }); assert.ok(first !== undefined && first < 9 && !more.length, `${card} ms for a picture: ${first} s`); } assert.deepEqual(await of(60, { prepare: (p) => { p.card = 14; } }), []);
   });
 
+  test('the title finds it out as well, and its world stays: nobody waits for it to be built again', async () => {
+    for (const [card, low] of [[60, true], [12, false]] as const) {
+      const C = makeClock(), undo = useClock(C); let free = 0; try {
+        const { s, bench } = sessionOf({ build: (g: any) => walks(g) }), z = s as any; Object.assign(bench, { due: true, draw: () => Promise.resolve() }); bench.device.queue.onSubmittedWorkDone = () => { free = Math.max(free, C.T) + card; return new Promise((ok) => { C.setTimeout(ok, free - C.T); }); };
+        z.screens = { show() {}, frame() {}, loading() {}, scene: () => null }; await s.begin(true); z.looping = true; for (let i = 0; i < 60 * 9; i++) { z.turn(C.T + 1000); await C.advance(1000 / 60); } assert.deepEqual([bench.low, s.phase, s.count], [low, 'title', 1], `${card} ms for a picture`);
+      } finally { undo(); }
+    }
+  });
   test('in a round the desk may play before anybody has touched the page', () => { const g = globalThis as any, was = g.AIHub; try { delete g.AIHub; assert.equal(Desk.allowed, false); g.AIHub = { active: true }; assert.equal(Desk.allowed, true); g.AIHub = { active: false }; assert.equal(Desk.allowed, false); } finally { g.AIHub = was; } });
 });
