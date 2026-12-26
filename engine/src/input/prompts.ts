@@ -36,22 +36,26 @@ function controlOf(input: Input<any>, { a, x, y }: { a: Action; x: number; y: nu
   if (a.type === 'axis') return (x > 0 ? b.keySide?.plus : b.keySide?.minus)?.[0] ?? '';
   return b.mouse === 'look' || (b.mouse && !b.keyQuad) ? `mouse movement.${name(y * flip)}` : b.keyQuad?.[name(a.type === 'look' ? y * flip : y) as 'up'][0] ?? '';
 }
-/** The glyphs of an action for the device in use. Alternatives are left out: a prompt shows one way. `way`: only that end of an axis ('+', '-') or that way of a stick ('.back'). */
-export function actionGlyphs(input: Input<any>, action: string, way = ''): string {
-  const a = input.need(action, null, 'actionGlyphs');
+/** One control as it has to be shown: its name, whose signs the pad has, and what stands on the key. */
+export interface Control { control: string; style: PadStyle; label?: string }
+/** What an action lies on, on the device in use. Alternatives are left out: a prompt shows one way. `way`: only that end of an axis ('+', '-') or that way of a stick ('.back'). */
+export function controlsFor(input: Input<any>, action: string, way = ''): Control[] {
+  const a = input.need(action, null, 'actionGlyphs'), style = padStyle(input);
   const device = input.device === 'pad' ? 'pad' : 'keys';
   const all = way ? [controlOf(input, wayOf(input, action, way, 'actionGlyphs'))].filter(Boolean) : input.controls(action, device);
-  const key = (c: string): string => glyph(c, padStyle(input), device === 'keys' && !/^(Mouse|Wheel|mouse)/.test(c) ? input.label(c) : undefined);
-  if (all.length === 0) return '';
-  if (way || a.type === 'button' || all[0] === 'mouse movement') return key(all[0]!);
-  if (device === 'pad') return (a.bind.padSide ? all : all.slice(0, 1)).map(key).join('');
+  const key = (c: string): Control => (device === 'keys' && !/^(Mouse|Wheel|mouse)/.test(c) ? { control: c, style, label: input.label(c) } : { control: c, style });
+  if (all.length === 0) return [];
+  if (way || a.type === 'button' || all[0] === 'mouse movement') return [key(all[0]!)];
+  if (device === 'pad') return (a.bind.padSide ? all : all.slice(0, 1)).map(key);
   const q = a.bind.keyQuad; const s = a.bind.keySide;
   if (q) {
-    const pad = [q.down, q.left, q.right, q.up].map((k) => /^Numpad(\d)$/.exec(k[0]!)?.[1]); if (pad.every(Boolean)) return glyph(q.up[0]!, padStyle(input), `Num ${pad.join(' ')}`); // four wide keys would fill the line
-    return [q.up, q.left, q.down, q.right].map((k) => key(k[0]!)).join('');
+    const pad = [q.down, q.left, q.right, q.up].map((k) => /^Numpad(\d)$/.exec(k[0]!)?.[1]); if (pad.every(Boolean)) return [{ control: q.up[0]!, style, label: `Num ${pad.join(' ')}` }]; // four wide keys would fill the line
+    return [q.up, q.left, q.down, q.right].map((k) => key(k[0]!));
   }
-  return s ? [...s.minus.slice(0, 1), ...s.plus.slice(0, 1)].map(key).join('') : key(all[0]!);
+  return s ? [...s.minus.slice(0, 1), ...s.plus.slice(0, 1)].map(key) : [key(all[0]!)];
 }
+/** The same as pictures. */
+export const actionGlyphs = (input: Input<any>, action: string, way = ''): string => controlsFor(input, action, way).map((c) => glyph(c.control, c.style, c.label)).join('');
 /** 'Hold' when the action needs a long press on the device in use, so two actions on one button can be told apart. */
 export function pressWord(input: Input<any>, action: string): string {
   const a = input.need(action, null, 'pressWord');

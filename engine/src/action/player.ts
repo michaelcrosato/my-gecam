@@ -116,6 +116,8 @@ export class Player implements PlayerPart {
   /** The ready-made controls of this game: one set, or one to walk and one to sit. */
   private get sets(): readonly Genre[] { const c = (this.g as any).spec?.controls; return c ? setsOf(c) : []; }
   get alive(): boolean { return this.health > 0; }
+  /** Little is left of him. */
+  get weak(): boolean { return this.alive && this.health <= this.o.health * 0.35; }
   get speed(): number { return this.vehicle ? Math.abs(this.vehicle.speed) : Math.hypot(this.velocity.x, this.velocity.z); }
 
   /** What a later call does not name stays as it was: whoever gets out of a car keeps wounds, pace and clothes. */
@@ -307,8 +309,11 @@ export class Player implements PlayerPart {
     if (since > 0) { if (since < o.mercy) damage *= 0.2; else this.struck = this.g.time; }
     this.hurt(damage, from);
   }
+  /** How much of what hits him counts: the dev mode turns it. */
+  harm = 1;
   hurt(damage: number, from?: Vector3): void {
-    if (!this.alive || !(damage > 0) || this.g.cheat || (this.g as any).follows) return; // the rules run on another copy: it says what became of him
+    damage *= this.harm;
+    if (!this.alive || !(damage > 0) || this.g.cheat.safe || (this.g as any).follows) return; // the rules run on another copy: it says what became of him
     this.blows.add(from ? [damage, from.x, from.y, from.z] : [damage]); this.suffers(damage, from);
   }
   private suffers(damage: number, from?: Vector3): void {
@@ -383,7 +388,7 @@ export class Player implements PlayerPart {
     this.since += dt;
     if (this.o.heals > 0 && this.alive && this.since > this.o.heals && this.health < this.o.health) this.health = Math.min(this.o.health, this.health + (this.o.health / 5) * dt);
     if (this.torch.at === 'camera') this.onCamera(); else if (this.torch.on || this.torch !== this.none) { this.hasTorch = true; void this.g.weapons; } // that part makes the lamp and puts it into the hand
-    if (this.torch.on && this.torch.drain > 0 && !this.g.cheat) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
+    if (this.torch.on && this.torch.drain > 0 && !this.g.cheat.endless) { this.torch.battery = Math.max(0, this.torch.battery - this.torch.drain * dt); if (!this.torch.battery) this.torch.on = false; }
     if (this.mode === 'walk') this.onFoot(dt);
     else if (this.vehicle) { this.leant = 0; this.atWheel(dt); }
     this.locate();
@@ -483,7 +488,7 @@ export class Player implements PlayerPart {
     if (can && have('crouch')) this.crouching = i.held('crouch'); else if (can && have('steady')) this.crouching = i.held('steady');
     const wantsRun = !!runKey && i.held(runKey) && m.y > 0.3 && !this.crouching && !this.aiming && !(this.winded = this.tired >= 1 || (this.winded && this.tired > 0.6));
     // Out of breath: slows down first, then needs a while.
-    this.tired = this.g.cheat ? 0 : clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
+    this.tired = this.g.cheat.endless ? 0 : clamp(this.tired + (wantsRun ? dt / this.o.stamina : -dt / (this.o.stamina * 0.7)), 0, 1.02);
     const top = this.crouching ? this.o.speed * 0.5 : wantsRun ? this.o.run * (1 - 0.35 * Math.max(0, this.tired - 0.6) / 0.4) : this.o.speed * (this.aiming ? 0.65 : 1) * (m.y < -0.2 ? 0.8 : 1) * (1 - 0.4 * Math.abs(this.leant));
     const slow = { mud: 0.75, snow: 0.8, sand: 0.85, water: 0.6 }[this.surface as string] ?? 1, h = this.heading * RAD, s = Math.sin(h), c = Math.cos(h);
     let wx = (m.x * c + m.y * s) * top * slow, wz = (m.x * s - m.y * c) * top * slow; if (this.shares) [wx, wz] = (this.g as any).leash.hold(this, wx, wz); const grip = this.grounded ? (this.surface === 'ice' ? 1.2 : 11) : 1.2, k = 1 - Math.exp(-dt * grip);

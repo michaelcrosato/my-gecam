@@ -33,7 +33,7 @@ export const lacks = (face: Face, text: string): boolean => !/^[\x00-\x7f]*$/.te
 /** The font for a text in this hand. A word in two kinds of letters looks broken, so one letter that ours lacks sets the whole line in the device's own. */
 export const fontOf = (face: Face, size: number, text: string): string => (lacks(face, text) ? `${DEVICE[face][0]} ${size}px ${DEVICE[face][1]}` : `${size}px ${FACE[face]}`);
 /** Letters that are joined or built on each other, as Arabic and Hindi ones: spread apart they would be torn. */
-const BUILT = /(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
+export const BUILT = /(?![\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Common}\p{Script=Inherited}])\p{L}/u;
 
 /** A pen that measures like the real one and leaves no trace: for trying out where things would stand. */
 export function dryPen(real: Ink): Ink {
@@ -51,11 +51,11 @@ const HUES = [[255, 222, 214], [226, 205, 255], [206, 236, 255], [212, 255, 220]
 const kept = new Map<string, OffscreenCanvas>();
 const hash = (t: string): number => { let h = 7; for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; return h; };
 /** One finished line, as samples of the sheet, `dense` of them to a unit. A clock changes one line a second; everything else is only laid down again. */
-function lineOf(s: Size, text: string, paint: Paint, edge: string | null, dense: number): OffscreenCanvas {
-  const key = `${s.rom.w} ${(s.dx * dense).toFixed(3)} ${s.dy} ${typeof paint === 'string' ? paint : paint.shimmer.toFixed(2)} ${edge} ${text}`;
+function lineOf(s: Size, text: string, paint: Paint, edge: string | null, dense: number, away: boolean): OffscreenCanvas {
+  const key = `${away ? '!' : ''}${s.rom.w} ${(s.dx * dense).toFixed(3)} ${s.dy} ${typeof paint === 'string' ? paint : paint.shimmer.toFixed(2)} ${edge} ${text}`;
   let made = kept.get(key);
   if (made) { kept.delete(key); kept.set(key, made); return made; }
-  const odd = foreign(s.rom, text) ? strange(s.rom, text, s.dx, s.dy, dense) : null, kx = odd ? 1 : dense * s.dx, dy = odd ? 1 : s.dy, e = odd ? 2 : 1, list = odd?.list ?? runs(s.rom, text), wide = Math.ceil(odd?.wide ?? [...text].length * s.rom.w * kx) + 6; // `e`: how far the black edge goes round it, in dots
+  const odd = away ? strange(s.rom, text, s.dx, s.dy, dense) : null, kx = odd ? 1 : dense * s.dx, dy = odd ? 1 : s.dy, e = odd ? 2 : 1, list = odd?.list ?? runs(s.rom, text), wide = Math.ceil(odd?.wide ?? [...text].length * s.rom.w * kx) + 6; // `e`: how far the black edge goes round it, in dots
   made = new OffscreenCanvas(wide, (s.rom.h + 2) * s.dy);
   const c = made.getContext('2d')!;
   c.translate(3, s.dy);
@@ -74,14 +74,14 @@ function lineOf(s: Size, text: string, paint: Paint, edge: string | null, dense:
 /** Samples in a line of a 4:3 sheet. */
 export const SHEET = 720;
 
-/** How wide a line of generator lettering is. */
-export const romWide = (s: Size, text: string): number => wideOf(s.rom, spell(s.rom, text), s.dx, s.dy);
+/** How wide a line of generator lettering is. `line`: the whole one, where `text` is only a word of it: one letter in it that the generator lacks, and all of it is in the device's own. */
+export const romWide = (s: Size, text: string, line = text): number => wideOf(s.rom, spell(s.rom, text), s.dx, s.dy, foreign(s.rom, line));
 /** Draws a line of generator lettering with its hard black edge. `x` is the left or right end. Returns the width. */
-export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: { fill?: Paint; edge?: string | null; right?: boolean; centre?: boolean } = {}): number {
-  const t = spell(s.rom, text), w = wideOf(s.rom, t, s.dx, s.dy), left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
+export function romText(c: Ink, s: Size, text: string, x: number, y: number, o: { fill?: Paint; edge?: string | null; right?: boolean; centre?: boolean; /** The whole line, where `text` is only a word of it. */ line?: string } = {}): number {
+  const t = spell(s.rom, text), away = foreign(s.rom, o.line ?? text), w = wideOf(s.rom, t, s.dx, s.dy, away), left = o.right ? x - w : o.centre ? x - w / 2 : x, m = c.getTransform();
   // On whole samples and even lines, or the two fields would differ.
   c.save(); c.setTransform(1, 0, 0, 1, 0, 0);
-  c.drawImage(lineOf(s, t, o.fill ?? WHITE, o.edge === undefined ? '#050505' : o.edge, m.a > 0.8 ? m.a : SHEET / W), Math.round(left * m.a + m.e) - 3, 2 * Math.round((y + m.f) / 2) - s.dy);
+  c.drawImage(lineOf(s, t, o.fill ?? WHITE, o.edge === undefined ? '#050505' : o.edge, m.a > 0.8 ? m.a : SHEET / W, away), Math.round(left * m.a + m.e) - 3, 2 * Math.round((y + m.f) / 2) - s.dy);
   c.restore();
   return w;
 }

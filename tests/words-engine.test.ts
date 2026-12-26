@@ -18,7 +18,7 @@ const known = (t: string): boolean => tongue.find('engine', t) !== null || (/\{\
 /** What a page says before the engine runs is written in the tools: in pack.mjs, or in a file of its own. */
 const LOADER = ['pack', 'loading'].map((n) => `../../tools/lib/${n}.mjs`).filter((f) => fs.existsSync(path.join(SRC, f)));
 /** Files that write words on the screen: here every string that reads like words has to be in the table. */
-const SCREEN = [...LOADER, ...under('ui').filter((f) => !/css\.ts$/.test(f)), 'boot.ts', 'render/device.ts', ...['menu', 'prompts', 'presets', 'sets', 'touch', 'swipe', 'dualsense', 'input'].map((n) => `input/${n}.ts`), 'core/seats.ts', 'core/game.ts'];
+const SCREEN = [...LOADER, ...under('ui').filter((f) => !/css\.ts$/.test(f)), 'boot.ts', 'render/device.ts', ...['menu', 'prompts', 'presets', 'sets', 'touch', 'swipe', 'dualsense', 'extras', 'input'].map((n) => `input/${n}.ts`), ...['seats', 'game', 'dev', 'about'].map((n) => `core/${n}.ts`)];
 /** What goes into one of these is for whoever writes games, or for the browser. */
 const OUT = /^(?:fail|InputError|GecamError|Error|options|choose|log|warn|error|need\w*|list|nearest|checkActions|DOMException|RegExp|refuse|reject|querySelector\w*|closest|matches|addEventListener|removeEventListener|setAttribute|setProperty|getContext|matchMedia|fork|dispatchEvent|glyph|icon|require|load|loader|lock|normalize|get|has)$/;
 /** Tables that only fail() prints. */
@@ -28,7 +28,7 @@ const NOT = /^(?:about|keys|pad|minus|plus|mouse|className|id|kind|type|face|fon
 /** Words that stay as they are, everywhere: brands, sizes of cassettes, what is printed on a key; and the order in which three.js turns things. */
 const STAYS = new Set(['PlayStation', 'Xbox', 'Hi8', 'MP', 'VHS', 'DualSense', 'Num', 'YXZ']);
 /** What is only ever shown as a picture, such as some buttons of the menus, or is shown nowhere: whoever plays alone is called 'Player' in reports and errors, and a report on a fault names the browser. */
-const UNNAMED: Record<string, readonly string[]> = { 'input/input.ts': ['Close', 'Next', 'Previous'], 'core/seats.ts': ['Player'], '../../tools/lib/loading.mjs': ['Safari', 'Version'] };
+const UNNAMED: Record<string, readonly string[]> = { 'input/input.ts': ['Close', 'Next', 'Previous'], 'input/prompts.ts': ['Num 7'], 'core/seats.ts': ['Player'], '../../tools/lib/loading.mjs': ['Safari', 'Version'] };
 const FONTS = /\b(?:sans-serif|serif|monospace|cursive|px)\b/;
 
 /** Does this read like something a player is told, and not like a class name, a key or a colour? */

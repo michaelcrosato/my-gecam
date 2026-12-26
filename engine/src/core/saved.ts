@@ -1,22 +1,27 @@
+import { isFields, Kept, VERSION } from './store.ts';
 import { plain } from './words.ts';
 
 /** What a game keeps between visits: best times, opened tapes. Plain values only. */
 export class Saved {
-  private key: string;
-  private kept: Record<string, unknown> = {};
-  /** `memory`: in the tools every run starts with nothing kept, so that it can be repeated. */
-  private memory: boolean;
+  private kept: Kept;
+  private values: Record<string, unknown>;
   /** While the title screen plays, reading works and nothing is kept: the autopilot sets no records. */
   locked = false;
-  constructor(title: string, memory = false) { this.key = `gecam-saved:${title}`; this.memory = memory; this.load(); }
-  private load(): void { if (!this.memory) try { this.kept = JSON.parse(localStorage.getItem(this.key) ?? '{}') ?? {}; } catch { /* private window: kept until the page closes */ } }
+  constructor(kept = new Kept(null, '')) {
+    this.kept = kept; const { v, value } = kept.read();
+    this.values = v < VERSION ? value : isFields(value['values']) ? value['values'] : {}; if (v < VERSION) this.write();
+  }
   /** Forgets everything. */
-  clear(): void { this.kept = {}; this.write(); }
-  get<T>(name: string, otherwise: T): T { return Object.hasOwn(this.kept, name) ? (structuredClone(this.kept[name]) as T) : otherwise; }
+  clear(): void { this.values = {}; this.write(); }
+  /** What was kept under this name; `otherwise` if there is nothing, or something of another kind: another version of the game may have kept it. */
+  get<T>(name: string, otherwise: T): T {
+    if (!Object.hasOwn(this.values, name)) return otherwise;
+    const v = this.values[name], free = otherwise === null || otherwise === undefined; return free || (typeof v === typeof otherwise && v !== null && Array.isArray(v) === Array.isArray(otherwise)) ? (structuredClone(v) as T) : otherwise;
+  }
   set(name: string, value: unknown): void {
     const copy = plain(value, 'g.saved.set', `"${name}"`);
     if (this.locked) return;
-    this.kept[name] = copy; this.write();
+    this.values[name] = copy; this.write();
   }
-  private write(): void { if (!this.memory) try { localStorage.setItem(this.key, JSON.stringify(this.kept)); } catch { /* as above */ } }
+  private write(): void { this.kept.write({ values: this.values }); }
 }

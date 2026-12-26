@@ -14,7 +14,7 @@ type Shown = '' | 'goal' | 'most' | 'all';
 interface Lane { x: number; right?: boolean; wide: number; head: number; floor: number }
 interface Size { w: number; h: number }
 /** The screen as it is: the picture on it and its measure, how it is held, whether the picture fills it, and what the thumbs take of it. */
-export interface Screen { on: Space; whole: boolean; box: { x: number; y: number; w: number; h: number }; shape: 'wide' | 'portrait' | 'landscape'; w: number; h: number; /** Width of a notch on the left. */ notch: number; thumbs: readonly Rect[]; edges: { left: number; right: number } }
+export interface Screen { on: Space; whole: boolean; box: { x: number; y: number; w: number; h: number }; shape: 'wide' | 'portrait' | 'landscape'; w: number; h: number; /** Width of a notch on the side of the stick: the left one, or in the mirror the right one. */ notch: number; /** The buttons are under the left thumb and the stick is on the right. */ mirrored?: boolean; thumbs: readonly Rect[]; edges: { left: number; right: number } }
 /** Places for everything, and what is lost by it in the coin of the tape: a prompt without a place is dear, a message can wait for one. */
 interface Found { lost: number; at: Rect[]; offer: { x: number; y: number; w: number } | null; column: { lane: Lane; y: number } | null; shown: Shown; hint: { x: number; y: number } | null }
 
@@ -117,15 +117,15 @@ export class Over {
   }
   /** The places for messages, best first: over the picture on the left, else on the right, else narrower; where a 4:3 picture leaves some of a phone free, in the space below or beside it. */
   private lanes(): Lane[] {
-    const { on, whole, box, shape, w, h, notch, thumbs, edges } = this.screen!, { W, H } = on, { x: kx, y: ky } = this.unit, head = on.high + MESSAGES, floor = on.low - 20, over: Lane[] = [275, 215].map((v) => Math.min(v, on.right - on.left - 6)).flatMap((wide) => [{ x: on.left + 5, wide, head, floor }, { x: on.right + 2, right: true, wide, head, floor }]);
+    const { on, whole, box, shape, w, h, notch, thumbs, edges, mirrored } = this.screen!, { W, H } = on, { x: kx, y: ky } = this.unit, head = on.high + MESSAGES, floor = on.low - 20, over: Lane[] = [275, 215].map((v) => Math.min(v, on.right - on.left - 6)).flatMap((wide) => [{ x: on.left + 5, wide, head, floor }, { x: on.right + 2, right: true, wide, head, floor }]);
     // Held sideways the thumbs hold the lower half of both sides: there is more room above them, in fewer and longer rows, or between them.
     if (whole && shape === 'landscape') return [...over.slice(0, 2), { x: on.left + 5, wide: 400, head, floor }, ...(edges.right - edges.left > 230 ? [{ x: edges.left, wide: Math.min(330, edges.right - edges.left), head, floor }] : []), ...over.slice(2)];
     if (shape === 'wide' || whole) return over;
     if (shape === 'portrait') { // under the picture: beside the small buttons, else below them; over the picture only where there is no room
-      const top = H + 8 * ky, row = thumbs.filter((r) => r.y0 < H + 20 * ky), beside = Math.max(12 * kx, ...row.map((r) => r.x1 + 8 * kx)), end = (w - 12) * kx;
-      return [...(end - beside > w * kx * 0.55 ? [{ x: beside, wide: end - beside, head: top, floor: h * ky }] : []), { x: 12 * kx, wide: end - 12 * kx, head: top, floor: h * ky }, { x: 18, wide: W - 36, head: MESSAGES, floor: H - 12 }];
+      const top = H + 8 * ky, row = thumbs.filter((r) => r.y0 < H + 20 * ky), end = (w - 12) * kx, from = mirrored ? 12 * kx : Math.max(12 * kx, ...row.map((r) => r.x1 + 8 * kx)), to = mirrored ? Math.min(end, ...row.map((r) => r.x0 - 8 * kx)) : end;
+      return [...(to - from > w * kx * 0.55 ? [{ x: from, wide: to - from, head: top, floor: h * ky }] : []), { x: 12 * kx, wide: end - 12 * kx, head: top, floor: h * ky }, { x: 18, wide: W - 36, head: MESSAGES, floor: H - 12 }];
     }
     const bar = box.x - notch; // held sideways: in the bar beside the picture, if it is wide enough for words
-    return [...(bar >= 130 ? [{ x: (notch + 10 - box.x) * kx, wide: (bar - 20) * kx, head: 12 * ky, floor: h * ky }] : []), ...over.map((l) => ({ ...l, x: l.right ? Math.min(W - 24, edges.right) : Math.max(28, edges.left), wide: l.wide + 15 }))];
+    return [...(bar >= 130 ? [{ ...(mirrored ? { x: (w - notch - 10 - box.x) * kx, right: true } : { x: (notch + 10 - box.x) * kx }), wide: (bar - 20) * kx, head: 12 * ky, floor: h * ky }] : []), ...over.map((l) => ({ ...l, x: l.right ? Math.min(W - 24, edges.right) : Math.max(28, edges.left), wide: l.wide + 15 }))];
   }
 }

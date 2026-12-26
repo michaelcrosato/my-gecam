@@ -157,8 +157,8 @@ function meet(text: string, high: number): { wide: number; k: number; base: numb
 const stretch = (rom: Rom, dx: number, dy: number): number => (rom.w * dx) / (WIDE * rom.h * dy);
 /** "PLAY ▶": the signs of a deck are its own in every language, and stand behind the word. */
 const SIGN = /^(.+) ([●▶◀❚■▮▯])$/u;
-/** The width of a line in units, its dots `dx` wide and `dy` high: letters times cell, or what the device's letters take. */
-export function wideOf(rom: Rom, text: string, dx: number, dy: number): number { if (!foreign(rom, text)) return [...text].length * rom.w * dx; const s = SIGN.exec(text); return meet(s?.[1] ?? text, rom.h * dy).wide * stretch(rom, dx, dy) + (s ? 1.6 * rom.w * dx : 0); }
+/** The width of a line in units, its dots `dx` wide and `dy` high: letters times cell, or what the device's letters take. `odd`: those are used in any case, for the rest of the line needs them. */
+export function wideOf(rom: Rom, text: string, dx: number, dy: number, odd = foreign(rom, text)): number { if (!odd) return [...text].length * rom.w * dx; const s = SIGN.exec(text); return meet(s?.[1] ?? text, rom.h * dy).wide * stretch(rom, dx, dy) + (s ? 1.6 * rom.w * dx : 0); }
 /**
  * Such a line as runs of dots: drawn once, and whatever is nearly half covered counts. They are finer than the generator's own, one to a line of the picture, or Chinese would be a blot; the
  * hard edges and the black round them still make it lettering of the machine. `dense`: dots to a unit from left to right.
