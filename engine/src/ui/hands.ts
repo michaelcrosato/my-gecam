@@ -1,5 +1,5 @@
 import { actionsOf } from '../core/game.ts';
-import type { Session } from '../core/session.ts';
+import type { Past, Session } from '../core/session.ts';
 import { DEAF } from '../input/deaf.ts';
 import { Input, setsOf } from '../input/index.ts';
 
@@ -14,7 +14,7 @@ export class Robot extends Input<any> {
 export function separateHands(s: Session): { real: Input<any>; robot: Robot; demo: boolean } {
   const real = s.input, robot = new Robot({ actions: actionsOf(s.spec), controls: setsOf(s.spec.controls), env: DEAF }), hands = { real, robot, demo: true };
   const begin = s.begin.bind(s);
-  s.begin = (demo: boolean, ...rest: [seed?: number, from?: unknown]) => { hands.demo = demo; return begin(demo, ...rest); };
+  s.begin = (demo: boolean, ...rest: [seed?: number, from?: unknown, past?: Past | null]) => { hands.demo = demo; return begin(demo, ...rest); };
   Object.defineProperty(s, 'input', { configurable: true, get: () => (hands.demo ? robot : real) });
   return hands;
 }

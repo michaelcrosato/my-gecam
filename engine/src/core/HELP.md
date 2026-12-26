@@ -54,7 +54,7 @@ tune: { patience: [0.7, 0, 1, 'Its patience'], far: [24, 8, 60, 'Metres it walks
 if (watched > g.tune.patience * 40) ...                  // read it where it is needed: a copy made in build counts only from the next try on, and the slider says so
 ```
 `./gecam play games/x --tune patience=0.4` (shot, film, keys as well) moves the same ones. Dev mode has more by itself: pace, stamina, health, battery, moonlight and the car's strength, nothing that hurts or runs out, slow motion, single
-pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved.
+pictures, every checkpoint, the autopilot, a free camera, readings of the machine, and "Copy the values" for whoever changes the source. While anything is changed the picture says DEV and nothing is saved, nor after a checkpoint that was reached that way.
 
 **For yourself** `g.log('door open', n)` appears in `play` and `shot` with its time. `g.args.scene` is what `--set scene=house` says: begin there, to look at a later part.
 `g.demo` is true on the title screen only (`shot --title` shows that run): start it where there is something to see. `g.auto` is true whenever the autopilot plays.

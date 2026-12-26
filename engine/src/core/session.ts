@@ -31,6 +31,10 @@ import { wayBy, waysFor } from './together.ts';
 import { tongue } from './tongue.ts';
 
 export type Phase = 'loading' | 'title' | 'play' | 'pause' | 'over';
+/** How a place was reached where a run begins, and starting there does not wash it off. `marked`: somebody had changed the game by then (Dev.marked); `choices`: the answers with which it was another game than the usual one (Choices.mark). */
+export interface Past { readonly marked: boolean; readonly choices: string }
+/** Where the player may start again. */
+interface Reached extends Past { readonly name: string; readonly data: unknown }
 /** Screens around the game. The ui folder supplies the real ones; tools run without any. */
 export interface Screens {
   show(phase: Phase, session: Session): void; frame(dt: number): void; broken?(e: unknown): void;
@@ -101,7 +105,7 @@ export class Session {
   /** Values from the command line (`--set scene=house`), readable as g.args. */
   args: Record<string, string> = {};
   /** Where the player may start again after a loss: the last place the game named with g.checkpoint(). */
-  checkpoint: { name: string; data: unknown } | null = null;
+  checkpoint: Reached | null = null;
   /** The command line shows the game as a player gets it, though the autopilot plays: REC instead of PLAY on the tape, and g.demo is false. */
   asPlayer = false;
   result: Results | null = null;
@@ -162,10 +166,10 @@ export class Session {
     this.table = next; for (const s of was) if (s.input !== this.input && !next?.seats.some((n) => n.input === s.input)) { this.resting = this.resting.filter((i) => i !== s.input); s.input.dispose(); }
   }
   /** The inputs of those who play, beside the session's own, which works the menus. */
-  private get others(): Input<any>[] { return this.run?.several ? this.run.seats.map((s) => s.input).filter((i) => i !== this.input) : NONE; }
+  get others(): readonly Input<any>[] { return this.run?.several ? this.run.seats.map((s) => s.input).filter((i) => i !== this.input) : NONE; }
   /** While a menu is open what they press means nothing to the game, and the mouse is free. */
   private rest(on: boolean): void { for (const i of this.resting) i.popUi(); this.resting = on ? this.others : NONE; for (const i of this.resting) i.pushUi(); }
-  private resting: Input<any>[] = NONE;
+  private resting: readonly Input<any>[] = NONE;
 
   /** What a game needs before its first world: all that lies in its file, or on the command line what the tools found, and what it lists itself. */
   private static wanted(spec: GameSpec<any>, source: AssetSource): string[] { return [...Object.keys(source.items).filter((id) => (source as any).preload?.includes(id) ?? true), ...(spec.assets ?? []).filter((id) => !id.startsWith('place:') || id in source.items)]; } // a finished page has what a place needs, but no entry for the place itself
@@ -193,17 +197,17 @@ export class Session {
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
   private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; const { scene } = this; if (scene?.seed !== undefined) return scene.seed; if (scene?.challenge) return this.spec.challenges?.[scene.challenge]?.seed ?? 1; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */
-  async begin(demo: boolean, seed?: number, from: unknown = null): Promise<void> {
+  async begin(demo: boolean, seed?: number, from: unknown = null, past: Past | null = null): Promise<void> {
     if (from === null) this.checkpoint = null;
     if (!this.round && !this.asPlayer && this.screens?.scene) this.scene = demo ? this.screens.scene() : null; // the title plays one scene after the other, a player the game itself; tools say what they want
     seed ??= this.nextSeed(demo, from);
     this.count++; this.building = true; this.bad = 0; if (!demo) this.flops = 0;
-    const { tries, fresh } = this, again = async (e: unknown): Promise<void> => { if (!(e instanceof StillComing)) throw e; await this.everybody(); this.tries = tries; this.fresh = fresh; await this.build(demo, seed!, from); };
-    try { await this.build(demo, seed, from).catch(again); } catch (e) { this.flops = 9; this.engine.opened(); throw e; } finally { this.building = false; }
+    const { tries, fresh } = this, again = async (e: unknown): Promise<void> => { if (!(e instanceof StillComing)) throw e; await this.everybody(); this.tries = tries; this.fresh = fresh; await this.build(demo, seed!, from, past); };
+    try { await this.build(demo, seed, from, past).catch(again); } catch (e) { this.flops = 9; this.engine.opened(); throw e; } finally { this.building = false; }
     this.debt = 0; this.last = 0; this.rest(false);
     this.screens?.show(this.phase, this);
   }
-  private async build(demo: boolean, seed: number, from: unknown): Promise<void> {
+  private async build(demo: boolean, seed: number, from: unknown, past: Past | null): Promise<void> {
     await this.enter('place'); if (this.tooSlow) this.slow = true; this.light();
     this.watched = 0;
     this.engine.reset(seed);
@@ -214,10 +218,10 @@ export class Session {
     const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, { ...this.args, ...scene?.args, ...is?.args }, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries, table);
     this.run.round = this.round?.part ?? null; this.run.challenge = id ?? null; this.trial = is && new Trial(id!, is, this.round?.round.limit);
-    this.choices.begin(this.run); this.dev.begin(this.run); this.saved.locked = this.run.demo || this.dev.marked; this.best = this.highest; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
+    this.choices.begin(this.run); this.dev.begin(this.run, past?.marked); this.marks = past?.choices && past.choices !== this.choices.mark ? [...new Set(`${past.choices} ${this.choices.mark}`.trim().split(' '))].sort().join(' ') : this.choices.mark; this.saved.locked = this.run.demo || this.dev.marked; this.best = this.highest; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => {
-      this.dev.places.delete(name); this.dev.places.set(name, structuredClone(data)); if (this.run.demo || this.run.play.how === 'versus') return;
-      this.checkpoint = { name, data }; if (this.keeps && (this.run.from !== null || this.run.time > 3)) this.lastPlace.set(name, data, seed);
+      this.dev.places.delete(name); this.dev.places.set(name, { data: structuredClone(data), seed }); if (this.run.demo || this.run.play.how === 'versus') return;
+      this.checkpoint = { name, data, marked: this.dev.marked, choices: this.marks }; if (this.keeps && (this.run.from !== null || this.run.time > 3)) this.lastPlace.set(name, data, seed, this.marks);
     };
     const g = this.run as any, game = this.run.forGame;
     void g.sky; // clock and weather always run
@@ -242,7 +246,7 @@ export class Session {
   /** What happens in this run may count beyond it: that of somebody who plays alone, of the game as it is, and no round or challenge, in which everybody starts from the same place. */
   private get keeps(): boolean { const { run } = this; return !run.demo && !this.dev.marked && !run.round && !run.challenge && run.seats.length < 2; }
   /** The player goes on where he was on an earlier visit: what `begin` needs for that, or null. */
-  goesOn(): { seed: number; from: unknown } | null { const p = this.lastPlace.try(); if (!p) return null; this.checkpoint = { name: p.name, data: p.data }; return { seed: p.seed, from: structuredClone(p.data) }; }
+  goesOn(): { seed: number; from: unknown; past: Past } | null { const p = this.lastPlace.try(); if (!p) return null; const past = (this.checkpoint = { name: p.name, data: p.data, marked: false, choices: p.choices }); return { seed: p.seed, from: structuredClone(p.data), past }; }
   /** Who has the controls: the autopilot on the title and for whoever has no hands here, and for everybody where the dev mode has asked for it. Each has one of his own. */
   steer(): void {
     const { run } = this, all = this.byItself || this.dev.autopilot;
@@ -250,7 +254,9 @@ export class Session {
   }
   private byItself = false;
   /** Best score: of whoever plays alone, and of those who play this way together; and of the game as the player has chosen it, for an easier one is another game. */
-  private get record(): string { const { play } = this.run; return ['best score', ...(play.how === null ? [] : [play.where, play.how]), ...(this.choices.mark ? [this.choices.mark] : [])].join(' '); }
+  private get record(): string { const { play } = this.run; return ['best score', ...(play.how === null ? [] : [play.where, play.how]), ...(this.marks ? [this.marks] : [])].join(' '); }
+  /** What sets this run apart from the usual game (Choices.mark), and what set the one apart in which the place was reached where it began. */
+  private marks = '';
   /** After build() everybody has to be somewhere; and whoever has a screen of his own gets it before the first step. */
   private seated(): void {
     const { seats, apart, several } = this.run; if (!several) return;
@@ -348,7 +354,7 @@ export class Session {
 
   /** Real time: called by the browser before every screen refresh. */
   loop(): void {
-    if (this.looping) return;
+    if (this.looping || this.halted) return;
     this.looping = true;
     const tick = (now: number) => { if (!this.looping) return; requestAnimationFrame(tick); this.turn(now); };
     requestAnimationFrame(tick);
@@ -372,6 +378,9 @@ export class Session {
     this.cpuMs += (performance.now() - began - this.cpuMs) * 0.02;
   }
   stop(): void { this.looping = false; }
+  /** The game cannot go on: no more steps and no sound, and no world that is still being built starts them again. Only the page loaded afresh helps. */
+  halt(): void { this.halted = true; this.stop(); void Desk.current?.context.suspend().catch(() => undefined); }
+  private halted = false;
   /**
    * Pictures the graphics card has been given and has not finished. A card that is slow, or busy with another program, would let them queue up, and what one sees would fall further and
    * further behind one's hands (0.4 to 1.6 s on a card that others used to 92 %). With three on the way the next one is left out; the game itself goes on in time.

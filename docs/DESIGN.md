@@ -228,7 +228,8 @@ On a divided screen every lens has a map of its own (`through`), and people and 
 ## Who is playing
 
 `g.demo` is true on the title screen only; `g.auto` whenever the autopilot has the controls, so also in `gecam play`, `shot`, `film` and in
-tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`.
+tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`. How the
+place was reached goes with it: a run from where somebody came with the help of dev mode keeps nothing either, and one from an easier game counts for that game's record.
 
 ## When a game fails
 

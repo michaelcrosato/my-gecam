@@ -2,7 +2,7 @@ import type { GameSpec } from '../contract.ts';
 import { fail, nearest } from './errors.ts';
 import type { GameRun } from './game.ts';
 import { playersOf } from './seats.ts';
-import { isFields, type Kept } from './store.ts';
+import { bare, isFields, type Kept } from './store.ts';
 
 /** A number that decides how a game feels, for whoever tries it out: what it is, the least and the most it may be, what it is called, and the step from one to the next. */
 export type Tuned = readonly [value: number, least: number, most: number, words: string, step?: number];
@@ -16,6 +16,7 @@ const HOW = "write name: [value, least, most, 'what it is'], for example tune: {
 export function checkTune(tune: unknown): void {
   if (tune === undefined) return; if (!isFields(tune)) fail('game', 'tune is no list of names and values', HOW);
   for (const [name, t] of Object.entries(tune)) {
+    if (!/^[a-z]\w*$/i.test(name)) fail('game', `tune: "${name}" is no name the game could read`, 'use letters and digits: g.tune.patience.');
     const bad = (what: string): never => fail('game', `tune: "${name}" ${what}`, HOW); if (!Array.isArray(t) || t.length < 4 || t.length > 5) return bad(`has ${Array.isArray(t) ? `${t.length} entries` : 'no list'} instead of four or five`);
     const [value, least, most, words, step] = t as unknown as Tuned; for (const [what, v] of [['value', value], ['least', least], ['most', most]] as const) if (typeof v !== 'number' || !Number.isFinite(v)) bad(`: its ${what} is ${JSON.stringify(v)}`);
     if (!(least < most)) bad(`goes from ${least} to ${most}`); if (value < least || value > most) bad(`is ${value}, outside of ${least} to ${most}`);
@@ -26,18 +27,20 @@ export function checkTune(tune: unknown): void {
 function stepOf(least: number, most: number): number { const r = (most - least) / 40, p = 10 ** Math.floor(Math.log10(r)); return +(([1, 2, 5, 10].find((k) => k * p >= r * 0.999) ?? 10) * p).toPrecision(3); }
 const neat = (v: number): number => +v.toPrecision(4);
 
-/** What the engine lets be tried out by itself, where the game uses it. `get`: null where it does not. Of several who play all get the same, and the first one says how it is. */
-interface Own { id: string; label: string; min: number; max: number; step: number; unit?: string; get(g: any): number | null; set(g: any, v: number): void }
-const part = (g: any, name: string): any => g.made?.get(name), all = (g: any, what: (p: any) => unknown): any[] => (playersOf(g) as readonly any[]).filter(what), feet = (g: any): any[] => all(g, (p) => p.started), lit = (g: any): any[] => all(g, (p) => p.torch?.drain > 0), driven = (g: any): any[] => all(g, (p) => typeof p.vehicle?.fragile === 'number');
+/** What the engine lets be tried out by itself, where the game uses it. `of`: who or what has it, everybody a value of his own: the slider shows that of the first one, and moves all of them to where it stands. */
+interface Own { id: string; label: string; min: number; max: number; step: number; unit?: string; of(g: any): readonly any[]; get(o: any): number; set(o: any, v: number): void }
+/** No game gives anybody so many times what its slider reaches by itself. */
+const BEYOND = 20;
+const feet = (g: any): any[] => (playersOf(g) as readonly any[]).filter((p) => p.started), lamps = (g: any): any[] => (playersOf(g) as readonly any[]).map((p) => p.torch).filter((t) => t?.drain > 0), cars = (g: any): any[] => [...new Set((playersOf(g) as readonly any[]).map((p) => p.vehicle).filter((c) => c?.fragile > 0))];
 const OWN: readonly Own[] = [
-  { id: 'pace', label: 'Walking pace', min: 0.5, max: 4, step: 0.05, unit: 'm/s', get: (g) => feet(g)[0]?.o.speed ?? null, set: (g, v) => { for (const p of feet(g)) p.o.speed = v; } },
-  { id: 'run', label: 'Running pace', min: 1, max: 10, step: 0.1, unit: 'm/s', get: (g) => feet(g)[0]?.o.run ?? null, set: (g, v) => { for (const p of feet(g)) p.o.run = v; } },
-  { id: 'stamina', label: 'Seconds he can run', min: 2, max: 90, step: 1, unit: 's', get: (g) => feet(g)[0]?.o.stamina ?? null, set: (g, v) => { for (const p of feet(g)) p.o.stamina = v; } },
-  { id: 'health', label: 'Health', min: 10, max: 500, step: 10, get: (g) => feet(g)[0]?.o.health ?? null, set: (g, v) => { for (const p of feet(g)) { p.health = (p.health / p.o.health) * v; p.o.health = v; } } },
-  { id: 'harm', label: 'What hits him hurts', min: 0, max: 4, step: 0.1, unit: 'x', get: (g) => feet(g)[0]?.harm ?? null, set: (g, v) => { for (const p of feet(g)) p.harm = v; } },
-  { id: 'battery', label: 'Lamp battery lasts', min: 0.5, max: 60, step: 0.5, unit: 'min', get: (g) => { const p = lit(g)[0]; return p ? neat(1 / p.torch.drain / 60) : null; }, set: (g, v) => { for (const p of lit(g)) p.torch.drain = 1 / (v * 60); } },
-  { id: 'moonlight', label: 'Moonlight', min: 0, max: 80, step: 1, get: (g) => { const s = part(g, 'sky'); return s?.night ? s.moonlight : null; }, set: (g, v) => { part(g, 'sky').moonlight = v; } },
-  { id: 'car', label: 'His car can take', min: 0.2, max: 10, step: 0.2, unit: 'x', get: (g) => { const p = driven(g)[0]; return p ? neat(1 / p.vehicle.fragile) : null; }, set: (g, v) => { for (const p of driven(g)) p.vehicle.fragile = 1 / v; } },
+  { id: 'pace', label: 'Walking pace', min: 0.5, max: 4, step: 0.05, unit: 'm/s', of: feet, get: (p) => p.o.speed, set: (p, v) => { p.o.speed = v; } },
+  { id: 'run', label: 'Running pace', min: 1, max: 10, step: 0.1, unit: 'm/s', of: feet, get: (p) => p.o.run, set: (p, v) => { p.o.run = v; } },
+  { id: 'stamina', label: 'Seconds he can run', min: 2, max: 90, step: 1, unit: 's', of: feet, get: (p) => p.o.stamina, set: (p, v) => { p.o.stamina = v; } },
+  { id: 'health', label: 'Health', min: 10, max: 500, step: 10, of: feet, get: (p) => p.o.health, set: (p, v) => { p.health = (p.health / p.o.health) * v; p.o.health = v; } },
+  { id: 'harm', label: 'What hits him hurts', min: 0, max: 4, step: 0.1, unit: 'x', of: feet, get: (p) => p.harm, set: (p, v) => { p.harm = v; } },
+  { id: 'battery', label: 'Lamp battery lasts', min: 0.5, max: 60, step: 0.5, unit: 'min', of: lamps, get: (t) => 1 / t.drain / 60, set: (t, v) => { t.drain = 1 / (v * 60); } },
+  { id: 'moonlight', label: 'Moonlight', min: 0, max: 80, step: 1, of: (g) => [g.made?.get('sky')].filter((s) => s?.night), get: (s) => s.moonlight, set: (s, v) => { s.moonlight = v; } },
+  { id: 'car', label: 'His car can take', min: 0.2, max: 10, step: 0.2, unit: 'x', of: cars, get: (c) => 1 / c.fragile, set: (c, v) => { c.fragile = 1 / v; } },
 ];
 
 /**
@@ -55,23 +58,25 @@ export class Dev {
   marked = false;
   /** Set by the session: from now on this run keeps nothing. */
   onMark: () => void = () => {};
-  private spec: GameSpec<any>; private kept: Kept; private values: Record<string, number> = {};
+  private spec: GameSpec<any>; private kept: Kept; private values = bare<number>();
   private run: GameRun | null = null; private building = false;
   /** Names the game read while it built its world, and those it has read since. */
   private early = new Set<string>(); private live = new Set<string>();
-  /** The engine's values as this run had them before somebody changed them. */
-  private was = new Map<string, number>();
+  /** The engine's values as they were in this run before somebody changed them: of every player his own, and of every car he has sat in. */
+  private was = new Map<string, Map<object, number>>();
 
-  /** Every checkpoint any run has come by since the page was opened, those of the title as well: places to go to. */
-  readonly places = new Map<string, unknown>();
+  /** Every checkpoint any run has come by since the page was opened, those of the title as well: places to go to, each in the world in which it was reached. */
+  readonly places = new Map<string, { readonly data: unknown; readonly seed: number }>();
 
   constructor(spec: GameSpec<any>, kept: Kept) {
     this.spec = spec; this.kept = kept; const { values } = kept.read().value; if (!isFields(values)) return;
-    for (const [id, v] of Object.entries(values)) { const [, least, most] = this.limits(id) ?? []; if (typeof v === 'number' && v >= least! && v <= most!) this.values[id] = v; } // a slider that is gone, or has other ends by now, counts for nothing
+    for (const [id, v] of Object.entries(values)) if (typeof v === 'number' && this.fits(id, v)) this.values[id] = v; // a slider that is gone, or has other ends by now, counts for nothing
   }
   private limits(id: string): readonly [value: number | null, least: number, most: number] | null {
     const t = id[0] !== '.' && Object.hasOwn(this.spec.tune ?? {}, id) ? this.spec.tune![id] : null, own = OWN.find((o) => `.${o.id}` === id); return t ? [t[0], t[1], t[2]] : own ? [null, own.min, own.max] : null;
   }
+  /** May this value come from an earlier visit, or from a command? How far one of the engine's sliders goes hangs on what the game itself has, which only a run can tell: `step` holds it to that. What no game has is refused at once. */
+  private fits(id: string, v: number): boolean { const to = this.limits(id); return !!to && (to[0] === null ? v >= 0 && v <= to[2] * BEYOND : v >= to[1] && v <= to[2]); }
 
   /** Rounds and challenges are the same for everybody. */
   private get off(): boolean { const r = this.run as { round?: unknown; challenge?: unknown } | null; return !!r?.round || !!r?.challenge; }
@@ -81,12 +86,23 @@ export class Dev {
   /** Something was done to this run that no player can do: it keeps nothing any more. */
   byHand(): void { if (!this.marked && !this.off) { this.marked = true; this.onMark(); } }
 
-  /** Before `build`: the run gets its values. */
-  begin(run: GameRun): void { this.run = run; this.building = true; this.early.clear(); this.live.clear(); this.was.clear(); this.marked = this.changed; run.tune = this.tune; this.rule(); }
+  /** Before `build`: the run gets its values. `marked`: it begins where somebody has only come to by changing the game. */
+  begin(run: GameRun, marked = false): void { this.run = run; this.building = true; this.early.clear(); this.live.clear(); this.was.clear(); this.marked = this.changed || (marked && !this.off); run.tune = this.tune; this.rule(); }
   /** After `build`: what the engine lets be tried out is there now. */
   built(): void { this.building = false; this.step(); }
   /** A game that sets one of the engine's values anew in the middle of a run does not take the tester's away. */
-  step(): void { if (!this.off) for (const o of OWN) { const v = this.values[`.${o.id}`]; if (v === undefined) continue; const now = o.get(this.run); if (now !== null && Math.abs(now - v) > 1e-6) { if (!this.was.has(o.id)) this.was.set(o.id, now); o.set(this.run, v); } } }
+  step(): void {
+    if (!this.off) for (const o of OWN) {
+      let v = this.values[`.${o.id}`]; if (v === undefined) continue; const all = this.having(o), [min, max] = all.length ? this.ends(o, all[0]) : [v, v];
+      if (v < min || v > max) { this.values[`.${o.id}`] = v = Math.min(max, Math.max(min, v)); this.run!.log?.(`dev mode: ${o.label.toLowerCase()} goes from ${neat(min)} to ${neat(max)} here, and is ${neat(v)} now`); }
+      for (const x of all) { const now = o.get(x); if (Math.abs(now - v) <= 1e-6) continue; let was = this.was.get(o.id); if (!was) this.was.set(o.id, (was = new Map())); if (!was.has(x)) was.set(x, now); o.set(x, v); }
+    }
+  }
+  private having(o: Own): any[] { return this.run ? o.of(this.run).filter((x) => Number.isFinite(o.get(x))) : []; }
+  /** What the game itself has given him. */
+  private usual(o: Own, x: object): number { return this.was.get(o.id)?.get(x) ?? o.get(x); }
+  /** From where to where a slider of the engine goes: as far as makes sense, and as far as the game itself has gone. */
+  private ends(o: Own, x: object): [min: number, max: number] { const v = neat(this.usual(o, x)); return [Math.min(o.min, v), Math.max(o.max, v)]; }
 
   /** `g.tune`: the numbers of `tune` as they are now. Wrong names are told; what is read only in `build` is known by that. */
   readonly tune: Readonly<Record<string, number>> = new Proxy({} as Record<string, number>, {
@@ -102,14 +118,14 @@ export class Dev {
   /** Every slider there is right now: the game's own first, then the engine's for what this game uses. */
   get knobs(): Knob[] {
     const own = Object.entries(this.spec.tune ?? {}).map(([id, [usual, min, max, label, step]]): Knob => ({ id, label, min, max, step: step ?? stepOf(min, max), usual, value: this.values[id] ?? usual, later: this.early.has(id) && !this.live.has(id) }));
-    return [...own, ...OWN.flatMap((o): Knob[] => { const now = this.run && o.get(this.run); if (now === null) return []; const id = `.${o.id}`, usual = this.was.get(o.id) ?? now; return [{ id, label: o.label, min: Math.min(o.min, usual), max: Math.max(o.max, usual), step: o.step, usual: neat(usual), value: neat(this.values[id] ?? now), later: false, unit: o.unit }]; })];
+    return [...own, ...OWN.flatMap((o): Knob[] => { const [x] = this.having(o); if (!x) return []; const id = `.${o.id}`, [min, max] = this.ends(o, x); return [{ id, label: o.label, min, max, step: o.step, usual: neat(this.usual(o, x)), value: neat(this.values[id] ?? o.get(x)), later: false, unit: o.unit }]; })];
   }
   /** Moves a slider. Back at the game's own value it is as if nobody had touched it. */
   turn(id: string, v: number): void {
     const k = this.knobs.find((x) => x.id === id); if (!k) fail('dev', `there is no slider "${id}"`, `there are: ${this.knobs.map((x) => x.id).join(', ') || 'none'}.`); if (!(v >= k.min && v <= k.max)) fail('dev', `"${id}" is ${v}`, `give ${k.min} to ${k.max}.`);
     this.mark(); if (Math.abs(v - k.usual) < k.step * 0.01) this.undo(id); else this.values[id] = v; this.mark(); this.step(); this.keep();
   }
-  private undo(id: string): void { delete this.values[id]; const o = OWN.find((x) => `.${x.id}` === id), was = o && this.was.get(o.id); if (was !== undefined) { if (o!.get(this.run) !== null) o!.set(this.run, was); this.was.delete(o!.id); } }
+  private undo(id: string): void { delete this.values[id]; const o = OWN.find((x) => `.${x.id}` === id); if (!o) return; for (const [x, v] of this.was.get(o.id) ?? []) o.set(x, v); this.was.delete(o.id); }
   /** The game's own values, all of them. */
   back(): void { for (const id of Object.keys(this.values)) this.undo(id); this.keep(); }
   private keep(): void { this.kept.write({ values: this.values }); }
@@ -127,14 +143,14 @@ export class Dev {
     const list = this.knobs.filter((k) => this.values[k.id] !== undefined).map((k) => `${k.id[0] === '.' ? k.label.toLowerCase() : k.id} ${neat(k.value)} (${k.usual})`);
     if (this.rules.safe) list.push('nothing hurts'); if (this.rules.endless) list.push('nothing runs out'); if (this.pace !== 1) list.push(`speed ${Math.round(this.pace * 100)} %`); if (this.pilot) list.push('the autopilot plays'); return list.join(', ');
   }
-  /** The same as a command takes it: 'patience=0.4,pace=2.1' for --tune, the engine's own under the names it takes there. '' when nothing is moved. */
-  get flags(): string { return Object.entries(this.values).map(([id, v]) => `${id.replace(/^\./, '')}=${neat(v)}`).join(','); }
+  /** The same as a command takes it: 'patience=0.4,pace=2.1' for --tune, the engine's own with their dot only where the game has something of that name. '' when nothing is moved. */
+  get flags(): string { return Object.entries(this.values).map(([id, v]) => `${Object.hasOwn(this.spec.tune ?? {}, id.slice(1)) ? id : id.replace(/^\./, '')}=${neat(v)}`).join(','); }
   /** From outside: `--tune patience=0.4`. The game's own names, and the engine's with or without their dot. */
   from(values: Record<string, string>): void {
     const known = [...Object.keys(this.spec.tune ?? {}), ...OWN.map((o) => o.id)];
     for (const [name, text] of Object.entries(values)) {
       const id = Object.hasOwn(this.spec.tune ?? {}, name) ? name : `.${name.replace(/^\./, '')}`, to = this.limits(id), v = +text; if (!to) { const near = nearest(name, known, 2); fail('--tune', `there is no value called "${name}"`, near.length ? `did you mean ${near.join(' or ')}?` : `there are: ${known.join(', ')}. More of them: tune in game({ ... }).`); }
-      if (!text.trim() || !(v >= to[1] && v <= to[2])) fail('--tune', `${name} is "${text}"`, `give a number from ${to[1]} to ${to[2]}: --tune ${name}=${to[0] ?? to[1]}`); this.values[id] = v;
+      if (!text.trim() || !this.fits(id, v)) fail('--tune', `${name} is "${text}"`, `give a number from ${to[1]} to ${to[2]}: --tune ${name}=${to[0] ?? to[1]}`); this.values[id] = v;
     }
   }
 }
