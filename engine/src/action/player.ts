@@ -623,7 +623,7 @@ export class Player implements PlayerPart {
       if (!placeOf(w, p, this.g.scene)) { letGo(u); continue; } if (!(w instanceof Vector3) && !w.isObject3D) p.y += 1.2;
       const d = Math.hypot(p.x - eye.x, p.z - eye.z), high = Math.abs(p.y - eye.y);
       if (d > u.reach || high > 2.2 || (u.when && !u.when(this))) { letGo(u); continue; }
-      const facing = d < 0.5 || filmed ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // seen from outside nobody has to look at it first: he turns to it
+      const facing = d < (u.weak ? 0.15 : 0.5) || filmed ? 1 : ((p.x - eye.x) * dir.x + (p.z - eye.z) * dir.z) / d; // what lies at his feet he reaches anyhow, but a door at his back is no door before him; seen from outside nobody has to look at it first: he turns to it
       if (facing < 0.55 || (facing < 0.82 && d * Math.sqrt(1 - facing * facing) > this.half(u))) { letGo(u); continue; } // 35 degrees, or a part of it is nearer to the middle: what is not in the picture is not at hand
       // What the eyes are on comes first; people before things; what a house brings along (doors, switches) gives way to everything else.
       const tilt = this.pitch * RAD, to = p.clone().sub(eye).normalize(), on = to.x * dir.x * Math.cos(tilt) + to.y * Math.sin(tilt) + to.z * dir.z * Math.cos(tilt), q = d + (1 - on) * 2.2 - (w.joint ? 0.5 : 0) + (u.weak ? 0.7 + (1 - facing) * 6 : 0); // of two doors the one he stands before, not the nearer one beside it
