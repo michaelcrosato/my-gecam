@@ -27,6 +27,22 @@ describe('every text that a run shows stands in the list for translators', { tim
     } finally { await s.close(); }
   });
 
+  test("the names on TAPE 4's map stay on the sheet in the longest language there is", async () => {
+    const s: any = await Stage.open(path.join(import.meta.dirname, '../games/tape4'), { gpu: soft ? 'swiftshader' : undefined, lang: 'en-XA' });
+    try {
+      await s.call('begin', true, 1); await s.call('advance', 0.2, 0);
+      const { names, off }: { names: string[]; off: string[] } = await s.page.eval(async () => {
+        const { gecam } = globalThis as any, { session } = gecam, { ui } = session.run, note = ui.note.bind(ui), names: string[] = [], off: string[] = [];
+        // The sheet is written as always, and every word the game draws on it is measured as it stands there.
+        ui.note = (text: string, o: any) => note(text, { ...o, draw: (c: any, w: number, h: number) => {
+          const put = c.fillText; c.fillText = (t: string, x: number, y: number, most = Infinity) => { const wide = Math.min(most, c.measureText(t).width), from = c.textAlign === 'right' ? x - wide : x; names.push(t); if (from < -8 || from + wide > w + 8) off.push(`${t}: from ${from.toFixed()} to ${(from + wide).toFixed()} of ${w}`); put(t, x, y, ...(most < Infinity ? [most] : [])); }; o.draw(c, w, h);
+        } });
+        Object.assign(session.state, { found: 4, scene: null }); session.input.bot.press('notes'); await gecam.advance(0.1, 0); for (let i = 0; i < 4; i++) ui.frame(); return { names, off };
+      });
+      assert.ok(['HOUSE', 'creek', 'twigs'].every((n) => names.includes(n)), `nobody has drawn the map: ${names.join()}`); assert.deepEqual(off, []);
+    } finally { await s.close(); }
+  });
+
   for (const [name, way] of Object.entries(TOGETHER)) test(`${name}, played by two`, async () => {
     const s: any = await Stage.open(path.join(import.meta.dirname, '../games', name), { gpu: soft ? 'swiftshader' : undefined, together: way });
     try {
