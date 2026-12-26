@@ -1,7 +1,7 @@
 import type { PerspectiveCamera } from 'three/webgpu';
 import type { Bindable, ComputePass, Gpu } from '../gpu/gpu.ts';
 import type { GBuffer } from '../render/gbuffer.ts';
-import { MATERIAL_WGSL, type MaterialTable } from '../render/materials.ts';
+import { FLAG, MATERIAL_WGSL, type MaterialTable } from '../render/materials.ts';
 import { compose, type Defs } from './compose.ts';
 import { type LampList, MAX_LAMPS } from './lamps.ts';
 import { CLOUDS } from './clouds.ts';
@@ -82,6 +82,7 @@ const PREPARE = /* wgsl */ `
 @group(2) @binding(7) var oAlbedo: texture_storage_2d<rgba8unorm, write>;
 @group(2) @binding(8) var oMotion: texture_storage_2d<rgba32float, write>;
 @group(2) @binding(9) var oEmit: texture_storage_2d<rgba16float, write>;
+#include "material"
 @group(2) @binding(10) var pSurf: texture_2d<u32>;
 @group(2) @binding(12) var photo: texture_2d<f32>;
 @group(2) @binding(13) var veil: texture_2d<f32>;
@@ -112,7 +113,7 @@ fn blot(p: vec2f) -> f32 { let f = fract(p); let u = f * f * (3.0 - 2.0 * f); re
   var s: Surface; let a = textureLoad(nAlbedo, px, 0); s.pos = frame.pos.xyz + P; s.dist = length(P); s.n = n; s.ng = ng; s.rough = a.a; s.metal = g.z; s.mat = m >> 20u;
   // Rain: water darkens what it soaks into and lies in the hollows of anything level, if the sky is open above.
   var col = a.rgb;
-  if (frame.fogDensity > 0.0 && n.y > -0.2 && !traceAny(s.pos + ng * 0.02, normalize(vec3f(0.05, 1.0, 0.03)), 0.0, 200.0, pcg(id.x + id.y * 4096u))) {
+  if (frame.fogDensity > 0.0 && n.y > -0.2 && (mats[s.mat].flags & ${FLAG.dry}u) == 0u && !traceAny(s.pos + ng * 0.02, normalize(vec3f(0.05, 1.0, 0.03)), 0.0, 200.0, pcg(id.x + id.y * 4096u))) {
     let w = frame.fogDensity; let level = smoothstep(0.86, 0.985, ng.y); let q = s.pos.xz; let pool = level * smoothstep(0.56, 0.7, blot(q * 0.55) * 0.65 + blot(q * 2.1) * 0.35 + 0.12 * w) * w;
     col *= mix(1.0, 0.52, w * (0.35 + 0.65 * max(n.y, 0.0))); s.rough = mix(s.rough, mix(0.34, 0.2, level), w * 0.8); s.rough = mix(s.rough, 0.045, pool);
     s.n = normalize(mix(n, mix(n, ng, 0.6), w * level)); s.n = normalize(mix(s.n, ng + vec3f(blot(q * 9.0 + frame.time * 1.7) - 0.5, 0.0, blot(q * 9.0 + 40.0 - frame.time * 1.9) - 0.5) * 0.03, pool)); col = mix(col, col * 0.6, pool);
@@ -207,6 +208,7 @@ export class Lighting {
     files.frame = SKY_MAP + files.frame;
     files.head = files.slim = '#include "tracer"\n#include "frame"\n#include "gsurf"\n#include "surface"';
     files.lite = '#include "common"\n#include "frame"\n#include "gsurf"';
+    files.material = `${MATERIAL_WGSL}\n@group(1) @binding(1) var<storage, read> mats: array<Mat>;`;
     const base: Defs = { CANDIDATES: q.candidates, VIS_INITIAL: q.visInitial, NEIGHBOURS: q.neighbours, RADIUS: q.radius.toFixed(1), MCAP: q.mcap.toFixed(1), GI_DIV: q.giDiv, GI_SPP: q.giSpp, CACHE_N: q.cacheCells, CACHE_KEEP: q.cacheKeep, CACHE_ALPHA: q.cacheAlpha, TAA_ALPHA: q.taaAlpha, MAX_LIGHTS: MAX_LAMPS, VIS_AT: q.cacheCells * 9, GRID_LEARN: false, DIV: 1, SPP: 1, BOUNCES: 7 };
     this.build = (source, defs = {}) => compose({ ...files, extra: source }, 'extra', { ...base, ...defs });
     const make = (key: string, file: string, defs: Defs = {}, constants?: Record<string, number>) => { this.p[key] = this.gpu.pass(key, compose(files, file, { ...base, ...defs }), 'main', constants); };

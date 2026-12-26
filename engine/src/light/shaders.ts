@@ -383,6 +383,12 @@ struct CacheHit { direct: vec3f, indirect: vec3f, n: u32 }
 fn cacheRead(k: CacheKey) -> CacheHit { for (var i = 0u; i < CACHE_PROBE; i++) { let v = cacheVal[k.slot + i]; if (v.w == k.key) { return CacheHit(unpackE5(v.x) / frame.white, unpackE5(v.y) / frame.white, v.z & 0xffffu); } } return CacheHit(vec3f(0.0), vec3f(0.0), 0u); }
 /// Reads the cell; when it is still empty, tries the coarser and finer level so a moving camera never starts from black.
 fn cacheLookup(p: vec3f, n: vec3f) -> CacheHit { let s = cacheSize(p); var h = cacheRead(cacheKey(p, n, s)); if (h.n < 4u) { let c = cacheRead(cacheKey(p, n, s * 2.0)); if (c.n > h.n) { h = c; } else { let f = cacheRead(cacheKey(p, n, s * 0.5)); if (f.n > h.n) { h = f; } } } return h; }
+/// The same without the edges of the cells, for what is seen as sharp as in a mirror: the mean over the width of a cell along the surface. "u" shifts the four looks, 0..1.
+fn cacheSoft(p: vec3f, n: vec3f, u: vec2f) -> CacheHit {
+  let b = basis(n); let s = cacheSize(p); var o = CacheHit(vec3f(0.0), vec3f(0.0), 0u); var w = 0.0;
+  for (var k = 0; k < 4; k++) { let h = cacheLookup(p + (b[0] * (fract(u.x + f32(k & 1) * 0.5) - 0.5) + b[1] * (fract(u.y + f32(k >> 1) * 0.5) - 0.5)) * s, n); if (h.n > 0u) { o.direct += h.direct; o.indirect += h.indirect; o.n = max(o.n, h.n); w += 1.0; } }
+  if (w > 0.0) { o.direct /= w; o.indirect /= w; } return o;
+}
 #if CACHE_WRITE
 fn cacheAdd(k: CacheKey, direct: vec3f, indirect: vec3f) {
   for (var i = 0u; i < CACHE_PROBE; i++) {
@@ -493,7 +499,7 @@ const SPEC_MAX = 0.6;
   if (h.tri == NO_HIT) { L = sky(d) / frame.white; }
   else {
     let q = surfaceAt(h, o, d); t = h.t; let isLamp = isLamp(q);
-    let c = cacheLookup(q.pos, q.n); var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); if (s.rough < 0.06) { for (var k = 0; k < 9; k++) { direct += directAt(q, &seed); } direct *= 0.1; } }
+    let c = cacheSoft(q.pos, q.n, rnd2(&seed)); var direct = c.direct; if (s.rough < 0.2 || c.n < 8u) { direct = directAt(q, &seed); if (s.rough < 0.06) { for (var k = 0; k < 9; k++) { direct += directAt(q, &seed); } direct *= 0.1; } }
     L = q.emit / frame.white * select(1.0, 1.0 - lampShare(s.rough), isLamp) + q.albedo * (direct + c.indirect);
   }
   textureStore(outSpec, px, sane4(vec4f(L * min(1.0, 400.0 / max(luma(L), 1e-6)), t)));
