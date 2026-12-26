@@ -386,7 +386,6 @@ export const OWN: Readonly<Record<string, readonly OwnLine[]>> = {
     ['engine.crash.no_wheels', 'it came down without wheels', 'Why an aircraft was lost.'],
     ['engine.crash.hard', 'it came down too hard, {speed} m/s', 'Why an aircraft was lost; {speed} in metres a second.'],
     ['engine.crash.fast', 'it flew too fast and came apart', 'Why an aircraft was lost.'],
-    ['engine.crash.apart', 'it came apart', 'Why an aircraft was lost, where nobody knows more: another player has said it.'],
     ['engine.crash.pulled', 'it was pulled about until it came apart', 'Why an aircraft was lost: turns that were too hard.'],
     ['engine.crash.apart', 'it came apart', 'Why an aircraft was lost, when nothing more is known.'],
   ],
