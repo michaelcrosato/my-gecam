@@ -56,6 +56,8 @@ export class Ground implements HeightSource {
   private wild: Float64Array | null = null;
   /** For each neighbour: metres from the middle of every block of cells to his yard. */
   private about = new Map<Claimed, Float32Array>();
+  /** Which corners lie beside a yard: whoever works out the heights knows it for nothing, asking a road once more costs as much as the heights did. */
+  private by: Uint8Array | null = null;
 
   constructor(o: GroundOptions) {
     this.o = o; const n = (o.cells ?? 512) + 1, at = o.at ?? [0, 0]; this.cell = o.size / (n - 1); this.H = new Float32Array(n * n);
@@ -90,9 +92,10 @@ export class Ground implements HeightSource {
     this.toP.fill(8); this.toS.fill(8); this.op.fill(-8); this.wa.fill(-1e9); this.lines.length = 0; this.low0 = Infinity; this.high0 = -Infinity;
     if (!this.wild) { const w = (this.wild = new Float64Array(n * n)); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) w[j * n + i] = o.shape(this.x0 + i * c, this.z0 + j * c, true); }
     // Block by block, for most of them lie far from every yard and stay as they are.
+    const by = (this.by = others.length ? new Uint8Array(n * n) : null);
     for (let v = 0; v < nb; v++) for (let a = 0; a < nb; a++) {
-      const i1 = a === nb - 1 ? n : a * 16 + 16, j1 = v === nb - 1 ? n : v * 16 + 16, near = others.filter((q) => !this.far(q, this.x0 + (a * 16 + 8) * c, this.z0 + (v * 16 + 8) * c, q.country ? 90 : 15));
-      for (let j = v * 16; j < j1; j++) for (let i = a * 16; i < i1; i++) { const k = j * n + i; h[k] = near.length ? this.yielding(this.x0 + i * c, this.z0 + j * c, this.wild[k], near) : this.wild[k]; }
+      const i1 = a === nb - 1 ? n : a * 16 + 16, j1 = v === nb - 1 ? n : v * 16 + 16, near = others.filter((q) => !this.far(q, this.x0 + (a * 16 + 8) * c, this.z0 + (v * 16 + 8) * c, q.country ? 90 : 20));
+      for (let j = v * 16; j < j1; j++) for (let i = a * 16; i < i1; i++) { const k = j * n + i, x = this.x0 + i * c, z = this.z0 + j * c; if (!near.length) { h[k] = this.wild[k]; continue; } h[k] = this.yielding(x, z, this.wild[k], near); by![k] = +(this.toYard(x, z, 20) < 20); }
     }
     for (const q of o.clearings ?? []) this.each(q.at, q.radius + 8, (k, d, x, z) => {
       const edge = q.radius * (1 + 0.16 * noise2(x * 0.35 + 3, z * 0.35)) - d;
@@ -203,8 +206,8 @@ export class Ground implements HeightSource {
    * normals from the full grid, uv = metres from the corner.
    */
   mesh(fine = 0.03, coarse = 0.3): { position: Float32Array; normal: Float32Array; uv: Float32Array; index: Uint32Array } {
-    const n = this.nx, t = n - 1, h = this.h, s = this.cell, X = this.x0, Z = this.z0, err = new Float32Array(n * n), half = this.o.inner, cx = X + (t * s) / 2, cz = Z + (t * s) / 2, { beside } = this.o;
-    const allowed = (i: number, j: number): number => { const x = X + i * s, z = Z + j * s, d = Math.max(Math.abs(x - cx), Math.abs(z - cz)) - half, wide = mix(fine, coarse, smooth(-2, 30, d)); return beside && this.toYard(x, z, 20) < 20 ? Math.min(wide, 0.025) : wide; }; // beside a yard the drawn land must not poke through it
+    const n = this.nx, t = n - 1, h = this.h, s = this.cell, X = this.x0, Z = this.z0, err = new Float32Array(n * n), half = this.o.inner, cx = X + (t * s) / 2, cz = Z + (t * s) / 2, { by } = this;
+    const allowed = (i: number, j: number): number => { const x = X + i * s, z = Z + j * s, d = Math.max(Math.abs(x - cx), Math.abs(z - cz)) - half, wide = mix(fine, coarse, smooth(-2, 30, d)); return by && by[j * n + i] ? Math.min(wide, 0.025) : wide; }; // beside a yard the drawn land must not poke through it
     // How far the ground is from the middle of every line that could be left whole, in shares of what is allowed there; never less than that of the lines inside the two triangles on it.
     // From the smallest up: first the sides of all squares of a size, then the diagonal that each is cut along. It leads to the middle of the square of which this one is a quarter.
     const miss = (i: number, j: number, a: number, b: number): number => Math.abs((h[a] + h[b]) / 2 - h[j * n + i]) / allowed(i, j);

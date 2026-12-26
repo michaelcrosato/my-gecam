@@ -194,7 +194,7 @@ export function forest(g: Game, opts: ForestOptions = {}): Forest {
     if (ground.o.beside!.claims().some((c) => c.owner !== root)) {
       const rank = [0, 1, 2].map((i) => small('tuft', [{ parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.62, count: 5, spread: 0.55 }), far: 24 }, { parts: tuft(W.tuft, seed + 50 + i, leaves.layer, { size: 0.8, count: 2, spread: 0.4, planes: 2 }), far: 90 }], 1.1)), shrubs = W.bush ? [0, 1, 2].map((i) => small('bush', [{ parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 0.95, count: 5, spread: 0.5, planes: 2, sway: 0.6 }), far: 24 }, { parts: tuft(W.shrub, seed + 60 + i, leaves.layer, { size: 1.2, count: 3, spread: 0.4, planes: 2 }), far: 110 }], 1.5, 0.5)) : [];
       yield* each(2.8, total, (x, z, v) => {
-        const e = ground.seam(x, z); if (e < -4.5 || e > 12) return; const like = smooth(-4.5, -2, e) * smooth(12, 3, e) * (0.7 + 0.6 * v), bush = shrubs.length > 0 && e > -1 && q.next() < 0.055; if (q.next() > like || filled(x, z, bush ? 0.6 : 0.15) || ground.read(ground.toPath, x, z) < (bush ? 1.3 : 0.7) || (bush && !room.free(x, z, 0.6))) return;
+        const e = ground.seam(x, z, 12); if (e < -4.5 || e > 12) return; const like = smooth(-4.5, -2, e) * smooth(12, 3, e) * (0.7 + 0.6 * v), bush = shrubs.length > 0 && e > -1 && q.next() < 0.055; if (q.next() > like || filled(x, z, bush ? 0.6 : 0.15) || ground.read(ground.toPath, x, z) < (bush ? 1.3 : 0.7) || (bush && !room.free(x, z, 0.6))) return;
         // The meadow may lie over the wood's own ground there.
         flora.add({ kind: q.pick(bush ? shrubs : rank), x, y: Math.max(ground.y(x, z), g.world.ground(x, z).y) - 0.02, z, turn: q.range(0, 6.28), size: q.range(0.6, 1.3), tint: q.range(0.75, 1.1) });
       });
