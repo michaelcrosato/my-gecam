@@ -35,10 +35,14 @@ export function abide(g: Game, name: string, root: Object3D, work: Work, order =
   }, order); g.engine.grown?.();
 }
 
-const lists = new WeakMap<object, Set<(camera: PerspectiveCamera) => void>>();
+type Look = (camera: PerspectiveCamera) => void;
+const lists = new WeakMap<object, Set<Look>>();
+/** The one function that hangs on a scene. Made here, apart from whoever asks first: it would keep everything of his otherwise, and with it his whole run, for as long as anybody remembers the scene. */
+function listOf(scene: any): Set<Look> {
+  const had = lists.get(scene); if (had) return had; const all = new Set<Look>(), was = scene.onBeforeRender; lists.set(scene, all);
+  scene.onBeforeRender = (...a: any[]) => { was?.apply(scene, a); if (a[2].layers.mask & 1) for (const f of all) f(a[2]); }; return all;
+}
 /** Calls `look` before each camera draws, for as long as `home` can be seen. Returns how to stop that. */
-export function drawn(g: Game, home: Object3D, look: (camera: PerspectiveCamera) => void): () => void {
-  const scene = g.scene as any; let l = lists.get(scene);
-  if (!l) { const all = (l = new Set()), was = scene.onBeforeRender; lists.set(scene, all); scene.onBeforeRender = (...a: any[]) => { was?.apply(scene, a); if (a[2].layers.mask & 1) for (const f of all) f(a[2]); }; }
-  const f = (c: PerspectiveCamera) => { if (presence(home) === 'seen') look(c); }; l.add(f); return () => { l!.delete(f); };
+export function drawn(g: Game, home: Object3D, look: Look): () => void {
+  const l = listOf(g.scene), f: Look = (c) => { if (presence(home) === 'seen') look(c); }; l.add(f); return () => { l.delete(f); };
 }
