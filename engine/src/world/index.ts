@@ -18,6 +18,13 @@ const UP = new Vector3(0, 1, 0), DOWN = new Vector3(0, -1, 0);
 const raw = { t: 0, tri: 0, nx: 0, ny: 0, nz: 0 };
 const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3(), b = new Vector3(), s = new Vector3(), q = new Vector3(), tri = [new Vector3(), new Vector3(), new Vector3()];
 
+let met = false; const meets = (): void => { met = true; };
+/** Does the box of any of its triangles touch this one? */
+function touches(s: Solid, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+  const b = within.set(o.set(x0, y0, z0), d.set(x1, y1, z1)).applyMatrix4(s.toLocal); met = false; s.mesh.touching(b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z, meets); return met;
+}
+const within = new Box3();
+
 /** Ground, walls, rays, walking and falling. Everything added here is lit and filmed, and solid unless told otherwise. */
 export class World implements WorldPart {
   readonly hittables = new Set<Hittable>();
@@ -186,6 +193,20 @@ export class World implements WorldPart {
   sees(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
     const dir = to.clone().sub(from), l = dir.length();
     return l < 0.05 || !this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore);
+  }
+
+  /**
+   * Is there surely nothing solid in this box? Then no ray inside it needs to be sent: a search for a way through open ground asks this once where it would send eighty rays. `false`
+   * says nothing: only rays can tell then.
+   */
+  free(x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
+    const t = this.tree(), st = this.stack; let sp = 0;
+    if (t) for (st[sp++] = 0; sp; ) {
+      const k = st[--sp], z = k * 8, f = t.f32; if (f[z] > x1 || f[z + 4] < x0 || f[z + 1] > y1 || f[z + 5] < y0 || f[z + 2] > z1 || f[z + 6] < z0) continue;
+      const first = t.u32[z + 3], count = t.u32[z + 7]; if (!count) { st[sp++] = first; st[sp++] = first + 1; } else for (let i = 0; i < count; i++) if (touches(this.solids[t.order[first + i]], x0, y0, z0, x1, y1, z1)) return false;
+    }
+    for (const m of this.moving) if (m.box.min.x <= x1 && m.box.max.x >= x0 && m.box.min.y <= y1 && m.box.max.y >= y0 && m.box.min.z <= z1 && m.box.max.z >= z0 && touches(m, x0, y0, z0, x1, y1, z1)) return false;
+    return true;
   }
 
   /** Is anything between two places that is solid and can move: a car, a door? */
