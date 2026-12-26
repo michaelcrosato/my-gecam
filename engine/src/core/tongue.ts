@@ -171,7 +171,7 @@ export class Tongue {
     if ('list' in what) return what.list.map((w) => this.value(w, this.lang)).join(/^(?:zh|ja)\b/.test(this.lang) ? '\u3001' : /^(?:ar|fa|ur|ps|sd|ug|ckb)\b/.test(this.lang) ? '\u060c ' : ', '); // no "and": the English has none
     const { id, values } = what, fake = FAKES.includes(this.lang), theirs = own(this.table, id), done = usable(theirs), lang = done ? this.lang : this.own, line = done ? theirs : own(this.source.lines, id); if (!usable(line)) return id;
     let t = typeof line === 'string' ? line : pickForm(line, Number(values['count'] ?? 0), lang); if (fake) t = disguise(this.lang, t, own(this.source.max, id));
-    const put = (tag: string, k: string): string => (Object.hasOwn(values, k) ? this.value(values[k]!, lang) : tag);
+    const put = (tag: string, k: string): string => (!Object.hasOwn(values, k) ? tag : k === 'number' ? String(values[k]) : this.value(values[k]!, lang)); // "No. {number}" counts nothing
     t = this.dir === 'rtl' ? t.replace(FIGURES, (run) => { const v = run.replace(BLANK, put); return v === run ? run : `\u2068${v}\u2069`; }) : t.replace(BLANK, put); // set apart, so that a Latin name or a number cannot scramble the sentence round it
     if (what.worn) { if (what.worn !== 'stop') t = t.replace(/\p{L}/u, (c) => this.upper(c)); if (what.worn !== 'capital' && !/\p{Sentence_Terminal}$/u.test(t)) t += BROAD.test(t.at(-1) ?? '') ? '\u3002' : '.'; }
     return ours(!done && !fake && this.dir === 'rtl' && !RTL.test(this.own) ? `\u2068${t}\u2069` : t); // an English line in the middle of Arabic keeps its order

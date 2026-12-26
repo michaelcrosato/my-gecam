@@ -337,7 +337,7 @@ const OTHERS = `
 :is(.network,#stage[data-style=network] .attract).plain :is(h1,p,li,b,i){font-family:"Helvetica Neue Condensed","Arial Narrow",Arial,sans-serif;font-weight:700}
 #stage:is(:lang(ar),:lang(fa),:lang(ur),:lang(hi),:lang(mr),:lang(ne),:lang(bn),:lang(ta),:lang(te),:lang(th),:lang(my),:lang(km),:lang(lo)) *{letter-spacing:0!important}
 #stage[data-shape=portrait] .title-menu .menu-list:has([data-id=language]){grid-template-columns:repeat(2,minmax(0,1fr))}
-#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language]) .menu-item:not(:first-child){min-height:44px}
+#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language]) .menu-item{min-height:44px}#stage[data-shape=landscape] .title-menu .menu-list:has([data-id=language]) .menu-item:first-child{min-height:68px}
 #stage[data-words=told][data-shape=portrait] .title-menu .menu-list:not(:has([data-id=language])){grid-template-columns:repeat(3,minmax(0,1fr))}
 #stage[data-words=told]:is([data-shape=portrait],[data-shape=landscape]) .foot .menu-label{flex:0 1 auto;min-width:0;white-space:normal;overflow-wrap:anywhere;text-align:center;line-height:1.15}
 #stage[data-words=told] .menu-label{white-space:normal;overflow-wrap:anywhere}

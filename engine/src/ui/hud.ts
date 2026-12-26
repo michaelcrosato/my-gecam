@@ -287,7 +287,7 @@ export class Hud {
     const l = this.leaf; if (!l) return;
     l.at = at; l.of = of;
     const { input } = this, { device } = input, key = device === 'touch' ? glyph('tap') : spoken(input, device === 'kbm' && this.usual ? '{interact}' : '{uiAccept}');
-    l.el.firstElementChild!.innerHTML = `${key}<span>${escape(show('engine', at < of ? 'Next sheet' : 'Put it away'))}</span>${of > 1 ? `<i>${at} / ${of}</i>` : ''}`;
+    l.el.firstElementChild!.innerHTML = `${key}<span>${escape(show('engine', at < of ? 'Next sheet' : 'Put it away'))}</span>${of > 1 ? `<i dir="ltr">${at} / ${of}</i>` : ''}`;
   }
   /** Somebody speaks while a sheet is up: the line shrinks to the button alone and makes room for the words. */
   set brief(on: boolean) { this.stage.dataset['says'] = on ? 'yes' : 'no'; }

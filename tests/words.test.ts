@@ -69,6 +69,7 @@ describe('a text finds its line', () => {
 
 describe('numbers, plurals, directions', () => {
   test('each language chooses its own form', () => { const t = speaks('ru'); for (const [n, form] of [[1, 'one'], [3, 'few'], [5, 'many'], [21, 'one'], [0, 'zero']] as const) assert.match(t.show('goal', t.line(REELS, { count: n })), new RegExp(`^ru\\.${form}<${n || 'Nothing'} `), String(n)); });
+  test('what is a number and counts nothing stays as it is: No. 12345', () => { const t = speaks('en-XA', { lines: J({ ...LINES, lines: { a: 'No. {number}', b: '{count} reels' } }) }); assert.match(t.show('who', 'No. 12345'), /12345/); assert.match(t.show('goal', '12345 reels'), /12,345/); });
   test('numbers are written the player\'s way, years and codes as they are', () => { const t = speaks('de'); assert.equal(t.show('end_line', 'Top speed 12345 km/h'), 'de<Top speed 12.345 km/h>'); assert.equal(t.show('end_line', 'Top speed 12.5 km/h'), 'de<Top speed 12,5 km/h>'); assert.equal(t.show('end_line', 'Top speed 1994 km/h'), 'de<Top speed 1994 km/h>'); assert.equal(t.show('end_line', 'Top speed 007 km/h'), 'de<Top speed 007 km/h>'); });
   test('a clock is the player\'s, months and days too; in English they are what the tape always showed', () => {
     const en = new Tongue(), de = speaks('de'); assert.deepEqual([0, 5, 725, 995, 1439, 1441].map((m) => en.clock(m)), ['12:00 AM', '12:05 AM', '12:05 PM', '4:35 PM', '11:59 PM', '12:01 AM']); assert.equal(de.show('write', de.clock(995)), '16:35'); assert.equal(en.show('write', en.clock(995)), '4:35 PM');
