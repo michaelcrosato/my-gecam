@@ -366,6 +366,8 @@ export default game({
       g.player.warp(at, facing);
     };
     const debbie = (text: string) => g.sound.speak(text, reporter);
+    /** Behind the scenes: waits until nobody can see these places, but not for ever. */
+    const unseen = (...at: THREE.Vector3[]) => { const t = g.time; return () => g.time - t > 6 || at.every((p) => !g.cam.maySee(p.clone().setY(p.y + 1))); };
 
     g.run(function* () {
       g.cam.cut(() => g.cam.film(dale, { style: 'documentary', side: 'front', distance: 2.6 }));
@@ -441,6 +443,7 @@ export default game({
         if (t.id === 'boombox_silver') { const tape = g.sound.play('creature_howl', { at: t.thing!, gain: 1 }); g.ui.goal('Something answered the mating call. Go and look'); void tape; }
         else if (t.id === 'bucket_bait') { g.sound.play('impact_metal', { at: t.thing!, gain: 1.4 }); g.ui.goal('Something is at the apples. Go and look'); }
         else { g.sound.play('branch_snap', { at: t.thing!, gain: 1.4 }); g.ui.goal('Something is at Gary. Go and look'); }
+        if (t.id !== 'boombox_silver') yield unseen(t.point, ...(t.id === 'bucket_bait' ? [norm.position] : []));
         if (t.id === 'bucket_bait') { norm.position.copy(g.world.point([t.at[0] - 0.9, t.at[1] - 0.5])); norm.stop(); norm.face(t.thing!); norm.act('crouch_talk', { loop: true }); }
         if (t.id === 'garden_gnome') { g.world.remove(t.thing!); t.thing = g.props.add('stone_cairn', { at: t.at }); }
         yield () => t.point.distanceTo(g.player.position) < 3.4 && !s.busy;
@@ -465,10 +468,11 @@ export default game({
     }
 
     function* finale() {
-      s.finale = true; s.minutes = Math.max(s.minutes, 18 * 60 + 53); g.log('finale'); s.ape?.leave(); foot.peace(); s.ape = null; g.sound.music(null);
+      s.finale = true; s.minutes = Math.max(s.minutes, 18 * 60 + 53); g.log('finale'); s.ape?.leave(); g.sound.music(null);
+      const way: XZ[] = [[0.6, -56], [1.6, -62]]; yield unseen(foot.position, ...[...way, DEN].map((at) => g.world.point(at))); foot.peace(); s.ape = null;
       const ring: THREE.Object3D[] = [];
       for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, at: XZ = [DEN[0] + Math.sin(a) * 2.3, DEN[1] + Math.cos(a) * 2.3]; ring.push(g.props.add('garden_gnome', { at, facing: DEN })); }
-      const trail = ([[0.6, -56], [1.6, -62]] as XZ[]).map((at) => g.props.add('garden_gnome', { at, facing: 180 })); s.gnomes = [...ring, ...trail];
+      const trail = way.map((at) => g.props.add('garden_gnome', { at, facing: 180 })); s.gnomes = [...ring, ...trail];
       foot.position.copy(g.world.point([DEN[0], DEN[1] - 3.6])); foot.stop(); foot.heading = 180; foot.crouch = true;
       const lamp = g.light.lamp({ kind: 'bulb', lm: 420, kelvin: 2500, at: [DEN[0] - 3.4, 1.2 + woodsY(DEN), DEN[1] - 1.6], bare: true }); lamp.flicker = 0.12;
       g.props.add('lantern_kerosene', { at: [DEN[0] - 3.4, DEN[1] - 1.6] });

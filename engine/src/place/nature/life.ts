@@ -71,7 +71,8 @@ export class Life {
       if (t.length) { this.rest = this.g.rng.range(50, 130); this.scare(this.g.rng.pick(t).position); }
     }
     for (const b of this.birds) { if ((b.wait -= dt) > 0) continue; b.at.addScaledVector(b.v, dt); b.v.y += (2.2 - b.v.y) * dt * 0.6; b.v.x += Math.sin(this.clock * 2 + b.phase) * dt * 3; b.v.z += Math.cos(this.clock * 1.7 + b.phase) * dt * 3; }
-    if (this.birds.length && this.birds.every((b) => b.wait <= 0 && b.at.distanceTo(this.g.cam.position) > 85)) { this.birds.length = 0; if (this.flock) { for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); this.flock.instanceMatrix.needsUpdate = true; } }
+    // Far off they are gone, but not while somebody may be looking after them.
+    if (this.birds.length && this.birds.every((b) => { const d = b.at.distanceTo(this.g.cam.position); return b.wait <= 0 && d > 85 && (d > 240 || !this.g.cam.maySee?.(b.at, { seen: false })); })) { this.birds.length = 0; if (this.flock) { for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); this.flock.instanceMatrix.needsUpdate = true; } }
     if (this.drift) {
       const w = this.g.sky.wind, a = (w.heading * Math.PI) / 180, sx = Math.sin(a) * w.speed * 0.22, sz = -Math.cos(a) * w.speed * 0.22;
       for (const l of this.leaf) { l.angle += l.rate * dt; const k = this.clock * 1.6 + l.phase; l.at.x += (sx + Math.sin(k) * 0.55) * dt; l.at.z += (sz + Math.cos(k * 0.8) * 0.55) * dt; l.at.y -= (0.75 + 0.35 * Math.sin(k * 1.3)) * dt; }

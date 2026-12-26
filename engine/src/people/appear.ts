@@ -64,7 +64,7 @@ export class Appearance extends Lurker {
   protected override frighten(): void {}
   /** Not he sees it, but the picture. */
   protected override lens(out: Vector3): Vector3 { return out.copy(this.g.engine.eye.position); }
-  protected override framed(q: Vector3, e: Vector3): boolean { const cam = this.g.cam as any; return (typeof cam?.inFrame === 'function' ? !!cam.inFrame(q, { seen: false }) : true) && this.through(e, q); }
+  protected override framed(q: Vector3, e: Vector3, any = false): boolean { const cam = this.g.cam as any, ask = any ? 'maySee' : 'inFrame'; return (typeof cam?.[ask] === 'function' ? !!cam[ask](q, { seen: false }) : true) && this.through(e, q); }
   /**
    * Curtains are drawn but not solid, so they are looked at with the eyes of the ray tracer. Once, when the places are named: what hangs there keeps still, and the trees it
    * asks are those of the last picture, so whoever asked again during the game would have a filmed run go another way than one that nobody films.
@@ -82,24 +82,24 @@ export class Appearance extends Lurker {
       const pane = W.ray(a.set(p.x, p.y + y, p.z), dir, 1.6, { people: false }), deep = pane ? pane.distance : 0.6; for (let d = Math.max(0.05, deep - 0.28); d < deep - 0.05; d += 0.02) if (w.clear?.(b.set(p.x + fx * d - fz * 0.1, p.y + y, p.z + fz * d + fx * 0.1), c.set(p.x + fx * d + fz * 0.1, p.y + y, p.z + fz * d - fx * 0.1), 0) === false) return true; return false; });
     return { at: q, facing, net, stands };
   }
-  /** Which way the lens looks, degrees, and half of what it takes in. */
-  private view(): [number, number] { const q = (this.g.engine.eye as any).quaternion, f = q ? dir.set(0, 0, -1).applyQuaternion(q) : null; return [f ? Math.atan2(f.x, -f.z) / RAD : ((this.who as any).heading ?? 0), ((this.g.cam as any)?.fov ?? 48) / 2]; }
+  /** Which way the lens looks, degrees, half of what it takes in, and half of what the widest window shows. */
+  private view(): [number, number, number] { const q = (this.g.engine.eye as any).quaternion, f = q ? dir.set(0, 0, -1).applyQuaternion(q) : null; return [f ? Math.atan2(f.x, -f.z) / RAD : ((this.who as any).heading ?? 0), ((this.g.cam as any)?.fov ?? 48) / 2, Math.atan((this.g.cam as any)?.most?.x ?? 0.8) / RAD]; }
   /** Metres to him, or to the lens, whichever is nearer. */
   private get gap(): number { return Math.min(this.far, flat(this.p.position, this.g.engine.eye.position)); }
 
   step(dt: number): void {
     const p = this.p; if (this.done || p.helpless || p.riding) return; this.looks(dt); this.searchOn();
     if (this.state === 'away') {
-      if ((this.left -= dt) > 0 || this.job) return; this.job = this.find(); this.then = (h) => { if (!h || !this.unlit(h.at)) { this.left = 1; return; } this.stand(h.at); this.place = h; this.state = 'waits'; this.left = 10; this.shown = this.stood = 0; this.met = this.runs = false; this.unseen = 1; p.lookAt(this.people.camera); }; return;
+      if ((this.left -= dt) > 0 || this.job) return; this.job = this.find(); this.then = (h) => { if (!h || !this.unlit(h.at)) { this.left = 1; return; } this.stand(h.at); this.place = h; this.state = 'waits'; this.left = 10; this.shown = this.stood = 0; this.met = this.runs = false; this.unseen = this.alone = 1; p.lookAt(this.people.camera); }; return;
     }
     this.stood += dt; if (this.seen && this.plain()) this.shown += dt; else if (!this.met && this.unseen > 0.5) this.shown = 0; const close = this.gap < this.shy;
     if (this.state === 'waits') { // there, but nobody has seen it yet: steps out from behind its cover, or stands where he will look next
       if (this.shown > 0.5) { this.state = 'shows'; this.left = this.o.seconds; this.met = true; this.count++; this.tell('seen'); return; }
       if (this.place!.out && !this.trip && this.stood > 0.4) this.trip = p.goTo(this.place!.out, { speed: 1.1, near: 0.08 }); if (!this.trip || this.trip.done) this.turn();
-      if (((this.left -= dt) < 0 || close) && this.unseen > 0.4) this.away(p.rng.range(2, 5)); if (!close || this.hidden) return; this.state = 'goes'; this.trip = null; this.pause = 0;
+      if (((this.left -= dt) < 0 || close) && this.alone > 0.4 && this.unlit(p.position)) this.away(p.rng.range(2, 5)); if (!close || this.hidden) return; this.state = 'goes'; this.trip = null; this.pause = 0;
     }
-    // Looked away: it is gone. Only whoever has hardly seen it yet may look twice.
-    if (this.unseen > (this.shown < 2 && !close ? 2 : 0.4)) { const met = this.met; this.met = false; this.away(this.count >= this.o.times ? Infinity : this.rest ?? this.o.every * p.rng.range(0.65, 1.35)); this.rest = null; if (met) this.tell('gone'); return; }
+    // Looked away, so far that no window shows it any more: it is gone. Only whoever has hardly seen it yet may look twice.
+    if (this.alone > (this.shown < 2 && !close ? 2 : 0.4) && this.unlit(p.position)) { const met = this.met; this.met = false; this.away(this.count >= this.o.times ? Infinity : this.rest ?? this.o.every * p.rng.range(0.65, 1.35)); this.rest = null; if (met) this.tell('gone'); return; }
     if (this.state === 'shows') { if (!this.trip || this.trip.done) this.turn(); if ((this.left -= dt) >= 0 && !close) return; this.state = 'goes'; this.trip = null; this.pause = 0; }
     // Somebody comes: it runs, and the first moment nobody sees it it is gone.
     if (close && !this.runs) { this.runs = true; this.trip = null; this.pause = 0; } if ((this.trip && !this.trip.done) || (this.pause -= dt) > 0) return; const e = this.lens(new Vector3()); p.lookAt(null);
@@ -124,10 +124,10 @@ export class Appearance extends Lurker {
     for (const k of [0.8, 1.2, 1.7, 2.4]) for (const s of [first, -first]) { const g = W.ground(q.x + x * s * k, q.z + z * s * k, q.y + 0.6), to = new Vector3(q.x + x * s * k, g.y, q.z + z * s * k); if (!g.none && Math.abs(g.y - q.y) < 0.5 && this.roomy(to) && W.sees(a.set(q.x, q.y + 0.9, q.z), b.set(to.x, to.y + 0.9, to.z)) && this.covered(to)) return to; }
     return null;
   }
-  /** Would nobody see it come into being there? */
+  /** Would nobody see it come into being there, or go? Asked at that very moment: the lens may just be turning that way. */
   private unlit(q: Vector3): boolean { return this.covered(q) || !this.touches(q); }
-  /** Is any of a body that stands there in the picture? */
-  private touches(q: Vector3): boolean { const e = this.lens(new Vector3()); return [0.3, 1.1, 1.9].some((y) => this.framed(b.set(q.x, q.y + y, q.z), e)); }
+  /** Is any of a body that stands there in anybody's picture? */
+  private touches(q: Vector3): boolean { const e = this.lens(new Vector3()); return [0.3, 1.1, 1.9].some((y) => this.framed(b.set(q.x, q.y + y, q.z), e, true)); }
 
   /** Is it as far from him as it is to be? In the dark it comes as near as a torch reaches. Then `shy` says how near is too near. */
   private fits(q: Vector3, far: number): boolean {
@@ -136,7 +136,7 @@ export class Appearance extends Lurker {
   }
   /** Where it can stand: half behind something in the picture; or beside the picture, in the open, where the lens will turn sooner or later. */
   private *find(): Generator<undefined, Hide | null> {
-    const W = this.g.world, r = this.p.rng, o = this.o, me = this.at(new Vector3()), e = this.lens(new Vector3()), [yaw, wide] = this.view(), night = this.g.sky.night, half = night ? Math.min(wide, 15) : wide, v = (this.who as any).velocity, on = new Vector3(e.x + (v?.x ?? 0) * 2.5, e.y, e.z + (v?.z ?? 0) * 2.5), list: { h: Hide; s: number; x: number; z: number; open: boolean }[] = [];
+    const W = this.g.world, r = this.p.rng, o = this.o, me = this.at(new Vector3()), e = this.lens(new Vector3()), [yaw, wide, out] = this.view(), night = this.g.sky.night, half = night ? Math.min(wide, 15) : wide, v = (this.who as any).velocity, on = new Vector3(e.x + (v?.x ?? 0) * 2.5, e.y, e.z + (v?.z ?? 0) * 2.5), list: { h: Hide; s: number; x: number; z: number; open: boolean }[] = [];
     if (this.spots) {
       const first = r.int(0, this.spots.length - 1); for (let i = 0; i < this.spots.length; i++) {
         yield; const w = this.spots[(first + i) % this.spots.length]; let q = w.at; const far = flat(q, me); if (!this.fits(q, far) || flat(q, e) < 2.5) continue;
@@ -146,7 +146,7 @@ export class Appearance extends Lurker {
     }
     const least = night ? Math.min(o.from, 6) : o.from;
     for (let i = 0; i < 48; i++) {
-      if (i % 8 === 7) yield; const inside = i < 30, angle = yaw + (inside ? ((i - 14.5) / 14.5) * half * 0.85 : (i % 2 ? 1 : -1) * (wide + r.range(6, 50))), x = Math.sin(angle * RAD), z = -Math.cos(angle * RAD), d = night && r.chance(0.7) ? r.range(least, Math.min(o.to, 13)) : r.range(o.from, o.to);
+      if (i % 8 === 7) yield; const inside = i < 30, angle = yaw + (inside ? ((i - 14.5) / 14.5) * half * 0.85 : (i % 2 ? 1 : -1) * (out + r.range(3, 45))), x = Math.sin(angle * RAD), z = -Math.cos(angle * RAD), d = night && r.chance(0.7) ? r.range(least, Math.min(o.to, 13)) : r.range(o.from, o.to);
       if (inside) { // rather not in the very middle, and still in the picture when he has walked on
         const at = this.behind(e, x, z, o.to + 4, me.y); if (!at) continue; const far = flat(at, me); if (flat(at, e) < least * 0.75 || !this.fits(at, far)) continue;
         list.push({ h: { at, out: null, far }, x, z, open: false, s: Math.abs(Math.abs(wrap(angle - yaw)) / half - 0.45) * 3 + r.range(0, 3) + (Math.abs(wrap(toward(on, at) - yaw)) > half * 0.8 || flat(on, at) < least * 0.75 ? 5 : 0) }); continue;
