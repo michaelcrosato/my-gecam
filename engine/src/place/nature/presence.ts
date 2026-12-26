@@ -1,5 +1,6 @@
 import type { Object3D, PerspectiveCamera } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
+import { atOnce } from '../../core/aside.ts';
 
 /** Does it hang in the scene, and can it be seen there: is nothing above it hidden? */
 export function presence(o: Object3D | null): 'seen' | 'hidden' | 'gone' {
@@ -8,8 +9,8 @@ export function presence(o: Object3D | null): 'seen' | 'hidden' | 'gone' {
   return 'gone';
 }
 
-/** The work of a place: `begin` once on the first step of the game, `step` and `frame` while it can be seen, `end` when it is over. */
-export interface Work { begin?(): void; step?(dt: number): void; frame?(dt: number): void; end(): void }
+/** The work of a place: `begin` once on the first step of the game, in slices where it stops at a `yield`; `step` and `frame` while it can be seen, `end` when it is over. */
+export interface Work { begin?(): unknown; step?(dt: number): void; frame?(dt: number): void; end(): void }
 
 /**
  * A place lives as long as its object does. Hidden (`object.visible = false`) it rests: nothing rustles, falls or holds anybody. Taken
@@ -18,8 +19,10 @@ export interface Work { begin?(): void; step?(dt: number): void; frame?(dt: numb
 export function abide(g: Game, name: string, root: Object3D, work: Work, order = -1): void {
   let w: Work | null = work, at: Object3D | null = root, begun = false;
   const end = () => { const was = w; w = at = null; was?.end(); }, here = (): boolean => { const p = presence(at); if (p === 'gone') end(); return p === 'seen'; };
+  function* once(): Generator<unknown, void, void> { if (begun || !w) return; here(); if (!w) return; begun = true; const r = w.begin?.() as Generator | undefined; if (typeof r?.next === 'function') yield* r; }
   g.engine.use(name, {
-    step(dt: number) { if (!w) return; const seen = here(); if (w && !begun) { begun = true; w.begin?.(); } if (seen) w?.step?.(dt); },
+    once,
+    step(dt: number) { if (!w) return; const seen = here(); if (!begun) atOnce(once()); if (seen) w?.step?.(dt); },
     frame(dt: number) { if (w && here()) w.frame?.(dt); },
     end,
   }, order);
