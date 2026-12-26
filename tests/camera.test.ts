@@ -83,6 +83,10 @@ describe('whoever works the camera by hand', () => {
   test('against a bright sky he opens a little, not so far that the sky is lost', () => {
     const sky = (x: number, y: number) => (onFace(x, y) ? 400 : 9000), a = settle('betacam', sky).exposure, b = settle('betacam', sky, { spot: face }).exposure; assert.ok(b / a > 1.3 && b / a < 1.75, `${(b / a).toFixed(2)} times`);
   });
+  test('set up in a car the camera leaves a night darker than by hand, darker where there are no lamps, and never black; a day is a day', () => {
+    const by = (light: number, outlook: boolean): number => { const e = new Electronics(MODELS.hi8); e.outlook = outlook; return settle('hi8', () => light, { e }).exposure; }, less = (light: number): number => Math.log2(by(light, false) / by(light, true));
+    assert.ok(Math.abs(less(3000)) < 0.05, `by day ${less(3000).toFixed(2)} stops less`); const city = less(1.5), wood = less(0.4); assert.ok(city > 0.3 && city < 1.8, `in a street ${city.toFixed(2)} stops less`); assert.ok(by(0.4, true) > by(1.5, true) * 1.2, 'it still opens further where it is darker'); assert.ok(wood < 2.2, `where nothing shines ${wood.toFixed(2)} stops less`);
+  });
   test('in the open by day he leaves the filter alone, however golden the light on brown ground', () => { const e = settle('betacam', () => 50, { wheel: 'day', warm: true, seconds: 8 }).e; assert.ok(e.kelvin > 5000, `${e.kelvin}`); });
   test('from daylight into lamp light he turns the filter wheel, two seconds late, and back again', () => {
     const e = settle('betacam', () => 50, { wheel: true }).e; assert.ok(e.kelvin > 5000); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 1.5 }); assert.ok(e.kelvin > 5000, 'not at once'); settle('betacam', () => 50, { e, wheel: true, warm: true, seconds: 2 }); assert.ok(e.kelvin < 3500, `${e.kelvin}`); settle('betacam', () => 50, { e, wheel: true, seconds: 3 }); assert.ok(e.kelvin > 5000);

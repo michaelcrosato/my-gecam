@@ -35,6 +35,32 @@ const SCENES: Record<string, Scene> = {
     const cast = [add(g, 'man_checked_shirt', x - 1.9, -4, 180, { doing: 'phone' }), add(g, 'mechanic', x - 0.7, -3.4, 150, { doing: 'fix' }), add(g, 'woman_cardigan', x + 1.7, -3.2, 200, { doing: 'drink' }), add(g, 'man_beige_sweater', x + 2.7, -3.9, 250, { doing: 'film' })], who = add(g, 'farmer', x + 0.5, -3.3, 180); who.sit([x + 0.5, 0.45, -4.6], 180);
     if (film) g.cam.tripod([x + 0.3, 1.5, 0.6], [x + 0.3, 0.95, -4]); return { cast: [...cast, who] };
   },
+  // Every way to stand that has a name, and under them people who choose for themselves.
+  stances(g, x, film) {
+    const ways = ['hands_in_pockets', 'hand_in_pocket', 'arms_folded', 'thumbs_in_belt', 'hand_on_hip', 'hands_on_hips', 'hands_in_front', 'hands_behind', 'hold_arm'], ids = ['man_checked_shirt', 'man_denim_jacket', 'woman_brown_jacket', 'police_blue_shirt', 'woman_pink_blouse', 'man_balding', 'guard_old', 'grandfather', 'woman_cardigan'];
+    const cast = ways.map((w, i) => add(g, ids[i], x - 3.8 + i * 0.95, -4.4, 180, { doing: w })); if (film) g.cam.tripod([x, 1.5, 1.6], [x, 1.0, -4.4]); return { cast, seconds: 12 };
+  },
+  standing(g, x, film) {
+    const ids = ['man_grey_jacket', 'woman_long_hair', 'ranger', 'man_diamond_sweater', 'woman_navy_suit', 'man_bald_tie', 'police_patrol', 'woman_long_cardigan', 'man_hoodie', 'mechanic'];
+    const cast = ids.map((id, i) => add(g, id, x - 4 + i * 0.9, -4.2 - (i % 2) * 1.1, 180 + ((i * 37) % 50) - 25)); if (film) g.cam.tripod([x, 1.6, 1.8], [x, 1.0, -4.6]); return { cast, seconds: 40 };
+  },
+  // Things in hands, small ones and some of the library.
+  holding(g, x, film) {
+    const cast = ([['woman_brown_jacket', 'bag'], ['man_denim_jacket', 'cup'], ['woman_cardigan', 'handbag_brown'], ['man_checked_shirt', 'cardboard_box'], ['grandfather', 'newspaper'], ['woman_long_hair', 'mug'], ['man_grey_jacket', 'suitcase_leather'], ['mechanic', 'spanner'], ['woman_long_cardigan', 'bread'], ['man_balding', 'thermos']] as const).map(([id, holds], i) => add(g, id, x - 4.2 + i * 0.95, -4.4, 180 + ((i * 37) % 40) - 20, { doing: 'stand', holds }));
+    if (film) g.cam.tripod([x, 1.5, 1.6], [x, 1, -4.4]); return { cast, seconds: 12 };
+  },
+  // Backs, shoulders and hips against a wall, a door frame, a counter and a car.
+  lean(g, x, film) {
+    const block = (w: number, h: number, d: number, at: [number, number, number], c: string, surface: string) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), new THREE.MeshStandardMaterial({ color: c, roughness: 0.8 })); m.position.set(...at); g.world.add(m, { surface: surface as any }); };
+    block(4.6, 2.7, 0.2, [x - 3.4, 1.35, -6], '#9a9283', 'plaster'); block(0.16, 2.4, 0.16, [x - 0.4, 1.2, -5.2], '#6e5a42', 'wood'); block(2.2, 0.92, 0.6, [x + 1.4, 0.46, -5.6], '#5d4a3a', 'wood'); g.vehicles.add('sedan_us', { at: [x + 5.2, -5.4], facing: 90 } as any);
+    const cast = ([['man_checked_shirt', -5.2, -5.4, 180], ['woman_brown_jacket', -4.2, -5.5, 175], ['man_denim_jacket', -3.2, -5.4, 180], ['man_hoodie', -2.1, -5.5, 95], ['woman_long_hair', -0.1, -5.1, 170], ['man_balding', 1, -4.8, 180], ['woman_cardigan', 1.9, -4.8, 180], ['mechanic', 4.4, -4.1, 180], ['man_grey_jacket', 5.6, -4.1, 180]] as const).map(([id, dx, z, f]) => add(g, id, x + dx, z, f, { doing: 'lean' }));
+    if (film) g.cam.tripod([x + 0.3, 1.5, 0.6], [x + 0.3, 0.9, -5]); return { cast, seconds: 14 };
+  },
+  // On the ground: on the back, on the belly, slipped, hurt.
+  down(g, x, film) {
+    const cast = ['lie', 'prone', 'fall'].map((w, i) => { const p = add(g, ['man_denim_jacket', 'man_hoodie', 'woman_cardigan'][i], x - 2.6 + i * 1.9, -3.6, 200); p.act(w); return p; }), hurt = add(g, 'soldier_desert', x + 3.2, -3.4, 230); hurt.wound({ where: 'belly' });
+    if (film) g.cam.tripod([x + 0.4, 1.3, 1.2], [x + 0.2, 0.2, -3.8]); return { cast: [...cast, hurt] };
+  },
   // Cover, bursts, hits, falls, fear, giving up.
   fight(g, x, film) {
     const cops = [add(g, 'police_patrol', x - 5.6, -4, 90), add(g, 'police_vest', x - 5.2, -7.4, 90)], men = [add(g, 'man_hoodie', x + 5.4, -4, 270), add(g, 'man_dark_shirt', x + 5.6, -7, 270)], she = add(g, 'woman_party_blond', x + 0.6, -7.6, 180);

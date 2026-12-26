@@ -1,4 +1,4 @@
-import type { Material } from 'three/webgpu';
+import type { InstancedMesh, Material, Object3D } from 'three/webgpu';
 import { fail } from '../core/errors.ts';
 import type { Gpu } from '../gpu/gpu.ts';
 import type { RayTarget, RayTriangles } from '../render/sync.ts';
@@ -126,7 +126,7 @@ export class RayWorld implements RayTarget {
   private commits = 0;
   private unused = new Set<number>();
   commit(): void {
-    this.commits++; for (const id of this.unused) { const m = this.meshes[id]; if (m.uses) this.unused.delete(id); else if (this.commits - m.idle > 30) { this.unused.delete(id); if (m.room) { this.holes.push(m.room); this.meshes[id] = { root: 0, depth: 0, bounds: m.bounds, uses: 0, idle: 0, room: null }; } } }
+    this.commits++; this.now = null; for (const id of this.unused) { const m = this.meshes[id]; if (m.uses) this.unused.delete(id); else if (this.commits - m.idle > 30) { this.unused.delete(id); if (m.room) { this.holes.push(m.room); this.meshes[id] = { root: 0, depth: 0, bounds: m.bounds, uses: 0, idle: 0, room: null }; } } }
     const t0 = performance.now(), still: number[] = [], moving: number[] = [];
     for (let i = 0; i < this.n; i++) if (this.live[i] && this.meshes[this.meshOf[i]].root !== EMPTY) (this.moves[i] ? moving : still).push(i);
     if (still.length > STILL || moving.length > MOVING) fail('world', `${still.length} still and ${moving.length} moving objects`, `keep below ${STILL} still and ${MOVING} moving ones: merge small static meshes, or set object.userData.rays = false on tiny things.`);
@@ -186,31 +186,17 @@ export class RayWorld implements RayTarget {
     return { root: link(e.root), depth: e.depth, box: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
   }
 
-  /**
-   * True when nothing that can be seen stands between two points, as of the last picture: what a camera needs that looks for a place. Exact down to the
-   * triangle and independent of what is solid; a few microseconds. Leaves and lace hide as much as they cover, glass hides nothing.
-   */
-  clear(a: { x: number; y: number; z: number }, b: { x: number; y: number; z: number }): boolean {
-    let left = 1; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, R = this.rec;
-    for (const top of this.tops) {
-      if (top && walk(top.tree, top.root, a.x, a.y, a.z, dx, dy, dz, (inst) => {
-        const mesh = this.meshes[this.meshOf[this.recU[inst * REC + 13]]], t = mesh?.tree; if (!t) return false; const o = inst * REC;
-        const ox = R[o] * a.x + R[o + 1] * a.y + R[o + 2] * a.z + R[o + 3], oy = R[o + 4] * a.x + R[o + 5] * a.y + R[o + 6] * a.z + R[o + 7], oz = R[o + 8] * a.x + R[o + 9] * a.y + R[o + 10] * a.z + R[o + 11];
-        const ex = R[o] * dx + R[o + 1] * dy + R[o + 2] * dz, ey = R[o + 4] * dx + R[o + 5] * dy + R[o + 6] * dz, ez = R[o + 8] * dx + R[o + 9] * dy + R[o + 10] * dz, T = t.tris!, B = t.bits!;
-        return walk(t, mesh.root, ox, oy, oz, ex, ey, ez, (first, count) => {
-          for (let i = first - t.first!, e = i + count; i < e; i++) {
-            const k = i * 12, fl = B[k + 3]; if (fl & TriFlag.NoShadow) continue;
-            const ax = T[k + 4], ay = T[k + 5], az = T[k + 6], bx = T[k + 8], by = T[k + 9], bz = T[k + 10], px = ey * bz - ez * by, py = ez * bx - ex * bz, pz = ex * by - ey * bx, det = ax * px + ay * py + az * pz; if (!det) continue;
-            const f = 1 / det, tx = ox - T[k], ty = oy - T[k + 1], tz = oz - T[k + 2], u = (tx * px + ty * py + tz * pz) * f; if (u < 0 || u > 1) continue;
-            const qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax, v = (ex * qx + ey * qy + ez * qz) * f; if (v < 0 || u + v > 1) continue;
-            const h = (bx * qx + by * qy + bz * qz) * f; if (h <= 0 || h >= 1) continue;
-            left *= fl & TriFlag.Alpha ? 1 - ((fl >>> 16) & 255) / 255 : 0; if (left < 0.4) return true;
-          }
-          return false;
-        });
-      })) return false;
+  /** True when nothing that can be seen stands between two points, as of the last picture. */
+  clear(a: Point, b: Point): boolean { return (this.now ??= this.freeze()).clear(a, b, 0); }
+  private now: Sight | null = null;
+  /** Keeps what is there now, for `Sight`. `owners`: whose each instance is; without them nobody is asked whether he still stands there. */
+  freeze(owners?: Map<number, Object3D>, root?: Object3D, but?: Sight): Sight {
+    const tops: Top[] = [], still = this.tops[0], moving = this.tops[1];
+    for (const [t, from, n] of [[still, 0, this.stillCount], [moving, STILL, this.stats.moving]] as const) {
+      if (!t) continue; const top: Top = { root: t.root, tree: t.tree, first: from, rec: this.rec.slice(from * REC, (from + n) * REC), of: [] };
+      for (let k = 0; k < n; k++) { const i = this.recU[(from + k) * REC + 13], m = this.meshes[this.meshOf[i]], o = owners?.get(i); top.of.push(m?.tree && (!owners || (o && !but?.knows(o))) ? { root: m.root, tree: m.tree, o: o ?? null } : null); } tops.push(top);
     }
-    return true;
+    return new Sight(tops, root ?? null, but);
   }
 
   /** Gives the graphics memory back. */
@@ -218,6 +204,51 @@ export class RayWorld implements RayTarget {
 
   /** Bind these by name in any pass that includes TRACE_WGSL. */
   get resources(): Record<string, GPUBuffer> { return { bvhNodes: this.nodes, bvhTris: this.tris, bvhInst: this.inst, triAttrs: this.attrs }; }
+}
+
+type Point = { x: number; y: number; z: number };
+/** One top tree as it was: `rec` holds the ways into the space of each instance, `of` its shape and whose it is; null for what does not count. */
+interface Top { root: number; tree: Tree; first: number; rec: Float32Array; of: ({ root: number; tree: Tree; o: Object3D | null } | null)[] }
+/**
+ * What stood still at one moment, for cameras that look for a place: exact down to the triangle, whatever is solid, a few microseconds. Leaves and lace hide as much as they cover,
+ * glass hides nothing. It never asks the last picture: what is in somebody's way must not depend on whether the game is being filmed, or the run would take another course. So
+ * whatever has moved since then, or has been taken away, is asked where it is now and does not count any more; what moves is the business of `g.world` (cars, doors) and `g.people`.
+ */
+export class Sight {
+  private tops: Top[]; private root: Object3D | null; private then = new Map<Object3D, { m: number[]; v: number; at: number; ok: boolean }>();
+  constructor(tops: Top[], root: Object3D | null, before?: Sight) {
+    this.tops = [...(before?.tops ?? []), ...tops]; this.root = root; if (before) this.then = new Map(before.then);
+    for (const t of tops) for (const x of t.of) if (x?.o && !this.then.has(x.o)) this.then.set(x.o, { m: x.o.matrixWorld.elements.slice(), v: (x.o as InstancedMesh).instanceMatrix?.version ?? 0, at: -1, ok: true });
+  }
+  knows(o: Object3D): boolean { return this.then.has(o); }
+  /** Does it still stand where it stood? Asked once per step of the game, and only of what is in somebody's way. */
+  private stands(o: Object3D, tick: number): boolean {
+    const w = this.then.get(o)!; if (w.at === tick) return w.ok; w.at = tick; let p = o; while (p !== this.root) { if (!p.parent) return (w.ok = false); p = p.parent; }
+    o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; for (let i = 0; i < 16; i++) if (Math.abs(e[i] - w.m[i]) > 1e-3) return (w.ok = false);
+    return (w.ok = ((o as InstancedMesh).instanceMatrix?.version ?? 0) === w.v);
+  }
+  clear(a: Point, b: Point, tick: number): boolean {
+    let left = 1; const dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z;
+    for (const top of this.tops) {
+      const R = top.rec; if (walk(top.tree, top.root, a.x, a.y, a.z, dx, dy, dz, (inst) => {
+        const k0 = inst - top.first, x = top.of[k0]; if (!x) return false; const o = k0 * REC, t = x.tree, T = t.tris!, B = t.bits!; let asked = !x.o;
+        const ox = R[o] * a.x + R[o + 1] * a.y + R[o + 2] * a.z + R[o + 3], oy = R[o + 4] * a.x + R[o + 5] * a.y + R[o + 6] * a.z + R[o + 7], oz = R[o + 8] * a.x + R[o + 9] * a.y + R[o + 10] * a.z + R[o + 11];
+        const ex = R[o] * dx + R[o + 1] * dy + R[o + 2] * dz, ey = R[o + 4] * dx + R[o + 5] * dy + R[o + 6] * dz, ez = R[o + 8] * dx + R[o + 9] * dy + R[o + 10] * dz; let gone = false;
+        return walk(t, x.root, ox, oy, oz, ex, ey, ez, (first, count) => {
+          for (let i = first - t.first!, e = i + count; i < e && !gone; i++) {
+            const k = i * 12, fl = B[k + 3]; if (fl & TriFlag.NoShadow) continue;
+            const ax = T[k + 4], ay = T[k + 5], az = T[k + 6], bx = T[k + 8], by = T[k + 9], bz = T[k + 10], px = ey * bz - ez * by, py = ez * bx - ex * bz, pz = ex * by - ey * bx, det = ax * px + ay * py + az * pz; if (!det) continue;
+            const f = 1 / det, tx = ox - T[k], ty = oy - T[k + 1], tz = oz - T[k + 2], u = (tx * px + ty * py + tz * pz) * f; if (u < 0 || u > 1) continue;
+            const qx = ty * az - tz * ay, qy = tz * ax - tx * az, qz = tx * ay - ty * ax, v = (ex * qx + ey * qy + ez * qz) * f; if (v < 0 || u + v > 1) continue;
+            const h = (bx * qx + by * qy + bz * qz) * f; if (h <= 0 || h >= 1) continue; if (!asked) { asked = true; if (!this.stands(x.o!, tick)) { gone = true; continue; } }
+            left *= fl & TriFlag.Alpha ? 1 - ((fl >>> 16) & 255) / 255 : 0; if (left < 0.4) return true;
+          }
+          return gone;
+        }) && !gone;
+      })) return false;
+    }
+    return true;
+  }
 }
 
 /** Where the nodes and triangles of a shape lie. */

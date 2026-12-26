@@ -1,0 +1,66 @@
+// How people stand about, lean, lie and hold things: what gives a doll away.
+import assert from 'node:assert/strict';
+import { before, describe, test } from 'node:test';
+import * as THREE from 'three/webgpu';
+import { ACTS } from '../engine/src/people/acts.ts';
+import { clearance } from '../engine/src/people/lie.ts';
+import type { Person } from '../engine/src/people/index.ts';
+import { J } from '../engine/src/people/rig.ts';
+import { flat, lab, load, slab, spot, V } from './people-lab.ts';
+
+before(load);
+
+/** A point of the pose in the person's own space: left, up, ahead. */
+const own = (p: Person, n: string): THREE.Vector3 => new THREE.Vector3().fromArray((p as any).body.sk.P, J[n] * 3);
+/** Is the left hand where the right one would be in a mirror? */
+const doll = (p: Person): boolean => { const c = own(p, 'upperChest'), a = own(p, 'leftHand'), b = own(p, 'rightHand'); return Math.hypot(a.x - c.x + (b.x - c.x), a.y - b.y, a.z - b.z) < 0.1; };
+const WAYS = Object.keys(ACTS).filter((a) => ACTS[a].stance);
+
+describe('people who stand about', () => {
+  test('do not stand like dolls, nor like each other, and their hands go slowly', () => {
+    const l = lab(7, true), ids = ['man_denim_jacket', 'woman_cardigan', 'police_vest', 'woman_long_hair', 'soldier_desert'], cast = ids.flatMap((id, i) => [0, 1].map((k) => l.people.add(id, { at: [i * 1.5, k * 2], facing: 180 }))); let dolls = 0, n = 0, alike = 0, seconds = 0, fast = 0; const was = cast.map(() => [V(0, 0, 0), V(0, 0, 0)]), ways = new Set<string>(), swapped = new Set<number>(); let t = 0; cast[0].joint('head');
+    l.run(150, () => { t++; cast.forEach((p, i) => ['leftHand', 'rightHand'].forEach((h, k) => { const q = spot(p, h); if (t > 90) fast = Math.max(fast, q.distanceTo(was[i][k]) * 60); was[i][k].copy(q); })); if (t % 60) return; seconds++; for (const p of cast) { n++; if (doll(p)) dolls++; const s = (p as any).body.stance; ways.add(s.arms); swapped.add(s.side); }
+      for (let i = 0; i < cast.length; i++) for (let k = i + 1; k < cast.length; k++) { const a = (cast[i] as any).idle, b = (cast[k] as any).idle; if (a && b && a.clip === b.clip && !!a.mirror === !!b.mirror && Math.abs((((a.t - b.t) / a.clip.seconds + 1.5) % 1) - 0.5) < 0.05) alike++; } });
+    assert.ok(dolls / n < 0.55, `${((100 * dolls) / n).toFixed(0)} % of the time the arms are a mirror image`); assert.ok(alike / seconds < 0.25, `${(alike / seconds).toFixed(2)} pairs move alike`); assert.ok(ways.size > 6 && swapped.size === 2, `only ${[...ways]}`); assert.ok(fast < 3.6, `a hand goes ${fast.toFixed(1)} m/s`);
+  });
+  test('keep their feet on the floor and stay where they are while they shift', () => {
+    const l = lab(3, true), p = l.people.add('man_denim_jacket', { at: [0, 0], facing: 180 }); p.joint('head'); l.run(1); const at = p.position.clone(); let low = 9, high = -9; l.run(90, () => { const y = Math.min(own(p, 'leftFoot').y, own(p, 'rightFoot').y); low = Math.min(low, y); high = Math.max(high, y); }); assert.ok(flat(at, p.position) < 0.02); assert.ok(high - low < 0.04, `the lower foot goes up and down by ${((high - low) * 100).toFixed(1)} cm`);
+  });
+  test('take the hands where the game says, and leave them when they walk off', () => {
+    const l = lab(4, true); for (const [i, way] of WAYS.entries()) { const p = l.people.add(i % 2 ? 'woman_cardigan' : 'man_denim_jacket', { at: [i * 2, 0], facing: 180 }); p.joint('head'); const d = p.act(way, { loop: true }); l.run(3); assert.equal((p as any).body.stance.arms, ACTS[way].stance, way); assert.ok(!d.done, way); p.goTo([i * 2, 6]); l.run(1.5); assert.ok(d.done && p.speed > 0.5, `${way} goes on while he walks`); }
+    const p = l.people.add('man_denim_jacket', { at: [-4, 0], facing: 180 }), hip = () => own(p, 'hips'); p.joint('head'); p.act('hands_on_hips', { loop: true }); l.run(3); for (const h of ['leftHand', 'rightHand']) assert.ok(Math.abs(own(p, h).y - hip().y) < 0.2 && Math.abs(own(p, h).x - hip().x) < 0.32, `${h} ${own(p, h).sub(hip()).toArray().map((v) => v.toFixed(2))}`);
+    const q = l.people.add('man_denim_jacket', { at: [-7, 0], facing: 180, doing: 'hands_in_pockets' }); q.joint('head'); l.run(3); q.goTo([-7, 3]); l.run(6); assert.equal((q as any).body.stance.arms, 'pockets', 'does it again where he has come to');
+  });
+});
+
+describe('leaning', () => {
+  test('back, shoulder or hips touch what is there; the first steps end it', () => {
+    const l = lab(5, true), g = l.g; g.world.add(slab(0, 1.5, 0, 8, 3, 0.2), { surface: 'plaster' }); g.world.add(slab(12, 0.45, 0, 3, 0.9, 0.6), { surface: 'wood' });
+    for (const [x, z, facing, what] of [[0, 0.65, 180, 'back'], [1.4, 0.6, 180, 'back'], [-1.6, 0.6, 90, 'shoulder'], [2.8, 0.6, 270, 'shoulder'], [12, 0.8, 180, 'hips']] as const) {
+      const p = l.people.add('man_denim_jacket', { at: [x, z], facing }); p.joint('head'); l.run(0.5); const d = p.act('lean', { loop: true }); l.run(3); assert.equal(p.busy, 'lean'); const h = own(p, 'hips'), c = own(p, 'upperChest'), s = (p as any).body.stance.prop, gap = s.gap / (p as any).body.scale[0], near = what === 'shoulder' ? gap - Math.abs(own(p, s.side > 0 ? 'leftUpperArm' : 'rightUpperArm').x) : gap + h.z;
+      assert.equal(what === 'shoulder' ? s.side !== 0 : s.side === 0, true, `${what}: ${JSON.stringify(s)}`); assert.ok(near > 0.03 && near < 0.24, `${what}: the ${what === 'shoulder' ? 'shoulder' : 'hip'} joint is ${near.toFixed(2)} m from it`); if (what === 'back') { assert.ok(gap + c.z > 0.02 && gap + c.z < 0.2, `chest ${(gap + c.z).toFixed(2)} m off`); assert.ok(own(p, 'leftFoot').z > h.z + 0.08 || own(p, 'rightFoot').z > h.z + 0.08, 'a foot stands before him'); } if (what === 'hips') assert.ok(s.edge > 0.8 && s.edge < 1, `edge at ${s.edge}`);
+      p.goTo([x, 5]); l.run(1.2); assert.ok(d.done && !p.leaning && p.speed > 0.5, what); l.run(5);
+    }
+  });
+  test('needs something: no thin air, no door, nobody else in the way; and habits do it by themselves', () => {
+    const l = lab(6, true), g = l.g, p = l.people.add('woman_cardigan', { at: [30, 0], facing: 180 }); l.run(0.2); const at = p.position.clone(); assert.ok(p.act('lean').done); assert.ok(flat(at, p.position) < 0.01 && !p.leaning);
+    const door = slab(0, 1.05, -20, 0.9, 2.1, 0.05); door.userData.door = {}; g.world.add(door, { surface: 'wood' }); const q = l.people.add('man_denim_jacket', { at: [0, -19.4], facing: 180 }); l.run(0.2); assert.ok(q.act('lean').done, 'leans on a door');
+    g.world.add(slab(0, 1.5, 0, 30, 3, 0.2), { surface: 'plaster' }); let leans = 0; const men = Array.from({ length: 12 }, (_, i) => l.people.add('man_denim_jacket', { at: [i * 2 - 11, 0.6], facing: 180, doing: i < 8 ? 'wait' : 'stand' })); l.run(6); for (const m of men) { if (m.leaning) leans++; assert.ok(m.position.z > 0.3 && m.position.z < 0.75, `${m.position.z}`); } assert.ok(leans >= 5 && leans < 12, `${leans} of 12 lean`);
+    const far = l.people.add('man_denim_jacket', { at: [0, 6], facing: 180, doing: 'wait' }); l.run(3); assert.ok(!far.leaning && flat(far.position, { x: 0, z: 6 }) < 0.1);
+  });
+});
+
+describe('things in hands', () => {
+  test('are given in one line, change hands for a habit, and a box takes both arms', () => {
+    const l = lab(8, true), a = l.people.add('woman_cardigan', { at: [0, 0], facing: 180, holds: 'bag' }), b = l.people.add('man_denim_jacket', { at: [2, 0], facing: 180, holds: 'cup' }), c = l.people.add('man_denim_jacket', { at: [4, 0], facing: 180, holds: 'bag', doing: 'drink' }); for (const p of [a, b, c]) p.joint('head'); l.run(2);
+    assert.equal(a.holding()?.name, 'bag'); assert.ok(own(b, 'rightHand').y > own(b, 'hips').y + 0.06 && own(b, 'rightHand').z > 0.12, 'a cup is held upright before him, not beside the leg'); assert.equal(c.holding()?.name, 'cup'); assert.equal(c.holding('left')?.name, 'bag');
+    const box = slab(0, 0, 0, 0.5, 0.3, 0.35); box.name = 'cardboard_box'; const d = l.people.add('man_denim_jacket', { at: [6, 0], facing: 180 }); d.joint('head'); d.hold(box); l.run(2); box.updateWorldMatrix(true, false); const inv = box.matrixWorld.clone().invert(), L = spot(d, 'leftHand').applyMatrix4(inv), R = spot(d, 'rightHand').applyMatrix4(inv), at = V(0, 0, 0).setFromMatrixPosition(box.matrixWorld).sub(d.position);
+    assert.ok(L.x > 0.18 && L.x < 0.4 && R.x < -0.18 && R.x > -0.4 && Math.abs(L.z) < 0.22 && Math.abs(R.z) < 0.22 && Math.abs(L.y) < 0.2 && Math.abs(R.y) < 0.2, `hands at the box: ${L.toArray().map((v) => v.toFixed(2))} / ${R.toArray().map((v) => v.toFixed(2))}`); assert.ok(Math.hypot(at.x, at.z) > 0.2 && Math.hypot(at.x, at.z) < 0.5 && at.z > 0.15 && Math.abs(at.y - 1.05) < 0.2, `the box is at ${at.toArray().map((v) => v.toFixed(2))}`);
+  });
+});
+
+describe('people who lie', () => {
+  test('lie on the ground: trunk and head on it, no arm in it', () => {
+    const l = lab(9, true); for (const [i, act] of ['lie', 'prone', 'fall'].entries()) for (const [k, id] of ['man_denim_jacket', 'woman_cardigan'].entries()) { const p = l.people.add(id, { at: [i * 4, k * 4], facing: 180 }); p.joint('head'); p.act(act); l.run(7); const b = (p as any).body, low = clearance(b.sk, b.proto, () => 0); assert.ok(low > -0.035 && low < 0.035, `${act} ${id}: the lowest part is ${(low * 100).toFixed(1)} cm over the ground`); assert.ok(own(p, 'head').y < 0.24, `${act} ${id}: his head joint is ${own(p, 'head').y.toFixed(2)} m up`); assert.ok(own(p, 'hips').y < 0.24, `${act} ${id}: hips ${own(p, 'hips').y.toFixed(2)}`); for (const h of ['leftHand', 'rightHand']) assert.ok(own(p, h).y > -0.03, `${act} ${id}: a hand ${own(p, h).y.toFixed(2)}`); }
+  });
+});

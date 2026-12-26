@@ -5,8 +5,7 @@ const joe = g.people.add('ranger', { at: [4, -8], facing: 90 });      // ids: ./
 g.people.add('guard_old', { at: [0, -20], doing: 'guard', name: 'Walt', voice: 'old_man_slow', mood: 'tired' });
 ```
 Options: `at` (`[x, z]`: free ground, beside the car or table that stands there), `facing` (heading, place, or whom to), `name` (shown in captions), `mood`,
-`health` (100), `doing`, `voice` (fits the body by itself), `seed` (other clothes), `signed` (true: the tape shows the face; by itself it hides everybody's, see `./gecam help cam`). The first of an id wears what `look` shows, every further one other colours. They breathe, blink, look at people and
-into the lens, step round each other and make room for you, and turn their heads to whoever speaks. Do nothing for that.
+`health` (100), `doing`, `holds` (in the hand: any model, or bag cup can newspaper spanner), `voice` (fits the body by itself), `seed` (other clothes), `signed` (true: the tape shows the face; by itself it hides everybody's, see `./gecam help cam`). The first of an id wears what `look` shows, every further one other colours. They stand on one leg, put their hands where such people do, breathe, blink, look at people and into the lens, step round each other and make room for you, and turn their heads to whoever speaks. Do nothing for that.
 
 **Who there is** (`_x` stands for `man_x` or `woman_x`). In uniform: police_patrol police_vest police_detective police_swat police_blue_shirt
 guard_old guard_woman guard_red_beret soldier_woodland soldier_desert soldier_cap_woodland soldier_olive fighter_afghan paramedic nurse doctor
@@ -21,8 +20,9 @@ Children: boy_blue_sweater girl_pink_top boy_orange_shirt girl_headscarf. Creatu
 written here. The command ends with pictures of her before the camera: look at them. Adults only, invented ones; no badges or brands of real firms.
 
 **doing** (until told otherwise): stand wait guard patrol wander pace jog smoke drink phone write read film work fix search push direct_traffic
-sit sit_table sit_nervous crouch kneel lie sleep dance dance_wild cheer clap lean_rail arms_folded hands_in_pockets shiver cry stagger argue
+sit sit_table sit_nervous crouch kneel lie sleep dance dance_wild cheer clap lean lean_rail arms_folded hands_in_pockets shiver cry stagger argue
 present surrender cower, and every name of `act` below (`doing: 'wave'`). For `sit` give the seat as `at`: `{ at: sofa.position, facing: 180, doing: 'sit' }`.
+`lean`: with back, shoulder or hips against the wall, car or counter within a step; wait, smoke, drink, phone and stand do so by themselves where one is right there.
 
 **Orders.** Everything returns something to wait for: `yield joe.goTo([3, -2])` in a `g.run(function* () {...})`. A new order replaces the old one.
 ```ts
@@ -30,8 +30,8 @@ joe.goTo([3, -2]);  joe.goTo(car, { run: true, near: 2 });  joe.follow(g.player,
 joe.say('Did you hear that?');  joe.say('Get back!', { mood: 'angry', loud: true });  joe.say('Copy.', { radio: true });   // lips, hands, caption, voice; near others he waits for a pause (`over: true` does not)
 joe.lookAt(bear);  joe.lookAt([0, 1.4, -3]);  joe.lookAt(null);  joe.face(180);  joe.face(g.player);     // eyes first, then head, then shoulders
 joe.act('wave');  joe.act('dance', { seconds: 12 });  joe.act('smoke', { loop: true });  joe.crouch = true;   // squats, creeps when he walks
-joe.sit(sofa);  joe.act('sit');  joe.goTo([0, 0]);    // on that one, or on the nearest thing to sit on within two steps; gets up by itself for the next order. act('lean_rail') looks for a rail, counter or bonnet
-joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs from the fingers by its handle or the middle of its top, flat things lie in the hand
+joe.sit(sofa);  joe.act('sit');  joe.goTo([0, 0]);    // on that one, or on the nearest thing to sit on within two steps; gets up by itself for the next order. act('lean'): back or shoulder to a wall, hips to a car or counter; act('lean_rail'): facing a rail, counter or bonnet
+joe.hold('torch');  joe.hold('microphone', 'left');  joe.hold(null);  joe.drop();   // any model or mesh: without a `grip` it hangs by its handle or the middle of its top, flat things lie in the hand, a box or a loaf is carried in both arms; `ready = 1` holds it out
 joe.pointAt(bear, { seconds: 2 });  joe.aimAt(target);  joe.ready = 1;  joe.gait('limp');   // gaits: cool stroll proud heavy old sad rushed drunk hurt limp zombie march tactical followed dark pockets phone carry
 joe.ride(car);  joe.ride(car, 'passenger');  joe.ride(boat, [0, 1.2, 0.4]);         // in a seat, hands on the wheel; point = where the eyes are; ride(null): gets out
 joe.hit(40, from, at);  joe.health = 0;  joe.remove();                              // reacts where hit; at 0 falls and lies as the ground lies
@@ -42,7 +42,8 @@ joe.data.role = 'witness';                // `data` is yours: notes of the game,
 ```
 Moods: calm happy angry scared sad tired hurt drunk. `goTo` opens doors and climbs stairs; without a way it goes as near as it can and is done after 5 to 20 s.
 **act** names: wave wave_long wave_help cheer cheer_wild clap dance dance_wild laugh shrug nod shake_head point present argue quarrel+quarrel_back
-look_around scratch_head cough breathe wait pace shiver stagger hands_in_pockets arms_folded lean_rail smoke drink phone write read take_picture
+look_around scratch_head cough breathe wait pace shiver stagger hands_in_pockets hand_in_pocket arms_folded thumbs_in_belt hand_on_hip hands_on_hips
+hands_in_front hands_behind hold_arm lean lean_rail smoke drink phone write read take_picture
 film work fix search pick_up use push knock listen_at_door try_door direct_traffic look_with_torch throw climb ladder reload stand_up get_up fall
 scared cry upset punch jab fight box threaten scratch signal shield; until the next order: sit sit_table sit_nervous crouch crouch_talk kneel lie
 prone (face down, arms out) surrender surrender_kneel cower. Waving and cheering go to whoever he looks at (`lookAt`), otherwise into the camera.
@@ -53,7 +54,7 @@ thug.fight({ against: g.player, weapon: 'revolver' });  girl.fear({ of: thug });
 dale.suspect({ complies: 0.6, holds: 'phone' });  g.people.order('Police! Hands up!');  g.people.arrest(dale);  ruiz.escort(dale, car);  creature.stalk(g.player);
 ```
 
-**Crowds**: hundreds for the price of two people: they walk about, talk, cheer or sit; a shot scatters them. `look`: what they all face.
+**Crowds**: hundreds for the price of two people: they walk about, half of them in pairs, a third with bags, talk, cheer or sit; a shot scatters them. `look`: what they all face.
 ```ts
 g.people.crowd({ area: { from: [-20, -40], to: [20, -5] }, count: 80, doing: 'walk', ids: ['man_balding', 'woman_cardigan'] });   // or area: { along: [[0, 5], [60, 5]], width: 4 }
 ```

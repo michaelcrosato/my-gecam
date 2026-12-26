@@ -1,6 +1,6 @@
 import { Random } from '../../core/random.ts';
 import type { Look } from './flora.ts';
-import { noise2 } from './noise.ts';
+import { noise2, smooth } from './noise.ts';
 import { add, cross3, dot3, Mold, side, spin, sub, unit, type V3 } from './mold.ts';
 import { BARK, card, girth, type Layers, tube } from './trees.ts';
 
@@ -108,6 +108,11 @@ export function log(seed: number, bark: Layers, level: 0 | 1, id = 'bark_moss'):
   const k = level ? SLIM : 1; tube(o, { p: level ? short(p, true) : p, r: r.map((v) => v * k), level: 1 }, level ? 7 : 14, level ? n : 2 * n, 1e6, BARK[id], l, seed, 0, 1);
   const cut = g.chance(0.45); broken(o, p[0], unit(sub(p[0], p[1])), r[0], l, g, r[0] * 1.3, 14, cut, undefined, !!level); broken(o, p[n], unit(sub(p[n], p[n - 1])), r[n], l, g, r[n] * 2.4, 14, false, undefined, !!level);
   if (!level) for (let q = 0; q < 5; q++) { const i = g.int(1, n - 1), a = g.range(0.2, 2.9), d = unit([g.range(-0.4, 0.7), Math.sin(a), Math.cos(a)]), s = g.range(0.1, 0.7); tube(o, { p: [add(p[i], d, r[i] * 0.7), add(p[i], d, r[i] + s * 0.5), add(add(p[i], d, r[i] + s), [0.1, 0.05, 0], s)], r: [0.022, 0.017, 0.008], level: 2 }, 5, 2, 1e6, BARK[id], l, seed + q); }
+  // Longer ones it broke when it fell; damp and dark where it lies on the ground, bark in some places and pale bare wood in others: no plank.
+  if (!level) {
+    for (let q = 0; q < 7; q++) { const i = g.int(2, n - 1), a = g.range(0.1, 3.04), d = unit([g.range(0.1, 0.9), Math.sin(a) * 0.9, Math.cos(a)]), s = g.range(0.35, 1.25), knee = add(add(p[i], d, r[i] + s * 0.45), [0, 0.06, 0], s), w = g.range(0.013, 0.026); tube(o, { p: [add(p[i], d, r[i] * 0.7), knee, add(knee, unit([d[0] + g.range(-0.3, 0.3), d[1] - 0.35, d[2]]), s * 0.5)], r: [w, w * 0.7, w * 0.25], level: 2 }, 4, 2, 1e6, BARK[id], l, seed + 9 + q); }
+    for (let i = 0; i < o.count; i++) { const [x, y, z] = o.position.slice(i * 3, i * 3 + 3), patch = noise2(x * 1.3 + seed * 5, z * 2.2 + y * 1.7), fine = noise2(x * 5.1 - seed, y * 6.3 + z * 4); o.extra[i * 4 + 2] *= (0.34 + 0.66 * smooth(0.02, R * 1.35, y + 0.05 * fine)) * (0.82 + 0.34 * patch + 0.14 * fine + 0.3 * smooth(0.28, 0.5, patch)); }
+  }
   return { look: { bark: o }, length: L, radius: R };
 }
 /** What is left of a tree: sawn off low, or broken off higher up. It stands on its roots, leans a little, and is as straight as the tree was. */

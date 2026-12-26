@@ -36,7 +36,8 @@ const soften = (c: any, k: number) => mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.072
 
 /** Bark, dead wood and sticks: real depth when a lamp comes close, moss on the shaded side, snow on what faces up or into the wind. */
 export function barkMaterial(p: Palette, n: PlantNodes, o: { /** 1 = as the picture is; trees that stand in the open are darker, streaked by rain. */ dark?: number } = {}): Material {
-  const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 }), layer = n.extra.w, base = uv();
+  // No picture of bark climbs a trunk as straight as a ruler: it wanders round it, on each its own way, so its marks do not stand in rows.
+  const m = new MeshStandardNodeMaterial({ roughness: 0.9, metalness: 0 }), layer = n.extra.w, base = uv().add(vec2(noise(vec2(uv().y.mul(0.83), n.luck.mul(37))).mul(0.2).add(noise(vec2(uv().y.mul(2.7), n.luck.mul(53).add(9))).mul(0.055)).mul(step(-0.25, n.extra.x)), 0));
   m.positionNode = n.place; m.maskNode = n.mask;
   // The picture is pushed along the line of sight by its own height, so furrows open and close as the camera moves.
   const relief = Fn(() => {
@@ -52,7 +53,8 @@ export function barkMaterial(p: Palette, n: PlantNodes, o: { /** 1 = as the pict
   const blot = noise(vec2(w.x.add(w.z).mul(0.9), w.y.mul(0.55))), fine = noise(vec2(w.x.sub(w.z).mul(5.1), w.y.mul(3.3)));
   const low = smoothstep(2.6, 0, w.y.sub(n.foot.y)), shady = smoothstep(-0.35, 0.75, N.z.negate().mul(0.8).add(N.x.mul(0.25)).add(N.y.mul(1.4)).add(blot.mul(0.55)));
   const moss = clamp(shady.mul(low.mul(0.8).add(0.2)).add(N.y.mul(0.8)).sub(0.28).add(fine.mul(0.22)).add(c.a.sub(0.5).mul(0.35)), 0, 1).mul(weather.moss).toVar();
-  const bark = soften(c.rgb, 0.85).mul(mix(0.42, 1.12, c.a)).mul(blot.mul(0.16).add(1)).mul(n.luck.mul(0.35).add(0.82)).mul(n.extra.z).mul(n.tint);
+  // One trunk is red, the next grey; one stands in the wet and is dark, another was scoured pale.
+  const own = fract(n.luck.mul(5.31)), skin = mix(soften(c.rgb, 0.85), vec3(dot(c.rgb, vec3(0.2126, 0.7152, 0.0722))).mul(vec3(0.97, 1, 1.03)), own.mul(own).mul(0.85)), bark = skin.mul(mix(0.42, 1.12, c.a)).mul(blot.mul(0.16).add(1)).mul(fract(n.luck.mul(11.7)).mul(0.55).add(0.68)).mul(n.extra.z).mul(n.tint);
   const streak = o.dark ? noise(vec2(base.x.mul(3.3), base.y.mul(0.31))).mul(0.24).add(noise(vec2(base.x.mul(9.7).add(5), base.y.mul(0.8))).mul(0.16)).add(1).mul(mix(0.55, 1.18, smoothstep(0.25, 0.75, c.a))).mul(o.dark) : float(1);
   const green = mix(vec3(0.028, 0.040, 0.010), vec3(0.075, 0.098, 0.022), c.a.mul(0.6).add(fine.mul(0.25)).add(0.2));
   const drift = smoothstep(0.42, 0.62, N.y.add(fine.mul(0.12)).add(smoothstep(0.55, 0.95, N.x.mul(0.86).add(N.z.mul(0.5))).mul(0.55)).add(c.a.sub(0.5).mul(0.25)).add(smoothstep(blot.mul(0.07).add(0.13), 0, w.y.sub(n.foot.y)).mul(0.5))).mul(weather.snow).toVar();
