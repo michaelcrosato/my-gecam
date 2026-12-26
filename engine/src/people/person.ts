@@ -847,6 +847,8 @@ export class Person implements Contract {
     if (!moving && this.grounded) { if ((this.groundCheck -= dt) > 0) return; this.groundCheck = 0.8; const f = this.g.world.ground(p.x, p.z, p.y + 0.4); this.surface = f.surface; if (f.y > p.y - 0.25) return; }
     if (this.trip && !(this.trip.back > 0) && !this.nudged && this.grounded && this.onWay(dt)) { this.level.copy(p); return; }
     v.y = this.grounded && !moving ? -1 : v.y - 9.81 * dt; const x0 = p.x, y0 = p.y, z0 = p.z, r = this.g.world.walk(this.body_, dt);
+    // Between the swing of a door and a wall there may be less room than he needs: whatever pushes him, he stays on this side of the wall.
+    const gx = p.x - x0, gz = p.z - z0, far = Math.hypot(gx, gz); if (far > 1e-4) { const h = this.g.world.ray(tmp.set(x0, y0 + 0.9, z0), tmp2.set(gx / far, 0, gz / far), far, { people: false, vehicles: false }); if (h && !(this.g.world as unknown as { back: boolean }).back /* into it: whoever has cut the corner of one may leave it */ && !(h.object as { userData?: { door?: unknown } } | null)?.userData?.door) { p.x = x0; p.z = z0; v.x = v.z = 0; } }
     if (r.grounded && p.y < y0 - 1e-4) { const f = this.g.world.ground(p.x, p.z, y0 + 0.3); if (!f.none && f.y > p.y && f.y < y0 + 0.05) p.y = f.y; } // wedged between two walls nobody sinks into the floor
     const L = this.level, rise = p.y - L.y, gone = Math.hypot(p.x - L.x, p.z - L.z);
     if ((this.trip && !this.nudged) || rise < 0.6 * gone + 0.02 || rise > 1 || gone > 1) L.copy(p); else if (rise > 0.2 + 0.6 * gone) { p.set(x0, y0, z0); v.x = v.z = 0; } // steps aside, up a kerb or a slope too, but not up on the furniture
@@ -863,7 +865,7 @@ export class Person implements Contract {
   }
   private edgeIn = 0;
   private groundCheck = 0; private firm = new Vector3(); private stood = false;
-  private wayFrom = new Vector3(); private wayTo = new Vector3(); private lookAhead = 0; private blocked = 0; private floorY = 0; private floorIn = 0;
+  private wayFrom = new Vector3(); private wayTo = new Vector3(); private lookAhead = 0; private blocked = 0; private floorY = 0; private floorIn = 0; /** When he last went by his way, and not as a body among things. */ private wayAt = -9;
   /** A planned way has room for a body everywhere, so it is followed exactly; pushing against furniture is only for those who left it. */
   private onWay(dt: number): boolean {
     const n = this.trip!.way[0], p = this.position, v = this.velocity, w = this.g.world; if (!n) return false;
@@ -873,7 +875,7 @@ export class Person implements Contract {
     if (!over && (this.lookAhead -= dt) <= 0) { // doors and cars that were not there a moment ago, along the way and not straight ahead
       this.lookAhead = 0.2; let left = 0.35 + this.speed * 0.2, a = p; for (const q of this.trip!.way) { tmp2.subVectors(q, a); const l = tmp2.length(); if (l > 0.01 && w.ray(tmp.set(a.x, a.y + 0.75, a.z), tmp2.divideScalar(l), Math.min(l, left), { people: false })) { this.blocked = 0.8; this.trip!.replan = Math.min(this.trip!.replan, 0.3); return false; } if ((left -= l) <= 0) break; a = q; }
     }
-    p.x += v.x * dt; p.z += v.z * dt; v.y = 0;
+    p.x += v.x * dt; p.z += v.z * dt; v.y = 0; if (this.g.time - this.wayAt > dt * 1.5) this.floorIn = 0; this.wayAt = this.g.time; // the floor he knew when he last went by the way may be the one at the foot of the stairs
     if ((this.floorIn -= dt) <= 0) { const f = w.ground(p.x + v.x * 0.06, p.z + v.z * 0.06, p.y + 0.45); if (f.y < p.y - 0.7) { this.blocked = 1; return false; } this.floorIn = f.normal.y > 0.999 && Math.abs(f.y - p.y) < 0.01 ? 0.05 : 0; this.floorY = f.y; this.surface = f.surface; }
     p.y += clamp(this.floorY - p.y, -dt * 3.2, dt * 2.6); return true;
   }

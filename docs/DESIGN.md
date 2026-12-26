@@ -53,6 +53,9 @@ export default game({
 
 Engine parts the game neither names nor touches are left out (`bundle.mjs`); those that others reach for by themselves always stay. `./gecam test`
 then plays the packed file itself with the seeds of its title screen, so a missing piece shows there and not at a player's.
+What nobody can come to stays out: steps for ground that a world which is the same in every run does not have, drivers, tyres and sirens of cars that only stand there, a camcorder for ghosts where
+nobody films. The test runs say what was used and the source what could be (`mayHappen`, `unmanned` in `tools/lib/library.mjs`). `peopleDetail` joins neighbouring blobs of people
+(`fewer` in `people/levels.ts`).
 
 ## How a game starts
 

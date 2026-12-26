@@ -24,7 +24,7 @@ import { createStudioCore, LAYOUT } from '../engine/src/sound/studio-core.ts';
 import { Surroundings, Ways } from '../engine/src/sound/surroundings.ts';
 import { NOTICED, studioSource } from '../engine/src/sound/tape.ts';
 import { World } from '../engine/src/world/index.ts';
-import { loadIndex, mayHappen } from '../tools/lib/library.mjs';
+import { loadIndex, mayHappen, unmanned } from '../tools/lib/library.mjs';
 import { speakers } from '../tools/lib/speakers.mjs';
 import { clean, unheard, wav, whisper } from '../tools/lib/voices.mjs';
 
@@ -330,6 +330,17 @@ describe('g.sound', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-hands-')), carries = (text: string) => { fs.writeFileSync(path.join(dir, 'game.ts'), text); return mayHappen(dir, items, new Set()); };
     assert.deepEqual(carries("g.player.usable(box, { label: 'Search', hold: 1.4, use }); g.player.usable(cold, { label: `Open the ${name}`, use }); const name = 'fridge';"), ['fridge_open', 'rummage', 'cloth_move']); assert.deepEqual(carries("ray.say('Search the drawer, close the window, I will take the pills and open the fridge.');"), []);
     assert.deepEqual(handled("say('Whatever you do, do not open that drawer or the fridge tonight.')"), [], 'long ones are talk');
+  });
+  test('a world that is the same in every run carries the steps for the ground it has, and no snow', () => {
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-ground-')), carries = (ground: Set<string> | null) => { fs.writeFileSync(path.join(dir, 'game.ts'), 'g.player.walk({ at: [0, 0] });'); return new Set(mayHappen(dir, items, new Set(['people']), ground)); }, all = carries(null), house = carries(new Set(['tile', 'asphalt', 'wood']));
+    for (const id of ['step_snow', 'step_mud', 'step_sand', 'step_gravel', 'step_gravel_run', 'step_leaves', 'step_forest', 'step_water', 'crawl_brush', 'twig_snap', 'shovel_dirt', 'splash']) assert.ok(all.has(id) && !house.has(id), id);
+    for (const id of ['step_wood', 'step_wood_hollow', 'step_tile', 'step_concrete', 'step_concrete_run', 'step_carpet', 'step_glass', 'body_fall', 'impact_thud', 'glass_break']) assert.ok(house.has(id), id); // what lies about, breaks or falls is heard in every house
+    const yard = carries(new Set(['grass'])); assert.ok(yard.has('step_grass') && yard.has('twig_snap') && yard.has('shovel_dirt') && !yard.has('step_snow') && !yard.has('splash'));
+  });
+  test('where every car only stands there nobody carries drivers, tyres and starters along', () => {
+    const items = loadIndex(), dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-parked-')), left = (source: string, ...more: string[]) => { fs.writeFileSync(path.join(dir, 'game.ts'), source); return unmanned(dir, items, ['sedan_us', 'police_us', ...more, 'driver_suit', 'arms_suit'], more) as Set<string>; }, stands = "g.vehicles.add('sedan_us', { at: [0, 0], parked: true }); /* nobody is the driver here */ g.ui.tell('The boards creak. Traffic: none.'); ";
+    assert.ok(!left(stands, 'driver_suit').has('driver_suit')); const out = left(stands, 'tire_skid'); for (const id of ['arms_suit', 'arms_police', 'driver_suit', 'driver_police', 'tire_squeal', 'car_start', 'car_crash']) assert.ok(out.has(id), id); for (const id of ['tire_skid', 'car_horn', 'glass_break', 'sedan_us']) assert.ok(!out.has(id), id); assert.ok(out.has('siren_wail') && !left(`${stands} cruiser.siren = true;`).has('siren_wail'));
+    for (const more of ['g.player.drive(car);', 'g.player.boards = [car];', "g.vehicles.add('sedan_us', { driver: 'traffic' });", 'car.parked = false;', "car.mount('dash');"]) assert.equal(left(stands + more).size, 0, more);
   });
   test('hands are heard: rummaging while the button is held, a drawer when it is used, nothing where the game plays its own', () => {
     const sound = (id: string, long: number) => ({ id, kind: 'sound', data: { spl: 60, pa: 0.1, takes: [[0, long], [0.1, long]] } });

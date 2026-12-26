@@ -103,7 +103,7 @@ export interface LightPart {
 // ------------------------------------------------------------------------------------------------ things and places
 export interface PropsPart {
   /** One library model, standing on the ground. */
-  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
+  add(id: string, o?: Collider & { at?: Place; facing?: Facing; scale?: number; /** Degrees it leans to its side; past 20 it lies on its side or stands on edge, resting on the ground. */ tilt?: number; on?: Object3D; /** Lamps shine after dark by themselves; this decides it. They are in `object.userData.lamps`. */ lit?: boolean }): Object3D;
   /** Many of them, instanced, spread by a rule. */
   scatter(ids: readonly string[], o: { area: Area; count?: number; every?: number; avoid?: readonly Area[]; scale?: [number, number]; solid?: boolean; seed?: string }): Object3D;
   /** A tiling library material for your own meshes; uv in metres divided by `metres`. */
@@ -691,6 +691,8 @@ export interface HubSpec {
   name?: string; tagline?: string;
   /** How to win, 60 letters, and the controls, 80: for the card before a round. By themselves the first line of `help` and the game's own buttons. */
   goal?: string; howto?: string;
+  /** The controls for its page on the wall, 160 letters, what matters most first: 'WASD or left stick to move; H or D-pad down to shout'. By itself the buttons every game of its kind has, then its own as far as they fit. */
+  controls?: string;
   /** How long a round takes a good player. By itself from the test run. */
   minutes?: number;
   /** Library person the others see as this player's ghost. By itself the body he wears, or somebody who is packed anyway. */
@@ -779,6 +781,11 @@ export interface GameSpec<S> {
   actions?: OwnActions;
   /** Library ids that are not written as plain strings in the source. */
   assets?: string[];
+  /**
+   * How much of the people made of blobs the finished page carries, 0.5 to 1 (the usual). 0.7 takes 130 kB off the page for each of them: neighbours of one colour that face the same way become one, and in the
+   * pictures of a tape camera nobody sees it, not at arm's length either. Compare it on the page itself: on the command line everybody stays as he is in the library.
+   */
+  peopleDetail?: number;
   /** Look of title, results and captions. By itself it follows the camera and the controls. */
   style?: 'tape' | 'evidence' | 'race' | 'film' | 'station' | 'network';
   /** Channel on a `station` sign ('6', 'KDRZ'), or the letters of the `network` ('CTN' becomes CTN SPORTS). A reporter's microphone wears it on its cube. */
