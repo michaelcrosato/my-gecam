@@ -1,96 +1,6 @@
 {
- "source": "e1733ba70f6c",
+ "source": "3f411cd532a6",
  "lines": [
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "If he wants a gnome, he can pay for a gnome.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "That's my gnome. I want that gnome back.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "This is the smile.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "Dale is my best customer. He's never bought anything.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "If he takes it, I want a receipt.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "I sell those. Four ninety-nine.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "Open nine to five. Closed when it howls.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "I've seen strange things in this yard. Most of them were Dale.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "No comment. The comment is, ten percent off mulch.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "It's not the dark I mind. It's the company.",
-   "together": true
-  },
-  {
-   "voice": "old_woman",
-   "how": "calm",
-   "text": "They're good apples, Dale.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "Marge. Those are my apples.",
-   "together": true
-  },
-  {
-   "voice": "old_woman",
-   "how": "calm",
-   "text": "I get a discount.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "I brought the good flashlight. Nobody gets the good flashlight.",
-   "together": true
-  },
-  {
-   "voice": "man_gravel",
-   "how": "calm",
-   "text": "I have a store to open in the morning.",
-   "together": true
-  },
   {
    "voice": "man",
    "how": "calm",
@@ -114,12 +24,8 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "He borrowed my ladder. And I want to be fair to him. He brought it back."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "Hi, Mom. Still out here."
+   "text": "Just his eyes. Kind eyes. Like a dog that has read a book.",
+   "together": true
   },
   {
    "voice": "man",
@@ -127,14 +33,20 @@
    "text": "He took the lid off. A raccoon wouldn't take the lid off. That's manners."
   },
   {
-   "voice": "man",
+   "voice": "man_gravel",
    "how": "calm",
-   "text": "I'm not saying he's my friend. I'm saying he waves."
+   "text": "This is the smile.",
+   "together": true
   },
   {
    "voice": "man",
    "how": "loud",
    "text": "Look! Over there!"
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "That's eleven gnomes this year, Dale. Eleven."
   },
   {
    "voice": "man_young",
@@ -144,17 +56,31 @@
   {
    "voice": "man",
    "how": "calm",
+   "text": "He's lonely, Norm. He wants company his own shape.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "They're a foot tall.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
    "text": "Well, would you look at that. Fresh. Still damp, even."
   },
   {
-   "voice": "man",
+   "voice": "man_gravel",
    "how": "calm",
-   "text": "You can smell him sometimes. Like a wet couch. With opinions."
+   "text": "Dale is my best customer. He's never bought anything.",
+   "together": true
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "That's a tooth mark. Or my truck. But probably a tooth."
+   "text": "Yesterday she was facing the parking lot. Now she's facing the woods. Think about it.",
+   "together": true
   },
   {
    "voice": "woman_reporter",
@@ -167,14 +93,225 @@
    "text": "I wouldn't say traps. I'd say invitations."
   },
   {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "That's my gnome. I want that gnome back."
+  },
+  {
    "voice": "man",
    "how": "calm",
-   "text": "I took a week off for this. From what is none of your business."
+   "text": "Marge. Have you ever seen anything out back?",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "The big fella? Tuesdays, mostly.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "That was probably a bear, Marge.",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "Bears don't hold the door.",
+   "together": true
   },
   {
    "voice": "man_gravel",
    "how": "calm",
-   "text": "That's eleven gnomes this year, Dale. Eleven."
+   "text": "No comment. The comment is, ten percent off mulch.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "scared",
+   "text": "There! Behind you! No, behind me!"
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "I got it. I think I got it."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I've seen strange things in this yard. Most of them were Dale.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "If he takes it, I want a receipt.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "This is the mating call. I did it myself. In the shower."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "That was the display model.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I told them, no face. So they wrote my name under it.",
+   "together": true
+  },
+  {
+   "voice": "pilot",
+   "how": "calm",
+   "text": "Thirty-one years in these woods. You know what I have seen?",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Bigfoot.",
+   "together": true
+  },
+  {
+   "voice": "pilot",
+   "how": "calm",
+   "text": "I've seen you, in a fur coat, in July.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "That was a separate project.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Open nine to five. Closed when it howls.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Now, if a big female shows up instead, nobody run."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Everybody likes apples. That isn't even a theory."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "If he wants a gnome, he can pay for a gnome.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "He eats the apples, he gets sleepy, he makes a mistake."
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "We're live at seven. The station wants something by then."
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "You can't rush him. He isn't from the city."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I have a store to open in the morning.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "loud",
+   "text": "Nobody move! It's him!"
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "They're good apples, Dale.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Marge. Those are my apples.",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "I get a discount.",
+   "together": true
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Where did he go?"
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "He turned it off. He didn't like it."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I brought the good flashlight. Nobody gets the good flashlight.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "It's not the dark I mind. It's the company.",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "He took Gary. He took Gary, and he left change."
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "Dale. Is that one of the gnomes?"
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "He borrowed my ladder. And I want to be fair to him. He brought it back."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "My ex-wife said it was him or her. And he was here first."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Hi, Mom. Still out here."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Eight feet tall, and nobody's ever helped him move a couch."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "Would not fit a normal head. I tried it on. Don't use that."
   },
   {
    "voice": "man",
@@ -189,22 +326,17 @@
   {
    "voice": "man",
    "how": "calm",
+   "text": "Nature. You can't put a price on it. Norm does."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
    "text": "This is Gary. Gary is the bait."
   },
   {
    "voice": "man",
    "how": "scared",
-   "text": "There! Behind you! No, behind me!"
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "I got it. I think I got it."
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "Where did he go?"
+   "text": "Guys? Guys! Over here!"
   },
   {
    "voice": "man",
@@ -214,27 +346,17 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "This is the mating call. I did it myself. In the shower."
+   "text": "You can smell him sometimes. Like a wet couch. With opinions."
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "You don't find him. He lets you walk around until dinner."
+   "text": "I took a week off for this. From what is none of your business."
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "Now, if a big female shows up instead, nobody run."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "Everybody likes apples. That isn't even a theory."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "They laughed at the guy with the round earth, too."
+   "text": "They blur my face on this. So now I know how he feels."
   },
   {
    "voice": "man_young",
@@ -244,27 +366,17 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "He eats the apples, he gets sleepy, he makes a mistake."
+   "text": "They laughed at the guy with the round earth, too."
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "My ex-wife said it was him or her. And he was here first."
-  },
-  {
-   "voice": "woman_reporter",
-   "how": "calm",
-   "text": "We're live at seven. The station wants something by then."
+   "text": "If I don't come back, the truck needs a new battery."
   },
   {
    "voice": "man",
    "how": "air",
-   "text": "You can't rush him. He isn't from the city."
-  },
-  {
-   "voice": "man",
-   "how": "loud",
-   "text": "Nobody move! It's him!"
+   "text": "He can see us. He's probably thinking, who brought the lady."
   },
   {
    "voice": "man_gravel",
@@ -284,37 +396,12 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "If I don't come back, the truck needs a new battery."
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "I had him. I had him a second ago."
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "He turned it off. He didn't like it."
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "He can see us. He's probably thinking, who brought the lady."
+   "text": "That's an owl. Or a guy doing an owl. Out here you never know."
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "He took Gary. He took Gary, and he left change."
-  },
-  {
-   "voice": "woman_reporter",
-   "how": "calm",
-   "text": "Dale. Is that one of the gnomes?"
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "My mother is watching this. So I can't say what I think of Norm."
+   "text": "I'm not cold. This is alertness."
   },
   {
    "voice": "man",
@@ -340,6 +427,21 @@
    "voice": "man_young",
    "how": "calm",
    "text": "Battery is at two percent."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "How come you can see his face?"
+  },
+  {
+   "voice": "woman_reporter",
+   "how": "calm",
+   "text": "He signed the form."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "There's a form?"
   }
  ],
  "cast": {
@@ -373,6 +475,14 @@
   },
   "ellis": {
    "voice": "pilot",
+   "mood": "calm"
+  },
+  "Debbie": {
+   "voice": "woman_reporter",
+   "mood": "calm"
+  },
+  "deb": {
+   "voice": "woman_reporter",
    "mood": "calm"
   }
  }

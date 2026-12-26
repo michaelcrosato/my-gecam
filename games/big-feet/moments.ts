@@ -20,19 +20,34 @@ function* passes(g: Game, who: any, from: XZ, to: XZ, speed: number): Generator<
 export const moments: All = {
   /** The oldest joke of the programme. Sometimes it is only Norm. */
   'behind-you': {
-    kind: 'moment', seconds: 12, verb: 'catch', goal: 'Bigfoot walks past behind you. Shout when he does', label: 'seconds of Bigfoot', target: 1.5, args: { scene: 'behind' },
+    kind: 'moment', seconds: 13, verb: 'catch', goal: 'Bigfoot walks past behind you. Shout when he does', label: 'seconds of Bigfoot', target: 1.5, args: { scene: 'behind' },
     set(g, s) {
       s.open([0, -15], 180, { clock: '14:20' }); g.cam.cut(() => g.cam.tripod([0.5, -11.7], s.dale)); s.foot.object.visible = false;
       const way = g.rng.chance(0.5) ? 1 : -1, first = g.rng.chance(0.5), z = -24.5; if (first) s.norm.position.copy(g.world.point([-13 * way, z + 1.5]));
       g.ui.tell('{decoy} shouts.', { seconds: 5 });
       g.run(function* () {
-        yield 0.4; s.dale.say("Today? No. It's very quiet today."); if (first) { g.run(() => passes(g, s.norm, [-13 * way, z + 1.5], [15 * way, z + 1], 3.2)); yield g.rng.range(3, 3.8); } else yield g.rng.range(0.3, 1.6);
+        yield 0.4; s.dale.say("Today? No. It's very quiet today."); if (first) { g.run(() => passes(g, s.norm, [-13 * way, z + 1.5], [15 * way, z + 1], 3.2)); yield g.rng.range(3.4, 4.4); } else yield g.rng.range(1.6, 3.2);
         s.walks = true; g.run(function* () { yield () => s.called; s.foot.lookAt(g.cam.position.clone()); s.foot.act('wave'); yield 0.35; g.cam.zoom(2.4); });
         yield* passes(g, s.foot, [-14 * way, z], [15 * way, z], 3.1); s.walks = false; s.foot.object.visible = false; s.gone = true;
       });
     },
     watch: (_g, s) => ({ score: Math.min(1.5, s.footage), lost: !s.called && (s.gone || s.trust < 0.9) }),
     autopilot(_g, s, pad) { if (s.apeInShot > 0.2 && !s.called) pad.press('decoy'); },
+  },
+
+  /** He is shy, and he is quick. */
+  'step-aside': {
+    kind: 'moment', seconds: 12, verb: 'dodge', goal: 'He hides behind you. Step aside so that they see him', label: 'seconds of Bigfoot', target: 3, args: { scene: 'aside' },
+    set(g, s) {
+      const { foot } = s, z = -24.6; s.open([0, -15], 180, { clock: '14:20' }); s.steps = 0; g.cam.cut(() => g.cam.tripod([0, -11.7], [0, 1.3, -16])); foot.position.copy(g.world.point([0.9, z])); foot.object.visible = true; foot.face(g.cam.position.clone());
+      g.run(function* () { yield 0.3; yield s.dale.say('Not a thing. Go home, everybody. Drive safe.'); });
+      let to: any = null; g.every(0.12, () => {                                  // he runs to where nobody can see him: behind whoever stands before the lens
+        const lens = g.cam.position, d = s.dale.position, k = (z - lens.z) / (d.z - lens.z), x = Math.max(-6.4, Math.min(6.4, lens.x + (d.x - lens.x) * k)), off = x - foot.position.x;
+        if (Math.abs(off) > 0.75 && (!to || Math.abs(to - x) > 0.6)) { to = x; foot.goTo([x, z], { speed: 3.1 }); } else if (Math.abs(off) < 0.3 && to !== null) { to = null; foot.stop(); foot.face(g.cam.position.clone()); }
+      });
+    },
+    watch: (_g, s) => Math.min(3, s.footage),
+    autopilot(_g, s, pad) { const x = s.dale.position.x; s.way ??= -1; if (x * s.way > 2.2 && s.showing < 0.5) s.way = -s.way; pad.vector('move', s.way, 0); },
   },
 
   /** The crew films a woodpile, and his own camera films him. */
@@ -115,7 +130,7 @@ export const moments: All = {
     watch: (_g, s) => Math.min(3, s.told),
   },
   'more-viewers': {
-    kind: 'short', seconds: 120, most: true, verb: 'score', goal: 'Win as many new viewers as you can in two minutes', label: 'new viewers', target: 100, args: { act: '1' },
+    kind: 'short', seconds: 120, most: true, verb: 'score', goal: 'Win as many new viewers as you can in two minutes', label: 'new viewers', target: 120, args: { act: '1' },
     watch: (_g, s) => Math.max(0, Math.round(s.viewers - 320)),
   },
   'three-traps': {
