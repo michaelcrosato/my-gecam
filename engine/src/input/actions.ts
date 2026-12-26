@@ -215,6 +215,9 @@ export function controlsOf(a: Action): { pad: string[]; keys: string[] } {
   return { pad, keys };
 }
 
+/** Has the game taken it away from every device, with `pad: null, keys: null`? Then there is no such thing in it, and no list names it. */
+export const takenAway = (d: { pad?: unknown; keys?: unknown; mouse?: unknown }): boolean => d.pad === null && d.keys === null && !d.mouse;
+
 export const pressKind = (d: ButtonDef, device: 'pad' | 'keys'): PressKind => (typeof d.on === 'object' ? (d.on[device] ?? 'press') : (d.on ?? 'press'));
 
 const isUi = (a: Action): boolean => !!a.modes?.includes('ui');

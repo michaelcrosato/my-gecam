@@ -153,7 +153,8 @@ export class Menu {
   private readonly rows = new Map<string, HTMLElement>();
   private readonly repeat = new Repeater();
   private unhook: (() => void)[] = [];
-  private drag: string | null = null;
+  /** The slider somebody draws at, with which finger or mouse, and where that came down. `on`: it moves. A finger may as well mean the list the slider stands in: so nothing moves until it goes sideways, or has only tapped. */
+  private drag: { id: string; by: number; x: number; y: number; on: boolean } | null = null;
   private deaf: number;
   constructor(input: Input<any>, o: MenuOptions) {
     this.input = input; this.o = o; this.deaf = o.deaf ?? 0; this.model = new MenuModel(o.items);
@@ -201,13 +202,14 @@ export class Menu {
       if (it.at) { r.classList.add('at'); r.style.left = `${it.at.x * 100}%`; r.style.top = `${it.at.y * 100}%`; }
       this.rows.set(it.id, r); listEl.append(r);
       // Only a mouse that really moved takes the focus; a menu that opens under a resting pointer does not jump.
-      r.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) this.model.focus(it.id); if (this.drag === it.id) this.slide(it as SliderItem, e.clientX); });
+      r.addEventListener('pointermove', (e) => { if (e.pointerType !== 'touch' && (e.movementX || e.movementY)) this.model.focus(it.id); const d = this.drag; if (d?.by !== e.pointerId || d.id !== it.id) return; d.on ||= Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y); if (d.on) this.slide(it as SliderItem, e.clientX); });
       r.addEventListener('pointerdown', (e) => {
         if (shut(it) || (e.pointerType !== 'touch' && e.button !== 0)) return;
         this.model.focus(it.id);
-        if (it.kind === 'slider') { this.drag = it.id; r.setPointerCapture(e.pointerId); this.slide(it, e.clientX); }
+        if (it.kind === 'slider') { this.drag = { id: it.id, by: e.pointerId, x: e.clientX, y: e.clientY, on: e.pointerType !== 'touch' }; r.setPointerCapture(e.pointerId); if (this.drag.on) this.slide(it, e.clientX); }
       });
-      r.addEventListener('pointerup', () => { this.drag = null; }); r.addEventListener('pointercancel', () => { this.drag = null; });
+      r.addEventListener('pointerup', (e) => { const d = this.drag; if (d?.by !== e.pointerId) return; this.drag = null; if (!d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 12) this.slide(it as SliderItem, e.clientX); });
+      r.addEventListener('pointercancel', (e) => { if (this.drag?.by === e.pointerId) this.drag = null; }); // the list scrolls
       r.addEventListener('click', (e) => { if (shut(it) || it.kind === 'slider') return; e.preventDefault(); this.model.focus(it.id); this.select(); });
     }
     if (!free) swipeAway(this.o.flick ?? this.el, { onDismiss: () => this.back() }); // fingers flick a menu away sideways
@@ -300,9 +302,10 @@ export function dualSenseSettings(input: Input<any>): MenuItem[] {
   return [all, { kind: 'toggle', id: 'tilt', label: 'Tilt to aim', value: input.tilts, hint: 'Turn the controller a little to aim finely. The stick works as before.', onChange: (v) => input.set({ tilt: v }) },
     { kind: 'slider', id: 'gyroSensitivity', label: 'Tilt speed', value: Math.max(0.2, Math.min(3, input.settings.gyroSensitivity)), min: 0.2, max: 3, step: 0.1, format: pct, onChange: (v) => input.set({ gyroSensitivity: v }) }];
 }
-/** A screen that shows every action with its control and lets the player change it. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). */
-export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
-  const names = groups ? groups.flatMap((g) => g.ids) : input.actionNames(); let busy = false, clicked = -1e9;
+/** A screen that shows every action with its control and lets the player change it, but none that the game has taken away. `groups`: under headings, for games with several sets of buttons (ids from input.idsIn). */
+export function controlsMenu(input: Input<any>, { groups: all, ...o }: Omit<MenuOptions, 'items'> & { groups?: readonly { title: string; ids: readonly string[] }[] } = {}): Menu {
+  const there = (ids: readonly string[]): string[] => ids.filter((n) => !input.gone(n)), groups = all?.map((g) => ({ ...g, ids: there(g.ids) })).filter((g) => g.ids.length);
+  const names = groups ? groups.flatMap((g) => g.ids) : there(input.actionNames()); let busy = false, clicked = -1e9;
   const items: MenuItem[] = names.map((n) => ({ id: n, label: input.need(n, null, 'controlsMenu').def.label ?? n, onSelect: () => void change(n) }));
   items.push(sure(input, 'reset-all', 'Reset all', () => input.resetBindings()));
   const menu = new Menu(input, { title: 'Controls', kind: 'action', ...o, items, className: `controls ${o.className ?? ''}` });
@@ -323,14 +326,17 @@ export function controlsMenu(input: Input<any>, { groups, ...o }: Omit<MenuOptio
 /** Small picture of a control for custom screens, in the player's style. */
 export const controlGlyph = (input: Input<any>, control: string): string => glyph(control, padStyle(input));
 
-/** Text sizes follow the short side of the screen: 37 px at 1080p for the sofa, never under 17 px in the hand. */
+/**
+ * Text sizes follow the short side of the screen: 37 px at 1080p for the sofa, never under 17 px in the hand. A list keeps strokes up and down for itself and leaves those sideways to its
+ * sliders and to whoever flicks the menu away: what scrolls has to say so itself, for there the rule of the menu round it ends.
+ */
 export const MENU_CSS = `
 .menu{--f:max(3.4vmin,17px);position:absolute;inset:0;z-index:20;display:flex;flex-direction:column;justify-content:center;gap:calc(var(--f)*.5);box-sizing:border-box;
  padding:max(5vh,env(safe-area-inset-top)) max(7vw,env(safe-area-inset-right)) max(5vh,env(safe-area-inset-bottom)) max(7vw,env(safe-area-inset-left));
  font:600 var(--f)/1.2 system-ui,sans-serif;color:#f6f4ee;background:linear-gradient(90deg,#08090cf5,#08090ce0 55%,#08090c90);user-select:none;-webkit-user-select:none;touch-action:pan-y}
 .menu.behind{visibility:hidden}
 .menu h2{margin:0;font-size:1.7em;font-weight:700}
-.menu-list{display:flex;flex-direction:column;gap:.12em;overflow-y:auto;width:min(100%,26em);scrollbar-width:none}
+.menu-list{display:flex;flex-direction:column;gap:.12em;overflow-y:auto;width:min(100%,26em);scrollbar-width:none;touch-action:pan-y}
 .menu-item{display:flex;align-items:center;gap:.8em;min-height:max(1.75em,44px);padding:.1em .7em;border-radius:.25em;cursor:pointer;flex:none}
 .menu-item.focus{background:#f6f4ee;color:#131418}
 .menu-item.disabled{opacity:.4}.menu-item.locked{opacity:1;cursor:default;color:#8f8c84}.locked .menu-label small{display:block;font-size:.76em;line-height:1.25;color:#c9c6bd;white-space:normal}.locked :is(.menu-track,.menu-value){display:none}

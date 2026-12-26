@@ -180,7 +180,8 @@ distortion are as large in every window, and the light meter looks at the same 4
   frees the last ones; shaders, exposure, focus, the light known of the world and the run stay. Until then the page stretches the last picture.
 - **What is written** asks the picture for its measure, a `Space` (`ui/space.ts`): square units, one line high. There is no width or height to import, because two pictures can be up at once.
   Goal, tips and prompts are written by the machine that records, in its own letters (`ui/told.ts`): a crisp box over a worn tape gave every picture away. Only on phones they lie on the page, within reach of
-  the thumbs (`ui/over.ts`). Both ask the same `Room` for a place, and go round whoever is filmed.
+  the thumbs (`ui/over.ts`). Both ask the same `Room` for a place, and go round whoever is filmed. What people say stays in the recording even there, and still goes with a flick as those cards do: a finger that
+  comes down on it takes hold of it (`Hud.grab`), unless it goes up or down, for then it means the view or the stick.
 - **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
   elsewhere. The same seed gives the same run at every shape (`tests/window.test.ts`). `g.cam.onScreen` is for the eye alone.
 - **Nobody comes or goes in anybody's picture.** Creatures, traffic, comrades who fell behind, whoever is put somewhere else because nobody sees it asks `g.cam.maySee`: one frame for all, as

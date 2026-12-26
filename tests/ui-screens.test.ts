@@ -141,6 +141,58 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     await h.eval(() => { (globalThis as any).__gecamSession.screens.input.idleSeconds = 119.5; }); await h.until('title'); await h.beat(12); assert.equal(await count(), n + 1); await h.close();
   });
 
+  test('in a frame of another site, with the rights 52in1 gives its frames, a game plays without one red line in the console', async () => {
+    const h = await open(), url: string = await h.eval(() => location.href), inside: string[] = []; h.p.on('Target.attachedToTarget', (e: any) => { if (e.targetInfo.type === 'iframe') inside.push(e.sessionId); });
+    const ask = async (fn: () => unknown): Promise<any> => { const { result, exceptionDetails: e } = await h.p.cdp.send('Runtime.evaluate', { expression: `(${fn})()`, returnByValue: true }, inside.at(-1)); assert.equal(e, undefined, e?.exception?.description); return result.value; }, phase = () => ask(() => { const s = (globalThis as any).__gecamSession; return s && !s.screens?.busy ? s.phase : 'not yet'; });
+    // The same server by another name is another site: this page has the right to keep the screen on, and its frame has not.
+    await h.p.goto(url.replace('127.0.0.1', 'localhost').replace(/[?].*/, 'game.js')); await h.p.eval((src: string) => { document.body.innerHTML = '<iframe allow="fullscreen; autoplay; gamepad; pointer-lock" style="position:fixed;inset:0;width:100%;height:100%;border:0"></iframe>'; document.querySelector('iframe')!.src = src; }, url);
+    await h.soon('the frame shows no title', async () => inside.length > 0 && (await phase()) === 'title'); assert.equal(await ask(() => { try { return !!parent.document; } catch { return 'another site'; } }), 'another site');
+    await h.p.click(640, 300); await h.soon('it does not start', async () => (await phase()) === 'play'); await h.soon('it stands still', () => ask(() => (globalThis as any).__gecamSession.run.time > 0.5)); assert.deepEqual(h.p.errors.map((e: any) => e.text), []); await h.p.close();
+  });
+
+  test('what the game has taken away stands in no list of buttons, so that nobody gives it one', async () => {
+    for (const controls of ['walk', 'walk,fly']) {
+      const h = await open('tv', { controls, gone: 'nightShot,jump' }), focus = (id: string) => h.eval((id: string) => (globalThis as any).__gecamSession.screens.stack.at(-1).model.focus(id), id), rows = () => h.eval(() => [...document.querySelectorAll<HTMLElement>('.controls .menu-item')].map((e) => e.dataset['id'])); await h.plug(); await h.pad(1);
+      await h.eval(() => (globalThis as any).__gecamSession.screens.settings('buttons')); await focus('buttons'); await h.pad(0); await h.see('.controls'); const ids = await rows(); assert.ok(ids.includes('crouch') && ids.includes('light') && ids.at(-1) === 'reset-all', ids.join()); assert.deepEqual(ids.filter((id: string) => /nightShot|jump/.test(id)), [], controls);
+      await focus('light'); await h.pad(0); await h.soon('nobody listens for the new button', () => h.eval(() => (globalThis as any).__gecamSession.screens.input.rebinding)); await h.pad(11); await h.becomes(() => h.eval(() => (globalThis as any).__gecamSession.screens.input.controls('light', 'pad')), ['R3'], 'the others still can be given one'); await h.close();
+    }
+  });
+
+  for (const shape of ['tall', 'flat'] as const) for (const camera of ['hi8', 'film16color']) test(`on a phone held ${shape === 'flat' ? 'sideways' : 'upright'} (${camera}) the goal and what is said go away with a flick, as tips do, and the view stands still meanwhile`, async () => {
+    const h = await open(shape, { camera }); await h.tap('[data-id=play]'); await h.until('play'); await h.ahead(7); /* past all that the lab says by itself */ await h.eval(() => { const g = (globalThis as any).__gecamSession.run; g.player.walk({ at: [0, 3] }); g.ui.hud.notices.clear(); g.ui.goal('Get to the water tower before the light goes'); }); await h.beat(6);
+    const looks = (): Promise<number[]> => h.eval(() => { const { heading, pitch } = (globalThis as any).__gecamSession.run.player; return [heading, pitch]; }), said = (): Promise<string> => h.eval(() => (globalThis as any).__gecamSession.run.ui.cues.rows.join(' ')), rest = () => h.beat(12);
+    /** A finger that draws and lifts at once, or rests before it does. */
+    const draw = async (x: number, y: number, dx: number, dy = 0, rests = false) => { await h.p.touch([{ id: 4, x, y }]); for (let i = 1; i <= 8; i++) await h.p.touch([{ id: 4, x: x + (dx * i) / 8, y: y + (dy * i) / 8 }]); if (rests) await new Promise((r) => setTimeout(r, 160)); await h.p.touch([]); await rest(); };
+    /** Where what is said stands on the glass. */
+    const words = async () => { await h.soon('nothing is said', () => h.eval(() => !!(globalThis as any).__gecamSession.run.ui.hud.said)); return h.eval(() => { const { hud } = (globalThis as any).__gecamSession.run.ui, { said, box: b, on } = hud, k = b.w / on.W, v = b.h / on.H; return { x: b.x + ((said.at.x0 + said.at.x1) / 2) * k, y: b.y + ((said.at.y0 + said.at.y1) / 2) * v, w: (said.at.x1 - said.at.x0) * k }; }) as Promise<{ x: number; y: number; w: number }>; };
+    const say = () => h.eval(() => { const { ui } = (globalThis as any).__gecamSession.run; ui.cues.clear(); ui.subtitle('Did you hear that? It came from the mill.', { who: 'Owen', seconds: 1e3 }); });
+    let was = await looks(), at = await h.see('.goal.on'); await draw(at.x - at.w * 0.3, at.y, 24, 0, true); assert.equal(await h.eval(() => document.querySelectorAll('.goal.on').length), 1, 'too short: it springs back');
+    await draw(at.x - at.w * 0.3, at.y, at.w * 0.6); await h.becomes(() => h.eval(() => document.querySelectorAll('.goal.on, .goal.off').length), 0, 'the goal cannot be thrown away'); assert.deepEqual(await looks(), was, 'the finger went through the goal and turned the view');
+    await say(); let w = await words(); await draw(w.x, w.y, 24, 0, true); assert.match(await said(), /hear that/i, 'too short'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.run.ui.pulled), 0, 'it is not back in its place');
+    await draw(w.x - w.w * 0.3, w.y, w.w * 0.6); assert.equal(await said(), '', 'what is said cannot be thrown away'); assert.deepEqual(await looks(), was, 'the finger went through the words and turned the view');
+    // Whoever comes down on the words and means the view: up and down, or a finger beside them.
+    await say(); w = await words(); await draw(w.x, w.y, 4, -60); assert.match(await said(), /hear that/i); await h.soon('up and down it does not look around any more', async () => (await looks())[1] !== was[1]);
+    was = await looks(); await draw(w.x, w.y - 90, 70); assert.match(await said(), /hear that/i); await h.soon('beside the words it does not look around', async () => (await looks())[0] !== was[0]);
+    // The left thumb has its stick there as well: up or down it walks.
+    await h.eval(() => { const { ui } = (globalThis as any).__gecamSession.run, z = ui.hud.touch.layout.stickZone, { box: b, on } = ui.hud; ui.hud.said.at = { x0: 0, x1: ((z.x + z.w - b.x) * on.W) / b.w, y0: ((z.y - b.y) * on.H) / b.h, y1: ((z.y + z.h - b.y) * on.H) / b.h }; (globalThis as any).zone = z; });
+    const z = await h.eval(() => (globalThis as any).zone) as { x: number; y: number; w: number; h: number }, from = { id: 6, x: z.x + z.w * 0.6, y: z.y + z.h * 0.6 }, forward = () => h.eval(() => (globalThis as any).__gecamSession.input.vector('move').y); await h.p.touch([from]); for (let i = 1; i <= 6; i++) await h.p.touch([{ ...from, x: from.x + i, y: from.y - i * 9 }]); await h.soon('the stick does not walk', async () => (await forward()) > 0.5); await h.p.touch([]); await h.becomes(forward, 0);
+    await h.tap('[data-touch=pause]'); await h.until('pause'); assert.match(await h.eval(() => document.querySelector('.pause .deck')!.textContent), /water tower/, 'the pause still says what to do'); await h.close();
+  });
+
+  for (const shape of ['tall', 'flat'] as const) test(`a finger on the pages of a phone held ${shape === 'flat' ? 'sideways' : 'upright'}: it draws a slider from end to end, scrolls a list from anywhere, and flicks a menu away from any row`, async () => {
+    const h = await open(shape), volume = () => h.eval(() => (globalThis as any).__gecamSession.settings.value.volume), menus = () => h.eval(() => (globalThis as any).__gecamSession.screens.stack.length), stroke = async (x: number, y: number, dx: number, dy: number, held?: () => Promise<unknown>) => { await h.p.touch([{ id: 5, x, y }]); for (let i = 1; i <= 12; i++) await h.p.touch([{ id: 5, x: x + (dx * i) / 12, y: y + (dy * i) / 12 }]); await held?.(); await h.p.touch([]); await h.beat(3); };
+    await h.tap('[data-id=settings]'); await h.tap('[data-page=sound]'); let t = await h.see('.p-sound [data-id=volume] .menu-track'); await h.tapAt(t.l + t.w * 0.9, t.y); await h.becomes(volume, 0.9, 'a tap on the slider');
+    await stroke(t.l + t.w * 0.9, t.y, -t.w * 0.8, 0, () => h.becomes(volume, 0.1, 'the slider stops while the finger goes on')); assert.equal(await volume(), 0.1); await stroke(t.l + t.w * 0.1, t.y, t.w * 0.5, 14); assert.equal(await volume(), 0.6, 'a thumb draws a bow');
+    // A list that is longer than the screen: a finger that comes down on a slider and goes up means the list, and leaves the slider alone.
+    await h.eval(() => { const l = document.querySelector<HTMLElement>('.p-sound .menu-list')!; l.style.flex = 'none'; l.style.height = '120px'; }); t = await h.see('.p-sound [data-id=volume] .menu-label'); const down = () => h.eval(() => document.querySelector('.p-sound .menu-list')!.scrollTop); await stroke(t.x, t.y, 3, -70); await h.soon('the list does not scroll', async () => (await down()) > 20); assert.equal(await volume(), 0.6, 'whoever scrolls has not touched the slider'); assert.equal(await menus(), 2);
+    await h.eval(() => { const s = (globalThis as any).__gecamSession.screens; while (s.stack.length > 1) s.stack.at(-1).close(); }); await h.tap('[data-id=play]'); await h.until('play');
+    for (const [row, way] of [['resume', 1], ['settings', -1], ['quit', 1]] as const) {
+      await h.eval(() => (globalThis as any).__gecamSession.pause(true)); await h.until('pause'); const r = await h.see(`.pause [data-id=${row}]`); await stroke(r.x - way * r.w * 0.3, r.y, way * 20, 0); assert.equal(await h.phase(), 'pause', 'too short: it springs back');
+      await stroke(r.x - way * r.w * 0.3, r.y, way * r.w * 0.6, 0); await h.until('play'); assert.equal(await menus(), 0, `flicked away from "${row}"`);
+    }
+    await h.close();
+  });
+
   for (const shape of ['flat', 'tall'] as const) test(`a phone held ${shape === 'flat' ? 'sideways' : 'upright'}: the whole way with fingers`, async () => {
     const h = await open(shape), many = (sel: string, text = '') => h.eval((s: string, t: string) => [...document.querySelectorAll(s)].filter((e) => e.textContent!.includes(t)).length, sel, text);
     await h.tap('[data-id=how]'); await h.see('.sheet .words'); await h.tap('[data-do=back]'); await h.tap('[data-id=settings]'); await h.tap('[data-page=controls]'); await h.tap('.p-controls [data-id=invertY]'); await h.becomes(() => h.eval(() => (globalThis as any).__gecamSession.screens.input.settings.invertY), true, 'the finger on the switch did nothing'); await h.tap('.p-controls [data-do=back]');

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createInput } from '../engine/src/input/input.ts';
 import { presets } from '../engine/src/input/presets.ts';
+import { actionsFor } from '../engine/src/input/sets.ts';
 import { TriggerEffect } from '../engine/src/input/dualsense-protocol.ts';
 import { FakePad, playScript } from '../engine/src/input/fake.ts';
 import { MouseCapture } from '../engine/src/input/mouse.ts';
@@ -254,6 +255,16 @@ test('stale or broken saved data never stops a game', () => {
   assert.deepEqual(i.controls('fire', 'pad'), ['R2']); assert.equal(i.settings.rumble, 1); assert.deepEqual(i.settings.toggles, {});
   assert.equal(i.settings.glyphs, 'playstation');
   createInput({ actions: presets.shooter(), storageKey: 'x', env: { window: null, document: null, getGamepads: () => [], storage: { getItem: () => 'not json', setItem() { throw new Error('full'); } } } }).set({ invertY: true });
+});
+
+test('what a game has taken away stays away: no list names it, and a button somebody gave it on an earlier visit does not count', () => {
+  const away = (type: string, more: object = {}) => ({ type, pad: null, keys: null, label: 'Away', ...more }) as any, actions: any = { ...presets.walk(), nightShot: away('button'), zoom: away('axis'), jump: B(null, 'Space', { label: 'Jump' }), look: away('look', { mouse: true }) };
+  const { input, storage } = rig({ actions, storageKey: 'game' }) as any; assert.deepEqual(input.actionNames().filter((n: string) => input.gone(n)), ['zoom', 'nightShot'], 'a key alone is a way to jump, and so is the mouse to look'); assert.equal(input.gone('nobody'), false);
+  // As it was kept while the list still offered it.
+  storage.setItem('game', JSON.stringify({ v: 2, settings: {}, bindings: { nightShot: { pad: ['R3'], keys: null }, jump: { pad: ['L3'], keys: ['Space'] } } })); const again = rig({ actions: { ...actions, run: B(null, 'Shift') }, storageKey: 'game', env: { storage } }) as any;
+  assert.deepEqual(['nightShot', 'jump'].map((n) => again.input.controls(n, 'pad')), [[], ['L3']]); again.pad.press('R3'); again.frame(); assert.equal(again.input.pressed('nightShot'), false);
+  again.input.bind('zoom', { pad: { plus: 'R3' } }); assert.equal(again.input.gone('zoom'), false, 'what the game itself gives a button later is there');
+  const two = rig({ actions: actionsFor(['walk', 'fly'], { fire: away('button'), zoom: away('axis', { mode: 'foot' }) }) as any }).input; assert.deepEqual(['fire', 'zoom@foot', 'zoom@plane', 'zoom'].map((n) => two.gone(n)), [true, true, false, false], 'on foot and in the cockpit each for itself');
 });
 
 test('every preset compiles, works on both devices, and has a label for every action', () => {
