@@ -133,10 +133,10 @@ export const FITS: [string, string, number][] = [['m_idle_neutral_01', 'f_idle_n
 export const SOLID = ['hips', 'spine', 'chest', 'upperChest', 'head', 'leftUpperArm', 'leftLowerArm', 'leftHand', 'rightUpperArm', 'rightLowerArm', 'rightHand', 'leftUpperLeg', 'leftLowerLeg', 'leftFoot', 'rightUpperLeg', 'rightLowerLeg', 'rightFoot'].map((n) => J[n]);
 const PIECE = JOINTS.map((_, i) => { let j = i; while (!SOLID.includes(j)) j = PARENT[j]; return SOLID.indexOf(j); });
 /**
- * Pieces of people made of blobs that stay as thick as one sees them, for it is their shadows on a face, a chest or a belly that one looks at: head with peak and chin, arms and hands. Rays that begin at such
- * people look twice at what is near (`shy` in light/trace.ts). Only what would stand out by more than `SPARE` somewhere, as a stiff upper arm does before the armpit, is drawn in by the rest, and shades nothing close by.
+ * Pieces of people made of blobs that stay as thick as one sees them, for it is their shadows on a face, a chest or a belly that one looks at: head with peak and chin, arms, and hands. Rays that begin at
+ * such people look twice at what is near (`shy` in light/trace.ts). Only what would stand out by more than `SPARE` somewhere, as a stiff upper arm does before the armpit, is drawn in by the rest, and shades nothing close by.
  */
-const THICK = SOLID.map((j) => /^head$|Arm$|Hand$/.test(JOINTS[j])), SPARE = 0.012;
+const THICK = SOLID.map((j) => /^head$|Arm$/.test(JOINTS[j])), PALMS = SOLID.map((j) => /Hand$/.test(JOINTS[j])), SPARE = 0.012;
 /** How far a piece may be cut down before a limb would vanish: hands and faces little, coats more. */
 const DEEPEST = SOLID.map((j) => (/Hand/.test(JOINTS[j]) ? 0.008 : JOINTS[j] === 'head' ? 0.012 : /LowerArm|Foot/.test(JOINTS[j]) ? 0.022 : /UpperArm|LowerLeg/.test(JOINTS[j]) ? 0.03 : 0.045));
 
@@ -187,7 +187,7 @@ async function askStandIn(p: Prototype, clips: ReadonlyMap<string, Clip>): Promi
 export function standIn(p: Prototype, clips: ReadonlyMap<string, Clip>): NonNullable<Prototype['rays']> {
   if (p.rays) return p.rays;
   const { shape, ranges, names, maps } = p.far, n = shape.P.length / 3, ahead = fits.get(p), { poses, inverses } = ahead ?? posesOf(p, clips), { P, N, main, stuck } = ahead?.here ?? (ahead?.job.cancel(), fitted(shape, ...poses, PIECE)); fits.delete(p);
-  const shy = p.blobs ? new Uint8Array(n) : null; names.forEach((name, k) => { if (name === 'hair') return; for (const i of new Set(shape.I.subarray(ranges[k][0], ranges[k][0] + ranges[k][1]))) { const spare = shy && THICK[main[i]] ? SPARE : -0.003, d = Math.max(0, Math.min(DEEPEST[main[i]], stuck[i] - spare)); if (shy && d && spare > 0) shy[i] = 1; stuck[i] -= d + Math.max(0, spare); for (let a = 0; a < 3; a++) P[i * 3 + a] -= N[i * 3 + a] * d; } });
+  const shy = p.blobs ? new Uint8Array(n) : null; names.forEach((name, k) => { if (name === 'hair') return; for (const i of new Set(shape.I.subarray(ranges[k][0], ranges[k][0] + ranges[k][1]))) { const j = main[i], thick = shy && THICK[j], d = shy && PALMS[j] ? 0 : Math.max(0, Math.min(DEEPEST[j], thick ? stuck[i] - SPARE : stuck[i] + 0.003)); if (thick && d) shy[i] = 1; stuck[i] -= thick ? d + SPARE : d; for (let a = 0; a < 3; a++) P[i * 3 + a] -= N[i * 3 + a] * d; } });
   // Light must get into an open mouth: the stand-in has no lips.
   const head = names.indexOf('head'), I = shape.I.slice(), lips = (i: number) => { let w = 0; for (let k = 0; k < 4; k++) if (/lip|tongue|MouthCorner/i.test(JOINTS[shape.J[i * 4 + k]])) w += shape.W[i * 4 + k]; return w; };
   if (head >= 0) for (let t = ranges[head][0]; t < ranges[head][0] + ranges[head][1]; t += 3) if (lips(I[t]) + lips(I[t + 1]) + lips(I[t + 2]) > 1.1) I[t + 1] = I[t + 2] = I[t];
