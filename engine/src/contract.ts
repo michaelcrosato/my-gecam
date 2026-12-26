@@ -680,6 +680,8 @@ export interface HubSpec {
   name?: string; tagline?: string;
   /** How to win, 60 letters, and the controls, 80: for the card before a round. By themselves the first line of `help` and the game's own buttons. */
   goal?: string; howto?: string;
+  /** The controls for its page on the wall, 160 letters, what matters most first: 'WASD or left stick to move; H or D-pad down to shout'. By itself the buttons every game of its kind has, then its own as far as they fit. */
+  controls?: string;
   /** How long a round takes a good player. By itself from the test run. */
   minutes?: number;
   /** Library person the others see as this player's ghost. By itself the body he wears, or somebody who is packed anyway. */

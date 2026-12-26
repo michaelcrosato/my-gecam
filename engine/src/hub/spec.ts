@@ -32,11 +32,11 @@ export function checkHub(spec: Pick<GameSpec<any>, 'hub' | 'challenges' | 'clips
 }
 function hub(h: HubSpec): void {
   const v = options('game hub', h as any, {
-    about: 'string', genre: 'string?', tags: 'array?', color: 'string?', source: 'string?', series: 'string?', name: 'string?', tagline: 'string?', goal: 'string?', howto: 'string?', minutes: 'positive?',
+    about: 'string', genre: 'string?', tags: 'array?', color: 'string?', source: 'string?', series: 'string?', name: 'string?', tagline: 'string?', goal: 'string?', howto: 'string?', controls: 'string?', minutes: 'positive?',
     as: 'string?', ghost: 'boolean?', online: 'boolean|array?', covers: 'array?', model: 'string?', effort: 'string?', harness: 'string?',
   }) as HubSpec, say = (k: keyof HubSpec, most: number, fix = `leave ${k} out, or write a few words.`) => { if (v[k] !== undefined) line('game hub', k, v[k], most, fix); };
   say('about', 200, "say in one or two plain sentences what one does: about: 'Follow the reflectors into the wood, find five things and get out.'");
-  say('name', 40); say('tagline', 60); say('goal', 60); say('howto', 80); say('source', 60); say('series', 60); say('model', 40); say('harness', 40);
+  say('name', 40); say('tagline', 60); say('goal', 60); say('howto', 80); say('controls', 160); say('source', 60); say('series', 60); say('model', 40); say('harness', 40);
   if (v.genre !== undefined) choose('game hub', 'genre', v.genre, table(GENRES)); for (const t of v.tags ?? []) if (typeof t !== 'string' || !(TAGS as readonly string[]).includes(t)) choose('game hub', 'tag', String(t), table(TAGS));
   if (v.color !== undefined && !/^#[0-9a-f]{6}$/i.test(v.color)) fail('game hub', `color is "${v.color}"`, "give the game's main colour as '#7a2f1a'.");
   if (v.series !== undefined && (v.source === undefined || v.series.toLowerCase() === v.source.toLowerCase())) fail('game hub', v.source === undefined ? 'series is given, but no source' : 'series says the same as source', 'source is the work the game is based on, series the row it belongs to when that has another name. An original game has neither.');
