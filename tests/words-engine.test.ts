@@ -15,8 +15,10 @@ const lines = [...Object.values(OWN).flat(), ...Object.keys(ACTIONS).map(actionL
 tongue.start((id) => (id === 'game-lines' ? JSON.stringify({ version: 1, language: 'en', lines: Object.fromEntries(lines.map(([id, t]) => [id, t])) }) : null), null, null, []);
 const known = (t: string): boolean => tongue.find('engine', t) !== null || (/\{\w+\}/.test(t) && lines.some(([, l]) => (typeof l === 'string' ? [l] : Object.values(l)).some((x) => x.replace(/\{key:/g, '{') === t)));
 
+/** What a page says before the engine runs is written in the tools: in pack.mjs, or in a file of its own. */
+const LOADER = ['pack', 'loading'].map((n) => `../../tools/lib/${n}.mjs`).filter((f) => fs.existsSync(path.join(SRC, f)));
 /** Files that write words on the screen: here every string that reads like words has to be in the table. */
-const SCREEN = [...under('ui').filter((f) => !/css\.ts$/.test(f)), 'boot.ts', 'render/device.ts', ...['menu', 'prompts', 'presets', 'sets', 'touch', 'swipe', 'dualsense', 'input'].map((n) => `input/${n}.ts`), 'core/seats.ts', 'core/game.ts'];
+const SCREEN = [...LOADER, ...under('ui').filter((f) => !/css\.ts$/.test(f)), 'boot.ts', 'render/device.ts', ...['menu', 'prompts', 'presets', 'sets', 'touch', 'swipe', 'dualsense', 'input'].map((n) => `input/${n}.ts`), 'core/seats.ts', 'core/game.ts'];
 /** What goes into one of these is for whoever writes games, or for the browser. */
 const OUT = /^(?:fail|InputError|GecamError|Error|options|choose|log|warn|error|need\w*|list|nearest|checkActions|DOMException|RegExp|refuse|reject|querySelector\w*|closest|matches|addEventListener|removeEventListener|setAttribute|setProperty|getContext|matchMedia|fork|dispatchEvent|glyph|icon|require|load|loader|lock|normalize|get|has)$/;
 /** Tables that only fail() prints. */
@@ -25,8 +27,8 @@ const HELP = new Set(['LOOKS', 'SETS_HELP']);
 const NOT = /^(?:about|keys|pad|minus|plus|mouse|className|id|kind|type|face|font|family|rom|style|color|colour|cloth|ink|mode|axis)$/;
 /** Words that stay as they are, everywhere: brands, sizes of cassettes, what is printed on a key; and the order in which three.js turns things. */
 const STAYS = new Set(['PlayStation', 'Xbox', 'Hi8', 'MP', 'VHS', 'DualSense', 'Num', 'YXZ']);
-/** What is only ever shown as a picture, such as some buttons of the menus, or is shown nowhere: whoever plays alone is called 'Player' in reports and errors. */
-const UNNAMED: Record<string, readonly string[]> = { 'input/input.ts': ['Close', 'Next', 'Previous'], 'core/seats.ts': ['Player'] };
+/** What is only ever shown as a picture, such as some buttons of the menus, or is shown nowhere: whoever plays alone is called 'Player' in reports and errors, and a report on a fault names the browser. */
+const UNNAMED: Record<string, readonly string[]> = { 'input/input.ts': ['Close', 'Next', 'Previous'], 'core/seats.ts': ['Player'], '../../tools/lib/loading.mjs': ['Safari', 'Version'] };
 const FONTS = /\b(?:sans-serif|serif|monospace|cursive|px)\b/;
 
 /** Does this read like something a player is told, and not like a class name, a key or a colour? */
@@ -63,7 +65,7 @@ describe('the words of the engine', () => {
     assert.ok(found > 40, `only ${found} texts found: does this test still read anything?`); assert.deepEqual([...new Set(lost)], [], 'Fix: add a line for each to engine/src/core/own-lines.ts.');
   });
   test('and nothing in the table is out of date: each line is written in the source, or put together there', () => {
-    const all = under('.').filter((f) => !/own-lines\.ts$/.test(f)).map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n') + fs.readFileSync(path.resolve(SRC, '../../tools/lib/pack.mjs'), 'utf8'), plain = all.replace(/\\'/g, "'");
+    const all = under('.').filter((f) => !/own-lines\.ts$/.test(f)).map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n') + LOADER.map((f) => fs.readFileSync(path.join(SRC, f), 'utf8')).join('\n'), plain = all.replace(/\\'/g, "'");
     // Sentences that are glued in the code, or that only other languages need: the name of a line says which.
     const MADE = /^engine\.(?:deck\.rewind_|race\.place|race\.laps_down|crash\.(?:part|thing)_|title\.press|menu\.(?:sure|from)|strip\.)|^engine\.title\.language$/;
     const gone = lines.filter(([id, t]) => !MADE.test(id) && !(typeof t === 'string' ? [t] : Object.values(t)).some((x) => x.split(/\{[^{}]*\}/).every((p) => plain.includes(p)))).map(([id, t]) => `${id}: ${JSON.stringify(t)}`); assert.deepEqual(gone, [], 'Fix: change or remove these in engine/src/core/own-lines.ts.');
