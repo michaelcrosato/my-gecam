@@ -577,7 +577,7 @@ export class Sound implements SoundPart {
     if (this.road && this.road.kind !== want) { this.out?.send({ stop: this.road.id, fade: 0.3 }); this.road = null; }
     if (want && this.out) {
       if (!this.road) { const spec = ENGINES[want as 'cabinAir']; this.road = { id: this.number(), spec, kind: want }; this.out.send({ engine: { id: this.road.id, key: want, spec, seed: 9, far: false, tyre: false } }); }
-      const o = n + count * ENGINE, sp = Math.max(Math.abs(c!.speed), (c as any).airspeed ?? 0), ground = this.g.world.ground(c!.position.x, c!.position.z, c!.position.y + 0.5).surface; f[o] = this.road.id; f[o + 1] = sp; f[o + 2] = ROUGH[ground] ?? 0.25; f[o + 3] = 0; f[o + 16] = 0;
+      const o = n + count * ENGINE, sp = Math.max(Math.abs(c!.speed), (c as any).airspeed ?? 0), ground = this.g.world.ground(c!.position.x, c!.position.z, c!.position.y + 0.5).surface; f[o] = this.road.id; f[o + 1] = sp; f[o + 2] = ROUGH[ground] ?? 0.25; f[o + 3] = plane ? 0 : -0.3 * sp * ((c as any).draft ?? 0) /* right behind somebody the air stands still, and one hears that */; f[o + 16] = 0;
       if (plane) this.near.fill(0); else this.thrown(c!, dt); const [l, r] = this.near.map((x) => 0.8 * this.cabin * (1 + 1.2 * x)) as [number, number];
       for (const a of [o + 4, o + 10]) { f[a] = l; f[a + 1] = r; f[a + 2] = 20000; f[a + 3] = 1; f[a + 4] = 0; f[a + 5] = 0.002; } this.engineE += (P0 * amp(70) * (sp / 28) ** 1.8 * (1 + 0.6 * (this.near[0]! + this.near[1]!))) ** 2; count++;
     }
