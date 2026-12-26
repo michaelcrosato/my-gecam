@@ -23,10 +23,13 @@ step: a flag that others look at ("a scene is on") is set before the call, not i
 own, so that a change here does not change everything there. The same seed gives the same run.
 
 **Ending** `g.end({ won: false, title: 'THE TAPE ENDS HERE', lines: ['3 of 5 found'], score: 1200 })`; once is enough, later calls do nothing. `g.over` holds it.
-`g.checkpoint('Moose Bar', { strip: 2 })` offers "From Moose Bar" after a loss; in that run `g.from` is `{ strip: 2 }`, otherwise null: read it at the start of `build`.
+`g.checkpoint('Moose Bar', { strip: 2 })` offers "From Moose Bar" after a loss, and "Go on from Moose Bar" on the title when the page is opened again before he has won; in that run `g.from` is `{ strip: 2 }`, otherwise null: read it at the start of `build`.
 
 **Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values; one of another kind than you ask with counts as none. The first build writes `games/<name>/id`: what players have kept hangs on it, so it stays with the game. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
 (show the hints), `g.seed` this run's number.
+
+**How it was made**, for the credits: `about: { source: 'The Turn of the Screw (1898)', plan, genre, perspective, art, animation, audio, online, testing, research, environment, model: 'Anthropic, Claude Opus 5.6', effort: 'high',
+feedback: { testing: ['...'], engine: ['...'], prompt: ['...'] } }`. Plain text; what is left out reads "Unknown". Day and technique the tool knows. "Added on import" is where whoever publishes the page writes time and cost.
 
 **For whoever tries it out** Name the four to eight numbers that decide how your game feels, and they are sliders in the pause menu's Dev mode, live while the game runs:
 ```ts

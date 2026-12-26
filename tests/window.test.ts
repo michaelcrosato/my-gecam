@@ -104,7 +104,7 @@ describe('in the browser', { timeout: 1500000 }, () => {
     test('a clip has the shape of the window it was made in, and turning a phone does not lose the last minute', async () => {
       const clip = (seconds: number) => s.page.evalWith({ timeout: 120000 }, async (n: number) => { const c = (globalThis as any).__gecamSession.clip; if (!c) return null; const k = await c.take(n), v = document.createElement('video'); v.muted = true; v.src = URL.createObjectURL(k.blob); await new Promise((r, no) => { v.onloadedmetadata = r; v.onerror = () => no(new Error(`the clip cannot be played: ${v.error?.message}`)); }); return { size: [v.videoWidth, v.videoHeight], seconds: k.seconds }; }, seconds);
       await size(1280, 720); await wait(soft ? 12000 : 4000); const wide = await clip(60); if (!wide) return; assert.deepEqual(wide.size, [1280, 720]);
-      await size(390, 844); await wait(1200); const just = await clip(60); assert.deepEqual(just!.size, [1280, 720], 'just after the turn the minute before is worth more'); assert.ok(just!.seconds >= wide.seconds - 1, `${just!.seconds} s of ${wide.seconds}`);
+      await size(390, 844); await wait(1200); const just = await clip(60); assert.deepEqual(just!.size, [1280, 720], 'just after the turn the minute before is worth more'); assert.ok(just!.seconds >= wide.seconds - 1.1, `${just!.seconds} s of ${wide.seconds}`); // a clip begins with a whole picture, and there is one every second
       await wait(soft ? 60000 : 13500); const tall = await clip(60); assert.deepEqual(tall!.size, [568, 1224]); assert.ok(tall!.seconds > 8, `${tall!.seconds} s`); assert.deepEqual(errors(), []);
     });
   });

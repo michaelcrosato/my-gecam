@@ -21,6 +21,11 @@ const spec = game({
   style: query('style'), // left out: the one that suits the camera
   help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.'],
   credits: ['Written and built for the test bench'],
+  ...(query('about') ? { about: {
+    source: 'The Turn of the Screw (1898)', plan: 'PLAN.md', genre: 'Horror', perspective: 'first person, a camcorder in the hand', art: 'found footage of October 1994 on Hi8', animation: 'motion capture, blended by speed', audio: 'field recordings and voices from the library, no music', online: 'none',
+    testing: 'played by its autopilot, no limit', research: 'camcorder manuals of 1994', environment: 'Claude Code on Linux', model: 'Anthropic, Claude Opus 5.6', effort: 'high',
+    feedback: { testing: ['The first shot was black until the lamp beside the door had more light.', 'A run of ten seeds found two places where the autopilot could not get out of the cellar again.'], engine: ['Rooms with a seed of their own made building the house a matter of minutes.', 'I missed a way to ask which lamp somebody stands under.'], prompt: ['The size of the game was not said: I took twenty minutes of play.'] },
+  } } : {}),
   tune: { patience: [0.7, 0, 1, 'Its patience'], drain: [0.01, 0, 0.1, 'Battery used in a second', 0.005], far: [3.4, 1, 9, 'Metres to the box', 0.2] },
   build(g) {
     const ui = g.ui as Ui, std = (color: number, roughness = 0.9, metalness = 0) => new THREE.MeshStandardMaterial({ color, roughness, metalness });

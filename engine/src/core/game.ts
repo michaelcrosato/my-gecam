@@ -5,6 +5,7 @@ import type { Input } from '../input/input.ts';
 import { actionsFor, SETS_HELP, wrongSets } from '../input/sets.ts';
 import { PARTS, type PartName } from '../parts.ts';
 import type { Assets } from './assets.ts';
+import { checkAbout } from './about.ts';
 import { checkTune } from './dev.ts';
 import { choose, fail, options } from './errors.ts';
 import type { Random } from './random.ts';
@@ -16,13 +17,13 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', ownPad: 'boolean?', tune: 'any?', build: 'function', update: 'function?', autopilot: 'function',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', ownPad: 'boolean?', tune: 'any?', about: 'any?', build: 'function', update: 'function?', autopilot: 'function',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.');
-  checkTune(s.tune);
+  checkTune(s.tune); checkAbout(s.about);
   return s;
 }
 

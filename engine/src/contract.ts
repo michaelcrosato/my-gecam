@@ -6,6 +6,7 @@ import type { MeshStandardMaterial, Object3D, Quaternion, Vector3 } from 'three/
 import type { CameraId, CameraModel } from './camera/models.ts';
 import type { HoldId } from './camera/motion.ts';
 import type { Shot } from './camera/shot.ts';
+import type { About } from './core/about.ts';
 import type { Tuned } from './core/dev.ts';
 import type { Random } from './core/random.ts';
 import type { Running, Sequence } from './core/script.ts';
@@ -595,6 +596,11 @@ export interface GameSpec<S> {
    * `g.tune.patience` where they are needed: value, least, most, what it is called (26 letters), and the step if it is not to be the usual one.
    */
   tune?: Readonly<Record<string, Tuned>>;
+  /**
+   * How it was made, for the credits: what it is based on, how it looks and sounds, who built it, and what he says about the engine and his task. What is left out is "unknown" there; day and
+   * technique the tool knows by itself, and time and cost are written in by whoever publishes it.
+   */
+  about?: About;
   /** Only for a page of your own, never for 52in1: the page opens a DualSense itself, over WebHID, when the player switches its extras on and the browser asks him. */
   ownPad?: boolean;
   build(g: Game): S;

@@ -1,4 +1,5 @@
 import type { Genre, Results } from '../contract.ts';
+import { aboutOf } from '../core/about.ts';
 import { actionsOf } from '../core/game.ts';
 import { shapeOf } from '../camera/frame.ts';
 import { hubSettings } from '../core/hub-settings.ts';
@@ -254,7 +255,8 @@ export class GameScreens implements Screens {
   }
   private credits(): void {
     const own = (this.s.spec.credits ?? []).map((l) => `<p>${escape(l)}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
-    this.sheet('Credits', `<div class="roll">${own}${library}<p>Made with gecam and three.js</p></div>`, 'credits');
+    const about = aboutOf(this.s.spec.about, this.s.assets.source.made).map((t) => `<h3>${escape(t.title)}</h3>${t.lines.map((l) => `<p>${l.label ? `<small>${escape(l.label)}</small>` : ''}${escape(l.text)}</p>`).join('')}`).join('');
+    this.sheet('Credits', `<div class="roll">${own}${library}${about}</div>`, 'credits');
   }
   /** A page to read, closed by any of the usual buttons. */
   private sheet(name: string, html: string, cls: string): void {
@@ -280,7 +282,7 @@ export class GameScreens implements Screens {
   }
   /** What one does for a while in this game, crouching, aiming or running, and may hold a button for or press it once. */
   private get holds(): string[] {
-    const { input } = this, touch = input.device === 'touch'; return ['crouch', 'steady', 'aim', 'run', 'sprint'].filter((n) => this.sets.some((s) => { const known = this.known(s, true); return known.has(MAIN[s.genre][0]) ? known.has(n) : MAIN[s.genre].includes(n); }) && (touch ? this.thumbs?.plan.buttons.some((b) => b.action === n) : input.actionNames().includes(n) && input.controls(n).length > 0));
+    const { input } = this, touch = input.device === 'touch'; return ['crouch', 'steady', 'aim', 'run', 'sprint'].filter((n) => this.sets.some((s) => { const known = this.known(s, true); return known.has(MAIN[s.genre][0]) ? known.has(n) : MAIN[s.genre].includes(n); }) && (touch ? this.sets.some((s) => this.plan(s, this.known(s)).buttons.some((b) => b.action === n)) : input.actionNames().includes(n) && input.controls(n).length > 0));
   }
   /** Full screen as the player wants it. Whoever has chosen it gets it again with the next run, unless he has left it by hand meanwhile. */
   private fullscreen(on: boolean): void { this.s.settings.set('fullscreen', on); this.left = false; if (on) void this.input.fullscreen(); else if (document.fullscreenElement) void document.exitFullscreen().catch(() => undefined); }
@@ -349,7 +351,7 @@ export class GameScreens implements Screens {
       for (const h of all.querySelectorAll<HTMLElement>('h1')) for (let k = 1; k > 0.4; k -= 0.04) { h.style.setProperty('--k', k.toFixed(2)); if (h.scrollWidth <= h.clientWidth + 1) break; }
       const r = body.getBoundingClientRect(); if (r.bottom <= end && r.top >= card.top + u * 2) break; // some stand on the menu and grow upwards
     }
-    const r = body.getBoundingClientRect(), { box: b, on } = this.hud, k = b.h / on.H; if (!el.classList.contains('away')) this.tall = r.top < b.y + (on.top + 31) * k && r.right > b.x + (on.right - 126) * k; this.sign(this.word); // where the deck's sign stands; labels lie a little crooked
+    const r = body.getBoundingClientRect(), { box: b, on } = this.hud, k = b.h / on.H; if (!el.classList.contains('away')) this.tall = [r, foot?.querySelector('.menu-item')?.getBoundingClientRect()].some((r) => r && r.top < b.y + (on.top + 31) * k && r.right > b.x + (on.right - 126) * k); this.sign(this.word); // where the deck's sign stands; labels lie a little crooked
     const c = el.querySelector<HTMLCanvasElement>('canvas.sign');
     if (c) { const p = c.getContext('2d')!; p.clearRect(0, 0, 360, 360); badge(p as any, 168, 164, 156, c.dataset['channel'] ?? '6'); }
   }

@@ -17,4 +17,9 @@ export function buildStamp(now = new Date()) {
   const git = (...a) => { try { return execFileSync('git', ['-C', ROOT, ...a], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return ''; } }, at = git('rev-parse', '--short', 'HEAD');
   return `${now.toISOString().slice(0, 10)}${at ? ` ${at}${git('status', '--porcelain', '--untracked-files=no', '--', 'engine') ? '+' : ''}` : ''}`;
 }
+/**
+ * What has to stand readable in the page's head, for the game itself is packed. "added on import" is where whoever publishes the game writes who built it, how long that took and what it cost: the
+ * credits show what stands there. And that the page reads the player's 52in1 settings.
+ */
+export const HEAD = '<meta name="gecam:usage" content="added on import"><!-- The game reads the player\'s 52in1 settings from window.AIHubSettings. -->';
 export const made = (dir) => ({ id: identityOf(dir), build: buildStamp(), tool: `gecam ${JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8')).version}` });

@@ -23,8 +23,10 @@ const SERVICE = `
 .title-menu [data-id=on]{grid-column:1/-1;justify-self:start}.title-menu [data-id=on] .menu-label{white-space:normal;text-wrap:balance}
 #stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on] .menu-label{flex:0 1 auto;min-width:0}
 .pause .deck p.why{color:var(--hot)}
+/* The credits: twelve lines at a time, and they roll on by themselves. */
+.credits .body{max-height:15em}.roll h3{margin:1.6em 0 .7em;font-weight:400;font-size:1.05em;color:var(--hot)}.roll h3:first-child{margin-top:0}
 /* Answers on a short phone: every one large enough for a finger, two in a row where there are many. */
-#stage[data-shape=portrait][data-deck=short] .ask .menu-item{min-height:44px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto;gap:6px}#stage[data-shape=portrait][data-deck=short] .ask .menu-item:last-child:nth-child(odd):nth-child(n+5){grid-column:1/-1}
+#stage[data-shape=portrait][data-deck=short] .ask .menu-item{min-height:44px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto;gap:6px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)) .menu-item{min-width:0;padding:2px 8px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)) .menu-label{white-space:normal;line-height:1.1;font-size:.94em}#stage[data-shape=portrait][data-deck=short] .ask .menu-item:last-child:nth-child(odd):nth-child(n+5){grid-column:1/-1}
 `;
 /** Paper that is not quite flat: a little noise, made by the browser itself. */
 const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .32 0 0 0 0 .27 0 0 0 0 .18 0 0 0 .55 -.17"/></filter><rect width="240" height="240" filter="url(#n)"/></svg>')}")`;

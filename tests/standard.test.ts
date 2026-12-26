@@ -1,6 +1,9 @@
 // The comfort features of every game, as far as they need no browser: what is kept between visits, 52in1's settings, the controller through 52in1, volumes, the dev mode's values.
 import assert from 'node:assert/strict';
 import test, { describe } from 'node:test';
+import fs from 'node:fs';
+import path from 'node:path';
+import { aboutOf, USAGE } from '../engine/src/core/about.ts';
 import { Dev } from '../engine/src/core/dev.ts';
 import { game } from '../engine/src/core/game.ts';
 import { Saved } from '../engine/src/core/saved.ts';
@@ -252,6 +255,19 @@ describe('what a player may set', () => {
     }
     for (const p of pages(text, { ...DECODED, columns: 22 })) assert.ok(p.length <= 2); assert.equal(spreadOf(false, 200, 440, undefined, true).columns, 22, 'where nothing is readable any more it goes above what is in its way');
   });
+});
+
+test('about: a slip says what to write; what nobody has said is unknown, and nothing at all is said of a game that says nothing', () => {
+  const make = (about: unknown) => () => game({ title: 'T', controls: 'walk', build: () => 0, autopilot() {}, about } as any), told = (about: unknown, problem: RegExp, fix: RegExp) => assert.throws(make(about), (e: any) => problem.test(e.message) && fix.test(e.fix));
+  told('a game', /about is "a game"/, /source:/); told({ sauce: 'x' }, /sauce/, /source/); told({ art: 'x'.repeat(401) }, /about\.art has 401 letters/, /400/); told({ feedback: ['x'] }, /feedback/, /testing|prompt|engine|\{/); told({ feedback: { engine: [5] } }, /about\.feedback\.engine has 5/, /list of plain answers/); assert.ok(make({ source: 'a dream', feedback: { prompt: ['Fine.'] } })());
+  const made = { build: '2026-12-25 8c3fa2a', tool: 'gecam 0.9.0' }, all = aboutOf({ source: 'a dream', effort: 'high' }, made), of = (l: string) => all[0]!.lines.find((x) => x.label === l)!.text; assert.deepEqual([of('Date'), of('Source'), of('Plan'), of('Model'), of('Usage')], ['2026-12-25', 'A dream', 'Unknown', 'Unknown', 'Added on import']); assert.equal(all.length, 1); assert.equal(all[0]!.lines.length, 14); assert.match(of('Tech'), /gecam 0\.9\.0, TypeScript, three\.js/i);
+  assert.deepEqual(aboutOf(undefined, made)[0]!.lines.map((l) => l.label), ['Made on', 'Made with']);
+});
+
+test('a packed page says "added on import" once, readable, where the credits look for it: whoever publishes it puts time and cost there', async () => {
+  // @ts-ignore plain modules of the command line
+  const { packHtml } = await import('../tools/lib/pack.mjs'), { HEAD } = await import('../tools/lib/identity.mjs'), html: string = packHtml({ title: 'T', main: 'void 0;', files: { 'made.json': '{}' }, head: HEAD });
+  assert.equal(html.match(/added on import/gi)!.length, 1); assert.match(html.slice(0, 1200), new RegExp(`<meta name="${USAGE}" content="added on import">`)); assert.match(html, /\bAIHubSettings\b/); assert.match(fs.readFileSync(path.join(import.meta.dirname, '../tools/lib/more.mjs'), 'utf8'), /packHtml\(\{[^}]*head: HEAD/);
 });
 
 test('counting flashes: how many a second, how strong and how large they have to be', () => {
