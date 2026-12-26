@@ -3,9 +3,10 @@ import type { Game, Hit, Person, Surface, Vehicle, WeaponsPart } from '../contra
 import { choose, fail, nearest, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
 import { follows, type Link, tells, type Things } from '../core/link.ts';
-import { lensesOf, nearestEye, ofPlayer, playersOf, wearerOf, shared } from '../core/seats.ts';
+import { lensesOf, nearestEye, ofPlayer, playersOf, presentOf, wearerOf, shared } from '../core/seats.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { TriggerEffect } from '../input/dualsense-protocol.ts';
+import type { Props } from '../props/index.ts';
 import type { Prefab } from '../props/load.ts';
 import type { Fx } from './fx.ts';
 import { type Gun, GUNS, TOOLS } from './guns.ts';
@@ -121,7 +122,7 @@ export class Weapons implements WeaponsPart {
     if (items[id]?.data?.hold) return id;
     return choose(where, 'weapon or tool', id, Object.fromEntries(Object.keys(all).map((k) => [k, k])), nearest(id, Object.keys(all)).length ? '' : 'Other library models can be given if they have a grip.');
   }
-  private thing(id: string, where: string): Thing { let t = this.things.get(id); if (!t) { const p = (this.g as any).assets.get(id, 'model', where) as Prefab; t = makeThing(id, p, GUNS[id]?.weight ?? TOOLS[id]?.weight ?? 1); t.object.userData.hold = t.kind; this.things.set(id, t); } return t; }
+  private thing(id: string, where: string): Thing { let t = this.things.get(id); if (!t) { const p = (this.g as any).assets.get(id, 'model', where) as Prefab; t = makeThing(id, p, GUNS[id]?.weight ?? TOOLS[id]?.weight ?? 1); t.object.userData.hold = t.kind; if (id === 'microphone') (this.g.props as unknown as Props).signed(id, t.object); this.things.set(id, t); } return t; }
 
   // ------------------------------------------------------------------------------------------------ bullets
   /** One pull of the trigger: every pellet, through what it can go through. */

@@ -149,7 +149,7 @@ export interface Person {
   flee(from: Target, o?: { until?: number; speed?: number }): Done;
   /** Drops every order and act. A mind (`fight`, `fear`) goes on: `peace()` ends that. */
   stop(): void;
-  /** Head and eyes follow it; null lets them wander. */
+  /** Eyes, head and shoulders follow it; what is behind them they turn to by the short way, no further than they must. null lets the eyes wander. */
   lookAt(what: Target | Place | null): void;
   /** Turns there: degrees, a place, or whatever has one (the player, a person, a vehicle, an object). On `g.player.person` it turns the player. */
   face(f: Facing | Target): Done;
@@ -163,7 +163,13 @@ export interface Person {
    * says how: 'pistol' | 'long' | 'torch' | 'mic' | 'radio' | 'camera' | 'club' | 'ball' | 'carry'.
    */
   hold(item: string | Object3D | null, hand?: 'right' | 'left'): void;
+  /** Points what they hold at it; a microphone they hold out to somebody's mouth. */
   aimAt(what: Target | Place | null): void;
+  /**
+   * With a microphone in the hand: asks somebody. It is held out to him from the first question on, while he answers and while everybody waits for him, and comes back to her own mouth for
+   * every line of hers. They look at each other, unless told to look at something else. null: that was all.
+   */
+  interview(who: Person | PlayerPart | null): void;
   /** Hurts them where they were hit (`from`: where it came from, `at`: the point on the body); at 0 health they fall. A hit in the leg makes them limp, one in the arm can cost them the weapon. Refused for children. */
   hit(damage: number, from?: Vector3, at?: Vector3): void;
   /** Where a named joint is: 'head', 'chest', 'rightHand', 'leftFoot', ... */
