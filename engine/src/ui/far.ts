@@ -5,14 +5,15 @@
  */
 export class Far {
   private told: [call: string, args: unknown[]][] = [];
-  private open: { value: string | null; done: boolean } | null = null;
+  private open: { value: string | null; done: boolean; readonly ids: readonly string[] | null } | null = null;
   constructor() { return new Proxy(this, { get: (t: any, k) => (k in t || typeof k === 'symbol' ? t[k] : HOLLOW.has(k) ? undefined : (...a: unknown[]) => t.tell_(k, a)) }); }
   /** What he was told since the last time. Functions do not travel. */
   take(): [call: string, args: unknown[]][] { const all = this.told; this.told = []; return all; }
   /** Two hundred lines nobody has fetched are enough: nobody will. */
   private tell_(call: string, args: unknown[]): { readonly done: boolean } { if (!args.some((x) => typeof x === 'function')) { this.told.push([call, args]); if (this.told.length > 200) this.told.shift(); } return { done: true }; }
-  ask(...a: unknown[]): { readonly done: boolean; readonly value: string | null } { this.tell_('ask', a); return (this.open = { value: null, done: false }); }
-  answer(id: string): boolean { const q = this.open; if (!q) return false; q.value = id; q.done = true; this.open = null; return true; }
+  ask(...a: unknown[]): { readonly done: boolean; readonly value: string | null } { this.tell_('ask', a); this.open = { value: null, done: false, ids: a[1] && typeof a[1] === 'object' ? Object.keys(a[1]) : null }; return this.open; }
+  /** One of the choices, or '' when nobody will answer any more. */
+  answer(id: string): boolean { const q = this.open; if (!q || (id && q.ids && !q.ids.includes(id))) return false; q.value = id; q.done = true; this.open = null; return true; }
   /** The prompt of this moment comes and goes by itself on his side. */
   offer(): void {}
   readonly voice = 0;

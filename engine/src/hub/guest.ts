@@ -38,7 +38,8 @@ export class Follower extends World {
   private wheel = { k: 0, mine: false };
   /** For whom a thing to use is there at this moment, by the word of the copy that decides, and for whom it has said so. */
   private open = new Map<number, readonly [open: number, told: number]>();
-  private question: { readonly done: boolean; readonly value: string | null } | null = null;
+  /** What he has been asked, and in which step: his answer says so, for the next question may be up by the time it gets there. */
+  private question: { readonly it: { readonly done: boolean; readonly value: string | null }; readonly n: number } | null = null;
   /** What is said between the two ends of a cut is done inside it. */
   private cut: Event[] | null = null;
   private wishes: unknown[][] = []; private bumped = -99;
@@ -95,9 +96,9 @@ export class Follower extends World {
     }
   }
 
-  private happens([, what, ...a]: Event): void {
-    if (what === 'call') { const [part, seats, call, args] = a as [string, number, string, Plain[]]; if (!seats || seats & (1 << (this.me.n - 1))) this.call(part, call, args, a); }
-    else if (this.cut && what !== 'facts' && what !== 'wheel') this.cut.push([0, what, ...a]); else if (Object.hasOwn(this.does, what)) this.does[what]!(...a);
+  private happens([n, what, ...a]: Event): void {
+    if (what === 'call') { const [part, seats, call, args] = a as [string, number, string, Plain[]]; if (!seats || seats & (1 << (this.me.n - 1))) this.call(part, call, args, a, n); }
+    else if (this.cut && what !== 'facts' && what !== 'wheel') this.cut.push([n, what, ...a]); else if (Object.hasOwn(this.does, what)) this.does[what]!(...a);
   }
   /** What the other copy may say has happened. */
   private readonly does: { readonly [what: string]: (...a: Any[]) => void } = {
@@ -130,12 +131,12 @@ export class Follower extends World {
   };
 
   /** Something the game has said to eyes and ears: `call` may have the number of what goes on, 'play#7'. */
-  private call(part: string, call: string, args: Plain[], a: unknown[]): void {
+  private call(part: string, call: string, args: Plain[], a: unknown[], step: number): void {
     const g = (this.me as Any).g, { live } = this.telling; if (call === 'cut<') { this.cut = []; return; }
-    if (call === 'cut>') { const all = this.cut ?? []; this.cut = null; g.cam.cut(() => { for (const e of all) this.trust(() => this.happens(e)); }); return; } if (this.cut) { this.cut.push([0, 'call', ...a]); return; }
+    if (call === 'cut>') { const all = this.cut ?? []; this.cut = null; g.cam.cut(() => { for (const e of all) this.trust(() => this.happens(e)); }); return; } if (this.cut) { this.cut.push([step, 'call', ...a]); return; }
     const [name, id] = call.split('#') as [string, string | undefined], n = Number(id); if (!MAY[part]?.test(name)) return; const v = args.map((x) => this.learn.value(x)); if (v.some((x, i) => (x === null || x === undefined) && args[i] !== null)) return; // it is about something that is not here (any more)
     if (id !== undefined && ON.test(name)) { const it = live.get(n)?.it; if (it && name === 'stop') { live.delete(n); it.stop?.(v[0]); } else if (it) it[name] = v[0]; return; }
-    const to = part === 'cam' || part === 'ui' || part === 'input' ? g[part] : (this.run as Any)[part]; if (name[0] === '=') { to[name.slice(1)] = v[0]; return; } const back = to[name](...v); if (name === 'ask') this.question = back;
+    const to = part === 'cam' || part === 'ui' || part === 'input' ? g[part] : (this.run as Any)[part]; if (name[0] === '=') { to[name.slice(1)] = v[0]; return; } const back = to[name](...v); if (name === 'ask') this.question = back && { it: back, n: step };
     if (id === undefined || !back || typeof back !== 'object') return; live.set(n, { what: part, it: back }); if (live.size > 200) for (const [k, x] of live) if (x.it.done) live.delete(k);
   }
   /** What the rules have changed of what is his to say, or want him to do. */
@@ -155,7 +156,7 @@ export class Follower extends World {
     this.n = n; const { me, wheel, wishes } = this, things = this.run.things!, to = this.round.host, c = me.vehicle as Car | null, mine = c && wheel.mine && (c as Any).take ? c : null; this.counted = this.presses.count();
     if (mine?.contact && mine.contact.speed > 0.6 && (n - this.bumped > 6 || mine.contact.speed > 4)) { this.bumped = n; this.ask('bump', me.n, mine.contact.speed, SURFACES.indexOf(mine.contact.surface), things.of(mine.contact.car)); }
     if (n % SELDOM === 0) { const f = this.news('me', me.facts(), this.said); if (f !== undefined) wishes.push(['facts', f]); if (mine) { const w = things.word(mine)!, q = this.news(w, mine.facts(), this.said); if (q !== undefined) wishes.push(['car', w, q]); } }
-    if (this.question?.done) { wishes.push(['answer', this.speech.take(this.question.value ?? '')]); this.question = null; } if (wishes.length && this.round.send(wishes, { reliable: true, to })) this.wishes = [];
+    if (this.question?.it.done) { wishes.push(['answer', this.speech.take(this.question.it.value ?? ''), this.question.n]); this.question = null; } if (wishes.length && this.round.send(wishes, { reliable: true, to })) this.wishes = [];
     if (n % 2) return; const o = new Out(); for (const k of this.counted) o.u(k, 4); for (const h of this.presses.held()) o.u(h ? 1 : 0, 1); const text = o.raw(shownOut(n, me, wheel.k, mine ? { n: things.of(mine), kind: kindOf(mine), list: mine.take() } : null)).text;
     if (this.round.send(text, { reliable: false, to })) { this.stats.packets++; this.stats.letters += text.length; this.stats.longest = Math.max(this.stats.longest, text.length); }
   }

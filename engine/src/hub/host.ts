@@ -37,6 +37,8 @@ class Guest extends Mover {
   car: Car | null = null; his = false; moved = 0;
   /** What is his to say, as he has said it: whatever is different after a step, the rules have changed. */
   own: { [k: string]: number | string | null } = {}; terms: (number | string | null)[] = [];
+  /** The step in which he was asked something last. */
+  asked = -1;
   constructor(p: Player, id: number) { super(p); this.id = id; this.presses = new Presses((p as Any).g.input); }
 }
 
@@ -84,7 +86,7 @@ export class Host extends World {
       const [n, what, p, s, c, x] = E[i]!; if (what !== 'call' || p !== part || c !== call) continue; if (n === this.n && seats && s && !((s as number) & seats) && JSON.stringify(x) === text) { E[i]![3] = (s as number) | seats; return; }
       if (s === seats && LAST.test(call) && (call !== 'hum' || JSON.stringify((x as Plain[])[0]) === JSON.stringify(args[0]))) { E.splice(i, 1); break; }
     }
-    E.push([this.n, 'call', part, seats, call, args]);
+    if (call === 'ask') for (const g of this.guests) if (!seats || seats & (1 << (g.p.n - 1))) g.asked = this.n; E.push([this.n, 'call', part, seats, call, args]);
   }
   /** Something was made that the others do not have: from what, where it is, and its chance. */
   private made(kind: Kind, n: number, x: Any, how: Any): void {
@@ -124,7 +126,7 @@ export class Host extends World {
   private wish(g: Guest, [what, ...a]: unknown[]): void {
     const { run } = this, { p } = g;
     if (what === 'ask') { const [wish, ...n] = a.map((x) => (typeof x === 'string' || Number.isFinite(x) ? x : 0)) as [Wish, ...number[]]; if (['use', 'leave', 'hit', 'hurt', 'bump', 'throw'].includes(wish) && (wish !== 'hit' || this.was(n))) run.grant(wish, p.n, ...n); }
-    else { const said = this.learn.value(a[0]); if (typeof said === 'string') run.as(p, () => (p as Any).g.ui.answer(said)); }
+    else { const said = this.learn.value(a[0]); if (typeof said === 'string' && a[1] === g.asked) run.as(p, () => (p as Any).g.ui.answer(said)); } // the question he means is still the one that is open
   }
   /** Whoever has been asked something and is gone will not answer: nobody waits for him. */
   override left(n: number): void { const p = this.run?.players[n - 1]; if (p && !p.gone) (p as Any).g.ui.answer?.(''); super.left(n); }
