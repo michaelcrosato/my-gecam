@@ -126,8 +126,10 @@ export class Gpu {
   private q?: { set: GPUQuerySet; resolve: GPUBuffer; free: GPUBuffer[]; labels: string[] };
 
   readonly device: GPUDevice;
+  /** The processor draws, no card: slow, and its corners sit on a coarser grid. */
+  readonly software: boolean;
   constructor(device: GPUDevice) {
-    this.device = device;
+    this.device = device; const a = (device as any).adapterInfo; this.software = /swiftshader|llvmpipe|basic render/i.test(`${a?.architecture} ${a?.description}`);
     if (device.features.has('timestamp-query')) {
       const n = 256; // two for each pass that is timed
       this.q = {
