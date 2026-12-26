@@ -499,7 +499,7 @@ def faithful(s, p):
     seen = (w > 0.7) & (p.known > 0.5)
     if np.linalg.norm(own - face) > 0.07 and light(own) @ [0.2126, 0.7152, 0.0722] > 0.08 and seen.sum() > 200:
         a, b = np.median(old[seen], 0), np.median(new[seen], 0)
-        k *= np.clip(((a + 0.006) / (b + 0.006)) ** 0.7, 0.7, 1.9) ** w[:, None]
+        k = k ** (1 - w[:, None]) * np.clip(((a + 0.006) / (b + 0.006)) ** 0.7, 0.7, 1.9) ** w[:, None]  # in place of what the face got
     say('   light times: ' + ', '.join(f'{n} {np.round(np.median(k[m], 0), 2)}' for n, m in (('hair', w > 0.7), ('face', part == 'head'), ('kit', kit), ('hat', hat), ('cloth', plain), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (np.median(k[m], 0) != 1).any()))
     return k
 
