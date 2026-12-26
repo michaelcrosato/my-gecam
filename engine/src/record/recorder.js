@@ -16,12 +16,12 @@
 import { mp4Head } from './mp4.js';
 
 const SHADER = `
-struct P { size: vec2u, stride: u32, u: u32, v: u32 };
+struct P { size: vec2u, stride: u32, u: u32, v: u32, pad: u32, part: vec2f };
 @group(0) @binding(0) var<uniform> p: P;
 @group(0) @binding(1) var img: texture_2d<f32>;
 @group(0) @binding(2) var smp: sampler;
 @group(0) @binding(3) var<storage, read_write> o: array<u32>;
-fn at(q: vec2u) -> vec3f { return clamp(textureSampleLevel(img, smp, (vec2f(min(q, p.size - 1u)) + 0.5) / vec2f(p.size), 0.0).rgb, vec3f(0), vec3f(1)); }
+fn at(q: vec2u) -> vec3f { return clamp(textureSampleLevel(img, smp, 0.5 + ((vec2f(min(q, p.size - 1u)) + 0.5) / vec2f(p.size) - 0.5) * p.part, 0.0).rgb, vec3f(0), vec3f(1)); }
 const K = vec3f(0.2126, 0.7152, 0.0722); // BT.709, limited range
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) { // 8 x 2 pixels each
   let q = id.xy * vec2u(8, 2); if (q.y >= p.size.y || q.x >= p.stride) { return; }
@@ -59,6 +59,7 @@ class Disk {
 const COLOR = { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false };
 const emptySound = () => ({ data: [], sizes: [], times: [], lag: [] });
 const BLOCK = 1920; // sound comes in 40 ms pieces
+const TAPS = new WeakMap(); // by context: the worklet is on its way, or there
 
 export class Recorder {
   /** The best encoders this browser really has. H.264 plays everywhere; AAC too, but Chrome on Linux can only make Opus. */
@@ -94,10 +95,12 @@ export class Recorder {
     const { device, width, height } = this; this.stride = Math.ceil(width / 8) * 8; const y = this.stride * height, c = (this.stride / 2) * (height / 2);
     this.size = y + 2 * c; this.layout = [{ offset: 0, stride: this.stride }, { offset: y, stride: this.stride / 2 }, { offset: y + c, stride: this.stride / 2 }];
     this.pipeline = device.createComputePipeline({ label: 'recorder', layout: 'auto', compute: { module: device.createShaderModule({ label: 'recorder', code: SHADER }), entryPoint: 'main' } });
-    this.uniform = device.createBuffer({ size: 24, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(this.uniform, 0, new Uint32Array([width, height, this.stride, y / 4, (y + c) / 4, 0]));
+    this.uniform = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(this.uniform, 0, new Uint32Array([width, height, this.stride, y / 4, (y + c) / 4, 0])); this.#part(1, 1);
     this.planes = device.createBuffer({ label: 'recorder i420', size: this.size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }); this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.free = []; this.made = 0;
   }
+  /** How much of the picture is in the video, across and down, from its middle. */
+  #part(x, y) { this.device.queue.writeBuffer(this.uniform, 24, new Float32Array([x, y])); this.part = [x, y]; }
   // Buffers wait for the card one after another; a busy card needs more of them. Only when 40 are under way (0.7 seconds)
   // is a frame left out. The game itself never waits.
   #buffer() {
@@ -137,9 +140,12 @@ export class Recorder {
     if (!this.whole) while (this.segments.length > 1 && this.segments[1].t <= t - this.keep) this.segments.shift();
   }
   async #sound(node) {
-    const ctx = node.context, base64 = btoa(TAP);
-    // From file:// Chrome loads worklets only from data: addresses, some strict hosts only from blob: ones.
-    try { await ctx.audioWorklet.addModule('data:text/javascript;base64,' + base64); } catch { try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }))); } catch (e) { return this.onError(new Error(`no sound in recordings, the page may not load worklets: ${e.message}`)); } }
+    const ctx = node.context, base64 = btoa(TAP), load = async () => {
+      // From file:// Chrome loads worklets only from data: addresses, some strict hosts only from blob: ones.
+      try { await ctx.audioWorklet.addModule('data:text/javascript;base64,' + base64); } catch { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([TAP], { type: 'text/javascript' }))); }
+    };
+    if (!TAPS.has(ctx)) TAPS.set(ctx, load()); // a second recorder in the same context: the name is taken, and the module there already
+    try { await TAPS.get(ctx); } catch (e) { return this.onError(new Error(`no sound in recordings, the page may not load worklets: ${e.message}`)); }
     this.ctx = ctx; this.tap = new AudioWorkletNode(ctx, 'gc-tap', { numberOfInputs: 1, numberOfOutputs: 0, channelCount: 2, channelCountMode: 'explicit', processorOptions: { size: BLOCK } });
     node.connect(this.tap); this.node = node; let expect = null, take = 0, n = 0, off = 0; const rate = ctx.sampleRate;
     const feed = (data, t) => { const d = new AudioData({ format: 'f32-planar', sampleRate: rate, numberOfFrames: data.length / 2, numberOfChannels: 2, timestamp: Math.round(t * 1e6), data }); this.audio.encode(d); d.close(); };
@@ -164,9 +170,13 @@ export class Recorder {
     if (!this.skewN || Math.abs(now - this.skew) > 0.15) { this.skew = now; this.skewN = 1; } else { this.skewN = Math.min(this.skewN + 1, 60); this.skew += (now - this.skew) / this.skewN; }
     return this.skew;
   }
-  /** picture: a GPUTexture (rgba8 or bgra8) or a GPUCanvasContext that was drawn in this task. time: seconds, for stepped clocks. */
-  frame(picture, time = performance.now() / 1000) {
-    if (this.closed || this.failed) return false;
+  /**
+   * picture: a GPUTexture (rgba8 or bgra8) or a GPUCanvasContext that was drawn in this task. time: seconds, for stepped clocks.
+   * shape: width by height of what it shows, if that is not the video's: then what is too much is cut off, and nothing is squeezed.
+   */
+  frame(picture, time = performance.now() / 1000, shape = this.width / this.height) {
+    if (this.closed || this.failed || this.ended) return false;
+    const own = this.width / this.height, k = Math.abs(shape / own - 1) < 0.004 ? 1 : own / shape, x = Math.min(1, k), y = Math.min(1, 1 / k); if (x !== this.part[0] || y !== this.part[1]) this.#part(x, y);
     this.#offset(); this.stats.frames++;
     if (time - this.last < 0.75 / this.fps) return false; // a faster screen than the video
     if (this.video.encodeQueueSize > 8) { this.stats.droppedQueue++; return false; }
@@ -204,5 +214,8 @@ export class Recorder {
   static download({ blob, name }) { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60000); }
   /** Waits until everything handed over so far is encoded. For tests and before saving at the very end of a run. */
   async flush() { await this.device.queue.onSubmittedWorkDone(); await new Promise((r) => setTimeout(r)); await this.video.flush(); await this.audio?.flush(); }
-  close() { if (this.closed) return; this.closed = true; try { this.node?.disconnect(this.tap); } catch {} this.tap?.port.postMessage(0); for (const e of [this.video, this.audio]) if (e && e.state !== 'closed') e.close(); for (const b of this.free) b.destroy(); this.planes.destroy(); this.uniform.destroy(); this.copy?.destroy(); this.disk?.close(); this.segments = []; this.open = null; }
+  /** No more pictures come. The encoders and everything on the card are given back once the last one is in; what is kept can still be saved, until close(). */
+  async end() { if (this.ended || this.closed) return; this.ended = true; try { await this.flush(); } catch { /* it had failed already */ } this.#give(); }
+  #give() { if (this.given) return; this.given = true; try { this.node?.disconnect(this.tap); } catch {} this.tap?.port.postMessage(0); for (const e of [this.video, this.audio]) if (e && e.state !== 'closed') e.close(); for (const b of this.free) b.destroy(); this.planes.destroy(); this.uniform.destroy(); this.copy?.destroy(); }
+  close() { if (this.closed) return; this.closed = true; this.#give(); this.disk?.close(); this.segments = []; this.open = null; }
 }
