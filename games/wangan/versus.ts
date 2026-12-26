@@ -21,9 +21,10 @@ export function build(g: Game): Night {
   const made = (i: number): Vehicle => { const c = g.vehicles.add('coupe_jp', { ...spot(STRETCHES[0].at, i + 1), color: PAINT[i % 2]!, kmh: 110, tune: { power: 1.95, grip: 1.08, brakes: 1.2, steer: 0.85 }, cabin: { color: '#070708', shine: 0.7 }, sleeves: i ? '#2a2f38' : '#1d2430', name: g.players[i]!.name }); c.fragile = 0.5; return c; };
   const patrol = g.vehicles.add('police_jp', { ...away(), tune: { power: 1.9, grip: 1.05 } }), lorries: Vehicle[] = [];
 
+  const at = Math.min(2, Number(g.args.duel ?? 0));          // --set duel=2: the last stretch, for looking at it
   const s: Night = {
-    one: g.players.map((p, i) => ({ p, car: made(i), ready: false, nerve: 1, top: 0, close: 0, won: 0, lastHit: -9, slow: 0, passed: new Map(), told: new Set() })),
-    stretch: 0, phase: 'cut', began: 0, result: null, patrol, route, flow: null,
+    one: g.players.map((p, i) => ({ p, car: made(i), ready: false, nerve: 1, top: 0, close: 0, won: at >> 1, lastHit: -9, slow: 0, passed: new Map(), told: new Set() })),
+    stretch: at, phase: 'cut', began: 0, result: null, patrol, route, flow: null,
     /** Metres in front of the other one; below 0 he leads. */
     gap: (i) => ((along(s.one[i]!.car) - along(s.one[1 - i]!.car) + route.length * 1.5) % route.length) - route.length / 2,
     /** The gap that decides: 200 m at first, 30 m after two minutes. */
@@ -73,7 +74,7 @@ export function build(g: Game): Night {
       }));
       { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
       g.sky.time = d.clock; g.sky.change(d.weather, 0); s.flow = g.vehicles.traffic(route, { perKm: d.perKm, kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] }) as unknown as Night['flow'];
-      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 4 }); } g.ui.goal('Flash your lights to start: {headlights}'); if (s.stretch === 0) for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
+      g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 4 }); } g.ui.goal('Flash your lights to start: {headlights}'); for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
 
       const late = g.time + 14; yield () => s.one.every((o) => o.ready) || g.time > late;
       for (const o of s.one) o.car.driver = null; s.phase = 'duel'; s.began = g.time; g.log('duel', s.stretch + 1); g.ui.goal('Open the gap'); g.ui.banner('DUEL', { color: 'yellow', seconds: 1.6 }); g.sound.music('music_race_video', { gain: 0.3 });
@@ -115,7 +116,7 @@ export function update(g: Game, s: Night, dt: number): void {
   }));
 }
 
-/** Two of the same skill would never decide it: each has his good and his bad stretches. */
+/** Two of the same skill would never decide it: when one of them has a good stretch of road the other has a bad one, and whose turn it is first changes from run to run. */
 export function autopilot(g: Game, s: Night, pad: Pad): void {
-  const n = g.player.n, mood = Math.sin(g.time * 0.11 + n * 2.1 + s.stretch) * 0.05; pad.drive(s.route, { kmh: 300, skill: Number(g.args[`skill${n}`] ?? 0.9) + mood }); if (s.phase === 'ready' && g.time % 3 > 1.2 + n * 0.4) pad.press('headlights');
+  const n = g.player.n, mood = Math.sin(g.time * 0.11 + n * Math.PI + g.seed * 1.9 + s.stretch * 2.3) * 0.05; pad.drive(s.route, { kmh: 300, skill: Number(g.args[`skill${n}`] ?? 0.9) + mood }); if (s.phase === 'ready' && g.time % 3 > 1.2 + n * 0.4) pad.press('headlights');
 }
