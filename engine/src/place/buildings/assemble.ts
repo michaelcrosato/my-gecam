@@ -1,5 +1,6 @@
 import { Box3, Group, Matrix4, Mesh, MeshBasicMaterial, type Object3D, Vector3 } from 'three/webgpu';
 import type { Built, Facing, Game, Place } from '../../contract.ts';
+import { atOnce } from '../../core/aside.ts';
 import type { Random } from '../../core/random.ts';
 import type { Lamp } from '../../light/lamps.ts';
 import { Door, type DoorSpec, sfx, SIDE } from './doors.ts';
@@ -52,7 +53,7 @@ export interface Spec {
   /** Walls, floors and so on by room instead of the usual choice. */
   looks?: (room: PlanRoom, usual: RoomLook, look: Look) => RoomLook;
   /** More geometry outside, drawn into the zone 'outside'; and things to place once the house stands. */
-  extra?: (c: Construction) => void;
+  extra?: (c: Construction) => void | Generator<unknown, void, void>;
   after?: (c: Construction, house: BuiltHouse) => void;
   windowLight?: number;
   /** Height of the ground outside, from the floor, where neither the world nor the builder has put any yet; and whether steps are of wood. */
@@ -87,8 +88,12 @@ export function usualLook(room: PlanRoom, state: State, r: Random, look: Look): 
 }
 
 let unseen: MeshBasicMaterial | null = null;
-/** Sets up a house from its plan: walls, doors, lamps, furniture, everything that moves. */
-export function construct(s: Spec): BuiltHouse {
+let patient: Game | null = null;
+/** Whoever asks for a house by `make` can wait for it: the one that it builds may be made later, in slices. */
+export function inTime<T>(g: Game, make: () => T): T { patient = g; try { return make(); } finally { patient = null; } }
+export function construct(s: Spec): BuiltHouse { const e = patient?.engine; patient = null; return e?.later ? e.later(constructing(s)) : atOnce(constructing(s)); }
+/** Sets up a house from its plan: walls, doors, lamps, furniture, everything that moves. It stops wherever something else may come in between. */
+function* constructing(s: Spec): Generator<unknown, BuiltHouse, void> {
   const { g, plan, rng } = s, look = new Look(g), root = new Group(), b = new Builder(), solids = new Solids(), night = g.sky.night, zones = new Map<string, Object3D>(), system = Buildings.get(g);
   root.name = s.where.replace('place.', '');
   root.position.copy(s.at); root.rotation.y = ((180 - s.facing) * Math.PI) / 180;
@@ -97,7 +102,7 @@ export function construct(s: Spec): BuiltHouse {
   zone('outside'); zone('always');
   const styles = plan.rooms.map((r, i) => { const st = (r.extra.state ?? s.state) as State, u = usualLook(r, st, rng.fork('look' + i), look); return s.looks ? s.looks(r, u, look) : u; });
   const shell: Shell = { plan, b, solids, look, rng: rng.fork('shell'), rooms: styles, outside: s.outside, zone: zoneOf, windows: [], doors: [] };
-  hang(plan); buildShell(shell);
+  yield; hang(plan); buildShell(shell); yield;
   const mains = new Mains(`${system.all.length}`), spots: Record<string, V3> = {}, rooms: (Room | null)[] = [], c: Construction = { mains, outer: [], ground: s.ground ?? groundThere(g, s.at.x, s.at.y, s.at.z), g, root, b, solids, look, rng, plan, shell, zone, rooms, night, spots };
 
   // Doors.
@@ -118,7 +123,7 @@ export function construct(s: Spec): BuiltHouse {
 
   // Furniture. Doors sweep their arc first, so nothing stands in it.
   const switches: { m: Room; at: V3 | null }[] = [];
-  plan.rooms.forEach((r, i) => {
+  for (const [i, r] of plan.rooms.entries()) {
     const m = new Room({ g, plan, index: i, look, rng: rng.fork('room' + i + r.name), b, solids, zone: zone(zoneOf(i)), zoneName: zoneOf(i), state: (r.extra.state ?? s.state) as State, clutter: r.extra.clutter ?? s.clutter, night, windows: shell.windows.filter((w) => w.inside === i), lit: lit[i], height: styles[i].ceilingAt, mains });
     for (const d of shell.doors) { const w = d.wall; if (w.low !== i && w.high !== i) continue; const high = w.high === i, into = byOpening.get(d.o)!.sweeps(high); m.space.keepDoor(w.axis === 'x' ? d.x : d.wall.c + (high ? HALF : -HALF), w.axis === 'x' ? d.wall.c + (high ? HALF : -HALF) : d.z, d.width, w.axis, high ? 1 : -1, into); if (into) m.space.leaf(byOpening.get(d.o)!.reach); }
     for (const { wall: w, high } of plan.around(i)) for (const o of w.openings) if (o.kind === 'arch') { const q = (o.a + o.b) / 2, e = w.c + (high ? HALF : -HALF); m.space.keepDoor(w.axis === 'x' ? q : e, w.axis === 'x' ? e : q, o.b - o.a, w.axis, high ? 1 : -1, false); }
@@ -127,8 +132,9 @@ export function construct(s: Spec): BuiltHouse {
     if (s.furniture && r.extra.furniture !== false) furnish(m); else if (r.type !== 'empty') { m.ceilingLamp(r.type === 'bathroom' ? 'globe' : 'dish'); m.dirt(); } m.wear();
     const own = r.extra.lights ?? s.lights;
     if ((own === 'on' || own === true) && !m.lamps.some((l) => l.lamp.on)) { const l = m.lamps.find((q) => q.works) ?? m.lamps[0]; if (l) { l.works = true; l.lamp.on = true; } } // asked for light: no dead bulbs then
-  });
-  s.extra?.(c);
+    yield;
+  }
+  const more = s.extra?.(c); if (more) yield* more; yield;
   // Nobody has to jump: steps to every outside door that has none.
   for (const d of shell.doors) {
     const w = d.wall, y = plan.levels[w.level].y;
@@ -150,12 +156,12 @@ export function construct(s: Spec): BuiltHouse {
   // Make it solid: what people bump into, and what tells them their way.
   const harden = () => { unseen ??= new MeshBasicMaterial(); for (const { surface, mesh } of solids.meshes(unseen)) { root.add(mesh); g.world.add(mesh, { solid: 'mesh', surface: surface as any }); } };
   for (const m of [...(b.meshes('terrain').get('terrain')?.children ?? [])]) { zone('terrain').add(m); g.world.add(m, { solid: 'mesh', surface: ((m as Mesh).material as any).userData.ground ?? 'grass' }); }
-  harden(); root.updateMatrixWorld(true);
+  yield; harden(); root.updateMatrixWorld(true); yield;
   const building: Building = { root, mains, plan, doors, names: plan.rooms.map((r) => r.name), zones, zoneOf, outer: c.outer, tvs: rooms.flatMap((m) => m?.tvs ?? []), spaces: rooms.map((m) => m?.space ?? null), portals: plan.walls.flatMap((w: Wall) => w.openings.map((o) => ({ a: w.low, b: w.high, axis: w.axis, c: w.c, from: o.a, to: o.b, level: w.level, door: byOpening.get(o) ?? null, window: o.kind === 'window' }))) };
   system.add(building);
   // In the evening the rooms somebody would be in are lit, in the morning they go dark.
   if (s.lights === 'some') { const evening = rng.fork('evening'), used = plan.rooms.map((_, i) => evening.chance(order[i].k)); system.dusk.push((dark) => rooms.forEach((m, i) => { if (m && used[i] && !m.info.extra.working) for (const l of m.lamps) mains.set(l.lamp, dark && l.works); })); }
-  system.learn(building);
+  yield* system.learning(building);
   // Chairs reach further than the plan thinks: what still blocks a way is taken out again, small things first, and what stands on it goes along. Where that was a table a small one by the wall takes its place.
   for (const [i, m] of rooms.entries()) {
     if (!m || m.space.passable()) continue;
@@ -164,10 +170,11 @@ export function construct(s: Spec): BuiltHouse {
       let table: Object3D | null = null; for (const k of m.space.clearing(list.map((q) => q.line))) { const { o } = list[k]; if (m.takeAway(o) > 0.9 && /table/.test(o.name)) table = o; } return table;
     };
     if (clear() && byTheWall(m)) { harden(); root.updateMatrixWorld(true); system.learn(building, i); if (!m.space.passable()) clear(); }
+    yield;
   }
   // Merge what was drawn.
   for (const [name, group] of b.meshes()) zone(name).add(...group.children);
-  root.updateMatrixWorld(true);
+  yield; root.updateMatrixWorld(true);
   for (const z of zones.values()) z.traverse((o) => { if ((o as Mesh).isMesh && !isDoor(o)) o.matrixAutoUpdate = false; });
 
   for (const { m, at } of switches) { const list = m.lamps.filter((l) => !l.own); if (at && list.some((l) => l.works)) { const p = root.localToWorld(new Vector3(...at)); g.player.usable(p, { weak: true, label: 'Light switch', reach: 1.1, when: () => mains.on, use: () => toggle(g, list, p, mains) }); } }
@@ -177,8 +184,8 @@ export function construct(s: Spec): BuiltHouse {
   const views: Record<string, number> = {}, windows: BuiltHouse['windows'] = [], world = (p: V3) => root.localToWorld(new Vector3(...p)), info: Record<string, RoomInfo> = {}, out: Record<string, Vector3> = {};
   /** A closet cut out of a room counts as that room; it is no place of its own. */
   const host = (i: number): number => (i >= 0 ? (plan.rooms[i].extra.closet as number | undefined) ?? i : i), nameAt = (p: Vector3): string | null => { const i = host(system.roomNear(building, p)); return i < 0 ? null : plan.rooms[i].name; };
-  plan.rooms.forEach((r, i) => {
-    if (host(i) !== i) return;
+  for (const [i, r] of plan.rooms.entries()) {
+    if (host(i) !== i) continue; yield;
     const m = rooms[i]!, L = plan.levels[r.level], lamps: RoomLamp[] = m.lamps, box = [world([m.space.x0, L.y, m.space.z0]), world([m.space.x1, L.y + L.height, m.space.z1])];
     // Of the places with the most free floor round them the one from which most of the room is seen, if one really gets there from the door.
     const walls = { min: box[0].clone().min(box[1]), max: box[0].clone().max(box[1]) }, ins = doors.filter((d) => d.rooms.includes(r.name) && !d.rooms.some((n) => shut.has(n))).map((d) => d.sides[d.rooms[0] === r.name ? 0 : 1]);
@@ -190,7 +197,8 @@ export function construct(s: Spec): BuiltHouse {
     for (const [k, p] of Object.entries(m.spots)) out[k === 'table' || k === 'bed' ? (out[k] ? `${r.name}_${k}` : k) : k] = world([p[0], L.y + p[1], p[2]]);
     const corner = m.space.stand({ near: { x: m.space.x0 + 0.5, z: m.space.z0 + 0.5 } }); out[`${r.name}_corner`] = world([corner.x, L.y, corner.z]);
     info[r.name] = { name: r.name, type: r.type, at, min: new Vector3(Math.min(box[0].x, box[1].x), box[0].y, Math.min(box[0].z, box[1].z)), max: new Vector3(Math.max(box[0].x, box[1].x), box[1].y, Math.max(box[0].z, box[1].z)), lamps: lamps.map((l) => l.lamp), light: (on) => toggle(g, lamps, at, mains, on), contains: (p) => host(system.roomNear(building, p)) === i };
-  });
+  }
+  yield;
   const depth = (d: Door) => root.worldToLocal(new Vector3().copy(d.position)).z, front = doors.filter((d) => d.rooms.includes('outside')).sort((p, q) => depth(q) - depth(p))[0] ?? doors[0]; // the front looks along +z
   const within = (p: Vector3) => { const i = host(system.room(building, p)); return i < 0 ? undefined : info[plan.rooms[i].name]; };
   // Where customers come in: an open archway counts, if it lies in front of every door.
@@ -209,7 +217,7 @@ export function construct(s: Spec): BuiltHouse {
   // Places at the windows, those that look out to the front first. Every window has one, if need be a step further in, so that window3 is the same window whatever stands before the others.
   { const list = shell.windows.map((q) => ({ q, front: q.wall.axis === 'x' && q.way < 0 ? 0 : 1 })).sort((p, q) => p.front - q.front || p.q.level - q.q.level || p.q.x - q.q.x); let n = 0;
     for (const { q } of list) { const m = rooms[q.inside], x = q.wall.axis === 'x', y = plan.levels[q.level].y, wx = x ? q.x : q.wall.c + q.way * 0.6, wz = x ? q.wall.c + q.way * 0.6 : q.z; if (!m) continue; const s0 = m.space.close(wx, wz, 0.4) ?? m.space.close(wx, wz, 0.9) ?? m.space.close(wx, wz, 1.6) ?? m.space.stand({ near: { x: wx, z: wz } }); const at = world([s0.x, y, s0.z]), look = world(x ? [q.x, y, q.wall.c - q.way * 9] : [q.wall.c - q.way * 9, y, q.z]), name = `window${++n}`; windows.push({ name, at, facing: g.world.heading(look, at), room: plan.rooms[q.inside].name, level: q.level, open: q.o.o.style === 'open' }); out[name] = at.clone(); views[name] = windows[n - 1].facing; } }
-  for (const [k, p] of Object.entries(out)) { const r = info[k.replace(/_corner$/, '')]; views[k] ??= outlook(g, p, k.endsWith('_corner') ? r : undefined).heading; }
+  yield; for (const [k, p] of Object.entries(out)) { const r = info[k.replace(/_corner$/, '')]; views[k] ??= outlook(g, p, k.endsWith('_corner') ? r : undefined).heading; } yield;
   const { closets, hides } = hidden(g, plan, rooms, doors, world), where = hides.map((h) => system.room(building, h.at));
   const names = Object.keys(info), house: BuiltHouse = {
     object: root, spots: out, doors, rooms: info, views, windows,

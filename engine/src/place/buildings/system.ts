@@ -95,6 +95,8 @@ export class Buildings implements System {
   /** Leaves a building alone that the game has taken away. */
   forget(root: Object3D): void { const i = this.all.findIndex((b) => b.root === root); if (i >= 0) { for (const z of this.all[i].zones.values()) { this.shown.delete(z); this.meshes.delete(z); } this.all.splice(i, 1); } }
   /** Has a look at what is solid in every room, or in one, so that people find their way at once. */
+  /** All its rooms, one after the other. */
+  *learning(b: Building): Generator<unknown, void, void> { for (let i = 0; i < b.names.length; i++) { this.ways.learn(b, i); yield; } }
   learn(b: Building, room?: number): void { if (room !== undefined) this.ways.learn(b, room, true); else b.names.forEach((_, i) => this.ways.learn(b, i)); }
 
   step(dt: number): void {
