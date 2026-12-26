@@ -137,7 +137,7 @@ const dirs = { challenge: 'hub', challenges: 'hub', clip: 'hub', clips: 'hub', g
     const cfg = path.join(outDir(dir), 'tsconfig.json');
     fs.writeFileSync(cfg, JSON.stringify({ extends: path.join(ROOT, 'tsconfig.json'), compilerOptions: { paths: { gecam: [path.join(ROOT, 'engine/src/index.ts')], 'gecam/*': [path.join(ROOT, 'engine/src/*')] }, typeRoots: [path.join(ROOT, 'node_modules/@types'), path.join(ROOT, 'node_modules')] }, include: [path.join(dir, '**/*.ts')], exclude: [path.join(dir, 'out')] }));
     const bad = [];
-    try { execFileSync(path.join(ROOT, 'node_modules/.bin/tsc'), ['-p', cfg], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { bad.push(...String(e.stdout).split('\n').filter((l) => /error TS/.test(l) && !/engine\/src/.test(l.split('(')[0]))); }
+    if (/\.ts$/.test(entryOf(dir))) try { execFileSync(path.join(ROOT, 'node_modules/.bin/tsc'), ['-p', cfg], { encoding: 'utf8', stdio: 'pipe' }); } catch (e) { bad.push(...String(e.stdout).split('\n').filter((l) => /error TS/.test(l) && !/engine\/src/.test(l.split('(')[0]))); }
     const blind = bad.filter((l) => /TS(18046|2339).*(is of type 'unknown'|on type 'unknown')/.test(l)); if (blind.length && /\bchallenges\s*:/.test(fs.readFileSync(entryOf(dir), 'utf8'))) { for (const l of blind) bad.splice(bad.indexOf(l), 1); bad.unshift(`${blind[0].split('(')[0]}: TypeScript does not know what s is in ${blind.length} places, the first: ${blind[0].split('): ')[0].split('(')[1]?.split(',')[0]}.\n  Fix: write challenges: { ... } below build() in game({ ... }): it learns what s is from what build returns.`); }
     const { sources } = await import('./lib/library.mjs'), { nearest } = await import('../engine/src/core/errors.ts'), items = loadIndex(dir);
     // Library ids, before any browser starts: a typo here is the most common mistake.
@@ -222,7 +222,7 @@ commands['-h'] = commands['--help'] = commands.help;
 
 const run = commands[cmd] ?? (await import('./lib/more.mjs')).commands[cmd];
 try {
-  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'person', 'keys', 'screens', 'sound', 'voices', 'build', 'test'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: ./gecam help` : 'see: ./gecam help'); }
+  if (!run) { const { nearest } = await import('../engine/src/core/errors.ts'); const n = nearest(cmd, [...Object.keys(commands), 'new', 'look', 'person', 'keys', 'screens', 'sound', 'voices', 'build', 'test', 'package', 'hub'])[0]; oops(`there is no command "${cmd}"`, n ? `did you mean "${n}"? See: ./gecam help` : 'see: ./gecam help'); }
   const known = [...(FLAGS[cmd] ?? '').split(' ').filter(Boolean), 'soft'], odd = FLAGS[cmd] === undefined || flags.help ? undefined : Object.keys(flags).find((f) => !known.includes(f)); if (odd) oops(`gecam ${cmd} does not know --${odd}`, `it knows ${known.map((f) => '--' + f).join(' ')}. See ./gecam help`);
   if (flags.help) { rest.splice(0, rest.length, cmd); flags.command = true; await commands.help(); process.exit(0); }
   oneGame(); await run({ rest, flags, num, gameDir, outDir, stage, size, oops, rel, journal });
