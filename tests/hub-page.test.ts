@@ -37,6 +37,18 @@ describe('what a page tells 52in1 of its game', () => {
     assert.ok(offer.tags.includes('story') && offer.tags.includes('first-person') && offer.tags.includes('race'), offer.tags.join()); assert.deepEqual(offer.ways, ['parallel 1-4', 'ghost 2-4']);
     assert.deepEqual(page({ hub: { ...hub, ghost: false } }).offer.ways, ['parallel 1-4']); assert.deepEqual(page({ hub }, { ...walks, parts: ['cam'] }).offer.ways, ['parallel 1-4'], 'nobody goes about in it');
   });
+  test('several at one device: each way with its players, what the second one plays with, and the tags that go with it', async () => {
+    const hub = { about: 'A game.' }, want: [object, string[], RegExp, string, string[]][] = [
+      [{ controls: 'shooter', together: 'split-screen co-op 2' }, ['split-screen co-op 2'], /; gamepad to play as player 2$/, '1-4', ['co-op']],
+      [{ controls: 'drive', together: 'Split-Screen versus 2 - 4,  same-screen co-op 2' }, ['split-screen versus 2-4', 'same-screen co-op 2'], /; arrows or gamepad to play as player 2; gamepad to play as players 3 to 4$/, '1-4', ['co-op', 'versus']],
+      [{ controls: 'walk', together: 'same-screen other 2-6, parallel 1-4', hub: { ...hub, ghost: false } }, ['same-screen other 2-6'], /; arrows or gamepad to play as player 2; gamepad to play as players 3 to 6$/, '1-6', []],
+      [{ controls: 'walk', together: 'shared-world co-op 1-2' }, ['shared-world co-op 1-2'], /^(?!.*player 2)/, '1-4', ['co-op']],
+    ];
+    for (const [spec, ways, controls, players, tags] of want) {
+      const { offer, html } = page({ hub, ...spec }), r = await read(html); assert.deepEqual([r.errors, r.warnings], [[], []], JSON.stringify(spec)); assert.deepEqual(offer.ways.filter((w) => !/^(parallel|ghost)/.test(w)), ways); assert.match(offer.controls, controls); assert.ok(offer.controls.length <= 160 && offer.controls.split(';').every((c) => opensWithKeys(c.trim())), offer.controls);
+      assert.equal(offer.players, players); assert.deepEqual(offer.tags.filter((t) => t === 'co-op' || t === 'versus').sort(), tags); assert.doesNotMatch(offer.howto, /player 2/, 'the card before a round online is about one'); assert.equal(offer.modes.includes('shared-world'), /shared-world/.test(ways.join()));
+    }
+  });
   test('names with a colon or a dash keep both halves', async () => { for (const title of ['TAPE 4: THE WOODS', 'MIDNIGHT — WANGAN']) { const r = await read(page({ title, hub: { about: 'A game.' } }).html); assert.deepEqual(r.errors, [], title); } });
   test('challenges: moments from five on, a longer one by itself', async () => {
     const hub = { about: 'A game.' }, long = { way: { kind: 'short', verb: 'reach', goal: 'Reach the car', target: 1, watch: () => 0 } };
@@ -64,6 +76,7 @@ describe('a finished page', { timeout: 900000 }, () => {
   test("plays its rounds in 52in1's harness: alone, two who see each other, and every challenge", async () => {
     for (const run of [{ mode: 'parallel', players: 1 }, { mode: 'ghost', players: 2 }, runsFor([{ where: 'moments', seats: [1, 4], key: 'moments' }], [{ id: 'lamp', kind: 'short' }]).at(-1)]) {
       const r = await playRound(browser, server.url, run, { blind: !!gpu }); assert.deepEqual(r.checks.filter((c: any) => !c.pass).map((c: any) => `${c.name}: ${c.detail}`), [], `${run.mode} ${run.players}`); assert.equal(r.pass, true);
+      assert.deepEqual(r.inside.map((x: any) => x?.alone), Array(run.players).fill(run.mode), 'two can play it at one device, and in a round everybody is alone in his copy');
     }
   });
   test('shows its scenes to whoever asks for them, the same every time, with nothing written over the picture', async () => {

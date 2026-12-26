@@ -20,7 +20,7 @@ OUTLINES = {'skirt': r'\b(skirt|dress|gown|kilt)\b', 'coat': r'\b(long (\w+ ){0,
 
 def library():
     items = json.loads((ROOT / 'library/index/people.json').read_text())
-    return {k: v for k, v in items.items() if v['kind'] == 'person' and not v['data'].get('child') and not k.startswith(('creature', 'teen'))}
+    return {k: v for k, v in items.items() if v['kind'] == 'person' and v['files'].get('model') and not v['data'].get('child') and not k.startswith(('creature', 'teen'))}
 
 
 def read(text):

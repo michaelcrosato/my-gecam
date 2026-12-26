@@ -72,6 +72,8 @@ export interface InputOptions<A> {
   storageKey?: string;
   settings?: Partial<Settings>;
   env?: Partial<InputEnv>;
+  /** What the prompts show before anything was touched. Without it a keyboard, or the glass of a phone. */
+  device?: DeviceKind;
 }
 
 /** Always there. Menus use the ui ones; a game may define its own "pause". */
@@ -230,7 +232,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (o.settings) this.set(o.settings); // no storage key yet, so this cannot overwrite what the player saved
     this.storageKey = o.storageKey;
     this.load();
-    this.tracker = new DeviceTracker(this.env.coarse ? 'touch' : 'kbm');
+    this.tracker = new DeviceTracker(o.device ?? (this.env.coarse ? 'touch' : 'kbm'));
     this.dualsense = new DualSense(this.env.hid);
     this.bot = new VirtualSource(this, 'bot');
     this.touch = new VirtualSource(this, 'touch');
@@ -340,6 +342,8 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (![...this.table.values()].some((a) => a.bind.mouse)) throw new InputError('captureMouse() was called, but no action uses mouse movement.', `Add { type: 'look', pad: 'rightStick', mouse: true }, or leave the call out: games without mouse look keep the cursor.`);
     this.mouse.attach(el); this.mouse.want(this.ui === 0);
   }
+  /** @internal Somebody else looks around with it from now on. */
+  freeMouse(): void { this.mouse?.detach(); }
   /** Show "click to look" while this is true. */
   get needsClick(): boolean { return this.device === 'kbm' && !!this.mouse?.attached && this.mouse.needsClick; }
   get mouseCaptured(): boolean { return !!this.mouse?.captured; }
@@ -829,7 +833,7 @@ export function phonePattern(m: Mix): number[] {
   return [on, off, on, off, on, off, on];
 }
 
-function browserEnv(): InputEnv {
+export function browserEnv(): InputEnv {
   const g = globalThis as unknown as { window?: Window; document?: Document; navigator?: Navigator & { hid?: HidLike; keyboard?: { getLayoutMap?(): Promise<ReadonlyMap<string, string>> } } };
   const nav = g.window ? g.navigator : undefined; // Node has a navigator too, but no pads
   let storage: Storage | null = null;

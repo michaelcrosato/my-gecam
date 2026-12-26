@@ -61,17 +61,20 @@ const NEVER = ['speech', 'banner', 'offer', 'second', 'own', 'own foot'];
 const start = async (h: Hands, shape: keyof typeof SHAPES) => { if ('touch' in SHAPES[shape]) await h.tap('[data-id=play]'); else await h.key('Enter'); await h.until('play'); await h.beat(3); };
 
 /** These two are much like the television and the bigger phone: some of the styles say enough. */
-const LIKE: Record<string, readonly string[]> = { old: ['tape', 'network'], wide: ['tape', 'race', 'network', 'film'], mini: ['tape', 'race', 'film', 'tape, in the cockpit'] };
+const LIKE: Record<string, readonly string[]> = { old: ['tape', 'network'], half: ['tape', 'evidence', 'race'], strip: ['tape', 'race'], wide: ['tape', 'race', 'network', 'film'], mini: ['tape', 'race', 'film', 'tape, in the cockpit'] };
 /** Where things stand is arithmetic, the same on every machine. Without a graphics card each drawing takes ten times as long, so there a sample has to do; GC_SHAPES asks for all of a screen. */
 const SAMPLE: Record<string, readonly string[]> | null = process.env['GC_GPU'] === 'swiftshader' && !process.env['GC_SHAPES'] ? { tv: ['tape', 'network'], flat: ['evidence', 'tape, in the cockpit'], tall: ['film', 'race'] } : null;
 
 describe('one layout for everything that is written', { timeout: 1500000 }, () => {
-  for (const shape of (process.env['GC_SHAPES']?.split(',') ?? (SAMPLE ? Object.keys(SAMPLE) : ['tv', 'wide', 'old', 'flat', 'tall', 'se', 'mini'])) as (keyof typeof SHAPES)[]) test(`nothing covers anything: ${shape}, ${SHAPES[shape].width} x ${SHAPES[shape].height}`, async () => {
+  for (const shape of (process.env['GC_SHAPES']?.split(',') ?? (SAMPLE ? Object.keys(SAMPLE) : ['tv', 'wide', 'old', 'half', 'strip', 'flat', 'tall', 'se', 'mini'])) as (keyof typeof SHAPES)[]) test(`nothing covers anything: ${shape}, ${SHAPES[shape].width} x ${SHAPES[shape].height}`, async () => {
     const wrong: string[] = [];
     for (const [style, query] of Object.entries({ ...CAMERAS, ...('touch' in SHAPES[shape] ? THUMBS : {}) })) {
       if (SAMPLE ? !SAMPLE[shape].includes(style) : !process.env['GC_SHAPES'] && LIKE[shape] && !LIKE[shape].includes(style)) continue;
       const h = await open(shape, { ...query, style: style.split(',')[0] }); await start(h, shape);
       const r = (await h.eval(lie, [...names.map((n) => [n]), ...pairs, ...PLAYED, ...CROWDED], THINGS, NONE, shape === 'tv' || shape === 'wide')) as ReturnType<typeof lie>, crowded = new Set(CROWDED.map((q) => q.join(' + '))); for (const x of r) if (crowded.has(x.set)) x.missing = x.missing.filter((n) => NEVER.includes(n));
+      // Half of a television, for two who share it: no second picture is shown there. In the low half a note waits until a very long name has gone.
+      if (shape === 'strip') for (const x of r) if (/long name/.test(x.set)) x.missing = x.missing.filter((n) => n !== 'tell');
+      if (shape === 'half' || shape === 'strip') for (const x of r) x.on = x.on.filter((t) => !/^second on /.test(t));
       // On a narrow phone held sideways the thumbs hold the edges of the picture: what a machine writes into a corner may be touched there. Everything that can give way does.
       if (shape === 'se') for (const x of r) x.on = x.on.filter((t) => !/^(stamp|state|second|left|right|own) on (thumb|offer)/.test(t) && !(x.set.includes('own foot') && /^speech on (own|offer)/.test(t)));
       // On a larger one that only happens to a board which has to go round something large of the game's own.

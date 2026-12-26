@@ -1,10 +1,12 @@
 import { MENU_CSS, NOTICE_CSS, PROMPT_CSS, TOUCH_CSS } from '../input/index.ts';
 import { FACE } from './lettering.ts';
+import { JOIN_CSS } from './join.ts';
+import { MARK_CSS } from './marks.ts';
 
 /** Puts the style sheet into the page, once. The input module's own comes first; ours goes on top. */
 export function sheetOfStyles(): void {
   if (document.getElementById('gecam-ui')) return;
-  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE;
+  const s = document.createElement('style'); s.id = 'gecam-ui'; s.textContent = MENU_CSS + PROMPT_CSS + NOTICE_CSS + TOUCH_CSS + BASE + HUD + MENUS + ART + PHONE + WHOLE + MARK_CSS + JOIN_CSS;
   document.head.append(s);
 }
 
@@ -35,6 +37,7 @@ const BASE = `
 `;
 
 const HUD = `
+.part{position:absolute;overflow:hidden;z-index:11;pointer-events:none}.pane{position:absolute;inset:0}.pane>i{display:none}
 .over{position:absolute;left:var(--px);top:var(--py);width:var(--pw);height:var(--ph);z-index:11;pointer-events:none}
 .glyph{height:1em}
 .prompt{--glyph:max(calc(var(--u)*6.6),34px)}
@@ -44,7 +47,7 @@ const HUD = `
 .offer::after{bottom:-.9vh;height:calc(var(--u)*.8);border-radius:0;width:calc(max(var(--hold,0),var(--held,0))*100%)}
 .offer.long::before{content:"";position:absolute;left:0;bottom:-.9vh;height:calc(var(--u)*.8);width:100%;background:#0009;box-shadow:inset 0 0 0 1px #f1eee480}
 .message{position:absolute;left:7%;top:21%;width:43%;display:flex;flex-direction:column;align-items:flex-start;gap:calc(var(--u)*1.6)}
-#stage[data-side=right] .message{align-items:flex-end}#stage[data-side=right] .notices{align-items:flex-end}
+:is(#stage,.pane)[data-side=right]>.over>.message,:is(#stage,.pane)[data-side=right]>.over>.message>.notices{align-items:flex-end}
 .goal{display:none;box-sizing:border-box;max-width:100%;background:#08090be6;border-left:calc(var(--u)*.9) solid var(--hot);padding:.42em .7em .4em .6em;font-size:max(calc(var(--u)*4.4),18px);line-height:1.2;text-wrap:balance;width:max-content}
 .goal.on{display:block;animation:gc-in .18s ease-out}.goal.off{display:block;opacity:0;transition:opacity .5s}
 @keyframes gc-in{from{opacity:0;transform:translateX(calc(var(--u)*-3))}}
@@ -103,7 +106,7 @@ const MENUS = `
 .over:has(>.leaf) :is(.message,.offers){visibility:hidden}
 .leaf{position:fixed;inset:0;pointer-events:auto;touch-action:none;cursor:none}
 .leaf p{--glyph:1.7em;position:absolute;left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*7.3);top:calc(var(--py) + var(--ph) - var(--u)*7.5);transform:translate(-100%,-100%);margin:0;display:flex;align-items:center;gap:.5em;white-space:nowrap;padding:.42em .85em .42em .6em;background:#08090be6;color:var(--ink);font:400 max(calc(var(--u)*3.9),15px)/1.2 var(--sans)}
-.leaf .prompt{margin:0}#stage[data-says=yes]:not([data-shape=portrait]) .leaf p{top:calc(var(--py) + var(--ph) - var(--u)*22.5);left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*6);padding:.2em}#stage[data-says=yes]:not([data-shape=portrait]) .leaf :is(span:not(.prompt,.prompt *),i){display:none}
+.leaf .prompt{margin:0}:is(#stage,.pane)[data-says=yes]:not([data-shape=portrait])>.over>.leaf p{top:calc(var(--py) + var(--ph) - var(--u)*22.5);left:calc(var(--px)*2 + var(--pw) - var(--zx) - var(--u)*6);padding:.2em}:is(#stage,.pane)[data-says=yes]:not([data-shape=portrait])>.over>.leaf :is(span:not(.prompt,.prompt *),i){display:none}
 .leaf i{font-style:normal;opacity:.62;margin-left:.35em}.leaf .glyph{height:1.7em}
 .ask-time{position:absolute;left:50%;bottom:4%;height:calc(var(--u)*.7);width:calc(var(--left,1)*36%);transform:translateX(-50%);background:var(--hot)}
 .foot{position:absolute;left:calc(var(--zx) - var(--px));right:calc(var(--zx) - var(--px));bottom:0;padding:0 calc(var(--u)*9) calc(var(--u)*8)}

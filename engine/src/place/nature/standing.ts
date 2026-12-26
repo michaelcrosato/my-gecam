@@ -56,7 +56,7 @@ class Grove extends Planter {
   private owners: { o: Object3D; seen: boolean }[] = [];
   constructor(g: Game) {
     super(g, new Random(1).fork('trees')); this.root.name = 'trees'; g.scene.add(this.root); groves.set(g, this);
-    abide(g, `trees ${this.root.id}`, this.root, { begin: () => this.grow(), step: (dt) => this.flora?.step(dt), frame: (dt) => { this.look(); this.frame(dt); }, end: () => { if (groves.get(g) === this) groves.delete(g); this.end(); } });
+    abide(g, `trees ${this.root.id}`, this.root, { begin: () => this.grow(), step: (dt) => this.flora?.step(dt), frame: (dt) => { this.look(); this.frame(dt); }, through: (view, eye) => this.through(view, eye), end: () => { if (groves.get(g) === this) groves.delete(g); this.end(); } });
   }
   /** Whose object has been hidden, shown again or taken away since the last picture? */
   private look(): void {

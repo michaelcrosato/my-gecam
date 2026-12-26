@@ -1,7 +1,8 @@
 import { Box3, Matrix4, type Mesh, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
-import type { Game, Person, Route, Target } from '../contract.ts';
+import type { Game, Person, PlayerPart, Route, Target } from '../contract.ts';
 import type { Random } from '../core/random.ts';
 import type { Eye } from '../engine.ts';
+import type { Group } from './group.ts';
 import { BodyMotion, type Carrier, HOLDS, type HoldId, MountMotion, type Shake, Spring } from './motion.ts';
 
 /** How much the ground shakes whoever walks on it. */
@@ -21,10 +22,13 @@ export interface Holder {
   shake: number;
   /** Handling noise for the microphone, 0..1. */
   handling: number;
-  /** Carried or worn by the player: he sees what it sees. Anybody else's camera films him from outside. */
+  /** Carried or worn by the player: he sees what it sees. Anybody else's camera films him from outside. `by`: by which of several who share it. */
   readonly own?: boolean;
-  /** Asks whoever films to walk round the subject, clockwise from above, in radians. */
-  orbit?(turn: number): void;
+  readonly by?: PlayerPart | null;
+  /** Asks whoever films to walk round the subject, clockwise from above, in radians. `by`: which of several asks. */
+  orbit?(turn: number, by?: unknown): void;
+  /** Those whom he keeps in the picture together, where several share it: they must not run out of it. */
+  readonly keeps?: Group | null;
   /** Asks him to look at something for a while. */
   attend?(what: Target | Vector3, o: Notice): void;
   /** Brings a long lens of his own, up to this many times, whatever the machine has. */
@@ -38,27 +42,31 @@ export interface Holder {
 export interface Notice { delay: number; seconds: number; shot: 0 | 1 | 2 }
 const RAD = Math.PI / 180, UP = new Vector3(0, 1, 0);
 const v = new Vector3(), w = new Vector3(), q = new Quaternion(), m = new Matrix4();
-const headingTo = (from: Vector3, to: Vector3) => Math.atan2(to.x - from.x, -(to.z - from.z));
-const pitchTo = (from: Vector3, to: Vector3) => Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z));
-const wrap = (a: number) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+export const headingTo = (from: Vector3, to: Vector3) => Math.atan2(to.x - from.x, -(to.z - from.z));
+export const pitchTo = (from: Vector3, to: Vector3) => Math.atan2(to.y - from.y, Math.hypot(to.x - from.x, to.z - from.z));
+export const wrap = (a: number) => ((((a + Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI)) - Math.PI;
+/** Several who are filmed as one: then the lens is as wide as they are apart. */
+const groupOf = (t: Target): Group | null => (typeof (t as unknown as Group).fit === 'function' ? (t as unknown as Group) : null);
 export const placeOf = (t: Target, out: Vector3): Vector3 => ((t as Object3D).isObject3D ? (t as Object3D).getWorldPosition(out) : out.copy(t.position));
 
 /** Whether a lens at `from` sees a place: by what is drawn, or, on phones, by what is solid. */
-const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Target): boolean => g.engine.clear?.(from, to, short) ?? g.world.sees(from, to, ignore ? [ignore] : undefined);
+export const inView = (g: Game, from: Vector3, to: Vector3, short: number, ignore?: Target): boolean => g.engine.clear?.(from, to, short) ?? g.world.sees(from, to, ignore ? [ignore] : undefined);
 
 /** The player carries it: hand, shoulder, chest or head. */
 export class Held implements Holder {
   readonly own = true;
   readonly motion: BodyMotion;
+  /** In whose hands it is, among several players who share one camera; null for the one player there is. */
+  readonly by: PlayerPart | null;
   private g: Game;
   private c: Carrier = { position: new Vector3(), speed: 0, heading: 0, pitch: 0, crouch: 0, onGround: true, stress: 0 };
-  constructor(g: Game, how: HoldId, seed: number) { this.g = g; this.motion = new BodyMotion(HOLDS[how], seed); }
+  constructor(g: Game, how: HoldId, seed: number, by: PlayerPart | null = null) { this.g = g; this.by = by; this.motion = new BodyMotion(HOLDS[how], seed); }
   get shake() { return this.motion.shake; }
   set shake(x: number) { this.motion.shake = x; }
   get handling() { return this.motion.handling; }
   get body() { return { position: this.c.position, speed: this.c.speed, stepped: this.motion.stepped }; }
   step(dt: number, eye: Eye): void {
-    const p = this.g.player, c = this.c;
+    const p = this.by ?? this.g.player, c = this.c;
     c.position.copy(p.position); c.speed = p.speed; c.heading = p.heading * RAD; c.pitch = p.pitch * RAD; c.crouch = p.crouching ? 1 : 0; c.stress = p.fear; c.rough = ROUGH[(p as any).surface as string] ?? 0.6;
     c.onGround = (p as any).grounded ?? true; c.lean = p.vehicle ? 0 : p.lean;
     c.at = p.person && p.alive && !p.vehicle && (this.motion.spec === HOLDS.head || this.motion.spec === HOLDS.chest) ? this.worn(p.person, dt) : null;
@@ -268,9 +276,9 @@ export const FILM: Record<string, FilmStyle> = {
 };
 
 /** Six ways round a body, to feel whether there is room for shoulders and lens. */
-const ROUND = [0, 60, 120, 180, 240, 300].map((a) => [Math.sin(a * RAD), -Math.cos(a * RAD)] as const);
+export const ROUND = [0, 60, 120, 180, 240, 300].map((a) => [Math.sin(a * RAD), -Math.cos(a * RAD)] as const);
 /** Places to try, the ones closest to the wanted angle and distance first: [degrees off, share of the distance]. */
-const TRIES = [0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120, 150, -150, 180].flatMap((a) => [1, 0.75, 1.3, 0.52].map((k) => [a, k] as const)).sort((a, b) => Math.abs(a[0]) / 55 + Math.abs(Math.log(a[1])) * 2 - Math.abs(b[0]) / 55 - Math.abs(Math.log(b[1])) * 2);
+export const TRIES = [0, 20, -20, 40, -40, 65, -65, 90, -90, 120, -120, 150, -150, 180].flatMap((a) => [1, 0.75, 1.3, 0.52].map((k) => [a, k] as const)).sort((a, b) => Math.abs(a[0]) / 55 + Math.abs(Math.log(a[1])) * 2 - Math.abs(b[0]) / 55 - Math.abs(Math.log(b[1])) * 2);
 
 /**
  * A person with a camera on somebody. They have legs, eyes and habits: they keep a distance, run to keep up, look where the
@@ -546,24 +554,27 @@ export class Trackside implements Holder {
     this.posts.forEach((x, i) => {
       if (i === skip) return;
       let ahead = x.d - at; if (this.route.closed) ahead = ((((ahead + L / 2) % L) + L) % L) - L / 2;
-      const c = Math.abs(ahead - 0.35 * x.reach) / Math.max(20, x.reach) + (i === this.now ? -0.45 : 0); if (c < score) { score = c; best = i; }
+      const c = Math.abs(ahead - 0.35 * x.reach) / Math.max(20, x.reach) + (i === this.now ? -0.45 : 0) + (this.keeps && Math.abs(ahead) < 320 ? Math.max(0, 1.35 - this.room(i)) * 4 : 0); if (c < score) { score = c; best = i; }
     });
     return best < 0 ? 0 : best;
   }
+  /** Several: the zoom at which that camera has them all. From right beside the road they go past on both sides of it. */
+  private room(i: number): number { return this.keeps!.fit(this.post(i), Math.tan((this.g.engine.view.model.lens.fov * RAD) / 2)); }
   step(dt: number, eye: Eye): void {
-    const t = this.who(), p = placeOf(t, v).clone(), at = this.route.nearest(p).distance;
-    this.held += dt; this.look += dt;
+    const t = this.who(), p = placeOf(t, v).clone(), at = this.route.nearest(p).distance; this.keeps = groupOf(t);
+    this.held += dt; this.look += dt; const torn = !!this.keeps && this.now >= 0 && this.held > 1.2 && this.room(this.now) < 0.95;
     if (this.stand && this.look > 0.2) { this.look = 0; const free = inView(this.g, this.post(this.now), w.set(p.x, p.y + 1.3, p.z), 3.2, t); this.blind = free ? 0 : this.blind + 0.2; }
     let best = this.pick(at);
     const L = this.route.length; for (let i = 0; i < this.posts.length; i++) { const x = this.posts[i]; if (x.p && !x.tries.length) continue; let a = x.d - at; if (this.route.closed) a = ((((a + L / 2) % L) + L) % L) - L / 2; if (a > -60 && a < 420) { this.scout(i, 2); break; } } // the crew ahead gets ready
     if (this.blind > 0.7) best = this.free(at, p, t);
-    if (best !== this.now && (this.held > 2.8 || this.now < 0 || this.blind > 0.7)) {
+    if (best !== this.now && (this.held > 2.8 || this.now < 0 || this.blind > 0.7 || torn)) {
       this.now = best; this.held = 0; this.blind = 0; this.tight = this.rng.pick([7, 9, 9, 12, 16]);
       this.stand = new Stand(this.post(best), t, { human: true, aim: [8, 0.95] }, best + 1); this.stand.shake = this.shake; this.onCut();
     } else if (this.stand) (this.stand as any).look = t;
     this.stand!.step(dt, eye); this.subject = this.stand!.subject;
-    this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / this.tight));
+    this.wantsZoom = Math.max(1, Math.min(14, eye.position.distanceTo(p) / this.tight, this.keeps?.fit(eye.position, Math.tan((this.g.engine.view.model.lens.fov * RAD) / 2)) ?? 99));
   }
+  keeps: Group | null = null;
   hit(): void {}
 }
 
@@ -578,14 +589,16 @@ export class Dropped implements Holder {
   wantsZoom: number | null = null;
   /** Lies still. */
   rest = false;
+  /** Out of whose hands it fell, among several who share one camera. */
+  readonly by: PlayerPart | null;
   private g: Game;
   private at = new Vector3(); private v = new Vector3(); private spin = new Vector3(); private turn = new Quaternion();
   private lies: Quaternion | null = null;
   private calm = 0;
   private side: number; private nose: number;
   private onHit: (strength: number) => void;
-  constructor(g: Game, eye: Eye, push: Vector3, rng: Random, onHit: (strength: number) => void) {
-    this.g = g; this.at.copy(eye.position); this.turn.copy(eye.quaternion); this.v.copy(push); this.onHit = onHit;
+  constructor(g: Game, eye: Eye, push: Vector3, rng: Random, onHit: (strength: number) => void, by: PlayerPart | null = null) {
+    this.g = g; this.by = by; this.at.copy(eye.position); this.turn.copy(eye.quaternion); this.v.copy(push); this.onHit = onHit;
     this.side = (rng.chance(0.5) ? 1 : -1) * rng.range(74, 97); this.nose = rng.range(-2, 9); this.spin.set(rng.range(-4, 1.5), rng.bell(1.6), this.side > 0 ? rng.range(2, 5) : rng.range(-5, -2));
   }
   /** The heading near the present one along which the lens sees furthest, lying on the floor. */
@@ -636,9 +649,9 @@ export class Helicopter implements Holder {
   private was: [number, number] | null = null; private turn = [0, 0];
   /** Seconds without a view of the subject (a tunnel): the operator pulls back and waits. */
   private blind = 0;
-  constructor(g: Game, who: Target, o: { height: number; distance: number }, rng: Random) { this.g = g; this.who = who; this.o = o; this.rng = rng; this.t = rng.range(0, 60); this.bearing = this.t * 0.055; this.rise = Math.atan2(o.height, o.distance); }
+  constructor(g: Game, who: Target, o: { height: number; distance: number }, rng: Random) { this.g = g; this.who = who; this.o = o; this.rng = rng; this.t = rng.range(0, 60); this.bearing = this.t * 0.055; this.rise = Math.atan2(o.height, o.distance); this.keeps = groupOf(who); }
   /** The place at a bearing and an angle above the subject, as far away as was asked for. */
-  private spot(p: Vector3, bearing: number, rise: number, out: Vector3): Vector3 { const far = Math.hypot(this.o.height, this.o.distance), flat = Math.cos(rise) * far; return out.set(p.x + Math.sin(bearing) * flat, p.y + Math.sin(rise) * far, p.z + Math.cos(bearing) * flat); }
+  private spot(p: Vector3, bearing: number, rise: number, out: Vector3): Vector3 { const far = Math.hypot(this.o.height, this.o.distance) * this.up, flat = Math.cos(rise) * far; return out.set(p.x + Math.sin(bearing) * flat, p.y + Math.sin(rise) * far, p.z + Math.cos(bearing) * flat); }
   /** Of now and the next seconds, how much of the subject's way can be seen from there. */
   private sees(p: Vector3, bearing: number, rise: number): number {
     let n = 0; for (const s of [0, 1.5, 3]) { const a = p.clone().addScaledVector(this.vel, s); a.y += 1.2; if (inView(this.g, this.spot(a, bearing, rise, new Vector3()), a, 4, this.who)) n += s ? 1 : 2; } return n;
@@ -665,6 +678,11 @@ export class Helicopter implements Holder {
     eye.position.copy(this.at);
     eye.quaternion.setFromAxisAngle(UP, -y).multiply(q.setFromAxisAngle(w.set(1, 0, 0), x)).multiply(q.setFromAxisAngle(w.set(0, 0, 1), k * 1.2 * Math.sin(this.t * 0.3)));
     (this.subject ??= new Vector3()).copy(p); this.wantsZoom = this.blind > 1 ? 1.6 : Math.min(16, Math.max(2, this.at.distanceTo(p) / 14));
+    // Several: as close as all of them allow, and further up when they are too far apart for his lens.
+    if (this.keeps) { const fit = this.keeps.fit(this.at, Math.tan((this.g.engine.view.model.lens.fov * RAD) / 2)); this.up += (Math.min(1.8, Math.max(1, this.up * (fit < 1.15 ? 1.3 : fit > 1.6 ? 0.8 : 1))) - this.up) * (1 - Math.exp(-dt * 0.8)); this.wantsZoom = Math.max(1, Math.min(this.wantsZoom, fit)); }
   }
+  readonly keeps: Group | null;
+  /** So many times as high and as far as was asked for. */
+  private up = 1;
   hit(): void {}
 }

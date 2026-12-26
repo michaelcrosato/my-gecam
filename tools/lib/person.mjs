@@ -17,7 +17,7 @@ export function settle(ids) {
   fs.writeFileSync(INDEX, `{\n${Object.entries(all).map(([id, it]) => `${JSON.stringify(id)}: ${JSON.stringify(it)}`).join(',\n')}\n}\n`);
 }
 
-const SCENES = [['near', 1.6], ['talk', 2.4], ['walk', 1.9], ['lamp', 2.4], ['back', 1.4], ['sit', 2.2]];
+const SCENES = [['near', 1.6], ['talk', 2.4], ['walk', 1.9], ['lamp', 2.4], ['back', 1.4], ['sit', 4]];
 /** Six pictures of somebody before the engine's own camera, on one sheet. */
 export async function casting(id, out) {
   const { Stage } = await import('./stage.mjs'), { sheet } = await import('./sheet.mjs'), dir = path.join(ROOT, '.cache/casting', String(process.pid)); fs.mkdirSync(dir, { recursive: true });

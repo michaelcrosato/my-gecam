@@ -1,5 +1,6 @@
 import { Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import type { Playing, Surface } from '../contract.ts';
+import { camOf, handsOf, inNameOf, nearestEye } from '../core/seats.ts';
 import { TriggerEffect } from '../input/index.ts';
 import type { Car } from './car.ts';
 import type { Vehicles } from './index.ts';
@@ -11,20 +12,20 @@ type Sounds = keyof typeof SOUNDS;
 interface Ears { engine: { rpm: number; load: number; stop(): void } | null; loops: Map<Sounds, Playing>; steam: { rate: number; stop(): void } | null; cool: number; marked: Vector3[]; shifts: number }
 const LOOSE: Partial<Record<Surface, true>> = { gravel: true, dirt: true, grass: true, sand: true, mud: true, leaves: true, snow: true };
 
+/** What goes with one who drives: how his pad hums, where he looks, his lamp switch, and the places where his car stood well. */
+interface Hands {
+  hum: boolean; readonly look: { yaw: number; pitch: number; lean: number }; held: number; flash: number; jolt: number; triggers: string;
+  /** Where his car stood well, some 40 m apart, the place where he got in first, and which car that was. */
+  readonly trail: Spot[]; of: Car | null; due: number;
+  /** The place Reset last went to, and when: pressed again there, it goes further back. */
+  readonly went: { at: number; t: number };
+}
 /** What driving feels, sounds and leaves behind: motors in the pad, engines, tyres, horns, crashes, smoke, marks on the road. */
 export class Feel {
   private v: Vehicles;
   private ears = new Map<Car, Ears>();
-  private hum = false;
-  private look = { yaw: 0, pitch: 0, lean: 0 };
-  private held = 0;
-  private flash = 0;
-  private jolt = 0;
-  /** Where the player's car stood well, some 40 m apart, the place where he got in first, and which car that was. */
-  private trail: Spot[] = []; private of: Car | null = null; private due = 0;
-  /** The place Reset last went to, and when: pressed again there, it goes further back. */
-  private went = { at: 0, t: -99 };
-  private triggers = '';
+  private hands = new Map<unknown, Hands>();
+  private at(who: unknown): Hands { let h = this.hands.get(who); if (!h) this.hands.set(who, (h = { hum: false, look: { yaw: 0, pitch: 0, lean: 0 }, held: 0, flash: 0, jolt: 0, triggers: '', trail: [], of: null, due: 0, went: { at: 0, t: -99 } })); return h; }
   constructor(v: Vehicles) { this.v = v; }
 
   private effects: any;
@@ -40,12 +41,12 @@ export class Feel {
   }
 
   step(dt: number): void {
-    const v = this.v, g = v.g, cam = g.engine.eye.position, fx = this.fx;
-    for (const [c, e] of this.ears) if (c.gone || (c !== v.mine && c.position.distanceToSquared(cam) > 130 * 130)) { this.hush(e); this.ears.delete(c); }
+    const v = this.v, g = v.g, fx = this.fx, driven = v.driven, mine = (c: Car): boolean => driven.some((d) => d.car === c), far = (c: Car): number => nearestEye(g, c.position).far;
+    for (const [c, e] of this.ears) if (c.gone || (!mine(c) && far(c) > 130)) { this.hush(e); this.ears.delete(c); }
     // The nearest few are heard one by one; the rest is the murmur of the road.
-    const close = v.all.filter((c) => c === v.mine || (!c.rail && c.position.distanceToSquared(cam) < 110 * 110)); if (close.length > 9) { close.sort((a, b) => (a === v.mine ? -1 : b === v.mine ? 1 : a.position.distanceToSquared(cam) - b.position.distanceToSquared(cam))); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
+    const close = v.all.filter((c) => mine(c) || (!c.rail && far(c) < 110)); if (close.length > 9) { close.sort((a, b) => +mine(b) - +mine(a) || far(a) - far(b)); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
     for (const c of close) this.car(c, dt, fx);
-    if (v.mine) this.player(v.mine, dt); else if (this.hum) { g.input.hum('engine', 0, 0); g.input.hum('road', 0, 0); this.hum = false; }
+    for (const { car, who } of driven) this.player(car, who, dt); for (const [who, h] of this.hands) if (h.hum && !driven.some((d) => d.who === who)) { const i = handsOf(g, who) as any; i.hum('engine', 0, 0); i.hum('road', 0, 0); h.hum = false; }
   }
   private hush(e: Ears): void { e.engine?.stop?.(); for (const p of e.loops.values()) p.stop?.(0.2); e.steam?.stop(); }
 
@@ -75,47 +76,47 @@ export class Feel {
   /** Two vehicles hit each other. */
   clash(a: Car, b: Car, speed: number, x: number, y: number, z: number): void {
     for (const c of [a, b]) if (speed > c.knock.speed) { c.knock.speed = 0; } at.set(x, y, z); const e = this.ears.get(a) ?? this.ears.get(b); if (e && e.cool > 0) return; if (e) e.cool = 0.16; const fx = this.fx;
-    if (speed > 5) this.play('crash', { at: at.clone(), gain: clamp(speed / 14, 0.35, 1.2) }); else if (speed > 0.8) this.v.g.sound.contact?.('hit', 'metal', at, clamp(speed / 5, 0.2, 1)); this.debris(a, fx, at, dir.set(0, 0.6, 0), speed); if (a.player || b.player) this.bump(speed);
+    if (speed > 5) this.play('crash', { at: at.clone(), gain: clamp(speed / 14, 0.35, 1.2) }); else if (speed > 0.8) this.v.g.sound.contact?.('hit', 'metal', at, clamp(speed / 5, 0.2, 1)); this.debris(a, fx, at, dir.set(0, 0.6, 0), speed); for (const c of [a, b]) if (c.player) this.bump(c, speed);
   }
-  thud(c: Car, p: Vector3, speed: number): void { this.v.g.sound.contact?.('hit', 'flesh', p, clamp(speed / 10, 0.3, 1)); if (c.player) this.bump(speed * 0.25); }
+  thud(c: Car, p: Vector3, speed: number): void { this.v.g.sound.contact?.('hit', 'flesh', p, clamp(speed / 10, 0.3, 1)); if (c.player) this.bump(c, speed * 0.25); }
 
-  /** A blow the player feels: hands, camera, tape. */
-  private bump(speed: number): void {
-    const g = this.v.g, k = clamp(speed / 14, 0, 1); if (k < 0.06) return; g.input.rumble({ strong: clamp(0.3 + k, 0, 1), weak: clamp(0.2 + k * 0.7, 0, 1), seconds: 0.12 + k * 0.4 }); g.cam.shake(k * 2.6); if (k > 0.45) g.cam.glitch?.(k * 0.7, 0.15 + k * 0.5);
+  /** A blow that whoever drives it feels: hands, camera, tape. */
+  private bump(c: Car, speed: number): void {
+    const g = this.v.g, k = clamp(speed / 14, 0, 1); if (k < 0.06) return; const who = this.v.driven.find((d) => d.car === c)?.who, cam = camOf(g, who); handsOf(g, who).rumble({ strong: clamp(0.3 + k, 0, 1), weak: clamp(0.2 + k * 0.7, 0, 1), seconds: 0.12 + k * 0.4 }); cam.shake(k * 2.6); if (k > 0.45) cam.glitch?.(k * 0.7, 0.15 + k * 0.5);
   }
 
-  /** Only for the car the player sits in: rumble, triggers, looking round, lights, getting back on the road. */
-  private player(c: Car, dt: number): void {
-    const g = this.v.g, i = g.input as any, b = c.body, names = i.actionNames() as string[], v = Math.abs(c.speed), have = (n: string) => names.includes(n); this.hum = true;
+  /** Only for the car a player sits in: rumble, triggers, looking round, lights, getting back on the road. */
+  private player(c: Car, who: any, dt: number): void {
+    const g = this.v.g, i = handsOf(g, who) as any, cam = camOf(g, who), me = this.at(who), b = c.body, names = i.actionNames() as string[], v = Math.abs(c.speed), have = (n: string) => names.includes(n); me.hum = true;
     // ---- pad motors: engine in the light one, road and tyres in the heavy one
-    const turn = c.running ? c.rpm / c.spec.red : 0, load = b.shifting > 0 ? 0 : b.pull; let rough = 0, slip = 0; for (const w of b.wheels) if (w.load > 0) { rough = Math.max(rough, w.foot.bump * 26 * clamp(v / 14, 0, 1)); slip = Math.max(slip, clamp((w.slide - 0.75) * 0.8, 0, 1) * clamp(w.vs / 3, 0, 1)); const k = Math.abs(w.knock); if (k > 0.012 && v > 4) this.jolt = Math.max(this.jolt, clamp(k * 7, 0.12, 1)); }
+    const turn = c.running ? c.rpm / c.spec.red : 0, load = b.shifting > 0 ? 0 : b.pull; let rough = 0, slip = 0; for (const w of b.wheels) if (w.load > 0) { rough = Math.max(rough, w.foot.bump * 26 * clamp(v / 14, 0, 1)); slip = Math.max(slip, clamp((w.slide - 0.75) * 0.8, 0, 1) * clamp(w.vs / 3, 0, 1)); const k = Math.abs(w.knock); if (k > 0.012 && v > 4) me.jolt = Math.max(me.jolt, clamp(k * 7, 0.12, 1)); }
     i.hum('engine', b.cut ? 0.25 : 0, clamp(0.015 + 0.05 * load * turn + (b.cut ? 0.2 : 0), 0, 1)); i.hum('road', clamp(rough * 0.55 + slip * 0.14, 0, 1), clamp(rough * 0.4 + slip * 0.4, 0, 1));
-    if (this.jolt > 0) { i.rumble({ strong: clamp(this.jolt * 0.8, 0, 1), weak: clamp(this.jolt * 0.5, 0, 1), seconds: 0.06 }); if (this.jolt > 0.25) g.cam.shake(this.jolt * 0.6); g.sound.contact?.('hit', b.wheels[0].surface, c.position, this.jolt * 0.5); this.jolt = 0; }
+    if (me.jolt > 0) { i.rumble({ strong: clamp(me.jolt * 0.8, 0, 1), weak: clamp(me.jolt * 0.5, 0, 1), seconds: 0.06 }); if (me.jolt > 0.25) cam.shake(me.jolt * 0.6); g.sound.contact?.('hit', b.wheels[0].surface, c.position, me.jolt * 0.5); me.jolt = 0; }
     const e = this.ears.get(c); if (e && e.shifts !== c.shifts) { e.shifts = c.shifts; if (!c.spec.auto) i.rumble({ strong: 0.18, weak: 0.3, seconds: 0.05 }); }
-    if (c.knock.speed > 1) this.bump(c.knock.speed); if (c.knock.scrape > 2) i.rumble({ strong: 0.25, weak: 0.5, seconds: 0.05 });
+    if (c.knock.speed > 1) this.bump(c, c.knock.speed); if (c.knock.scrape > 2) i.rumble({ strong: 0.25, weak: 0.5, seconds: 0.05 });
     const ds = i.dualsense; if (ds?.on) { // the brake pedal gets heavier and shudders when a wheel locks; the throttle goes light when they spin
       const lock = b.brake > 0.3 && b.wheels.some((w) => w.load > 0 && w.sx < -0.2), spin = b.pull > 0.4 && b.wheels.some((w) => w.share > 0 && w.sx > 0.22), key = `${lock}|${spin}|${v > 3}`;
-      if (key !== this.triggers) { this.triggers = key; ds.trigger('L2', lock ? TriggerEffect.vibration({ from: 2, strength: 5, hertz: 22 }) : TriggerEffect.feedback({ from: 2, strength: v > 3 ? 4 : 2 })); ds.trigger('R2', spin ? TriggerEffect.vibration({ from: 3, strength: 3, hertz: 30 }) : TriggerEffect.feedback({ from: 5, strength: 1 })); }
+      if (key !== me.triggers) { me.triggers = key; ds.trigger('L2', lock ? TriggerEffect.vibration({ from: 2, strength: 5, hertz: 22 }) : TriggerEffect.feedback({ from: 2, strength: v > 3 ? 4 : 2 })); ds.trigger('R2', spin ? TriggerEffect.vibration({ from: 3, strength: 3, hertz: 30 }) : TriggerEffect.feedback({ from: 5, strength: 1 })); }
     }
     // ---- looking round from the seat
     const o = c.mount('driver'), eyes = have('glance') ? i.vector('glance') : { x: 0, y: 0 }, behind = have('lookBack') && i.held('lookBack'), B = c.data.views?.back, home = (o.userData.place ??= o.position.clone()) as Vector3, inner = Math.sign(home.x || -1) * -1, over = B && Math.abs(B[0]) > c.plan.half ? -inner : inner, // over the shoulder next to the middle of the car; where a wall is behind him he leans out of his window
-      yaw = behind ? (B ? (over > 0 ? B[3] : B[3] - 360) : 158) : eyes.x * 78, pitch = behind ? (B ? B[4] + 4.5 : -4) : eyes.y * 26, k = 1 - Math.exp(-dt * 9); this.look.lean += ((behind && B ? 1 : 0) - this.look.lean) * k; if (B) { if (this.look.lean > 0.002) o.position.set(home.x + (B[0] - home.x) * this.look.lean, home.y + (B[1] - home.y) * this.look.lean, home.z + (B[2] - home.z) * this.look.lean); else o.position.copy(home); } this.look.yaw += (yaw - this.look.yaw) * k; this.look.pitch += (pitch - this.look.pitch) * k;
-    if (Math.abs(this.look.yaw) + Math.abs(this.look.pitch) > 0.05 || o.userData.turned) { o.quaternion.setFromAxisAngle(UP, -this.look.yaw * RAD).multiply(o.userData.home).multiply(tilt.setFromAxisAngle(X, this.look.pitch * RAD)); o.userData.turned = Math.abs(this.look.yaw) + Math.abs(this.look.pitch) > 0.05; }
+      yaw = behind ? (B ? (over > 0 ? B[3] : B[3] - 360) : 158) : eyes.x * 78, pitch = behind ? (B ? B[4] + 4.5 : -4) : eyes.y * 26, k = 1 - Math.exp(-dt * 9); me.look.lean += ((behind && B ? 1 : 0) - me.look.lean) * k; if (B) { if (me.look.lean > 0.002) o.position.set(home.x + (B[0] - home.x) * me.look.lean, home.y + (B[1] - home.y) * me.look.lean, home.z + (B[2] - home.z) * me.look.lean); else o.position.copy(home); } me.look.yaw += (yaw - me.look.yaw) * k; me.look.pitch += (pitch - me.look.pitch) * k;
+    if (Math.abs(me.look.yaw) + Math.abs(me.look.pitch) > 0.05 || o.userData.turned) { o.quaternion.setFromAxisAngle(UP, -me.look.yaw * RAD).multiply(o.userData.home).multiply(tilt.setFromAxisAngle(X, me.look.pitch * RAD)); o.userData.turned = Math.abs(me.look.yaw) + Math.abs(me.look.pitch) > 0.05; }
     // ---- lights: a tap flashes them, holding switches them
-    if (have('headlights')) { if (i.held('headlights')) { this.held += dt; if (this.held > 0.55 && this.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; this.flash = 0; } } else { if (this.held > 0 && this.held < 0.55) this.flash = 0.62; this.held = 0; } }
-    this.flash = Math.max(0, this.flash - dt); c.flashing = this.flash > 0.4 || (this.flash > 0 && this.flash < 0.24);
+    if (have('headlights')) { if (i.held('headlights')) { me.held += dt; if (me.held > 0.55 && me.held - dt <= 0.55) { c.lights = c.lights === 'off' ? 'low' : c.lights === 'low' ? 'high' : 'off'; me.flash = 0; } } else { if (me.held > 0 && me.held < 0.55) me.flash = 0.62; me.held = 0; } }
+    me.flash = Math.max(0, me.flash - dt); c.flashing = me.flash > 0.4 || (me.flash > 0 && me.flash < 0.24);
     // ---- always a way out: the last place where it stood well
-    const T = this.trail, now = (): Spot => ({ x: c.position.x, y: c.position.y, z: c.position.z, h: c.heading, soft: !!LOOSE[b.wheels[0].surface] }); if (this.of !== c) { this.of = c; T.length = 0; T.push(now()); this.due = 0; }
-    if ((this.due -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && v > 4 && c.slide < (LOOSE[b.wheels[0].surface] ? 0.6 : 0.2)) { this.due = 1.2; const s = now(), n = T.length; if (n > 1 && apart(T[n - 1], T[n - 2]) < 40) T[n - 1] = s; else T.push(s); if (T.length > 16) T.splice(1, 1); }
-    if (have('reset') && i.pressed('reset')) { if (this.v.time - this.went.t > 1) { this.back(c); g.log('player reset the car'); } } // a double tap is one wish
-    else if (b.grounded === 0 && this.v.tick % 30 === 0 && c.position.y < T[T.length - 1].y - 8 && (g.world.ground(c.position.x, c.position.z, c.position.y + 1) as { none?: true }).none) { g.log(`the player's car fell out of the world at ${c.position.x.toFixed(0)}, ${c.position.z.toFixed(0)}: there is no ground. It is back where it last stood.`); this.back(c); }
+    const T = me.trail, now = (): Spot => ({ x: c.position.x, y: c.position.y, z: c.position.z, h: c.heading, soft: !!LOOSE[b.wheels[0].surface] }); if (me.of !== c) { me.of = c; T.length = 0; T.push(now()); me.due = 0; }
+    if ((me.due -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && v > 4 && c.slide < (LOOSE[b.wheels[0].surface] ? 0.6 : 0.2)) { me.due = 1.2; const s = now(), n = T.length; if (n > 1 && apart(T[n - 1], T[n - 2]) < 40) T[n - 1] = s; else T.push(s); if (T.length > 16) T.splice(1, 1); }
+    if (have('reset') && i.pressed('reset')) { if (this.v.time - me.went.t > 1) { this.back(c, me, cam); inNameOf(g, who, () => g.log('player reset the car')); } } // a double tap is one wish
+    else if (b.grounded === 0 && this.v.tick % 30 === 0 && c.position.y < T[T.length - 1].y - 8 && (g.world.ground(c.position.x, c.position.z, c.position.y + 1) as { none?: true }).none) { inNameOf(g, who, () => g.log(`the player's car fell out of the world at ${c.position.x.toFixed(0)}, ${c.position.z.toFixed(0)}: there is no ground. It is back where it last stood.`)); this.back(c, me, cam); }
   }
   /** The last place where it stood well. Firm ground close by comes first: that is the road it came off. On gravel or in snow, gravel and snow will do. */
-  private back(c: Car): void {
-    const T = this.trail, w = this.went, p = c.position; let k = T.length - 1;
+  private back(c: Car, me: Hands, cam: { cut(change: () => void): void }): void {
+    const T = me.trail, w = me.went, p = c.position; let k = T.length - 1;
     if (this.v.time - w.t < 20 && w.at < T.length && apart(T[w.at], p) < 15) for (k = Math.max(0, w.at - 1); k > 0 && apart(T[k], T[w.at]) < 30; k--); // again, and still here: further back
     else for (let i = k; i >= 0; i--) if (!T[i].soft && apart(T[i], p) < 120) { k = i; break; }
-    const s = T[k]; T.length = k + 1; w.at = k; w.t = this.v.time; this.due = 1.2; this.v.g.cam.cut(() => c.place([s.x, s.y + 0.1, s.z], s.h, 0));
+    const s = T[k]; T.length = k + 1; w.at = k; w.t = this.v.time; me.due = 1.2; cam.cut(() => c.place([s.x, s.y + 0.1, s.z], s.h, 0));
   }
 }
 interface Spot { x: number; y: number; z: number; h: number; soft: boolean }

@@ -17,6 +17,8 @@ const SHUT: Record<string, [number, number]> = { car: [0.72, 0.62], prop: [0.62,
 
 /** One engine in the world. Whoever drives sets `rpm` and `load` whenever they like. */
 export class Motor {
+  /** Which of several microphones hears it (index.ts). */
+  by = 0;
   /** Crank turns per minute; for jets per cent of full speed; for helicopters turns of the rotor. */
   rpm = 0;
   /** Foot on the throttle, 0..1; a jet's afterburner goes up to 2. */
