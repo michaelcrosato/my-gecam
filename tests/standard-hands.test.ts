@@ -63,7 +63,7 @@ describe('with a controller', { timeout: 900000 }, () => {
   });
   test('two who stop the tape read what they have to do: nothing lies on it', async () => {
     const h = await table('tv'), press = async (pad: number, b: number): Promise<void> => { await h.p.gamepad.set({ buttons: { [b]: 1 } }, pad); await h.beat(2); await h.p.gamepad.set({ buttons: { [b]: 0 } }, pad); await h.beat(2); }; for (const i of [0, 1]) await h.p.gamepad.connect(i); await h.beat(3); await down(h, 'way0'); await press(0, 0); await h.see('.menu.page'); await down(h, 'way2'); await press(0, 0); await h.see('.join'); await press(0, 0); await press(1, 0); await press(0, 0); await h.until('play'); await h.ahead(4);
-    await S(h, "(s.run.ui.goal('Nell\\'s notebook is by the fire. Take it, and follow the orange markers'), s.run.checkpoint('Mrs Montgomery\'s summer home', { n: 1 }), 0)"); await h.beat(4); await press(1, 9); await h.until('pause'); await h.see('.pause .deck'); assert.match(await h.eval(() => document.querySelector('.pause .deck')!.textContent), /BLUE has stopped the tape\..*orange markers/s);
+    await S(h, "(s.run.ui.goal('Nell\\'s notebook is by the fire. Take it, and follow the orange markers'), s.run.checkpoint('Mrs Montgomery\\'s summer home', { n: 1 }), 0)"); await h.beat(4); await press(1, 9); await h.until('pause'); await h.see('.pause .deck'); assert.match(await h.eval(() => document.querySelector('.pause .deck')!.textContent), /BLUE has stopped the tape\..*orange markers/s);
     for (const [width, height] of [[1280, 720], [1920, 1080], [1600, 900], [2100, 900], [1200, 900], [1024, 768], [800, 600]] as const) { await h.p.setViewport({ width, height }); await h.beat(4); await clear(h, `${width} x ${height}`, 7); } await h.close();
   });
 });
