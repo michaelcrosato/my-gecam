@@ -1,7 +1,7 @@
 # Playing with others on 52in1.com: rounds, ghosts, challenges, scenes of the title
 
 [52in1](https://52in1.com) lets up to four friends play a game together, each at his own device. **Every game can do that without a line of code**: all play the same world from the same start, whoever
-gets further or is there first wins, and each sees the others as ghosts: half there, no shadow, nobody in the game knows of them. You say what your game is, what counts, and what is worth showing.
+gets further or is there first wins, and each sees the others as ghosts: half there, no shadow, nobody in the game knows of them. You say what your game is, what counts, and what is worth showing. Several at **one** device, on one screen or a divided one: `./gecam help together`.
 
 ```ts
 export default game({
