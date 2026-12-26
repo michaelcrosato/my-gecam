@@ -41,6 +41,12 @@ export function shut(parts: Map<string, BufferGeometry>, eye: readonly number[] 
   const o = new BufferGeometry(), both = (a: ArrayLike<number>, b: readonly number[]): Float32Array => { const r = new Float32Array(a.length + b.length); r.set(a); r.set(b, a.length); return r; };
   o.setAttribute('position', new BufferAttribute(both(P, p), 3)); o.setAttribute('normal', new BufferAttribute(both(cabin.attributes.normal.array, q), 3)); o.setAttribute('uv', new BufferAttribute(both(T, t), 2)); o.setIndex(new BufferAttribute(n + rim.length * 2 < 65536 ? new Uint16Array(I) : new Uint32Array(I), 1)); o.computeBoundingSphere(); o.computeBoundingBox(); parts.set('cabin', o);
 }
+/** In the middle of some steering wheels sits a maker's badge of bare chrome, without a maker: where the lower part of the wheel is in the picture that is a blank square. It gets the colour of the hub it lies on. */
+export function badge(wheel: BufferGeometry | undefined, middle: readonly number[] | undefined): void {
+  if (!wheel || !middle) return; const P = wheel.attributes.position, U = wheel.attributes.uv, I = wheel.index, n = I ? I.count : P.count, of = new Map<string, { faces: number; far: number; near: number; v: number[] }>();
+  for (let i = 0; i < n; i += 3) { const v = [0, 1, 2].map((k) => (I ? I.getX(i + k) : i + k)), key = v.map((k) => `${U.getX(k).toFixed(4)},${U.getY(k).toFixed(4)}`); if (key.some((k) => k !== key[0])) continue; let c = of.get(key[0]!); if (!c) of.set(key[0]!, (c = { faces: 0, far: 0, near: Infinity, v: [] })); c.faces++; c.v.push(...v); for (const k of v) { const r = Math.hypot(P.getX(k) - middle[0]!, P.getY(k) - middle[1]!, P.getZ(k) - middle[2]!); c.far = Math.max(c.far, r); c.near = Math.min(c.near, r); } }
+  const all = [...of.values()], sign = all.find((c) => c.faces <= 4 && c.far < 0.04), hub = all.filter((c) => c !== sign && c.near < 0.03).sort((a, b) => b.faces - a.faces)[0]; if (!sign || !hub) return; for (const v of sign.v) U.setXY(v, U.getX(hub.v[0]!), U.getY(hub.v[0]!));
+}
 /** Somebody sitting in a vehicle: body and legs bent into place once, both arms standing out on their bones. Origin between the eyes, looking along -Z. */
 export interface CrewModel { body: BufferGeometry; material: Material; bones: { name: string; parent: number; at: Vector3 }[] }
 export function figureOf(scene: Object3D): Omit<CrewModel, 'material'> | null {
@@ -60,7 +66,7 @@ export function registerVehicleLoader(): void {
     if (typeof createImageBitmap === 'undefined' || !item.files.model) return null; // tests without a browser drive the numbers only
     const pictures = ['color', 'orm', 'normal', 'inColor', 'inOrm', 'inNormal', 'paint'].filter((k) => item.files[k]);
     const [scene, ...tex] = await Promise.all([get('model').then((b) => glb(b, undefined, item.id)), ...pictures.map(async (k) => texture(await get(k), item.files[k], { of: item.id, srgb: /color|paint/i.test(k) }))]);
-    const parts = partsOf(scene, item.data?.wheels as Record<string, number[]> | undefined); shut(parts, (item.data?.points as Record<string, number[]> | undefined)?.['eye_driver']);
+    const parts = partsOf(scene, item.data?.wheels as Record<string, number[]> | undefined); shut(parts, (item.data?.points as Record<string, number[]> | undefined)?.['eye_driver']); badge(parts.get('steering'), (item.data?.steering as { at: number[] } | undefined)?.at);
     return { item, parts, tex: Object.fromEntries(pictures.map((k, i) => [k, tex[i]])) };
   });
 }

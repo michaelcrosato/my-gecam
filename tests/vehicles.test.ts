@@ -7,7 +7,7 @@ import { Random } from '../engine/src/core/random.ts';
 import { Assets } from '../engine/src/core/assets.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
 import { Vehicles } from '../engine/src/vehicles/index.ts';
-import { partsOf, shut } from '../engine/src/vehicles/load.ts';
+import { badge, partsOf, shut } from '../engine/src/vehicles/load.ts';
 import { glb } from '../engine/src/props/load.ts';
 import { TriMesh } from '../engine/src/world/trimesh.ts';
 import { World } from '../engine/src/world/index.ts';
@@ -200,4 +200,11 @@ test('nobody looks past his dashboard into the engine room: after a blow the lam
     const P = now.attributes.position!; for (let i = was.attributes.position!.count + 1; i < P.count; i += 2) { const o = [P.getX(i), P.getY(i) + 1.5, P.getZ(i)], over = 1.5 - Math.min(...skin.filter(([n]) => n !== 'steering').map(([, m]) => hit(m, o, [0, -1, 0]))); assert.ok(over > -0.02, `${id}: it comes out under the open sky at x ${o[0]!.toFixed(2)} by ${(-over * 1000).toFixed(0)} mm`); }
   }
   assert.ok(closed.includes('coupe_jp') && closed.length === 10, closed.join());
+});
+test('no blank badge sits on the hub of a steering wheel: it has the colour of the hub, and the rest of the wheel keeps its own', async () => {
+  const plain: string[] = []; for (const id of ROAD) {
+    const it = index[id]; if (!it.files?.inColor || !it.data?.steering) continue; const wheel = partsOf(await glb(new Uint8Array(fs.readFileSync(new URL(`../library/${it.files.model}`, import.meta.url))), undefined, id), it.data.wheels).get('steering'); if (!wheel) continue;
+    const U = wheel.attributes.uv!, was = Float32Array.from(U.array); badge(wheel, it.data.steering.at); let other = 0; for (let i = 0; i < was.length; i += 2) if (was[i] !== U.array[i] || was[i + 1] !== U.array[i + 1]) other++; assert.ok(other <= 6, `${id}: ${other} points changed`); if (other) plain.push(id); badge(wheel, it.data.steering.at); let again = 0; for (let i = 0; i < was.length; i += 2) if (was[i] !== U.array[i] || was[i + 1] !== U.array[i + 1]) again++; assert.equal(again, other);
+  }
+  assert.deepEqual(plain.sort(), ['coupe_jp', 'fastback_jp', 'gt_jp', 'stock_car', 'touring_car']);
 });
