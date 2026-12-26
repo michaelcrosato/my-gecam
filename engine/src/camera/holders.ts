@@ -357,8 +357,30 @@ export class Operator implements Holder {
       return (rate(l) > rate(r) ? l : r) + this.angle * 0.35;
     }
     if (this.deep) { const a = headingTo(placeOf(this.mate!, w), placeOf(this.who, new Vector3())), now = headingTo(this.seen, this.position); return a + (wrap(now - a) < 0 ? -0.3 : 0.3); }
-    const base = this.s.side === 'behind' ? this.front() + Math.PI : this.s.side === 'front' ? this.front() : headingTo(this.seen, this.position);
-    return base + (this.s.side === 'any' ? 0 : this.angle);
+    if (this.s.side !== 'any') return (this.s.side === 'behind' ? this.front() + Math.PI : this.front()) + this.angle;
+    const now = headingTo(this.seen, this.position), sun = this.sunward(now); if (sun === null) return now;
+    if (!this.started) return now + sun; // after a cut he stands there
+    const goes = Math.hypot(this.seenV.x, this.seenV.z), beside = goes > 0.5 && goes < 2.4 && this.vel.length() > 0.8 && this.position.distanceTo(this.seen) < this.reach * 1.4; return now + (beside ? Math.max(-0.3, Math.min(0.3, sun)) : 0); // walking along with somebody who takes his time he takes a slightly longer way; whoever hurries is followed, nothing else
+  }
+  /**
+   * By day whoever films likes the sun behind the one he films: an edge of light on hair and shoulders, a sky that burns out, a face in soft shade for which he opens the iris. How far he
+   * would have to go round for it, clockwise from above; null when he stands well enough, for whoever has been told a side, for two who talk, at night, under cloud and under a roof.
+   */
+  private sunward(now: number): number | null {
+    const sky = this.g.engine.sky as { keyDir: Vector3; keyLux: readonly number[]; flash: number } | undefined, d = sky?.keyDir; if (this.s.side !== 'any' || this.gap || this.deep || !d || sky.flash > 0 || sky.keyLux[1] < 2000 || d.y < 0.03 || d.y > 0.87 || this.g.sky.night || this.covered) return null;
+    const against = Math.atan2(-d.x, d.z), off = wrap(now - against); return Math.abs(off) < 0.95 ? null : wrap(against + Math.sign(off) * 0.8 - now);
+  }
+  /** Seconds for which whom he films has stood still, whether he stands under a roof, and where the cameraman goes meanwhile: his last steps when he arrives lead there, or a few slow ones later. */
+  private calm = 0; private covered = false; private stroll: Vector3 | null = null;
+  /**
+   * A few steps round somebody who stands there, towards the side where the sun is behind him: only where he can be seen all the way, where no face gets lost for it, and where the
+   * cameraman sees as much of what lies around him as now, or he would lose him as soon as he walks on.
+   */
+  private round(of: Vector3): Vector3 | null {
+    const now = headingTo(of, this.position), sun = this.sunward(now); if (sun === null || Math.abs(sun) < 0.12) return null; const by = Math.max(-0.5, Math.min(0.5, sun)), d = Math.max(this.reach * 0.8, Math.min(this.reach * 1.2, Math.hypot(of.x - this.position.x, of.z - this.position.z))), face = (a: number): number => (typeof (this.who as any).heading === 'number' ? Math.cos(this.front() - a) : 0);
+    if (face(now + sun) < Math.min(face(now) - 0.2, -0.1)) return null; const p = new Vector3(), lens = new Vector3(), to = new Vector3();
+    const open = (at: Vector3): number => { let n = 0; lens.set(at.x, at.y + 1.55, at.z); for (let i = 0; i < 6; i++) if (inView(this.g, lens, to.set(of.x + Math.sin(i * 1.047) * 3, of.y + 1.2, of.z - Math.cos(i * 1.047) * 3), 0.5, this.who)) n++; return n; }, before = open(this.position);
+    for (const k of [0.5, 1]) { const a = now + by * k; if (!this.good(p.set(of.x + Math.sin(a) * d, of.y, of.z - Math.cos(a) * d), of) || !inView(this.g, lens.set(p.x, p.y + 1.55, p.z), to.set(of.x, of.y + 1.45, of.z), 0.5, this.who) || this.crossed(lens, to, 0.14) || (this.notice && !this.shown(lens))) return null; } return open(p) >= before ? p : null;
   }
   /** Is somebody else in the way of a look from the lens to a face: a head, a shoulder? `room` widens him, for whoever still has the choice. */
   private crossed(from: Vector3, to: Vector3, room = 0.05, whose: Target = this.who): boolean {
@@ -411,6 +433,7 @@ export class Operator implements Holder {
     if (moved.lengthSq() > 900) moved.setScalar(0);
     const speed = Math.hypot(moved.x, moved.z);
     if (speed > 0.6) this.facing = Math.atan2(moved.x, -moved.z);
+    this.calm = speed < 0.35 ? this.calm + dt : 0; if (this.stroll && this.calm === 0) { this.stroll = this.goal = null; this.scout = 0; } // off he goes: after him, not on round
     // Eyes and hands are late.
     this.past.push({ p: v.clone(), t: this.time });
     while (this.past.length > 2 && this.past[1].t < this.time - this.s.late) this.past.shift();
@@ -444,7 +467,8 @@ export class Operator implements Holder {
       : this.gap && !eyes ? Math.min(this.s.shots[2], Math.max(1, (there * this.half) / (this.gap / 2 + [0.95, 0.65, 0.45][shot]))) : this.deep && !eyes ? 1 : this.s.shots[shot] * Math.min(3, Math.max(1, there / (this.s.distance * 1.7)));
 
     // Legs. Looks round for a better place when the subject moves or something is in the way, and only now and then otherwise.
-    if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = speed > 1.2 || !visible || this.veiled > 0.5 || this.hidden > 0.3 ? 0.3 : 1; const of = this.lost > 0.8 ? v.clone() : this.seen, at = this.place(of); if (at) { if (!this.goal || at.distanceTo(this.goal) > 0.5 || !visible || this.veiled > 0.5 || this.hidden > 0.3) this.goal = at.clone(); } else if (!this.goal) this.goal = this.position.clone(); }
+    if ((this.scout -= dt) <= 0 || !this.goal) { this.scout = speed > 1.2 || !visible || this.veiled > 0.5 || this.hidden > 0.3 ? 0.3 : this.calm < 2 ? 0.4 : 1; const of = this.lost > 0.8 ? v.clone() : this.seen, at = this.place(of); if (at) { if (!this.goal || at.distanceTo(this.goal) > 0.5 || !visible || this.veiled > 0.5 || this.hidden > 0.3) this.goal = at.clone(); } else if (!this.goal) this.goal = this.position.clone();
+      this.covered = !!this.g.world.ray(new Vector3(of.x, of.y + 1.9, of.z), UP, 15, { people: false }); this.stroll = this.calm > (this.vel.length() > 0.6 ? 0.1 : 1.5) && visible && !this.veiled && !this.hidden && !this.order && !this.gap && !this.deep ? this.round(of) : null; if (this.stroll) this.goal = this.stroll.clone(); }
     const goal = this.goal!, off = Math.hypot(goal.x - this.position.x, goal.z - this.position.z), near = far < this.reach * 0.55;
     const must = !visible || ((this.veiled > 0.5 || this.hidden > 0.3) && off > 0.3) || (!!this.order && off > 0.35) || off > this.s.slack + this.reach * 0.35 || near || speed > 1.2;
     let want = 0;
@@ -460,7 +484,7 @@ export class Operator implements Holder {
       if (near && visible && far > 0.3 && off < 0.6) dir.subVectors(this.position, this.seen).setY(0);
       want = Math.min(this.s.top, Math.max(0.9, speed * 1.08 + (off - this.s.slack) * 1.1));
       dir.normalize().multiplyScalar(want);
-    }
+    } else if (this.stroll && !must && off > 0.15) dir.subVectors(goal, this.position).setY(0).normalize().multiplyScalar(this.calm < 2.5 ? 1.2 : 0.7);
     const gain = 1 - Math.exp(-dt * (want > Math.hypot(this.vel.x, this.vel.z) ? 3.2 : 5));
     this.vel.x += (dir.x - this.vel.x) * gain; this.vel.z += (dir.z - this.vel.z) * gain; this.vel.y -= 9.81 * dt;
     this.g.world.walk(this.feet, dt);
