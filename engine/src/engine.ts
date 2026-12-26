@@ -5,6 +5,7 @@ import { type Shape, shapeOf } from './camera/frame.ts';
 import type { CameraModel } from './camera/models.ts';
 import { atOnce, breathe, dismiss, hire, inSlices, type Off, orOff, SLICE } from './core/aside.ts';
 import { fail } from './core/errors.ts';
+import { CardFull } from './core/report.ts';
 import { Random } from './core/random.ts';
 import { Scripts } from './core/script.ts';
 import { Gpu } from './gpu/gpu.ts';
@@ -146,7 +147,7 @@ export class Engine {
 
   private constructor(o: EngineOptions, device: GPUDevice, renderer: WebGPURenderer) {
     this.canvas = o.canvas; this.device = device; this.renderer = renderer;
-    this.gpu = new Gpu(device);
+    this.gpu = new Gpu(device); device.addEventListener?.('uncapturederror', (e) => this.hears(e.error));
     (globalThis as any).__gecamDevice = device; // loaders of panoramas write to the card directly
     this.rng = new Random(o.seed ?? 1);
     this.format = navigator.gpu.getPreferredCanvasFormat();
@@ -224,6 +225,15 @@ export class Engine {
 
   /** A world is being made: nobody looks at it before it stands. */
   opening = false;
+  /** The first one stands, and pictures of it have been taken. */
+  private stood = false;
+  /** What the card had no room for until then. Nobody can tell what would be missing, so whoever makes that world is told, at his next stop. */
+  private refused: CardFull | null = null;
+  private fits(): void { if (this.refused) throw this.refused; }
+  /** Later on it may be something that nobody ever looks at. From then on every picture says whether it could be drawn; `onBlind` hears of it when three in a row could not. */
+  private wary = false; private blind = 0;
+  onBlind: ((why: CardFull) => void) | null = null;
+  private hears(e: GPUError): void { if (e?.constructor?.name !== 'GPUOutOfMemoryError') return; if (this.stood) this.wary = true; else this.refused ??= new CardFull(`The graphics card has no room left (GPUOutOfMemoryError: ${e.message.split('\n')[0]})`); }
   /** Says when nobody wants it any more, because another one is to be made (Session.begin): then whatever works on it stops where it next waits. */
   private off: Off = null;
   /**
@@ -247,7 +257,7 @@ export class Engine {
   /** Work that stops where it likes, as a game's `*build` does at every `yield`: there the page breathes, and the bodies that helpers have in hand come in, for what follows may stand on them. `between`: what else has to come before it goes on. */
   async piecemeal<T>(next: () => IteratorResult<unknown, T>, between?: () => Promise<void>): Promise<T> {
     this.stops = true;
-    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover(), this.off); if (r.done) return r.value; await breathe(); this.off?.throwIfAborted(); if (between) await orOff(between(), this.off); await orOff(settled('bodies'), this.off); } } finally { this.stops = false; this.left.length = 0; }
+    try { for (;;) { const r = next(); while (this.left.length) await inSlices(this.leftover(), this.off); if (r.done) return r.value; await breathe(); this.off?.throwIfAborted(); this.fits(); if (between) await orOff(between(), this.off); await orOff(settled('bodies'), this.off); } } finally { this.stops = false; this.left.length = 0; }
   }
   /**
    * What a big place still has to do once its maker has everything it gives back. In a build that stops at `yield` this is done in slices, right there; anywhere else at once. If somebody asks
@@ -283,7 +293,7 @@ export class Engine {
    */
   async first(ready?: Promise<unknown>, dark = false): Promise<void> {
     const { off } = this; ready?.catch(() => {}); await breathe(); off?.throwIfAborted(); this.expect(this.scene); await breathe(); await orOff(Promise.resolve(ready), off); this.compiling = dark ? Promise.resolve() : this.compile(); this.compiling.catch(() => {}); // whoever waits for it hears of it
-    const goes = !this.still; let since = performance.now(); const rest = async (): Promise<void> => { if (performance.now() - since > SLICE) await breathe(); off?.throwIfAborted(); since = performance.now(); };
+    const goes = !this.still; let since = performance.now(); const rest = async (): Promise<void> => { if (performance.now() - since > SLICE) await breathe(); off?.throwIfAborted(); this.fits(); since = performance.now(); };
     await orOff(settled(), off); await rest(); if (goes) this.count();
     for (const s of this.systems.values()) { await rest(); if (s.once) { await inSlices(s.once(), off); this.expect(this.scene); } await orOff(settled(), off); await rest(); if (goes) s.step?.(Engine.dt); }
     if (goes) this.pictureDebt += this.view.model.rate / 60; else this.step();
@@ -326,6 +336,10 @@ export class Engine {
     this.pictureDebt = Math.min(this.pictureDebt - 1, 1); for (const s of this.systems.values()) s.frame?.(this.since);
   }
   private take(): Promise<void> {
+    if (!this.wary) return this.shoot(); const { device } = this; device.pushErrorScope('validation');
+    try { return this.shoot(); } finally { void device.popErrorScope().then((e) => { if (!e) this.blind = 0; else if (++this.blind === 3) this.onBlind?.(new CardFull(`The graphics card has no room left, and three pictures in a row could not be drawn (${e.message.split('\n')[0]})`)); }, () => {}); }
+  }
+  private shoot(): Promise<void> {
     const dt = this.since || 1 / this.view.model.rate, waits: Promise<void>[] = [], r = this.renderer as any, rand = this.dice.next, { panes } = this, many = panes.length > 1;
     this.scene.updateMatrixWorld();
     this.sync.update(this.scene);
@@ -421,12 +435,12 @@ export class Engine {
    * taken (cars, people): those are compiled between that and the picture itself, for whatever is compiled on the spot makes the card wait. `say` hears when each part begins.
    */
   async warmUp(say: (stage: 'camera' | 'picture') => void = () => {}): Promise<void> {
-    const { off } = this; say('camera');
+    const { off } = this; this.fits(); say('camera');
     this.expect(this.scene); await orOff(Promise.all([this.compiling, this.gpu.ready(), settled()]), off); this.compiling = null;
     this.survey(true); // before the first picture, which hides what is far away
     const back = this.comes(); await this.compile(); back(); this.follow(); this.frames(); this.expect(this.scene); await this.compile(true); await orOff(settled(), off); say('picture'); await orOff(this.take(), off);
     for (let i = this.turns > 1 ? 5 : 2; i--;) await orOff(this.draw(), off);
-    await orOff(this.device.queue.onSubmittedWorkDone(), off); this.opened();
+    await orOff(this.device.queue.onSubmittedWorkDone(), off); await breathe(); off?.throwIfAborted(); this.fits(); this.stood = true; this.opened(); // by now it has said so if something was refused
   }
   /**
    * Lets go of every world but this one, once it has taken over the shaders they share: three.js remembers each drawn object, and with it its whole world. Library things stay loaded, so

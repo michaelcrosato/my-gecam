@@ -4,7 +4,7 @@ import { actionsOf } from '../core/game.ts';
 import { shapeOf } from '../camera/frame.ts';
 import { playersOf } from '../core/seats.ts';
 import { pageScreen, type Stage } from '../core/loading.ts';
-import { CardGone, report } from '../core/report.ts';
+import { CardGone, crowded, report } from '../core/report.ts';
 import type { Past, Phase, Screens, Session } from '../core/session.ts';
 import type { Way } from '../core/together.ts';
 import { languageName, show, tongue, width } from '../core/tongue.ts';
@@ -65,7 +65,7 @@ export class GameScreens implements Screens {
   private input: Input<any>;
   private hands: ReturnType<typeof separateHands>;
   private look: ReturnType<typeof lookOf>;
-  private still: Still;
+  private still!: Still;
   /** Holds every screen; the picture shows through. */
   private layer = div('screens');
   private veil = div('veil');
@@ -100,7 +100,7 @@ export class GameScreens implements Screens {
     this.hands = separateHands(s); this.hands.robot.knows(s.assets.source.made?.reads ?? []); this.input = this.hands.real; this.couch = new Couch(s, this.input, () => this.hands.demo);
     this.look = lookOf({ spec: s.spec }); this.reel = new Reel(takesOf(s.spec, s.assets.source.scenes));
     this.hud = Hud.of(canvas, this.input); if (this.bare !== null) { this.hud.bare = this.bare === 'all' ? 'all' : 'most'; const css = document.createElement('style'); css.textContent = '#stage,#stage *{cursor:none!important}#stage>:not(canvas,.veil){display:none!important}'; document.head.append(css); }
-    this.still = new Still(s.engine);
+    this.takes();
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading'; if (!english()) stage.dataset['words'] = 'told';
     stage.append(this.layer, tongue.guide(this.veil));
     this.veil.classList.add('on'); // until the title stands the page's own screen lies over all this (core/loading.ts)
@@ -137,6 +137,8 @@ export class GameScreens implements Screens {
     this.input.on('settings', (c) => { if (this.phase === 'title') this.dressTitle(); if (('touchAutoThrottle' in c || 'touchAutoGears' in c) && this.phase !== 'loading') this.controls(this.known()); });
   }
 
+  /** What is made for one engine: another one has taken over, or this is the first. */
+  takes(): void { this.still = new Still(this.s.engine); }
   /** Comes to a run that somebody plays already. */
   joins(): void { this.hands.demo = false; this.show('play'); }
 
@@ -528,7 +530,7 @@ export class GameScreens implements Screens {
   broken(e: unknown): void {
     this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); this.veil.innerHTML = ''; this.veil.classList.add('on'); if (document.pointerLockElement) document.exitPointerLock();
     this.s.halt(); this.s.lastPlace.fails(); this.rest(true); this.input.stopRumble(); // behind this page nothing runs on, and lamp, triggers and motors are given back
-    const page = pageScreen(); page?.fail(page.text[e instanceof CardGone ? 'lost' : 'broke']!, report(this.s, e), !this.s.round && !(globalThis as { AIHub?: { active: boolean } }).AIHub?.active);
+    const page = pageScreen(); page?.fail(e instanceof CardGone ? page.text['lost']! : `${page.text['broke']}${crowded(e) ? ` ${page.text['full']}` : ''}`, report(this.s, e), !this.s.round && !(globalThis as { AIHub?: { active: boolean } }).AIHub?.active);
   }
   /** Recordings start with a cut; the title may come up softly. */
   private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on'); }
