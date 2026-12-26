@@ -87,10 +87,6 @@ export default game({
 
     mess(g);
 
-    // rooms out of sight are not drawn; this wide lens, tilted down in a doorway, sees more of them than the engine expects: then draw them all
-    const walls = g.engine.system('buildings') as any, look = walls.look;
-    walls.look = function (b: any, eye: V3, dir: V3, seen: Set<string>) { if (Math.hypot(dir.x, dir.z) < 0.94) for (const name of b.zones.keys()) seen.add(name); else look.call(this, b, eye, dir, seen); };
-
     // a partner who cannot get to somebody asks for the way in every step, and a way that is not there takes long to look for: the same question twice within a second gets the same answer
     const path = g.world.path.bind(g.world), asked = new Map<string, { at: number; way: V3[] }>(), spot = (v: V3) => `${v.x.toFixed(1)},${v.y.toFixed(1)},${v.z.toFixed(1)}`;
     (g.world as any).path = (a: any, b: any) => {
