@@ -14,7 +14,7 @@ function about(g: Game, s: any, pad: any, far: number): void { const n = g.playe
 
 export default game<any>({
   title: 'SEATS', camera: (ask('camera') ?? (scene === 'track' ? 'betacam' : 'vhs')) as any, controls: CONTROLS[scene as keyof typeof CONTROLS] ?? 'walk', date: NIGHT ? '1993-11-05 23:10' : '1992-09-12 16:30', where: scene === 'road' ? [35.6, 139.8] : [44, -121], weather: 'clear',
-  together: 'same-screen co-op 2-4, same-screen versus 2-4, split-screen co-op 2-4, split-screen versus 2-4, shared-world co-op 1-4',
+  together: `same-screen co-op 2-${ask('places') ?? 4}, same-screen versus 2-4, split-screen co-op 2-4, split-screen versus 2-4, shared-world co-op 1-4`,
   assets: [...BODIES, 'police_vest', 'police_patrol', 'fighter_afghan', 'man_hoodie', 'pistol', 'rifle', 'stock_car', 'coupe_jp', 'sedan_jp', 'taxi_jp', 'truck_jp', 'asphalt_clean'],
   build(g) {
     const s: any = { way: {}, rng: g.rng.fork('way'), foes: [] };

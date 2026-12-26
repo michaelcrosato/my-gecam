@@ -4,10 +4,14 @@
 (sun and seasons), `weather`, `help: [...]` (two or three lines), `style` (`'tape'` `'evidence'` `'race'` `'film'` `'station'` `'network'`: titles and captions),
 `station: '6'`, `credits: [...]`, `seed: 'each run'` (every try is another run; without it all are the same), `assets: [...]` (library ids that are not written as plain strings), `actions: { whistle: { type: 'button', pad: 'down', keys: 'J', label: 'Whistle' } }`.
 
+**A big world** can be built piece by piece: write `*build(g)` instead of `build(g)` and say `yield;` after each big `g.place...` call. The page breathes there, so that the loading screen and
+other pages of the same browser go on. What you return is still your state.
+
 **Words** Write plain English everywhere, whole sentences, numbers and names in `${}`: `` `${n} of 5 found` ``. The game stays in English; the tools collect its texts into a list in the finished page, for whoever
 translates it one day. They cannot know what `words` in game() tells: `words: { brief: 'what the game is, its tone, who talks and how, the player a man or a woman, jokes explained', names: ['Owen', 'Elk Hollow'],
 notes: { Strike: 'a button: he hits' } }`. `./gecam check` says what is missing and where; `shot`, `play` and `screens` with `--lang en-XA` show every word that is in the list with accents. Two things that are counted
-are two texts, or stand with a comma between them. For a correct plural or a line for none:
+are two texts, or stand with a comma between them. Lists go together with commas, signs or new rows, `` `Not cleared: ${rooms.join(', ')}` ``, never with words (`join(' and ')`): nobody can take that
+apart again. A text the tools cannot follow gets into the list by its note: `notes: { 'The whole text': 'where it stands' }`. For a correct plural or a line for none:
 ```ts
 g.ui.goal(g.line({ zero: 'No reels left', one: '{count} reel left', other: '{count} reels left' }, { count: n }));   // plain English, goes wherever a text goes
 g.clock(16 * 60 + 35)                    // '4:35 PM', and on the screen every language shows it its own way
@@ -36,6 +40,10 @@ own, so that a change here does not change everything there. The same seed gives
 
 **Kept between visits** `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`: plain values; one of another kind than you ask with counts as none. The first build writes `games/<name>/id`: what players have kept hangs on it, so it stays with the game. The best `score` is kept and shown by itself. `g.tries` is 0 in a player's first run
 (show the hints), `g.seed` this run's number.
+
+**What players may choose**, for the first page of Settings, "This game": how hard it is, what helps them. Kept between visits; in rounds of 52in1, challenges and scenes of the title everybody has the usual answers, and each other set has a best score of its own.
+`choices: { suspects: ['The people inside', { calm: 'Calm', real: 'As they come', hard: 'On edge' }, 'real'] }` in game(): name (26 letters), answers (2 to 6, 20 letters each), the usual one. Read it anywhere, `build` included: `if (g.choices.suspects === 'hard')`.
+A run goes by what was chosen before it. A fourth entry `{ live: true, hint: 'One line about it' }` lets a change count at once: for helps that `update` asks for. `./gecam play games/x --choose suspects=hard` (shot, film, keys as well) tries one; `test` plays each for a while.
 
 **How it was made**, for the credits: `about: { source: 'The Turn of the Screw (1898)', plan, genre, perspective, art, animation, audio, online, testing, research, environment, model: 'Anthropic, Claude Opus 5.6', effort: 'high',
 feedback: { testing: ['...'], engine: ['...'], prompt: ['...'] } }`. Plain text; what is left out reads "Unknown". Day and technique the tool knows. "Added on import" is where whoever publishes the page writes time and cost.

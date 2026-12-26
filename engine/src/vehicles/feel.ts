@@ -46,7 +46,7 @@ export class Feel {
     // The nearest few are heard one by one; the rest is the murmur of the road.
     const close = v.all.filter((c) => mine(c) || (!c.rail && far(c) < 110)); if (close.length > 9) { close.sort((a, b) => +mine(b) - +mine(a) || far(a) - far(b)); close.length = 9; for (const [c, e] of this.ears) if (!close.includes(c)) { this.hush(e); this.ears.delete(c); } }
     for (const c of close) this.car(c, dt, fx);
-    for (const { car, who } of driven) this.player(car, who, dt); for (const [who, h] of this.hands) if (h.hum && !driven.some((d) => d.who === who)) { const i = handsOf(g, who) as any; i.hum('engine', 0, 0); i.hum('road', 0, 0); h.hum = false; }
+    const hands = driven.filter((d) => !d.who.out); /* whoever is out only watches */ for (const { car, who } of hands) this.player(car, who, dt); for (const [who, h] of this.hands) if (h.hum && !hands.some((d) => d.who === who)) { const i = handsOf(g, who) as any; i.hum('engine', 0, 0); i.hum('road', 0, 0); h.hum = false; }
   }
   private hush(e: Ears): void { e.engine?.stop?.(); for (const p of e.loops.values()) p.stop?.(0.2); e.steam?.stop(); }
 
@@ -108,7 +108,7 @@ export class Feel {
     // ---- always a way out: the last place where it stood well
     const T = me.trail, now = (): Spot => ({ x: c.position.x, y: c.position.y, z: c.position.z, h: c.heading, soft: !!LOOSE[b.wheels[0].surface] }); if (me.of !== c) { me.of = c; T.length = 0; T.push(now()); me.due = 0; }
     if ((me.due -= dt) <= 0 && b.grounded === 4 && b.uy > 0.92 && v > 4 && c.slide < (LOOSE[b.wheels[0].surface] ? 0.6 : 0.2)) { me.due = 1.2; const s = now(), n = T.length; if (n > 1 && apart(T[n - 1], T[n - 2]) < 40) T[n - 1] = s; else T.push(s); if (T.length > 16) T.splice(1, 1); }
-    if (have('reset') && i.pressed('reset')) { if (this.v.time - me.went.t > 1) { this.back(c, me, cam); inNameOf(g, who, () => g.log('player reset the car')); } } // a double tap is one wish
+    if (have('reset') && i.pressed('reset') && !who.frozen && who.alive !== false) { if (this.v.time - me.went.t > 1) { this.back(c, me, cam); inNameOf(g, who, () => g.log('player reset the car')); } } // a double tap is one wish
     else if (b.grounded === 0 && this.v.tick % 30 === 0 && c.position.y < T[T.length - 1].y - 8 && (g.world.ground(c.position.x, c.position.z, c.position.y + 1) as { none?: true }).none) { inNameOf(g, who, () => g.log(`the player's car fell out of the world at ${c.position.x.toFixed(0)}, ${c.position.z.toFixed(0)}: there is no ground. It is back where it last stood.`)); this.back(c, me, cam); }
   }
   /** The last place where it stood well. Firm ground close by comes first: that is the road it came off. On gravel or in snow, gravel and snow will do. */

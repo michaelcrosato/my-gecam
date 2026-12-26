@@ -118,6 +118,8 @@ interface State {
   toggled: boolean; pressAge: number; axis: number; digital: number; x: number; y: number; yaw: number; pitch: number; ramp: number;
 }
 const half = (): Half => ({ raw: false, for: 0, fired: false });
+/** What a definition listens to, for telling two apart. */
+const wired = (d: ActionDef): string => JSON.stringify([(d as ButtonDef).pad, (d as ButtonDef).keys]);
 const fresh = (): State => ({ pad: half(), keys: half(), virtual: false, down: false, pressed: false, released: false, value: 0, downFor: 0, toggled: false, pressAge: Infinity, axis: 0, digital: 0, x: 0, y: 0, yaw: 0, pitch: 0, ramp: 0 });
 const WHEEL_HOLD = 0.12; // one wheel notch acts like holding a key this long, so wheel and trigger zoom share one speed
 const PAIR = 0.1; // two buttons pressed together never go down at quite the same time
@@ -427,6 +429,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   stopRumble(): void { this.mixer.clear(); }
   /** @internal A new run: nothing of the old one stays. */
   fresh(): void { this.bot.clear(); this.mixer.clear(); this.dualsense.fresh(); this.points.clear(); this.lookScale = 1; for (const s of this.state.values()) s.toggled = false; this.modeNow = this.modes()[0] ?? null; this.swallow(); }
+  /** @internal Whoever listened here belonged to a run that is over, and would keep it: for the inputs of several players, which go on from run to run. */
+  desert(): void { this.listeners.clear(); this.uiSteps.clear(); }
   /** @internal Raw pattern for the phone's motor, in milliseconds on, off, on. */
   buzz(pattern: number[]): void { if (this.device === 'touch' && this.opts.rumble > 0) this.env.vibrate(pattern); }
 
@@ -480,6 +484,12 @@ export class Input<A extends Record<string, ActionDefs>> {
   cancelRebind(): void { this.listening?.done(null); }
   get rebinding(): boolean { return this.listening !== null; }
   resetBindings(): void { for (const [n, d] of this.defaults) { const a = this.table.get(n)!; this.replace(n, { ...a, def: d, bind: compileBindings(a.name, d) }); } this.save(); this.emit('bindings', null); }
+
+  /** @internal The buttons as another input of this game has them, in which somebody has changed them: several play with their own ones, and the menus work with one for all. */
+  learn(o: Input<any>): void {
+    let news = false; for (const [n, { def, bind }] of o.table) { const a = this.table.get(n); if (a && wired(a.def) !== wired(def)) { this.replace(n, { ...a, def, bind }); news = true; } }
+    if (news) { this.swallow(); this.emit('bindings', null); }
+  }
 
   dispose(): void { this.off.abort(); this.mixer.clear(); void this.dualsense.disable(); this.listeners.clear(); }
 
@@ -855,7 +865,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   private save(): void {
     if (!this.kept) return;
     const bindings: Record<string, { pad?: unknown; keys?: unknown }> = {};
-    for (const [n, a] of this.table) { const d = this.defaults.get(n) as ButtonDef; const now = a.def as ButtonDef; if (JSON.stringify([d.pad, d.keys]) !== JSON.stringify([now.pad, now.keys])) bindings[n] = { pad: now.pad ?? null, keys: now.keys ?? null }; }
+    for (const [n, a] of this.table) { const now = a.def as ButtonDef; if (wired(this.defaults.get(n)!) !== wired(now)) bindings[n] = { pad: now.pad ?? null, keys: now.keys ?? null }; }
     const same = (k: string): boolean => JSON.stringify(this.opts[k as keyof Settings]) === JSON.stringify(this.start[k as keyof Settings]); // what nobody has touched is not kept: it may change with the next version of the game
     this.kept.write({ settings: Object.fromEntries(Object.entries(this.opts).filter(([k]) => !same(k))), bindings });
   }

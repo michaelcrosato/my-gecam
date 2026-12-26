@@ -6,6 +6,8 @@ import type { Bar } from './flight-hands.ts';
 import { clamp, lerp } from './flight-shape.ts';
 import { type DialId, Panel, type PanelSpec, type Slot, SpiritCompass } from './panel.ts';
 import { type Card, lay, scraps } from './panel-scraps.ts';
+import { Assets } from '../core/assets.ts';
+import { pictured } from '../props/load.ts';
 
 const RAD = Math.PI / 180;
 export type Mats = Record<string, MeshStandardMaterial>;
@@ -38,9 +40,12 @@ function scuffed(m: MeshStandardMaterial): MeshStandardMaterial {
 }
 /** The photograph of the panel without its thousand fine white cracks, which are noise on film: the paint is smoothed, radios and switches stay as they are. */
 function calm(map: MeshStandardMaterial['map']): MeshStandardMaterial['map'] {
-  const image = map?.image as { width: number; height: number } | undefined, had = map && calmed.get(map); if (had) return had; if (!map || !image?.width) return map; const w = image.width, h = image.height, k = new OffscreenCanvas(w, h), c = k.getContext('2d')!, m = w / 1.024; c.drawImage(image as any, 0, 0);
-  c.save(); c.beginPath(); for (const [x, y, a, b] of [[0, 0, 0.5735, 0.3035], [0.5735, 0.262, 0.4505, 0.0415], [0.8135, 0, 0.2105, 0.262], [0.482, 0.3035, 0.215, 0.1165], [0.775, 0.3035, 0.249, 0.1165]]) c.rect(x * m, y * m, a * m, b * m); c.clip(); c.filter = `blur(${(0.0022 * m).toFixed(1)}px)`; c.globalAlpha = 0.72; c.drawImage(image as any, 0, 0); c.restore();
-  const t = map.clone(); t.image = k; t.needsUpdate = true; calmed.set(map, t); return t;
+  const had = map && calmed.get(map); if (had) return had; if (!map || typeof OffscreenCanvas === 'undefined') return map;
+  const t = map.clone(); calmed.set(map, t); Assets.owe(pictured(map).then((image) => { if (image?.width) { t.image = softened(image); t.needsUpdate = true; } })); return t;
+}
+function softened(image: ImageBitmap): OffscreenCanvas {
+  const w = image.width, h = image.height, k = new OffscreenCanvas(w, h), c = k.getContext('2d')!, m = w / 1.024; c.drawImage(image, 0, 0);
+  c.save(); c.beginPath(); for (const [x, y, a, b] of [[0, 0, 0.5735, 0.3035], [0.5735, 0.262, 0.4505, 0.0415], [0.8135, 0, 0.2105, 0.262], [0.482, 0.3035, 0.215, 0.1165], [0.775, 0.3035, 0.249, 0.1165]]) c.rect(x * m, y * m, a * m, b * m); c.clip(); c.filter = `blur(${(0.0022 * m).toFixed(1)}px)`; c.globalAlpha = 0.72; c.drawImage(image, 0, 0); c.restore(); return k;
 }
 const calmed = new WeakMap<object, NonNullable<MeshStandardMaterial['map']>>();
 /** Where things sit on a panel: slots of the dials, left edge of the radios, and half the width of the plate. */

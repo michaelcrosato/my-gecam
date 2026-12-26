@@ -2,10 +2,12 @@
 import assert from 'node:assert/strict';
 import path from 'node:path';
 import { describe, test } from 'node:test';
+import { PRELUDE } from './helpers/hub.ts';
 import { pagesOf } from './ui-lab.ts';
 
-const open = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain' });
+const open = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain' }, undefined, PRELUDE);
 type Hands = Awaited<ReturnType<typeof open>>;
+const soft = process.env['GC_GPU'] === 'swiftshader';
 const texts = (h: Hands, sel: string): Promise<string[]> => h.eval((s: string) => [...document.querySelectorAll(s)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim()), sel);
 const rows = (h: Hands) => texts(h, '.join li'), hint = async (h: Hands) => (await texts(h, '.join .hint'))[0] ?? '', waits = async (h: Hands) => (await texts(h, '.pause .waits'))[0] ?? '';
 /** One press of a button on this controller, down and up again. */
@@ -33,6 +35,18 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await h.key('Escape'); await h.key('Escape'); await h.see('.title-menu'); assert.equal(await h.eval(() => (globalThis as any).__gecamSession.table), null); await h.close();
   });
 
+  test('however many places there are and whatever window it is, all of them and the line that says how to begin are on the page', async () => {
+    for (const places of [8, 6, 4]) {
+      const h = await open('tv', { places: String(places) }); await plug(h, 0, 1); await to(h, '2 to 4 players together, one screen'.replace('4', String(places))); await press(h, 0, 0); await press(h, 1, 0); assert.equal((await rows(h)).length, places); assert.match(await hint(h), /Start with 2/);
+      for (const [width, height] of [[1280, 720], [800, 900], [1024, 768], [800, 600], [1024, 384], [2560, 1080]] as const) {
+        await h.p.setViewport({ width, height }); await h.beat(4);
+        const { low, high, row, text, top } = await h.eval(() => { const box = (e: Element) => e.getBoundingClientRect(), list = [...document.querySelectorAll('.join li')], r = document.createRange(); r.selectNodeContents(list[0]!.querySelector('span')!); return { low: box(document.querySelector('.join .hint')!).bottom, high: innerHeight, row: Math.min(...list.map((e) => box(e).height)), text: box(r as unknown as Element).height, top: box(document.querySelector('.join h2')!).top }; });
+        assert.ok(top >= 0 && low <= high, `${width} x ${height}, ${places} places: it reaches from ${Math.round(top)} to ${Math.round(low)}`); assert.ok(row > text, `${width} x ${height}, ${places} places: rows of ${Math.round(row)}, letters of ${Math.round(text)}`);
+      }
+      await h.close();
+    }
+  });
+
   test('each plays with what he has pressed, and with nothing else', async () => {
     const h = await open(); await plug(h, 0, 1, 2); await to(h, '2 to 4 players together, one screen'); await press(h, 2, 0); await h.key('KeyA'); await h.key('ArrowLeft'); await press(h, 2, 0); await h.until('play');
     assert.deepEqual(await h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => [p.name, p.input.device])), [['RED', 'pad'], ['BLUE', 'kbm'], ['YELLOW', 'kbm']]);
@@ -55,6 +69,24 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await h.eval(() => { const m = (globalThis as any).__gecamSession.screens.stack.at(-1).model; m.focus('restart'); }); await h.key('Enter'); await h.key('Enter'); await h.until('play'); assert.deepEqual(await stick(h, 2), [2]); assert.deepEqual(await stick(h, 0), [1]); await h.close();
   });
 
+  test('it is missed as well when it goes while a letter is read, a question is open or the results are up', async () => {
+    const lay = (h: Hands, what: 'note' | 'ask') => h.eval((what: string) => { const { ui } = (globalThis as any).__gecamSession.run; if (what === 'note') ui.note('It rained on Sunday.', { by: 'Marge' }); else ui.ask('Open the door?', { yes: 'Open it', no: 'Leave' }); }, what).then(() => h.beat(6));
+    for (const way of ['2 to 4 players together, split screen', '2 to 4 players together, one screen']) {
+      const h = await open(); await plug(h, 0, 1); await to(h, way); await press(h, 0, 0); await press(h, 1, 0); await press(h, 0, 0); await h.until('play');
+      for (const what of ['note', 'ask'] as const) { await lay(h, what); await h.p.gamepad.disconnect(1); await h.until('pause'); assert.match(await waits(h), /^BLUE: the controller is gone/, `${way}, ${what}`); await plug(h, 1); await h.becomes(() => waits(h), 'BLUE has a controller again.'); await press(h, 0, 0); await h.until('play'); await h.beat(20); assert.equal(await h.phase(), 'play'); await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.beat(1); await h.until('play'); }
+      // Those who go on without him are not asked again, until he has had it back and it goes once more.
+      await h.p.gamepad.disconnect(1); await h.until('pause'); await press(h, 0, 0); await h.until('play'); await h.beat(40); assert.equal(await h.phase(), 'play', 'nobody can go on without him'); await plug(h, 1); await h.beat(4); await h.end({ won: true }); await h.p.gamepad.disconnect(1); await h.beat(4); await press(h, 0, 0); await h.until('pause'); assert.match(await waits(h), /^BLUE: the controller is gone/, `${way}: the next run does not know it`); assert.ok((await h.eval(() => (globalThis as any).__gecamSession.run.time)) < 3); await h.close();
+    }
+    const alone = await open(); await plug(alone, 0); await press(alone, 0, 0); await alone.until('play'); await press(alone, 0, 12); await lay(alone, 'note'); await alone.p.gamepad.disconnect(0); await alone.until('pause'); assert.match((await texts(alone, '.pause .why'))[0] ?? '', /controller/i, 'alone it says why as well'); await alone.close();
+  });
+
+  test('light bar and triggers rest while several play, and whoever plays alone afterwards has them again', async () => {
+    const h = await open('tv', { hub: JSON.stringify({ dualsense: { connected: true, lightbar: true, triggers: true } }) }), on = () => h.eval(() => (globalThis as any).__gecamSession.screens.input.dualsense.on), light = () => h.eval(() => (globalThis as any).AIHubSettings.said.filter((s: unknown[]) => s[0] === 'light').at(-1)?.[1] ?? null);
+    await plug(h, 0, 1); await press(h, 0, 0); await h.until('play'); await h.soon('the lamp of the camera is on the light bar', async () => (await light()) !== null); await h.toTitle();
+    await to(h, '2 to 4 players together, one screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 1, 0); await h.until('play'); await h.beat(20); assert.deepEqual([await on(), await light()], [false, null], 'one controller shows what both do'); assert.deepEqual(await h.eval(() => (globalThis as any).__gecamSession.run.players.map((p: any) => p.input.dualsense.on)), [false, false]);
+    await h.toTitle(); await press(h, 0, 0); await h.until('play'); assert.equal(await on(), true); await h.soon('it is there again', async () => (await light()) !== null); await h.close();
+  });
+
   test('another window in front stops the game once, in nobody\'s name', async () => {
     const h = await open(); await plug(h, 0); await to(h, '2 to 4 players together, one screen'); await h.key('KeyW'); await press(h, 0, 0); await press(h, 0, 0); await h.until('play'); await h.eval(() => void dispatchEvent(new Event('blur'))); await h.until('pause'); assert.equal(await waits(h), ''); await h.key('Enter'); await h.until('play'); await h.beat(30); assert.equal(await h.phase(), 'play'); await h.close();
   });
@@ -71,7 +103,39 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     // Under the pause menu nothing of it is left in any of the pictures.
     await split.key('Escape'); await split.until('pause'); await split.beat(3); assert.deepEqual(await split.eval(() => (globalThis as any).__gecamSession.run.seats.map((s: any) => s.g.ui.hud.told.taken.length)), [0, 0]); await split.close();
     const one = await open(); await plug(one, 0); await to(one, '2 to 4 players together, one screen'); await one.key('KeyW'); await press(one, 0, 0); await press(one, 0, 0); await one.until('play');
-    assert.deepEqual(await said(one), [{ boxes: ['message', 'offer', 'offer'], lines: [['offer', 'RED', 'Take the chair', 'KeyE', 'kbm'], ['offer', 'BLUE', 'Open the tin', 'square', 'pad'], ['tip', 'RED', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }], 'one tip after the other'); await one.close();
+    assert.deepEqual(await said(one), [{ boxes: ['message', 'offer', 'offer'], lines: [['offer', 'RED', 'Take the chair', 'KeyE', 'kbm'], ['offer', 'BLUE', 'Open the tin', 'square', 'pad'], ['tip', 'RED', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }], 'one tip after the other');
+    // Somebody looks for himself: the names come up over their heads, and whatever is written goes round them.
+    await one.eval(() => { const g = (globalThis as any).__gecamSession.run; for (const p of g.players) p.sought = g.time + 60; }); await one.beat(20); await one.eval(() => { const { hud } = (globalThis as any).__gecamSession.run.ui; hud.told.move(); hud.dirty = true; }); await one.beat(4);
+    assert.deepEqual(await one.eval(() => { const { ui } = (globalThis as any).__gecamSession.run, names = ui.marks.taken(ui.on), page = [...document.querySelectorAll('.mark')].map((e) => e.getBoundingClientRect()), k = ui.on.W / ui.hud.box.w; return [names.length, names.every((n: any, i: number) => Math.abs((n.x0 + n.x1) / 2 - ((page[i]!.left + page[i]!.right) / 2 - ui.hud.box.x) * k) < 14), ui.hud.told.taken.filter((l: any) => names.some((n: any) => Math.min(l.x1, n.x1) > Math.max(l.x0, n.x0) && Math.min(l.y1, n.y1) > Math.max(l.y0, n.y0))).map((l: any) => l.what)]; }), [2, true, []], 'a line lies on a name'); await one.close();
+  });
+
+  test('a question on a divided screen stands in every part of it: either answers for both, each may have one of his own, and the pause menu lies over them all', async () => {
+    const h = await open(); await plug(h, 0, 1); await to(h, '2 to 4 players together, split screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 0, 0); await h.until('play');
+    const ask = (each: boolean) => h.eval((each: boolean) => { const w = globalThis as any, g = w.__gecamSession.run, all = { yes: 'Open it', no: 'Leave' }; w.asked = each ? g.players.map((p: any) => p.ui.ask('Left or right?', all)) : [g.ui.ask('Open the door?', all)]; }, each).then(() => h.beat(3));
+    /** Whose part shows a question, and what has been answered. */
+    const now = () => h.eval(() => { const said = (globalThis as any).asked.map((q: any) => q.value); return [[...document.querySelectorAll('.part')].map((p) => { const m = p.querySelector<HTMLElement>('.menu.ask'); return !!m && m.checkVisibility({ visibilityProperty: true }); }), said]; });
+    for (const pad of [0, 1]) { await ask(false); assert.deepEqual(await now(), [[true, true], [null]]); await press(h, pad, 0); assert.deepEqual(await now(), [[false, false], ['yes']], `controller ${pad} has answered for both`); }
+    await ask(true); assert.deepEqual(await now(), [[true, true], [null, null]]); await press(h, 0, 13); await press(h, 0, 0); assert.deepEqual(await now(), [[false, true], ['no', null]]); assert.deepEqual(await stick(h, 0), [1], 'his hands are free again, and hers are not'); assert.deepEqual(await stick(h, 1), []);
+    // Whoever has a question before him can stop the tape as well. The menu is answered then, not the question under it.
+    await press(h, 1, 9); assert.equal(await h.phase(), 'pause'); assert.equal(await waits(h), 'BLUE has stopped the tape.'); assert.deepEqual(await now(), [[false, false], ['no', null]]); await press(h, 1, 0); await h.until('play'); assert.deepEqual(await now(), [[false, true], ['no', null]], 'what was pressed in the menu has answered the question'); await press(h, 1, 0); assert.deepEqual(await now(), [[false, false], ['no', 'yes']]);
+    await ask(false); await press(h, 0, 9); assert.equal(await h.phase(), 'pause'); await press(h, 0, 9); await h.until('play'); assert.deepEqual(await now(), [[true, true], [null]]); await press(h, 1, 0); assert.deepEqual(await now(), [[false, false], ['yes']]);
+    // So it is with a letter: everybody has one before him and puts his own away, and out of it one can stop the tape too.
+    const left = () => h.eval(() => [...document.querySelectorAll('.part')].map((p) => !!p.querySelector('.leaf'))); await h.eval(() => void (globalThis as any).__gecamSession.run.ui.note('It rained on Sunday.', { by: 'Marge' })); await h.beat(6); assert.deepEqual(await left(), [true, true]); await press(h, 0, 9); assert.equal(await h.phase(), 'pause'); assert.equal(await waits(h), 'RED has stopped the tape.');
+    await press(h, 1, 0); await h.until('play'); await h.beat(20); assert.deepEqual(await left(), [true, true], 'the press that ended the pause has put a letter away'); await press(h, 1, 0); await h.becomes(left, [true, false]); await press(h, 0, 0); await h.becomes(left, [false, false]); assert.deepEqual(await stick(h, 1), [2]); await h.close();
+  });
+
+  test('a run that is over leaves nothing behind, neither its world nor who listens for it nor its last pictures: alone and on a divided screen', async () => {
+    const seen: Record<string, unknown> = {};
+    for (const two of [false, true]) {
+      const h = await open('tv', soft ? {} : { pictures: 'yes' }); await plug(h, 0, 1); if (two) { await to(h, '2 to 4 players together, split screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 0, 0); } else await h.key('Enter');
+      // What a part showed before its camera cut is kept while that one gets used to the light: how many of these pictures are there now?
+      await h.eval(() => { const w = globalThis as any, make = GPUDevice.prototype.createTexture; w.runs = []; w.kept = 0; GPUDevice.prototype.createTexture = function (this: GPUDevice, d: GPUTextureDescriptor) { const t = make.call(this, d); if (d.label === 'before the cut') { w.kept++; const end = t.destroy.bind(t); t.destroy = () => { w.kept--; end(); }; } return t; }; });
+      const again = async (n: number) => { for (let i = 0; i < n; i++) { await h.until('play'); await h.beat(20); await h.eval(async () => { const w = globalThis as any, s = w.__gecamSession; w.runs.push(new WeakRef(s.run)); await s.screens.go(false); }); } await h.until('play'); await h.beat(20); };
+      const now = async () => { for (let i = 0; i < 3; i++) { await h.p.send('HeapProfiler.collectGarbage'); await h.beat(2); } return h.eval(() => { const w = globalThis as any, s = w.__gecamSession; return { runs: w.runs.filter((r: WeakRef<object>) => r.deref()).length, heard: [s.input, ...s.others].map((i: any) => [...i.listeners.values()].reduce((n: number, l: any) => n + l.size, 0)).join(), pictures: w.kept }; }); };
+      await again(1); const a = await now(); await again(4); const b = await now(); seen[two ? 'two' : 'one'] = { a, b }; assert.equal(b.heard, a.heard, `${two ? 'two halves' : 'alone'}: who listens after one restart and after five`);
+      assert.ok(b.runs <= 1, `${two ? 'two halves' : 'alone'}: ${b.runs} of 5 runs are still in memory`); assert.ok(b.pictures <= (two ? 2 : 1), `${two ? 'two halves' : 'alone'}: ${b.pictures} pictures from before a cut`); await h.close();
+    }
+    if (process.env['GC_SAY']) console.log(JSON.stringify(seen));
   });
 
   test('the results name everybody, and another round has the same seats', async () => {

@@ -197,7 +197,7 @@ export class Sound implements SoundPart {
     this.beds = new Beds({ bed: (id, gain, fade) => this.bed(id, gain, fade), play: (id, o) => (this.need(id) ? this.play(id, o) : null), need: (id) => this.need(id), mic: this.ear }, this.rng.fork('beds'));
     const sky = g.sky as any; if (sky && !sky.onLightning) sky.onLightning = (d: number) => this.thunder(d);
     // As soon as the world is built, while the page still warms up: the first step must be heard.
-    void Promise.resolve().then(() => this.surfaces());
+    const look = (): void => this.surfaces(); if (g.engine?.opening) g.engine.soon(look); else void Promise.resolve().then(look);
     const loose = (g.world as any).bodies; if (loose && !loose.onKnock) loose.onKnock = (b: any, own: Surface, on: Surface, at: Vector3, speed: number) => this.knock(b, own, on, at, speed);
   }
 
@@ -272,7 +272,7 @@ export class Sound implements SoundPart {
       if (near) { s.place = 'camera'; if (mine) s.ear = LINKS[link!].spl + 0.8 + Math.max(0, dB(u.gain)); } else if (u.at === undefined) { s.place = 'camera'; s.behind = true; } else if (!target) s.at.copy(this.g.world.point(u.at as Place));
       // Somebody whose lips and hands cannot wait (no `begins`) starts at once; the others still wait for him.
       if (u.over || (who && !u.begins)) s.turn();
-      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud || link === 'megaphone', far: () => (own || s.place === 'camera' ? 0 : (target ? this.where(target, new Vector3()) : s.at).distanceTo(this.ear)), mine: s.behind || (!!who && (!!wearerOf(this.g, who) || who === (this.g.player.person as unknown))), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
+      if (!u.over) this.turns.add({ at: () => (link === 'tv' ? null : s.place === 'camera' ? this.ear : target ? this.where(target, new Vector3()) : s.at), run: this.sequence(), loud: u.loud || link === 'megaphone', far: () => (own || s.place === 'camera' ? 0 : this.off(target ? this.where(target, new Vector3()) : s.at)), mine: s.behind || (!!who && (!!wearerOf(this.g, who) || who === (this.g.player.person as unknown))), must: u.must, breath: breathOf(text), get done() { return s.done; }, lost: () => !!who && ((who as any).alive === false || !!(who as any).gone), begin: () => s.turn?.(), cut: () => s.stop(0.08), drop: (why) => { s.over = true; s.turn = null; if (why === 'late') this.g.log(`not said, the others kept talking: ${p.text}`); } }, this.g.time);
     }
     return { seconds, get done() { return s.done; }, get gain() { return s.gain / one; }, set gain(x: number) { s.gain = x * one; }, get rate() { return s.rate; }, set rate(x: number) { s.rate = x; }, get level() { return s.done || s.t < 0 || s.turn ? 0 : Math.min(1, clip.at(s.t) * norm); }, stop: (fade?: number) => { if (!s.turn) { s.stop(fade ?? (s.begun ? 0.08 : undefined)); return; } s.over = true; const i = this.waiting.indexOf(s); if (i >= 0) this.waiting.splice(i, 1); } };
   }
@@ -624,7 +624,7 @@ export class Sound implements SoundPart {
   wanted(state?: unknown): { lines: (Asked & { radio?: string; who?: string; named?: boolean })[]; cast: Record<string, Actor> } {
     this.census(); const cast: Record<string, Actor> = {}, seen = new Set<unknown>();
     const put = (name: string, p: any): void => { const t = this.people.get(p); if (t && name && !cast[name]) cast[name] = { voice: t.voice, mood: p.mood ?? 'calm', ...(t.fights ? { fights: true } : {}), ...(t.fears ? { fears: true } : {}) }; };
-    const walk = (x: any, name: string, deep: number): void => { if (!x || typeof x !== 'object' || seen.has(x) || deep > 4) return; seen.add(x); if (this.people.has(x)) { put(name, x); return; } if (x.isObject3D || x instanceof Vector3 || ArrayBuffer.isView(x)) return; for (const [k, y] of x instanceof Map ? x : Object.entries(x).slice(0, 200)) walk(y, /^\d+$/.test(String(k)) ? name : String(k), deep + 1); };
+    const walk = (x: any, name: string, deep: number): void => { if (!x || typeof x !== 'object' || seen.has(x) || deep > 4) return; seen.add(x); if (this.people.has(x)) { put(name, x); return; } if ('isObject3D' in x || x instanceof Vector3 || ArrayBuffer.isView(x)) return; /* `in`: `g.tune` minds being asked for what it does not have */ for (const [k, y] of x instanceof Map ? x : Object.entries(x).slice(0, 200)) walk(y, /^\d+$/.test(String(k)) ? name : String(k), deep + 1); };
     for (const p of this.people.keys()) put((p as Person).name, p); walk(state, '', 0);
     return { lines: [...this.asked.values()].map(({ found: _, ...l }) => l), cast };
   }

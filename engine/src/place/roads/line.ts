@@ -194,8 +194,11 @@ export class RoadLine implements Route {
     return { distance: d, side };
   }
 
-  /** Metres from a point to the middle line, seen from above; stops looking beyond `far`. */
+  /** Is a place surely farther than so many metres from the middle line? Quick: only the circles are asked. */
+  beyond(x: number, z: number, metres: number): boolean { for (const c of this.rounds) { const a = c.x - x, b = c.z - z, r = c.r + metres + this.coarse * this.step; if (a * a + b * b <= r * r) return false; } return true; }
+  /** Metres from a point to the middle line, seen from above; stops looking beyond `far`: then it may also be Infinity. */
   away(x: number, z: number, far = Infinity): number {
+    if (far < Infinity && this.beyond(x, z, far)) return Infinity;
     const r = Math.min(3, Math.ceil(far / CELL) + 1), cx = Math.floor(x / CELL), cz = Math.floor(z / CELL);
     let best = Infinity, at = -1;
     for (let a = -r; a <= r; a++) for (let b = -r; b <= r; b++) { const l = this.grid.get(key(cx + a, cz + b)); if (l) for (const i of l) { const d = (this.px[i] - x) ** 2 + (this.pz[i] - z) ** 2; if (d < best) { best = d; at = i; } } }
