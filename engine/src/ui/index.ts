@@ -253,8 +253,8 @@ export class Ui implements UiPart {
     const said = spokenOnly(text);
     this.cues.columns = this.spread.columns; this.cues.large = this.spread.large; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }
-  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number } = {}): void {
-    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number }, at = this.gauges.findIndex((x) => x.id === id);
+  gauge(id: string, read: (() => string | number | null) | null, o: { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number; side?: 'left' | 'right' } = {}): void {
+    const v = options('ui.gauge', o as object, { label: 'string?', bar: 'boolean?', range: 'array?', warn: 'function?', flash: 'number?', side: 'left|right?' }) as { label?: string; bar?: boolean; range?: Range; warn?: (v: number) => boolean; flash?: number; side?: 'left' | 'right' }, at = this.gauges.findIndex((x) => x.id === id);
     if (v.range) { const bad = badRange(v.range); if (bad) fail('ui.gauge', `the range of "${id}": ${bad}`, "give what the two ends stand for: range: [-180, 180]; three numbers mark another middle: [60, 90, 120]."); if (v.bar === false) fail('ui.gauge', `"${id}" has a range and bar: false`, 'a range belongs to a bar: leave bar out.'); }
     this.stale = true;
     if (read === null) { if (at >= 0) this.gauges.splice(at, 1); return; }
@@ -523,7 +523,7 @@ export class Ui implements UiPart {
       const place = (r: boolean): number | null => (net && r ? null : room.sink(r ? on.right - wide : on.left, r ? on.right : on.left + wide, high, head, on.at(330), { hard, air: 4 })), l: number | null = place(false), q: number | null = place(true); // all on one side, as long as there is room; for something small they rather step down than over
       const amid = l === null && q === null && edges.left > on.left ? room.sink(edges.left, edges.left + wide, high, head, on.at(330), { hard, air: 4 }) : null; // on a phone held sideways, where the thumbs have both sides
       if (l === null && q === null && amid === null) { lost += LOST.gauge; continue; }
-      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && q < l - 50)) ? q !== null : l === null), y = (amid ?? (there ? q : l))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
+      const there: boolean = amid === null && ( (right ??= l === null || (q !== null && (x.side === 'right' || q < l - 50))) ? q !== null : l === null), y = (amid ?? (there ? q : l))!, at = amid !== null ? edges.left : there ? on.right - wide : on.left;
       if (net) paintReading(c, c, x, x, at + 2, y, this.dark); else if (race) paintRaceGauge(c, c, x, x, there ? on.right : at, y, there, this.dark, column); else if (!(x.hot && this.dark)) paintGauge(c, x, x, there ? on.right : at, y, there, fill);
       room.take(net ? 'reading' : 'gauge', at, y, at + wide, y + high);
     }
