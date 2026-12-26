@@ -141,7 +141,7 @@ export default game({
     const cast: One[] = [];
     const join = (p: Person, room: string, late = false) => {
       const one: One = { p, up: UP.includes(room), out: false, armedOnce: false, found: false, late, active: !late, room, gave: -1, told: false }; cast.push(one);
-      g.people.arrest(p, { seconds: T.cuffs, then: () => { s.taken++; one.found = true; g.log('cuffed', p.name); s.queue.push(one); s.lastNews = g.time; settle(one); } });
+      g.people.arrest(p, { seconds: T.cuffs, then: () => { if (s.cuffTold) { s.cuffTold = false; g.ui.tell(''); } s.taken++; one.found = true; g.log('cuffed', p.name); s.queue.push(one); s.lastNews = g.time; settle(one); } });
       return p;
     };
 
@@ -188,7 +188,7 @@ export default game({
     if (start) for (const q of rooms) q.done = start === 'room' ? false : from?.todo ? !from.todo.includes(q.key) : start === 'dark' || !(q.closet !== undefined || UP.includes(q.key));
 
     const s = {
-      house, ruiz, dwyer, spills, join, hinted: g.tries > 0 || g.demo || start === 'room', cuffHint: g.tries > 0 || g.demo || start !== '', shouted: false, hint: null as Person | null, back: false, team, cast, rooms, eddie, ray, denise, two, caller: rng.fork('caller').chance(g.seed === 1 ? 1 : 0.75) ? 'waits' : 'done' as 'waits' | 'calls' | 'done', cruiser,
+      house, ruiz, dwyer, spills, join, hinted: g.tries > 0 || g.demo || start === 'room', cuffHint: g.tries > 0 || g.demo || start !== '', cuffTold: false, shouted: false, hint: null as Person | null, back: false, team, cast, rooms, eddie, ray, denise, two, caller: rng.fork('caller').chance(g.seed === 1 ? 1 : 0.75) ? 'waits' : 'done' as 'waits' | 'calls' | 'done', cruiser,
       stage: (start ? 'inside' : 'street') as 'street' | 'inside' | 'dark' | 'leave', shots: from?.shots ?? 0, taken: gone.size - (from?.killed ?? 0), killed: from?.killed ?? 0, lost: false, queue: [] as One[], busy: false, lastNews: 0, rds: [-1, -1],
       checkpoint: !!start, stuck: 0, before: from?.time ?? 0, before0: start === 'room' ? 0 : gone.size, nextNoise: 30,
       /** In a challenge: what the buttons are, and whether anybody was hit. */
@@ -252,7 +252,7 @@ export default game({
     });
 
     // whoever has given up is offered with "Cuff" as soon as one stands beside him; only who keeps away is told so
-    g.people.on('answer', ({ who, answer }) => { if (answer === 'complies' && s.hint === who) { s.hint = null; g.ui.tell(''); } if (answer === 'complies' && !s.cuffHint) g.after(5, () => { if (!s.lost && !s.cuffHint && !s.taken && who.alive && !who.cuffed) { s.cuffHint = true; g.ui.tell('Go up to them and hold {interact}.', { title: 'Cuff them', seconds: 5 }); } }); });
+    g.people.on('answer', ({ who, answer }) => { if (answer === 'complies' && s.hint === who) { s.hint = null; g.ui.tell(''); } if (answer === 'complies' && !s.cuffHint) g.after(5, () => { if (!s.lost && !s.cuffHint && !s.taken && who.alive && !who.cuffed && !((who as any).body.bound > 0.01)) { s.cuffHint = s.cuffTold = true; g.ui.tell('Go up to them and hold {interact}.', { title: 'Cuff them', seconds: 5 }); } }); });
     g.people.on('shot', ({ who, by, armed, surrendered, cuffed, killed }) => {
       const one = cast.find((c) => c.p === who);
       if (killed && one) { s.killed++; one.found = true; s.lastNews = g.time; }
