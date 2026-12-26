@@ -253,9 +253,9 @@ export class Ui implements UiPart {
     this.shout = b; this.comes = true;
     return { get done() { return b.done; } };
   }
-  subtitle(text: string, o: { who?: string; seconds?: number; person?: unknown } = {}): void {
+  subtitle(text: string, o: { who?: string; seconds?: number; noise?: boolean; person?: unknown } = {}): void {
     if (typeof text !== 'string') fail('ui.subtitle', `the text is ${typeof text}`, "g.ui.subtitle('Did you hear that?', { who: 'Owen' }).");
-    const { person, ...v } = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?', person: 'any?' });
+    const { person, ...v } = options('ui.subtitle', o, { who: 'string?', seconds: 'positive?', noise: ['boolean', false], person: 'any?' });
     const said = spokenOnly(text);
     this.cues.columns = this.spread.columns; this.cues.large = this.spread.large; this.said = this.spread; if (said) this.cues.add(said, { ...v, unclear: this.unclear(v.who, person) });
   }

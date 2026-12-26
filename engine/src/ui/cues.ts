@@ -83,9 +83,12 @@ export class Cues {
     this.show();
   }
 
-  /** `text` and `who` in the language of the game: here they find their lines. `seconds` is how long the voice speaks. The name says who it is, for viewers who cannot tell. */
-  add(text: string, o: { who?: string; seconds?: number; unclear?: boolean } = {}): void {
-    const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8, named = !!who && !!o.unclear && !again;
+  /**
+   * `text` and `who` in the language of the game: here they find their lines. `seconds` is how long the voice speaks. The name says who it is, for viewers who cannot tell. Of a `noise`, `who` is where it comes from, and
+   * that is written every time: whoever reads instead of hearing has nothing else to go by.
+   */
+  add(text: string, o: { who?: string; seconds?: number; unclear?: boolean; noise?: boolean } = {}): void {
+    const who = o.who ?? null, again = who !== null && this.spoke.who === who && this.t - this.spoke.at < 8, named = !!who && (!!o.noise || (!!o.unclear && !again));
     const rows = pages(named ? `${who}: ${text}` : text, this.set);
     if (!rows.length) return;
     // Pages share the voice's time by their length; nobody gets less than it takes to read.
@@ -98,7 +101,7 @@ export class Cues {
     if (said !== text || name !== who) { const more = pages(named ? `${name}: ${said}` : said, this.set), all = until[until.length - 1] - this.t, long = more.map((r) => width(r.join(' '))), sum = long.reduce((a, b) => a + b, 0); let to = this.t; if (more.length) shown = { rows: more, until: long.map((n) => (to += (all * n) / sum)) }; }
     this.list = this.list.filter((c) => c.who !== who || who === null); // the same mouth: the new line replaces the old
     this.list.push({ who, of: text, ...shown, from: this.t, aside: who === null });
-    this.spoke = { who, at: until[until.length - 1] };
+    if (!o.noise) this.spoke = { who, at: until[until.length - 1] };
     this.show();
   }
   step(dt: number): void { this.t += dt; if (this.list.length) this.show(); }

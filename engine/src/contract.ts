@@ -459,8 +459,8 @@ export interface UiPart extends System {
   caption(title: string, sub?: string, o?: { style?: 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network'; seconds?: number }): Done;
   /** A big short message for a few seconds, at the top of the picture or right below what stands there: 'WRECK AHEAD - GO LOW'. ' - ' starts a new row. A new one replaces the old; null takes it away. */
   banner(text: string | null, o?: { color?: 'red' | 'yellow' | 'green' | 'blue' | 'white'; seconds?: number }): Done;
-  /** Closed captions. Person.say does this by itself. */
-  subtitle(text: string, o?: { who?: string; seconds?: number }): void;
+  /** Closed captions. Person.say does this by itself. `noise: true`: what is heard is no speech, and `who` is where it comes from, 'Upstairs', 'Behind you': written before it every time. */
+  subtitle(text: string, o?: { who?: string; seconds?: number; noise?: boolean }): void;
   /**
    * At most three small readings in the camera's own display, in race styles in the hand of the race graphics: battery, tape left, rounds. A function is asked every picture; while it
    * returns '' or null the gauge is gone, label and all. `bar: true` draws 0..1 as a bar. `range` says what its two ends stand for: [0, 200]. With 0 between them ([-180, 180], a gap
@@ -553,7 +553,7 @@ export interface Game {
   readonly tries: number;
   /** The numbers of `tune` in game({...}) as they are now, a tester may be moving them: read them where they are needed, do not copy them. */
   readonly tune: Readonly<Record<string, number>>;
-  /** What the player has chosen of `choices` in game({...}): `if (g.choices.suspects === 'hard')`. From `build` on; the same for the whole run, unless the choice is `live`. In rounds of 52in1, challenges and scenes of the title always the usual. */
+  /** What the player has chosen of `choices` in game({...}): `if (g.choices.suspects === 'hard')`. From `build` on; the same for the whole run, unless the choice is `live`. In rounds of 52in1, challenges and scenes of the title always the usual; what is marked `always` only in the title. */
   readonly choices: Readonly<Record<string, string>>;
   /** Kept between visits: `g.saved.set('tapes', 3)`, `g.saved.get('tapes', 0)`. Plain values. Nothing is kept while the title screen plays; in the tools every run starts empty. The best `score` keeps itself. */
   readonly saved: { get<T>(name: string, otherwise: T): T; set(name: string, value: unknown): void; clear(): void };
@@ -813,7 +813,7 @@ export interface GameSpec<S> {
   tune?: Readonly<Record<string, Tuned>>;
   /**
    * What players may choose about this game, for a page of its own in Settings, "This game": how hard it is, what helps them. Its name (26 letters), the answers with what they are called (20),
-   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ hint: '...' }` explains the row.
+   * and the usual one; read it as `g.choices.suspects`. A run goes by what was chosen before it; a fourth entry `{ live: true }` lets a change count at once, `{ always: true }` counts in rounds and challenges too (only for what gives nobody an edge), `{ hint: '...' }` explains the row.
    */
   choices?: Readonly<Record<string, Choice>>;
   /**

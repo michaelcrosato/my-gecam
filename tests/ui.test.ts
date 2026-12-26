@@ -130,6 +130,10 @@ describe('closed captions', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A' }); c.add('Two is talking here.', { who: 'B' }); c.add('Three is as well.', { who: 'C' }); assert.equal(c.rows.length, 2); assert.equal(c.rows[1], 'THREE IS AS WELL.');
     const v = c.version; c.add('No, wait.', { who: 'C' }); assert.equal(c.rows[1], 'NO, WAIT.'); assert.ok(c.version > v); c.clear(); assert.equal(c.rows.length, 0);
   });
+  test('a noise in writing says where it comes from every time, and does not take the name away from whoever speaks after it', () => {
+    const c = new Cues(), noise = (text: string, who: string) => c.add(text, { who, noise: true, unclear: true, seconds: 2 }); noise('A board creaks.', 'Ahead'); assert.deepEqual(c.rows, ['AHEAD: A BOARD CREAKS.']); show(c, 1); noise('A telephone rings.', 'Ahead'); assert.deepEqual(c.rows, ['AHEAD: A TELEPHONE RINGS.'], 'the second within eight seconds');
+    show(c, 5); c.add('Who is there?', { who: 'Rose', unclear: true, seconds: 1 }); show(c, 2); noise('A door slams.', 'Upstairs'); assert.deepEqual(c.rows, ['UPSTAIRS: A DOOR SLAMS.']); show(c, 3); c.add('I heard that.', { who: 'Rose', unclear: true, seconds: 1 }); assert.deepEqual(c.rows, ['I HEARD THAT.'], 'she has just been named');
+  });
   test('whoever is cut off is not written to the end, the others are', () => {
     const c = new Cues(); c.add('One is talking here.', { who: 'A', seconds: 4 }); c.add('Two is as well.', { who: 'B', seconds: 4 }); c.cut('One is talking here.'); assert.deepEqual([...c.rows], ['TWO IS AS WELL.']); c.cut('Nobody said that.'); assert.equal(c.rows.length, 1);
   });
