@@ -319,7 +319,7 @@ export class GameScreens implements Screens {
   private credits(): void {
     const names = (this.s.spec.credits ?? []).map((l) => `<p>${escape(show('credits', l))}</p>`).join(''), library = this.s.assets.credits().map((l) => { const m = /^(.*): (.*?)( \([^()]*\))?$/.exec(l); return m ? `<p><small>${escape(m[1])}</small>${escape(m[2])}<nobr>${escape(m[3] ?? '')}</nobr></p>` : `<p>${escape(l)}</p>`; }).join('');
     const about = aboutOf(this.s.spec.about, this.s.assets.source.made).map((t) => `<h3>${escape(show('dev', t.title))}</h3>${t.lines.map((l) => `<p>${l.label ? `<small>${escape(show('dev', l.label))}</small>` : ''}${escape(show('dev', l.text))}</p>`).join('')}`).join('');
-    this.sheet('Credits', `<div class="roll">${names}<div lang="en" dir="ltr">${library}${about}</div><p>${escape(show('dev', 'Made with gecam (Apache 2.0) and three.js (MIT)'))}</p></div>`, 'credits');
+    this.sheet('Credits', `<div class="roll">${names}<div lang="en" dir="ltr">${library}</div>${about}<p>${escape(show('dev', 'Made with gecam (Apache 2.0) and three.js (MIT)'))}</p></div>`, 'credits');
   }
   /** The languages this page has, each called what it is called in itself. */
   private languages(): void { const m = this.open({ title: 'Language', className: 'page languages', items: [...tongue.languages.map((l) => ({ id: `lang-${l}`, label: languageName(l), onSelect: () => (l === tongue.lang ? m.close() : tongue.choose(l)) }))] }); if (tongue.languages.includes(tongue.lang)) m.model.focus(`lang-${tongue.lang}`); }

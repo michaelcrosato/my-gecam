@@ -36,7 +36,7 @@ describe('frames of the others', () => {
 
 describe('rounds as 52in1 plays them', () => {
   test('parallel: 1 and 2 players, and the host leaves', async () => {
-    for (const [n, hostLeaves] of [[1, false], [2, false], [2, true]] as const) { const r = await ride({ mode: 'parallel', n, hostLeaves }), what = `${n}${hostLeaves ? ', host leaves' : ''}`; clean(r, what); assert.deepEqual(r.rates.map(Math.round), r.rates.map(() => 0), 'nothing is sent'); assert.ok(r.progress.every((p, i) => (hostLeaves && !i) || p.length >= 4), 'every second one report'); }
+    for (const [n, hostLeaves] of [[1, false], [2, false], [2, true]] as const) { const asks = new Set<unknown>(), r = await ride({ mode: 'parallel', n, hostLeaves, game: (c) => { asks.add(c.session.input.stays); } }), what = `${n}${hostLeaves ? ', host leaves' : ''}`; clean(r, what); assert.deepEqual([...asks], [true], 'whoever closes the page in the middle of it is asked first'); assert.ok(r.copies.every((c) => !c.ends || c.session.input.stays === false), 'and afterwards no more'); assert.deepEqual(r.rates.map(Math.round), r.rates.map(() => 0), 'nothing is sent'); assert.ok(r.progress.every((p, i) => (hostLeaves && !i) || p.length >= 4), 'every second one report'); }
   });
   test('ghosts: 2, 3 and 4, slow and fast screens, and the host leaves', async () => {
     for (const o of [{ n: 2, hz: 12 }, { n: 2, hz: 20 }, { n: 3, hz: 30 }, { n: 4, hz: 60 }, { n: 2, hz: 144 }, { n: 3, hz: 60, hostLeaves: true }]) {

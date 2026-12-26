@@ -265,7 +265,7 @@ export class Session {
     if (this.round && this.phase === 'over') { this.round.stepped(); return; } // done, while others still play: the picture rests
     this.engine.step(); this.round?.stepped(); if (this.run.time > 1 && !this.run.demo && !this.round) this.lastPlace.works();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
-      this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score); if (this.keeps && this.result.won) this.lastPlace.forget();
+      this.result = this.run.over; const score = this.result.score; if (!this.run.demo && !this.round && score !== undefined && (this.best === null || score > this.best)) this.saved.set(this.record, score); if (this.keeps && this.result.won) this.lastPlace.forget();
       if (this.run.demo) { this.after = -1e9; if (!this.screens?.scene) void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.rest(true); this.screens?.show('over', this); }
     }
   }
@@ -326,7 +326,7 @@ export class Session {
   /** A picture nobody has planned: the camera's own count of them goes on as if there had been none. */
   private spare(): void { const e = this.engine as unknown as { pictureDebt: number }, debt = e.pictureDebt; this.draw(); e.pictureDebt = debt; }
   /** Out of a pause: the game goes on by one picture, and stands still again. */
-  one(): void { let n = 0; do { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); }
+  one(): void { let n = 0; do { for (const i of this.others) i.update(Engine.dt); this.input.update(Engine.dt); this.engine.step(); } while (!this.engine.due && ++n < 8); this.draw(); for (let i = 1; i < this.engine.turns; i++) this.spare(); } // three or four parts of a screen take turns
 
   /** The title screen doubles as a speed test: a machine that cannot keep up gets lighter light from the next run on. */
   private slow = false;

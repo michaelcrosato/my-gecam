@@ -27,11 +27,13 @@ export const SCENES: Record<string, (g: Game) => void> = {
 export default game({
   title: ask.has('one') ? 'MILLWHEEL' : 'THE WHEEL TURNS', subtitle: 'Found in a mill at the end of the road', camera: 'hi8', date: '1994-10-21 23:10', controls: ['walk', 'drive'], style: (ask.get('style') ?? undefined) as 'tape',
   help: ['Find the three reels.', 'Hold {interact} at the door, and press {light} when it comes.'], credits: ['Written for a test and for nobody else'],
+  tune: { stream: [0.4, 0, 1, 'How fast the stream runs'], dark: [3, 0, 9, 'How dark it is', 1] }, clips: { 'the old wheel': { seconds: 22 } },
+  about: { source: 'An old story about a mill', genre: 'Horror', perspective: 'first person', model: 'Somebody', effort: 'high', feedback: { testing: ['The first picture was black.'], engine: ['Quick to learn.'] } },
   words: { brief: 'A test: every kind of text a game can show.', names: ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist'] },
   build(g) {
     g.world.add(new THREE.Mesh(new THREE.PlaneGeometry(80, 80).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0x4a4a44 })), { surface: 'grass' }); g.player.walk({ at: [0, 0] }); g.cam.held('hand'); g.cam.stamp('camcorder');
     (globalThis as unknown as { __scene: (name: string) => void }).__scene = (name) => { for (const id of ['battery', 'reels', 'stream']) g.ui.gauge(id, null); g.ui.race(null); g.ui.draw(null); g.ui.banner(null); g.ui.goal(null); g.ui.tell(''); SCENES[name]!(g); };
-    return {};
+    void g.tune.dark; return {};
   },
   autopilot() {},
 });
