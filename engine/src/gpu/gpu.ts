@@ -194,13 +194,13 @@ export class Gpu {
     return t;
   }
   private made: { destroy(): void }[] | null = null;
-  /** Whoever makes things only when they are needed says here how to give them back: with everything else that is being made right now. */
-  also(free: () => void): void { this.made?.push({ destroy: free }); }
   /** Runs `fn` and hands back what gives all textures and buffers made in it back to the card. */
   owned<T>(fn: () => T): { value: T; free: () => void } {
     const outer = this.made, mine: { destroy(): void }[] = (this.made = []);
     try { const value = fn(); return { value, free: () => { for (const x of mine) x.destroy(); mine.length = 0; } }; } finally { this.made = outer; }
   }
+  /** Something made without these helpers belongs to whoever owns what is made right now. */
+  own<T extends { destroy(): void }>(x: T): T { this.made?.push(x); return x; }
 
   buffer(label: string, size: number, usage = GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_DST | GPUBufferUsage.COPY_SRC): GPUBuffer {
     const b = this.device.createBuffer({ label, size: Math.max(16, (size + 3) & ~3), usage });

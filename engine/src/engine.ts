@@ -99,7 +99,7 @@ export class Engine {
     this.sync = new SceneSync(this.rays, this.table);
     this.lamps = new LampList(this.gpu);
     this.sky = new Sky(this.gpu);
-    const { software } = this.gpu, phone = /Android|Mobile/i.test(navigator.userAgent);
+    const software = /swiftshader|llvmpipe|basic render/i.test(`${(device as any).adapterInfo?.architecture} ${(device as any).adapterInfo?.description}`), phone = /Android|Mobile/i.test(navigator.userAgent);
     this.low = this.sky.small = software || phone || o.quality === 'low';
     this.build(o.model, software ? [200, 136] : this.low ? [480, 324] : [800, 540]);
   }

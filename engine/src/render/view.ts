@@ -13,7 +13,10 @@ import { GBuffer, motion, recall, rememberPlaces } from './gbuffer.ts';
 import type { MaterialTable } from './materials.ts';
 import { SeeThrough, smoky } from './see-through.ts';
 
-export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[]; blobs?: BlobStore }
+export interface World3 { scene: Scene; rays: RayWorld; lamps: LampList; sky: Sky; table: MaterialTable; air?: Air; wet?: number; heat?: number; seeThrough: readonly Mesh[] }
+
+/** People made of blobs, if the world has any. */
+export interface World3 { blobs?: BlobStore }
 
 /** Everything one camera needs to see and record: its own G-buffer, light history, electronics and tape. */
 export class View {
@@ -26,6 +29,8 @@ export class View {
   readonly layer: SeeThrough;
   /** Draws the people made of blobs. */
   readonly people: BlobLayer;
+  /** Lit with little work: then its people are coarser, too. */
+  private weak = false;
   settings!: Settings;
   /** Pictures recorded so far. */
   index = 0;
@@ -45,7 +50,7 @@ export class View {
   constructor(renderer: WebGPURenderer, gpu: Gpu, model: CameraModel, width = 800, height = 540, quality: LightQuality = LIGHT_QUALITY.high, format: GPUTextureFormat = 'rgba8unorm') {
     this.renderer = renderer; this.gpu = gpu; this.model = model;
     this.gbuffer = new GBuffer(renderer, width, height);
-    this.people = new BlobLayer(gpu, quality.giPasses < LIGHT_QUALITY.high.giPasses);
+    this.people = new BlobLayer(gpu); this.weak = quality.giPasses < LIGHT_QUALITY.high.giPasses;
     this.lighting = new Lighting(gpu, width, height, quality);
     this.recorder = new Recorder(gpu, model, width, height, format);
     this.electronics = new Electronics(model);
@@ -93,7 +98,7 @@ export class View {
     this.gbuffer.render(world.scene, this.camera);
     const q = this.gpu.device.queue, tex = (t: any) => (this.renderer.backend as any).get(t).texture as GPUTexture, some = smoky(world.seeThrough);
     let enc = this.gpu.device.createCommandEncoder({ label: 'light' });
-    if (world.blobs) { const g = this.gbuffer; this.people.draw(enc, world.blobs, { camera: this.camera, jitter: this.lighting.jitter, albedo: tex(g.albedo), normal: tex(g.normal), glow: tex(g.emissive), velocity: tex(g.velocity), id: tex(g.id), depth: tex(g.depth), index: this.index }); }
+    if (world.blobs) { const g = this.gbuffer; this.people.draw(enc, world.blobs, { camera: this.camera, jitter: this.lighting.jitter, albedo: tex(g.albedo), normal: tex(g.normal), glow: tex(g.emissive), velocity: tex(g.velocity), id: tex(g.id), depth: tex(g.depth), index: this.index, low: this.weak }); }
     world.sky.record(enc);
     world.table.flush(enc);
     this.lighting.render(enc, { camera: this.camera, time, exposure: s.exposure, wet: world.wet, heat: world.heat }, this.gbuffer, tex, world.rays, world.lamps, world.sky, world.table);

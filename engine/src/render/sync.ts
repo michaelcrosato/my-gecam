@@ -1,8 +1,8 @@
 import { type BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, type SkinnedMesh } from 'three/webgpu';
-import type { Blobs } from './blobs.ts';
 import type { MaterialTable } from './materials.ts';
 import { blocks } from './materials.ts';
 import { LAYER, layerOf, tidyBlending } from './see-through.ts';
+import type { Blobs } from './blobs.ts';
 
 /** Triangles for the ray builder: nothing shared, one material slot per triangle. */
 export interface RayTriangles {
@@ -76,9 +76,8 @@ export class SceneSync {
   }
 
   private walk(o: Object3D): void {
-    if (!o.visible) return;
+    if (!o.visible) return; if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
-    else if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
     else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { const layer = layerOf((o as any).material); o.layers.set(layer); if (layer !== LAYER.solid) this.seeThrough.push(o as Mesh); }
     for (const c of o.children) this.walk(c);
   }
