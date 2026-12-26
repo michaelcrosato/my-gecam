@@ -30,8 +30,8 @@ export class Props implements PropsPart {
     // Small things block nobody's way; big ones do, by their real shape.
     const small = Math.max(...p.size) * v.scale < 0.35, solid = v.solid ?? (p.item.data?.solid ?? (small ? false : 'mesh'));
     if (v.on) { if (v.at) c.position.copy(Array.isArray(v.at) ? new Vector3(v.at[0], v.at.length === 3 ? v.at[1] : 0, v.at[v.at.length - 1]) : v.at); c.position.y += up; v.on.add(c); if (typeof v.facing === 'number') c.rotation.y = ((180 - v.facing) * Math.PI) / 180; if (solid) this.g.world.add(c, { solid, surface: v.surface ?? p.ground, moves: v.moves }); return c; }
-    numbered(this.g, 'prop', c); let at: Place = v.at ?? [0, 0]; if (up) { at = Array.isArray(at) ? new Vector3(at[0], at.length === 3 ? at[1] : this.g.world.ground(at[0], at[1]).y, at[at.length - 1]) : at.clone(); at.y += up; }
-    return this.g.world.add(c, { at, facing: v.facing, solid, surface: v.surface ?? p.ground, moves: v.moves });
+    let at: Place = v.at ?? [0, 0]; if (up) { at = Array.isArray(at) ? new Vector3(at[0], at.length === 3 ? at[1] : this.g.world.ground(at[0], at[1]).y, at[at.length - 1]) : at.clone(); at.y += up; }
+    this.g.world.add(c, { at, facing: v.facing, solid, surface: v.surface ?? p.ground, moves: v.moves }); numbered(this.g, 'prop', c, { id, o: { scale: v.scale, solid, surface: v.surface, moves: v.moves, lit: v.lit } }); return c;
   }
 
   /** A tiling library material for your own meshes. `metres` is what one repeat covers. */

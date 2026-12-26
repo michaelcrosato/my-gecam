@@ -168,7 +168,11 @@
    "woman_young.scared.1ohiou3vfz": "woman_young.scared.1ohiou3vfz.opus",
    "woman_young.scared.1sork2za6t": "woman_young.scared.1sork2za6t.opus",
    "woman_young.scared.ga5faxmof": "woman_young.scared.ga5faxmof.opus",
-   "woman_young.scared.ts31au8ny": "woman_young.scared.ts31au8ny.opus"
+   "woman_young.scared.ts31au8ny": "woman_young.scared.ts31au8ny.opus",
+   "man_latino.loud.5525b1ld5": "man_latino.loud.5525b1ld5.opus",
+   "man_russian.scared.y88ne77oh": "man_russian.scared.y88ne77oh.opus",
+   "man_southern.loud.1diprs961f": "man_southern.loud.1diprs961f.opus",
+   "man_southern.scared.y88ne77oh": "man_southern.scared.y88ne77oh.opus"
   },
   "data": {
    "man.calm.1ebofy2ccq": {
@@ -1168,6 +1172,30 @@
     "how": "scared",
     "text": "I didn't do anything!",
     "seconds": 1.28
+   },
+   "man_latino.loud.5525b1ld5": {
+    "voice": "man_latino",
+    "how": "loud",
+    "text": "I'll walk this one out. Stay sharp.",
+    "seconds": 2.17
+   },
+   "man_russian.scared.y88ne77oh": {
+    "voice": "man_russian",
+    "how": "scared",
+    "text": "Help me!",
+    "seconds": 0.62
+   },
+   "man_southern.loud.1diprs961f": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Get on the ground!",
+    "seconds": 1.01
+   },
+   "man_southern.scared.y88ne77oh": {
+    "voice": "man_southern",
+    "how": "scared",
+    "text": "Help me!",
+    "seconds": 0.58
    }
   },
   "bytes": 788572,

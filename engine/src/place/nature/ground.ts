@@ -86,16 +86,18 @@ export class Ground implements HeightSource {
 
   /** Heights as the land would like them, with the neighbours seen to. */
   private shape(x: number, z: number, rough: boolean): number { const y = this.o.shape(x, z, rough), b = this.o.beside; if (b) for (const c of b.claims()) if (c.owner !== b.owner && !this.far(c, x, z, c.country ? 90 : 15)) return this.yielding(x, z, y, b.claims()); return y; }
-  /**
-   * How high one place is, without working out all the others if nobody has yet: what a path does to it depends on the land along the path, and on nothing else. The very number that `y` would
-   * give now.
-   */
-  peek(x: number, z: number): number {
-    if (!this.stale) return this.y(x, z); const { o, H: h, nx: n, cell: c } = this, b = o.beside, others = b ? b.claims().filter((q) => q.owner !== b.owner) : [], some = new Set<number>();
-    for (const p of [[x, z] as const, ...(o.trails ?? []).flatMap((t) => t.points)]) { const k = this.corner(p[0], p[1]); some.add(k).add(k + 1).add(k + n).add(k + n + 1); }
+  /** How high one place is, without working out all the others if nobody has yet. The very number that `y` would give now. */
+  peek(x: number, z: number): number { return this.peeks([[x, z]])[0].y; }
+  /** The same for several places, with what `toPath`, `toStream` and `open` hold there. What a path does to a place depends on the land along the path, and on nothing else. */
+  peeks(places: readonly P2[]): { y: number; toPath: number; toStream: number; open: number }[] {
+    if (this.stale) this.few(places); return places.map(([x, z]) => ({ y: this.read(this.H, x, z), toPath: this.read(this.toP, x, z), toStream: this.read(this.toS, x, z), open: this.read(this.op, x, z) }));
+  }
+  private few(places: readonly P2[]): void {
+    const { o, H: h, nx: n, cell: c } = this, b = o.beside, others = b ? b.claims().filter((q) => q.owner !== b.owner) : [], some = new Set<number>();
+    for (const p of [...places, ...(o.trails ?? []).flatMap((t) => t.points)]) { const k = this.corner(p[0], p[1]); some.add(k).add(k + 1).add(k + n).add(k + n + 1); }
     this.some = [...some]; this.about.clear();
     for (const k of this.some) { const x = this.x0 + (k % n) * c, z = this.z0 + Math.floor(k / n) * c, y = o.shape(x, z, true); this.toP[k] = this.toS[k] = 8; this.op[k] = -8; this.wa[k] = -1e9; h[k] = others.length ? this.yielding(x, z, y, others) : y; }
-    this.work(); this.some = null; return this.read(h, x, z);
+    this.work(); this.some = null;
   }
   /** The only corners that are worked out just now; null: all. */
   private some: number[] | null = null;

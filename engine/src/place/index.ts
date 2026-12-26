@@ -1,15 +1,15 @@
 import type { Built, Game } from '../contract.ts';
 import { fail, nearest } from '../core/errors.ts';
-import { inTime } from './buildings/assemble.ts';
 import { buildings } from './buildings/index.ts';
 import { kitOf } from './buildings/kits.ts';
 import { nature } from './nature/index.ts';
+import { inTime } from './pieces.ts';
 import { roads } from './roads/index.ts';
 
 type Maker = (g: Game, o?: any) => Built;
 const ALL: Record<string, Maker> = { ...nature, ...roads, ...buildings };
-/** One house and nothing else: it may be made in slices (`Engine.later`). */
-const WHOLE = new Set(['rooms', 'house', 'rowhouse', 'cabin', 'shop', 'diner', 'office', 'warehouse', 'gardenCentre']);
+/** One house or one country and nothing else: it may be made in slices (`Engine.later`). */
+const WHOLE = new Set(['wilderness', 'rooms', 'house', 'rowhouse', 'cabin', 'shop', 'diner', 'office', 'warehouse', 'gardenCentre']);
 
 /** Roads and land count their seeds, houses take words: both take both, and the same word is the same place for ever. */
 const numbered = (seed: string): number => { let h = 2166136261; for (const c of seed) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return (h >>> 0) % 1000003; };

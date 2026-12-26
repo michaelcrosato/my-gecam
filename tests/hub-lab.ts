@@ -21,6 +21,8 @@ export function makeClock() {
   let T = 0, id = 0; const all = new Map<number, { at: number; fn: () => void; every: number }>();
   const C = {
     now: () => T, performance: { now: () => T }, get T() { return T; },
+    /** So many are at something that takes real time, files, a world: until they are done none goes by here. Else it would depend on how busy the machine is when play begins, and with that what the network does. */
+    busy: 0,
     setTimeout: (fn: () => void, ms = 0) => { all.set(++id, { at: T + Math.max(0, Number(ms) || 0), fn, every: 0 }); return id; }, clearTimeout: (h: number) => { all.delete(h); },
     setInterval: (fn: () => void, ms: number) => { all.set(++id, { at: T + ms, fn, every: ms }); return id; }, clearInterval: (h: number) => { all.delete(h); },
     /** The thread is busy for so long: nothing happens, and whatever was due comes right after it. */
@@ -28,7 +30,7 @@ export function makeClock() {
     async advance(ms: number) {
       const end = T + ms;
       for (;;) {
-        await new Promise((r) => setImmediate(r)); let next: [number, { at: number; fn: () => void; every: number }] | null = null; for (const e of all) if (!next || e[1].at < next[1].at || (e[1].at === next[1].at && e[0] < next[0])) next = e;
+        do await new Promise((r) => setImmediate(r)); while (C.busy > 0); let next: [number, { at: number; fn: () => void; every: number }] | null = null; for (const e of all) if (!next || e[1].at < next[1].at || (e[1].at === next[1].at && e[0] < next[0])) next = e;
         if (!next || next[1].at > end) break; T = Math.max(T, next[1].at); if (next[1].every) next[1].at += next[1].every; else all.delete(next[0]); next[1].fn();
       }
       T = end; await new Promise((r) => setImmediate(r));

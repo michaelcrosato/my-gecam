@@ -1,4 +1,4 @@
-# Playing with others on 52in1.com: rounds, ghosts, challenges, scenes of the title
+# Playing with others on 52in1.com: rounds, ghosts, one world for several, challenges, scenes of the title
 
 [52in1](https://52in1.com) lets up to four friends play a game together, each at his own device. **Every game can do that without a line of code**: all play the same world from the same start, whoever
 gets further or is there first wins, and each sees the others as ghosts: half there, no shadow, nobody in the game knows of them. You say what your game is, what counts, and what is worth showing. Several at **one** device, on one screen or a divided one: `./gecam help together`.
@@ -20,6 +20,9 @@ from the start (on foot), kilometres (driving, flying) or seconds held out (`sho
 `color`: draw names as text. The top right corner of the window belongs to 52in1's scores: gauges, captions and `g.ui.room(...)` keep away by themselves, a drawing at fixed places has to do it.
 On a phone held upright everything written begins below the scores, your drawing too, and the pause button always stands at the left then.
 The same start for all comes from `g.rng` and `g.seed`; never from real time.
+
+**One world for several** What can be played together at one device (`together`, `./gecam help together`) can be played online as well, by up to four in one world, each at his own device; on one side also by one alone.
+That comes by itself too. What to mind when you write for it: `./gecam help shared-world`.
 
 **Challenges** are stretches of your game with a goal; 52in1 opens straight into them, so begin in the middle of things: no way there, no story, and what to do is plain within a second. Write them **below `build`**
 (from what that returns TypeScript learns what `s` is).
@@ -55,7 +58,7 @@ camera itself writes, `?noui=all` not even that.
 ./gecam play games/x --challenge battery       the autopilot plays it (also: shot, film, keys); --clip "the stairs" shows a scene
 ./gecam test games/x                           also: every challenge in each of its worlds, every scene, and what 52in1 still misses
 ./gecam package games/x --model "Claude Opus 5.6" --effort max --harness "Claude Code"     PACKAGE/: the page and its three pictures, read by 52in1's checker
-./gecam hub games/x                            the finished page in 52in1's harness: every round it tries before friends may play it (--mode ghost --players 3: only that one)
+./gecam hub games/x                            the finished page in 52in1's harness: every round it tries before friends may play it (--mode ghost --players 3, --mode shared-world: only those)
 ```
 Look at the pictures `hub` leaves in `out/hub/`: do all start alike, do the others look right? The three on the wall are the title and two moments of the autopilot's run: `hub: { covers: [12, 'the stairs'] }` chooses
-others, by second or by clip. The page is called after the title, and in other letters than Latin ones after the game's folder. `NOT JUDGED` in the report means that this machine was too slow or that nobody moved: try it alone.
+others, by second or by clip. Of a shared world look at one moment on all copies side by side. The page is called after the title, and in other letters than Latin ones after the game's folder. `NOT JUDGED` in the report means that this machine was too slow or that nobody moved: try it alone.
