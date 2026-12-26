@@ -5,6 +5,7 @@ import { MeshStandardMaterial } from 'three/webgpu';
 import { DT, load, play, slab, V } from './seats-lab.ts'; // before the engine: see there
 import { oval, TestRoute } from './labs/cars/route.ts';
 import { everyone } from '../engine/src/core/everyone.ts';
+import { engineWith } from '../engine/src/engine.ts';
 import { game } from '../engine/src/core/game.ts';
 import { Random } from '../engine/src/core/random.ts';
 import { waysOf } from '../engine/src/core/together.ts';
@@ -103,6 +104,11 @@ describe('what the game says to nobody in particular', () => {
     const p = await two({ build(g: any) { g.player.walk({ at: [0, 0], facing: 0, as: 'police_vest' }); g.ui.goal('Find the car'); return {}; }, each(g: any) { if (g.time < 0.05) g.ui.tell(g.player.name); } }), g = p.run, [a, b] = g.players, of = (n: number) => p.papers.find((x) => x.n === n)!.told; p.go(0.2);
     assert.ok(of(1).includes('goal Find the car') && of(2).includes('goal Find the car')); assert.ok(of(1).includes('tell RED') && !of(1).includes('tell BLUE') && of(2).includes('tell BLUE') && !of(2).includes('tell RED'));
     const hits: number[] = []; [a, b].forEach((q, i) => { const h = q.cam.holder; h.hit = () => { hits.push(i + 1); }; }); g.cam.shake(1); assert.deepEqual(hits, [1, 2]); b.cam.shake(1); assert.deepEqual(hits, [1, 2, 2]); g.cam.exposure = 0.5; assert.equal(b.cam.exposure, 0.5); assert.ok(g.cam.position === a.cam.position);
+  });
+  test('what anybody sets on the engine is set for the one that draws: how faces are hidden, how wet the ground is, what it remembers of the world', async () => {
+    const p = await two({ faces: 'shown' }), g = p.run, [a, b] = g.players, e = p.bench as any; assert.equal(e.faces, 'shown'); for (const [who, how] of [[g, 'bar'], [a, 'soft'], [b, 'shown'], [g, 'blocks']] as const) { who.cam.faces = how; assert.deepEqual([e, a.cam, b.cam, g.cam].map((x) => x.faces), Array(4).fill(how)); }
+    b.g.engine.wet = 0.4; assert.equal(e.wet, 0.4); assert.ok(a.g.engine.view !== b.g.engine.view && a.g.engine.eye !== b.g.engine.eye, 'but each looks through his own lens');
+    let n = 0; const base: any = { sight: null, clear() { this.sight ??= { nth: ++n }; } }, all = [0, 1].map(() => engineWith(base, {}) as any); for (const x of [...all, ...all, base]) x.clear(); assert.equal(n, 1, 'each player has the world looked over once more');
   });
   test('a cut changes the world once and every picture', async () => {
     const p = await two(), g = p.run, [a, b] = g.players; let n = 0; p.go(0.2); g.cam.cut(() => { n++; g.cam.tripod([9, 3], [0, 0]); }); p.go(0.1); assert.equal(n, 1); for (const q of [a, b]) assert.ok(near(q.cam.position, { x: 9, z: 3 }) < 0.3, `${q.cam.position.toArray()}`);
