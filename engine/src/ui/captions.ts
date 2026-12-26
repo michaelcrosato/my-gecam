@@ -1,11 +1,12 @@
-import { fit, H, type Ink, isJapanese, presence, ringText, romText, SHEET, shadowText, thinText, W } from './lettering.ts';
+import { fit, H, type Ink, isJapanese, presence, ringText, romText, shadowText, thinText, W } from './lettering.ts';
 import { paintLowerThird } from './network.ts';
 import { DISPLAY } from './rom.ts';
 import { AIR, type Rect, type Room } from './room.ts';
+import { STANDARD, type Space } from './space.ts';
 
 export type CaptionStyle = 'news' | 'cops' | 'documentary' | 'race' | 'home' | 'network';
 export interface CaptionText { title: string; sub: string; station: string }
-interface Look { into: number; out: number; /** Lowest line it writes on, with a second line and without one, to keep clear of what stands below. */ foot: readonly [both: number, alone: number]; /** Its uppermost line, which may depend on how many rows the text needs. */ head: number | ((title: string, sub: string, wide: number) => number); /** Comes in from the left instead of fading. */ slides?: boolean; paint(c: Ink, t: CaptionText, from: number, to: number): Extent }
+interface Look { into: number; out: number; /** Lowest line it writes on, with a second line and without one, to keep clear of what stands below. */ foot: readonly [both: number, alone: number]; /** Its uppermost line, which may depend on how many rows the text needs. */ head: number | ((title: string, sub: string, wide: number) => number); /** Comes in from the left instead of fading. */ slides?: boolean; /** Stands in the middle; the others begin on the left. */ centred?: boolean; paint(c: Ink, t: CaptionText, from: number, to: number): Extent }
 
 /** The station's sign: a blue disc with speed lines, the channel standing on it. */
 export function badge(c: Ink, x: number, y: number, r: number, channel: string): void {
@@ -33,7 +34,7 @@ function homeRows(t: string, big: boolean, wide: number): string[] {
 /** Big letters for a name, small ones where there is less room for it. */
 const homeBig = (title: string, wide: number): boolean => title.length <= (32 * wide) / W;
 const homeLine = (sub: string, wide: number): number => (sub ? 296 - (homeRows(sub, false, wide).length - 1) * 42 : 326);
-/** `from` and `to` are the edges it is set between: the whole picture, or what a second picture leaves of it. */
+/** `from` and `to` are the edges it is set between: 640 units of the picture, as programmes of the time laid them out, or what a second picture leaves of them. Lines are those of a picture 480 high; a higher one lays it further down. */
 const styles: Record<CaptionStyle, Look> = {
   // Early-90s local news: name in white, programme or job in yellow, a rule in the station's red, everything with a hard shadow.
   news: { into: 0.28, out: 0.28, foot: [434, 428], head: 334, paint(c, { title, sub, station }, from, to) {
@@ -47,7 +48,7 @@ const styles: Record<CaptionStyle, Look> = {
     return { x0: left - 3, x1: bx + 44, squeeze };
   } },
   // The police programme: plain medium sans, not quite white, no shadow to speak of.
-  cops: { into: 0.35, out: 0.45, foot: [426, 412], head: 356, paint(c, { title, sub }, from, to) {
+  cops: { centred: true, into: 0.35, out: 0.45, foot: [426, 412], head: 356, paint(c, { title, sub }, from, to) {
     const rows: [string, number, number][] = sub ? [[title, 35, 384], [sub, 29, 419]] : [[title, 35, 404]], mid = (from + to) / 2; let half = 0, squeeze = 1;
     for (const [t, size, y] of rows) {
       const f = fit(c, t, 'broadcast', size, to - from - 100, { min: size * 0.75, track: 0.03, word: 0.2 });
@@ -82,7 +83,7 @@ const styles: Record<CaptionStyle, Look> = {
     return { x0: left - 24, x1: left + far, squeeze };
   } },
   // The title function of a home camcorder: its own block letters in one of eight colours.
-  home: { into: 0, out: 0, foot: [414, 402], head: (title, sub, wide) => { const big = homeBig(title, wide); return homeLine(sub, wide) - (homeRows(title, big, wide).length - 1) * (big ? 78 : 42); }, paint(c, { title, sub }, from, to) {
+  home: { centred: true, into: 0, out: 0, foot: [414, 402], head: (title, sub, wide) => { const big = homeBig(title, wide); return homeLine(sub, wide) - (homeRows(title, big, wide).length - 1) * (big ? 78 : 42); }, paint(c, { title, sub }, from, to) {
     const room = to - from - 72, mid = (from + to) / 2; let half = 0, squeeze = 1;
     const put = (t: string, y: number, fill: string, big: boolean): void => { const rows = homeRows(t, big, to - from), best = big ? 3.5 : 1.95; rows.forEach((r, i) => { const dx = Math.min(best, room / (r.length * DISPLAY.w)); half = Math.max(half, romText(c, { rom: DISPLAY, dx, dy: big ? 4 : 2 }, r, mid, y + (i - rows.length + 1) * (big ? 78 : 42), { fill, centre: true }) / 2 + 4); squeeze = Math.min(squeeze, (dx / best) * 1.3); }); };
     put(title, homeLine(sub, to - from), '#f0e24a', homeBig(title, to - from));
@@ -101,15 +102,15 @@ export const captionLength = (title: string, sub: string): number => 3.4 + (titl
 
 /** Draws a caption `t` seconds after it came up. Returns how present it is, 0..1, in the steps in which it is redrawn. */
 export function captionPhase(style: CaptionStyle, t: number, length: number): number { const s = styles[style]; return Math.round(presence(t, length, s.into, s.out) * 24) / 24; }
-/** A caption as it was written once, and where it stands: moved up by `up` lines. `sub` says whether its second line is on it. */
+/** A caption as it was written once, and where it stands: moved up by `up` lines, or down in a picture that is higher than 480. `sub` says whether its second line is on it. */
 export interface Plate extends Rect { sheet: OffscreenCanvas; up: number; slides: boolean; sub: boolean }
 const written: { key: string; sheet: OffscreenCanvas; at: Extent }[] = [];
 /** Writes it between two edges, once; while it comes and goes it is only laid down again. The last four are kept: wide or beside a second picture, with its second line or without. */
-function setting(style: CaptionStyle, text: CaptionText, from: number, to: number): { sheet: OffscreenCanvas; at: Extent } {
-  const key = JSON.stringify([style, text, from, to]), had = written.find((w) => w.key === key);
+function setting(style: CaptionStyle, text: CaptionText, from: number, to: number, on: Space): { sheet: OffscreenCanvas; at: Extent } {
+  const key = JSON.stringify([style, text, from, to, on.samples, on.W]), had = written.find((w) => w.key === key);
   if (had) return had;
-  const sheet = new OffscreenCanvas(SHEET, H), p = sheet.getContext('2d')!; if (written.length > 3) written.shift(); // never written over: a plate may still hold it
-  p.save(); p.setTransform(SHEET / W, 0, 0, 1, 0, 0); p.textBaseline = 'alphabetic'; p.textAlign = 'left';
+  const sheet = new OffscreenCanvas(on.samples, H), p = sheet.getContext('2d')!; if (written.length > 3) written.shift(); // never written over: a plate may still hold it
+  p.save(); p.setTransform(on.dense, 0, 0, 1, 0, 0); p.textBaseline = 'alphabetic'; p.textAlign = 'left';
   const made = { key, sheet, at: styles[style].paint(p, text, from, to) }; p.restore(); written.push(made);
   return made;
 }
@@ -117,25 +118,25 @@ function setting(style: CaptionStyle, text: CaptionText, from: number, to: numbe
  * Finds the place for a caption: in the lower third, on whatever stands at the foot. Beside a second picture it is set narrower, as long as
  * that stays easy to read; else it stands above it. Where both lines do not fit, the name comes alone. Null when there is no room below `top` for that either.
  */
-export function placeCaption(style: CaptionStyle, text: CaptionText, room: Room, foot: number, top: number, hard = false, edges = { left: 0, right: W }): Plate | null {
-  const from = Math.max(0, edges.left - 28), to = Math.min(W, edges.right + 24);
-  return placed(style, text, room, foot, top, hard, from, to) ?? (text.sub ? placed(style, { ...text, sub: '' }, room, foot, top, hard, from, to) : null);
+export function placeCaption(style: CaptionStyle, text: CaptionText, room: Room, foot: number, top: number, hard = false, edges = { left: 0, right: W }, on: Space = STANDARD): Plate | null {
+  let from = Math.max(on.left - 40, edges.left - 28), to = Math.min(on.right + 40, edges.right + 24); if (to - from > W) { if (styles[style].centred) { from = Math.max(from, (on.W - W) / 2); to = Math.min(to, (on.W + W) / 2); } else to = from + W; }
+  return placed(style, text, room, foot, top, hard, from, to, on) ?? (text.sub ? placed(style, { ...text, sub: '' }, room, foot, top, hard, from, to, on) : null);
 }
-function placed(style: CaptionStyle, text: CaptionText, room: Room, foot: number, top: number, hard: boolean, left: number, right: number): Plate | null {
-  const look = styles[style], base = footOf(look, text);
+function placed(style: CaptionStyle, text: CaptionText, room: Room, foot: number, top: number, hard: boolean, left: number, right: number, on: Space): Plate | null {
+  const look = styles[style], down = on.low - H, base = footOf(look, text) + down;
   const stand = (from: number, to: number): Plate | null => {
-    const { sheet, at } = setting(style, text, from, to), high = base - headOf(look, text, to - from), low = room.rise(at.x0, at.x1, high, Math.min(foot, base), top, { hard });
-    if (low === null) return null; const up = 2 * Math.ceil((base - low) / 2); // on even lines, or the two fields would differ
-    return { what: 'name', x0: at.x0, x1: at.x1, y0: base - high - up, y1: base - up, sheet, up, slides: !!look.slides, sub: !!text.sub };
+    const { sheet, at } = setting(style, text, from, to, on), high = base - down - headOf(look, text, to - from), low = room.rise(at.x0, at.x1, high, Math.min(foot, base), top, { hard });
+    if (low === null) return null; const up = 2 * Math.ceil((base - down - low) / 2), y1 = base - down - up; // on even lines, or the two fields would differ
+    return { what: 'name', x0: at.x0, x1: at.x1, y0: y1 - high, y1, sheet, up, slides: !!look.slides, sub: !!text.sub };
   };
-  const wide = stand(left, right), high = base - headOf(look, text, right - left), low = Math.min(foot, base), side = room.inWay({ x0: W * 0.52, x1: W - 24, y0: low - high, y1: low });
+  const half = left + (right - left) * 0.52, wide = stand(left, right), high = base - down - headOf(look, text, right - left), low = Math.min(foot, base), side = room.inWay({ x0: half, x1: right - 24, y0: low - high, y1: low });
   if (wide && wide.y1 >= low - 2) return wide;
   // Something stands on the right half at the foot: is there room beside it?
-  if (side && side.x0 > W * 0.52 && !(hard && side.soft) && setting(style, text, left, side.x0 + 18).at.squeeze >= 0.84) { const slim = stand(left, side.x0 + 18); if (slim && slim.x1 < side.x0 && (!wide || slim.y1 > wide.y1)) return slim; }
+  if (side && side.x0 > half && !(hard && side.soft) && setting(style, text, left, side.x0 + 18, on).at.squeeze >= 0.84) { const slim = stand(left, side.x0 + 18); if (slim && slim.x1 < side.x0 && (!wide || slim.y1 > wide.y1)) return slim; }
   return wide;
 }
 /** Lays the caption down, `k` of the way in. */
 export function paintCaption(c: Ink, p: Plate, k: number): void {
   if (k <= 0) return;
-  c.save(); c.setTransform(1, 0, 0, 1, p.slides ? Math.round((1 - k) * -SHEET) : 0, -p.up); c.globalAlpha = p.slides ? 1 : k; c.drawImage(p.sheet, 0, 0); c.restore();
+  c.save(); c.setTransform(1, 0, 0, 1, p.slides ? Math.round((1 - k) * -p.sheet.width) : 0, -p.up); c.globalAlpha = p.slides ? 1 : k; c.drawImage(p.sheet, 0, 0); c.restore();
 }

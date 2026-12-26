@@ -45,8 +45,8 @@
  "tools-stuck.test.ts": 95,
  "tools.test.ts": 4,
  "ui-patrol.test.ts": 112,
- "ui-room.test.ts": 94,
- "ui-screens.test.ts": 312,
+ "ui-room.test.ts": 170,
+ "ui-screens.test.ts": 334,
  "ui-tools.test.ts": 1,
  "ui.test.ts": 1,
  "vehicles-chase.test.ts": 18,
@@ -56,6 +56,6 @@
  "vehicles-views.test.ts": 1,
  "vehicles-ways.test.ts": 12,
  "vehicles.test.ts": 33,
- "walk.test.ts": 2,
+ "walk.test.ts": 2, "window.test.ts": 171,
  "world.test.ts": 1
 }

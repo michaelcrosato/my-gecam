@@ -35,37 +35,35 @@ export class Still {
   private e: Engine;
   private u: Uniforms<{ frame: number; k: number; bar: number; high: number; hop: number; pad: number }>;
   private pass: ComputePass;
-  private frozen: GPUTexture;
+  private frozen: GPUTexture | null = null;
+  private anew: (fn: () => void) => void;
   private t = 0;
   private n = 0;
   on = false;
   constructor(e: Engine) {
-    this.e = e;
-    const p = e.view.recorder.picture;
+    this.e = e; this.anew = e.gpu.renewable();
     this.u = e.gpu.uniforms('still', { frame: 0, k: 0, bar: 0, high: 30, hop: 0, pad: 0 });
     this.pass = e.gpu.pass('still', STILL(this.u.wgsl('StillU')));
-    this.frozen = e.gpu.texture('frozen', p.width, p.height, 'rgba16float');
   }
   /** Keeps the picture on the screen as it is now. */
   start(): void {
     const p = this.e.view.recorder.picture, enc = this.e.device.createCommandEncoder();
-    enc.copyTextureToTexture({ texture: p }, { texture: this.frozen }, [p.width, p.height]);
+    if (this.frozen?.width !== p.width || this.frozen.height !== p.height) this.anew(() => { this.frozen = this.e.gpu.texture('frozen', p.width, p.height, 'rgba16float'); });
+    enc.copyTextureToTexture({ texture: p }, { texture: this.frozen! }, [p.width, p.height]);
     this.e.device.queue.submit([enc.finish()]);
     this.on = true; this.t = 0;
   }
   stop(): void { this.on = false; }
   /** Shows it again, thirty times a second as the heads come round; the bar runs down and settles near the foot. */
   frame(dt: number): void {
-    if (!this.on) return;
+    if (!this.on || this.frozen?.width !== this.e.view.recorder.picture.width) return;
     const before = Math.floor(this.t * 30); this.t += dt;
     if (Math.floor(this.t * 30) === before) return;
     this.n = (this.n + 1) % 4096;
     const p = this.e.view.recorder.picture, in_ = Math.min(1, this.t / 0.25), settle = 1 - Math.exp(-this.t * 1.6), enc = this.e.device.createCommandEncoder({ label: 'still' });
     this.u.set({ frame: this.n, k: 0.55 + 0.45 * in_, bar: -20 + settle * (p.height * 0.86) + 5 * Math.sin(this.t * 0.9), high: 13 + 22 * Math.exp(-this.t * 1.4), hop: this.n & 1 }).upload();
-    this.pass.run(enc, { U: this.u.buffer, frozen: this.frozen, dst: p }, [p.width, p.height]);
+    this.pass.run(enc, { U: this.u.buffer, frozen: this.frozen!, dst: p }, [p.width, p.height]);
     this.e.device.queue.submit([enc.finish()]);
     this.e.show();
   }
-  /** Is there still the picture of before? After a resize the canvas is empty until somebody draws. */
-  again(): void { this.e.show(); }
 }

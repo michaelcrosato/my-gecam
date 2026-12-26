@@ -3,7 +3,7 @@ import { type GaugeSpec, type Reading, twoSides } from './gauges.ts';
 import { fit, type Ink, shadowText, W, write } from './lettering.ts';
 
 // American network sports around 1985: condensed capitals in yellow and white with a hard black shadow, and boxes in the network's blue.
-const YELLOW = '#f6d31f', WHITE = '#f1efe6', BLACK = '#070709', RED = '#c8201e', SIDE = 42, face = 'network';
+const YELLOW = '#f6d31f', WHITE = '#f1efe6', BLACK = '#070709', RED = '#c8201e', face = 'network';
 
 export const FLAGS: Record<Exclude<Flag, 'checkered'>, { cloth: string; ink: string }> = {
   green: { cloth: '#1d9440', ink: WHITE }, yellow: { cloth: YELLOW, ink: BLACK }, white: { cloth: '#f4f3ee', ink: BLACK }, red: { cloth: RED, ink: WHITE }, chequered: { cloth: '#f4f3ee', ink: WHITE },
@@ -38,8 +38,8 @@ export function lapLine(b: Board): { text: string; flag?: keyof typeof FLAGS } |
 
 export interface Placed { left: number; right: number; /** How far the two columns reach towards the middle. */ from: number; to: number }
 /** Laps, flag, place and time on the left, the running order on the right, the speed at the foot. */
-export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { left, right, foot, end, dark }: Room): Placed {
-  let y = left, z = right, from = SIDE, to = W - SIDE;
+export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { from: edge, to: far, left, right, foot, end, dark }: Room): Placed {
+  const SIDE = edge + 2, END = far - 2; let y = left, z = right, from = SIDE, to = END;
   const wide = (x: number): void => { from = Math.max(from, SIDE + x); };
   if (b.replay) { if (!dark) write(c, 'REPLAY', SIDE, y + 35, { size: 46, face, color: YELLOW }); return { left: y + 46, right: z, from: SIDE + 126, to }; }
   if (b.lap !== undefined) { wide(write(c, typeof b.lap === 'string' ? b.lap.toUpperCase() : `LAP ${b.lap[0]}`, SIDE, y + 30, { size: 42, face, color: YELLOW })); y += 38; }
@@ -55,7 +55,7 @@ export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { left
   }
   if (b.time !== undefined) { const w = write(c, 'TIME', SIDE, y + 21, { size: 25, face, color: YELLOW }); wide(w + 8 + write(c, b.time, SIDE + w + 8, y + 21, { size: 29, face, color: WHITE })); y += 31; }
   if (rows.length) {
-    const numbers = rows.some((r) => r.number !== undefined), gaps = rows.some((r) => r.gap), h = 27, w = 40 + (numbers ? 36 : 0) + 112 + (gaps ? 62 : 0), x = W - SIDE - w, jump = (i: number): number => (i > 0 && typeof rows[i].place === 'number' && typeof rows[i - 1].place === 'number' && +rows[i].place - +rows[i - 1].place > 1 ? 1 : 0), high = rows.length * h + 9 + rows.reduce((n, _, i) => n + jump(i) * 6, 0);
+    const numbers = rows.some((r) => r.number !== undefined), gaps = rows.some((r) => r.gap), h = 27, w = 40 + (numbers ? 36 : 0) + 112 + (gaps ? 62 : 0), x = END - w, jump = (i: number): number => (i > 0 && typeof rows[i].place === 'number' && typeof rows[i - 1].place === 'number' && +rows[i].place - +rows[i - 1].place > 1 ? 1 : 0), high = rows.length * h + 9 + rows.reduce((n, _, i) => n + jump(i) * 6, 0);
     c.fillStyle = 'rgba(12,25,82,.74)'; c.fillRect(x, z, w, high); c.fillStyle = YELLOW; c.fillRect(x, z, w, 4);
     let at = z + 6;
     rows.forEach((r, i) => {
@@ -64,7 +64,7 @@ export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { left
       // Long names get narrower letters, never lower ones: every line of the list is equally high.
       const put = (t: string, px: number, color: string, right: boolean, room: number): void => { const f = fit(c, t, face, 26, room, { min: 26, track: 0.02, word: 0.1 }); c.textAlign = 'left'; shadowText(c, t, right ? px - f.width : px, at + 21.5, r.you ? BLACK : color, r.you ? 0 : 3, f.squeeze); };
       put(String(r.place), x + 33, WHITE, true, 28); if (r.number !== undefined) put(String(r.number), x + 67, YELLOW, true, 30);
-      put(r.name.toUpperCase(), x + (numbers ? 77 : 43), WHITE, false, 104); if (r.gap) put(r.gap, W - SIDE - 8, YELLOW, true, 58);
+      put(r.name.toUpperCase(), x + (numbers ? 77 : 43), WHITE, false, 104); if (r.gap) put(r.gap, END - 8, YELLOW, true, 58);
       at += h;
     });
     z += high + 10; to = Math.min(to, x);
@@ -79,7 +79,7 @@ export function paintNetwork(c: Ink, b: Board, rows: readonly BoardRow[], { left
 /** The network's letters, and what they stand in front of: 'CTN' becomes CTN SPORTS, two words stay as they are. */
 export function letters(station: string): [string, string] { const [first, ...rest] = station.trim().toUpperCase().split(/\s+/); return first ? [first, rest.join(' ') || 'SPORTS'] : ['LIVE', '']; }
 /** The network's sign in the corner, there all the time. `y` is the line it stands on, `end` its right end. */
-export function paintBug(c: Ink, station: string, y: number, end = W - SIDE): void {
+export function paintBug(c: Ink, station: string, y: number, end: number): void {
   const [a, b] = letters(station);
   c.save(); c.globalAlpha = 0.88;
   const w = b ? write(c, b, end, y, { size: 27, face, color: YELLOW, align: 'right', width: 150 }) + 7 : 0;

@@ -74,7 +74,7 @@ input -> fixed steps (scripts, game.update, people, vehicles, bodies, camera hol
  our compute  direct light with traced shadows, bounced light, reflections, fog, denoise   (engine/src/light)
  three.js     glass, smoke, rain and other see-through things, lit from the same light     (engine/src/render)
  our compute  lens -> shutter -> sensor -> electronics -> tape or film -> playback         (engine/src/camera)
- canvas       4:3 picture, black around it
+ canvas       the whole window, whatever its shape (camera/frame.ts)
 sound: sources -> distance, walls, room -> microphone -> gain control -> tape -> speakers  (engine/src/sound)
 ```
 
@@ -93,6 +93,21 @@ look for a place use it, because a noise barrier or a tower block beside a road 
 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
+
+## Every window
+
+The machines of the time recorded 4:3, and everything about them was measured there: at 4:3 the picture is 720 samples by 480 lines and must stay what it is, bit by bit. In a window of
+another shape the same camera sees more: `camera/frame.ts` says how much, for every width by height from 0.3 to 4. A wider one keeps the 480 lines and has more samples; an upright one has
+more lines, because it is a phone and held close. What a machine does to the picture is counted in lines, samples and angles, never in shares of the picture: so grain, noise, glare and
+distortion are as large in every window, and the light meter looks at the same 4:3 middle.
+
+- **The light** has a budget of pixels, 432,000, and spreads it over the shape. Where the picture is under some 500 pixels high on the screen it works as little as on a slow machine (`detailOf`).
+- **A resize** (`Engine.fit`, `View.resize`) waits until the window is at rest and is done at the start of the next picture. Only textures are made anew, through `gpu.renewable()`, which
+  frees the last ones; shaders, exposure, focus, the light known of the world and the run stay. Until then the page stretches the last picture.
+- **What is written** asks the picture for its measure, a `Space` (`ui/space.ts`): square units, one line high. There is no width or height to import, because two pictures can be up at once.
+- **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
+  elsewhere. `g.cam.onScreen` is for the eye alone. The same seed gives the same run at every shape (`tests/window.test.ts`).
+- "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
 ## Parts and what they promise
 
