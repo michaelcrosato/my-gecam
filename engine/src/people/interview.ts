@@ -13,13 +13,14 @@ const REACH = 2.4;
  */
 export class Interview implements Habit {
   private readonly p: Person; private readonly who: Guest;
-  private out = false; private begun = false;
+  /** Whether it is held out to him; null until somebody has said a word. */
+  private out: boolean | null = null;
   constructor(p: Person, who: Guest) { this.p = p; this.who = who; who.asked?.(p, true); }
   step(): void {
     const { p, who } = this; if (!who.alive || (who as { gone?: boolean }).gone) return void p.interview(null);
-    if (p.talking || who.talking) this.begun = true;
-    const out = this.begun && !p.talking && p.speed < 0.6 && p.position.distanceTo(who.position) < REACH; if (out === this.out) return; // whatever the game does with her arm meanwhile stays until the turn changes
+    if (this.out === null && !p.talking && !who.talking) return;
+    const out = !p.talking && p.speed < 0.6 && p.position.distanceTo(who.position) < REACH; if (out === this.out) return; // whatever the game does with her arm meanwhile stays until the turn changes
     this.out = out; p.aimAt(out ? who as Person : null);
   }
-  end(): void { if (this.out) this.p.aimAt(null); this.who.asked?.(this.p, false); }
+  end(): void { if (this.out !== false) this.p.aimAt(null); this.who.asked?.(this.p, false); }
 }

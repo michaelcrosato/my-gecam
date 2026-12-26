@@ -1,4 +1,4 @@
-import { Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
+import { BackSide, Box3, BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, Vector3 } from 'three/webgpu';
 import type { Collider, Facing, Game, Hit, Place, Surface, WorldPart } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
 import { goneFrom } from '../core/link.ts';
@@ -246,6 +246,14 @@ export class World implements WorldPart {
     }
     for (const m of this.moving) if (m.box.min.x <= x1 && m.box.max.x >= x0 && m.box.min.y <= y1 && m.box.max.y >= y0 && m.box.min.z <= z1 && m.box.max.z >= z0 && touches(m, x0, y0, z0, x1, y1, z1)) return false;
     return true;
+  }
+
+  /** The outside of something that stands there, a trunk, a wall, if one meets it so soon on this line. Whoever is in it already may leave it. */
+  front(from: Vector3, dir: Vector3, max: number): Hit | null { const h = this.solidRay(from, dir, max); return h && !this.back && !this.last!.moves ? h : null; }
+  /** The nearest place outside the trunk, the boulder or the wall this point lies in, so far from it that a way can start there; null if it lies in none. Whoever is in one sees nothing but the backs of its faces, and that close by: a room that is a box turned inside out is wider, or says so itself. */
+  beside(p: Vector3, room = 0.45): Vector3 | null {
+    const dir = new Vector3(); let best = Infinity, x = 0, z = 0; for (let i = 0; i < 8; i++) { const h = this.solidRay(p, dir.set(Math.sin(i * Math.PI / 4), 0, Math.cos(i * Math.PI / 4)), 4), m = (h?.object as Mesh | undefined)?.material as Material | undefined; if (!h || !this.back || m?.side === BackSide) return null; if (h.distance < best) { best = h.distance; x = dir.x; z = dir.z; } }
+    return new Vector3(p.x + x * (best + room), p.y, p.z + z * (best + room));
   }
 
   /** Is this inside something solid, as in the house across the street that is only one closed block? What is above one there is met from behind. (In a room that is a single box turned inside out it is, too.) */
