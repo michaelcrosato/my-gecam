@@ -1,7 +1,7 @@
 import { game, THREE } from 'gecam';
-import { creature, dress, eyes } from './it.ts';
+import { creature, dress, eyes, lit as lamp } from './it.ts';
 import { clearing, upstairs } from './places.ts';
-import { across, opening, sixth, stairs, waits, window } from './scenes.ts';
+import { across, crosses, opening, sixth, stairs, waits, window } from './scenes.ts';
 import { among, blind, left, listens, outOfTheCloset, stays, upstairsItComes } from './trials.ts';
 
 type P2 = [number, number];
@@ -126,12 +126,12 @@ export default game({
   // ---------------------------------------------------------------- with friends on 52in1, and on its title screen
   hub: {
     about: "Your friends' tents are empty, and all you have is a camcorder with a lamp. Follow the orange reflectors through the wood, find five things, and do not look at what follows you.",
-    tagline: 'A camcorder, a wood at night, and something that follows', source: 'The Blair Witch Project', minutes: 8,
+    tagline: 'A camcorder, a wood at night, and something that follows', source: 'The Blair Witch Project', series: 'Blair Witch', minutes: 8,
     genre: 'Horror', tags: ['story', 'exploration', 'stealth'], color: '#8a5a2b', goal: 'Find the five things, then get to the road alive', howto: 'WASD or left stick to walk; F or Up for the lamp; hold C or Circle to keep low', covers: ['the figures in the clearing', 'on the road'],
   },
   clips: {
     'beside the fire': { seconds: 12, from: { found: 0, tape: TAPE, battery: 0.9 } },
-    'the figures in the clearing': { seconds: 11, from: { found: 2, tape: 480, battery: 0.8 }, args: { at: 'photos' } },
+    'the figures in the clearing': { seconds: 12.5, from: { found: 2, tape: 480, battery: 0.8 }, args: { at: 'photos' } },     // 52in1's picture of it is taken at 40 %: there the sixth one stands
     'it goes past': { seconds: 14.5, challenge: 'it-comes' },
     'a light upstairs': { seconds: 11.5, from: { found: 4, tape: 290, battery: 0.8 }, args: { at: 'house' } },
     'the door': { seconds: 10, from: { found: 5, tape: 170, battery: 0.6 }, args: { at: 'door' }, skip: 12.5 },
@@ -199,7 +199,7 @@ export default game({
 
     // ---- the player
     const starts: [P2 | any, number][] = [[[15.3, 78.3], 180], [[15.6, 79], 330], [[-16.6, 32], 5], [[37, -5], 356], [[-3, -46], 280], [house.spots.child, house.views.child!]];
-    const way = house.door('landing', 'child').position, places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], photos: [[36.6, -2.6], 118], house: [[-41.5, -61.2], 251], door: [house.spots.child_corner, [way.x, way.z]], keys: [house.spots.child_corner, house.spots.child], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
+    const way = house.door('landing', 'child').position, places: Record<string, [any, any]> = { twigs: [[33.2, 0.2], 50], photos: [[36.6, -2.6], 62], house: [[-41.5, -61.2], 251], door: [house.spots.child_corner, [way.x, way.z]], keys: [house.spots.child_corner, house.spots.child], car: [[-26, -107], 40], radio: [[-4.9, -47.6], 341] };
     const [at, facing] = places[g.args.at!] ?? starts[g.demo && !g.from && !g.args.stage ? 2 : Math.min(found, 5)]!;
     g.player.walk({ at, facing, stamina: 13, jump: false, ...(g.players.length > 1 ? { as: ['man_hoodie', 'woman_brown_jacket'] } : {}) });
     for (const p of g.players) p.torch = { on: true, battery: from ? Math.max(from.battery, 0.5) : 0.9, drain: 1 / (g.tune.lamp! * 60), at: 'camera' };
@@ -234,8 +234,10 @@ export default game({
       cell: cell as any, loops: [] as any[], wp: 0, leg: -1, hide: 0, aside: 0, side: 1, free: false, praised: false, charged: 0, at: 0, far: 0, inCar: false, spot: null as any,
       /** What each of two has for himself: how long it has been in his picture, what he was told, how his bot gets on; whose turn it is to read; until when it leaves the other one alone; how many it has in its hands. */
       one: g.players.map(() => ({ stare: 0, warned: false, taught: false, praised: false, hide: 0, aside: 0, side: 1 })), paper: null as null | { n: number; what: 'notebook' | 'photos' }, peace: 0, taking: 0,
+      /** What it is about, for the autopilots: on the copy of a friend there is no hunter to be asked. */
+      about: { state: 'away', metres: 999 },
       /** Until then no lamp comes on; how dark it is for somebody's eyes when it begins, and what mist there is by the lamp; what anybody would stop for and look at; when it lost him, how near it has come since, and how long it stays away; the wood holds its breath; candles that are out. */
-      black: 0, dark: 0, air: g.sky.haze, gaze: null as null | { x: number; y: number; z: number; until: number; zoom: boolean }, lost: 0, near: 99, visits: 0, rest: 20, hush: false, candles: 0,
+      black: 0, dark: 0, air: g.sky.haze, gaze: null as null | { x: number; y: number; z: number; until: number; zoom: boolean }, lost: 0, near: 99, visits: 0, twice: 0, rest: 20, hush: false, candles: 0,
       /** Of the challenges: when it has heard him, pictures in a row that have it in them, and the most there were, that it is too late, that nothing is to be taken here, and when the door was shut. */
       noticed: 0, frames: 0, best: 0, late: false, only: false, shut: 0,
     };
@@ -313,17 +315,17 @@ export default game({
     if (s.found === 4 && !s.atHouse) { const left = near(s.room.window); if (left < 16 || (left < 27 && !/hunts|searches/.test(s.hunt?.state ?? ''))) { s.atHouse = true; s.hunt?.leave(600); g.run(window(g, s)); } }
     if (s.found === 4 && !s.room.level && indoors(g, s)) s.room.light(1);
 
-    const h = s.hunt;
+    const h = s.hunt; s.about.state = h?.state ?? 'away'; s.about.metres = h ? Math.min(999, Math.round(h.distance * 10) / 10) : 999;
     // on every leg it comes for him once, however quick he is: walking on with the lamp lit is no way through
+    const [x, z] = [CAMP, FORD, TWIGS, SHACK, HOUSE, CAR][s.found]!, left = near({ x, z });
     if (h && s.charged < s.found && s.found >= 2 && s.found <= 4 && !s.atHouse) {
-      const [x, z] = [[0, 0], [0, 0], TWIGS, SHACK, HOUSE][s.found]!, left = near({ x: x!, z: z! });
       if (h.state === 'hunts') s.charged = s.found;
       else if (left < s.at && h.distance > 12) { s.charged = s.found; g.log('comes for you'); h.charge(); }
     }
     // it has lost him, and goes past; when it has gone far enough on it gives up. The first time it turns away before it is quite there: then he learns, later he has to know
     if (h && s.lost) {
       if (h.state !== 'searches') s.lost = 0;
-      else { s.near = Math.min(s.near, h.distance); if (g.time - s.lost > 15 || (!s.visits && h.distance < 4.6) || (g.time - s.lost > 3 && h.distance > s.near + 4)) { s.lost = 0; s.visits++; g.log('goes', +s.near.toFixed(1)); h.leave(s.rest); } }
+      else { s.near = Math.min(s.near, h.distance); if (g.time - s.lost > [8, 9.5, 11][s.found - 2]! || ((!s.visits || g.choices.it === 'shy') && h.distance < 4.6) || (g.time - s.lost > 3 && h.distance > s.near + 4)) { s.lost = 0; s.visits++; g.log('goes', +s.near.toFixed(1)); h.leave(s.rest); if (g.choices.it === 'hungry' && s.twice < s.found) { s.twice = s.found; s.charged = s.found - 1; s.at = Math.max(10, left * 0.62); } } }        // hungry it comes a second time
     }
     // while it is about, nothing else in the wood makes a sound
     const hush = !!h && h.state !== 'away' && h.distance < 32; if (hush !== s.hush) { s.hush = hush; g.sound.ambience('forest_night', { seconds: hush ? 2.5 : 7, gain: hush ? 0.25 : 1 }); }
@@ -338,21 +340,20 @@ export default game({
   autopilot(g, s, pad) {
     if (s.over || s.scene || g.cam.dropped) return;
     if (g.player !== up(g)[0]) return beside(g, s, pad);        // Kim keeps close to Sam, and does what he does; alone she goes on by herself
-    const h = s.hunt, final = s.found === 5;
+    const h = s.about, final = s.found === 5;
     if (s.leg !== s.found) {                                  // a new leg: from the point of it that is nearest
       const way = TRAIL[s.found] ?? [], p = g.player.position, far = (q: P2) => Math.hypot(q[0] - p.x, q[1] - p.z);
       s.leg = s.found; s.wp = way.reduce((best, q, i) => (far(q) < far(way[best]!) ? i : best), 0);
     }
-    if (h && !final && !g.args.naive) {                        // it hears steps: aside is only worth it if he is still again before it comes
+    if (!final && !g.args.naive) {                        // it hears steps: aside is only worth it if he is still again before it comes
       if (h.state === 'hunts') { if (g.time > s.hide) { s.side = freer(g, s); s.aside = g.time + g.rng.range(0.9, 1.5); } s.hide = g.time + 6; }
-      else if (g.time < s.hide && h.distance < 12) s.hide = Math.max(s.hide, g.time + 1.5);
+      else if (g.time < s.hide && h.metres < 12) s.hide = Math.max(s.hide, g.time + 1.5);
     }
     const hide = g.time < s.hide && !final;
     if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
-    if (hide) { if (g.time < s.aside) sideways(g, s, pad); else { pad.set('crouch', true); if (s.it && h.distance < 30) pad.lookAt([s.it.position.x, s.it.position.y + 1.4, s.it.position.z]); } return; }      // in the dark one may look
-    own.wide = Math.max(own.wide, g.cam.fov);
-    if (s.gaze && g.time < s.gaze.until) { pad.lookAt([s.gaze.x, s.gaze.y, s.gaze.z]); if (s.gaze.zoom && g.cam.fov > 9) pad.set('zoom', 1); return; }        // he stops, and brings it closer
-    if (g.cam.fov < own.wide - 1) { pad.set('zoom', -1); return; }
+    if (hide) { if (g.time < s.aside) sideways(g, s, pad); else { pad.set('crouch', true); if (s.it && h.metres < 30) pad.lookAt([s.it.position.x, s.it.position.y + 1.4, s.it.position.z]); } return; }      // in the dark one may look
+    if (s.gaze && g.time < s.gaze.until) { pad.lookAt([s.gaze.x, s.gaze.y, s.gaze.z]); if (s.gaze.zoom) { own.wide = g.time + 2.3; if (g.cam.fov > 9) pad.set('zoom', 1); } return; }        // he stops, and brings it closer
+    if (g.time < own.wide) { pad.set('zoom', -1); return; }
     if (s.stare > 0.35) { pad.look(0.8, -0.2); pad.vector('move', 0, 1); return; }
     const leg = TRAIL[s.found] ?? [], run = final || (g.demo && g.time % 26 > 15 && g.time % 26 < 21);
     if (s.cell && s.found === 3 && s.wp === 3) { if (pad.walkTo(s.cell, { near: 1.4 }) && pad.lookAt(s.cell)) pad.press('interact'); return; }
@@ -438,7 +439,7 @@ const NOTES = ['', 'Orange reflectors all the way.', 'It hears you run. It comes
 
 const notebook = (g: any) => g.ui.note("Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) });
 const photos = (g: any) => g.ui.note("It's in every picture I took. It only came closer when I looked.\nDON'T LOOK AT IT.", { by: 'Nell', draw: figure });
-/** What only this device knows: the sheet whoever sits here has read last, how far each picture has got used to the dark and what that has made of the sky, its steps, how much each lamp gives, the candles that are out; and for the autopilot how wide the lens can see. */
+/** What only this device knows: the sheet whoever sits here has read last, how far each picture has got used to the dark and what that has made of the sky, its steps, how much each lamp gives, the candles that are out; and until when the autopilot has to go back to the whole picture. */
 const own = { read: '', dark: [] as number[], step: [] as number[], lamp: [] as number[], candles: 0, sky: 0, wide: 0 };
 /**
  * Without the lamp the picture comes up slowly, as far as the machine can: the mist between the trunks lights up under the moon, and what goes past stands black before it. Two at one device have one night,
@@ -447,7 +448,7 @@ const own = { read: '', dark: [] as number[], step: [] as number[], lamp: [] as 
 function night(g: any, s: any, dt: number): void {
   const n = g.player.n, p = g.player.out ? up(g)[0] ?? g.player : g.player, lit = p.torch.on && p.torch.battery > 0; own.dark[n] = THREE.MathUtils.clamp((own.dark[n] ?? s.dark) + (lit ? -dt * 3 : g.time < s.black ? 0 : dt / 2.5), 0, 1);
   const here = g.players.filter((q: any) => q.here), k = here.reduce((sum: number, q: any) => sum + (own.dark[q.n] ?? s.dark), 0) / (here.length || 1); if (k === own.sky) return;
-  own.sky = k; g.sky.moonlight = 23 + (g.tune.dark - 23) * k; g.sky.haze = s.air + (g.tune.mist / 1000 - s.air) * k;
+  own.sky = k; lamp(1 - k); g.sky.moonlight = 23 + (g.tune.dark - 23) * k; g.sky.haze = s.air + (g.tune.mist / 1000 - s.air) * k;
 }
 
 /**
@@ -456,10 +457,10 @@ function night(g: any, s: any, dt: number): void {
  */
 const ahead = new THREE.Vector3(), aside = new THREE.Vector3(), beam = new THREE.Vector3();
 function shine(g: any, s: any, dt: number): void {
-  const n = g.player.n, from = g.cam.position; ahead.set(0, 0, -1).applyQuaternion(g.cam.quaternion); aside.set(1, 0, 0).applyQuaternion(g.cam.quaternion); let near = 3;
-  for (const k of [0, -0.3, 0.3]) near = Math.min(near, (g.world.ray(from, beam.copy(ahead).addScaledVector(aside, k).normalize(), 3, { people: false })?.distance ?? 3) * (k ? 1.3 : 1));
-  if (s.it?.object.visible) { beam.copy(s.it.position).setY(from.y).sub(from); const d = beam.length(); if (d < near && beam.dot(ahead) > d * 0.8) near = d; }
-  const want = Math.max(0, Math.min(1, (near - 0.5) / 1.9)), was = own.lamp[n] ?? want, k = (own.lamp[n] = was + (want - was) * Math.min(1, dt * 9)), l = g.cam.lampObject; l.angle = 50 + 75 * (1 - k); l.soft = 0.85 + 0.15 * (1 - k); l.lm = 300 * (0.1 + 0.9 * k);
+  const n = g.player.n, from = g.cam.position; ahead.set(0, 0, -1).applyQuaternion(g.cam.quaternion); aside.set(1, 0, 0).applyQuaternion(g.cam.quaternion); const far = (d: number) => Math.max(0, Math.min(1, (d - 0.5) / 1.9)); let want = 0;
+  for (const [k, much] of [[0, 0.6], [-0.3, 0.2], [0.3, 0.2]] as P2[]) want += much * far(g.world.ray(from, beam.copy(ahead).addScaledVector(aside, k).normalize(), 3, { people: false })?.distance ?? 3);       // what he looks at counts most: a wall beside him must not take the light from the way ahead
+  if (s.it?.object.visible) { beam.copy(s.it.position).setY(from.y).sub(from); const d = beam.length(); if (beam.dot(ahead) > d * 0.8) want = Math.min(want, far(d)); }
+  const was = own.lamp[n] ?? want, k = (own.lamp[n] = was + (want - was) * Math.min(1, dt * 9)), l = g.cam.lampObject; l.angle = 50 + 75 * (1 - k); l.soft = 0.85 + 0.15 * (1 - k); l.lm = 300 * (0.1 + 0.9 * k);
 }
 
 /** Whoever is still in it: alone it is Sam, whatever becomes of him. Whoever has left is not. */
@@ -484,8 +485,8 @@ const behind = (g: any, metres: number, spread = 70, who = g.player): P2 => {
 
 /** Kim's bot: a few steps behind Sam, on her own side of the trail, lamp off and down when he is. */
 function beside(g: any, s: any, pad: any): void {
-  const him = g.players[0], me = s.one[g.player.n - 1], hunted = s.hunt?.state === 'hunts', h = THREE.MathUtils.degToRad(him.heading), at: P2 = [him.position.x + Math.cos(h) * 1.6 - Math.sin(h) * 1.4, him.position.z + Math.sin(h) * 1.6 + Math.cos(h) * 1.4];
-  if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && s.hunt?.distance < 12) me.hide = Math.max(me.hide, g.time + 1.5);
+  const him = g.players[0], me = s.one[g.player.n - 1], hunted = s.about.state === 'hunts', h = THREE.MathUtils.degToRad(him.heading), at: P2 = [him.position.x + Math.cos(h) * 1.6 - Math.sin(h) * 1.4, him.position.z + Math.sin(h) * 1.6 + Math.cos(h) * 1.4];
+  if (hunted) { if (g.time > me.hide) { me.side = freer(g, s); me.aside = g.time + 1.2; } me.hide = g.time + 6; } else if (g.time < me.hide && s.about.metres < 12) me.hide = Math.max(me.hide, g.time + 1.5);
   const hide = g.time < me.hide && s.found < 5; if (g.player.torch.on === hide && g.player.torch.battery > 0 && g.time > s.black) pad.press('light');
   if (hide) { if (g.time < me.aside) sideways(g, s, pad, me.side); else pad.set('crouch', true); return; }
   if (me.stare > 0.35) { pad.look(-0.8, -0.2); pad.vector('move', 0, 1); return; } const far = Math.hypot(at[0] - g.player.position.x, at[1] - g.player.position.z); if (s.found === 5 && g.player.position.distanceTo(s.car.position) < 9) return void pad.walkTo(s.car, { near: 3 }); pad.walkTo(at, { near: 1, run: far > 5 });
@@ -556,11 +557,7 @@ function* afterNotebook(g: any, s: any): any {
   for (let i = 0; i < 3; i++) { g.sound.play('axe_wood', { at: [-34, 46], gain: 0.8 }); yield 0.9; }
   yield 1.5; g.player.fear = 0.5; yield sam(g, '[whisper] Owen? Is that you?');
   if (s.found > 1) return;
-  // a glimpse, no more than that
-  const ghost = creature(g, [-90, 90]), show = ghost.appear({ from: 13, to: 20, seconds: 0.9, every: 10, times: 1 });
-  show.on('seen', () => { g.log('glimpse'); g.cam.glitch(0.35, 0.5); g.player.fear = 0.8; });
-  show.on('gone', () => { g.sound.play('crawl_brush', { at: ghost.position.clone() }); });
-  yield () => s.found > 1; show.leave(); yield () => show.state === 'away'; ghost.remove();
+  yield* crosses(g, s, TRAIL[1]!);
 }
 
 /** Alone the world waits until it is read. With somebody else in it, it does not: whoever has found the sheet reads it, and the other one keeps watch. */

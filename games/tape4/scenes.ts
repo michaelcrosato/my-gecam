@@ -25,6 +25,7 @@ const scare = (g: any, fear: number, knock = 0, glitch = 0): void => { for (cons
  * long as it takes to look down at somebody, and go on. He has lain still in the dark, and it has let him be: that is the rule of the whole night, seen before anybody has said it.
  */
 export function* opening(g: any, lens: P2, heading: number): any {
+  if (g.players.length > 1) lens = [lens[0] + Math.sin(heading * RAD) * 0.95, lens[1] - Math.cos(heading * RAD) * 0.95];        // two have bodies, and those stand there
   const along = (ahead: number, right: number): P2 => { const a = heading * RAD; return [lens[0] + Math.sin(a) * ahead + Math.cos(a) * right, lens[1] - Math.cos(a) * ahead + Math.sin(a) * right]; };
   for (const [i, p] of g.players.entries()) { // two of them have a camera each, a step apart
     p.cam.drop(); const lies = p.cam.holder as any, [x, z] = along(0, i * 0.7), y = g.world.ground(x, z).y;
@@ -36,6 +37,22 @@ export function* opening(g: any, lens: P2, heading: number): any {
   it.goTo(along(2.4, -6), { speed: 1.2 }); const t0 = g.time; yield () => !shows(g, it.position) || g.time - t0 > 7; yield 0.3;
   g.sound.play('crawl_brush', { at: it.position.clone(), gain: 0.8 })?.stop(2.2); it.remove(); yield 0.7;
   g.sound.play('branch_snap', { at: along(24, -22) }); yield 0.4;
+}
+
+/**
+ * The first time. When he has a piece of open trail before him, something tall goes across it, at the end of the lamp: from one side to the other, in no hurry, without looking at him. Then the trail is empty.
+ */
+export function* crosses(g: any, s: any, trail: readonly P2[]): any {
+  const line: P2[] = trail.slice(1).flatMap(([x, z], i) => { const [a, b] = trail[i]!, n = Math.ceil(Math.hypot(x - a, z - b)); return Array.from({ length: n }, (_, k): P2 => [a + ((x - a) * k) / n, b + ((z - b) * k) / n]); });
+  let q: any = null, him: any = null; const t0 = g.time;
+  yield () => {
+    if (s.over || s.found > 1 || g.time - t0 > 60) return true; if (Math.round(g.time * 60) % 6) return false;
+    for (const p of all(g)) for (const c of line) { const w = g.world.point(c), d = flat(p.position, w); if (d < 12 || d > 15) continue; w.y += 1.4; const f = p.cam.inFrame(w, { seen: true }); if (f && f.x > 0.3 && f.x < 0.7) { w.y -= 1.4; q = w; him = p; return true; } } return false;
+  };
+  if (!q) return; const dx = q.x - him.position.x, dz = q.z - him.position.z, l = Math.hypot(dx, dz), side = g.rng.chance(0.5) ? 1 : -1, off = (k: number): P2 => [q.x - (dz / l) * k * side, q.z + (dx / l) * k * side];
+  const it = creature(g, off(4.6), off(-8)); it.goTo(off(-8), { speed: 2.1 }); g.sound.play('twig_snap', { at: it.position.clone(), gain: 1.2 });
+  const t1 = g.time; yield () => flat(it.position, q) < 1.3 || g.time - t1 > 4; g.log('glimpse'); scare(g, 0.8, 0.35, 0.3); gaze(g, s, q, 1.4, 1.6);
+  yield () => flat(it.position, q) > 5 || g.time - t1 > 7; const t2 = g.time; yield () => !shows(g, it.position) || g.time - t2 > 3; g.sound.play('crawl_brush', { at: it.position.clone() }); it.remove();
 }
 
 /**
@@ -95,11 +112,11 @@ export function* stairs(g: any, s: any, above: () => boolean): any {
 }
 
 /** On the way out of the house it stands where the trail goes on, at the edge of the lamp, and waits. It is gone before he is there. */
-export function* waits(g: any, s: any, place: P2): any {
-  const w = g.world.point(place); yield () => !shows(g, w) || s.over; if (s.over) return;
-  const it = creature(g, place, s.house.spots.door); it.lookAt(g.player); let seen = 0;
+export function* waits(g: any, s: any, where: P2): any {
+  const w = g.world.point(where); yield () => !shows(g, w) || s.over; if (s.over) return;
+  const it = creature(g, where, s.house.spots.door); it.lookAt(g.player); let seen = 0;
   yield () => { if (near(g, it.position) < 17 && has(g, at(it), 0.15)) { if (!seen) gaze(g, s, it.position, 1.5, 0.8); seen += 1 / 60; } return seen > 0.7 || s.over || near(g, it.position) < 7; };
-  if (seen > 0.7) { g.log('waits outside'); scare(g, 1, 0.5); } it.goTo([place[0] - 9, place[1] - 6], { speed: 3.4 }); const t0 = g.time; yield () => !shows(g, it.position) || g.time - t0 > 4; it.remove();
+  if (seen > 0.7) { g.log('waits outside'); scare(g, 1, 0.5); } it.goTo([where[0] - 9, where[1] - 6], { speed: 3.4 }); const t0 = g.time; yield () => !shows(g, it.position) || g.time - t0 > 4; it.remove();
 }
 
 /** While the car does not start something goes across before it, close enough to darken the windscreen. */

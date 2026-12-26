@@ -1,5 +1,5 @@
 {
- "source": "f0f3261ec719",
+ "source": "aaa049f236df",
  "lines": [
   {
    "voice": "man_young",
@@ -60,6 +60,11 @@
   {
    "voice": "man_young",
    "how": "air",
+   "text": "There were five of them."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
    "text": "Don't look. Don't look. Just walk."
   },
   {
@@ -95,11 +100,6 @@
    "text": "Go. Go. Go."
   },
   {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "Come on. Come on!"
-  },
-  {
    "voice": "man",
    "how": "air",
    "text": "Did you hear that?",
@@ -107,8 +107,8 @@
   },
   {
    "voice": "man_young",
-   "how": "air",
-   "text": "There were five of them."
+   "how": "calm",
+   "text": "Come on. Come on!"
   }
  ],
  "cast": {
