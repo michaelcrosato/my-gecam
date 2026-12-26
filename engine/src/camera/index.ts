@@ -3,6 +3,7 @@ import type { CamPart, Game, Inset, Person, Place, PlayerPart, Route, Target, Ve
 import { choose, fail, options } from '../core/errors.ts';
 import { driverOf, playersOf, plays, shared, turnOf } from '../core/seats.ts';
 import { type Eye } from '../engine.ts';
+import { watched } from '../input/sets.ts';
 import { LIGHT_QUALITY } from '../light/lighting.ts';
 import { Lamp } from '../light/lamps.ts';
 import { Blind } from '../render/blind.ts';
@@ -190,7 +191,10 @@ export class Cam extends Rig implements CamPart {
   get quaternion() { return this.eye.quaternion; }
 
   use(model: CameraId | CameraModel): void { this.view.setModel(typeof model === 'string' ? choose('cam.use', 'camera', model, MODELS) : model); if (this.top) { const { on, level } = this.top; this.g.scene.remove(this.top); this.top = null; this.lamp = on; this.top!.level = level; } } // another machine has another lamp
-  held(how: HoldId): void { choose('cam.held', 'way of holding', how, HOLDS); const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++, this.carrier));
+  held(how: HoldId): void {
+    choose('cam.held', 'way of holding', how, HOLDS);
+    if (watched((this.g as any).spec?.controls)) fail('g.cam', "nobody plays this scene (controls: 'none'), so no player holds the camera", "say in build() who films it: a cameraman, g.cam.film(gene, { style: 'news' }), or somebody with a tripod, g.cam.tripod([x, z], gene).");
+    const lifted = this.holder instanceof Dropped && !this.cutting; this.set(new Held(this.g, how, this.seed++, this.carrier));
     // What is strapped to a body is a small camera with a wide lens, whatever tape it records to: arms and gun belong into the picture. A machine that is wider by itself stays as it is.
     const own = this.view.model.lens.fov, wide = (how === 'chest' || how === 'head') && own < WORN ? Math.tan((own * Math.PI) / 360) / Math.tan((WORN * Math.PI) / 360) : 1; if (wide !== 1 || this.rest !== 1) { this.motor(wide); this.rest = this.view.electronics.zoom = this.zoomTo; }
     if (lifted) this.lift = { p: this.eye.position.clone(), q: this.eye.quaternion.clone(), t: 0 }; }

@@ -168,7 +168,7 @@ export class Weapons implements WeaponsPart {
   }
   /** A player without a body is no obstacle for rays, but bullets find him, unless he has fired them: the first one along the shot, and how far away he stands. */
   private throughPlayer(from: Vector3, d: Vector3, max: number, by: unknown): { who: Player; far: number } | null {
-    let who: Player | null = null, near = max; for (const p of playersOf(this.g)) { const far = p === by ? null : this.passes(p, from, d, near); if (far !== null) { who = p; near = far; } } return who && { who, far: near };
+    let who: Player | null = null, near = max; for (const p of presentOf(this.g)) { const far = p === by ? null : this.passes(p, from, d, near); if (far !== null) { who = p; near = far; } } return who && { who, far: near };
   }
   private passes(p: Player, from: Vector3, d: Vector3, max: number): number | null {
     if (p.figure || p.vehicle || !p.alive) return null;
@@ -463,7 +463,7 @@ export class Weapons implements WeaponsPart {
     const eye = at.clone(); eye.y += 0.25;
     for (const p of (g as any).made?.get('people') ? [...g.people.all] : []) { const c = p.position.clone(); c.y += 1.1; const d = c.distanceTo(at); if (d < reach && p.alive && !wearerOf(g, p) && g.world.sees(eye, c)) { p.hit(170 * size * Math.max(0, 1 - d / reach) ** 1.4, at, c); const h: Hit = { point: c, normal: at.clone().sub(c).normalize(), distance: d, surface: 'flesh', object: p.object, person: p, vehicle: null }; for (const fn of this.listeners) fn(h, by); } }
     for (const car of (g as any).made?.get('vehicles') ? [...g.vehicles.all] : []) { const d = car.position.distanceTo(at); if (d < reach) (car as any).hit?.(90 * size * (1 - d / reach), at, car.position.clone().sub(at)); }
-    for (const p of playersOf(g)) { const me = p.position.clone(); me.y += 1.1; const d = me.distanceTo(at); if (d < reach && p.alive && g.world.sees(eye, me)) p.hurt(150 * size * Math.max(0, 1 - d / reach) ** 1.5, at); }
+    for (const p of presentOf(g)) { const me = p.position.clone(); me.y += 1.1; const d = me.distanceTo(at); if (d < reach && p.alive && g.world.sees(eye, me)) p.hurt(150 * size * Math.max(0, 1 - d / reach) ** 1.5, at); }
     const items = (g as any).assets.source.items; for (const o of [...g.scene.children]) { const it = o.name && items[o.name]; if (it?.kind !== 'model' || !it.data?.size || Math.max(...it.data.size) > 0.7) continue; const q = o.position.clone().sub(at), far = q.length(); if (far < reach * 0.7) g.world.tumble(o, { mass: 1, velocity: q.normalize().multiplyScalar(7 * size * (1 - far / reach)).add(new Vector3(0, 3.5 * size, 0)), spin: new Vector3(this.rng.range(-9, 9), this.rng.range(-9, 9), this.rng.range(-9, 9)) }); }
   }
 

@@ -1,6 +1,7 @@
 import { Vector3 } from 'three/webgpu';
 import type { Game, Pad, Person, Place, Route, Target, Vehicle } from '../contract.ts';
 import type { VirtualSource } from '../input/input.ts';
+import { watched } from '../input/sets.ts';
 import { choose, fail } from './errors.ts';
 
 const RAD = Math.PI / 180;
@@ -33,7 +34,8 @@ export class Bot implements Pad {
   private rest = { at: new Vector3(1e9, 0, 0), since: 0 };
   /** Seconds since he last got a metre further. */
   get stands(): number { return this.g.time - this.rest.since; }
-  private self(): Game['player'] | null { return (this.g as any).made?.get('player') ?? null; }
+  /** The one he plays, once the game has put him somewhere. */
+  private self(): Game['player'] | null { const p = (this.g as any).made?.get('player'); return p && p.mode !== 'none' ? p : null; }
   private task(what: string, goal: Vector3 | null = null): void { const t = this.tasks.get(what); if (t) { t.seen = this.turn; t.goal = goal; } else this.tasks.set(what, { since: this.g.time, seen: this.turn, goal }); }
   private name(t: unknown, p: Vector3): string { const n = (t as any)?.name || (t as any)?.object?.name; return `${typeof n === 'string' && n ? `${n} at ` : ''}[${p.x.toFixed(1)}, ${p.z.toFixed(1)}]`; }
   report(): string[] {
@@ -47,7 +49,7 @@ export class Bot implements Pad {
       if (what.startsWith('walkTo') && t.goal && p) { const way = g.world.path(p.position, t.goal), end = way[way.length - 1] ?? p.position, short = Math.hypot(end.x - t.goal.x, end.z - t.goal.z); more = way.length && short < 1 ? `, ${f(p.position.distanceTo(t.goal))} m to go${now - this.rest.since > 2 ? this.blocked(p.position, way, t.goal) : ''}` : `, but there is no way there on foot: the path ends ${f(short)} m short at [${f(end.x)}, ${f(end.z)}]${this.barred(end)}`; }
       out.push(`autopilot: ${what} for ${long(t.since)}${more}`);
     }
-    if (!this.tasks.size) out.push('autopilot: it does nothing by itself now, no walkTo, lookAt, shoot, drive or flyTo (right while it hides or a scene plays)');
+    if (!this.tasks.size && !watched((this.g as any).spec?.controls)) out.push('autopilot: it does nothing by itself now, no walkTo, lookAt, shoot, drive or flyTo (right while it hides or a scene plays)');
     const last = (g as any).journal?.at(-1) as [number, string] | undefined; if (last) out.push(`last in the log: ${last[0].toFixed(1)} s ${last[1]}`);
     return out;
   }

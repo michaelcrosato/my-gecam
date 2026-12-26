@@ -1,7 +1,7 @@
 import { BufferAttribute, Color, DataTexture, FloatType, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial, MeshStandardNodeMaterial, NearestFilter, Object3D, Quaternion, RGBAFormat, Sphere, Vector3, type Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Area, Game } from '../contract.ts';
-import { playersOf, sightsOf } from '../core/seats.ts';
+import { presentOf, sightsOf } from '../core/seats.ts';
 import type { Random } from '../core/random.ts';
 import type { World } from '../world/index.ts';
 import { inArea } from '../props/index.ts';
@@ -153,7 +153,7 @@ export class Crowd {
   private change(m: Member, to: Motion, phase: number): void { if (m.motion === to) return; m.was = m.motion; m.wasPhase = m.phase; m.fade = 1; m.motion = to; m.phase = phase; }
   /** `film`: says who is between a lens and the face it films, or about to walk in there: they go round it, whoever stands there walks on a few steps. */
   step(dt: number, film: { before(x: number, y: number, z: number, wide: number): { dx: number; dz: number; fx: number; fz: number } | null } | null = null): void {
-    const r = this.r, w = this.g.world, M = this.members, players = playersOf(this.g); this.turn++;
+    const r = this.r, w = this.g.world, M = this.members, players = presentOf(this.g); this.turn++;
     if (this.panic > 0) this.panic -= dt;
     for (let i = 0; i < M.length; i++) {
       const m = M[i]; const s = film && m.flee <= 0 && this.doing !== 'sit' ? film.before(m.x, m.y, m.z, m.want === 0 ? 0.6 : 1.3) : null; if (s && m.want === 0) { const a = s.dz * s.fx - s.dx * s.fz, k = (a >= 0 ? 1 : -1) * 1.15 - a; m.goalX = m.x - s.fz * k; m.goalZ = m.z + s.fx * k; m.want = 0.9; this.change(m, m.walk, r.next()); }

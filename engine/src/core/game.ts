@@ -6,7 +6,7 @@ import { MODELS } from '../camera/models.ts';
 import { type Engine, type Eye, engineWith } from '../engine.ts';
 import { checkHub } from '../hub/spec.ts';
 import type { Input } from '../input/input.ts';
-import { actionsFor, SETS_HELP, wrongSets } from '../input/sets.ts';
+import { actionsFor, SETS_HELP, watched, wrongSets } from '../input/sets.ts';
 import { PARTS, type PartName } from '../parts.ts';
 import { Blind } from '../render/blind.ts';
 import { Far } from '../ui/far.ts';
@@ -30,9 +30,12 @@ import { plain, words } from './words.ts';
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
     title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
-    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function', hub: 'object?', challenges: 'any?', clips: 'any?',
+    controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', captions: 'boolean?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', ownPad: 'boolean?', tune: 'any?', choices: 'any?', about: 'any?', together: 'string?', build: 'function', update: 'function?', each: 'function?', show: 'function?', autopilot: 'function?', hub: 'object?', challenges: 'any?', clips: 'any?',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];
+  if (watched(s.controls)) {
+    for (const k of ['together', 'challenges'] as const) if (s[k] !== undefined) fail('game', `controls is 'none', so nobody plays, and there is \`${k}\``, `leave ${k} out of a scene that is only watched. If somebody does play, give him controls: 'walk', or whatever fits.`); s.autopilot ??= () => {};
+  } else if (!s.autopilot) fail('game', '"autopilot" is missing', "add autopilot(g, s, pad) { ... }: it plays the game on the title screen and in every test. Only a scene that is watched has none: controls: 'none'.");
   if (typeof s.camera === 'string') choose('game', 'camera', s.camera, MODELS);
   if (!/^\d{4}-\d\d-\d\d \d\d:\d\d$/.test(s.date!)) fail('game', `date is "${s.date}"`, "write it as '1994-10-21 23:48' (local time).");
   if (!s.title.trim()) fail('game', 'the title is empty', 'give the game a name.'); waysOf(s.together); checkTune(s.tune); checkChoices(s.choices); checkAbout(s.about);
@@ -256,14 +259,14 @@ export class GameRun implements Game {
   leave(who: PlayerPart): void { const run = this.root, s = run.seatOf(who, 'run.leave'); if (s.gone) return; s.gone = true; run.out(who, 'has left'); (who as Player).vanish(); }
   /** The session lets whoever is out watch the others. */
   onOut: ((s: Seat) => void) | null = null;
-  end(r: Ending): void {
+  end(r?: Ending): void {
     const run = this.root; if (run.over) return;
-    const judged = r?.winner !== undefined || r?.scores !== undefined, { winner, scores, ...o } = options('g.end', r as any, { won: judged ? 'boolean?' : 'boolean', title: 'string?', lines: 'array?', score: 'number?', winner: 'any?', scores: 'any?' }), several = run.seats.length > 1;
+    const judged = r?.winner !== undefined || r?.scores !== undefined, seen = watched(run.spec.controls), { winner, scores, ...o } = options('g.end', r as any, { won: judged || seen ? 'boolean?' : 'boolean', title: 'string?', lines: 'array?', score: 'number?', winner: 'any?', scores: 'any?' }), several = run.seats.length > 1;
     if (judged) {
       const won = run.winners(winner, scores); o.won ??= won.length > 0; if (several) o.title ??= run.play.how === 'co-op' ? undefined : victory(won); if (!several && scores) o.score ??= run.scored(scores, 0) ?? undefined;
       if (several) o.players = run.placed(won, scores);
     } else if (several) o.players = run.placed(o.won ? run.seats.filter((s) => s.out === null) : [], undefined);
-    if (o.title === undefined) delete o.title; run.over = o as Results;
+    if (seen) o.won ??= true; if (o.title === undefined) delete o.title; run.over = o as Results; // what is only watched ends well by coming to its end
     run.log(`END ${o.won ? 'won' : 'lost'}${o.title ? `: ${o.title}` : ''}${o.score !== undefined ? ` (score ${o.score})` : ''}${several && scores ? ` (${o.players.map((p: Placed) => `${p.name} ${p.score}`).join(', ')})` : ''}`);
   }
   private scored(scores: Ending['scores'], i: number): number | null { const v = scores instanceof Map ? scores.get(this.players[i]!) : (scores as readonly number[] | undefined)?.[i]; return typeof v === 'number' && Number.isFinite(v) ? v : null; }
