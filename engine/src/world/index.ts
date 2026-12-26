@@ -231,8 +231,13 @@ export class World implements WorldPart {
     return true;
   }
 
-  /** Is this place inside something solid, as in the house across the street that is only one closed block? Whatever one meets from there one meets from behind, wherever one looks. */
-  inside(p: Vector3): boolean { return AROUND.every((dir) => !!this.solidRay(p, dir, 1000) && this.back); }
+  /**
+   * Is this place inside something solid, as in the house across the street that is only one closed block? Whichever way one goes from there, one comes out of more things than one has gone into:
+   * other walls may reach into the block, but they are left again as well.
+   */
+  inside(p: Vector3): boolean {
+    return AROUND.every((dir) => { const at = p.clone(); for (let n = 0, out = 0; n < 16; n++) { const h = this.solidRay(at, dir, 1000); if (!h) return false; if ((out += this.back ? 1 : -1) > 0) return true; at.copy(h.point).addScaledVector(dir, 1e-3); } return false; });
+  }
 
   /** Is anything between two places that is solid and can move: a car, a door? */
   passing(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {

@@ -74,7 +74,7 @@ test('nobody looks for a way out of a house that is one closed block; out of a h
   // As the neighbours of a row stand there: blocks in one shape, their undersides at the height of the pavement, and under them the plain ground.
   const w = make(), corners: number[] = []; w.add(box(0, -0.94, 0, 90, 1, 90), { surface: 'dirt' }); w.add(box(0, -0.25, 10, 70, 0.5, 8), { surface: 'concrete' });
   for (const [x0, z0, x1, z1] of [[-28, -6, -2, 6], [2, -6, 28, 6], [-28, 14, 28, 26]] as const) { const b = new THREE.BoxGeometry(x1 - x0, 7, z1 - z0).toNonIndexed(); b.translate((x0 + x1) / 2, 3.5, (z0 + z1) / 2); corners.push(...b.attributes.position.array); }
-  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners), 3)); w.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial()));
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(corners), 3)); w.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial())); w.add(box(2.05, 1.3, 0, 0.3, 2.6, 11)); w.add(box(-2.05, 1.3, 0, 0.3, 2.6, 11)); // the walls of the house between them reach into both
   let rays = 0; const { meets, solidRay } = w as any; for (const [k, f] of Object.entries({ meets, solidRay })) (w as any)[k] = (...a: unknown[]) => { rays++; return f.apply(w, a); };
   for (const [x, z] of [[14.6, -1.2], [-10.9, -4.3]] as const) { rays = 0; const at = V(x, w.ground(x, z, 1.2).y, z); assert.ok(Math.abs(at.y + 0.44) < 1e-3, 'the ground under the block'); assert.deepEqual(w.path(at, V(-1, 0, 10)), []); assert.ok(rays < 200, `${rays} rays`); }
   assert.ok(w.path(V(-1, 0, 10), V(20, 0, 12)).length, 'on the pavement one gets along');
