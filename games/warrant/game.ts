@@ -111,7 +111,7 @@ export default game({
     // ---- the officer
     const begin = start === 'dark' ? landing : start ? stairs : g.demo ? [door.x, door.z + 1.6] as [number, number] : [door.x, door.z + 4.6] as [number, number];
     const two = g.players.length > 1;                       // a second officer, with a vest camera of his own
-    g.player.walk({ at: begin, facing: start === 'dark' ? 180 : start ? 0 : door, as: ['police_detective', 'police_patrol'], name: two ? 'Hardy' : 'You', voice: 'man_gravel', hits, speed: 1.6, run: 3.9, jump: false });
+    g.player.walk({ at: begin, facing: start === 'dark' ? 180 : start ? 0 : door, as: 'police_patrol', name: two ? 'Hardy' : 'You', voice: 'man_gravel', hits, speed: 1.6, run: 3.9, jump: false });
     if (two) g.as(g.players[1]!, () => g.player.walk({ at: g.player.position, facing: g.player.heading, name: 'Keane', voice: 'man_southern' }));
     g.cam.held('chest'); g.cam.stamp('bodycam', { corner: 'tr' }); g.cam.exposure = 0;
     for (const p of g.players) { p.weapons.give('pistol', { rounds: T.rounds, spare: T.rounds }); p.torch = { on: true, battery: 1, drain: 0 }; }
