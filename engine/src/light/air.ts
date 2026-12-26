@@ -188,7 +188,7 @@ export class AirVolume {
   private gpu: Gpu;
   constructor(gpu: Gpu, size: [number, number, number], build: (src: string) => string) {
     this.gpu = gpu; this.size = size;
-    this.vol = [0, 1].map((i) => gpu.device.createTexture({ label: 'air ' + i, size, dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING }));
+    this.vol = [0, 1].map((i) => gpu.own(gpu.device.createTexture({ label: 'air ' + i, size, dimension: '3d', format: 'rgba16float', usage: GPUTextureUsage.STORAGE_BINDING | GPUTextureUsage.TEXTURE_BINDING })));
     this.u = gpu.buffer('air', 32, GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST);
     this.samp = gpu.device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
     this.light = gpu.pass('air light', build(AIR_LIGHT(...size)));

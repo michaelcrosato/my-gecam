@@ -53,6 +53,8 @@ export interface FlashLight { at: Vector3; candela: Vector3 }
  * Everything soft that floats: one draw, sorted from far to near, lit by the traced light in the air. State lives in flat
  * arrays; a particle is an index that may move when others die.
  */
+/** Where an eye was when it was drawn for last: sparks are streaks as they go past it. */
+export interface Passing { last: Vector3; seen: boolean }
 export class Sprites {
   readonly mesh: Mesh;
   n = 0;
@@ -69,8 +71,7 @@ export class Sprites {
   private uFlash: any;
   private uCandela: any;
   private uPixel = uniform(0.002);
-  private last = new Vector3();
-  private seen = false;
+  private readonly passing: Passing = { last: new Vector3(), seen: false };
   /** Flames are as good as invisible in sunlight, but not on tape, whose highlights are pressed together: this much brighter. */
   daylight = 1;
   /** Drops what no longer fits instead of growing: the oldest puffs of a storm of them are not missed. */
@@ -181,11 +182,11 @@ export class Sprites {
     }
   }
 
-  /** Writes what the card draws, far things first. `eye` looks along its -Z; `shutter` is how long the picture is exposed. */
-  frame(eye: Vector3, turn: Quaternion, fovY: number, lines: number, shutter: number, dt: number): void {
+  /** Writes what the card draws, far things first. `eye` looks along its -Z; `shutter` is how long the picture is exposed; `was`: where this eye was a picture ago, if there are several. */
+  frame(eye: Vector3, turn: Quaternion, fovY: number, lines: number, shutter: number, dt: number, was: Passing = this.passing): void {
     const n = this.n, f = this.f, data = this.buffer.array as Float32Array, { key, order, bins } = this;
-    const mx = (eye.x - this.last.x) / Math.max(dt, 1e-3), my = (eye.y - this.last.y) / Math.max(dt, 1e-3), mz = (eye.z - this.last.z) / Math.max(dt, 1e-3), jump = !this.seen || mx * mx + my * my + mz * mz > 40000, cx = jump ? 0 : mx, cy = jump ? 0 : my, cz = jump ? 0 : mz;
-    this.last.copy(eye); this.seen = true;
+    const mx = (eye.x - was.last.x) / Math.max(dt, 1e-3), my = (eye.y - was.last.y) / Math.max(dt, 1e-3), mz = (eye.z - was.last.z) / Math.max(dt, 1e-3), jump = !was.seen || mx * mx + my * my + mz * mz > 40000, cx = jump ? 0 : mx, cy = jump ? 0 : my, cz = jump ? 0 : mz;
+    was.last.copy(eye); was.seen = true;
     const d = look.set(0, 0, -1).applyQuaternion(turn), dx = d.x, dy = d.y, dz = d.z, ex = eye.x, ey = eye.y, ez = eye.z, fade = this.fade, wide = this.wide, daylight = this.daylight;
     const [px, py, pz, vx, vy, vz, age, life, from, to, rot, , cover, red, green, blue, glows, cool, , , , , kind, cell, , floor, bounce] = f;
     bins.fill(0);

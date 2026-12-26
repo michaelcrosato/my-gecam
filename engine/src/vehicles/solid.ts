@@ -1,5 +1,6 @@
 import { BoxGeometry, Mesh, MeshBasicMaterial, Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../contract.ts';
+import { playersOf } from '../core/seats.ts';
 import type { Car } from './car.ts';
 
 const nothing = new MeshBasicMaterial(), shapes = new Map<string, BoxGeometry[]>();
@@ -16,12 +17,12 @@ export class Blocks {
   constructor(g: Game) { this.g = g; }
   private build(c: Car, moves: boolean): Object3D { const o = new Object3D(); o.name = 'vehicle block'; o.userData.vehicle = c; for (const b of boxesOf(c)) { const m = new Mesh(b, nothing); m.visible = false; m.userData.vehicle = c; m.userData.rays = false; o.add(m); } o.position.copy(c.object.position); o.quaternion.copy(c.object.quaternion); this.g.world.add(o, { solid: 'mesh', surface: 'metal', moves }); return o; }
   step(cars: readonly Car[]): void {
-    const made = (this.g as any).made as Map<string, any> | undefined, player = made?.get('player'), people = made?.get('people')?.all as { position: Vector3 }[] | undefined, onFoot = !!player && !player.vehicle; if (!onFoot && !people?.length) return;
+    const people = (this.g as any).made?.get('people')?.all as { position: Vector3 }[] | undefined, walk = playersOf(this.g).filter((p) => !p.vehicle); if (!walk.length && !people?.length) return;
     for (const [c, o] of this.still) if (c.gone || !c.body.asleep) { this.g.world.remove(o); this.still.delete(c); }
     for (const c of cars) if (c.body.asleep && !c.gone && !this.still.has(c)) this.still.set(c, this.build(c, false));
     if (this.n++ % 3 && this.pool.length === 0) return;
     // Moving ones: the few that are closest to somebody walking.
-    const close = (c: Car): boolean => { if (c.body.asleep || c.rail) return false; const near = (p: Vector3) => p.distanceToSquared(c.position) < 100; if (onFoot && near(player.position)) return true; if (people) for (const p of people) if (near(p.position)) return true; return false; };
+    const close = (c: Car): boolean => { if (c.body.asleep || c.rail) return false; const near = (p: Vector3) => p.distanceToSquared(c.position) < 100; if (walk.some((p) => near(p.position))) return true; if (people) for (const p of people) if (near(p.position)) return true; return false; };
     for (const p of this.pool) if (p.car && (p.car.gone || !close(p.car))) { this.g.world.remove(p.o); p.car = null; } this.pool = this.pool.filter((p) => p.car);
     for (const c of cars) { if (this.pool.length >= MOST) break; if (!this.pool.some((p) => p.car === c) && close(c)) this.pool.push({ o: this.build(c, true), car: c }); }
     for (const p of this.pool) if (p.o.position.distanceToSquared(p.car!.position) > 0.0025) { p.o.position.copy(p.car!.position); p.o.quaternion.copy(p.car!.object.quaternion); }

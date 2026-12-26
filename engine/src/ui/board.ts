@@ -48,7 +48,7 @@ export function chosen(rows: readonly BoardRow[], most = MOST_ROWS): BoardRow[] 
 }
 
 const pair = (v: string | [number, number]): string => (typeof v === 'string' ? v : `${v[0]}/${v[1]}`);
-export interface Room { /** Next free line on the left and on the right. */ left: number; right: number; /** The line the speed stands on and its right end, or null while there is no room for it. */ foot: number | null; end: number; /** The dark half of blinking. */ dark: boolean; /** Down to which line the running order may go: it shows as many rows as fit, or none. */ floor: number }
+export interface Room { /** Between which edges it stands. */ from: number; to: number; /** Next free line on the left and on the right. */ left: number; right: number; /** The line the speed stands on and its right end, or null while there is no room for it. */ foot: number | null; end: number; /** The dark half of blinking. */ dark: boolean; /** Down to which line the running order may go: it shows as many rows as fit, or none. */ floor: number }
 
 /** Draws it below what is there already on each side. Says which lines are free after that. */
 export function paintBoard(c: Ink, b: Board, look: BoardLook, room: Room): Placed {
@@ -66,10 +66,10 @@ export function speedWide(c: Ink, b: Board, look: BoardLook): number {
   const wide = look === 'race' ? fit(c, three, 'race', 62, 240).width + 84 : fit(c, three, 'network', 54, W, { track: 0.02 }).width + fit(c, u, 'network', 27, W, { track: 0.02 }).width + 12; c.restore(); return wide;
 }
 function paintRace(c: Ink, b: Board, rows: readonly BoardRow[], room: Room): Placed {
-  const x = 44, rowH = 30;
-  let y = room.left, z = room.right, from = x, to = W - x;
+  const x = room.from + 4, end = room.to - 4, rowH = 30;
+  let y = room.left, z = room.right, from = x, to = end;
   const tag = (label: string, value: string, right: boolean, at: number, color = '#f2c81e'): void => {
-    const own = isJapanese(value) ? 'gothic' : 'race', f = fit(c, value, own, 27, 200, { min: 20 }), l = 54 + (label.length > 3 ? 16 : 0), w = l + f.width + 26, left = right ? W - x - w : x;
+    const own = isJapanese(value) ? 'gothic' : 'race', f = fit(c, value, own, 27, 200, { min: 20 }), l = 54 + (label.length > 3 ? 16 : 0), w = l + f.width + 26, left = right ? end - w : x;
     c.fillStyle = '#0b0b0e'; slab(c, left, at, w, 34); c.fillStyle = color; slab(c, left, at, l, 34);
     c.fillStyle = '#0b0b0e'; c.textAlign = 'center'; fit(c, label, 'broadcast', 22, l - 10, { min: 19 }); c.save(); c.transform(1, 0, -0.2, 1, left + l / 2, at + 25); c.fillText(label, 0, 0); c.restore();
     c.textAlign = 'left'; fit(c, value, own, 27, 200, { min: 20 }); c.fillStyle = '#f2f2ee'; c.fillText(value, left + l + 9, at + 27);
@@ -106,8 +106,8 @@ function paintRace(c: Ink, b: Board, rows: readonly BoardRow[], room: Room): Pla
   }
   if (b.speed !== undefined && room.foot !== null) {
     // Car videos put the speed over the road in big slanted figures.
-    const { end } = room, [n, u] = speedOf(b, 'race'); fit(c, n, 'race', 62, 240); c.textAlign = 'right'; ringText(c, n, end - 72, room.foot, '#f4f4f0', [['#0a0a0a', 11]]);
-    fit(c, u, 'broadcast', 28, 90); c.save(); c.transform(1, 0, -0.2, 1, end, room.foot); ringText(c, u, 0, 0, '#f5d633', [['#0a0a0a', 8]]); c.restore();
+    const [n, u] = speedOf(b, 'race'); fit(c, n, 'race', 62, 240); c.textAlign = 'right'; ringText(c, n, room.end - 72, room.foot, '#f4f4f0', [['#0a0a0a', 11]]);
+    fit(c, u, 'broadcast', 28, 90); c.save(); c.transform(1, 0, -0.2, 1, room.end, room.foot); ringText(c, u, 0, 0, '#f5d633', [['#0a0a0a', 8]]); c.restore();
   }
   return { left: y, right: z, from, to };
 }

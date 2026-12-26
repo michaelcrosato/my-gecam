@@ -1,0 +1,21 @@
+/**
+ * The screen of a player who sits elsewhere, or whom the autopilot plays: nothing of it is drawn here. What the game tells him is kept in the order in which it came, for whoever carries
+ * it to him (`take`), and what he answers comes back through `answer`. Readings and boards are functions of the game: his own copy asks them itself.
+ */
+export class Far {
+  private told: [call: string, args: unknown[]][] = [];
+  private open: { value: string | null; done: boolean } | null = null;
+  constructor() { return new Proxy(this, { get: (t: any, k) => (k in t || typeof k === 'symbol' ? t[k] : HOLLOW.has(k) ? undefined : (...a: unknown[]) => t.tell_(k, a)) }); }
+  /** What he was told since the last time. Functions do not travel. */
+  take(): [call: string, args: unknown[]][] { const all = this.told; this.told = []; return all; }
+  /** Two hundred lines nobody has fetched are enough: nobody will. */
+  private tell_(call: string, args: unknown[]): { readonly done: boolean } { if (!args.some((x) => typeof x === 'function')) { this.told.push([call, args]); if (this.told.length > 200) this.told.shift(); } return { done: true }; }
+  ask(...a: unknown[]): { readonly done: boolean; readonly value: string | null } { this.tell_('ask', a); return (this.open = { value: null, done: false }); }
+  answer(id: string): boolean { const q = this.open; if (!q) return false; q.value = id; q.done = true; this.open = null; return true; }
+  /** The prompt of this moment comes and goes by itself on his side. */
+  offer(): void {}
+  readonly voice = 0;
+  room(): null { return null; }
+}
+/** Not calls of a game: what the engine looks for in any of its parts. */
+const HOLLOW = new Set<PropertyKey>(['step', 'frame', 'end', 'look', 'then', 'foes', 'reader', 'hud', 'taken']);

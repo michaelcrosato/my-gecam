@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, Object3D, PerspectiveCamera, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
+import { playersOf } from '../../core/seats.ts';
 import type { System } from '../../engine.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
 import { Brush, type Soft, SPRINGS } from './brush.ts';
@@ -154,8 +155,8 @@ export class Flora implements System {
     const e = camera.matrixWorld.elements, u = this.u, m = PV.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).elements;
     const plane = (k: number, a: number, s: number) => { const x = m[3] + s * m[a], y = m[7] + s * m[4 + a], z = m[11] + s * m[8 + a], w = m[15] + s * m[12 + a], l = Math.hypot(x, y, z) || 1; u.set([x / l, y / l, z / l, w / l], k * 4); };
     plane(0, 0, 1); plane(1, 0, -1); plane(2, 1, 1); plane(3, 1, -1);
-    // A long lens sees far things as if they were near.
-    u.set([e[12], e[13], e[14], Math.tan((camera.fov * Math.PI) / 360) / 0.5, -e[8], -e[9], -e[10], this.reach], 16);
+    // A long lens sees far things as if they were near. What counts is how much a line of the picture takes in: an upright one has more of them.
+    u.set([e[12], e[13], e[14], (Math.tan((camera.fov * Math.PI) / 360) / 0.5) * (480 / (camera.userData.lines ?? 480)), -e[8], -e[9], -e[10], this.reach], 16);
     new Uint32Array(u.buffer).set([this.counts.stands, this.counts.bins, this.counts.draws, 0], 24);
     const d = this.g.engine.device, enc = d.createCommandEncoder({ label: 'plants' });
     d.queue.writeBuffer(this.res.view, 0, u);
@@ -191,6 +192,11 @@ export class Flora implements System {
   end(): void { this.brush?.end(); this.brush = null; for (const b of Object.values(this.res)) b.destroy(); for (const m of this.meshes) m.geometry.dispose(); this.meshes.length = 0; this.root.clear(); this.root.removeFromParent(); this.off(); this.owned.clear(); this.res = {}; this.pass = this.springs = null; }
 }
 const PV = new Matrix4();
+/** On a divided screen, before each camera draws: from this one leaves keep clear, as long as it is carried by somebody on foot (`carried`). Where it was a picture ago each camera remembers. */
+export function clearOf(camera: object, at: Vector3, carried: boolean): void { let was = lenses.get(camera); if (!was) lenses.set(camera, (was = new Vector3(0, -1e6, 0))); lens.before.value.copy(was); if (carried) lens.now.value.copy(at); else lens.now.value.set(0, -1e6, 0); was.copy(lens.now.value); }
+const lenses = new WeakMap<object, Vector3>();
+/** Does one of those who play carry this lens about on foot? */
+export const carried = (g: Game, eye: Vector3): boolean => playersOf(g).some((p) => !p.vehicle && p.head.distanceTo(eye) < 0.8);
 /** The lens of a player on foot, now and one picture ago: no leaf comes closer to it than half a metre. Far below when there is none. */
 const lens = { now: uniform(new Vector3(0, -1e6, 0)), before: uniform(new Vector3(0, -1e6, 0)), stamp: -1 };
 /** Feet of the player and of whoever else is nearest: dense grass, which has no springs, parts round them. */

@@ -3,8 +3,9 @@
  *   dof -> blur (shutter) -> glare (lens scatter) -> expose (lens geometry, iris) -> columns (CCD smear)
  *   -> electronics (sensor noise, white balance, knee, gamma) -> field (interlace, detail circuit, burned-in text)
  *   -> tape (time base, FM luma, colour-under chroma, dropouts) -> playback (comb filter, deinterlace) -> present
- * Film replaces electronics/field/tape with `film`.
+ * Film replaces electronics/field/tape with `film`. Faces are hidden in `field`, on film before it is developed: see faces.ts.
  */
+import { COVERED } from './faces.ts';
 
 export const NOISE = /* wgsl */ `
 fn pcg3(p: vec3u) -> vec3u {
@@ -220,20 +221,22 @@ export const COLUMNS = /* wgsl */ `
 }`;
 
 /**
- * Light meter: 32x24 cells reduced on the CPU by the camera's own exposure, white-balance and focus loops.
+ * Light meter: 32x24 cells reduced on the CPU by the camera's own exposure, white-balance and focus loops. They cover the part of the photo that begins at `at`, `cell` samples each.
  * Each cell is two vec4: mean RGB (exposed) and sharpness; then mean 1/distance, nearest 1/distance, share of blown pixels, share of black ones.
  */
-export const METER = /* wgsl */ `
-@group(0) @binding(0) var photo: texture_2d<f32>;
-@group(0) @binding(1) var<storage, read_write> cells: array<vec4f>;
-@group(0) @binding(2) var motion: texture_2d<f32>;
+export const METER = (u: string) => /* wgsl */ `
+${u}
+@group(0) @binding(0) var<uniform> U: MeterU;
+@group(0) @binding(1) var photo: texture_2d<f32>;
+@group(0) @binding(2) var<storage, read_write> cells: array<vec4f>;
+@group(0) @binding(3) var motion: texture_2d<f32>;
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   if (id.x >= 32u || id.y >= 24u) { return; }
-  let cell = textureDimensions(photo) / vec2u(32u, 24u);
+  let cell = vec2u(U.cell); let first = vec2u(U.at) + id.xy * cell;
   let zs = vec2f(textureDimensions(motion)) / vec2f(textureDimensions(photo));
   var s = vec3f(0.0); var e = 0.0; var n = 0.0; var iz = 0.0; var near = 0.0; var hot = 0.0; var black = 0.0;
   for (var y = 1u; y < cell.y; y += 3u) { for (var x = 1u; x < cell.x; x += 2u) {
-    let p = id.xy * cell + vec2u(x, y);
+    let p = first + vec2u(x, y);
     let c = min(textureLoad(photo, p, 0).rgb, vec3f(6.0)); let d = min(textureLoad(photo, vec2u(p.x - 1u, p.y), 0).rgb, vec3f(6.0));
     let i = 1.0 / max(textureLoad(motion, vec2u(vec2f(p) * zs), 0).w, 0.05);
     let l = dot(c, vec3f(0.3, 0.59, 0.11));
@@ -305,7 +308,10 @@ ${u}
 @group(0) @binding(2) var titles: texture_2d<f32>;
 @group(0) @binding(3) var dst: texture_storage_2d<rgba16float, write>;
 @group(0) @binding(4) var inset: texture_2d<f32>;
+@group(0) @binding(5) var<uniform> F: Windows;
+@group(0) @binding(6) var<storage, read> level: array<f32>;
 ${YUV}
+${COVERED('video', 'toYuv(vec3f(0.41, 0.47, 0.59))')}
 fn row(x: i32, j: i32) -> vec3f {
   let size = vec2i(textureDimensions(video));
   let r = clamp(2 * j + i32(U.parity), 0, size.y - 1); let q = clamp(x, 0, size.x - 1);
@@ -320,10 +326,11 @@ fn core(d: f32) -> f32 { return sign(d) * min(max(abs(d) - U.coring, 0.0), U.det
   let h = c.x - 0.5 * (row(x - k, j).x + row(x + k, j).x);
   let v = c.x - 0.5 * (row(x, j - 1).x + row(x, j + 1).x);
   c.x = clamp(c.x + core(h) * U.detailH + core(v) * U.detailV, 0.0, U.whiteClip);
+  c = hidden(vec2f(f32(x) + 0.5, f32(2 * j + i32(U.parity)) + 0.5), c); // faces that television would not show
   // Second picture, mixed in before the tape: a white line round it, slightly soft like any wipe generator's.
   let uv = vec2f(f32(x) + 0.5, f32(2 * j + i32(U.parity)) + 0.5) / vec2f(textureDimensions(video));
   if (U.inset.z > U.inset.x) {
-    let q = (uv - U.inset.xy) / (U.inset.zw - U.inset.xy); let e = min(min(q.x, 1.0 - q.x) * (U.inset.z - U.inset.x) * 1.3333, min(q.y, 1.0 - q.y) * (U.inset.w - U.inset.y));
+    let q = (uv - U.inset.xy) / (U.inset.zw - U.inset.xy); let e = min(min(q.x, 1.0 - q.x) * (U.inset.z - U.inset.x) * U.shape, min(q.y, 1.0 - q.y) * (U.inset.w - U.inset.y));
     if (e > 0.0) { let n = vec2i(q * vec2f(textureDimensions(inset))); c = toYuv(textureLoad(inset, n, 0).rgb); if (U.border > 0.5) { c = mix(vec3f(0.86, 0.0, 0.0), c, smoothstep(0.004, 0.0075, e)); } }
   }
   let t = textureLoad(titles, vec2i(x, clamp(2 * j + i32(U.parity), 0, i32(textureDimensions(titles).y) - 1)), 0);
@@ -341,17 +348,17 @@ ${u}
 @group(0) @binding(1) var field: texture_2d<f32>;
 @group(0) @binding(2) var dst: texture_storage_2d<rgba16float, write>;
 ${NOISE}
-fn pick(x: f32, l: i32) -> vec3f {
+fn pick(at: f32, l: i32) -> vec3f {
   let w = f32(textureDimensions(field).x);
-  if (x < U.blankL || x > w - U.blankR) { return vec3f(0.0); }
-  let e = min(smoothstep(U.blankL, U.blankL + 3.0, x), 1.0 - smoothstep(w - U.blankR - 3.0, w - U.blankR, x));
-  let i = floor(x); let a = i32(i);
+  if (at < U.blankL || at > w - U.blankR) { return vec3f(0.0); }
+  let e = min(smoothstep(U.blankL, U.blankL + 3.0, at), 1.0 - smoothstep(w - U.blankR - 3.0, w - U.blankR, at));
+  let x = clamp(at, 0.0, w - 1.0); let i = floor(x); let a = i32(i);
   return mix(textureLoad(field, vec2i(a, l), 0).xyz, textureLoad(field, vec2i(min(a + 1, i32(w) - 1), l), 0).xyz, x - i) * e;
 }
 @compute @workgroup_size(1) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = vec2i(textureDimensions(field)); let l = i32(id.x);
   if (l >= size.y) { return; }
-  let f = i32(U.frame); let L = f32(f % 100000) * 262.5 + f32(l);
+  let f = i32(U.frame); let L = f32(f % 100000) * U.perField + f32(l);
   // Time base: slow wander, medium wobble, line jitter, bent top, torn bottom where the heads change over.
   var tb = U.wander * wave(L / 190.0, 3) + U.wobble * wave(L / 23.0, 5) + U.jitter * gauss2(l, f, 9).x;
   tb += U.bend * exp(-f32(l) / 9.0) * (0.6 + 0.4 * wave(f32(f) / 7.0, 11));
@@ -480,15 +487,15 @@ fn curve(e: vec3f) -> vec3f { // S-shaped film-to-screen response in log exposur
   if (U.mono > 0.5) { n = vec3f(n.x); } else { n = mix(vec3f(n.x), n, 0.55); }
   let l = dot(d, vec3f(0.33));
   d += n * U.grain * (0.25 + 3.0 * l * (1.0 - l));
-  // Dirt.
-  let q = vec2f(id.xy) / S.y;
+  // Dirt: as large as it is beside a line, whatever the shape of the picture, and more of it on more film.
+  let q = vec2f(id.xy) / 480.0;
   for (var k = 0; k < 3; k++) {
     let r = rnd3(f, k, 71); let r2 = rnd3(f, k, 72);
-    if (r.z < U.dust) { let c = vec2f(r.x * S.x / S.y, r.y); let o = q - c; let a = r2.x * 6.28; let o2 = vec2f(o.x * cos(a) + o.y * sin(a), (o.y * cos(a) - o.x * sin(a)) * (1.0 + 3.0 * r2.y)); d = mix(d, vec3f(U.white * step(0.35, r2.z)), smoothstep(0.006 * (0.4 + r2.y), 0.002, length(o2))); }
+    if (r.z < U.dust * U.area) { let c = r.xy * S / 480.0; let o = q - c; let a = r2.x * 6.28; let o2 = vec2f(o.x * cos(a) + o.y * sin(a), (o.y * cos(a) - o.x * sin(a)) * (1.0 + 3.0 * r2.y)); d = mix(d, vec3f(U.white * step(0.35, r2.z)), smoothstep(0.006 * (0.4 + r2.y), 0.002, length(o2))); }
   }
   let sx = 0.5 + 0.48 * wave(U.time * 0.05, 83) + 0.002 * wave(U.time * 9.0, 85);
   let scr = step(0.55, wave(U.time * 0.35, 87)) * U.scratch;
-  d += scr * smoothstep(0.0014, 0.0004, abs(q.x * S.y / S.x - sx)) * (0.5 + 0.5 * wave(q.y * 7.0 + f32(f) * 3.0, 89));
+  d += scr * smoothstep(0.0014, 0.0004, abs(q.x * 480.0 / S.x - sx) * (S.x / 720.0)) * (0.5 + 0.5 * wave(q.y * 7.0 + f32(f) * 3.0, 89));
   // Gate: soft rounded edge of the aperture plate.
   let m = min(vec2f(id.xy) + 0.5, S - vec2f(id.xy) - 0.5); let ed = smoothstep(U.gate - 2.0, U.gate + 2.5, min(m.x + weave.x, m.y + weave.y));
   d = mix(vec3f(0.012), d, ed);
@@ -570,7 +577,7 @@ fn edge(c: vec3f, p: vec2i, k: i32, d: vec2i) -> vec3f { // k: position within t
   textureStore(picture, p, vec4f(clamp(toRgb(o), vec3f(0.0), vec3f(1.0)), 1.0));
 }`;
 
-/** To the canvas: soft bicubic enlargement, black around the 4:3 picture. */
+/** To the canvas: soft bicubic enlargement. */
 export const PRESENT = /* wgsl */ `
 struct P { rect: vec4f, size: vec2f, fade: f32, pad: f32 }
 @group(0) @binding(0) var<uniform> U: P;

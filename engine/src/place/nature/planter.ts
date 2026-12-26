@@ -1,9 +1,9 @@
-import { Group, Matrix4, type Object3D } from 'three/webgpu';
+import { Group, Matrix4, type Object3D, type Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
 import type { Random } from '../../core/random.ts';
 import { barrier, pieces } from './edge.ts';
 import { FENCE, type FenceKind, fenceKinds, gate, panel } from './fences.ts';
-import type { Flora, Kind } from './flora.ts';
+import { carried, clearOf, type Flora, type Kind } from './flora.ts';
 import type { P2 } from './ground.ts';
 import { Mold } from './mold.ts';
 import type { Palette } from './palette.ts';
@@ -94,5 +94,7 @@ export abstract class Planter {
   }
   /** Once per picture. */
   protected frame(dt: number): void { this.flora?.frame(dt); for (const s of this.shade) s.look(this.g.cam.position); }
+  /** Before each camera of a divided screen draws. */
+  protected through(view: object, eye: Vector3): void { if (this.flora) clearOf(view, eye, carried(this.g, eye)); for (const s of this.shade) s.look(eye); }
   protected end(): void { this.flora?.end(); this.pictures?.dispose(); this.pictures = null; this.shade.length = 0; }
 }

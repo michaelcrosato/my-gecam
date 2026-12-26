@@ -75,6 +75,9 @@
    "man_russian.scared.1sork2za6t": "man_russian.scared.1sork2za6t.opus",
    "man_russian.scared.ga5faxmof": "man_russian.scared.ga5faxmof.opus",
    "man_russian.scared.ts31au8ny": "man_russian.scared.ts31au8ny.opus",
+   "man_southern.loud.10p986xoa5": "man_southern.loud.10p986xoa5.opus",
+   "man_southern.loud.17jwft82s6": "man_southern.loud.17jwft82s6.opus",
+   "man_southern.loud.1otfuaw8l4": "man_southern.loud.1otfuaw8l4.opus",
    "man_southern.loud.1t8azstr1z": "man_southern.loud.1t8azstr1z.opus",
    "man_southern.loud.cv7gd4tyu": "man_southern.loud.cv7gd4tyu.opus",
    "man_southern.scared.134cmyt6g3": "man_southern.scared.134cmyt6g3.opus",
@@ -553,6 +556,24 @@
     "text": "I didn't do anything!",
     "seconds": 1.28
    },
+   "man_southern.loud.10p986xoa5": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Clear!",
+    "seconds": 0.61
+   },
+   "man_southern.loud.17jwft82s6": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Police! Don't move!",
+    "seconds": 1.65
+   },
+   "man_southern.loud.1otfuaw8l4": {
+    "voice": "man_southern",
+    "how": "loud",
+    "text": "Drop it!",
+    "seconds": 0.57
+   },
    "man_southern.loud.1t8azstr1z": {
     "voice": "man_southern",
     "how": "loud",
@@ -865,7 +886,7 @@
     "seconds": 1.28
    }
   },
-  "bytes": 557977,
+  "bytes": 566947,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

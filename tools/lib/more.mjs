@@ -1,6 +1,6 @@
 // The less frequent commands: new, look, build, test.
 import fs from 'node:fs'; import os from 'node:os'; import path from 'node:path'; import { spawn } from 'node:child_process';
-import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { packHtml } from './pack.mjs';
+import { bundle, entryOf } from './bundle.mjs'; import { fileOf, kitsFor, loadIndex, mayHappen, mentioned, ROOT, search, withNeeds } from './library.mjs'; import { headOf, licences, offerOf } from './head.mjs'; import { packHtml } from './pack.mjs'; import { tryChallenges, tryScenes } from './trials.mjs';
 const kb = (n) => (n > 1e6 ? `${(n / 1e6).toFixed(1)} MB` : `${Math.round(n / 1e3)} kB`);
 const titleOf = (dir) => /title:\s*(['"`])((?:\\.|(?!\1).)*)\1/.exec(fs.readFileSync(entryOf(dir), 'utf8'))?.[2] ?? path.basename(dir);
 
@@ -14,39 +14,52 @@ async function make(c) {
 }
 
 /**
- * Plays the game once from beginning to end, and a moment from each of its checkpoints, to learn which library things and engine parts it uses.
- * `run` is how that ended: { over, time, where }.
+ * Plays the game once from beginning to end, and a moment from each of its checkpoints, challenges and scenes, to learn which library things and engine parts it uses.
+ * `run` is how that ended: { over, time, where }; `facts` what the run says about the game to 52in1 (engine/src/hub/offer.ts).
  */
 async function survey(s, seconds) {
-  await s.call('begin', true); let run, was; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); } while (!run.over && run.time < seconds && run.time > was);
-  const parts = new Set(run.parts); let last = run;
-  for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); last = await s.call('advance', 2, 0.1); last.parts.forEach((p) => parts.add(p)); }
-  return { run, parts, used: last.used, open: last.open };
+  await s.call('begin', true); let run, was, looks = 0, filmed = 0, rides = false; do { was = run?.time ?? -1; run = await s.call('advance', 15, run ? 0 : 0.1); looks++; filmed += run.filmed; rides ||= run.rides; } while (!run.over && run.time < seconds && run.time > was);
+  const parts = new Set(run.parts), asked = new Set(run.asked), extras = new Set(run.extras), spec = await s.call('spec'); let last = run; const visit = async (t) => { last = await s.call('advance', t, 0.1); last.parts.forEach((p) => parts.add(p)); last.asked.forEach((a) => asked.add(a)); last.extras.forEach((e) => extras.add(e)); };
+  for (const { data } of new Map(run.points.map((p) => [p.name + JSON.stringify(p.data), p])).values()) { await s.call('resume', data, run.seed); await visit(2); }
+  // With several there are more people and other prompts in the world: the first two minutes of each way to play together.
+  for (const way of await s.call('ways')) { await s.call('sit', way); await s.call('begin', true); for (let t = -1; ; t = last.time) { await visit(15); if (last.over || last.time >= 120 || last.time <= t) break; } }
+  await s.call('sit', null);
+  for (const challenge of Object.keys(spec.challenges ?? {})) { await s.call('begin', true, null, false, { challenge }); await visit(5); }
+  const { scenes, notes } = await tryScenes(s, spec, run.points); await visit(0.1);
+  return { run, parts, used: last.used, open: last.open, spec, scenes, notes, facts: { parts: [...parts], asked: [...asked], extras: [...extras], seconds: run.over ? run.time : null, outside: filmed / looks, rides } };
 }
-/** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. */
-async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
+/** Whose body the others wear in a ghost race where the player has none, and what they hold in front of their faces: everybody films. */
+const LENDS = 'man_grey_jacket', FILMS = 'camcorder', onFoot = (spec) => [spec.controls].flat().some((g) => ['walk', 'shooter', 'camera'].includes(g));
+/** Packs what the game uses and what it may still need: whole kits for places that differ from run to run, the noises of ground nobody walked on. `who`: --model, --effort, --harness. */
+async function buildGame(dir, { stage, seconds = 900, say = () => {}, who = {} }) {
   const { prepareVoices } = await import('./voices.mjs'); await prepareVoices(dir, { stage, say });
   const items = loadIndex(dir), s = await stage(dir); let seen;
   try { seen = await survey(s, seconds); } finally { await s.close(); }
-  const { parts, run } = seen, named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
+  const { parts, run, spec, scenes } = seen, offer = { ...offerOf(spec, seen.facts), clips: scenes.map((t) => t.name) }, named = mentioned(dir, items), place = (id) => id.startsWith('place:'), kit = (id) => [...withNeeds(new Set([id]), items)];
   /** 'place:street:suburb' is a kit of g.place.street. */
   const of = (id) => id.split(':').slice(0, 2).join(':'), open = seen.open.filter((id) => items[of(id)]);
   // A place with a seed of its own is the same for ever: what the run used is what it needs, and the noises its doors may still make.
   // One without takes the kits its calls may need: the test run noted some, the source names the others. A place nobody came to yet takes all it can be.
   const built = [...parts].filter((id) => place(id) && items[id]), kits = new Map(built.map((id) => [id, kitsFor(dir, items, id.slice(6), open.filter((k) => of(k) === id))]));
   const whole = [...new Set([...[...named].filter((id) => place(id) && items[id] && !parts.has(id)), ...built.flatMap((id) => [...kits.get(id)])])], fixed = built.filter((id) => !kits.get(id).size);
-  const wanted = [...seen.used, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts)], ids = [...withNeeds(new Set(wanted), items)].filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
+  // In a ghost race others walk about in this world, and one of them may have a body that nobody here has.
+  const adult = (id) => items[id]?.kind === 'person' && !items[id].data?.child && !items[id].data?.fur && !/creature/.test(id), others = offer.modes.includes('ghost') && onFoot(spec) ? [...(spec.hub?.as ? [spec.hub.as] : [...seen.used, ...named].some(adult) ? [] : [LENDS]), FILMS] : []; if (spec.hub?.as && !adult(spec.hub.as)) throw new Error(`hub.as is "${spec.hub.as}", and that is no grown person of the library.\n  Fix: ./gecam find man --kind person`); if (others.length) parts.add('people');
+  const wanted = [...seen.used, ...others, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts)], ids = [...withNeeds(new Set(wanted), items)].filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
   // A kit that has trees in it needs the code that plants them, even if the test run came by none.
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
-  for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
+  // Whoever is made of blobs needs nothing of the model he was made from.
+  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
-  const html = packHtml({ title: titleOf(dir), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
+  files['licences.txt'] = licences(); files['scenes.json'] = JSON.stringify(scenes);
+  const html = packHtml({ ...headOf(offer, who), main: code, files }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
   const big = [...new Set(whole.filter((id) => new Set(kit(id)).size > 100).map((id) => `g.place.${of(id).slice(6)}`))];
   if (html.length > 30e6 && big.length) say(`(${big.join(' and ')} differ${big.length > 1 ? '' : 's'} from run to run, so everything ${big.length > 1 ? 'they' : 'it'} may ever need is inside. With a seed, such as { seed: 'maple' }, only what is there would be.)`);
-  return { html, run };
+  return { html, run, offer, spec, notes: seen.notes };
 }
+/** Who wrote this build: 52in1 names him with the game. */
+const author = (c) => Object.fromEntries(['model', 'effort', 'harness'].map((k) => [k, typeof c.flags[k] === 'string' ? c.flags[k] : '']));
 async function build(c) {
-  const dir = c.gameDir(), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t) }), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html'));
+  const dir = c.gameDir(), { html } = await buildGame(dir, { stage: c.stage, seconds: c.num('seconds', 900), say: (t) => console.log(t), who: author(c) }), out = path.resolve(c.flags.out ?? path.join(dir, 'game.html'));
   fs.writeFileSync(out, html); console.log(`${c.rel(out)}  ${kb(html.length)}`);
 }
 
@@ -54,7 +67,7 @@ async function build(c) {
 async function testGame(c, dir) {
   const { launch } = await import('./chrome.mjs'), lines = []; let bad = 0;
   const check = (ok, what, fix) => { lines.push(`${ok ? 'ok  ' : 'FAIL'}  ${what}${ok ? '' : `\n      Fix: ${fix}`}`); if (!ok) bad++; };
-  const file = path.join(dir, 'game.html'), { html: packed, run } = await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); } }); fs.writeFileSync(file, packed);
+  const file = path.join(dir, 'game.html'), { html: packed, run, offer, spec, notes } = await buildGame(dir, { stage: c.stage, say: (t) => { if (/^voices|Fix:|murmur|^\(/.test(t)) console.log(t); } }); fs.writeFileSync(file, packed);
   const { takeSlot, running } = await import('./queue.mjs'), free = await takeSlot(), b = await launch({ gpu: c.flags.soft ? 'swiftshader' : undefined, timeout: 240000 }), slow = !b.gpu.hardware, wait = (ms) => new Promise((r) => setTimeout(r, ms));
   try {
     const p = await b.newPage({ width: 1280, height: 720 }), net = []; await p.send('Network.enable'); p.on('Network.requestWillBeSent', (e) => { if (/^https?:/.test(e.request.url)) net.push(e.request.url); });
@@ -82,21 +95,30 @@ async function testGame(c, dir) {
     }
     if (up) { const lost = await p.eval(() => __gecamSession.screens?.lostOnPhones ?? []); check(!lost.length, 'every control has its place on a phone', `nobody can reach ${lost.map((n) => `"${n}"`).join(', ')} there: one own axis gets the rocker (where the genre has none of its own), own buttons get a button. Make the others buttons ('more', 'less'), or give phones another way: if (g.input.device === 'touch') ...`); }
     if (up) {
-      // The finished file plays the runs its title screen will show: other seeds than `play`, and only with what was packed.
-      const demos = await p.evalWith({ timeout: 600000 }, async () => {
+      // The finished file plays the scenes of its title screen, and whole runs with other seeds than `play`: only with what was packed.
+      const demos = await p.evalWith({ timeout: 900000 }, async () => {
         const s = __gecamSession, out = []; s.stop(); s.replays = false; await new Promise((r) => setTimeout(r, 200));
+        for (const take of s.screens.reel.takes) {
+          const r = { clip: take.name, seed: take.seed, time: 0 }; out.push(r);
+          try { s.asPlayer = false; s.screens.reel.want = take; await s.begin(true); const from = s.run.time; for (let n = 1; !s.run.over && s.run.time - from < take.seconds; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } r.time = s.run.time - from; } catch (e) { r.error = String(e?.message ?? e); return out; }
+        }
         for (const seed of [1, 2, 3]) {
-          const t0 = performance.now(), r = { seed, time: 0 }; out.push(r);
+          const t0 = performance.now(), r = { seed, time: 0 }; out.push(r); s.asPlayer = true; s.scene = null;
           try { await s.begin(true, seed); for (let n = 1; !s.run.over && s.run.time < 900 && performance.now() - t0 < 60000; n++) { s.step(); if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 600 === 0) await new Promise((x) => setTimeout(x)); } } catch (e) { r.error = String(e?.message ?? e); }
           r.time = s.run.time; if (r.error) break;
         }
         return out;
-      }), wrong = demos.find((d) => d.error);
-      check(!wrong, `the title screen's demos run through (${demos.length} of them)`, wrong ? `seed ${wrong.seed}, ${wrong.time.toFixed(0)} s into the run, where g.demo is true: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
+      }), wrong = demos.find((d) => d.error), scenes = demos.filter((d) => d.clip);
+      check(!wrong, `the finished file plays through: ${scenes.length} scene${scenes.length > 1 ? 's' : ''} of its title (${scenes.map((d) => d.clip).join(', ')}) and ${demos.length - scenes.length} whole runs`, wrong ? `${wrong.clip ? `the scene "${wrong.clip}", where g.demo and g.cheat are true` : `a run with seed ${wrong.seed}`}, ${wrong.time.toFixed(0)} s after it began: ${wrong.error.split('\n').slice(0, 2).join(' ')}` : '');
     }
     check(!p.errors.length, 'no errors', p.errors[0]?.text.split('\n').slice(0, 3).join(' '));
   } finally { await b.close(); free(); }
   check(!!run.over, run.over ? `the autopilot finishes a run: ${run.over.won ? 'won' : 'lost'} after ${run.time.toFixed(0)} s` : 'the autopilot finishes a run', `after 15 minutes the game had not ended. ${(run.where ?? []).join('; ')}. The way there in pictures: ./gecam play ${c.rel(dir)} --seconds 900`);
+  if (Object.keys(spec.challenges ?? {}).length) { const s = await c.stage(dir); try { for (const r of await tryChallenges(s, spec)) check(r.ok, r.what, r.fix.replaceAll('<game>', c.rel(dir))); } finally { await s.close(); } }
+  // What its page says to 52in1 has to be right in any case; what it does not say yet is only told.
+  const { checkPage } = await import('../hub/catalogue-check.mjs'), page = checkPage(packed), wrongs = page.problems.filter((x) => x.level === 'error' && !/hub:(model|effort|harness)/.test(x.text)); check(!wrongs.length, "its page has everything 52in1 reads: the wall, sessions, languages", wrongs.map((x) => x.text).join('; '));
+  const wishes = [...offer.notes, ...notes.map((n) => `${n.what}: ${n.fix}`), ...(run.over && run.over.score !== undefined && !run.standing ? ['it counts points at the end and says nothing about them before: call g.standing(points so far, \'points\') in update, or whoever runs out of time cannot be compared with whoever has won.'] : []), ...(!run.standing && run.over?.score === undefined ? [`it never says how the player stands, so 52in1 compares ${{ fly: 'kilometres', drive: 'kilometres', shooter: 'seconds', camera: 'seconds' }[[spec.controls].flat()[0]] ?? 'metres from the start'}: call g.standing(number, 'what it counts') in update for something better.`] : []), ...(spec.clips ? [] : ['its title shows the beginning and what comes after each checkpoint: name the scenes worth seeing as clips: { \'the stairs\': { seconds: 14, from: ... } }.']), ...(spec.challenges ? [] : ['it has no challenges, stretches of play with a goal, which 52in1 deals alone and at game nights: add five moments of up to 15 s, or one longer one, below build: challenges: { battery: { kind: \'moment\', seconds: 12, verb: \'find\', goal: \'Find the battery\', target: 1, watch: (g, s) => s.found } }.'])];
+  if (wishes.length) lines.push(`For 52in1, where friends play it together (./gecam help hub), it already does without this:\n${wishes.map((w) => `  - ${w}`).join('\n')}`);
   console.log(lines.join('\n')); console.log(bad ? `${bad} problem${bad > 1 ? 's' : ''}.` : `Ready to ship: ${c.rel(file)}\n(Nothing is broken. Whether it looks right, is fair and is good to play, this cannot tell: ./gecam play ${c.rel(dir)}, the same with --runs 10, and by hand with ./gecam keys ${c.rel(dir)}.)`); if (bad) process.exitCode = 1;
 }
 const html = (f) => fs.statSync(f).size;
@@ -135,26 +157,26 @@ async function look(c) {
 
 /** Lets the autopilot play the game to its end, in the page a player gets but without pictures, as somebody who counts. The results come up by themselves; returns what stands on them, or null if the end was too far. */
 const toTheEnd = (p, seconds) => p.evalWith({ timeout: seconds * 1000 + 60000 }, async (ms) => {
-  const s = __gecamSession, wait = (n) => new Promise((r) => setTimeout(r, n)); s.stop(); await wait(100); s.asPlayer = true; await s.begin(true, 1);
+  const s = __gecamSession, wait = (n) => new Promise((r) => setTimeout(r, n)); s.stop(); await wait(100); s.asPlayer = true; s.scene = null; await s.begin(true, 1);
   let lines = 0, news = 0, ended = 0; for (let n = 1, t0 = performance.now(); s.phase !== 'over' && performance.now() - t0 < ms && s.run.time - news < 150; n++) { s.step(); if (!ended && s.run.over) ended = s.run.time; if (s.engine.due) s.engine.pictureDebt -= 1; if (n % 240) continue; if (s.run.journal.length !== lines) { lines = s.run.journal.length; news = s.run.time; } await wait(0); } // where nothing happens for so long nothing will
   s.asPlayer = false; const r = s.phase === 'over' ? { ...s.result, time: ended } : null; if (r) s.loop(); return r;
 }, seconds * 1000);
 /** The screens around the game as a player sees them: title, play, pause, results. */
 async function screens(c) {
-  const dir = c.gameDir(), phone = !!c.flags.phone, sizes = phone ? [[844, 390], [390, 844]] : [[1280, 720]], wait = (ms) => new Promise((r) => setTimeout(r, ms)), list = []; let end;
-  for (const [width, height] of sizes) {
-    const s = await c.stage(dir, { page: true, width, height, mobile: phone }), p = s.page, snap = async () => { const bad = s.problem(); if (bad) throw bad; list.push({ png: await p.screenshot(undefined, { source: 'page' }) }); };
+  const dir = c.gameDir(), own = c.size(), sizes = own.width ? [[own.width, own.height, !!c.flags.phone]] : c.flags.phone ? [[844, 390, true], [390, 844, true]] : [[1280, 720, false], [390, 844, true]], wait = (ms) => new Promise((r) => setTimeout(r, ms)), files = []; let end;
+  for (const [width, height, phone] of sizes) {
+    const list = [], s = await c.stage(dir, { page: true, width, height, mobile: phone }), p = s.page, snap = async () => { const bad = s.problem(); if (bad) throw bad; list.push({ png: await p.screenshot(undefined, { source: 'page' }) }); };
     try {
       await wait(3000); await snap();
       if (phone) { await p.touch([{ x: width / 2, y: height / 2, id: 1 }]); await p.touch([]); await wait(400); }
       await p.eval(() => { const x = __gecamSession; if (x.phase === 'title') return x.begin(false); }); await wait(3500); await snap();
       await p.eval(() => __gecamSession.pause(true)); await wait(900); await snap();
-      if (end === undefined) { end = await toTheEnd(p, 120); if (end) { await wait(1800); await snap(); continue; } }
-      await p.eval(async (r) => { const s = __gecamSession; s.stop(); await new Promise((r) => setTimeout(r, 100)); await s.begin(false); s.loop(); s.run.end(r); }, end ? { won: end.won, title: end.title, lines: end.lines, score: end.score } : { won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }); await wait(4500); await snap();
+      if (end === undefined && (end = await toTheEnd(p, 120))) await wait(1800); else await p.eval(async (r) => { const s = __gecamSession; s.stop(); await new Promise((r) => setTimeout(r, 100)); await s.begin(false); s.loop(); s.run.end(r); }, end ? { won: end.won, title: end.title, lines: end.lines, score: end.score } : { won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }).then(() => wait(4500));
+      await snap(); const { sheet } = await import('./sheet.mjs'), way = !phone ? '' : height > width ? '-upright' : '-flat', out = c.flags.out ? path.resolve(c.flags.out) : path.join(c.outDir(dir), 'screens.png'), f = c.flags.out && sizes.length === 1 ? out : out.replace(/(\.png)?$/, `${way}.png`); // each window its own file: they are looked at one by one
+      fs.writeFileSync(f, sheet(list, height > width ? 4 : 2, Math.min(width, height > width ? 480 : 800), height / width)); files.push(`${c.rel(f)}   (title, playing, pause, results at ${width} x ${height}${phone ? ', by touch' : ''})`);
     } finally { await s.close(); }
   }
-  const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), phone ? 'screens-phone.png' : 'screens.png'));
-  fs.writeFileSync(f, sheet(list, phone ? 4 : 2, phone ? 420 : 800, phone ? null : 9 / 16)); console.log(`${c.rel(f)}   (title, playing, pause, results${phone ? '; first lying, then upright' : ''})`);
+  console.log(files.join('\n'));
   console.log(end ? `The results are those of the autopilot: ${end.won ? 'won' : 'lost'} after ${end.time.toFixed(0)} s.` : 'The results are made up: the autopilot did not come to an end.');
 }
 
@@ -185,6 +207,7 @@ async function test(c) {
   process.exitCode = await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); free();
 }
 const wrap = (fn) => (c) => fn(c);
-const commands = { keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };
+export { author, buildGame, kb };
+const commands = { package: wrap(async (c) => (await import('./package.mjs')).pack(c)), keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), hub: wrap(async (c) => (await import('./rounds.mjs')).hub(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test), person: wrap(async (c) => (await import('./person.mjs')).person(c)) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;

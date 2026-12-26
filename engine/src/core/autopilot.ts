@@ -82,7 +82,7 @@ export class Bot implements Pad {
   /** What the player sees with: the lens he carries, or his own eyes while somebody else films. His shots start there too (see weapons.ts). */
   private get eyes(): Vector3 { const { cam, player } = this.g; return player.head.distanceToSquared(cam.position) < 1 ? cam.position : player.head; }
   lookAt(what: Place | Target, o: { speed?: number } = {}): boolean {
-    const p = this.g.player, to = this.where(what); this.task(`lookAt ${this.name(what, to)}`); if ((p as any).filmed) return true; // seen from outside he turns to things by himself
+    const p = this.g.player, to = this.where(what); this.task(`lookAt ${this.name(what, to)}`); if ((p as any).filmed && !(this.g.input as any).has('fire')) return true; // seen from outside he turns to things by himself; with a gun he aims
     if (typeof (what as any)?.joint === 'function') (what as Person).joint('chest').getWorldPosition(to); else if ((what as any)?.object) to.y += 1.3; // people wherever their chest is, also on the ground
     // What is closer than an arm is looked at from the middle of the body: the lens in front of it would swing past it for ever.
     const lens = this.eyes, near = Math.hypot(to.x - lens.x, to.z - lens.z) < 0.7, eye = near ? new Vector3(p.position.x, lens.y, p.position.z) : lens, flat = Math.hypot(to.x - eye.x, to.z - eye.z), on = Math.max(3, Math.min(20, Math.atan2(0.12, flat) / RAD));

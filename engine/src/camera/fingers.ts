@@ -1,4 +1,5 @@
 import type { Game } from '../contract.ts';
+import { handsOf } from '../core/seats.ts';
 import type { Cam } from './index.ts';
 import { setsOf } from '../input/sets.ts';
 import { Held, Mounted } from './holders.ts';
@@ -17,13 +18,15 @@ export class Fingers {
   constructor(g: Game, cam: Cam) { this.g = g; this.cam = cam; }
 
   step(dt: number): void {
-    const { g, cam } = this, i = g.input as any, me = (g as any).made?.get('player'), h = cam.holder;
+    const { g, cam } = this, h = cam.holder, me = h?.by ?? (g as any).made?.get('player'), i = handsOf(g, me) as any; this.hands = i;
     if (!me || !me.alive || me.frozen || i.mode === 'ui') return;
     if (h instanceof Held) { this.rocker(dt, i, cam); if (cam.view.model.sensor.infrared && i.typeOf('nightShot') === 'button' && i.consume('nightShot') && cam.nightAt !== g.engine.tick) { cam.nightShot = !cam.nightShot; this.click(); } if (this.set('camera')) this.cameraman(dt, i, cam); }
     else if (h instanceof Mounted && me.mode === 'fly') this.seat(dt, i, h, cam);
   }
   private set(genre: 'walk' | 'camera'): boolean { const c = (this.g as any).spec?.controls; return !!c && setsOf(c).includes(genre); }
-  private click(): void { this.g.input.rumble({ strong: 0, weak: 0.25, seconds: 0.03 }); }
+  /** Of whoever holds it. */
+  private hands: any = null;
+  private click(): void { this.hands.rumble({ strong: 0, weak: 0.25, seconds: 0.03 }); }
   private rocker(dt: number, i: any, cam: Cam): void {
     const most = cam.view.model.lens.zoom; if (most <= 1 || i.typeOf('zoom') !== 'axis') return;
     // In a game on foot the rocker is an extra of the machine: reading it here does not ask for a rocker on the glass of a phone.

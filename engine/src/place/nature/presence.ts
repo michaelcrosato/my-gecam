@@ -1,4 +1,4 @@
-import type { Object3D, PerspectiveCamera } from 'three/webgpu';
+import type { Object3D, PerspectiveCamera, Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
 
 /** Does it hang in the scene, and can it be seen there: is nothing above it hidden? */
@@ -8,8 +8,8 @@ export function presence(o: Object3D | null): 'seen' | 'hidden' | 'gone' {
   return 'gone';
 }
 
-/** The work of a place: `begin` once on the first step of the game, `step` and `frame` while it can be seen, `end` when it is over. */
-export interface Work { begin?(): void; step?(dt: number): void; frame?(dt: number): void; end(): void }
+/** The work of a place: `begin` once on the first step of the game, `step` and `frame` while it can be seen, `end` when it is over; `through` before each camera of a divided screen draws. */
+export interface Work { begin?(): void; step?(dt: number): void; frame?(dt: number): void; through?(view: object, eye: Vector3): void; end(): void }
 
 /**
  * A place lives as long as its object does. Hidden (`object.visible = false`) it rests: nothing rustles, falls or holds anybody. Taken
@@ -21,6 +21,7 @@ export function abide(g: Game, name: string, root: Object3D, work: Work, order =
   g.engine.use(name, {
     step(dt: number) { if (!w) return; const seen = here(); if (w && !begun) { begun = true; w.begin?.(); } if (seen) w?.step?.(dt); },
     frame(dt: number) { if (w && here()) w.frame?.(dt); },
+    through(view, eye) { if (w?.through && here()) w.through(view, eye.position); },
     end,
   }, order); g.engine.grown?.();
 }

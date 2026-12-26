@@ -25,12 +25,14 @@ export interface Surface {
   panes?: boolean;
   /** Stays dry in the rain although the sky is open above it: the inside of a vehicle, where rays from above come through the glass. */
   dry?: boolean;
+  /** Part of somebody's head that television would hide: the recorder finds every such spot by this flag (`FLAG.face`) in the material table. */
+  face?: boolean;
 }
 const NONE = { r: 0, g: 0, b: 0 };
 /** How a material stops traced light, as the flags of its triangles: 1 always .. for cut-outs and nets the share they stop. What glows by itself lets a lamp inside it out. */
 export function blocks(m: Material): string { const a = m as any, s = m.userData.surface, e = a.emissive, glows = e && !a.emissiveMap && Math.max(e.r, e.g, e.b) * (a.emissiveIntensity ?? 1) >= 300; return `${s?.noShadow || glows ? 'n' : ''}${s?.lets ?? ''}/${m.alphaTest > 0 || a.alphaHash ? m.userData.cover ?? 0.5 : ''}`; }
-export const FLAG = { alpha: 1, skin: 2, noShadow: 4, lamp: 8, twoSided: 16, soft: 32, panes: 256, dry: 512 } as const;
-const ROW = 16; // floats per material
+export const FLAG = { alpha: 1, skin: 2, noShadow: 4, lamp: 8, twoSided: 16, soft: 32, face: 64, fuzzy: 128, panes: 256, dry: 512 } as const;
+export const ROW = 16; // floats per material
 const LAYER = 128; // hit textures are tiny: a bounce ray only needs the gist
 export const MATERIAL_WGSL = /* wgsl */ `
 struct Mat { color: vec3f, rough: f32, glow: vec3f, metal: f32, flags: u32, layer: i32, glowLayer: i32, retro: f32, thin: f32, sheen: f32, lacquer: f32, opacity: f32 }
@@ -121,7 +123,7 @@ export class MaterialTable {
     const s: Surface = m.userData.surface ?? {}, o = id * ROW, basic = m.isMeshBasicMaterial || m.isMeshBasicNodeMaterial, c: Color = m.color ?? white, e: Color = basic ? c : m.emissive ?? black, k = basic ? 1 : m.emissiveIntensity ?? 1;
     this.data.set([basic ? 0 : c.r, basic ? 0 : c.g, basic ? 0 : c.b, m.roughness ?? 0.9, e.r * k, e.g * k, e.b * k, m.metalness ?? 0], o);
     const cut = m.alphaTest > 0 || m.alphaHash;
-    this.ints[o + 8] = (cut ? FLAG.alpha : 0) | (s.skin ? FLAG.skin : 0) | (s.noShadow ? FLAG.noShadow : 0) | (s.lamp ? FLAG.lamp : 0) | (m.side === 2 ? FLAG.twoSided : 0) | (m.userData.soft ? FLAG.soft : 0) | (s.panes ? FLAG.panes : 0) | (s.dry ? FLAG.dry : 0);
+    this.ints[o + 8] = (cut ? FLAG.alpha : 0) | (s.skin ? FLAG.skin : 0) | (s.noShadow ? FLAG.noShadow : 0) | (s.lamp ? FLAG.lamp : 0) | (m.side === 2 ? FLAG.twoSided : 0) | (m.userData.soft ? FLAG.soft : 0) | (s.face ? FLAG.face : 0) | (m.userData.fuzzy ? FLAG.fuzzy : 0) | (s.panes ? FLAG.panes : 0) | (s.dry ? FLAG.dry : 0);
     this.ints[o + 9] = basic ? -1 : this.layer(m.map);
     this.ints[o + 10] = this.layer(basic ? m.map : m.emissiveMap);
     this.data.set([s.retro ?? 0, s.thin ?? 0, s.sheen ?? 0, s.lacquer ?? m.clearcoat ?? 0, cut ? m.userData.cover ?? 0.5 : 1], o + 11);

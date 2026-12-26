@@ -1,34 +1,39 @@
-/** Seconds the title card stands, the longer stay after somebody touched something, and the demo's own time. */
-export const CARD = 7, STAY = 15, DEMO = 23;
-/** So long the card stays over a new demo, until light and exposure have settled. */
-const SETTLE = 3;
+/** Seconds the title card stands while nobody touches anything: at first, between two scenes, after the last touch. A page of its menu closes after the same time. */
+export const CARD = 10;
 
-/** The title screen takes turns like an arcade machine: the card, then the running game with only a small line on it, then the card again. */
+/**
+ * What the title does now. 'clip': the card goes, and a scene has the picture to itself. 'card': it comes back. 'build': the next scene is to be built behind the card.
+ * 'close': nobody reads the open page any more.
+ */
+export type Cue = 'clip' | 'card' | 'build' | 'close';
+/** `page`: a page of the menu is open; `reading`: its text still rolls. `ready`: a scene stands behind the card. `building`: one is on its way. `ended`: the one that runs is over. */
+export interface Title { page: boolean; reading: boolean; ready: boolean; building: boolean; ended: boolean }
+
+/** The title screen takes turns like an arcade machine: the card, then a scene with only a small line on it, then the card again, then the next scene. */
 export class Turns {
-  /** The card has gone and the demo has the picture to itself. */
+  /** The card has gone and the scene has the picture to itself. */
   away = false;
   private t = 0;
-  private stay = CARD;
   private back = Infinity;
+  /** The card came back by itself: nobody is there, and the next world may be built at once. Whoever has just touched something would have to wait for that. */
+  private alone = false;
+  private card: number;
+  /** `card`: how long it stands; 0 for a picture without anything over it. */
+  constructor(card = CARD) { this.card = card; }
   /** The card was called back a moment ago: a press right after that belongs to the same movement of the hand. */
   get waking(): boolean { return this.back < 0.45; }
 
-  /**
-   * Time goes by. `busy`: somebody reads a page of the menu. `cut`: the demo has ended or is being built, and the card covers for it.
-   * Returns true when the card has just come or gone.
-   */
-  step(dt: number, o: { busy: boolean; cut: boolean }): boolean {
-    this.back += dt; this.t = o.busy && !this.away ? 0 : this.t + dt;
-    if (o.cut && !this.away) this.t = Math.min(this.t, this.stay - SETTLE);
-    if (this.away ? !o.cut && this.t < DEMO : o.cut || this.t < this.stay) return false;
-    this.away = !this.away; this.t = 0; this.stay = CARD;
-    return true;
+  /** Time goes by. */
+  step(dt: number, o: Title): Cue | null {
+    this.back += dt; this.t = o.reading ? 0 : this.t + dt;
+    if (this.away) { if (!o.ended) return null; this.away = false; this.t = 0; this.alone = true; return 'card'; }
+    if (o.building) return null;
+    if (this.t < this.card) return this.alone && !o.ready ? 'build' : null;
+    if (o.page) return 'close'; if (!o.ready) return 'build';
+    this.away = true; this.t = 0; return 'clip';
   }
+  /** A scene begins without waiting for the card: somebody has asked for it. */
+  go(): void { this.away = true; this.t = 0; }
   /** Somebody is there: the card at once, and time to read the menu. Returns true if it had been away. */
-  wake(): boolean {
-    const was = this.away;
-    this.away = false; this.t = 0; this.stay = STAY;
-    if (was) this.back = 0;
-    return was;
-  }
+  wake(): boolean { const was = this.away; this.away = this.alone = false; this.t = 0; if (was) this.back = 0; return was; }
 }

@@ -11,6 +11,7 @@ import type { Vehicles } from './index.ts';
 import type { CrewModel, VehicleModel } from './load.ts';
 import { Liveries, skinned } from './livery.ts';
 import type { ArmModel } from '../action/hands.ts';
+import { looksOf, sightsOf } from '../core/seats.ts';
 import { type HandSkin, skinOf } from './grip.ts';
 import { DriversHands, type Ease, facing, type Rim, type Wheel, wheelOf } from './hands.ts';
 import { Sitter } from './sitter.ts';
@@ -184,6 +185,13 @@ class Shell {
     if (works && k.bare && this.body.geometry === whole) this.body.geometry = k.bare; else if (!works && k.bare && this.body.geometry === k.bare) this.body.geometry = whole;
   }
   private looks = 0; private roofed = false;
+  /** Metres from the driver's eyes to the lens that is about to draw, on a divided screen. */
+  away = 0;
+  /** The same for one of several lenses: is it at the driver's own eyes? */
+  through(eye: Vector3): void {
+    const o = this.sitter, c = this.car, p = this.kit.data.points.eye_driver; if (!c || !p) return; this.away = at3.set(p[0]!, p[1]!, p[2]!).applyQuaternion(c.object.quaternion).add(c.object.position).distanceTo(eye); if (!o || !this.seat?.visible) return;
+    const m = o.mesh.material as Material, plain = (m.userData.plain ?? m) as Material, looks = this.away < OWN_EYES; o.mesh.material = looks ? own(plain, c.spec.bike ? null : o.wide) : plain;
+  }
   near = true;
   /** The camera is at the driver's own head: then only the arms are seen. */
   inside = false;
@@ -266,17 +274,17 @@ export class Fleet {
   end(): void { this.modes.clear(); this.spare.length = 0; }
 
   frame(dt: number): void {
-    const v = this.v, g = v.g, e = g.engine; this.time += dt; if (!this.limbo.parent) g.scene.add(this.limbo); const eyes = [{ p: e.eye.position, z: e.view.electronics?.zoom ?? 1 }, ...e.extra.filter((x) => x.on).map((x) => ({ p: x.eye.position, z: x.view.electronics?.zoom ?? 1 }))], mine = v.mine, dark = g.sky.night || g.sky.weather === 'fog' || g.sky.weather === 'storm';
+    const v = this.v, g = v.g, e = g.engine; this.time += dt; if (!this.limbo.parent) g.scene.add(this.limbo); const eyes = sightsOf(g).map((x) => ({ p: x.eye.position, z: x.view.electronics?.zoom ?? 1 })), driven = v.driven, played = (c: Car): boolean => driven.some((d) => d.car === c), dark = g.sky.night || g.sky.weather === 'fog' || g.sky.weather === 'storm';
     // ---- who is near enough for the full model
-    order.length = 0; for (const c of v.all) { if (c.gone) continue; let d = 1e9; for (const y of eyes) d = Math.min(d, c.position.distanceTo(y.p) / Math.max(1, y.z)); c.away = c === mine ? -1 : d; order.push(c); } order.sort((a, b) => a.away - b.away);
+    order.length = 0; for (const c of v.all) { if (c.gone) continue; let d = 1e9; for (const y of eyes) d = Math.min(d, c.position.distanceTo(y.p) / Math.max(1, y.z)); c.away = played(c) ? -1 : d; order.push(c); } order.sort((a, b) => a.away - b.away);
     let given = 0; const heads: Car[] = [];
     for (const c of order) {
-      const k = this.kit(c.look), off = c.away; if (!k) continue; const m = this.mode(c), want = off < (m.shell ? FAR : NEAR) && given < MOST + (mine ? 1 : 0); if (want) given++;
+      const k = this.kit(c.look), off = c.away; if (!k) continue; const m = this.mode(c), want = off < (m.shell ? FAR : NEAR) && given < MOST + driven.length, mine = played(c); if (want) given++;
       if (want && !m.shell) { const i = this.spare.findIndex((s) => s.kit === k), s = i >= 0 ? this.spare.splice(i, 1)[0] : new Shell(k, this); s.give(c, this); m.shell = s; c.fresh.length = 0; }
       if (m.shell) {
         const s = m.shell; if (c.jumped) { s.hidden = Math.max(s.hidden, 1); s.show(false); }
-        s.near = off < 30; if ((v.tick + c.object.id) % 20 === 0 || s.hidden > 0) s.manned = v.manned(c); if (c === mine) { const p = c.data.points.eye_driver; if (p) at.set(p[0], p[1], p[2]).applyQuaternion(c.object.quaternion).add(c.object.position); s.inside = !!p && eyes.some((y) => at.distanceTo(y.p) < OWN_EYES); } s.eyes3 = eyes.map((y) => y.p); s.update(this.time, c === mine, dark); if (s.hidden > 0 && --s.hidden === 0) { s.show(true); if (m.slot >= 0) this.leave(m); }
-        if (c === mine) { s.cockpit ??= new Cockpit(s, v); s.cockpit.update(c, dt, dark, s.inside); } else s.cockpit?.hide();
+        s.near = off < 30; if ((v.tick + c.object.id) % 20 === 0 || s.hidden > 0) s.manned = v.manned(c); if (mine) { const p = c.data.points.eye_driver; if (p) at.set(p[0], p[1], p[2]).applyQuaternion(c.object.quaternion).add(c.object.position); s.inside = !!p && eyes.some((y) => at.distanceTo(y.p) < OWN_EYES); } s.eyes3 = eyes.map((y) => y.p); s.update(this.time, mine, dark); if (s.hidden > 0 && --s.hidden === 0) { s.show(true); if (m.slot >= 0) this.leave(m); }
+        if (mine) { s.cockpit ??= new Cockpit(s, v); s.cockpit.update(c, dt, dark, s.inside); } else s.cockpit?.hide();
         if (!want) { // going away: the simple model takes its place inside the old one first
           if (m.swap === 0) { this.sit(c, m, k, small); m.swap = 1; } else if (m.swap === 1) { this.put(m.page!, m.slot, tmp.compose(c.object.position, c.object.quaternion, one), c); m.swap = 0; m.far = true; s.take(this.limbo); this.spare.push(s); m.shell = null; }
           continue;
@@ -289,14 +297,14 @@ export class Fleet {
         if (off < 420 && c.lights !== 'off') heads.push(c);
       }
     }
-    this.distant(order, dark); this.beamsFor(heads); this.forRays(order, mine, dt); for (const c of order) c.jumped = false;
+    this.distant(order, dark); this.beamsFor(heads); this.forRays(order, played, dt); for (const c of order) c.jumped = false;
     for (const k of this.kits.values()) for (const p of k?.pages ?? []) { let n = 0; for (let i = 0; i < p.size; i++) if (p.used[i]) n = i + 1; if (n && p.age++ === 0) n = p.size; /* the first picture reserves room for all */ for (const i of [p.paint, p.shell, p.glass, p.number, p.rider]) if (i) { i.count = n; i.visible = n > 0; } }
   }
   /** One mesh for each car that is near enough to throw a shadow or show in a mirror. */
-  private forRays(list: readonly Car[], mine: Car | null, dt: number): void {
-    const eye = this.v.g.engine.eye.position, blink = (this.time * 1.42) % 1 < 0.52;
+  private forRays(list: readonly Car[], played: (c: Car) => boolean, dt: number): void {
+    const eyes = looksOf(this.v.g), blink = (this.time * 1.42) % 1 < 0.52;
     for (const c of list) {
-      const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if (c.away > 420) { m.ray?.hide(); continue; } const d = c.position.distanceToSquared(eye); m.cut = c === mine && d < 36 ? 'fine' : k.rider ? (seated(c) ? 'closed' : 'open') : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
+      const m = this.modes.get(c), k = this.kits.get(c.look); if (!m || !k) continue; if (c.away > 420) { m.ray?.hide(); continue; } let d = Infinity; for (const l of eyes) d = Math.min(d, c.position.distanceToSquared(l.eye.position)); m.cut = played(c) && d < 36 ? 'fine' : k.rider ? (seated(c) ? 'closed' : 'open') : d < (m.cut === 'open' ? 81 : 49) ? 'open' : 'closed';
       const on = c.lights !== 'off', live = c.powered; (m.ray ??= new RayBody(k.rays, c, c.livery ? this.liveries.mini(c.livery, c.data) : null)).update(c, m.cut, dt, (l) => { if (!live) return 0; const e = 0.3 * EMIT[l].nits; if (l === 'head') return on || c.flashing ? e * (c.lights === 'high' || c.flashing ? 1.5 : 1) * (c.broken.has('head_l') && c.broken.has('head_r') ? 0 : 1) : 0; if (l === 'tail') return e * (c.braking ? 8 : on ? 1 : 0); if (l[0] === 'i') return blink && (c.indicator === 'both' || c.indicator === (l === 'indicator_l' ? 'left' : 'right')) ? e : 0; return c.beacon && (Math.floor(this.time * 7) % 2 === 0) === (l === 'beacon_l') ? e : 0; });
     }
   }

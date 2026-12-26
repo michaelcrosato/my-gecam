@@ -1,6 +1,7 @@
 import { BufferAttribute, BufferGeometry, DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, MeshStandardNodeMaterial, type Object3D, Quaternion, Vector3 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
+import { camOf, mayBeSeen, nearestEye, playersOf } from '../../core/seats.ts';
 import type { Palette } from './palette.ts';
 import { LEAVES } from './plants.ts';
 
@@ -52,9 +53,10 @@ export class Life {
   }
   private mesh(im: InstancedMesh): InstancedMesh { im.instanceMatrix.setUsage(DynamicDrawUsage); im.frustumCulled = false; im.userData.rays = false; im.userData.solid = false; this.object.add(im); return im; }
 
-  scare(at: Vector3): void {
+  /** They flee from `from`: the nearest lens. */
+  scare(at: Vector3, from: Vector3 = nearestEye(this.g, at).eye.position): void {
     if (!this.flock || this.birds.length) return;
-    const r = this.g.rng, away = p.copy(at).sub(this.g.cam.position).setY(0).normalize().clone(), n = r.int(7, 18), cross = new Vector3(-away.z, 0, away.x).multiplyScalar(r.chance(0.5) ? 1 : -1); // they break out of the undergrowth and cross the picture
+    const r = this.g.rng, away = p.copy(at).sub(from).setY(0).normalize().clone(), n = r.int(7, 18), cross = new Vector3(-away.z, 0, away.x).multiplyScalar(r.chance(0.5) ? 1 : -1); // they break out of the undergrowth and cross the picture
     for (let i = 0; i < n; i++) this.birds.push({ at: at.clone().add(new Vector3(r.range(-3, 3), r.range(0.6, 5.5), r.range(-3, 3))), v: away.clone().multiplyScalar(r.range(1.5, 4.5)).addScaledVector(cross, r.range(3.5, 7.5)).add(new Vector3(r.range(-1.2, 1.2), r.range(1.6, 4.2), r.range(-1.2, 1.2))), phase: r.range(0, 6.28), wait: r.next() * 0.7 });
     this.sound('birds_take_off', at) || this.sound('wings', at);
   }
@@ -64,31 +66,36 @@ export class Life {
   step(dt: number): void {
     this.clock += dt;
     this.rest -= dt;
-    const player = (this.g as any).made?.get('player');
-    this.ran = player && player.speed > 3.6 ? this.ran + dt : 0;
+    const runs = playersOf(this.g).find((p) => p.speed > 3.6); this.ran = runs ? this.ran + dt : 0;
     if (this.ran > 1.4 && this.rest < 0 && this.g.rng.chance(dt * 0.35)) {
-      const c = this.g.cam.position, look = new Vector3(0, 0, -1).applyQuaternion(this.g.cam.quaternion), t = this.o.trees.filter((x) => { const dx = x.position.x - c.x, dz = x.position.z - c.z, d = Math.hypot(dx, dz); return d > 9 && d < 24 && (dx * look.x + dz * look.z) / d > 0.55; });
-      if (t.length) { this.rest = this.g.rng.range(50, 130); this.scare(this.g.rng.pick(t).position); }
+      const cam = camOf(this.g, runs), c = cam.position, look = new Vector3(0, 0, -1).applyQuaternion(cam.quaternion), t = this.o.trees.filter((x) => { const dx = x.position.x - c.x, dz = x.position.z - c.z, d = Math.hypot(dx, dz); return d > 9 && d < 24 && (dx * look.x + dz * look.z) / d > 0.55; });
+      if (t.length) { this.rest = this.g.rng.range(50, 130); this.scare(this.g.rng.pick(t).position, c); }
     }
     for (const b of this.birds) { if ((b.wait -= dt) > 0) continue; b.at.addScaledVector(b.v, dt); b.v.y += (2.2 - b.v.y) * dt * 0.6; b.v.x += Math.sin(this.clock * 2 + b.phase) * dt * 3; b.v.z += Math.cos(this.clock * 1.7 + b.phase) * dt * 3; }
-    if (this.birds.length && this.birds.every((b) => b.wait <= 0 && b.at.distanceTo(this.g.cam.position) > 85)) { this.birds.length = 0; if (this.flock) { for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); this.flock.instanceMatrix.needsUpdate = true; } }
+    // Far off they are gone, but not while somebody may be looking after them.
+    if (this.birds.length && this.birds.every((b) => { const { far } = nearestEye(this.g, b.at); return b.wait <= 0 && far > 85 && (far > 240 || !mayBeSeen(this.g, b.at, { seen: false })); })) { this.birds.length = 0; if (this.flock) { for (let i = 0; i < 24; i++) this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); this.flock.instanceMatrix.needsUpdate = true; } }
     if (this.drift) {
       const w = this.g.sky.wind, a = (w.heading * Math.PI) / 180, sx = Math.sin(a) * w.speed * 0.22, sz = -Math.cos(a) * w.speed * 0.22;
       for (const l of this.leaf) { l.angle += l.rate * dt; const k = this.clock * 1.6 + l.phase; l.at.x += (sx + Math.sin(k) * 0.55) * dt; l.at.z += (sz + Math.cos(k * 0.8) * 0.55) * dt; l.at.y -= (0.75 + 0.35 * Math.sin(k * 1.3)) * dt; }
     }
   }
+  /**
+   * The leaves live in a box that travels with the camera, so there are always some in the picture.
+   * None falls indoors: each is asked now and then, and whenever it changes to the other side of the box, whether there is a roof above it.
+   */
+  round(c: Vector3): void {
+    if (!this.drift) return; const turns = (v: number, o: number, r: number) => Math.floor((v - o + r) / (2 * r));
+    this.leaf.forEach((l, i) => {
+      const a = turns(l.at.x, c.x, WIDE), b = turns(l.at.y, c.y + 2, HIGH), d = turns(l.at.z, c.z, WIDE), box = a * 1e6 + b * 1e3 + d; p.set(l.at.x - a * 2 * WIDE, l.at.y - b * 2 * HIGH, l.at.z - d * 2 * WIDE);
+      if (box !== l.box || i % 12 === this.turn) { l.box = box; l.roof = !!this.g.world.ray(p, UP, 14, { people: false }); }
+      this.drift!.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(l.spin, l.angle), s.setScalar(l.roof ? 0 : l.size)));
+    });
+    this.drift.instanceMatrix.needsUpdate = true;
+  }
   frame(): void {
     this.flap.value = this.clock;
     if (this.drift) {
-      // The leaves live in a box that travels with the camera, so there are always some in the picture.
-      // None falls indoors: each is asked now and then, and whenever it changes to the other side of the box, whether there is a roof above it.
-      const c = this.g.cam.position, turns = (v: number, o: number, r: number) => Math.floor((v - o + r) / (2 * r)); this.turn = (this.turn + 1) % 12;
-      this.leaf.forEach((l, i) => {
-        const a = turns(l.at.x, c.x, WIDE), b = turns(l.at.y, c.y + 2, HIGH), d = turns(l.at.z, c.z, WIDE), box = a * 1e6 + b * 1e3 + d; p.set(l.at.x - a * 2 * WIDE, l.at.y - b * 2 * HIGH, l.at.z - d * 2 * WIDE);
-        if (box !== l.box || i % 12 === this.turn) { l.box = box; l.roof = !!this.g.world.ray(p, UP, 14, { people: false }); }
-        this.drift!.setMatrixAt(i, m4.compose(p, q.setFromAxisAngle(l.spin, l.angle), s.setScalar(l.roof ? 0 : l.size)));
-      });
-      this.drift.instanceMatrix.needsUpdate = true;
+      this.turn = (this.turn + 1) % 12; this.round(this.g.cam.position);
     }
     if (this.flock && this.birds.length) {
       for (let i = 0; i < 24; i++) { const b = this.birds[i]; if (!b || b.wait > 0) { this.flock.setMatrixAt(i, m4.makeScale(0, 0, 0)); continue; } q.setFromAxisAngle(axis.set(0, 1, 0), Math.atan2(-b.v.x, -b.v.z)); this.flock.setMatrixAt(i, m4.compose(b.at, q, s.setScalar(1.3))); }

@@ -1,5 +1,6 @@
 import { type Matrix4, type Object3D, Vector3 } from 'three/webgpu';
 import type { Game } from '../../contract.ts';
+import { playersOf } from '../../core/seats.ts';
 
 /** West, north, east, south edge. */
 export type Area4 = readonly [number, number, number, number];
@@ -77,7 +78,7 @@ export function occupied(g: Game, land: Lie): (x: number, z: number, room: numbe
     add(min.x, min.z, max.x, max.z, least > 3 ? s : undefined);
   }
   for (const o of g.scene.children) if (!(o as any).isLight && o.name !== 'far') { o.getWorldPosition(p); if (p.lengthSq() > 1e-6) at(p, 0.25); }
-  const player = made?.get('player'); if (player) at(player.position, 0.9);
+  for (const p of playersOf(g)) at(p.position, 0.9);
   for (const v of made?.get('vehicles')?.all ?? []) at(v.position, 2.4);
   for (const v of made?.get('people')?.all ?? []) at(v.position, 0.6);
   if (!list.length) return () => false;

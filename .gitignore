@@ -13,3 +13,5 @@ out/
 __pycache__/
 # What ./gecam build and test make
 games/*/game.html
+node_modules
+PACKAGE/

@@ -1,7 +1,11 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
+import { slopes } from '../../camera/frame.ts';
 import type { Game } from '../../contract.ts';
-import type { Engine, System } from '../../engine.ts';
+import { follows, numbered } from '../../core/link.ts';
+import { eyesOf, handsOf, playersOf, sightsOf, wearerOf } from '../../core/seats.ts';
+import type { Engine, Eye, System } from '../../engine.ts';
 import type { Lamp } from '../../light/lamps.ts';
+import type { View } from '../../render/view.ts';
 import type { World } from '../../world/index.ts';
 import type { Door } from './doors.ts';
 import { sfx } from './doors.ts';
@@ -25,6 +29,9 @@ export class Mains {
   glow(m: { emissiveIntensity: number }, rated: number, lamp: Lamp | null = null): void { if (!this.glows.some((q) => q.m === m)) this.glows.push({ m, rated, lamp }); m.emissiveIntensity = rated; }
   /** Switches a lamp, or remembers it until the power is back. */
   set(lamp: Lamp, on: boolean): void { if (this.live || !this.lamps.has(lamp)) lamp.on = on; else this.lamps.set(lamp, on); }
+  /** For another copy of the run (core/link.ts). */
+  facts(): 0 | 1 { return this.live ? 1 : 0; }
+  learn(on: number): void { this.on = !!on; }
   get on(): boolean { return this.live; }
   set on(v: boolean) {
     v = !!v; if (v === this.live) return; this.live = v;
@@ -82,42 +89,46 @@ export class Buildings implements System {
     this.ways = new Ways(w, this.all, () => g.time);
     w.path = (from: Vector3, to: Vector3): Vector3[] => this.ways.find(from, to); // people and the autopilot go by rooms and doors
   }
-  add(b: Building): void { this.all.push(b); this.g.engine.grown?.(); }
+  add(b: Building): void { this.all.push(b); numbered(this.g, 'house', b.mains); for (const s of b.tvs) s.lamp.dances = true; this.g.engine.grown?.(); }
   /** Leaves a building alone that the game has taken away. */
   forget(root: Object3D): void { const i = this.all.findIndex((b) => b.root === root); if (i >= 0) { for (const z of this.all[i].zones.values()) { this.shown.delete(z); this.meshes.delete(z); } this.all.splice(i, 1); } }
   /** Has a look at what is solid in every room, so that people find their way at once. */
   learn(b: Building): void { b.names.forEach((_, i) => this.ways.learn(b, i)); }
 
   step(dt: number): void {
-    const t = this.g.time;
+    const t = this.g.time, told = follows(this.g);
     if (this.count % 30 === 0) { const now = this.g.sky.night; if (this.dark !== null && this.dark !== now) for (const f of this.dusk) f(now); this.dark = now; }
-    if (this.count % 10 === 0) { const s = (this.g as any).made?.get('sound'), p = this.g.cam.position; if (s) s.powerless = this.all.some((b) => !b.mains.on && this.room(b, p) >= 0); } // the fridge in the surroundings falls silent
+    if (this.count % 10 === 0) { const s = (this.g as any).made?.get('sound'), eyes = eyesOf(this.g); if (s) s.powerless = eyes.every((e) => this.all.some((b) => !b.mains.on && this.room(b, e.position) >= 0)); } // the fridge in the surroundings falls silent
     for (const b of this.all) {
       b.mains.keep();
-      for (const d of b.doors) { d.step(dt); if (this.count % 6 === 0 && !d.locked && !d.moving && d.angle < 70) this.pass(d); }
+      for (const d of b.doors) { d.step(dt); if (this.count % 6 === 0 && !told && !d.locked && !d.moving && d.angle < 70) this.pass(d); }
       for (const s of b.tvs) if (s.lamp.on && this.count % 2 === 0) { const k = Math.floor(t * 0.7 + s.seed) * 12.9898, cut = Math.abs(Math.sin(k) * 43758.5453) % 1; s.lamp.level = 0.55 + cut * 0.6 + Math.sin(t * 9 + s.seed) * 0.05; }
     }
     this.count++;
   }
   /**
    * People open the doors their way leads through. Whoever only stands near one, crouches or fidgets behind it in his closet leaves it shut.
-   * The player has a button for it, and so has the autopilot, unless the game has none.
+   * A player has a button for it, and so has the autopilot, unless the game has none.
    */
   private pass(d: Door): void {
     const comes = (p: Vector3, vx: number, vz: number) => { const x = d.position.x - p.x, z = d.position.z - p.z, l = Math.hypot(x, z); return Math.abs(p.y - d.position.y) < 1.2 && l < 2 && (l < 0.75 || (vx * x + vz * z) / l > 0.25 * Math.hypot(vx, vz) + 0.12); };
-    const me = this.g.player as any, people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null }[] | undefined;
-    if (people) for (const p of people) if (p !== me.person && p.alive && p.trip && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
-    if (this.g.auto && !me.vehicle && !this.g.input.actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) d.open(0.6);
+    const people = (this.g as any).made?.get('people')?.all as { position: Vector3; alive: boolean; trip?: { way: Vector3[] } | null }[] | undefined;
+    if (people) for (const p of people) if (!wearerOf(this.g, p) && p.alive && p.trip && d.crossed(p.position, p.trip.way)) return void d.open(d.towards(p.position) ? 0.45 : 0.7);
+    for (const me of playersOf(this.g) as readonly any[]) if ((me.g ?? this.g).auto && !me.vehicle && !handsOf(this.g, me).actionNames().includes('interact') && comes(me.position, me.velocity.x, me.velocity.z)) return void d.open(0.6);
   }
 
+  /** On a divided screen each lens draws the rooms it sees and no others, and grass is thick near whoever looks at it. */
+  through(view: View, eye: Eye): void { if (this.sods.length) mow(this.sods, eye.position, v); this.showRooms([eye], view); }
   frame(): void {
     for (const b of this.all) b.mains.keep();
     if (this.sods.length) mow(this.sods, this.g.engine.eye.position, v);
+    if (!(this.g.engine.panes?.length > 1)) this.showRooms(sightsOf(this.g).map((s) => s.eye), this.g.engine.view);
+  }
+  private showRooms(eyes: readonly Eye[], view: View): void {
     if (!this.culling || !this.all.length) return;
-    const e = this.g.engine, eyes = [e.eye, ...e.extra.filter((x) => x.on).map((x) => x.eye)];
     for (const b of this.all) {
       const seen = new Set<string>(['outside', 'always', 'terrain']);
-      for (const eye of eyes) this.look(b, eye.position, q.set(0, 0, -1).applyQuaternion(eye.quaternion), seen);
+      for (const eye of eyes) this.look(b, eye.position, q.set(0, 0, -1).applyQuaternion(eye.quaternion), seen, view);
       for (const [name, zone] of b.zones) {
         const on = seen.has(name);
         if (this.shown.get(zone) === on && this.count > 8) continue;
@@ -131,13 +142,13 @@ export class Buildings implements System {
   private sizeOf(o: Object3D): number { let n = 0; o.traverse((c) => { if ((c as any).isMesh) n++; }); return n; }
 
   /** Rooms in view: from the eye through every open door and window in turn, each narrowing what lies behind it. */
-  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>): void {
+  private look(b: Building, eye: Vector3, dir: Vector3, seen: Set<string>, view: View = this.g.engine.view): void {
     v.copy(eye); b.root.worldToLocal(v);
     const x = v.x, z = v.z, y = v.y, plan = b.plan, d = dir.clone().transformDirection(b.root.matrixWorld.clone().invert());
     let level = 0;
     plan.levels.forEach((l, i) => { if (y > l.y - 0.3) level = i; });
     const start = y < plan.levels[0].y - 1 ? -1 : plan.at(level, x, z);
-    const heading = Math.atan2(d.x, -d.z), flat = Math.hypot(d.x, d.z), view = (this.g as any).engine?.view, th = Math.tan(((view?.model?.lens?.fov ?? 60) * Math.PI) / 360) / Math.max(0.3, view?.electronics?.zoom ?? 1), rest = flat - th * 0.75 * Math.abs(d.y);
+    const heading = Math.atan2(d.x, -d.z), flat = Math.hypot(d.x, d.z), { x: th, y: tv } = slopes(view?.shape?.aspect ?? 4 / 3, 2 * Math.atan(Math.tan(((view?.model?.lens?.fov ?? 60) * Math.PI) / 360) / Math.max(0.3, view?.electronics?.zoom ?? 1))), rest = flat - tv * Math.abs(d.y);
     // The corners of a tilted picture see far more to the sides than its middle; looking steeply up or down they see everything around.
     const half = flat < 0.75 || rest < 0.1 ? Math.PI : Math.max(0.95, Math.atan(th / rest) + 0.2);
     const wrap = (a: number) => { a = (a + Math.PI * 3) % (Math.PI * 2); return a < 0 ? a + Math.PI : a - Math.PI; };

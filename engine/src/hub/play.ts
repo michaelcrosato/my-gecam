@@ -1,0 +1,111 @@
+import type { Results, RoundPart } from '../contract.ts';
+import type { Session } from '../core/session.ts';
+import { setsOf } from '../input/sets.ts';
+import { Desk } from '../sound/desk.ts';
+import type { GameRun } from '../core/game.ts';
+import { Ghosts } from './ghosts.ts';
+import { type Hooks, type HubClient, Round, type RoundInfo, type Standing } from './round.ts';
+import { WORLDS } from './spec.ts';
+import type { Verdict } from './trial.ts';
+
+/** A world that has fallen further behind the round's clock than this many steps lets the rest go: ten seconds. A computer that slept does not play the night after. */
+const FORGIVE = 600;
+/** Milliseconds one picture may spend on steps that are owed, and one call without a picture. */
+const SPEND = { seen: 28, unseen: 120 };
+
+/** The world of a round: a game with a number keeps it, for that is the world it was tried in; one with `seed: 'each run'` gets another every round. The same on every copy. */
+export function worldOf(own: number | 'each run' | undefined, challenge: { seed?: number } | null, id: string | null, info: Pick<RoundInfo, 'seed'>, rng: (label: string) => () => number): number {
+  if (challenge) return challenge.seed ?? 1 + Math.floor(rng(id!)() * WORLDS);
+  return own === 'each run' ? 1 + ((info.seed >>> 0) % 9999) : own ?? 1;
+}
+
+/** What the session does differently in a round: whose clock counts the steps, what goes to the hub, and when it is over. */
+export class RoundPlay implements Hooks {
+  readonly round: Round;
+  /** What the game sees of it: `g.round`. */
+  readonly part: RoundPart;
+  /** The others in this world, in a ghost race. */
+  ghosts: Ghosts | null = null;
+  /** Play has begun here. */
+  on = false;
+  private s: Session;
+  private steps = 0;
+  /** What stood still before we made the whole world stand: a sheet of paper that is up from the beginning. */
+  private held: ((dt: number) => void) | null = null;
+  private timer: ReturnType<typeof setInterval>;
+  private from: { x: number; y: number; z: number } | null = null;
+  private far = 0;
+
+  constructor(s: Session, client: HubClient, info: RoundInfo) {
+    this.s = s; const r = (this.round = new Round(client, info, this));
+    this.part = { mode: r.mode, players: r.players, me: r.me, limit: r.limit, get seconds() { return r.now; } };
+    // A page that nobody sees gets no refreshes, and timers there run once a second: the world goes on all the same, and what comes in from others wakes it as well.
+    this.timer = setInterval(() => { this.round.tick(); this.woken(); }, 200);
+  }
+  woken(): void { if (this.on && performance.now() - this.s.turned > 150) this.s.turn(performance.now(), false); }
+
+  /** The world stands and no picture was taken yet: the others come into it. */
+  cast(g: GameRun): void { if (this.round.mode === 'ghost' && this.round.players.length > 1) this.ghosts = new Ghosts(g, this.round); }
+  /** The world is built and waits for the start: a camcorder on standby, whose picture is live and in which nothing moves. */
+  wait(): void { const e = this.s.engine; this.held = e.still; e.still = () => undefined; }
+  private go(): void { if (this.on) return; this.on = true; this.s.engine.still = this.held; this.s.screens?.sign?.(null); }
+
+  /** Steps that are due now: before the start as many as the camera needs to go on recording, then what the hub's clock says. */
+  due(was: number, dt: number): number {
+    if (!(this.round.now >= 0)) return Math.min(was + dt * 60, 4);
+    this.go(); const owed = Math.floor(this.round.now * 60 + 1e-6) - this.steps; if (owed > FORGIVE) this.steps += owed - FORGIVE;
+    return Math.min(owed, FORGIVE);
+  }
+  /** May this picture take one more of them? It has a picture to draw as well. */
+  spends(since: number, seen: boolean): boolean { return performance.now() - since < (seen ? SPEND.seen : SPEND.unseen); }
+  /** A step is done, or would have been: whoever has finished stands where he ended and goes on being told about, as long as the others play. */
+  stepped(): void {
+    if (!this.on) return; this.steps++; const { run } = this.s;
+    if (this.steps % 30 === 0) this.measure();
+    if (run.over && !this.round.outcome) this.round.result(this.sum(run.over));
+    this.round.step(this.steps);
+  }
+  /** The state goes to the others, as numbers. */
+  state(): number[] | null { return this.ghosts?.state() ?? null; }
+  heard(d: unknown, from: number): void { this.ghosts?.heard(d, from); }
+  left(who: { id: number }): void { this.ghosts?.gone(who.id); }
+
+  // ---- what it reports -----------------------------------------------------------------------------------------------
+  private measure(): void {
+    const g = this.s.run as any, p = (g.made?.get('player')?.position ?? g.cam?.position) as { x: number; y: number; z: number } | undefined; if (!p) return;
+    if (!this.from) this.from = { x: p.x, y: p.y, z: p.z }; this.far = Math.max(this.far, Math.hypot(p.x - this.from.x, p.y - this.from.y, p.z - this.from.z));
+  }
+  /** As the game says it, or else how far he has got from where he began, or how long he has held out, whichever fits the game. */
+  standing(): Standing {
+    const said = this.s.run.stands, [set] = setsOf(this.s.spec.controls); if (said) return { score: said.score, label: said.label || 'points' };
+    if (set === 'shooter' || set === 'camera') return { score: Math.max(0, Math.floor(this.steps / 60)), label: 'seconds' };
+    return set === 'walk' ? { score: Math.round(this.far), label: 'metres' } : { score: Math.round(this.far / 10) / 100, label: 'kilometres' };
+  }
+  private get time(): number { return Math.max(1, Math.round(this.round.now * 1000)); }
+  private sum(r: Results): Record<string, unknown> {
+    const v = this.s.trial?.over; if (v) return this.told(v);
+    return r.score !== undefined ? { score: r.score } : r.won ? { time: this.time } : { score: this.standing().score };
+  }
+  private told(v: Verdict): Record<string, unknown> { return { ...v, time: this.time }; }
+  /** Time is up, and this player was still at it. */
+  final(): Record<string, unknown> { const { trial, run } = this.s; return trial ? this.told(trial.late(this.round.now)) : run.over ? this.sum(run.over) : { score: this.standing().score }; }
+
+  // ---- how it ends --------------------------------------------------------------------------------------------------
+  over(): void {
+    clearInterval(this.timer); this.s.stop(); this.s.input.stopRumble(); if (globalThis.document?.pointerLockElement) document.exitPointerLock();
+    void Desk.current?.context.suspend().catch(() => undefined); // after this nothing here makes a sound
+    this.s.screens?.done?.();
+  }
+  /** The game has broken down, or the graphics card is gone. What the player had counts; before the start nobody waits for him. */
+  broke(e: unknown): void { if (this.round.outcome) return; if (this.round.playing) this.round.result(this.final()); else this.round.fail(e); }
+}
+
+/** Opens straight into the round: no title, no question, and one world only. `up` is called when the first picture is there. */
+export async function playRound(s: Session, client: HubClient, info: RoundInfo, up: () => void): Promise<void> {
+  const id = info.mode === 'moments' ? info.moment ?? '' : null, is = id === null ? null : s.spec.challenges?.[id];
+  if (id !== null && !is) throw new Error(`This game has no challenge called "${id}".`);
+  const p = (s.round = new RoundPlay(s, client, info)); s.scene = id === null ? null : { challenge: id }; s.tries = Math.max(0, (info.attempt ?? 1) - 1);
+  await s.begin(false, worldOf(s.spec.seed, is ?? null, id, info, (label) => client.rng(label)));
+  s.screens?.sign?.('STBY'); p.wait(); up(); s.loop();
+  await s.engine.device.queue.onSubmittedWorkDone(); p.round.ready();
+}

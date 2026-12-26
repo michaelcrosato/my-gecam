@@ -28,7 +28,7 @@ const BRAKE = `{const hold=()=>{const t=performance.now();while(performance.now(
  */
 const BLIND = `if(!/pictures=yes/.test(location.search)){let s;GPUDevice.prototype.createComputePipelineAsync=()=>new Promise(()=>{});Object.defineProperty(globalThis,'__gecamSession',{configurable:true,get:()=>s,set(v){s=v;v.wantsClip=false;const e=v.engine,w=e.view;w.record=(_,at,turn,dt,t,rand)=>{w.settings=w.electronics.update(dt,undefined,0,rand);w.aim(at,turn,w.settings.fov);w.index++;return{settled:Promise.resolve()}};e.show=()=>{};e.warmUp=async()=>{for(let i=0;i<3;i++)await e.draw()}}})}`;
 
-export const SHAPES = { tv: { width: 1280, height: 720 }, flat: { width: 844, height: 390, mobile: true, touch: true }, tall: { width: 390, height: 844, mobile: true, touch: true }, old: { width: 1024, height: 768 }, small: { width: 800, height: 600 }, wide: { width: 2560, height: 1080 }, se: { width: 667, height: 375, mobile: true, touch: true }, mini: { width: 360, height: 640, mobile: true, touch: true } };
+export const SHAPES = { tv: { width: 1280, height: 720 }, flat: { width: 844, height: 390, mobile: true, touch: true }, tall: { width: 390, height: 844, mobile: true, touch: true }, old: { width: 1024, height: 768 }, small: { width: 800, height: 600 }, wide: { width: 2560, height: 1080 }, half: { width: 800, height: 900 }, strip: { width: 1024, height: 384 }, se: { width: 667, height: 375, mobile: true, touch: true }, mini: { width: 360, height: 640, mobile: true, touch: true } };
 /** The pages of a game as a finished one, with a stand-in for the pack. Call it once at the top of a test file; it hands out pages with the player's hands on them. */
 export function pagesOf(dir: string, first: Record<string, string> = {}) {
   let browser: any, server: any, free: () => void;
@@ -98,7 +98,9 @@ export function pagesOf(dir: string, first: Record<string, string> = {}) {
       /** Ends the run and plays its last two seconds on to the results, without pictures. */
       async end(o: object) { await p.eval(async (o: object) => { const s = (globalThis as any).__gecamSession; s.run.end(o); for (let n = 1; s.phase === 'play'; n++) { s.step(); if (n % 60 === 0) await new Promise((r) => setTimeout(r)); } }, o); await h.until('over'); },
       /** The title's card goes, or comes back, now instead of in some seconds. */
-      async turn(away: boolean) { await h.eval((away: boolean) => { const t = (globalThis as any).__gecamSession.screens.turns; if (t.away !== away) t.t = 1e3; }, away); await h.soon(`the card did not ${away ? 'go' : 'come back'}`, () => h.eval((away: boolean) => (globalThis as any).__gecamSession.screens.turns.away === away, away)); },
+      async turn(away: boolean) { await h.eval((away: boolean) => { const { turns, clip } = (globalThis as any).__gecamSession.screens; if (turns.away === away) return; if (away) turns.t = 1e3; else clip.from = -1e6; }, away); await h.soon(`the card did not ${away ? 'go' : 'come back'}`, () => h.eval((away: boolean) => (globalThis as any).__gecamSession.screens.turns.away === away, away)); },
+      /** The scene that is on now does not end. */
+      async stay() { await h.eval(() => { (globalThis as any).__gecamSession.screens.clip.from = 1e6; }); },
       async toTitle() { await h.eval(() => void (globalThis as any).__gecamSession.screens.go(true)); await h.until('title'); await h.see('[data-id=play]'); },
       async close() { assert.deepEqual(said(), []); await p.close(); },
     };

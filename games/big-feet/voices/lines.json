@@ -1,5 +1,5 @@
 {
- "source": "7e871e7cf8fa",
+ "source": "c9bdf58ea22d",
  "lines": [
   {
    "voice": "man",
@@ -59,6 +59,11 @@
   {
    "voice": "man",
    "how": "calm",
+   "text": "You can smell him sometimes. Like a wet couch. With opinions."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
    "text": "That's a tooth mark. Or my truck. But probably a tooth."
   },
   {
@@ -74,7 +79,7 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "You can smell him sometimes. Like a wet couch. With opinions."
+   "text": "I took a week off for this. From what is none of your business."
   },
   {
    "voice": "man_gravel",
@@ -94,12 +99,22 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "I took a week off for this. From what is none of your business."
+   "text": "This is Gary. Gary is the bait."
   },
   {
    "voice": "man",
+   "how": "scared",
+   "text": "There! Behind you! No, behind me!"
+  },
+  {
+   "voice": "man_young",
    "how": "calm",
-   "text": "This is Gary. Gary is the bait."
+   "text": "I got it. I think I got it."
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Where did he go?"
   },
   {
    "voice": "man",
@@ -109,12 +124,12 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "You don't find him. He lets you walk around until dinner."
+   "text": "This is the mating call. I did it myself. In the shower."
   },
   {
    "voice": "man",
    "how": "calm",
-   "text": "This is the mating call. I did it myself. In the shower."
+   "text": "You don't find him. He lets you walk around until dinner."
   },
   {
    "voice": "man",
@@ -124,17 +139,27 @@
   {
    "voice": "man",
    "how": "calm",
-   "text": "They laughed at the guy with the round earth, too."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
    "text": "Everybody likes apples. That'sn't even a theory."
   },
   {
    "voice": "man",
    "how": "calm",
+   "text": "They laughed at the guy with the round earth, too."
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Dale? Dale! He does this."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
    "text": "He eats the apples, he gets sleepy, he makes a mistake."
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "My ex-wife said it was him or her. And he was here first."
   },
   {
    "voice": "woman_reporter",
@@ -145,11 +170,6 @@
    "voice": "man",
    "how": "air",
    "text": "You can't rush him. He isn't from the city."
-  },
-  {
-   "voice": "man",
-   "how": "calm",
-   "text": "People say it's dark. It's not dark. It's just not lit."
   },
   {
    "voice": "man",
@@ -173,13 +193,13 @@
   },
   {
    "voice": "man",
-   "how": "scared",
-   "text": "There! Behind you! No, behind me!"
+   "how": "calm",
+   "text": "If I don't come back, the truck needs a new battery."
   },
   {
    "voice": "man_young",
    "how": "calm",
-   "text": "I got it. I think I got it."
+   "text": "I had him. I had him a second ago."
   },
   {
    "voice": "man",
@@ -188,28 +208,23 @@
   },
   {
    "voice": "man",
-   "how": "scared",
-   "text": "If I don't come back, the truck needs a new battery."
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "Where did he go?"
-  },
-  {
-   "voice": "man",
    "how": "air",
    "text": "He can see us. He's probably thinking, who brought the lady."
   },
   {
    "voice": "man",
-   "how": "scared",
+   "how": "calm",
    "text": "He took Gary. He took Gary, and he left change."
   },
   {
    "voice": "woman_reporter",
    "how": "calm",
    "text": "Dale. Is that one of the gnomes?"
+  },
+  {
+   "voice": "man",
+   "how": "calm",
+   "text": "My mother is watching this. So I can't say what I think of Norm."
   },
   {
    "voice": "man",
@@ -223,7 +238,7 @@
   },
   {
    "voice": "man",
-   "how": "scared",
+   "how": "calm",
    "text": "There he is. That's him. And that is Gary."
   },
   {
@@ -235,12 +250,102 @@
    "voice": "man_young",
    "how": "calm",
    "text": "Battery is at two percent."
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "If he wants a gnome, he can pay for a gnome.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "That's my gnome. I want that gnome back.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "This is the smile.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Dale is my best customer. He's never bought anything.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "If he takes it, I want a receipt.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I sell those. Four ninety-nine.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Open nine to five. Closed when it howls.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I've seen strange things in this yard. Most of them were Dale.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "No comment. The comment is, ten percent off mulch.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "It's not the dark I mind. It's the company.",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "They're good apples, Dale.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "Marge. Those are my apples.",
+   "together": true
+  },
+  {
+   "voice": "old_woman",
+   "how": "calm",
+   "text": "I get a discount.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I brought the good flashlight. Nobody gets the good flashlight.",
+   "together": true
+  },
+  {
+   "voice": "man_gravel",
+   "how": "calm",
+   "text": "I have a store to open in the morning.",
+   "together": true
   }
  ],
  "cast": {
   "Dale": {
    "voice": "man",
-   "mood": "scared"
+   "mood": "calm"
   },
   "Norm": {
    "voice": "man_gravel",
@@ -256,7 +361,7 @@
   },
   "dale": {
    "voice": "man",
-   "mood": "scared"
+   "mood": "calm"
   },
   "norm": {
    "voice": "man_gravel",
