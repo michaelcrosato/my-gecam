@@ -13,7 +13,9 @@ const ID = 'game-' + 'translations';
 const marked = (lines: Record<string, any>): object => ({ by: 'nobody', lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, typeof l === 'string' ? `~${l}` : Object.fromEntries(Object.entries(l).map(([f, t]) => [f, `~${t}`]))])) });
 const open = pagesOf(path.join(import.meta.dirname, 'games/words'), {}, (list, query) => { allStyles(list); return query.has('more') ? tagOf({ de: marked(list.lines) }).replace('game-lines', ID) : ''; });
 type Hands = Awaited<ReturnType<typeof open>>;
-const eye = (h: Hands, lang: string): Promise<string[]> => h.eval(wrongWords, { lang, stays: [...STAYS, ...NAMES] }), clean = async (h: Hands, lang: string, what: string): Promise<void> => { await h.beat(3); assert.deepEqual(await eye(h, lang), [], `${lang}, ${what}`); };
+/** Cards slide off, lines fade in: until all of that is over. What breathes for ever is not waited for. */
+const still = async (): Promise<void> => { await Promise.all(document.getAnimations().filter((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))); };
+const eye = (h: Hands, lang: string): Promise<string[]> => h.eval(wrongWords, { lang, stays: [...STAYS, ...NAMES] }), clean = async (h: Hands, lang: string, what: string): Promise<void> => { await h.beat(3); await h.eval(still); assert.deepEqual(await eye(h, lang), [], `${lang}, ${what}`); };
 /** Most of a second of play, or of reading, while the world stands still. */
 const steps = (h: Hands, n = 48): Promise<void> => h.eval((n: number) => { for (let i = 0; i < n; i++) (globalThis as any).__gecamSession.step(); }, n);
 const scene = async (h: Hands, name: string): Promise<void> => { await h.eval((n: string) => (globalThis as any).__scene(n), name); await steps(h); await h.beat(3); };
