@@ -82,10 +82,6 @@
    "man_latino.loud.dnme1o3t2": "man_latino.loud.dnme1o3t2.opus",
    "man_latino.loud.ga5faxmof": "man_latino.loud.ga5faxmof.opus",
    "man_latino.loud.gkl5spqf9": "man_latino.loud.gkl5spqf9.opus",
-   "man_latino.sad.1vt8mftbuj": "man_latino.sad.1vt8mftbuj.opus",
-   "man_latino.sad.5525b1ld5": "man_latino.sad.5525b1ld5.opus",
-   "man_latino.sad.5ton8dntn": "man_latino.sad.5ton8dntn.opus",
-   "man_latino.sad.zqjg2e90q": "man_latino.sad.zqjg2e90q.opus",
    "man_latino.scared.1hle3tl09": "man_latino.scared.1hle3tl09.opus",
    "man_latino.scared.hr94s3po3": "man_latino.scared.hr94s3po3.opus",
    "man_latino.scared.ns918rgnp": "man_latino.scared.ns918rgnp.opus",
@@ -662,30 +658,6 @@
     "how": "loud",
     "text": "Suspect down!",
     "seconds": 1.51
-   },
-   "man_latino.sad.1vt8mftbuj": {
-    "voice": "man_latino",
-    "how": "sad",
-    "text": "On your feet. Slowly.",
-    "seconds": 2.07
-   },
-   "man_latino.sad.5525b1ld5": {
-    "voice": "man_latino",
-    "how": "sad",
-    "text": "I'll walk this one out. Stay sharp.",
-    "seconds": 3.03
-   },
-   "man_latino.sad.5ton8dntn": {
-    "voice": "man_latino",
-    "how": "sad",
-    "text": "This one's mine. Don't go up without me.",
-    "seconds": 3.32
-   },
-   "man_latino.sad.zqjg2e90q": {
-    "voice": "man_latino",
-    "how": "sad",
-    "text": "That's all of them. Nice work.",
-    "seconds": 2.82
    },
    "man_latino.scared.1hle3tl09": {
     "voice": "man_latino",
@@ -1319,7 +1291,7 @@
     "seconds": 0.55
    }
   },
-  "bytes": 924175,
+  "bytes": 889881,
   "licence": "CC0-1.0",
   "author": "rendered for this game with designed voices",
   "source": "tools/lib/voices.mjs"

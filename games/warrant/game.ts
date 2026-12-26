@@ -305,7 +305,7 @@ export default game({
         const one = s.queue.shift()!, p = one.p;
         yield 0.6;
         if (!p.alive || !ruiz.healthy) continue;
-        s.busy = true; ruiz.say(one.safe ? 'It\'s over, ma\'am. I\'ll walk you out.' : takes());
+        s.busy = true; ruiz.say(one.safe ? 'It\'s over, ma\'am. I\'ll walk you out.' : takes(), { mood: 'calm' });
         const place: [number, number] = [0.2 + (n % 6) * 1.2 + (n > 5 ? 0.6 : 0), n > 5 ? 7.3 : n % 2 ? 8.2 : 8.1]; n++;   // on the curb, side by side, a second row behind them
         yield ruiz.escort(p, place, { speed: T.ruiz }); s.busy = false;
         if (!ruiz.healthy || !p.alive) { if (p.alive) s.queue.unshift(one); n--; continue; }   // hit on the way: the man waits where he is, until somebody has helped Ruiz up
@@ -437,7 +437,7 @@ export default game({
     if (s.back && s.stage === 'dark' && !left.length && !todo.length && s.caller === 'waits') {
       s.caller = 'calls'; g.log('THE CALLER');
       g.run(function* () {
-        yield 2.5; yield () => !s.talks; if (s.ruiz.healthy && !s.busy) yield s.ruiz.say(s.killed ? 'That\'s all of them. You all right?' : 'That\'s all of them. Nice work.'); else yield 1.5;
+        yield 2.5; yield () => !s.talks; if (s.ruiz.healthy && !s.busy) yield s.ruiz.say(s.killed ? 'That\'s all of them. You all right?' : 'That\'s all of them. Nice work.', { mood: 'calm' }); else yield 1.5;
         yield 1; g.sound.play('radio_signals');
         yield g.sound.speak('Fourteen, that caller is still on the line. She says she\'s in the house with you.', { voice: 'woman_dispatcher', radio: true });
         s.hides(); for (const q of g.players) q.fear = 0.5;
