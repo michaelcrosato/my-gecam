@@ -89,7 +89,7 @@ export class Crowd {
   private kinds: Kind[] = [];
   private g: Game; private area: Area; private r: Random; private doing: CrowdDoing; private turn = 0; private panic = 0; private from = new Vector3();
   constructor(g: Game, protos: Prototype[], clips: ReadonlyMap<string, Clip>, o: { area: Area; count: number; doing: CrowdDoing; look?: Vector3 | null }, r: Random) {
-    this.g = g; this.area = o.area; this.r = r; this.doing = o.doing; this.object.name = 'crowd'; this.object.userData.solid = false;
+    this.g = g; this.area = o.area; this.r = r; this.doing = o.doing; this.object.name = 'crowd'; this.object.userData.crowd = true; this.object.userData.solid = false;
     const tables = new Map<string, Table>(), get = (n: string) => clips.get(n)!;
     const spots = this.spread(o.count, o.doing), per = protos.map(() => [] as number[]); spots.forEach((_, i) => per[i % protos.length].push(i));
     protos.forEach((proto, k) => {

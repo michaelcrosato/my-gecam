@@ -130,7 +130,7 @@ def main():
         print('Node is missing: it unpacks the library (./setup in the folder of the engine brings it).')
     if not shutil.which('codex'):
         print('Codex is not installed. It takes the photographs; without it `person.py` says which pictures to make with another image generator.')
-    print('Now, for example:  python tools/person/person.py "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe')
+    print('Now, for example:  python tools/person/person.py "a stout man of 55, a trucker, in a quilted waistcoat" --id trucker_joe')
 
 
 if __name__ == '__main__':

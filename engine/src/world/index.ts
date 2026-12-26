@@ -22,6 +22,8 @@ const o = new Vector3(), d = new Vector3(), n = new Vector3(), a = new Vector3()
 
 /** Is this one of those, or part of one of them? */
 const among = (x: Solid, list: readonly unknown[]): boolean => { if (list.includes(x.object) || list.includes(x.owner)) return true; const v = x.owner.userData.vehicle; return !!v && (list.includes(v) || list.includes(v.object)); };
+/** Can a line reach this box, by the box round the line? `half`: from its middle to its end. */
+const inReach = (b: Box3, mid: Vector3, half: Vector3): boolean => Math.abs(b.min.x + b.max.x - 2 * mid.x) <= b.max.x - b.min.x + 2 * Math.abs(half.x) && Math.abs(b.min.y + b.max.y - 2 * mid.y) <= b.max.y - b.min.y + 2 * Math.abs(half.y) && Math.abs(b.min.z + b.max.z - 2 * mid.z) <= b.max.z - b.min.z + 2 * Math.abs(half.z);
 let met = false; const meets = (): void => { met = true; };
 /** Does the box of any of its triangles touch this one? */
 function touches(s: Solid, x0: number, y0: number, z0: number, x1: number, y1: number, z1: number): boolean {
@@ -35,6 +37,8 @@ export class World implements WorldPart {
   private g: Game;
   private solids: Solid[] = [];
   private moving: Solid[] = [];
+  /** Of the solids those of vehicles that stand: walls to whoever walks, until somebody drives them away. */
+  private parked: Solid[] = [];
   private top?: Bvh2;
   private dirty = true;
   private stack = new Int32Array(128);
@@ -125,7 +129,7 @@ export class World implements WorldPart {
       this.dirty = false;
       const box = new Float32Array(this.solids.length * 6);
       this.solids.forEach((x, i) => { box.set([x.box.min.x, x.box.min.y, x.box.min.z, x.box.max.x, x.box.max.y, x.box.max.z], i * 6); });
-      this.top = this.solids.length ? trees.buildBvh2(box, this.solids.length, { maxLeaf: 2 }) : undefined;
+      this.top = this.solids.length ? trees.buildBvh2(box, this.solids.length, { maxLeaf: 2 }) : undefined; this.parked = this.solids.filter((x) => x.owner.userData.vehicle);
     }
     return this.top;
   }
@@ -151,7 +155,8 @@ export class World implements WorldPart {
 
   /** Did the last ray meet a face from behind? */
   private back = false;
-  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], still = true): Hit | null {
+  /** `goes`: only what can go away, vehicles and whatever moves. */
+  private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], goes = false): Hit | null {
     let best = max, found: Solid | null = null, mirrored = false;
     const normal = new Vector3(), test = (x: Solid) => {
       if (ignore && among(x, ignore)) return;
@@ -161,8 +166,7 @@ export class World implements WorldPart {
       const e = x.toLocal.elements, k = Math.hypot(e[0] * dir.x + e[4] * dir.y + e[8] * dir.z, e[1] * dir.x + e[5] * dir.y + e[9] * dir.z, e[2] * dir.x + e[6] * dir.y + e[10] * dir.z);
       if (x.mesh.ray(o.x, o.y, o.z, d.x, d.y, d.z, best * k, raw)) { best = raw.t / k; found = x; normal.set(raw.nx * e[0] + raw.ny * e[1] + raw.nz * e[2], raw.nx * e[4] + raw.ny * e[5] + raw.nz * e[6], raw.nx * e[8] + raw.ny * e[9] + raw.nz * e[10]).normalize(); mirrored = x.toWorld.determinant() < 0; }
     };
-    const t = still ? this.tree() : undefined;
-    if (t) {
+    const t = this.tree(); if (goes) { const near = s.copy(dir).multiplyScalar(max / 2), mid = n.copy(from).add(near); for (const x of this.parked) if (inReach(x.box, mid, near)) test(x); } else if (t) {
       const f = t.f32, st = this.stack, ix = 1 / (dir.x || 1e-12), iy = 1 / (dir.y || 1e-12), iz = 1 / (dir.z || 1e-12);
       const enter = (k: number): number => {
         const z = k * 8, x0 = (f[z] - from.x) * ix, x1 = (f[z + 4] - from.x) * ix, y0 = (f[z + 1] - from.y) * iy, y1 = (f[z + 5] - from.y) * iy, z0 = (f[z + 2] - from.z) * iz, z1 = (f[z + 6] - from.z) * iz;
@@ -244,10 +248,10 @@ export class World implements WorldPart {
   /** Is this inside something solid, as in the house across the street that is only one closed block? What is above one there is met from behind. (In a room that is a single box turned inside out it is, too.) */
   inside(p: Vector3): boolean { return !!this.solidRay(p, UP, 1000) && this.back; }
 
-  /** Is anything between two places that is solid and can move: a car, a door? */
+  /** Is anything between two places that is solid and can go away: a vehicle, whether it drives or stands, or a door? */
   passing(from: Vector3, to: Vector3, ignore?: readonly unknown[]): boolean {
     const dir = to.clone().sub(from), l = dir.length();
-    return l > 0.05 && !!this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore, false);
+    return l > 0.05 && !!this.solidRay(from, dir.multiplyScalar(1 / l), l - 0.03, ignore, true);
   }
 
   /** The lowest floor with room to stand on; with `from`, the first floor below that height. */
