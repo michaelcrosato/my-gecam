@@ -76,7 +76,7 @@ def main():
             fetch(url, WEIGHTS / name)
     if not (WEIGHTS / 'points.ply').exists():
         (WEIGHTS / 'points.ply').write_bytes(from_archive(ARCHIVE, POINTS))
-    print(f'ready:  {python.relative_to(Path.cwd()) if python.is_relative_to(Path.cwd()) else python} person.py all example/man.png man')
+    print(f'ready:  {python.relative_to(Path.cwd()) if python.is_relative_to(Path.cwd()) else python} person.py all example/man.jpg man')
 
 
 if __name__ == '__main__':
