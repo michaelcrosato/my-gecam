@@ -1,5 +1,5 @@
 {
- "source": "27394cf04287",
+ "source": "7ac399a946f8",
  "lines": [
   {
    "voice": "man_latino",
@@ -345,7 +345,8 @@
   {
    "voice": "man_gravel",
    "how": "loud",
-   "text": "Easy. It's over. Hands behind you."
+   "text": "Easy. It's over. Hands behind you.",
+   "together": true
   },
   {
    "voice": "man_gravel",
@@ -438,7 +439,8 @@
   {
    "voice": "man_gravel",
    "how": "loud",
-   "text": "You're under arrest. Stay still."
+   "text": "You're under arrest. Stay still.",
+   "together": true
   },
   {
    "voice": "man_southern",
@@ -515,72 +517,84 @@
    "voice": "woman_dispatcher",
    "how": "calm",
    "text": "Fourteen, that caller is still on the line. She says she's in the house with you.",
-   "radio": "police"
+   "radio": "police",
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
    "text": "Don't shoot, please!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
    "text": "Please, don't!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
    "text": "Okay, okay!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
    "text": "Okay! Okay!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
    "text": "I didn't do anything!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
    "text": "I'm putting it down!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
    "text": "Don't shoot!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "loud",
    "text": "Get out of here!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "loud",
    "text": "Don't come any closer!",
-   "named": true
+   "named": true,
+   "together": true
   },
   {
    "voice": "woman_dispatcher",
    "how": "calm",
    "text": "She's hiding. She has a phone in her hand. Take it easy in there.",
-   "radio": "police"
+   "radio": "police",
+   "together": true
   },
   {
    "voice": "woman_warm",
    "how": "scared",
-   "text": "It was me. I'm the one who called."
+   "text": "It was me. I'm the one who called.",
+   "together": true
   },
   {
    "voice": "man_latino",
@@ -591,24 +605,20 @@
   {
    "voice": "man_gravel",
    "how": "loud",
-   "text": "House is clear. Coming out."
+   "text": "House is clear. Coming out.",
+   "together": true
   },
   {
    "voice": "woman_dispatcher",
    "how": "calm",
    "text": "Copy, fourteen. House clear.",
-   "radio": "police"
+   "radio": "police",
+   "together": true
   },
   {
    "voice": "man_gravel",
    "how": "loud",
    "text": "Hands behind your back."
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Other hand. Give me the other hand.",
-   "together": true
   },
   {
    "voice": "man",
@@ -617,14 +627,65 @@
    "together": true
   },
   {
-   "voice": "man_gravel",
+   "voice": "man_russian",
    "how": "loud",
-   "text": "Don't move. Nice and slow."
+   "text": "Get out of here!",
+   "named": true,
+   "together": true
   },
   {
    "voice": "man_russian",
    "how": "loud",
-   "text": "Get out of here!",
+   "text": "Don't shoot!",
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Don't shoot, please!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Please, don't!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Okay, okay!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Okay! Okay!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "I didn't do anything!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "I'm putting it down!",
+   "named": true,
+   "together": true
+  },
+  {
+   "voice": "man_russian",
+   "how": "scared",
+   "text": "Don't shoot!",
+   "named": true,
    "together": true
   },
   {
@@ -632,6 +693,12 @@
    "how": "calm",
    "text": "That one's talking already. I'm coming in.",
    "radio": "police",
+   "together": true
+  },
+  {
+   "voice": "man_southern",
+   "how": "loud",
+   "text": "You're under arrest. Stay still.",
    "together": true
   },
   {
@@ -651,20 +718,10 @@
    "text": "That was the back door. Somebody's downstairs."
   },
   {
-   "voice": "man_latino",
-   "how": "sad",
-   "text": "Dwyer has that one. I'm on my way back.",
+   "voice": "woman_dispatcher",
+   "how": "calm",
+   "text": "Fourteen, what's your status? Fourteen?",
    "radio": "police"
-  },
-  {
-   "voice": "man_southern",
-   "how": "loud",
-   "text": "Don't shoot!"
-  },
-  {
-   "voice": "man_russian",
-   "how": "loud",
-   "text": "Stay back!"
   }
  ],
  "cast": {
@@ -674,7 +731,7 @@
   },
   "Ruiz": {
    "voice": "man_latino",
-   "mood": "hurt",
+   "mood": "tired",
    "fights": true
   },
   "Dwyer": {
@@ -698,17 +755,16 @@
   },
   "Eddie": {
    "voice": "man_russian",
-   "mood": "angry",
+   "mood": "tired",
    "fights": true
   },
   "Denise": {
    "voice": "woman_warm",
-   "mood": "scared",
-   "fears": true
+   "mood": "calm"
   },
   "ruiz": {
    "voice": "man_latino",
-   "mood": "hurt",
+   "mood": "tired",
    "fights": true
   },
   "dwyer": {
@@ -734,7 +790,7 @@
   },
   "Curtis": {
    "voice": "man_southern",
-   "mood": "calm",
+   "mood": "angry",
    "fights": true,
    "fears": true
   },
