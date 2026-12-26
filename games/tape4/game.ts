@@ -182,8 +182,8 @@ export default game({
     car.indicator = 'both';
 
     // ---- reflectors
-    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4a36, roughness: 0.9 }), tape = new THREE.MeshStandardMaterial({ color: 0x643302, roughness: 0.15 });
-    tape.userData.surface = { retro: 0.09 }; // a good one burns out white in the lamp, and it is the colour that shows the way: dark tape that is just brighter than white is most orange
+    const wood = new THREE.MeshStandardMaterial({ color: 0x5b4a36, roughness: 0.9 }), tape = new THREE.MeshStandardMaterial({ color: 0x743000, roughness: 0.15 });
+    tape.userData.surface = { retro: 0.1 }; // a good one burns out white in the lamp, and it is the colour that shows the way: dark tape that is just brighter than white is most orange
     const posts: any[] = [], bands: any[] = [];
     let gap = 0, side = 1;
     for (let i = 1; i < PATH.length; i++) {
@@ -191,7 +191,7 @@ export default game({
       for (let d = apart - gap; d < len; d += apart) {
         const x = ax + dx * d - dz * 1.25 * side, z = az + dz * d + dx * 1.25 * side, y = woods.height(x, z), turn = Math.atan2(dx, dz);
         side = -side;
-        posts.push({ at: [x, y + 0.42, z], size: [0.035, 0.95, 0.03], turn }); bands.push({ at: [x, y + 0.8, z], size: [0.08, 0.16, 0.05], turn });
+        posts.push({ at: [x, y + 0.42, z], size: [0.035, 0.95, 0.03], turn }); bands.push({ at: [x, y + 0.8, z], size: [0.1, 0.19, 0.05], turn });
       }
       gap = (gap + len) % apart;
     }
@@ -279,7 +279,7 @@ export default game({
     if (p.out) return;
     if (g.input.consume('notes') && s.found > 0 && !s.scene) g.ui.note(`${NOTES[s.found]}`, { title: 'The map', draw: map(s.found) });
     if (s.paper?.n === n && p.here && own.read !== s.paper.what) { own.read = s.paper.what; if (own.read === 'notebook') notebook(g); else photos(g); }
-    if (!s.it || (!two && !s.hunt) || s.over) return;
+    const bar = g.input.dualsense; if (!s.it || (!two && !s.hunt) || s.over) { if (bar.on) bar.light(null); return; }
     const d = two ? (s.it.object.visible ? s.it.position.distanceTo(p.position) : 99) : s.hunt.distance as number, lit = p.torch.on && p.torch.battery > 0;
     const want = Math.max(d < 9 ? (1 - d / 9) * (lit ? 0.8 : 0.4) : 0, mine(g, s).stare * 0.75);        // in the dark he is to see it go past
     if (want > 0.05) g.cam.glitch(want);
@@ -288,6 +288,7 @@ export default game({
     if (d < 11 && s.it.speed > 0.4) { own.step[n] = (own.step[n] ?? 0) + s.it.speed * dt; if (own.step[n]! > 0.95) { own.step[n] = 0; g.input.rumble({ strong: 0.35 * (1 - d / 11), weak: 0, seconds: 0.07 }); } }     // its steps, through the ground
     const beat = g.time % 0.9 < 0.09 || (g.time % 0.9 > 0.24 && g.time % 0.9 < 0.32);
     g.input.hum('dread', beat ? dread * 0.5 : 0, beat ? dread * 0.35 : 0);
+    if (bar.on) { if (lit) bar.light(null); else bar.light(beat ? dread * 0.6 : 0, 0, 0); }          // with his lamp the light bar in his hands goes out as well, and beats only when it is near
     if (g.cam.lampObject) g.cam.lampObject.flicker = d < 11 ? 0.55 * (1 - d / 11) : 0;
   },
 

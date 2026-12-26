@@ -1,19 +1,6 @@
 {
- "source": "9c4144aaee4d",
+ "source": "f0f3261ec719",
  "lines": [
-  {
-   "voice": "woman",
-   "how": "air",
-   "text": "Their boots are still here, Sam.",
-   "together": true
-  },
-  {
-   "voice": "man",
-   "how": "air",
-   "text": "Nell, turn the light off.",
-   "radio": "phone",
-   "together": true
-  },
   {
    "voice": "man_young",
    "how": "air",
@@ -23,6 +10,12 @@
    "voice": "man_young",
    "how": "air",
    "text": "Their tents are empty."
+  },
+  {
+   "voice": "woman",
+   "how": "air",
+   "text": "Their boots are still here, Sam.",
+   "together": true
   },
   {
    "voice": "man_young",
@@ -38,6 +31,13 @@
    "voice": "man",
    "how": "air",
    "text": "It was right there. By the water.",
+   "radio": "phone",
+   "together": true
+  },
+  {
+   "voice": "man",
+   "how": "air",
+   "text": "Nell, turn the light off.",
    "radio": "phone"
   },
   {
@@ -51,6 +51,11 @@
    "how": "air",
    "text": "And it comes to the light. I put mine out and I kept low, and it walked right past me.",
    "radio": "phone"
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "That's me."
   },
   {
    "voice": "man_young",
@@ -99,6 +104,11 @@
    "how": "air",
    "text": "Did you hear that?",
    "radio": "phone"
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "There were five of them."
   }
  ],
  "cast": {

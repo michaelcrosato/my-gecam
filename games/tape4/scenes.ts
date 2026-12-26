@@ -52,7 +52,7 @@ export function* sixth(g: any, s: any, gate: P2): any {
     const lit = all(g).filter((p) => p.torch.on); s.black = g.time + 1.25; for (const p of lit) p.torch.on = false; scare(g, 0.9, 0, 0.7); yield 0.55;
     g.sound.play('crawl_brush', { at: it.position.clone(), gain: 1.1 })?.stop(2.6); it.remove(); yield 0.75; if (!s.over) for (const p of lit) p.torch.on = true;
   } else { yield () => !shows(g, it.position) || s.over; it.remove(); g.sound.play('branch_snap', { at: q, gain: 1.2 }); for (let i = 0; i < flames; i++) { s.candles = i + 1; yield 0.12; } }
-  g.sound.ambience('forest_night', { seconds: 5 }); yield 0.9; if (!s.over) yield sam(g, '[whisper] There were five of them.');
+  g.sound.ambience('forest_night', { seconds: 5 }); yield 0.9; if (!s.over && seen >= 0.55) yield sam(g, '[whisper] There were five of them.');
 }
 
 /**
