@@ -101,7 +101,7 @@ export class Session {
     this.watched = 0;
     this.engine.reset(seed);
     const model = typeof this.spec.camera === 'string' || !this.spec.camera ? MODELS[(this.spec.camera ?? 'vhs') as keyof typeof MODELS] : this.spec.camera;
-    if (this.engine.view.model !== model) this.engine.view.setModel(model);
+    if (this.engine.view.model !== model) this.engine.view.setModel(model); this.engine.faces = this.spec.faces ?? 'blocks';
     this.input.fresh();
     this.result = null; this.after = 0; this.debt = 0;
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);

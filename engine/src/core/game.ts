@@ -15,7 +15,7 @@ import { plain, words } from './words.ts';
 /** Checks a game's description and hands it back. The default export of every game.ts. */
 export function game<S>(spec: GameSpec<S>): GameSpec<S> {
   const s = options('game', spec as any, {
-    title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
+    title: 'string', subtitle: 'string?', seed: ['number|each run', 1], camera: ['string|object', 'vhs'], faces: ['blocks|soft|dot|bar|shown', 'blocks'], date: ['string', '1994-06-18 16:20'], where: ['array', [39, -77]], weather: ['clear|hazy|broken|overcast|rain|storm|snow|fog', 'clear'],
     controls: 'any?', actions: 'object?', assets: 'array?', style: 'tape|evidence|race|film|station|network?', station: 'string?', help: 'array?', credits: 'array?', words: 'object?', build: 'function', update: 'function?', autopilot: 'function',
   }) as GameSpec<S>;
   const wrong = wrongSets(s.controls); if (wrong) fail('game', wrong, SETS_HELP); if (Array.isArray(s.controls) && s.controls.length === 1) s.controls = s.controls[0];

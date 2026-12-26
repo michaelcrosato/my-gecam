@@ -180,6 +180,7 @@ export class Hud {
     if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) out.push(this.rect(el, 'thumb', true));
     if (this.whole && this.touch && this.shape !== 'wide') {
       const { right, bottom } = this.touch.el.querySelector<HTMLElement>('.touch-offers')!.style, k = on.H / box.h, x1 = on.W - (parseFloat(right) || 0) * k, y1 = on.H - (parseFloat(bottom) || 0) * k; this.ground = { what: 'pop', x0: x1 - POP.w * k, x1, y0: y1 - POP.h * k, y1 };
+      if (this.shape === 'landscape' && this.root.hidden) { const menu = this.stage.querySelector('.screen .foot .menu-list'); if (menu) e.right = Math.min(e.right, this.rect(menu, 'menu').x0 - AIR); } // under a title the buttons have that side: a second picture stands beside them
       if (this.shape === 'landscape') for (const r of out) if (r.what === 'thumb' && r.x1 > on.W / 2 && r.x0 < on.right && r.y0 < on.at(210)) e.above = Math.min(e.above, r.x0 - AIR);
     }
     if (!this.whole || this.shape !== 'portrait') for (const r of out) if (r.what === 'thumb' && r.y1 > on.at(220) && r.y0 < on.low - 36) { if ((r.x0 + r.x1) / 2 < on.W / 2) e.left = Math.max(e.left, r.x1 + AIR + 2.1); else e.right = Math.min(e.right, r.x0 - AIR - 2.1); } // a little more than speech keeps clear of things, or it would rise above them for nothing
