@@ -34,8 +34,11 @@ export class Desk {
     return (Desk.one = new Desk());
   }
   static get current(): Desk | null { return Desk.one; }
-  /** Has the player touched anything yet? Browsers let no page make a sound before that. */
-  static get allowed(): boolean { return !!(globalThis as any).navigator?.userActivation?.hasBeenActive; }
+  /**
+   * Has the player touched anything yet? Browsers let no page make a sound before that. In a round of 52in1 he has: the card he answered stood on the page around this one, which hands
+   * its leave to play on to us. Each challenge is a page of its own, and would begin mute again. Where the browser sees it otherwise, the desk stays asleep until he does touch something.
+   */
+  static get allowed(): boolean { return !!(globalThis as any).navigator?.userActivation?.hasBeenActive || !!(globalThis as any).AIHub?.active; }
 
   private constructor() {
     this.context = new AudioContext({ sampleRate: Desk.rate, latencyHint: 'interactive' });
@@ -73,7 +76,9 @@ export class Desk {
   send(m: object, move: Transferable[] = []): void { if (this.studio) this.studio.port.postMessage(m, move); else this.waiting.push([m, move]); }
 
   /** Called every step: a paused game or a hidden page stops calling, the studio falls silent, and this wakes it again. */
-  wake(): void { if (this.context.state !== 'running' && Desk.allowed) void this.context.resume().catch(() => undefined); }
+  wake(): void { const now = performance.now(); if (this.context.state !== 'running' && Desk.allowed && now - this.woken > 400) { this.woken = now; void this.context.resume().catch(() => undefined); } }
+  /** When that was asked for last: a browser that does not let us keeps every one of these promises. */
+  private woken = -Infinity;
 
   /** The same sound as a media stream, for recorders that want one. */
   capture(): MediaStream { if (!this.stream) { this.stream = new MediaStreamAudioDestinationNode(this.context); this.output.connect(this.stream); } return this.stream.stream; }

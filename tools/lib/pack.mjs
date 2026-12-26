@@ -89,7 +89,8 @@ function loader({ index, sums, size, piece, text, page }, screen, words) {
     if (!(await gpu)) return;
     let code; try { code = await pack.text('main.js'); } catch { return; } // it has said so
     if (dead) return;
-    const failed = (e) => say(text.failed, String(e?.error?.stack ?? e?.reason?.stack ?? e?.message ?? e).slice(0, 1200));
+    // A browser's remark about its own layout comes as an error too, and stops nothing: no round may be lost for it.
+    const failed = (e) => { if (!/^ResizeObserver loop/.test(e?.message)) say(text.failed, String(e?.error?.stack ?? e?.reason?.stack ?? e?.message ?? e).slice(0, 1200)); };
     addEventListener('error', failed); addEventListener('unhandledrejection', failed);
     pack.ready = () => { show.done(); removeEventListener('error', failed); removeEventListener('unhandledrejection', failed); };
     // An inline module script runs wherever this loader itself was allowed to run; import(blob:) is refused by stricter hosts.
