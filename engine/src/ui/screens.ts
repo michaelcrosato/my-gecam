@@ -4,6 +4,8 @@ import type { Phase, Screens, Session } from '../core/session.ts';
 import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, setsOf } from '../input/index.ts';
 import { art, tally, type Card, ENDING, escape } from './art.ts';
 import { icon } from '../input/icons.ts';
+import { type Ended, Reel, takesOf } from '../hub/attract.ts';
+import type { Scene } from '../core/session.ts';
 import type { Assist } from '../input/menu.ts';
 import { badge } from './captions.ts';
 import { Clicks } from './clicks.ts';
@@ -56,9 +58,16 @@ export class GameScreens implements Screens {
   /** Esc is down right now. */
   private escape = false;
   private pads: { down: boolean[]; tilt: boolean }[] = [];
-  /** The title card and the demo take turns; `woken`: the press that brought the card back must not move through the menu as well. */
+  /** The title card and the scenes take turns; `woken`: the press that brought the card back must not move through the menu as well. */
   private turns = new Turns();
   private woken = false;
+  /** The scenes of the title, and which of them is on: since when on the run's clock, and who wants to know how it ends (`window.attract.play`). */
+  readonly reel: Reel;
+  private clip: { from: number; over: number; done: ((e: Ended) => void) | null } | null = null;
+  /** A scene stands behind the card and has not been shown yet; the next one is being built; the text of a page still rolls. */
+  private fresh = true; private building = false; private rolls = false;
+  /** Nothing over the picture but what the camera itself writes, or not even that: ?noui and ?noui=all, for whoever films the game. */
+  private readonly bare = /[?&]noui(?:=(\w*))?/.exec(location.search)?.slice(0, 2).map((x) => x ?? '')[1] ?? null;
   private asleep: (() => void) | null = null;
   private clicks = new Clicks();
   private odd: string | null = null;
@@ -66,8 +75,8 @@ export class GameScreens implements Screens {
   constructor(s: Session, stage: HTMLElement, canvas: HTMLCanvasElement) {
     this.s = s; this.stage = stage; this.canvas = canvas; const all = setsOf(s.spec.controls); this.sets = all.map((genre) => ({ genre, mode: all.length > 1 ? MODE[genre] : null }));
     this.hands = separateHands(s); this.input = this.hands.real;
-    this.look = lookOf({ spec: s.spec });
-    this.hud = Hud.of(canvas, this.input);
+    this.look = lookOf({ spec: s.spec }); this.reel = new Reel(takesOf(s.spec, s.assets.source.scenes));
+    this.hud = Hud.of(canvas, this.input); if (this.bare !== null) { this.hud.bare = this.bare === 'all' ? 'all' : 'most'; const css = document.createElement('style'); css.textContent = '#stage,#stage *{cursor:none!important}#stage>:not(canvas,.veil){display:none!important}'; document.head.append(css); }
     this.still = new Still(s.engine);
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading';
     stage.append(this.layer, this.veil);
@@ -103,12 +112,15 @@ export class GameScreens implements Screens {
 
   // ---- what the session calls -----------------------------------------------------------------------------------------
   loading(share: number): void { this.veil.style.setProperty('--share', String(share)); }
+  /** Where the next demo begins. */
+  scene(): Scene { this.fresh = true; return this.reel.scene(); }
   show(phase: Phase): void {
     const was = this.phase;
     this.phase = phase; this.stage.dataset['phase'] = phase;
     if (phase === 'title' && was === 'title' && this.main) return; // the next demo began behind the title: whoever is in a menu stays there
     this.closeAll();
     if (phase === 'play') {
+      const others = this.s.round?.part.players.length ?? 1; this.hud.scores = others > 1 ? others : 0;
       this.sign(null); this.still.stop(); this.rest(false); this.hud.show(true); this.lift(true); // also for whoever starts a run on the session itself, as the command line does
       if (was !== 'pause') { if (was !== 'loading') (this.s.run as any).cam?.glitch?.(0.8, 0.45); this.controls(this.known()); }
       this.mouse(); this.asleep ??= keepAwake();
@@ -119,6 +131,14 @@ export class GameScreens implements Screens {
     else if (phase === 'pause') { this.still.start(); this.pause(); }
     else if (phase === 'over') { this.sign('STOP ■'); this.results(this.s.result!); }
   }
+  /** In a round of 52in1 the world goes on behind this menu, and nothing in it ends or begins anything: that is the hub's. */
+  menu(): void {
+    if (this.stack.length) return; this.rest(true); this.hud.show(false);
+    const m = this.open({ className: 'pause', items: [{ id: 'resume', label: 'Resume', onSelect: () => m.close() }, { id: 'settings', label: 'Settings', onSelect: () => this.settings() }] }), close = m.close;
+    m.close = () => { close(); if (this.phase === 'play') { this.hud.show(true); this.rest(false); } };
+  }
+  /** The round is over: the hub shows how it went, and here nothing moves any more. */
+  done(): void { if (this.phase === 'play') { this.closeAll(); this.rest(true); this.hud.show(false); } this.asleep?.(); this.asleep = null; }
   /** The game's sets of controls, and the mode each counts in; null for the only one of a game with one. */
   private readonly sets: readonly ControlSet[];
   /** The one in the player's hands. */
@@ -155,7 +175,7 @@ export class GameScreens implements Screens {
     if (flyingHelp !== 'game' && v?.flight && v.assist !== to) v.assist = to;
   }
   frame(dt: number): void {
-    if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; }
+    if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; if (!this.told && !this.s.round && !this.s.scene && this.s.run.time > 0.1 && !(this.s.run as any).made?.get('player')?.frozen) { this.told = true; dispatchEvent(new Event('52in1:playing')); } } // hub:play-start in the head: from here on somebody plays
     if (this.phase === 'play' && this.input.device === 'touch') { // out of the car: other buttons at once, whatever a finger still holds
       const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);
     }
@@ -163,7 +183,7 @@ export class GameScreens implements Screens {
     if (this.phase === 'title') {
       this.watchPads();
       if (this.woken) { this.woken = false; this.main?.model.focus('play'); }
-      if (this.turns.step(dt, { busy: this.stack.length > 1, cut: !!this.s.run.over || this.s.phase !== 'title' })) this.turn(false);
+      this.takeTurns(dt);
       if (this.input.unsupportedPad !== this.odd) this.dressTitle();
     }
     if (this.phase === 'pause') this.still.frame(dt);
@@ -173,7 +193,7 @@ export class GameScreens implements Screens {
 
   // ---- screens ----------------------------------------------------------------------------------------------------------
   private title(): void {
-    this.turns = new Turns(); this.sign('PLAY ▶');
+    this.turns = new Turns(this.bare === null ? undefined : 0); this.sign('PLAY ▶');
     this.screen = div('screen title', `${art(this.look.style, this.card(this.s.spec.title, this.s.spec.subtitle ?? '', []))}<div class="attract" style="--s:${Math.max(0.66, Math.min(1, 21 / this.s.spec.title.length)).toFixed(2)}"><b>${escape(this.s.spec.title)}</b><span class="press"></span></div>`);
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
@@ -200,7 +220,31 @@ export class GameScreens implements Screens {
   }
 
   /** Somebody touched something: the card comes back at once, if it was away, and stays long enough to read the menu. */
-  private wake(): void { if (this.phase === 'title' && this.turns.wake()) { this.woken = true; this.turn(true); } }
+  private wake(): void { if (this.phase === 'title' && this.turns.wake()) { this.woken = true; this.cut('stopped'); this.turn(true); } }
+  /** The card, a scene, the card, the next scene. */
+  private takeTurns(dt: number): void {
+    const { run } = this.s, c = this.clip, t = run.time; if (c && run.over && c.over < 0) c.over = t;
+    const how = !c ? null : t - c.from >= this.reel.now.seconds ? 'ended' : c.over >= 0 && t - c.over >= 2 ? 'over' : null, cue = this.turns.step(dt, { page: this.stack.length > 1, reading: this.rolls, ready: this.fresh && !run.over, building: this.building || this.s.phase !== 'title', ended: !!how }); this.rolls = false;
+    if (cue === 'card') { this.cut(how ?? 'ended'); this.turn(false); } else if (cue === 'clip') this.shows(null); else if (cue === 'build') void this.build(); else if (cue === 'close') for (const m of this.stack.slice(1).reverse()) m.close();
+  }
+  /** The card goes, and what stands behind it is a scene from now on. */
+  private shows(done: ((e: Ended) => void) | null): void { this.fresh = false; this.held?.(); this.clip = { from: this.s.run.time, over: -1, done }; this.turn(false); }
+  /** The scene is over. */
+  private cut(how: Ended['how']): void { const c = this.clip; this.clip = null; c?.done?.({ clip: this.reel.now.name, how, seconds: Math.round((this.s.run.time - c.from) * 10) / 10 }); }
+  /** Lets a world go on that was held where its scene begins. */
+  private held: (() => void) | null = null;
+  /** The next scene is built behind the card and stands there, like a tape in pause, until the card goes. */
+  private async build(): Promise<void> {
+    this.building = true; this.held = null; this.reel.want = this.reel.next(); if (this.bare !== null) this.veil.classList.add('on'); await this.s.fadeTo(() => this.s.begin(true)); this.building = false; if (this.bare !== null) { this.lift(true); return; }
+    if (this.phase !== 'title' || this.busy) return; const e = this.s.engine, was = e.still; e.still = () => undefined; if (!this.turns.away) this.sign('PAUSE ❚'); this.held = () => { this.held = null; if (this.s.engine === e && !this.busy) e.still = was; };
+  }
+  /** `window.attract.play`: this scene now, from whatever screen, the same every time. Answers when it is over. */
+  async play(name: unknown): Promise<Ended> {
+    if (this.s.round) throw new Error('This page plays a round of 52in1, and has no title to show scenes on.'); const take = this.reel.named(name);
+    this.cut('stopped'); this.veil.classList.remove('blue'); this.veil.innerHTML = ''; this.veil.classList.add('on'); // at once: whoever films has begun already
+    while (this.busy || this.building) await nextFrame(); this.reel.want = take; await this.go(true); if (this.s.phase !== 'title') throw new Error(`"${take.name}" could not be built.`);
+    this.turns.go(); return new Promise((done) => this.shows(done));
+  }
   /** The card leaves the picture to the demo or comes back over it, with a dip in the tracking like a tape that is touched. */
   private turn(now: boolean): void {
     const { away } = this.turns;
@@ -247,7 +291,7 @@ export class GameScreens implements Screens {
     let at = 0, rest = 0;
     const roll = this.input.addUi((dt) => {
       if (!m.isOpen) { roll(); return; }
-      const y = this.input.vector('uiMove').y;
+      const y = this.input.vector('uiMove').y; this.rolls = body.scrollTop + body.clientHeight < body.scrollHeight - 2; // nobody is sent away before its last line
       if (Math.abs(at - body.scrollTop) > 2 || y) rest = 0; else rest += dt;
       at = Math.max(0, Math.min(body.scrollHeight - body.clientHeight, body.scrollTop + (at - Math.trunc(at)) + (y ? -y * 1.6 : rest > 2.5 ? 0.07 : 0) * dt * body.clientHeight)); body.scrollTop = at;
     });
@@ -273,16 +317,17 @@ export class GameScreens implements Screens {
 
   private pause(): void {
     const m = this.open({ className: 'pause', items: [
-      { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.clip(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
+      { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.saves(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       this.sure('restart', 'Restart', () => void this.go(false)), ...this.checkpoint(true), this.sure('quit', 'Quit', () => void this.go(true)),
     ], onBack: () => this.s.pause(false) });
     m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
   }
   private results(r: Results): void {
-    const names = ENDING[this.look.style], counted = r.score !== undefined;
-    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
+    const names = ENDING[this.look.style], counted = r.score !== undefined, { round } = this.s, others = round && round.part.players.length > 1 ? ['Waiting for the others'] : [];
+    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', [...(r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, (counted ? 3 : 4) - others.length), ...others]), won: r.won, score: counted ? tally(r.score!, round ? null : this.s.best) : undefined }));
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
-    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
+    if (round) { this.finish(this.screen); return; } // what comes next is the hub's
+    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.saves(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
     this.finish(this.screen);
   }
 
@@ -316,11 +361,11 @@ export class GameScreens implements Screens {
     return [ask ? this.sure('from', label, go) : { id: 'from', label, onSelect: go }];
   }
   /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there. */
-  private sign(word: string | null): void { this.word = word; this.hud.sign = word && this.tall ? ' ' : word; }
+  sign(word: string | null): void { this.word = word; this.hud.sign = word && this.tall ? ' ' : word; }
   private word: string | null = null;
   private tall = false;
   /** "Save clip", only where the browser can make one. */
-  private clip(): MenuItem[] {
+  private saves(): MenuItem[] {
     const { clip } = this.s;
     if (!clip) return [];
     const item: MenuItem = { id: 'clip', label: 'Save clip', onSelect: () => {
@@ -359,16 +404,18 @@ export class GameScreens implements Screens {
   /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
   private async go(demo: boolean, from: unknown = null): Promise<void> {
     if (this.busy) return;
-    this.busy = true; this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
+    this.busy = true; this.held = null; if (!demo) this.cut('stopped'); this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.classList.remove('blue'); this.veil.innerHTML = demo ? '' : `<div class="standby">${romSVG('STBY')}</div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading';
     this.sign(demo ? 'PLAY ▶' : null);
     this.s.stop(); await nextFrame(); await nextFrame(); // the old loop has to end before a new one may start
     try { await this.s.begin(demo, undefined, from); this.s.loop(); } catch (e: any) { this.broken(e); throw e; } finally { this.busy = false; }
   }
+  private told = false;
   /** The game cannot go on: says so on the tape's blue screen, and any button loads the page afresh. */
   broken(e: unknown): void {
-    this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null);
-    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String((e as any)?.message ?? e).split('\n')[0])}</p><p>${this.input.device === 'touch' ? 'Tap' : 'Press any button'} to rewind the tape.</p></div>`;
+    this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); const { round } = this.s;
+    this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String((e as any)?.message ?? e).split('\n')[0])}</p>${round ? '' : `<p>${this.input.device === 'touch' ? 'Tap' : 'Press any button'} to rewind the tape.</p>`}</div>`;
+    if (round) return; // a page that is loaded again in the middle of a round is not let in any more
     const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b) => b.pressed))) again(); else requestAnimationFrame(pads); };
     setTimeout(() => { addEventListener('keydown', again); addEventListener('pointerdown', again); }, 800); pads();
   }

@@ -719,16 +719,18 @@ export class Input<A extends Record<string, ActionDefs>> {
     const w = this.env.window; const doc = this.env.document; const signal = this.off.signal;
     void this.env.layoutMap()?.then((m) => { this.layout = m; this.emit('bindings', null); }).catch(() => {});
     if (!w) return;
+    // Keys that nobody pressed on a keyboard may carry only their letter: 52in1's harness sends "w" for KeyW.
+    const codeOf = (e: KeyboardEvent): string => (/^[a-z]$/.test(e.code) ? `Key${e.code.toUpperCase()}` : e.code);
     const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t?.closest?.('input:not([type=range]):not([type=checkbox]), textarea, [contenteditable=true]'); };
     const bound = (c: string): boolean => [...this.table.values()].some((a) => this.live(a) && controlsOf(a).keys.includes(c));
     w.addEventListener('keydown', (ev) => {
       const e = ev as KeyboardEvent;
       if (typing(e)) return;
       if (/^(Meta|OS)|^F1[12]$/.test(e.code) || (e.ctrlKey && e.shiftKey && /^Key[IJC]$/.test(e.code))) return; // browser and DevTools keys
-      if (this.listening || bound(e.code)) e.preventDefault();
-      if (!e.repeat) this.keyDown(e.code);
+      const code = codeOf(e); if (this.listening || bound(code)) e.preventDefault();
+      if (!e.repeat) this.keyDown(code);
     }, { signal });
-    w.addEventListener('keyup', (ev) => this.keyUp((ev as KeyboardEvent).code), { signal });
+    w.addEventListener('keyup', (ev) => this.keyUp(codeOf(ev as KeyboardEvent)), { signal });
     const fromTouch = (e: MouseEvent & { sourceCapabilities?: { firesTouchEvents?: boolean } | null }): boolean => !!e.sourceCapabilities?.firesTouchEvents;
     w.addEventListener('mousedown', (ev) => {
       const e = ev as MouseEvent; const c = MOUSE_BUTTON_NAMES[e.button];

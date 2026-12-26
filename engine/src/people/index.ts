@@ -2,6 +2,7 @@ import { type Object3D, Vector3 } from 'three/webgpu';
 import type { Area, Done, Facing, Game, Hit, Mood, PeoplePart, Person as Contract, Place, Target } from '../contract.ts';
 import type { Assets } from '../core/assets.ts';
 import { fail, options } from '../core/errors.ts';
+import type { Random } from '../core/random.ts';
 import type { Hittable, World } from '../world/index.ts';
 import { type GroundPoint, learnHanging } from './body.ts';
 import type { Clip } from './clips.ts';
@@ -236,6 +237,10 @@ export class People implements PeoplePart, Hittable {
     p.introduced = v.name !== undefined;
     this.g.scene.add(p.object); this.all.push(p); if (v.doing) p.habit = habit(v.doing, p, this.g);
     return p;
+  }
+  /** Somebody of whom nobody here knows: he is in no list, meets nobody and is met by nobody. The other players of a ghost race (hub/ghosts.ts). */
+  apart(id: string, name: string, rng: Random): Person {
+    this.ready('hub.as'); const p = new Person(this.g, this, this.assets.get<Prototype>(id, 'person', 'hub.as'), { at: new Vector3(), heading: 0, name, voice: 'none', mood: 'calm', health: 100, rng, original: true }); this.g.scene.add(p.object); return p;
   }
   forget(p: Person): void { const i = this.all.indexOf(p); if (i >= 0) this.all.splice(i, 1); }
   /** Many background people for the price of one or two. `look`: what they all face, for those who watch or cheer. */

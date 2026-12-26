@@ -299,7 +299,7 @@ export class Ui implements UiPart {
     for (const r of taken) if ((r.what === 'stamp' || r.what === 'state') && !this.noted.has(r.what) && own.under(r)) { this.noted.add(r.what); this.g.log(`ui.draw: your drawing lies on the ${r.what === 'stamp' ? 'date' : 'REC and counter'} of the camera (x ${Math.round(r.x0)} to ${Math.round(r.x1)}, y ${Math.round(r.y0)} to ${Math.round(r.y1)}); g.ui.room(width, height, 'bl') says where there is room`); }
   }
   /** What stands still, and has a better right to its place than a drawing. */
-  private static STILL = new Set(['stamp', 'state', 'second', 'gauge', 'reading', 'left', 'right', 'speed', 'bug', 'question', 'thumb']);
+  private static STILL = new Set(['stamp', 'state', 'second', 'gauge', 'reading', 'left', 'right', 'speed', 'bug', 'question', 'thumb', 'scores']);
   /** Places a game was told of, and which of them it has asked for in this drawing: those keep clear of each other. */
   private given = new Map<string, Rect>();
   private asked = new Set<string>();
@@ -358,7 +358,7 @@ export class Ui implements UiPart {
   private paint(c: Ink, spec: import('../camera/index.ts').StampSpec | null, back: Back, under = { left: 0, right: 0 }): number {
     const model = this.g.engine.view.model, poor = model.tape ? Math.min(1, Math.max(0, (2.6 - model.tape.luma) / 0.75)) : 0, fill: Paint = poor > 0.05 ? { shimmer: poor } : WHITE, room = (this.layout = new Room());
     if (this.sign) { // a title or the results lie over the picture: only the deck's own sign stays, so that nothing is written on top of anything
-      if (model.tape) romText(c, STAMP.camcorder.size, this.sign, W - EDGE.x, EDGE.top, { fill, right: true });
+      const right = !this.hud.scores; if (model.tape) romText(c, STAMP.camcorder.size, this.sign, right ? W - EDGE.x : EDGE.x, EDGE.top, { fill, right });
       return 0;
     }
     const { film, net, held, second } = this, { rows } = this.cues, hard = !!back.own, board = back.board || held ? null : this.boardNow, title = back.name || held ? null : this.title, gauges = back.gauges || held ? [] : this.gauges.filter((x) => !x.mute); // while a sheet is read, only date and speech at its foot stay
@@ -374,7 +374,7 @@ export class Ui implements UiPart {
     if (spec) {
       const { size: { rom, dx }, pitch } = STAMP[spec.style], n = this.rows.length * pitch, wide = Math.max(0, ...this.rows.map((r) => r.length)) * rom.w * dx, at = (k: Corner): Rect => ({ what: 'stamp', x0: k[1] === 'r' ? W - EDGE.x - wide : EDGE.x, x1: k[1] === 'r' ? W - EDGE.x : EDGE.x + wide, y0: k[0] === 't' ? head : H - EDGE.bottom - n, y1: k[0] === 't' ? head + n : H - EDGE.bottom });
       // On a machine the date is moved with a button: it leaves its corner to a second picture and to what the game draws there, and comes back when that has been gone for a while, or it would hop about.
-      if (!spec.corner) {
+      if (!spec.corner || (this.hud.scores && corner === 'tr')) {
         const home = corner!, turn = (k: Corner, up: boolean, over: boolean): Corner => `${up ? (k[0] === 't' ? 'b' : 't') : k[0]}${over ? (k[1] === 'l' ? 'r' : 'l') : k[1]}` as Corner, clear = (k: Corner, all = !hard): boolean => !room.inWay(at(k), 2, true) && !(all && this.sheet.under(at(k)));
         if (this.dated.spec !== spec) this.dated = { spec, at: home, since: this.t }; const d = this.dated, back = clear(home); if (!back) d.since = this.t;
         const ways = [back && this.t - d.since > 4 ? home : d.at, home, turn(home, false, true), turn(home, true, false), turn(home, true, true)]; corner = d.at = ways.find((k) => clear(k)) ?? ways.find((k) => clear(k, false)) ?? home;

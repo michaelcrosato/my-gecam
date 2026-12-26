@@ -1,8 +1,9 @@
-import { Box3, Matrix4, Object3D, Vector3 } from 'three/webgpu';
+import { Box3, Color, Matrix4, Object3D, Vector3 } from 'three/webgpu';
 import type { Done, Facing, Game, Mood, Person as Contract, Place, Speech, Surface, Target, Vehicle } from '../contract.ts';
 import { HOLDS } from '../camera/motion.ts';
 import { choose, fail, options } from '../core/errors.ts';
 import type { Random } from '../core/random.ts';
+import { haunt } from '../hub/ghostly.ts';
 import { Hands } from '../vehicles/flight-hands.ts';
 import { DriversHands, type Rim, wheelOf } from '../vehicles/hands.ts';
 import type { Grips } from '../vehicles/sitter.ts';
@@ -58,6 +59,11 @@ export class Person implements Contract {
   declare tending: Person | null;
   /** The player's own body: steered from outside. */
   driven = false;
+  /** Half there, like a second exposure on the tape: 0 is a man of flesh and blood, 0.5 a ghost. No shadow, no reflection; `tint` is the breath of colour he has. Set it again when his hands hold something new. */
+  get ghost(): number { return this.shade; }
+  set ghost(v: number) { this.shade = v; haunt(this.object, v > 0 ? { share: v, tint: this.tint } : null); }
+  private shade = 0;
+  tint = new Color(0.6, 0.6, 0.6);
   private g: Game;
   private people: People;
   private h = 0;

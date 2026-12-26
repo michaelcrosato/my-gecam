@@ -82,6 +82,8 @@ export class Hud {
   touch: Touch | null = null;
   /** Help for thumbs, run once per step while the player uses the glass. */
   thumbs: { step(dt: number, g: Game, foes: (() => readonly Person[]) | null): void } | null = null;
+  /** Somebody films: 'most' leaves only what the camera itself writes into the picture, 'all' not even that. */
+  bare: 'most' | 'all' | null = null;
   /** What the deck writes into the picture instead of the camera's own stamps: PLAY under a title, STOP under the results. */
   sign: string | null = null;
   /** The player's choice: closed captions on or off. */
@@ -139,13 +141,20 @@ export class Hud {
   private over: Over;
   /** What stands over the picture, or beside it, and cannot give way: an open question and the thumbs' controls. In units of the picture. */
   fixed: readonly Rect[] = [];
+  /** So many players stand in 52in1's scores, which lie over the top right corner of the window in a round and take the taps there. 0: there are none. */
+  scores = 0;
   /** What the thumbs leave of the lower half of the picture, from left to right. All of it, except on narrow phones held sideways. */
   edges = { left: 0, right: W };
   private rect(el: Element, what: string, soft = false): Rect { const r = el.getBoundingClientRect(), { box } = this, kx = W / box.w, ky = H / box.h, q: Rect = { what, x0: (r.left - box.x) * kx, y0: (r.top - box.y) * ky, x1: (r.right - box.x) * kx, y1: (r.bottom - box.y) * ky }; return soft ? { ...q, soft } : q; }
   private measured(): Rect[] {
     const out: Rect[] = []; this.edges = { left: 0, right: W };
     if (!this.box.w) return out;
-    if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[0]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
+    if (this.scores) { // its size after assets/css/session.css of 52in1, .session-board
+      const { box } = this, w = this.stage.clientWidth || innerWidth, kx = W / box.w, ky = H / box.h, wide = Math.max(176, Math.min(288, 0.45 * w));
+      out.push({ what: 'scores', x0: (w - wide - box.x) * kx, y0: -box.y * ky, x1: (w - box.x) * kx, y1: (29 + 23.2 * this.scores - box.y) * ky });
+    }
+    const first = out.length;
+    if (this.open?.menu) for (const el of this.open.menu.el.querySelectorAll('h2, .menu-item')) { const q = this.rect(el, 'question'), had = out[first]; if (!had) out.push(q); else { had.x0 = Math.min(had.x0, q.x0); had.x1 = Math.max(had.x1, q.x1); had.y0 = Math.min(had.y0, q.y0); had.y1 = Math.max(had.y1, q.y1); } }
     if (this.touch && this.input.device === 'touch' && !this.root.hidden) for (const el of this.touch.el.querySelectorAll<HTMLElement>('.touch-button, .touch-stick, .touch-run, .touch-offer, .rocker')) if (!el.hidden) out.push(this.rect(el, 'thumb', true));
     const e = (this.edges = { left: 0, right: W }); for (const r of out) if (r.what === 'thumb' && r.y1 > 220 && r.y0 < H - 36) { if ((r.x0 + r.x1) / 2 < W / 2) e.left = Math.max(e.left, r.x1 + AIR + 2.1); else e.right = Math.min(e.right, r.x0 - AIR - 2.1); } // a little more than speech keeps clear of things, or it would rise above them for nothing
     return out;

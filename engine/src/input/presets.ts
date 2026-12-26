@@ -1,6 +1,6 @@
 // Default controls by genre. Spread one and add, change or drop actions:
 //   createInput({ actions: { ...presets.shooter(), shout: { type: 'button', pad: 'down', keys: 'H' } } })
-// Pads follow current PlayStation habits. Keys follow what PC games of the genre ship with; REPORT.md names the games.
+// Pads follow current PlayStation habits. Keys follow what PC games of the genre ship with; REPORT.md names the games. On foot the arrows walk as well: some play with them, and so does 52in1's harness.
 import type { ActionDef } from './actions.ts';
 
 const make = <const T extends Record<string, ActionDef>>(t: T): T => t;
@@ -8,7 +8,7 @@ const make = <const T extends Record<string, ActionDef>>(t: T): T => t;
 export const presets = {
   /** On foot with a camera in hand: horror, exploration, home video. */
   walk: () => make({
-    move: { type: 'vector', pad: 'leftStick', keys: 'WASD', label: 'Move' },
+    move: { type: 'vector', pad: 'leftStick', keys: 'WASD+arrows', label: 'Move' },
     look: { type: 'look', pad: 'rightStick', mouse: true, speed: 130, label: 'Look' },
     run: { type: 'button', pad: 'L3', keys: 'Shift', label: 'Run' },
     crouch: { type: 'button', pad: 'circle', keys: ['C', 'Ctrl'], toggle: 'pad', label: 'Crouch' },
@@ -21,7 +21,7 @@ export const presets = {
   }),
   /** Police, war, tactical. R2 fires a little into the pull, so a weapon trigger effect can break first. */
   shooter: () => make({
-    move: { type: 'vector', pad: 'leftStick', keys: 'WASD', label: 'Move' },
+    move: { type: 'vector', pad: 'leftStick', keys: 'WASD+arrows', label: 'Move' },
     look: { type: 'look', pad: 'rightStick', mouse: true, gyro: true, speed: 190, label: 'Look' },
     fire: { type: 'button', pad: 'R2', keys: 'MouseLeft', pressPoint: 0.35, label: 'Fire' },
     aim: { type: 'button', pad: 'L2', keys: 'MouseRight', label: 'Aim' },
@@ -71,7 +71,7 @@ export const presets = {
   }),
   /** The player is the camera operator. L2 and R2 are the zoom rocker: a light pull zooms slowly. */
   camera: () => make({
-    move: { type: 'vector', pad: 'leftStick', keys: 'WASD', label: 'Move' },
+    move: { type: 'vector', pad: 'leftStick', keys: 'WASD+arrows', label: 'Move' },
     look: { type: 'look', pad: 'rightStick', mouse: true, gyro: true, speed: 90, curve: 2.2, label: 'Pan and tilt' },
     zoom: { type: 'axis', pad: { minus: 'L2', plus: 'R2' }, keys: { minus: 'WheelDown', plus: 'WheelUp' }, curve: 1.6, label: 'Zoom' },
     record: { type: 'button', pad: 'R1', keys: 'MouseLeft', label: 'Record' },
