@@ -637,8 +637,9 @@ export class Input<A extends Record<string, ActionDefs>> {
     const found: { x: number; y: number }[] = a.bind.padVectors.map((v) => { const t = curved(this.padStick(v), d.curve ?? 1); return { x: t.x, y: d.pull && v !== 'dpad' ? -t.y * (this.opts.invertY ? -1 : 1) || 0 : t.y }; });
     if (a.bind.keyQuad) found.push(this.quad(a.bind.keyQuad));
     if (a.bind.mouse === 'stick') {
-      const k = (0.0038 * this.opts.mouseSensitivity);
-      const leak = Math.exp(-dt / 0.3);
+      // The stick of an aircraft leans well over for a hand's breadth on the desk and sinks back in a second, or one would never get round a bend; a glance to the side springs back at once.
+      const k = (d.pull ? 0.0065 : 0.0038) * this.opts.mouseSensitivity;
+      const leak = Math.exp(-dt / (d.pull ? 1 : 0.3));
       let x = this.mouseStick.x * leak + m.dx * k; let y = this.mouseStick.y * leak + m.dy * k * (this.opts.invertY ? 1 : -1);
       const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; }
       this.mouseStick = { x, y }; found.push(this.mouseStick);
