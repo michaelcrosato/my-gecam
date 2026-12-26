@@ -131,7 +131,7 @@ export class Person implements Contract {
     this.body = new Body(proto, people.clips, o.rng.fork('body'), o.original);
     this.object = this.body.root; this.object.name = o.name; this.position = guard(this.object, this); this.position.copy(o.at);
     this.object.userData.person = this;
-    this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: proto.height * this.body.scale[1] };
+    this.body_ = { position: this.position, velocity: this.velocity, radius: this.child ? 0.18 : 0.24, height: Math.min(LINTEL, proto.height * this.body.scale[1]) };
     this.h = degrees(o.heading, 'people.add', o.name); this.idleIn = this.whims.range(1, 14);
     this.body.ground = (x, z, y) => people.ground(x, z, y); this.body.free = (from, to) => { tmp3.subVectors(to, from); const l = tmp3.length(), h = l > 0.05 ? g.world.ray(from, tmp3, l, { people: false }) : null; return h ? h.distance / l : 1; };
     this.body.onStep = (_left, x, z) => { const v = this.speed; if (!this.driven && v > 0.25) { (g.sound as any).contact('step', this.surface, stepAt.set(x, this.position.y, z), 0.18 + Math.min(0.75, v * 0.13)); (g as any).fx?.tread?.(this.surface, stepAt, this.h, this.child ? 0.2 : 0.29); } };
@@ -995,6 +995,8 @@ const CAPSULES: [string, string, number, string][] = [['head', 'neck', 0.105, 'h
 const PARTS: [string, 'head' | 'torso' | 'arm' | 'leg'][] = [['head', 'head'], ['neck', 'head'], ['upperChest', 'torso'], ['chest', 'torso'], ['spine', 'torso'], ['hips', 'torso'], ['leftUpperArm', 'arm'], ['rightUpperArm', 'arm'], ['leftLowerArm', 'arm'], ['rightLowerArm', 'arm'], ['leftHand', 'arm'], ['rightHand', 'arm'], ['leftUpperLeg', 'leg'], ['rightUpperLeg', 'leg'], ['leftLowerLeg', 'leg'], ['rightLowerLeg', 'leg'], ['leftFoot', 'leg'], ['rightFoot', 'leg']];
 const NO_ARMS = Float32Array.from(UPPER, (v, i) => (/Shoulder|Arm|Hand|Thumb|Index|Middle|Ring|Little/.test(JOINTS[i]) ? 0 : v));
 const LEFT_ARM = Float32Array.from(UPPER, (v, i) => (/^right/.test(JOINTS[i]) ? 0 : v)), RIGHT_ARM = Float32Array.from(UPPER, (v, i) => (/^left/.test(JOINTS[i]) ? 0 : v));
+/** Doors are 2.03 m high. Whoever is taller stoops, and is not held up by one. */
+const LINTEL = 1.96;
 const guess = (n: string): string => (/pistol|revolver|handgun|gun$/.test(n) ? 'pistol' : /rifle|shotgun|smg|machine|carbine/.test(n) ? 'long' : /torch|flashlight|lantern/.test(n) ? 'torch' : /mic/.test(n) ? 'mic' : /radio|phone|walkie/.test(n) ? 'radio' : /camera|camcorder/.test(n) ? 'camera' : /bat|crowbar|axe|stick|club|hammer|baton/.test(n) ? 'club' : /ball|grenade|stone/.test(n) ? 'ball' : /^cup|mug|glass|bottle|beer|^can$|soda/.test(n) ? 'cup' : 'carry');
 /** Things without a handle that are carried in both arms. */
 const BOXY = /box|crate|parcel|bread|basket|bundle|firewood|television|^tv_|^vcr|computer|typewriter|printer|laundry|present|books_|toy_ride/;
