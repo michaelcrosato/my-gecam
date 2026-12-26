@@ -23,6 +23,7 @@ const spec = game({
   controls: query('controls', 'walk').includes(',') ? query('controls').split(',') : query('controls', 'walk'),
   style: query('style'), // left out: the one that suits the camera
   ...(query('buttons') ? { actions: Object.fromEntries(BUTTONS.map(([pad, keys]) => [`b${pad[0].toUpperCase()}${pad.slice(1)}`, { type: 'button' as const, pad: /^(touchpad|mic|fn|paddle)/.test(pad) ? [pad as 'mic', 'create'] as const : pad as 'cross', keys, shared: true, label: pad }])) } : {}),
+  ...(query('gone') ? { actions: Object.fromEntries(query('gone').split(',').map((n: string) => [n, { type: 'button' as const, pad: null, keys: null, label: `No ${n}` }])) } : {}), // ?gone=jump,nightShot: this game has no such thing
   help: ['Find what the others left behind.', 'The lamp shows you the way, and shows you to everyone else.'],
   credits: ['Written and built for the test bench'],
   ...(query('about') ? { about: {

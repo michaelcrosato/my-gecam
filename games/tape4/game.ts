@@ -66,7 +66,7 @@ const map = (found: number) => (c: OffscreenCanvasRenderingContext2D, w: number,
     if (i < found) { c.moveTo(x - r, y - r); c.lineTo(x + r, y + r); c.moveTo(x + r, y - r); c.lineTo(x - r, y + r); } else c.rect(x - r / 2, y - r / 2, r, r);
     c.stroke();
     if (i === found) { c.beginPath(); c.arc(x, y, 14, 0.3, 6.9); c.stroke(); }
-    const left = i === 4 || i === 1; c.textAlign = left ? 'right' : 'left'; c.fillText(name, x + (left ? -17 : 17), y + 5);
+    const left = i === 4 || i === 1; c.textAlign = left ? 'right' : 'left'; c.fillText(name, x + (left ? -17 : 17), y + 5, (left ? x : w - x) - 17);   // a longer word gets narrower before it leaves the sheet
   });
 };
 

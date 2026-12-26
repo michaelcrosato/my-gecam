@@ -2,7 +2,7 @@
 import { InputError, list, nearest, needNumber } from './errors.ts';
 import { MOUSE_BUTTON_NAMES, PAD_BUTTONS, PAD_EXTRA_BUTTONS, PS, keyLabel } from './controls.ts';
 import type { PadVector } from './controls.ts';
-import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind } from './actions.ts';
+import { assertNoClash, compileActions, compileBindings, controlsOf, findClash, overlap, pressKind, takenAway } from './actions.ts';
 import type { Action, ActionDef, ActionDefs, ActionType, AxisDef, ButtonDef, LookDef, PressKind, VectorDef } from './actions.ts';
 import { DeviceTracker } from './tracker.ts';
 import type { DeviceKind } from './tracker.ts';
@@ -427,6 +427,8 @@ export class Input<A extends Record<string, ActionDefs>> {
   actionNames(): string[] { return [...this.names].filter(([, ids]) => ids.some((i) => !this.table.get(i)!.modes?.includes('ui'))).map(([n]) => n); }
   /** Does this action mean anything in the present mode? */
   has(name: string): boolean { const a = this.pick(name, null); return !!a && !a.modes?.includes('ui') && this.within(a); }
+  /** Has the game taken this away from every device? Then no list of buttons names it, or the player could give it one. What the game itself has given a button since is there again. */
+  gone(name: string): boolean { return (this.names.get(name) ?? [name]).every((i) => [this.defaults.get(i), this.table.get(i)?.def].every((d) => !!d && takenAway(d))); }
   /** Every definition that counts in a mode, by id; with null those that count in all of them. For lists of buttons. */
   idsIn(mode: string | null): string[] { return [...this.table.values()].filter((a) => (mode === null ? !a.modes : a.modes?.includes(mode))).map((a) => a.id); }
   /** Names of the actions that were read while this mode was on; `heard`: with those the engine listens for by itself. */
@@ -896,7 +898,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     for (const [k, v] of of(value['settings'])) if (k !== 'toggles') one(() => { this.checkSetting(k, v); if (form >= VERSION || v !== DEFAULTS[k as keyof Settings]) this.opts = { ...this.opts, [k]: v }; });
       else for (const [n, on] of of(v)) if (typeof on === 'boolean') one(() => { this.need(n, ['button'], 'load'); this.opts = { ...this.opts, toggles: { ...this.opts.toggles, [n]: on } }; });
     const own = new Map<string, Action>();
-    for (const [n, b] of of(value['bindings'])) one(() => { const a = this.table.get(n); if (!a || !isFields(b)) return; const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); own.set(n, a); });
+    for (const [n, b] of of(value['bindings'])) one(() => { const a = this.table.get(n); if (!a || takenAway(a.def) || !isFields(b)) return; const def = { ...a.def, pad: b['pad'] ?? undefined, keys: b['keys'] ?? undefined } as ActionDef; this.replace(n, { ...a, def, bind: compileBindings(a.name, def) }); own.set(n, a); });
     // This version may need a button that he has given to something else: only that one goes back to where the game has it, and whatever it meets there after it.
     for (let c; (c = findClash([...this.table.values()])); ) { const back = [c.a.id, c.b.id].filter((n) => own.has(n)); if (!back.length) break; for (const n of back) { this.replace(n, own.get(n)!); own.delete(n); } }
     if (form < VERSION) { if (this.opts.dualsense === false) this.opts = { ...this.opts, dualsense: null }; this.save(); } // every setting was written then, also those nobody had ever touched

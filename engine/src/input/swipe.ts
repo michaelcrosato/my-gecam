@@ -5,35 +5,42 @@ import { glyph } from './glyphs.ts';
 import { actionGlyphs } from './prompts.ts';
 import type { Input } from './input.ts';
 
+/** A finger has hold of something and draws it along: has it thrown that off the screen when it lets go? By a third of its size, or with a quick flick. */
+export class Throw {
+  /** How far it has come, in pixels. */
+  moved = 0;
+  private trail: { t: number; v: number }[] = [];
+  to(v: number, t: number): void { this.moved = v; this.trail.push({ t, v }); while (this.trail.length > 2 && t - this.trail[0]!.t > 90) this.trail.shift(); }
+  /** `t`: when it lets go. A finger that has rested before that throws nothing any more. */
+  gone(size: number, t: number): boolean { const a = this.trail[0], b = this.trail.at(-1), speed = a && b && b.t > a.t && t - b.t < 90 ? (b.v - a.v) / (b.t - a.t) : 0; return Math.abs(this.moved) > size / 3 || (Math.abs(speed) > 0.5 && Math.sign(speed) === Math.sign(this.moved)); } // px per ms
+}
+
 export interface SwipeOptions { /** Directions that throw it off the screen. */ axis?: 'x' | 'y'; onDismiss(): void; /** Fingers only by default; true lets the mouse drag it too. */ mouse?: boolean }
 /** The element follows the finger; a third of its size or a quick flick dismisses it, anything less lets it spring back. */
 export function swipeAway(el: HTMLElement, o: SwipeOptions): () => void {
   if (!(el instanceof HTMLElement)) throw new InputError('swipeAway() got no page element.', 'Pass the element first: swipeAway(card, { onDismiss: () => card.remove() }).');
   if (typeof o?.onDismiss !== 'function') throw new InputError('swipeAway() has no onDismiss.', 'Say what happens when it is gone: { onDismiss: () => card.remove() }.');
   const axis = o.axis ?? 'x'; const off = new AbortController(); const signal = off.signal;
-  let id = -1; let x0 = 0; let y0 = 0; let moved = 0; let active = false; let trail: { t: number; v: number }[] = [];
+  let id = -1; let x0 = 0; let y0 = 0; let active = false; let pull = new Throw();
   const size = (): number => (axis === 'x' ? el.offsetWidth : el.offsetHeight) || 1;
   const show = (v: number): void => { el.style.transform = v ? `translate${axis.toUpperCase()}(${v}px)` : ''; el.style.opacity = v ? String(Math.max(0.15, 1 - Math.abs(v) / size())) : ''; };
   const settle = (v: number, then?: () => void): void => { el.style.transition = 'transform .16s ease-out, opacity .16s'; show(v); setTimeout(() => { el.style.transition = ''; then?.(); }, 170); };
   el.addEventListener('pointerdown', (e) => {
     if (id !== -1 || (e.pointerType === 'mouse' && !o.mouse) || (e.target as Element).closest('.kind-slider, [data-noswipe]')) return;
-    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; moved = 0; active = false; trail = [];
+    id = e.pointerId; x0 = e.clientX; y0 = e.clientY; active = false; pull = new Throw();
   }, { signal });
   el.addEventListener('pointermove', (e) => {
     if (e.pointerId !== id) return;
     const dx = e.clientX - x0; const dy = e.clientY - y0; const [main, side] = axis === 'x' ? [dx, dy] : [dy, dx];
     if (!active) { if (Math.abs(side) > 12 && Math.abs(side) > Math.abs(main)) { id = -1; return; } if (Math.abs(main) < 10) return; active = true; el.setPointerCapture(id); }
-    moved = main; trail.push({ t: e.timeStamp, v: main }); while (trail.length > 2 && e.timeStamp - trail[0]!.t > 90) trail.shift();
-    show(main);
+    pull.to(main, e.timeStamp); show(main);
   }, { signal });
   const end = (e: PointerEvent, cancelled: boolean): void => {
     if (e.pointerId !== id) return; id = -1; if (!active) return; active = false;
-    const a = trail[0]; const b = trail.at(-1); const speed = a && b && b.t > a.t ? (b.v - a.v) / (b.t - a.t) : 0; // px per ms
-    const gone = !cancelled && (Math.abs(moved) > size() / 3 || (Math.abs(speed) > 0.5 && Math.sign(speed) === Math.sign(moved)));
-    if (gone) settle(Math.sign(moved) * size() * 1.15, () => { show(0); o.onDismiss(); }); else settle(0);
+    if (!cancelled && pull.gone(size(), e.timeStamp)) settle(Math.sign(pull.moved) * size() * 1.15, () => { show(0); o.onDismiss(); }); else settle(0);
   };
   el.addEventListener('pointerup', (e) => end(e, false), { signal }); el.addEventListener('pointercancel', (e) => end(e, true), { signal });
-  el.addEventListener('click', (e) => { if (Math.abs(moved) > 10) { e.stopPropagation(); e.preventDefault(); moved = 0; } }, { signal, capture: true });
+  el.addEventListener('click', (e) => { if (Math.abs(pull.moved) > 10) { e.stopPropagation(); e.preventDefault(); pull.moved = 0; } }, { signal, capture: true });
   return () => off.abort();
 }
 
