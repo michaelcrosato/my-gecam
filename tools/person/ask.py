@@ -8,7 +8,7 @@ SAVE = '''Use your image generation tool once, {how}. Then save the resulting pi
 
 
 FOLDS = '''half a size too large, and they hang with weight. Broad soft folds, two to five centimetres wide and deep enough to be seen from ten metres away, run across the chest and the back, from the armpits down and across the belly; the sleeves are bunched at the elbows and above the wrists, the top sags over the belt, the trousers are pulled sideways at the hips and stacked above the shoes. Seams pucker, the collar does not lie flat, the hem is not straight. The outline of the clothes is uneven, nowhere smooth, tight or round like a balloon'''
-CLOTHES = {'suit': f'worn all day and sat in for hours, {FOLDS}.', 'uniform': f'worn through a long shift and washed many times, {FOLDS}. Badges, patches and shoulder marks are plain invented shapes: no flag, no badge of a real police, army, airline or company, no names; only words that stand in the guide stay.'}
+CLOTHES = {'suit': f'worn all day and sat in for hours, {FOLDS}.', 'uniform': f'worn through a long shift and washed many times, {FOLDS}. Cloth patches on sleeves, chest and cap are blank pieces of cloth in the colour of the uniform, without a sign, a shape, a flag or two colours. Metal badges and shoulder marks are plain invented shapes: no badge of a real police, army, airline or company, no names. Only words that stand in the guide stay.'}
 WORN = f'slept in, washed out, with faded and slightly stained places, {FOLDS}.'
 
 

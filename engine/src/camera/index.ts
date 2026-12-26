@@ -38,7 +38,9 @@ class Rig {
   protected byHand = false;
   /** Height of the sun: sine of its altitude, below 0 at night. */
   private get sun(): number { const s = this.g.engine.sky as any; return this.g.sky.night ? -1 : s.keyDir.y; }
-  protected set(h: Holder): void { this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = this.rest = 1; }
+  /** Another camera takes over. Whoever waits for a walk of the one before goes on: it will not come to its end any more. */
+  protected set(h: Holder): void { this.cuts(); this.byHand = false; this.view.electronics.outlook = false; h.shake = this.holder?.shake ?? (this.g as any).shake ?? 1; this.holder = h; this.zoomTo = this.rest = 1; }
+  protected cuts(): void { if (this.holder instanceof Walker) this.holder.done = true; }
   protected target(x: Target | Place | readonly Target[], where: string): Target | Vector3 {
     if (isTarget(x)) return this.together(x) ?? x;
     if (Array.isArray(x) && x.some(isTarget)) { const all = x as unknown as readonly Target[]; if (!all.every(isTarget)) fail(where, 'one of them is missing', 'pass people, vehicles or objects that are there: g.players, or [dale, norm, hank].'); return this.together(all.find((t) => this.together(t))) ?? (new Group(() => all) as unknown as Target); }
@@ -152,7 +154,7 @@ class InsetRig extends Rig implements Inset {
   get texture(): GPUTexture { return this.view.recorder.picture; }
   /** Is anything of it to be seen? In every window it is 4:3, and a bent one takes in a little more. */
   maySee(p: Vector3, o: { seen?: boolean } = {}): boolean { if (!this.on || !this.holder) return false; const a = (this.fov * Math.PI) / 180, t = Math.tan(a / 2) * (1 + 1.25 * bendOf(this.view.model.lens, a)); return this.framed(p, { x: t, y: t * 0.75 }, 0, o.seen) !== null; }
-  run(dt: number): void { if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
+  run(dt: number): void { if (!this.on) this.cuts(); if (!this.on || !this.holder) return; this.holder.step(dt, this.eye); if (this.late) { this.late = false; this.over(); } this.lens(dt); }
 }
 
 /** The recording camera: what the player sees is what it sees. */
