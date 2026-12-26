@@ -1,5 +1,5 @@
 {
- "source": "8aa2d5eabe77",
+ "source": "402d0e60396e",
  "lines": [
   {
    "voice": "man_young",
@@ -59,6 +59,12 @@
   },
   {
    "voice": "man_young",
+   "how": "calm",
+   "text": "Kim? Kim!",
+   "together": true
+  },
+  {
+   "voice": "man_young",
    "how": "air",
    "text": "There were five of them."
   },
@@ -74,53 +80,41 @@
    "radio": "police"
   },
   {
-   "voice": "woman_young",
-   "how": "calm",
-   "text": "Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.",
-   "radio": "police",
-   "together": true
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "Nell? Nell, where are you?",
-   "together": true
-  },
-  {
-   "voice": "man_young",
-   "how": "air",
-   "text": "That's the same. That's exactly the same.",
-   "together": true
-  },
-  {
-   "voice": "man_young",
-   "how": "calm",
-   "text": "Kim? Kim!",
-   "together": true
-  },
-  {
-   "voice": "man_young",
-   "how": "air",
-   "text": "It's a tape. It's just a tape.",
-   "together": true
-  },
-  {
-   "voice": "man_young",
-   "how": "air",
-   "text": "Go. Go. Go.",
-   "together": true
-  },
-  {
    "voice": "man",
    "how": "air",
    "text": "It was right there. By the water.",
    "radio": "phone"
   },
   {
-   "voice": "woman",
+   "voice": "woman_young",
    "how": "calm",
-   "text": "Sam? Sam!",
-   "together": true
+   "text": "Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.",
+   "radio": "police"
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Nell? Nell, where are you?"
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "That's the same. That's exactly the same."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "It's a tape. It's just a tape."
+  },
+  {
+   "voice": "man_young",
+   "how": "air",
+   "text": "Go. Go. Go."
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Come on. Come on!"
   }
  ],
  "cast": {
