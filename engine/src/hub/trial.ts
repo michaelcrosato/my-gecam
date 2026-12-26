@@ -20,6 +20,8 @@ export class Trial {
   readonly label: string;
   score = 0;
   over: Verdict | null = null;
+  /** Seconds of the run that had gone by unseen before it opened: they are nobody's. */
+  from = 0;
   /** Whole things are counted (gates, cars), or seconds and metres: what a near miss stays below its target. */
   private whole = true;
 

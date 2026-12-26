@@ -414,6 +414,14 @@ describe('the screens around a game', { timeout: 1800000 }, () => {
     show: (code: string) => h.eval((c: string) => { const g = (globalThis as any).__gecamSession.run; (globalThis as any).__read = new Function('ui', `return ${c}`)(g.ui); }, code),
     done: () => h.eval(() => (globalThis as any).__read.done),
   });
+  for (const [who, shape] of [['the keyboard', 'tv'], ['a controller', 'tv'], ['a finger', 'tall'], ['a finger', 'flat']] as const) test(`a line one can only listen to ends when it is said, or with ${who} when one has heard enough (${shape})`, async () => {
+    const h = await open(shape), at = shape === 'tall' ? [200, 260] : [430, 120]; if (who === 'a controller') { await h.plug(); await h.pad(0); } else if (who === 'a finger') await h.tap('[data-id=play]'); else await h.key('Enter'); await h.until('play'); await h.beat(6);
+    const say = (text: string): Promise<unknown> => h.eval((t: string) => { const w = globalThis as any, g = w.__gecamSession.run, line = g.sound.speak(t, { voice: 'man' }); w.__heard = { line, it: g.ui.listen(line) }; }, text), done = (): Promise<unknown> => h.eval(() => { const { line, it } = (globalThis as any).__heard; return [it.done, line.done]; });
+    const long = 'It is a long story, and it begins in the year in which my father bought the house by the lake, and nobody told us why it had been so cheap.', on = who === 'a controller' ? [() => h.pad(0)] : who === 'a finger' ? [() => h.tapAt(at[0]!, at[1]!)] : [() => h.key('Enter'), () => h.key('Space')];
+    for (const press of on) { await say(long); await h.beat(12); assert.deepEqual(await done(), [false, false], 'it is over before anybody has pressed anything'); await press(); await h.becomes(done, [true, true], 'the line goes on'); await h.beat(40); }
+    await say('Yes.'); await h.becomes(done, [true, true], 'a line that has been said is over'); if (who !== 'the keyboard') return void (await h.close());
+    await say(long); await h.beat(6); await h.key('Escape'); await h.until('pause'); await h.key('Enter'); await h.until('play'); await h.beat(3); assert.deepEqual(await done(), [false, false], 'the press that left the pause has ended the line'); await h.close();
+  });
   test('paper: every button turns the sheets and puts the last one away, and the world waits', async () => {
     const h = await open('tv', { note: 'letter' }), r = reading(h), time = () => h.eval(() => (globalThis as any).__gecamSession.run.time), press = async (what: () => Promise<unknown>, want: number, why: string) => { await r.ready(); await what(); await h.becomes(r.at, want, why); };
     await h.key('Enter'); await h.until('play'); await r.ready(); const t = await time(); await h.beat(30); assert.equal(await time(), t, 'the world goes on'); assert.match(await r.line(), /Next sheet 1 \/ 2/); assert.equal(await h.eval(() => getComputedStyle(document.querySelector('.message')!).visibility), 'hidden', 'the goal lies on the paper');
