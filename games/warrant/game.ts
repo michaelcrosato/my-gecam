@@ -494,8 +494,9 @@ export default game({
     if (foe && pad.shoot(foe.p)) return;
     if (gun) { pad.lookAt(gun.p, { speed: 170 }); pad.set('aim', true); shouts(1.7); if (gun.p.position.distanceTo(me) < 2) pad.vector('move', 0, -0.7); return; }
 
-    // Ruiz lies there: whoever is nearer goes to him first
-    if (!s.ruiz.healthy && s.ruiz.alive && !live.some((c) => c.found && c.p.answer === 'fights') && (!mate || s.ruiz.position.distanceTo(me) <= s.ruiz.position.distanceTo(mate.position))) { if (pad.walkTo(s.ruiz, { near: 1.4 }) && pad.lookAt(s.ruiz)) pad.set('interact', true); return; }
+    // Ruiz lies there: whoever is nearer goes to him first, and goes on although the way round the stairs takes him further from him for a moment
+    const lies = !s.ruiz.healthy && s.ruiz.alive; bot.helps = lies && (bot.helps || !mate || (!plan(s, 1 - i).helps && s.ruiz.position.distanceTo(me) <= s.ruiz.position.distanceTo(mate.position)));
+    if (bot.helps && !live.some((c) => c.found && c.p.answer === 'fights')) { if (pad.walkTo(s.ruiz, { near: 1.4 }) && pad.lookAt(s.ruiz)) pad.set('interact', true); return; }
     // a step back from whoever was cuffed, and out of the other one's picture
     if (g.time < bot.back) { pad.vector('move', 0.35 - i * 0.7, -0.8); return; }
     // one at a time, and of two officers each takes whoever is nearer to him
@@ -675,9 +676,9 @@ function writes(g: Game, s: { noises: Noise[]; heard: number }): void {
 }
 
 /** What a robot has in mind: whom it goes to, when it shouted last, the room it is about to search and where it still has to look there, until when it steps back, and whose gun it has seen. No part of the world: online each copy has a robot of its own. */
-interface Plan { mark: Person | null; look: number; shout: number; room: string; left: V3[]; since: number; back: number; waits: number; pressed: number; aware: Map<Person, number> }
+interface Plan { mark: Person | null; look: number; shout: number; room: string; left: V3[]; since: number; back: number; waits: number; pressed: number; helps: boolean; aware: Map<Person, number> }
 const plans = new WeakMap<object, Plan[]>();
-const plan = (s: object, i: number): Plan => { let all = plans.get(s); if (!all) plans.set(s, (all = [0, 1].map(() => ({ mark: null, look: 0, shout: 0, room: '', left: [], since: 0, back: 0, waits: 0, pressed: 0, aware: new Map() })))); return all[i]!; };
+const plan = (s: object, i: number): Plan => { let all = plans.get(s); if (!all) plans.set(s, (all = [0, 1].map(() => ({ mark: null, look: 0, shout: 0, room: '', left: [], since: 0, back: 0, waits: 0, pressed: 0, helps: false, aware: new Map() })))); return all[i]!; };
 
 /** Whoever is in cuffs is looked at from a step away. */
 const stepBack = (g: Game, pad: { vector(name: string, x: number, y: number): void; lookAt(p: Person): boolean }, p: Person): void => { if (flat(p.position, g.player.position) < 2.1) pad.vector('move', 0, -0.6); pad.lookAt(p); };
