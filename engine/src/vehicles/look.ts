@@ -38,7 +38,7 @@ interface Kit { id: string; rays: RayKit; wear: Wear | null; data: VehicleData; 
 interface Pool { paint: InstancedMesh; shell: InstancedMesh; glass: InstancedMesh | null; number: InstancedMesh | null; rider: InstancedMesh | null; free: number[]; used: Uint8Array; size: number; age: number }
 
 const EMIT: Record<string, { color: [number, number, number]; nits: number; beam?: 1 | -1 }> = {
-  head: { color: [1, 0.86, 0.66], nits: 52000, beam: 1 }, tail: { color: [1, 0.035, 0.015], nits: 900 }, brake: { color: [1, 0.035, 0.015], nits: 7500 }, reverse: { color: [1, 0.9, 0.74], nits: 7000 }, indicator_l: { color: [1, 0.36, 0.03], nits: 7500 }, indicator_r: { color: [1, 0.36, 0.03], nits: 7500 },
+  head: { color: [1, 0.86, 0.66], nits: 52000, beam: 1 }, tail: { color: [1, 0.035, 0.015], nits: 2000 }, brake: { color: [1, 0.035, 0.015], nits: 13000 }, reverse: { color: [1, 0.9, 0.74], nits: 7000 }, indicator_l: { color: [1, 0.36, 0.03], nits: 7500 }, indicator_r: { color: [1, 0.36, 0.03], nits: 7500 },
   marker: { color: [1, 0.3, 0.04], nits: 500 }, sign: { color: [1, 0.82, 0.5], nits: 900 }, beacon_l: { color: [0.04, 0.12, 1], nits: 22000 }, beacon_r: { color: [1, 0.03, 0.02], nits: 22000 }, spot: { color: [1, 0.9, 0.75], nits: 2000 },
 };
 
@@ -47,7 +47,7 @@ function lampMaterial(kit: Kit, fn: string): MeshStandardNodeMaterial {
   m.colorNode = mix(map, MUD, film.mul(0.7)); const c = vec3(...e.color), pattern = clampN(max(map.r, max(map.g, map.b)).mul(1.6).add(0.25), 0, 1.4); let glow = c.mul(pattern).mul(level);
   if (e.beam) { const f = max(dot(positionViewDirection, transformNormalToView(vec3(0, 0, -e.beam))), 0); glow = glow.mul(pow(f, 40).mul(0.9).add(pow(f, 4).mul(0.07)).add(0.012)); }
   if (kit.wear === 'burnt') { const a = aged('burnt', m.colorNode, float(0.5), float(0), false); m.colorNode = a.color; m.roughnessNode = a.rough; }
-  m.emissiveNode = glow; m.emissive.setRGB(...e.color); m.emissiveIntensity = 0; m.userData = { level: 0, nits: e.nits, surface: { lamp: true, noShadow: true, retro: fn === 'head' ? 0 : 0.22 } };
+  m.emissiveNode = glow; m.emissive.setRGB(...e.color); m.emissiveIntensity = 0; m.userData = { level: 0, nits: e.nits, surface: { lamp: true, noShadow: true, keen: !e.beam, retro: fn === 'head' ? 0 : 0.22 } };
   return m;
 }
 const merge = (list: (BufferGeometry | undefined)[]): BufferGeometry | null => {
@@ -312,7 +312,8 @@ export class Fleet {
 
   /** Lamps of distant cars: small glowing discs. */
   private distant(list: readonly Car[], dark: boolean): void {
-    const D = (this.dots ??= { head: new Dots(this.v, 'head', 80), tail: new Dots(this.v, 'tail', 80), brake: new Dots(this.v, 'brake', 48), left: new Dots(this.v, 'left', 24), right: new Dots(this.v, 'right', 24), red: new Dots(this.v, 'red', 12), blue: new Dots(this.v, 'blue', 12) }); for (const d of Object.values(D)) d.begin();
+    const D = (this.dots ??= { head: new Dots(this.v, 'head', 160), tail: new Dots(this.v, 'tail', 160), brake: new Dots(this.v, 'brake', 96), left: new Dots(this.v, 'left', 24), right: new Dots(this.v, 'right', 24), red: new Dots(this.v, 'red', 12), blue: new Dots(this.v, 'blue', 12) });
+    const fine = sightsOf(this.v.g).flatMap(({ eye, view }) => (view.camera && view.lighting ? [{ p: eye.position, px: (2 * Math.tan((view.camera.fov * Math.PI) / 360)) / view.lighting.height }] : [])); for (const d of Object.values(D)) d.begin(fine);
     const blink = (this.time * 1.42) % 1 < 0.52; void dark;
     for (const c of list) {
       const m = this.modes.get(c); if (!m || m.slot < 0 || (m.shell && m.shell.hidden === 0) || !c.powered) continue; const L = c.data.lamps, on = c.lights !== 'off', pair = (k: string, d: Dots, z: number) => { const a = L?.[k]; if (a?.length) d.add(c, a.length > 1 ? Math.abs(a[1][0]) : Math.max(0.3, a[0][3] / 2 - 0.1), a[0][1], a[0][2] + z * (a[0][5] / 2 + 0.03)); };
@@ -339,22 +340,32 @@ const at3 = new Vector3(), UP = new Vector3(0, 1, 0);
 /** Somebody sits in it, though the game never put anybody there. */
 const seated = (c: Car): boolean => c.player || (!c.parked && !c.wrecked && (c.driver !== null || c.rail !== null));
 
-/** Pairs of glowing discs, instanced for the whole fleet. */
+/** What a lens tells about a far lamp: where it is, and the angle one pixel of its picture covers, in radians. */
+interface Fine { p: Vector3; px: number }
+/** Glowing discs, instanced for the whole fleet: the lamps of whoever is too far away for the full model. */
 class Dots {
-  private mesh: InstancedMesh | null = null; private v: Vehicles; private kind: string; private age = 0; private n = 0; private most: number; private back: boolean; private single: boolean;
-  constructor(v: Vehicles, kind: string, most: number) { this.v = v; this.kind = kind; this.most = most; this.back = kind !== 'head'; this.single = !['head', 'tail', 'brake'].includes(kind); }
+  private mesh: InstancedMesh | null = null; private dim!: InstancedBufferAttribute; private v: Vehicles; private kind: string; private age = 0; private n = 0; private most: number; private fine: readonly Fine[] = [];
+  constructor(v: Vehicles, kind: string, most: number) { this.v = v; this.kind = kind; this.most = most; }
   /** Made when the first one is needed. */
   private make(): InstancedMesh {
     const { v, kind, most } = this;
     const e = { head: EMIT.head, tail: EMIT.tail, brake: EMIT.brake, left: EMIT.indicator_l, right: EMIT.indicator_r, red: EMIT.beacon_r, blue: EMIT.beacon_l }[kind]!;
-    const disc = (x: number) => { const g = new CircleGeometry(kind === 'head' ? 0.085 : 0.1, 8).toNonIndexed(); if (kind === 'head') g.rotateY(Math.PI); g.translate(x, 0, 0); return g; }, a = disc(this.single ? 0 : -0.65), g = new BufferGeometry(); if (this.single) g.copy(a as any); else { const b = disc(0.65); for (const k of ['position', 'normal', 'uv']) { const p = a.attributes[k].array as Float32Array, q = b.attributes[k].array as Float32Array, s = new Float32Array(p.length + q.length); s.set(p); s.set(q, p.length); g.setAttribute(k, new BufferAttribute(s, a.attributes[k].itemSize)); } }
-    const m = new MeshStandardNodeMaterial({ color: 0x000000, roughness: 0.3 }); m.emissive.setRGB(...e.color); m.emissiveIntensity = e.nits * (e.beam ? 0.3 : 0.8); m.userData.surface = { lamp: true, noShadow: true }; if (e.beam) { const f = max(dot(positionViewDirection, (TSL as any).normalView), 0); m.emissiveNode = vec3(...e.color).mul(e.nits).mul(pow(f, 30).mul(0.9).add(pow(f, 3).mul(0.05)).add(0.004)); }
+    const g = new CircleGeometry(kind === 'head' ? 0.085 : DISC, 8), ink = vec3(...e.color).mul(e.nits); if (kind === 'head') g.rotateY(Math.PI); g.setAttribute('dim', (this.dim = new InstancedBufferAttribute(new Float32Array(most).fill(1), 1))); this.dim.setUsage(DynamicDrawUsage);
+    const m = new MeshStandardNodeMaterial({ color: 0x000000, roughness: 0.3 }); m.emissive.setRGB(...e.color); m.emissiveIntensity = e.nits * (e.beam ? 0.3 : 0.8); m.userData.surface = { lamp: true, noShadow: true, keen: !e.beam }; m.emissiveNode = ink.mul(attribute('dim', 'float')).mul(0.8); if (e.beam) { const f = max(dot(positionViewDirection, (TSL as any).normalView), 0); m.emissiveNode = ink.mul(pow(f, 30).mul(0.9).add(pow(f, 3).mul(0.05)).add(0.004)); }
     const o = new InstancedMesh(g, m, most); o.name = 'far lamps ' + kind; o.instanceMatrix.setUsage(DynamicDrawUsage); o.frustumCulled = false; o.userData.solid = false; o.userData.rays = false; for (let i = 0; i < most; i++) o.setMatrixAt(i, parked); v.g.scene.add(o); return o;
   }
-  begin(): void { this.n = 0; }
-  add(c: Car, half: number, y: number, z: number): void { if (this.n >= this.most) return; at.set(0, y, z).applyQuaternion(c.object.quaternion).add(c.object.position); (this.mesh ??= this.make()).setMatrixAt(this.n++, tmp.compose(at, c.object.quaternion, wide.set(half / 0.65, 1, 1))); }
-  one(c: Car, x: number, y: number, z: number, front = false): void { if (this.n >= this.most) return; at.set(x, y, z).applyQuaternion(c.object.quaternion).add(c.object.position); turn.quaternion.copy(c.object.quaternion); if (front) turn.rotateY(Math.PI); (this.mesh ??= this.make()).setMatrixAt(this.n++, tmp.compose(at, turn.quaternion, wide.set(1, 1, 1))); }
-  finish(): void { const o = this.mesh; if (!o) return; o.visible = this.n > 0; if (!this.n) return; for (let i = this.n; i < this.most && this.age === 0; i++) o.setMatrixAt(i, parked); o.count = this.age++ ? this.n : this.most; o.instanceMatrix.needsUpdate = true; }
+  begin(fine: readonly Fine[]): void { this.n = 0; this.fine = fine; }
+  /** The same lamp left and right. */
+  add(c: Car, half: number, y: number, z: number): void { this.one(c, -half, y, z); this.one(c, half, y, z); }
+  one(c: Car, x: number, y: number, z: number, front = false): void {
+    if (this.n >= this.most) return; at.set(x, y, z).applyQuaternion(c.object.quaternion).add(c.object.position); turn.quaternion.copy(c.object.quaternion); if (front) turn.rotateY(Math.PI);
+    // Smaller than a pixel it would come and go from picture to picture. So it never gets smaller, only weaker, though not as much as it should: the eye finds a red light a kilometre off, and so shall a driver.
+    let f = 1; if (this.kind !== 'head' && this.fine.length) { f = 9; for (const q of this.fine) f = Math.min(f, Math.max(1, (q.p.distanceTo(at) * q.px * 1.2) / (2 * DISC))); }
+    const o = (this.mesh ??= this.make()); this.dim.setX(this.n, 1 / f); o.setMatrixAt(this.n++, tmp.compose(at, turn.quaternion, wide.set(f, f, 1)));
+  }
+  finish(): void { const o = this.mesh; if (!o) return; o.visible = this.n > 0; if (!this.n) return; for (let i = this.n; i < this.most && this.age === 0; i++) o.setMatrixAt(i, parked); o.count = this.age++ ? this.n : this.most; o.instanceMatrix.needsUpdate = this.dim.needsUpdate = true; }
 }
+/** Radius of a far lamp, metres. */
+const DISC = 0.1;
 const at = new Vector3(), wide = new Vector3(), turn = new Object3D();
 export type { Shell };

@@ -647,18 +647,22 @@ const R = $KERNEL_R;
 @group(2) @binding(4) var outC: texture_storage_2d<rgba16float, write>;
 @group(2) @binding(5) var smp: sampler;
 @group(2) @binding(6) var pSurf: texture_2d<u32>;
-fn squeeze(c: vec3f) -> vec3f { return c / (1.0 + max(c.r, max(c.g, c.b))); }
-fn expand(c: vec3f) -> vec3f { return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b))); }
+@group(2) @binding(7) var gEmit: texture_2d<f32>;
+fn squeeze(c: vec3f, k: f32) -> vec3f { return c / (1.0 + max(c.r, max(c.g, c.b)) / k); }
+fn expand(c: vec3f, k: f32) -> vec3f { return c / max(1e-3, 1.0 - max(c.r, max(c.g, c.b)) / k); }
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
-  if (any(id.xy >= frame.size)) { return; } let px = vec2i(id.xy); let lim = vec2i(frame.size) - 1; var near = 1e30; var at = px; var m1 = vec3f(0.0); var m2 = vec3f(0.0); let c = squeeze(sane3(textureLoad(cur, px, 0).xyz)); var lo = c; var hi = c;
-  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let q = clamp(px + vec2i(x, y), vec2i(0), lim); let e = squeeze(sane3(textureLoad(cur, q, 0).xyz)); m1 += e; m2 += e * e; lo = min(lo, e); hi = max(hi, e); let z = textureLoad(gSurf, q, 0).x; if (z != 0u && bitcast<f32>(z) < near) { near = bitcast<f32>(z); at = q; } } }
+  if (any(id.xy >= frame.size)) { return; } let px = vec2i(id.xy); let lim = vec2i(frame.size) - 1; var near = 1e30; var at = px; var m1 = vec3f(0.0); var m2 = vec3f(0.0);
+  // Bright spots of a pixel or less are squeezed, because they are mostly noise. A tail lamp a hundred metres off is as small and real (keen): beside one of those, light counts up to its strength.
+  var k = 1.0; for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let g = textureLoad(gEmit, clamp(px + vec2i(x, y), vec2i(0), lim), 0); if (g.w > 0.5) { k = max(k, min(400.0, max(g.x, max(g.y, g.z)))); } } }
+  let c = squeeze(sane3(textureLoad(cur, px, 0).xyz), k); var lo = c; var hi = c;
+  for (var y = -1; y <= 1; y++) { for (var x = -1; x <= 1; x++) { let q = clamp(px + vec2i(x, y), vec2i(0), lim); let e = squeeze(sane3(textureLoad(cur, q, 0).xyz), k); m1 += e; m2 += e * e; lo = min(lo, e); hi = max(hi, e); let z = textureLoad(gSurf, q, 0).x; if (z != 0u && bitcast<f32>(z) < near) { near = bitcast<f32>(z); at = q; } } }
   m1 /= 9.0; let sd = sqrt(max(m2 / 9.0 - m1 * m1, vec3f(0.0))); let uv = (vec2f(px) + 0.5 + textureLoad(gMotion, at, 0).xy) / vec2f(frame.size);
   let sm = textureLoad(gSurf, px, 0).z; let mirror = ((sm >> 16u) & 255u) < 14u && (sm >> 24u) > 128u;
-  var o = c; if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) { let h = squeeze(textureSampleLevel(hist, smp, uv, 0.0).xyz * frame.rescale); o = mix(clamp(h, max(lo, m1 - sd * 1.5), min(hi, m1 + sd * 1.5)), c, select($TAA_ALPHA, 0.6, mirror)); }
+  var o = c; if (all(uv > vec2f(0.0)) && all(uv < vec2f(1.0))) { let h = squeeze(textureSampleLevel(hist, smp, uv, 0.0).xyz * frame.rescale, k); o = mix(clamp(h, max(lo, m1 - sd * 1.5), min(hi, m1 + sd * 1.5)), c, select($TAA_ALPHA, 0.6, mirror)); }
   let front = near * textureLoad(gMotion, px, 0).z * 0.93 - 0.05; let q0 = vec2i(floor(uv * vec2f(frame.size) - 0.5)); var gone = 0;
-  for (var k = 0; k < 4; k++) { let z = textureLoad(pSurf, clamp(q0 + vec2i(k & 1, k >> 1), vec2i(0), lim), 0).x; if (z != 0u && bitcast<f32>(z) < front) { gone++; } }
+  for (var i = 0; i < 4; i++) { let z = textureLoad(pSurf, clamp(q0 + vec2i(i & 1, i >> 1), vec2i(0), lim), 0).x; if (z != 0u && bitcast<f32>(z) < front) { gone++; } }
   if (gone > 1) { o = mix(c, m1, 0.6); }
-  textureStore(outC, px, vec4f(sane3(expand(o)), 1.0));
+  textureStore(outC, px, vec4f(sane3(expand(o, k)), 1.0));
 }
 `,
 };
