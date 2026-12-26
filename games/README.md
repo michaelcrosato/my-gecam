@@ -1,7 +1,7 @@
 # Games
 
-Five games, each made by a fresh agent from a brief of ten lines (`../bench/briefs`), with this engine and its guide and nothing else. They stand here as they
-were delivered: to play, and to see how others have done it.
+Five games, each begun by a fresh agent from a brief of ten lines (`../bench/briefs`), with this engine and its guide and nothing else, and finished with what the
+engine has learned since: several players, short challenges, rounds with friends. To play, and to see how others have done it.
 
 | folder | what it is | camera |
 |---|---|---|

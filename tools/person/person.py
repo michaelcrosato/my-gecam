@@ -15,6 +15,7 @@ for k in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS', 'NUMBA_N
 import cv2
 import numpy as np
 from PIL import Image
+from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 HERE = Path(__file__).resolve().parent
@@ -31,7 +32,7 @@ import see
 from adults import Missing
 from body import Body, Camera, Surface, drawn, stand, unit
 from paint import begin, light, strange, unveiled
-from shape import View, fit, hold, steady
+from shape import View, cavity, fit, hold, steady
 
 
 def say(*a):
@@ -456,13 +457,18 @@ def faithful(s, p):
         far = bright(old) - bright(new)
         if far < -0.15:  # never lighter than in the photograph: that would burn out in the sun
             k[(part == 'head') | ((part == 'skin') & (code == 0))] = np.exp(max(0.65 * far, -0.5))
-    for c in (1, 2, 3):
-        on = np.isin(part, ('cloth', 'gear', 'skin')) & (code == c)
+    kit = (part == 'gear') & (code == 0)  # helmet, belt, bags
+    _, piece = connected_components(p.near, directed=False)
+    low = np.full(piece.max() + 1, 9.0)
+    np.minimum.at(low, piece, s.X[:, 1])
+    hat = (part == 'head') & (low[piece] > s.joints[J['browMiddle']][1] - 0.06)  # a cap is a piece of its own on the head
+    for on in (kit, hat, *(np.isin(part, ('cloth', 'gear', 'skin')) & (code == c) for c in (1, 2, 3))):
         seen = on & (p.known > 0.5)
         if seen.sum() > 300:
-            f = np.clip(((old[seen].mean(0) + 0.008) / (new[seen].mean(0) + 0.008)) ** 0.5, 0.78, 1.25)
-            k[on] = f / max(1, (f * new[seen].mean(0) @ [0.2126, 0.7152, 0.0722]) / (new[seen].mean(0) @ [0.2126, 0.7152, 0.0722]))
-    say('   light times: ' + ', '.join(f'{n} {np.round(k[m][0], 2)}' for n, m in (('face', part == 'head'), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (k[m][0] != 1).any()))
+            a, b = old[seen].mean(0), new[seen].mean(0)
+            f = np.clip(((a + 0.006) / (b + 0.006)) ** 0.7, 0.66, 1.3)
+            k[on] = f / max(1, (f * b @ [0.2126, 0.7152, 0.0722]) / (b @ [0.2126, 0.7152, 0.0722]))
+    say('   light times: ' + ', '.join(f'{n} {np.round(k[m][0], 2)}' for n, m in (('face', part == 'head'), ('kit', kit), ('hat', hat), ('top', code == 1), ('trousers', code == 2), ('shoes', code == 3)) if m.any() and (k[m][0] != 1).any()))
     return k
 
 
@@ -491,6 +497,10 @@ def again_blobs(id):
     adults.body(s.body.id, s.body.data)
     if not hasattr(s, 'first'):
         s.first = Surface(s.body, stand()).X
+    inner = cavity(s, s.first)
+    if not hasattr(s, 'inner') or not np.array_equal(inner[0], s.inner[0]):  # what belongs to the inside of the mouth is found better now than when this one was painted
+        s.inner = inner
+        p.__setstate__({'s': s, 'views': p.views, 'texture': p.texture})
     finish(id, s, p, {'id': id})
 
 
