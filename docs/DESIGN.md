@@ -75,6 +75,9 @@ hear and answer. Who adds something that takes long should know:
 - Whoever asks a helper says how long it takes and whose turn it is: 0 somebody waits for it, 1 it takes long and lets everything short pass, 2 nobody misses it yet, as pictures before the first
   one is taken. Work of the second kind takes a breath (`breathe`) between its parts.
 - Trees are asked for as soon as a shape comes into the world (`engine.expect`) and taken when somebody needs them; what has not come by then is made on the spot, so nothing ever fails for it.
+- Shaders are built before the first picture for all there is, seen or not, hidden people included (`Engine.warmUp`). Whatever comes into a world that runs already is met right after the next
+  picture (`Engine.welcome`): behind the lens, in the next room or hidden, it is made ready beside the game, and nobody waits when it is seen. What is new and has to be seen at once is the one
+  case left; whoever has a stand-in for it, as the simple model of a car, shows that until `engine.expect(object)` is done.
 - Things may be handed over before their pictures are there (`Assets.owe`). A world can be built from them; whoever needs the pixels themselves asks `pictured(texture)`.
 - What a part does once, before its first step, goes into `once()`, a generator: it is run in slices, at the turn it has in every other step, and where it yields a promise it waits for that.
 - What a big place still has to do once its maker has everything he gives back goes to `engine.afterwards`: it is done in slices where the game's `*build` stops at a `yield`, or as soon as
@@ -228,7 +231,9 @@ On a divided screen every lens has a map of its own (`through`), and people and 
 ## Who is playing
 
 `g.demo` is true on the title screen only; `g.auto` whenever the autopilot has the controls, so also in `gecam play`, `shot`, `film` and in
-tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`.
+tests. Checkpoints (`g.checkpoint(name, data)`) live in the session; the run that starts from one finds the data in `g.from`. How the
+place was reached goes with it: a run from where somebody came with the help of dev mode keeps nothing either, and one from an easier
+game counts for that game's record.
 
 ## When a game fails
 
@@ -249,8 +254,9 @@ could never catch up with, and is not behind for ever. Every second step carries
 than 30 a second. They show him as a ghost, half exposed: somebody on foot a moment late, so that his steps are whole ones, a car or an aircraft carried on to where it is now, because at 60 metres
 a second a moment late is a car length and more. Ghosts take part in nothing: no rule, no ray, no shadow, no sound. What another page says is somebody else's word: it is read against what this
 page has, builds at most one new figure in two seconds, and is never an error. A page that nobody looks at goes on by the timer of a worker. One that was loaded again begins at a 0 of its own, so
-everybody is shown by his own clock (`round.ts`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested with the hub's own code on one
-virtual clock: with a stand-in for the game on a poor network (`tests/hub-lab.ts`), and with the engine's own session and whatever can go wrong (`tests/hub-real.ts`).
+everybody is shown by his own clock (`round.ts`), and has heard nothing of what was said once: every page asks the others what they look like when it begins. Whoever has to hold out in a challenge has to be there,
+which a slow machine is and a phone with something else in front is not (`RoundPlay.present`). `hub/` knows nothing of the network but the hub's own client (`tools/hub/session.js`, never edited), and is tested
+with the hub's own code on one virtual clock: with a stand-in for the game on a poor network (`tests/hub-lab.ts`), and with the engine's own session and whatever can go wrong (`tests/hub-real.ts`).
 
 **One world on several machines** (`hub/world.ts` for both sides, `host.ts` for the copy that decides, `guest.ts` for the others) stands on `core/link.ts`. Every copy builds the world and takes its first
 step; from then on one of them runs the rules, and the others hold still (`run.follow()`): no `update`, no sequence, no will, no harm. Step n is due at n / 60 s of the hub's clock everywhere, and every
@@ -288,7 +294,9 @@ measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in n
 one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
 ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
 What games draw themselves goes through `ui/pen.ts`. Words never stop anything: a line with a {tag} the original does not have, or under a code no browser knows, counts as missing, and a source that
-the reader cannot follow gives a hint and a page without the game's own lines. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+the reader cannot follow gives a hint and a page without the game's own lines. It works in a process of its own with a limit on memory and time (`tools/lib/reader.mjs`), because code that works on
+points can lead it in circles, and nothing catches memory that has run out; and every place that shows a text may cost it only so much, so that one it gives up on is named and takes nothing away
+from the others. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 

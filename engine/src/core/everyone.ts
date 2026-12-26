@@ -1,7 +1,7 @@
 import type { Seat } from './seats.ts';
 
 /** What this needs of a run: who plays, whose part that is, and to do something in somebody's name, or in nobody's. */
-export interface Round<T> { seats(): readonly Seat[]; part(s: Seat): T; as<R>(s: Seat | null, fn: () => R): R; /** Each has a crew that films him: whoever says "film the players" means everybody by his own. */ crews?: boolean }
+export interface Round<T> { seats(): readonly Seat[]; part(s: Seat): T; as<R>(s: Seat | null, fn: () => R): R; /** Asks this again in every step, until it is true. */ until?(fn: () => boolean): void; /** Each has a crew that films him: whoever says "film the players" means everybody by his own. */ crews?: boolean }
 interface Asked { readonly done: boolean; readonly value?: string | null }
 
 /**
@@ -23,6 +23,7 @@ export function everyone<T extends object>(o: Round<T>): T {
       const all = each((p) => p.ask(...a) as Asked); let settled = false;
       /** The first who has answered. Whoever looks takes the question away from the others. */
       const said = (): Asked | undefined => { const q = all.find((q) => q.done); if (q && !settled) { settled = true; if (typeof q.value === 'string') each((p, s) => { if (!all[o.seats().indexOf(s)]?.done) p.answer(q.value); }); } return q; };
+      o.until?.(() => !!said()); // and if the game never looks, the question must not stay on the screens of the others
       return { get done(): boolean { return !!said(); }, get value() { return said()?.value ?? null; } };
     },
     /** Each has a second picture of his own, and what is done with the one that comes back is done with all. */

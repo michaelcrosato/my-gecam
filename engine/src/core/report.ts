@@ -14,7 +14,7 @@ export function report(session: Session | null, error?: unknown): string {
   if (page?.build) lines.push(`build ${page.build}`);
   if (session && run) {
     const last = (run.journal as [number, string][]).slice(-3).map(([t, w]) => `${t.toFixed(1)} ${w}`).join(' | ');
-    lines.push(`seed ${run.seed}, ${run.demo ? 'the title' : `try ${session.tries}`}${session.checkpoint ? `, from "${session.checkpoint.name}"` : ''}, ${run.time.toFixed(1)} s into the run`, ...(session.dev.words ? [`changed by hand: ${session.dev.words}`] : []), ...(last ? [`last: ${last}`] : []));
+    lines.push(`seed ${run.seed}, ${run.demo ? 'the title' : `try ${session.tries}`}${session.checkpoint ? `, from "${session.checkpoint.name}"` : ''}, ${run.time.toFixed(1)} s into the run`, ...(session.choices.words ? [`chosen: ${session.choices.words}`] : []), ...(session.dev.words ? [`changed by hand: ${session.dev.words}`] : []), ...(last ? [`last: ${last}`] : []));
   }
   const pads = [...(navigator.getGamepads?.() ?? [])].flatMap((p) => (p ? [p.id.replace(/\s*\(.*$/, '')] : []));
   lines.push([page?.facts().at(-1) ?? navigator.userAgent, pads.length ? `controller ${pads.join(' and ')}` : 'no controller'].join(', '));

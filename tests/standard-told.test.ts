@@ -71,6 +71,11 @@ describe('words and rows', () => {
   test('Arabic runs from right to left, with buttons and foreign names in their places', () => {
     for (const style of STYLES) { const [row] = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).slice(0, 1), whole = rowsOf(style, { kind: 'tip', text: 'اضغط {interact}. ثم ابحث عن Big Foot هنا' }).join(' '); assert.ok(row.trimEnd().endsWith('اضغط'), `${style}: the first word stands at the right: ${row}`); assert.match(whole, /\. \[E\]/, `${style}: the full stop comes after the button`); assert.match(whole, /Big Foot/, style); }
   });
+  test('what is too long for what is free of a picture comes in pieces: cut where a clause ends if one is near, each a fair share, and no word of it lost or said twice', () => {
+    const LONG: Line = { kind: 'tip', title: 'Between us', text: 'Keep the lamp low when it comes. Hold {crouch} until the steps are gone, then run for the fence with {run}, and do not look back at the trees, because it only follows those who look at it for longer than a breath or two.' }, words = (style: Style, piece?: [number, number]) => rowsOf(style, { ...LONG, title: undefined, piece } as Line).join(' ').split(/\s+/);
+    for (const style of STYLES) for (const n of [2, 3, 4]) { const all = words(style), parts = Array.from({ length: n }, (_, i) => words(style, [i, n])); assert.deepEqual(parts.flat(), all, `${style} in ${n}`); for (const p of parts) assert.ok(p.length > all.length / n / 2 && p.length < (all.length / n) * 1.6, `${style} in ${n}: a piece of ${p.length} words of ${all.length}`); assert.match(parts[0].at(-1)!, /[.,]$/, `${style} in ${n}: ${parts[0].join(' ')}`); }
+    assert.equal(rowsOf('tape', { ...LONG, piece: [1, 2] } as Line)[0], 'Between us', 'who says it stands over each of them'); const jp = [0, 1].map((i) => rowsOf('station', { kind: 'goal', text: '湾岸線を走って、ライバルの車を追い越してから、次の出口で高速道路を降りてください。', piece: [i, 2] } as Line).join('')); assert.match(jp[0]!, /、$/); assert.match(jp[1]!, /。$/); for (const i of [0, 1, 2, 3]) assert.ok(rowsOf('tape', { kind: 'goal', text: 'Run now', piece: [i, 4] } as Line).join('').length > 0, 'two words in four pieces');
+  });
   test('it stands long enough to be read', () => { assert.ok(readIn('Find the car') > 1.4 && readIn('Find the car') < 2); assert.ok(readIn(TIP.text) > 5 && readIn(TIP.text) < 8); });
 });
 
@@ -100,6 +105,18 @@ describe('in the picture', { timeout: 900000 }, () => {
     // A new goal goes first, and the tip it has pushed aside comes back.
     seen.length = 0; await S(h, "ui.tell('Slowly does it', { seconds: 6 })"); await watch(1); await S(h, "ui.goal('Run')"); await watch(6); assert.deepEqual(seen.map((s) => s[0]).slice(0, 3), ['Slowly does it', 'Run', 'Slowly does it']);
     await h.close();
+  });
+  test('a tip or a goal that finds no place as a whole is not waited for: it comes in pieces, all of it, and then the next has its turn', async () => {
+    const h = await open('tv'); await S(h, "s.settings.set('picture', 'old')"); await start(h); await h.eval(() => { const g = globalThis as any, { told } = g.__gecamSession.run.ui.hud, paint = told.paint.bind(told); g.__read = []; told.paint = (w: any, hand: any, laid: any, l: any) => { const t = laid.rows.flatMap((r: any) => r.bits.map((b: any) => b.bit.word ?? `{${b.bit.label}}`)).join(' '); if (g.__read.at(-1) !== t) g.__read.push(t); return paint(w, hand, laid, l); }; });
+    const LONG = 'Keep the lamp off while it is near and wait until you hear it go down to the water again, then walk along the fence to the shed and take the second reel from the shelf behind the door.', read = () => h.eval(() => (globalThis as any).__read) as Promise<string[]>;
+    for (const what of ['tip', 'goal'] as const) {
+      await S(h, '(__read.length = 0, ui.goal(null), hud.hush())'); await S(h, what === 'tip' ? `(ui.tell('${LONG}'), ui.tell('Second tip'))` : `(ui.goal('${LONG}'), ui.tell('Second tip'))`); const { time } = await up(h); let t = time; for (; t < time + 40 && !(await read()).includes('Second tip'); t += 0.5) { await h.ahead(t); await written(h); }
+      const all = await read(), parts = all.slice(0, all.indexOf('Second tip')); if (parts[0] === LONG && parts.length > 1) parts.shift(); /* for a moment, before the camera has written its own signs, all of it may fit */ assert.ok(all.includes('Second tip'), `${what}: what comes after it waits for ever: ${all.join(' | ')}`); assert.ok(parts.length > 1, `${what}: it has a place as a whole, so this shows nothing`); assert.equal(parts.join(' '), LONG, `${what}: all of it was there to be read`); assert.ok(t - time > 9 && t - time < 25, `${what}: ${(t - time).toFixed(1)} s`);
+    }
+    // Something has taken all of the picture: whoever has waited for it long enough hears no more of it, and the maker of the game reads why.
+    await S(h, '(__read.length = 0, ui.goal(null), hud.hush(), hud.told.__find = hud.told.find, hud.told.find = () => null, ui.tell("Nobody will ever read this"), ui.tell("But this"))'); await written(h); const from = (await up(h)).time; for (let t = from; t < from + 9; t += 0.5) { await h.ahead(t); await written(h); } await S(h, '(delete hud.told.find, ui.stale = true, 0)'); await h.ahead(from + 11); await written(h); assert.deepEqual(await read(), ['But this']); assert.equal((await S(h, "[...g.notes].filter((w) => /Nobody will ever read this.*finds no place/.test(w))")).length, 1);
+    // Where nothing waits behind it, it goes on waiting itself: whatever fills the picture may be gone in a while.
+    await S(h, '(__read.length = 0, hud.hush(), hud.told.find = () => null, ui.tell("Alone"))'); await written(h); const then = (await up(h)).time; for (let t = then; t < then + 16; t += 0.5) { await h.ahead(t); await written(h); } assert.deepEqual(await read(), []); await S(h, '(delete hud.told.find, ui.stale = true, 0)'); await h.ahead(then + 17.5); await written(h); assert.deepEqual(await read(), ['Alone']); await h.close();
   });
   test('all six machines write it on the tape and nothing of it on the page, which keeps the words for those who have them read out', async () => {
     for (const style of STYLES) {
