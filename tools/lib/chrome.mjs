@@ -529,13 +529,18 @@ export class Page {
   mouseUp(button = 'left') { this.#mouse.buttons &= ~BUTTONS[button]; return this.#mouseEvent('mouseReleased', { button, clickCount: 1 }); }
   async click(x, y, button = 'left') { await this.mouseMove(x, y); await this.mouseDown(button); await this.mouseUp(button); }
   wheel(dx, dy) { return this.#mouseEvent('mouseWheel', { deltaX: dx, deltaY: dy }); }
-  /** points: [{ id, x, y }] that are on the glass now. An empty list lifts all fingers. Needs { touch: true } or { mobile: true }. */
+  /**
+   * points: [{ id, x, y }] that are on the glass now. Whoever is not among them any more is lifted where he was last; the others may move meanwhile, and new ones come. An empty list lifts
+   * all fingers. Needs { touch: true } or { mobile: true }.
+   */
   async touch(points) {
     const before = this.touching ?? new Map(), after = new Map(points.map((p, i) => [p.id ?? i, { id: p.id ?? i, x: p.x, y: p.y, radiusX: 8, radiusY: 8, force: p.force ?? 1 }]));
     this.touching = after;
-    const added = [...after.keys()].some((k) => !before.has(k)), removed = [...before.keys()].some((k) => !after.has(k));
-    const type = added ? 'touchStart' : removed ? 'touchEnd' : 'touchMove';
-    return this.send('Input.dispatchTouchEvent', { type, touchPoints: [...after.values()], modifiers: this.#modifiers });
+    const gone = [...before.values()].filter((p) => !after.has(p.id)), here = [...after.values()], modifiers = this.#modifiers, sent = [], send = (type, touchPoints) => sent.push(this.send('Input.dispatchTouchEvent', { type, touchPoints, modifiers }));
+    // Chrome lifts the fingers that a touchEnd names, not those it leaves out, and all of them where it names nobody. Both are on their way before anybody waits: a tap is two calls at once.
+    if (gone.length) send('touchEnd', here.length ? gone : []);
+    if (here.length) send(here.some((p) => !before.has(p.id)) ? 'touchStart' : 'touchMove', here);
+    await Promise.all(sent);
   }
   async close() {
     for (const f of this.#offs) f();

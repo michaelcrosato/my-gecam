@@ -146,6 +146,8 @@ export const PRINT = { top: 30, bottom: 455, high: 41 } as const;
 /** How much room two rows of it take. */
 export const printHeight = (large = false): number => Math.round(PRINT.high * (large ? THIRD : 1)) + 4;
 const measured = (c: Ink, row: string, wide: number, k: number): ReturnType<typeof fit> => fit(c, row, 'broadcast', TYPE * k, wide, { min: 20 * k, track: 0.014, word: 0.08 });
+/** From where to where these rows reach, set between two edges. */
+export function printReach(c: Ink, rows: readonly string[], at: { from: number; to: number }, large = false): { from: number; to: number } { c.save(); const half = Math.max(0, ...rows.map((r) => measured(c, r, at.to - at.from, large ? THIRD : 1).width)) / 2, mid = (at.from + at.to) / 2; c.restore(); return { from: mid - half, to: mid + half }; }
 /** `foot` is the line the last row stands on; with `top` they hang from the top of the picture instead, that much lower than usual. */
 export function paintSubtitles(c: Ink, rows: readonly string[], aside: readonly boolean[], foot: number, at: { from: number; to: number } = { from: 46, to: W - 46 }, top = false, large = false): void {
   const k = large ? THIRD : 1;

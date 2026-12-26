@@ -70,6 +70,7 @@
  "standard.test.ts": 15,
  "start.test.ts": 133,
  "templates.test.ts": 1292,
+ "tools-fingers.test.ts": 2,
  "tools-keys.test.ts": 530,
  "tools-pack.test.ts": 1163,
  "tools-stuck.test.ts": 80,

@@ -69,7 +69,7 @@ yourself (looked at four times a second; more than 40 % of the picture is taken 
 everything fits, the running order waits first, then a name's second line, readings, the name, the board; a message comes when there is a place for it.
 
 **Phones**: the controls lie on the picture, upright in its lower third, held sideways at both sides, and everything written keeps clear of them. They follow from `controls` and from what your game reads. Buttons you add or describe in `actions`, and `gadget`, come first; `pad: null, keys: null` takes an action
-away everywhere. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>
+away everywhere, also from the lists of buttons. A flick sideways throws goal, tips and what is said out of the picture. Jump shows only after `g.player.walk({ jump: true })`, Grenade only while he carries one. Things to use pop up next to the thumb, cars accelerate by themselves. For shooting, say who the enemies are, or thumbs have to pull the trigger: `g.ui.targets(() =>
 suspects.filter((p) => p.alive))`. Never put bystanders in that list.
 
 **Also**: `g.ui.voice` is how loud the player is at the microphone, 0..1. It comes through 52in1 alone, once he has allowed it there for all games, and is 0 everywhere else: a game must work without. Reading it adds the switch to Settings.
