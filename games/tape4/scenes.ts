@@ -4,7 +4,6 @@ import { creature } from './it.ts';
 // The scenes in which one sees it, or nearly. Each holds for one who plays and for two: whoever is still in it may be the one who sees it, and what happens happens to both.
 type P2 = [number, number];
 const RAD = Math.PI / 180, flat = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
-const sam = (g: any, text: string) => g.sound.speak(text, { voice: 'man_young', name: 'Sam', must: true });
 /** Whoever is still in it. Alone it is Sam, whatever becomes of him. */
 const all = (g: any): any[] => (g.players.length > 1 ? g.players.filter((p: any) => p.alive && !p.out) : [...g.players]);
 /** A height on somebody: 1.5 m is the chest of a man and the hips of this thing. */
@@ -59,7 +58,7 @@ export function* crosses(g: any, s: any, trail: readonly P2[]): any {
  * The ring has five figures. When he looks up from Nell's sheet there is a sixth one, where the trail goes on: it stands as still as the others. As soon as he has it in the picture the candles go out one
  * after the other, his lamp fails for a second, and then there are five again.
  */
-export function* sixth(g: any, s: any, gate: P2): any {
+export function* sixth(g: any, s: any, gate: P2, sam: (g: any, text: string) => any): any {
   const { x: cx, z: cz } = s.twigs.middle, places = [0, 318, 345, 300, 10, 200, 90].map((h, i): P2 => { const r = i < 3 ? 6.2 : 5.6; return i ? [cx + Math.sin(h * RAD) * r, cz - Math.cos(h * RAD) * r] : gate; });
   let q: P2 | undefined; yield () => (q = places.find((p) => { const w = g.world.point(p); return near(g, w) > 3.8 && !shows(g, w); })) || s.over || s.found > 3; if (!q) return;
   const it = creature(g, q, [cx, cz]), t0 = g.time; it.lookAt(g.player); g.sound.ambience('forest_night', { seconds: 0.8, gain: 0.12 }); gaze(g, s, it.position, 1.6, 5);
@@ -86,7 +85,7 @@ export function* window(g: any, s: any): any {
   g.log('at the house'); const it = creature(g, [w.x + into.x * 0.7, y, w.z + into.z * 0.7], [w.x, w.z]); it.position.y = y; it.lookAt(him);
   g.sound.play('creak_house', { at: s.house.spots.landing, gain: 1.2 });
   for (const k of [0.35, 0, 0.6, 0.15, 0.8, 1]) { s.room.light(k, 0.2); yield 0.09; }
-  for (const p of all(g)) p.ui.tell('{zoom+} looks closer', { seconds: 5 }); gaze(g, s, w, 0, 7, true);
+  gaze(g, s, w, 0, 7, true);        // `show` says how to bring it closer
   let seen = 0, big = 0; const t0 = g.time;
   while (g.time - t0 < 14 && seen < 5.5 && big < 2.2 && near(g, w) > 9 && !inside()) { yield 0.1; if (!looks()) continue; if (!seen) { g.log('in the window'); scare(g, 0.6); } seen += 0.1; if (closer()) big += 0.1; }
   if (big >= 2.2) {

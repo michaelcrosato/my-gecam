@@ -1,5 +1,5 @@
 {
- "source": "aaa049f236df",
+ "source": "8aa2d5eabe77",
  "lines": [
   {
    "voice": "man_young",
@@ -30,14 +30,14 @@
   {
    "voice": "man",
    "how": "air",
-   "text": "It was right there. By the water.",
+   "text": "Nell, turn the light off.",
    "radio": "phone",
    "together": true
   },
   {
    "voice": "man",
    "how": "air",
-   "text": "Nell, turn the light off.",
+   "text": "Did you hear that?",
    "radio": "phone"
   },
   {
@@ -77,38 +77,50 @@
    "voice": "woman_young",
    "how": "calm",
    "text": "Sam, it's Nell. I'm upstairs. I have the car keys. Please hurry.",
-   "radio": "police"
+   "radio": "police",
+   "together": true
   },
   {
    "voice": "man_young",
    "how": "calm",
-   "text": "Nell? Nell, where are you?"
+   "text": "Nell? Nell, where are you?",
+   "together": true
   },
   {
    "voice": "man_young",
    "how": "air",
-   "text": "That's the same. That's exactly the same."
+   "text": "That's the same. That's exactly the same.",
+   "together": true
+  },
+  {
+   "voice": "man_young",
+   "how": "calm",
+   "text": "Kim? Kim!",
+   "together": true
   },
   {
    "voice": "man_young",
    "how": "air",
-   "text": "It's a tape. It's just a tape."
+   "text": "It's a tape. It's just a tape.",
+   "together": true
   },
   {
    "voice": "man_young",
    "how": "air",
-   "text": "Go. Go. Go."
+   "text": "Go. Go. Go.",
+   "together": true
   },
   {
    "voice": "man",
    "how": "air",
-   "text": "Did you hear that?",
+   "text": "It was right there. By the water.",
    "radio": "phone"
   },
   {
-   "voice": "man_young",
+   "voice": "woman",
    "how": "calm",
-   "text": "Come on. Come on!"
+   "text": "Sam? Sam!",
+   "together": true
   }
  ],
  "cast": {

@@ -139,7 +139,7 @@ export default game({
   },
 
   *build(g) {
-    Object.assign(own, { read: '', dark: [], step: [], lamp: [], candles: 0, sky: 0, wide: 0 }); const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
+    Object.assign(own, { read: '', dark: [], step: [], lamp: [], closer: [], candles: 0, sky: 0, wide: 0 }); const from: { found: number; tape: number; battery: number } | null = g.from ? g.from : g.args.stage ? { found: +g.args.stage, tape: 400, battery: 0.8 } : (g.demo ? { found: 2, tape: 520, battery: 0.72 } : null);
     const found = from?.found ?? 0, whole = g.tune.tape! * 60, apart = g.tune.posts!;
 
     // ---- the wood
@@ -237,7 +237,7 @@ export default game({
       /** What it is about, for the autopilots: on the copy of a friend there is no hunter to be asked. */
       about: { state: 'away', metres: 999 },
       /** Until then no lamp comes on; how dark it is for somebody's eyes when it begins, and what mist there is by the lamp; what anybody would stop for and look at; when it lost him, how near it has come since, and how long it stays away; the wood holds its breath; candles that are out. */
-      black: 0, dark: 0, air: g.sky.haze, gaze: null as null | { x: number; y: number; z: number; until: number; zoom: boolean }, lost: 0, near: 99, visits: 0, twice: 0, rest: 20, hush: false, candles: 0,
+      black: 0, dark: 0, air: g.sky.haze, gaze: null as null | { x: number; y: number; z: number; until: number; zoom: boolean }, lost: 0, near: 99, visits: 0, twice: 0, rest: 20, hush: false, candles: found > 2 ? twigs.flames.length : 0,
       /** Of the challenges: when it has heard him, pictures in a row that have it in them, and the most there were, that it is too late, that nothing is to be taken here, and when the door was shut. */
       noticed: 0, frames: 0, best: 0, late: false, only: false, shut: 0,
     };
@@ -284,6 +284,10 @@ export default game({
     if (p.out) return;
     if (g.input.consume('notes') && s.found > 0 && !s.scene) g.ui.note(`${NOTES[s.found]}`, { title: 'The map', draw: map(s.found) });
     if (s.paper?.n === n && p.here && own.read !== s.paper.what) { own.read = s.paper.what; if (own.read === 'notebook') notebook(g); else photos(g); }
+    // somebody stands in the window, as large as a finger nail. A phone has no rocker for the zoom: there the camera brings it closer by itself, once he has it in the picture
+    const w = s.gaze?.zoom && g.time < s.gaze.until ? s.gaze : null, was = own.closer[n] ?? 0;
+    if (p.here && w && !was) { own.closer[n] = 1; if (g.input.device !== 'touch') g.ui.tell('{zoom+} looks closer', { seconds: 5 }); }
+    if (p.here && g.input.device === 'touch') { if (w && was === 1 && g.cam.inFrame(new THREE.Vector3(w.x, w.y, w.z))) { own.closer[n] = 2; g.cam.zoom(4.5); } else if (!w && was === 2) { own.closer[n] = 3; g.cam.zoom(1); } }
     const bar = g.input.dualsense; if (!s.it || (!two && !s.hunt) || s.over) { if (bar.on) bar.light(null); return; }
     const d = two ? (s.it.object.visible ? s.it.position.distanceTo(p.position) : 99) : s.hunt.distance as number, lit = p.torch.on && p.torch.battery > 0;
     const want = Math.max(d < 9 ? (1 - d / 9) * (lit ? 0.8 : 0.4) : 0, mine(g, s).stare * 0.75);        // in the dark he is to see it go past
@@ -439,8 +443,8 @@ const NOTES = ['', 'Orange reflectors all the way.', 'It hears you run. It comes
 
 const notebook = (g: any) => g.ui.note("Owen hears it every night. He took his recorder down to the creek. I'm going after him.\nTrail is marked. Orange.", { title: 'Sam -', by: 'Nell', draw: map(1) });
 const photos = (g: any) => g.ui.note("It's in every picture I took. It only came closer when I looked.\nDON'T LOOK AT IT.", { by: 'Nell', draw: figure });
-/** What only this device knows: the sheet whoever sits here has read last, how far each picture has got used to the dark and what that has made of the sky, its steps, how much each lamp gives, the candles that are out; and until when the autopilot has to go back to the whole picture. */
-const own = { read: '', dark: [] as number[], step: [] as number[], lamp: [] as number[], candles: 0, sky: 0, wide: 0 };
+/** What only this device knows: the sheet whoever sits here has read last, how far each picture has got used to the dark and what that has made of the sky, its steps, how much each lamp gives, whether he was told how to look closer, the candles that are out; and until when the autopilot has to go back to the whole picture. */
+const own = { read: '', dark: [] as number[], step: [] as number[], lamp: [] as number[], closer: [] as number[], candles: 0, sky: 0, wide: 0 };
 /**
  * Without the lamp the picture comes up slowly, as far as the machine can: the mist between the trunks lights up under the moon, and what goes past stands black before it. Two at one device have one night,
  * half as dark for both when one lamp burns; whoever is out sees through the lens of the other one.
@@ -588,7 +592,7 @@ function* echo(g: any, s: any): any {
 
 function* afterPhotos(g: any, s: any): any {
   yield* sheet(g, s, 'photos');
-  goal(g, GOALS[3]!); calls(g, s); yield* sixth(g, s, GATE); if (s.over || s.found > 3) return;
+  goal(g, GOALS[3]!); calls(g, s); yield* sixth(g, s, GATE, sam); if (s.over || s.found > 3) return;
   g.sound.play('whisper_many', { at: [44, -12], gain: 0.7 }); hunts(g, s);
   yield 2.5; for (const l of ['twig_snap', 'branch_snap']) { g.sound.play(l, { at: behind(g, 14) }); yield 0.8; }
   yield sam(g, "[whisper] Don't look. Don't look. Just walk.");

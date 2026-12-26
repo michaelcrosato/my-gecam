@@ -4,14 +4,12 @@ import { float, mix, mx_noise_float, positionGeometry, positionView, smoothstep,
 /**
  * What follows him. The library's creature is as pale as a man, and a lamp beside the lens makes a naked man of it. This one is taller and thinner, has the grey of the bark round it and loses itself upwards
  * in black, so that nobody ever sees a face; and its eyes throw the lamp back, as the eyes of animals do: one sees them before one sees what they belong to.
- * Black before a black wood is nothing at all, though: when he hides with the lamp out the moon lights the mist behind it (`update`), and it goes past as an outline.
+ * Black before a black wood is nothing at all, though: when he hides with the lamp out the moon lights the mist behind it (`night` in game.ts), and it goes past as an outline.
  */
 export function creature(g: any, at: readonly number[], facing?: unknown): any {
   const p = g.people.add('creature_tall', facing === undefined ? { at } : { at, facing });
   dress(p); return p;
 }
-/** Its eyes shine when a lamp is near; from far away the two of them would melt into one, like a lamp on its head. */
-export function eyes(p: any, metres: number): void { for (const e of p.object.userData.eyes ?? []) e.visible = metres < 13; }
 /** The same for one that is there already: on the copy of a friend who is online it comes without all this. */
 export function dress(p: any): void {
   if (p.object.userData.dressed) return; p.object.userData.dressed = true; p.object.scale.set(0.86, 1.14, 0.86);
@@ -23,6 +21,8 @@ export function dress(p: any): void {
   });
   p.object.userData.eyes = []; for (const x of [-0.034, 0.034]) { const eye = new THREE.Mesh(DISC(), SHINE()); eye.position.set(x, 0.082, 0.108); eye.userData.solid = false; p.joint('head').add(eye); p.object.userData.eyes.push(eye); }
 }
+/** Its eyes shine when a lamp is near; from far away the two of them would melt into one, like a lamp on its head. */
+export function eyes(p: any, metres: number): void { for (const e of p.object.userData.eyes ?? []) e.visible = metres < 13; }
 /** What is left of the colour of the skin at the legs and at the head: close by, and at the end of the lamp, where a thing as dark as that would not be there at all. */
 const NEAR = [0.13, 0.022] as const, FAR = [0.95, 0.22] as const, lamp = uniform(1);
 /** 1: he has light. 0: only the moon, and then it is black from near and far. */
