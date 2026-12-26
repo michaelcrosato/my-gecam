@@ -161,6 +161,9 @@ describe('homes by the dozen', { timeout: 1200000 }, () => {
     await run(3); const r = await on((b, _g, kinds) => { let doors = 0; const bad = kinds.flatMap(([k, o]: any) => { const h = b.make(k, { ...o, seed: 'doors' }); doors += h.doors.length; return b.leaks(h, 40, 12).map((q: string) => `${k} ${q}`); }); return { doors, bad }; }, KINDS);
     assert.ok(r.doors > 45, `${r.doors} doors`); assert.deepEqual(r.bad, []);
   });
+  test('whoever looks steeply down, in a doorway too, is shown every room that is in the picture', async () => {
+    await run(4); const bad = await on((b, _g, list) => list.flatMap(([k, o]: any) => b.dark(b.make(k, o), 4).map((q: string) => `${k} "${o.seed}" ${q}`)), Array.from({ length: 3 }, (_, i) => [['rowhouse', { street: false, cars: 0, seed: `floor ${i}` }], ['house', { ...PLAIN, kind: 'colonial', seed: `floor ${i}` }]]).flat()); assert.deepEqual(bad, []);
+  });
   test('no picture hangs twice in one room', async () => {
     await run(4); const r = await on((b, _g, list) => list.map(([k, o]: any) => b.pictures(k, o)), Array.from({ length: 12 }, (_, i) => [i % 2 ? 'house' : 'rowhouse', { ...(i % 2 ? PLAIN : { street: false, cars: 0 }), clutter: 1, seed: `wall ${i}` }])); assert.ok(r.reduce((n: number, q: any) => n + q.all, 0) > 60, JSON.stringify(r.map((q: any) => q.all))); assert.deepEqual(r.flatMap((q: any) => q.twice), []);
   });

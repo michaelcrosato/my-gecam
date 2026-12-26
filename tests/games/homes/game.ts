@@ -76,6 +76,18 @@ export default game({
         for (const c of h.hides) if (c.kind === 'behind the door' || c.kind === 'beside the door') { const k = c.door.rooms[0] === c.room ? 1 : 0; me.open(h); if (g.world.sees(up(c.door.sides[k], 1.6), up(c.at, 1.35), [c.door.solid])) out.push(`${c.kind} in ${c.room}: one is seen from outside`); }
         return out;
       },
+      /** Looks from the rooms and doorways of a house whose doors are open, level and steeply down: those in which a room is left out that rays into the picture find. */
+      dark(h: any, tries: number): string[] {
+        (this as any).open(h); const walls = sys as any, b = walls.all.find((q: any) => q.root === h.object), R = g.rng.fork('dark'), view = g.engine.view as any, wide = Math.tan((view.model.lens.fov * Math.PI) / 360), out: string[] = [], at: V[] = [];
+        for (const r of Object.values(h.rooms) as any[]) for (let i = 0; i < 3; i++) at.push(new THREE.Vector3(R.range(r.min.x + 0.35, r.max.x - 0.35), r.min.y + 1.35, R.range(r.min.z + 0.35, r.max.z - 0.35))); for (const d of h.doors) for (const k of [-0.4, 0, 0.4]) at.push(d.position.clone().addScaledVector(d.sides[1].clone().sub(d.sides[0]).setY(0).normalize(), k).setY(d.position.y + 1.35));
+        const zone = (p: V): string | null => { const l = h.object.worldToLocal(p.clone()); let level = 0; b.plan.levels.forEach((q: any, i: number) => { if (l.y > q.y - 0.05) level = i; }); const room = b.plan.at(level, l.x, l.z); return room >= 0 ? b.zoneOf(room) : null; };
+        for (const eye of at) for (let k = 0; k < tries; k++) {
+          const yaw = R.range(0, Math.PI * 2), pitch = (R.range(-60, 10) * Math.PI) / 180, f = new THREE.Vector3(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch)), right = new THREE.Vector3(Math.cos(yaw), 0, Math.sin(yaw)), over = right.clone().cross(f), seen = new Set<string>(), miss = new Set<string>(); walls.look(b, eye, f, seen, view);
+          for (let i = -4; i <= 4; i++) for (let j = -3; j <= 3; j++) { const dir = f.clone().addScaledVector(right, (wide * i) / 4).addScaledVector(over, (wide * 0.75 * j) / 3).normalize(), hit = g.world.ray(eye, dir, 25, { people: false }), z = hit && zone(hit.point.clone().addScaledVector(dir, -0.06)); if (z && !seen.has(z)) miss.add(z); }
+          if (miss.size) out.push(`from ${eye.toArray().map((x: number) => x.toFixed(1)).join(' ')} towards ${((yaw * 180) / Math.PI).toFixed(0)}, ${((pitch * 180) / Math.PI).toFixed(0)} up: ${[...miss].join(', ')}`);
+        }
+        return out;
+      },
       /** Builds a house and looks which pictures are hung in each of its rooms: how many there are, and those that hang twice in one. */
       pictures(kind: string, o: object): { all: number; twice: string[] } {
         const paint = Things.prototype.picture, rooms = new Map<object, string[]>(); let all = 0; const twice: string[] = []; Things.prototype.picture = function (this: Things, ...a: Parameters<typeof paint>) { const l = rooms.get(this) ?? []; rooms.set(this, l); const it = `${a[0]} ${a[1]}`; all++; if (l.includes(it)) twice.push(it); l.push(it); return paint.apply(this, a); };
