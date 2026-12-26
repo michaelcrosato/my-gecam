@@ -11,6 +11,7 @@ import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
 import { Dev } from './dev.ts';
 import { actionsOf, GameRun } from './game.ts';
+import { LastPlace } from './last-place.ts';
 import { Readings } from './readings.ts';
 import { hubSettings } from './hub-settings.ts';
 import { Saved } from './saved.ts';
@@ -33,6 +34,8 @@ export class Session {
   /** What somebody who tries the game out has changed about it, and what the machine makes of it. */
   readonly dev: Dev;
   readonly readings = new Readings(this);
+  /** Where the player may go on from an earlier visit. */
+  readonly lastPlace: LastPlace;
   /** Looks through the camera in place of the game: called at every refresh, in real time, also while the game stands still. The free camera of the dev mode. */
   look: ((dt: number) => void) | null = null;
   screens: Screens | null = null;
@@ -88,11 +91,11 @@ export class Session {
     this.assets = new Assets(source);
     this.store = new Store(spec.title, source.made?.id, '__gecamTools' in globalThis ? memory() : undefined); // in the tools every run starts with nothing kept, so that it can be repeated
     this.settings = new Settings(this.store.part('prefs')); this.saved = new Saved(this.store.part('saved'));
-    this.dev = new Dev(spec, this.store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
+    this.lastPlace = new LastPlace(this.store.part('place')); this.dev = new Dev(spec, this.store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
     this.settings.watch((p) => { Desk.turn(p); engine.flashes = p.flashes === 'soft' ? 0 : 1; }); hubSettings()?.addEventListener('change', () => Desk.turn(this.settings.value)); // the page's own, once: runs come and go
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
-    this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; });
+    this.input.on('takeover', () => { if (this.phase === 'title') this.bot = null; }); this.input.on('away', () => this.pause(true));
   }
 
   async load(progress?: (share: number) => void): Promise<void> {
@@ -120,7 +123,7 @@ export class Session {
     this.result = null; this.after = 0; this.debt = 0;
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, this.args, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries);
     this.dev.begin(this.run); this.saved.locked = this.run.demo || this.dev.marked; this.best = this.record; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
-    this.run.onCheckpoint = (name, data) => { this.dev.places.delete(name); this.dev.places.set(name, structuredClone(data)); if (!this.run.demo) this.checkpoint = { name, data }; };
+    this.run.onCheckpoint = (name, data) => { this.dev.places.delete(name); this.dev.places.set(name, structuredClone(data)); if (!this.run.demo) { this.checkpoint = { name, data }; if (this.keeps && (this.run.from !== null || this.run.time > 3)) this.lastPlace.set(name, data, seed); } };
     const g = this.run as any;
     void g.sky; // clock and weather always run
     g.shake = this.settings.value.shake;
@@ -136,6 +139,10 @@ export class Session {
     if (!demo && this.screens && this.wantsClip) { this.wantsClip = false; void ClipSaver.create(this, (g.sound as any)?.output instanceof AudioNode ? (g.sound as any).output : null).then((c) => { this.clip = c; }); }
   }
 
+  /** What happens in this run may count beyond it: the player's own one, of the game as it is, and no round, in which everybody starts from the same place. */
+  private get keeps(): boolean { return !this.run.demo && !this.dev.marked && !(this.run as { round?: unknown }).round; }
+  /** The player goes on where he was on an earlier visit: what `begin` needs for that, or null. */
+  goesOn(): { seed: number; from: unknown } | null { const p = this.lastPlace.try(); if (!p) return null; this.checkpoint = { name: p.name, data: p.data }; return { seed: p.seed, from: structuredClone(p.data) }; }
   /** Who has the controls: the autopilot on the title, and in the player's own run where the dev mode has asked for it. */
   steer(): void { const g = this.run as any, on = this.byItself || this.dev.autopilot; if (on !== !!this.bot) { this.bot = on ? new Bot(g) : null; this.input.bot.clear(); } g.auto = on; }
   private byItself = false;
@@ -174,9 +181,9 @@ export class Session {
   step(): void {
     this.input.update(Engine.dt);
     if (this.phase === 'pause') return;
-    this.engine.step();
+    this.engine.step(); if (this.run.time > 1 && !this.run.demo) this.lastPlace.works();
     if (this.run.over && this.replays && this.phase !== 'over' && (this.after += Engine.dt) > 2.2) {
-      this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set('best score', score);
+      this.result = this.run.over; const score = this.result.score; if (!this.run.demo && score !== undefined && (this.best === null || score > this.best)) this.saved.set('best score', score); if (this.keeps && this.result.won) this.lastPlace.forget();
       if (this.run.demo) { this.after = -1e9; void this.fadeTo(() => this.begin(true)); } else { this.phase = 'over'; this.screens?.show('over', this); }
     }
   }

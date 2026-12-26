@@ -19,6 +19,12 @@ const SERVICE = `
 .free-camera p span{display:flex;align-items:center;gap:.35em}.free-camera .glyph{height:1.7em}@keyframes gc-off{to{opacity:0}}
 .free-camera button{all:unset;position:absolute;right:max(14px,env(safe-area-inset-right));top:max(14px,env(safe-area-inset-top));min-width:92px;min-height:48px;display:grid;place-items:center;background:#22252bd9;box-shadow:inset 0 0 0 1px #eceae355;color:var(--ink);font:400 17px var(--sans)}
 .words.dev p{font-size:max(calc(var(--u)*3.4),15px);line-height:1.4;max-width:none;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+/* "Go on from Moose Bar", for whoever has been here before: a row of its own below the first one. */
+.title-menu [data-id=on]{grid-column:1/-1;justify-self:start}.title-menu [data-id=on] .menu-label{white-space:normal;text-wrap:balance}
+#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on]{justify-self:stretch;text-align:center;line-height:1.15}#stage:is([data-shape=portrait],[data-shape=landscape]) .foot [data-id=on] .menu-label{flex:0 1 auto;min-width:0}
+.pause .deck p.why{color:var(--hot)}
+/* Answers on a short phone: every one large enough for a finger, two in a row where there are many. */
+#stage[data-shape=portrait][data-deck=short] .ask .menu-item{min-height:44px}#stage[data-shape=portrait][data-deck=short] .ask .menu-list:has(.menu-item:nth-child(4)){display:grid;grid-template-columns:1fr 1fr;align-content:start;overflow-y:auto;gap:6px}#stage[data-shape=portrait][data-deck=short] .ask .menu-item:last-child:nth-child(odd):nth-child(n+5){grid-column:1/-1}
 `;
 /** Paper that is not quite flat: a little noise, made by the browser itself. */
 const GRAIN = `url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="240" height="240"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .32 0 0 0 0 .27 0 0 0 0 .18 0 0 0 .55 -.17"/></filter><rect width="240" height="240" filter="url(#n)"/></svg>')}")`;

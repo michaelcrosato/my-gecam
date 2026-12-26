@@ -126,6 +126,12 @@ export interface MenuOptions {
   title?: string; items: readonly MenuItem[];
   /** Circle, Esc or the back arrow. Leave it out and the menu closes. Return false to keep it open. */
   onBack?(): void | false;
+  /** Options or Start. Leave it out and it does the same as Circle. */
+  onStart?(): void;
+  /** Seconds in which it answers nothing: for a menu that comes up under a thumb that is still mashing a button. */
+  deaf?: number;
+  /** What a finger flicks away: by itself the menu, or the whole screen it stands on. */
+  flick?: HTMLElement;
   /** Element that covers the picture. Default: the page. */
   root?: HTMLElement;
   className?: string;
@@ -143,8 +149,9 @@ export class Menu {
   private readonly repeat = new Repeater();
   private unhook: (() => void)[] = [];
   private drag: string | null = null;
+  private deaf: number;
   constructor(input: Input<any>, o: MenuOptions) {
-    this.input = input; this.o = o; this.model = new MenuModel(o.items);
+    this.input = input; this.o = o; this.deaf = o.deaf ?? 0; this.model = new MenuModel(o.items);
     this.model.onChange = (what) => { this.paint(); o.onSound?.(what === 'focus' ? 'move' : 'change'); };
     this.el = document.createElement('div'); this.el.className = `menu ${o.className ?? ''}`; this.el.dataset['ui'] = '';
     this.build();
@@ -164,17 +171,17 @@ export class Menu {
   }
   /** Moves an item that has `at`, for things that move in the picture. 0..1. */
   place(id: string, x: number, y: number): void { const i = this.model.item(id); i.at = { x, y }; const r = this.rows.get(id)!; r.style.left = `${x * 100}%`; r.style.top = `${y * 100}%`; }
-  back(): void { this.o.onSound?.('back'); if (this.o.onBack) { if (this.o.onBack() !== false && this.isOpen) this.close(); } else this.close(); }
-  select(): void { this.o.onSound?.('select'); this.model.accept(); }
+  back(): void { if (this.deaf > 0) return; this.o.onSound?.('back'); if (this.o.onBack) { if (this.o.onBack() !== false && this.isOpen) this.close(); } else this.close(); }
+  select(): void { if (this.deaf > 0) return; this.o.onSound?.('select'); this.model.accept(); }
 
   private step(dt: number): void {
-    if (stack.at(-1) !== this) return;
+    this.deaf -= dt; if (stack.at(-1) !== this) return;
     const i = this.input;
     if (i.rebinding) return;
     const d = this.repeat.step(i.vector('uiMove'), dt);
     if (d) this.model.move(d, this.boxes());
     if (i.pressed('uiAccept')) this.select();
-    else if (i.pressed('uiBack') || i.pressed('uiStart')) this.back();
+    else if (i.pressed('uiStart') && this.o.onStart) this.o.onStart(); else if (i.pressed('uiBack') || i.pressed('uiStart')) this.back();
   }
   private boxes(): Map<string, Box> { return new Map([...this.rows].map(([id, e]) => { const r = e.getBoundingClientRect(); return [id, { x: r.left, y: r.top, w: r.width, h: r.height }]; })); }
   private build(): void {
@@ -198,7 +205,7 @@ export class Menu {
       r.addEventListener('pointerup', () => { this.drag = null; }); r.addEventListener('pointercancel', () => { this.drag = null; });
       r.addEventListener('click', (e) => { if (shut(it) || it.kind === 'slider') return; e.preventDefault(); this.model.focus(it.id); this.select(); });
     }
-    if (!free) swipeAway(this.el, { onDismiss: () => this.back() }); // fingers flick a menu away sideways
+    if (!free) swipeAway(this.o.flick ?? this.el, { onDismiss: () => this.back() }); // fingers flick a menu away sideways
     this.el.querySelector('.menu-help')!.addEventListener('click', (e) => { const b = (e.target as Element).closest<HTMLElement>('[data-do]'); if (b?.dataset['do'] === 'back') this.back(); else if (b) this.select(); });
   }
   private slide(it: SliderItem, clientX: number): void {

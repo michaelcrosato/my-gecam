@@ -70,7 +70,13 @@ export interface Events {
   takeover: DeviceKind;
   /** The buttons mean something else from now on: 'foot', 'car', ... */
   mode: string;
+  /** The controller is gone, or the player is, while a menu or a question of the game is open: 'pause' rests there and cannot say it. */
+  away: 'controller' | 'hidden' | 'back';
 }
+/** 52in1 keeps the PS button for itself. It counts for nothing here, not even as a sign of life. */
+const CREATE = 8, OPTIONS = 9, PS = 16;
+/** Seconds Create waits for Options, where both together belong to somebody else. */
+const CHORD = 0.25;
 export interface InputOptions<A> {
   actions: A;
   /** Mode at start, when actions use modes. */
@@ -362,7 +368,7 @@ export class Input<A extends Record<string, ActionDefs>> {
   /** One press for on and one for off, on the device in hand: the player's choice, or else as the action has it. */
   toggles(name: ButtonName<A>): boolean { const a = this.need(name, ['button'], 'toggles'), { toggle } = a.def as ButtonDef; return this.opts.toggles[a.name] ?? (toggle === 'pad' ? this.device === 'pad' : !!toggle); }
   on<K extends keyof Events>(type: K, fn: (v: Events[K]) => void): () => void {
-    if (!['device', 'pad', 'bindings', 'settings', 'takeover', 'mode'].includes(type)) throw new InputError(`input.on('${type}') is unknown.`, `Events are: device, pad, bindings, settings, takeover, mode.`);
+    if (!['device', 'pad', 'bindings', 'settings', 'takeover', 'mode', 'away'].includes(type)) throw new InputError(`input.on('${type}') is unknown.`, `Events are: device, pad, bindings, settings, takeover, mode, away.`);
     if (!this.listeners.has(type)) this.listeners.set(type, new Set());
     this.listeners.get(type)!.add(fn);
     return () => this.listeners.get(type)?.delete(fn);
@@ -716,17 +722,29 @@ export class Input<A extends Record<string, ActionDefs>> {
     if (!best && seen.size) { const i = [...seen][0]!; best = [...Array(list.length).keys()].map((n) => list[n]).find((p) => p?.index === i) ?? null; }
     this.padLike = best;
     if (best) this.activePad = best.index;
-    this.padButtons = best ? best.buttons.map((b) => b.value) : [];
+    this.padButtons = best ? best.buttons.map((b) => b.value) : []; if (this.env.hub && best) this.chord(dt);
     this.padAxes = best ? best.axes : [0, 0, 0, 0];
     if (this.unfocused()) { this.padButtons = []; this.padAxes = [0, 0, 0, 0]; }
     for (const s of this.swallowed) if (s.startsWith('pad:')) { const i = [...PAD_BUTTONS, ...PAD_EXTRA_BUTTONS].indexOf(s.slice(4) as never); if ((this.padButtons[i] ?? 0) <= 0.1) this.swallowed.delete(s); }
   }
+  /**
+   * Create and Options held together open 52in1's bar, and mean nothing to a game then. So in a page of 52in1 Create waits a moment for Options before it does anything, unless it was let go
+   * sooner; and Options does nothing while Create is down.
+   */
+  private chord(dt: number): void {
+    const b = this.padButtons, create = (b[CREATE] ?? 0) > 0.3, options = (b[OPTIONS] ?? 0) > 0.3;
+    if (create) { this.waited += dt; this.both ||= options; if (this.both) b[CREATE] = b[OPTIONS] = 0; else if (this.waited < CHORD) b[CREATE] = 0; return; }
+    if (this.waited > 0 && this.waited < CHORD && !this.both) b[CREATE] = 1; // a short press counts once it is over
+    this.waited = 0; if (this.both) { if (options) b[OPTIONS] = 0; else this.both = false; }
+  }
+  private waited = 0;
+  private both = false;
   private meet(i: number, id: string): void { if (!this.known.has(i)) { this.known.set(i, id); this.emit('pad', { id, connected: true }); } }
   /** Device switching: a button press counts at once, a stick only when it is clearly pushed. Returns true if this pad was used. */
   private watch(i: number, now: readonly number[], axes: readonly number[], dt: number): boolean {
     const before = this.pads.get(i) ?? []; this.pads.set(i, [...now]); // Chrome reveals a pad by its first press, so that press counts
     if (this.unfocused()) return false;
-    const used = now.some((v, b) => v >= 0.3 && (before[b] ?? 0) < 0.3);
+    const used = now.some((v, b) => b !== PS && v >= 0.3 && (before[b] ?? 0) < 0.3);
     if (used) this.signal('pad', 1, true);
     const tilt = Math.max(Math.hypot(axes[0] ?? 0, axes[1] ?? 0), Math.hypot(axes[2] ?? 0, axes[3] ?? 0));
     if (tilt > 0.35) { this.tracker.busy('pad'); this.idleSeconds = 0; this.signal('pad', (tilt - 0.3) * dt * 12, false); }
@@ -736,7 +754,12 @@ export class Input<A extends Record<string, ActionDefs>> {
   private unfocused(): boolean { const d = this.env.document; if (!d?.hasFocus) return false; if (d.hasFocus()) { this.hadFocus = true; return false; } return this.hadFocus; }
 
   /** @internal */
-  requestPause(why: Input<A>['pauseReason']): void { if (this.ui) return; this.pausePulse = true; this.pauseReason = why; }
+  requestPause(why: Input<A>['pauseReason']): void {
+    if (this.ui && (why === 'button' || why === 'mouse')) return; // a menu frees the mouse by itself
+    this.pauseReason = why; if (this.ui) this.emit('away', why as Events['away']); else this.pausePulse = true;
+  }
+  /** Leaving would take something from the player, or from others: a round of 52in1. Then closing the page asks first even there; else 52in1 asks where it wants to. */
+  stays = false;
 
   private listenStep(): void {
     const l = this.listening!;
@@ -812,7 +835,7 @@ export class Input<A extends Record<string, ActionDefs>> {
     w.addEventListener('pointerdown', (ev) => { if ((ev as PointerEvent).pointerType === 'touch') this.signal('touch', 1, true); }, { signal });
     w.addEventListener('blur', () => { this.releaseAll(); if (this.hadFocus) this.requestPause('hidden'); }, { signal });
     w.addEventListener('pagehide', () => this.dualsense.relax(), { signal });
-    w.addEventListener('beforeunload', (e) => { if (this.mouse?.captured) e.preventDefault(); }, { signal }); // Ctrl+W while playing asks first
+    w.addEventListener('beforeunload', (e) => { if (this.mouse?.captured && (!this.env.hub || this.stays)) e.preventDefault(); }, { signal }); // Ctrl+W while playing asks first
     if (!doc) return;
     this.mouse = new MouseCapture(doc, signal, () => this.requestPause('mouse'));
     doc.addEventListener('visibilitychange', () => {

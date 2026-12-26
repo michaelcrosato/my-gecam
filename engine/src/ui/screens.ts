@@ -1,5 +1,6 @@
 import type { Genre, Results } from '../contract.ts';
 import { actionsOf } from '../core/game.ts';
+import { hubSettings } from '../core/hub-settings.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
 import { actionGlyphs, actionsIn, CALLED, controlsMenu, createMenu, fitPicture, fittings, glyph, type Input, keepAwake, type Menu, type MenuItem, type MenuOptions, MODE, type Mode, presets, setsOf } from '../input/index.ts';
 import { art, tally, type Card, ENDING, escape } from './art.ts';
@@ -32,8 +33,16 @@ const nextFrame = (): Promise<number> => new Promise((r) => requestAnimationFram
 const QUIET = /^(Arrow|Key[WASD]$|Enter$|NumpadEnter$|Space$|Escape$|Backspace$|Tab$|Shift|Control|Alt|Meta|OS|CapsLock|F\d|Audio|Media|Volume|PrintScreen|ContextMenu|Page)/;
 /** What the line on the running demo names: these start the game even while the card is away. */
 const START = /^(Enter|NumpadEnter|Space)$/;
+/** The button that belongs to the console, or to 52in1. */
+const PS = 16;
 /** Pad buttons that belong to the menu: cross, circle, the d-pad, and the one that belongs to the console. */
-const MENU_BUTTONS = new Set([0, 1, 12, 13, 14, 15, 16]);
+const MENU_BUTTONS = new Set([0, 1, 12, 13, 14, 15, PS]);
+/** "from the stairs": how a checkpoint's name goes on in a sentence. */
+const fromPlace = (name: string): string => `from ${name.replace(/^(The|A|An) /, (w) => w.toLowerCase())}`;
+/** Why a pause has come that nobody asked for. */
+const WHY: Partial<Record<Input<any>['pauseReason'], string>> = { controller: 'The controller is gone.', hidden: 'You were away.' };
+/** Seconds the results answer nothing: whoever was still mashing a button when it ended has not chosen anything. */
+const DEAF = 0.4;
 
 /** Loading, title, how to play, settings, credits, pause and results: the deck the tape is played on. */
 export class GameScreens implements Screens {
@@ -98,7 +107,7 @@ export class GameScreens implements Screens {
     stage.addEventListener('pointerdown', () => { pressed = this.turns.away ? null : this.screen; this.wake(); }, true);
     stage.addEventListener('click', (e) => { if (pressed === this.screen && !(e.target as Element).closest('.menu-item, button, a')) this.any(); });
     this.input.on('device', (d) => { later(); if (this.phase === 'title') this.dressTitle(); if (d === 'touch' && document.pointerLockElement) document.exitPointerLock(); });
-    this.input.on('bindings', () => { if (this.phase === 'title') this.dressTitle(); });
+    this.input.on('bindings', () => { if (this.phase === 'title') this.dressTitle(); }); this.input.on('pad', (p) => { if (p.connected) this.layer.querySelector('.pause .why')?.remove(); }); // it is back
     this.input.on('settings', (c) => { if (this.phase === 'title') this.dressTitle(); if (('touchAutoThrottle' in c || 'touchAutoGears' in c) && this.phase !== 'loading') this.controls(this.known()); });
   }
 
@@ -183,13 +192,14 @@ export class GameScreens implements Screens {
     const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
     this.main = this.open({ className: 'title-menu', root: foot, onBack: () => false, items: [
       { id: 'play', label: 'Play', onSelect: () => void this.go(false) },
+      ...(this.s.lastPlace.now ? [{ id: 'on', label: `Go on ${fromPlace(this.s.lastPlace.now.name)}`, onSelect: () => { const p = this.s.goesOn(); if (p) void this.go(false, p.from, p.seed); } }] : []),
       { id: 'how', label: 'How to play', onSelect: () => this.how() },
       { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       { id: 'credits', label: 'Credits', onSelect: () => this.credits() },
     ] });
-    // From the wide first row "down" means the first of the small ones, whatever lies nearest.
-    const model = this.main.model, move = model.move.bind(model);
-    model.move = (dir, boxes) => { if (dir === 'down' && model.current.id === 'play') model.focus('how'); else move(dir, boxes); };
+    // From the wide first rows "down" means the next one, and then the first of the small ones, whatever lies nearest.
+    const model = this.main.model, move = model.move.bind(model), next: Record<string, string> = this.s.lastPlace.now ? { play: 'on', on: 'how' } : { play: 'how' };
+    model.move = (dir, boxes) => { const to = dir === 'down' ? next[model.current.id] : undefined; if (to) model.focus(to); else move(dir, boxes); };
     this.dressTitle(); this.finish(this.screen);
   }
   /** "Press X to start", with whatever the player holds. */
@@ -306,13 +316,14 @@ export class GameScreens implements Screens {
       { id: 'resume', label: 'Resume', onSelect: () => this.s.pause(false) }, ...this.clip(), { id: 'settings', label: 'Settings', onSelect: () => this.settings() },
       this.sure('restart', 'Restart', () => void this.go(false)), ...this.checkpoint(true), { id: 'dev', label: 'Dev mode', onSelect: () => this.service() }, this.sure('quit', 'Quit', () => void this.go(true)),
     ], onBack: () => this.s.pause(false) });
-    m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
+    const why = WHY[this.input.pauseReason]; this.input.pauseReason = 'button';
+    m.el.prepend(div('deck', `${romSVG('PAUSE ❚', { edge: '#000' })}${why ? `<p class="why">${why}</p>` : ''}${this.hud.aim ? `<p>${spoken(this.input, this.hud.aim)}</p>` : ''}`));
   }
   private results(r: Results): void {
     const names = ENDING[this.look.style], counted = r.score !== undefined;
-    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? tally(r.score!, this.s.best) : undefined }));
-    const foot = div('foot'); foot.dataset['noswipe'] = ''; this.screen.append(foot); this.layer.append(this.screen);
-    this.open({ className: 'end-menu', root: foot, onBack: () => false, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: () => void this.go(true) }] });
+    this.screen = div(`screen results ${r.won ? 'won' : 'lost'}`, art(this.look.style, { ...this.card(r.title?.trim() || names[r.won ? 0 : 1], '', (r.lines ?? []).map(String).filter((l) => l.trim()).slice(0, counted ? 3 : 4)), won: r.won, score: counted ? { ...tally(r.score!, this.s.best), ...(this.s.dev.marked ? { fresh: false } : {}) } : undefined }));
+    const foot = div('foot'); this.screen.append(foot); this.layer.append(this.screen);
+    const title = (): void => void this.go(true); this.open({ className: 'end-menu', root: foot, flick: this.screen, deaf: DEAF, onStart: () => {}, onBack: () => { title(); return false; }, items: [...(r.won ? [] : this.checkpoint(false)), { id: 'again', label: !r.won && this.further ? 'From the start' : 'Again', onSelect: () => void this.go(false) }, ...this.clip(), { id: 'title', label: 'Title', onSelect: title }] });
     this.finish(this.screen);
   }
 
@@ -349,7 +360,7 @@ export class GameScreens implements Screens {
   private checkpoint(ask: boolean): MenuItem[] {
     const at = this.further ? this.s.checkpoint : null;
     if (!at) return [];
-    const go = (): void => void this.go(false, at.data ?? {}), label = `From ${at.name.replace(/^(The|A|An) /, (w) => w.toLowerCase())}`;
+    const go = (): void => void this.go(false, at.data ?? {}), place = fromPlace(at.name), label = `${place[0].toUpperCase()}${place.slice(1)}`;
     return [ask ? this.sure('from', label, go) : { id: 'from', label, onSelect: go }];
   }
   /** What the deck writes into the corner of the picture: nothing while the recording speaks for itself, and nothing behind a title that already reaches up there. */
@@ -383,11 +394,11 @@ export class GameScreens implements Screens {
   /** Any other button on the title starts the game as well, unless a page lies on top of it. */
   private any(): void { if (this.phase === 'title' && this.main && this.stack.length === 1 && !this.turns.away && !this.turns.waking) { this.sound('select'); void this.go(false); } }
   private watchPads(): void {
-    const list = navigator.getGamepads?.() ?? [];
+    const list = navigator.getGamepads?.() ?? [], hub = hubSettings() !== null; // there Create and Options together open the site's own bar
     let start = false, touched = false;
     for (let i = 0; i < list.length; i++) {
       const p = list[i], before = this.pads[i], now = { down: p ? p.buttons.map((b) => b.value > 0.5) : [], tilt: !!p?.axes.some((a) => Math.abs(a) > 0.45) };
-      if (p && before) { now.down.forEach((d, b) => { if (d && !before.down[b]) { if (b) touched = true; if (!MENU_BUTTONS.has(b)) start = true; } }); if (now.tilt && !before.tilt) touched = true; } // cross starts the game by itself
+      if (p && before) { now.down.forEach((d, b) => { if (d && !before.down[b] && b !== PS) { if (b) touched = true; if (!MENU_BUTTONS.has(b) && !(hub && (b === 8 || (b === 9 && now.down[8])))) start = true; } }); if (now.tilt && !before.tilt) touched = true; } // cross starts the game by itself
       this.pads[i] = now;
     }
     if (start) this.any(); // before the card is woken: while it is away the first press only brings it back
@@ -406,7 +417,7 @@ export class GameScreens implements Screens {
   broken(e: unknown): void {
     this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null);
     this.veil.classList.add('blue', 'on'); this.veil.innerHTML = `<div class="tube">${romSVG('TAPE ERROR', { edge: '#000' })}<p>${escape(String((e as any)?.message ?? e).split('\n')[0])}</p><p>${this.input.device === 'touch' ? 'Tap' : 'Press any button'} to rewind the tape.</p></div>`;
-    const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b) => b.pressed))) again(); else requestAnimationFrame(pads); };
+    const again = (): void => location.reload(), t0 = performance.now(), pads = (): void => { if (performance.now() - t0 > 800 && (navigator.getGamepads?.() ?? []).some((p) => p?.buttons.some((b, i) => b.pressed && i !== PS))) again(); else requestAnimationFrame(pads); };
     setTimeout(() => { addEventListener('keydown', again); addEventListener('pointerdown', again); }, 800); pads();
   }
   /** Recordings start with a cut; the title may come up softly. */
