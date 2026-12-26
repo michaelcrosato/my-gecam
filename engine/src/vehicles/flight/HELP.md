@@ -63,7 +63,7 @@ manifold needle sinks, the engine coughs and loses power. `plane.carbHeat = true
 notch), `gear`, `boost` (afterburner), `fire`, `missile`, `camera`; `glance` looks round from the seat, `zoom` looks closer, both by themselves.
 `gentle` (default) is for people who have never flown. The stick bends its path and leans it over, a tap only a little, and so do the rudder's keys; let go, it keeps the climb, descent or
 turn it had (`plane.levels = true`: no turn). It never stalls, does not sink into the ground (push for 2 s: down to the grass; go on: into it) and turns from slopes it
-cannot climb. With the throttle under two thirds, a strip within 1.9 km and the nose towards it or its line, it lands: turns in, lets flaps and wheels out, glides to the
+cannot climb. With the throttle under two thirds, a strip within 1.9 km, the nose towards it or its line and room to turn onto that, it lands: turns in, lets flaps and wheels out, glides to the
 beginning, rounds out, touches at about 1 m/s, brakes. Too low on that way, full power brings it up to the strip (above it, full power goes round). The stick overrules all of that; whoever moves the flaps himself keeps them. `plane.lands = false`: finding the line and the way down are the
 player's, only the last metres stay soft. A helicopter stays where it is.
 `expert`: stick and rudder as they are, with stall, wing drop, spin, torque and slip.

@@ -59,8 +59,8 @@ export class Easy {
     const to = this.strip, near = this.sure > 0.5 && f.surfaces.flaps > 0.25, short = near && !!to && p.y - to.ay < Math.hypot(p.x - to.ax, p.z - to.az) * 0.06;
     let best: Runway | null = null, least = 1e9; if (this.lands && (short || st.throttle < (near ? 0.9 : 0.62)) && f.wheelsDown && !this.taking) for (const s of strips) {
       const along = (p.x - s.ax) * s.dx + (p.z - s.az) * s.dz, side = -(p.x - s.ax) * s.dz + (p.z - s.az) * s.dx, off = Math.abs(wrap(Math.atan2(s.dx, -s.dz) - track)), out = -along, far = Math.hypot(p.x - s.ax, p.z - s.az), to = Math.abs(wrap(Math.atan2(s.ax - p.x, -(s.az - p.z)) - track));
-      // On its line, or on the way to where it begins.
-      if (!(out < 1900 && along < s.length * 0.8 && Math.abs(side) < 45 + Math.max(0, out) * 0.3 && off < (out > 250 ? 1 : 0.55)) && !(far < 1900 && far > 150 && out > 100 && to < 0.6 && off < 1.5)) continue; const c = Math.abs(side) + off * 200 + far * 0.05; if (c < least) { least = c; best = s; }
+      // On its line, or on the way to where it begins; that one only from where it can still turn onto the line before it is there. Further to the side the needle leads round, and a help that pulls the other way would be none.
+      if (!(out < 1900 && along < s.length * 0.8 && Math.abs(side) < 45 + Math.max(0, out) * 0.3 && off < (out > 250 ? 1 : 0.55)) && !(far < 1900 && far > 150 && out > 100 && to < 0.6 && off < 1.5 && Math.abs(side) < 45 + (out - 100) * 0.5)) continue; const c = Math.abs(side) + off * 200 + far * 0.05; if (c < least) { least = c; best = s; }
     }
     if (best) this.strip = best; this.sure = clamp(this.sure + (best ? dt * 1.2 : -dt * 0.8), 0, 1); if (!this.sure) this.strip = null;
     // On the way down to it the flaps come out one after the other as she slows down, all of them where it is steep or close: they are what brakes in the air.

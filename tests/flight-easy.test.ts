@@ -81,6 +81,10 @@ describe('a strip in front', () => {
       for (let t = 0; t < 150; t += 1 / 60) { if (f.position.z < 60) f.sticks.throttle = Math.max(0, f.sticks.throttle - 0.01); tick(); for (const e of f.knocks) if (!hit) { hit = e.kind === 'touch' ? e.speed : 99; at = -f.position.z; } if (hit && f.now.ground < 0.5) break; }
       const how = `from ${side} m beside: touched at ${hit.toFixed(1)} m/s after ${at.toFixed(0)} m, stands ${(-f.position.z).toFixed(0)} m along, ${f.position.x.toFixed(0)} beside`; assert.ok(hit > 0 && hit < 2 && at > -40 && at < 420, how); assert.ok(-f.position.z < 720 && Math.abs(f.position.x) < 12 && f.damage === 0 && f.now.ground < 0.5, how); }
   });
+  test('it takes over only where it can still turn onto the line; from further to the side the turn is left to whoever steers', () => {
+    const bank = (x: number) => { const { f, tick } = over('bush_plane', flat), run = (s: number, each?: () => void) => { for (let i = 0; i < s * 60; i++) { each?.(); tick(); } }; f.runways = [strip]; f.place(x, 120, 900, 30, 44); f.sticks.throttle = 0.4; run(3); run(1.2, () => { f.sticks.roll = -1; }); f.sticks.roll = 0; run(4); return f.now.bank; };
+    const far = bank(-640), near = bank(-320); assert.ok(far < -20, `640 m beside the line his turn to the left was taken from him: banked ${far.toFixed(0)} degrees four seconds after a press of one`); assert.ok(near > -8, `320 m beside it nobody helps: ${near.toFixed(0)}`);
+  });
   test('too low before a strip on a shelf, full power, hands off: it flies up to the strip and is not turned away from the slope below it', () => {
     for (const id of ['bush_plane', 'trainer', 'twin_prop']) for (const high of [70, 45]) {
       const shelf = (x: number, z: number) => 60 * Math.min(1, Math.max(0, (-z - 150) / 480)) + Math.max(0, Math.abs(x) - 60) * 0.12, { f, tick } = over(id, shelf), at: Runway = { ax: 0, ay: 60, az: -660, dx: 0, dz: -1, length: 500 }; f.runways = [at]; f.place(0, high, 100, 0, f.spec.speeds.approach); f.sticks.flaps = 3; f.surfaces.flaps = f.spec.flaps.notches.at(-1)!; f.sticks.throttle = 0.15; let off = 0;
