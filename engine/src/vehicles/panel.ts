@@ -76,7 +76,7 @@ function pointer(length: number, wide: number, tail: number, tip = 0.35): Buffer
 }
 
 /** Needle of the radio compass: a broad head on a short thin tail, for on a phone the whole dial is a fingernail wide and one still has to see which end points. */
-function arrow(r: number): BufferGeometry {
+export function arrow(r: number): BufferGeometry {
   const h = 0.0007, w = r * 0.05, v = [[-w, -r * 0.56], [w, -r * 0.56], [w, r * 0.3], [-w, -r * 0.56], [w, r * 0.3], [-w, r * 0.3], [-r * 0.3, r * 0.24], [r * 0.3, r * 0.24], [0, r * 0.9]].flatMap(([x, y]) => [x, y, h]);
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(v, 3)); g.setAttribute('normal', new Float32BufferAttribute(v.map((_, i) => (i % 3 === 2 ? 1 : 0)), 3)); g.setAttribute('uv', new Float32BufferAttribute(new Array((v.length / 3) * 2).fill(0.5), 2)); return g;
 }

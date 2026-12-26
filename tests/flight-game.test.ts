@@ -9,6 +9,7 @@ import { MODELS } from '../engine/src/camera/models.ts';
 import { Markers } from '../engine/src/place/nature/markers.ts';
 import { autoland } from '../engine/src/vehicles/flight-bot.ts';
 import { type Arm, type Bar, Hands, lay } from '../engine/src/vehicles/flight-hands.ts';
+import { arrow } from '../engine/src/vehicles/panel.ts';
 import { add, airfield, TYPES } from './flight-lab.ts';
 import { floor } from './vehicles-lab.ts';
 
@@ -25,6 +26,13 @@ describe('getting in', () => {
   });
   test('an engine a game has switched off stays off when the player gets in', () => { const g = airfield(); floor(g); const a = add(g, 'bush_plane', { at: [0, 0] }); a.engine.on = false; fly(g, a); g.tick(120); assert.ok(!a.engine.on); });
   test('a parked aircraft that is sent somewhere takes off', () => { const g = airfield(); floor(g); const a = add(g, 'trainer', { at: [0, 0], parked: true }); a.flyTo([0, -5000], { height: 300 }); g.tick(60 * 60); assert.ok(a.height > 60, `${a.height.toFixed(0)} m up after a minute`); });
+});
+
+describe('the needle of the radio compass', () => {
+  test('is an arrow: one sees which end points, on a phone too', () => {
+    const p = arrow(1).getAttribute('position'), wide = (from: number, to: number) => Math.max(0, ...Array.from({ length: p.count }, (_, i) => (p.getY(i) >= from && p.getY(i) <= to ? Math.abs(p.getX(i)) : 0))), far = (s: number) => Math.max(...Array.from({ length: p.count }, (_, i) => p.getY(i) * s));
+    assert.ok(wide(0.1, 0.6) > wide(-1, 0) * 4, `head ${wide(0.1, 0.6)}, tail ${wide(-1, 0)}`); assert.ok(far(1) > far(-1) * 1.4, 'the head has to be the longer side'); assert.ok(far(1) < 1, 'it scrapes along the rim');
+  });
 });
 
 describe('knowing the country', () => {

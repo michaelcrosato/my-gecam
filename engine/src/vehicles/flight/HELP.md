@@ -61,7 +61,7 @@ Carburettor, piston engines only: in damp air around 6 °C ice chokes it, in 2 m
 manifold needle sinks, the engine coughs and loses power. `plane.carbHeat = true` melts it in 11 s; 'auto' (default): the pilot sees to it in `gentle`.
 **How it flies.** Buttons of 'fly': `stick`, `throttle` (moves a lever, 1.8 s from end to end), `rudder`, `airbrake` (the wheel brakes on the ground; with the gentle help {throttle-} held on brakes as well), `flaps` (next
 notch), `gear`, `boost` (afterburner), `fire`, `missile`, `camera`; `glance` looks round from the seat, `zoom` looks closer, both by themselves.
-`gentle` (default) is for people who have never flown. The stick bends its path and leans it over, a tap only a little; let go, it keeps the climb, descent or
+`gentle` (default) is for people who have never flown. The stick bends its path and leans it over, a tap only a little, and so do the rudder's keys; let go, it keeps the climb, descent or
 turn it had (`plane.levels = true`: no turn). It never stalls, does not sink into the ground (push for 2 s: down to the grass; go on: into it) and turns from slopes it
 cannot climb. With the throttle under two thirds, a strip within 1.9 km and the nose towards it or its line, it lands: turns in, lets flaps and wheels out, glides to the
 beginning, rounds out, touches at about 1 m/s, brakes. The stick overrules all of that; whoever moves the flaps himself keeps them. `plane.lands = false`: finding the line and the way down are the
