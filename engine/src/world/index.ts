@@ -132,7 +132,7 @@ export class World implements WorldPart {
   }
 
   /** Did the last ray meet a face from behind? */
-  private back = false;
+  back = false;
   private solidRay(from: Vector3, dir: Vector3, max: number, ignore?: readonly unknown[], still = true): Hit | null {
     let best = max, found: Solid | null = null, mirrored = false;
     const normal = new Vector3(), test = (x: Solid) => {

@@ -356,7 +356,7 @@ export class Team implements Squad {
    */
   private clearPicture(all: Soldier[], dt: number): void {
     const W = this.g.world; for (const s of all) {
-      const p = s.p; let near: { dx: number; dz: number; fx: number; fz: number } | null = null; if (!p.nudged && !p.tending && !p.riding && p !== this.leader && !s.busy) for (const q of this.people.players) {
+      const p = s.p; let near: { dx: number; dz: number; fx: number; fz: number } | null = null; if (!p.nudged && !p.tending && !p.riding && !p.leads && p !== this.leader && !s.busy) for (const q of this.people.players) {
         if (q.vehicle || q.alive === false || q.out || q.person === p) continue; const dx = p.position.x - q.position.x, dz = p.position.z - q.position.z, d = Math.hypot(dx, dz); if (d > 1.7 || d < 0.05 || Math.abs(p.position.y - q.position.y) > 1.2) continue;
         const h = ((q.heading ?? 0) * Math.PI) / 180, fx = Math.sin(h), fz = -Math.cos(h); if ((dx * fx + dz * fz) / d > 0.8 && W.sees(b.set(q.position.x, q.position.y + 1.3, q.position.z), c.set(p.position.x, p.position.y + 1.2, p.position.z))) near = { dx, dz, fx, fz };
       }
