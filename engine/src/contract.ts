@@ -130,6 +130,8 @@ export interface Person {
   readonly alive: boolean;
   readonly speed: number;
   readonly talking: boolean;
+  /** Has agreed to be shown: the tape leaves his face alone (`faces` in `game()` says how it hides the others). False unless you say so; creatures and masks need no leave. */
+  signed: boolean;
   /** Yours: what the game wants to remember about him, `dale.data.role = 'witness'`. The engine never looks at it. */
   data: Record<string, any>;
   /**
@@ -170,7 +172,7 @@ export interface PeoplePart extends System {
    * `doing` is what they do until told otherwise ('guard', 'smoke', ...); `seed`: any word, for other clothes and ways; `voice` fits the body by itself. `at: [x, z]` means the
    * ground: where a vehicle or a table stands, free ground beside it. `[x, y, z]` puts them up there.
    */
-  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string }): Person;
+  add(id: string, o: { at: Place; facing?: Facing | Target; name?: string; voice?: string; mood?: Mood; doing?: string; health?: number; seed?: string; signed?: boolean }): Person;
   readonly all: readonly Person[];
   /** Background people who walk about, stand and talk; a shot scatters them. `look`: what they all face, for those who watch or cheer. */
   crowd(o: { area: Area; count: number; ids?: readonly string[]; doing?: 'walk' | 'stand' | 'cheer' | 'sit'; look?: Place }): Object3D;
@@ -221,6 +223,8 @@ export interface CamPart extends System {
   /** Lets go of it: it falls, bounces, comes to rest on its side and goes on recording. `held` picks it up again. Happens by itself when a player dies who carries or wears it. */
   drop(o?: { push?: [number, number, number] }): void;
   readonly dropped: boolean;
+  /** How the tape hides faces from now on, as `faces` in `game()`: 'blocks', 'soft', 'dot', 'bar' or 'shown'. */
+  faces: 'blocks' | 'soft' | 'dot' | 'bar' | 'shown';
   /** Lens cap on: black and noise on the tape, the sound goes on. */
   capped: boolean;
   /** Bolted to something that moves. `at` is a mount name of a vehicle or a point in the object's own space. */
@@ -267,11 +271,15 @@ export interface CamPart extends System {
   /** Where the lens is and what it sees. */
   readonly position: Vector3;
   readonly quaternion: Quaternion;
+  /** Degrees the lens takes in across a 4:3 picture. A window of another shape shows more or less of it: `sees` is half of what is in the picture across and down, one metre away. */
   readonly fov: number;
+  readonly sees: { readonly x: number; readonly y: number };
   /** How good the picture of somebody is right now, for games in which filming counts: `score` 0..1, made of `kind` ('close' 'medium' 'wide' 'far'), place, `face`, `steady` and `light`. Ask every step or a few times a second. */
   shot(who: Target): Shot;
-  /** Position in the picture, 0..1 from the top left; null when out of frame or behind. */
+  /** Position in the picture, 0..1 from the top left; null when out of frame or behind. It is always a 4:3 picture that is asked, whatever the player's window is like: so a run is the same on every screen. `size` is the share of its height that one metre fills there. */
   inFrame(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
+  /** The same in the picture as this player's window shows it, bent by the lens and all: for what is only there for the eye, a mark over a head or a name beside it. No rule may depend on it. */
+  onScreen(p: Vector3, o?: { seen?: boolean }): { x: number; y: number; size: number } | null;
 }
 export type Inset = Pick<CamPart, 'mount' | 'tripod' | 'wall' | 'film' | 'attend' | 'trackside' | 'helicopter' | 'cut' | 'zoom'> & { on: boolean; readonly texture: GPUTexture };
 
@@ -431,8 +439,15 @@ export interface UiPart extends System {
    * reading time. Done when it is put away: `yield g.ui.note('It sees the lamp. Turn it off.', { title: 'Sam -', by: 'Nell' })`.
    */
   note(text: string, o?: { kind?: 'diary' | 'letter' | 'form' | 'postcard' | 'label'; title?: string; by?: string; hand?: boolean; pause?: boolean; draw?: (c: OffscreenCanvasRenderingContext2D, w: number, h: number) => void }): Done;
-  /** Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. Everything else that is written goes round it, the camera's date as well, unless you gave that a `corner`. */
-  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number) => void) | null, o?: { every?: number }): void;
+  /**
+   * Draw into the picture yourself, before the tape: 720 x 480 narrow samples, so begin with `c.scale(1.125, 1)` and work in 640 x 480. In a wider window they are the middle of the
+   * picture; in an upright one, which is narrower, your drawing is moved as one piece to the side it stands on. With `whole: true` you get all of the picture instead, in square units,
+   * without that scale: it is `picture.width` x `picture.height` of them, 640 x 480 at 4:3, 853 x 480 at 16:9, 377 x 816 on a phone held upright, and `left`, `right`, `top`, `bottom`
+   * are where the camera's own writing ends, clear of notch and thumbs: a clock in the corner is `write(c, '5:10', p.right, p.top + 30, { align: 'right' })`.
+   * Called for every picture, which costs 1 to 2 ms each; `every: 0.1` (seconds) draws less often and keeps the last one meanwhile. Lettering: `write` from 'gecam'. Everything else
+   * that is written goes round it, the camera's date as well, unless you gave that a `corner`.
+   */
+  draw(fn: ((c: OffscreenCanvasRenderingContext2D, time: number, picture: { readonly width: number; readonly height: number; readonly left: number; readonly right: number; readonly top: number; readonly bottom: number }) => void) | null, o?: { every?: number; whole?: boolean }): void;
   /** Where in the picture there is room for something this wide and high, in 640 x 480: the upper left corner of the free place nearest to that corner, clear of date, REC, gauges, boards and a second picture; null if there is none. Ask while drawing, it stays the same as long as it is free: `const at = g.ui.room(280, 90, 'bl')`. */
   room(width: number, height: number, near?: 'tl' | 'tr' | 'bl' | 'br'): { x: number; y: number } | null;
   /** Say what a key would do right now ("Open the door"), for one step: call it every step while it is true. Give `held`, 0 to 1, only where a press is not enough: the prompt says "Hold" and fills up with it. */
@@ -557,6 +572,11 @@ export interface GameSpec<S> {
   seed?: number | 'each run';
   /** Which machine records it. Default 'vhs'. */
   camera?: CameraId | CameraModel;
+  /**
+   * How the tape hides the faces of people who have not `signed`, the way television did it: 'blocks' (the usual; home and local stations), 'soft' (the oval of the American networks and
+   * police programmes), 'dot', 'bar' over the eyes, or 'shown'. It follows every head by itself, also in insets and saved clips. Change it later with `g.cam.faces`.
+   */
+  faces?: 'blocks' | 'soft' | 'dot' | 'bar' | 'shown';
   /** Clock on the tape: '1994-10-21 23:48'. Also decides sun, moon and stars. */
   date?: string;
   /** Latitude and longitude, for the sun. Default Maryland. */

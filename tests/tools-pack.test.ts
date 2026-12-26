@@ -7,10 +7,13 @@ import path from 'node:path';
 import { describe, test } from 'node:test';
 import { promisify } from 'node:util';
 import { launch } from '../tools/lib/chrome.mjs';
+import { writeBlobs } from '../engine/src/people/blobs-file.ts';
 import { takeSlot } from '../tools/lib/queue.mjs';
 import { Stage } from '../tools/lib/stage.mjs';
+import { doll } from './helpers/doll.ts';
+import { index, read } from './people-lab.ts';
 
-const ROOT = path.join(import.meta.dirname, '..'), game = (n: string) => path.join(import.meta.dirname, 'games', n), soft = process.env.GC_GPU === 'swiftshader', gpu = soft ? 'swiftshader' : undefined;
+const ROOT = path.join(import.meta.dirname, '..'), game = (n: string) => path.resolve(import.meta.dirname, 'games', n), soft = process.env.GC_GPU === 'swiftshader', gpu = soft ? 'swiftshader' : undefined;
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Packs a game as `./gecam build` does, opens the file and plays these runs in it: [seed, where it goes on]. Says how each ended, which of the things are not inside, and which kits are. */
@@ -40,6 +43,15 @@ describe('packed games', { timeout: 1200000 }, () => {
     const seen = await packed('chance', [1, 2, 3, 4].map((n) => [n, null]));
     assert.deepEqual(seen.runs, [[1, 'TOKYO'], [2, 'SUBURB'], [3, 'SUBURB'], [4, 'SUBURB']]); assert.equal(seen.error, undefined);
     assert.deepEqual(seen.places, ['place:trees'], 'kits are lists for the packer, no player needs them');
+  });
+  test('take along what somebody made of blobs needs, and leave the model he was made from behind', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gecam-soft-')), own = path.join(dir, 'assets'); fs.mkdirSync(own);
+    try {
+      const { rest, hip } = await read('man_denim_jacket'), f = doll(rest, hip); fs.writeFileSync(path.join(own, 'doll.blobs'), await writeBlobs(f, f.blobs)); fs.writeFileSync(path.join(own, 'doll.glb'), 'no model: whoever opens this has asked for too much');
+      fs.writeFileSync(path.join(own, 'index.json'), JSON.stringify({ doll: { kind: 'person', about: 'Somebody for tests', tags: [], files: { mesh: 'doll.glb', blobs: 'doll.blobs' }, needs: index.man_denim_jacket.needs, data: { age: 30, sex: 'm', height: 1.8, wear: 'civil' } } }));
+      fs.writeFileSync(path.join(dir, 'game.ts'), "import { game } from 'gecam';\nexport default game({ title: 'SOFT', camera: 'vhs', date: '1994-10-21 14:20', controls: 'walk', build(g) { const p = g.people.add('doll', { at: [0, -3] }); g.cam.tripod([0, 1.4, 0], [0, 1, -3]); return { p }; }, update(g, s) { if (g.time > 1) g.end({ won: true, title: ((s.p as any).body.blobs ? 'BLOBS FROM ' : 'A MODEL FROM ') + Object.keys((g as any).assets.source.items.doll.files) }); }, autopilot() {} });\n");
+      const seen = await packed(dir, [[1, null]], ['doll']); assert.deepEqual(seen.runs, [[1, 'BLOBS FROM blobs']]); assert.deepEqual(seen.missing, []); assert.equal(seen.error, undefined);
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
   test("a mistake in the game leaves the menus alive: the next demo comes, the player can start and pause, and what cannot go on says so", async () => {
     const s: any = await Stage.open(game('trouble'), { gpu, page: true, width: 640, height: 480 }), p = s.page;

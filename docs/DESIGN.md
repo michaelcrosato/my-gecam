@@ -97,16 +97,27 @@ compositor: a bar moved by script stands still exactly when somebody wonders whe
 ```
 input -> fixed steps (scripts, game.update, people, vehicles, bodies, camera holder) -> scene sync
  three.js     G-buffer: albedo+roughness, normal+metal, emission, motion, ids, depth       (engine/src/render)
+ our shaders  people made of soft blobs, sorted and blended into the same G-buffer          (engine/src/render/blobs.ts)
  our compute  direct light with traced shadows, bounced light, reflections, fog, denoise   (engine/src/light)
  three.js     glass, smoke, rain and other see-through things, lit from the same light     (engine/src/render)
  our compute  lens -> shutter -> sensor -> electronics -> tape or film -> playback         (engine/src/camera)
- canvas       4:3 picture, black around it
+ canvas       the whole window, whatever its shape (camera/frame.ts)
 sound: sources -> distance, walls, room -> microphone -> gain control -> tape -> speakers  (engine/src/sound)
 ```
 
 Everything that makes, blocks or bounces light is an ordinary three.js mesh in `g.scene`; the engine converts materials and
 builds the ray structures by itself. A game that adds its own mesh, with its own geometry, gets lit, shadowed, reflected,
 collided with and filmed like everything else.
+
+People are models, or they are made from photographs: then their library item has a file `blobs`, some 40,000 soft coloured spots (Gaussian splats) that bend with the same skeleton
+(`people/blobs-file.ts` is the format, `people/blobs.ts` what becomes of it at load). They are in the G-buffer before light begins, so nothing after it knows the difference. Rays never
+meet them but a plain body made from the blobs themselves (`people/shell.ts`), which is also what a far crowd shows and what lines the gaps where cloth is pulled apart. What all views
+share lies on the card once (`BlobStore`, 2 MB for each id); every view sorts and blends its own people (`BlobLayer`), whatever its size.
+
+Nobody's face is shown unless he has `signed` (`camera/faces.ts`). That is what the footage of the time looks like, and the one thing no engine draws well is gone. The box lies where a studio had it: after the
+camera's electronics and before the tape, so its blocks are free of sensor noise and soft from the tape; on film before it is developed. The world says where a head is (`userData.head`, gathered by the
+scene sync), the card counts in the same picture how many of its pixels (`FLAG.face` in the ids) can be seen, and so nothing shows through a wall and no face is there for even one picture. Every recorder has its own box.
+Mirrors show the plain body, which has no face to speak of. Game rules never read any of it.
 
 The sky is physical (air, haze, ozone); its six colour numbers are fitted to a calculation over the whole spectrum, because the usual samples at
 three wavelengths make every dusk violet. Its clouds are a lit volume (`light/clouds.ts`); a closed deck takes its light from above, not from a low sun. They are marched twice: coarsely into the
@@ -119,6 +130,21 @@ look for a place use it, because a noise barrier or a tower block beside a road 
 
 A `View` owns everything one camera needs (G-buffer, light history, recorder), so inset pictures, monitors in a control room and
 a second cameraman are just more views.
+
+## Every window
+
+The machines of the time recorded 4:3, and everything about them was measured there: at 4:3 the picture is 720 samples by 480 lines and must stay what it is, bit by bit. In a window of
+another shape the same camera sees more: `camera/frame.ts` says how much, for every width by height from 0.3 to 4. A wider one keeps the 480 lines and has more samples; an upright one has
+more lines, because it is a phone and held close. What a machine does to the picture is counted in lines, samples and angles, never in shares of the picture: so grain, noise, glare and
+distortion are as large in every window, and the light meter looks at the same 4:3 middle.
+
+- **The light** has a budget of pixels, 432,000, and spreads it over the shape. Where the picture is under some 500 pixels high on the screen it works as little as on a slow machine (`detailOf`).
+- **A resize** (`Engine.fit`, `View.resize`) waits until the window is at rest and is done at the start of the next picture. Only textures are made anew, through `gpu.renewable()`, which
+  frees the last ones; shaders, exposure, focus, the light known of the world and the run stay. Until then the page stretches the last picture.
+- **What is written** asks the picture for its measure, a `Space` (`ui/space.ts`): square units, one line high. There is no width or height to import, because two pictures can be up at once.
+- **Rules never ask the window.** `g.cam.inFrame` and `g.cam.shot` always mean a 4:3 picture, or whoever has a wider screen would find people sooner, and no run could be played again
+  elsewhere. `g.cam.onScreen` is for the eye alone. The same seed gives the same run at every shape (`tests/window.test.ts`).
+- "4:3, as it was" in the settings brings back the old picture, the edges of its tape and the black around it; so do the tools without `--size`.
 
 ## Parts and what they promise
 

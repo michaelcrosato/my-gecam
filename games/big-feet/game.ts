@@ -124,31 +124,31 @@ export default game({
     g.ui.gauge('viewers', () => s.act === 0 ? null : Math.round(s.viewers), { label: 'VIEWERS', warn: (v) => v < 160, flash: 12 });
     g.ui.gauge('proof', () => s.act === 0 ? null : `${Math.round(s.proof)}%`, { label: 'PROOF', flash: 3 });
     g.ui.gauge('trust', () => s.act === 0 || s.trust > 0.97 ? null : s.trust, { label: 'TRUST', bar: true, warn: (v) => v < 0.25 });
-    g.ui.draw((c) => {
-      c.scale(1.125, 1);
+    g.ui.draw((c, _, all) => {                                     // in the upper right corner, in a window of any shape
+      const edge = all.right - 2, top = all.top;
       if (s.act === 0) return;
       const h = Math.floor(s.minutes / 60), m = Math.floor(s.minutes % 60);
-      write(c, `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} PM`, 598, 62, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
+      write(c, `${h > 12 ? h - 12 : h}:${String(m).padStart(2, '0')} PM`, edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
       if (!s.busy) {
         const good = s.seen && s.score > 0.5;
-        write(c, s.lost > 0.5 ? 'CREW LOST YOU' : good ? 'GOOD SHOT' : 'FILMING YOU', 598, 92, { size: 23, align: 'right', face: 'broadcast', color: s.lost > 0.5 ? '#ff7a5a' : good ? '#a8f08c' : '#ffffff' });
+        write(c, s.lost > 0.5 ? 'CREW LOST YOU' : good ? 'GOOD SHOT' : 'FILMING YOU', edge, top + 60, { size: 23, align: 'right', face: 'broadcast', color: s.lost > 0.5 ? '#ff7a5a' : good ? '#a8f08c' : '#ffffff' });
       }
       const arrow = (goal: THREE.Vector3, name: string, y: number, ink: string) => {      // it shows which way to push the stick
         const f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.cam.quaternion), to = goal.clone().sub(g.player.position);
         const metres = Math.hypot(to.x, to.z), a = Math.atan2(to.x, -to.z) - Math.atan2(f.x, -f.z);
         const text = `${name} ${Math.round(metres * 3.28)} FT`;
-        const w = write(c, text, 598, y, { size: 23, align: 'right', face: 'broadcast', color: ink });
-        c.save(); c.translate(598 - w - 18, y - 8); c.rotate(a); c.fillStyle = '#101010';
+        const w = write(c, text, edge, y, { size: 23, align: 'right', face: 'broadcast', color: ink });
+        c.save(); c.translate(edge - w - 18, y - 8); c.rotate(a); c.fillStyle = '#101010';
         for (const [k, color] of [[1.25, '#101010'], [1, ink]] as const) {
           c.fillStyle = color; c.beginPath(); c.moveTo(0, -11 * k); c.lineTo(8.5 * k, 8 * k); c.lineTo(0, 4 * k); c.lineTo(-8.5 * k, 8 * k); c.closePath(); c.fill();
         }
         c.restore();
       };
       if (s.busy) return;
-      if (s.target) arrow(s.target, s.targetName, 122, '#ffd23a');
+      if (s.target) arrow(s.target, s.targetName, top + 90, '#ffd23a');
       const mud = s.act === 1 && s.mudTold && s.muds.filter((m) => !m.done).sort((a, b) => a.point.distanceTo(g.player.position) - b.point.distanceTo(g.player.position))[0];
-      if (mud) arrow(mud.point, 'MUD', 150, '#d8b48a');
-    }, { every: 0.1 });
+      if (mud) arrow(mud.point, 'MUD', top + 118, '#d8b48a');
+    }, { every: 0.1, whole: true });
 
     const like = (n: number) => { s.viewers = Math.max(0, Math.min(999, s.viewers + n)); if (Math.abs(n) >= 12) g.log(n > 0 ? 'viewers up' : 'viewers down', Math.round(n), 'to', Math.round(s.viewers)); };
     const prove = (n: number) => { s.proof = Math.max(0, Math.min(100, s.proof + n)); g.log('proof', Math.round(n), 'to', Math.round(s.proof)); };

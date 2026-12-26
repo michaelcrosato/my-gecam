@@ -1,0 +1,42 @@
+// Somebody made of blobs, from the maker's workshop into the library: ./gecam person (tools/person makes them, this lets games use them).
+import fs from 'node:fs'; import path from 'node:path';
+import { LIBRARY, ROOT } from './library.mjs';
+
+export const WORKSHOP = process.env.GECAM_PERSON ?? path.join(ROOT, '.cache/person'), INDEX = path.join(LIBRARY, 'index/people.json');
+/** The movements everybody can do. */
+const NEEDS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_quaternius'], STOP = new Set('about with from that this over under their there very made into person somebody shirt'.split(' '));
+/** Puts finished people into the library. Whoever was there as a model keeps name, voice, tags and what is said about him; the model stays beside the blobs, for it is the body he was made from. */
+export function settle(ids) {
+  const all = JSON.parse(fs.readFileSync(INDEX, 'utf8'));
+  for (const id of ids) {
+    const from = path.join(WORKSHOP, 'out', id), file = path.join(from, `${id}.blobs`), made = JSON.parse(fs.readFileSync(path.join(from, 'entry.json'), 'utf8'))[id], old = all[id], size = fs.statSync(file).size;
+    fs.copyFileSync(file, path.join(LIBRARY, 'people', `${id}.blobs`));
+    const tags = old?.tags ?? [...new Set(made.about.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter((w) => !STOP.has(w)).concat(made.data.sex === 'f' ? 'woman' : 'man');
+    all[id] = { kind: 'person', about: old?.about ?? made.about, tags, files: { ...old?.files, blobs: `people/${id}.blobs` }, needs: old?.needs ?? NEEDS, data: { ...made.data, ...old?.data }, bytes: size, licence: 'MIT', author: made.author, source: made.source };
+  }
+  fs.writeFileSync(INDEX, `{\n${Object.entries(all).map(([id, it]) => `${JSON.stringify(id)}: ${JSON.stringify(it)}`).join(',\n')}\n}\n`);
+}
+
+const SCENES = [['near', 1.6], ['talk', 2.4], ['walk', 1.9], ['lamp', 2.4], ['back', 1.4], ['sit', 2.2]];
+/** Six pictures of somebody before the engine's own camera, on one sheet. */
+export async function casting(id, out) {
+  const { Stage } = await import('./stage.mjs'), { sheet } = await import('./sheet.mjs'), dir = path.join(ROOT, '.cache/casting', String(process.pid)); fs.mkdirSync(dir, { recursive: true });
+  fs.writeFileSync(path.join(dir, 'game.ts'), fs.readFileSync(path.join(ROOT, 'tools/casting.ts'), 'utf8').replace('/* WHO */', id)); const s = await Stage.open(dir, {});
+  try { const list = []; for (const [scene, at] of SCENES) { await s.page.evalWith({}, (a) => { globalThis.gecam.session.args = a; }, { scene }); await s.call('begin', false, 1); await s.call('advance', at); list.push({ png: await s.photo(), label: '' }); } fs.writeFileSync(out, sheet(list, 3, 640, s.size)); } finally { await s.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  return out;
+}
+
+/** The command: a sentence, or somebody of the library, becomes somebody made of blobs whom every game can use. */
+export async function person(c) {
+  const { spawnSync } = await import('node:child_process'), { loadIndex } = await import('./library.mjs'), [first, ...more] = c.rest, own = path.join(ROOT, 'tools/person'), python = path.join(WORKSHOP, process.platform === 'win32' ? '.venv/Scripts/python.exe' : '.venv/bin/python');
+  const show = async (id) => c.rel(await casting(id, c.flags.out ? path.resolve(c.flags.out) : path.join(ROOT, `.cache/person-${id}.png`)));
+  if (!first) c.oops('gecam person needs somebody', './gecam person "a stout trucker of 55 in a quilted waistcoat" --id trucker_joe   or, to see somebody of the library filmed: ./gecam person look ranger');
+  if (first === 'look') { for (const id of more) { if (loadIndex()[id]?.kind !== 'person') c.oops(`there is nobody called "${id}"`, './gecam find --kind person'); console.log(await show(id)); } return; }
+  const run = (bin, args) => { const r = spawnSync(bin, args, { stdio: 'inherit' }); if (r.error) c.oops(`${bin} could not be started (${r.error.code})`, bin === 'python3' ? 'install Python 3.10 to 3.13, or uv: https://docs.astral.sh/uv/' : 'python3 tools/person/setup.py'); if (r.status) process.exit(r.status); };
+  if (!fs.existsSync(python) || !fs.existsSync(path.join(WORKSHOP, 'weights/multi.onnx'))) { console.log('First the tools for it, once: 2.5 GB into .cache/person/'); run('python3', [path.join(own, 'setup.py')]); }
+  const before = Date.now(), made = path.join(WORKSHOP, 'out'), flags = ['id', 'body', 'note', 'again'].flatMap((k) => (c.flags[k] === undefined ? [] : [`--${k}`, String(c.flags[k])]));
+  run(python, [path.join(own, 'person.py'), c.rest.join(' '), ...flags]);
+  const id = c.flags.id ?? fs.readdirSync(made).filter((d) => fs.existsSync(path.join(made, d, 'entry.json'))).find((d) => fs.statSync(path.join(made, d, 'entry.json')).mtimeMs > before); settle([id]);
+  console.log(`\nIn the library: g.people.add('${id}', { at: [0, -3] })\nLOOK at both, at full size:\n  ${await show(id)}   before the engine's camera: near, talking, walking, by lamp, from behind, sitting\n  ${c.rel(path.join(made, id, 'body.png'))}   all round, in flat light\nIs something wrong with a photograph (an extra pocket, another face from the side)? The same command with --again sides, corners, head or hand takes it anew.`);
+}
+if (process.argv[1] && path.resolve(process.argv[1]) === import.meta.filename) { const ids = process.argv.slice(2); settle(ids); console.log(`In the library now: ${ids.join(', ')}`); }

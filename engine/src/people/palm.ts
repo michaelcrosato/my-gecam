@@ -1,5 +1,6 @@
 import { BufferAttribute, BufferGeometry, Matrix4, Vector3 } from 'three/webgpu';
 import { HandSkin } from '../vehicles/grip.ts';
+import { blobAt } from './blobs.ts';
 import type { Prototype } from './load.ts';
 import { J, JOINTS, Skeleton80 } from './rig.ts';
 
@@ -15,6 +16,8 @@ export function palmOf(p: Prototype): HandSkin {
     let own = 0; for (let k = 0; k < 4; k++) { const j = g.skinIndex.getComponent(i, k); if (j >= wrist && j <= last) own += g.skinWeight.getComponent(i, k); } if (own < 0.7) continue; let x = 0, y = 0, z = 0;
     for (let k = 0; k < 4; k++) { const j = g.skinIndex.getComponent(i, k), w = g.skinWeight.getComponent(i, k); v.fromBufferAttribute(g.position, i).applyMatrix4(out[j]); x += v.x * w; y += v.y * w; z += v.z * w; joint.push(j); weight.push(w); } pos.push(x, y, z);
   }
+  // Somebody made of blobs has skin where the blobs of his hand are; they stand with the arm held out already.
+  for (let i = 0; i < (p.blobs?.cloud.n[0] ?? 0); i++) { const q = blobAt(p.blobs!.cloud, i); let own = 0; for (let k = 0; k < 4; k++) if (q.joints[k] >= wrist && q.joints[k] <= last) own += q.weights[k]; if (own < 0.7 || q.alpha < 0.4) continue; pos.push(...q.place); joint.push(...q.joints); weight.push(...q.weights); }
   const g = new BufferGeometry(); g.setAttribute('position', new BufferAttribute(new Float32Array(pos), 3)); g.setAttribute('skinIndex', new BufferAttribute(new Uint8Array(joint), 4)); g.setAttribute('skinWeight', new BufferAttribute(new Float32Array(weight), 4));
   const hand = new HandSkin(g, JOINTS.map((n, i) => ({ name: n.startsWith('right') ? n.slice(5) : '-', at: at[i] }))); palms.set(p, hand); return hand;
 }

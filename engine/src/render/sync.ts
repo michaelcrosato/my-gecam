@@ -1,10 +1,12 @@
 import { type BufferGeometry, type InstancedMesh, type Material, Matrix4, type Mesh, type Object3D, type SkinnedMesh } from 'three/webgpu';
+import type { Head } from '../camera/faces.ts';
 import type { RayTriangles } from '../light/bvh/core.ts';
 import { askRays, stateOf as stateOfShape, triangles } from '../light/bvh/shapes.ts';
 import { flagsOf } from '../light/rays.ts';
 import type { MaterialTable } from './materials.ts';
 import { blocks, spread } from './materials.ts';
 import { LAYER, layerOf, tidyBlending } from './see-through.ts';
+import type { Blobs } from './blobs.ts';
 
 /** What the sync needs from the ray world. */
 export interface RayTarget {
@@ -52,6 +54,10 @@ export class SceneSync {
   private nextId = 1;
   /** Objects drawn after the light: glass, smoke, rain. */
   readonly seeThrough: Mesh[] = [];
+  /** People made of blobs: every view draws them itself, see blobs.ts. */
+  readonly blobs: Blobs[] = [];
+  /** Heads of everybody who is there, `userData.head` of whatever they are part of: recorders may have to hide the faces. */
+  readonly heads: Head[] = [];
   private rays: RayTarget;
   private table: MaterialTable;
 
@@ -77,16 +83,21 @@ export class SceneSync {
   update(scene: Object3D): void {
     this.tick++;
     this.table.begin();
-    this.seeThrough.length = 0;
+    this.seeThrough.length = this.blobs.length = this.heads.length = 0;
     this.walk(scene);
     for (const [o, e] of this.entries) if (e.seen !== this.tick) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); }
   }
 
   private walk(o: Object3D): void {
-    if (!o.visible) return;
+    if (!o.visible) return; if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
     if ((o as Mesh).isMesh) this.mesh(o as Mesh);
     else if ((o as any).isSprite || (o as any).isPoints || (o as any).isLine) { if (this.pass(o, [(o as any).material]) !== LAYER.solid) this.seeThrough.push(o as Mesh); }
     for (const c of o.children) this.walk(c);
+  }
+
+  private cloud(o: Blobs): void {
+    if (o.userData.gid === undefined) { o.userData.gid = this.nextId; this.nextId = (this.nextId + 1) % 0xf0000 || 1; }
+    o.looks.forEach((m, i) => { o.rows[i] = this.table.row(m); }); this.blobs.push(o);
   }
 
   private mesh(o: Mesh): void {

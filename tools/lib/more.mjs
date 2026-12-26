@@ -37,7 +37,8 @@ async function buildGame(dir, { stage, seconds = 900, say = () => {} }) {
   const wanted = [...seen.used, ...[...named].filter((id) => !place(id) || items[id].always), ...whole, ...fixed.flatMap(kit).filter((id) => items[id].kind === 'sound'), ...mayHappen(dir, items, parts)], ids = [...withNeeds(new Set(wanted), items)].filter((id) => !id.includes(':') || (!place(id) && items[id].kind !== 'kit') || id === 'place:trees');
   // A kit that has trees in it needs the code that plants them, even if the test run came by none.
   const { code } = await bundle(dir, { minify: true, only: new Set([...parts, ...whole, ...seen.used, ...ids.filter(place), ...ids.map((id) => 'kind:' + items[id].kind)]) }), files = {}, index = {}, by = {};
-  for (const id of ids) { const it = items[id]; index[id] = { ...it, tags: undefined, about: undefined, first: seen.first[id] }; for (const p of Object.values(it.files)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
+  // Whoever is made of blobs needs nothing of the model he was made from.
+  for (const id of ids) { const it = items[id], needed = it.kind === 'person' && it.files.blobs ? { blobs: it.files.blobs } : it.files; index[id] = { ...it, files: needed, tags: undefined, about: undefined, first: seen.first[id] }; for (const p of Object.values(needed)) if (!files['lib/' + p]) { const b = fs.readFileSync(fileOf(p, dir)); files['lib/' + p] = b; by[it.kind] = (by[it.kind] ?? 0) + b.length; } }
   files['library.json'] = JSON.stringify(index); files['left.json'] = JSON.stringify([...withNeeds(named, items)].filter((id) => !index[id])); // generators choose as they did here, though it is not in the file
   if (Object.keys(seen.known).length) files['known.json'] = JSON.stringify(seen.known);
   const html = packHtml({ ...seen.start, main: code, files, made: made(dir) }); say(`${ids.length} library things: ${Object.entries(by).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${kb(v)}`).join(', ') || 'none'}; code ${kb(code.length)}`);
@@ -141,20 +142,20 @@ const toTheEnd = (p, seconds) => p.evalWith({ timeout: seconds * 1000 + 60000 },
 }, seconds * 1000);
 /** The screens around the game as a player sees them: title, play, pause, results. */
 async function screens(c) {
-  const dir = c.gameDir(), phone = !!c.flags.phone, sizes = phone ? [[844, 390], [390, 844]] : [[1280, 720]], wait = (ms) => new Promise((r) => setTimeout(r, ms)), list = []; let end;
-  for (const [width, height] of sizes) {
-    const s = await c.stage(dir, { page: true, width, height, mobile: phone }), p = s.page, snap = async () => { const bad = s.problem(); if (bad) throw bad; list.push({ png: await p.screenshot(undefined, { source: 'page' }) }); };
+  const dir = c.gameDir(), own = c.size(), sizes = own.width ? [[own.width, own.height, !!c.flags.phone]] : c.flags.phone ? [[844, 390, true], [390, 844, true]] : [[1280, 720, false], [390, 844, true]], wait = (ms) => new Promise((r) => setTimeout(r, ms)), files = []; let end;
+  for (const [width, height, phone] of sizes) {
+    const list = [], s = await c.stage(dir, { page: true, width, height, mobile: phone }), p = s.page, snap = async () => { const bad = s.problem(); if (bad) throw bad; list.push({ png: await p.screenshot(undefined, { source: 'page' }) }); };
     try {
       await wait(3000); await snap();
       if (phone) { await p.touch([{ x: width / 2, y: height / 2, id: 1 }]); await p.touch([]); await wait(400); }
       await p.eval(() => { const x = __gecamSession; if (x.phase === 'title') return x.begin(false); }); await wait(3500); await snap();
       await p.eval(() => __gecamSession.pause(true)); await wait(900); await snap();
-      if (end === undefined) { end = await toTheEnd(p, 120); if (end) { await wait(1800); await snap(); continue; } }
-      await p.eval(async (r) => { const s = __gecamSession; s.stop(); await new Promise((r) => setTimeout(r, 100)); await s.begin(false); s.loop(); s.run.end(r); }, end ? { won: end.won, title: end.title, lines: end.lines, score: end.score } : { won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }); await wait(4500); await snap();
+      if (end === undefined && (end = await toTheEnd(p, 120))) await wait(1800); else await p.eval(async (r) => { const s = __gecamSession; s.stop(); await new Promise((r) => setTimeout(r, 100)); await s.begin(false); s.loop(); s.run.end(r); }, end ? { won: end.won, title: end.title, lines: end.lines, score: end.score } : { won: true, title: 'TEST ENDING', lines: ['What a results screen says', 'Second line'], score: 1234 }).then(() => wait(4500));
+      await snap(); const { sheet } = await import('./sheet.mjs'), way = !phone ? '' : height > width ? '-upright' : '-flat', out = c.flags.out ? path.resolve(c.flags.out) : path.join(c.outDir(dir), 'screens.png'), f = c.flags.out && sizes.length === 1 ? out : out.replace(/(\.png)?$/, `${way}.png`); // each window its own file: they are looked at one by one
+      fs.writeFileSync(f, sheet(list, height > width ? 4 : 2, Math.min(width, height > width ? 480 : 800), height / width)); files.push(`${c.rel(f)}   (title, playing, pause, results at ${width} x ${height}${phone ? ', by touch' : ''})`);
     } finally { await s.close(); }
   }
-  const { sheet } = await import('./sheet.mjs'), f = path.resolve(c.flags.out ?? path.join(c.outDir(dir), phone ? 'screens-phone.png' : 'screens.png'));
-  fs.writeFileSync(f, sheet(list, phone ? 4 : 2, phone ? 420 : 800, phone ? null : 9 / 16)); console.log(`${c.rel(f)}   (title, playing, pause, results${phone ? '; first lying, then upright' : ''})`);
+  console.log(files.join('\n'));
   console.log(end ? `The results are those of the autopilot: ${end.won ? 'won' : 'lost'} after ${end.time.toFixed(0)} s.` : 'The results are made up: the autopilot did not come to an end.');
 }
 
@@ -185,6 +186,6 @@ async function test(c) {
   process.exitCode = await new Promise((r) => t.once('exit', (code) => r(code ?? 1))); free();
 }
 const wrap = (fn) => (c) => fn(c);
-const commands = { keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test) };
+const commands = { keys: wrap(async (c) => (await import('./keys.mjs')).keys(c)), new: wrap(make), look: wrap(look), screens: wrap(screens), voices: wrap(voices), sound: wrap(sound), build: wrap(build), test: wrap(test), person: wrap(async (c) => (await import('./person.mjs')).person(c)) };
 export default commands; export { commands };
 export const { build: buildCommand } = commands;
