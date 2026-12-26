@@ -116,7 +116,7 @@ export default game({
   hub: {
     about: 'Dale swears that Bigfoot lives behind the garden centre, and a local TV crew films all he does. Show them proof, or make some with a wooden foot, and keep people watching until seven.',
     genre: 'Adventure', tags: ['comedy', 'story', 'stealth', 'exploration', 'third-person'], color: '#2f66b0', tagline: 'A Channel 6 special report',
-    goal: 'Get PROOF to 100 % before seven, and keep them watching', howto: 'WASD or stick to move; E or Square to use; Q or L1 to joke; R or R1 to shout', covers: ['right behind you', 'good apples'],
+    goal: 'Get PROOF to 100 % before seven, and keep them watching', howto: 'WASD or stick to move; E or Square to use; Q or L1 to joke; R or R1 to shout', covers: ['right behind you', 'good apples'], minutes: 7,
   },
   clips: {
     'right behind you': { seconds: 15 },
@@ -138,6 +138,7 @@ export default game({
     notes: {
       'Play to the camera': 'Dale says something funny to the viewers', 'Look over there!': 'Dale points somewhere and lies, so that the camera crew looks away', PROOF: 'how much evidence of Bigfoot is on tape, in per cent', TRUST: 'how far the crew still believes Dale', VIEWERS: 'how many people are watching the report right now',
       'the evening': 'the last part of the game', 'the traps': 'the second part of the game', YOU: 'written beside a circle drawn round Dale: this man is the player', Me: 'he means himself', Bears: 'the animals', 'Between us': 'said in confidence, like "do not tell anybody"', CANCELLED: 'the programme has been taken off the air',
+      'JUST TREES': 'the viewers at home cannot see Bigfoot, who stands behind Dale: all they see is trees', 'THEY SEE HIM': 'the viewers can see Bigfoot', 'HE HIDES': 'Bigfoot stands where nobody can see him',
     },
   },
 
@@ -224,7 +225,7 @@ export default game({
     g.ui.gauge('trust', () => s.act === 0 || short || s.trust > 0.97 ? null : s.trust, { label: 'TRUST', bar: true, warn: (v) => v < 0.25 });
     g.ui.draw((c, _, all) => {                                     // in the upper right corner, in a window of any shape
       const free = g.round && s.act ? g.ui.room(210, 118, 'tr') : null, edge = free ? free.x + 208 : all.right - 2, top = free ? free.y : all.top;      // with friends 52in1's scores may lie in that corner
-      if (s.act === 0) return; if (g.time < s.you + (s.mark ? 5 : 2.4) && !g.tries && !g.demo) { const age = g.time - s.you; if (age < 2.4) ring(c, all, age, dale.position, 1.86, 'YOU'); if (s.mark) ring(c, all, age - 0.5, s.mark.position, 0.5, 'GARY'); }
+      if (s.act === 0) return; if (g.time < s.you + (s.mark ? 5 : 2.4) && !g.tries && !g.demo) { const age = g.time - s.you; if (age < 2.4 && !mate) ring(c, all, age, dale.position, 1.86, 'YOU'); if (s.mark) ring(c, all, age - 0.5, s.mark.position, 0.5, 'GARY'); }
       if (brief) { const left = Math.max(0, Math.ceil(brief - g.time)); write(c, `${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`, edge, top + 34, { size: short ? 40 : 30, align: 'right', face: 'broadcast', color: left <= 5 ? '#ffd23a' : '#ffffff' }); }
       else write(c, g.clock(s.minutes), edge, top + 30, { size: 27, align: 'right', face: 'broadcast', color: s.minutes > 18 * 60 + 50 ? '#ffd23a' : '#ffffff' });
       if (!s.busy && !short && !s.live) {
@@ -423,7 +424,7 @@ export default game({
         if (!scene) g.run(function* () {
           const flat = (v: THREE.Vector3) => v.clone().setY(0), before = () => men.some((m) => { const a = flat(m.position.clone().sub(g.cam.position)), b = flat(foot.position.clone().sub(g.cam.position)); return a.length() < 1.9 && a.angleTo(b) < 0.42; });
           yield 0.45 + (1 - s.trust) * 2.2; const until = g.time + 1.8; yield () => before() || g.time > until; if (g.time > until || s.busy || !foot.object.visible) return;
-          const to = flat(foot.position.clone().sub(by.position)).normalize(), lens = [1, -1].map((k) => by.position.clone().addScaledVector(to, -1.15).add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(0.62 * k)).setY(by.position.y + 1.66)).find((q) => g.world.sees(q, foot.position.clone().setY(foot.position.y + 1.5))); if (!lens) return;
+          const to = flat(foot.position.clone().sub(by.position)).normalize(), lens = [1, -1].map((k) => by.position.clone().addScaledVector(to, -1.15).add(new THREE.Vector3(-to.z, 0, to.x).multiplyScalar(0.62 * k)).setY(by.position.y + 1.66)).find((q) => g.world.sees(q, foot.position.clone().setY(foot.position.y + 1.5)) && g.world.sees(by.position.clone().setY(by.position.y + 1.6), q) && [0, 1.57, 3.14, 4.71].every((a) => g.world.sees(q, q.clone().add(new THREE.Vector3(Math.sin(a) * 0.55, 0, Math.cos(a) * 0.55))))); if (!lens) return;      // not in a wall
           s.insert = 'man'; g.cam.cut(() => { g.cam.tripod([lens.x, lens.y, lens.z], foot); g.cam.zoom(2.2, { snap: true }); }); yield 2.6; if (s.insert === 'man' && !s.busy) { s.insert = ''; refilm(); }
         });
         return;
@@ -507,7 +508,10 @@ export default game({
           who === mate ? norm.say('If he takes it, I want a receipt.') : t.id === 'garden_gnome' ? dale.say('He sees a friend. He sits down. And then we have him.')
             : t.id === 'bucket_bait' ? dale.say('He eats the apples, he gets sleepy, he makes a mistake.')
               : dale.say('Now, if a big female shows up instead, nobody run.'), who.person!);
-          if (t.id === 'garden_gnome' && !mate && norm.position.distanceTo(dale.position) < 14) { norm.stop(); norm.face(dale); g.cam.attend(norm, { seconds: 2.6, shot: 'medium', delay: 0.1 }); yield norm.say('If he takes it, I want a receipt.'); yield 0.6; if (s.act === 2) norm.goTo([-7.6, -10.8]); }
+          if (t.id === 'garden_gnome' && !mate && norm.position.distanceTo(dale.position) < 22) {                       // and there he stands, who has come after his gnome
+            s.busy = true; freeze(true); const p = t.thing!.position, to = dale.position.clone().sub(p).setY(0).normalize(), up = new THREE.Vector3(0, 1, 0), at = [2.4, -2.4, 1.6, -1.6, 3.1].map((a) => p.clone().addScaledVector(to.clone().applyAxisAngle(up, a), 1.25)).find((q) => g.world.sees(q.clone().setY(p.y + 1), p.clone().setY(p.y + 1))) ?? norm.position.clone();
+            put(norm, [at.x, at.z]); norm.face(dale); norm.lookAt(dale); dale.face(norm); dale.lookAt(norm); pair(dale, norm, p); g.after(0.05, () => keep(true)); yield 0.7; yield norm.say('If he takes it, I want a receipt.'); yield 0.7; dale.lookAt(null); norm.lookAt(null); refilm(); freeze(false); s.busy = false; if (s.act === 2) norm.goTo([-7.6, -10.8]);
+          }
         });
       } });
     }
@@ -571,8 +575,11 @@ export default game({
     const refilm = (side?: 'behind' | 'front') => { g.cam.cut(() => g.cam.film(dale, { style: 'documentary', distance: g.tune.near!, ...(side ? { side } : {}) })); g.after(0.05, () => keep(true)); };
     // Otherwise she keeps behind the lens, and sometimes they turn round and she is in the picture.
     const keep = (now = false) => {
-      if (s.asks || s.insert || g.over || scene) return; const eye = g.cam.position, to = eye.clone().add(new THREE.Vector3(-0.9, 0, 0.5).applyQuaternion(g.cam.quaternion).setY(0).normalize().multiplyScalar(1.7)), d = Math.hypot(to.x - deb.position.x, to.z - deb.position.z);
-      if (now || (d > 26 && !g.cam.maySee(deb.position.clone().setY(deb.position.y + 1.4)) && !g.cam.maySee(to))) { put(deb, [to.x, to.z]); deb.face(dale); } else if (d > 2.4) deb.goTo([to.x, to.z], { run: d > 4.5, near: 0.7 }); else if (!deb.busy || deb.busy === 'stand') deb.lookAt(dale);
+      if (s.asks || s.insert || g.over || scene) return; const eye = g.cam.position, f = new THREE.Vector3(0, 0, -1).applyQuaternion(g.cam.quaternion).setY(0).normalize(), r = new THREE.Vector3(-f.z, 0, f.x), rel = deb.position.clone().sub(eye), ahead = rel.dot(f), aside = rel.dot(r) < 0 ? -1 : 1;
+      const to = eye.clone().addScaledVector(r, aside * 1.2).addScaledVector(f, -1.4), d = Math.hypot(rel.x, rel.z), inWay = ahead > 0 && ahead < 5.5 && Math.abs(rel.dot(r)) < ahead * 0.8 + 0.5;      // on the side where she is: never across the picture
+      if (now || (d > 26 && !g.cam.maySee(deb.position.clone().setY(deb.position.y + 1.4)) && !g.cam.maySee(to))) { put(deb, [to.x, to.z]); deb.face(dale); }
+      else if (inWay) { const out = eye.clone().addScaledVector(r, aside * (ahead * 0.8 + 1.6)).addScaledVector(f, ahead * 0.5); deb.goTo([out.x, out.z], { run: ahead < 3, near: 0.4 }); }
+      else if (Math.hypot(to.x - deb.position.x, to.z - deb.position.z) > (ahead > 0 ? 7 : 2.4)) deb.goTo([to.x, to.z], { run: d > 5.5, near: 0.7 }); else if (!deb.busy || deb.busy === 'stand') deb.lookAt(dale);
     };
     g.every(0.5, () => keep());
 
@@ -865,7 +872,7 @@ export default game({
     if (g.player.n > 1) { // Norm: stays with Dale, shows every other thing, carries what lies about, and shouts while Dale has a foot in his hand
       const dale = g.players[0]!, sign = s.signs.find((i) => !i.done && i.thing.position.distanceTo(p) < 2.6), item = s.act === 2 && !s.carry.has(g.player) ? s.items.find((i) => !i.used && i.thing.position.distanceTo(p) < 7 && i.thing.position.distanceTo(p) < i.thing.position.distanceTo(dale.position)) : null, hollow = s.carry.has(g.player) ? s.traps.find((t) => !t.id && t.point.distanceTo(p) < 7) : null;
       if (s.act === 1 && s.stamping.size && s.seen && g.time > s.decoyHot) return void pad.press('decoy');
-      if (sign && s.shown % 2 === 1 && s.seen) { if (pad.walkTo(sign.thing, { near: 1.5 })) pad.press('interact'); return; } const to = item?.thing ?? hollow?.point; if (to) { if (pad.walkTo(to, { near: 1.5 })) pad.press('interact'); return; }
+      if (sign && s.act === 1 && s.shown % 2 === 1 && s.seen) { if (pad.walkTo(sign.thing, { near: 1.5 })) pad.press('interact'); return; } const to = item?.thing ?? hollow?.point; if (to) { if (pad.walkTo(to, { near: 1.5 })) pad.press('interact'); return; }
       if (s.fresh > 0.95 && s.seen && g.time > s.hamHot && s.act > 0 && g.time % 60 > 30) return void pad.press('ham');
       return void pad.walkTo(dale.position.clone().add(new THREE.Vector3(1.6, 0, 1)), { near: 1.6, run: dale.position.distanceTo(p) > 6 });
     }
