@@ -64,12 +64,12 @@ export default game({
     goal: 'Bring everybody out of the house, alive if you can', howto: 'H or D-pad down to shout; right click or L2 to aim; hold F or Square to cuff',
     controls: 'WASD or left stick to move; H or D-pad down to shout; right click or L2 to aim; click or R2 to fire; hold F or Square to cuff', covers: ['through the door', 'lights out'],
   },
-  clips: {
-    'through the door': { seconds: 18 },
-    'up the stairs': { seconds: 20, from: { at: 'stairs', gone: ['Rose', 'Dale'], killed: 0, shots: 0, time: 60 } },
-    'lights out': { seconds: 18, from: { at: 'dark', gone: ['Rose', 'Dale', 'Curtis', 'Danny', 'Tina'], killed: 0, shots: 0, time: 90 } },
-    'the runner': { seconds: 12, challenge: 'runner' },
-    'behind the closet door': { seconds: 12, challenge: 'hiding' },
+  clips: {   // each with the world in which it goes well
+    'through the door': { seconds: 18, seed: 1 },
+    'up the stairs': { seconds: 15, seed: 16, from: { at: 'stairs', gone: ['Rose', 'Dale'], killed: 0, shots: 0, time: 60 } },
+    'lights out': { seconds: 15, seed: 2, from: { at: 'dark', gone: ['Rose', 'Dale', 'Curtis', 'Danny', 'Tina'], killed: 0, shots: 0, time: 90 } },
+    'the runner': { seconds: 11, seed: 1, challenge: 'runner' },
+    'behind the closet door': { seconds: 12, seed: 1, challenge: 'hiding' },
   },
 
   *build(g) {
@@ -476,7 +476,11 @@ export default game({
       pad.lookAt(p); pad.set('aim', !easy); pad.set('interact', easy); if (!easy) shouts(2.6);
       return;
     }
-    if (!next) return void pad.look(0.4, 0);
+    if (!next) {   // nothing to do for the moment: from the middle of the room he watches what his partner does
+      const here = house.rooms[house.roomAt(me) ?? '']?.at, r = s.ruiz;
+      if (here && flat(here, me) > 0.8 && !pad.walkTo(here, { near: 0.6 })) return;
+      if (r.alive && Math.abs(r.position.y - me.y) < 1.2 && sees(r)) pad.lookAt(up(r.position, 1.3), { speed: 70 }); else pad.look(0.22, 0); return;
+    }
     if (next.closet !== undefined) { const c = house.closets[next.closet]; if (pad.walkTo(c.front, { near: 0.7 }) && pad.lookAt(up(c.door.position, 1.2)) && !c.door.isOpen) pad.press('interact'); return; }
     if (!pad.walkTo(house.rooms[next.key].at, { near: house.roomAt(me) === next.key ? 1.3 : 0.4 })) { bot.left.length = 0; return; }
     // looks round as people do: into one corner after the other, at the height of a face, and rests there for a moment
@@ -529,8 +533,9 @@ export default game({
         const c = g.rng.pick([...s.house.closets]), p = s.join(g.people.add('woman_long_cardigan', { at: [c.at.x, c.at.y, c.at.z], facing: c.facing, name: 'Denise', voice: 'woman_warm' }), c.room); p.position.copy(c.at);
         p.suspect({ complies: 0.95, courage: 0.1, holds: 'phone', hesitates: 1.4 }); g.sound.play('sob', { at: p, gain: 2.4 }); s.house.door('bedroom', 'landing').open(0.1); s.house.door('child', 'landing').open(0.1);
         g.player.warp(on(0.55, -0.6, true), g.rng.pick([0, 180])); s.tip('Listen. {interact} opens doors');
+        g.run(function* () { yield () => p.answer === 'complies'; yield 1.6; p.say('It was me. I\'m the one who called.', { mood: 'scared' }); });
       }, watch(g, s) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; return +(c.door.isOpen && flat(g.player.position, c.front) < 2.4 && g.player.position.y > 3); },
-      autopilot(g, s, pad) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; if (pad.walkTo(c.front, { near: 1, run: true }) && pad.lookAt(new THREE.Vector3(c.door.position.x, c.door.position.y + 1.2, c.door.position.z)) && !c.door.isOpen) pad.press('interact'); },
+      autopilot(g, s, pad) { const c = s.house.closets.find((x) => x.room === s.cast.at(-1)!.room)!; if (pad.walkTo(c.front, { near: 1, run: true }) && pad.lookAt(new THREE.Vector3(c.door.position.x, c.door.position.y + 1.2, c.door.position.z)) && !c.door.isOpen) pad.press('interact'); const p = s.cast.at(-1)!.p; if (c.door.isOpen && g.time > 5.2 && pad.walkTo(p, { near: 1.2 }) && pad.lookAt(p)) pad.set('interact', !p.cuffed); },
     },
     'light-switch': {
       kind: 'moment', seconds: 10, verb: 'find', goal: 'Torch dead, somebody comes. Find the switch by the door', label: 'metres', target: 5, args: { scene: 'room' },
@@ -547,10 +552,11 @@ export default game({
         s.house.rooms.kitchen.light(true); g.player.warp(on(-0.7, 2.6), g.rng.pick([330, 0, 30])); const p = s.join(g.people.add('man_hoodie', { at: on(-1.4, -2.5), facing: 0, name: 'Dale', voice: 'man_young' }), 'kitchen'); p.mood = 'scared'; s.house.door('dining', 'kitchen').open(0.1);
         s.goal = flat(p.position, g.player.position); s.tip('Hold {sprint} to run'); g.run(function* () {   // the back door sticks: a second in which one can still get hold of him
           yield 0.2; const back = s.house.door('kitchen', 'outside'); let run = p.goTo([1.45, -5.35], { run: true, near: 0.4 }); while (!run.done) { (p as any).hurry(2.7); yield 0.1; }
-          g.sound.play('door_handle', { at: back.position }); yield 0.9; back.locked = false; back.open(0.2); yield 0.25; run = p.goTo([1.3, -16], { run: true, near: 0.6 }); while (!run.done) { (p as any).hurry(2.6); yield 0.1; }
+          g.sound.play('door_handle', { at: back.position }); yield 0.9; if (s.lit) return; back.locked = false; back.open(0.2); yield 0.25; run = p.goTo([1.3, -16], { run: true, near: 0.6 }); while (!run.done && !s.lit) { (p as any).hurry(2.6); yield 0.1; }
         });
-      }, watch: (g, s) => { const p = s.cast.at(-1)!.p, gap = flat(p.position, g.player.position); return gap < 1.15 && Math.abs(p.position.y - g.player.position.y) < 1 ? 4 : { score: Math.min(3.9, Math.max(0, Math.round((s.goal - gap) * 10) / 10)), lost: p.position.z < -14.4 }; },
-      autopilot(_g, s, pad) { pad.walkTo(s.cast.at(-1)!.p, { near: 0.8, run: true }); },
+        g.run(function* () { yield () => s.lit; p.stop(); p.suspect({ complies: 1, courage: 0 }); (p as any).mind.gaveUp(); p.act('surrender'); p.say('Okay! Okay! You got me!', { mood: 'scared', loud: true }); });
+      }, watch: (g, s) => { const p = s.cast.at(-1)!.p, gap = flat(p.position, g.player.position); if (gap < 1.15 && Math.abs(p.position.y - g.player.position.y) < 1) s.lit = true; return s.lit ? 4 : { score: Math.min(3.9, Math.max(0, Math.round((s.goal - gap) * 10) / 10)), lost: p.position.z < -14.4 }; },
+      autopilot(_g, s, pad) { const p = s.cast.at(-1)!.p; if (pad.walkTo(p, { near: s.lit ? 1.15 : 0.8, run: true }) && s.lit && pad.lookAt(p)) pad.set('interact', !p.cuffed); },
     },
     ruiz: {
       kind: 'moment', seconds: 13, verb: 'reach', goal: 'Ruiz is hit. Get down to him and stop the bleeding', label: 'metres', target: 12, args: { scene: 'room' },
