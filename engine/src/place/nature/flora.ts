@@ -14,7 +14,7 @@ export type Look = Record<string, Mold>;
 export interface Kind {
   name: string;
   /** Nearest first. `far` is where the next one takes over, in metres for something of scale 1. */
-  looks: { parts: Look; far: number }[];
+  looks: { parts: Look | (() => Look); far: number }[];
   /** Bounds for one of scale 1: a ball round a point `middle` metres up. */
   radius: number;
   middle: number;
@@ -70,7 +70,7 @@ export class Flora implements System {
   /** Hands everything to the graphics card. Nothing can be added afterwards. */
   commit(): void {
     const { kinds, g, feed } = this, r = g.engine.renderer as any, d = g.engine.device, n = feed ? feed.count : this.stands.length;
-    if (!n) return;
+    if (!n) return; for (const k of kinds) for (const l of k.looks) if (typeof l.parts === 'function') l.parts = l.parts(); // by now helpers have made them (looks.ts)
     // Soft plants come first: only they have springs.
     const soft = feed ? [] : this.stands.filter((s) => kinds[s.kind].soft), stands = soft.length ? [...soft, ...this.stands.filter((s) => !kinds[s.kind].soft)] : this.stands;
     // Bins: one list of visible plants per kind and level.
@@ -84,7 +84,7 @@ export class Flora implements System {
     for (const name of names) {
       let vn = 0, inn = 0;
       const use: { m: Mold; at: number; bin: number }[] = [];
-      kinds.forEach((k, i) => k.looks.forEach((l, q) => { const m = l.parts[name]; if (m && per[i]) use.push({ m, at: bins[first[i] + q].at, bin: first[i] + q }); }));
+      kinds.forEach((k, i) => k.looks.forEach((l, q) => { const m = (l.parts as Look)[name]; if (m && per[i]) use.push({ m, at: bins[first[i] + q].at, bin: first[i] + q }); }));
       for (const { m } of use) { vn += m.count; inn += m.index.length; }
       if (!vn) continue;
       const pos = new Float32Array(vn * 3), nrm = new Float32Array(vn * 3), uv = new Float32Array(vn * 2), ext = new Float32Array(vn * 4), from = new Uint32Array(vn), idx = new Uint32Array(inn), offsets: number[] = [];

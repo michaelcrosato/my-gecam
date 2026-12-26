@@ -102,10 +102,13 @@ export class Session {
   }
 
   /**
-   * The colours the first world needs go to the card at once: light that bounces wants all of them for the very first picture, and over some hundred pictures the card's own process takes
-   * longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
+   * The colours the first world needs go to the card as soon as they are unpacked: light that bounces wants all of them for the very first picture, and over some hundred pictures the
+   * card's own process takes longer than the page. It can be busy with them while the world is being built. Normals and roughness go when something shows them.
    */
-  private async handOver(): Promise<void> { const r = this.engine.renderer as any, list = this.assets.firstColours(); await inSlices((function* () { for (const t of list) { r.initTexture(t); yield; } })()); }
+  private async handOver(): Promise<void> {
+    const r = this.engine.renderer as any, list = this.assets.firstColours(), here = list.filter((t) => t.image); for (const t of list) if (!t.image) void Assets.comes(t.source).then(() => r.initTexture(t), () => {}); // `complete` says what went wrong
+    await inSlices((function* () { for (const t of here) { r.initTexture(t); yield; } })());
+  }
   /** The seed of the next run: the game's own number, or with 'each run' a new one for every try of the player (the first is always 1). */
   private nextSeed(demo: boolean, from: unknown): number { const own = this.spec.seed; if (demo) return (typeof own === 'number' ? own : 1) + this.count; if (from !== null) return this.lastSeed; return typeof own === 'number' ? own : this.fresh + 1; }
   /** Builds the world afresh. `demo` puts the autopilot in charge. */

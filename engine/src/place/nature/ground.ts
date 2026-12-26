@@ -50,7 +50,7 @@ export class Ground implements HeightSource {
   private stale = true;
   private low0 = Infinity; private high0 = -Infinity;
   private H: Float32Array; private toP: Float32Array; private toS: Float32Array; private op: Float32Array; private wa: Float32Array;
-  private lines: { points: P2[]; level: number[]; width: number }[] = [];
+  private lines: { points: P2[]; level: number[]; width: number }[] | null = null;
   private lo: Float32Array; private hi: Float32Array; private nb: number;
   /** The land before anybody built here, for the next time somebody does. */
   private wild: Float64Array | null = null;
@@ -75,12 +75,12 @@ export class Ground implements HeightSource {
   get open(): Float32Array { return this.fresh().op; }
   /** Water level where a stream runs, else -1e9. */
   get water(): Float32Array { return this.fresh().wa; }
-  /** Stream lines with their falling water level, for the water mesh. */
-  get brooks(): readonly { points: P2[]; level: number[]; width: number }[] { return this.fresh().lines; }
+  /** Stream lines with their falling water level, for the water mesh. They are known before the heights are: whoever wants no more need not wait for those. */
+  get brooks(): readonly { points: P2[]; level: number[]; width: number }[] { return (this.lines ??= (this.o.streams ?? []).map((s) => this.course(s))); }
   /** The land has been taken away. A game may still ask how high it was; what paths and brooks did to it nobody needs any more. */
   fade(): void { this.fresh(); this.toP = this.toS = this.op = this.wa = new Float32Array(this.nx + 2); this.settle(); }
   /** Somebody has built here: whoever asks next finds the land laid out anew round him. */
-  spoil(): void { this.stale = true; }
+  spoil(): void { this.stale = true; this.lines = null; this.about.clear(); }
   /** Nobody builds here any more, for now: what was kept for that goes. */
   settle(): void { this.wild = null; this.about.clear(); }
 
@@ -89,7 +89,7 @@ export class Ground implements HeightSource {
   /** Works out all heights. */
   private make(): void {
     const { o, H: h, nx: n, cell: c, nb } = this, b = o.beside, others = b ? b.claims().filter((q) => q.owner !== b.owner) : []; this.stale = false; this.about.clear();
-    this.toP.fill(8); this.toS.fill(8); this.op.fill(-8); this.wa.fill(-1e9); this.lines.length = 0; this.low0 = Infinity; this.high0 = -Infinity;
+    this.toP.fill(8); this.toS.fill(8); this.op.fill(-8); this.wa.fill(-1e9); this.low0 = Infinity; this.high0 = -Infinity;
     if (!this.wild) { const w = (this.wild = new Float64Array(n * n)); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) w[j * n + i] = o.shape(this.x0 + i * c, this.z0 + j * c, true); }
     // Block by block, for most of them lie far from every yard and stay as they are.
     const by = (this.by = others.length ? new Uint8Array(n * n) : null);
@@ -102,7 +102,7 @@ export class Ground implements HeightSource {
       this.op[k] = Math.max(this.op[k], edge);
       h[k] = mix(h[k], this.shape(q.at[0] + (x - q.at[0]) * 0.55, q.at[1] + (z - q.at[1]) * 0.55, false), 0.75 * smooth(-3, 3, edge)); // people camp where it is level
     });
-    for (const s of o.streams ?? []) this.brook(s);
+    for (const s of this.brooks) this.brook(s);
     for (const t of o.trails ?? []) this.tread(t);
     for (let b = 0; b < this.nb; b++) for (let a = 0; a < this.nb; a++) {
       let lo = Infinity, hi = -Infinity;
@@ -174,14 +174,16 @@ export class Ground implements HeightSource {
       this.H[k] = mix(y[i] + 0.035 * noise2(x * 1.3, z * 1.3) + 0.012 * noise2(x * 4.1, z * 4.1), this.H[k], keep) - dip;
     });
   }
-  private brook(s: Trail): void {
-    const pts = s.points, raw = pts.map(([x, z]) => this.shape(x, z, false)), down = raw[0] >= raw[raw.length - 1] ? pts : [...pts].reverse(), y = down === pts ? raw : [...raw].reverse(), w = s.width / 2;
+  private course(s: Trail): { points: P2[]; level: number[]; width: number } {
+    const pts = s.points, raw = pts.map(([x, z]) => this.shape(x, z, false)), down = raw[0] >= raw[raw.length - 1] ? pts : [...pts].reverse(), y = down === pts ? raw : [...raw].reverse();
     for (let r = 0; r < 10; r++) for (let i = 1; i < y.length - 1; i++) y[i] = (y[i - 1] + y[i] * 2 + y[i + 1]) / 4;
     const level: number[] = [];
     for (let i = 0, l = Infinity; i < y.length; i++) level.push((l = Math.min(l - 0.0015, y[i] - 0.42 - 0.25 * (0.5 + 0.5 * noise2(i * 0.03, 9)))));
-    this.lines.push({ points: [...down], level, width: s.width });
-    const n = this.nx;
-    this.near(down, w + 15, (k, d, i) => {
+    return { points: [...down], level, width: s.width };
+  }
+  private brook({ points, level, width }: { points: P2[]; level: number[]; width: number }): void {
+    const n = this.nx, w = width / 2;
+    this.near(points, w + 15, (k, d, i) => {
       const x = this.x0 + (k % n) * this.cell, z = this.z0 + Math.floor(k / n) * this.cell, e = w * (1 + 0.35 * noise2(x * 0.4, z * 0.4)), bed = level[i] - 0.24 * (1 - (Math.min(d, e) / e) ** 2) - 0.02 + 0.07 * noise2(x * 1.7, z * 1.7);
       this.toS[k] = Math.min(this.toS[k], Math.max(0, d - e));
       if (d < e + 0.9) this.wa[k] = Math.max(this.wa[k], level[i]);

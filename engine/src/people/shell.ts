@@ -38,9 +38,9 @@ export interface Plain extends Omit<Shell, 'maps' | 'orm'> { map: Uint8Array; or
  * until they lie just below his skin: where half of the light coming in has been stopped. So he throws his own shadow, belly, hat and coat, and never stands in it.
  * `at`: places of the joints, arms held out as the blobs are.
  */
-export function shell(c: Cloud, at: Float32Array): Shell { return pictured(plain(c, at)); }
+export function shell(c: Cloud, at: Float32Array): Shell { return painted(plain(c, at)); }
 /** Makes its pictures ready for the card. */
-export function pictured({ map, orm, ...p }: Plain): Shell {
+export function painted({ map, orm, ...p }: Plain): Shell {
   const make = (d: Uint8Array): DataTexture => { const t = new DataTexture(d as any, PAGE, PAGE); t.minFilter = t.magFilter = LinearFilter; t.userData.keep = true; t.needsUpdate = true; return t; }, m = make(map), o = make(orm); m.colorSpace = SRGBColorSpace; return { ...p, maps: [m, m], orm: [o, o] };
 }
 export function plain(c: Cloud, at: Float32Array): Plain {

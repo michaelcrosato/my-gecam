@@ -24,6 +24,9 @@ export class TriMesh {
     return c.mesh;
   }
 
+  /** Has anything come near this shape yet? */
+  static has(g: BufferGeometry): boolean { return !!cache.get(g)?.mesh.made; }
+
   constructor(shape: BufferGeometry);
   constructor(pos: Float32Array, slot: Uint16Array);
   constructor(what: BufferGeometry | Float32Array, slot?: Uint16Array) {

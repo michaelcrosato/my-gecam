@@ -21,6 +21,7 @@ import { rock } from './plants.ts';
 import { pictureMaterial } from './sow.ts';
 import { prop } from './things.ts';
 import { sheetsFor, WEARS } from './crowns.ts';
+import { shapesThere } from './looks.ts';
 import { SPECIES, type Species, YOUNG } from './trees.ts';
 
 /** Is there room for something that needs so many metres? */
@@ -66,16 +67,17 @@ export class Open extends Planter {
     this.wearMap = wear; this.left = o.end; this.toEnd = ends(g, this.root, o.end);
     this.flora.reach = 900; this.flora.home = this.root;
     abide(g, `${name} ${this.root.id}`, this.root, {
-      begin: () => {
-        this.planted = true; const taken = occupied(g, G), free: Free = (x, z, r) => !taken(x, z, r) && !G.covered(x, z, r) && !inAny(this.keep, x, z);
-        // The fence stands a hand behind the end; thicker things keep off it.
-        this.fence(o.fence, trace((x, z) => o.end(x, z) + 0.4, [0, 0]), (o.paths ?? []).map((p) => p.points), free, o.deepest); for (const f of this.later.splice(0)) f((x, z, r) => (r < 0.3 || Math.abs(o.end(x, z) + 0.4) > 0.3 + r * 0.6) && free(x, z, r));
-        this.cast(); this.plant(); misplaced(g, name, o.end);
-      },
+      begin: () => this.sowing(name, o),
       step: (dt) => { this.flora.step(dt); const p = o.hold && ((g as any).made as Map<string, any>)?.get('player'); if (p && !p.vehicle) slow(g, o.hold!(p.position.x, p.position.z)); },
       frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(); },
       end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); },
     });
+  }
+  private *sowing(name: string, o: ConstructorParameters<typeof Open>[2]): Generator<unknown, void, void> {
+    const { g, ground: G } = this; this.planted = true; const taken = occupied(g, G), free: Free = (x, z, r) => !taken(x, z, r) && !G.covered(x, z, r) && !inAny(this.keep, x, z);
+    // The fence stands a hand behind the end; thicker things keep off it.
+    this.fence(o.fence, trace((x, z) => o.end(x, z) + 0.4, [0, 0]), (o.paths ?? []).map((p) => p.points), free, o.deepest); for (const f of this.later.splice(0)) { f((x, z, r) => (r < 0.3 || Math.abs(o.end(x, z) + 0.4) > 0.3 + r * 0.6) && free(x, z, r)); yield; }
+    this.cast(); yield shapesThere(); this.plant(); misplaced(g, name, o.end);
   }
   /** Metres to the right of the nearest lane's middle and outside its edge, at most 4. */
   lane(x: number, z: number): { side: number; edge: number } {

@@ -1,4 +1,4 @@
-import type { Texture } from 'three/webgpu';
+import type { BufferGeometry, Mesh, Object3D, Texture } from 'three/webgpu';
 import { fail, nearest } from './errors.ts';
 import { notices } from './licences.ts';
 
@@ -14,8 +14,8 @@ export interface LibraryItem {
   needs?: string[];
   data?: Record<string, any>;
   bytes: number;
-  /** In a finished game: which of its colour pictures the card needs for the very first picture, as '101', says the packer. */
-  first?: string;
+  /** In a finished game: which of its colour pictures the card needs for the very first picture, as '101', and which of its shapes bodies meet in the first world, says the packer. */
+  first?: string; met?: string;
   licence: string;
   author: string;
   source: string;
@@ -45,6 +45,9 @@ export class Assets {
   constructor(source: AssetSource) { this.source = source; }
 
   static loader(kind: string, fn: Loader): void { Assets.loaders.set(kind, fn); }
+  /** What can be begun as soon as all things a game starts with are there, and will be needed soon after. */
+  static whenAll(fn: (ready: ReadonlyMap<string, unknown>) => void): void { Assets.after.push(fn); }
+  private static after: ((ready: ReadonlyMap<string, unknown>) => void)[] = [];
 
   /** The library entry, or an error that names the closest ids. */
   item(id: string, kind?: string, where = 'library'): LibraryItem {
@@ -88,8 +91,15 @@ export class Assets {
     };
     look(this.ready.get(id)); return [...out];
   }
-  /** Those among them that the card needs for the very first picture, as far as they are unpacked. */
-  firstColours(): Texture[] { return Object.entries(this.source.items).flatMap(([id, it]) => (it.first ? this.colours(id).filter((t, i) => it.first![i] === '1' && t.image) : [])); }
+  /** The shapes of a model, always in the same order. */
+  static shapes(scene: Object3D | undefined): BufferGeometry[] { const out = new Set<BufferGeometry>(); scene?.traverse((o) => { if ((o as Mesh).isMesh) out.add((o as Mesh).geometry); }); return [...out]; }
+  /** What the packer writes down once the first world stands: for every thing `first` and `met`. `card`: does this picture lie there? `body`: has this shape got one? */
+  seen(card: (t: Texture) => boolean, body: (g: BufferGeometry) => boolean): Record<string, Pick<LibraryItem, 'first' | 'met'>> {
+    const bits = (l: boolean[]): string | undefined => (l.includes(true) ? l.map(Number).join('') : undefined);
+    return Object.fromEntries([...this.ready].map(([id, v]) => [id, { first: bits(this.colours(id).map(card)), met: bits(Assets.shapes((v as { scene?: Object3D } | null)?.scene).map(body)) }] as const).filter(([, s]) => s.first ?? s.met));
+  }
+  /** Those colours that the card needs for the very first picture. */
+  firstColours(): Texture[] { return Object.entries(this.source.items).flatMap(([id, it]) => (it.first ? this.colours(id).filter((_, i) => it.first![i] === '1') : [])); }
 
   load(id: string): Promise<unknown> {
     const have = this.pending.get(id);
@@ -107,15 +117,19 @@ export class Assets {
    */
   static hurry = false;
   private static owed = new Set<Promise<unknown>>();
-  /** This still comes, and has to be there before anybody looks. */
-  static owe(p: Promise<unknown>): void { Assets.owed.add(p); p.then(() => Assets.owed.delete(p), () => {}); }
+  /** This still comes, and has to be there before anybody looks. `of`: what it belongs to, for whoever asks `comes`. */
+  static owe(p: Promise<unknown>, of?: object): void { Assets.owed.add(p); p.then(() => Assets.owed.delete(p), () => {}); if (of) Assets.coming.set(of, p); }
+  private static coming = new WeakMap<object, Promise<unknown>>();
+  /** When what belongs to this has come. */
+  static comes(of: object): Promise<unknown> { return Assets.coming.get(of) ?? Promise.resolve(); }
   /** When nothing is owed any more. Says so if something could not be unpacked. */
   static async complete(): Promise<void> { try { while (Assets.owed.size) await Promise.all(Assets.owed); } finally { Assets.owed.clear(); } }
 
   async loadAll(ids: Iterable<string>, progress?: (share: number, of: number) => void): Promise<void> {
-    const list = [...new Set(ids)];
+    // Whatever goes back and forth between here and the helpers begins first: people and other models. People made of blobs keep a helper busy for long: nothing small should have to wait behind them. All the rest goes last.
+    const rank = (id: string): number => { const it = this.source.items[id]; return it?.kind === 'person' ? (it.files.blobs ? 2 : 0) : it?.kind === 'model' ? 1 : 3; }, list = [...new Set(ids)].sort((a, b) => rank(a) - rank(b));
     let done = 0;
-    await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length, list.length))));
+    await Promise.all(list.map((id) => this.load(id).then(() => progress?.(++done / list.length, list.length)))); if (Assets.hurry) for (const fn of Assets.after) fn(this.ready);
   }
 
   /** Licence lines for the credits screen, for everything in the pack that asks to be named. */

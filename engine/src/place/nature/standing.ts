@@ -10,6 +10,7 @@ import { Planter } from './planter.ts';
 import { abide, presence } from './presence.ts';
 import { pictureMaterial } from './sow.ts';
 import { sheetsFor, WEARS } from './crowns.ts';
+import { shapesThere } from './looks.ts';
 import { SPECIES, type Species } from './trees.ts';
 
 export type TreeKind = 'oak' | 'maple' | 'beech' | 'birch' | 'spruce' | 'fir' | 'bush' | 'hedge';
@@ -87,7 +88,7 @@ class Grove extends Planter {
       p.copy(g.world.point(o.at)); if (o.within) { if (Array.isArray(o.at)) p.set(o.at[0], flat ? 0 : (o.at as readonly number[])[1], o.at[flat ? 1 : 2] as number); o.within.updateWorldMatrix(true, false); p.applyMatrix4(o.within.matrixWorld); }
       this.level = flat ? g.world.ground(p.x, p.z).y : p.y; this.put(this.rng.pick(m.ids), p.x, p.z, o.height / m.tall);
     }
-    this.cast(last!, 40); yield; this.plant();
+    this.cast(last!, 40); yield shapesThere(); this.plant();
   }
 }
 

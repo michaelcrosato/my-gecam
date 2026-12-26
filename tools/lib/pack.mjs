@@ -100,7 +100,7 @@ function loader({ index, sums, size, piece, text, page }, screen) {
       await f.here;
       if (!f.data) throw new Error(`gcPack: "${name}" was already taken. Keep the bytes yourself, or read it with bytes(name, true)`);
       const data = f.data; if (!keep) f.data = null; // so that memory is freed when the game is done with it
-      return f.how ? inflate(data) : data;
+      return f.how ? (pack.inflate ?? inflate)(data) : data; // once the game runs it has helpers for that
     },
     async text(name) { return new TextDecoder().decode(await pack.bytes(name)); },
     async blob(name, type = '') { return new Blob([await pack.bytes(name)], { type }); },

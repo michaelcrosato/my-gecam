@@ -11,7 +11,8 @@ import { type Palette, shrink, wrap } from './palette.ts';
 import { drawn } from './presence.ts';
 import { FELLED } from './strips.ts';
 import type { Terrain } from './terrain.ts';
-import { shapeTree, type Tree } from './trees.ts';
+import { lookOf } from './looks.ts';
+import type { Tree } from './trees.ts';
 
 const { Fn, attribute, storage, instanceIndex, positionGeometry, positionPrevious, cameraPosition, cross, normalize, vec2, vec3, vec4, float, int, varying, texture, mix, clamp, asin, floor, smoothstep, transformNormalToView, uv: uvOf } = TSL as any;
 const uv = uvOf();
@@ -46,9 +47,9 @@ struct O { @location(0) c: vec4f, @location(1) n: vec4f }
     const enc = d.createCommandEncoder({ label: 'tree pictures' }), drop: GPUBuffer[] = [], buf = (a: Float32Array<ArrayBuffer> | Uint32Array<ArrayBuffer>, usage: number) => { const b = d.createBuffer({ size: a.byteLength, usage: usage | GPUBufferUsage.COPY_DST }); d.queue.writeBuffer(b, 0, a); drop.push(b); return b; };
     this.frames = new Float32Array(trees.length * 4);
     trees.forEach((t, i) => {
-      const parts = shapeTree(t, 0, bark.layer, leaf.layer), leafy = !t.s.bare && t.sprays.length > 0, low = leafy ? t.sprays.reduce((a, c) => Math.min(a, c.at[1]), 1e9) : 1e9;
+      const parts = { ...lookOf(t, 0, bark.layer, leaf.layer) }, leafy = !t.s.bare && t.sprays.length > 0, low = leafy ? t.sprays.reduce((a, c) => Math.min(a, c.at[1]), 1e9) : 1e9;
       // Bark inside a crown stands in its shade. Nothing else would tell a picture that.
-      if (leafy) { const e = parts.bark.extra, q = parts.bark.position; for (let v = 0; v < q.length / 3; v++) e[v * 4 + 2] *= 1 - 0.62 * Math.min(1, Math.max(0, (q[v * 3 + 1] - low) / (t.height * 0.12))); }
+      if (leafy) { const e = parts.bark.extra.slice(), q = parts.bark.position; parts.bark = Object.assign(new Mold(), parts.bark, { extra: e }); for (let v = 0; v < q.length / 3; v++) e[v * 4 + 2] *= 1 - 0.62 * Math.min(1, Math.max(0, (q[v * 3 + 1] - low) / (t.height * 0.12))); }
       let H = 0, wide = 0.5; // what is really there: sprays reach higher than the trunk
       for (const m of Object.values(parts) as Mold[]) for (let q = 0; q < m.position.length; q += 3) { H = Math.max(H, m.position[q + 1]); wide = Math.max(wide, Math.hypot(m.position[q], m.position[q + 2])); }
       const mid = H * 0.5, half = Math.max(H * 0.52, H * 0.29 + wide * 0.92); wide *= 1.02;

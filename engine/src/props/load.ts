@@ -1,8 +1,9 @@
 import { type BufferGeometry, ClampToEdgeWrapping, Color, type Group, type Material, type Mesh, MeshStandardMaterial, RepeatWrapping, SRGBColorSpace, Texture } from 'three/webgpu';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
-import { aside } from '../core/aside.ts';
+import { aside, type Asked } from '../core/aside.ts';
 import { Assets, type LibraryItem } from '../core/assets.ts';
+import { askBody } from '../light/bvh/shapes.ts';
 import type { Surface } from '../contract.ts';
 
 /** A loaded model: clone it, never change it. */
@@ -16,42 +17,41 @@ const mime = (path: string) => (path.endsWith('.avif') ? 'image/avif' : path.end
 /** Even where the browser unpacks a picture by itself, taking it in keeps the thread that asked for it busy: with hundreds of them a helper should. */
 const far = aside('pictures', () => {
   const unpack = (bytes: ArrayBuffer, type: string): Promise<ImageBitmap> => createImageBitmap(new Blob([bytes], { type }), { colorSpaceConversion: 'none', premultiplyAlpha: 'none', imageOrientation: 'none' });
-  return { unpack, pixels: async (bytes: ArrayBuffer, type: string): Promise<{ data: Uint8Array<ArrayBuffer>; width: number; height: number }> => {
+  /** How much of a picture is there and not cut out: how much light a leaf card or lace curtain stops. */
+  const cover = (im: ImageBitmap): number => {
+    const g = new OffscreenCanvas(32, 32).getContext('2d', { willReadFrequently: true })!; g.drawImage(im, 0, 0, 32, 32); const d = g.getImageData(0, 0, 32, 32).data;
+    let s = 0; for (let i = 3; i < d.length; i += 4) s += d[i] > 110 ? 1 : 0; return Math.max(0.04, s / 1024);
+  };
+  return { unpack, cut: async (bytes: ArrayBuffer, type: string): Promise<{ im: ImageBitmap; cover: number }> => { const im = await unpack(bytes, type); return { im, cover: cover(im) }; }, pixels: async (bytes: ArrayBuffer, type: string): Promise<{ data: Uint8Array<ArrayBuffer>; width: number; height: number }> => {
     const im = await unpack(bytes, type), { width, height } = im, g = new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true })!; g.drawImage(im, 0, 0); im.close(); return { data: new Uint8Array(g.getImageData(0, 0, width, height).data.buffer), width, height };
   } };
 });
 const parcel = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string) => (): [[ArrayBuffer, string], Transferable[]] => { const own = bytes.slice(), b = own instanceof ArrayBuffer ? own : own.buffer; return [[b, type], [b]]; };
-const unpack = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string): Promise<ImageBitmap> => far('unpack', bytes.byteLength, parcel(bytes, type)).result;
+/** While a game starts nobody waits for a picture, but for many other things. */
+const unpack = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string): Asked<ImageBitmap> => far('unpack', bytes.byteLength, parcel(bytes, type), Assets.hurry);
 /** A picture as numbers, RGBA. */
 export const pixels = (bytes: Uint8Array<ArrayBuffer>, path: string): Promise<{ data: Uint8Array<ArrayBuffer>; width: number; height: number }> => far('pixels', bytes.byteLength, parcel(bytes, mime(path))).result;
-export async function image(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<ImageBitmap> { return unpack(bytes, mime(path)); }
-const coming = new WeakMap<object, Promise<ImageBitmap>>();
-/** The picture of a texture as soon as it is unpacked: whoever builds with its pixels asks here. */
-export async function pictured(t: Texture): Promise<ImageBitmap> { return coming.get(t.source) ?? (t.image as ImageBitmap); }
+export async function image(bytes: Uint8Array<ArrayBuffer>, path: string): Promise<ImageBitmap> { return far('unpack', bytes.byteLength, parcel(bytes, mime(path))).result; }
+/** What the pictures of cut-outs cover, by the picture. */
+const covers = new WeakMap<ImageBitmap, number>();
+const cutOut = (bytes: ArrayBuffer | Uint8Array<ArrayBuffer>, type: string): Asked<ImageBitmap> => { const a = far('cut', bytes.byteLength, parcel(bytes, type)); return { ...a, result: a.result.then(({ im, cover }) => { covers.set(im, cover); return im; }) }; };
+const coverOf = (t: Texture | null | undefined): number => covers.get(t?.image as ImageBitmap) ?? 0.5;
+const coming = new WeakMap<object, Asked<ImageBitmap>>();
+/** The picture of a texture as soon as it can be unpacked: whoever builds with its pixels asks here. */
+export async function pictured(t: Texture): Promise<ImageBitmap> { const a = coming.get(t.source); a?.now(); return a ? a.result : (t.image as ImageBitmap); }
 /** Gives a texture its picture. While a game starts nobody waits for that: it comes while the world is being built (`Assets.complete`). */
-async function fill(t: Texture, p: Promise<ImageBitmap>): Promise<void> {
-  coming.set(t.source, p); const there = p.then((im) => { t.image = im; t.needsUpdate = true; coming.delete(t.source); }); if (Assets.hurry) Assets.owe(there); else await there;
+async function fill(t: Texture, a: Asked<ImageBitmap>): Promise<void> {
+  coming.set(t.source, a); const there = a.result.then((im) => { t.image = im; t.needsUpdate = true; coming.delete(t.source); }); if (Assets.hurry) Assets.owe(there, t.source); else await there;
 }
-export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: { srgb?: boolean; tile?: boolean } = {}): Promise<Texture> {
+export async function texture(bytes: Uint8Array<ArrayBuffer>, path: string, o: { srgb?: boolean; tile?: boolean; cut?: boolean } = {}): Promise<Texture> {
   const t = new Texture();
   t.flipY = false;
   t.wrapS = t.wrapT = o.tile ? RepeatWrapping : ClampToEdgeWrapping;
   t.anisotropy = 8;
   if (o.srgb) t.colorSpace = SRGBColorSpace;
   t.userData.keep = true;
-  await fill(t, image(bytes, path));
+  await fill(t, (o.cut ? cutOut : unpack)(bytes, mime(path)));
   return t;
-}
-/** Average alpha of a picture: how much light a leaf card or lace curtain stops. */
-export function coverOf(t: Texture | null | undefined): number {
-  const im = t?.image as ImageBitmap | undefined;
-  if (!im || typeof OffscreenCanvas === 'undefined') return 0.5;
-  const c = new OffscreenCanvas(32, 32), g = c.getContext('2d', { willReadFrequently: true })!;
-  g.drawImage(im, 0, 0, 32, 32);
-  const d = g.getImageData(0, 0, 32, 32).data;
-  let s = 0;
-  for (let i = 3; i < d.length; i += 4) s += d[i] > 110 ? 1 : 0;
-  return Math.max(0.04, s / 1024);
 }
 
 /**
@@ -62,7 +62,7 @@ export function reader(): GLTFLoader {
   return new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).register((parser: any) => {
     const { materials = [], textures = [] } = parser.json, usual = parser.loadImageSource.bind(parser), cut = new Set(materials.filter((m: any) => (m.alphaMode ?? 'OPAQUE') !== 'OPAQUE').map((m: any) => { const t = textures[m.pbrMetallicRoughness?.baseColorTexture?.index]; return t?.extensions?.EXT_texture_avif?.source ?? t?.extensions?.EXT_texture_webp?.source ?? t?.source; }));
     parser.loadImageSource = (source: number) => usual(source, { isKTX2Loader: true, parse: (bytes: ArrayBuffer, done: (t: Texture) => void, failed: (e: unknown) => void) => { // the one way on which it hands over bytes
-      const t = new Texture(), p = unpack(bytes, parser.json.images[source].mimeType); fill(t, p).then(() => (cut.has(source) ? p : null)).then(() => done(t), failed);
+      const t = new Texture(), p = (cut.has(source) ? cutOut : unpack)(bytes, parser.json.images[source].mimeType); fill(t, p).then(() => (cut.has(source) ? p.result : null)).then(() => done(t), failed);
     } });
     return { name: 'gecam_pictures' };
   });
@@ -96,11 +96,12 @@ export function registerLoaders(): void {
   // data.surfaces: { materialName or '*': Surface } says how its materials treat light (lampshade, curtain, mirror, ...).
   Assets.loader('model', async (item, get): Promise<Prefab> => {
     const scene = await glb(await get('model')), special = item.data?.surfaces as Record<string, object> | undefined;
+    if (item.met) Assets.shapes(scene).forEach((g, i) => { if (item.met![i] === '1') askBody(g); }); // the first world stands bodies on them as soon as it has them
     if (special) scene.traverse((o) => { const m = o as Mesh; if (m.isMesh) for (const x of Array.isArray(m.material) ? m.material : [m.material]) { const s = special[x.name] ?? special['*']; if (s) x.userData.surface = { ...x.userData.surface, ...s }; } });
     return { item, scene, size: item.data?.size ?? [1, 1, 1], ground: item.data?.surface };
   });
   Assets.loader('material', async (item, get): Promise<Tile> => {
-    const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { srgb: k === 'color', tile: true }) : null)));
+    const f = item.files, [color, normal, orm] = await Promise.all((['color', 'normal', 'orm'] as const).map(async (k) => (f[k] ? texture(await get(k), f[k], { srgb: k === 'color', tile: true, cut: k === 'color' && !!item.data?.cut }) : null)));
     const m = new MeshStandardMaterial({ map: color, normalMap: normal, roughnessMap: orm, metalnessMap: item.data?.metal ? orm : null, roughness: orm ? 1 : item.data?.rough ?? 0.85, metalness: item.data?.metal ? 1 : 0, color: new Color(item.data?.tint ?? 0xffffff) });
     if (item.data?.normalScale) m.normalScale.setScalar(item.data.normalScale);
     m.userData.ground = item.data?.surface;

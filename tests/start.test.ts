@@ -45,7 +45,7 @@ class Helper {
     if (Helper.how === 'refused') throw new DOMException('not in this page', 'SecurityError'); Helper.made++; const { how } = Helper, self = this.inside, text = decodeURIComponent(url.slice(url.indexOf(',') + 1));
     if (how === 'silent') return; if (how === 'dying') { setTimeout(() => this.onerror?.({ preventDefault() {} }), 20); return; }
     self.postMessage = (data: any, move: Transferable[] = []) => { const d = structuredClone(data, { transfer: move }); setTimeout(() => { if (!this.gone) this.onmessage?.({ data: d }); }); };
-    new Function('self', 'postMessage', `${text};self.onmessage=onmessage`.replace('onmessage=async', 'const onmessage=async'))(self, self.postMessage);
+    new Function('self', 'postMessage', `${text};self.onmessage=onmessage`.replace('onmessage=(', 'const onmessage=('))(self, self.postMessage);
   }
   postMessage(data: any, move: Transferable[]): void { Helper.jobs++; const d = structuredClone(data, { transfer: move }); setTimeout(() => { if (!this.gone) this.inside.onmessage?.({ data: d }); }, 1); }
   terminate(): void { this.gone = true; }
@@ -76,6 +76,19 @@ describe('work beside the page', () => {
     const text = await textOf(path.join(root, 'engine/src/people/unpack.ts'), true), kit = new Function(`${text};return KIT`)() as { unpack: typeof unpack }, flat = (v: any): unknown => (ArrayBuffer.isView(v) ? `${v.constructor.name} ${v.byteLength} ${createHash('md5').update(bytes(v)).digest('hex')}` : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, flat(x)])) : v);
     const far = await kit.unpack(file(), 'x'), here = await unpack(file(), 'x'); assert.deepEqual(flat(far), flat(here)); assert.ok(far.body.cloud.words.length > 1e5 && far.inside.map.length > 1e4); assert.ok(text.length < 60000, `${text.length} letters: something came along that helpers have no use for`);
     await assert.rejects(kit.unpack(file().slice(0, 5000), 'x'), /the blobs of "x".*copy it again/s);
+    // The body that rays meet, cut and fitted to his poses: here to two of them, with every joint a little out of place.
+    const { fitCore, fitted } = await import('../engine/src/people/load.ts'), S = here.inside.shape, moved = (a: number) => Float32Array.from({ length: 80 * 16 }, (_, i) => (i % 16 % 5 === 0 ? 1 : 0) + Math.sin(i * a) * 0.02), args = [S, moved(0), [[moved(1.3), moved(2.1)], [moved(0.7), moved(3.3)]], Array.from({ length: 80 }, (_, i) => i % 17)] as unknown as Parameters<typeof fitted>;
+    assert.deepEqual(flat((new Function(`const __name = (f) => f; return (${fitCore})()`)() as ReturnType<typeof fitCore>).fitted(...args)), flat(fitted(...args)));
+  });
+  test('trees are the same, grown and shaped by a helper from what the packer has written down', async () => {
+    const { textOf } = await import('../tools/lib/bundle.mjs'), { shaped } = await import('../engine/src/place/nature/shaped.ts'), { shapeTree, SPECIES, YOUNG, grow } = await import('../engine/src/place/nature/trees.ts'), { looksOf, lookOf, shapesThere, tree } = await import('../engine/src/place/nature/looks.ts');
+    const kit = new Function(`${await textOf(path.join(import.meta.dirname, '../engine/src/place/nature/shaped.ts'), true)};return KIT`)() as { shaped: typeof shaped }, layer = (id: string) => id.length % 5, plain = (l: Record<string, any>) => Object.fromEntries(Object.entries(l).map(([n, m]) => [n, [m.position, m.normal, m.uv, m.extra, m.index].map((a) => Array.from(a as number[]))]));
+    const ways = [['grow', SPECIES.spruce, 7], ['grow', YOUNG.brush, 3], ['openTree', 'oak', { ...SPECIES.oak, h: [12, 12] }, 12, 5, { foliage: ['oak'], full: 1 }], ['bush', 41, { foliage: ['birch'], height: 1.3, wide: 0.8 }]] as unknown as Parameters<typeof tree>[];
+    for (const by of ways) {
+      const t = tree(...by), sheet = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, layer(id)])), far = kit.shaped(by, [0, 1, 2], sheet([t.s.bark]), sheet(t.sprays.map((c) => c.layer))); far.forEach((l, k) => assert.deepEqual(plain(l), plain(shapeTree(t, k as 0, layer, layer)), `${by[0]} ${k}`));
+      const [first, second] = looksOf(t, [0, 1], layer, layer), now = first(); await shapesThere(); assert.deepEqual(plain(now), plain(far[0])); assert.deepEqual(plain(second()), plain(far[1])); assert.deepEqual(plain(lookOf(t, 0, layer, layer)), plain(far[0]));
+    }
+    assert.deepEqual(plain(lookOf(grow(SPECIES.spruce as any, 7), 0, layer, layer)), plain(kit.shaped(ways[0], [0], { [SPECIES.spruce.bark]: layer(SPECIES.spruce.bark) }, Object.fromEntries(SPECIES.spruce.leaf.map((id) => [id, layer(id)])))[0]), 'a tree nobody asked for');
   });
   test('slices give back what the work gives back, in its order, and let others in between', async () => {
     const list: number[] = []; function* work(): Generator<unknown, string, void> { for (let i = 0; i < 6; i++) { const t = performance.now(); while (performance.now() - t < 25); list.push(i); yield; } return 'done'; }
