@@ -27,6 +27,8 @@ export class Easy {
   wall = 0; hush = 0;
   /** Let go, the wings come level. Else a turn of more than 16 degrees goes on until somebody ends it. */
   levels = false;
+  /** It brings whoever closes the throttle before a strip down to it. Else finding the line and the way down are his; only the last metres stay soft. */
+  lands = true;
   /** The strip it rolls on: let go it keeps to the middle. And how hard the feet brake after a landing, 0..1. */
   lane: Runway | null = null; toes = 0;
   private x = 0; private y = 0; private pause = 0; private kept = false; private heading = 0;
@@ -54,7 +56,7 @@ export class Easy {
     }
     // --- is this a landing? Near the line of a strip and slowing down, or slow with flaps out, wherever that is.
     // With the flaps out more power is only more power, up to nine tenths: who drags it in low has not changed his mind.
-    let best: Runway | null = null, least = 1e9; if (st.throttle < (this.sure > 0.5 && f.surfaces.flaps > 0.25 ? 0.9 : 0.62) && f.wheelsDown && !this.taking) for (const s of strips) {
+    let best: Runway | null = null, least = 1e9; if (this.lands && st.throttle < (this.sure > 0.5 && f.surfaces.flaps > 0.25 ? 0.9 : 0.62) && f.wheelsDown && !this.taking) for (const s of strips) {
       const along = (p.x - s.ax) * s.dx + (p.z - s.az) * s.dz, side = -(p.x - s.ax) * s.dz + (p.z - s.az) * s.dx, off = Math.abs(wrap(Math.atan2(s.dx, -s.dz) - track)), out = -along, far = Math.hypot(p.x - s.ax, p.z - s.az), to = Math.abs(wrap(Math.atan2(s.ax - p.x, -(s.az - p.z)) - track));
       // On its line, or on the way to where it begins.
       if (!(out < 1900 && along < s.length * 0.8 && Math.abs(side) < 45 + Math.max(0, out) * 0.3 && off < (out > 250 ? 1 : 0.55)) && !(far < 1900 && far > 150 && out > 100 && to < 0.6 && off < 1.5)) continue; const c = Math.abs(side) + off * 200 + far * 0.05; if (c < least) { least = c; best = s; }
