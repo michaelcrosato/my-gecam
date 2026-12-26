@@ -7,6 +7,8 @@ type All = Record<string, Challenge<any>>;
 type XZ = [number, number];
 /** How bright the lamp on the camera is in the evening: at 1 every trunk he passes is a white wall. */
 export const LAMP = 0.65;
+/** How many people watch when the report begins. */
+export const START = 320;
 const flat = (a: THREE.Vector3, b: THREE.Vector3) => Math.hypot(a.x - b.x, a.z - b.z);
 
 /** Stands where the line from the lens to him goes through: the lens looks north, so east is on the right. */
@@ -28,7 +30,7 @@ export const moments: All = {
     set(g, s) {
       s.open([0, -15], 180, { clock: '14:20' }); g.cam.cut(() => g.cam.tripod([0.5, -11.7], s.dale)); s.foot.object.visible = false;
       const way = g.rng.chance(0.5) ? 1 : -1, first = g.rng.chance(0.5), z = -24.5; if (first) s.norm.position.copy(g.world.point([-13 * way, z + 1.5]));
-      told(g, 'Bigfoot walks past behind you. {decoy} shouts.', 7);
+      told(g, 'Bigfoot walks past behind you. Press {decoy} when he does.', 7);
       g.run(function* () {
         yield 0.4; s.dale.say("Today? No. It's very quiet today."); if (first) { g.run(() => passes(g, s.norm, [-13 * way, z + 1.5], [15 * way, z + 1], 3.2)); yield g.rng.range(3.4, 4.4); } else yield g.rng.range(1.6, 3.2);
         s.walks = true; g.run(function* () { yield () => s.called; s.foot.lookAt(g.cam.position.clone()); s.foot.act('wave'); yield 0.35; g.cam.zoom(2.4); });
@@ -59,7 +61,7 @@ export const moments: All = {
     kind: 'moment', seconds: 10, verb: 'sneak', goal: 'Make them look away, then press the wooden foot', label: 'per cent of a footprint', target: 100, args: { scene: 'foot' },
     set(g, s) {
       s.foot.object.visible = false; s.mud([-5.5, -23.6]); s.open([-4.9, -22.6], 330, { distance: 3.4, clock: '14:20' });
-      told(g, '{decoy} makes them look away. Then hold {interact}.', 6);
+      told(g, 'Press {decoy} and they look away. Then hold {interact}.', 6);
     },
     watch: (_g, s) => ({ score: Math.floor(s.print * 100), lost: s.strikes > 0 }),
     autopilot(g, s, pad) { if (g.time < 0.6) return; if (s.trust > 0.9) return void pad.press('decoy'); if (s.print < 1 ? s.lost > 0.15 || s.stamping.size : s.seen && s.score > 0.3 && g.time > 7) pad.set('interact', true); },      // and then he finds it, on the title
@@ -96,7 +98,7 @@ export const moments: All = {
       const { norm, dale } = s, side = g.rng.chance(0.5) ? 1 : -1, at: XZ = [-0.95 * side, -12.4], from: XZ = [3.2 * side, -28.6];
       for (const [x, z, f] of [[-3.2, -19.2, 20], [-3.6, -17.9, 100], [-4.6, -18.9, 60]] as const) g.props.add('hay_bale', { at: [x * side, z], facing: f });
       s.foot.object.visible = false; s.open(from, 180, { clock: '14:40' }); norm.stop(); norm.position.copy(g.world.point(at)); norm.heading = 180; g.cam.cut(() => g.cam.tripod([0, -9.5], [0.15 * side, 1.15, -20])); norm.lookAt([0, 1.5, -9.5]);
-      s.far = flat(dale.position, norm.position); s.hamIndex = 0; told(g, 'They film Norm. Run into his picture and wave: {ham}', 6);
+      s.far = flat(dale.position, norm.position); s.hamIndex = 0; told(g, 'They film Norm. Run into his picture and press {ham}.', 6);
       g.run(function* () { yield 0.5; yield norm.say("I've seen strange things in this yard. Most of them were Dale."); yield 0.6; yield norm.say("Dale is my best customer. He's never bought anything."); });
     },
     watch(g, s) { const near = flat(s.dale.position, s.norm.position); if (s.joked && s.sees.get(s.dale) && near < 4.4) return 16; return Math.max(0, Math.min(15, Math.floor(((s.far - near) / (s.far - 2)) * 15))); },
@@ -137,14 +139,14 @@ export const moments: All = {
   },
   'more-viewers': {
     kind: 'short', seconds: 120, most: true, verb: 'score', goal: 'Win as many new viewers as you can in two minutes', label: 'new viewers', target: 120, args: { act: '1' },
-    watch: (_g, s) => Math.max(0, Math.round(s.viewers - 320)),
+    watch: (_g, s) => Math.max(0, Math.round(s.viewers - START)),
   },
   'three-traps': {
-    kind: 'medium', verb: 'build', goal: 'Carry the three baits to the three hollows in the wood', label: 'traps', target: 3, args: { act: '2' }, from: { act: 2, proof: 36, viewers: 360, trust: 1, strikes: 0 },
+    kind: 'medium', verb: 'build', goal: 'Carry the three baits to the three hollows in the wood', label: 'traps', target: 3, skip: 0.5, args: { act: '2' }, from: { act: 2, proof: 36, viewers: 360, trust: 1, strikes: 0 },
     watch: (_g, s) => Math.min(3, s.told),
   },
   'the-evening': {
-    kind: 'medium', verb: 'find', goal: 'Look into every noise, and find the eleven gnomes', label: 'discoveries', target: 4, args: { act: '3' }, from: { act: 3, proof: 82, viewers: 420, trust: 1, strikes: 0 },
+    kind: 'medium', verb: 'find', goal: 'Look into every noise, and find the eleven gnomes', label: 'discoveries', target: 4, skip: 0.5, args: { act: '3' }, from: { act: 3, proof: 82, viewers: 420, trust: 1, strikes: 0 },
     watch: (_g, s) => (s.ring ? 4 : Math.min(3, s.checked)),
   },
   'the-report': {
