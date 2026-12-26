@@ -107,6 +107,10 @@ describe('in the picture', { timeout: 900000 }, () => {
     seen.length = 0; await S(h, "ui.tell('Slowly does it', { seconds: 6 })"); await watch(1); await S(h, "ui.goal('Run')"); await watch(6); assert.deepEqual(seen.map((s) => s[0]).slice(0, 3), ['Slowly does it', 'Run', 'Slowly does it']);
     await h.close();
   });
+  test('who has had the goal before his eyes, as in the countdown of a round, gets the tip at once', async () => {
+    const h = await open(), LONG = 'The engine has quit. Glide her onto the beach strip', first = async (known: boolean): Promise<string> => { await S(h, `(hud.hush(), ui.goal(null), ui.goal('${LONG}'), hud.known = ${known}, ui.tell('Over to the strip', { seconds: 9 }))`); const { time } = await up(h); await h.ahead(time + 1); await written(h); return (await up(h)).lines[0]?.[1]; };
+    await start(h); assert.equal(await first(false), LONG, 'a new goal has its time'); assert.equal(await first(true), 'Over to the strip', 'he reads the goal a second time and waits for what to do'); await h.close();
+  });
   test('a tip or a goal that finds no place as a whole is not waited for: it comes in pieces, all of it, and then the next has its turn', async () => {
     const h = await open('tv'); await S(h, "s.settings.set('picture', 'old')"); await start(h); await h.eval(() => { const g = globalThis as any, { told } = g.__gecamSession.run.ui.hud, paint = told.paint.bind(told); g.__read = []; told.paint = (w: any, hand: any, laid: any, l: any) => { const t = laid.rows.flatMap((r: any) => r.bits.map((b: any) => b.bit.word ?? `{${b.bit.label}}`)).join(' '); if (g.__read.at(-1) !== t) g.__read.push(t); return paint(w, hand, laid, l); }; });
     const LONG = 'Keep the lamp off while it is near and wait until you hear it go down to the water again, then walk along the fence to the shed and take the second reel from the shelf behind the door.', read = () => h.eval(() => (globalThis as any).__read) as Promise<string[]>;

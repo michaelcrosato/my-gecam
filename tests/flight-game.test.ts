@@ -1,7 +1,7 @@
 // Aircraft as a game meets them: parked, taken over, walked into, sent off from any strip. Each test was once a fault somebody found in a game.
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { DoubleSide, Group, type InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, type NodeMaterial, type Object3D, Quaternion, Raycaster, Vector3 } from 'three/webgpu';
+import { DoubleSide, Group, type InstancedMesh, Matrix4, type Mesh, MeshBasicMaterial, MeshStandardMaterial, type NodeMaterial, type Object3D, Quaternion, Raycaster, Vector3 } from 'three/webgpu';
 import { FarFires } from '../engine/src/action/farfire.ts';
 import { wayOut } from '../engine/src/vehicles/flight-pilot.ts';
 import { Cam } from '../engine/src/camera/index.ts';
@@ -9,6 +9,7 @@ import { MODELS } from '../engine/src/camera/models.ts';
 import { Markers } from '../engine/src/place/nature/markers.ts';
 import { autoland } from '../engine/src/vehicles/flight-bot.ts';
 import { type Arm, type Bar, Hands, lay } from '../engine/src/vehicles/flight-hands.ts';
+import { arrow, Panel } from '../engine/src/vehicles/panel.ts';
 import { add, airfield, TYPES } from './flight-lab.ts';
 import { floor } from './vehicles-lab.ts';
 
@@ -25,6 +26,27 @@ describe('getting in', () => {
   });
   test('an engine a game has switched off stays off when the player gets in', () => { const g = airfield(); floor(g); const a = add(g, 'bush_plane', { at: [0, 0] }); a.engine.on = false; fly(g, a); g.tick(120); assert.ok(!a.engine.on); });
   test('a parked aircraft that is sent somewhere takes off', () => { const g = airfield(); floor(g); const a = add(g, 'trainer', { at: [0, 0], parked: true }); a.flyTo([0, -5000], { height: 300 }); g.tick(60 * 60); assert.ok(a.height > 60, `${a.height.toFixed(0)} m up after a minute`); });
+});
+
+describe('the needle of the radio compass', () => {
+  test('is an arrow: one sees which end points, on a phone too', () => {
+    const p = arrow(1).getAttribute('position'), wide = (from: number, to: number) => Math.max(0, ...Array.from({ length: p.count }, (_, i) => (p.getY(i) >= from && p.getY(i) <= to ? Math.abs(p.getX(i)) : 0))), far = (s: number) => Math.max(...Array.from({ length: p.count }, (_, i) => p.getY(i) * s));
+    assert.ok(wide(0.1, 0.6) > wide(-1, 0) * 4, `head ${wide(0.1, 0.6)}, tail ${wide(-1, 0)}`); assert.ok(far(1) > far(-1) * 1.4, 'the head has to be the longer side'); assert.ok(far(1) < 1, 'it scrapes along the rim');
+  });
+});
+
+describe('the dials', () => {
+  test('what moves on them has nothing closer than a millimetre and a half behind it: far out in a large country the card rounds the place of each thing by half of one, and it would sink into the face', () => {
+    const m = new MeshStandardMaterial(), glass = new MeshStandardMaterial(), ids = ['speed', 'altitude', 'climb', 'heading', 'beacon', 'fuel', 'manifold', 'clock'] as const;
+    const panel = new Panel({ units: 'mph', redline: 2700, marks: { flapsLow: 20, flapsHigh: 45, stall: 22, caution: 60, never: 75, approach: 33 }, slots: ids.map((id, i) => [id, i * 0.12, 0, 0.09]) }, { metal: m, dark: m, glass }); panel.object.updateMatrixWorld(true);
+    const ray = new Raycaster(), into = new Vector3(0, 0, -1), own = (o: Object3D): Object3D => { while (o.parent && o.parent !== panel.object) o = o.parent; return o; }, close = new Set<string>(); let seen = 0;
+    for (const [i, id] of ids.entries()) for (let k = 0; k < 400; k++) {
+      const a = k * 2.399963, r = 0.041 * Math.sqrt(k / 400); ray.set(new Vector3(i * 0.12 + Math.cos(a) * r, Math.sin(a) * r, 0.05), into);
+      const [front, back] = ray.intersectObject(panel.object, true).filter((h) => h.object.visible && (h.object as Mesh).material !== glass); if (!front || !back || own(front.object) === own(back.object)) continue;
+      seen++; const gap = back.distance - front.distance; if (gap < 0.0015) close.add(`${id}: ${(gap * 1000).toFixed(1)} mm`);
+    }
+    assert.ok(seen > 200, `only ${seen} places looked at`); assert.deepEqual([...close], []);
+  });
 });
 
 describe('knowing the country', () => {

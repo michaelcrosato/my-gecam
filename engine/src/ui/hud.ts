@@ -284,9 +284,11 @@ export class Hud {
   /** What to do next, in the game's own language: it is compared and timed by that, and shown in the player's. */
   goal(text: string | null): void {
     if (text === this.aim) return;
-    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0;
+    this.aims = text; this.goalLeft = text ? 5 + text.length * 0.06 : 0; this.known = false;
     this.goalEl.className = `goal${text ? ' on' : ''}`; if (text) this.word(this.goalEl, 'goal', text); this.dirty = true; this.came ||= !!text;
   }
+  /** Whoever plays has had the goal before his eyes for a while, as in a countdown: a tip that waits need not wait until he has read it. */
+  known = false;
   /** Takes away whatever messages are up. */
   hush(): void { for (const m of this.messages) m.close(); if (this.messages.length) this.dirty = true; this.messages = []; }
   /** `who`: whom of several who share this screen it is for. Then it has his name and his colour, and names the buttons he has in his hands. */
@@ -407,7 +409,7 @@ export class Hud {
         // what comes after it; alone it goes on waiting, for whatever fills the picture may be gone in a while.
         if ((this.lost += dt) > (this.cut > 1 ? 1 : PATIENCE + 1)) { this.lost = 0; if (this.cut < Math.min(PIECES, Math.floor(readIn(text) / MORSEL))) { this.piece = Math.floor((this.piece * (this.cut + 1)) / this.cut); this.cut++; this.seen = 0; this.dirty = true; } else { if (!this.given) this.homeless = text.trim(); this.given = true; if (waits) over(); else this.entire(); } }
       } else {
-        this.lost = 0; this.seen += dt; const read = readIn(text) / this.cut + (this.cut > 1 ? 0.5 : 0), left = goal ? this.goalLeft : m!.left;
+        this.lost = 0; this.seen += dt; const read = goal && this.known && this.cut < 2 ? 0.5 : readIn(text) / this.cut + (this.cut > 1 ? 0.5 : 0), left = goal ? this.goalLeft : m!.left;
         if (this.cut > 1) { if (this.seen > (waits ? read : Math.max(read, left / this.cut))) { this.seen = 0; this.dirty = true; if (++this.piece >= this.cut) over(); } }
         else if ((waits && this.seen > read) || (goal ? (this.goalLeft -= dt) : (m!.left -= dt)) <= 0) over();
       }

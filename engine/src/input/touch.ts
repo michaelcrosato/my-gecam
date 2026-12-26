@@ -226,6 +226,7 @@ export const TOUCH_CSS = `
 .touching{touch-action:none;overscroll-behavior:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent;overflow:hidden}
 .touch{position:absolute;inset:0;z-index:10;visibility:hidden;color:#eceae3;font:600 10.5px/1 system-ui,sans-serif}
 .touch.on{visibility:visible}.touch.resting{opacity:.25}
+.touch.still :is(.touch-stick,.rocker,.touch-button:not(.small)){visibility:hidden}
 .touch.mirrored,.touch.mirrored :is(.touch-button,.touch-offer,.rocker){scale:-1 1}
 .touch-probe{position:absolute;visibility:hidden;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
 .touch-body{position:absolute;left:0;right:0;bottom:0}
