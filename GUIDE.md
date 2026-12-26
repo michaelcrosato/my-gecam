@@ -53,7 +53,7 @@ export default game({
   // faces: 'shown',                   // the tape hides faces, as television did with people it had not asked: 'blocks' by itself, or 'soft' 'dot' 'bar'. A report shows them
   date: '1994-10-21 23:10',            // clock on the tape; decides sun, moon and season (where: [latitude, longitude] says for which place)
   weather: 'hazy',                     // clear hazy broken overcast rain storm snow fog
-  controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch
+  controls: 'walk',                    // walk shooter drive fly camera: finished controls for pad, keyboard + mouse and touch. none: only watched
   help: ['Find the three reels.', 'It hears you run, and it sees your light.', 'When it comes: light out, step aside, keep low, wait.'],
   hub: { about: 'Three reels in a wood at night, and something that hears you.' },   // friends play it side by side on 52in1.com and see each other as ghosts: that is all it takes
   words: {                             // for whoever translates it one day: tone, who talks to whom, jokes explained; the game itself stays in English
@@ -168,7 +168,7 @@ Whoever films is a person: they come late, close in on who talks, swing over to 
 2. **Put something close to the lens**: a door frame, a shoulder, a dashboard, branches.
 3. **Nothing new, clean, straight or empty.** Real rooms are full, real streets are dirty.
 4. **People pass for real, and they stay the hardest test.** The tape hides the faces of those nobody has asked (police, a chase, found footage): stance, clothes, hands and voice say who they are. Show them where people
-   would have agreed: `faces: 'shown'` for a report or an interview, `signed: true` for the one who tells his story. Whoever `find` calls made from photographs holds up near. Keep them busy: holding, looking at, talking to, partly out of frame.
+   would have agreed: `faces: 'shown', captions: false` for a report or an interview, `signed: true` for the one who tells his story. Whoever `find` calls made from photographs holds up near. Keep them busy: holding, looking at, talking to, partly out of frame.
 5. **Less is more frightening, and more believable.** What is heard, or half seen, beats what is shown.
 
 ## Making it a game
