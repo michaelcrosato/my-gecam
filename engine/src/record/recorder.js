@@ -97,7 +97,7 @@ export class Recorder {
     this.pipeline = device.createComputePipeline({ label: 'recorder', layout: 'auto', compute: { module: device.createShaderModule({ label: 'recorder', code: SHADER }), entryPoint: 'main' } });
     this.uniform = device.createBuffer({ size: 32, usage: GPUBufferUsage.UNIFORM | GPUBufferUsage.COPY_DST }); device.queue.writeBuffer(this.uniform, 0, new Uint32Array([width, height, this.stride, y / 4, (y + c) / 4, 0])); this.#part(1, 1);
     this.planes = device.createBuffer({ label: 'recorder i420', size: this.size, usage: GPUBufferUsage.STORAGE | GPUBufferUsage.COPY_SRC }); this.sampler = device.createSampler({ magFilter: 'linear', minFilter: 'linear' });
-    this.free = []; this.made = 0;
+    this.free = []; this.all = [];
   }
   /** How much of the picture is in the video, across and down, from its middle. */
   #part(x, y) { this.device.queue.writeBuffer(this.uniform, 24, new Float32Array([x, y])); this.part = [x, y]; }
@@ -105,8 +105,8 @@ export class Recorder {
   // is a frame left out. The game itself never waits.
   #buffer() {
     if (this.free.length) return this.free.pop();
-    if (this.made >= 40) return null;
-    return this.device.createBuffer({ label: `recorder read ${this.made++}`, size: this.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST });
+    if (this.all.length >= 40) return null;
+    const b = this.device.createBuffer({ label: `recorder read ${this.all.length}`, size: this.size, usage: GPUBufferUsage.MAP_READ | GPUBufferUsage.COPY_DST }); this.all.push(b); return b;
   }
   #encoders() {
     const fail = (e) => { this.failed = e; this.onError(e); };
@@ -192,11 +192,11 @@ export class Recorder {
     const key = time - (this.lastKey ?? -9) >= 2; if (key) this.lastKey = time;
     const asked = performance.now();
     buffer.mapAsync(GPUMapMode.READ).then(() => {
-      if (this.closed || this.failed) return;
+      if (this.given || this.failed) return;
       this.stats.readMs = Math.max(this.stats.readMs ?? 0, performance.now() - asked);
       const f = new VideoFrame(buffer.getMappedRange(), { format: 'I420', codedWidth: this.width, codedHeight: this.height, timestamp: Math.round(time * 1e6), duration: Math.round(1e6 / this.fps), layout: this.layout, colorSpace: COLOR });
       this.video.encode(f, { keyFrame: key }); f.close(); buffer.unmap(); this.free.push(buffer);
-    }, (e) => { if (!this.closed) this.onError(e); });
+    }, (e) => { if (!this.given) this.onError(e); });
     return true;
   }
   /** Seconds that can be saved now. */
@@ -216,6 +216,6 @@ export class Recorder {
   async flush() { await this.device.queue.onSubmittedWorkDone(); await new Promise((r) => setTimeout(r)); await this.video.flush(); await this.audio?.flush(); }
   /** No more pictures come. The encoders and everything on the card are given back once the last one is in; what is kept can still be saved, until close(). */
   async end() { if (this.ended || this.closed) return; this.ended = true; try { await this.flush(); } catch { /* it had failed already */ } this.#give(); }
-  #give() { if (this.given) return; this.given = true; try { this.node?.disconnect(this.tap); } catch {} this.tap?.port.postMessage(0); for (const e of [this.video, this.audio]) if (e && e.state !== 'closed') e.close(); for (const b of this.free) b.destroy(); this.planes.destroy(); this.uniform.destroy(); this.copy?.destroy(); }
+  #give() { if (this.given) return; this.given = true; try { this.node?.disconnect(this.tap); } catch {} this.tap?.port.postMessage(0); for (const e of [this.video, this.audio]) if (e && e.state !== 'closed') e.close(); for (const b of this.all) b.destroy(); this.planes.destroy(); this.uniform.destroy(); this.copy?.destroy(); }
   close() { if (this.closed) return; this.closed = true; this.#give(); this.disk?.close(); this.segments = []; this.open = null; }
 }

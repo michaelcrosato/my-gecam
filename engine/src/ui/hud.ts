@@ -99,7 +99,7 @@ export class Hud {
   whole = true;
   /** The measure of what is written on the picture: whoever writes sets it. */
   get on(): Space { return this.space; }
-  set on(s: Space) { this.space = s; this.dirty = true; this.size(); }
+  set on(s: Space) { this.space = s; this.spot = null; this.dirty = true; this.size(); }
   private space = STANDARD;
   /** The goal as it stands; the pause screen shows it again. */
   aim: string | null = null;
