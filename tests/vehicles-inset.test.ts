@@ -37,7 +37,7 @@ test('a second picture comes up when its camera has seen the place, not as a bla
   const s: any = await Stage.open(path.join(import.meta.dirname, 'labs/cars/ride'), { gpu: soft ? 'swiftshader' : undefined, width: 640, height: 480 });
   /** How bright it is inside, or null as long as it is not up. */
   const inside = async (): Promise<number | null> => {
-    const rect: number[] | null = await s.page.eval(() => { const i = (globalThis as any).gecam.session.run.engine.view.recorder.inset; return i.on() ? i.rect : null; }); if (!rect) return null;
+    const rect: number[] | null = await s.page.eval(() => { const i = (globalThis as any).gecam.session.run.engine.view.recorder.inset; return i.on() && i.shown() ? i.rect : null; }); if (!rect) return null;
     const { data } = decodePng(await s.photo(undefined, 640, 480)), [x0, y0, x1, y1] = rect as [number, number, number, number]; let v = 0, n = 0;
     for (let y = Math.ceil((y0 + (y1 - y0) * 0.1) * 480); y < (y0 + (y1 - y0) * 0.9) * 480; y += 3) for (let x = Math.ceil((x0 + (x1 - x0) * 0.1) * 640); x < (x0 + (x1 - x0) * 0.9) * 640; x += 3) { const k = (y * 640 + x) * 4; v += 0.3 * data[k]! + 0.59 * data[k + 1]! + 0.11 * data[k + 2]!; n++; } return v / n;
   };
@@ -48,6 +48,8 @@ test('a second picture comes up when its camera has seen the place, not as a bla
     const seen: number[] = []; for (let i = 0; i < 30; i++) { await s.call('advance', 1 / 60, 1 / 60); const v = await inside(); if (v !== null) seen.push(v); }
     const last = seen.at(-1)!, share = seen.map((v) => v / last); assert.ok(seen.length > 5, `of 30 pictures it is up in ${seen.length}`); assert.ok(last > 12, `it shows nothing: ${last.toFixed(1)}`); assert.ok(share[0]! > 0.45 && share.slice(1).every((v) => v > 0.7 && v < 1.4), `its first pictures: ${seen.slice(0, 8).map((v) => v.toFixed(0))}, later ${last.toFixed(0)}`);
     await s.page.eval(() => { const g = (globalThis as any).gecam.session.run, i = g.cam.insets[0]; i.cut(() => i.mount([...g.vehicles.all][0], 'behind')); }); await s.call('advance', 1 / 60, 1 / 60); assert.notEqual(await inside(), null, 'a cut inside it takes it away');
+    // The second time as well: what was in it then is of yesterday.
+    await s.page.eval(() => { (globalThis as any).gecam.session.run.cam.insets[0].on = false; }); await s.call('advance', 0.2, 0.2); assert.equal(await inside(), null); await s.page.eval(() => { const g = (globalThis as any).gecam.session.run, i = g.cam.insets[0]; i.cut(() => i.mount([...g.vehicles.all][0], 'face')); i.on = true; }); await s.call('advance', 1 / 60, 1 / 60); assert.equal(await inside(), null, 'the second time it is up at once');
   } finally { await s.close(); }
 });
 

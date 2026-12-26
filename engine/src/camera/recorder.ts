@@ -167,17 +167,17 @@ export class Recorder {
   private fresh = true;
   /** 1 while the infra-red mode is on. */
   night = 0;
-  private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean; mirrored?: () => boolean } | null = null;
+  private inset: { texture: GPUTexture; rect: [number, number, number, number]; border: boolean; on: () => boolean; shown?: () => boolean; mirrored?: () => boolean } | null = null;
   /** In whose corners a second picture stands, in shares of width and height: between which edges at the top and at the foot, and between which lines. Whoever writes on the picture knows best what is free. */
   place: Place = EDGES;
   /** Another camera's picture in a corner, mixed in before the tape. `size` is its share of a television's width, and it is as large in every window; an upright one gives it two fifths of its width at most. */
-  setInset(o: { texture: GPUTexture; corner: () => 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean; mirrored?: () => boolean } | null): void {
+  setInset(o: { texture: GPUTexture; corner: () => 'tl' | 'tr' | 'bl' | 'br'; size: number; border: boolean; on: () => boolean; shown?: () => boolean; mirrored?: () => boolean } | null): void {
     if (!o) { this.inset = null; return; }
     const me = this;
     this.inset = { texture: o.texture, get rect(): [number, number, number, number] {
       const c = o.corner(), { aspect } = me.shape, { y: [y0, y1] } = me.place, [x0, x1] = c[0] === 't' ? me.place.top : me.place.foot, w = Math.min(o.size * (TV.aspect / aspect), aspect < TV.aspect ? (x1 - x0) * 0.4 : 1), h = w * (aspect / TV.aspect), x = c[1] === 'l' ? x0 : x1 - w, y = c[0] === 't' ? y0 : y1 - h;
       return [x, y, x + w, y + h];
-    }, border: o.border, on: o.on, mirrored: o.mirrored };
+    }, border: o.border, on: o.on, shown: o.shown, mirrored: o.mirrored };
   }
 
   setModel(model: CameraModel): void { this.model = model; }
@@ -239,7 +239,7 @@ export class Recorder {
     }).upload();
     p.elec.run(enc, { U: u.elec.buffer, photo: t.photo, columns: this.columns, lagIn: lagA, lagOut: lagB, dst: t.video }, S1);
     const parity = index & 1, tp = model.tape!;
-    const ins = this.inset?.on() ? this.inset : null;
+    const box = this.inset, ins = box && (box.shown ?? box.on)() ? box : null; // whoever writes makes room for it as soon as it is on; it is shown when it has something to show
     u.field.set({ inset: ins ? ins.rect : [0, 0, 0, 0], shape: aspect === TV.aspect ? 1.3333 : aspect, border: ins?.border ? 1 : 0, flip: ins?.mirrored?.() ? 1 : 0, parity, detailH: el.detail[0], detailV: el.detail[1], detailWidth: el.detailWidth, whiteClip: el.whiteClip }).upload();
     p.field.run(enc, { U: u.field.buffer, video: t.video, titles: this.titles, inset: ins?.texture ?? t.tilesA, dst: t.field, F: this.faces.box, level: this.faces.level }, [samples, lines / 2]);
     const q = biquad(tp.luma * 1.12, 0.78), late = MHZ / (0.78 * Math.PI * tp.luma * 1.12) + 0.5, bad = 1 + set.damage * 6;

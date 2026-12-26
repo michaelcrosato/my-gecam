@@ -255,7 +255,7 @@ export class Cam extends Rig implements CamPart {
     this.view.recorder.setInset({ texture: view.recorder.picture, corner: () => {
       const c = v.corner ?? ((this.stampSpec?.corner ?? { camcorder: 'bl', cctv: 'bl', dashcam: 'br', bodycam: 'tr' }[this.stampSpec?.style ?? 'dashcam']) === 'bl' ? 'br' : 'bl');
       return this.g.demo && tongue.dir === 'rtl' ? (`${c[0]}${c[1] === 'l' ? 'r' : 'l'}` as typeof c) : c; // on the title the menu stands where lines begin: at the right in Arabic, and there it would lie on it
-    }, size: v.size, border: v.border, on: () => rig.shown, mirrored: () => rig.mirrored });
+    }, size: v.size, border: v.border, on: () => rig.on && !!rig.holder, shown: () => rig.shown, mirrored: () => rig.mirrored });
     return rig;
   }
   /** The rules of a game ask here, and so it is the same picture in every window: 4:3. Or whoever has a wider one would find people sooner, and no run could be played again on another screen. */
