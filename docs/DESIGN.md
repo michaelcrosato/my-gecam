@@ -179,6 +179,8 @@ run without `together` is what it was, step for step.
 - **A picture each**: `engine.divide(n)` gives every pane a `View`, a `Ui`, a `Sheet` and a `Hud` (`render/panes.ts`). A pane is lit as finely as its size on the screen deserves. Where the card is too slow they are
   taken in turns, every other picture each. Code that draws for one eye has to know two calls, made for every pane before it is drawn, and never without panes:
   `through(view, eye, dt)` arranges what this lens sees (plants, rooms, sprites, rain), and `unseen(view)` names what it does not see (the hands of the others, their dashboards) while light and shadow still do.
+- **What outlives a run must not hold it.** Inputs, settings and the page's own screens go on from run to run: whoever listens to one of them stops when his part ends (`Hud.drop`), or every restart keeps a whole world. What is
+  written to a player's `g.engine` is written to the one engine (`engineWith`); a method that writes to the run writes to `this.root`. Menus lie over each other only where they answer to the same input.
 - **Elsewhere**: a seat is `here`, `net` or `bot`. For the last two `render/blind.ts` stands in for the picture, so that `inFrame` still answers. `core/link.ts` is one run on several machines: every copy builds the same
   world, one decides what happens, the others are told. Things made in the same order have the same number (`Things`); `take`/`give` say where one of them is, `facts`/`learn` what changes seldom, `run.grant`
   what somebody has asked for. A new thing that changes during the game needs these four, or the others do not see it change.
@@ -262,7 +264,8 @@ the text alone, together with those of the engine that this game can show (`core
 measured, `show(kind, text)` finds the line again (`core/tongue.ts`), fills in numbers, names and other lines, and says it in the language of the page. Without a translation, or with a broken
 one, that is the English. How long a text stays, its voice, the journal and what a robot does come from the English one: a run is the same in every language. A line with a letter that a font of
 ours lacks is set in the device's own from end to end (`fontOf`), and the dot letters of cameras and decoders are made of it as well (`strange` in `ui/rom.ts`), accents out of their own capitals.
-What games draw themselves goes through `ui/pen.ts`. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
+What games draw themselves goes through `ui/pen.ts`. Words never stop anything: a line with a {tag} the original does not have, or under a code no browser knows, counts as missing, and a source that
+the reader cannot follow gives a hint and a page without the game's own lines. Nobody translates anything here; the three test languages of `--lang` are made of the same lines and show whether a game is ready.
 
 ## Opening it up
 

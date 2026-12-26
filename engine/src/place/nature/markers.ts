@@ -4,7 +4,7 @@ import type { Game } from '../../contract.ts';
 import type { Lamp } from '../../light/lamps.ts';
 import { wrapTexture } from '../../render/interop.ts';
 import { Flora } from './flora.ts';
-import { barkMaterial, fbm, leafMaterial } from './materials.ts';
+import { fbm, leafMaterial } from './materials.ts';
 import type { Palette } from './palette.ts';
 import { drum } from './things.ts';
 import { grow, shapeTree, YOUNG } from './trees.ts';
@@ -65,7 +65,7 @@ export class Markers {
   private twigs: Flora | null = null;
 
   /** `tone(p)`: 1 where the land round a strip is bright (Terrain.tone). `needles`: the pictures of the conifers that grow there, for boughs one can stand beside. */
-  constructor(g: Game, strips: readonly Marked[], root: Group, lit: boolean, tone: (p: any) => any, needles: { bark: Palette; leaf: Palette; spray: string } | null = null) {
+  constructor(g: Game, strips: readonly Marked[], root: Group, lit: boolean, tone: (p: any) => any, needles: { leaf: Palette; spray: string } | null = null) {
     this.g = g; this.strips = strips; this.root = root;
     const at: Record<MarkKind, Matrix4[]> = { board: [], gate: [], flag: [], bough: [], fire: [], pot: [] }, up = new Vector3(0, 1, 0), one = new Vector3(1, 1, 1), pots: Vector3[] = [];
     strips.forEach((s, n) => { const own = g.rng.fork(`marks ${n}`), loose = g.rng.fork(`fires ${n}`), fires: Vector3[] = [], posts: Matrix4[] = [], lee = Math.sin(((g.sky.wind.heading - s.at(0, 0).heading) * Math.PI) / 180) < 0 ? -1 : 1; for (const m of marks(s.length, s.width, { snow: s.snow, lit: true, lee })) { const r = m.kind === 'fire' ? loose : own, q = s.at(m.along, m.side), y = g.world.ground(q.point.x, q.point.z).y, p = new Vector3(q.point.x, y, q.point.z), turn = (-q.heading * Math.PI) / 180 + (m.kind === 'bough' ? r.range(0, 6.28) : r.bell(0.05)); (m.kind === 'fire' ? posts : at[m.kind]).push(new Matrix4().compose(p, new Quaternion().setFromAxisAngle(up, turn), m.kind === 'bough' ? one.clone().multiplyScalar(r.range(1.05, 1.5)) : one)); if (m.kind === 'fire') fires.push(p); if (m.kind === 'pot') pots.push(p); } this.fires.push(fires); this.posts.push(posts); });
@@ -76,10 +76,10 @@ export class Markers {
     if (pots.length) root.add(this.smoke(pots, tone));
     if (lit) strips.forEach((_, n) => this.light(n, true));
   }
-  /** Boughs near the camera grow as the trees of the wood do. The simple shape is the dark inside of each: from 40 m on, where needles are smaller than a pixel, it is as big as the bough and holds its outline; so nothing changes over at once. */
-  private boughs(at: readonly Matrix4[], { bark, leaf, spray }: { bark: Palette; leaf: Palette; spray: string }, cloth: MeshStandardMaterial): void {
-    const f = (this.twigs = new Flora(this.g, { bark: (n) => barkMaterial(bark, n), leaf: (n) => leafMaterial(leaf, n) })), p = new Vector3(), q = new Quaternion(), s = new Vector3(), P: number[] = [], N: number[] = [], C: number[] = [], F: number[] = [], I: number[] = [], one = SHAPES.bough(), v = new Vector3(); f.home = this.root;
-    const kinds = [0, 1, 2].map((i) => { const t = grow({ ...YOUNG.sapling_fir, leaf: [spray], h: [1.7, 2], crown: 0.66, clear: 0.05, gap: 0.15 }, 610 + i); return f.kind({ name: 'bough', looks: [22, 60, 130].map((far, l) => ({ far, parts: shapeTree(t, l as 0, bark.layer, leaf.layer) })), radius: 1.3, middle: 0.9 }); });
+  /** Boughs near the camera grow as the trees of the wood do. The simple shape is the dark inside of each: from 40 m on, where needles are smaller than a pixel, it is as big as the bough and holds its outline; so nothing changes over at once. It is the stem as well. */
+  private boughs(at: readonly Matrix4[], { leaf, spray }: { leaf: Palette; spray: string }, cloth: MeshStandardMaterial): void {
+    const f = (this.twigs = new Flora(this.g, { leaf: (n) => leafMaterial(leaf, n) })), p = new Vector3(), q = new Quaternion(), s = new Vector3(), P: number[] = [], N: number[] = [], C: number[] = [], F: number[] = [], I: number[] = [], one = SHAPES.bough(), v = new Vector3(); f.home = this.root;
+    const kinds = [0, 1, 2].map((i) => { const t = grow({ ...YOUNG.sapling_fir, leaf: [spray], h: [1.7, 2], crown: 0.66, clear: 0.05, gap: 0.15 }, 610 + i); return f.kind({ name: 'bough', looks: [22, 60, 130].map((far, l) => ({ far, parts: { leaf: shapeTree(t, l as 0, () => 0, leaf.layer).leaf } })), radius: 1.3, middle: 0.9 }); });
     at.forEach((m, i) => { m.decompose(p, q, s); f.add({ kind: kinds[i % 3], x: p.x, y: p.y - 0.06, z: p.z, turn: 2 * Math.atan2(q.y, q.w), size: s.y * 0.86, tint: 0.75 + ((i * 0.618) % 1) * 0.35 }); const base = P.length / 3, A = one.attributes; for (let k = 0; k < A.position.count; k++) { v.fromBufferAttribute(A.position, k).applyMatrix4(m); P.push(v.x, v.y, v.z); v.fromBufferAttribute(A.normal, k).transformDirection(m); N.push(v.x, v.y, v.z); C.push(A.color.getX(k), A.color.getY(k), A.color.getZ(k)); F.push(p.x, p.y, p.z); } for (let k = 0; k < one.index!.count; k++) I.push(base + one.index!.getX(k)); }); f.commit();
     const g = this.keep(new BufferGeometry()), m = new MeshStandardNodeMaterial({ vertexColors: true, roughness: 0.85, side: DoubleSide }); g.setAttribute('position', new BufferAttribute(Float32Array.from(P), 3)); g.setAttribute('normal', new BufferAttribute(Float32Array.from(N), 3)); g.setAttribute('color', new BufferAttribute(Float32Array.from(C), 3)); g.setAttribute('foot', new BufferAttribute(Float32Array.from(F), 3)); g.setAttribute('uv', new BufferAttribute(new Float32Array((P.length / 3) * 2), 2)); g.setIndex(I);
     const foot = attribute('foot', 'vec3'), full = smoothstep(7, 42, distance(foot, cameraPosition)).mul(0.68).add(0.32);
