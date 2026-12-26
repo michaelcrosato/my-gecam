@@ -16,7 +16,7 @@ card before a round, `controls` (160, for its page: 'WASD or left stick to move;
 `g.end({ won, score })` ranks by `score`; a win without one ranks by its time, before everybody who has not won; a loss without one by the last standing. So use one scale for both. A game that says nothing gets metres
 from the start (on foot), kilometres (driving, flying) or seconds held out (`shooter`, `camera`).
 
-**In a round** there is no title, no pause and no second run, and time does not wait, not even for somebody who reads a `g.ui.note`; in a challenge neither, wherever it is played. `g.round` is `{ mode, players, me, seconds, limit }`, otherwise null: `if (g.round) skipTheOpening();`. `players` have `name` and
+**In a round** there is no title, no pause and no second run, the first key or click takes the mouse, and time does not wait, not even for somebody who reads a `g.ui.note`; in a challenge neither, wherever it is played. `g.round` is `{ mode, players, me, seconds, limit }`, otherwise null: `if (g.round) skipTheOpening();`. `players` have `name` and
 `color`: draw names as text. The top right corner of the window belongs to 52in1's scores: gauges, captions and `g.ui.room(...)` keep away by themselves, a drawing at fixed places has to do it.
 On a phone held upright everything written begins below the scores, your drawing too, and the pause button always stands at the left then.
 The same start for all comes from `g.rng` and `g.seed`; never from real time.
