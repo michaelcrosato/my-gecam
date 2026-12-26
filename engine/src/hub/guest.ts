@@ -59,13 +59,15 @@ export class Follower extends World {
   private offered(n: number, own: ((who: Any) => boolean) | null): ((who: Any) => boolean) | null { return own && ((who) => { const bit = 1 << (who.n - 1), said = this.open.get(n); return said && said[1] & bit ? !!(said[0] & bit) : own(who); }); }
 
   // ---- what comes in --------------------------------------------------------------------------------------------
-  heard(d: unknown, _from: number, sent: number): void { this.trust(() => { if (typeof d === 'string') this.moved(d, sent); else if (Array.isArray(d)) for (const e of d) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string') this.events.push(e as unknown as Event); }); }
+  /** Where everything was waits for the next step, as at the host's. */
+  private readonly inbox: { d: string; sent: number }[] = [];
+  heard(d: unknown, _from: number, sent: number): void { this.trust(() => { if (typeof d === 'string') { if (this.inbox.length > 600) this.inbox.shift(); this.inbox.push({ d, sent }); } else if (Array.isArray(d)) for (const e of d) if (Array.isArray(e) && typeof e[0] === 'number' && typeof e[1] === 'string') this.events.push(e as unknown as Event); }); }
   /** Where everything was in one step. A message that makes no sense changes nothing. */
   private moved(d: string, sent: number): void {
-    const r = new In(d), now = Math.max(this.n * DT, this.round.now), t = Math.min(r.u(24) / 60, now), all: (() => void)[] = [];
+    const r = new In(d), now = this.n * DT, clock = Math.max(now, this.round.now), t = Math.min(r.u(24) / 60, clock), all: (() => void)[] = [];
     while (!r.done && !r.broken) {
       const { kind, n } = headed(r); if (!kind) return; if (kind !== 'player') { const list = get(r, TOLD[kind].layout); all.push(() => this.track(kind, n, this.delay).push(t, list, now)); continue; }
-      const s = shownIn(r); all.push(() => { const m = this.others.get(n); if (!m) return; m.k = s.k; if (m.heard(s, now, sent) && s.car) this.track(s.car.kind, s.car.n, m.delay).push(Math.min(s.t / 60, now), s.car.list, now); });
+      const s = shownIn(r); all.push(() => { const m = this.others.get(n); if (!m) return; m.k = s.k; if (m.heard(s, now, sent, clock) && s.car) this.track(s.car.kind, s.car.n, m.delay).push(Math.min(s.t / 60, clock), s.car.list, now); });
     }
     if (r.broken) return; this.delay.heard(t, now, sent); for (const f of all) f();
   }
@@ -73,7 +75,7 @@ export class Follower extends World {
 
   // ---- before a step --------------------------------------------------------------------------------------------
   before(n: number): void {
-    this.n = n; const now = n * DT, { run, events } = this, t = (this.shown = Math.max(this.shown, now - this.delay.back(now))); while (events.length && events[0]![0] * DT <= t) { const e = events.shift()!; this.trust(() => this.happens(e)); }
+    this.n = n; for (const { d, sent } of this.inbox.splice(0)) this.trust(() => this.moved(d, sent)); const now = n * DT, { run, events } = this, t = (this.shown = Math.max(this.shown, now - this.delay.back(now))); while (events.length && events[0]![0] * DT <= t) { const e = events.shift()!; this.trust(() => this.happens(e)); }
     for (const m of this.others.values()) if (!m.p.gone) m.give(now);
     for (const x of this.tracks.values()) {
       const thing = x.rests ? null : run.things!.get<Any>(TOLD[x.kind].kind, x.n); if (!thing || (TOLD[x.kind].kind === 'vehicle' && this.moves(thing))) continue; const at = TOLD[x.kind].kind === 'vehicle' ? this.carried(thing, x.track, now) : x.track.view(now); if (!at) continue;
