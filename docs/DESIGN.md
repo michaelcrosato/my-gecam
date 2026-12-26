@@ -197,7 +197,7 @@ run without `together` is what it was, step for step.
 | `input/` | `g.input` | Actions over pad, keyboard + mouse and touch; prompts; DualSense extras; virtual pad for autopilots |
 | `ui/` | `g.ui` | On-screen display burned into the picture, subtitles, menus shared by all devices, the phone layout |
 | `sound/` | `g.sound` | Library sounds in space, engines, voices, room acoustics, microphone and tape |
-| `hub/` | `g.round`, `g.standing`, `g.challenge` | Rounds with others on 52in1.com: clock, ghosts, challenges, what counts; the scenes of the title; what the head of a finished page says of its game |
+| `hub/` | `g.round`, `g.standing`, `g.challenge` | Rounds with others on 52in1.com: clock, ghosts, one world on several machines, challenges, what counts; the scenes of the title; what the head of a finished page says of its game |
 
 `tools/` holds the command line (`gecam new|find|look|help|check|shot|film|play|keys|sound|screens|voices|build|test|package|hub`), `library/` the assets with
 `index.json`, `games/` the games, `tests/` the engine's tests.
