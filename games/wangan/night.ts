@@ -43,18 +43,17 @@ export function* night(g: Game) {
   };
   let car = made(); g.vehicles.help = 'easy'; g.cam.exposure = -0.3;       // another one after a crash, where the night goes on
   const away = (i: number) => { const r = road.ramps[i % road.ramps.length]!.route, p = r.at(r.length - 40, 0); return { at: p.point, facing: p.heading }; };   // whoever has no part in it stands down in a street
-  const rivals = [
-    g.vehicles.add('fastback_jp', { ...away(0), color: '#c9ccc6', name: DUELS[0].name, tune: { power: DUELS[0].power * g.tune.rivals! } }),
-    g.vehicles.add('sedan_eu', { ...away(1), color: '#8d949b', name: DUELS[1].name, tune: { power: DUELS[1].power * g.tune.rivals!, grip: 1.05 } }),
-    g.vehicles.add('gt_jp', { ...away(2), color: '#08080a', name: DUELS[2].name, tune: { power: DUELS[2].power * g.tune.rivals!, grip: 1.05 } }),
-  ];
-  for (const r of rivals) r.fragile = 0.15;
-  WHO.forEach((id, i) => { const r = rivals[i]!; g.people.add(id, { at: [r.position.x, r.position.z], name: r.name }).ride(r); });
+  const theirs = [
+    () => g.vehicles.add('fastback_jp', { ...away(0), color: '#c9ccc6', name: DUELS[0].name, tune: { power: DUELS[0].power * g.tune.rivals! } }),
+    () => g.vehicles.add('sedan_eu', { ...away(1), color: '#8d949b', name: DUELS[1].name, tune: { power: DUELS[1].power * g.tune.rivals!, grip: 1.05 } }),
+    () => g.vehicles.add('gt_jp', { ...away(2), color: '#08080a', name: DUELS[2].name, tune: { power: DUELS[2].power * g.tune.rivals!, grip: 1.05 } }),
+  ], his = (i: number) => { const r = theirs[i]!(); r.fragile = 0.15; return r; }, rivals = [his(0), his(1), his(2)];
+  const who = WHO.map((id, i) => { const r = rivals[i]!, p = g.people.add(id, { at: [r.position.x, r.position.z], name: r.name }); p.ride(r); return p; });
   yield;
-  const patrol = g.vehicles.add('police_jp', { ...away(3), tune: { power: 1.9, grip: 1.05 } }), lorries: Car[] = [];
+  const police = () => g.vehicles.add('police_jp', { ...away(3), tune: { power: 1.9, grip: 1.05 } }), lorries: Car[] = []; let patrol = police();
 
   const s = {
-    road, route, get car() { return car; }, rivals, patrol, lorries, duel: Math.min(2, first), clock: Number(g.from?.clock ?? START[Math.min(2, first)]), lost: Number(g.from?.lost ?? 0),
+    road, route, get car() { return car; }, rivals, get patrol() { return patrol; }, lorries, duel: Math.min(2, first), clock: Number(g.from?.clock ?? START[Math.min(2, first)]), lost: Number(g.from?.lost ?? 0),
     phase: 'cut' as 'cut' | 'find' | 'duel' | 'over', result: null as null | { won: boolean; title: string; line: string; /** He cannot drive on from there. */ out?: boolean },
     /** A crash, or the police, costs no more than a lost duel: for challenges of more than one try. */
     goesOn: false,
@@ -175,7 +174,7 @@ export function* night(g: Game) {
   }
   /** The patrol car right behind him, siren on. `help`: how much stronger than built it may be. */
   function hunt(back: number, help = 0.2, distance = 18) { const p = spot(along(car) - back, 1); patrol.parked = false; patrol.place(p.at, p.facing, car.speed); patrol.siren = true; patrol.driver = g.vehicles.chase(car, { distance, help, route }); }
-  function* police() {
+  function* patrols() {
     const p = spot(empty(along(car) + 900), 0);
     patrol.parked = false; patrol.place(p.at, p.facing, 25); patrol.driver = g.vehicles.follow(route, { kmh: 85, lane: 0, overtake: false });
     yield () => between(car, patrol) > -420;                // sees two pairs of lights coming in the mirror, and puts his foot down
@@ -203,7 +202,7 @@ export function* night(g: Game) {
     yield 4;
     if (n === 0) { yield () => s.gap() < -14 || s.gap() > 8; if (s.gap() < 0) ogawa('Stay behind her for a moment. There is no wind there.'); else ogawa('Good! You are in front. Now make it a big gap.'); }
     if (n === 1) go(() => twoLorries(2, true));
-    if (n === 2) go(police);
+    if (n === 2) go(patrols);
     yield 12; show(shots[1]!, 5);
     yield 11;
     if (n === 0) { if (s.gap() < 0) midori('That lorry was close. Are you scared?'); else midori('I can still see your lights, you know.'); go(() => twoLorries(0, true)); }
@@ -233,7 +232,11 @@ export function* night(g: Game) {
     const d = DUELS[s.duel]!, anew = !!s.result?.out;
     s.flow?.stop(); s.passed.clear(); s.ahead.clear(); s.nerve = 1; s.slow = 0; s.result = null; s.led = s.near = s.far = s.aims = false; second.on = false;
     g.cam.cut(() => {
-      if (anew) { car.remove(); car = made(); g.player.drive(car); s.gears = 'auto'; stand(s.tall); }      // the same paint, and not a scratch
+      if (anew) {                                           // the same paint, and not a scratch. What he has driven into is done as well, and nobody puts a wreck on the road again
+        car.remove(); car = made(); g.player.drive(car); s.gears = 'auto'; stand(s.tall); const i = s.duel, r = rivals[i]!;
+        if (r.wrecked || r.damage > 0.4) { r.remove(); rivals[i] = his(i); who[i]!.ride(rivals[i]!); } if (patrol.wrecked) { patrol.remove(); patrol = police(); }
+        for (let k = lorries.length; k-- > 0;) if (lorries[k]!.wrecked) lorries.splice(k, 1)[0]!.remove();
+      }
       const from = d.at + (s.alone ? 3100 : g.demo && s.duel === 0 ? 500 : 0), me = spot(from, 1), him = spot(from + (g.demo ? 58 : g.challenge ? 72 : 135), 1);      // a challenge begins in the middle of it
       car.driver = null; car.place(me.at, me.facing, (s.alone ? 190 : 150) / 3.6); s.placed = g.time; car.controls.gear = undefined;
       car.lights = 'low'; rivals.forEach((r, i) => {

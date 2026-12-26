@@ -70,7 +70,7 @@ export function build(g: Game): Night {
         o.car.driver = g.vehicles.follow(route, { kmh: 118, lane, overtake: false });   // a rolling start: until both are ready the cars keep beside each other by themselves
         Object.assign(o, { ready: false, nerve: 1, slow: 0 }); o.passed.clear();
       }));
-      { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
+      { const p = away(); patrol.driver = null; patrol.siren = false; patrol.place(p.at, p.facing, 0); patrol.parked = true; } for (let k = lorries.length; k-- > 0;) if (lorries[k]!.wrecked) lorries.splice(k, 1)[0]!.remove(); /* whoever drove into one has wrecked it as well: it would stand in the way in the next duel */ lorries.forEach((t, i) => { const q = spot(d.at + 9000, i); t.place(q.at, q.facing, 22); });
       g.sky.time = d.clock; g.sky.change(d.weather, 0); s.flow = g.vehicles.traffic(route, { perKm: d.perKm, kmh: 88, clear: 450, overtake: 0.35, ids: ['sedan_jp', 'taxi_jp', 'truck_jp', 'compact_eu'] }) as unknown as Night['flow'];
       g.log('stretch', s.stretch + 1, d.clock); { const [a, b] = s.one as [One, One]; g.ui.caption(`DUEL ${s.stretch + 1}`, s.stretch ? `${a.p.name} ${a.won} - ${b.won} ${b.p.name}` : `${a.p.name} AGAINST ${b.p.name}`, { style: 'race', seconds: 2.4 }); } const n = s.stretch; g.after(2.6, () => { if (s.phase === 'ready' && s.stretch === n) g.ui.goal('Flash your lights to start: {headlights}'); });      // when the caption has gone: beside it there is no room but for one word under the other
       for (const o of s.one) s.once(o, 'keys', '{throttle} to go, {brake} to brake, {steer} to steer');
