@@ -82,9 +82,11 @@ class Paint:
             self.hair[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'hair'])]] = True
             self.face = np.zeros(n, bool)
             self.face[s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q in ('head', 'eyes')])]] = True
-            # Wires, antennas, the ball of a microphone: no thicker than a photograph is out of place, so it shows what lies beside them. They keep the library's colours.
+            # Wires, antennas, the ball of a microphone, earrings: no thicker than a photograph is out of place, so it shows what lies beside them. They keep the library's colours.
             _, piece = connected_components(self.near, directed=False)
-            gear = np.unique(s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == 'gear'])])
+            of = lambda name: np.unique(s.place[np.isin(s.V['part'], [k for k, q in enumerate(s.names) if q == name])])
+            loose = of('cloth')
+            gear = np.union1d(of('gear'), loose[np.bincount(piece)[piece[loose]] < 200])  # the library calls earrings cloth
             self.tiny = np.zeros(n, bool)
             for i, near in zip(gear, cKDTree(s.X[gear]).query_ball_point(s.X[gear], 0.02) if len(gear) else ()):
                 near = gear[near]
