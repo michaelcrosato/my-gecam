@@ -1,4 +1,4 @@
-import { game, MODELS, type Aircraft, type Pad } from 'gecam';
+import { game, MODELS, THREE, type Aircraft, type Pad, type Person } from 'gecam';
 
 /**
  * LAST MAIL TO KESTREL. A documentary crew has bolted a 16 mm camera behind Walt Brannick's right shoulder on the day
@@ -68,16 +68,16 @@ const MEET: readonly (readonly Line[])[] = [
 ];
 
 const FOLK = [
-  { who: 'june', id: 'woman_brown_jacket', name: 'June', voice: 'woman', title: 'June Halvorsen', job: 'Loon Lake lodge' },
-  { who: 'gus', id: 'man_denim_cap', name: 'Gus', voice: 'man_deep', title: 'Gus Tolliver', job: 'Placer miner, Barrier Bar' },
-  { who: 'roy', id: 'man_heavy_coat', name: 'Roy', voice: 'man', title: 'Roy Pruitt', job: 'Trapper, Sourdough Ledge' },
-  { who: 'ada', id: 'woman_long_cardigan', name: 'Ada', voice: 'old_woman', title: 'Ada Lindqvist', job: 'Postmistress, Kestrel. Population 1' },
+  { who: 'june', id: 'woman_parka', name: 'June', voice: 'woman', title: 'June Halvorsen', job: 'Loon Lake lodge' },
+  { who: 'gus', id: 'man_heavy_coat', name: 'Gus', voice: 'man_deep', title: 'Gus Tolliver', job: 'Placer miner, Barrier Bar' },
+  { who: 'roy', id: 'man_down_jacket', name: 'Roy', voice: 'man', title: 'Roy Pruitt', job: 'Trapper, Sourdough Ledge' },
+  { who: 'ada', id: 'woman_wool_coat', name: 'Ada', voice: 'old_woman', title: 'Ada Lindqvist', job: 'Postmistress, Kestrel. Population 1' },
 ] as const;
 
 const clamp = (x: number, a: number, b: number): number => Math.min(b, Math.max(a, x)), wrap = (d: number): number => d - 360 * Math.round(d / 360);
 
 /** The middle of the river above Barrier Bar, down two bends. */
-const RIVER = [[5905, 240], [5941, 340], [5956, 430], [5970, 521], [5984, 600], [6006, 680], [6038, 750], [6086, 822], [6150, 880], [6215, 918], [6280, 962], [6340, 1008], [6400, 1052], [6470, 1092]] as const;
+const RIVER = [[5754, 74], [5816, 153], [5884, 226], [5927, 315], [5955, 411], [5968, 510], [5988, 608], [6022, 702], [6071, 789], [6140, 860], [6223, 917], [6302, 977], [6381, 1039], [6464, 1095]] as const;
 /** How far along the river a place is, and how far beside its middle; and the place so many metres along it. */
 const along = (x: number, z: number): { along: number; side: number } => {
   let best = { along: 0, side: 1e9 }, done = 0; for (let i = 1; i < RIVER.length; i++) { const [ax, az] = RIVER[i - 1], dx = RIVER[i][0] - ax, dz = RIVER[i][1] - az, l = Math.hypot(dx, dz), t = clamp(((x - ax) * dx + (z - az) * dz) / l / l, 0, 1), d = Math.hypot(x - ax - dx * t, z - az - dz * t); if (d < Math.abs(best.side)) best = { along: done + l * t, side: d }; done += l; } return best;
@@ -107,7 +107,7 @@ function land(s: { plane: Aircraft; stops: readonly any[] }, m: { by(strip: any)
 export default game({
   title: 'LAST MAIL TO KESTREL',
   subtitle: 'Alaska, October 1988',
-  camera: { ...MODELS.film16color, rate: 60 }, date: '1988-10-14 10:05', where: [61, -153], weather: 'broken', controls: 'fly', style: 'film',
+  camera: { ...MODELS.film16color, rate: 60 }, faces: 'soft', date: '1988-10-14 10:05', where: [61, -153], weather: 'broken', controls: 'fly', style: 'film',
   help: [
     'Turn until the orange needle on the panel stands straight up: that way lies the next strip.',
     'In line with the strip, hold {throttle-} and let it sink. She settles by herself if you let her.',
@@ -131,7 +131,7 @@ export default game({
     missile: { type: 'button', pad: null, keys: null, label: 'Missile' },
     camera: { type: 'button', pad: null, keys: null, label: 'Camera' },
   },
-  assets: ['woman_brown_jacket', 'man_denim_cap', 'man_heavy_coat', 'woman_long_cardigan'],
+  assets: ['woman_parka', 'man_heavy_coat', 'man_down_jacket', 'woman_wool_coat'],
   words: {
     brief: 'A documentary film of 1988, slow, warm and a little sad: a bush pilot in Alaska flies the mail to a village in which one person is left. The player is Walt Brannick, a man of about sixty who has done this for twenty-six years. He says little and says it dryly; he calls his aircraft "she" and "girl". '
       + 'Nora is the film-maker and asks questions over the intercom. June, Gus and Roy live at the airstrips on the way and know Walt well. Ada is the postmistress of Kestrel and its last inhabitant. They love each other and have never said so: the last letter in the bag is from Walt to her and says that there is room at his place. Nobody mentions love; it has to stay between the lines. '
@@ -236,56 +236,86 @@ export default game({
       });
     };
 
-    /** The stop: a cut, somebody at the window, a few words, a cut, engine up. */
+    /** Breath shows in this cold: a little with every word, and a small cloud now and then. */
+    const breathes = (who: Person, to: () => number) => {
+      const r = g.rng.fork(`breath of ${who.name}`), at = new THREE.Vector3(), way = new THREE.Vector3();
+      return g.run(function* () { while (who.object.parent) { const h = to() * RAD; way.set(Math.sin(h), 0.02, -Math.cos(h)); who.joint('head').getWorldPosition(at).addScaledVector(way, 0.15); at.y += 0.02; g.fx.burst('breath', at, { direction: way, size: who.talking ? 0.42 : 0.5, count: 2 }); yield who.talking ? r.range(0.5, 1.1) : r.range(2.6, 3.8); } });
+    };
+
+    /** The stop: a cut, somebody at the window, a few words, something changes hands, a cut, engine up. */
     const stop = (i: number) => {
       s.scene = true;
       return g.run(function* () {
-        const f = FOLK[i], L = plane.lastLanding;
+        const f = FOLK[i], strip = stops[i], walt = plane.pilot as Person;
         yield 1.2;
-        let gone = false; const pass = (d: { done: boolean }) => () => { if (g.input.consume('skip')) gone = true; return gone || d.done; };
-        const strip = stops[i];
-        let glow: ReturnType<typeof g.light.lamp> | null = null, who!: ReturnType<typeof g.people.add>;
+        let gone = false; const pass = (d: { done: boolean }) => () => { if (g.input.consume('skip')) gone = true; return gone || d.done; }, wait = (seconds: number) => { const to = g.time + seconds; return pass({ get done() { return g.time >= to; } }); };
+        let who!: Person; const running: { stop(): void }[] = [];
+        const at = (ahead: number, right: number): [number, number] => { const a = plane.heading * RAD, p = plane.position; return [p.x + Math.sin(a) * ahead + Math.cos(a) * right, p.z - Math.cos(a) * ahead + Math.sin(a) * right]; };
         g.cam.cut(() => {
-          plane.lineUp(strip); plane.engine.on = false; plane.flaps = 0; plane.fill = i === 3 ? 4 : 3; if (i === 1) g.sky.time = '17:10';
-          const a = plane.heading * Math.PI / 180, p = plane.position;
-          who = g.people.add(f.id, { at: [p.x - Math.cos(a) * 5 + Math.sin(a) * 2.5, p.z - Math.sin(a) * 5 - Math.cos(a) * 2.5], name: f.name, voice: f.voice });
+          plane.lineUp(strip); plane.engine.on = false; plane.flaps = 0; plane.fill = i === 3 ? 4 : 3; if (i === 1) g.sky.time = '17:10'; g.cam.mount(plane, 'window');
+          who = g.people.add(f.id, { at: at(-2.5, -5), name: f.name, voice: f.voice });
           // They have come over from the trees; beside the strip their prints lie in the snow.
           if (i !== 1) for (let d = strip.width / 2 + 2, n = 0; d < 46; d += 0.64, n++) {
-            const f = 2.5 + d * 0.2 + Math.sin(d * 0.4) * 0.5 + (n % 2 ? 0.12 : -0.12), q = g.world.ground(p.x - Math.cos(a) * d + Math.sin(a) * f, p.z - Math.sin(a) * d - Math.cos(a) * f);
+            const [x, z] = at(-(2.5 + d * 0.2 + Math.sin(d * 0.4) * 0.5 + (n % 2 ? 0.12 : -0.12)), -d), q = g.world.ground(x, z);
             if (q.surface !== 'water') g.fx.mark('footprint', g.world.point([q.x, q.y + 0.035, q.z]), q.normal, { size: 0.36, turn: plane.heading + 101 + (n % 2 ? 6 : -6) });
           }
-          if (i === 0) who.hold('bread'); if (i === 1) who.hold('spanner');
-          if (i === 3) { who.hold('lantern_kerosene'); glow = g.light.lamp({ kind: 'bulb', lm: 420, kelvin: 2100, bare: true, at: [p.x, p.y, p.z] }); }
+          if (i === 0) who.hold('bread'); if (i === 1) { who.hold('spanner'); g.props.add('jerrycan', { at: at(-1.6, -3.1), facing: 40 }); g.props.add('jerrycan', { at: at(-2.1, -3.4), facing: 95 }); } if (i === 3) { const lamp = g.props.add('lantern_kerosene', { at: at(-2, -4), lit: true, solid: false }); who.hold(lamp, 'left'); g.cam.exposure = 0.4; }
         });
-        if (glow) g.run(function* () { while (true) { const c = who.joint('chest').getWorldPosition(glow!.position), a = who.heading * Math.PI / 180; c.x += Math.sin(a) * 0.55 - Math.cos(a) * 0.25; c.z -= Math.cos(a) * 0.55 + Math.sin(a) * 0.25; c.y -= 0.1; yield 0; } });
+        running.push(breathes(who, () => who.heading), breathes(walt, () => plane.heading - 70));
+        if (i === 3) { // her lantern lights them both
+          const glow = g.light.lamp({ kind: 'bulb', lm: 700, kelvin: 2000, bare: true, at: [0, 0, 0] }), face = new THREE.Vector3();
+          running.push(g.run(function* () { while (who.object.parent) { const l = who.holding('left'); if (l) { l.getWorldPosition(glow.position); walt.joint('head').getWorldPosition(face); face.sub(glow.position).setY(0).normalize(); glow.position.addScaledVector(face, 0.24); glow.position.y += 0.1; } yield 0; } glow.removeFromParent(); }));
+        }
+        if (i === 1) { // he stands with his back to the sun: the crew's hand lamp helps him
+          const [x, z] = at(0.75, -0.5), sun = g.light.lamp({ kind: 'spot', lm: 12000, kelvin: 5000, angle: 34, soft: 0.8, radius: 0.09, bare: true, at: [x, plane.position.y + 0.55, z] });
+          running.push(g.run(function* () { while (who.object.parent) { sun.lookAt(who.joint('chest').getWorldPosition(new THREE.Vector3())); yield 0; } sun.removeFromParent(); }));
+        }
         g.sound.play('film_camera', { gain: 0.5 }).stop(9);
         const there = plane.meets(who); g.cam.attend(who, { seconds: 60 });
         g.ui.caption(f.title, f.job);
         if (i || g.tries) g.ui.tell('{skip} Next scene', { seconds: 4 });
         yield pass(there);
-        for (const line of MEET[i]) { if (gone) break; if (line.text.startsWith('Put this')) who.ready = 1; yield pass(voice(line, who)); } // she holds the bread out to him
+        /** A place before her: metres ahead, to her right, and up. */
+        const before = (ahead: number, right: number, up: number): [number, number, number] => { const a = who.heading * RAD, p = who.position; return [p.x + Math.sin(a) * ahead + Math.cos(a) * right, p.y + up, p.z - Math.cos(a) * ahead + Math.sin(a) * right]; };
+        if (i === 3 && !gone) who.reach(before(0.3, -0.3, 1.42), 'left');
+        for (const [n, line] of MEET[i].entries()) {
+          if (gone) break; let hands: { done: boolean } | null = null;
+          if (i === 0 && n === 2) hands = who.handTo(walt);                                               // the bread
+          if (i === 0 && n === 3) hands = walt.handTo(who, pouch());                                      // and her mail
+          if (i === 1 && n === 1) hands = walt.handTo(who, pouch());
+          if (i === 2 && n === 1) hands = walt.handTo(who, 'parcel_1980s');
+          if (i === 3 && n === 2) { yield pass(walt.handTo(who, 'letter_envelope')); if (!gone) { who.reach(before(0.33, 0.06, 1.2), 'right'); who.lookAt(before(0.33, 0.06, 1.2)); } }   // the last one: she holds it into the light
+          if (i === 3 && n === 3) who.lookAt(walt);
+          yield pass(voice(line, who)); if (hands) yield pass(hands); if (i === 2 && n === 1) who.ready = 0.65;
+        }
         if (i === 1) {
           const pick = g.ui.ask('Two hours of light left. The tanks are low.', { go: 'Go now, with the light', gas: 'Pump the gas. Lose the light' }, { seconds: 14 });
           yield pick; s.late = pick.value === 'gas'; g.log('choice', pick.value ?? 'none');
           if (s.late) plane.fuel += 0.11;
           yield voice(s.late ? { who: 'walt', text: 'Okay. Pump it.', mood: 'tired' } : { who: 'walt', text: 'Can\'t wait. I want the daylight.', mood: 'calm' });
         }
+        if (!gone) yield wait(i === 3 ? 1.6 : 0.6);
         if (i === 3) {
-          if (!gone) {
-            yield 1; g.sound.music('music_nature_film', { over: true, gain: 0.6 });
+          if (!gone) { // from outside: two people, a row of fires, snow
+            const [x, z] = at(-9.5, -7.4); g.cam.exposure = -0.25; g.cam.cut(() => g.cam.tripod([x, g.world.ground(x, z).y + 1.35, z], [at(0.8, -1.2)[0], plane.position.y + 0.35, at(0.8, -1.2)[1]]));
+            yield 0.6; g.sound.music('music_nature_film', { over: true, gain: 0.6 });
             yield pass(g.sound.speak('The Kestrel post office closed that night. Walt and Ada were married in the spring.', { voice: 'narrator' }));
-            yield pass(g.after(2, () => {}) as unknown as { done: boolean });
+            yield wait(2);
           }
           return finish(true);
         }
         s.leg = i + 1;
         // From here a loss costs one leg, not the day; what is in the tanks then is enough for somebody who has learned the way.
         g.checkpoint(strip.name, { leg: s.leg, fuel: Math.max(plane.fuel, [0, 0.27, 0.2, 0.14][s.leg]), score: s.score, hard: s.hard, late: s.late });
-        g.cam.cut(() => { who.remove(); g.cam.mount(plane, 'shoulder'); plane.homing = stops[s.leg]; day(s.leg); leave(s.leg); plane.engine.on = true; plane.fill = 2.2; });
+        g.cam.cut(() => { for (const r of running) r.stop(); who.remove(); if (i === 0) loaf(); g.cam.mount(plane, 'shoulder'); plane.homing = stops[s.leg]; day(s.leg); leave(s.leg); plane.engine.on = true; plane.fill = 2.2; });
         begin();
         s.scene = false;
       });
     };
+    /** June's bread lies on the dash from now on, all the way to Kestrel. */
+    const loaf = () => { const o = g.props.add('bread', { at: [plane.position.x, plane.position.z], solid: false }), [x, y, z, turn] = String(g.args.loaf ?? '0.36_0.35_-0.9_30').split('_').map(Number); plane.object.add(o); o.position.set(x, y, z); o.rotation.set(0, turn * RAD, 0); };
+    /** A small sack of mail that goes through a window. */
+    const pouch = () => { const o = g.props.add('mail_bag', { at: [plane.position.x, plane.position.z], solid: false }); o.scale.multiplyScalar(0.52); return o; };
 
     const hint = () => { if (s.leg < 3 || g.from) g.after(3, () => { if (plane.onGround && plane.speed < 15) g.ui.tell('Full {throttle+}, then pull {stick.back}', { seconds: 6 }); }); };
     const begin = () => { s.air = 0; s.still = 0; s.said = null; s.told = {}; goal(); flight(s.leg); hint(); };
@@ -317,6 +347,7 @@ export default game({
     };
     const m = { put, by, busy: false, far: 0, far0: 1, tries: 0, since: 0, seen: 0, way: 1 };
 
+    if (leg > 0) loaf();
     if (g.challenge) { day(leg); plane.homing = stops[leg]; m.busy = true; s.air = 9; }
     else { g.cam.cut(() => { day(leg); if (leg) { plane.homing = stops[leg]; leave(leg); } }); flight(leg); if (!leg) plane.homing = stops[0]; }
     if (g.challenge) { /* its own `set` does the rest */ }
@@ -328,7 +359,7 @@ export default game({
       yield 0.5; goal(); yield 5; g.ui.tell('Follow the orange needle: {stick.left} {stick.right}', { seconds: 7 });
     });
     else { s.air = 0; goal(); hint(); }
-    if (g.args.stop) { plane.lineUp(stops[leg]); stop(leg); }                  // --set leg=1,stop=1: straight to the window at that strip
+    if (g.args.stop) { if (leg === 3) { stops[3].lit = true; g.sky.change('snow', 0); } plane.lineUp(stops[leg]); stop(leg); }                  // --set leg=1,stop=1: straight to the window at that strip
     return { s, m, stop, lose };
   },
 
@@ -339,6 +370,7 @@ export default game({
       if (p.warning && !p.onGround && g.time > s.shout) { s.shout = g.time + 7; p.pilot.say(SHOUTS[p.warning], { ...headset(p), mood: 'scared', loud: true }); }
       if (p.lastLanding && p.lastLanding !== s.landing) { s.landing = p.lastLanding; const v = p.lastLanding.verticalSpeed; g.log('touch', v.toFixed(1), 'm/s', p.lastLanding.onStrip ? 'on strip' : 'OFF strip'); }
       if (p.wrecked) g.cam.shake(1.5);
+      if (g.input.consume('heat') && p.carbHeat === 'auto' && p.faults.includes('carburettor')) { p.carbHeat = true; g.sound.play('switch_light'); g.log('heat on'); }
       return;
     }
     // beside others: the bags so far, and how much of the way to the next strip is behind him. The end counts on the same scale
@@ -399,9 +431,9 @@ export default game({
     },
     river: {
       kind: 'moment', seconds: 15, verb: 'fly', goal: 'Low over the river. Stay with it round both bends', label: 'metres', target: 600, args: { leg: '1' },
-      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const [x, z] = RIVER[0]; p.place([x, n('high', 356), z], n('head', 165), n('speed', 50)); p.controls.throttle = n('gas', 0.7); g.cam.mount(p, 'gear'); m.far = 0; g.ui.tell('{stick.left} {stick.right} along the river', { seconds: 5 }); },
-      watch(g, { s, m }) { const n = num(g), r = along(s.plane.position.x, s.plane.position.z); m.far = Math.max(m.far, r.along); m.since = Math.abs(r.side) > n('wide', 62) ? m.since + 1 / 60 : 0; return { score: Math.round(m.far), lost: s.plane.wrecked || s.plane.onGround || m.since > 0.8 }; },
-      autopilot(_g, { s }, pad) { const p = s.plane, r = along(p.position.x, p.position.z), to = pointOf(r.along + 120); work(pad, p, turnTo(p, Math.atan2(to[0] - p.position.x, p.position.z - to[1]) / RAD), (350 - p.position.y) * 0.3); },
+      set(g, { s, m }) { const n = num(g), p = s.plane; p.lands = false; const [x, z] = RIVER[1]; p.place([x, n('high', 352), z], n('head', 139), n('speed', 50)); p.controls.throttle = n('gas', 0.6); g.cam.mount(p, 'gear'); m.far0 = along(x, z).along; m.far = 0; g.ui.tell('{stick.left} {stick.right} along the river', { seconds: 5 }); },
+      watch(g, { s, m }) { const n = num(g), r = along(s.plane.position.x, s.plane.position.z); m.far = Math.max(m.far, r.along - m.far0); m.since = Math.abs(r.side) > n('wide', 60) ? m.since + 1 / 60 : 0; return { score: Math.round(m.far), lost: s.plane.wrecked || s.plane.onGround || m.since > 0.7 }; },
+      autopilot(_g, { s }, pad) { const p = s.plane, r = along(p.position.x, p.position.z), to = pointOf(r.along + 110); work(pad, p, turnTo(p, Math.atan2(to[0] - p.position.x, p.position.z - to[1]) / RAD), (350 - p.position.y) * 0.3); },
     },
     ledge: {
       kind: 'moment', seconds: 15, verb: 'climb', goal: 'The ledge is short. Get her off it and over the trees', label: 'metres', target: 30, args: { leg: '3' },
