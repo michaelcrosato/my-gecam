@@ -6,6 +6,7 @@ import { pagesOf } from './ui-lab.ts';
 
 const open = pagesOf(path.join(import.meta.dirname, 'labs/seats'), { scene: 'plain' });
 type Hands = Awaited<ReturnType<typeof open>>;
+const soft = process.env['GC_GPU'] === 'swiftshader';
 const texts = (h: Hands, sel: string): Promise<string[]> => h.eval((s: string) => [...document.querySelectorAll(s)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim()), sel);
 const rows = (h: Hands) => texts(h, '.join li'), hint = async (h: Hands) => (await texts(h, '.join .hint'))[0] ?? '', waits = async (h: Hands) => (await texts(h, '.pause .waits'))[0] ?? '';
 /** One press of a button on this controller, down and up again. */
@@ -72,6 +73,32 @@ describe('several players at one device', { timeout: 1200000 }, () => {
     await split.key('Escape'); await split.until('pause'); await split.beat(3); assert.deepEqual(await split.eval(() => (globalThis as any).__gecamSession.run.seats.map((s: any) => s.g.ui.hud.told.taken.length)), [0, 0]); await split.close();
     const one = await open(); await plug(one, 0); await to(one, '2 to 4 players together, one screen'); await one.key('KeyW'); await press(one, 0, 0); await press(one, 0, 0); await one.until('play');
     assert.deepEqual(await said(one), [{ boxes: ['message', 'offer', 'offer'], lines: [['offer', 'RED', 'Take the chair', 'KeyE', 'kbm'], ['offer', 'BLUE', 'Open the tin', 'square', 'pad'], ['tip', 'RED', 'Tip 1: {interact} works here', 'KeyE', 'kbm']] }], 'one tip after the other'); await one.close();
+  });
+
+  test('a question on a divided screen stands in every part of it: either answers for both, each may have one of his own, and the pause menu lies over them all', async () => {
+    const h = await open(); await plug(h, 0, 1); await to(h, '2 to 4 players together, split screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 0, 0); await h.until('play');
+    const ask = (each: boolean) => h.eval((each: boolean) => { const w = globalThis as any, g = w.__gecamSession.run, all = { yes: 'Open it', no: 'Leave' }; w.asked = each ? g.players.map((p: any) => p.ui.ask('Left or right?', all)) : [g.ui.ask('Open the door?', all)]; }, each).then(() => h.beat(3));
+    /** Whose part shows a question, and what has been answered. */
+    const now = () => h.eval(() => { const said = (globalThis as any).asked.map((q: any) => q.value); return [[...document.querySelectorAll('.part')].map((p) => { const m = p.querySelector<HTMLElement>('.menu.ask'); return !!m && m.checkVisibility({ visibilityProperty: true }); }), said]; });
+    for (const pad of [0, 1]) { await ask(false); assert.deepEqual(await now(), [[true, true], [null]]); await press(h, pad, 0); assert.deepEqual(await now(), [[false, false], ['yes']], `controller ${pad} has answered for both`); }
+    await ask(true); assert.deepEqual(await now(), [[true, true], [null, null]]); await press(h, 0, 13); await press(h, 0, 0); assert.deepEqual(await now(), [[false, true], ['no', null]]); assert.deepEqual(await stick(h, 0), [1], 'his hands are free again, and hers are not'); assert.deepEqual(await stick(h, 1), []);
+    // Whoever has a question before him can stop the tape as well. The menu is answered then, not the question under it.
+    await press(h, 1, 9); assert.equal(await h.phase(), 'pause'); assert.equal(await waits(h), 'BLUE has stopped the tape.'); assert.deepEqual(await now(), [[false, false], ['no', null]]); await press(h, 1, 0); await h.until('play'); assert.deepEqual(await now(), [[false, true], ['no', null]], 'what was pressed in the menu has answered the question'); await press(h, 1, 0); assert.deepEqual(await now(), [[false, false], ['no', 'yes']]);
+    await ask(false); await press(h, 0, 9); assert.equal(await h.phase(), 'pause'); await press(h, 0, 9); await h.until('play'); assert.deepEqual(await now(), [[true, true], [null]]); await press(h, 1, 0); assert.deepEqual(await now(), [[false, false], ['yes']]); await h.close();
+  });
+
+  test('a run that is over leaves nothing behind, neither its world nor who listens for it nor its last pictures: alone and on a divided screen', async () => {
+    const seen: Record<string, unknown> = {};
+    for (const two of [false, true]) {
+      const h = await open('tv', soft ? {} : { pictures: 'yes' }); await plug(h, 0, 1); if (two) { await to(h, '2 to 4 players together, split screen'); await press(h, 0, 0); await press(h, 1, 0); await press(h, 0, 0); } else await h.key('Enter');
+      // What a part showed before its camera cut is kept while that one gets used to the light: how many of these pictures are there now?
+      await h.eval(() => { const w = globalThis as any, make = GPUDevice.prototype.createTexture; w.runs = []; w.kept = 0; GPUDevice.prototype.createTexture = function (this: GPUDevice, d: GPUTextureDescriptor) { const t = make.call(this, d); if (d.label === 'before the cut') { w.kept++; const end = t.destroy.bind(t); t.destroy = () => { w.kept--; end(); }; } return t; }; });
+      const again = async (n: number) => { for (let i = 0; i < n; i++) { await h.until('play'); await h.beat(20); await h.eval(async () => { const w = globalThis as any, s = w.__gecamSession; w.runs.push(new WeakRef(s.run)); await s.screens.go(false); }); } await h.until('play'); await h.beat(20); };
+      const now = async () => { for (let i = 0; i < 3; i++) { await h.p.send('HeapProfiler.collectGarbage'); await h.beat(2); } return h.eval(() => { const w = globalThis as any, s = w.__gecamSession; return { runs: w.runs.filter((r: WeakRef<object>) => r.deref()).length, heard: [s.input, ...s.others].map((i: any) => [...i.listeners.values()].reduce((n: number, l: any) => n + l.size, 0)).join(), pictures: w.kept }; }); };
+      await again(1); const a = await now(); await again(4); const b = await now(); seen[two ? 'two' : 'one'] = { a, b }; assert.equal(b.heard, a.heard, `${two ? 'two halves' : 'alone'}: who listens after one restart and after five`);
+      assert.ok(b.runs <= 1, `${two ? 'two halves' : 'alone'}: ${b.runs} of 5 runs are still in memory`); assert.ok(b.pictures <= (two ? 2 : 1), `${two ? 'two halves' : 'alone'}: ${b.pictures} pictures from before a cut`); await h.close();
+    }
+    if (process.env['GC_SAY']) console.log(JSON.stringify(seen));
   });
 
   test('the results name everybody, and another round has the same seats', async () => {

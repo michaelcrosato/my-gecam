@@ -98,7 +98,7 @@ export class GameScreens implements Screens {
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading'; if (!english()) stage.dataset['words'] = 'told';
     stage.append(this.layer, tongue.guide(this.veil));
     this.veil.innerHTML = `<div class="tube">${romSVG(show('engine', 'LOADING'), { edge: '#000' })}<i class="bar"><b></b></i></div>`; this.veil.classList.add('blue');
-    this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
+    this.sign('PLAY ▶'); this.hud.onPause = (by) => this.couch.stop(by); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
     mic.chosen = s.settings.value.microphone;
     // The touch layer arranges itself on the same events: measure after it.

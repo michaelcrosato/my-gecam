@@ -18,8 +18,10 @@ export function everyone<T extends object>(o: Round<T>): T {
     shot: (...a) => each((p) => p.shot(...a)).reduce((x, y) => (y.score > x.score ? y : x)),
     answer: (...a) => each((p) => p.answer(...a)).some(Boolean),
     ask: (...a) => {
-      const all = each((p) => p.ask(...a) as Asked), said = (): Asked | undefined => all.find((q) => q.done); let settled = false;
-      return { get done(): boolean { const q = said(); if (q && !settled) { settled = true; if (typeof q.value === 'string') each((p, s) => { if (!all[o.seats().indexOf(s)]?.done) p.answer(q.value); }); } return !!q; }, get value() { return said()?.value ?? null; } };
+      const all = each((p) => p.ask(...a) as Asked); let settled = false;
+      /** The first who has answered. Whoever looks takes the question away from the others. */
+      const said = (): Asked | undefined => { const q = all.find((q) => q.done); if (q && !settled) { settled = true; if (typeof q.value === 'string') each((p, s) => { if (!all[o.seats().indexOf(s)]?.done) p.answer(q.value); }); } return q; };
+      return { get done(): boolean { return !!said(); }, get value() { return said()?.value ?? null; } };
     },
     note: (...a) => { const all = each((p) => p.note(...a) as Asked); return { get done() { return all.every((q) => q.done); } }; },
   };

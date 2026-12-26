@@ -53,6 +53,8 @@ export class Couch {
   get on(): boolean { const { run } = this.s; return !!run && run.seats.length > 1 && !this.demo(); }
   /** One of them plays with the input that works the menus as well: whoever tries a game from the command line (`gecam keys --together`) sits beside bots. */
   get shares(): boolean { return this.on && this.s.run.seats.some((p) => p.input === this.input); }
+  /** Out of a question or a letter somebody asks for a pause. Of several his hands are read before those that work the menus, for which the same press counts: the menu opens when it is over. */
+  stop(by: Input<any>): void { const { s } = this, him = this.on ? s.run.seats.find((p) => p.input === by && by !== this.input) ?? null : null, stop = (): void => { if (s.phase !== 'play') return; s.pausedBy = him; s.pause(true); }; if (him) queueMicrotask(stop); else stop(); }
   /** The ways to play together at this device. How to play with others elsewhere is not our business: the page around the game starts that. */
   get ways(): Way[] { return this.input.device === 'touch' ? [] : waysOf(this.s.spec.together).filter(isLocal); }
   /** Whose mouse looks around: of several, that of whoever has the keyboard to himself. */
