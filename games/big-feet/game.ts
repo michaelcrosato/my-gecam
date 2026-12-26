@@ -345,11 +345,13 @@ export default game({
       const patch = laid((a) => 1.12 + 0.17 * Math.sin(a * 3 + at[0]) + 0.1 * Math.sin(a * 5), 90, [18, 36, 52, 66, 78, 88, 0.1, 0.05, 0, -0.07], (x, z, d) => 0.022 - 0.045 * ease(0.34, -0.04, d) + clods(x + at[0], z + at[1]) * (0.3 + 0.7 * ease(0.25, 0.55, Math.hypot(x, z))) + under(x, z), dirt, 1.4);
       g.world.add(patch, { at: [at[0], y0, at[1]], solid: false, surface: 'mud' });
       const it: Mud = { at, done: false, rest: 0, point: new THREE.Vector3(at[0], woodsY(at), at[1]) }; s.muds.push(it);
+      // The print is there from the beginning, and shown when he has pressed it: with friends every copy has the same one then.
+      const turn = g.rng.range(0, 360), c = Math.cos((turn * Math.PI) / 180), d = Math.sin((turn * Math.PI) / 180), thing = g.world.add(print((x, z) => under(-x * c + z * d, -x * d - z * c)), { at: [at[0], y0 + 0.02, at[1]], facing: turn, solid: false, surface: 'mud' }); thing.visible = false;
       g.player.usable(it.point, {
         label: 'Press the wooden foot', hold: g.tune.press, reach: 2.2, when: () => !it.done && s.act === 1 && g.time > it.rest && free(),
         use(who) {
           it.done = true; s.faked++; s.print = 1; away(who.person!); s.fakeRisk.clear(); g.log('faked a print'); g.sound.play('step_mud');
-          const turn = g.rng.range(0, 360), c = Math.cos((turn * Math.PI) / 180), d = Math.sin((turn * Math.PI) / 180), thing = g.world.add(print((x, z) => under(-x * c + z * d, -x * d - z * c)), { at: [at[0], y0 + 0.02, at[1]], facing: turn, solid: false, surface: 'mud' });
+          thing.visible = true;
           const fresh: Sign = { thing, done: false, name: 'fresh print' }; s.signs.push(fresh);
           g.player.usable(thing, { label: 'Discover the fresh print', reach: 2.4, when: () => !fresh.done && s.act === 1 && free(), use(who) {
             fresh.done = s.busy = true; s.shown++; g.run(() => show(thing, 17, () => who === mate ? norm.say(NORM[fresh.name]!) : dale.say(s.faked > 1 ? 'Another one! Boy, he gets around.' : 'Well, would you look at that. Fresh. Still damp, even.'), who.person!));
