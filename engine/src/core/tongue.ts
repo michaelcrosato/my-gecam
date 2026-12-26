@@ -124,10 +124,10 @@ export class Tongue {
   /** This text as the player reads it. */
   show(kind: Kind, text: string): string {
     if (this.same && !this.watch) return text; // English in English: nothing to do, as in nearly every game
-    const key = `${kind}|${text}`, had = this.kept.get(key); if (had !== undefined) return had;
+    const key = `${kind}|${text}`, had = this.kept.get(key); if (had !== undefined && (had !== text || !this.made.has(text))) return had; // looked for in vain once, and made by `line` since: look again
     let out = text;
     if (CLOCK.test(text)) out = this.value(text, this.lang);
-    else if (wordy(text)) { const hit = this.find(kind, text); if (hit && !this.same) out = this.fill(hit); else if (!hit && this.missing.size < 400) this.missing.set(key, { kind, text, stack: this.watch ? (new Error().stack ?? '') : '' }); }
+    else if (wordy(text)) { const hit = this.find(kind, text); if (hit) { this.missing.delete(key); if (!this.same) out = this.fill(hit); } else if (this.missing.size < 400) this.missing.set(key, { kind, text, stack: this.watch ? (new Error().stack ?? '') : '' }); }
     this.kept.set(key, out); if (this.kept.size > 3000) this.kept.delete(this.kept.keys().next().value!);
     return out;
   }

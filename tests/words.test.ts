@@ -58,6 +58,8 @@ describe('a text finds its line', () => {
     const odd = t.line('From {place}', { place: 'an unheard-of place' }); assert.equal(odd, 'From an unheard-of place'); assert.equal(t.show('goal', odd), 'de<From an unheard-of place>', 'what is handed over openly is not questioned');
     assert.equal(t.show('tell', t.line('Hold {interact} to lift {what}', { what: 'kitchen' })), 'de<Hold {interact} to lift de<kitchen>>', 'a name in braces without a value is a button');
     assert.equal(new Tongue().line(REELS, { count: 2 }), '2 reels found', 'also where there is no list at all');
+    assert.equal(t.show('end_line', 'xX_Bob had surrendered.'), 'xX_Bob had surrendered.'); assert.equal(t.missing.size, 1); const bob = t.line('{name} had surrendered.', { name: 'xX_Bob' });
+    assert.equal(t.show('end_line', bob), 'de<xX_Bob had surrendered.>', 'a sentence that was looked for in vain is found once line() has made it'); assert.equal(t.missing.size, 0);
   });
   test('the tools hear in English of what stands in no line, once each, and nothing else changes', () => {
     const t = speaks(null); t.watch = true; for (const x of ['3 left', '3 left', 'Light', '12:45', '330 PS', '4:35 PM', 'KM/H', 'Not in there', 'Not in there', '{interact}', 'N']) assert.equal(t.show('goal', x), x);
