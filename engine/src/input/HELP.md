@@ -25,7 +25,7 @@ g.input.device                         // 'pad' 'kbm' 'touch'
 ```
 Pad names: cross circle square triangle L1 R1 L2 R2 L3 R3 up down left right options create touchpad (that one only together with another, `['touchpad', 'create']`: many controllers have none). Every action needs both `pad` and
 `keys` (null leaves one out on purpose); two actions on one button are an error. In texts write `{interact}` and the player sees the
-right picture: `g.ui.tell('Hold {crouch} to hide')`. In autopilot() press actions, not buttons: `pad.press('interact')`.
+right picture: `g.ui.tell('Hold {crouch} to hide')`. That is true on a controller too: a tap of crouch, steady, run or sprint switches it there, a longer press holds it (`toggle: 'pad'`). In autopilot() press actions, not buttons: `pad.press('interact')`.
 `{throttle}` shows both keys and `{stick}` all four. For one of them name the way: `{throttle+}` `{throttle-}` for the ends of an axis, `{stick.back}` `.forward` `.left` `.right` for a stick (`.up` `.down`
 for the view): 'Hold {throttle+}, then pull {stick.back}' reads W and the upper arrow on a keyboard, R2 and the stick with an arrow on a pad. Pulled back, an aircraft's nose rises, and so it does with that key.
 
