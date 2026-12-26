@@ -7,12 +7,13 @@ import type { Hud } from './hud.ts';
 export interface TouchPlan { stick?: string; run?: string; look?: string; buttons: { action: string; drag?: boolean }[]; corner: string[]; /** Two-way control under the right thumb: zoom, the throttle lever, or the game's own. */ rocker?: string; /** What the game reads and nobody can reach on the glass. */ lost: string[] }
 
 /** Most important first. `*` lets the finger that holds the button aim with it. Things to use pop up by themselves as offers. */
-const BY_GENRE: Record<Genre, { stick: string; run?: string; look?: string; buttons: string[]; corner: string[]; rocker?: string }> = {
+const BY_GENRE: Record<Genre, { stick?: string; run?: string; look?: string; buttons: string[]; corner: string[]; rocker?: string }> = {
   walk: { stick: 'move', run: 'run', look: 'look', buttons: ['light', 'crouch', 'jump', 'nightShot'], corner: ['notes'], rocker: 'zoom' },
   shooter: { stick: 'move', run: 'sprint', look: 'look', buttons: ['fire*', 'aim*', 'reload', 'crouch', 'nextWeapon', 'grenade', 'jump', 'melee', 'gadget'], corner: ['light', 'map'] },
   drive: { stick: 'steer', buttons: ['brake', 'handbrake', 'headlights', 'horn', 'lookBack'], corner: ['camera', 'reset'] },
   fly: { stick: 'stick', buttons: ['flaps', 'airbrake', 'fire', 'missile', 'gear', 'boost'], corner: ['camera'], rocker: 'throttle' },
   camera: { stick: 'move', run: 'run', look: 'look', buttons: ['record', 'light', 'nightShot', 'steady', 'autoFocus'], corner: [], rocker: 'zoom' },
+  none: { buttons: [], corner: [] },
 };
 const MOST = 6;
 /** Nobody misses these until it is known that the game uses them. */

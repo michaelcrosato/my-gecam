@@ -169,10 +169,10 @@ function lay(c: Ink, hand: Hand, pad: Pad, title: Token[], text: Token[], most: 
     // A button, the short word before it and the one after it are one piece, if that does not get too long.
     const pieces: Sized[][] = []; for (const [i, t] of all.entries()) { const last = pieces.at(-1), kept = last && (all[i - 1].key || (t.key && all[i - 1].w < gap * 8)) && long([...last, t]) < room * 0.62; if (kept) last.push(t); else pieces.push([t]); }
     // As few rows as there can be; of all ways to do that the one with rows of about the same length, rather broken where a sentence or a clause ends.
-    const n = pieces.length, wide = (i: number, j: number): number => long(pieces.slice(i, j).flat()); let few = 1; for (let i = 0, j = 1; j <= n; j++) if (j > i + 1 && wide(i, j) > room) { few++; i = j - 1; } if (few < 2) return [pieces.flat()];
+    const n = pieces.length, upTo = [0]; for (const p of pieces) upTo.push(upTo.at(-1)! + p[0].gap + long(p)); const wide = (i: number, j: number): number => upTo[j] - upTo[i] - pieces[i][0].gap; let few = 1; for (let i = 0, j = 1; j <= n; j++) if (j > i + 1 && wide(i, j) > room) { few++; i = j - 1; } if (few < 2) return [pieces.flat()];
     const ends = (j: number): boolean => { const { bit } = pieces[j - 1].at(-1)!.bits.at(-1)!; return j === n || (isWord(bit) && /[.,;:!?。、，；：！？،؛؟]$/.test(bit.word)); }, row = (i: number, j: number): number => { const w = wide(i, j) / room; return (w <= 1 ? w * w : j - i > 1 ? Infinity : 4) + (ends(j) ? 0 : 0.12); };
     const least = Array.from({ length: few + 1 }, () => new Array(n + 1).fill(Infinity) as number[]), from = least.map((r) => r.map(() => 0)); least[0][0] = 0;
-    for (let r = 1; r <= few; r++) for (let j = r; j <= n; j++) for (let i = r - 1; i < j; i++) { const cost = least[r - 1][i] + row(i, j); if (cost < least[r][j]) { least[r][j] = cost; from[r][j] = i; } }
+    for (let r = 1; r <= few; r++) for (let j = r; j <= n; j++) for (let i = j - 1; i >= r - 1; i--) { const more = row(i, j); if (more === Infinity) break; /* and with one word more it fits even less */ const cost = least[r - 1][i] + more; if (cost < least[r][j] + 1e-9) { least[r][j] = cost; from[r][j] = i; } }
     const rows: Sized[][] = []; for (let r = few, j = n; r > 0; j = from[r--][j]) rows.unshift(pieces.slice(from[r][j], j).flat()); return rows;
   };
   const latin = (t: Sized): boolean => t.bits.some(({ bit }) => isWord(bit) && /\p{L}/u.test(bit.word) && flow(bit.word) === 'ltr');

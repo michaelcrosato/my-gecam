@@ -1,7 +1,7 @@
 import { BufferAttribute, BufferGeometry, IndirectStorageBufferAttribute, type Material, Matrix4, Mesh, Object3D, PerspectiveCamera, StorageBufferAttribute, Vector3, Vector4 } from 'three/webgpu';
 import * as TSL from 'three/tsl';
 import type { Game } from '../../contract.ts';
-import { playersOf } from '../../core/seats.ts';
+import { presentOf } from '../../core/seats.ts';
 import type { System } from '../../engine.ts';
 import type { ComputePass } from '../../gpu/gpu.ts';
 import { Brush, type Soft, SPRINGS } from './brush.ts';
@@ -196,7 +196,7 @@ const PV = new Matrix4();
 export function clearOf(camera: object, at: Vector3, carried: boolean): void { let was = lenses.get(camera); if (!was) lenses.set(camera, (was = new Vector3(0, -1e6, 0))); lens.before.value.copy(was); if (carried) lens.now.value.copy(at); else lens.now.value.set(0, -1e6, 0); was.copy(lens.now.value); }
 const lenses = new WeakMap<object, Vector3>();
 /** Does one of those who play carry this lens about on foot? */
-export const carried = (g: Game, eye: Vector3): boolean => playersOf(g).some((p) => !p.vehicle && p.head.distanceTo(eye) < 0.8);
+export const carried = (g: Game, eye: Vector3): boolean => presentOf(g).some((p) => !p.vehicle && p.head.distanceTo(eye) < 0.8);
 /** The lens of a player on foot, now and one picture ago: no leaf comes closer to it than half a metre. Far below when there is none. */
 const lens = { now: uniform(new Vector3(0, -1e6, 0)), before: uniform(new Vector3(0, -1e6, 0)), stamp: -1 };
 /** Feet of the player and of whoever else is nearest: dense grass, which has no springs, parts round them. */

@@ -2,7 +2,7 @@ import { BoxGeometry, Group, Mesh, MeshBasicMaterial, Object3D, Vector3 } from '
 import type { Done, Game } from '../../contract.ts';
 import { fail } from '../../core/errors.ts';
 import { follows, numbered, type Shape, SHAPES, Tally } from '../../core/link.ts';
-import { playersOf, wearerOf } from '../../core/seats.ts';
+import { playersOf, presentOf, wearerOf } from '../../core/seats.ts';
 import type { Look } from './look.ts';
 import { Builder, type V3 } from './mesh.ts';
 import type { MeshStandardMaterial } from 'three/webgpu';
@@ -281,7 +281,7 @@ export class Door {
   /** Does it swing towards somebody standing there? One pulls it open with a quick step back. */
   towards(p: Vector3): boolean { const at = (k: number) => Math.hypot(this.sides[k].x - p.x, this.sides[k].z - p.z); return (at(1) < at(0)) === this.toHigh; }
   /** 0 free, 1 the leaf touches somebody who plays, 2 it would squeeze them. */
-  private blocked(next: number): 0 | 1 | 2 { let most: 0 | 1 | 2 = 0; for (const me of playersOf(this.g)) { const b = me.vehicle ? 0 : this.meets(me.position, next); if (b > most) most = b; } return most; }
+  private blocked(next: number): 0 | 1 | 2 { let most: 0 | 1 | 2 = 0; for (const me of presentOf(this.g)) { const b = me.vehicle ? 0 : this.meets(me.position, next); if (b > most) most = b; } return most; }
   private meets(me: Vector3, next: number): 0 | 1 | 2 {
     const sign = Math.sign(next - this.angle) * this.way, p = new Vector3().copy(me); if (!sign) return 0; // the last bit of the way, too small to count
     this.object.worldToLocal(p);

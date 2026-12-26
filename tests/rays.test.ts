@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as THREE from 'three/webgpu';
+import { Random } from '../engine/src/core/random.ts';
+import { triangles } from '../engine/src/light/bvh/shapes.ts';
 import { RayWorld } from '../engine/src/light/rays.ts';
 import { SceneSync } from '../engine/src/render/sync.ts';
 
@@ -24,6 +26,25 @@ test('cameras find out on the processor what hides a place', () => {
   for (let i = 0; i < 400; i++) w.add(brick, [1], at(100 + (i % 20) * 6, 0, Math.floor(i / 20) * 6), 0); w.commit(); assert.equal(w.clear(p(112, 1, 200), p(112, 1, -20)), false, 'a whole town of walls'); assert.ok(w.clear(p(115, 1, 200), p(115, 1, -20)), 'and the gap between two rows');
 });
 
+test('in one shape of several materials each hides as much as it does by itself', () => {
+  const three = (f: (i: number) => number[]) => new Float32Array([0, 1, 2].flatMap(f)), w = new RayWorld(card()), say = (surface: object): any => ({ userData: { surface }, alphaTest: 0 }), shut = (x: number, z = 5) => !w.clear(p(x, 0.3, z), p(x, 0.3, -5));
+  const row = { pos: three((i) => [...wall.pos].map((v, k) => v + (k % 3 ? 0 : i * 10))), nrm: three(() => [...wall.nrm]), uv: three(() => [...wall.uv]), slot: new Uint16Array([0, 0, 1, 1, 2, 2]) }, id = w.mesh(row as any, [say({ noShadow: true }), say({ lets: 0.55 }), say({})]);
+  w.add(id, [1, 2, 3], at(0, 0, 0), 0); w.commit(); assert.deepEqual([shut(0), shut(10), shut(20)], [false, false, true], 'glass, one curtain, a board'); w.add(id, [1, 2, 3], at(0, 0, 1), 0); w.add(id, [1, 2, 3], at(0, 0, 2), 0); w.commit(); assert.deepEqual([shut(0), shut(10), shut(20)], [false, true, true], 'three of each, one behind the other');
+});
+test('what is kept for cameras takes little room, and answers like the triangles themselves', () => {
+  const r = new Random(3), plain = [new THREE.MeshStandardMaterial()], land = new THREE.PlaneGeometry(400, 400, 60, 60).rotateX(-Math.PI / 2), P = land.attributes.position; for (let i = 0; i < P.count; i++) P.setY(i, Math.sin(P.getX(i) * 0.05) * 6 + Math.cos(P.getZ(i) * 0.07) * 5);
+  const loose = (n: number, size: number, wide: number) => { const g = new THREE.BufferGeometry(), a = new Float32Array(n * 9); for (let i = 0; i < n; i++) { const c = [r.range(-wide, wide), r.range(0, 20), r.range(-wide, wide)]; for (let k = 0; k < 9; k++) a[i * 9 + k] = c[k % 3] + r.range(-size, size); } return g.setAttribute('position', new THREE.BufferAttribute(a, 3)); };
+  for (const [name, g] of Object.entries({ knot: new THREE.TorusKnotGeometry(4, 1, 200, 24), land, 'loose leaves': loose(6000, 0.5, 25), 'a whole town': loose(6000, 4, 700) })) {
+    const w = new RayWorld(card()), t = triangles(g), n = t.slot.length, id = w.mesh(t, plain), { nodes, leaves } = (w as any).meshes[id].opaque; w.add(id, [1], at(0, 0, 0), 0); w.commit(); const bytes = (nodes.byteLength + leaves.byteLength) / n; assert.ok(bytes < 28, `${name}: ${bytes.toFixed(1)} bytes for a triangle`);
+    g.computeBoundingBox(); const b = g.boundingBox!, spot = () => new THREE.Vector3(r.range(b.min.x, b.max.x), r.range(b.min.y, b.max.y + 2), r.range(b.min.z, b.max.z)), [A, B, C, X] = [0, 1, 2, 3].map(() => new THREE.Vector3()); let other = 0, hidden = 0;
+    for (let q = 0; q < 1000; q++) {
+      const from = spot(), to = spot(), ray = new THREE.Ray(from, to.clone().sub(from).normalize()), far = from.distanceTo(to); let hit = false; for (let k = 0; k < n && !hit; k++) hit = !!ray.intersectTriangle(A.fromArray(t.pos, k * 9), B.fromArray(t.pos, k * 9 + 3), C.fromArray(t.pos, k * 9 + 6), false, X) && from.distanceTo(X) < far;
+      if (hit) hidden++; if (hit === w.clear(from, to)) other++;
+    }
+    assert.ok(hidden > 100 && hidden < 900, `${name}: ${hidden} of 1000 are hidden`); assert.ok(other <= 6, `${name}: ${other} of 1000 answers are not those of its triangles`); // a ray may graze an edge, and the corners lie on a grid
+  }
+});
+
 /** A scene and the light's idea of it. `draw` is one picture, in the order in which the engine does it; it returns how many things count as still and as moving. */
 const stage = () => {
   const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(), shape = new THREE.BoxGeometry(1, 1, 1), mat = new THREE.MeshStandardMaterial();
@@ -37,6 +58,15 @@ test('what cameras ask is what stood there at the start and stands there still, 
   gate.position.x = 14; assert.ok(free(s, 10, 3), 'the gate has slid away, though no picture has shown it yet'); assert.ok(free(s, 14, 3), 'where it is now is for the world to say'); gate.position.x = 10; assert.equal(free(s, 10, 4), false, 'shut again');
   hut.removeFromParent(); assert.ok(free(s, 20, 5), 'taken away'); assert.ok(crate);
   const late = add(30); draw(); assert.ok(free(s, 30, 6), 'a new one is not known'); const more = rays.freeze(sync.owners(), scene, s); assert.equal(free(more, 30, 7), false, 'until it has looked again'); assert.equal(free(more, 0, 7), false, 'and what it knew before it knows still'); assert.ok(late);
+});
+test('places that a game takes away are forgotten, with everything they held', () => {
+  const rays = new RayWorld(card()), sync = new SceneSync(rays, { begin() {}, row: () => 1 } as any), scene = new THREE.Scene(), brick = new THREE.MeshStandardMaterial(), house = (x: number, parent: THREE.Object3D) => { const m = new THREE.Mesh(new THREE.BoxGeometry(2, 2, 0.2), brick); m.position.x = x; parent.add(m); return m; };
+  const draw = () => { scene.updateMatrixWorld(); sync.update(scene); rays.commit(); }, look = (but?: any): any => { draw(); return rays.freeze(sync.owners(), scene, but); }, free = (s: any, x: number, tick: number) => s.clear(p(x, 0, 5), p(x, 0, -5), tick);
+  house(0, scene); let s = look(), tick = 0;
+  for (let i = 0; i < 12; i++) { const place = new THREE.Group(); for (let k = 0; k < 5; k++) house(100 + k * 5, place); scene.add(place); s = look(s); assert.deepEqual([0, 100, 120].map((x) => free(s, x, tick)), [false, false, false], `place ${i + 1}`); place.removeFromParent(); tick++; assert.deepEqual([0, 100, 120].map((x) => free(s, x, tick)), [false, true, true], 'gone'); }
+  assert.deepEqual([s.tops.length, s.then.size], [2, 6], 'what stood there from the start, and the last place'); s = look(s); assert.deepEqual([s.tops.length, s.then.size], [1, 1], 'and with the next look that is forgotten too');
+  // Of two that came together one stays; and what is only put aside for a moment still counts when it is back.
+  const pair = [house(30, scene), house(40, scene)]; s = look(s); pair[0].removeFromParent(); s = look(s); assert.deepEqual([30, 40].map((x) => free(s, x, ++tick)), [true, false]); pair[1].removeFromParent(); assert.ok(free(s, 40, ++tick)); scene.add(pair[1]); assert.equal(free(s, 40, ++tick), false, 'back again');
 });
 test('still things that come in while a game runs stay still, however deep in a place they stand', () => {
   const { scene, draw, box, boxes } = stage(); scene.add(box()); for (let i = 0; i < 3; i++) assert.deepEqual(draw(), [1, 0]);

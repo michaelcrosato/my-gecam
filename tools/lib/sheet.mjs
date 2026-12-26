@@ -16,6 +16,8 @@ function label(im, text) {
 }
 /** How large cells are and how many stand side by side where the pictures are of a window `w` x `h`: as much to see in each as in a 4:3 one `cell` wide, and rows about as wide. */
 const cells = (cell, columns, [w, h]) => { const k = Math.sqrt((w / h) * 0.75); return [Math.round(cell * k), Math.max(1, Math.round(columns / k)), h / w]; };
+/** Pictures of a strip that one sheet shows large enough to see something; and how so many are shared out: about as many on each, in full rows of four. */
+export const STRIP = 24, strips = (n) => { const k = Math.max(1, Math.ceil(n / STRIP)), each = Math.ceil(n / k / 4) * 4, out = []; for (let left = n; left > 0; left -= each) out.push(Math.min(each, left)); return out; };
 /** pictures: [{ png, label }] -> one PNG with `columns` across. `shape`: height by width of a cell, null for squares with the picture inside, or the size of the window they show. */
 export function sheet(pictures, columns, cell = 640, shape = 0.75) {
   if (Array.isArray(shape)) [cell, columns, shape] = cells(cell, columns, shape);

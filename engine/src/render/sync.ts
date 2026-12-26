@@ -90,8 +90,8 @@ export class SceneSync {
     for (const [o, e] of this.entries) if (e.seen !== this.tick) { e.ids.forEach((i) => this.rays.drop(i)); this.entries.delete(o); }
   }
 
-  /** Whose each of the ray world's things is. People are left out: their bodies are pieces that never stand still. */
-  owners(): Map<number, Object3D> { const of = new Map<number, Object3D>(); for (const [o, e] of this.entries) if (!e.bones) for (const i of e.ids) of.set(i, o); return of; }
+  /** Whose each of the ray world's things is, of all that stands there by itself: nothing of people, crowds and vehicles, nor of what they carry. */
+  owners(): Map<number, Object3D> { const of = new Map<number, Object3D>(); for (const [o, e] of this.entries) if (!e.bones && !roams(o)) for (const i of e.ids) of.set(i, o); return of; }
 
   private walk(o: Object3D): void {
     if (!o.visible) { if (o.userData.person && !o.userData.met) { o.userData.met = true; this.fresh.push(o); } return; } if (o.userData.head) this.heads.push(o.userData.head); if ((o as Blobs).isBlobs) this.cloud(o as Blobs);
@@ -154,6 +154,8 @@ export class SceneSync {
     return e;
   }
 }
+/** Does it belong to somebody who goes where he likes? Pictures bring what rays see of him, move it and take it away again, so nothing but light may rest on it. */
+const roams = (o: Object3D | null): boolean => { for (; o; o = o.parent) { const { person, vehicle, crowd } = o.userData; if (person || vehicle || crowd) return true; } return false; };
 const means = new WeakMap<BufferGeometry, number[] | null>();
 /** Average of the colours at the corners: rays need only the gist. */
 function meanColour(g: BufferGeometry): number[] | null {
@@ -172,9 +174,10 @@ function moved(o: Object3D, e: Entry): boolean {
 /**
  * Splits a skinned mesh into rigid pieces, one per bone that carries enough of it. Rays then need only one matrix per
  * bone, no skinning. Triangles across a joint go to both bones, so no light leaks through a bent elbow.
+ * `userData.shy` of the shape, one number per corner: triangles with such a corner get TriFlag.Shy.
  */
 export function skinPieces(s: SkinnedMesh): { bone: number; triangles: RayTriangles }[] {
-  const g = s.geometry, J = g.attributes.skinIndex, W = g.attributes.skinWeight, count = new Map<number, number>();
+  const g = s.geometry, J = g.attributes.skinIndex, W = g.attributes.skinWeight, shy = g.userData.shy as Uint8Array | undefined, count = new Map<number, number>();
   const weight = (v: number, bone: number) => { let w = 0; for (let k = 0; k < 4; k++) if (J.getComponent(v, k) === bone) w += W.getComponent(v, k); return w; };
   for (let v = 0; v < J.count; v++) for (let k = 0; k < 4; k++) if (W.getComponent(v, k) > 0.3) { const b = J.getComponent(v, k); count.set(b, (count.get(b) ?? 0) + 1); }
   // Fingers, toes and face bones move with their parent as far as light can tell.
@@ -183,7 +186,7 @@ export function skinPieces(s: SkinnedMesh): { bone: number; triangles: RayTriang
   for (const b of count.keys()) { const h = home(b); group.set(h, [...(group.get(h) ?? []), b]); }
   const out: { bone: number; triangles: RayTriangles }[] = [];
   for (const [bone, members] of group) {
-    const t = triangles(g, (a, b, c) => { let w = 0; for (const m of members) w += weight(a, m) + weight(b, m) + weight(c, m); return w > 1.0; });
+    const quiet: number[] = [], t = triangles(g, (a, b, c) => { let w = 0; for (const m of members) w += weight(a, m) + weight(b, m) + weight(c, m); if (w > 1.0 && shy) quiet.push(shy[a] | shy[b] | shy[c]); return w > 1.0; }); if (shy) t.shy = Uint8Array.from(quiet);
     if (t.slot.length) out.push({ bone, triangles: t });
   }
   return out;

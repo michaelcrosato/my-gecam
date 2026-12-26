@@ -2,7 +2,7 @@
 import fs from 'node:fs'; import path from 'node:path';
 import { loadingParts } from './loading.mjs';
 import { launch } from './chrome.mjs'; import { bundle } from './bundle.mjs';
-import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
+import { fileOf, LIBRARY, loadIndex, ROOT, mentioned, shown, withNeeds } from './library.mjs'; import { serve } from './serve.mjs'; import { sourceMapper } from './sourcemap.mjs'; import { takeSlot } from './queue.mjs'; import { guard, inGB } from './guard.mjs'; import { meant } from './types.mjs';
 
 /** Our own frames say nothing to the person who wrote the game: keep the message, and point at the game's own lines. */
 function explain(e, dir, where) {
@@ -12,7 +12,7 @@ function explain(e, dir, where) {
   const own = [], ours = [];
   for (const l of first < 0 ? [] : lines.slice(first)) {
     const m = /^\s+at (?:(?:async )?(.*?) \()?.*?\/game\.js:(\d+):(\d+)\)?$/.exec(l), p = m && where?.(+m[2], +m[3]); if (!p) continue;
-    (p.file.startsWith(dir + path.sep) ? own : ours).push(`    at ${path.relative(process.cwd(), p.file)}:${p.line}${m[1] && !/<anonymous>|^Object\./.test(m[1]) ? ` (${m[1].split('.').pop()})` : ''}`);
+    (p.file.startsWith(dir + path.sep) ? own : ours).push(`    at ${shown(p.file)}:${p.line}${m[1] && !/<anonymous>|^Object\./.test(m[1]) ? ` (${m[1].split('.').pop()})` : ''}`);
   }
   if (/ is not a function/.test(head) && !/Fix:/.test(head)) { const fix = meant(head); if (fix) own.push(`  Fix: ${fix}`); }
   // No line of the game on the stack: then the engine itself is at fault, and its lines are the clue.
@@ -20,22 +20,22 @@ function explain(e, dir, where) {
 }
 export class Stage {
   /** `lang`: one of the three test languages, as the address of a page names them. `whole`: the picture as a player's window of this size shows it. Without it the tape shows where its lines end, as in all pictures that were made before. */
-  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, choose = {}, together = null, keys = false, lang = null } = {}) {
+  static async open(dir, { gpu, width = 960, height = 720, whole = false, quality, seed = null, modest = false, page = false, mobile = false, args = {}, tune = {}, choose = {}, together = null, keys = false, lang = null, captions = null } = {}) {
     const s = new Stage(); s.dir = path.resolve(dir); s.size = [width, height]; s.free = await takeSlot();
     // A crowded graphics card is somebody else's doing and passes: wait for it instead of failing.
     for (let tries = 0; ; tries++) {
-      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang }); } catch (e) {
+      try { return await s.#open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang, captions }); } catch (e) {
         if (tries >= 20 || !/no memory left|vkCreateDevice|requestDevice/.test(String(e.message))) { s.free(); throw e; }
         if (!tries) console.log('(the graphics card is full: waiting for other programs to finish)');
         s.browser = s.server = s.page = undefined; await new Promise((r) => setTimeout(r, 15000));
       }
     }
   }
-  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang }) {
+  async #open({ gpu, width, height, whole, quality, seed, modest, page, mobile, args, tune, choose, together, keys, lang, captions }) {
     const s = this; const { tagOf, wordsOf } = await import('./lines.mjs'), lines = tagOf((s.words = await wordsOf(s.dir)).block); // the same list as in the finished page
     const items = (s.items = loadIndex(s.dir)), { code } = await bundle(s.dir), preload = [...withNeeds(mentioned(s.dir, items), items)];
     s.where = sourceMapper(code, ROOT); s.packed = new Set(preload);
-    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, choose, together, keys, whole })}`}</script><script type="module" src="/game.js"></script>`;
+    const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><style>html,body{margin:0;height:100%;background:#000;overflow:hidden}</style>${lines}<script>${page ? `globalThis.gcPack={names:[],bytes:async(n)=>{const r=await fetch(n==='library.json'?'/library/needed.json':'/library/'+n.slice(4));if(!r.ok)throw new Error(n+': '+r.status);return new Uint8Array(await r.arrayBuffer())}}` : `globalThis.__gecamTools=${JSON.stringify({ library: '/library/', preload, quality, modest, args, tune, choose, together, keys, whole, captions })}`}</script><script type="module" src="/game.js"></script>`;
     s.server = await serve(LIBRARY, { handler: async (q, r, url) => {
       const p = decodeURIComponent(url.pathname), send = (type, body) => { r.writeHead(200, { 'content-type': type, 'cache-control': 'no-store' }).end(body); return true; };
       if (p === '/') return send('text/html; charset=utf-8', page ? html.replace('<script type="module"', (m) => loadingParts(path.basename(s.dir)) + m) : html);
@@ -63,7 +63,7 @@ export class Stage {
     return s;
   }
   /** The first line of the game itself on a stack of the page, as "games/x/game.ts:120"; null when it is all engine. */
-  place(stack) { for (const m of String(stack).matchAll(/\/game\.js:(\d+):(\d+)/g)) { const p = this.where(+m[1], +m[2]); if (p?.file.startsWith(this.dir + path.sep)) return `${path.relative(process.cwd(), p.file)}:${p.line}`; } return null; }
+  place(stack) { for (const m of String(stack).matchAll(/\/game\.js:(\d+):(\d+)/g)) { const p = this.where(+m[1], +m[2]); if (p?.file.startsWith(this.dir + path.sep)) return `${shown(p.file)}:${p.line}`; } return null; }
   /** First thing that went wrong inside the page, if anything did. */
   problem() { if (this.stopped) return this.stopped; const e = this.page?.errors.find((x) => x.type !== 'error' || !/favicon/.test(x.text)); return e ? new Error(explain(e.text, this.dir, this.where)) : null; }
   async call(name, ...args) {
@@ -86,7 +86,7 @@ export class Stage {
         const first = await look().catch(() => null); if (!first) continue; await wait(/:0$/.test(first.at) ? 40000 : 12000); if (over()) break;
         const then = await look().catch(() => null); if (!then || over() || then.at !== first.at) continue;
         const lines = then.frames.map((f) => ({ p: this.where(f.location.lineNumber + 1, f.location.columnNumber + 1), name: f.functionName })).filter((x) => x.p?.file.startsWith(this.dir + path.sep)); if (!lines.length) continue;
-        throw Object.assign(new Error(`a loop that never ends, ${(+then.at.split(':')[1]).toFixed(1)} s into the run\n${lines.slice(0, 3).map(({ p, name }) => `    at ${path.relative(process.cwd(), p.file)}:${p.line}${name ? ` (${name})` : ''}`).join('\n')}\n  Fix: nothing in the world moves while a loop is running, so what it waits for never comes. In a sequence wait with: yield () => door.open. In update() write an if instead of a while.`), { told: true });
+        throw Object.assign(new Error(`a loop that never ends, ${(+then.at.split(':')[1]).toFixed(1)} s into the run\n${lines.slice(0, 3).map(({ p, name }) => `    at ${shown(p.file)}:${p.line}${name ? ` (${name})` : ''}`).join('\n')}\n  Fix: nothing in the world moves while a loop is running, so what it waits for never comes. In a sequence wait with: yield () => door.open. In update() write an if instead of a while.`), { told: true });
       }
       return never;
     })();

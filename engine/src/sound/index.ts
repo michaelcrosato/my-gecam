@@ -19,7 +19,7 @@ import { ENGINE_NAMES, Motor } from './motors.ts';
 import { murmur, MURMUR_RATE } from './murmur.ts';
 import type { MicSpec } from './recorder-core.ts';
 import { LAYOUT, type StudioMail } from './studio-core.ts';
-import { STUDIO, studioSource, Tape } from './tape.ts';
+import { type Asked as Played, STUDIO, studioSource, Tape } from './tape.ts';
 import { Surroundings, type Way, Ways } from './surroundings.ts';
 import { Turns } from './turns.ts';
 
@@ -51,6 +51,8 @@ class Source implements Playing {
   place: 'world' | 'camera' | 'over' = 'world';
   far = Infinity; size = 0.15; beam = 0; up = 0.12;
   speech = false; person: Person | null = null; name = '';
+  /** The game has asked for it with `play`: the tape tells of it even if nobody hears it. */
+  asked: Played | null = null;
   /** Music: the player may have turned that apart from the rest. */
   song = false;
   /** Said by whoever holds the camera: close, but behind the lens. */
@@ -116,6 +118,8 @@ export class Sound implements SoundPart {
   powerless = false;
   /** Every line that was spoken, by key: the tool that renders voices reads this after a test run. */
   readonly asked = new Map<string, Asked & { radio?: string; who?: string; named?: boolean; found: boolean }>();
+  /** Those of them that were really said and have no recording: a murmur stands in, and how long they take is a guess. */
+  readonly murmured = new Set<string>();
   private g: Game;
   private assets: Assets;
   private rng: Random;
@@ -208,7 +212,7 @@ export class Sound implements SoundPart {
     const target = isTarget(u.at) ? (u.at as Target) : null, point = u.at === undefined ? null : target ? this.where(target, v) : v.copy(this.g.world.point(u.at as Place));
     // From far away another recording is the right one: a rifle across the valley is a thump with an echo.
     if (point && clip.info.beyond) { const d = this.off(point); for (const [m, other] of clip.info.beyond) if (d > m && this.need(other)) clip = this.assets.get<Clip>(other, 'sound', 'sound.play'); }
-    const s = new Source(clip, { gain: Math.max(0, u.gain), rate: u.rate * (clip.info.rate ?? 1), loop: u.loop ?? !!clip.info.loop, target });
+    const s = new Source(clip, { gain: Math.max(0, u.gain), rate: u.rate * (clip.info.rate ?? 1), loop: u.loop ?? !!clip.info.loop, target }); s.asked = { most: -99, far: 0, wall: 0, ...('__gecamTools' in globalThis ? { from: new Error().stack } : {}) };
     if (point && !target) s.at.copy(point); if (!point) s.place = 'camera';
     if (u.far) s.far = u.far;
     if (!point || this.off(point) < 6) for (const h of this.hands) h.asked = this.g.time;
@@ -321,7 +325,7 @@ export class Sound implements SoundPart {
     if (u.interrupt && !booth) fail(where, '`interrupt` is for the commentary booth', 'in the world write over: true to talk over the others; for a commentator add over: true and leave out `at`.');
     const throat = this.throat(named, who), p = plan(text, throat.voice, u.mood, u.loud); if (!p.text) fail(where, `"${text}" holds only a stage direction`, 'add the words that are spoken.');
     const key = keyOf(p), hit = this.lines.find(p, key), room = link ?? (booth ? roomOf(p.voice) : null);
-    if (!this.asked.has(key)) this.asked.set(key, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}), ...(who ? { who: who.name } : {}), ...(where === 'sound.prepare' ? { named: true } : {}), found: !!hit }); else if (where === 'sound.prepare') this.asked.get(key)!.named = true;
+    if (!this.asked.has(key)) this.asked.set(key, { voice: p.voice, how: p.how, text: p.text, ...(room ? { radio: room } : {}), ...(who ? { who: who.name } : {}), ...(where === 'sound.prepare' ? { named: true } : {}), found: !!hit }); else if (where === 'sound.prepare') this.asked.get(key)!.named = true; if (!hit && where !== 'sound.prepare') this.murmured.add(key);
     return { u, booth, link, room, who, target, rate: throat.rate * (u.mood === 'drunk' ? 0.93 : 1), p, hit };
   }
   /** One at a time speaks in the booth; the next one waits until he has finished, and takes a breath. */
@@ -382,7 +386,7 @@ export class Sound implements SoundPart {
       if (s.over || s.done) { s.over = true; continue; }
       live[k++] = s; s.begun = true; if (this.ears.length) { const i = s.place === 'world' ? this.nearest(s.target ? this.where(s.target, w) : s.at, s.target) : 0; if (i !== s.by) { s.by = i; s.away = -1; s.look = 0; } this.goTo(i); }
       const e = this.hear(s, dt, f, n), mine = this.share(s); if (mine !== 1) { f[n + 1] *= mine; f[n + 2] *= mine; f[n + 6] *= mine; } sum += e; if (s.loop) calm += e; if (s.speech && s.t >= 0) { talk = Math.max(talk, e); if (s.place === 'over') { told = true; if (s.mic) this.wired.said = 0.7; } }
-      const top = s.place === 'over' ? 99 : dB((this.reach * s.clip.top) / P0);
+      const top = s.place === 'over' ? 99 : dB((this.reach * s.clip.top) / P0), a = s.asked; if (a && s.t >= 0 && (top > a.most || a.most === -99)) { a.most = Math.max(-98, top); a.far = s.place === 'world' ? s.away : 0; a.wall = s.place === 'world' ? s.way.db : 0; }
       if (!s.id && this.out && (top > floor + 2 || s.speech)) this.wake(s); else if (s.id && s.loop && top < floor - 4) { this.out?.send({ stop: s.id, fade: 0.3 }); s.id = 0; }
       if (s.id) { f[n] = s.id; n += SOUND; count++; }
     }

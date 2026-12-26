@@ -3,7 +3,7 @@ import type { Area, Built, Game, Place, Surface } from '../../contract.ts';
 import type { Claimed } from '../../world/claims.ts';
 import { fail, options } from '../../core/errors.ts';
 import { Random } from '../../core/random.ts';
-import { playersOf } from '../../core/seats.ts';
+import { presentOf } from '../../core/seats.ts';
 import { slow, tame } from './brush.ts';
 import { ends, type Left, misplaced, square, trace } from './edge.ts';
 import { type FenceKind, fenceMaterial } from './fences.ts';
@@ -69,7 +69,7 @@ export class Open extends Planter {
     this.flora.reach = 900; this.flora.home = this.root;
     abide(g, `${name} ${this.root.id}`, this.root, {
       begin: () => this.sowing(name, o),
-      step: (dt) => { this.flora.step(dt); if (o.hold) for (const p of playersOf(g)) if (!p.vehicle) slow(g, o.hold(p.position.x, p.position.z), p); },
+      step: (dt) => { this.flora.step(dt); if (o.hold) for (const p of presentOf(g)) if (!p.vehicle) slow(g, o.hold(p.position.x, p.position.z), p); },
       frame: (dt) => { this.frame(dt); for (const f of this.eachPicture) f(this.g.engine.eye.position); }, through: (view, eye) => { this.through(view, eye); for (const f of this.eachPicture) f(eye); },
       end: () => { deaf(); late(); this.end(); this.carpets.forEach((c) => c.end()); geo.dispose(); wear.dispose(); this.lanes?.map.dispose(); G.fade(); },
     });

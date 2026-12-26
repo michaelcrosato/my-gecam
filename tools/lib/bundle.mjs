@@ -1,7 +1,7 @@
 // Turns a game folder into one JavaScript file: three.js without its WebGL parts, only the engine parts in use, small shaders.
 import fs from 'node:fs'; import path from 'node:path';
 import { build } from 'esbuild';
-import { ROOT, sources } from './library.mjs';
+import { ROOT, shown, sources } from './library.mjs';
 const THREE = path.join(ROOT, 'node_modules/three'), SRC = path.join(ROOT, 'engine/src');
 
 const STUBS = {
@@ -83,7 +83,7 @@ export async function bundle(gameDir, { minify = false, only = null } = {}) {
     });
     return { code: r.outputFiles[0].text, ms: Math.round(performance.now() - t), meta: r.metafile };
   } catch (e) {
-    const list = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${path.relative(process.cwd(), path.resolve(ROOT, x.location.file))}:${x.location.line}: ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`);
+    const list = (e.errors ?? []).slice(0, 8).map((x) => `${x.location ? `${shown(path.resolve(ROOT, x.location.file))}:${x.location.line}: ` : ''}${x.text}${x.location ? `\n    ${x.location.lineText.trim()}` : ''}`);
     throw new Error(list.length ? `The game does not compile:\n  ${list.join('\n  ')}` : String(e));
   }
 }
