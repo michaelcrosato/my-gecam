@@ -58,6 +58,7 @@ export interface ElectronicsSpec {
   kneeSlope: number;
   whiteClip: number;
   pedestal: number;
+  /** 0.45 is the standard's curve; more: deeper shade and more contrast. The light meter knows it. */
   gamma: number;
   /** Strength of colour. The machines of the time were far paler than one remembers: measured on stills from old tapes, about two thirds of what a computer screen shows. */
   saturation: number;
@@ -165,7 +166,7 @@ export const MODELS = {
     id: 'betacam', about: 'Three-chip Betacam on a TV crew member\'s shoulder: clean, deep blacks, hard edges, sky burns out softly', rate: 60,
     lens: { fov: 58, zoom: 14, f: 1.7, fMin: 16, nd: 4, sensor: 8.8, barrel: 0.05, fringe: 0.0009, vignette: 0.1, scatter: 0.035, ghost: 0.0003 },
     sensor: { chips: 3, lux: 85, gain: 21, electrons: 90000, read: 24, well: 6, colorNoise: 1, smear: 0.0005, lag: 0, comet: 0, shutter: 1 / 60 },
-    electronics: { aeTarget: 0.47, aeSeconds: 0.7, aePeak: 0.12, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5400, knee: 0.85, kneeSlope: 0.12, whiteClip: 1.05, pedestal: 0.006, gamma: 0.52, saturation: 0.69, dusk: 0.1, detail: [0.6, 0.45], detailWidth: 2 },
+    electronics: { aeTarget: 0.5, aeSeconds: 0.7, aePeak: 0.08, afSeconds: 0, awbSeconds: 0, awbRange: [3200, 5600], preset: 5400, knee: 0.85, kneeSlope: 0.12, whiteClip: 1.05, pedestal: 0.006, gamma: 0.52, saturation: 0.69, dusk: 0.1, detail: [0.6, 0.45], detailWidth: 2 },
     tape: { ...vhsTape, luma: 2.7, chroma: 0.75, noise: 0.024, chromaNoise: 0.01, jitter: 0.08, wobble: 0.1, wander: 0.2, bend: 0.2, switchLines: 0, switchShift: 0, dropouts: 0.0001, chromaDelay: -0.3, phase: 0.006, peak: 0.3, border: [5, 7], lines: 0.2, lift: 0.045 },
     copy: { quant: 0.036, slope: 0.17, keep: 0.85 },
   },

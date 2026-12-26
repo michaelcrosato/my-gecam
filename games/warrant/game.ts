@@ -4,7 +4,7 @@ import { game, MODELS, THREE, type Person } from 'gecam';
 const vest = {
   ...MODELS.vhs, id: 'vest', about: 'Chest lens cabled to a VHS deck on the belt, 1996',
   lens: { ...MODELS.vhs.lens, fov: 72, zoom: 1, barrel: 0.15, vignette: 0.24, fringe: 0.003 },
-  electronics: { ...MODELS.vhs.electronics, afSeconds: 0, saturation: 0.5 },
+  electronics: { ...MODELS.vhs.electronics, afSeconds: 0, saturation: 0.55 },
 };
 
 type Room = { key: string; label: string; closet?: number; done: boolean; t: number };

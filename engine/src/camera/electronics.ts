@@ -14,7 +14,8 @@ export function kelvin(t: number): [number, number, number] {
 }
 
 const clamp = (x: number, a: number, b: number) => Math.min(b, Math.max(a, x));
-const video = (x: number) => (x < 0.018 ? 4.5 * x : 1.099 * x ** 0.45 - 0.099);
+/** What comes out of the camera for so much light, by the same curve as in the shader. */
+const video = (x: number, gamma: number) => (x < 0.018 ? 4.5 * x : 1.099 * x ** 0.45 - 0.099) ** (gamma / 0.45);
 
 /** The camera's servo loops: they see only what the light meter saw a few pictures ago, and they take time. */
 export class Electronics {
@@ -100,21 +101,21 @@ export class Electronics {
 
   /** By how many stops the subject would have to be brighter or darker to lie where skin and clothes belong; NaN when he fills too little of the picture to tell. */
   private onSpot(meter: Float32Array): number {
-    const s = this.spot; if (!s) return NaN; const w = Math.max(s.w, 0.07), h = Math.max(s.h, 0.1), l: number[] = []; let all = 0;
+    const s = this.spot, { gamma } = this.model.electronics; if (!s) return NaN; const w = Math.max(s.w, 0.07), h = Math.max(s.h, 0.1), l: number[] = []; let all = 0;
     for (let y = Math.floor((s.y - h) * 12 + 11.5); y <= (s.y + h) * 12 + 11.5; y++) for (let x = Math.floor((s.x - w) * 16 + 15.5); x <= (s.x + w) * 16 + 15.5; x++) {
       const u = ((x - 15.5) / 16 - s.x) / w, v = ((y - 11.5) / 12 - s.y) / h; if (u * u + v * v > 1) continue; all++; if (x < 0 || y < 0 || x > 31 || y > 23) continue;
       const i = (y * 32 + x) * 8; l.push(0.3 * meter[i] + 0.59 * meter[i + 1] + 0.11 * meter[i + 2]);
     }
     if (l.length < 2 || l.length < all * 0.45) return NaN; l.sort((a, b) => a - b); // more than half of him is out of the picture
     // As with the zebra pattern in the viewfinder: the brightest skin at 80 percent and no higher, and the middle of him, coat and all, no higher than 62.
-    const at = (q: number) => l[Math.min(l.length - 1, Math.floor(l.length * q))], to = (light: number, level: number): number => { if (!(light > 1e-6)) return 9; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (video(Math.min(light * 2 ** mid, 1.2)) > level) hi = mid; else lo = mid; } return lo; };
+    const at = (q: number) => l[Math.min(l.length - 1, Math.floor(l.length * q))], to = (light: number, level: number): number => { if (!(light > 1e-6)) return 9; let lo = -9, hi = 9; for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2; if (video(Math.min(light * 2 ** mid, 1.2), gamma) > level) hi = mid; else lo = mid; } return lo; };
     return Math.min(to(at(0.88), 0.8), to(at(0.5), 0.62));
   }
   /** By how many stops the picture would have to be brighter or darker for what lies beyond the glass to be bright, and its clouds and snow still to be there. */
   private outside(meter: Float32Array): number {
-    const far: number[] = []; for (let i = 0; i < 768; i++) if (meter[i * 8 + 5] < 0.2) far.push(0.3 * meter[i * 8] + 0.59 * meter[i * 8 + 1] + 0.11 * meter[i * 8 + 2]); // nothing nearer than five metres in this cell
+    const far: number[] = [], { gamma } = this.model.electronics; for (let i = 0; i < 768; i++) if (meter[i * 8 + 5] < 0.2) far.push(0.3 * meter[i * 8] + 0.59 * meter[i * 8 + 1] + 0.11 * meter[i * 8 + 2]); // nothing nearer than five metres in this cell
     if (far.length < 60) return 9; far.sort((a, b) => a - b); const n = far.length, high = far[Math.floor(n * 0.82)]; let lo = -9, hi = 9; const [mean, top] = this.model.film ? [0.4, 0.52] : [0.54, 0.74]; // too small a gap to look through: no opinion. A film's print is brighter than what the meter reckons with
-    for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, m = 2 ** mid; let level = 0; for (const l of far) level += video(Math.min(l * m, 1.2)); if (level / n > mean || video(Math.min(high * m, 1.2)) > top) hi = mid; else lo = mid; }
+    for (let k = 0; k < 12; k++) { const mid = (lo + hi) / 2, m = 2 ** mid; let level = 0; for (const l of far) level += video(Math.min(l * m, 1.2), gamma); if (level / n > mean || video(Math.min(high * m, 1.2), gamma) > top) hi = mid; else lo = mid; }
     return lo;
   }
   /** `meter` is what the sensor saw a few pictures ago and `exposure` the multiplier it was taken with. */
@@ -139,7 +140,7 @@ export class Electronics {
       for (let k = 0; k < 12; k++) {
         const mid = (lo + hi) / 2, m = 2 ** mid;
         let level = 0;
-        for (let c = 0; c < 192; c++) { const l = L[c] * m; level += W[c] * (video(Math.min(l, 1.2)) + e.aePeak * Math.min(1, l > 1 ? 1 : H[c] * m)); }
+        for (let c = 0; c < 192; c++) { const l = L[c] * m; level += W[c] * (video(Math.min(l, 1.2), e.gamma) + e.aePeak * Math.min(1, l > 1 ? 1 : H[c] * m)); }
         if (level / wsum > e.aeTarget) hi = mid; else lo = mid;
       }
       if (this.outlook) lo = Math.max(lo - 2.2, Math.min(lo, this.outside(meter)));

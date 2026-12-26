@@ -263,7 +263,7 @@ fn knee(c: vec3f) -> vec3f {
   let over = max(c - U.knee, vec3f(0.0));
   return min(min(c, vec3f(U.knee)) + over * U.kneeSlope, vec3f(U.whiteClip));
 }
-fn gamma(c: vec3f) -> vec3f { return select(1.099 * pow(max(c, vec3f(1e-6)), vec3f(U.gamma)) - 0.099, c * U.toe, c < vec3f(U.toeEnd)); }
+fn gamma(c: vec3f) -> vec3f { let v = select(1.099 * pow(max(c, vec3f(1e-6)), vec3f(0.45)) - 0.099, c * U.toe, c < vec3f(U.toeEnd)); return pow(max(v, vec3f(0.0)), vec3f(U.gamma / 0.45)); } // the standard's curve, straight at its foot, and on top of it whatever contrast the machine adds: smooth all the way
 @compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3u) {
   let size = textureDimensions(photo); if (any(id.xy >= size)) { return; }
   let p = vec2i(id.xy); let f = i32(U.frame);
