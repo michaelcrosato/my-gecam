@@ -43,9 +43,9 @@ export default game({
     'on the way home': { seconds: 13, from: { duel: 3 } },
   },
 
-  build(g) {
+  *build(g) {
     if (g.play.how === 'versus') return versus.build(g) as never;       // the other player is the rival
-    return night(g);
+    return yield* night(g);
   },
   update(g, s, dt) { if (g.play.how === 'versus') versus.update(g, s as never, dt); else rules(g, s, dt); },
   autopilot(g, s, pad) { if (g.play.how === 'versus') versus.autopilot(g, s as never, pad); else drive(g, s, pad); },

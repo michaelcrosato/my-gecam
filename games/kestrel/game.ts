@@ -108,11 +108,12 @@ export default game({
     notes: { 'Carb heat': 'warm air for the carburettor, which melts the ice in it', 'Next scene': 'skips what is being said' },
   },
 
-  build(g) {
+  *build(g) {
     const land = g.place.wilderness({
       terrain: 'alaska_valley', spread: 1.3, lit: false,
       strips: [{ kind: 'airfield', name: 'Merrill Camp' }, { kind: 'lake_shore', name: 'Loon Lake' }, { kind: 'gravel_bar', name: 'Barrier Bar' }, { kind: 'ledge', name: 'Sourdough Ledge' }, { kind: 'snowfield', name: 'Kestrel' }],
     });
+    yield;
     const stops = land.strips.slice(1), saved = g.from as { leg: number; fuel: number; score: number; hard: number; late: boolean } | null;
     const leg = Number(g.args.leg ?? saved?.leg ?? 0);
     const first = stops[0].position, from = String(g.args.start ?? '-3300_700_-2600').split('_').map(Number);

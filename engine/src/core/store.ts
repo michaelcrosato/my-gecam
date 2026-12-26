@@ -6,7 +6,7 @@
  *    value at all is put aside under `...:broken`. Nothing of that is thrown: a game starts whatever lies there.
  *  - A browser that keeps nothing (a private window, a full disk, a strict frame) plays all the same. `refused` tells the settings page to say so.
  */
-export type Kind = 'prefs' | 'input' | 'saved' | 'load' | 'dev' | 'place';
+export type Kind = 'prefs' | 'input' | 'saved' | 'load' | 'dev' | 'place' | 'choices';
 /** The form in which things are kept now. What was kept before there was a number has 1. */
 export const VERSION = 2;
 export type Area = Pick<Storage, 'getItem' | 'setItem'>;

@@ -14,13 +14,14 @@ const clock = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${S
 const FLASH = { behind: 90, ahead: 40 };
 
 export type Car = ReturnType<Game['vehicles']['add']>;
-export type Night = ReturnType<typeof night>;
+export type Night = ReturnType<typeof night> extends Generator<unknown, infer S, unknown> ? S : never;
 type Shot = 'road' | 'wheel' | 'face' | 'behind' | 'rival';
 const clamp = (x: number, a: number, b: number) => Math.max(a, Math.min(b, x));
 
 /** The road, the four cars, and the story of the night: three duels, and what gets in their way. */
-export function night(g: Game) {
+export function* night(g: Game) {
   const road = g.place.expressway({ km: 20, seed: 4, bends: 'sweeping', tunnels: 3 }), route = road.route, L = route.length;
+  yield;                                                    // the page takes a breath
   const spot = (d: number, lane: number) => { const p = route.at(d, road.lane(lane)); return { at: p.point, facing: p.heading }; };
   const along = (c: { position: any }): number => route.nearest(c.position).distance;
   const between = (a: { position: any }, b: { position: any }): number => ((along(a) - along(b) + L * 1.5) % L) - L / 2;
@@ -61,6 +62,7 @@ export function night(g: Game) {
     /** For challenges. `script`: people talk and things happen by themselves. `lets`: whether the rival takes it easy first; null leaves him to whoever has set him up. `alone`: no rival at all. */
     script: true, hit: false, best: 0, cars: [] as Car[], lets: false as boolean | null, alone: g.args.alone === 'yes', place, wall, block, hunt, others,
   };
+  yield;
   const line = guide(g, route, car);
 
   g.player.drive(car);

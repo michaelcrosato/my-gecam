@@ -16,6 +16,21 @@ export function fbm2(x: number, y: number, octaves = 4, gain = 0.5): number {
   for (let k = 0; k < octaves; k++) { s += a * noise2(x, y); n += a; a *= gain; const t = 1.616 * x - 1.212 * y + 17.3; y = 1.212 * x + 1.616 * y + 9.1; x = t; }
   return s / n;
 }
+/** `noise2` for whoever goes on in small steps, as over a grid: he keeps the four corners of the square he is in. The same numbers, sooner. */
+export class NoiseNear {
+  private i = NaN; private j = NaN; private a = 0.5; private b = 0.5; private c = 0.5; private d = 0.5;
+  at(x: number, y: number): number {
+    const i = Math.floor(x), j = Math.floor(y); if (i !== this.i || j !== this.j) { this.i = i; this.j = j; this.a = hash2(i, j); this.b = hash2(i + 1, j); this.c = hash2(i, j + 1); this.d = hash2(i + 1, j + 1); }
+    const f = x - i, g = y - j, u = f * f * f * (f * (f * 6 - 15) + 10), v = g * g * g * (g * (g * 6 - 15) + 10), { a, b, c, d } = this;
+    return (a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v) * 2 - 1;
+  }
+}
+/** `fbm2` in the same way. */
+export class FbmNear {
+  private each: NoiseNear[]; private gain: number;
+  constructor(octaves = 4, gain = 0.5) { this.each = Array.from({ length: octaves }, () => new NoiseNear()); this.gain = gain; }
+  at(x: number, y: number): number { let s = 0, a = 1, n = 0; for (const e of this.each) { s += a * e.at(x, y); n += a; a *= this.gain; const t = 1.616 * x - 1.212 * y + 17.3; y = 1.212 * x + 1.616 * y + 9.1; x = t; } return s / n; }
+}
 /** The same three functions for shaders. */
 export const NOISE_WGSL = /* wgsl */ `
 fn hash2(p: vec2i) -> f32 { var h = bitcast<u32>(p.x) * 374761393u + bitcast<u32>(p.y) * 668265263u; h = (h ^ (h >> 13u)) * 1274126177u; return f32(h ^ (h >> 16u)) * 2.3283064365386963e-10; }

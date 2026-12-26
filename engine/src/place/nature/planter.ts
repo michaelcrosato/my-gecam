@@ -11,8 +11,10 @@ import { type Crown, Crowns, melted, pose, post, solidOnly } from './planting.ts
 import { litter, sticks, tuft } from './plants.ts';
 import { pictureCard, Pictures } from './sow.ts';
 import { isBranch } from './branches.ts';
-import { bush, type Dress, openTree } from './crowns.ts';
-import { grow, shadowTree, shapeTree, type Species, type Tree } from './trees.ts';
+import type { Dress } from './crowns.ts';
+import { looksOf, tree } from './looks.ts';
+import type { Level } from './shaped.ts';
+import { shadowTree, type Species, type Tree } from './trees.ts';
 
 /**
  * Plants on somebody's ground: kinds of trees, shrubs and small things, put down one by one, drawn in one go, with trunks that
@@ -39,14 +41,14 @@ export abstract class Planter {
   protected abstract up(x: number, z: number): readonly [number, number, number];
 
   /** Individuals of a kind of tree. With `wear` they grow as in the open, `kind` says how: every leaf card to 12 m, fewer and larger ones to 48, a picture beyond. */
-  trees(name: string, s: Species, n: number, far?: number[], wear?: Dress, solid = true): number[] { return this.kinds(name, n, far ?? (wear ? [12, 26, 48] : [36, 85]), s.bare ? 0x3a322a : /_fall/.test((wear?.foliage ?? s.leaf)[0] ?? '') ? 0x6b4c1e : 0x2b3a16, solid, (i) => { const seed = 77 + i * 13 + name.length * 31; return wear ? openTree(wear.foliage[0], s, s.h[0] + (s.h[1] - s.h[0]) * (n > 1 ? i / (n - 1) : 0.5), i + name.length, wear) : grow(s, seed); }); }
+  trees(name: string, s: Species, n: number, far?: number[], wear?: Dress, solid = true): number[] { return this.kinds(name, n, far ?? (wear ? [12, 26, 48] : [36, 85]), s.bare ? 0x3a322a : /_fall/.test((wear?.foliage ?? s.leaf)[0] ?? '') ? 0x6b4c1e : 0x2b3a16, solid, (i) => { const seed = 77 + i * 13 + name.length * 31; return wear ? tree('openTree', wear.foliage[0], s, s.h[0] + (s.h[1] - s.h[0]) * (n > 1 ? i / (n - 1) : 0.5), i + name.length, wear) : tree('grow', s, seed); }); }
   /** Shrubs and pieces of hedge, leafy down to the ground. */
-  bushes(name: string, o: Dress & { height: readonly [number, number]; wide: readonly [number, number]; solid?: boolean }, n = 4, far = [9, 32]): number[] { return this.kinds(name, n, far, /fall/.test(o.foliage[0]) ? 0x5e431c : 0x26351a, o.solid ?? false, (i) => { const k = n > 1 ? i / (n - 1) : 0.5; return bush(40 + i * 7 + name.length * 13, { ...o, height: o.height[0] + (o.height[1] - o.height[0]) * k, wide: o.wide[0] + (o.wide[1] - o.wide[0]) * ((i * 0.618 + 0.3) % 1) }); }, o.solid ? 0.12 : 0.4); }
+  bushes(name: string, o: Dress & { height: readonly [number, number]; wide: readonly [number, number]; solid?: boolean }, n = 4, far = [9, 32]): number[] { return this.kinds(name, n, far, /fall/.test(o.foliage[0]) ? 0x5e431c : 0x26351a, o.solid ?? false, (i) => { const k = n > 1 ? i / (n - 1) : 0.5; return tree('bush', 40 + i * 7 + name.length * 13, { ...o, height: o.height[0] + (o.height[1] - o.height[0]) * k, wide: o.wide[0] + (o.wide[1] - o.wide[0]) * ((i * 0.618 + 0.3) % 1) }); }, o.solid ? 0.12 : 0.4); }
   private kinds(name: string, n: number, far: number[], color: number, solid: boolean, make: (i: number) => Tree, give = 0): number[] {
     let ids = this.made.get(name);
     if (ids) return ids;
     this.made.set(name, (ids = [...Array(n)].map((_, i) => {
-      const t = make(i), looks: { far: number; parts: any }[] = far.map((f, l) => ({ far: f, parts: shapeTree(t, l as 0, this.barks.layer, this.sheets.layer) })), last = { far: 900, parts: {} as any };
+      const t = make(i), looks: { far: number; parts: any }[] = looksOf(t, far.map((_, l) => l as Level), this.barks.layer, this.sheets.layer).map((parts, l) => ({ far: far[l], parts })), last = { far: 900, parts: {} as any };
       looks.push(last); this.pictured.push({ tree: t, look: last });
       const k = this.flora.kind({ name, looks, radius: Math.max(t.height * 0.56, t.span * 1.3), middle: t.height / 2, soft: give ? { give, high: t.height, wide: t.span, sound: 'leaves' } : undefined }), sh = shadowTree(t), trunk: Matrix4[] = [], crown: Matrix4[] | null = sh.crown ? [] : null;
       this.stems.push({ mold: sh.trunk, at: trunk }); if (solid) this.posts.push({ mold: post(t.radius), at: trunk });
