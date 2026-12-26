@@ -94,6 +94,18 @@ describe('one layout for everything that is written', { timeout: 1500000 }, () =
     }
     assert.deepEqual(wrong, []);
   });
+  // A mirror hangs where readings usually are: then a game asks for the other side.
+  test('readings that prefer the right stand there, and cover nothing either', async () => {
+    const right = { ...THINGS, gauges: "ui.gauge('battery', () => 0.6, { side: 'right' }); ui.gauge('gap', () => -89, { range: [-260, 180], side: 'right' }); ui.gauge('found', () => '2/5', { label: 'FOUND', side: 'right' });" }, wrong: string[] = [];
+    for (const [shape, style] of [['tv', 'race'], ['wide', 'race'], ['tv', 'tape'], ['flat', 'race'], ['tall', 'race']] as [keyof typeof SHAPES, string][]) {
+      const h = await open(shape, { ...CAMERAS[style], style }); await start(h, shape); const middle = await h.eval(() => (globalThis as any).__gecamSession.run.ui.on.W / 2);
+      for (const x of (await h.eval(lie, [['gauges'], ...names.filter((n) => n !== 'gauges').map((n) => ['gauges', n]), ['gauges', 'speech', 'second'], ['gauges', 'name', 'speech']], right, NONE, false)) as ReturnType<typeof lie>) {
+        if (x.on.length) wrong.push(`${shape}, ${style}, ${x.set}: ${[...new Set(x.on)].join(', ')}`); if (x.set === 'gauges' && !((x.at.gauge ?? [0])[0]! > middle)) wrong.push(`${shape}, ${style}: they stand at ${x.at.gauge}, the middle is ${middle}`);
+      }
+      await h.close();
+    }
+    assert.deepEqual(wrong, []);
+  });
   // A round of 52in1: the scores of four lie over the top right corner of the window and take the taps there.
   for (const shape of (process.env['GC_SHAPES']?.split(',') ?? ['flat', 'tall', 'mini']) as (keyof typeof SHAPES)[]) if ('touch' in SHAPES[shape]) test(`in a round nothing stands under the scores, and pause can be pressed: ${shape}, ${SHAPES[shape].width} x ${SHAPES[shape].height}`, async () => {
     // The smallest phone has no room left under them for the date, a second picture and a drawing at the foot all at once: six lines are missing.
