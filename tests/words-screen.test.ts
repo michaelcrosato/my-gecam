@@ -12,7 +12,7 @@ const NAMES = ['Colleen', 'Barrett', 'Moreau', 'Hayashi', 'Lindqvist', 'Enter', 
 const ID = 'game-' + 'translations';
 const marked = (lines: Record<string, any>): object => ({ by: 'nobody', lines: Object.fromEntries(Object.entries(lines).map(([id, l]) => [id, typeof l === 'string' ? `~${l}` : Object.fromEntries(Object.entries(l).map(([f, t]) => [f, `~${t}`]))])) });
 /** What goes wrong when somebody writes such a block: every {tag} with a mistake in it, and codes no browser knows. */
-const spoiled = (lines: Record<string, any>): object => ({ pt_BR: marked(lines), _comment: marked(lines), de: JSON.parse(JSON.stringify(marked(lines)).replace(/\{(key:)?(\w)/g, (_, k = '', c) => `{${k}nobody_${c}`)), 'my lang': marked(lines) });
+const spoiled = (lines: Record<string, any>): object => ({ pt_BR: marked(lines), _comment: marked(lines), de: JSON.parse(JSON.stringify(marked(lines)).replace(/\{(key:)?(\w)/g, (_, k = '', c) => `{${k}nobody_${c}`)), 'my lang': marked(lines), 'en-GB-u-nu-latn': marked(lines) });
 const open = pagesOf(path.join(import.meta.dirname, 'games/words'), {}, (list, query) => { allStyles(list); return query.has('more') ? tagOf(query.get('more') === 'wrong' ? spoiled(list.lines) : { de: marked(list.lines) }).replace('game-lines', ID) : ''; });
 type Hands = Awaited<ReturnType<typeof open>>;
 /** Cards slide off, lines fade in: until all of that is over. What breathes for ever is not waited for. */
@@ -83,8 +83,8 @@ describe('a title of one long word', { timeout: 600000 }, () => {
 });
 
 describe('translations with mistakes in them', { timeout: 600000 }, () => {
-  test('stop nothing: a tag nobody knows gives the original, and a code nobody knows takes no other language away', async () => {
-    const pick = await open('tv', { more: 'wrong' }); await pick.click('[data-id=language]'); await pick.see('.languages'); assert.deepEqual(await pick.eval(() => [...document.querySelectorAll('.languages .menu-item .menu-label')].map((e) => e.textContent)), ['English', 'Deutsch']); await pick.close();
+  test('stop nothing: a tag nobody knows gives the original, and a code nobody knows takes no other language away, nor does one that says more than its language', async () => {
+    const pick = await open('tv', { more: 'wrong' }); await pick.click('[data-id=language]'); await pick.see('.languages'); assert.deepEqual(await pick.eval(() => [...document.querySelectorAll('.languages .menu-item .menu-label')].map((e) => e.textContent)), ['English', 'Deutsch', 'British English']); await pick.close();
     const h = await open('tv', { more: 'wrong', lang: 'de' }), text = (sel: string): Promise<string> => h.eval((s: string) => [...document.querySelectorAll(s)].map((e) => e.textContent!.replace(/\s+/g, ' ').trim()).join(' | '), sel); assert.match(await text('.title-menu'), /~How to play/); await h.click('[data-id=how]'); await h.see('.how'); const how = await text('.how .words p'); assert.ok(how.length > 10, 'the page of help is there'); assert.doesNotMatch(how, /nobody_/); await h.click('.how [data-do=back]');
     await h.eval(() => void (globalThis as any).__gecamSession.screens.go(false)); await h.until('play'); let told = ''; for (const name of ['hints', 'speech', 'name', 'warning', 'readings', 'board', 'own', 'diary']) { await scene(h, name); told += ` ${await text('.goal, .notice, .caption')}`; assert.equal(await h.phase(), 'play', name); } await h.eval(() => (globalThis as any).__gecamSession.run.ui.reader.away()); await steps(h, 60);
     assert.doesNotMatch(told, /nobody_/); assert.match(told, /~/, 'whatever is right is shown'); await h.eval(() => (globalThis as any).__gecamSession.pause(true)); await h.until('pause'); await h.see('.pause'); assert.match(await text('.pause'), /~Resume/); await h.close(); // closing it fails if the page has reported any mistake
