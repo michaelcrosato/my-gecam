@@ -37,6 +37,25 @@ describe('what a guest does, has and sees', () => {
     }
   });
 
+  test('a second life: the new body is his on every copy, he sees with it, and each can hit the other as before', async () => {
+    const o = once(), aim = (c: Copy, p: any): void => { const me = c.run.players[c.id], e = me.head; me.heading = (Math.atan2(p.x - e.x, -(p.z - e.z)) * 180) / Math.PI; me.pitch = (Math.atan2(p.y - e.y, Math.hypot(p.x - e.x, p.z - e.z)) * 180) / Math.PI; }, hits = [0, 0, 0, 0], shots = [0, 0], bodies: string[] = [];
+    const r = await share({ n: 2, how: 'versus', play: 11, net: { latency: 60, jitter: 10, loss: 0 }, spec: { controls: 'shooter', build(g: any) {
+      g.player.walk({ ...walk, heals: 0 }); for (const p of g.players) p.weapons.give('pistol', { rounds: 15, spare: 200 }); const back = (p: any, i: number): void => g.as(p, () => g.cam.cut(() => { p.walk({ at: [i ? 5 : -5, 0], facing: i ? 270 : 90, health: 100, as: walk.as[i] }); g.cam.held('chest'); }));
+      g.weapons.onHit((h: any, by: any) => { if (g.players.some((p: any) => p !== by && p.person === h.person)) hits[(by.n - 1) + (g.time < 4 ? 0 : 2)]!++; }); g.run(function* () { yield 3; for (const p of g.players) p.hurt(1000); yield 1; g.players.forEach(back); }); return {};
+    }, update(g: any) { if (g.time > 4.5) for (const p of g.players) p.health = 100; } }, each: (all, t) => {
+      const [h, g] = all as [Copy, Copy]; o(t, 6, () => { for (const c of all) bodies.push(c.run.players.map((p: any) => `${p.alive} ${!!p.person?.object.parent} ${c.run.things.of(p.person)}`).join('; ') + ` of ${c.run.people.all.length}`); shots[0] = h.run.players[0].shots; shots[1] = g.run.players[1].shots; });
+      if ((t > 0.6 && t < 2.8) || t > 5) { for (const [c, q] of [[h, 1], [g, 0]] as const) { c.session.input.bot.set('aim', true); aim(c, c.run.players[q].chest); if (Math.floor(t * 3) !== Math.floor((t - 1 / 60) * 3)) c.session.input.bot.press('fire', 0.05); } } if (t > 5) for (const c of all) c.session.input.bot.vector('move', Math.sin(t * 1.5), 0);
+    } }); sound(r); assert.equal(bodies[0], bodies[1], 'not the same bodies'); assert.match(bodies[0]!, /^true true \d+; true true \d+ of 2$/); const [h, g] = r.copies as [Copy, Copy]; assert.ok(hits[0]! > 3 && hits[1]! > 3 && hits[2]! > 9 && hits[3]! > hits[2]! * 0.6, `hits in the first life ${hits[0]} and ${hits[1]}, in the second ${hits[2]} and ${hits[3]}`);
+    for (const c of [h, g]) { const p = c.run.players[c.id]; assert.ok(p.cam.position.distanceTo(p.person.position) < 2, `${c.key} looks from somewhere else`); }
+  });
+  test('whoever has no body of his own leaves nobody standing beside the car when he gets out', async () => {
+    for (const who of [1, 0]) {
+      const o = once(), seen: string[] = [], r = await share({ n: 3, play: 9, spec: { controls: ['shooter', 'drive'], build(g: any) { g.player.walk({ at: [0, 0], facing: 0 }); const car = g.vehicles.add('sedan_us', { at: [6, 2], facing: 0 }); g.player.boards(car); return { car }; } }, each: (all, t) => {
+        const b = all[who]!.session.input.bot; for (const k of [0.3, 5.4]) o(t, k, () => all[0]!.run.players[who].warp([4.2, 2], [6, 2])); for (const k of [1, 3.5, 6.2]) o(t, k, () => b.press('interact')); for (const [k, rides] of [[2.8, true], [5.3, false], [8, true]] as const) o(t, k, () => { for (const c of all) { assert.equal(!!c.run.players[who].vehicle, rides, `${k} s, ${c.key}`); const nobody = c.run.people.all.filter((p: any) => !c.run.players.some((q: any) => q.figure === p)); seen.push(`${c.run.people.all.length}:${nobody.length}`); } });
+      } }); sound(r); assert.deepEqual(seen, ['2:0', '2:0', '2:0', '3:0', '3:0', '3:0', '2:0', '2:0', '2:0'], `seat ${who}: people in the world, and those who are nobody's`); for (const c of r.copies.slice(1)) assert.deepEqual(unlike(r.copies[0]!, c), []);
+    }
+  });
+
   test('a state in which much changes leaves room for where everybody is; one that cannot be told as fast as it changes comes late, whole, and its author hears of it', async () => {
     for (const many of [200, 900]) {
       const o = once(); let still = 0, seen = 0, last: any = null; const old: number[] = [], r = await share({ n: 2, play: 9, spec: { controls: 'walk', build(g: any) { g.player.walk(walk); return { birds: Array.from({ length: many }, () => ({ x: 0, y: 0, z: 0 })), at: 0, rest: false }; }, update(g: any, s: any) { if (g.time > 7) { s.rest = true; return; } s.at = g.time; s.birds.forEach((b: any, i: number) => { b.x = Math.sin(g.time + i) * 20; b.y = 5 + Math.sin(g.time * 2 + i); b.z = Math.cos(g.time + i) * 20; }); } },

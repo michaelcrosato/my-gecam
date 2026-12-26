@@ -3,7 +3,7 @@ import { Operator } from '../camera/holders.ts';
 import { type HoldId, HOLDS, LEAN } from '../camera/motion.ts';
 import type { Facing, Game, Hit, Person, Place, PlayerPart, Surface, Target, Vehicle } from '../contract.ts';
 import { fail, options } from '../core/errors.ts';
-import { goneFrom, type Link, numbered, type Shape, SHAPES, Tally, type Things } from '../core/link.ts';
+import { follows, goneFrom, type Link, numbered, type Shape, SHAPES, Tally, type Things } from '../core/link.ts';
 import { driverOf, playersOf, type Seat } from '../core/seats.ts';
 import { burns } from './torch.ts';
 import { AimAssist, type AimTarget } from '../input/assists.ts';
@@ -125,7 +125,7 @@ export class Player implements PlayerPart {
   /** What a later call does not name stays as it was: whoever gets out of a car keeps wounds, pace and clothes. */
   walk(opts: NonNullable<Parameters<PlayerPart['walk']>[0]> = {}): void {
     const v = options('player.walk', opts, { at: ['point', [0, 0]], facing: ['number|point', 0], as: 'string|array?', name: 'string?', voice: 'string?', health: 'positive?', speed: 'positive?', run: 'positive?', jump: 'boolean?', stamina: 'positive?', mercy: 'number?', heals: 'number?', hits: 'positive?', sleeves: 'string?', gloves: 'boolean?' }), o = this.o;
-    this.need(['move', 'look'], 'player.walk', FEET); v.as = this.figureOf(v.as);
+    this.need(['move', 'look'], 'player.walk', FEET); v.as = this.told ? undefined : this.figureOf(v.as);
     for (const k of ['mercy', 'heals']) if (v[k] < 0) fail('player.walk', `"${k}" is ${v[k]}`, 'give seconds, or 0 for none.');
     if (v.sleeves !== undefined) sleevesOf(v.sleeves, 'player.walk');
     if ((v.sleeves !== undefined || v.gloves) && (v.as ?? this.person)) fail('player.walk', 'sleeves and gloves are for a player without a body', 'leave them out: a body comes in its own clothes. Choose another with ./gecam find <words> --kind person.');
@@ -156,7 +156,7 @@ export class Player implements PlayerPart {
   }
   /** Among several: whoever has no body of his own gets a figure for the others, and the first one brings along everybody who has not been put anywhere yet. */
   private together(opts: NonNullable<Parameters<PlayerPart['walk']>[0]>): void {
-    const g = this.g, all = playersOf(g); if (this.person) { this.double?.remove(); this.double = null; } else if (!this.double) { this.double = g.people.add(this.stranger(), { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: this.name }); }
+    if (this.told) return; const g = this.g, all = playersOf(g); if (this.person) { this.double?.remove(); this.double = null; } else if (!this.double) { this.double = g.people.add(this.stranger(), { at: [this.position.x, this.position.y, this.position.z], facing: this.heading, name: this.name }); }
     if (this.n > 1) return; const { name, voice, ...rest } = opts, taken = (x: number, y: number, z: number): boolean => all.some((p) => p.started && Math.hypot(p.position.x - x, p.position.z - z) < 0.75 && Math.abs(p.position.y - y) < 1.5) || (g.people.all as readonly Person[]).some((p) => Math.hypot(p.position.x - x, p.position.z - z) < 0.55 && Math.abs(p.position.y - y) < 1.5);
     for (const p of g.players as readonly Player[]) if (!p.started && !p.vehicle) { const at = beside(g, g.world as World, this.position, this.heading, taken); (g as any).as(p, () => p.walk({ ...rest, at: [at.x, at.y, at.z], facing: this.heading })); }
   }
@@ -186,7 +186,7 @@ export class Player implements PlayerPart {
   private hands(mode: Mode): void { this.stood = 0; if (this.sets.length > 1) { this.g.input.setMode(mode); this.crouching = false; } }
   /** A body of his own goes along into the seat, and out of it. */
   private sit(v: Vehicle | null): void {
-    if (v && this.double) { this.double.remove(); this.double = null; } // in a car the others see whoever comes with it at the wheel
+    if (v && this.double && !this.told) { this.double.remove(); this.double = null; } // in a car the others see whoever comes with it at the wheel
     const p = this.person as (Person & { riding: Object3D | null }) | null; if (!p || (v && !p.alive)) return;
     if (v) { // first to the car, then into it: a cameraman who comes in the same moment begins where the body is
       (p as unknown as Puppet).drive?.({ position: v.position, heading: v.heading, pitch: 0, velocity: v.velocity, crouch: 0, grounded: true, aiming: false }, 1 / 60); (p as any).ride(v, 'driver');
@@ -361,8 +361,9 @@ export class Player implements PlayerPart {
   }
   private heardOf: ReturnType<Player['facts']> | null = null;
   /** What the rules have made of him, said by the copy that decides: to all others, his own included. */
-  fate() { const s = this.who; return { health: Math.round(this.health * 100) / 100, frozen: this.frozen ? 1 : 0, out: s?.out ?? null, rides: this.vehicle ? this.things!.of(this.vehicle) : 0, blows: this.blows.facts(), warps: this.warps.facts(), arms: this.arms.facts() }; }
+  fate() { const s = this.who, t = this.things!; return { body: this.person ? t.of(this.person) : 0, double: this.double ? t.of(this.double) : 0, health: Math.round(this.health * 100) / 100, frozen: this.frozen ? 1 : 0, out: s?.out ?? null, rides: this.vehicle ? this.things!.of(this.vehicle) : 0, blows: this.blows.facts(), warps: this.warps.facts(), arms: this.arms.facts() }; }
   accept(f: ReturnType<Player['fate']>): void {
+    const { person } = this, body = (n: number, was: Person | null): Person | null => (n ? this.things!.get<Person>('person', n) ?? was : null); this.person = body(f.body, person); this.double = body(f.double, this.double); if (this.person !== person && this.vehicle) this.sit(this.vehicle); // made there, and here as anybody else: now it is his
     this.frozen = !!f.frozen; const put = this.warps.learn(f.warps), car = f.rides ? this.things!.get<Vehicle>('vehicle', f.rides) : null;
     if (car && car !== this.vehicle) { const b = this.boarding.get(car); if (b) this.enter(b); else if ('flight' in car) this.fly(car); else this.drive(car); } else if (!car && this.vehicle) { const at = put.pop() ?? this.warps.facts()[1].at(-1) ?? [this.position.x, this.position.y, this.position.z, this.heading], b = this.boarding.get(this.vehicle); if (b) this.stepOut(b, new Vector3(at[0], at[1], at[2]), at[3]!); else this.walk({ at: [at[0]!, at[1]!, at[2]!], facing: at[3] }); this.warps.learn(f.warps); }
     else for (const [x, y, z, h] of put) this.put([x!, y!, z!], h);
@@ -371,6 +372,8 @@ export class Player implements PlayerPart {
     if (f.out !== null && this.who && this.who.out === null) (this.g as any).root.out(this, f.out);
   }
   private get things(): Things | null { return (this.g as any).things ?? null; }
+  /** Here nothing is decided: bodies are made where it is, and come here with their number like everybody else's. */
+  private get told(): boolean { return follows(this.g); }
   private readonly blows = new Tally<number[]>();
   private readonly warps = new Tally<number[]>();
   /** Guns and tools the game has handed out: `g.weapons.give` of his. @internal */
