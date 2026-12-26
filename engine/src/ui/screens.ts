@@ -341,7 +341,7 @@ export class GameScreens implements Screens {
     });
   }
 
-  private settings(at = 'picture'): void {
+  private settings(at = this.s.choices.rows.length ? 'game' : 'picture'): void {
     this.book('Settings', at, (menu) => {
       const flying = this.sets.some((x) => x.genre === 'fly') && this.craft?.assist;
       return pagesOf({ session: this.s, input: this.input, assists: this.assists(), holds: this.holds, ...(flying ? { flying: flying === 'gentle' } : {}), fullscreen: (on) => this.fullscreen(on), repaint: (anew) => (anew ? menu.anew() : menu.paint()), changeButtons: () => { this.christen(); const m = controlsMenu(this.input, { title: 'Buttons', root: this.layer, className: 'page', onSound: (w) => this.sound(w), groups: this.sets.length > 1 ? [...this.sets.map((s) => ({ title: CALLED[s.mode!], ids: this.idsOf(s) })), { title: 'Always', ids: this.input.idsIn(null) }].filter((g) => g.ids.length) : undefined }); this.keep(m); m.open(); } });
@@ -368,7 +368,7 @@ export class GameScreens implements Screens {
   private book(name: string, at: string, make: (menu: { paint(): void; anew(): void }) => Page[], row?: string): void {
     let menu: Menu; const open = (to: string, row?: string): void => { menu.close(); this.book(name, to, make, row); };
     const pages = make({ paint: () => { if (menu.isOpen) menu.paint(); }, anew: () => { if (this.stack.at(-1) === menu) open(page.id, menu.model.current.id); } }), n = Math.max(0, pages.findIndex((p) => p.id === at), at === 'buttons' ? pages.findIndex((p) => p.id === 'controls') : 0), page = pages[n], turn = (by: number): void => { this.sound('move'); open(pages[(n + by + pages.length) % pages.length].id); };
-    menu = this.open({ title: name, className: `page p-${page.id}${name === 'SERVICE' ? ' service' : ''}`, kind: name === 'SERVICE' ? 'dev' : 'engine', items: page.items }); if (name === 'SERVICE') menu.el.querySelector('h2')!.innerHTML = romSVG(`${show('dev', 'SERVICE')} ❚`, { edge: '#000' });
+    menu = this.open({ title: name, className: `page p-${page.id}${name === 'SERVICE' ? ' service' : ''}`, kind: name === 'SERVICE' ? 'dev' : page.kind ?? 'engine', items: page.items }); if (name === 'SERVICE') menu.el.querySelector('h2')!.innerHTML = romSVG(`${show('dev', 'SERVICE')} ❚`, { edge: '#000' });
     const to = page.items.findIndex((i) => i.id === row && !i.disabled && !i.locked); if (to >= 0) { menu.model.index = to; menu.paint(); }
     if (this.s.store.refused && name === 'Settings') menu.el.querySelector('.menu-help')!.before(div('refused', own('This browser keeps nothing: settings last until you close the page.')));
     const turner = (by: number, action: string): string => (this.input.device === 'touch' ? '' : `<button data-turn="${by}" tabindex="-1">${actionGlyphs(this.input, action)}</button>`);

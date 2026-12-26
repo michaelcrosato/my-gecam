@@ -13,6 +13,7 @@ import { hire, inSlices } from './aside.ts';
 import { Assets, type AssetSource, NEVER, STEP, StillComing } from './assets.ts';
 import { Bot } from './autopilot.ts';
 import { fail, GecamError } from './errors.ts';
+import { Choices } from './choices.ts';
 import { Dev } from './dev.ts';
 import { actionsOf, GameRun, type Table } from './game.ts';
 import { LastPlace } from './last-place.ts';
@@ -55,6 +56,8 @@ export class Session {
   readonly store: Store;
   /** What somebody who tries the game out has changed about it, and what the machine makes of it. */
   readonly dev: Dev;
+  /** What the player has chosen about this game (core/choices.ts): the page "This game" of the settings. */
+  readonly choices: Choices;
   readonly readings = new Readings(this);
   /** Where the player may go on from an earlier visit. */
   readonly lastPlace: LastPlace;
@@ -137,7 +140,7 @@ export class Session {
     this.spec = spec; this.engine = engine;
     this.assets = assets;
     this.store = store; this.settings = settings; this.saved = new Saved(store.part('saved'));
-    this.lastPlace = new LastPlace(store.part('place')); this.dev = new Dev(spec, store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
+    this.lastPlace = new LastPlace(store.part('place')); this.choices = new Choices(spec, store.part('choices')); this.dev = new Dev(spec, store.part('dev')); this.dev.onMark = () => { this.saved.locked = true; };
     settings.watch((p) => { Desk.turn(p); engine.flashes = p.flashes === 'soft' ? 0 : 1; this.light(); }); hubSettings()?.addEventListener('change', () => Desk.turn(settings.value)); // the page's own, once: runs come and go
     const known = actionsOf(spec), help = (name: string): boolean => { const [n, mode] = name.split('@'); return !!known[n] && (!mode || [known[n]].flat().some((d: { mode?: string | readonly string[] }) => [d.mode].flat().includes(mode))); }; for (const line of spec.help ?? []) for (const [, name] of String(line).matchAll(NAMED)) if (!help(name)) fail('game', `help says {${name}}, and there is no such action`, `write one of these in the braces: ${Object.keys(known).join(', ')}.`);
     this.input = createInput({ actions: known, controls: setsOf(spec.controls), kept: this.store.part('input'), ownPad: spec.ownPad }) as Input<any>;
@@ -202,7 +205,7 @@ export class Session {
     const { scene } = this, id = scene?.challenge, is = id === undefined ? null : this.spec.challenges?.[id] ?? fail('session', `there is no challenge "${id}"`, known(this.spec, id)); from = structuredClone(is?.from ?? scene?.from ?? from);
     this.run = new GameRun(this.spec, this.engine, this.input, this.assets, demo && !this.asPlayer, { ...this.args, ...scene?.args, ...is?.args }, from, demo, this.saved, seed, demo ? (this.asPlayer && typeof this.spec.seed !== 'number' ? Math.max(0, seed - 1) : 0) : this.tries, table);
     this.run.round = this.round?.part ?? null; this.run.challenge = id ?? null; this.trial = is && new Trial(id!, is, this.round?.round.limit);
-    this.dev.begin(this.run); this.saved.locked = this.run.demo || this.dev.marked; this.best = this.highest; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
+    this.choices.begin(this.run); this.dev.begin(this.run); this.saved.locked = this.run.demo || this.dev.marked; this.best = this.highest; if (!demo) { this.tries++; if (from === null) this.fresh++; this.lastSeed = seed; }
     this.run.onCheckpoint = (name, data) => {
       this.dev.places.delete(name); this.dev.places.set(name, structuredClone(data)); if (this.run.demo || this.run.play.how === 'versus') return;
       this.checkpoint = { name, data }; if (this.keeps && (this.run.from !== null || this.run.time > 3)) this.lastPlace.set(name, data, seed);
@@ -237,8 +240,8 @@ export class Session {
     this.bots = run.seats.map((s, i) => { const on = s.where !== 'net' && (all || s.auto), had = this.bots[i] ?? null; if (on === !!had) return had; s.input.bot.clear(); return on ? new Bot(s.g) : null; }); (run as { auto: boolean }).auto = all;
   }
   private byItself = false;
-  /** Best score: of whoever plays alone, and of those who play this way together. */
-  private get record(): string { const { play } = this.run; return play.how === null ? 'best score' : `best score ${play.where} ${play.how}`; }
+  /** Best score: of whoever plays alone, and of those who play this way together; and of the game as the player has chosen it, for an easier one is another game. */
+  private get record(): string { const { play } = this.run; return ['best score', ...(play.how === null ? [] : [play.where, play.how]), ...(this.choices.mark ? [this.choices.mark] : [])].join(' '); }
   /** After build() everybody has to be somewhere; and whoever has a screen of his own gets it before the first step. */
   private seated(): void {
     const { seats, apart } = this.run; if (seats.length < 2) return;
