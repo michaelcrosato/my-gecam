@@ -541,7 +541,7 @@ export default game({
     const goes = (p: (typeof g.players)[number]) => {
       const old = p.person!, was = old === norm, at = old.position.clone(), carried = s.carry.get(p); g.log('goes home', old.name);
       s.carry.delete(p); s.fakeRisk.delete(old); s.sees.delete(old); men.splice(men.indexOf(old), 1); away(old); if (s.shows === old) s.shows = null; if (s.offers?.who === old) { g.world.remove(s.offers.held); s.offers = null; }
-      const he = g.people.add(was ? 'man_diamond_sweater' : 'man_checked_shirt', { at: [at.x, at.y, at.z], facing: old.heading, name: old.name, voice: was ? 'man_gravel' : 'man' });
+      const he = g.people.add(was ? 'man_diamond_sweater' : 'man_checked_shirt', { at: [at.x, at.y, at.z], facing: old.heading, name: old.name, voice: was ? 'man_gravel' : 'man', like: old });
       if (was) { norm = s.norm = he; mate = null; chat.remove(); chat = askNorm(); } else { dale = s.dale = he; he.follow(norm, { distance: 2.6 }); }
       if (carried && s.act === 2) bait(carried, place(carried, [at.x, at.z])); if (!s.busy) everyday();
     };
