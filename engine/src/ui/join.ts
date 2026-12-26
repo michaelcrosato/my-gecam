@@ -140,8 +140,8 @@ export class Join {
   private paint(): void {
     const { places, o, shares } = this, keys = (p: Place): string => (p.device.kind === 'pad' || p.device.part === 'all' ? '' : `<em>${(p.side === 'left' ? ['KeyW', 'KeyA', 'KeyS', 'KeyD'] : ['ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight']).map((k) => glyph(k)).join('')}</em>`);
     this.el.querySelector('ol')!.innerHTML = Array.from({ length: o.way.max }, (_, i) => { const p = places[i], [name, color] = COLORS[i % COLORS.length]!; return `<li style="--who:${color}" class="${p ? 'on' : ''}"><b>${i + 1}</b><span>${escape(show('who', name))}</span><i>${p ? `${own(p.name)}${keys(p)}` : i === places.length ? own('Press a button') : ''}</i></li>`; }).join('');
-    const free = shares ? FREE.sides : FREE.whole, left = free[Math.min(this.at('keys').length, free.length - 1)]!;
-    this.el.querySelector('.hint')!.innerHTML = this.soon > 0 ? own('Here we go') : this.ready ? `${this.at('pad').length ? glyph('cross', o.style) : glyph('Enter', o.style, 'Enter')}<span>${own(`Start with ${places.length}`)}</span>` : `<span>${own(tongue.line(left, { number: places.length + 1 }))}</span>`;
+    const free = shares ? FREE.sides : FREE.whole, left = tongue.line(free[Math.min(this.at('keys').length, free.length - 1)]!, { number: places.length + 1 });
+    this.el.querySelector('.hint')!.innerHTML = this.soon > 0 ? own('Here we go') : this.ready ? `${this.at('pad').length ? glyph('cross', o.style) : glyph('Enter', o.style, 'Enter')}<span>${own(`Start with ${places.length}`)}</span>` : `<span>${own(left)}</span>`;
   }
 }
 export const JOIN_CSS = `
