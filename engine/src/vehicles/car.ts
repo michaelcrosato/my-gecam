@@ -94,6 +94,8 @@ export class Car implements Vehicle {
   touched: Car | null = null;
   player = false;
   gone = false;
+  /** One of a stream of traffic, where cars come and go. @internal */
+  extra = false;
   /** Metres to the nearest camera, -1 for the player's car: who is drawn in full. @internal */
   away = 0;
   /** Engine off. Whoever takes the wheel starts it, unless the game stops it again after that: an engine that will not start. */
