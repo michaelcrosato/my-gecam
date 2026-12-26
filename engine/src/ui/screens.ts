@@ -2,6 +2,7 @@ import type { Genre, Results } from '../contract.ts';
 import { aboutOf } from '../core/about.ts';
 import { actionsOf } from '../core/game.ts';
 import { shapeOf } from '../camera/frame.ts';
+import { playersOf } from '../core/seats.ts';
 import { pageScreen, type Stage } from '../core/loading.ts';
 import { CardGone, report } from '../core/report.ts';
 import type { Phase, Screens, Session } from '../core/session.ts';
@@ -100,7 +101,7 @@ export class GameScreens implements Screens {
     stage.dataset['style'] = this.look.style; stage.dataset['phase'] = 'loading'; if (!english()) stage.dataset['words'] = 'told';
     stage.append(this.layer, tongue.guide(this.veil));
     this.veil.classList.add('on'); // until the title stands the page's own screen lies over all this (core/loading.ts)
-    this.sign('PLAY ▶'); this.hud.onPause = () => s.pause(true); this.hud.onSound = (w) => this.sound(w);
+    this.sign('PLAY ▶'); this.hud.onPause = (by) => this.couch.stop(by); this.hud.onSound = (w) => this.sound(w);
     this.controls(null);
     mic.chosen = s.settings.value.microphone;
     // The touch layer arranges itself on the same events: measure after it.
@@ -184,8 +185,8 @@ export class GameScreens implements Screens {
   /** Which actions the touch controls on the glass were chosen from, and for which mode and craft. */
   private planned = '';
   private laid = '';
-  /** The aircraft he flies, or else the one that waits for him. */
-  private get craft(): any { const p = (this.s.run as any)?.made?.get?.('player'); return [p?.vehicle, ...(p?.boarding?.keys() ?? [])].find((v) => v?.flight) ?? null; }
+  /** The aircraft he flies, or else the one that waits for him; of several the first who has one. */
+  private get craft(): any { const all: any[] = this.s.run ? [...playersOf(this.s.run)] : []; return [...all.map((p) => p.vehicle), ...all.flatMap((p) => [...(p.boarding?.keys() ?? [])])].find((v) => v?.flight) ?? null; }
   private get seat(): string { return `${this.set.mode} ${this.set.genre === 'fly' ? this.craft?.id : ''}`; }
   /** A few buttons are named after what they do in this aircraft: a jet has other brakes than a bush plane. */
   private christen(): void {
@@ -193,13 +194,13 @@ export class GameScreens implements Screens {
     const own = this.s.spec.actions ?? {}, ids = [...this.input.idsIn('plane'), ...this.input.idsIn(null)];
     for (const [name, label] of Object.entries(fittings(this.craft))) { const id = ids.find((x) => x === name || x === `${name}@plane`); if (label && id && !(name in own)) { const a = this.input.need(id, null, 'how to play'); a.def = { ...a.def, label }; } }
   }
-  /** Whoever has chosen in the settings how much an aircraft helps gets that in every one he takes; until then it is as the game has made it. */
+  /** Whoever has chosen in the settings how much an aircraft helps gets that in every one he takes, and so does everybody who plays at this device; until then it is as the game has made it. */
   private help(): void {
-    const { flyingHelp } = this.input.settings, v = (this.s.run as any)?.made?.get?.('player')?.vehicle, to = flyingHelp === 'on' ? 'gentle' : 'expert';
-    if (flyingHelp !== 'game' && v?.flight && v.assist !== to) v.assist = to;
+    const { flyingHelp } = this.input.settings, to = flyingHelp === 'on' ? 'gentle' : 'expert'; if (flyingHelp === 'game' || !this.s.run) return;
+    for (const p of playersOf(this.s.run)) { const v = p.vehicle as any; if (p.here && v?.flight && v.assist !== to) v.assist = to; }
   }
   frame(dt: number): void {
-    this.hud.dev = this.phase === 'play' && this.s.dev.marked; this.tell(dt);
+    this.hud.dev = this.phase === 'play' && this.s.dev.marked; this.tell(dt); this.couch.watch();
     if (this.phase === 'play' && !this.hands.demo) { this.help(); void this.further; if (!this.told && !this.s.round && !this.s.scene && !this.s.dev.marked && this.s.run.time > 0.1 && !(this.s.run as any).made?.get('player')?.frozen) { this.told = true; dispatchEvent(new Event('52in1:playing')); } } // hub:play-start in the head: from here on somebody plays
     if (this.phase === 'play' && this.input.device === 'touch') { // out of the car: other buttons at once, whatever a finger still holds
       const known = this.known(); if (this.laid !== this.seat || (this.planned !== [...known].join() && !this.thumbs?.held)) this.controls(known);
@@ -213,7 +214,7 @@ export class GameScreens implements Screens {
       if (this.input.unsupportedPad !== this.odd) this.dressTitle();
     }
     if (this.phase === 'pause') { this.still.frame(dt); this.couch.seek(this.layer); }
-    if (this.phase === 'over' && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes
+    if (this.phase === 'over' && !this.s.round && this.input.idleSeconds > 120) void this.go(true); // nobody is there any more: play the title again. A paused run waits as long as it takes, and in a round he waits for the others
     { const { mouse } = this.couch, on = this.phase === 'play' && !!mouse?.needsClick && !this.hud.asking, hud = this.hud.of(mouse); if (hud !== this.clicked) { if (this.clicked) this.clicked.clicks = false; this.clicked = hud; } hud.clicks = on; }
   }
 
@@ -488,7 +489,7 @@ export class GameScreens implements Screens {
   }
   /** A new run: with a player, or by itself on the title screen. `from` is what a checkpoint kept; without it the run starts at the beginning. */
   private async go(demo: boolean, from: unknown = null, seed?: number): Promise<void> {
-    if (this.busy) return; if (demo) this.couch.leave(); else if (this.s.settings.value.fullscreen && !this.left && !document.fullscreenElement) void this.input.fullscreen();
+    if (this.busy || this.s.round) return; if (demo) this.couch.leave(); else if (this.s.settings.value.fullscreen && !this.left && !document.fullscreenElement) void this.input.fullscreen(); // in a round there is one world only, and when it is over nothing begins here any more
     this.busy = true; this.held = null; if (!demo) this.cut('stopped'); this.closeAll(); this.rest(true); this.still.stop(); this.hud.show(false);
     this.veil.innerHTML = `${demo ? '' : `<div class="standby">${romSVG(show('engine', 'STBY'))}</div>`}<div class="wait"></div>`; this.veil.classList.add('on'); this.stage.dataset['phase'] = 'loading'; const over = pageScreen()?.again(this.veil.querySelector<HTMLElement>('.wait')!);
     this.sign(demo ? 'PLAY ▶' : null);
@@ -499,7 +500,7 @@ export class GameScreens implements Screens {
   /** The game cannot go on. The page's own screen says so in plain words, with a report to copy; trying again loads the page afresh, but not in a round, which would not let it in any more. */
   broken(e: unknown): void {
     this.closeAll(); this.still.stop(); this.hud.show(false); this.sign(null); this.veil.innerHTML = ''; this.veil.classList.add('on'); if (document.pointerLockElement) document.exitPointerLock();
-    const page = pageScreen(); page?.fail(page.text[e instanceof CardGone ? 'lost' : 'broke']!, report(this.s, e), !this.s.round);
+    const page = pageScreen(); page?.fail(page.text[e instanceof CardGone ? 'lost' : 'broke']!, report(this.s, e), !this.s.round && !(globalThis as { AIHub?: { active: boolean } }).AIHub?.active);
   }
   /** Recordings start with a cut; the title may come up softly. */
   private lift(cut = false): void { this.veil.classList.toggle('cut', cut); this.veil.classList.remove('on'); }

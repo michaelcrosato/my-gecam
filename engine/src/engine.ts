@@ -1,3 +1,4 @@
+import { modelDirection, modelPosition, modelRadius, modelScale, modelViewPosition, modelWorldMatrix } from 'three/tsl';
 import { type Mesh, type Object3D, Quaternion, Scene, Vector3, type WebGPURenderer } from 'three/webgpu';
 import type { Hides } from './camera/faces.ts';
 import { type Shape, shapeOf } from './camera/frame.ts';
@@ -22,6 +23,8 @@ import { divided, type Looks, type Pane, partOf, pixelsIn, turnOf } from './rend
 import { SceneSync } from './render/sync.ts';
 import { type Lit, View } from './render/view.ts';
 
+/** Nodes that all of three.js shares, and that each keep what was drawn with them last. */
+const LAST = [modelWorldMatrix, modelPosition, modelScale, modelDirection, modelViewPosition, modelRadius] as unknown as { object3d: object | null }[];
 /**
  * A part of the engine or of a game. `step` runs 60 times per game second, `frame` once per picture, `end` when the run is over; the rest is for divided screens (render/panes.ts). `once` is what
  * is done once, before its first step and takes long: it stops at every `yield`, so that a world can be opened in slices. Whoever comes into a world that runs already does that in his first step.
@@ -36,10 +39,14 @@ export interface System extends Looks {
 /** Where a view's camera is right now. Whoever holds the camera keeps this up to date. */
 export interface Eye { position: Vector3; quaternion: Quaternion }
 
-/** The engine as one of several players has it: a view and an eye of his own, and everything else, clock and world and card, as it is. */
+/**
+ * The engine as one of several players has it: a view and an eye of his own, and everything else, clock and world and card, as it is. What is set here is set for all (`g.cam.faces`, what
+ * `clear` remembers of the world): an object that only inherits would keep it to itself, and whoever draws would never hear of it.
+ */
 export function engineWith(e: Engine, view: unknown, o: { eye?: Eye; canvas?: HTMLCanvasElement } = {}): Engine {
-  const me = {}, all = holds.get(e) ?? holds.set(e, new Map()).get(e)!; let mine: Engine['still'] = null;
+  const me = {}, all = holds.get(e) ?? holds.set(e, new Map()).get(e)!; let mine: Engine['still'] = null; const every = e as unknown as Record<string, unknown>;
   return Object.create(e, {
+    ...Object.fromEntries(Object.keys(e).map((k) => [k, { get: () => every[k], set: (v: unknown) => { every[k] = v; } }])),
     view: { value: view, writable: true }, eye: { value: o.eye ?? { position: new Vector3(0, 1.6, 0), quaternion: new Quaternion() } }, canvas: { value: o.canvas ?? e.canvas }, use: { value: (name: string, system: System, order?: number) => e.use(name, system, order) },
     // Everybody may hold a sheet of paper in front of his lens: the world goes on when the last one has put his away.
     still: { get: () => mine, set: (fn: Engine['still']) => { mine = fn; if (fn) all.set(me, fn); else all.delete(me); e.still = all.size ? (dt) => { for (const f of [...all.values()]) f(dt); } : null; } },
@@ -171,7 +178,7 @@ export class Engine {
    * written over it. Called between two runs: making a camera takes a tenth of a second.
    */
   divide(n: number): readonly Pane[] {
-    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0;
+    const { panes, spare, canvas } = this, stage = canvas.parentElement; for (const p of panes) p.peg?.closest('.part')?.remove(); panes.length = 0; for (const b of this.before.values()) b.anew(() => undefined); this.before.clear(); this.turns = n > 2 || this.slow ? 2 : 1; this.taken = 0;
     const parts = divided(n, this.window.aspect), { open, high, aspect } = this.window;
     parts.forEach((at, i) => {
       const want = partOf(at, parts.length, aspect, high); let peg: HTMLElement | null = null;
@@ -302,7 +309,7 @@ export class Engine {
     this.rays.commit();
     this.lamps.update(this.scene, this.time, many ? panes.map((p) => p.eye.position) : this.eye.position, this.flashes < 1);
     r.updateFrame?.(dt); if (!many && this.spare.length) { for (const s of this.spare) s.free(); this.spare.length = 0; }
-    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat };
+    const world = { scene: this.scene, rays: this.rays, lamps: this.lamps, sky: this.sky, table: this.table, air: this.air, seeThrough: this.sync.seeThrough, heads: this.sync.heads, faces: this.faces, wet: this.wet, heat: this.heat, picture: this.view.index };
     if (!many) waits.push(this.view.record(world, this.eye.position, this.eye.quaternion, dt, this.time, rand).settled);
     else {
       this.keep(); const by = this.turns, n = this.taken++; let dimmed = false;
@@ -415,7 +422,7 @@ export class Engine {
     this.systems.clear();
     this.scripts.clear();
     this.scripts = new Scripts(); this.late.length = 0;
-    this.release(this.scene); this.table.forget(); this.past.add(this.scene);
+    this.release(this.scene); this.table.forget(); this.past.add(this.scene); this.forget();
     this.rays.dispose(); this.sight = null; this.settles = 0;
     this.scene = quiet(new Scene());
     this.rays = new RayWorld(this.gpu); this.rays.keeps = !this.low;
@@ -431,6 +438,12 @@ export class Engine {
     this.fade = 1;
     this.pictureDebt = 1;
     this.view.cut(); this.opening = true; hire();
+  }
+
+  /** three.js remembers what it has drawn last, for nobody, and its lists for ten more pictures: until others come, that thing's whole world would stay. */
+  private forget(): void {
+    const r = this.renderer as any, f = r._nodes?.nodeFrame; if (f) f.object = f.material = f.scene = f.camera = null;
+    r._renderLists?.dispose(); for (const n of LAST) n.object3d = null;
   }
 
   /** Frees what an old world holds on the graphics card. Library things are marked `userData.keep` and stay; anything else still used elsewhere is simply uploaded again. */

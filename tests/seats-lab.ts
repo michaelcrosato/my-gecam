@@ -23,11 +23,11 @@ export const load = async (): Promise<void> => { await arms(); await folk(); };
 
 const glass = (): any => Object.assign(new Blind(MODELS.vhs), { blind: false, settings: { exposure: 0.01 }, lighting: { width: 720, height: 540, motion: { format: 'rgba16float', width: 720, height: 540, depthOrArrayLayers: 1, dimension: '2d' } } });
 /** Stands in for the engine: its clock, its order of systems and its lists, and a view that takes no picture. */
-class Bench {
+export class Bench {
   low = false; weak = false; flashes = 1; lighten(low: boolean): void { this.low = low; } canvas = null; scene = new THREE.Scene(); rng = new Random(1); time = 0; tick = 0; scripts = new Scripts(); extra: unknown[] = []; lamps = { found: [] }; air = { density: 0, height: 100, base: 0 }; wet = 0; heat = 0; fade = 1; still: ((dt: number) => void) | null = null;
   sky = { keyLux: [9e4, 9e4, 9e4], keyDir: V(0.3, 0.8, 0.5), backdrop: null, flash: 0, drift: [0, 0] }; light = quiet(); due = false; device = { queue: { onSubmittedWorkDone: async () => {} } };
   eye = { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion() };
-  view: any = glass();
+  view: any = glass(); faces = 'blocks';
   /** As the engine divides its screen; nothing is taken with these either. */
   panes: any[] = [{ view: this.view, eye: this.eye, at: [0, 0, 1, 1], peg: null }];
   divide = (n: number): any[] => (this.panes = Array.from({ length: n === 3 ? 4 : n }, (_, i) => (i ? { view: glass(), eye: { position: V(0, 1.6, 0), quaternion: new THREE.Quaternion() }, at: [0, 0, 1, 1], peg: null } : this.panes[0])));
@@ -57,14 +57,19 @@ class Skies { frozen = false; night = false; wet = 0; falling = 0; snowing = fal
 Object.assign(PARTS, { ui: Paper, sky: Skies, sound: quiet() });
 
 export interface Play { session: Session; run: any; bench: Bench; papers: Paper[]; go(seconds: number, each?: (t: number) => void): void; press(n: number, action: string, seconds?: number): void; hold(n: number, action: string, v: number | boolean | readonly [number, number]): void; log(): string[] }
+/** The engine's own session for a game that stands on a floor of concrete, 200 m wide, with everything loaded that Node can read. Nothing is built yet. */
+export function sessionOf(spec: any): { s: Session; bench: Bench } {
+  const { build, ...rest } = spec, cars = stage(1).assets as any, items = { ...cars.source.items, ...all, ...Object.fromEntries(Object.entries(index).map(([id, it]) => [id, { id, ...it }])) }, bench = new Bench(), store = new Store('Lab', undefined, memory());
+  const s = new (Session as any)(game({ title: 'Lab', controls: 'walk', autopilot() {}, build: (g: any) => { g.world.add(slab(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); return build?.(g) ?? {}; }, ...rest }), { items, bytes: async () => new Uint8Array() }, bench, store, new Settings(store.part('prefs'))) as Session;
+  for (const list of [cars.ready as Map<string, unknown>, loaded, clips, bodies]) for (const [k, v] of list) (s.assets as any).ready.set(k, v);
+  return { s, bench };
+}
 /**
- * A game in one of its ways to play together, or alone. It stands on a floor of concrete, 200 m wide. `auto`: the autopilot plays for everybody. Without it the
+ * A game in one of its ways to play together, or alone. `auto`: the autopilot plays for everybody. Without it the
  * players do what `press` and `hold` say, by number.
  */
 export async function play(spec: any, o: { way?: string; count?: number; seed?: number; plan?: Partial<SeatPlan>[]; auto?: boolean; link?: Link } = {}): Promise<Play> {
-  const { build, ...rest } = spec, cars = stage(1).assets as any, items = { ...cars.source.items, ...all, ...Object.fromEntries(Object.entries(index).map(([id, it]) => [id, { id, ...it }])) }, bench = new Bench(), store = new Store('Lab', undefined, memory()); Paper.all = [];
-  const s = new (Session as any)(game({ title: 'Lab', controls: 'walk', autopilot() {}, build: (g: any) => { g.world.add(slab(0, -0.5, 0, 200, 1, 200), { surface: 'concrete' }); return build?.(g) ?? {}; }, ...rest }), { items, bytes: async () => new Uint8Array() }, bench, store, new Settings(store.part('prefs'))) as Session;
-  for (const list of [cars.ready as Map<string, unknown>, loaded, clips, bodies]) for (const [k, v] of list) (s.assets as any).ready.set(k, v);
+  const { s, bench } = sessionOf(spec); Paper.all = [];
   s.replays = false; s.asPlayer = true; s.sit(o.way ?? null, { count: o.count, plan: o.plan, link: o.link }); await s.begin(!!o.auto, o.seed ?? 1); const run = s.run as any;
   const input = (n: number): any => run.seats[n - 1].input;
   return {

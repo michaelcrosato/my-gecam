@@ -4,7 +4,9 @@ import { before, describe, test } from 'node:test';
 import * as THREE from 'three/webgpu';
 import type { Person } from '../engine/src/people/index.ts';
 import { meaning, type SuspectOptions } from '../engine/src/people/police.ts';
-import { DT, field, type Field, flat, house, load, same, slab, spot, V } from './people-lab.ts';
+import { matrices, skinned } from '../engine/src/people/load.ts';
+import { J } from '../engine/src/people/rig.ts';
+import { bodies, DT, field, type Field, flat, house, load, read, same, slab, spot, V } from './people-lab.ts';
 
 before(load);
 
@@ -73,6 +75,13 @@ describe('orders', () => {
 });
 
 describe('cuffs', () => {
+  test('hands on the back lie on the clothes, however thick they are, and not in them', async () => {
+    for (const id of ['woman_wool_coat', 'man_down_jacket', 'ranger', 'man_denim_jacket']) {
+      if (!bodies.has(id)) bodies.set(id, await read(id)); const l = beat(9), p = l.people.add(id, { at: [6, 0], facing: 0 }), b = p.body as any, g = b.proto.far.shape; p.cuffed = true; p.joint('head'); l.run(3); const m = matrices(b.sk, b.proto.inverse), skin = skinned(g, m).P, h = J.hips * 3, P = b.sk.P, back: number[] = [], f = b.facing(J.hips), along = (x: number, y: number, z: number, k: 'f' | 'u' | 'l') => (x - P[h]!) * f[k][0]! + (y - P[h + 1]!) * f[k][1]! + (z - P[h + 2]!) * f[k][2]!;
+      for (let i = 0; i < skin.length; i += 3) { const [x, y, z] = [skin[i]!, skin[i + 1]!, skin[i + 2]!], w = [0, 1, 2, 3].reduce((s, k) => ([J.hips, J.spine, J.leftUpperLeg, J.rightUpperLeg].includes(g.J[(i / 3) * 4 + k]!) ? s + g.W[(i / 3) * 4 + k]! : s), 0); if (w > 0.5 && Math.abs(along(x, y, z, 'l')) < 0.08 && Math.abs(along(x, y, z, 'u') - 0.07) < 0.06) back.push(-along(x, y, z, 'f')); }
+      const coat = Math.max(...back); for (const side of ['leftHand', 'rightHand'] as const) { const j = J[side] * 3, off = -along(P[j]!, P[j + 1]!, P[j + 2]!, 'f') - coat; assert.ok(off > 0.008 && off < 0.09, `${id}: ${side} ${(off * 1000).toFixed(0)} mm behind the clothes, which reach ${(coat * 1000).toFixed(0)} mm behind the hips`); }
+    }
+  });
   test('hands are behind the back whatever he does, and stay there when he falls', () => {
     const l = beat(7), p = dale(l, {}); p.cuffed = true; p.joint('head'); l.run(1.5); const check = (what: string) => { p.object.updateMatrixWorld(true); const a = spot(p, 'leftHand'), b = spot(p, 'rightHand'), h = spot(p, 'hips'), f = V(0, 0, 1).transformDirection(p.joint('hips').matrixWorld), k = a.clone().add(b).multiplyScalar(0.5).sub(h).dot(f); assert.ok(a.distanceTo(b) < 0.17, `${what}: hands ${a.distanceTo(b).toFixed(2)} m apart`); assert.ok(k < -0.08, `${what}: ${k.toFixed(2)} m in front of the hips`); }; check('standing');
     p.goTo([0, -14]); for (let i = 0; i < 5; i++) { l.run(0.5); check('walking'); } p.act('kneel'); l.run(2.5); check('kneeling'); p.act('prone'); l.run(4); check('lying'); p.goTo([2, -14]); l.run(4); assert.ok(p.speed > 0.4 || flat(p.position, V(2, 0, -14)) < 0.7, 'gets up again'); check('up again'); p.say('That hurts, man.'); l.run(0.6); check('talking');

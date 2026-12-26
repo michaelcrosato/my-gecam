@@ -4,15 +4,23 @@ import { LIBRARY, ROOT } from './library.mjs';
 
 export const WORKSHOP = process.env.GECAM_PERSON ?? path.join(ROOT, '.cache/person'), INDEX = path.join(LIBRARY, 'index/people.json');
 /** The movements everybody can do. */
-const NEEDS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_quaternius'], STOP = new Set('about with from that this over under their there very made into person somebody shirt'.split(' '));
+const NEEDS = ['motions_rocketbox', 'motions_100style', 'motions_cmu', 'motions_quaternius'], STOP = new Set('about with from that this over under their there very made into person somebody shirt ordinary young elderly senior middle aged years wearing down both like'.split(' '));
+/** How people are built: as the library says it, words that only people are called, words that things are called as well, and what it is filed under besides. */
+const BUILDS = [['stout', 'stout|obese|overweight|chubby|plump|heavyset|rotund', 'fat', 'heavy overweight'], ['stocky', 'stocky|burly|thickset', '', 'heavy'], ['sturdy', '', 'sturdy|robust|strong|broad|big', ''], ['athletic', 'athletic|muscular|brawny', 'fit', ''],
+  ['slim', 'gaunt|skinny|slender|wiry|bony|lanky', 'slim|thin|lean', 'thin'], ['medium build', '(?:medium|average|normal) build', 'medium|average', '']].map(([say, own, any, tags]) => ({ say, own: new RegExp(`\\b(${own || '-'})\\b`, 'i'), any: new RegExp(`\\b(${[own, any].filter(Boolean).join('|')})\\b`, 'i'), tags: `${say === 'medium build' ? '' : say} ${tags}`.trim().split(' ').filter(Boolean) }));
+/** What the index says about somebody: age and build come first, whatever the sentence left out, for by them people are looked for. Whoever was there already keeps what is said about him. `body`: the entry of the one whose body was taken. */
+export function entry(made, old, body) {
+  const { age, sex } = made.data, [head] = made.about.split(/:|\b(?:in|with|wearing) /i), find = (t, k) => BUILDS.find((b) => b[k].test(t ?? '')); // "a big scarf" says nothing about who wears it
+  const build = find(head, 'any') ?? find(made.about, 'own') ?? find(body?.about.split(':')[0], 'any') ?? BUILDS.at(-1), said = new RegExp(`\\b${age}\\b.*\\b${build.say}\\b[^:]*:`, 'i').test(made.about), about = said ? made.about : `${sex === 'f' ? 'Woman' : 'Man'} about ${age}, ${build.say}: ${made.about.replace(/^[A-Z](?=[a-z ])/, (c) => c.toLowerCase())}`;
+  const words = [...new Set(made.about.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter((w) => !STOP.has(w) && !BUILDS.some((b) => b.any.test(w))), tags = [...words, ...build.tags, ...(age >= 55 ? ['old', 'elderly', 'senior'] : age >= 40 ? ['middle-aged'] : age <= 28 ? ['young'] : []), sex === 'f' ? 'woman' : 'man'];
+  return { kind: 'person', about: old?.about ?? about, tags: old?.tags ?? [...new Set(tags)], files: { ...old?.files, ...made.files }, needs: old?.needs ?? NEEDS, data: { ...made.data, ...old?.data }, bytes: made.bytes, licence: 'MIT', author: made.author, source: made.source };
+}
 /** Puts finished people into the library. Whoever was there as a model keeps name, voice, tags and what is said about him; the model stays beside the blobs, for it is the body he was made from. */
 export function settle(ids) {
   const all = JSON.parse(fs.readFileSync(INDEX, 'utf8'));
   for (const id of ids) {
-    const from = path.join(WORKSHOP, 'out', id), file = path.join(from, `${id}.blobs`), made = JSON.parse(fs.readFileSync(path.join(from, 'entry.json'), 'utf8'))[id], old = all[id], size = fs.statSync(file).size;
-    fs.copyFileSync(file, path.join(LIBRARY, 'people', `${id}.blobs`));
-    const tags = old?.tags ?? [...new Set(made.about.toLowerCase().match(/[a-z]{4,}/g) ?? [])].filter((w) => !STOP.has(w)).concat(made.data.sex === 'f' ? 'woman' : 'man');
-    all[id] = { kind: 'person', about: old?.about ?? made.about, tags, files: { ...old?.files, blobs: `people/${id}.blobs` }, needs: old?.needs ?? NEEDS, data: { ...made.data, ...old?.data }, bytes: size, licence: 'MIT', author: made.author, source: made.source };
+    const from = path.join(WORKSHOP, 'out', id), file = path.join(from, `${id}.blobs`), made = JSON.parse(fs.readFileSync(path.join(from, 'entry.json'), 'utf8'))[id];
+    fs.copyFileSync(file, path.join(LIBRARY, 'people', `${id}.blobs`)); all[id] = entry({ ...made, files: { blobs: `people/${id}.blobs` }, bytes: fs.statSync(file).size }, all[id], all[made.body]);
   }
   fs.writeFileSync(INDEX, `{\n${Object.entries(all).map(([id, it]) => `${JSON.stringify(id)}: ${JSON.stringify(it)}`).join(',\n')}\n}\n`);
 }

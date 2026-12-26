@@ -7,6 +7,7 @@ import { roads } from '../engine/src/place/roads/index.ts';
 import type { Car } from '../engine/src/vehicles/car.ts';
 import { Vehicles } from '../engine/src/vehicles/index.ts';
 import { World } from '../engine/src/world/index.ts';
+import { lens } from './helpers/lens.ts';
 
 const read = (f: string) => JSON.parse(fs.readFileSync(new URL(`../library/index/${f}.json`, import.meta.url), 'utf8')), index = read('vehicles'), sounds = read('sounds'), skins = read('roads');
 /** Stands in for the parts of the engine that are not tested here: answers every call with itself. */
@@ -24,7 +25,7 @@ export function stage(seed = 5) {
     cheat: { safe: false, endless: false }, scene: new THREE.Scene(), rng: new Random(seed), made: new Map(), assets: own, lines: [] as string[], log(...w: unknown[]) { g.lines.push(w.join(' ')); }, time: 0, spec: { where: [35.6, 139.8] }, press, look: null as number | null,
     sky: { night: false, wet: 0, falling: 0, weather: 'clear', glow: 0, moonlight: 9, wind: { speed: 3, heading: 40 }, light: 1, warmth: 1 }, sound: quiet(), people: { all: [] },
     input: { actionNames: () => ['reset'], hum() {}, rumble() {}, dualsense: null, vector: () => ({ x: 0, y: 0 }), held: () => false, pressed: (n: string) => press.delete(n), consume: () => false },
-    engine: { eye: { position: new THREE.Vector3(0, 2, 0), quaternion: new THREE.Quaternion() }, use: (_: string, s: unknown) => s, light: quiet(), view: { electronics: { zoom: 1 } }, extra: [], tick: 0, faces: 'shown' }
+    engine: { eye: { position: new THREE.Vector3(0, 2, 0), quaternion: new THREE.Quaternion() }, use: (_: string, s: unknown) => s, light: quiet(), view: { ...lens(), electronics: { zoom: 1 } }, extra: [], tick: 0, faces: 'shown' }
   };
   g.cam = { position: g.engine.eye.position, shake() {}, glitch() {}, cut(f: () => void) { f(); }, off(p: THREE.Vector3): number { if (g.look === null) return 180; const a = (Math.atan2(p.x - this.position.x, -(p.z - this.position.z)) * 180) / Math.PI; return Math.abs(((a - g.look + 540) % 360) - 180); }, inFrame(p: THREE.Vector3) { const off = this.off(p); return off < 24 ? { x: off / 24, y: 0 } : null; }, maySee(p: THREE.Vector3) { return this.off(p) < 36; } }; // the player's own picture, and the widest anybody has
   g.world = new World(g); g.vehicles = new Vehicles(g); return g as Stage;

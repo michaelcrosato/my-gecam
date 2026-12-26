@@ -1,5 +1,6 @@
 import { type Object3D, Vector3 } from 'three/webgpu';
 import { slopes } from '../../camera/frame.ts';
+import type { Veil } from './shell.ts';
 import type { Game } from '../../contract.ts';
 import { follows, numbered } from '../../core/link.ts';
 import { eyesOf, handsOf, playersOf, sightsOf, wearerOf } from '../../core/seats.ts';
@@ -50,7 +51,7 @@ export class Mains {
 export interface Building {
   root: Object3D; plan: Plan; doors: Door[]; names: string[];
   /** Openings one can see through, on the plan: rooms on both sides, -1 outdoors. */
-  portals: { a: number; b: number; axis: 'x' | 'z'; c: number; from: number; to: number; level: number; door: Door | null; window: boolean }[];
+  portals: { a: number; b: number; axis: 'x' | 'z'; c: number; from: number; to: number; level: number; door: Door | null; window: boolean; /** What hangs before a window. */ veil: Veil | null }[];
   zones: Map<string, Object3D>; zoneOf: (room: number) => string;
   tvs: { lamp: Lamp; seed: number }[];
   mains: Mains;
