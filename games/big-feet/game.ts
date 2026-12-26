@@ -18,7 +18,7 @@ type XYZ = [number, number, number];
 const TRAIL: XZ[] = [[0, -11], [3, -22], [-3, -36], [0, -52], [2, -66]];
 const WEST: XZ[] = [[1, -27], [-11, -31], [-20, -39]];
 const EAST: XZ[] = [[-2, -38], [9, -42], [19, -46]];
-const DEN: XZ = [2, -72];
+const DEN: XZ = [2, -72], CRUMBS: XZ[] = [[0.6, -56], [1.6, -62]];
 const SPOTS: { at: XZ; name: string }[] = [{ at: [-20, -40], name: 'west hollow' }, { at: [19, -47], name: 'east hollow' }, { at: [-1, -50], name: 'big stump' }];
 
 /** A foot sawn out of a plank, on a broom handle: Dale's secret. It stands on its sole. */
@@ -743,7 +743,7 @@ export default game({
       for (const p of mate ? [marge, ellis] : [norm, marge, ellis]) { p.stop(); p.position.copy(g.world.point([p === norm ? 1 : p === marge ? 3 : 5, 14])); }
       g.cam.cut(() => { cutTo(18 * 60 + 34, '18:34', [1, -21], 180, 0.12); g.cam.lamp = true; g.cam.lampObject.level = LAMP; if (!g.challenge) interview([1, -21], 180, 'Has not had dinner', 2.9); });
       g.sound.ambience('forest_night'); g.sky.moonlight = 24; for (const p of g.players) p.torch = { on: true, battery: 1, drain: 0 };
-      s.ape?.leave(30); if (!s.ape) letOut(38); s.ape!.leave(28);
+      s.ape?.leave(30); if (!s.ape) letOut(38); s.ape!.leave(28); dig();
       if (!g.challenge) {
         yield 1.6; yield debbie('We\'re live at seven. The station wants something by then.');
         yield dale.say('[whisper] You can\'t rush him. He isn\'t from the city.');
@@ -800,14 +800,19 @@ export default game({
       }
     }
 
-    /** The den: eleven gnomes in a ring, a lantern, and him. */
+    /**
+     * The den: eleven gnomes in a ring, a lantern, and him. Its things are there from the evening on, unlit and unseen: made at the moment he is found they held the picture up for half a second.
+     */
+    let dug = null as null | { ring: THREE.Object3D[]; trail: THREE.Object3D[]; lantern: THREE.Object3D; lamp: ReturnType<Game['light']['lamp']> };
+    const dig = () => {
+      if (dug) return dug; const gnome = (at: XZ, facing: number | XZ) => g.props.add('garden_gnome', { at, facing, solid: false });
+      const ring = [...Array(11)].map((_, i) => { const a = (i / 11) * Math.PI * 2; return gnome([DEN[0] + Math.sin(a) * 2.3, DEN[1] + Math.cos(a) * 2.3], DEN); }), trail = CRUMBS.map((at) => gnome(at, 180)), lantern = g.props.add('lantern_kerosene', { at: DEN });
+      const lamp = g.light.lamp({ kind: 'bulb', lm: 1000, kelvin: 2700, at: [DEN[0], 0.8 + woodsY(DEN), DEN[1]], bare: true }); lamp.flicker = 0.12; lamp.level = 0;      // in the middle of the ring, as a fire would be: he is lit by it, and so is every face that looks at him
+      for (const o of [...ring, ...trail, lantern]) o.visible = false; return (dug = { ring, trail, lantern, lamp });
+    };
     const den = () => {
-      const ring: THREE.Object3D[] = [];
-      for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, at: XZ = [DEN[0] + Math.sin(a) * 2.3, DEN[1] + Math.cos(a) * 2.3]; ring.push(g.props.add('garden_gnome', { at, facing: DEN })); }
-      foot.position.copy(g.world.point([DEN[0], DEN[1] - 2.8])); foot.stop(); foot.heading = 180; foot.crouch = true; foot.object.visible = true;
-      const lamp = g.light.lamp({ kind: 'bulb', lm: 1000, kelvin: 2700, at: [DEN[0], 0.8 + woodsY(DEN), DEN[1]], bare: true }); lamp.flicker = 0.12;      // in the middle of the ring, as a fire would be: he is lit by it, and so is every face that looks at him
-      g.props.add('lantern_kerosene', { at: DEN });
-      return { ring, lamp };
+      const d = dig(); for (const o of [...d.ring, d.lantern]) o.visible = true; d.lamp.level = 1;
+      foot.position.copy(g.world.point([DEN[0], DEN[1] - 2.8])); foot.stop(); foot.heading = 180; foot.crouch = true; foot.object.visible = true; return d;
     };
     /**
      * Live at seven: Dale before the lens, and behind him what nobody may see. The camera stands still, he can only go sideways, and what counts is how much of the other one is in the clear.
@@ -831,8 +836,8 @@ export default game({
 
     function* finale() {
       s.finale = true; s.minutes = Math.max(s.minutes, 18 * 60 + 53); g.log('finale'); s.ape?.leave(); g.sound.music(null);
-      const way: XZ[] = [[0.6, -56], [1.6, -62]]; if (!scene) yield unseen(foot.position, ...[...way, DEN].map((at) => g.world.point(at))); foot.peace(); s.ape = null;
-      const { ring, lamp } = den(), trail = way.map((at) => g.props.add('garden_gnome', { at, facing: 180 })); s.gnomes = [...ring, ...trail];
+      if (!scene) yield unseen(foot.position, ...[...CRUMBS, DEN].map((at) => g.world.point(at))); foot.peace(); s.ape = null;
+      const { ring, lamp, trail } = den(); for (const o of trail) o.visible = true; s.gnomes = [...ring, ...trail];
       debbie('Dale. Is that one of the gnomes?'); g.ui.goal('Follow the gnomes up the trail');
       yield () => far(foot.position) < 9.5 && !s.busy; s.ring = true; g.ui.goal(null); g.cam.lampObject.level = 0.3;      // a lamp two steps behind him makes a ghost of whoever stands in it
       s.busy = true; freeze(true); if (mate) g.cam.cut(() => { move(dale, [DEN[0] + 0.4, DEN[1] + 5.4], 0); move(norm, [DEN[0] - 1.2, DEN[1] + 5.9], 0); norm.crouch = true; norm.face(foot); everyday(); }); dale.crouch = true; dale.face(foot); foot.lookAt(ring[5]!);
