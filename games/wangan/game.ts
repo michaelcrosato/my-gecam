@@ -40,7 +40,7 @@ export default game({
   // with friends on 52in1, and on its title screen
   hub: {
     about: 'A street-racing tape from Tokyo in 1993, with you at the wheel. Flash your lights at a stranger on the bay expressway, get past, open the gap. Three rivals, one night: at five it is light.',
-    tags: ['arcade', 'story', 'procedural'], color: '#c22a24', minutes: 8, covers: ['the dentist, in the rain', 'two lorries'],
+    tags: ['arcade', 'story', 'procedural'], color: '#c22a24', minutes: 8, covers: ['the dentist, in the rain', 'patrol car'],
     goal: 'Beat three rivals before the sun comes up', howto: 'W or R2 to go; A or D or left stick to steer; F or Square to flash your lights',
   },
   // what decides how it feels, for whoever tries it out

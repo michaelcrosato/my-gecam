@@ -123,11 +123,12 @@ export function* night(g: Game) {
   const remark = (id: string, say: () => void) => { if (g.demo || !s.script || s.told.has(id) || g.time - s.spoke < 6) return; s.told.add(id); say(); };
 
   // ---- the second picture in the corner
-  const second = g.cam.inset({ corner: 'br', size: 0.3 }); second.on = false;
+  const second = g.cam.inset({ corner: s.tall ? 'tr' : 'br', size: 0.3 }); second.on = false;
   let hide: { stop(): void } | null = null, busy = 0;
   const show = (kind: Shot, seconds = 5) => {
     if (s.tall && kind !== 'who') return; busy = g.time + seconds; second.mirrored = false;
     second.cut(() => {
+      second.zoom(1, { snap: true });
       if (kind === 'road') second.trackside(route, car, { every: 170 });
       else if (kind === 'wheel') second.mount(car, 'wheel_fr');
       else if (kind === 'who') second.mount(s.rival, 'face');
@@ -137,7 +138,7 @@ export function* night(g: Game) {
     second.on = true; hide?.stop(); hide = g.after(seconds, () => { second.on = false; });
   };
   /** On the bonnet there is no mirror: whoever is close behind is in the second picture instead, left and right as in one. */
-  const glass = (on: boolean) => { if (g.time < busy || on === (second.on && second.mirrored)) return; if (on) { hide?.stop(); second.cut(() => second.mount(car, 'behind')); } second.on = second.mirrored = on; };
+  const glass = (on: boolean) => { if (g.time < busy || on === (second.on && second.mirrored)) return; if (on) { hide?.stop(); second.cut(() => { second.mount(car, 'behind'); second.zoom(1.5, { snap: true }); }); } second.on = second.mirrored = on; };
 
   // ---- what gets in their way. Whatever is still under way when a duel is decided ends with it
   const under: { stop(): void }[] = [], go = (what: () => Generator<any, any, any>) => void under.push(g.run(what));
