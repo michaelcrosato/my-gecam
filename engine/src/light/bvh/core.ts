@@ -46,6 +46,21 @@ export interface BuiltMesh {
   triCount: number; root: number; depth: number;
   /** min.xyz, max.xyz */
   bounds: Float32Array;
+  opaque: Opaque | null;
+}
+/**
+ * What of a shape can be in a camera's way, for the processor to look through: small enough for every phone, because every machine has to give the same answer. About 16 bytes per triangle, where the
+ * card's own form takes 80. The corners lie on a grid of 65535 steps along each side of the shape's box, and a step is `step` metres long: millimetres in a house, a few centimetres in a town.
+ */
+export interface Opaque {
+  at: number[]; step: number[];
+  /** 4 words per node, in the order in which they are asked. Two places on the grid each for x, y and z, the lower one in the lower half; then the node to go on with if the ray passes by, or 0x80000000 | where a leaf begins. */
+  nodes: Uint32Array;
+  /**
+   * A leaf: how many triangles, and in the upper half how much those that let light through cover (0-255). Then a word for each, three times 5 bits for its corners and the last bit if it lets light
+   * through. Then the corners, which they share.
+   */
+  leaves: Uint16Array;
 }
 /** What bodies walk on and shots hit: triangles with their search tree, and nothing for the eye. */
 export interface Body { pos: Float32Array; slot: Uint16Array; f32: Float32Array; order: Uint32Array; nodeCount: number; depth: number }
@@ -53,7 +68,7 @@ export interface Body { pos: Float32Array; slot: Uint16Array; f32: Float32Array;
 export const TriFlag = { Alpha: 0x80000000, NoShadow: 0x40000000 } as const;
 
 export function treeCore() {
-  const BINS = 16, SMALL = 6, ALPHA = 0x80000000;
+  const BINS = 16, SMALL = 6, ALPHA = 0x80000000, HOLLOW = 0x40000000;
 
   /** Bounds of each triangle, 6 floats: min.xyz, max.xyz. `pos` holds 9 floats per triangle. */
   function triangleBoxes(pos: Float32Array, triCount = pos.length / 9): Float32Array {
@@ -378,6 +393,35 @@ export function treeCore() {
     return ((Math.round(u * 32767) & 0xffff) | (Math.round(v * 32767) << 16)) >>> 0;
   }
 
+  /** `covers`: how much of what is behind it a triangle hides, 0-255. Null if nothing hides anything. */
+  function opaqueOf(pos: Float32Array, { f32: f, u32: u, nodeCount: n, order }: Bvh2, covers: (t: number) => number): Opaque | null {
+    const MOST = 8, has = new Uint32Array(n); // triangles that hide something, below each node
+    for (let i = n - 1; i >= 0; i--) { const first = u[i * 8 + 3], count = u[i * 8 + 7]; if (!count) has[i] = has[first] + has[first + 1]; else for (let k = 0; k < count; k++) if (covers(order[first + k])) has[i]++; }
+    const all = has[0]; if (!all) return null;
+    const at = [f[0], f[1], f[2]], step = at.map((a, k) => Math.max(f[4 + k] - a, 1e-6) / 65535), [ax, ay, az] = at, [sx, sy, sz] = step.map((s) => 1 / s);
+    const nodes = new Uint32Array(all * 8), leaves = new Uint16Array(all * 11), known = new Float64Array(MOST * 3 + 1); let N = 0, L = 0;
+    const grow = (i: number): number => {
+      while (has[i] > MOST) { const l = u[i * 8 + 3]; if (has[l] && has[l + 1]) break; i = has[l] ? l : l + 1; } // a side that hides nothing is left out
+      const me = 4 * N++;
+      if (has[i] > MOST) {
+        const a = grow(u[i * 8 + 3]), b = grow(u[i * 8 + 3] + 1); for (let k = 0; k < 3; k++) { const p = nodes[a + k], q = nodes[b + k]; nodes[me + k] = Math.min(p & 65535, q & 65535) | (Math.max(p >>> 16, q >>> 16) << 16); }
+        nodes[me + 3] = N; return me;
+      }
+      let from = i, to = i, T = L + 1, V = 0, lace = 0, x0 = 65535, y0 = 65535, z0 = 65535, x1 = 0, y1 = 0, z1 = 0; while (!u[from * 8 + 7]) from = u[from * 8 + 3]; while (!u[to * 8 + 7]) to = u[to * 8 + 3] + 1;
+      const first = T + has[i];
+      for (let k = u[from * 8 + 3], e = u[to * 8 + 3] + u[to * 8 + 7]; k < e; k++) {
+        const t = order[k], c = covers(t); if (!c) continue; let w = 0; if (c < 255) { w = 0x8000; lace = c; }
+        for (let j = 0, p = t * 9; j < 15; j += 5, p += 3) {
+          const x = ((pos[p] - ax) * sx + 0.5) | 0, y = ((pos[p + 1] - ay) * sy + 0.5) | 0, z = ((pos[p + 2] - az) * sz + 0.5) | 0, id = x + y * 65536 + z * 4294967296; known[V] = id; let v = 0; while (known[v] !== id) v++; w |= v << j; if (v < V) continue;
+          const o = first + V++ * 3; leaves[o] = x; leaves[o + 1] = y; leaves[o + 2] = z; if (x < x0) x0 = x; if (y < y0) y0 = y; if (z < z0) z0 = z; if (x > x1) x1 = x; if (y > y1) y1 = y; if (z > z1) z1 = z;
+        }
+        leaves[T++] = w;
+      }
+      nodes[me] = x0 | (x1 << 16); nodes[me + 1] = y0 | (y1 << 16); nodes[me + 2] = z0 | (z1 << 16); nodes[me + 3] = 0x80000000 | L; leaves[L] = has[i] | (lace << 8); L = first + V * 3; return me;
+    };
+    grow(0); return { at, step, nodes: nodes.slice(0, N * 4), leaves: leaves.slice(0, L) };
+  }
+
   /** The buffers the graphics card traces: nodes, leaf-ordered triangles and shading attributes. `matFlags`, for each material: TriFlag bits, plus average opacity (0-255) in bits 16-23. */
   function buildMesh({ pos, nrm, uv, slot: mat }: RayTriangles, matFlags: Uint32Array): BuiltMesh {
     const n = pos.length / 9, bvh = buildBvh2(triangleBoxes(pos, n), n), enc = encodeBvh2(bvh), { order } = enc;
@@ -392,8 +436,8 @@ export function treeCore() {
       }
       for (let k = 0; k < 3; k++) { attrs[a + k * 2] = octNormal(nrm[p + k * 3], nrm[p + k * 3 + 1], nrm[p + k * 3 + 2]); attrs[a + k * 2 + 1] = toHalf(uv[w + k * 2]) | (toHalf(uv[w + k * 2 + 1]) << 16); }
     }
-    const f = bvh.f32;
-    return { nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, at: 0, first: 0, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
+    const f = bvh.f32, covers = (t: number): number => { const fl = matFlags[mat[t]]; return fl & HOLLOW ? 0 : fl & ALPHA ? (fl >>> 16) & 255 : 255; };
+    return { opaque: opaqueOf(pos, bvh, covers), nodes: enc.nodes.slice(), nodeCount: enc.nodeCount, at: 0, first: 0, tris, attrs, triCount: n, root: enc.root, depth: enc.depth, bounds: new Float32Array([f[0], f[1], f[2], f[4], f[5], f[6]]) };
   }
 
   /** How far the triangles of a shape reach, as the first node of their tree has it. */
